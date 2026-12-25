@@ -1699,6 +1699,7 @@ impl Hub {
             AutomationOp::List => Reply::List(self.automation.json().as_array().into_iter().flatten().map(Value::to_string).collect()),
             AutomationOp::Add { script, set } => {
                 let is = Saved {
+                    id: None,
                     script,
                     name: set.name.filter(|n| !n.is_empty()),
                     on: set.on.unwrap_or(true),

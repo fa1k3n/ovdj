@@ -35,3 +35,16 @@ media pause/i 200000
 > INFO 1-10
 < 201 INFO OK
 <~ {"foreground":{"clip":"pause/i"}}
+# the numbers stay in a session, so that a shortcut runs the same one after it is loaded
+>> AUTOMATION REMOVE 1
+>> SESSION SAVE "Numbers"
+>> AUTOMATION REMOVE 3
+>> STOP 1-10 MIX 0
+> SESSION LOAD "Numbers"
+< 202 SESSION OK
+> AUTOMATION LIST
+< 200 AUTOMATION OK
+<~ {"id":2,"script":"alert"}
+<~ {"id":3,"script":"goal-song"}
+<~ {"id":4,"script":"period-end"}
+<

@@ -63,6 +63,8 @@ const MAX_ALERTS: usize = 5;
 const ALERT_MS: u64 = 20_000;
 /// How much of the log is kept.
 const LOG: usize = 300;
+/// The highest number of an instance that a file can give.
+const MAX_ID: u32 = 1_000_000;
 
 /// What a script can hear with `ovdj.on`.
 pub const EVENTS: [&str; 13] =
@@ -89,6 +91,9 @@ pub trait Host {
 /// An instance as it is saved.
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 pub struct Saved {
+    /// Its number, which the shortcuts that run it know it by (#351); a file from before has none.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub id: Option<u32>,
     pub script: String,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub name: Option<String>,
@@ -107,7 +112,7 @@ impl Saved {
     pub fn read(v: &Value) -> Option<Saved> {
         let s: Saved = serde_json::from_value(v.clone()).ok()?;
         let flat = |v: &Value| !v.is_object() && !v.is_array() && v.as_str().is_none_or(|s| s.chars().count() <= 500) || players(v).is_some();
-        let known = v.as_object()?.keys().all(|k| ["script", "name", "on", "params"].contains(&k.as_str()));
+        let known = v.as_object()?.keys().all(|k| ["id", "script", "name", "on", "params"].contains(&k.as_str()));
         (known && good_id(&s.script) && s.name.as_deref().is_none_or(good_name) && s.params.len() <= 50 && s.params.values().all(flat)).then_some(s)
     }
 
@@ -1046,7 +1051,7 @@ impl Automation {
     pub fn saved(&self) -> Vec<Saved> {
         let hands = self.handing();
         let plain = |i: usize, it: &Instance| it.is.script == HAND_OVER && it.is.name.is_none() && hands.values().any(|h| h.0 == i);
-        self.list.iter().enumerate().filter(|(i, it)| !plain(*i, it)).map(|(_, i)| i.is.clone()).collect()
+        self.list.iter().enumerate().filter(|(i, it)| !plain(*i, it)).map(|(_, i)| Saved { id: Some(i.id), ..i.is.clone() }).collect()
     }
 
     pub fn count(&self) -> usize {
@@ -1099,7 +1104,7 @@ impl Automation {
         let Some(then) = then else { return };
         let i = keep.unwrap_or_else(|| {
             let id = self.list.iter().map(|i| i.id).max().unwrap_or(0) + 1;
-            let is = Saved { script: HAND_OVER.into(), name: None, on: true, params: Map::new() };
+            let is = Saved { id: None, script: HAND_OVER.into(), name: None, on: true, params: Map::new() };
             self.list.push(Instance { id, is, error: None, lane_gone: false, fired: None, run: None });
             self.list.len() - 1
         });
@@ -1149,8 +1154,13 @@ impl Automation {
     pub fn replace(&mut self, list: &[Saved], host: &mut dyn Host, now: u64, at: &str) {
         self.list = Vec::new();
         self.changed = true;
-        for (n, is) in list.iter().take(MAX_INSTANCES).enumerate() {
-            self.list.push(Instance { id: n as u32 + 1, is: is.clone(), error: None, lane_gone: false, fired: None, run: None });
+        let list = &list[..list.len().min(MAX_INSTANCES)];
+        for (n, is) in list.iter().enumerate() {
+            // the number it had, as long as it is its own; the others get one that nobody has
+            let had = is.id.filter(|id| *id > 0 && *id <= MAX_ID && !self.list.iter().any(|i| i.id == *id));
+            let free = || (1..).find(|id| !self.list.iter().any(|i| i.id == *id) && !list.iter().any(|s| s.id == Some(*id))).expect("a number");
+            let id = had.unwrap_or_else(free);
+            self.list.push(Instance { id, is: Saved { id: None, ..is.clone() }, error: None, lane_gone: false, fired: None, run: None });
             self.start(n, host, now, at);
         }
     }
@@ -1459,7 +1469,7 @@ mod tests {
     fn with(run: &str) -> (Automation, Fake) {
         let (mut a, mut f) = (Automation::new(), Fake::default());
         a.own(&[("t".into(), script("", run))], &mut f, 0, "at");
-        a.add(Saved { script: "t".into(), name: None, on: true, params: Map::new() }, &mut f, 0, "at").unwrap();
+        a.add(Saved { id: None, script: "t".into(), name: None, on: true, params: Map::new() }, &mut f, 0, "at").unwrap();
         (a, f)
     }
 
@@ -1599,7 +1609,7 @@ mod tests {
                 0,
                 "at",
             );
-            a.add(Saved { script: "good".into(), name: None, on: true, params: Map::new() }, &mut f, 0, "at").unwrap();
+            a.add(Saved { id: None, script: "good".into(), name: None, on: true, params: Map::new() }, &mut f, 0, "at").unwrap();
             pressed(&mut a, &mut f, 0);
             assert_eq!(error(&a), why, "{run}");
             assert_eq!((&a.json()[0]["on"], &a.json()[1]["on"]), (&json!(false), &json!(true)));
