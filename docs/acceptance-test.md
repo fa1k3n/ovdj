@@ -168,8 +168,9 @@ Box and desk are both on the laptop. You hold the mouse and the keyboard, and he
 Covers: DC-16, DC-21, DC-37, DC-57, DC-70, DC-80, DC-104, RP-113
 Needs: the laptop. Start from a reset (1.6).
 
-1. Quit OV DJ Desktop and start **OV DJ Desktop (dev)** from the app menu. → A window without a frame shows a puck that slides in, spins
-   and becomes a record. Under it stand the version, what it is doing, and who made it.
+1. Quit OV DJ Desktop and start **OV DJ Desktop (dev)** from the app menu. → With no window frame, a puck comes in from the left, a
+   skate from the right and an orange bandy ball from above. Each goes round the record at once, and they sink into it as its grooves.
+   Then the stick and the name **OV DJ** come. Under it stand the version, what it is doing, and who made it, from the first second.
 2. Wait. → After 5 to 8 seconds, long enough to read it, the splash fades and the main window comes. The bar at the top says **Connected**. The
    first-time tour opens (A45): press **Skip** and **Close**.
 3. Quit it, start it again and click on the splash. → It goes at once.

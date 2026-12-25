@@ -1,5 +1,5 @@
 *** Settings ***
-Documentation     The splash at start (#131): the puck that becomes a record, the credits, and what the app waits for. Its
+Documentation     The splash at start (#131, #348): the puck, the skate and the ball that become a record, the credits, and what the app waits for. Its
 ...               client is started with --splash, as tests otherwise start without it.
 Resource          ../resources/common.resource
 Test Teardown     Run Keywords    Screenshot If Failed    AND    Stop Everything
@@ -11,11 +11,16 @@ The Splash Shows The Credits And Goes When The Server Is Read
     Start Client    --splash
     Should Be Visible    splash
     Text Should Contain    splash-step    ${PRODUCT} Desktop
+    # the credits stand from the first second, while the things still go round the record (#348)
+    Item Property Should Be    splash-credits    opacity    1    timeout=2s
+    Take Screenshot    splash-round    item=splash
     # in a window of its own, with the desktop behind it; the app's window waits (#167)
     Item Property Should Be    splash    clear    true
     Should Not Be Visible    ovcp-ingame
     # it stays at least as long as its animation, then goes once the app has read the server
     Sleep    3.3s
+    Item Property Should Be    splash    t    3.8    timeout=2s
+    Take Screenshot    splash-name    item=splash
     Should Be Visible    splash    # the credits can be read (#236)
     Should Not Be Visible    ovcp-ingame
     Should Not Be Visible    splash    timeout=6s
