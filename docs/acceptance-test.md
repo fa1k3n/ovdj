@@ -594,7 +594,7 @@ Needs: the standard game.
 
 ### A27. The OVCP terminal
 
-Covers: DC-17, DC-18, DC-19, DC-20, RP-04, RP-12, RP-21
+Covers: DC-17, DC-18, DC-19, DC-20, RP-04, RP-12, RP-21, RP-172
 Needs: the standard game.
 
 1. Press **Ctrl+Shift+T**. → A window of its own with the lines between desk and box, each with a time and an arrow.
@@ -603,7 +603,8 @@ Needs: the standard game.
 3. Write `PLAY 1-60` and press **Enter** while it plays. → An answer with 202. The song does not start again.
 4. Write `PLA` and press **Tab**. → It becomes `PLAY`. Write `PLAY home` and press **Tab**. → It becomes `PLAY 1-60`. After a space, the
    beginning of a song and **Tab** give you the song.
-5. Write `NONSENSE`. → 400. Write `PLAY 1`. → 401.
+5. Write `NONSENSE`. → 400. Write `PLAY 1`. → 401. Play **Home goal** and write `LANE REMOVE 1-60`. → 403, and why, in the answer's
+   `text`: "Home goal is playing, paused or covered: stop it first". It plays on, and its lane is still there.
 6. Press the up arrow. → The last lines you wrote. Try **Pause**, **Copy** and **Clear**.
 7. Press **Ctrl+Shift+T**. → The window closes.
 
