@@ -62,8 +62,8 @@ const ops = {
   resize: async o => page.setViewportSize({ width: o.w, height: o.h }),
   reload: async () => { await page.reload(); },
   offline: async o => { await ctx.setOffline(true); await page.waitForTimeout(o.ms); await ctx.setOffline(false);
-    // #382: a page whose script did not come stands at "Connecting" (and the browser's own error page is nobody's fault)
-    if (!await page.evaluate(() => document.title).catch(() => '')) await page.goto(base);
+    // the browser's own error page is nobody's fault
+    if (!await page.evaluate(() => location.protocol.startsWith('http')).catch(() => false)) await page.goto(base);
   },
   look: async () => page.evaluate(() => ({
     up: !!document.querySelector('#conn.ok'), hit: window.hit || 0, nodes: document.querySelectorAll('*').length,

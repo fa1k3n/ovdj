@@ -13,7 +13,7 @@
 <meta name="theme-color" content="#0b1a20">
 <title data-name="web"></title>
 <link rel="icon" href="ovdj.svg">
-<link rel="stylesheet" href="style.css">
+<link rel="stylesheet" href="style.css" onerror="setTimeout(() => this.replaceWith(this.cloneNode()), 1000)">
 </head>
 <body>
 <div id="down" class="banner down" hidden>Connecting to <span data-name="product"></span>… The screen shows what it last knew.</div>
@@ -224,7 +224,16 @@
 <div class="ring" id="ring" hidden><svg><circle class="bg"/><circle class="fg"/></svg></div>
 <div id="toast"></div>
 <button id="warning" hidden></button>
-<script src="names.js"></script>
-<script src="app.js"></script>
+<script>
+// One after the other, and again after a second when one does not come: the network may be away just as the page loads (#382).
+(function load(files) {
+  if (!files.length) return;
+  const s = document.createElement('script');
+  s.src = files[0];
+  s.onload = () => load(files.slice(1));
+  s.onerror = () => { s.remove(); setTimeout(load, 1000, files); };
+  document.body.append(s);
+})(['names.js', 'app.js']);
+</script>
 </body>
 </html>

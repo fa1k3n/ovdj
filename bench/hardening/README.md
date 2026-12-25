@@ -34,12 +34,6 @@ start it without cargo, or everything here waits for it: `GAMES=6000 SEED=700000
 
 **Known faults** that are not mended yet are left out of the games, or they would hide the next one. Take each out when it is mended:
 
-| Issue | Where |
-|---|---|
-| #371 | `KNOWN` in `web.py` |
-| #373 | `btn-saveas` in `NEVER`, and the Return key in `session-name`, in `monkey.py` |
-| #376 | `EARLY` in `screen.py` |
-| #380 | `f.get("fade")` in `fuzz.py` |
-| #382 | `offline` in `web.mjs` |
+None now. They are left out in `KNOWN` in `fuzz.py`, or where the fault shows, with a line here for each.
 
 `python3 bench/hardening/test_hardening.py` tests the harness itself.
