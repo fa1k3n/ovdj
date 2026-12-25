@@ -75,6 +75,7 @@ class Screen:
 
     def positions(self, now):
         self.at = {a: (l[k]["position"], now) for a, l in lanes(self.state).items() for k in ("foreground", "suspended") if l.get(k)}
+        self.gaps = {}
 
     def event(self, name, b, now):
         s = self.state
@@ -133,6 +134,7 @@ class Screen:
             raise Broken("screen", f"{name} for {layer}, a lane no event told of")
         if b.get("position") is not None:
             self.at[layer] = (b["position"], now + b.get("in", 0) / 1000)
+            self.gaps[layer] = getattr(self.c, "gap", 0)
         if name in ("PLAY", "LOADBG", "WAITING"):
             self.again.append((layer, "starts"))
         if name == "ENDPOINT":
@@ -218,7 +220,7 @@ class Screen:
                     p, since = self.at[a]
                     length = l.get("length") or 1 << 62
                     show = min(p if l["paused"] or f == "suspended" else p + max(0, now - since) * 1000, length)
-                    if abs(show - l["position"]) > LATE * 1000 and not EARLY:
+                    if abs(show - l["position"]) > (LATE + self.gaps.get(a, 0)) * 1000 and not EARLY:
                         raise Broken("screen: position", f"{a} {l['clip']} is at {l['position']} ms, and a screen shows {show:.0f}")
         for k in ("points", "gains", "levels", "master", "session"):
             if self.state.get(k) != real.get(k):
