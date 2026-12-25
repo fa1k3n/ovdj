@@ -580,7 +580,9 @@ Covers: RP-17, RP-40, RP-41, RP-60, RP-61, DC-23, SD-14, RW-04
 Needs: the standard game.
 
 1. Copy a new song into `~/uat-music/pause`. → It is in **Media** within a few seconds.
-2. Rename a file that is on **Break music**. → The lane keeps the song, now with its new name.
+2. In **Sessions**, save as `UAT names`. Rename a file that is on **Break music**. → The lane keeps the song, now with its new name. In
+   **Sessions**, press **Continue** on `UAT names`, twice if it says **Click again**. → The song is still there with its new name, and
+   does not say "missing". Delete `UAT names` with **✕**, pressed twice.
 3. Play **Break music**. Move the file of its next song out of the folder. → The song says "missing" in **Set list**. When the song that
    plays ends, the missing one is skipped and the one after it plays.
 4. Move it back. → The word goes away.
