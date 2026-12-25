@@ -1210,10 +1210,21 @@ QList<OvcpGame::LaneAt> OvcpGame::orderedLanes() const {
     return out;
 }
 
-void OvcpGame::setPadView(const QStringList &order, const QStringList &hidden) {
-    if (order == m_padOrder && hidden == m_hiddenPads)
+QList<OvcpGame::LaneAt> OvcpGame::shortcuts() const {
+    QList<LaneAt> all = orderedLanes();
+    const auto place = [this](const LaneAt &l) {
+        const qsizetype i = m_useOrder.indexOf(l.addr);
+        return i < 0 ? m_useOrder.size() : i; // one it does not have comes after those it has
+    };
+    std::stable_sort(all.begin(), all.end(), [&](const LaneAt &a, const LaneAt &b) { return place(a) < place(b); });
+    return all;
+}
+
+void OvcpGame::setPadView(const QStringList &order, const QStringList &hidden, const QStringList &use) {
+    if (order == m_padOrder && hidden == m_hiddenPads && use == m_useOrder)
         return;
     m_padOrder = order;
+    m_useOrder = use;
     m_hiddenPads = hidden;
     rebuild();
 }
@@ -1232,7 +1243,7 @@ bool OvcpGame::showsBus(int ch) const {
 void OvcpGame::buildPads() {
     QVariantList pads;
     int i = 0;
-    const QList<LaneAt> all = orderedLanes();
+    const QList<LaneAt> all = shortcuts();
     // Space plays a cued song only when nothing sounds or is paused: that of the lane it stopped last
     const bool free = std::none_of(all.begin(), all.end(), [](const LaneAt &x) { return x.lane.value("foreground").isObject(); });
     const HandOver now = handsOver(m_channels);

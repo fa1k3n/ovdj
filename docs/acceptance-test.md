@@ -516,7 +516,9 @@ Needs: A20.
    are not in your music folder. Nothing has changed yet.
 3. Press **Cancel**. → All as before.
 4. Play a song, press **Load…** and choose **UAT type**. → "Stop the music first". Stop it.
-5. Load **F10 poolspel**. → Warm-up, Match music, Team change, Start/stop signal and Medals. The missing songs are marked.
+5. Load **F10 poolspel**. → **Game type** lists what covers what, the top one first: Medals, Start/stop signal, Team change, Match music
+   and Warm-up. **In-game** has the order of the day: Warm-up first, then Match music, Team change, Start/stop signal and Medals. The
+   missing songs are marked.
 6. Load **UAT type**. → Your shortcuts, order, hidden shortcut and songs are back.
 
 ### A22. Equally loud songs

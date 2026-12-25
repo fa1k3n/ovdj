@@ -843,6 +843,46 @@ private slots:
         QCOMPARE(types->presets().size(), 2);
     }
 
+    /// DC-133: In-game has an order for use, apart from the lanes' own, which says what covers what.
+    void inGameHasAnOrderOfItsOwn() {
+        const auto use = [&] {
+            QStringList out;
+            for (const OvcpGame::LaneAt &l : game->shortcuts())
+                out << l.addr;
+            return out;
+        };
+        const auto loaded = [&](const QString &path) {
+            types->loadFile(path);
+            QVERIFY(QTest::qWaitFor([&] { return types->preview().value("kind") == "preview"; }, 2000));
+            types->confirm();
+            QVERIFY(QTest::qWaitFor([&] { return types->preview().value("kind") == "done"; }, 2000));
+            types->cancel();
+        };
+        const auto file = [](const QByteArray &client) {
+            return QByteArray(R"({"format":"rinkdj-game-type","version":1,"name":"Mine","lanes":[{"lane":"1-20","name":"A"},{"lane":"2-20","name":"B"},{"lane":"1-60","name":"C"}])") + client + "}";
+        };
+        QCOMPARE(use(), addrs()); // without one, as the lanes
+        types->readPresets();
+        loaded(presets() + "/F10 poolspel.json"); // a copy of a shipped one: as that is laid out
+        QCOMPARE(game->useOrder(), QStringList({"1-10", "1-20", "1-30", "1-40", "1-50"}));
+        loaded(writeFile("mine.json", file(""))); // one a person wrote: as written
+        QCOMPARE(use(), QStringList({"1-20", "2-20", "1-60"}));
+        QCOMPARE(addrs(), QStringList({"1-60", "1-20", "2-20"}));
+        // a lane moved among the lanes moves in In-game too, beside the same one, and no other does
+        types->placeLane("1-20", 1, 0);
+        QCOMPARE(addrs(), QStringList({"1-20", "1-60", "2-20"}));
+        QCOMPARE(use(), QStringList({"2-20", "1-20", "1-60"}));
+        // saved with it, and read again
+        QVERIFY(types->saveAs("Kept", true));
+        QVERIFY(QTest::qWaitFor([&] { return types->name() == "Kept"; }, 2000));
+        QCOMPARE(readFile(presets() + "/Kept.json")["client"].toObject()["order"].toArray(), QJsonArray({"2-20", "1-20", "1-60"}));
+        loaded(writeFile("own.json", file(R"(,"client":{"order":["1-60","1-20"]})")));
+        QCOMPARE(use(), QStringList({"1-60", "1-20", "2-20"})); // one it does not know comes last
+        // from before: with the lanes' order only, that counts here too
+        loaded(writeFile("old.json", file(R"(,"client":{"pads":[{"lane":"1-20"},{"lane":"1-60"},{"lane":"2-20"}]})")));
+        QCOMPARE(use(), QStringList({"1-20", "1-60", "2-20"}));
+    }
+
     void aPresetIsPreviewedThenLoaded() {
         QCOMPARE(types->nowText(), "3 shortcuts");
         types->readPresets();
@@ -883,7 +923,7 @@ private slots:
         QCOMPARE(addrs(), QStringList({"1-20", "1-60", "2-20"}));
         QVERIFY(!laneOf("1-60").value("show").toBool());
         delete types;
-        game->setPadView({}, {});
+        game->setPadView({}, {}, {});
         types = new OvcpGameTypes(client, game);
         QCOMPARE(game->hiddenPads(), QStringList({"1-60"}));
         QCOMPARE(types->name(), "Mine");

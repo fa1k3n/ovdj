@@ -134,10 +134,15 @@ public:
     /// Every lane as the screens list them: group by group, the highest layer first, in the operator's
     /// own order where there is one (setPadView).
     QList<LaneAt> orderedLanes() const;
+    /// The same as In-game, F1 to F8 and the Stream Deck have them (#353): in the order for use, where there is one. What
+    /// covers what is another matter: a lane used all the time is often the lowest.
+    QList<LaneAt> shortcuts() const;
     /// The operator's order of the pads and the pads left out of In-game and the Stream Deck (#88): this client's
     /// alone, never the server's, and never what covers what (the layers).
-    void setPadView(const QStringList &order, const QStringList &hidden);
+    /// `use`: the order of `shortcuts`; empty, that of the lanes.
+    void setPadView(const QStringList &order, const QStringList &hidden, const QStringList &use);
     QStringList padOrder() const { return m_padOrder; }
+    QStringList useOrder() const { return m_useOrder; }
     QStringList hiddenPads() const { return m_hiddenPads; }
     /// The buses (channels) shown, of those the server has (#314): this client's alone. None: all of them.
     void setBuses(const QList<int> &shown);
@@ -306,7 +311,7 @@ private:
     QString titleOf(const QString &clip) const;
     OvcpClient *m_client;
     bool m_up = false, m_wasUp = false;
-    QStringList m_padOrder, m_hiddenPads;
+    QStringList m_padOrder, m_hiddenPads, m_useOrder;
     QList<int> m_buses;
     QSettings m_store;
     KeyedModel m_pads, m_events, m_lineup;

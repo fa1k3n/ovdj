@@ -146,6 +146,9 @@ private:
     /// Takes `client` as this app's part: the pads' order and those hidden.
     void setBuses(QList<int> shown);
     void applyClient(const QJsonObject &client);
+    /// This app's part of a game type read, with an order for In-game (#353): its own, else the one it was shipped with, else
+    /// the order of the lanes in the file, which a person wrote. The lanes' own order says what covers what.
+    QJsonObject laidOut(const QJsonObject &gt, QJsonObject own) const;
     /// The deck's keys of a preset just loaded; one that has none leaves them as they are.
     void applyDeck(const QJsonObject &deck);
     QJsonObject deckPart() const;

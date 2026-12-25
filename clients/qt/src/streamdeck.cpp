@@ -110,7 +110,7 @@ Deck::State StreamDeck::state() const {
     for (const OvcpClient::Track &t : m_ovcp->tracks())
         st.titles.insert(t.clip, t.title);
     QStringList shown;
-    for (const OvcpGame::LaneAt &l : m_game->orderedLanes())
+    for (const OvcpGame::LaneAt &l : m_game->shortcuts())
         if (!m_game->hiddenPads().contains(l.addr))
             shown << l.addr;
     st.shown = shown;

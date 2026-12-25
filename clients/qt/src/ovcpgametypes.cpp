@@ -85,13 +85,35 @@ void OvcpGameTypes::applyClient(const QJsonObject &client) {
         if (!v.toObject().value("show").toBool(true))
             hidden << addr;
     }
-    m_game->setPadView(order, hidden);
+    QStringList use;
+    for (const QJsonValue &v : client.value("order").toArray())
+        if (const QString addr = v.toString(); !addr.isEmpty() && !use.contains(addr))
+            use << addr;
+    m_game->setPadView(order, hidden, use);
     QList<int> buses;
     for (const QJsonValue &v : client.value("buses").toArray())
         buses << v.toInt();
     m_game->setBuses(buses);
     m_draft.clear();
     placeAgain();
+}
+
+QJsonObject OvcpGameTypes::laidOut(const QJsonObject &gt, QJsonObject own) const {
+    if (own.contains("order") || own.contains("pads"))
+        return own;
+    const QJsonArray lanes = gt.value("lanes").toArray();
+    // The engine reads the shipped files too and knows no order, so that is in the list of them. A copy in the operator's
+    // folder is known by its lanes.
+    for (const QJsonValue &v : QJsonDocument::fromJson(readText(m_dir + "/index.json").toUtf8()).array())
+        if (QJsonDocument::fromJson(readText(m_dir + "/" + v.toObject().value("file").toString()).toUtf8()).object().value("lanes").toArray() == lanes) {
+            own["order"] = v.toObject().value("order");
+            return own;
+        }
+    QJsonArray order;
+    for (const QJsonValue &l : lanes)
+        order << l.toObject().value("lane");
+    own["order"] = order;
+    return own;
 }
 
 void OvcpGameTypes::setDeck(Settings *settings) {
@@ -126,7 +148,7 @@ QJsonObject OvcpGameTypes::deckPart() const {
 
 QStringList OvcpGameTypes::shownPads() const {
     QStringList pads;
-    for (const OvcpGame::LaneAt &l : m_game->orderedLanes())
+    for (const OvcpGame::LaneAt &l : m_game->shortcuts())
         if (!m_game->hiddenPads().contains(l.addr))
             pads << l.addr;
     return pads;
@@ -211,6 +233,8 @@ QJsonObject OvcpGameTypes::clientPart() const {
     }
     QJsonObject own = m_own;
     own["pads"] = pads;
+    if (const QStringList use = m_game->useOrder(); !use.isEmpty())
+        own["order"] = QJsonArray::fromStringList(use);
     if (const QJsonObject d = deckPart(); !d.isEmpty()) {
         QJsonObject deck = own.value("deck").toObject();
         deck.remove("size");
@@ -237,6 +261,8 @@ QString OvcpGameTypes::mark() const {
     // this app's own, only when there is any: a preset from before is not changed by that
     if (const QJsonObject placed = m_own.value("ingame").toObject(); !placed.isEmpty())
         all << QJsonObject{{"ingame", placed}};
+    if (const QStringList use = m_game->useOrder(); !use.isEmpty())
+        all << QJsonObject{{"order", QJsonArray::fromStringList(use)}};
     if (const QJsonArray buses = m_own.value("buses").toArray(); !buses.isEmpty())
         all << QJsonObject{{"buses", buses}};
     if (const QJsonObject deck = deckPart(); !deck.value("keys").toObject().isEmpty())
@@ -339,7 +365,8 @@ void OvcpGameTypes::previewText(const QString &text, const QString &path) {
         return;
     }
     QJsonObject gt = doc.object();
-    const QJsonObject own = gt.take("client").toObject();
+    const QJsonObject own = laidOut(gt, gt.value("client").toObject());
+    gt.remove("client");
     const QString json = compact(gt);
     const QString id = m_client->request("GAMETYPE CHECK " + json, [this, gt, json, own, path](const OvcpMessage &m) {
         if (!m.ok()) {
@@ -437,7 +464,7 @@ void OvcpGameTypes::loadStandard() {
         return;
     }
     m_newPath.clear();
-    m_newOwn = {};
+    m_newOwn = laidOut(gt, {});
     m_newDescription = gt.value("description").toString();
     load(compact(gt), standard.value("name").toString());
 }
@@ -519,7 +546,7 @@ void OvcpGameTypes::setShow(const QString &addr, bool on) {
     hidden.removeAll(addr);
     if (!on)
         hidden << addr;
-    m_game->setPadView(m_game->padOrder(), hidden);
+    m_game->setPadView(m_game->padOrder(), hidden, m_game->useOrder());
     m_own = clientPart();
     keep();
 }
@@ -555,7 +582,16 @@ void OvcpGameTypes::placeLane(const QString &addr, int ch, int at) {
         order.insert(next < 0 ? order.size() : next, as);
         QStringList hidden = m_game->hiddenPads();
         hidden.replaceInStrings(QRegularExpression("^" + addr + "$"), as);
-        m_game->setPadView(order, hidden);
+        // In-game has an order of its own: the one moved comes beside the same lane there, and no other moves
+        QStringList use = m_game->useOrder();
+        if (!use.isEmpty() && as != addr) {
+            use.replaceInStrings(QRegularExpression("^" + addr + "$"), as); // to another bus: its place stays
+        } else if (!use.isEmpty()) {
+            use.removeAll(addr);
+            const qsizetype i = at < group.size() ? use.indexOf(group[at]) : -1, last = at > 0 ? use.indexOf(group[at - 1]) : -1;
+            use.insert(i >= 0 ? i : last >= 0 ? last + 1 : use.size(), as);
+        }
+        m_game->setPadView(order, hidden, use);
         m_own = clientPart();
         keep();
     };
@@ -628,10 +664,11 @@ void OvcpGameTypes::addLane(int ch, const QVariantMap &look) {
     static const QVariantMap standard{{"color", ""}, {"icon", ""}, {"resume", false}, {"mix", 0}, {"cut", false}, {"with", QStringList()}};
     send("LANE ADD " + addr + " " + OvcpLine::quote(look.value("name").toString()) + (sound ? " LOOP ON" : "") + lookWords(standard, look), tr("Add lane"), [this, addr] {
         // last on the screen, whatever its layer; one that was there before may have been hidden
-        QStringList order = laneOrder(), hidden = m_game->hiddenPads();
+        QStringList order = laneOrder(), hidden = m_game->hiddenPads(), use = m_game->useOrder();
+        use.removeAll(addr);
         order.removeAll(addr);
         hidden.removeAll(addr);
-        m_game->setPadView(order << addr, hidden);
+        m_game->setPadView(order << addr, hidden, use);
         emit added(addr);
     });
 }
