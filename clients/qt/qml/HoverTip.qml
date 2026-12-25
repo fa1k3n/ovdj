@@ -6,7 +6,7 @@ import Ovdj.Core
 ToolTip {
     id: tip
     property bool shown: false
-    visible: shown; delay: 300; x: 0; y: parent.height + 6; padding: 8
+    visible: shown; delay: 300; x: 0; y: parent ? parent.height + 6 : 0; padding: 8 // no parent while its page is built or goes (#416)
     contentItem: Txt { text: tip.text; px: 13; color: Rink.strong }
     background: Rectangle { radius: 8; color: OvcpLook.bg; border.width: 1; border.color: OvcpLook.line }
 }

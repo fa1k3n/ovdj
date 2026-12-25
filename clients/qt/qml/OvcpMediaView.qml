@@ -443,7 +443,7 @@ Item {
                     onClicked: heights.visible ? heights.close() : heights.open()
                     Popup {
                         id: heights
-                        y: 42; x: parent.width - width; padding: 10
+                        y: 42; x: parent ? parent.width - width : 0; padding: 10
                         closePolicy: Popup.CloseOnEscape | Popup.CloseOnPressOutsideParent
                         background: Rectangle { radius: 10; color: OvcpLook.bg; border.width: 1; border.color: OvcpLook.line }
                         contentItem: Column {
