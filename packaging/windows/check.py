@@ -74,15 +74,15 @@ try:
     until("the connection to the server", lambda: ask("state").get("connected"))
     print(f"ok it starts and is connected after {time.time() - began:.1f} s")
     time.sleep(2)
-    for view in ("in-game", "planning", "tracks", "gametype", "settings"):
+    for view in ("in-game", "planning", "tracks", "mixer", "automation", "sessions", "settings"):
         ask("click", name=f"ovcp-nav-{view}")
         time.sleep(1)
         ask("shot", path=str(out / f"{view}.png"))
         assert (out / f"{view}.png").stat().st_size > 20_000, f"an empty picture: {view}"
     print("ok its views draw")
-    ask("click", name="ovcp-nav-gametype")
+    ask("click", name="ovcp-nav-sessions")  # its game types: made the first time
     time.sleep(1)
-    ask("click", name="gt-load")  # makes the presets the first time
+    ask("click", name="gt-file-0-start")
     time.sleep(1)
     ask("shot", path=str(out / "load.png"))
     lines.write('{"op":"quit"}\n')
