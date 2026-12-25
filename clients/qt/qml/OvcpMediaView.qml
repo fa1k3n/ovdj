@@ -113,21 +113,30 @@ Item {
     readonly property bool lanesShown: AppSettings.mediaLanes
     function aim(p) {
         hand = p; held = true
-        const q = names.mapFromItem(v, p.x, p.y), i = names.contains(q) ? names.indexAt(q.x, q.y + names.contentY) : -1
-        target = i >= 0 ? lanes[i].addr : ""
+        // anywhere over the column is a lane: between two, over the first or under the last it is the nearest (#344)
+        const q = names.mapFromItem(v, p.x, p.y), step = 72 + names.spacing
+        const over = column.contains(column.mapFromItem(v, p.x, p.y)) && lanes.length > 0
+        const y = Math.max(0, Math.min(names.height - 1, q.y)) + names.contentY
+        target = over ? lanes[Math.max(0, Math.min(lanes.length - 1, Math.floor((y + names.spacing / 2) / step)))].addr : ""
     }
-    function drop(p) { aim(p); const to = target; letGo(); if (to) OvcpViews.add(to, picked) }
+    // where the lane said "+ at the end": a hand that slips a little as it lets go changes nothing
+    function drop(p) { if (!held || !target || Math.hypot(p.x - hand.x, p.y - hand.y) > 12) aim(p); const to = target; letGo(); if (to) OvcpViews.add(to, picked) }
     function letGo() { held = false; target = "" }
     // a lane itself in the hand: moved up or down among the others (#165); there is no bin here
     property var lifted: null
     property bool binned: false
     function overBin(p) { return false }
-    Timer { // near its ends the column scrolls
+    // near its ends the column scrolls, when the hand stays there, and faster the nearer the end: it does not run away under a
+    // hand that is on its way to a lane (#344)
+    property int waits: 0
+    Timer {
         interval: 16; repeat: true; running: (v.held || !!v.lifted) && names.contentHeight > names.height
         onTriggered: {
             const y = names.mapFromItem(v, v.hand.x, v.hand.y)
-            if (y.x < 0 || y.x > names.width) return
-            names.contentY = Math.max(0, Math.min(names.contentHeight - names.height, names.contentY + (y.y < 40 ? -6 : y.y > names.height - 40 ? 6 : 0)))
+            const deep = y.y < 40 ? y.y - 40 : y.y > names.height - 40 ? y.y - names.height + 40 : 0
+            if (y.x < 0 || y.x > names.width || !deep) { waits = 0; return }
+            if (++waits < 25) return
+            names.contentY = Math.max(0, Math.min(names.contentHeight - names.height, names.contentY + Math.max(-6, Math.min(6, deep / 7))))
             v.lifted ? v.lifted.grip.follow() : v.aim(v.hand)
         }
     }
@@ -224,7 +233,7 @@ Item {
         x: v.lanesShown ? shelf.width + 10 : shelf.width - width
         z: 5
         color: v.lanesShown ? Rink.panel : OvcpLook.bg
-        Txt { id: over; x: 6; height: 22; text: qsTr("LANES"); px: 13; font.weight: Font.Bold; font.letterSpacing: 1; color: Rink.mute }
+        Txt { id: over; objectName: "media-column-title"; x: 6; height: 22; text: qsTr("LANES"); px: 13; font.weight: Font.Bold; font.letterSpacing: 1; color: Rink.mute }
         ListView {
             id: names
             anchors.top: over.bottom; anchors.topMargin: 6; anchors.bottom: how.top; anchors.bottomMargin: 8
@@ -298,6 +307,8 @@ Item {
                         PathRectangle { x: 1; y: 1; width: face.width - 2; height: face.height - 2; radius: 9 }
                     }
                 }
+                // it glows while it plays, as in the Set list
+                LaneBar { objectName: lane.objectName + "-glow"; visible: !!lane.s.sounds; lit: visible; x: 3; y: 10; height: parent.height - 20; tint: lane.tint }
                 OvcpIcon { x: 12; y: 10; size: 20; stroke: 2; name: lane.s.icon; color: lane.tint }
                 component Word: Txt { width: parent.width; style: Text.Outline; styleColor: Qt.alpha(Rink.panel, .7) }
                 Column {
@@ -331,7 +342,7 @@ Item {
                 }
             }
         }
-        Txt { id: how; x: 6; anchors.bottom: parent.bottom; width: parent.width - 12; px: 12; color: Rink.mute; wrapMode: Text.Wrap; lineHeight: 1.15
+        Txt { id: how; objectName: "media-column-foot"; x: 6; anchors.bottom: parent.bottom; width: parent.width - 12; px: 12; color: Rink.mute; wrapMode: Text.Wrap; lineHeight: 1.15
               text: qsTr("Click a lane to choose it: E adds to it.") }
     }
 

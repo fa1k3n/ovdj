@@ -45,7 +45,7 @@ public:
                 sockets << s;
                 connect(s, &QTcpSocket::readyRead, this, [this, s] {
                     while (s->canReadLine())
-                        answer(s, QString::fromUtf8(s->readLine()).trimmed());
+                        come(s, QString::fromUtf8(s->readLine()).trimmed());
                 });
             }
         });
@@ -57,6 +57,35 @@ public:
             s->abort();
             delete s;
         }
+    }
+    // a slow server: from the `slowFrom`th LOADBG on nothing is answered until `goOn` (0: never slow)
+    int slowFrom = 0, loads = 0;
+    QList<std::pair<QTcpSocket *, QString>> waiting;
+    void come(QTcpSocket *s, const QString &line) {
+        const QString cmd = line.section(' ', 2);
+        if (!waiting.isEmpty() || (cmd.startsWith("LOADBG ") && slowFrom && ++loads == slowFrom)) {
+            waiting << std::pair(s, line);
+            return;
+        }
+        if (slowFrom && cmd.startsWith("LOADBG 2-20 ")) { // the part, into the state
+            const QStringList w = cmd.split(' ');
+            QJsonObject song{{"clip", w[2]}};
+            if (const qsizetype i = w.indexOf("SEEK"), n = w.indexOf("LENGTH"); i > 0 && n > 0) {
+                song["seek"] = w[i + 1].toInt();
+                song["end"] = w[i + 1].toInt() + w[n + 1].toInt();
+            }
+            QJsonObject ch = channels["2"].toObject(), layers = ch["layers"].toObject(), l = layers["20"].toObject();
+            l["background"] = song;
+            layers["20"] = l;
+            ch["layers"] = layers;
+            channels["2"] = ch;
+        }
+        answer(s, line);
+    }
+    void goOn() {
+        slowFrom = 1000; // the state still follows
+        for (const auto &[s, line] : std::exchange(waiting, {}))
+            come(s, line);
     }
     QString address() const { return QString("127.0.0.1:%1").arg(server.serverPort()); }
     QStringList commands() const {
@@ -190,6 +219,26 @@ private slots:
         delete game;
         delete client;
         delete fake;
+    }
+
+    // an edit made before the undo is answered made the client forget all that was done (#342)
+    void anEditBeforeTheUndoIsAnswered() {
+        const auto end = [&] { return fake->channels["2"].toObject()["layers"].toObject()["20"].toObject()["background"].toObject()["end"].toInt(); };
+        fake->slowFrom = 2;
+        views->setPart("2-20", 1, 0, 10);
+        QTRY_COMPARE(views->undoes(), QString("Trim"));
+        QCOMPARE(end(), 10000);
+        views->undo();
+        QTRY_COMPARE(fake->waiting.size(), 2); // the undo, and how the lane is after it
+        views->setPart("2-20", 1, 0, 20);
+        QTRY_VERIFY(fake->waiting.size() >= 5);
+        fake->goOn();
+        QTRY_COMPARE(end(), 20000);
+        QTRY_COMPARE(views->undoes(), QString("Trim"));
+        views->undo();
+        QTRY_COMPARE(end(), 0); // as it was after the first undo
+        QTRY_COMPARE(views->undoes(), QString());
+        QCOMPARE(views->redoes(), QString("Trim"));
     }
 
     // what the headphones play, as the server tells it

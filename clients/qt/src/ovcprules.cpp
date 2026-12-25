@@ -669,7 +669,7 @@ QString loadAgain(const QString &addr, const QJsonObject &e, int at) {
         if (const qint64 ms = e.value("delay").toInteger())
             c += QString(" DELAY %1").arg(ms);
         else if (const qint64 ms = e.value("mix").toInteger())
-            c += QString(" MIX %1").arg(ms);
+            c += QString(" MIX %1").arg(ms) + (e.contains("past") ? QString(" PAST %1 %2").arg(e["past"][0].toInteger()).arg(e["past"][1].toInteger()) : QString());
     }
     if (e.contains("fade") && !e.value("fade").isNull())
         c += QString(" FADE %1").arg(e.value("fade").toInteger());
@@ -695,7 +695,7 @@ QString songKey(const QJsonObject &e) {
     return QStringList{e.value("clip").toString(),
                        QString::number(e.contains("end") ? ms("seek") : 0), // else it is where the song starts on the lane
                        QString::number(e.value("end").toInteger(-1)),
-                       on ? QString("%1+%2").arg(ms("delay") ? 0 : ms("mix")).arg(ms("delay")) : QString(),
+                       on ? QString("%1+%2+%3+%4").arg(ms("delay") ? 0 : ms("mix")).arg(ms("delay")).arg(e["past"][0].toInteger()).arg(e["past"][1].toInteger()) : QString(),
                        QString::number(e.value("fade").toInteger(-1))}
         .join('\n');
 }
@@ -845,7 +845,7 @@ QJsonObject healed(const QJsonArray &plan, int at, qint64 length) {
 
 QJsonObject joinedBy(QJsonObject e, const QString &kind, qint64 ms, const QJsonObject &before) {
     const auto streams = [](const QJsonObject &o) { return o.value("clip").toString().startsWith("spotify:"); };
-    for (const char *k : {"auto", "mix", "delay"})
+    for (const char *k : {"auto", "mix", "delay", "past"})
         e.remove(QLatin1String(k));
     if (kind == "end")
         return e;
@@ -857,42 +857,152 @@ QJsonObject joinedBy(QJsonObject e, const QString &kind, qint64 ms, const QJsonO
     return e;
 }
 
-QStringList moveAlone(const QString &from, const QJsonArray &entries, int n, const QString &to, const QJsonArray &there, int at, bool joined) {
+Crossing crossingOf(const Extent &a, const Extent &b, qint64 ms, bool held) {
+    const qint64 after = held || a.length <= 0 ? 0 : std::max<qint64>(0, a.length - a.end), before = b.start;
+    const auto at = [&](qint64 l) {
+        Crossing c{l, std::min(after, l / 2), 0};
+        c.sooner = std::min(before, l - c.over);
+        c.over = std::min(after, l - c.sooner);
+        return c;
+    };
+    // not over more than either song plays, nor over half of the first, as the server has it
+    const auto fits = [&](const Crossing &c) {
+        return (a.end <= a.start || (c.ms <= a.end - a.start + c.over && 2 * c.ms <= a.end + c.over)) && (b.end <= b.start || c.ms <= b.end - b.start + c.sooner);
+    };
+    qint64 least = 100, most = std::max(least, ms);
+    if (fits(at(most)))
+        return at(most);
+    while (most - least > 1) {
+        const qint64 mid = (least + most) / 2;
+        (fits(at(mid)) ? least : most) = mid;
+    }
+    return at(least);
+}
+
+void cross(QJsonObject &a, QJsonObject &b, qint64 ms, const Room &room, bool held) {
+    const auto streams = [](const QJsonObject &o) { return o.value("clip").toString().startsWith("spotify:"); };
+    b["auto"] = true;
+    b["mix"] = std::max<qint64>(100, ms);
+    if (!room || streams(a) || streams(b))
+        return; // Spotify does not start to the millisecond: its songs keep the part they have
+    const Extent x = room(a), y = room(b);
+    const Crossing c = crossingOf(x, y, ms, held);
+    b["mix"] = c.ms;
+    if (c.over > 0) {
+        a["seek"] = x.start;
+        a["end"] = x.end + c.over;
+    }
+    if (c.sooner > 0 && y.end > y.start) {
+        b["seek"] = y.start - c.sooner;
+        b["end"] = y.end;
+    }
+    if (c.over + c.sooner > 0)
+        b["past"] = QJsonArray{c.over, c.sooner};
+}
+
+void uncross(QJsonObject &a, QJsonObject &b, const Room &room) {
+    const qint64 over = b["past"][0].toInteger(), sooner = b["past"][1].toInteger();
+    b.remove("past");
+    // what it plays without a part of its own is no part
+    const auto tidy = [&room](QJsonObject &e) {
+        const Extent x = room ? room(e) : Extent{};
+        if (x.length > 0 && x.start == x.in && x.end == (x.out > 0 ? x.out : x.length)) {
+            e.remove("seek");
+            e.remove("end");
+        }
+    };
+    constexpr qint64 Least = 100;
+    if (over > 0 && a.contains("end")) {
+        a["end"] = std::max(a.value("seek").toInteger() + Least, a.value("end").toInteger() - over);
+        tidy(a);
+    }
+    if (sooner > 0 && b.contains("end")) {
+        b["seek"] = std::min(b.value("end").toInteger() - Least, b.value("seek").toInteger() + sooner);
+        tidy(b);
+    }
+}
+
+QStringList planEdits(const QString &addr, const QJsonArray &was, const QJsonArray &now) {
+    QStringList out;
+    for (qsizetype i = 0; i < now.size(); ++i)
+        if (was.at(i) != now.at(i))
+            out << loadEdited(addr, now.at(i).toObject(), int(i) + 1);
+    return out;
+}
+
+QStringList moveAlone(const QString &from, const QJsonArray &entries, int n, const QString &to, const QJsonArray &there, int at, bool joined, const Room &here,
+                      const Room &beyond) {
     if (n < 1 || n > entries.size())
         return {};
     const bool same = from == to;
-    const QJsonObject e = entries[n - 1].toObject();
+    const bool follows = entries[n - 1].toObject().value("auto").toBool();
     at = std::clamp(at, 1, int((same ? entries : there).size()) + 1);
     const int pos = same && at > n ? at - 1 : at; // its place once it is moved
     joined = joined && pos > 1;
     QStringList out;
     if (!same || pos != n)
         out << QString("MOVE %1 PLAN %2 %3").arg(from).arg(n).arg(pos) + (same ? QString() : " TO " + to);
-    else if (joined == e.value("auto").toBool())
+    else if (joined == follows)
         return {}; // where it is
-    // the lists as they are after the move
+    // The crossfades over a cut (#341) that it leaves or comes between give the songs their cut again; one that is still there
+    // is put over the new cut.
     QJsonArray src = entries, dst = there;
-    src.removeAt(n - 1);
-    if (same)
-        dst = src;
-    dst.insert(pos - 1, e);
-    const auto put = [&out](const QString &addr, QJsonArray &list, int i, const QJsonObject &o) {
-        if (list[i - 1].toObject() == o)
+    const auto apart = [](QJsonArray &list, int i, const Room &room) { // song i and the one before it
+        if (i < 2 || i > list.size() || !list[i - 1].toObject().contains("past"))
             return;
-        list[i - 1] = o;
-        out << loadEdited(addr, o, i);
+        QJsonObject a = list[i - 2].toObject(), b = list[i - 1].toObject();
+        uncross(a, b, room);
+        b["again"] = true;
+        list[i - 2] = a;
+        list[i - 1] = b;
+    };
+    apart(src, n, here);
+    apart(src, n + 1, here);
+    if (same && at != n && at != n + 1)
+        apart(src, at, here);
+    else if (!same)
+        apart(dst, at, beyond);
+    // the lists after the move: as the server has them, and as they are to be
+    const auto moved = [&](QJsonArray one, QJsonArray other) {
+        const QJsonValue e = one[n - 1];
+        one.removeAt(n - 1);
+        (same ? one : other).insert(pos - 1, e);
+        return std::pair(one, other);
+    };
+    const auto [srcWas, dstWas] = moved(entries, there);
+    std::tie(src, dst) = moved(src, dst);
+    QJsonArray &goal = same ? src : dst;
+    const auto put = [](QJsonArray &list, int i, const char *kind) {
+        list[i - 1] = joinedBy(list[i - 1].toObject(), kind, 0, i > 1 ? list[i - 2].toObject() : QJsonObject());
     };
     // the song after it: the first of what is left, or joined to the one before it
-    if (n <= src.size() && src[n - 1].toObject().value("auto").toBool()) {
-        const QJsonObject next = src[n - 1].toObject();
-        const bool first = !e.value("auto").toBool();
-        const int i = same && pos <= n ? n + 1 : n;
-        // back in its own mix just where the first was: it is still joined
-        if (!(same && joined && i == pos + 1 && !first))
-            put(from, same ? dst : src, i, joinedBy(next, first ? "end" : "cut", 0, n > 1 ? src[n - 2].toObject() : QJsonObject()));
+    const int i = same && pos <= n ? n + 1 : n;
+    if (n < entries.size() && entries[n].toObject().value("auto").toBool() && !(same && joined && i == pos + 1 && follows)) {
+        const QString before = n > 1 ? entries[n - 2].toObject().value("clip").toString() : QString();
+        src[i - 1] = joinedBy(src[i - 1].toObject(), follows ? "cut" : "end", 0, QJsonObject{{"clip", before}});
     }
-    if (joined != e.value("auto").toBool() || joined)
-        put(to, dst, pos, joinedBy(e, joined ? "cut" : "end", 0, pos > 1 ? dst[pos - 2].toObject() : QJsonObject()));
+    if (joined || follows)
+        put(goal, pos, joined ? "cut" : "end");
+    const auto settle = [](QJsonArray &list, const Room &room) {
+        for (qsizetype k = 0; k < list.size(); ++k) {
+            QJsonObject b = list[k].toObject();
+            if (!b.contains("again"))
+                continue;
+            b.remove("again");
+            if (k > 0 && b.value("mix").toInteger() > 0) {
+                QJsonObject a = list[k - 1].toObject();
+                cross(a, b, b.value("mix").toInteger(), room);
+                list[k - 1] = a;
+            }
+            list[k] = b;
+        }
+    };
+    settle(src, here);
+    out << planEdits(from, srcWas, src);
+    if (!same) {
+        settle(dst, beyond);
+        out << planEdits(to, dstWas, dst);
+    }
     return out;
 }
 

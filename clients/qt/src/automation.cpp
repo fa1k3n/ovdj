@@ -24,6 +24,7 @@
 #include <QTimer>
 #include <functional>
 #include <QTest>
+#include <QWheelEvent>
 
 Automation::Automation(QQuickWindow *window, Settings *settings, QObject *parent)
     : QObject(parent), m_window(window), m_settings(settings) {
@@ -341,6 +342,22 @@ QJsonObject Automation::handle(const QJsonObject &req) {
             QCoreApplication::sendEvent(w, &press);
             QCoreApplication::sendEvent(w, &twice);
             QCoreApplication::sendEvent(w, &release);
+        }
+        return {{"ok", true}};
+    }
+    if (op == "wheel") {
+        // `by` notches of the wheel up over the item, or as much by two fingers on a touchpad: Qt Quick tells them apart (#344)
+        static const QPointingDevice pad("touchpad", 7, QInputDevice::DeviceType::TouchPad, QPointingDevice::PointerType::Finger,
+                                         QInputDevice::Capability::Position | QInputDevice::Capability::Scroll | QInputDevice::Capability::PixelScroll, 2, 0);
+        QQuickWindow *w = it->window();
+        const QPointF p = it->mapToScene(QPointF(it->width() * req.value("at").toDouble(.5), it->height() / 2)), g = w->mapToGlobal(p);
+        const bool fingers = req.value("fingers").toBool();
+        const Qt::KeyboardModifiers mods = req.value("modifier") == "ctrl" ? Qt::ControlModifier : req.value("modifier") == "shift" ? Qt::ShiftModifier : Qt::NoModifier;
+        const QPoint all(0, qRound(120 * req.value("by").toDouble(1)));
+        for (int i = 0; i < 10; ++i) {
+            QWheelEvent e(p, g, fingers ? all / 100 : QPoint(), all / 10, Qt::NoButton, mods, Qt::NoScrollPhase, false, Qt::MouseEventNotSynthesized,
+                          fingers ? &pad : QPointingDevice::primaryPointingDevice());
+            QCoreApplication::sendEvent(w, &e);
         }
         return {{"ok", true}};
     }

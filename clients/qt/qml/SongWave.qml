@@ -89,6 +89,18 @@ Item {
     function levelAt(s) { return Util.levelAt(pts, gainDb, s * 1000) }
     // the points as they are now, told to the server
     function tell(all) { moved = all; wait.restart(); points(all) }
+    // What is dragged of the level is heard while it is dragged (#343): told every 50 ms when it is another, which the engine glides
+    // to without a gap. `first` is what it was, for Esc.
+    property var first: null
+    property string said: ""
+    function feel() {
+        const now = mode === "point" ? JSON.stringify(moved) : mode === "level" ? JSON.stringify(lev) : ""
+        if (!now || now === "null" || now === said) return
+        said = now
+        if (mode === "point") points(moved); else level(lev)
+    }
+    onModeChanged: if (mode === "point" || mode === "level") { said = ""; first = { mode: mode, song: song, points: JSON.parse(told), db: db } }
+    Timer { interval: 50; repeat: true; triggeredOnStart: true; running: w.mode === "point" || w.mode === "level"; onTriggered: w.feel() }
     // point `i` to `s` seconds at `db` in all, between its neighbours
     function placed(i, s, db) {
         const all = pts.map(p => [p[0], p[1]])
@@ -111,7 +123,14 @@ Item {
     readonly property real shortest: .5
     // a time within 8 px of the line, when it stands still, is the line's
     function snap(s) { snapped = !going && at >= 0 && Math.abs(s - at) * pps <= 8; return snapped ? at : s }
-    function cancel() { const m = mode; mode = ""; snapped = false; if (m === "take") lost(); if (m === "point") moved = null; if (m) { part = null; lev = null; spot = -1 } }
+    function cancel() {
+        const m = mode
+        mode = ""; snapped = false
+        if (m === "take") lost()
+        if (m === "point") moved = null
+        if (first && first.mode === m && first.song === song && said) { if (m === "point") points(first.points); else level(first.db) } // it was heard: back
+        if (m) { part = null; lev = null; spot = -1 }
+    }
     function kept() { mode = ""; snapped = false; hold.restart() }
     Timer { id: hold; interval: 600; onTriggered: { w.part = null; w.lev = null } }
     // the server has answered: its word is the same as what was let go
@@ -401,13 +420,15 @@ Item {
                 }
             }
         }
-        WheelHandler { acceptedModifiers: Qt.ControlModifier; onWheel: e => w.zoom(Math.pow(1.25, e.angleDelta.y / 120), point.position.x) }
-        WheelHandler { acceptedModifiers: Qt.ShiftModifier; onWheel: e => AppSettings.songHeight = w.tall + (e.angleDelta.y || e.angleDelta.x) / 120 * 8 }
+        // two fingers on a touchpad count as the wheel (#344); while something is dragged, a second finger does nothing
+        WheelHandler { enabled: !w.mode; acceptedDevices: PointerDevice.Mouse | PointerDevice.TouchPad; acceptedModifiers: Qt.ControlModifier; onWheel: e => w.zoom(Math.pow(1.25, e.angleDelta.y / 120), point.position.x) }
+        WheelHandler { enabled: !w.mode; acceptedDevices: PointerDevice.Mouse | PointerDevice.TouchPad; acceptedModifiers: Qt.ShiftModifier; onWheel: e => AppSettings.songHeight = w.tall + (e.angleDelta.y || e.angleDelta.x) / 120 * 8 }
         WheelHandler {
+            enabled: !w.mode; acceptedDevices: PointerDevice.Mouse | PointerDevice.TouchPad
             acceptedModifiers: Qt.NoModifier; orientation: Qt.Horizontal
             onWheel: e => w.begin = Math.max(0, Math.min(w.length - w.span, w.from - e.angleDelta.x / 120 * w.span / 8))
         }
-        PinchHandler { target: null; onScaleChanged: by => w.zoom(by, centroid.position.x) }
+        PinchHandler { enabled: !w.mode; target: null; onScaleChanged: by => w.zoom(by, centroid.position.x) }
     }
     function fmtDb(d) { return Math.abs(d) < .05 ? qsTr("0 dB") : (d > 0 ? "+" : "−") + Math.abs(d).toFixed(1) + " dB" }
 

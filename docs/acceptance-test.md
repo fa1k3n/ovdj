@@ -382,9 +382,9 @@ Covers: DC-58, DC-62, RP-93, RP-95, RP-96
 Needs: the standard game. In **Set list**, press **Timeline** at the bottom.
 
 1. Look at a lane. → Each song is a block with its waveform, as long as the song.
-2. Drag the tool **Crossfade** (the crossing lines) to where the first and the second song of **Home goal** meet. → A line at the end of the first
-   song, and a lit stretch before it, show where the crossfade will be. Let go. → It is there, and the lane has not moved. The two are one
-   mix. A label says "Crossfade 2 s".
+2. Drag the tool **Crossfade** (the crossing lines) to where the first and the second song of **Home goal** meet. → A line where the first
+   song ends, and a lit stretch before it, show where the crossfade will be. It says "Ends with …: neither song has more sound at the
+   cut". Let go. → It is there, and the lane has not moved. The two are one mix. A label says "Crossfade 2 s".
 3. Click the label and press its **+** a few times. → It gets longer, a tenth of a second each time.
 4. Press **Space**. → You hear the end of the first song and how the second comes in. Press **Space** again to stop.
 5. Drag the right edge of the last song to the left. → It ends earlier. A fade-out of 1 s is set. Make it longer with its **+**.
@@ -395,7 +395,7 @@ Needs: the standard game. In **Set list**, press **Timeline** at the bottom.
 
 ### A14. The timeline: cut, zoom and take away
 
-Covers: DC-62, DC-71, DC-105, DC-126, DC-127
+Covers: DC-62, DC-71, DC-105, DC-126, DC-127, DC-132
 Needs: A13.
 
 1. Press **C** (the scissors) and click in the middle of a song. → It is two parts that follow each other. Press **V** for the hand.
@@ -406,13 +406,16 @@ Needs: A13.
 4. Press **Shift+Z**. → The whole lane fits. Again → back.
 5. **Shift** and the wheel → the lanes get higher or lower.
 6. Drag a song out of the mix to another lane. → Only that song moves.
-7. Drag a crossfade label to the bin. → It becomes a cut.
+7. Cut a song in two in its middle, and drag the tool **Crossfade** to the cut. → The lit stretch has the cut in its middle. Let go. →
+   The crossfade is there, and the lane is as long as before. Press its **+** a few times. → It grows to both sides. Drag its label to
+   the bin. → It becomes a cut, where the cut was.
 8. Play **Break music** in In-game and open **Set list**. → The timeline has the place where it plays in the middle.
 9. Click further on in the song that plays. → The music goes on from there. Click in a song that does not play. → It is only chosen; the
    music goes on.
 10. Stop the music. Make a crossfade, end a song earlier, take a song away and move a lane. Press **Ctrl+Z** four times. → Each is undone, the
     last first. **Ctrl+Shift+Z** does them again. The two arrows at the top left do the same, and say what they undo.
-11. Make a crossfade, play that lane and press **Ctrl+Z**. → It says that the lane plays, and nothing changes. Stop it and press again. → It is undone.
+11. Make a crossfade, play that lane with **Space** and press **Ctrl+Z**. → It says that the lane plays, and nothing changes. Press **Space**
+    and **Ctrl+Z** again. → It is undone. Play the lane from In-game: **Ctrl+Shift+Z** and the arrows say the same until it is stopped.
 12. Quit OV DJ Desktop and start it. → **Set list** opens in **Timeline**, as you left it.
 
 ### A15. Media: the part of a song and its level
@@ -431,7 +434,8 @@ Needs: the standard game.
 9. Press the song's shortcut in **In-game**. → It plays the part, with the level you set. Stop it.
 10. Back in **Media**, click on the yellow level line at two places. → Two points. Drag the second one down. → The line slopes between
     them, the waveform follows, and the point says its level and time.
-11. Press Play. → The song gets quieter from the first point to the second. Drag the second point while it plays. → You hear it at once.
+11. Press Play. → The song gets quieter from the first point to the second. Drag the second point down and up while it plays, and keep holding it. → You hear
+    it while you drag, with no gap or click.
 12. Press the arrow keys. → The point with the ring moves by a tenth, with **Shift** by 1. Press **Delete**. → It is gone. Double-click the
     other one. → Gone too.
 
@@ -441,9 +445,10 @@ Covers: DC-50, DC-73, DC-76, DC-79, RP-83
 Needs: A15.
 
 1. Drag from inside the yellow part to a lane under **LANES**. → The lane says "+ at the end". Let go: it is added.
+   Hold it still at the lower end of the column. → The column scrolls to the lanes further down.
 2. Drag across the waveform outside the part. → Only the line moves. The edges stay.
 3. Press the button **Lanes**. → The column closes. Drag the part again. → The column comes while you drag. Open it again.
-4. Zoom in with **Ctrl** and the wheel. → A box in the small strip below shows what you see. Drag the box.
+4. Zoom in with **Ctrl** and the wheel, and with **Ctrl** and two fingers on the touchpad. → A box in the small strip below shows what you see. Drag the box.
 5. In **In-game**, play **Break music**. Open **Media**. → It opens on the song that plays, and the song has a small mark. The lane
    glows.
 6. Click another song. When the next break song starts → the mark moves, but your chosen song stays.

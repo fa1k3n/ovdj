@@ -662,7 +662,7 @@ the cue, entries 2, 3, … wait behind it in order. Playback commands take one l
 
 | Command | Reply |
 |---|---|
-| `LOADBG ch-layer clip [SEEK ms] [LENGTH ms] [AUTO] [MIX ms\|DELAY ms] [FADE ms] [AT n] [REPLACE]` | `202`. **Adds** the song to the lane: the first is the cue, later ones wait behind it in order. `AT n` puts it at entry n (1 is the cue, up to one past the last). `REPLACE` takes the place of the cue (with `AT n`, of entry n), as LOADBG does in CasparCG. `403` for an `AT` out of range, `404` for no such clip |
+| `LOADBG ch-layer clip [SEEK ms] [LENGTH ms] [AUTO] [MIX ms [PAST a b]\|DELAY ms] [FADE ms] [AT n] [REPLACE]` | `202`. **Adds** the song to the lane: the first is the cue, later ones wait behind it in order. `AT n` puts it at entry n (1 is the cue, up to one past the last). `REPLACE` takes the place of the cue (with `AT n`, of entry n), as LOADBG does in CasparCG. `403` for an `AT` out of range, `404` for no such clip |
 | `CLEAR ch-layer` | `202`: the lane's song ends (`END … CLEARED`, not to Played) and the cue goes; what waits stays, its first now the cue |
 | `CLEAR ch-layer n` | `202`: entry n goes (1 is the cue; the next moves up); a playing song is left alone. `403` for no entry n |
 | `CUE ch-layer n` | `202`. (#98) The n-th song of the lane's plan is the next one played, whether it waits or has played (see [The plan](#the-plan-98)). The plan keeps its order. `403` for no such song, and for the one playing or a song of the mix that plays |
@@ -741,6 +741,10 @@ LOADBG 1-60 goals/champions SEEK 38000 LENGTH 20000
   (`START`, `ENDPOINT`) neither count for it nor change, so a song can be there several times, each with its own part.
 - **`AUTO`**: it starts by itself when the one before ends: as a cut, over `MIX ms`, or after `DELAY ms` of silence
   (`403` with both, or for a `DELAY` without `AUTO`). On an entry that is started by a press it changes nothing.
+- **`PAST a b`**, with `AUTO MIX ms` (#341): the crossfade lies over a cut. The song before was given `a` ms more than up to the
+  cut, and this one begins `b` ms sooner: `a` + `b` is `MIX` when the lane keeps its length, and never more (`403`). It is in the
+  `LENGTH` and `SEEK` already and changes nothing that is heard; the server keeps it, so that a screen that takes the crossfade
+  away can put the cut back.
 - **`FADE ms`**: how long it fades out before its end, where the music stops or a pause follows. It stays in `foreground`
   until it is silent, and `STOP`, `PAUSE` and `RESUME` act on it. Without it: 1 s at the end of a `LENGTH` or at an end
   point. When the next song takes over, that one's `MIX` says how.
@@ -751,7 +755,7 @@ LOADBG 1-60 goals/champions SEEK 38000 LENGTH 20000
   long, and `"delay":null` that it was called off; the lane's `INFO` has `"delay"`. `STOP` ends the mix there, `CLEAR`
   takes the next song off and starts nothing, and `PLAY` does not wait. As while a song plays, the lane is not removed, and no
   session, game type or new game loads.
-- `LOADBG`, `WAITING` (and its `played`) and `INFO` carry `"end"` (ms in the song), `"auto"`, `"mix"`, `"delay"` and `"fade"` for
+- `LOADBG`, `WAITING` (and its `played`) and `INFO` carry `"end"` (ms in the song), `"auto"`, `"mix"`, `"delay"`, `"fade"` and `"past"` (`[a, b]`) for
   such an entry, and so does the lane's `foreground`; saved states, sessions and game types keep them.
 
 **How exact.** Between two files the server tells the sound edge the next song 3 s ahead, and the playing voice goes on with

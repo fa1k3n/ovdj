@@ -44,6 +44,25 @@ The Shortcuts Are
     END
     Should Be True    $at == sorted($at)    ${at}
 
+The Strip Is Scrolled Past
+    [Arguments]    ${least}
+    ${x}=    Get Property    tl-1-40-strip    contentX
+    Should Be True    ${x} > ${least}    the playhead is in the middle
+
+The Engine Has The Level Of The Point
+    Wait Until Keyword Succeeds    3s    0.1s    The Engine Was Last Told The Point
+
+The Engine Was Last Told The Point
+    ${says}=    Get Text    level-point-1
+    ${db}=    Evaluate    $says.split(' dB')[0].replace('−', '-').replace('+', '')
+    The Engine Was Last Told    ,${{ float($db) }}]]
+
+The Engine Was Last Told
+    [Arguments]    ${end}
+    ${log}=    OVCP Log
+    ${last}=    Evaluate    $log.rsplit('101 LEVELS', 1)[-1][:300]
+    Should Contain    ${last}    ${end}
+
 *** Test Cases ***
 The Other Views Talk To The Server And Name The Pads
     [Tags]    DC-37
@@ -696,6 +715,7 @@ Lanes Are In Groups, And One Is Dragged To Another
     Take Screenshot    groups-timeline
     Click    plan-view-covers
     # Game type has the same headings
+    Should Not Be Visible    gt-pad-2-5
     Go To    gametype
     Text Should Be    gt-group-1    Music
     Should Be Visible    gt-pad-2-5
@@ -1061,8 +1081,8 @@ A Click In The Song That Plays Goes On From There
     Go To    planning
     Click    plan-view-timeline
     Sleep    0.5s
+    Wait Until Keyword Succeeds    5s    0.1s    The Strip Is Scrolled Past    200
     ${x}=    Get Property    tl-1-40-strip    contentX
-    Should Be True    ${x} > 200    the playhead is in the middle
     Take Screenshot    timeline-playhead
     Click    tl-1-40-song-1    at=0.4
     OVCP Log Should Contain    → CALL 1-40 SEEK
@@ -1287,6 +1307,59 @@ What Is Heard In Media Stops Where The Part Ends
     Text Should Be    media-play    Play
     OVCP Send    POINTS goals/rock-the-rink IN NONE OUT NONE
 
+A Part Is Dropped On The Lane That Says So
+    [Documentation]    #344: also where the hand is not on a lane but beside one, and when the column has scrolled under it.
+    [Tags]    DC-76    DC-79
+    [Teardown]    Run Keywords    Resize Window    1366    768    AND    OVCP Send    CLEAR 1-60 PLAN    AND    OVCP Send    CLEAR 2-5 PLAN
+    ...    AND    OVCP Send    CLEAR 2-10 PLAN    AND    Screenshot If Failed
+    Resize Window    1100    620
+    Go To    tracks
+    Type Into    media-search    rock the
+    Click    media-song-0
+    # above the first lane it is the first
+    Drag And Hold    media-part    media-column-title
+    Text Should Be    media-lane-1-60-note    + at the end
+    Let Go    media-column-title
+    Text Should Contain    toast    Added Rock The Rink to Home goal
+    # below the last one in sight: the column scrolls on to the last lane of all, and that one gets it
+    Drag And Hold    media-part    media-column-foot
+    Wait Until Keyword Succeeds    8s    0.2s    Text Should Be    media-lane-2-10-note    + at the end
+    Let Go    media-column-foot
+    Text Should Contain    media-lane-2-10-note    song
+    # let go of beside the column it is nothing
+    ${was}=    Get Text    media-lane-2-10-note
+    Drag And Hold    media-part    media-lane-2-10
+    Carry    media-overview
+    Let Go    media-overview
+    Text Should Be    media-lane-2-10-note    ${was}
+
+The Wheel And Two Fingers Zoom With Ctrl
+    [Documentation]    #344: a touchpad's scrolling was not taken for the wheel, in Media and in the timeline.
+    [Tags]    DC-76    DC-60
+    Go To    tracks
+    Type Into    media-search    rock the
+    Click    media-song-0
+    FOR    ${fingers}    IN    ${False}    ${True}
+        ${was}=    Get Property    media-seen    width
+        Scroll    media-wave    4    ctrl    ${fingers}
+        ${now}=    Get Property    media-seen    width
+        Should Be True    ${now} < ${was} / 2
+        Scroll    media-wave    -6    ctrl    ${fingers}
+        Item Property Should Be    media-seen    width    ${was}
+    END
+    OVCP Send    LOADBG 1-60 goals/rock-the-rink
+    Go To    planning
+    Click    plan-view-timeline
+    FOR    ${fingers}    IN    ${False}    ${True}
+        ${was}=    Get Property    tl-1-60-song-1    width
+        Scroll    tl-1-60-strip    2    ctrl    ${fingers}    0.1
+        ${now}=    Get Property    tl-1-60-song-1    width
+        Should Be True    ${now} > ${was} * 1.3
+        Scroll    tl-1-60-strip    -2    ctrl    ${fingers}    0.1
+    END
+    Click    plan-view-covers
+    OVCP Send    CLEAR 1-60 PLAN 1
+
 Media Is Zoomed Into, And The Whole Song Shows Where
     [Tags]    DC-76
     Go To    tracks
@@ -1361,6 +1434,9 @@ Media Opens On The Song That Plays
     Text Should Be    edit-title    Warmup Mix
     Type Into    media-search    warmup
     Should Be Visible    media-song-0-playing
+    # and its lane glows, the others do not (#344)
+    Should Be Visible    media-lane-1-50-glow
+    Should Not Be Visible    media-lane-1-60-glow
     Take Screenshot    media-playing
     # then it follows the user: another song that starts moves the mark alone
     Type Into    media-search    rock the
@@ -1490,6 +1566,37 @@ A Level Moves Between Points On Its Line
     Double Click    level-point-0
     OVCP Log Should Contain    → LEVELS goals/rock-the-rink NONE
     Should Not Be Visible    level-point-0
+
+The Level Is Heard While It Is Dragged
+    [Documentation]    #343: the engine was told only when the mouse was let go.
+    [Tags]    DC-107    RP-145
+    [Teardown]    Run Keywords    OVCP Send    LEVELS goals/rock-the-rink NONE    AND    OVCP Send    GAIN goals/rock-the-rink NONE    AND    Screenshot If Failed
+    Go To    tracks
+    Type Into    media-search    rink
+    Click    media-song-0
+    Text Should Be    edit-title    Rock The Rink
+    OVCP Send    LEVELS goals/rock-the-rink 20000 0 50000 0
+    Text Should Contain    level-point-1    0 dB
+    Click    media-play
+    Should Be Visible    playhead
+    # down, and up again, without letting go
+    Drag And Hold    level-point-1    media-overview
+    The Engine Has The Level Of The Point
+    Carry    track-line
+    The Engine Has The Level Of The Point
+    # Esc: as it was
+    Press Key    Escape    item=level-point-1
+    Wait Until Keyword Succeeds    3s    0.1s    The Engine Was Last Told    [50000,0.0]
+    Let Go    track-line
+    Text Should Contain    level-point-1    0 dB
+    # let go, the last one counts
+    Drag And Hold    level-point-1    media-overview
+    Let Go    media-overview
+    The Engine Has The Level Of The Point
+    # and the whole level by its line
+    Drag And Hold    media-level    media-overview
+    OVCP Log Should Contain    101 GAIN
+    Let Go    media-overview
 
 Media Finds Songs By Their Words Or A Link And Previews Without Changing The Lane
     [Tags]    DC-64    DC-50

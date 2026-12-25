@@ -40,6 +40,17 @@ Undo
 Redo
     Press Key    Z    ctrl+shift    item=timeline
 
+The Crossfade Is Over
+    [Arguments]    ${cut}    ${long}
+    Wait Until Keyword Succeeds    3s    0.1s    It Lies Over    ${cut}    ${long}
+
+It Lies Over
+    [Arguments]    ${cut}    ${long}
+    ${x}=    Get Property    tl-1-40-song-2    x
+    ${way}=    Get Property    tl-1-40-song-2-way    width
+    ${now}=    Get Property    tl-1-40-0    width
+    Should Be True    abs(${x} + ${way} / 2 - ${cut}) < 1.5 and abs(${now} - ${long}) < 1.5
+
 *** Test Cases ***
 Each Kind Of Edit Is Undone And Done Again
     [Tags]    DC-126
@@ -152,6 +163,51 @@ A Song That Plays Is Not Changed By An Undo
     Undo
     Text Should Be    tl-1-40-1    Organ Loop
 
+Nor Is A Lane That Plays By Space, Or Has Another Mix That Plays
+    [Documentation]    #342: only a song that played for the arena was left alone, so with Space the lane changed while it was heard.
+    [Tags]    DC-126
+    Drag    tl-tool-mix    tl-1-40-song-1
+    Text Should Be    tl-1-40-song-2-join    Crossfade 2 s
+    Press Key    Space    item=timeline
+    Text Should Be    tl-play    Pause
+    Undo
+    Text Should Contain    toast    Penalty plays: undo when it has stopped
+    Text Should Be    tl-1-40-song-2-join    Crossfade 2 s
+    Text Should Be    plan-undo    Undo: Crossfade (Ctrl+Z)
+    Text Should Be    tl-play    Pause
+    Press Key    Space    item=timeline
+    Text Should Be    tl-play    Play
+    Undo
+    Text Should Be    tl-1-40-1    Organ Loop
+    # the redo, by the arrow; it is there still after it was refused
+    Press Key    Space    item=timeline
+    Text Should Be    tl-play    Pause
+    Wait Until Keyword Succeeds    8s    0.3s    Should Not Be Visible    toast
+    Click    plan-redo
+    Text Should Contain    toast    Penalty plays: redo when it has stopped
+    Should Be Visible    tl-1-40-1
+    Text Should Be    plan-redo    Redo: Crossfade (Ctrl+Shift+Z)
+    Press Key    Space    item=timeline
+    Text Should Be    tl-play    Play
+    Click    plan-redo
+    Text Should Be    tl-1-40-song-2-join    Crossfade 2 s
+    Undo
+    Text Should Be    tl-1-40-1    Organ Loop
+    Text Should Be    plan-undo    Nothing to undo
+    # its first song plays for the arena, and the undo is of the second
+    Drag    tl-1-40-song-2-end    tl-1-40-song-2
+    Text Should Be    plan-undo    Undo: Trim (Ctrl+Z)
+    OVCP Send    PLAY 1-40
+    Should Be Visible    tl-1-40-playing
+    Wait Until Keyword Succeeds    8s    0.3s    Should Not Be Visible    toast
+    Click    plan-undo
+    Text Should Contain    toast    Penalty plays: undo when it has stopped
+    Text Should Be    plan-undo    Undo: Trim (Ctrl+Z)
+    OVCP Send    STOP 1-40 MIX 0
+    Should Not Be Visible    tl-1-40-playing
+    Undo
+    Text Should Be    plan-undo    Nothing to undo
+
 It Ends Where Another Screen Changed The Lane
     [Tags]    DC-126
     Drag    tl-tool-mix    tl-1-40-song-1
@@ -162,6 +218,68 @@ It Ends Where Another Screen Changed The Lane
     Text Should Contain    toast    Penalty was changed from elsewhere: there is nothing to undo
     Text Should Be    tl-1-40-song-2-join    Crossfade 2 s
     Text Should Be    plan-undo    Nothing to undo
+
+A Crossfade Lies Over The Cut, And Taken Away The Cut Is Where It Was
+    [Documentation]    #341: it was left of the cut, and taking it away left the cut where the crossfade had begun.
+    [Tags]    DC-132
+    ${a}=    Get Property    tl-1-40-song-1    text
+    Click    tl-scissors
+    Click    tl-1-40-song-1
+    Text Should Be    tl-1-40-0    Rock The Rink → Rock The Rink
+    Click    tl-arrow
+    # near, so that a second is seen
+    Pinch    tl-1-40-strip    3    0.28
+    ${cut}=    Get Property    tl-1-40-song-2    x
+    ${long}=    Get Property    tl-1-40-0    width
+    ${one}=    Get Property    tl-1-40-song-1    text
+    ${two}=    Get Property    tl-1-40-song-2    text
+    Drag And Hold    tl-tool-mix    tl-1-40-song-2    0.02
+    Item Property Should Be    tl-1-40-band    visible    true
+    Sleep    0.3s
+    Take Screenshot    cut-held
+    ${band}=    Get Property    tl-1-40-band    x
+    ${wide}=    Get Property    tl-1-40-band    width
+    ${mix}=    Get Property    tl-1-40-0    x
+    Should Be True    abs(${band} + ${wide} / 2 - ${mix} - ${cut}) < 1.5
+    Let Go    tl-1-40-song-2    0.02
+    Text Should Be    tl-1-40-song-2-join    Crossfade 2 s
+    OVCP Log Should Contain    MIX 2000 PAST 1000 1000 PLAN 2 REPLACE
+    Take Screenshot    cut-crossfade
+    The Crossfade Is Over    ${cut}    ${long}
+    # longer, to both sides
+    Click    tl-1-40-song-2-join-more
+    Text Should Be    tl-1-40-song-2-join    Crossfade 2.1 s
+    The Crossfade Is Over    ${cut}    ${long}
+    Drag    tl-1-40-song-2-way-edge    tl-1-40-song-1    0.9
+    Text Should Not Contain    tl-1-40-song-2-join    2.1 s
+    The Crossfade Is Over    ${cut}    ${long}
+    Take Screenshot    cut-longer
+    # to the bin: the cut is where it was
+    Drag And Hold    tl-1-40-song-2-join    tl-1-40-strip
+    Carry    tl-bin
+    Let Go    tl-bin
+    Text Should Be    tl-1-40-song-2-join    Cut
+    Text Should Be    tl-1-40-song-1    ${one}
+    Text Should Be    tl-1-40-song-2    ${two}
+    Item Property Should Be    tl-1-40-song-2-join    tip    Delete: one song again
+    # with one of its songs taken away the other has its part again
+    Drag    tl-tool-mix    tl-1-40-song-2    0.02
+    Text Should Be    tl-1-40-song-2-join    Crossfade 2 s
+    Click    tl-1-40-song-2
+    Press Key    Delete    item=timeline
+    Text Should Be    tl-1-40-1    Organ Loop
+    Text Should Be    tl-1-40-song-1    ${one}
+    Undo
+    Text Should Be    tl-1-40-song-2-join    Crossfade 2 s
+    Undo
+    Undo
+    Undo
+    Undo
+    Undo
+    Undo
+    Text Should Be    tl-1-40-0    Rock The Rink
+    Text Should Be    tl-1-40-song-1    ${a}
+    Pinch    tl-1-40-strip    0.3333    0.28
 
 A Cut Is Healed, And Delete Says So
     [Tags]    DC-127
