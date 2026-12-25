@@ -230,9 +230,12 @@ class Client:
     def read(self, wait=0):
         """Take in what has come, waiting at most `wait` s for something. False when nothing came."""
         self.sock.settimeout(max(wait, 0.001))
+        before, self.read_at = getattr(self, "read_at", 0), time.monotonic()
+        self.gap = self.read_at - before  # s that nobody read: what comes now may be as old as this
         try:
             got = self.sock.recv(1 << 20)
         except (TimeoutError, BlockingIOError):
+            self.read_at = time.monotonic()
             return False
         except OSError as e:
             raise Closed(str(e))
@@ -243,6 +246,7 @@ class Client:
             self.unframe()
         else:
             self.buf += got
+        self.read_at = time.monotonic()
         *lines, self.buf = self.buf.split(b"\r\n")
         for l in lines:
             self.line(l.decode("utf-8", "surrogateescape"))
