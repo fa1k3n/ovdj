@@ -1600,6 +1600,7 @@ version = "0.1.0"
 dependencies = [
  "opusic-c",
  "ovdj-link",
+ "rodio",
  "serde_json",
  "tungstenite",
 ]

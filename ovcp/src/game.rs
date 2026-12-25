@@ -741,6 +741,11 @@ impl Game {
         }
     }
 
+    /// OVR follows a game that has begun and is not over.
+    pub fn under_way(&self) -> bool {
+        self.connected && self.ovr_time.as_ref().is_some_and(|t| t.period > 0 && !t.final_)
+    }
+
     /// A fetch failed; after [`FAILS`] in a row, `OVR` says not connected and the sections it feeds are `stale`: they
     /// keep what was read last (or is set by hand meanwhile) until OVR answers again.
     pub fn failed(&mut self, game: &str) -> Vec<Event> {

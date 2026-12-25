@@ -301,6 +301,31 @@ void Settings::setOvcpAddress(const QString &address) {
     emit ovcpAddressChanged();
 }
 
+void Settings::setLocalBreaks(const QStringList &files) {
+    if (files == localBreaks())
+        return;
+    if (files.isEmpty())
+        m_store.remove("local-breaks"); // an empty list is read back as one song without a name
+    else
+        m_store.setValue("local-breaks", files);
+    emit localChanged();
+}
+
+void Settings::setLocalGoal(const QString &file) {
+    if (file == localGoal())
+        return;
+    m_store.setValue("local-goal", file);
+    emit localChanged();
+}
+
+void Settings::setLocalOutput(const QString &id, const QString &name) {
+    if (id == localOutput())
+        return;
+    m_store.setValue("local-output", id);
+    m_store.setValue("local-output-name", name);
+    emit localChanged();
+}
+
 void Settings::setListenHere(bool on) {
     if (on == listenHere())
         return;

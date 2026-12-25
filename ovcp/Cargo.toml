@@ -20,7 +20,9 @@ spotify = ["server", "sound", "axum/query", "ovdj-spotify/browser", "ovdj-spotif
 # The media folder: the scanner, its cache and the watcher (lofty, notify). Off by default so the core stays I/O-free.
 media = ["dep:lofty", "dep:notify", "dep:base64"]
 # Following a game on stats.swehockey.se (`ovdj-engine --ovr`).
-ovr = ["server", "dep:reqwest", "dep:chrono"]
+ovr = ["server", "notice", "dep:chrono"]
+# Notices to an address when something goes wrong (`[notice]` in default.toml, #404).
+notice = ["server", "dep:reqwest"]
 # An MCP server for a language model that helps with planning (`[mcp]` in default.toml, #318).
 mcp = ["server", "dep:rmcp"]
 
@@ -69,6 +71,10 @@ tokio-tungstenite = { version = "0.29", default-features = false, features = ["c
 [[test]]
 name = "server"
 required-features = ["server"]
+
+[[test]]
+name = "notices"
+required-features = ["notice"]
 
 [[test]]
 name = "mcp"

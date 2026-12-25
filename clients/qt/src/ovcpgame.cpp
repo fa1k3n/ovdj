@@ -207,6 +207,7 @@ bool OvcpGame::talk(bool down) {
 }
 
 void OvcpGame::stopMusic() {
+    emit stopPressed();
     QStringList cmds = stopCommands(m_channels);
     // A press again sends the undelivered ones too (same REQ id), even for lanes that stopped since.
     for (auto it = m_nd.begin(); it != m_nd.end(); ++it)

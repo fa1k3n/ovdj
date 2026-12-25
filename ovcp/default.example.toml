@@ -94,6 +94,17 @@ enabled = false
 # port = 5272
 # gametypes = "/home/op/Documents/OV DJ"
 
+# Notices when something goes wrong: the box started again after a crash or a power cut, a sound output is lost, OVR stops
+# answering during a game, a script failed and was switched off. Off unless there is a url. A notice has the arena's name, the
+# time and what happened: never a song or a person.
+#   url       an ntfy topic (https://ntfy.sh, an app for the phone: choose a long name nobody guesses), or a webhook
+#   arena     the arena's name, first in every notice
+#   language  "en" or "sv"
+#   format    "text" (ntfy), or "json" for a webhook: {"text", "arena", "what", "time"}
+# [notice]
+# url = "https://ntfy.sh/a-long-name-nobody-guesses"
+# arena = "The Ice Hall"
+
 [spotify]
 # Not used yet: the client id of the Spotify app the server plays through.
 # client_id = "0123456789abcdef0123456789abcdef"

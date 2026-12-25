@@ -271,6 +271,8 @@ signals:
     void duckChanged();
     void padTextChanged();
     void standbyModeChanged();
+    /// Stop music was pressed: what plays on this computer itself stops too (#404).
+    void stopPressed();
     /// A short message for the operator ("Home goal: nothing cued").
     void toast(const QString &text);
     /// A press the server refused: the element shakes red.

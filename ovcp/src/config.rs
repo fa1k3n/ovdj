@@ -30,6 +30,7 @@ pub struct Config {
     pub pfl: Option<Pfl>,
     pub sound: SoundSection,
     pub mcp: Mcp,
+    pub notice: Notice,
     pub spotify: Spotify,
     pub ovr: Ovr,
     pub gametime: GameTimeSection,
@@ -88,6 +89,35 @@ impl Default for Ovcp {
     fn default() -> Self {
         Ovcp { address: "127.0.0.1".into(), tcp_port: 5270, ws_port: 5271, origins: Vec::new(), open_network: None }
     }
+}
+
+/// `[notice]`: who is told when something goes wrong (#404). Off unless there is a `url`.
+#[derive(Clone, Debug, Default, PartialEq, Deserialize)]
+#[serde(default, deny_unknown_fields)]
+pub struct Notice {
+    /// An ntfy topic, or a webhook. Whoever knows it can read or send there, so it is never in the log.
+    pub url: Option<toml::Spanned<String>>,
+    /// The arena's name, first in every notice.
+    pub arena: Option<String>,
+    pub language: Language,
+    pub format: NoticeForm,
+}
+
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Deserialize)]
+#[serde(rename_all = "lowercase")]
+pub enum Language {
+    #[default]
+    En,
+    Sv,
+}
+
+/// `text`: the words alone, as ntfy takes them. `json`: an object with them as `text`, for a webhook.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Deserialize)]
+#[serde(rename_all = "lowercase")]
+pub enum NoticeForm {
+    #[default]
+    Text,
+    Json,
 }
 
 /// `[mcp]`: a server for a language model that helps with setup and planning (#318). Off unless `enabled`.
@@ -262,6 +292,11 @@ impl Config {
                 "line {}, key `open_network`: the server's address there and the network's bits, as \"10.42.0.1/24\"",
                 line(o.span().start)
             ));
+        }
+        if let Some(u) =
+            c.notice.url.as_ref().filter(|u| !["https://", "http://"].iter().any(|p| u.get_ref().len() > p.len() && u.get_ref().starts_with(p)))
+        {
+            return Err(format!("line {}, key `url`: an address that begins with https://", line(u.span().start)));
         }
         let mut seen = std::collections::BTreeSet::new();
         if let Some(h) = c.channels.iter().find_map(|ch| ch.headphones.as_ref()) {

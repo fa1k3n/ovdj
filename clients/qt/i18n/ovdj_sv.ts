@@ -1143,6 +1143,64 @@
     </message>
 </context>
 <context>
+    <name>LocalPlay</name>
+    <message>
+        <source>%1 is not on this computer any more</source>
+        <translation>%1 finns inte kvar på den här datorn</translation>
+    </message>
+    <message>
+        <source>%1 could not be played: %2</source>
+        <translation>%1 gick inte att spela: %2</translation>
+    </message>
+</context>
+<context>
+    <name>LocalPlayBar</name>
+    <message>
+        <source>The box is back. This computer still plays %1</source>
+        <translation>Lådan är tillbaka. Den här datorn spelar fortfarande %1</translation>
+    </message>
+    <message>
+        <source>THIS COMPUTER PLAYS: %1</source>
+        <translation>DEN HÄR DATORN SPELAR: %1</translation>
+    </message>
+    <message>
+        <source>The box has been gone for %1. Play locally?</source>
+        <translation>Lådan har varit borta i %1. Spela lokalt?</translation>
+    </message>
+    <message>
+        <source>Stop it here when it suits, then go on as usual.</source>
+        <translation>Stoppa den här när det passar och fortsätt sedan som vanligt.</translation>
+    </message>
+    <message>
+        <source>Not through the box, which has been gone for %1.</source>
+        <translation>Inte genom lådan, som har varit borta i %1.</translation>
+    </message>
+    <message>
+        <source>Is there still music in the arena? Then only the network is gone, and the box plays on.</source>
+        <translation>Hörs det fortfarande musik i arenan? Då är bara nätverket borta, och lådan spelar vidare.</translation>
+    </message>
+    <message>
+        <source>Next song</source>
+        <translation>Nästa låt</translation>
+    </message>
+    <message>
+        <source>Break music</source>
+        <translation>Pausmusik</translation>
+    </message>
+    <message>
+        <source>Goal song</source>
+        <translation>Mållåt</translation>
+    </message>
+    <message>
+        <source>Stop it here</source>
+        <translation>Stoppa den här</translation>
+    </message>
+    <message>
+        <source>Stop</source>
+        <translation>Stoppa</translation>
+    </message>
+</context>
+<context>
     <name>Main</name>
     <message>
         <source>In and Out are set in Media</source>
@@ -2897,6 +2955,58 @@
     <message>
         <source>Spotify is not sent: its rules do not allow it.</source>
         <translation>Spotify skickas inte: dess regler tillåter det inte.</translation>
+    </message>
+    <message>
+        <source>If the box is gone</source>
+        <translation>Om lådan är borta</translation>
+    </message>
+    <message>
+        <source>Choose a few break songs and a goal song on this computer. When the box has been gone for a few seconds, this app offers to play them on this computer's own sound. For the arena to hear them, this computer must be connected to its loudspeakers.</source>
+        <translation>Välj några pauslåtar och en mållåt på den här datorn. När lådan har varit borta i några sekunder erbjuder appen att spela dem med datorns eget ljud. För att arenan ska höra dem måste datorn vara kopplad till högtalarna.</translation>
+    </message>
+    <message>
+        <source>Break songs</source>
+        <translation>Pauslåtar</translation>
+    </message>
+    <message>
+        <source>%1 (not there)</source>
+        <translation>%1 (finns inte)</translation>
+    </message>
+    <message>
+        <source>Add songs…</source>
+        <translation>Lägg till låtar …</translation>
+    </message>
+    <message>
+        <source>Goal song</source>
+        <translation>Mållåt</translation>
+    </message>
+    <message>
+        <source>Choose…</source>
+        <translation>Välj …</translation>
+    </message>
+    <message>
+        <source>Played on</source>
+        <translation>Spelas på</translation>
+    </message>
+    <message>
+        <source>Stop</source>
+        <translation>Stoppa</translation>
+    </message>
+    <message>
+        <source>Try it</source>
+        <translation>Prova</translation>
+    </message>
+    <message>
+        <source>Songs (%1)</source>
+        <translation>Låtar (%1)</translation>
+    </message>
+    <message>
+        <source>Songs for the breaks</source>
+        <translation>Låtar till pauserna</translation>
+    </message>
+    <message>
+        <source>The goal song</source>
+        <translation>Mållåten</translation>
     </message>
     <message>
         <source>If the sound is lost</source>

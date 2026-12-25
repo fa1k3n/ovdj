@@ -567,6 +567,7 @@ function main() {
   // dropped, "Offline — reconnecting" shows, and the screen connects again, says HELLO and SUBSCRIBEs again.
   const AWAY_MS = 10000, PING_MS = 2000, SILENT_MS = 4000, OPEN_MS = 4000, LATE_MS = 3000;
   let ws = null, backoff = 500, reqN = 0, refreshTimer = null, heard = 0, opened = 0, wasUp = false, retry = null, lost = Date.now();
+  let gone = Date.now();   // since when the box is not there (#404); 0 while it is
   let moving = null;   // the Wi-Fi the box was sent to from here, until it is found again
   const pending = new Map();
   const ND = new Map();       // button key → {id, cmd, at}: a press whose reply did not come
@@ -600,6 +601,7 @@ function main() {
     pending.clear();
     render();
     if (!lost) lost = Date.now();
+    if (!gone) gone = lost;
     if (!retry) { retry = setTimeout(connect, backoff); backoff = Math.min(backoff * 2, 4000); }
   }
 
@@ -635,7 +637,7 @@ function main() {
       await loadLog();
       loadRoster(); loadGames(); loadClips(); loadTracks();
       pairing = false;
-      S.up = true; wasUp = true; backoff = 500; lost = 0; moving = null;
+      S.up = true; wasUp = true; backoff = 500; lost = 0; gone = 0; moving = null;
       render();
       for (const r of resend.splice(0)) if (Date.now() - r.at < REMEMBER_MS) send(r.cmd, r.id).catch(() => {});
     } catch (e) { console.warn('OVCP: start failed', e); drop(); }
@@ -682,7 +684,7 @@ function main() {
     if (ws) drop(); else connect();
     render();
   };
-  setInterval(() => { if (!S.up && $('away').hidden) render(); }, 1000);
+  setInterval(() => { if (!S.up) render(); }, 1000);
 
   // ---------- a tablet that stays on (#148) ----------
   // Browsers keep a screen on only for a page on HTTPS (or on this computer); else say once what to set by hand.
@@ -1149,12 +1151,13 @@ function main() {
   function draw() {
     document.body.classList.toggle('light', local.skin === 'light');
     // not found for a while: say what to look at, and look again on a press (#148)
+    const since = mmss(gone ? Date.now() - gone : 0);
     const away = !S.up && !pairing && lost > 0 && (moving !== null || Date.now() - lost > AWAY_MS);
     $('away').hidden = !away;
-    $('awaytxt').textContent = moving ? tr('The box moves to the Wi-Fi "{name}". Join that network here too, then look again.', { name: moving }) : tr('The box is not found. Is it on, and is this screen on its network?');
+    $('awaytxt').textContent = moving ? tr('The box moves to the Wi-Fi "{name}". Join that network here too, then look again.', { name: moving }) : tr('The box has not been found for {time}. Is it on, and is this screen on its network?', { time: since });
     $('down').hidden = S.up || pairing || away;
     document.body.classList.toggle('offline', !S.up);
-    $('down').textContent = wasUp ? tr('Offline — reconnecting… The screen shows what it last knew.') : tr('Connecting to {product}… The screen shows what it last knew.', NAMES);
+    $('down').textContent = wasUp ? tr('Offline — reconnecting… The box has been gone for {time}. The screen shows what it last knew.', { time: since }) : tr('Connecting to {product}… The screen shows what it last knew.', NAMES);
     const conn = $('conn');
     conn.textContent = S.up ? tr('Connected') : wasUp ? tr('Offline') : tr('Connecting…');
     conn.className = 'conn' + (S.up ? ' ok' : '');
