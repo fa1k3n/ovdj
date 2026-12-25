@@ -468,7 +468,13 @@ if (typeof document === 'undefined') { /* loaded by the unit test */ } else begi
 async function begin() {
   const lang = languageOf(localStorage.getItem('rinkdj.lang'), navigator.languages);
   if (lang !== 'en') {
-    const read = f => fetch(`lang/${f}.${lang}.json`).then(r => r.ok ? r.json() : null).catch(() => null);
+    // the network may be away just now (#382): a few times, and then in English
+    const read = async f => {
+      for (let i = 0; i < 10; i++) {
+        try { const r = await fetch(`lang/${f}.${lang}.json`); return r.ok ? await r.json() : null; } catch { await new Promise(r => setTimeout(r, 1000)); }
+      }
+      return null;
+    };
     const [words, engine] = await Promise.all([read('web'), read('engine')]);
     if (words) {
       setLanguage(lang, words, engine);
@@ -1652,7 +1658,7 @@ function main() {
   $('score').onclick = () => { local.edit = local.edit ? null : scoreDraft(); render(); };
   $('scoreedit').addEventListener('click', async e => {
     const b = e.target.closest('[data-edit]');
-    if (!b) return;
+    if (!b || !local.edit) return;   // closed a moment ago, and not drawn again yet (#371)
     if (b.dataset.edit === 'close') { local.edit = null; render(); return; }
     if (b.dataset.edit === 'byhand') { await act('MATCH GAMETIME OFF', tr('Score by hand')); if (local.edit) { local.edit = scoreDraft(); render(); } return; }
     const [side, d] = b.dataset.edit.split(':');

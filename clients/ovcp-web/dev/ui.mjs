@@ -895,6 +895,35 @@ try {
     assert.equal(await said('#conn'), 'Connected', 'the choice is kept');
     await c2.close();
   });
+
+  await check('RW-40 the network blinks while the page loads: what did not come is asked for again (#382)', async () => {
+    const c3 = await browser.newContext({ viewport: { width: 1440, height: 900 }, timezoneId: TZ, locale: 'sv-SE' });
+    const p = await c3.newPage(), lost = {};
+    p.on('pageerror', e => { console.error('page error', e); process.exitCode = 1; });
+    const blink = ['names.js', 'app.js', 'style.css', 'lang/web.sv.json', 'lang/engine.sv.json'];
+    for (const f of blink) await p.route('**/' + f, r => { lost[f] = (lost[f] || 0) + 1; return lost[f] <= 2 ? r.abort('internetdisconnected') : r.continue(); });
+    await p.goto(BASE + '/');
+    await p.waitForSelector('#conn.ok', { timeout: 15000 });
+    assert.equal(await p.textContent('#conn'), JSON.parse(fs.readFileSync(new URL('../lang/web.sv.json', import.meta.url), 'utf8')).Connected, 'in the language of the screen');
+    await p.waitForFunction(() => [...document.styleSheets].some(s => { try { return /style\.css/.test(s.href) && s.cssRules.length > 10; } catch { return false; } }));   // one that failed cannot be read
+    assert.deepEqual(blink.map(f => lost[f]), blink.map(() => 3));
+    await c3.close();
+  });
+
+  await check('RW-40 a press on + just as the score editor closes does nothing (#371)', async () => {
+    const c4 = await browser.newContext({ viewport: { width: 1440, height: 900 }, timezoneId: TZ });
+    const p = await c4.newPage(), errors = [];
+    p.on('pageerror', e => errors.push(String(e)));
+    await p.goto(BASE + '/');
+    await p.waitForSelector('#conn.ok');
+    await p.click('#score');
+    await p.waitForSelector('#scoreedit .pm');
+    const sent = async () => (await log()).received.filter(r => r.cmd.startsWith('MATCH SET')).length, before = await sent();
+    await p.evaluate(() => { const plus = document.querySelector('[data-edit="home:1"]'); document.querySelector('#score').click(); plus.click(); });
+    await sleep(200);
+    assert.deepEqual([errors, await sent()], [[], before]);
+    await c4.close();
+  });
 } finally {
   await browser.close();
   fake.kill();

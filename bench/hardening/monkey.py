@@ -17,7 +17,7 @@ from fuzz import START, TEXTS, changes, plays, shrink, wait_for_builds
 from screen import lanes
 
 EXE = os.environ.get("OVDJ_DESKTOP", str(ROOT / "clients/qt/build/ovdj-desktop"))
-NEVER = re.compile(r"server-url|btn-saveas|btn-connect|spotify|browse|btn-ovr|admin-save|^game-|quit|splash-server|feed-")
+NEVER = re.compile(r"server-url|btn-connect|spotify|browse|btn-ovr|admin-save|^game-|quit|splash-server|feed-")
 FIELDS = re.compile(r"search|name$|short$|-title|length|break$|over$|from$|to$|field|days|note$")
 KEYS = ["Space", "Escape", "Return", "Delete", "Tab", "Backspace", "Up", "Down", "Left", "Right", *[f"F{i}" for i in range(1, 13)], *"0123456789abcdefghijklmnopqrstuvwxyz,.+-/?"]
 PAGES = ["in-game", "planning", "tracks", "mixer", "automation", "sessions", "gametype", "settings"]
@@ -182,8 +182,8 @@ def steps_for(d, desk):
         fields = [n for n in inside if FIELDS.search(n) and desk.do(op="prop", name=n, prop="cursorPosition")["ok"]]
         if not fields:
             return [{"op": "click", "name": some()}]
-        n = d.choice(fields)  # and #373: saving a session under a new name can end the desk (btn-saveas is in NEVER)
-        return [{"op": "type", "name": n, "text": d.choice([t for t in TEXTS + ["Final 3", "goals", "12", "15:00", "0"] if n != "session-name" or any(c.isalnum() for c in t)])}] + d.choice([[], [{"op": "key", "key": "Return", "name": n}] if n != "session-name" else []])
+        n = d.choice(fields)
+        return [{"op": "type", "name": n, "text": d.choice([t for t in TEXTS + ["Final 3", "goals", "12", "15:00", "0"]])}] + d.choice([[], [{"op": "key", "key": "Return", "name": n}]])
     if r < .89:
         return [{"op": "resize", "w": d.choice([1100, 1366, 1920, 3840]), "h": d.choice([720, 768, 1080, 2160])}]
     if r < .97:

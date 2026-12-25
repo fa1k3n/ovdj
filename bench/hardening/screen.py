@@ -6,7 +6,6 @@ from collections import Counter
 from engine import Broken
 
 LOOK = ("color", "icon", "shuffle", "hold", "shape", "then", "with")
-EARLY = False  # with real sound: the next song of a covered lane may begin early (#376): no position is compared
 LATE = 0.6  # s: how far a position may be off, as events are timed when they are read here
 
 
@@ -220,7 +219,7 @@ class Screen:
                     p, since = self.at[a]
                     length = l.get("length") or 1 << 62
                     show = min(p if l["paused"] or f == "suspended" else p + max(0, now - since) * 1000, length)
-                    if abs(show - l["position"]) > (LATE + self.gaps.get(a, 0)) * 1000 and not EARLY:
+                    if abs(show - l["position"]) > (LATE + self.gaps.get(a, 0)) * 1000:
                         raise Broken("screen: position", f"{a} {l['clip']} is at {l['position']} ms, and a screen shows {show:.0f}")
         for k in ("points", "gains", "levels", "master", "session"):
             if self.state.get(k) != real.get(k):

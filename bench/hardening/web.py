@@ -25,10 +25,6 @@ def state(l):
     return "cued" if any(not s.get("missing") and not s.get("unmatched") for s in [l["background"], *l["waiting"]] if s) else None
 
 
-# #371, not mended yet: + or − as the score editor closes
-KNOWN = re.compile(r"reading '(home|away)'\)[\s\S]*app\.js:1659")
-
-
 class Web:
     def __init__(self, e):
         self.log = open(e.dir / "web.log", "a")
@@ -47,7 +43,7 @@ class Web:
         self.p.stdin.write(json.dumps(op) + "\n")
         self.p.stdin.flush()
         r = self.read()
-        for f in [f for f in r["faults"] if not KNOWN.search(f["what"])]:
+        for f in r["faults"]:
             raise Broken(f"web {f['kind']}: {f['what'].splitlines()[0][:70]}", f"at {json.dumps(op)[:300]}\n{f['what']}")
         if "no answer from the page" in r.get("error", ""):
             raise Broken("web hangs", f"{json.dumps(op)[:300]}: {r['error']}")
