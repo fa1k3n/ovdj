@@ -31,7 +31,7 @@ use serde_json::{Map, Value, json};
 
 use crate::automation::{MAX_INSTANCES, Saved};
 use crate::core::{AUTO_MIX, Anchors, Audio, Core, Cue, Lane, Points, Shape, anchors, is_spotify, streams};
-use crate::line::{Addr, GAIN_MAX, GAIN_MIN, Then, parse_addr};
+use crate::line::{Addr, GAIN_MAX, GAIN_MIN, Piece, Then, parse_addr};
 use crate::state::{SavedCue, SavedLane, Show};
 use crate::venues;
 
@@ -350,10 +350,10 @@ fn clip(who: &str, n: usize, c: &Value) -> Result<(SavedCue, Option<u64>), Strin
     let ok = |s: &str| !s.trim().is_empty() && s.chars().count() <= 500 && !s.chars().any(char::is_control);
     match c {
         Value::String(s) if ok(s) => {
-            Ok((SavedCue { clip: s.clone(), seek: 0, mix: None, length: None, auto: false, delay: None, fade: None, place: None }, None))
+            Ok((SavedCue { clip: s.clone(), seek: 0, mix: None, length: None, auto: false, delay: None, fade: None, past: None, place: None }, None))
         }
         Value::Object(o) => {
-            if o.keys().any(|k| !["clip", "seek", "end", "length", "auto", "mix", "delay", "fade"].contains(&k.as_str())) {
+            if o.keys().any(|k| !["clip", "seek", "end", "length", "auto", "mix", "delay", "fade", "past"].contains(&k.as_str())) {
                 return Err(bad());
             }
             let s = o.get("clip").and_then(Value::as_str).filter(|s| ok(s)).ok_or_else(bad)?;
@@ -376,10 +376,18 @@ fn clip(who: &str, n: usize, c: &Value) -> Result<(SavedCue, Option<u64>), Strin
                 Some(v) => v.as_bool().ok_or_else(bad)?,
             };
             let (length, mix, delay, fade) = (ms("length")?, ms("mix")?, ms("delay")?, ms("fade")?);
-            if length == Some(0) || length.is_some() && end.is_some() || delay.is_some() && (!auto || mix.is_some()) {
+            let past = match o.get("past") {
+                None | Some(Value::Null) => None,
+                Some(v) => Some(serde_json::from_value::<(u64, u64)>(v.clone()).map_err(|_| bad())?),
+            };
+            if length == Some(0)
+                || length.is_some() && end.is_some()
+                || delay.is_some() && (!auto || mix.is_some())
+                || !Piece::past_fits(past, auto, mix)
+            {
                 return Err(bad());
             }
-            Ok((SavedCue { clip: s.to_string(), seek, mix, length, auto, delay, fade, place: None }, end))
+            Ok((SavedCue { clip: s.to_string(), seek, mix, length, auto, delay, fade, past, place: None }, end))
         }
         _ => Err(bad()),
     }
@@ -434,6 +442,9 @@ pub fn to_json(gt: &GameType) -> Value {
                     }
                     if c.auto {
                         v["auto"] = true.into();
+                    }
+                    if let Some((before, after)) = c.past {
+                        v["past"] = json!([before, after]);
                     }
                     if v.as_object().is_some_and(|o| o.len() == 1) { c.clip.clone().into() } else { v }
                 })
@@ -1199,11 +1210,20 @@ mod tests {
     fn a_mix_is_kept_in_a_game_type() {
         let file = r#"{"format":"FMT","version":1,"name":"G","lanes":[{"lane":"1-60","name":"Home goal","clips":[
             {"clip":"goals/a","length":10000},{"clip":"goals/b","seek":15000,"length":16000,"auto":true},
-            {"clip":"goals/a","seek":41000,"length":11000,"auto":true,"mix":1000},{"clip":"goals/b","auto":true,"delay":500},"goals/a"]}]}"#
+            {"clip":"goals/a","seek":41000,"length":11000,"auto":true,"mix":1000,"past":[500,400]},{"clip":"goals/b","auto":true,"delay":500},"goals/a"]}]}"#
             .replace("FMT", FORMAT);
         let gt = parse(&file).unwrap();
         assert_eq!(parse(&to_json(&gt).to_string()).unwrap(), gt);
-        for bad in ["\"length\":0", "\"length\":5,\"end\":9", "\"delay\":5", "\"auto\":true,\"mix\":1,\"delay\":5", "\"auto\":3"] {
+        for bad in [
+            "\"length\":0",
+            "\"length\":5,\"end\":9",
+            "\"delay\":5",
+            "\"auto\":true,\"mix\":1,\"delay\":5",
+            "\"auto\":3",
+            "\"past\":[1,1]",
+            "\"auto\":true,\"mix\":1,\"past\":[1,1]",
+            "\"auto\":true,\"mix\":9,\"past\":3",
+        ] {
             assert!(parse(&file.replace("\"length\":10000", bad)).is_err(), "{bad}");
         }
     }

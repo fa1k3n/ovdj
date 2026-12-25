@@ -382,9 +382,9 @@ Covers: DC-58, DC-62, RP-93, RP-95, RP-96
 Needs: the standard game. In **Set list**, press **Timeline** at the bottom.
 
 1. Look at a lane. → Each song is a block with its waveform, as long as the song.
-2. Drag the tool **Crossfade** (the crossing lines) to where the first and the second song of **Home goal** meet. → A line at the end of the first
-   song, and a lit stretch before it, show where the crossfade will be. Let go. → It is there, and the lane has not moved. The two are one
-   mix. A label says "Crossfade 2 s".
+2. Drag the tool **Crossfade** (the crossing lines) to where the first and the second song of **Home goal** meet. → A line where the first
+   song ends, and a lit stretch before it, show where the crossfade will be. It says "Ends with …: neither song has more sound at the
+   cut". Let go. → It is there, and the lane has not moved. The two are one mix. A label says "Crossfade 2 s".
 3. Click the label and press its **+** a few times. → It gets longer, a tenth of a second each time.
 4. Press **Space**. → You hear the end of the first song and how the second comes in. Press **Space** again to stop.
 5. Drag the right edge of the last song to the left. → It ends earlier. A fade-out of 1 s is set. Make it longer with its **+**.
@@ -395,7 +395,7 @@ Needs: the standard game. In **Set list**, press **Timeline** at the bottom.
 
 ### A14. The timeline: cut, zoom and take away
 
-Covers: DC-62, DC-71, DC-105, DC-126, DC-127
+Covers: DC-62, DC-71, DC-105, DC-126, DC-127, DC-132
 Needs: A13.
 
 1. Press **C** (the scissors) and click in the middle of a song. → It is two parts that follow each other. Press **V** for the hand.
@@ -406,7 +406,9 @@ Needs: A13.
 4. Press **Shift+Z**. → The whole lane fits. Again → back.
 5. **Shift** and the wheel → the lanes get higher or lower.
 6. Drag a song out of the mix to another lane. → Only that song moves.
-7. Drag a crossfade label to the bin. → It becomes a cut.
+7. Cut a song in two in its middle, and drag the tool **Crossfade** to the cut. → The lit stretch has the cut in its middle. Let go. →
+   The crossfade is there, and the lane is as long as before. Press its **+** a few times. → It grows to both sides. Drag its label to
+   the bin. → It becomes a cut, where the cut was.
 8. Play **Break music** in In-game and open **Set list**. → The timeline has the place where it plays in the middle.
 9. Click further on in the song that plays. → The music goes on from there. Click in a song that does not play. → It is only chosen; the
    music goes on.

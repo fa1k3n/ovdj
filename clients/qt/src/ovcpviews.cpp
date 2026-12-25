@@ -150,6 +150,7 @@ void OvcpViews::build() {
                                      {"silent", OvcpClient::isVenue(all[i].clip) && m_client->facts(all[i].clip).spotify.isEmpty()},
                                      {"join", !all[i].joined ? "" : delay > 0 ? "delay" : mix > 0 ? "mix" : "cut"},
                                      {"joinSec", delay > 0 ? delay : mix},
+                                     {"over", e["past"][0].toDouble() / 1000.0}, // past the cut, in the song before (#341)
                                      // without one of its own the server fades a second before an end point
                                      {"fade", e.contains("fade") ? e.value("fade").toDouble() / 1000.0 : early ? std::min(1.0, (end - start) / 2) : 0.0},
                                      {"missing", all[i].missing}};
@@ -752,17 +753,92 @@ void OvcpViews::setPart(const QString &addr, int entry, double start, double end
     replace(addr, entry, e, tr("Trim"));
 }
 
-void OvcpViews::setJoin(const QString &addr, int entry, const QString &kind, double sec) {
+Room OvcpViews::roomOn(const QString &addr) const {
+    const QJsonObject l = lane(addr), starts = l.value("starts").toObject(), ends = l.value("ends").toObject();
+    return [this, starts, ends](const QJsonObject &e) {
+        const QString clip = e.value("clip").toString();
+        Extent x;
+        x.length = m_client->clipLength(clip);
+        x.in = starts.value(clip).toInteger();
+        x.out = ends.value(clip).toInteger();
+        const bool own = e.contains("end");
+        x.start = own ? e.value("seek").toInteger() : x.in;
+        x.end = own ? e.value("end").toInteger() : x.out > 0 ? x.out : x.length;
+        if (x.length > 0)
+            x.end = std::min(x.end, x.length);
+        return x;
+    };
+}
+
+std::optional<OvcpViews::Meeting> OvcpViews::meeting(const QString &addr, int entry) const {
     const QJsonArray all = planOf(lane(addr));
-    const QJsonObject e = all.at(entry - 1).toObject();
-    if (e.isEmpty())
+    if (entry < 2 || entry > all.size())
+        return {};
+    Meeting m{all[entry - 2].toObject(), all[entry - 1].toObject(), roomOn(addr), false};
+    for (const LaneMix &x : mixesOf(addr))
+        m.held = m.held || (x.st == "p" && entry - 2 >= x.first && entry - 2 < x.first + x.size);
+    uncross(m.a, m.b, m.room);
+    return m;
+}
+
+void OvcpViews::setPlan(const QString &addr, const QJsonArray &to, const QString &what) { edit({addr}, planEdits(addr, planOf(lane(addr)), to), what); }
+
+void OvcpViews::setJoin(const QString &addr, int entry, const QString &kind, double sec) {
+    QJsonArray all = planOf(lane(addr));
+    if (entry < 1 || entry > all.size())
         return;
-    const QJsonObject before = entry > 1 ? all.at(entry - 2).toObject() : QJsonObject();
-    const QJsonObject to = joinedBy(e, kind, qRound64(sec * 1000), before);
-    if ((kind == "cut" || kind == "mix") && to.contains("delay"))
-        emit toast(tr("Spotify plays one song at a time: a delay is what fits between two of its songs"));
-    else
-        replace(addr, entry, to, kind == "mix" ? tr("Crossfade") : kind == "delay" ? tr("Delay") : tr("Join"));
+    const auto m = meeting(addr, entry);
+    QJsonObject a = m ? m->a : QJsonObject(), b = joinedBy(m ? m->b : all[entry - 1].toObject(), kind, qRound64(sec * 1000), a);
+    if ((kind == "cut" || kind == "mix") && b.contains("delay"))
+        return emit toast(tr("Spotify plays one song at a time: a delay is what fits between two of its songs"));
+    if (m && kind == "mix")
+        cross(a, b, qRound64(sec * 1000), m->room, m->held);
+    if (m)
+        all[entry - 2] = a;
+    all[entry - 1] = b;
+    setPlan(addr, all, kind == "mix" ? tr("Crossfade") : kind == "delay" ? tr("Delay") : tr("Join"));
+}
+
+QVariantMap OvcpViews::crossing(const QString &addr, int entry, double sec) const {
+    const auto m = meeting(addr, entry);
+    if (!m)
+        return {};
+    QJsonObject a = m->a, b = m->b;
+    const Extent x = m->room(a), y = m->room(b);
+    cross(a, b, qRound64(sec * 1000), m->room, m->held);
+    const qint64 over = b["past"][0].toInteger(), sooner = b["past"][1].toInteger(), ms = b.value("mix").toInteger();
+    const auto name = [this](const QJsonObject &e) { return songTitle(e.value("clip").toString()).section(QStringLiteral(" – "), -1); };
+    // why it is not in the middle of the cut
+    QString note;
+    if (over + sooner == 0)
+        note = tr("Ends with %1: neither song has more sound at the cut").arg(name(a));
+    else if (over == 0)
+        note = tr("Ends at the cut: %1 has no more sound after it").arg(name(a));
+    else if (sooner == 0)
+        note = tr("Begins at the cut: %1 has no sound before it").arg(name(b));
+    else if (std::abs(over - sooner) > 1)
+        note = tr("Not in the middle: %1 has too little sound past the cut").arg(name(over < sooner ? a : b));
+    return {{"sec", ms / 1000.0}, {"over", over / 1000.0}, {"start", (y.start - sooner) / 1000.0}, {"end", (x.end + over) / 1000.0}, {"note", note}};
+}
+
+QVariantMap OvcpViews::crossingBy(const QString &addr, int entry, double by) const {
+    const auto m = meeting(addr, entry);
+    const QJsonObject now = planOf(lane(addr)).at(entry - 1).toObject();
+    if (!m)
+        return {};
+    const qint64 was = now.value("mix").toInteger(), over = now["past"][0].toInteger();
+    // one that begins at the cut gets longer at its end
+    if (over >= was)
+        return crossing(addr, entry, std::max(.1, was / 1000.0 - by));
+    const qint64 left = was - over - qRound64(by * 1000);
+    const Extent x = m->room(m->a), y = m->room(m->b);
+    qint64 least = 100, most = 600000;
+    while (most - least > 1) {
+        const qint64 mid = (least + most) / 2;
+        const Crossing c = crossingOf(x, y, mid, m->held);
+        (c.ms == mid && c.ms - c.over <= left ? least : most) = mid;
+    }
+    return crossing(addr, entry, least / 1000.0);
 }
 
 void OvcpViews::cutSong(const QString &addr, int entry, double start, double at, double end) {
@@ -789,11 +865,17 @@ void OvcpViews::healCut(const QString &addr, int entry) {
 }
 
 void OvcpViews::unmix(const QString &addr, int mix) {
-    const QList<LaneMix> all = mixesOf(addr);
-    if (mix < 0 || mix >= all.size() || all[mix].st == "p")
+    const QList<LaneMix> of = mixesOf(addr);
+    if (mix < 0 || mix >= of.size() || of[mix].st == "p")
         return;
-    for (int i = 1; i < all[mix].size; ++i)
-        setJoin(addr, all[mix].first + 1 + i, "end", 0);
+    QJsonArray all = planOf(lane(addr));
+    for (int i = of[mix].first + 1; i < of[mix].first + of[mix].size; ++i) {
+        QJsonObject a = all[i - 1].toObject(), b = all[i].toObject();
+        uncross(a, b, roomOn(addr));
+        all[i - 1] = a;
+        all[i] = joinedBy(b, "end", 0, a);
+    }
+    setPlan(addr, all, tr("Join"));
 }
 
 void OvcpViews::setFade(const QString &addr, int entry, double sec) {
@@ -807,32 +889,50 @@ void OvcpViews::setFade(const QString &addr, int entry, double sec) {
 void OvcpViews::moveAlone(const QString &addr, int entry, const QString &to, int at, bool joined) {
     if (lane(to).isEmpty())
         return;
-    edit({addr, to}, OvcpRules::moveAlone(addr, planOf(lane(addr)), entry, to, planOf(lane(to)), at, joined), tr("Move"));
+    edit({addr, to}, OvcpRules::moveAlone(addr, planOf(lane(addr)), entry, to, planOf(lane(to)), at, joined, roomOn(addr), roomOn(to)), tr("Move"));
 }
 
 void OvcpViews::insertSong(const QString &clip, const QString &to, int at, bool joined) {
     if (clip.isEmpty() || lane(to).isEmpty())
         return;
-    const QJsonArray all = planOf(lane(to));
+    QJsonArray all = planOf(lane(to));
     at = std::clamp(at, 1, int(all.size()) + 1);
     QJsonObject e{{"clip", clip}};
     if (joined && at > 1)
         e = joinedBy(e, "cut", 0, all.at(at - 2).toObject());
-    edit({to}, {loadAgain(to, e, at)}, tr("Add"));
+    // into a crossfade over a cut (#341): the first has its end again, and the second is faded in after the new song
+    QJsonArray was = all;
+    was.insert(at - 1, e);
+    if (const auto m = meeting(to, at); m && all[at - 1].toObject().contains("past")) {
+        QJsonObject before = m->a, after = m->b, mid = e;
+        cross(mid, after, after.value("mix").toInteger(), m->room);
+        all[at - 2] = before;
+        all[at - 1] = after;
+        all.insert(at - 1, mid);
+    } else {
+        all.insert(at - 1, e);
+    }
+    edit({to}, QStringList{loadAgain(to, e, at)} + planEdits(to, was, all), tr("Add"));
 }
 
 void OvcpViews::removeAlone(const QString &addr, int entry) {
     const QJsonArray all = planOf(lane(addr));
-    const QJsonObject e = all.at(entry - 1).toObject(), next = all.at(entry).toObject();
-    if (e.isEmpty())
+    if (entry < 1 || entry > all.size())
         return;
-    QStringList cmds{QString("CLEAR %1 PLAN %2").arg(addr).arg(entry)};
-    if (next.value("auto").toBool()) {
-        const QJsonObject to = joinedBy(next, e.value("auto").toBool() ? "cut" : "end", 0, entry > 1 ? all.at(entry - 2).toObject() : QJsonObject());
-        if (to != next)
-            cmds << loadEdited(addr, to, entry);
-    }
-    edit({addr}, cmds, tr("Remove"));
+    QJsonArray was = all, to = all;
+    // the crossfades over a cut go with it: the songs beside it have their part again (#341)
+    for (const int n : {entry, entry + 1})
+        if (n >= 2 && n <= to.size()) {
+            QJsonObject a = to[n - 2].toObject(), b = to[n - 1].toObject();
+            uncross(a, b, roomOn(addr));
+            to[n - 2] = a;
+            to[n - 1] = b;
+        }
+    was.removeAt(entry - 1);
+    to.removeAt(entry - 1);
+    if (const QJsonObject next = to.at(entry - 1).toObject(); next.value("auto").toBool())
+        to[entry - 1] = joinedBy(next, all[entry - 1].toObject().value("auto").toBool() ? "cut" : "end", 0, entry > 1 ? to.at(entry - 2).toObject() : QJsonObject());
+    edit({addr}, QStringList{QString("CLEAR %1 PLAN %2").arg(addr).arg(entry)} + planEdits(addr, was, to), tr("Remove"));
 }
 
 // ---------- undo (#315) ----------

@@ -261,6 +261,7 @@ Beside a text for people at the key `K` stand `K_id`, the message's ID, and `K_v
 | RP-165 | The hand-over (RP-136, RP-138) is a shipped script's decision, asked for before the song ends and done by the engine at the exact moment. `LANE SET … THEN` makes, changes or removes the lane's instance, and an instance changed changes the lane. Files keep `then`: one from before #335 is loaded as instances, and an older server can read a show that has only plain hand-overs. | M | T | Implemented | sessions `44-hand-over`, `46-on-the-beat`, `58-shipped-scripts`; `hub.rs` (`a_plain_hand_over_is_written_with_the_lane_and_nowhere_else`) |
 | RP-166 | A shipped script plays the lane of the team that scored at a goal from OVR, unless that lane has just been played. | M | T | Implemented | session `58-shipped-scripts` |
 | RP-167 | A shipped script starts the intermission's lane when a period ends, over from what plays on its bus; after the last period only when asked to. | M | T | Implemented | session `58-shipped-scripts` |
+| RP-168 | An entry keeps how far its crossfade reaches past the cut it lies over (`LOADBG … AUTO MIX ms PAST a b`, #341), over a restart, in sessions and in game types, so that taking the crossfade away can put the cut back. It changes nothing that is heard. `403` without a crossfade, or when it is more than the crossfade. The MCP tools put the cut back when they take a song away or put one between. | S | T | Implemented | `59-crossfade-over-a-cut.ovcp`, `gametype::a_mix_is_kept_in_a_game_type`, `mcp::a_cut_is_put_back` |
 
 ## MCP (#318)
 

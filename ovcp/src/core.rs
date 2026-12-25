@@ -220,6 +220,9 @@ impl Cue {
         if let Some(f) = self.piece.fade {
             v["fade"] = f.into();
         }
+        if let Some((before, after)) = self.piece.past {
+            v["past"] = json!([before, after]);
+        }
         if let Some(p) = self.place {
             v["place"] = p.into();
         }

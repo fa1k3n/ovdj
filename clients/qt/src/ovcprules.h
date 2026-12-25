@@ -223,10 +223,32 @@ QJsonObject healed(const QJsonArray &plan, int at, qint64 length);
 /// An entry joined to the song before it by a "cut", a "mix" (crossfade) or a "delay" of `ms`, or by "end": it waits for a
 /// press. Spotify plays one song at a time, so between two of its songs a cut or a mix is a delay.
 QJsonObject joinedBy(QJsonObject entry, const QString &kind, qint64 ms, const QJsonObject &before);
+/// The part of a song an entry plays, ms: from `start` to `end`, of `length` (0: not known, and then `end` may be 0 too). `in`
+/// and `out` are what the lane has for the song without a part of its own; `out` 0: to its end.
+struct Extent {
+    qint64 start = 0, end = 0, length = 0, in = 0, out = 0;
+};
+using Room = std::function<Extent(const QJsonObject &entry)>;
+/// A crossfade over the cut between two songs (#341), in the middle of it: the first plays on past the cut, `over` ms, and the
+/// second begins `sooner`. Where one of them has no more sound the other gives the rest, so that the lane keeps its length;
+/// where neither has, it ends with the first, and the lane gets shorter. No longer than the songs allow: `ms` is what it is.
+struct Crossing {
+    qint64 ms = 0, over = 0, sooner = 0;
+};
+/// `held`: the first plays, and cannot be changed.
+Crossing crossingOf(const Extent &a, const Extent &b, qint64 ms, bool held);
+/// Puts it between two entries that meet with a cut; the second keeps how far it reaches past it (`past`).
+void cross(QJsonObject &a, QJsonObject &b, qint64 ms, const Room &room, bool held = false);
+/// And takes it away: both have their part again as it was, and meet in the cut.
+void uncross(QJsonObject &a, QJsonObject &b, const Room &room);
 /// The commands that move one song without the rest of its mix: song `n` of the plan `from` to the place of song `at` (counted
 /// before anything moves) of `to`, joined to the song before it there, or a mix of its own. The songs it leaves stay
 /// a mix.
-QStringList moveAlone(const QString &from, const QJsonArray &entries, int n, const QString &to, const QJsonArray &there, int at, bool joined);
+/// `here` and `beyond` say how much there is of a song on the two lanes, for the crossfades over a cut (#341).
+QStringList moveAlone(const QString &from, const QJsonArray &entries, int n, const QString &to, const QJsonArray &there, int at, bool joined,
+                      const Room &here = {}, const Room &beyond = {});
+/// LOADBG for every song of a plan that is not as it `was`.
+QStringList planEdits(const QString &addr, const QJsonArray &was, const QJsonArray &now);
 /// The song a lane previews now (`PLAY … PREVIEW`), else empty.
 QString previewClip(const QJsonObject &lane);
 /// Hearing a lane's plan in the headphones (#90), on their lane `ear`: from song `place`, from `from` ms in it (below 0: from
