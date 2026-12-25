@@ -897,6 +897,7 @@ to the show: a session, a game type (`"automation"`) and a restart keep them.
 | `AUTOMATION ADD "script" [NAME "x"] [ON\|OFF] [PARAMS {json}]` | `201` and the instance. `404` without the script, `403` for a parameter it does not take, `401` for a lane that is not there |
 | `AUTOMATION SET id [NAME "x"] [ON\|OFF] [PARAMS {json}]` | `202`. Only the parameters named change; `null` empties one. `ON` also starts one again that failed |
 | `AUTOMATION REMOVE id` | `202` |
+| `AUTOMATION RUN id` | `202`: a shortcut runs it now (#351), and it alone hears `run`. `403` when it is off, or its script has nothing for that: those that have say `"runs":true` in `AUTOMATION LIST` |
 | `AUTOMATION LOG [n]` | `200` and the last n (100) things they did, oldest first: `kind` is `sent`, `refused`, `said`, `error` or `alert` (an alert it told: `text` in English, and `words` when it has it by language) |
 
 `PARAMS` comes last. A read-only screen may only look. With `SUBSCRIBE STATE`: `101 AUTOMATION {"instances":[…]}` when one changes,
@@ -955,6 +956,7 @@ songs follow files that are renamed.
 
 | Event | `e` |
 |---|---|
+| `run` | a shortcut runs this instance (`AUTOMATION RUN`). Of the shipped ones: `alert` tells it now, `period-end` takes over now, and `countdown` starts the warm-up and counts from there |
 | `song_start` | `lane`, `clip`, `title` |
 | `song_ending` | `lane`, `clip`, `title`, `left` (s), `failed`. Told once for each song, 10 s before the lane's hand-over begins or 70 s before the end, whichever is earlier; and at the moment it fails. `ovdj.handover` from this lane is then **done when the song ends**, at the right moment, less the crossfade. The first instance to say so counts. When none does, the lane goes on as without a hand-over |
 | `song_end` | `lane`, `clip`, `title` and `why`: `finished`, `stopped`, `covered` (by another lane), `replaced` (by another song in its lane), or a failure |

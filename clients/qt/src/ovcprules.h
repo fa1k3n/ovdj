@@ -49,10 +49,6 @@ QString newLane(const QJsonObject &channels, int ch);
 /// without a free place between them as a new one.
 QString laneBetween(const QJsonObject &channels, int ch, const QString &above, const QString &below);
 
-/// The pads' column in In-game: at most 245 px a row.
-constexpr int SlotMax = 245, PadGap = 12;
-int padsHeight(int h, int rows);
-
 /// The Game sheet's default height: 5 event rows, 4 on windows under 800 px tall.
 int sheetDefaultHeight(int windowHeight);
 /// "Lastname, First" (as OVR writes coaches and officials) → "First Lastname".

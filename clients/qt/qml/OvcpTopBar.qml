@@ -7,6 +7,7 @@ Rectangle {
     id: bar
     // In-game: the landscape rises behind it. The score is In-game's alone, in the Game sheet's strip (#168)
     property bool open: false
+    property bool edits: false // In-game: its shortcuts can be edited here (#351)
     height: 70
     // Esc closes the sliders first, and only then stops the arena's music (#215)
     function escaped() { const was = mix.visible; mix.close(); return was }
@@ -41,6 +42,17 @@ Rectangle {
         id: tools
         anchors.right: parent.right; anchors.rightMargin: 22; anchors.verticalCenter: parent.verticalCenter
         spacing: bar.width < 1400 ? 14 : 22
+        // a lock: open while the shortcuts are edited
+        Rectangle {
+            objectName: "ingame-edit"
+            readonly property bool on: GameTypes.editing
+            property string text: qsTr("Edit")
+            visible: bar.edits && OvcpGame.up
+            width: el.implicitWidth + 50; height: 32; radius: 9; color: on ? OvcpLook.acc : ea.containsMouse ? OvcpLook.panel : "transparent"; border.width: 1; border.color: on ? OvcpLook.acc : OvcpLook.line
+            OvcpIcon { x: 12; anchors.verticalCenter: parent.verticalCenter; size: 17; name: parent.on ? "M6 11h12v9H6zM8.500 11V7.500a3.500 3.500 0 0 1 6.800-1.200" : "M6 11h12v9H6zM8.500 11V8a3.500 3.500 0 0 1 7 0v3"; color: parent.on ? OvcpLook.onacc : OvcpLook.mute }
+            Text { id: el; x: 36; anchors.verticalCenter: parent.verticalCenter; text: parent.text; color: parent.on ? OvcpLook.onacc : OvcpLook.text; font.family: OvcpLook.font; font.pixelSize: 14; font.weight: Font.DemiBold }
+            MouseArea { id: ea; anchors.fill: parent; hoverEnabled: true; cursorShape: Qt.PointingHandCursor; onClicked: GameTypes.editing ? GameTypes.editDone(true) : GameTypes.edit() }
+        }
         // what is in the headphones (#90), from every view; a press: silence
         Rectangle {
             objectName: "headphones-now"

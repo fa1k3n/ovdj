@@ -278,6 +278,7 @@ Beside a text for people at the key `K` stand `K_id`, the message's ID, and `K_v
 | RP-182 | Shipped scripts tell of the last minute of a period, a penalty that ends in 10 s, an intermission that ends in 2 min, and a text of one's own at a time or at a moment of a period (#414); each says how long before. | M | T | Verified | session `63-alerts` |
 | RP-183 | The clock by hand can go (`MATCH SET RUN ON\|OFF`, #414): second by second to the period's end, where it stands and the period is over. The next period by hand begins from its start and waits. | S | T | Verified | session `63-alerts` |
 | RP-184 | An alert that asks for it is heard as a soft chime, once, in the headphones' bus alone, and not at all without one (#414). | S | T | Verified | `hub.rs` (`an_alert_chimes_in_the_headphones_alone`), `speakers.rs` |
+| RP-185 | `AUTOMATION RUN id` runs an instance now (#351), for a shortcut: only that one hears the event `run`, and its script says what it does. Those that have something for it say `"runs":true` in `AUTOMATION LIST`; one that is off, or has nothing for it, is refused with the reason. It makes or changes no script (#339), and a script cannot send it. | M | T | Verified | `64-automation-run.ovcp`, `line.rs` |
 
 ## MCP (#318)
 

@@ -126,7 +126,6 @@ QString laneBetween(const QJsonObject &channels, int ch, const QString &above, c
     return newLane(channels, ch);
 }
 
-int padsHeight(int h, int rows) { return std::clamp(h, 0, rows * SlotMax + (rows - 1) * PadGap); }
 
 int sheetDefaultHeight(int windowHeight) { return windowHeight >= 800 ? 300 : 254; }
 

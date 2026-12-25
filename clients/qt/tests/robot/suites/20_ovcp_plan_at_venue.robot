@@ -60,11 +60,10 @@ A Game Is Planned At Home And Saved To The Stick
     Click    media-lane-1-60
     Press Key    E    item=view-tracks
     OVCP Log Should Contain    → LOADBG 1-60 spotify:track:4uLU6hMCjMI75M1A2tKUQC
-    Go To    gametype
+    Go To    sessions
     Click    gt-saveas
     Type Into    gt-saveas-name    Final 3
     Text Should Contain    gt-save-venue    Planned for Brinken
-    Text Should Be    gt-pad-1-60-songs    3 songs
     Take Screenshot    plan-save
     Click    gt-save-stick-0
     Text Should Contain    toast    Saved Final 3 to DJ STICK
@@ -75,11 +74,10 @@ At The Venue Its Own Files Play
     Rename File    ${MUSIC}/club/blue-line.wav    ${MUSIC}/club/blue-line-2026.wav
     Go To Computer    venue
     Start OV DJ Desktop    --media    ${MUSIC}    --spotify-sim
-    Go To    gametype
-    Click    gt-load
+    Go To    sessions
     Text Should Be    gt-stick-0    Final 3    timeout=5s
     Take Screenshot    plan-load
-    Click    gt-stick-0
+    Click    gt-stick-0-start
     Text Should Contain    gametype-check    Red Line
     Text Should Contain    gametype-uncovered    1 song is from Spotify
     Should Not Be Visible    gametype-missing

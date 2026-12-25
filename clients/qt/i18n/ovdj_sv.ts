@@ -161,45 +161,6 @@
     </message>
 </context>
 <context>
-    <name>ArrangeInGame</name>
-    <message>
-        <source>Announce</source>
-        <translation>Speaker</translation>
-    </message>
-    <message>
-        <source>Hand over</source>
-        <translation>Lämna över</translation>
-    </message>
-    <message>
-        <source>Stop music</source>
-        <translation>Stoppa musiken</translation>
-    </message>
-    <message>
-        <source>Stop now</source>
-        <translation>Stoppa nu</translation>
-    </message>
-    <message>
-        <source>Arrange In-game</source>
-        <translation>Möblera Match</translation>
-    </message>
-    <message>
-        <source>Drag to move, or onto another to trade places. Pull a corner to resize.</source>
-        <translation>Dra för att flytta, eller till en annan för att byta plats. Dra i ett hörn för att ändra storleken.</translation>
-    </message>
-    <message>
-        <source>Standard layout</source>
-        <translation>Som från början</translation>
-    </message>
-    <message>
-        <source>Cancel</source>
-        <translation>Avbryt</translation>
-    </message>
-    <message>
-        <source>Done</source>
-        <translation>Klar</translation>
-    </message>
-</context>
-<context>
     <name>AutomationView</name>
     <message>
         <source>Automations · %1</source>
@@ -581,8 +542,8 @@
         <translation>Knapp %1 gör: %2. Välj:</translation>
     </message>
     <message>
-        <source>The same as in Game type: it goes for every screen, and is saved with the game type.</source>
-        <translation>Samma som i Matchtyp: det gäller alla skärmar och sparas med matchtypen.</translation>
+        <source>The same as in the Set list: it goes for every screen, and is saved with the game type.</source>
+        <translation>Samma som i låtlistan: det gäller på alla skärmar och sparas med matchtypen.</translation>
     </message>
     <message>
         <source>The name on the key</source>
@@ -618,6 +579,133 @@
     <message>
         <source>the connection was lost</source>
         <translation>förbindelsen bröts</translation>
+    </message>
+</context>
+<context>
+    <name>EditInGame</name>
+    <message>
+        <source>Announce</source>
+        <translation>Speaker</translation>
+    </message>
+    <message>
+        <source>Hand over</source>
+        <translation>Lämna över</translation>
+    </message>
+    <message>
+        <source>Stop music</source>
+        <translation>Stoppa musiken</translation>
+    </message>
+    <message>
+        <source>Stop now</source>
+        <translation>Stoppa nu</translation>
+    </message>
+    <message>
+        <source>one that is gone</source>
+        <translation>en som inte finns kvar</translation>
+    </message>
+    <message>
+        <source>Plays %1</source>
+        <translation>Spelar %1</translation>
+    </message>
+    <message>
+        <source>Runs %1</source>
+        <translation>Kör %1</translation>
+    </message>
+    <message>
+        <source>Announce, while held</source>
+        <translation>Speaker, medan den hålls in</translation>
+    </message>
+    <message>
+        <source>Announce, on and off</source>
+        <translation>Speaker, på och av</translation>
+    </message>
+    <message>
+        <source>Hands over</source>
+        <translation>Lämnar över</translation>
+    </message>
+    <message>
+        <source>Stops the music</source>
+        <translation>Stoppar musiken</translation>
+    </message>
+    <message>
+        <source>Cuts all sound</source>
+        <translation>Klipper allt ljud</translation>
+    </message>
+    <message>
+        <source>Edit shortcuts</source>
+        <translation>Ändra genvägarna</translation>
+    </message>
+    <message>
+        <source>Drag to move. S, M and L set the size. Right-click or hold a shortcut for more. Nothing plays while you edit.</source>
+        <translation>Dra för att flytta. S, M och L väljer storleken. Högerklicka på en genväg eller håll in den för mer. Inget spelas medan du ändrar.</translation>
+    </message>
+    <message>
+        <source>As it came</source>
+        <translation>Som från början</translation>
+    </message>
+    <message>
+        <source>Cancel</source>
+        <translation>Avbryt</translation>
+    </message>
+    <message>
+        <source>Done</source>
+        <translation>Klar</translation>
+    </message>
+    <message>
+        <source>Add shortcut</source>
+        <translation>Lägg till genväg</translation>
+    </message>
+    <message>
+        <source>In-game is full: make a shortcut smaller to add one</source>
+        <translation>Match är full: gör en genväg mindre för att lägga till en</translation>
+    </message>
+    <message>
+        <source>Edit…</source>
+        <translation>Ändra…</translation>
+    </message>
+    <message>
+        <source>Size</source>
+        <translation>Storlek</translation>
+    </message>
+    <message>
+        <source>Make a copy</source>
+        <translation>Gör en kopia</translation>
+    </message>
+    <message>
+        <source>Show its lane in Set list</source>
+        <translation>Visa dess spår i låtlistan</translation>
+    </message>
+    <message>
+        <source>Remove from In-game</source>
+        <translation>Ta bort från Match</translation>
+    </message>
+    <message>
+        <source>Stop now stays in In-game</source>
+        <translation>Stoppa nu blir kvar i Match</translation>
+    </message>
+    <message>
+        <source>Remove %1 from In-game?</source>
+        <translation>Ta bort %1 från Match?</translation>
+    </message>
+    <message>
+        <source>There must always be a way to cut all sound at once. You can move it and change its size.</source>
+        <translation>Det måste alltid gå att klippa allt ljud direkt. Du kan flytta den och ändra storleken.</translation>
+    </message>
+    <message>
+        <source>Only the button goes. The lane %1 and its songs stay in the Set list, and automations can still play it.</source>
+        <translation>Bara knappen försvinner. Spåret %1 och dess låtar är kvar i låtlistan, och automationer kan fortfarande spela det.</translation>
+    </message>
+    <message>
+        <source>Only the button goes. Add shortcut puts one there again.</source>
+        <translation>Bara knappen försvinner. Lägg till genväg sätter dit en igen.</translation>
+    </message>
+    <message>
+        <source>OK</source>
+        <translation>OK</translation>
+    </message>
+    <message>
+        <source>Remove</source>
+        <translation>Ta bort</translation>
     </message>
 </context>
 <context>
@@ -684,106 +772,7 @@
     </message>
 </context>
 <context>
-    <name>GameTypePadRow</name>
-    <message>
-        <source>no songs</source>
-        <translation>inga låtar</translation>
-    </message>
-    <message>
-        <source>1 song</source>
-        <translation>1 låt</translation>
-    </message>
-    <message>
-        <source>%1 songs</source>
-        <translation>%1 låtar</translation>
-    </message>
-    <message>
-        <source>, back to back</source>
-        <translation>, direkt efter varandra</translation>
-    </message>
-</context>
-<context>
-    <name>GameTypeView</name>
-    <message>
-        <source>Load a game type</source>
-        <translation>Ladda en matchtyp</translation>
-    </message>
-    <message>
-        <source>Game types (*.json)</source>
-        <translation>Matchtyper (*.json)</translation>
-    </message>
-    <message>
-        <source>Game type</source>
-        <translation>Matchtyp</translation>
-    </message>
-    <message>
-        <source>Not saved yet</source>
-        <translation>Inte sparad än</translation>
-    </message>
-    <message>
-        <source>unsaved changes</source>
-        <translation>osparade ändringar</translation>
-    </message>
-    <message>
-        <source>Load…</source>
-        <translation>Ladda…</translation>
-    </message>
-    <message>
-        <source>Save</source>
-        <translation>Spara</translation>
-    </message>
-    <message>
-        <source>Save as…</source>
-        <translation>Spara som…</translation>
-    </message>
-    <message>
-        <source>F14 - Brinken</source>
-        <translation>F14 - Brinken</translation>
-    </message>
-    <message>
-        <source>Replace it</source>
-        <translation>Ersätt den</translation>
-    </message>
-    <message>
-        <source>There is a game type with this name already.</source>
-        <translation>Det finns redan en matchtyp med det namnet.</translation>
-    </message>
-    <message>
-        <source>Saved in %1</source>
-        <translation>Sparad i %1</translation>
-    </message>
-    <message>
-        <source>Save to %1</source>
-        <translation>Spara i %1</translation>
-    </message>
-    <message>
-        <source>Planned for %1: its computer plays its own files, with the points and levels set here.</source>
-        <translation>Planerad för %1: datorn där spelar sina egna filer, med punkterna och nivåerna som ställs in här.</translation>
-    </message>
-    <message>
-        <source>Planned for %1</source>
-        <translation>Planerad för %1</translation>
-    </message>
-    <message>
-        <source>on %1</source>
-        <translation>på %1</translation>
-    </message>
-    <message>
-        <source>loaded</source>
-        <translation>laddad</translation>
-    </message>
-    <message>
-        <source>%1 shortcuts · %2 songs</source>
-        <translation>%1 genvägar · %2 låtar</translation>
-    </message>
-    <message>
-        <source>No game types in %1</source>
-        <translation>Inga matchtyper i %1</translation>
-    </message>
-    <message>
-        <source>Another file…</source>
-        <translation>En annan fil…</translation>
-    </message>
+    <name>GameTypePreview</name>
     <message>
         <source>Not loaded</source>
         <translation>Inte laddad</translation>
@@ -793,8 +782,8 @@
         <translation>Laddad</translation>
     </message>
     <message>
-        <source>Load this game type?</source>
-        <translation>Ladda den här matchtypen?</translation>
+        <source>Start from this game type?</source>
+        <translation>Börja från den här matchtypen?</translation>
     </message>
     <message>
         <source>The changes to %1 are not saved and will be lost.</source>
@@ -805,8 +794,8 @@
         <translation>Stream Deckets knappar ändras också.</translation>
     </message>
     <message>
-        <source>The shortcuts after</source>
-        <translation>Genvägarna efteråt</translation>
+        <source>The lanes after</source>
+        <translation>Spåren efteråt</translation>
     </message>
     <message>
         <source>Gone</source>
@@ -849,12 +838,8 @@
         <translation>Alla låtar hittades.</translation>
     </message>
     <message>
-        <source>Stop the music first: a game type loads only while nothing plays.</source>
-        <translation>Stoppa musiken först: en matchtyp laddas bara när inget spelas.</translation>
-    </message>
-    <message>
-        <source>Load %1</source>
-        <translation>Ladda %1</translation>
+        <source>Music plays: it is cut when you start from this game type.</source>
+        <translation>Musik spelas: den klipps när du börjar från den här matchtypen.</translation>
     </message>
     <message>
         <source>Cancel</source>
@@ -865,36 +850,163 @@
         <translation>Stäng</translation>
     </message>
     <message>
-        <source>Lanes in the same bus take turns. Buses play together.</source>
-        <translation>Spår i samma buss turas om. Bussar spelar tillsammans.</translation>
+        <source>Stop the music and start</source>
+        <translation>Stoppa musiken och börja</translation>
     </message>
     <message>
-        <source>A shortcut not shown is left out of In-game and the Stream Deck, and keeps its songs. Double-click a shortcut to set it up, drag it to move it, also to another bus. Its songs are added in the Set list.</source>
-        <translation>En genväg som inte visas är inte med i Match eller på Stream Deck, men behåller sina låtar. Dubbelklicka på en genväg för att ställa in den, dra den för att flytta den, också till en annan buss. Låtarna läggs till i låtlistan.</translation>
+        <source>Start from %1</source>
+        <translation>Börja från %1</translation>
+    </message>
+</context>
+<context>
+    <name>GameTypesPanel</name>
+    <message>
+        <source>Game types · %1</source>
+        <translation>Matchtyper · %1</translation>
     </message>
     <message>
-        <source>Shown</source>
-        <translation>Visas</translation>
+        <source>Open a game type</source>
+        <translation>Öppna en matchtyp</translation>
     </message>
     <message>
-        <source>+ Add shortcut</source>
-        <translation>+ Ny genväg</translation>
+        <source>Game types (*.json)</source>
+        <translation>Matchtyper (*.json)</translation>
     </message>
     <message>
-        <source>New shortcut</source>
-        <translation>Ny genväg</translation>
+        <source>Open a file…</source>
+        <translation>Öppna en fil…</translation>
     </message>
     <message>
-        <source>New sound</source>
-        <translation>Nytt ljud</translation>
+        <source>Save to %1</source>
+        <translation>Spara i %1</translation>
     </message>
     <message>
-        <source>Arrange In-game…</source>
-        <translation>Möblera Match…</translation>
+        <source>Save this setup as one…</source>
+        <translation>Spara det här som en…</translation>
     </message>
     <message>
-        <source>+ Add sound effect</source>
-        <translation>+ Ny ljudeffekt</translation>
+        <source>F14 - Brinken</source>
+        <translation>F14 - Brinken</translation>
+    </message>
+    <message>
+        <source>Cancel</source>
+        <translation>Avbryt</translation>
+    </message>
+    <message>
+        <source>Change the name</source>
+        <translation>Byt namn</translation>
+    </message>
+    <message>
+        <source>Replace it</source>
+        <translation>Ersätt den</translation>
+    </message>
+    <message>
+        <source>Save</source>
+        <translation>Spara</translation>
+    </message>
+    <message>
+        <source>That one comes with the program and stays as it is: choose another name.</source>
+        <translation>Den följer med programmet och förblir som den är: välj ett annat namn.</translation>
+    </message>
+    <message>
+        <source>There is a game type with this name already.</source>
+        <translation>Det finns redan en matchtyp med det namnet.</translation>
+    </message>
+    <message>
+        <source>The lanes, their songs, the shortcuts, the automations and the deck's keys. Saved in %1</source>
+        <translation>Spåren, deras låtar, genvägarna, automationerna och deckets knappar. Sparas i %1</translation>
+    </message>
+    <message>
+        <source>Planned for %1: its computer plays its own files, with the points and levels set here.</source>
+        <translation>Planerad för %1: datorn där spelar sina egna filer, med punkterna och nivåerna som ställs in här.</translation>
+    </message>
+    <message>
+        <source>on %1</source>
+        <translation>på %1</translation>
+    </message>
+    <message>
+        <source>Planned for %1</source>
+        <translation>Planerad för %1</translation>
+    </message>
+    <message>
+        <source>Start from it</source>
+        <translation>Börja från den</translation>
+    </message>
+    <message>
+        <source>Comes with the program</source>
+        <translation>Följer med programmet</translation>
+    </message>
+    <message>
+        <source>Yours</source>
+        <translation>Din egen</translation>
+    </message>
+    <message>
+        <source>in use</source>
+        <translation>används</translation>
+    </message>
+    <message>
+        <source>Delete it? What is loaded now stays as it is.</source>
+        <translation>Ta bort den? Det som är laddat nu blir kvar som det är.</translation>
+    </message>
+    <message>
+        <source>1 lane</source>
+        <translation>1 spår</translation>
+    </message>
+    <message>
+        <source>%1 lanes</source>
+        <translation>%1 spår</translation>
+    </message>
+    <message>
+        <source>1 shortcut</source>
+        <translation>1 genväg</translation>
+    </message>
+    <message>
+        <source>%1 shortcuts</source>
+        <translation>%1 genvägar</translation>
+    </message>
+    <message>
+        <source>1 song</source>
+        <translation>1 låt</translation>
+    </message>
+    <message>
+        <source>%1 songs</source>
+        <translation>%1 låtar</translation>
+    </message>
+    <message>
+        <source>1 automation</source>
+        <translation>1 automation</translation>
+    </message>
+    <message>
+        <source>%1 automations</source>
+        <translation>%1 automationer</translation>
+    </message>
+    <message>
+        <source>Keep it</source>
+        <translation>Behåll</translation>
+    </message>
+    <message>
+        <source>Delete</source>
+        <translation>Ta bort</translation>
+    </message>
+    <message>
+        <source>A game type is how a game begins: its lanes, shortcuts and automations. Starting from one replaces what is there.</source>
+        <translation>En matchtyp är hur en match börjar: dess spår, genvägar och automationer. Att börja från en ersätter det som finns.</translation>
+    </message>
+    <message>
+        <source>Plug in a USB stick to save it there.</source>
+        <translation>Sätt i ett USB-minne för att spara den där.</translation>
+    </message>
+    <message>
+        <source>Change the name…</source>
+        <translation>Byt namn…</translation>
+    </message>
+    <message>
+        <source>Delete…</source>
+        <translation>Ta bort…</translation>
+    </message>
+    <message>
+        <source>It comes with the program: it cannot be changed or deleted.</source>
+        <translation>Den följer med programmet: den kan inte ändras eller tas bort.</translation>
     </message>
 </context>
 <context>
@@ -1524,6 +1636,41 @@
     </message>
 </context>
 <context>
+    <name>OvcpButton</name>
+    <message>
+        <source>Announce</source>
+        <translation>Speaker</translation>
+    </message>
+    <message>
+        <source>Hand over</source>
+        <translation>Lämna över</translation>
+    </message>
+    <message>
+        <source>Stop now</source>
+        <translation>Stoppa nu</translation>
+    </message>
+    <message>
+        <source>Stop music</source>
+        <translation>Stoppa musiken</translation>
+    </message>
+    <message>
+        <source>Cuts all sound at once</source>
+        <translation>Klipper allt ljud direkt</translation>
+    </message>
+    <message>
+        <source>Fades out</source>
+        <translation>Tonar ut</translation>
+    </message>
+    <message>
+        <source>Heard %1 ms late</source>
+        <translation>Hördes %1 ms för sent</translation>
+    </message>
+    <message>
+        <source>Heard after %1 ms</source>
+        <translation>Hördes efter %1 ms</translation>
+    </message>
+</context>
+<context>
     <name>OvcpClient</name>
     <message>
         <source>no reply from %1 for %2 s: connecting again</source>
@@ -1594,6 +1741,14 @@
     <message>
         <source>%1: its song is not in the music folder</source>
         <translation>%1: låten finns inte i musikmappen</translation>
+    </message>
+    <message>
+        <source>Shortcut</source>
+        <translation>Genväg</translation>
+    </message>
+    <message>
+        <source>Automation</source>
+        <translation>Automation</translation>
     </message>
     <message>
         <source>Announce</source>
@@ -2007,10 +2162,6 @@
         <translation>inte ett JSON-objekt</translation>
     </message>
     <message>
-        <source>Game type: not connected to the server</source>
-        <translation>Matchtyp: inte ansluten till servern</translation>
-    </message>
-    <message>
         <source>Stop the music first: a game type loads only while nothing plays.</source>
         <translation>Stoppa musiken först: en matchtyp laddas bara när inget spelas.</translation>
     </message>
@@ -2035,8 +2186,44 @@
         <translation>Det går inte att skriva %1</translation>
     </message>
     <message>
+        <source>The music started: the shortcuts are locked again</source>
+        <translation>Musiken började: genvägarna är låsta igen</translation>
+    </message>
+    <message>
+        <source>The shortcuts are locked</source>
+        <translation>Genvägarna är låsta</translation>
+    </message>
+    <message>
+        <source>Choose what it does</source>
+        <translation>Välj vad den gör</translation>
+    </message>
+    <message>
+        <source>There is no room: make another shortcut smaller first</source>
+        <translation>Det finns ingen plats: gör en annan genväg mindre först</translation>
+    </message>
+    <message>
+        <source>There must always be a way to cut all sound at once, so Stop now stays here</source>
+        <translation>Det måste alltid gå att klippa allt ljud direkt, så Stoppa nu blir kvar här</translation>
+    </message>
+    <message>
+        <source>There is no room for that size</source>
+        <translation>Det finns ingen plats för den storleken</translation>
+    </message>
+    <message>
+        <source>Game types: not connected to the server</source>
+        <translation>Matchtyper: inte ansluten till servern</translation>
+    </message>
+    <message>
         <source>Saved %1 to %2</source>
         <translation>Sparade %1 i %2</translation>
+    </message>
+    <message>
+        <source>%1 could not be deleted</source>
+        <translation>%1 gick inte att ta bort</translation>
+    </message>
+    <message>
+        <source>%1 deleted</source>
+        <translation>%1 borttagen</translation>
     </message>
     <message>
         <source>Saved %1</source>
@@ -2053,6 +2240,10 @@
     <message>
         <source>%1: not connected to the server</source>
         <translation>%1: inte ansluten till servern</translation>
+    </message>
+    <message>
+        <source>There is no room in In-game: make another shortcut smaller first</source>
+        <translation>Det finns ingen plats i Match: gör en annan genväg mindre först</translation>
     </message>
     <message>
         <source>Move lane</source>
@@ -2116,38 +2307,6 @@
     <message>
         <source>Load the standard game type</source>
         <translation>Ladda standardmatchtypen</translation>
-    </message>
-    <message>
-        <source>Announce</source>
-        <translation>Speaker</translation>
-    </message>
-    <message>
-        <source>Heard %1 ms late</source>
-        <translation>Hördes %1 ms för sent</translation>
-    </message>
-    <message>
-        <source>Heard after %1 ms</source>
-        <translation>Hördes efter %1 ms</translation>
-    </message>
-    <message>
-        <source>Hand over</source>
-        <translation>Lämna över</translation>
-    </message>
-    <message>
-        <source>Stop music</source>
-        <translation>Stoppa musiken</translation>
-    </message>
-    <message>
-        <source>Fades out</source>
-        <translation>Tonar ut</translation>
-    </message>
-    <message>
-        <source>Stop now</source>
-        <translation>Stoppa nu</translation>
-    </message>
-    <message>
-        <source>Cuts all sound at once, no fade</source>
-        <translation>Tystar allt ljud genast, utan toning</translation>
     </message>
     <message>
         <source>This computer is not paired with the server yet. Press here to pair it.</source>
@@ -2355,10 +2514,6 @@
         <translation>Sessioner</translation>
     </message>
     <message>
-        <source>Game type</source>
-        <translation>Matchtyp</translation>
-    </message>
-    <message>
         <source>Setup</source>
         <translation>Ställ in</translation>
     </message>
@@ -2452,6 +2607,18 @@
     <message>
         <source>Empty</source>
         <translation>Tomt</translation>
+    </message>
+    <message>
+        <source>In-game</source>
+        <translation>Match</translation>
+    </message>
+    <message>
+        <source>Not in In-game</source>
+        <translation>Inte i Match</translation>
+    </message>
+    <message>
+        <source>+ Add</source>
+        <translation>+ Lägg till</translation>
     </message>
     <message>
         <source>Drag a song here</source>
@@ -2548,6 +2715,18 @@
     <message>
         <source>Unsaved changes. The server keeps them until you load another session.</source>
         <translation>Osparade ändringar. Servern har dem kvar tills du laddar en annan session.</translation>
+    </message>
+    <message>
+        <source>Its lanes and shortcuts are no game type yet.</source>
+        <translation>Dess spår och genvägar är ingen matchtyp än.</translation>
+    </message>
+    <message>
+        <source>Started from the game type %1. Changed since.</source>
+        <translation>Började från matchtypen %1. Ändrad sedan dess.</translation>
+    </message>
+    <message>
+        <source>Started from the game type %1.</source>
+        <translation>Började från matchtypen %1.</translation>
     </message>
     <message>
         <source>Save</source>
@@ -3537,6 +3716,10 @@
 <context>
     <name>OvcpTopBar</name>
     <message>
+        <source>Edit</source>
+        <translation>Ändra</translation>
+    </message>
+    <message>
         <source>Listening</source>
         <translation>Lyssnar</translation>
     </message>
@@ -4207,6 +4390,105 @@
     <message>
         <source>Cancel</source>
         <translation>Avbryt</translation>
+    </message>
+</context>
+<context>
+    <name>ShortcutDialog</name>
+    <message>
+        <source>Play a lane</source>
+        <translation>Spela ett spår</translation>
+    </message>
+    <message>
+        <source>Run an automation</source>
+        <translation>Kör en automation</translation>
+    </message>
+    <message>
+        <source>Announce</source>
+        <translation>Speaker</translation>
+    </message>
+    <message>
+        <source>Hand over</source>
+        <translation>Lämna över</translation>
+    </message>
+    <message>
+        <source>Stop music</source>
+        <translation>Stoppa musiken</translation>
+    </message>
+    <message>
+        <source>Stop now</source>
+        <translation>Stoppa nu</translation>
+    </message>
+    <message>
+        <source>While held</source>
+        <translation>Medan den hålls in</translation>
+    </message>
+    <message>
+        <source>On and off</source>
+        <translation>På och av</translation>
+    </message>
+    <message>
+        <source>one that is gone</source>
+        <translation>en som inte finns kvar</translation>
+    </message>
+    <message>
+        <source>Edit shortcut</source>
+        <translation>Ändra genväg</translation>
+    </message>
+    <message>
+        <source>New shortcut</source>
+        <translation>Ny genväg</translation>
+    </message>
+    <message>
+        <source>Name</source>
+        <translation>Namn</translation>
+    </message>
+    <message>
+        <source>Icon</source>
+        <translation>Symbol</translation>
+    </message>
+    <message>
+        <source>Colour</source>
+        <translation>Färg</translation>
+    </message>
+    <message>
+        <source>When it is pressed</source>
+        <translation>När den trycks</translation>
+    </message>
+    <message>
+        <source>+ Add an action</source>
+        <translation>+ Lägg till något den gör</translation>
+    </message>
+    <message>
+        <source>As it looks in In-game</source>
+        <translation>Så ser den ut i Match</translation>
+    </message>
+    <message>
+        <source>Size</source>
+        <translation>Storlek</translation>
+    </message>
+    <message>
+        <source>Announce lowers the music to the level set in Setup, and brings it back. With this computer's microphone on it is always held.</source>
+        <translation>Speaker sänker musiken till nivån i Inställningar och höjer den igen. Med den här datorns mikrofon på hålls den alltid in.</translation>
+    </message>
+    <message>
+        <source>It shows the first lane it plays. The small signs say what else it does. Everything starts at the same moment.</source>
+        <translation>Den visar det första spåret den spelar. De små tecknen säger vad den gör mer. Allt börjar i samma ögonblick.</translation>
+    </message>
+    <message>
+        <source>It shows the first lane it plays: the cover, what is next, and when it plays.</source>
+        <translation>Den visar det första spåret den spelar: omslaget, vad som kommer sedan och när det spelas.</translation>
+    </message>
+    <message>
+        <source>Remove from In-game</source>
+        <translation>Ta bort från Match</translation>
+    </message>
+    <message>
+        <source>Cancel</source>
+        <translation>Avbryt</translation>
+    </message>
+    <message>
+        <source>Save</source>
+        <translation>Spara</translation>
     </message>
 </context>
 <context>
@@ -5128,6 +5410,10 @@
     <message>
         <source>In headphones</source>
         <translation>I hörlurarna</translation>
+    </message>
+    <message>
+        <source>Automation</source>
+        <translation>Automation</translation>
     </message>
     <message>
         <source>Nothing to send</source>

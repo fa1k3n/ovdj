@@ -18,7 +18,8 @@ class OvcpAutomation : public QObject {
     Q_OBJECT
     /// The engine has an automation: one from before #335 has not.
     Q_PROPERTY(bool known READ known NOTIFY changed)
-    /// {id, title, on, says (what it does, in one line), error, fired ("19:42")}.
+    /// `runs`: a shortcut can run it (#351).
+    /// {id, title, on, runs, says (what it does, in one line), error, fired ("19:42")}.
     Q_PROPERTY(QVariantList instances READ instances NOTIFY changed)
     /// {id, title, about, shipped, error}, the venue's own first: the list is long (#414).
     Q_PROPERTY(QVariantList scripts READ scripts NOTIFY changed)

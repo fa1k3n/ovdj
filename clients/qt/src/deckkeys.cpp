@@ -282,16 +282,17 @@ QStringList pads(const State &st, const Bindings &layoutIn) {
     for (int i = 0; i < layout.size(); ++i)
         if (layout[i].fn == "pad")
             keys << i;
-    QList<const Lane *> all;
+    QStringList all;
     if (st.shown) {
-        for (const QString &addr : *st.shown)
-            if (const Lane *l = st.lane(addr))
-                all << l;
+        for (const QString &id : *st.shown)
+            if (st.laneOf(id) || (st.own.contains(id) && st.own[id].lane.isEmpty()))
+                all << id;
     } else {
-        all = st.sorted();
+        for (const Lane *l : st.sorted())
+            all << l->addr();
     }
     for (int i = 0; i < std::min(keys.size(), all.size()); ++i)
-        k[keys[i]] = all[i]->addr();
+        k[keys[i]] = all[i];
     return k;
 }
 
@@ -325,7 +326,7 @@ QStringList action(const View &v, int key) {
         return {};
     const State &st = *v.state;
     if (const QString addr = pads(st, layout).value(key); !addr.isEmpty()) {
-        const Lane *l = st.lane(addr);
+        const Lane *l = st.laneOf(addr);
         const QString c = l ? padCommand(*l) : QString();
         return c.isEmpty() ? QStringList() : QStringList{c};
     }
@@ -543,10 +544,24 @@ QList<Face> faces(const View &v) {
     for (int key = 0; key < layout.size(); ++key) {
         const Binding &b = layout[key];
         Face f;
-        if (const Lane *l = p[key].isEmpty() ? nullptr : st.lane(p[key])) {
-            f = padFace(st, *l);
-            if (v.ears && v.heard == l->addr())
-                f.sub = Words::tr("In headphones");
+        if (!p[key].isEmpty()) {
+            const State::Pad own = st.own.value(p[key]);
+            if (const Lane *l = st.laneOf(p[key])) {
+                f = padFace(st, *l);
+                if (v.ears && v.heard == l->addr())
+                    f.sub = Words::tr("In headphones");
+            } else {
+                f = face(own.name, own.icon, "acc");
+                f.sub = Words::tr("Automation");
+            }
+            if (!own.name.isEmpty())
+                f.label = own.name;
+            if (!own.icon.isEmpty())
+                f.icon = own.icon;
+            if (!own.color.isEmpty())
+                f.color = own.color;
+            if (own.more)
+                f.label += " +"; // it does something else too
         } else if (b.fn == "commands") {
             f = face(b.name.isEmpty() ? Words::tr("Commands") : b.name, b.icon, "acc");
             f.gray = b.lines().isEmpty();

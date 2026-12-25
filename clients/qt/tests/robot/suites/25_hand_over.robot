@@ -20,9 +20,13 @@ The Box Gets
     ${reply}=    Other Client Sends    ${line}
     Should Start With    ${reply}    202
 
+Edit Home Goal
+    Right Click    plan-1-60-head
+    Click    lane-menu-edit
+
 The Dialog Says
     [Arguments]    ${text}
-    Double Click    gt-pad-1-60
+    Edit Home Goal
     ${now}=    Get Text    lane-says
     IF    $text not in $now    Click    lane-cancel
     Should Contain    ${now}    ${text}
@@ -42,8 +46,8 @@ Without A Hand-Over The Button Is Gray
 
 A Shortcut Is Set Up To Go Over To Another And To Start A Sound Effect
     [Tags]    DC-98
-    Go To    gametype
-    Double Click    gt-pad-1-60
+    Go To    planning
+    Edit Home Goal
     Should Be Visible    lane-mix-0
     Click    lane-then-1-20
     Text Should Contain    lane-says    at the end of the song
@@ -59,9 +63,9 @@ A Shortcut Is Set Up To Go Over To Another And To Start A Sound Effect
     Take Screenshot    hand-over-gametype
     Click    lane-save
     OVCP Log Should Contain    → LANE SET 1-60 THEN 1-20 MIX 2000 WITH 2-20
-    Text Should Be    gt-pad-1-60-then    Break music
+    Text Should Be    plan-1-60-then    Break music
     # on the beat: once it is saved, what the songs that are next will do is said, here that no beats are known
-    Double Click    gt-pad-1-60
+    Edit Home Goal
     Click    lane-beat
     Click    lane-n-16
     Click    lane-save

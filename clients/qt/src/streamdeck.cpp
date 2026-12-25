@@ -172,9 +172,13 @@ Deck::State StreamDeck::state() const {
     for (const OvcpClient::Track &t : m_ovcp->tracks())
         st.titles.insert(t.clip, t.title);
     QStringList shown;
-    for (const OvcpGame::LaneAt &l : m_game->shortcuts())
-        if (!m_game->hiddenPads().contains(l.addr))
-            shown << l.addr;
+    // those that play or run something, as F1 to F8 have them: Announce, Hand over and the stops are functions of the deck's own
+    for (const Shortcuts::Shortcut &s : m_game->padShortcuts()) {
+        shown << s.id;
+        if (s.id != s.lane() || s.actions.size() > 1 || !s.name.isEmpty() || !s.icon.isEmpty() || !s.color.isEmpty())
+            st.own[s.id] = {s.lane(), s.name.isEmpty() && s.lane().isEmpty() ? m_game->automationName(s.actions.value(0).arg) : s.name,
+                            s.icon.isEmpty() && s.lane().isEmpty() ? Shortcuts::iconOf("run") : s.icon, s.color, s.actions.size() > 1};
+    }
     st.shown = shown;
     st.position = [game = QPointer<OvcpGame>(m_game)](const QString &addr) { return game ? game->position(addr) : 0; };
     st.mixLeft = [game = QPointer<OvcpGame>(m_game)](const QString &addr) { return game ? game->left(addr) : std::nullopt; };
@@ -222,7 +226,11 @@ QVariantList StreamDeck::keys() const {
     return out;
 }
 
-QString StreamDeck::laneOn(int key) const { return Deck::pads(state(), grid()).value(key); }
+QString StreamDeck::laneOn(int key) const { 
+    const Deck::State st = state();
+    const Deck::Lane *l = st.laneOf(Deck::pads(st, grid()).value(key));
+    return l ? l->addr() : QString();
+}
 
 QVariantList StreamDeck::functions() const {
     QVariantList out;
@@ -360,9 +368,9 @@ void StreamDeck::draw() {
     if (m_pulse && m_pulse->moving()) {
         const QStringList pads = Deck::pads(st, this->grid());
         for (int i = 0; i < grid.size(); ++i)
-            if (!pads.value(i).isEmpty()) {
-                const double burst = m_pulse->burst(pads[i]);
-                grid[i].beat = qRound(4 * m_pulse->at(pads[i]));
+            if (const Deck::Lane *l = st.laneOf(pads.value(i))) {
+                const double burst = m_pulse->burst(l->addr());
+                grid[i].beat = qRound(4 * m_pulse->at(l->addr()));
                 grid[i].burst = burst < 0 ? 0 : qBound(1, qRound(burst * 10), 10);
             }
     }
@@ -418,13 +426,22 @@ void StreamDeck::key(int key, bool down) {
         m_listening = m_game->holdListening(down);
         m_listened = false;
     } else if (const QString pad = m_game->listening() ? Deck::pads(st, v.layout()).value(at) : QString(); !pad.isEmpty()) {
-        if (down) {
+        if (const Deck::Lane *l = down ? st.laneOf(pad) : nullptr) {
             m_listened = true;
-            m_game->hearPad(pad);
+            m_game->hearPad(l->addr());
         }
     } else if (v.fn(at) == "alert") {
         if (down && m_closeAlert)
             m_closeAlert();
+    } else if (const QString pad = Deck::pads(st, v.layout()).value(at); st.own.contains(pad)) {
+        // with all it does, as on the screen: one that announces acts when it is let go of, as it can be held
+        if (m_game->announces(pad)) {
+            m_game->hold(pad, down);
+            if (!down)
+                m_game->press(pad);
+        } else if (down) {
+            m_game->press(pad);
+        }
     } else if (down) {
         const QStringList does = Deck::action(v, at);
         // a goal shortcut may ask who scored first (#402), on the screen

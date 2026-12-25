@@ -69,14 +69,14 @@ What Another Screen Does Is Seen
 A Bus That Is Not Shown Has No Strip
     [Tags]    DC-124    DC-125
     OVCP Send    LANE MOVE 2-10 1-80
-    Go To    gametype
-    Click    gt-bus-remove-2
+    Go To    planning
+    Click    plan-bus-remove-2
     Go To    mixer
     Should Be Visible    mixer-1
     Should Not Be Visible    mixer-2
-    Go To    gametype
-    Click    gt-bus-add
-    Click    gt-bus-add-2
+    Go To    planning
+    Click    plan-bus-add
+    Click    plan-bus-add-2
     OVCP Send    LANE MOVE 1-80 2-10
 
 It Opens In A Window Of Its Own And Comes Back

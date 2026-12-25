@@ -159,7 +159,7 @@ private slots:
         QVariantMap home = game->pads()->get(0);
         QCOMPARE(home.value("st").toString(), "playing");
         QCOMPARE(home.value("title").toString(), "Rock The Rink");
-        QVERIFY(home.value("wide").toBool());
+        QCOMPARE(home.value("across").toInt(), 2);
         QCOMPARE(game->pads()->get(1).value("played").toBool(), true); // cued and played before: gray
         QCOMPARE(game->pads()->get(1).value("icon").toString(), "net");
         // a lane's own colour and icon (#49, #65)

@@ -108,7 +108,7 @@ int main(int argc, char **argv) {
     ovcp.setAddress(ovcpAddress);
     if (!settings.ovcpName().isEmpty())
         ovcp.setName(settings.ovcpName());
-    // In-game (#14), the other views (#23) and Game type (#49, #65, #88)
+    // In-game (#14), the other views (#23) and the game types (#49, #65, #88, #351)
     OvcpGame ovcpGame(&ovcp);
     OvcpViews ovcpViews(&ovcp, &ovcpGame);
     OvcpGameTypes gameTypes(&ovcp, &ovcpGame);
@@ -120,6 +120,12 @@ int main(int argc, char **argv) {
     OvcpAdmin admin(&ovcp);
     QObject::connect(&admin, &OvcpAdmin::refused, &ovcpViews, &OvcpViews::toast);
     OvcpAutomation automations(&ovcp);
+    ovcpGame.setAutomations([&automations](int id) {
+        for (const QVariant &v : automations.instances())
+            if (v.toMap().value("id").toInt() == id)
+                return v.toMap().value("title").toString();
+        return QString();
+    });
     QObject::connect(&automations, &OvcpAutomation::refused, &ovcpViews, &OvcpViews::toast);
     // the Spotify sign in through the OVCP server (SP-03): the browser's address goes to it
     QObject::connect(&ovcpViews, &OvcpViews::changed, &catcher, [&] { catcher.setActive(ovcpViews.spotify().value("state").toString() == "login"); });
@@ -192,7 +198,7 @@ int main(int argc, char **argv) {
     if (qml.rootObjects().isEmpty())
         return 1;
     if (cli.isSet(checkOpt)) {
-        for (const char *view : {"in-game", "planning", "tracks", "mixer", "automation", "sessions", "gametype", "settings", "in-game"}) {
+        for (const char *view : {"in-game", "planning", "tracks", "mixer", "automation", "sessions", "settings", "in-game"}) {
             qml.rootObjects().first()->setProperty("view", view);
             for (QDeadlineTimer t(200); !t.hasExpired();)
                 app.processEvents(QEventLoop::AllEvents, 20);

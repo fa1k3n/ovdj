@@ -1,0 +1,50 @@
+# A shortcut runs an automation (#351): what that does is for its script to say, and only the one that is run hears it.
+# Requirements: RP-185.
+setup standard
+media pause/i 200000
+
+>> AUTOMATION ADD alert PARAMS {"text":"Raffle","time":"20:00"}
+>> AUTOMATION ADD alert PARAMS {"text":"Another","time":"20:00"}
+>> AUTOMATION ADD goal-song PARAMS {"home":"1-60"}
+>> AUTOMATION ADD period-end PARAMS {"to":"1-10","length":0}
+> AUTOMATION LIST
+< 200 AUTOMATION OK
+<~ {"id":1,"runs":true}
+<~ {"id":2,"runs":true}
+<~ {"id":3,"script":"goal-song"}
+<~ {"id":4,"runs":true}
+<
+> AUTOMATION RUN 1
+< 202 AUTOMATION OK
+> AUTOMATION LOG 1
+< 200 AUTOMATION OK
+<~ {"instance":1,"kind":"alert","text":"Raffle"}
+<
+# one that has nothing for it, one that is off, one that is not there
+> AUTOMATION RUN 3
+< 403 AUTOMATION ERROR automation 3 does nothing when it is run
+>> AUTOMATION SET 2 OFF
+> AUTOMATION RUN 2
+< 403 AUTOMATION ERROR automation 2 is off
+> AUTOMATION RUN 9
+< 404 AUTOMATION ERROR there is no automation 9
+# the intermission takes over at once, without a period that ends
+>> LOADBG 1-10 pause/i
+> AUTOMATION RUN 4
+< 202 AUTOMATION OK
+> INFO 1-10
+< 201 INFO OK
+<~ {"foreground":{"clip":"pause/i"}}
+# the numbers stay in a session, so that a shortcut runs the same one after it is loaded
+>> AUTOMATION REMOVE 1
+>> SESSION SAVE "Numbers"
+>> AUTOMATION REMOVE 3
+>> STOP 1-10 MIX 0
+> SESSION LOAD "Numbers"
+< 202 SESSION OK
+> AUTOMATION LIST
+< 200 AUTOMATION OK
+<~ {"id":2,"script":"alert"}
+<~ {"id":3,"script":"goal-song"}
+<~ {"id":4,"script":"period-end"}
+<

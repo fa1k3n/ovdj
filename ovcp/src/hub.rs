@@ -1699,6 +1699,7 @@ impl Hub {
             AutomationOp::List => Reply::List(self.automation.json().as_array().into_iter().flatten().map(Value::to_string).collect()),
             AutomationOp::Add { script, set } => {
                 let is = Saved {
+                    id: None,
                     script,
                     name: set.name.filter(|n| !n.is_empty()),
                     on: set.on.unwrap_or(true),
@@ -1714,6 +1715,10 @@ impl Hub {
             AutomationOp::Remove(id) => {
                 self.automation.remove(id)?;
                 self.touched = true;
+                Reply::Ok
+            }
+            AutomationOp::Run(id) => {
+                self.with_automation(out, |a, h, now, at| a.run(id, h, now, at))?;
                 Reply::Ok
             }
             AutomationOp::Log(n) => Reply::List(self.automation.log(n.unwrap_or(100)).map(|e| Value::Object(e.0.clone()).to_string()).collect()),

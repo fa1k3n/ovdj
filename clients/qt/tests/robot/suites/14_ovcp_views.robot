@@ -34,15 +34,14 @@ A Crossfade Is Dropped Where The Band Is
     Should Be True    abs(${now} - ${scroll}) < 1.5
 
 The Shortcuts Are
-    [Documentation]    In-game's, as they are read: row by row.
+    [Documentation]    In-game's, in the order of F1 to F8: the first two are wide and under each other, the rest are read row by row.
     [Arguments]    @{addrs}
     ${at}=    Evaluate    []
     FOR    ${a}    IN    @{addrs}
-        ${x}=    Get Property    ovcp-pad-${a}    x
-        ${y}=    Get Property    ovcp-pad-${a}    y
-        ${at}=    Evaluate    $at + [(round($y), round($x))]
+        ${n}=    Get Property    ovcp-pad-${a}    index
+        ${at}=    Evaluate    $at + [$n]
     END
-    Should Be True    $at == sorted($at)    ${at}
+    Should Be True    $at == list(range(len($at)))    ${at}
 
 The Strip Is Scrolled Past
     [Arguments]    ${least}
@@ -721,14 +720,8 @@ Lanes Are In Groups, And One Is Dragged To Another
     Should Not Be Visible    tl-1-35
     Take Screenshot    groups-timeline
     Click    plan-view-covers
-    # Game type has the same headings
-    Should Not Be Visible    gt-pad-2-5
-    Go To    gametype
-    Text Should Be    gt-group-1    Music
-    Should Be Visible    gt-pad-2-5
-    Take Screenshot    groups-gametype
     OVCP Send    LANE REMOVE 2-5
-    Should Not Be Visible    gt-pad-2-5
+    Should Not Be Visible    plan-2-5
     # held at the upper edge the list scrolls back up; Esc leaves the lane where it was
     Go To    planning
     Drag And Hold    plan-1-30-head    plan-play
@@ -760,14 +753,11 @@ A Bus Is Taken Off The Page And Added Again
     Should Not Be Visible    tl-group-2
     Should Be Visible    tl-bus-add
     Click    plan-view-covers
-    Go To    gametype
-    Should Not Be Visible    gt-group-2
-    Click    gt-bus-add
-    Click    gt-bus-add-2
-    Text Should Be    gt-group-2    Effects
-    Take Screenshot    buses-gametype
+    Click    plan-bus-add
+    Click    plan-bus-add-2
+    Text Should Be    plan-group-2    Effects
     OVCP Send    LANE MOVE 1-80 2-10
-    Should Be Visible    gt-pad-2-10
+    Should Be Visible    plan-2-10
 
 A Lane Comes First In Another Group When Dropped On Its First Lane
     [Documentation]    #310: only the heading itself was the first place there.
@@ -790,24 +780,18 @@ A Lane Comes First In Another Group When Dropped On Its First Lane
     Should Be Visible    plan-2-5
     Drag    plan-2-5-head    plan-1-10-head    down=0.85
     Should Be Visible    plan-1-5
-    # Game type, where the lanes are lower
-    Go To    gametype
-    Drag    gt-pad-1-5    gt-pad-2-10    down=0.3
-    Should Be Visible    gt-pad-2-20
-    Drag    gt-pad-2-20    gt-pad-1-10    down=0.85
-    Should Be Visible    gt-pad-1-5
 
 Adding A Lane Never Renames Another
     [Documentation]    #309: what was typed after "+ Add sound effect" renamed the shortcut chosen before.
     [Tags]    DC-123
-    Go To    gametype
-    Click    gt-pad-1-60
-    Click    gt-add-2
+    Go To    planning
+    Click    plan-1-60-head
+    Click    plan-add-2
     Type Into    lane-name    Horn
     Press Key    Return    item=lane-name
     OVCP Log Should Contain    → LANE ADD 2-20 Horn LOOP ON
-    Text Should Be    gt-pad-2-20    Horn
-    Text Should Be    gt-pad-1-60    Home goal
+    Item Property Should Be    plan-2-20    title    Horn
+    Item Property Should Be    plan-1-60    title    Home goal
     OVCP Log Should Not Contain    → LANE SET 1-60 NAME
     OVCP Send    LANE REMOVE 2-20
 
@@ -865,16 +849,13 @@ The Lane Dialog Changes Nothing Until It Is Saved
     Right Click    plan-1-65-head
     Should Be Disabled    lane-menu-remove
     Press Key    Escape
+    Should Not Be Visible    lane-menu-remove
+    Item Property Should Be    view-planning    activeFocus    true
     OVCP Send    STOP 1-65 MIX 0
     OVCP Send    LANE REMOVE 1-65
     OVCP Send    LANE SET 1-40 RESUME OFF ICON NONE
-    # the switches are in the Set list alone, and songs are not added in Game type
-    Go To    gametype
-    Should Not Be Visible    gt-find
-    Double Click    gt-pad-1-40
-    Should Be Visible    lane-dialog
-    Should Not Be Visible    lane-loop
-    Click    lane-cancel
+    # the next lane that is added gets its number from those that are there
+    Should Not Be Visible    plan-1-65
 
 The Pads Are The Tracks Of Planning
     [Tags]    DC-61
@@ -1784,15 +1765,22 @@ The Songs Are Made Equally Loud From Setup
     Text Should Be    toggle-loudness    Off
 
 A Game Type Is Previewed Then Loaded
-    [Tags]    DC-42    DC-43
-    Go To    gametype
-    Text Should Contain    gametype-now    7 shortcuts
-    Should Be Disabled    gt-save
-    Click    gt-load
-    Text Should Contain    gt-file-1    Normal match
+    [Tags]    DC-42    DC-43    DC-152
+    Go To    sessions
+    Should Not Be Visible    ovcp-nav-gametype
+    Text Should Be    gt-file-0    Hockey
+    Text Should Contain    gt-file-0-whose    Comes with the program
+    Text Should Contain    gt-file-0-info    7 lanes · 7 shortcuts
+    Text Should Be    gt-file-1    Normal match
+    Should Not Be Visible    gt-save
     Take Screenshot    gametype-list
-    Click    gt-file-1
-    Text Should Be    gametype-preview-head    Load this game type?
+    # what comes with the program is not one's own to change
+    Click    gt-file-0-more
+    Should Be Visible    gt-menu-comes
+    Should Not Be Visible    gt-menu-delete
+    Press Key    Escape
+    Click    gt-file-1-start
+    Text Should Be    gametype-preview-head    Start from this game type?
     Text Should Be    gametype-preview-name    Normal match
     Text Should Contain    gametype-missing    not in this computer's music folder
     OVCP Log Should Contain    → GAMETYPE CHECK {
@@ -1801,10 +1789,10 @@ A Game Type Is Previewed Then Loaded
     Click    gametype-confirm
     OVCP Log Should Contain    → GAMETYPE LOAD {
     Text Should Be    gametype-preview-head    Loaded
-    Text Should Contain    gametype-now    13 shortcuts
-    Text Should Be    gt-name-now    Normal match
     Click    gametype-cancel
     Should Not Be Visible    gametype-preview
+    Text Should Be    gametype-now    Started from the game type Normal match.
+    Text Should Contain    gt-file-1-whose    in use
     Take Screenshot    gametype
     # In-game: the lane's colour and icon, and the sound effects as shortcuts (#264)
     Go To    in-game
@@ -1818,24 +1806,28 @@ A Game Type Is Previewed Then Loaded
 
 In-game Has The Shortcuts In The Order Of The Day
     [Documentation]    #353: they were in the order of what covers what, with Medals first.
-    [Tags]    DC-133
-    Go To    gametype
-    Click    gt-load
-    Text Should Contain    gt-file-0    F10 poolspel
-    Click    gt-file-0
+    [Tags]    DC-133    DC-152
+    # while music plays, starting from one stops it, and says so before it does
+    OVCP Send    LOADBG 1-20 pause/organ-loop
+    OVCP Send    PLAY 1-20
+    Go To    sessions
+    Text Should Be    gt-file-2    F10 poolspel
+    Click    gt-file-2-start
     Text Should Be    gametype-preview-name    F10 poolspel
+    Text Should Be    gametype-confirm    Stop the music and start
     Click    gametype-confirm
     Text Should Be    gametype-preview-head    Loaded
     Click    gametype-cancel
-    # here, and in the Set list, what covers what
-    ${medals}=    Get Property    gt-pad-1-50    y
-    ${warmup}=    Get Property    gt-pad-1-10    y
+    # in the Set list, what covers what
+    Go To    planning
+    ${medals}=    Get Property    plan-1-50    y
+    ${warmup}=    Get Property    plan-1-10    y
     Should Be True    ${medals} < ${warmup}
     Go To    in-game
     The Shortcuts Are    1-10    1-20    1-30    1-40    1-50
     Take Screenshot    ingame-order
 
-On A Server With No Pads In-game Loads The Standard Game Type In One Click
+With No Lanes In-game Loads Hockey In One Click
     [Tags]    DC-42
     OVCP Send    GAMETYPE LOAD {"format":"rinkdj-game-type","version":1,"name":"Empty","lanes":[]}
     Go To    in-game
@@ -1846,15 +1838,16 @@ On A Server With No Pads In-game Loads The Standard Game Type In One Click
     Text Should Be    ovcp-pad-name-1-60    Home goal
     The Shortcuts Are    1-60    1-20    1-50    1-40    1-30    1-10    2-10
     Should Be Visible    ovcp-pad-2-10
-    Go To    gametype
-    Text Should Contain    gametype-now    7 shortcuts
-
-The Pads Are Edited And Saved As A Preset
-    [Tags]    DC-53    DC-54
-    Go To    gametype
+    Go To    sessions
+    Text Should Contain    gt-file-0-whose    in use
     Click    gametype-cancel
+
+The Lanes Are Edited And Saved As A Game Type
+    [Tags]    DC-53    DC-54    DC-152
+    Go To    planning
     OVCP Send    LOADBG 1-20 pause/organ-loop
-    Double Click    gt-pad-1-20
+    Right Click    plan-1-20-head
+    Click    lane-menu-edit
     Text Should Be    lane-title    Edit lane
     Text Should Be    lane-name    Break music
     Type Into    lane-name    Paus
@@ -1867,44 +1860,58 @@ The Pads Are Edited And Saved As A Preset
     OVCP Log Should Not Contain    → LANE SET 1-20
     Click    lane-save
     OVCP Log Should Contain    → LANE SET 1-20 NAME Paus COLOR \#2aa198 MIX 4000 CUT
-    Text Should Be    gt-pad-1-20    Paus
-    # a new pad, first on the screen, and one left out of In-game
-    Click    gt-add-1
+    Item Property Should Be    plan-1-20    title    Paus
+    # a new lane has a shortcut in In-game, and says so
+    Click    plan-add-1
     Type Into    lane-name    Uppvärmning
     Click    lane-save
-    Should Be Visible    gt-pad-1-70
-    Drag    gt-pad-1-70    gt-pad-1-60
-    Item Property Should Be    gt-pad-1-70    index    0
-    Item Property Should Be    gt-pad-1-60    index    1
-    Click    gt-show-1-10
-    Take Screenshot    gametype-edited
+    Text Should Be    plan-1-70-ingame    In-game
     Go To    in-game
     Text Should Be    ovcp-pad-name-1-70    Uppvärmning
-    Should Not Be Visible    ovcp-pad-1-10
-    Take Screenshot    ingame-edited
-    Go To    gametype
+    Go To    sessions
     Click    gt-saveas
+    # not over one that comes with the program
+    Type Into    gt-saveas-name    Hockey
+    Should Be Disabled    gt-saveas-ok
+    Text Should Contain    gt-saveas-note    comes with the program
+    Take Screenshot    gametype-saveas
     Type Into    gt-saveas-name    F14 - Brinken
     Click    gt-saveas-ok
-    Text Should Be    gt-name-now    F14 - Brinken
-    Text Should Contain    gametype-now    F14 - Brinken.json
-    # removed from its menu, asked first; then the file is not as the pads are
-    Right Click    gt-pad-1-70
+    Text Should Be    gt-file-3    F14 - Brinken
+    Text Should Contain    gt-file-3-whose    in use
+    Text Should Be    gametype-now    Started from the game type F14 - Brinken.
+    # a lane removed: the file is not as the lanes are
+    Go To    planning
+    Right Click    plan-1-70-head
     Click    lane-menu-remove
     Text Should Be    lane-remove-title    Remove the lane Uppvärmning?
-    Should Be Visible    gt-pad-1-70
+    Should Be Visible    plan-1-70
     Click    lane-remove-yes
-    Should Not Be Visible    gt-pad-1-70
-    Text Should Contain    gametype-now    unsaved changes
-    # loaded again: the pad is back
-    Click    gt-load
-    Click    gt-file-1
+    Should Not Be Visible    plan-1-70
+    Go To    sessions
+    Text Should Contain    gametype-now    Changed since
+    # started from again: the lane is back
+    Click    gt-file-3-start
     Should Be Visible    gametype-unsaved
     Click    gametype-confirm
     Text Should Be    gametype-preview-head    Loaded
     Click    gametype-cancel
-    Should Be Visible    gt-pad-1-70
-    Text Should Not Contain    gametype-now    unsaved changes
+    Text Should Not Contain    gametype-now    Changed since
+    # another name, and then away, asked first
+    Click    gt-file-3-more
+    Take Screenshot    gametype-menu
+    Click    gt-menu-rename
+    Type Into    gt-saveas-name    Brinken
+    Click    gt-saveas-ok
+    Text Should Be    gt-file-3    Brinken
+    Click    gt-file-3-more
+    Click    gt-menu-delete
+    Click    gt-file-3-keep
+    Text Should Be    gt-file-3    Brinken
+    Click    gt-file-3-more
+    Click    gt-menu-delete
+    Click    gt-file-3-delete
+    Should Not Be Visible    gt-file-3
 
 New Game Clears The Played Marks
     [Documentation]    #355: it was in the covers only, and said to stop the music at the second press.

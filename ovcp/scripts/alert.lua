@@ -48,6 +48,11 @@ return {
       end
     end
 
+    -- a shortcut: now
+    ovdj.on("run", function()
+      ovdj.alert({ text = p.text, deck = p.deck, chime = p.chime })
+    end)
+
     if p.at == "period" then
       ovdj.on("clock", function(e)
         if e.period == p.period and e.left and e.running ~= false then

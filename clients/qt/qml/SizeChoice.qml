@@ -1,0 +1,24 @@
+import QtQuick
+import Ovdj.Core
+
+// S, M and L (#351): how many cells a shortcut takes. One there is no room for is grey.
+Row {
+    id: s
+    property string named
+    property string size: "S"
+    property var can: ({ S: true, M: true, L: true })
+    signal chosen(string size)
+    Repeater {
+        model: ["S", "M", "L"]
+        Rectangle {
+            required property string modelData
+            readonly property bool on: s.size === modelData
+            readonly property bool may: on || !!s.can[modelData]
+            objectName: s.named + "-" + modelData
+            property string text: modelData
+            width: 32; height: 32; color: on ? OvcpLook.acc : OvcpLook.menu; border.width: 1; border.color: OvcpLook.line
+            Text { anchors.centerIn: parent; text: parent.modelData; color: parent.on ? OvcpLook.onacc : OvcpLook.text; opacity: parent.may ? 1 : .3; font.family: OvcpLook.font; font.pixelSize: 14; font.weight: Font.Bold }
+            MouseArea { anchors.fill: parent; enabled: parent.may; cursorShape: Qt.PointingHandCursor; onClicked: if (!parent.on) s.chosen(parent.modelData) }
+        }
+    }
+}

@@ -48,6 +48,19 @@ OvcpGameTypes::OvcpGameTypes(OvcpClient *client, OvcpGame *game, const QString &
         check();
     });
     connect(game, &OvcpGame::changed, this, [this] {
+        // A new server has no lanes: it starts with the standard game type. Only as the app connects, or the last lane
+        // taken away by hand would bring them all back.
+        if (!m_game->up())
+            m_look = true;
+        else if (std::exchange(m_look, false) && m_game->empty() && m_client->state().value("session").toObject().value("name").toString().isEmpty()) {
+            m_quiet = true;
+            QTimer::singleShot(0, this, [this] {
+                if (m_game->empty())
+                    loadStandard();
+                else
+                    m_quiet = false;
+            });
+        }
         if (m_settle.isActive())
             m_settle.start();
         placeAgain();
@@ -63,7 +76,14 @@ OvcpGameTypes::OvcpGameTypes(OvcpClient *client, OvcpGame *game, const QString &
     });
 }
 
-QString OvcpGameTypes::file() const { return QFileInfo(m_path).fileName(); }
+QString OvcpGameTypes::file() const { return isShipped(m_path) ? QString() : QFileInfo(m_path).fileName(); }
+
+QJsonArray OvcpGameTypes::shipped() const { return QJsonDocument::fromJson(readText(m_dir + "/index.json").toUtf8()).array(); }
+
+bool OvcpGameTypes::comes(const QString &name) const {
+    const QJsonArray all = shipped();
+    return std::any_of(all.begin(), all.end(), [&](const QJsonValue &v) { return v.toObject().value("name").toString().compare(name.trimmed(), Qt::CaseInsensitive) == 0; });
+}
 
 QString OvcpGameTypes::nowText() const {
     const qsizetype pads = m_game->orderedLanes().size();
@@ -95,6 +115,7 @@ void OvcpGameTypes::applyClient(const QJsonObject &client) {
         buses << v.toInt();
     m_game->setBuses(buses);
     m_draft.clear();
+    emit draftChanged();
     placeAgain();
 }
 
@@ -104,7 +125,7 @@ QJsonObject OvcpGameTypes::laidOut(const QJsonObject &gt, QJsonObject own) const
     const QJsonArray lanes = gt.value("lanes").toArray();
     // The engine reads the shipped files too and knows no order, so that is in the list of them. A copy in the operator's
     // folder is known by its lanes.
-    for (const QJsonValue &v : QJsonDocument::fromJson(readText(m_dir + "/index.json").toUtf8()).array())
+    for (const QJsonValue &v : shipped())
         if (QJsonDocument::fromJson(readText(m_dir + "/" + v.toObject().value("file").toString()).toUtf8()).object().value("lanes").toArray() == lanes) {
             own["order"] = v.toObject().value("order");
             return own;
@@ -144,83 +165,232 @@ QJsonObject OvcpGameTypes::deckPart() const {
     return d;
 }
 
-// ---------- In-game's blocks ----------
+// ---------- In-game's shortcuts ----------
 
-QStringList OvcpGameTypes::shownPads() const {
-    QStringList pads;
-    for (const OvcpGame::LaneAt &l : m_game->shortcuts())
-        if (!m_game->hiddenPads().contains(l.addr))
-            pads << l.addr;
-    return pads;
-}
-
-void OvcpGameTypes::placeAgain() {
-    const QStringList pads = shownPads(), ids = Arrange::ids(pads);
-    const Arrange::Blocks was = arranging() ? m_draft : m_placed;
-    if (arranging()) {
-        m_draft = Arrange::fit(m_draft, ids);
-        if (m_draft.isEmpty())
-            m_draft = Arrange::standard(pads);
-    }
-    m_placed = Arrange::fit(Arrange::read(m_own.value("ingame").toObject()), ids);
-    if (was != (arranging() ? m_draft : m_placed))
-        emit arrangedChanged();
-}
-
-QVariantMap OvcpGameTypes::arranged() const {
-    QVariantMap out;
-    const Arrange::Blocks &b = arranging() ? m_draft : m_placed;
-    for (auto it = b.begin(); it != b.end(); ++it)
-        out[it.key()] = QVariantMap{{"x", it->x()}, {"y", it->y()}, {"w", it->width()}, {"h", it->height()}};
+QStringList OvcpGameTypes::known() const {
+    QStringList out;
+    for (const QJsonValue &v : m_own.value("pads").toArray())
+        out << v.toObject().value("lane").toString();
     return out;
 }
 
-void OvcpGameTypes::arrange() {
-    if (arranging() || !m_game->up())
-        return;
+Shortcuts::List OvcpGameTypes::kept() const {
+    if (!m_own.contains("shortcuts")) {
+        QMap<QString, QRect> before; // the free places of #123
+        const QJsonObject o = m_own.value("ingame").toObject();
+        for (auto it = o.begin(); it != o.end(); ++it)
+            if (const QJsonArray a = it->toArray(); a.size() == 4)
+                before[it.key()] = {a[0].toInt(), a[1].toInt(), a[2].toInt(), a[3].toInt()};
+        return Shortcuts::fromBefore(before, m_game->shownLanes());
+    }
+    Shortcuts::List l = Shortcuts::read(m_own.value("shortcuts").toArray());
+    QStringList gone;
+    for (const Shortcuts::Shortcut &s : l)
+        for (const Shortcuts::Action &a : s.actions)
+            if (a.kind == "play" && m_game->lane(a.arg).isEmpty())
+                gone << a.arg;
+    l = Shortcuts::without(l, gone);
+    // a lane made since then gets one, as long as there is room
+    const QStringList were = known();
+    for (const OvcpGame::LaneAt &x : m_game->shortcuts()) {
+        if (were.contains(x.addr) || std::any_of(l.begin(), l.end(), [&](const auto &s) { return s.id == x.addr || s.lane() == x.addr; }))
+            continue;
+        Shortcuts::Shortcut s;
+        s.id = x.addr;
+        s.actions = {{"play", x.addr}};
+        if (const auto more = Shortcuts::added(l, s))
+            l = *more;
+    }
+    return l;
+}
+
+void OvcpGameTypes::keepShortcuts(const Shortcuts::List &list) {
+    m_own.remove("ingame");
+    if (Shortcuts::inOrder(list) == Shortcuts::inOrder(Shortcuts::standard(laneUse()))) {
+        // as it comes: every lane has one, also those made later
+        m_own.remove("shortcuts");
+        m_game->setPadView(m_game->padOrder(), {}, m_game->useOrder());
+    } else {
+        m_own["shortcuts"] = Shortcuts::write(list);
+        QStringList hidden; // for a version from before, and to know a lane made later
+        for (const OvcpGame::LaneAt &l : m_game->orderedLanes())
+            if (std::none_of(list.begin(), list.end(), [&](const auto &s) { return std::any_of(s.actions.begin(), s.actions.end(), [&](const auto &a) { return a.kind == "play" && a.arg == l.addr; }); }))
+                hidden << l.addr;
+        m_game->setPadView(m_game->padOrder(), hidden, m_game->useOrder());
+    }
+    m_own = clientPart();
+    keep();
     placeAgain();
-    const QStringList pads = shownPads();
-    m_draft = m_placed.isEmpty() ? Arrange::standard(pads) : m_placed;
-    emit arrangedChanged();
+    check();
+}
+
+QStringList OvcpGameTypes::laneUse() const {
+    QStringList out;
+    for (const OvcpGame::LaneAt &l : m_game->shortcuts())
+        out << l.addr;
+    return out;
+}
+
+void OvcpGameTypes::placeAgain() {
+    if (!m_game->up())
+        return;
+    m_game->setShortcuts(kept());
+    if (!editing())
+        return;
+    // music that starts meanwhile is a game that goes on: what was changed is kept, and In-game plays again
+    for (const QString &addr : playing())
+        if (!m_played.contains(addr)) {
+            editDone(true);
+            emit toast(tr("The music started: the shortcuts are locked again"));
+            return;
+        }
+    QStringList gone;
+    for (const Shortcuts::Shortcut &s : std::as_const(m_draft))
+        for (const Shortcuts::Action &a : s.actions)
+            if (a.kind == "play" && m_game->lane(a.arg).isEmpty())
+                gone << a.arg;
+    if (!gone.isEmpty())
+        m_draft = Shortcuts::without(m_draft, gone);
+    emit draftChanged();
+}
+
+QStringList OvcpGameTypes::playing() const {
+    QStringList out;
+    for (const OvcpGame::LaneAt &l : m_game->orderedLanes())
+        if (laneView(l.lane).st == "playing")
+            out << l.addr;
+    return out;
+}
+
+QVariantList OvcpGameTypes::blocks() const {
+    QVariantList out;
+    for (const Shortcuts::Shortcut &s : m_draft) {
+        const QJsonObject lane = m_game->lane(s.lane());
+        auto [icon, color] = lane.isEmpty() ? std::pair<QString, QString>(Shortcuts::iconOf(s.actions.value(0).kind), s.does("stopnow") ? "danger" : "acc") : lookOf(lane);
+        QVariantList actions;
+        for (const Shortcuts::Action &a : s.actions)
+            actions << QVariantMap{{"kind", a.kind}, {"arg", a.arg}};
+        QVariantMap sizes;
+        for (const char z : {'S', 'M', 'L'})
+            sizes[QString(QChar(z))] = z == s.size || Shortcuts::sized(m_draft, s.id, z).has_value();
+        const QRect at = s.cells();
+        out << QVariantMap{{"id", s.id}, {"own", s.name}, {"name", s.name.isEmpty() ? lane.value("name").toString() : s.name}, {"icon", s.icon.isEmpty() ? icon : s.icon},
+                           {"color", s.color.isEmpty() ? color : s.color}, {"size", QString(QChar(s.size))}, {"x", at.x()}, {"y", at.y()}, {"w", at.width()}, {"h", at.height()},
+                           {"sizes", sizes}, {"lane", s.lane()}, {"actions", actions}};
+    }
+    return out;
+}
+
+bool OvcpGameTypes::blockRoom() const { return Shortcuts::added(m_draft, {"new", {}, {}, {}, 'S', {}, {{"stop", {}}}}).has_value(); }
+
+void OvcpGameTypes::edit() {
+    if (editing() || !m_game->up())
+        return;
+    m_played = playing();
+    m_draft = m_game->shortcutList();
+    emit draftChanged();
+}
+
+void OvcpGameTypes::editDone(bool keepIt) {
+    if (!editing())
+        return;
+    const Shortcuts::List now = m_draft;
+    m_draft.clear();
+    if (keepIt && now != m_game->shortcutList())
+        keepShortcuts(now);
+    emit draftChanged();
+}
+
+void OvcpGameTypes::asItCame() {
+    if (!editing())
+        return;
+    m_draft = Shortcuts::standard(laneUse());
+    emit draftChanged();
 }
 
 void OvcpGameTypes::moveBlock(const QString &id, int x, int y) {
-    if (!arranging())
-        return;
-    m_draft = Arrange::moved(m_draft, id, {x, y});
-    emit arrangedChanged();
+    m_draft = Shortcuts::moved(m_draft, id, {x, y});
+    emit draftChanged();
 }
 
-void OvcpGameTypes::resizeBlock(const QString &id, int w, int h) {
-    if (!arranging())
-        return;
-    m_draft = Arrange::resized(m_draft, id, {w, h});
-    emit arrangedChanged();
+QRect OvcpGameTypes::blockMovedTo(const QString &id, int x, int y) const {
+    for (const Shortcuts::Shortcut &s : Shortcuts::moved(m_draft, id, {x, y}))
+        if (s.id == id)
+            return s.cells();
+    return {};
 }
 
-void OvcpGameTypes::arrangeStandard() {
-    if (!arranging())
-        return;
-    const QStringList pads = shownPads();
-    m_draft = Arrange::standard(pads);
-    emit arrangedChanged();
+void OvcpGameTypes::sizeBlock(const QString &id, const QString &size) {
+    if (const auto l = Shortcuts::sized(m_draft, id, size.isEmpty() ? 'S' : size[0].toLatin1()))
+        m_draft = *l;
+    emit draftChanged();
 }
 
-void OvcpGameTypes::arrangeDone(bool keepIt) {
-    if (!arranging())
-        return;
-    if (keepIt) {
-        const QStringList pads = shownPads();
-        if (m_draft == Arrange::standard(pads))
-            m_own.remove("ingame"); // by itself, which fits the window better than the grid
-        else
-            m_own["ingame"] = Arrange::write(m_draft);
-        keep();
+QString OvcpGameTypes::setBlock(const QString &id, const QVariantMap &is) {
+    if (!editing())
+        return tr("The shortcuts are locked");
+    Shortcuts::Shortcut s;
+    s.id = id.isEmpty() ? Shortcuts::freeId(m_draft) : id;
+    for (const QVariant &v : is.value("actions").toList())
+        s.actions << Shortcuts::Action{v.toMap().value("kind").toString(), v.toMap().value("arg").toString()};
+    if (s.actions.isEmpty())
+        return tr("Choose what it does");
+    // a name and a look that are the lane's own are not kept: they follow the lane
+    const QJsonObject lane = m_game->lane(s.lane());
+    const auto [icon, color] = lane.isEmpty() ? std::pair<QString, QString>(Shortcuts::iconOf(s.actions[0].kind), QString()) : lookOf(lane);
+    s.name = is.value("name").toString().trimmed();
+    if (s.name == lane.value("name").toString())
+        s.name.clear();
+    s.icon = is.value("icon").toString() == icon ? QString() : is.value("icon").toString();
+    s.color = is.value("color").toString() == color ? QString() : is.value("color").toString();
+    const QString size = is.value("size").toString();
+    s.size = size == "L" ? 'L' : size == "M" ? 'M' : 'S';
+    if (id.isEmpty()) {
+        const auto l = Shortcuts::added(m_draft, s);
+        if (!l)
+            return tr("There is no room: make another shortcut smaller first");
+        m_draft = *l;
+    } else {
+        if (!Shortcuts::mayDo(m_draft, id, s.actions))
+            return tr("There must always be a way to cut all sound at once, so Stop now stays here");
+        Shortcuts::List l = m_draft;
+        for (Shortcuts::Shortcut &was : l)
+            if (was.id == id) {
+                const char want = s.size;
+                s.at = was.at, s.size = was.size;
+                was = s;
+                s.size = want;
+            }
+        const auto sized = Shortcuts::sized(l, id, s.size);
+        if (!sized)
+            return tr("There is no room for that size");
+        m_draft = *sized;
     }
-    m_draft.clear();
-    placeAgain();
-    emit arrangedChanged();
-    check();
+    emit draftChanged();
+    return {};
+}
+
+void OvcpGameTypes::copyBlock(const QString &id) {
+    for (Shortcuts::Shortcut s : std::as_const(m_draft))
+        if (s.id == id) {
+            s.id = Shortcuts::freeId(m_draft);
+            auto l = Shortcuts::added(m_draft, s);
+            if (!l) {
+                s.size = 'S';
+                l = Shortcuts::added(m_draft, s);
+            }
+            if (l)
+                m_draft = *l;
+            else
+                emit toast(tr("There is no room: make another shortcut smaller first"));
+            break;
+        }
+    emit draftChanged();
+}
+
+void OvcpGameTypes::removeBlock(const QString &id) {
+    m_draft = Shortcuts::removed(m_draft, id);
+    emit draftChanged();
 }
 
 QJsonObject OvcpGameTypes::clientPart() const {
@@ -261,6 +431,8 @@ QString OvcpGameTypes::mark() const {
     // this app's own, only when there is any: a preset from before is not changed by that
     if (const QJsonObject placed = m_own.value("ingame").toObject(); !placed.isEmpty())
         all << QJsonObject{{"ingame", placed}};
+    if (const QJsonArray own = m_own.value("shortcuts").toArray(); !own.isEmpty())
+        all << QJsonObject{{"shortcuts", own}};
     if (const QStringList use = m_game->useOrder(); !use.isEmpty())
         all << QJsonObject{{"order", QJsonArray::fromStringList(use)}};
     if (const QJsonArray buses = m_own.value("buses").toArray(); !buses.isEmpty())
@@ -294,28 +466,42 @@ void OvcpGameTypes::keep() {
 // ---------- the files ----------
 
 void OvcpGameTypes::readPresets() {
-    if (!QDir(m_folder).exists() && QDir().mkpath(m_folder)) {
-        for (const QJsonValue &v : QJsonDocument::fromJson(readText(m_dir + "/index.json").toUtf8()).array()) {
-            QFile f(m_folder + "/" + gameTypeFile(v.toObject().value("name").toString()));
-            if (f.open(QIODevice::WriteOnly | QIODevice::NewOnly))
-                f.write(readText(m_dir + "/" + v.toObject().value("file").toString()).toUtf8());
-        }
-    }
+    QDir().mkpath(m_folder);
     m_presets.clear();
+    const auto add = [&](const QString &path, const QJsonObject &o, bool comes) {
+        const QJsonArray lanes = o.value("lanes").toArray();
+        qsizetype songs = 0, pads = lanes.size();
+        for (const QJsonValue &l : lanes)
+            songs += l.toObject().value("clips").toArray().size();
+        const QJsonObject own = o.value("client").toObject();
+        // Announce, Hand over and the stops are in every one: the others are told
+        if (own.contains("shortcuts")) {
+            const Shortcuts::List l = Shortcuts::read(own.value("shortcuts").toArray());
+            pads = std::count_if(l.begin(), l.end(), [](const auto &s) { return s.does("play") || s.does("run"); });
+        } else {
+            for (const QJsonValue &p : own.value("pads").toArray())
+                pads -= !p.toObject().value("show").toBool(true);
+        }
+        m_presets << QVariantMap{{"file", path}, {"name", o.value("name").toString()}, {"description", o.value("description").toString()}, {"comes", comes}, {"current", path == m_path},
+                                 {"lanes", int(lanes.size())}, {"shortcuts", int(pads)}, {"songs", int(songs)}, {"automations", int(o.value("automation").toArray().size())}};
+    };
+    QList<QJsonArray> theirs;
+    for (const QJsonValue &v : shipped()) {
+        const QString path = m_dir + "/" + v.toObject().value("file").toString();
+        const QJsonObject o = QJsonDocument::fromJson(readText(path).toUtf8()).object();
+        theirs << o.value("lanes").toArray();
+        add(path, o, true);
+    }
     const QDir dir(m_folder);
     for (const QString &name : dir.entryList({"*.json"}, QDir::Files, QDir::Name | QDir::IgnoreCase | QDir::LocaleAware)) {
         const QString path = dir.filePath(name);
         const QJsonObject o = QJsonDocument::fromJson(readText(path).toUtf8()).object();
         if (o.value("format").toString() != "rinkdj-game-type")
             continue;
-        int pads = 0;
-        qsizetype songs = 0;
-        for (const QJsonValue &l : o.value("lanes").toArray()) {
-            ++pads;
-            songs += l.toObject().value("clips").toArray().size();
-        }
-        m_presets << QVariantMap{{"file", path}, {"name", o.value("name").toString()}, {"description", o.value("description").toString()},
-                                 {"pads", pads}, {"songs", int(songs)}, {"current", path == m_path}};
+        // a version from before put copies of the shipped ones there: one never changed is not told twice
+        if (path != m_path && !o.contains("client") && theirs.contains(o.value("lanes").toArray()))
+            continue;
+        add(path, o, false);
     }
     emit presetsChanged();
 }
@@ -396,12 +582,18 @@ void OvcpGameTypes::previewText(const QString &text, const QString &path) {
         emit previewChanged();
     });
     if (id.isEmpty())
-        emit toast(tr("Game type: not connected to the server"));
+        emit toast(tr("Game types: not connected to the server"));
 }
 
 void OvcpGameTypes::confirm() {
-    if (!m_json.isEmpty() && m_preview.value("kind") == "preview")
-        load(m_json, m_preview.value("name").toString());
+    if (m_json.isEmpty() || m_preview.value("kind") != "preview")
+        return;
+    m_stops = 0;
+    if (m_preview.value("mustStop").toBool()) {
+        m_game->stopNow();
+        m_stops = 20;
+    }
+    load(m_json, m_preview.value("name").toString());
 }
 
 void OvcpGameTypes::cancel() {
@@ -415,9 +607,23 @@ void OvcpGameTypes::load(const QString &json, const QString &name) {
         return;
     m_busy = true;
     emit previewChanged();
-    const QString id = m_client->request("GAMETYPE LOAD " + json, [this, name](const OvcpMessage &m) {
+    const QString id = m_client->request("GAMETYPE LOAD " + json, [this, json, name](const OvcpMessage &m) {
         m_busy = false;
-        if (!m.ok()) {
+        // the server loads one only while nothing sounds, and the stop that was sent first may not be done yet
+        if (!m.ok() && m.code == 403 && m.refusal == "gametype.stop_music" && m_stops > 0) {
+            --m_stops;
+            QTimer::singleShot(100, this, [this, json, name] {
+                if (m_preview.value("kind") != "preview")
+                    return; // called off meanwhile
+                m_game->stopNow();
+                load(json, name);
+            });
+            return;
+        }
+        const bool quiet = std::exchange(m_quiet, false);
+        if (!m.ok() && quiet) {
+            m_preview.clear(); // a screen that may only look, or another was first
+        } else if (!m.ok()) {
             const bool stop = m.code == 403 && (m.refusal == "gametype.stop_music" || m.head.contains("stop the music"));
             m_preview = {{"kind", "error"},
                          {"title", QString("%1 WAS NOT LOADED").arg(name.isEmpty() ? QString("THE GAME TYPE") : name.toUpper())},
@@ -435,7 +641,11 @@ void OvcpGameTypes::load(const QString &json, const QString &name) {
             applyClient(m_newOwn);
             applyDeck(m_newOwn.value("deck").toObject());
             settle();
-            emit toast(tr("%1 loaded").arg(m_name));
+            readPresets();
+            if (quiet)
+                m_preview.clear();
+            else
+                emit toast(tr("%1 loaded").arg(m_name));
         }
         m_json.clear();
         emit previewChanged();
@@ -443,34 +653,34 @@ void OvcpGameTypes::load(const QString &json, const QString &name) {
     if (id.isEmpty()) {
         m_busy = false;
         emit previewChanged();
-        emit toast(tr("Game type: not connected to the server"));
+        emit toast(tr("Game types: not connected to the server"));
     }
 }
 
 void OvcpGameTypes::loadStandard() {
-    const QJsonArray shipped = QJsonDocument::fromJson(readText(m_dir + "/index.json").toUtf8()).array();
-    QJsonObject standard = shipped.first().toObject();
-    for (const QJsonValue &v : shipped)
+    const QJsonArray all = shipped();
+    QJsonObject standard = all.first().toObject();
+    for (const QJsonValue &v : all)
         if (v.toObject().value("standard").toBool())
             standard = v.toObject();
-    const QString text = readText(m_dir + "/" + standard.value("file").toString());
+    const QString path = m_dir + "/" + standard.value("file").toString(), text = readText(path);
     const QJsonObject gt = QJsonDocument::fromJson(text.toUtf8()).object();
     if (gt.isEmpty()) {
         emit toast(tr("The standard game type could not be read"));
         return;
     }
     if (!m_game->orderedLanes().isEmpty()) {
-        previewText(text, {});
+        previewText(text, path);
         return;
     }
-    m_newPath.clear();
+    m_newPath = path;
     m_newOwn = laidOut(gt, {});
     m_newDescription = gt.value("description").toString();
     load(compact(gt), standard.value("name").toString());
 }
 
 void OvcpGameTypes::save() {
-    if (!m_path.isEmpty())
+    if (!file().isEmpty())
         write(m_name, m_path);
 }
 
@@ -478,7 +688,7 @@ bool OvcpGameTypes::saveAs(const QString &name, bool replace) {
     const QString n = name.trimmed().isEmpty() ? tr("My game type") : name.trimmed();
     readPresets(); // makes the folder
     const QString path = m_folder + "/" + gameTypeFile(n);
-    if (!replace && path != m_path && QFile::exists(path))
+    if (comes(n) || (!replace && path != m_path && QFile::exists(path)))
         return false;
     write(n, path);
     return true;
@@ -486,6 +696,59 @@ bool OvcpGameTypes::saveAs(const QString &name, bool replace) {
 
 void OvcpGameTypes::saveCopy(const QString &name, const QString &folder) {
     write(name.trimmed().isEmpty() ? tr("My game type") : name.trimmed(), folder + "/" + gameTypeFile(name), true);
+}
+
+void OvcpGameTypes::copyFile(const QString &path, const QString &folder) {
+    const QString text = readText(path), to = folder + "/" + gameTypeFile(QJsonDocument::fromJson(text.toUtf8()).object().value("name").toString());
+    QSaveFile f(to);
+    if (text.isEmpty() || !f.open(QIODevice::WriteOnly) || f.write(text.toUtf8()) < 0 || !f.commit())
+        emit toast(tr("Cannot write %1").arg(to));
+    else
+        emit toast(tr("Saved %1 to %2").arg(QFileInfo(to).completeBaseName(), QDir(folder).dirName()));
+}
+
+bool OvcpGameTypes::renameFile(const QString &path, const QString &name) {
+    const QString n = name.trimmed(), to = m_folder + "/" + gameTypeFile(n);
+    QJsonObject o = QJsonDocument::fromJson(readText(path).toUtf8()).object();
+    if (n.isEmpty() || o.isEmpty() || isShipped(path) || comes(n) || (to != path && QFile::exists(to) && to.compare(path, Qt::CaseInsensitive) != 0))
+        return false;
+    o["name"] = n;
+    QSaveFile f(to);
+    if (!f.open(QIODevice::WriteOnly) || f.write(QJsonDocument(o).toJson(QJsonDocument::Indented)) < 0 || !f.commit()) {
+        emit toast(tr("Cannot write %1").arg(to));
+        return true;
+    }
+    // the old one goes only when the new is there, and is another file: on some disks big and small letters are the same
+    if (to != path && QFileInfo(to).canonicalFilePath() != QFileInfo(path).canonicalFilePath())
+        QFile::remove(path);
+    if (path == m_path) {
+        m_path = to;
+        m_name = n;
+        keep();
+        emit changed();
+    }
+    readPresets();
+    return true;
+}
+
+void OvcpGameTypes::deleteFile(const QString &path) {
+    if (isShipped(path))
+        return;
+    const QString name = QJsonDocument::fromJson(readText(path).toUtf8()).object().value("name").toString();
+    if (!QFile::remove(path)) {
+        emit toast(tr("%1 could not be deleted").arg(name));
+        return;
+    }
+    if (path == m_path) {
+        // what is loaded stays, and is no file's any more
+        m_path.clear();
+        m_name.clear();
+        m_saved.clear();
+        keep();
+        check();
+    }
+    readPresets();
+    emit toast(tr("%1 deleted").arg(name));
 }
 
 void OvcpGameTypes::write(const QString &name, const QString &path, bool copy) {
@@ -542,13 +805,26 @@ void OvcpGameTypes::send(const QString &cmd, const QString &what, std::function<
 }
 
 void OvcpGameTypes::setShow(const QString &addr, bool on) {
-    QStringList hidden = m_game->hiddenPads();
-    hidden.removeAll(addr);
-    if (!on)
-        hidden << addr;
-    m_game->setPadView(m_game->padOrder(), hidden, m_game->useOrder());
-    m_own = clientPart();
-    keep();
+    Shortcuts::List l = m_game->shortcutList();
+    const Shortcuts::List standard = Shortcuts::standard(laneUse());
+    if (on && Shortcuts::inOrder(Shortcuts::removed(standard, addr)) == Shortcuts::inOrder(l)) {
+        l = standard; // the only one that was gone: in its own place and size
+    } else if (on) {
+        Shortcuts::Shortcut s;
+        s.id = std::any_of(l.begin(), l.end(), [&](const auto &x) { return x.id == addr; }) ? Shortcuts::freeId(l) : addr;
+        s.actions = {{"play", addr}};
+        const auto more = Shortcuts::added(l, s);
+        if (!more) {
+            emit toast(tr("There is no room in In-game: make another shortcut smaller first"));
+            return;
+        }
+        l = *more;
+    } else {
+        for (const Shortcuts::Shortcut &s : m_game->shortcutList())
+            if (s.lane() == addr)
+                l = Shortcuts::removed(l, s.id);
+    }
+    keepShortcuts(l);
 }
 
 void OvcpGameTypes::movePad(const QString &addr, int by) {
@@ -612,6 +888,8 @@ void OvcpGameTypes::placeLane(const QString &addr, int ch, int at) {
             placed[as] = placed.take(addr);
             m_own["ingame"] = placed;
         }
+        if (m_own.contains("shortcuts"))
+            m_own["shortcuts"] = Shortcuts::write(Shortcuts::renamed(Shortcuts::read(m_own.value("shortcuts").toArray()), addr, as));
         put(as, of);
         emit moved(addr, as);
         emit placed(addr, old, as, at);

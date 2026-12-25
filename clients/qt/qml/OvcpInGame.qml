@@ -20,16 +20,17 @@ Rectangle {
     /// How far shortcut `i` of `n` has come in, 0 to 1: each takes 140 ms.
     function came(i, n) { const q = Math.max(0, Math.min(1, (entering * 250 - i * Math.min(18, 110 / Math.max(1, n))) / 140)); return 1 - Math.pow(1 - q, 3) }
     Component.onCompleted: enter()
-    /// Esc closes what is open over the screen first: the arranging, as Cancel does (#255), the headphones' sliders or the
+    /// Esc closes what is open over the screen first: the editing, as Cancel does (#255), the headphones' sliders or the
     /// score's editor (#216): true when it did.
     function escaped() {
-        if (GameTypes.arranging) { GameTypes.arrangeDone(false); return true }
+        if (shortcut.escaped()) return true
+        if (GameTypes.editing) { if (!editor.item || !editor.item.escaped()) GameTypes.editDone(false); return true }
         if (top.escaped()) return true
         const was = score.visible
         if (was) OvcpGame.closeScoreEditor()
         return was
     }
-    Component.onDestruction: GameTypes.arrangeDone(true) // to another page: what was dragged is kept, as with Done
+    Component.onDestruction: GameTypes.editDone(true) // to another page: what was dragged is kept, as with Done
     readonly property bool small: height < 800
     readonly property bool offline: !OvcpGame.up
 
@@ -42,7 +43,7 @@ Rectangle {
     }
 
     OvcpBackdrop { anchors.fill: parent }
-    OvcpTopBar { id: top; width: parent.width; z: 6; open: true }
+    OvcpTopBar { id: top; width: parent.width; z: 6; open: true; edits: true }
     OvcpNav { id: nav; y: top.height; height: parent.height - y; z: 5; view: "in-game"; onGo: (v) => screen.go(v) }
 
     // ---------- what the arena hears, from Now playing up behind the bar ----------
@@ -72,21 +73,6 @@ Rectangle {
             readonly property int padL: 20
             readonly property int padT: screen.small ? 14 : 16
             readonly property int padB: screen.small ? 10 : 12
-            readonly property int sideW: 324
-            readonly property int leftW: width - 2 * padL - sideW - 16
-            // where the operator put it (#123), on a grid over the shortcuts and the right column together; else `standard`
-            readonly property var arranged: GameTypes.arranged
-            readonly property real cellW: (width - 2 * padL + 12) / 32
-            readonly property real cellH: (padcol.height + 12) / 24
-            function spot(id, standard) {
-                const b = arranged[id]
-                return b ? Qt.rect(b.x * cellW, b.y * cellH, b.w * cellW - 12, b.h * cellH - 12) : standard
-            }
-            /// The same for the right column's, which begins further to the right.
-            function sideSpot(id, y, h) {
-                const b = arranged[id]
-                return b ? Qt.rect(b.x * cellW - (side.x - padcol.x), b.y * cellH, b.w * cellW - 12, b.h * cellH - 12) : Qt.rect(0, y, side.width, h)
-            }
 
             // now playing
             Rectangle {
@@ -174,39 +160,45 @@ Rectangle {
                 }
             }
 
-            // the pads
+            // the shortcuts (#351), on a grid of 6 × 3 cells, or 6 × 4: those that play, and Announce, Hand over and the stops
             Item {
-                id: padcol
+                id: grid
+                objectName: "ovcp-pads"
                 x: play.padL; y: np.y + np.height + 10
-                width: play.leftW; height: play.height - y - play.padB
-                // again whenever the pads come or go
-                readonly property var lay: (OvcpGame.slotCount, OvcpGame.padLayout(height))
-                readonly property int rows: lay.rows
-                readonly property real cellW: (width - 3 * 12) / 4
-                readonly property real cellH: (lay.slotH - (rows - 1) * 12) / rows
-                Item {
-                    id: pads
-                    objectName: "ovcp-pads"
-                    width: parent.width; height: padcol.lay.slotH
-                    Repeater {
-                        model: OvcpGame.pads
-                        OvcpPad {
-                            required property int index
-                            required property bool wide
-                            readonly property int cell: index === 0 ? 0 : index + 1
-                            readonly property rect at: play.spot(addr, Qt.rect((cell % 4) * (padcol.cellW + 12), Math.floor(cell / 4) * (padcol.cellH + 12),
-                                                                                wide ? 2 * padcol.cellW + 12 : padcol.cellW, padcol.cellH))
-                            x: at.x; y: at.y; width: at.width; height: at.height
-                            readonly property real came: screen.came(index, OvcpGame.pads.count)
-                            opacity: came; transform: Translate { y: (1 - came) * 26 }
-                        }
+                width: play.width - 2 * play.padL; height: play.height - y - play.padB
+                readonly property int gap: screen.small ? 12 : 14
+                readonly property real cellW: (width - 5 * gap) / 6
+                readonly property real cellH: (height - (OvcpGame.gridRows - 1) * gap) / OvcpGame.gridRows
+                Repeater {
+                    model: OvcpGame.pads
+                    OvcpPad {
+                        required property int index
+                        required property int col
+                        required property int row
+                        required property int across
+                        required property int down
+                        x: col * (grid.cellW + grid.gap); y: row * (grid.cellH + grid.gap)
+                        width: across * (grid.cellW + grid.gap) - grid.gap; height: down * (grid.cellH + grid.gap) - grid.gap
+                        readonly property real came: screen.came(index, OvcpGame.pads.count)
+                        opacity: came; transform: Translate { y: (1 - came) * 26 }
+                    }
+                }
+                Repeater {
+                    model: OvcpGame.buttons
+                    OvcpButton {
+                        required property int col
+                        required property int row
+                        required property int across
+                        required property int down
+                        x: col * (grid.cellW + grid.gap); y: row * (grid.cellH + grid.gap)
+                        width: across * (grid.cellW + grid.gap) - grid.gap; height: down * (grid.cellH + grid.gap) - grid.gap
                     }
                 }
                 // a server with no pads (or no channels) says so; with channels, the standard game type in one click (#49)
                 Rectangle {
                     objectName: "ovcp-nosetup"
                     visible: OvcpGame.setupNote !== ""
-                    width: parent.width; height: 120; radius: 14
+                    width: 4 * (grid.cellW + grid.gap) - grid.gap; height: 120; radius: 14
                     color: OvcpLook.panel; border.color: OvcpLook.line; border.width: 1.5
                     Column {
                         anchors.centerIn: parent; spacing: 14
@@ -228,125 +220,13 @@ Rectangle {
                 }
             }
 
-            // the right column, level with the pads: Announce (never taller than the slot pads), Stop music, Stop now
-            Item {
-                id: side
-                objectName: "ovcp-side"
-                x: play.width - play.padL - play.sideW; y: padcol.y
-                width: play.sideW; height: play.height - y - play.padB
-                // where the Game sheet leaves little room these give way, then Announce: Stop now is always whole and free (#261)
-                readonly property int buttonH: Math.max(44, Math.min(screen.small ? 64 : 80, Math.floor((height - 110 - lastH - 3 * 14) / 2)))
-                readonly property int lastH: screen.small ? 48 : 54
-                readonly property int restH: 2 * buttonH + lastH + 3 * 14
-                OvcpPress {
-                    id: ann
-                    objectName: "ovcp-announce"
-                    key: "ann"; radius: 14
-                    readonly property int standardH: Math.max(60, Math.min(Math.max(110, padcol.lay.slotH + 0), side.height - side.restH))
-                    readonly property rect at: play.sideSpot("announce", 0, standardH)
-                    x: at.x; y: at.y; width: at.width; height: at.height
-                    readonly property bool on: !!OvcpGame.announce.on
-                    property string text: OvcpGame.announce.title || qsTr("Announce")
-                    // with a microphone (#158) it is held; then what is let go is no tap
-                    property bool held: false
-                    onPressedChanged: pressed ? held = OvcpGame.talk(true) : held && OvcpGame.talk(false)
-                    onTapped: if (!held) OvcpGame.announcePress()
-                    Rectangle {
-                        anchors.fill: parent; radius: 14
-                        border.color: ann.on ? OvcpLook.alert : OvcpLook.acc; border.width: 2
-                        gradient: Gradient {
-                            GradientStop { position: 0; color: ann.on ? OvcpLook.alert : OvcpLook.annTop }
-                            GradientStop { position: 1; color: ann.on ? OvcpLook.alert : OvcpLook.annBottom }
-                        }
-                    }
-                    Column {
-                        anchors.centerIn: parent; spacing: 4
-                        OvcpIcon { visible: ann.height >= 130; name: "mic"; size: 46; stroke: 1.6; color: ann.on ? OvcpLook.onalert : OvcpLook.text; anchors.horizontalCenter: parent.horizontalCenter }
-                        Text { text: ann.text; color: ann.on ? OvcpLook.onalert : OvcpLook.text; font.family: OvcpLook.font; font.pixelSize: screen.small ? 28 : 31
-                               font.weight: Font.Bold; anchors.horizontalCenter: parent.horizontalCenter }
-                        Text { text: OvcpGame.announce.sub || ""; color: ann.on ? OvcpLook.onalert : OvcpLook.annsub; font.family: OvcpLook.font; font.pixelSize: 16
-                               objectName: "ovcp-announce-sub"; width: Math.min(implicitWidth, ann.width - 20); wrapMode: Text.WordWrap; horizontalAlignment: Text.AlignHCenter
-                               anchors.horizontalCenter: parent.horizontalCenter }
-                        // how late the arena hears it: from about 50 ms on it is hard to talk
-                        Text { objectName: "ovcp-voice-delay"; visible: !!OvcpGame.announce.talks && DeskSound.voiceDelay > 0
-                               text: DeskSound.voiceDelay > 55 ? qsTr("Heard %1 ms late").arg(DeskSound.voiceDelay) : qsTr("Heard after %1 ms").arg(DeskSound.voiceDelay)
-                               color: OvcpLook.onalert; font.family: OvcpLook.font; font.pixelSize: 14; font.weight: DeskSound.voiceDelay > 55 ? Font.Bold : Font.Normal
-                               anchors.horizontalCenter: parent.horizontalCenter }
-                    }
-                    // the voice, so that a silent microphone is seen
-                    Rectangle {
-                        objectName: "ovcp-voice-level"
-                        visible: !!OvcpGame.announce.talks
-                        x: 14; width: parent.width - 28; height: 5; radius: 3; anchors.bottom: parent.bottom; anchors.bottomMargin: 10; color: Qt.alpha(OvcpLook.onalert, .25)
-                        Rectangle { height: 5; radius: 3; color: OvcpLook.onalert; opacity: DeskSound.micOpen ? 1 : .4; width: parent.width * Math.max(0, Math.min(1, (DeskSound.micLevel + 60) / 60)) }
-                    }
-                }
-                // the song that plays goes over to another shortcut's (#220): gray without one set
-                OvcpPress {
-                    id: over
-                    objectName: "ovcp-handover"
-                    key: "handover"
-                    readonly property var h: OvcpGame.handover
-                    property string text: h.says
-                    enabled: h.can
-                    readonly property rect at: play.sideSpot("handover", ann.standardH + 14, side.buttonH)
-                    x: at.x; y: at.y; width: at.width; height: at.height
-                    onTapped: OvcpGame.handOver()
-                    Rectangle { anchors.fill: parent; radius: 13; color: over.h.can ? OvcpLook.annBottom : OvcpLook.panel; border.color: over.h.can ? OvcpLook.acc : OvcpLook.line; border.width: 1.5 }
-                    Column {
-                        anchors.centerIn: parent; spacing: 2; opacity: over.h.can ? 1 : .5
-                        Row { id: overRow; spacing: 11; anchors.horizontalCenter: parent.horizontalCenter
-                            OvcpIcon { objectName: "ovcp-handover-icon"; name: over.h.onBeat ? "beat" : "handover"; size: 23; color: OvcpLook.text; anchors.verticalCenter: parent.verticalCenter }
-                            Text { id: overName; text: qsTr("Hand over"); color: OvcpLook.text; font.family: OvcpLook.font; font.pixelSize: 20; font.weight: Font.Bold }
-                            // to which, as on the shortcut that plays (#330); without room for it the line under says it
-                            LaneThen { id: overTo; objectName: "ovcp-handover-to"; height: 26; most: over.width - overName.width - 23 - 2 * 11 - 20; anchors.verticalCenter: parent.verticalCenter
-                                       visible: over.h.can && most >= 100; then: ({name: over.h.to, icon: over.h.icon, color: over.h.color}) } }
-                        Text { visible: over.height >= 50; text: overTo.visible ? over.h.how.charAt(0).toUpperCase() + over.h.how.slice(1) : over.text; textFormat: Text.PlainText; color: over.h.can ? OvcpLook.annsub : OvcpLook.mute; font.family: OvcpLook.font; font.pixelSize: 14
-                               width: over.width - 20; wrapMode: Text.WordWrap; maximumLineCount: 2; lineHeight: .9; horizontalAlignment: Text.AlignHCenter; elide: Text.ElideRight; anchors.horizontalCenter: parent.horizontalCenter }
-                    }
-                }
-                OvcpPress {
-                    id: stop
-                    objectName: "ovcp-stop"
-                    key: "stop"
-                    property string text: qsTr("Stop music")
-                    readonly property rect at: play.sideSpot("stop", ann.standardH + side.buttonH + 28, side.buttonH)
-                    x: at.x; y: at.y; width: at.width; height: at.height
-                    onTapped: OvcpGame.stopMusic()
-                    Rectangle { anchors.fill: parent; radius: 13; color: OvcpLook.panel; border.color: OvcpLook.line; border.width: 1.5 }
-                    Column {
-                        anchors.centerIn: parent; spacing: 2
-                        Row { spacing: 11; anchors.horizontalCenter: parent.horizontalCenter
-                            Rectangle { width: 15; height: 15; radius: 2; color: OvcpLook.text; anchors.verticalCenter: parent.verticalCenter }
-                            Text { text: qsTr("Stop music"); color: OvcpLook.text; font.family: OvcpLook.font; font.pixelSize: 20; font.weight: Font.Bold } }
-                        Text { visible: stop.height >= 50; text: qsTr("Fades out"); color: OvcpLook.mute; font.family: OvcpLook.font; font.pixelSize: 14; anchors.horizontalCenter: parent.horizontalCenter }
-                    }
-                }
-                OvcpPress {
-                    id: stopNow
-                    objectName: "ovcp-stopnow"
-                    key: "stopnow"; radius: 11
-                    property string text: qsTr("Stop now")
-                    readonly property rect at: play.sideSpot("stopnow", ann.standardH + 2 * side.buttonH + 42, side.lastH)
-                    x: at.x; y: at.y; width: at.width; height: at.height
-                    onTapped: OvcpGame.stopNow()
-                    Rectangle { anchors.fill: parent; radius: 11; color: snh.hovered ? Qt.rgba(224 / 255, 96 / 255, 90 / 255, .12) : "transparent"
-                                border.color: Qt.rgba(224 / 255, 96 / 255, 90 / 255, .75); border.width: 1.5 }
-                    HoverHandler { id: snh }
-                    Row {
-                        anchors.centerIn: parent; spacing: 10
-                        Text { text: qsTr("Stop now"); color: OvcpLook.stopnow; font.family: OvcpLook.font; font.pixelSize: 16; font.weight: Font.Bold }
-                        Text { visible: stopNow.width > 270; text: qsTr("Cuts all sound at once, no fade"); color: OvcpLook.stopnow2; font.family: OvcpLook.font; font.pixelSize: 13
-                               anchors.baseline: parent.children[0].baseline }
-                    }
-                }
-            }
-
             Loader {
-                active: GameTypes.arranging
+                id: editor
+                active: GameTypes.editing
                 x: play.padL; y: np.y; z: 20; width: play.width - 2 * play.padL; height: play.height - y - play.padB
                 onLoaded: if (sheet.mode === "max") OvcpGame.setSheetMode("open") // else it is all behind the Game sheet
-                sourceComponent: Component { ArrangeInGame { under: padcol.y - np.y; cellW: play.cellW; cellH: play.cellH; blocks: play.arranged } }
+                sourceComponent: Component { EditInGame { under: grid.y - np.y; cellW: grid.cellW; gap: grid.gap
+                    onDialog: id => id ? shortcut.openEdit(id) : shortcut.openNew(); onGo: view => screen.go(view) } }
             }
         }
 
@@ -416,6 +296,7 @@ Rectangle {
         }
     }
 
+    ShortcutDialog { id: shortcut; anchors.fill: parent; z: 45; onClosed: screen.forceActiveFocus(); onRemoved: id => { if (editor.item) editor.item.remove(id) } }
     OvcpRing { id: ring; z: 50 }
 
     Toast { id: toast; objectName: "ovcp-toast"; anchors.centerIn: parent; z: 60 }

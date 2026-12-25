@@ -458,11 +458,24 @@ Item {
                         }
                     }
                     Rectangle { x: 148; y: 1; width: 1; height: parent.height - 2; color: OvcpLook.line }
+                    // whether In-game has a shortcut for it (#351), or a press that adds one
+                    Rectangle {
+                        id: placed
+                        readonly property bool there: !!lane.s.show
+                        objectName: "plan-" + lane.s.addr + "-ingame"
+                        property string text: said.text
+                        anchors.right: parent.right; anchors.rightMargin: 9; y: 8; z: 2; width: said.implicitWidth + (there ? 40 : adds.implicitWidth + 50); height: 26; radius: 8
+                        color: im.containsMouse && !there ? OvcpLook.menu : "transparent"; border.width: 1; border.color: OvcpLook.line
+                        OvcpIcon { x: 9; anchors.verticalCenter: parent.verticalCenter; name: "ingame"; size: 15; color: parent.there ? OvcpLook.acc : OvcpLook.mute }
+                        Txt { id: said; x: 30; height: parent.height; px: 12; font.weight: Font.DemiBold; color: parent.there ? OvcpLook.acc : Rink.mute; text: parent.there ? qsTr("In-game") : qsTr("Not in In-game") }
+                        Txt { id: adds; visible: !parent.there; anchors.right: parent.right; anchors.rightMargin: 10; height: parent.height; px: 12; font.weight: Font.DemiBold; color: OvcpLook.acc; text: qsTr("+ Add") }
+                        MouseArea { id: im; anchors.fill: parent; enabled: !parent.there; hoverEnabled: true; cursorShape: enabled ? Qt.PointingHandCursor : Qt.ArrowCursor; onClicked: GameTypes.setShow(lane.s.addr, true) }
+                    }
                     Flickable {
                         id: strip
                         readonly property Item owner: lane
                         objectName: "plan-" + lane.s.addr + "-strip"
-                        x: 149; width: parent.width - x - 6; height: parent.height
+                        x: 149; width: parent.width - x - placed.width - 16; height: parent.height
                         clip: true
                         contentWidth: line.width + 24 + (hands.text ? hands.width + 12 : 0) + (lane.same ? 0 : lane.room)
                         flickableDirection: Flickable.HorizontalFlick

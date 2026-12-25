@@ -34,10 +34,8 @@ Property Should Be
 Stop Now Should Be Whole
     ${y}=    Get Property    ovcp-stopnow    y
     ${h}=    Get Property    ovcp-stopnow    height
-    ${over}=    Get Property    ovcp-stop    y
-    ${above}=    Get Property    ovcp-stop    height
-    ${room}=    Get Property    ovcp-side    height
-    Should Be True    ${h} >= 44 and ${over} + ${above} < ${y} and ${y} + ${h} <= ${room}
+    ${room}=    Get Property    ovcp-pads    height
+    Should Be True    ${h} >= 44 and ${y} + ${h} <= ${room} + 0.5
 
 *** Test Cases ***
 The Score Bar Shows The Game From OVR
@@ -52,7 +50,7 @@ The Score Bar Shows The Game From OVR
     Take Screenshot    in-game-1366x768
 
 Stop Now Is Whole Whatever The Sheet Leaves
-    [Documentation]    #261: with Hand over in the column, Stop now went in under the sheet.
+    [Documentation]    #261: Stop now went in under the sheet once.
     [Tags]    DC-24
     FOR    ${w}    ${h}    IN    1366    768    1366    840    1920    1080    1280    720
         Resize Window    ${w}    ${h}

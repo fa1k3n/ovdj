@@ -5,6 +5,9 @@ import Ovdj.Core
 // A slot pad (DC-23): pictogram, state, cover, name and song; a tap plays it, or stops it while it plays (DC-24).
 OvcpPress {
     id: pad
+    required property string sid
+    required property string kind
+    required property var more
     required property string addr
     required property string name
     required property string st
@@ -20,14 +23,15 @@ OvcpPress {
     required property string thenColor
     required property bool beat
     required property bool next
-    objectName: "ovcp-pad-" + addr
-    key: "pad:" + addr
+    objectName: "ovcp-pad-" + sid
+    key: "pad:" + sid
     property string text: name
     readonly property bool playing: st === "playing"
     // tall enough for a large cover: the state then stands over the name, out of its way
     readonly property bool roomy: height >= 180
     readonly property bool small: (Window.window ? Window.window.height : 800) < 800
-    onTapped: OvcpGame.tapPad(addr)
+    onPressedChanged: OvcpGame.hold(sid, pressed)
+    onTapped: OvcpGame.press(sid)
 
     // the art runs out to the pad's edge and goes out softly under the words: to the left on a wide pad, else downwards
     readonly property bool across: width > height * 1.05
@@ -111,6 +115,17 @@ OvcpPress {
         }
     }
 
+    // what else it does (#351)
+    Row {
+        objectName: "ovcp-pad-more-" + pad.sid
+        property int count: pad.more.length
+        visible: count > 0 && !inside.low
+        z: 9; anchors.right: parent.right; anchors.top: parent.top; anchors.margins: 8; spacing: 5
+        Repeater { model: pad.more
+            Rectangle { required property var modelData; width: 28; height: 28; radius: 7; color: Qt.alpha(OvcpLook.panel, .9)
+                OvcpIcon { anchors.centerIn: parent; name: parent.modelData.icon; size: 17; color: OvcpLook.tok(parent.modelData.color) } } }
+    }
+
     // what is next on it is in the headphones (#90, #215): a sign, not a button
     Rectangle {
         id: ear
@@ -141,18 +156,20 @@ OvcpPress {
         anchors.topMargin: low ? 2 : pad.small ? 10 : 11; anchors.bottomMargin: low ? 2 : pad.small ? 10 : 12
         // the icon stands out on a light cover too
         Rectangle { visible: !pad.across && pad.song !== "" && !inside.low; anchors.centerIn: ic; width: 40; height: 40; radius: 11; color: OvcpLook.panel }
+        // low and small: the state is on the song's line, so that the name is whole (#351)
+        readonly property bool tight: low && pad.width < 300
         readonly property bool low: pad.height < 84 // many shortcuts: the icon, the name over the song, and the state, on a line (#264)
         OvcpIcon { id: ic; y: inside.low ? (inside.height - height) / 2 : 0; name: pad.icon; color: OvcpLook.tok(pad.color); size: inside.low ? 22 : 30 }
         Text {
             objectName: "ovcp-pad-state-" + pad.addr
             id: state
-            x: inside.low ? parent.width - width - (goes.visible ? goes.width + 8 : 0) : pad.roomy ? 0 : ic.width + 10
-            y: inside.low ? (parent.height - height) / 2 : pad.roomy ? words.y - height - 2 : 5
+            x: inside.tight ? words.x : inside.low ? parent.width - width - (goes.visible ? goes.width + 8 : 0) : pad.roomy ? 0 : ic.width + 10
+            y: inside.tight ? words.y + under.y + (under.height - height) / 2 : inside.low ? (parent.height - height) / 2 : pad.roomy ? words.y - height - 2 : 5
             visible: text !== ""
             style: inside.low ? Text.Outline : Text.Normal; styleColor: OvcpLook.panel
             text: pad.label // no time: that is the header's (#163)
             color: pad.gone ? OvcpLook.yellow : pad.next ? OvcpLook.violet : pad.st === "cued" ? OvcpLook.acc : OvcpLook.home
-            width: Math.min(implicitWidth, inside.low ? parent.width / 2 : parent.width - x); elide: Text.ElideRight
+            width: Math.min(implicitWidth, inside.tight ? words.width : inside.low ? parent.width / 2 : parent.width - x); elide: Text.ElideRight
             font.family: OvcpLook.font; font.pixelSize: 12; font.weight: Font.Bold; font.letterSpacing: 1
         }
         Column {
@@ -160,21 +177,22 @@ OvcpPress {
             anchors.left: parent.left; anchors.leftMargin: inside.low ? ic.width + 10 : 0
             anchors.right: parent.right; anchors.bottom: parent.bottom
             anchors.bottomMargin: inside.low ? (inside.height - height) / 2 : goes.visible && !goes.beside ? goes.height + 4 : 0
-            anchors.rightMargin: Math.max(ear.visible ? ear.width : 0, inside.low && state.visible ? inside.width - state.x + 6 : 0)
+            anchors.rightMargin: Math.max(ear.visible ? ear.width : 0, inside.low && !inside.tight && state.visible ? inside.width - state.x + 6 : 0)
             spacing: 1
             Text {
-                objectName: "ovcp-pad-name-" + pad.addr
+                objectName: "ovcp-pad-name-" + pad.sid
                 width: parent.width; elide: Text.ElideRight; textFormat: Text.PlainText; style: Text.Outline; styleColor: Qt.alpha(OvcpLook.panel, .7)
                 text: pad.name
                 color: pad.st === "empty" ? OvcpLook.emptyName : OvcpLook.text
                 font.family: OvcpLook.font; font.pixelSize: inside.low ? OvcpLook.padName - 6 : pad.small ? OvcpLook.padName - 2 : OvcpLook.padName; font.weight: Font.Bold
             }
             Text {
+                id: under
                 objectName: "ovcp-pad-song-" + pad.addr
                 width: parent.width; elide: Text.ElideRight; textFormat: Text.PlainText; style: Text.Outline; styleColor: Qt.alpha(OvcpLook.panel, .7)
                 text: pad.title
                 color: pad.playing ? OvcpLook.playingTrack : OvcpLook.mute
-                opacity: pad.st === "empty" ? 0.75 : 1
+                opacity: inside.tight && state.visible ? 0 : pad.st === "empty" ? 0.75 : 1
                 font.italic: pad.st === "empty"
                 font.family: OvcpLook.font; font.pixelSize: inside.low ? OvcpLook.padTrack - 2 : OvcpLook.padTrack; font.weight: Font.Medium
             }

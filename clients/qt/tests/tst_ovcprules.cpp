@@ -156,10 +156,7 @@ private slots:
         QCOMPARE(laneBetween(c, 2, "", ""), "2-10");
     }
 
-    void padRows() {
-        QCOMPARE(padsHeight(300, 2), 300);
-        QCOMPARE(padsHeight(1000, 2), 2 * 245 + 12);
-        QCOMPARE(padsHeight(-5, 2), 0);
+    void theSheetsHeight() {
         QCOMPARE(sheetDefaultHeight(816), 300);
         QCOMPARE(sheetDefaultHeight(768), 254);
     }
