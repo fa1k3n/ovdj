@@ -45,6 +45,13 @@ struct Face {
     bool gray = false;
     /// Pressing it does something.
     bool press = false;
+    /// The beat (#406), 0 to 4, and a goal's burst, 1 to 10 (0: none): the edge that moves on a key.
+    int beat = 0, burst = 0;
+    /// A piece of the level meter (#406): from and to where on it, dBFS; up to where it is filled, and the highest recent peak, in
+    /// thirtieths of the key (peak -1: not on this one). No piece while from == to.
+    double from = 0, to = 0;
+    int fill = 0, peak = -1;
+    bool meter() const { return from < to; }
 
     bool blank() const { return label.isEmpty() && big.isEmpty() && icon.isEmpty(); }
     bool operator==(const Face &) const = default;
@@ -196,5 +203,13 @@ QPair<QString, QString> look(const Lane &l);
 QPair<QString, QString> laneLook(const QString &name);
 /// The keys, row by row, left to right, as many as the layout has.
 QList<Face> faces(const View &v);
+
+/// The level meter's range, dBFS, where its colours change, and in how many steps a key is filled.
+constexpr double MeterLow = -48, MeterYellow = -18, MeterRed = -6;
+constexpr int MeterSteps = 30;
+/// The rows of a grid with `cols` columns on which no key shows anything, from 1.
+QList<int> freeRows(const QList<Face> &faces, int cols);
+/// Key `col` of a meter `cols` keys wide, at a peak and a highest recent peak, dBFS.
+Face meterFace(int col, int cols, double peak, double top);
 
 } // namespace Deck

@@ -3193,6 +3193,22 @@
         <translation>Hälsa när det ansluts</translation>
     </message>
     <message>
+        <source>Level meter</source>
+        <translation>Nivåmätare</translation>
+    </message>
+    <message>
+        <source>Row %1</source>
+        <translation>Rad %1</translation>
+    </message>
+    <message>
+        <source>Row %1 has keys in use. The meter comes back when they are taken away.</source>
+        <translation>Rad %1 har knappar som används. Mätaren kommer tillbaka när de tas bort.</translation>
+    </message>
+    <message>
+        <source>A row of keys that nothing uses can show how loud the arena is, from green to red.</source>
+        <translation>En rad knappar som inget använder kan visa hur högt det låter i arenan, från grönt till rött.</translation>
+    </message>
+    <message>
         <source>Drives a Stream Deck plugged into this computer while the app runs: the XL, the 15-key one, the Neo, the Mini or the Pedal. Only one program can use the deck: switch this off to use it with another one.</source>
         <translation>Styr ett Stream Deck som sitter i den här datorn medan appen är igång: XL, det med 15 knappar, Neo, Mini eller Pedal. Bara ett program kan använda decket: slå av det här för att använda det med ett annat.</translation>
     </message>
@@ -3215,6 +3231,14 @@
     <message>
         <source>Full screen (F11)</source>
         <translation>Helskärm (F11)</translation>
+    </message>
+    <message>
+        <source>Move to the beat</source>
+        <translation>Rör sig i takt</translation>
+    </message>
+    <message>
+        <source>The shortcut that plays and the level meter move softly with the song, here and on the Stream Deck. Not with Spotify's songs, whose beat is never measured.</source>
+        <translation>Genvägen som spelar och nivåmätaren rör sig mjukt med låten, här och på Stream Deck. Inte med låtar från Spotify, vars takt aldrig mäts.</translation>
     </message>
     <message>
         <source>Cover art</source>

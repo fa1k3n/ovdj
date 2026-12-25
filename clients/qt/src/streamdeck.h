@@ -19,6 +19,7 @@
 #include "deckdevice.h"
 class OvcpClient;
 class OvcpGame;
+class Pulse;
 class Settings;
 
 class StreamDeck : public QObject {
@@ -37,6 +38,8 @@ class StreamDeck : public QObject {
     Q_PROPERTY(int rows READ rows NOTIFY gridChanged)
     Q_PROPERTY(bool sized READ sized NOTIFY gridChanged)
     Q_PROPERTY(QVariantList keys READ keys NOTIFY gridChanged)
+    /// Its rows as a place for the level meter (#406): [{row (from 1), free: no key there shows anything}]; none on a deck without pictures.
+    Q_PROPERTY(QVariantList meterRows READ meterRows NOTIFY meterRowsChanged)
     /// What a key can do: [{fn, name}].
     Q_PROPERTY(QVariantList functions READ functions CONSTANT)
 
@@ -49,6 +52,10 @@ public:
     static constexpr int GreetMs = 40;
     /// A deck back within this was only away for a moment, a loose cable: no greeting. The deck is looked for every 2 s.
     static constexpr int AwayMs = 5000;
+    /// The meter (#406): the highest recent peak is held for so long; nothing heard for so long is silence.
+    static constexpr int PeakHoldMs = 1500, QuietMs = 500;
+    /// How fast the meter falls, dB a second.
+    static constexpr double MeterFall = 40;
     using Factory = std::function<DeckDevice *()>;
 
     StreamDeck(OvcpClient *ovcp, OvcpGame *game, Settings *settings, QObject *parent = nullptr);
@@ -72,6 +79,11 @@ public:
     bool sized() const;
     QVariantList keys() const;
     QVariantList functions() const;
+    QVariantList meterRows() const;
+    /// What moves with the music (#406).
+    void setPulse(Pulse *pulse);
+    /// A channel's peak came, dBFS; NaN for none.
+    void hear(int channel, double peak);
     /// The lane a shortcut key has now ("1-60"), or "".
     Q_INVOKABLE QString laneOn(int key) const;
     DeckDevice *device() const { return m_device; }
@@ -109,8 +121,13 @@ public:
 signals:
     void changed();
     void gridChanged();
+    void meterRowsChanged();
 
 private:
+    /// Listens to the level while a row shows it.
+    void followLevel();
+    /// The meter falls on from what was heard last.
+    void settle();
     QSize size() const;
     /// The key of the grid that is on key `key` of the deck, -1 for none: the deck shows the grid's upper left part.
     int onGrid(int key) const;
@@ -137,6 +154,10 @@ private:
 
     OvcpClient *m_ovcp;
     OvcpGame *m_game;
+    QPointer<Pulse> m_pulse;
+    QList<int> m_free; // the rows with nothing on them
+    double m_level = Deck::MeterLow, m_top = Deck::MeterLow, m_peak = Deck::MeterLow;
+    QElapsedTimer m_heard, m_topAt, m_settled;
     Settings *m_settings;
     Factory m_factory;
     QPointer<DeckDevice> m_device;

@@ -245,3 +245,20 @@ Turning The Stream Deck Off Lets It Go
     Stream Deck Should Be    keys    []
     Text Should Be    deck-status    Off
     Client Setting Should Be    deck    False
+
+A Free Row Shows How Loud The Arena Is
+    [Tags]    SD-33
+    Go To Setup    deck
+    Click    toggle-deck
+    Deck Should Be Ready
+    Should Be Disabled    deck-meter-1
+    Click    deck-meter-4
+    Client Setting Should Be    deckMeter    4
+    Text Should Contain    deck-meter-note    from green to red
+    # there is no sound on this server: the meter is there, and empty
+    Deck Key Should Be    24    meter    0
+    Take Screenshot    deck-meter    item=deck-meter-0
+    Click    deck-meter-0
+    Client Setting Should Be    deckMeter    0
+    Click    toggle-deck
+    Client Setting Should Be    deck    False

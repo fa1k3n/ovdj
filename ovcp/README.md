@@ -189,6 +189,9 @@ time when it was there at the first scan; for a streaming track, when it was loo
 
     MEDIA LIST                     → 200 MEDIA OK, then every file as CINF gives it, one a line, by name
 
+    MEDIA BEATS <clip>             → 201 MEDIA OK, then {"clip","beats"}: each beat, ms from the file's beginning (#406); empty when
+                                     none are known: not measured yet, a song without a beat, or a Spotify song. 404 for no such clip
+
     MEDIA EXPORT <venue>           → 201 MEDIA OK, then the songs the server holds as one JSON object (#177)
 
 The export is for a DJ who plans somewhere else, such as at home; the screen that asks saves it to a file.
@@ -500,7 +503,7 @@ among the music, about 40 ms later.
 
 **What a screen may send.** Not paired: `HELLO`, `PAIR pin name`, `PING`, `VERSION` and `BYE`; anything else is
 `503 <COMMAND> FAILED`. Read only (`READONLY`, for a scoreboard): also what changes nothing: `SUBSCRIBE`,
-`UNSUBSCRIBE`, `INFO`, `CLS`, `CINF`, `MEDIA LIST`, `MEDIA EXPORT`, `VENUE LIST`, the `LIST`s, `MIXER`/`START` without a value,
+`UNSUBSCRIBE`, `INFO`, `CLS`, `CINF`, `MEDIA LIST`, `MEDIA BEATS`, `MEDIA EXPORT`, `VENUE LIST`, the `LIST`s, `MIXER`/`START` without a value,
 `ENDPOINT` and `POINTS` without a value, `SESSION INFO|LIST`, `GAMETYPE CHECK|GET`, `MATCH INFO|LOG|ROSTER|GAMES`, `STREAMING` and `STREAMING <service>` (the status). Paired, or on the server's machine: everything but what needs an admin.
 
 **Admin (#232).** `PLAYLOG`, `SESSION PRIVATE` and `ADMIN` need an admin; for others they are `503 <COMMAND> FAILED`. A screen on

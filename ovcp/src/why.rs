@@ -67,6 +67,7 @@ fn song(cmd: &Command) -> Option<&String> {
         | Command::Sponsor { clip, .. }
         | Command::Levels { clip, .. }
         | Command::Cinf(clip)
+        | Command::MediaBeats(clip)
         | Command::Waveform(clip, _)
         | Command::Thumbnail(clip)
         | Command::Streaming(StreamingOp::Find(clip) | StreamingOp::Match(clip, _)) => Some(clip),
