@@ -44,6 +44,7 @@
  "Playing": "Spelar",
  "Paused": "Pausad",
  "Covered": "Avbruten",
+ "Loading …": "Laddar …",
  "Cued": "På tur",
  "The box moves to the Wi-Fi \"{name}\". Join that network here too, then look again.": "Lådan går över till wifi-nätet \"{name}\". Anslut den här skärmen dit också och leta igen.",
  "The box is not found. Is it on, and is this screen on its network?": "Lådan hittas inte. Är den på, och är skärmen på dess nät?",

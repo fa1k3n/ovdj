@@ -188,6 +188,17 @@ pub trait Device {
     }
     /// Hold a Spotify track paused at `from` in the player, so that opening it starts it in ms.
     fn cue_spotify(&mut self, _uri: &str, _from: u64) {}
+    /// Let the player play a track that nobody hears yet (#418); opening it then goes on with it. A track that sounds in a voice is
+    /// heard until the player goes over. The error is words for the operator.
+    fn ready_spotify(&mut self, _channel: u32, _uri: &str, _from: u64) -> Result<(), String> {
+        Err("could not be played: this server plays no Spotify".into())
+    }
+    /// That track sounds in the player. `over`: another one of Spotify is heard, so the sound alone says nothing.
+    fn spotify_sounds(&mut self, _over: bool) -> bool {
+        false
+    }
+    /// It is not wanted after all.
+    fn drop_spotify(&mut self) {}
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -255,6 +266,10 @@ pub fn resolve(name: &str, found: &[Found]) -> Result<String, String> {
 pub enum Report {
     /// The song in this lane cannot play; the core ends it `FAILED`.
     Failed { lane: Addr, take: u64, error: String },
+    /// The Spotify song asked for with [`Audio::Ready`] sounds: it can be started.
+    Sounds { lane: Addr, clip: String },
+    /// It cannot be played.
+    NoSound { lane: Addr, clip: String, error: String },
     /// Output `output` (from 1) of the channel changed.
     Output { channel: u32, output: usize, health: Health },
     /// Its samples came too late, so many times since the last report.
@@ -582,6 +597,16 @@ struct LaneSound {
 /// again, and Spotify refused the many requests, then to play it at all (#94).
 const SETTLE: u64 = 400;
 
+/// The Spotify song that a press waits for (#418).
+struct Coming {
+    lane: Addr,
+    clip: String,
+    /// Another one of Spotify is heard until the player goes over to this.
+    over: bool,
+    /// The core knows that it sounds.
+    told: bool,
+}
+
 /// The hot Spotify cue, and whether it is in the player.
 struct Hot {
     lane: Addr,
@@ -609,6 +634,7 @@ pub struct Sound<D: Device> {
     lanes: HashMap<Addr, LaneSound>,
     channels: HashMap<u32, ChannelSound>,
     hot: Option<Hot>,
+    coming: Option<Coming>,
     /// Each output that `check` told of, (channel, output): whether it is `ok`.
     up: HashMap<(u32, usize), bool>,
     /// When the positions last went back.
@@ -643,6 +669,7 @@ impl<D: Device> Sound<D> {
             levels: HashMap::new(),
             shape: Shape::Smooth,
             hot: None,
+            coming: None,
             up: HashMap::new(),
             reported: None,
             heard: None,
@@ -854,6 +881,25 @@ impl<D: Device> Sound<D> {
                 }
             }
             Audio::Shape(s) => self.shape = *s,
+            Audio::Ready { lane, song: Some((clip, from)) } => {
+                let over = self.spotify_busy(Addr { channel: 0, layer: None }, now).is_some_and(|u| u > now);
+                self.took_player(*lane, None); // the hot cue is used up when it starts
+                match self.device.ready_spotify(lane.channel, clip, *from) {
+                    Ok(()) => self.coming = Some(Coming { lane: *lane, clip: clip.clone(), over, told: false }),
+                    Err(error) => reports.push(Report::NoSound { lane: *lane, clip: clip.clone(), error }),
+                }
+            }
+            Audio::Ready { song: None, .. } => {
+                if let Some(c) = self.coming.take() {
+                    self.device.drop_spotify();
+                    // The one that sounded lost the player to it: it loads again where it was.
+                    if c.over {
+                        for p in self.lanes.values_mut().filter_map(|l| l.now.as_mut()).filter(|p| p.sounds_spotify() && p.then == Then::Play) {
+                            p.voice.play();
+                        }
+                    }
+                }
+            }
             Audio::Start { lane, clip, from, fade_in } => {
                 let l = self.lanes.entry(*lane).or_default();
                 l.take += 1;
@@ -864,6 +910,13 @@ impl<D: Device> Sound<D> {
                     l.leaving.push(old);
                 }
                 if crate::core::is_spotify(clip) {
+                    // It sounds already (#418): over another of Spotify's it has taken its place in the player, with nothing left
+                    // to fade out or in.
+                    if let Some(c) = self.coming.take_if(|c| c.lane == *lane && c.clip == *clip) {
+                        self.open_spotify(*lane, clip, *from, if c.over { 0 } else { full(*fade_in) }, false, now, &mut reports);
+                        reports.extend(self.step(now));
+                        return reports;
+                    }
                     match self.spotify_busy(*lane, now) {
                         Some(until) if until > now && until != u64::MAX => {
                             let held = Held { clip: clip.clone(), from: *from, fade_in: full(*fade_in), until, paused: false };
@@ -1109,6 +1162,7 @@ impl<D: Device> Sound<D> {
         let hot_up = self.hot.as_ref().is_some_and(|h| self.channel_up(h.lane.channel));
         let quiet = hot_up
             && self.spotify_busy(Addr { channel: 0, layer: None }, now).is_none_or(|u| u <= now)
+            && self.coming.is_none()
             && self.lanes.values().all(|l| l.held.is_none());
         if let Some(h) = self.hot.as_mut().filter(|h| quiet && !h.loaded && h.after <= now) {
             h.loaded = true;
@@ -1137,6 +1191,12 @@ impl<D: Device> Sound<D> {
         }
         reports.extend(self.device.dropouts().into_iter().map(|(channel, output, n)| Report::Dropouts { channel, output, n }));
         self.spotify_turns(now, &mut reports);
+        if let Some(c) = self.coming.as_mut().filter(|c| !c.told) {
+            if self.device.spotify_sounds(c.over) {
+                c.told = true;
+                reports.push(Report::Sounds { lane: c.lane, clip: c.clip.clone() });
+            }
+        }
         if self.heard.is_none_or(|t| now.saturating_sub(t) >= spectrum::EVERY) {
             // Even steps, also when a step here was late.
             self.heard = Some(self.heard.map_or(now, |t| if now - t < 2 * spectrum::EVERY { t + spectrum::EVERY } else { now }));
@@ -1354,6 +1414,9 @@ mod tests {
         health: Vec<(u32, usize, Health)>,
         /// Outputs with no voices: the channels whose every output is down.
         down: Vec<u32>,
+        /// How long Spotify takes to sound, and when what is made ready does.
+        slow: u64,
+        ready: Option<u64>,
     }
     impl FakeDevice {
         fn voice(&mut self) -> Box<dyn Voice> {
@@ -1396,6 +1459,17 @@ mod tests {
             let v = self.voice();
             self.log.lock().unwrap().push((self.voices, format!("open {uri} {from}")));
             Ok(Some(v))
+        }
+        fn ready_spotify(&mut self, _channel: u32, uri: &str, from: u64) -> Result<(), String> {
+            self.log.lock().unwrap().push((0, format!("ready {uri} {from}")));
+            self.ready = Some(*self.clock.lock().unwrap() + self.slow);
+            Ok(())
+        }
+        fn spotify_sounds(&mut self, _over: bool) -> bool {
+            self.ready.is_some_and(|t| *self.clock.lock().unwrap() >= t)
+        }
+        fn drop_spotify(&mut self) {
+            self.ready = None;
         }
         fn cue_spotify(&mut self, uri: &str, from: u64) {
             self.log.lock().unwrap().push((0, format!("cue {uri} {from}")));
@@ -1918,6 +1992,70 @@ mod tests {
         s.apply(&Audio::Stop { lane: at(60), fade: 0 }, 3000);
         s.apply(&Audio::Resume { lane: at(20), fade_in: 800 }, 3000);
         assert!(said(&s, 1, "play"));
+    }
+
+    /// Requirements: RP-186.
+    #[test]
+    fn with_a_spotify_that_takes_two_seconds_there_is_no_gap() {
+        use crate::core::{ClipInfo, Core};
+        let mut s = sound();
+        s.device.slow = 2_000;
+        let mut c: Core = crate::script::standard();
+        c.slow = Some(|_| true);
+        for n in ["pause", SA, SB] {
+            c.media.insert(n.into(), ClipInfo { length: 200_000, ..Default::default() });
+        }
+        // From the press on, 10 ms at a time, as the server does it: when each voice was told to go, and at last that it goes.
+        let mut go = |s: &mut Sound<FakeDevice>, line: &str, from: u64, to: u64| {
+            let cmd = crate::line::parse(line).cmd.unwrap();
+            let mut audio = c.apply(&cmd, from).unwrap().1.audio;
+            let mut at = None;
+            for now in (from..to).step_by(10) {
+                let mut reports = s.step(now);
+                for a in std::mem::take(&mut audio) {
+                    reports.extend(s.apply(&a, now));
+                }
+                for r in reports {
+                    if let Report::Sounds { lane, clip } = r {
+                        at = Some(now);
+                        audio.extend(c.sounds(lane, &clip, now).audio);
+                    }
+                }
+            }
+            at
+        };
+        assert_eq!(go(&mut s, "LANE SET 1-20 RESUME ON", 0, 10), None);
+        go(&mut s, "PLAY 1-20 pause", 10, 1_000);
+        s.device.log.lock().unwrap().clear();
+        let at = go(&mut s, &format!("PLAY 1-60 {SB}"), 1_000, 2_900);
+        assert_eq!(at, None);
+        assert_eq!((gain(&s, 1, 2_900).as_str(), s.device.voices), ("gain 1.00", 1), "1.9 s after the press: as loud as before");
+        // it sounds
+        let r = s.step(3_000);
+        assert!(matches!(&r[..], [Report::Sounds { lane, clip }, ..] if *lane == self::at(60) && clip == SB), "{r:?}");
+        for a in c.sounds(self::at(60), SB, 3_000).audio {
+            s.apply(&a, 3_000);
+        }
+        assert_eq!(s.device.voices, 2);
+        assert!(said(&s, 2, &format!("open {SB} 0")) && !said(&s, 1, "pause"), "the break music fades out from now");
+        s.step(3_900);
+        assert!(said(&s, 1, "pause"));
+    }
+
+    /// Requirements: RP-186.
+    #[test]
+    fn a_spotify_song_over_another_takes_its_place_at_once_and_gives_it_back() {
+        let mut s = sound();
+        s.apply(&start(20, SA, 0), 0);
+        s.apply(&Audio::Ready { lane: at(60), song: Some((SB.into(), 0)) }, 1_000);
+        assert!(!said(&s, 1, "pause"));
+        // Not after all: the first loads again where it was.
+        s.apply(&Audio::Ready { lane: at(60), song: None }, 1_500);
+        assert!(said(&s, 1, "play"));
+        s.apply(&Audio::Ready { lane: at(60), song: Some((SB.into(), 0)) }, 2_000);
+        s.apply(&Audio::Pause { lane: at(20), fade: 500 }, 2_500);
+        s.apply(&Audio::Start { lane: at(60), clip: SB.into(), from: 0, fade_in: 500 }, 2_500);
+        assert!(said(&s, 1, "pause") && said(&s, 2, &format!("open {SB} 0")), "no fade between them: the player has gone over");
     }
 
     /// Requirements: RP-53.

@@ -10,6 +10,8 @@ Item {
     id: v
     objectName: "view-settings"
     readonly property var sp: OvcpViews.spotify
+    property bool here: true // kept while another page is shown (#416)
+    onHereChanged: if (!here) flick.contentY = 0
     Connections {
         target: OvcpViews
         function onChanged() { if (v.sp.state !== "login") paste.text = "" }
@@ -161,11 +163,6 @@ Item {
                 id: venueCol
                 property string done: ""
                 width: parent.width; spacing: 10
-                // sticks are looked for while the tab is open
-                readonly property bool open: v.tab === "venues"
-                onOpenChanged: Venues.looking = open
-                Component.onCompleted: Venues.looking = open
-                Component.onDestruction: Venues.looking = false
                 Connections {
                     target: Venues
                     function onSaved(path, songs) {

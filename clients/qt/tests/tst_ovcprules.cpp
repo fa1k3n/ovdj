@@ -225,6 +225,7 @@ private slots:
         QCOMPARE(laneView(J(R"({"foreground":{"clip":"a","paused":false}})")).st, "playing");
         QCOMPARE(laneView(J(R"({"foreground":{"clip":"a","paused":true}})")).label, "Paused");
         QCOMPARE(laneView(J(R"({"suspended":{"clip":"a"}})")).label, "Covered");
+        QCOMPARE(laneView(J(R"({"background":{"clip":"b"},"coming":"b"})")).label, "Loading …");
         QCOMPARE(laneView(J(R"({"background":{"clip":"b"}})")).clip, "b");
         QCOMPARE(laneView(J(R"({"waiting":[{"clip":"w"}]})")).st, "cued");
         QCOMPARE(laneView({}).st, "empty");

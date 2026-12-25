@@ -3,7 +3,7 @@
 use std::path::PathBuf;
 use std::sync::atomic::{AtomicU64, Ordering};
 use std::sync::{Arc, Mutex};
-use std::time::Duration;
+use std::time::{Duration, Instant};
 
 use oauth2::basic::BasicClient;
 use oauth2::{AuthUrl, AuthorizationCode, ClientId, CsrfToken, PkceCodeChallenge, PkceCodeVerifier, RedirectUrl, Scope, TokenResponse, TokenUrl};
@@ -110,6 +110,8 @@ pub struct Spotify {
     playing: Mutex<Option<String>>,
     /// The track held paused, ready to start (OVCP's hot cue): URI and ms.
     cued: Mutex<Option<(String, u64)>>,
+    /// The track that plays for nobody yet (#418).
+    ready: Mutex<Option<Prepared>>,
     /// Who has the player: the number of the last [`take`](Spotify::take) (0: nobody), and the last number given.
     owner: AtomicU64,
     takes: AtomicU64,
@@ -130,6 +132,20 @@ pub struct Spotify {
     #[cfg(feature = "browser")]
     running: Mutex<Option<Running>>,
 }
+
+/// See [`Spotify::prepare`].
+struct Prepared {
+    take: u64,
+    uri: String,
+    since: Instant,
+    /// When the player said that it plays it.
+    loaded: Option<Instant>,
+}
+
+/// What the tap still had of the song before, after a load, is not this one's sound.
+const TAIL: Duration = Duration::from_millis(150);
+/// A track that plays and is silent this long begins so.
+const QUIET: Duration = Duration::from_millis(1500);
 
 impl Spotify {
     /// `dir` keeps the login (SP-04). Must be called inside the server's runtime.
@@ -155,6 +171,7 @@ impl Spotify {
             pcm: Pcm::new(),
             playing: Mutex::new(None),
             cued: Mutex::new(None),
+            ready: Mutex::new(None),
             owner: AtomicU64::new(0),
             takes: AtomicU64::new(0),
             rt: tokio::runtime::Handle::current(),
@@ -496,8 +513,44 @@ impl Spotify {
     /// [`resume_take`](Spotify::resume_take) and [`stop_take`](Spotify::stop_take) want; a later take wins.
     /// The error is words for the operator, after the track's name. A track that fails later comes as a [`Failure`].
     pub fn take(&self, uri: &str, ms: u64) -> Result<u64, String> {
+        if let Some(p) = self.ready.lock().unwrap().take() {
+            if p.uri == uri && self.has(p.take) {
+                return Ok(p.take); // it sounds already
+            }
+        }
+        self.start_take(uri, ms).map(|(n, _)| n)
+    }
+
+    /// Let the player play `uri` before anyone hears it (#418): the next [`take`](Spotify::take) of it goes on with it.
+    pub fn prepare(&self, uri: &str, ms: u64) -> Result<(), String> {
+        let (take, cued) = self.start_take(uri, ms)?;
+        let now = Instant::now();
+        let there = if self.sim { !crate::sim_never(uri) } else { cued };
+        *self.ready.lock().unwrap() = Some(Prepared { take, uri: uri.to_string(), since: now, loaded: there.then_some(now) });
+        Ok(())
+    }
+
+    /// It sounds. `over`: another track of Spotify is heard until the player goes over, so its sound says nothing.
+    pub fn prepared(&self, over: bool) -> bool {
+        let ready = self.ready.lock().unwrap();
+        let Some(p) = ready.as_ref() else { return false };
+        let sound = || self.pcm.sounds() && (p.loaded.is_some() || p.since.elapsed() >= TAIL);
+        p.loaded.is_some_and(|t| over || self.sim || is_demo(&p.uri) || t.elapsed() >= QUIET) || !over && sound()
+    }
+
+    /// It is not wanted after all.
+    pub fn unprepare(&self) {
+        let p = self.ready.lock().unwrap().take();
+        if let Some(p) = p {
+            self.stop_take(p.take);
+        }
+    }
+
+    /// The take's number, and whether the track was held ready.
+    fn start_take(&self, uri: &str, ms: u64) -> Result<(u64, bool), String> {
+        *self.ready.lock().unwrap() = None;
         let n = self.takes.fetch_add(1, Ordering::SeqCst) + 1;
-        let cued = self.cued.lock().unwrap().take();
+        let cued = self.cued.lock().unwrap().take().is_some_and(|(u, m)| u == uri && m == ms);
         self.pcm.clear();
         if !is_demo(uri) {
             if self.sim {
@@ -505,12 +558,12 @@ impl Spotify {
                     return Err(UNPLAYABLE.into());
                 }
             } else {
-                self.load(uri, ms, cued.as_ref().is_some_and(|(u, m)| u == uri && *m == ms))?;
+                self.load(uri, ms, cued)?;
             }
         }
         *self.playing.lock().unwrap() = Some(uri.to_string());
         self.owner.store(n, Ordering::SeqCst);
-        Ok(n)
+        Ok((n, cued))
     }
 
     #[cfg(feature = "browser")]
@@ -817,7 +870,12 @@ impl Spotify {
                     self.set("error", self.who(), Some(e.into()), None);
                 }
             },
-            P::Loaded { uri, took } => tracing::info!("spotify: {uri} plays after {took} ms"),
+            P::Loaded { uri, took } => {
+                tracing::info!("spotify: {uri} plays after {took} ms");
+                if let Some(p) = self.ready.lock().unwrap().as_mut().filter(|p| p.uri == uri) {
+                    p.loaded.get_or_insert_with(Instant::now);
+                }
+            }
             P::Log { text } => tracing::info!("spotify player: {text}"),
             P::Error { kind, message, uri } => {
                 tracing::warn!("spotify player: {kind}: {message}");
@@ -991,6 +1049,33 @@ mod tests {
             let (s, _) = spotify();
             assert!(s.take(A, 0).unwrap_err().contains("not logged in"));
             assert!(!s.cue(A, 0));
+        }
+
+        /// Requirements: RP-186.
+        #[tokio::test]
+        async fn a_track_made_ready_goes_on_when_it_is_taken() {
+            let (s, _) = spotify();
+            let (_tx, mut rx) = s.page_attach();
+            s.page_said(r#"{"ev":"ready","device":"d1"}"#).await;
+            s.prepare(A, 0).unwrap();
+            assert_eq!(told(&mut rx), [load(A, 0, true)]);
+            assert!(!s.prepared(false) && !s.prepared(true));
+            s.page_said(&format!(r#"{{"ev":"loaded","uri":"{A}","took":1900}}"#)).await;
+            assert!(s.prepared(true), "over another track the player's word is enough");
+            assert!(!s.prepared(false), "else it is to be heard");
+            s.pcm().push_live(&[0.0, 0.2], 100);
+            assert!(s.prepared(false));
+            let n = s.take(A, 0).unwrap();
+            assert!(s.has(n) && told(&mut rx).is_empty(), "nothing is loaded again");
+            assert_eq!(s.pcm().len(), 2, "and its beginning is not lost");
+            // Another is taken instead, or it is dropped.
+            s.prepare(A, 0).unwrap();
+            s.take(B, 0).unwrap();
+            assert_eq!(told(&mut rx), [load(A, 0, true), load(B, 0, true)]);
+            s.prepare(A, 0).unwrap();
+            s.unprepare();
+            assert_eq!(told(&mut rx).len(), 2, "loaded, and paused");
+            assert!(!s.prepared(false));
         }
 
         /// A second player page that comes and goes (Firefox can load the page again) leaves the first one working.

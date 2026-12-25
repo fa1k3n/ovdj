@@ -44,7 +44,7 @@ QStringList stoppableLanes(const QJsonObject &channels) {
         const QJsonObject layers = channels.value(c).toObject().value("layers").toObject();
         for (const QString &l : numericKeys(layers)) {
             const QJsonObject lane = layers.value(l).toObject();
-            if (lane.value("foreground").isObject() || lane.value("suspended").isObject() || lane.contains("delay"))
+            if (lane.value("foreground").isObject() || lane.value("suspended").isObject() || lane.contains("delay") || lane.contains("coming"))
                 out << c + "-" + l;
         }
     }
@@ -318,6 +318,9 @@ LaneView laneView(const QJsonObject &lane) {
                                            : LaneView{"playing", fg.value("clip").toString(), Words::tr("Playing")};
     if (!sus.isEmpty())
         return {"suspended", sus.value("clip").toString(), Words::tr("Covered")};
+    // A Spotify song on its way (#418): what plays plays on until it sounds.
+    if (const QString c = lane.value("coming").toString(); !c.isEmpty())
+        return {"coming", c, Words::tr("Loading …")};
     // What a press plays: it goes past the songs whose files are gone (#217, RP-41).
     QJsonArray next = lane.value("waiting").toArray();
     if (const QJsonObject bg = lane.value("background").toObject(); !bg.value("clip").toString().isEmpty())

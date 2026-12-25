@@ -679,6 +679,12 @@ pub enum Audio {
         from: u64,
         fade_in: u64,
     },
+    /// Get this Spotify song going without anyone hearing it (#418): the sound edge says when it sounds, and what plays plays on
+    /// until then. None: not after all.
+    Ready {
+        lane: Addr,
+        song: Option<(String, u64)>,
+    },
     /// A lane goes over into another beat on beat (#220): `lane` starts `clip` as `meet` says, by the sound of the song in lane
     /// `after`, which ends with the crossfade. `wait`: how long until then, ms, by the clock.
     Match {
@@ -841,6 +847,19 @@ pub struct Talk {
     ducked: Vec<(u32, f64, f64)>,
 }
 
+/// How long a Spotify song may take to sound before it is given up (#418), ms.
+pub const NO_START: u64 = 5_000;
+
+/// A press that waits for its Spotify song to sound (#418).
+#[derive(Clone, Debug, PartialEq)]
+pub struct Coming {
+    cmd: Command,
+    lane: Addr,
+    clip: String,
+    until: u64,
+}
+
+#[derive(Clone)]
 pub struct Core {
     pub channels: BTreeMap<u32, Channel>,
     /// The master over all channels of the arena (`MIXER MASTER VOLUME`, #322), 0 to 1; the headphones have their own.
@@ -885,6 +904,10 @@ pub struct Core {
     rng: u64,
     /// Positions and ends come from the sound edge rather than the clock (`--sound`).
     pub audio_timing: bool,
+    /// Which Spotify songs are waited for (#418): those of a player that says when a song sounds. None: they start as files do.
+    pub slow: Option<fn(&str) -> bool>,
+    /// The press that waits for its song, if any: nothing of it has happened yet.
+    pub coming: Option<Coming>,
     /// The server runs without `--sound`: its outputs are all `off`, and that is no reason to refuse the headphones.
     pub no_sound: bool,
     /// Each song's own in and out points (`POINTS`, #122), by clip: what it has when it is added to a lane.
@@ -992,6 +1015,8 @@ impl Core {
             talk: None,
             rng: 0x2545_f491_4f6c_dd1d,
             audio_timing: false,
+            slow: None,
+            coming: None,
             no_sound: false,
             points: BTreeMap::new(),
             main: 1.0,
@@ -1452,6 +1477,135 @@ impl Core {
 
     /// Does a command: its reply, and what the screens and the sound edge hear of it.
     pub fn apply(&mut self, cmd: &Command, now: u64) -> Result<(Reply, Fx), u16> {
+        let starts = |c: &Command| match c {
+            Command::Play { addr, preview: false, .. } | Command::Resume(addr) | Command::HandOver(addr, _) => Some(*addr),
+            _ => None,
+        };
+        let was = self.coming.clone();
+        let mut called_off = None;
+        if let (Some(a), Some(c)) = (starts(cmd), &self.coming) {
+            if c.cmd == *cmd {
+                return Ok((Reply::Ok, Fx::default())); // pressed again: it is on its way
+            }
+            // The later press is the one that counts, as when both had sounded.
+            if a.channel == c.lane.channel {
+                called_off = self.call_off_coming();
+            }
+        }
+        let stops = |c: &Coming| match cmd {
+            Command::Stop { addr, .. } | Command::Pause(addr) => *addr == c.lane || Some(*addr) == starts(&c.cmd),
+            Command::Clear(addr, None) => *addr == c.lane,
+            _ => false,
+        };
+        if self.coming.as_ref().is_some_and(stops) {
+            called_off = self.call_off_coming();
+        }
+        if let Some((lane, clip, from)) = starts(cmd).and_then(|_| self.must_wait(cmd, now)) {
+            let mut fx = called_off.unwrap_or_default();
+            fx.and(self.call_off_coming().unwrap_or_default()); // one player: only one can be on its way
+            fx.ev("COMING", json!({"layer": lane.to_string(), "clip": clip}));
+            fx.audio.push(Audio::Ready { lane, song: Some((clip.clone(), from)) });
+            self.coming = Some(Coming { cmd: cmd.clone(), lane, clip, until: now + NO_START });
+            return Ok((Reply::Ok, fx));
+        }
+        let done = self.apply_now(cmd, now);
+        match (done, called_off) {
+            (Ok((r, fx)), Some(mut all)) => {
+                all.and(fx);
+                Ok((r, all))
+            }
+            // What was asked to stop had not begun.
+            (Err(_), Some(all)) if starts(cmd).is_none() => Ok((Reply::Ok, all)),
+            (Err(e), Some(_)) => {
+                self.coming = was; // refused: the one on its way is not replaced
+                Err(e)
+            }
+            (done, None) => done,
+        }
+    }
+
+    /// The Spotify song that `cmd` would start over something that plays, and from where: that plays on until the song sounds.
+    fn must_wait(&self, cmd: &Command, now: u64) -> Option<(Addr, String, u64)> {
+        let slow = self.slow?;
+        let running: Vec<Addr> = self
+            .arena()
+            .flat_map(|(c, ch)| ch.lanes.iter().map(|(n, l)| (Addr { channel: *c, layer: Some(*n) }, l)))
+            .filter(|(_, l)| l.fg.as_ref().is_some_and(|f| f.run == Run::Running))
+            .map(|(a, _)| a)
+            .collect();
+        if running.is_empty() || !self.media.keys().any(|c| streams(c)) {
+            return None;
+        }
+        // What would it do? Done to a copy, so nothing has happened.
+        let mut then = self.clone();
+        let (_, fx) = then.apply_now(cmd, now).ok()?;
+        let gives_way = |a: &Audio| matches!(a, Audio::Stop { lane, .. } | Audio::Pause { lane, .. } if running.contains(lane));
+        if !fx.audio.iter().any(gives_way) {
+            return None;
+        }
+        fx.audio.iter().find_map(|a| match a {
+            Audio::Start { lane, clip, from, .. } if lane.channel != PFL && streams(clip) && slow(self.track_of(clip)) => {
+                Some((*lane, clip.clone(), *from))
+            }
+            Audio::Resume { lane, .. } if lane.channel != PFL => {
+                let f = then.at(*lane)?.fg.as_ref().filter(|f| streams(&f.clip) && slow(self.track_of(&f.clip)))?;
+                Some((*lane, f.clip.clone(), f.pos))
+            }
+            _ => None,
+        })
+    }
+
+    /// The press that waits is off: its song is not to sound.
+    fn call_off_coming(&mut self) -> Option<Fx> {
+        let c = self.coming.take()?;
+        let mut fx = Fx::default();
+        fx.ev("COMING", json!({"layer": c.lane.to_string(), "clip": null}));
+        fx.audio.push(Audio::Ready { lane: c.lane, song: None });
+        Some(fx)
+    }
+
+    /// The song that was waited for sounds: what the press asked for is done now.
+    pub fn sounds(&mut self, lane: Addr, clip: &str, now: u64) -> Fx {
+        let Some(c) = self.coming.clone().filter(|c| c.lane == lane && self.plays_track(&c.clip, clip)) else { return Fx::default() };
+        // The lane may have been changed while it loaded: then the press is over.
+        let mut then = self.clone();
+        let same = |a: &Audio| match a {
+            Audio::Start { lane: l, clip: x, .. } => *l == lane && *x == c.clip,
+            Audio::Resume { lane: l, .. } => *l == lane,
+            _ => false,
+        };
+        let still = then.apply_now(&c.cmd, now).is_ok_and(|(_, fx)| fx.audio.iter().any(same));
+        if !still {
+            return self.call_off_coming().unwrap_or_default();
+        }
+        self.coming = None;
+        let mut fx = Fx::default();
+        fx.ev("COMING", json!({"layer": lane.to_string(), "clip": null}));
+        if let Ok((_, done)) = self.apply_now(&c.cmd, now) {
+            fx.and(done);
+        }
+        fx
+    }
+
+    /// The song that was waited for does not come: what plays plays on, and the operator is told. The song goes to Played as one
+    /// that failed, so the next press takes the next one.
+    pub fn no_sound_of(&mut self, lane: Addr, clip: &str, now: u64) -> Fx {
+        let Some(c) = self.coming.clone().filter(|c| c.lane == lane && self.plays_track(&c.clip, clip)) else { return Fx::default() };
+        let clip = c.clip.as_str();
+        let mut fx = self.call_off_coming().expect("one waits");
+        let title = self.media.get(clip).and_then(|i| i.title.clone()).unwrap_or_else(|| clip.to_string());
+        fx.warnings.push(msg!("spotify.not_sounding", song = title));
+        fx.and(self.settled(now, |c| {
+            let mut fx = Fx::default();
+            if c.lane(lane).is_ok_and(|l| l.fg.is_none() && l.bg.as_ref().is_some_and(|b| b.clip == clip)) {
+                c.skip_cue(lane, &mut fx);
+            }
+            Some(fx)
+        }));
+        fx
+    }
+
+    fn apply_now(&mut self, cmd: &Command, now: u64) -> Result<(Reply, Fx), u16> {
         let mut reply = Err(500);
         let shape = match cmd {
             Command::Play { shape: Some(s), .. } | Command::Stop { shape: Some(s), .. } => *s,
@@ -3249,7 +3403,11 @@ impl Core {
     /// Songs that reached their end by `now`; on an AUTO lane with a cue, the end of the song less its MIX
     /// (at most half the song), where the next one starts.
     pub fn tick(&mut self, now: u64) -> Fx {
-        self.settled(now, |c| Some(c.clock(now)))
+        let mut fx = self.settled(now, |c| Some(c.clock(now)));
+        if let Some(c) = self.coming.clone().filter(|c| c.until <= now) {
+            fx.and(self.no_sound_of(c.lane, &c.clip, now));
+        }
+        fx
     }
 
     fn clock(&mut self, now: u64) -> Fx {
@@ -3416,6 +3574,9 @@ impl Core {
             })
             .collect();
         let mut fx = Fx::default();
+        if let Some(c) = self.coming.clone().filter(|c| self.plays_track(&c.clip, clip)) {
+            fx.and(self.no_sound_of(c.lane, &c.clip, now));
+        }
         for a in lanes {
             let f = self.failed(a, now);
             fx.events.extend(f.events);
@@ -3947,6 +4108,9 @@ impl Core {
         v["time"] = self.time_json(l, now);
         if let Some(d) = l.due {
             v["delay"] = d.at.map(|at| at.saturating_sub(now)).into();
+        }
+        if let Some(c) = self.coming.as_ref().filter(|c| c.lane == a) {
+            v["coming"] = c.clip.as_str().into(); // a press waits for it to sound (#418)
         }
         l.look_json(&mut v);
         v
@@ -6278,6 +6442,96 @@ mod tests {
                 .map(|_| ()),
             Err(403)
         );
+    }
+
+    /// Break music in 1-20, and a Spotify song next in 1-60, for a player that says when a song sounds.
+    fn slow_core(song: &str) -> Core {
+        let mut c = spotify_core();
+        c.slow = Some(|_| true);
+        run(&mut c, "LANE SET 1-20 RESUME ON", 0).unwrap();
+        run(&mut c, &format!("PLAY 1-20 {song}"), 0).unwrap();
+        run(&mut c, &format!("LOADBG 1-60 {SB}"), 0).unwrap();
+        c
+    }
+
+    /// Requirements: RP-186.
+    #[test]
+    fn what_plays_plays_on_until_the_spotify_song_sounds() {
+        let mut c = slow_core("pause/p");
+        let fx = run(&mut c, "PLAY 1-60", 1_000).unwrap();
+        assert_eq!(names(&fx), ["COMING"]);
+        assert_eq!(fx.audio, [Audio::Ready { lane: at(60), song: Some((SB.into(), 0)) }]);
+        assert_eq!(c.info(None, 1_000).unwrap()["channels"]["1"]["layers"]["60"]["coming"], SB);
+        // A second press is of no matter, and neither is a report of another song.
+        assert_eq!(run(&mut c, "PLAY 1-60", 1_500).unwrap(), Fx::default());
+        assert_eq!(c.sounds(at(60), SA, 2_000), Fx::default());
+        assert_eq!(c.running(2_000), [(at(20), 2_000)]);
+        let fx = c.sounds(at(60), SB, 3_000);
+        assert_eq!(names(&fx)[0], "COMING");
+        assert!(names(&fx).ends_with(&["SUSPEND", "PLAY"]), "{:?}", names(&fx));
+        assert!(fx.audio.contains(&Audio::Pause { lane: at(20), fade: FADE }));
+        assert_eq!(c.running(3_000), [(at(60), 0)]);
+        // A song in a file, and a Spotify song over nothing, start at once.
+        run(&mut c, "STOP 1-60", 4_000).unwrap();
+        assert!(names(&run(&mut c, "PLAY 1-60 goals/a", 5_000).unwrap()).contains(&"PLAY"));
+        let mut c = slow_core("pause/p");
+        run(&mut c, "STOP 1-20", 500).unwrap();
+        assert!(names(&run(&mut c, "PLAY 1-60", 1_000).unwrap()).contains(&"PLAY"));
+    }
+
+    /// Requirements: RP-186.
+    #[test]
+    fn a_spotify_song_that_never_sounds_leaves_what_plays_alone() {
+        let mut c = slow_core("pause/p");
+        run(&mut c, "PLAY 1-60", 1_000).unwrap();
+        assert!(c.tick(1_000 + NO_START - 1).warnings.is_empty());
+        let fx = c.tick(1_000 + NO_START);
+        assert_eq!(fx.warnings.len(), 1);
+        assert_eq!(fx.audio, [Audio::Ready { lane: at(60), song: None }], "nothing is done to the break music");
+        assert_eq!(c.running(7_000), [(at(20), 7_000)]);
+        assert!(c.at(at(60)).unwrap().bg.is_none(), "the next press takes the next song");
+        assert_eq!(c.at(at(60)).unwrap().played.len(), 1);
+        // Spotify says no before that.
+        let mut c = slow_core("pause/p");
+        run(&mut c, "PLAY 1-60", 1_000).unwrap();
+        assert_eq!(c.spotify_failed(SB, 1_200).warnings.len(), 1);
+        assert_eq!(c.running(2_000), [(at(20), 2_000)]);
+    }
+
+    /// Requirements: RP-186.
+    #[test]
+    fn a_song_on_its_way_can_be_stopped_or_replaced() {
+        let mut c = slow_core("pause/p");
+        run(&mut c, "PLAY 1-60", 1_000).unwrap();
+        let fx = run(&mut c, "STOP 1-60", 1_500).unwrap();
+        assert!(fx.audio.contains(&Audio::Ready { lane: at(60), song: None }));
+        assert_eq!(c.sounds(at(60), SB, 2_000), Fx::default());
+        assert_eq!(c.running(2_000), [(at(20), 2_000)]);
+        run(&mut c, "PLAY 1-60", 3_000).unwrap();
+        let fx = run(&mut c, "PLAY 1-65 goals/a", 3_500);
+        let fx = fx.or_else(|_| run(&mut c, "PLAY 1-60 goals/a", 3_500)).unwrap();
+        assert!(fx.audio.contains(&Audio::Ready { lane: at(60), song: None }) && names(&fx).contains(&"PLAY"));
+        // One that is refused replaces nothing.
+        let mut c = slow_core("pause/p");
+        run(&mut c, "PLAY 1-60", 1_000).unwrap();
+        assert!(run(&mut c, "PLAY 1-20 no/song", 1_500).is_err());
+        assert!(c.coming.is_some());
+        // The song was taken out of the lane while it loaded.
+        run(&mut c, "CLEAR 1-60 1", 1_600).unwrap();
+        assert!(!names(&c.sounds(at(60), SB, 2_000)).contains(&"PLAY"));
+    }
+
+    /// Requirements: RP-186.
+    #[test]
+    fn a_hand_over_and_spotify_after_spotify_wait_too() {
+        let mut c = slow_core("goals/a");
+        run(&mut c, "LANE SET 1-20 THEN 1-60 MIX 2000", 0).unwrap();
+        assert_eq!(names(&run(&mut c, "PLAY 1-20 THEN", 1_000).unwrap()), ["COMING"]);
+        let fx = c.sounds(at(60), SB, 2_500);
+        assert!(names(&fx).contains(&"HANDOVER") && names(&fx).contains(&"PLAY"));
+        let mut c = slow_core(SA);
+        assert_eq!(names(&run(&mut c, "PLAY 1-60", 1_000).unwrap()), ["COMING"]);
+        assert!(names(&c.sounds(at(60), SB, 2_500)).contains(&"SUSPEND"));
     }
 
     /// Requirements: RP-53.

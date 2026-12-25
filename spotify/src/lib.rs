@@ -236,6 +236,11 @@ pub fn sim_unavailable(uri: &str) -> bool {
     uri.rsplit(':').next().is_some_and(|id| id.starts_with("0000"))
 }
 
+/// In the simulation, a track whose ID starts with 0001 never begins to sound (#418).
+pub fn sim_never(uri: &str) -> bool {
+    uri.starts_with("spotify:") && uri.rsplit(':').next().is_some_and(|id| id.starts_with("0001"))
+}
+
 /// What every controller shows about Spotify (SP-05).
 #[derive(Serialize, Clone, Debug, PartialEq)]
 pub struct Status {
@@ -295,6 +300,10 @@ impl Pcm {
     }
     pub fn len(&self) -> usize {
         self.q.lock().unwrap().len()
+    }
+    /// What waits is louder than the noise of nothing (−80 dBFS).
+    pub fn sounds(&self) -> bool {
+        self.q.lock().unwrap().iter().any(|s| s.abs() > 1e-4)
     }
     pub fn is_empty(&self) -> bool {
         self.len() == 0

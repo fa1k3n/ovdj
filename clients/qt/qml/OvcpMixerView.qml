@@ -12,6 +12,7 @@ Item {
     property bool elsewhere: false
     readonly property var mix: OvcpGame.mixer
     signal moved() // to its own window, or back
+    property bool here: true // kept while another page is shown (#416)
 
     Txt { objectName: "mixer-rule"; visible: !v.elsewhere; height: 38; width: go.x - 12; px: 13; color: Rink.mute; text: qsTr("At 100 % a fader changes nothing. Down, it is quieter.") }
     Btn { id: go; objectName: v.apart ? "mixer-back" : "mixer-open"; visible: !v.elsewhere; anchors.right: parent.right

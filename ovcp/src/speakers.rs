@@ -1437,6 +1437,28 @@ impl<B: Backend> Device for Speakers<B> {
         }
     }
 
+    #[cfg(feature = "spotify")]
+    fn ready_spotify(&mut self, channel: u32, uri: &str, from: u64) -> Result<(), String> {
+        let Some(sp) = &self.spotify else { return Err("could not be played: this server plays no Spotify".into()) };
+        let up = |here| self.outs.iter().any(|((c, _), o)| *c == channel && self.devs[o.dev].for_voice(here).is_some());
+        if !up(true) && up(false) {
+            return Err("is not played over the network: Spotify does not allow it".into());
+        }
+        sp.prepare(uri, from)
+    }
+
+    #[cfg(feature = "spotify")]
+    fn spotify_sounds(&mut self, over: bool) -> bool {
+        self.spotify.as_ref().is_some_and(|sp| sp.prepared(over))
+    }
+
+    #[cfg(feature = "spotify")]
+    fn drop_spotify(&mut self) {
+        if let Some(sp) = &self.spotify {
+            sp.unprepare();
+        }
+    }
+
     fn mute(&mut self, channel: u32, output: usize, muted: bool) {
         if let Some(o) = self.outs.get(&(channel, output)) {
             o.mute.store(muted, Ordering::Relaxed);

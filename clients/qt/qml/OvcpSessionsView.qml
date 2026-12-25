@@ -19,7 +19,12 @@ Item {
         homeName.text = teams.home || ""; homeShort.text = teams.homeCode || ""
         awayName.text = teams.away || ""; awayShort.text = teams.awayCode || ""
     }
-    Component.onCompleted: teamsFromServer()
+    // the page is built once and kept (#416): it rests while another is shown, and is as new when it is opened
+    property bool here: true
+    onHereChanged: here ? enter() : leave()
+    Component.onCompleted: if (here) enter()
+    function enter() { teamsEdited = false; teamsFromServer() }
+    function leave() { arm = "" }
     onTeamsChanged: if (!teamsEdited && !homeName.activeFocus && !homeShort.activeFocus && !awayName.activeFocus && !awayShort.activeFocus) teamsFromServer()
     Connections {
         target: OvcpViews
@@ -164,6 +169,6 @@ Item {
         Txt { anchors.bottom: parent.bottom; width: parent.width; wrapMode: Text.WordWrap; elide: Text.ElideNone; px: 12; color: Rink.mute
               text: qsTr("Continue loads a session as it was saved. New game loads its setup with the played marks cleared and the score 0–0. Loading stops the music.") }
     }
-    GameTypesPanel { anchors.top: savedPanel.bottom; anchors.topMargin: 14; anchors.bottom: parent.bottom; anchors.left: savedPanel.left; anchors.right: parent.right }
+    GameTypesPanel { here: v.here; anchors.top: savedPanel.bottom; anchors.topMargin: 14; anchors.bottom: parent.bottom; anchors.left: savedPanel.left; anchors.right: parent.right }
     GameTypePreview { anchors.fill: parent; z: 200 }
 }

@@ -20,6 +20,13 @@ Rectangle {
     /// How far shortcut `i` of `n` has come in, 0 to 1: each takes 140 ms.
     function came(i, n) { const q = Math.max(0, Math.min(1, (entering * 250 - i * Math.min(18, 110 / Math.max(1, n))) / 140)); return 1 - Math.pow(1 - q, 3) }
     Component.onCompleted: enter()
+    // it is kept while another page is shown (#416), and rests
+    property bool here: true
+    onHereChanged: here ? enter() : leave()
+    function leave() {
+        GameTypes.editDone(true) // what was dragged is kept, as with Done
+        for (let i = 0; i < 4 && escaped(); ++i) ; // nothing is open over it when it is shown again
+    }
     /// Esc closes what is open over the screen first: the editing, as Cancel does (#255), the headphones' sliders or the
     /// score's editor (#216): true when it did.
     function escaped() {
@@ -30,7 +37,6 @@ Rectangle {
         if (was) OvcpGame.closeScoreEditor()
         return was
     }
-    Component.onDestruction: GameTypes.editDone(true) // to another page: what was dragged is kept, as with Done
     readonly property bool small: height < 800
     readonly property bool offline: !OvcpGame.up
 
@@ -97,7 +103,7 @@ Rectangle {
                     target: OvcpGame.loudnessOn ? OvcpGame.loudness : 0
                     width: 118; height: 118; anchors.right: parent.right; anchors.verticalCenter: npCover.verticalCenter
                     visible: !(np.n.has && (np.n.clip || "").match(/^(spotify|venue):/))
-                    scale: 1 + .035 * (Pulse.frame, Pulse.at(np.n.addr || "")) // on the beat (#406)
+                    scale: !screen.visible ? 1 : 1 + .035 * (Pulse.frame, Pulse.at(np.n.addr || "")) // on the beat (#406)
                 }
                 Item {
                     anchors.left: npCover.right; anchors.leftMargin: 18; anchors.right: meter.left; anchors.rightMargin: 14
@@ -300,5 +306,5 @@ Rectangle {
     OvcpRing { id: ring; z: 50 }
 
     Toast { id: toast; objectName: "ovcp-toast"; anchors.centerIn: parent; z: 60 }
-    Connections { target: OvcpGame; function onToast(t) { toast.show(t) } }
+    Connections { target: OvcpGame; enabled: screen.here; function onToast(t) { toast.show(t) } }
 }

@@ -46,7 +46,7 @@ Window {
         was = view
         leaving = Util.animate && from === "in-game" && view !== "in-game"
         if (leaving) leave.restart(); else { leave.stop(); ovcpScreen.opacity = 1 }
-        if (view === "in-game" && ovcpScreen.item) { ovcpScreen.item.forceActiveFocus(); ovcpScreen.item.enter() } // back before it had gone
+        if (view === "in-game") ovcpScreen.item.forceActiveFocus()
     }
     NumberAnimation { id: leave; target: ovcpScreen; property: "opacity"; from: 1; to: 0; duration: 110; onFinished: { win.leaving = false; ovcpScreen.opacity = 1 } }
 
@@ -104,9 +104,9 @@ Window {
     Loader {
         id: ovcpScreen
         anchors.fill: parent; z: 100
-        active: win.view === "in-game" || win.leaving
+        visible: win.view === "in-game" || win.leaving
         enabled: win.view === "in-game"
-        sourceComponent: Component { OvcpInGame { onGo: (v) => win.go(v) } }
+        sourceComponent: Component { OvcpInGame { here: win.view === "in-game"; onGo: (v) => win.go(v) } }
         onLoaded: item.forceActiveFocus()
     }
 
@@ -133,6 +133,8 @@ Window {
         color: Qt.alpha(OvcpLook.pfl, .13); border.width: 6; border.color: OvcpLook.pfl
     }
 
+    // sticks and venues are looked for while a page that lists them is shown
+    Binding { target: Venues; property: "looking"; value: win.view === "sessions" || win.view === "settings" && AppSettings.setupTab === "venues" }
     Connections { target: OvcpViews; function onToast(text) { toast.show(text) } }
     Connections { target: GameTypes; function onToast(text) { toast.show(text) } }
     Connections { target: Automations; function onAsked() { win.go("automation") } }
@@ -159,7 +161,7 @@ Window {
         Loader {
             id: frame
             anchors.fill: parent; z: 5
-            active: win.view !== "in-game"
+            visible: win.view !== "in-game"
             sourceComponent: Component {
                 Item {
                     property alias bar: top
@@ -205,17 +207,41 @@ Window {
             }
             // In-game is the screen over the whole window; this stands for it under it
             Item { objectName: "view-in-game"; visible: win.view === "in-game"; anchors.fill: page }
-            Loader {
+            // Built anew, a page took up to 2 s on a slow computer (#416): each is built once, at its first visit or before it, and kept.
+            Item {
                 id: page
                 anchors.top: silent.bottom; anchors.topMargin: offline.visible || silent.visible ? 12 : 0
                 width: parent.width; anchors.bottom: parent.bottom
-                source: ({ planning: "OvcpPlanningView.qml", tracks: "OvcpMediaView.qml", mixer: "OvcpMixerView.qml", automation: "AutomationView.qml", sessions: "OvcpSessionsView.qml",
-                           settings: "OvcpSettingsView.qml" })[win.view] || ""
-                onLoaded: {
-                    if (item.objectName === "view-mixer") { item.elsewhere = Qt.binding(() => win.mixerOut); item.moved.connect(() => win.mixerOut = !win.mixerOut) }
-                    if (Util.animate) come.restart()
+                readonly property var files: ({ planning: "OvcpPlanningView.qml", tracks: "OvcpMediaView.qml", settings: "OvcpSettingsView.qml", sessions: "OvcpSessionsView.qml",
+                                                automation: "AutomationView.qml", mixer: "OvcpMixerView.qml" })
+                readonly property Item item: { const l = book.count ? book.itemAt(Object.keys(files).indexOf(win.view)) : null; return l ? l.item : null }
+                Repeater {
+                    id: book
+                    model: Object.keys(page.files)
+                    Loader {
+                        id: leaf
+                        required property string modelData
+                        readonly property bool here: win.view === modelData
+                        anchors.fill: parent
+                        visible: here
+                        asynchronous: !here // before it is asked for: a little at a time, and what is pressed meanwhile goes first
+                        onHereChanged: if (here) { build(); if (Util.animate) come.restart() }
+                        Component.onCompleted: if (here) build()
+                        function build() { if (source == "") setSource(page.files[modelData], { here: false }) }
+                        onLoaded: {
+                            if (modelData === "mixer") { item.elsewhere = Qt.binding(() => win.mixerOut); item.moved.connect(() => win.mixerOut = !win.mixerOut) }
+                            item.here = Qt.binding(() => leaf.here)
+                            ahead.restart()
+                        }
+                    }
                 }
-                NumberAnimation { id: come; target: page; property: "opacity"; from: 0; to: 1; duration: 150 }
+                // the pages not visited yet, one after the other, when the first one is up
+                Timer {
+                    id: ahead
+                    interval: 400; running: win.opened
+                    onTriggered: { for (let i = 0; i < book.count; ++i) { const l = book.itemAt(i); if (l.status === Loader.Loading) return; if (l.source == "") return l.build() } }
+                }
+                NumberAnimation { id: come; target: page; property: "opacity"; from: .4; to: 1; duration: 150 } // never an empty frame
             }
         }
 

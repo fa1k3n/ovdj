@@ -5456,6 +5456,10 @@
         <translation>En arenas låt</translation>
     </message>
     <message>
+        <source>Loading …</source>
+        <translation>Laddar …</translation>
+    </message>
+    <message>
         <source>Cued</source>
         <translation>På tur</translation>
     </message>

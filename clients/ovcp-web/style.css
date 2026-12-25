@@ -157,7 +157,7 @@ body.light .cover.idle{background:#e6dfc8}
 .pad .tr{color:var(--mute);font-size:var(--padtrack);position:relative;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 .pad.playing{border-color:var(--home);border-width:2px}.pad.playing .tr{color:#e8d6c4}
 body.light .pad.playing .tr{color:var(--text)}
-.pad.suspended{border:1.5px dashed var(--home)}
+.pad.suspended,.pad.coming{border:1.5px dashed var(--home)}
 .pad.empty .tr{font-style:italic;opacity:.75}.pad.empty b{color:#b7c6c9}
 body.light .pad.empty b{color:var(--mute)}
 .pad.flash{animation:flash .5s}

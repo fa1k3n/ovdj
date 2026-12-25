@@ -148,6 +148,11 @@ async fn main() -> std::io::Result<()> {
     // With real sound the songs' positions and ends come from the samples played; fake audio goes by the clock.
     core.audio_timing = sound;
     core.no_sound = !sound;
+    // A Spotify song that starts over something else is waited for (#418); without sound only the simulation's that never comes is.
+    #[cfg(feature = "spotify")]
+    {
+        core.slow = if sound { Some(|_| true) } else { Some(spotify::sim_never) };
+    }
     core.seed(std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).map_or(0, |d| d.as_nanos() as u64));
     let index = match &config.paths.media {
         Some(root) => {
@@ -701,6 +706,11 @@ async fn on_report(s: &Shared, r: ovcp::sound::Report) {
         Report::Failed { lane, take, error } => {
             eprintln!("sound: {lane}: {error}");
             s.act(|hub, now| hub.failed_take(lane, take, now)).await;
+        }
+        Report::Sounds { lane, clip } => s.act(|hub, now| hub.sounds(lane, &clip, now)).await,
+        Report::NoSound { lane, clip, error } => {
+            eprintln!("sound: {lane}: {clip} {error}");
+            s.act(|hub, now| hub.no_sound_of(lane, &clip, now)).await
         }
         Report::Position { lane, take, ms, length } => s.act(|hub, now| hub.position(lane, take, ms, length, now)).await,
         Report::Switched { lane, take } => s.act(|hub, now| hub.switched(lane, take, now)).await,

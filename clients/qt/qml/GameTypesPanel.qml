@@ -20,8 +20,9 @@ Panel {
         else if (GameTypes.renameFile(saving, asName.text)) saving = ""
         else taken = true
     }
-    Component.onCompleted: { GameTypes.readPresets(); Venues.looking = true }
-    Component.onDestruction: Venues.looking = false
+    property bool here: true // its page is shown
+    onHereChanged: { if (here) GameTypes.readPresets(); else { saving = ""; going = ""; taken = false } }
+    Component.onCompleted: if (here) GameTypes.readPresets()
     Connections { target: GameTypes; function onSavedTo() { g.saving = ""; g.taken = false } }
     FileDialog { id: openDlg; title: qsTr("Open a game type"); nameFilters: [qsTr("Game types (*.json)")]; onAccepted: GameTypes.loadFile(selectedFile) }
 

@@ -41,9 +41,28 @@ Item {
     property bool touched: false // the list stays where the user has it
     function inSight() { const i = found.findIndex(s => s.clip === picked); if (!touched) list.show(i, true) }
     onFoundChanged: if (!touched) Qt.callLater(inSight)
-    Component.onCompleted: { clip = sounding[0] || OvcpViews.mediaSong; opened = true; if (picked) OvcpViews.mediaSong = picked; Qt.callLater(inSight); Qt.callLater(v.forceActiveFocus) }
+    // the page is built once and kept (#416): it rests while another is shown, and is as new when it is opened
+    property bool here: true
+    onHereChanged: here ? enter() : leave()
+    Component.onCompleted: if (here) enter()
+    // a control that opened the page did only that: what it does here begins with the next (#273)
+    property bool settled: false
+    function enter() {
+        touched = false
+        clip = sounding[0] || OvcpViews.mediaSong; opened = true
+        if (picked) OvcpViews.mediaSong = picked
+        Qt.callLater(inSight)
+        Qt.callLater(() => { if (!v.here) return; v.forceActiveFocus(); v.settled = true })
+    }
+    function leave() {
+        settled = false; opened = false
+        if (previewing) OvcpViews.stopPreview(ear.addr)
+        OvcpViews.abClear()
+        heard = ""; watch = ""; line = -1; wheeled = false; comparing = false
+        list.rest()
+    }
     onPickedChanged: { if (opened && picked) OvcpViews.mediaSong = picked; line = -1; wheeled = false; if (ear && ear.preview && ear.preview !== picked && heard) OvcpViews.stopPreview(heard) }
-    Component.onDestruction: { if (previewing) OvcpViews.stopPreview(ear.addr); OvcpViews.abClear() }
+    Component.onDestruction: if (here) leave()
 
     // ---- the line: where Space plays from; −1: at the in point
     property real line: -1
@@ -81,7 +100,7 @@ Item {
         Shuttle.hear(picked, to)
     }
     Connections {
-        target: Shuttle
+        target: Shuttle; enabled: v.settled
         function onJogged(steps) { v.wind(steps * .1, false) }
         function onRolled(sec) { if (!overList.hovered) v.wind(sec, true) }
     }
@@ -194,7 +213,7 @@ Item {
 
     // ---- a DJ controller (#273): its knob goes through the songs, its load button adds the one chosen to a deck's lane
     Connections {
-        target: Controller
+        target: Controller; enabled: v.settled
         function onBrowsed(songs) {
             const i = v.found.findIndex(s => s.clip === v.picked), to = Math.max(0, Math.min(v.found.length - 1, i + songs))
             if (!v.found.length || to === i) return

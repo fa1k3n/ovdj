@@ -59,12 +59,12 @@ OvcpPress {
     Rectangle {
         anchors.fill: parent; radius: 13; color: "transparent"
         border.color: pad.playing ? OvcpLook.home : OvcpLook.line
-        border.width: pad.st === "suspended" ? 0 : pad.playing ? 2 : 1.5
+        border.width: pad.st === "suspended" || pad.st === "coming" ? 0 : pad.playing ? 2 : 1.5
     }
     // the beat, softly, on its edge (#406)
     Rectangle {
         objectName: "ovcp-pad-beat-" + pad.addr
-        readonly property real beat: pad.playing ? (Pulse.frame, Pulse.at(pad.addr)) : 0
+        readonly property real beat: pad.playing && pad.visible ? (Pulse.frame, Pulse.at(pad.addr)) : 0
         visible: beat > .01
         anchors.fill: parent; radius: 13; color: "transparent"
         border.color: OvcpLook.home; border.width: 6; opacity: .5 * beat
@@ -73,15 +73,15 @@ OvcpPress {
     Rectangle {
         id: ring
         objectName: "ovcp-pad-burst-" + pad.addr
-        readonly property real at: (Pulse.frame, Pulse.burst(pad.addr))
+        readonly property real at: pad.visible ? (Pulse.frame, Pulse.burst(pad.addr)) : -1
         z: 20; visible: at >= 0
         anchors.centerIn: parent
         width: pad.width * (.5 + .53 * at); height: pad.height * (.5 + .55 * at); radius: 13 + 8 * at
         color: "transparent"; border.color: OvcpLook.home; border.width: 7 - 4 * at; opacity: 1 - at
     }
-    // covered or paused: a dashed edge
+    // covered or paused, or a Spotify song on its way: a dashed edge
     Shape {
-        visible: pad.st === "suspended"
+        visible: pad.st === "suspended" || pad.st === "coming"
         anchors.fill: parent
         preferredRendererType: Shape.CurveRenderer
         ShapePath {
