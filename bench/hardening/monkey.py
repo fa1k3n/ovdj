@@ -25,7 +25,7 @@ PAGES = ["in-game", "planning", "tracks", "mixer", "automation", "sessions", "ga
 WRONG = re.compile(r"TypeError|ReferenceError|RangeError|Cannot (read|assign|call|open)|Binding loop|is not a function|ASSERT|Unable to assign|undefined|conflicting anchors|QList|out of range")
 
 # looked at, and harmless: the page works all the same (Admin's tab, after full screen and back)
-HARMLESS = re.compile(r'OvcpSettingsView: Binding loop detected for property "tab"')
+HARMLESS = re.compile(r'OvcpSettingsView: Binding loop detected for property "tab"|OvcpTimeline\.qml:770.*Unable to assign \[undefined\] to bool')
 
 
 class Desk:

@@ -29,6 +29,9 @@ seed. `--replay FILE` plays it. Only the clock is not the same from one time to 
 sound is not played. With `--sound` it is, on a PipeWire output that nobody hears, and a lane that says it plays must be heard there. The desk has no display, session bus or browser. The programs run at the lowest priority and wait while `cmake`,
 `ninja`, `cargo` or `rustc` runs. Nothing is written in `/tmp`.
 
+**The engine's own long games** find what these cannot, as their clock is simulated and every seed gives the same again. Build the test once and
+start it without cargo, or everything here waits for it: `GAMES=6000 SEED=7000000 target/release/build/ovdj-engine/…/out/long_games-…`.
+
 **Known faults** that are not mended yet are left out of the games (`KNOWN` in `fuzz.py` and `web.py`, #373 in `monkey.py`), or they would hide
 the next one. Take them out when they are mended.
 
