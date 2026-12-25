@@ -22,6 +22,7 @@ private slots:
         QVERIFY(s.covers());
         QCOMPARE(s.ovcpAddress(), Settings::DefaultOvcp);
         QVERIFY(!s.deck());
+        QVERIFY(s.deckGreet()); // SD-32
         QVERIFY(s.mediaLanes()); // a new user sees where songs go (DC-76)
         QCOMPARE(s.songHeight(), 100);
         QCOMPARE(s.setupTab(), "server");

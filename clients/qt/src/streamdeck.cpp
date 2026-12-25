@@ -1,6 +1,7 @@
 #include "streamdeck.h"
 
 #include "deckdevice.h"
+#include "deckgreet.h"
 #include "deckrender.h"
 #include "ovcpclient.h"
 #include "ovcpgame.h"
@@ -11,6 +12,9 @@ StreamDeck::StreamDeck(OvcpClient *ovcp, OvcpGame *game, Settings *settings, QOb
     : QObject(parent), m_ovcp(ovcp), m_game(game), m_settings(settings), m_factory(&StreamDeck::defaultDevice) {
     m_ticker.setInterval(TickMs);
     connect(&m_ticker, &QTimer::timeout, this, &StreamDeck::tick);
+    m_greetTimer.setInterval(GreetMs);
+    m_greetTimer.setTimerType(Qt::PreciseTimer);
+    connect(&m_greetTimer, &QTimer::timeout, this, &StreamDeck::greetOn);
     connect(m_ovcp, &OvcpClient::connectedChanged, this, [this] {
         // what was not answered before the connection went is sent again on the next one
         ++m_release;
@@ -57,9 +61,15 @@ void StreamDeck::setEnabled(bool on) {
     }
     m_device = m_factory();
     m_device->setParent(this);
-    connect(m_device, &DeckDevice::connectedChanged, this, [this] {
+    connect(m_device, &DeckDevice::connectedChanged, this, [this](bool on) {
         // another model may have come: every key is drawn again
         m_shown.clear();
+        if (on) {
+            greet();
+        } else {
+            m_greetTimer.stop();
+            m_gone.start();
+        }
         // a deck unplugged never says its key went up
         announceUp();
         if (std::exchange(m_listening, false)) // the key is not there to be let go
@@ -70,6 +80,9 @@ void StreamDeck::setEnabled(bool on) {
     connect(m_device, &DeckDevice::key, this, &StreamDeck::key);
     m_device->setBrightness(m_settings->deckBrightness());
     m_shown.clear();
+    m_gone.invalidate();
+    if (deckConnected())
+        greet();
     draw();
     m_ticker.start();
     emit changed();
@@ -78,6 +91,8 @@ void StreamDeck::setEnabled(bool on) {
 
 void StreamDeck::stop() {
     m_ticker.stop();
+    m_greetTimer.stop();
+    m_dark = false;
     if (!m_device)
         return;
     announceUp();
@@ -231,9 +246,59 @@ QJsonArray StreamDeck::facesJson() const {
     return a;
 }
 
+bool StreamDeck::greets() const { return m_settings->deckGreet() && (!m_gone.isValid() || m_gone.elapsed() >= m_awayMs); }
+
+void StreamDeck::greet() {
+    m_dark = false;
+    // the Pedal has no pictures; and a deck may say twice that it is there
+    if (greeting() || !greets() || !Deck::model(model()).px)
+        return;
+    ++m_greeted;
+    m_greetShown.clear();
+    m_greetSince.start();
+    m_greetTimer.start();
+    draw(); // what the keys end with
+    greetOn();
+}
+
+void StreamDeck::greetOn() {
+    const double t = m_greetSince.elapsed() / 1000.0;
+    if (t >= Deck::GreetSeconds || !m_settings->deckGreet()) {
+        greetEnd();
+        return;
+    }
+    QList<QImage> keys;
+    for (const Deck::Face &f : m_shown)
+        keys << Deck::image(f, m_shownSkin);
+    const QList<QImage> now = Deck::greeting(Deck::model(model()), t, m_shownSkin, keys);
+    for (int k = 0; k < now.size(); ++k)
+        if (now[k] != m_greetShown.value(k))
+            m_device->setImage(k, now[k]);
+    m_greetShown = now;
+}
+
+void StreamDeck::greetEnd() {
+    if (!greeting())
+        return;
+    m_greetTimer.stop();
+    m_greetShown.clear();
+    m_shown.clear();
+    draw();
+}
+
 void StreamDeck::draw() {
     if (!m_device)
         return;
+    // the deck shows what it was given last as soon as it is there: nothing, when it is greeted then. It stays so until greet(),
+    // as the deck is there a moment before it says so
+    if (!m_dark && !deckConnected() && greets()) {
+        m_dark = true;
+        for (int k = 0; k < Deck::Keys; ++k)
+            m_device->setImage(k, Deck::image(Deck::Face{}, m_settings->deckSkin()));
+    } else if (m_dark && !m_settings->deckGreet()) {
+        m_dark = false;
+        m_shown.clear();
+    }
     const Deck::State st = state();
     QList<Deck::Face> grid = Deck::faces(view(st));
     m_failed.removeIf([](const auto &f) { return f.value().since.elapsed() >= ErrorMs; });
@@ -249,7 +314,7 @@ void StreamDeck::draw() {
     const QString skin = m_settings->deckSkin();
     const bool all = skin != m_shownSkin || m_shown.size() != keys.size();
     for (int k = 0; k < keys.size(); ++k)
-        if (all || keys[k] != m_shown[k])
+        if (!greeting() && !m_dark && (all || keys[k] != m_shown[k]))
             m_device->setImage(k, Deck::image(keys[k], skin));
     m_shown = keys;
     m_shownSkin = skin;
@@ -264,6 +329,8 @@ void StreamDeck::tick() {
 }
 
 void StreamDeck::key(int key, bool down) {
+    if (down)
+        greetEnd(); // it never delays a key
     const int at = onGrid(key);
     if (!m_device || at < 0)
         return;

@@ -1,6 +1,7 @@
 // The Stream Deck in the desktop app (#81; SD-02, SD-07, SD-11 to SD-14, SD-20, SD-24, SD-25) against a fake OVCP server and a fake
 // deck: the keys come from the In-game view of the app's one connection, presses go out on it, the keys follow the server, gray without it, and go blank when the deck is switched off.
 #include "deckdevice.h"
+#include "deckgreet.h"
 #include "deckrender.h"
 #include "ovcpclient.h"
 #include "ovcpgame.h"
@@ -11,6 +12,7 @@
 #include <QFile>
 #include <QElapsedTimer>
 #include <QThread>
+#include <QPainter>
 #include <QPointer>
 #include <QJsonDocument>
 #include <QRegularExpression>
@@ -149,6 +151,7 @@ private slots:
         client->setAddress(fake->address());
         game = new OvcpGame(client);
         settings = new Settings;
+        settings->setDeckGreet(false); // but in its own tests
         deck = new StreamDeck(client, game, settings);
         deck->setFactory([this] { return dev = new FakeDeck; });
         client->start();
@@ -160,6 +163,136 @@ private slots:
         delete game;
         delete client;
         delete fake;
+    }
+
+    /// SD-32 (#398): a deck that is connected is greeted, and then every key shows its shortcut.
+    void greetsTheDeck() {
+        settings->setDeckGreet(true);
+        deck->setEnabled(true);
+        QVERIFY(deck->greeting());
+        QCOMPARE(face(0).label, QString("Home goal")); // known already, and not on the key yet
+        QVERIFY(dev->images[0] != Deck::image(face(0), settings->deckSkin()));
+        QVERIFY(QTest::qWaitFor([&] { return !deck->greeting(); }, 5000));
+        for (int k = 0; k < Deck::Keys; ++k)
+            QCOMPARE(dev->images[k], Deck::image(face(k), settings->deckSkin()));
+        QCOMPARE(deck->greeted(), 1);
+        // the server goes and comes back: no greeting
+        fake->drop();
+        QVERIFY(QTest::qWaitFor([&] { return !deck->ovcpConnected(); }, 3000));
+        QVERIFY(QTest::qWaitFor([&] { return deck->ovcpConnected(); }, 10000));
+        QCOMPARE(deck->greeted(), 1);
+    }
+
+    /// SD-32: a press ends it at once and does what the key does.
+    void aPressEndsTheGreeting() {
+        settings->setDeckGreet(true);
+        deck->setEnabled(true);
+        QTest::qWait(200);
+        QVERIFY(deck->greeting());
+        dev->press(1, true);
+        QVERIFY(!deck->greeting());
+        for (int k = 0; k < Deck::Keys; ++k)
+            QCOMPARE(dev->images[k], Deck::image(face(k), settings->deckSkin()));
+        QVERIFY(gotCommand("PLAY 1-50"));
+        dev->press(1, false);
+        QTest::qWait(100);
+        QVERIFY(!deck->greeting());
+    }
+
+    /// SD-32: not after a loose cable, but after a real absence, on every size; not on a Pedal, nor with the setting off.
+    void whoIsGreeted() {
+        settings->setDeckGreet(true);
+        deck->setEnabled(true);
+        dev->press(31, true);
+        dev->press(31, false);
+        auto shown = [&] { return dev->images[0] == Deck::image(face(0), settings->deckSkin()); };
+        dev->plug(false);
+        QTest::qWait(150);
+        dev->plug(true);
+        QVERIFY(!deck->greeting());
+        QTRY_VERIFY(shown());
+        deck->setAway(300);
+        const QImage dark = Deck::image(Deck::Face{}, settings->deckSkin());
+        for (const char *m : {"mk2", "mini", "neo", "xl"}) {
+            dev->plug(false);
+            QTRY_COMPARE(dev->images[0], dark); // not the old keys for a moment when it is back
+            dev->setModel(m);
+            const int before = deck->greeted();
+            dev->plug(true);
+            QVERIFY2(deck->greeting(), m);
+            QTRY_VERIFY(!deck->greeting());
+            QCOMPARE(deck->greeted(), before + 1);
+            QCOMPARE(deck->faces().size(), Deck::model(m).keys());
+            QVERIFY(shown());
+        }
+        dev->plug(false);
+        QTest::qWait(500);
+        dev->setModel("pedal");
+        dev->plug(true);
+        QVERIFY(!deck->greeting());
+        dev->plug(false);
+        QTest::qWait(500);
+        dev->setModel("xl");
+        QTRY_COMPARE(dev->images[0], dark);
+        settings->setDeckGreet(false);
+        QTRY_VERIFY(dev->images[0] != dark); // no greeting to wait for
+        dev->plug(true);
+        QVERIFY(!deck->greeting());
+        QTRY_VERIFY(shown());
+        // unplugged, and switched off, in the middle of it
+        settings->setDeckGreet(true);
+        deck->setEnabled(false);
+        deck->setEnabled(true);
+        QVERIFY(deck->greeting());
+        dev->plug(false);
+        QVERIFY(!deck->greeting());
+        deck->setEnabled(false);
+        QVERIFY(!deck->greeting());
+    }
+
+    /// SD-32: the pictures on every size of deck. DECK_GREETING=folder keeps them, as the decks look.
+    void theGreetingsPictures() {
+        const QString keep = qEnvironmentVariable("DECK_GREETING");
+        for (const Deck::Model &m : Deck::models()) {
+            if (!m.px)
+                continue;
+            QList<QImage> keys;
+            for (const Deck::Binding &b : Deck::standard(m.cols, m.rows)) {
+                Deck::Face f;
+                if (!b.fn.isEmpty())
+                    f.label = Deck::fnName(b.fn), f.press = true, f.color = "home";
+                keys << Deck::image(f, "lcars");
+            }
+            const QImage dark = Deck::image(Deck::Face{}, "lcars");
+            QElapsedTimer took;
+            took.start();
+            for (int n = 0; n < 40; ++n)
+                Deck::greeting(m, n * 0.04, "lcars", keys);
+            qInfo("%s: %.1f ms a picture", qPrintable(m.id), took.nsecsElapsed() / 40e6);
+            QCOMPARE(Deck::greeting(m, 0, "lcars", keys).count(dark), m.keys());
+            QVERIFY(Deck::greeting(m, Deck::GreetSeconds, "lcars", keys) == keys);
+            // the first column turns before the last
+            const QList<QImage> turning = Deck::greeting(m, 1.36, "lcars", keys);
+            QCOMPARE(turning[0], keys[0]);
+            QVERIFY(turning[m.cols - 1] != keys[m.cols - 1]);
+            // on a small deck the record is on every key, on an XL in the middle
+            const QList<QImage> record = Deck::greeting(m, 1.0, "lcars", keys);
+            for (int k = 0; k < m.keys(); ++k)
+                QVERIFY2((record[k] != dark) == (m.keys() <= 15 || (k % 8 > 1 && k % 8 < 6)), qPrintable(QString("%1 %2").arg(m.id).arg(k)));
+            if (keep.isEmpty())
+                continue;
+            for (int n = 0; n * 0.04 <= Deck::GreetSeconds + .04; ++n) {
+                const int gap = 36 * Deck::Size / m.px, pitch = Deck::Size + gap;
+                QImage all(m.cols * pitch + gap, m.rows * pitch + gap, QImage::Format_RGB32);
+                all.fill(QColor(52, 54, 58));
+                QPainter p(&all);
+                const QList<QImage> now = Deck::greeting(m, n * 0.04, "lcars", keys);
+                for (int k = 0; k < now.size(); ++k)
+                    p.drawImage(gap + k % m.cols * pitch, gap + k / m.cols * pitch, now[k]);
+                p.end();
+                QVERIFY(all.save(QString("%1/%2-%3.png").arg(keep, m.id).arg(n, 2, 10, QChar('0'))));
+            }
+        }
     }
 
     /// SD-12: off by default, and then the deck is never opened.

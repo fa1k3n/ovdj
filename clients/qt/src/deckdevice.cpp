@@ -56,6 +56,8 @@ QByteArray native(const QImage &img, const Hw &hw, int px) {
 constexpr int LookMs = 2000;
 /// How long a read waits for a key before the pictures are brought up to date.
 constexpr int PollMs = 20;
+/// So many pictures go out before the keys are read again: a press does not wait for a whole deck (#398).
+constexpr int AtOnce = 8;
 constexpr int ReportLen = 1024, HeaderLen = 8;
 } // namespace
 
@@ -141,23 +143,33 @@ void HidDeck::run() {
     hid_device *dev = nullptr;
     const Hw *hw = nullptr;
     int count = 0, px = 0;
+    int next = 0;      // the key whose picture is looked at first, so that all have their turn
+    bool more = false; // pictures wait for the next round
     QList<bool> keys(Deck::Keys, false);
     auto setConnected = [this](bool on) {
         m_connected = on;
         QMetaObject::invokeMethod(this, [this, on] { emit connectedChanged(on); }, Qt::QueuedConnection);
     };
-    /// Shows the pictures that changed; false when the deck went away.
+    /// Shows the pictures that changed, AtOnce at most; false when the deck went away.
     auto flush = [&]() -> bool {
         QList<QPair<int, QImage>> todo;
         int brightness = -1;
         {
             QMutexLocker l(&m_lock);
-            for (int k = 0; k < count; ++k)
-                if (m_dirty[k] && !m_images[k].isNull()) {
-                    if (px)
-                        todo << qMakePair(k, m_images[k]);
-                    m_dirty[k] = false;
+            more = false;
+            for (int i = 0, first = next; i < count; ++i) {
+                const int k = (first + i) % count;
+                if (!m_dirty[k] || m_images[k].isNull())
+                    continue;
+                if (todo.size() == AtOnce) {
+                    more = true;
+                    break;
                 }
+                if (px)
+                    todo << qMakePair(k, m_images[k]);
+                m_dirty[k] = false;
+                next = (k + 1) % count;
+            }
             if (m_brightnessDirty) {
                 brightness = m_brightness;
                 m_brightnessDirty = false;
@@ -263,7 +275,7 @@ void HidDeck::run() {
         // key states: generation 2 01 00 20 00, then a byte per key; generation 1 01, then a byte per key
         const int from = hw->gen == 1 ? 1 : 4;
         unsigned char in[64] = {};
-        const int n = hid_read_timeout(dev, in, from + count, PollMs);
+        const int n = hid_read_timeout(dev, in, from + count, more ? 0 : PollMs);
         if (n < 0) {
             drop("cannot read");
             continue;
@@ -279,7 +291,8 @@ void HidDeck::run() {
     }
     if (dev) {
         // the pictures given last (blank keys at quit) go out before the deck is let go
-        flush();
+        while (flush() && more) {
+        }
         hid_close(dev);
         m_connected = false;
     }

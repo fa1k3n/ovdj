@@ -1193,6 +1193,20 @@ the ShuttlePRO runs. Nobody has tried a real one yet, so write down what does no
 12. Pull it out while you hold the ring turned. → The song stops winding, and Setup says that none is found. Put it back. → It works again.
 13. If you have a Stream Deck, use both at once, and plug one in and out. → The other works on.
 
+### B13. The deck's greeting **[HW]**
+
+Covers: SD-32
+Needs: B1.
+
+1. In **Setup › Stream Deck**, see that **Greet when connected** is on. Pull the deck out, count to ten and plug it in. → A puck, a skate and a
+   bandy ball come in over the keys, meet in the middle and become a record. It turns once, and the keys turn into the shortcuts from the
+   left. It is calm, smooth and does not flash, and the old keys are not seen first.
+2. Do it again, and press **Stop music** while the record turns. → All the keys are there at once.
+3. Quit OV DJ Desktop and start it. → The deck is greeted.
+4. Pull the deck out and put it straight back. → The keys come back with no greeting.
+5. Stop the box and start it. → No greeting.
+6. Switch off **Greet when connected**, pull the deck out, count to ten and plug it in. → The keys are there with no greeting. Switch it on.
+
 ---
 
 ## Part C. The web screen on a phone or a tablet
@@ -1927,6 +1941,7 @@ Write **OK**, **Fail** or **Skipped**, and a few words.
 | B10 | The keys go with the game type | laptop, deck [HW] | |
 | B11 | A DJ controller | laptop, a DJ controller, headphones [HW] | |
 | B12 | A Contour ShuttlePRO v2 | laptop, ShuttlePRO, headphones [HW] | |
+| B13 | The deck's greeting | laptop, Stream Deck [HW] | |
 | C1 | Open it and pair | laptop, phone or tablet [HW] | |
 | C2 | A screen that can only look | laptop, phone or tablet [HW] | |
 | C3 | Play a game from the screen | laptop, phone or tablet [HW] | |

@@ -46,6 +46,23 @@ Turning The Stream Deck On Shows The Server's Lanes On Its Keys
     Take Screenshot    deck-settings    item=toggle-deck
     Deck Pictures    deck-on
 
+The Deck Is Greeted When It Is Connected
+    [Tags]    SD-32
+    Stream Deck Should Be    greeted    1
+    Stream Deck Should Be    greeting    false    timeout=5s
+    Client Setting Should Be    deckGreet    True
+    Go To Setup    deck
+    Take Screenshot    deck-greet    item=toggle-deck-greet
+    Click    toggle-deck-greet
+    Client Setting Should Be    deckGreet    False
+    Click    toggle-deck
+    Client Setting Should Be    deck    False
+    Click    toggle-deck
+    Deck Should Be Ready
+    Stream Deck Should Be    greeted    1
+    Click    toggle-deck-greet
+    Client Setting Should Be    deckGreet    True
+
 A Key Press Goes Out On The App's Own Connection
     [Tags]    SD-11    SD-13    SD-14
     ${reply}=    Other Client Sends    LOADBG 1-60 goals/rock-the-rink

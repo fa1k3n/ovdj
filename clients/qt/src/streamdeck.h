@@ -45,6 +45,10 @@ public:
     static constexpr int ErrorMs = 3000;
     /// How often the keys are worked out again (the time left moves).
     static constexpr int TickMs = 100;
+    /// How often the greeting (SD-32) shows its next picture.
+    static constexpr int GreetMs = 40;
+    /// A deck back within this was only away for a moment, a loose cable: no greeting. The deck is looked for every 2 s.
+    static constexpr int AwayMs = 5000;
     using Factory = std::function<DeckDevice *()>;
 
     StreamDeck(OvcpClient *ovcp, OvcpGame *game, Settings *settings, QObject *parent = nullptr);
@@ -86,7 +90,13 @@ public:
     /// Back to the standard layout.
     Q_INVOKABLE void resetLayout();
 
-    /// The keys as they are shown now.
+    /// The greeting is on the keys (SD-32), and how many there have been.
+    bool greeting() const { return m_greetTimer.isActive(); }
+    int greeted() const { return m_greeted; }
+    /// How long a deck is away before it is greeted again (the tests').
+    void setAway(int ms) { m_awayMs = ms; }
+
+    /// The keys as they are shown now, or will be after the greeting.
     QList<Deck::Face> faces() const { return m_shown; }
     QJsonArray facesJson() const;
     /// A key goes down or up (from the deck, or the automation port).
@@ -109,6 +119,12 @@ private:
     Deck::State state() const;
     Deck::View view(const Deck::State &st) const;
     void tick();
+    /// The deck that comes now is greeted: the setting is on, and it was not here a moment ago.
+    bool greets() const;
+    /// Starts the greeting if the deck that came gets one; shows its next picture; ends it, with the shortcuts on every key.
+    void greet();
+    void greetOn();
+    void greetEnd();
     /// Sends in order; with `key`, a key of the grid, an error is shown on it for a moment.
     void send(const QStringList &commands, int key = -1);
     /// Announce set to `hold` (SD-20): down lowers the music; up, or the deck gone, brings it back.
@@ -124,7 +140,14 @@ private:
     Settings *m_settings;
     Factory m_factory;
     QPointer<DeckDevice> m_device;
-    QTimer m_ticker;
+    QTimer m_ticker, m_greetTimer;
+    /// Since the greeting began, and since the deck went away (not valid: it has not been here).
+    QElapsedTimer m_greetSince, m_gone;
+    /// The greeting's pictures as shown last.
+    QList<QImage> m_greetShown;
+    int m_greeted = 0, m_awayMs = AwayMs;
+    /// No deck is here and the next one is greeted: its keys begin dark.
+    bool m_dark = false;
     QList<Deck::Face> m_shown;
     QString m_shownSkin;
     /// The keys of the grid whose commands the server said no to: what it said, and since when.
