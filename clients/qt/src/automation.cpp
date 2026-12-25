@@ -11,6 +11,7 @@
 #include "settings.h"
 
 #include <cmath>
+#include <QPointer>
 #include <QCoreApplication>
 #include <algorithm>
 #include <QGuiApplication>
@@ -174,7 +175,7 @@ QJsonObject Automation::handle(const QJsonObject &req) {
     if (op == "settings")
         return {{"ok", true}, {"skin", m_settings->skin()}, {"language", m_settings->language()}, {"covers", m_settings->covers()}, {"fullScreen", m_settings->fullScreen()}, {"tourSeen", m_settings->tourSeen()}, {"ovcp", m_settings->ovcpAddress()},
                 {"deck", m_settings->deck()}, {"deckSkin", m_settings->deckSkin()},
-                {"deckBrightness", m_settings->deckBrightness()}, {"deckAnnounce", m_settings->deckAnnounce()}, {"deckGreet", m_settings->deckGreet()}, {"micOn", m_settings->micOn()}};
+                {"deckBrightness", m_settings->deckBrightness()}, {"deckAnnounce", m_settings->deckAnnounce()}, {"deckGreet", m_settings->deckGreet()}, {"deckMeter", m_settings->deckMeter()}, {"beat", m_settings->beat()}, {"micOn", m_settings->micOn()}};
     if (op == "deck") {
         if (!deck)
             return fail("no Stream Deck");
@@ -400,9 +401,9 @@ QJsonObject Automation::handle(const QJsonObject &req) {
             return fail("not visible");
         QQuickWindow *w = it->window();
         // `begin`: how far along the item it is taken, its middle when not given
-        const QPointF from = it->mapToScene(QPointF(it->width() * req.value("begin").toDouble(.5), it->height() / 2));
+        const auto taken = [&] { return it->mapToScene(QPointF(it->width() * req.value("begin").toDouble(.5), it->height() / 2)); };
         // `at`: how far along `to` it is taken, 0 its left edge and 1 its right one
-        const QPointF dest = to->mapToScene(QPointF(to->width() * req.value("at").toDouble(.5), to->height() * req.value("down").toDouble(.5)));
+        const auto aim = [&] { return to->mapToScene(QPointF(to->width() * req.value("at").toDouble(.5), to->height() * req.value("down").toDouble(.5))); };
         const QPointingDevice *dev = QPointingDevice::primaryPointingDevice();
         auto send = [&](QEvent::Type t, QPointF p, Qt::MouseButtons held) {
             // a move is of no button: with one, Qt Quick takes it for another press and gives it to the item there
@@ -410,7 +411,16 @@ QJsonObject Automation::handle(const QJsonObject &req) {
             QCoreApplication::sendEvent(w, &e);
             QCoreApplication::processEvents();
         };
-        send(QEvent::MouseMove, from, Qt::NoButton);
+        const QPointer<QQuickItem> item = it, over = to;
+        send(QEvent::MouseMove, taken(), Qt::NoButton);
+        // what came with the move is laid out before the press: a song just added lies on the first one until then, and was taken instead
+        if (!item || !over)
+            return fail("gone");
+        reveal(to);
+        reveal(it);
+        if (!shown(it) || !shown(to))
+            return fail("not visible");
+        const QPointF from = taken(), dest = aim();
         send(QEvent::MouseButtonPress, from, Qt::LeftButton);
         const int steps = 12;
         for (int i = 1; i <= steps; ++i)

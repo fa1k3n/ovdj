@@ -111,6 +111,7 @@ Rectangle {
                     target: OvcpGame.loudnessOn ? OvcpGame.loudness : 0
                     width: 118; height: 118; anchors.right: parent.right; anchors.verticalCenter: npCover.verticalCenter
                     visible: !(np.n.has && (np.n.clip || "").match(/^(spotify|venue):/))
+                    scale: 1 + .035 * (Pulse.frame, Pulse.at(np.n.addr || "")) // on the beat (#406)
                 }
                 Item {
                     anchors.left: npCover.right; anchors.leftMargin: 18; anchors.right: meter.left; anchors.rightMargin: 14

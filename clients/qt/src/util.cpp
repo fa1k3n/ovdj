@@ -99,13 +99,15 @@ double Util::contrast(const QColor &a, const QColor &b) {
     return (qMax(la, lb) + 0.05) / (qMin(la, lb) + 0.05);
 }
 
+void Util::setAnimate(bool on) {
+    if (m_animate != on) {
+        m_animate = on;
+        emit animateChanged();
+    }
+}
+
 void Util::followMotion() {
-    const auto set = [this](bool on) {
-        if (m_animate != on) {
-            m_animate = on;
-            emit animateChanged();
-        }
-    };
+    const auto set = [this](bool on) { setAnimate(on); };
 #if QT_VERSION >= QT_VERSION_CHECK(6, 12, 0)
     const auto *hints = QGuiApplication::styleHints()->accessibility();
     connect(hints, &QAccessibilityHints::motionPreferenceChanged, this, [set](Qt::MotionPreference p) { set(p != Qt::MotionPreference::ReducedMotion); });

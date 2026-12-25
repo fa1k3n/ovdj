@@ -28,6 +28,7 @@ public:
     bool animate() const { return m_animate; }
     /// Follow the system's setting for animations from now on.
     void followMotion();
+    void setAnimate(bool on);
 
     /// 75.4 → "1:15"
     Q_INVOKABLE static QString fmt(double secs);

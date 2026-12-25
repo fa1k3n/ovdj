@@ -400,6 +400,29 @@ private slots:
         QCOMPARE(k[NowLane].sub, QString("Not connected"));
     }
 
+    /// SD-33, with OVDJ_DECK_PNG=DIR to look at: the level meter over a row, and a key on the beat and in a burst.
+    void writeMovingKeysWhenAsked() {
+        const QString dir = qEnvironmentVariable("OVDJ_DECK_PNG");
+        if (dir.isEmpty())
+            QSKIP("OVDJ_DECK_PNG is not set");
+        QDir().mkpath(dir);
+        for (const QString &skin : Skins) {
+            for (int c = 0; c < Cols; ++c)
+                QVERIFY(image(meterFace(c, Cols, -8, -4), skin).save(QString("%1/%2-meter-%3.png").arg(dir, skin).arg(c)));
+            Face f;
+            f.label = "Home goal", f.sub = "1:12 left", f.icon = "goal", f.color = "home", f.lit = f.press = true;
+            for (int b = 0; b <= 4; ++b) {
+                f.beat = b;
+                QVERIFY(image(f, skin).save(QString("%1/%2-beat-%3.png").arg(dir, skin).arg(b)));
+            }
+            f.beat = 0;
+            for (int b = 1; b <= 10; ++b) {
+                f.burst = b;
+                QVERIFY(image(f, skin).save(QString("%1/%2-burst-%3.png").arg(dir, skin).arg(b, 2, 10, QChar('0'))));
+            }
+        }
+    }
+
     /// With OVDJ_DECK_PNG=DIR, writes every key in every skin to DIR, to look at.
     void writePngsWhenAsked() {
         const QString dir = qEnvironmentVariable("OVDJ_DECK_PNG");

@@ -105,6 +105,22 @@ class OvdjDesktop:
         return str(folder)
 
     @keyword
+    def add_a_song_with_a_beat(self, folder):
+        """`test/two-a-second` in the music folder: 40 s, a thump every half second, and a louder one every fourth."""
+        import array
+        import math
+        import wave
+        rate, step = 8000, 4000
+        def at(i):
+            t = i % step
+            return int((26000 if i // step % 4 == 0 else 17000) * math.exp(-t / 500) * math.sin(t / 9))
+        with wave.open(f"{folder}/test/two-a-second.wav", "wb") as w:
+            w.setnchannels(1)
+            w.setsampwidth(2)
+            w.setframerate(rate)
+            w.writeframes(array.array("h", (at(i) for i in range(40 * rate))).tobytes())
+
+    @keyword
     def make_venue_music_folder(self):
         """A venue's music folder with two songs of 20 s that differ: `club/blue-line` and `club/red-line`."""
         import array

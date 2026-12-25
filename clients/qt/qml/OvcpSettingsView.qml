@@ -615,6 +615,24 @@ Item {
                               onClicked: AppSettings.deckAnnounce = modelData[0] } } }
                 Toggle { objectName: "toggle-deck-greet"; visible: AppSettings.deck; on: AppSettings.deckGreet; text: qsTr("Greet when connected")
                          onToggled: AppSettings.deckGreet = !AppSettings.deckGreet }
+                // how loud the arena is, on a row that nothing else uses (#406)
+                Row { spacing: 8
+                    visible: AppSettings.deck && StreamDeck.meterRows.length > 0
+                    Txt { text: qsTr("Level meter"); anchors.verticalCenter: parent.verticalCenter; width: 110 }
+                    Btn { objectName: "deck-meter-0"; text: qsTr("Off"); height: 32; kind: AppSettings.deckMeter === 0 ? "acc" : ""; onClicked: AppSettings.deckMeter = 0 }
+                    Repeater {
+                        model: StreamDeck.meterRows.length
+                        Btn { required property int index
+                              readonly property var r: StreamDeck.meterRows[index] || ({ row: 0, free: false })
+                              objectName: "deck-meter-" + r.row; text: qsTr("Row %1").arg(r.row); height: 32
+                              enabled: r.free || AppSettings.deckMeter === r.row
+                              kind: AppSettings.deckMeter === r.row ? "acc" : ""
+                              onClicked: AppSettings.deckMeter = r.row } } }
+                Txt { objectName: "deck-meter-note"; width: parent.width; wrapMode: Text.WordWrap; elide: Text.ElideNone; px: 12; color: waits ? OvcpLook.yellow : Rink.mute
+                      readonly property bool waits: AppSettings.deckMeter > 0 && StreamDeck.meterRows.some(r => r.row === AppSettings.deckMeter && !r.free)
+                      visible: AppSettings.deck && StreamDeck.meterRows.length > 0
+                      text: waits ? qsTr("Row %1 has keys in use. The meter comes back when they are taken away.").arg(AppSettings.deckMeter)
+                                  : qsTr("A row of keys that nothing uses can show how loud the arena is, from green to red.") }
                 DeckEditor { width: parent.width; visible: AppSettings.deck }
                 Txt { width: parent.width; wrapMode: Text.WordWrap; elide: Text.ElideNone; px: 12; color: Rink.mute
                       text: qsTr("Drives a Stream Deck plugged into this computer while the app runs: the XL, the 15-key one, the Neo, the Mini or the Pedal. Only one program can use the deck: switch this off to use it with another one.") }
@@ -646,6 +664,9 @@ Item {
                               kind: AppSettings.language === modelData[0] ? "acc" : ""
                               onClicked: AppSettings.language = modelData[0] } } }
                 Toggle { objectName: "toggle-fullscreen"; on: AppSettings.fullScreen; text: qsTr("Full screen (F11)"); onToggled: AppSettings.fullScreen = !AppSettings.fullScreen }
+                Toggle { objectName: "toggle-beat"; on: AppSettings.beat; text: qsTr("Move to the beat"); onToggled: AppSettings.beat = !AppSettings.beat }
+                Txt { width: 760; wrapMode: Text.WordWrap; elide: Text.ElideNone; px: 12; color: Rink.mute; topPadding: -8
+                      text: qsTr("The shortcut that plays and the level meter move softly with the song, here and on the Stream Deck. Not with Spotify's songs, whose beat is never measured.") }
                 Toggle { objectName: "toggle-covers"; on: AppSettings.covers; text: qsTr("Cover art"); onToggled: AppSettings.covers = !AppSettings.covers }
                 // the size of the names and songs on In-game's pads (DC-32), with an OVCP server
                 Row { spacing: 8; visible: true
