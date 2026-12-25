@@ -6,7 +6,8 @@
 @font-face{font-family:Barlow;font-weight:700;src:url(../../clients/ovcp-web/fonts/Barlow-Bold.ttf)}
 body{margin:0;background:#1b2b33;font-size:0}canvas{display:inline-block}</style>
 <body><script>
-const W = 640, H = 360, END = 4.1, STAY = 4.5
+// The drawing is 640 x 360 as today; round it is room for what comes in (PAD: left and right, above, below), where nothing else is.
+const W = 780, H = 460, PAD = [70, 70], END = 3.8, STAY = 4.5
 const ease = x => { x = Math.max(0, Math.min(1, x)); return x * x * (3 - 2 * x) }
 const out = x => { x = Math.max(0, Math.min(1, x)); return 1 - Math.pow(1 - x, 3) }
 const lerp = (a, b, q) => a + (b - a) * q
@@ -16,127 +17,123 @@ const rgba = (a, q) => "rgba(" + a.join(",") + "," + q + ")"
 const INK = [238, 243, 244], REC = [10, 21, 25], PUCK = [22, 24, 26], TEAL = [94, 234, 212], BALL = [240, 106, 58], STONE = [134, 146, 152]
 const cx = 230, cy = 150, R = 92
 
+const TAU = 2 * Math.PI, RAD = Math.PI / 180
+// how far everything has turned round the centre: faster from .9 to 2 s, even to 2.5, slower to 3.6
+const FAST = 1.15 * TAU
+function turned(t) {
+    const a = Math.max(0, Math.min(1.1, t - .9)), b = Math.max(0, Math.min(.5, t - 2)), d = Math.max(0, Math.min(1.1, t - 2.5))
+    return FAST * (a * a / 2.2 + b + d - d * d / 2.2)
+}
+// from: where it comes from; dir: its place in the ring; at: when; groove: where in the record it ends; end: the angle its groove ends at
+const ITEMS = [
+    { name: "puck", from: [-70, 175], dir: 180, at: 0, groove: .74, end: 260, col: [126, 140, 147] },
+    { name: "ball", from: [250, -80], dir: 270, at: .3, groove: .42, end: 272, col: BALL },
+    { name: "skate", from: [700, 120], dir: 0, at: .55, groove: .58, end: 266, col: [190, 208, 213] },
+    { name: "stone", from: [215, 395], dir: 90, at: .8, groove: 1, end: 270, col: [160, 173, 179] }]
+for (const it of ITEMS) it.more = ((it.end - it.dir - turned(9) / RAD) % 360 + 360) % 360 // what it turns more than the others, to end where the logo has it
+
 function draw(c, t) {
-    const circle = (x, y, r, fill, stroke, w) => { c.beginPath(); c.arc(x, y, r, 0, 2 * Math.PI)
+    const circle = (x, y, r, fill, stroke, w) => { c.beginPath(); c.arc(x, y, r, 0, TAU)
         if (fill) { c.fillStyle = fill; c.fill() } if (stroke) { c.strokeStyle = stroke; c.lineWidth = w; c.stroke() } }
     const line = (x1, y1, x2, y2, col, w, cap) => { c.beginPath(); c.moveTo(x1, y1); c.lineTo(x2, y2); c.strokeStyle = col; c.lineWidth = w; c.lineCap = cap || "round"; c.stroke() }
+    const oval = (x, y, r, f, fill, stroke, w) => { c.save(); c.translate(x, y); c.scale(1, f); c.beginPath(); c.arc(0, 0, r, 0, TAU); c.restore()
+        if (fill) { c.fillStyle = fill; c.fill() } if (stroke) { c.strokeStyle = stroke; c.lineWidth = w; c.stroke() } }
     c.lineJoin = "round"
-
-    // ---------- 1. the puck slides in and spins, 2. and is a bandy ball
-    const a = out(t / 0.55), x0 = 44, slide = b => [lerp(x0, cx, b), cy + lerp(70, 0, b) - Math.sin(b * Math.PI) * 30]
-    const toBall = at(t, 0.85, 1.2), toDot = at(t, 1.5, 1.85)
-    const spot = [cx - R, cy + 22] // where the skate starts its curve
-    if (toDot < 1) {
-        const [sx, sy] = slide(a), r = lerp(lerp(lerp(34, 60, at(t, 0.3, 0.8)), 40, toBall), 4, toDot)
-        const x = lerp(sx, spot[0], toDot), y = lerp(sy, spot[1], toDot), trail = 1 - at(t, 0.6, 1.0)
-        if (trail > 0) {
-            c.beginPath()
-            for (let i = 0; i < 30; ++i) { const p = slide(a * i / 29); i ? c.lineTo(p[0], p[1] + r * .85) : c.moveTo(p[0], p[1] + r * .85) }
-            const g = c.createLinearGradient(x0, 0, Math.max(x0 + 1, sx), 0)
-            g.addColorStop(0, rgba(TEAL, 0)); g.addColorStop(1, rgba(TEAL, trail * .85))
-            c.strokeStyle = g; c.lineWidth = 5; c.lineCap = "round"; c.stroke()
-        }
-        c.globalAlpha = ease(t / 0.18)
-        const spin = (190 - 720 * (1 - out(t / 1.3))) * Math.PI / 180, puck = 1 - toBall
-        if (puck > 0) circle(x, y + 7 * puck, r, "rgb(8,9,10)")
-        circle(x, y, r, mix(PUCK, BALL, toBall), mix([58, 64, 69], [178, 66, 30], toBall), 2)
-        if (puck > 0) {
-            c.globalAlpha *= puck
-            for (let i = 0; i < 24; ++i) { const n = spin + i * Math.PI / 12, C = Math.cos(n), S = Math.sin(n); line(x + C * r * .86, y + S * r * .86, x + C * r * .97, y + S * r * .97, "rgb(70,76,81)", 2) }
-            c.beginPath(); c.arc(x, y, r * .6, spin, spin + .9); c.strokeStyle = "rgb(84,90,95)"; c.lineWidth = 3; c.stroke()
-        }
-        if (toBall > 0 && r > 8) { // round: light from above, and small dents that roll with it
-            c.globalAlpha = toBall * (1 - toDot)
-            const g = c.createRadialGradient(x - r * .35, y - r * .4, r * .1, x, y, r)
-            g.addColorStop(0, "rgba(255,214,190,.75)"); g.addColorStop(.45, "rgba(255,190,160,.08)"); g.addColorStop(1, "rgba(110,30,8,.55)")
-            circle(x, y, r - 1, g)
-            const roll = -(t - 0.85) * 1.6
-            for (let i = 0; i < 9; ++i) for (let j = -1; j <= 1; ++j) {
-                const lon = roll + i * 2 * Math.PI / 9 + j * .35, lat = j * .75, z = Math.cos(lat) * Math.cos(lon)
-                if (z > .15) circle(x + Math.cos(lat) * Math.sin(lon) * r * .93, y + Math.sin(lat) * r * .93, r * .055 * z + .5, "rgba(130,42,14," + .55 * z + ")")
-            }
-        }
-        c.globalAlpha = 1
+    // the ice is seen from the side a little, and from above when the record is there
+    const flat = u => lerp(.56, 1, at(u, 2.45, 3.05)), low = u => cy + 4 * (1 - at(u, 2.45, 3.05))
+    const angle = (it, u) => it.dir * RAD + turned(u) + it.more * RAD * at(u, 2.3, 3.6)
+    const place = (it, u) => { // on its way in, then round, then into its groove
+        const q = out((u - it.at) / .85), n = angle(it, u), r = lerp(124, it.groove * R, at(u, 2.05, 2.7))
+        return [lerp(it.from[0], cx + Math.cos(n) * r, q), lerp(it.from[1], low(u) + Math.sin(n) * r * flat(u), q)]
     }
 
-    // ---------- 3. a figure skate draws a circle on the ice
-    const stone = at(t, 2.55, 2.72), rec = at(t, 3.4, 3.75)
-    const lay = at(t, 3.2, 3.65), // the view goes from beside the ice to above it
-          ry = lerp(42, R, lay), my = lerp(cy + 22, cy, lay)
-    const way = Math.max(0, Math.min(1, (t - 1.75) / 0.95)), q = way * way * (3 - 2 * way) * .5 + way * .5
-    if (t > 1.75 && rec < 1) {
-        const from = Math.PI, turn = -2 * Math.PI * q // left, the front, right, the back
-        const P = n => [cx + Math.cos(n) * R, my + Math.sin(n) * ry]
-        for (const [w, col] of [[9, rgba(REC, .55)], [4.5, rgba(TEAL, 1)]]) {
-            c.globalAlpha = 1 - stone
-            c.beginPath()
-            for (let i = 0; i <= 60; ++i) { const p = P(from + turn * i / 60); i ? c.lineTo(p[0], p[1]) : c.moveTo(p[0], p[1]) }
-            c.strokeStyle = col; c.lineWidth = w; c.lineCap = "round"; c.stroke()
-        }
-        const n = from + turn, p = P(n), seen = at(t, 1.7, 1.95) * (1 - at(t, 2.5, 2.72))
-        if (seen > 0) {
-            let face = Math.sin(n) // which way it goes: right along the front, left along the back
-            face = (face >= 0 ? 1 : -1) * Math.max(.42, Math.sqrt(Math.abs(face)))
-            const s = 1.35 * lerp(.88, 1, (Math.sin(n) + 1) / 2) * lerp(.4, 1, at(t, 1.7, 1.95))
-            c.save(); c.globalAlpha = seen; c.translate(p[0], p[1]); c.rotate(-Math.cos(n) * .16); c.scale(face * s, s); skate(c); c.restore()
-        }
+    // ---------- the record comes up under them
+    const f = flat(t), my = low(t), disc = at(t, 1.75, 2.35), rim = at(t, 2.3, 2.8)
+    if (disc > 0) {
+        c.globalAlpha = Math.min(1, disc * 2)
+        const r = R * lerp(.2, 1, disc), thick = 7 * Math.sqrt(1 - f * f)
+        oval(cx, my + thick, r + 3, f, "rgb(4,9,11)")
+        oval(cx, my, r + 5, f, null, rgba(REC, .8), 2)
+        oval(cx, my, r, f, mix(REC, REC, 0), mix([44, 60, 67], INK, rim), lerp(2, 8, rim))
         c.globalAlpha = 1
     }
+    // ---------- what each leaves behind: a tail on its way, and in the record its groove
+    const groove = at(t, 1.95, 2.35), still = at(t, 2.6, 3.5)
+    for (const it of ITEMS) {
+        const u0 = Math.max(it.at, t - .32), tail = (1 - groove) * at(t, it.at + .05, it.at + .25)
+        if (tail > 0) for (let i = 0; i < 14; ++i) {
+            const p = place(it, lerp(u0, t, i / 14)), q = place(it, lerp(u0, t, (i + 1) / 14))
+            line(p[0], p[1], q[0], q[1], rgba(it.name === "puck" ? TEAL : it.col, tail * .6 * (i + 1) / 14), 1 + 4 * (i + 1) / 14, "butt")
+        }
+        if (groove > 0 && it.groove < 1) {
+            const n = angle(it, t), len = lerp(lerp(30, 210, at(t, 2, 2.6)), 70, still) * RAD, r = lerp(124, it.groove * R, at(t, 2.05, 2.7)), k = 24
+            const col = it.col.map((x, i) => Math.round(lerp(x, INK[i], at(t, 2.7, 3.3))))
+            for (let i = 0; i < k; ++i) {
+                const a = n - len * (1 - i / k), b = n - len * (1 - (i + 1.15) / k), fade = lerp((i + 1) / k, .82, still)
+                c.save(); c.translate(cx, my); c.scale(1, f); c.beginPath(); c.arc(0, 0, r, a, Math.min(b, n)); c.restore()
+                c.strokeStyle = rgba(col, groove * fade); c.lineWidth = 4.5; c.lineCap = "butt"; c.stroke()
+            }
+        }
+    }
+    const lab = at(t, 2.55, 2.95); if (lab > 0) oval(cx, my, R * .25 * lab, f, mix(INK, INK, 0))
 
-    // ---------- 4. on the circle stands a curling stone, which turns slowly, 5. and seen from above is the record; its handle is the tonearm
-    if (stone > 0) {
-        const r = R, turn = lerp(-1.5, 0, at(t, 2.6, 3.65)) // the handle comes to lie as the stick will
-        const f = ry / R, up = Math.sqrt(1 - f * f), rise = at(t, 2.68, 2.98), TOP = 46 * rise // it rises out of the circle
-        const oval = (z, q, fill, stroke, w) => { c.save(); c.translate(cx, my - z * up); c.scale(1, f); c.beginPath(); c.arc(0, 0, q, 0, 2 * Math.PI); c.restore()
-            if (fill) { c.fillStyle = fill; c.fill() } if (stroke) { c.strokeStyle = stroke; c.lineWidth = w; c.stroke() } }
-        c.globalAlpha = stone
-        if (up > .02 && TOP > 1) {
-            c.globalAlpha = 1
-            for (let i = 0; i <= 23; ++i) { // the body, round at the foot and at the top, with the striking band
-                const n = i * 2, z = n * rise, v = Math.abs(n - 23) / 23, q = r * (1 - .16 * Math.pow(v, 3)), band = Math.abs(n - 23) < 7
-                oval(z, q, mix(band ? [168, 180, 185] : [92, 104, 110], REC, Math.max(rec, n < 8 ? .35 : 0)))
-            }
+    // ---------- the puck, the ball, the skate and the stone; the nearest last
+    const size = lerp(1.22, .12, at(t, 2.1, 2.72)), gone = at(t, 2.6, 2.78)
+    if (gone < 1) for (const it of ITEMS.filter(i => t > i.at).sort((a, b) => place(a, t)[1] - place(b, t)[1])) {
+        const [x, y] = place(it, t), near = 1 + (y - my) / 66 * .1 * at(t, it.at, it.at + .8)
+        c.save(); c.globalAlpha = at(t, it.at, it.at + .16) * (1 - gone); c.translate(x, y); c.scale(size * near, size * near)
+        ;({ puck, ball, skate: skater, stone })[it.name](c, t, angle(it, t))
+        c.restore()
+    }
+
+    // ---------- the stick swings in as the tonearm, as today
+    const sw = out((t - 2.95) / .55)
+    if (sw > 0) {
+        const ang = lerp(-75, 0, sw) * RAD, pv = [cx + 92, cy - 96], kk = R / 76, tc = mix(TEAL, TEAL, 0)
+        const P = (x, y) => { const X = cx + (x - 116) * kk - pv[0], Y = cy + (y - 124) * kk - pv[1]; return [pv[0] + X * Math.cos(ang) - Y * Math.sin(ang), pv[1] + X * Math.sin(ang) + Y * Math.cos(ang)] }
+        const a1 = P(206, 36), a2 = P(160, 168)
+        c.globalAlpha = at(t, 2.95, 3.15)
+        line(a1[0], a1[1], a2[0], a2[1], tc, 11 * kk, "butt"); circle(a1[0], a1[1], 9 * kk, tc); circle(a2[0], a2[1], 5.5 * kk, tc)
+        c.beginPath(); [[154, 160], [176, 172], [174, 186], [166, 198], [148, 206], [96, 214], [88, 210], [94, 202], [140, 186]].map(p => P(p[0], p[1])).forEach((p, i) => i ? c.lineTo(p[0], p[1]) : c.moveTo(p[0], p[1]))
+        c.closePath(); c.fillStyle = tc; c.fill(); c.globalAlpha = 1
+    }
+
+    // each is drawn round 0,0, its middle
+    function puck(c, t) {
+        const r = 34, f = .56, h = 15, n = t * 7
+        for (let z = 0; z <= h; ++z) oval(0, h / 2 - z, r, f, z === 0 || z === h ? "rgb(22,24,26)" : "rgb(34,38,41)", z === 0 ? "rgb(8,9,10)" : null, 2)
+        for (let i = 0; i < 26; ++i) { const a = n + i * TAU / 26, S = Math.sin(a); if (S > .05) line(Math.cos(a) * r, S * r * f - h / 2 + 3, Math.cos(a) * r, S * r * f + h / 2 - 3, "rgb(86,94,100)", 1.6) }
+        oval(0, -h / 2, r, f, "rgb(26,29,31)", "rgb(96,106,112)", 1.8)
+        c.save(); c.translate(0, -h / 2); c.scale(1, f); c.beginPath(); c.arc(0, 0, r * .62, n, n + 1.1); c.restore(); c.strokeStyle = "rgb(104,113,119)"; c.lineWidth = 2.5; c.lineCap = "round"; c.stroke()
+    }
+    function ball(c, t) {
+        const r = 22; circle(0, 0, r, mix(BALL, BALL, 0), "rgb(150,54,24)", 2)
+        const g = c.createRadialGradient(-r * .35, -r * .4, r * .1, 0, 0, r)
+        g.addColorStop(0, "rgba(255,214,190,.75)"); g.addColorStop(.45, "rgba(255,190,160,.08)"); g.addColorStop(1, "rgba(110,30,8,.55)"); circle(0, 0, r - 1, g)
+        for (let i = 0; i < 9; ++i) for (let j = -1; j <= 1; ++j) {
+            const lon = t * 4 + i * TAU / 9 + j * .35, lat = j * .75, z = Math.cos(lat) * Math.cos(lon)
+            if (z > .15) circle(Math.cos(lat) * Math.sin(lon) * r * .93, Math.sin(lat) * r * .93, r * .055 * z + .5, "rgba(130,42,14," + .6 * z + ")")
         }
-        const rt = lerp(r * lerp(1, .84, rise), r, lay) // the top
-        c.globalAlpha = stone
-        oval(TOP, rt + 5, null, rgba(REC, .8 * rec), 2); oval(TOP, rt, mix(STONE, REC, rec), mix([112, 124, 130], INK, rec), lerp(2, 8, rec))
-        if (rec < 1) {
-            c.globalAlpha = stone * (1 - rec)
-            for (let i = 0; i < 90; ++i) { // the granite
-                const n = i * 2.39996 + turn, d = rt * (.64 + .29 * ((i * 37 % 90) / 90))
-                circle(cx + Math.cos(n) * d, my - TOP * up + Math.sin(n) * d * f, 1 + i % 3 * .5, i % 2 ? "rgba(70,80,86,.7)" : "rgba(206,214,217,.7)")
-            }
-            oval(TOP, rt * .56, "rgb(20,58,62)", "rgb(60,140,132)", 2.5)
-        }
-        c.globalAlpha = 1
-        for (let i = 0; i < 3; ++i) { // the grooves, where the logo has them
-            const g = ease((t - 3.4 - i * .1) / .35), st = (190 + i * 6 - 40 * (1 - out((t - 3.4) / .7))) * Math.PI / 180
-            if (g > 0) { c.beginPath(); c.arc(cx, cy, r * [.74, .58, .42][i], st, st + lerp(10, 70, g) * Math.PI / 180); c.strokeStyle = rgba(INK, [.8, .75, .9][i] * g); c.lineWidth = 4.5; c.lineCap = "butt"; c.stroke() }
-        }
-        const lab = at(t, 3.4, 3.75); if (lab > 0) circle(cx, cy, r * .25 * lab, mix(INK, INK, 0))
-        // the handle, then the stick
-        const go = at(t, 3.35, 3.9), kk = R / 76, L = (x, y) => [cx + (x - 116) * kk, cy + (y - 124) * kk]
-        const rot = (x, y, z) => [cx + x * Math.cos(turn) - y * Math.sin(turn), my + (x * Math.sin(turn) + y * Math.cos(turn)) * f - z * up]
-        const foot = rot(6, -16, TOP), h1 = rot(6, -16, TOP + 24 * rise), h2 = rot(-20, 58, TOP + 24 * rise), e1 = L(206, 36), e2 = L(160, 168)
-        const p1 = [lerp(h1[0], e1[0], go), lerp(h1[1], e1[1], go)], p2 = [lerp(h2[0], e2[0], go), lerp(h2[1], e2[1], go)], w = lerp(17, 11 * kk, go), tc = mix(TEAL, TEAL, 0)
-        if (go < 1) { // the neck that holds it
-            c.globalAlpha = rise * (1 - at(t, 3.25, 3.45))
-            line(foot[0], foot[1], h1[0], h1[1], rgba(REC, .55), 22); line(foot[0], foot[1], h1[0], h1[1], "rgb(58,176,160)", 16)
-        }
-        c.globalAlpha = rise
-        line(p1[0], p1[1], p2[0], p2[1], rgba(REC, .55 * (1 - go)), w + 6); line(p1[0], p1[1], p2[0], p2[1], tc, w)
-        circle(p1[0], p1[1], lerp(8.5, 9 * kk, go), tc)
-        const bl = at(t, 3.6, 3.95)
-        if (bl > 0) {
-            c.save(); c.translate(p2[0], p2[1]); c.scale(bl, bl); c.beginPath()
-            for (const [i, b] of [[154, 160], [176, 172], [174, 186], [166, 198], [148, 206], [96, 214], [88, 210], [94, 202], [140, 186]].entries()) { const X = (b[0] - 160) * kk, Y = (b[1] - 168) * kk; i ? c.lineTo(X, Y) : c.moveTo(X, Y) }
-            c.closePath(); c.fillStyle = tc; c.fill(); c.restore()
-        }
-        c.globalAlpha = 1
+    }
+    function skater(c, t, n) { // it comes in to the left, then its toe goes first round the ring
+        const way = -Math.sin(n), q = at(t, .9, 1.3)
+        let face = lerp(-1, (way >= 0 ? 1 : -1) * Math.max(.42, Math.sqrt(Math.abs(way))), q)
+        if (Math.abs(face) < .42) face = face < 0 ? -.42 : .42
+        c.rotate(-.12 * Math.cos(n) * q); c.scale(face, 1); c.translate(0, 24); skate(c)
+    }
+    function stone(c, t) {
+        const r = 40, f = .56, up = .83, TOP = 24, n = -1.5 + t * 2.2, y0 = 10
+        for (let i = 0; i <= 12; ++i) { const v = Math.abs(i - 6) / 6, q = r * (1 - .15 * v * v * v); oval(0, y0 - i * 2 * up, q, f, i > 3 && i < 8 ? "rgb(168,180,185)" : i < 3 ? "rgb(64,74,79)" : "rgb(92,104,110)", i === 0 ? mix(REC, REC, 0) : null, 2) }
+        const ty = y0 - TOP * up
+        oval(0, ty, r * .85, f, mix(STONE, STONE, 0), "rgb(112,124,130)", 1.5)
+        for (let i = 0; i < 40; ++i) { const a = i * 2.39996 + n, d = r * (.54 + .25 * ((i * 17 % 40) / 40)); circle(Math.cos(a) * d, ty + Math.sin(a) * d * f, .7 + i % 3 * .3, i % 2 ? "rgba(70,80,86,.8)" : "rgba(206,214,217,.8)") }
+        oval(0, ty, r * .47, f, "rgb(20,58,62)", "rgb(60,140,132)", 1.5)
+        const h = 11 * up, P = (x, y) => [x * Math.cos(n) - y * Math.sin(n), ty + (x * Math.sin(n) + y * Math.cos(n)) * f], a = P(0, -7), b = P(0, 26)
+        line(a[0], a[1], a[0], a[1] - h, "rgb(58,176,160)", 7); line(a[0], a[1] - h, b[0], b[1] - h, rgba(REC, .55), 11); line(a[0], a[1] - h, b[0], b[1] - h, mix(TEAL, TEAL, 0), 8)
     }
 
     // ---------- the name, and the credits: they stand from the start, as the time to read them is what the splash waits for
-    const nm = at(t, 3.5, 3.95)
+    const nm = at(t, 3.25, 3.7)
     if (nm > 0) {
         const nx = cx + 130 + lerp(20, 0, nm)
         const word = (s, y, font, fill, edge) => { c.font = font; c.textBaseline = "top"; c.strokeStyle = "rgba(10,21,25,.85)"; c.lineWidth = edge; c.strokeText(s, nx, y); c.fillStyle = fill; c.fillText(s, nx, y) }
@@ -175,7 +172,7 @@ function desk(c) { // some desktop behind it: the splash has no ground of its ow
     const g = c.createLinearGradient(0, 0, W, H); g.addColorStop(0, light ? "#f4f6f7" : "#22343d"); g.addColorStop(1, light ? "#cfdde4" : "#14222a"); c.fillStyle = g; c.fillRect(0, 0, W, H)
 }
 function canvas(k) { const e = document.createElement("canvas"); e.width = W * k; e.height = H * k; document.body.append(e); const c = e.getContext("2d"); c.scale(k, k); return c }
-const frame = (c, t) => { c.save(); desk(c); draw(c, t); c.restore() }
+const frame = (c, t) => { c.save(); desk(c); c.translate(PAD[0], PAD[1]); draw(c, t); c.restore() }
 Promise.all([document.fonts.load("500 17px Barlow"), document.fonts.load("bold 46px Barlow")]).then(() => {
     if (ask.has("t")) frame(canvas(1.5), +ask.get("t"))
     else if (ask.has("sheet")) { const f = +ask.get("sheet"); for (let i = 0; i < Math.round(STAY * f); ++i) frame(canvas(1), i / f) }
