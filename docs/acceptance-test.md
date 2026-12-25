@@ -341,13 +341,13 @@ Needs: the standard game. Bottom button: **Covers**.
 
 ### A11. The bin, and moving lanes
 
-Covers: DC-61, DC-71
+Covers: DC-61, DC-71, DC-133
 Needs: the standard game.
 
 1. In **Set list**, drag a song. → A big see-through bin pops up at the bottom.
 2. Hold the song over the bin. → The bin turns solid, its lid opens and its edge gets red. Let go. → The song is off the lane.
-3. Drag a lane by its name to another place. Then drag it by an empty part. → The other lanes make room. The order in **In-game**
-   follows.
+3. Drag a lane by its name to a place above another lane. Then drag it by an empty part. → The other lanes make room. In **In-game**
+   its shortcut now comes right before that of the lane below it. The other shortcuts keep their order.
 4. Drag a lane and press **Esc**. → It goes back.
 5. Press **+ Add a lane** at the heading **Music**, write `Timeout` and press **Add lane**. → A new lane, and a new shortcut in **In-game**.
 6. Double-click its name, change it and press **Enter**. → The new name shows in **In-game** too.
@@ -503,8 +503,8 @@ Needs: the standard game.
 1. In **Game type**, double-click **Penalty**. → A dialog, **Edit lane**. Change its name, colour and icon, and press **Esc**. → Nothing has
    changed. Do it again and press **Save**. → **In-game** has all three. There is no song search on this page. In **Set list**, right-click
    a lane. → A menu with **Edit lane…**, **Rename** and **Remove lane…**. The first opens the same dialog.
-2. Drag a shortcut to another place by its dots. Switch off **Shown** for **Intermission**. → **In-game** has the new order, and
-   Intermission is not there. Its songs are kept.
+2. Drag a shortcut to a place above another by its dots. Switch off **Shown** for **Intermission**. → In **In-game** the one you moved
+   comes right before the one below it, and Intermission is not there. Its songs are kept.
 3. Press **+ Add shortcut** at the heading **Music**, give it a name, choose **2 s** under **Fade to its next song**, and press **Add
    lane**. In **Set list**, drag two songs to it and switch on the first switch under its name (plays on by itself). → It plays both songs
    after each other, and one fades into the other. Open its dialog, choose **Next at full at once** and save. Play it again. → The second
@@ -516,7 +516,7 @@ Needs: the standard game.
 
 ### A21. Load a game type
 
-Covers: DC-42, RP-64, RP-69
+Covers: DC-42, DC-133, RP-64, RP-69
 Needs: A20.
 
 1. In **Game type**, press **Load…**. → F10 poolspel, Normal match, Standard and UAT type.
@@ -526,7 +526,7 @@ Needs: A20.
 4. Play a song, press **Load…** and choose **UAT type**. → "Stop the music first". Stop it.
 5. Load **F10 poolspel**. → **Game type** lists what covers what, the top one first: Medals, Start/stop signal, Team change, Match music
    and Warm-up. **In-game** has the order of the day: Warm-up first, then Match music, Team change, Start/stop signal and Medals. The
-   missing songs are marked.
+   missing songs are marked. **F1** is on Warm-up.
 6. Load **UAT type**. → Your shortcuts, order, hidden shortcut and songs are back.
 
 ### A22. Equally loud songs
