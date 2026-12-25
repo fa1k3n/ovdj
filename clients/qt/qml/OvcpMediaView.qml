@@ -58,7 +58,8 @@ Item {
         settled = false; opened = false
         if (previewing) OvcpViews.stopPreview(ear.addr)
         OvcpViews.abClear()
-        heard = ""; watch = ""; line = -1; wheeled = false
+        heard = ""; watch = ""; line = -1; wheeled = false; comparing = false
+        list.rest()
     }
     onPickedChanged: { if (opened && picked) OvcpViews.mediaSong = picked; line = -1; wheeled = false; if (ear && ear.preview && ear.preview !== picked && heard) OvcpViews.stopPreview(heard) }
     Component.onDestruction: if (here) leave()

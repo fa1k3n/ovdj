@@ -142,7 +142,7 @@ Item {
     function leave() {
         if (lifted) lifted.grip.letGo()
         letGo(); naming = ""; armNewGame = false
-        deck.rest(); going.close(); setup.close(); menu.close(); handing.close()
+        deck.rest(); going.close(); setup.close(); menu.close(); handing.close(); songList.rest()
     }
     // not while something is in the hand, or a question is over the page
     readonly property bool free: here && !held && !lifted && !setup.visible && !going.visible && (!line.item || (!line.item.held && !line.item.lifted && !line.item.edging))
@@ -602,6 +602,7 @@ Item {
         width: Math.max(260, Math.min(320, parent.width * .24))
         radius: 12; color: OvcpLook.panel; border.width: 1; border.color: OvcpLook.line
         SongList {
+            id: songList
             name: "plan"
             anchors.fill: parent; anchors.margins: 12
             sounding: { const out = []; for (const l of OvcpViews.lanes) if (l.sounds) for (const m of l.mixes) for (const s of m.songs) if (s.st === "p") out.push(s.clip); return out }

@@ -36,6 +36,8 @@ Item {
         if (same) grid.contentY = Math.max(0, Math.min(y, grid.contentHeight - grid.height))
     }
     onSongsChanged: fill()
+    /// Its page is left (#416): nothing is searched for, and it is at its top, when it is opened again.
+    function rest() { search.text = ""; open.shown = false; menu.close(); grid.positionViewAtBeginning() }
     Component.onCompleted: fill()
 
     Field {
