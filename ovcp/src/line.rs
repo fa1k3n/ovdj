@@ -641,6 +641,8 @@ pub enum Command {
     Cls(Option<String>),
     /// `MEDIA LIST` (#134): every file as `CINF` gives it, a line each.
     MediaList,
+    /// `MEDIA BEATS clip` (#406): where the file's beats are, ms from its beginning.
+    MediaBeats(String),
     /// `MEDIA EXPORT venue` (#177): the songs the server holds, as a file to plan from somewhere else.
     MediaExport(String),
     /// `VENUE …` (#178): the venues whose songs are planned with here.
@@ -777,6 +779,7 @@ impl Command {
                 | Command::Info(_)
                 | Command::Cls(_)
                 | Command::MediaList
+                | Command::MediaBeats(_)
                 | Command::MediaExport(_)
                 | Command::Cinf(_)
                 | Command::Waveform(..)
@@ -1311,6 +1314,7 @@ fn command(name: &str, p: &[String]) -> Result<Command, Refusal> {
                     Some("") => return Err(Refusal::Bad),
                     Some(venue) => Command::MediaExport(venue.to_string()),
                 },
+                Some(w) if w.eq_ignore_ascii_case("BEATS") => Command::MediaBeats(p.get(1).ok_or(Refusal::Missing)?.clone()),
                 Some(w) if w.eq_ignore_ascii_case("LIST") && p.len() == 1 => Command::MediaList,
                 Some(_) => return Err(Refusal::Bad),
                 None => return Err(Refusal::Missing),
@@ -2092,6 +2096,7 @@ mod tests {
             "INFO",
             "CLS",
             "MEDIA LIST",
+            "MEDIA BEATS goals/a",
             "MEDIA EXPORT Rink",
             "VENUE LIST",
             "MIXER 1 DUCK",

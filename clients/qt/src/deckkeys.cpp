@@ -12,8 +12,30 @@
 namespace Deck {
 
 QJsonObject Face::json() const {
-    return {{"label", label}, {"sub", sub}, {"big", big}, {"icon", icon}, {"color", color},
-            {"lit", lit}, {"gray", gray}, {"press", press}};
+    QJsonObject o{{"label", label}, {"sub", sub}, {"big", big}, {"icon", icon}, {"color", color},
+                  {"lit", lit}, {"gray", gray}, {"press", press}};
+    if (meter())
+        o["meter"] = fill;
+    return o;
+}
+
+QList<int> freeRows(const QList<Face> &faces, int cols) {
+    QList<int> out;
+    for (int r = 0; cols > 0 && (r + 1) * cols <= faces.size(); ++r)
+        if (std::all_of(faces.begin() + r * cols, faces.begin() + (r + 1) * cols, [](const Face &f) { return f.blank() && f.sub.isEmpty(); }))
+            out << r + 1;
+    return out;
+}
+
+Face meterFace(int col, int cols, double peak, double top) {
+    Face f;
+    const double wide = -MeterLow / cols;
+    f.from = MeterLow + col * wide;
+    f.to = f.from + wide;
+    f.fill = qBound(0, qRound((peak - f.from) / wide * MeterSteps), MeterSteps);
+    if (top > MeterLow && top > f.from && (top <= f.to || col == cols - 1))
+        f.peak = qBound(1, qRound((top - f.from) / wide * MeterSteps), MeterSteps);
+    return f;
 }
 
 std::optional<QString> color(const QString &s) {

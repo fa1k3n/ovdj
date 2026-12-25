@@ -415,6 +415,26 @@ QImage image(const Face &face, const QString &skinName) {
     const Pen pen(skinName);
     auto c = [&](const QString &t) { return skinColor(skinName, t); };
     img.fill(c("bg"));
+    if (face.meter()) {
+        // a piece of the level meter (#406): it runs on from key to key, green, yellow, red
+        QPainter p(&img);
+        const auto x = [&](double db) { return Size * (std::clamp(db, face.from, face.to) - face.from) / (face.to - face.from); };
+        const double full = Size * face.fill / double(MeterSteps);
+        const struct { double from, to; const char *is; } zones[] = {{MeterLow, MeterYellow, "ok"}, {MeterYellow, MeterRed, "warn"}, {MeterRed, 0, "danger"}};
+        for (const auto &z : zones) {
+            const double a = x(z.from), b = x(z.to);
+            if (b <= a)
+                continue;
+            QColor col = c(z.is);
+            if (full > a)
+                p.fillRect(QRectF(a, 30, std::min(full, b) - a, 36), col);
+            if (const double at = Size * face.peak / double(MeterSteps); face.peak > 0 && at > a && at <= b)
+                p.fillRect(QRectF(at - 4, 24, 4, 48), col);
+            col.setAlphaF(.16);
+            p.fillRect(QRectF(a, 30, b - a, 36), col);
+        }
+        return img;
+    }
     if (face.blank())
         return img;
     QPainter p(&img);
@@ -482,6 +502,19 @@ QImage image(const Face &face, const QString &skinName) {
         for (int i = 0; i < lines.size(); ++i)
             pen.text(p, lines[i], 48, top + i * label * 1.2, label, w, ink);
         pen.text(p, face.sub, 48, 84, small, 400, sub);
+    }
+    if (face.beat || face.burst) {
+        p.setBrush(Qt::NoBrush);
+        const auto ring = [&](double in, double thick, double alpha) {
+            QColor col = face.lit ? ink : color;
+            col.setAlphaF(alpha);
+            p.setPen(QPen(col, thick));
+            p.drawRoundedRect(QRectF(in, in, Size - 2 * in, Size - 2 * in), std::max(r, 1.0), std::max(r, 1.0));
+        };
+        if (face.burst) // from the middle out, and gone
+            ring(36 - 3.2 * face.burst, 6 - .4 * face.burst, 1 - .09 * face.burst);
+        else
+            ring(5, 5, .14 * face.beat);
     }
     return img;
 }

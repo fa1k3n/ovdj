@@ -2129,7 +2129,7 @@ impl Hub {
         out
     }
 
-    /// Where a file's beats are is measured (#220). No screen needs to know.
+    /// Where a file's beats are is measured (#220). No screen is told; one that wants to know asks (`MEDIA BEATS`).
     pub fn beats(&mut self, clip: &str, beats: Arc<Grid>) {
         if let Some(i) = self.core.media.get_mut(clip) {
             i.beats = Some(beats);
@@ -2325,6 +2325,9 @@ mod tests {
         assert!(told(hub.tempo("goals/a", 142, 0)));
         assert!(!told(hub.tempo("goals/a", 142, 0)), "no news");
         assert!(!told(hub.tempo("goals/gone", 142, 0)));
+        hub.beats("goals/a", Arc::new(Grid { beats: vec![120, 620, 1121], every: 4, first: 0 }));
+        assert_eq!(lines(&hub.line(id, "MEDIA BEATS goals/a", 0)), ["201 MEDIA OK", r#"{"clip":"goals/a","beats":[120,620,1121]}"#]);
+        assert!(lines(&hub.line(id, "MEDIA BEATS goals/none", 0))[0].starts_with("404 MEDIA"));
         let out = hub.line(id, "MEDIA LIST", 0);
         assert_eq!(
             lines(&out),

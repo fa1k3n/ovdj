@@ -5,6 +5,7 @@
 #include "deckrender.h"
 #include "ovcpclient.h"
 #include "ovcpgame.h"
+#include "pulse.h"
 #include "ovcprules.h"
 #include "settings.h"
 
@@ -37,6 +38,9 @@ StreamDeck::StreamDeck(OvcpClient *ovcp, OvcpGame *game, Settings *settings, QOb
         emit gridChanged();
         draw();
     });
+    connect(m_settings, &Settings::deckMeterChanged, this, &StreamDeck::followLevel);
+    connect(m_ovcp, &OvcpClient::loudness, this, [this](int channel, double, double peak) { hear(channel, peak); });
+    connect(this, &StreamDeck::gridChanged, this, &StreamDeck::meterRowsChanged);
     connect(m_settings, &Settings::deckBrightnessChanged, this, [this] {
         if (m_device)
             m_device->setBrightness(m_settings->deckBrightness());
@@ -44,6 +48,48 @@ StreamDeck::StreamDeck(OvcpClient *ovcp, OvcpGame *game, Settings *settings, QOb
 }
 
 StreamDeck::~StreamDeck() { stop(); }
+
+void StreamDeck::setPulse(Pulse *pulse) {
+    m_pulse = pulse;
+    connect(pulse, &Pulse::moved, this, &StreamDeck::draw);
+}
+
+// ---- the level meter (#406) ----
+
+void StreamDeck::followLevel() {
+    if (m_device && m_settings->deckMeter() > 0)
+        m_ovcp->listen();
+    draw();
+}
+
+void StreamDeck::hear(int channel, double peak) {
+    if (!m_device || m_settings->deckMeter() <= 0 || channel != m_game->music())
+        return;
+    m_peak = std::isnan(peak) ? Deck::MeterLow : std::max(Deck::MeterLow, peak);
+    m_heard.start();
+    draw();
+}
+
+void StreamDeck::settle() {
+    const double s = m_settled.isValid() ? m_settled.restart() / 1000.0 : (m_settled.start(), 0.0);
+    if (!m_heard.isValid() || m_heard.elapsed() > QuietMs || !ovcpConnected())
+        m_peak = Deck::MeterLow;
+    m_level = std::max({Deck::MeterLow, m_peak, m_level - MeterFall * s});
+    if (m_level >= m_top) {
+        m_top = m_level;
+        m_topAt.start();
+    } else if (!m_topAt.isValid() || m_topAt.elapsed() > PeakHoldMs) {
+        m_top = std::max(m_level, m_top - MeterFall / 4 * s);
+    }
+}
+
+QVariantList StreamDeck::meterRows() const {
+    QVariantList out;
+    if (Deck::model(model()).px)
+        for (int r = 1; r <= std::min(rows(), Deck::model(model()).rows); ++r)
+            out << QVariantMap{{"row", r}, {"free", m_free.contains(r)}};
+    return out;
+}
 
 DeckDevice *StreamDeck::defaultDevice() {
     if (qEnvironmentVariable("OVDJ_DECK_DEVICE") == "fake")
@@ -84,7 +130,7 @@ void StreamDeck::setEnabled(bool on) {
     m_gone.invalidate();
     if (deckConnected())
         greet();
-    draw();
+    followLevel();
     m_ticker.start();
     emit changed();
     emit gridChanged();
@@ -315,6 +361,26 @@ void StreamDeck::draw() {
     }
     const Deck::State st = state();
     QList<Deck::Face> grid = Deck::faces(view(st));
+    if (const QList<int> free = Deck::freeRows(grid, cols()); free != m_free) {
+        m_free = free;
+        emit meterRowsChanged();
+    }
+    if (m_pulse && m_pulse->moving()) {
+        const QStringList pads = Deck::pads(st, this->grid());
+        for (int i = 0; i < grid.size(); ++i)
+            if (!pads.value(i).isEmpty()) {
+                const double burst = m_pulse->burst(pads[i]);
+                grid[i].beat = qRound(4 * m_pulse->at(pads[i]));
+                grid[i].burst = burst < 0 ? 0 : qBound(1, qRound(burst * 10), 10);
+            }
+    }
+    // a row with keys in use keeps them: the meter waits until it is free
+    if (const int row = m_settings->deckMeter(); m_free.contains(row)) {
+        settle();
+        const int wide = std::min(cols(), Deck::model(model()).cols);
+        for (int c = 0; c < wide; ++c)
+            grid[(row - 1) * cols() + c] = Deck::meterFace(c, wide, m_level, m_top);
+    }
     m_failed.removeIf([](const auto &f) { return f.value().since.elapsed() >= ErrorMs; });
     for (const auto &[key, failed] : m_failed.asKeyValueRange())
         if (key < grid.size()) {

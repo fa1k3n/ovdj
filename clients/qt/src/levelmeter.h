@@ -20,6 +20,8 @@ class LevelMeter : public QQuickPaintedItem {
     Q_PROPERTY(QList<int> channels READ channels WRITE setChannels NOTIFY channelChanged)
     /// Upright, as on a mixing desk, without the number.
     Q_PROPERTY(bool bar MEMBER m_bar NOTIFY lightChanged)
+    /// It glides from level to level (#406): up at once, down softly.
+    Q_PROPERTY(bool glides MEMBER m_glides NOTIFY lightChanged)
     Q_PROPERTY(bool light MEMBER m_light NOTIFY lightChanged)
     /// The level set in Setup, LUFS; 0: none. Said under the number.
     Q_PROPERTY(int target MEMBER m_target NOTIFY targetChanged)
@@ -32,7 +34,7 @@ public:
     /// The ring's range, dBFS, and where its colours change.
     static constexpr double Low = -48, Yellow = -18, Red = -6;
     static constexpr int HoldMs = 1500, Every = 40;
-    static constexpr double FallPerSec = 8;
+    static constexpr double FallPerSec = 8, SmoothPerSec = 60;
 
     explicit LevelMeter(QQuickItem *parent = nullptr);
     QObject *source() const;
@@ -44,6 +46,8 @@ public:
     double peak() const { return m_peak; }
     /// The highest recent peak, dBFS; at or under Low: none.
     double top() const { return m_top; }
+    /// The level as it is drawn, dBFS: the peak, or on its way down to it.
+    double drawn() const { return m_glides ? std::max(m_peak, m_drawn) : m_peak; }
     void paint(QPainter *p) override;
 
     /// A channel's level came at `now` ms: LUFS and dBFS, NaN for none.
@@ -66,6 +70,8 @@ private:
     QHash<int, std::pair<double, double>> m_each; // LUFS and dBFS of each of them
     bool m_bar = false;
     bool m_light = false;
+    bool m_glides = false;
+    double m_drawn = Low;
     int m_target = 0;
     double m_lufs = qQNaN();
     double m_peak = Low;

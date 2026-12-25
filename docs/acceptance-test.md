@@ -1070,6 +1070,20 @@ on OVR that starts within three hours.
 8. Take the start away, so that the field is empty, and follow a game on OVR. Press **Break music**. → The countdown is to the start in OVR.
    Turn the automation off. → The banner goes away, and the music plays on.
 
+### A52. What moves with the music
+
+Covers: DC-145, DC-146, DC-147, RP-180
+Needs: the standard game; on **Home goal** a song with a clear beat from **Media** (not Spotify).
+
+1. Press **Home goal**. → One ring grows out of the shortcut and is gone in half a second.
+2. Look at the shortcut and the round meter. → Their edge and size move softly **on the beat you hear**, also after two minutes. It is
+   calm, and never flashes. If it is early or late, write down by how much.
+3. Pause and resume. → It stands still, and goes on, with no new ring.
+4. Play a Spotify song, or speech. → Nothing moves.
+5. In **Setup › Look**, turn **Move to the beat** off. → It stands still. The ring at a goal still comes. Turn it on.
+6. Open **Mixer**, and on a phone move a fader. → The knob here glides after it. The meters go up fast and come down softly.
+7. Turn off animations in the computer's own settings, and press **Home goal**. → No ring, no beat. Turn them on.
+
 ### A53. Alerts
 
 Covers: DC-144, DC-148, DC-149, RP-181, RP-182, RP-183, RP-184, RW-42
@@ -1287,6 +1301,18 @@ Needs: B1.
 4. Pull the deck out and put it straight back. → The keys come back with no greeting.
 5. Stop the box and start it. → No greeting.
 6. Switch off **Greet when connected**, pull the deck out, count to ten and plug it in. → The keys are there with no greeting. Switch it on.
+
+### B14. The deck moves with the music **[HW]**
+
+Covers: SD-33
+Needs: B1, A52, and a row on the deck that nothing uses, such as the bottom one.
+
+1. In **Setup › Stream Deck**, at **Level meter**, choose the free row. → The rows in use cannot be chosen.
+2. Press a goal on the deck. → Its key gives one ring, then its edge moves on the beat. The meter goes from green towards red with the music.
+3. Press other keys while it moves, fast. → Every press works at once.
+4. Press **Stop music**. → The meter falls softly and is dark.
+5. In the grid, put a shortcut on the row of the meter. → The keys of that row are back, and the setup says that the meter waits. Take it away.
+   → The meter is back. Choose **Off**.
 
 ### B15. The Alerts key **[HW]**
 
@@ -2053,6 +2079,7 @@ Write **OK**, **Fail** or **Skipped**, and a few words.
 | A49 | A goal song for each player | laptop; a game on OVR for steps 7 and 8 | |
 | A50 | The sponsor report | laptop | |
 | A51 | The countdown to the start | laptop; a game on OVR for step 8 | |
+| A52 | What moves with the music | laptop; a phone for step 6 | |
 | A53 | Alerts | laptop, phone, headphones; a game on OVR for step 8 | |
 | B1 | Plug it in, pull it out | laptop, deck [HW] | |
 | B2 | Play from the deck | laptop, deck [HW] | |
@@ -2067,6 +2094,7 @@ Write **OK**, **Fail** or **Skipped**, and a few words.
 | B11 | A DJ controller | laptop, a DJ controller, headphones [HW] | |
 | B12 | A Contour ShuttlePRO v2 | laptop, ShuttlePRO, headphones [HW] | |
 | B13 | The deck's greeting | laptop, Stream Deck [HW] | |
+| B14 | The deck moves with the music | laptop, Stream Deck [HW] | |
 | B15 | The Alerts key | laptop, Stream Deck [HW] | |
 | C1 | Open it and pair | laptop, phone or tablet [HW] | |
 | C2 | A screen that can only look | laptop, phone or tablet [HW] | |
