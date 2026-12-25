@@ -2393,16 +2393,16 @@
         <translation>Inte sparad än</translation>
     </message>
     <message>
-        <source>Changes since it was last saved. The server keeps them anyway, until you load another session.</source>
-        <translation>Ändrad sedan den sparades. Servern har kvar ändringarna ändå, tills du laddar en annan session.</translation>
-    </message>
-    <message>
         <source>Saved: no changes since.</source>
         <translation>Sparad: inget ändrat sedan dess.</translation>
     </message>
     <message>
         <source>Give it a name to keep it.</source>
         <translation>Ge den ett namn för att spara den.</translation>
+    </message>
+    <message>
+        <source>Unsaved changes. The server keeps them until you load another session.</source>
+        <translation>Osparade ändringar. Servern har dem kvar tills du laddar en annan session.</translation>
     </message>
     <message>
         <source>Save</source>

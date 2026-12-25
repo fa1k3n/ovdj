@@ -49,8 +49,8 @@ Item {
             Txt { objectName: "session-current"; width: parent.width; text: v.cur.name || qsTr("Not saved yet"); px: 26; font.weight: Font.ExtraBold; color: Rink.strong }
             Txt { objectName: "session-status"; width: parent.width; wrapMode: Text.WordWrap; elide: Text.ElideNone; px: 13
                   color: v.cur.modified ? Rink.warn : Rink.mute
-                  text: v.cur.modified ? qsTr("Changes since it was last saved. The server keeps them anyway, until you load another session.")
-                                       : v.cur.name ? qsTr("Saved: no changes since.") : qsTr("Give it a name to keep it.") }
+                  text: !v.cur.name ? qsTr("Give it a name to keep it.")
+                      : v.cur.modified ? qsTr("Unsaved changes. The server keeps them until you load another session.") : qsTr("Saved: no changes since.") }
             Btn { objectName: "btn-save"; kind: "acc"; text: qsTr("Save"); enabled: !!v.cur.name; onClicked: OvcpViews.sessionSave("", false) }
             Txt { text: qsTr("Save as"); u: true; px: 11; color: Rink.mute; topPadding: 6 }
             Row { width: parent.width; spacing: 8
