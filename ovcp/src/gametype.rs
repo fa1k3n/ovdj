@@ -698,6 +698,9 @@ impl GameType {
     /// Its songs by the names their files have now (#383).
     pub fn follow(mut self, core: &Core) -> GameType {
         self.lanes.iter_mut().flat_map(|l| &mut l.clips).for_each(|(c, _)| c.follow(core));
+        self.automation.iter_mut().for_each(|a| {
+            a.follow(|c| core.renamed(c));
+        });
         self.songs = self.songs.into_iter().map(|(c, s)| (core.renamed(&c).cloned().unwrap_or(c), s)).collect();
         self
     }

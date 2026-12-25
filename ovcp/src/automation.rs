@@ -95,9 +95,21 @@ impl Saved {
     /// From a file, which may have anything in it.
     pub fn read(v: &Value) -> Option<Saved> {
         let s: Saved = serde_json::from_value(v.clone()).ok()?;
-        let flat = |v: &Value| !v.is_object() && !v.is_array() && v.as_str().is_none_or(|s| s.chars().count() <= 500);
+        let flat = |v: &Value| !v.is_object() && !v.is_array() && v.as_str().is_none_or(|s| s.chars().count() <= 500) || players(v).is_some();
         let known = v.as_object()?.keys().all(|k| ["script", "name", "on", "params"].contains(&k.as_str()));
         (known && good_id(&s.script) && s.name.as_deref().is_none_or(good_name) && s.params.len() <= 50 && s.params.values().all(flat)).then_some(s)
+    }
+
+    /// The songs of its players by the names their files have now (#383), as `now` tells them. False: nothing is new.
+    pub(crate) fn follow<'a>(&mut self, now: impl Fn(&str) -> Option<&'a String>) -> bool {
+        let mut any = false;
+        for p in self.params.values_mut().filter(|v| players(v).is_some()).flat_map(|v| v.as_array_mut().expect("a list")) {
+            if let Some(clip) = p["clip"].as_str().and_then(&now) {
+                p["clip"] = clip.as_str().into();
+                any = true;
+            }
+        }
+        any
     }
 
     /// Lane `from` is lane `to` now.
@@ -111,6 +123,19 @@ impl Saved {
         }
         any
     }
+}
+
+/// A team's players and their songs (#402), `[{"number":17,"clip":"goals/x"}]`: each number (0 to 99) once. Their names are never
+/// saved (RP-50), so a list with anything more of a player in it is refused.
+fn players(v: &Value) -> Option<BTreeMap<u64, &str>> {
+    fn one(p: &Value) -> Option<(u64, &str)> {
+        let only = p.as_object()?.len() == 2;
+        let (number, clip) = (p["number"].as_u64()?, p["clip"].as_str()?);
+        (only && number < 100 && !clip.is_empty() && clip.chars().count() <= 500).then_some((number, clip))
+    }
+    let list = v.as_array()?;
+    let all: BTreeMap<u64, &str> = list.iter().map(one).collect::<Option<_>>()?;
+    (all.len() == list.len()).then_some(all)
 }
 
 /// A script's ID, its file's name: 1 to 60 letters, digits, `-`, `_`, `.` or spaces.
@@ -146,6 +171,8 @@ enum Kind {
     Toggle,
     /// A time of the day, `18:45`.
     Time,
+    /// Players of a team, each with a song ([`players`]).
+    Players,
 }
 
 impl Param {
@@ -157,6 +184,7 @@ impl Param {
             Kind::Text => v.as_str().is_some_and(|s| s.chars().count() <= 500),
             Kind::Toggle => v.is_boolean(),
             Kind::Time => v.as_str().is_some_and(time_of_day),
+            Kind::Players => players(v).is_some(),
         }
     }
 }
@@ -330,7 +358,8 @@ fn about(id: &str, text: &str) -> Result<About, String> {
 
 fn param(key: &str, p: &Value) -> Result<Param, String> {
     let o = p.as_object().ok_or("not a table")?;
-    if let Some(k) = o.keys().find(|k| !["type", "label", "default", "of", "labels", "min", "max", "when", "order", "optional"].contains(&k.as_str()))
+    if let Some(k) =
+        o.keys().find(|k| !["type", "label", "default", "of", "labels", "min", "max", "when", "order", "optional", "side"].contains(&k.as_str()))
     {
         return Err(format!("{k} is not known"));
     }
@@ -342,6 +371,11 @@ fn param(key: &str, p: &Value) -> Result<Param, String> {
         "text" => Kind::Text,
         "toggle" => Kind::Toggle,
         "time" => Kind::Time,
+        "players" => {
+            // whose line-up has their names
+            json["side"] = o.get("side").and_then(Value::as_str).filter(|s| ["home", "away"].contains(s)).ok_or("side is home or away")?.into();
+            Kind::Players
+        }
         "seconds" | "number" => {
             let (min, max) = if kind == "seconds" { (0.0, 60.0) } else { (-1e6, 1e6) };
             let (min, max) = (number("min", min)?, number("max", max)?);
@@ -362,7 +396,7 @@ fn param(key: &str, p: &Value) -> Result<Param, String> {
             json["of"] = list.into();
             Kind::Choice(of)
         }
-        _ => return Err("type is lane, choice, seconds, number, text, toggle or time".into()),
+        _ => return Err("type is lane, choice, seconds, number, text, toggle, time or players".into()),
     };
     if let Some(l) = o.get("label") {
         json["label"] = words(Some(l), 60).ok_or("label is not a text")?;
@@ -647,6 +681,9 @@ impl Calls<'_> {
                 if let Some(c) = option(1, "clip") {
                     let c = c.as_string().map(|s| s.to_string_lossy()).ok_or(wrong("ovdj.play: clip is a song's name"))?;
                     l = format!("{l} {}", quote(&c));
+                }
+                if option(1, "once").is_some_and(|v| v.as_boolean() != Some(false)) {
+                    l += " ONCE";
                 }
                 for (key, word) in [("from", "SEEK"), ("mix", "MIX")] {
                     if let Some(s) = option(1, key) {
@@ -1013,6 +1050,15 @@ impl Automation {
         }
     }
 
+    /// Files have other names now: the instances with their songs have them too.
+    pub fn renamed(&mut self, renames: &[(String, String)], host: &mut dyn Host, now: u64, at: &str) {
+        for i in 0..self.list.len() {
+            if self.list[i].is.follow(|c| renames.iter().find(|(old, _)| old == c).map(|(_, new)| new)) {
+                self.start(i, host, now, at);
+            }
+        }
+    }
+
     /// Every instance, as the screens get them.
     pub fn json(&self) -> Value {
         let mut all: Vec<Value> = self.list.iter().map(Instance::json).collect();
@@ -1285,6 +1331,7 @@ mod tests {
         let (mut a, mut f) = with(
             r#"ovdj.on("pressed", function(e)
                 ovdj.play(e.lane)
+                ovdj.play("1-60", {clip = "goals/a", once = true})
                 ovdj.play("1-20", {clip = "pause/a song", from = 1.5, mix = 2})
                 ovdj.stop("1-20")
                 ovdj.fade("1-20", 3)
@@ -1306,6 +1353,7 @@ mod tests {
             f.0,
             [
                 "PLAY 1-60",
+                "PLAY 1-60 goals/a ONCE",
                 "PLAY 1-20 \"pause/a song\" SEEK 1500 MIX 2000",
                 "STOP 1-20",
                 "STOP 1-20 MIX 3000",
@@ -1324,6 +1372,27 @@ mod tests {
         );
         let last: Vec<Value> = a.log(2).map(|e| json!([e.0["kind"], e.0["text"]])).collect();
         assert_eq!(last, [json!(["refused", "401 STOP ERROR"]), json!(["said", "false 401 STOP ERROR 2.5"])]);
+    }
+
+    /// Requirements: RP-174, RP-50.
+    #[test]
+    fn a_list_of_players_has_numbers_and_songs_and_no_names() {
+        let ok = |v: Value| Saved::read(&json!({"script": "goal-song", "params": {"home_players": v}})).is_some();
+        assert!(ok(json!([])));
+        assert!(ok(json!([{"number": 17, "clip": "goals/a"}, {"number": 0, "clip": "goals/a"}])));
+        for bad in [
+            json!([{"number": 17, "clip": "goals/a", "name": "Anna"}]),
+            json!([{"number": 17, "clip": "goals/a"}, {"number": 17, "clip": "goals/b"}]),
+            json!([{"number": 100, "clip": "goals/a"}]),
+            json!([{"number": 17, "clip": ""}]),
+            json!([{"number": 17}]),
+            json!([17]),
+            json!({"number": 17, "clip": "goals/a"}),
+        ] {
+            assert!(!ok(bad.clone()), "{bad}");
+        }
+        let side = |s: &str| param("p", &json!({"type": "players", "side": s})).is_ok();
+        assert!(side("home") && side("away") && !side("both"));
     }
 
     /// Requirements: RP-160.
@@ -1479,7 +1548,7 @@ mod tests {
             ("return {run = function() end}", "it has no name (1 to 60 characters)"),
             (
                 "return {name = \"x\", run = function() end, params = {a = {type = \"colour\"}}}",
-                "params.a: type is lane, choice, seconds, number, text, toggle or time",
+                "params.a: type is lane, choice, seconds, number, text, toggle, time or players",
             ),
             (
                 "return {name = \"x\", run = function() end, params = {a = {type = \"seconds\", default = \"4\"}}}",

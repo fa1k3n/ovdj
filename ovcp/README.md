@@ -714,6 +714,7 @@ the cue, entries 2, 3, … wait behind it in order. Playback commands take one l
 | `STOP ch-layer [MIX ms [shape]]` | On a lane set to `HOLD` the song is paused (below); else `202`: the song ends (`END … STOPPED`, with `"fade":ms` while it is heard yet, as every `END` of a song that fades out) and goes to Played. The cue stays, so the next press plays the next song, never the same one again. STOP never starts the next song, even on an AUTO lane. A covered lane that is stopped stays gone; a lane below comes back only when nothing else sounds. (#280) When nothing plays in the arena after it, everything that still fades out, on any lane, is silent within the same `MIX` (0 without it: at once), unless its own fade ends sooner; the `STOP` of a lane that is not on the first channel (a sound effect) does that only without a fade. When that is sooner than an `END` said, `101 HUSH {"fade":ms}` on `STATE`: everything that ended is silent in so long |
 | `PLAY ch-layer` | Plays the cue; the next waiting song becomes the cue (`LOADBG`, `WAITING`). With nothing after it the cue is simply gone, as a background is in CasparCG once it plays |
 | `PLAY ch-layer clip` | Plays that song now and leaves the cue alone |
+| `PLAY ch-layer clip ONCE [SEEK ms] [MIX ms]` | (#402) Plays the song as any other, from its own in point to its own out point (`POINTS`), or from `SEEK`, and leaves the lane as it was: it does not go to Played, LOOP does not take it up, and the lane's `START` and `ENDPOINT` for it neither count nor change. `"once": true` in `PLAY` and the lane's foreground |
 | `PLAY ch-layer clip [SEEK ms] [MIX ms] PREVIEW` | (#77) With `SEEK` it plays from there this once: the start point stays (#94). Plays the song now as `PLAY ch-layer clip` does (its start and end point on the lane, the lane's volume, covering as usual), but it leaves the lane as it was: it does not go to Played when it ends (any end), the cue and what waits stay, LOOP does not count it and an AUTO lane does not go on after it. A restart, a session and `GAMETYPE GET` leave it out. `PLAY` and the lane's `foreground` show `"preview": true`. For trying a song or its start and end point before the game (the desktop app's Tracks). `PLAY ch-layer PREVIEW` without `PLAN n` is `403` |
 | `PLAY ch-layer PREVIEW PLAN n [SEEK ms] [MIX ms]` | (#98) The n-th song of the lane's plan and the `AUTO` ones after it, as a press would play them: their parts, cuts, crossfades, pauses and fade-outs. On an AUTO lane all of the plan follows over the lane's MIX, and with LOOP it comes round (#227); where a hand-over is set (THEN) it ends after the mix, as the other lane is not tried (#220). The lane is left as it was, as after the preview above. `SEEK` is a place in entry n's song, to hear a cut from a few seconds before it. It plays the list as it was at the command; `STOP` ends all of it. `403` for no such entry, and for a `SEEK` outside its part |
 | `PLAY ch-layer THEN ch-layer MIX ms\|BEAT [n]` | `202`. (#335) The lane hands over now, to that lane and in that way, whatever is set. Refused as the next, and `401` without the lane |
@@ -920,15 +921,18 @@ return {
 }
 ```
 
-A parameter's `type` is `lane`, `choice`, `seconds`, `number`, `text`, `toggle` or `time` (`"18:45"`); beside it `label`, `default`,
+A parameter's `type` is `lane`, `choice`, `seconds`, `number`, `text`, `toggle`, `time` (`"18:45"`) or `players`; beside it `label`, `default`,
 `of` and `labels` (choice), `min`, `max`, `optional`, `order`, and `when = {how = "beat"}`: shown only when another has that value.
+`players` (#402) are players of a team, each with a song: `[{"number":17,"clip":"goals/x"}]`, each number (0 to 99) once, with
+`side = "home"` or `"away"`. Nothing else of a player is taken: names are never saved, a screen shows them from `MATCH ROSTER`. The
+songs follow files that are renamed.
 
 | `ovdj` | |
 |---|---|
 | `on(event, fn)` | calls `fn(e)` when it happens |
 | `after(ms, fn)` | calls `fn` once, later |
 | `send("PLAY 1-20")` | any command below; gives `true` and what it answered, or `false` and the refusal |
-| `play(lane, {clip=, from=, mix=})`, `stop(lane)`, `fade(lane, s)`, `pause(lane)`, `resume(lane)` | the same as the commands; seconds |
+| `play(lane, {clip=, from=, mix=, once=})`, `stop(lane)`, `fade(lane, s)`, `pause(lane)`, `resume(lane)` | the same as the commands; seconds |
 | `handover(from, to, "crossfade", s)`, `handover(from, to, "beat", n)` | `PLAY from THEN to …` |
 | `announce(true)` | lowers every bus of the arena, as for an announcement; `false` brings them back |
 | `state()` | `lanes["1-20"]` (`bus`, `state`, `clip`, `title`, `position`, `length`, `left`, `next`), `score`, `period`, `overtime`, `clock`, `left`, `final`, `home`, `away`; seconds |
@@ -941,7 +945,7 @@ A parameter's `type` is `lane`, `choice`, `seconds`, `number`, `text`, `toggle` 
 | `song_end` | `lane`, `clip`, `title` and `why`: `finished`, `stopped`, `covered` (by another lane), `replaced` (by another song in its lane), or a failure |
 | `lane_start`, `lane_stop` | `lane`: it is heard from now on, or no longer |
 | `pressed` | `lane`: a screen or a deck pressed it (`PLAY lane`) |
-| `goal` | `side` (`home`, `away`), `score`. Only from OVR, once each; not those from before the game was followed |
+| `goal` | `side` (`home`, `away`), `score`, and `number`, who scored, when OVR says it with the goal. Only from OVR, once each; not those from before the game was followed |
 | `penalty` | `side`, `team`, `number`, `minutes`; as `goal` |
 | `period_start`, `period_end` | `period`, `overtime`; at the end also `last` (the last of the format, or overtime), `final` (the game is over) and `score`. By OVR or by hand |
 | `clock` | the game clock: `clock`, `left` (s), `period`, `overtime` |
@@ -952,7 +956,7 @@ A parameter's `type` is `lane`, `choice`, `seconds`, `number`, `text`, `toggle` 
 | Script | |
 |---|---|
 | `hand-over` | when a song of `from` ends, `to` takes over: `how` `crossfade` (`length`, s) or `beat` (`beats`) |
-| `goal-song` | a goal from OVR plays the lane `home` or `away`. Not when that lane was played in the last `again` seconds (180): OVR is often later than the DJ |
+| `goal-song` | a goal from OVR plays the lane `home` or `away`; in that lane the song of the player who scored, when `home_players` or `away_players` has one that can be played. Not when that lane was played in the last `again` seconds (180): OVR is often later than the DJ |
 | `period-end` | when a period ends, `to` takes over from what plays on its bus, or starts: `wait`, `length` (s), and `last`: after the last period too |
 
 A script that is a lane's hand-over says which parameters it has for it: `handover = {from = "from", to = "to", how = "how",
