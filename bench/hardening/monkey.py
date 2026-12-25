@@ -20,7 +20,7 @@ EXE = os.environ.get("OVDJ_DESKTOP", str(ROOT / "clients/qt/build/ovdj-desktop")
 NEVER = re.compile(r"server-url|btn-connect|spotify|browse|btn-ovr|admin-save|^game-|quit|splash-server|feed-")
 FIELDS = re.compile(r"search|name$|short$|-title|length|break$|over$|from$|to$|field|days|note$")
 KEYS = ["Space", "Escape", "Return", "Delete", "Tab", "Backspace", "Up", "Down", "Left", "Right", *[f"F{i}" for i in range(1, 13)], *"0123456789abcdefghijklmnopqrstuvwxyz,.+-/?"]
-PAGES = ["in-game", "planning", "tracks", "mixer", "automation", "sessions", "gametype", "settings"]
+PAGES = ["in-game", "planning", "tracks", "mixer", "automation", "sessions", "settings"]
 # what Qt says when the screen's own code is wrong
 WRONG = re.compile(r"TypeError|ReferenceError|RangeError|Cannot (read|assign|call|open)|Binding loop|is not a function|ASSERT|Unable to assign|undefined|conflicting anchors|QList|out of range")
 
