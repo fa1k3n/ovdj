@@ -187,6 +187,8 @@ kept in [bench/latency/results.csv](bench/latency/results.csv) (#274). Each run 
 
 The owner's test, step by step, of everything built so far: [docs/acceptance-test.md](docs/acceptance-test.md).
 
+How the screens are made, and what every mockup and UI change follows: [docs/gui-guide.md](docs/gui-guide.md).
+
 ## Licence
 
 OV DJ is free software under the GNU General Public License, version 3 ([LICENSE](LICENSE)).
