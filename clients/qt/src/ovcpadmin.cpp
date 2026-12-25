@@ -11,6 +11,8 @@
 #include <QSaveFile>
 #include <QUrl>
 
+static QString times(int n) { return n == 1 ? OvcpAdmin::tr("1 time") : OvcpAdmin::tr("%1 times").arg(n); }
+
 OvcpAdmin::OvcpAdmin(OvcpClient *client, QObject *parent) : QObject(parent), m_client(client) {
     connect(client, &OvcpClient::accessChanged, this, [this] {
         if (m_was == on())
@@ -33,6 +35,8 @@ bool OvcpAdmin::closed() const { return m_client->state().value("session").toObj
 void OvcpAdmin::clear() {
     m_games.clear();
     m_screens.clear();
+    m_sponsors.clear();
+    m_sponsorsOf.clear();
     m_saved.clear();
     m_checked.clear();
     m_busy = 0;
@@ -71,6 +75,38 @@ void OvcpAdmin::refresh() {
         }
     });
     screensAgain();
+    askSponsors();
+}
+
+static QString period(int game, const QString &from, const QString &to) {
+    QString s;
+    if (game > 0)
+        s += QString(" GAME %1").arg(game);
+    if (!from.isEmpty())
+        s += " FROM " + from;
+    if (!to.isEmpty())
+        s += " TO " + to;
+    return s;
+}
+
+void OvcpAdmin::sponsorsIn(int game, const QString &from, const QString &to) {
+    m_sponsorsOf = "PLAYLOG SPONSORS" + period(game, from, to);
+    askSponsors();
+}
+
+void OvcpAdmin::askSponsors() {
+    if (!on() || m_sponsorsOf.isEmpty())
+        return;
+    ask(m_sponsorsOf, [this, of = m_sponsorsOf](const OvcpMessage &m) {
+        if (of != m_sponsorsOf)
+            return; // another game was chosen meanwhile
+        m_sponsors.clear();
+        for (const QJsonValue &v : QJsonDocument::fromJson(m.ok() ? m.body.value(0).toUtf8() : QByteArray()).array()) {
+            const QString name = v.toObject().value("sponsor").toString();
+            const int n = v.toObject().value("plays").toInt();
+            m_sponsors << QVariantMap{{"name", name}, {"times", n}, {"text", name + " · " + times(n)}};
+        }
+    });
 }
 
 void OvcpAdmin::screensAgain() {
@@ -88,6 +124,12 @@ void OvcpAdmin::screensAgain() {
     });
 }
 
+QString OvcpAdmin::sponsorFile(const QString &sponsor, const QString &day, const QString &form) {
+    static const QRegularExpression no(R"([\\/:*?"<>|])");
+    const QString name = QString(sponsor).replace(no, "-");
+    return tr("Sponsor report") + (name.isEmpty() ? QString() : " " + name) + (day.isEmpty() ? QString() : " " + day) + (form == "TEXT" ? ".txt" : ".csv");
+}
+
 QString OvcpAdmin::fileName(const QString &day, const QString &form) {
     return tr("Songs played") + (day.isEmpty() ? QString() : " " + day) + (form == "TEXT" ? ".txt" : ".csv");
 }
@@ -99,37 +141,60 @@ bool OvcpAdmin::isDay(const QString &day) {
 
 static QString songs(int n) { return n == 1 ? OvcpAdmin::tr("1 song") : OvcpAdmin::tr("%1 songs").arg(n); }
 
-void OvcpAdmin::save(int game, const QString &from, const QString &to, const QString &form, const QString &file) {
+bool OvcpAdmin::write(const OvcpMessage &m, const QString &file, const QString &none, const std::function<QString(int)> &n) {
     const QUrl url(file);
     const QString path = url.isLocalFile() ? url.toLocalFile() : file;
-    QString line = "PLAYLOG EXPORT";
-    if (game > 0)
-        line += QString(" GAME %1").arg(game);
-    if (!from.isEmpty())
-        line += " FROM " + from;
-    if (!to.isEmpty())
-        line += " TO " + to;
+    const auto bad = [this](const QString &why) {
+        m_saved = {{"text", why}, {"more", QString()}, {"bad", true}};
+        return false;
+    };
+    if (!m.ok())
+        return bad(m.code == 404 ? tr("That game is not in the list any more.") : tr("The server could not read the list."));
+    const QJsonObject r = m.json();
+    const int plays = r.value("plays").toInt();
+    if (!plays)
+        return bad(none);
+    QSaveFile f(path);
+    const QByteArray text = r.value("text").toString().toUtf8();
+    if (!f.open(QIODevice::WriteOnly) || f.write(text) != text.size() || !f.commit())
+        return bad(tr("Could not save it: %1").arg(f.errorString()));
+    m_saved = {{"text", tr("Saved %1: %2").arg(n(plays), path)}, {"more", QString()}, {"bad", false}};
+    return true;
+}
+
+static QString unknownLength(const QJsonObject &r) {
+    const int e = r.value("no_end").toInt();
+    return !e ? QString() : OvcpAdmin::tr("It is not known how long %1 heard: still playing, or the power went.").arg(e == 1 ? OvcpAdmin::tr("1 of them was") : OvcpAdmin::tr("%1 of them were").arg(e));
+}
+
+void OvcpAdmin::saveSponsor(const QString &sponsor, int game, const QString &from, const QString &to, const QString &form, const QString &file) {
     m_saved.clear();
-    ask(line + " AS " + form, [this, path](const OvcpMessage &m) {
-        const auto bad = [this](const QString &why) { m_saved = {{"text", why}, {"more", QString()}, {"bad", true}}; };
-        if (!m.ok())
-            return bad(m.code == 404 ? tr("That game is not in the list any more.") : tr("The server could not read the list."));
+    const QString in = QLocale().language() == QLocale::Swedish ? "SV" : "EN", of = sponsor.isEmpty() ? QString("*") : OvcpLine::quote(sponsor);
+    ask("PLAYLOG EXPORT" + period(game, from, to) + " AS " + form + " SPONSOR " + of + " IN " + in, [this, file](const OvcpMessage &m) {
+        if (!write(m, file, tr("Nothing was played for a sponsor then. Nothing is saved."), times))
+            return;
+        QStringList more{unknownLength(m.json())};
+        if (!m.json().value("ok").toBool())
+            more << tr("The list was changed afterwards, and the report says so. Check it below.");
+        more.removeAll(QString());
+        m_saved["more"] = more.join('\n');
+    });
+}
+
+void OvcpAdmin::save(int game, const QString &from, const QString &to, const QString &form, const QString &file) {
+    m_saved.clear();
+    ask("PLAYLOG EXPORT" + period(game, from, to) + " AS " + form, [this, file](const OvcpMessage &m) {
+        if (!write(m, file, tr("No songs were played then. Nothing is saved."), songs))
+            return;
         const QJsonObject r = m.json();
-        const int n = r.value("plays").toInt();
-        if (!n)
-            return bad(tr("No songs were played then. Nothing is saved."));
-        QSaveFile f(path);
-        const QByteArray text = r.value("text").toString().toUtf8();
-        if (!f.open(QIODevice::WriteOnly) || f.write(text) != text.size() || !f.commit())
-            return bad(tr("Could not save it: %1").arg(f.errorString()));
         QStringList more;
         if (const int c = r.value("no_composer").toInt())
             more << tr("%1 no composer, and STIM asks for it: add it to the files, or by hand in the report.").arg(c == 1 ? tr("1 of them has") : tr("%1 of them have").arg(c));
-        if (const int e = r.value("no_end").toInt())
-            more << tr("It is not known how long %1 heard: still playing, or the power went.").arg(e == 1 ? tr("1 of them was") : tr("%1 of them were").arg(e));
+        if (const QString e = unknownLength(r); !e.isEmpty())
+            more << e;
         if (!r.value("ok").toBool())
             more << tr("The list was changed afterwards, and the report says so. Check it below.");
-        m_saved = {{"text", tr("Saved %1: %2").arg(songs(n), path)}, {"more", more.join('\n')}, {"bad", false}};
+        m_saved["more"] = more.join('\n');
     });
 }
 

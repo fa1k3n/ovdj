@@ -499,6 +499,7 @@ impl PlayLog {
                         "composer": info.and_then(|i| i.composer.clone()),
                         "isrc": info.and_then(|i| i.isrc.clone()),
                         "label": info.and_then(|i| i.label.clone()),
+                        "sponsor": core.sponsors.get(clip),
                         "from": position,
                         "trial": e.body.get("preview"),
                     }) else {
@@ -532,6 +533,10 @@ pub struct Wanted {
     pub from: Option<String>,
     pub to: Option<String>,
     pub form: Form,
+    /// The report to a sponsor (#403): of this one, or of each (`*`).
+    pub sponsor: Option<String>,
+    /// The sponsor report in English; else in Swedish.
+    pub english: bool,
 }
 
 /// `PLAYLOG …`.
@@ -540,6 +545,8 @@ pub enum PlayLogOp {
     Status,
     Games,
     Export(Wanted),
+    /// The sponsors with a play then, and how much.
+    Sponsors(Wanted),
     Verify(Option<String>),
 }
 
@@ -549,6 +556,13 @@ pub fn answer(op: &PlayLogOp, c: &Checked) -> Result<Value, u16> {
         PlayLogOp::Status => Err(500),
         PlayLogOp::Games => Ok(games(c)),
         PlayLogOp::Export(w) => export(w, c),
+        PlayLogOp::Sponsors(w) => {
+            let shown = chosen(&Wanted { sponsor: Some("*".into()), ..w.clone() }, c)?;
+            Ok(by_sponsor(&shown)
+                .into_iter()
+                .map(|(name, s)| json!({"sponsor": name, "plays": s.plays.len(), "heard": s.heard, "no_end": s.no_end}))
+                .collect())
+        }
         PlayLogOp::Verify(hash) => {
             let mut v = json!({"ok": c.faults.is_empty(), "entries": c.entries.len(), "hash": c.last.1, "cut": c.cut,
                 "faults": c.faults.iter().map(|f| json!({"entry": f.n, "what": f.what})).collect::<Vec<_>>()});
@@ -622,20 +636,115 @@ fn teams(e: &Map<String, Value>) -> String {
     }
 }
 
-fn export(w: &Wanted, c: &Checked) -> Result<Value, u16> {
+/// A play, how long it was heard (None: no end), and why it ended.
+type Shown<'a> = (&'a Map<String, Value>, Option<u64>, &'a str);
+
+fn day(e: &Map<String, Value>) -> String {
+    text(e, "time").get(..10).unwrap_or("").to_string()
+}
+
+/// The plays that are asked for. A sponsor's are those the arena was to hear: not a song that was only tried.
+fn chosen<'a>(w: &Wanted, c: &'a Checked) -> Result<Vec<Shown<'a>>, u16> {
     let ends: BTreeMap<u64, &Map<String, Value>> = c.entries.iter().filter(|e| text(e, "kind") == "end").map(|e| (num(e, "play"), e)).collect();
     if w.game.is_some_and(|g| !plays(c).any(|e| num(e, "run") == g)) {
         return Err(404);
     }
-    let day = |e: &Map<String, Value>| text(e, "time").get(..10).unwrap_or("").to_string();
-    let shown: Vec<_> = plays(c)
+    let shown = plays(c)
         .filter(|e| w.game.is_none_or(|g| num(e, "run") == g))
         .filter(|e| w.from.as_ref().is_none_or(|d| day(e) >= *d) && w.to.as_ref().is_none_or(|d| day(e) <= *d))
+        .filter(|e| match (w.sponsor.as_deref(), text(e, "sponsor")) {
+            (None, _) => true,
+            (Some(_), "") => false,
+            (Some(s), of) => (s == "*" || s == of) && !is(e, "trial"),
+        })
         .map(|e| {
             let end = ends.get(&num(e, "n"));
             (e, end.map(|x| num(x, "heard")), end.map_or("", |x| text(x, "reason")))
-        })
-        .collect();
+        });
+    Ok(shown.collect())
+}
+
+/// What was played for a sponsor.
+#[derive(Default)]
+struct Sponsored<'a> {
+    plays: Vec<&'a Shown<'a>>,
+    heard: u64,
+    no_end: usize,
+}
+
+fn by_sponsor<'a>(shown: &'a [Shown<'a>]) -> BTreeMap<&'a str, Sponsored<'a>> {
+    let mut by: BTreeMap<&str, Sponsored> = BTreeMap::new();
+    for p in shown {
+        let s = by.entry(text(p.0, "sponsor")).or_default();
+        s.plays.push(p);
+        s.heard += p.1.unwrap_or(0);
+        s.no_end += usize::from(p.1.is_none());
+    }
+    by
+}
+
+/// The report to a sponsor (#403), as a spreadsheet or as text to print or to save as a PDF.
+fn sponsor_report(w: &Wanted, shown: &[Shown], c: &Checked) -> String {
+    let t = |sv: &'static str, en: &'static str| if w.english { en } else { sv };
+    let unknown = t("okänd", "unknown");
+    let all = by_sponsor(shown);
+    let hash = &c.last.1;
+    let mut out = String::new();
+    if w.form == Form::Csv {
+        out.push('\u{feff}');
+        let heads = [("Sponsor", "Sponsor"), ("Datum", "Date"), ("Tid", "Time"), ("Match", "Game"), ("Titel", "Title"), ("Hördes", "Heard")];
+        out += &row(&heads.map(|(sv, en)| t(sv, en)));
+        for (name, s) in &all {
+            for (e, heard, _) in &s.plays {
+                let heard = heard.map_or(unknown.into(), clock);
+                out += &row(&[name, day(e).as_str(), text(e, "time").get(11..19).unwrap_or(""), &teams(e), text(e, "title"), &heard]);
+            }
+        }
+        out += "\r\n";
+        out += &row(&["Sponsor", t("Antal", "Times"), t("Hördes sammanlagt", "Heard in all"), t("Okänd längd", "Unknown length")]);
+        for (name, s) in &all {
+            out += &row(&[*name, &s.plays.len().to_string(), &clock(s.heard), &s.no_end.to_string()]);
+        }
+        out += "\r\n";
+        out += &row(&[format!("{}: {hash}", t("Kontrollsumma", "Check sum"))]);
+        if !c.faults.is_empty() {
+            out += &row(&[t("OBS: spelloggen har ändrats i efterhand", "NOTE: the play log was changed afterwards")]);
+        }
+        return out;
+    }
+    out += t("SPONSORRAPPORT\n", "SPONSOR REPORT\n");
+    for (name, s) in &all {
+        let (n, heard) = (s.plays.len(), clock(s.heard));
+        let times = if n == 1 { t("gång", "time") } else { t("gånger", "times") };
+        out += &format!("\n{name}\n{}\n", "-".repeat(name.chars().count()));
+        out += &format!("{} {n} {times}, {} {heard}\n", t("Spelades", "Played"), t("hördes sammanlagt", "heard in all"));
+        if s.no_end > 0 {
+            out += &format!("{}: {}\n", t("Därav med okänd längd", "Of these with an unknown length"), s.no_end);
+        }
+        let mut head = String::new();
+        for (e, heard, _) in &s.plays {
+            let game = [day(e), teams(e)].into_iter().filter(|s| !s.is_empty()).collect::<Vec<_>>().join("  ");
+            if game != head {
+                out += &format!("\n{game}\n");
+                head = game;
+            }
+            let heard = heard.map_or(unknown.into(), clock);
+            out += &format!("  {}  {heard:>6}  {}\n", text(e, "time").get(11..19).unwrap_or(""), text(e, "title"));
+        }
+    }
+    out += t(
+        "\nTiden är hur länge arenan hörde ljudet, i minuter och sekunder.\n",
+        "\nThe length is how long the arena heard it, in minutes and seconds.\n",
+    );
+    out += &format!("{}: {hash}\n", t("Kontrollsumma", "Check sum"));
+    if !c.faults.is_empty() {
+        out += t("OBS: spelloggen har ändrats i efterhand\n", "NOTE: the play log was changed afterwards\n");
+    }
+    out
+}
+
+fn export(w: &Wanted, c: &Checked) -> Result<Value, u16> {
+    let shown = chosen(w, c)?;
     let no_composer = shown.iter().filter(|(e, ..)| text(e, "composer").is_empty()).count();
     let no_isrc = shown.iter().filter(|(e, ..)| text(e, "isrc").is_empty()).count();
     let no_end = shown.iter().filter(|(_, heard, _)| heard.is_none()).count();
@@ -643,6 +752,7 @@ fn export(w: &Wanted, c: &Checked) -> Result<Value, u16> {
     let (last, hash) = &c.last;
     let mut out = String::new();
     match w.form {
+        Form::Csv | Form::Text if w.sponsor.is_some() => out = sponsor_report(w, &shown, c),
         // For STIM the work and who wrote it, for SAMI and IFPI the recording. Neither names any columns: a report has what
         // they ask for. In Swedish, as they read it.
         Form::Csv => {
@@ -721,7 +831,7 @@ fn export(w: &Wanted, c: &Checked) -> Result<Value, u16> {
         Form::Json => "json",
         Form::Text => "txt",
     };
-    let name = format!("play-log-{when}.{ext}");
+    let name = format!("{}-{when}.{ext}", if w.sponsor.is_some() { "sponsors" } else { "play-log" });
     Ok(json!({"name": name, "text": out, "plays": shown.len(), "no_composer": no_composer, "no_isrc": no_isrc, "no_end": no_end,
         "entries": last, "hash": hash, "ok": ok}))
 }
@@ -790,7 +900,7 @@ mod tests {
     }
 
     fn want(form: Form) -> Wanted {
-        Wanted { game: None, from: None, to: None, form }
+        Wanted { game: None, from: None, to: None, form, sponsor: None, english: false }
     }
 
     /// Requirements: RP-139.
@@ -994,6 +1104,57 @@ mod tests {
         // A server that starts again goes on in the same game.
         let (log, _) = PlayLog::new(t.log.file(), &Stamp::utc(T + 9 * 3_600_000));
         assert_eq!(Some(log.run), g[0]["game"].as_u64());
+    }
+
+    /// Requirements: RP-175.
+    #[test]
+    fn a_sponsor_gets_what_was_played_for_it() {
+        let mut t = T1::new();
+        t.play(0, "1-60", "goals/a"); // before it had a sponsor
+        t.end(5_000, "1-60", "STOPPED", 0);
+        t.core.sponsors.insert("goals/a".into(), "The Ice Bakery".into());
+        t.core.sponsors.insert("spotify:track:x".into(), "=Åkes Bil".into());
+        t.play(10_000, "1-60", "goals/a");
+        t.end(18_000, "1-60", "FINISHED", 0);
+        t.play(20_000, "1-20", "pause/p");
+        t.play(30_000, "1-50", "goals/a");
+        t.end(42_400, "1-50", "STOPPED", 0);
+        t.play(50_000, "1-60", "spotify:track:x");
+        // only tried
+        t.at(60_000, "PLAY", json!({"layer": "1-50", "clip": "goals/a", "position": 0, "length": 9_000, "preview": true}), vec![]);
+        t.end(69_000, "1-50", "FINISHED", 0);
+        let c = t.read();
+        let sum = &c.last.1;
+        assert_eq!(
+            answer(&PlayLogOp::Sponsors(want(Form::Csv)), &c).unwrap(),
+            json!([{"sponsor": "=Åkes Bil", "plays": 1, "heard": 0, "no_end": 1}, {"sponsor": "The Ice Bakery", "plays": 2, "heard": 20_400, "no_end": 0}])
+        );
+        let of = |form, s: &str, english| export(&Wanted { sponsor: Some(s.into()), english, ..want(form) }, &c).unwrap();
+        let x = of(Form::Csv, "*", false);
+        let rows: Vec<&str> = x["text"].as_str().unwrap().trim_start_matches('\u{feff}').split("\r\n").collect();
+        let last = format!("Kontrollsumma: {sum}");
+        let is = [
+            "Sponsor;Datum;Tid;Match;Titel;Hördes",
+            "'=Åkes Bil;2026-12-23;19:00:50;Norrvik - Hamnstad;Stream;okänd",
+            "The Ice Bakery;2026-12-23;19:00:10;Norrvik - Hamnstad;Engine;0:08",
+            "The Ice Bakery;2026-12-23;19:00:30;Norrvik - Hamnstad;Engine;0:12",
+            "",
+            "Sponsor;Antal;Hördes sammanlagt;Okänd längd",
+            "'=Åkes Bil;1;0:00;1",
+            "The Ice Bakery;2;0:20;0",
+            "",
+            &last,
+            "",
+        ];
+        assert_eq!(rows, is);
+        assert_eq!((&x["plays"], &x["name"], &x["hash"]), (&json!(3), &json!("sponsors-2026-12-23.csv"), &json!(sum)));
+        // One sponsor's has nothing of another's.
+        let x = of(Form::Text, "The Ice Bakery", true);
+        let is = format!(
+            "SPONSOR REPORT\n\nThe Ice Bakery\n--------------\nPlayed 2 times, heard in all 0:20\n\n2026-12-23  Norrvik - Hamnstad\n  19:00:10    0:08  Engine\n  19:00:30    0:12  Engine\n\nThe length is how long the arena heard it, in minutes and seconds.\nCheck sum: {sum}\n"
+        );
+        assert_eq!(x["text"], is);
+        assert_eq!(of(Form::Csv, "Nobody", false)["plays"], 0);
     }
 
     /// Requirements: RP-141.
