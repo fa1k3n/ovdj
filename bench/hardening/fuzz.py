@@ -252,7 +252,7 @@ class Player:
             self.engine.start()
             self.connect()
             after = kept(self.screen.state)
-            before["session"], after["session"] = before["session"]["name"], after["session"]["name"] or before["session"]["name"]  # #375: the name is lost after a hand-over on the beat
+            before["session"], after["session"] = before["session"]["name"], after["session"]["name"]
             if d := differ(before, after):
                 raise Broken(f"{op}: {re.sub(r'[0-9]+-[0-9]+', 'LANE', d.split(':')[0])}", f"before {d} after")
         elif op in ("drop", "half"):

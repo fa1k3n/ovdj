@@ -768,7 +768,7 @@ void OvcpGame::applyState(const QJsonObject &st) {
                 const QJsonObject fg = lane.value("foreground").isObject() ? lane.value("foreground").toObject() : lane.value("suspended").toObject();
                 const QString addr = c.key() == ear() ? ear() : c.key() + "-" + l.key();
                 if (!fg.isEmpty())
-                    m_pos.insert(addr, Pos{fg.value("position").toInteger(), std::max(t, m_from.value(addr)), fg.value("length").toInteger(),
+                    m_pos.insert(addr, Pos{fg.value("position").toInteger(), std::max(t + fg.value("in").toInteger(), m_from.value(addr)), fg.value("length").toInteger(),
                                                              lane.value("foreground").isObject() && !fg.value("paused").toBool()});
             }
         }

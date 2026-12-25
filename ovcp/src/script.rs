@@ -495,6 +495,111 @@ mod tests {
         assert!(has(r#"{"m":{"a":1}}"#, r#"{"m":{"a":1,"b":2}}"#));
     }
 
+    /// #379: a song that comes in on the beat is told a moment before it begins, and something else happens in that moment.
+    /// The runner checks after every line that a screen, the sound, the state and the play log have it in one place.
+    /// Requirements: RP-17, RP-108.
+    #[test]
+    fn a_song_that_waits_for_its_beat_is_in_one_place_whatever_happens_meanwhile() {
+        let games = [
+            // the whole state is read
+            "setup standard\n\
+             media break/a 9000\n\
+             media break/b 14000\n\
+             media break/c 31000\n\
+             beats break/c 0 1010 2\n\
+             media goals/a 12000\n\
+             beats goals/a 300 470 4\n\
+             >> LANE MOVE 1-20 1-35\n\
+             >> LANE SET 2-10 THEN 1-50 BEAT\n\
+             >> LOADBG 2-10 goals/a SEEK 6037 FADE 1107\n\
+             >> LOADBG 1-50 break/c\n\
+             >> LANE REMOVE 1-10\n\
+             >> PLAY 2-10 goals/a MIX 3000\n\
+             @ +2500\n\
+             >> LANE MOVE 1-35 1-10\n\
+             @ +250\n",
+            // a lane that starts it too is pressed
+            "setup standard\n\
+             media break/a 9000\n\
+             beats break/a 90 500\n\
+             media break/b 14000\n\
+             beats break/b 20 480 4\n\
+             media goals/b 45000\n\
+             media sfx/horn 1500\n\
+             >> LANE SET 1-50 WITH 2-10 1-40\n\
+             >> LOADBG 1-50 goals/b FADE 570\n\
+             >> PLAY 1-40 goals/b\n\
+             >> LANE SET 1-30 THEN 1-40 BEAT\n\
+             >> START 1-30 break/a 5000\n\
+             >> PLAY 1-20 sfx/horn MIX 3000\n\
+             >> LOADBG 1-40 break/b PLAN 2\n\
+             >> PLAY 1-30 break/a MIX 800\n\
+             @ +194\n\
+             >> PLAY 1-50\n\
+             @ +209\n",
+            // its end point is set
+            "setup standard\n\
+             media break/b 14000\n\
+             beats break/b 20 480 4\n\
+             media break/c 31000\n\
+             beats break/c 0 1010 2\n\
+             media goals/b 45000\n\
+             >> LANE SET 1-60 SHUFFLE ON\n\
+             >> LANE SET 1-40 THEN 1-60 BEAT\n\
+             >> LANE MOVE 1-60 1-35\n\
+             >> LOADBG 1-40 break/b SEEK 7240\n\
+             >> LOADBG 1-35 goals/b SEEK 7400 LENGTH 7144 AUTO DELAY 700\n\
+             >> LOADBG 1-35 break/c PLAN 1\n\
+             >> PLAY 1-35 MIX 3000\n\
+             >> PLAY 1-40 MIX 800\n\
+             @ +2149\n\
+             >> ENDPOINT 1-35 break/c 20966\n\
+             @ +102\n",
+            // the output comes back
+            "setup standard\n\
+             media break/a 9000\n\
+             beats break/a 90 500\n\
+             media goals/a 12000\n\
+             beats goals/a 300 470 4\n\
+             >> LANE SET 1-10 THEN 1-50 BEAT\n\
+             >> LOADBG 1-50 break/a SEEK 3089 LENGTH 8313\n\
+             >> LOADBG 1-10 goals/a SEEK 5611\n\
+             >> PLAY 1-10 goals/a MIX 800\n\
+             @ +1228\n\
+             @ +161\n\
+             @ +923\n\
+             sound 1 1 ok\n\
+             @ +2959\n",
+        ];
+        for g in games {
+            run(g).unwrap_or_else(|e| panic!("{e}\nin\n{g}"));
+        }
+        // a fade out that begins, by the clock, before the song does
+        let on = |n: usize| "@ +250\n".repeat(n);
+        run(&format!(
+            "setup standard\n\
+             media break/a 9000\n\
+             beats break/a 90 500\n\
+             media goals/a 12000\n\
+             beats goals/a 300 470 4\n\
+             >> PLAY 1-10 spotify:track:2uLU6hMCjMI75M1A2tKUQC MIX 3000\n\
+             >> LANE SET 1-30 THEN 1-10 BEAT\n\
+             >> LOADBG 1-10 break/a PLAN 1\n\
+             >> LANE SET 1-10 THEN 1-50 BEAT\n\
+             >> LOADBG 1-10 spotify:track:1uLU6hMCjMI75M1A2tKUQC LENGTH 604 AUTO FADE 1775\n\
+             restart\n\
+             >> CLEAR 1-10\n\
+             >> LOADBG 1-30 goals/a FADE 2006\n\
+             >> PLAY 1-10 PREVIEW PLAN 1\n\
+             @ +58\n\
+             @ +721\n\
+             @ +85\n{}@ +141\n>> PLAY 1-30 MIX 800\n{}",
+            on(32),
+            on(34)
+        ))
+        .unwrap();
+    }
+
     /// Requirements: RP-59.
     #[test]
     fn the_setup_lines_come_first_and_make_the_venue_and_its_lanes() {

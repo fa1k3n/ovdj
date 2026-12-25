@@ -144,7 +144,7 @@ impl Watch {
             for (n, l) in ch["layers"].as_object().into_iter().flatten() {
                 for k in ["foreground", "suspended"] {
                     if let Some(p) = l[k]["position"].as_u64() {
-                        self.at.insert(format!("{c}-{n}"), (p, now));
+                        self.at.insert(format!("{c}-{n}"), (p, now + l[k]["in"].as_u64().unwrap_or(0)));
                     }
                 }
             }

@@ -154,6 +154,10 @@ impl Fg {
         let on = now.saturating_sub(self.since);
         (self.pos + if self.run == Run::Running { on } else { on.min(self.out) }).min(self.length)
     }
+    /// It comes in on the beat in so many ms: told of, and not begun.
+    pub fn waits(&self, now: u64) -> u64 {
+        if self.run == Run::Running { self.since.saturating_sub(now) } else { 0 }
+    }
     /// Fix the position at `now`, before the state changes.
     fn settle(&mut self, now: u64) {
         let on = if self.run == Run::Running { self.out } else { now.saturating_sub(self.since) };
@@ -2165,8 +2169,9 @@ impl Core {
             None => lane.ends.remove(clip),
         };
         if let Some(f) = lane.fg.as_mut().filter(|f| f.clip == clip && !f.own()) {
-            let (fading, length) = (f.fading, f.length);
+            let (fading, length, since) = (f.fading, f.length, f.since);
             f.settle(now);
+            f.since = f.since.max(since); // one that waits for its beat begins when it was to (#379)
             f.end = ms.filter(|e| *e < file && *e > f.start);
             // By the audio the length may be the file's real one: keep it when there is no end point.
             f.length = f.end.unwrap_or(file.max(f.length));
@@ -3024,7 +3029,11 @@ impl Core {
                 let fg = self.lane(*w)?.fg.as_mut().expect("fg");
                 if !fg.alongside {
                     fg.alongside = true;
-                    fx.ev("RESUME", json!({"layer": w.to_string(), "clip": fg.clip, "position": fg.position(now), "alongside": true}));
+                    let mut ev = json!({"layer": w.to_string(), "clip": fg.clip, "position": fg.position(now), "alongside": true});
+                    if fg.waits(now) > 0 {
+                        ev["in"] = fg.waits(now).into();
+                    }
+                    fx.ev("RESUME", ev);
                 }
             }
             self.press(a, mix, false, now, fx)?;
@@ -3142,7 +3151,7 @@ impl Core {
                 let over = Core::follow(l).is_some_and(|(_, delay)| delay == 0) && Core::next_clip(l).is_some_and(|b| media.contains_key(b));
                 let Some(f) = l.fg.as_mut().filter(|f| f.run == Run::Running && !f.fading && !over) else { continue };
                 let left = f.length.saturating_sub(f.position(now));
-                if f.fade_out().is_some_and(|fade| left > 0 && left <= fade) {
+                if f.waits(now) == 0 && f.fade_out().is_some_and(|fade| left > 0 && left <= fade) {
                     f.fading = true;
                     fx.audio.push(Audio::Pause { lane: Addr { channel: *c, layer: Some(*n) }, fade: left });
                 }
@@ -3340,6 +3349,7 @@ impl Core {
     /// device's description, when the edge found it. A channel with no outputs set up gets them as they come.
     pub fn set_output(&mut self, channel: u32, n: usize, state: &str, error: Option<Message>, name: Option<&str>, now: u64) -> Fx {
         let mut fx = Fx::default();
+        let was = self.output_up(channel);
         let Some(ch) = self.channels.get_mut(&channel) else { return fx };
         if n == 0 {
             return fx;
@@ -3359,6 +3369,16 @@ impl Core {
         if *o != new {
             *o = new;
             fx.ev("OUTPUT", outputs_json(channel, ch));
+        }
+        // What waits for its beat is started with the rest as the sound is back (`replay`): it plays from now, and that is told (#379).
+        if !was && self.output_up(channel) {
+            for (n, l) in self.channels.get_mut(&channel).into_iter().flat_map(|c| c.lanes.iter_mut()) {
+                if let Some(f) = l.fg.as_mut().filter(|f| f.waits(now) > 0) {
+                    f.since = now;
+                    let layer = Addr { channel, layer: Some(*n) }.to_string();
+                    fx.ev("SEEK", json!({"layer": layer, "clip": f.clip, "position": f.pos, "length": f.length}));
+                }
+            }
         }
         if channel == PFL {
             fx.and(self.pfl_lost(now));
@@ -3799,6 +3819,9 @@ impl Core {
         let fg = |want: bool| {
             l.fg.as_ref().filter(|f| f.sounding() == want).map(|f| {
                 let mut v = json!({"clip": f.clip, "position": f.position(now), "length": f.length, "paused": f.run != Run::Running});
+                if f.waits(now) > 0 {
+                    v["in"] = f.waits(now).into(); // as in PLAY: it is at `position` until then
+                }
                 if f.alongside {
                     v["alongside"] = true.into();
                 }

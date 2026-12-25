@@ -2067,6 +2067,9 @@ impl Hub {
         }
         if now / 1000 > self.last_time / 1000 {
             for (a, pos) in self.core.running(now) {
+                if self.core.at(a).and_then(|l| l.fg.as_ref()).is_some_and(|f| f.waits(now) > 0) {
+                    continue; // a screen would let it go on from now
+                }
                 let e = Event {
                     name: "TIME",
                     topic: Topic::Time,

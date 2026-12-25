@@ -851,7 +851,7 @@ function main() {
         for (const [l, lane] of Object.entries(ch.layers || {})) {
           const fg = lane.foreground || lane.suspended;
           // one told of a moment before it begins (`in`) stands still until then
-          if (fg) S.pos[`${c}-${l}`] = { pos: fg.position || 0, at: Math.max(now, S.from[`${c}-${l}`] || 0), length: fg.length || 0, running: !!lane.foreground && !lane.foreground.paused };
+          if (fg) S.pos[`${c}-${l}`] = { pos: fg.position || 0, at: Math.max(now + (fg.in || 0), S.from[`${c}-${l}`] || 0), length: fg.length || 0, running: !!lane.foreground && !lane.foreground.paused };
         }
       }
     }
