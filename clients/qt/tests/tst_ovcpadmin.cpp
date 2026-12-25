@@ -159,6 +159,23 @@ private slots:
         admin->save(37, "", "", "CSV", dir.filePath("no/such/folder.csv"));
         QTRY_VERIFY(admin->saved()["text"].toString().startsWith("Could not save it"));
         QCOMPARE(OvcpAdmin::fileName("2026-12-23", "CSV"), "Songs played 2026-12-23.csv");
+        // a sponsor's own report, and which sponsors there are (#403)
+        fake->says["PLAYLOG SPONSORS GAME 37"] = "201 PLAYLOG OK\r\n" R"([{"sponsor":"The Ice Bakery","plays":12,"heard":96000,"no_end":0},{"sponsor":"Åkes Bil","plays":1,"heard":0,"no_end":1}])";
+        admin->sponsorsIn(37, "", "");
+        QTRY_COMPARE(admin->sponsors().size(), 2);
+        QCOMPARE(admin->sponsors()[0].toMap()["text"].toString(), "The Ice Bakery · 12 times");
+        QCOMPARE(admin->sponsors()[1].toMap()["text"].toString(), "Åkes Bil · 1 time");
+        fake->says["PLAYLOG EXPORT GAME 37 AS TEXT SPONSOR \"The Ice Bakery\" IN EN"] = "201 PLAYLOG OK\r\n" R"({"text":"SPONSOR REPORT\n","plays":12,"no_composer":12,"no_end":0,"ok":true})";
+        const QString report = dir.filePath("report.txt");
+        admin->saveSponsor("The Ice Bakery", 37, "", "", "TEXT", report);
+        QTRY_VERIFY(admin->saved()["text"].toString().startsWith("Saved 12 times: "));
+        QCOMPARE(admin->saved()["more"].toString(), ""); // STIM's composers are not the sponsor's
+        QFile r(report);
+        QVERIFY(r.open(QIODevice::ReadOnly) && r.readAll() == "SPONSOR REPORT\n");
+        fake->says["PLAYLOG EXPORT AS CSV SPONSOR * IN EN"] = "201 PLAYLOG OK\r\n" R"({"text":"","plays":0,"ok":true})";
+        admin->saveSponsor("", 0, "", "", "CSV", dir.filePath("all.csv"));
+        QTRY_VERIFY(admin->saved()["bad"].toBool());
+        QCOMPARE(OvcpAdmin::sponsorFile("A/B Bil", "2026-12-23", "CSV"), "Sponsor report A-B Bil 2026-12-23.csv");
         QVERIFY(OvcpAdmin::isDay("2026-12-31") && !OvcpAdmin::isDay("2026-02-30") && !OvcpAdmin::isDay("31 Dec"));
     }
 

@@ -850,6 +850,8 @@ void OvcpGame::applyState(const QJsonObject &st) {
         m_points = st.value("points").toObject();
     if (st.contains("gains"))
         m_gains = st.value("gains").toObject();
+    if (st.contains("sponsors"))
+        m_sponsors = st.value("sponsors").toObject();
     if (st.contains("levels"))
         m_levels = st.value("levels").toObject();
     if (st.contains("channels")) {
@@ -1141,6 +1143,15 @@ void OvcpGame::onEvent(const QString &name, const QJsonObject &b) {
             m_points.remove(clip);
         else
             m_points[clip] = QJsonObject{{"in", b.value("in")}, {"out", b.value("out")}};
+        emit changed();
+        return;
+    }
+    if (name == "SPONSOR") {
+        const QString clip = b.value("clip").toString();
+        if (b.value("sponsor").isString())
+            m_sponsors[clip] = b.value("sponsor");
+        else
+            m_sponsors.remove(clip);
         emit changed();
         return;
     }

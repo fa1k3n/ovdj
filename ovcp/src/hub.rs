@@ -448,6 +448,7 @@ impl Hub {
         let adapters = st.adapters();
         self.game.formats = st.formats.clone();
         self.core.points = st.points;
+        self.core.sponsors = st.sponsors.into_iter().filter(|(_, n)| crate::line::sponsor(n)).collect();
         (self.core.check, self.core.uncovered) = (st.check, st.uncovered);
         for (old, now) in st.renamed {
             self.core.renamed.entry(old).or_insert(now);
@@ -531,6 +532,7 @@ impl Hub {
             ovr: None,
             points: self.core.points.clone(),
             gains: self.core.gains.clone(),
+            sponsors: self.core.sponsors.clone(),
             levels: self.core.levels.clone(),
             check: self.core.check.clone(),
             uncovered: self.core.uncovered.clone(),
