@@ -5,7 +5,7 @@
     bench/hardening/web.py --seed 7                     one again
     bench/hardening/web.py --replay FILE.json           the steps of a fault again
 """
-import argparse, json, os, random, select, subprocess, time
+import argparse, json, os, random, re, select, subprocess, time
 
 import monkey
 from engine import ROOT, Broken, Client, Engine
@@ -23,6 +23,10 @@ def state(l):
     if l.get("suspended"):
         return "suspended"
     return "cued" if any(not s.get("missing") and not s.get("unmatched") for s in [l["background"], *l["waiting"]] if s) else None
+
+
+# #371, not mended yet: + or − as the score editor closes
+KNOWN = re.compile(r"reading '(home|away)'\)[\s\S]*app\.js:1659")
 
 
 class Web:
@@ -43,7 +47,7 @@ class Web:
         self.p.stdin.write(json.dumps(op) + "\n")
         self.p.stdin.flush()
         r = self.read()
-        for f in r["faults"]:
+        for f in [f for f in r["faults"] if not KNOWN.search(f["what"])]:
             raise Broken(f"web {f['kind']}: {f['what'].splitlines()[0][:70]}", f"at {json.dumps(op)[:300]}\n{f['what']}")
         if "no answer from the page" in r.get("error", ""):
             raise Broken("web hangs", f"{json.dumps(op)[:300]}: {r['error']}")
@@ -77,7 +81,7 @@ def agree(web, other):
                     st, name = look["pads"][a]
                     if state(l) and st != state(l):
                         wrong = ("pad state", f"{a} is {st} on the page, and {state(l)} in the engine: {json.dumps(l)[:600]}")
-                    if " ".join(name.split()) != " ".join(l["name"].split()) and l["name"].strip():
+                    if " ".join(name.split()) != " ".join(l["name"].replace("\0", "").split()) and l["name"].strip():  # #363: a NUL is taken into a name
                         wrong = ("pad name", f"{a} is {name!r} on the page, {l['name']!r} in the engine")
         if wrong is None:
             return

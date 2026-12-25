@@ -28,6 +28,18 @@ def make_music(folder):
         (folder / name).write_bytes(data)
 
 
+class Silence:
+    """An output of PipeWire's that nobody hears, for as long as this lasts (as bench/latency/measure.py has)."""
+
+    def __enter__(self):
+        self.name = f"ovdj_hardening_{os.getpid()}"
+        self.module = subprocess.run(["pactl", "load-module", "module-null-sink", f"sink_name={self.name}", "rate=48000", "channels=2"], check=True, capture_output=True, text=True).stdout.strip()
+        return self.name
+
+    def __exit__(self, *_):
+        subprocess.run(["pactl", "unload-module", self.module])
+
+
 def free_port():
     while True:
         p = random.SystemRandom().randrange(12000, 19999)
@@ -40,11 +52,15 @@ def free_port():
 
 
 class Engine:
-    def __init__(self, name, extra_config="", args=(), limits=None, log_apart=False):
+    def __init__(self, name, extra_config="", args=(), limits=None, log_apart=False, output=None):
         self.dir = RUNS / name
         shutil.rmtree(self.dir, ignore_errors=True)
         for d in ("home", "data", "scripts", "media"):
             (self.dir / d).mkdir(parents=True)
+        if output:  # with another home the sound server is found by its cookie
+            for c in ("home/config/pulse", "home/.config/pulse"):
+                (self.dir / c).mkdir(parents=True)
+                (self.dir / c / "cookie").symlink_to(pathlib.Path.home() / ".config/pulse/cookie")
         shared = RUNS / "music"
         if not shared.exists():
             tmp = RUNS / f"music-{os.getpid()}-{threading.get_ident()}"
@@ -56,11 +72,26 @@ class Engine:
         shutil.copytree(shared, self.dir / "media", dirs_exist_ok=True)
         self.tcp, self.ws = free_port(), free_port()
         (self.dir / "default.toml").write_text(
-            '[[channel]]\nid = 1\nname = "Music"\noutput = "default"\n[[channel]]\nid = 2\nname = "Effects"\noutput = "default"\n' + extra_config)
+            f'[[channel]]\nid = 1\nname = "Music"\noutput = "{output or "default"}"\n[[channel]]\nid = 2\nname = "Effects"\noutput = "{output or "default"}"\n' + extra_config)
+        args = [*args, *(["--sound"] if output else [])]
+        self.started = False
         self.args, self.limits, self.proc, self.log = list(args), limits, None, self.dir / "engine.log"
         self.log_apart = log_apart  # written by another program, as the journal is: it has room when the engine has none
 
     def start(self, wait=15):
+        for again in range(5):
+            from_here = self.log.stat().st_size if self.log.exists() else 0
+            try:
+                return self.launch(wait)
+            except Broken:
+                # another run's engine took the port since it was found free: other ones at first, the same later, as the screens know them
+                if again == 4 or "AddrInUse" not in self.log.read_text(errors="replace")[from_here:]:
+                    raise
+                if not self.started:
+                    self.tcp, self.ws = free_port(), free_port()
+                time.sleep(.5)
+
+    def launch(self, wait):
         home = self.dir / "home"
         env = {**os.environ, "HOME": str(home), "XDG_CONFIG_HOME": f"{home}/config", "XDG_DATA_HOME": f"{home}/data", "RUST_BACKTRACE": "1"}
         cmd = [EXE, "--config", self.dir / "default.toml", "--media", self.dir / "media", "--data", self.dir / "data",
@@ -75,6 +106,10 @@ class Engine:
         while time.time() < end and self.alive():
             try:
                 socket.create_connection(("127.0.0.1", self.tcp), 1).close()
+                time.sleep(.02)
+                if not self.alive():
+                    break  # it was somebody else's
+                self.started = True
                 return self
             except OSError:
                 time.sleep(0.02)
@@ -195,9 +230,12 @@ class Client:
     def read(self, wait=0):
         """Take in what has come, waiting at most `wait` s for something. False when nothing came."""
         self.sock.settimeout(max(wait, 0.001))
+        before, self.read_at = getattr(self, "read_at", 0), time.monotonic()
+        self.gap = self.read_at - before  # s that nobody read: what comes now may be as old as this
         try:
             got = self.sock.recv(1 << 20)
         except (TimeoutError, BlockingIOError):
+            self.read_at = time.monotonic()
             return False
         except OSError as e:
             raise Closed(str(e))
@@ -208,6 +246,7 @@ class Client:
             self.unframe()
         else:
             self.buf += got
+        self.read_at = time.monotonic()
         *lines, self.buf = self.buf.split(b"\r\n")
         for l in lines:
             self.line(l.decode("utf-8", "surrogateescape"))

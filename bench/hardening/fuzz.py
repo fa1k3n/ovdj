@@ -12,7 +12,8 @@ A fault is played again; when it comes again its steps are made fewer and writte
 import argparse, base64, concurrent.futures, json, os, random, re, signal, subprocess, threading, time, traceback
 from collections import Counter
 
-from engine import RUNS, SONGS, Broken, Client, Closed, Engine, quote
+import screen
+from engine import RUNS, SONGS, Broken, Client, Closed, Engine, Silence, quote
 from screen import Screen, differ, kept, lanes, songs
 
 LANES = ["1-10", "1-20", "1-30", "1-40", "1-50", "1-60", "2-10", "2-20"]
@@ -147,6 +148,11 @@ def game(seed, length=120):
         if r < .04:
             steps.append({"op": d.choice(["restart", "kill", "drop", "half", "add file", "remove file", "rename file", "game type", "session"]), "who": who, "n": d.randrange(100), "wait": wait})
             continue
+        if r < .10:  # a lane with songs that plays, as others may have taken them all away
+            l = d.choice(LANES)
+            steps += [{"line": x, "who": who, "wait": 0} for x in (f'LANE ADD {l} "Lane {l}"{d.choice(["", " AUTO ON", " AUTO ON LOOP ON", " RESUME ON", " HOLD ON"])}',
+                                                                   *(f"LOADBG {l} {quote(d.choice(list(SONGS)))}" for _ in range(d.randrange(1, 4))), f"PLAY {l}")]
+            continue
         kind = d.choices([plays, changes, files, raw], weights)[0]
         got = kind(d)
         if isinstance(got, bytes):
@@ -158,11 +164,19 @@ def game(seed, length=120):
     return steps
 
 
+# Filed, and not mended yet: left out of the games, so that they hide nothing else. attacks.py has them.
+KNOWN = [re.compile(r"MIX \+?(6000[1-9]|600[1-9]\d|60[1-9]\d\d|6[1-9]\d{3}|[7-9]\d{4}|\d{6,})"),  # #368: a mix over 60 s
+         re.compile(r"^SESSION (LOAD|DELETE) \"?x{300}")]  # #369: a very long name
+
+
+OUTPUT = None  # with --sound: the output that nobody hears
+
+
 class Player:
     """Plays steps on an engine of its own."""
 
     def __init__(self, name):
-        self.engine, self.clients, self.counts, self.touched, self.slowest = Engine(name), {}, {}, True, (0, "")
+        self.engine, self.clients, self.counts, self.touched, self.slowest = Engine(name, output=OUTPUT), {}, {}, True, (0, "")
         self.files = 0
 
     def client(self, who):
@@ -175,6 +189,11 @@ class Player:
     def connect(self):
         self.clients, self.touched = {}, True  # what was renamed while it was away
         self.screen = Screen(Client(self.engine, "screen"))
+        if OUTPUT:
+            self.heard = {}  # channel → when it last sounded
+            self.ear = Client(self.engine, "ear")
+            self.ear.on_event = lambda n, b, at: self.heard.update({b["channel"]: at}) if n == "SPECTRUM" and (b.get("peak") or -99) > -70 else None
+            self.ear.ask("SUBSCRIBE SPECTRUM")
 
     def play(self, steps, every=6):
         with self.engine:
@@ -207,13 +226,15 @@ class Player:
 
     def step(self, s):
         op, who = s.get("op"), s["who"]
+        if op is None and any(k.search(s["line"]) for k in KNOWN):
+            return
         if op is None:
             if COUNTS.match(s["line"]):
                 self.touched = True
             hello = s["line"].startswith("HELLO")  # another desk's name closes that desk's connection: on one of its own
             r = (Client(self.engine) if hello else self.client(who)).ask(s["line"])
             self.reply(s["line"], r)
-            if not r.ok and s["line"].startswith("LOADBG"):  # known: refused, it may move the start point all the same, and tells nobody
+            if not r.ok and s["line"].startswith("LOADBG"):  # #364: refused, it may move the start point all the same, and tells nobody
                 self.screen.again.append((s["line"].split(" ")[1], "starts"))
         elif op == "raw":
             c = self.client(who)
@@ -231,7 +252,7 @@ class Player:
             self.engine.start()
             self.connect()
             after = kept(self.screen.state)
-            before["session"], after["session"] = before["session"]["name"], after["session"]["name"]
+            before["session"], after["session"] = before["session"]["name"], after["session"]["name"] or before["session"]["name"]  # #375: the name is lost after a hand-over on the beat
             if d := differ(before, after):
                 raise Broken(f"{op}: {re.sub(r'[0-9]+-[0-9]+', 'LANE', d.split(':')[0])}", f"before {d} after")
         elif op in ("drop", "half"):
@@ -265,6 +286,7 @@ class Player:
 
     def around(self, op):
         """Out to a file and back in again: the same lanes and songs."""
+        self.screen.watch(max(0, self.files + 3 - time.monotonic()))  # a new name is known within 2 s, and a session keeps the old one (#383)
         self.quiet()
         self.touched = True
         c = self.screen.c
@@ -305,15 +327,36 @@ class Player:
                 raise Broken(f"reply {name}", f"{line[:300]}: not JSON: {str(r.body)[:300]}")
 
     def check(self):
+        if OUTPUT:
+            self.listen()
         real = self.screen.check()
         for c in self.clients.values():  # one that says nothing for 15 s is closed
             c.ask("PING")
         now = {a: songs(l) for a, l in lanes(real).items()}
-        if not self.touched and not self.screen.moved:
+        if not self.touched and not self.screen.had_moved:
             for a in now:
                 if a in self.counts and now[a] != self.counts[a]:
                     raise Broken("songs", f"{a}: its songs were {dict(self.counts[a])}, and are {dict(now[a])}, with no command that adds or takes one")
-        self.counts, self.touched, self.screen.moved = now, False, False
+        self.counts, self.touched = now, False
+
+    def listen(self):
+        """A lane that plays now and .4 s later is heard in between, unless something is turned down (or fades out, #380)."""
+        one = self.screen.check()
+        t = time.monotonic()
+        self.screen.watch(.4)
+        two = self.screen.check()
+        while self.ear.read(0):
+            pass
+        self.ear.ask("PING")
+        for c, ch in two["channels"].items():
+            if ch["muted"] or min(ch["mastervolume"], ch["duck"], two["master"]["volume"]) < .3 or ch["output"]["state"] != "ok":
+                continue
+            for n, l in ch["layers"].items():
+                f, g = l["foreground"], one["channels"].get(c, {}).get("layers", {}).get(n, {}).get("foreground")
+                if not f or not g or f["clip"] != g["clip"] or f["paused"] or g["paused"] or l["volume"] < .3 or f.get("fade") or two["levels"].get(f["clip"]) or two["gains"].get(f["clip"], 0) < -9:
+                    continue
+                if g["position"] > 300 and f["position"] > g["position"] and f["position"] + 1200 < f["length"] and self.heard.get(int(c), 0) < t:
+                    raise Broken("sound: silent", f"{c}-{n} plays {f['clip']} at {g['position']} to {f['position']} ms, and channel {c} has not sounded for {time.monotonic() - self.heard.get(int(c), 0):.1f} s: {json.dumps(l, ensure_ascii=False)[:500]}")
 
     def logs(self):
         text = self.engine.log.read_text(errors="replace")
@@ -408,7 +451,17 @@ def main():
     p = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     p.add_argument("--seed", type=int), p.add_argument("--games", type=int, default=0), p.add_argument("--minutes", type=float, default=0)
     p.add_argument("--jobs", type=int, default=2), p.add_argument("--replay"), p.add_argument("--shrink", action="store_true")
+    p.add_argument("--sound", action="store_true", help="play it for real, on an output that nobody hears (PipeWire)")
     a = p.parse_args()
+    if a.sound:
+        global OUTPUT
+        screen.EARLY = True
+        with Silence() as OUTPUT:
+            return run(a)
+    run(a)
+
+
+def run(a):
     if a.replay:
         fault = json.loads(open(a.replay).read())
         e = play(fault["steps"], f"replay-{os.getpid()}")

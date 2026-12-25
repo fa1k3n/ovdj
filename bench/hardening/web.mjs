@@ -13,8 +13,20 @@ page.on('console', m => { if (m.type() === 'error' && !/Failed to load resource|
 page.on('dialog', d => d.dismiss().catch(() => {}));
 page.on('crash', () => faults.push({ kind: 'page crash', what: 'the page is gone' }));
 ctx.on('page', p => { if (p !== page) p.close().catch(() => {}); });
+const cdp = await ctx.newCDPSession(page);
+await cdp.send('Debugger.enable'); // from the start: a page that is stuck does not let it in
+const answers = () => Promise.race([page.evaluate(() => !!document.querySelector('#conn')).catch(() => false), new Promise(r => setTimeout(() => r(false), 5000).unref())]);
+/** Where a page that does not answer is: the functions it is in, or that it waits. */
+async function where() {
+  const at = new Promise(r => cdp.once('Debugger.paused', e => r(e.callFrames.slice(0, 8).map(f => `${f.functionName || '(anonymous)'} ${f.url.split('/').pop()}:${f.location.lineNumber + 1}`).join(' < '))));
+  cdp.send('Debugger.pause').catch(() => {});
+  const said = await Promise.race([at, new Promise(r => setTimeout(() => r('no script runs'), 3000).unref())]);
+  cdp.send('Debugger.resume').catch(() => {});
+  return said;
+}
 const PRESS = 'button,input,select,summary,a,[data-play],[data-key],[data-lane],[tabindex]';
 
+let last = null;
 const ops = {
   open: async () => { await page.goto(base); await page.waitForSelector('#conn.ok', { timeout: 15000 }); },
   // the n-th of what can be pressed and is seen (n is of 0 to 1, so that a step can be done again on another page)
@@ -28,6 +40,7 @@ const ops = {
       return { x: r.x + r.width / 2, y: r.y + r.height / 2, what: (e.id || e.dataset.key || e.textContent.trim()).slice(0, 40) };
     }, [PRESS, o.n]);
     if (!at) return {};
+    last = at;
     for (let i = 0; i < (o.times || 1); i++) o.touch ? await page.touchscreen.tap(at.x, at.y) : await page.mouse.click(at.x, at.y);
     return at;
   },
@@ -48,7 +61,10 @@ const ops = {
   }, [o.n, o.text]),
   resize: async o => page.setViewportSize({ width: o.w, height: o.h }),
   reload: async () => { await page.reload(); },
-  offline: async o => { await ctx.setOffline(true); await page.waitForTimeout(o.ms); await ctx.setOffline(false); },
+  offline: async o => { await ctx.setOffline(true); await page.waitForTimeout(o.ms); await ctx.setOffline(false);
+    // #382: a page whose script did not come stands at "Connecting" (and the browser's own error page is nobody's fault)
+    if (!await page.evaluate(() => document.title).catch(() => '')) await page.goto(base);
+  },
   look: async () => page.evaluate(() => ({
     up: !!document.querySelector('#conn.ok'), hit: window.hit || 0, nodes: document.querySelectorAll('*').length,
     pads: document.querySelector('#pads')?.offsetParent ? Object.fromEntries([...document.querySelectorAll('[data-play]')].map(e => [e.dataset.play, [e.dataset.st, e.querySelector('b')?.textContent]])) : null,
@@ -60,8 +76,9 @@ for await (const l of readline.createInterface({ input: process.stdin })) {
   const o = JSON.parse(l);
   let out = {};
   try {
-    out = await Promise.race([ops[o.op](o), new Promise((_, no) => setTimeout(() => no(new Error('no answer from the page in 20 s')), 20000).unref())]) || {};
-  } catch (e) { out = { error: String(e).slice(0, 500) }; }
+    out = await Promise.race([ops[o.op](o), new Promise((_, no) => setTimeout(() => no(new Error('no answer from the page in 8 s')), 8000).unref())]) || {};
+  } catch (e) { out = { error: String(e).slice(0, 500) }; if (/no answer from the page/.test(e) && await answers()) out = { late: true }; // a tap just as the page loads again: the driver waits, the page does not
+    else if (/no answer from the page/.test(e)) out.error += `; ${await where()}; last pressed ${JSON.stringify(last)}`; }
   console.log(JSON.stringify({ ...out, faults: faults.splice(0) }));
 }
 await browser.close();

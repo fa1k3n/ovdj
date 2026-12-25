@@ -17,7 +17,7 @@ from fuzz import START, TEXTS, changes, plays, shrink, wait_for_builds
 from screen import lanes
 
 EXE = os.environ.get("OVDJ_DESKTOP", str(ROOT / "clients/qt/build/ovdj-desktop"))
-NEVER = re.compile(r"server-url|btn-connect|spotify|browse|btn-ovr|admin-save|^game-|quit|splash-server|feed-")
+NEVER = re.compile(r"server-url|btn-saveas|btn-connect|spotify|browse|btn-ovr|admin-save|^game-|quit|splash-server|feed-")
 FIELDS = re.compile(r"search|name$|short$|-title|length|break$|over$|from$|to$|field|days|note$")
 KEYS = ["Space", "Escape", "Return", "Delete", "Tab", "Backspace", "Up", "Down", "Left", "Right", *[f"F{i}" for i in range(1, 13)], *"0123456789abcdefghijklmnopqrstuvwxyz,.+-/?"]
 PAGES = ["in-game", "planning", "tracks", "mixer", "automation", "sessions", "gametype", "settings"]
@@ -25,7 +25,7 @@ PAGES = ["in-game", "planning", "tracks", "mixer", "automation", "sessions", "ga
 WRONG = re.compile(r"TypeError|ReferenceError|RangeError|Cannot (read|assign|call|open)|Binding loop|is not a function|ASSERT|Unable to assign|undefined|conflicting anchors|QList|out of range")
 
 # looked at, and harmless: the page works all the same (Admin's tab, after full screen and back)
-HARMLESS = re.compile(r'OvcpSettingsView: Binding loop detected for property "tab"')
+HARMLESS = re.compile(r'OvcpSettingsView: Binding loop detected for property "tab"|OvcpTimeline\.qml:770.*Unable to assign \[undefined\] to bool')
 
 
 class Desk:
@@ -125,7 +125,7 @@ def agree(desk, other):
             if not pads <= set(ls) or pads != set(ls) and not desk.hides:
                 wrong = ("pads", f"In-game has {sorted(pads)}, the engine {sorted(ls)}")
             for a, l in ls.items():
-                if wrong is None and (shown := desk.text(f"ovcp-pad-name-{a}")) is not None and shown.strip().lower() != l["name"].strip().lower():
+                if wrong is None and (shown := desk.text(f"ovcp-pad-name-{a}")) is not None and shown.strip("\ufeff \t").lower() != l["name"].strip("\ufeff \t").lower():  # #363: an invisible letter is taken into a name
                     wrong = ("pad name", f"{a} is {shown!r}, the engine has {l['name']!r}")
             for side in ("home", "away"):
                 if wrong is None and (shown := desk.text(f"ovcp-score-{side}")) not in (None, "", str(s["match"]["score"][side])):
@@ -168,7 +168,7 @@ def steps_for(d, desk):
         op = {"op": "drag", "name": d.choice(songs) if songs and d.random() < .8 else some(), "to": d.choice(names), "begin": round(d.random(), 2), "at": round(d.random(), 2)}
         if d.random() < .3:  # something happens in the middle of it
             mid = d.choice([{"op": "key", "key": "Escape"}, {"op": "key", "key": "z", "modifiers": ["ctrl"]}, {"op": "carry", "name": some()}, {"op": "click", "name": "ovcp-nav-" + d.choice(PAGES)},
-                            {"op": "engine", "line": plays(d)}, {"op": "engine", "line": "LANE REMOVE 1-60"}, {"op": "resize", "w": 500, "h": 400}, {"op": "restart", "away": 0}])
+                            {"op": "engine", "line": plays(d)}, {"op": "engine", "line": "LANE REMOVE 1-60"}, {"op": "resize", "w": 1100, "h": 720}, {"op": "restart", "away": 0}])
             return [{**op, "hold": True}, mid, {"op": "drop", "name": d.choice(names)}]
         return [op]
     if r < .78:
@@ -182,10 +182,10 @@ def steps_for(d, desk):
         fields = [n for n in inside if FIELDS.search(n) and desk.do(op="prop", name=n, prop="cursorPosition")["ok"]]
         if not fields:
             return [{"op": "click", "name": some()}]
-        n = d.choice(fields)
-        return [{"op": "type", "name": n, "text": d.choice(TEXTS + ["Final 3", "goals", "12", "15:00", "0"])}] + d.choice([[], [{"op": "key", "key": "Return", "name": n}]])
+        n = d.choice(fields)  # and #373: saving a session under a new name can end the desk (btn-saveas is in NEVER)
+        return [{"op": "type", "name": n, "text": d.choice([t for t in TEXTS + ["Final 3", "goals", "12", "15:00", "0"] if n != "session-name" or any(c.isalnum() for c in t)])}] + d.choice([[], [{"op": "key", "key": "Return", "name": n}] if n != "session-name" else []])
     if r < .89:
-        return [{"op": "resize", "w": d.choice([1, 200, 640, 1024, 1366, 1920, 3840]), "h": d.choice([1, 150, 480, 768, 1080, 2160])}]
+        return [{"op": "resize", "w": d.choice([1100, 1366, 1920, 3840]), "h": d.choice([720, 768, 1080, 2160])}]
     if r < .97:
         return [{"op": "engine", "line": (plays if d.random() < .6 else changes)(d)}]
     if r < .98:

@@ -6,6 +6,7 @@ from collections import Counter
 from engine import Broken
 
 LOOK = ("color", "icon", "shuffle", "hold", "shape", "then", "with")
+EARLY = False  # with real sound: the next song of a covered lane may begin early (#376): no position is compared
 LATE = 0.6  # s: how far a position may be off, as events are timed when they are read here
 
 
@@ -61,6 +62,7 @@ def differ(a, b, at=""):
 class Screen:
     def __init__(self, client):
         self.c, self.seq, self.at, self.again, self.moved = client, None, {}, [], False
+        self.had_moved = False  # a song's file got another name before the last check
         client.on_event = self.event
         self.state = client.ask("SUBSCRIBE STATE TIME MATCH").json()
         self.positions(time.monotonic())
@@ -73,6 +75,7 @@ class Screen:
 
     def positions(self, now):
         self.at = {a: (l[k]["position"], now) for a, l in lanes(self.state).items() for k in ("foreground", "suspended") if l.get(k)}
+        self.gaps = {}
 
     def event(self, name, b, now):
         s = self.state
@@ -131,6 +134,7 @@ class Screen:
             raise Broken("screen", f"{name} for {layer}, a lane no event told of")
         if b.get("position") is not None:
             self.at[layer] = (b["position"], now + b.get("in", 0) / 1000)
+            self.gaps[layer] = getattr(self.c, "gap", 0)
         if name in ("PLAY", "LOADBG", "WAITING"):
             self.again.append((layer, "starts"))
         if name == "ENDPOINT":
@@ -187,6 +191,7 @@ class Screen:
         finally:
             self.c.on_reply, self.c.on_event = None, self.event
         self.compare(real, now)
+        self.had_moved, self.moved = self.moved, False
         for e in held:
             self.event(*e)
         return real
@@ -215,7 +220,7 @@ class Screen:
                     p, since = self.at[a]
                     length = l.get("length") or 1 << 62
                     show = min(p if l["paused"] or f == "suspended" else p + max(0, now - since) * 1000, length)
-                    if abs(show - l["position"]) > LATE * 1000:
+                    if abs(show - l["position"]) > (LATE + self.gaps.get(a, 0)) * 1000 and not EARLY:
                         raise Broken("screen: position", f"{a} {l['clip']} is at {l['position']} ms, and a screen shows {show:.0f}")
         for k in ("points", "gains", "levels", "master", "session"):
             if self.state.get(k) != real.get(k):

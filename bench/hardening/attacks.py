@@ -7,7 +7,7 @@
 import http.client, json, os, random, resource, signal, socket, subprocess, sys, time, traceback
 
 from engine import RUNS, Broken, Client, Closed, Engine, quote
-from fuzz import START, wait_for_builds
+from fuzz import KNOWN, START, changes, plays, wait_for_builds
 from screen import differ, kept, lanes
 
 ATTACKS = []
@@ -325,6 +325,25 @@ def broken_state_files():
 
 
 @attack
+def out_and_in():
+    """What is taken for a lane can be saved as a game type and loaded again; a name that is no session's is 404, however long."""
+    with Engine("a-out") as e:
+        c, bad = ready(e), []
+        for l in ("LANE SET 1-60 MIX 60001", "LANE SET 1-60 THEN 1-20 MIX 60001", "LOADBG 1-60 goals/b AUTO DELAY 9000000000", "LOADBG 1-60 goals/b LENGTH 99999"):
+            before, r = c.ask("GAMETYPE GET x").body[0], c.ask(l)
+            again = c.ask("GAMETYPE LOAD " + c.ask("GAMETYPE GET x").body[0])
+            if r.ok and not again.ok:
+                bad.append(f"{l}: {r.head}, then {again.head}")
+            c.ask("GAMETYPE LOAD " + before)
+        for l in ("LOAD", "DELETE"):
+            r = c.ask(f"SESSION {l} {'x' * 300}")
+            if r.code != 404:
+                bad.append(f"SESSION {l} of 300 letters: {r.head}")
+        if bad:
+            raise Broken("out and in", "; ".join(bad))
+
+
+@attack
 def broken_game_types():
     """A game type or a venue's list with anything in it is loaded or refused with the reason, and the lanes can be read after."""
     d = random.Random(352)
@@ -495,6 +514,42 @@ def mcp():
         out = [str(f) for f in (e.dir / "home").rglob("*") if f.is_file()]
         print("    files made:", len(out), out[:6])
         quick(c, "MCP")
+
+
+@attack
+def evening():
+    """Eight minutes of a busy evening on one engine: the memory and the time for an answer settle, and connections that go leave nothing."""
+    with Engine("a-evening") as e:
+        d, desks, sizes, t, n = random.Random(1), [ready(e, "desk 0"), Client(e, "desk 1", web=True), Client(e, "desk 2")], [], time.time(), 0
+        for c in desks:
+            c.on_event = lambda *_: None
+            c.ask("SUBSCRIBE STATE TIME MATCH")
+        files = lambda: len(os.listdir(f"/proc/{e.proc.pid}/fd"))
+        few = files()
+        while time.time() < t + 480:
+            l = d.choice([plays, plays, changes])(d)
+            if not any(k.search(l) for k in KNOWN):
+                d.choice(desks).ask(l)
+            n += 1
+            if n % 10 == 0:
+                x = Client(e, f"phone {n}", web=n % 20 == 0)
+                x.ask("SUBSCRIBE")
+                x.close(rudely=n % 30 == 0)
+            if n % 400 == 0:  # the lanes do not grow without end: that is asked for, not a leak
+                for a in lanes(desks[0].ask("INFO").json()):
+                    for _ in range(3):
+                        desks[0].ask(f"CLEAR {a}")
+                    desks[0].ask(f"LOADBG {a} goals/b")
+            if time.time() > t + 60 * (len(sizes) + 1):
+                worst = max(c.ask("PING").took for c in desks)
+                songs_ = sum(len(l["waiting"]) + len(l["played"]) for l in lanes(desks[0].ask("INFO").json()).values())
+                sizes.append(e.rss())
+                print(f"    {len(sizes)} min: {n} commands, {e.rss():.0f} MB, {files()} files, PING {worst * 1000:.0f} ms, {songs_} songs on the lanes", flush=True)
+            time.sleep(.02)
+        if sizes[-1] > sizes[2] * 1.3 + 20:
+            raise Broken("memory", f"MB by the minute: {[round(s) for s in sizes]}")
+        if files() > few + 20:
+            raise Broken("files", f"{few} files open at the start, {files()} at the end")
 
 
 def main():
