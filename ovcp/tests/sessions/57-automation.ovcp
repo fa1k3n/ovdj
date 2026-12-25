@@ -13,10 +13,11 @@ ovr poller
 
 > AUTOMATION
 < 201 AUTOMATION OK
-< {"folder":null,"scripts":4,"instances":0}
+< {"folder":null,"scripts":5,"instances":0}
 > AUTOMATION SCRIPTS
 < 200 AUTOMATION OK
 <~ {"id":"after-goal","shipped":false,"name":"After a goal"}
+<~ {"id":"countdown","shipped":true}
 <~ {"id":"goal-song","shipped":true}
 <~ {"id":"hand-over","shipped":true,"handover":{"from":"from","to":"to","how":"how","length":"length","beats":"beats"}}
 <~ {"id":"period-end","shipped":true}

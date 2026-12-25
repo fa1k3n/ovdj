@@ -69,6 +69,26 @@ class TestOvcpAutomation : public QObject {
     }
 
 private slots:
+    /// DC-144: what a script shows is counted down here, from what the server said last.
+    void aScriptCountsDownInTheGame() {
+        const QString with = R"(101 AUTOMATION)" "\r\n" R"({"seq":1,"instances":[{"id":3,"script":"countdown","on":true,"params":{},"fired":null,"shows":[%1]}]})";
+        QTRY_VERIFY(client->connected());
+        QCOMPARE(view->countdown().size(), 0);
+        fake->push(with.arg(R"({"label":{"en":"Entrance","sv":"Intåg"},"left":71500},{"label":"Hello"})"));
+        QTRY_COMPARE(view->countdown().size(), 2);
+        const auto at = [&](int i, const char *key) { return view->countdown().at(i).toMap().value(key).toString(); };
+        QVERIFY(at(0, "label") == "Entrance" && at(1, "label") == "Hello");
+        QVERIFY(at(0, "time") == "1:12" && at(1, "time").isEmpty());
+        QSignalSpy counted(view, &OvcpAutomation::counted);
+        QTRY_COMPARE(at(0, "time"), "1:11");
+        QVERIFY(!counted.isEmpty() && at(0, "soon") == "false");
+        fake->push(with.arg(R"({"label":"Entrance","left":900})"));
+        QTRY_COMPARE(at(0, "time"), "0:01");
+        QCOMPARE(at(0, "soon"), "true");
+        QTRY_COMPARE(at(0, "time"), "0:00");
+        fake->push(with.arg(""));
+        QTRY_COMPARE(view->countdown().size(), 0);
+    }
     void init() {
         fake = new FakeEngine;
         fake->says["AUTOMATION"] = "201 AUTOMATION OK\r\n{\"folder\":\"/srv/scripts\",\"scripts\":2,\"instances\":1}";

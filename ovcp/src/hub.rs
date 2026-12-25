@@ -584,7 +584,7 @@ impl Hub {
         state.insert("network".into(), self.network.clone());
         // left out when there is none
         if !self.automation.is_empty() {
-            state.insert("automation".into(), self.automation.json());
+            state.insert("automation".into(), crate::automation::as_of(self.automation.json(), now));
         }
         state
     }
@@ -1513,7 +1513,13 @@ impl Hub {
         }
         let t = &self.game.time;
         let g = self.game.json();
+        // `2026-12-25T18:12:30.500+01:00`, the computer's own time
+        let clock = (self.clock)(self.at).text;
+        let part = |i: usize| clock.get(i..i + 2).and_then(|p| p.parse::<f64>().ok()).unwrap_or(0.0);
+        let wall = part(11) * 3600.0 + part(14) * 60.0 + clock.get(17..23).and_then(|p| p.parse::<f64>().ok()).unwrap_or(0.0);
+        let start = self.game.starts().and_then(|s| s.split_once(' ')).filter(|(day, _)| clock.starts_with(day)).map(|(_, time)| time);
         json!({
+            "wall": wall, "start": start,
             "lanes": lanes, "score": {"home": t.score.0, "away": t.score.1}, "period": t.period,
             "overtime": t.period > self.game.format.periods, "clock": t.clock, "left": t.left(&self.game.format), "final": t.final_,
             "home": g["home"]["name"], "away": g["away"]["name"],
@@ -1600,7 +1606,7 @@ impl Hub {
         let now = self.automation.json();
         if now != self.told_automation {
             self.rev += 1;
-            let body = Map::from_iter([("instances".to_string(), now.clone())]);
+            let body = Map::from_iter([("instances".to_string(), crate::automation::as_of(now.clone(), self.at))]);
             self.told_automation = now;
             self.broadcast(&Event { name: "AUTOMATION", topic: Topic::State, body }, true, out);
         }
@@ -1630,7 +1636,7 @@ impl Hub {
                 let s = self.automation.script(&id).ok_or_else(|| gone(&id))?;
                 Reply::One(json!({"id": s.id, "shipped": s.shipped, "text": s.text}).to_string())
             }
-            AutomationOp::List => Reply::List(self.automation.json().as_array().into_iter().flatten().map(Value::to_string).collect()),
+            AutomationOp::List => Reply::List(crate::automation::as_of(self.automation.json(), self.at).as_array().into_iter().flatten().map(Value::to_string).collect()),
             AutomationOp::Add { script, set } => {
                 let is = Saved {
                     script,
@@ -3058,6 +3064,24 @@ mod tests {
         assert_eq!(errors.iter().filter(|e| *e == "automation.too_many_commands").count(), 1, "one is stopped, and with it the other: {errors:?}");
         assert!(h.core.running(20).iter().any(|(a, _)| a.to_string() == "2-10"));
         assert_eq!(lines(&h.line(id, "PLAY 1-20 pause/p", 30))[0], "202 PLAY OK");
+    }
+
+    /// Requirements: RP-179.
+    #[test]
+    fn a_script_knows_the_time_and_when_the_game_of_today_starts() {
+        let (h, id) = automated(&["ovdj.on(\"pressed\", function() local s = ovdj.state() ovdj.log(s.start, s.wall) end)"]);
+        let mut h = h.with_clock(Box::new(|now| Stamp { ms: now, text: format!("2026-12-{}T09:58:30.500+01:00", if now < 1_000 { 20 } else { 21 }) }));
+        (h.game.gametime, h.game.matchdata) = crate::game::OVR;
+        h.line(id, "MATCH GAME 1", 0);
+        h.ovr_page("1", crate::ovr::parse_events(include_str!("../tests/ovr/events-live-1.html")).unwrap());
+        let mut says = |now| {
+            h.line(id, "LOADBG 1-60 goals/a", now);
+            h.line(id, "PLAY 1-60", now);
+            h.automation.log(1).next().unwrap().0["text"].as_str().unwrap().to_string()
+        };
+        assert_eq!(says(10), "10:05 35910.5");
+        // tomorrow it is not today's game
+        assert_eq!(says(2_000), "nil 35910.5");
     }
 
     /// Requirements: RP-159.

@@ -124,6 +124,30 @@ Rectangle {
                         Text { id: npLane; objectName: "ovcp-np-lane"; style: Text.Outline; styleColor: OvcpLook.bg; text: np.n.lane || ""; textFormat: Text.PlainText; color: OvcpLook.home; font.family: OvcpLook.font; font.pixelSize: 16
                                font.weight: Font.DemiBold; anchors.baseline: npTitle.baseline }
                     }
+                    // what a script counts down to (#405)
+                    Row {
+                        objectName: "ovcp-countdown"
+                        visible: Automations.countdown.length > 0
+                        y: 42; spacing: 12
+                        Repeater {
+                            model: Automations.countdown.length
+                            Rectangle {
+                                id: down1
+                                required property int index
+                                readonly property var is: Automations.countdown[index] || ({})
+                                width: cdRow.implicitWidth + 24; height: 38; radius: 9
+                                color: is.soon ? OvcpLook.home : OvcpLook.panel; border.color: is.soon ? OvcpLook.home : OvcpLook.line; border.width: 1.5
+                                Row {
+                                    id: cdRow
+                                    anchors.centerIn: parent; spacing: 9
+                                    Text { objectName: "ovcp-countdown-label-" + down1.index; anchors.verticalCenter: parent.verticalCenter; text: down1.is.label || ""; textFormat: Text.PlainText
+                                           color: down1.is.soon ? OvcpLook.bg : OvcpLook.text; font.family: OvcpLook.font; font.pixelSize: 16; font.weight: Font.Medium }
+                                    Text { objectName: "ovcp-countdown-time-" + down1.index; anchors.verticalCenter: parent.verticalCenter; visible: text !== ""; text: down1.is.time || ""
+                                           color: down1.is.soon ? OvcpLook.bg : OvcpLook.text; font.family: OvcpLook.font; font.pixelSize: 23; font.weight: Font.Bold; font.features: ({ "tnum": 1 }) }
+                                }
+                            }
+                        }
+                    }
                     Row {
                         id: npRight
                         anchors.right: parent.right; spacing: 12

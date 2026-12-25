@@ -159,3 +159,25 @@ A Script Is Read And Not Changed
     # nor by a line of OVCP
     ${reply}=    Other Client Sends    AUTOMATION COPY goal-song
     Should Start With    ${reply}    403
+
+In-game Counts Down To The Entrance And The Start
+    [Tags]    DC-144    RP-178
+    Go To    in-game
+    Should Not Be Visible    ovcp-countdown
+    The Box Gets    LOADBG 1-20 pause/warmup-mix
+    The Box Gets    LOADBG 2-10 sfx/make-some-noise
+    # between 3 and 4 minutes from now, whatever the time is
+    ${start}=    Evaluate    (datetime.datetime.now() + datetime.timedelta(minutes=4)).strftime("%H:%M")    datetime
+    The Box Gets    AUTOMATION ADD countdown PARAMS {"start":"${start}","warmup":"1-20","home":"1-60","before":60}
+    Should Not Be Visible    ovcp-countdown
+    Click    ovcp-pad-1-20
+    Text Should Be    ovcp-countdown-label-0    Entrance
+    Text Should Contain    ovcp-countdown-time-0    2:
+    Text Should Be    ovcp-countdown-label-1    Game starts
+    Text Should Contain    ovcp-countdown-time-1    3:
+    Text Should Contain    ovcp-np-title    Organ Loop
+    Take Screenshot    countdown
+    Click    ovcp-pad-2-10
+    Text Should Be    ovcp-countdown-label-0    You took over: no entrance by itself
+    Should Not Be Visible    ovcp-countdown-time-0
+    Take Screenshot    countdown-over

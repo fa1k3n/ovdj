@@ -10,6 +10,7 @@
 #include <QLocale>
 #include <QRegularExpression>
 
+#include <algorithm>
 #include <functional>
 
 static constexpr int LogLines = 300;
@@ -34,11 +35,14 @@ OvcpAutomation::OvcpAutomation(OvcpClient *client, QObject *parent) : QObject(pa
         }
         emit changed();
     };
+    m_count.setInterval(200);
+    connect(&m_count, &QTimer::timeout, this, &OvcpAutomation::counted);
     connect(client, &OvcpClient::connectedChanged, this, fresh);
     connect(client, &OvcpClient::accessChanged, this, fresh);
     connect(client, &OvcpClient::stateChanged, this, [this] {
         if (m_id && instance(m_id).isEmpty())
             m_id = 0; // removed, here or by another screen
+        readShown();
         emit changed();
     });
     connect(client, &OvcpClient::event, this, [this](const QString &name, const QJsonObject &body) {
@@ -53,6 +57,37 @@ OvcpAutomation::OvcpAutomation(OvcpClient *client, QObject *parent) : QObject(pa
             emit changed();
         }
     });
+}
+
+/// The lines the scripts show. The server sends them when one is new, with what is left at that moment.
+void OvcpAutomation::readShown() {
+    QJsonArray now;
+    for (const QJsonValue &i : m_client->state().value("automation").toArray())
+        for (const QJsonValue &s : i.toObject().value("shows").toArray())
+            now << s;
+    if (now == m_shown)
+        return;
+    m_shown = now;
+    m_shownAt.start();
+    if (now.isEmpty())
+        m_count.stop();
+    else
+        m_count.start();
+    emit counted();
+}
+
+QVariantList OvcpAutomation::countdown() const {
+    QVariantList out;
+    for (const QJsonValue &v : m_shown) {
+        const QJsonObject s = v.toObject();
+        const bool counts = s.contains("left");
+        // the last second is 0:01, and 0:00 is the moment itself
+        const qint64 left = (std::max(qint64(0), qint64(s.value("left").toDouble()) - m_shownAt.elapsed()) + 999) / 1000;
+        out << QVariantMap{{"label", words(s.value("label"))},
+                           {"time", counts ? QString("%1:%2").arg(left / 60).arg(left % 60, 2, 10, QChar('0')) : QString()},
+                           {"soon", counts && left < 10}};
+    }
+    return out;
 }
 
 void OvcpAutomation::clear() {

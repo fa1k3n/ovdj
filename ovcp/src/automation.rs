@@ -28,6 +28,7 @@ use crate::line::{Addr, How, PFL, Then, parse_addr, quote};
 pub const SHIPPED: &[(&str, &str)] = &[
     (HAND_OVER, include_str!("../scripts/hand-over.lua")),
     ("goal-song", include_str!("../scripts/goal-song.lua")),
+    ("countdown", include_str!("../scripts/countdown.lua")),
     ("period-end", include_str!("../scripts/period-end.lua")),
 ];
 /// The one that is a lane's hand-over (`LANE SET … THEN`).
@@ -53,6 +54,8 @@ const MAX_TIMERS: usize = 200;
 const MAX_HANDLERS: usize = 100;
 /// The longest `ovdj.after`, ms: a day.
 const LONGEST: f64 = 86_400_000.0;
+/// The most lines that an instance may show.
+const MAX_SHOWN: usize = 3;
 /// How much of the log is kept.
 const LOG: usize = 300;
 
@@ -480,7 +483,7 @@ impl Used {
 const PRELUDE: &str = r#"
 local host, error = ...
 local ovdj = {}
-for _, name in ipairs({"on", "after", "log", "send", "state", "play", "stop", "fade", "pause", "resume", "handover", "announce"}) do
+for _, name in ipairs({"on", "after", "log", "send", "state", "play", "stop", "fade", "pause", "resume", "handover", "announce", "show"}) do
   ovdj[name] = function(...)
     local call = host.call
     if not call then error("ovdj." .. name .. " can be used in run, and in what it starts", 2) end
@@ -553,6 +556,8 @@ struct Running {
     timers: Vec<(u64, Function)>,
     /// When its last commands were sent.
     sent: VecDeque<u64>,
+    /// What the screens show of it (`ovdj.show`): `label`, and `until`, the hub's time when it is there.
+    shown: Vec<Value>,
 }
 
 /// What a script did, for the log.
@@ -572,6 +577,7 @@ struct Calls<'a> {
     handlers: Vec<(String, Function)>,
     timers: Vec<(u64, Function)>,
     sent: &'a mut VecDeque<u64>,
+    shown: &'a mut Vec<Value>,
     did: Vec<Did>,
     now: u64,
     /// In `run`: nothing has happened yet, so nothing is sent.
@@ -640,6 +646,29 @@ impl Calls<'_> {
             "state" => {
                 self.used.add(CALL * 4)?;
                 return Ok(MultiValue::from_iter([to_lua(lua, &self.host.state())?]));
+            }
+            // a few lines for the screens; nothing: none
+            "show" => {
+                let bad = || wrong(format!("ovdj.show: at most {MAX_SHOWN} of {{label = \"…\", left = seconds}}"));
+                let given = match args.first() {
+                    None | Some(LuaValue::Nil) => Vec::new(),
+                    Some(t @ LuaValue::Table(_)) => match from_lua(t, 0) {
+                        Value::Array(a) if a.len() <= MAX_SHOWN => a,
+                        Value::Object(o) if o.is_empty() => Vec::new(),
+                        _ => return Err(bad()),
+                    },
+                    _ => return Err(bad()),
+                };
+                let line = |v: &Value| {
+                    let mut line = json!({"label": words(v.get("label"), 60)?});
+                    if let Some(left) = v.get("left") {
+                        let left = left.as_f64().map(|s| s * 1000.0).filter(|ms| (0.0..=LONGEST).contains(ms))?;
+                        line["until"] = (self.now + left.round() as u64).into();
+                    }
+                    Some(line)
+                };
+                *self.shown = given.iter().map(line).collect::<Option<_>>().ok_or_else(bad)?;
+                return Ok(MultiValue::new());
             }
             "send" => text(0, "the command")?,
             "play" => {
@@ -757,7 +786,7 @@ impl Running {
             let t = vm.table(&script.id, &script.text)?;
             let run = t.raw_get::<Function>("run").map_err(|_| "it has no function run".to_string())?;
             let p = to_lua(&vm.lua, &p.into()).map_err(|e| why(&e))?;
-            Ok((Running { vm, handlers: Vec::new(), timers: Vec::new(), sent: VecDeque::new() }, run, p))
+            Ok((Running { vm, handlers: Vec::new(), timers: Vec::new(), sent: VecDeque::new(), shown: Vec::new() }, run, p))
         };
         match made() {
             Err(why) => (Err(msg!("automation.failed", why = why)), Vec::new()),
@@ -776,6 +805,7 @@ impl Running {
             handlers: std::mem::take(&mut self.handlers),
             timers: std::mem::take(&mut self.timers),
             sent: &mut self.sent,
+            shown: &mut self.shown,
             did: Vec::new(),
             now,
             starting: how.0,
@@ -829,8 +859,22 @@ impl Instance {
         if let Some(e) = &self.error {
             e.put("error", v.as_object_mut().expect("an object"));
         }
+        if let Some(r) = self.run.as_ref().filter(|r| !r.shown.is_empty()) {
+            v["shows"] = r.shown.clone().into();
+        }
         v
     }
+}
+
+/// Instances for the screens: what they show has `left`, ms, instead of the hub's time.
+pub fn as_of(mut instances: Value, now: u64) -> Value {
+    let all = instances.as_array_mut().into_iter().flatten();
+    for s in all.filter_map(|i| i.get_mut("shows")?.as_array_mut()).flatten().filter_map(Value::as_object_mut) {
+        if let Some(until) = s.remove("until").and_then(|u| u.as_u64()) {
+            s.insert("left".into(), until.saturating_sub(now).into());
+        }
+    }
+    instances
 }
 
 /// A refusal: the code, and why.
@@ -1112,7 +1156,7 @@ impl Automation {
         let id = self.list.iter().map(|i| i.id).max().unwrap_or(0) + 1;
         self.list.push(Instance { id, is, error: None, lane_gone: false, fired: None, run: None });
         self.start(self.list.len() - 1, host, now, at);
-        Ok(self.list.last().expect("just added").json())
+        Ok(as_of(json!([self.list.last().expect("just added").json()]), now)[0].take())
     }
 
     /// Its script is there and takes these parameters, and the lanes are there.
@@ -1394,6 +1438,25 @@ mod tests {
             assert_eq!(a.log(100).filter(|e| e.0["kind"] == "error").count(), 1, "{run}");
             a.set(1, None, Some(true), None, &mut f, 0, "at").unwrap();
             assert_eq!(a.json()[0]["on"], true);
+        }
+    }
+
+    /// Requirements: RP-179.
+    #[test]
+    fn a_script_shows_a_few_lines_and_how_long_is_left() {
+        let (mut a, mut f) = with("ovdj.show({{label = \"Soon\", left = 90}, {label = {en = \"Now\", sv = \"Nu\"}}})
+            ovdj.on(\"pressed\", function() ovdj.show() end)");
+        let shows = |a: &Automation, now| as_of(a.json(), now)[0].get("shows").cloned();
+        assert_eq!(shows(&a, 30_000), Some(json!([{"label": "Soon", "left": 60_000}, {"label": {"en": "Now", "sv": "Nu"}}])));
+        assert_eq!(shows(&a, 100_000).unwrap()[0]["left"], 0);
+        pressed(&mut a, &mut f, 100);
+        assert_eq!(shows(&a, 100), None);
+        // off, it shows nothing
+        let (mut a, mut f) = with("ovdj.show({{label = \"Soon\"}})");
+        a.set(1, None, Some(false), None, &mut f, 0, "at").unwrap();
+        assert_eq!(shows(&a, 0), None);
+        for bad in ["1", "{{left = 1}}", "{{label = \"x\", left = -1}}", "{{label = \"\"}}", "{{}, {}, {}, {}}"] {
+            assert!(error(&with(&format!("ovdj.show({bad})")).0).contains("ovdj.show"), "{bad}");
         }
     }
 

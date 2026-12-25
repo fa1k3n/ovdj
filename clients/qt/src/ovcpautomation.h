@@ -2,8 +2,11 @@
 // The Automation view (#335): the scripts of the engine that run by themselves, each with its settings, on or off. The engine has
 // them and runs them; here they are listed, set up and made, and what they did is shown. (automation.h is the tests' port.)
 
+#include <QElapsedTimer>
+#include <QJsonArray>
 #include <QJsonObject>
 #include <QObject>
+#include <QTimer>
 #include <QVariantList>
 #include <QVariantMap>
 
@@ -25,6 +28,8 @@ class OvcpAutomation : public QObject {
     Q_PROPERTY(QVariantMap chosen READ chosen NOTIFY changed)
     /// The script that is read: {id, file, shipped, text}; empty: none.
     Q_PROPERTY(QVariantMap reading READ reading NOTIFY changed)
+    /// What the scripts show in In-game (#405): {label, time ("4:12", empty for words alone), soon (less than 10 s)}.
+    Q_PROPERTY(QVariantList countdown READ countdown NOTIFY counted)
     /// The folder of the venue's own scripts, on the computer that runs the engine: they are changed only there (#339).
     Q_PROPERTY(QString folder READ folder NOTIFY changed)
 
@@ -38,6 +43,7 @@ public:
     QVariantMap chosen() const;
     QVariantMap reading() const { return m_reading; }
     QString folder() const { return m_folder; }
+    QVariantList countdown() const;
 
     Q_INVOKABLE void choose(int id);
     /// The one that is this lane's hand-over, in its view (#330).
@@ -61,6 +67,7 @@ public:
 
 signals:
     void changed();
+    void counted();
     /// Something could not be done, for a toast.
     void refused(const QString &why);
     /// Its view is asked for.
@@ -71,6 +78,7 @@ private:
     void readScripts();
     void readLog();
     void clear();
+    void readShown();
     void send(const QJsonObject &params);
     QJsonObject instance(int id) const;
     QJsonObject script(const QString &id) const;
@@ -93,4 +101,7 @@ private:
     QVariantMap m_reading;
     int m_id = 0;
     bool m_known = false;
+    QJsonArray m_shown;       // {label, left} as the server last said,
+    QElapsedTimer m_shownAt;  // and when that was
+    QTimer m_count;
 };

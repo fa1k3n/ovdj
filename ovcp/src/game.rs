@@ -741,6 +741,11 @@ impl Game {
         }
     }
 
+    /// When the game followed begins, as OVR has it: `2026-12-20 10:05`.
+    pub fn starts(&self) -> Option<&str> {
+        self.page.as_ref()?.start.as_deref()
+    }
+
     /// A fetch failed; after [`FAILS`] in a row, `OVR` says not connected and the sections it feeds are `stale`: they
     /// keep what was read last (or is set by hand meanwhile) until OVR answers again.
     pub fn failed(&mut self, game: &str) -> Vec<Event> {

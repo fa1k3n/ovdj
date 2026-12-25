@@ -1012,6 +1012,24 @@ Needs: the standard game, songs on **Home goal** and **Break music**, and no han
    intermission music takes over.
 9. Press each line and then **Remove**. → The list is as it was before.
 
+### A51. The countdown to the start
+
+Covers: DC-144, RP-178, RP-179
+Needs: the standard game with songs on **Break music** (it is the warm-up here), **Home goal** and **Away goal** (the entrances). For step 8 a game
+on OVR that starts within three hours.
+
+1. In **Automation**, press **Choose** at **Countdown to the start**. Write a start about 5 minutes from now. Warm-up: **Break music**.
+   Entrance, home team: **Home goal**. Away team: **Away goal**. The entrance 2 minutes before, the home team after 30 s. Press **Add it**.
+2. Go to **In-game**. → No countdown. Press **Break music**. → Beside the song: **Entrance** and **Game starts**, each with its time.
+3. Press **Crowd SFX**. → "You took over: no entrance by itself", and the break music plays on.
+4. Press **Break music** twice, so that it stops and starts again. → The countdown is back, with the right times.
+5. Wait. → 2 minutes before the start **Away goal** takes over in a crossfade. 30 s later **Home goal** takes over from it.
+6. → It fades out in the last 5 seconds, and it is silent when your clock turns to the minute you wrote. The countdown is gone.
+7. Write a start 4 minutes from now, and press **Break music**. When **Away goal** has come, press **Stop music**. → It is silent, and
+   **Home goal** does not come. **Automation** says "taken over by hand" in what it did.
+8. Take the start away, so that the field is empty, and follow a game on OVR. Press **Break music**. → The countdown is to the start in OVR.
+   Turn the automation off. → The countdown goes away, and the music plays on.
+
 ## Part B. The desk with the Stream Deck
 
 You sit at the laptop with a Stream Deck beside you. Close every other program that uses the deck.
@@ -1929,6 +1947,7 @@ Write **OK**, **Fail** or **Skipped**, and a few words.
 | A46 | In Swedish and in English | laptop | |
 | A47 | The mixer | laptop; a second screen for step 6 | |
 | A48 | Automation | laptop; a game on OVR for step 8 | |
+| A51 | The countdown to the start | laptop; a game on OVR for step 8 | |
 | B1 | Plug it in, pull it out | laptop, deck [HW] | |
 | B2 | Play from the deck | laptop, deck [HW] | |
 | B3 | The Announce key | laptop, deck [HW] | |

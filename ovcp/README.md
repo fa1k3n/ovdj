@@ -863,7 +863,7 @@ to the show: a session, a game type (`"automation"`) and a restart keep them.
 | `AUTOMATION` | `201` and `{"folder","scripts":4,"instances":2}`: the folder of the venue's own scripts, and how many there are |
 | `AUTOMATION SCRIPTS` | `200` and a line for each: `{"id","shipped","name","line","params":[…]}`, or `"error"` when it cannot be used |
 | `AUTOMATION SCRIPT "id"` | `201` and `{"id","shipped","text"}` |
-| `AUTOMATION LIST` | `200` and a line for each instance: `{"id":1,"script","name","on","params":{…},"fired","error"}`. `fired` is when it last did something; `error` is why it is off by itself |
+| `AUTOMATION LIST` | `200` and a line for each instance: `{"id":1,"script","name","on","params":{…},"fired","error"}`. `fired` is when it last did something; `error` is why it is off by itself. `shows`, when it has something to show: `[{"label","left"}]`, `left` in ms as of the message, and not there for words alone |
 | `AUTOMATION ADD "script" [NAME "x"] [ON\|OFF] [PARAMS {json}]` | `201` and the instance. `404` without the script, `403` for a parameter it does not take, `401` for a lane that is not there |
 | `AUTOMATION SET id [NAME "x"] [ON\|OFF] [PARAMS {json}]` | `202`. Only the parameters named change; `null` empties one. `ON` also starts one again that failed |
 | `AUTOMATION REMOVE id` | `202` |
@@ -905,7 +905,8 @@ A parameter's `type` is `lane`, `choice`, `seconds`, `number`, `text`, `toggle` 
 | `play(lane, {clip=, from=, mix=})`, `stop(lane)`, `fade(lane, s)`, `pause(lane)`, `resume(lane)` | the same as the commands; seconds |
 | `handover(from, to, "crossfade", s)`, `handover(from, to, "beat", n)` | `PLAY from THEN to …` |
 | `announce(true)` | lowers every bus of the arena, as for an announcement; `false` brings them back |
-| `state()` | `lanes["1-20"]` (`bus`, `state`, `clip`, `title`, `position`, `length`, `left`, `next`), `score`, `period`, `overtime`, `clock`, `left`, `final`, `home`, `away`; seconds |
+| `state()` | `lanes["1-20"]` (`bus`, `state`, `clip`, `title`, `position`, `length`, `left`, `next`), `score`, `period`, `overtime`, `clock`, `left`, `final`, `home`, `away`; seconds. `wall` is the time of day in seconds, and `start` when the game followed begins, `"18:45"`, when OVR has it and it is today |
+| `show({{label = "Entrance", left = 90}, …})` | up to three lines on the screens: words (or `{en = …, sv = …}`), and how long is left, s, when it counts down. `show()` takes them away, and so does its end |
 | `log(…)` | a line in the log |
 
 | Event | `e` |
@@ -927,6 +928,7 @@ A parameter's `type` is `lane`, `choice`, `seconds`, `number`, `text`, `toggle` 
 |---|---|
 | `hand-over` | when a song of `from` ends, `to` takes over: `how` `crossfade` (`length`, s) or `beat` (`beats`) |
 | `goal-song` | a goal from OVR plays the lane `home` or `away`. Not when that lane was played in the last `again` seconds (180): OVR is often later than the DJ |
+| `countdown` | while the lane `warmup` plays, it counts down to `start` (empty: OVR's), and `home` takes over from it `before` s ahead (120), in a crossfade of `fade` s; with `away` that one comes first and `home` `gap` s later. `quiet`: all fades out so that it is silent at the start. A press of another shortcut, or a stop, takes over |
 | `period-end` | when a period ends, `to` takes over from what plays on its bus, or starts: `wait`, `length` (s), and `last`: after the last period too |
 
 A script that is a lane's hand-over says which parameters it has for it: `handover = {from = "from", to = "to", how = "how",
