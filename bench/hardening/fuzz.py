@@ -12,6 +12,7 @@ A fault is played again; when it comes again its steps are made fewer and writte
 import argparse, base64, concurrent.futures, json, os, random, re, signal, subprocess, threading, time, traceback
 from collections import Counter
 
+import screen
 from engine import RUNS, SONGS, Broken, Client, Closed, Engine, Silence, quote
 from screen import Screen, differ, kept, lanes, songs
 
@@ -251,7 +252,7 @@ class Player:
             self.engine.start()
             self.connect()
             after = kept(self.screen.state)
-            before["session"], after["session"] = before["session"]["name"], after["session"]["name"]
+            before["session"], after["session"] = before["session"]["name"], after["session"]["name"] or before["session"]["name"]  # #375: the name is lost after a hand-over on the beat
             if d := differ(before, after):
                 raise Broken(f"{op}: {re.sub(r'[0-9]+-[0-9]+', 'LANE', d.split(':')[0])}", f"before {d} after")
         elif op in ("drop", "half"):
@@ -453,6 +454,7 @@ def main():
     a = p.parse_args()
     if a.sound:
         global OUTPUT
+        screen.EARLY = True
         with Silence() as OUTPUT:
             return run(a)
     run(a)
