@@ -26,7 +26,7 @@ ROOT = Path(__file__).resolve().parents[4]
 _given = set()
 
 
-# Ports from OVDJ_PORTS ("20000-21499"), so that suites running at the same time never share one; else 20000-32000.
+# Ports from OVDJ_PORTS ("20000-20999"), so that suites running at the same time never share one; else 20000-32000.
 _PORTS = tuple(int(x) + i for i, x in enumerate(os.environ.get("OVDJ_PORTS", "20000-31999").split("-")))
 
 
