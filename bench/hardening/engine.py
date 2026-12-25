@@ -28,6 +28,18 @@ def make_music(folder):
         (folder / name).write_bytes(data)
 
 
+class Silence:
+    """An output of PipeWire's that nobody hears, for as long as this lasts (as bench/latency/measure.py has)."""
+
+    def __enter__(self):
+        self.name = f"ovdj_hardening_{os.getpid()}"
+        self.module = subprocess.run(["pactl", "load-module", "module-null-sink", f"sink_name={self.name}", "rate=48000", "channels=2"], check=True, capture_output=True, text=True).stdout.strip()
+        return self.name
+
+    def __exit__(self, *_):
+        subprocess.run(["pactl", "unload-module", self.module])
+
+
 def free_port():
     while True:
         p = random.SystemRandom().randrange(12000, 19999)
@@ -40,11 +52,15 @@ def free_port():
 
 
 class Engine:
-    def __init__(self, name, extra_config="", args=(), limits=None, log_apart=False):
+    def __init__(self, name, extra_config="", args=(), limits=None, log_apart=False, output=None):
         self.dir = RUNS / name
         shutil.rmtree(self.dir, ignore_errors=True)
         for d in ("home", "data", "scripts", "media"):
             (self.dir / d).mkdir(parents=True)
+        if output:  # with another home the sound server is found by its cookie
+            for c in ("home/config/pulse", "home/.config/pulse"):
+                (self.dir / c).mkdir(parents=True)
+                (self.dir / c / "cookie").symlink_to(pathlib.Path.home() / ".config/pulse/cookie")
         shared = RUNS / "music"
         if not shared.exists():
             tmp = RUNS / f"music-{os.getpid()}-{threading.get_ident()}"
@@ -56,7 +72,8 @@ class Engine:
         shutil.copytree(shared, self.dir / "media", dirs_exist_ok=True)
         self.tcp, self.ws = free_port(), free_port()
         (self.dir / "default.toml").write_text(
-            '[[channel]]\nid = 1\nname = "Music"\noutput = "default"\n[[channel]]\nid = 2\nname = "Effects"\noutput = "default"\n' + extra_config)
+            f'[[channel]]\nid = 1\nname = "Music"\noutput = "{output or "default"}"\n[[channel]]\nid = 2\nname = "Effects"\noutput = "{output or "default"}"\n' + extra_config)
+        args = [*args, *(["--sound"] if output else [])]
         self.args, self.limits, self.proc, self.log = list(args), limits, None, self.dir / "engine.log"
         self.log_apart = log_apart  # written by another program, as the journal is: it has room when the engine has none
 
