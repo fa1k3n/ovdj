@@ -668,3 +668,140 @@ async fn the_play_log_is_on_the_disk_and_exported_over_the_wire() {
     let v: serde_json::Value = serde_json::from_str(&s.next().await).unwrap();
     assert_eq!((&v["ok"], &v["plays"]), (&false.into(), &1.into()));
 }
+
+/// Whether the engine has closed this one, reading what is still on its way.
+async fn closed(s: &mut TcpScreen) -> bool {
+    timeout(WAIT, async { while let Ok(Some(_)) = s.rd.next_line().await {} }).await.is_ok()
+}
+
+/// #358. Requirements: RP-169.
+#[tokio::test]
+async fn too_many_connections_are_turned_away_and_the_others_go_on() {
+    let (tcp_at, ws_at) = start(Hub::new(ovcp::script::standard()), Duration::from_secs(60)).await;
+    let mut desk = TcpScreen::new(tcp_at).await;
+    let ping = async |s: &mut TcpScreen| {
+        s.send("PING\r\n").await;
+        assert_eq!(s.next().await, "201 PING OK");
+        assert_eq!(s.next().await, "PONG");
+    };
+    ping(&mut desk).await;
+    // One other computer has 64, on both ports together.
+    let mut far = Vec::new();
+    for n in 0..64 {
+        far.push(TcpScreen::over(from_elsewhere(if n % 2 == 0 { tcp_at } else { ws_at }).await));
+    }
+    let mut more = TcpScreen::over(from_elsewhere(tcp_at).await);
+    assert!(closed(&mut more).await);
+    assert!(WsScreen::from_elsewhere(ws_at, None).await.is_err());
+    // The server's own machine has its own places: 256, and one is taken.
+    let mut near = Vec::new();
+    for _ in 0..255 {
+        near.push(TcpScreen::new(tcp_at).await);
+    }
+    ping(near.last_mut().unwrap()).await;
+    let mut more = TcpScreen::new(tcp_at).await;
+    assert!(closed(&mut more).await);
+    ping(&mut desk).await;
+    // When some have gone there is room again.
+    near.truncate(200);
+    far.truncate(10);
+    tokio::time::sleep(Duration::from_millis(300)).await;
+    ping(&mut TcpScreen::new(tcp_at).await).await;
+    ping(&mut TcpScreen::over(from_elsewhere(tcp_at).await)).await;
+    assert!(WsScreen::from_elsewhere(ws_at, None).await.is_ok());
+}
+
+/// #359. Requirements: RP-169.
+#[tokio::test]
+async fn a_line_that_is_too_long_is_refused_and_its_connection_closed() {
+    let (tcp_at, ws_at) = start(Hub::new(ovcp::script::standard()), Duration::from_secs(60)).await;
+    // Not let in yet: 64 kB.
+    let mut far = TcpScreen::over(from_elsewhere(tcp_at).await);
+    let _ = far.wr.write_all(&vec![b'A'; 100_000]).await;
+    assert_eq!(far.next().await, "400 ERROR");
+    assert_eq!(far.next().await, "A".repeat(60));
+    assert!(closed(&mut far).await);
+    let mut far = WsScreen::from_elsewhere(ws_at, None).await.unwrap();
+    far.send(&"A".repeat(100_000)).await;
+    assert_eq!(far.next().await, "400 ERROR");
+    assert_eq!(far.next().await, "A".repeat(60));
+    // Let in: as long as a big venue's list, and not without an end.
+    let mut desk = TcpScreen::new(tcp_at).await;
+    desk.send(&format!("PLAY 1-60 {}\r\nPING\r\n", "a".repeat(5_000_000))).await;
+    assert_eq!(desk.next().await, "404 PLAY ERROR");
+    assert_eq!(desk.next().await, "201 PING OK");
+    desk.next().await;
+    let _ = desk.wr.write_all(&vec![b'A'; 17 << 20]).await;
+    assert_eq!(desk.next().await, "400 ERROR");
+    desk.next().await;
+    assert!(closed(&mut desk).await);
+}
+
+/// #360. Requirements: RP-169.
+#[tokio::test]
+async fn one_that_does_not_read_is_closed_and_the_others_go_on() {
+    let (tcp_at, ws_at) = start(Hub::new(ovcp::script::standard()), Duration::from_millis(1500)).await;
+    // It asks and asks: its commands wait, and then it is closed.
+    let mut asks = TcpStream::connect(tcp_at).await.unwrap();
+    let gone = async {
+        while asks.write_all("INFO\r\n".repeat(20_000).as_bytes()).await.is_ok() {
+            tokio::time::sleep(Duration::from_millis(50)).await;
+        }
+    };
+    timeout(Duration::from_secs(20), gone).await.expect("the one that asks is closed");
+    // It only listens, with a WebSocket, and still says that it is there. It never reads the socket.
+    let sock = tokio::net::TcpSocket::new_v4().unwrap();
+    sock.set_recv_buffer_size(4096).unwrap();
+    let sock = MaybeTlsStream::Plain(sock.connect(ws_at).await.unwrap());
+    let (mut deaf, _) = tokio_tungstenite::client_async(format!("ws://{ws_at}/ovcp"), sock).await.unwrap();
+    let mut desk = TcpScreen::new(tcp_at).await;
+    desk.send("INFO\r\n").await;
+    desk.next().await;
+    let state = desk.next().await.len();
+    // It is behind by 5 MB from the start, so that it takes fewer events.
+    deaf.send(Message::text(format!("SUBSCRIBE STATE\n{}", "INFO\n".repeat((5 << 20) / state)))).await.unwrap();
+    let gone = async {
+        for n in 0.. {
+            let many: String = (0..200).map(|i| format!("LANE SET 1-60 NAME \"{n} {i} {}\"\r\n", "x".repeat(40))).collect();
+            desk.send(&many).await;
+            for _ in 0..200 {
+                assert_eq!(desk.next().await, "202 LANE OK");
+            }
+            if deaf.send(Message::text("PING")).await.is_err() {
+                return;
+            }
+        }
+    };
+    timeout(Duration::from_secs(60), gone).await.expect("the deaf one is closed");
+}
+
+/// One that reads slowly, but reads, gets every reply. Requirements: RP-169.
+#[tokio::test]
+async fn one_that_asks_much_and_reads_gets_it_all() {
+    let (tcp_at, _) = start(Hub::new(ovcp::script::standard()), Duration::from_secs(5)).await;
+    let TcpScreen { mut rd, mut wr } = TcpScreen::new(tcp_at).await;
+    let n = 5000;
+    tokio::spawn(async move {
+        wr.write_all("INFO\r\n".repeat(n).as_bytes()).await.unwrap();
+        std::future::pending::<()>().await;
+        drop(wr);
+    });
+    tokio::time::sleep(Duration::from_millis(500)).await;
+    for _ in 0..n {
+        assert_eq!(timeout(WAIT, rd.next_line()).await.unwrap().unwrap().unwrap(), "201 INFO OK");
+        timeout(WAIT, rd.next_line()).await.unwrap().unwrap().unwrap();
+    }
+}
+
+/// #361. Requirements: RP-170.
+#[tokio::test]
+async fn a_line_that_is_not_utf_8_is_refused_and_the_connection_stays() {
+    let (tcp_at, _) = start(Hub::new(ovcp::script::standard()), Duration::from_secs(60)).await;
+    let mut s = TcpScreen::new(tcp_at).await;
+    s.wr.write_all(b"PLAY 1-60 m\xe5l\r\nREQ 7 PLAY 1-60 m\xe5l\r\nPING\r\n").await.unwrap();
+    assert_eq!(s.next().await, "400 ERROR");
+    assert_eq!(s.next().await, "PLAY 1-60 m\u{fffd}l");
+    assert_eq!(s.next().await, "RES 7 400 ERROR");
+    assert_eq!(s.next().await, "PLAY 1-60 m\u{fffd}l");
+    assert_eq!(s.next().await, "201 PING OK");
+}

@@ -636,6 +636,11 @@ impl Hub {
         Some(id)
     }
 
+    /// Is this one let in: trusted, or paired?
+    pub fn let_in(&self, id: Id) -> bool {
+        self.clients.get(&id).is_some_and(|c| c.access != Access::None)
+    }
+
     /// Whether this screen may send this line now (lines that do not parse are answered by the hub).
     pub fn allowed(&self, id: Id, text: &str) -> bool {
         match line::parse(text).cmd {
@@ -658,11 +663,20 @@ impl Hub {
 
     /// One line from a screen.
     pub fn line(&mut self, id: Id, text: &str, now: u64) -> Out {
+        self.request(id, line::parse(text), now)
+    }
+
+    /// A line that was no text (not UTF-8), with what could not be read replaced: refused as any that is not understood (#361).
+    pub fn garbled(&mut self, id: Id, text: &str, now: u64) -> Out {
+        let r = line::parse(text);
+        self.request(id, line::Request { cmd: Err(Refusal::Unknown), ..r }, now)
+    }
+
+    fn request(&mut self, id: Id, r: line::Request, now: u64) -> Out {
         let mut out = self.tick(now);
         if !self.clients.contains_key(&id) {
             return out;
         }
-        let r = line::parse(text);
         if let Some(req) = &r.req {
             let key = self.key(id);
             if let Some((lines, _)) = self.replies.get(&key).and_then(|m| m.get(req)) {

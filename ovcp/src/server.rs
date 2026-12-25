@@ -9,13 +9,19 @@
 //!
 //! A connection that sends nothing for [`IDLE`] (15 s) is closed, so a half-open socket (a phone gone off the
 //! Wi-Fi) does not linger; screens send `PING` every few seconds. Accepted sockets also have TCP keepalive on.
+//! No connection takes more than its share (#358 to #360): there is a most to how many there are, how long a line is, and how much waits
+//! for one that does not read. One that goes over is closed; the others and the music go on.
+//!
 //! A command that waits on another site (`MATCH GAMES`) runs beside the connection's later commands, with a
 //! time limit, so it never holds them up; its reply comes when it is done (use `REQ` to match replies).
 
 use std::collections::HashMap;
 use std::net::{IpAddr, SocketAddr};
 use std::path::PathBuf;
+use std::pin::Pin;
 use std::sync::Arc;
+use std::sync::atomic::{AtomicUsize, Ordering};
+use std::task::{Context, Poll};
 use std::time::{Duration, Instant};
 
 use axum::Router;
@@ -24,9 +30,9 @@ use axum::extract::{ConnectInfo, State};
 use axum::http::{HeaderMap, StatusCode, header};
 use axum::response::{IntoResponse, Response};
 use axum::routing::get;
-use tokio::io::{AsyncBufReadExt, AsyncWriteExt, BufReader};
+use tokio::io::{AsyncBufRead, AsyncBufReadExt, AsyncRead, AsyncReadExt, AsyncWrite, AsyncWriteExt, BufReader, ReadBuf};
 use tokio::net::TcpListener;
-use tokio::sync::{Mutex, mpsc};
+use tokio::sync::{Mutex, Notify, mpsc};
 
 use crate::config::OpenNetwork;
 use crate::core::Audio;
@@ -37,8 +43,202 @@ pub const IDLE: Duration = Duration::from_secs(15);
 /// The longest a lookup on another site may hold a command (`MATCH GAMES`).
 pub const LOOKUP: Duration = Duration::from_secs(8);
 
-/// A connection's lines for one turn; `None` closes it.
-type Tx = mpsc::UnboundedSender<Option<Vec<String>>>;
+/// The most connections at once, on both ports together: as many from the server's own machine, and as many from all others. Below the
+/// 1024 open files a system gives a service, so that there are always some left for the songs.
+const CONNECTIONS: usize = 256;
+/// The most from one other computer. A browser has six and the WebSocket.
+const FROM_ONE: usize = 64;
+/// The longest line. A big venue's list of songs is a few MB.
+const LINE: usize = 16 << 20;
+/// The longest WebSocket message from another computer: it is kept until it is whole, before it is known who sends it.
+const MESSAGE: usize = 4 << 20;
+/// The longest from one that is not let in yet.
+const LINE_BEFORE: usize = 64 << 10;
+/// With this much waiting for a connection, its next command waits too...
+const FULL: usize = 1 << 20;
+/// ...and with this much, of events too, it is closed: it does not read.
+const BEHIND: usize = 6 << 20;
+
+/// What waits for a connection to read it.
+#[derive(Default)]
+struct Waiting {
+    bytes: AtomicUsize,
+    /// Some of it has gone.
+    went: Notify,
+    /// Too much: close it.
+    over: Notify,
+}
+
+impl Waiting {
+    /// As much as this takes: the text, and about what it is kept in.
+    fn size(text: &str) -> usize {
+        text.len() + 64
+    }
+
+    fn sent(&self, bytes: usize) {
+        self.bytes.fetch_sub(bytes, Ordering::Relaxed);
+        self.went.notify_one();
+    }
+
+    /// Until there is room for one more reply; false when nothing is read for as long as `idle`.
+    async fn room(&self, idle: Duration) -> bool {
+        while self.bytes.load(Ordering::Relaxed) > FULL {
+            if tokio::time::timeout(idle, self.went.notified()).await.is_err() {
+                return false;
+            }
+        }
+        true
+    }
+}
+
+/// A connection's lines for one turn, each with its end; `None` closes it.
+type Rx = mpsc::UnboundedReceiver<Option<String>>;
+
+/// The way to a connection.
+struct Tx {
+    to: mpsc::UnboundedSender<Option<String>>,
+    waiting: Arc<Waiting>,
+}
+
+/// How many are connected now, from where.
+#[derive(Default)]
+struct Guests(std::sync::Mutex<HashMap<IpAddr, usize>>);
+
+/// One connection's place; it is free again when this is dropped.
+struct Place(Arc<Guests>, IpAddr);
+
+impl Guests {
+    fn enter(self: &Arc<Self>, ip: IpAddr, trusted: fn(IpAddr) -> bool) -> Option<Place> {
+        let mut here = self.0.lock().unwrap_or_else(|p| p.into_inner());
+        let own = trusted(ip);
+        let like: usize = here.iter().filter(|(i, _)| trusted(**i) == own).map(|(_, n)| n).sum();
+        let n = here.entry(ip).or_default();
+        if like >= CONNECTIONS || (!own && *n >= FROM_ONE) {
+            if *n == 0 {
+                here.remove(&ip);
+            }
+            return None;
+        }
+        *n += 1;
+        Some(Place(self.clone(), ip))
+    }
+}
+
+impl Drop for Place {
+    fn drop(&mut self) {
+        let mut here = self.0.0.lock().unwrap_or_else(|p| p.into_inner());
+        if let Some(n) = here.get_mut(&self.1) {
+            *n -= 1;
+            if *n == 0 {
+                here.remove(&self.1);
+            }
+        }
+    }
+}
+
+/// A port's door: it lets in as many as there is room for, and never gives up.
+struct Door {
+    port: TcpListener,
+    guests: Arc<Guests>,
+    trusted: fn(IpAddr) -> bool,
+    /// When the log last told of one turned away, or of an error: at most one line in 10 s.
+    said: Option<Instant>,
+}
+
+impl Door {
+    fn say(&mut self, what: std::fmt::Arguments) {
+        if self.said.is_none_or(|t| t.elapsed() > Duration::from_secs(10)) {
+            self.said = Some(Instant::now());
+            eprintln!("{what}");
+        }
+    }
+}
+
+impl axum::serve::Listener for Door {
+    type Io = Guest;
+    type Addr = SocketAddr;
+
+    async fn accept(&mut self) -> (Guest, SocketAddr) {
+        loop {
+            match self.port.accept().await {
+                Ok((sock, peer)) => match self.guests.enter(peer.ip(), self.trusted) {
+                    Some(place) => {
+                        keepalive(&sock);
+                        return (Guest { sock, _place: place }, peer);
+                    }
+                    None => self.say(format_args!("{peer}: too many connections; closed")),
+                },
+                // One that was gone before it came in is no one else's trouble. Without files to open, some close in a while.
+                Err(e) => {
+                    self.say(format_args!("a connection could not be taken: {e}"));
+                    tokio::time::sleep(Duration::from_millis(100)).await;
+                }
+            }
+        }
+    }
+
+    fn local_addr(&self) -> std::io::Result<SocketAddr> {
+        self.port.local_addr()
+    }
+}
+
+/// A connection and its place.
+struct Guest {
+    sock: tokio::net::TcpStream,
+    _place: Place,
+}
+
+impl AsyncRead for Guest {
+    fn poll_read(mut self: Pin<&mut Self>, cx: &mut Context<'_>, buf: &mut ReadBuf<'_>) -> Poll<std::io::Result<()>> {
+        Pin::new(&mut self.sock).poll_read(cx, buf)
+    }
+}
+
+impl AsyncWrite for Guest {
+    fn poll_write(mut self: Pin<&mut Self>, cx: &mut Context<'_>, buf: &[u8]) -> Poll<std::io::Result<usize>> {
+        Pin::new(&mut self.sock).poll_write(cx, buf)
+    }
+    fn poll_write_vectored(mut self: Pin<&mut Self>, cx: &mut Context<'_>, bufs: &[std::io::IoSlice<'_>]) -> Poll<std::io::Result<usize>> {
+        Pin::new(&mut self.sock).poll_write_vectored(cx, bufs)
+    }
+    fn is_write_vectored(&self) -> bool {
+        self.sock.is_write_vectored()
+    }
+    fn poll_flush(mut self: Pin<&mut Self>, cx: &mut Context<'_>) -> Poll<std::io::Result<()>> {
+        Pin::new(&mut self.sock).poll_flush(cx)
+    }
+    fn poll_shutdown(mut self: Pin<&mut Self>, cx: &mut Context<'_>) -> Poll<std::io::Result<()>> {
+        Pin::new(&mut self.sock).poll_shutdown(cx)
+    }
+}
+
+/// What [`read_line`] came to.
+#[derive(Debug, PartialEq)]
+enum Read {
+    Line,
+    TooLong,
+    End,
+}
+
+/// Read on to the line's end, which is left out, but no further than `most`. After [`Read::TooLong`] it can go on with a higher one.
+async fn read_line(rd: &mut (impl AsyncBufRead + Unpin), line: &mut Vec<u8>, most: usize) -> std::io::Result<Read> {
+    loop {
+        let got = rd.fill_buf().await?;
+        if got.is_empty() {
+            return Ok(if line.is_empty() { Read::End } else { Read::Line });
+        }
+        let end = got.iter().position(|b| *b == b'\n');
+        let n = end.unwrap_or(got.len());
+        if line.len() + n > most {
+            return Ok(Read::TooLong);
+        }
+        line.extend_from_slice(&got[..n]);
+        rd.consume(n + usize::from(end.is_some()));
+        if end.is_some() {
+            return Ok(Read::Line);
+        }
+    }
+}
 
 /// Where the audio instructions go: the sound edge, or a print.
 pub type AudioOut = Arc<dyn Fn(&Audio) + Send + Sync>;
@@ -185,22 +385,31 @@ impl Shared {
                 None => eprintln!("spotify: no Spotify edge for {:?}", j.op),
             }
         }
-        let senders = self.senders.lock().unwrap_or_else(|p| p.into_inner());
-        let mut each: Vec<(Id, Vec<String>)> = Vec::new();
+        let mut senders = self.senders.lock().unwrap_or_else(|p| p.into_inner());
+        let mut each: Vec<(Id, String)> = Vec::new();
         for (id, line) in out.lines {
-            match each.iter_mut().find(|(i, _)| *i == id) {
-                Some((_, v)) => v.push(line),
-                None => each.push((id, vec![line])),
-            }
+            let at = each.iter().position(|(i, _)| *i == id).unwrap_or_else(|| {
+                each.push((id, String::new()));
+                each.len() - 1
+            });
+            each[at].1.push_str(&line);
+            each[at].1.push_str("\r\n");
         }
-        for (id, lines) in each {
+        for (id, mut text) in each {
+            text.shrink_to_fit();
             if let Some(tx) = senders.get(&id) {
-                let _ = tx.send(Some(lines));
+                if tx.waiting.bytes.fetch_add(Waiting::size(&text), Ordering::Relaxed) > BEHIND {
+                    eprintln!("#{id} does not read what is sent to it: closed");
+                    tx.waiting.over.notify_one();
+                    senders.remove(&id);
+                    continue;
+                }
+                let _ = tx.to.send(Some(text));
             }
         }
         for id in out.close {
             if let Some(tx) = senders.get(&id) {
-                let _ = tx.send(None);
+                let _ = tx.to.send(None);
             }
         }
     }
@@ -237,20 +446,38 @@ impl Shared {
         self.hub.lock().await.pairing.screen(token).is_some()
     }
 
-    async fn connect(&self, peer: SocketAddr) -> (Id, mpsc::UnboundedReceiver<Option<Vec<String>>>) {
-        let (tx, rx) = mpsc::unbounded_channel();
+    async fn connect(&self, peer: SocketAddr) -> (Id, Rx, Arc<Waiting>) {
+        let (to, rx) = mpsc::unbounded_channel();
+        let waiting = Arc::<Waiting>::default();
         let ip = peer.ip();
         let id = {
             let mut hub = self.hub.lock().await;
             if self.no_pairing(ip) && !(self.trusted)(ip) { hub.connect_guest() } else { hub.connect_from(self.no_pairing(ip)) }
         };
-        self.senders.lock().unwrap_or_else(|p| p.into_inner()).insert(id, tx);
-        (id, rx)
+        self.senders.lock().unwrap_or_else(|p| p.into_inner()).insert(id, Tx { to, waiting: waiting.clone() });
+        (id, rx, waiting)
     }
 
     async fn disconnect(&self, id: Id) {
         self.hub.lock().await.disconnect(id);
         self.senders.lock().unwrap_or_else(|p| p.into_inner()).remove(&id);
+    }
+
+    /// The longest line this one may send now.
+    async fn longest(&self, id: Id) -> usize {
+        if self.hub.lock().await.let_in(id) { LINE } else { LINE_BEFORE }
+    }
+
+    /// Say that a line is too long, and close the connection when that is sent.
+    async fn too_long(&self, id: Id, line: &[u8]) {
+        let start = String::from_utf8_lossy(&line[..line.len().min(60)]).into_owned();
+        eprintln!("#{id} sent a line that is too long: closed");
+        self.act(|hub, now| {
+            let mut out = hub.garbled(id, &start, now);
+            out.close.push(id);
+            out
+        })
+        .await;
     }
 
     /// Lines from a screen, one at a time; empty lines are skipped.
@@ -320,45 +547,82 @@ pub async fn serve_with(s: Shared, tcp: TcpListener, ws: TcpListener, web: Optio
         app = app.fallback_service(tower_http::services::ServeDir::new(dir));
     }
     let app = app.with_state(s.clone()).merge(more).into_make_service_with_connect_info::<SocketAddr>();
-    let ws = axum::serve::ListenerExt::tap_io(ws, |sock| keepalive(sock));
+    let guests = Arc::<Guests>::default();
+    let door = |port| Door { port, guests: guests.clone(), trusted: s.trusted, said: None };
+    let (mut tcp, ws) = (door(tcp), axum::serve::ListenerExt::tap_io(door(ws), |_| {}));
     tokio::spawn(async move {
         if let Err(e) = axum::serve(ws, app).await {
             eprintln!("websocket: {e}");
         }
     });
     loop {
-        let (sock, peer) = tcp.accept().await?;
-        keepalive(&sock);
+        let (guest, peer) = axum::serve::Listener::accept(&mut tcp).await;
         let s = s.clone();
         tokio::spawn(async move {
+            let Guest { sock, _place } = guest;
             let (rd, mut wr) = sock.into_split();
-            let (id, mut rx) = s.connect(peer).await;
+            let (id, mut rx, waiting) = s.connect(peer).await;
             eprintln!("#{id} {peer} connected (TCP)");
+            let w = waiting.clone();
             let writer = tokio::spawn(async move {
-                while let Some(Some(lines)) = rx.recv().await {
-                    let text: String = lines.iter().map(|l| format!("{l}\r\n")).collect();
+                while let Some(Some(text)) = rx.recv().await {
                     if wr.write_all(text.as_bytes()).await.is_err() {
                         break;
                     }
+                    w.sent(Waiting::size(&text));
                 }
                 // Closed by the hub (BYE, takeover): the reader ends when the socket does.
                 let _ = wr.shutdown().await;
             });
-            let mut lines = BufReader::new(rd).lines();
-            loop {
-                match tokio::time::timeout(s.idle, lines.next_line()).await {
-                    Ok(Ok(Some(l))) => s.lines(id, &l).await,
-                    Ok(_) => break,
-                    Err(_) => {
-                        eprintln!("#{id} silent for {} s: closed", s.idle.as_secs());
-                        break;
-                    }
-                }
+            tokio::select! {
+                _ = listen(&s, id, rd, &waiting) => {}
+                _ = waiting.over.notified() => {}
             }
             s.disconnect(id).await;
             writer.abort();
             eprintln!("#{id} disconnected");
         });
+    }
+}
+
+/// A TCP connection's lines, until it ends, is silent, or sends one that is too long.
+async fn listen(s: &Shared, id: Id, rd: impl AsyncRead + Unpin, waiting: &Waiting) {
+    let (mut rd, mut line, mut most) = (BufReader::new(rd), Vec::new(), LINE_BEFORE);
+    loop {
+        if !waiting.room(s.idle).await {
+            eprintln!("#{id} reads nothing of what is sent to it for {} s: closed", s.idle.as_secs());
+            return;
+        }
+        match tokio::time::timeout(s.idle, read_line(&mut rd, &mut line, most)).await {
+            Ok(Ok(Read::Line)) => {
+                match std::str::from_utf8(&line) {
+                    Ok(l) => s.lines(id, l).await,
+                    Err(_) => {
+                        let l = String::from_utf8_lossy(&line);
+                        s.act(|hub, now| hub.garbled(id, l.trim_end_matches('\r'), now)).await;
+                    }
+                }
+                (line, most) = (Vec::new(), LINE_BEFORE);
+            }
+            Ok(Ok(Read::TooLong)) => {
+                let may = s.longest(id).await;
+                if most < may {
+                    most = may;
+                    continue;
+                }
+                s.too_long(id, &line).await;
+                drop(line);
+                // What it still sends is read and dropped for a while: closed on it, the connection would end before the answer is there.
+                let mut rest = [0; 8192];
+                let _ = tokio::time::timeout(Duration::from_secs(1), async { while rd.read(&mut rest).await.is_ok_and(|n| n > 0) {} }).await;
+                return;
+            }
+            Ok(_) => return,
+            Err(_) => {
+                eprintln!("#{id} silent for {} s: closed", s.idle.as_secs());
+                return;
+            }
+        }
     }
 }
 
@@ -368,7 +632,8 @@ async fn upgrade(ws: WebSocketUpgrade, ConnectInfo(peer): ConnectInfo<SocketAddr
         eprintln!("{peer}: WebSocket refused for the web page {:?} (not this server's; see ovcp.origins)", field(header::ORIGIN).unwrap_or(""));
         return (StatusCode::FORBIDDEN, format!("This page may not control {}.\n", ovdj_names::PRODUCT)).into_response();
     }
-    ws.on_upgrade(move |sock| websocket(s, sock, peer))
+    let most = if (s.trusted)(peer.ip()) { LINE } else { MESSAGE };
+    ws.max_message_size(most).on_upgrade(move |sock| websocket(s, sock, peer))
 }
 
 /// `/rcp`, the path before the protocol's new name (#307): screens and scripts made for it work as before.
@@ -431,15 +696,26 @@ fn hostname(authority: &str) -> &str {
 }
 
 /// One screen over WebSocket: what the hub has for it goes out as one text message per turn.
-async fn websocket(s: Shared, mut sock: WebSocket, peer: SocketAddr) {
-    let (id, mut rx) = s.connect(peer).await;
+async fn websocket(s: Shared, sock: WebSocket, peer: SocketAddr) {
+    let (id, rx, waiting) = s.connect(peer).await;
     eprintln!("#{id} {peer} connected (WebSocket)");
+    tokio::select! {
+        _ = talk(&s, id, sock, rx, &waiting) => {}
+        // also while it waits for the screen to take a message
+        _ = waiting.over.notified() => {}
+    }
+    s.disconnect(id).await;
+    eprintln!("#{id} disconnected");
+}
+
+async fn talk(s: &Shared, id: Id, mut sock: WebSocket, mut rx: Rx, waiting: &Waiting) {
     let mut heard = tokio::time::Instant::now();
     loop {
         tokio::select! {
             m = sock.recv() => {
                 heard = tokio::time::Instant::now();
                 match m {
+                    Some(Ok(Message::Text(t))) if t.len() > LINE_BEFORE && t.len() > s.longest(id).await => s.too_long(id, t.as_bytes()).await,
                     Some(Ok(Message::Text(t))) => s.lines(id, t.as_str()).await,
                     Some(Ok(Message::Close(_))) | Some(Err(_)) | None => break,
                     Some(Ok(_)) => {} // ping, pong and binary: nothing for OVCP, but the screen is there
@@ -450,11 +726,12 @@ async fn websocket(s: Shared, mut sock: WebSocket, peer: SocketAddr) {
                 break;
             }
             l = rx.recv() => match l {
-                Some(Some(lines)) => {
-                    let text: String = lines.iter().map(|l| format!("{l}\r\n")).collect();
+                Some(Some(text)) => {
+                    let bytes = Waiting::size(&text);
                     if sock.send(Message::Text(text.into())).await.is_err() {
                         break;
                     }
+                    waiting.sent(bytes);
                 }
                 _ => {
                     let _ = sock.send(Message::Close(None)).await;
@@ -463,8 +740,6 @@ async fn websocket(s: Shared, mut sock: WebSocket, peer: SocketAddr) {
             },
         }
     }
-    s.disconnect(id).await;
-    eprintln!("#{id} disconnected");
 }
 
 /// `/sound` (#90): sound between the box and a desk, on a connection of its own, so that a command never waits behind sound.
