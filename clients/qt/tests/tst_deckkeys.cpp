@@ -106,6 +106,20 @@ private slots:
         QVERIFY(!standard(8, 4).contains("headphones")); // nobody's keys move by themselves
     }
 
+    /// SD-34: the alert key: gray without one, else its words and the time left, bright and not in turn.
+    void theAlertKey() {
+        const State s = State::from({});
+        View v{&s, true, 20, false, {"alert"}};
+        QVERIFY(faces(v)[0].gray && faces(v)[0].label == "Alerts");
+        v.alert = "Entrance", v.alertTime = "1:59";
+        QVERIFY(!faces(v)[0].gray && !faces(v)[0].lit);
+        QVERIFY(faces(v)[0].label == "Entrance" && faces(v)[0].big == "1:59");
+        v.flash = true;
+        QVERIFY(faces(v)[0].lit);
+        QVERIFY(action(v, 0).isEmpty());
+        QVERIFY(Fns.contains("alert") && !standard(8, 4).contains("alert"));
+    }
+
     /// SD-29: the Hand over key: to which lane and how; gray without a hand-over. On the XL it is where no key was.
     void theHandOverKey() {
         Fixture f;

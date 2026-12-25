@@ -306,6 +306,14 @@
         <translation>Tillbaka</translation>
     </message>
     <message>
+        <source>Alerts</source>
+        <translation>Larm</translation>
+    </message>
+    <message>
+        <source>No alerts yet.</source>
+        <translation>Inga larm än.</translation>
+    </message>
+    <message>
         <source>What they did</source>
         <translation>Vad de gjorde</translation>
     </message>
@@ -1618,6 +1626,10 @@
         <translation>Ställning för hand</translation>
     </message>
     <message>
+        <source>The clock</source>
+        <translation>Klockan</translation>
+    </message>
+    <message>
         <source>Score</source>
         <translation>Ställning</translation>
     </message>
@@ -2277,8 +2289,8 @@
         <translation>Mixer</translation>
     </message>
     <message>
-        <source>Automation</source>
-        <translation>Automation</translation>
+        <source>Automation &amp; Alerts</source>
+        <translation>Automation &amp; larm</translation>
     </message>
     <message>
         <source>Sessions</source>
@@ -2432,6 +2444,14 @@
     <message>
         <source>Keep it by hand</source>
         <translation>Sköt den för hand</translation>
+    </message>
+    <message>
+        <source>Stop the clock</source>
+        <translation>Stoppa klockan</translation>
+    </message>
+    <message>
+        <source>Start the clock</source>
+        <translation>Starta klockan</translation>
     </message>
     <message>
         <source>Done</source>
@@ -4860,6 +4880,10 @@
         <translation>Lämna över</translation>
     </message>
     <message>
+        <source>Alerts</source>
+        <translation>Larm</translation>
+    </message>
+    <message>
         <source>Playing</source>
         <translation>Spelar</translation>
     </message>
@@ -4950,6 +4974,10 @@
     <message>
         <source>Hold to listen</source>
         <translation>Håll in: lyssna</translation>
+    </message>
+    <message>
+        <source>None now</source>
+        <translation>Inget nu</translation>
     </message>
     <message>
         <source>Left</source>

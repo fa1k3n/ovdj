@@ -184,7 +184,8 @@ QString fnName(const QString &fn) {
         {"", Words::tr("Nothing")},          {"pad", Words::tr("Shortcut")}, {"stop-music", Words::tr("Stop music")},
         {"stop-now", Words::tr("Stop now")}, {"pause", Words::tr("Pause")},      {"announce", Words::tr("Announce")},         {"now-lane", Words::tr("Now playing")},
         {"now-title", Words::tr("Title")},   {"now-left", Words::tr("Time left")}, {"commands", Words::tr("Commands")},
-        {"headphones", Words::tr("Headphones")}, {"hand-over", Words::tr("Hand over")}};
+        {"headphones", Words::tr("Headphones")}, {"hand-over", Words::tr("Hand over")},
+        {"alert", Words::tr("Alerts")}};
     return names.value(fn, fn);
 }
 
@@ -462,6 +463,17 @@ QList<Face> faces(const View &v) {
     k["headphones"].lit = v.ears && (v.listening || v.hearing);
     k["headphones"].gray = !v.ears;
     k["headphones"].sub = !v.ears ? Words::tr("None set up") : v.listening ? Words::tr("Press a shortcut") : v.hearing ? Words::tr("Press to stop") : Words::tr("Hold to listen");
+
+    k["alert"] = face(Words::tr("Alerts"), "bell", "warn");
+    if (v.alert.isEmpty()) {
+        k["alert"].sub = Words::tr("None now");
+        k["alert"].gray = true;
+    } else {
+        k["alert"].icon.clear();
+        k["alert"].label = v.alert;
+        k["alert"].big = v.alertTime;
+        k["alert"].lit = v.flash;
+    }
 
     // Now playing, over three keys.
     if (t && t->foreground) {

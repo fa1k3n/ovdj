@@ -151,7 +151,8 @@ private slots:
         QCOMPARE(inserts(at("LANE SET 1-20 AUTO ON LOOP ON ")), QStringList({"NAME", "RESUME", "MIX", "SHUFFLE", "HOLD", "THEN", "WITH"}));
         QCOMPARE(inserts(at("LANE ADD 1-35 x LOOP ON ")), QStringList({"RESUME", "AUTO", "MIX", "SHUFFLE", "HOLD", "THEN", "WITH"}));
         QCOMPARE(inserts(at("MATCH SET SCORE 2 ")), QStringList());
-        QCOMPARE(inserts(at("MATCH SET SCORE 2 1 ")).size(), 5);
+        QCOMPARE(inserts(at("MATCH SET SCORE 2 1 ")).size(), 6);
+        QCOMPARE(inserts(at("MATCH SET RUN ")), QStringList({"ON", "OFF"}));
         QCOMPARE(at("MATCH GAME o").line, "MATCH GAME OFF ");
         QCOMPARE(inserts(at("MATCH OVR ")), QStringList({"ON", "OFF"}));
         QCOMPARE(inserts(at("MATCH GAMETIME ")), QStringList({"OVR", "OFF"}));

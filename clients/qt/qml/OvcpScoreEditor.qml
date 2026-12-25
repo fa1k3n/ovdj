@@ -53,6 +53,16 @@ Rectangle {
             Text { anchors.centerIn: parent; text: parent.text; color: OvcpLook.text; font.family: OvcpLook.font; font.pixelSize: 15 }
             MouseArea { anchors.fill: parent; cursorShape: Qt.PointingHandCursor; onClicked: OvcpViews.periodNext() }
         }
+        // without OVR nobody else says how the time goes: the alerts of the period go by this
+        Rectangle {
+            objectName: "ovcp-clock-run"
+            readonly property bool on: !!OvcpGame.score.running
+            property string text: on ? qsTr("Stop the clock") : qsTr("Start the clock")
+            visible: !OvcpGame.score.ovr
+            width: 130; height: 30; radius: 6; color: "transparent"; border.color: on ? OvcpLook.home : OvcpLook.line
+            Text { anchors.centerIn: parent; text: parent.text; color: OvcpLook.text; font.family: OvcpLook.font; font.pixelSize: 15 }
+            MouseArea { anchors.fill: parent; cursorShape: Qt.PointingHandCursor; onClicked: OvcpGame.runClock(!parent.on) }
+        }
         Rectangle {
             anchors.right: parent.right; width: 70; height: 30; radius: 6; color: "transparent"; border.color: OvcpLook.line
             Text { anchors.centerIn: parent; text: qsTr("Done"); color: OvcpLook.text; font.family: OvcpLook.font; font.pixelSize: 15 }

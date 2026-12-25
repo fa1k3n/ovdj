@@ -276,10 +276,10 @@ Cands next(const QString &cmd, const QStringList &a, const OvcpCompleter::Source
             while (i < n) {
                 const qsizetype take = is(a[i], "SCORE") ? 3 : 2;
                 if (i + take > n)
-                    return {}; // a value comes next
+                    return is(a[i], "RUN") ? words({"ON", "OFF"}) : Cands(); // a value comes next
                 i += take;
             }
-            return words({"SCORE", "HOME", "AWAY", "PERIOD", "CLOCK"});
+            return words({"SCORE", "HOME", "AWAY", "PERIOD", "CLOCK", "RUN"});
         }
         return {};
     }

@@ -572,7 +572,8 @@ impl Game {
                     t.clock = s.clock.clone();
                 } else if s.period.is_some() && t.running.is_some() {
                     // a new period by hand begins from its start, and its clock waits to be started
-                    (t.clock, t.running) = (Some(mmss(self.format.before(t.period))), Some(false));
+                    // (and before the game there is none)
+                    (t.clock, t.running) = if t.period > 0 { (Some(mmss(self.format.before(t.period))), Some(false)) } else { (None, None) };
                 }
                 // The game goes on after all.
                 t.final_ &= s.period.is_none() && s.clock.is_none() && s.run != Some(true);

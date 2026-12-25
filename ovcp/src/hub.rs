@@ -1644,7 +1644,8 @@ impl Hub {
         let over = was.keys().filter(|id| !is.contains_key(*id)).map(|id| json!({"id": id, "over": true}));
         // the same moment said again some ms later is not news
         let same = |id: &str, ends: u64, v: &Value| was.get(id).is_some_and(|(e, w)| w == v && e.abs_diff(ends) < 300);
-        let news: Vec<Value> = over.chain(now.iter().filter(|(id, ends, _, v)| !same(id, *ends, v)).map(|a| alert_as_of(a.clone(), self.at))).collect();
+        let news: Vec<Value> =
+            over.chain(now.iter().filter(|(id, ends, _, v)| !same(id, *ends, v)).map(|a| alert_as_of(a.clone(), self.at))).collect();
         let mut fx = Fx::default();
         if self.core.channels.contains_key(&line::PFL) && now.iter().any(|(id, .., v)| !was.contains_key(id) && v["chime"] == true) {
             fx.audio.push(Audio::Chime);
@@ -1681,9 +1682,7 @@ impl Hub {
                 let s = self.automation.script(&id).ok_or_else(|| gone(&id))?;
                 Reply::One(json!({"id": s.id, "shipped": s.shipped, "text": s.text}).to_string())
             }
-            AutomationOp::List => Reply::List(
-                self.automation.json().as_array().into_iter().flatten().map(Value::to_string).collect(),
-            ),
+            AutomationOp::List => Reply::List(self.automation.json().as_array().into_iter().flatten().map(Value::to_string).collect()),
             AutomationOp::Add { script, set } => {
                 let is = Saved {
                     script,
@@ -2467,6 +2466,28 @@ mod tests {
     }
 
     /// Requirements: RP-128.
+    /// Requirements: RP-184.
+    #[test]
+    fn an_alert_chimes_in_the_headphones_alone() {
+        let (mut h, id) = hub();
+        let add = r#"AUTOMATION ADD intermission-ends PARAMS {"chime":true,"before":60,"length":60}"#;
+        let ends = |h: &mut Hub, now| {
+            let _ = h.line(id, "MATCH SET PERIOD 1 CLOCK 19:00", now);
+            let mut audio = h.line(id, "MATCH SET CLOCK 20:00", now).audio;
+            audio.extend(h.tick(now + 50).audio);
+            audio.extend(h.tick(now + 100).audio);
+            audio
+        };
+        assert!(lines(&h.line(id, add, 0))[0].starts_with("201"));
+        // no headphones: it is told, and not heard
+        assert!(ends(&mut h, 0).is_empty());
+        assert!(lines(&h.line(id, "INFO", 200))[1].contains("The intermission is soon over"));
+        h.core.add_pfl(0.0);
+        assert_eq!(ends(&mut h, 100_000), [Audio::Chime]);
+        // once
+        assert!(h.tick(101_000).audio.is_empty());
+    }
+
     #[test]
     fn what_only_a_desk_heard_ends_when_it_goes() {
         let (mut h, id) = hub();

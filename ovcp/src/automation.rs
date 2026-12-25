@@ -1615,8 +1615,18 @@ mod tests {
         let (mut a, mut f) = with("ovdj.alert{text = \"Hello\"}");
         a.set(1, None, Some(false), None, &mut f, 0, "at").unwrap();
         assert!(a.alerts(0).is_empty());
-        for bad in ["1", "{}", "{text = 1}", "{text = \"\"}", "{text = \"x\", ends = \"25:00\"}", "{text = \"x\", ends = true}", "{text = \"x\", deck = 1}",
-                    "{text = \"x\", colour = \"red\"}", "{text = \"x\", ends = 100000}", "{id = 5, text = \"x\"}"] {
+        for bad in [
+            "1",
+            "{}",
+            "{text = 1}",
+            "{text = \"\"}",
+            "{text = \"x\", ends = \"25:00\"}",
+            "{text = \"x\", ends = true}",
+            "{text = \"x\", deck = 1}",
+            "{text = \"x\", colour = \"red\"}",
+            "{text = \"x\", ends = 100000}",
+            "{id = 5, text = \"x\"}",
+        ] {
             assert!(error(&with(&format!("ovdj.alert({bad})")).0).contains("ovdj.alert"), "{bad}");
         }
         let many = with("for i = 1, 6 do ovdj.alert{text = \"x\"} end").0;

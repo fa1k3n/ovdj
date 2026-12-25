@@ -336,5 +336,8 @@
  "This server has one bus only: see default.toml": "Servern har bara en buss: se default.toml",
  "The shortcuts beside the music: they play with it, and take turns with each other. Each has one sound; a tap while it plays stops it.": "Genvägarna bredvid musiken: de spelar tillsammans med den och turas om med varandra. Var och en har ett ljud, och ett tryck medan det spelar stoppar det.",
  "Game format": "Matchformat",
- "How many periods the game has and how long they are. The venue's own are made in": "Hur många perioder matchen har och hur långa de är. Arenans egna görs i"
+ "How many periods the game has and how long they are. The venue's own are made in": "Hur många perioder matchen har och hur långa de är. Arenans egna görs i",
+ "Start the clock": "Starta klockan",
+ "Stop the clock": "Stoppa klockan",
+ "The clock": "Klockan"
 }

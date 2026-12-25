@@ -196,28 +196,38 @@ Item {
         }
     }
 
+    // the alerts there have been (#414), beside what else the scripts did
     Panel {
         id: logPanel
-        anchors.left: right.left; anchors.right: right.right; anchors.bottom: parent.bottom
+        anchors.left: right.left; anchors.bottom: parent.bottom
+        width: Math.round((right.width - 12) * 0.45)
         height: Math.round(Math.max(130, parent.height * 0.24))
+        title: qsTr("Alerts")
+        LogList { objectName: "auto-alerts"; named: "auto-alert-"; names: false; model: Automations.alerted }
+        Note { visible: !Automations.alerted.length; text: qsTr("No alerts yet.") }
+    }
+    Panel {
+        anchors.left: logPanel.right; anchors.leftMargin: 12; anchors.right: right.right; anchors.bottom: parent.bottom; height: logPanel.height
         title: qsTr("What they did")
-        ListView {
-            id: logs
-            objectName: "auto-log"
-            anchors.fill: parent
-            clip: true; boundsBehavior: Flickable.StopAtBounds
-            model: Automations.log
-            delegate: Row {
-                id: l
-                required property var modelData
-                required property int index
-                width: logs.width; height: 24; spacing: 12
-                Txt { width: 62; height: parent.height; num: true; px: 12; color: Rink.mute; text: l.modelData.time }
-                Txt { objectName: "auto-log-" + l.index + "-name"; width: Math.min(230, logs.width * 0.35); height: parent.height; px: 13; font.weight: Font.DemiBold; color: Rink.strong; text: l.modelData.title }
-                Txt { objectName: "auto-log-" + l.index; width: parent.width - x; height: parent.height; px: 13; color: l.modelData.bad ? Rink.danger : Rink.mute; text: l.modelData.text }
-            }
-            ScrollBar.vertical: ScrollBar {}
-        }
+        LogList { objectName: "auto-log"; named: "auto-log-"; model: Automations.log }
         Note { visible: !Automations.log.length; text: qsTr("Nothing yet.") }
+    }
+
+    component LogList: ListView {
+        id: logs
+        property string named
+        property bool names: true
+        anchors.fill: parent
+        clip: true; boundsBehavior: Flickable.StopAtBounds
+        delegate: Row {
+            id: l
+            required property var modelData
+            required property int index
+            width: logs.width; height: 24; spacing: 12
+            Txt { width: 62; height: parent.height; num: true; px: 12; color: Rink.mute; text: l.modelData.time }
+            Txt { objectName: logs.named + l.index + "-name"; visible: logs.names; width: Math.min(230, logs.width * 0.35); height: parent.height; px: 13; font.weight: Font.DemiBold; color: Rink.strong; text: l.modelData.title }
+            Txt { objectName: logs.named + l.index; width: parent.width - x; height: parent.height; px: 13; color: l.modelData.bad ? Rink.danger : Rink.mute; text: l.modelData.text }
+        }
+        ScrollBar.vertical: ScrollBar {}
     }
 }

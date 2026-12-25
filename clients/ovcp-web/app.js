@@ -502,6 +502,7 @@ function main() {
     up: false,
     channels: {},          // channel → {duck, layers: {n: lane}, output}
     match: {},             // MATCH INFO object, merged with MATCHINFO events
+    alerts: [],            // what the scripts tell, each with when it was heard of
     matchAt: Date.now(),   // when the match's clock was last given
     ovr: {},               // {on, game, polling, connected, last_update}: the server's OVR connection (#40)
     events: new Map(),     // id → MATCH event, kept in the order given
@@ -862,7 +863,10 @@ function main() {
       }
     }
     if (st.match) applyMatch(st.match, true);
-    if ('session' in st) S.session = st.session;
+    if ('session' in st) {   // the whole state
+      S.session = st.session;
+      S.alerts = (st.alerts || []).map(a => ({ ...a, at: Date.now() }));
+    }
     if (st.warning && st.warning !== warned) warn(st.warning); // from before this screen came; not one that was closed here
   }
   /** What the server warns of in plain words (#218) stays until it is pressed. */
@@ -932,6 +936,12 @@ function main() {
       case 'MATCHGAME': resetMatch(); applyMatch(b, true); renderOvr(true); render(); return;
       case 'OVR': for (const k of ['on', 'game', 'polling', 'connected', 'last_update']) if (k in b) S.ovr[k] = b[k]; gameChanged(); render(); return;
       case 'WARNING': warn(b.message); return;
+      case 'ALERT':   // new, changed or over (#414)
+        S.alerts = S.alerts.filter(a => a.id !== b.id);
+        if (b.over) shut.delete(b.id); else S.alerts.push({ ...b, at: Date.now() });
+        drawAlerts();
+        return;
+      case 'AUTOMATION': case 'AUTOMATIONLOG': case 'AUTOMATIONSCRIPTS': return;   // nothing of them is shown here
       case 'MEDIA': forgetCovers(b.added || []); loadClips(); loadTracks(); refresh(); return;
       case 'OUTPUT': {
         const ch = S.channels[b.channel];
@@ -1309,6 +1319,21 @@ function main() {
   const gameOf = () => (S.games || []).find(x => x.id === S.ovr.game);
   const gameStart = () => { const g = gameOf(); return g ? startOf(g.time, Date.now()) : null; };
 
+  // ---------- the alerts (#414): the soonest over first; a press closes one on this screen alone ----------
+  const shut = new Set();
+  function drawAlerts() {
+    const now = Date.now(), el = $('alerts');
+    const of = v => typeof v === 'object' && v ? v[LANG] || v.en : v;
+    const all = S.alerts.map(a => ({ ...a, ms: a.left === undefined ? 0 : a.left - (now - a.at) }))
+      .filter(a => !shut.has(a.id) && (a.left === undefined || a.ms > 0)).sort((a, b) => a.ms - b.ms).slice(0, 2);
+    const html = all.map(a => `<button data-alert="${esc(a.id)}" aria-label="${tr('Close')}">${svg('bell')}${a.left === undefined ? '' : '<i></i>'}<span>${esc(of(a.text))}</span><u>✕</u></button>`).join('');
+    el.hidden = !html;
+    if (drawAlerts.was !== html) el.innerHTML = drawAlerts.was = html;   // only the time changes by the second: a press on it is not lost
+    const times = el.querySelectorAll('i');
+    all.filter(a => a.left !== undefined).forEach((a, i) => { times[i].textContent = mmss(Math.ceil(a.ms / 1000) * 1000); });
+  }
+  $('alerts').onclick = e => { const b = e.target.closest('[data-alert]'); if (b) { shut.add(b.dataset.alert); drawAlerts(); } };
+
   function drawScore() {
     const m = S.match;
     const [h, a] = scoreOf(m);
@@ -1316,8 +1341,11 @@ function main() {
     // The game clock is the total time (mm:ss); shown within the period.
     let clock = m.clock || '––:––';
     const per = m.period;
-    const c = secs(m.clock);
+    let c = secs(m.clock);
     if (c !== null) {
+      // a clock that is said to run goes on here, to the end of the period (#414)
+      const left = secs(m.left), more = Math.floor((Date.now() - S.matchAt) / 1000);
+      if (m.running === true) c += left === null ? more : Math.min(more, left);
       const f = m.format || { periods: 3, length: '20:00' }, len = secs(f.length);
       const start = per === 'OT' ? f.periods * len : (typeof per === 'number' && per > 1 ? (per - 1) * len : 0);
       clock = mmss((c - (c >= start ? start : 0)) * 1000);
@@ -1331,7 +1359,7 @@ function main() {
     const pre = !m.final && !per && !m.clock && st != null;
     const perTxt = m.final ? tr('Final') : per === 'OT' ? tr('Overtime') : per ? tr('Period {n}', { n: per }) : tr('Not started');
     // Running penalties, counted down here between updates.
-    const gone = (Date.now() - S.matchAt) / 1000;
+    const gone = m.running === false ? 0 : (Date.now() - S.matchAt) / 1000;
     const now = secs(m.clock);
     const pens = { home: [], away: [] };
     for (const p of (m.penalties || [])) {
@@ -1405,7 +1433,7 @@ function main() {
     const byOvr = feedOf(S.match, S.ovr, 'gametime').adapter === 'ovr';
     const m = S.match, row = side => `<div class="er"><span>${esc(teamCode(m[side]) || tr(side.toUpperCase()))}</span>
       <button class="pm" data-edit="${side}:-1" data-key="score:${side}:-">−</button><b>${local.edit[side]}</b><button class="pm" data-edit="${side}:1" data-key="score:${side}:+">+</button></div>`;
-    el.innerHTML = `${byOvr ? `<p>${tr('The score comes from OVR: a change here holds until its next report.')}<br><button class="btn" data-edit="byhand">${tr('Keep it by hand')}</button></p>` : ''}${row('home')}${row('away')}<button class="btn" data-edit="close">${tr('Done')}</button>`;
+    el.innerHTML = `${byOvr ? `<p>${tr('The score comes from OVR: a change here holds until its next report.')}<br><button class="btn" data-edit="byhand">${tr('Keep it by hand')}</button></p>` : ''}${row('home')}${row('away')}${byOvr ? '' : `<button class="btn" data-edit="clock">${tr(m.running ? 'Stop the clock' : 'Start the clock')}</button>`}<button class="btn" data-edit="close">${tr('Done')}</button>`;
   }
 
   // ---------- New game: two presses ----------
@@ -1421,6 +1449,7 @@ function main() {
   function tick() {
     drawScore();
     drawNow();
+    drawAlerts();
     drawNewGame();
     drawLaneTime();
     for (const el of document.querySelectorAll('[data-left]')) {
@@ -1661,6 +1690,7 @@ function main() {
     if (!b || !local.edit) return;   // closed a moment ago, and not drawn again yet (#371)
     if (b.dataset.edit === 'close') { local.edit = null; render(); return; }
     if (b.dataset.edit === 'byhand') { await act('MATCH GAMETIME OFF', tr('Score by hand')); if (local.edit) { local.edit = scoreDraft(); render(); } return; }
+    if (b.dataset.edit === 'clock') { await act(`MATCH SET RUN ${S.match.running ? 'OFF' : 'ON'}`, tr('The clock')); return; }
     const [side, d] = b.dataset.edit.split(':');
     const n = Math.max(0, local.edit[side] + +d);
     if (n === local.edit[side]) return;

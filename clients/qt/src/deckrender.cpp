@@ -469,7 +469,9 @@ QImage image(const Face &face, const QString &skinName) {
         pen.text(p, face.label, 48, 67, label, w, ink);
         pen.text(p, face.sub, 48, 84, small, 400, sub);
     } else if (!face.big.isEmpty()) {
-        pen.text(p, face.label, 48, 31, label, w, face.press ? ink : sub);
+        const QStringList lines = wrap([&](const QString &l) { return pen.measure(l, label, w) <= 84; }, pen.cased(face.label), 2);
+        for (int i = 0; i < lines.size(); ++i)
+            pen.text(p, lines[i], 48, 31 - (lines.size() - 1) * 2 + i * label * 1.05, label, w, face.press ? ink : sub);
         const QColor bigColor = face.lit || face.gray || face.press ? ink : color;
         pen.text(p, face.big, 48, 66, big, 600, bigColor);
         pen.text(p, face.sub, 48, 84, small, 400, sub);

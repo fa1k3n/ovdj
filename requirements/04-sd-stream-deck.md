@@ -38,6 +38,7 @@ A Stream Deck plugged into the computer that runs OV DJ Desktop: the XL (32 keys
 | SD-30 | The deck editor lists, for a key with a shortcut, what its press starts and what it goes over to (#220), and sets it: the same setting as in Game type (DC-98). | M | T | Implemented |
 | SD-31 | The keys go with the game type (#88): saving one keeps the deck editor's size and keys in it, and loading it sets them; the preview says when they will change. One without keys leaves the deck as it is. A key changed is an unsaved change. | S | T | Implemented |
 | SD-32 | A deck that is connected, at the start or later, is greeted for 1.65 s before its keys show the shortcuts (#398; `design/ux/398-greeting-xl.gif`, `398-greeting-15.gif`): the splash's puck, bandy ball and skate (DC-70) come in over the keys, meet and become a record that turns once, and the keys turn into the shortcuts, a column at a time from the left. The record is whole in the middle of an XL and fills the keys of a smaller deck. A press ends it at once and does what the key does. Not after an absence of less than 5 s, not when the server comes back, and not on the Pedal, which has no pictures. "Greet when connected" in Setup › Stream Deck, on by default. | C | T | Implemented |
+| SD-34 | A key can be Alerts (#414), chosen in Setup › Stream Deck and on no key by itself: gray without an alert; with one that a script has for the deck it shows its words and the time left and flashes calmly, half a second bright and half a second not. A press closes the alert on this computer. | S | T | Implemented |
 
 **Verification (2026-12-19, Fedora 45):**
 - Engine unit tests (`deck/`): the layout, the key commands, the hold and the key pictures in every skin.
@@ -70,4 +71,5 @@ A Stream Deck plugged into the computer that runs OV DJ Desktop: the XL (32 keys
 - `tst_streamdeck` and Robot suite `21_headphones.robot`: a shortcut pressed while Headphones is held (SD-27).
 - `tst_streamdeck` (`announceTalks`) and Robot suite `24_microphone.robot`: Announce held to talk (SD-28).
 - `tst_deckkeys` (`theHandOverKey`) and Robot suite `25_hand_over.robot`: the Hand over key and the editor's list (SD-29, SD-30).
+- `tst_deckkeys` (`theAlertKey`): the Alerts key (SD-34).
 - Not tried on a real deck.

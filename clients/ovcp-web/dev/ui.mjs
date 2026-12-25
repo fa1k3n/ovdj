@@ -910,6 +910,35 @@ try {
     await c3.close();
   });
 
+  await check('RW-42 an alert counts down over the wave, is closed here alone, and goes by itself (#414)', async () => {
+    const c5 = await browser.newContext({ viewport: { width: 390, height: 844 }, timezoneId: TZ, locale: 'sv-SE' });
+    const p = await c5.newPage();
+    p.on('pageerror', e => { console.error('page error', e); process.exitCode = 1; });
+    await p.goto(BASE + '/');
+    await p.waitForSelector('#conn.ok');
+    assert.equal(await p.isVisible('#alerts'), false);
+    await hook('/fake/alert?id=a&left=60000&text=' + encodeURIComponent('1 minute left of the 2nd period: announce it') + '&sv=' + encodeURIComponent('1 minut kvar av period 2: säg till'));
+    await p.waitForSelector('#alerts button');
+    assert.equal(await p.textContent('#alerts span'), '1 minut kvar av period 2: säg till', 'in the language of the screen');
+    assert.match(await p.textContent('#alerts i'), /^(1:00|0:59)$/);
+    await p.waitForFunction(() => document.querySelector('#alerts i').textContent === '0:58');
+    const at = await p.locator('#alerts').boundingBox(), pads = await p.locator('#pads').boundingBox();
+    assert.ok(at.y + at.height <= pads.y, 'it covers no shortcut');
+    if (SHOTS) await p.screenshot({ path: path.join(SHOTS, 'alert-phone.png') });
+    await page.waitForSelector('#alerts button');
+    await shot('alert');
+    await p.click('#alerts button');
+    await p.waitForSelector('#alerts', { state: 'hidden' });
+    assert.ok(await page.isVisible('#alerts button'), 'the other screen still has it');
+    await hook('/fake/alert?id=a&over=1');
+    await page.waitForSelector('#alerts', { state: 'hidden' });
+    await hook('/fake/alert?id=b&text=Hello&left=1200');
+    await page.waitForSelector('#alerts button');
+    await page.waitForSelector('#alerts', { state: 'hidden' });
+    await hook('/fake/alert?id=b&over=1');
+    await c5.close();
+  });
+
   await check('RW-40 a press on + just as the score editor closes does nothing (#371)', async () => {
     const c4 = await browser.newContext({ viewport: { width: 1440, height: 900 }, timezoneId: TZ });
     const p = await c4.newPage(), errors = [];
