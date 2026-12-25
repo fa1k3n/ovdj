@@ -41,6 +41,7 @@ qt_add_library(ovdj_desktop_core STATIC
     src/ovcpviews.h src/ovcpviews.cpp
     src/ovcpgametypes.h src/ovcpgametypes.cpp
     src/arrange.h src/arrange.cpp
+    src/shortcuts.h src/shortcuts.cpp
     src/ovcpvenues.h src/ovcpvenues.cpp
     src/ovcpadmin.h src/ovcpadmin.cpp
     src/ovcpautomation.h src/ovcpautomation.cpp
