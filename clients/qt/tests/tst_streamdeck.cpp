@@ -195,7 +195,7 @@ private slots:
         // nothing in a system that is set to move less, and nothing is asked for
         QTest::qWait(200);
         QVERIFY(!pulse.moving() && !fake->commands().contains("MEDIA BEATS goals/rock-the-rink"));
-        util.followMotion();
+        util.setAnimate(true); // whatever the computer that tests is set to
         QVERIFY(gotCommand("MEDIA BEATS goals/rock-the-rink"));
         QTRY_VERIFY(pulse.moving());
         QCOMPARE(pulse.burst("1-60"), -1.0); // it played before this screen came

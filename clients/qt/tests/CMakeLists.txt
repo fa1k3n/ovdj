@@ -1,5 +1,5 @@
 # Unit tests (Qt Test). The Robot tests are in robot/ and run against the built client and the OVCP server.
-foreach(t util images arrange settings skins automation spotifycatcher ovcpclient ovcpcompleter ovcplog deckkeys deckrender streamdeck controller shuttle ovcprules keyedmodel ovcpgame ovcpviews ovcpadmin ovcpautomation landscape grip language)
+foreach(t util images arrange settings skins automation spotifycatcher ovcpclient ovcpcompleter ovcplog deckkeys deckrender streamdeck controller shuttle ovcprules keyedmodel ovcpgame ovcpviews ovcpadmin ovcpautomation localplay landscape grip language)
     qt_add_executable(tst_${t} tst_${t}.cpp)
     target_link_libraries(tst_${t} PRIVATE ovdj_desktop_core Qt6::Test)
     target_compile_definitions(tst_${t} PRIVATE FIXTURES="${CMAKE_CURRENT_SOURCE_DIR}/fixtures" QML_DIR="${CMAKE_CURRENT_SOURCE_DIR}/../qml")

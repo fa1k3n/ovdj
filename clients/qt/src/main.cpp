@@ -3,6 +3,7 @@
 #include "automation.h"
 #include "spotifycatcher.h"
 #include "desksound.h"
+#include "localplay.h"
 #include "ovcpclient.h"
 #include "ovcpcompleter.h"
 #include "landscape.h"
@@ -127,6 +128,8 @@ int main(int argc, char **argv) {
 
     // the headphones on this computer, over the network (#90)
     DeskSound deskSound(&ovcp, &ovcpGame, &settings);
+    // a few songs of this computer's own, for when the box is gone (#404)
+    LocalPlay localPlay(&ovcp, &ovcpGame, &settings);
 
     // the Stream Deck XL, driven from the In-game view on the same connection, when the setting is on (SD-11, SD-12)
     // the beat, and a goal's burst (#406)
@@ -160,6 +163,7 @@ int main(int argc, char **argv) {
     qmlRegisterSingletonInstance("Ovdj.Core", 1, 0, "OvcpGame", &ovcpGame);
     qmlRegisterSingletonInstance("Ovdj.Core", 1, 0, "OvcpViews", &ovcpViews);
     qmlRegisterSingletonInstance("Ovdj.Core", 1, 0, "DeskSound", &deskSound);
+    qmlRegisterSingletonInstance("Ovdj.Core", 1, 0, "LocalPlay", &localPlay);
     qmlRegisterSingletonInstance("Ovdj.Core", 1, 0, "GameTypes", &gameTypes);
     qmlRegisterSingletonInstance("Ovdj.Core", 1, 0, "Venues", &venues);
     qmlRegisterSingletonInstance("Ovdj.Core", 1, 0, "Admin", &admin);

@@ -42,6 +42,7 @@ still works, with a line in the log. The server gives its files their new names 
 - `src/pair.rs`: pairing screens from other computers: the PIN, the tokens (see "Pairing" below).
 - `src/media.rs` (feature `media`, on with `server`): the media folder scanner, its cache and the watcher.
 - `src/config.rs` (feature `server`): `default.toml`, the venue (see below).
+- `src/notice.rs` (feature `notice`, on with `ovr`): tells an address when something goes wrong (see "Notices" below).
 - `src/spotify_edge.rs` (feature `spotify`): the STREAMING commands for Spotify and Spotify lengths, done with the
   `ovdj-spotify` crate (`spotify/`), and Spotify's player page served at `/spotify/player` on the
   WebSocket's port. The hub hands such work out as jobs; session files simulate Spotify.
@@ -291,6 +292,31 @@ channel the venue lacks is `401 LANE ERROR channel 3 is not in this server's set
 | `[matchdata.ovr]` | no table | The same for the match data (events, line-ups); `MATCH MATCHDATA` |
 | `ovr.district` | `15` | The district whose games `MATCH GAMES` lists, its number on the site; 15 is Stockholm |
 | `ovr.game` | none | The game to follow, its id on the site; else a screen sends `MATCH GAME ID`. `--game` |
+
+### Notices (#404)
+
+`[notice]` names an address that is told when something goes wrong while nobody looks at a screen. Without it nothing is sent.
+
+```toml
+[notice]
+url = "https://ntfy.sh/a-long-name-nobody-guesses"
+arena = "The Ice Hall"
+```
+
+With [ntfy](https://ntfy.sh) it comes to a phone: install its app and subscribe to the same name. Whoever knows the name can read what is
+sent there and send to it, so choose a long one; the server never writes it to its log. `format = "json"` is for a webhook: an object
+with `text`, `arena`, `what` (the message's ID) and `time`. `language` is `"en"` or `"sv"`.
+
+| What happened | `what` |
+|---|---|
+| The server started again without having been stopped: a crash, or a power cut | `notice.crash` |
+| An output that worked is lost | `notice.output` |
+| OVR stopped answering while the game it follows is played | `notice.ovr` |
+| A script failed and was switched off | `notice.script` |
+
+A notice has the arena's name, the time and what happened, and never a song or a person. The same is not told again within 10 minutes. One
+that does not get through, as when the network is gone too, is tried 5 times over about a quarter of an hour. The crash is known by the
+file `running` in the data folder, which a proper stop takes away. A server that nobody starts again tells of nothing.
 
 ## Sound outputs (#58)
 

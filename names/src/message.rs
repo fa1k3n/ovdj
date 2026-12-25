@@ -38,6 +38,12 @@ impl Message {
         Message { id: Some(id), values: values.into_iter().map(|(k, v)| (k.to_string(), v)).collect(), text }
     }
 
+    /// The message by the texts of another language, its values as they are; one that is not there is in English.
+    pub fn by(&self, texts: &BTreeMap<String, String>) -> String {
+        let Some(t) = self.id.and_then(|id| texts.get(id)) else { return self.text.clone() };
+        self.values.iter().fold(t.clone(), |t, (k, v)| t.replace(&format!("{{{k}}}"), &words(v)))
+    }
+
     pub fn id(&self) -> Option<&'static str> {
         self.id
     }
