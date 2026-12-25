@@ -397,6 +397,16 @@ impl Game {
         self.ovr_time.as_ref().filter(|_| self.on()).map(|t| (t.score, t.penalties.as_slice()))
     }
 
+    /// The number of who made a team's `n`-th goal, when OVR says it. Its page has the score after each goal, and the first with
+    /// that many for the team is the one.
+    pub(crate) fn scorer(&self, home: bool, n: u32) -> Option<u32> {
+        let goals = self.page.as_ref()?.events.iter().filter_map(|e| match &e.kind {
+            ovr::Kind::Goal { score, scorer, .. } => Some((if home { *score } else { (score.1, score.0) }, scorer)),
+            _ => None,
+        });
+        goals.filter(|(s, _)| s.0 == n).min_by_key(|(s, _)| s.1)?.1.as_ref().map(|p| p.number)
+    }
+
     /// Nothing is read of this game yet, or OVR has not answered for a while: the next page has more than what happens now.
     pub(crate) fn catching_up(&self) -> bool {
         self.page.is_none() || !self.connected
@@ -775,6 +785,23 @@ mod tests {
     /// Both sections from OVR, and the fetcher running.
     fn from_ovr() -> Game {
         Game { gametime: Some(TimeAdapter::Ovr), matchdata: Some(DataAdapter::Ovr), poller: true, ..Game::default() }
+    }
+
+    /// Requirements: RP-174.
+    #[test]
+    fn who_scored_is_told_from_the_score_after_the_goal() {
+        let goal = |home: u32, away: u32, n: Option<u32>| {
+            let scorer = n.map(|number| ovr::Player { number, first: "A".into(), last: "B".into() });
+            let kind = ovr::Kind::Goal { score: (home, away), situation: "EQ".into(), scorer, assists: vec![] };
+            ovr::Event { id: format!("{home}-{away}"), period: 1, clock: "01:00".into(), team: "T".into(), kind }
+        };
+        let mut g = Game { page: None, ..Game::default() };
+        assert_eq!(g.scorer(true, 1), None);
+        let events = vec![goal(0, 1, Some(9)), goal(1, 1, Some(17)), goal(1, 2, Some(4)), goal(2, 2, None)];
+        g.page = Some(Page { events, ..Page::default() });
+        let all = |home: bool| (1..=3).map(|n| g.scorer(home, n)).collect::<Vec<_>>();
+        assert_eq!(all(true), [Some(17), None, None], "the second is not told yet, and there is no third");
+        assert_eq!(all(false), [Some(9), Some(4), None]);
     }
 
     fn live(n: u32) -> Page {

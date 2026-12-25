@@ -177,6 +177,8 @@ QString OvcpAutomation::shown(const QJsonObject &p, const QJsonValue &v) const {
         return "–";
     if (type == "lane")
         return laneName(v.toString());
+    if (type == "players")
+        return QString::number(v.toArray().size());
     if (type == "toggle")
         return v.toBool() ? tr("On") : tr("Off");
     if (type == "choice") {
@@ -298,6 +300,7 @@ QVariantMap OvcpAutomation::chosen() const {
                               {"text", none ? QString() : shown(p, is)},
                               {"given", g.contains(key)},
                               {"optional", optional},
+                              {"side", p.value("side").toString()},
                               {"of", of},
                               {"but", other.isEmpty() ? QString() : value(param(other)).toString()}};
     }
@@ -374,6 +377,23 @@ void OvcpAutomation::type(const QString &key, const QString &text) {
     const double n = m.captured().replace(',', '.').toDouble();
     set(key, qBound(p.value("min").toDouble(), n, p.value("max").toDouble()));
 }
+
+void OvcpAutomation::setPlayer(const QString &key, int number, const QString &clip) {
+    QJsonArray all;
+    for (const QJsonValue &v : value(param(key)).toArray())
+        if (v.toObject().value("number").toInt() != number)
+            all << v;
+    if (!clip.isEmpty())
+        all << QJsonObject{{"number", number}, {"clip", clip}};
+    QList<QJsonValue> sorted(all.begin(), all.end());
+    std::sort(sorted.begin(), sorted.end(), [](const QJsonValue &a, const QJsonValue &b) { return a["number"].toInt() < b["number"].toInt(); });
+    QVariantList out;
+    for (const QJsonValue &v : std::as_const(sorted))
+        out << v.toVariant();
+    set(key, out.isEmpty() ? QVariant() : QVariant(out));
+}
+
+void OvcpAutomation::removePlayer(const QString &key, int number) { setPlayer(key, number, {}); }
 
 void OvcpAutomation::step(const QString &key, int by) {
     const QJsonObject p = param(key);

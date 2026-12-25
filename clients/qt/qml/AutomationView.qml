@@ -157,6 +157,7 @@ Item {
                             }
                             ValueField { visible: f.is.type === "text" || f.is.type === "time"; name: f.named + "-text"; label: ""; wide: f.is.type === "time" ? 84 : Math.min(360, f.width); value: f.is.text || ""
                                          onTyped: t => Automations.set(f.is.key, t === "" ? null : t); onDone: v.forceActiveFocus() }
+                            PlayersList { visible: f.is.type === "players"; width: parent.width; key: f.is.key || ""; named: f.named; side: f.is.side || ""; players: f.is.type === "players" && f.is.value ? f.is.value : [] }
                             Toggle { objectName: f.named + "-toggle"; visible: f.is.type === "toggle"; on: f.is.value === true; text: f.is.label || ""; onToggled: Automations.set(f.is.key, !on) }
                         }
                     }

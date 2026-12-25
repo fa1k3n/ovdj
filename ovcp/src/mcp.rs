@@ -231,7 +231,13 @@ fn named(s: &str) -> Result<&str, String> {
 fn plan(lane: &Value) -> Vec<Value> {
     let list = |k: &str| lane.get(k).and_then(Value::as_array).cloned().unwrap_or_default();
     let mut all: Vec<Value> = list("played").into_iter().rev().collect();
-    all.extend(["foreground", "suspended"].iter().filter_map(|k| lane.get(*k)).filter(|v| v.is_object() && v.get("preview").is_none()).cloned());
+    all.extend(
+        ["foreground", "suspended"]
+            .iter()
+            .filter_map(|k| lane.get(*k))
+            .filter(|v| v.is_object() && v.get("preview").is_none() && v.get("once").is_none())
+            .cloned(),
+    );
     all.extend(lane.get("background").filter(|v| v.is_object()).cloned());
     all.extend(list("waiting"));
     if all.iter().any(|e| e.get("place").is_some()) {

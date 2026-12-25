@@ -24,7 +24,7 @@ class OvcpAutomation : public QObject {
     /// What they did, the latest first: {time, title, text, bad}.
     Q_PROPERTY(QVariantList log READ log NOTIFY changed)
     /// The one whose settings are shown, or the new one being filled in (id 0); empty: none. {id, script, title, own (its own name),
-    /// on, error, ready (nothing is missing), fields: [{key, type, label, value, text, given, optional, of: [{value, label}], but}]}.
+    /// on, error, ready (nothing is missing), fields: [{key, type, label, value, text, given, optional, side, of: [{value, label}], but}]}.
     Q_PROPERTY(QVariantMap chosen READ chosen NOTIFY changed)
     /// The script that is read: {id, file, shipped, text}; empty: none.
     Q_PROPERTY(QVariantMap reading READ reading NOTIFY changed)
@@ -57,6 +57,9 @@ public:
     Q_INVOKABLE void set(const QString &key, const QVariant &value);
     /// What was typed for a number; what is no number is left out.
     Q_INVOKABLE void type(const QString &key, const QString &text);
+    /// A player's song in a list of players (#402): that number's, in the place of the one it had. No name: those are never saved.
+    Q_INVOKABLE void setPlayer(const QString &key, int number, const QString &clip);
+    Q_INVOKABLE void removePlayer(const QString &key, int number);
     /// One step more or less.
     Q_INVOKABLE void step(const QString &key, int by);
     Q_INVOKABLE void rename(const QString &name);

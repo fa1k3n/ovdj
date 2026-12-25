@@ -109,6 +109,8 @@ OvcpGame::OvcpGame(OvcpClient *client, QObject *parent)
             loadRoster();
     });
     m_rosterTimer.start();
+    m_askTimer.setSingleShot(true);
+    connect(&m_askTimer, &QTimer::timeout, this, [this] { scorer(m_askNumber); });
     rebuild();
 }
 
@@ -171,8 +173,96 @@ void OvcpGame::tapPad(const QString &addr) {
         return;
     if (listening())
         return hearPad(addr);
+    if (askScorer(addr))
+        return;
     // by the lane, not by what the pad shows: one that only fades out yet starts its next song (#266)
     act(padCommand(laneView(lane(addr)).st, addr), row.value("name").toString(), "pad:" + addr);
+}
+
+// ---------- who scored? (#402) ----------
+
+static constexpr int AskMs = 1000, AnswerMs = 3000;
+
+bool OvcpGame::askScorer(const QString &addr) {
+    const bool again = m_asking.value("addr").toString() == addr;
+    if (again) {
+        scorer(-1);
+        return true;
+    }
+    dropAsking(); // another shortcut is what is wanted
+    const LaneView is = laneView(lane(addr));
+    // OVR tells of goals only while it gives the match data, and answers
+    const Feed feed = feedOf(m_match, m_ovr, "matchdata");
+    if ((is.st != "cued" && is.st != "empty") || (feed.ovr() && feed.state != "stale" && feed.state != "waiting"))
+        return false;
+    QVariantList players;
+    for (const QJsonValue &v : m_client->state().value("automation").toArray()) {
+        const QJsonObject i = v.toObject(), p = i.value("params").toObject();
+        if (i.value("script").toString() != "goal-song" || !i.value("on").toBool())
+            continue;
+        for (const QString side : {"home", "away"}) {
+            if (p.value(side).toString() != addr)
+                continue;
+            for (const QJsonValue &one : p.value(side + "_players").toArray()) {
+                const int n = one.toObject().value("number").toInt();
+                const QString clip = one.toObject().value("clip").toString();
+                players << QVariantMap{{"number", n}, {"clip", clip}, {"name", playerName(side, n)}, {"title", titleOf(clip)}};
+            }
+        }
+        if (!players.isEmpty())
+            break;
+    }
+    if (players.isEmpty())
+        return false;
+    std::sort(players.begin(), players.end(), [](const QVariant &a, const QVariant &b) { return a.toMap().value("number").toInt() < b.toMap().value("number").toInt(); });
+    const QVariantMap row = m_pads.byKey("pad:" + addr);
+    m_asking = {{"addr", addr}, {"name", lane(addr).value("name").toString()}, {"color", row.value("color")}, {"icon", row.value("icon")}, {"wait", AskMs}, {"players", players}};
+    m_askNumber = -1;
+    m_askTimer.start(AskMs);
+    emit askingChanged();
+    return true;
+}
+
+void OvcpGame::holdAsking(int number) {
+    if (m_asking.isEmpty())
+        return;
+    m_askNumber = number;
+    m_askTimer.start(AnswerMs);
+    m_asking["wait"] = AnswerMs;
+    emit askingChanged();
+}
+
+void OvcpGame::dropAsking() {
+    m_askTimer.stop();
+    if (m_asking.isEmpty())
+        return;
+    m_asking.clear();
+    emit askingChanged();
+}
+
+void OvcpGame::scorer(int number) {
+    const QVariantMap was = m_asking;
+    dropAsking();
+    const QString addr = was.value("addr").toString();
+    // it was started meanwhile, by OVR or from another screen
+    if (addr.isEmpty() || laneView(lane(addr)).st == "playing")
+        return;
+    const QString name = was.value("name").toString(), team = "PLAY " + addr, key = "pad:" + addr;
+    for (const QVariant &v : was.value("players").toList())
+        if (const QVariantMap p = v.toMap(); p.value("number").toInt() == number)
+            // a song that is gone is refused: then it is the team's
+            return act(team + " " + OvcpLine::quote(p.value("clip").toString()) + " ONCE", name, key, [this, team, name, key](const OvcpMessage &m) {
+                if (m.code == 404 || m.code == 403)
+                    act(team, name, key);
+            });
+    act(team, name, key);
+}
+
+QString OvcpGame::playerName(const QString &side, int number) const {
+    for (const QJsonValue &v : m_roster.value(side).toObject().value("players").toArray())
+        if (const QJsonObject p = v.toObject(); p.value("number").toInt() == number)
+            return (p.value("first").toString() + " " + p.value("last").toString()).trimmed();
+    return {};
 }
 
 void OvcpGame::tapSlot(int n) {
@@ -207,6 +297,7 @@ bool OvcpGame::talk(bool down) {
 }
 
 void OvcpGame::stopMusic() {
+    dropAsking();
     QStringList cmds = stopCommands(m_channels);
     // A press again sends the undelivered ones too (same REQ id), even for lanes that stopped since.
     for (auto it = m_nd.begin(); it != m_nd.end(); ++it)
@@ -238,6 +329,7 @@ void OvcpGame::handOverFrom(const QString &addr) {
 }
 
 void OvcpGame::stopNow() {
+    dropAsking();
     QStringList cmds = stopNowCommands(m_channels);
     for (auto it = m_nd.begin(); it != m_nd.end(); ++it)
         if (it.key().startsWith("stopnow#"))

@@ -241,7 +241,7 @@ Mix mixOf(const QJsonObject &lane, const std::function<qint64(const QString &)> 
         return m;
     const auto automatic = [](const QJsonValue &e) { return e.toObject().value("auto").toBool(); };
     QList<QJsonObject> all{fg};
-    if (!fg.value("preview").toBool()) {
+    if (!fg.value("preview").toBool() && !fg.value("once").toBool()) {
         const QJsonArray played = lane.value("played").toArray(), waiting = lane.value("waiting").toArray();
         for (int i = 0; i < played.size() && automatic(all.first()); ++i)
             all.prepend(played[i].toObject());
@@ -605,8 +605,8 @@ QList<LaneSong> laneSongs(const QJsonObject &lane) {
         add(played[i].toObject(), "x", 0);
     const QJsonObject fg = lane.value("foreground").toObject(), sus = lane.value("suspended").toObject();
     // A preview (#77) leaves the lane as it was, so it is no song of the lane (#82): the song it covers, if any,
-    // is the one playing. previewClip() tells which song is previewed.
-    const QJsonObject now = fg.isEmpty() || fg.value("preview").toBool() ? sus : fg;
+    // is the one playing. previewClip() tells which song is previewed. Nor is one that is played once (#402).
+    const QJsonObject now = fg.isEmpty() || fg.value("preview").toBool() || fg.value("once").toBool() ? sus : fg;
     if (!now.value("clip").toString().isEmpty())
         add(now, "p", 0);
     int entry = 1;

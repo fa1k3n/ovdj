@@ -1,0 +1,114 @@
+# A player's own goal song (#402): OVR says who scored, and that song plays in the goal lane, which stays as it was.
+# Requirements: RP-173, RP-174.
+setup standard
+media goals/a 30000
+media goals/b 30000
+media goals/anna 60000
+media goals/new 50000
+media pause/p 200000
+ovr poller
+>> LOADBG 1-20 pause/p
+>> LOADBG 1-50 goals/a
+>> LOADBG 1-50 goals/b
+>> LANE SET 1-50 LOOP ON
+
+# Played ONCE: from the song's own in point to its out point, and it is no song of the lane.
+>> POINTS goals/anna IN 5000 OUT 15000
+> PLAY 1-50 goals/anna ONCE
+< 202 PLAY OK
+> INFO 1-50
+< 201 INFO OK
+<~ {"foreground":{"clip":"goals/anna","position":5000,"length":15000,"once":true},"background":{"clip":"goals/a"},"played":[],"starts":{},"ends":{}}
+@ +10000
+> INFO 1-50
+< 201 INFO OK
+<~ {"foreground":null,"background":{"clip":"goals/a"},"played":[],"starts":{},"ends":{}}
+# From elsewhere this once, and stopped: the lane is as it was then too.
+>> PLAY 1-50 goals/anna ONCE SEEK 8000
+> INFO 1-50
+< 201 INFO OK
+<~ {"foreground":{"clip":"goals/anna","position":8000,"length":15000}}
+>> STOP 1-50
+> INFO 1-50
+< 201 INFO OK
+<~ {"foreground":null,"background":{"clip":"goals/a"},"played":[],"starts":{}}
+> PLAY 1-50 ONCE
+< 403 PLAY ERROR
+> PLAY 1-50 goals/anna ONCE PREVIEW
+< 403 PLAY ERROR
+> PLAY 1-50 goals/gone ONCE
+< 404 PLAY ERROR
+> PLAY 1-50 goals/anna ONCE SEEK 60000
+< 403 PLAY ERROR
+# While it plays, a restart keeps the lane without it.
+>> PLAY 1-50 goals/anna ONCE
+restart
+> INFO 1-50
+< 201 INFO OK
+<~ {"foreground":null,"background":{"clip":"goals/a"},"waiting":[{"clip":"goals/b","seek":0}],"played":[]}
+
+# The list: numbers and songs, each number once. A name is not taken: the names of players are never saved.
+> AUTOMATION ADD goal-song PARAMS {"away":"1-50","away_players":[{"number":21,"clip":"goals/anna","name":"Anna"}]}
+< ...
+> AUTOMATION ADD goal-song PARAMS {"away":"1-50","away_players":[{"number":21,"clip":"goals/anna"},{"number":21,"clip":"goals/a"}]}
+< ...
+> AUTOMATION ADD goal-song PARAMS {"away":"1-50","away_players":[{"number":100,"clip":"goals/anna"}]}
+< ...
+> AUTOMATION LIST
+< 200 AUTOMATION OK
+<
+>> AUTOMATION ADD goal-song PARAMS {"home":"1-60","away":"1-50","again":2,"away_players":[{"number":21,"clip":"goals/anna"},{"number":9,"clip":"goals/b"}]}
+
+# OVR: number 21 scores.
+>> MATCH GAMETIME OVR
+>> MATCH MATCHDATA OVR
+>> MATCH GAME 1000001
+ovr page ../ovr/events-live-1.html
+ovr page ../ovr/events-live-2.html
+> INFO 1-50
+< 201 INFO OK
+<~ {"foreground":{"clip":"goals/anna","position":5000,"once":true},"background":{"clip":"goals/a"}}
+>> STOP 1-50
+@ +2000
+
+# The file gets another name, and the list follows it; so does a game type from before.
+> GAMETYPE GET Friday
+< 201 GAMETYPE OK
+<= friday
+rename goals/anna goals/new
+> AUTOMATION LIST
+< 200 AUTOMATION OK
+<~ {"params":{"away_players":[{"number":21,"clip":"goals/new"},{"number":9,"clip":"goals/b"}]}}
+<
+> GAMETYPE LOAD $friday
+< 201 GAMETYPE OK
+< ...
+> AUTOMATION LIST
+< 200 AUTOMATION OK
+<~ {"params":{"away_players":[{"number":21,"clip":"goals/new"},{"number":9,"clip":"goals/b"}]}}
+<
+restart
+> AUTOMATION LIST
+< 200 AUTOMATION OK
+<~ {"params":{"away_players":[{"number":21,"clip":"goals/new"},{"number":9,"clip":"goals/b"}]}}
+<
+
+# Its song is gone, or the player has none: the team's plays.
+missing goals/new
+>> MATCH GAME 1000002
+>> MATCH GAME 1000001
+ovr page ../ovr/events-live-1.html
+ovr page ../ovr/events-live-2.html
+> INFO 1-50
+< 201 INFO OK
+<~ {"foreground":{"clip":"goals/a"}}
+>> STOP 1-50
+@ +2000
+>> AUTOMATION SET 1 PARAMS {"away_players":[{"number":9,"clip":"pause/p"}]}
+>> MATCH GAME 1000002
+>> MATCH GAME 1000001
+ovr page ../ovr/events-live-1.html
+ovr page ../ovr/events-live-2.html
+> INFO 1-50
+< 201 INFO OK
+<~ {"foreground":{"clip":"goals/b"}}

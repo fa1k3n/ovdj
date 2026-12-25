@@ -97,7 +97,8 @@ private slots:
             R"({"key":"from","type":"lane","label":{"en":"From"}},{"key":"to","type":"lane","label":{"en":"To"}},)"
             R"({"key":"how","type":"choice","label":"How","default":"mix","of":[{"value":"mix","label":"Crossfade"},{"value":"beat","label":"On the beat"}]},)"
             R"({"key":"length","type":"seconds","label":"Length","default":4,"min":0,"max":60,"when":{"how":"mix"}},{"key":"beats","type":"number","label":"Beats","default":8,"min":1,"max":64,"when":{"how":"beat"}}]})" "\r\n"
-            R"({"id":"mine","shipped":false,"name":"Mine","params":[],"error":"line 3: '=' expected"})" "\r\n";
+            R"({"id":"mine","shipped":false,"name":"Mine","params":[],"error":"line 3: '=' expected"})" "\r\n"
+            R"({"id":"goal-song","shipped":true,"name":"Goal song","params":[{"key":"home_players","type":"players","side":"home","label":"Players","optional":true}]})" "\r\n";
         fake->says["AUTOMATION LOG 300"] = "200 AUTOMATION OK\r\n"
             R"({"n":1,"at":"2026-12-24T19:42:07.000+01:00","instance":3,"script":"hand-over","name":"","kind":"sent","line":"PLAY 1-60 THEN 1-20 MIX 4000"})" "\r\n";
         client = new OvcpClient;
@@ -105,7 +106,7 @@ private slots:
         client->setAddress(QString("127.0.0.1:%1").arg(fake->server.serverPort()));
         view = new OvcpAutomation(client);
         client->start();
-        QTRY_VERIFY(!client->state().isEmpty() && view->scripts().size() == 2 && !view->log().isEmpty());
+        QTRY_VERIFY(!client->state().isEmpty() && view->scripts().size() == 3 && !view->log().isEmpty());
     }
     void cleanup() {
         delete view;
@@ -154,6 +155,21 @@ private slots:
         QTRY_VERIFY(view->chosen().isEmpty() && view->instances().isEmpty());
     }
 
+    /// Requirements: DC-137. A player is a number and a song; each number is there once, in their order.
+    void playersAndTheirSongs() {
+        view->begin("goal-song");
+        QCOMPARE(field("home_players")["side"].toString(), "home");
+        view->setPlayer("home_players", 17, "goals/a");
+        view->setPlayer("home_players", 4, "goals/b");
+        view->setPlayer("home_players", 17, "goals/c");
+        QCOMPARE(field("home_players")["text"].toString(), "2");
+        view->add();
+        QTRY_VERIFY(fake->lines.contains(R"(AUTOMATION ADD goal-song PARAMS {"home_players":[{"clip":"goals/b","number":4},{"clip":"goals/c","number":17}]})"));
+        view->removePlayer("home_players", 4);
+        view->removePlayer("home_players", 17);
+        QVERIFY(field("home_players")["value"].isNull());
+    }
+
     /// Requirements: DC-129. A new one is filled in here, and made when nothing is missing.
     void aNewOneIsMade() {
         fake->says[R"(AUTOMATION ADD hand-over PARAMS {"from":"1-20","to":"1-60"})"] = "201 AUTOMATION OK\r\n{\"id\":4,\"script\":\"hand-over\",\"name\":\"\",\"on\":true,\"params\":{}}";
@@ -172,7 +188,7 @@ private slots:
 
     /// Requirements: DC-131.
     void theScriptsShippedAndOwn() {
-        const QVariantMap a = view->scripts()[0].toMap(), b = view->scripts()[1].toMap();
+        const QVariantMap a = view->scripts()[0].toMap(), b = view->scripts()[2].toMap();
         QVERIFY(a["shipped"].toBool() && !b["shipped"].toBool());
         QCOMPARE(b["error"].toString(), "line 3: '=' expected");
         QCOMPARE(view->folder(), "/srv/scripts");
