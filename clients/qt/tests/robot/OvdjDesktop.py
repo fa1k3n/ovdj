@@ -337,6 +337,7 @@ class OvdjDesktop:
         # the Stream Deck the client drives when its setting is on: a fake one in memory, never a real deck on this computer
         env.setdefault("OVDJ_DECK_DEVICE", "fake")
         env.setdefault("OVDJ_MIDI_DEVICE", "fake")
+        env.setdefault("OVDJ_SHUTTLE_DEVICE", "fake")
         # the headphones on this computer: played by the clock, never on a real output
         env.setdefault("OVDJ_SOUND", "null")
         log = open(f"{self.tmp}/client.log", "a")
@@ -734,6 +735,22 @@ class OvdjDesktop:
         self._call("controller", midi=[int(str(status), 0), int(a), int(b)])
 
     @keyword
+    def shuttle_says(self, *reports):
+        """Reports from the (fake) ShuttlePRO, five bytes in hex each: the ring, the jog, nothing, the buttons."""
+        for r in reports:
+            self._call("shuttle", report=r)
+
+    @keyword
+    def shuttle_button(self, button):
+        """Button 1 to 15 pressed and let go."""
+        bits = 1 << (int(button) - 1)
+        self.shuttle_says(f"000000{bits & 0xff:02x}{bits >> 8:02x}", "0000000000")
+
+    @keyword
+    def shuttle_is_plugged(self, on):
+        self._call("shuttle", plug=str(on).lower() == "true")
+
+    @keyword
     def controller_is_plugged(self, on):
         self._call("controller", plug=str(on).lower() == "true")
 
@@ -814,6 +831,10 @@ class OvdjDesktop:
         t = self.ovcp_log()
         if str(unexpected) in t:
             raise AssertionError(f"The OVCP terminal shows {unexpected!r}: {t[-2000:]}")
+
+    @keyword
+    def ovcp_log_count(self, text):
+        return self.ovcp_log().count(str(text))
 
     @keyword
     def ovcp_log_should_count(self, text, at_least, timeout="3s"):

@@ -13,7 +13,7 @@
 #include <QJsonObject>
 
 static const QStringList SongViews{"list", "covers", "grid"}, SongSorts{"artist", "name", "length", "tempo", "added"};
-static const QStringList SetupTabs{"server", "sound", "game", "venues", "deck", "controller", "spotify", "look", "admin"};
+static const QStringList SetupTabs{"server", "sound", "game", "venues", "deck", "controller", "shuttle", "spotify", "look", "admin"};
 
 Settings::Settings(QObject *parent)
     : QObject(parent), m_store(QSettings::IniFormat, QSettings::UserScope, "ovdj-desktop", "desktop") {
@@ -250,6 +250,22 @@ QJsonObject Settings::controllerLayout() const { return QJsonDocument::fromJson(
 
 void Settings::setControllerLayout(const QJsonObject &layout) {
     m_store.setValue("controller-layout", QString::fromUtf8(QJsonDocument(layout).toJson(QJsonDocument::Compact)));
+}
+
+void Settings::setShuttle(bool on) {
+    if (on == shuttle())
+        return;
+    m_store.setValue("shuttle", on);
+    emit shuttleChanged();
+}
+
+std::optional<QJsonObject> Settings::shuttleButtons() const {
+    const QJsonDocument d = QJsonDocument::fromJson(m_store.value("shuttle-buttons").toString().toUtf8());
+    return d.isObject() ? std::optional(d.object()) : std::nullopt;
+}
+
+void Settings::setShuttleButtons(const QJsonObject &buttons) {
+    m_store.setValue("shuttle-buttons", QString::fromUtf8(QJsonDocument(buttons).toJson(QJsonDocument::Compact)));
 }
 
 QStringList Settings::deckLayoutBefore(const QString &model) const {

@@ -924,7 +924,7 @@ Item {
                                 // the line: what Space plays, dragged by its head
                                 Rectangle {
                                     objectName: "tl-" + row.s.addr + "-head"
-                                    readonly property var f: row.chosen && !t.live && t.at ? t.find(row.s.addr, t.at.place) : null
+                                    readonly property var f: row.chosen && (!t.live || t.player.wound) && t.at ? t.find(row.s.addr, t.at.place) : null
                                     readonly property real sec: f ? t.at.sec : 0
                                     readonly property bool snapped: visible && t.snapped
                                     visible: !!f && f.mix === mix.index

@@ -958,6 +958,21 @@
     </message>
 </context>
 <context>
+    <name>HidShuttle</name>
+    <message>
+        <source>Cannot use USB HID on this computer</source>
+        <translation>Det går inte att använda USB HID på den här datorn</translation>
+    </message>
+    <message>
+        <source>A ShuttlePRO is plugged in but cannot be opened. Close other programs that use it.</source>
+        <translation>En ShuttlePRO är inkopplad men kan inte öppnas. Stäng andra program som använder den.</translation>
+    </message>
+    <message>
+        <source>A ShuttlePRO is plugged in but cannot be opened (is the udev rule installed?)</source>
+        <translation>En ShuttlePRO är inkopplad men kan inte öppnas (är udev-regeln installerad?)</translation>
+    </message>
+</context>
+<context>
     <name>LaneDialog</name>
     <message>
         <source>Edit lane</source>
@@ -1129,6 +1144,14 @@
 </context>
 <context>
     <name>Main</name>
+    <message>
+        <source>In and Out are set in Media</source>
+        <translation>In och Ut sätts i Media</translation>
+    </message>
+    <message>
+        <source>The songs before and after are chosen in Media and in the Set list</source>
+        <translation>Låten före och efter väljs i Media och i Låtlistan</translation>
+    </message>
     <message>
         <source>Mixer</source>
         <translation>Mixer</translation>
@@ -2544,6 +2567,10 @@
         <translation>DJ-kontroll</translation>
     </message>
     <message>
+        <source>ShuttlePRO</source>
+        <translation>ShuttlePRO</translation>
+    </message>
+    <message>
         <source>Spotify</source>
         <translation>Spotify</translation>
     </message>
@@ -3943,6 +3970,168 @@
     <message>
         <source>later</source>
         <translation>senare</translation>
+    </message>
+</context>
+<context>
+    <name>Shuttle</name>
+    <message>
+        <source>Play and stop, as Space</source>
+        <translation>Spela och stoppa, som Mellanslag</translation>
+    </message>
+    <message>
+        <source>Set In in Media</source>
+        <translation>Sätt In i Media</translation>
+    </message>
+    <message>
+        <source>Set Out in Media</source>
+        <translation>Sätt Ut i Media</translation>
+    </message>
+    <message>
+        <source>The song before</source>
+        <translation>Låten före</translation>
+    </message>
+    <message>
+        <source>The next song</source>
+        <translation>Nästa låt</translation>
+    </message>
+    <message>
+        <source>Announce</source>
+        <translation>Speaker</translation>
+    </message>
+    <message>
+        <source>Hand over</source>
+        <translation>Lämna över</translation>
+    </message>
+    <message>
+        <source>Stop music</source>
+        <translation>Stoppa musiken</translation>
+    </message>
+    <message>
+        <source>Shortcuts</source>
+        <translation>Genvägar</translation>
+    </message>
+    <message>
+        <source>Ring: %1</source>
+        <translation>Ringen: %1</translation>
+    </message>
+    <message>
+        <source>Wheel: forwards</source>
+        <translation>Hjulet: framåt</translation>
+    </message>
+    <message>
+        <source>Wheel: backwards</source>
+        <translation>Hjulet: bakåt</translation>
+    </message>
+    <message>
+        <source>Button %1</source>
+        <translation>Knapp %1</translation>
+    </message>
+    <message>
+        <source>Nothing plays that has a lane to hand over to</source>
+        <translation>Inget som spelar har ett spår att lämna över till</translation>
+    </message>
+    <message>
+        <source>There is no shortcut %1 now</source>
+        <translation>Genvägen %1 finns inte nu</translation>
+    </message>
+    <message>
+        <source>This screen may not do that (pair it with the server)</source>
+        <translation>Den här skärmen får inte göra det (para ihop den med servern)</translation>
+    </message>
+    <message>
+        <source>Headphones: that song is not in the music folder</source>
+        <translation>Hörlurar: låten finns inte i musikmappen</translation>
+    </message>
+    <message>
+        <source>Headphones: %1</source>
+        <translation>Hörlurar: %1</translation>
+    </message>
+    <message>
+        <source>The wheel is heard in the headphones, and nobody has them on: see Setup › Sound</source>
+        <translation>Hjulet hörs i hörlurarna, och ingen har dem på: se Ställ in › Ljud</translation>
+    </message>
+</context>
+<context>
+    <name>ShuttlePanels</name>
+    <message>
+        <source>Contour ShuttlePRO v2</source>
+        <translation>Contour ShuttlePRO v2</translation>
+    </message>
+    <message>
+        <source>Use a ShuttlePRO on this computer</source>
+        <translation>Använd en ShuttlePRO på den här datorn</translation>
+    </message>
+    <message>
+        <source>Off</source>
+        <translation>Av</translation>
+    </message>
+    <message>
+        <source>The ShuttlePRO is connected</source>
+        <translation>ShuttlePRO är ansluten</translation>
+    </message>
+    <message>
+        <source>No ShuttlePRO found. Check that its cable is in, and that no other program uses it.</source>
+        <translation>Ingen ShuttlePRO hittades. Kontrollera att kabeln sitter i och att inget annat program använder den.</translation>
+    </message>
+    <message>
+        <source>Turn or press something to see that it works</source>
+        <translation>Vrid eller tryck på något för att se att den fungerar</translation>
+    </message>
+    <message>
+        <source>The wheel and the ring</source>
+        <translation>Hjulet och ringen</translation>
+    </message>
+    <message>
+        <source>The wheel steps through the song chosen in Media or in the Set list's Timeline, a tenth of a second a step. You hear it in the headphones, never in the arena.</source>
+        <translation>Hjulet stegar genom låten som är vald i Media eller i Låtlistans Tidslinje, en tiondels sekund per steg. Du hör det i hörlurarna, aldrig i arenan.</translation>
+    </message>
+    <message>
+        <source>On a lane that plays for the arena, each step is a second, and the music goes there when the wheel rests.</source>
+        <translation>På ett spår som spelar i arenan är varje steg en sekund, och musiken går dit när hjulet står still.</translation>
+    </message>
+    <message>
+        <source>The ring winds the song, faster the further you turn it. Let go, and it stops there. Over the songs in Media and in the Set list's Covers it scrolls.</source>
+        <translation>Ringen spolar låten, fortare ju längre du vrider den. Släpp den, så stannar låten där. Över låtarna i Media och i Låtlistans Omslag rullar den listan.</translation>
+    </message>
+    <message>
+        <source>What each button does</source>
+        <translation>Vad varje knapp gör</translation>
+    </message>
+    <message>
+        <source>Press Set, then the button. Buttons 1 to 4 are the top row, 5 to 9 the next one, 14 and 15 are beside the wheel, 10 to 13 under it.</source>
+        <translation>Tryck på Välj och sedan på knappen. Knapparna 1 till 4 är översta raden, 5 till 9 nästa, 14 och 15 sitter bredvid hjulet och 10 till 13 under det.</translation>
+    </message>
+    <message>
+        <source>Press a button…</source>
+        <translation>Tryck på en knapp…</translation>
+    </message>
+    <message>
+        <source>Button %1</source>
+        <translation>Knapp %1</translation>
+    </message>
+    <message>
+        <source>Not set</source>
+        <translation>Inte inställd</translation>
+    </message>
+    <message>
+        <source>Cancel</source>
+        <translation>Avbryt</translation>
+    </message>
+    <message>
+        <source>Change</source>
+        <translation>Ändra</translation>
+    </message>
+    <message>
+        <source>Set</source>
+        <translation>Välj</translation>
+    </message>
+    <message>
+        <source>Add a shortcut</source>
+        <translation>Lägg till en genväg</translation>
+    </message>
+    <message>
+        <source>The buttons as from the start</source>
+        <translation>Knapparna som från början</translation>
     </message>
 </context>
 <context>
