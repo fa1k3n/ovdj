@@ -1,0 +1,31 @@
+# Hardening: breaking OV DJ on purpose (#352)
+
+Four programs that try to break the engine and its clients. They only find faults; each becomes an issue with the labels
+**hardening** and **bug**, and a regression test in the pull request that mends it.
+
+| | |
+|---|---|
+| `fuzz.py` | games of made-up OVCP commands from three desks, over TCP and the WebSocket: odd orders, wrong arguments, repeats, bytes that are no command, restarts and kills, files that come and go |
+| `attacks.py` | one by one: connections that never read or never end, 1200 at once, a full disk, damaged files and game types, wicked Lua scripts, MCP, secrets in the log |
+| `monkey.py` | OV DJ Desktop through `--automation`: clicks, drags, keys, texts, resizing, the engine going away, another desk that works meanwhile |
+| `web.py` | the same at OV DJ Web in a headless browser (found as `clients/ovcp-web/dev/browser.mjs` says) |
+
+    cargo build --release --locked -p ovdj-engine --features server,spotify,mcp
+    cmake -S clients/qt -B clients/qt/build -G Ninja && cmake --build clients/qt/build --target ovdj-desktop
+    bench/hardening/attacks.py
+    bench/hardening/fuzz.py --minutes 120 --jobs 3
+    bench/hardening/monkey.py --minutes 120 --jobs 2
+    bench/hardening/web.py --minutes 60
+
+**What counts as broken:** a crash; no reply, or one that is not OVCP; a command that takes over 2 s; a screen that goes by the events
+and shows something else than the engine's `INFO` (`screen.py`, as `ovcp/src/watch.rs` in the engine's own tests); songs that come or go with no
+command for it; a restart, a session or a game type that brings back something else; memory that grows; an error of the client's own code.
+
+**A fault** is played again, made as few steps as it takes, and written to `~/.cache/ovdj-hardening/faults/` (`$OVDJ_HARDENING`), with its
+seed. `--replay FILE` plays it. Only the clock is not the same from one time to the next, so `"again"` says how often it came back.
+
+**It keeps to itself.** Each run has an engine of its own on free ports of 127.0.0.1, with its own home, settings, music (made up) and data; the
+sound is not played. The desk has no display, session bus or browser. The programs run at the lowest priority and wait while `cmake`,
+`ninja`, `cargo` or `rustc` runs. Nothing is written in `/tmp`.
+
+`python3 bench/hardening/test_hardening.py` tests the harness itself.
