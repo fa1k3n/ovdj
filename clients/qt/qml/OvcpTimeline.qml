@@ -654,8 +654,8 @@ Item {
                         flickableDirection: Flickable.HorizontalFlick
                         boundsBehavior: Flickable.StopAtBounds
                         ScrollBar.horizontal: ScrollBar { height: 6; policy: strip.contentWidth > strip.width ? ScrollBar.AsNeeded : ScrollBar.AlwaysOff }
-                        WheelHandler { acceptedModifiers: Qt.ControlModifier; onWheel: e => t.zoom(Math.pow(1.25, e.angleDelta.y / 120), strip, point.position.x) }
-                        WheelHandler { acceptedModifiers: Qt.ShiftModifier; onWheel: e => t.size(t.tall + e.angleDelta.y / 120 * 14) }
+                        WheelHandler { acceptedDevices: PointerDevice.Mouse | PointerDevice.TouchPad; acceptedModifiers: Qt.ControlModifier; onWheel: e => t.zoom(Math.pow(1.25, e.angleDelta.y / 120), strip, point.position.x) }
+                        WheelHandler { acceptedDevices: PointerDevice.Mouse | PointerDevice.TouchPad; acceptedModifiers: Qt.ShiftModifier; onWheel: e => t.size(t.tall + e.angleDelta.y / 120 * 14) }
                         LaneHead {
                             objectName: row.objectName + "-empty"
                             width: Math.max(strip.width, strip.contentWidth); height: strip.height

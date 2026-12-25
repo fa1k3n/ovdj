@@ -441,9 +441,10 @@ Covers: DC-50, DC-73, DC-76, DC-79, RP-83
 Needs: A15.
 
 1. Drag from inside the yellow part to a lane under **LANES**. → The lane says "+ at the end". Let go: it is added.
+   Hold it still at the lower end of the column. → The column scrolls to the lanes further down.
 2. Drag across the waveform outside the part. → Only the line moves. The edges stay.
 3. Press the button **Lanes**. → The column closes. Drag the part again. → The column comes while you drag. Open it again.
-4. Zoom in with **Ctrl** and the wheel. → A box in the small strip below shows what you see. Drag the box.
+4. Zoom in with **Ctrl** and the wheel, and with **Ctrl** and two fingers on the touchpad. → A box in the small strip below shows what you see. Drag the box.
 5. In **In-game**, play **Break music**. Open **Media**. → It opens on the song that plays, and the song has a small mark. The lane
    glows.
 6. Click another song. When the next break song starts → the mark moves, but your chosen song stays.

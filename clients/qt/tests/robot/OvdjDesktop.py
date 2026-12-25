@@ -557,6 +557,11 @@ class OvdjDesktop:
         self._call("drop", name=over, at=float(at))
 
     @keyword
+    def scroll(self, name, by, modifier="", fingers=False, at=0.5):
+        """The wheel over the item, `by` notches up, with `modifier` (ctrl or shift) held; `fingers`: two fingers on a touchpad."""
+        self._call("wheel", name=name, by=float(by), modifier=modifier, fingers=bool(fingers), at=float(at))
+
+    @keyword
     def pinch(self, name, by, at=0.5):
         """Two fingers on a touchpad over the item, `by` times as far apart as they began."""
         self._call("pinch", name=name, by=float(by), at=float(at))
