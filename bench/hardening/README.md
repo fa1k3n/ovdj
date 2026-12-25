@@ -36,9 +36,6 @@ start it without cargo, or everything here waits for it: `GAMES=6000 SEED=700000
 
 | Issue | Where |
 |---|---|
-| #363 (letters that cannot be seen) | `monkey.py` and `web.py`, at "pad name" |
-| #364 | `fuzz.py`, after a refused `LOADBG` |
-| #368, #369 | `KNOWN` in `fuzz.py` |
 | #371 | `KNOWN` in `web.py` |
 | #373 | `btn-saveas` in `NEVER`, and the Return key in `session-name`, in `monkey.py` |
 | #375 | `fuzz.py`, at restart |

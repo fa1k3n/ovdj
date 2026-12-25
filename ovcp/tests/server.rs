@@ -253,8 +253,8 @@ async fn a_server_that_is_no_kit_has_no_network_to_change() {
     let (tcp_at, _) = start(Hub::new(ovcp::script::standard()), ovcp::server::IDLE).await;
     let mut s = TcpScreen::new(tcp_at).await;
     s.send("NETWORK\r\nNETWORK JOIN Arena\r\n").await;
-    assert_eq!(s.next().await, "501 NETWORK FAILED");
-    assert_eq!(s.next().await, "501 NETWORK FAILED");
+    assert_eq!(s.next().await, "501 NETWORK FAILED this server is not a portable kit, so its network is not changed here");
+    assert_eq!(s.next().await, "501 NETWORK FAILED this server is not a portable kit, so its network is not changed here");
 }
 
 /// Pairing over the network: 127.0.0.1 is the server's own machine, 127.0.0.2 another computer.
@@ -285,7 +285,7 @@ async fn a_screen_from_another_computer_must_pair_and_a_foreign_page_is_refused(
     assert_eq!(far.next().await, "201 HELLO OK");
     assert!(far.next().await.contains(r#""access":"none""#));
     assert_eq!(far.next().await, "503 PLAY FAILED");
-    assert_eq!(far.next().await, if pin == "000000" { "201 PAIR OK" } else { "403 PAIR ERROR" });
+    assert_eq!(far.next().await, if pin == "000000" { "201 PAIR OK" } else { "403 PAIR ERROR the PIN is not right" });
 
     // A browser on another computer: a page of another web site is refused at the upgrade.
     let e = WsScreen::from_elsewhere(ws_at, Some("https://example.com")).await.err().expect("refused");
@@ -728,7 +728,8 @@ async fn a_line_that_is_too_long_is_refused_and_its_connection_closed() {
     // Let in: as long as a big venue's list, and not without an end.
     let mut desk = TcpScreen::new(tcp_at).await;
     desk.send(&format!("PLAY 1-60 {}\r\nPING\r\n", "a".repeat(5_000_000))).await;
-    assert_eq!(desk.next().await, "404 PLAY ERROR");
+    let said = desk.next().await;
+    assert!(said.starts_with("404 PLAY ERROR aaaa") && said.len() < 200, "{} long", said.len());
     assert_eq!(desk.next().await, "201 PING OK");
     desk.next().await;
     let _ = desk.wr.write_all(&vec![b'A'; 17 << 20]).await;

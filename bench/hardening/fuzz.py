@@ -165,8 +165,7 @@ def game(seed, length=120):
 
 
 # Filed, and not mended yet: left out of the games, so that they hide nothing else. attacks.py has them.
-KNOWN = [re.compile(r"MIX \+?(6000[1-9]|600[1-9]\d|60[1-9]\d\d|6[1-9]\d{3}|[7-9]\d{4}|\d{6,})"),  # #368: a mix over 60 s
-         re.compile(r"^SESSION (LOAD|DELETE) \"?x{300}")]  # #369: a very long name
+KNOWN = []
 
 
 OUTPUT = None  # with --sound: the output that nobody hears
@@ -234,8 +233,6 @@ class Player:
             hello = s["line"].startswith("HELLO")  # another desk's name closes that desk's connection: on one of its own
             r = (Client(self.engine) if hello else self.client(who)).ask(s["line"])
             self.reply(s["line"], r)
-            if not r.ok and s["line"].startswith("LOADBG"):  # #364: refused, it may move the start point all the same, and tells nobody
-                self.screen.again.append((s["line"].split(" ")[1], "starts"))
         elif op == "raw":
             c = self.client(who)
             # text that is not UTF-8 is an attack of its own (attacks.py, broken_utf8)

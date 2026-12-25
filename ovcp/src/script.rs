@@ -458,9 +458,13 @@ fn has(want: &str, got: &str) -> bool {
     }
 }
 
-/// Lines match; JSON matches as JSON, with `seq` and `rev` checked only where the expected line has them.
+/// Lines match; JSON matches as JSON, with `seq` and `rev` checked only where the expected line has them. So is a
+/// refusal's reason (#372): `403 LANE ERROR` stands for that refusal whatever it says.
 fn same(want: &str, got: &str) -> bool {
     if want == got || want == "..." {
+        return true;
+    }
+    if (want.ends_with(" ERROR") || want.ends_with(" FAILED")) && got.strip_prefix(want).is_some_and(|why| why.starts_with(' ')) {
         return true;
     }
     match (serde_json::from_str::<Value>(want), serde_json::from_str::<Value>(got)) {
@@ -490,6 +494,9 @@ mod tests {
         assert!(e.contains("line 2") && e.contains("got: 201 PING OK"), "{e}");
         assert!(same(r#"{"a":1}"#, r#"{"seq":4,"rev":9,"a":1}"#));
         assert!(!same(r#"{"seq":3,"a":1}"#, r#"{"seq":4,"a":1}"#));
+        assert!(same("403 LANE ERROR", "403 LANE ERROR a name has 1 to 60 characters"));
+        assert!(!same("403 LANE ERROR the lane plays", "403 LANE ERROR a name has 1 to 60 characters"));
+        assert!(!same("403 LANE ERROR", "404 LANE ERROR"));
         assert!(has(r#"{"a":1}"#, r#"{"a":1,"b":2}"#));
         assert!(!has(r#"{"a":1,"c":3}"#, r#"{"a":1,"b":2}"#));
         assert!(has(r#"{"m":{"a":1}}"#, r#"{"m":{"a":1,"b":2}}"#));

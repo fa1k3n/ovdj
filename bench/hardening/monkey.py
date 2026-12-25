@@ -125,7 +125,7 @@ def agree(desk, other):
             if not pads <= set(ls) or pads != set(ls) and not desk.hides:
                 wrong = ("pads", f"In-game has {sorted(pads)}, the engine {sorted(ls)}")
             for a, l in ls.items():
-                if wrong is None and (shown := desk.text(f"ovcp-pad-name-{a}")) is not None and shown.strip("\ufeff \t").lower() != l["name"].strip("\ufeff \t").lower():  # #363: an invisible letter is taken into a name
+                if wrong is None and (shown := desk.text(f"ovcp-pad-name-{a}")) is not None and shown.strip().lower() != l["name"].lower():
                     wrong = ("pad name", f"{a} is {shown!r}, the engine has {l['name']!r}")
             for side in ("home", "away"):
                 if wrong is None and (shown := desk.text(f"ovcp-score-{side}")) not in (None, "", str(s["match"]["score"][side])):

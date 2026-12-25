@@ -23,6 +23,7 @@ use crate::pair::{Access, Pairing};
 use crate::playlog::{Clock, LogFile, PlayLog, PlayLogOp, Stamp};
 use crate::state::{self, MemStore, SavedMatch, SessionFile, Store};
 use crate::venues::{self, Venues};
+use crate::why;
 
 pub type Id = u64;
 
@@ -164,7 +165,7 @@ impl Host for Reach<'_> {
             Ok(cmd) => cmd,
         };
         let mut fx = Fx::default();
-        let mut reply = self.hub.run(NOBODY, &None, &r.name, cmd, self.hub.at, &mut fx, self.out).into_iter();
+        let mut reply = self.hub.told(NOBODY, &None, &r.name, cmd, self.hub.at, &mut fx, self.out).into_iter();
         self.hub.send(fx, self.out);
         match reply.next() {
             Some(l) if !l.starts_with('2') => Err(l),
@@ -692,10 +693,17 @@ impl Hub {
         let mut fx = Fx::default();
         let mut reply: Vec<String> = match r.cmd {
             Err(Refusal::Unknown) => vec!["400 ERROR".into(), r.text.clone()],
-            Err(e) => vec![format!("{} {} ERROR", e.code(), r.name)],
+            Err(e) => {
+                let words = line::split(&r.text).filter(|_| e == Refusal::Bad);
+                let reply = match words.and_then(|w| why::misread(&r.name, w.get(1..)?)) {
+                    Some(why) => self.refused(id, e.code(), &r.name, why),
+                    None => format!("{} {} ERROR", e.code(), r.name),
+                };
+                vec![reply]
+            }
             // Not paired, or a read-only screen: as the spec's LOCK refuses a command, 503.
             Ok(cmd) if !may(&self.clients[&id], &cmd) => vec![format!("503 {} FAILED", r.name)],
-            Ok(cmd) => self.run(id, &r.req, &r.name, cmd, now, &mut fx, &mut out),
+            Ok(cmd) => self.told(id, &r.req, &r.name, cmd, now, &mut fx, &mut out),
         };
         if reply.is_empty() {
             // Waiting for Spotify: the reply comes with `spotify_done`.
@@ -703,6 +711,10 @@ impl Hub {
                 self.waiting.push(Waiting { key: self.key(id), req, asked: id, answer: id });
             }
             return out;
+        }
+        // What a command says of itself never makes a line more (#363).
+        for l in reply.iter_mut().filter(|l| l.contains(char::is_control)) {
+            *l = l.replace(char::is_control, " ");
         }
         if let Some(req) = &r.req {
             reply[0] = format!("RES {req} {}", reply[0]);
@@ -713,6 +725,25 @@ impl Hub {
         self.send(fx, &mut out);
         self.persist(&mut out);
         out
+    }
+
+    /// [`Hub::run`], and a refusal that is a code alone gets its reason (#372).
+    #[allow(clippy::too_many_arguments)]
+    fn told(&mut self, id: Id, req: &Option<String>, name: &str, cmd: Command, now: u64, fx: &mut Fx, out: &mut Out) -> Vec<String> {
+        // these say themselves what is wrong, and what they hold can be long
+        if matches!(cmd, Command::GameType(_) | Command::Venue(VenueOp::Import(_)) | Command::Automation(_)) {
+            return self.run(id, req, name, cmd, now, fx, out);
+        }
+        let mut reply = self.run(id, req, name, cmd.clone(), now, fx, out);
+        if let Some(head) = reply.first_mut() {
+            let code = head.split(' ').next().and_then(|c| c.parse().ok()).filter(|c| *c >= 400);
+            let bare = head.ends_with(&format!(" {name} ERROR")) || head.ends_with(&format!(" {name} FAILED"));
+            if let Some(why) = code.filter(|_| bare).and_then(|c| why::refused(&self.core, &cmd, c)) {
+                let ids = self.clients.get(&id).is_some_and(|c| c.ids);
+                *head = format!("{head} {}", if ids { Value::from(why).to_string() } else { why.to_string() });
+            }
+        }
+        reply
     }
 
     /// A refusal with its reason: in words, or as `{"id":…,"values":{…},"text":…}` for a screen that asked for it (`MESSAGES IDS`, RP-147).
@@ -1111,6 +1142,9 @@ impl Hub {
                 if self.playing() {
                     return Err(403);
                 }
+                if state::check_name(&name).is_none() {
+                    return Err(404);
+                }
                 let mut file = match self.store.read(&name) {
                     ovdj_store::Loaded::Ok(f) => f,
                     ovdj_store::Loaded::Missing => return Err(404),
@@ -1189,6 +1223,10 @@ impl Hub {
                 Ok(Reply::Ok)
             }
             SessionOp::Delete(name) => {
+                // No session has a name that cannot be one; as a file's it could be too long (#369).
+                if state::check_name(&name).is_none() {
+                    return Err(404);
+                }
                 match self.store.delete(&name) {
                     Ok(true) => {}
                     Ok(false) => return Err(404),
@@ -2170,6 +2208,121 @@ mod tests {
         );
     }
 
+    /// Requirements: RP-172.
+    #[test]
+    fn a_refusal_says_why() {
+        let (mut h, id) = hub();
+        for l in [r#"LANE ADD 1-120 "Loop""#, r#"LANE ADD 1-130 "Empty""#, r#"LANE ADD 1-140 "Taken""#, "PLAY 1-120 goals/a", r#"SESSION SAVE "s""#] {
+            h.line(id, l, 0);
+        }
+        let long = format!("LANE SET 1-130 NAME {}", "x".repeat(61));
+        let cases = [
+            ("PLAY 1-130", "404 PLAY ERROR Empty has no song to play"),
+            ("PLAY 1-130 nothing", "404 PLAY ERROR nothing is not in the music folder"),
+            ("PLAY 1-99", "401 PLAY ERROR there is no lane 1-99"),
+            ("PAUSE 1-130", "403 PAUSE ERROR nothing plays on Empty"),
+            ("RESUME 1-130", "403 RESUME ERROR nothing plays on Empty"),
+            ("CALL 1-130 SEEK 5", "403 CALL ERROR nothing plays on Empty"),
+            ("CALL 1-120 SEEK 100000", "403 CALL ERROR that is past the end of the song, which is 1:40.0 long"),
+            ("PLAY 1-120 THEN", "403 PLAY ERROR Loop is not set to hand over to another lane"),
+            ("PLAY 1-120 THEN 1-130 MIX 100", "404 PLAY ERROR Loop has nothing to go over to: Empty has no song to play"),
+            ("PLAY 1-120 THEN 1-120 MIX 100", "403 PLAY ERROR a lane cannot hand over to itself, or start with itself"),
+            ("LANE SET 1-120 THEN 1-120 MIX 100", "403 LANE ERROR a lane cannot hand over to itself, or start with itself"),
+            ("LANE SET 1-120 MIX 60001", "403 LANE ERROR MIX goes from 0 to 60000"),
+            ("LANE SET 1-120 THEN 1-130 MIX 60001", "403 LANE ERROR MIX goes from 0 to 60000"),
+            ("LANE ADD 1-150 x MIX 60001", "403 LANE ERROR MIX goes from 0 to 60000"),
+            ("PLAY 1-120 THEN 1-130 MIX 60001", "403 PLAY ERROR MIX goes from 0 to 60000"),
+            ("LANE REMOVE 1-120", "403 LANE ERROR Loop is playing, paused or covered: stop it first"),
+            ("LANE MOVE 1-120 1-125", "403 LANE ERROR Loop is playing, paused or covered: stop it first"),
+            ("LANE MOVE 1-130 1-140", "403 LANE ERROR there is a lane at 1-140 already"),
+            ("LANE MOVE 1-130 1-0", "403 LANE ERROR a lane cannot be at 1-0"),
+            (r#"LANE ADD 1-130 "x""#, "403 LANE ERROR there is a lane at 1-130 already"),
+            (&long, "403 LANE ERROR a name has 1 to 60 characters"),
+            (r#"LANE SET 1-130 NAME """#, "403 LANE ERROR a name has 1 to 60 characters"),
+            ("LANE SET 1-130 NAME \u{feff}", "403 LANE ERROR a name has 1 to 60 characters"),
+            ("LANE SET 1-130 COLOR red", "403 LANE ERROR red is not a colour: write one like #ff8800"),
+            ("LANE SET 1-130 ICON nix", "403 LANE ERROR that is not an icon the server knows"),
+            (r#"SESSION LOAD "s""#, "403 SESSION ERROR stop the music first: Loop is playing, paused or covered"),
+            ("SESSION RESTART", "403 SESSION ERROR stop the music first: Loop is playing, paused or covered"),
+            (r#"SESSION SAVE "--""#, "403 SESSION ERROR a session's name has 1 to 60 characters, with a letter or a digit"),
+            ("CLEAR 1-130 9", "403 CLEAR ERROR Empty has no song number 9: it has 0"),
+            ("MOVE 1-130 9 1", "403 MOVE ERROR Empty has no song number 9: it has 0"),
+            ("CUE 1-130 9", "403 CUE ERROR Empty has no song number 9: it has 0"),
+            ("LOADBG 1-130 goals/a PLAN 5", "403 LOADBG ERROR Empty has no song number 5: it has 0"),
+            ("START 1-130 goals/a 999999", "403 START ERROR that is past the end of the song, which is 1:40.0 long"),
+            ("ENDPOINT 1-130 goals/a 0", "403 ENDPOINT ERROR the in point must come before the out point"),
+            ("POINTS goals/a IN 1500 OUT 100", "403 POINTS ERROR the in point must come before the out point"),
+            ("GAIN goals/a 11", "403 GAIN ERROR GAIN goes from -20 to 10"),
+            ("LEVELS goals/a 999999 1", "403 LEVELS ERROR that is past the end of the song, which is 1:40.0 long"),
+            ("MIXER 1-130 VOLUME 3", "403 MIXER ERROR VOLUME goes from 0 to 2"),
+            ("MIXER MASTER VOLUME 3", "403 MIXER ERROR VOLUME goes from 0 to 1"),
+            ("MIXER 1 LOUDNESS -7", "403 MIXER ERROR LOUDNESS goes from -30 to -8"),
+            ("MIXER 1 TEST", "403 MIXER ERROR stop the music first: the test tone is never played over a song"),
+            ("MATCH SET CLOCK 12:99", "403 MATCH ERROR the clock is minutes and seconds, like 12:34"),
+            (r#"MATCH FORMAT USE "nix""#, "404 MATCH ERROR there is no game format called nix"),
+            ("MATCH GAME x y", "403 MATCH ERROR a game is chosen by its number at the league"),
+            ("STREAMING SPOTIFY LOGIN", "503 STREAMING FAILED Spotify is not set up on this server"),
+            ("STREAMING LINK http://x", "403 STREAMING ERROR that is not a link to a Spotify track, album or playlist"),
+            ("PAIR 000000 x", "403 PAIR ERROR the PIN is not right"),
+            ("LOCK 1", "501 LOCK FAILED this server cannot do that"),
+            ("VENUE USE nix", "404 VENUE ERROR there is no list from a venue called nix"),
+            ("NETWORK", "501 NETWORK FAILED this server is not a portable kit, so its network is not changed here"),
+            ("HELLO 9 x", "403 HELLO ERROR this server speaks version 0.1 of the protocol"),
+        ];
+        let mut wrong = Vec::new();
+        for (line, want) in cases {
+            let got = h.line(id, line, 0).lines.first().map(|l| l.1.clone()).unwrap_or_default();
+            if got != want {
+                wrong.push(format!("{line}: {got}"));
+            }
+        }
+        h.line(id, "STOP 1-120", 0);
+        h.line(id, "SESSION NEW", 0);
+        for (line, want) in [
+            ("SESSION SAVE", "402 SESSION ERROR the session has no name yet: save it under one first"),
+            (r#"SESSION SAVE "s""#, "403 SESSION ERROR there is a session called s already"),
+            (r#"SESSION LOAD "nix""#, "404 SESSION ERROR there is no session called nix"),
+            (r#"SESSION DELETE "nix""#, "404 SESSION ERROR there is no session called nix"),
+        ] {
+            let got = h.line(id, line, 0).lines.first().map(|l| l.1.clone()).unwrap_or_default();
+            if got != want {
+                wrong.push(format!("{line}: {got}"));
+            }
+        }
+        assert!(wrong.is_empty(), "{}", wrong.join("\n"));
+        h.line(id, "MESSAGES IDS", 0);
+        let said = h.line(id, "PLAY 1-130", 0).lines[0].1.clone();
+        let why: Value = serde_json::from_str(said.strip_prefix("404 PLAY ERROR ").unwrap()).unwrap();
+        assert_eq!((&why["id"], &why["values"]["lane"]), (&json!("refused.lane_empty"), &json!("Empty")));
+    }
+
+    /// Requirements: RP-172.
+    #[test]
+    fn a_refusal_keeps_its_tag_its_line_and_what_was() {
+        let (mut h, id) = hub();
+        let mut first = |l: &str| h.line(id, l, 0).lines.into_iter().map(|l| l.1).collect::<Vec<_>>();
+        // an open quote (#362)
+        assert_eq!(first(r#"REQ 1 SESSION SAVE "Final 3"#)[0], "RES 1 400 ERROR");
+        let cut = first(r#"REQ 2 GAMETYPE LOAD {"format":"rinkdj-game-type","name":"cut of"#);
+        assert!(cut[0].starts_with("RES 2 403 GAMETYPE ERROR ") && cut.len() == 1, "{cut:?}");
+        // a break in what is said back (#363)
+        assert_eq!(first("REQ 3 PING \"a\r\\n101 LANE\"").len(), 2);
+        for l in ["REQ 4 AUTOMATION SCRIPT \"a\r\\n101 LANE\"", "REQ 5 PLAY 1-60 \"a\r\\n101 LANE\""] {
+            let got = first(l);
+            assert!(got.len() == 1 && !got[0].contains(char::is_control), "{got:?}");
+        }
+        first("LANE SET 1-60 NAME \"Home\r\\n goal\u{feff}\"");
+        assert!(first("LANE LIST 1").iter().any(|l| l.starts_with("1-60 \"Home   goal\"")), "a name has no breaks");
+        // a start point (#364)
+        assert!(first("LOADBG 1-60 goals/a SEEK 256 PLAN 5")[0].starts_with("403 LOADBG ERROR "));
+        assert_eq!(first("START 1-60 goals/a")[1], "0");
+        // a name no session can have (#369)
+        for op in ["LOAD", "DELETE"] {
+            let got = first(&format!("SESSION {op} {}", "x".repeat(300)));
+            assert!(got.len() == 1 && got[0].starts_with("404 SESSION ERROR ") && got[0].chars().count() < 120, "{got:?}");
+        }
+    }
+
     /// Requirements: RP-17.
     #[test]
     fn the_audio_reports_a_song_and_a_report_about_an_earlier_one_is_dropped() {
@@ -2319,7 +2472,7 @@ mod tests {
         let state: Value = serde_json::from_str(&hub.line(id, "INFO", 0).lines[1].1).unwrap();
         assert_eq!(state["setup"], json!({"file": "/etc/ovdj/default.toml", "message": null}));
         assert_eq!(lines(&hub.line(id, r#"LANE ADD 3-10 "Bells""#, 0)), ["202 LANE OK"]);
-        assert_eq!(lines(&hub.line(id, "LANE SET 4-10 AUTO ON", 0)), ["401 LANE ERROR"], "only LANE ADD names the channel");
+        assert_eq!(lines(&hub.line(id, "LANE SET 4-10 AUTO ON", 0)), ["401 LANE ERROR channel 4 is not in this server's setup (default.toml)"]);
     }
 
     /// Requirements: RP-33, RP-58.
@@ -2375,7 +2528,7 @@ mod tests {
         // Planned with before a track is confirmed: nothing for the sound edge, and no sound.
         let (said, audio) = run(&mut h, "LOADBG 1-60 venue:m1");
         assert_eq!((said.as_str(), audio.len()), ("202 LOADBG OK", 0));
-        assert_eq!(run(&mut h, "PLAY 1-60").0, "404 PLAY ERROR");
+        assert_eq!(run(&mut h, "PLAY 1-60").0, "404 PLAY ERROR no song of Goal is in the music folder");
         run(&mut h, "GAIN venue:m1 -3");
         let uri = "spotify:track:4uLU6hMCjMI75M1A2tKUQC".to_string();
         let lane = Addr { channel: 1, layer: Some(60) };
@@ -2407,7 +2560,10 @@ mod tests {
         let mut h = Hub::new(core);
         h.epoch = 1_700_000_000;
         let id = h.connect();
-        assert_eq!(lines(&h.line(id, "MEDIA EXPORT Rink", 0)), ["503 MEDIA FAILED"]);
+        assert_eq!(
+            lines(&h.line(id, "MEDIA EXPORT Rink", 0)),
+            ["503 MEDIA FAILED the songs on this computer are still being read: try again in a moment"]
+        );
         h.media_read(&MediaChange::default(), 1_000);
         let out = h.line(id, "MEDIA EXPORT Rink", 5_000);
         let v: Value = serde_json::from_str(lines(&out)[1]).unwrap();
@@ -2431,8 +2587,12 @@ mod tests {
         // With Spotify off too: a link is a link. Nothing is looked up then.
         let out = h.line(id, "STREAMING MATCH goals/a https://open.spotify.com/track/4uLU6hMCjMI75M1A2tKUQC?si=x", 0);
         assert_eq!((lines(&out), out.jobs.len()), (vec!["202 STREAMING OK"], 0));
-        assert_eq!(lines(&h.line(id, "STREAMING MATCH demo spotify:track:4uLU6hMCjMI75M1A2tKUQC", 0)), ["403 STREAMING ERROR"], "no mark");
-        assert_eq!(lines(&h.line(id, "STREAMING FIND goals/a", 0)), ["503 STREAMING FAILED"]);
+        assert_eq!(
+            lines(&h.line(id, "STREAMING MATCH demo spotify:track:4uLU6hMCjMI75M1A2tKUQC", 0)),
+            ["403 STREAMING ERROR that song cannot be matched with a Spotify track"],
+            "no mark"
+        );
+        assert_eq!(lines(&h.line(id, "STREAMING FIND goals/a", 0)), ["503 STREAMING FAILED Spotify is not set up on this server"]);
         let kept = disk.clone().matches().unwrap().unwrap();
         assert_eq!(serde_json::from_str::<Value>(&kept).unwrap()["matches"], json!({"m1": uri}));
         assert!(!h.state_json().contains("spotify:track"), "not in the state, nor in a session");
@@ -2528,9 +2688,12 @@ mod tests {
         assert_eq!(state["streaming"]["spotify"]["state"], "off");
         assert!(state.get("spotify").is_none(), "only under streaming");
         // No Spotify here: the status is read, the rest refused; another service is not available at all.
-        assert_eq!(lines(&h.line(id, "STREAMING SPOTIFY LOGIN", 0)), ["503 STREAMING FAILED"]);
-        assert_eq!(lines(&h.line(id, "STREAMING LINK spotify:track:7ouMYWpwJ422jRcDASZB7P", 0)), ["503 STREAMING FAILED"]);
-        assert_eq!(lines(&h.line(id, "STREAMING TIDAL", 0)), ["404 STREAMING ERROR"]);
+        assert_eq!(lines(&h.line(id, "STREAMING SPOTIFY LOGIN", 0)), ["503 STREAMING FAILED Spotify is not set up on this server"]);
+        assert_eq!(
+            lines(&h.line(id, "STREAMING LINK spotify:track:7ouMYWpwJ422jRcDASZB7P", 0)),
+            ["503 STREAMING FAILED Spotify is not set up on this server"]
+        );
+        assert_eq!(lines(&h.line(id, "STREAMING TIDAL", 0)), ["404 STREAMING ERROR this server does not know the service TIDAL"]);
         // A new status is an event with its service, and the state follows it.
         let mut on = spotify_json(&spotify::Status::off("x"));
         on["state"] = "ready".into();
@@ -2885,7 +3048,7 @@ mod tests {
             assert!(r.send(l).is_err_and(|e| e.starts_with("503") || e.starts_with("403")), "{l}: {:?}", r.send(l));
         }
         assert_eq!(r.send("NONSENSE"), Err("400 ERROR".into()));
-        assert_eq!(r.send("PLAY 1-99"), Err("401 PLAY ERROR".into()));
+        assert_eq!(r.send("PLAY 1-99"), Err("401 PLAY ERROR there is no lane 1-99".into()));
         assert_eq!(r.send("MIXER 1 MASTERVOLUME"), Ok("1.0".into()));
         assert_eq!(r.send("LANE SET 1-20 LOOP ON"), Ok(String::new()));
     }

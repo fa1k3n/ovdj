@@ -245,7 +245,7 @@ async fn lanes_are_made_and_renamed() {
     for bad in [json!({"bus": 1, "name": " "}), json!({"bus": 1, "name": "x", "icon": "<svg>"}), json!({"bus": 1, "name": "x", "color": "red"})] {
         assert!(b.call("add_lane", bad).await.is_err());
     }
-    assert!(b.call("rename_lane", json!({"lane": "9-1", "name": "x"})).await.unwrap_err().contains("no such lane"));
+    assert!(b.call("rename_lane", json!({"lane": "9-1", "name": "x"})).await.unwrap_err().contains("channel 9 is not in"));
 }
 
 /// Requirements: RP-157.

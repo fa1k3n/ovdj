@@ -53,6 +53,7 @@ pub mod venues;
 pub mod watch;
 #[cfg(all(feature = "server", feature = "sound"))]
 pub mod wave;
+mod why;
 
 /// The protocol version that HELLO accepts.
 pub const PROTOCOL: &str = "0.1";

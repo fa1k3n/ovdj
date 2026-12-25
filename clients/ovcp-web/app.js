@@ -759,7 +759,7 @@ function main() {
       clearTimeout(t);
       if (key && ND.get(key)?.id === id) { ND.delete(key); render(); }
       if (r.code === 503) { toast(access === 'readonly' ? tr('This screen is view only') : tr('Not allowed: this screen is not paired')); return r; }
-      if (!r.ok) toast(r.code === 404 && cmd.startsWith('PLAY') ? tr(cueGone(cmd) ? '{what}: its song is not in the music folder' : '{what}: nothing cued', { what }) : `${what || cmd}: ${r.code} ${r.text}`);
+      if (!r.ok) toast(r.code === 404 && cmd.startsWith('PLAY') ? tr(cueGone(cmd) ? '{what}: its song is not in the music folder' : '{what}: nothing cued', { what }) : `${what || cmd}: ${refusalReason(r) || `${r.code} ${r.text}`}`);
       return r;
     } catch (e) { clearTimeout(t); late(); return null; }
   }

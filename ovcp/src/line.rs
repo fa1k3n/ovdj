@@ -909,9 +909,10 @@ pub fn parse_addr(s: &str) -> Option<Addr> {
 /// Read one line.
 pub fn parse(line: &str) -> Request {
     let line = line.trim_end_matches(['\r', '\n']);
-    let Some(mut p) = split(line) else {
-        return Request { req: None, name: String::new(), cmd: Err(Refusal::Unknown), text: line.to_string() };
-    };
+    // With an open quote it has no words to go by, but its tag has (#362); and JSON is read as it is.
+    let whole = split(line);
+    let open = whole.is_none();
+    let mut p = whole.unwrap_or_else(|| line.split_whitespace().map(String::from).collect());
     let mut req = None;
     let mut text = line.trim().to_string();
     if p.first().is_some_and(|w| w.eq_ignore_ascii_case("REQ")) {
@@ -949,6 +950,9 @@ pub fn parse(line: &str) -> Request {
         let cmd = if json.is_empty() { Err(Refusal::Missing) } else { Ok(Command::Venue(VenueOp::Import(json))) };
         return Request { req, name, cmd, text };
     }
+    if open {
+        return Request { req, name: String::new(), cmd: Err(Refusal::Unknown), text };
+    }
     if name == "AUTOMATION" {
         return Request { req, cmd: automation(&p[1..], &text).map(Command::Automation), name, text };
     }
@@ -971,6 +975,27 @@ pub const GAIN_MAX: f64 = 10.0;
 
 fn num(s: &str) -> Result<u64, Refusal> {
     s.parse().map_err(|_| Refusal::Bad)
+}
+
+/// A crossfade's length: no longer than a game type takes (#368).
+fn mix(s: &str) -> Result<u64, Refusal> {
+    num(s).and_then(|n| if n <= crate::gametype::MAX_MIX { Ok(n) } else { Err(Refusal::Bad) })
+}
+
+/// Text without what cannot be seen: a control character is a space, one that has no width is left out (#363).
+pub fn clean(s: &str) -> String {
+    let unseen =
+        |c: char| matches!(c, '\u{ad}' | '\u{200b}' | '\u{200e}' | '\u{200f}' | '\u{202a}'..='\u{202e}' | '\u{2060}'..='\u{206f}' | '\u{feff}');
+    let t: String = s.chars().filter(|c| !unseen(*c)).map(|c| if c.is_control() { ' ' } else { c }).collect();
+    t.trim().to_string()
+}
+
+/// A name as people see it: [`clean`], with 1 to 60 characters, and something among them to see.
+pub fn name_ok(s: &str) -> Option<String> {
+    let n = clean(s);
+    // what joins or colours the character before it, and the blanks that count as letters
+    let seen = |c: char| !c.is_whitespace() && !matches!(c, '\u{200c}' | '\u{200d}' | '\u{fe00}'..='\u{fe0f}' | '\u{2800}' | '\u{3164}');
+    (n.chars().any(seen) && n.chars().count() <= 60).then_some(n)
 }
 
 fn level(s: &str) -> Result<f64, Refusal> {
@@ -998,7 +1023,8 @@ fn opts(p: &[String], allowed: &[&str]) -> Result<Opts, Refusal> {
         if !allowed.contains(&k.as_str()) {
             return Err(Refusal::Bad);
         }
-        let v = num(p.get(i + 1).ok_or(Refusal::Missing)?)?;
+        let v = p.get(i + 1).ok_or(Refusal::Missing)?;
+        let v = if k == "MIX" { mix(v)? } else { num(v)? };
         match k.as_str() {
             "SEEK" => o.seek = Some(v),
             "MIX" => o.mix = Some(v),
@@ -1101,7 +1127,7 @@ fn command(name: &str, p: &[String]) -> Result<Command, Refusal> {
                 let to = lane(p, 2)?;
                 let number = p.get(4).map(|n| num(n)).transpose()?;
                 let how = match p.get(3).ok_or(Refusal::Missing)?.to_ascii_uppercase().as_str() {
-                    "MIX" => How::Mix(number.ok_or(Refusal::Missing)?),
+                    "MIX" => How::Mix(mix(p.get(4).ok_or(Refusal::Missing)?)?),
                     "BEAT" => How::Beat(number.unwrap_or(BEATS)),
                     _ => return Err(Refusal::Bad),
                 };
@@ -1491,7 +1517,7 @@ fn lane_settings(p: &[String]) -> Result<LaneSettings, Refusal> {
             let to = lane(pair, 1)?;
             let number = pair.get(3).and_then(|n| n.parse().ok());
             let how = match pair.get(2).ok_or(Refusal::Missing)?.to_ascii_uppercase().as_str() {
-                "MIX" => How::Mix(num(pair.get(3).ok_or(Refusal::Missing)?)?),
+                "MIX" => How::Mix(mix(pair.get(3).ok_or(Refusal::Missing)?)?),
                 "BEAT" => How::Beat(number.unwrap_or(BEATS)),
                 _ => return Err(Refusal::Bad),
             };
@@ -1535,7 +1561,7 @@ fn lane_settings(p: &[String]) -> Result<LaneSettings, Refusal> {
             // Untrusted: a built-in name or path data only, never markup.
             "ICON" => s.look.icon = Some(Some(crate::gametype::icon(v).ok_or(Refusal::Bad)?)),
             _ => {
-                s.mix = Some(num(v)?);
+                s.mix = Some(mix(v)?);
                 if let Some(shape) = p.get(i).and_then(|w| Shape::parse(w)) {
                     s.look.shape = Some(shape);
                     i += 1;

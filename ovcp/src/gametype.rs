@@ -140,8 +140,7 @@ fn shown_value(v: &Value) -> String {
 
 /// A name: 1 to 60 characters, not only spaces.
 fn name_ok(s: &str) -> Option<String> {
-    let n = s.trim();
-    (!n.is_empty() && n.chars().count() <= 60).then(|| n.to_string())
+    crate::line::name_ok(s)
 }
 
 /// Read a game type file. The error names what is wrong: the lane (its address, else its place in the file and
@@ -1019,9 +1018,9 @@ mod tests {
         let mut h = hub();
         let id = h.connect();
         h.line(id, "LANE ADD 1-60 Goal", 0);
-        assert_eq!(lines(&h.line(id, "LANE SET 1-60 ICON \"<svg onload=alert(1)>\"", 0)), ["403 LANE ERROR"]);
-        assert_eq!(lines(&h.line(id, "LANE ADD 1-70 X ICON \"javascript:x\"", 0)), ["403 LANE ERROR"]);
-        assert_eq!(lines(&h.line(id, "LANE SET 1-60 COLOR blue", 0)), ["403 LANE ERROR"]);
+        assert_eq!(lines(&h.line(id, "LANE SET 1-60 ICON \"<svg onload=alert(1)>\"", 0)), ["403 LANE ERROR that is not an icon the server knows"]);
+        assert_eq!(lines(&h.line(id, "LANE ADD 1-70 X ICON \"javascript:x\"", 0)), ["403 LANE ERROR that is not an icon the server knows"]);
+        assert_eq!(lines(&h.line(id, "LANE SET 1-60 COLOR blue", 0)), ["403 LANE ERROR blue is not a colour: write one like #ff8800"]);
         let mut show = Show::default();
         let lane = SavedLane {
             name: "X".into(),

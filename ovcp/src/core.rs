@@ -913,10 +913,9 @@ impl Default for Core {
 }
 
 impl Core {
-    /// Lane names: 1 to 60 characters, not only spaces.
+    /// Lane names: 1 to 60 characters, not only what cannot be seen.
     fn lane_name(name: &str) -> Result<String, u16> {
-        let n = name.trim();
-        if n.is_empty() || n.chars().count() > 60 { Err(403) } else { Ok(n.to_string()) }
+        crate::line::name_ok(name).ok_or(403)
     }
 
     /// The start point for `clip` on lane `a`: `seek` when given (and it becomes the lane's start point for the
@@ -1801,6 +1800,14 @@ impl Core {
                 Reply::Ok
             }
             Command::PlanLoad { addr, clip, seek, mix, n, replace, piece } => {
+                self.lane(*addr)?;
+                self.known(clip)?;
+                // Before the song's start point is set by it: a refusal changes nothing (#364).
+                let last = self.plan(*addr)?.len() + usize::from(!*replace);
+                if *n < 1 || *n > last {
+                    self.lane(*addr)?.tidy();
+                    return Err(403);
+                }
                 let cue = self.entry(*addr, clip, *seek, *mix, *piece)?;
                 if *replace {
                     let plan = self.plan(*addr)?;
