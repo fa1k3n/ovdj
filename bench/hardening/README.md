@@ -6,7 +6,7 @@ Four programs that try to break the engine and its clients. They only find fault
 | | |
 |---|---|
 | `fuzz.py` | games of made-up OVCP commands from three desks, over TCP and the WebSocket: odd orders, wrong arguments, repeats, bytes that are no command, restarts and kills, files that come and go |
-| `attacks.py` | one by one: connections that never read or never end, 1200 at once, a full disk, damaged files and game types, wicked Lua scripts, MCP, secrets in the log |
+| `attacks.py` | one by one: connections that never read or never end, 1200 at once, a full disk, damaged files and game types, wicked Lua scripts, MCP, secrets in the log, eight minutes of a busy evening |
 | `monkey.py` | OV DJ Desktop through `--automation`: clicks, drags, keys, texts, resizing, the engine going away, another desk that works meanwhile |
 | `web.py` | the same at OV DJ Web in a headless browser (found as `clients/ovcp-web/dev/browser.mjs` says) |
 
@@ -14,6 +14,7 @@ Four programs that try to break the engine and its clients. They only find fault
     cmake -S clients/qt -B clients/qt/build -G Ninja && cmake --build clients/qt/build --target ovdj-desktop
     bench/hardening/attacks.py
     bench/hardening/fuzz.py --minutes 120 --jobs 3
+    bench/hardening/fuzz.py --sound --minutes 60
     bench/hardening/monkey.py --minutes 120 --jobs 2
     bench/hardening/web.py --minutes 60
 
@@ -25,7 +26,10 @@ command for it; a restart, a session or a game type that brings back something e
 seed. `--replay FILE` plays it. Only the clock is not the same from one time to the next, so `"again"` says how often it came back.
 
 **It keeps to itself.** Each run has an engine of its own on free ports of 127.0.0.1, with its own home, settings, music (made up) and data; the
-sound is not played. The desk has no display, session bus or browser. The programs run at the lowest priority and wait while `cmake`,
+sound is not played. With `--sound` it is, on a PipeWire output that nobody hears, and a lane that says it plays must be heard there. The desk has no display, session bus or browser. The programs run at the lowest priority and wait while `cmake`,
 `ninja`, `cargo` or `rustc` runs. Nothing is written in `/tmp`.
+
+**Known faults** that are not mended yet are left out of the games (`KNOWN` in `fuzz.py` and `web.py`, #373 in `monkey.py`), or they would hide
+the next one. Take them out when they are mended.
 
 `python3 bench/hardening/test_hardening.py` tests the harness itself.

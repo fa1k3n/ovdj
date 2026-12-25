@@ -61,6 +61,7 @@ def differ(a, b, at=""):
 class Screen:
     def __init__(self, client):
         self.c, self.seq, self.at, self.again, self.moved = client, None, {}, [], False
+        self.had_moved = False  # a song's file got another name before the last check
         client.on_event = self.event
         self.state = client.ask("SUBSCRIBE STATE TIME MATCH").json()
         self.positions(time.monotonic())
@@ -187,6 +188,7 @@ class Screen:
         finally:
             self.c.on_reply, self.c.on_event = None, self.event
         self.compare(real, now)
+        self.had_moved, self.moved = self.moved, False
         for e in held:
             self.event(*e)
         return real
