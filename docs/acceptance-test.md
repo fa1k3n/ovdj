@@ -1836,6 +1836,7 @@ Every requirement that no test above covers, and why.
 | SD-10 | Key pictures and layout are tested without a deck | Internal: it is about the tests. |
 | SD-19 | Only safe path data is drawn as an icon | Needs a harmful file made on purpose. Automatic. |
 | RW-20 | 200 taps during a storm of updates are all sent | Too fast for a hand. Automatic. C3 and E5 are the nearest by hand. |
+| RW-40 | The web page comes up by itself when the network was away as it loaded | Automatic: the network must go in the short moment that the page loads. |
 | RP-08, RP-14, RP-15, RP-84, RP-85 | Details of the commands for a lane: clear, played songs, start and end points, shuffle | No screen shows them directly, or no screen uses them any more. Automatic. |
 | RP-20 | The curve of the volume | No screen has it. Automatic. |
 | RP-22, RP-23, RP-24, RP-26, RP-27 | Repeated commands, names, numbered events, idle connections, slow lookups | Internal to the protocol. Automatic. D4 is the nearest by hand. |
