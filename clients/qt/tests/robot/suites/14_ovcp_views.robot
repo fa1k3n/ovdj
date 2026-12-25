@@ -33,6 +33,17 @@ A Crossfade Is Dropped Where The Band Is
     ${now}=    Get Property    tl-1-40-strip    contentX
     Should Be True    abs(${now} - ${scroll}) < 1.5
 
+The Shortcuts Are
+    [Documentation]    In-game's, as they are read: row by row.
+    [Arguments]    @{addrs}
+    ${at}=    Evaluate    []
+    FOR    ${a}    IN    @{addrs}
+        ${x}=    Get Property    ovcp-pad-${a}    x
+        ${y}=    Get Property    ovcp-pad-${a}    y
+        ${at}=    Evaluate    $at + [(round($y), round($x))]
+    END
+    Should Be True    $at == sorted($at)    ${at}
+
 The Strip Is Scrolled Past
     [Arguments]    ${least}
     ${x}=    Get Property    tl-1-40-strip    contentX
@@ -213,6 +224,7 @@ A Crossfade Lands Where It Was Shown
     OVCP Send    LOADBG 1-40 pause/organ-loop LENGTH 20000
     Go To    planning
     Click    plan-view-timeline
+    Should Be Visible    tl-1-40-song-2
     # near, so that three seconds before the crossfade are out of sight
     Click    tl-1-40-0-bar
     Click    tl-whole
@@ -716,6 +728,7 @@ Lanes Are In Groups, And One Is Dragged To Another
     Should Be Visible    gt-pad-2-5
     Take Screenshot    groups-gametype
     OVCP Send    LANE REMOVE 2-5
+    Should Not Be Visible    gt-pad-2-5
     # held at the upper edge the list scrolls back up; Esc leaves the lane where it was
     Go To    planning
     Drag And Hold    plan-1-30-head    plan-play
@@ -1803,6 +1816,25 @@ A Game Type Is Previewed Then Loaded
     Should Be Visible    ovcp-pad-2-10
     Take Screenshot    ingame-gametype
 
+In-game Has The Shortcuts In The Order Of The Day
+    [Documentation]    #353: they were in the order of what covers what, with Medals first.
+    [Tags]    DC-133
+    Go To    gametype
+    Click    gt-load
+    Text Should Contain    gt-file-0    F10 poolspel
+    Click    gt-file-0
+    Text Should Be    gametype-preview-name    F10 poolspel
+    Click    gametype-confirm
+    Text Should Be    gametype-preview-head    Loaded
+    Click    gametype-cancel
+    # here, and in the Set list, what covers what
+    ${medals}=    Get Property    gt-pad-1-50    y
+    ${warmup}=    Get Property    gt-pad-1-10    y
+    Should Be True    ${medals} < ${warmup}
+    Go To    in-game
+    The Shortcuts Are    1-10    1-20    1-30    1-40    1-50
+    Take Screenshot    ingame-order
+
 On A Server With No Pads In-game Loads The Standard Game Type In One Click
     [Tags]    DC-42
     OVCP Send    GAMETYPE LOAD {"format":"rinkdj-game-type","version":1,"name":"Empty","lanes":[]}
@@ -1812,6 +1844,7 @@ On A Server With No Pads In-game Loads The Standard Game Type In One Click
     Click    ovcp-loadstd
     Should Not Be Visible    ovcp-nosetup
     Text Should Be    ovcp-pad-name-1-60    Home goal
+    The Shortcuts Are    1-60    1-20    1-50    1-40    1-30    1-10    2-10
     Should Be Visible    ovcp-pad-2-10
     Go To    gametype
     Text Should Contain    gametype-now    7 shortcuts

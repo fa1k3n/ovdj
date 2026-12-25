@@ -175,7 +175,7 @@ private slots:
 
     /// DC-53: the operator's own order, and pads left out; what covers what is the server's all the same.
     void thePadsInTheOperatorsOrderWithoutTheHidden() {
-        game->setPadView({"2-10", "1-20", "2-30", "9-90"}, {"1-50", "2-20"});
+        game->setPadView({"2-10", "1-20", "2-30", "9-90"}, {"1-50", "2-20"}, {});
         // within their groups; those the order does not have come after
         QCOMPARE(keys(game->pads()), QStringList({"pad:1-20", "pad:1-60", "pad:2-10", "pad:2-30"}));
         QCOMPARE(game->now().value("lane").toString(), "Home goal");
@@ -183,7 +183,7 @@ private slots:
         for (const OvcpGame::LaneAt &l : game->orderedLanes())
             all << l.addr;
         QCOMPARE(all, QStringList({"1-20", "1-60", "1-50", "2-10", "2-30", "2-20"}));
-        game->setPadView({}, {});
+        game->setPadView({}, {}, {});
         QCOMPARE(keys(game->pads()), QStringList({"pad:1-60", "pad:1-50", "pad:1-20", "pad:2-30", "pad:2-20", "pad:2-10"}));
     }
 
