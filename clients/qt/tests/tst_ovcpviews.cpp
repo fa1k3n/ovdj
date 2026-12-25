@@ -986,7 +986,7 @@ private slots:
         QVERIFY(QTest::qWaitFor([&] { return types->preview().value("kind") == "done"; }, 2000));
         QCOMPARE(types->preview().value("missing").toStringList(), QStringList({"pause/organ-loop"}));
         QCOMPARE(types->name(), "Normal match");
-        QCOMPARE(types->file(), "Normal match.json");
+        QCOMPARE(types->file(), QString()); // it comes with the program: none to save over
         types->cancel();
         QVERIFY(types->preview().isEmpty());
         // not a game type file
@@ -1542,6 +1542,7 @@ private slots:
     /// DC-152: a server with nothing on it, as the app connects, starts with Hockey and asks nothing.
     void aNewServerStartsWithHockey() {
         fake->channels = QJsonDocument::fromJson(R"({"1":{"layers":{}},"2":{"layers":{}}})").object();
+        fake->session = R"({"name":"","modified":false})";
         fake->lines.clear();
         const auto had = fake->sockets;
         for (QTcpSocket *s : had)

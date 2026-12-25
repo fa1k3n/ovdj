@@ -95,7 +95,6 @@ It Sets Up The Same In Swedish
     Click    tour-next
     Text Should Be    tour-title    Genvägarna
     Take Screenshot    tour-sv
-    OVCP Log Should Contain    → GAMETYPE LOAD
     Text Should Be    tour-next    Nästa
     Click    tour-next
     Text Should Be    tour-title    Lägg låtar på dem

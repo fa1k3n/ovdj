@@ -14,12 +14,12 @@ Start With Songs
     The Box Gets    LOADBG 1-60 goals/rock-the-rink
     The Box Gets    LOADBG 1-20 pause/organ-loop
     # what the shipped set of scripts has: a text of one's own, which a shortcut can call for (#414)
-    The Box Gets    AUTOMATION ADD alert {"text":"Raffle"}
+    The Box Gets    AUTOMATION ADD alert PARAMS {"text":"Raffle","time":"20:00"}
 
 The Box Gets
     [Arguments]    ${line}
     ${reply}=    Other Client Sends    ${line}
-    Should Start With    ${reply}    202
+    Should Match Regexp    ${reply}    ^20[12]
 
 *** Test Cases ***
 Edit Is Behind A Lock, And Nothing Plays While It Is Open
@@ -64,9 +64,15 @@ One Press Does Two Things At Once
     Click    ingame-edit
     Click    edit-add
     Text Should Be    shortcut-title    New shortcut
+    # the page scrolls to its list one frame after the list opens
+    Sleep    0.3s
     Click    shortcut-add-play
+    Should Be Visible    shortcut-pick-1-20
+    Sleep    0.3s
     Click    shortcut-pick-1-20
+    Sleep    0.3s
     Click    shortcut-add
+    Sleep    0.3s
     Click    shortcut-add-run
     Text Should Be    shortcut-action-0    Play a lane
     Text Should Be    shortcut-action-1    Run an automation

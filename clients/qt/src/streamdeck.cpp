@@ -368,9 +368,9 @@ void StreamDeck::draw() {
     if (m_pulse && m_pulse->moving()) {
         const QStringList pads = Deck::pads(st, this->grid());
         for (int i = 0; i < grid.size(); ++i)
-            if (!pads.value(i).isEmpty()) {
-                const double burst = m_pulse->burst(pads[i]);
-                grid[i].beat = qRound(4 * m_pulse->at(pads[i]));
+            if (const Deck::Lane *l = st.laneOf(pads.value(i))) {
+                const double burst = m_pulse->burst(l->addr());
+                grid[i].beat = qRound(4 * m_pulse->at(l->addr()));
                 grid[i].burst = burst < 0 ? 0 : qBound(1, qRound(burst * 10), 10);
             }
     }

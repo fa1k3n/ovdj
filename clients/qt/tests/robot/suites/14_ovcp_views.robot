@@ -34,15 +34,14 @@ A Crossfade Is Dropped Where The Band Is
     Should Be True    abs(${now} - ${scroll}) < 1.5
 
 The Shortcuts Are
-    [Documentation]    In-game's, as they are read: row by row.
+    [Documentation]    In-game's, in the order of F1 to F8: the first two are wide and under each other, the rest are read row by row.
     [Arguments]    @{addrs}
     ${at}=    Evaluate    []
     FOR    ${a}    IN    @{addrs}
-        ${x}=    Get Property    ovcp-pad-${a}    x
-        ${y}=    Get Property    ovcp-pad-${a}    y
-        ${at}=    Evaluate    $at + [(round($y), round($x))]
+        ${n}=    Get Property    ovcp-pad-${a}    index
+        ${at}=    Evaluate    $at + [$n]
     END
-    Should Be True    $at == sorted($at)    ${at}
+    Should Be True    $at == list(range(len($at)))    ${at}
 
 The Strip Is Scrolled Past
     [Arguments]    ${least}
@@ -850,6 +849,8 @@ The Lane Dialog Changes Nothing Until It Is Saved
     Right Click    plan-1-65-head
     Should Be Disabled    lane-menu-remove
     Press Key    Escape
+    Should Not Be Visible    lane-menu-remove
+    Item Property Should Be    view-planning    activeFocus    true
     OVCP Send    STOP 1-65 MIX 0
     OVCP Send    LANE REMOVE 1-65
     OVCP Send    LANE SET 1-40 RESUME OFF ICON NONE

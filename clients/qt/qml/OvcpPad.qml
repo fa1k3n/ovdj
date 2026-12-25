@@ -178,7 +178,7 @@ OvcpPress {
             anchors.rightMargin: Math.max(ear.visible ? ear.width : 0, inside.low && state.visible ? inside.width - state.x + 6 : 0)
             spacing: 1
             Text {
-                objectName: "ovcp-pad-name-" + pad.addr
+                objectName: "ovcp-pad-name-" + pad.sid
                 width: parent.width; elide: Text.ElideRight; textFormat: Text.PlainText; style: Text.Outline; styleColor: Qt.alpha(OvcpLook.panel, .7)
                 text: pad.name
                 color: pad.st === "empty" ? OvcpLook.emptyName : OvcpLook.text

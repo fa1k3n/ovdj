@@ -588,22 +588,12 @@ void OvcpGameTypes::previewText(const QString &text, const QString &path) {
 void OvcpGameTypes::confirm() {
     if (m_json.isEmpty() || m_preview.value("kind") != "preview")
         return;
-    if (!m_preview.value("mustStop").toBool()) {
-        load(m_json, m_preview.value("name").toString());
-        return;
+    m_stops = 0;
+    if (m_preview.value("mustStop").toBool()) {
+        m_game->stopNow();
+        m_stops = 20;
     }
-    m_game->stopNow();
-    loadWhenSilent(20);
-}
-
-/// The server loads one only while nothing sounds: once it has told that the stop is done.
-void OvcpGameTypes::loadWhenSilent(int tries) {
-    if (m_json.isEmpty() || m_preview.value("kind") != "preview")
-        return; // called off meanwhile
-    if (tries > 0 && !playing().isEmpty())
-        QTimer::singleShot(100, this, [this, tries] { loadWhenSilent(tries - 1); });
-    else
-        load(m_json, m_preview.value("name").toString());
+    load(m_json, m_preview.value("name").toString());
 }
 
 void OvcpGameTypes::cancel() {
@@ -617,8 +607,19 @@ void OvcpGameTypes::load(const QString &json, const QString &name) {
         return;
     m_busy = true;
     emit previewChanged();
-    const QString id = m_client->request("GAMETYPE LOAD " + json, [this, name](const OvcpMessage &m) {
+    const QString id = m_client->request("GAMETYPE LOAD " + json, [this, json, name](const OvcpMessage &m) {
         m_busy = false;
+        // the server loads one only while nothing sounds, and the stop that was sent first may not be done yet
+        if (!m.ok() && m.code == 403 && m.refusal == "gametype.stop_music" && m_stops > 0) {
+            --m_stops;
+            QTimer::singleShot(100, this, [this, json, name] {
+                if (m_preview.value("kind") != "preview")
+                    return; // called off meanwhile
+                m_game->stopNow();
+                load(json, name);
+            });
+            return;
+        }
         const bool quiet = std::exchange(m_quiet, false);
         if (!m.ok() && quiet) {
             m_preview.clear(); // a screen that may only look, or another was first
@@ -641,7 +642,7 @@ void OvcpGameTypes::load(const QString &json, const QString &name) {
             applyDeck(m_newOwn.value("deck").toObject());
             settle();
             readPresets();
-            if (quiet && missing.isEmpty())
+            if (quiet)
                 m_preview.clear();
             else
                 emit toast(tr("%1 loaded").arg(m_name));
@@ -805,7 +806,10 @@ void OvcpGameTypes::send(const QString &cmd, const QString &what, std::function<
 
 void OvcpGameTypes::setShow(const QString &addr, bool on) {
     Shortcuts::List l = m_game->shortcutList();
-    if (on) {
+    const Shortcuts::List standard = Shortcuts::standard(laneUse());
+    if (on && Shortcuts::inOrder(Shortcuts::removed(standard, addr)) == Shortcuts::inOrder(l)) {
+        l = standard; // the only one that was gone: in its own place and size
+    } else if (on) {
         Shortcuts::Shortcut s;
         s.id = std::any_of(l.begin(), l.end(), [&](const auto &x) { return x.id == addr; }) ? Shortcuts::freeId(l) : addr;
         s.actions = {{"play", addr}};

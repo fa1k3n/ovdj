@@ -156,7 +156,6 @@ signals:
 private:
     void previewText(const QString &text, const QString &path);
     void load(const QString &json, const QString &name);
-    void loadWhenSilent(int tries);
     QJsonArray shipped() const;
     bool isShipped(const QString &path) const { return path.startsWith(m_dir + "/"); }
     void write(const QString &name, const QString &path, bool copy = false);
@@ -207,6 +206,7 @@ private:
     QString m_json, m_newPath, m_newDescription;
     QJsonObject m_newOwn;
     bool m_busy = false;
+    int m_stops = 0;       // how often it may still be tried again while the music that was cut ends
     bool m_look = true;   // at the next state: a server with nothing on it gets the standard one
     bool m_quiet = false; // which nobody asked for, and nothing is said of it
 };

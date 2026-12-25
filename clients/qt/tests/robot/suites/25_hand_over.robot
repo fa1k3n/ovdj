@@ -63,7 +63,7 @@ A Shortcut Is Set Up To Go Over To Another And To Start A Sound Effect
     Take Screenshot    hand-over-gametype
     Click    lane-save
     OVCP Log Should Contain    → LANE SET 1-60 THEN 1-20 MIX 2000 WITH 2-20
-    Should Not Be Visible    lane-dialog
+    Text Should Be    plan-1-60-then    Break music
     # on the beat: once it is saved, what the songs that are next will do is said, here that no beats are known
     Edit Home Goal
     Click    lane-beat

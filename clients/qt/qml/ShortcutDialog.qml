@@ -1,4 +1,5 @@
 import QtQuick
+import QtQuick.Controls.Basic
 import Ovdj.Core
 
 // A shortcut's setup (#351, `design/ux/351b-04` to `-07`): its name and look, and what it does when it is pressed. A draft until Save.
@@ -42,16 +43,18 @@ Item {
     Keys.onEscapePressed: escaped()
 
     Rectangle { anchors.fill: parent; color: OvcpLook.bg; opacity: .6 }
-    MouseArea { anchors.fill: parent; hoverEnabled: true; onWheel: w => w.accepted = true }
+    MouseArea { anchors.fill: parent; hoverEnabled: true; acceptedButtons: Qt.AllButtons; onWheel: w => w.accepted = true }
     Rectangle {
         anchors.centerIn: parent; width: Math.min(866, parent.width - 24); height: Math.min(612, parent.height - 16); radius: 12; color: OvcpLook.menu; border.width: 1; border.color: OvcpLook.line
         MouseArea { anchors.fill: parent; onClicked: d.open_ = "" }
         Txt { objectName: "shortcut-title"; x: 20; y: 18; px: 21; font.weight: Font.Bold; color: Rink.strong; text: d.of ? qsTr("Edit shortcut") : qsTr("New shortcut") }
         Flickable {
             id: page
-            x: 20; y: 56; width: 520; height: parent.height - y - 70; contentHeight: col.height + (d.open_ ? 200 : 0); clip: true; boundsBehavior: Flickable.StopAtBounds
+            x: 20; y: 56; width: 520; height: parent.height - y - 70; contentHeight: opened.visible ? Math.max(col.height, opened.y + opened.height + 4) : col.height; clip: true; boundsBehavior: Flickable.StopAtBounds
             // what is opened is seen whole: it is under the last lines
-            Connections { target: d; function onOpen_Changed() { Qt.callLater(() => page.contentY = d.open_ ? Math.max(0, page.contentHeight - page.height) : 0) } }
+            Connections { target: d; function onOpen_Changed() { Qt.callLater(page.follow) } }
+            onContentHeightChanged: Qt.callLater(page.follow)
+            function follow() { contentY = d.open_ ? Math.max(0, contentHeight - height) : 0 }
             Column {
                 id: col
                 width: parent.width; spacing: 8
@@ -82,7 +85,6 @@ Item {
                         readonly property var is: d.now.actions[index] || ({ kind: "stop", arg: "" })
                         readonly property bool picks: d.choices(is.kind).length > 0
                         width: col.width; height: 54; radius: 10; color: OvcpLook.bg; border.width: 1; border.color: OvcpLook.line
-                        z: d.open_ === String(index) ? 5 : 0
                         Txt { x: 12; anchors.verticalCenter: parent.verticalCenter; text: act.index + 1; color: Rink.mute }
                         OvcpIcon { x: 34; anchors.verticalCenter: parent.verticalCenter; name: d.verbs[act.is.kind][1]; size: 21; color: act.is.kind === "stopnow" ? OvcpLook.stopnow : OvcpLook.acc }
                         Txt { objectName: "shortcut-action-" + act.index; x: 66; width: 156; anchors.verticalCenter: parent.verticalCenter; text: d.verbs[act.is.kind][0]; font.weight: Font.DemiBold; color: Rink.strong }
@@ -97,14 +99,24 @@ Item {
                         Item { objectName: "shortcut-action-" + act.index + "-drop"; anchors.right: parent.right; width: 42; height: parent.height
                             OvcpIcon { anchors.centerIn: parent; name: "M6 6l12 12M18 6L6 18"; size: 16; color: OvcpLook.mute }
                             MouseArea { anchors.fill: parent; cursorShape: Qt.PointingHandCursor; onClicked: d.drop(act.index) } }
-                        Pick { visible: d.open_ === String(act.index); x: 226; y: 46; width: act.width - x - 48; named: "shortcut-pick"; of: visible ? d.choices(act.is.kind) : []; at: act.is.arg; onPicked: arg => d.put(act.index, arg) }
                     }
                 }
-                Item { width: parent.width; height: 34; z: d.open_ === "add" ? 5 : 0
-                    Btn { id: plus; objectName: "shortcut-add"; height: 32; size: 13; text: qsTr("+ Add an action"); enabled: d.now.actions.length < 6; onClicked: d.open_ = d.open_ === "add" ? "" : "add" }
-                    Pick { visible: d.open_ === "add"; y: 36; width: 250; named: "shortcut-add"
-                           of: ["play", "run", "announce", "handover", "stop", "stopnow"].filter(k => (k !== "run" || d.runs.length) && (k === "play" || k === "run" || !d.now.actions.some(a => a.kind === k))).map(k => ({ arg: k, name: d.verbs[k][0], icon: d.verbs[k][1], color: k === "stopnow" ? "danger" : "acc" }))
-                           onPicked: k => d.add(k) } }
+                Item { id: adds; width: parent.width; height: 34
+                    Btn { id: plus; objectName: "shortcut-add"; height: 32; size: 13; text: qsTr("+ Add an action"); enabled: d.now.actions.length < 6; onClicked: d.open_ = d.open_ === "add" ? "" : "add" } }
+            }
+            // in the page itself, not hanging out of the line that opened it: what hangs out of one gets no clicks when it is shown later
+            Pick {
+                id: opened
+                readonly property bool add: d.open_ === "add"
+                readonly property int line: add ? -1 : Number(d.open_ || -1)
+                readonly property var is: d.now.actions[line] || null
+                visible: add || !!is
+                x: add ? 0 : 226; width: add ? 250 : col.width - 226 - 48
+                y: add ? adds.y + 36 : adds.y - (d.now.actions.length - line) * (54 + col.spacing) + 46
+                named: add ? "shortcut-add" : "shortcut-pick"; at: is ? is.arg : ""
+                of: is ? d.choices(is.kind) : ["play", "run", "announce", "handover", "stop", "stopnow"].filter(k => (k !== "run" || d.runs.length) && (k === "play" || k === "run" || !d.now.actions.some(a => a.kind === k)))
+                    .map(k => ({ arg: k, name: d.verbs[k][0], icon: d.verbs[k][1], color: k === "stopnow" ? String(OvcpLook.stopnow) : "acc" }))
+                onPicked: arg => { if (add) d.add(arg); else d.put(line, arg) }
             }
         }
         Column {
@@ -141,18 +153,24 @@ Item {
         property var of: []
         property string at
         signal picked(string arg)
-        height: Math.min(200, list.contentHeight + 12); radius: 10; color: OvcpLook.menu; border.width: 1; border.color: OvcpLook.acc
-        ListView {
-            id: list
-            anchors.fill: parent; anchors.margins: 6; clip: true; boundsBehavior: Flickable.StopAtBounds; model: pick.of
-            delegate: Rectangle {
-                required property var modelData
-                objectName: pick.named + "-" + modelData.arg
-                property string text: modelData.name
-                width: list.width; height: 36; radius: 7; color: pm.containsMouse ? OvcpLook.panel : "transparent"
-                OvcpIcon { visible: !!parent.modelData.icon; x: 8; anchors.verticalCenter: parent.verticalCenter; name: parent.modelData.icon || "music"; size: 19; color: OvcpLook.tok(parent.modelData.color || "acc") }
-                Txt { x: parent.modelData.icon ? 36 : 10; width: parent.width - x - 8; height: parent.height; text: parent.text; color: Rink.strong; font.weight: parent.modelData.arg === pick.at ? Font.Bold : Font.Medium }
-                MouseArea { id: pm; anchors.fill: parent; hoverEnabled: true; cursorShape: Qt.PointingHandCursor; onClicked: pick.picked(parent.modelData.arg) }
+        height: Math.min(200, list.height + 12); radius: 10; color: OvcpLook.menu; border.width: 1; border.color: OvcpLook.acc
+        Flickable {
+            anchors.fill: parent; anchors.margins: 6; clip: true; boundsBehavior: Flickable.StopAtBounds; contentHeight: list.height
+            ScrollBar.vertical: ScrollBar { width: 6; policy: list.height > pick.height ? ScrollBar.AlwaysOn : ScrollBar.AlwaysOff }
+            Column {
+                id: list
+                width: parent.width
+                Repeater { model: pick.of
+                    Rectangle {
+                        required property var modelData
+                        objectName: pick.named + "-" + modelData.arg
+                        property string text: modelData.name
+                        width: list.width; height: 36; radius: 7; color: pm.containsMouse ? OvcpLook.panel : "transparent"
+                        OvcpIcon { visible: !!parent.modelData.icon; x: 8; anchors.verticalCenter: parent.verticalCenter; name: parent.modelData.icon || "music"; size: 19; color: OvcpLook.tok(parent.modelData.color || "acc") }
+                        Txt { x: parent.modelData.icon ? 36 : 10; width: parent.width - x - 8; height: parent.height; text: parent.text; color: Rink.strong; font.weight: parent.modelData.arg === pick.at ? Font.Bold : Font.Medium }
+                        MouseArea { id: pm; anchors.fill: parent; hoverEnabled: true; cursorShape: Qt.PointingHandCursor; onClicked: pick.picked(parent.modelData.arg) }
+                    }
+                }
             }
         }
     }
