@@ -44,12 +44,13 @@ A script that arms in its own `transition_armed` is held by the limits there are
 - A new setting of a shortcut: **Shows** symbol, or symbol and name. The symbol alone is a square in its cell.
 - **A new size, XS:** a quarter of a cell, so four fit in the place of an S. Only for a shortcut that shows its symbol alone; one
   that is given its name becomes an S. At 1366 x 768 the button is 74 px square, and the free space round it takes the press too
-  (90 x 74 px). Never for the last shortcut with Stop now, which must stay easy to hit.
+  (90 x 74 px). Never for Stop now, whose least size is M (GUI guide).
 - The grid's places are then in halves of a cell (12 x 6, or 12 x 8 with the fourth row). S, M and L stay on whole cells. A
   layout saved by #351 is read as it is. An S dragged onto a cell with XS in it trades places with all of them.
 - While editing, an XS has no room for the sizes on it: they are in its menu and in the editor.
 - Lit while its transition is armed. With two crossfade buttons the one with the armed length is lit; when a script armed a
   length no button has, all crossfade buttons are lit.
+- **Armed is white and lit** (dark in the Light look): blue is the headphones' colour and means nothing else (GUI guide, #420).
 - A tooltip: name and length.
 - The deck keys take the same action.
 
