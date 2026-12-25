@@ -1105,6 +1105,17 @@ Needs: the standard game, no game followed on OVR, a phone that is paired, and h
    side, and no name. It can be some seconds wrong, as OVR is late.
 9. Remove the automations.
 
+### A54. Changing page
+
+Covers: DC-153
+Needs: the standard game, and songs in **Media**.
+
+1. Start OV DJ, count to ten, and click through every page in the menu, back to **In-game** between each. → The new page is there as you
+   click. No page is empty for a moment, and none makes you wait.
+2. Do the same while a song plays. → As quick, and the music has no gap.
+3. In **Media**, play a song in the headphones or as a preview, and go to **Set list**. → It goes silent.
+4. In **Set list**, open **+ Add a lane**, and go to **Mixer** and back. → The question is gone, and nothing was added.
+
 ## Part B. The desk with the Stream Deck
 
 You sit at the laptop with a Stream Deck beside you. Close every other program that uses the deck.
@@ -2081,6 +2092,7 @@ Write **OK**, **Fail** or **Skipped**, and a few words.
 | A51 | The countdown to the start | laptop; a game on OVR for step 8 | |
 | A52 | What moves with the music | laptop; a phone for step 6 | |
 | A53 | Alerts | laptop, phone, headphones; a game on OVR for step 8 | |
+| A54 | Changing page | laptop | |
 | B1 | Plug it in, pull it out | laptop, deck [HW] | |
 | B2 | Play from the deck | laptop, deck [HW] | |
 | B3 | The Announce key | laptop, deck [HW] | |

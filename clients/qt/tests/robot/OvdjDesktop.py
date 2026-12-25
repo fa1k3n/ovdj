@@ -618,6 +618,13 @@ class OvdjDesktop:
         self.click(name, "right")
 
     @keyword
+    def time_to_page(self, view):
+        """Click a page in the menu: ms until the first frame that has it."""
+        r = self._call("timed", name=f"ovcp-nav-{view}", view="ovcp-ingame" if view == "in-game" else f"view-{view}", after=100)
+        logger.info(f"{view}: {r}")
+        return r["frame"]
+
+    @keyword
     def press_key(self, key, modifiers="", item=""):
         """F1–F12, Space, Escape, Return, Tab, Backspace, Up, Down or a letter; `modifiers` such as ctrl+shift;
         `item` the item (in any window) that gets it, the main window without it."""

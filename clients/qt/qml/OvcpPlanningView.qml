@@ -26,7 +26,7 @@ Item {
     function remove(addr) { const l = pads.find(x => x.addr === addr); if (l && !onAir(l)) going.open(addr) }
     function onAir(l) { return !!l.sounds && !l.paused }
     function overBin(p) { return bin.holds(v, p) }
-    Connections { target: GameTypes; function onAdded(addr) { deck.open = addr; Qt.callLater(() => {
+    Connections { target: GameTypes; enabled: v.here; function onAdded(addr) { deck.open = addr; Qt.callLater(() => {
         const y = groups.base.tops[addr] || 0
         if (y < rows.contentY || y + v.laneH > rows.contentY + rows.height) rows.contentY = Math.max(0, Math.min(rows.contentHeight - rows.height, y - rows.height / 2))
     }) }
@@ -118,7 +118,7 @@ Item {
     function space() { if (!byTime && !OvcpGame.listening && pads.some(l => l.sounds)) OvcpGame.space(); else deck.playPause() }
     // a ShuttlePRO (#384): in the timeline it winds the chosen lane, in the covers its ring scrolls
     Connections {
-        target: Shuttle
+        target: Shuttle; enabled: v.here
         function onJogged(steps) { if (v.byTime && v.free) deck.wind(steps * (deck.live ? 1 : .1), false) }
         function onRolled(sec) { if (v.byTime && v.free) deck.wind(sec, true) }
         function onRested() { deck.unwind(false) }
@@ -134,9 +134,18 @@ Item {
     // the frame the line is in, in sight
     function show() { const l = lanes.itemAt(pads.findIndex(x => x.addr === deck.opened)); if (l) l.showMix(deck.mix) }
     focus: true
-    Component.onCompleted: OvcpViews.forgetEdits()
+    // the page is built once and kept (#416): it rests while another is shown, and is as new when it is opened
+    property bool here: true
+    onHereChanged: here ? enter() : leave()
+    Component.onCompleted: if (here) enter()
+    function enter() { OvcpViews.forgetEdits(); if (line.item) line.item.enter() }
+    function leave() {
+        if (lifted) lifted.grip.letGo()
+        letGo(); naming = ""; armNewGame = false
+        deck.rest(); going.close(); setup.close(); menu.close(); handing.close()
+    }
     // not while something is in the hand, or a question is over the page
-    readonly property bool free: !held && !lifted && !setup.visible && !going.visible && (!line.item || (!line.item.held && !line.item.lifted && !line.item.edging))
+    readonly property bool free: here && !held && !lifted && !setup.visible && !going.visible && (!line.item || (!line.item.held && !line.item.lifted && !line.item.edging))
     Shortcut { sequence: "Ctrl+Z"; enabled: v.free; onActivated: OvcpViews.undo() }
     Shortcut { sequence: "Ctrl+Shift+Z"; enabled: v.free; onActivated: OvcpViews.redo() }
     Keys.onEscapePressed: e => { e.accepted = !!held || !!lifted; if (lifted) lifted.grip.letGo(); letGo() }

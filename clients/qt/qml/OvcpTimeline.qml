@@ -161,6 +161,7 @@ Item {
     }
     // opened while a lane plays: where it plays is in the middle (#239), also when the songs' lengths come a little later
     Timer { id: opening; interval: 1500; running: true }
+    function enter() { touched = false; before = null; opening.restart(); Qt.callLater(fit) }
     function centre() {
         for (let i = 0; i < lanes.count; ++i) {
             // asked a moment late: a lane that is being taken away with its page has no functions any more

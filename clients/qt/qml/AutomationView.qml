@@ -8,6 +8,8 @@ Item {
     id: v
     objectName: "view-automation"
     property bool adding: false // the scripts to choose from are shown
+    property bool here: true // kept while another page is shown (#416)
+    onHereChanged: if (!here) adding = false
     readonly property var one: Automations.chosen
     readonly property var reading: Automations.reading
     readonly property string shows: reading.id ? "script" : one.script ? "one" : adding || !Automations.instances.length ? "scripts" : ""

@@ -147,5 +147,7 @@ QtObject {
         // still the same song: else it would start one
         if (w.lands && OvcpViews.playhead(w.addr, w.clip) >= 0) OvcpViews.playFrom(w.addr, w.clip, w.sec)
     }
-    Component.onDestruction: if (going) OvcpViews.stopPreview(opened)
+    Component.onDestruction: rest()
+    /// The page is left: nothing is heard from it any more.
+    function rest() { if (going) OvcpViews.stopPreview(opened); from = null; line = null; wound = null }
 }

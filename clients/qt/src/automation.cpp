@@ -13,6 +13,7 @@
 #include <cmath>
 #include <QPointer>
 #include <QCoreApplication>
+#include <QElapsedTimer>
 #include <algorithm>
 #include <QGuiApplication>
 #include <QJsonArray>
@@ -60,6 +61,14 @@ static bool shown(QQuickItem *item) {
         if (p->opacity() == 0)
             return false;
     return true;
+}
+
+/// How much of an item is seen: 1 whole, 0 nothing; a page that fades in is between.
+static double seen(QQuickItem *item) {
+    double o = 1;
+    for (QQuickItem *p = item; p; p = p->parentItem())
+        o *= p->isVisible() ? p->opacity() : 0;
+    return o;
 }
 
 /// The main window, when it is shown, then the client's other windows (the OVCP terminal) that are open.
@@ -358,6 +367,36 @@ QJsonObject Automation::handle(const QJsonObject &req) {
             QCoreApplication::sendEvent(w, &release);
         }
         return {{"ok", true}};
+    }
+    if (op == "timed") {
+        // #416: a click on `name`, and how long it is until the first frame that has `view`; the longest the screen then
+        // stood still in the second after
+        QQuickWindow *w = m_window;
+        const QString view = req.value("view").toString();
+        QElapsedTimer t;
+        double frame = -1;
+        const auto drawn = connect(w, &QQuickWindow::frameSwapped, this, [&] {
+            if (frame < 0)
+                if (QQuickItem *v = find(view); v && seen(v) > .5)
+                    frame = t.nsecsElapsed() / 1e6;
+        });
+        t.start();
+        const QJsonObject r = handle({{"op", "click"}, {"name", name}});
+        const double click = t.nsecsElapsed() / 1e6;
+        double last = click, still = 0;
+        const double after = req.value("after").toDouble(1000);
+        while (r.value("ok").toBool() && t.elapsed() < 10000 && (frame < 0 || t.nsecsElapsed() / 1e6 < frame + after)) {
+            QCoreApplication::processEvents(QEventLoop::AllEvents, 5);
+            const double now = t.nsecsElapsed() / 1e6;
+            still = std::max(still, now - last);
+            last = now;
+        }
+        disconnect(drawn);
+        if (!r.value("ok").toBool())
+            return r;
+        if (frame < 0)
+            return fail(view + " was not drawn in 10 s");
+        return {{"ok", true}, {"click", click}, {"frame", frame}, {"still", still}};
     }
     if (op == "wheel") {
         // `by` notches of the wheel up over the item, or as much by two fingers on a touchpad: Qt Quick tells them apart (#344)
