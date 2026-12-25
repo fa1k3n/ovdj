@@ -1,0 +1,26 @@
+# Requirements: RP-168
+# A crossfade over a cut (#341): the first part has 1 s more than up to the cut and the second begins 1 s sooner. The server
+# keeps how much, so that the cut can be put back.
+setup standard
+media goals/two 120000
+>> SUBSCRIBE STATE
+>> LOADBG 1-60 goals/two SEEK 0 LENGTH 31000
+> LOADBG 1-60 goals/two SEEK 29000 LENGTH 31000 AUTO MIX 2000 PAST 1000 1000
+< 202 LOADBG OK
+< 101 WAITING
+< {"layer":"1-60","waiting":[{"clip":"goals/two","seek":29000,"end":60000,"auto":true,"mix":2000,"past":[1000,1000]}],"played":[]}
+# None is as without it.
+>> LOADBG 1-50 goals/two
+> LOADBG 1-50 goals/two AUTO MIX 2000 PAST 0 0
+< 202 LOADBG OK
+< 101 WAITING
+< {"layer":"1-50","waiting":[{"clip":"goals/two","seek":0,"auto":true,"mix":2000}],"played":[]}
+# Without a crossfade, further than it is long, or half said.
+> LOADBG 1-60 goals/two PAST 1000 1000
+< 403 LOADBG ERROR
+> LOADBG 1-60 goals/two AUTO DELAY 2000 PAST 1000 1000
+< 403 LOADBG ERROR
+> LOADBG 1-60 goals/two AUTO MIX 2000 PAST 1000 1001
+< 403 LOADBG ERROR
+> LOADBG 1-60 goals/two AUTO MIX 2000 PAST 1000
+< 402 LOADBG ERROR

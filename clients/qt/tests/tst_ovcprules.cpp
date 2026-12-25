@@ -518,6 +518,67 @@ private slots:
         QCOMPARE(stuck(R"({"name":"Goal","suspended":{"clip":"a"}})"), "Goal is covered and comes back: stop it before you move it");
         QCOMPARE(stuck(R"({"name":"Goal","foreground":{"clip":"b","preview":true},"suspended":{"clip":"a"}})"), "Goal is covered and comes back: stop it before you move it");
     }
+    // #341: songs of 60 s, but "short", which is 21 s
+    static Extent extent(const QJsonObject &e) {
+        const qint64 all = e.value("clip").toString() == "short" ? 21000 : 60000;
+        return e.contains("end") ? Extent{e.value("seek").toInteger(), e.value("end").toInteger(), all} : Extent{0, all, all};
+    }
+    static QString crossed(const char *songs, qint64 ms, bool held = false) {
+        const QJsonArray l = QJsonDocument::fromJson(songs).array();
+        QJsonObject a = l[0].toObject(), b = l[1].toObject();
+        cross(a, b, ms, extent, held);
+        return loadAgain("1-60", a, 1).section(' ', 2) + " | " + loadAgain("1-60", b, 2).section(' ', 2);
+    }
+    /// Requirements: DC-132.
+    void aCrossfadeLiesOverTheCut() {
+        const char *cut = R"([{"clip":"a","seek":0,"end":20000},{"clip":"a","seek":20000,"end":60000}])";
+        QCOMPARE(crossed(cut, 2000), "a SEEK 0 LENGTH 21000 PLAN 1 | a SEEK 19000 LENGTH 41000 AUTO MIX 2000 PAST 1000 1000 PLAN 2");
+        // the first is at its end, has little left, or plays: the second gives the rest
+        QCOMPARE(crossed(R"([{"clip":"b"},{"clip":"a","seek":20000,"end":60000}])", 2000), "b PLAN 1 | a SEEK 18000 LENGTH 42000 AUTO MIX 2000 PAST 0 2000 PLAN 2");
+        QCOMPARE(crossed(R"([{"clip":"short","seek":0,"end":20600},{"clip":"a","seek":20000,"end":60000}])", 2000),
+                 "short SEEK 0 LENGTH 21000 PLAN 1 | a SEEK 18400 LENGTH 41600 AUTO MIX 2000 PAST 400 1600 PLAN 2");
+        QCOMPARE(crossed(cut, 2000, true), "a SEEK 0 LENGTH 20000 PLAN 1 | a SEEK 18000 LENGTH 42000 AUTO MIX 2000 PAST 0 2000 PLAN 2");
+        // the second is at its beginning
+        QCOMPARE(crossed(R"([{"clip":"a","seek":0,"end":20000},{"clip":"b"}])", 2000), "a SEEK 0 LENGTH 22000 PLAN 1 | b AUTO MIX 2000 PAST 2000 0 PLAN 2");
+        // both: as without a cut
+        QCOMPARE(crossed(R"([{"clip":"a"},{"clip":"b"}])", 2000), "a PLAN 1 | b AUTO MIX 2000 PLAN 2");
+        // Spotify keeps its part
+        QCOMPARE(crossed(R"([{"clip":"a","seek":0,"end":20000},{"clip":"spotify:track:x","seek":20000,"end":60000}])", 2000),
+                 "a SEEK 0 LENGTH 20000 PLAN 1 | spotify:track:x SEEK 20000 LENGTH 40000 AUTO MIX 2000 PLAN 2");
+        // no longer than the songs allow, and as long as asked for when they do
+        for (const qint64 ms : {100, 1001, 5000, 13000, 40000, 200000}) {
+            const Extent a{0, 20000, 60000}, b{20000, 30000, 60000};
+            const Crossing c = crossingOf(a, b, ms, false);
+            QVERIFY(c.ms <= ms && (c.ms == ms || ms > 13000));
+            QCOMPARE(c.over + c.sooner, c.ms);
+            QVERIFY(c.ms <= 10000 + c.sooner && 2 * c.ms <= 20000 + c.over);
+        }
+    }
+    void aCrossfadeAndBackIsNothing() {
+        const char *const pairs[] = {R"([{"clip":"a","seek":0,"end":20000},{"clip":"a","seek":20000,"end":60000}])", R"([{"clip":"a"},{"clip":"b"}])",
+                                     R"([{"clip":"a","seek":0,"end":20001},{"clip":"b"}])", R"([{"clip":"short"},{"clip":"b","seek":300,"end":30000}])",
+                                     R"([{"clip":"short","seek":0,"end":20900},{"clip":"b","seek":300,"end":30000}])"};
+        for (const char *p : pairs)
+            for (const qint64 ms : {100, 777, 2000, 9000}) {
+                const QJsonArray l = QJsonDocument::fromJson(p).array();
+                QJsonObject a = l[0].toObject(), b = l[1].toObject();
+                cross(a, b, ms, extent);
+                uncross(a, b, extent);
+                QCOMPARE(QJsonArray({a, joinedBy(b, "end", 0, a)}), l);
+            }
+    }
+    void aSongLeavesACrossfadeOverACut() {
+        const QJsonArray l = QJsonDocument::fromJson(R"([{"clip":"a","seek":0,"end":21000},{"clip":"a","seek":19000,"end":41000,"auto":true,"mix":2000,"past":[1000,1000]},
+            {"clip":"a","seek":39000,"end":60000,"auto":true,"mix":2000,"past":[1000,1000]}])").array();
+        const auto mv = [&](int n, const QString &to, int at, bool joined) { return moveAlone("1-60", l, n, to, to == "1-60" ? l : QJsonArray(), at, joined, extent, extent); };
+        // the one in the middle: both its cuts are back
+        QCOMPARE(mv(2, "1-50", 1, false), QStringList({"MOVE 1-60 PLAN 2 1 TO 1-50", "LOADBG 1-60 a SEEK 0 LENGTH 20000 PLAN 1 REPLACE",
+                                                      "LOADBG 1-60 a SEEK 40000 LENGTH 20000 AUTO PLAN 2 REPLACE", "LOADBG 1-50 a SEEK 20000 LENGTH 20000 PLAN 1 REPLACE"}));
+        // the last one between the first two: their crossfade is over the new cut
+        QCOMPARE(mv(3, "1-60", 2, true),
+                 QStringList({"MOVE 1-60 PLAN 3 2", "LOADBG 1-60 a SEEK 0 LENGTH 20000 PLAN 1 REPLACE", "LOADBG 1-60 a SEEK 40000 LENGTH 20000 AUTO PLAN 2 REPLACE",
+                              "LOADBG 1-60 a SEEK 18000 LENGTH 22000 AUTO MIX 2000 PAST 0 2000 PLAN 3 REPLACE"}));
+    }
     void aCutIsHealed() {
         const auto heal = [](const char *songs, int at, qint64 length = 9000) {
             const QJsonObject e = healed(planOf(QJsonObject{{"waiting", QJsonDocument::fromJson(songs).array()}}), at, length);

@@ -44,6 +44,9 @@ pub struct SavedCue {
     pub delay: Option<u64>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub fade: Option<u64>,
+    /// How far its crossfade reaches past the cut it lies over (#341).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub past: Option<(u64, u64)>,
     /// Its place in the lane's plan, when the lane plays in another order.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub place: Option<u32>,
@@ -273,8 +276,8 @@ pub struct SessionFile {
 }
 
 pub(crate) fn cue(c: &Cue) -> SavedCue {
-    let Piece { length, auto, delay, fade } = c.piece;
-    SavedCue { clip: c.clip.clone(), seek: c.seek, mix: c.mix, length, auto, delay, fade, place: c.place }
+    let Piece { length, auto, delay, fade, past } = c.piece;
+    SavedCue { clip: c.clip.clone(), seek: c.seek, mix: c.mix, length, auto, delay, fade, past, place: c.place }
 }
 
 fn unsave(c: &SavedCue) -> Cue {
@@ -282,7 +285,7 @@ fn unsave(c: &SavedCue) -> Cue {
         clip: c.clip.clone(),
         seek: c.seek,
         mix: c.mix,
-        piece: Piece { length: c.length, auto: c.auto, delay: c.delay, fade: c.fade },
+        piece: Piece { length: c.length, auto: c.auto, delay: c.delay, fade: c.fade, past: c.past },
         place: c.place,
     }
 }

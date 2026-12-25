@@ -437,6 +437,16 @@ pub struct Piece {
     /// `FADE`: how long it fades out before its end, where no song takes over; None: 1 s at a `LENGTH`'s or an
     /// end point, else not at all.
     pub fade: Option<u64>,
+    /// `PAST a b`, with AUTO MIX: the crossfade lies over a cut (#341); the song before has `a` ms more than up to the cut,
+    /// and this one begins `b` ms sooner. Only kept, so that whoever takes the crossfade away can put the cut back.
+    pub past: Option<(u64, u64)>,
+}
+
+impl Piece {
+    /// Can it reach that far past the cut? Not without a crossfade, and not further than it is long.
+    pub fn past_fits(past: Option<(u64, u64)>, auto: bool, mix: Option<u64>) -> bool {
+        past.is_none_or(|(a, b)| auto && mix.is_some_and(|m| a.checked_add(b).is_some_and(|both| both <= m)))
+    }
 }
 
 #[derive(Clone, Debug, PartialEq)]
@@ -1053,12 +1063,19 @@ fn command(name: &str, p: &[String]) -> Result<Command, Refusal> {
             let rest: Vec<String> = rest.into_iter().filter(|w| !w.eq_ignore_ascii_case("REPLACE")).collect();
             let auto = rest.iter().any(|w| w.eq_ignore_ascii_case("AUTO"));
             let rest: Vec<String> = rest.into_iter().filter(|w| !w.eq_ignore_ascii_case("AUTO")).collect();
+            let mut rest = rest;
+            let mut past = None;
+            if let Some(i) = rest.iter().position(|w| w.eq_ignore_ascii_case("PAST")) {
+                let ms = |n: usize| num(rest.get(i + n).ok_or(Refusal::Missing)?);
+                past = Some((ms(1)?, ms(2)?)).filter(|p| *p != (0, 0));
+                rest.drain(i..i + 3);
+            }
             let o = opts(&rest, &["SEEK", "LENGTH", "MIX", "DELAY", "FADE", "AT", "PLAN"])?;
             // A pause is between two songs that follow each other, and nothing sounds in it to mix with.
-            if o.length == Some(0) || o.delay.is_some() && (!auto || o.mix.is_some()) {
+            if o.length == Some(0) || o.delay.is_some() && (!auto || o.mix.is_some()) || !Piece::past_fits(past, auto, o.mix) {
                 return Err(Refusal::Bad);
             }
-            let piece = Piece { length: o.length, auto, delay: o.delay.filter(|d| *d > 0), fade: o.fade };
+            let piece = Piece { length: o.length, auto, delay: o.delay.filter(|d| *d > 0), fade: o.fade, past };
             if let Some(n) = o.plan {
                 if o.at.is_some() {
                     return Err(Refusal::Bad);

@@ -121,11 +121,12 @@ Item {
     property bool snapped: false
 
     // ---- where everything is
-    // an edge, a fade or a transition in the hand: {addr, place, start, end, fade, left, join}
+    // an edge, a fade or a transition in the hand: {addr, place, start, end, fade, left, join, prev}; `prev`: the song before, whose
+    // end goes with a crossfade (#341)
     property var edge: null
     // a new press begins with nothing left of the last one
     function fresh() { hold.stop(); edge = null; snapped = false }
-    function part(addr, s) { return edge && edge.addr === addr && edge.place === s.place ? edge : s }
+    function part(addr, s) { return !edge || edge.addr !== addr ? s : edge.place === s.place ? edge : edge.prev && edge.prev.place === s.place ? edge.prev : s }
     // the songs of a mix: [{x, w}] in px, and how long it all is
     function layout(addr, songs) {
         let at = 0, off = 0
@@ -352,6 +353,7 @@ Item {
         property bool sized: false // chosen, it is made longer and shorter by its ends
         property var what: null // dragged, this is in the hand
         property string tip // what Delete does with it, under the mouse
+        property string note // and what there is to know of it
         property string icon // where there is no room for the words, `room` px wide (#316)
         property real room: 0
         readonly property bool small: room > 0 && !on
@@ -363,7 +365,7 @@ Item {
         border.width: 1; border.color: on ? Rink.acc : Rink.mix(Rink.strong, Rink.panel, .5)
         OvcpIcon { visible: pill.small; anchors.centerIn: parent; size: Math.min(15, pill.width - 2); stroke: 2; name: pill.icon; color: Rink.strong }
         Txt { id: words; visible: !pill.small; anchors.centerIn: parent; text: pill.text; px: 12; font.weight: Font.Bold; color: pill.on ? Rink.accInk : Rink.strong }
-        HoverTip { text: pill.tip; shown: !!pill.tip && over.containsMouse && !t.held; y: -height - 6 }
+        HoverTip { text: (pill.note ? pill.note + "\n" : "") + pill.tip; shown: !!pill.tip && over.containsMouse && !t.held; y: -height - 6 }
         Grab { id: over; anchors.fill: parent; anchors.margins: -3; what: pill.what; movable: !!what; cursorShape: dragging ? Qt.ClosedHandCursor : Qt.PointingHandCursor; onTapped: pill.clicked() }
         Repeater {
             model: pill.side ? [-.1, .1] : []
@@ -529,14 +531,19 @@ Item {
                                     // Spotify plays one song at a time: two of its songs only follow each other after a pause
                                     const was = i ? ms[m].songs[i - 1] : ms[m - 1].songs[ms[m - 1].songs.length - 1]
                                     if (h.tool !== "delay" && was.spotify && ms[m].songs[i].spotify) continue
-                                    // from the end of the song before: what a crossfade takes of it, or a delay after it (#311)
+                                    // the cut is where the song before ends, without what a crossfade has past it (#311, #341)
                                     const g = i ? geo[m] : geo[m - 1], before = g.songs[i ? i - 1 : g.songs.length - 1], end = g.x + before.x + before.w
-                                    const at = i ? end : (geo[m].x + end) / 2, sec = h.tool === "mix" ? Math.min(h.sec, before.d, geo[m].songs[i].d) : h.sec
+                                    const at = i ? end - (ms[m].songs[i].join === "mix" ? ms[m].songs[i].over * t.scale : 0) : (geo[m].x + end) / 2
                                     // one that is in sight before any that is not
                                     const seen = end >= strip.contentX && end <= strip.contentX + strip.width
                                     if (!best || seen && !best.seen || seen === best.seen && Math.abs(at - x) < Math.abs(best.at - x))
-                                        best = { addr: s.addr, before: m, place: ms[m].songs[i].place, joined: true, at: at, seen: seen, x: end, span: sec }
+                                        best = { addr: s.addr, before: m, place: ms[m].songs[i].place, joined: true, at: at, seen: seen, x: i ? at : end, span: h.sec, from: 0, note: "" }
                                 }
+                            if (best && h.tool === "mix") {
+                                // over the cut, as it will be (#341)
+                                const c = OvcpViews.crossing(best.addr, best.place, h.sec)
+                                best.span = c.sec; best.from = c.over - c.sec; best.note = c.note
+                            }
                             return best
                         }
                         let before = ms.length
@@ -831,13 +838,17 @@ Item {
                                                 onPositionChanged: m => {
                                                     const dx = mapToItem(t, m.x, 0).x - x0, o = piece.o
                                                     if (!pressed || !t.edge && Math.abs(dx) < 3) return
-                                                    const most = o.join === "delay" ? 30 : Math.min(o.end - o.start, mix.g.songs[piece.index - 1].d)
-                                                    let join = Math.max(.1, Math.min(most, o.joinSec + (o.join === "delay" ? dx : -dx) / t.scale))
-                                                    // a crossfade begins on the line, in the song before
-                                                    const was = mix.m.songs[piece.index - 1]
-                                                    if (o.join === "mix" && t.onLine(row.s.addr, was.place, was.end - join) && was.end - t.at.sec >= .1 && was.end - t.at.sec <= most) { join = was.end - t.at.sec; t.snapped = true }
-                                                    else t.snapped = false
-                                                    t.edge = { addr: row.s.addr, place: o.place, start: o.start, end: o.end, left: false, join: join }
+                                                    if (o.join === "delay") {
+                                                        t.edge = { addr: row.s.addr, place: o.place, start: o.start, end: o.end, left: false, join: Math.max(.1, Math.min(30, o.joinSec + dx / t.scale)) }
+                                                        return
+                                                    }
+                                                    // both sides of the cut go with the hand; a crossfade begins on the line, in the song before
+                                                    const was = mix.m.songs[piece.index - 1], begins = c => c.end - c.sec
+                                                    let c = OvcpViews.crossingBy(row.s.addr, o.place, dx / t.scale)
+                                                    const line = t.onLine(row.s.addr, was.place, begins(c)) ? OvcpViews.crossingBy(row.s.addr, o.place, t.at.sec - (was.end - o.joinSec)) : null
+                                                    t.snapped = !!line && Math.abs(begins(line) - t.at.sec) < .003
+                                                    if (t.snapped) c = line
+                                                    t.edge = { addr: row.s.addr, place: o.place, start: c.start, end: o.end, left: false, join: c.sec, prev: { place: was.place, start: was.start, end: c.end } }
                                                 }
                                                 onReleased: { const e = t.edge; if (e) { OvcpViews.setJoin(e.addr, e.place, piece.o.join, e.join); hold.restart() } }
                                                 onCanceled: t.edge = null
@@ -886,6 +897,7 @@ Item {
                                             text: piece.o.join === "mix" ? qsTr("Crossfade %1").arg(t.sec(piece.joinSec)) : piece.o.join === "delay" ? qsTr("Delay %1").arg(t.sec(piece.joinSec)) : qsTr("Cut")
                                             on: piece.joinPicked
                                             tip: piece.index > 0 && !mix.playing ? t.deletes(piece.o, mix.m.songs[piece.index - 1]) : ""
+                                            note: piece.index > 0 && piece.o.join === "mix" && !mix.playing ? OvcpViews.crossing(row.s.addr, piece.o.place, piece.o.joinSec).note || "" : ""
                                             what: piece.joinHeld
                                             sized: piece.o.join !== "cut" && !mix.playing
                                             onBy: d => OvcpViews.setJoin(row.s.addr, piece.o.place, piece.o.join, Math.max(.1, piece.o.joinSec + d))
@@ -961,9 +973,16 @@ Item {
                             visible: row.aimed && !!t.held && t.held.kind === "tool"
                             readonly property bool mix: visible && t.held.tool === "mix"
                             width: visible ? (t.target.span || 0) * t.scale : 0; height: parent.height - 48; y: 38; z: 8
-                            x: visible ? t.target.x - (mix ? width : 0) : 0
+                            x: visible ? t.target.x + (t.target.from || 0) * t.scale : 0
                             radius: 6; color: Qt.alpha(Rink.strong, .2); border.width: 2; border.color: Rink.strong
                             Curve { visible: parent.mix && width > 4; cross: true; anchors.fill: parent }
+                            // why it is not in the middle of the cut
+                            Rectangle {
+                                visible: why.text !== ""
+                                x: Math.max(strip.contentX + 4 - parent.x, Math.min(strip.contentX + strip.width - 4 - parent.x - width, (parent.width - width) / 2)); y: 6
+                                width: why.implicitWidth + 16; height: 24; radius: 7; color: OvcpLook.bg; border.width: 1; border.color: OvcpLook.line
+                                Txt { id: why; objectName: "tl-" + row.s.addr + "-why"; anchors.centerIn: parent; text: row.aimed && t.target.note || ""; px: 12; color: Rink.strong }
+                            }
                         }
                         Rectangle { objectName: "tl-" + row.s.addr + "-line"; visible: row.aimed && !ghost.visible; x: row.aimed ? t.target.x - 2 : 0; y: 6; width: 4; height: parent.height - 12; radius: 2; color: Rink.strong; z: 9 }
                     }

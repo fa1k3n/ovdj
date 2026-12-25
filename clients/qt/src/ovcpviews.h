@@ -147,7 +147,13 @@ public:
     /// The part of the song that plays.
     Q_INVOKABLE void setPart(const QString &addr, int entry, double start, double end);
     /// How it follows the song before it: "cut", "mix", "delay" (of `sec`), or "end": it waits for a press.
+    /// A crossfade lies over the middle of the cut, and what takes it away puts the cut back (#341).
     Q_INVOKABLE void setJoin(const QString &addr, int entry, const QString &kind, double sec);
+    /// Where a crossfade of `sec` before this song would lie: {sec, how long it can be; over, past the cut; end, of the song
+    /// before, and start, of this one, with it; note, why it is not in the middle of the cut, or empty}.
+    Q_INVOKABLE QVariantMap crossing(const QString &addr, int entry, double sec) const;
+    /// The same for the one that is there, with its beginning moved `by` seconds.
+    Q_INVOKABLE QVariantMap crossingBy(const QString &addr, int entry, double by) const;
     /// Every song of a mix (its place in the lane's `mixes`) waits for a press of its own; each keeps its part.
     Q_INVOKABLE void cutSong(const QString &addr, int entry, double start, double at, double end);
     /// Every song of a mix waits for its own press.
@@ -337,6 +343,16 @@ private:
     void stepNow(bool back);
     QJsonObject laneNow(const QString &addr) const;
     void replace(const QString &addr, int entry, const QJsonObject &e, const QString &what);
+    void setPlan(const QString &addr, const QJsonArray &to, const QString &what);
+    /// How much there is of a song on a lane, for a crossfade.
+    OvcpRules::Room roomOn(const QString &addr) const;
+    /// A song and the one before it as they are with a cut between them; `held`: the first plays, and is not changed.
+    struct Meeting {
+        QJsonObject a, b;
+        OvcpRules::Room room;
+        bool held = false;
+    };
+    std::optional<Meeting> meeting(const QString &addr, int entry) const;
     QStringList m_linked;
     QVariantMap m_filter;
     int m_songsRev = 0;

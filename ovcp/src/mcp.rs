@@ -742,12 +742,18 @@ impl Tools {
         }
         self.s
             .visit(&who(p)?, |v| {
-                let there = plan(&v.still(addr)?).len();
+                let songs = plan(&v.still(addr)?);
+                let there = songs.len();
                 let first = a.number.unwrap_or(there + 1);
                 if first < 1 || first > there + 1 {
                     return Err(format!("the lane has {there} songs: a number is 1 to {}. Nothing was done", there + 1));
                 }
                 v.known(&a.songs)?;
+                // Into a crossfade over a cut: the two have their cut again, and the second fades in over what comes between (#341).
+                if let Some((over, sooner)) = songs.get(first - 1).and_then(past).filter(|_| first > 1) {
+                    v.send(&again(addr, &songs[first - 2], first - 1, true, (over, 0)))?;
+                    v.send(&again(addr, &songs[first - 1], first, true, (0, sooner)))?;
+                }
                 for (i, s) in a.songs.iter().enumerate() {
                     v.send(&format!("LOADBG {addr} {} PLAN {}", quote(s), first + i))
                         .map_err(|e| format!("{i} of {} songs were added, then: {e}", a.songs.len()))?;
@@ -773,11 +779,16 @@ impl Tools {
                         a.song
                     ));
                 }
+                // Crossfades over a cut, before and after it: the songs that stay have their cuts again (#341).
+                let gone = past(there).map(|(over, _)| (a.number - 1, over));
+                if let Some((n, over)) = gone.filter(|(n, over)| *n > 0 && *over > 0) {
+                    v.send(&again(addr, &songs[n - 1], n, true, (over, 0)))?;
+                }
                 v.send(&format!("CLEAR {addr} PLAN {}", a.number))?;
                 // The first of a mix is gone: the one after it waits for a press, or it would follow the mix before.
                 let joined = |e: &Value| e.get("auto").and_then(Value::as_bool) == Some(true);
-                if let Some(next) = songs.get(a.number).filter(|n| joined(n) && !joined(there)) {
-                    v.send(&on_its_own(addr, next, a.number))?;
+                if let Some(next) = songs.get(a.number).filter(|n| joined(n) && (!joined(there) || past(n).is_some())) {
+                    v.send(&again(addr, next, a.number, joined(there), (0, past(next).map_or(0, |(_, sooner)| sooner))))?;
                 }
                 eprintln!("mcp: song {} removed from {addr}", a.number);
                 Ok(json!({"lane": addr.to_string(), "removed": a.song, "songs_now": songs.len() - 1}))
@@ -912,13 +923,31 @@ impl Visit<'_> {
     }
 }
 
-/// The `n`-th song again as it is, but started by a press.
-fn on_its_own(addr: Addr, e: &Value, n: usize) -> String {
+/// How far the crossfade into a song reaches past the cut it lies over (#341): in the song before, and in this one.
+fn past(e: &Value) -> Option<(u64, u64)> {
+    serde_json::from_value(e.get("past")?.clone()).ok()
+}
+
+/// The `n`-th song again as it is, with `less` of its end and `later` its start (a cut put back). `joined`: it follows the one
+/// before as it did, else it is started by a press.
+fn again(addr: Addr, e: &Value, n: usize, joined: bool, (less, later): (u64, u64)) -> String {
     let ms = |k: &str| e.get(k).and_then(Value::as_u64);
     let mut c = format!("LOADBG {addr} {}", quote(clip_of(e)));
-    let seek = ms("seek").unwrap_or(0);
     if let Some(end) = ms("end") {
-        c += &format!(" SEEK {seek} LENGTH {}", end.saturating_sub(seek));
+        let seek = ms("seek").unwrap_or(0) + later;
+        c += &format!(" SEEK {seek} LENGTH {}", end.saturating_sub(less).saturating_sub(seek).max(1));
+    }
+    if joined && e.get("auto").and_then(Value::as_bool) == Some(true) {
+        c += " AUTO";
+        if let Some(d) = ms("delay") {
+            c += &format!(" DELAY {d}");
+        } else if let Some(m) = ms("mix").filter(|m| *m > 0) {
+            c += &format!(" MIX {m}");
+            // One before this song is not touched by what is done to its end.
+            if let Some((over, sooner)) = past(e).filter(|_| later == 0 && less > 0) {
+                c += &format!(" PAST {over} {sooner}");
+            }
+        }
     }
     if let Some(f) = ms("fade") {
         c += &format!(" FADE {f}");
@@ -959,6 +988,23 @@ mod tests {
 
     fn may(l: &str) -> bool {
         planning(&line::parse(l).cmd.unwrap_or_else(|_| panic!("{l} is a command")))
+    }
+
+    /// Requirements: RP-168.
+    #[test]
+    fn a_cut_is_put_back() {
+        let at = line::parse_addr("1-60").unwrap();
+        let (a, b) = (
+            json!({"clip": "goals/a", "seek": 5000, "end": 31000, "auto": true, "mix": 2000, "past": [500, 1500]}),
+            json!({"clip": "goals/a", "seek": 29000, "end": 60000, "auto": true, "mix": 2000, "past": [1000, 1000], "fade": 900}),
+        );
+        assert_eq!(past(&b), Some((1000, 1000)));
+        assert_eq!(past(&json!({"clip": "goals/a", "auto": true, "mix": 2000})), None);
+        // The first ends at the cut, and its own crossfade is as it was.
+        assert_eq!(again(at, &a, 1, true, (1000, 0)), "LOADBG 1-60 goals/a SEEK 5000 LENGTH 25000 AUTO MIX 2000 PAST 500 1500 PLAN 1 REPLACE");
+        // The second starts there, after a press or still faded in.
+        assert_eq!(again(at, &b, 2, false, (0, 1000)), "LOADBG 1-60 goals/a SEEK 30000 LENGTH 30000 FADE 900 PLAN 2 REPLACE");
+        assert_eq!(again(at, &b, 3, true, (0, 1000)), "LOADBG 1-60 goals/a SEEK 30000 LENGTH 30000 AUTO MIX 2000 FADE 900 PLAN 3 REPLACE");
     }
 
     /// Requirements: RP-157.
