@@ -42,13 +42,19 @@ A script that arms in its own `transition_armed` is held by the limits there are
 - A new kind of action, `arm`: Cut, Crossfade with its length, On the beat, or the next in turn. The length is a setting of the
   action, 4 s at first, changed only in the shortcut editor.
 - A new setting of a shortcut: **Shows** symbol, or symbol and name. The symbol alone is a square in its cell.
+- **A new size, XS:** a quarter of a cell, so four fit in the place of an S. Only for a shortcut that shows its symbol alone; one
+  that is given its name becomes an S. At 1366 x 768 the button is 74 px square, and the free space round it takes the press too
+  (90 x 74 px). Never for the last shortcut with Stop now, which must stay easy to hit.
+- The grid's places are then in halves of a cell (12 x 6, or 12 x 8 with the fourth row). S, M and L stay on whole cells. A
+  layout saved by #351 is read as it is. An S dragged onto a cell with XS in it trades places with all of them.
+- While editing, an XS has no room for the sizes on it: they are in its menu and in the editor.
 - Lit while its transition is armed. With two crossfade buttons the one with the armed length is lit; when a script armed a
   length no button has, all crossfade buttons are lit.
 - A tooltip: name and length.
 - The deck keys take the same action.
 
 ## 5. What comes with the program
-- The shipped **game type** Hockey brings the three buttons as shortcuts: Cut, Crossfade 4 s, On the beat. A script cannot make
+- The shipped **game type** Hockey brings the three buttons as XS shortcuts in a row under Announce: Cut, Crossfade 4 s, On the beat. A script cannot make
   a shortcut, so it is not a script.
 - The Hand over shortcut and deck key go. In a saved layout, Hand over becomes one button that arms the next in turn, in the same
   place.
