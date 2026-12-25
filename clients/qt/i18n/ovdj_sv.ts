@@ -3642,6 +3642,10 @@
         <translation>Uttoning</translation>
     </message>
     <message>
+        <source>%1 plays: redo when it has stopped</source>
+        <translation>%1 spelar: gör om när det har stannat</translation>
+    </message>
+    <message>
         <source>Stop preview</source>
         <translation>Sluta förhandslyssna</translation>
     </message>

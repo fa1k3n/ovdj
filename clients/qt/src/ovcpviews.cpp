@@ -977,9 +977,10 @@ void OvcpViews::settled() {
     const std::optional<Edit> mine = std::exchange(m_edit, {});
     const auto goal = std::exchange(m_goal, {});
     m_moving.reset();
+    // an edit made before the undo was answered: how the lanes were before it is how the undo left them (#342)
     for (auto l = goal.begin(); l != goal.end(); ++l)
-        if (mine || !samePlan(*l, planOf(laneNow(l.key()))))
-            return forgetEdits(); // some of it was refused, which was said; or an edit came into it
+        if (!samePlan(*l, mine && mine->was.contains(l.key()) ? mine->was[l.key()] : planOf(laneNow(l.key()))))
+            return forgetEdits(); // some of it was refused, which was said
     if (mine) {
         Edit e = *mine;
         bool other = false;
@@ -1034,15 +1035,17 @@ void OvcpViews::stepNow(bool back) {
         forgetEdits();
         emit toast(why);
     };
-    const auto plays = [this](const QString &addr) {
+    const auto plays = [this, back](const QString &addr) {
         m_asked.clear();
-        emit toast(tr("%1 plays: undo when it has stopped").arg(laneNow(addr).value("name").toString()));
+        emit toast((back ? tr("%1 plays: undo when it has stopped") : tr("%1 plays: redo when it has stopped")).arg(laneNow(addr).value("name").toString()));
     };
+    // A lane that plays is left alone (#342): for the arena, by ourselves with Space, or in the headphones.
+    const QString heard = m_game->headphones().value("from").toString();
     if (!e.lane.isEmpty()) {
         const QJsonObject l = laneNow(e.lane);
         if (l.isEmpty())
             return over(tr("The lane is not there any more: there is nothing to undo"));
-        if (!laneStuck(l).isEmpty() || l.value("foreground").toObject().value("preview").toBool()) // the server moves neither
+        if (!laneStuck(l).isEmpty() || l.value("foreground").toObject().value("preview").toBool() || e.lane == heard) // the server moves neither of the first two
             return plays(e.lane);
         m_moving = e;
         const int ch = back ? e.wasCh : e.ch;
@@ -1063,6 +1066,11 @@ void OvcpViews::stepNow(bool back) {
             return over(tr("The lane is not there any more: there is nothing to undo"));
         if (!samePlan(*l, planOf(now[l.key()])))
             return over(tr("%1 was changed from elsewhere: there is nothing to undo").arg(now[l.key()].value("name").toString()));
+    }
+    for (auto l = now.begin(); l != now.end(); ++l) {
+        const QJsonObject fg = l->value("foreground").toObject();
+        if ((!fg.isEmpty() && !fg.value("paused").toBool()) || l->value("delay").isDouble() || l.key() == heard)
+            return plays(l.key());
     }
     const std::optional<QStringList> cmds = plansTo(now, to);
     if (!cmds) {
