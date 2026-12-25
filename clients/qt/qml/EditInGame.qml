@@ -106,12 +106,11 @@ Item {
                     MouseArea {
                         id: hand
                         property bool drag: false
-                        property bool long: false
                         property point from
                         anchors.fill: parent; acceptedButtons: Qt.LeftButton | Qt.RightButton; cursorShape: drag ? Qt.ClosedHandCursor : Qt.OpenHandCursor; preventStealing: true
-                        onPressed: m => { long = false; if (m.button === Qt.RightButton) { v.menuOf = b.is.id; return } v.menuOf = ""; from = mapToItem(floor, m.x, m.y); drag = true }
+                        onPressed: m => { if (m.button === Qt.RightButton) { v.menuOf = b.is.id; return } v.menuOf = ""; from = mapToItem(floor, m.x, m.y); drag = true }
                         onPositionChanged: m => { if (!drag) return; const p = mapToItem(floor, m.x, m.y); b.dx = p.x - from.x; b.dy = p.y - from.y }
-                        onPressAndHold: m => { if (m.button === Qt.LeftButton && Math.abs(b.dx) + Math.abs(b.dy) < 8) { drag = false; long = true; b.dx = 0; b.dy = 0; v.menuOf = b.is.id } }
+                        onPressAndHold: m => { if (m.button === Qt.LeftButton && Math.abs(b.dx) + Math.abs(b.dy) < 8) { drag = false; b.dx = 0; b.dy = 0; v.menuOf = b.is.id } }
                         onCanceled: { drag = false; b.dx = 0; b.dy = 0 }
                         onReleased: { if (!drag) return; const x = Math.round(b.is.x + b.dx / floor.cw), y = Math.round(b.is.y + b.dy / floor.ch), id = b.is.id, moved = x !== b.is.x || y !== b.is.y
                                       drag = false; b.dx = 0; b.dy = 0; if (moved) GameTypes.moveBlock(id, x, y) }
