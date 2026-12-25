@@ -160,7 +160,8 @@ As in CasparCG, songs are files in one folder on the server, and the server inde
   quiet for 0.3 s, at most 1.5 s after the first change).
 - A removed file's clip leaves `CLS`, and lanes that hold it report it `"missing": true`; `PLAY` of it answers
   404 and it stays cued. A file with the same content under another name (now or later) is the same clip,
-  renamed: lanes follow it to the new name. Content means SHA-256 over the size and the first and
+  renamed: lanes follow it to the new name, and so does a session or a game type saved before, when it is loaded (#383). Their
+  files are not written again: the server keeps the old names (`"renamed"` in its state) until another file has one. Content means SHA-256 over the size and the first and
   last 64 KiB, so it is cheap on big files and network shares.
 - The sound edge finds a clip's file through the index (`MediaIndex::path`, its `Locate`).
 
