@@ -1,17 +1,25 @@
--- A goal from OVR plays the lane of the team that scored.
+-- A goal from OVR plays the song of the player who scored, or the lane of the team.
 return {
   name = { en = "Goal song at a goal", sv = "Mållåt vid mål" },
   about = {
-    en = "When OVR reports a goal, the lane of the team that scored starts. OVR can be late: a lane that has just been played is not played again.",
-    sv = "När OVR rapporterar ett mål startar spåret för laget som gjorde det. OVR kan vara sent: ett spår som nyss har spelats spelas inte igen.",
+    en = "When OVR reports a goal, the lane of the team that scored starts. A player can have a song of their own, which plays there instead. Without OVR, a press of the goal shortcut asks who scored. OVR can be late: a lane that has just been played is not played again.",
+    sv = "När OVR rapporterar ett mål startar spåret för laget som gjorde det. En spelare kan ha en egen låt, som då spelas där i stället. Utan OVR frågar målgenvägen vem som gjorde målet. OVR kan vara sent: ett spår som nyss har spelats spelas inte igen.",
   },
   line = { en = "Home: {home}, away: {away}", sv = "Hemma: {home}, borta: {away}" },
   params = {
     home = { type = "lane", optional = true, label = { en = "Home goal", sv = "Hemmamål" }, order = 1 },
-    away = { type = "lane", optional = true, label = { en = "Away goal", sv = "Bortamål" }, order = 2 },
+    home_players = {
+      type = "players", side = "home", optional = true, order = 2,
+      label = { en = "Home players with a song of their own", sv = "Hemmaspelare med en egen låt" },
+    },
+    away = { type = "lane", optional = true, label = { en = "Away goal", sv = "Bortamål" }, order = 3 },
+    away_players = {
+      type = "players", side = "away", optional = true, order = 4,
+      label = { en = "Away players with a song of their own", sv = "Bortaspelare med en egen låt" },
+    },
     again = {
       type = "seconds", max = 1200, default = 180,
-      label = { en = "Not if it was played in the last", sv = "Inte om det har spelats de senaste" }, order = 3,
+      label = { en = "Not if it was played in the last", sv = "Inte om det har spelats de senaste" }, order = 5,
     },
   },
   run = function(p)
@@ -29,11 +37,20 @@ return {
     end)
     ovdj.on("goal", function(e)
       local lane = p[e.side]
-      if lane and played[lane] then
-        ovdj.log(lane .. " was played for it already")
-      elseif lane then
-        ovdj.play(lane)
+      if not lane then
+        return
       end
+      if played[lane] then
+        ovdj.log(lane .. " was played for it already")
+        return
+      end
+      for _, player in ipairs(p[e.side .. "_players"] or {}) do
+        -- a song that is gone is refused: then it is the team's
+        if player.number == e.number and ovdj.play(lane, { clip = player.clip, once = true }) then
+          return
+        end
+      end
+      ovdj.play(lane)
     end)
   end,
 }

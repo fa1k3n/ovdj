@@ -350,8 +350,15 @@ void StreamDeck::key(int key, bool down) {
             m_listened = true;
             m_game->hearPad(pad);
         }
-    } else if (down)
-        send(Deck::action(v, at), v.fn(at) == "commands" ? at : -1);
+    } else if (down) {
+        const QStringList does = Deck::action(v, at);
+        // a goal shortcut may ask who scored first (#402), on the screen
+        const QString play = does.size() == 1 && does[0].startsWith("PLAY ") && does[0].count(' ') == 1 ? does[0].mid(5) : QString();
+        if (v.fn(at) == "commands" || play.isEmpty() || !m_game->askScorer(play)) {
+            m_game->dropAsking();
+            send(does, v.fn(at) == "commands" ? at : -1);
+        }
+    }
     draw();
 }
 
