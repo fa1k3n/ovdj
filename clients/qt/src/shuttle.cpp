@@ -2,6 +2,7 @@
 
 #include "ovcpclient.h"
 #include "ovcpgame.h"
+#include "ovcprules.h"
 #include "settings.h"
 
 #include <algorithm>
@@ -296,7 +297,7 @@ void Shuttle::hear(const QString &clip, double sec, const QString &lane) {
             if (!std::exchange(self->m_told, true))
                 emit self->toast(m.code == 503   ? tr("This screen may not do that (pair it with the server)")
                                  : m.code == 404 ? tr("Headphones: that song is not in the music folder")
-                                                 : tr("Headphones: %1").arg(m.head));
+                                                 : tr("Headphones: %1").arg(OvcpRules::refusalReason(m.head).isEmpty() ? m.head : OvcpRules::refusalReason(m.head)));
         }
         if (const auto p = std::exchange(self->m_next, {}))
             self->hear(p->clip, p->ms / 1000.0, p->lane);
