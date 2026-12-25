@@ -229,7 +229,7 @@ Needs: the standard game.
 
 ### A5. A goal covers the break music, which comes back
 
-Covers: RP-02, RP-03, RP-05, RP-10, RP-19, RP-56, RP-57, RP-99
+Covers: RP-02, RP-03, RP-05, RP-10, RP-19, RP-56, RP-57, RP-99, RP-171
 Needs: the standard game.
 
 1. Press **Break music**. Let it play for 10 seconds.
@@ -243,6 +243,9 @@ Needs: the standard game.
 8. Now start it the other way: in **Set list**, click one of the two songs with an end, and press the round Play button. → The
    next song follows here too. (It stopped there before: [#227](https://github.com/fa1k3n/ovdj/issues/227). If step 6 stops at
    such a song, write that in the issue.)
+9. Stop the music. In **In-game**, press **Break music**. When about 3 seconds are left of a song that you gave an end, press **Home
+   goal**. → The break music fades out, and then you hear only the goal song: no new break song starts under it. Try three times. Press
+   **Home goal** to stop it. → The break music goes on.
 
 ### A6. Sound effects, and the buses
 
