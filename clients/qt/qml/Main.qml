@@ -202,8 +202,10 @@ Window {
             Row {
                 x: 20; height: parent.height
                 spacing: 22
-                Txt { objectName: "footer-session"; anchors.verticalCenter: parent.verticalCenter; u: true; px: 12; color: Rink.mute
-                      text: qsTr("Session %1").arg(win.sessionName || qsTr("not saved")) + (win.dirty ? qsTr(" · unsaved changes") : "")
+                Txt { objectName: "footer-session"; anchors.verticalCenter: parent.verticalCenter; u: true; px: 12
+                      // in the words and the colour of the Sessions page (#346)
+                      color: win.dirty ? Rink.warn : Rink.mute
+                      text: qsTr("Session %1").arg(win.sessionName || qsTr("not saved")) + (win.dirty && win.sessionName ? qsTr(" · unsaved changes") : "")
                       MouseArea { anchors.fill: parent; cursorShape: Qt.PointingHandCursor; onClicked: win.go("sessions") } }
                 Txt { objectName: "footer-server"; anchors.verticalCenter: parent.verticalCenter; u: true; px: 12; color: win.up ? Rink.mute : Rink.warn
                       text: win.up ? qsTr("Server %1").arg(Ovcp.address) + (OvcpGame.reading ? " · " + OvcpGame.reading : "") : qsTr("Connecting to the server…") }

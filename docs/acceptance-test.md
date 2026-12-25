@@ -473,7 +473,8 @@ Needs: the standard game.
 Covers: DC-40, DC-47, RP-36, RP-37, RP-38, RP-87
 Needs: the standard game, saved as `UAT`.
 
-1. Change something in the Set list. → The bottom line says "unsaved changes".
+1. Change something in the Set list. → The bottom line says "unsaved changes", in yellow, at its left end. **Sessions** says the
+   same.
 2. In **Sessions**, press **Save**. → The words go away.
 3. Write `UAT` under **Save as** and press **Save as**. → The button says **Replace it**. Press it.
 4. Save as `UAT 2`. → It is first in the list, with the teams, the score, how many songs and the time.
