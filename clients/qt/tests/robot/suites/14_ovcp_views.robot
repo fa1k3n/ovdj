@@ -2048,3 +2048,16 @@ A Lane Is Renamed By A Double Click On Its Name
     Should Not Be Visible    tl-1-60-name
     Click    plan-view-covers
     Item Property Should Be    plan-1-60    title    ${before}
+
+A Double Click On Save As Saves Once And The App Goes On
+    [Tags]    DC-40
+    # #373: the second click is refused before the list here has the name
+    FOR    ${n}    IN RANGE    6
+        Type Into    session-name    Robot double ${n}
+        Double Click    btn-saveas
+        Text Should Be    session-current    Robot double ${n}
+    END
+    # and a name without a letter or a digit
+    Type Into    session-name    ...
+    Click    btn-saveas
+    Text Should Contain    toast    A name has 1 to 60 characters
