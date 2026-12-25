@@ -2052,6 +2052,7 @@ A Lane Is Renamed By A Double Click On Its Name
 A Double Click On Save As Saves Once And The App Goes On
     [Tags]    DC-40
     # #373: the second click is refused before the list here has the name
+    Go To    sessions
     FOR    ${n}    IN RANGE    6
         Type Into    session-name    Robot double ${n}
         Double Click    btn-saveas
