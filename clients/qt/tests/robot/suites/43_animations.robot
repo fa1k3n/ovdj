@@ -19,7 +19,7 @@ Start With A Beat
     Text Should Be    ovcp-pad-song-1-60    Two A Second
 
 The Beats Are Measured
-    ${reply}=    Other Client Sends    MEDIA BEATS test/two-a-second
+    ${reply}=    Other Client Reads    MEDIA BEATS test/two-a-second
     Should Match Regexp    ${reply}    "beats":\\[\\d+,\\d+
 
 It Moves Above
