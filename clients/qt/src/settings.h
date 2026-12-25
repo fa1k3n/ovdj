@@ -47,6 +47,7 @@ class Settings : public QObject {
     Q_PROPERTY(bool shuttle READ shuttle WRITE setShuttle NOTIFY shuttleChanged)
     Q_PROPERTY(QString deckSkin READ deckSkin WRITE setDeckSkin NOTIFY deckSkinChanged)
     Q_PROPERTY(QString deckAnnounce READ deckAnnounce WRITE setDeckAnnounce NOTIFY deckAnnounceChanged)
+    Q_PROPERTY(bool deckGreet READ deckGreet WRITE setDeckGreet NOTIFY deckGreetChanged)
     Q_PROPERTY(int deckBrightness READ deckBrightness WRITE setDeckBrightness NOTIFY deckBrightnessChanged)
     /// The headphones are heard on this computer (#90), and on which output ("": the system's own choice).
     Q_PROPERTY(bool listenHere READ listenHere WRITE setListenHere NOTIFY listenChanged)
@@ -111,6 +112,9 @@ public:
     /// The deck's brightness, 0-100 (key `deck-brightness`, 70 by default).
     int deckBrightness() const { return m_deckBrightness; }
     void setDeckBrightness(int percent);
+    /// A short animation on the keys when a deck is connected (key `deck-greet`, on by default; #398).
+    bool deckGreet() const { return m_deckGreet; }
+    void setDeckGreet(bool on);
     /// How the deck's Announce key works (key `deck-announce`): `hold` (the music is low while the key is down; the
     /// default) or `toggle` (a press lowers the music, the next brings it back).
     QString deckAnnounce() const { return m_deckAnnounce; }
@@ -184,6 +188,7 @@ signals:
     void deckSkinChanged();
     void deckBrightnessChanged();
     void deckAnnounceChanged();
+    void deckGreetChanged();
     void deckLayoutChanged();
     void controllerChanged();
     void shuttleChanged();
@@ -209,6 +214,7 @@ private:
     QString m_deckSkin;
     int m_deckBrightness;
     QString m_deckAnnounce;
+    bool m_deckGreet;
     QString m_ovcp;
     QString m_ovcpName;
 };

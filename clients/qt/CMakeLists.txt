@@ -47,6 +47,7 @@ qt_add_library(ovdj_desktop_core STATIC
     src/landscape.h src/landscape.cpp src/levelmeter.h src/levelmeter.cpp
     src/deckkeys.h src/deckkeys.cpp
     src/deckrender.h src/deckrender.cpp
+    src/deckgreet.h src/deckgreet.cpp
     src/deckdevice.h src/deckdevice.cpp
     src/streamdeck.h src/streamdeck.cpp
     src/mididevice.h src/mididevice.cpp

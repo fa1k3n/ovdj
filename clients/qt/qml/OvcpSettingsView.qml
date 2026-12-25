@@ -567,6 +567,8 @@ Item {
                               objectName: "deck-announce-" + modelData[0]; text: modelData[1]; height: 32
                               kind: AppSettings.deckAnnounce === modelData[0] ? "acc" : ""
                               onClicked: AppSettings.deckAnnounce = modelData[0] } } }
+                Toggle { objectName: "toggle-deck-greet"; visible: AppSettings.deck; on: AppSettings.deckGreet; text: qsTr("Greet when connected")
+                         onToggled: AppSettings.deckGreet = !AppSettings.deckGreet }
                 DeckEditor { width: parent.width; visible: AppSettings.deck }
                 Txt { width: parent.width; wrapMode: Text.WordWrap; elide: Text.ElideNone; px: 12; color: Rink.mute
                       text: qsTr("Drives a Stream Deck plugged into this computer while the app runs: the XL, the 15-key one, the Neo, the Mini or the Pedal. Only one program can use the deck: switch this off to use it with another one.") }

@@ -3035,6 +3035,10 @@
         <translation>På och av</translation>
     </message>
     <message>
+        <source>Greet when connected</source>
+        <translation>Hälsa när det ansluts</translation>
+    </message>
+    <message>
         <source>Drives a Stream Deck plugged into this computer while the app runs: the XL, the 15-key one, the Neo, the Mini or the Pedal. Only one program can use the deck: switch this off to use it with another one.</source>
         <translation>Styr ett Stream Deck som sitter i den här datorn medan appen är igång: XL, det med 15 knappar, Neo, Mini eller Pedal. Bara ett program kan använda decket: slå av det här för att använda det med ett annat.</translation>
     </message>
