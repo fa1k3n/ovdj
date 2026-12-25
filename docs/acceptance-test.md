@@ -414,7 +414,8 @@ Needs: A13.
    music goes on.
 10. Stop the music. Make a crossfade, end a song earlier, take a song away and move a lane. Press **Ctrl+Z** four times. → Each is undone, the
     last first. **Ctrl+Shift+Z** does them again. The two arrows at the top left do the same, and say what they undo.
-11. Make a crossfade, play that lane and press **Ctrl+Z**. → It says that the lane plays, and nothing changes. Stop it and press again. → It is undone.
+11. Make a crossfade, play that lane with **Space** and press **Ctrl+Z**. → It says that the lane plays, and nothing changes. Press **Space**
+    and **Ctrl+Z** again. → It is undone. Play the lane from In-game: **Ctrl+Shift+Z** and the arrows say the same until it is stopped.
 12. Quit OV DJ Desktop and start it. → **Set list** opens in **Timeline**, as you left it.
 
 ### A15. Media: the part of a song and its level
