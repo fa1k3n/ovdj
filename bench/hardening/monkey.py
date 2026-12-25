@@ -1,0 +1,333 @@
+#!/usr/bin/env python3
+"""A monkey at OV DJ Desktop (#352): clicks, drags, keys and texts at random through its automation port, with no screen, while the engine
+goes away and another desk works. After each step the client must live and answer; now and then it must show what the engine says.
+
+    bench/hardening/monkey.py --minutes 60 --jobs 2      new seeds until the time is over
+    bench/hardening/monkey.py --seed 7                   one again (what is on the screen is asked, so it may go another way)
+    bench/hardening/monkey.py --replay FILE.json         the steps of a fault again
+
+It never opens a browser and never connects anywhere but to its own engine: NEVER names what it leaves alone.
+"""
+import argparse, concurrent.futures, json, os, random, re, socket, subprocess, threading, time, traceback
+from collections import Counter
+
+import fuzz
+from engine import ROOT, RUNS, Broken, Client, Engine, free_port
+from fuzz import START, TEXTS, changes, plays, shrink, wait_for_builds
+from screen import lanes
+
+EXE = os.environ.get("OVDJ_DESKTOP", str(ROOT / "clients/qt/build/ovdj-desktop"))
+NEVER = re.compile(r"server-url|btn-connect|spotify|browse|btn-ovr|admin-save|^game-|quit|splash-server|feed-")
+FIELDS = re.compile(r"search|name$|short$|-title|length|break$|over$|from$|to$|field|days|note$")
+KEYS = ["Space", "Escape", "Return", "Delete", "Tab", "Backspace", "Up", "Down", "Left", "Right", *[f"F{i}" for i in range(1, 13)], *"0123456789abcdefghijklmnopqrstuvwxyz,.+-/?"]
+PAGES = ["in-game", "planning", "tracks", "mixer", "automation", "sessions", "gametype", "settings"]
+# what Qt says when the screen's own code is wrong
+WRONG = re.compile(r"TypeError|ReferenceError|RangeError|Cannot (read|assign|call|open)|Binding loop|is not a function|ASSERT|Unable to assign|undefined|conflicting anchors|QList|out of range")
+
+# looked at, and harmless: the page works all the same (Admin's tab, after full screen and back)
+HARMLESS = re.compile(r'OvcpSettingsView: Binding loop detected for property "tab"')
+
+
+class Desk:
+    def __init__(self, engine):
+        self.e, self.port, self.proc, self.log, self.told = engine, None, None, engine.dir / "desk.log", 0
+        self.hides = False
+
+    def start(self):
+        h = self.e.dir / "home"
+        (h / "sticks/Stick").mkdir(parents=True, exist_ok=True)
+        env = dict(os.environ, QT_QPA_PLATFORM="offscreen", QT_QUICK_BACKEND="software", QT_FORCE_STDERR_LOGGING="1", HOME=str(h), XDG_CONFIG_HOME=f"{h}/config", LANG="C.UTF-8",
+                   OVDJ_PRESETS=f"{h}/presets", OVDJ_STICKS=f"{h}/sticks", OVDJ_DECK_DEVICE="fake", OVDJ_MIDI_DEVICE="fake", OVDJ_SOUND="null", BROWSER="true", PATH="/nonexistent")
+        for k in ("DISPLAY", "WAYLAND_DISPLAY", "DBUS_SESSION_BUS_ADDRESS"):
+            env.pop(k, None)
+        self.port = free_port()
+        with open(self.log, "a") as log:
+            self.proc = subprocess.Popen([EXE, "--automation", str(self.port), "--ovcp", f"127.0.0.1:{self.e.tcp}"], env=env, stdin=subprocess.DEVNULL, stdout=log, stderr=log)
+        end = time.time() + 20
+        while time.time() < end:
+            try:
+                self.sock = socket.create_connection(("127.0.0.1", self.port), 5)
+                self.sock.settimeout(15)
+                self.io = self.sock.makefile("rw", encoding="utf-8")
+                break
+            except OSError:
+                if self.proc.poll() is not None:
+                    raise Broken("desk start", self.tail())
+                time.sleep(.1)
+        while time.time() < end:
+            if "ovcp-nav-planning" in self.names():
+                return self
+            time.sleep(.1)
+        raise Broken("desk start", "no page in 20 s: " + self.tail())
+
+    def tail(self, n=1500):
+        return self.log.read_text(errors="replace")[-n:]
+
+    def do(self, **op):
+        self.hides |= op["op"] != "find" and bool(re.match(r"gt-(show|arrange)|arrange|gt-load|gametype-", str(op.get("name", ""))))
+        try:
+            self.io.write(json.dumps(op) + "\n")
+            self.io.flush()
+            got = self.io.readline()
+        except TimeoutError:
+            where = subprocess.run(["gdb", "-p", str(self.proc.pid), "-batch", "-ex", "bt 25"], capture_output=True, text=True).stdout[-3000:]
+            raise Broken("desk hangs", f"no answer in 15 s to {json.dumps(op)[:300]}\n{where}")
+        except OSError:
+            got = ""
+        if not got:
+            try:
+                self.proc.wait(10)
+            except subprocess.TimeoutExpired:
+                pass
+            raise Broken(f"desk crash {self.proc.poll()}", f"at {json.dumps(op)[:400]}\n{self.tail()}")
+        return json.loads(got)
+
+    def names(self, prefix=""):
+        return self.do(op="names", prefix=prefix)["names"]
+
+    def text(self, name):
+        r = self.do(op="find", name=name)
+        return r.get("text") if r.get("visible") else None
+
+    def faults(self):
+        """What it has said since the last time that means a fault in its own code."""
+        with open(self.log, errors="replace") as f:
+            f.seek(self.told)
+            new = f.read()
+            self.told = f.tell()
+        for l in new.splitlines():
+            if WRONG.search(l) and not HARMLESS.search(l):
+                where = re.search(r"(\w+\.qml):(\d+)", l)
+                raise Broken(f"desk says {where.group(0) if where else l[:60]}", l[:600])
+
+    def rss(self):
+        with open(f"/proc/{self.proc.pid}/statm") as f:
+            return int(f.read().split()[1]) * os.sysconf("SC_PAGE_SIZE") / 1e6
+
+    def stop(self):
+        if self.proc and self.proc.poll() is None:
+            self.proc.kill()
+            self.proc.wait()
+
+
+def agree(desk, other):
+    """What the page shows, against the engine; it may take a moment."""
+    end, wrong = time.time() + 4, None
+    while time.time() < end:
+        s = other.ask("INFO").json()
+        ls, names = lanes(s), desk.names()
+        wrong = None
+        if not desk.do(op="state")["connected"]:
+            wrong = ("connected", "the desk is not connected, and the engine is there")
+        elif "ovcp-ingame" in names:
+            pads = {n[9:] for n in names if re.fullmatch(r"ovcp-pad-\d+-\d+", n)}
+            # a lane may be left out of In-game on purpose (Game type)
+            if not pads <= set(ls) or pads != set(ls) and not desk.hides:
+                wrong = ("pads", f"In-game has {sorted(pads)}, the engine {sorted(ls)}")
+            for a, l in ls.items():
+                if wrong is None and (shown := desk.text(f"ovcp-pad-name-{a}")) is not None and shown.strip().lower() != l["name"].strip().lower():
+                    wrong = ("pad name", f"{a} is {shown!r}, the engine has {l['name']!r}")
+            for side in ("home", "away"):
+                if wrong is None and (shown := desk.text(f"ovcp-score-{side}")) not in (None, "", str(s["match"]["score"][side])):
+                    wrong = ("score", f"{side} is {shown}, the engine has {s['match']['score'][side]}")
+        elif "view-planning" in names:
+            rows = {n[5:] for n in names if re.fullmatch(r"plan-\d+-\d+", n) and f"{n}-head" in names}
+            if rows and rows != set(ls):
+                wrong = ("plan lanes", f"the Set list has {sorted(rows)}, the engine {sorted(ls)}")
+        elif "view-mixer" in names:
+            for c, ch in s["channels"].items():
+                shown = desk.text(f"mixer-{c}-name")
+                if wrong is None and shown is not None and shown != ch["name"]:
+                    wrong = ("mixer name", f"bus {c} is {shown!r}, the engine has {ch['name']!r}")
+        if wrong is None:
+            return
+        time.sleep(.2)
+    raise Broken(f"desk: {wrong[0]}", wrong[1])
+
+
+def steps_for(d, desk):
+    """The next thing the monkey does, as one or more operations that can be done again."""
+    r, names = d.random(), [n for n in desk.names() if not NEVER.search(n)]
+    if not names:
+        return [{"op": "wait", "ms": 300}]
+    if r < .10:
+        return [{"op": "click", "name": f"ovcp-nav-{p}"} for p in d.sample(PAGES, d.choice([1, 1, 1, 6]))]
+    inside = [n for n in names if not n.startswith(("ovcp-nav", "footer", "status"))] or names
+    some = lambda: d.choice(inside)
+    if r < .50:
+        op = {"op": "click", "name": some()}
+        if d.random() < .2:
+            op.update(at=round(d.random(), 2), down=round(d.random(), 2))
+        if d.random() < .1:
+            op["button"] = "right"
+        if d.random() < .1:
+            op["double"] = True
+        return [op] * d.choice([1, 1, 1, 1, 2, 5])
+    if r < .66:
+        songs = [n for n in inside if re.search(r"song-\d+$|plan-\d+-\d+-\d+$|grip|knob|part|level|chip", n)]
+        op = {"op": "drag", "name": d.choice(songs) if songs and d.random() < .8 else some(), "to": d.choice(names), "begin": round(d.random(), 2), "at": round(d.random(), 2)}
+        if d.random() < .3:  # something happens in the middle of it
+            mid = d.choice([{"op": "key", "key": "Escape"}, {"op": "key", "key": "z", "modifiers": ["ctrl"]}, {"op": "carry", "name": some()}, {"op": "click", "name": "ovcp-nav-" + d.choice(PAGES)},
+                            {"op": "engine", "line": plays(d)}, {"op": "engine", "line": "LANE REMOVE 1-60"}, {"op": "resize", "w": 500, "h": 400}, {"op": "restart", "away": 0}])
+            return [{**op, "hold": True}, mid, {"op": "drop", "name": d.choice(names)}]
+        return [op]
+    if r < .78:
+        mods = d.choice([[], [], [], ["ctrl"], ["ctrl"], ["ctrl", "shift"], ["alt"], ["shift"]])
+        key = d.choice(["z", "z", "s", "a", "Delete", "c", "v", "f", "n"]) if mods and d.random() < .6 else d.choice(KEYS)
+        if key == "q" and mods:
+            key = "z"
+        return [{"op": "key", "key": key, **({"modifiers": mods} if mods else {})}] * d.choice([1, 1, 1, 4])
+    if r < .86:
+        # only where a hand can type: setting the text of a label would be a fault of ours
+        fields = [n for n in inside if FIELDS.search(n) and desk.do(op="prop", name=n, prop="cursorPosition")["ok"]]
+        if not fields:
+            return [{"op": "click", "name": some()}]
+        n = d.choice(fields)
+        return [{"op": "type", "name": n, "text": d.choice(TEXTS + ["Final 3", "goals", "12", "15:00", "0"])}] + d.choice([[], [{"op": "key", "key": "Return", "name": n}]])
+    if r < .89:
+        return [{"op": "resize", "w": d.choice([1, 200, 640, 1024, 1366, 1920, 3840]), "h": d.choice([1, 150, 480, 768, 1080, 2160])}]
+    if r < .97:
+        return [{"op": "engine", "line": (plays if d.random() < .6 else changes)(d)}]
+    if r < .98:
+        return [{"op": "pinch", "name": some(), "by": d.choice([.1, .5, 2, 20]), "at": round(d.random(), 2)}]
+    if r < .99:
+        return [{"op": "deck", "key": d.randrange(32), "down": b} for b in (True, False)]
+    return [{"op": "restart", "away": d.choice([0, 0, 2])}]
+
+
+PREFIX = "desk"
+
+
+class Run:
+    def __init__(self, name):
+        self.e, self.done = Engine(name), []
+
+    def connect(self):
+        self.other = Client(self.e, "other desk")
+        self.other.on_event = lambda *_: None
+
+    def step(self, op):
+        self.done.append(op)
+        kind = op["op"]
+        if kind == "wait":
+            time.sleep(op["ms"] / 1000)
+        elif kind == "engine":
+            self.other.ask(op["line"])
+        elif kind == "restart":
+            time.sleep(.3)
+            self.e.stop()
+            time.sleep(op["away"])
+            self.e.start()
+            self.connect()
+        else:
+            self.desk.do(**op)
+        self.desk.faults()
+        if not self.e.alive():
+            raise Broken("crash", f"the engine is gone at {op}: {self.e.tail()}")
+
+    def run(self, steps=None, seed=0, length=250):
+        d = random.Random(seed)
+        with self.e:
+            self.connect()
+            for l in START:
+                self.other.ask(l)
+            self.desk = Desk(self.e)
+            try:
+                self.desk.start()
+                first = self.desk.rss()
+                if steps is not None:
+                    for i, op in enumerate(steps):
+                        self.step(op)
+                        if i % 10 == 9:
+                            agree(self.desk, self.other)
+                else:
+                    n = 0
+                    while len(self.done) < length:
+                        for op in steps_for(d, self.desk):
+                            self.step(op)
+                        n += 1
+                        self.other.ask("PING")
+                        if n % 8 == 0:
+                            agree(self.desk, self.other)
+                        if d.random() < .3:
+                            self.step({"op": "wait", "ms": d.randrange(400)})
+                agree(self.desk, self.other)
+                self.desk.faults()
+                if self.desk.rss() > first + 700:
+                    raise Broken("desk memory", f"from {first:.0f} MB to {self.desk.rss():.0f} MB")
+            finally:
+                self.desk.stop()
+
+
+def again(steps, name):
+    r = Run(name)
+    try:
+        r.run(steps)
+    except Broken as e:
+        return e
+    return None
+
+
+def record(seed, steps, fault, known):
+    f = RUNS / "faults" / (PREFIX + "-" + re.sub(r"[^A-Za-z0-9.]+", "-", fault.kind).strip("-")[:80] + ".json")
+    with fuzz.LOCK:
+        if fault.kind in known or f.exists():
+            known[fault.kind] += 1
+            return
+        known[fault.kind] += 1
+        f.parent.mkdir(parents=True, exist_ok=True)
+        f.write_text(json.dumps({"kind": fault.kind, "seed": seed, "what": fault.what, "again": "not tried yet", "steps": steps}, indent=1, ensure_ascii=False))
+    print(f"seed {seed}: {fault}"[:900], flush=True)
+    name, seen = f"{PREFIX}-shrink-{seed}", [fault]
+
+    def fails(s):
+        wait_for_builds()
+        e = again(s, name)
+        if e is not None and e.kind == fault.kind:
+            seen[0] = e
+            return True
+        return False
+    times = sum(fails(steps) for _ in range(2))
+    small = shrink(steps, fails, 60) if times else steps
+    f.write_text(json.dumps({"kind": fault.kind, "seed": seed, "what": seen[0].what, "again": f"{times} of 2", "steps": small}, indent=1, ensure_ascii=False))
+    print(f"  {fault.kind}: again {times} of 2, {len(steps)} steps made {len(small)}: {f}", flush=True)
+
+
+def main():
+    p = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
+    p.add_argument("--seed", type=int), p.add_argument("--minutes", type=float, default=0), p.add_argument("--jobs", type=int, default=1), p.add_argument("--replay")
+    a = p.parse_args()
+    if a.replay:
+        print(again(json.loads(open(a.replay).read())["steps"], f"desk-replay-{os.getpid()}") or "nothing broke")
+        return
+    runs(a, "desk")
+
+
+def runs(a, name):
+    """Runs of new seeds until the time is over."""
+    first, end, known, lock, n = a.seed if a.seed is not None else int(time.time()), time.time() + a.minutes * 60, Counter(), threading.Lock(), Counter()
+
+    def work(job):
+        while True:
+            with lock:
+                seed, n["runs"] = first + n["runs"], n["runs"] + 1
+            wait_for_builds()
+            r = Run(f"{name}-{first}-{job}")
+            try:
+                r.run(seed=seed)
+            except Broken as e:
+                record(seed, list(r.done), e, known)
+            except Exception:
+                n["harness"] += 1
+                traceback.print_exc()
+            if time.time() >= end:
+                return
+
+    with concurrent.futures.ThreadPoolExecutor(a.jobs) as pool:
+        list(pool.map(work, range(a.jobs)))
+    print(f"seeds from {first}: {dict(n)}, faults {dict(known)}")
+
+
+if __name__ == "__main__":
+    os.nice(19 - os.nice(0))
+    main()

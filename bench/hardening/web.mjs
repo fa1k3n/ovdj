@@ -1,0 +1,67 @@
+// The browser's half of web.py (#352): does the monkey's steps on the web screen, and says what is on it. A JSON line in, a JSON line out.
+import readline from 'node:readline';
+import { launch } from '../../clients/ovcp-web/dev/browser.mjs';
+
+const base = process.argv[2];
+const browser = await launch();
+const ctx = await browser.newContext({ viewport: { width: 1280, height: 800 }, hasTouch: true });
+await ctx.route(u => u.host !== new URL(base).host, r => r.abort()); // nothing from anywhere else
+const page = await ctx.newPage();
+const faults = [];
+page.on('pageerror', e => faults.push({ kind: 'page error', what: String(e.stack || e).slice(0, 900) }));
+page.on('console', m => { if (m.type() === 'error' && !/Failed to load resource|WebSocket connection/.test(m.text())) faults.push({ kind: 'console', what: m.text().slice(0, 900) }); });
+page.on('dialog', d => d.dismiss().catch(() => {}));
+page.on('crash', () => faults.push({ kind: 'page crash', what: 'the page is gone' }));
+ctx.on('page', p => { if (p !== page) p.close().catch(() => {}); });
+const PRESS = 'button,input,select,summary,a,[data-play],[data-key],[data-lane],[tabindex]';
+
+const ops = {
+  open: async () => { await page.goto(base); await page.waitForSelector('#conn.ok', { timeout: 15000 }); },
+  // the n-th of what can be pressed and is seen (n is of 0 to 1, so that a step can be done again on another page)
+  click: async o => {
+    const at = await page.evaluate(([sel, n]) => {
+      const all = [...document.querySelectorAll(sel)].filter(e => { const r = e.getBoundingClientRect(); return r.width && r.height && getComputedStyle(e).visibility !== 'hidden' && !/spotify|forget/i.test(e.id + e.textContent); });
+      const e = all[Math.floor(n * all.length)];
+      if (!e) return null;
+      e.scrollIntoView({ block: 'nearest' });
+      const r = e.getBoundingClientRect();
+      return { x: r.x + r.width / 2, y: r.y + r.height / 2, what: (e.id || e.dataset.key || e.textContent.trim()).slice(0, 40) };
+    }, [PRESS, o.n]);
+    if (!at) return {};
+    for (let i = 0; i < (o.times || 1); i++) o.touch ? await page.touchscreen.tap(at.x, at.y) : await page.mouse.click(at.x, at.y);
+    return at;
+  },
+  drag: async o => {
+    const { width: w, height: h } = page.viewportSize();
+    await page.mouse.move(o.x * w, o.y * h); await page.mouse.down();
+    await page.mouse.move(o.X * w, o.Y * h, { steps: 6 });
+    if (o.key) await page.keyboard.press(o.key);
+    await page.mouse.up();
+  },
+  key: async o => page.keyboard.press(o.key),
+  type: async o => page.evaluate(([n, text]) => {
+    const all = [...document.querySelectorAll('input:not([type=range]):not([type=checkbox])')].filter(e => e.offsetParent);
+    const e = all[Math.floor(n * all.length)];
+    if (!e) return;
+    e.focus(); e.value = text;
+    e.dispatchEvent(new Event('input', { bubbles: true })); e.dispatchEvent(new Event('change', { bubbles: true }));
+  }, [o.n, o.text]),
+  resize: async o => page.setViewportSize({ width: o.w, height: o.h }),
+  reload: async () => { await page.reload(); },
+  offline: async o => { await ctx.setOffline(true); await page.waitForTimeout(o.ms); await ctx.setOffline(false); },
+  look: async () => page.evaluate(() => ({
+    up: !!document.querySelector('#conn.ok'), hit: window.hit || 0, nodes: document.querySelectorAll('*').length,
+    pads: document.querySelector('#pads')?.offsetParent ? Object.fromEntries([...document.querySelectorAll('[data-play]')].map(e => [e.dataset.play, [e.dataset.st, e.querySelector('b')?.textContent]])) : null,
+  })),
+};
+
+console.log(JSON.stringify({ ready: true }));
+for await (const l of readline.createInterface({ input: process.stdin })) {
+  const o = JSON.parse(l);
+  let out = {};
+  try {
+    out = await Promise.race([ops[o.op](o), new Promise((_, no) => setTimeout(() => no(new Error('no answer from the page in 20 s')), 20000).unref())]) || {};
+  } catch (e) { out = { error: String(e).slice(0, 500) }; }
+  console.log(JSON.stringify({ ...out, faults: faults.splice(0) }));
+}
+await browser.close();
