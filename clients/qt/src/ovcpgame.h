@@ -7,6 +7,7 @@
 // redraw (#12). What moves by the second (positions, clocks, "updated N s ago") is redrawn by `ticked`.
 
 #include "ovcprules.h"
+#include "shortcuts.h"
 #include <optional>
 #include "keyedmodel.h"
 
@@ -29,7 +30,11 @@ class OvcpGame : public QObject {
     Q_OBJECT
     Q_PROPERTY(bool up READ up NOTIFY changed)
     Q_PROPERTY(bool wasUp READ wasUp NOTIFY changed)
+    /// The shortcuts that play a lane or run an automation, in the order of F1 to F8; and the others: Announce, Hand over, the stops.
+    /// Each has its `sid` (ID) and its cells on In-game's grid (`col`, `row`, `across`, `down`), as Shortcuts has them (#351).
     Q_PROPERTY(KeyedModel *pads READ pads CONSTANT)
+    Q_PROPERTY(KeyedModel *buttons READ buttons CONSTANT)
+    Q_PROPERTY(int gridRows READ gridRows NOTIFY changed)
     Q_PROPERTY(KeyedModel *events READ events CONSTANT)
     Q_PROPERTY(KeyedModel *lineup READ lineup CONSTANT)
     Q_PROPERTY(int slotCount READ slotCount NOTIFY changed)
@@ -80,8 +85,12 @@ public:
     bool up() const { return m_up; }
     bool wasUp() const { return m_wasUp; }
     KeyedModel *pads() { return &m_pads; }
+    KeyedModel *buttons() { return &m_buttons; }
+    int gridRows() const { return Shortcuts::rows(shortcutList()); }
     KeyedModel *events() { return &m_events; }
     KeyedModel *lineup() { return &m_lineup; }
+    /// The shortcut that shows this lane; empty for none.
+    QVariantMap padOf(const QString &addr) const;
     int slotCount() const { return m_pads.count(); }
     QVariantMap now() const { return m_now; }
     QVariantMap score() const { return m_score; }
@@ -148,6 +157,15 @@ public:
     QStringList padOrder() const { return m_padOrder; }
     QStringList useOrder() const { return m_useOrder; }
     QStringList hiddenPads() const { return m_hiddenPads; }
+    /// In-game's shortcuts (#351): this client's alone. None given: one for each lane, as it comes.
+    void setShortcuts(const Shortcuts::List &list);
+    Shortcuts::List shortcutList() const;
+    /// The lanes that a shortcut would be made for, in their order for use.
+    QStringList shownLanes() const;
+    /// A shortcut plays this lane.
+    bool hasShortcut(const QString &addr) const;
+    /// How an automation is called, by its number.
+    void setAutomations(std::function<QString(int)> name) { m_automations = std::move(name); }
     /// The buses (channels) shown, of those the server has (#314): this client's alone. None: all of them.
     void setBuses(const QList<int> &shown);
     /// One that has lanes is always shown.
@@ -170,6 +188,11 @@ public:
 
     // ---- presses ----
     Q_INVOKABLE void tapPad(const QString &addr);
+    /// A press of a shortcut: all it does, at the same moment. When the lane it shows plays, the press stops what it plays instead,
+    /// and starts nothing.
+    Q_INVOKABLE void press(const QString &id);
+    /// It goes down or up: true when that is what it does (Announce while held, or with a microphone), and `press` is then for the rest.
+    Q_INVOKABLE bool hold(const QString &id, bool down);
     QVariantMap asking() const { return m_asking; }
     /// A press of this lane asks who scored first: it is a team's goal lane, players of the team have songs, and OVR does not tell. A
     /// second press meanwhile plays the team's song at once. False: the press is as any other.
@@ -324,7 +347,9 @@ private:
     qint64 gameStart() const;
     QSet<QString> luMarks();
     void luMark(const QString &key, bool read);
+    QString automationName(const QString &id) const;
     void buildPads();
+    void tapLane(const QString &addr, const QString &key);
     void buildSheet();
     void buildNow();
     void buildScore();
@@ -340,7 +365,10 @@ private:
     QStringList m_padOrder, m_hiddenPads, m_useOrder;
     QList<int> m_buses;
     QSettings m_store;
-    KeyedModel m_pads, m_events, m_lineup;
+    KeyedModel m_pads, m_buttons, m_events, m_lineup;
+    Shortcuts::List m_shortcuts;
+    std::function<QString(int)> m_automations;
+    QString m_held; // the shortcut whose Announce is held
 
     // from the server
     QJsonObject m_channels;

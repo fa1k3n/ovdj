@@ -95,6 +95,7 @@ void OvcpGameTypes::applyClient(const QJsonObject &client) {
         buses << v.toInt();
     m_game->setBuses(buses);
     m_draft.clear();
+    emit draftChanged();
     placeAgain();
 }
 
@@ -144,83 +145,232 @@ QJsonObject OvcpGameTypes::deckPart() const {
     return d;
 }
 
-// ---------- In-game's blocks ----------
+// ---------- In-game's shortcuts ----------
 
-QStringList OvcpGameTypes::shownPads() const {
-    QStringList pads;
-    for (const OvcpGame::LaneAt &l : m_game->shortcuts())
-        if (!m_game->hiddenPads().contains(l.addr))
-            pads << l.addr;
-    return pads;
-}
-
-void OvcpGameTypes::placeAgain() {
-    const QStringList pads = shownPads(), ids = Arrange::ids(pads);
-    const Arrange::Blocks was = arranging() ? m_draft : m_placed;
-    if (arranging()) {
-        m_draft = Arrange::fit(m_draft, ids);
-        if (m_draft.isEmpty())
-            m_draft = Arrange::standard(pads);
-    }
-    m_placed = Arrange::fit(Arrange::read(m_own.value("ingame").toObject()), ids);
-    if (was != (arranging() ? m_draft : m_placed))
-        emit arrangedChanged();
-}
-
-QVariantMap OvcpGameTypes::arranged() const {
-    QVariantMap out;
-    const Arrange::Blocks &b = arranging() ? m_draft : m_placed;
-    for (auto it = b.begin(); it != b.end(); ++it)
-        out[it.key()] = QVariantMap{{"x", it->x()}, {"y", it->y()}, {"w", it->width()}, {"h", it->height()}};
+QStringList OvcpGameTypes::known() const {
+    QStringList out;
+    for (const QJsonValue &v : m_own.value("pads").toArray())
+        out << v.toObject().value("lane").toString();
     return out;
 }
 
-void OvcpGameTypes::arrange() {
-    if (arranging() || !m_game->up())
-        return;
+Shortcuts::List OvcpGameTypes::kept() const {
+    if (!m_own.contains("shortcuts")) {
+        QMap<QString, QRect> before; // the free places of #123
+        const QJsonObject o = m_own.value("ingame").toObject();
+        for (auto it = o.begin(); it != o.end(); ++it)
+            if (const QJsonArray a = it->toArray(); a.size() == 4)
+                before[it.key()] = {a[0].toInt(), a[1].toInt(), a[2].toInt(), a[3].toInt()};
+        return Shortcuts::fromBefore(before, m_game->shownLanes());
+    }
+    Shortcuts::List l = Shortcuts::read(m_own.value("shortcuts").toArray());
+    QStringList gone;
+    for (const Shortcuts::Shortcut &s : l)
+        for (const Shortcuts::Action &a : s.actions)
+            if (a.kind == "play" && m_game->lane(a.arg).isEmpty())
+                gone << a.arg;
+    l = Shortcuts::without(l, gone);
+    // a lane made since then gets one, as long as there is room
+    const QStringList were = known();
+    for (const OvcpGame::LaneAt &x : m_game->shortcuts()) {
+        if (were.contains(x.addr) || std::any_of(l.begin(), l.end(), [&](const auto &s) { return s.id == x.addr || s.lane() == x.addr; }))
+            continue;
+        Shortcuts::Shortcut s;
+        s.id = x.addr;
+        s.actions = {{"play", x.addr}};
+        if (const auto more = Shortcuts::added(l, s))
+            l = *more;
+    }
+    return l;
+}
+
+void OvcpGameTypes::keepShortcuts(const Shortcuts::List &list) {
+    m_own.remove("ingame");
+    if (Shortcuts::inOrder(list) == Shortcuts::inOrder(Shortcuts::standard(laneUse()))) {
+        // as it comes: every lane has one, also those made later
+        m_own.remove("shortcuts");
+        m_game->setPadView(m_game->padOrder(), {}, m_game->useOrder());
+    } else {
+        m_own["shortcuts"] = Shortcuts::write(Shortcuts::inOrder(list));
+        QStringList hidden; // for a version from before, and to know a lane made later
+        for (const OvcpGame::LaneAt &l : m_game->orderedLanes())
+            if (std::none_of(list.begin(), list.end(), [&](const auto &s) { return std::any_of(s.actions.begin(), s.actions.end(), [&](const auto &a) { return a.kind == "play" && a.arg == l.addr; }); }))
+                hidden << l.addr;
+        m_game->setPadView(m_game->padOrder(), hidden, m_game->useOrder());
+    }
+    m_own = clientPart();
+    keep();
     placeAgain();
-    const QStringList pads = shownPads();
-    m_draft = m_placed.isEmpty() ? Arrange::standard(pads) : m_placed;
-    emit arrangedChanged();
+    check();
+}
+
+QStringList OvcpGameTypes::laneUse() const {
+    QStringList out;
+    for (const OvcpGame::LaneAt &l : m_game->shortcuts())
+        out << l.addr;
+    return out;
+}
+
+void OvcpGameTypes::placeAgain() {
+    if (!m_game->up())
+        return;
+    m_game->setShortcuts(kept());
+    if (!editing())
+        return;
+    // music that starts meanwhile is a game that goes on: what was changed is kept, and In-game plays again
+    for (const QString &addr : playing())
+        if (!m_played.contains(addr)) {
+            editDone(true);
+            emit toast(tr("The music started: the shortcuts are locked again"));
+            return;
+        }
+    QStringList gone;
+    for (const Shortcuts::Shortcut &s : std::as_const(m_draft))
+        for (const Shortcuts::Action &a : s.actions)
+            if (a.kind == "play" && m_game->lane(a.arg).isEmpty())
+                gone << a.arg;
+    if (!gone.isEmpty())
+        m_draft = Shortcuts::without(m_draft, gone);
+    emit draftChanged();
+}
+
+QStringList OvcpGameTypes::playing() const {
+    QStringList out;
+    for (const OvcpGame::LaneAt &l : m_game->orderedLanes())
+        if (laneView(l.lane).st == "playing")
+            out << l.addr;
+    return out;
+}
+
+QVariantList OvcpGameTypes::blocks() const {
+    QVariantList out;
+    for (const Shortcuts::Shortcut &s : m_draft) {
+        const QJsonObject lane = m_game->lane(s.lane());
+        auto [icon, color] = lane.isEmpty() ? std::pair<QString, QString>(Shortcuts::iconOf(s.actions.value(0).kind), s.does("stopnow") ? "danger" : "acc") : lookOf(lane);
+        QVariantList actions;
+        for (const Shortcuts::Action &a : s.actions)
+            actions << QVariantMap{{"kind", a.kind}, {"arg", a.arg}};
+        QVariantMap sizes;
+        for (const char z : {'S', 'M', 'L'})
+            sizes[QString(QChar(z))] = z == s.size || Shortcuts::sized(m_draft, s.id, z).has_value();
+        const QRect at = s.cells();
+        out << QVariantMap{{"id", s.id}, {"own", s.name}, {"name", s.name.isEmpty() ? lane.value("name").toString() : s.name}, {"icon", s.icon.isEmpty() ? icon : s.icon},
+                           {"color", s.color.isEmpty() ? color : s.color}, {"size", QString(QChar(s.size))}, {"x", at.x()}, {"y", at.y()}, {"w", at.width()}, {"h", at.height()},
+                           {"sizes", sizes}, {"lane", s.lane()}, {"actions", actions}};
+    }
+    return out;
+}
+
+bool OvcpGameTypes::blockRoom() const { return Shortcuts::added(m_draft, {"new", {}, {}, {}, 'S', {}, {{"stop", {}}}}).has_value(); }
+
+void OvcpGameTypes::edit() {
+    if (editing() || !m_game->up())
+        return;
+    m_played = playing();
+    m_draft = m_game->shortcutList();
+    emit draftChanged();
+}
+
+void OvcpGameTypes::editDone(bool keepIt) {
+    if (!editing())
+        return;
+    const Shortcuts::List now = m_draft;
+    m_draft.clear();
+    if (keepIt && now != m_game->shortcutList())
+        keepShortcuts(now);
+    emit draftChanged();
+}
+
+void OvcpGameTypes::asItCame() {
+    if (!editing())
+        return;
+    m_draft = Shortcuts::standard(laneUse());
+    emit draftChanged();
 }
 
 void OvcpGameTypes::moveBlock(const QString &id, int x, int y) {
-    if (!arranging())
-        return;
-    m_draft = Arrange::moved(m_draft, id, {x, y});
-    emit arrangedChanged();
+    m_draft = Shortcuts::moved(m_draft, id, {x, y});
+    emit draftChanged();
 }
 
-void OvcpGameTypes::resizeBlock(const QString &id, int w, int h) {
-    if (!arranging())
-        return;
-    m_draft = Arrange::resized(m_draft, id, {w, h});
-    emit arrangedChanged();
+QRect OvcpGameTypes::blockMovedTo(const QString &id, int x, int y) const {
+    for (const Shortcuts::Shortcut &s : Shortcuts::moved(m_draft, id, {x, y}))
+        if (s.id == id)
+            return s.cells();
+    return {};
 }
 
-void OvcpGameTypes::arrangeStandard() {
-    if (!arranging())
-        return;
-    const QStringList pads = shownPads();
-    m_draft = Arrange::standard(pads);
-    emit arrangedChanged();
+void OvcpGameTypes::sizeBlock(const QString &id, const QString &size) {
+    if (const auto l = Shortcuts::sized(m_draft, id, size.isEmpty() ? 'S' : size[0].toLatin1()))
+        m_draft = *l;
+    emit draftChanged();
 }
 
-void OvcpGameTypes::arrangeDone(bool keepIt) {
-    if (!arranging())
-        return;
-    if (keepIt) {
-        const QStringList pads = shownPads();
-        if (m_draft == Arrange::standard(pads))
-            m_own.remove("ingame"); // by itself, which fits the window better than the grid
-        else
-            m_own["ingame"] = Arrange::write(m_draft);
-        keep();
+QString OvcpGameTypes::setBlock(const QString &id, const QVariantMap &is) {
+    if (!editing())
+        return tr("The shortcuts are locked");
+    Shortcuts::Shortcut s;
+    s.id = id.isEmpty() ? Shortcuts::freeId(m_draft) : id;
+    for (const QVariant &v : is.value("actions").toList())
+        s.actions << Shortcuts::Action{v.toMap().value("kind").toString(), v.toMap().value("arg").toString()};
+    if (s.actions.isEmpty())
+        return tr("Choose what it does");
+    // a name and a look that are the lane's own are not kept: they follow the lane
+    const QJsonObject lane = m_game->lane(s.lane());
+    const auto [icon, color] = lane.isEmpty() ? std::pair<QString, QString>(Shortcuts::iconOf(s.actions[0].kind), QString()) : lookOf(lane);
+    s.name = is.value("name").toString().trimmed();
+    if (s.name == lane.value("name").toString())
+        s.name.clear();
+    s.icon = is.value("icon").toString() == icon ? QString() : is.value("icon").toString();
+    s.color = is.value("color").toString() == color ? QString() : is.value("color").toString();
+    const QString size = is.value("size").toString();
+    s.size = size == "L" ? 'L' : size == "M" ? 'M' : 'S';
+    if (id.isEmpty()) {
+        const auto l = Shortcuts::added(m_draft, s);
+        if (!l)
+            return tr("There is no room: make another shortcut smaller first");
+        m_draft = *l;
+    } else {
+        if (!Shortcuts::mayDo(m_draft, id, s.actions))
+            return tr("There must always be a way to cut all sound at once, so Stop now stays here");
+        Shortcuts::List l = m_draft;
+        for (Shortcuts::Shortcut &was : l)
+            if (was.id == id) {
+                const char want = s.size;
+                s.at = was.at, s.size = was.size;
+                was = s;
+                s.size = want;
+            }
+        const auto sized = Shortcuts::sized(l, id, s.size);
+        if (!sized)
+            return tr("There is no room for that size");
+        m_draft = *sized;
     }
-    m_draft.clear();
-    placeAgain();
-    emit arrangedChanged();
-    check();
+    emit draftChanged();
+    return {};
+}
+
+void OvcpGameTypes::copyBlock(const QString &id) {
+    for (Shortcuts::Shortcut s : std::as_const(m_draft))
+        if (s.id == id) {
+            s.id = Shortcuts::freeId(m_draft);
+            auto l = Shortcuts::added(m_draft, s);
+            if (!l) {
+                s.size = 'S';
+                l = Shortcuts::added(m_draft, s);
+            }
+            if (l)
+                m_draft = *l;
+            else
+                emit toast(tr("There is no room: make another shortcut smaller first"));
+            break;
+        }
+    emit draftChanged();
+}
+
+void OvcpGameTypes::removeBlock(const QString &id) {
+    m_draft = Shortcuts::removed(m_draft, id);
+    emit draftChanged();
 }
 
 QJsonObject OvcpGameTypes::clientPart() const {
@@ -261,6 +411,8 @@ QString OvcpGameTypes::mark() const {
     // this app's own, only when there is any: a preset from before is not changed by that
     if (const QJsonObject placed = m_own.value("ingame").toObject(); !placed.isEmpty())
         all << QJsonObject{{"ingame", placed}};
+    if (const QJsonArray own = m_own.value("shortcuts").toArray(); !own.isEmpty())
+        all << QJsonObject{{"shortcuts", own}};
     if (const QStringList use = m_game->useOrder(); !use.isEmpty())
         all << QJsonObject{{"order", QJsonArray::fromStringList(use)}};
     if (const QJsonArray buses = m_own.value("buses").toArray(); !buses.isEmpty())
@@ -542,13 +694,23 @@ void OvcpGameTypes::send(const QString &cmd, const QString &what, std::function<
 }
 
 void OvcpGameTypes::setShow(const QString &addr, bool on) {
-    QStringList hidden = m_game->hiddenPads();
-    hidden.removeAll(addr);
-    if (!on)
-        hidden << addr;
-    m_game->setPadView(m_game->padOrder(), hidden, m_game->useOrder());
-    m_own = clientPart();
-    keep();
+    Shortcuts::List l = m_game->shortcutList();
+    if (on) {
+        Shortcuts::Shortcut s;
+        s.id = std::any_of(l.begin(), l.end(), [&](const auto &x) { return x.id == addr; }) ? Shortcuts::freeId(l) : addr;
+        s.actions = {{"play", addr}};
+        const auto more = Shortcuts::added(l, s);
+        if (!more) {
+            emit toast(tr("There is no room in In-game: make another shortcut smaller first"));
+            return;
+        }
+        l = *more;
+    } else {
+        for (const Shortcuts::Shortcut &s : m_game->shortcutList())
+            if (s.lane() == addr)
+                l = Shortcuts::removed(l, s.id);
+    }
+    keepShortcuts(l);
 }
 
 void OvcpGameTypes::movePad(const QString &addr, int by) {
@@ -612,6 +774,8 @@ void OvcpGameTypes::placeLane(const QString &addr, int ch, int at) {
             placed[as] = placed.take(addr);
             m_own["ingame"] = placed;
         }
+        if (m_own.contains("shortcuts"))
+            m_own["shortcuts"] = Shortcuts::write(Shortcuts::renamed(Shortcuts::read(m_own.value("shortcuts").toArray()), addr, as));
         put(as, of);
         emit moved(addr, as);
         emit placed(addr, old, as, at);

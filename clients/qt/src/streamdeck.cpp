@@ -127,7 +127,7 @@ Deck::State StreamDeck::state() const {
         st.titles.insert(t.clip, t.title);
     QStringList shown;
     for (const OvcpGame::LaneAt &l : m_game->shortcuts())
-        if (!m_game->hiddenPads().contains(l.addr))
+        if (m_game->hasShortcut(l.addr))
             shown << l.addr;
     st.shown = shown;
     st.position = [game = QPointer<OvcpGame>(m_game)](const QString &addr) { return game ? game->position(addr) : 0; };

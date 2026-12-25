@@ -40,7 +40,8 @@ static QString hhmm(qint64 ms) { return QDateTime::fromMSecsSinceEpoch(ms).toStr
 
 OvcpGame::OvcpGame(OvcpClient *client, QObject *parent)
     : QObject(parent), m_client(client), m_store(QSettings::IniFormat, QSettings::UserScope, "ovdj-desktop", "desktop"),
-      m_pads("key", {"addr", "name", "st", "label", "gone", "song", "title", "played", "icon", "color", "wide", "then", "thenIcon", "thenColor", "beat", "next"}),
+      m_pads("key", {"sid", "kind", "arg", "more", "col", "row", "across", "down", "addr", "name", "st", "label", "gone", "song", "title", "played", "icon", "color", "then", "thenIcon", "thenColor", "beat", "next"}),
+      m_buttons("key", {"sid", "kind", "arg", "more", "col", "row", "across", "down", "name", "icon", "color"}),
       m_events("key", {"eid", "clock", "type", "team", "who", "more", "tag", "change", "read", "next"}),
       m_lineup("key", {"kind", "label", "number", "name", "pos", "read", "next", "col"}) {
     m_duckPct = m_store.value("ingame/duck", 20).toInt();
@@ -168,16 +169,113 @@ void OvcpGame::act(const QString &cmd, const QString &what, const QString &key, 
 }
 
 void OvcpGame::tapPad(const QString &addr) {
-    const QVariantMap row = m_pads.byKey("pad:" + addr);
-    if (row.isEmpty())
+    if (lane(addr).isEmpty())
         return;
+    // the shortcut of this lane, with all it does
+    for (const Shortcuts::Shortcut &s : shortcutList())
+        if (s.lane() == addr)
+            return press(s.id);
+    tapLane(addr, "pad:" + addr);
+}
+
+void OvcpGame::tapLane(const QString &addr, const QString &key) {
     if (listening())
         return hearPad(addr);
     if (askScorer(addr))
         return;
     // by the lane, not by what the pad shows: one that only fades out yet starts its next song (#266)
-    act(padCommand(laneView(lane(addr)).st, addr), row.value("name").toString(), "pad:" + addr);
+    act(padCommand(laneView(lane(addr)).st, addr), lane(addr).value("name").toString(tr("Shortcut")), key);
 }
+
+static const Shortcuts::Shortcut *shortcut(const Shortcuts::List &l, const QString &id) {
+    const auto it = std::find_if(l.begin(), l.end(), [&](const Shortcuts::Shortcut &s) { return s.id == id; });
+    return it == l.end() ? nullptr : &*it;
+}
+
+void OvcpGame::press(const QString &id) {
+    const Shortcuts::List all = shortcutList();
+    const Shortcuts::Shortcut *s = shortcut(all, id);
+    if (!s)
+        return;
+    const QString first = s->lane();
+    if (!first.isEmpty() && listening())
+        return hearPad(first); // the arena hears nothing of it, whatever else it does
+    // the lane it shows plays: this press is a stop; or who scored is asked, and this is the answer
+    const bool stops = !first.isEmpty() && laneView(lane(first)).st == "playing";
+    const bool answers = !first.isEmpty() && m_asking.value("addr").toString() == first;
+    for (const Shortcuts::Action &a : s->actions) {
+        const QString key = "pad:" + id + (a.kind == "play" && a.arg == first ? QString() : "#" + a.kind + a.arg);
+        if (a.kind == "play") {
+            if (a.arg == first)
+                tapLane(a.arg, key);
+            else if (const QString st = laneView(lane(a.arg)).st; !answers && stops == (st == "playing"))
+                act(padCommand(st, a.arg), lane(a.arg).value("name").toString(tr("Shortcut")), key);
+        } else if (stops || answers) {
+            continue;
+        } else if (a.kind == "run") {
+            act("AUTOMATION RUN " + a.arg, s->name.isEmpty() ? tr("Automation") : s->name, key);
+        } else if (a.kind == "announce") {
+            if (m_held != id && !talkReady() && a.arg != "hold")
+                announcePress();
+        } else if (a.kind == "handover") {
+            handOver();
+        } else if (a.kind == "stop") {
+            stopMusic();
+        } else if (a.kind == "stopnow") {
+            stopNow();
+        }
+    }
+    m_held.clear();
+}
+
+bool OvcpGame::hold(const QString &id, bool down) {
+    if (!down) {
+        if (m_held != id)
+            return false;
+        // the press that comes with letting go is for the rest of what it does: `press` clears it
+        if (!talk(false))
+            duckHeld(false);
+        return true;
+    }
+    const Shortcuts::List all = shortcutList();
+    const Shortcuts::Shortcut *s = shortcut(all, id);
+    if (!s)
+        return false;
+    for (const Shortcuts::Action &a : s->actions) {
+        if (a.kind != "announce" || (!talkReady() && a.arg != "hold"))
+            continue;
+        if (!talk(true))
+            duckHeld(true);
+        m_held = id;
+        return true;
+    }
+    return false;
+}
+
+void OvcpGame::setShortcuts(const Shortcuts::List &list) {
+    if (list == m_shortcuts)
+        return;
+    m_shortcuts = list;
+    rebuild();
+}
+
+QStringList OvcpGame::shownLanes() const {
+    QStringList out;
+    for (const LaneAt &l : shortcuts())
+        if (!m_hiddenPads.contains(l.addr))
+            out << l.addr;
+    return out;
+}
+
+bool OvcpGame::hasShortcut(const QString &addr) const {
+    for (const Shortcuts::Shortcut &s : shortcutList())
+        for (const Shortcuts::Action &a : s.actions)
+            if (a.kind == "play" && a.arg == addr)
+                return true;
+    return false;
+}
+
+Shortcuts::List OvcpGame::shortcutList() const { return m_shortcuts.isEmpty() ? Shortcuts::standard(shownLanes()) : m_shortcuts; }
 
 // ---------- who scored? (#402) ----------
 
@@ -215,8 +313,8 @@ bool OvcpGame::askScorer(const QString &addr) {
     if (players.isEmpty())
         return false;
     std::sort(players.begin(), players.end(), [](const QVariant &a, const QVariant &b) { return a.toMap().value("number").toInt() < b.toMap().value("number").toInt(); });
-    const QVariantMap row = m_pads.byKey("pad:" + addr);
-    m_asking = {{"addr", addr}, {"name", lane(addr).value("name").toString()}, {"color", row.value("color")}, {"icon", row.value("icon")}, {"wait", AskMs}, {"players", players}};
+    const auto [icon, color] = lookOf(lane(addr));
+    m_asking = {{"addr", addr}, {"name", lane(addr).value("name").toString()}, {"color", color}, {"icon", icon}, {"wait", AskMs}, {"players", players}};
     m_askNumber = -1;
     m_askTimer.start(AskMs);
     emit askingChanged();
@@ -267,7 +365,7 @@ QString OvcpGame::playerName(const QString &side, int number) const {
 
 void OvcpGame::tapSlot(int n) {
     if (n >= 0 && n < m_pads.count())
-        tapPad(m_pads.get(n).value("addr").toString());
+        press(m_pads.get(n).value("sid").toString());
 }
 
 /// The marks of a button that acts on every channel or lane: one per command.
@@ -319,7 +417,7 @@ void OvcpGame::handOver() {
 }
 
 bool OvcpGame::canHandOver(const QString &addr) const {
-    return m_pads.byKey("pad:" + addr).value("st").toString() == "playing" && handOverOf(addr, m_channels).can;
+    return padOf(addr).value("st").toString() == "playing" && handOverOf(addr, m_channels).can;
 }
 
 void OvcpGame::handOverFrom(const QString &addr) {
@@ -353,10 +451,10 @@ void OvcpGame::space() {
         const QString addr = !top.isEmpty() ? top : m_spaceLane;
         return addr.isEmpty() ? void() : hearPad(addr);
     }
-    if (!top.isEmpty() && m_pads.byKey("pad:" + top).isEmpty())
+    if (!top.isEmpty() && padOf(top).isEmpty())
         return pauseResume(); // not a shortcut (a sound effect): it pauses
     const QString addr = !top.isEmpty() ? top : m_spaceLane;
-    if (addr.isEmpty() || m_pads.byKey("pad:" + addr).isEmpty())
+    if (addr.isEmpty() || padOf(addr).isEmpty())
         return;
     // a stop that goes to the next song leaves nothing playing: the next Space is for the same lane
     m_spaceLane = addr;
@@ -1366,9 +1464,20 @@ bool OvcpGame::showsBus(int ch) const {
     return m_buses.isEmpty() || m_buses.contains(ch) || !m_channels.value(QString::number(ch)).toObject().value("layers").toObject().isEmpty();
 }
 
+QVariantMap OvcpGame::padOf(const QString &addr) const {
+    for (int i = 0; i < m_pads.count(); ++i)
+        if (const QVariantMap row = m_pads.get(i); !addr.isEmpty() && row.value("addr").toString() == addr)
+            return row;
+    return {};
+}
+
+/// An automation's own name, else its script's, by its number.
+QString OvcpGame::automationName(const QString &id) const {
+    return m_automations ? m_automations(id.toInt()) : QString();
+}
+
 void OvcpGame::buildPads() {
     QVariantList pads;
-    int i = 0;
     const QList<LaneAt> all = shortcuts();
     // Space plays a cued song only when nothing sounds or is paused: that of the lane it stopped last
     const bool free = std::none_of(all.begin(), all.end(), [](const LaneAt &x) { return x.lane.value("foreground").isObject(); });
@@ -1377,27 +1486,70 @@ void OvcpGame::buildPads() {
         m_nd.remove("handover");
         emit undeliveredChanged();
     }
-    for (const LaneAt &x : all) {
-        if (m_hiddenPads.contains(x.addr))
+    QVariantList buttons;
+    const auto placed = [](QVariantMap row, const Shortcuts::Shortcut &is) {
+        const QRect at = is.cells();
+        row.insert({{"sid", is.id}, {"col", at.x()}, {"row", at.y()}, {"across", at.width()}, {"down", at.height()}});
+        return row;
+    };
+    for (const Shortcuts::Shortcut &is : shortcutList()) {
+        // what else it does than what it shows, as small signs
+        QVariantList more;
+        bool shows = false;
+        const QString first = is.lane();
+        for (const Shortcuts::Action &a : is.actions) {
+            if (!shows && (first.isEmpty() || (a.kind == "play" && a.arg == first))) {
+                shows = true;
+                continue;
+            }
+            const auto [icon, color] = a.kind == "play" ? lookOf(lane(a.arg)) : std::pair<QString, QString>(Shortcuts::iconOf(a.kind), "text");
+            more << QVariantMap{{"icon", icon}, {"color", color}};
+        }
+        if (first.isEmpty()) {
+            const Shortcuts::Action a = is.actions.value(0);
+            const QVariantMap row = placed({{"key", "pad:" + is.id}, {"kind", a.kind}, {"arg", a.arg}, {"name", is.name}, {"icon", is.icon}, {"color", is.color}, {"more", more}}, is);
+            if (a.kind != "run") {
+                buttons << row;
+                continue;
+            }
+            QVariantMap run = row;
+            const QVariantMap none{{"addr", ""}, {"st", "run"}, {"then", ""}, {"thenIcon", ""}, {"thenColor", ""}, {"beat", false}, {"next", false}, {"label", tr("Automation").toUpper()}, {"gone", false}, {"song", ""}, {"title", automationName(a.arg)}, {"played", false}};
+            run.insert(none);
+            if (is.name.isEmpty())
+                run["name"] = automationName(a.arg);
+            if (is.icon.isEmpty())
+                run["icon"] = Shortcuts::iconOf("run");
+            if (is.color.isEmpty())
+                run["color"] = "acc";
+            pads << run;
             continue;
+        }
+        const LaneAt x{first, lane(first)};
+        if (x.lane.isEmpty())
+            continue; // its lane is gone: the list is mended soon
         LaneView v = laneView(x.lane);
         if (v.st == "cued" && !v.gone && !(free && x.addr == m_spaceLane))
             v.label.clear(); // on every shortcut the word tells nothing (#238)
         const QString out = leaving(x.addr);
         const LaneView shown = out.isEmpty() ? v : LaneView{"playing", out, tr("Playing")};
-        const auto [icon, color] = lookOf(x.lane);
+        auto [icon, color] = lookOf(x.lane);
+        if (!is.icon.isEmpty())
+            icon = is.icon;
+        if (!is.color.isEmpty())
+            color = is.color;
         const HandOver over = handOverOf(x.addr, m_channels);
         // the lane the song that plays goes over to: made ready, not heard yet
         const bool next = now.can && now.to == x.addr && shown.st != "playing";
-        pads << QVariantMap{{"key", "pad:" + x.addr}, {"addr", x.addr}, {"name", x.lane.value("name").toString(tr("Pad"))}, {"st", shown.st},
+        pads << placed({{"key", "pad:" + is.id}, {"kind", "play"}, {"arg", first}, {"more", more}, {"addr", x.addr}, {"name", is.name.isEmpty() ? x.lane.value("name").toString(tr("Pad")) : is.name}, {"st", shown.st},
                             {"then", over.name}, {"thenIcon", over.icon}, {"thenColor", over.color}, {"beat", over.onBeat}, {"next", next}, {"label", (next && !shown.gone ? tr("Next") : shown.label).toUpper()}, {"gone", shown.gone}, {"song", shown.clip}, {"title", shown.clip.isEmpty() ? tr("Nothing cued") : titleOf(shown.clip)},
-                            {"played", shown.st == "cued" && played(x.lane, shown.clip)}, {"icon", icon}, {"color", color}, {"wide", i++ == 0}};
+                            {"played", shown.st == "cued" && played(x.lane, shown.clip)}, {"icon", icon}, {"color", color}}, is);
         // a pad marked "not delivered" whose tap would now send something else: its state changed, the mark goes
-        if (m_nd.contains("pad:" + x.addr) && m_nd["pad:" + x.addr].cmd != padCommand(v.st, x.addr)) {
-            m_nd.remove("pad:" + x.addr);
+        if (m_nd.contains("pad:" + is.id) && m_nd["pad:" + is.id].cmd != padCommand(v.st, x.addr)) {
+            m_nd.remove("pad:" + is.id);
             emit undeliveredChanged();
         }
     }
+    m_buttons.setRows(buttons);
     m_pads.setRows(pads);
 }
 

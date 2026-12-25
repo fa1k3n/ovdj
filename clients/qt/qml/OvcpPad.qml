@@ -5,6 +5,9 @@ import Ovdj.Core
 // A slot pad (DC-23): pictogram, state, cover, name and song; a tap plays it, or stops it while it plays (DC-24).
 OvcpPress {
     id: pad
+    required property string sid
+    required property string kind
+    required property var more
     required property string addr
     required property string name
     required property string st
@@ -20,14 +23,15 @@ OvcpPress {
     required property string thenColor
     required property bool beat
     required property bool next
-    objectName: "ovcp-pad-" + addr
-    key: "pad:" + addr
+    objectName: "ovcp-pad-" + sid
+    key: "pad:" + sid
     property string text: name
     readonly property bool playing: st === "playing"
     // tall enough for a large cover: the state then stands over the name, out of its way
     readonly property bool roomy: height >= 180
     readonly property bool small: (Window.window ? Window.window.height : 800) < 800
-    onTapped: OvcpGame.tapPad(addr)
+    onPressedChanged: OvcpGame.hold(sid, pressed)
+    onTapped: OvcpGame.press(sid)
 
     // the art runs out to the pad's edge and goes out softly under the words: to the left on a wide pad, else downwards
     readonly property bool across: width > height * 1.05
@@ -91,6 +95,17 @@ OvcpPress {
                 Rectangle { anchors.fill: parent; anchors.margins: -2; z: -1; radius: 9; color: parent.modelData.st === "p" ? OvcpLook.home : OvcpLook.panel }
             }
         }
+    }
+
+    // what else it does (#351)
+    Row {
+        objectName: "ovcp-pad-more-" + pad.sid
+        property int count: pad.more.length
+        visible: count > 0 && !inside.low
+        z: 9; anchors.right: parent.right; anchors.top: parent.top; anchors.margins: 8; spacing: 5
+        Repeater { model: pad.more
+            Rectangle { required property var modelData; width: 28; height: 28; radius: 7; color: Qt.alpha(OvcpLook.panel, .9)
+                OvcpIcon { anchors.centerIn: parent; name: parent.modelData.icon; size: 17; color: OvcpLook.tok(parent.modelData.color) } } }
     }
 
     // what is next on it is in the headphones (#90, #215): a sign, not a button

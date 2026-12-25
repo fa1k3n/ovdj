@@ -1042,57 +1042,87 @@ private slots:
         QCOMPARE(readFile(path).value("client").toObject().value("buses").toArray(), QJsonArray({1}));
     }
 
-    // DC-106: In-game's blocks are the preset's: they come with it, stay over a restart, and moving one is a change to save.
-    void inGameIsArranged() {
+    static QVariantMap block(const QVariantList &all, const QString &id) {
+        for (const QVariant &v : all)
+            if (v.toMap().value("id").toString() == id)
+                return v.toMap();
+        return {};
+    }
+
+    // DC-150, DC-151: the shortcuts are the game type's: they come with it, stay over a restart, and a change is one to save.
+    void theShortcutsAreEdited() {
         const QString path = writeFile("mine.json", R"({"format":"rinkdj-game-type","version":1,"name":"Mine","lanes":[{"lane":"1-20","name":"Break music"}]})");
         types->loadFile(path);
         QVERIFY(QTest::qWaitFor([&] { return types->preview().value("kind") == "preview"; }, 2000));
         types->confirm();
         QVERIFY(QTest::qWaitFor([&] { return types->preview().value("kind") == "done"; }, 2000));
         QTest::qWait(600); // settled
-        QVERIFY(types->arranged().isEmpty());
+        const Shortcuts::List came = game->shortcutList();
+        QVERIFY(Shortcuts::valid(came) && !types->dirty());
+
+        types->sizeBlock("stop", "M"); // not while it is locked
+        QCOMPARE(game->shortcutList(), came);
+        types->edit();
+        QVERIFY(types->editing());
+        types->sizeBlock("1-20", "L");
+        QCOMPARE(block(types->blocks(), "1-20").value("size").toString(), "L");
+        QCOMPARE(game->shortcutList(), came); // a draft: the keys and the deck have what was
+        types->editDone(false);               // Cancel
+        QVERIFY(!types->editing() && game->shortcutList() == came && !types->dirty());
+        types->edit();
+        types->editDone(true); // nothing changed
         QVERIFY(!types->dirty());
 
-        types->moveBlock("stop", 0, 0); // not while it is not being arranged
-        QVERIFY(types->arranged().isEmpty());
-        types->arrange();
-        QVERIFY(types->arranging());
-        const QVariantMap before = types->arranged();
-        QVERIFY(before.contains("1-60") && before.contains("stopnow") && before.contains("2-20"));
-        types->moveBlock("announce", before["stop"].toMap()["x"].toInt(), before["stop"].toMap()["y"].toInt());
-        types->arrangeDone(false); // Cancel
-        QVERIFY(!types->arranging() && types->arranged().isEmpty() && !types->dirty());
-
-        types->arrange();
-        types->arrangeDone(true); // nothing moved: as it looks by itself
-        QVERIFY(types->arranged().isEmpty() && !types->dirty());
-
-        types->arrange();
-        types->resizeBlock("1-20", 4, 5);
-        types->arrangeDone(true);
-        const QVariantMap mine = types->arranged();
-        QCOMPARE(mine["1-20"].toMap()["w"].toInt(), 4);
+        // one more, with two things to do; and Stop now stays
+        types->edit();
+        const QVariantMap play{{"kind", "play"}, {"arg", "1-60"}}, stop{{"kind", "stop"}, {"arg", ""}};
+        QCOMPARE(types->setBlock("", {{"name", "Both"}, {"icon", "horn"}, {"color", "#f0a050"}, {"size", "S"}, {"actions", QVariantList{play, stop}}}), QString());
+        QVERIFY(!types->setBlock("", {{"actions", QVariantList()}}).isEmpty());
+        QVERIFY(!types->setBlock("stopnow", {{"size", "S"}, {"actions", QVariantList{stop}}}).isEmpty());
+        QVERIFY(!types->mayRemoveBlock("stopnow"));
+        types->removeBlock("stopnow");
+        types->removeBlock("handover");
+        types->editDone(true);
         QVERIFY(types->dirty());
+        const Shortcuts::List mine = game->shortcutList();
+        QCOMPARE(mine.size(), came.size()); // one came, one went
+        QVERIFY(std::any_of(mine.begin(), mine.end(), [](const auto &s) { return s.name == "Both"; }));
+        QVERIFY(std::any_of(mine.begin(), mine.end(), [](const auto &s) { return s.id == "stopnow"; }));
         QSignalSpy saved(types, &OvcpGameTypes::savedTo);
         types->save();
         QVERIFY(saved.wait(2000));
         QVERIFY(!types->dirty());
-        QCOMPARE(readFile(path).value("client").toObject().value("ingame").toObject().value("1-20").toArray().at(2).toInt(), 4);
+        QCOMPARE(Shortcuts::read(readFile(path).value("client").toObject().value("shortcuts").toArray()), mine);
 
         delete types;
+        game->setShortcuts({});
         types = new OvcpGameTypes(client, game);
-        QCOMPARE(types->arranged(), mine);
-        // a shortcut hidden has no place, and its place is there again when it is shown
+        QCOMPARE(game->shortcutList(), mine);
+        // a lane without a shortcut is still a lane, and gets one again from the Set list
         types->setShow("1-20", false);
-        QVERIFY(!types->arranged().contains("1-20") && types->arranged().contains("1-60"));
+        QVERIFY(!game->hasShortcut("1-20") && game->hasShortcut("1-60"));
         types->setShow("1-20", true);
-        QCOMPARE(types->arranged(), mine);
-        // the standard layout again
-        types->arrange();
-        types->arrangeStandard();
-        types->arrangeDone(true);
-        QVERIFY(types->arranged().isEmpty());
+        QVERIFY(game->hasShortcut("1-20"));
+        types->edit();
+        types->asItCame();
+        types->editDone(true);
+        QCOMPARE(game->shortcutList(), came);
         QVERIFY(types->dirty());
+    }
+
+    // DC-150: the free sizes of #123 in a file from before come over to the nearest of S, M and L.
+    void aLayoutFromBeforeComesOver() {
+        const QString path = writeFile("before.json", R"({"format":"rinkdj-game-type","version":1,"name":"Before","lanes":[{"lane":"1-20","name":"Break music"}],
+            "client":{"ingame":{"1-20":[0,0,16,12],"announce":[24,0,8,12],"handover":[24,12,8,4],"stop":[24,16,8,4],"stopnow":[24,20,8,4]}}})");
+        types->loadFile(path);
+        QVERIFY(QTest::qWaitFor([&] { return types->preview().value("kind") == "preview"; }, 2000));
+        types->confirm();
+        QVERIFY(QTest::qWaitFor([&] { return types->preview().value("kind") == "done"; }, 2000));
+        QTest::qWait(600);
+        const Shortcuts::List l = game->shortcutList();
+        QVERIFY(Shortcuts::valid(l) && !types->dirty());
+        const auto is = std::find_if(l.begin(), l.end(), [](const auto &s) { return s.id == "1-20"; });
+        QVERIFY(is != l.end() && is->size == 'L' && is->at == QPoint(0, 0));
     }
 
     // SD-31: the deck's keys go with the preset; one without any leaves them as they are.

@@ -10,6 +10,10 @@ static const QStringList Built{"announce", "handover", "stop", "stopnow"};
 
 static QSize span(char size) { return size == 'L' ? QSize(2, 2) : size == 'M' ? QSize(2, 1) : QSize(1, 1); }
 
+QString iconOf(const QString &kind) {
+    return kind == "announce" ? "mic" : kind == "handover" ? "handover" : kind == "run" ? "automation" : kind == "stop" ? "stop" : kind == "stopnow" ? "cut" : "music";
+}
+
 QRect Shortcut::cells() const { return {at, span(size)}; }
 
 QString Shortcut::lane() const {
@@ -92,6 +96,11 @@ bool valid(const List &l) {
         now = now || s.does("stopnow");
     }
     return now;
+}
+
+List inOrder(List l) {
+    std::sort(l.begin(), l.end(), [](const Shortcut &a, const Shortcut &b) { return std::pair(a.at.y(), a.at.x()) < std::pair(b.at.y(), b.at.x()); });
+    return l;
 }
 
 List standard(const QStringList &lanes) {

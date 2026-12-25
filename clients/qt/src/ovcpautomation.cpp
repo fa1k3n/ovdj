@@ -241,6 +241,7 @@ QVariantList OvcpAutomation::instances() const {
         out << QVariantMap{{"id", i.value("id").toInt()},
                            {"title", title(i)},
                            {"on", i.value("on").toBool()},
+                           {"runs", i.value("runs").toBool()},
                            {"says", says},
                            {"error", i.value("error").toString()},
                            {"fired", fired.mid(11, 5)}};

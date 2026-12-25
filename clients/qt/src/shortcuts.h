@@ -42,8 +42,13 @@ struct Shortcut {
 };
 using List = QList<Shortcut>;
 
+/// The icon of what an action does ("run", "announce", …), when the shortcut has none of its own.
+QString iconOf(const QString &kind);
+
 /// As In-game comes: a shortcut for each lane, in this order, then Announce, Hand over, Stop music and Stop now.
 List standard(const QStringList &lanes);
+/// From the top left, line by line: how it is kept, so that the order they were made in is no change.
+List inOrder(List l);
 /// How many rows it needs: 3, or 4.
 int rows(const List &l);
 /// All inside the grid, none on another, no ID twice, and Stop now is there.

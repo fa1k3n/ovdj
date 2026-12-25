@@ -119,6 +119,12 @@ int main(int argc, char **argv) {
     OvcpAdmin admin(&ovcp);
     QObject::connect(&admin, &OvcpAdmin::refused, &ovcpViews, &OvcpViews::toast);
     OvcpAutomation automations(&ovcp);
+    ovcpGame.setAutomations([&automations](int id) {
+        for (const QVariant &v : automations.instances())
+            if (v.toMap().value("id").toInt() == id)
+                return v.toMap().value("title").toString();
+        return QString();
+    });
     QObject::connect(&automations, &OvcpAutomation::refused, &ovcpViews, &OvcpViews::toast);
     // the Spotify sign in through the OVCP server (SP-03): the browser's address goes to it
     QObject::connect(&ovcpViews, &OvcpViews::changed, &catcher, [&] { catcher.setActive(ovcpViews.spotify().value("state").toString() == "login"); });

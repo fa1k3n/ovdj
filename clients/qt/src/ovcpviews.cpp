@@ -184,7 +184,7 @@ void OvcpViews::build() {
                            {"shape", r.lane.value("shape").toString("smooth")},
                            {"then", then},
                            {"with", r.lane.value("with").toVariant().toStringList()},
-                           {"show", !m_game->hiddenPads().contains(r.addr)},
+                           {"show", m_game->hasShortcut(r.addr)},
                            {"preview", ears.value("from") == r.addr ? ears.value("clip").toString() : previewClip(r.lane)},
                            {"played", played},
                            {"total", songs.size()},

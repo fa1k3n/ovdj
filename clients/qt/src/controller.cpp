@@ -272,7 +272,7 @@ bool Controller::lit(const QString &fn) const {
         return m_game->headphones().value("lanes").toStringList().contains(addr);
     if (fn.endsWith(".then") && !fn.startsWith("pad:"))
         return m_game->canHandOver(addr);
-    return m_game->pads()->byKey("pad:" + addr).value("st").toString() == "playing";
+    return m_game->padOf(addr).value("st").toString() == "playing";
 }
 
 QVariantList Controller::rows() const {

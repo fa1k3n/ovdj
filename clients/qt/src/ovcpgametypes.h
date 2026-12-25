@@ -5,12 +5,12 @@
 //
 // A preset is a game type as the server reads it, plus "client": what is this app's alone, taken off before the
 // server gets it. {"pads": [{"lane": "1-60"}, {"lane": "1-25", "show": false}]} is the pads' order on the screen and
-// those left out of In-game and the Stream Deck; "ingame" is where In-game has its blocks (arrange.h), and "deck" what the
+// those without a shortcut; "shortcuts" are In-game's, once they were edited (shortcuts.h), and "deck" what the
 // Stream Deck's keys do ({"size": "8x4", "keys": {…}}, as Settings keeps it). Keys of it that this version does not know are kept.
 //
 // The presets are the .json files of a folder (Documents/OV DJ), which starts with the game types shipped.
 
-#include "arrange.h"
+#include "shortcuts.h"
 
 #include <QJsonObject>
 #include <QObject>
@@ -41,10 +41,13 @@ class OvcpGameTypes : public QObject {
     /// missing, mustStop, unsaved (the preset whose changes would be lost)}.
     Q_PROPERTY(QVariantMap preview READ preview NOTIFY previewChanged)
     Q_PROPERTY(bool busy READ busy NOTIFY previewChanged)
-    /// In-game as it was arranged (#123): {"1-60": {x, y, w, h}, …} in cells of a grid of Arrange::Cols by Rows; empty when it
-    /// looks as it does by itself. While it is being arranged: as it is dragged.
-    Q_PROPERTY(QVariantMap arranged READ arranged NOTIFY arrangedChanged)
-    Q_PROPERTY(bool arranging READ arranging NOTIFY arrangedChanged)
+    /// In-game's shortcuts are being edited (#351): `blocks` are then the draft, which nothing else uses until it is done.
+    /// {id, name, own (its own name), icon, color, size, x, y, w, h, sizes: {S, M, L: there is room}, lane, actions: [{kind, arg}]}.
+    Q_PROPERTY(bool editing READ editing NOTIFY draftChanged)
+    Q_PROPERTY(QVariantList blocks READ blocks NOTIFY draftChanged)
+    Q_PROPERTY(int blockRows READ blockRows NOTIFY draftChanged)
+    /// There is a cell for one more.
+    Q_PROPERTY(bool blockRoom READ blockRoom NOTIFY draftChanged)
 
 public:
     /// `dir`: where the shipped game types are (index.json and the files), a qrc path in the app.
@@ -60,8 +63,10 @@ public:
     QString nowText() const;
     QVariantMap preview() const { return m_preview; }
     bool busy() const { return m_busy; }
-    QVariantMap arranged() const;
-    bool arranging() const { return !m_draft.isEmpty(); }
+    bool editing() const { return !m_draft.isEmpty(); }
+    QVariantList blocks() const;
+    int blockRows() const { return Shortcuts::rows(m_draft); }
+    bool blockRoom() const;
     /// The Stream Deck's keys are part of a preset, as `settings` keeps them.
     void setDeck(Settings *settings);
 
@@ -110,21 +115,26 @@ public:
     /// A lane that starts with a press of this one, or no longer does.
     Q_INVOKABLE void setWith(const QString &addr, const QString &other, bool on);
 
-    // ---- In-game's blocks (#123) ----
-    Q_INVOKABLE void arrange();
+    // ---- In-game's shortcuts (#351) ----
+    Q_INVOKABLE void edit();
+    /// Ends it: keeps what was changed, until the game type is saved, or forgets it.
+    Q_INVOKABLE void editDone(bool keepIt);
+    /// As the game type came: a shortcut for each lane, and the four buttons.
+    Q_INVOKABLE void asItCame();
     Q_INVOKABLE void moveBlock(const QString &id, int x, int y);
     /// Where it would be if it were let go there.
-    Q_INVOKABLE QRect blockMovedTo(const QString &id, int x, int y) const { return Arrange::moved(m_draft, id, {x, y}).value(id); }
-    Q_INVOKABLE QRect blockResizedTo(const QString &id, int w, int h) const { return Arrange::resized(m_draft, id, {w, h}).value(id); }
-    Q_INVOKABLE void resizeBlock(const QString &id, int w, int h);
-    /// Everything where it is by itself.
-    Q_INVOKABLE void arrangeStandard();
-    /// Ends it: keeps what was dragged, until the preset is saved, or forgets it.
-    Q_INVOKABLE void arrangeDone(bool keepIt);
+    Q_INVOKABLE QRect blockMovedTo(const QString &id, int x, int y) const;
+    Q_INVOKABLE void sizeBlock(const QString &id, const QString &size);
+    /// `is`: {name, icon, color, size, actions}, as in `blocks`; an empty `id`: a new one. Empty: done, else why not.
+    Q_INVOKABLE QString setBlock(const QString &id, const QVariantMap &is);
+    Q_INVOKABLE void copyBlock(const QString &id);
+    /// The last one that cuts all sound stays: false.
+    Q_INVOKABLE bool mayRemoveBlock(const QString &id) const { return Shortcuts::mayRemove(m_draft, id); }
+    Q_INVOKABLE void removeBlock(const QString &id);
 
 signals:
     void changed();
-    void arrangedChanged();
+    void draftChanged();
     void presetsChanged();
     void previewChanged();
     void toast(const QString &text);
@@ -152,8 +162,12 @@ private:
     /// The deck's keys of a preset just loaded; one that has none leaves them as they are.
     void applyDeck(const QJsonObject &deck);
     QJsonObject deckPart() const;
-    /// The shortcuts shown, in their order, and whether there are sound effects.
-    QStringList shownPads() const;
+    /// The shortcuts as they are kept, for the lanes there are now.
+    Shortcuts::List kept() const;
+    QStringList known() const; // the lanes there were when they were kept
+    void keepShortcuts(const Shortcuts::List &list);
+    QStringList playing() const;
+    QStringList laneUse() const; // every lane, in the order for use
     QStringList laneOrder(int ch = 0) const; // of one group, or all
     void placeAgain();
     QJsonObject clientPart() const;
@@ -172,7 +186,8 @@ private:
     QString m_path, m_name, m_description;
     QJsonObject m_own; // "client" of the file, as loaded
     QString m_saved;   // mark() of the file
-    Arrange::Blocks m_placed, m_draft; // In-game's blocks, and while they are dragged
+    Shortcuts::List m_draft; // while they are edited
+    QStringList m_played;    // the lanes that played as that began
     Settings *m_deck = nullptr;
     bool m_dirty = false;
     QTimer m_settle;

@@ -134,8 +134,7 @@ Window {
     }
 
     Connections { target: OvcpViews; function onToast(text) { toast.show(text) } }
-    Connections { target: GameTypes; function onToast(text) { toast.show(text) }
-                  function onArrangedChanged() { if (GameTypes.arranging && win.view !== "in-game") win.go("in-game") } }
+    Connections { target: GameTypes; function onToast(text) { toast.show(text) } }
     Connections { target: Automations; function onAsked() { win.go("automation") } }
     Connections { target: Venues; function onToast(text) { toast.show(text) } }
     Connections { target: OvcpGame; enabled: win.view !== "in-game"; function onToast(text) { toast.show(text) } }
