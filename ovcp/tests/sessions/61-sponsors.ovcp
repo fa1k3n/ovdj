@@ -1,0 +1,50 @@
+# Requirements: RP-175, RP-176
+# A song can have a sponsor (#403): it is kept with the song, and what the arena heard of it is reported.
+setup standard
+media sfx/bakery 8000
+media goals/a 100000
+>> SUBSCRIBE STATE
+> SPONSOR sfx/bakery
+< 201 SPONSOR OK
+< {"sponsor":null}
+> SPONSOR sfx/bakery "The Ice Bakery"
+< 202 SPONSOR OK
+< 101 SPONSOR
+<~ {"clip":"sfx/bakery","sponsor":"The Ice Bakery"}
+> SPONSOR sfx/bakery
+< 201 SPONSOR OK
+< {"sponsor":"The Ice Bakery"}
+> SPONSOR sfx/nothing "The Ice Bakery"
+< 404 SPONSOR ERROR
+>> UNSUBSCRIBE
+>> MATCH SET HOMENAME "Norrvik" AWAYNAME "Hamnstad"
+@ +1000
+>> PLAY 1-60 sfx/bakery
+@ +8000
+@ +1000
+>> PLAY 1-60 goals/a
+@ +2000
+>> STOP 1-60
+> PLAYLOG SPONSORS
+< 201 PLAYLOG OK
+< [{"sponsor":"The Ice Bakery","plays":1,"heard":8000,"no_end":0}]
+> PLAYLOG EXPORT SPONSOR "The Ice Bakery" AS TEXT IN EN
+< 201 PLAYLOG OK
+<~ {"name":"sponsors-1970-01-01.txt","plays":1,"ok":true}
+> PLAYLOG EXPORT SPONSOR *
+< 201 PLAYLOG OK
+<~ {"name":"sponsors-1970-01-01.csv","plays":1}
+> PLAYLOG SPONSORS GAME 99
+< 404 PLAYLOG ERROR
+# It goes with a file that is renamed, and is there after a restart.
+rename sfx/bakery sfx/2027/bakery
+restart
+> SPONSOR sfx/2027/bakery
+< 201 SPONSOR OK
+< {"sponsor":"The Ice Bakery"}
+# Taken away: what was played for it is still in the report.
+> SPONSOR sfx/2027/bakery NONE
+< 202 SPONSOR OK
+> PLAYLOG SPONSORS FROM 1970-01-01 TO 1970-01-01
+< 201 PLAYLOG OK
+< [{"sponsor":"The Ice Bakery","plays":1,"heard":8000,"no_end":0}]

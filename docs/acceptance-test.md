@@ -1012,6 +1012,20 @@ Needs: the standard game, songs on **Home goal** and **Break music**, and no han
    intermission music takes over.
 9. Press each line and then **Remove**. → The list is as it was before.
 
+### A50. The sponsor report
+
+Covers: DC-139, DC-140, RP-175, RP-176
+Needs: A41, and two short jingles in **Media**.
+
+1. In **Media**, pick a jingle and write a name under **Sponsor**, for example `The Ice Bakery`. Give the other jingle another sponsor.
+2. Play the first jingle three times and the second once, one of them stopped halfway. Listen to one only in the headphones, if you have them.
+3. Open **Setup › Admin**. → Under **For the sponsors**: both, with 3 times and 1 time. The one in the headphones is not counted.
+4. Choose the first sponsor, press **Save a sponsor report…** and open the file. → Three lines with date, time, the teams, the title and
+   how long it was heard; under them the count and the time in all, and the check sum. Nothing of the other sponsor.
+5. Press **Save it as text to print…** and print the file, or save it as a PDF. → It is easy to read.
+6. Copy the check sum from the report into **Is the list untouched?** and press **Check**. → "The report with that check sum still holds."
+7. Take the sponsor away from the jingle in **Media**. → The report for today still has it.
+
 ## Part B. The desk with the Stream Deck
 
 You sit at the laptop with a Stream Deck beside you. Close every other program that uses the deck.
@@ -1929,6 +1943,7 @@ Write **OK**, **Fail** or **Skipped**, and a few words.
 | A46 | In Swedish and in English | laptop | |
 | A47 | The mixer | laptop; a second screen for step 6 | |
 | A48 | Automation | laptop; a game on OVR for step 8 | |
+| A50 | The sponsor report | laptop | |
 | B1 | Plug it in, pull it out | laptop, deck [HW] | |
 | B2 | Play from the deck | laptop, deck [HW] | |
 | B3 | The Announce key | laptop, deck [HW] | |

@@ -64,6 +64,7 @@ fn song(cmd: &Command) -> Option<&String> {
         | Command::Points { clip, .. }
         | Command::Checked(clip)
         | Command::Gain { clip, .. }
+        | Command::Sponsor { clip, .. }
         | Command::Levels { clip, .. }
         | Command::Cinf(clip)
         | Command::Waveform(clip, _)

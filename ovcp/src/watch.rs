@@ -166,18 +166,20 @@ impl Watch {
                     rename(&mut self.state["channels"], from, to);
                     rename(&mut self.state["points"], from, to);
                     rename(&mut self.state["gains"], from, to);
+                    rename(&mut self.state["sponsors"], from, to);
                     rename(&mut self.state["levels"], from, to);
                 }
             }
             return;
         }
-        if let Some(clip) = b["clip"].as_str().filter(|_| matches!(name, "POINTS" | "GAIN" | "LEVELS")) {
+        if let Some(clip) = b["clip"].as_str().filter(|_| matches!(name, "POINTS" | "GAIN" | "LEVELS" | "SPONSOR")) {
             let (of, v) = match name {
                 "GAIN" => ("gains", b["db"].clone()),
+                "SPONSOR" => ("sponsors", b["sponsor"].clone()),
                 "LEVELS" => ("levels", b["levels"].clone()),
                 _ => ("points", json!({"in": b["in"], "out": b["out"]})),
             };
-            let none = v == json!(0.0) || v == json!([]) || v == json!({"in": null, "out": null});
+            let none = v.is_null() || v == json!(0.0) || v == json!([]) || v == json!({"in": null, "out": null});
             put(&mut self.state[of], clip, (!none).then_some(v));
             return;
         }
@@ -307,7 +309,7 @@ impl Watch {
         }
         hub.plays().agrees(&hub.core, now)?;
         let is = whole(hub.core.info(None, now).expect("the state"));
-        for k in ["points", "gains", "levels", "master"] {
+        for k in ["points", "gains", "levels", "sponsors", "master"] {
             if self.state[k] != is[k] {
                 return Err(format!("{k}: a screen has {}, the server {}", self.state[k], is[k]));
             }
@@ -451,7 +453,7 @@ pub fn kept(hub: &Hub) -> Value {
             *l = p;
         }
     }
-    json!({"channels": is["channels"], "points": is["points"], "gains": is["gains"], "levels": is["levels"]})
+    json!({"channels": is["channels"], "points": is["points"], "gains": is["gains"], "levels": is["levels"], "sponsors": is["sponsors"]})
 }
 
 /// The settings a lane's JSON leaves out when they are off.

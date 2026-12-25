@@ -241,6 +241,9 @@ pub struct State {
     /// Each song's own level, dB (`GAIN`, #92): the songs' own, as the media are; not in sessions.
     #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
     pub gains: BTreeMap<String, f64>,
+    /// The sponsors of the songs (`SPONSOR`, #403); with the songs too.
+    #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
+    pub sponsors: BTreeMap<String, String>,
     /// The points between which its level moves (`LEVELS`, #133); with the songs too.
     #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
     pub levels: BTreeMap<String, Anchors>,
@@ -1048,6 +1051,7 @@ mod tests {
             ovr: None,
             points: BTreeMap::new(),
             gains: BTreeMap::new(),
+            sponsors: BTreeMap::new(),
             levels: BTreeMap::new(),
             check: BTreeSet::new(),
             uncovered: BTreeSet::new(),

@@ -124,6 +124,8 @@ public:
     QJsonObject points() const { return m_points; }
     /// Each song's own level (#92), dB, by clip; a song not here is at 0 dB.
     QJsonObject gains() const { return m_gains; }
+    /// The songs' sponsors (#403), by clip.
+    QJsonObject sponsors() const { return m_sponsors; }
     /// The points between which a song's level moves (#133), on top of that, by clip: [[ms, dB], …].
     QJsonObject levels() const { return m_levels; }
     /// A lane of the server: "ch-layer" and the lane as SUBSCRIBE gives it.
@@ -374,6 +376,7 @@ private:
     QString musicChannel() const;
     QJsonObject m_points;
     QJsonObject m_gains;
+    QJsonObject m_sponsors;
     QJsonObject m_levels;
     QJsonObject m_reading;  // {"read": n, "of": n} while the server reads the music folder
     QJsonObject m_measured; // {"measured": n, "of": n}, or nothing when the server measures nothing

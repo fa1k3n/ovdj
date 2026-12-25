@@ -524,6 +524,11 @@ pub enum Command {
     },
     /// `POINTS clip CHECKED` (#179): the DJ says a song marked "check the points" is right as it is.
     Checked(String),
+    /// `SPONSOR clip ["name"|NONE]` (#403): whose song it is, for the sponsor report; read, set or taken away.
+    Sponsor {
+        clip: String,
+        name: Option<Option<String>>,
+    },
     /// `CUE lane n`: the n-th song of the lane's plan is the next one played. The plan keeps its order.
     Cue {
         addr: Addr,
@@ -750,6 +755,7 @@ impl Command {
             Command::Start { ms, .. } => ms.is_none(),
             Command::EndPoint { ms, .. } => ms.is_none(),
             Command::Points { start, end, .. } => start.is_none() && end.is_none(),
+            Command::Sponsor { name, .. } => name.is_none(),
             _ => false,
         }
     }
@@ -778,6 +784,7 @@ impl Command {
                 Command::Start { ms, .. } => ms.is_none(),
                 Command::EndPoint { ms, .. } => ms.is_none(),
                 Command::Points { start, end, .. } => start.is_none() && end.is_none(),
+                Command::Sponsor { name, .. } => name.is_none(),
                 Command::Lane(op) => matches!(op, LaneOp::List(_)),
                 Command::Session(op) => matches!(op, SessionOp::Info | SessionOp::List),
                 Command::Venue(op) => matches!(op, VenueOp::List),
@@ -1409,6 +1416,17 @@ fn command(name: &str, p: &[String]) -> Result<Command, Refusal> {
             });
             Command::Gain { clip, db: db.transpose()? }
         }
+        "SPONSOR" => {
+            let clip = p.first().ok_or(Refusal::Missing)?.clone();
+            none_after(2)?;
+            let name = match p.get(1).map(|n| n.trim()) {
+                None => None,
+                Some(n) if n.eq_ignore_ascii_case("NONE") => Some(None),
+                Some(n) if sponsor(n) => Some(Some(n.to_string())),
+                Some(_) => return Err(Refusal::Bad),
+            };
+            Command::Sponsor { clip, name }
+        }
         "LEVELS" => {
             let clip = p.first().ok_or(Refusal::Missing)?.clone();
             let points = match &p[1..] {
@@ -1674,6 +1692,11 @@ fn streaming_op(p: &[String]) -> Result<StreamingOp, Refusal> {
 }
 
 /// `PLAYLOG`, `PLAYLOG GAMES`, `PLAYLOG VERIFY [hash]`, `PLAYLOG EXPORT [GAME n] [FROM date] [TO date] [AS CSV|JSON|TEXT]`.
+/// A sponsor's name: one line of 1 to 60 characters. `*` is all of them.
+pub fn sponsor(name: &str) -> bool {
+    !name.trim().is_empty() && name != "*" && name.chars().count() <= 60 && !name.chars().any(char::is_control)
+}
+
 fn playlog_op(p: &[String]) -> Result<PlayLogOp, Refusal> {
     let word = |i: usize| p.get(i).map(|w| w.to_ascii_uppercase());
     Ok(match (word(0).as_deref(), p.len()) {
@@ -1681,16 +1704,23 @@ fn playlog_op(p: &[String]) -> Result<PlayLogOp, Refusal> {
         (Some("GAMES"), 1) => PlayLogOp::Games,
         (Some("VERIFY"), 1) => PlayLogOp::Verify(None),
         (Some("VERIFY"), 2) if p[1].len() == 64 && p[1].bytes().all(|b| b.is_ascii_hexdigit()) => PlayLogOp::Verify(Some(p[1].clone())),
-        (Some("EXPORT"), _) => {
-            let mut w = Wanted { game: None, from: None, to: None, form: Form::Csv };
+        (Some(op @ ("EXPORT" | "SPONSORS")), _) => {
+            let mut w = Wanted { game: None, from: None, to: None, form: Form::Csv, sponsor: None, english: false };
             let mut i = 1;
             while let Some(k) = word(i) {
-                let v = p.get(i + 1).ok_or(if matches!(k.as_str(), "GAME" | "FROM" | "TO" | "AS") { Refusal::Missing } else { Refusal::Bad })?;
+                let v = p.get(i + 1).ok_or(if matches!(k.as_str(), "GAME" | "FROM" | "TO" | "AS" | "SPONSOR" | "IN") {
+                    Refusal::Missing
+                } else {
+                    Refusal::Bad
+                })?;
                 match k.as_str() {
                     "GAME" => w.game = Some(num(v)?),
                     "FROM" if is_date(v) => w.from = Some(v.clone()),
                     "TO" if is_date(v) => w.to = Some(v.clone()),
-                    "AS" => {
+                    "SPONSOR" if op == "EXPORT" && (v == "*" || sponsor(v)) => w.sponsor = Some(v.trim().to_string()),
+                    "IN" if op == "EXPORT" && v.eq_ignore_ascii_case("EN") => w.english = true,
+                    "IN" if op == "EXPORT" && v.eq_ignore_ascii_case("SV") => w.english = false,
+                    "AS" if op == "EXPORT" => {
                         w.form = match v.to_ascii_uppercase().as_str() {
                             "CSV" => Form::Csv,
                             "JSON" => Form::Json,
@@ -1702,7 +1732,7 @@ fn playlog_op(p: &[String]) -> Result<PlayLogOp, Refusal> {
                 }
                 i += 2;
             }
-            PlayLogOp::Export(w)
+            if op == "EXPORT" { PlayLogOp::Export(w) } else { PlayLogOp::Sponsors(w) }
         }
         _ => return Err(Refusal::Bad),
     })
@@ -2405,7 +2435,19 @@ mod tests {
         };
         let w = export("PLAYLOG EXPORT GAME 7 FROM 2026-12-01 TO 2026-12-24 AS text").unwrap();
         assert_eq!((w.game, w.from.as_deref(), w.to.as_deref(), w.form), (Some(7), Some("2026-12-01"), Some("2026-12-24"), Form::Text));
-        for bad in ["STIM 1", "FROM yesterday", "AS PDF", "ALL"] {
+        let w = export("PLAYLOG EXPORT SPONSOR \"The Ice Bakery\" IN en").unwrap();
+        assert_eq!((w.sponsor.as_deref(), w.english), (Some("The Ice Bakery"), true));
+        assert_eq!(export("PLAYLOG EXPORT SPONSOR *").unwrap().sponsor.as_deref(), Some("*"));
+        assert!(matches!(parse("PLAYLOG SPONSORS GAME 7").cmd, Ok(Command::PlayLog(PlayLogOp::Sponsors(Wanted { game: Some(7), .. })))));
+        assert_eq!(parse("PLAYLOG SPONSORS AS CSV").cmd, Err(Refusal::Bad));
+        let of = |name| Ok(Command::Sponsor { clip: "sfx/a".into(), name });
+        assert_eq!(parse("SPONSOR sfx/a").cmd, of(None));
+        assert_eq!(parse("SPONSOR sfx/a none").cmd, of(Some(None)));
+        assert_eq!(parse("SPONSOR sfx/a \" The Ice Bakery \"").cmd, of(Some(Some("The Ice Bakery".into()))));
+        for bad in ["SPONSOR sfx/a \"\"", "SPONSOR sfx/a *", &format!("SPONSOR sfx/a {}", "x".repeat(61))] {
+            assert_eq!(parse(bad).cmd, Err(Refusal::Bad), "{bad}");
+        }
+        for bad in ["STIM 1", "FROM yesterday", "AS PDF", "ALL", "IN fi", "SPONSOR \"\""] {
             assert_eq!(export(&format!("PLAYLOG EXPORT {bad}")), Err(Refusal::Bad), "{bad}");
         }
         assert_eq!(export("PLAYLOG EXPORT GAME"), Err(Refusal::Missing));

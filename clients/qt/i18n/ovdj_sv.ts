@@ -60,12 +60,36 @@
         <translation>Spara som låtlista…</translation>
     </message>
     <message>
+        <source>For the sponsors</source>
+        <translation>Till sponsorerna</translation>
+    </message>
+    <message>
+        <source>Nothing was played for a sponsor then. A song gets its sponsor in Media, and counts from then on.</source>
+        <translation>Inget spelades för en sponsor då. En låt får sin sponsor i Media, och räknas från och med då.</translation>
+    </message>
+    <message>
+        <source>All sponsors</source>
+        <translation>Alla sponsorer</translation>
+    </message>
+    <message>
+        <source>Save a sponsor report…</source>
+        <translation>Spara en sponsorrapport…</translation>
+    </message>
+    <message>
+        <source>Save it as text to print…</source>
+        <translation>Spara den som text att skriva ut…</translation>
+    </message>
+    <message>
         <source>%1 to %2</source>
         <translation>%1 till %2</translation>
     </message>
     <message>
         <source>Save the songs that were played</source>
         <translation>Spara låtarna som har spelats</translation>
+    </message>
+    <message>
+        <source>Save the sponsor report</source>
+        <translation>Spara sponsorrapporten</translation>
     </message>
     <message>
         <source>Text (*.txt)</source>
@@ -1335,6 +1359,22 @@
         <translation>Sparade %1: %2</translation>
     </message>
     <message>
+        <source>1 time</source>
+        <translation>1 gång</translation>
+    </message>
+    <message>
+        <source>%1 times</source>
+        <translation>%1 gånger</translation>
+    </message>
+    <message>
+        <source>Sponsor report</source>
+        <translation>Sponsorrapport</translation>
+    </message>
+    <message>
+        <source>Nothing was played for a sponsor then. Nothing is saved.</source>
+        <translation>Inget spelades för en sponsor då. Inget sparades.</translation>
+    </message>
+    <message>
         <source>That is not a check sum: it is the 64 letters and digits at the end of a report.</source>
         <translation>Det är ingen kontrollsumma: den är de 64 bokstäverna och siffrorna i slutet av en rapport.</translation>
     </message>
@@ -2157,6 +2197,10 @@
     <message>
         <source>A level is written as +3 or −2.5</source>
         <translation>En nivå skrivs som +3 eller −2.5</translation>
+    </message>
+    <message>
+        <source>Sponsor</source>
+        <translation>Sponsor</translation>
     </message>
     <message>
         <source>Planned at home with a version of another length, so its points and level were left out. Set In and Out here, or leave it to play whole.</source>
@@ -3579,6 +3623,10 @@
     <message>
         <source>Level</source>
         <translation>Nivå</translation>
+    </message>
+    <message>
+        <source>Sponsor</source>
+        <translation>Sponsor</translation>
     </message>
     <message>
         <source>Next</source>
