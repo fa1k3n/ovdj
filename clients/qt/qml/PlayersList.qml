@@ -48,7 +48,7 @@ Column {
         function ask(n) { who = n; open() }
         parent: Overlay.overlay
         anchors.centerIn: parent
-        width: Math.min(620, parent.width - 80); height: Math.min(620, parent.height - 80)
+        width: parent ? Math.min(620, parent.width - 80) : 620; height: parent ? Math.min(620, parent.height - 80) : 620
         padding: 18; modal: true; focus: true
         background: Rectangle { radius: 12; color: OvcpLook.menu; border.width: 1; border.color: OvcpLook.line }
         contentItem: Item {

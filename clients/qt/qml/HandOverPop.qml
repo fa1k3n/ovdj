@@ -17,10 +17,11 @@ Popup {
         open()
     }
     onLaneChanged: if (!lane || !lane.then.to) close() // removed, here or by another screen
-    x: Math.max(4, Math.min(px, parent.width - width - 4)); y: Math.max(4, Math.min(py, parent.height - height - 4))
+    // no parent yet, or no more: its page is built in the background, and may go before it is done (#416)
+    x: parent ? Math.max(4, Math.min(px, parent.width - width - 4)) : 0; y: parent ? Math.max(4, Math.min(py, parent.height - height - 4)) : 0
     width: 510; padding: 16; focus: true // Esc closes it, and the music plays on
     background: Rectangle { radius: 12; color: OvcpLook.menu; border.width: 1; border.color: OvcpLook.line }
-    onClosed: parent.forceActiveFocus()
+    onClosed: if (parent) parent.forceActiveFocus()
     contentItem: Column {
         spacing: 14
         HandOverSetup { width: parent.width; addr: pop.addr; named: "hand"; brief: true }
