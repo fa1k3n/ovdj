@@ -142,6 +142,8 @@ pub struct Page {
     pub period: Option<u32>,
     pub clock: Option<String>,
     pub final_: bool,
+    /// When it begins, `2026-12-20 10:05` (the site's local time).
+    pub start: Option<String>,
     /// `Last update: …` as written (the site's local time).
     pub updated: Option<String>,
     /// Oldest first.
@@ -395,6 +397,10 @@ pub fn parse_events(html: &str) -> Option<Page> {
 
     page.updated = texts.iter().find_map(|t| t.strip_prefix("Last update:")).map(|s| s.trim().to_string());
     page.updated.as_ref()?;
+
+    // `<h3>2026-12-20 10:05</h3>`, over the box; an event's own time has seconds
+    let shape = |s: &str| s.bytes().map(|b| if b.is_ascii_digit() { '0' } else { b as char }).collect::<String>();
+    page.start = texts.iter().map(|t| t.trim()).find(|t| shape(t) == "0000-00-00 00:00").map(String::from);
 
     // The box between the teams' numbers: `0 - 2`, `(0-2)`, `1st period` or `Final Score`, and the clock.
     if let Some(i) = toks.iter().position(|t| matches!(t, Tok::Open { name, attrs, .. } if name == "td" && attrs.contains("tdInfoArea"))) {

@@ -519,7 +519,7 @@ fn answer(r: Result<Value, String>) -> CallToolResult {
 #[tool_router]
 impl Tools {
     #[tool(
-        description = "The show as it is now: each bus with its lanes, how each lane plays, how many songs it has and whether it plays. Start here: the other tools take the lane addresses and bus numbers it gives.",
+        description = "The show as it is now: each bus with its lanes, how each lane plays, how many songs it has and whether it plays; and the alerts the scripts show now, if any. Start here: the other tools take the lane addresses and bus numbers it gives.",
         annotations(title = "Show the buses and lanes", read_only_hint = true, open_world_hint = false)
     )]
     async fn show_info(&self, Extension(p): Extension<Parts>) -> CallToolResult {
@@ -655,7 +655,11 @@ impl Tools {
             let name = ch.get("name").and_then(Value::as_str).map_or_else(|| format!("Bus {n}"), String::from);
             buses.push(json!({"bus": n.parse::<u32>().ok(), "name": name, "lanes": lanes}));
         }
-        Ok(json!({"buses": buses}))
+        let mut out = json!({"buses": buses});
+        if let Some(a) = show.get("alerts") {
+            out["alerts"] = a.clone();
+        }
+        Ok(out)
     }
 
     async fn songs(&self, p: &Parts, a: LaneArg) -> Result<Value, String> {

@@ -139,6 +139,7 @@ struct Waiting {
 /// The game as the scripts last heard of it.
 #[derive(Default)]
 struct Seen {
+    running: Option<bool>,
     period: u32,
     /// The period is over.
     ended: bool,
@@ -269,6 +270,8 @@ pub struct Hub {
     new_scripts: bool,
     /// The instances as the screens last heard.
     told_automation: Value,
+    /// The alerts told, with when they go.
+    told_alerts: BTreeMap<String, (u64, Value)>,
     /// The port where sound goes to and from the desks (`/sound`, #90), when it does: HELLO tells it.
     pub sound_port: Option<u16>,
 }
@@ -318,6 +321,7 @@ impl Hub {
             touched: false,
             new_scripts: false,
             told_automation: json!([]),
+            told_alerts: BTreeMap::new(),
             sound_port: None,
         };
         h.base = state::fingerprint(&h.show());
@@ -589,6 +593,10 @@ impl Hub {
         // left out when there is none
         if !self.automation.is_empty() {
             state.insert("automation".into(), self.automation.json());
+        }
+        let alerts = self.automation.alerts(now);
+        if !alerts.is_empty() {
+            state.insert("alerts".into(), alerts.into_iter().map(|a| alert_as_of(a, now)).collect());
         }
         state
     }
@@ -1448,7 +1456,7 @@ impl Hub {
         let t = &self.game.time;
         let left = t.left(&self.game.format);
         let overtime = t.period > self.game.format.periods;
-        let mut now = Seen { period: t.period, ended: left == Some(0) || t.final_, clock: t.clock.clone(), ..Seen::default() };
+        let mut now = Seen { period: t.period, ended: left == Some(0) || t.final_, clock: t.clock.clone(), running: t.running, ..Seen::default() };
         let (last, score) = (t.final_, json!({"home": t.score.0, "away": t.score.1}));
         let mut news: Vec<(&'static str, Value)> = Vec::new();
         if let Some((goals, penalties)) = self.game.site() {
@@ -1486,8 +1494,8 @@ impl Hub {
         } else if now.period == was.period && now.ended && !was.ended && now.period > 0 {
             news.push(end(now.period));
         }
-        if now.clock != was.clock && now.clock.is_some() {
-            news.push(("clock", json!({"period": now.period, "overtime": overtime, "clock": now.clock, "left": left})));
+        if (now.clock != was.clock || now.running != was.running) && now.clock.is_some() {
+            news.push(("clock", json!({"period": now.period, "overtime": overtime, "clock": now.clock, "left": left, "running": now.running})));
         }
         if !another {
             now.goals = (now.goals.0.max(was.goals.0), now.goals.1.max(was.goals.1));
@@ -1525,9 +1533,23 @@ impl Hub {
         }
         let t = &self.game.time;
         let g = self.game.json();
+        // `2026-12-25T18:12:30.500+01:00`, the computer's own time
+        let clock = (self.clock)(self.at).text;
+        let part = |i: usize| clock.get(i..i + 2).and_then(|p| p.parse::<f64>().ok()).unwrap_or(0.0);
+        let wall = part(11) * 3600.0 + part(14) * 60.0 + clock.get(17..23).and_then(|p| p.parse::<f64>().ok()).unwrap_or(0.0);
+        let start = self.game.starts().and_then(|s| s.split_once(' ')).filter(|(day, _)| clock.starts_with(day)).map(|(_, time)| time);
+        let gone = t.clock.as_deref().map_or(0, crate::game::secs);
+        let penalties: Vec<Value> = t
+            .running_penalties()
+            .map(|p| {
+                let number = p.number.as_ref().and_then(|n| n.parse::<u32>().ok());
+                json!({"side": p.side, "number": number, "minutes": p.minutes, "ends": crate::game::secs(&p.end), "left": crate::game::secs(&p.end).saturating_sub(gone)})
+            })
+            .collect();
         json!({
+            "wall": wall, "start": start, "penalties": penalties, "intermission": self.game.format.intermission, "periods": self.game.format.periods,
             "lanes": lanes, "score": {"home": t.score.0, "away": t.score.1}, "period": t.period,
-            "overtime": t.period > self.game.format.periods, "clock": t.clock, "left": t.left(&self.game.format), "final": t.final_,
+            "overtime": t.period > self.game.format.periods, "clock": t.clock, "left": t.left(&self.game.format), "running": t.running, "final": t.final_,
             "home": g["home"]["name"], "away": g["away"]["name"],
         })
     }
@@ -1621,6 +1643,32 @@ impl Hub {
             let body = Map::from_iter([("instances".to_string(), now.clone())]);
             self.told_automation = now;
             self.broadcast(&Event { name: "AUTOMATION", topic: Topic::State, body }, true, out);
+        }
+    }
+
+    /// `ALERT` for each alert that is new or another than it was, and for each that is over (#414). A new one that asks for it is
+    /// heard as a chime in the headphones, and nowhere else.
+    fn tell_alerts(&mut self, out: &mut Out) {
+        let now = self.automation.alerts(self.at);
+        if now.is_empty() && self.told_alerts.is_empty() {
+            return;
+        }
+        let is: BTreeMap<String, (u64, Value)> = now.iter().map(|(id, ends, _, v)| (id.clone(), (*ends, v.clone()))).collect();
+        let was = std::mem::replace(&mut self.told_alerts, is.clone());
+        let over = was.keys().filter(|id| !is.contains_key(*id)).map(|id| json!({"id": id, "over": true}));
+        // the same moment said again some ms later is not news
+        let same = |id: &str, ends: u64, v: &Value| was.get(id).is_some_and(|(e, w)| w == v && e.abs_diff(ends) < 300);
+        let news: Vec<Value> =
+            over.chain(now.iter().filter(|(id, ends, _, v)| !same(id, *ends, v)).map(|a| alert_as_of(a.clone(), self.at))).collect();
+        let mut fx = Fx::default();
+        if self.core.channels.contains_key(&line::PFL) && now.iter().any(|(id, .., v)| !was.contains_key(id) && v["chime"] == true) {
+            fx.audio.push(Audio::Chime);
+        }
+        self.send(fx, out);
+        for v in news {
+            self.rev += 1;
+            let Value::Object(body) = v else { continue };
+            self.broadcast(&Event { name: "ALERT", topic: Topic::State, body }, true, out);
         }
     }
 
@@ -2144,6 +2192,12 @@ impl Hub {
         self.ask(|_| false, false, &mut out);
         let fx = self.core.tick(now);
         self.send(fx, &mut out);
+        // the clock by hand goes on (#414)
+        match self.game.run(now) {
+            crate::game::Ran::No => {}
+            crate::game::Ran::On => self.see_game(false),
+            crate::game::Ran::Over(e) => self.send(Fx { events: vec![e], ..Fx::default() }, &mut out),
+        }
         while let Some(w) = self.store.take_warning() {
             self.warn_into(msg!("save.failed", why = w), &mut out);
         }
@@ -2168,6 +2222,7 @@ impl Hub {
             }
         }
         self.automate(&mut out);
+        self.tell_alerts(&mut out);
         self.last_time = now;
         for m in self.replies.values_mut() {
             m.retain(|_, (_, at)| now.saturating_sub(*at) < REMEMBER_MS);
@@ -2196,6 +2251,14 @@ fn new_spotify_clip(cmd: &Command) -> Option<&str> {
         _ => return None,
     };
     is_spotify(clip).then_some(clip.as_str())
+}
+
+/// An alert for the screens: `left` in ms when it is counted down.
+fn alert_as_of((_, ends, counts, mut v): (String, u64, bool, Value), now: u64) -> Value {
+    if counts {
+        v["left"] = ends.saturating_sub(now).into();
+    }
+    v
 }
 
 fn reply_lines(name: &str, reply: Reply) -> Vec<String> {
@@ -2430,6 +2493,28 @@ mod tests {
     }
 
     /// Requirements: RP-128.
+    /// Requirements: RP-184.
+    #[test]
+    fn an_alert_chimes_in_the_headphones_alone() {
+        let (mut h, id) = hub();
+        let add = r#"AUTOMATION ADD intermission-ends PARAMS {"chime":true,"before":60,"length":60}"#;
+        let ends = |h: &mut Hub, now| {
+            let _ = h.line(id, "MATCH SET PERIOD 1 CLOCK 19:00", now);
+            let mut audio = h.line(id, "MATCH SET CLOCK 20:00", now).audio;
+            audio.extend(h.tick(now + 50).audio);
+            audio.extend(h.tick(now + 100).audio);
+            audio
+        };
+        assert!(lines(&h.line(id, add, 0))[0].starts_with("201"));
+        // no headphones: it is told, and not heard
+        assert!(ends(&mut h, 0).is_empty());
+        assert!(lines(&h.line(id, "INFO", 200))[1].contains("The intermission is soon over"));
+        h.core.add_pfl(0.0);
+        assert_eq!(ends(&mut h, 100_000), [Audio::Chime]);
+        // once
+        assert!(h.tick(101_000).audio.is_empty());
+    }
+
     #[test]
     fn what_only_a_desk_heard_ends_when_it_goes() {
         let (mut h, id) = hub();
@@ -3098,6 +3183,25 @@ mod tests {
         assert_eq!(errors.iter().filter(|e| *e == "automation.too_many_commands").count(), 1, "one is stopped, and with it the other: {errors:?}");
         assert!(h.core.running(20).iter().any(|(a, _)| a.to_string() == "2-10"));
         assert_eq!(lines(&h.line(id, "PLAY 1-20 pause/p", 30))[0], "202 PLAY OK");
+    }
+
+    /// Requirements: RP-179.
+    #[test]
+    fn a_script_knows_the_time_and_when_the_game_of_today_starts() {
+        let (h, id) = automated(&["ovdj.on(\"pressed\", function() local s = ovdj.state() ovdj.log(s.start, s.wall) end)"]);
+        let mut h =
+            h.with_clock(Box::new(|now| Stamp { ms: now, text: format!("2026-12-{}T09:58:30.500+01:00", if now < 1_000 { 20 } else { 21 }) }));
+        (h.game.gametime, h.game.matchdata) = crate::game::OVR;
+        h.line(id, "MATCH GAME 1", 0);
+        h.ovr_page("1", crate::ovr::parse_events(include_str!("../tests/ovr/events-live-1.html")).unwrap());
+        let mut says = |now| {
+            h.line(id, "LOADBG 1-60 goals/a", now);
+            h.line(id, "PLAY 1-60", now);
+            h.automation.log(1).next().unwrap().0["text"].as_str().unwrap().to_string()
+        };
+        assert_eq!(says(10), "10:05 35910.5");
+        // tomorrow it is not today's game
+        assert_eq!(says(2_000), "nil 35910.5");
     }
 
     /// Requirements: RP-159.

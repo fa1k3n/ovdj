@@ -138,6 +138,7 @@ int main(int argc, char **argv) {
     deck.setPulse(&pulse);
     QObject::connect(&settings, &Settings::deckChanged, &deck, [&] { deck.setEnabled(settings.deck()); });
     QObject::connect(&app, &QCoreApplication::aboutToQuit, &deck, &StreamDeck::stop);
+    deck.setAlert([&] { return automations.deckAlert(); }, [&] { automations.closeAlert(automations.deckAlert().value("id").toString()); });
     // a DJ controller over MIDI (#273)
     Controller controller(&ovcp, &ovcpGame, &settings);
     QObject::connect(&settings, &Settings::controllerChanged, &controller, [&] { controller.setEnabled(settings.controller()); });

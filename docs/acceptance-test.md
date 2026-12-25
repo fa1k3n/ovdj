@@ -990,15 +990,15 @@ step 7 the headphones of A30.
 
 ### A48. Automation
 
-Covers: DC-128, DC-129, DC-130, DC-131, RP-162, RP-165, RP-166, RP-167
+Covers: DC-128, DC-129, DC-130, DC-131, DC-148, RP-162, RP-165, RP-166, RP-167
 Needs: the standard game, songs on **Home goal** and **Break music**, and no hand-over set for Home goal. For step 8 a game on OVR.
 
-1. Open **Automation** in the menu at the left. → Every hand-over that is set is a line at the left. Press **+ Add**. → At the right are
-   three scripts, each with what it does.
+1. Open **Automation & Alerts** in the menu at the left. → Every hand-over that is set is a line at the left. Press **+ Add**. → At the
+   right are the scripts, each with what it does.
 2. Press **Choose** at **Hand over when a song ends**. → **Add it** is gray. Press **Home goal** under From and **Break music** under To.
    → Home goal is not among the lanes under To, and **Add it** can be pressed. Press it. → The line "Home goal to Break music" is at the
    left, with "Not yet".
-3. Play **Home goal** in **In-game** to the end of its song. → Break music takes over by itself. Go back to **Automation**. → The line has
+3. Play **Home goal** in **In-game** to the end of its song. → Break music takes over by itself. Go back to **Automation & Alerts**. → The line has
    the time, and **What they did** says what was done and when.
 4. Press the line and set **On the beat**. → **Length** goes away and **Beats** comes. Go to **Set list** and press the chip after Home
    goal's last song. → It is on the beat there too. Press **In Automation**. → The same line is open.
@@ -1018,7 +1018,7 @@ Covers: DC-137, DC-138, RP-173, RP-174
 Needs: the standard game with songs on **Home goal**, and two more songs in **Media**, one with in and out points. For steps 7 and 8 a
 game on OVR, as A36.
 
-1. In **Automation**, press **+ Add** and **Choose** at **Goal song at a goal**. Press **Home goal** under Home goal, then **Add it**.
+1. In **Automation & Alerts**, press **+ Add** and **Choose** at **Goal song at a goal**. Press **Home goal** under Home goal, then **Add it**.
 2. Under **Home players with a song of their own**, write `17` and press **Choose a song…**. Pick the song with points. Do the same with `1`
    and the other song. → Two lines, with number and song.
 3. Go to **In-game** and press **Home goal**. → "Home goal: who scored?" with 1 and 17. Press **17**. → That song plays, from its in point
@@ -1026,12 +1026,12 @@ game on OVR, as A36.
 4. Press **Home goal** and wait. → After a second the team's song plays. Stop it.
 5. Press F1 and type `17`. → Its song. Stop it. Press F1, `1` and Enter. → The other song. Stop it. Press F1 twice. → The team's song at once.
 6. Open **Set list**. → Home goal has the songs it had; the players' songs are not there. Save the setup as a game type, and load it. →
-   The list in **Automation** is as it was.
+   The list in **Automation & Alerts** is as it was.
 7. With OVR on and a game chosen: → The list has the names of the players that are in the line-up. Press **Home goal** in **In-game**. →
    The team's song at once, with no question.
 8. Put the numbers of some players in the list and wait for a goal, without pressing it yourself. → The song of the one who scored
    plays, or the team's when that player has none.
-9. In **Automation**, press the line of the goal song and then **Remove**. Press **Home goal** in **In-game**. → The team's song at once,
+9. In **Automation & Alerts**, press the line of the goal song and then **Remove**. Press **Home goal** in **In-game**. → The team's song at once,
    with no question, as the other tests need it.
 
 ### A50. The sponsor report
@@ -1048,6 +1048,26 @@ Needs: A41, and two short jingles in **Media**.
 6. Copy the check sum from the report into **Is the list untouched?** and press **Check**. → "The report with that check sum still holds."
 7. Take the sponsor away from the jingle in **Media**. → The report for today still has it.
 
+### A51. The countdown to the start
+
+Covers: DC-144, RP-178, RP-179
+Needs: the standard game with songs on **Break music** (it is the warm-up here), **Home goal** and **Away goal** (the entrances). For step 8 a game
+on OVR that starts within three hours.
+
+1. In **Automation & Alerts**, press **Choose** at **Countdown to the start**. Write a start about 5 minutes from now. Warm-up: **Break music**.
+   Entrance, home team: **Home goal**. Away team: **Away goal**. The entrance 2 minutes before, the home team after 30 s, and say so 5
+   minutes before the entrance. Press **Add it**.
+2. Go to **In-game**. → No banner. Press **Break music**. → A banner with **Entrance** and the time left to it.
+3. Press **Crowd SFX**. → "You took over: no entrance by itself", for 20 s, and the break music plays on.
+4. Press **Break music** twice, so that it stops and starts again. → The countdown is back, with the right time.
+5. Wait. → 2 minutes before the start **Away goal** takes over in a crossfade, and the banner is **Home team enters**. 30 s later
+   **Home goal** takes over from it, and the banner is **Game starts**.
+6. → It fades out in the last 5 seconds, and it is silent when your clock turns to the minute you wrote. The banner is gone.
+7. Write a start 4 minutes from now, and press **Break music**. When **Away goal** has come, press **Stop music**. → It is silent, and
+   **Home goal** does not come. **Automation & Alerts** says "taken over by hand" in what it did.
+8. Take the start away, so that the field is empty, and follow a game on OVR. Press **Break music**. → The countdown is to the start in OVR.
+   Turn the automation off. → The banner goes away, and the music plays on.
+
 ### A52. What moves with the music
 
 Covers: DC-145, DC-146, DC-147, RP-180
@@ -1061,6 +1081,27 @@ Needs: the standard game; on **Home goal** a song with a clear beat from **Media
 5. In **Setup › Look**, turn **Move to the beat** off. → It stands still. The ring at a goal still comes. Turn it on.
 6. Open **Mixer**, and on a phone move a fader. → The knob here glides after it. The meters go up fast and come down softly.
 7. Turn off animations in the computer's own settings, and press **Home goal**. → No ring, no beat. Turn them on.
+
+### A53. Alerts
+
+Covers: DC-144, DC-148, DC-149, RP-181, RP-182, RP-183, RP-184, RW-42
+Needs: the standard game, no game followed on OVR, a phone that is paired, and headphones set up (A28). For step 8 a game on OVR.
+
+1. In **Automation & Alerts**, press **Choose** at **An alert of your own**. Write "Raffle: read the numbers", a time 3 minutes from now, and that
+   it comes 2 minutes before. Turn on the soft chime. Press **Add it**. Go to **In-game** and open the phone.
+2. Play **Break music** and wait. → A banner on both screens at the same time: a bell, your words, and the time that counts down. Two soft notes in
+   the headphones, and nothing of them in the arena. The music plays on as before, and no shortcut is covered.
+3. Press the banner in **In-game**. → It is gone there, and the phone still has it. Wait. → It goes from the phone when the time is out.
+4. Open **Automation & Alerts**. → Under **Alerts** is the text with the time it came.
+5. Add **One minute left of a period**. In **In-game**, press the score and then **Next period** and **Start the clock**. → The clock in the
+   score goes by the second.
+6. In the OVCP terminal: `MATCH SET CLOCK 18:50`. → Ten seconds later: "1 minute left of the 1st period: announce it", and it counts down. Press
+   **Stop the clock**. → The time is gone from the banner. Press **Start the clock**. → It is back.
+7. Add **The intermission ends** with the intermission 1 minute and 30 s before. `MATCH SET CLOCK 20:00`. → The clock stands. 30 s later: "The
+   intermission is soon over". Press **Next period**. → The banner goes.
+8. Follow a game on OVR that is played and add **A penalty ends**. → About 10 s before a player is back: "Player back: #17 home", with the right number and
+   side, and no name. It can be some seconds wrong, as OVR is late.
+9. Remove the automations.
 
 ## Part B. The desk with the Stream Deck
 
@@ -1268,6 +1309,16 @@ Needs: B1, A52, and a row on the deck that nothing uses, such as the bottom one.
 4. Press **Stop music**. → The meter falls softly and is dark.
 5. In the grid, put a shortcut on the row of the meter. → The keys of that row are back, and the setup says that the meter waits. Take it away.
    → The meter is back. Choose **Off**.
+
+### B15. The Alerts key **[HW]**
+
+Covers: SD-34
+Needs: B1.
+
+1. In **Setup › Stream Deck**, choose **Alerts** for an empty key. → The key has a bell, "Alerts" and "None now", and is gray.
+2. In **Automation & Alerts**, add **An alert of your own** with a time 2 minutes from now that comes 2 minutes before. → The key shows your words and the
+   time left, and flashes calmly.
+3. Press the key. → It is gray again, and the banner in **In-game** is gone too. Remove the automation.
 
 ---
 
@@ -2023,7 +2074,9 @@ Write **OK**, **Fail** or **Skipped**, and a few words.
 | A48 | Automation | laptop; a game on OVR for step 8 | |
 | A49 | A goal song for each player | laptop; a game on OVR for steps 7 and 8 | |
 | A50 | The sponsor report | laptop | |
+| A51 | The countdown to the start | laptop; a game on OVR for step 8 | |
 | A52 | What moves with the music | laptop; a phone for step 6 | |
+| A53 | Alerts | laptop, phone, headphones; a game on OVR for step 8 | |
 | B1 | Plug it in, pull it out | laptop, deck [HW] | |
 | B2 | Play from the deck | laptop, deck [HW] | |
 | B3 | The Announce key | laptop, deck [HW] | |
@@ -2038,6 +2091,7 @@ Write **OK**, **Fail** or **Skipped**, and a few words.
 | B12 | A Contour ShuttlePRO v2 | laptop, ShuttlePRO, headphones [HW] | |
 | B13 | The deck's greeting | laptop, Stream Deck [HW] | |
 | B14 | The deck moves with the music | laptop, Stream Deck [HW] | |
+| B15 | The Alerts key | laptop, Stream Deck [HW] | |
 | C1 | Open it and pair | laptop, phone or tablet [HW] | |
 | C2 | A screen that can only look | laptop, phone or tablet [HW] | |
 | C3 | Play a game from the screen | laptop, phone or tablet [HW] | |

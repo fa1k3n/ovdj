@@ -771,6 +771,8 @@ void OvcpGame::scoreByHand() {
     act("MATCH GAMETIME OFF", tr("Score by hand"), "gametime:off");
 }
 
+void OvcpGame::runClock(bool on) { act(QString("MATCH SET RUN ") + (on ? "ON" : "OFF"), tr("The clock"), "clock"); }
+
 void OvcpGame::editScore(const QString &side, int delta) {
     if (m_edit.isEmpty() || (side != "home" && side != "away"))
         return;
@@ -1446,8 +1448,16 @@ void OvcpGame::buildScore() {
     const bool pre = !final_ && !started && m.value("clock").toString().isEmpty() && st >= 0;
     const QString perTxt = final_ ? tr("Final") : per.toString() == "OT" ? tr("Overtime") : started ? tr("Period %1").arg(per.toInt()) : tr("Not started");
     // running penalties, counted down here between updates
-    const double gone = (nowMs() - m_matchAt) / 1000.0;
+    const bool stands = m.value("running").isBool() && !m.value("running").toBool();
+    const double gone = stands ? 0 : (nowMs() - m_matchAt) / 1000.0;
     const int now = seconds(m.value("clock").toString());
+    // a clock that is said to run goes on here, to the end of the period (#414)
+    QString clock = m.value("clock").toString();
+    if (now >= 0 && m.value("running").toBool()) {
+        const int left = seconds(m.value("left").toString());
+        const int is = now + (left < 0 ? int(gone) : std::min(int(gone), left));
+        clock = QString("%1:%2").arg(is / 60, 2, 10, QChar('0')).arg(is % 60, 2, 10, QChar('0'));
+    }
     QStringList pens[2];
     for (const QJsonValue &v : m.value("penalties").toArray()) {
         const QJsonObject p = v.toObject();
@@ -1472,8 +1482,9 @@ void OvcpGame::buildScore() {
                {"homeCode", home},
                {"awayCode", away},
                {"top", pre ? tr("Puck drop") : perTxt},
-               {"clock", pre ? hhmm(st) : clockInPeriod(m.value("clock").toString(), per, m.value("format").toObject())},
+               {"clock", pre ? hhmm(st) : clockInPeriod(clock, per, m.value("format").toObject())},
                {"pre", pre},
+               {"running", m.value("running").toBool()},
                {"penHome", pens[0]},
                {"penAway", pens[1]},
                {"ppHome", pens[0].size() < pens[1].size()},

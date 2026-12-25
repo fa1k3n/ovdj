@@ -159,3 +159,65 @@ A Script Is Read And Not Changed
     # nor by a line of OVCP
     ${reply}=    Other Client Sends    AUTOMATION COPY goal-song
     Should Start With    ${reply}    403
+
+An Alert Counts Down In In-game And Goes
+    [Tags]    DC-144    DC-148    RP-181
+    Go To    in-game
+    Should Not Be Visible    ovcp-alerts
+    # between 1 and 2 minutes from now, whatever the time is
+    ${time}=    Evaluate    (datetime.datetime.now() + datetime.timedelta(minutes=2)).strftime("%H:%M")    datetime
+    The Box Gets    AUTOMATION ADD alert PARAMS {"text":"Raffle: read the numbers","time":"${time}","before":130}
+    Text Should Be    ovcp-alert-0    Raffle: read the numbers
+    Text Should Contain    ovcp-alert-time-0    1:
+    Take Screenshot    alert
+    # it stands in the way of no shortcut
+    The Box Gets    LOADBG 1-20 pause/warmup-mix
+    Click    ovcp-pad-1-20
+    Text Should Contain    ovcp-np-title    Organ Loop
+    Take Screenshot    alert-playing
+    # a press closes it here; the server still has it, for the other screens
+    Click    ovcp-alert-0
+    Should Not Be Visible    ovcp-alerts
+    ${state}=    Other Client Reads    INFO
+    Should Contain    ${state}    Raffle: read the numbers
+    Go To    automation
+    Text Should Be    auto-alert-0    Raffle: read the numbers
+    Take Screenshot    automation-alerts
+
+The Clock By Hand Tells Of The Last Minute
+    [Tags]    DC-149    RP-182    RP-183
+    The Box Gets    AUTOMATION ADD one-minute PARAMS {}
+    The Box Gets    MATCH SET PERIOD 2 CLOCK 38:56
+    Go To    in-game
+    Click    ovcp-score
+    Text Should Be    ovcp-clock-run    Start the clock
+    Take Screenshot    clock-by-hand
+    Click    ovcp-clock-run
+    Text Should Be    ovcp-clock-run    Stop the clock
+    Text Should Be    ovcp-alert-0    1 minute left of the 2nd period: announce it    timeout=12s
+    Text Should Contain    ovcp-alert-time-0    0:5
+    Click    ovcp-clock-run
+    Should Not Be Visible    ovcp-alert-time-0
+    # and it goes away by itself
+    The Box Gets    MATCH SET CLOCK 40:00
+    Should Not Be Visible    ovcp-alerts
+    Click    ovcp-score
+
+The Countdown Steps Back When Somebody Takes Over
+    [Tags]    DC-144    RP-178
+    Go To    in-game
+    The Box Gets    STOP 1-20
+    Text Should Be    ovcp-np-title    Nothing playing
+    The Box Gets    LOADBG 1-20 pause/warmup-mix
+    The Box Gets    LOADBG 2-10 sfx/make-some-noise
+    ${start}=    Evaluate    (datetime.datetime.now() + datetime.timedelta(minutes=4)).strftime("%H:%M")    datetime
+    The Box Gets    AUTOMATION ADD countdown PARAMS {"start":"${start}","warmup":"1-20","home":"1-60","before":60,"ahead":600}
+    The Box Gets    MATCH SET PERIOD 0
+    Should Not Be Visible    ovcp-alerts
+    Click    ovcp-pad-1-20
+    Text Should Be    ovcp-alert-0    Entrance
+    Text Should Contain    ovcp-alert-time-0    2:
+    Take Screenshot    countdown
+    Click    ovcp-pad-2-10
+    Text Should Be    ovcp-alert-0    You took over: no entrance by itself
+    Should Not Be Visible    ovcp-alert-time-0

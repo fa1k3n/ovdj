@@ -890,18 +890,29 @@ to the show: a session, a game type (`"automation"`) and a restart keep them.
 
 | Command | Reply |
 |---|---|
-| `AUTOMATION` | `201` and `{"folder","scripts":4,"instances":2}`: the folder of the venue's own scripts, and how many there are |
+| `AUTOMATION` | `201` and `{"folder","scripts":8,"instances":2}`: the folder of the venue's own scripts, and how many there are |
 | `AUTOMATION SCRIPTS` | `200` and a line for each: `{"id","shipped","name","line","params":[…]}`, or `"error"` when it cannot be used |
 | `AUTOMATION SCRIPT "id"` | `201` and `{"id","shipped","text"}` |
-| `AUTOMATION LIST` | `200` and a line for each instance: `{"id":1,"script","name","on","params":{…},"fired","error"}`. `fired` is when it last did something; `error` is why it is off by itself |
+| `AUTOMATION LIST` | `200` and a line for each instance: `{"id":1,"script","name","on","params":{…},"fired","error"}`. `fired` is when it last did something; `error` is why it is off by itself. |
 | `AUTOMATION ADD "script" [NAME "x"] [ON\|OFF] [PARAMS {json}]` | `201` and the instance. `404` without the script, `403` for a parameter it does not take, `401` for a lane that is not there |
 | `AUTOMATION SET id [NAME "x"] [ON\|OFF] [PARAMS {json}]` | `202`. Only the parameters named change; `null` empties one. `ON` also starts one again that failed |
 | `AUTOMATION REMOVE id` | `202` |
-| `AUTOMATION LOG [n]` | `200` and the last n (100) things they did, oldest first: `kind` is `sent`, `refused`, `said` or `error` |
+| `AUTOMATION LOG [n]` | `200` and the last n (100) things they did, oldest first: `kind` is `sent`, `refused`, `said`, `error` or `alert` (an alert it told: `text` in English, and `words` when it has it by language) |
 
 `PARAMS` comes last. A read-only screen may only look. With `SUBSCRIBE STATE`: `101 AUTOMATION {"instances":[…]}` when one changes,
 `101 AUTOMATIONLOG` for each line of the log, `101 AUTOMATIONSCRIPTS` when the scripts are others. The state has `automation` when
 there are instances.
+
+**Alerts** (#414): what a script tells the person at the desk, or the announcer. The state has `"alerts"` when there are any, and
+`101 ALERT` comes when one is new or changed, with the same body, and when it is over:
+
+    {"id":"3-81500-1","by":3,"text":{"en":"Entrance","sv":"Intåg"},"deck":true,"chime":false,"left":120000}
+    {"id":"3-81500-1","over":true}
+
+`by` is the instance, `text` one text or one by language, `left` in ms as of the message and not there when nothing is counted down
+to. An alert with the same `id` takes the place of the one before. `deck`: a deck's alert key flashes with it. `chime`: the engine
+plays a soft chime in the headphones when it is new, never in the arena; without headphones there is none. A screen that closes one
+closes it for itself: there is no command, and the others keep it.
 
 **A script** gives a table:
 
@@ -938,7 +949,8 @@ songs follow files that are renamed.
 | `play(lane, {clip=, from=, mix=, once=})`, `stop(lane)`, `fade(lane, s)`, `pause(lane)`, `resume(lane)` | the same as the commands; seconds |
 | `handover(from, to, "crossfade", s)`, `handover(from, to, "beat", n)` | `PLAY from THEN to …` |
 | `announce(true)` | lowers every bus of the arena, as for an announcement; `false` brings them back |
-| `state()` | `lanes["1-20"]` (`bus`, `state`, `clip`, `title`, `position`, `length`, `left`, `next`), `score`, `period`, `overtime`, `clock`, `left`, `final`, `home`, `away`; seconds |
+| `state()` | `lanes["1-20"]` (`bus`, `state`, `clip`, `title`, `position`, `length`, `left`, `next`), `score`, `period`, `overtime`, `clock`, `left`, `running`, `final`, `home`, `away`, `periods`, `intermission` (as the game's format has it), `penalties` (those running: `side`, `number`, `minutes`, `left`, `ends`); seconds. `wall` is the time of day in seconds, and `start` when the game followed begins, `"18:45"`, when OVR has it and it is today |
+| `alert({text=, ends=, id=, deck=, chime=})` | tells the operator and the announcer (see Alerts): `text` is words, or `{en = …, sv = …}`; `ends` a time, `"18:45"`, or a number of seconds, and the screens count down to it (without it 20 s, not counted). `deck = true`, `chime = true`. With an `id` of its own the same alert can be said again with other words or another time, and `alert({id = "x"})` takes it away. At most 5 at a time; they go when the script is off. (`until` is a word of Lua's own, so it is `ends`) |
 | `log(…)` | a line in the log |
 
 | Event | `e` |
@@ -951,7 +963,7 @@ songs follow files that are renamed.
 | `goal` | `side` (`home`, `away`), `score`, and `number`, who scored, when OVR says it with the goal. Only from OVR, once each; not those from before the game was followed |
 | `penalty` | `side`, `team`, `number`, `minutes`; as `goal` |
 | `period_start`, `period_end` | `period`, `overtime`; at the end also `last` (the last of the format, or overtime), `final` (the game is over) and `score`. By OVR or by hand |
-| `clock` | the game clock: `clock`, `left` (s), `period`, `overtime` |
+| `clock` | the game clock, when it is another or starts or stops: `clock`, `left` (s), `period`, `overtime`, `running` (by hand; nothing from OVR). By hand every second while it goes. OVR's comes in steps of 10 s or more and is late: a script that waits for a moment waits from the last step |
 | `time` | `time`, `"18:45"`: every minute of the clock on the wall |
 
 **Shipped with the program** (`ovcp/scripts/`):
@@ -960,6 +972,11 @@ songs follow files that are renamed.
 |---|---|
 | `hand-over` | when a song of `from` ends, `to` takes over: `how` `crossfade` (`length`, s) or `beat` (`beats`) |
 | `goal-song` | a goal from OVR plays the lane `home` or `away`; in that lane the song of the player who scored, when `home_players` or `away_players` has one that can be played. Not when that lane was played in the last `again` seconds (180): OVR is often later than the DJ |
+| `countdown` | alerts that count down to the entrance (from `ahead` s before it, 120) and to `start` (empty: OVR's). With the lane `warmup`, and only while it plays, `home` takes over from it `before` s ahead (120), in a crossfade of `fade` s; with `away` that one comes first and `home` `gap` s later. `quiet`: all fades out so that it is silent at the start. A press of another shortcut, or a stop, takes over |
+| `one-minute` | an alert `before` s (60) before the end of each period |
+| `penalty-ends` | an alert `before` s (10) before a penalty is over, with the player's number and side. Only from OVR |
+| `intermission-ends` | an alert `before` s (120) before the intermission is over: from the period's end, as long as the game's format says or `length` |
+| `alert` | an alert with a text of your own, `before` s ahead of a time of the day or of a moment of a period. One to copy |
 | `period-end` | when a period ends, `to` takes over from what plays on its bus, or starts: `wait`, `length` (s), and `last`: after the last period too |
 
 A script that is a lane's hand-over says which parameters it has for it: `handover = {from = "from", to = "to", how = "how",
@@ -1288,7 +1305,7 @@ Commands (all on topic MATCH):
 | Command | Reply |
 |---|---|
 | `MATCH INFO` | `201` and the match state (below) |
-| `MATCH SET [SCORE h a] [HOME h] [AWAY a] [PERIOD p] [CLOCK mm:ss] [HOMENAME "x"] [HOMECODE x] [AWAYNAME "x"] [AWAYCODE x]` | `202`, whatever feeds the match. While an adapter feeds the game time a change holds until its next report. The team names by hand: see "Teams by hand" |
+| `MATCH SET [SCORE h a] [HOME h] [AWAY a] [PERIOD p] [CLOCK mm:ss] [RUN ON\|OFF] [HOMENAME "x"] [HOMECODE x] [AWAYNAME "x"] [AWAYCODE x]` | `202`, whatever feeds the match. While an adapter feeds the game time a change holds until its next report. The team names by hand: see "Teams by hand". `RUN ON` starts the clock by hand (#414): it goes on by itself to the period's end, and stands then. `MATCHINFO` has `running` when it starts, stops and ends, and a screen counts on from `clock` in between. After that `PERIOD p` puts it at the start of that period, standing |
 | `MATCH FORMAT` | (#289) `201` and `{"format":{…},"formats":[…]}`: how this game is played, and every format there is |
 | `MATCH FORMAT USE "name"` | `202`: this game is played so. `404` for no such format |
 | `MATCH FORMAT SAVE "name" PERIODS n LENGTH mm:ss [INTERMISSION mm:ss] [OVERTIME NONE\|OPEN\|mm:ss] [SHOOTOUT ON\|OFF]` | `202`: the venue's own, made or changed, and used for this game. 1 to 3 periods. `403` for one of the server's own names or a time out of range |
@@ -1401,7 +1418,7 @@ runs, and what they set is kept in the saved state. A file from before the secti
 
 - **Game time** is what a venue's scoreboard shows: `score`, `period`, `clock` and `left`, `running`, `overtime`,
   `final`, `timeouts` (taken) and `penalties`. It is shaped by what score tables send; an adapter leaves what it does not
-  know null. OVR and by hand do not know `running` and the length of the `overtime`; by hand gives the score, period and clock.
+  know null. OVR does not know `running`; neither knows the length of the `overtime`. By hand gives the score, period and clock, and `running` once `MATCH SET RUN` was used.
 - **Match data** is the game's record: the events, the stats and the line-up.
 - **By hand is no adapter:** `MATCH SET` always works. An adapter's next report replaces what it set (OVR's comes within 10 s
   while it answers); `MATCH GAMETIME OFF` keeps the score by hand, from what it was. A failed adapter's last state stays,

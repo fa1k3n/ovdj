@@ -65,6 +65,8 @@ public:
     /// OVDJ_DECK_DEVICE=fake (the Robot tests).
     void setFactory(Factory f) { m_factory = std::move(f); }
     static DeckDevice *defaultDevice();
+    /// What the alert key shows ({text, time}, empty: nothing), and what a press of it does (#414).
+    void setAlert(std::function<QVariantMap()> now, std::function<void()> close) { m_alert = std::move(now), m_closeAlert = std::move(close); }
 
     bool enabled() const { return m_device; }
     /// On: look for the deck and drive it; off: blank its keys and let it go (another program may use it then).
@@ -168,6 +170,9 @@ private:
     QList<QImage> m_greetShown;
     int m_greeted = 0, m_awayMs = AwayMs;
     /// No deck is here and the next one is greeted: its keys begin dark.
+    std::function<QVariantMap()> m_alert;
+    std::function<void()> m_closeAlert;
+    QElapsedTimer m_flash; // what the alert key flashes by
     bool m_dark = false;
     QList<Deck::Face> m_shown;
     QString m_shownSkin;

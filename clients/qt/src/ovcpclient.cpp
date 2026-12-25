@@ -540,6 +540,15 @@ void OvcpClient::applyEvent(const QString &name, QJsonObject body) {
         m_state["match"] = match;
     } else if (name == "AUTOMATION") {
         m_state["automation"] = body.value("instances");
+    } else if (name == "ALERT") {
+        // one that is new, is changed or is over (#414)
+        QJsonArray now;
+        for (const QJsonValue &a : m_state.value("alerts").toArray())
+            if (a.toObject().value("id") != body.value("id"))
+                now << a;
+        if (!body.value("over").toBool())
+            now << body;
+        m_state["alerts"] = now;
     } else if (name == "STREAMING") {
         // A streaming service's status (#39), kept under its name as the state has it.
         QJsonObject streaming = m_state["streaming"].toObject();

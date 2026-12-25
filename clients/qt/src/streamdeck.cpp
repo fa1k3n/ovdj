@@ -12,6 +12,7 @@
 StreamDeck::StreamDeck(OvcpClient *ovcp, OvcpGame *game, Settings *settings, QObject *parent)
     : QObject(parent), m_ovcp(ovcp), m_game(game), m_settings(settings), m_factory(&StreamDeck::defaultDevice) {
     m_ticker.setInterval(TickMs);
+    m_flash.start();
     connect(&m_ticker, &QTimer::timeout, this, &StreamDeck::tick);
     m_greetTimer.setInterval(GreetMs);
     m_greetTimer.setTimerType(Qt::PreciseTimer);
@@ -188,6 +189,11 @@ Deck::View StreamDeck::view(const Deck::State &st) const {
     v.listening = m_game->listening();
     v.heard = ears.value("from").toString();
     v.hearing = !ears.value("clip").toString().isEmpty();
+    const QVariantMap alert = m_alert ? m_alert() : QVariantMap();
+    v.alert = alert.value("text").toString();
+    v.alertTime = alert.value("time").toString();
+    // calm: half a second bright, half a second not
+    v.flash = m_flash.isValid() && m_flash.elapsed() % 1000 < 500;
     return v;
 }
 
@@ -416,6 +422,9 @@ void StreamDeck::key(int key, bool down) {
             m_listened = true;
             m_game->hearPad(pad);
         }
+    } else if (v.fn(at) == "alert") {
+        if (down && m_closeAlert)
+            m_closeAlert();
     } else if (down) {
         const QStringList does = Deck::action(v, at);
         // a goal shortcut may ask who scored first (#402), on the screen

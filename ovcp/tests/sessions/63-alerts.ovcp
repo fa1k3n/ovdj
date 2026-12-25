@@ -1,0 +1,117 @@
+# The alerts (#414): what a script tells the operator and the announcer, and when it is over. The clock starts at 00:00.
+# Requirements: RP-181, RP-182, RP-183.
+setup standard
+ovr poller
+
+# One minute left of a period, by the clock that is started by hand and goes on by itself.
+>> AUTOMATION ADD one-minute PARAMS {"chime":true}
+>> MATCH SET PERIOD 2 CLOCK 38:50 RUN ON
+>> SUBSCRIBE STATE
+@ +9000
+@ +1000
+< 101 AUTOMATIONLOG
+<~ {"kind":"alert","text":"1 minute left of the 2nd period: announce it","words":{"en":"1 minute left of the 2nd period: announce it","sv":"1 minut kvar av period 2: säg till"}}
+< 101 AUTOMATION
+<~ {}
+< 101 ALERT
+<~ {"id":"1-10000-1","by":1,"text":{"en":"1 minute left of the 2nd period: announce it","sv":"1 minut kvar av period 2: säg till"},"deck":true,"chime":true,"left":60000}
+# A screen that comes later has it in the state, and with a clock that went on nothing more is told.
+@ +10000
+>> UNSUBSCRIBE
+> MATCH INFO
+< 201 MATCH OK
+<~ {"clock":"39:10","left":"00:50","running":true}
+# The clock stands still: it is told, and not counted.
+>> SUBSCRIBE STATE MATCH
+> MATCH SET RUN OFF
+< 202 MATCH OK
+< 101 MATCHINFO
+<~ {"clock":"39:10","running":false}
+@ +50
+< 101 ALERT
+<~ {"id":"1-10000-1"}
+@ +4950
+> MATCH SET RUN ON
+< 202 MATCH OK
+< 101 MATCHINFO
+<~ {"running":true}
+@ +50
+< 101 ALERT
+<~ {"id":"1-10000-1","left":49950}
+@ +48950
+@ +1000
+< 101 MATCHINFO
+<~ {"clock":"40:00","left":"00:00","running":false}
+< 101 ALERT
+<~ {"id":"1-10000-1","over":true}
+>> UNSUBSCRIBE
+>> AUTOMATION REMOVE 1
+# The next period by hand begins from its start, and waits for its clock to be started.
+>> MATCH SET PERIOD 3
+> MATCH INFO
+< 201 MATCH OK
+<~ {"period":3,"clock":"40:00","left":"20:00","running":false}
+
+# The intermission is over in 2 min: it is as long as the game's format says.
+>> AUTOMATION ADD intermission-ends PARAMS {}
+>> MATCH SET PERIOD 1 CLOCK 19:59
+>> MATCH SET CLOCK 20:00
+@ +779000
+>> SUBSCRIBE STATE
+@ +1000
+< 101 AUTOMATIONLOG
+< ...
+< 101 AUTOMATION
+< ...
+< 101 ALERT
+<~ {"text":{"en":"The intermission is soon over","sv":"Pausen är snart slut"},"left":120000}
+>> MATCH SET PERIOD 2
+@ +50
+< 101 ALERT
+<~ {"over":true}
+>> UNSUBSCRIBE
+>> AUTOMATION REMOVE 1
+
+# Your own: at a time of the day, and at a moment of a period.
+>> AUTOMATION ADD alert PARAMS {"text":"Raffle","time":"00:20","before":90}
+>> SUBSCRIBE STATE
+@ +254950
+< 101 AUTOMATIONLOG
+< ...
+< 101 AUTOMATION
+< ...
+< 101 ALERT
+<~ {"text":"Raffle","deck":true,"left":90000}
+>> UNSUBSCRIBE
+>> AUTOMATION SET 1 PARAMS {"at":"period","period":2,"left":600,"before":30}
+>> MATCH SET CLOCK 29:20 RUN ON
+>> SUBSCRIBE STATE
+@ +9000
+@ +1000
+< 101 AUTOMATIONLOG
+< ...
+< 101 AUTOMATION
+< ...
+< 101 ALERT
+<~ {"text":"Raffle","left":30000}
+>> UNSUBSCRIBE
+>> MATCH SET RUN OFF
+>> AUTOMATION REMOVE 1
+
+# A penalty ends in 10 s: with the player's number, and never the name. OVR's clock comes in steps, so it is by the last one.
+>> AUTOMATION ADD penalty-ends PARAMS {}
+>> MATCH GAMETIME OVR
+>> MATCH MATCHDATA OVR
+>> MATCH GAME 1000001
+ovr page ../ovr/events-live-1.html
+ovr page ../ovr/events-penalty.html
+>> SUBSCRIBE STATE
+@ +5000
+@ +1000
+< 101 AUTOMATIONLOG
+< ...
+< 101 AUTOMATION
+< ...
+< 101 ALERT
+<~ {"text":{"en":"Player back: #5 home","sv":"Spelare tillbaka: #5 hemma"},"left":10000}
+>> UNSUBSCRIBE

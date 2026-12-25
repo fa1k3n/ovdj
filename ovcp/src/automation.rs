@@ -29,6 +29,11 @@ pub const SHIPPED: &[(&str, &str)] = &[
     (HAND_OVER, include_str!("../scripts/hand-over.lua")),
     ("goal-song", include_str!("../scripts/goal-song.lua")),
     ("period-end", include_str!("../scripts/period-end.lua")),
+    ("countdown", include_str!("../scripts/countdown.lua")),
+    ("one-minute", include_str!("../scripts/one-minute.lua")),
+    ("penalty-ends", include_str!("../scripts/penalty-ends.lua")),
+    ("intermission-ends", include_str!("../scripts/intermission-ends.lua")),
+    ("alert", include_str!("../scripts/alert.lua")),
 ];
 /// The one that is a lane's hand-over (`LANE SET … THEN`).
 const HAND_OVER: &str = "hand-over";
@@ -53,6 +58,9 @@ const MAX_TIMERS: usize = 200;
 const MAX_HANDLERS: usize = 100;
 /// The longest `ovdj.after`, ms: a day.
 const LONGEST: f64 = 86_400_000.0;
+/// The most alerts of an instance at a time, and how long one without an end is shown, ms.
+const MAX_ALERTS: usize = 5;
+const ALERT_MS: u64 = 20_000;
 /// How much of the log is kept.
 const LOG: usize = 300;
 
@@ -514,7 +522,7 @@ impl Used {
 const PRELUDE: &str = r#"
 local host, error = ...
 local ovdj = {}
-for _, name in ipairs({"on", "after", "log", "send", "state", "play", "stop", "fade", "pause", "resume", "handover", "announce"}) do
+for _, name in ipairs({"on", "after", "log", "send", "state", "play", "stop", "fade", "pause", "resume", "handover", "announce", "alert"}) do
   ovdj[name] = function(...)
     local call = host.call
     if not call then error("ovdj." .. name .. " can be used in run, and in what it starts", 2) end
@@ -587,6 +595,24 @@ struct Running {
     timers: Vec<(u64, Function)>,
     /// When its last commands were sent.
     sent: VecDeque<u64>,
+    /// What it tells the operator now (`ovdj.alert`), and how many it has told.
+    alerts: Vec<Alert>,
+    alerted: u64,
+}
+
+/// What a script tells the person at the desk, or the announcer (#414).
+struct Alert {
+    /// The script's own name for it: said again, it is the same alert.
+    key: Option<String>,
+    n: u64,
+    born: u64,
+    text: Value,
+    /// The hub's time when it goes away.
+    ends: u64,
+    /// The screens count down to that.
+    counts: bool,
+    deck: bool,
+    chime: bool,
 }
 
 /// What a script did, for the log.
@@ -597,6 +623,8 @@ enum Did {
     Armed(Addr, String),
     Refused(String, String),
     Said(String),
+    /// What it told, in one text or by language.
+    Alerted(Value),
 }
 
 /// One call into a script: what `ovdj.…` does meanwhile.
@@ -606,6 +634,8 @@ struct Calls<'a> {
     handlers: Vec<(String, Function)>,
     timers: Vec<(u64, Function)>,
     sent: &'a mut VecDeque<u64>,
+    alerts: &'a mut Vec<Alert>,
+    alerted: &'a mut u64,
     did: Vec<Did>,
     now: u64,
     /// In `run`: nothing has happened yet, so nothing is sent.
@@ -674,6 +704,68 @@ impl Calls<'_> {
             "state" => {
                 self.used.add(CALL * 4)?;
                 return Ok(MultiValue::from_iter([to_lua(lua, &self.host.state())?]));
+            }
+            // the operator and the announcer are told; the same `id` again is the same alert, and without a text it is gone
+            "alert" => {
+                let bad = |what: &str| wrong(format!("ovdj.alert: {what}"));
+                let t = args.first().map(|t| from_lua(t, 0)).filter(Value::is_object).ok_or(bad("a table is needed, such as {text = \"…\"}"))?;
+                if let Some(k) = t.as_object().and_then(|o| o.keys().find(|k| !["id", "text", "ends", "deck", "chime"].contains(&k.as_str()))) {
+                    return Err(bad(&format!("there is no {k}")));
+                }
+                let key = match t.get("id") {
+                    None => None,
+                    Some(k) => Some(k.as_str().filter(|k| !k.is_empty() && k.len() <= 40).ok_or(bad("id is a text of 1 to 40 letters"))?.to_string()),
+                };
+                let there = self.alerts.iter().position(|a| key.is_some() && a.key == key);
+                if t.get("text").is_none() && key.is_some() {
+                    there.map(|i| self.alerts.remove(i));
+                    return Ok(MultiValue::new());
+                }
+                let text = words(t.get("text"), 120).ok_or(bad("text is 1 to 120 characters, or {en = …, sv = …}"))?;
+                let left = match t.get("ends") {
+                    None => None,
+                    Some(Value::String(at)) => {
+                        let is = |r: std::ops::Range<usize>| at.get(r).and_then(|p| p.parse::<f64>().ok());
+                        let time = Some(at).filter(|t| time_of_day(t)).and_then(|_| Some(is(0..2)? * 3600.0 + is(3..5)? * 60.0));
+                        let wall = self.host.state()["wall"].as_f64().unwrap_or(0.0);
+                        let mut left = time.ok_or(bad("ends is a time such as \"18:45\", or a number of seconds"))? - wall;
+                        if left < -43_200.0 {
+                            left += 86_400.0; // over midnight
+                        }
+                        Some(left)
+                    }
+                    Some(n) => Some(n.as_f64().ok_or(bad("ends is a time such as \"18:45\", or a number of seconds"))?),
+                };
+                let on = |k: &str| match t.get(k) {
+                    None => Ok(false),
+                    Some(v) => v.as_bool().ok_or(bad(&format!("{k} is true or false"))),
+                };
+                let (deck, chime) = (on("deck")?, on("chime")?);
+                let left = left.map(|s| s * 1000.0);
+                if left.is_some_and(|ms| ms > LONGEST) {
+                    return Err(bad("ends is at most a day away"));
+                }
+                // its time is past: nothing to tell any more
+                if left.is_some_and(|ms| ms <= 0.0) {
+                    there.map(|i| self.alerts.remove(i));
+                    return Ok(MultiValue::new());
+                }
+                let ends = self.now + left.map_or(ALERT_MS, |ms| ms.round() as u64);
+                self.alerts.retain(|a| a.ends > self.now || key.is_some() && a.key == key);
+                if let Some(a) = self.alerts.iter_mut().find(|a| key.is_some() && a.key == key) {
+                    if a.ends > self.now {
+                        (a.text, a.ends, a.counts, a.deck, a.chime) = (text, ends, left.is_some(), deck, chime);
+                        return Ok(MultiValue::new());
+                    }
+                }
+                self.alerts.retain(|a| a.ends > self.now);
+                if self.alerts.len() >= MAX_ALERTS {
+                    return Err(bad(&format!("at most {MAX_ALERTS} at a time")));
+                }
+                *self.alerted += 1;
+                self.did.push(Did::Alerted(text.clone()));
+                self.alerts.push(Alert { key, n: *self.alerted, born: self.now, text, ends, counts: left.is_some(), deck, chime });
+                return Ok(MultiValue::new());
             }
             "send" => text(0, "the command")?,
             "play" => {
@@ -794,7 +886,7 @@ impl Running {
             let t = vm.table(&script.id, &script.text)?;
             let run = t.raw_get::<Function>("run").map_err(|_| "it has no function run".to_string())?;
             let p = to_lua(&vm.lua, &p.into()).map_err(|e| why(&e))?;
-            Ok((Running { vm, handlers: Vec::new(), timers: Vec::new(), sent: VecDeque::new() }, run, p))
+            Ok((Running { vm, handlers: Vec::new(), timers: Vec::new(), sent: VecDeque::new(), alerts: Vec::new(), alerted: 0 }, run, p))
         };
         match made() {
             Err(why) => (Err(msg!("automation.failed", why = why)), Vec::new()),
@@ -813,6 +905,8 @@ impl Running {
             handlers: std::mem::take(&mut self.handlers),
             timers: std::mem::take(&mut self.timers),
             sent: &mut self.sent,
+            alerts: &mut self.alerts,
+            alerted: &mut self.alerted,
             did: Vec::new(),
             now,
             starting: how.0,
@@ -1112,6 +1206,18 @@ impl Automation {
                 }
                 Did::Refused(l, said) => self.write(i, "refused", Some(l), Some(said.into()), at),
                 Did::Said(t) => self.write(i, "said", None, Some(t.into()), at),
+                Did::Alerted(t) => {
+                    self.list[i].fired = Some(at.into());
+                    let plain = t.as_str().or(t["en"].as_str()).unwrap_or_default().to_string();
+                    self.write(i, "alert", None, Some(plain.into()), at);
+                    // in each language, for the screens
+                    if let Some(e) = self.news.last_mut().filter(|_| t.is_object()) {
+                        e.0.insert("words".into(), t.clone());
+                        if let Some(l) = self.log.back_mut() {
+                            l.0.insert("words".into(), t);
+                        }
+                    }
+                }
             }
         }
         if let Err(e) = done {
@@ -1257,6 +1363,21 @@ impl Automation {
         for i in 0..self.list.len() {
             self.fire_one(i, event, body, None, host, now, at);
         }
+    }
+
+    /// The alerts there are now, the soonest over first: each by its ID, with when it goes (the hub's time) and whether that is
+    /// counted down to. An ID is never used again.
+    pub fn alerts(&self, now: u64) -> Vec<(String, u64, bool, Value)> {
+        let mut out = Vec::new();
+        for i in &self.list {
+            for a in i.run.iter().flat_map(|r| &r.alerts).filter(|a| a.ends > now) {
+                let id = format!("{}-{}-{}", i.id, a.born, a.n);
+                let body = json!({"id": id, "by": i.id, "text": a.text, "deck": a.deck, "chime": a.chime});
+                out.push((id, a.ends, a.counts, body));
+            }
+        }
+        out.sort_by_key(|a| a.1);
+        out
     }
 
     /// Whether an `ovdj.after` is over.
@@ -1464,6 +1585,52 @@ mod tests {
             a.set(1, None, Some(true), None, &mut f, 0, "at").unwrap();
             assert_eq!(a.json()[0]["on"], true);
         }
+    }
+
+    /// Requirements: RP-181.
+    #[test]
+    fn an_alert_is_there_until_its_time_and_the_same_one_is_said_again() {
+        let texts = |a: &Automation, now| a.alerts(now).into_iter().map(|(_, ends, counts, v)| (v["text"].clone(), ends, counts)).collect::<Vec<_>>();
+        let (mut a, mut f) = with(
+            "ovdj.alert{id = \"x\", text = {en = \"Soon\", sv = \"Snart\"}, ends = 90, deck = true, chime = true}
+            ovdj.alert{text = \"Hello\"}
+            local n = 0
+            ovdj.on(\"pressed\", function()
+                n = n + 1
+                if n == 1 then ovdj.alert{id = \"x\", text = \"Sooner\", ends = 30} else ovdj.alert{id = \"x\"} end
+            end)",
+        );
+        assert_eq!(texts(&a, 0), [(json!("Hello"), 20_000, false), (json!({"en": "Soon", "sv": "Snart"}), 90_000, true)]);
+        let id = a.alerts(0)[1].0.clone();
+        assert_eq!(a.alerts(0)[1].3, json!({"id": id, "by": 1, "text": {"en": "Soon", "sv": "Snart"}, "deck": true, "chime": true}));
+        pressed(&mut a, &mut f, 25_000);
+        assert_eq!(texts(&a, 25_000), [(json!("Sooner"), 55_000, true)]);
+        assert_eq!(a.alerts(25_000)[0].0, id, "it is the same one");
+        pressed(&mut a, &mut f, 26_000);
+        assert!(a.alerts(26_000).is_empty());
+        // each is in the log once
+        let log: Vec<Value> = a.log(10).filter(|e| e.0["kind"] == "alert").map(|e| json!([e.0["text"], e.0.get("words")])).collect();
+        assert_eq!(log, [json!(["Soon", {"en": "Soon", "sv": "Snart"}]), json!(["Hello", null])]);
+        // off, it tells nothing
+        let (mut a, mut f) = with("ovdj.alert{text = \"Hello\"}");
+        a.set(1, None, Some(false), None, &mut f, 0, "at").unwrap();
+        assert!(a.alerts(0).is_empty());
+        for bad in [
+            "1",
+            "{}",
+            "{text = 1}",
+            "{text = \"\"}",
+            "{text = \"x\", ends = \"25:00\"}",
+            "{text = \"x\", ends = true}",
+            "{text = \"x\", deck = 1}",
+            "{text = \"x\", colour = \"red\"}",
+            "{text = \"x\", ends = 100000}",
+            "{id = 5, text = \"x\"}",
+        ] {
+            assert!(error(&with(&format!("ovdj.alert({bad})")).0).contains("ovdj.alert"), "{bad}");
+        }
+        let many = with("for i = 1, 6 do ovdj.alert{text = \"x\"} end").0;
+        assert!(error(&many).contains("at most 5"));
     }
 
     /// Requirements: RP-161.

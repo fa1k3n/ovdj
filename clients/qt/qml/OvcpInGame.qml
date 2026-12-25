@@ -125,6 +125,35 @@ Rectangle {
                         Text { id: npLane; objectName: "ovcp-np-lane"; style: Text.Outline; styleColor: OvcpLook.bg; text: np.n.lane || ""; textFormat: Text.PlainText; color: OvcpLook.home; font.family: OvcpLook.font; font.pixelSize: 16
                                font.weight: Font.DemiBold; anchors.baseline: npTitle.baseline }
                     }
+                    // what the scripts tell (#414): it covers no text and no key; a press closes it here, and it goes by itself
+                    Row {
+                        id: told
+                        objectName: "ovcp-alerts"
+                        readonly property int count: Math.min(2, Automations.alerts.length)
+                        visible: count > 0
+                        y: 38; spacing: 12
+                        Repeater {
+                            model: told.count
+                            Rectangle {
+                                id: one
+                                required property int index
+                                readonly property var is: Automations.alerts[index] || ({})
+                                property string text: is.text || ""
+                                objectName: "ovcp-alert-" + index
+                                width: Math.min((told.parent.width - 12 * (told.count - 1)) / told.count, 16 + 34 + alText.implicitWidth + (alTime.visible ? alTime.width + 14 : 0) + 40)
+                                height: 46; radius: 10
+                                color: shut.containsMouse ? Qt.lighter(OvcpLook.home, 1.08) : OvcpLook.home
+                                OvcpIcon { x: 14; anchors.verticalCenter: parent.verticalCenter; size: 22; stroke: 2; name: "bell"; color: OvcpLook.bg }
+                                Text { id: alTime; objectName: "ovcp-alert-time-" + one.index; x: 46; anchors.verticalCenter: parent.verticalCenter; visible: text !== ""; text: one.is.time || ""
+                                       color: OvcpLook.bg; font.family: OvcpLook.font; font.pixelSize: 26; font.weight: Font.Bold; font.features: ({ "tnum": 1 }) }
+                                Text { id: alText; x: alTime.visible ? alTime.x + alTime.width + 14 : 46; width: one.width - x - 38; height: parent.height; verticalAlignment: Text.AlignVCenter
+                                       text: one.text; textFormat: Text.PlainText; elide: Text.ElideRight; color: OvcpLook.bg; font.family: OvcpLook.font; font.weight: Font.Bold
+                                       font.pixelSize: 19; fontSizeMode: Text.HorizontalFit; minimumPixelSize: 14 }
+                                OvcpIcon { anchors.right: parent.right; anchors.rightMargin: 12; anchors.verticalCenter: parent.verticalCenter; size: 15; stroke: 2.6; name: "M6 6l12 12M18 6L6 18"; color: OvcpLook.bg }
+                                MouseArea { id: shut; anchors.fill: parent; hoverEnabled: true; cursorShape: Qt.PointingHandCursor; onClicked: Automations.closeAlert(one.is.id) }
+                            }
+                        }
+                    }
                     Row {
                         id: npRight
                         anchors.right: parent.right; spacing: 12

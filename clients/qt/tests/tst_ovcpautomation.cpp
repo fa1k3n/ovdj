@@ -69,6 +69,40 @@ class TestOvcpAutomation : public QObject {
     }
 
 private slots:
+    /// DC-144: an alert is counted down here from what the server said last; closed, it is gone on this computer alone.
+    void anAlertCountsDownAndIsClosed() {
+        const auto push = [&](const QString &body) { fake->push("101 ALERT\r\n" + body); };
+        const auto at = [&](int i, const char *key) { return view->alerts().value(i).toMap().value(key).toString(); };
+        QTRY_VERIFY(client->connected());
+        QCOMPARE(view->alerts().size(), 0);
+        push(R"({"seq":1,"id":"3-1-1","by":3,"text":{"en":"Entrance","sv":"Intåg"},"deck":false,"chime":false,"left":71500})");
+        push(R"({"seq":2,"id":"3-1-2","by":3,"text":"Hello","deck":true,"chime":false})");
+        QTRY_COMPARE(view->alerts().size(), 2);
+        QVERIFY(at(0, "text") == "Hello" && at(1, "text") == "Entrance");
+        QVERIFY(at(0, "time").isEmpty() && at(1, "time") == "1:12");
+        QCOMPARE(view->deckAlert().value("text").toString(), QString("Hello"));
+        QSignalSpy counted(view, &OvcpAutomation::counted);
+        QTRY_COMPARE(at(1, "time"), "1:11");
+        QVERIFY(!counted.isEmpty() && at(1, "soon") == "false");
+        view->closeAlert("3-1-2");
+        QCOMPARE(view->alerts().size(), 1);
+        QVERIFY(view->deckAlert().isEmpty());
+        // changed, it is the same one; and it goes when its time is past, also without a word from the server
+        push(R"({"seq":3,"id":"3-1-1","by":3,"text":"Entrance","deck":false,"chime":false,"left":900})");
+        QTRY_COMPARE(at(0, "time"), "0:01");
+        QCOMPARE(at(0, "soon"), "true");
+        QTRY_COMPARE(view->alerts().size(), 0);
+        push(R"({"seq":4,"id":"3-1-3","by":3,"text":"Again","deck":true,"chime":false})");
+        QTRY_COMPARE(view->alerts().size(), 1);
+        push(R"({"seq":5,"id":"3-1-3","over":true})");
+        QTRY_COMPARE(view->alerts().size(), 0);
+        // they have a list of their own
+        fake->push(R"(101 AUTOMATIONLOG)" "\r\n" R"({"seq":6,"n":9,"at":"2026-12-25T18:43:00.000+01:00","instance":3,"script":"hand-over","name":null,"kind":"alert","text":"Entrance","words":{"en":"Entrance","sv":"Intåg"}})");
+        QTRY_COMPARE(view->alerted().size(), 1);
+        QCOMPARE(view->alerted()[0].toMap()["text"].toString(), QString("Entrance"));
+        for (const QVariant &l : view->log())
+            QVERIFY(l.toMap()["text"] != "Entrance");
+    }
     void init() {
         fake = new FakeEngine;
         fake->says["AUTOMATION"] = "201 AUTOMATION OK\r\n{\"folder\":\"/srv/scripts\",\"scripts\":2,\"instances\":1}";
@@ -168,7 +202,7 @@ private slots:
 
     /// Requirements: DC-131.
     void theScriptsShippedAndOwn() {
-        const QVariantMap a = view->scripts()[0].toMap(), b = view->scripts()[2].toMap();
+        const QVariantMap b = view->scripts()[0].toMap(), a = view->scripts()[2].toMap();
         QVERIFY(a["shipped"].toBool() && !b["shipped"].toBool());
         QCOMPARE(b["error"].toString(), "line 3: '=' expected");
         QCOMPARE(view->folder(), "/srv/scripts");

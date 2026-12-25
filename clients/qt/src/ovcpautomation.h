@@ -2,8 +2,12 @@
 // The Automation view (#335): the scripts of the engine that run by themselves, each with its settings, on or off. The engine has
 // them and runs them; here they are listed, set up and made, and what they did is shown. (automation.h is the tests' port.)
 
+#include <QElapsedTimer>
+#include <QJsonArray>
 #include <QJsonObject>
 #include <QObject>
+#include <QSet>
+#include <QTimer>
 #include <QVariantList>
 #include <QVariantMap>
 
@@ -16,15 +20,20 @@ class OvcpAutomation : public QObject {
     Q_PROPERTY(bool known READ known NOTIFY changed)
     /// {id, title, on, says (what it does, in one line), error, fired ("19:42")}.
     Q_PROPERTY(QVariantList instances READ instances NOTIFY changed)
-    /// {id, title, about, shipped, error}, the shipped ones first.
+    /// {id, title, about, shipped, error}, the venue's own first: the list is long (#414).
     Q_PROPERTY(QVariantList scripts READ scripts NOTIFY changed)
-    /// What they did, the latest first: {time, title, text, bad}.
+    /// What else they did, the latest first: {time, title, text, bad}.
     Q_PROPERTY(QVariantList log READ log NOTIFY changed)
     /// The one whose settings are shown, or the new one being filled in (id 0); empty: none. {id, script, title, own (its own name),
     /// on, error, ready (nothing is missing), fields: [{key, type, label, value, text, given, optional, side, of: [{value, label}], but}]}.
     Q_PROPERTY(QVariantMap chosen READ chosen NOTIFY changed)
     /// The script that is read: {id, file, shipped, text}; empty: none.
     Q_PROPERTY(QVariantMap reading READ reading NOTIFY changed)
+    /// What the scripts tell now (#414), the soonest over first: {id, text, time ("4:12", empty for words alone), soon (less than
+    /// 10 s), deck (on the Stream Deck too)}. Those closed on this computer are left out.
+    Q_PROPERTY(QVariantList alerts READ alerts NOTIFY counted)
+    /// The alerts there have been, the latest first: {time, title, text}.
+    Q_PROPERTY(QVariantList alerted READ alerted NOTIFY changed)
     /// The folder of the venue's own scripts, on the computer that runs the engine: they are changed only there (#339).
     Q_PROPERTY(QString folder READ folder NOTIFY changed)
 
@@ -38,6 +47,12 @@ public:
     QVariantMap chosen() const;
     QVariantMap reading() const { return m_reading; }
     QString folder() const { return m_folder; }
+    QVariantList alerts() const;
+    QVariantList alerted() const;
+    /// The one for the Stream Deck's alert key; empty: none.
+    QVariantMap deckAlert() const;
+    /// This computer shows it no more; the other screens go on.
+    Q_INVOKABLE void closeAlert(const QString &id);
 
     Q_INVOKABLE void choose(int id);
     /// The one that is this lane's hand-over, in its view (#330).
@@ -64,6 +79,7 @@ public:
 
 signals:
     void changed();
+    void counted();
     /// Something could not be done, for a toast.
     void refused(const QString &why);
     /// Its view is asked for.
@@ -74,6 +90,8 @@ private:
     void readScripts();
     void readLog();
     void clear();
+    void readAlerts();
+    QVariantList lines(bool alerts) const;
     void send(const QJsonObject &params);
     QJsonObject instance(int id) const;
     QJsonObject script(const QString &id) const;
@@ -96,4 +114,11 @@ private:
     QVariantMap m_reading;
     int m_id = 0;
     bool m_known = false;
+    struct Alert {
+        QJsonObject is;       // as the server last said it,
+        QElapsedTimer since;  // and when that was
+    };
+    QList<Alert> m_alerts;
+    QSet<QString> m_closed;
+    QTimer m_count;
 };

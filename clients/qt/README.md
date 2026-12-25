@@ -123,7 +123,7 @@ The Robot tests start the client without a screen (`QT_QPA_PLATFORM=offscreen`) 
 - `14_ovcp_views`: Set list, Media, Sessions, Settings and Game type.
 - `35_undo`: the Set list's undo, and a cut that is healed.
 - `33_mixer` and `34_mixer_meters`: the mixer, and its meters on real sound sent over the network.
-- `38_automation`: the Automation page: a hand-over added there and done at the end of a song, a script of the venue's own, and that no script is changed from there.
+- `38_automation`: the page Automation & Alerts: an alert in In-game, the clock by hand, a hand-over added there and done at the end of a song, a script of the venue's own, and that no script is changed from there.
 - `15_ovcp_desktop`: the server's address, the automation port, keys while typing, skins, cover art, text shown as text, a change from another OVCP client.
 - `16_ovcp_spotify`: the Spotify login and links, against `ovdj-engine --spotify-sim`.
 - `17_ovcp_waveform`: Media with a real music folder: the waveform.

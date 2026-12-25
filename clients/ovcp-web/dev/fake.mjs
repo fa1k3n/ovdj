@@ -72,6 +72,7 @@ const channels = {
 channels[1].layers[60].waiting.push({ clip: 'goals/glory-days', seek: 0 });
 const started = {};   // "1-60" → ms when its position was 0
 let session = { name: 'Saturday', modified: false };
+let alerts = [];   // what the scripts tell (/fake/alert)
 let noChannels = null, noLanes = null;   // the channels while /fake/nochannels has them gone
 
 const P = (number, first, last) => ({ number, first, last });
@@ -149,7 +150,7 @@ function snapshot() {
   return ch;
 }
 function state(c) {
-  return { seq: c.seq, rev, channels: snapshot(), match: { ...match, ...sections(), events }, session, network: kit && { ...kit, password: undefined } };
+  return { seq: c.seq, rev, channels: snapshot(), match: { ...match, ...sections(), events }, session, ...(alerts.length ? { alerts } : {}), network: kit && { ...kit, password: undefined } };
 }
 // The channel as a whole, as ovcp/src/core.rs outputs_json: ok while an unmuted output is ok, else the worst unmuted
 // state (lost, missing, off) with its error named, or muted when every output is.
@@ -681,6 +682,14 @@ const server = http.createServer((req, res) => {
       }
       // /fake/clock?period=2&clock=32:47: the game time (OT for overtime); no clock= takes it away
       case '/fake/clock': match.period = q.period === 'OT' ? 'OT' : +q.period || 0; match.clock = q.clock || null; matchInfo(); break;
+      // /fake/alert?id=a&text=…[&sv=…][&left=ms][&over=1]: what a script tells (#414)
+      case '/fake/alert': {
+        alerts = alerts.filter(a => a.id !== q.id);
+        const a = { id: q.id, by: 1, text: q.sv ? { en: q.text, sv: q.sv } : q.text, deck: false, chime: false, ...(q.left ? { left: +q.left } : {}) };
+        if (!q.over) alerts.push(a);
+        event('ALERT', q.over ? { id: q.id, over: true } : a);
+        break;
+      }
       case '/fake/warn': event('WARNING', { message: q.say, ...(q.id ? { id: q.id, values: JSON.parse(q.values || '{}') } : {}) }); break;
       case '/fake/kit': kit = { wifi: 'own', own: 'OV DJ', venue: null, password: 'abcd2345ef', address: '10.42.0.1', error: null }; break;
       case '/fake/goal': {

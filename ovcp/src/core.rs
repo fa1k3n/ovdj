@@ -753,6 +753,8 @@ pub enum Audio {
         output: usize,
         muted: bool,
     },
+    /// A soft chime in the headphones (#414).
+    Chime,
     /// A test tone on the channel's unmuted outputs, or on output `output` alone (muted or not).
     Test {
         channel: u32,

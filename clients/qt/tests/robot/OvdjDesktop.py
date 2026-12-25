@@ -915,4 +915,13 @@ class OvdjDesktop:
             self.other = conn
             self.other_replies = conn.makefile("r", encoding="utf-8", newline="\r\n")
         self.other.sendall((str(line) + "\r\n").encode())
-        return self.other_replies.readline().strip()
+        reply = self.other_replies.readline().strip()
+        # 201 has one line more, which would else be the next command's reply
+        self.other_read = self.other_replies.readline().strip() if reply.split(" ")[0] == "201" else ""
+        return reply
+
+    @keyword
+    def other_client_reads(self, line):
+        """The JSON that an OVCP line of another client is answered with (201)."""
+        self.other_client_sends(line)
+        return self.other_read

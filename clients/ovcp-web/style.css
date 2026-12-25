@@ -123,7 +123,7 @@ body.offline .stage,body.offline .score{opacity:.35;pointer-events:none;filter:g
 .cover{width:84px;height:84px;border-radius:9px;flex:none;position:relative;overflow:hidden;background:#1a3138}
 .cover.idle{background:rgba(26,49,56,.8)}
 body.light .cover.idle{background:#e6dfc8}
-.np .info{flex:1;min-width:0}
+.np .info{flex:1;min-width:0;position:relative}
 .np .t{display:flex;align-items:baseline;gap:12px;min-width:0}
 .np .t b{font-size:25px;font-weight:700;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;min-width:0}.np .t b.idle{color:var(--mute);font-weight:500}
 .np .t i{font-style:normal;color:var(--home);font-weight:600;font-size:16px;white-space:nowrap}
@@ -133,6 +133,11 @@ body.light .cover.idle{background:#e6dfc8}
 .wave i{flex:1;border-radius:2px;background:var(--wave);min-width:2px}.wave i.p{background:var(--home)}
 .wave .ph{position:absolute;top:0;bottom:0;width:3px;background:var(--text);border-radius:2px}
 .wave.idle i{opacity:.35}
+/* what a script tells (#414): over the wave, so that it stands in the way of no key and no title */
+.alerts:not([hidden]){position:absolute;left:0;right:0;bottom:0;height:46px;display:flex;gap:12px}
+.alerts button{flex:0 1 auto;min-width:0;display:flex;align-items:center;gap:13px;padding:0 14px;border-radius:10px;background:var(--home);color:var(--bg);font-weight:700;font-size:19px;text-align:left}
+.alerts svg{flex:none;width:22px;height:22px}.alerts i{font-style:normal;font-size:26px;font-variant-numeric:tabular-nums}
+.alerts span{min-width:0;line-height:1.1;max-height:2.2em;overflow:hidden}.alerts u{text-decoration:none;font-size:17px}
 
 /* slot pads (capped height) and one row of sound-effect pads when there is room */
 .padcol{display:flex;flex-direction:column;gap:12px;min-height:0;overflow-y:auto}
@@ -396,6 +401,7 @@ select.txt{max-width:320px}
   .nav .foot{display:none}.nav button{width:96px;padding:6px 0;font-size:13px;gap:3px}
   .stage{grid-row:2}.play{padding:10px 10px 8px;gap:9px}
   .np{padding:8px 10px;gap:10px}.np .cover{width:48px;height:48px}.np .t{gap:8px}.np .t b{font-size:18px}.np .t .tm{font-size:15px}.np .t i{display:none}.wave{height:26px;margin-top:2px}
+  .alerts:not([hidden]){top:0;height:auto}.alerts button{flex:1;font-size:15px;gap:9px;padding:0 10px}.alerts button+button,.alerts svg{display:none}.alerts i{font-size:21px}
   .padcol{overflow-y:auto;gap:9px;touch-action:pan-y}.pads{grid-template-columns:repeat(2,minmax(0,1fr));gap:9px}
   .pad{padding:6px 10px 7px;gap:0}.pad b{font-size:calc(var(--padname) - 6px);line-height:1.25}.pad .tr{font-size:calc(var(--padtrack) - 2px);line-height:1.25}.cover.pa{width:32px;height:32px}
   .side{gap:8px;grid-template-columns:1.3fr 1fr 1fr}.ann{grid-row:1/3}

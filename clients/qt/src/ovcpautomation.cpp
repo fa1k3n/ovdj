@@ -35,11 +35,14 @@ OvcpAutomation::OvcpAutomation(OvcpClient *client, QObject *parent) : QObject(pa
         }
         emit changed();
     };
+    m_count.setInterval(200);
+    connect(&m_count, &QTimer::timeout, this, &OvcpAutomation::counted);
     connect(client, &OvcpClient::connectedChanged, this, fresh);
     connect(client, &OvcpClient::accessChanged, this, fresh);
     connect(client, &OvcpClient::stateChanged, this, [this] {
         if (m_id && instance(m_id).isEmpty())
             m_id = 0; // removed, here or by another screen
+        readAlerts();
         emit changed();
     });
     connect(client, &OvcpClient::event, this, [this](const QString &name, const QJsonObject &body) {
@@ -54,6 +57,72 @@ OvcpAutomation::OvcpAutomation(OvcpClient *client, QObject *parent) : QObject(pa
             emit changed();
         }
     });
+}
+
+/// The alerts as the state has them. The server says one when it is new or changed, with what is left at that moment.
+void OvcpAutomation::readAlerts() {
+    QList<Alert> now;
+    QSet<QString> closed;
+    bool same = true;
+    for (const QJsonValue &v : m_client->state().value("alerts").toArray()) {
+        const QJsonObject a = v.toObject();
+        const auto was = std::find_if(m_alerts.cbegin(), m_alerts.cend(), [&](const Alert &o) { return o.is == a; });
+        if (was != m_alerts.cend()) {
+            now << *was;
+        } else {
+            same = false;
+            now << Alert{a, {}};
+            now.last().since.start();
+        }
+        if (m_closed.contains(a.value("id").toString()))
+            closed << a.value("id").toString();
+    }
+    same &= now.size() == m_alerts.size();
+    m_alerts = now;
+    m_closed = closed;
+    if (same)
+        return;
+    if (now.isEmpty())
+        m_count.stop();
+    else
+        m_count.start();
+    emit counted();
+}
+
+QVariantList OvcpAutomation::alerts() const {
+    QList<QPair<qint64, QVariantMap>> all;
+    for (const Alert &a : m_alerts) {
+        const QString id = a.is.value("id").toString();
+        const bool counts = a.is.contains("left");
+        const qint64 ms = counts ? qint64(a.is.value("left").toDouble()) - a.since.elapsed() : 0;
+        // over, also when the server cannot say so any more
+        if (m_closed.contains(id) || (counts && ms <= 0))
+            continue;
+        // the last second is 0:01, and 0:00 is the moment itself
+        const qint64 left = (ms + 999) / 1000;
+        all << qMakePair(ms, QVariantMap{{"id", id},
+                                         {"text", words(a.is.value("text"))},
+                                         {"time", counts ? QString("%1:%2").arg(left / 60).arg(left % 60, 2, 10, QChar('0')) : QString()},
+                                         {"soon", counts && left < 10},
+                                         {"deck", a.is.value("deck").toBool()}});
+    }
+    std::stable_sort(all.begin(), all.end(), [](const auto &a, const auto &b) { return a.first < b.first; });
+    QVariantList out;
+    for (const auto &a : all)
+        out << a.second;
+    return out;
+}
+
+QVariantMap OvcpAutomation::deckAlert() const {
+    for (const QVariant &a : alerts())
+        if (a.toMap().value("deck").toBool())
+            return a.toMap();
+    return {};
+}
+
+void OvcpAutomation::closeAlert(const QString &id) {
+    m_closed << id;
+    emit counted();
 }
 
 void OvcpAutomation::clear() {
@@ -190,16 +259,22 @@ QVariantList OvcpAutomation::scripts() const {
                                             {"shipped", is},
                                             {"error", s.value("error").toString()}};
     }
-    return shipped + own;
+    return own + shipped;
 }
 
-QVariantList OvcpAutomation::log() const {
+QVariantList OvcpAutomation::log() const { return lines(false); }
+
+QVariantList OvcpAutomation::alerted() const { return lines(true); }
+
+QVariantList OvcpAutomation::lines(bool alerts) const {
     static const QRegularExpression addr("\\b\\d+-\\d+\\b");
     QVariantList out;
     for (qsizetype i = m_log.size() - 1; i >= 0; --i) {
         const QJsonObject e = Language::told(m_log[i]);
         const QString kind = e.value("kind").toString();
-        QString line = e.value("line").toString(), text = e.value("text").toString();
+        if ((kind == "alert") != alerts)
+            continue;
+        QString line = e.value("line").toString(), text = e.contains("words") ? words(e.value("words")) : e.value("text").toString();
         // the lanes by their names; not within a song's
         if (!line.contains('"')) {
             QString named;
