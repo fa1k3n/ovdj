@@ -1817,6 +1817,7 @@ Every requirement that no test above covers, and why.
 | RP-163 | Automations are kept over a restart, and with sessions and game types | Automatic. |
 | RP-164 | `PLAY … THEN …` hands over this once | Automatic: a command with no button. |
 | RP-168 | A crossfade keeps where its cut was, over a restart, in sessions and in game types | Automatic. A14 step 7 shows, without a restart, that the cut comes back where it was. |
+| RP-169, RP-170 | Too many connections, too long lines, one that does not read, and lines that are not UTF-8 | Automatic: programs that misbehave, made for the test. |
 
 ### Retired
 
