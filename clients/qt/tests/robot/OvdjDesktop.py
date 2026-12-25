@@ -738,13 +738,14 @@ class OvdjDesktop:
     def shuttle_says(self, *reports):
         """Reports from the (fake) ShuttlePRO, five bytes in hex each: the ring, the jog, nothing, the buttons."""
         for r in reports:
+            self._shuttle_at = r[:4]
             self._call("shuttle", report=r)
 
     @keyword
     def shuttle_button(self, button):
-        """Button 1 to 15 pressed and let go."""
-        bits = 1 << (int(button) - 1)
-        self.shuttle_says(f"000000{bits & 0xff:02x}{bits >> 8:02x}", "0000000000")
+        """Button 1 to 15 pressed and let go, with the ring and the jog where they are."""
+        bits, at = 1 << (int(button) - 1), getattr(self, "_shuttle_at", "0000")
+        self.shuttle_says(f"{at}00{bits & 0xff:02x}{bits >> 8:02x}", f"{at}000000")
 
     @keyword
     def shuttle_is_plugged(self, on):
