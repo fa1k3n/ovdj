@@ -401,13 +401,15 @@ Item {
                 }
             }
         }
-        WheelHandler { acceptedModifiers: Qt.ControlModifier; onWheel: e => w.zoom(Math.pow(1.25, e.angleDelta.y / 120), point.position.x) }
-        WheelHandler { acceptedModifiers: Qt.ShiftModifier; onWheel: e => AppSettings.songHeight = w.tall + (e.angleDelta.y || e.angleDelta.x) / 120 * 8 }
+        // two fingers on a touchpad count as the wheel (#344); while something is dragged, a second finger does nothing
+        WheelHandler { enabled: !w.mode; acceptedDevices: PointerDevice.Mouse | PointerDevice.TouchPad; acceptedModifiers: Qt.ControlModifier; onWheel: e => w.zoom(Math.pow(1.25, e.angleDelta.y / 120), point.position.x) }
+        WheelHandler { enabled: !w.mode; acceptedDevices: PointerDevice.Mouse | PointerDevice.TouchPad; acceptedModifiers: Qt.ShiftModifier; onWheel: e => AppSettings.songHeight = w.tall + (e.angleDelta.y || e.angleDelta.x) / 120 * 8 }
         WheelHandler {
+            enabled: !w.mode; acceptedDevices: PointerDevice.Mouse | PointerDevice.TouchPad
             acceptedModifiers: Qt.NoModifier; orientation: Qt.Horizontal
             onWheel: e => w.begin = Math.max(0, Math.min(w.length - w.span, w.from - e.angleDelta.x / 120 * w.span / 8))
         }
-        PinchHandler { target: null; onScaleChanged: by => w.zoom(by, centroid.position.x) }
+        PinchHandler { enabled: !w.mode; target: null; onScaleChanged: by => w.zoom(by, centroid.position.x) }
     }
     function fmtDb(d) { return Math.abs(d) < .05 ? qsTr("0 dB") : (d > 0 ? "+" : "−") + Math.abs(d).toFixed(1) + " dB" }
 

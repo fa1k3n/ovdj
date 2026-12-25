@@ -1275,6 +1275,59 @@ What Is Heard In Media Stops Where The Part Ends
     Text Should Be    media-play    Play
     OVCP Send    POINTS goals/rock-the-rink IN NONE OUT NONE
 
+A Part Is Dropped On The Lane That Says So
+    [Documentation]    #344: also where the hand is not on a lane but beside one, and when the column has scrolled under it.
+    [Tags]    DC-76    DC-79
+    [Teardown]    Run Keywords    Resize Window    1366    768    AND    OVCP Send    CLEAR 1-60 PLAN    AND    OVCP Send    CLEAR 2-5 PLAN
+    ...    AND    OVCP Send    CLEAR 2-10 PLAN    AND    Screenshot If Failed
+    Resize Window    1100    620
+    Go To    tracks
+    Type Into    media-search    rock the
+    Click    media-song-0
+    # above the first lane it is the first
+    Drag And Hold    media-part    media-column-title
+    Text Should Be    media-lane-1-60-note    + at the end
+    Let Go    media-column-title
+    Text Should Contain    toast    Added Rock The Rink to Home goal
+    # below the last one in sight: the column scrolls on to the last lane of all, and that one gets it
+    Drag And Hold    media-part    media-column-foot
+    Wait Until Keyword Succeeds    8s    0.2s    Text Should Be    media-lane-2-10-note    + at the end
+    Let Go    media-column-foot
+    Text Should Contain    media-lane-2-10-note    song
+    # let go of beside the column it is nothing
+    ${was}=    Get Text    media-lane-2-10-note
+    Drag And Hold    media-part    media-lane-2-10
+    Carry    media-overview
+    Let Go    media-overview
+    Text Should Be    media-lane-2-10-note    ${was}
+
+The Wheel And Two Fingers Zoom With Ctrl
+    [Documentation]    #344: a touchpad's scrolling was not taken for the wheel, in Media and in the timeline.
+    [Tags]    DC-76    DC-60
+    Go To    tracks
+    Type Into    media-search    rock the
+    Click    media-song-0
+    FOR    ${fingers}    IN    ${False}    ${True}
+        ${was}=    Get Property    media-seen    width
+        Scroll    media-wave    4    ctrl    ${fingers}
+        ${now}=    Get Property    media-seen    width
+        Should Be True    ${now} < ${was} / 2
+        Scroll    media-wave    -6    ctrl    ${fingers}
+        Item Property Should Be    media-seen    width    ${was}
+    END
+    OVCP Send    LOADBG 1-60 goals/rock-the-rink
+    Go To    planning
+    Click    plan-view-timeline
+    FOR    ${fingers}    IN    ${False}    ${True}
+        ${was}=    Get Property    tl-1-60-song-1    width
+        Scroll    tl-1-60-strip    2    ctrl    ${fingers}    0.1
+        ${now}=    Get Property    tl-1-60-song-1    width
+        Should Be True    ${now} > ${was} * 1.3
+        Scroll    tl-1-60-strip    -2    ctrl    ${fingers}    0.1
+    END
+    Click    plan-view-covers
+    OVCP Send    CLEAR 1-60 PLAN 1
+
 Media Is Zoomed Into, And The Whole Song Shows Where
     [Tags]    DC-76
     Go To    tracks
@@ -1349,6 +1402,9 @@ Media Opens On The Song That Plays
     Text Should Be    edit-title    Warmup Mix
     Type Into    media-search    warmup
     Should Be Visible    media-song-0-playing
+    # and its lane glows, the others do not (#344)
+    Should Be Visible    media-lane-1-50-glow
+    Should Not Be Visible    media-lane-1-60-glow
     Take Screenshot    media-playing
     # then it follows the user: another song that starts moves the mark alone
     Type Into    media-search    rock the
