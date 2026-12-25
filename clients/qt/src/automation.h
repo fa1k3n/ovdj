@@ -19,6 +19,8 @@
 //                                      keys (the 32 faces shown); with "key":K and "down":true|false it presses or
 //                                      lets go of key K as the deck would; with "png":DIR it writes each key's
 //                                      picture to DIR/key-NN.png
+//   {"op":"shuttle"}                   the ShuttlePRO: enabled, plugged, learning, position; with "report":"0001000000" (hex) or
+//                                     "plug":false the fake one says it
 //   {"op":"controller"}                the DJ controller: enabled, plugged, rows and lights (control → 0–127); with
 //                                      "midi":[status,a,b] a message comes from it, with "plug":true|false it is put in or
 //                                      pulled out (the fake one only)
@@ -39,6 +41,7 @@ class OvcpClient;
 class OvcpLogView;
 class StreamDeck;
 class Controller;
+class Shuttle;
 
 class Automation : public QObject {
     Q_OBJECT
@@ -52,6 +55,7 @@ public:
     OvcpLogView *ovcpLog = nullptr;
     StreamDeck *deck = nullptr;
     Controller *controller = nullptr;
+    Shuttle *shuttle = nullptr;
 
     QJsonObject handle(const QJsonObject &request);
 

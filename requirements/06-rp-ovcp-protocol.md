@@ -264,6 +264,7 @@ Beside a text for people at the key `K` stand `K_id`, the message's ID, and `K_v
 | RP-166 | A shipped script plays the lane of the team that scored at a goal from OVR, unless that lane has just been played. | M | T | Implemented | session `58-shipped-scripts` |
 | RP-167 | A shipped script starts the intermission's lane when a period ends, over from what plays on its bus; after the last period only when asked to. | M | T | Implemented | session `58-shipped-scripts` |
 | RP-168 | An entry keeps how far its crossfade reaches past the cut it lies over (`LOADBG … AUTO MIX ms PAST a b`, #341), over a restart, in sessions and in game types, so that taking the crossfade away can put the cut back. It changes nothing that is heard. `403` without a crossfade, or when it is more than the crossfade. The MCP tools put the cut back when they take a song away or put one between. | S | T | Implemented | `59-crossfade-over-a-cut.ovcp`, `gametype::a_mix_is_kept_in_a_game_type`, `mcp::a_cut_is_put_back` |
+| RP-171 | A lane that is covered or paused while it fades out does not go on to its next song until it plays again, however near its end it is (#376). A song's own `FADE` that begins while the song still fades in is multiplied with that: it comes up, and goes down (#380). | M | T | Verified | `core.rs` (`what_was_told_ahead_is_called_off_when_the_song_is_covered`), `sound.rs` (`a_fade_in_goes_on_in_the_songs_own_fade_out`) |
 
 ## MCP (#318)
 

@@ -15,7 +15,7 @@ if [ "$name" = ovdj-kit ]; then
     exit
 fi
 if [ "$name" = ovdj-desktop ]; then
-    for f in /usr/bin/ovdj-desktop /usr/lib/udev/rules.d/60-ovdj-streamdeck.rules /usr/share/applications/ovdj-desktop.desktop /usr/share/icons/hicolor/scalable/apps/ovdj-desktop.svg; do
+    for f in /usr/bin/ovdj-desktop /usr/lib/udev/rules.d/60-ovdj-streamdeck.rules /usr/lib/udev/rules.d/60-ovdj-shuttlepro.rules /usr/share/applications/ovdj-desktop.desktop /usr/share/icons/hicolor/scalable/apps/ovdj-desktop.svg; do
         echo "$files" | grep -qx "$f" || { echo "missing in $rpm: $f" >&2; exit 1; }
     done
     echo "$rpm: all there"

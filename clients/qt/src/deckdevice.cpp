@@ -2,11 +2,11 @@
 
 #include "deckkeys.h"
 #include "deckrender.h"
+#include "hid.h"
 
 #include <QBuffer>
 #include <QMetaObject>
 #include <cstring>
-#include <hidapi.h>
 #ifdef Q_OS_WIN
 #include <windows.h>
 #include <tlhelp32.h>
@@ -131,7 +131,7 @@ QString HidDeck::problem() const {
 }
 
 void HidDeck::run() {
-    if (hid_init() != 0) {
+    if (!Hid::begin()) {
         QMutexLocker l(&m_lock);
         m_problem = tr("Cannot use USB HID: the Stream Deck is off");
         qWarning("Stream Deck: cannot use USB HID");
@@ -211,6 +211,7 @@ void HidDeck::run() {
 
     while (!m_stop) {
         if (!dev) {
+            QMutexLocker shared(&Hid::lock());
             hid_device_info *all = hid_enumerate(Vendor, 0);
             QByteArray path;
             const Hw *found = nullptr;
@@ -248,6 +249,7 @@ void HidDeck::run() {
                     qWarning("Stream Deck found but cannot be opened");
                 }
             }
+            shared.unlock();
             if (!dev) {
                 for (int waited = 0; waited < LookMs && !m_stop; waited += 100)
                     QThread::msleep(100);
@@ -281,7 +283,7 @@ void HidDeck::run() {
         hid_close(dev);
         m_connected = false;
     }
-    hid_exit();
+    Hid::end();
 }
 
 FakeDeck::FakeDeck(QObject *parent) : DeckDevice(parent) {

@@ -19,6 +19,7 @@ Item {
     readonly property string view: AppSettings.songView === "grid" && !AppSettings.covers ? "covers" : AppSettings.songView
     readonly property bool tight: width < 264
     /// Scrolls to a song: to the middle, or no further than it must.
+    readonly property alias grid: grid
     function show(i, middle) { if (i >= 0) grid.positionViewAtIndex(i, middle ? GridView.Center : GridView.Contain) }
 
     // The songs may come again while the list is looked at (a tempo was measured): it stays where it is, unless something

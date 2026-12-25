@@ -20,6 +20,7 @@
 #include "settings.h"
 #include "streamdeck.h"
 #include "controller.h"
+#include "shuttle.h"
 #include "names.h"
 #include "util.h"
 
@@ -135,6 +136,11 @@ int main(int argc, char **argv) {
     QObject::connect(&settings, &Settings::controllerChanged, &controller, [&] { controller.setEnabled(settings.controller()); });
     QObject::connect(&app, &QCoreApplication::aboutToQuit, &controller, [&] { controller.setEnabled(false); });
     QObject::connect(&controller, &Controller::toast, &ovcpViews, &OvcpViews::toast);
+    // a Contour ShuttlePRO v2: the jog wheel, the shuttle ring and its buttons (#384)
+    Shuttle shuttle(&ovcpGame, &settings);
+    QObject::connect(&settings, &Settings::shuttleChanged, &shuttle, [&] { shuttle.setEnabled(settings.shuttle()); });
+    QObject::connect(&app, &QCoreApplication::aboutToQuit, &shuttle, [&] { shuttle.setEnabled(false); });
+    QObject::connect(&shuttle, &Shuttle::toast, &ovcpViews, &OvcpViews::toast);
     // Settings › Server: another OVCP server
     QObject::connect(&settings, &Settings::ovcpAddressChanged, &ovcp, [&] { ovcp.setAddress(settings.ovcpAddress()); });
 
@@ -144,6 +150,7 @@ int main(int argc, char **argv) {
     qmlRegisterSingletonInstance("Ovdj.Core", 1, 0, "Ovcp", &ovcp);
     qmlRegisterSingletonInstance("Ovdj.Core", 1, 0, "StreamDeck", &deck);
     qmlRegisterSingletonInstance("Ovdj.Core", 1, 0, "Controller", &controller);
+    qmlRegisterSingletonInstance("Ovdj.Core", 1, 0, "Shuttle", &shuttle);
     qmlRegisterSingletonInstance("Ovdj.Core", 1, 0, "OvcpLog", &ovcpView);
     qmlRegisterSingletonInstance("Ovdj.Core", 1, 0, "OvcpCompletion", &completer);
     qmlRegisterSingletonInstance("Ovdj.Core", 1, 0, "OvcpGame", &ovcpGame);
@@ -196,6 +203,7 @@ int main(int argc, char **argv) {
         automation->ovcpLog = &ovcpView;
         automation->deck = &deck;
         automation->controller = &controller;
+        automation->shuttle = &shuttle;
         if (!ok || !automation->listen(port)) {
             qCritical("--automation: cannot listen on 127.0.0.1:%s", qPrintable(cli.value(autoOpt)));
             return 2;
@@ -206,6 +214,7 @@ int main(int argc, char **argv) {
     ovcp.start();
     deck.setEnabled(settings.deck());
     controller.setEnabled(settings.controller());
+    shuttle.setEnabled(settings.shuttle());
     if (cli.isSet(termOpt))
         QMetaObject::invokeMethod(window, "toggleTerminal");
     return app.exec();
