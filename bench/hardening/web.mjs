@@ -61,7 +61,10 @@ const ops = {
   }, [o.n, o.text]),
   resize: async o => page.setViewportSize({ width: o.w, height: o.h }),
   reload: async () => { await page.reload(); },
-  offline: async o => { await ctx.setOffline(true); await page.waitForTimeout(o.ms); await ctx.setOffline(false); },
+  offline: async o => { await ctx.setOffline(true); await page.waitForTimeout(o.ms); await ctx.setOffline(false);
+    // filed: a page whose script did not come stands at "Connecting" (and the browser's own error page is nobody's fault)
+    if (!await page.evaluate(() => document.title).catch(() => '')) await page.goto(base);
+  },
   look: async () => page.evaluate(() => ({
     up: !!document.querySelector('#conn.ok'), hit: window.hit || 0, nodes: document.querySelectorAll('*').length,
     pads: document.querySelector('#pads')?.offsetParent ? Object.fromEntries([...document.querySelectorAll('[data-play]')].map(e => [e.dataset.play, [e.dataset.st, e.querySelector('b')?.textContent]])) : null,
