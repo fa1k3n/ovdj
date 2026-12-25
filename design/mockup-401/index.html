@@ -1,0 +1,102 @@
+<!doctype html><meta charset="utf-8"><title>#401: the check before a game. Mockup</title>
+<!-- ?s=ingame|look|ready|songs|sound|gone|setup, 1366 x 768; ?s=phone, 390 x 844. Names and songs are invented. -->
+<script src="icons.js"></script>
+<style>
+@font-face{font-family:Barlow;font-weight:400;src:url(../../clients/ovcp-web/fonts/Barlow-Regular.ttf)}
+@font-face{font-family:Barlow;font-weight:500;src:url(../../clients/ovcp-web/fonts/Barlow-Medium.ttf)}
+@font-face{font-family:Barlow;font-weight:600;src:url(../../clients/ovcp-web/fonts/Barlow-SemiBold.ttf)}
+@font-face{font-family:Barlow;font-weight:700;src:url(../../clients/ovcp-web/fonts/Barlow-Bold.ttf)}
+:root{--bg:#0d1f26;--panel:#11272e;--panel2:#183a41;--line:#2a4a53;--strong:#eef3f4;--ink:#d3dfe1;--mute:#9ab0b5;--acc:#5fe0d4;--accink:#08262a;--danger:#e0605a;--home:#f0a050;--away:#5fe0d4;--pen:#e58bb7;--pp:#f0c94a;--brk:#a99cf0;--int:#4ad07a;--sfx:#f08a6a}
+*{box-sizing:border-box;margin:0}body{width:1366px;height:768px;position:relative;overflow:hidden;font:500 14px Barlow;color:var(--ink);background:radial-gradient(1000px 420px at 60% 100%,#2a3c43,#16262d 70%)}
+.a{position:absolute}b{color:var(--strong);font-weight:600}.m{color:var(--mute)}
+svg.i{display:block;fill:none;stroke:currentColor;stroke-width:1.8;stroke-linecap:round;stroke-linejoin:round;flex:none}
+.top{left:0;top:0;width:1366px;height:70px;background:#081419;border-bottom:1px solid var(--line)}
+.nav{left:0;top:70px;width:92px;height:698px;background:#0a171c;border-right:1px solid var(--line);padding:14px 10px}
+.nav div{height:66px;margin-bottom:6px;border-radius:9px;display:grid;place-content:center;justify-items:center;gap:6px;color:#c4d3d6}.nav .on{background:#17414a;color:var(--acc)}
+.btn{display:inline-flex;align-items:center;gap:8px;height:38px;padding:0 15px;border-radius:9px;border:1px solid var(--line);background:var(--panel2);color:var(--strong);font-weight:600;font-size:14px;white-space:nowrap}
+.btn.s{height:32px;padding:0 12px;font-size:13px}.btn.acc{background:var(--acc);border-color:var(--acc);color:var(--accink)}.btn.red{border-color:var(--danger)}.btn.off{opacity:.45}
+.p{position:absolute;border:1px solid var(--line);border-radius:12px;background:var(--panel);padding:16px}
+.h{font-size:12px;font-weight:600;color:var(--mute)}
+.pad{position:absolute;border:2px solid var(--line);border-radius:12px;overflow:hidden;background:var(--panel)}
+.pad .cov{position:absolute;inset:0}.pad .sh{position:absolute;inset:0;background:linear-gradient(#0000 30%,#10242bdd 78%,#10242b)}
+.pad .ic{position:absolute;left:7px;top:4px;width:40px;height:40px;border-radius:9px;background:#10242bdd;display:grid;place-items:center}
+.pad .tx{position:absolute;left:13px;right:10px;bottom:8px}.st{font-size:11px;font-weight:700;letter-spacing:.12em;color:var(--acc)}.nm{font-size:21px;font-weight:700;color:var(--strong);line-height:28px}.sg{font-size:15px;color:var(--ink);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.edit .cov{opacity:.28}.grip{position:absolute;right:6px;bottom:6px;width:13px;height:13px;border-right:3px solid var(--acc);border-bottom:3px solid var(--acc)}
+.does{display:flex;gap:6px;align-items:center;font-size:13px;color:var(--mute);margin-top:3px;white-space:nowrap}
+.big{position:absolute;border:2px solid var(--line);border-radius:12px;background:#11272ecc;display:grid;place-content:center;justify-items:center;gap:4px;text-align:center}
+.menu{position:absolute;border:1px solid #3a616b;border-radius:11px;background:#0f242b;box-shadow:0 14px 40px #000a;padding:6px;width:250px}.menu>div{display:flex;gap:11px;align-items:center;height:38px;padding:0 11px;border-radius:7px;color:var(--strong);font-weight:500;font-size:15px}.menu .hov{background:var(--panel2)}.menu hr{border:0;border-top:1px solid var(--line);margin:5px 4px}
+.veil{position:absolute;inset:70px 0 0 92px;background:#07131899}
+.fld{height:40px;border:1px solid var(--line);border-radius:9px;background:var(--panel2);display:flex;align-items:center;padding:0 12px;font-size:16px;color:var(--strong)}
+.act{display:flex;align-items:center;gap:12px;height:54px;border:1px solid var(--line);border-radius:10px;background:#0f242b;padding:0 12px;margin-top:8px}
+.sel{display:inline-flex;align-items:center;gap:8px;height:34px;border:1px solid var(--line);border-radius:8px;background:var(--panel2);padding:0 10px;font-weight:600;color:var(--strong)}
+.row{display:flex;align-items:center;gap:8px}.tip{position:absolute;background:#f0c94a;color:#241c02;font-weight:600;font-size:13px;border-radius:7px;padding:6px 10px;max-width:330px;line-height:17px}
+.lk{border:1px solid var(--line);border-radius:7px;height:26px;padding:0 8px;font-size:12px;font-weight:600;display:inline-flex;gap:6px;align-items:center;background:#0f242b}
+
+.nav div{height:60px}
+.card{position:absolute;border-radius:12px;border:1.5px solid var(--c);background:color-mix(in srgb,var(--c) 11%,#10242b);display:flex;align-items:center;gap:14px;padding:0 16px}
+.r{display:flex;align-items:center;gap:14px;border-radius:10px;border:1px solid var(--line);background:#0f242b;padding:0 14px}
+.r.t{height:70px;margin-top:8px;border-left:5px solid var(--c)}.r.o{height:54px}
+.r .g{flex:1;min-width:0}.r .g b{font-size:16px}.r.t .g b{font-size:18px}.r .g div{font-size:13.5px;line-height:18px;color:var(--ink);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}.r.t .g div{font-size:15px;line-height:20px}
+.two{display:grid;grid-template-columns:1fr 1fr;gap:8px}
+.seg{display:inline-flex;border:1px solid var(--line);border-radius:9px;overflow:hidden}.seg span{padding:9px 14px;font-weight:600;color:var(--mute);background:var(--panel2)}.seg .on{background:var(--acc);color:var(--accink)}
+</style><body><script>
+{
+const q=new URLSearchParams(location.search).get("s")||"look"
+Object.assign(ICONS,{warn:"M12 4L2.800 20h18.400zM12 10v5M12 17.500v.01",bad:"M12 3a9 9 0 1 0 0 18a9 9 0 0 0 0-18M12 7.500v5.500M12 16.300v.01",no:"M7 12h10",sound:"M4 10v4h4l5 4V6L8 10zM16.500 9a4 4 0 0 1 0 6M19 6.500a8 8 0 0 1 0 11",ear:"M4 15v-2a8 8 0 0 1 16 0v2M4 15h3v5H4zM17 15h3v5h-3z",play:"M8 5l11 7-11 7z",again:"M19 12a7 7 0 1 1-2-5M19 4v4h-4",lock:"M6 11h12v9H6zM8.500 11V8a3.500 3.500 0 0 1 7 0v3",open:"M6 11h12v9H6zM8.500 11V7.500a3.500 3.500 0 0 1 6.800-1.200",pen:"M4 20l1-4L16 5l3 3L8 19zM14 7l3 3",copy:"M8 8h11v12H8zM5 16V4h11",bin:"M5 7h14M10 7V4h4v3M7 7l1 13h8l1-13",stop:"M7 7h10v10H7z",cut:"M5 5l14 14M19 5L5 19",plus:"M12 5v14M5 12h14",down:"M7 10l5 5 5-5",usb:"M12 3v14M12 21a2 2 0 1 0 0-4 2 2 0 0 0 0 4M7 9v3l5 3M17 8v3l-5 3",dots:"M5 12h.01M12 12h.01M19 12h.01",grip:"M9 6h.01M15 6h.01M9 12h.01M15 12h.01M9 18h.01M15 18h.01",check:"M5 12l5 5 9-10"})
+const I=(n,s=20,c="")=>`<svg class=i width=${s} height=${s} viewBox="0 0 24 24" style="${c?"color:"+c:""}"><path d="${ICONS[n]}"/></svg>`
+const at=(x,y,w,h,html,cls="",st="")=>`<div class="a ${cls}" style="left:${x}px;top:${y}px;${w?`width:${w}px;`:""}${h?`height:${h}px;`:""}${st}">${html}</div>`
+const nav=on=>`<div class="a nav">`+[["ingame","In-game"],["planning","Set list"],["tracks","Media"],["mixer","Mixer"],["automation","Automation"],["sessions","Sessions"],["flag","Game type"],["setup","Setup"]].map(([i,t])=>`<div class="${t===on?"on":""}">${I(i,24)}<span style="font-size:${t==="Automation"?13:14}px">${t}</span></div>`).join("")+`<span class="a m" style="left:0;width:91px;text-align:center;bottom:18px;font-size:13px;line-height:17px">Arena sound<br><b style="color:var(--int)">Online</b></span></div>`
+const lockbtn=()=>"";const top=(edit)=>`<div class="a top"></div><img class=a src="../../assets/ovdj.svg" style="left:22px;top:13px;width:44px">`+at(84,14,0,0,`<b style="font-size:20px;font-weight:700">OV DJ</b><br><span style="color:var(--acc);font-size:14px">On Venue DJ</span>`,"","line-height:23px")+at(0,25,1296,0,`<span class=m style="font-size:15px">Fri Dec 25, 14:03</span> &nbsp; <span style="color:var(--int);font-size:15px;font-weight:600">● Connected</span>`,"","text-align:right")+at(1316,25,0,0,I("fullscreen",22))+(edit===undefined?"":lockbtn(edit))
+const foot=at(92,736,1274,32,`<span class=m style="font-size:13px">Session not saved · hockey &nbsp;&nbsp; Server ovdj-box &nbsp;&nbsp; ● Spotify ready &nbsp;&nbsp; ● No deck</span>`,"","border-top:1px solid var(--line);padding:7px 20px")
+const C={home:`<rect width=100 height=100 fill="#b8301f"/><circle cx=55 cy=50 r=32 fill=none stroke="#f6e3b8" stroke-width=4 /><path d="M0 50H100" stroke="#f6e3b8" stroke-width=3 /><circle cx=55 cy=50 r=6 fill="#f6e3b8"/>`,away:`<rect width=100 height=100 fill="#14306b"/><path d="M0 22H100" stroke="#3f82dc" stroke-width=9 /><path d="M0 37H100" stroke="#2f66b5" stroke-width=5 /><path d="M0 48H100" stroke="#d7dbe0" stroke-width=2 />`,pen:`<rect width=100 height=100 fill="#20222c"/><path d="M18 78L82 18" stroke="#ffd84a" stroke-width=13 /><path d="M18 18L82 78" stroke="#ea652b" stroke-width=13 />`,pp:`<rect width=100 height=100 fill="#e6a415"/><path d="M56 6L24 48h22l-8 40L76 36H52z" fill="#231606"/>`,brk:`<rect width=100 height=100 fill="#1f6f60"/><circle cx=30 cy=40 r=20 fill="#8fe0c8"/><circle cx=62 cy=46 r=24 fill="#49b39c"/><circle cx=50 cy=20 r=12 fill="#eafff8"/>`,int:`<rect width=100 height=100 fill="#4a2b73"/><circle cx=50 cy=48 r=24 fill="#f39a62"/><path d="M0 50H100M0 60H100M0 70H100" stroke="#3a2160" stroke-width=4 />`}
+const cov=k=>C[k]?`<svg class=cov width=100% height=100% viewBox="0 0 100 100" preserveAspectRatio="xMidYMid slice">${C[k]}</svg>`:""
+const COL={home:"var(--home)",away:"var(--away)",pen:"var(--pen)",pp:"var(--pp)",brk:"var(--brk)",int:"var(--int)",sfx:"var(--sfx)",auto:"var(--acc)"}
+const S={home:["puck","Home goal","The Ice Kings – Northern Engine",112,202,441,244],away:["net","Away goal","Marlow & Fisk – Blue Line",566,202,214,244],pen:["whistle","Penalty","Penalty Box – Two Minutes",793,202,214,244],pp:["bolt","Power play","Rink Rats – Five On Four",112,460,214,244],brk:["pause","Break music","Zamboni – Breather",339,460,214,244],int:["loop","Intermission","Pale Harbour – Neutral Zone",566,460,214,244]}
+function pad(k,o={}){const [ic,n,s,x,y,w,h]=S[k];return `<div class="pad ${o.edit?"edit":""}" style="left:${x}px;top:${y}px;width:${w}px;height:${h}px;${o.cur?`border-color:${o.cur}`:""}">${cov(k)}<div class=sh></div><div class=ic>${I(o.icon||ic,24,COL[k])}</div>${o.right||""}<div class=tx>${o.edit?"":`<div class=st style="${o.stc?"color:"+o.stc:""}">${o.st||"CUED"}</div>`}<div class=nm>${o.name||n}</div>${o.edit?(o.does||[["ingame","Plays "+n]]).map(d=>`<div class=does>${I(d[2]||"carry",15)}${d[1]}</div>`).join(""):`<div class=sg>${o.song||s}</div>`}</div>${o.edit?"<div class=grip></div>":""}</div>`}
+const big=(y,h,t,s,ic,o={})=>`<div class="big" style="left:1022px;top:${y}px;width:324px;height:${h}px;${o.st||""}">${ic&&h>100?I(ic,h>200?44:24,"var(--strong)"):""}<span style="font-size:${h>200?29:20}px;font-weight:700;color:${o.c||"var(--strong)"}">${t}</span><span class=m style="font-size:${h>200?16:14}px">${s}</span>${o.edit?"<div class=grip></div>":""}</div>`
+const side=e=>big(202,296,"Announce",e?"Built in":"Lowers music to 20%","mic",{st:"border-color:var(--acc);background:#13393f",edit:e})+big(512,64,"Hand over",e?"Built in":"No hand-over set","",{edit:e,st:e?"":"opacity:.6"})+big(590,64,"Stop music",e?"Built in":"Fades out","",{edit:e})+big(668,48,"Stop now",e?"":"","",{st:"border-color:#a94a48",c:"#f0918c",edit:e})
+const OK="var(--int)",WARN="var(--pp)",BAD="var(--danger)",OFF="var(--mute)"
+const mark=(c,s=24)=>I(c===OK?"check":c===WARN?"warn":c===BAD?"bad":"no",s,c)
+const trouble=(c,n,t,b="")=>`<div class="r t" style="--c:${c}">${mark(c,28)}<div class=g><b>${n}</b><div>${t}</div></div><span class=row>${b}</span></div>`
+const fine=(n,t,b="",c=OK)=>`<div class="r o" style="${c===OFF?"opacity:.6":""}">${mark(c,21)}<div class=g><b>${n}</b><div>${t}</div></div>${b}</div>`
+const B=(t,c="")=>`<span class="btn s ${c}">${t}</span>`
+const head=(c,t,s,o={})=>at(112,84,1234,82,`${mark(c,38)}<div style="flex:1"><b style="font-size:25px;font-weight:700">${t}</b><div style="font-size:15px;margin-top:3px">${s}</div></div><span class=row><span class=btn>${I("again",17)}Check again</span><span class="btn ${o.go?"acc":""}">${o.close||"Close"}</span></span>`,"card",`--c:${c};padding:0 20px`)
+const H=(t,y)=>at(114,y,0,0,`<div class=h>${t}</div>`)
+const T=B(I("play",14)+"Test sound")
+const base=nav("In-game")+top()+foot
+const sound=fine("Sound","4 outputs answer. Listen once: press Test sound.",T)
+const box=fine("The box","ovdj-box answers · version 0.9.4")
+const shut=fine("ShuttlePRO","Not set up here","",OFF)
+const auto=fine("Automations","2 on, none stopped by a fault")
+const ctl=fine("DJ controller","Not set up here","",OFF)
+const spot=fine("Spotify","Logged in")
+const micr=fine("Microphone","Say something: it moves",`<span style="width:92px;height:8px;border-radius:4px;background:linear-gradient(90deg,var(--int) 46%,#234049 46%)"></span>`)
+const songsOK=fine("Songs","46 songs in 6 shortcuts, all found")
+const deck=fine("Stream Deck","Connected")
+const ovrOK=fine("OVR","Norrvik – Hamnstad, 16:00, found")
+const lookList=trouble(BAD,"Songs","2 of 46 songs are not found. Penalty has no song left to play.",B("Show them")+B("Open Set list","acc"))+trouble(WARN,"Stream Deck","Not connected. Plug in its USB cable; the screen works without it.")+trouble(WARN,"OVR","No game found for today. Keep the score by hand, or choose the game.",B("Choose the game"))
+const look=(under="")=>head(BAD,"3 things to look at","Checked just now. The first one matters for the game; the other two you can do without.")+H("Look at this",180)+at(112,196,1234,0,lookList)+H("In order",446)+at(112,466,1234,0,sound+box+spot+auto+micr+ctl+shut,"two")+under
+const pads=bad=>["home","away","pen","pp","brk","int"].map(k=>pad(k,bad&&k==="pen"?{st:"NOT FOUND",stc:"var(--danger)"}:{})).join("")
+const np=at(112,92,96,96,"","","border-radius:10px;background:#1a3138cc")+at(226,98,0,0,`<span class=m style="font-size:25px">Nothing playing</span>`)
+const V={
+ingame:()=>base+np+at(560,96,786,86,`${mark(BAD,32)}<div style="flex:1"><b style="font-size:19px;font-weight:700">Before the game: 3 things to look at</b><div style="font-size:15px;margin-top:3px">2 songs are not found · No Stream Deck · No game in OVR</div></div><span class="btn acc">Look</span>`,"card",`--c:${BAD}`)+pads(1)+side(0),
+ingameok:()=>base+np+at(846,112,500,54,`${mark(OK,24)}<b style="flex:1;font-size:17px">Ready for the game</b>${B(I("play",14)+"Test sound")}${B("See")}`,"card",`--c:${OK}`)+pads()+side(0),
+look:()=>base+look(),
+ready:()=>base+head(OK,"Ready for the game","Everything that is set up here answers. Checked just now.",{go:1,close:"To In-game"})+at(112,184,1234,0,sound+songsOK+ovrOK+deck+spot+micr+auto+box+ctl+shut,"two"),
+songs:()=>base+look()+`<div class=veil></div>`+at(333,190,700,396,`<b style="font-size:21px;font-weight:700">2 songs are not found</b><p style="font-size:15px;margin:8px 0 12px">They are skipped in the game. Penalty has no other song, so it would be silent.</p>
+${[["Two Minutes","Penalty Box","Penalty · its only song","The file is not in the music folder: penalty-box-two-minutes.mp3"],["Neutral Zone","Pale Harbour","Intermission · 1 of 9 songs","Spotify does not play it in Sweden any more"]].map(s=>`<div class=r style="height:86px;margin-top:8px">${mark(BAD,22)}<div class=g><b>${s[0]}</b> <span class=m>${s[1]}</span><div>${s[2]}</div><div style="color:var(--mute)">${s[3]}</div></div>${B("Show in Set list")}</div>`).join("")}
+<div class="a row" style="right:20px;bottom:18px"><span class=btn>Close</span></div>`,"p","border-color:#3a616b;background:#0f2229;box-shadow:0 20px 60px #000b;padding:20px"),
+sound:()=>base+look()+`<div class=veil></div>`+at(333,150,700,470,`<div class=row style="justify-content:space-between"><b style="font-size:21px;font-weight:700">Test sound</b><span class=seg><span class=on>In the arena</span><span>In my headphones</span></span></div><p style="font-size:15px;margin:10px 0 4px">A short tone, one loudspeaker at a time. Everybody in the arena hears it.</p>
+${[["Music","Main loudspeakers","It answers",OK,1],["Music","Locker rooms","It answers",OK],["Effects","Main loudspeakers","It answers",OK],["Announcer","Box office","Muted here: the test is heard anyway",WARN]].map(s=>`<div class=r style="height:58px;margin-top:8px">${mark(s[3],21)}<div class=g><b>${s[1]}</b> <span class=m>${s[0]}</span><div>${s[2]}</div></div>${s[4]?B(I("sound",16)+"Playing…","acc"):B(I("play",14)+"Test")}</div>`).join("")}
+<p class=m style="font-size:13.5px;margin-top:14px">Not while music plays: stop it first.</p><div class="a row" style="right:20px;bottom:18px"><span class=btn>Close</span></div>`,"p","border-color:#3a616b;background:#0f2229;box-shadow:0 20px 60px #000b;padding:20px"),
+gone:()=>base.replace('color:var(--int);font-size:15px;font-weight:600">● Connected','color:var(--pp);font-size:15px;font-weight:600">● Looking for the box').replace("Online","–")+head(BAD,"The box does not answer","Nothing can play until it does. This page looks again by itself.")+H("Look at this",180)+at(112,196,1234,0,trouble(BAD,"The box","ovdj-box has not answered for 40 s. Is it on, and is this computer on the same network?",B("Open Setup"))+trouble(WARN,"Stream Deck","Not connected. Plug in its USB cable; the screen works without it."))+H("Not known until the box answers",372)+at(112,392,1234,0,["Sound","Songs","Spotify","OVR","Automations"].map(n=>fine(n,"–","",OFF)).join("")+fine("Microphone","This computer's own: it gives a level"),"two"),
+phone:()=>{document.body.style.cssText="width:390px;height:844px";return `<div class=a style="inset:0;padding:16px"><div class=row style="justify-content:space-between"><b style="font-size:21px;font-weight:700">Before the game</b><span class=btn style="height:44px">Close</span></div>
+<div class=card style="--c:${BAD};position:static;height:74px;margin-top:14px">${mark(BAD,30)}<b style="font-size:19px">2 things to look at</b></div>
+${[[BAD,"Songs","2 of 46 are not found"],[WARN,"OVR","No game found for today: by hand"]].map(r=>`<div class="r t" style="--c:${r[0]}">${mark(r[0],26)}<div class=g><b>${r[1]}</b><div>${r[2]}</div></div></div>`).join("")}
+<div class=h style="margin:18px 0 8px">In order</div>${[["Sound","4 outputs answer"],["Spotify","Logged in"],["Automations","2 on, none stopped by a fault"],["The box","Version 0.9.4"]].map(r=>`<div style="margin-top:8px">${fine(...r)}</div>`).join("")}
+<p class=m style="margin-top:14px;line-height:19px">The Stream Deck, the controller and the microphone belong to the desk, and are checked there.</p>
+<span class="btn acc" style="position:absolute;left:16px;right:16px;bottom:20px;height:52px;justify-content:center;font-size:17px">${I("again",18)}Check again</span></div>`},
+}
+document.body.innerHTML=V[q]()
+}
+</script>
