@@ -73,7 +73,7 @@ for await (const l of readline.createInterface({ input: process.stdin })) {
   const o = JSON.parse(l);
   let out = {};
   try {
-    out = await Promise.race([ops[o.op](o), new Promise((_, no) => setTimeout(() => no(new Error('no answer from the page in 20 s')), 20000).unref())]) || {};
+    out = await Promise.race([ops[o.op](o), new Promise((_, no) => setTimeout(() => no(new Error('no answer from the page in 8 s')), 8000).unref())]) || {};
   } catch (e) { out = { error: String(e).slice(0, 500) }; if (/no answer from the page/.test(e) && await answers()) out = { late: true }; // a tap just as the page loads again: the driver waits, the page does not
     else if (/no answer from the page/.test(e)) out.error += `; ${await where()}; last pressed ${JSON.stringify(last)}`; }
   console.log(JSON.stringify({ ...out, faults: faults.splice(0) }));
