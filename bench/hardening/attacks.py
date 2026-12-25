@@ -100,10 +100,13 @@ def deaf():
             n += 1
             if time.time() > last + 5:  # they still send, so silence does not close them
                 last = time.time()
-                for x in d:
-                    x.send("PING")
+                for x in list(d):
+                    try:
+                        x.send("PING")
+                    except OSError:  # closed, as it is far behind (#360)
+                        d.remove(x)
         after = e.rss()
-        print(f"    {n} changes, 5 deaf screens: {before:.0f} MB, then {after:.0f} MB")
+        print(f"    {n} changes, 5 deaf screens, {len(d)} not closed yet: {before:.0f} MB, then {after:.0f} MB")
         quick(c, "deaf screens")
         if after > before + 60:
             raise Broken("memory", f"5 screens that do not read, {n} changes in 25 s: from {before:.0f} MB to {after:.0f} MB")
