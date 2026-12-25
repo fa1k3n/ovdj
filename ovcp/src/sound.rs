@@ -412,7 +412,8 @@ impl Gain {
         let c = self.curve;
         let [fade, rest @ .., song, rise] = &self.slides; // the order of `Levels::moves`
         self.gain = if self.set {
-            (self.shape.gain(fade.level) * self.rise.gain(rise.level) * rest.iter().map(|s| c.gain(s.level)).product::<f64>() * song.level.max(0.0)) as f32
+            (self.shape.gain(fade.level) * self.rise.gain(rise.level) * rest.iter().map(|s| c.gain(s.level)).product::<f64>() * song.level.max(0.0))
+                as f32
         } else {
             0.0
         };
@@ -1645,7 +1646,7 @@ mod tests {
         assert_eq!(gain(&s, 1, 1100), "gain 0.92", "from 0.5 back up, no jump");
     }
 
-    /// #380: a short part with a long FADE, that is faded in, comes up and goes down. Requirements: RP-94.
+    /// #380: a short part with a long FADE, that is faded in, comes up and goes down. Requirements: RP-171.
     #[test]
     fn a_fade_in_goes_on_in_the_songs_own_fade_out() {
         for at_once in [false, true] {
@@ -1987,7 +1988,17 @@ mod tests {
     // The gain, sample by sample.
 
     fn levels(curve: Curve, fade: Move) -> Levels {
-        Levels { curve, shape: Shape::Smooth, fade, volume: Move::at(1.0), duck: Move::at(1.0), master: Move::at(1.0), song: Move::at(1.0), rise: (Move::at(1.0), Shape::Smooth), turned: false }
+        Levels {
+            curve,
+            shape: Shape::Smooth,
+            fade,
+            volume: Move::at(1.0),
+            duck: Move::at(1.0),
+            master: Move::at(1.0),
+            song: Move::at(1.0),
+            rise: (Move::at(1.0), Shape::Smooth),
+            turned: false,
+        }
     }
     /// The lane's volume moves, the song sounds: the curve alone.
     fn volume(curve: Curve, volume: Move) -> Levels {

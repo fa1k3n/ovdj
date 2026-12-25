@@ -6678,7 +6678,7 @@ mod tests {
         assert_eq!(c.info(Some(at(60)), 2_000).unwrap()["background"]["seek"], 5_000, "the next round");
     }
 
-    /// #376: a song that is covered fades out past the moment the next one would start. Requirements: RP-98.
+    /// #376: a song that is covered fades out past the moment the next one would start. Requirements: RP-171.
     #[test]
     fn what_was_told_ahead_is_called_off_when_the_song_is_covered() {
         let mut c = core();
@@ -6690,7 +6690,8 @@ mod tests {
         run(&mut c, "PLAY 1-20 goals/a", 0).unwrap();
         let len = c.lane(at(20)).unwrap().fg.as_ref().unwrap().length;
         c.heard(at(20), len - 4_000, None, len - 4_000);
-        let told = |fx: &Fx, some: bool| fx.audio.iter().any(|a| matches!(a, Audio::Next { lane, next } if *lane == at(20) && next.is_some() == some));
+        let told =
+            |fx: &Fx, some: bool| fx.audio.iter().any(|a| matches!(a, Audio::Next { lane, next } if *lane == at(20) && next.is_some() == some));
         assert!(told(&c.tick(len - 4_000), true));
         let fx = run(&mut c, "PLAY 1-60 goals/a MIX 3000", len - 3_900).unwrap();
         assert!(told(&fx, false), "{:?}", fx.audio);
