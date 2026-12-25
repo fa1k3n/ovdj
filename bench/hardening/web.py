@@ -25,7 +25,7 @@ def state(l):
     return "cued" if any(not s.get("missing") and not s.get("unmatched") for s in [l["background"], *l["waiting"]] if s) else None
 
 
-# filed, and not mended yet: + or − as the score editor closes
+# #371, not mended yet: + or − as the score editor closes
 KNOWN = re.compile(r"reading '(home|away)'\)[\s\S]*app\.js:1659")
 
 

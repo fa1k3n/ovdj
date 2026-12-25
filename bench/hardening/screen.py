@@ -6,7 +6,7 @@ from collections import Counter
 from engine import Broken
 
 LOOK = ("color", "icon", "shuffle", "hold", "shape", "then", "with")
-EARLY = False  # with real sound: the next song of a covered lane may begin early (filed, "The next song starts by itself"): no position is compared
+EARLY = False  # with real sound: the next song of a covered lane may begin early (#376): no position is compared
 LATE = 0.6  # s: how far a position may be off, as events are timed when they are read here
 
 

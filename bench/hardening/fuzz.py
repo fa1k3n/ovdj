@@ -234,7 +234,7 @@ class Player:
             hello = s["line"].startswith("HELLO")  # another desk's name closes that desk's connection: on one of its own
             r = (Client(self.engine) if hello else self.client(who)).ask(s["line"])
             self.reply(s["line"], r)
-            if not r.ok and s["line"].startswith("LOADBG"):  # known: refused, it may move the start point all the same, and tells nobody
+            if not r.ok and s["line"].startswith("LOADBG"):  # #364: refused, it may move the start point all the same, and tells nobody
                 self.screen.again.append((s["line"].split(" ")[1], "starts"))
         elif op == "raw":
             c = self.client(who)
@@ -286,7 +286,7 @@ class Player:
 
     def around(self, op):
         """Out to a file and back in again: the same lanes and songs."""
-        self.screen.watch(max(0, self.files + 3 - time.monotonic()))  # a new name is known within 2 s, and a session keeps the old one (filed)
+        self.screen.watch(max(0, self.files + 3 - time.monotonic()))  # a new name is known within 2 s, and a session keeps the old one (#383)
         self.quiet()
         self.touched = True
         c = self.screen.c
@@ -340,7 +340,7 @@ class Player:
         self.counts, self.touched = now, False
 
     def listen(self):
-        """A lane that plays now and .4 s later is heard in between, unless something is turned down (or fades out: "A part with a long fade-out", filed)."""
+        """A lane that plays now and .4 s later is heard in between, unless something is turned down (or fades out, #380)."""
         one = self.screen.check()
         t = time.monotonic()
         self.screen.watch(.4)

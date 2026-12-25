@@ -32,7 +32,18 @@ sound is not played. With `--sound` it is, on a PipeWire output that nobody hear
 **The engine's own long games** find what these cannot, as their clock is simulated and every seed gives the same again. Build the test once and
 start it without cargo, or everything here waits for it: `GAMES=6000 SEED=7000000 target/release/build/ovdj-engine/…/out/long_games-…`.
 
-**Known faults** that are not mended yet are left out of the games (`KNOWN` in `fuzz.py` and `web.py`, #373 in `monkey.py`), or they would hide
-the next one. Take them out when they are mended.
+**Known faults** that are not mended yet are left out of the games, or they would hide the next one. Take each out when it is mended:
+
+| Issue | Where |
+|---|---|
+| #363 (letters that cannot be seen) | `monkey.py` and `web.py`, at "pad name" |
+| #364 | `fuzz.py`, after a refused `LOADBG` |
+| #368, #369 | `KNOWN` in `fuzz.py` |
+| #371 | `KNOWN` in `web.py` |
+| #373 | `btn-saveas` in `NEVER`, and the Return key in `session-name`, in `monkey.py` |
+| #375 | `fuzz.py`, at restart |
+| #376 | `EARLY` in `screen.py` |
+| #380 | `f.get("fade")` in `fuzz.py` |
+| #382 | `offline` in `web.mjs` |
 
 `python3 bench/hardening/test_hardening.py` tests the harness itself.
