@@ -133,6 +133,23 @@ private slots:
         }
     }
 
+    // DC-135: steps that wait for the next telling are for the song they were turned on, and not for the one a button goes to
+    void aButtonComesAfterTheWheelsSteps() {
+        Desk d;
+        QVERIFY(d.ready());
+        QStringList order;
+        connect(&d.shuttle, &Shuttle::jogged, &d.shuttle, [&](int n) { order << QString::number(n); });
+        connect(&d.shuttle, &Shuttle::pressed, &d.shuttle, [&](const QString &fn) { order << fn; });
+        d.fake->say(report(0, 0));
+        d.fake->say(report(0, 1));
+        d.fake->say(report(0, 20));
+        d.fake->say(report(0, 20, bit(15)));
+        d.fake->say(report(0, 20));
+        d.fake->say(report(0, 25));
+        QCOMPARE(order, QStringList({"1", "19", "next"}));
+        QTRY_COMPARE(order, QStringList({"1", "19", "next", "5"}));
+    }
+
     // DC-135
     void theJogTellsItsStepsTogether() {
         Desk d;

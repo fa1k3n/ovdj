@@ -197,6 +197,9 @@ void Shuttle::take(const QByteArray &report) {
         if (!m_jog.isActive()) // the first step at once
             tellJog();
     }
+    // the wheel's steps before a button are for what was there before it: "next" must not take them to the next song
+    if (!c.down.isEmpty())
+        tellJog();
     for (int b : c.up)
         press(b, false);
     for (int b : c.down)
