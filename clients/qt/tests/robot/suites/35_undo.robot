@@ -86,6 +86,11 @@ Each Kind Of Edit Is Undone And Done Again
     Text Should Be    plan-undo    Undo: Trim (Ctrl+Z)
     Undo
     Text Should Be    tl-1-40-song-1    ${a}
+    # and one undone as soon as it is let go
+    Drag    tl-1-40-song-1-end    tl-1-40-song-1
+    Undo
+    Text Should Be    plan-redo    Redo: Trim (Ctrl+Shift+Z)
+    Text Should Be    tl-1-40-song-1    ${a}
     # a cut
     Click    tl-scissors
     Click    tl-1-40-song-1

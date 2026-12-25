@@ -122,7 +122,7 @@ Item {
     focus: true
     Component.onCompleted: OvcpViews.forgetEdits()
     // not while something is in the hand, or a question is over the page
-    readonly property bool free: !held && !lifted && !setup.visible && !going.visible && (!line.item || (!line.item.held && !line.item.lifted && !line.item.edge))
+    readonly property bool free: !held && !lifted && !setup.visible && !going.visible && (!line.item || (!line.item.held && !line.item.lifted && !line.item.edging))
     Shortcut { sequence: "Ctrl+Z"; enabled: v.free; onActivated: OvcpViews.undo() }
     Shortcut { sequence: "Ctrl+Shift+Z"; enabled: v.free; onActivated: OvcpViews.redo() }
     Keys.onEscapePressed: e => { e.accepted = !!held || !!lifted; if (lifted) lifted.grip.letGo(); letGo() }

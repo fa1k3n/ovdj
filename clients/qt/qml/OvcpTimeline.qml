@@ -124,6 +124,8 @@ Item {
     // an edge, a fade or a transition in the hand: {addr, place, start, end, fade, left, join, prev}; `prev`: the song before, whose
     // end goes with a crossfade (#341)
     property var edge: null
+    // in the hand still: one that was let go only waits for the server, and may be undone at once
+    readonly property bool edging: !!edge && !hold.running
     // a new press begins with nothing left of the last one
     function fresh() { hold.stop(); edge = null; snapped = false }
     function part(addr, s) { return !edge || edge.addr !== addr ? s : edge.place === s.place ? edge : edge.prev && edge.prev.place === s.place ? edge.prev : s }
