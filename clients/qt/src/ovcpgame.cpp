@@ -1418,11 +1418,6 @@ void OvcpGame::buildMixes() {
     }
 }
 
-QVariantMap OvcpGame::padLayout(int h) const {
-    const int rows = std::max(1, (m_pads.count() + 1 + 3) / 4);
-    return {{"slotH", padsHeight(h, rows)}, {"rows", rows}};
-}
-
 QList<OvcpGame::LaneAt> OvcpGame::orderedLanes() const {
     struct Ref {
         LaneAt at;

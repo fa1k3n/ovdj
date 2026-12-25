@@ -854,6 +854,8 @@ The Lane Dialog Changes Nothing Until It Is Saved
     OVCP Send    STOP 1-65 MIX 0
     OVCP Send    LANE REMOVE 1-65
     OVCP Send    LANE SET 1-40 RESUME OFF ICON NONE
+    # the next lane that is added gets its number from those that are there
+    Should Not Be Visible    plan-1-65
 
 The Pads Are The Tracks Of Planning
     [Tags]    DC-61

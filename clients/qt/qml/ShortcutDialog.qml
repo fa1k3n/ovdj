@@ -18,7 +18,7 @@ Item {
                                     stop: [qsTr("Stop music"), "stop"], stopnow: [qsTr("Stop now"), "cut"] })
     // the lane it shows gives it its name and look, as long as it has none of its own
     readonly property var first: { const a = now.actions.find(x => x.kind === "play"); return a ? OvcpViews.lanes.find(l => l.addr === a.arg) || null : null }
-    readonly property var look: ({ name: now.name || (first ? first.name : now.actions.length ? now.actions[0].kind === "run" ? choiceName(now.actions[0]) : verbs[now.actions[0].kind][0] : ""),
+    readonly property var look: ({ name: name.text.trim() || (first ? first.name : now.actions.length ? now.actions[0].kind === "run" ? choiceName(now.actions[0]) : verbs[now.actions[0].kind][0] : ""),
                                    icon: now.icon || (first ? first.icon : now.actions.length ? verbs[now.actions[0].kind][1] : "music"), color: now.color || (first ? first.color : "acc") })
     signal closed()
 

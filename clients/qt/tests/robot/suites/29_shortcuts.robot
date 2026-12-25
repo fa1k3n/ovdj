@@ -77,6 +77,7 @@ One Press Does Two Things At Once
     Text Should Be    shortcut-action-0    Play a lane
     Text Should Be    shortcut-action-1    Run an automation
     Type Into    shortcut-name    Break and raffle
+    Text Should Be    shortcut-preview    Break and raffle
     Click    shortcut-icon-star
     Take Screenshot    shortcuts-editor
     Click    shortcut-save

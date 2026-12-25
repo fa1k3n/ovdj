@@ -37,7 +37,6 @@ class OvcpGame : public QObject {
     Q_PROPERTY(int gridRows READ gridRows NOTIFY changed)
     Q_PROPERTY(KeyedModel *events READ events CONSTANT)
     Q_PROPERTY(KeyedModel *lineup READ lineup CONSTANT)
-    Q_PROPERTY(int slotCount READ slotCount NOTIFY changed)
     Q_PROPERTY(QVariantMap now READ now NOTIFY ticked)
     /// "Who scored?" (#402), while it is asked: {addr, name, color, icon, wait (ms until the team's song plays by itself), players: [{number, name, title}]}.
     Q_PROPERTY(QVariantMap asking READ asking NOTIFY askingChanged)
@@ -91,7 +90,6 @@ public:
     KeyedModel *lineup() { return &m_lineup; }
     /// The shortcut that shows this lane; empty for none.
     QVariantMap padOf(const QString &addr) const;
-    int slotCount() const { return m_pads.count(); }
     QVariantMap now() const { return m_now; }
     QVariantMap score() const { return m_score; }
     QVariantMap handover() const;
@@ -303,8 +301,6 @@ public:
     Q_INVOKABLE int fadeIn(const QString &addr) const;
     /// What is left of what the lane plays: the song, or the mix it is in.
     std::optional<qint64> left(const QString &addr) const;
-    /// {slotH, rows} for the pad column.
-    Q_INVOKABLE QVariantMap padLayout(int h) const;
 
     /// Each press's command goes here too (for the tests).
     QStringList sent;

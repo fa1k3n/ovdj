@@ -800,7 +800,9 @@ impl Command {
                 Command::Session(op) => matches!(op, SessionOp::Info | SessionOp::List),
                 Command::Venue(op) => matches!(op, VenueOp::List),
                 Command::GameType(op) => matches!(op, GameTypeOp::Check(_) | GameTypeOp::Get(_)),
-                Command::Automation(op) => !matches!(op, AutomationOp::Add { .. } | AutomationOp::Set { .. } | AutomationOp::Remove(_) | AutomationOp::Run(_)),
+                Command::Automation(op) => {
+                    !matches!(op, AutomationOp::Add { .. } | AutomationOp::Set { .. } | AutomationOp::Remove(_) | AutomationOp::Run(_))
+                }
                 Command::Match(op) => matches!(op, MatchOp::Info | MatchOp::Log(_) | MatchOp::Roster | MatchOp::Games(_) | MatchOp::Formats),
                 Command::Streaming(op) => matches!(op, StreamingOp::Status | StreamingOp::Tracks | StreamingOp::Service(_, ServiceOp::Status)),
                 _ => false,
