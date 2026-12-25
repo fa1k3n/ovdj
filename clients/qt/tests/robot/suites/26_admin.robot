@@ -26,6 +26,31 @@ The Songs That Were Played Are Listed By Game
     Click    admin-game-0
     Should Not Be Visible    admin-from
 
+A Song Gets A Sponsor In Media And Is In The Sponsor Report
+    [Tags]    DC-139    DC-140    RP-175    RP-176
+    Should Be Visible    admin-no-sponsor
+    Go To    tracks
+    Click    media-song-0
+    Type Into    media-sponsor    The Ice Bakery
+    Press Key    Return
+    OVCP Log Should Contain    → SPONSOR goals/away-horn "The Ice Bakery"
+    Item Property Should Be    media-sponsor    text    The Ice Bakery
+    Take Screenshot    media-sponsor
+    Click    media-song-1
+    # written with other capitals it is the same sponsor
+    Type Into    media-sponsor    the ice bakery
+    Press Key    Return
+    OVCP Log Should Contain    → SPONSOR sfx/make-some-noise "The Ice Bakery"
+    Other Client Sends    PLAY 1-50 goals/away-horn
+    Sleep    1.2s
+    Other Client Sends    STOP 1-50 MIX 0
+    Go To Setup    admin
+    Text Should Be    admin-sponsor-0    The Ice Bakery · 1 time
+    Should Not Be Visible    admin-no-sponsor
+    Should Not Be Visible    admin-sponsor-each
+    Should Be Visible    admin-save-sponsor
+    Take Screenshot    admin-sponsor
+
 The List Is Checked
     [Tags]    DC-101
     Click    admin-verify
@@ -45,7 +70,7 @@ A Private Session Is Seen On The Tab
     Should Not Be Visible    setup-wrong-admin
     Go To Setup    server
     Go To Setup    admin
-    Text Should Contain    admin-game-0    1 song
+    Text Should Contain    admin-game-0    2 songs
 
 Another Computer Sees It Only When It Is Made An Admin
     [Tags]    DC-100
