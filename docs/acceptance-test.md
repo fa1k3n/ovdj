@@ -434,7 +434,8 @@ Needs: the standard game.
 9. Press the song's shortcut in **In-game**. → It plays the part, with the level you set. Stop it.
 10. Back in **Media**, click on the yellow level line at two places. → Two points. Drag the second one down. → The line slopes between
     them, the waveform follows, and the point says its level and time.
-11. Press Play. → The song gets quieter from the first point to the second. Drag the second point while it plays. → You hear it at once.
+11. Press Play. → The song gets quieter from the first point to the second. Drag the second point down and up while it plays, and keep holding it. → You hear
+    it while you drag, with no gap or click.
 12. Press the arrow keys. → The point with the ring moves by a tenth, with **Shift** by 1. Press **Delete**. → It is gone. Double-click the
     other one. → Gone too.
 

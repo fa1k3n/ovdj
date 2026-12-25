@@ -89,6 +89,18 @@ Item {
     function levelAt(s) { return Util.levelAt(pts, gainDb, s * 1000) }
     // the points as they are now, told to the server
     function tell(all) { moved = all; wait.restart(); points(all) }
+    // What is dragged of the level is heard while it is dragged (#343): told every 50 ms when it is another, which the engine glides
+    // to without a gap. `first` is what it was, for Esc.
+    property var first: null
+    property string said: ""
+    function feel() {
+        const now = mode === "point" ? JSON.stringify(moved) : mode === "level" ? JSON.stringify(lev) : ""
+        if (!now || now === "null" || now === said) return
+        said = now
+        if (mode === "point") points(moved); else level(lev)
+    }
+    onModeChanged: if (mode === "point" || mode === "level") { said = ""; first = { mode: mode, song: song, points: JSON.parse(told), db: db } }
+    Timer { interval: 50; repeat: true; triggeredOnStart: true; running: w.mode === "point" || w.mode === "level"; onTriggered: w.feel() }
     // point `i` to `s` seconds at `db` in all, between its neighbours
     function placed(i, s, db) {
         const all = pts.map(p => [p[0], p[1]])
@@ -111,7 +123,14 @@ Item {
     readonly property real shortest: .5
     // a time within 8 px of the line, when it stands still, is the line's
     function snap(s) { snapped = !going && at >= 0 && Math.abs(s - at) * pps <= 8; return snapped ? at : s }
-    function cancel() { const m = mode; mode = ""; snapped = false; if (m === "take") lost(); if (m === "point") moved = null; if (m) { part = null; lev = null; spot = -1 } }
+    function cancel() {
+        const m = mode
+        mode = ""; snapped = false
+        if (m === "take") lost()
+        if (m === "point") moved = null
+        if (first && first.mode === m && first.song === song && said) { if (m === "point") points(first.points); else level(first.db) } // it was heard: back
+        if (m) { part = null; lev = null; spot = -1 }
+    }
     function kept() { mode = ""; snapped = false; hold.restart() }
     Timer { id: hold; interval: 600; onTriggered: { w.part = null; w.lev = null } }
     // the server has answered: its word is the same as what was let go
