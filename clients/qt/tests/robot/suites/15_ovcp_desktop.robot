@@ -151,6 +151,9 @@ Cover Art Can Be Switched Off And Is Remembered
 With Cover Art Off No Cover Is Drawn
     [Tags]    DC-11
     [Teardown]    Run Keywords    Turn Covers On    AND    Screenshot If Failed
+    Stop Client
+    Start Client    --ovcp-terminal
+    Client Should Be Connected    timeout=10s
     Client Setting Should Be    covers    false
     OVCP Send    LOADBG 1-60 goals/rock-the-rink
     OVCP Send    LOADBG 1-20 pause/warmup-mix
