@@ -2,14 +2,13 @@ import QtQuick
 import QtQuick.Controls.Basic
 import Ovdj.Core
 
-// A right click on a lane, in the Set list and in Game type (#313).
+// A right click on a lane, in the Set list (#313).
 Popup {
     id: menu
     property string addr
     signal edit(string addr)
     signal rename(string addr)
     signal remove(string addr)
-    property bool renames: true // the page has the name's own field
     function openAt(of, p) { addr = of; x = Math.max(0, Math.min(p.x, parent.width - width - 4)); y = Math.max(0, Math.min(p.y, parent.height - implicitHeight - 4)); open() }
     readonly property var lane: OvcpViews.lanes.find(l => l.addr === addr) || null
     onLaneChanged: if (!lane) close()
@@ -28,7 +27,7 @@ Popup {
     }
     contentItem: Column {
         Choice { objectName: "lane-menu-edit"; text: qsTr("Edit lane…"); onChosen: menu.edit(menu.addr) }
-        Choice { objectName: "lane-menu-rename"; visible: menu.renames; text: qsTr("Rename"); onChosen: menu.rename(menu.addr) }
+        Choice { objectName: "lane-menu-rename"; text: qsTr("Rename"); onChosen: menu.rename(menu.addr) }
         // one that plays for the arena is not taken (#170)
         Choice { objectName: "lane-menu-remove"; enabled: !!menu.lane && !(menu.lane.sounds && !menu.lane.paused); text: qsTr("Remove lane…"); onChosen: menu.remove(menu.addr) }
     }

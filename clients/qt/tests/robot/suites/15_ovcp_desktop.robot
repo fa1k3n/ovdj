@@ -68,7 +68,7 @@ Every Skin Can Be Chosen And Is Remembered
 
 Every View Has The Same Frame
     [Tags]    DC-57
-    FOR    ${view}    IN    planning    tracks    sessions    gametype    settings    in-game
+    FOR    ${view}    IN    planning    tracks    sessions    settings    in-game
         Click    ovcp-nav-${view}
         Should Be Visible    view-${view}
         Text Should Be    ovcp-conn    Connected

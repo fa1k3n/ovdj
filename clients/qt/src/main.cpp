@@ -107,7 +107,7 @@ int main(int argc, char **argv) {
     ovcp.setAddress(ovcpAddress);
     if (!settings.ovcpName().isEmpty())
         ovcp.setName(settings.ovcpName());
-    // In-game (#14), the other views (#23) and Game type (#49, #65, #88)
+    // In-game (#14), the other views (#23) and the game types (#49, #65, #88, #351)
     OvcpGame ovcpGame(&ovcp);
     OvcpViews ovcpViews(&ovcp, &ovcpGame);
     OvcpGameTypes gameTypes(&ovcp, &ovcpGame);
@@ -193,7 +193,7 @@ int main(int argc, char **argv) {
     if (qml.rootObjects().isEmpty())
         return 1;
     if (cli.isSet(checkOpt)) {
-        for (const char *view : {"in-game", "planning", "tracks", "mixer", "automation", "sessions", "gametype", "settings", "in-game"}) {
+        for (const char *view : {"in-game", "planning", "tracks", "mixer", "automation", "sessions", "settings", "in-game"}) {
             qml.rootObjects().first()->setProperty("view", view);
             for (QDeadlineTimer t(200); !t.hasExpired();)
                 app.processEvents(QEventLoop::AllEvents, 20);

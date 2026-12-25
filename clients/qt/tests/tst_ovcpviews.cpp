@@ -890,19 +890,44 @@ private slots:
         QVERIFY(gotCommand("MATCH SET PERIOD 3"));
     }
 
-    /// DC-42, DC-53: the presets are files of a folder, which starts with the shipped game types.
+    /// DC-42, DC-53, DC-152: those that come with the program, which stay as they are, and the files of a folder.
     void thePresetsOfTheFolder() {
+        const auto names = [&] {
+            QStringList out;
+            for (const QVariant &v : types->presets())
+                out << v.toMap().value("name").toString();
+            return out;
+        };
+        const QStringList theirs{"Hockey", "Normal match", "F10 poolspel"};
         types->readPresets();
-        QStringList names;
-        for (const QVariant &v : types->presets())
-            names << v.toMap().value("name").toString();
-        QCOMPARE(names, QStringList({"F10 poolspel", "Normal match", "Standard"}));
-        QVERIFY(types->presets()[1].toMap().value("pads").toInt() > 0);
-        // one deleted stays deleted; a file that is no game type is not listed
-        QVERIFY(QFile::remove(presets() + "/Standard.json"));
+        QCOMPARE(names(), theirs);
+        const QVariantMap hockey = types->presets()[0].toMap();
+        QVERIFY(hockey.value("comes").toBool());
+        QCOMPARE(hockey.value("lanes").toInt(), 7);
+        QCOMPARE(hockey.value("shortcuts").toInt(), 7);
+        // a copy a version from before put in the folder is not told twice; a file that is no game type is not listed
+        QFile::copy(":/gametypes/standard.json", presets() + "/Standard.json");
         writeFile("notes.json", "{}");
+        const QString mine = writeFile("Mine.json", R"({"format":"rinkdj-game-type","version":1,"name":"Mine","lanes":[{"lane":"1-20","name":"A"}],"automation":[{"script":"alert"}]})");
         types->readPresets();
-        QCOMPARE(types->presets().size(), 2);
+        QCOMPARE(names(), theirs + QStringList{"Mine"});
+        QCOMPARE(types->presets()[3].toMap().value("automations").toInt(), 1);
+        // theirs are never written over, renamed or deleted; a name taken is refused
+        QVERIFY(types->comes(" hockey "));
+        QVERIFY(!types->saveAs("Hockey", true));
+        QVERIFY(!types->renameFile(mine, "Hockey") && !types->renameFile(hockey["file"].toString(), "Other"));
+        types->deleteFile(hockey["file"].toString());
+        writeFile("Taken.json", R"({"format":"rinkdj-game-type","version":1,"name":"Taken","lanes":[]})");
+        QVERIFY(!types->renameFile(mine, "Taken"));
+        QVERIFY(types->renameFile(mine, "Ours"));
+        QVERIFY(!QFile::exists(mine));
+        QCOMPARE(readFile(presets() + "/Ours.json").value("name").toString(), "Ours");
+        types->deleteFile(presets() + "/Taken.json");
+        QCOMPARE(names(), theirs + QStringList{"Ours"});
+        // to a stick, as it is
+        QTemporaryDir stick;
+        types->copyFile(hockey["file"].toString(), stick.path());
+        QCOMPARE(readFile(stick.path() + "/Hockey.json").value("lanes").toArray().size(), 7);
     }
 
     /// DC-133: In-game has an order for use, apart from the lanes' own, which says what covers what.
@@ -925,7 +950,7 @@ private slots:
         };
         QCOMPARE(use(), addrs()); // without one, as the lanes
         types->readPresets();
-        loaded(presets() + "/F10 poolspel.json"); // a copy of a shipped one: as that is laid out
+        loaded(":/gametypes/f10-poolspel.json"); // as that is laid out
         QCOMPARE(game->useOrder(), QStringList({"1-10", "1-20", "1-30", "1-40", "1-50"}));
         loaded(writeFile("mine.json", file(""))); // one a person wrote: as written
         QCOMPARE(use(), QStringList({"1-20", "2-20", "1-60"}));
@@ -948,7 +973,7 @@ private slots:
     void aPresetIsPreviewedThenLoaded() {
         QCOMPARE(types->nowText(), "3 shortcuts");
         types->readPresets();
-        types->loadFile(presets() + "/Normal match.json");
+        types->loadFile(":/gametypes/normal-match.json");
         QVERIFY(QTest::qWaitFor([&] { return types->preview().value("kind") == "preview"; }, 2000));
         QVERIFY(fake->commands().last().startsWith("GAMETYPE CHECK {"));
         QCOMPARE(types->preview().value("name").toString(), "Normal match");
@@ -1170,11 +1195,12 @@ private slots:
         QCOMPARE(readFile(presets() + "/F14 - Göta.json").value("format").toString(), "rinkdj-game-type");
         QCOMPARE(types->file(), "F14 - Göta.json");
         // another preset's name: asked first
-        QVERIFY(!types->saveAs("Standard", false));
-        QVERIFY(!readFile(presets() + "/Standard.json").contains("client"));
-        QVERIFY(types->saveAs("Standard", true));
+        writeFile("Ours.json", R"({"format":"rinkdj-game-type","version":1,"name":"Ours","lanes":[]})");
+        QVERIFY(!types->saveAs("Ours", false));
+        QVERIFY(!readFile(presets() + "/Ours.json").contains("client"));
+        QVERIFY(types->saveAs("Ours", true));
         QVERIFY(saved.wait(2000));
-        QVERIFY(readFile(presets() + "/Standard.json").contains("client"));
+        QVERIFY(readFile(presets() + "/Ours.json").contains("client"));
     }
 
     /// DC-82: the songs of the venue go to a USB stick under the venue's name and the day, and the name is remembered.
@@ -1346,7 +1372,7 @@ private slots:
         fake->channels["1"] = ch;
         push("LANE", R"({"seq":2,"layer":"1-60","name":"Goal!"})");
         QVERIFY(QTest::qWaitFor([&] { return types->dirty(); }, 2000));
-        types->loadFile(presets() + "/Standard.json");
+        types->loadFile(":/gametypes/standard.json");
         QVERIFY(QTest::qWaitFor([&] { return types->preview().value("unsaved") == "Mine"; }, 2000));
         types->cancel();
         types->save();
@@ -1505,9 +1531,26 @@ private slots:
             s->write("101 LANE\r\n{\"layer\":\"1-60\",\"removed\":true}\r\n");
         QVERIFY(QTest::qWaitFor([&] { return game->setupNote() == "No shortcuts set up yet"; }, 2000));
         QCOMPARE(types->nowText(), "No shortcuts yet: load a game type.");
+        // the last lane taken away by hand is no new server: they do not all come back
+        QTest::qWait(200);
+        QVERIFY(!fake->commands().join("\n").contains("GAMETYPE LOAD"));
         types->loadStandard();
         QVERIFY(gotCommand("GAMETYPE LOAD", 0) || QTest::qWaitFor([&] { return fake->commands().join("\n").contains("GAMETYPE LOAD {"); }, 2000));
         QVERIFY(!fake->commands().join("\n").contains("GAMETYPE CHECK"));
+    }
+
+    /// DC-152: a server with nothing on it, as the app connects, starts with Hockey and asks nothing.
+    void aNewServerStartsWithHockey() {
+        fake->channels = QJsonDocument::fromJson(R"({"1":{"layers":{}},"2":{"layers":{}}})").object();
+        fake->lines.clear();
+        const auto had = fake->sockets;
+        for (QTcpSocket *s : had)
+            s->disconnectFromHost();
+        QVERIFY(QTest::qWaitFor([&] { return fake->commands().join("\n").contains("GAMETYPE LOAD {"); }, 8000));
+        QVERIFY(!fake->commands().join("\n").contains("GAMETYPE CHECK"));
+        QVERIFY(QTest::qWaitFor([&] { return types->name() == "Hockey"; }, 2000));
+        QVERIFY(types->preview().isEmpty());
+        QCOMPARE(types->file(), QString()); // it is not one to save over
     }
 };
 

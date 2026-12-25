@@ -48,6 +48,19 @@ OvcpGameTypes::OvcpGameTypes(OvcpClient *client, OvcpGame *game, const QString &
         check();
     });
     connect(game, &OvcpGame::changed, this, [this] {
+        // A new server has no lanes: it starts with the standard game type. Only as the app connects, or the last lane
+        // taken away by hand would bring them all back.
+        if (!m_game->up())
+            m_look = true;
+        else if (std::exchange(m_look, false) && m_game->empty() && m_client->state().value("session").toObject().value("name").toString().isEmpty()) {
+            m_quiet = true;
+            QTimer::singleShot(0, this, [this] {
+                if (m_game->empty())
+                    loadStandard();
+                else
+                    m_quiet = false;
+            });
+        }
         if (m_settle.isActive())
             m_settle.start();
         placeAgain();
@@ -63,7 +76,14 @@ OvcpGameTypes::OvcpGameTypes(OvcpClient *client, OvcpGame *game, const QString &
     });
 }
 
-QString OvcpGameTypes::file() const { return QFileInfo(m_path).fileName(); }
+QString OvcpGameTypes::file() const { return isShipped(m_path) ? QString() : QFileInfo(m_path).fileName(); }
+
+QJsonArray OvcpGameTypes::shipped() const { return QJsonDocument::fromJson(readText(m_dir + "/index.json").toUtf8()).array(); }
+
+bool OvcpGameTypes::comes(const QString &name) const {
+    const QJsonArray all = shipped();
+    return std::any_of(all.begin(), all.end(), [&](const QJsonValue &v) { return v.toObject().value("name").toString().compare(name.trimmed(), Qt::CaseInsensitive) == 0; });
+}
 
 QString OvcpGameTypes::nowText() const {
     const qsizetype pads = m_game->orderedLanes().size();
@@ -105,7 +125,7 @@ QJsonObject OvcpGameTypes::laidOut(const QJsonObject &gt, QJsonObject own) const
     const QJsonArray lanes = gt.value("lanes").toArray();
     // The engine reads the shipped files too and knows no order, so that is in the list of them. A copy in the operator's
     // folder is known by its lanes.
-    for (const QJsonValue &v : QJsonDocument::fromJson(readText(m_dir + "/index.json").toUtf8()).array())
+    for (const QJsonValue &v : shipped())
         if (QJsonDocument::fromJson(readText(m_dir + "/" + v.toObject().value("file").toString()).toUtf8()).object().value("lanes").toArray() == lanes) {
             own["order"] = v.toObject().value("order");
             return own;
@@ -191,7 +211,7 @@ void OvcpGameTypes::keepShortcuts(const Shortcuts::List &list) {
         m_own.remove("shortcuts");
         m_game->setPadView(m_game->padOrder(), {}, m_game->useOrder());
     } else {
-        m_own["shortcuts"] = Shortcuts::write(Shortcuts::inOrder(list));
+        m_own["shortcuts"] = Shortcuts::write(list);
         QStringList hidden; // for a version from before, and to know a lane made later
         for (const OvcpGame::LaneAt &l : m_game->orderedLanes())
             if (std::none_of(list.begin(), list.end(), [&](const auto &s) { return std::any_of(s.actions.begin(), s.actions.end(), [&](const auto &a) { return a.kind == "play" && a.arg == l.addr; }); }))
@@ -446,28 +466,42 @@ void OvcpGameTypes::keep() {
 // ---------- the files ----------
 
 void OvcpGameTypes::readPresets() {
-    if (!QDir(m_folder).exists() && QDir().mkpath(m_folder)) {
-        for (const QJsonValue &v : QJsonDocument::fromJson(readText(m_dir + "/index.json").toUtf8()).array()) {
-            QFile f(m_folder + "/" + gameTypeFile(v.toObject().value("name").toString()));
-            if (f.open(QIODevice::WriteOnly | QIODevice::NewOnly))
-                f.write(readText(m_dir + "/" + v.toObject().value("file").toString()).toUtf8());
-        }
-    }
+    QDir().mkpath(m_folder);
     m_presets.clear();
+    const auto add = [&](const QString &path, const QJsonObject &o, bool comes) {
+        const QJsonArray lanes = o.value("lanes").toArray();
+        qsizetype songs = 0, pads = lanes.size();
+        for (const QJsonValue &l : lanes)
+            songs += l.toObject().value("clips").toArray().size();
+        const QJsonObject own = o.value("client").toObject();
+        // Announce, Hand over and the stops are in every one: the others are told
+        if (own.contains("shortcuts")) {
+            const Shortcuts::List l = Shortcuts::read(own.value("shortcuts").toArray());
+            pads = std::count_if(l.begin(), l.end(), [](const auto &s) { return s.does("play") || s.does("run"); });
+        } else {
+            for (const QJsonValue &p : own.value("pads").toArray())
+                pads -= !p.toObject().value("show").toBool(true);
+        }
+        m_presets << QVariantMap{{"file", path}, {"name", o.value("name").toString()}, {"description", o.value("description").toString()}, {"comes", comes}, {"current", path == m_path},
+                                 {"lanes", int(lanes.size())}, {"shortcuts", int(pads)}, {"songs", int(songs)}, {"automations", int(o.value("automation").toArray().size())}};
+    };
+    QList<QJsonArray> theirs;
+    for (const QJsonValue &v : shipped()) {
+        const QString path = m_dir + "/" + v.toObject().value("file").toString();
+        const QJsonObject o = QJsonDocument::fromJson(readText(path).toUtf8()).object();
+        theirs << o.value("lanes").toArray();
+        add(path, o, true);
+    }
     const QDir dir(m_folder);
     for (const QString &name : dir.entryList({"*.json"}, QDir::Files, QDir::Name | QDir::IgnoreCase | QDir::LocaleAware)) {
         const QString path = dir.filePath(name);
         const QJsonObject o = QJsonDocument::fromJson(readText(path).toUtf8()).object();
         if (o.value("format").toString() != "rinkdj-game-type")
             continue;
-        int pads = 0;
-        qsizetype songs = 0;
-        for (const QJsonValue &l : o.value("lanes").toArray()) {
-            ++pads;
-            songs += l.toObject().value("clips").toArray().size();
-        }
-        m_presets << QVariantMap{{"file", path}, {"name", o.value("name").toString()}, {"description", o.value("description").toString()},
-                                 {"pads", pads}, {"songs", int(songs)}, {"current", path == m_path}};
+        // a version from before put copies of the shipped ones there: one never changed is not told twice
+        if (path != m_path && !o.contains("client") && theirs.contains(o.value("lanes").toArray()))
+            continue;
+        add(path, o, false);
     }
     emit presetsChanged();
 }
@@ -548,11 +582,27 @@ void OvcpGameTypes::previewText(const QString &text, const QString &path) {
         emit previewChanged();
     });
     if (id.isEmpty())
-        emit toast(tr("Game type: not connected to the server"));
+        emit toast(tr("Game types: not connected to the server"));
 }
 
 void OvcpGameTypes::confirm() {
-    if (!m_json.isEmpty() && m_preview.value("kind") == "preview")
+    if (m_json.isEmpty() || m_preview.value("kind") != "preview")
+        return;
+    if (!m_preview.value("mustStop").toBool()) {
+        load(m_json, m_preview.value("name").toString());
+        return;
+    }
+    m_game->stopNow();
+    loadWhenSilent(20);
+}
+
+/// The server loads one only while nothing sounds: once it has told that the stop is done.
+void OvcpGameTypes::loadWhenSilent(int tries) {
+    if (m_json.isEmpty() || m_preview.value("kind") != "preview")
+        return; // called off meanwhile
+    if (tries > 0 && !playing().isEmpty())
+        QTimer::singleShot(100, this, [this, tries] { loadWhenSilent(tries - 1); });
+    else
         load(m_json, m_preview.value("name").toString());
 }
 
@@ -569,7 +619,10 @@ void OvcpGameTypes::load(const QString &json, const QString &name) {
     emit previewChanged();
     const QString id = m_client->request("GAMETYPE LOAD " + json, [this, name](const OvcpMessage &m) {
         m_busy = false;
-        if (!m.ok()) {
+        const bool quiet = std::exchange(m_quiet, false);
+        if (!m.ok() && quiet) {
+            m_preview.clear(); // a screen that may only look, or another was first
+        } else if (!m.ok()) {
             const bool stop = m.code == 403 && (m.refusal == "gametype.stop_music" || m.head.contains("stop the music"));
             m_preview = {{"kind", "error"},
                          {"title", QString("%1 WAS NOT LOADED").arg(name.isEmpty() ? QString("THE GAME TYPE") : name.toUpper())},
@@ -587,7 +640,11 @@ void OvcpGameTypes::load(const QString &json, const QString &name) {
             applyClient(m_newOwn);
             applyDeck(m_newOwn.value("deck").toObject());
             settle();
-            emit toast(tr("%1 loaded").arg(m_name));
+            readPresets();
+            if (quiet && missing.isEmpty())
+                m_preview.clear();
+            else
+                emit toast(tr("%1 loaded").arg(m_name));
         }
         m_json.clear();
         emit previewChanged();
@@ -595,34 +652,34 @@ void OvcpGameTypes::load(const QString &json, const QString &name) {
     if (id.isEmpty()) {
         m_busy = false;
         emit previewChanged();
-        emit toast(tr("Game type: not connected to the server"));
+        emit toast(tr("Game types: not connected to the server"));
     }
 }
 
 void OvcpGameTypes::loadStandard() {
-    const QJsonArray shipped = QJsonDocument::fromJson(readText(m_dir + "/index.json").toUtf8()).array();
-    QJsonObject standard = shipped.first().toObject();
-    for (const QJsonValue &v : shipped)
+    const QJsonArray all = shipped();
+    QJsonObject standard = all.first().toObject();
+    for (const QJsonValue &v : all)
         if (v.toObject().value("standard").toBool())
             standard = v.toObject();
-    const QString text = readText(m_dir + "/" + standard.value("file").toString());
+    const QString path = m_dir + "/" + standard.value("file").toString(), text = readText(path);
     const QJsonObject gt = QJsonDocument::fromJson(text.toUtf8()).object();
     if (gt.isEmpty()) {
         emit toast(tr("The standard game type could not be read"));
         return;
     }
     if (!m_game->orderedLanes().isEmpty()) {
-        previewText(text, {});
+        previewText(text, path);
         return;
     }
-    m_newPath.clear();
+    m_newPath = path;
     m_newOwn = laidOut(gt, {});
     m_newDescription = gt.value("description").toString();
     load(compact(gt), standard.value("name").toString());
 }
 
 void OvcpGameTypes::save() {
-    if (!m_path.isEmpty())
+    if (!file().isEmpty())
         write(m_name, m_path);
 }
 
@@ -630,7 +687,7 @@ bool OvcpGameTypes::saveAs(const QString &name, bool replace) {
     const QString n = name.trimmed().isEmpty() ? tr("My game type") : name.trimmed();
     readPresets(); // makes the folder
     const QString path = m_folder + "/" + gameTypeFile(n);
-    if (!replace && path != m_path && QFile::exists(path))
+    if (comes(n) || (!replace && path != m_path && QFile::exists(path)))
         return false;
     write(n, path);
     return true;
@@ -638,6 +695,59 @@ bool OvcpGameTypes::saveAs(const QString &name, bool replace) {
 
 void OvcpGameTypes::saveCopy(const QString &name, const QString &folder) {
     write(name.trimmed().isEmpty() ? tr("My game type") : name.trimmed(), folder + "/" + gameTypeFile(name), true);
+}
+
+void OvcpGameTypes::copyFile(const QString &path, const QString &folder) {
+    const QString text = readText(path), to = folder + "/" + gameTypeFile(QJsonDocument::fromJson(text.toUtf8()).object().value("name").toString());
+    QSaveFile f(to);
+    if (text.isEmpty() || !f.open(QIODevice::WriteOnly) || f.write(text.toUtf8()) < 0 || !f.commit())
+        emit toast(tr("Cannot write %1").arg(to));
+    else
+        emit toast(tr("Saved %1 to %2").arg(QFileInfo(to).completeBaseName(), QDir(folder).dirName()));
+}
+
+bool OvcpGameTypes::renameFile(const QString &path, const QString &name) {
+    const QString n = name.trimmed(), to = m_folder + "/" + gameTypeFile(n);
+    QJsonObject o = QJsonDocument::fromJson(readText(path).toUtf8()).object();
+    if (n.isEmpty() || o.isEmpty() || isShipped(path) || comes(n) || (to != path && QFile::exists(to) && to.compare(path, Qt::CaseInsensitive) != 0))
+        return false;
+    o["name"] = n;
+    QSaveFile f(to);
+    if (!f.open(QIODevice::WriteOnly) || f.write(QJsonDocument(o).toJson(QJsonDocument::Indented)) < 0 || !f.commit()) {
+        emit toast(tr("Cannot write %1").arg(to));
+        return true;
+    }
+    // the old one goes only when the new is there, and is another file: on some disks big and small letters are the same
+    if (to != path && QFileInfo(to).canonicalFilePath() != QFileInfo(path).canonicalFilePath())
+        QFile::remove(path);
+    if (path == m_path) {
+        m_path = to;
+        m_name = n;
+        keep();
+        emit changed();
+    }
+    readPresets();
+    return true;
+}
+
+void OvcpGameTypes::deleteFile(const QString &path) {
+    if (isShipped(path))
+        return;
+    const QString name = QJsonDocument::fromJson(readText(path).toUtf8()).object().value("name").toString();
+    if (!QFile::remove(path)) {
+        emit toast(tr("%1 could not be deleted").arg(name));
+        return;
+    }
+    if (path == m_path) {
+        // what is loaded stays, and is no file's any more
+        m_path.clear();
+        m_name.clear();
+        m_saved.clear();
+        keep();
+        check();
+    }
+    readPresets();
+    emit toast(tr("%1 deleted").arg(name));
 }
 
 void OvcpGameTypes::write(const QString &name, const QString &path, bool copy) {

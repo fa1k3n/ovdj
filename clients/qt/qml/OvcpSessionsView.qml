@@ -51,6 +51,8 @@ Item {
                   color: v.cur.modified ? Rink.warn : Rink.mute
                   text: !v.cur.name ? qsTr("Give it a name to keep it.")
                       : v.cur.modified ? qsTr("Unsaved changes. The server keeps them until you load another session.") : qsTr("Saved: no changes since.") }
+            Txt { objectName: "gametype-now"; visible: OvcpViews.lanes.length > 0; width: parent.width; wrapMode: Text.WordWrap; elide: Text.ElideNone; px: 13; color: Rink.mute
+                  text: !GameTypes.name ? qsTr("Its lanes and shortcuts are no game type yet.") : GameTypes.dirty ? qsTr("Started from the game type %1. Changed since.").arg(GameTypes.name) : qsTr("Started from the game type %1.").arg(GameTypes.name) }
             Btn { objectName: "btn-save"; kind: "acc"; text: qsTr("Save"); enabled: !!v.cur.name; onClicked: OvcpViews.sessionSave("", false) }
             Txt { text: qsTr("Save as"); u: true; px: 11; color: Rink.mute; topPadding: 6 }
             Row { width: parent.width; spacing: 8
@@ -90,7 +92,9 @@ Item {
     }
 
     Panel {
-        anchors.left: curPanel.right; anchors.leftMargin: 14; anchors.right: parent.right; height: parent.height
+        id: savedPanel
+        // as high as its list asks for, up to half of the page: the rest is the game types'
+        anchors.left: curPanel.right; anchors.leftMargin: 14; anchors.right: parent.right; height: Math.max(150, Math.min((parent.height - 14) * .45, 100 + Math.max(1, OvcpViews.sessions.length) * 66))
         title: qsTr("Saved sessions · %1").arg(OvcpViews.sessions.length)
         accent: Rink.warn
         ListView {
@@ -160,4 +164,6 @@ Item {
         Txt { anchors.bottom: parent.bottom; width: parent.width; wrapMode: Text.WordWrap; elide: Text.ElideNone; px: 12; color: Rink.mute
               text: qsTr("Continue loads a session as it was saved. New game loads its setup with the played marks cleared and the score 0–0. Loading stops the music.") }
     }
+    GameTypesPanel { anchors.top: savedPanel.bottom; anchors.topMargin: 14; anchors.bottom: parent.bottom; anchors.left: savedPanel.left; anchors.right: parent.right }
+    GameTypePreview { anchors.fill: parent; z: 200 }
 }

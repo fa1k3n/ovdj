@@ -277,6 +277,22 @@ bool OvcpGame::hasShortcut(const QString &addr) const {
 
 Shortcuts::List OvcpGame::shortcutList() const { return m_shortcuts.isEmpty() ? Shortcuts::standard(shownLanes()) : m_shortcuts; }
 
+Shortcuts::List OvcpGame::padShortcuts() const {
+    Shortcuts::List out;
+    for (int i = 0; i < m_pads.count(); ++i) {
+        const QString id = m_pads.get(i).value("sid").toString();
+        for (const Shortcuts::Shortcut &s : shortcutList())
+            if (s.id == id)
+                out << s;
+    }
+    return out;
+}
+
+bool OvcpGame::announces(const QString &id) const {
+    const Shortcuts::List all = shortcutList();
+    return std::any_of(all.begin(), all.end(), [&](const auto &s) { return s.id == id && s.does("announce"); });
+}
+
 // ---------- who scored? (#402) ----------
 
 static constexpr int AskMs = 1000, AnswerMs = 3000;

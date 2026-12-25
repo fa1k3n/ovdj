@@ -284,7 +284,7 @@ Item {
                 property var grip: null // what it is held by
                 readonly property bool carried: v.lifted === lane
                 property real dy: 0
-                // among those of its group; to another it goes in the Set list or Game type
+                // among those of its group; to another it goes in the Set list
                 readonly property int first: v.lanes.findIndex(l => l.ch === s.ch)
                 readonly property int by: Math.max(first - index, Math.min(first + v.lanes.filter(l => l.ch === s.ch).length - 1 - index, Math.round(dy / (height + names.spacing))))
                 z: carried ? 10 : 1

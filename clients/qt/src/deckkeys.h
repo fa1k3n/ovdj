@@ -106,8 +106,15 @@ struct State {
 
     /// From the state's `channels` ({"1": {"duck", "layers": {…}}}).
     static State from(const QJsonObject &channels);
-    /// The lanes that get a key, in the app's order (its hidden pads left out); none: every lane, as sorted().
+    /// The shortcuts that get a key, by ID, in the app's order; none: every lane, as sorted(). A lane's own has the lane's address.
     std::optional<QStringList> shown;
+    /// A shortcut that is not just its lane's (#351): the lane it shows, if any, and a name and look of its own.
+    struct Pad {
+        QString lane, name, icon, color;
+        bool more = false; // it does something else too
+    };
+    QHash<QString, Pad> own;
+    const Lane *laneOf(const QString &id) const { return lane(own.contains(id) ? own[id].lane : id); }
     /// By channel, the highest layer first (as the web screen lists them).
     QList<const Lane *> sorted() const;
     const Lane *lane(const QString &addr) const;
@@ -184,7 +191,7 @@ enum Key {
     More = 16,
 };
 
-/// The lane on each key, by address (empty for none), for the layout (the standard one of 8 × 4 by default).
+/// The shortcut on each key, by ID, a lane's own by the lane's address (empty for none), for the layout (the standard one of 8 × 4 by default).
 QStringList pads(const State &st, const Bindings &layout = {});
 /// A tap on a lane pad: a playing one stops (fading); any other plays. Empty for nothing to play.
 QString padCommand(const Lane &l);

@@ -160,6 +160,10 @@ public:
     /// In-game's shortcuts (#351): this client's alone. None given: one for each lane, as it comes.
     void setShortcuts(const Shortcuts::List &list);
     Shortcuts::List shortcutList() const;
+    /// Those that play a lane or run an automation, in the order of F1 to F8 and the deck's keys.
+    Shortcuts::List padShortcuts() const;
+    bool announces(const QString &id) const;
+    QString automationName(const QString &id) const;
     /// The lanes that a shortcut would be made for, in their order for use.
     QStringList shownLanes() const;
     /// A shortcut plays this lane.
@@ -347,7 +351,6 @@ private:
     qint64 gameStart() const;
     QSet<QString> luMarks();
     void luMark(const QString &key, bool read);
-    QString automationName(const QString &id) const;
     void buildPads();
     void tapLane(const QString &addr, const QString &key);
     void buildSheet();

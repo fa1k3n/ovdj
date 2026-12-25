@@ -209,7 +209,7 @@ Window {
                 id: page
                 anchors.top: silent.bottom; anchors.topMargin: offline.visible || silent.visible ? 12 : 0
                 width: parent.width; anchors.bottom: parent.bottom
-                source: ({ planning: "OvcpPlanningView.qml", tracks: "OvcpMediaView.qml", mixer: "OvcpMixerView.qml", automation: "AutomationView.qml", sessions: "OvcpSessionsView.qml", gametype: "GameTypeView.qml",
+                source: ({ planning: "OvcpPlanningView.qml", tracks: "OvcpMediaView.qml", mixer: "OvcpMixerView.qml", automation: "AutomationView.qml", sessions: "OvcpSessionsView.qml",
                            settings: "OvcpSettingsView.qml" })[win.view] || ""
                 onLoaded: {
                     if (item.objectName === "view-mixer") { item.elsewhere = Qt.binding(() => win.mixerOut); item.moved.connect(() => win.mixerOut = !win.mixerOut) }

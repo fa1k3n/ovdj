@@ -35,7 +35,7 @@ The Tour Sets Everything Up And Is Not Shown Again
     # the dimmed app takes no presses, and the keys play nothing
     Press Key    F1    item=tour
     OVCP Log Should Not Contain    → PLAY
-    Click    tour-next
+    # a new server has Hockey already, by itself (#351)
     OVCP Log Should Contain    → GAMETYPE LOAD
     Text Should Be    tour-next    Next
     Click    tour-back
@@ -95,9 +95,7 @@ It Sets Up The Same In Swedish
     Click    tour-next
     Text Should Be    tour-title    Genvägarna
     Take Screenshot    tour-sv
-    Click    tour-next
     OVCP Log Should Contain    → GAMETYPE LOAD
-    Text Should Be    toast    Standard är laddad
     Text Should Be    tour-next    Nästa
     Click    tour-next
     Text Should Be    tour-title    Lägg låtar på dem
@@ -112,7 +110,6 @@ Skip Keeps What Is Done And Says How To Finish
     Start OVCP Server Without Lanes
     Start With The Tour
     Text Should Be    tour-step    1 of 7    timeout=6s
-    Click    tour-next
     Click    tour-next
     Text Should Be    tour-next    Next
     Click    tour-skip
@@ -148,7 +145,6 @@ With An Empty Music Folder It Says What Is Left
     Start OVCP Server Without Lanes    --media    ${folder}
     Start With The Tour
     Text Should Be    tour-step    1 of 7    timeout=6s
-    Click    tour-next
     Click    tour-next
     Text Should Be    tour-next    Next
     Click    tour-next

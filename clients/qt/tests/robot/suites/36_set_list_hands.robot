@@ -75,12 +75,6 @@ A Lane That Plays Does Not Move
     Click    plan-view-timeline
     Lane Stays    tl-1-40    tl-1-40-title    tl-1-60-title    tl-lane-ghost
     Click    plan-view-covers
-    Go To    gametype
-    ${y}=    Get Property    gt-pad-1-40    y
-    Drag    gt-pad-1-40    gt-pad-1-60
-    Text Should Contain    toast    Penalty plays: stop it before you move it
-    Item Property Should Be    gt-pad-1-40    y    ${y}
-    Go To    planning
     OVCP Send    STOP 1-40 MIX 0
     Should Not Be Visible    plan-1-40-playing
     # and once it has stopped it moves

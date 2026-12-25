@@ -135,7 +135,7 @@ corner.
 
 **The standard game** is what most tests start from:
 
-1. Reset. In **In-game**, press **Load the standard game type**.
+1. Reset, and open the desk. → **In-game** has the seven shortcuts of **Hockey** by itself.
 2. In **Media**, click the lane **Home goal** in the column **LANES**. Click a goal song and press **E**. Do it for three songs.
 3. The same for **Break music** with four songs, and for **Penalty** with one.
 4. In **Sessions**, write `UAT` under **Save as** and press **Save as**. Later you get it all back with **New game** on that
@@ -174,7 +174,7 @@ Needs: the laptop. Start from a reset (1.6).
 2. Wait. → After 5 to 8 seconds, long enough to read it, the splash fades and the main window comes. The bar at the top says **Connected**. The
    first-time tour opens (A45): press **Skip** and **Close**.
 3. Quit it, start it again and click on the splash. → It goes at once.
-4. Look at the menu on the left. → In-game, Set list, Media, Sessions, Game type, Setup. Click each: the top bar and the menu stay
+4. Look at the menu on the left. → In-game, Set list, Media, Mixer, Automation & Alerts, Sessions, Setup. Click each: the top bar and the menu stay
    the same, and the page fades in. In **In-game** the shortcuts come in one after the other. Go to In-game and press **F1** at once. →
    Home goal plays, though the shortcuts still move. Press **Esc**.
 5. Press **F11**. → Full screen, no window frame. Press **Esc**. → It stays in full screen.
@@ -185,11 +185,11 @@ Needs: the laptop. Start from a reset (1.6).
 
 ### A2. A new box gets the standard game type
 
-Covers: DC-22, DC-42, DC-43, RP-01, RP-62, RP-66, RP-70
+Covers: DC-22, DC-42, DC-43, DC-152, RP-01, RP-62, RP-66, RP-70
 Needs: a reset (1.6).
 
-1. Open **In-game**. → "No shortcuts set up yet" and one button.
-2. Press **Load the standard game type**. → Seven shortcuts: Home goal (twice as wide), Away goal, Penalty, Power play, Break music,
+1. Open **In-game**. → You are asked nothing, and there is nothing to set up.
+2. Look at it. → Seven shortcuts: Home goal (twice as wide), Away goal, Penalty, Power play, Break music,
    Intermission and, last, the sound effect Crowd SFX. Each has its own colour and icon and says **Nothing cued**.
 3. Look for technical words. → No layer numbers, no channels, no commands anywhere.
 4. Press **Home goal**. → A message says that nothing is cued. Nothing breaks.
@@ -252,10 +252,10 @@ Needs: the standard game.
 Covers: DC-25, DC-117, DC-124, RP-13, RP-150
 Needs: the standard game, sounds in `sfx/`.
 
-1. Open **Game type**. → The shortcuts stand under two headings, **Music** and **Effects**, and it says: "Lanes in the same bus take
+1. Open **Set list**. → The lanes stand under two headings, **Music** and **Effects**, and it says: "Lanes in the same bus take
    turns. Buses play together."
-2. Press **+ Add sound effect** at the heading Effects. → A dialog, **New lane**, with its name marked. Write `Horn`, choose a colour and
-   the horn's icon, and press **Add lane**. → **Horn** stands under Effects. No other lane has got a new name. Open **Set list**. The
+2. Press **+ Add a sound effect** at the heading Effects. → A dialog, **New lane**, with its name marked. Write `Horn`, choose a colour and
+   the horn's icon, and press **Add lane**. → **Horn** stands under Effects. No other lane has got a new name. The
    songs are in the list at the left (the first button at the top opens and closes it). In its search field, **Search, or paste a
    link**, write `applause`, and drag the sound to **Crowd SFX**. Write `horn`, and drag one to **Horn**.
    → Both are ordinary shortcuts in **In-game**, after the music.
@@ -270,7 +270,7 @@ Needs: the standard game, sounds in `sfx/`.
 8. Play **Horn** and try to drag it back while it plays. → It does not move, and it says "Horn plays: stop it before you move
    it". Stop it and drag it onto the upper half of **Crowd SFX**. → It is first under **Effects**.
 9. Press **×** at the heading **Effects**. → It stays, and it says how many lanes it has. Drag both lanes to **Music** and press **×**
-   again. → The heading is gone, in **Timeline** and **Game type** too, and **Game type** says "unsaved changes".
+   again. → The heading is gone, in **Timeline** too, and **Sessions** says "Changed since".
 10. Press **+ Add a bus** at the top at the right. → It offers **Effects**, and no bus that is not in `default.toml`. Choose it, and drag
     the two lanes back. Press **+ Add a bus** again. → "Every bus of this server is shown."
 
@@ -286,7 +286,7 @@ Needs: the standard game. The microphone is off in **Setup › Sound**.
    louder than before. Put it back to 20 %.
 4. Play a goal over the break music and press **Stop music**. → Both fade out. Nothing comes back.
 5. The same again with **Stop now**. → Silence at once, with no fade.
-6. In **Game type**, double-click **Home goal**, choose **Break music** and **8 s** under **Goes over to**, and press **Save**. Play **Home goal**, press **Hand
+6. In **Set list**, right-click **Home goal** and press **Edit lane…**, choose **Break music** and **8 s** under **Goes over to**, and press **Save**. Play **Home goal**, press **Hand
    over**, and **Stop now** while both sound. → Both are silent at once, and no shortcut says **PLAYING**.
 7. Do it again with **Stop music**. → Both are silent within about a second. Choose **Nothing** under **Goes over to**, and save.
 
@@ -356,7 +356,7 @@ Needs: the standard game.
 6. Double-click its name, change it and press **Enter**. → The new name shows in **In-game** too.
 7. Drag the lane to the bin. → It asks "Remove the lane …?". Press **Keep it**. → It stays. Again, and press **Remove**. → It is gone.
 8. Play **Break music** and try to drag its lane. → It does not move, no bin comes, and it says "Break music plays: stop it before you
-   move it". Try the same in **Game type**. → The same.
+   move it".
 9. Press the button **Timeline** at the bottom and repeat steps 3 and 4. → The same.
 
 ### A12. The lane's switches
@@ -498,39 +498,39 @@ Needs: the standard game.
 3. Stop the music. Press **New game**. → "Click again: new game". Wait 5 seconds. → It is **New game** again. Nothing happened.
 4. Press it twice. → Every lane begins with its first song, and the score is 0–0.
 
-### A20. Change the shortcuts and save them as a game type
+### A20. Change the lanes and save them as a game type
 
-Covers: DC-43, DC-53, DC-54, DC-123, RP-68, RP-144
+Covers: DC-43, DC-53, DC-54, DC-123, DC-152, RP-68, RP-144
 Needs: the standard game.
 
-1. In **Game type**, double-click **Penalty**. → A dialog, **Edit lane**. Change its name, colour and icon, and press **Esc**. → Nothing has
-   changed. Do it again and press **Save**. → **In-game** has all three. There is no song search on this page. In **Set list**, right-click
-   a lane. → A menu with **Edit lane…**, **Rename** and **Remove lane…**. The first opens the same dialog.
-2. Drag a shortcut to a place above another by its dots. Switch off **Shown** for **Intermission**. → In **In-game** the one you moved
-   comes right before the one below it, and Intermission is not there. Its songs are kept.
-3. Press **+ Add shortcut** at the heading **Music**, give it a name, choose **2 s** under **Fade to its next song**, and press **Add
-   lane**. In **Set list**, drag two songs to it and switch on the first switch under its name (plays on by itself). → It plays both songs
-   after each other, and one fades into the other. Open its dialog, choose **Next at full at once** and save. Play it again. → The second
-   song starts at full level while the first fades out. Choose **Smooth** to go back.
-4. Press **Save as…**, write `UAT type` and press **Save**. → The name stands at the top. The file is in `Documents/OV DJ`.
-5. Change a colour, in the dialog. → "unsaved changes". Press **Save**. → Gone.
-6. Right-click your new shortcut and press **Remove lane…**. → It asks first. Press **Remove**. → It is gone.
-7. Scroll the list of shortcuts, and look at the bottom line, here and in the other views. → No icon is drawn over it.
+1. In **Set list**, right-click **Penalty**. → A menu with **Edit lane…**, **Rename** and **Remove lane…**. Press **Edit lane…**. Change its name,
+   colour and icon, and press **Esc**. → Nothing has changed. Do it again and press **Save**. → **In-game** has all three.
+2. Press **+ Add a lane** at the heading **Music**, give it a name, choose **2 s** under **Fade to its next song**, and press **Add
+   lane**. → It says **In-game** at its right, and has a shortcut there. Drag two songs to it and switch on the first switch under its name
+   (plays on by itself). → It plays both songs after each other, and one fades into the other. Open its dialog, choose **Next at full at
+   once** and save. Play it again. → The second song starts at full level while the first fades out. Choose **Smooth** to go back.
+3. Open **Sessions**. → The game types are at the bottom right. **Hockey**, **Normal match** and **F10 poolspel** come with the program. There is no
+   Game type in the menu at the left any more.
+4. Press **Save this setup as one…** and write `Hockey`. → It cannot be saved: that one stays as it is. Write `UAT type` and press **Save**. → It is
+   in the list, "Yours · in use". The file is in `Documents/OV DJ`.
+5. Change a lane's colour. → **Sessions** says "Changed since". Press **Save to UAT type**. → Gone.
+6. In **Set list**, right-click your new lane and press **Remove lane…**. → It asks first. Press **Remove**. → It is gone, and its shortcut too.
+7. In **Sessions**, press **···** at **UAT type**. → Save to a stick (when one is plugged in), change the name, delete. Press it at **Hockey**. → It cannot
+   be changed or deleted.
 
-### A21. Load a game type
+### A21. Start from a game type
 
-Covers: DC-42, DC-133, RP-64, RP-69
+Covers: DC-42, DC-133, DC-152, RP-64, RP-69
 Needs: A20.
 
-1. In **Game type**, press **Load…**. → F10 poolspel, Normal match, Standard and UAT type.
-2. Choose **Normal match**. → A preview: the shortcuts after, the ones gone, unsaved changes that will be lost, and the songs that
-   are not in your music folder. Nothing has changed yet.
-3. Press **Cancel**. → All as before.
-4. Play a song, press **Load…** and choose **UAT type**. → "Stop the music first". Stop it.
-5. Load **F10 poolspel**. → **Game type** lists what covers what, the top one first: Medals, Start/stop signal, Team change, Match music
-   and Warm-up. **In-game** has the order of the day: Warm-up first, then Match music, Team change, Start/stop signal and Medals. The
-   missing songs are marked. **F1** is on Warm-up.
-6. Load **UAT type**. → Your shortcuts, order, hidden shortcut and songs are back.
+1. In **Sessions**, press **Start from it** at **Normal match**. → It asks first: the lanes after, the ones gone, changes that will be lost, and the
+   songs that are not in your music folder. Nothing has changed yet.
+2. Press **Cancel**. → All as before.
+3. Play a song and press **Start from it** at **F10 poolspel**. → "Music plays: it is cut when you start from this game type." Press **Stop the music
+   and start**. → It is silent, and loaded.
+4. → **Set list** has what covers what, the top one first: Medals, Start/stop signal, Team change, Match music and Warm-up. **In-game** has the order
+   of the day: Warm-up first, then Match music, Team change, Start/stop signal and Medals. The missing songs are marked. **F1** is on Warm-up.
+5. Start from **UAT type**. → Your lanes, order, shortcuts and songs are back.
 
 ### A22. Equally loud songs
 
@@ -792,8 +792,8 @@ Needs: the standard game. When a shortcut has no songs left, click a song on its
 
 1. Look at **Hand over** in **In-game**, above **Stop music**. → It is gray and says "Nothing plays". Press **Home goal**. → "No
    hand-over set". Press **Stop music**.
-2. In **Game type**, double-click **Home goal**. Under **Goes over to**, press **Break music**. → **Crossfade** and **4 s** are chosen, and
-   **Fade to its next song** is gone. Press **Save**. → The row of Home goal has an arrow and "Break music".
+2. In **Set list**, right-click **Home goal** and press **Edit lane…**. Under **Goes over to**, press **Break music**. → **Crossfade** and **4 s** are chosen, and
+   **Fade to its next song** is gone. Press **Save**. → After the last song of Home goal is a chip with an arrow and "Break music".
 3. In **In-game**, press **Break music**. After 10 seconds, press **Home goal**. → Break music says **NEXT**. Home goal has a chip with
    an arrow and Break music's icon, name and colour; no other shortcut has one. Hand over has the same chip, and "A crossfade".
 4. After 10 more seconds, press **Hand over**. → The goal song fades out over 4 seconds while the break music fades in. It goes on
@@ -808,8 +808,8 @@ Needs: the standard game. When a shortcut has no songs left, click a song on its
    no song to play". The song ends as usual, and the bar at the top says that there is nothing to go over to. Wait a minute and open
    **Media**. → The bar still says it. Click it. → It is gone. Restart OV DJ Desktop. → A screen that starts later shows the last one again.
    Click it away.
-8. Put songs on Break music. In **Game type**, press **Save as…** and save it as `UAT hand over`. Choose **Nothing** under **Goes
-   over to**, and save. → "unsaved changes". Load **UAT hand over** again. → Home goal goes over to Break music.
+8. Put songs on Break music. In **Sessions**, press **Save this setup as one…** and save it as `UAT hand over`. Choose **Nothing** under **Goes
+   over to**, and save. → **Sessions** says "Changed since". Press **Start from it** at **UAT hand over**, and once more. → Home goal goes over to Break music.
 9. Restart the box. → It still does. Choose **Nothing**.
 
 ### A39. A hand-over on the beat
@@ -819,8 +819,8 @@ Needs: A38. Nobody has heard this yet, so listen well: with good headphones or l
 
 1. In **Media**, sort by tempo (A17). Choose a goal song and a break song with a steady beat, whose tempos are at most 5 BPM
    apart. Put each as the next song on its lane.
-2. In **Game type**, double-click **Home goal**. Choose **Break music** under **Goes over to**, then **On the beat** and **8 beats**, and
-   press **Save**. Double-click it again. → "The
+2. In **Set list**, right-click **Home goal** and press **Edit lane…**. Choose **Break music** under **Goes over to**, then **On the beat** and **8 beats**, and
+   press **Save**. Open it again. → "The
    songs that are next: on the beat". If it says "a crossfade" and why, try two others.
 3. Press **Home goal** in **In-game**. → Hand over has the chip of Break music and says "On the beat", with the sign of a beat. After 15 seconds,
    press **Hand over**. → The break song comes in on a beat. For 8 beats you hear both, and their beats fall together, like one
@@ -838,13 +838,13 @@ Needs: A38. Nobody has heard this yet, so listen well: with good headphones or l
 Covers: DC-98, RP-137
 Needs: A38, a sound on **Crowd SFX** and a song on **Penalty**.
 
-1. In **Game type**, double-click **Home goal**. Under **A press also starts**, press **Crowd SFX** and **Penalty**. → Both are lit. Press
+1. In **Set list**, right-click **Home goal** and press **Edit lane…**. Under **A press also starts**, press **Crowd SFX** and **Penalty**. → Both are lit. Press
    **Save**.
 2. In **In-game**, press **Home goal**. → The goal song, the crowd and the penalty song start together. None of them stops another.
 3. Press **Penalty**. → Only that one stops. Press **Stop music**. → All go silent.
 4. Press **Home goal** again. → The crowd sounds again: a sound effect keeps its sound. Penalty had only one song, so the other
    two start without it. The bar at the top says "Penalty did not start with Home goal: it has no song to play". Click it. → Gone.
-5. In **Game type**, press **Crowd SFX** and **Penalty** under **A press also starts** again, and save. → Neither is lit. Home goal starts
+5. In that dialog, press **Crowd SFX** and **Penalty** under **A press also starts** again, and save. → Neither is lit. Home goal starts
    alone.
 
 ### A41. The list of what was played
@@ -852,7 +852,7 @@ Needs: A38, a sound on **Crowd SFX** and a song on **Penalty**.
 Covers: DC-100, DC-101, RP-139, RP-141, RP-143
 Needs: the standard game with teams (A9), and a spreadsheet program. At least one song should have a composer in its tag.
 
-1. Look at In-game, Set list and Game type. → Nothing there says that songs are written down.
+1. Look at In-game, Set list and Sessions. → Nothing there says that songs are written down.
 2. Play a goal song for about 20 seconds, with a pause of 10 seconds in it. Play a break song and cover it with a goal song.
    Listen to one song only in the headphones, if you have them (A30). Stop the music.
 3. Open **Setup › Admin**. → Under **What was played**: today, the teams, and how many songs.
@@ -885,27 +885,29 @@ Needs: A41.
 5. Switch it on, and restart the box. → Songs are written down again.
 6. Press **Check**. → Nothing was changed.
 
-### A43. Arrange In-game yourself
+### A43. Make In-game's shortcuts your own
 
-Covers: DC-106
-Needs: the standard game, and a sound effect (A6).
+Covers: DC-150, DC-151, RP-185
+Needs: the standard game, and in **Automation & Alerts** the automation **An alert of your own** with the text `Raffle` (A53).
 
-1. In **Game type**, press **Arrange In-game…**. → In-game opens with a block for each shortcut, also the sound effects,
-   **Announce**, **Hand over**, **Stop music** and **Stop now**.
-2. Drag **Announce** onto **Home goal**. → They trade places. Nothing plays.
-3. Pull the corner of **Away goal** to make it smaller, and then drag it to a free place. → A frame shows where it will be. It
-   cannot cover another block, and it does not get too small to press.
-4. Press **Cancel**. → In-game is as before.
-5. Do steps 1 to 3 again and press **Done**. → In-game is as you arranged it. Press **Home goal**, **Announce** and **Stop music**.
-   → They do what they did before. **Game type** says "unsaved changes".
-6. Open the Game sheet or make the window low. → Every button is still there, and can be pressed.
-7. In **Game type**, press **Save as…** and save it as `UAT arranged`. Restart OV DJ Desktop. → In-game is still as you arranged it.
-8. Press **+ Add shortcut** at the heading **Music**. → In In-game it is in a free place. If there was no room for it, In-game has the standard layout, and
-   nothing is missing. Remove the shortcut again.
-9. Load **Standard**. → The standard layout. Load **UAT arranged**. → Yours.
-10. Play a song, press **Arrange In-game…** and then **Esc**. → It should close as with Cancel, and the music go on. Today the music
-    stops, and it stays open (known fault, [#255](https://github.com/fa1k3n/ovdj/issues/255)). Press **Cancel**.
-11. Press **Arrange In-game…**, **Standard layout** and **Done**. → All is back.
+1. Look at **In-game**. → It is as before. The only new thing is a small **Edit** with a lock at the top.
+2. Press **Edit**. → The lock is open, and each shortcut says what it does. Click them. → Nothing plays. Drag **Announce** onto **Home goal**.
+   → They trade places if both fit, and else nothing happens.
+3. Press **S**, **M** and **L** on **Away goal**. → It takes one, two and four places, and the others move aside. A size there is no room for is gray.
+4. Press **Cancel**. → In-game is as before. Do it again with **Done**. → In-game is as you made it, and every button does what it did.
+5. Press **Edit** and **Add shortcut**. Choose **Play a lane** and **Break music**. Press **+ Add an action**, **Run an automation** and **Raffle**. Give it a name and
+   a star, and press **Save** and **Done**. → The shortcut has a small sign for what else it does. Press it. → Break music plays, and the
+   banner **Raffle** comes, at once. Press it again. → The music stops, and no new banner comes.
+6. Press **Edit**, right-click **Stop now** and press **Remove from In-game**. → It stays, and says why. Right-click **Away goal** and remove it. → It asks, and says
+   that the lane and its songs stay. Press **Done**.
+7. Open **Set list**. → **Away goal** says "Not in In-game". Press **+ Add**. → It is back in In-game.
+8. Make a shortcut with **Announce** and **While held**. → It lowers the music for as long as you hold it.
+9. Fill the grid. → **Add shortcut** goes, and it says to make a shortcut smaller. There are at most four rows.
+10. Press **Edit** and start a song on the phone. → The shortcuts are locked again, and what you changed is kept.
+11. Press **Edit** and then **Esc** while a song plays. → It closes as with Cancel, and the music goes on.
+12. Open the Game sheet or make the window low. → Every button is still there, and can be pressed.
+13. Save it as a game type in **Sessions**, `UAT shortcuts`. Restart OV DJ Desktop. → In-game is as you made it. Press **Edit**, **As it came** and **Done**. → All is
+    as it was from the start.
 
 ### A44. The update from Puckspin to OV DJ Desktop **[HW]**
 
@@ -1119,7 +1121,9 @@ Needs: B1. An XL shows all keys. A smaller deck shows fewer.
 5. Play **Break music**, then a goal. → Break music says that it is covered.
 6. Press a sound effect: they come after the music. → It sounds on top of the music, and the key looks and stops as the others.
 7. Press **Pause**, **Stop music** and **Stop now**. → The same as in **In-game**. **Stop now** is not gray when nothing plays.
-8. In **Game type**, move a shortcut, hide one and change a colour. → The deck follows within a second.
+8. In **In-game**, press **Edit**, remove a shortcut and press **Done**. In **Set list**, change a lane's colour. → The deck follows within a second.
+   Press **+ Add** at the lane in **Set list**. → Its key is back.
+9. Make a shortcut that plays **Break music** and runs an automation (A43). → Its key has a "+" after the name. Press it. → Both happen.
 
 ### B3. The Announce key **[HW]**
 
@@ -1195,7 +1199,7 @@ Needs: B1 and the songs of A38. On another deck than the XL, first give a key **
 1. Press **Standard layout** in **Setup › Stream Deck**. → The XL has **Hand over** in the second row, beside **Stop now**. It is gray.
 2. In the editor, click the first key. → Under the keys stands **Home goal**, with what it goes over to and what a press also
    starts.
-3. Choose **Break music** under **Goes over to**. → In **Game type**, Home goal has the same.
+3. Choose **Break music** under **Goes over to**. → In **Set list**, **Edit lane…** at Home goal has the same.
 4. Press **Home goal** on the deck. → The key **Hand over** says "Fade · Break music". Press it. → The song goes over to the break
    music, and the key is gray again.
 5. With two songs that fit (A39), choose **On the beat** and do it again. → The key says "Beat · Break music".
@@ -1206,11 +1210,11 @@ Needs: B1 and the songs of A38. On another deck than the XL, first give a key **
 Covers: SD-31
 Needs: B1.
 
-1. In **Setup › Stream Deck**, drag **Stop music** onto **Pause**. → **Game type** says "unsaved changes".
-2. Save it as `UAT keys`. Then press **Standard layout** in **Setup › Stream Deck**. → The deck has its first layout.
-3. In **Game type**, press **Load…** and choose **UAT keys**. → The preview says "The Stream Deck's keys change too." Load it. → The
+1. In **Setup › Stream Deck**, drag **Stop music** onto **Pause**. → **Sessions** says "Changed since".
+2. Save it there as the game type `UAT keys`. Then press **Standard layout** in **Setup › Stream Deck**. → The deck has its first layout.
+3. In **Sessions**, press **Start from it** at **UAT keys**. → It says "The Stream Deck's keys change too." Press **Start from UAT keys**. → The
    two keys have traded places again.
-4. Load **Standard**, which has no keys of its own. → The keys stay as they are.
+4. Start from **Hockey**, which has no keys of its own. → The keys stay as they are.
 5. Press **Standard layout**.
 
 ### B11. A DJ controller **[HW]**
@@ -1230,7 +1234,7 @@ can, do steps 1 to 5 on Windows too.
 5. Set the two faders at **Level**. Play the break music and move its fader from the bottom to the top. → Nothing happens until it
    passes the level that is set. Then the music follows without steps or jumps.
 6. Set **Listen first (PFL)** for deck B and press it. → You hear the goal song in the headphones and not in the arena. The light is on.
-7. Set **Hand over** for deck A, and choose **Home goal** for Break music under **Goes over to** in **Game type**. Play the break music and
+7. Set **Hand over** for deck A, and choose **Home goal** for Break music under **Goes over to** in its lane's dialog. Play the break music and
    press it. → It goes over to the goal song. Choose **Nothing** again.
 8. Set **Stop music**, **Stop now** and **Announce**. Press them while music plays. → The same as in **In-game**.
 9. Press **+ Penalty** under **Add a shortcut**, and a button. Press that button. → Penalty plays.
@@ -1725,7 +1729,7 @@ Covers: DC-84, RP-120
 Needs: F3.
 
 1. Put three songs on **Home goal**: the two of F3 and one Spotify song that the venue does not have.
-2. In **Game type**, press **Save as…** and write a name. → "Planned for …".
+2. In **Sessions**, press **Save this setup as one…** and write a name. → "Planned for …".
 3. Press **Save to** and the stick's name. → "Saved … to …".
 
 ### F5. Back at the venue: load the plan **[HW] [2 PC]**
@@ -1733,9 +1737,9 @@ Needs: F3.
 Covers: DC-84, RP-120
 Needs: F4.
 
-1. Plug in the stick at the venue. In **Game type**, press **Load…**. → Your plan, with the venue it is made for.
-2. Choose it. → It says which songs have points to check, and how many are from Spotify.
-3. Load it and press **Home goal**. → The venue's own file plays, not Spotify, from your In point.
+1. Plug in the stick at the venue. Open **Sessions**. → Among the game types is your plan, with the venue it is made for.
+2. Press **Start from it**. → It says which songs have points to check, and how many are from Spotify.
+3. Press **Start from …**, and in **In-game** press **Home goal**. → The venue's own file plays, not Spotify, from your In point.
 4. In **Media**, click the song that had another length. → "check the points". Set the In point, or press **It is right**. → The mark goes
    away.
 5. Look at the Spotify song. → "not at the venue". It is not refused.
@@ -1824,8 +1828,8 @@ Needs: G2, step 6. Do this before G5. It has never been tried on a Pi.
 
 1. In OV DJ Desktop, put **One Man Up** (128 BPM) on **Home goal** and **Fresh Ice** (126 BPM) on **Break music**, and click each so
    that it is next. They are sample songs of the kit.
-2. In **Game type**, double-click **Home goal**. Choose **Break music** under **Goes over to**, then **On the beat** and **8 beats**, and
-   press **Save**. Double-click it again. → "The
+2. In **Set list**, right-click **Home goal** and press **Edit lane…**. Choose **Break music** under **Goes over to**, then **On the beat** and **8 beats**, and
+   press **Save**. Open it again. → "The
    songs that are next: on the beat". If it says that no beats are known, wait a few minutes: the Pi may still be measuring the songs.
 3. Press **Home goal**. After 15 seconds, press **Hand over**. → The beats fall together. The sound has no cracks and no gaps,
    during the 8 beats and after.
@@ -1855,7 +1859,7 @@ Needs: H1 and D1.
 
 1. In **Setup › Server**, write the box's address and pair with the PIN. → **Connected**.
 2. Do A4, A7 and A10 in short: play, announce, and move a song in the Set list. → As on Fedora.
-3. In **Game type**, press **Save as…**. → The file is in `Documents\OV DJ`.
+3. In **Sessions**, press **Save this setup as one…** and give it a name. → The file is in `Documents\OV DJ`.
 4. Plug in a USB stick and open **Setup › Venues**. → The stick has a button.
 5. Press **F11**. → Full screen without a frame.
 
@@ -1891,7 +1895,7 @@ Needs: Windows 10 or 11 with loudspeakers, songs in the Windows **Music** folder
 1. Run the installer for you only. Choose **Both, on this computer**. Leave **Start OV DJ Engine with Windows** ticked.
 2. At the end, start both. → The icon of OV DJ Engine is in the tray, by the clock (perhaps behind the small arrow). OV DJ Desktop says **Connected**. If
    it still has the address of part D, write `127.0.0.1` in **Setup › Server** and press **Connect**.
-3. In **In-game**, press **Load the standard game type**. In **Media**, put songs on **Home goal** and **Break music**. → Your songs from the
+3. **In-game** has the shortcuts of **Hockey** by itself. In **Media**, put songs on **Home goal** and **Break music**. → Your songs from the
    Music folder are there.
 4. Press **Break music**, then **Home goal**. → You hear them in the loudspeakers, clean and without breaks. **This is the first time that the
    sound is tried on Windows.** Do A5 and A7 as well.
@@ -2017,8 +2021,8 @@ Write **OK**, **Fail** or **Skipped**, and a few words.
 | A17 | The song list: views, order and filter | laptop | |
 | A18 | Sessions | laptop | |
 | A19 | A new game with the same songs | laptop | |
-| A20 | Change the shortcuts and save them as a game type | laptop | |
-| A21 | Load a game type | laptop | |
+| A20 | Change the lanes and save them as a game type | laptop | |
+| A21 | Start from a game type | laptop | |
 | A22 | Equally loud songs | laptop | |
 | A23 | The look, and the tabs in Setup | laptop | |
 | A24 | A restart in the middle of a game | laptop | |
@@ -2040,7 +2044,7 @@ Write **OK**, **Fail** or **Skipped**, and a few words.
 | A40 | One press starts several shortcuts | laptop | |
 | A41 | The list of what was played | laptop | |
 | A42 | A private session | laptop | |
-| A43 | Arrange In-game yourself | laptop | |
+| A43 | Make In-game's shortcuts your own | laptop | |
 | A44 | The update from Puckspin to OV DJ Desktop | a computer with Puckspin [HW] | |
 | A45 | The first-time tour | laptop; a phone or the deck for step 10 | |
 | A46 | In Swedish and in English | laptop | |

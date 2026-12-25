@@ -132,7 +132,7 @@ Column {
             Txt { objectName: "deck-starts-name"; text: starts.of ? starts.of.name : ""; px: 15; font.weight: Font.DemiBold; color: Rink.strong }
             HandOverSetup { width: parent.width; addr: starts.lane; named: "deck" }
             Txt { width: parent.width; wrapMode: Text.WordWrap; elide: Text.ElideNone; px: 12; color: Rink.mute
-                  text: qsTr("The same as in Game type: it goes for every screen, and is saved with the game type.") }
+                  text: qsTr("The same as in the Set list: it goes for every screen, and is saved with the game type.") }
         }
     }
 

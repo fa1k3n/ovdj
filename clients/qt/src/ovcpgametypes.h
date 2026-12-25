@@ -1,5 +1,5 @@
 #pragma once
-// The Game type view (#49, #65, #88): the pads of a game and the songs loaded on them, as a file on this computer (a
+// The game types, in Sessions (#49, #65, #88, #351): the pads of a game and the songs loaded on them, as a file on this computer (a
 // preset, such as "F14 - Brinken"). Load one: the server says what it would do (GAMETYPE CHECK), the operator
 // confirms, then GAMETYPE LOAD. Change the pads (LANE ADD, SET, REMOVE), and save them (GAMETYPE GET).
 //
@@ -8,7 +8,7 @@
 // those without a shortcut; "shortcuts" are In-game's, once they were edited (shortcuts.h), and "deck" what the
 // Stream Deck's keys do ({"size": "8x4", "keys": {…}}, as Settings keeps it). Keys of it that this version does not know are kept.
 //
-// The presets are the .json files of a folder (Documents/OV DJ), which starts with the game types shipped.
+// The presets are those that come with the program, which nobody can change, and the .json files of a folder (Documents/OV DJ).
 
 #include "shortcuts.h"
 
@@ -27,7 +27,8 @@ struct OvcpMessage;
 
 class OvcpGameTypes : public QObject {
     Q_OBJECT
-    /// The presets of the folder, by name: {file (its path), name, description, pads, sounds, songs, current}.
+    /// Those that come with the program (`comes`), then the folder's, by name: {file (its path), name, description, comes, current,
+    /// lanes, shortcuts, songs, automations}.
     Q_PROPERTY(QVariantList presets READ presets NOTIFY presetsChanged)
     Q_PROPERTY(QString folder READ folder CONSTANT)
     /// The preset loaded or saved last: its name and file name, empty for none.
@@ -71,11 +72,11 @@ public:
     void setDeck(Settings *settings);
 
     // ---- the files ----
-    /// Reads the folder again; made, with the shipped game types in it, when it is not there yet.
+    /// Reads the folder again; made when it is not there yet.
     Q_INVOKABLE void readPresets();
     /// Previews a preset (a path or a file:// URL).
     Q_INVOKABLE void loadFile(const QString &pathOrUrl);
-    /// Loads the preset previewed.
+    /// Loads the preset previewed; music that plays is cut first.
     Q_INVOKABLE void confirm();
     Q_INVOKABLE void cancel();
     /// The standard game type in one click: at once on a server with no pads, else through the preview.
@@ -88,6 +89,13 @@ public:
     /// A plan taken to another computer on a stick (#179): a copy there, in place of an older one of that name; and one read
     /// from there, which is no file of this computer until it is saved.
     Q_INVOKABLE void saveCopy(const QString &name, const QString &folder);
+    /// A preset's file as it is, to a stick.
+    Q_INVOKABLE void copyFile(const QString &path, const QString &folder);
+    /// Another name, for the file too. False, and nothing done, when that is taken.
+    Q_INVOKABLE bool renameFile(const QString &path, const QString &name);
+    Q_INVOKABLE void deleteFile(const QString &path);
+    /// One of this name comes with the program, and is never overwritten.
+    Q_INVOKABLE bool comes(const QString &name) const;
     Q_INVOKABLE void loadCopy(const QString &path);
 
     // ---- the pads ----
@@ -148,6 +156,9 @@ signals:
 private:
     void previewText(const QString &text, const QString &path);
     void load(const QString &json, const QString &name);
+    void loadWhenSilent(int tries);
+    QJsonArray shipped() const;
+    bool isShipped(const QString &path) const { return path.startsWith(m_dir + "/"); }
     void write(const QString &name, const QString &path, bool copy = false);
     QVariantMap planFound(const QJsonObject &said) const;
     void fail(const QString &why);
@@ -196,4 +207,6 @@ private:
     QString m_json, m_newPath, m_newDescription;
     QJsonObject m_newOwn;
     bool m_busy = false;
+    bool m_look = true;   // at the next state: a server with nothing on it gets the standard one
+    bool m_quiet = false; // which nobody asked for, and nothing is said of it
 };
