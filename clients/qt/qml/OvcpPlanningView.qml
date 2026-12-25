@@ -247,22 +247,7 @@ Item {
             id: plays
             name: "plan"; player: deck
             visible: !v.byTime
-            z: 49; x: Math.min((parent.width - width) / 2, keys.x - width - 16)
-        }
-        Row {
-            id: keys
-            visible: !v.byTime
-            anchors.right: parent.right; spacing: 10
-            Btn {
-                objectName: "btn-newgame"
-                kind: v.armNewGame ? "red" : "acc"
-                text: v.armNewGame ? qsTr("Click again: new game") : qsTr("New game")
-                onClicked: {
-                    if (!v.armNewGame) { v.armNewGame = true; disarm.restart(); return }
-                    v.armNewGame = false
-                    OvcpViews.newGame()
-                }
-            }
+            z: 49; x: (parent.width - width) / 2
         }
     }
 
@@ -271,6 +256,21 @@ Item {
         id: foot
         anchors.bottom: parent.bottom; width: parent.width; height: 40
         Rectangle { width: parent.width; height: 1; color: OvcpLook.line }
+        // of the whole Set list, whichever view shows (#355)
+        Btn {
+            objectName: "btn-newgame"
+            anchors.right: parent.right; y: 4; height: 34
+            kind: v.armNewGame ? "red" : "acc"
+            text: v.armNewGame ? qsTr("Click again: new game") : qsTr("New game")
+            onClicked: {
+                if (!v.armNewGame) {
+                    if (OvcpViews.newGameWaits()) return
+                    v.armNewGame = true; disarm.restart(); return
+                }
+                v.armNewGame = false
+                OvcpViews.newGame()
+            }
+        }
         Row {
             id: views
             anchors.horizontalCenter: parent.horizontalCenter; y: 4; spacing: 6

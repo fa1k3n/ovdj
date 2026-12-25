@@ -1179,10 +1179,27 @@ void OvcpViews::removeSong(const QString &addr, int entry) {
         send(QString("CLEAR %1 %2").arg(addr).arg(entry), tr("Remove"));
 }
 
+static QString stopFirst() { return OvcpViews::tr("Stop the music first: a new game starts only while nothing plays"); }
+
+bool OvcpViews::newGameWaits() {
+    const QJsonObject all = m_game->channels();
+    for (const QJsonValue &c : all)
+        for (const QJsonValue &v : c.toObject().value("layers").toObject()) {
+            // as the server has it: a preview counts, a song that is held for its next press does not
+            const QJsonObject l = v.toObject(), fg = l.value("foreground").toObject();
+            const bool held = l.value("hold").toBool() && fg.value("paused").toBool() && !fg.value("preview").toBool();
+            if (l.value("delay").isDouble() || (!fg.isEmpty() && !held)) {
+                emit toast(stopFirst());
+                return true;
+            }
+        }
+    return false;
+}
+
 void OvcpViews::newGame() {
     send("SESSION RESTART", tr("New game"), [this](const OvcpMessage &m) {
         if (m.code == 403)
-            emit toast(tr("Stop the music first: a new game starts only while nothing plays"));
+            emit toast(stopFirst());
         else if (!m.ok())
             emit toast(tr("New game: %1").arg(reason(m)));
         else

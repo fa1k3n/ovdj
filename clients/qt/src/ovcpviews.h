@@ -186,6 +186,8 @@ public:
     /// A lane was moved from the place `wasAt` of a bus to another place, and maybe another bus, which gives it a new address.
     void lanePlaced(const QString &addr, int wasAt, const QString &as, int at);
     Q_INVOKABLE void newGame();
+    /// Something plays, waits or is paused, so that the server would refuse a new game: said at the first press (#355).
+    Q_INVOKABLE bool newGameWaits();
 
     // ---- Media (#122) ----
     /// A song's own in or out point, s: what it has when it is added to any lane. At 0, or at the song's end: none.
