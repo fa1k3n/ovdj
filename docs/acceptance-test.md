@@ -1811,6 +1811,7 @@ Every requirement that no test above covers, and why.
 | RP-160, RP-161 | What a script cannot reach, and its limits | Automatic: scripts that misbehave, made for the test. |
 | RP-163 | Automations are kept over a restart, and with sessions and game types | Automatic. |
 | RP-164 | `PLAY … THEN …` hands over this once | Automatic: a command with no button. |
+| RP-168 | A crossfade keeps where its cut was, over a restart, in sessions and in game types | Automatic. A14 step 7 shows, without a restart, that the cut comes back where it was. |
 
 ### Retired
 
