@@ -33,6 +33,25 @@ A Crossfade Is Dropped Where The Band Is
     ${now}=    Get Property    tl-1-40-strip    contentX
     Should Be True    abs(${now} - ${scroll}) < 1.5
 
+The Strip Is Scrolled Past
+    [Arguments]    ${least}
+    ${x}=    Get Property    tl-1-40-strip    contentX
+    Should Be True    ${x} > ${least}    the playhead is in the middle
+
+The Engine Has The Level Of The Point
+    Wait Until Keyword Succeeds    3s    0.1s    The Engine Was Last Told The Point
+
+The Engine Was Last Told The Point
+    ${says}=    Get Text    level-point-1
+    ${db}=    Evaluate    $says.split(' dB')[0].replace('−', '-').replace('+', '')
+    The Engine Was Last Told    ,${{ float($db) }}]]
+
+The Engine Was Last Told
+    [Arguments]    ${end}
+    ${log}=    OVCP Log
+    ${last}=    Evaluate    $log.rsplit('101 LEVELS', 1)[-1][:300]
+    Should Contain    ${last}    ${end}
+
 *** Test Cases ***
 The Other Views Talk To The Server And Name The Pads
     [Tags]    DC-37
@@ -684,6 +703,7 @@ Lanes Are In Groups, And One Is Dragged To Another
     Take Screenshot    groups-timeline
     Click    plan-view-covers
     # Game type has the same headings
+    Should Not Be Visible    gt-pad-2-5
     Go To    gametype
     Text Should Be    gt-group-1    Music
     Should Be Visible    gt-pad-2-5
@@ -1049,8 +1069,8 @@ A Click In The Song That Plays Goes On From There
     Go To    planning
     Click    plan-view-timeline
     Sleep    0.5s
+    Wait Until Keyword Succeeds    5s    0.1s    The Strip Is Scrolled Past    200
     ${x}=    Get Property    tl-1-40-strip    contentX
-    Should Be True    ${x} > 200    the playhead is in the middle
     Take Screenshot    timeline-playhead
     Click    tl-1-40-song-1    at=0.4
     OVCP Log Should Contain    → CALL 1-40 SEEK
@@ -1478,6 +1498,37 @@ A Level Moves Between Points On Its Line
     Double Click    level-point-0
     OVCP Log Should Contain    → LEVELS goals/rock-the-rink NONE
     Should Not Be Visible    level-point-0
+
+The Level Is Heard While It Is Dragged
+    [Documentation]    #343: the engine was told only when the mouse was let go.
+    [Tags]    DC-107    RP-145
+    [Teardown]    Run Keywords    OVCP Send    LEVELS goals/rock-the-rink NONE    AND    OVCP Send    GAIN goals/rock-the-rink NONE    AND    Screenshot If Failed
+    Go To    tracks
+    Type Into    media-search    rink
+    Click    media-song-0
+    Text Should Be    edit-title    Rock The Rink
+    OVCP Send    LEVELS goals/rock-the-rink 20000 0 50000 0
+    Text Should Contain    level-point-1    0 dB
+    Click    media-play
+    Should Be Visible    playhead
+    # down, and up again, without letting go
+    Drag And Hold    level-point-1    media-overview
+    The Engine Has The Level Of The Point
+    Carry    track-line
+    The Engine Has The Level Of The Point
+    # Esc: as it was
+    Press Key    Escape    item=level-point-1
+    Wait Until Keyword Succeeds    3s    0.1s    The Engine Was Last Told    [50000,0.0]
+    Let Go    track-line
+    Text Should Contain    level-point-1    0 dB
+    # let go, the last one counts
+    Drag And Hold    level-point-1    media-overview
+    Let Go    media-overview
+    The Engine Has The Level Of The Point
+    # and the whole level by its line
+    Drag And Hold    media-level    media-overview
+    OVCP Log Should Contain    101 GAIN
+    Let Go    media-overview
 
 Media Finds Songs By Their Words Or A Link And Previews Without Changing The Lane
     [Tags]    DC-64    DC-50
