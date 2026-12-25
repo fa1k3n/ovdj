@@ -721,6 +721,7 @@ Lanes Are In Groups, And One Is Dragged To Another
     Should Be Visible    gt-pad-2-5
     Take Screenshot    groups-gametype
     OVCP Send    LANE REMOVE 2-5
+    Should Not Be Visible    gt-pad-2-5
     # held at the upper edge the list scrolls back up; Esc leaves the lane where it was
     Go To    planning
     Drag And Hold    plan-1-30-head    plan-play
