@@ -568,6 +568,17 @@ private slots:
         QTRY_COMPARE(face(0).sub, QString("Error 404"));
         QCOMPARE(face(0).color, QString("danger"));
         QTRY_COMPARE_WITH_TIMEOUT(face(0).sub, QString(), StreamDeck::ErrorMs + 1000);
+        // pressed again before the answer came: the error of the press before is not this one's
+        deck->setCommands(0, "Horn", "horn", "LOADBG 1-50 no/such");
+        dev->press(0, true);
+        dev->press(0, false);
+        deck->setCommands(0, "Horn", "horn", "PLAY 1-50");
+        fake->lines.clear();
+        dev->press(0, true);
+        dev->press(0, false);
+        QVERIFY(gotCommand("PLAY 1-50"));
+        QTest::qWait(200);
+        QCOMPARE(face(0).sub, QString());
         // another function and back: what was written is still there
         deck->setKey(0, "pause");
         deck->setKey(0, "commands");
