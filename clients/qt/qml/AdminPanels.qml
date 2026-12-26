@@ -63,7 +63,7 @@ Column {
                           color: row.modelData.teams ? Rink.strong : Rink.mute; text: row.modelData.teams || qsTr("No teams") }
                     Txt { id: many; anchors.right: parent.right; anchors.rightMargin: 12; anchors.verticalCenter: parent.verticalCenter; px: 13; num: true; color: Rink.mute
                           text: row.modelData.songs === 1 ? qsTr("1 song") : qsTr("%1 songs").arg(row.modelData.songs) }
-                    MouseArea { anchors.fill: parent; cursorShape: Qt.PointingHandCursor; onClicked: row.pick() }
+                    Hit { onClicked: row.pick() }
                 }
             }
             Flow { visible: ad.games.length > 0; width: parent.width; spacing: 8

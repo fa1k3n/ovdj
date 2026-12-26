@@ -21,7 +21,7 @@ Rectangle {
     color: on ? OvcpLook.pfl : over && can ? Rink.line : "transparent"
     border.width: 1; border.color: on || bus ? OvcpLook.pfl : Rink.mix(Rink.mute, Rink.panel, .35)
     OvcpIcon { anchors.centerIn: parent; size: 13; name: "headphones"; color: pfl.on ? OvcpLook.onpfl : pfl.bus ? OvcpLook.pfl : Rink.mute }
-    MouseArea { id: hand; anchors.fill: parent; anchors.margins: -3; hoverEnabled: true; cursorShape: pfl.can ? Qt.PointingHandCursor : Qt.ArrowCursor
+    Hit { id: hand; anchors.margins: -3; activeFocusOnTab: pfl.can; cursorShape: pfl.can ? Qt.PointingHandCursor : Qt.ArrowCursor
                 onClicked: if (pfl.can) OvcpGame.setPfl(pfl.addr, !pfl.on) }
     HoverTip { shown: pfl.over; text: pfl.says }
 }

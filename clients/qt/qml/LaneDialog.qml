@@ -76,7 +76,7 @@ Item {
                             objectName: "lane-color-" + modelData.slice(1)
                             width: 28; height: 28; radius: 14; color: modelData
                             border.width: d.now.color === modelData ? 3 : 0; border.color: Rink.strong
-                            MouseArea { anchors.fill: parent; cursorShape: Qt.PointingHandCursor; onClicked: d.set({ color: parent.modelData }) } } } }
+                            Hit { onClicked: d.set({ color: parent.modelData }) } } } }
                 Txt { text: qsTr("Icon"); px: 12; color: Rink.mute }
                 Flow { width: parent.width; spacing: 6
                     Repeater { model: d.icons
@@ -85,7 +85,7 @@ Item {
                             objectName: "lane-icon-" + modelData
                             width: 34; height: 34; radius: 7; color: on ? Rink.mix(d.tint, Rink.panel, .35) : Rink.panel2
                             OvcpIcon { anchors.centerIn: parent; name: parent.modelData; size: 20; color: parent.on ? Rink.strong : Rink.ink }
-                            MouseArea { anchors.fill: parent; cursorShape: Qt.PointingHandCursor; onClicked: d.set({ icon: parent.modelData }) } } } }
+                            Hit { onClicked: d.set({ icon: parent.modelData }) } } } }
                 Rectangle { width: parent.width; height: 1; color: OvcpLook.line }
                 HandOverSetup { id: goes; width: parent.width; addr: d.addr; named: "lane"; draft: d.now; onEdited: what => d.set(what) }
                 // one that goes over to another does that at the end of its song

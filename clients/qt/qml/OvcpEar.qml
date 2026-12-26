@@ -15,5 +15,5 @@ Rectangle {
     color: on ? Rink.acc : over.containsMouse ? Rink.line : Rink.panel
     border.width: 1; border.color: on ? Rink.acc : Rink.mix(Rink.acc, Rink.panel, .5)
     OvcpIcon { anchors.centerIn: parent; size: Math.round(ear.height * .58); stroke: 2; name: "headphones"; color: ear.on ? Rink.accInk : over.containsMouse ? Rink.strong : Rink.ink }
-    MouseArea { id: over; anchors.fill: parent; anchors.margins: -3; hoverEnabled: true; cursorShape: Qt.PointingHandCursor; onClicked: ear.clicked() }
+    Hit { id: over; anchors.margins: -3; onClicked: ear.clicked() }
 }

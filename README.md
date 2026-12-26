@@ -128,6 +128,10 @@ music folder of your desktop (`~/Music`, or what your language calls it), only t
 first start; after that it stays as Setup › Game time and match data left it (saved in the state). Nothing is built in: the lanes come from a game type a screen loads, and are kept in the saved state. A one-off option:
 `systemctl --user edit ovdj-engine`, then `ExecStart=` and `ExecStart=/usr/libexec/ovdj/ovdj-engine-start --game ID`.
 
+After a crash the engine starts again by itself. With a mistake in `default.toml` it does not start, and does not try again: the
+last lines of `journalctl --user -u ovdj-engine` say which line of the file is wrong. Correct it, and then
+`systemctl --user restart ovdj-engine`.
+
 ## On a Raspberry Pi
 
 A 64-bit Raspberry Pi with Fedora can be the box; the desk runs on another computer. For it there is
