@@ -29,7 +29,7 @@ Amber in the pictures: the loop can feed itself, and nothing in the code stops i
 | 4 | [A song ends, and the next one starts](img/loopSongs.png) | On purpose. A lane whose songs all fail gives up after one round |
 | 5 | [A script hears what a script did](img/loopScripts.png) | Scripts that answer each other are off after 20 rounds in a minute, and one that sends 200 commands in 10 s |
 | 6 | [The game, its clock, the alerts and the operator](img/loopGame.png) | OVR is only read; a person closes the loop |
-| 7 | [**The music folder, its index and the measuring**](img/loopMedia.png) | **Nothing, when the data folder is inside the music folder** |
+| 7 | [The music folder, its index and the measuring](img/loopMedia.png) | The index is written only when something is new, and the watcher does not look at the data folder |
 | 8 | [Spotify's player stops, and is started again](img/loopSpotify.png) | Five times in a row, then Setup says so. A page that was there for a minute begins the count anew |
 | 9 | [An output is lost, and comes back](img/loopOutput.png) | 2 s between tries. A loose cable starts the songs again each time |
 | 10 | [**The announcer's voice, and the arena in the microphone**](img/loopVoice.png) | **The gate and the lowered music, no more** |
