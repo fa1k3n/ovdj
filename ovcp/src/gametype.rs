@@ -81,6 +81,13 @@ pub struct GameType {
     pub songs: BTreeMap<String, GtSong>,
     /// The automation (#335): scripts with their parameters.
     pub automation: Vec<Saved>,
+    /// The sport it is for (#441).
+    pub sport: Option<String>,
+}
+
+/// The form of a sport's name. Which there are is the screens' matter: one that a screen does not know has a plain background.
+pub fn is_sport(s: &str) -> bool {
+    (1..=20).contains(&s.len()) && s.chars().all(|c| c.is_ascii_lowercase() || c == '-')
 }
 
 /// A song of a plan made at home (#179).
@@ -165,7 +172,7 @@ fn read(text: &str) -> Result<GameType, String> {
         return Err(format!("not a game type file: \"format\" must be \"{FORMAT}\""));
     }
     for k in o.keys() {
-        if !["format", "version", "name", "description", "lanes", "venue", "songs", "automation"].contains(&k.as_str()) {
+        if !["format", "version", "name", "description", "lanes", "venue", "songs", "automation", "sport"].contains(&k.as_str()) {
             return Err(format!("unknown field {}", shown(k)));
         }
     }
@@ -217,7 +224,11 @@ fn read(text: &str) -> Result<GameType, String> {
         }
         Some(_) => return Err(format!("\"automation\" must be a list of at most {MAX_INSTANCES}")),
     };
-    Ok(GameType { name, description, lanes: out, venue, songs, automation })
+    let sport = match o.get("sport") {
+        None | Some(Value::Null) => None,
+        Some(v) => Some(v.as_str().filter(|s| is_sport(s)).ok_or("\"sport\" must be a word of small letters, like \"hockey\"")?.to_string()),
+    };
+    Ok(GameType { name, description, lanes: out, venue, songs, automation, sport })
 }
 
 fn song(v: &Value) -> Option<(String, GtSong)> {
@@ -481,6 +492,9 @@ pub fn to_json(gt: &GameType) -> Value {
         });
         v.insert("songs".into(), songs.collect());
     }
+    if let Some(sport) = &gt.sport {
+        v.insert("sport".into(), sport.clone().into());
+    }
     if !gt.automation.is_empty() {
         v.insert("automation".into(), json!(gt.automation));
     }
@@ -544,7 +558,15 @@ pub fn from_core(core: &Core, name: &str) -> GameType {
         .collect();
     let venue = core.there.as_ref().and(core.venues.using.clone());
     let songs = if venue.is_some() { songs_of(core, &mut lanes) } else { BTreeMap::new() };
-    GameType { name: name_ok(name).unwrap_or_else(|| "My game type".into()), description: None, lanes, venue, songs, automation: Vec::new() }
+    GameType {
+        name: name_ok(name).unwrap_or_else(|| "My game type".into()),
+        description: None,
+        lanes,
+        venue,
+        songs,
+        automation: Vec::new(),
+        sport: core.sport.clone(),
+    }
 }
 
 /// What a plan's songs are, for the venue planned for (#179). A Spotify song the DJ confirmed as one of the venue's becomes that one.
@@ -774,7 +796,7 @@ pub fn load(core: &mut Core, gt: &GameType, spotify_on: bool) -> Result<Loaded, 
     let missing = missing_json(core, gt, &plan.lanes, spotify_on);
     let said = plan_json(gt, &plan);
     let mut learn = Vec::new();
-    let mut show = Show::default();
+    let mut show = Show { sport: gt.sport.clone(), ..Show::default() };
     // Every channel of the venue: one the file has no lanes on is left with none.
     for (c, _) in core.arena() {
         show.lanes.insert(*c, BTreeMap::new());
@@ -1178,7 +1200,7 @@ mod tests {
     fn the_shipped_game_types_load_on_a_venue_with_channels_1_and_2() {
         let files = shipped();
         let names: Vec<&str> = files.iter().map(|(n, _)| n.as_str()).collect();
-        assert_eq!(names, ["f10-poolspel.json", "index.json", "normal-match.json", "standard.json"]);
+        assert_eq!(names, ["f10-poolspel.json", "index.json", "normal-match.json", "standard.json", "wrestling.json"]);
         let index: Value = serde_json::from_str(&files[1].1).unwrap();
         for (file, text) in files.iter().filter(|(n, _)| n != "index.json") {
             let gt = parse(text).unwrap_or_else(|e| panic!("{file}: {e}"));
@@ -1219,13 +1241,82 @@ mod tests {
     /// Requirements: RP-70. No lane runs out of songs in the middle of a game (#428).
     #[test]
     fn every_lane_of_the_game_types_for_a_match_starts_over() {
-        for (file, text) in shipped().iter().filter(|(n, _)| n == "standard.json" || n == "normal-match.json") {
+        for (file, text) in shipped().iter().filter(|(n, _)| n != "index.json" && n != "f10-poolspel.json") {
             let mut core = Core::with_channels([1, 2]);
             load(&mut core, &parse(text).unwrap(), false).unwrap();
             for l in core.channels.values().flat_map(|c| c.lanes.values()) {
                 assert!(l.looping, "{file}: {}", l.name);
             }
         }
+    }
+
+    /// Requirements: RP-187. A show (#453): an entrance cuts in over whatever plays, the bell rings on top of it, the winner's theme is
+    /// there again, and the intermission music does not come back in the middle of a match.
+    #[test]
+    fn a_wrestling_show() {
+        let mut h = hub();
+        let id = h.connect();
+        let (_, text) = shipped().into_iter().find(|(n, _)| n == "wrestling.json").unwrap();
+        let mut gt: Value = serde_json::from_str(&text).unwrap();
+        for (lane, clips) in [
+            (0, json!(["pause/a"])),
+            (1, json!([{"clip": "sfx/horn", "length": 2000}, {"clip": "goals/a", "auto": true}])),
+            (6, json!(["goals/b"])),
+            (7, json!(["sfx/horn"])),
+        ] {
+            gt["lanes"][lane]["clips"] = clips;
+        }
+        assert_eq!(lines(&h.line(id, &format!("GAMETYPE LOAD {gt}"), 0))[0], "201 GAMETYPE OK");
+        fn plays(h: &Hub) -> Vec<String> {
+            let of = |c: u32| h.core.channels[&c].lanes.values().filter_map(|l| l.fg.as_ref().map(|f| f.clip.clone())).collect::<Vec<_>>();
+            [of(1), of(2)].concat()
+        }
+        let mut press = |line: &str, at: u64| {
+            assert!(lines(&h.line(id, line, at))[0].starts_with("202"), "{line}");
+            plays(&h)
+        };
+        assert_eq!(press("PLAY 1-10", 0), ["pause/a"]);
+        assert_eq!(press("PLAY 1-20", 10_000), ["sfx/horn"], "the sting before the theme");
+        assert_eq!(press("PLAY 2-10", 11_000), ["sfx/horn", "sfx/horn"], "the bell rings on top of it");
+        assert_eq!(press("PLAY 1-70", 12_000), ["goals/b", "sfx/horn"], "from the lane above");
+        assert_eq!(press("PLAY 1-20", 14_000), ["sfx/horn", "sfx/horn"], "and from the one below, and it is there again");
+        assert_eq!(press("STOP 2-10", 14_500), ["sfx/horn"]);
+        assert!(press("STOP 1-20 MIX 0", 15_000).is_empty(), "nothing comes back into the match");
+        h.tick(20_000);
+        assert!(plays(&h).is_empty());
+    }
+
+    /// Requirements: RP-188.
+    #[test]
+    fn the_sport_comes_with_the_game_type_and_the_session() {
+        let mut h = hub();
+        let id = h.connect();
+        let sport = |h: &Hub| h.core.info(None, 0).unwrap()["sport"].clone();
+        let say = |h: &mut Hub, line: &str| lines(&h.line(id, line, 0)).iter().map(|l| l.to_string()).collect::<Vec<_>>();
+        assert_eq!(sport(&h), Value::Null);
+        for (name, text) in shipped().into_iter().filter(|(n, _)| n != "index.json") {
+            assert!(say(&mut h, &format!("GAMETYPE LOAD {}", text.replace('\n', " ")))[0].starts_with("201"), "{name}");
+            assert_eq!(sport(&h), if name == "wrestling.json" { "wrestling" } else { "hockey" }, "{name}");
+        }
+        assert_eq!(say(&mut h, "GAMETYPE SPORT handball")[1], r#"{"sport":"handball"}"#);
+        assert!(say(&mut h, "SESSION SAVE s")[0].starts_with("20"));
+        let kept: Value = serde_json::from_str(&say(&mut h, "GAMETYPE GET mine")[1]).unwrap();
+        assert_eq!(kept["sport"], "handball", "a venue's own game type has what was chosen");
+        // one without a sport, as those from before
+        let mut none = kept.clone();
+        none.as_object_mut().unwrap().remove("sport");
+        assert!(say(&mut h, &format!("GAMETYPE LOAD {none}"))[0].starts_with("201"));
+        assert_eq!(sport(&h), Value::Null, "not the one before it");
+        assert!(say(&mut h, "SESSION LOAD s")[0].starts_with("20"));
+        assert_eq!(sport(&h), "handball");
+        assert!(say(&mut h, &format!("GAMETYPE LOAD {kept}"))[0].starts_with("201"));
+        assert_eq!(say(&mut h, "GAMETYPE SPORT none")[1], r#"{"sport":null}"#);
+        assert_eq!(sport(&h), Value::Null);
+        for (line, code) in [("GAMETYPE SPORT", "402"), ("GAMETYPE SPORT ../x", "403"), ("GAMETYPE SPORT a b", "403")] {
+            assert!(say(&mut h, line)[0].starts_with(code), "{line}: {:?}", say(&mut h, line));
+        }
+        let bad = to_json(&parse(&kept.to_string()).unwrap()).to_string().replace("handball", "Hand Ball");
+        assert!(say(&mut h, &format!("GAMETYPE LOAD {bad}"))[0].contains("\"sport\" must be a word"));
     }
 
     /// Requirements: RP-93.

@@ -100,7 +100,8 @@ qt_add_resources(ovdj_desktop_core "lang" PREFIX "/" BASE ../ovcp-web FILES ../o
 # the game types shipped with the app (#49): the web screen's, one source for both
 qt_add_resources(ovdj_desktop_core "gametypes" PREFIX "/gametypes" BASE ../ovcp-web/gametypes FILES
     ../ovcp-web/gametypes/index.json ../ovcp-web/gametypes/standard.json
-    ../ovcp-web/gametypes/normal-match.json ../ovcp-web/gametypes/f10-poolspel.json)
+    ../ovcp-web/gametypes/normal-match.json ../ovcp-web/gametypes/f10-poolspel.json
+    ../ovcp-web/gametypes/wrestling.json)
 
 # The texts in Swedish (#259, DC-110): i18n/ovdj_sv.ts, made into the app. After new texts: cmake --build … -t update_translations.
 find_package(Qt6 6.8 QUIET COMPONENTS LinguistTools)
@@ -138,7 +139,8 @@ qt_add_qml_module(ovdj-desktop
         qml/SongList.qml qml/SongFilter.qml qml/RangeSlide.qml qml/SourceMark.qml qml/VenueSong.qml qml/OvcpEar.qml)
 qt_add_resources(ovdj-desktop "assets" PREFIX "/" BASE ../.. FILES ../../assets/ovdj-64.png ../../assets/ovdj-256.png)
 # The OVCP In-game screen's font (Barlow, SIL OFL) and the arena picture: the web screen's (clients/ovcp-web, CREDITS.md)
-qt_add_resources(ovdj-desktop "ovcplook" PREFIX "/ovcp" BASE ../ovcp-web FILES ../ovcp-web/bg-arena.jpg
+qt_add_resources(ovdj-desktop "ovcplook" PREFIX "/ovcp" BASE ../ovcp-web FILES ../ovcp-web/bg/hockey.jpg ../ovcp-web/bg/bandy.jpg ../ovcp-web/bg/skating.jpg
+    ../ovcp-web/bg/wrestling.jpg ../ovcp-web/bg/handball.jpg ../ovcp-web/bg/basketball.jpg ../ovcp-web/bg/hall.jpg
     ../ovcp-web/fonts/Barlow-Regular.ttf ../ovcp-web/fonts/Barlow-Medium.ttf ../ovcp-web/fonts/Barlow-SemiBold.ttf ../ovcp-web/fonts/Barlow-Bold.ttf)
 
 install(TARGETS ovdj-desktop RUNTIME DESTINATION bin)

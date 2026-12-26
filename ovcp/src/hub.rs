@@ -1273,6 +1273,14 @@ impl Hub {
                 let gt = gametype::GameType { automation: self.automation.saved(), ..gametype::from_core(&self.core, &name) };
                 Ok(gametype::to_json(&gt))
             }
+            GameTypeOp::Sport(sport) => {
+                let said = json!({"sport": sport});
+                if self.core.sport != sport {
+                    self.core.sport = sport;
+                    fx.events.push(Event { name: "GAMETYPE", topic: Topic::State, body: said.as_object().expect("an object").clone() });
+                }
+                Ok(said)
+            }
             GameTypeOp::Check(json) => gametype::check(&self.core, &gametype::parse(&json).map_err(bad)?.follow(&self.core), spotify_on),
             GameTypeOp::Load(json) => {
                 let gt = gametype::parse(&json).map_err(bad)?.follow(&self.core);

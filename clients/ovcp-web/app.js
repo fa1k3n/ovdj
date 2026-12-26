@@ -311,6 +311,13 @@ function gameTypePreview(gt, plan) {
   const missing = (plan.missing || []).map(m => `${names[m.lane] || m.lane}: ${m.title || m.clip}`);
   return { name: plan.name || gt.name, description: plan.description || gt.description || '', after, gone, missing, mustStop: (plan.playing || []).length > 0 };
 }
+/** What the list of the shipped game types has of one's names in a language; null for English, which is in the file. */
+function gameTypeWords(entry, lang) { return (entry && lang !== 'en' && entry[lang]) || null; }
+/** A shipped game type with its names in a language (#453), when the list has them. */
+function gameTypeIn(gt, entry, lang) {
+  const w = gameTypeWords(entry, lang);
+  return w ? { ...gt, name: w.name, description: w.about, lanes: gt.lanes.map(l => ({ ...l, name: w.lanes[l.lane] || l.name })) } : gt;
+}
 /** A file name for a saved game type: its name in lower case, letters and digits, dashes between. */
 function gameTypeFile(name) {
   const s = String(name || '').toLowerCase().normalize('NFKD').replace(/[\u0300-\u036f]/g, '').replace(/[^a-z0-9]+/g, '-').replace(/^-+|-+$/g, '');
@@ -460,7 +467,7 @@ function coverLayer(url) {
 
 if (typeof module !== 'undefined') {
   module.exports = { feedOf, feedText, split, quote, Framer, anyDucked, announceCommands, stopCommands, padCommand, newGameCommand, resendsItself, stopNowCommands,
-    tr, languageOf, setLanguage, told, toldRefusal, stoppableLanes, stopOrder, groupsOf, nextUp, nextEffectAddr, gameTypePreview, gameTypeFile, refusalReason, laneSound, addToLane, removeFromLane, cueOnLane, padLayout, sheetDefaultHeight, personName, readoutOrder,
+    tr, languageOf, setLanguage, told, toldRefusal, stoppableLanes, stopOrder, groupsOf, nextUp, nextEffectAddr, gameTypePreview, gameTypeFile, gameTypeWords, gameTypeIn, refusalReason, laneSound, addToLane, removeFromLane, cueOnLane, padLayout, sheetDefaultHeight, personName, readoutOrder,
     lineupState, startOf, waveBars, setupNote, laneTime, laneRuns, standbyPlan, teamsCommand, handsOver, handOverOf, coverLayer };
 }
 if (typeof document === 'undefined') { /* loaded by the unit test */ } else begin();
@@ -852,6 +859,7 @@ function main() {
 
   function applyState(st) {
     if ('network' in st) S.network = st.network;
+    if ('sport' in st || 'points' in st) S.sport = st.sport || '';   // the whole state: without a sport, there is none (#441)
     if (st.channels) {
       S.stated = true;
       S.channels = st.channels;
@@ -935,6 +943,7 @@ function main() {
       case 'MATCHINFO': applyMatch(b, false); if (local.edit && !editing) local.edit = scoreDraft(); render(); return;
       case 'NETWORK': S.network = { wifi: b.wifi, own: b.own, venue: b.venue, address: b.address, error: b.error }; if (b.error) toast(sentence(b.error)); render(); return;
       case 'MATCHFORMATS': S.match.formats = b.formats; render(); return;
+      case 'GAMETYPE': S.sport = b.sport || ''; render(); return;
       case 'SESSION': S.session = { name: b.name, modified: b.modified }; return;
       case 'STATE': S.duck = {}; applyState(b); render(); return;   // after a new game or a session loaded
       // Another game is followed: drop the old one, take the new one's whole state.
@@ -1164,6 +1173,7 @@ function main() {
 
   function draw() {
     document.body.classList.toggle('light', local.skin === 'light');
+    document.body.dataset.sport = S.sport || '';
     // not found for a while: say what to look at, and look again on a press (#148)
     const since = mmss(gone ? Date.now() - gone : 0);
     const away = !S.up && !pairing && lost > 0 && (moving !== null || Date.now() - lost > AWAY_MS);
@@ -2044,7 +2054,7 @@ function main() {
   async function shippedGameType(file) {
     const r = await fetch('gametypes/' + encodeURIComponent(file));
     if (!r.ok) throw new Error(`${file}: ${r.status}`);
-    return r.text();
+    return JSON.stringify(gameTypeIn(await r.json(), (GT.list || []).find(g => g.file === file), LANG));
   }
   const chip = (l, cls = '') => { const [ic, col] = lookOf(l); return `<span class="chip ${cls}"><span style="color:${esc(col)}">${svg(ic, 18)}</span>${esc(l.name)}</span>`; };
   let gtKey = '';
@@ -2053,7 +2063,7 @@ function main() {
     const all = lanes();
     const nowTxt = all.length ? `${S.session && S.session.name ? esc(S.session.name) + ' · ' : ''}${tr(all.length === 1 ? '1 shortcut' : '{n} shortcuts', { n: all.length })}` : tr('No shortcuts yet: load a game type.');
     const empty = !all.length;
-    const list = (GT.list || []).map(g => `<div class="srow"><div class="lbl"><b>${esc(g.name)}</b><span data-gtdesc="${esc(g.file)}">${esc(g.description || '')}</span></div>
+    const list = (GT.list || []).map(g => ({ ...g, ...gameTypeWords(g, LANG) })).map(g => `<div class="srow"><div class="lbl"><b>${esc(g.name)}</b><span data-gtdesc="${esc(g.file)}">${esc(g.description || '')}</span></div>
       <button class="btnx ${empty && g.standard ? 'go' : ''}" data-gtload="${esc(g.file)}">${empty && g.standard ? tr('Load') : tr('Load…')}</button></div>`).join('')
       || `<div class="srow"><div class="lbl"><span>${GT.list ? tr('No game types came with this screen.') : tr('Reading the game types…')}</span></div></div>`;
     const p = GT.prev;

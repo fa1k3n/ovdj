@@ -1103,6 +1103,46 @@
         <translation>Spåren, deras låtar, genvägarna, automationerna och deckets knappar. Sparas i %1</translation>
     </message>
     <message>
+        <source>Sport</source>
+        <translation>Sport</translation>
+    </message>
+    <message>
+        <source>None</source>
+        <translation>Ingen</translation>
+    </message>
+    <message>
+        <source>Ice hockey</source>
+        <translation>Ishockey</translation>
+    </message>
+    <message>
+        <source>Bandy</source>
+        <translation>Bandy</translation>
+    </message>
+    <message>
+        <source>Figure skating</source>
+        <translation>Konståkning</translation>
+    </message>
+    <message>
+        <source>Handball</source>
+        <translation>Handboll</translation>
+    </message>
+    <message>
+        <source>Basketball</source>
+        <translation>Basket</translation>
+    </message>
+    <message>
+        <source>Professional wrestling</source>
+        <translation>Wrestling</translation>
+    </message>
+    <message>
+        <source>Another hall sport</source>
+        <translation>Annan hallsport</translation>
+    </message>
+    <message>
+        <source>The picture behind In-game, on every screen.</source>
+        <translation>Bilden bakom Match, på alla skärmar.</translation>
+    </message>
+    <message>
         <source>Planned for %1: its computer plays its own files, with the points and levels set here.</source>
         <translation>Planerad för %1: datorn där spelar sina egna filer, med punkterna och nivåerna som ställs in här.</translation>
     </message>
@@ -2430,6 +2470,10 @@
     <message>
         <source>%1: not connected to the server</source>
         <translation>%1: inte ansluten till servern</translation>
+    </message>
+    <message>
+        <source>Sport</source>
+        <translation>Sport</translation>
     </message>
     <message>
         <source>There is no room in In-game: make another shortcut smaller first</source>
