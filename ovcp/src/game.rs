@@ -823,7 +823,9 @@ impl Game {
     /// The server is back, and the clock by hand, which said `said` ms when it was started, has gone for `away` ms: it goes on from there. When the period
     /// would be over by then, or an overtime of unknown length has gone for an hour, it stands. Gives whether it goes on.
     pub fn go_on(&mut self, said: u64, away: u64) -> bool {
-        let gone = said + away;
+        // never before what was saved last: a computer without a battery clock may have an earlier time after a power cut
+        let saved = self.time.clock.as_deref().map_or(0, secs) as u64 * 1000;
+        let gone = (said + away).max(saved);
         self.from = Some(mmss((said / 1000) as u32));
         let is = (gone / 1000) as u32;
         let end = self.time.end(&self.format);
