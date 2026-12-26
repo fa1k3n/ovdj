@@ -14,7 +14,7 @@ use std::time::{Duration, Instant};
 
 use tokio::time::MissedTickBehavior;
 
-use crate::hub::Out;
+use crate::hub::{Follows, Out};
 use crate::line::{Command, MatchOp};
 use crate::ovr::{self, Change};
 use crate::server::Shared;
@@ -55,17 +55,13 @@ pub async fn before_line(s: &Shared, line: &str) {
     let local = chrono::Local::now();
     let (today, time) = (local.format("%Y-%m-%d").to_string(), local.format("%H:%M").to_string());
     let date = date.unwrap_or_else(|| today.clone());
-    let (mut fresh, mut district) = (false, 0);
+    let mut wanted = None;
     s.act(|hub, now| {
-        hub.game.today = Some(today.clone());
-        fresh = hub.game.games_fresh(&date, now);
-        district = hub.game.district;
+        wanted = hub.games_wanted(&date, &today, now);
         Out::default()
     })
     .await;
-    if fresh {
-        return;
-    }
+    let Some(district) = wanted else { return };
     let r = get(client(), &format!("/GamesByDate/{date}/ByTime/{district}"))
         .await
         .and_then(|b| ovr::parse_games(&b).ok_or_else(|| "not a games page".to_string()));
@@ -73,7 +69,7 @@ pub async fn before_line(s: &Shared, line: &str) {
         Ok(games) => {
             eprintln!("ovr: games on {date}: {}", games.len());
             s.act(|hub, now| {
-                hub.game.listed(&date, &games, &today, &time, now);
+                hub.games(&date, &games, &today, &time, now);
                 Out::default()
             })
             .await;
@@ -89,28 +85,25 @@ pub async fn run(s: Shared) {
     let mut every = tokio::time::interval(POLL);
     every.set_missed_tick_behavior(MissedTickBehavior::Delay);
     // The game followed and the hub's count of game changes: a change starts afresh (no page, no line-up).
-    let mut following: (Option<String>, u64) = (None, 0);
+    let mut following = (String::new(), 0);
     let mut last: Option<ovr::Page> = None;
     let mut roster: Option<(bool, Instant)> = None; // (read, when last tried)
     let mut tick = 0u32;
     loop {
         every.tick().await;
         tick += 1;
-        let mut now = (None, 0);
-        let (mut polling, mut lineup) = (false, false);
+        let mut now = Follows::default();
         s.act(|hub, _| {
-            now = (hub.game.game.clone(), hub.game.switches);
-            (polling, lineup) = (hub.game.polling(), hub.game.lineup_wanted());
+            now = hub.follows();
             Out::default()
         })
         .await;
-        if now != following {
-            following = now.clone();
+        let Some(game) = now.game else { continue };
+        if (&game, now.switches) != (&following.0, following.1) {
+            following = (game.clone(), now.switches);
             last = None;
             roster = None;
         }
-        let game = now.0;
-        let Some(game) = game.filter(|_| polling) else { continue };
         let started = last.as_ref().is_some_and(|p| !p.events.is_empty());
         if last.as_ref().is_some_and(|p| p.final_) && !tick.is_multiple_of(FINAL_EVERY) {
             continue;
@@ -120,7 +113,7 @@ pub async fn run(s: Shared) {
             None => true,
             Some((read, at)) => (!read || !started) && at.elapsed() >= LINEUP_EVERY,
         };
-        if due && lineup {
+        if due && now.lineup {
             let r = get(client, &format!("/Game/LineUps/{game}"))
                 .await
                 .and_then(|b| ovr::parse_lineup(&b).ok_or_else(|| "not a line-up page".to_string()));

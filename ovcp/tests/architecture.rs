@@ -20,9 +20,6 @@ const KNOWN: &[(&str, &str, &str, u32)] = &[
     ("engine/playlog", "engine/outside", "writes the log to, on a thread of its own", 462),
     ("engine/playlog", "engine/hub", "answers a job of", 462),
     ("engine/server", "engine/playlog", "reads the log with, past the hub", 462),
-    ("engine/ovr_fetch", "engine/game", "hands the list of games to, through the hub", 463),
-    ("engine/server", "engine/pair", "asks for the PIN, through the hub", 463),
-    ("engine/mcp", "engine/core", "asks what plays, through the hub", 463),
 ];
 
 const MODEL: &str = "docs/architecture/layers.c4";
@@ -184,7 +181,7 @@ fn rust_uses(code: &str, mods: &BTreeSet<&str>, own_crate: bool) -> BTreeSet<Str
             }
         }
         for (field, module) in THROUGH_THE_HUB {
-            if ["hub.", "self.hub."].iter().any(|h| after(code, h).iter().any(|a| first_word(a) == field)) {
+            if ["hub.", "self.hub.", "hub.lock().await."].iter().any(|h| after(code, h).iter().any(|a| first_word(a) == field)) {
                 out.insert(module.into());
             }
         }

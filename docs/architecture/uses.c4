@@ -177,7 +177,6 @@ model {
   engineCode.edges.mcp -[uses]-> engineCode.hub.hub
   engineCode.edges.mcp -[uses]-> engineCode.libs.store
   engineCode.edges.mcp -[uses]-> engineCode.lines.line_
-  engineCode.edges.mcp -[breaks]-> engineCode.rules.core 'asks what plays, through the hub (#463)'
   engineCode.edges.mcp -[uses]-> engineCode.shared.words
   engineCode.edges.media -[uses]-> engineCode.edges.sound
   engineCode.edges.media -[uses]-> engineCode.shared.grid
@@ -189,7 +188,6 @@ model {
   engineCode.edges.ovr_fetch -[uses]-> engineCode.edges.server
   engineCode.edges.ovr_fetch -[uses]-> engineCode.hub.hub
   engineCode.edges.ovr_fetch -[uses]-> engineCode.lines.line_
-  engineCode.edges.ovr_fetch -[breaks]-> engineCode.rules.game 'hands the list of games to, through the hub (#463)'
   engineCode.edges.ovr_fetch -[uses]-> engineCode.shared.ovr
   engineCode.edges.server -[uses]-> engineCode.edges.desks
   engineCode.edges.server -[uses]-> engineCode.edges.mic
@@ -198,7 +196,6 @@ model {
   engineCode.edges.server -[uses]-> engineCode.libs.link_
   engineCode.edges.server -[uses]-> engineCode.libs.names
   engineCode.edges.server -[uses]-> engineCode.lines.audio
-  engineCode.edges.server -[breaks]-> engineCode.rules.pair 'asks for the PIN, through the hub (#463)'
   engineCode.edges.server -[breaks]-> engineCode.rules.playlog 'reads the log with, past the hub (#462)'
   engineCode.edges.server -[breaks]-> engineCode.start.config 'has the open network of (#461)'
   engineCode.edges.sound -[uses]-> engineCode.libs.names

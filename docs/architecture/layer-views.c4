@@ -33,11 +33,4 @@ views {
     include engineCode.rules.state
   }
 
-  view breakThroughHub {
-    title 'Through the hub: edges at the game, the pairing and the core (#463)'
-    description 'The parts of the hub are open, and three edges use them without the hub knowing'
-    include engineCode.edges.mcp, engineCode.rules.core, engineCode.edges.ovr_fetch, engineCode.rules.game
-    include engineCode.edges.server, engineCode.rules.pair, engineCode.hub.hub
-  }
-
 }
