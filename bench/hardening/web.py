@@ -9,7 +9,7 @@ import argparse, json, os, random, re, select, subprocess, time
 
 import monkey
 from engine import ROOT, Broken, Client, Engine
-from fuzz import START, TEXTS, changes, plays
+from fuzz import START, TEXTS, at_once, changes, evening, plays
 from screen import lanes
 
 EVIL = ['LANE SET 1-20 NAME "<img src=x onerror=hit=1>"', 'LANE SET 1-60 NAME "\\"><script>hit=1</script>"', 'MATCH SET HOMENAME "<img src=x onerror=hit=1>"', 'SESSION SAVE "<img src=x onerror=hit=1>" OVERWRITE',
@@ -98,7 +98,7 @@ def next_step(d):
     if r < .77:
         return {"op": "resize", "w": d.choice([240, 390, 820, 1280, 2560]), "h": d.choice([200, 600, 844, 1400])}
     if r < .95:
-        return {"op": "engine", "line": d.choice(EVIL) if d.random() < .08 else (plays if d.random() < .65 else changes)(d)}
+        return {"op": "engine", "line": d.choice(EVIL) if d.random() < .08 else d.choice([plays, plays, changes, evening, evening])(d)}
     return d.choice([{"op": "reload"}, {"op": "offline", "ms": d.choice([200, 6000])}, {"op": "restart", "away": d.choice([0, 0, 3])}, {"op": "wait", "ms": 1500}])
 
 
@@ -115,7 +115,7 @@ class Run:
         if op["op"] == "wait":
             time.sleep(op["ms"] / 1000)
         elif op["op"] == "engine":
-            self.other.ask(op["line"])
+            self.other.ask(at_once(op["line"]))
         elif op["op"] == "restart":
             time.sleep(.3)
             self.e.stop()

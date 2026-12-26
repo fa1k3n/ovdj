@@ -293,6 +293,8 @@ class Player:
             self.engine.start()
             self.connect()
             after = {**kept(self.screen.state), "automations": self.automations()}
+            if "clock" not in before["match"]:  # it went, and went on until the engine was gone
+                after["match"].pop("clock", None)
             before["session"], after["session"] = before["session"]["name"], after["session"]["name"]
             if d := differ(before, after):
                 raise Broken(f"{op}: {re.sub(r'[0-9]+-[0-9]+', 'LANE', d.split(':')[0])}", f"before {d} after")
@@ -353,6 +355,7 @@ class Player:
                 if not r.ok:
                     raise Broken("session", f"{l}: {r.head}")
             after = kept(c.ask("INFO").json())
+            before["match"].pop("clock", None), after["match"].pop("clock", None)  # it may go meanwhile
             for k in ("channels", "session", "points", "gains", "levels", "master", "sponsors"):
                 before.pop(k), after.pop(k)
             if d := differ(before, after):

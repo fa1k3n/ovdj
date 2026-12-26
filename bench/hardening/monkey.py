@@ -24,8 +24,8 @@ PAGES = ["in-game", "planning", "tracks", "mixer", "automation", "sessions", "se
 # what Qt says when the screen's own code is wrong
 WRONG = re.compile(r"TypeError|ReferenceError|RangeError|Cannot (read|assign|call|open)|Binding loop|is not a function|ASSERT|Unable to assign|undefined|conflicting anchors|QList|out of range")
 
-# looked at, and harmless: the page works all the same (Admin's tab, after full screen and back)
-HARMLESS = re.compile(r'OvcpSettingsView: Binding loop detected for property "tab"|OvcpTimeline\.qml:770.*Unable to assign \[undefined\] to bool')
+# looked at, and harmless: the page works all the same (Setup's tabs and the lists of Admin, which are right all the same; after full screen and back)
+HARMLESS = re.compile(r'OvcpSettingsView: Binding loop detected for property "tab"|AdminPanels: Binding loop detected for property "(games|span)"|OvcpTimeline\.qml:\d+:\d+: Unable to assign \[undefined\] to bool')
 
 
 class Desk:

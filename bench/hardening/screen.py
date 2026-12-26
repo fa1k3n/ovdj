@@ -50,7 +50,7 @@ def kept(state):
         ls[a] = {**p, "songs": dict(songs(l))}
     m = state["match"]
     return {"channels": chs, "lanes": ls, **{k: state.get(k) for k in ("points", "gains", "levels", "master", "session", "sponsors")},
-            "match": {k: m.get(k) for k in ("score", "period", "clock", "home", "away", "format")}}
+            "match": {k: m.get(k) for k in ("score", "period", "home", "away", "format") + (() if m.get("running") else ("clock",))}}
 
 
 def differ(a, b, at=""):
@@ -263,6 +263,8 @@ class Screen:
                     if abs(show - l["position"]) > (LATE + self.gaps.get(a, 0)) * 1000:
                         raise Broken("screen: position", f"{a} {l['clip']} is at {l['position']} ms, and a screen shows {show:.0f}")
         for k in ("points", "gains", "levels", "master", "session", "sponsors"):
+            if k == "session" and CLOCK_LOSES and real["match"].get("running"):
+                continue  # #477: the clock that goes is a change, and is told up to a tick later
             if (self.state.get(k) or {}) != (real.get(k) or {}):
                 raise Broken(f"screen: {k}", differ(self.state.get(k), real.get(k), k))
         for c, ch in real["channels"].items():

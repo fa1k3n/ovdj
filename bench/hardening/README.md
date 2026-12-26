@@ -38,6 +38,7 @@ start it without cargo, or everything here waits for it: `GAMES=6000 SEED=700000
 | | Left out |
 |---|---|
 | #469 the clock by hand loses up to a second at every stop | `CLOCK_LOSES` in `screen.py`: how far the clock has come is not compared while it goes |
+| #477 a session just saved has changes while the clock by hand goes | `compare` in `screen.py`: "unsaved changes" is not compared while it goes |
 
 The rest are left out in `KNOWN` in `fuzz.py`, or where the fault shows, with a line here for each.
 
