@@ -456,7 +456,7 @@ impl Shared {
     /// Is this a paired screen's token (#318)?
     #[cfg(feature = "mcp")]
     pub(crate) async fn paired(&self, token: &str) -> bool {
-        self.hub.lock().await.pairing.screen(token).is_some()
+        self.hub.lock().await.paired(token).is_some()
     }
 
     async fn connect(&self, peer: SocketAddr) -> (Id, Rx, Arc<Waiting>) {
@@ -533,7 +533,7 @@ pub async fn serve_with(s: Shared, tcp: TcpListener, ws: TcpListener, web: Optio
                 every.tick().await;
                 s.act(|hub, now| {
                     if remote {
-                        let (pin, left) = hub.pairing.pin(now);
+                        let (pin, left) = hub.pin(now);
                         if pin != shown {
                             match &pin {
                                 Some(p) => eprintln!("pairing PIN for a new screen: {p} (for {} min)", left.div_ceil(60_000)),
@@ -786,7 +786,7 @@ mod sound {
 
     /// May this one listen (still)?
     async fn may(s: &Shared, peer: SocketAddr, token: &str) -> bool {
-        s.no_pairing(peer.ip()) || s.hub.lock().await.pairing.screen(token).is_some_and(|x| !x.readonly)
+        s.no_pairing(peer.ip()) || s.hub.lock().await.paired(token).is_some_and(|(_, readonly)| !readonly)
     }
 
     async fn desk(s: Shared, mut sock: WebSocket, peer: SocketAddr) {
@@ -804,7 +804,7 @@ mod sound {
             return;
         }
         if first["voice"] == true {
-            let paired = s.hub.lock().await.pairing.screen(&token).map(|x| x.name.clone());
+            let paired = s.hub.lock().await.paired(&token).map(|(name, _)| name.to_string());
             let who = paired.or(first["name"].as_str().map(String::from)).unwrap_or_else(|| "A desk".into());
             return voice(s, sock, peer, &token, &who).await;
         }

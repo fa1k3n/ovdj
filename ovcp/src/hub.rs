@@ -43,6 +43,16 @@ pub struct Out {
     pub notices: Vec<Message>,
 }
 
+/// What the OVR edge is to read ([`Hub::follows`]).
+#[derive(Clone, Debug, Default, PartialEq)]
+pub struct Follows {
+    /// None: nothing.
+    pub game: Option<String>,
+    /// Goes up with each change of game, also when it is the same one again.
+    pub switches: u64,
+    pub lineup: bool,
+}
+
 /// A command that waits for Spotify: the reply goes to `client` once the Spotify edge is done.
 #[derive(Clone, Debug, PartialEq)]
 pub struct Job {
@@ -211,6 +221,8 @@ pub struct Hub {
     going: Option<((u64, u64), u64)>,
     /// The hub's time in this step.
     at: u64,
+    /// Open to the start, the session files and the tests. The edges use the methods: what is changed past the hub, no screen is
+    /// told and nobody saves (#463).
     pub core: Core,
     pub game: Game,
     clients: BTreeMap<Id, Client>,
@@ -1396,6 +1408,39 @@ impl Hub {
 
     pub fn ovr_roster(&mut self, game: &str, roster: ovr::Roster) {
         self.game.roster(game, roster);
+    }
+
+    /// The game to follow on OVR now, for the edge that reads it.
+    pub fn follows(&self) -> Follows {
+        let g = &self.game;
+        Follows { game: g.game.clone().filter(|_| g.polling()), switches: g.switches, lineup: g.lineup_wanted() }
+    }
+
+    /// The day's list of games is asked for, `today` being the day here: the district whose list is to be read; None when it was
+    /// read a moment ago.
+    pub fn games_wanted(&mut self, date: &str, today: &str, now: u64) -> Option<u32> {
+        self.game.today = Some(today.to_string());
+        (!self.game.games_fresh(date, now)).then_some(self.game.district)
+    }
+
+    /// The day's list was read ([`Game::listed`]). No screen is told: the one that asked gets it as its answer.
+    pub fn games(&mut self, date: &str, games: &[ovr::Listed], today: &str, time: &str, now: u64) {
+        self.game.listed(date, games, today, time, now);
+    }
+
+    /// The lanes in use now ([`Core::playing`]).
+    pub fn lanes_in_use(&self) -> Vec<Addr> {
+        self.core.playing()
+    }
+
+    /// The PIN for a new screen, and how long it is good for ([`Pairing::pin`]).
+    pub fn pin(&mut self, now: u64) -> (Option<String>, u64) {
+        self.pairing.pin(now)
+    }
+
+    /// The paired screen with this token: its name, and whether it may only look.
+    pub fn paired(&self, token: &str) -> Option<(&str, bool)> {
+        self.pairing.screen(token).map(|s| (s.name.as_str(), s.readonly))
     }
 
     fn events(&mut self, events: Vec<Event>) -> Out {
