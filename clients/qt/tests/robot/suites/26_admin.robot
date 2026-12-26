@@ -51,6 +51,24 @@ A Song Gets A Sponsor In Media And Is In The Sponsor Report
     Should Be Visible    admin-save-sponsor
     Take Screenshot    admin-sponsor
 
+Each Save Button Opens Its Dialog And Saves
+    [Documentation]    #431: they did nothing, and no test pressed them.
+    [Tags]    DC-101    DC-140
+    Click    admin-save
+    ${all}=    Save Through Dialog    admin-save-dialog    Save the songs that were played    .csv
+    Should Contain    ${all}    Rock the Rink
+    Click    admin-save-text
+    ${text}=    Save Through Dialog    admin-save-dialog    Save the songs that were played    .txt
+    Should Contain    ${text}    Rock the Rink
+    Click    admin-save-sponsor
+    ${sponsor}=    Save Through Dialog    admin-save-dialog    Save the sponsor report    .csv
+    Should Contain    ${sponsor}    The Ice Bakery
+    Should Not Contain    ${sponsor}    Rock the Rink
+    Click    admin-save-sponsor-text
+    ${print}=    Save Through Dialog    admin-save-dialog    Save the sponsor report    .txt
+    Should Contain    ${print}    The Ice Bakery
+    Should Not Contain    ${print}    Rock the Rink
+
 The List Is Checked
     [Tags]    DC-101
     Click    admin-verify

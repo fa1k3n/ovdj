@@ -460,7 +460,7 @@ class OvdjDesktop:
                     shutil.copy(f"{self.tmp}/{name}", out / f"{suite}-{name}")
             if os.path.exists(f"{self.tmp}/client.log"):
                 wrong = [x for x in Path(f"{self.tmp}/client.log").read_text(errors="replace").splitlines()
-                         if re.search(r"qml.*(TypeError|ReferenceError|SyntaxError|RangeError)", x)]
+                         if re.search(r"qml.*Error:", x)]
             shutil.rmtree(self.tmp, ignore_errors=True)
             if getattr(self, "home", None):
                 shutil.rmtree(self.home, ignore_errors=True)
@@ -676,6 +676,20 @@ class OvdjDesktop:
     @keyword
     def get_property(self, name, prop):
         return self._call("prop", name=name, prop=prop)["value"]
+
+    @keyword
+    def save_through_dialog(self, name, title, ending):
+        """The file dialog `name` opens with `title` and a file name with `ending`: save through it, and give what was written (#431)."""
+        def opened():
+            d = self._call("dialog", name=name)
+            return d["open"] and d["title"] == title and d["file"].endswith(ending), d
+        self._wait(f"{name} does not open to {title!r}", opened, "5s")
+        path = Path(f"{self.tmp}/saved{ending}")
+        path.unlink(missing_ok=True)
+        self._call("dialog", name=name, save=str(path))
+        self._wait(f"{name} saves nothing", lambda: (path.exists() and path.stat().st_size > 0, str(path)), "5s")
+        self._wait(f"{name} stays open", lambda: (lambda d: (not d["open"], d))(self._call("dialog", name=name)), "5s")
+        return path.read_text(encoding="utf-8-sig")
 
     @keyword
     def item_property_should_be(self, name, prop, expected, timeout="3s"):

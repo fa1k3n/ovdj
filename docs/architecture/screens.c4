@@ -1,0 +1,244 @@
+// OV DJ Desktop and OV DJ Web (#429), from the code on main at d0df450: each component names its files under `paths`. No
+// screen has a state of its own of what plays: it shows what the engine says, and a press is a command.
+
+model {
+
+  extend ovdj {
+
+    desktop = container 'OV DJ Desktop' {
+      technology 'C++ and QML, Qt 6; its sound in Rust; RPM ovdj-desktop and the Windows installer'
+      description 'The app of the person on music duty and of the one who prepares: In-game, the Set list, Media, the Mixer, Automation & Alerts, Sessions and Setup. Drives the Stream Deck and the controllers'
+
+      pages = component 'Pages' {
+        technology 'QML'
+        description 'What is seen and pressed: every page, the splash and the first-time tour'
+        metadata {
+          paths ['clients/qt/qml/', 'clients/qt/src/main.cpp']
+        }
+      }
+
+      client = component 'OVCP connection' {
+        description 'The one connection to the engine: HELLO, SUBSCRIBE, a REQ on every line, what the engine said last, a PING every 5 s, connects again by itself'
+        metadata {
+          paths ['clients/qt/src/ovcpclient', 'clients/qt/src/ovcpline']
+        }
+      }
+
+      inGame = component 'In-game\'s view' {
+        description 'The lanes, the game and the levels from the state and the events, never from its own presses; what a press sends. The other views, the deck and the controllers work from it'
+        metadata {
+          paths ['clients/qt/src/ovcpgame.', 'clients/qt/src/ovcprules', 'clients/qt/src/shortcuts', 'clients/qt/src/keyedmodel']
+        }
+      }
+
+      planning = component 'Set list, Media, Mixer, Sessions' {
+        description 'The songs of the lanes, the library, undo and redo'
+        metadata {
+          paths ['clients/qt/src/ovcpviews']
+        }
+      }
+
+      gameTypes = component 'Game types' {
+        description 'The presets of this computer: the engine\'s game type, and what is the app\'s alone (the order, the shortcuts, the deck\'s keys)'
+        metadata {
+          paths ['clients/qt/src/ovcpgametypes']
+        }
+      }
+
+      automations = component 'Automation & Alerts' {
+        description 'Sets up the engine\'s scripts, shows their log and their alerts'
+        metadata {
+          paths ['clients/qt/src/ovcpautomation']
+        }
+      }
+
+      extras = component 'Venues, Admin, terminal' {
+        description 'Song lists on a USB stick, the music report, and the hidden OVCP terminal'
+        metadata {
+          paths ['clients/qt/src/ovcpvenues', 'clients/qt/src/ovcpadmin', 'clients/qt/src/ovcplog', 'clients/qt/src/ovcpcompleter']
+        }
+      }
+
+      deck = component 'Stream Deck' {
+        description 'What each key shows and sends, worked out from In-game\'s view; USB on a thread of its own'
+        metadata {
+          paths ['clients/qt/src/streamdeck', 'clients/qt/src/deck', 'clients/qt/src/hid']
+        }
+      }
+
+      controllers = component 'DJ controller and jog wheel' {
+        description 'MIDI and the ShuttlePRO: each control does what it was taught; the lights show what the engine says'
+        metadata {
+          paths ['clients/qt/src/controller', 'clients/qt/src/mididevice', 'clients/qt/src/shuttle', 'clients/qt/src/announcer']
+        }
+      }
+
+      deskSound = component 'Headphones and microphone' {
+        #trouble
+        description 'Plays the headphones\' mix that the engine sends, and sends the announcer\'s voice while Announce is held, both over /sound'
+        metadata {
+          paths ['clients/qt/src/desksound', 'clients/qt/sound/src/lib.rs', 'clients/qt/sound/src/voice.rs']
+          trouble 'An open microphone hears the arena: see the view loopVoice'
+        }
+      }
+
+      localPlay = component 'Emergency songs' {
+        description 'Plays a few songs of this computer\'s own when the box is gone. Never by itself'
+        metadata {
+          paths ['clients/qt/src/localplay', 'clients/qt/sound/src/player.rs']
+        }
+      }
+
+      drawing = component 'Landscape, meter, beat and covers' {
+        description 'What moves with the sound, from the engine\'s SPECTRUM and beats'
+        metadata {
+          paths ['clients/qt/src/landscape', 'clients/qt/src/levelmeter', 'clients/qt/src/pulse', 'clients/qt/src/ovcpart']
+        }
+      }
+
+      settings = component 'Settings and language' {
+        description 'What this computer remembers, and Swedish or English'
+        metadata {
+          paths ['clients/qt/src/settings', 'clients/qt/src/language', 'clients/qt/src/util', 'clients/qt/src/names', 'clients/qt/src/words']
+        }
+      }
+
+      catcher = component 'Spotify sign-in' {
+        description 'Catches the browser that comes back from the sign-in and passes the address to the engine'
+        metadata {
+          paths ['clients/qt/src/spotifycatcher']
+        }
+      }
+
+      testPort = component 'Test port' {
+        description 'Lets the Robot tests press and read; off unless asked for, this computer only'
+        metadata {
+          paths ['clients/qt/src/automation']
+        }
+      }
+
+      pages -> inGame 'show, and press'
+      inGame -> pages 'says what changed to'
+      pages -> planning 'show, and plan with'
+      planning -> pages 'says what changed to'
+      pages -> gameTypes 'load and save with'
+      pages -> automations 'set up with'
+      automations -> pages 'shows alerts on'
+      pages -> extras 'open'
+      pages -> deskSound 'hold Announce with'
+      pages -> localPlay 'play in an emergency with'
+      pages -> settings 'show and change'
+      pages -> drawing 'draw with'
+
+      inGame -> client 'sends commands, each with its REQ, to'
+      client -> inGame 'tells the state and every event to'
+      planning -> client 'sends commands to'
+      client -> planning 'tells songs, waveforms and sessions to'
+      planning -[shares]-> inGame 'has the lanes of'
+      gameTypes -> client 'sends LANE and GAMETYPE to, and hears what others here send from'
+      gameTypes -> inGame 'sets the order of the shortcuts in'
+      inGame -> gameTypes 'says that the lanes changed to'
+      gameTypes -> settings 'keeps the deck\'s keys in'
+      settings -> gameTypes 'says that the deck\'s keys changed to'
+      planning -> gameTypes 'asks to put a lane back (undo)'
+      gameTypes -> planning 'says that a lane was put to'
+      automations -> client 'sends AUTOMATION to'
+      client -> automations 'tells scripts, log and alerts to'
+      extras -> client 'send commands to'
+      client -> extras 'tells lists and lines to'
+      client -> drawing 'tells the sound\'s bands and loudness to'
+      drawing -> client 'asks for beats and covers from'
+      drawing -[shares]-> inGame 'has what plays of'
+
+      deck -[shares]-> inGame 'has the lanes and the game of'
+      inGame -> deck 'says what changed to'
+      deck -> client 'sends its presses to'
+      deck -[shares]-> settings 'has its keys of'
+      drawing -> deck 'makes the keys beat'
+      automations -> deck 'shows an alert on'
+      controllers -> inGame 'press through'
+      inGame -> controllers 'says what changed to'
+      controllers -> client 'send levels to'
+      controllers -[shares]-> settings 'have their layout of'
+      deskSound -[shares]-> inGame 'has the headphones of'
+      deskSound -[shares]-> client 'has the address and the token of'
+      localPlay -> client 'sees that the box is gone from'
+      catcher -> planning 'hands the sign-in\'s address to'
+      settings -[shares]-> deck 'has the sizes and keys there are of'
+      gameTypes -[shares]-> deck 'has the sizes and keys there are of'
+      controllers -[shares]-> deck 'share the USB library with'
+      deskSound -[shares]-> settings 'has the chosen output and microphone of'
+      localPlay -[shares]-> settings 'has the chosen songs of'
+      localPlay -> inGame 'hears Stop music from'
+      drawing -> settings 'sees whether the beat is shown in'
+      extras -[shares]-> inGame 'have the rules of a file\'s name of'
+      inGame -[shares]-> settings 'words its texts with'
+      automations -[shares]-> settings 'has the language of'
+      client -[shares]-> settings 'has the language of'
+      catcher -[shares]-> settings 'has the names of'
+      deck -[shares]-> drawing 'has the beat of'
+      settings -[shares]-> client 'has the engine\'s address for'
+      testPort -> pages 'presses and reads'
+    }
+
+    web = container 'OV DJ Web' {
+      technology 'JavaScript without a framework, one page, served by the engine'
+      description 'The same in a browser, on a phone, a tablet or a computer: In-game, the game sheet, Announce and Setup'
+
+      webConnection = component 'Connection' {
+        description 'OVCP over WebSocket: a PING every 2 s, dropped after 4 s of silence, connects again after 0.5 to 4 s'
+        metadata {
+          paths ['clients/ovcp-web/app.js']
+        }
+      }
+
+      webState = component 'State' {
+        description 'What the engine said. An event about a lane is a hint only: the lanes are read again with INFO, once 40 ms after the last'
+        metadata {
+          paths ['clients/ovcp-web/app.js']
+        }
+      }
+
+      webPage = component 'Page' {
+        description 'Draws the state, sends the presses, and pairs'
+        metadata {
+          paths ['clients/ovcp-web/index.html', 'clients/ovcp-web/style.css', 'clients/ovcp-web/app.js', 'clients/ovcp-web/lang/']
+        }
+      }
+
+      webConnection -> webState 'tells replies and events to'
+      webState -> webConnection 'reads the lanes again through'
+      webState -> webPage 'is drawn by'
+      webPage -> webConnection 'sends presses through'
+    }
+
+    presets = record 'Presets and settings of the computer' {
+      technology 'JSON in Documents/OV DJ, desktop.ini'
+      description 'Game types with their shortcuts and deck keys; the look, the controllers, the pairing'
+    }
+
+  }
+
+  operator -> ovdj.desktop.pages 'plays the game on'
+  ovdj.desktop.pages -> operator 'show what plays'
+  operator -> ovdj.web.webPage 'plays the game on, on a phone'
+  ovdj.web.webPage -> operator 'shows what plays'
+  preparer -> ovdj.desktop.pages 'prepares on'
+  announcer -> ovdj.desktop.deskSound 'speaks into the microphone of'
+
+  surfaces -> ovdj.desktop.deck 'say which key is down to'
+  ovdj.desktop.deck -> surfaces 'draws the keys of'
+  surfaces -> ovdj.desktop.controllers 'say what is moved to'
+  ovdj.desktop.controllers -> surfaces 'light the buttons of'
+
+  ovdj.desktop.client -> ovdj.engine.server 'sends OVCP lines over TCP to'
+  ovdj.engine.server -> ovdj.desktop.client 'sends replies and events to'
+  ovdj.web.webConnection -> ovdj.engine.server 'sends OVCP lines over WebSocket to'
+  ovdj.engine.server -> ovdj.web.webConnection 'sends replies, events and the page\'s files to'
+  ovdj.desktop.deskSound -> ovdj.engine.server 'sends the voice over /sound to'
+  ovdj.engine.server -> ovdj.desktop.deskSound 'sends the headphones\' mix over /sound to'
+  ovdj.desktop.catcher -> spotifyService 'is where the browser comes back from'
+  ovdj.desktop.gameTypes -> ovdj.presets 'reads and writes'
+  ovdj.desktop.settings -> ovdj.presets 'reads and writes'
+
+}

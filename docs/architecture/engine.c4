@@ -1,0 +1,375 @@
+// OV DJ Engine (#429): the containers of the box and the components of `ovdj-engine`, drawn from the code on main at
+// d0df450. Each component names its files under `paths`; the uses between them are those of `use crate::…`, and what the
+// hub is handed and gives back, as main.rs wires it. The desktop and the web screen are in screens.c4, the loops in loops.c4.
+
+model {
+
+  ovdj = system 'OV DJ' {
+    style {
+      color primary
+    }
+    description 'Music for games on ice: one engine plays and knows the game, and any number of screens show it and press'
+
+    engine = container 'OV DJ Engine' {
+      technology 'Rust, one program, ovdj-engine; tokio, axum, rodio, mlua'
+      description 'Plays the music, keeps the lanes, knows the game. All else is a screen of it, and every change goes through its hub, one at a time'
+
+      start = component 'Start and setup' {
+        description 'Reads default.toml, puts the parts together and hands each one\'s news to the hub; tells the hub to save when it is stopped'
+        metadata {
+          paths ['ovcp/src/main.rs', 'ovcp/src/config.rs', 'ovcp/src/lib.rs']
+        }
+      }
+
+      server = component 'Network edges' {
+        description 'OVCP over TCP (5270) and WebSocket (5271, /ovcp), the web files, /sound for the desks. Holds the hub\'s lock while a line runs and until all that came of it is sent; ticks the hub every 50 ms'
+        metadata {
+          paths ['ovcp/src/server.rs']
+        }
+      }
+
+      hub = component 'Hub' {
+        #pure
+        description 'Between lines and rules: answers in OVCP, remembers replies to REQ for 60 s, tells the subscribed screens every event, hands the state to the store, and tells the automation what happened'
+        metadata {
+          paths ['ovcp/src/hub.rs', 'ovcp/src/why.rs']
+        }
+      }
+
+      lines = component 'OVCP lines' {
+        #pure
+        description 'A line to a command. It has the types of the commands, which every other part uses, and borrows limits and types from them'
+        metadata {
+          paths ['ovcp/src/line.rs']
+        }
+      }
+
+      core = component 'Core' {
+        #pure
+        description 'The rules of the lanes: what covers what, the next song, hand-overs, fades, levels. Takes a command and the time, gives a reply, events and audio instructions'
+        metadata {
+          paths ['ovcp/src/core.rs', 'ovcp/src/grid.rs']
+        }
+      }
+
+      game = component 'Game' {
+        #pure
+        description 'The game time and the match data, each by hand or from OVR; the clock by hand; the pages of OVR read into plain data'
+        metadata {
+          paths ['ovcp/src/game.rs', 'ovcp/src/ovr.rs']
+        }
+      }
+
+      automation = component 'Automation' {
+        #trouble
+        #pure
+        description 'Lua scripts, eight shipped and the venue\'s own, that hear what happens and send OVCP commands. At most 200 commands in 10 s for each, or it is switched off'
+        metadata {
+          paths ['ovcp/src/automation.rs', 'ovcp/scripts/']
+          trouble 'Two scripts that answer each other and wait 50 ms or more between go on for ever: see the view loopScripts'
+        }
+      }
+
+      gameTypes = component 'Game types and venues\' lists' {
+        #pure
+        description 'The lanes of a game as a file, checked and loaded; the song lists of other venues, for planning at home'
+        metadata {
+          paths ['ovcp/src/gametype.rs', 'ovcp/src/venues.rs']
+        }
+      }
+
+      state = component 'Saved state' {
+        description 'The state after every change, the sessions, the paired screens, each written whole with a backup'
+        metadata {
+          paths ['ovcp/src/state.rs', 'store/src/lib.rs']
+        }
+      }
+
+      playLog = component 'Play log' {
+        description 'Every song the arena heard in a live session, in a chain of hashes, and the report for STIM, SAMI and IFPI'
+        metadata {
+          paths ['ovcp/src/playlog.rs']
+        }
+      }
+
+      pairing = component 'Pairing' {
+        #pure
+        description 'Which screens on other computers may do something: a PIN of 6 digits, then a token'
+        metadata {
+          paths ['ovcp/src/pair.rs']
+        }
+      }
+
+      sound = component 'Sound' {
+        description 'Carries out the audio instructions: a voice for each lane, fades, levels, the next song made ready ahead. Reports where each song is and when it ended, from the samples played'
+        metadata {
+          paths ['ovcp/src/sound.rs', 'ovcp/src/spectrum.rs', 'stretch/src/']
+        }
+      }
+
+      speakers = component 'Outputs' {
+        description 'Each channel on each of its outputs; a lost output is tried again every 2 s. The headphones, the desks that listen over the network, and the announcer\'s voice'
+        metadata {
+          paths ['ovcp/src/speakers.rs', 'ovcp/src/desks.rs', 'ovcp/src/mic.rs', 'link/src/']
+        }
+      }
+
+      media = component 'Media index' {
+        #trouble
+        description 'Watches the music folder, reads tags and lengths, follows a renamed file by its content. Waveforms and covers'
+        metadata {
+          paths ['ovcp/src/media.rs', 'ovcp/src/wave.rs']
+          trouble 'It writes its index on every look at the folder; with the data folder inside the music folder that is a change to look at: see the view loopMedia'
+        }
+      }
+
+      measuring = component 'Measuring' {
+        description 'How loud each file is, its tempo and its beats, one file at a time in the background'
+        metadata {
+          paths ['ovcp/src/loudness.rs', 'ovcp/src/tempo.rs']
+        }
+      }
+
+      spotify = component 'Spotify' {
+        #trouble
+        description 'The login, links and searches, and the player: starts its browser, tells it what to play, takes its sound into the mix, starts it again when it stops'
+        metadata {
+          paths ['ovcp/src/spotify_edge.rs', 'spotify/src/lib.rs', 'spotify/src/service.rs', 'spotify/src/browser.rs', 'spotify/src/tap.rs', 'spotify/src/webapi.rs']
+          trouble 'The limit of five restarts is never reached: see the view loopSpotify'
+        }
+      }
+
+      ovrFetch = component 'OVR reader' {
+        description 'Reads the pages of the game that the hub follows, every 10 s, and the line-up'
+        metadata {
+          paths ['ovcp/src/ovr_fetch.rs']
+        }
+      }
+
+      mcp = component 'MCP' {
+        description 'Tools for a language model, each a turn of OVCP lines at the hub. Off by default; nothing that plays, stops or is heard'
+        metadata {
+          paths ['ovcp/src/mcp.rs']
+        }
+      }
+
+      notice = component 'Notices' {
+        description 'One line to an address when something goes wrong; the same not again within 10 minutes'
+        metadata {
+          paths ['ovcp/src/notice.rs']
+        }
+      }
+
+      kit = component 'Kit network' {
+        description 'Asks the kit\'s helper to change the Wi-Fi of a portable box'
+        metadata {
+          paths ['ovcp/src/kit.rs']
+        }
+      }
+
+      testRunner = component 'Session files and the watcher' {
+        #pure
+        description 'For the tests: plays a session file against the hub with a clock of its own, and checks that what the screens were told is what is'
+        metadata {
+          paths ['ovcp/src/script.rs', 'ovcp/src/watch.rs']
+        }
+      }
+
+      names = component 'Names and messages' {
+        #pure
+        description 'The names people see, and what the engine tells people, with an ID so that a screen says it in its own language'
+        metadata {
+          paths ['names/src/']
+        }
+      }
+
+      start -> server 'starts, with the hub'
+      start -> hub 'makes, and hands the news of every edge to'
+      start -> core 'gives the buses and the songs to'
+      start -> state 'reads the state from'
+      start -> media 'starts'
+      start -> measuring 'starts'
+      start -> sound 'starts'
+      start -> speakers 'opens the outputs with'
+      start -> spotify 'starts'
+      start -> ovrFetch 'starts'
+      start -> mcp 'starts, when it is on'
+      start -> notice 'starts, when it has an address'
+      start -> kit 'starts, on Linux'
+      start -> game 'says what feeds'
+      start -> pairing 'makes'
+
+      server -> hub 'hands lines and the time to'
+      hub -> server 'gives back replies, events, audio and jobs to'
+      server -> speakers 'joins desks and the announcer\'s voice to'
+      server -> ovrFetch 'reads the day\'s games with'
+      ovrFetch -[shares]-> server 'reaches the hub through'
+      server -> playLog 'writes the report with, off the hub'
+      server -> notice 'hands what went wrong to'
+
+      hub -> lines 'reads lines with'
+      hub -> core 'gives commands, the time and the reports of the sound to'
+      core -> hub 'gives back replies, events and audio to'
+      hub -> game 'gives match commands and OVR\'s pages to'
+      game -> hub 'gives back events to'
+      hub -> automation 'tells what happened, and when a time is due, to'
+      automation -> hub 'sends commands to, and asks the state of'
+      hub -> gameTypes 'loads and writes game types with'
+      hub -> state 'hands the state to, after every change'
+      hub -> playLog 'tells each play and each end to'
+      hub -> pairing 'asks who may'
+      hub -[shares]-> sound 'has the loudness it heard as'
+
+      lines -[shares]-> core 'has the curves and shapes of'
+      lines -[shares]-> game 'has the formats and adapters of'
+      lines -[shares]-> gameTypes 'has the limits, colours and icons of'
+      lines -[shares]-> automation 'has the rule for a name of'
+      lines -[shares]-> playLog 'has the forms of the report of'
+      core -[shares]-> lines 'has the commands and addresses of'
+      core -[shares]-> gameTypes 'has the longest crossfade and the venues\' songs of'
+      gameTypes -> core 'writes and reads the lanes of'
+      gameTypes -[shares]-> lines 'has the addresses of'
+      gameTypes -> state 'puts a show in place with'
+      gameTypes -[shares]-> automation 'has the instances of'
+      state -> core 'reads and restores'
+      state -> game 'reads and restores'
+      state -[shares]-> automation 'has the instances of'
+      state -[shares]-> gameTypes 'has the colours and icons of'
+      state -[shares]-> lines 'has the addresses of'
+      state -[shares]-> playLog 'has the file of'
+      game -[shares]-> core 'has the events and replies of'
+      game -[shares]-> lines 'has the commands of'
+      automation -[shares]-> lines 'has the addresses of'
+      playLog -> core 'follows the audio of'
+      playLog -[shares]-> lines 'has the addresses of'
+      playLog -[shares]-> hub 'has the answer to a job of'
+
+      server -> sound 'hands the audio instructions to, in the hub\'s order'
+      sound -[shares]-> core 'has the instructions of'
+      sound -[shares]-> lines 'has the addresses of'
+      sound -> speakers 'opens voices on'
+      speakers -> sound 'says what was played, and which outputs there are, to'
+      sound -> hub 'reports positions, ends and lost outputs to'
+      sound -> media 'finds the files and their loudness with'
+      sound -> spotify 'plays its songs with'
+
+      media -[shares]-> core 'has the kind of a song of'
+      media -> hub 'tells songs that came, went or have another name to'
+      media -> measuring 'says that there are files to measure to'
+      measuring -> media 'writes loudness, tempo and beats into'
+      measuring -> hub 'tells a tempo and beats to'
+
+      spotify -> hub 'tells its status, answers and failures to'
+      server -> spotify 'hands jobs (login, links, searches), and the player page\'s socket, to'
+
+      mcp -> hub 'sends the lines of a screen to'
+      hub -> mcp 'gives back replies to'
+      mcp -[shares]-> server 'reaches the hub through'
+      kit -> hub 'tells the network to'
+      notice -[shares]-> server 'has the kind of a notice of'
+      ovrFetch -> hub 'asks which game, and hands the pages to'
+      ovrFetch -> game 'reads the pages with'
+
+      testRunner -> hub 'plays session files against'
+      testRunner -> core 'fakes the audio of'
+      hub -[shares]-> names 'words what it tells with'
+      automation -[shares]-> names 'words what it tells with'
+
+      // The rest of the code's uses: types and helpers
+      server -[shares]-> core 'has the audio instructions of'
+      server -[shares]-> start 'has the setup\'s open network of'
+      notice -[shares]-> start 'has its settings of'
+      start -[shares]-> lines 'reads --game with'
+      start -[shares]-> playLog 'stamps the time with'
+      media -[shares]-> sound 'has the loudness of a file as'
+      media -> server 'answers waveforms and covers through'
+      measuring -[shares]-> sound 'has the loudness of a file as'
+      measuring -[shares]-> core 'has where the beats are as'
+      speakers -[shares]-> core 'has the shapes of a fade of'
+      speakers -[shares]-> lines 'has the headphones\' number of'
+      spotify -[shares]-> server 'reaches the hub through'
+      kit -[shares]-> server 'reaches the hub through'
+      kit -[shares]-> lines 'has its commands of'
+      ovrFetch -[shares]-> lines 'knows MATCH GAMES by'
+      mcp -[shares]-> core 'has the kind of a song of'
+      mcp -[shares]-> gameTypes 'has the colours and icons of'
+      mcp -[shares]-> lines 'writes and checks its lines with'
+      testRunner -> lines 'reads lines with'
+      testRunner -> game 'hands pages of OVR to'
+      testRunner -> state 'keeps the state in memory with'
+      testRunner -> playLog 'reads the log with'
+    }
+
+    player = container 'Spotify\'s player' {
+      technology 'Firefox without a window, spotify/src/player.html with the Web Playback SDK'
+      description 'A browser of the engine\'s own, with a profile of its own. Its sound goes into a private output that only the engine listens to. Linux on x86-64'
+      metadata {
+        paths ['spotify/src/player.html']
+      }
+    }
+
+    kitHelper = container 'The kit' {
+      technology 'POSIX shell as root, ovdj-kit; systemd socket; RPM ovdj-kit for a Raspberry Pi'
+      description 'Makes a box that starts by itself with its own Wi-Fi and sample songs; changes the Wi-Fi when the engine asks'
+      metadata {
+        paths ['packaging/kit/']
+      }
+    }
+
+    service = container 'The service' {
+      #trouble
+      technology 'systemd user unit ovdj-engine, RPM ovdj-engine'
+      description 'Starts the engine at boot and 2 s after it failed, with ovdj-engine-start\'s options'
+      metadata {
+        paths ['packaging/ovdj-engine.service', 'packaging/ovdj-engine-start', 'packaging/ovdj.spec']
+        trouble 'An engine that stops at once is started again for ever: see the view loopRestart'
+      }
+    }
+
+    tray = container 'The tray program' {
+      technology 'Rust, ovdj-tray, on Windows; the installer (Inno Setup)'
+      description 'Starts the engine on Windows and again after 2 s, but not after five short runs in a row. Opens the web screen, the setup and the log'
+      metadata {
+        paths ['tray/src/', 'packaging/windows/']
+      }
+    }
+
+    data = record 'The data folder' {
+      technology 'JSON and text files, ~/.local/share/ovdj'
+      description 'The state, the sessions, the paired screens, the media index, the play log, Spotify\'s login'
+    }
+
+    setup = record 'default.toml and the scripts' {
+      technology 'TOML and Lua, ~/.config/ovdj'
+      description 'The venue: buses and outputs, the music folder, addresses, OVR, headphones, MCP, notices; the venue\'s own scripts. Changed by hand; the scripts are read again by themselves'
+    }
+
+  }
+
+  // The engine and what is around it
+  preparer -> ovdj.setup 'writes'
+  ovdj.engine.start -> ovdj.setup 'reads, and the scripts again every 2 s'
+  ovdj.engine.state -> ovdj.data 'writes and reads'
+  ovdj.engine.playLog -> ovdj.data 'adds to'
+  ovdj.engine.media -> ovdj.data 'keeps its index in'
+  ovdj.engine.spotify -> ovdj.data 'keeps the login in'
+  musicFolder -> ovdj.engine.media 'says that a file changed to'
+  ovdj.engine.media -> musicFolder 'looks through'
+  ovdj.engine.measuring -> musicFolder 'reads'
+  ovdj.engine.speakers -> musicFolder 'plays the files of'
+  ovdj.engine.speakers -> arenaSound 'plays on'
+  arenaSound -> ovdj.engine.speakers 'says that an output is gone or back to'
+  ovdj.engine.ovrFetch -> ovr 'reads the pages of'
+  ovdj.engine.spotify -> spotifyService 'logs in, looks up links and searches with'
+  ovdj.engine.spotify -> ovdj.player 'starts, and tells what to play'
+  ovdj.player -> ovdj.engine.spotify 'says ready, playing or failed, asks for a token, and gives its sound to'
+  ovdj.player -> spotifyService 'plays from'
+  model_ -> ovdj.engine.mcp 'reads and changes the plan with'
+  companion -> ovdj.engine.server 'sends commands to'
+  ovdj.engine.notice -> noticeService 'tells'
+  ovdj.engine.kit -> ovdj.kitHelper 'asks for another Wi-Fi'
+  ovdj.service -> ovdj.engine.start 'starts, and starts again when it failed'
+  ovdj.tray -> ovdj.engine.start 'starts, and starts again when it failed'
+  ovdj.engine.start -> ovdj.service 'stops with a fault, seen by'
+
+}

@@ -1206,14 +1206,26 @@ mod tests {
             [
                 ("1-10".into(), "Intermission", true, true, 2000, true),
                 ("1-20".into(), "Break music", true, true, 2000, true),
-                ("1-30".into(), "Power play", false, false, 0, false),
-                ("1-40".into(), "Penalty", false, false, 0, false),
-                ("1-50".into(), "Away goal", false, false, 0, false),
-                ("1-60".into(), "Home goal", false, false, 0, false),
+                ("1-30".into(), "Power play", false, false, 0, true),
+                ("1-40".into(), "Penalty", false, false, 0, true),
+                ("1-50".into(), "Away goal", false, false, 0, true),
+                ("1-60".into(), "Home goal", false, false, 0, true),
                 ("2-10".into(), "Crowd SFX", false, false, 0, true),
             ]
         );
         assert!(core.channels.values().flat_map(|c| c.lanes.values()).all(|l| l.color.is_some() && l.icon.is_some()));
+    }
+
+    /// Requirements: RP-70. No lane runs out of songs in the middle of a game (#428).
+    #[test]
+    fn every_lane_of_the_game_types_for_a_match_starts_over() {
+        for (file, text) in shipped().iter().filter(|(n, _)| n == "standard.json" || n == "normal-match.json") {
+            let mut core = Core::with_channels([1, 2]);
+            load(&mut core, &parse(text).unwrap(), false).unwrap();
+            for l in core.channels.values().flat_map(|c| c.lanes.values()) {
+                assert!(l.looping, "{file}: {}", l.name);
+            }
+        }
     }
 
     /// Requirements: RP-93.
