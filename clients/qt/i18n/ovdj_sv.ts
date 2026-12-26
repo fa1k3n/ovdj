@@ -2081,6 +2081,14 @@
         <translation>Inte börjat</translation>
     </message>
     <message>
+        <source>Half %1</source>
+        <translation>Halvlek %1</translation>
+    </message>
+    <message>
+        <source>Quarter %1</source>
+        <translation>Period %1</translation>
+    </message>
+    <message>
         <source>Bench</source>
         <translation>Bänk</translation>
     </message>
@@ -4413,6 +4421,14 @@
     </message>
     <message>
         <source>Next period</source>
+        <translation>Nästa period</translation>
+    </message>
+    <message>
+        <source>Next half</source>
+        <translation>Nästa halvlek</translation>
+    </message>
+    <message>
+        <source>Next quarter</source>
         <translation>Nästa period</translation>
     </message>
     <message>
