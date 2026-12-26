@@ -1,6 +1,7 @@
 #include "settings.h"
 #include "language.h"
 
+#include <QLocale>
 #include <QFileInfo>
 
 #include <QDir>
@@ -72,6 +73,8 @@ void Settings::setLanguage(const QString &language) {
     m_store.setValue("language", language);
     emit languageChanged();
 }
+
+QString Settings::computerLanguage() { return Language::of({}, QLocale::system().uiLanguages()); }
 
 void Settings::setFullScreen(bool on) {
     if (on == m_fullScreen)

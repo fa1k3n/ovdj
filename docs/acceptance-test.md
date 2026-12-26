@@ -965,14 +965,15 @@ Needs: a reset (1.6), with songs in `goals/`, `pause/` and `sfx/`. Do not press 
 Covers: DC-110, RP-147
 Needs: the standard game.
 
-1. In **Setup › Look**, under **Language**, press **Svenska**. → Everything is in Swedish at once: the menu, the buttons and this page.
+1. In **Setup › Look**, open **Language** and choose **Svenska**. → Everything is in Swedish at once: the menu, the buttons and this page.
    The names of the shortcuts stay as they are.
 2. Look at every view. → No text is cut, and no English is left, but the names of shortcuts and game types.
 3. In **Match**, play a shortcut without a song. → The message is in Swedish.
 4. Give **Break music** only songs whose files you then take out of the music folder, and play it. → The bar at the top says in Swedish
    that none of its songs can be played. Put the files back.
 5. Quit and start. → It is still in Swedish.
-6. Press **English**, then **As the computer**. → English, and then the computer's own language.
+6. Under **Språk**, choose **English**, and then the first in the list: **As the computer**, with its language after it. → English, and then the
+   computer's own language.
 
 ---
 
@@ -1512,8 +1513,8 @@ Covers: RW-38
 Needs: C1, and a phone whose language is Swedish.
 
 1. Open the screen on the phone. → It is in Swedish.
-2. Press **⋯** in the corner and then **English**. → The screen is in English. Music that plays goes on. The desk does not change.
-3. Close the page and open it again. → Still English. Press **⋯** and **Svenska**.
+2. Press **⋯** in the corner and choose **English** under **Språk**. → The screen is in English. Music that plays goes on. The desk does not change.
+3. Close the page and open it again. → Still English. Press **⋯** and choose **As this device (Svenska)**. → Swedish again.
 
 ## Part D. Two computers: the box and the desk
 

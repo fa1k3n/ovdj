@@ -42,6 +42,8 @@ class Settings : public QObject {
     Q_PROPERTY(QStringList skins READ skins CONSTANT)
     /// The language of the texts (DC-110): "sv", "en", or empty for the computer's
     Q_PROPERTY(QString language READ language WRITE setLanguage NOTIFY languageChanged)
+    /// The one the computer's gives: what "as the computer" means here (#434)
+    Q_PROPERTY(QString computerLanguage READ computerLanguage CONSTANT)
     /// What plays moves with the beat (#406).
     Q_PROPERTY(bool beat READ beat WRITE setBeat NOTIFY beatChanged)
     /// The headphones are heard on this computer (#90), and on which output ("": the system's own choice).
@@ -93,6 +95,7 @@ public:
     QStringList skins() const { return {"dark", "light"}; }
     QString language() const { return m_language; }
     void setLanguage(const QString &language);
+    static QString computerLanguage();
     /// Without the desktop's window frame (key `full-screen`).
     bool fullScreen() const { return m_fullScreen; }
     void setFullScreen(bool on);

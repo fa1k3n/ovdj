@@ -3274,6 +3274,10 @@
         <translation>Du hör det buss %1 spelar i arenan, ungefär en tiondels sekund efter.</translation>
     </message>
     <message>
+        <source>As the computer (%1)</source>
+        <translation>Som datorn (%1)</translation>
+    </message>
+    <message>
         <source>Hold to try</source>
         <translation>Håll in för att prova</translation>
     </message>
@@ -3500,10 +3504,6 @@
     <message>
         <source>Language</source>
         <translation>Språk</translation>
-    </message>
-    <message>
-        <source>As the computer</source>
-        <translation>Som datorn</translation>
     </message>
     <message>
         <source>Full screen (F11)</source>

@@ -888,11 +888,17 @@ try {
     }
     await sv.click('#menubtn');
     if (SHOTS) await sv.screenshot({ path: path.join(SHOTS, 'swedish-menu.png') });
-    await sv.click('#langs [data-lang="en"]');
+    // a drop-down (#434): the device's own first, and then each in its own name
+    assert.deepEqual(await sv.evaluate(() => [...document.querySelectorAll('#langs option')].map(o => o.textContent)), ['Som enheten (Svenska)', 'English', 'Svenska']);
+    await sv.selectOption('#langs', 'en');
     await sv.waitForFunction(() => document.getElementById('conn') && document.getElementById('conn').textContent === 'Connected');
     await sv.reload();
     await sv.waitForSelector('#conn.ok');
     assert.equal(await said('#conn'), 'Connected', 'the choice is kept');
+    await sv.click('#menubtn');
+    assert.equal(await sv.inputValue('#langs'), 'en');
+    await sv.selectOption('#langs', '');
+    await sv.waitForFunction(w => document.getElementById('conn') && document.getElementById('conn').textContent === w, words.Connected);
     await c2.close();
   });
 

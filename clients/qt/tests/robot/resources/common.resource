@@ -33,6 +33,13 @@ Go To Setup
     Click    setup-tab-${tab}
     Should Be Visible    setup-${tab}
 
+Choose Language
+    [Documentation]    In Setup › Look: a drop-down (#434). `default` is the computer's.
+    [Arguments]    ${language}
+    Click    language
+    Click    language-${language}
+    Should Not Be Visible    language-${language}
+
 Add A Controller
     [Documentation]    Adds the first one of its kind (deck, midi, shuttle) that is plugged in and not added yet; its settings are open then.
     [Arguments]    ${kind}

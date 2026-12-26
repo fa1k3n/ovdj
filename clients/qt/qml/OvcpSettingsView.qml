@@ -579,13 +579,15 @@ Item {
                               onClicked: AppSettings.skin = modelData[0] } } }
                 Row { spacing: 8
                     Txt { text: qsTr("Language"); anchors.verticalCenter: parent.verticalCenter; width: 90 }
-                    Repeater {
+                    Chooser {
+                        objectName: "language"
                         // a language is written in itself, so that who chose the wrong one finds back
-                        model: [["", qsTr("As the computer")], ["sv", "Svenska"], ["en", "English"]]
-                        Btn { required property var modelData
-                              objectName: "language-" + (modelData[0] || "computer"); text: modelData[1]; height: 32
-                              kind: AppSettings.language === modelData[0] ? "acc" : ""
-                              onClicked: AppSettings.language = modelData[0] } } }
+                        options: {
+                            const all = [["en", "English"], ["sv", "Svenska"]]
+                            return [["", qsTr("As the computer (%1)").arg(all.find(l => l[0] === AppSettings.computerLanguage)[1])], ...all]
+                        }
+                        at: AppSettings.language
+                        onChosen: (value) => AppSettings.language = value } }
                 Toggle { objectName: "toggle-fullscreen"; on: AppSettings.fullScreen; text: qsTr("Full screen (F11)"); onToggled: AppSettings.fullScreen = !AppSettings.fullScreen }
                 Toggle { objectName: "toggle-beat"; on: AppSettings.beat; text: qsTr("Move to the beat"); onToggled: AppSettings.beat = !AppSettings.beat }
                 Txt { width: 760; wrapMode: Text.WordWrap; elide: Text.ElideNone; px: 12; color: Rink.mute; topPadding: -8

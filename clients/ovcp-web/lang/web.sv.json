@@ -341,5 +341,6 @@
  "How many periods the game has and how long they are. The venue's own are made in": "Hur många perioder matchen har och hur långa de är. Arenans egna görs i",
  "Start the clock": "Starta klockan",
  "Stop the clock": "Stoppa klockan",
- "The clock": "Klockan"
+ "The clock": "Klockan",
+ "As this device ({language})": "Som enheten ({language})"
 }
