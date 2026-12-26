@@ -579,8 +579,8 @@ Needs: the standard game.
 
 ### A26. Songs come and go in the music folder
 
-Covers: RP-17, RP-40, RP-41, RP-60, RP-61, DC-23, SD-14, RW-04
-Needs: the standard game.
+Covers: RP-17, RP-40, RP-41, RP-60, RP-61, RP-191, DC-23, SD-14, RW-04
+Needs: the standard game. For step 8, a song or two in your computer's own music folder.
 
 1. Copy a new song into `~/uat-music/pause`. → It is in **Media** within a few seconds.
 2. In **Sessions**, save as `UAT names`. Rename a file that is on **Break music**. → The lane keeps the song, now with its new name. In
@@ -596,6 +596,10 @@ Needs: the standard game.
    message comes. Move both files back and press **Penalty** again. → It plays.
 7. Play **Break music** and move all its songs out of the folder. → At the end of the song the music stops, and does not try for ever. The
    message says "Break music stopped: none of its songs can be played". Move them back.
+8. The music folder of a new installation. Run `xdg-user-dir MUSIC`. → It writes your computer's own music folder, `Musik` on a computer in
+   Swedish. Run `mv ~/.config/ovdj/default.toml ~/uat-default.toml` and `systemctl --user restart ovdj-engine-dev`. → **Media** has the songs
+   of that folder. Put the file back: `mv ~/uat-default.toml ~/.config/ovdj/default.toml`, and restart once more. → The songs of `~/uat-music`
+   are back in **Media** and on the lanes.
 
 ### A27. The OVCP terminal
 
@@ -1099,7 +1103,7 @@ Needs: the standard game; on **Home goal** a song with a clear beat from **Media
 
 ### A53. Alerts
 
-Covers: DC-144, DC-148, DC-149, RP-181, RP-182, RP-183, RP-184, RW-42
+Covers: DC-144, DC-148, DC-149, RP-181, RP-182, RP-183, RP-184, RP-192, RW-42
 Needs: the standard game, no game followed on OVR, a phone that is paired, and headphones set up (A28). For step 8 a game on OVR.
 
 1. In **Automation & Alerts**, press **Choose** at **An alert of your own**. Write "Raffle: read the numbers", a time 3 minutes from now, and that
@@ -1109,7 +1113,8 @@ Needs: the standard game, no game followed on OVR, a phone that is paired, and h
 3. Press the banner in **In-game**. → It is gone there, and the phone still has it. Wait. → It goes from the phone when the time is out.
 4. Open **Automation & Alerts**. → Under **Alerts** is the text with the time it came.
 5. Add **One minute left of a period**. In **In-game**, press the score and then **Next period** and **Start the clock**. → The clock in the
-   score goes by the second.
+   score goes by the second. Note what it says, and restart the box: `systemctl --user restart ovdj-engine-dev`. → When it is back, the clock has
+   gone on as if the box had never been away, and the bar at the top says to check it against the arena's.
 6. In the OVCP terminal: `MATCH SET CLOCK 18:50`. → Ten seconds later: "1 minute left of the 1st period: announce it", and it counts down. Press
    **Stop the clock**. → The time is gone from the banner. Press **Start the clock**. → It is back.
 7. Add **The intermission ends** with the intermission 1 minute and 30 s before. `MATCH SET CLOCK 20:00`. → The clock stands. 30 s later: "The
