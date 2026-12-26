@@ -70,7 +70,11 @@ A Bus That Is Not Shown Has No Strip
     [Tags]    DC-124    DC-125
     OVCP Send    LANE MOVE 2-10 1-80
     Go To    planning
+    # a bus with a lane is not removed: the desk has heard of the move first
+    Should Be Visible    plan-1-80
+    Should Not Be Visible    plan-2-10
     Click    plan-bus-remove-2
+    Should Not Be Visible    plan-group-2
     Go To    mixer
     Should Be Visible    mixer-1
     Should Not Be Visible    mixer-2
