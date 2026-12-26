@@ -7,9 +7,9 @@ use std::time::Duration;
 
 use futures_util::{SinkExt, StreamExt};
 use ovcp::core::{Audio, ClipInfo};
+use ovcp::handle::Shared;
 use ovcp::hub::Hub;
 use ovcp::line::Addr;
-use ovcp::handle::Shared;
 use ovcp::server::{Net, serve};
 use tokio::io::{AsyncBufReadExt, AsyncWriteExt, BufReader, Lines};
 use tokio::net::TcpStream;
@@ -441,7 +441,9 @@ async fn a_paired_desk_listens_over_the_network() {
     };
     let (full, view) = (pair("laptop"), pair("board READONLY"));
     let desks: Arc<Desks> = Arc::default();
-    let net = Net::new(Shared::new(hub, Arc::new(|_: &Audio| {}))).with_trusted(|ip| ip == IpAddr::V4(Ipv4Addr::LOCALHOST)).with_desks(desks.clone(), Arc::default());
+    let net = Net::new(Shared::new(hub, Arc::new(|_: &Audio| {})))
+        .with_trusted(|ip| ip == IpAddr::V4(Ipv4Addr::LOCALHOST))
+        .with_desks(desks.clone(), Arc::default());
     let tcp = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
     let ws = tokio::net::TcpListener::bind("0.0.0.0:0").await.unwrap();
     let (tcp_at, port) = (tcp.local_addr().unwrap(), ws.local_addr().unwrap().port());
@@ -503,7 +505,9 @@ async fn a_paired_desk_talks_to_the_arena() {
     };
     let (full, view, other) = (pair("laptop"), pair("board READONLY"), pair("tablet"));
     let mic: Arc<ovcp::mic::Mic> = Arc::default();
-    let net = Net::new(Shared::new(hub, Arc::new(|_: &Audio| {}))).with_trusted(|ip| ip == IpAddr::V4(Ipv4Addr::LOCALHOST)).with_desks(Arc::default(), mic.clone());
+    let net = Net::new(Shared::new(hub, Arc::new(|_: &Audio| {})))
+        .with_trusted(|ip| ip == IpAddr::V4(Ipv4Addr::LOCALHOST))
+        .with_desks(Arc::default(), mic.clone());
     let tcp = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
     let ws = tokio::net::TcpListener::bind("0.0.0.0:0").await.unwrap();
     let (tcp_at, port) = (tcp.local_addr().unwrap(), ws.local_addr().unwrap().port());

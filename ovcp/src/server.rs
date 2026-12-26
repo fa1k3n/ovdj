@@ -298,12 +298,13 @@ impl Net {
     async fn too_long(&self, id: Id, line: &[u8]) {
         let start = String::from_utf8_lossy(&line[..line.len().min(60)]).into_owned();
         eprintln!("#{id} sent a line that is too long: closed");
-        self.to.act(|hub, now| {
-            let mut out = hub.garbled(id, &start, now);
-            out.close.push(id);
-            out
-        })
-        .await;
+        self.to
+            .act(|hub, now| {
+                let mut out = hub.garbled(id, &start, now);
+                out.close.push(id);
+                out
+            })
+            .await;
     }
 }
 
