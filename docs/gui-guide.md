@@ -18,26 +18,36 @@ How fast and how surely a control must be hit decides its size and its place, no
 
 | Tier | Examples | Size (#351) | Where |
 |---|---|---|---|
-| **Emergency** | Stop now | L or M, never removed | Fixed, the same place on every page that plays |
-| **Live, seconds** | The goal shortcuts, Announce, Stop music | M or L | In-game, first in view |
-| **Live, regular** | Other shortcuts, Pause | S or M | In-game |
+| **Live, seconds** | The goal shortcuts, Announce | M or L | In-game, first in view |
+| **Live, regular** | Other shortcuts | S or M | In-game |
+| **Fixed** | Pause, Stop music, Stop now | Small, 126 × 44 px | In one bar at the bottom of every page, always at the same place |
 | **Deliberate** | Transitions (#419), a lane's switches, PFL in the Mixer | XS or S, symbol only | Beside what they change |
 | **Planning** | Set list, Media, Automation & Alerts, Setup | Ordinary buttons and fields | Pages away from In-game |
 
-The sizes are places on In-game's grid of 6 × 3 cells. On a screen of 1366 × 768:
+The sizes are places on In-game's grid of 6 × 3 cells. On a screen of 1366 × 768, with the
+room for the bar (#419):
 
 | Size | Cells | px |
 |---|---|---|
-| L | 2 × 2 | 402 × 338 |
-| M | 2 × 1 | 402 × 162 |
-| S | 1 | 194 × 162 |
-| XS (#419) | a quarter | 90 × 74, the button in it 74 × 74 |
+| L | 2 × 2 | 402 × 310 |
+| M | 2 × 1 | 402 × 148 |
+| S | 1 | 194 × 148 |
+| XS (#419) | a quarter | 90 × 67, the button in it 67 × 67 |
 
-- **What we ship follows the table.** A venue may make a goal shortcut an S; it is their hall. Only Stop now has a least size: M.
+- **What we ship follows the table.** A venue may make a goal shortcut an S; it is their hall.
 - **Unsure which tier? Ask what a miss costs.** A second of the wrong song in the arena is live. A setting that can be made again
   is deliberate.
 - **A small control is no fault.** Transitions are planned, not found on a second's notice. Making them large takes room from what is.
-- Keep a deliberate control out of the emergency tier's way: never right beside Stop now.
+- **Pause, Stop music and Stop now are not the most critical controls** (the owner, 2026-12-26), so they are small. They are found by
+  their place and their look instead: they never move, and nothing else looks like them. They are solid capsules with a symbol
+  and a word, where a shortcut is a panel with a cover or an edge. No other control may have that shape.
+- **Fixed means** that a venue cannot move, resize, edit or remove them. Whoever wants Stop music or Stop now larger adds a
+  shortcut with that action.
+- Between a fixed control and the next one there are at least 12 px.
+- **The bar** (#419) says what plays and the time left, beside the three. It is 52 px high, over the bottom strip of the page.
+- **It is shown only while something is heard in the arena:** a song, a sound effect or Spotify. A horn alone shows it. It stays while
+  a song is paused, as Resume is there. When nothing plays it is hidden.
+- In-game keeps its room free, so that no shortcut moves when it comes or goes.
 
 ## 2. Hit targets
 
@@ -57,7 +67,7 @@ The sizes are places on In-game's grid of 6 × 3 cells. On a screen of 1366 × 7
 
 | Tier | On the control |
 |---|---|
-| Emergency, live | **A word**, with or without a symbol. The name is the largest text on it |
+| Live, fixed | **A word**, with or without a symbol. The name is the largest text on it |
 | Deliberate | **A symbol alone** is enough, with a tooltip that names it |
 | Planning | A word. A symbol alone only for what every program has: close, search, plus and minus |
 
@@ -118,13 +128,14 @@ sees them.
 - **A live control acts at the first press.** No question, no dialog, no "are you sure".
 - **Nothing covers a live control.** What comes by itself (a notice, a warning, an alert) stands where no control is, or lets
   presses through. What asks something during a game goes away by itself and has a sensible answer when nobody gives one.
-- **Stop now always works,** whatever is open, and it can never be removed (#351).
+- **Stop now always works** while something is heard, whatever is open and also while In-game is being edited, and it can never be
+  removed. Stopping never depends on the bar: Esc is Stop music, and the Stream Deck keeps its Stop keys.
 - **What takes something away asks once more,** on the same button: it turns red and says "Click again". It goes back after 4 s. For
   what can be undone with Ctrl+Z, do not ask.
 - **While music plays, what would stop it is refused** or asks once more, and says so: "Stop the music first". It never stops the
   arena silently.
-- **In-game is locked** (#351). Edit unlocks it, and it locks again when the page is left or music starts from it. Nothing plays by
-  a press on the screen while it is unlocked.
+- **In-game is locked** (#351). Edit unlocks it, and it locks again when the page is left or music starts from it. No
+  shortcut plays while it is unlocked, but the fixed controls work.
 - **A press that did not reach the box is said,** on the button that was pressed. It is not sent again by itself: a goal song 20 s
   late is worse than none.
 - What went wrong is told in plain words with what to do, not with a number.
@@ -136,7 +147,7 @@ Motion shows that something changed, or where it went. It is never there to look
 | | At most |
 |---|---|
 | The new page is there after a click in the menu | 100 ms |
-| The change of page | 150 ms |
+| The change of page, and the bar that comes or goes | 150 ms |
 | An answer to a press | At once, over 80 ms |
 | Things that make room for a drag | 120 ms |
 | A fader moved by someone else | 160 ms |
@@ -176,14 +187,11 @@ Found by reading the code and in the acceptance test.
 
 | What | Section | Issue |
 |---|---|---|
-| Stop now is a strip 48 px high on small screens, and Stop music is 64 | 1 | #351 |
+| Pause, Stop music and Stop now are only on In-game, apart from each other, and there is no bar | 1 | #419 |
 | "Who scored?" takes the presses meant for Stop now and Announce | 5 | #422 |
-| Stop now is only on In-game | 1 | #422 |
 | The right-click menus cannot be opened by touch | 7 | #422 |
 | Switches 18 px high, buttons of 26 px | 2 | #422 |
 | Tab does not reach switches and In-game's buttons | 7 | #422 |
-| Page changes take too long, and Media shows an empty frame | 6 | #416 |
-| In-game has no background in the Light look | 4 | #417 |
 
 ## 9. For a mockup or a UI pull request
 
