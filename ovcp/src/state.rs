@@ -177,6 +177,9 @@ pub struct Show {
     /// The automation's instances (#335); left out when none, so older files and their fingerprints stay as they were.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub automation: Vec<Saved>,
+    /// The sport (#441); left out when none, for the same reason.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub sport: Option<String>,
 }
 
 /// The headphones: how much of the arena is in them, and how loud they are.
@@ -229,6 +232,9 @@ pub struct State {
     /// what `default.toml` says.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub adapters: Option<SavedAdapters>,
+    /// While the clock by hand goes: when it was started, ms since 1970, and what it said then, ms (#459); not in sessions.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub going: Option<(u64, u64)>,
     /// The venue's own game formats (#289).
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub formats: Vec<Format>,
@@ -380,6 +386,7 @@ pub fn show(core: &Core, m: &SavedMatch) -> Show {
         lanes: core.arena().map(|(c, ch)| (*c, ch.lanes.iter().map(|(n, l)| (*n, save_lane(l))).collect())).collect(),
         match_: m.clone(),
         automation: Vec::new(),
+        sport: core.sport.clone(),
     }
 }
 
@@ -415,6 +422,7 @@ pub fn channels_missing(core: &Core, show: &Show) -> Vec<u32> {
 /// show does not have keeps its lanes. Gives what the audio engine must hear: every lane's volume.
 pub fn apply_show(core: &mut Core, show: &Show) -> Vec<Audio> {
     core.hot = None;
+    core.sport = show.sport.clone().filter(|s| crate::gametype::is_sport(s));
     for (c, lanes) in &show.lanes {
         let Some(ch) = core.channels.get_mut(c).filter(|_| *c != PFL) else { continue };
         ch.lanes = lanes
@@ -539,6 +547,7 @@ pub fn apply_match(game: &mut Game, m: &SavedMatch) -> Vec<crate::core::Event> {
     // While OVR gives the game time, its data rules.
     if game.gametime.is_none() || !game.connected {
         game.time = GameTime { score: m.score, period: m.period, clock: m.clock.clone(), ..GameTime::default() };
+        game.from = None;
     }
     // OVR's names come before those by hand while it feeds a section, so they can come back as they were.
     game.hand = (m.home.as_ref().map(SavedTeam::team), m.away.as_ref().map(SavedTeam::team));
@@ -1054,6 +1063,7 @@ mod tests {
             master: Some(0.5),
             pfl: Some(SavedPfl { blend: 0.4, mastervolume: 0.5 }),
             adapters: Some(SavedAdapters { gametime: None, matchdata: Some(DataAdapter::Ovr) }),
+            going: Some((5, 6)),
             formats: vec![Format { name: "U12".into(), periods: 2, ..Format::default() }],
             ovr: None,
             points: BTreeMap::new(),

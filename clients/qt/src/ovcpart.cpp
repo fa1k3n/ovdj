@@ -301,8 +301,8 @@ QImage OvcpCrestProvider::requestImage(const QString &id, QSize *size, const QSi
 static constexpr const char *LightArenaDark = "#e1ddcf", *LightArenaLight = "#fffaec";
 
 QImage OvcpBackgroundProvider::requestImage(const QString &id, QSize *size, const QSize &) {
-    QImage img(":/ovcp/bg-arena.jpg");
-    if (id == "light") {
+    QImage img(":/ovcp/bg/" + id.section('/', 1) + ".jpg");
+    if (id.section('/', 0, 0) == "light") {
         // The arena in daylight (#417): its light and dark parts between two warm light tones, with a little of its own colour. The
         // darker one is light enough for the look's palest words (4.5:1, DC-10).
         img = img.convertToFormat(QImage::Format_RGB32);

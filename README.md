@@ -124,7 +124,7 @@ pairs once more, as Safari keeps its data apart.
 Then open http://localhost:5271/. Its venue (`packaging/ovdj-engine-start`): with `~/.config/ovdj/default.toml`
 (copy and edit `/usr/share/ovdj/default.toml`) everything comes from that file, such as the channels, the media
 folder and `address = "0.0.0.0"` for screens on other computers; without it the shipped one (channels 1 and 2), the
-media folder `~/Music`, only this computer can connect (ports 5270 and 5271), and OVR feeds the game time and the match data at the
+music folder of your desktop (`~/Music`, or what your language calls it), only this computer can connect (ports 5270 and 5271), and OVR feeds the game time and the match data at the
 first start; after that it stays as Setup › Game time and match data left it (saved in the state). Nothing is built in: the lanes come from a game type a screen loads, and are kept in the saved state. A one-off option:
 `systemctl --user edit ovdj-engine`, then `ExecStart=` and `ExecStart=/usr/libexec/ovdj/ovdj-engine-start --game ID`.
 

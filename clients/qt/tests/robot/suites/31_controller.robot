@@ -107,3 +107,41 @@ The Knob Goes Through The Songs And The Load Button Adds One
     Text Should Be    edit-title    ${second}
     Tap Button    70
     OVCP Log Should Contain    → LOADBG 1-60
+
+A Mixing Surface Moves The Mixer And Shows What Holds
+    [Tags]    DC-170    DC-171
+    Other Client Sends    MIXER 1 MASTERVOLUME 0.5
+    Open Controller    1
+    Click    ctl-bus:1.fader-set
+    Controller Sends    0xb0    1    0
+    Text Should Be    ctl-bus:1.fader-control    Control 1, channel 1
+    # below the level: nothing moves until the fader passes it
+    Controller Sends    0xb0    1    30
+    Sleep    300ms
+    OVCP Log Should Not Contain    → MIXER 1 MASTERVOLUME
+    Controller Sends    0xb0    1    102
+    OVCP Log Should Contain    → MIXER 1 MASTERVOLUME 0.80
+    Click    ctl-bus:2.mute-set
+    Tap Button    49
+    Tap Button    49
+    OVCP Log Should Contain    → MIXER 2 MUTE ON
+    Controller Light Should Be    note:0:49    127
+    Take Screenshot    controller-mixer
+    Go To    mixer
+    Text Should Be    mixer-1-level    80 %
+    Text Should Be    mixer-2-mute    Muted
+    Click    mixer-2-mute
+    Controller Light Should Be    note:0:49    0
+
+A Motor Fader Goes Where The Level Goes
+    [Tags]    DC-172
+    Open Controller    1
+    Click    ctl-bus:1.fader-follows
+    Sleep    700ms
+    Other Client Sends    MIXER 1 MASTERVOLUME 0.25
+    Controller Light Should Be    cc:0:1    32
+    # on its way it says where it is, and nobody is told
+    Controller Sends    0xb0    1    60
+    Controller Sends    0xb0    1    32
+    Sleep    700ms
+    OVCP Log Should Not Contain    → MIXER 1 MASTERVOLUME 0.47

@@ -116,6 +116,8 @@ public:
     /// lanes stays, and so does the last: refused, with the reason.
     Q_INVOKABLE void addBus(int ch);
     Q_INVOKABLE void removeBus(int ch);
+    /// The sport of what is there now (#441), "" for none: the picture behind In-game, on every screen; it is saved with the game type.
+    Q_INVOKABLE void setSport(const QString &sport);
     Q_INVOKABLE void rename(const QString &addr, const QString &name);
     /// A flag of the pad: "AUTO" (the next song starts by itself), "LOOP" (over again after the last song),
     /// "SHUFFLE" (in a random order, a new one each round), "HOLD" (a stop pauses it) or "RESUME" (it comes back after another pad).
@@ -159,6 +161,10 @@ private:
     void previewText(const QString &text, const QString &path);
     void load(const QString &json, const QString &name);
     QJsonArray shipped() const;
+    /// One that comes with the program, `entry` in the list of them, with its names in the language used now when the list has them.
+    QJsonObject shippedFile(const QJsonObject &entry) const;
+    /// A file's text; of one that comes with the program, as shippedFile().
+    QString textOf(const QString &path) const;
     bool isShipped(const QString &path) const { return path.startsWith(m_dir + "/"); }
     void write(const QString &name, const QString &path, bool copy = false);
     QVariantMap planFound(const QJsonObject &said) const;
