@@ -191,6 +191,14 @@ private slots:
         admin->check(" " + sum.toUpper() + " ");
         QTRY_VERIFY(admin->checked()["more"].toString().contains("does not hold"));
         QVERIFY(admin->checked()["bad"].toBool());
+        // a report from before #442 has it in a sentence
+        const auto asked = [&] { return admin->checked()["more"].toString().contains("does not hold"); };
+        admin->check("");
+        QTRY_VERIFY(!asked());
+        admin->check("Spelloggens sista post: 263, kontrollsumma " + sum);
+        QTRY_VERIFY(asked());
+        admin->check(sum + "a");
+        QVERIFY(admin->checked()["text"].toString().contains("not a check sum"));
         fake->says["PLAYLOG VERIFY"] = "201 PLAYLOG OK\r\n" R"({"ok":false,"entries":9,"faults":[{"entry":4,"what":"entry 4 was changed"}]})";
         admin->check("");
         QTRY_VERIFY(admin->checked()["more"].toString().contains("entry 4 was changed"));
