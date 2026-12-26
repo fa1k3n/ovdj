@@ -510,7 +510,7 @@ Needs: the standard game.
    lane**. → It says **In-game** at its right, and has a shortcut there. Drag two songs to it and switch on the first switch under its name
    (plays on by itself). → It plays both songs after each other, and one fades into the other. Open its dialog, choose **Next at full at
    once** and save. Play it again. → The second song starts at full level while the first fades out. Choose **Smooth** to go back.
-3. Open **Sessions**. → The game types are at the bottom right. **Hockey**, **Normal match** and **F10 poolspel** come with the program. There is no
+3. Open **Sessions**. → The game types are at the bottom right. **Hockey**, **Normal match**, **F10 poolspel** and **Professional wrestling** come with the program. There is no
    Game type in the menu at the left any more.
 4. Press **Save this setup as one…** and write `Hockey`. → It cannot be saved: that one stays as it is. Write `UAT type` and press **Save**. → It is
    in the list, "Yours · in use". The file is in `Documents/OV DJ`.
@@ -1128,6 +1128,42 @@ Needs: the standard game, and songs in **Media**.
 2. Do the same while a song plays. → As quick, and the music has no gap.
 3. In **Media**, play a song in the headphones or as a preview, and go to **Set list**. → It goes silent.
 4. In **Set list**, open **+ Add a lane**, and go to **Mixer** and back. → The question is gone, and nothing was added.
+
+### A55. A wrestling show
+
+Covers: DC-157, RP-187
+Needs: a song each for three wrestlers, one short sound such as breaking glass, a bell, cheers, and intermission music, in the music folder.
+Best done with someone who runs shows: write down what they look for and do not find.
+
+1. In **Sessions**, press **Start from it** at **Professional wrestling**, and confirm. → **In-game** has six wrestlers, **Bell**, **Title
+   fanfare**, **Cheers**, **Boos** and **Intermission**.
+2. In **Set list**, give **Wrestler 1** to **Wrestler 3** their names (right-click, **Rename**) and drag each one's song to its lane. → **In-game**
+   has the names.
+3. In **Media**, set **In** for one of the songs where its first beat is. → That is where it starts from now on.
+4. In **Set list**, **Timeline**, put the short sound before the first wrestler's song, as one with it. → One press plays the short sound, and
+   the song straight after it.
+5. Drag songs to **Intermission**, **Bell** and **Cheers**. Press **Intermission**, and then the first wrestler. → The entrance is there at
+   once, and loud.
+6. While it plays, press another wrestler: the interruption. → It cuts in at once, in the middle of the first one's song.
+7. Press **Bell** and **Cheers** while the song plays. → Both are heard on top of it.
+8. Press the wrestler that plays. → It fades out, and the intermission music does **not** come back.
+9. Press the first wrestler: the winner. → The same entrance from its start.
+10. Hold **Announce** while a song plays. → The music is low while you speak.
+11. In **Setup › Look**, choose **Svenska**, and start from **Wrestling** in **Sessioner**. → **Wrestlare 1**, **Ringklocka**, **Titelfanfar**. Start
+    from your own game type again.
+
+### A56. The background is the sport's
+
+Covers: DC-158, RW-43, RP-188
+Needs: the standard game, and OV DJ Web open on another screen.
+
+1. In **Sessions**, start from **Hockey**. → Behind **In-game** is the hockey rink, as before.
+2. Start from **Professional wrestling**. → It is a ring instead, on every page and in OV DJ Web.
+3. Press **Save this setup as one…** and choose each **Sport** in turn. → The background follows at once. The shortcuts are as easy to
+   read with every one of them.
+4. Choose **None**. → The background is plain.
+5. Choose **Handball**, name it and save it. Start from **Hockey**, and then from the one you saved. → The handball court is back.
+6. In **Setup › Look**, choose **Light**, and look at **In-game** again. → The same court, light.
 
 ## Part B. The desk with the Stream Deck
 
@@ -2140,6 +2176,8 @@ Write **OK**, **Fail** or **Skipped**, and a few words.
 | A52 | What moves with the music | laptop; a phone for step 6 | |
 | A53 | Alerts | laptop, phone, headphones; a game on OVR for step 8 | |
 | A54 | Changing page | laptop | |
+| A55 | A wrestling show | laptop | |
+| A56 | The background is the sport's | laptop | |
 | B1 | Plug it in, pull it out | laptop, deck [HW] | |
 | B2 | Play from the deck | laptop, deck [HW] | |
 | B3 | The Announce key | laptop, deck [HW] | |
