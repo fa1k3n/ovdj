@@ -1057,7 +1057,8 @@ played and loaded again next week. Loading what GET gave gives the same lanes an
 The package ships game types in `/usr/share/ovdj/gametypes/` (the web screen's `gametypes/` too, listed in
 `index.json`): `standard.json`, the lanes of a normal match (the ones built in before #47 and the session files'
 `setup standard`, with colours and icons, and LOOP ON for every lane, so that none runs out of songs in a game, #428), and the examples `normal-match.json` and
-`f10-poolspel.json`. A server with no lanes is set up by loading one; the web screen offers the standard one.
+`f10-poolspel.json`, and `wrestling.json`, a show of professional wrestling (#453). `index.json` can hold a game type's Swedish names (`"sv"`):
+a screen puts them in before it loads the file. A server with no lanes is set up by loading one; the web screen offers the standard one.
 
 Each lane's state in `SUBSCRIBE` and `INFO` also says how long it is and how much is left (#135), in ms:
 
