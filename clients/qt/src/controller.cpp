@@ -3,7 +3,7 @@
 #include "ovcpclient.h"
 #include "ovcpgame.h"
 #include "ovcprules.h"
-#include "settings.h"
+#include "control.h"
 
 #include <QDateTime>
 #include <QFile>
@@ -45,8 +45,8 @@ bool known(const QString &fn) {
 qint64 nowMs() { return QDateTime::currentMSecsSinceEpoch(); }
 }
 
-Controller::Controller(OvcpClient *ovcp, OvcpGame *game, Settings *settings, QObject *parent)
-    : QObject(parent), m_ovcp(ovcp), m_game(game), m_settings(settings), m_factory(&MidiDevice::make), m_layout(layoutOf(settings->controllerLayout())),
+Controller::Controller(OvcpClient *ovcp, OvcpGame *game, Control *settings, QObject *parent)
+    : QObject(parent), m_ovcp(ovcp), m_game(game), m_settings(settings), m_factory([this] { return MidiDevice::make(m_settings->serial()); }), m_layout(layoutOf(settings->layout())),
       m_announce(game, settings) {
     connect(m_game, &OvcpGame::changed, this, &Controller::again);
     m_send.setSingleShot(true);
@@ -140,7 +140,7 @@ QJsonObject Controller::layoutOf(const QJsonObject &from) {
 void Controller::keep(const QJsonObject &layout) {
     m_layout = layout;
     m_layout["ovdj-controller"] = 1;
-    m_settings->setControllerLayout(m_layout);
+    m_settings->setLayout(m_layout);
     again();
 }
 
@@ -351,7 +351,7 @@ void Controller::press(const QString &fn, bool down) {
     const QString addr = laneOf(fn);
     if (addr.isEmpty()) {
         const QString name = fn.startsWith("pad:") ? fn.mid(4) : deck(fn.left(1));
-        return emit toast(name.isEmpty() ? tr("Deck %1 has no shortcut: choose one in Setup, Controller").arg(fn.left(1).toUpper()) : tr("There is no shortcut %1 now").arg(name));
+        return emit toast(name.isEmpty() ? tr("Deck %1 has no shortcut: choose one in Setup › Controllers").arg(fn.left(1).toUpper()) : tr("There is no shortcut %1 now").arg(name));
     }
     if (fn.startsWith("pad:") || fn.endsWith(".play"))
         m_game->tapPad(addr);

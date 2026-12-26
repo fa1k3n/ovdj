@@ -1,5 +1,7 @@
 #include "mididevice.h"
 
+#include <QFile>
+#include <QFileInfo>
 #include <QMutex>
 #include <QMutexLocker>
 #include <QThread>
@@ -7,22 +9,98 @@
 #include <atomic>
 #include <utility>
 
-MidiDevice *MidiDevice::make() {
-    if (qEnvironmentVariable("OVDJ_MIDI_DEVICE") == "fake")
-        return new FakeMidi;
-    return new SystemMidi;
+MidiDevice *MidiDevice::make(const QString &serial) {
+    if (!FakeBus::fakes("midi"))
+        return new SystemMidi(serial);
+    auto *fake = new FakeMidi;
+    fake->follow(serial);
+    return fake;
 }
+
+void FakeMidi::follow(const QString &serial) {
+    const auto is = [this, serial] {
+        const Plugged p = FakeBus::bus().at("midi", serial);
+        if (!p.kind.isEmpty())
+            m_name = p.name;
+        if (const bool on = !p.kind.isEmpty(); on != m_on)
+            plug(on);
+    };
+    is();
+    connect(&FakeBus::bus(), &FakeBus::changed, this, is);
+}
+
+namespace {
+/// A controller as the system lists it. `serial`: Plugged::serial, its name and its serial number.
+struct Port {
+    QString place, name, serial;
+    int client = -1, port = -1; // on Windows: the numbers of its input and its output
+    bool writes = false;
+};
+QList<Port> known(QList<Port> all) {
+    QList<Devices::Unit> ids;
+    for (int i = 0; i < all.size(); ++i)
+        ids << Devices::Unit{all[i].place, all[i].serial, i};
+    for (const Devices::Unit &u : Devices::numbered("midi", ids))
+        all[u.at].serial = u.serial;
+    return all;
+}
+QList<Plugged> plugged(const QList<Port> &ports) {
+    QList<Plugged> all;
+    for (const Port &p : ports)
+        all << Plugged{"midi", p.serial, p.name, {}};
+    return all;
+}
+} // namespace
 
 #ifdef Q_OS_WIN
 
 #include <windows.h>
 #include <mmsystem.h>
 
+namespace {
+/// Where the input is, by the name of its device: its number changes when another one comes or goes.
+QString placeOf(UINT i) {
+    constexpr UINT Query = 0x0800 + 12, QuerySize = 0x0800 + 13; // DRV_QUERYDEVICEINTERFACE and …SIZE, of mmddk.h
+    const auto dev = reinterpret_cast<HMIDIIN>(UINT_PTR(i));
+    ULONG bytes = 0;
+    if (midiInMessage(dev, QuerySize, DWORD_PTR(&bytes), 0) == MMSYSERR_NOERROR && bytes >= sizeof(wchar_t)) {
+        QList<wchar_t> name(bytes / sizeof(wchar_t) + 1, L'\0');
+        if (midiInMessage(dev, Query, DWORD_PTR(name.data()), bytes) == MMSYSERR_NOERROR)
+            return QString::fromWCharArray(name.constData());
+    }
+    return QString::number(i);
+}
+QList<Port> ports() {
+    QList<Port> all;
+    MIDIINCAPSW c;
+    for (UINT i = 0; i < midiInGetNumDevs(); ++i) {
+        if (midiInGetDevCapsW(i, &c, sizeof c) != MMSYSERR_NOERROR)
+            continue;
+        Port p;
+        p.name = QString::fromWCharArray(c.szPname);
+        p.serial = p.name + "/"; // Windows does not tell its serial number
+        p.place = placeOf(i);
+        p.client = int(i);
+        // its output is the one with the same name; of two alike the first belongs to the first
+        int nth = 0;
+        for (const Port &o : std::as_const(all))
+            nth += o.name == p.name;
+        MIDIOUTCAPSW o;
+        for (UINT k = 0; k < midiOutGetNumDevs() && p.port < 0; ++k)
+            if (midiOutGetDevCapsW(k, &o, sizeof o) == MMSYSERR_NOERROR && QString::fromWCharArray(o.szPname) == p.name && nth-- == 0)
+                p.port = int(k);
+        all << p;
+    }
+    return known(all);
+}
+} // namespace
+
 struct SystemMidi::Private {
     SystemMidi *q;
+    QString serial;
     HMIDIIN in = nullptr;
     HMIDIOUT out = nullptr;
-    QString name, problem;
+    QString name{}, problem{}, place{};
     QTimer look{}; // its constructor is explicit: without the braces Private{this} does not compile
 
     static void CALLBACK heard(HMIDIIN, UINT what, DWORD_PTR self, DWORD_PTR m, DWORD_PTR) {
@@ -40,46 +118,46 @@ struct SystemMidi::Private {
         }
         if (out)
             midiOutClose(out);
+        if (in)
+            Devices::release("midi", place);
         in = nullptr;
         out = nullptr;
         name.clear();
     }
     void find() {
-        const UINT n = midiInGetNumDevs();
-        MIDIINCAPSW c;
+        const QList<Port> all = ports();
         if (in) {
-            for (UINT i = 0; i < n; ++i)
-                if (midiInGetDevCapsW(i, &c, sizeof c) == MMSYSERR_NOERROR && QString::fromWCharArray(c.szPname) == name)
+            for (const Port &p : all)
+                if (p.serial == serial)
                     return;
             close();
             emit q->connectedChanged();
             return;
         }
         const QString before = std::exchange(problem, {});
-        for (UINT i = 0; i < n && !in; ++i) {
-            if (midiInGetDevCapsW(i, &c, sizeof c) != MMSYSERR_NOERROR)
+        for (const Port &p : all) {
+            if (p.serial != serial)
                 continue;
-            const QString is = QString::fromWCharArray(c.szPname);
-            if (midiInOpen(&in, i, DWORD_PTR(&heard), DWORD_PTR(q), CALLBACK_FUNCTION) != MMSYSERR_NOERROR) {
+            if (midiInOpen(&in, UINT(p.client), DWORD_PTR(&heard), DWORD_PTR(q), CALLBACK_FUNCTION) != MMSYSERR_NOERROR) {
                 in = nullptr;
-                problem = SystemMidi::tr("%1 is used by another program").arg(is);
-                continue;
+                problem = SystemMidi::tr("%1 is used by another program").arg(p.name);
+                break;
             }
-            name = is;
-            problem.clear();
-            MIDIOUTCAPSW o;
-            for (UINT k = 0; k < midiOutGetNumDevs() && !out; ++k)
-                if (midiOutGetDevCapsW(k, &o, sizeof o) == MMSYSERR_NOERROR && QString::fromWCharArray(o.szPname) == name
-                    && midiOutOpen(&out, k, 0, 0, CALLBACK_NULL) != MMSYSERR_NOERROR)
-                    out = nullptr;
+            name = p.name;
+            place = p.place;
+            Devices::hold("midi", place, serial);
+            if (p.port >= 0 && midiOutOpen(&out, UINT(p.port), 0, 0, CALLBACK_NULL) != MMSYSERR_NOERROR)
+                out = nullptr;
             midiInStart(in);
+            break;
         }
         if (in || problem != before)
             emit q->connectedChanged();
     }
 };
 
-SystemMidi::SystemMidi(QObject *parent) : MidiDevice(parent), d(new Private{this}) {
+QList<Plugged> SystemMidi::found(QString &) { return plugged(ports()); }
+SystemMidi::SystemMidi(const QString &serial, QObject *parent) : MidiDevice(parent), d(new Private{this, serial}) {
     connect(&d->look, &QTimer::timeout, this, [this] { d->find(); });
     d->look.start(2000);
     QTimer::singleShot(0, this, [this] { d->find(); });
@@ -100,19 +178,58 @@ void SystemMidi::send(int status, int a, int b) {
 #include <poll.h>
 #include <unistd.h>
 
+namespace {
+/// The USB serial number of a sound card, "" for none.
+QString serialOf(int card) {
+    // the card's device is one of the USB device's interfaces: the number is a folder up
+    const QString at = QFileInfo(QString("/sys/class/sound/card%1/device").arg(card)).canonicalFilePath();
+    QFile f(at + "/../serial");
+    return !at.isEmpty() && f.open(QIODevice::ReadOnly) ? QString::fromUtf8(f.readAll()).trimmed() : QString();
+}
+/// The sound cards' ports that can be listened to, the first of each card. Programs' own ports are none, nor is "Midi Through".
+QList<Port> ports(snd_seq_t *seq) {
+    QList<Port> all;
+    snd_seq_client_info_t *c;
+    snd_seq_port_info_t *p;
+    snd_seq_client_info_alloca(&c);
+    snd_seq_port_info_alloca(&p);
+    snd_seq_client_info_set_client(c, -1);
+    constexpr unsigned Reads = SND_SEQ_PORT_CAP_READ | SND_SEQ_PORT_CAP_SUBS_READ, Writes = SND_SEQ_PORT_CAP_WRITE | SND_SEQ_PORT_CAP_SUBS_WRITE;
+    while (snd_seq_query_next_client(seq, c) >= 0) {
+        const int card = snd_seq_client_info_get_card(c);
+        if (snd_seq_client_info_get_type(c) != SND_SEQ_KERNEL_CLIENT || card < 0)
+            continue;
+        snd_seq_port_info_set_client(p, snd_seq_client_info_get_client(c));
+        snd_seq_port_info_set_port(p, -1);
+        while (snd_seq_query_next_port(seq, p) >= 0) {
+            const unsigned can = snd_seq_port_info_get_capability(p);
+            if ((can & Reads) != Reads)
+                continue;
+            const QString name = QString::fromUtf8(snd_seq_client_info_get_name(c));
+            const int client = snd_seq_port_info_get_client(p);
+            all << Port{QString("%1").arg(client, 4, 10, QChar('0')), name, name + "/" + serialOf(card), client, snd_seq_port_info_get_port(p), (can & Writes) == Writes};
+            break;
+        }
+    }
+    return known(all);
+}
+} // namespace
+
 struct SystemMidi::Private {
     SystemMidi *q;
+    QString serial;
     QThread *thread = nullptr;
     std::atomic<bool> stop{false};
     int wake[2] = {-1, -1};
     mutable QMutex lock;
     // guarded by lock
-    QString name, problem;
-    QList<QList<int>> out;
+    QString name{}, problem{};
+    QList<QList<int>> out{};
 
     // on the thread only
     snd_seq_t *seq = nullptr;
     int port = -1, client = -1, clientPort = -1;
+    QString place{};
 
     void say(const QString &n, const QString &p) {
         {
@@ -139,31 +256,17 @@ struct SystemMidi::Private {
         say({}, {});
         return port >= 0;
     }
-    /// The first port of a sound card that can be listened to. Programs' own ports are none, nor is "Midi Through".
     void find() {
-        snd_seq_client_info_t *c;
-        snd_seq_port_info_t *p;
-        snd_seq_client_info_alloca(&c);
-        snd_seq_port_info_alloca(&p);
-        snd_seq_client_info_set_client(c, -1);
-        constexpr unsigned Reads = SND_SEQ_PORT_CAP_READ | SND_SEQ_PORT_CAP_SUBS_READ, Writes = SND_SEQ_PORT_CAP_WRITE | SND_SEQ_PORT_CAP_SUBS_WRITE;
-        while (client < 0 && snd_seq_query_next_client(seq, c) >= 0) {
-            if (snd_seq_client_info_get_type(c) != SND_SEQ_KERNEL_CLIENT || snd_seq_client_info_get_card(c) < 0)
-                continue;
-            snd_seq_port_info_set_client(p, snd_seq_client_info_get_client(c));
-            snd_seq_port_info_set_port(p, -1);
-            while (client < 0 && snd_seq_query_next_port(seq, p) >= 0) {
-                const unsigned can = snd_seq_port_info_get_capability(p);
-                const int at = snd_seq_port_info_get_client(p), on = snd_seq_port_info_get_port(p);
-                if ((can & Reads) != Reads || snd_seq_connect_from(seq, port, at, on) < 0)
-                    continue;
-                if ((can & Writes) == Writes)
-                    snd_seq_connect_to(seq, port, at, on);
-                client = at;
-                clientPort = on;
-                say(QString::fromUtf8(snd_seq_client_info_get_name(c)), {});
+        for (const Port &p : ports(seq))
+            if (p.serial == serial && snd_seq_connect_from(seq, port, p.client, p.port) >= 0) {
+                if (p.writes)
+                    snd_seq_connect_to(seq, port, p.client, p.port);
+                client = p.client;
+                clientPort = p.port;
+                place = p.place;
+                Devices::hold("midi", place, serial);
+                return say(p.name, {});
             }
-        }
     }
     void heard(int status, int a, int b) {
         QMetaObject::invokeMethod(q, [q = q, status, a, b] { emit q->message(status, a, b); }, Qt::QueuedConnection);
@@ -180,6 +283,7 @@ struct SystemMidi::Private {
         case SND_SEQ_EVENT_PORT_EXIT:
             if (e->data.addr.client == client && (e->type == SND_SEQ_EVENT_CLIENT_EXIT || e->data.addr.port == clientPort)) {
                 client = -1;
+                Devices::release("midi", place);
                 say({}, {});
             }
             return;
@@ -230,6 +334,8 @@ struct SystemMidi::Private {
             if (client >= 0)
                 write();
         }
+        if (client >= 0)
+            Devices::release("midi", place);
         if (seq)
             snd_seq_close(seq);
     }
@@ -239,7 +345,18 @@ struct SystemMidi::Private {
     }
 };
 
-SystemMidi::SystemMidi(QObject *parent) : MidiDevice(parent), d(new Private{this}) {
+QList<Plugged> SystemMidi::found(QString &problem) {
+    snd_seq_t *seq = nullptr;
+    if (const int e = snd_seq_open(&seq, "default", SND_SEQ_OPEN_DUPLEX, SND_SEQ_NONBLOCK); e < 0) {
+        problem = tr("MIDI cannot be used on this computer: %1").arg(QString::fromLocal8Bit(snd_strerror(e)));
+        return {};
+    }
+    const QList<Plugged> all = plugged(ports(seq));
+    snd_seq_close(seq);
+    return all;
+}
+
+SystemMidi::SystemMidi(const QString &serial, QObject *parent) : MidiDevice(parent), d(new Private{this, serial}) {
     if (pipe2(d->wake, O_NONBLOCK | O_CLOEXEC) != 0) {
         d->problem = tr("MIDI cannot be used on this computer: %1").arg(QString::fromLocal8Bit(strerror(errno)));
         return;

@@ -14,8 +14,11 @@
 //   {"op":"names","prefix":P}          the visible items whose objectName starts with P
 //   {"op":"state"}                     whether the client is connected to the OVCP server; its OVCP connection
 //                                      and the latest 200 messages the OVCP terminal shows
-//   {"op":"settings"}                  skin, covers, ovcp, deck
-//   {"op":"deck"}                      the Stream Deck: enabled, ovcp, deck (plugged in), error, skin, brightness and
+//   {"op":"settings"}                  skin, covers, ovcp
+//   {"op":"controllers"}               those added in Setup, as they are kept and as the page has them; with "plug":{kind, serial,
+//                                      name, model} one in memory is plugged in, with "pull":{kind, serial} it is pulled out
+//   The next three are about the first controller of their kind, or with "nth":N the one after N others.
+//   {"op":"deck"}                      a Stream Deck: enabled, ovcp, deck (plugged in), error, its settings and
 //                                      keys (the 32 faces shown); with "key":K and "down":true|false it presses or
 //                                      lets go of key K as the deck would; with "png":DIR it writes each key's
 //                                      picture to DIR/key-NN.png
@@ -39,9 +42,7 @@ class QQuickWindow;
 class Settings;
 class OvcpClient;
 class OvcpLogView;
-class StreamDeck;
-class Controller;
-class Shuttle;
+class Controls;
 
 class Automation : public QObject {
     Q_OBJECT
@@ -53,9 +54,7 @@ public:
     class Util *util = nullptr;
     OvcpClient *ovcp = nullptr;
     OvcpLogView *ovcpLog = nullptr;
-    StreamDeck *deck = nullptr;
-    Controller *controller = nullptr;
-    Shuttle *shuttle = nullptr;
+    Controls *controls = nullptr;
 
     QJsonObject handle(const QJsonObject &request);
 

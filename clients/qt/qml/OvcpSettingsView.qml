@@ -5,7 +5,7 @@ import Ovdj.Core
 
 // Setup, in tabs (#140, DC-85): a few panels that belong together in each. Server: where the OVCP server is. Sound: equally loud songs
 // (#109), the music's level during announcements (#108), a lost output (#60). Game: what feeds the match (#77, #191). Venues: a venue's songs, saved for
-// planning at home (#177) and read there (#178). Then the Stream Deck, the Spotify login through the server, and the look. Admin (#232): only on an admin's screen.
+// planning at home (#177) and read there (#178). Then the controllers (#435), the Spotify login through the server, and the look. Admin (#232): only on an admin's screen.
 Item {
     id: v
     objectName: "view-settings"
@@ -23,9 +23,7 @@ Item {
         { is: "sound", name: qsTr("Sound"), wrong: up && (!!OvcpGame.sound.bad || OvcpGame.headphones.ok === false || DeskSound.error !== "" || DeskSound.voiceError !== "") },
         { is: "game", name: qsTr("Game"), wrong: up && (!!OvcpViews.ovr.gametimeWarn || !!OvcpViews.ovr.matchdataWarn) },
         { is: "venues", name: qsTr("Venues"), wrong: up && !!Venues.planned.old },
-        { is: "deck", name: qsTr("Stream Deck"), wrong: AppSettings.deck && (!!StreamDeck.error || !StreamDeck.deckConnected) },
-        { is: "controller", name: qsTr("Controller"), wrong: AppSettings.controller && !Controller.plugged },
-        { is: "shuttle", name: qsTr("ShuttlePRO"), wrong: AppSettings.shuttle && !Shuttle.plugged },
+        { is: "controllers", name: qsTr("Controllers"), wrong: Controls.wrong },
         { is: "spotify", name: qsTr("Spotify"), wrong: up && sp.state === "error" },
         { is: "look", name: qsTr("Look"), wrong: false }]
         // only on an admin's screen, and no other says that there is one (#232); the dot: a private session
@@ -143,11 +141,8 @@ Item {
         Tab { is: "admin"
         AdminPanels { width: parent.width; open: v.visible && v.tab === "admin" }
         }
-        Tab { is: "shuttle"
-        ShuttlePanels { width: parent.width; open: v.visible && v.tab === "shuttle" }
-        }
-        Tab { is: "controller"
-        ControllerPanels { width: parent.width; open: v.visible && v.tab === "controller" }
+        Tab { is: "controllers"
+        ControllersTab { width: parent.width; open: v.visible && v.tab === "controllers" }
         }
         Tab { is: "game"
         OvrGamePanel { width: parent.width }
@@ -564,75 +559,6 @@ Item {
                         Field { id: paste; objectName: "spotify-paste"; width: parent.width - pasteBtn.width - 8; placeholderText: (v.sp.redirect || "") + "?code=…"; onAccepted: pasteBtn.clicked() }
                         Btn { id: pasteBtn; objectName: "spotify-paste-done"; height: 40; text: qsTr("Done"); enabled: paste.text.trim() !== ""
                               onClicked: OvcpViews.spotifyCode(paste.text) } } }
-            }
-        }
-        }
-        Tab { is: "deck"
-        Panel {
-            width: parent.width; height: deckCol.height + 60
-            title: qsTr("Stream Deck")
-            accent: Rink.home
-            Column {
-                id: deckCol
-                width: parent.width; spacing: 10
-                Toggle { objectName: "toggle-deck"; on: AppSettings.deck; text: qsTr("Stream Deck"); onToggled: AppSettings.deck = !AppSettings.deck }
-                Txt { objectName: "deck-status"; width: parent.width; wrapMode: Text.WordWrap; elide: Text.ElideNone; px: 13
-                      color: !AppSettings.deck ? Rink.mute : StreamDeck.error || !StreamDeck.deckConnected ? Rink.warn : Rink.ok
-                      text: {
-                          if (!AppSettings.deck) return qsTr("Off")
-                          if (StreamDeck.error) return StreamDeck.error
-                          if (!StreamDeck.deckConnected) return qsTr("No deck found. Check that its cable is in, and that no other program uses it, such as Elgato's Stream Deck app or Companion.")
-                          const is = qsTr("%1 connected").arg(StreamDeck.plugged.name)
-                          return StreamDeck.ovcpConnected ? is : is + " · " + qsTr("not connected to the server")
-                      } }
-                Row { spacing: 8
-                    visible: AppSettings.deck
-                    Repeater {
-                        model: [["lcars", qsTr("LCARS")], ["solarized-dark", qsTr("Solarized Dark")], ["solarized-light", qsTr("Solarized Light")]]
-                        Btn { required property var modelData
-                              objectName: "deck-skin-" + modelData[0]; text: modelData[1]; height: 32
-                              kind: AppSettings.deckSkin === modelData[0] ? "acc" : ""
-                              onClicked: AppSettings.deckSkin = modelData[0] } } }
-                Row { spacing: 8
-                    visible: AppSettings.deck
-                    Repeater {
-                        model: [30, 50, 70, 100]
-                        Btn { required property var modelData
-                              objectName: "deck-bright-" + modelData; text: modelData + " %"; height: 32
-                              kind: AppSettings.deckBrightness === modelData ? "acc" : ""
-                              onClicked: AppSettings.deckBrightness = modelData } } }
-                Row { spacing: 8
-                    visible: AppSettings.deck
-                    Txt { text: qsTr("Announce key"); anchors.verticalCenter: parent.verticalCenter; width: 110 }
-                    Repeater {
-                        model: [["hold", qsTr("While held")], ["toggle", qsTr("On and off")]]
-                        Btn { required property var modelData
-                              objectName: "deck-announce-" + modelData[0]; text: modelData[1]; height: 32
-                              kind: AppSettings.deckAnnounce === modelData[0] ? "acc" : ""
-                              onClicked: AppSettings.deckAnnounce = modelData[0] } } }
-                Toggle { objectName: "toggle-deck-greet"; visible: AppSettings.deck; on: AppSettings.deckGreet; text: qsTr("Greet when connected")
-                         onToggled: AppSettings.deckGreet = !AppSettings.deckGreet }
-                // how loud the arena is, on a row that nothing else uses (#406)
-                Row { spacing: 8
-                    visible: AppSettings.deck && StreamDeck.meterRows.length > 0
-                    Txt { text: qsTr("Level meter"); anchors.verticalCenter: parent.verticalCenter; width: 110 }
-                    Btn { objectName: "deck-meter-0"; text: qsTr("Off"); height: 32; kind: AppSettings.deckMeter === 0 ? "acc" : ""; onClicked: AppSettings.deckMeter = 0 }
-                    Repeater {
-                        model: StreamDeck.meterRows.length
-                        Btn { required property int index
-                              readonly property var r: StreamDeck.meterRows[index] || ({ row: 0, free: false })
-                              objectName: "deck-meter-" + r.row; text: qsTr("Row %1").arg(r.row); height: 32
-                              enabled: r.free || AppSettings.deckMeter === r.row
-                              kind: AppSettings.deckMeter === r.row ? "acc" : ""
-                              onClicked: AppSettings.deckMeter = r.row } } }
-                Txt { objectName: "deck-meter-note"; width: parent.width; wrapMode: Text.WordWrap; elide: Text.ElideNone; px: 12; color: waits ? OvcpLook.yellow : Rink.mute
-                      readonly property bool waits: AppSettings.deckMeter > 0 && StreamDeck.meterRows.some(r => r.row === AppSettings.deckMeter && !r.free)
-                      visible: AppSettings.deck && StreamDeck.meterRows.length > 0
-                      text: waits ? qsTr("Row %1 has keys in use. The meter comes back when they are taken away.").arg(AppSettings.deckMeter)
-                                  : qsTr("A row of keys that nothing uses can show how loud the arena is, from green to red.") }
-                DeckEditor { width: parent.width; visible: AppSettings.deck }
-                Txt { width: parent.width; wrapMode: Text.WordWrap; elide: Text.ElideNone; px: 12; color: Rink.mute
-                      text: qsTr("Drives a Stream Deck plugged into this computer while the app runs: the XL, the 15-key one, the Neo, the Mini or the Pedal. Only one program can use the deck: switch this off to use it with another one.") }
             }
         }
         }

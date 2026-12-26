@@ -4,7 +4,7 @@
 #include "mididevice.h"
 #include "ovcpclient.h"
 #include "ovcpgame.h"
-#include "settings.h"
+#include "control.h"
 
 #include <QDir>
 #include <QFile>
@@ -114,7 +114,7 @@ class TestController : public QObject {
     FakeServer *fake = nullptr;
     OvcpClient *client = nullptr;
     OvcpGame *game = nullptr;
-    Settings *settings = nullptr;
+    Control *settings = nullptr;
     Controller *ctl = nullptr;
     QPointer<FakeMidi> dev;
 
@@ -154,7 +154,7 @@ private slots:
         client = new OvcpClient;
         client->setAddress(fake->address());
         game = new OvcpGame(client);
-        settings = new Settings;
+        settings = new Control;
         ctl = new Controller(client, game, settings);
         ctl->setFactory([this] { return dev = new FakeMidi; });
         client->start();
@@ -323,7 +323,7 @@ private slots:
     void aLayoutIsKeptSavedAndLoaded() {
         ctl->setDeck("a", "Home goal");
         teach("a.play", 0x90, 11, 127);
-        QCOMPARE(Controller::layoutOf(Settings().controllerLayout())["controls"].toObject()["a.play"].toString(), QString("note:0:11"));
+        QCOMPARE(Controller::layoutOf(Control(settings->json()).layout())["controls"].toObject()["a.play"].toString(), QString("note:0:11"));
         const QUrl file = QUrl::fromLocalFile(dir.path() + "/layout.json");
         ctl->save(file);
         ctl->clear("a.play");

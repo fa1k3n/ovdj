@@ -118,11 +118,11 @@ Item {
     function space() { if (!byTime && !OvcpGame.listening && pads.some(l => l.sounds)) OvcpGame.space(); else deck.playPause() }
     // a ShuttlePRO (#384): in the timeline it winds the chosen lane, in the covers its ring scrolls
     Connections {
-        target: Shuttle; enabled: v.here
+        target: Controls; enabled: v.here
         function onJogged(steps) { if (v.byTime && v.free) deck.wind(steps * (deck.live ? 1 : .1), false) }
         function onRolled(sec) { if (v.byTime && v.free) deck.wind(sec, true) }
         function onRested() { deck.unwind(false) }
-        function onPositionChanged() { if (!Shuttle.position) deck.unwind(true) }
+        function onPositionChanged() { if (!Controls.position) deck.unwind(true) }
     }
     ShuttleScroll { list: rows; on: !v.byTime && v.free }
     function shuttleKey(fn) {

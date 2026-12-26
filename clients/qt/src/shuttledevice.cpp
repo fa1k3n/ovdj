@@ -30,13 +30,37 @@ ShuttleState::Change ShuttleState::take(const QByteArray &r) {
     return c;
 }
 
-ShuttleDevice *ShuttleDevice::make() {
-    if (qEnvironmentVariable("OVDJ_SHUTTLE_DEVICE") == "fake")
-        return new FakeShuttle;
-    return new HidShuttle;
+ShuttleDevice *ShuttleDevice::make(const QString &serial) {
+    if (!FakeBus::fakes("shuttle"))
+        return new HidShuttle(serial);
+    auto *fake = new FakeShuttle;
+    fake->follow(serial);
+    return fake;
 }
 
-HidShuttle::HidShuttle(QObject *parent) : ShuttleDevice(parent) {
+void FakeShuttle::follow(const QString &serial) {
+    const auto is = [this, serial] {
+        if (const bool on = !FakeBus::bus().at("shuttle", serial).kind.isEmpty(); on != m_on)
+            plug(on);
+    };
+    is();
+    connect(&FakeBus::bus(), &FakeBus::changed, this, is);
+}
+
+QList<Plugged> HidShuttle::found(QString &) {
+    if (!Hid::begin())
+        return {}; // HidDeck says so, for both
+    QList<Plugged> all;
+    {
+        QMutexLocker shared(&Hid::lock());
+        for (const Hid::Unit &u : Hid::units("shuttle", Vendor, Product))
+            all << Plugged{"shuttle", u.serial, "ShuttlePRO v2", {}};
+    }
+    Hid::end();
+    return all;
+}
+
+HidShuttle::HidShuttle(const QString &serial, QObject *parent) : ShuttleDevice(parent), m_serial(serial) {
     m_thread = QThread::create([this] { run(); });
     m_thread->setObjectName("shuttle");
     m_thread->start();
@@ -70,15 +94,21 @@ void HidShuttle::run() {
         return tell(false, tr("Cannot use USB HID on this computer"));
     }
     hid_device *dev = nullptr;
+    QByteArray path;
     while (!m_stop) {
         if (!dev) {
             bool there = false;
             {
                 QMutexLocker shared(&Hid::lock());
-                hid_device_info *all = hid_enumerate(Vendor, Product);
-                there = all;
-                dev = all ? hid_open_path(all->path) : nullptr;
-                hid_free_enumeration(all);
+                for (const Hid::Unit &u : Hid::units("shuttle", Vendor, Product))
+                    if (u.serial == m_serial) {
+                        there = true;
+                        path = u.path;
+                        dev = hid_open_path(path.constData());
+                        break;
+                    }
+                if (dev)
+                    Devices::hold("shuttle", path, m_serial);
             }
             if (dev)
                 qInfo("ShuttlePRO connected");
@@ -100,13 +130,16 @@ void HidShuttle::run() {
             qInfo("ShuttlePRO gone");
             hid_close(dev);
             dev = nullptr;
+            Devices::release("shuttle", path);
             tell(false, {});
         } else if (n > 0) {
             const QByteArray r(reinterpret_cast<const char *>(in), n);
             QMetaObject::invokeMethod(this, [this, r] { emit report(r); }, Qt::QueuedConnection);
         }
     }
-    if (dev)
+    if (dev) {
         hid_close(dev);
+        Devices::release("shuttle", path);
+    }
     Hid::end();
 }

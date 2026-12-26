@@ -1,10 +1,10 @@
 #include "ovcpgametypes.h"
+#include "controls.h"
 #include "deckkeys.h"
 #include "ovcpclient.h"
 #include "ovcpgame.h"
 #include "ovcpline.h"
 #include "ovcprules.h"
-#include "settings.h"
 
 #include <QCryptographicHash>
 #include <QDir>
@@ -137,32 +137,68 @@ QJsonObject OvcpGameTypes::laidOut(const QJsonObject &gt, QJsonObject own) const
     return own;
 }
 
-void OvcpGameTypes::setDeck(Settings *settings) {
-    m_deck = settings;
-    connect(settings, &Settings::deckLayoutChanged, this, &OvcpGameTypes::check);
+void OvcpGameTypes::setDecks(Controls *controls) {
+    m_decks = controls;
+    connect(controls, &Controls::decksChanged, this, &OvcpGameTypes::check);
+    // a deck that is added gets the keys the preset has for it
+    connect(controls, &Controls::deckAdded, this, [this](Control *deck) {
+        if (const QJsonObject d = deckOf(m_own, deck, int(m_decks->decks().indexOf(deck))); !d.value("keys").toObject().isEmpty())
+            applyDeck(deck, d);
+    });
 }
 
-void OvcpGameTypes::applyDeck(const QJsonObject &deck) {
-    if (!m_deck || !deck.contains("keys"))
+QJsonObject OvcpGameTypes::deckOf(const QJsonObject &own, const Control *deck, int n) {
+    const QJsonObject d = own.value("decks").toObject().value(deck->serial()).toObject();
+    return d.isEmpty() && n == 0 ? own.value("deck").toObject() : d;
+}
+
+void OvcpGameTypes::applyDeck(Control *deck, const QJsonObject &d) {
+    if (!d.contains("keys"))
         return;
-    const QStringList size = deck.value("size").toString().split('x');
+    const QStringList size = d.value("size").toString().split('x');
     if (size.size() == 2)
-        m_deck->setDeckSize({size[0].toInt(), size[1].toInt()});
-    const QJsonObject keys = deck.value("keys").toObject();
-    keys.isEmpty() ? m_deck->clearDeckKeys() : m_deck->setDeckKeys(keys);
+        deck->setSize({size[0].toInt(), size[1].toInt()});
+    const QJsonObject keys = d.value("keys").toObject();
+    keys.isEmpty() ? deck->clearKeys() : deck->setKeys(keys);
 }
 
-QJsonObject OvcpGameTypes::deckPart() const {
-    if (!m_deck)
-        return {};
-    // a layout from before there was one grid is not known here: it is taken over when it is edited
-    for (const Deck::Model &m : Deck::models())
-        if (m_deck->deckKeys().isEmpty() && !m_deck->deckLayoutBefore(m.id).isEmpty())
-            return {};
-    QJsonObject d{{"keys", m_deck->deckKeys()}};
-    if (const QSize s = m_deck->deckSize(); !s.isEmpty())
-        d["size"] = QString("%1x%2").arg(s.width()).arg(s.height());
-    return d;
+void OvcpGameTypes::applyDecks(const QJsonObject &own) {
+    const QList<Control *> decks = m_decks ? m_decks->decks() : QList<Control *>();
+    for (int n = 0; n < decks.size(); ++n)
+        applyDeck(decks[n], deckOf(own, decks[n], n));
+}
+
+bool OvcpGameTypes::decksDiffer(const QJsonObject &own) const {
+    const QList<Control *> decks = m_decks ? m_decks->decks() : QList<Control *>();
+    for (int n = 0; n < decks.size(); ++n)
+        if (const QJsonObject d = deckOf(own, decks[n], n); d.contains("keys") && d.value("keys") != QJsonValue(decks[n]->keys()))
+            return true;
+    return false;
+}
+
+QJsonObject OvcpGameTypes::withDecks(QJsonObject own) const {
+    const QList<Control *> all = m_decks ? m_decks->decks() : QList<Control *>();
+    QJsonObject decks = own.value("decks").toObject();
+    for (int n = 0; n < all.size(); ++n) {
+        const Control *c = all[n];
+        // a layout from before there was one grid is not known here: it is taken over when it is edited
+        const bool before = c->keys().isEmpty() && std::any_of(Deck::models().begin(), Deck::models().end(), [&](const Deck::Model &m) { return !c->layoutBefore(m.id).isEmpty(); });
+        if (before)
+            continue;
+        QJsonObject d = n == 0 ? own.value("deck").toObject() : decks.value(c->serial()).toObject();
+        d.remove("size");
+        d["keys"] = c->keys();
+        if (const QSize s = c->size(); !s.isEmpty())
+            d["size"] = QString("%1x%2").arg(s.width()).arg(s.height());
+        if (n == 0) {
+            own["deck"] = d;
+            decks.remove(c->serial()); // it was not the first when this was saved
+        } else {
+            decks[c->serial()] = d;
+        }
+    }
+    decks.isEmpty() ? own.remove("decks") : void(own["decks"] = decks);
+    return own;
 }
 
 // ---------- In-game's shortcuts ----------
@@ -405,14 +441,7 @@ QJsonObject OvcpGameTypes::clientPart() const {
     own["pads"] = pads;
     if (const QStringList use = m_game->useOrder(); !use.isEmpty())
         own["order"] = QJsonArray::fromStringList(use);
-    if (const QJsonObject d = deckPart(); !d.isEmpty()) {
-        QJsonObject deck = own.value("deck").toObject();
-        deck.remove("size");
-        for (auto it = d.begin(); it != d.end(); ++it)
-            deck[it.key()] = it.value();
-        own["deck"] = deck;
-    }
-    return own;
+    return withDecks(own);
 }
 
 QString OvcpGameTypes::mark() const {
@@ -437,8 +466,19 @@ QString OvcpGameTypes::mark() const {
         all << QJsonObject{{"order", QJsonArray::fromStringList(use)}};
     if (const QJsonArray buses = m_own.value("buses").toArray(); !buses.isEmpty())
         all << QJsonObject{{"buses", buses}};
-    if (const QJsonObject deck = deckPart(); !deck.value("keys").toObject().isEmpty())
-        all << QJsonObject{{"deck", deck}};
+    const QJsonObject own = withDecks(m_own);
+    const auto keysOf = [](const QJsonObject &d) { // no more than what can be set here
+        QJsonObject is{{"keys", d.value("keys")}};
+        if (d.contains("size"))
+            is["size"] = d.value("size");
+        return is;
+    };
+    if (const QJsonObject d = own.value("deck").toObject(); !d.value("keys").toObject().isEmpty())
+        all << QJsonObject{{"deck", keysOf(d)}};
+    const QJsonObject others = own.value("decks").toObject();
+    for (auto it = others.begin(); it != others.end(); ++it)
+        if (!it->toObject().value("keys").toObject().isEmpty())
+            all << QJsonObject{{"deck-" + it.key(), keysOf(it->toObject())}};
     return QString::fromLatin1(QCryptographicHash::hash(QJsonDocument(all).toJson(QJsonDocument::Compact), QCryptographicHash::Sha1).toHex());
 }
 
@@ -573,7 +613,7 @@ void OvcpGameTypes::previewText(const QString &text, const QString &path) {
         }
         m_preview = {{"kind", "preview"}, {"name", p.name}, {"description", p.description}, {"after", after}, {"gone", gone},
                      {"missing", p.missing}, {"mustStop", p.mustStop}, {"unsaved", m_dirty ? m_name : QString()},
-                     {"deck", m_deck && own.value("deck").toObject().contains("keys") && own.value("deck").toObject().value("keys") != QJsonValue(m_deck->deckKeys())}};
+                     {"deck", decksDiffer(own)}};
         m_preview.insert(planFound(m.json()));
         m_json = json;
         m_newOwn = own;
@@ -639,7 +679,7 @@ void OvcpGameTypes::load(const QString &json, const QString &name) {
             m_preview = {{"kind", "done"}, {"name", m_name}, {"missing", missing}};
             m_preview.insert(planFound(done));
             applyClient(m_newOwn);
-            applyDeck(m_newOwn.value("deck").toObject());
+            applyDecks(m_newOwn);
             settle();
             readPresets();
             if (quiet)
