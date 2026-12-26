@@ -6,11 +6,11 @@ Four programs that try to break the engine and its clients. They only find fault
 | | |
 |---|---|
 | `fuzz.py` | games of made-up OVCP commands from three desks, over TCP and the WebSocket: odd orders, wrong arguments, repeats, bytes that are no command, restarts and kills, files that come and go |
-| `attacks.py` | one by one: connections that never read or never end, 1200 at once, a full disk, damaged files and game types, wicked Lua scripts, MCP, secrets in the log, eight minutes of a busy evening |
+| `attacks.py` | one by one: connections that never read or never end, 1200 at once, a full disk, damaged files and game types, wicked Lua scripts, MCP, secrets in the log, an address for notices that hangs, eight minutes of a busy evening |
 | `monkey.py` | OV DJ Desktop through `--automation`: clicks, drags, keys, texts, resizing, the engine going away, another desk that works meanwhile |
 | `web.py` | the same at OV DJ Web in a headless browser (found as `clients/ovcp-web/dev/browser.mjs` says) |
 
-    cargo build --release --locked -p ovdj-engine --features server,spotify,mcp
+    cargo build --release --locked -p ovdj-engine --features server,sound,media,ovr,spotify,mcp
     cmake -S clients/qt -B clients/qt/build -G Ninja && cmake --build clients/qt/build --target ovdj-desktop
     bench/hardening/attacks.py
     bench/hardening/fuzz.py --minutes 120 --jobs 3
@@ -25,7 +25,8 @@ command for it; a restart, a session or a game type that brings back something e
 **A fault** is played again, made as few steps as it takes, and written to `~/.cache/ovdj-hardening/faults/` (`$OVDJ_HARDENING`), with its
 seed. `--replay FILE` plays it. Only the clock is not the same from one time to the next, so `"again"` says how often it came back.
 
-**It keeps to itself.** Each run has an engine of its own on free ports of 127.0.0.1, with its own home, settings, music (made up) and data; the
+**It keeps to itself.** The build has the features of the package (`packaging/`), or what is tested is not what the arena has. The engine
+gets a proxy that is not there, so it never reaches OVR's site or Spotify. Each run has an engine of its own on free ports of 127.0.0.1, with its own home, settings, music (made up) and data; the
 sound is not played. With `--sound` it is, on a PipeWire output that nobody hears, and a lane that says it plays must be heard there. The desk has no display, session bus or browser. The programs run at the lowest priority and wait while `cmake`,
 `ninja`, `cargo` or `rustc` runs. Nothing is written in `/tmp`.
 
@@ -34,6 +35,12 @@ start it without cargo, or everything here waits for it: `GAMES=6000 SEED=700000
 
 **Known faults** that are not mended yet are left out of the games, or they would hide the next one. Take each out when it is mended:
 
-None now. They are left out in `KNOWN` in `fuzz.py`, or where the fault shows, with a line here for each.
+| | Left out |
+|---|---|
+| #469 the clock by hand loses up to a second at every stop | `CLOCK_LOSES` in `screen.py`: how far the clock has come is not compared while it goes |
+
+The rest are left out in `KNOWN` in `fuzz.py`, or where the fault shows, with a line here for each.
+
+OVR's pages, damaged by seed, are read in `ovcp/tests/ovr_damage.rs`, also without a network: `GAMES=5000 SEED=7`.
 
 `python3 bench/hardening/test_hardening.py` tests the harness itself.

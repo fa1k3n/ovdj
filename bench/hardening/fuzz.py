@@ -57,7 +57,7 @@ def parts(d):
         if d.random() < p:
             s += f" {word} {number(d, top)}"
     if d.random() < .3:
-        s += d.choice([" AUTO", " AUTO MIX " + number(d, 2000), " AUTO DELAY " + number(d, 2000), " MIX 500", " REPLACE"])
+        s += d.choice([" AUTO", " AUTO MIX " + number(d, 2000), f" SEEK {d.randrange(500, 900)} AUTO MIX {number(d, 2000) if d.random() < .2 else 1000} PAST {number(d, 500)} {number(d, 500)}", " AUTO DELAY " + number(d, 2000), " MIX 500", " REPLACE"])
     return s
 
 
@@ -72,6 +72,7 @@ def plays(d):
         lambda: f"PLAY {l}{mix(d)}",
         lambda: f"PLAY {l} {song(d)}{mix(d)}",
         lambda: f"PLAY {l} {song(d)} PREVIEW",
+        lambda: f"PLAY {l} {song(d)} ONCE" + (f" SEEK {number(d, 5000)}" if d.random() < .3 else "") + mix(d),
         lambda: f"PLAY {l} PREVIEW PLAN {number(d, 5)}" + (f" SEEK {number(d, 4000)}" if d.random() < .3 else ""),
         lambda: f"PLAY {l} THEN" + (f" {m} MIX {number(d, 3000)}" if d.random() < .5 else f" {m} BEAT {number(d, 9)}" if d.random() < .4 else ""),
         lambda: f"STOP {l}{mix(d)}", lambda: f"PAUSE {l}{mix(d)}", lambda: f"RESUME {l}{mix(d)}",
@@ -85,7 +86,7 @@ def plays(d):
         lambda: f"LANE SET {l} THEN OFF", lambda: f"LANE SET {l} WITH {d.choice([m, m + ' ' + lane(d), 'OFF'])}",
         lambda: f"START {l} {song(d)} {number(d, 6000)}",
         lambda: f"ENDPOINT {l} {song(d)} {d.choice(['NONE', number(d, 6000)])}",
-    ], [14, 10, 2, 3, 4, 9, 5, 6, 5, 16, 4, 6, 4, 2, 6, 4, 1, 2, 3, 3])[0]()
+    ], [14, 10, 2, 6, 3, 4, 9, 5, 6, 5, 16, 4, 6, 4, 2, 6, 4, 1, 2, 3, 3])[0]()
 
 
 def changes(d):
@@ -101,9 +102,12 @@ def changes(d):
         lambda: f"POINTS {song(d)} {d.choice(['', 'CHECKED', 'IN ' + number(d, 3000), 'OUT ' + number(d, 3000), 'IN NONE OUT NONE', f'IN {number(d, 1500)} OUT {number(d, 3000)}'])}",
         lambda: f"LEVELS {song(d)} {d.choice(['', 'NONE', '0 0 1000 -9.5', '0 0 0 1', '5', ' '.join(f'{i} 1' for i in range(33)), number(d, 900) + ' ' + number(d, 9)])}",
         lambda: f"MATCH SET {d.choice(['HOME', 'AWAY', 'PERIOD', 'CLOCK', 'SCORE'])} {d.choice([number(d, 9), '12:34', '999:59', '3 2', '-1:00'])}",
+        lambda: "MATCH SET " + " ".join(d.sample([f"PERIOD {d.randrange(5)}", f"CLOCK {d.choice(['19:58', '20:00', '39:59', '0:00', '59:57', '999:59', '61:00'])}", "RUN ON", "RUN ON", "RUN OFF"], d.randrange(1, 4))),
+        lambda: f"MATCH GAME {d.choice(['1000001', '1', number(d, 9)])}",
+        lambda: f"SPONSOR {song(d)}{d.choice(['', ' NONE', ' *', ' ' + text(d), ' ' + quote('The Ice Bakery'), ' ' + quote('=1+1;x')])}",
         lambda: f"MATCH SET {d.choice(['HOMENAME', 'AWAYNAME', 'HOMECODE', 'AWAYCODE'])} {text(d)}",
         lambda: f"MATCH FORMAT {d.choice(['', 'USE ' + text(d), 'SAVE ' + text(d) + ' PERIODS ' + number(d, 4) + ' LENGTH ' + d.choice(['15:00', '0:00', '999:59', '1']), 'REMOVE ' + text(d)])}",
-        lambda: f"MATCH {d.choice(['INFO', 'LOG', 'LOG ' + number(d, 9), 'ROSTER', 'READ ' + text(d), 'GAME OFF', 'GAMETIME OFF', 'MATCHDATA OFF', 'OVR OFF'])}",
+        lambda: f"MATCH {d.choice(['INFO', 'LOG', 'LOG ' + number(d, 9), 'ROSTER', 'READ ' + text(d), 'GAME OFF', 'GAMETIME OFF', 'MATCHDATA OFF', 'OVR OFF', 'GAMETIME OVR', 'MATCHDATA OVR', 'GAMES'])}",
     ])()
 
 
@@ -113,6 +117,10 @@ def files(d):
         lambda: "SESSION NEW", lambda: "SESSION RESTART", lambda: "SESSION LIST", lambda: "SESSION INFO", lambda: f"SESSION DELETE {text(d)}",
         lambda: f"SESSION PRIVATE {d.choice(['ON', 'OFF'])}", lambda: f"GAMETYPE GET {text(d)}", lambda: f"GAMETYPE CHECK {d.choice(JSONS)}", lambda: f"GAMETYPE LOAD {d.choice(JSONS)}",
         lambda: f"VENUE IMPORT {d.choice(JSONS)}", lambda: f"VENUE USE {d.choice(['V', 'NONE', text(d)])}", lambda: "VENUE LIST", lambda: "VENUE REMOVE V",
+        lambda: f"PLAYLOG SPONSORS{d.choice(['', ' GAME ' + number(d, 9), ' FROM 2026-01-01', ' AS CSV'])}",
+        lambda: f"PLAYLOG EXPORT AS {d.choice(['CSV', 'TEXT', 'JSON'])} SPONSOR {d.choice(['*', text(d), quote('The Ice Bakery')])}{d.choice(['', ' IN EN', ' IN SV', ' IN XX'])}",
+        lambda: f"MEDIA BEATS {song(d)}", lambda: f"AUTOMATION RUN {number(d, 6)}",
+        lambda: "AUTOMATION ADD " + script(d), lambda: "AUTOMATION ADD " + script(d), lambda: f"AUTOMATION SET {number(d, 4)} PARAMS " + script(d).split(" PARAMS ")[1],
         lambda: f"PLAYLOG EXPORT {d.choice(['', 'AS CSV', 'AS JSON', 'AS TEXT', 'GAME ' + number(d, 9), 'FROM 2026-02-31', 'FROM 0000-01-01 TO 9999-12-31'])}",
         lambda: "PLAYLOG VERIFY " + d.choice(["", "x", "0" * 64]), lambda: "PLAYLOG GAMES", lambda: "MEDIA LIST", lambda: f"MEDIA EXPORT {text(d)}", lambda: "CLS", lambda: f"CINF {song(d)}",
         lambda: f"WAVEFORM {song(d)}" + d.choice(["", f" SEEK {number(d, 3000)} LENGTH {number(d, 3000)}"]), lambda: f"THUMBNAIL RETRIEVE {song(d)}",
@@ -127,6 +135,42 @@ def files(d):
     ])()
 
 
+def script(d):
+    """A shipped script and what it is set to, now and then with something it does not take."""
+    l = lambda: d.choice(LANES)
+    soon = lambda: f"now{d.randrange(-1, 5):+}"  # minutes from when it is played: see at_once
+    of = ["goals/a", "goals/b", "sfx/horn", "nothing/here"]
+    players = lambda: [{"number": n, "clip": d.choice(of)} for n in d.sample(range(100), d.randrange(4))]
+    name, p = d.choice([
+        ("goal-song", {"home": l(), "away": l(), "home_players": players(), "away_players": players(), "again": d.choice([0, 1, 180])}),
+        ("countdown", {"start": soon(), "warmup": l(), "home": l(), "away": l(), "before": d.choice([10, 60]), "ahead": 10, "gap": 5, "fade": d.choice([0, 5])}),
+        ("countdown", {"start": soon(), "before": 10, "ahead": 60, "chime": True}),
+        ("one-minute", {"before": d.choice([10, 60, 600]), "chime": d.random() < .5}), ("penalty-ends", {"before": 10}),
+        ("intermission-ends", {"before": d.choice([10, 60]), "length": 60}), ("alert", {"text": d.choice(["Raffle", "", "x" * 121, "å\n\u202e"]), "time": soon(), "before": 60}),
+        ("alert", {"text": "Raffle", "at": "period", "period": d.randrange(1, 4), "left": d.choice([0, 1, 600]), "before": 5}),
+        ("period-end", {"to": l(), "wait": d.choice([0, 1]), "last": True}),
+    ])
+    if d.random() < .1:
+        p[d.choice(list(p) + ["more"])] = d.choice([None, -1, 1e300, "", [], {}, [{"number": 1}], "1-20", "25:00", True, "x" * 600])
+    return f"{name} {d.choice(['ON ', 'ON ', 'OFF ', ''])}PARAMS {json.dumps(p)}"
+
+
+def evening(d):
+    """What goes on by itself: scripts, the clock by hand that ends a period, songs played once and those with a sponsor."""
+    n, l = d.randrange(1, 5), d.choice(LANES)
+    return d.choices([
+        lambda: "AUTOMATION ADD " + script(d), lambda: f"AUTOMATION RUN {n}", lambda: f"AUTOMATION REMOVE {n}", lambda: f"AUTOMATION SET {n} {d.choice(['ON', 'OFF'])}",
+        lambda: f"MATCH SET PERIOD {d.randrange(1, 4)} CLOCK {d.choice(['19:58', '39:59', '58:59', '18:59', '19:49'])} RUN ON", lambda: f"MATCH SET RUN {d.choice(['ON', 'OFF'])}",
+        lambda: f"PLAY {l} {quote(d.choice(list(SONGS)))} ONCE{mix(d)}", lambda: f"PLAY {l}", lambda: f"STOP {l}{mix(d)}", lambda: f"PLAY {l} THEN {d.choice(LANES)} BEAT",
+        lambda: f"SPONSOR {quote(d.choice(list(SONGS)))} {d.choice(['NONE', 'Bakery', quote('Åkes & Söner')])}",
+    ], [6, 5, 1, 2, 4, 2, 5, 5, 4, 2, 1])[0]()
+
+
+def at_once(line):
+    """The line with its times of the day: `now+2` is in two minutes."""
+    return re.sub(r'"now([+-]\d+)"', lambda m: time.strftime('"%H:%M"', time.localtime(time.time() + 60 * int(m.group(1)))), line)
+
+
 def raw(d):
     """Bytes that are no command."""
     return d.choice([
@@ -139,7 +183,7 @@ def raw(d):
 def game(seed, length=120):
     d = random.Random(seed)
     # what this game is mostly about, so that some go deep
-    weights = d.choice([(8, 2, 1, 1), (8, 2, 1, 1), (4, 4, 4, 1), (2, 1, 6, 1), (4, 6, 1, 1), (9, 1, 0, 0)])
+    weights = d.choice([(8, 2, 1, 1, 1), (8, 2, 1, 1, 1), (4, 4, 4, 1, 1), (2, 1, 6, 1, 1), (4, 6, 1, 1, 1), (9, 1, 0, 0, 1), (3, 1, 1, 0, 9), (0, 0, 0, 0, 9)])
     pace = d.choice([0, 30, 150, 400])
     steps = []
     for _ in range(length):
@@ -153,7 +197,7 @@ def game(seed, length=120):
             steps += [{"line": x, "who": who, "wait": 0} for x in (f'LANE ADD {l} "Lane {l}"{d.choice(["", " AUTO ON", " AUTO ON LOOP ON", " RESUME ON", " HOLD ON"])}',
                                                                    *(f"LOADBG {l} {quote(d.choice(list(SONGS)))}" for _ in range(d.randrange(1, 4))), f"PLAY {l}")]
             continue
-        kind = d.choices([plays, changes, files, raw], weights)[0]
+        kind = d.choices([plays, changes, files, raw, evening], weights)[0]
         got = kind(d)
         if isinstance(got, bytes):
             steps.append({"op": "raw", "who": who, "raw": base64.b64encode(got).decode(), "wait": wait})
@@ -228,10 +272,10 @@ class Player:
         if op is None and any(k.search(s["line"]) for k in KNOWN):
             return
         if op is None:
-            if COUNTS.match(s["line"]):
+            if COUNTS.match(s["line"]) and not re.search(r" ONCE\b", s["line"]):  # played ONCE it is no song of the lane (#402)
                 self.touched = True
             hello = s["line"].startswith("HELLO")  # another desk's name closes that desk's connection: on one of its own
-            r = (Client(self.engine) if hello else self.client(who)).ask(s["line"])
+            r = (Client(self.engine) if hello else self.client(who)).ask(at_once(s["line"]))
             self.reply(s["line"], r)
         elif op == "raw":
             c = self.client(who)
@@ -243,12 +287,12 @@ class Player:
                 raise Broken("raw", f"PING after {data[:80]!r}: {r.head}")
         elif op in ("restart", "kill"):
             self.screen.watch(max(0, self.files + 3 - time.monotonic()))  # the folder is watched: a file's new name is known within 2 s
-            before = kept(self.screen.check())
+            before = {**kept(self.screen.check()), "automations": self.automations()}
             self.screen.watch(.5)
             self.engine.stop(signal.SIGTERM if op == "restart" else signal.SIGKILL)
             self.engine.start()
             self.connect()
-            after = kept(self.screen.state)
+            after = {**kept(self.screen.state), "automations": self.automations()}
             before["session"], after["session"] = before["session"]["name"], after["session"]["name"]
             if d := differ(before, after):
                 raise Broken(f"{op}: {re.sub(r'[0-9]+-[0-9]+', 'LANE', d.split(':')[0])}", f"before {d} after")
@@ -269,6 +313,11 @@ class Player:
                 f.rename(g)
         elif op in ("game type", "session"):
             self.around(op)
+
+    def automations(self):
+        """What there is of scripts, by the number that a shortcut knows it by (#351)."""
+        return {i["id"]: {k: i[k] for k in ("script", "name", "params")} for i in map(json.loads, self.screen.c.ask("AUTOMATION LIST").body)
+                if i["script"] != "hand-over"}  # it goes with its lane and gets a new number; no shortcut can run it
 
     def quiet(self):
         c = self.screen.c
@@ -304,7 +353,7 @@ class Player:
                 if not r.ok:
                     raise Broken("session", f"{l}: {r.head}")
             after = kept(c.ask("INFO").json())
-            for k in ("channels", "session", "points", "gains", "levels", "master"):
+            for k in ("channels", "session", "points", "gains", "levels", "master", "sponsors"):
                 before.pop(k), after.pop(k)
             if d := differ(before, after):
                 raise Broken("session: other after SAVE and LOAD", d)
@@ -315,9 +364,9 @@ class Player:
             self.slowest = (r.took, line[:200])
         if r.took > 2 and name not in ("STREAMING", "WAVEFORM"):
             raise Broken(f"slow {name}", f"{line[:300]} took {r.took:.1f} s")
-        if r.code not in (200, 201, 202, 400, 401, 402, 403, 404, 501, 503):
+        if r.code not in (200, 201, 202, 400, 401, 402, 403, 404, 501, 503) and line != "MATCH GAMES":  # OVR is out of reach here
             raise Broken(f"reply {name}", f"{line[:300]}: {r.head[:300]}")
-        if r.code == 201 and name not in ("MATCH", "START", "ENDPOINT", "GAIN", "LEVELS", "MIXER", "THUMBNAIL", "PING", "VERSION", "STREAMING"):
+        if r.code == 201 and name not in ("MATCH", "START", "ENDPOINT", "GAIN", "LEVELS", "MIXER", "PLAYLOG", "THUMBNAIL", "PING", "VERSION", "STREAMING"):
             try:
                 r.json()
             except (ValueError, IndexError):
