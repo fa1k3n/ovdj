@@ -159,13 +159,13 @@ model {
   desktopCode.views_.pulse -[uses]-> desktopCode.shared.settings
   desktopCode.views_.pulse -[uses]-> desktopCode.shared.util
   desktopCode.views_.pulse -[uses]-> desktopCode.views_.ovcpgame
-  engineCode.edges.desks -[breaks]-> engineCode.edges.speakers 'has the traits of an output of (#461)'
+  engineCode.edges.desks -[uses]-> engineCode.edges.sound
   engineCode.edges.disk -[uses]-> engineCode.hub.hub
   engineCode.edges.disk -[uses]-> engineCode.libs.store
-  engineCode.edges.kit -[uses]-> engineCode.edges.server
   engineCode.edges.kit -[uses]-> engineCode.hub.hub
   engineCode.edges.kit -[uses]-> engineCode.libs.names
   engineCode.edges.kit -[uses]-> engineCode.lines.line_
+  engineCode.edges.kit -[uses]-> engineCode.way.handle
   engineCode.edges.loudness -[uses]-> engineCode.edges.media
   engineCode.edges.loudness -[uses]-> engineCode.edges.sound
   engineCode.edges.loudness -[uses]-> engineCode.edges.tempo
@@ -175,25 +175,23 @@ model {
   engineCode.edges.mcp -[uses]-> engineCode.libs.store
   engineCode.edges.mcp -[uses]-> engineCode.lines.line_
   engineCode.edges.mcp -[uses]-> engineCode.shared.words
+  engineCode.edges.mcp -[uses]-> engineCode.way.handle
   engineCode.edges.media -[uses]-> engineCode.edges.sound
   engineCode.edges.media -[uses]-> engineCode.shared.grid
   engineCode.edges.media -[uses]-> engineCode.shared.words
   engineCode.edges.mic -[uses]-> engineCode.libs.link_
-  engineCode.edges.notice -[uses]-> engineCode.edges.server
   engineCode.edges.notice -[uses]-> engineCode.libs.names
-  engineCode.edges.notice -[breaks]-> engineCode.start.config 'has its settings of (#461)'
-  engineCode.edges.ovr_fetch -[uses]-> engineCode.edges.server
+  engineCode.edges.notice -[uses]-> engineCode.way.handle
   engineCode.edges.ovr_fetch -[uses]-> engineCode.hub.hub
   engineCode.edges.ovr_fetch -[uses]-> engineCode.lines.line_
   engineCode.edges.ovr_fetch -[uses]-> engineCode.shared.ovr
+  engineCode.edges.ovr_fetch -[uses]-> engineCode.way.handle
   engineCode.edges.server -[uses]-> engineCode.edges.desks
   engineCode.edges.server -[uses]-> engineCode.edges.mic
-  engineCode.edges.server -[breaks]-> engineCode.edges.ovr_fetch 'reads the day\'s games with (#461)'
   engineCode.edges.server -[uses]-> engineCode.hub.hub
   engineCode.edges.server -[uses]-> engineCode.libs.link_
   engineCode.edges.server -[uses]-> engineCode.libs.names
-  engineCode.edges.server -[uses]-> engineCode.lines.audio
-  engineCode.edges.server -[breaks]-> engineCode.start.config 'has the open network of (#461)'
+  engineCode.edges.server -[uses]-> engineCode.way.handle
   engineCode.edges.sound -[uses]-> engineCode.libs.names
   engineCode.edges.sound -[uses]-> engineCode.lines.audio
   engineCode.edges.sound -[uses]-> engineCode.lines.line_
@@ -211,14 +209,14 @@ model {
   engineCode.edges.speakers -[uses]-> engineCode.shared.grid
   engineCode.edges.speakers -[uses]-> engineCode.shared.spectrum
   engineCode.edges.speakers -[uses]-> engineCode.shared.words
-  engineCode.edges.spotify_edge -[uses]-> engineCode.edges.server
   engineCode.edges.spotify_edge -[uses]-> engineCode.hub.hub
   engineCode.edges.spotify_edge -[uses]-> engineCode.libs.spotify
+  engineCode.edges.spotify_edge -[uses]-> engineCode.way.handle
   engineCode.edges.tempo -[uses]-> engineCode.shared.grid
   engineCode.edges.tempo -[uses]-> engineCode.shared.spectrum
   engineCode.edges.wave -[uses]-> engineCode.edges.media
-  engineCode.edges.wave -[uses]-> engineCode.edges.server
   engineCode.edges.wave -[uses]-> engineCode.hub.hub
+  engineCode.edges.wave -[uses]-> engineCode.way.handle
   engineCode.hub.hub -[uses]-> engineCode.hub.why
   engineCode.hub.hub -[uses]-> engineCode.libs.names
   engineCode.hub.hub -[uses]-> engineCode.libs.spotify
@@ -282,6 +280,8 @@ model {
   engineCode.scripts.automation -[uses]-> engineCode.shared.words
   engineCode.shared.words -[uses]-> engineCode.shared.grid
   engineCode.shared.words -[uses]-> engineCode.shared.ovr
+  engineCode.start.config -[uses]-> engineCode.edges.notice
+  engineCode.start.config -[uses]-> engineCode.edges.server
   engineCode.start.config -[uses]-> engineCode.lines.line_
   engineCode.start.config -[uses]-> engineCode.rules.game
   engineCode.start.main -[uses]-> engineCode.edges.desks
@@ -309,6 +309,7 @@ model {
   engineCode.start.main -[uses]-> engineCode.rules.playlog
   engineCode.start.main -[uses]-> engineCode.rules.state
   engineCode.start.main -[uses]-> engineCode.start.config
+  engineCode.start.main -[uses]-> engineCode.way.handle
   engineCode.trial.script -[uses]-> engineCode.hub.hub
   engineCode.trial.script -[uses]-> engineCode.libs.names
   engineCode.trial.script -[uses]-> engineCode.libs.spotify
@@ -323,4 +324,7 @@ model {
   engineCode.trial.watch -[uses]-> engineCode.hub.hub
   engineCode.trial.watch -[uses]-> engineCode.lines.line_
   engineCode.trial.watch -[uses]-> engineCode.rules.core
+  engineCode.way.handle -[uses]-> engineCode.hub.hub
+  engineCode.way.handle -[uses]-> engineCode.libs.names
+  engineCode.way.handle -[uses]-> engineCode.lines.audio
 }

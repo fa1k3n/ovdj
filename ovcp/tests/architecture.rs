@@ -23,10 +23,6 @@ const KNOWN: &[(&str, &str, &str, u32)] = &[
     ("desktop/ovcpgametypes", "desktop/deckkeys", "has the models of", 464),
     ("desktop/settings", "desktop/ovcpclient", "checks an address with", 464),
     ("desktop/settings", "desktop/deckkeys", "has the models of", 464),
-    ("engine/server", "engine/ovr_fetch", "reads the day's games with", 461),
-    ("engine/server", "engine/config", "has the open network of", 461),
-    ("engine/notice", "engine/config", "has its settings of", 461),
-    ("engine/desks", "engine/speakers", "has the traits of an output of", 461),
 ];
 
 const MODEL: &str = "docs/architecture/layers.c4";
@@ -188,7 +184,7 @@ fn rust_uses(code: &str, mods: &BTreeSet<&str>, own_crate: bool) -> BTreeSet<Str
             }
         }
         for (field, module) in THROUGH_THE_HUB {
-            if ["hub.", "self.hub.", "hub.lock().await."].iter().any(|h| after(code, h).iter().any(|a| first_word(a) == field)) {
+            if ["hub.", "self.hub.", "to.lock().await."].iter().any(|h| after(code, h).iter().any(|a| first_word(a) == field)) {
                 out.insert(module.into());
             }
         }

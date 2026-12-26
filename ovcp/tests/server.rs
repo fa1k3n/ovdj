@@ -9,7 +9,8 @@ use futures_util::{SinkExt, StreamExt};
 use ovcp::core::{Audio, ClipInfo};
 use ovcp::hub::Hub;
 use ovcp::line::Addr;
-use ovcp::server::{Shared, serve};
+use ovcp::handle::Shared;
+use ovcp::server::{Net, serve};
 use tokio::io::{AsyncBufReadExt, AsyncWriteExt, BufReader, Lines};
 use tokio::net::TcpStream;
 use tokio::net::tcp::{OwnedReadHalf, OwnedWriteHalf};
@@ -90,7 +91,7 @@ async fn a_screen_on_tcp_and_one_on_websocket_share_the_hub() {
     core.media.insert("goals/a".into(), ClipInfo { length: 100_000, title: None, artist: None, art: None, ..Default::default() });
     let played: Arc<Mutex<Vec<Audio>>> = Arc::default();
     let p = played.clone();
-    let shared = Shared::new(Hub::new(core), Arc::new(move |a: &Audio| p.lock().unwrap().push(a.clone())));
+    let net = Net::new(Shared::new(Hub::new(core), Arc::new(move |a: &Audio| p.lock().unwrap().push(a.clone()))));
     let tcp = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
     let ws = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
     let (tcp_at, ws_at) = (tcp.local_addr().unwrap(), ws.local_addr().unwrap());
@@ -98,7 +99,7 @@ async fn a_screen_on_tcp_and_one_on_websocket_share_the_hub() {
     let web = std::env::temp_dir().join(format!("ovdj-web-{}", std::process::id()));
     std::fs::create_dir_all(&web).unwrap();
     std::fs::write(web.join("index.html"), "<!DOCTYPE html><title>screen</title>").unwrap();
-    tokio::spawn(serve(shared, tcp, ws, Some(web.clone())));
+    tokio::spawn(serve(net, tcp, ws, Some(web.clone())));
 
     let mut bench = TcpScreen::new(tcp_at).await;
     bench.send("HELLO 0.1 bench\r\nSUBSCRIBE STATE\r\n").await;
@@ -202,13 +203,14 @@ async fn a_kit_changes_its_network_and_lets_its_own_in_without_a_pin() {
         }
     });
 
-    let open = ovcp::config::OpenNetwork::parse("127.0.0.1/30");
-    let shared = Shared::new(Hub::new(ovcp::script::standard()), Arc::new(|_: &Audio| {})).with_trusted(|_| false).with_open_network(open);
+    let open = ovcp::server::OpenNetwork::parse("127.0.0.1/30");
+    let shared = Shared::new(Hub::new(ovcp::script::standard()), Arc::new(|_: &Audio| {}));
+    let net = Net::new(shared.clone()).with_trusted(|_| false).with_open_network(open);
     ovcp::kit::attach(&shared, at.clone()).await;
     let tcp = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
     let ws = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
     let tcp_at = tcp.local_addr().unwrap();
-    tokio::spawn(serve(shared, tcp, ws, None));
+    tokio::spawn(serve(net, tcp, ws, None));
 
     // 127.0.0.2 is on the open network.
     let mut phone = TcpScreen::over(from_elsewhere(tcp_at).await);
@@ -263,11 +265,11 @@ async fn a_server_that_is_no_kit_has_no_network_to_change() {
 async fn a_screen_from_another_computer_must_pair_and_a_foreign_page_is_refused() {
     let mut core = ovcp::script::standard();
     core.media.insert("goals/a".into(), ClipInfo { length: 100_000, title: None, artist: None, art: None, ..Default::default() });
-    let shared = Shared::new(Hub::new(core), Arc::new(|_: &Audio| {})).with_trusted(|ip| ip == IpAddr::V4(Ipv4Addr::LOCALHOST));
+    let net = Net::new(Shared::new(Hub::new(core), Arc::new(|_: &Audio| {}))).with_trusted(|ip| ip == IpAddr::V4(Ipv4Addr::LOCALHOST));
     let tcp = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
     let ws = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
     let (tcp_at, ws_at) = (tcp.local_addr().unwrap(), ws.local_addr().unwrap());
-    tokio::spawn(serve(shared, tcp, ws, None));
+    tokio::spawn(serve(net, tcp, ws, None));
 
     // The server's own machine: trusted, and it can see the PIN.
     let mut local = TcpScreen::new(tcp_at).await;
@@ -317,11 +319,14 @@ async fn a_screen_from_another_computer_must_pair_and_a_foreign_page_is_refused(
 /// A server on free ports, closing connections silent for `idle`.
 async fn start(hub: Hub, idle: Duration) -> (SocketAddr, SocketAddr) {
     // 127.0.0.1 is the server's own machine, 127.0.0.2 another computer (as in the pairing test).
-    let shared = Shared::new(hub, Arc::new(|_: &Audio| {})).with_idle(idle).with_trusted(|ip| ip == IpAddr::V4(Ipv4Addr::LOCALHOST));
+    let shared = Shared::new(hub, Arc::new(|_: &Audio| {}));
+    #[cfg(feature = "ovr")]
+    ovcp::ovr_fetch::attach(&shared);
+    let net = Net::new(shared).with_idle(idle).with_trusted(|ip| ip == IpAddr::V4(Ipv4Addr::LOCALHOST));
     let tcp = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
     let ws = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
     let at = (tcp.local_addr().unwrap(), ws.local_addr().unwrap());
-    tokio::spawn(serve(shared, tcp, ws, None));
+    tokio::spawn(serve(net, tcp, ws, None));
     at
 }
 
@@ -436,13 +441,12 @@ async fn a_paired_desk_listens_over_the_network() {
     };
     let (full, view) = (pair("laptop"), pair("board READONLY"));
     let desks: Arc<Desks> = Arc::default();
-    let shared =
-        Shared::new(hub, Arc::new(|_: &Audio| {})).with_trusted(|ip| ip == IpAddr::V4(Ipv4Addr::LOCALHOST)).with_desks(desks.clone(), Arc::default());
+    let net = Net::new(Shared::new(hub, Arc::new(|_: &Audio| {}))).with_trusted(|ip| ip == IpAddr::V4(Ipv4Addr::LOCALHOST)).with_desks(desks.clone(), Arc::default());
     let tcp = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
     let ws = tokio::net::TcpListener::bind("0.0.0.0:0").await.unwrap();
     let (tcp_at, port) = (tcp.local_addr().unwrap(), ws.local_addr().unwrap().port());
     let at = SocketAddr::new(Ipv4Addr::LOCALHOST.into(), port);
-    tokio::spawn(serve(shared, tcp, ws, None));
+    tokio::spawn(serve(net, tcp, ws, None));
     // HELLO says where
     let mut bench = TcpScreen::new(tcp_at).await;
     bench.send("HELLO 0.1 bench\r\n").await;
@@ -499,13 +503,12 @@ async fn a_paired_desk_talks_to_the_arena() {
     };
     let (full, view, other) = (pair("laptop"), pair("board READONLY"), pair("tablet"));
     let mic: Arc<ovcp::mic::Mic> = Arc::default();
-    let shared =
-        Shared::new(hub, Arc::new(|_: &Audio| {})).with_trusted(|ip| ip == IpAddr::V4(Ipv4Addr::LOCALHOST)).with_desks(Arc::default(), mic.clone());
+    let net = Net::new(Shared::new(hub, Arc::new(|_: &Audio| {}))).with_trusted(|ip| ip == IpAddr::V4(Ipv4Addr::LOCALHOST)).with_desks(Arc::default(), mic.clone());
     let tcp = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
     let ws = tokio::net::TcpListener::bind("0.0.0.0:0").await.unwrap();
     let (tcp_at, port) = (tcp.local_addr().unwrap(), ws.local_addr().unwrap().port());
     let at = SocketAddr::new(Ipv4Addr::LOCALHOST.into(), port);
-    tokio::spawn(serve(shared, tcp, ws, None));
+    tokio::spawn(serve(net, tcp, ws, None));
 
     async fn next(s: &mut Sock) -> Message {
         timeout(WAIT, s.next()).await.expect("in time").expect("open").unwrap()
@@ -606,15 +609,15 @@ async fn a_paired_desk_talks_to_the_arena() {
 #[tokio::test]
 async fn a_desk_on_the_kits_own_network_has_sound_without_pairing() {
     let desks: Arc<ovcp::desks::Desks> = Arc::default();
-    let open = ovcp::config::OpenNetwork::parse("127.0.0.1/30");
-    let shared = Shared::new(Hub::new(ovcp::script::standard()), Arc::new(|_: &Audio| {}))
+    let open = ovcp::server::OpenNetwork::parse("127.0.0.1/30");
+    let net = Net::new(Shared::new(Hub::new(ovcp::script::standard()), Arc::new(|_: &Audio| {})))
         .with_trusted(|_| false)
         .with_open_network(open)
         .with_desks(desks.clone(), Arc::default());
     let tcp = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
     let ws = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
     let at = ws.local_addr().unwrap();
-    tokio::spawn(serve(shared, tcp, ws, None));
+    tokio::spawn(serve(net, tcp, ws, None));
     let ask = |from: [u8; 4], first: &'static str| async move {
         let sock = tokio::net::TcpSocket::new_v4().unwrap();
         sock.bind(SocketAddr::new(Ipv4Addr::from(from).into(), 0)).unwrap();

@@ -30,7 +30,7 @@ use crate::desks::{DeskStream, Desks};
 use crate::grid::Meet;
 use crate::line::PFL;
 use crate::mic::{Among, Mic, Mouth};
-use crate::sound::{DECLICK_MS, Device, Found, Gain, Health, Heard, Hearing, Levels, Output, Place, Voice, file_problem};
+use crate::sound::{DECLICK_MS, Device, Found, Gain, Health, Heard, Hearing, Levels, Output, Place, Play, Stream, Voice, file_problem};
 use crate::spectrum::{self, Ear};
 use crate::words::Shape;
 
@@ -869,25 +869,6 @@ pub trait Backend {
     fn speak(&mut self, _id: Option<&str>, _mouth: Arc<Mouth>) -> Result<Box<dyn std::any::Any>, String> {
         Err("no second stream".into())
     }
-}
-
-/// An open output stream: sources added to it are mixed.
-pub trait Stream {
-    /// Play a source here, paused until told.
-    fn add(&self, src: Box<dyn Source + Send>) -> Box<dyn Play>;
-    /// Why the device went away, once it did.
-    fn gone(&self) -> Option<String>;
-    /// How many times the sound had a gap, as the next samples came too late (#279).
-    fn dropouts(&self) -> u32 {
-        0
-    }
-}
-
-/// A source on a stream.
-pub trait Play {
-    fn play(&self);
-    fn pause(&self);
-    fn stop(&self);
 }
 
 /// One voice on the outputs of its channel: a leg per output, all paused, played and stopped together. A voice

@@ -10,7 +10,7 @@ model {
     start = layer 'Start' {
       description 'Puts the parts together: the only place that may know them all'
       metadata {
-        may 'trial edges hub rules scripts lines shared libs'
+        may 'trial edges way hub rules scripts lines shared libs'
       }
       main = module 'main.rs' {
         metadata {
@@ -42,7 +42,7 @@ model {
     edges = layer 'Edges' {
       description 'The network, the disk, the sound cards. They hand lines and news to the hub and carry out what it gives back; the rules they never call'
       metadata {
-        may 'hub lines shared libs'
+        may 'way hub lines shared libs'
       }
       server = module 'server.rs' {
         metadata {
@@ -117,6 +117,17 @@ model {
       wave = module 'wave.rs' {
         metadata {
           path 'ovcp/src/wave.rs'
+        }
+      }
+    }
+    way = layer 'Way to the hub' {
+      description 'The hub behind its lock, the clock, and who gets which line: what every edge goes through, and no edge itself'
+      metadata {
+        may 'hub lines shared libs'
+      }
+      handle = module 'handle.rs' {
+        metadata {
+          path 'ovcp/src/handle.rs'
         }
       }
     }

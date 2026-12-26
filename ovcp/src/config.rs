@@ -12,6 +12,7 @@ use std::path::{Path, PathBuf};
 use serde::Deserialize;
 
 use crate::game::{Adapters, DataAdapter, OVR, TimeAdapter};
+use crate::server::OpenNetwork;
 
 /// The file's name in the config folder.
 pub const FILE: &str = "default.toml";
@@ -101,6 +102,15 @@ pub struct Notice {
     pub arena: Option<String>,
     pub language: Language,
     pub format: NoticeForm,
+}
+
+#[cfg(feature = "notice")]
+impl Notice {
+    /// As the edge that sends them takes it; None: nobody is told.
+    pub fn told(&self) -> Option<crate::notice::To> {
+        let url = self.url.as_ref()?.get_ref().clone();
+        Some(crate::notice::To { url, arena: self.arena.clone(), swedish: self.language == Language::Sv, json: self.format == NoticeForm::Json })
+    }
 }
 
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Deserialize)]
@@ -399,29 +409,6 @@ impl Config {
 /// The folder of the venue's own automation scripts: `$XDG_CONFIG_HOME/ovdj/scripts`, or `~/.config/ovdj/scripts`.
 pub fn default_scripts() -> Option<PathBuf> {
     default_path().and_then(|p| Some(p.parent()?.join("scripts")))
-}
-
-/// A network whose screens need no pairing, because whoever is on it has given its password: the server's own address
-/// there and how many bits of it the network has. It counts only while the server has that address, so a venue's
-/// network with the same numbers is not taken for it.
-#[derive(Clone, Copy, Debug, PartialEq)]
-pub struct OpenNetwork {
-    own: std::net::Ipv4Addr,
-    bits: u32,
-}
-
-impl OpenNetwork {
-    /// `10.42.0.1/24`; at least 16 bits, and no whole internet by a slip.
-    pub fn parse(s: &str) -> Option<OpenNetwork> {
-        let (own, bits) = s.split_once('/')?;
-        Some(OpenNetwork { own: own.parse().ok()?, bits: bits.parse().ok().filter(|b| (16..=30).contains(b))? })
-    }
-
-    pub fn has(self, peer: std::net::IpAddr) -> bool {
-        let std::net::IpAddr::V4(peer) = peer.to_canonical() else { return false };
-        let mask = u32::MAX << (32 - self.bits);
-        peer.to_bits() & mask == self.own.to_bits() & mask && std::net::UdpSocket::bind((self.own, 0)).is_ok()
-    }
 }
 
 /// `$XDG_CONFIG_HOME/ovdj/default.toml`, or `~/.config/ovdj/default.toml`.

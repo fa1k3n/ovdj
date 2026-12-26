@@ -36,13 +36,13 @@ Amber in the pictures: the loop can feed itself, and nothing in the code stops i
 | 11 | [A connection is lost, and made again](img/loopReconnect.png) | Longer between tries, up to 5 s; a REQ is done once |
 | 12 | [**The engine fails, and is started again**](img/loopRestart.png) | **Nothing on Linux.** On Windows five short runs |
 | 13 | [A lane is moved, and moved back](img/loopUndo.png) | The Set list knows its own moves |
-| 14 | [The parts of the engine that use each other](img/loopModules.png) | In the code, not in time: the hub and the play log. File by file: [the layers](#the-layers) |
+| 14 | [The parts of the engine that use each other](img/loopModules.png) | In the code, not in time, and file by file nothing goes round any more: [the layers](#the-layers) |
 
 ## The layers
 
 A file may use its own layer and those below it that its layer names, and nothing goes round. From the top down:
 
-- **[OV DJ Engine](img/layersEngine.png):** Start · Edges (network, sound, media, Spotify, OVR, MCP) · Hub · Rules and state ·
+- **[OV DJ Engine](img/layersEngine.png):** Start · Edges (network, disk, sound, media, Spotify, OVR, MCP) · Way to the hub · Hub · Rules and state ·
   Automation · Lines · Shared · Crates. The plain types, limits and checks that several layers need are in Shared (`words.rs`),
   and what the sound is told to do is beside the lines (`audio.rs`). An edge talks to the hub and never to the rules, and a script never sees the core.
   From the hub down to Shared nothing reaches the disk, the network, a thread or the time of day: the time is handed in. (The
@@ -57,10 +57,9 @@ The breaks there are today are in its list `KNOWN`, each with its issue; one tha
 
 | | What goes round or crosses | Breaks | Issue |
 |---|---|---|---|
-| 1 | [The network edge and the OVR reader, and every edge through it](img/breakHandle.png) | 4 | #461 |
-| 2 | [The settings, the connection and the game types, upward](img/breakBottom.png) | 5 | #464 |
-| 3 | [The list of controllers and its drivers](img/breakDevices.png) | 6 | #465 |
-| 4 | Stop music, Stop now, Announce and Hand over, worked out in both clients | not seen by the test | #466 |
+| 1 | [The settings, the connection and the game types, upward](img/breakBottom.png) | 5 | #464 |
+| 2 | [The list of controllers and its drivers](img/breakDevices.png) | 6 | #465 |
+| 3 | Stop music, Stop now, Announce and Hand over, worked out in both clients | not seen by the test | #466 |
 
 What the test does not see: a method called on a value that another module handed over, signals joined in `main.cpp`, and a
 rule written twice in two languages.
