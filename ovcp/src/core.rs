@@ -2085,7 +2085,7 @@ impl Core {
     }
 
     /// A song's end point on a lane (None: to its end); `ENDPOINT` when it changed. A song of the lane playing now
-    /// takes it at once: past it, it ends (fading) at the next tick.
+    /// takes it at once: past it, it ends (fading) at the next tick. Not one played with `ONCE`, which has the song's own (#496).
     fn set_end(&mut self, a: Addr, clip: &str, ms: Option<u64>, file: u64, now: u64, fx: &mut Fx) {
         let lane = self.lane(a).expect("lane");
         let was = lane.ends.get(clip).copied();
@@ -2093,7 +2093,7 @@ impl Core {
             Some(ms) => lane.ends.insert(clip.to_string(), ms),
             None => lane.ends.remove(clip),
         };
-        if let Some(f) = lane.fg.as_mut().filter(|f| f.clip == clip && !f.own()) {
+        if let Some(f) = lane.fg.as_mut().filter(|f| f.clip == clip && !f.own() && !f.once) {
             let (fading, length, since) = (f.fading, f.length, f.since);
             f.settle(now);
             f.since = f.since.max(since); // one that waits for its beat begins when it was to (#379)
@@ -5629,6 +5629,21 @@ mod tests {
         assert_eq!(heard, ["goals/b"], "the rest of the mix, and nothing after it");
         assert!(c.channels[&1].lanes[&20].trial.is_empty());
         assert_eq!(c.info(Some(at(20)), 60_000).unwrap(), before, "the lane is as it was");
+    }
+
+    /// Requirements: RP-173.
+    #[test]
+    fn a_song_played_once_keeps_its_own_out_point_whatever_the_lanes_becomes() {
+        let mut c = audio_core();
+        run(&mut c, "POINTS goals/a OUT 30000", 0).unwrap();
+        run(&mut c, "PLAY 1-60 goals/a ONCE", 0).unwrap();
+        for (now, end) in [(1_000, "20000"), (2_000, "60000"), (3_000, "NONE")] {
+            let fx = run(&mut c, &format!("ENDPOINT 1-60 goals/a {end}"), now).unwrap();
+            assert_eq!(names(&fx), ["ENDPOINT"], "the lane's own is changed, for the next time");
+            assert_eq!(c.info(Some(at(60)), now).unwrap()["foreground"]["length"], 30_000, "{end}");
+        }
+        assert!(c.tick(28_999).events.is_empty());
+        assert_eq!(names(&c.tick(29_000))[0], "END");
     }
 
     /// Requirements: RP-84.
