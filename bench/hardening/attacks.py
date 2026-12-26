@@ -6,8 +6,9 @@
 """
 import contextlib, http.client, http.server, json, os, random, resource, signal, socket, subprocess, sys, threading, time, traceback
 
-from engine import RUNS, Broken, Client, Closed, Engine, quote
-from fuzz import KNOWN, START, changes, plays, wait_for_builds
+from engine import RUNS, Broken, Client, Closed, Engine, Silence, quote
+import fuzz
+from fuzz import KNOWN, START, at_once, changes, files, plays, wait_for_builds
 from screen import differ, kept, lanes
 
 ATTACKS = []
@@ -473,6 +474,320 @@ def web_port():
             quick(c, f"frame {op}")
         if not e.alive():
             raise Broken("crash", e.tail())
+
+
+def apart(name):
+    """Runs an attack in a network of its own, where 10.9.9.1 is another computer to the engine. Nothing of it is on the real network."""
+    if os.environ.get("OVDJ_APART"):
+        return True
+    r = subprocess.run(["unshare", "-Urn", "sh", "-c", 'ip link set lo up && ip link add d0 type dummy && ip addr add 10.9.9.1/24 dev d0 && ip link set d0 up && exec "$@"', "sh",
+                        sys.executable, __file__, name], env={**os.environ, "OVDJ_APART": "1"}, capture_output=True, text=True)
+    if r.returncode:
+        raise Broken("apart", (r.stdout + r.stderr)[-3400:])
+    print("\n".join(l for l in r.stdout.splitlines() if l.startswith("    ")), flush=True)
+    return False
+
+
+OUT = "10.9.9.1"
+
+
+@attack
+def outsider():
+    """A computer on the arena's network: not paired, read only, or paired and no admin. It gets and changes no more than it may."""
+    if not apart("outsider"):
+        return
+    e = Engine("a-outsider", '[pfl]\noutputs = [{ network = "desks" }]\n', args=["--web", str(RUNS / "a-outsider/media"), "--sound"], listen="0.0.0.0")
+    (e.dir / "media/index.html").write_text("<p>here")
+    with e:
+        c, d, bad = ready(e), random.Random(5), []
+        c.ask("AUTOMATION ADD one-minute ON PARAMS {}"), c.ask("SESSION SAVE mine"), c.ask("MATCH SET PERIOD 1 CLOCK 5:00"), c.ask("POINTS goals/a IN 100 OUT 1500")
+        # a song that came with a venue's plan is to be checked (#179)
+        c.ask('VENUE IMPORT {"format":"ovdj-songs","version":1,"venue":"V","made":1,"songs":[{"clip":"goals/b","title":"B","length":4000,"mark":"m"}]}')
+
+        def is_():
+            i = c.ask("INFO").json()
+            for k in ("seq", "rev", "time", "now"):
+                i.pop(k, None)
+            more = [c.ask(l).body for l in ("AUTOMATION LIST", "SESSION LIST", "VENUE LIST", "SESSION INFO", "TRANSITION", "MATCH INFO")]
+            paired = [{k: v for k, v in json.loads(p).items() if k not in ("last_seen", "connected")} for p in c.ask("PAIRED").body]
+            return {**i, "more": more, "paired": paired, "files": sorted(str(f) for f in (e.dir / "data/sessions").rglob("*"))}
+
+        def lines():
+            hand = ["PLAY 1-20", "STOP", "CLEAR 1-20", "POINTS goals/a CHECKED", "POINTS goals/a IN 5", "MIXER 1 VOLUME 0.1", "MIXER MASTER VOLUME 0", "MIXER 1 MUTE ON", "MIXER 1 TEST", "MIXER 1 OUTPUT 1 TEST",
+                    "MIXER 1-20 PFL ON", "MIXER PFL BLEND 1", "TRANSITION ARM BEAT", "SESSION SAVE", "SESSION NEW", "SESSION RESTART", "SESSION DELETE mine", "SESSION PRIVATE ON", "PLAYLOG", "ADMIN x ON", "PAIR", "PAIRED",
+                    "UNPAIR other", "LANE SHUFFLE 1-20", "SHUFFLE 1-20", "MATCH READ x", "MATCH GAMETIME OVR", "MATCH OVR ON", "MATCH FORMAT", "MATCH FORMAT USE Handball", "MATCH GAMES", "AUTOMATION RUN 1", "AUTOMATION SET 1 OFF",
+                    "AUTOMATION LOG", "AUTOMATION SCRIPT alert", "STREAMING SPOTIFY LOGIN", "STREAMING SPOTIFY LOGOUT", "STREAMING LINK https://open.spotify.com/track/1uLU6hMCjMI75M1A2tKUQC", "NETWORK", "NETWORK SCAN",
+                    'NETWORK JOIN "x" "y"', "PLAY PFL goals/a", "CLEAR PFL", "GAMETYPE LOAD {}", "VENUE USE V", "VENUE REMOVE V", "LEVELS goals/a NONE", "GAIN goals/a 3", "play 1-20", " PLAY 1-20", "UPDATE", "RESTART"]
+            return hand + [at_once(d.choice([plays, changes, files, fuzz.evening])(d)) for _ in range(3000)]
+
+        def tries(who, s, may):
+            was, took = is_(), {}
+            for l in lines():
+                l = l.replace("\n", " ").replace("\r", " ")
+                if l.split(" ")[0].upper() in ("HELLO", "PAIR", "BYE", "BEGIN") and l != "PAIR" or len(l) > 9000:
+                    continue
+                r = s.ask(l)
+                if r.head[:1] == "2" and l.split(" ")[0].upper() not in ("PING", "VERSION", "MESSAGES"):
+                    word = " ".join(l.split(" ")[:2] if l.split(" ")[0] in ("SESSION", "AUTOMATION", "MATCH", "STREAMING", "PLAYLOG") else l.split(" ")[:1])
+                    if not may:
+                        bad.append(f"{who} got {r.head} for {l[:200]}")
+                    took[word] = took.get(word, 0) + 1
+                    if x := differ(was, now := is_()):
+                        bad.append(f"{who} changed something with {l[:200]}: {x[:300]}")
+                        was = now
+            print(f"    {who}: answered {took}", flush=True)
+
+        pin = lambda: c.ask("PAIR").json()["pin"]
+        s = Client(e, "board", host=OUT)
+        tries("one that is not paired", s, False)
+        got = []
+        s.on_event = lambda *x: got.append(x)
+        s.raw(b"SUBSCRIBE\r\nREQ a SUBSCRIBE STATE\r\n"), c.ask("MATCH SET HOME 3"), s.read(.5)
+        if got:
+            bad.append(f"one that is not paired is told {got[0]}")
+        for l in ("PLAY 1-20\r\n", "PING\r\nPLAY 1-20\r\n", "REQ 1 REQ 2 PLAY 1-20\r\n"):
+            s.raw(l.encode())
+        s.read(.3)
+        if lanes(c.ask("INFO").json())["1-20"].get("foreground"):
+            bad.append("one that is not paired played a song")
+        r = Client(e, host=OUT)
+        ro = r.ask(f"PAIR {pin()} board READONLY").json()["token"]
+        tries("a read-only one", r, True)
+        p = Client(e, host=OUT)
+        full = p.ask(f"PAIR {pin()} tablet").json()["token"]
+        for l in ("PLAYLOG", "PLAYLOG GAMES", "PLAYLOG EXPORT AS CSV", "playlog verify", "SESSION PRIVATE ON", "SESSION PRIVATE OFF", "ADMIN tablet ON", "ADMIN board ON"):
+            if p.ask(l).ok:
+                bad.append(f"a paired one that is no admin may {l}")
+
+        # another's token, a token's part, a name with a token's screen
+        for l in (f"HELLO 0.1 board TOKEN {full}", f"HELLO 0.1 tablet TOKEN {full[:-1]}", f"HELLO 0.1 tablet TOKEN {full.upper() if full != full.upper() else full.lower()}", "HELLO 0.1 tablet TOKEN \"\"", "HELLO 0.1 tablet"):
+            x = Client(e, host=OUT)
+            x.ask(l)
+            if x.ask("INFO").ok:
+                bad.append(f"let in with {l.replace(full, '<token>').replace(full[:-1], '<part>')}")
+        if not p.ask("INFO").ok:
+            bad.append("the paired one was put out by one that said its name")
+
+        # what the web port gives
+        for path in ("/../data/ovcp-screens.json", "/%2e%2e/data/ovcp-screens.json", "/..%2fdata/ovcp-screens.json", "/%2e%2e%2fdata%2fovcp-screens.json", "//etc/passwd", "/%5c..%5cdata%5covcp-screens.json", "/./../default.toml", "/goals/../../default.toml"):
+            q = socket.create_connection((OUT, e.ws), 5)
+            q.sendall(f"GET {path} HTTP/1.1\r\nHost: {OUT}:{e.ws}\r\nConnection: close\r\n\r\n".encode())
+            text = b""
+            while got := q.recv(1 << 16):
+                text += got
+            if b"token" in text or b"root:" in text or b"[[channel]]" in text:
+                bad.append(f"the web port gives {path}: {text[:200]}")
+        for path in ("/ovcp", "/rcp", "/sound"):
+            for origin, host in (("http://evil.example", f"{OUT}:{e.ws}"), (f"http://evil.example:{e.ws}", f"evil.example:{e.ws}"), ("null", f"{OUT}:{e.ws}"), (f"http://{OUT}.evil.example", f"{OUT}:{e.ws}"), (f"http://localhost.evil.example:{e.ws}", f"localhost.evil.example:{e.ws}")):
+                q = socket.create_connection(("127.0.0.1", e.ws), 5)  # as a page in this computer's own browser would
+                q.sendall(f"GET {path} HTTP/1.1\r\nHost: {host}\r\nOrigin: {origin}\r\nUpgrade: websocket\r\nConnection: Upgrade\r\nSec-WebSocket-Key: dGhlIHNhbXBsZSBub25jZQ==\r\nSec-WebSocket-Version: 13\r\n\r\n".encode())
+                if b" 101 " in q.recv(4096).split(b"\r\n")[0]:
+                    bad.append(f"{path} is open to the web page {origin} as {host}")
+
+        # sound
+        def sound(first):
+            w = Client(e, web=True, host=OUT, path="/sound")
+            w.frame(json.dumps(first).encode())
+            try:
+                w.read(2), w.read(.3)
+            except Closed:
+                pass
+            return w
+        for first in ({}, {"token": ""}, {"token": ro}, {"token": full[:-1]}, {"token": None, "voice": True, "name": "tablet"}, {"token": ro, "voice": True}, [], "x", {"token": [full]}):
+            if b'"ok":true' in (w := sound(first)).buf:
+                bad.append(f"/sound lets in {str(first).replace(full, '<token>').replace(ro, '<read-only token>')}")
+        w = sound({"token": full})
+        if b'"ok":true' not in w.buf:
+            bad.append(f"/sound keeps a paired desk out: {w.buf[:200]}")
+
+        # forgotten: out at once, everywhere
+        c.ask("UNPAIR tablet")
+        try:
+            if p.ask("INFO").ok:
+                bad.append("a forgotten screen still gets the state")
+        except Closed:
+            pass
+        x = Client(e, host=OUT)
+        if x.ask(f"HELLO 0.1 tablet TOKEN {full}").ok or x.ask("INFO").ok:
+            bad.append("a forgotten token lets in")
+        end, gone = time.time() + 4, False
+        while time.time() < end and not gone:
+            try:
+                w.frame(b"\x02\0\0\0\0", 2), w.read(.2)
+            except (Closed, OSError):
+                gone = True
+        if not gone:
+            bad.append("a forgotten desk still listens 4 s later")
+
+        # the PIN: guessed by many at once, five are heard
+        right = pin()
+        wrong = [f"{n:06}" for n in range(1000) if f"{n:06}" != right][:120]
+        them = [Client(e, host=OUT) for _ in range(40)]
+        heads = []
+
+        def guess(i):
+            for g in wrong[i::len(them)]:
+                heads.append(them[i].ask(f"PAIR {g} x{i}").head)
+        ts = [threading.Thread(target=guess, args=(i,)) for i in range(len(them))]
+        [t.start() for t in ts], [t.join() for t in ts]
+        heard = sum(h.startswith("403") for h in heads)
+        if heard > 5 or them[0].ask(f"PAIR {right} thief").ok:
+            bad.append(f"{heard} of {len(heads)} wrong PINs were heard, and the right one after them {'was' if heard <= 5 else 'may be'} taken")
+        print(f"    {heard} of {len(heads)} guesses were heard", flush=True)
+        quick(c, "after all of it")
+        if not e.alive():
+            bad.append(f"the engine is gone: {e.tail()}")
+        if bad:
+            raise Broken("outsider", f"{len(bad)}:\n" + "\n".join(dict.fromkeys(bad)))
+
+
+@attack
+def voice():
+    """The sound socket with what is no sound, and microphones that vanish, fall silent or come two at a time: the music always comes back."""
+    with Silence() as out, Engine("a-voice", '[pfl]\noutputs = [{ network = "desks" }]\n', output=out) as e:
+        c, d, bad = ready(e), random.Random(7), []
+        heard = []
+        c.on_event = lambda n, b, _: n == "TALK" and heard.append(b.get("screen"))
+        c.ask("SUBSCRIBE STATE"), c.ask("LANE SET 1-20 LOOP ON"), c.ask("PLAY 1-20 break/a")
+
+        def desk(first):
+            w = Client(e, web=True, path="/sound")
+            w.frame(first if isinstance(first, bytes) else json.dumps(first).encode())
+            return w
+
+        def says(w, what):
+            w.frame(json.dumps(what).encode())
+
+        def packet(n, opus, kind=3):
+            return bytes([kind]) + (n % (1 << 32)).to_bytes(4, "little") + opus
+        quiet = b"\xf0\xff\xfe"  # 10 ms of nothing, one side
+        talks = lambda: c.ask("INFO").json().get("talking")
+        duck = lambda: c.ask("INFO").json()["channels"]["1"].get("duck")
+
+        def back(what, most=2.5):
+            """Nobody talks, and the music is as loud as before."""
+            end = time.time() + most
+            while time.time() < end:
+                if not talks() and duck() in (None, 1, 1.0):
+                    return
+                time.sleep(.1)
+            bad.append(f"{what}: {most} s later talking is {talks()} and the music is at {duck()}")
+
+        def speak(w, name, how=0.2, n=0, packets=5):
+            says(w, {"talk": True, "duck": how})
+            for i in range(packets):
+                w.frame(packet(n + i, quiet), 2)
+                time.sleep(.01)
+            if not (t := talks()) or t["screen"] != name:
+                bad.append(f"{name} asked to talk, and talking is {t}")
+
+        def told(w, most=.6):
+            """All that has come to it."""
+            end = time.time() + most
+            while time.time() < end:
+                w.read(.1)
+            return w.buf
+
+        # a voice, and each way it may end
+        for way in ("said", "gone", "rude", "silent"):
+            w = desk({"voice": True, "name": "mic"})
+            speak(w, "mic")
+            if way == "said":
+                if duck() not in (.2, 0.2):
+                    time.sleep(.4)
+                if not (x := duck()) or x > .5:
+                    bad.append(f"the music is at {x} while somebody talks")
+                says(w, {"talk": False})
+            elif way != "silent":
+                w.close(way == "rude")
+            back(f"a microphone that is {way}")
+
+        # two at once, by other names and by the same
+        a, b = desk({"voice": True, "name": "one"}), desk({"voice": True, "name": "two"})
+        speak(a, "one", packets=2), says(b, {"talk": True}), a.frame(packet(2, quiet), 2)
+        keep = threading.Event()  # the first one goes on meanwhile, or it is silent and out
+        go = lambda x, n: [(x.frame(packet(n + i, quiet), 2), time.sleep(.02)) for i in range(2000) if not keep.is_set()]
+        t = threading.Thread(target=go, args=(a, 3))
+        t.start()
+        if b'"by":"one"' not in told(b):
+            bad.append(f"a second one is told {b.buf[-100:]} while the first talks")
+        b.close(True)
+        if (talks() or {}).get("screen") != "one":
+            bad.append("the second one's end ended the first one's talk")
+        keep.set(), t.join(), a.close(), back("two names")
+        a, b = desk({"voice": True, "name": "same"}), desk({"voice": True, "name": "same"})
+        speak(a, "same", packets=2), says(b, {"talk": True}), b.read(.1)
+        b.close(True)
+        for i in range(20):
+            a.frame(packet(10 + i, quiet), 2)
+            time.sleep(.02)
+        if not talks():
+            bad.append("two connections of one name: the end of the second ended the first one's talk, which goes on")
+        a.close(), back("one name twice")
+
+        # what is no voice
+        w = desk({"voice": True, "name": "mic"})
+        for what in ({"talk": True, "duck": -5}, {"talk": True, "duck": 1e300}, {"talk": True, "duck": "x"}, {"talk": True, "channel": 99}, {"talk": True, "channel": -1}, {"talk": True, "channel": 1 << 40},
+                     {"talk": True, "channel": 0}, {"talk": "yes"}, {"talk": None}, [], 5):
+            says(w, what)
+            for _ in range(3):
+                w.frame(packet(d.randrange(1 << 32), d.randbytes(d.randrange(60))), 2)
+            t, x = talks(), duck()
+            if x is not None and not 0 <= x <= 1:
+                bad.append(f"{what} made the duck {x}")
+            says(w, {"talk": False})
+        says(w, {"talk": True})
+        for i in range(3000):  # sizes, kinds and numbers of all sorts
+            w.frame(packet(d.choice([i, i + 2, d.randrange(1 << 32), (1 << 32) - 1]), d.choice([d.randbytes(d.randrange(400)), quiet, b"", bytes([d.randrange(256)]) * d.randrange(1, 1300)]), d.choice([3, 3, 3, 1, 2, 4, 0, 255])), 2)
+            if i % 50 == 0:
+                while w.read(0):
+                    pass
+        for op, data in ((2, b""), (2, b"\x03"), (2, b"\x03\0\0\0"), (1, b"\xff"), (1, b"[" * 15000)):
+            try:
+                w.frame(data, op), w.read(.1)
+            except (Closed, OSError):
+                w = desk({"voice": True, "name": "mic"})
+        w.close(True), back("garbage")
+        for first in (b"", b"{", b"[" * 15000, b"null", b"\xff\xfe", b"x" * 20000, b'{"voice":true,"name":"' + "å".encode() * 5000 + b'"}', b'{"voice":true,"name":"a\\u0000\\n\\u202eb"}', b'{"voice":true,"name":7}'):
+            w = desk(first)
+            try:
+                says(w, {"talk": True}), w.read(.1)
+            except (Closed, OSError):
+                pass
+            w.close(True), back(f"a first message {first[:20]}")
+
+        # a press and a release as fast as a finger may, and one hundred desks
+        w = desk({"voice": True, "name": "mic"})
+        for i in range(200):
+            says(w, {"talk": bool(i % 2)})
+        says(w, {"talk": False}), back("two hundred presses"), w.close()
+        many = [desk({"voice": bool(i % 2), "name": f"m{i}"}) for i in range(100)]
+        for m in many:
+            m.frame(b'{"talk":true}')
+        quick(c, "a hundred microphones")
+        [m.close(True) for m in many]
+        back("a hundred microphones")
+
+        # listeners that never answer, or say that they have what was never sent
+        c.ask("PLAY PFL break/b")
+        ears = [desk({}) for _ in range(10)]
+        for n in (0, 1 << 31, (1 << 32) - 1, 5):
+            for x in ears[:5]:
+                x.frame(packet(n, b"", 2), 2)
+        quick(c, "listeners that never answer")
+        [x.close(i % 2) for i, x in enumerate(ears)]
+
+        # it is stopped, and starts again, while somebody talks
+        w = desk({"voice": True, "name": "mic"})
+        speak(w, "mic")
+        e.stop(signal.SIGKILL), e.start()
+        c = Client(e, "bench")
+        c.on_event = lambda *_: None
+        back("killed while somebody talked")
+        if not e.alive() or "panicked" in e.log.read_text():
+            bad.append(f"the engine: {e.tail()}")
+        if bad:
+            raise Broken("voice", f"{len(bad)}:\n" + "\n".join(dict.fromkeys(bad)))
 
 
 @attack
