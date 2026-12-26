@@ -7,6 +7,7 @@
 #include <QBuffer>
 #include <QMetaObject>
 #include <cstring>
+#include <utility>
 #ifdef Q_OS_WIN
 #include <windows.h>
 #include <tlhelp32.h>
@@ -61,7 +62,32 @@ constexpr int AtOnce = 8;
 constexpr int ReportLen = 1024, HeaderLen = 8;
 } // namespace
 
-HidDeck::HidDeck(QObject *parent) : DeckDevice(parent) {
+DeckDevice *DeckDevice::make(const QString &serial) {
+    if (!FakeBus::fakes("deck"))
+        return new HidDeck(serial);
+    auto *fake = new FakeDeck;
+    fake->follow(serial);
+    return fake;
+}
+
+QList<Plugged> HidDeck::found(QString &problem) {
+    if (!Hid::begin()) {
+        problem = tr("Cannot use USB HID on this computer: no Stream Deck and no ShuttlePRO can be used");
+        return {};
+    }
+    QList<Plugged> all;
+    {
+        QMutexLocker shared(&Hid::lock());
+        for (const Hid::Unit &u : Hid::units("deck", Vendor, 0, [](unsigned short p) { return known(p) != nullptr; })) {
+            const Deck::Model &m = Deck::model(known(u.product)->model);
+            all << Plugged{"deck", u.serial, m.name, m.id};
+        }
+    }
+    Hid::end();
+    return all;
+}
+
+HidDeck::HidDeck(const QString &serial, QObject *parent) : DeckDevice(parent), m_serial(serial) {
     for (int i = 0; i < Deck::Keys; ++i) {
         m_images << QImage();
         m_dirty << false;
@@ -141,6 +167,7 @@ void HidDeck::run() {
     }
     bool told = false;
     hid_device *dev = nullptr;
+    QByteArray path;
     const Hw *hw = nullptr;
     int count = 0, px = 0;
     int next = 0;      // the key whose picture is looked at first, so that all have their turn
@@ -217,6 +244,7 @@ void HidDeck::run() {
     auto drop = [&](const char *why) {
         hid_close(dev);
         dev = nullptr;
+        Devices::release("deck", path);
         setConnected(false);
         qInfo("Stream Deck gone: %s", why);
     };
@@ -224,19 +252,19 @@ void HidDeck::run() {
     while (!m_stop) {
         if (!dev) {
             QMutexLocker shared(&Hid::lock());
-            hid_device_info *all = hid_enumerate(Vendor, 0);
-            QByteArray path;
+            path.clear();
             const Hw *found = nullptr;
-            for (hid_device_info *d = all; d; d = d->next)
-                if ((found = known(d->product_id))) {
-                    path = d->path;
+            for (const Hid::Unit &u : Hid::units("deck", Vendor, 0, [](unsigned short p) { return known(p) != nullptr; }))
+                if (u.serial == m_serial) {
+                    found = known(u.product);
+                    path = u.path;
                     break;
                 }
-            hid_free_enumeration(all);
             if (!path.isEmpty()) {
                 // Windows lets two programs open it, and they would draw over each other: Elgato's own goes first
                 dev = runs("StreamDeck.exe") ? nullptr : hid_open_path(path.constData());
                 if (dev) {
+                    Devices::hold("deck", path, m_serial);
                     told = false;
                     hw = found;
                     const Deck::Model &m = Deck::model(hw->model);
@@ -260,6 +288,10 @@ void HidDeck::run() {
                     m_problem = cannotOpen();
                     qWarning("Stream Deck found but cannot be opened");
                 }
+            } else if (std::exchange(told, false)) {
+                // pulled out: there is nothing to open any more
+                QMutexLocker l(&m_lock);
+                m_problem.clear();
             }
             shared.unlock();
             if (!dev) {
@@ -294,6 +326,7 @@ void HidDeck::run() {
         while (flush() && more) {
         }
         hid_close(dev);
+        Devices::release("deck", path);
         m_connected = false;
     }
     Hid::end();
@@ -309,6 +342,17 @@ void FakeDeck::setImage(int key, const QImage &image) {
         images[key] = image;
         ++sent;
     }
+}
+
+void FakeDeck::follow(const QString &serial) {
+    const auto is = [this, serial] {
+        const Plugged p = FakeBus::bus().at("deck", serial);
+        if (!p.kind.isEmpty())
+            setModel(p.model);
+        plug(!p.kind.isEmpty());
+    };
+    is();
+    connect(&FakeBus::bus(), &FakeBus::changed, this, is);
 }
 
 void FakeDeck::setModel(const QString &id) {

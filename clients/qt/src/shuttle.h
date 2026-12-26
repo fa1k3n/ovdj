@@ -15,7 +15,7 @@
 #include "announcer.h"
 #include "shuttledevice.h"
 class OvcpGame;
-class Settings;
+class Control;
 
 class Shuttle : public QObject {
     Q_OBJECT
@@ -42,7 +42,7 @@ public:
     /// The jog rests when it has not moved for this long.
     static constexpr int RestMs = 250;
 
-    Shuttle(OvcpGame *game, Settings *settings, QObject *parent = nullptr);
+    Shuttle(OvcpGame *game, Control *settings, QObject *parent = nullptr);
     ~Shuttle() override;
     void setFactory(Factory f) { m_factory = std::move(f); }
     void setEnabled(bool on);
@@ -106,7 +106,7 @@ private:
     };
 
     OvcpGame *m_game;
-    Settings *m_settings;
+    Control *m_settings;
     Factory m_factory;
     QPointer<ShuttleDevice> m_device;
     ShuttleState m_state;

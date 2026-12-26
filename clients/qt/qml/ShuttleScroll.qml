@@ -8,9 +8,9 @@ Timer {
     /// The list is what the ring is for now.
     property bool on: true
     signal moved()
-    interval: 16; repeat: true; running: on && !!list && Shuttle.position !== 0
+    interval: 16; repeat: true; running: on && !!list && Controls.position !== 0
     onTriggered: {
-        const p = Shuttle.position, top = list.originY, end = Math.max(top, top + list.contentHeight - list.height)
+        const p = Controls.position, top = list.originY, end = Math.max(top, top + list.contentHeight - list.height)
         list.contentY = Math.max(top, Math.min(end, list.contentY + p * Math.abs(p) * .7))
         moved()
     }

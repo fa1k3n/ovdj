@@ -100,7 +100,7 @@ Full Screen Goes On And Off And Is Remembered
 Setup Is In Tabs And Opens On The One Last Open
     [Tags]    DC-85
     Go To    settings
-    FOR    ${tab}    IN    server    sound    game    venues    deck    controller    spotify    look
+    FOR    ${tab}    IN    server    sound    game    venues    controllers    spotify    look
         Click    setup-tab-${tab}
         Should Be Visible    setup-${tab}
         Take Screenshot    setup-${tab}
@@ -126,7 +126,7 @@ Setup Is In Tabs And Opens On The One Last Open
 A Dot Says Which Tab Has Something Wrong
     [Tags]    DC-85
     Go To Setup    server
-    FOR    ${tab}    IN    server    game    venues    deck    controller    spotify    look
+    FOR    ${tab}    IN    server    game    venues    controllers    spotify    look
         Should Not Be Visible    setup-wrong-${tab}
     END
     Type Into    server-url    127.0.0.1:1

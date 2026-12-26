@@ -396,12 +396,12 @@
         <translation>Genvägar</translation>
     </message>
     <message>
-        <source>Deck %1 has no shortcut: choose one in Setup, Controller</source>
-        <translation>Däck %1 har ingen genväg: välj en i Ställ in, DJ-kontroll</translation>
-    </message>
-    <message>
         <source>There is no shortcut %1 now</source>
         <translation>Genvägen %1 finns inte nu</translation>
+    </message>
+    <message>
+        <source>Deck %1 has no shortcut: choose one in Setup › Controllers</source>
+        <translation>Däck %1 har ingen genväg: välj en i Ställ in › Kontroller</translation>
     </message>
     <message>
         <source>This screen may not do that (pair it with the server)</source>
@@ -429,26 +429,6 @@
     <message>
         <source>There is no shortcut %1 now</source>
         <translation>Genvägen %1 finns inte nu</translation>
-    </message>
-    <message>
-        <source>DJ controller</source>
-        <translation>DJ-kontroll</translation>
-    </message>
-    <message>
-        <source>Use a DJ controller on this computer</source>
-        <translation>Använd en DJ-kontroll på den här datorn</translation>
-    </message>
-    <message>
-        <source>Off</source>
-        <translation>Av</translation>
-    </message>
-    <message>
-        <source>%1 is connected</source>
-        <translation>%1 är ansluten</translation>
-    </message>
-    <message>
-        <source>No controller found. Check that its cable is in, and that no other DJ program uses it.</source>
-        <translation>Ingen DJ-kontroll hittades. Se efter att kabeln sitter i och att inget annat DJ-program använder den.</translation>
     </message>
     <message>
         <source>Load a layout…</source>
@@ -516,6 +496,121 @@
     </message>
 </context>
 <context>
+    <name>ControllersTab</name>
+    <message>
+        <source>Stream Deck</source>
+        <translation>Stream Deck</translation>
+    </message>
+    <message>
+        <source>MIDI controller</source>
+        <translation>MIDI-kontroll</translation>
+    </message>
+    <message>
+        <source>ShuttlePRO</source>
+        <translation>ShuttlePRO</translation>
+    </message>
+    <message>
+        <source>Controllers · %1</source>
+        <translation>Kontroller · %1</translation>
+    </message>
+    <message>
+        <source>+ Add a controller</source>
+        <translation>+ Lägg till en kontroll</translation>
+    </message>
+    <message>
+        <source>No controller is used on this computer. Plug one in and add it here.</source>
+        <translation>Ingen kontroll används på den här datorn. Koppla in en och lägg till den här.</translation>
+    </message>
+    <message>
+        <source>Off</source>
+        <translation>Av</translation>
+    </message>
+    <message>
+        <source>Connected</source>
+        <translation>Ansluten</translation>
+    </message>
+    <message>
+        <source>Cannot be used</source>
+        <translation>Går inte att använda</translation>
+    </message>
+    <message>
+        <source>Not plugged in</source>
+        <translation>Inte inkopplad</translation>
+    </message>
+    <message>
+        <source>serial number %1</source>
+        <translation>serienummer %1</translation>
+    </message>
+    <message>
+        <source>Add a controller</source>
+        <translation>Lägg till en kontroll</translation>
+    </message>
+    <message>
+        <source>Cancel</source>
+        <translation>Avbryt</translation>
+    </message>
+    <message>
+        <source>Add</source>
+        <translation>Lägg till</translation>
+    </message>
+    <message>
+        <source>Nothing more is plugged in. Plug one in, and it is shown here within some seconds.</source>
+        <translation>Inget mer är inkopplat. Koppla in en, så syns den här inom några sekunder.</translation>
+    </message>
+    <message>
+        <source>Nothing is plugged in that can be used. Plug one in, and it is shown here within some seconds.</source>
+        <translation>Inget som går att använda är inkopplat. Koppla in en kontroll, så syns den här inom några sekunder.</translation>
+    </message>
+    <message>
+        <source>Stream Decks (the XL, the 15-key one, the Neo, the Mini and the Pedal), DJ controllers and mixing surfaces over MIDI, and the Contour ShuttlePRO v2. Two of the same kind are two controllers.</source>
+        <translation>Stream Deck (XL, det med 15 knappar, Neo, Mini och Pedal), DJ-kontroller och mixerytor över MIDI, och Contour ShuttlePRO v2. Två av samma sort är två kontroller.</translation>
+    </message>
+    <message>
+        <source>Click again</source>
+        <translation>Klicka igen</translation>
+    </message>
+    <message>
+        <source>Remove</source>
+        <translation>Ta bort</translation>
+    </message>
+    <message>
+        <source>Off: it is neither read nor lit, and another program can use it. Its settings are kept.</source>
+        <translation>Av: den varken läses av eller lyser, och ett annat program kan använda den. Inställningarna finns kvar.</translation>
+    </message>
+    <message>
+        <source>Connected, but the server is not</source>
+        <translation>Ansluten, men servern är det inte</translation>
+    </message>
+    <message>
+        <source>Not found. Check that its cable is in, and that no other program uses it, such as Elgato's Stream Deck app or Companion.</source>
+        <translation>Hittades inte. Kontrollera att kabeln sitter i, och att inget annat program använder den, till exempel Elgatos Stream Deck-app eller Companion.</translation>
+    </message>
+    <message>
+        <source>Not found. Check that its cable is in, and that no other program uses it.</source>
+        <translation>Hittades inte. Kontrollera att kabeln sitter i och att inget annat program använder den.</translation>
+    </message>
+    <message>
+        <source>Name</source>
+        <translation>Namn</translation>
+    </message>
+    <message>
+        <source>Announce key</source>
+        <translation>Knappen Speaker</translation>
+    </message>
+    <message>
+        <source>Announce button</source>
+        <translation>Speakerknapp</translation>
+    </message>
+    <message>
+        <source>While held</source>
+        <translation>Medan den hålls in</translation>
+    </message>
+    <message>
+        <source>On and off</source>
+        <translation>På och av</translation>
+    </message>
+</context>
+<context>
     <name>DeckEditor</name>
     <message>
         <source>Columns</source>
@@ -556,6 +651,53 @@
     <message>
         <source>Standard layout</source>
         <translation>Som från början</translation>
+    </message>
+</context>
+<context>
+    <name>DeckPanels</name>
+    <message>
+        <source>The keys' look</source>
+        <translation>Knapparnas utseende</translation>
+    </message>
+    <message>
+        <source>LCARS</source>
+        <translation>LCARS</translation>
+    </message>
+    <message>
+        <source>Solarized Dark</source>
+        <translation>Solarized mörkt</translation>
+    </message>
+    <message>
+        <source>Solarized Light</source>
+        <translation>Solarized ljust</translation>
+    </message>
+    <message>
+        <source>Greet when connected</source>
+        <translation>Hälsa när det ansluts</translation>
+    </message>
+    <message>
+        <source>Level meter</source>
+        <translation>Nivåmätare</translation>
+    </message>
+    <message>
+        <source>Off</source>
+        <translation>Av</translation>
+    </message>
+    <message>
+        <source>Row %1</source>
+        <translation>Rad %1</translation>
+    </message>
+    <message>
+        <source>Row %1 has keys in use. The meter comes back when they are taken away.</source>
+        <translation>Rad %1 har knappar som används. Mätaren kommer tillbaka när de tas bort.</translation>
+    </message>
+    <message>
+        <source>A row of keys that nothing uses can show how loud the arena is, from green to red.</source>
+        <translation>En rad knappar som inget använder kan visa hur högt det låter i arenan, från grönt till rött.</translation>
+    </message>
+    <message>
+        <source>What each key does</source>
+        <translation>Vad varje knapp gör</translation>
     </message>
 </context>
 <context>
@@ -1088,6 +1230,10 @@
 </context>
 <context>
     <name>HidDeck</name>
+    <message>
+        <source>Cannot use USB HID on this computer: no Stream Deck and no ShuttlePRO can be used</source>
+        <translation>Det går inte att använda USB HID på den här datorn: varken Stream Deck eller ShuttlePRO går att använda</translation>
+    </message>
     <message>
         <source>Another program has the Stream Deck. Close the Stream Deck app to use the deck here.</source>
         <translation>Ett annat program har Stream Decket. Stäng Stream Deck-appen för att använda det här.</translation>
@@ -2860,18 +3006,6 @@
         <translation>Arenor</translation>
     </message>
     <message>
-        <source>Stream Deck</source>
-        <translation>Stream Deck</translation>
-    </message>
-    <message>
-        <source>Controller</source>
-        <translation>DJ-kontroll</translation>
-    </message>
-    <message>
-        <source>ShuttlePRO</source>
-        <translation>ShuttlePRO</translation>
-    </message>
-    <message>
         <source>Spotify</source>
         <translation>Spotify</translation>
     </message>
@@ -3148,6 +3282,10 @@
         <translation>Håll in för att prova</translation>
     </message>
     <message>
+        <source>Controllers</source>
+        <translation>Kontroller</translation>
+    </message>
+    <message>
         <source>Only what passes the mark is sent. The arena does not hear this.</source>
         <translation>Bara det som når över märket skickas. Arenan hör inte det här.</translation>
     </message>
@@ -3354,66 +3492,6 @@
     <message>
         <source>Done</source>
         <translation>Klar</translation>
-    </message>
-    <message>
-        <source>No deck found. Check that its cable is in, and that no other program uses it, such as Elgato's Stream Deck app or Companion.</source>
-        <translation>Inget deck hittades. Kontrollera att kabeln sitter i, och att inget annat program använder det, till exempel Elgatos Stream Deck-app eller Companion.</translation>
-    </message>
-    <message>
-        <source>%1 connected</source>
-        <translation>%1 ansluten</translation>
-    </message>
-    <message>
-        <source>not connected to the server</source>
-        <translation>inte ansluten till servern</translation>
-    </message>
-    <message>
-        <source>LCARS</source>
-        <translation>LCARS</translation>
-    </message>
-    <message>
-        <source>Solarized Dark</source>
-        <translation>Solarized mörkt</translation>
-    </message>
-    <message>
-        <source>Solarized Light</source>
-        <translation>Solarized ljust</translation>
-    </message>
-    <message>
-        <source>Announce key</source>
-        <translation>Knappen Speaker</translation>
-    </message>
-    <message>
-        <source>While held</source>
-        <translation>Medan den hålls in</translation>
-    </message>
-    <message>
-        <source>On and off</source>
-        <translation>På och av</translation>
-    </message>
-    <message>
-        <source>Greet when connected</source>
-        <translation>Hälsa när det ansluts</translation>
-    </message>
-    <message>
-        <source>Level meter</source>
-        <translation>Nivåmätare</translation>
-    </message>
-    <message>
-        <source>Row %1</source>
-        <translation>Rad %1</translation>
-    </message>
-    <message>
-        <source>Row %1 has keys in use. The meter comes back when they are taken away.</source>
-        <translation>Rad %1 har knappar som används. Mätaren kommer tillbaka när de tas bort.</translation>
-    </message>
-    <message>
-        <source>A row of keys that nothing uses can show how loud the arena is, from green to red.</source>
-        <translation>En rad knappar som inget använder kan visa hur högt det låter i arenan, från grönt till rött.</translation>
-    </message>
-    <message>
-        <source>Drives a Stream Deck plugged into this computer while the app runs: the XL, the 15-key one, the Neo, the Mini or the Pedal. Only one program can use the deck: switch this off to use it with another one.</source>
-        <translation>Styr ett Stream Deck som sitter i den här datorn medan appen är igång: XL, det med 15 knappar, Neo, Mini eller Pedal. Bara ett program kan använda decket: slå av det här för att använda det med ett annat.</translation>
     </message>
     <message>
         <source>Dark</source>
@@ -4572,26 +4650,6 @@
 </context>
 <context>
     <name>ShuttlePanels</name>
-    <message>
-        <source>Contour ShuttlePRO v2</source>
-        <translation>Contour ShuttlePRO v2</translation>
-    </message>
-    <message>
-        <source>Use a ShuttlePRO on this computer</source>
-        <translation>Använd en ShuttlePRO på den här datorn</translation>
-    </message>
-    <message>
-        <source>Off</source>
-        <translation>Av</translation>
-    </message>
-    <message>
-        <source>The ShuttlePRO is connected</source>
-        <translation>ShuttlePRO är ansluten</translation>
-    </message>
-    <message>
-        <source>No ShuttlePRO found. Check that its cable is in, and that no other program uses it.</source>
-        <translation>Ingen ShuttlePRO hittades. Kontrollera att kabeln sitter i och att inget annat program använder den.</translation>
-    </message>
     <message>
         <source>Turn or press something to see that it works</source>
         <translation>Vrid eller tryck på något för att se att den fungerar</translation>

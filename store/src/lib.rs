@@ -269,7 +269,13 @@ mod tests {
                     for i in 0..40u64 {
                         let k = t * 1000 + i;
                         let v: Vec<u64> = std::iter::once(k).chain(std::iter::repeat_n(7, k as usize % 500)).collect();
-                        write_atomic(&path, serde_json::to_string(&v).unwrap().as_bytes(), true).unwrap();
+                        // Eight at a time, where the program has one writer for each file: on Windows one of them can be
+                        // refused for longer than a write waits. It is told so, and tries again; no file may be bad for it.
+                        let mut refused = 0;
+                        while let Err(e) = write_atomic(&path, serde_json::to_string(&v).unwrap().as_bytes(), true) {
+                            refused += 1;
+                            assert!(cfg!(windows) && e.kind() == std::io::ErrorKind::PermissionDenied && refused < 10, "{e}");
+                        }
                     }
                 })
             })

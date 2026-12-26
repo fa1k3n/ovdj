@@ -2,7 +2,7 @@
 // are heard in the headphones and nowhere else, against a fake OVCP server.
 #include "ovcpclient.h"
 #include "ovcpgame.h"
-#include "settings.h"
+#include "control.h"
 #include "shuttle.h"
 
 #include <QJsonDocument>
@@ -71,7 +71,7 @@ class TstShuttle : public QObject {
     /// The app's parts around a wheel in memory.
     struct Desk {
         FakeServer server;
-        Settings settings;
+        Control settings;
         OvcpClient client;
         OvcpGame game{&client};
         Shuttle shuttle{&game, &settings};
@@ -92,7 +92,6 @@ private slots:
         QSettings::setPath(QSettings::NativeFormat, QSettings::UserScope, m_home.path());
         QSettings::setPath(QSettings::IniFormat, QSettings::UserScope, m_home.path());
     }
-    void init() { Settings().setShuttleButtons(Shuttle::defaults()); }
 
     // DC-134
     void readsTheReports() {
@@ -265,7 +264,7 @@ private slots:
         QCOMPARE(pressed.size(), 2);
         QCOMPARE(pressed[1][0].toString(), QString("play"));
         // 15 was "next", which has none now; kept
-        const QJsonObject kept = Settings().shuttleButtons().value();
+        const QJsonObject kept = Control(d.settings.json()).buttons().value();
         QCOMPARE(kept["play"].toInt(), 15);
         QVERIFY(!kept.contains("next"));
         // a shortcut plays its lane
@@ -276,7 +275,7 @@ private slots:
         d.fake->say(report(0, 0, bit(7)));
         QTRY_VERIFY(d.server.got.value(0).startsWith("PLAY 1-60"));
         d.shuttle.reset();
-        QCOMPARE(Settings().shuttleButtons().value(), Shuttle::defaults());
+        QCOMPARE(Control(d.settings.json()).buttons().value(), Shuttle::defaults());
     }
 
     // DC-136

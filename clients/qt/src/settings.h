@@ -1,7 +1,8 @@
 #pragma once
 // What this computer remembers: the skin, cover art on or off (DC-10, DC-11), where the OVCP server is and the name
-// the client gives it (DC-16), and the Stream Deck: on or off, its skin and brightness (SD-07, SD-12).
+// the client gives it (DC-16), and the controllers added in Setup (#435).
 
+#include <QJsonArray>
 #include <QJsonObject>
 #include <QObject>
 #include <QSettings>
@@ -43,18 +44,8 @@ class Settings : public QObject {
     Q_PROPERTY(QString language READ language WRITE setLanguage NOTIFY languageChanged)
     /// The one the computer's gives: what "as the computer" means here (#434)
     Q_PROPERTY(QString computerLanguage READ computerLanguage CONSTANT)
-    Q_PROPERTY(bool deck READ deck WRITE setDeck NOTIFY deckChanged)
-    Q_PROPERTY(bool controller READ controller WRITE setController NOTIFY controllerChanged)
-    /// A Contour ShuttlePRO v2 is used on this computer (#384).
-    Q_PROPERTY(bool shuttle READ shuttle WRITE setShuttle NOTIFY shuttleChanged)
-    Q_PROPERTY(QString deckSkin READ deckSkin WRITE setDeckSkin NOTIFY deckSkinChanged)
-    Q_PROPERTY(QString deckAnnounce READ deckAnnounce WRITE setDeckAnnounce NOTIFY deckAnnounceChanged)
-    Q_PROPERTY(bool deckGreet READ deckGreet WRITE setDeckGreet NOTIFY deckGreetChanged)
-    /// The row of the Stream Deck that shows how loud the arena is (#406), from 1; 0: none.
-    Q_PROPERTY(int deckMeter READ deckMeter WRITE setDeckMeter NOTIFY deckMeterChanged)
     /// What plays moves with the beat (#406).
     Q_PROPERTY(bool beat READ beat WRITE setBeat NOTIFY beatChanged)
-    Q_PROPERTY(int deckBrightness READ deckBrightness WRITE setDeckBrightness NOTIFY deckBrightnessChanged)
     /// The headphones are heard on this computer (#90), and on which output ("": the system's own choice).
     Q_PROPERTY(bool listenHere READ listenHere WRITE setListenHere NOTIFY listenChanged)
     Q_PROPERTY(QString listenOutput READ listenOutput NOTIFY listenChanged)
@@ -97,7 +88,7 @@ public:
     void setTimeline(bool on);
     bool covers() const { return m_covers; }
     void setCovers(bool on);
-    /// Setup's tab: "server", "sound", "game", "venues", "deck", "controller", "shuttle", "spotify" or "look". Ignores any other.
+    /// Setup's tab: "server", "sound", "game", "venues", "controllers", "spotify" or "look". Ignores any other.
     QString setupTab() const { return m_setupTab; }
     void setSetupTab(const QString &tab);
     /// The app's looks. One from before (LCARS, Solarized) becomes the one of these nearest to it.
@@ -111,50 +102,11 @@ public:
     /// The first-time tour (#295) was gone through or skipped (key `tour-seen`): it does not start by itself again.
     bool tourSeen() const { return m_tourSeen; }
     void setTourSeen(bool on);
-    /// The looks of the deck's keys.
-    static QStringList deckSkins() { return {"lcars", "solarized-dark", "solarized-light"}; }
-    /// Drive a Stream Deck XL (key `deck`; off by default).
-    bool deck() const { return m_deck; }
-    void setDeck(bool on);
-    /// The deck's skin (key `deck-skin`, LCARS by default; when there is none yet, the one the old helper kept in
-    /// ~/.config/ovdj-desktop/deck.json). Ignores a skin that does not exist.
-    QString deckSkin() const { return m_deckSkin; }
-    void setDeckSkin(const QString &skin);
-    /// The deck's brightness, 0-100 (key `deck-brightness`, 70 by default).
-    int deckBrightness() const { return m_deckBrightness; }
-    void setDeckBrightness(int percent);
-    /// A short animation on the keys when a deck is connected (key `deck-greet`, on by default; #398).
-    bool deckGreet() const { return m_deckGreet; }
-    int deckMeter() const { return m_deckMeter; }
-    void setDeckMeter(int row);
+    /// The controllers added in Setup › Controllers (key `controllers`), each as Control::json() has it. Controls keeps them.
+    QJsonArray controllers() const;
+    void setControllers(const QJsonArray &all);
     bool beat() const { return m_beat; }
     void setBeat(bool on);
-    void setDeckGreet(bool on);
-    /// How the deck's Announce key works (key `deck-announce`): `hold` (the music is low while the key is down; the
-    /// default) or `toggle` (a press lowers the music, the next brings it back).
-    QString deckAnnounce() const { return m_deckAnnounce; }
-    void setDeckAnnounce(const QString &how);
-    /// The deck editor's grid, columns × rows (key `deck-size`, "8x4"); empty (not chosen): as the deck plugged in.
-    QSize deckSize() const;
-    void setDeckSize(const QSize &size);
-    /// What the grid's keys do as set in the editor (key `deck-keys`): "column,row" → a Deck::Binding's JSON, also for
-    /// keys outside a grid made smaller; empty: the standard layout.
-    QJsonObject deckKeys() const;
-    void setDeckKeys(const QJsonObject &keys);
-    /// A model's layout from before there was one grid (#88, key `deck-layout-MODEL`: a function per key).
-    QStringList deckLayoutBefore(const QString &model) const;
-    /// The standard layout again: forgets `deck-keys` and the layouts from before.
-    void clearDeckKeys();
-    /// Use a DJ controller over MIDI (key `controller`, off by default), and its layout (key `controller-layout`, #273).
-    bool controller() const { return m_store.value("controller", false).toBool(); }
-    void setController(bool on);
-    QJsonObject controllerLayout() const;
-    void setControllerLayout(const QJsonObject &layout);
-    bool shuttle() const { return m_store.value("shuttle", false).toBool(); }
-    void setShuttle(bool on);
-    /// What its buttons do, {function: button}; nothing while they were never set.
-    std::optional<QJsonObject> shuttleButtons() const;
-    void setShuttleButtons(const QJsonObject &buttons);
     /// The OVCP server, "host:port" (key `ovcp` in desktop.ini; 127.0.0.1:5270 by default, also for a value that
     /// cannot be one). Settings › Server changes it.
     QString ovcpAddress() const { return m_ovcp; }
@@ -207,19 +159,11 @@ signals:
     void songViewChanged();
     void songSortChanged();
     void laneHeightChanged();
-    void deckChanged();
-    void deckSkinChanged();
-    void deckBrightnessChanged();
-    void deckAnnounceChanged();
-    void deckGreetChanged();
-    void deckMeterChanged();
     void beatChanged();
-    void deckLayoutChanged();
-    void controllerChanged();
-    void shuttleChanged();
     void ovcpAddressChanged();
 
 private:
+    void controllersFromBefore();
     void setMic(const QString &key, const QVariant &v);
     QSettings m_store;
     QString m_skin;
@@ -235,12 +179,6 @@ private:
     QString m_songView, m_songSort;
     bool m_songDown;
     int m_laneHeight;
-    bool m_deck;
-    QString m_deckSkin;
-    int m_deckBrightness;
-    QString m_deckAnnounce;
-    bool m_deckGreet;
-    int m_deckMeter;
     bool m_beat;
     QString m_ovcp;
     QString m_ovcpName;

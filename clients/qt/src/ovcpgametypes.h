@@ -6,7 +6,7 @@
 // A preset is a game type as the server reads it, plus "client": what is this app's alone, taken off before the
 // server gets it. {"pads": [{"lane": "1-60"}, {"lane": "1-25", "show": false}]} is the pads' order on the screen and
 // those without a shortcut; "shortcuts" are In-game's, once they were edited (shortcuts.h), and "deck" what the
-// Stream Deck's keys do ({"size": "8x4", "keys": {…}}, as Settings keeps it). Keys of it that this version does not know are kept.
+// first Stream Deck's keys do ({"size": "8x4", "keys": {…}}, as Control keeps it) and "decks" the others', by serial number. Keys of it that this version does not know are kept.
 //
 // The presets are those that come with the program, which nobody can change, and the .json files of a folder (Documents/OV DJ).
 
@@ -22,7 +22,8 @@
 
 class OvcpClient;
 class OvcpGame;
-class Settings;
+class Control;
+class Controls;
 struct OvcpMessage;
 
 class OvcpGameTypes : public QObject {
@@ -68,8 +69,9 @@ public:
     QVariantList blocks() const;
     int blockRows() const { return Shortcuts::rows(m_draft); }
     bool blockRoom() const;
-    /// The Stream Deck's keys are part of a preset, as `settings` keeps them.
-    void setDeck(Settings *settings);
+    /// The Stream Decks' keys are part of a preset: the first deck's as "deck", and those of the others by their serial numbers,
+    /// as "decks".
+    void setDecks(Controls *controls);
 
     // ---- the files ----
     /// Reads the folder again; made when it is not there yet.
@@ -169,9 +171,15 @@ private:
     /// This app's part of a game type read, with an order for In-game (#353): its own, else the one it was shipped with, else
     /// the order of the lanes in the file, which a person wrote. The lanes' own order says what covers what.
     QJsonObject laidOut(const QJsonObject &gt, QJsonObject own) const;
-    /// The deck's keys of a preset just loaded; one that has none leaves them as they are.
-    void applyDeck(const QJsonObject &deck);
-    QJsonObject deckPart() const;
+    /// The keys a preset has for `deck`, the n-th in the list; empty when it has none.
+    static QJsonObject deckOf(const QJsonObject &own, const Control *deck, int n);
+    /// The decks' keys of a preset just loaded; one that has none for a deck leaves it as it is.
+    void applyDecks(const QJsonObject &own);
+    static void applyDeck(Control *deck, const QJsonObject &d);
+    /// Loading the preset would change a deck's keys.
+    bool decksDiffer(const QJsonObject &own) const;
+    /// `own` with the decks' keys as they are now. What it has of decks that are not here stays.
+    QJsonObject withDecks(QJsonObject own) const;
     /// The shortcuts as they are kept, for the lanes there are now.
     Shortcuts::List kept() const;
     QStringList known() const; // the lanes there were when they were kept
@@ -198,7 +206,7 @@ private:
     QString m_saved;   // mark() of the file
     Shortcuts::List m_draft; // while they are edited
     QStringList m_played;    // the lanes that played as that began
-    Settings *m_deck = nullptr;
+    Controls *m_decks = nullptr;
     bool m_dirty = false;
     QTimer m_settle;
     QVariantMap m_preview;

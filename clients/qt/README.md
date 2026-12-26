@@ -14,11 +14,20 @@ clients/qt/build/ovdj-desktop --ovcp nuc.local:5270  # another OVCP server, for 
 
 The first time it opens, a tour of seven steps goes over the app and sets it up for basic use (#295, `qml/Tour.qml`; the mark is the key `tour-seen`). Setup › Look › Show the tour again starts it later.
 
-Settings (skin, cover art, the server's address, the Stream Deck switch) are kept in `~/.config/ovdj-desktop/desktop.ini`. The OVCP server's address is the key `ovcp` there (default `127.0.0.1:5270`), set in Setup › Server, and `ovcp-name` the name the client says HELLO with (default `desktop-<hostname>`). A server on another computer asks for its PIN once (#208); the token it gives is kept in `~/.config/ovdj-desktop/paired.json`.
+Settings (skin, cover art, the server's address, the controllers) are kept in `~/.config/ovdj-desktop/desktop.ini`. The OVCP server's address is the key `ovcp` there (default `127.0.0.1:5270`), set in Setup › Server, and `ovcp-name` the name the client says HELLO with (default `desktop-<hostname>`). A server on another computer asks for its PIN once (#208); the token it gives is kept in `~/.config/ovdj-desktop/paired.json`.
+
+### Controllers (#435)
+
+Setup › Controllers has a list of the controllers used on this computer, any number of each kind. It is kept in the key `controllers`, as JSON: `[{"id": 1, "kind": "deck", "serial": "CL12…", "device": "Stream Deck XL", "model": "xl", "name": "", "on": true, …}]`, each with its own settings beside. `kind` is `deck`, `midi` or `shuttle`.
+
+- `src/control.*`: one of them and its settings; `src/controls.*`: the list, what drives each (`StreamDeck`, `Controller`, `Shuttle`), and what the pages hear of them all; `src/devices.*`: what is plugged in, by serial number. A MIDI one's is `NAME/SERIAL`. Units without a serial number are `#1`, `#2`, in the order of where they are plugged in, and keep their number while they are open. Windows tells no serial number of a MIDI one.
+- One that is off, or not known yet which one it is, is not opened.
+- The keys from before (`deck`, `deck-keys`, `controller`, `shuttle` and theirs) are carried over at the first start (`Settings::controllersFromBefore`). Such a controller has no serial number until one of its kind is found.
+- With `OVDJ_DECK_DEVICE`, `OVDJ_MIDI_DEVICE` and `OVDJ_SHUTTLE_DEVICE` set to `fake` they are in memory (`FakeBus`), one of each from the start; the automation port's `controllers` op plugs in more and pulls them out.
 
 ### A DJ controller (#273)
 
-Setup › Controller (key `controller`, off by default) lets a class-compliant USB MIDI controller play the shortcuts. Its layout is taught: press Set, then the control. It is kept in the key `controller-layout` and can be saved as a file:
+A class-compliant USB MIDI controller, added in Setup › Controllers, plays the shortcuts. Its layout is taught: press Set, then the control. It is kept as `layout` and can be saved as a file:
 
     {"ovdj-controller": 1, "decks": {"a": "Break music", "b": "Home goal"},
      "controls": {"a.play": "note:0:11", "a.level": "cc:0:19", "pad:Goal horn": "note:7:0"}}
@@ -27,18 +36,18 @@ A control is `note:CHANNEL:NUMBER`, `cc:CHANNEL:NUMBER` or `bend:CHANNEL`, with 
 
 ### The ShuttlePRO (#384)
 
-With the switch in Setup › ShuttlePRO on (key `shuttle`, off by default) the app uses a Contour ShuttlePRO v2 (USB 0b33:0030) through hidapi, as it does the Stream Deck; the udev rule `packaging/60-ovdj-shuttlepro.rules` lets the user open it, and keeps the desktop from taking it for a mouse. A report is five bytes: the ring (−7 to 7, signed), the jog (a counter that goes round at 256), one unused, and the 15 buttons, a bit each, the lowest first.
+The app uses a Contour ShuttlePRO v2 (USB 0b33:0030) that is added in Setup › Controllers through hidapi, as it does the Stream Deck; the udev rule `packaging/60-ovdj-shuttlepro.rules` lets the user open it, and keeps the desktop from taking it for a mouse. A report is five bytes: the ring (−7 to 7, signed), the jog (a counter that goes round at 256), one unused, and the 15 buttons, a bit each, the lowest first.
 
 - `src/shuttledevice.*`: the device, one in memory, and what the reports say (`ShuttleState`); `src/shuttle.*`: its buttons, and what is heard; `src/hid.*`: hidapi for two threads. The page with the song moves its line (`wind()` in `OvcpMediaView.qml` and `LanePlayer.qml`).
 - What is heard is `PLAY PFL clip SEEK ms LENGTH 140`, one piece at a time, every 80 to 100 ms: the engine plays them as any song in the headphones, and knows nothing of the wheel. At the song's own speed it plays on by itself, until the ring is let go (`STOP PFL`).
-- The buttons are kept as `{"FUNCTION": BUTTON}` in `shuttle-buttons`: `play`, `in`, `out`, `prev`, `next`, `announce`, `then` (hand over), `stop` and `pad:NAME`.
+- The buttons are kept as `{"FUNCTION": BUTTON}` as `buttons`: `play`, `in`, `out`, `prev`, `next`, `announce`, `then` (hand over), `stop` and `pad:NAME`.
 - `OVDJ_SHUTTLE_DEVICE=fake` gives one in memory; the automation port's `shuttle` op says its reports.
 
 ### The Stream Deck (#81)
 
-With the Stream Deck switch on (Settings; key `deck`, off by default) the app drives a Stream Deck plugged into this computer itself: there is no separate program. Its keys are worked out from the In-game view's state of the server (`OvcpGame`), and its presses go out on the app's own OVCP connection, as the In-game screen's do. The deck is looked for every 2 s (plugged in later, or unplugged and plugged back, it is found again) on a thread of its own, through hidapi (hidraw; the udev rule `packaging/60-ovdj-streamdeck.rules` lets the user open it). Switched off, or when the app quits, its keys go blank and the deck is let go, so another program (Bitfocus Companion) can use it. Settings shows whether a deck is plugged in, and sets its skin and brightness (keys `deck-skin` and `deck-brightness`; the first time, the old helper's `~/.config/ovdj-desktop/deck.json` is taken over). Announce on the deck takes the music to the In-game screen's level.
+The app drives each Stream Deck that is added in Setup › Controllers itself: there is no separate program. Its keys are worked out from the In-game view's state of the server (`OvcpGame`), and its presses go out on the app's own OVCP connection, as the In-game screen's do. The deck is looked for every 2 s (plugged in later, or unplugged and plugged back, it is found again) on a thread of its own, through hidapi (hidraw; the udev rule `packaging/60-ovdj-streamdeck.rules` lets the user open it). Switched off, or when the app quits, its keys go blank and the deck is let go, so another program (Bitfocus Companion) can use it. Settings shows whether a deck is plugged in, and sets its skin and brightness (`skin`, `brightness`). Announce on the deck takes the music to the In-game screen's level.
 
-The keys are one grid of columns × rows (#139), up to 8 × 4 and as large as the deck plugged in until another size is chosen (key `deck-size`); the XL (32 keys), the 15-key deck (MK.2, Original v2), the Neo, the Mini and the Pedal (keys without pictures) show its upper left part. Setup › Stream Deck has the deck editor: click a key and choose what it does, or drag it onto another key to trade places; Standard layout puts it back. The keys are kept as JSON in `deck-keys`, by column and row; a layout from before there was one grid (`deck-layout-xl`, …) is taken over for that size. A Commands key sends OVCP lines of your own, in order, with a name and an icon; an error shows on it for 3 s. Only the XL has been tried on hardware: the others follow Elgato's protocol as python-elgato-streamdeck documents it (`src/deckdevice.cpp`). Requirements: [requirements/04-sd-stream-deck.md](../../requirements/04-sd-stream-deck.md).
+The keys are one grid of columns × rows (#139), up to 8 × 4 and as large as the deck plugged in until another size is chosen (`size`); the XL (32 keys), the 15-key deck (MK.2, Original v2), the Neo, the Mini and the Pedal (keys without pictures) show its upper left part. The deck's settings have the deck editor: click a key and choose what it does, or drag it onto another key to trade places; Standard layout puts it back. The keys are kept as `keys`, by column and row; a layout from before there was one grid (`deck-layout-xl`, …) is taken over for that size. A Commands key sends OVCP lines of your own, in order, with a name and an icon; an error shows on it for 3 s. Only the XL has been tried on hardware: the others follow Elgato's protocol as python-elgato-streamdeck documents it (`src/deckdevice.cpp`). Requirements: [requirements/04-sd-stream-deck.md](../../requirements/04-sd-stream-deck.md).
 
 - `src/deckkeys.*`: what each key shows and sends; `src/deckrender.*`: the key pictures (QPainter, the skins of `skins.json`, the pictograms of `qml/Icon.qml` and OVCP's lane icons; a lane's own icon is SVG path data, parsed and drawn as one path clipped to its box, never as markup); `src/deckdevice.*`: the deck on USB, and a fake one; `src/streamdeck.*`: the deck in the app.
 - `OVDJ_DECK_DEVICE=fake` uses a deck in memory (the Robot tests); the automation port's `deck` op presses its keys and writes their pictures.
@@ -117,6 +126,7 @@ The unit tests check the OVCP connection, In-game and the other views against a 
 The Robot tests start the client without a screen (`QT_QPA_PLATFORM=offscreen`) and drive it through its automation port, which only exists when the client is started with `--automation PORT` and only answers on 127.0.0.1. Each suite has its own server on free ports: a real `ovdj-engine` (demo clips, fake audio; `target/release/ovdj-engine`, or `$OVDJ`), or for suite 13 the web screen's fake server (`node clients/ovcp-web/dev/fake.mjs --tcp`, a game from OVR with invented names), so a test never reaches a real server on this computer. The Stream Deck is a fake one in memory (`OVDJ_DECK_DEVICE=fake`). The suites:
 
 - `10_ovcp_terminal`: the OVCP connection and the hidden terminal.
+- `45_controllers`: the list of controllers: added once each, two of a kind, off, renamed, removed, carried over.
 - `31_controller`: a DJ controller: its controls are taught, play and set levels, and its lights follow the server.
 - `11_stream_deck`: the Stream Deck in the app: on and off, its keys from a real server, presses, the grid and the deck editor, a key with commands.
 - `12_ovcp_ingame`, `13_ovcp_game_sheet`: In-game, its pads, the Game sheet, the sound banners.

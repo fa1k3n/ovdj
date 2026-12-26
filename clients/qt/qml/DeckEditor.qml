@@ -7,12 +7,14 @@ import Ovdj.Core
 // "Shortcut" keys take the shortcuts in their order, group by group; "Commands" sends OVCP lines of one's own.
 Column {
     id: e
+    /// What drives the deck (StreamDeck).
+    property var dev
     spacing: 10
     property int picked: -1
-    readonly property var keys: StreamDeck.keys
-    readonly property int cols: StreamDeck.cols
-    readonly property int rows: StreamDeck.rows
-    readonly property var deck: StreamDeck.plugged
+    readonly property var keys: e.dev.keys
+    readonly property int cols: e.dev.cols
+    readonly property int rows: e.dev.rows
+    readonly property var deck: e.dev.plugged
     readonly property var key: keys[picked] || ({fn: "", name: "", icon: "", commands: ""})
     readonly property int side: Math.min(64, Math.floor((width - (cols - 1) * 6) / cols))
     /// Is the key on the deck plugged in? With none plugged in, all are.
@@ -22,7 +24,7 @@ Column {
     onRowsChanged: picked = -1
     onPickedChanged: own.fill()
 
-    function name(fn) { const f = StreamDeck.functions.find(x => x.fn === fn); return f ? f.name : fn }
+    function name(fn) { const f = e.dev.functions.find(x => x.fn === fn); return f ? f.name : fn }
     function says(k) { return k.fn === "" ? "" : k.fn === "commands" && k.name ? k.name : name(k.fn) }
 
     component Count: Row {
@@ -40,9 +42,9 @@ Column {
     }
     Flow {
         width: parent.width; spacing: 18
-        Count { label: qsTr("Columns"); named: "deck-cols"; value: e.cols; most: 8; onTo: (v) => StreamDeck.setSize(v, e.rows) }
-        Count { label: qsTr("Rows"); named: "deck-rows"; value: e.rows; most: 4; onTo: (v) => StreamDeck.setSize(e.cols, v) }
-        Btn { objectName: "deck-size-auto"; height: 32; text: qsTr("As the deck"); kind: StreamDeck.sized ? "" : "acc"; onClicked: StreamDeck.setSize(0, 0) }
+        Count { label: qsTr("Columns"); named: "deck-cols"; value: e.cols; most: 8; onTo: (v) => e.dev.setSize(v, e.rows) }
+        Count { label: qsTr("Rows"); named: "deck-rows"; value: e.rows; most: 4; onTo: (v) => e.dev.setSize(e.cols, v) }
+        Btn { objectName: "deck-size-auto"; height: 32; text: qsTr("As the deck"); kind: e.dev.sized ? "" : "acc"; onClicked: e.dev.setSize(0, 0) }
     }
     Txt { objectName: "deck-part"; visible: !e.all; width: parent.width; wrapMode: Text.WordWrap; elide: Text.ElideNone; px: 12; color: Rink.warn
           text: e.deck.cols ? qsTr("Your deck has %1 × %2 keys: it shows the ones that are not dimmed.").arg(e.deck.cols).arg(e.deck.rows) : "" }
@@ -96,7 +98,7 @@ Column {
                             // the editor goes with the key; none while they trade, so that nothing is written to the wrong one
                             e.picked = -1
                             const ed = e
-                            StreamDeck.swapKeys(from, to)
+                            e.dev.swapKeys(from, to)
                             ed.picked = to
                         }
                     }
@@ -112,16 +114,16 @@ Column {
         width: parent.width; spacing: 6
         visible: e.picked >= 0
         Repeater {
-            model: StreamDeck.functions
+            model: e.dev.functions
             Btn { required property var modelData
                   objectName: "deck-fn-" + (modelData.fn || "none"); height: 30; size: 12; text: modelData.name
                   kind: e.picked >= 0 && e.key.fn === modelData.fn ? "acc" : ""
-                  onClicked: { StreamDeck.setKey(e.picked, modelData.fn); own.fill() } } } }
+                  onClicked: { e.dev.setKey(e.picked, modelData.fn); own.fill() } } } }
 
     // a shortcut's key: what its press starts, the lane's own setting (#220)
     Rectangle {
         id: starts
-        readonly property string lane: (OvcpViews.lanes, StreamDeck.keys, e.picked >= 0 && e.key.fn === "pad" ? StreamDeck.laneOn(e.picked) : "")
+        readonly property string lane: (OvcpViews.lanes, e.dev.keys, e.picked >= 0 && e.key.fn === "pad" ? e.dev.laneOn(e.picked) : "")
         readonly property var of: OvcpViews.lanes.find(l => l.addr === lane) || null
         objectName: "deck-starts"
         visible: !!of
@@ -146,12 +148,12 @@ Column {
         property string icon: ""
         function fill() {
             // from where it is kept: the bindings here may still be the last key's
-            const k = StreamDeck.keys[e.picked] || { name: "", icon: "", commands: "" }
+            const k = e.dev.keys[e.picked] || { name: "", icon: "", commands: "" }
             filling = true
             ownName.text = k.name; own.icon = k.icon; lines.text = k.commands
             filling = false
         }
-        function keep() { if (!filling && visible) StreamDeck.setCommands(e.picked, ownName.text, own.icon, lines.text) }
+        function keep() { if (!filling && visible) e.dev.setCommands(e.picked, ownName.text, own.icon, lines.text) }
         Column {
             id: form
             x: 12; y: 12; width: parent.width - 24; spacing: 8
@@ -187,5 +189,5 @@ Column {
                   text: qsTr("One %1 command on each line. A press sends them all, from the top. If the server refuses one, the key shows its error for a moment; the answers are in the %1 terminal (Ctrl+Shift+T).").arg(Names.protocol) }
         }
     }
-    Btn { id: reset; objectName: "deck-reset"; height: 32; text: qsTr("Standard layout"); onClicked: { e.picked = -1; StreamDeck.resetLayout() } }
+    Btn { id: reset; objectName: "deck-reset"; height: 32; text: qsTr("Standard layout"); onClicked: { e.picked = -1; e.dev.resetLayout() } }
 }

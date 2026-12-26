@@ -1136,12 +1136,12 @@ You sit at the laptop with a Stream Deck beside you. Close every other program t
 Covers: SD-01, SD-02, SD-09, SD-11, SD-12
 Needs: a Stream Deck, the standard game.
 
-1. Without the deck, switch on **Stream Deck** in **Setup › Stream Deck**. → It says that no deck is found and what to check. The tab has a
-   dot. The app works as usual.
-2. Plug in the deck. You need no root password. → The keys light up within some seconds. Setup says which deck it is. The bottom line
-   says **Deck** with a green dot.
-3. Pull it out and put it back. → It works again by itself.
-4. Switch off **Stream Deck**. → The keys go dark. Switch it on.
+1. Without the deck, open **Setup › Controllers**. If a deck is in the list from before, **Remove** it: it asks once more. The app works as
+   usual.
+2. Plug in the deck. You need no root password. → It is shown under **Add a controller** within some seconds, by its name and serial number.
+   Press **Add**. → The keys light up. The bottom line says **Deck** with a green dot.
+3. Pull it out. → "Not plugged in", what to check, and a dot on the tab. Put it back. → It works again by itself.
+4. Switch it off in the list. → The keys go dark. Switch it on.
 5. Stop the box. → The keys turn gray and do nothing. Start the box. → They are back.
 6. Quit OV DJ Desktop. → The keys go dark. Start it again. → They are back without a click.
 
@@ -1166,7 +1166,7 @@ Needs: B1. An XL shows all keys. A smaller deck shows fewer.
 Covers: SD-20
 Needs: B1. The microphone is off in **Setup › Sound**.
 
-1. In **Setup › Stream Deck**, choose Announce key **While held**. Play music and hold the key. → The music is low while you hold it, and comes
+1. In **Setup › Controllers**, press the deck in the list and choose Announce key **While held**. Play music and hold the key. → The music is low while you hold it, and comes
    back when you let go.
 2. Hold it and pull out the deck. → The music comes back.
 3. Choose **On and off**. → One press lowers the music, the next brings it back.
@@ -1185,7 +1185,7 @@ Needs: B1.
 Covers: SD-24, SD-26
 Needs: B1.
 
-1. In **Setup › Stream Deck**, click an empty key in the last row and choose **Pause**. → The key on the deck changes at once.
+1. In **Setup › Controllers**, press the deck in the list. Click an empty key in the last row and choose **Pause**. → The key on the deck changes at once.
 2. Drag one key onto another. → They change places, on the deck too.
 3. Read the list of what a key can do. → No score, no clock, no period and no new game.
 4. Press **−** beside **Columns** twice. → The last two columns on the deck go dark.
@@ -1220,7 +1220,7 @@ Needs: B1 and the headphones of A30.
 ### B8. Bitfocus Companion **[HW]**
 
 Covers: SD-16
-Needs: Companion on the box's computer. Switch **Stream Deck** off in OV DJ Desktop first. Skip this test if you do not use Companion.
+Needs: Companion on the box's computer. Switch the Stream Deck off in **Setup › Controllers** in OV DJ Desktop first. Skip this test if you do not use Companion.
 
 1. Add the connection **Generic: TCP/UDP**: `127.0.0.1`, port `5270`, TCP.
 2. Add a trigger that sends `PING` every 5 seconds.
@@ -1232,7 +1232,7 @@ Needs: Companion on the box's computer. Switch **Stream Deck** off in OV DJ Desk
 Covers: SD-29, SD-30
 Needs: B1 and the songs of A38. On another deck than the XL, first give a key **Hand over** (B5).
 
-1. Press **Standard layout** in **Setup › Stream Deck**. → The XL has **Hand over** in the second row, beside **Stop now**. It is gray.
+1. Press **Standard layout** at the deck in **Setup › Controllers**. → The XL has **Hand over** in the second row, beside **Stop now**. It is gray.
 2. In the editor, click the first key. → Under the keys stands **Home goal**, with what it goes over to and what a press also
    starts.
 3. Choose **Break music** under **Goes over to**. → In **Set list**, **Edit lane…** at Home goal has the same.
@@ -1246,8 +1246,8 @@ Needs: B1 and the songs of A38. On another deck than the XL, first give a key **
 Covers: SD-31
 Needs: B1.
 
-1. In **Setup › Stream Deck**, drag **Stop music** onto **Pause**. → **Sessions** says "Changed since".
-2. Save it there as the game type `UAT keys`. Then press **Standard layout** in **Setup › Stream Deck**. → The deck has its first layout.
+1. At the deck in **Setup › Controllers**, drag **Stop music** onto **Pause**. → **Sessions** says "Changed since".
+2. Save it there as the game type `UAT keys`. Then press **Standard layout** at the deck in **Setup › Controllers**. → The deck has its first layout.
 3. In **Sessions**, press **Start from it** at **UAT keys**. → It says "The Stream Deck's keys change too." Press **Start from UAT keys**. → The
    two keys have traded places again.
 4. Start from **Hockey**, which has no keys of its own. → The keys stay as they are.
@@ -1260,8 +1260,8 @@ Needs: a DJ controller with a USB cable, the standard game with songs on **Home 
 step 6. No other DJ program runs. Nobody has tried a real controller yet, so write down its make and model, and what does not work. If you
 can, do steps 1 to 5 on Windows too.
 
-1. Without the controller, switch on **Use a DJ controller on this computer** in **Setup › Controller**. → "No controller found", and what
-   to check. Plug it in. → Its name, "is connected", within some seconds.
+1. Plug it in and open **Setup › Controllers**. → It is shown by its name under **Add a controller** within some seconds. Press **Add**. →
+   "Connected", and its settings are open.
 2. Under **What the decks play**, choose **Break music** for deck A and **Home goal** for deck B.
 3. Press **Set** at **Play and stop** under Deck A, and then the play button on the controller. → The row names the button. Nothing plays. Do
    the same for deck B. Press **Set** at another row and then **Esc**. → That row is as before.
@@ -1279,9 +1279,9 @@ can, do steps 1 to 5 on Windows too.
     button. → The song is on Break music.
 11. Press **Save the layout…**. Take one control away with **×**, press **Load a layout…** and take the file. → It is back. Restart the app. →
     The controls are still set.
-12. Pull out the cable while music plays. → The music goes on, and Setup says that no controller is found. Put it back. → It works again, and
+12. Pull out the cable while music plays. → The music goes on, and Setup says "Not plugged in". Put it back. → It works again, and
     the lights are right.
-13. Switch the controller off in Setup. → Its buttons do nothing.
+13. Switch the controller off in the list. → Its lights go out, and its buttons do nothing.
 
 ### B12. A Contour ShuttlePRO v2 **[HW]**
 
@@ -1289,8 +1289,8 @@ Covers: DC-134, DC-135, DC-136
 Needs: a Contour ShuttlePRO v2, the standard game with songs on **Break music**, and the headphones of A30. No other program that uses
 the ShuttlePRO runs. Nobody has tried a real one yet, so write down what does not work. "The wheel" is the inner one, "the ring" the outer one.
 
-1. Without it, switch on **Use a ShuttlePRO on this computer** in **Setup › ShuttlePRO**. → "No ShuttlePRO found", and the tab has a dot. Plug
-   it in. You need no root password. → "The ShuttlePRO is connected" within some seconds, and the dot is gone.
+1. Plug it in. You need no root password. Open **Setup › Controllers**. → It is shown under **Add a controller** within some seconds. Press
+   **Add**. → "Connected", and its settings are open.
 2. Turn the wheel, turn the ring and press all 15 buttons, one by one. → Setup says "Wheel: forwards" when you turn it clockwise, "Ring: 7" at
    the end, and the right number of each button. Nothing on the screen scrolls or is clicked by itself.
 3. Open **Media** and choose a song. Turn the wheel slowly, then fast, both ways. → The line follows, and you hear each place in the
@@ -1307,7 +1307,7 @@ the ShuttlePRO runs. Nobody has tried a real one yet, so write down what does no
 10. Hold button 1. → The music is low for as long as you hold it. Press 13. → The music stops.
 11. In Setup press **Set** at **Stop music**, then button 9. Press **+ Home goal** under **Add a shortcut**, then button 7. Press 7, then 9. →
     Home goal plays, and stops. Restart the app. → They are still set. Press **The buttons as from the start**.
-12. Pull it out while you hold the ring turned. → The song stops winding, and Setup says that none is found. Put it back. → It works again.
+12. Pull it out while you hold the ring turned. → The song stops winding, and Setup says "Not plugged in". Put it back. → It works again.
 13. If you have a Stream Deck, use both at once, and plug one in and out. → The other works on.
 
 ### B13. The deck's greeting **[HW]**
@@ -1315,7 +1315,7 @@ the ShuttlePRO runs. Nobody has tried a real one yet, so write down what does no
 Covers: SD-32
 Needs: B1.
 
-1. In **Setup › Stream Deck**, see that **Greet when connected** is on. Pull the deck out, count to ten and plug it in. → A puck, a skate and a
+1. At the deck in **Setup › Controllers**, see that **Greet when connected** is on. Pull the deck out, count to ten and plug it in. → A puck, a skate and a
    bandy ball come in over the keys, meet in the middle and become a record. It turns once, and the keys turn into the shortcuts from the
    left. It is calm, smooth and does not flash, and the old keys are not seen first.
 2. Do it again, and press **Stop music** while the record turns. → All the keys are there at once.
@@ -1329,7 +1329,7 @@ Needs: B1.
 Covers: SD-33
 Needs: B1, A52, and a row on the deck that nothing uses, such as the bottom one.
 
-1. In **Setup › Stream Deck**, at **Level meter**, choose the free row. → The rows in use cannot be chosen.
+1. At the deck in **Setup › Controllers**, at **Level meter**, choose the free row. → The rows in use cannot be chosen.
 2. Press a goal on the deck. → Its key gives one ring, then its edge moves on the beat. The meter goes from green towards red with the music.
 3. Press other keys while it moves, fast. → Every press works at once.
 4. Press **Stop music**. → The meter falls softly and is dark.
@@ -1341,10 +1341,26 @@ Needs: B1, A52, and a row on the deck that nothing uses, such as the bottom one.
 Covers: SD-34
 Needs: B1.
 
-1. In **Setup › Stream Deck**, choose **Alerts** for an empty key. → The key has a bell, "Alerts" and "None now", and is gray.
+1. At the deck in **Setup › Controllers**, choose **Alerts** for an empty key. → The key has a bell, "Alerts" and "None now", and is gray.
 2. In **Automation & Alerts**, add **An alert of your own** with a time 2 minutes from now that comes 2 minutes before. → The key shows your words and the
    time left, and flashes calmly.
 3. Press the key. → It is gray again, and the banner in **In-game** is gone too. Remove the automation.
+
+### B16. Several controllers **[HW]**
+
+Covers: DC-154, DC-155, DC-156, SD-35
+Needs: a Stream Deck and at least one more controller: another deck, a ShuttlePRO or a DJ controller. Two of the same kind are the best test.
+
+1. Start the new version for the first time, where a Stream Deck was switched on in the version before. → The deck is in the list in
+   **Setup › Controllers**, switched on, with its keys, look and brightness as they were.
+2. Press **+ Add a controller**. → What is plugged in and not in the list is there, and the deck is not. Add the other one.
+3. Press it in the list and give it a name, such as `Deck by the door`. → The list says that name.
+4. With two decks: change a key and the look on one. → The other one is as it was. Press a shortcut on each. → Both work.
+5. With two ShuttlePROs: wind the song in **Media** with one and then with the other. → Both work.
+6. Pull one out, and put it into another USB port. → It is the same one, with its name and its settings, and the list says "Connected" again.
+7. Switch one off. → Its lights and keys go dark and it does nothing. The other works on. Restart the app. → It is still off. Switch it on.
+8. Press **Remove** at one, and wait. → "Click again", and after 4 s **Remove** again: nothing is removed. Press it twice. → It is gone from the list, and
+   is offered under **Add a controller**.
 
 ---
 
@@ -2119,6 +2135,7 @@ Write **OK**, **Fail** or **Skipped**, and a few words.
 | B13 | The deck's greeting | laptop, Stream Deck [HW] | |
 | B14 | The deck moves with the music | laptop, Stream Deck [HW] | |
 | B15 | The Alerts key | laptop, Stream Deck [HW] | |
+| B16 | Several controllers | laptop, two or more controllers [HW] | |
 | C1 | Open it and pair | laptop, phone or tablet [HW] | |
 | C2 | A screen that can only look | laptop, phone or tablet [HW] | |
 | C3 | Play a game from the screen | laptop, phone or tablet [HW] | |

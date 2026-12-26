@@ -36,8 +36,12 @@ class Desk:
     def start(self):
         h = self.e.dir / "home"
         (h / "sticks/Stick").mkdir(parents=True, exist_ok=True)
+        ini = h / "config/ovdj-desktop/desktop.ini"
+        if not ini.exists():  # one of each kind from the start, in Setup › Controllers (#435)
+            ini.parent.mkdir(parents=True, exist_ok=True)
+            ini.write_text("[General]\ndeck=true\ncontroller=true\nshuttle=true\n")
         env = dict(os.environ, QT_QPA_PLATFORM="offscreen", QT_QUICK_BACKEND="software", QT_FORCE_STDERR_LOGGING="1", HOME=str(h), XDG_CONFIG_HOME=f"{h}/config", LANG="C.UTF-8",
-                   OVDJ_PRESETS=f"{h}/presets", OVDJ_STICKS=f"{h}/sticks", OVDJ_DECK_DEVICE="fake", OVDJ_MIDI_DEVICE="fake", OVDJ_SOUND="null", BROWSER="true", PATH="/nonexistent")
+                   OVDJ_PRESETS=f"{h}/presets", OVDJ_STICKS=f"{h}/sticks", OVDJ_DECK_DEVICE="fake", OVDJ_MIDI_DEVICE="fake", OVDJ_SHUTTLE_DEVICE="fake", OVDJ_SOUND="null", BROWSER="true", PATH="/nonexistent")
         for k in ("DISPLAY", "WAYLAND_DISPLAY", "DBUS_SESSION_BUS_ADDRESS"):
             env.pop(k, None)
         self.port = free_port()
