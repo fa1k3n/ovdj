@@ -187,11 +187,8 @@ Found by reading the code and in the acceptance test.
 
 | What | Section | Issue |
 |---|---|---|
-| Pause, Stop music and Stop now are only on In-game, apart from each other, and there is no bar | 1 | #419 |
-| "Who scored?" takes the presses meant for Stop now and Announce | 5 | #422 |
-| The right-click menus cannot be opened by touch | 7 | #422 |
-| Switches 18 px high, buttons of 26 px | 2 | #422 |
-| Tab does not reach switches and In-game's buttons | 7 | #422 |
+| A lane's five switches under its name are 26 × 23 px to press; a low lane has no room for more | 2 | #422 |
+| Songs, lanes and what is drawn on a wave are moved by the mouse or a finger only | 7 | #422 |
 
 ## 9. For a mockup or a UI pull request
 

@@ -106,8 +106,17 @@ Window {
         anchors.fill: parent; z: 100
         visible: win.view === "in-game" || win.leaving
         enabled: win.view === "in-game"
-        sourceComponent: Component { OvcpInGame { here: win.view === "in-game"; onGo: (v) => win.go(v) } }
+        sourceComponent: Component { OvcpInGame { barRoom: nowBar.room; here: win.view === "in-game"; onGo: (v) => win.go(v) } }
         onLoaded: item.forceActiveFocus()
+    }
+
+    // what had the keys is gone, as a button that was pressed by Return: F1–F8, Space and Esc work on
+    onActiveFocusItemChanged: if (active && (!activeFocusItem || activeFocusItem === contentItem)) Qt.callLater(keysBack)
+    function keysBack() {
+        if (!active || activeFocusItem && activeFocusItem !== contentItem) return
+        if (whoScored.visible) whoScored.forceActiveFocus()
+        else if (view === "in-game" && ovcpScreen.item) ovcpScreen.item.forceActiveFocus()
+        else root.forceActiveFocus()
     }
 
     // a goal shortcut asks who scored (#402), whatever page is shown; the keys are its own as long
@@ -122,14 +131,22 @@ Window {
     }
 
     // in In-game under a banner of its own if there is one, else in that place, clear of the shortcuts; elsewhere at the bottom
-    LocalPlayBar { z: 102; anchors.horizontalCenter: parent.horizontalCenter
-                   y: win.view !== "in-game" ? parent.height - height - 46 : !OvcpGame.up || OvcpGame.sound.banner ? 144 : 76 }
+    LocalPlayBar { z: 103; anchors.horizontalCenter: parent.horizontalCenter
+                   y: win.view !== "in-game" ? parent.height - height - 46 - nowBar.room : !OvcpGame.up || OvcpGame.sound.banner ? 144 : 76 }
+
+    // what is heard, and what stops it, on every page (#419): above the strip at the bottom, or at the very bottom under an open Game sheet
+    NowBar {
+        id: nowBar
+        z: 101; x: 92; width: parent.width - x
+        readonly property bool sheet: win.view === "in-game" && !!OvcpGame.sheet.show && OvcpGame.sheet.mode !== "collapsed"
+        y: parent.height - height - (sheet ? 0 : 32)
+    }
 
     // while the headphones button is on (#215): over every view, and it takes no press
     Rectangle {
         objectName: "listening-tint"
         visible: OvcpGame.listening
-        anchors.fill: parent; z: 101
+        anchors.fill: parent; z: 102
         color: Qt.alpha(OvcpLook.pfl, .13); border.width: 6; border.color: OvcpLook.pfl
     }
 
@@ -176,7 +193,8 @@ Window {
             id: main
             x: 92 + 20; y: 70 + 16
             width: parent.width - x - 20
-            height: foot.y - y - 14
+            // the Mixer keeps the bar's room free always: a fader must not move under the hand when a song starts or ends (#419)
+            height: foot.y - y - 14 - (win.view === "mixer" ? nowBar.height : nowBar.room)
             Rectangle {
                 id: offline
                 objectName: "offline-banner"
@@ -188,7 +206,7 @@ Window {
                 Txt { objectName: "offline-text"; anchors.centerIn: parent; color: Rink.strong; px: 14
                       text: offline.stranger ? qsTr("The server at %1 does not know this computer yet: pair it in Setup › Server").arg(Ovcp.address)
                                              : qsTr("Connecting to the server at %1 …").arg(Ovcp.address) }
-                MouseArea { anchors.fill: parent; enabled: offline.stranger; cursorShape: Qt.PointingHandCursor; onClicked: { AppSettings.setupTab = "server"; win.go("settings") } }
+                Hit { enabled: offline.stranger; onClicked: { AppSettings.setupTab = "server"; win.go("settings") } }
             }
             // No sound comes out, though the server runs: every screen must show it (#1).
             Rectangle {
@@ -258,13 +276,13 @@ Window {
                       // in the words and the colour of the Sessions page (#346)
                       color: win.dirty ? Rink.warn : Rink.mute
                       text: qsTr("Session %1").arg(win.sessionName || qsTr("not saved")) + (win.dirty && win.sessionName ? qsTr(" · unsaved changes") : "")
-                      MouseArea { anchors.fill: parent; cursorShape: Qt.PointingHandCursor; onClicked: win.go("sessions") } }
+                      Hit { onClicked: win.go("sessions") } }
                 Txt { objectName: "footer-server"; anchors.verticalCenter: parent.verticalCenter; u: true; px: 12; color: win.up ? Rink.mute : Rink.warn
                       text: win.up ? qsTr("Server %1").arg(Ovcp.address) + (OvcpGame.reading ? " · " + OvcpGame.reading : "") : qsTr("Connecting to the server…") }
                 // the venue planned for, and how old its list is (#178)
                 Txt { objectName: "footer-venue"; visible: !!Venues.planned.venue; anchors.verticalCenter: parent.verticalCenter; u: true; px: 12; color: Venues.planned.old ? Rink.warn : Rink.mute
                       text: Venues.planned.venue ? qsTr("Planning for %1 · songs %2").arg(Venues.planned.venue).arg(Venues.planned.age) : ""
-                      MouseArea { anchors.fill: parent; cursorShape: Qt.PointingHandCursor; onClicked: { AppSettings.setupTab = "venues"; win.go("settings") } } }
+                      Hit { onClicked: { AppSettings.setupTab = "venues"; win.go("settings") } } }
                 // Spotify's status, from every controller (SP-05)
                 Row { spacing: 6; anchors.verticalCenter: parent.verticalCenter
                     readonly property string st: OvcpViews.spotify.state || ""

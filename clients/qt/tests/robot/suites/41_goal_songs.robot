@@ -75,6 +75,33 @@ The Number Can Be Typed
     Click    ovcp-stop
     Sleep    1s
 
+What Is Live Works Under The Question
+    [Documentation]    #422: Stop now, Stop music, Announce and the shortcuts are neither covered nor dead while it is asked who scored.
+    ...                The stops are in the bar, which is there while something is heard (#419).
+    [Tags]    DC-138    DC-164
+    OVCP Send    PLAY 1-20
+    Should Be Visible    now-bar
+    Click    ovcp-pad-1-60
+    Should Be Visible    who-scored
+    FOR    ${name}    IN    ovcp-announce    ovcp-stop    ovcp-stopnow
+        Should Not Overlap    who-card    ${name}
+    END
+    Take Screenshot    who-scored-beside
+    Click    ovcp-announce
+    Item Property Should Be    ovcp-announce    on    true
+    Click    ovcp-announce
+    # it still asks
+    Should Be Visible    who-scored    timeout=0.1s
+    Click    ovcp-stopnow
+    Should Not Be Visible    who-scored    timeout=0.3s
+    Sleep    1.5s
+    Text Should Be    ovcp-np-title    Nothing playing
+    # beside it, on nothing: only closed
+    Click    ovcp-pad-1-60
+    Should Be Visible    who-scored
+    Click    ovcp-nav-in-game
+    Should Not Be Visible    who-scored
+
 With Nobody Chosen It Is The Team's
     [Tags]    DC-138
     Press Key    F1
