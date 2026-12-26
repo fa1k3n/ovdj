@@ -859,6 +859,7 @@ function main() {
 
   function applyState(st) {
     if ('network' in st) S.network = st.network;
+    if ('sport' in st || 'points' in st) S.sport = st.sport || '';   // the whole state: without a sport, there is none (#441)
     if (st.channels) {
       S.stated = true;
       S.channels = st.channels;
@@ -942,6 +943,7 @@ function main() {
       case 'MATCHINFO': applyMatch(b, false); if (local.edit && !editing) local.edit = scoreDraft(); render(); return;
       case 'NETWORK': S.network = { wifi: b.wifi, own: b.own, venue: b.venue, address: b.address, error: b.error }; if (b.error) toast(sentence(b.error)); render(); return;
       case 'MATCHFORMATS': S.match.formats = b.formats; render(); return;
+      case 'GAMETYPE': S.sport = b.sport || ''; render(); return;
       case 'SESSION': S.session = { name: b.name, modified: b.modified }; return;
       case 'STATE': S.duck = {}; applyState(b); render(); return;   // after a new game or a session loaded
       // Another game is followed: drop the old one, take the new one's whole state.
@@ -1171,6 +1173,7 @@ function main() {
 
   function draw() {
     document.body.classList.toggle('light', local.skin === 'light');
+    document.body.dataset.sport = S.sport || '';
     // not found for a while: say what to look at, and look again on a press (#148)
     const since = mmss(gone ? Date.now() - gone : 0);
     const away = !S.up && !pairing && lost > 0 && (moving !== null || Date.now() - lost > AWAY_MS);

@@ -26,11 +26,18 @@ body{padding:env(safe-area-inset-top) env(safe-area-inset-right) env(safe-area-i
 input,textarea{-webkit-user-select:text;user-select:text}
 body{min-width:320px;min-height:0;color:var(--text);font:500 15px Barlow,"Noto Sans","DejaVu Sans",sans-serif;overflow:hidden;
   display:grid;grid-template-rows:70px minmax(0,1fr);grid-template-columns:92px minmax(0,1fr);
-  /* the blurred arena (bg-arena.jpg, see CREDITS.md) under a dark teal tint */
-  background:linear-gradient(180deg,rgba(9,24,30,.58),rgba(8,20,25,.72)),url(bg-arena.jpg) center 30%/cover no-repeat fixed,#0b1a20}
+  /* the sport's arena, blurred (bg/, see CREDITS.md), under a dark teal tint; plain without a sport (#441) */
+  background:linear-gradient(180deg,rgba(9,24,30,.58),rgba(8,20,25,.72)),var(--arena,none) center 30%/cover no-repeat fixed,#0b1a20}
+body[data-sport="hockey"]{--arena:url(bg/hockey.jpg)}
+body[data-sport="bandy"]{--arena:url(bg/bandy.jpg)}
+body[data-sport="skating"]{--arena:url(bg/skating.jpg)}
+body[data-sport="wrestling"]{--arena:url(bg/wrestling.jpg)}
+body[data-sport="handball"]{--arena:url(bg/handball.jpg)}
+body[data-sport="basketball"]{--arena:url(bg/basketball.jpg)}
+body[data-sport="hall"]{--arena:url(bg/hall.jpg)}
 /* Solarized light: a faint grayscale hint of the arena, ~10 % */
 body.light{background:#eee8d5}
-body.light::before{content:"";position:fixed;inset:0;z-index:-1;background:url(bg-arena.jpg) center 30%/cover;filter:grayscale(1) contrast(.7);opacity:.10}
+body.light::before{content:"";position:fixed;inset:0;z-index:-1;background:var(--arena,none) center 30%/cover;filter:grayscale(1) contrast(.7);opacity:.10}
 button{font:inherit;color:inherit;background:none;border:0;cursor:pointer;text-align:inherit;position:relative}
 button:focus-visible{outline:3px solid var(--acc);outline-offset:2px}
 svg{display:block}
@@ -92,7 +99,7 @@ body.offline .stage,body.offline .score{opacity:.35;pointer-events:none;filter:g
 .menu .langs select{width:100%;min-height:44px;font-size:16px;background:var(--panel);color:var(--text);border:1px solid var(--line);border-radius:8px;padding:6px 8px}
 .menu button{padding:10px 12px;border-radius:8px;color:var(--text);font-size:14px}.menu button:hover{background:var(--panel2)}
 .pinout{padding:6px 12px 10px;color:var(--mute);font-size:13px;white-space:normal}.pinout b{display:block;color:var(--acc);font-size:30px;letter-spacing:.12em;font-variant-numeric:tabular-nums}
-.pairview{position:fixed;inset:0;z-index:40;display:grid;place-items:center;background:linear-gradient(180deg,rgba(9,24,30,.7),rgba(8,20,25,.85)),url(bg-arena.jpg) center 30%/cover,#0b1a20}
+.pairview{position:fixed;inset:0;z-index:40;display:grid;place-items:center;background:linear-gradient(180deg,rgba(9,24,30,.7),rgba(8,20,25,.85)),var(--arena,none) center 30%/cover,#0b1a20}
 .paircard{width:440px;padding:30px 34px;display:flex;flex-direction:column;gap:14px;background:var(--bg)}
 .paircard .plogo{width:56px;height:56px}
 .paircard h1{font-size:26px}

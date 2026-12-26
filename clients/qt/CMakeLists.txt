@@ -139,7 +139,8 @@ qt_add_qml_module(ovdj-desktop
         qml/SongList.qml qml/SongFilter.qml qml/RangeSlide.qml qml/SourceMark.qml qml/VenueSong.qml qml/OvcpEar.qml)
 qt_add_resources(ovdj-desktop "assets" PREFIX "/" BASE ../.. FILES ../../assets/ovdj-64.png ../../assets/ovdj-256.png)
 # The OVCP In-game screen's font (Barlow, SIL OFL) and the arena picture: the web screen's (clients/ovcp-web, CREDITS.md)
-qt_add_resources(ovdj-desktop "ovcplook" PREFIX "/ovcp" BASE ../ovcp-web FILES ../ovcp-web/bg-arena.jpg
+qt_add_resources(ovdj-desktop "ovcplook" PREFIX "/ovcp" BASE ../ovcp-web FILES ../ovcp-web/bg/hockey.jpg ../ovcp-web/bg/bandy.jpg ../ovcp-web/bg/skating.jpg
+    ../ovcp-web/bg/wrestling.jpg ../ovcp-web/bg/handball.jpg ../ovcp-web/bg/basketball.jpg ../ovcp-web/bg/hall.jpg
     ../ovcp-web/fonts/Barlow-Regular.ttf ../ovcp-web/fonts/Barlow-Medium.ttf ../ovcp-web/fonts/Barlow-SemiBold.ttf ../ovcp-web/fonts/Barlow-Bold.ttf)
 
 install(TARGETS ovdj-desktop RUNTIME DESTINATION bin)

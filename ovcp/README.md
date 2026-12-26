@@ -1016,6 +1016,12 @@ with a start point (`seek`, ms) when not 0. `then` and `with` (#220) may only na
 | `GAMETYPE CHECK {json}` | `201` and what loading would do, changing nothing: `{"name","description","added":[{"lane","name"}],"replaced":[{"lane","name","was"}],"removed":[{"lane","name"}],"missing":[{"lane","clip"}],"playing":["1-20"]}`. Refused as LOAD is for a bad file or a lacking channel |
 | `GAMETYPE LOAD {json}` | `201` and `{"name","lanes":7,"missing":[{"lane","clip"}]}`: every lane is replaced by the file's, all or nothing, and every screen gets the whole state (`101 STATE`), as after `SESSION LOAD` |
 | `GAMETYPE GET ["name"]` | `201` and the lanes as they are as a game type file (named after the session without a name), to save |
+| `GAMETYPE SPORT word\|NONE` | (#441) `201` and `{"sport":"handball"}`: the sport of the game as it is, for the picture behind a screen's game page. The screens get `101 GAMETYPE` with the same |
+
+`"sport"` in the file (`"hockey"`) is the same: loading the file sets it, or takes it away when the file has none, and it is in the state
+(`"sport"`) and in a saved session. It is a word of small letters. The screens have pictures for `hockey`, `bandy`, `skating`,
+`handball`, `basketball`, `wrestling` and `hall` (any other in a hall), and a plain background for the rest. A server from before
+#441 refuses a file with it.
 
 **A plan made at home (#179).** While a venue is planned for (`VENUE`), `GAMETYPE GET` also writes `"venue"`, its name, and
 `"songs"`, what each song of the lanes is and what the DJ set for it:
