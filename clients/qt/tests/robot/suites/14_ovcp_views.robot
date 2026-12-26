@@ -1219,7 +1219,9 @@ The Chosen Part Is Dragged Onto A Lane
     Type Into    media-out    47.5
     Press Key    Return    item=media-out
     OVCP Log Should Contain    → POINTS goals/rock-the-rink OUT 47500
-    # a drag from outside the part moves the line, and chooses nothing
+    # a drag from outside the part moves the line, and chooses nothing; the part is there once the server has said so
+    Text Should Be    start-value    In 0:23.5
+    Text Should Be    end-value    Out 0:47.5
     Drag Along    track-line    .9    .7
     Text Should Contain    media-time    1:0
     Text Should Be    start-value    In 0:23.5
