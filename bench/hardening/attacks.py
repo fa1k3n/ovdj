@@ -1000,6 +1000,51 @@ esac
 
 
 @attack
+def kit_first_start():
+    """The kit's first start with a text file from any computer: it always gets a network that NetworkManager takes, says what it did not understand, and wipes the admin's password."""
+    if not shutil.which("nmcli"):
+        print("    not run: no nmcli here to read the kit's files", flush=True)
+        return
+    kit, bad = pathlib.Path(__file__).resolve().parents[2] / "packaging/kit", []
+    src = (kit / "ovdj-kit").read_text()
+    # its setup without the user, the songs and the server: as far as the network
+    i, j = src.index("    id -u $WHO >/dev/null 2>&1 ||"), src.index("    # last: whoever does this over Wi-Fi")
+    text = "country = SE\r\nname = Båset\r\npassword = hejhej123\r\nadmin = lösenord99\r\n"
+    plain = "country = SE\nname = Arena\npassword = hejhej123\nadmin = hemligt99\n"
+    files = {"UTF-8": (text.encode(), "Båset"), "UTF-8 with a mark": (text.encode("utf-8-sig"), "Båset"), "ANSI": (text.encode("cp1252"), "Båset"), "UTF-16": (text.encode("utf-16"), "Båset"),
+             "ANSI, only the password": (text.replace("å", "a").encode("cp1252"), "Baset"), "capitals": (plain.title().replace("Hejhej", "hejhej").encode(), "Arena"), "no last end of line": (plain.strip().encode(), "Arena"),
+             "a country's name": (plain.replace("SE", "Sverige").encode(), "Arena"), "a short password": (plain.replace("hejhej123", "hej").encode(), "Arena"), "a long name": (plain.replace("Arena", "å" * 17).encode(), None),
+             "garbage": (random.Random(3).randbytes(4000), None), "empty": (b"", None)}
+    for what, (data, name) in files.items():
+        w = RUNS / "a-first"
+        shutil.rmtree(w, ignore_errors=True)
+        for x in ("bin", "card", "root/run"):
+            (w / x).mkdir(parents=True)
+        own = w / "root/etc/NetworkManager/system-connections/ovdj-own.nmconnection"
+        (w / "kit").write_text(src[:i] + src[j:])
+        real = f'{shutil.which("nmcli")} --offline connection modify connection.autoconnect yes < "{own}"'  # reads a file, and asks and changes nothing
+        (w / "bin/nmcli").write_text(f'#!/bin/sh\ncase "$*" in\n*"TYPE device") echo wifi ;;\n"connection load "* | *"up OV DJ kit") {real} >/dev/null 2>&1 ;;\nesac\n')
+        for x in ("useradd", "chpasswd", "systemctl", "sync", "iw", "id"):
+            (w / "bin" / x).write_text('#!/bin/sh\n[ "$1" != -u ] || echo 0\n')
+        for x in [w / "kit", *(w / "bin").iterdir()]:
+            x.chmod(0o755)
+        (w / "card/ovdj-kit.txt").write_bytes(data)
+        env = os.environ | {"OVDJ_CARD": str(w / "card"), "OVDJ_READY": str(w / "ready"), "OVDJ_KIT": str(w / "kit"), "OVDJ_KIT_ROOT": str(w / "root"), "PATH": f"{w}/bin:{os.environ['PATH']}", "LC_ALL": "C.UTF-8"}
+        r = subprocess.run([kit / "image/files/usr/libexec/ovdj/ovdj-kit-first-start"], env=env, capture_output=True, timeout=120)
+        label, problem = w / "card/ovdj-label.txt", w / "card/ovdj-kit-problem.txt"
+        if r.returncode or not (w / "ready").exists() or not label.exists():
+            bad.append(f"{what}: the kit is not set up (code {r.returncode}), and the card says {problem.read_bytes() if problem.exists() else 'nothing'}")
+        elif name and name.encode() not in label.read_bytes() and not problem.exists():
+            bad.append(f"{what}: the network is not {name}, and nothing says why: {label.read_bytes()[:40]}")
+        left = (w / "card/ovdj-kit.txt").read_bytes().replace(b"\0", b"")
+        if b"senord99" in left or b"emligt99" in left:
+            bad.append(f"{what}: the admin's password is still on the card: {left[-24:]}")
+        shutil.rmtree(w, ignore_errors=True)
+    if bad:
+        raise Broken("first start", f"{len(bad)}:\n" + "\n".join(bad))
+
+
+@attack
 def mcp():
     """MCP: what is no request, tools with anything in them, and nothing that plays."""
     from engine import free_port
