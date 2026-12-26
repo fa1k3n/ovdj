@@ -6,7 +6,7 @@ from collections import Counter
 from engine import Broken
 
 LOOK = ("color", "icon", "shuffle", "hold", "shape", "then", "with")
-CLOCK_LOSES = True  # #469, not mended yet: started again while it goes, the clock by hand begins its second again and tells nobody
+CLOCK_AHEAD = True  # #489, not mended yet: set to the second it shows, the clock by hand begins it again and tells nobody
 LATE = 0.6  # s: how far a position may be off, as events are timed when they are read here
 
 
@@ -266,8 +266,6 @@ class Screen:
                     if abs(show - l["position"]) > (LATE + self.gaps.get(a, 0)) * 1000:
                         raise Broken("screen: position", f"{a} {l['clip']} is at {l['position']} ms, and a screen shows {show:.0f}")
         for k in ("points", "gains", "levels", "master", "session", "sponsors"):
-            if k == "session" and CLOCK_LOSES and real["match"].get("running"):
-                continue  # #477: the clock that goes is a change, and is told up to a tick later
             if (self.state.get(k) or {}) != (real.get(k) or {}):
                 raise Broken(f"screen: {k}", differ(self.state.get(k), real.get(k), k))
         for c, ch in real["channels"].items():
@@ -281,7 +279,7 @@ class Screen:
             raise Broken("screen: match running", f"a screen has {mine.get('running')}, the engine {is_.get('running')}")
         if runs:  # it counts on from the last it was told
             shows, at = seconds(mine["clock"]) + now - self.clock, seconds(is_["clock"])
-            if not CLOCK_LOSES and abs(shows - at) > 1.6 + getattr(self.c, "gap", 0):
+            if (at - shows if CLOCK_AHEAD else abs(shows - at)) > 1.6 + getattr(self.c, "gap", 0):
                 raise Broken("screen: match clock runs", f"a screen shows {shows:.0f} s, the engine is at {is_['clock']}: {json.dumps({k: is_.get(k) for k in ('period', 'left', 'format')})}")
         for k in ("score", "period", "home", "away", "format", "final") + (() if runs else ("clock", "left")):
             if self.state["match"].get(k) != real["match"].get(k):

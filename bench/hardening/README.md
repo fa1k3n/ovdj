@@ -37,8 +37,8 @@ start it without cargo, or everything here waits for it: `GAMES=6000 SEED=700000
 
 | | Left out |
 |---|---|
-| #469 the clock by hand loses up to a second at every stop | `CLOCK_LOSES` in `screen.py`: how far the clock has come is not compared while it goes |
-| #477 a session just saved has changes while the clock by hand goes | `compare` in `screen.py`: "unsaved changes" is not compared while it goes |
+| #489 the clock by hand set to the second it shows begins it again, and tells nobody | `CLOCK_AHEAD` in `screen.py`: a screen may be ahead of the engine's clock, not behind |
+| #486 a refused `LOADBG … PLAN n REPLACE` still changes the start point | `KNOWN` in `fuzz.py`: no `SEEK` with it |
 
 The rest are left out in `KNOWN` in `fuzz.py`, or where the fault shows, with a line here for each.
 
