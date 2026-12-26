@@ -38,6 +38,8 @@ class Controller : public QObject {
     Q_PROPERTY(QString learning READ learning NOTIFY changed)
     /// There is a ready layout for it, and nothing is set yet.
     Q_PROPERTY(bool ready READ ready NOTIFY changed)
+    /// What it makes the controls do, in words.
+    Q_PROPERTY(QString readyHint READ readyHint NOTIFY changed)
 
 public:
     using Factory = std::function<MidiDevice *()>;
@@ -67,6 +69,7 @@ public:
     QString deckB() const { return deck("b"); }
     QString learning() const { return m_learning; }
     bool ready() const;
+    QString readyHint() const;
     MidiDevice *midi() const { return m_device; }
 
     /// `which` ("a", "b") plays this lane; "" for none.

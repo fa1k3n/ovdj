@@ -221,15 +221,51 @@ void Controller::setFollows(const QString &fn, bool on) {
 
 // ---------- a ready layout ----------
 
-/// The nanoKONTROL2 as it comes from the factory: all on channel 1, faders 0 to 7, mutes 48 to 55, stop 42. Its lights follow only
-/// with LED mode "External", set in Korg's own editor.
+namespace {
+enum class Known { None, NanoKontrol2, DdjFlx4 };
+Known knownAs(const QString &device) {
+    return device.contains("nanoKONTROL2", Qt::CaseInsensitive) ? Known::NanoKontrol2 : device.contains("DDJ-FLX4", Qt::CaseInsensitive) ? Known::DdjFlx4 : Known::None;
+}
+
+/// The DDJ-FLX4: deck 1 on channel 1 and deck 2 on channel 2, what they share on channel 7, the pads (mode HOT CUE) on 8 and 10.
+QJsonObject flx4(const QStringList &lanes) {
+    QJsonObject c{{"browse", "cc:6:64"}, {"ear.blend", "cc:6:12"}, {"a.load", "note:6:70"}, {"b.load", "note:6:71"}};
+    for (const int deck : {0, 1}) {
+        const QString d = deck ? "b." : "a.", note = QString("note:%1:").arg(deck);
+        c[d + "play"] = note + "11";
+        c[d + "pfl"] = note + "84";
+        c[d + "then"] = note + "88";
+        c[d + "level"] = QString("cc:%1:19").arg(deck);
+    }
+    for (int i = 0; i < std::min<int>(lanes.size(), 16); ++i)
+        c["pad:" + lanes[i]] = QString("note:%1:%2").arg(i < 8 ? 7 : 9).arg(i % 8);
+    return c;
+}
+} // namespace
+
 bool Controller::ready() const {
-    return plugged() && device().contains("nanoKONTROL2", Qt::CaseInsensitive) && m_layout["controls"].toObject().isEmpty();
+    return plugged() && knownAs(device()) != Known::None && m_layout["controls"].toObject().isEmpty();
+}
+
+QString Controller::readyHint() const {
+    switch (knownAs(device())) {
+    case Known::NanoKontrol2: return tr("Faders 1 to 7 and their M buttons: the buses. Fader 8: the master.");
+    case Known::DdjFlx4: return tr("The decks as they are marked, SYNC hands over, and the pads are the shortcuts.");
+    default: return {};
+    }
 }
 
 void Controller::useReady() {
     if (!ready())
         return;
+    if (knownAs(device()) == Known::DdjFlx4) {
+        QJsonObject l = m_layout;
+        l["controls"] = flx4(lanes());
+        m_faders.clear();
+        return keep(l);
+    }
+    // The nanoKONTROL2 as it comes from the factory: all on channel 1, faders 0 to 7, mutes 48 to 55, stop 42. Its lights follow only
+    // with LED mode "External", set in Korg's own editor.
     const QVariantMap mix = m_game->mixer();
     QJsonObject l = m_layout, c;
     int i = 0;

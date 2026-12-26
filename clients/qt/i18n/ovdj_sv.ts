@@ -356,6 +356,14 @@
         <translation>Reglage %1, kanal %2</translation>
     </message>
     <message>
+        <source>Faders 1 to 7 and their M buttons: the buses. Fader 8: the master.</source>
+        <translation>Skjutreglage 1 till 7 och deras M-knappar: bussarna. Skjutreglage 8: mastern.</translation>
+    </message>
+    <message>
+        <source>The decks as they are marked, SYNC hands over, and the pads are the shortcuts.</source>
+        <translation>Däcken som de är märkta, SYNC lämnar över, och plattorna är genvägarna.</translation>
+    </message>
+    <message>
         <source>Could not save the layout: %1</source>
         <translation>Kunde inte spara inställningen: %1</translation>
     </message>
@@ -485,10 +493,6 @@
     <message>
         <source>Use the ready layout</source>
         <translation>Använd den färdiga inställningen</translation>
-    </message>
-    <message>
-        <source>Faders 1 to 7 and their M buttons: the buses. Fader 8: the master.</source>
-        <translation>Skjutreglage 1 till 7 och deras M-knappar: bussarna. Skjutreglage 8: mastern.</translation>
     </message>
     <message>
         <source>Press Set, then press or move the control. A fader takes hold when it passes the level that is set, so that nothing jumps.</source>

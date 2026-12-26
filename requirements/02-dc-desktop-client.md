@@ -167,6 +167,7 @@ How each requirement is checked: the unit tests in `clients/qt/tests` and the Ro
 | DC-171 | A mute button's light follows its bus's mute, whoever pressed (#326). | M | T | Implemented | `tst_controller.cpp`, `31_controller.robot` |
 | DC-172 | A fader or knob set to Follows (one with a motor or a ring of lights) is told its level when a screen moves it, and when the surface is put back (#326). What it says on its way there is no new move, it needs no pick-up, and it is not moved under a hand. | S | T | Implemented | `tst_controller.cpp`, `31_controller.robot`; a real one by hand (B17) |
 | DC-173 | A Korg nanoKONTROL2 as it comes from the factory has a ready layout, offered while nothing is set (#326): faders 1 to 7 and their M buttons are the buses shown, in order, fader 8 is the master, and its stop button is Stop music. | S | T | Implemented | `tst_controller.cpp`; a real one by hand (B17) |
+| DC-174 | A Pioneer DDJ-FLX4 has a ready layout, offered while nothing is set (#273): each deck's play, headphones CUE, fader, SYNC (hand over) and LOAD, the browse knob, the headphones' MIX, and the pads as the first 16 shortcuts in their order. | S | T | Implemented | `tst_controller.cpp`; a real one by hand (B11) |
 
 Verification so far (2026-12-19, Fedora 45, Qt 6.12):
 - `ctest` in `clients/qt/build` passes. That is 6 unit test suites and 36 Robot tests, tagged with the IDs DC-02 to DC-15 and SE-01, SE-03 to SE-07, SE-09, SE-11 to SE-13 and SE-16.

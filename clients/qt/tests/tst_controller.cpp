@@ -449,6 +449,24 @@ private slots:
         QVERIFY(!ctl->ready()); // what is set is not written over
     }
 
+    void theReadyLayoutOfTheDdjFlx4() {
+        dev->setName("DDJ-FLX4");
+        QVERIFY(ctl->readyHint().contains("SYNC"));
+        ctl->setDeck("a", "Away goal"); // a deck's shortcut is no control, and stays
+        ctl->useReady();
+        QCOMPARE(ctl->deckA(), QString("Away goal"));
+        QCOMPARE(row("b.pfl").value("control").toString(), QString("Button 84, channel 2"));
+        QCOMPARE(row("a.level").value("control").toString(), QString("Control 19, channel 1"));
+        QCOMPARE(row("browse").value("control").toString(), QString("Control 64, channel 7"));
+        // the pads: the shortcuts in their order
+        QCOMPARE(row("pad:" + ctl->lanes()[0]).value("control").toString(), QString("Button 0, channel 8"));
+        dev->press(0x90, 11, 127);
+        QVERIFY(got("PLAY 1-50"));
+        // no control is used twice, and all is understood
+        const QJsonObject l = settings->layout();
+        QCOMPARE(Controller::layoutOf(l)["controls"].toObject(), l["controls"].toObject());
+    }
+
     void aLayoutKeepsTheMixersControls() {
         const QJsonObject l = Controller::layoutOf(QJsonDocument::fromJson(R"({"decks":{},"controls":{"bus:3.fader":"cc:0:2","bus:3.mute":"cc:0:50","master.fader":"bend:8","bus:0.fader":"cc:0:3","bus:x.mute":"cc:0:4","bus:3.level":"cc:0:5"},"follows":["master.fader","bus:3.mute","fly",7]})").object());
         QCOMPARE(l["controls"].toObject().keys(), QStringList({"bus:3.fader", "bus:3.mute", "master.fader"}));

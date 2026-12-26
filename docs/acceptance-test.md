@@ -1293,13 +1293,15 @@ Needs: B1.
 
 ### B11. A DJ controller **[HW]**
 
-Covers: DC-111, DC-112, DC-113, DC-114, DC-115, DC-116, DC-121
+Covers: DC-111, DC-112, DC-113, DC-114, DC-115, DC-116, DC-121, DC-174
 Needs: a DJ controller with a USB cable, the standard game with songs on **Home goal** and **Break music**, and the headphones of A30 for
 step 6. No other DJ program runs. Nobody has tried a real controller yet, so write down its make and model, and what does not work. If you
 can, do steps 1 to 5 on Windows too.
 
 1. Plug it in and open **Setup › Controllers**. → It is shown by its name under **Add a controller** within some seconds. Press **Add**. →
    "Connected", and its settings are open.
+   Only the Pioneer DDJ-FLX4: press **Use the ready layout**. → Play, the headphones' CUE, the faders, SYNC, LOAD, the browse knob, the headphones' MIX and the
+   pads (mode HOT CUE) are set. Then only press them in the steps below, instead of **Set**; write down each that does something else.
 2. Under **What the decks play**, choose **Break music** for deck A and **Home goal** for deck B.
 3. Press **Set** at **Play and stop** under Deck A, and then the play button on the controller. → The row names the button. Nothing plays. Do
    the same for deck B. Press **Set** at another row and then **Esc**. → That row is as before.

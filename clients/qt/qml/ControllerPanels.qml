@@ -56,7 +56,7 @@ Column {
             Row {
                 visible: c.dev.ready; spacing: 8
                 Btn { objectName: "ctl-ready"; height: 34; kind: "acc"; text: qsTr("Use the ready layout"); onClicked: c.dev.useReady() }
-                Txt { anchors.verticalCenter: parent.verticalCenter; px: 13; color: Rink.mute; text: qsTr("Faders 1 to 7 and their M buttons: the buses. Fader 8: the master.") }
+                Txt { anchors.verticalCenter: parent.verticalCenter; px: 13; color: Rink.mute; text: c.dev.readyHint }
             }
             Hint { text: qsTr("Press Set, then press or move the control. A fader takes hold when it passes the level that is set, so that nothing jumps.") }
             Hint { text: qsTr("Has the fader a motor, or the knob a ring of lights? Press Follows, and it goes where the level goes.") }
