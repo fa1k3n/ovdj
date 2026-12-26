@@ -50,6 +50,32 @@ private slots:
         QCOMPARE(m.peak(), LevelMeter::Low);
     }
 
+    // A level that is not renewed is over, each bus for itself, and a lost server's at once (#443). Requirements: DC-65, DC-125
+    void aLevelThatIsNotRenewedIsOver() {
+        LevelMeter m;
+        m.setProperty("glides", true);
+        m.setChannels({1, 2});
+        m.hear(1, -20, -10, 0);
+        m.hear(2, -20, -10, 0);
+        m.tick(250); // a moment without is nothing
+        QCOMPARE(qRound(m.peak() * 10), -70);
+        m.hear(1, -20, -10, 250);
+        m.tick(320); // the other one is gone
+        QCOMPARE(qRound(m.peak() * 10), -100);
+        m.tick(600);
+        QCOMPARE(m.peak(), LevelMeter::Low);
+        QCOMPARE(m.text(), QString::fromUtf8("–"));
+        QVERIFY(m.drawn() > LevelMeter::Low); // softly, as always
+        m.tick(1400);
+        QCOMPARE(m.drawn(), LevelMeter::Low);
+        m.hear(1, -20, -10, 2000);
+        QCOMPARE(m.peak(), -10.0);
+        m.reset();
+        QCOMPARE(m.peak(), LevelMeter::Low);
+        QCOMPARE(m.top(), LevelMeter::Low);
+        QCOMPARE(m.drawn(), LevelMeter::Low);
+    }
+
     // The mixer's bars go up at once and come down softly (#406); what is measured is as it was. Requirements: DC-147
     void theBarsComeDownSoftly() {
         LevelMeter m;
@@ -61,6 +87,7 @@ private slots:
         QVERIFY(m.drawn() > -9 && m.drawn() < -8); // 60 dB a second
         m.tick(140);
         QVERIFY(m.drawn() > -15 && m.drawn() < -14);
+        m.hear(1, -30, -36, 2000);
         m.tick(2000);
         QCOMPARE(m.drawn(), -36.0);
         m.setProperty("glides", false);
@@ -83,10 +110,13 @@ private slots:
         QCOMPARE(m.top(), -4.0);
         m.hear(1, -14, -20, 40);
         QCOMPARE(m.peak(), -20.0);
+        m.hear(1, -14, -20, 1000); // renewed all the time, or it is over
         m.tick(1000);
         QCOMPARE(m.top(), -4.0); // held
+        m.hear(1, -14, -20, 2500);
         m.tick(2500);
         QCOMPARE(m.top(), -12.0); // a second after the hold: 8 dB lower
+        m.hear(1, -14, -20, 3500);
         m.tick(3500);
         QCOMPARE(m.top(), -20.0); // never under the peak now
         // silence: nothing measured, and the highest peak goes on falling to the bottom
