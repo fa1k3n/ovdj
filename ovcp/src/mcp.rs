@@ -32,11 +32,10 @@ use serde::Deserialize;
 use serde_json::{Map, Value, json};
 use tokio::net::TcpListener;
 
-use crate::core::streams;
-use crate::gametype::ICONS;
 use crate::hub::{Hub, Id, Out};
 use crate::line::{self, Addr, Command, GameTypeOp, LaneOp, quote};
 use crate::server::{Shared, host_ok, origin_ok};
+use crate::words::{ICONS, color, streams};
 
 /// The most songs one call adds, and the most one answer lists.
 const MOST: usize = 200;
@@ -154,7 +153,7 @@ impl Visit<'_> {
     /// The lane, when it may be changed: one that plays, is paused or covered, or is between two songs may not.
     fn still(&mut self, addr: Addr) -> Result<Value, String> {
         let lane = self.lane(addr)?;
-        if self.hub.core.playing().contains(&addr) {
+        if self.hub.lanes_in_use().contains(&addr) {
             return Err(format!("lane {addr} plays now, and a lane that plays is not changed. Nothing was done: try again when it has stopped"));
         }
         Ok(lane)
@@ -446,7 +445,7 @@ impl NewLane {
         if let Some(i) = self.icon.as_deref().filter(|i| !ICONS.contains(i)) {
             return Err(format!("there is no icon {i:?}: choose one of {}", ICONS.join(", ")));
         }
-        if let Some(c) = self.color.as_deref().filter(|c| crate::gametype::color(c).is_none()) {
+        if let Some(c) = self.color.as_deref().filter(|c| color(c).is_none()) {
             return Err(format!("{c:?} is not a colour like #4ad07a"));
         }
         Ok(())
@@ -643,7 +642,7 @@ impl ServerHandler for Tools {
 
 impl Tools {
     async fn info(&self, p: &Parts) -> Result<Value, String> {
-        let (show, playing) = self.s.visit(&who(p)?, |v| Ok((v.json("INFO")?, v.hub.core.playing()))).await?;
+        let (show, playing) = self.s.visit(&who(p)?, |v| Ok((v.json("INFO")?, v.hub.lanes_in_use()))).await?;
         let mut buses = Vec::new();
         for (n, ch) in show.get("channels").and_then(Value::as_object).into_iter().flatten() {
             let mut lanes = Vec::new();
@@ -690,7 +689,7 @@ impl Tools {
                     }
                     songs.push(s);
                 }
-                let plays = v.hub.core.playing().contains(&addr);
+                let plays = v.hub.lanes_in_use().contains(&addr);
                 Ok(json!({"lane": addr.to_string(), "name": lane.get("name"), "plays_now": plays, "songs": songs}))
             })
             .await

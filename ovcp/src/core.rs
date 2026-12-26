@@ -23,77 +23,17 @@
 //!   goes back to waiting in the order it played, its first the cue. With AUTO it plays on into song 1.
 
 use std::collections::{BTreeMap, BTreeSet, VecDeque};
-use std::sync::Arc;
 
 use ovdj_names::{Message, msg};
 use serde::{Deserialize, Serialize};
 use serde_json::{Map, Value, json};
 
-use crate::grid::{self, Apart, Grid, Meet};
-use crate::line::{Addr, Command, How, LaneOp, MixerProp, OutputOp, PFL, Piece, Then, Topic};
+use crate::grid::{self, Apart, Meet};
+use crate::line::{Addr, Command, How, LaneOp, MixerProp, OutputOp, PFL, Piece, Then, Topic, Transition, Uses};
 use crate::venues::{self, There, Venues};
 
-/// What the media index knows of a clip.
-#[derive(Clone, Debug, Default, PartialEq)]
-pub struct ClipInfo {
-    pub length: u64,
-    pub title: Option<String>,
-    pub artist: Option<String>,
-    /// The cover's address (a streaming track's album art, #82); None when there is none.
-    pub art: Option<String>,
-    /// The kind of music, as the file's tag has it (#134).
-    pub style: Option<String>,
-    /// Beats a minute: the tag's, else measured ([`crate::tempo`]). None when neither gives one.
-    pub tempo: Option<u32>,
-    /// Where its beats are, once measured (#220); None also when it has none.
-    pub beats: Option<Arc<Grid>>,
-    /// The recording's code (ISRC), as the file's tag has it (#176).
-    pub isrc: Option<String>,
-    /// Who wrote it, as the file's tag has it (#232): a report to STIM asks for it.
-    pub composer: Option<String>,
-    /// Who released the recording, from the tag: a report to SAMI and IFPI is about recordings (#232).
-    pub label: Option<String>,
-    /// The file's own mark, from its content: the same under another name. None for a streaming track.
-    pub mark: Option<String>,
-    /// When it was first seen, seconds since 1970; 0 when that is not known.
-    pub added: u64,
-}
-
-impl ClipInfo {
-    /// The clip as `CINF`, `MEDIA LIST` and `STREAMING TRACKS` give it: what is not known is left out.
-    pub fn json(&self, clip: &str) -> Value {
-        let name = clip.rsplit(['/', ':']).next().unwrap_or(clip);
-        let mut v = track_json(clip, Some(self.title.as_deref().unwrap_or(name)), self.artist.as_deref(), self.length, self.art.as_deref());
-        if let Some(s) = &self.style {
-            v["style"] = s.as_str().into();
-        }
-        if let Some(t) = self.tempo {
-            v["tempo"] = t.into();
-        }
-        if let Some(i) = &self.isrc {
-            v["isrc"] = i.as_str().into();
-        }
-        if let Some(c) = &self.composer {
-            v["composer"] = c.as_str().into();
-        }
-        if let Some(l) = &self.label {
-            v["label"] = l.as_str().into();
-        }
-        if self.added > 0 {
-            v["added"] = self.added.into();
-        }
-        v
-    }
-}
-
-/// A track as `CINF`, `STREAMING LINK` and `STREAMING TRACKS` give it: `art` left out when there is none (#82).
-pub fn track_json(clip: &str, title: Option<&str>, artist: Option<&str>, length: u64, art: Option<&str>) -> Value {
-    let mut v = json!({"clip": clip, "title": title, "artist": artist, "length": length});
-    if let Some(a) = art {
-        v["art"] = a.into();
-    }
-    v
-}
+pub use crate::audio::{Ahead, Audio};
+pub use crate::words::{ANCHOR_DB, ANCHORS, Anchors, ClipInfo, Curve, MediaChange, Shape, anchored, anchors, is_spotify, streams, track_json};
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Run {
@@ -141,6 +81,18 @@ pub struct Fg {
     pub lost: bool,
     /// It came in on another song's beat (#220), at that song's tempo: up to here it does not play at its own.
     pub bent: u64,
+    /// It came in with a crossfade so long (#419): what it covered comes back over as long, before its end.
+    pub back: Option<u64>,
+}
+
+/// The song that a press goes over from, for a transition on the beat: where it is, its out point, and the first moment that the
+/// other can come in, ms.
+struct Going {
+    lane: Addr,
+    clip: String,
+    at: u64,
+    out: u64,
+    earliest: u64,
 }
 
 impl Fg {
@@ -235,17 +187,6 @@ impl Cue {
     }
 }
 
-/// What the sound edge is told ahead (#98): the song that follows by itself, to start at the exact sample.
-#[derive(Clone, Debug, PartialEq)]
-pub struct Ahead {
-    pub clip: String,
-    pub from: u64,
-    /// Where the song that plays ends, in it; None: where its file does.
-    pub at: Option<u64>,
-    /// The crossfade, over the last ms of the song that plays; 0 is a cut.
-    pub fade: u64,
-}
-
 /// How long before its start the next song is told ahead, ms: time to open the file.
 pub const AHEAD: u64 = 3_000;
 /// The clock takes over when the edge has not said of the switch this long after it should have been.
@@ -319,7 +260,7 @@ pub struct Lane {
     pub matched: Option<&'static str>,
     /// `#rrggbb`, the same on every screen (#49); None: the screen picks one.
     pub color: Option<String>,
-    /// A built-in icon's name or SVG path data (never markup, see [`crate::gametype::icon`]); None: the screen picks.
+    /// A built-in icon's name or SVG path data (never markup, see [`crate::words::icon`]); None: the screen picks.
     pub icon: Option<String>,
 }
 
@@ -506,123 +447,6 @@ pub struct Channel {
 /// A mute comes and goes over this long, ms: no click.
 const MUTE_MS: u64 = 30;
 
-/// The points between which a song's level moves (#133): where in the song, ms, and dB on top of its `GAIN`; in order.
-pub type Anchors = Vec<(u64, f64)>;
-
-/// At most this many a song, this far up or down.
-pub const ANCHORS: usize = 32;
-pub const ANCHOR_DB: f64 = 30.0;
-
-/// Points as they are kept: in order, to a tenth of a dB; None when they are none, too many, out of range, or two at one place.
-pub fn anchors(mut all: Anchors) -> Option<Anchors> {
-    all.sort_by_key(|(ms, _)| *ms);
-    all.iter_mut().for_each(|(_, db)| *db = (*db * 10.0).round() / 10.0 + 0.0);
-    let good = (1..=ANCHORS).contains(&all.len()) && all.iter().all(|(_, db)| db.abs() <= ANCHOR_DB) && all.windows(2).all(|w| w[0].0 < w[1].0);
-    good.then_some(all)
-}
-
-/// The dB at `ms`: a straight line between two points, and as the first before it and the last after it.
-pub fn anchored(all: &[(u64, f64)], ms: u64) -> f64 {
-    let after = all.partition_point(|(at, _)| *at <= ms);
-    match (after.checked_sub(1).map(|i| all[i]), all.get(after)) {
-        (Some((a, x)), Some((b, y))) => x + (y - x) * (ms - a) as f64 / (b - a) as f64,
-        (Some((_, x)), None) => x,
-        (None, Some((_, y))) => *y,
-        (None, None) => 0.0,
-    }
-}
-
-/// The shape of a fade (#91): what its level, which moves evenly from 0 to 1, is as a gain.
-#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
-pub enum Shape {
-    /// Equal power, a quarter of a sine: two songs crossfading are as loud halfway as before and after.
-    #[default]
-    Smooth,
-    /// The gain is the level: a crossfade dips by 3 dB in the middle.
-    Linear,
-    /// The next song is at full level at once, while the last one fades out (smoothly).
-    Cut,
-}
-
-impl Shape {
-    pub fn parse(w: &str) -> Option<Shape> {
-        match w.to_ascii_uppercase().as_str() {
-            "SMOOTH" => Some(Shape::Smooth),
-            "LINEAR" => Some(Shape::Linear),
-            "CUT" => Some(Shape::Cut),
-            _ => None,
-        }
-    }
-    pub fn name(self) -> &'static str {
-        match self {
-            Shape::Smooth => "SMOOTH",
-            Shape::Linear => "LINEAR",
-            Shape::Cut => "CUT",
-        }
-    }
-    pub fn gain(self, level: f64) -> f64 {
-        let l = level.clamp(0.0, 1.0);
-        if self == Shape::Linear { l } else { (l * std::f64::consts::FRAC_PI_2).sin() }
-    }
-    /// The level that has this gain.
-    pub fn level(self, gain: f64) -> f64 {
-        let g = gain.clamp(0.0, 1.0);
-        if self == Shape::Linear { g } else { g.asin() / std::f64::consts::FRAC_PI_2 }
-    }
-}
-
-/// How a channel's levels (lane volume, duck, master volume and fades, 0 to 2) map to gain. Each level is
-/// mapped on its own and the gains multiply; a fade moves its level evenly and maps every step.
-#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
-pub enum Curve {
-    /// The gain is the level.
-    Linear,
-    /// The gain is the level squared: 0.5 is a quarter (-12 dB), 2.0 is 4× (+12 dB).
-    #[default]
-    Square,
-    /// Even in dB: 1.0 is 0 dB and each 0.1 below is 6 dB less, down to -60 dB just above 0.0; 0.0 is silence.
-    /// Above 1.0 it is as SQUARE (2.0 is +12 dB), so no level can go further up than with SQUARE.
-    Log,
-}
-
-impl Curve {
-    pub fn parse(w: &str) -> Option<Curve> {
-        match w.to_ascii_uppercase().as_str() {
-            "LINEAR" => Some(Curve::Linear),
-            "SQUARE" => Some(Curve::Square),
-            "LOG" => Some(Curve::Log),
-            _ => None,
-        }
-    }
-    pub fn name(self) -> &'static str {
-        match self {
-            Curve::Linear => "LINEAR",
-            Curve::Square => "SQUARE",
-            Curve::Log => "LOG",
-        }
-    }
-    /// The gain for a level.
-    pub fn gain(self, level: f64) -> f64 {
-        let l = level.max(0.0);
-        match self {
-            Curve::Linear => l,
-            Curve::Square => l * l,
-            Curve::Log if l == 0.0 => 0.0,
-            Curve::Log if l <= 1.0 => 10f64.powf(60.0 * (l - 1.0) / 20.0),
-            Curve::Log => l * l,
-        }
-    }
-    /// The level that has this gain.
-    fn level(self, gain: f64) -> f64 {
-        match self {
-            Curve::Linear => gain,
-            Curve::Log if gain <= 0.0 => 0.0,
-            Curve::Log if gain <= 1.0 => (1.0 + gain.log10() * 20.0 / 60.0).max(0.0),
-            Curve::Square | Curve::Log => gain.max(0.0).sqrt(),
-        }
-    }
-}
-
 /// One of the channel's sound outputs: `ok`, `missing` (no device yet), `lost` (gone while running) or `off` (no
 /// sound on purpose), and what went wrong last, in words for the operator. A muted output gets silence but stays
 /// open; only a command mutes or unmutes it, never the server by itself.
@@ -651,121 +475,6 @@ pub struct Event {
     pub name: &'static str,
     pub topic: Topic,
     pub body: Map<String, Value>,
-}
-
-/// What the audio engine should do. The core decides; an edge plays.
-#[derive(Clone, Debug, PartialEq)]
-pub enum Audio {
-    /// The points a song's level moves between (#133), on top of its `GAIN`; none: it does not.
-    Levels {
-        clip: String,
-        points: Anchors,
-    },
-    /// The shape of the fades told after this one, in the same breath (#91). SMOOTH again after them.
-    Shape(Shape),
-    /// What the lane plays is in the headphones as well, before its fader (#215), or no longer.
-    Pfl {
-        lane: Addr,
-        on: bool,
-    },
-    /// The song that follows the one playing in the lane, for the exact moment; None: nothing does after all.
-    Next {
-        lane: Addr,
-        next: Option<Ahead>,
-    },
-    Start {
-        lane: Addr,
-        clip: String,
-        from: u64,
-        fade_in: u64,
-    },
-    /// Get this Spotify song going without anyone hearing it (#418): the sound edge says when it sounds, and what plays plays on
-    /// until then. None: not after all.
-    Ready {
-        lane: Addr,
-        song: Option<(String, u64)>,
-    },
-    /// A lane goes over into another beat on beat (#220): `lane` starts `clip` as `meet` says, by the sound of the song in lane
-    /// `after`, which ends with the crossfade. `wait`: how long until then, ms, by the clock.
-    Match {
-        lane: Addr,
-        clip: String,
-        after: Addr,
-        wait: u64,
-        meet: Meet,
-    },
-    Stop {
-        lane: Addr,
-        fade: u64,
-    },
-    /// Nothing plays in the arena any more, by a STOP: what still fades out is silent within `fade` (#280).
-    Hush {
-        fade: u64,
-    },
-    Pause {
-        lane: Addr,
-        fade: u64,
-    },
-    /// The song's own `FADE` begins: down to silence over `fade` ms, then as [`Audio::Pause`]. A fade in that is not over goes on in
-    /// it (#380): the song comes up, and goes down.
-    FadeOut {
-        lane: Addr,
-        fade: u64,
-    },
-    Resume {
-        lane: Addr,
-        fade_in: u64,
-    },
-    /// The speaker's voice goes to this channel (#158); None: nobody talks.
-    Talk {
-        channel: Option<u32>,
-    },
-    Level {
-        target: Addr,
-        prop: MixerProp,
-        level: f64,
-        ms: u64,
-    },
-    /// Hold a Spotify track ready at `from`, so that its `Start` begins in ms: the one hot Spotify cue. Only one
-    /// Spotify track can sound at a time, so the edge loads it when no Spotify track sounds.
-    Cue {
-        lane: Addr,
-        clip: String,
-        from: u64,
-    },
-    /// How the channel's levels map to gain from now.
-    Curve {
-        channel: u32,
-        curve: Curve,
-    },
-    /// A song's own level, dB (#92), wherever it plays; None: 0 dB.
-    Gain {
-        clip: String,
-        db: Option<f64>,
-    },
-    /// A file has another name now: the song that plays and its level go by that one.
-    Rename {
-        clip: String,
-        to: String,
-    },
-    /// How loud the channel's songs should be, LUFS, from the next one that starts; None: as they are.
-    Loudness {
-        channel: u32,
-        target: Option<f64>,
-    },
-    /// Silence on one output of the channel (counted from 1), or sound again, from where the channel's mix is.
-    Mute {
-        channel: u32,
-        output: usize,
-        muted: bool,
-    },
-    /// A soft chime in the headphones (#414).
-    Chime,
-    /// A test tone on the channel's unmuted outputs, or on output `output` alone (muted or not).
-    Test {
-        channel: u32,
-        output: Option<usize>,
-    },
 }
 
 /// The answer to a command, before the hub adds the code and the command's name.
@@ -806,24 +515,6 @@ impl Fx {
     pub(crate) fn ev(&mut self, name: &'static str, body: Value) {
         let Value::Object(body) = body else { unreachable!("events are objects") };
         self.events.push(Event { name, topic: Topic::State, body });
-    }
-}
-
-/// What the media scanner saw change in the folder since it last looked.
-#[derive(Clone, Debug, Default, PartialEq)]
-pub struct MediaChange {
-    /// Clips new to the index (new files, files back again, and the new names of renamed files), and clips
-    /// whose file changed.
-    pub added: Vec<(String, ClipInfo)>,
-    /// Clips whose file is gone: now missing.
-    pub removed: Vec<String>,
-    /// Old name → new name: the same content under another path. The old name leaves the index.
-    pub renamed: Vec<(String, String)>,
-}
-
-impl MediaChange {
-    pub fn is_empty(&self) -> bool {
-        self.added.is_empty() && self.removed.is_empty() && self.renamed.is_empty()
     }
 }
 
@@ -883,6 +574,11 @@ pub struct Core {
     pub uncovered: BTreeSet<String>,
     /// The sport that the game type loaded names (#441), for the picture behind a screen's game page.
     pub sport: Option<String>,
+    /// How the next press goes over from what plays (#419): `CUT` at every start.
+    pub transition: Transition,
+    /// With `BEAT` armed: the lanes whose press would meet what plays on the beat, as last told, and when that was looked at.
+    meets: Vec<Addr>,
+    looked: u64,
     /// The venues' lists (#178), their songs as clips, and what the venue planned for has.
     pub venues: Venues,
     pub remotes: BTreeMap<String, ClipInfo>,
@@ -940,15 +636,6 @@ impl Points {
 /// With [`Core::audio_timing`], a playing song the sound edge has said nothing of for this long goes by the
 /// clock again (no output, or the edge is stuck), so it still ends.
 pub const HEARD_STALE: u64 = 2_000;
-
-pub fn is_spotify(clip: &str) -> bool {
-    clip.starts_with("spotify:")
-}
-
-/// Is it heard through Spotify's player here: a Spotify track, or a venue's song ([`crate::venues`])? One at a time then.
-pub fn streams(clip: &str) -> bool {
-    is_spotify(clip) || venues::mark_of(clip).is_some()
-}
 
 impl Default for Core {
     fn default() -> Self {
@@ -1008,6 +695,9 @@ impl Core {
             check: BTreeSet::new(),
             uncovered: BTreeSet::new(),
             sport: None,
+            transition: Transition::Cut,
+            meets: Vec::new(),
+            looked: 0,
             venues: Venues::default(),
             remotes: BTreeMap::new(),
             there: None,
@@ -1464,6 +1154,7 @@ impl Core {
             stopped: false,
             lost: false,
             bent: 0,
+            back: None,
         }
     }
 
@@ -1662,6 +1353,7 @@ impl Core {
         let mut fx = done.unwrap_or_default();
         if !refused {
             self.tell_matches(now, &mut fx);
+            self.tell_meets(now, &mut fx);
             self.tell_hush(now, &mut fx);
             self.call_off(&mut fx);
         }
@@ -1704,6 +1396,17 @@ impl Core {
     fn command(&mut self, cmd: &Command, now: u64) -> Result<(Reply, Fx), u16> {
         let mut fx = Fx::default();
         let reply = match cmd {
+            Command::Transition(None) => Reply::One(self.transition_json().to_string()),
+            Command::Transition(Some(t)) => {
+                if self.transition != *t {
+                    self.transition = *t;
+                    self.meets = self.would_meet(now);
+                    self.looked = now;
+                    fx.ev("TRANSITION", self.transition_json());
+                }
+                Reply::Ok
+            }
+            Command::Play { transition: Some(t), .. } => return self.go_over(cmd, *t, now),
             Command::LoadBg { addr, clip, seek, mix, at, replace, piece } => {
                 let len = self.lane(*addr)?.entries();
                 self.known(clip)?;
@@ -1997,18 +1700,17 @@ impl Core {
                 self.lane(*addr)?;
                 self.known(clip)?;
                 // Before the song's start point is set by it: a refusal changes nothing (#364).
-                let last = self.plan(*addr)?.len() + usize::from(!*replace);
-                if *n < 1 || *n > last {
+                let plan = self.plan(*addr)?;
+                let last = plan.len() + usize::from(!*replace);
+                // nor is one replaced that plays (#486)
+                if *n < 1 || *n > last || (*replace && plan[*n - 1].1.is_none()) {
                     self.lane(*addr)?.tidy();
                     return Err(403);
                 }
+                let was = self.lane(*addr)?.starts.get(clip).copied();
                 let cue = self.entry(*addr, clip, *seek, *mix, *piece)?;
                 if *replace {
-                    let plan = self.plan(*addr)?;
-                    let (place, at) = *n.checked_sub(1).and_then(|i| plan.get(i)).ok_or(403u16)?;
-                    if at.is_none() {
-                        return Err(403);
-                    }
+                    let place = plan[*n - 1].0;
                     let cue = Cue { place: Some(place), ..cue };
                     let mut list = self.list(*addr)?;
                     if let Some(c) = list.iter_mut().find(|c| c.place == Some(place)) {
@@ -2020,6 +1722,12 @@ impl Core {
                     self.lane(*addr)?.tidy();
                 } else {
                     self.insert(*addr, vec![cue], *n, &mut fx)?;
+                }
+                // `WAITING` has no start points for the songs that have played
+                let lane = self.lane(*addr)?;
+                let now = lane.starts.get(clip).copied();
+                if now != was && !lane.bg.iter().chain(&lane.waiting).any(|c| c.clip == *clip) {
+                    fx.ev("START", json!({"layer": addr.to_string(), "clip": clip, "seek": now.unwrap_or(0)}));
                 }
                 self.waiting_event(*addr, &mut fx);
                 Reply::Ok
@@ -3142,6 +2850,132 @@ impl Core {
         }
     }
 
+    /// The song that a press on another lane than `but` takes over from: what is heard on the bus, and not beside it.
+    fn over_on(&self, channel: u32, but: Option<Addr>, now: u64) -> Option<(Addr, &Fg)> {
+        let lanes = self.channels.get(&channel)?.lanes.iter().rev().map(|(n, l)| (Addr { channel, layer: Some(*n) }, l));
+        let mut heard = lanes.filter_map(|(a, l)| Some((a, l.fg.as_ref()?))).filter(|(a, _)| Some(*a) != but);
+        heard.find(|(_, f)| f.run == Run::Running && !f.alongside && f.waits(now) == 0)
+    }
+
+    /// As [`Core::over_on`], when it can go over on the beat.
+    fn going(&self, channel: u32, but: Addr, now: u64) -> Option<Going> {
+        let (lane, f) = self.over_on(channel, Some(but), now).filter(|(_, f)| !f.fading && !f.preview)?;
+        let at = f.position(now);
+        Some(Going { lane, clip: f.clip.clone(), at, out: f.length, earliest: (at + PRESSED).max(f.bent) })
+    }
+
+    /// Where `g` goes over into `clip`, which plays from `from` to `end`; None when their beats do not fit.
+    fn joins(&self, g: &Going, (clip, from, end): (&str, u64, Option<u64>), beats: u64) -> Option<Meet> {
+        if self.streams_here(&g.clip) || self.streams_here(clip) {
+            return None;
+        }
+        let (ia, ib) = (self.file(&g.clip)?, self.file(clip)?);
+        let goes = grid::Goes { grid: ia.beats.as_ref()?, out: g.out, earliest: g.earliest, at_end: false };
+        let comes = grid::Comes { grid: ib.beats.as_ref()?, from, end: end.unwrap_or(ib.length) };
+        grid::meet(goes, comes, beats as usize).ok()
+    }
+
+    /// `PLAY` with a transition (#419). It plays no part when nothing is heard on the bus.
+    fn go_over(&mut self, cmd: &Command, uses: Uses, now: u64) -> Result<(Reply, Fx), u16> {
+        let mut plain = cmd.clone();
+        let Command::Play { addr, clip, mix, transition, .. } = &mut plain else { return Err(500) };
+        *transition = None;
+        let a = *addr;
+        let t = match uses {
+            Uses::Armed => self.transition,
+            Uses::This(t) => t,
+        };
+        let same = clip.is_none().then_some(a); // by its name also over the lane's own song
+        let new = clip.is_some() || !self.lane(a)?.runs();
+        let Some(ms) = t.ms().filter(|_| new && self.over_on(a.channel, same, now).is_some()) else {
+            return self.command(&plain, now);
+        };
+        *mix = Some(ms);
+        let alone = self.at(a).is_some_and(|l| l.with.is_empty());
+        let beats = if let Transition::Beat { beats, .. } = t { alone.then_some(beats) } else { None };
+        let from = beats.and_then(|n| Some((self.going(a.channel, a, now)?, n)));
+        let (reply, mut fx) = self.command(&plain, now)?;
+        let Some(fg) = self.lane(a)?.fg.as_mut() else { return Ok((reply, fx)) };
+        fg.back = Some(ms);
+        let comes = (fg.clip.clone(), fg.pos, fg.length);
+        if let Some((g, n)) = from {
+            if let Some(meet) = self.joins(&g, (&comes.0, comes.1, Some(comes.2)), n) {
+                self.join(&g, a, meet, now, &mut fx);
+            }
+        }
+        Ok((reply, fx))
+    }
+
+    /// Lane `b` was just started over `g`: it comes in where the two songs meet. A song that is covered so is started again when
+    /// it comes back, as its voice goes with the crossfade.
+    fn join(&mut self, g: &Going, b: Addr, meet: Meet, now: u64, fx: &mut Fx) {
+        let wait = meet.at.saturating_sub(g.at);
+        let over = wait + meet.fade;
+        let mut back = None;
+        if let Some(f) = self.lane(g.lane).ok().and_then(|l| l.fg.as_mut()).filter(|f| matches!(f.run, Run::Suspended { .. })) {
+            (f.out, f.lost) = (over, true);
+            back = Some(f.position(now));
+        }
+        let of = json!(g.lane.to_string());
+        for e in fx.events.iter_mut().filter(|e| e.body.get("layer") == Some(&of)) {
+            match (e.name, back) {
+                ("SUSPEND", Some(p)) => e.body["position"] = p.into(),
+                ("END", _) if e.body.contains_key("fade") => e.body["fade"] = over.into(),
+                _ => {}
+            }
+        }
+        let (fade, lane) = (meet.fade, g.lane);
+        fx.audio.retain(|x| !matches!(x, Audio::Pause { lane, .. } if *lane == g.lane));
+        self.come_in(lane, b, wait, meet, now, (0, fx));
+        if let Some(f) = self.lane(b).ok().and_then(|l| l.fg.as_mut()) {
+            f.back = Some(fade);
+        }
+    }
+
+    pub fn transition_json(&self) -> Value {
+        let mut v = self.transition.json();
+        if matches!(self.transition, Transition::Beat { .. }) {
+            v["lanes"] = self.meets.iter().map(|a| a.to_string()).collect::<Vec<_>>().into();
+        }
+        v
+    }
+
+    /// The lanes whose press would now meet what plays on the beat.
+    fn would_meet(&self, now: u64) -> Vec<Addr> {
+        let Transition::Beat { beats, .. } = self.transition else { return Vec::new() };
+        let mut out = Vec::new();
+        for (c, ch) in self.arena() {
+            for (n, l) in ch.lanes.iter().filter(|(_, l)| l.with.is_empty() && !l.runs()) {
+                let a = Addr { channel: *c, layer: Some(*n) };
+                let next = l.bg.iter().chain(&l.waiting).find(|x| self.clip(&x.clip).is_ok());
+                let comes = match (&l.fg, next) {
+                    (Some(f), _) => Some((f.clip.as_str(), f.position(now), Some(f.length))),
+                    (_, Some(x)) => Some((x.clip.as_str(), x.seek, x.piece.length.map(|n| x.seek + n).or(l.ends.get(&x.clip).copied()))),
+                    _ => None,
+                };
+                if comes.is_some_and(|x| self.going(*c, a, now).is_some_and(|g| self.joins(&g, x, beats).is_some())) {
+                    out.push(a);
+                }
+            }
+        }
+        out
+    }
+
+    /// `TRANSITION` when a press of other lanes than was told would go over on the beat: looked at when something happens, and
+    /// each second.
+    fn tell_meets(&mut self, now: u64, fx: &mut Fx) {
+        let moved = |e: &Event| matches!(e.name, "PLAY" | "RESUME" | "PAUSE" | "SUSPEND" | "SEEK" | "END" | "LOADBG" | "BEATS" | "LANE");
+        if !matches!(self.transition, Transition::Beat { .. }) || now < self.looked + 1_000 && !fx.events.iter().any(moved) {
+            return;
+        }
+        self.looked = now;
+        let is = self.would_meet(now);
+        if is != self.meets {
+            self.meets = is;
+            fx.ev("TRANSITION", self.transition_json());
+        }
+    }
+
     fn warn_no_song(&mut self, a: Addr, b: Addr, fx: &mut Fx) {
         let name = |c: &mut Core, a: Addr| c.lane(a).map(|l| l.name.clone()).unwrap_or_default();
         fx.warnings.push(msg!("lane.nothing_to_go_to", lane = name(self, a), to = name(self, b)));
@@ -3349,11 +3183,15 @@ impl Core {
     /// Once nothing on the channel sounds (lanes playing alongside do not count, nor songs a STOP holds), the highest
     /// suspended lane comes back. One that a STOP held while it was covered comes back silent, and the next one too.
     fn resume_covered(&mut self, channel: u32, now: u64, fx: &mut Fx) {
-        while self.resume_top(channel, now, fx) {}
+        self.resume_over(channel, FADE, now, fx);
+    }
+
+    fn resume_over(&mut self, channel: u32, fade_in: u64, now: u64, fx: &mut Fx) {
+        while self.resume_top(channel, fade_in, now, fx) {}
     }
 
     /// One step of [`Core::resume_covered`]: true when the lane that came back is silent, so that another one may.
-    fn resume_top(&mut self, channel: u32, now: u64, fx: &mut Fx) -> bool {
+    fn resume_top(&mut self, channel: u32, fade_in: u64, now: u64, fx: &mut Fx) -> bool {
         let Some(ch) = self.channels.get(&channel) else { return false };
         let busy = |l: &Lane| {
             l.fg.as_ref().is_some_and(|f| f.sounding() && !f.alongside && !f.stopped) || l.due.is_some_and(|d| d.at.is_some() && !d.alongside)
@@ -3377,11 +3215,22 @@ impl Core {
             }
             fx.ev("RESUME", ev);
             if !paused {
-                fx.audio.push(fg.sound_again(a, FADE));
+                fx.audio.push(fg.sound_again(a, fade_in));
             }
             return paused && fg.stopped;
         }
         false
+    }
+
+    /// A lane below `n` waits, covered, and is heard again when `n` ends.
+    fn covers(ch: &Channel, n: u32) -> bool {
+        let below = ch
+            .lanes
+            .iter()
+            .rev()
+            .filter(|(m, _)| **m != n)
+            .find_map(|(_, l)| Some(l.fg.as_ref()?.run).filter(|r| matches!(r, Run::Suspended { .. })));
+        below == Some(Run::Suspended { paused: false })
     }
 
     /// Songs whose `FADE` begins by `now`: the sound goes down as for a pause, so that STOP, PAUSE and RESUME act on it
@@ -3428,6 +3277,8 @@ impl Core {
                     let f = l.fg.as_ref().filter(|f| f.run == Run::Running)?;
                     let next = Core::follow(l).filter(|_| Core::next_clip(l).is_some_and(|b| media.contains_key(b)));
                     let next = next.or_else(|| Core::then(l).filter(|t| core.has_song(t.lane)).map(|t| (t.ms(), 0)));
+                    // What it came in over with a crossfade comes back over it.
+                    let next = next.or_else(|| f.back.filter(|_| Core::covers(ch, *n)).map(|ms| (ms, 0)));
                     let fade = next.map_or(0, |(mix, _)| mix.min(f.length / 2));
                     // On the beat it begins where the songs meet.
                     let on_beat = Core::then(l).and_then(|_| met(Addr { channel: *c, layer: Some(*n) }));
@@ -3494,9 +3345,10 @@ impl Core {
         } else if follow.is_some() {
             self.advance(a, "FINISHED", fade, now, fx);
         } else if !self.hand_over(a, "FINISHED", fade, now, fx) {
+            let back = self.lane(a).expect("lane").fg.as_ref().is_some_and(|f| f.back.is_some()) && fade > 0;
             self.end(a, "FINISHED", fade, fx);
             self.lane(a).expect("lane").trial.clear(); // AUTO was turned off while it was tried
-            self.resume_covered(a.channel, now, fx);
+            self.resume_over(a.channel, if back { fade } else { FADE }, now, fx);
         }
         fx.shaped(from, shape);
     }
@@ -3864,7 +3716,7 @@ impl Core {
                 let a = Addr { channel: *n, layer: Some(*layer) };
                 let Some(f) = l.fg.as_ref().filter(|f| f.run == Run::Running && !f.preview) else { continue };
                 let left = f.length.saturating_sub(f.position(now));
-                if ends(a, &f.clip) || left <= ASK + l.then.map_or(0, |t| t.ms()).max(crate::gametype::MAX_MIX) {
+                if ends(a, &f.clip) || left <= ASK + l.then.map_or(0, |t| t.ms()).max(crate::words::MAX_MIX) {
                     out.push((a, f.clip.clone(), left));
                     (l.asked, l.armed) = (true, None);
                 }
@@ -4384,6 +4236,7 @@ impl Core {
                     if !self.venues.lists.is_empty() {
                         v["venues"] = self.venues.json().into();
                     }
+                    v["transition"] = self.transition_json();
                     if let Some(s) = &self.sport {
                         v["sport"] = s.clone().into();
                     }
@@ -4504,10 +4357,10 @@ mod tests {
         fx.events.iter().map(|e| e.name).collect()
     }
     fn play(clip: &str, layer: u32) -> Command {
-        Command::Play { addr: at(layer), clip: Some(clip.into()), seek: None, mix: None, preview: false, once: false, shape: None }
+        Command::Play { addr: at(layer), clip: Some(clip.into()), seek: None, mix: None, preview: false, once: false, shape: None, transition: None }
     }
     fn press(layer: u32) -> Command {
-        Command::Play { addr: at(layer), clip: None, seek: None, mix: None, preview: false, once: false, shape: None }
+        Command::Play { addr: at(layer), clip: None, seek: None, mix: None, preview: false, once: false, shape: None, transition: None }
     }
     fn load(clip: &str, layer: u32) -> Command {
         Command::LoadBg { addr: at(layer), clip: clip.into(), seek: None, mix: None, at: None, replace: false, piece: Default::default() }
@@ -4866,7 +4719,19 @@ mod tests {
         )
         .unwrap();
         let (_, fx) = c
-            .apply(&Command::Play { addr: pad, clip: Some("goals/a".into()), seek: None, mix: None, preview: false, once: false, shape: None }, 0)
+            .apply(
+                &Command::Play {
+                    addr: pad,
+                    clip: Some("goals/a".into()),
+                    seek: None,
+                    mix: None,
+                    preview: false,
+                    once: false,
+                    shape: None,
+                    transition: None,
+                },
+                0,
+            )
             .unwrap();
         assert_eq!(names(&fx), ["PLAY"], "the cue is not touched");
         c.tick(100_000);
@@ -4938,7 +4803,11 @@ mod tests {
         assert_eq!(fx.events[1].body["missing"], true);
         assert_eq!(fx.events[2].body["waiting"][0]["missing"], true);
         assert_eq!(
-            c.apply(&Command::Play { addr: at(60), clip: None, seek: None, mix: None, preview: false, once: false, shape: None }, 0).unwrap_err(),
+            c.apply(
+                &Command::Play { addr: at(60), clip: None, seek: None, mix: None, preview: false, once: false, shape: None, transition: None },
+                0
+            )
+            .unwrap_err(),
             404
         );
         assert_eq!(c.apply(&play("goals/a", 50), 0).unwrap_err(), 404);
@@ -4954,7 +4823,8 @@ mod tests {
         assert!(c.missing.is_empty());
         let info = c.info(Some(at(60)), 0).unwrap();
         assert_eq!(info["background"], json!({"clip": "goals/a2", "seek": 0, "length": 100_000, "hot": true}));
-        c.apply(&Command::Play { addr: at(60), clip: None, seek: None, mix: None, preview: false, once: false, shape: None }, 0).unwrap();
+        c.apply(&Command::Play { addr: at(60), clip: None, seek: None, mix: None, preview: false, once: false, shape: None, transition: None }, 0)
+            .unwrap();
         assert_eq!(c.running(1_000), [(at(60), 1_000)]);
     }
 
@@ -5230,7 +5100,16 @@ mod tests {
         assert_eq!(c.apply(&seek(1_000), 0).unwrap_err(), 403, "nothing plays");
         c.apply(&Command::Start { addr: at(60), clip: "goals/a".into(), ms: Some(5_000) }, 0).unwrap();
         c.apply(&Command::EndPoint { addr: at(60), clip: "goals/a".into(), ms: Some(Some(40_000)) }, 0).unwrap();
-        let play = Command::Play { addr: at(60), clip: Some("goals/a".into()), seek: None, mix: None, preview: false, once: false, shape: None };
+        let play = Command::Play {
+            addr: at(60),
+            clip: Some("goals/a".into()),
+            seek: None,
+            mix: None,
+            preview: false,
+            once: false,
+            shape: None,
+            transition: None,
+        };
         c.apply(&play, 0).unwrap();
         let (_, fx) = c.apply(&seek(20_000), 1_000).unwrap();
         assert_eq!(fx.events[0].name, "SEEK");
@@ -5256,8 +5135,16 @@ mod tests {
         let mut c = core();
         c.apply(&Command::Start { addr: at(60), clip: "goals/a".into(), ms: Some(5_000) }, 0).unwrap();
         c.apply(&Command::EndPoint { addr: at(60), clip: "goals/a".into(), ms: Some(Some(40_000)) }, 0).unwrap();
-        let from =
-            |ms| Command::Play { addr: at(60), clip: Some("goals/a".into()), seek: Some(ms), mix: None, preview: true, once: false, shape: None };
+        let from = |ms| Command::Play {
+            addr: at(60),
+            clip: Some("goals/a".into()),
+            seek: Some(ms),
+            mix: None,
+            preview: true,
+            once: false,
+            shape: None,
+            transition: None,
+        };
         let (_, fx) = c.apply(&from(50_000), 0).unwrap();
         assert_eq!(fx.events[0].body["position"], 50_000);
         assert_eq!(c.info(Some(at(60)), 0).unwrap()["starts"]["goals/a"], 5_000);
@@ -5354,8 +5241,20 @@ mod tests {
         assert_eq!(c.apply(&start(Some(100_000)), 0).unwrap_err(), 403, "past the end");
         assert_eq!(c.apply(&Command::Start { addr: at(60), clip: "nope".into(), ms: Some(1) }, 0).unwrap_err(), 404);
         // PLAY with a clip and no SEEK starts there too.
-        c.apply(&Command::Play { addr: at(60), clip: Some("goals/a".into()), seek: None, mix: None, preview: false, once: false, shape: None }, 0)
-            .unwrap();
+        c.apply(
+            &Command::Play {
+                addr: at(60),
+                clip: Some("goals/a".into()),
+                seek: None,
+                mix: None,
+                preview: false,
+                once: false,
+                shape: None,
+                transition: None,
+            },
+            0,
+        )
+        .unwrap();
         assert_eq!(c.running(1_000), [(at(60), 31_000)]);
         assert_eq!(c.info(Some(at(60)), 0).unwrap()["starts"], json!({"goals/a": 30_000}));
     }
@@ -5533,7 +5432,16 @@ mod tests {
         let mut c = core();
         c.apply(&play("pause/p", 20), 0).unwrap();
         c.apply(&load("goals/b", 60), 0).unwrap();
-        let preview = Command::Play { addr: at(60), clip: Some("goals/a".into()), seek: None, mix: None, preview: true, once: false, shape: None };
+        let preview = Command::Play {
+            addr: at(60),
+            clip: Some("goals/a".into()),
+            seek: None,
+            mix: None,
+            preview: true,
+            once: false,
+            shape: None,
+            transition: None,
+        };
         let (_, fx) = c.apply(&preview, 5_000).unwrap();
         assert_eq!(names(&fx), ["SUSPEND", "PLAY"]);
         assert_eq!(fx.events[1].body["preview"], true);
@@ -5759,7 +5667,11 @@ mod tests {
                 .unwrap();
             }
             c.apply(&Command::EndPoint { addr: at(20), clip: "goals/a".into(), ms: Some(Some(40_000)) }, 0).unwrap();
-            c.apply(&Command::Play { addr: at(20), clip: None, seek: None, mix: None, preview: false, once: false, shape: None }, 0).unwrap();
+            c.apply(
+                &Command::Play { addr: at(20), clip: None, seek: None, mix: None, preview: false, once: false, shape: None, transition: None },
+                0,
+            )
+            .unwrap();
             assert!(c.tick(39_999 - mix).audio.is_empty(), "MIX {mix}");
             let fx = c.tick(40_000 - mix);
             assert_eq!(
@@ -6428,7 +6340,16 @@ mod tests {
         c.apply(&listen(SA), 0).unwrap();
         let (_, fx) = c
             .apply(
-                &Command::Play { addr: at(60), clip: Some(SB.into()), seek: None, mix: Some(1000), preview: false, once: false, shape: None },
+                &Command::Play {
+                    addr: at(60),
+                    clip: Some(SB.into()),
+                    seek: None,
+                    mix: Some(1000),
+                    preview: false,
+                    once: false,
+                    shape: None,
+                    transition: None,
+                },
                 1_000,
             )
             .unwrap();
@@ -6561,7 +6482,16 @@ mod tests {
         c.apply(&play(SA, 20), 0).unwrap();
         let (_, fx) = c
             .apply(
-                &Command::Play { addr: at(60), clip: Some(SB.into()), seek: Some(0), mix: Some(1000), preview: false, once: false, shape: None },
+                &Command::Play {
+                    addr: at(60),
+                    clip: Some(SB.into()),
+                    seek: Some(0),
+                    mix: Some(1000),
+                    preview: false,
+                    once: false,
+                    shape: None,
+                    transition: None,
+                },
                 5_000,
             )
             .unwrap();
@@ -6583,6 +6513,7 @@ mod tests {
                     preview: false,
                     once: false,
                     shape: None,
+                    transition: None,
                 },
                 6_000,
             )
@@ -6598,7 +6529,16 @@ mod tests {
         c.apply(&play(SA, 60), 0).unwrap();
         let (_, fx) = c
             .apply(
-                &Command::Play { addr: at(60), clip: Some(SB.into()), seek: Some(0), mix: Some(600), preview: false, once: false, shape: None },
+                &Command::Play {
+                    addr: at(60),
+                    clip: Some(SB.into()),
+                    seek: Some(0),
+                    mix: Some(600),
+                    preview: false,
+                    once: false,
+                    shape: None,
+                    transition: None,
+                },
                 1_000,
             )
             .unwrap();
@@ -6607,7 +6547,19 @@ mod tests {
         // Spotify on another channel ends.
         let ch2 = Addr { channel: 2, layer: Some(10) };
         let (_, fx) = c
-            .apply(&Command::Play { addr: ch2, clip: Some(SA.into()), seek: Some(0), mix: None, preview: false, once: false, shape: None }, 2_000)
+            .apply(
+                &Command::Play {
+                    addr: ch2,
+                    clip: Some(SA.into()),
+                    seek: Some(0),
+                    mix: None,
+                    preview: false,
+                    once: false,
+                    shape: None,
+                    transition: None,
+                },
+                2_000,
+            )
             .unwrap();
         assert_eq!(names(&fx), ["END", "WAITING", "PLAY"]);
         assert_eq!(fx.events[0].body["layer"], "1-60");
@@ -6782,7 +6734,12 @@ mod tests {
         piece(c, 60, "pause/p", 0, Piece::default(), None);
     }
     fn go(c: &mut Core, layer: u32, now: u64) -> Fx {
-        c.apply(&Command::Play { addr: at(layer), clip: None, seek: None, mix: None, preview: false, once: false, shape: None }, now).unwrap().1
+        c.apply(
+            &Command::Play { addr: at(layer), clip: None, seek: None, mix: None, preview: false, once: false, shape: None, transition: None },
+            now,
+        )
+        .unwrap()
+        .1
     }
     fn starts(fx: &Fx) -> Vec<(String, u64, u64)> {
         fx.audio
@@ -6859,7 +6816,16 @@ mod tests {
         assert_eq!(time(&mut c, 60, 60_000), (236_000, Some(200_000)), "the mix is over, the next press is left");
         // Heard by ourselves alone it is as it was.
         c.apply(
-            &Command::Play { addr: at(60), clip: Some("goals/a".into()), seek: None, mix: None, preview: true, once: false, shape: None },
+            &Command::Play {
+                addr: at(60),
+                clip: Some("goals/a".into()),
+                seek: None,
+                mix: None,
+                preview: true,
+                once: false,
+                shape: None,
+                transition: None,
+            },
             60_000,
         )
         .unwrap();
@@ -7075,6 +7041,36 @@ mod tests {
         c.apply(&cmd, t).map(|(_, fx)| fx)
     }
 
+    /// Requirements: RP-200 (#419): the armed crossfade, for what covers and for the way back.
+    #[test]
+    fn a_press_goes_over_as_it_is_armed_and_comes_back_the_same_way() {
+        let mut c = core();
+        at_time(&mut c, 0, "PLAY 1-20 pause/p").unwrap();
+        for l in ["LOADBG 1-60 goals/a", "TRANSITION ARM CROSSFADE 3000"] {
+            at_time(&mut c, 100, l).unwrap();
+        }
+        // a script's press, and one that says it, do not use what is armed
+        let mut plain = c.clone();
+        let fx = at_time(&mut plain, 5_000, "PLAY 1-60").unwrap();
+        assert!(fx.audio.iter().any(|x| matches!(x, Audio::Start { fade_in: 0, .. })), "{:?}", fx.audio);
+        assert!(fx.audio.iter().any(|x| matches!(x, Audio::Pause { fade: FADE, .. })), "{:?}", fx.audio);
+        let fx = at_time(&mut c, 5_000, "PLAY 1-60 TRANSITION ARMED").unwrap();
+        assert!(fx.audio.iter().any(|x| matches!(x, Audio::Start { fade_in: 3_000, .. })), "{:?}", fx.audio);
+        assert!(fx.audio.iter().any(|x| matches!(x, Audio::Pause { fade: 3_000, .. })), "{:?}", fx.audio);
+        // the song over it ends: both are heard over the last 3 s
+        let length = c.at(at(60)).unwrap().fg.as_ref().unwrap().length;
+        assert!(c.tick(5_000 + length - 3_001).audio.is_empty());
+        at_time(&mut c, 5_000 + length - 3_001, "TRANSITION ARM CUT").unwrap(); // what is armed now is for the next press
+        let fx = c.tick(5_000 + length - 3_000);
+        assert!(fx.audio.iter().any(|x| matches!(x, Audio::Stop { fade: 3_000, .. })), "{:?}", fx.audio);
+        assert!(fx.audio.iter().any(|x| matches!(x, Audio::Resume { fade_in: 3_000, .. })), "{:?}", fx.audio);
+        // with nothing heard it plays no part
+        let mut c = core();
+        at_time(&mut c, 0, "TRANSITION ARM CROSSFADE").unwrap();
+        let fx = at_time(&mut c, 0, "PLAY 1-20 pause/p TRANSITION ARMED").unwrap();
+        assert!(fx.audio.iter().any(|x| matches!(x, Audio::Start { fade_in: 0, .. })), "{:?}", fx.audio);
+    }
+
     /// Requirements: RP-90 (#160): a song that was moved in comes round again, and back after a restart, from its start point.
     #[test]
     fn a_song_moved_in_keeps_its_start_point_when_it_comes_again() {
@@ -7273,6 +7269,25 @@ mod tests {
         let before = c.info(Some(at(60)), 0).unwrap();
         assert_eq!(at_time(&mut c, 0, "LOADBG 1-60 goals/b PLAN 9").unwrap_err(), 403);
         assert_eq!(c.info(Some(at(60)), 0).unwrap(), before);
+    }
+
+    /// Requirements: RP-102 (#486): a refused place leaves the song's start point; one that is taken is told also under Played.
+    #[test]
+    fn a_song_that_plays_is_not_replaced_and_keeps_its_start_point() {
+        let mut c = core();
+        at_time(&mut c, 0, "LOADBG 1-60 goals/a").unwrap();
+        at_time(&mut c, 0, "LOADBG 1-60 goals/b").unwrap();
+        at_time(&mut c, 0, "PLAY 1-60").unwrap();
+        let before = c.info(Some(at(60)), 0).unwrap();
+        assert_eq!(at_time(&mut c, 0, "LOADBG 1-60 goals/b SEEK 2803 PLAN 1 REPLACE").unwrap_err(), 403);
+        assert_eq!(c.info(Some(at(60)), 0).unwrap(), before);
+        assert!(c.lane(at(60)).unwrap().starts.is_empty());
+        // it waits: WAITING or LOADBG says where it starts
+        assert!(!names(&at_time(&mut c, 0, "LOADBG 1-60 goals/b SEEK 1000 PLAN 2 REPLACE").unwrap()).contains(&"START"));
+        // before the one that plays, it is under Played
+        let fx = at_time(&mut c, 0, "LOADBG 1-60 pause/p SEEK 2803 PLAN 1").unwrap();
+        assert!(fx.events.iter().any(|e| e.name == "START" && e.body["seek"] == 2803 && e.body["clip"] == "pause/p"), "{fx:?}");
+        assert!(!names(&at_time(&mut c, 0, "LOADBG 1-60 pause/p SEEK 2803 PLAN 1").unwrap()).contains(&"START"), "as before");
     }
 
     /// Requirements: RP-113 (#160): the server is there before a big folder is read: a song not seen yet is not missing, and

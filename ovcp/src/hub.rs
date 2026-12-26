@@ -16,7 +16,8 @@ use crate::game::{Format, Game};
 use crate::gametype;
 use crate::grid::Grid;
 use crate::line::{
-    self, Addr, AutomationOp, Command, GameTypeOp, LaneOp, NetworkOp, PairWith, Refusal, ServiceOp, SessionOp, StreamingOp, Then, Topic, VenueOp,
+    self, Addr, AutomationOp, Command, GameTypeOp, LaneOp, NetworkOp, PairWith, Refusal, ServiceOp, SessionOp, StreamingOp, Then, Topic, Uses,
+    VenueOp,
 };
 use crate::ovr;
 use crate::pair::{Access, Pairing};
@@ -41,6 +42,16 @@ pub struct Out {
     pub jobs: Vec<Job>,
     /// What went wrong, for [`crate::server::Shared::set_notices`] (#404).
     pub notices: Vec<Message>,
+}
+
+/// What the OVR edge is to read ([`Hub::follows`]).
+#[derive(Clone, Debug, Default, PartialEq)]
+pub struct Follows {
+    /// None: nothing.
+    pub game: Option<String>,
+    /// Goes up with each change of game, also when it is the same one again.
+    pub switches: u64,
+    pub lineup: bool,
 }
 
 /// A command that waits for Spotify: the reply goes to `client` once the Spotify edge is done.
@@ -211,6 +222,8 @@ pub struct Hub {
     going: Option<((u64, u64), u64)>,
     /// The hub's time in this step.
     at: u64,
+    /// Open to the start, the session files and the tests. The edges use the methods: what is changed past the hub, no screen is
+    /// told and nobody saves (#463).
     pub core: Core,
     pub game: Game,
     clients: BTreeMap<Id, Client>,
@@ -806,7 +819,11 @@ impl Hub {
 
     /// Run a command; no lines when it waits for Spotify.
     #[allow(clippy::too_many_arguments)]
-    fn run(&mut self, id: Id, req: &Option<String>, name: &str, cmd: Command, now: u64, fx: &mut Fx, out: &mut Out) -> Vec<String> {
+    fn run(&mut self, id: Id, req: &Option<String>, name: &str, mut cmd: Command, now: u64, fx: &mut Fx, out: &mut Out) -> Vec<String> {
+        // A press on a screen or a deck uses the armed transition; a script only when it asks (#419).
+        if let Command::Play { clip: None, mix: None, transition: t @ None, .. } = &mut cmd {
+            *t = (id != NOBODY).then_some(Uses::Armed);
+        }
         let ok = |code: u16| format!("{code} {name} OK");
         // The headphones: what cannot be heard there is refused, with the reason, and never goes to the arena instead (#215).
         if let Some(why) = self.core.pfl_silent().filter(|_| cmd.listens() || cmd.pfl() && self.core.player().is_none()) {
@@ -1110,6 +1127,9 @@ impl Hub {
             cmd => match self.core.apply(&cmd, now) {
                 Ok((reply, f)) => {
                     *fx = f;
+                    if matches!(cmd, Command::Transition(Some(_))) && fx.events.iter().any(|e| e.name == "TRANSITION") {
+                        self.happen("transition_armed", automation::in_seconds(self.core.transition.json()));
+                    }
                     if let Command::Lane(LaneOp::Remove(a)) = &cmd {
                         self.happened.push_back((REMOVED, a.to_string().into(), Led::new()));
                     }
@@ -1306,7 +1326,8 @@ impl Hub {
         match op {
             GameTypeOp::Get(name) => {
                 let name = name.or_else(|| self.session.clone()).unwrap_or_default();
-                let gt = gametype::GameType { automation: self.automation.saved(), ..gametype::from_core(&self.core, &name) };
+                let game = Some(&self.game.format).filter(|f| **f != Format::default()).cloned();
+                let gt = gametype::GameType { automation: self.automation.saved(), game, ..gametype::from_core(&self.core, &name) };
                 Ok(gametype::to_json(&gt))
             }
             GameTypeOp::Sport(sport) => {
@@ -1320,7 +1341,13 @@ impl Hub {
             GameTypeOp::Check(json) => gametype::check(&self.core, &gametype::parse(&json).map_err(bad)?.follow(&self.core), spotify_on),
             GameTypeOp::Load(json) => {
                 let gt = gametype::parse(&json).map_err(bad)?.follow(&self.core);
+                let before = self.core.sport.clone();
                 let loaded = gametype::load(&mut self.core, &gt, spotify_on)?;
+                // Of another sport, without a format of its own: not that of the sport before.
+                let other = before.is_some() && gt.sport.is_some() && before != gt.sport;
+                if let Some(f) = gt.game.clone().or_else(|| other.then(Format::default)).filter(|f| *f != self.game.format) {
+                    fx.events.extend(self.game.play_as(f));
+                }
                 fx.audio.extend(loaded.audio);
                 if !loaded.marked.is_empty() {
                     let Value::Object(body) = json!({"added": loaded.marked, "removed": [], "renamed": []}) else { unreachable!() };
@@ -1396,6 +1423,39 @@ impl Hub {
 
     pub fn ovr_roster(&mut self, game: &str, roster: ovr::Roster) {
         self.game.roster(game, roster);
+    }
+
+    /// The game to follow on OVR now, for the edge that reads it.
+    pub fn follows(&self) -> Follows {
+        let g = &self.game;
+        Follows { game: g.game.clone().filter(|_| g.polling()), switches: g.switches, lineup: g.lineup_wanted() }
+    }
+
+    /// The day's list of games is asked for, `today` being the day here: the district whose list is to be read; None when it was
+    /// read a moment ago.
+    pub fn games_wanted(&mut self, date: &str, today: &str, now: u64) -> Option<u32> {
+        self.game.today = Some(today.to_string());
+        (!self.game.games_fresh(date, now)).then_some(self.game.district)
+    }
+
+    /// The day's list was read ([`Game::listed`]). No screen is told: the one that asked gets it as its answer.
+    pub fn games(&mut self, date: &str, games: &[ovr::Listed], today: &str, time: &str, now: u64) {
+        self.game.listed(date, games, today, time, now);
+    }
+
+    /// The lanes in use now ([`Core::playing`]).
+    pub fn lanes_in_use(&self) -> Vec<Addr> {
+        self.core.playing()
+    }
+
+    /// The PIN for a new screen, and how long it is good for ([`Pairing::pin`]).
+    pub fn pin(&mut self, now: u64) -> (Option<String>, u64) {
+        self.pairing.pin(now)
+    }
+
+    /// The paired screen with this token: its name, and whether it may only look.
+    pub fn paired(&self, token: &str) -> Option<(&str, bool)> {
+        self.pairing.screen(token).map(|s| (s.name.as_str(), s.readonly))
     }
 
     fn events(&mut self, events: Vec<Event>) -> Out {
@@ -1582,16 +1642,16 @@ impl Hub {
         let part = |i: usize| clock.get(i..i + 2).and_then(|p| p.parse::<f64>().ok()).unwrap_or(0.0);
         let wall = part(11) * 3600.0 + part(14) * 60.0 + clock.get(17..23).and_then(|p| p.parse::<f64>().ok()).unwrap_or(0.0);
         let start = self.game.starts().and_then(|s| s.split_once(' ')).filter(|(day, _)| clock.starts_with(day)).map(|(_, time)| time);
-        let gone = t.clock.as_deref().map_or(0, crate::game::secs);
+        let gone = t.clock.as_deref().map_or(0, crate::words::secs);
         let penalties: Vec<Value> = t
             .running_penalties()
             .map(|p| {
                 let number = p.number.as_ref().and_then(|n| n.parse::<u32>().ok());
-                json!({"side": p.side, "number": number, "minutes": p.minutes, "ends": crate::game::secs(&p.end), "left": crate::game::secs(&p.end).saturating_sub(gone)})
+                json!({"side": p.side, "number": number, "minutes": p.minutes, "ends": crate::words::secs(&p.end), "left": crate::words::secs(&p.end).saturating_sub(gone)})
             })
             .collect();
         json!({
-            "wall": wall, "start": start, "penalties": penalties, "intermission": self.game.format.intermission, "periods": self.game.format.periods,
+            "wall": wall, "start": start, "penalties": penalties, "intermission": self.game.format.intermission, "periods": self.game.format.periods, "sport": self.core.sport, "transition": automation::in_seconds(self.core.transition.json()),
             "lanes": lanes, "score": {"home": t.score.0, "away": t.score.1}, "period": t.period,
             "overtime": t.period > self.game.format.periods, "clock": t.clock, "left": t.left(&self.game.format), "running": t.running, "final": t.final_,
             "home": g["home"]["name"], "away": g["away"]["name"],
@@ -2086,7 +2146,7 @@ impl Hub {
     }
 
     /// What a channel sounds like now, to the screens that draw it. Not the headphones: the screens draw what the arena hears.
-    pub fn spectrum(&mut self, channel: u32, h: crate::sound::Hearing) -> Out {
+    pub fn spectrum(&mut self, channel: u32, h: crate::words::Hearing) -> Out {
         let mut out = Out::default();
         if channel == line::PFL {
             return out;
@@ -2541,7 +2601,7 @@ mod tests {
     fn the_spectrum_goes_to_who_asks_for_it() {
         let (mut h, id) = hub();
         h.line(id, "SUBSCRIBE", 0);
-        let heard = |lufs, peak| crate::sound::Hearing { bands: vec![0, 99], lufs, peak };
+        let heard = |lufs, peak| crate::words::Hearing { bands: vec![0, 99], lufs, peak };
         assert!(h.spectrum(1, heard(None, None)).lines.is_empty(), "not to a screen that did not ask by name");
         h.line(id, "SUBSCRIBE SPECTRUM", 0);
         let out = h.spectrum(1, heard(Some(-13.84), Some(-9.06)));
@@ -3326,6 +3386,27 @@ mod tests {
         assert_eq!(says(10), "10:05 35910.5");
         // tomorrow it is not today's game
         assert_eq!(says(2_000), "nil 35910.5");
+    }
+
+    /// Requirements: RP-201, RP-202 (#419).
+    #[test]
+    fn a_script_arms_a_transition_and_hears_it_and_its_own_songs_do_not_use_it() {
+        let run = r#"ovdj.on("transition_armed", function(e) ovdj.log(e.kind, e.length) end)
+            ovdj.on("pressed", function(e) if e.lane == "1-20" then ovdj.arm{kind = "crossfade", length = 2.5}; 
+                ovdj.log("now", ovdj.transition().length)
+                ovdj.after(5000, function() ovdj.play("1-60") end) end end)"#;
+        let (mut h, id) = automated(&[run]);
+        for l in ["LOADBG 1-20 pause/p", "LOADBG 1-60 goals/a", "PLAY 1-20"] {
+            h.line(id, l, 0);
+        }
+        let all = logged(&h).join("; ");
+        assert!(all.contains("crossfade 2.5") && all.contains("now 2.5"), "{all}");
+        let fade = |o: &Out| o.audio.iter().find_map(|a| if let Audio::Start { fade_in, .. } = a { Some(*fade_in) } else { None });
+        // its own play is a cut, a press uses what is armed
+        assert_eq!(fade(&h.tick(5_000)), Some(0));
+        h.line(id, "STOP 1-60", 6_000);
+        h.line(id, "LOADBG 1-60 goals/a", 6_000);
+        assert_eq!(fade(&h.line(id, "PLAY 1-60", 10_000)), Some(2_500));
     }
 
     /// Requirements: RP-159.

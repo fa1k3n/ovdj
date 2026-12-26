@@ -1,0 +1,19 @@
+# The kit's system (#147): Fedora IoT with OV DJ, as one image. It is what a new SD card is made from, and what an update brings
+# (#490): laid beside the running system, taken at the next start, and left again when OV DJ Engine does not answer (greenboot).
+#   podman build -f packaging/kit/image/Containerfile --build-arg VERSION=1.0 -t ovdj-kit .
+# The packages ovdj-engine (of this processor) and ovdj-kit are in dist/.
+ARG BASE=quay.io/fedora/fedora-iot:45
+FROM ${BASE}
+ARG VERSION=0
+COPY dist/ovdj-engine-[0-9]*.rpm dist/ovdj-kit-[0-9]*.rpm /tmp/rpms/
+RUN dnf -y --setopt=install_weak_deps=False install /tmp/rpms/ovdj-engine-*."$(uname -m)".rpm /tmp/rpms/ovdj-kit-*.noarch.rpm && dnf clean all && rm -rf /tmp/rpms /var/log/* /var/cache/* /var/lib/dnf
+COPY packaging/kit/image/files/ /
+# Greenboot's own look at the names of Fedora's servers fails without the internet, which a kit on its own Wi-Fi never has:
+# a good update would be taken back. The rest are for a computer that is looked after from elsewhere.
+RUN rm /usr/lib/greenboot/check/required.d/01_repository_dns_check.sh /usr/lib/greenboot/check/wanted.d/01_update_platforms_check.sh \
+ && systemctl disable sshd.service fdo-client-linuxapp.service rpm-ostree-countme.timer fwupd-refresh.timer ModemManager.service \
+ && systemctl mask bootc-fetch-apply-updates.timer rpm-ostreed-automatic.timer \
+ && systemctl enable ovdj-kit-grow.service ovdj-kit-first-start.service \
+ && echo "$VERSION" >/usr/share/ovdj/kit/version
+LABEL org.opencontainers.image.title="OV DJ kit" org.opencontainers.image.version="${VERSION}" containers.bootc=1
+RUN bootc container lint

@@ -1,0 +1,10 @@
+# The OV DJ kit's own Wi-Fi. Change this before the kit's first start; after that, use Setup > Network in OV DJ.
+# Its country, two letters: it decides which Wi-Fi channels are allowed.
+country = SE
+# The network's name.
+name = OV DJ
+# Its password, 8 to 63 characters. Left empty, the kit makes one, and writes it in ovdj-label.txt here.
+password =
+# For whoever looks after the kit: a password here, 8 characters or more, makes a user called admin, who can log in with
+# a keyboard and a screen, or with ssh admin@ovdj.local. It is wiped from this file at the first start. Left empty, nobody can log in.
+admin =
