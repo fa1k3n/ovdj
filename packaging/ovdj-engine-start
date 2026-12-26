@@ -4,9 +4,10 @@
 #
 # The venue (channels, media folder, data folder, addresses and ports, OVR) is ~/.config/ovdj/default.toml, which
 # ovdj-engine reads by itself (copy /usr/share/ovdj/default.toml and edit it); this script adds only --sound and
-# --web. Without it: the shipped /usr/share/ovdj/default.toml (channels 1 and 2 on the default output), the media
-# folder ~/Music (when it exists; else a few demo clips), this computer only (127.0.0.1:5270 and :5271), and
-# game time and match data from OVR at the first start (--ovr; later starts keep what a screen's Setup set).
+# --web. Without it: the shipped /usr/share/ovdj/default.toml (channels 1 and 2 on the default output), the desktop's
+# music folder, whatever its language calls it (~/Music, ~/Musik; without one, a few demo clips), this computer only
+# (127.0.0.1:5270 and :5271), and game time and match data from OVR at the first start (--ovr; later starts keep
+# what a screen's Setup set).
 # The web screen is then at http://localhost:5271/.
 #
 # OVDJ and OVDJ_WEB name the program and the web screen's folder (the development build sets them);
@@ -24,7 +25,11 @@ if [ -f "$config" ]; then
     exec "$ovcp" --sound --web "$web" "$@"
 fi
 shipped=$(dirname "$web")/default.toml
-music=$HOME/Music
+# the home folder itself is the answer when no music folder is set: that is never played
+music=$(xdg-user-dir MUSIC 2>/dev/null) || music=
+if [ ! -d "$music" ] || [ "$(cd "$music" && pwd -P)" = "$(cd "$HOME" && pwd -P)" ]; then
+    music=$HOME/Music
+fi
 if [ -d "$music" ]; then
     exec "$ovcp" --config "$shipped" --sound --media "$music" --ws 127.0.0.1:5271 --web "$web" --ovr "$@"
 fi

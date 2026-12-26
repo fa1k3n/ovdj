@@ -7,7 +7,7 @@ use ovcp::core::{ClipInfo, Core};
 use ovcp::hub::Hub;
 use ovcp::state::{DiskStore, STATE_FILE};
 use ovdj_store::Loaded;
-use serde_json::Value;
+use serde_json::{Value, json};
 
 fn data() -> PathBuf {
     // a number too: tests that start in the same tick of the clock each have their own
@@ -162,4 +162,53 @@ fn a_first_start_has_no_lanes_and_a_venue_with_fewer_channels_keeps_the_rest_of_
     assert_eq!(st["channels"]["2"], Value::Null);
     assert!(st["warning"].as_str().is_some_and(|w| w.contains("channel 2,")), "{}", st["warning"]);
     std::fs::remove_dir_all(d).unwrap();
+}
+
+/// The clock by hand goes when the server is killed (#459). Requirements: RP-192.
+#[test]
+fn the_clock_by_hand_goes_on_over_a_restart() {
+    use ovcp::playlog::Stamp;
+    let state = |hub: &mut Hub, id: u64, now: u64| -> Value { serde_json::from_str(&hub.line(id, "INFO", now).lines[1].1).unwrap() };
+    // the wall clock is what the test says it is
+    let start_at = |d: &Path, wall: u64| {
+        let (store, loaded) = DiskStore::open(d).unwrap();
+        let mut hub = Hub::new(ovcp::script::standard()).with_clock(Box::new(move |now| Stamp { ms: wall + now, text: String::new() }));
+        hub = hub.with_store(Box::new(store));
+        if let Loaded::Ok(st) = loaded {
+            hub.restore(st);
+        }
+        hub
+    };
+    for (away, clock, running, says) in [(7_000, "10:12", true, "game.clock_went_on"), (3_600_000, "20:00", false, "game.clock_stands")] {
+        let d = data();
+        let mut hub = start_at(&d, 1_000_000);
+        let id = hub.connect();
+        hub.line(id, "MATCH SET PERIOD 1 CLOCK 10:00 RUN ON", 2_000);
+        hub.tick(4_000);
+        hub.line(id, "SESSION SAVE s", 4_000);
+        hub.tick(7_000);
+        // that it goes is nobody's change (#477)
+        let st = state(&mut hub, id, 7_000);
+        assert_eq!((&st["match"]["clock"], &st["session"]["modified"]), (&json!("10:05"), &json!(false)));
+        hub.flush();
+        drop(hub);
+        let mut hub = start_at(&d, 1_000_000 + 7_000 + away);
+        let id = hub.connect();
+        let st = state(&mut hub, id, 0);
+        assert_eq!((st["match"]["clock"].as_str(), st["match"]["running"].as_bool()), (Some(clock), Some(running)), "{st}");
+        assert!(st["warning"].is_string() && st.to_string().contains(says), "{st}");
+        assert_eq!(st["session"]["modified"], false, "{st}");
+        hub.tick(3_000);
+        let then = state(&mut hub, id, 3_000)["match"]["clock"].clone();
+        assert_eq!(then, if running { "10:15" } else { "20:00" });
+        // one that stands is as it was, without a word
+        hub.line(id, "MATCH SET RUN OFF", 3_000);
+        hub.flush();
+        drop(hub);
+        let mut hub = start_at(&d, 9_000_000);
+        let id = hub.connect();
+        let st = state(&mut hub, id, 0);
+        assert_eq!((&st["match"]["clock"], &st["warning"]), (&then, &Value::Null));
+        std::fs::remove_dir_all(d).unwrap();
+    }
 }

@@ -50,9 +50,13 @@ const MEMORY: usize = 4 * 1024 * 1024;
 /// How often the steps are looked at, and what a call of `ovdj` counts as.
 const EVERY: u32 = 100;
 const CALL: u64 = 500;
-/// The most commands of an instance in [`WHILE`]: two scripts that start each other's lanes would go on for ever.
+/// The most commands of an instance in [`WHILE`].
 const COMMANDS: usize = 200;
 const WHILE: u64 = 10_000;
+/// How many commands of an instance in [`ROUNDS`] may have led to the next one of its own: two scripts that start each other's
+/// lanes would go on for ever, however slowly (#448).
+const ANSWERS: usize = 20;
+const ROUNDS: u64 = 60_000;
 /// The most that an instance may wait for, and listen to.
 const MAX_TIMERS: usize = 200;
 const MAX_HANDLERS: usize = 100;
@@ -84,6 +88,10 @@ pub const EVENTS: [&str; 14] = [
     "time",
 ];
 
+/// The commands of scripts that led to something, the last one last: of which instance, and when. Empty for what comes from a
+/// person, the clock, OVR or a song that ended by itself. What `ovdj.after` waited for has what led to the wait.
+pub type Led = Vec<(u32, u64)>;
+
 /// Somebody presses a shortcut that runs this instance (#351): only it hears that.
 pub const RUN: &str = "run";
 
@@ -93,7 +101,8 @@ pub const ENDING: &str = "song_ending";
 /// What the scripts reach of the engine.
 pub trait Host {
     /// An OVCP command: what it answered, or the refusal's first line.
-    fn send(&mut self, line: &str) -> Result<String, String>;
+    /// Does a command; what happens by it was led to by `led`.
+    fn send(&mut self, line: &str, led: &Led) -> Result<String, String>;
     /// When the song of this lane ends, `then` takes over. False: another instance said so before.
     fn arm(&mut self, from: Addr, then: Then) -> Result<bool, String>;
     /// What holds now, as `ovdj.state()` gives it.
@@ -613,8 +622,8 @@ impl Vm {
 struct Running {
     vm: Vm,
     handlers: Vec<(String, Function)>,
-    /// When, and what. In the order they were asked for.
-    timers: Vec<(u64, Function)>,
+    /// When, what, and what led to it. In the order they were asked for.
+    timers: Vec<(u64, Function, Led)>,
     /// When its last commands were sent.
     sent: VecDeque<u64>,
     /// What it tells the operator now (`ovdj.alert`), and how many it has told.
@@ -637,6 +646,18 @@ struct Alert {
     chime: bool,
 }
 
+/// Why a call went wrong, and the instances that answered each other, when that is why.
+struct Failed {
+    why: Message,
+    round: Vec<u32>,
+}
+
+impl From<Message> for Failed {
+    fn from(why: Message) -> Failed {
+        Failed { why, round: Vec::new() }
+    }
+}
+
 /// What a script did, for the log.
 #[derive(Clone, Debug, PartialEq)]
 enum Did {
@@ -649,22 +670,32 @@ enum Did {
     Alerted(Value),
 }
 
+/// How a script is called.
+#[derive(Clone, Default)]
+struct Told {
+    /// In `run`: nothing has happened yet, so nothing is sent.
+    starting: bool,
+    /// The lane whose song is about to end, while that is told.
+    ending: Option<Addr>,
+    led: Led,
+}
+
 /// One call into a script: what `ovdj.…` does meanwhile.
 struct Calls<'a> {
     host: &'a mut dyn Host,
     used: &'a Used,
     handlers: Vec<(String, Function)>,
-    timers: Vec<(u64, Function)>,
+    timers: Vec<(u64, Function, Led)>,
     sent: &'a mut VecDeque<u64>,
     alerts: &'a mut Vec<Alert>,
     alerted: &'a mut u64,
     did: Vec<Did>,
     now: u64,
-    /// In `run`: nothing has happened yet, so nothing is sent.
-    starting: bool,
-    /// The lane whose song is about to end, while that is told.
-    ending: Option<Addr>,
+    id: u32,
+    how: Told,
     many: bool,
+    /// The instances that answer each other, this one too.
+    round: Vec<u32>,
 }
 
 /// A number, whole or not.
@@ -743,7 +774,7 @@ impl Calls<'_> {
                 if self.timers.len() >= MAX_TIMERS {
                     return Err(wrong(format!("ovdj.after: at most {MAX_TIMERS} at a time")));
                 }
-                self.timers.push((self.now + wait as u64, function(1)?));
+                self.timers.push((self.now + wait as u64, function(1)?, self.how.led.clone()));
                 return Ok(MultiValue::new());
             }
             "log" => {
@@ -867,7 +898,7 @@ impl Calls<'_> {
                     How::Mix(ms) => format!("PLAY {from} THEN {to} MIX {ms}"),
                     How::Beat(n) => format!("PLAY {from} THEN {to} BEAT {n}"),
                 };
-                match (self.ending.filter(|a| *a == from), Then::new(to, how)) {
+                match (self.how.ending.filter(|a| *a == from), Then::new(to, how)) {
                     (Some(from), Some(then)) => return self.arm(lua, from, then, line),
                     _ => line,
                 }
@@ -904,7 +935,7 @@ impl Calls<'_> {
 
     /// Sends a command; gives whether it was taken, and what was answered.
     fn send(&mut self, lua: &Lua, line: &str) -> mlua::Result<MultiValue> {
-        if self.starting {
+        if self.how.starting {
             return Err(wrong("nothing can be sent in run: wait for something with ovdj.on"));
         }
         while self.sent.front().is_some_and(|t| t + WHILE <= self.now) {
@@ -914,10 +945,18 @@ impl Calls<'_> {
             self.many = true;
             return Err(wrong("too many commands"));
         }
+        // its own commands led to this one, again and again
+        let mut led: Led = self.how.led.iter().filter(|(_, t)| t + ROUNDS > self.now).copied().collect();
+        if led.iter().filter(|(id, _)| *id == self.id).count() >= ANSWERS {
+            let last = led.iter().rposition(|(id, _)| *id == self.id).unwrap_or(0);
+            self.round = led[last..].iter().map(|(id, _)| *id).collect();
+            return Err(wrong("answered again and again"));
+        }
+        led.push((self.id, self.now));
         self.sent.push_back(self.now);
         // one command, whatever is in it
         let line: String = line.chars().take(4000).map(|c| if c.is_control() { ' ' } else { c }).collect();
-        let (ok, said) = match self.host.send(&line) {
+        let (ok, said) = match self.host.send(&line, &led) {
             Ok(said) => {
                 self.did.push(Did::Sent(line));
                 (true, said)
@@ -951,13 +990,14 @@ impl Running {
         match made() {
             Err(why) => (Err(msg!("automation.failed", why = why)), Vec::new()),
             Ok((mut r, run, p)) => {
-                let (done, did) = r.call(&run, p, host, now, (true, None));
-                (done.map(|_| r), did)
+                let (done, did) = r.call(0, &run, p, host, now, Told { starting: true, ..Told::default() });
+                (done.map(|_| r).map_err(|f| f.why), did)
             }
         }
     }
 
-    fn call(&mut self, f: &Function, arg: LuaValue, host: &mut dyn Host, now: u64, how: (bool, Option<Addr>)) -> (Result<(), Message>, Vec<Did>) {
+    /// Calls `f` for the instance `id`.
+    fn call(&mut self, id: u32, f: &Function, arg: LuaValue, host: &mut dyn Host, now: u64, how: Told) -> (Result<(), Failed>, Vec<Did>) {
         self.vm.used.begin();
         let calls = RefCell::new(Calls {
             host,
@@ -969,9 +1009,10 @@ impl Running {
             alerted: &mut self.alerted,
             did: Vec::new(),
             now,
-            starting: how.0,
-            ending: how.1,
+            id,
+            how,
             many: false,
+            round: Vec::new(),
         });
         let r = self.vm.lua.scope(|s| {
             let call = s.create_function(|lua, args: MultiValue| {
@@ -986,13 +1027,14 @@ impl Running {
         let c = calls.into_inner();
         (self.handlers, self.timers) = (c.handlers, c.timers);
         let r = r.and(gone).map_err(|e| {
-            if self.vm.used.over.load(Ordering::Relaxed) {
+            let why = if self.vm.used.over.load(Ordering::Relaxed) {
                 msg!("automation.endless")
             } else if c.many {
                 msg!("automation.too_many_commands")
             } else {
                 msg!("automation.failed", why = why(&e))
-            }
+            };
+            Failed { why, round: c.round }
         });
         (r, c.did)
     }
@@ -1190,7 +1232,7 @@ impl Automation {
     pub fn ending(&mut self, lane: Addr, body: &Value, host: &mut dyn Host, now: u64, at: &str) {
         self.armed.remove(&lane);
         for i in 0..self.list.len() {
-            self.fire_one(i, ENDING, body, Some(lane), host, now, at);
+            self.fire_one(i, ENDING, body, &Told { ending: Some(lane), ..Told::default() }, host, now, at);
         }
     }
 
@@ -1267,7 +1309,7 @@ impl Automation {
     }
 
     /// After a call of instance `i`: what it did goes to the log, and it is off when it failed.
-    fn did(&mut self, i: usize, (done, did): (Result<(), Message>, Vec<Did>), at: &str) {
+    fn did(&mut self, i: usize, (done, did): (Result<(), Failed>, Vec<Did>), at: &str) {
         for d in did {
             match d {
                 Did::Sent(l) => {
@@ -1293,12 +1335,36 @@ impl Automation {
                 }
             }
         }
-        if let Err(e) = done {
-            eprintln!("automation: {} ({}) is off: {e}", self.list[i].is.script, self.list[i].id);
-            self.list[i].run = None;
-            self.list[i].error = Some(e.clone());
-            self.write(i, "error", None, Some(e), at);
+        let Err(failed) = done else { return };
+        if failed.round.is_empty() {
+            return self.off(i, failed.why, at);
         }
+        // all that answered each other are off, and each says which the others are
+        let round: Vec<usize> = (0..self.list.len()).filter(|i| failed.round.contains(&self.list[*i].id)).collect();
+        let names: Vec<String> = round.iter().map(|i| self.name(*i)).collect();
+        for (n, i) in round.iter().enumerate() {
+            let others: Vec<&str> = names.iter().enumerate().filter(|(m, _)| *m != n).map(|(_, s)| s.as_str()).collect();
+            let why = match others.is_empty() {
+                true => msg!("automation.answers_itself"),
+                false => msg!("automation.answers_others", others = others.join(", ")),
+            };
+            self.off(*i, why, at);
+        }
+    }
+
+    /// Instance `i` runs no more, though it is on.
+    fn off(&mut self, i: usize, why: Message, at: &str) {
+        eprintln!("automation: {} ({}) is off: {why}", self.list[i].is.script, self.list[i].id);
+        self.list[i].run = None;
+        self.list[i].error = Some(why.clone());
+        self.write(i, "error", None, Some(why), at);
+    }
+
+    /// What instance `i` is called: its own name, its script's when that is the same in every language, or the script's file.
+    fn name(&self, i: usize) -> String {
+        let is = &self.list[i].is;
+        let named = || self.scripts.get(&is.script)?.json()["name"].as_str().map(String::from);
+        is.name.clone().or_else(named).unwrap_or_else(|| is.script.clone())
     }
 
     /// Instance `i` from the beginning, when it is on.
@@ -1311,17 +1377,17 @@ impl Automation {
         }
         let Some(script) = self.scripts.get(&it.is.script) else {
             let e = msg!("automation.script_gone", script = it.is.script.clone());
-            return self.did(i, (Err(e), Vec::new()), at);
+            return self.did(i, (Err(e.into()), Vec::new()), at);
         };
         let state = host.state();
         let gone = script.lanes().iter().filter_map(|k| it.is.params.get(k)?.as_str()).find(|a| state["lanes"].get(*a).is_none()).map(String::from);
         if let Some(lane) = gone {
             it.lane_gone = true;
-            return self.did(i, (Err(msg!("automation.lane_gone", lane = lane)), Vec::new()), at);
+            return self.did(i, (Err(msg!("automation.lane_gone", lane = lane).into()), Vec::new()), at);
         }
         let (r, did) = Running::new(script, &it.is.params, host, now);
         let done = r.map(|r| self.list[i].run = Some(r));
-        self.did(i, (done, did), at);
+        self.did(i, (done.map_err(Failed::from), did), at);
     }
 
     fn at(&self, id: u32) -> Result<usize, Refused> {
@@ -1397,7 +1463,7 @@ impl Automation {
         if !it.runs() {
             return Err((403, msg!("automation.no_run", id = id)));
         }
-        self.fire_one(i, RUN, &json!({}), None, host, now, at);
+        self.fire_one(i, RUN, &json!({}), &Told::default(), host, now, at);
         self.list[i].error.clone().map_or(Ok(()), |e| Err((403, e)))
     }
 
@@ -1432,23 +1498,25 @@ impl Automation {
     }
 
     #[allow(clippy::too_many_arguments)]
-    fn fire_one(&mut self, i: usize, event: &str, body: &Value, ending: Option<Addr>, host: &mut dyn Host, now: u64, at: &str) {
+    fn fire_one(&mut self, i: usize, event: &str, body: &Value, how: &Told, host: &mut dyn Host, now: u64, at: &str) {
         let of = |r: &Running| r.handlers.iter().filter(|(e, _)| e == event).map(|(_, f)| f.clone()).collect::<Vec<_>>();
         for f in self.list[i].run.as_ref().map(of).unwrap_or_default() {
             // one before it may have failed
+            let id = self.list[i].id;
             let Some(r) = self.list[i].run.as_mut() else { return };
             let done = match to_lua(&r.vm.lua, body) {
-                Ok(arg) => r.call(&f, arg, host, now, (false, ending)),
-                Err(e) => (Err(msg!("automation.failed", why = why(&e))), Vec::new()),
+                Ok(arg) => r.call(id, &f, arg, host, now, how.clone()),
+                Err(e) => (Err(msg!("automation.failed", why = why(&e)).into()), Vec::new()),
             };
             self.did(i, done, at);
         }
     }
 
-    /// Something happened: every instance that listens to it hears it, in their order.
-    pub fn fire(&mut self, event: &str, body: &Value, host: &mut dyn Host, now: u64, at: &str) {
+    /// Something happened, by the commands `led`: every instance that listens to it hears it, in their order.
+    pub fn fire(&mut self, event: &str, body: &Value, led: Led, host: &mut dyn Host, now: u64, at: &str) {
+        let how = Told { led, ..Told::default() };
         for i in 0..self.list.len() {
-            self.fire_one(i, event, body, None, host, now, at);
+            self.fire_one(i, event, body, &how, host, now, at);
         }
     }
 
@@ -1479,9 +1547,10 @@ impl Automation {
             let (mut due, wait): (Vec<_>, Vec<_>) = std::mem::take(&mut r.timers).into_iter().partition(|t| t.0 <= now);
             r.timers = wait;
             due.sort_by_key(|t| t.0);
-            for (_, f) in due {
+            let id = self.list[i].id;
+            for (_, f, led) in due {
                 let Some(r) = self.list[i].run.as_mut() else { break };
-                let done = r.call(&f, LuaValue::Nil, host, now, (false, None));
+                let done = r.call(id, &f, LuaValue::Nil, host, now, Told { led, ..Told::default() });
                 self.did(i, done, at);
             }
         }
@@ -1497,7 +1566,7 @@ mod tests {
     struct Fake(Vec<String>);
 
     impl Host for Fake {
-        fn send(&mut self, line: &str) -> Result<String, String> {
+        fn send(&mut self, line: &str, _: &Led) -> Result<String, String> {
             self.0.push(line.into());
             if line == "STOP 1-99" { Err("401 STOP ERROR".into()) } else { Ok("yes".into()) }
         }
@@ -1526,7 +1595,7 @@ mod tests {
     }
 
     fn pressed(a: &mut Automation, f: &mut Fake, now: u64) {
-        a.fire("pressed", &json!({"lane": "1-60"}), f, now, "at");
+        a.fire("pressed", &json!({"lane": "1-60"}), Led::new(), f, now, "at");
     }
 
     fn error(a: &Automation) -> String {
