@@ -1,5 +1,5 @@
 <!doctype html><meta charset="utf-8"><title>#419: an armed transition. Mockup</title>
-<!-- ?s=cut|fade|pressed|back|beat|tip|edit|menu|add|editor|own|deck, 1366 x 768. Built on the mockup of #351. Names and songs are invented. -->
+<!-- ?s=cut|fade|pressed|back|beat|tip|edit|menu|add|editor|own|deck|light|large|paused|sv|bar, 1366 x 768. Built on the mockup of #351. Names and songs are invented. -->
 <script src="icons.js"></script>
 <style>
 @font-face{font-family:Barlow;font-weight:400;src:url(../../clients/ovcp-web/fonts/Barlow-Regular.ttf)}
@@ -35,6 +35,14 @@ svg.i{display:block;fill:none;stroke:currentColor;stroke-width:1.8;stroke-lineca
 .dk{position:absolute;background:#2b2c30;border-radius:22px;display:grid;gap:12px;padding:22px}.k{border-radius:9px;background:#0b1a20;display:grid;place-content:center;justify-items:center;gap:3px;text-align:center;color:var(--strong);font-size:10.5px;font-weight:600;line-height:12px;overflow:hidden}.k small{font-size:9.5px;line-height:11px;font-weight:500;color:var(--mute)}.k.f{color:var(--c)}.k.lit{background:var(--c);color:#0b1a20}.k.lit small{color:#0b1a20}.k.edge{background:#1c343c;box-shadow:inset 0 0 0 2px var(--c)}
 .tb{position:absolute;width:104px;height:104px;border-radius:12px;border:2px solid #4a6068;background:#10222c;color:var(--tr);display:grid;place-items:center;overflow:hidden}.tb.on{background:var(--tr);border-color:#ffffff;color:var(--trink);box-shadow:0 0 22px #ffffff44}.tb i{position:absolute;left:0;bottom:0;height:7px;background:var(--trink)}
 .rt{position:absolute;width:60px;height:104px;border-radius:12px;border:1px solid var(--line);background:#0f242b;color:var(--strong);display:grid;place-content:center;justify-items:center;gap:4px;font-size:19px;font-weight:700}.rt.o{border-color:var(--tr)}
+.fx{position:absolute;height:90px;width:126px;border-radius:45px;display:grid;place-content:center;justify-items:center;gap:3px;line-height:21px;font-weight:700;white-space:nowrap;box-shadow:inset 0 2px 0 #ffffff1f,inset 0 -4px 0 #00000040,0 3px 8px #0006}
+.fx{background:#34525b;color:#eef3f4}.fx.now{background:#6b2528;color:#ffe3e0;border:2px solid #d0625d}
+.bar .fx{height:44px;display:flex;align-items:center;justify-content:center;gap:8px;top:8px!important}.bar .fx svg{width:19px;height:19px}.bar .fx span{font-size:15px!important}
+.light{--bg:#fdf6e3;--panel:#eee8d5;--panel2:#eee8d5;--line:#c9bf9f;--strong:#073642;--ink:#2f454c;--mute:#475c63;--acc:#0f665f;--accink:#fdf6e3;--danger:#ad1c17;--home:#a33a0e;--away:#0f665f;--pen:#a82766;--pp:#735400;--brk:#4b50a3;--int:#4f5f00;--tr:#073642;--trink:#fdf6e3;background:#fdf6e3}
+.light .top,.light .nav{background:#eee8d5}.light .nav div{color:#475c63}.light .nav .on{background:#d5dfd0;color:var(--acc)}
+.light .pad .sh{background:linear-gradient(#0000 22%,#fdf6e3e6 66%,#fdf6e3)}.light .pad .ic,.light .sig{background:#fdf6e3f0}.light .sig{border-color:#8a8468}
+.light .big{background:#dfe8da!important}.light .tb{background:#fdf6e3;border-color:#8a8468}.light .tb.on{background:var(--tr);border-color:var(--tr);box-shadow:0 0 14px #07364244}
+.light .fx{box-shadow:inset 0 2px 0 #ffffff88,inset 0 -4px 0 #0000001f,0 2px 5px #0003}.light .fx{background:#cfc6a8;color:#073642}.light .fx.now{background:#f0c4bb;color:#7d110d;border-color:#ad1c17}
 </style><body><script>
 {
 const q=new URLSearchParams(location.search).get("s")||"cut"
@@ -69,12 +77,14 @@ function pad(k,o={}){const [ic,n,s,c,rw,z]=S[k],[x,y,w,h]=o.at||spot(c,rw,z),bi=
  return `<div class=big style="${box}">${I(ic,L?48:26,bi[1])}<span style="font-size:${L?30:21}px;font-weight:700;color:${bi[1]};margin-top:4px">${o.name||n}</span><span class=m style="font-size:${L?16:14}px">${o.song||s}</span></div>`}
 if(o.edit&&z==="XS")return `<div class=pad style="${box}display:grid;place-items:center;border-color:${o.cur||"#47707a"}">${I(ic,34,bi[1])}<span style="position:absolute;right:5px;top:3px;font-size:10px;font-weight:700;color:var(--mute)">XS</span></div>`
  return `<div class="pad ${o.edit?"edit":""}" style="${box}">${cov(k)}${bi?"":"<div class=sh></div>"}<div class=ic>${I(o.icon||ic,24,bi?bi[1]:COL[k])}</div>${o.right||""}<div class=tx>${o.edit?"":`<div class=st style="${o.stc?"color:"+o.stc:""}">${o.st||"CUED"}</div>`}<div class=nm style="${bi?"color:"+bi[1]:""}">${o.name||n}</div>${o.edit?`<div class=does>${I(bi?ic:"carry",15)}${o.does||DO[k]||"Plays "+n}</div>`:`<div class=sg>${o.song||s}</div>`}</div>${o.edit?sizes(z,k):""}</div>`}
-const HOCKEY=["home","away","pen","pp","brk","int","ann","tcut","t4","tbeat","stop","now"]
+// Pause, Stop music and Stop now are no shortcuts: always here, also while editing, the three as wide as Announce
+const fixed=(paused,sv)=>[[paused?"go":"pause",paused?"Resume":"Pause",paused?"M8 6l11 6-11 6z":"M8 6h2.500v12H8zM13.500 6H16v12h-2.500z"],["stop",sv?"Stoppa musiken":"Stop music","M7 7h10v10H7z"],["now",sv?"Stoppa nu":"Stop now",ICONS.cut]].map(([k,n,d],i)=>`<div class="fx ${k}" style="left:${944+i*138}px;top:640px"><svg class=i width=30 height=30 viewBox="0 0 24 24" style="${k!=="now"?"fill:currentColor":"stroke-width:2.6"}"><path d="${d}"/></svg><span style="font-size:${n.length>11?15:17}px">${n}</span></div>`).join("")
+const HOCKEY=["home","away","pen","pp","brk","int","ann","tcut","t4","tbeat"]
 const editbar=at(112,84,1234,96,`<div><b style="font-size:21px;font-weight:700">Edit shortcuts</b><br><span class=m style="font-size:15px">Drag to move. S, M and L set the size. Right-click or hold a shortcut for more. Nothing plays while you edit.</span></div><span class=row><span class="btn" style="color:var(--acc);border-color:var(--acc)">${I("plus",17)}Add shortcut</span><span class=btn>As it came</span><span class=btn>Cancel</span><span class="btn acc">Done</span></span>`,"","border:2px solid var(--acc);border-radius:12px;background:var(--panel);display:flex;justify-content:space-between;align-items:center;padding:0 18px")
 const free=(c,r,add)=>{const [x,y,w,h]=spot(c,r,"S");return at(x,y,w,h,add?`${I("plus",32)}<span style="font-size:16px;font-weight:600">Add shortcut</span>`:"","",`border:2px dashed ${add?"#47707a":"#2f4c55"};border-radius:12px;display:grid;place-content:center;justify-items:center;gap:6px;color:var(--acc)`)}
-FREE=0
+FREE=4
 const freeXS=(c,r)=>{const [x,y,w,h]=spot(c,r,"XS");return at(x,y,w,h,"","","border:2px dashed #2f4c55;border-radius:10px")}
-const editing=nav("In-game")+top(true)+editbar+freeXS(5.5,2)+[4,4.5,5,5.5].map(c=>freeXS(c,2.5)).join("")+HOCKEY.map(k=>pad(k,{edit:1})).join("")
+const editing=nav("In-game")+top(true)+editbar+freeXS(5.5,2)+[0,1,2,3].map(c=>free(c,2,c===0)).join("")+HOCKEY.map(k=>pad(k,{edit:1})).join("")+fixed()
 const sizeRow=z=>`<div style="justify-content:space-between"><span>Size</span><span style="position:relative;width:98px;height:34px">${sizes(z).replace("class=sz","class=sz style='right:0;top:0'")}</span></div>`
 const colours=c=>["#eef3f4","#f0a050","#5fe0d4","#e58bb7","#f0c94a","#a99cf0","#4ad07a","#f08a6a"].map(x=>`<span style="width:28px;height:28px;border-radius:14px;background:${x};${x===c?"outline:2px solid var(--strong);outline-offset:3px":""}"></span>`).join("")
 const icons=(on,c)=>["tcut","tfade","tbeat","puck","net","whistle","bolt","pause","loop","horn","drum","bell","crowd","trophy","flag","star","clock","mic"].map(x=>`<span style="width:38px;height:36px;border-radius:8px;display:grid;place-items:center;border:1px solid ${x===on?"var(--acc)":"var(--line)"};background:${x===on?"var(--panel2)":"none"}">${I(x,21,x===on?c:"")}</span>`).join("")
@@ -92,7 +102,7 @@ const F4=sig("tfade"),BT=sig("tbeat")
 const band=(k,song,lane,c,time)=>at(112,90,96,96,cov(k),"","border-radius:8px;overflow:hidden")+at(226,92,0,0,`<b style="font-size:23px;font-weight:700">${song}</b> &nbsp;<span style="color:${c};font-size:16px;font-weight:600">${lane}</span>`)+at(1000,94,346,0,`<b style="font-size:20px">${time}</b>`,"","text-align:right")
 const bandBrk=band("brk","Zamboni – Breather","Break music","var(--brk)","0:41 / 2:10"),bandHome=t=>band("home","The Ice Kings – Northern Engine","Home goal","var(--home)",t)
 const PB={st:"PLAYING",stc:"var(--home)",cur:"var(--home)"},PH={st:"PLAYING",stc:"var(--home)",cur:"var(--home)"}
-const game=(head,armed,o)=>nav("In-game")+top(false)+head+HOCKEY.map(k=>pad(k,{...(o[k]||{}),...(k===armed?{armed:1}:{})})).join("")
+const game=(head,armed,o,paused,sv)=>nav("In-game")+top(false)+head+HOCKEY.map(k=>pad(k,{...(o[k]||{}),...(k===armed?{armed:1}:{})})).join("")+fixed(paused,sv)
 // a Stream Deck key: icon, text, small text, colour, lit
 const key=(i,x,s,c,lit)=>x===undefined?`<div class=k></div>`:`<div class="k f ${lit===2?"edge":lit?"lit":""}" style="--c:${c||"var(--strong)"}">${i?I(i,x?20:36):""}<span style="${lit?"":"color:var(--strong)"}">${x}</span>${s?`<small>${s}</small>`:""}</div>`
 const deck=(x,y,cols,w,keys)=>`<div class=dk style="left:${x}px;top:${y}px;grid-template-columns:repeat(${cols},${w}px);grid-auto-rows:${w}px">${keys.map(k=>key(...k)).join("")}</div>`
@@ -124,8 +134,17 @@ edit:()=>editing,
 menu:()=>editing+pad("t4",{edit:1,cur:"var(--acc)"})+at(1080,330,0,0,`<div class=hov>${I("pen")}Edit…</div><div style="justify-content:space-between"><span>Size</span>${seg(["XS","S","M","L"],"XS")}</div><div>${I("copy")}Make a copy</div><hr><div style="color:#f0918c">${I("bin")}Remove from In-game</div>`,"menu","width:262px"),
 add:()=>editing+EDT()+at(396,508,0,0,`<div>${I("carry",20,"var(--acc)")}Play a lane</div><div>${I("automation",20,"var(--acc)")}Run an automation</div><div class=hov>${I("tfade",20,"var(--tr)")}Arm a transition</div><hr><div>${I("mic")}Announce</div><div>${I("stop")}Stop music</div><div style="color:#f0918c">${I("cut")}Stop now</div>`,"menu").replace("top:508px","top:476px"),
 editor:()=>editing+EDT(1)+at(456,508,212,0,`<div>${I("tcut",20,"var(--tr)")}Cut</div><div class=hov>${I("tfade",20,"var(--tr)")}<span style="flex:1">Crossfade</span>${I("check",18,"var(--acc)")}</div><div>${I("tbeat",20,"var(--tr)")}On the beat</div><hr><div>${I("loop",20,"var(--tr)")}The next in turn</div>`,"menu","width:212px"),
-own:()=>{const put=(k,c,r,z)=>{S[k]=[...S[k].slice(0,3),c,r,z]};put("tcut",4,2,"XS");put("t4",4.5,2,"XS");put("tbeat",4,2.5,"XS");put("t8",5,2,"S")
+own:()=>{const put=(k,c,r,z)=>{S[k]=[...S[k].slice(0,3),c,r,z]};put("t8",3,2,"S")
  HOCKEY.push("t8");return game(bandBrk,"t8",{brk:PB,t8:{label:"Crossfade 8 s"},home:{right:F4},away:{right:F4},pen:{right:F4},pp:{right:F4},int:{right:F4}})},
+paused:()=>game(bandBrk,"t4",{brk:{st:"PAUSED",stc:"var(--home)",st2:"border:2px dashed var(--home);"},home:{right:F4},away:{right:F4},pen:{right:F4},pp:{right:F4},int:{right:F4}},1),
+sv:()=>game(bandBrk,"t4",{brk:PB},0,1),
+// an idea, not decided: a slim bar on the other pages while something plays. The Set list behind is a picture of the app
+bar:()=>{const cut=(x,y,w,h,sx,sy)=>at(x,y,w,h,"","",`background:url(setlist.png) -${sx}px -${sy}px`)
+ return `<img class=a src="setlist.png" style="left:0;top:0">`+cut(92,597,1274,79,92,597)+cut(92,589,323,27,92,645)+cut(415,597,951,19,415,594)+cut(92,616,1274,60,92,676)+nav("Set list")+[0,1,2,3,4].map(i=>at(0,212+78*i+9,1322,0,`<span class=lk style="color:var(--acc)">${I("ingame",15)}In-game</span>`,"","text-align:right")).join("")
+ +at(92,676,1274,60,at(20,8,44,44,"","","border-radius:7px;background:url(setlist.png) -590px -224px")+at(78,9,0,0,`<b style="font-size:17px">Rock The Rink</b><br><span class=st style="color:var(--home)">PLAYING</span> <span style="font-size:13px;color:var(--pen);font-weight:600">&nbsp;Penalty</span>`,"","line-height:21px;white-space:nowrap")
+ +at(560,17,272,0,`<b style="font-size:20px">2:39 left</b>`,"","text-align:right")+at(0,-3,430,3,"","","background:var(--home)")+fixed().replace(/left:(\d+)px/g,(m,x)=>`left:${x-92}px`),"bar","background:#0c1a20;border-top:1px solid var(--line)")},
+light:()=>{document.body.className="light";return FADE()},
+large:()=>{const put=(k,c,r,z)=>{S[k]=[...S[k].slice(0,3),c,r,z]};put("home",0,0,"L");put("away",2,0,"L");["brk","pen","pp","int"].forEach((k,i)=>put(k,i,2,"S"));return FADE()},
 deck:()=>{const step=(i,x,s,on)=>[i,x,s,"var(--tr)",on],small=k=>[...xl("").slice(0,5),["stop","Stop music"],["pause","Pause"],["mic","Announce","",COL.away],["","1:29","left"],["cut","Stop now","","#f0918c"],...xl("").slice(5,7),[],[],k]
  const cap=(x,y,t,s)=>at(x,y,0,0,`<b style="font-size:17px">${t}</b><br><span class=m style="font-size:14px">${s||""}</span>`,"","line-height:21px;white-space:nowrap")
  return cap(40,22,"XL, Cut armed","As it comes: the same three buttons, at the left of the lowest row")+deck(40,74,8,62,xl("tcut"))+cap(700,22,"XL, Crossfade armed","The armed key is lit")+deck(700,74,8,62,xl("tfade"))
