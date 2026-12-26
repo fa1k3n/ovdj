@@ -21,21 +21,19 @@ Deck Should Be Ready
     Stream Deck Should Be    ovcp    true    timeout=10s
 
 *** Test Cases ***
-The Stream Deck Is Off By Default
-    [Tags]    SD-12
-    Go To Setup    deck
-    Text Should Be    deck-status    Off
-    Client Setting Should Be    deck    False
+No Stream Deck Is Used Before It Is Added
+    [Tags]    SD-12    DC-154
+    Go To Setup    controllers
+    Should Be Visible    control-none
     Stream Deck Should Be    enabled    false
     Stream Deck Should Be    keys    []
 
-Turning The Stream Deck On Shows The Server's Lanes On Its Keys
+Adding The Stream Deck Shows The Server's Lanes On Its Keys
     [Tags]    SD-02    SD-11    SD-12    SD-14
-    Go To Setup    deck
-    Click    toggle-deck
-    Client Setting Should Be    deck    True
+    Add A Controller    deck
     Deck Should Be Ready
-    Text Should Be    deck-status    Stream Deck XL connected
+    Text Should Be    control-1-name    Stream Deck XL
+    Text Should Be    control-status    Connected
     Text Should Be    status-deck    Deck
     # the lanes of a normal match, by channel, the highest layer first
     Deck Key Should Be    0    label    Home goal
@@ -43,25 +41,25 @@ Turning The Stream Deck On Shows The Server's Lanes On Its Keys
     Deck Key Should Be    8    label    Stop music
     # no keys for the score, the clock or a new game (SD-26)
     Deck Key Should Be    16    label    ${EMPTY}
-    Take Screenshot    deck-settings    item=toggle-deck
+    Take Screenshot    deck-settings
     Deck Pictures    deck-on
 
 The Deck Is Greeted When It Is Connected
     [Tags]    SD-32
     Stream Deck Should Be    greeted    1
     Stream Deck Should Be    greeting    false    timeout=5s
-    Client Setting Should Be    deckGreet    True
-    Go To Setup    deck
+    Stream Deck Should Be    greet    true
+    Open Controller    1
     Take Screenshot    deck-greet    item=toggle-deck-greet
     Click    toggle-deck-greet
-    Client Setting Should Be    deckGreet    False
-    Click    toggle-deck
-    Client Setting Should Be    deck    False
-    Click    toggle-deck
+    Stream Deck Should Be    greet    false
+    Click    control-1-on
+    Stream Deck Should Be    enabled    false
+    Click    control-1-on
     Deck Should Be Ready
     Stream Deck Should Be    greeted    1
     Click    toggle-deck-greet
-    Client Setting Should Be    deckGreet    True
+    Stream Deck Should Be    greet    true
 
 A Key Press Goes Out On The App's Own Connection
     [Tags]    SD-11    SD-13    SD-14
@@ -81,8 +79,8 @@ A Key Press Goes Out On The App's Own Connection
 Announce On The Deck Ducks Every Channel
     [Tags]    SD-13
     # on and off: a setting; held is the default
-    Go To Setup    deck
-    Click    deck-announce-toggle
+    Open Controller    1
+    Click    control-announce-toggle
     Press Deck Key    10
     OVCP Log Should Contain    → MIXER 1 DUCK 0.20 300
     OVCP Log Should Contain    → MIXER 2 DUCK 0.20 300
@@ -93,17 +91,17 @@ Announce On The Deck Ducks Every Channel
 
 Announce Is Held
     [Tags]    SD-20
-    Go To Setup    deck
-    Click    deck-announce-hold
-    Client Setting Should Be    deckAnnounce    hold
+    Open Controller    1
+    Click    control-announce-hold
+    Stream Deck Should Be    announce    hold
     Deck Key Should Be    10    sub    Hold · to 20%
     Press Deck Key    10    hold=1s
     Deck Key Should Be    10    label    Announce
     Deck Key Should Be    10    lit    false
-    Take Screenshot    deck-announce-hold    item=deck-announce-hold
-    Click    deck-announce-toggle
-    Client Setting Should Be    deckAnnounce    toggle
-    Click    deck-announce-hold
+    Take Screenshot    deck-announce-hold    item=control-announce-hold
+    Click    control-announce-toggle
+    Stream Deck Should Be    announce    toggle
+    Click    control-announce-hold
 
 The Keys Follow A Change From Another Screen
     [Tags]    SD-14    SD-17    SD-18
@@ -118,12 +116,12 @@ The Keys Follow A Change From Another Screen
 
 The Keys Are One Grid, Set In Setup
     [Tags]    SD-24
-    Go To Setup    deck
+    Open Controller    1
     Text Should Be    deck-cols    8
     Text Should Be    deck-rows    4
     Plug In Deck Model    mini
     Stream Deck Should Be    model    mini
-    Text Should Be    deck-status    Stream Deck Mini connected
+    Text Should Be    control-status    Connected
     # as large as the deck: three shortcuts, then Stop music, Announce, Stop now
     Text Should Be    deck-cols    3
     Text Should Be    deck-rows    2
@@ -159,7 +157,7 @@ The Keys Are One Grid, Set In Setup
 
 A Key Sends Commands Of One's Own
     [Tags]    SD-25
-    Go To Setup    deck
+    Open Controller    1
     Click    deck-edit-7
     Click    deck-fn-commands
     Type Into    deck-own-name    Horn and pause
@@ -195,13 +193,13 @@ A Key Sends Commands Of One's Own
 
 The Deck's Skin And Brightness Are The App's Settings
     [Tags]    SD-07    SD-12
-    Go To Setup    deck
+    Open Controller    1
     Click    deck-skin-solarized-dark
     Click    deck-bright-50
     Stream Deck Should Be    skin    solarized-dark
     Stream Deck Should Be    brightness    50
-    Client Setting Should Be    deckSkin    solarized-dark
-    Client Setting Should Be    deckBrightness    50
+    Stream Deck Should Be    skin    solarized-dark
+    Stream Deck Should Be    brightness    50
     Deck Pictures    deck-solarized-dark
 
 The Setting Is Remembered, And No Other Program Is Started
@@ -227,38 +225,36 @@ Without The Server Every Key Is Gray And Does Nothing
 
 A Deck That Is Not Found Has A Dot On Its Tab
     [Tags]    DC-85
-    Go To Setup    deck
-    Should Not Be Visible    setup-wrong-deck
+    Open Controller    1
+    Should Not Be Visible    setup-wrong-controllers
     Unplug The Deck
-    Should Be Visible    setup-wrong-deck
-    Text Should Contain    deck-status    No deck found. Check that
+    Should Be Visible    setup-wrong-controllers
+    Text Should Contain    control-status    Not found. Check that
+    Text Should Contain    control-1-says    Not plugged in
     Take Screenshot    setup-deck-gone
     Plug In Deck Model    xl
     Deck Should Be Ready
-    Should Not Be Visible    setup-wrong-deck
+    Should Not Be Visible    setup-wrong-controllers
 
 Turning The Stream Deck Off Lets It Go
     [Tags]    SD-12
-    Go To Setup    deck
-    Click    toggle-deck
+    Open Controller    1
+    Click    control-1-on
     Stream Deck Should Be    enabled    false
-    Stream Deck Should Be    keys    []
-    Text Should Be    deck-status    Off
-    Client Setting Should Be    deck    False
+    Stream Deck Should Be    deck    false
+    Text Should Contain    control-status    Off: it is neither read nor lit
 
 A Free Row Shows How Loud The Arena Is
     [Tags]    SD-33
-    Go To Setup    deck
-    Click    toggle-deck
+    Open Controller    1
+    Click    control-1-on
     Deck Should Be Ready
     Should Be Disabled    deck-meter-1
     Click    deck-meter-4
-    Client Setting Should Be    deckMeter    4
+    Stream Deck Should Be    meter    4
     Text Should Contain    deck-meter-note    from green to red
     # there is no sound on this server: the meter is there, and empty
     Deck Key Should Be    24    meter    0
     Take Screenshot    deck-meter    item=deck-meter-0
     Click    deck-meter-0
-    Client Setting Should Be    deckMeter    0
-    Click    toggle-deck
-    Client Setting Should Be    deck    False
+    Stream Deck Should Be    meter    0

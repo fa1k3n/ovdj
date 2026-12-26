@@ -179,6 +179,13 @@ class Desk:
             raise SystemExit("the desk did not start: " + (tmp / "desk.log").read_text()[-600:])
         self.s.setsockopt(socket.IPPROTO_TCP, socket.TCP_NODELAY, 1)
         self.f = self.s.makefile("r", encoding="utf-8")
+        # the deck of the settings above is taken into Setup › Controllers, and is bound to the one that is found (#435)
+        for _ in range(100):
+            if any(c.get("serial") for c in self.call("controllers")[1]["kept"]):
+                break
+            time.sleep(0.1)
+        else:
+            raise SystemExit("the desk found no deck")
 
     def call(self, op, **a):
         t = time.monotonic()

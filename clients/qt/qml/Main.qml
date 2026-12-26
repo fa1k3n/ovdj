@@ -22,7 +22,7 @@ Window {
     function go(v) { view = v; root.forceActiveFocus() }
     // a DJ controller's knob and load buttons work in Media, which opens first: nothing is added that was not seen (#273)
     Connections {
-        target: Controller
+        target: Controls
         function onBrowsed() { if (win.view !== "tracks") win.go("tracks") }
         function onLoadPressed() { if (win.view !== "tracks") win.go("tracks") }
     }
@@ -30,7 +30,7 @@ Window {
     function space() { if (ownSpace) page.item.space(); else OvcpGame.space() }
     // a ShuttlePRO's buttons for the page (#384)
     Connections {
-        target: Shuttle
+        target: Controls
         function onPressed(fn) {
             if (fn === "play") return win.space()
             if (page.item && page.item.shuttleKey && page.item.shuttleKey(fn)) return
@@ -150,7 +150,7 @@ Window {
             const f = win.activeFocusItem
             if (f && f.hasOwnProperty("cursorPosition")) return // a field, or lines of text
             if (e.key >= Qt.Key_F1 && e.key <= Qt.Key_F8) { OvcpGame.tapSlot(e.key - Qt.Key_F1); e.accepted = true }
-            else if (e.key === Qt.Key_Escape && (Controller.learning !== "" || Shuttle.learning !== "")) { Controller.learn(""); Shuttle.learn("") } // and the music plays on (#273)
+            else if (e.key === Qt.Key_Escape && Controls.learning) Controls.stopLearning() // and the music plays on (#273)
             else if (e.key === Qt.Key_Escape) { const shows = win.view === "in-game" ? ovcpScreen.item : frame.item; if (!shows || !(shows.escaped ? shows.escaped() : shows.bar.escaped())) OvcpGame.stopMusic(); e.accepted = true }
             // in Tracks it is CUE, and never stops the music (#94); in the set list it plays the chosen lane (#120, #164)
             else if (e.key === Qt.Key_Space) { if (!e.isAutoRepeat || !win.ownSpace) win.space(); e.accepted = true }
@@ -274,7 +274,7 @@ Window {
                           text: parent.st === "ready" ? qsTr("Spotify") : parent.st === "off" || parent.st === "" ? qsTr("No Spotify")
                               : parent.st === "error" ? qsTr("Spotify failed") : parent.st === "out" ? qsTr("Spotify: log in") : qsTr("Spotify …") } }
                 Row { spacing: 6; anchors.verticalCenter: parent.verticalCenter
-                    readonly property bool deck: AppSettings.deck && StreamDeck.deckConnected
+                    readonly property bool deck: Controls.deckThere
                     Rectangle { width: 8; height: 8; radius: 4; color: parent.deck ? Rink.ok : Rink.mute; anchors.verticalCenter: parent.verticalCenter }
                     Txt { objectName: "status-deck"; text: parent.deck ? qsTr("Deck") : qsTr("No deck"); u: true; px: 12; color: Rink.mute } }
             }

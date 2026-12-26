@@ -1,7 +1,8 @@
 #pragma once
-// A DJ controller on USB as a MIDI device (#273): the first one plugged in is taken, and found again after it was pulled
-// out. It says what is pressed and moved, and takes messages for its lights. Behind MidiDevice, so the tests and the
+// A MIDI controller on USB (#273), known by its name and serial number (#435), and found again after it was pulled out. It says what is pressed and moved, and takes messages for its lights. Behind MidiDevice, so the tests and the
 // automation port use a fake one. Linux: the ALSA sequencer, on a thread of its own. Windows: winmm.
+
+#include "devices.h"
 
 #include <QList>
 #include <QObject>
@@ -19,8 +20,8 @@ public:
     /// A note (0x90) or control change (0xB0) message: status with the channel, and two values of 0–127.
     virtual void send(int status, int a, int b) = 0;
 
-    /// The controller of this computer, or a fake one with OVDJ_MIDI_DEVICE=fake (the Robot tests).
-    static MidiDevice *make();
+    /// The controller with this serial (Plugged::serial), or one in memory with OVDJ_MIDI_DEVICE=fake (the Robot tests).
+    static MidiDevice *make(const QString &serial);
 
 signals:
     /// Delivered on the owner's thread.
@@ -34,7 +35,9 @@ class FakeMidi : public MidiDevice {
 public:
     using MidiDevice::MidiDevice;
     bool connected() const override { return m_on; }
-    QString name() const override { return m_on ? QStringLiteral("Test controller") : QString(); }
+    QString name() const override { return m_on ? m_name : QString(); }
+    /// It is the one with this serial on the FakeBus, from now on.
+    void follow(const QString &serial);
     void send(int status, int a, int b) override { sent << QList<int>{status, a, b}; }
     void plug(bool on) {
         m_on = on;
@@ -46,12 +49,15 @@ public:
 
 private:
     bool m_on = true;
+    QString m_name = QStringLiteral("Test controller");
 };
 
 class SystemMidi : public MidiDevice {
     Q_OBJECT
 public:
-    explicit SystemMidi(QObject *parent = nullptr);
+    explicit SystemMidi(const QString &serial, QObject *parent = nullptr);
+    /// Those plugged in now. On any thread.
+    static QList<Plugged> found(QString &problem);
     ~SystemMidi() override;
     bool connected() const override;
     QString name() const override;

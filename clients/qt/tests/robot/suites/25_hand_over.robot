@@ -167,8 +167,7 @@ The Chip Stays In Sight On A Long Lane And Is Removed From There
 
 The Deck Has A Key For It And Its Editor Lists The Lanes
     [Tags]    SD-29    SD-30
-    Go To Setup    deck
-    Click    toggle-deck
+    Add A Controller    deck
     Stream Deck Should Be    ovcp    true    timeout=10s
     Deck Key Should Be    14    label    Hand over
     Deck Key Should Be    14    sub    Nothing plays

@@ -13,7 +13,7 @@
 #include <QJsonObject>
 
 static const QStringList SongViews{"list", "covers", "grid"}, SongSorts{"artist", "name", "length", "tempo", "added"};
-static const QStringList SetupTabs{"server", "sound", "game", "venues", "deck", "controller", "shuttle", "spotify", "look", "admin"};
+static const QStringList SetupTabs{"server", "sound", "game", "venues", "controllers", "spotify", "look", "admin"};
 
 Settings::Settings(QObject *parent)
     : QObject(parent), m_store(QSettings::IniFormat, QSettings::UserScope, "ovdj-desktop", "desktop") {
@@ -31,6 +31,8 @@ Settings::Settings(QObject *parent)
     m_mediaLanes = m_store.value("mediaLanes", true).toBool();
     m_songHeight = qBound(30, m_store.value("songHeight", 100).toInt(), 100);
     m_setupTab = m_store.value("setupTab").toString();
+    if (QStringList{"deck", "controller", "shuttle"}.contains(m_setupTab)) // each had its own tab (before #435)
+        m_setupTab = "controllers";
     if (!SetupTabs.contains(m_setupTab))
         m_setupTab = SetupTabs.first();
     m_songView = m_store.value("songView").toString();
@@ -41,22 +43,8 @@ Settings::Settings(QObject *parent)
         m_songSort = "artist";
     m_songDown = m_store.value("songDown", false).toBool();
     m_laneHeight = qBound(44, m_store.value("laneHeight", 120).toInt(), 260);
-    m_deck = m_store.value("deck", false).toBool();
-    // the deck's look was the old helper's own file (before #81): taken over once
-    QJsonObject old;
-    if (!m_store.contains("deck-skin")) {
-        QFile f(settingsFolder() + "/ovdj-desktop/deck.json");
-        if (f.open(QIODevice::ReadOnly))
-            old = QJsonDocument::fromJson(f.readAll()).object();
-    }
-    m_deckSkin = m_store.value("deck-skin", old.value("skin").toString("lcars")).toString();
-    if (!deckSkins().contains(m_deckSkin))
-        m_deckSkin = "lcars";
-    m_deckBrightness = qBound(0, m_store.value("deck-brightness", old.value("brightness").toInt(70)).toInt(), 100);
-    m_deckGreet = m_store.value("deck-greet", true).toBool();
-    m_deckMeter = qBound(0, m_store.value("deck-meter", 0).toInt(), 8);
+    controllersFromBefore();
     m_beat = m_store.value("beat", true).toBool();
-    m_deckAnnounce = m_store.value("deck-announce").toString() == "toggle" ? "toggle" : "hold";
     // the protocol was RCP before (#307): its two keys are taken over once
     for (const auto &[was, key] : {std::pair{"rcp", "ovcp"}, std::pair{"rcp-name", "ovcp-name"}}) {
         if (!m_store.contains(key) && m_store.contains(was))
@@ -183,40 +171,6 @@ void Settings::setTimeline(bool on) {
     emit timelineChanged();
 }
 
-void Settings::setDeck(bool on) {
-    if (on == m_deck)
-        return;
-    m_deck = on;
-    m_store.setValue("deck", on);
-    emit deckChanged();
-}
-
-void Settings::setDeckSkin(const QString &skin) {
-    if (skin == m_deckSkin || !deckSkins().contains(skin))
-        return;
-    m_deckSkin = skin;
-    m_store.setValue("deck-skin", skin);
-    emit deckSkinChanged();
-}
-
-void Settings::setDeckBrightness(int percent) {
-    percent = qBound(0, percent, 100);
-    if (percent == m_deckBrightness)
-        return;
-    m_deckBrightness = percent;
-    m_store.setValue("deck-brightness", percent);
-    emit deckBrightnessChanged();
-}
-
-void Settings::setDeckMeter(int row) {
-    row = qBound(0, row, 8);
-    if (row == m_deckMeter)
-        return;
-    m_deckMeter = row;
-    m_store.setValue("deck-meter", row);
-    emit deckMeterChanged();
-}
-
 void Settings::setBeat(bool on) {
     if (on == m_beat)
         return;
@@ -225,87 +179,56 @@ void Settings::setBeat(bool on) {
     emit beatChanged();
 }
 
-void Settings::setDeckGreet(bool on) {
-    if (on == m_deckGreet)
+QJsonArray Settings::controllers() const { return QJsonDocument::fromJson(m_store.value("controllers").toString().toUtf8()).array(); }
+
+void Settings::setControllers(const QJsonArray &all) { m_store.setValue("controllers", QString::fromUtf8(QJsonDocument(all).toJson(QJsonDocument::Compact))); }
+
+/// Before there was a list (#435) there was one of each kind, with a switch and its settings: each that was on, or was set up,
+/// becomes a controller. Which one it is, is known when one of its kind is found: it has no serial number until then.
+void Settings::controllersFromBefore() {
+    if (m_store.contains("controllers"))
         return;
-    m_deckGreet = on;
-    m_store.setValue("deck-greet", on);
-    emit deckGreetChanged();
-}
-
-void Settings::setDeckAnnounce(const QString &how) {
-    if (how == m_deckAnnounce || (how != "hold" && how != "toggle"))
-        return;
-    m_deckAnnounce = how;
-    m_store.setValue("deck-announce", how);
-    emit deckAnnounceChanged();
-}
-
-QSize Settings::deckSize() const {
-    const QStringList v = m_store.value("deck-size").toString().split('x');
-    const QSize s(v.value(0).toInt(), v.value(1).toInt());
-    return s.isEmpty() ? QSize() : s.boundedTo({Deck::Cols, Deck::Rows});
-}
-
-void Settings::setDeckSize(const QSize &size) {
-    const QSize s = size.isEmpty() ? QSize() : size.boundedTo({Deck::Cols, Deck::Rows});
-    if (s == deckSize())
-        return;
-    if (s.isEmpty())
-        m_store.remove("deck-size");
-    else
-        m_store.setValue("deck-size", QString("%1x%2").arg(s.width()).arg(s.height()));
-    emit deckLayoutChanged();
-}
-
-QJsonObject Settings::deckKeys() const { return QJsonDocument::fromJson(m_store.value("deck-keys").toString().toUtf8()).object(); }
-
-void Settings::setDeckKeys(const QJsonObject &keys) {
-    if (keys == deckKeys())
-        return;
-    m_store.setValue("deck-keys", QString::fromUtf8(QJsonDocument(keys).toJson(QJsonDocument::Compact)));
-    emit deckLayoutChanged();
-}
-
-void Settings::setController(bool on) {
-    if (on == controller())
-        return;
-    m_store.setValue("controller", on);
-    emit controllerChanged();
-}
-
-QJsonObject Settings::controllerLayout() const { return QJsonDocument::fromJson(m_store.value("controller-layout").toString().toUtf8()).object(); }
-
-void Settings::setControllerLayout(const QJsonObject &layout) {
-    m_store.setValue("controller-layout", QString::fromUtf8(QJsonDocument(layout).toJson(QJsonDocument::Compact)));
-}
-
-void Settings::setShuttle(bool on) {
-    if (on == shuttle())
-        return;
-    m_store.setValue("shuttle", on);
-    emit shuttleChanged();
-}
-
-std::optional<QJsonObject> Settings::shuttleButtons() const {
-    const QJsonDocument d = QJsonDocument::fromJson(m_store.value("shuttle-buttons").toString().toUtf8());
-    return d.isObject() ? std::optional(d.object()) : std::nullopt;
-}
-
-void Settings::setShuttleButtons(const QJsonObject &buttons) {
-    m_store.setValue("shuttle-buttons", QString::fromUtf8(QJsonDocument(buttons).toJson(QJsonDocument::Compact)));
-}
-
-QStringList Settings::deckLayoutBefore(const QString &model) const {
-    const QString v = m_store.value("deck-layout-" + model).toString();
-    return v.isEmpty() ? QStringList() : v.split(',');
-}
-
-void Settings::clearDeckKeys() {
-    m_store.remove("deck-keys");
+    const auto object = [this](const char *key) { return QJsonDocument::fromJson(m_store.value(key).toString().toUtf8()); };
+    const QString announce = m_store.value("deck-announce").toString() == "toggle" ? "toggle" : "hold";
+    QJsonArray all;
+    const auto add = [&](const char *kind, const char *key, QJsonObject o) {
+        o["id"] = int(all.size()) + 1;
+        o["kind"] = kind;
+        o["on"] = m_store.value(key, false).toBool();
+        o["announce"] = announce;
+        all << o;
+    };
+    QJsonObject before;
+    for (const Deck::Model &m : Deck::models())
+        if (const QString v = m_store.value("deck-layout-" + m.id).toString(); !v.isEmpty())
+            before[m.id] = v;
+    const QJsonObject keys = object("deck-keys").object();
+    if (m_store.value("deck", false).toBool() || !keys.isEmpty() || !before.isEmpty()) {
+        // the deck's look was once the old helper's own file (before #81)
+        QJsonObject old;
+        if (QFile f(settingsFolder() + "/ovdj-desktop/deck.json"); !m_store.contains("deck-skin") && f.open(QIODevice::ReadOnly))
+            old = QJsonDocument::fromJson(f.readAll()).object();
+        QJsonObject o{{"skin", m_store.value("deck-skin", old.value("skin").toString("lcars")).toString()},
+                      {"brightness", m_store.value("deck-brightness", old.value("brightness").toInt(70)).toInt()},
+                      {"greet", m_store.value("deck-greet", true).toBool()},
+                      {"meter", m_store.value("deck-meter", 0).toInt()}};
+        if (const QString size = m_store.value("deck-size").toString(); !size.isEmpty())
+            o["size"] = size;
+        if (!keys.isEmpty())
+            o["keys"] = keys;
+        if (!before.isEmpty())
+            o["layouts-before"] = before;
+        add("deck", "deck", o);
+    }
+    if (const QJsonObject layout = object("controller-layout").object(); m_store.value("controller", false).toBool() || !layout.isEmpty())
+        add("midi", "controller", {{"layout", layout}});
+    if (const QJsonDocument buttons = object("shuttle-buttons"); m_store.value("shuttle", false).toBool() || buttons.isObject())
+        add("shuttle", "shuttle", buttons.isObject() ? QJsonObject{{"buttons", buttons.object()}} : QJsonObject());
+    setControllers(all);
+    for (const char *key : {"deck", "deck-skin", "deck-brightness", "deck-greet", "deck-meter", "deck-announce", "deck-size", "deck-keys", "controller", "controller-layout", "shuttle", "shuttle-buttons"})
+        m_store.remove(key);
     for (const Deck::Model &m : Deck::models())
         m_store.remove("deck-layout-" + m.id);
-    emit deckLayoutChanged();
 }
 
 void Settings::setOvcpAddress(const QString &address) {

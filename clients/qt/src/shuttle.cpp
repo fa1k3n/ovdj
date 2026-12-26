@@ -2,7 +2,7 @@
 
 #include "ovcpclient.h"
 #include "ovcpgame.h"
-#include "settings.h"
+#include "control.h"
 
 #include <algorithm>
 #include <cmath>
@@ -32,8 +32,8 @@ bool known(const QString &fn) {
 constexpr qint64 OnAndOn = 24 * 3600 * 1000;
 } // namespace
 
-Shuttle::Shuttle(OvcpGame *game, Settings *settings, QObject *parent)
-    : QObject(parent), m_game(game), m_settings(settings), m_factory(&ShuttleDevice::make), m_buttons(cleaned(settings->shuttleButtons().value_or(defaults()))),
+Shuttle::Shuttle(OvcpGame *game, Control *settings, QObject *parent)
+    : QObject(parent), m_game(game), m_settings(settings), m_factory([this] { return ShuttleDevice::make(m_settings->serial()); }), m_buttons(cleaned(settings->buttons().value_or(defaults()))),
       m_announce(game, settings) {
     connect(m_game, &OvcpGame::changed, this, [this] {
         m_announce.bringBack();
@@ -110,7 +110,7 @@ QJsonObject Shuttle::cleaned(const QJsonObject &from) {
 
 void Shuttle::keep(const QJsonObject &buttons) {
     m_buttons = buttons;
-    m_settings->setShuttleButtons(buttons);
+    m_settings->setButtons(buttons);
     emit changed();
 }
 

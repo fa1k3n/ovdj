@@ -20,16 +20,19 @@ Tap Button
     Controller Sends    0x80    ${note}    0
 
 *** Test Cases ***
-It Is Off Until It Is Turned On
-    [Tags]    DC-111
-    Go To Setup    controller
-    Text Should Be    ctl-status    Off
-    Click    toggle-controller
-    Text Should Be    ctl-status    Test controller is connected
+It Is Not Used Until It Is Added
+    [Tags]    DC-111    DC-154
+    Add A Controller    midi
+    Text Should Be    control-1-name    Test controller
+    Text Should Be    control-status    Connected
     Controller Is Plugged    false
-    Text Should Contain    ctl-status    No controller found
+    Text Should Contain    control-status    Not found
     Controller Is Plugged    true
-    Text Should Be    ctl-status    Test controller is connected
+    Text Should Be    control-status    Connected
+    Click    control-1-on
+    Should Be Disabled    ctl-a.play-set
+    Click    control-1-on
+    Text Should Be    control-status    Connected
 
 A Control Is Learned, And Esc Leaves It As It Was
     [Tags]    DC-112
@@ -79,7 +82,7 @@ A Fader Takes Hold At The Level That Is Set
 
 The Knob Goes Through The Songs And The Load Button Adds One
     [Tags]    DC-121
-    Go To Setup    controller
+    Open Controller    1
     Click    ctl-browse-set
     Text Should Be    ctl-browse-control    Turn the knob…
     Controller Sends    0xb0    64    1

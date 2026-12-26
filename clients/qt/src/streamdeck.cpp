@@ -7,10 +7,10 @@
 #include "ovcpgame.h"
 #include "pulse.h"
 #include "ovcprules.h"
-#include "settings.h"
+#include "control.h"
 
-StreamDeck::StreamDeck(OvcpClient *ovcp, OvcpGame *game, Settings *settings, QObject *parent)
-    : QObject(parent), m_ovcp(ovcp), m_game(game), m_settings(settings), m_factory(&StreamDeck::defaultDevice) {
+StreamDeck::StreamDeck(OvcpClient *ovcp, OvcpGame *game, Control *settings, QObject *parent)
+    : QObject(parent), m_ovcp(ovcp), m_game(game), m_settings(settings), m_factory([this] { return DeckDevice::make(m_settings->serial()); }) {
     m_ticker.setInterval(TickMs);
     m_flash.start();
     connect(&m_ticker, &QTimer::timeout, this, &StreamDeck::tick);
@@ -29,21 +29,21 @@ StreamDeck::StreamDeck(OvcpClient *ovcp, OvcpGame *game, Settings *settings, QOb
         emit changed();
         draw();
     });
-    connect(m_settings, &Settings::deckSkinChanged, this, &StreamDeck::draw);
-    connect(m_settings, &Settings::deckAnnounceChanged, this, &StreamDeck::draw);
-    connect(m_settings, &Settings::deckLayoutChanged, this, [this] {
+    connect(m_settings, &Control::skinChanged, this, &StreamDeck::draw);
+    connect(m_settings, &Control::announceChanged, this, &StreamDeck::draw);
+    connect(m_settings, &Control::keysChanged, this, [this] {
         // the key held may not be Announce any more
         announceUp();
         m_failed.clear();
         emit gridChanged();
         draw();
     });
-    connect(m_settings, &Settings::deckMeterChanged, this, &StreamDeck::followLevel);
+    connect(m_settings, &Control::meterChanged, this, &StreamDeck::followLevel);
     connect(m_ovcp, &OvcpClient::loudness, this, [this](int channel, double, double peak) { hear(channel, peak); });
     connect(this, &StreamDeck::gridChanged, this, &StreamDeck::meterRowsChanged);
-    connect(m_settings, &Settings::deckBrightnessChanged, this, [this] {
+    connect(m_settings, &Control::brightnessChanged, this, [this] {
         if (m_device)
-            m_device->setBrightness(m_settings->deckBrightness());
+            m_device->setBrightness(m_settings->brightness());
     });
 }
 
@@ -57,13 +57,13 @@ void StreamDeck::setPulse(Pulse *pulse) {
 // ---- the level meter (#406) ----
 
 void StreamDeck::followLevel() {
-    if (m_device && m_settings->deckMeter() > 0)
+    if (m_device && m_settings->meter() > 0)
         m_ovcp->listen();
     draw();
 }
 
 void StreamDeck::hear(int channel, double peak) {
-    if (!m_device || m_settings->deckMeter() <= 0 || channel != m_game->music())
+    if (!m_device || m_settings->meter() <= 0 || channel != m_game->music())
         return;
     m_peak = std::isnan(peak) ? Deck::MeterLow : std::max(Deck::MeterLow, peak);
     m_heard.start();
@@ -89,12 +89,6 @@ QVariantList StreamDeck::meterRows() const {
         for (int r = 1; r <= std::min(rows(), Deck::model(model()).rows); ++r)
             out << QVariantMap{{"row", r}, {"free", m_free.contains(r)}};
     return out;
-}
-
-DeckDevice *StreamDeck::defaultDevice() {
-    if (qEnvironmentVariable("OVDJ_DECK_DEVICE") == "fake")
-        return new FakeDeck;
-    return new HidDeck;
 }
 
 void StreamDeck::setEnabled(bool on) {
@@ -125,7 +119,7 @@ void StreamDeck::setEnabled(bool on) {
         emit gridChanged();
     });
     connect(m_device, &DeckDevice::key, this, &StreamDeck::key);
-    m_device->setBrightness(m_settings->deckBrightness());
+    m_device->setBrightness(m_settings->brightness());
     m_shown.clear();
     m_gone.invalidate();
     if (deckConnected())
@@ -147,7 +141,7 @@ void StreamDeck::stop() {
         m_game->holdListening(false);
     m_ovcp->flush();
     // the keys go blank first, so the deck does not show a stale state
-    const QImage blank = Deck::image(Deck::Face{}, m_settings->deckSkin());
+    const QImage blank = Deck::image(Deck::Face{}, m_settings->skin());
     for (int k = 0; k < Deck::Keys; ++k)
         m_device->setImage(k, blank);
     m_device->close();
@@ -186,7 +180,7 @@ Deck::State StreamDeck::state() const {
 }
 
 Deck::View StreamDeck::view(const Deck::State &st) const {
-    Deck::View v{&st, ovcpConnected(), m_game->duck(), m_settings->deckAnnounce() == "hold" || m_game->talkReady(), grid()};
+    Deck::View v{&st, ovcpConnected(), m_game->duck(), m_settings->announce() == "hold" || m_game->talkReady(), grid()};
     const QVariantMap ears = m_game->headphones();
     v.ears = !ears.isEmpty();
     v.talks = m_game->talkReady();
@@ -210,12 +204,13 @@ QVariantMap StreamDeck::plugged() const {
     return {{"name", m.name}, {"cols", m.cols}, {"rows", m.rows}};
 }
 
-bool StreamDeck::sized() const { return !m_settings->deckSize().isEmpty(); }
+bool StreamDeck::sized() const { return !m_settings->size().isEmpty(); }
 
 QSize StreamDeck::size() const {
     if (sized())
-        return m_settings->deckSize();
-    const Deck::Model &m = Deck::model(model());
+        return m_settings->size();
+    // not plugged in: as large as it was when it was added
+    const Deck::Model &m = Deck::model(deckConnected() ? model() : m_settings->model());
     return {m.cols, m.rows};
 }
 
@@ -241,11 +236,11 @@ QVariantList StreamDeck::functions() const {
 
 Deck::Bindings StreamDeck::grid() const {
     const QSize s = size();
-    const QJsonObject kept = m_settings->deckKeys();
+    const QJsonObject kept = m_settings->keys();
     if (kept.isEmpty()) {
         for (const Deck::Model &m : Deck::models())
             if (QSize(m.cols, m.rows) == s)
-                if (const Deck::Bindings b = Deck::fromBefore(m.id, m_settings->deckLayoutBefore(m.id)); !b.isEmpty())
+                if (const Deck::Bindings b = Deck::fromBefore(m.id, m_settings->layoutBefore(m.id)); !b.isEmpty())
                     return b;
         return Deck::standard(s.width(), s.height());
     }
@@ -257,14 +252,14 @@ Deck::Bindings StreamDeck::grid() const {
 }
 
 void StreamDeck::keep(const Deck::Bindings &grid) {
-    QJsonObject kept = m_settings->deckKeys();
+    QJsonObject kept = m_settings->keys();
     const int w = cols();
     for (int i = 0; i < grid.size(); ++i)
         kept[QString("%1,%2").arg(i % w).arg(i / w)] = grid[i].json();
-    m_settings->setDeckKeys(kept);
+    m_settings->setKeys(kept);
 }
 
-void StreamDeck::setSize(int cols, int rows) { m_settings->setDeckSize(cols > 0 && rows > 0 ? QSize(cols, rows) : QSize()); }
+void StreamDeck::setSize(int cols, int rows) { m_settings->setSize(cols > 0 && rows > 0 ? QSize(cols, rows) : QSize()); }
 
 void StreamDeck::setKey(int key, const QString &fn) {
     Deck::Bindings g = grid();
@@ -292,7 +287,7 @@ void StreamDeck::swapKeys(int a, int b) {
     keep(g);
 }
 
-void StreamDeck::resetLayout() { m_settings->clearDeckKeys(); }
+void StreamDeck::resetLayout() { m_settings->clearKeys(); }
 
 int StreamDeck::onGrid(int key) const {
     const int w = Deck::model(model()).cols, c = key % w, r = key / w;
@@ -306,7 +301,7 @@ QJsonArray StreamDeck::facesJson() const {
     return a;
 }
 
-bool StreamDeck::greets() const { return m_settings->deckGreet() && (!m_gone.isValid() || m_gone.elapsed() >= m_awayMs); }
+bool StreamDeck::greets() const { return m_settings->greet() && (!m_gone.isValid() || m_gone.elapsed() >= m_awayMs); }
 
 void StreamDeck::greet() {
     m_dark = false;
@@ -323,7 +318,7 @@ void StreamDeck::greet() {
 
 void StreamDeck::greetOn() {
     const double t = m_greetSince.elapsed() / 1000.0;
-    if (t >= Deck::GreetSeconds || !m_settings->deckGreet()) {
+    if (t >= Deck::GreetSeconds || !m_settings->greet()) {
         greetEnd();
         return;
     }
@@ -354,8 +349,8 @@ void StreamDeck::draw() {
     if (!m_dark && !deckConnected() && greets()) {
         m_dark = true;
         for (int k = 0; k < Deck::Keys; ++k)
-            m_device->setImage(k, Deck::image(Deck::Face{}, m_settings->deckSkin()));
-    } else if (m_dark && !m_settings->deckGreet()) {
+            m_device->setImage(k, Deck::image(Deck::Face{}, m_settings->skin()));
+    } else if (m_dark && !m_settings->greet()) {
         m_dark = false;
         m_shown.clear();
     }
@@ -375,7 +370,7 @@ void StreamDeck::draw() {
             }
     }
     // a row with keys in use keeps them: the meter waits until it is free
-    if (const int row = m_settings->deckMeter(); m_free.contains(row)) {
+    if (const int row = m_settings->meter(); m_free.contains(row)) {
         settle();
         const int wide = std::min(cols(), Deck::model(model()).cols);
         for (int c = 0; c < wide; ++c)
@@ -391,7 +386,7 @@ void StreamDeck::draw() {
     QList<Deck::Face> keys;
     for (int k = 0; k < Deck::model(model()).keys(); ++k)
         keys << grid.value(onGrid(k));
-    const QString skin = m_settings->deckSkin();
+    const QString skin = m_settings->skin();
     const bool all = skin != m_shownSkin || m_shown.size() != keys.size();
     for (int k = 0; k < keys.size(); ++k)
         if (!greeting() && !m_dark && (all || keys[k] != m_shown[k]))
@@ -417,7 +412,7 @@ void StreamDeck::key(int key, bool down) {
     const Deck::State st = state();
     const Deck::View v = view(st);
     // the release goes by how the press was taken, whatever the setting says by then
-    if (v.fn(at) == "announce" && (m_announcing || m_settings->deckAnnounce() == "hold" || m_game->talkReady()))
+    if (v.fn(at) == "announce" && (m_announcing || m_settings->announce() == "hold" || m_game->talkReady()))
         down ? announceDown() : announceUp();
     else if (v.fn(at) == "headphones") {
         // held: the shortcuts are listened to; pressed alone: silence again
