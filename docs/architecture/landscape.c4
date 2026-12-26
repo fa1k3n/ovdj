@@ -1,0 +1,74 @@
+// OV DJ in its landscape (#429): the people, the things on the table and the systems around it.
+
+model {
+
+  operator = person 'The person on music duty' {
+    description 'Plays the music at a game: presses shortcuts, holds Announce, stops the music. On a computer, a phone, a Stream Deck, often on several at once'
+  }
+
+  preparer = person 'The one who prepares the venue' {
+    description 'Sets up the box (default.toml), fills the music folder, makes the lanes, the Set list, the game types and the automation. Often the same person, another day'
+  }
+
+  announcer = person 'The announcer' {
+    description 'Talks to the arena: over the arena\'s own microphone, or into the computer that runs OV DJ Desktop'
+  }
+
+  audience = person 'The audience' {
+    description 'Hears the arena'
+  }
+
+  ovr = system 'OVR' {
+    technology 'HTTPS, the public pages of stats.swehockey.se'
+    description 'The league\'s game service: goals, penalties, periods, the clock and the line-ups. The pages are some seconds behind the game, and only read'
+  }
+
+  spotifyService = system 'Spotify' {
+    technology 'HTTPS: accounts, the Web API and the Web Playback SDK'
+    description 'Songs by link, for planning and private listening. Its rules do not allow playing in public'
+  }
+
+  musicFolder = system 'The music folder' {
+    technology 'a folder on the box, or a network share'
+    description 'The venue\'s own song files, FLAC, MP3 and others: every file is a song'
+  }
+
+  arenaSound = system 'The arena\'s sound system' {
+    technology 'PipeWire, PulseAudio or ALSA to a sound card, WASAPI on Windows; then a cable'
+    description 'The amplifier and the loudspeakers, one output or several'
+  }
+
+  surfaces = system 'Stream Deck, DJ controller, jog wheel' {
+    technology 'USB: HID and MIDI'
+    description 'Buttons, faders and wheels in the operator\'s hands, with pictures and lights that show the state'
+  }
+
+  companion = system 'Bitfocus Companion' {
+    technology 'OVCP over TCP'
+    description 'Drives the engine from a button panel without OV DJ Desktop'
+  }
+
+  model_ = system 'A language model' {
+    technology 'MCP over HTTP'
+    description 'Helps to plan a show, when the venue has switched it on. It cannot play or stop anything'
+  }
+
+  noticeService = system 'A notice service' {
+    technology 'HTTPS POST: an ntfy topic or a webhook'
+    description 'Tells a phone when something goes wrong while nobody looks at a screen'
+  }
+
+  musicOffice = system 'STIM, SAMI and IFPI' {
+    description 'Get the music report: every song the arena heard in a live session'
+  }
+
+  operator -> surfaces 'presses, turns and slides'
+  surfaces -> operator 'show the state with pictures and lights'
+  preparer -> musicFolder 'puts songs in'
+  preparer -> model_ 'asks for help with a plan'
+  preparer -> musicOffice 'sends the report'
+  arenaSound -> audience 'is heard by'
+  arenaSound -> announcer 'is heard by, and by an open microphone'
+  noticeService -> preparer 'tells'
+
+}

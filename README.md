@@ -189,6 +189,8 @@ The owner's test, step by step, of everything built so far: [docs/acceptance-tes
 
 How the screens are made, and what every mockup and UI change follows: [docs/gui-guide.md](docs/gui-guide.md).
 
+How the parts meet, and the loops among them: [docs/architecture](docs/architecture/README.md).
+
 ## Licence
 
 OV DJ is free software under the GNU General Public License, version 3 ([LICENSE](LICENSE)).

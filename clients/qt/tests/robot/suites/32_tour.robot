@@ -15,8 +15,14 @@ Step Should Be
     [Arguments]    ${number}    ${title}
     Text Should Be    tour-step    ${number} of 7    timeout=6s
     Text Should Be    tour-title    ${title}
+    Speaks Of Music Only
     Sleep    0.5s    # the page has come, and the part is found
     Take Screenshot    tour-${number}
+
+Speaks Of Music Only
+    [Documentation]    #428: a newcomer is told of songs and shortcuts, not of how the program is built.
+    ${text}=    Get Property    tour-text    text
+    Should Not Match Regexp    ${text}    (?i)server|\\bbox\\b|\\bdesk\\b|ovcp|connected|\\blane\\b
 
 Sent Exactly Once
     [Arguments]    ${command}
@@ -58,13 +64,17 @@ The Tour Sets Everything Up And Is Not Shown Again
     Sent Exactly Once    → LOADBG 1-60
     Click    tour-next
     Step Should Be    5    The set list
-    Text Should Contain    tour-text    demo clips
+    Text Should Contain    tour-text    example songs
+    # a goal shortcut does not run out of songs in the game (#428)
+    Item Property Should Be    plan-1-60-loop    on    true
     Click    tour-next
     Step Should Be    6    Save the game
     Type Into    tour-name    Norrby U16
     Press Key    Return    item=tour-name
     Sent Exactly Once    → SESSION SAVE "Norrby U16"
-    Step Should Be    7    Ready to use
+    Step Should Be    7    You are ready
+    Text Should Contain    tour-text    Press Break music to try it
+    Text Should Contain    tour-text    press Home goal when your team scores
     Client Setting Should Be    tourSeen    false
     Click    tour-next
     Should Not Be Visible    tour
@@ -80,6 +90,25 @@ The Tour Sets Everything Up And Is Not Shown Again
     Go To Setup    look
     Click    btn-tour
     Text Should Be    tour-step    1 of 7
+
+The End Is Tried At Once
+    [Documentation]    #428: the last step says to press Break music. It plays, and the tour is done.
+    [Tags]    DC-120
+    Start OVCP Server Without Lanes
+    Start With The Tour
+    Text Should Be    tour-step    1 of 7    timeout=6s
+    FOR    ${n}    IN RANGE    2    7
+        Click    tour-next
+        Text Should Be    tour-step    ${n} of 7    timeout=6s
+    END
+    Click    tour-next
+    Text Should Be    tour-title    You are ready    timeout=6s
+    Sleep    0.5s
+    Client Setting Should Be    tourSeen    false
+    Click    ovcp-pad-1-20
+    OVCP Log Should Contain    → PLAY 1-20
+    Should Not Be Visible    tour
+    Client Setting Should Be    tourSeen    true
 
 It Sets Up The Same In Swedish
     [Documentation]    What it does must not hang on the English words (#259).
@@ -103,6 +132,11 @@ It Sets Up The Same In Swedish
     OVCP Log Should Contain    → LOADBG 1-60
     Click    tour-next
     Take Screenshot    tour-sv-setlist
+    Click    tour-next
+    Click    tour-next
+    Text Should Be    tour-title    Du är klar    timeout=6s
+    Sleep    0.5s
+    Take Screenshot    tour-sv-end
 
 Skip Keeps What Is Done And Says How To Finish
     [Tags]    DC-120
@@ -127,14 +161,14 @@ Without A Server It Shows Where To Connect
     Start Client    --tour
     Resize Window    1366    768
     Text Should Be    tour-step    1 of 7    timeout=8s
-    Text Should Contain    tour-text    not connected yet
+    Text Should Contain    tour-text    can't find its music player
     Should Be Visible    setup-server
     Should Be Disabled    tour-next
     Sleep    0.5s
     Take Screenshot    tour-no-server
     # it goes on by itself once the server is there
     Start OVCP Server Without Lanes
-    Text Should Contain    tour-text    They are connected    timeout=15s
+    Text Should Contain    tour-text    plays the music at your games    timeout=15s
     Click    tour-next
     Text Should Be    tour-step    2 of 7
 
