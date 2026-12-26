@@ -2020,7 +2020,7 @@ Needs: G2, step 6. Do this before G5. It has never been tried on a Pi.
 
 ### G8. Does the Pi keep up? **[HW]**
 
-Covers: RP-190
+Covers: RP-199
 Needs: G1. Nothing else plays on the Pi. Do this before G5. It takes about 5 minutes, and you hear songs all the time.
 
 1. Run `sudo ovdj-kit load` on the Pi, with the USB sound card. → It names each part, and you hear clean music with no cracks and no gaps, also in
