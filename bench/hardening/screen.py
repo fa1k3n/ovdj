@@ -93,6 +93,9 @@ class Screen:
             self.seq = b["seq"]
         if name == "STATE":
             s.update({k: v for k, v in b.items() if k not in ("seq", "rev")})
+            self.clock = now
+            for a in s.get("alerts") or []:
+                a.setdefault("at", now)
             return self.positions(now)
         if name == "MEDIA":
             self.moved = True
