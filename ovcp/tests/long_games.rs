@@ -70,17 +70,46 @@ fn headphones(d: &mut Dice) -> String {
     }
 }
 
+/// What came with #341, #402, #403 and #414: played once, a crossfade over a cut, sponsors, the clock by hand and the scripts.
+fn newer(d: &mut Dice) -> String {
+    let (lane, other) = (d.of(&LANES), d.of(&LANES));
+    let (song, length) = d.of(&SONGS);
+    match d.below(20) {
+        0..5 => format!(">> PLAY {lane} {song} ONCE{}", d.of(&["", " MIX 800", " MIX 3000"])),
+        5 => format!(">> PLAY {lane} {song} ONCE SEEK {}", d.below(length)),
+        6..9 => format!(">> LOADBG {lane} {song} SEEK {} AUTO MIX 1000 PAST {} {}", d.below(4_000), d.below(700), d.below(700)),
+        9 => format!(">> SPONSOR {song} {}", d.of(&["Bakery", "NONE", "\"The Ice Rink\""])),
+        10 => format!(">> POINTS {song} IN {} OUT {}", d.below(length / 2), length / 2 + 1 + d.below(length / 2)),
+        11 => format!(">> MATCH SET PERIOD {} CLOCK {} RUN ON", 1 + d.below(3), d.of(&["19:55", "18:58", "39:50", "59:58"])),
+        12 => d.of(&[">> MATCH SET RUN ON", ">> MATCH SET RUN OFF", ">> MATCH SET PERIOD 2"]).into(),
+        13 => format!(">> AUTOMATION ADD period-end PARAMS {{\"to\":\"{lane}\",\"last\":true,\"length\":{}}}", d.below(5)),
+        14 => format!(">> AUTOMATION ADD hand-over PARAMS {{\"from\":\"{lane}\",\"to\":\"{other}\",\"how\":\"crossfade\",\"length\":2}}"),
+        15 => format!(
+            ">> AUTOMATION ADD countdown PARAMS {{\"start\":\"00:{:02}\",\"warmup\":\"{lane}\",\"home\":\"{other}\",\"away\":\"{}\",\"before\":60,\"ahead\":20,\"gap\":10}}",
+            2 + d.below(9),
+            d.of(&LANES)
+        ),
+        16 => d.of(&[">> AUTOMATION ADD one-minute PARAMS {}", ">> AUTOMATION ADD intermission-ends PARAMS {\"length\":60,\"before\":30}"]).into(),
+        17 | 18 => format!(">> AUTOMATION RUN {}", 1 + d.below(3)),
+        _ => format!(">> AUTOMATION REMOVE {}", 1 + d.below(3)),
+    }
+}
+
 fn command(d: &mut Dice) -> String {
     let (lane, other) = (d.of(&LANES), d.of(&LANES));
     let (song, length) = d.of(&SONGS);
     let mix = d.of(&["", "", " MIX 800", " MIX 3000"]);
+    let how = if d.one_in(3) { d.of(&[" TRANSITION BEAT", " TRANSITION CROSSFADE 2000", " TRANSITION ARMED"]) } else { mix };
     let switch = |d: &mut Dice| d.of(&["ON", "OFF"]);
     if d.one_in(10) {
         return headphones(d);
     }
+    if d.one_in(8) {
+        return newer(d);
+    }
     match d.below(100) {
-        0..12 => format!(">> PLAY {lane}{mix}"),
-        12..22 => format!(">> PLAY {lane} {song}{mix}"),
+        0..12 => format!(">> PLAY {lane}{how}"),
+        12..22 => format!(">> PLAY {lane} {song}{how}"),
         22 => format!(">> PLAY {lane} THEN"),
         23 => format!(">> PLAY {lane} {song} PREVIEW"),
         24..26 => format!(
@@ -88,6 +117,7 @@ fn command(d: &mut Dice) -> String {
             1 + d.below(4),
             if d.one_in(3) { format!(" SEEK {}", d.below(length)) } else { String::new() }
         ),
+        26 if d.one_in(2) => format!(">> TRANSITION ARM {}", d.of(&["CUT", "CROSSFADE", "BEAT", "BEAT 16 MIX 1000"])),
         26 => format!(">> PLAY {lane}"),
         27 => format!(">> LANE MOVE {lane} {other}"),
         28..40 => format!(">> LOADBG {lane} {song}{}", piece(d)),

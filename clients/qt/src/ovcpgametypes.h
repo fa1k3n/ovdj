@@ -14,6 +14,7 @@
 
 #include <QJsonObject>
 #include <QObject>
+#include <QSize>
 #include <QSettings>
 #include <QTimer>
 #include <QVariantList>
@@ -23,7 +24,6 @@
 class OvcpClient;
 class OvcpGame;
 class Control;
-class Controls;
 struct OvcpMessage;
 
 class OvcpGameTypes : public QObject {
@@ -67,11 +67,28 @@ public:
     bool busy() const { return m_busy; }
     bool editing() const { return !m_draft.isEmpty(); }
     QVariantList blocks() const;
-    int blockRows() const { return Shortcuts::rows(m_draft); }
+    int blockRows() const { return Shortcuts::rows(m_draft) / 2; }
     bool blockRoom() const;
     /// The Stream Decks' keys are part of a preset: the first deck's as "deck", and those of the others by their serial numbers,
     /// as "decks".
-    void setDecks(Controls *controls);
+    /// What a game type keeps of a Stream Deck: its keys. Control is one.
+    class DeckKeys {
+    public:
+        virtual ~DeckKeys() = default;
+        virtual QString serial() const = 0;
+        virtual QSize size() const = 0;
+        virtual void setSize(const QSize &size) = 0;
+        virtual QJsonObject keys() const = 0;
+        virtual void setKeys(const QJsonObject &keys) = 0;
+        /// The standard layout again.
+        virtual void clearKeys() = 0;
+        /// Its keys are still as they were kept before there was one grid (#88).
+        virtual bool fromBefore() const = 0;
+    };
+    /// Where the decks are, in their order; decksChanged() when one came or went or has other keys, deckAdded() for a new one.
+    void setDecks(std::function<QList<DeckKeys *>()> decks) { m_decks = std::move(decks); }
+    void decksChanged() { check(); }
+    void deckAdded(DeckKeys *deck);
 
     // ---- the files ----
     /// Reads the folder again; made when it is not there yet.
@@ -131,17 +148,15 @@ public:
     Q_INVOKABLE void edit();
     /// Ends it: keeps what was changed, until the game type is saved, or forgets it.
     Q_INVOKABLE void editDone(bool keepIt);
-    /// As the game type came: a shortcut for each lane, and the four buttons.
+    /// As the game type came: a shortcut for each lane, Announce, and the three transitions. Places are in cells here.
     Q_INVOKABLE void asItCame();
-    Q_INVOKABLE void moveBlock(const QString &id, int x, int y);
+    Q_INVOKABLE void moveBlock(const QString &id, double x, double y);
     /// Where it would be if it were let go there.
-    Q_INVOKABLE QRect blockMovedTo(const QString &id, int x, int y) const;
+    Q_INVOKABLE QRectF blockMovedTo(const QString &id, double x, double y) const;
     Q_INVOKABLE void sizeBlock(const QString &id, const QString &size);
     /// `is`: {name, icon, color, size, actions}, as in `blocks`; an empty `id`: a new one. Empty: done, else why not.
     Q_INVOKABLE QString setBlock(const QString &id, const QVariantMap &is);
     Q_INVOKABLE void copyBlock(const QString &id);
-    /// The last one that cuts all sound stays: false.
-    Q_INVOKABLE bool mayRemoveBlock(const QString &id) const { return Shortcuts::mayRemove(m_draft, id); }
     Q_INVOKABLE void removeBlock(const QString &id);
 
 signals:
@@ -178,10 +193,10 @@ private:
     /// the order of the lanes in the file, which a person wrote. The lanes' own order says what covers what.
     QJsonObject laidOut(const QJsonObject &gt, QJsonObject own) const;
     /// The keys a preset has for `deck`, the n-th in the list; empty when it has none.
-    static QJsonObject deckOf(const QJsonObject &own, const Control *deck, int n);
+    static QJsonObject deckOf(const QJsonObject &own, const DeckKeys *deck, int n);
     /// The decks' keys of a preset just loaded; one that has none for a deck leaves it as it is.
     void applyDecks(const QJsonObject &own);
-    static void applyDeck(Control *deck, const QJsonObject &d);
+    static void applyDeck(DeckKeys *deck, const QJsonObject &d);
     /// Loading the preset would change a deck's keys.
     bool decksDiffer(const QJsonObject &own) const;
     /// `own` with the decks' keys as they are now. What it has of decks that are not here stays.
@@ -212,7 +227,7 @@ private:
     QString m_saved;   // mark() of the file
     Shortcuts::List m_draft; // while they are edited
     QStringList m_played;    // the lanes that played as that began
-    Controls *m_decks = nullptr;
+    std::function<QList<DeckKeys *>()> m_decks = [] { return QList<DeckKeys *>(); };
     bool m_dirty = false;
     QTimer m_settle;
     QVariantMap m_preview;

@@ -2,7 +2,8 @@ import QtQuick
 
 // What is taken in the hand and dragged, songs and lanes alike (#165). A press does nothing yet: a move past a few pixels
 // starts the drag, and a release without one is a click. By touch the drag starts after a short hold, so that a swipe before
-// it scrolls the list it lies in.
+// it scrolls the list it lies in. A finger held and let go of without a move asks for the menu of a right click (#422): of the
+// nearest item around it that has `menuAt(point)`, a point in that item.
 MouseArea {
     id: grip
     property bool movable: true
@@ -12,6 +13,7 @@ MouseArea {
     property bool sliding: false
     property bool finger: false
     property bool far: false       // it was moved past those few pixels
+    property bool held: false      // a finger was there for that short hold
     property point from            // where it was pressed, in the item
     property point start           // and in the window: the item may move under the hand
     signal began()
@@ -27,12 +29,13 @@ MouseArea {
     hoverEnabled: true
     cursorShape: dragging ? Qt.ClosedHandCursor : movable ? Qt.OpenHandCursor : Qt.ArrowCursor
     function lift() { kept = true; dragging = true; lifted(); carried(mouseX, mouseY) }
-    Timer { id: hold; interval: 350; onTriggered: if (grip.pressed && !grip.given && !grip.dragging) { if (grip.movable) grip.lift(); else grip.refused() } }
+    Timer { id: hold; interval: 350; onTriggered: if (grip.pressed && !grip.given && !grip.dragging) { grip.held = true; if (grip.movable) grip.lift() } }
+    function asked() { let p = parent; while (p && !p.menuAt) p = p.parent; return p || null }
     onPressed: m => {
         finger = m.source !== Qt.MouseEventNotSynthesized
         kept = !finger
         from = Qt.point(m.x, m.y); start = mapToItem(null, m.x, m.y)
-        dragging = false; given = false; sliding = false; far = false
+        dragging = false; given = false; sliding = false; far = false; held = false
         if (finger) hold.restart()
         began()
     }
@@ -43,7 +46,7 @@ MouseArea {
         if (!far && Math.hypot(dx, dy) > 8) {
             far = true
             if (!dragging) {
-                if (finger) { hold.stop(); given = true; return } // a swipe
+                if (finger) { hold.stop(); if (held) refused(); given = true; return } // a swipe, or a hold of what does not move
                 if (slides && Math.abs(dx) > Math.abs(dy)) { sliding = true; return slid(dx) }
                 if (movable) return lift()
                 refused()
@@ -58,7 +61,9 @@ MouseArea {
         if (had && far) dropped(m.x, m.y)
         else if (had) lost()
         dragging = false; kept = false
-        if (click) tapped()
+        const menu = click && held && !far ? asked() : null
+        if (menu) menu.menuAt(mapToItem(menu, m.x, m.y))
+        else if (click) tapped()
     }
     onCanceled: { hold.stop(); dragging = false; kept = false; given = true; lost() }
 }

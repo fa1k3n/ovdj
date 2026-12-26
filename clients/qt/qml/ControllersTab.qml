@@ -58,7 +58,7 @@ Column {
                     function pressed() { c.adding = false; Controls.choose(current ? 0 : it.id) }
                     Keys.onReturnPressed: pressed()
                     Keys.onSpacePressed: Controls.setOn(it.id, !it.on)
-                    MouseArea { anchors.fill: parent; cursorShape: Qt.PointingHandCursor; onClicked: r.pressed() }
+                    Hit { onClicked: r.pressed() }
                     // the area that takes the press is larger than the switch
                     Item {
                         id: sw
