@@ -205,15 +205,14 @@ The Headphones Key On The Stream Deck
     Go To Setup    sound
     Text Should Be    headphones-status    Ready
     Take Screenshot    headphones-setup
-    Go To Setup    deck
-    Click    toggle-deck
+    Add A Controller    deck
     Stream Deck Should Be    deck    true
     Click    deck-edit-7
     Click    deck-fn-headphones
     Deck Key Should Be    7    sub    Hold to listen
     Press Deck Key    7    hold=0.2s
     The Headphones Are Silent
-    Click    toggle-deck
+    Click    control-1-on
 
 Nothing Of It Went To The Arena
     [Tags]    DC-86

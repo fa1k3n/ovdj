@@ -396,12 +396,12 @@
         <translation>Genvägar</translation>
     </message>
     <message>
-        <source>Deck %1 has no shortcut: choose one in Setup, Controller</source>
-        <translation>Däck %1 har ingen genväg: välj en i Ställ in, DJ-kontroll</translation>
-    </message>
-    <message>
         <source>There is no shortcut %1 now</source>
         <translation>Genvägen %1 finns inte nu</translation>
+    </message>
+    <message>
+        <source>Deck %1 has no shortcut: choose one in Setup › Controllers</source>
+        <translation>Däck %1 har ingen genväg: välj en i Ställ in › Kontroller</translation>
     </message>
     <message>
         <source>This screen may not do that (pair it with the server)</source>
@@ -429,26 +429,6 @@
     <message>
         <source>There is no shortcut %1 now</source>
         <translation>Genvägen %1 finns inte nu</translation>
-    </message>
-    <message>
-        <source>DJ controller</source>
-        <translation>DJ-kontroll</translation>
-    </message>
-    <message>
-        <source>Use a DJ controller on this computer</source>
-        <translation>Använd en DJ-kontroll på den här datorn</translation>
-    </message>
-    <message>
-        <source>Off</source>
-        <translation>Av</translation>
-    </message>
-    <message>
-        <source>%1 is connected</source>
-        <translation>%1 är ansluten</translation>
-    </message>
-    <message>
-        <source>No controller found. Check that its cable is in, and that no other DJ program uses it.</source>
-        <translation>Ingen DJ-kontroll hittades. Se efter att kabeln sitter i och att inget annat DJ-program använder den.</translation>
     </message>
     <message>
         <source>Load a layout…</source>
@@ -516,6 +496,121 @@
     </message>
 </context>
 <context>
+    <name>ControllersTab</name>
+    <message>
+        <source>Stream Deck</source>
+        <translation>Stream Deck</translation>
+    </message>
+    <message>
+        <source>MIDI controller</source>
+        <translation>MIDI-kontroll</translation>
+    </message>
+    <message>
+        <source>ShuttlePRO</source>
+        <translation>ShuttlePRO</translation>
+    </message>
+    <message>
+        <source>Controllers · %1</source>
+        <translation>Kontroller · %1</translation>
+    </message>
+    <message>
+        <source>+ Add a controller</source>
+        <translation>+ Lägg till en kontroll</translation>
+    </message>
+    <message>
+        <source>No controller is used on this computer. Plug one in and add it here.</source>
+        <translation>Ingen kontroll används på den här datorn. Koppla in en och lägg till den här.</translation>
+    </message>
+    <message>
+        <source>Off</source>
+        <translation>Av</translation>
+    </message>
+    <message>
+        <source>Connected</source>
+        <translation>Ansluten</translation>
+    </message>
+    <message>
+        <source>Cannot be used</source>
+        <translation>Går inte att använda</translation>
+    </message>
+    <message>
+        <source>Not plugged in</source>
+        <translation>Inte inkopplad</translation>
+    </message>
+    <message>
+        <source>serial number %1</source>
+        <translation>serienummer %1</translation>
+    </message>
+    <message>
+        <source>Add a controller</source>
+        <translation>Lägg till en kontroll</translation>
+    </message>
+    <message>
+        <source>Cancel</source>
+        <translation>Avbryt</translation>
+    </message>
+    <message>
+        <source>Add</source>
+        <translation>Lägg till</translation>
+    </message>
+    <message>
+        <source>Nothing more is plugged in. Plug one in, and it is shown here within some seconds.</source>
+        <translation>Inget mer är inkopplat. Koppla in en, så syns den här inom några sekunder.</translation>
+    </message>
+    <message>
+        <source>Nothing is plugged in that can be used. Plug one in, and it is shown here within some seconds.</source>
+        <translation>Inget som går att använda är inkopplat. Koppla in en kontroll, så syns den här inom några sekunder.</translation>
+    </message>
+    <message>
+        <source>Stream Decks (the XL, the 15-key one, the Neo, the Mini and the Pedal), DJ controllers and mixing surfaces over MIDI, and the Contour ShuttlePRO v2. Two of the same kind are two controllers.</source>
+        <translation>Stream Deck (XL, det med 15 knappar, Neo, Mini och Pedal), DJ-kontroller och mixerytor över MIDI, och Contour ShuttlePRO v2. Två av samma sort är två kontroller.</translation>
+    </message>
+    <message>
+        <source>Click again</source>
+        <translation>Klicka igen</translation>
+    </message>
+    <message>
+        <source>Remove</source>
+        <translation>Ta bort</translation>
+    </message>
+    <message>
+        <source>Off: it is neither read nor lit, and another program can use it. Its settings are kept.</source>
+        <translation>Av: den varken läses av eller lyser, och ett annat program kan använda den. Inställningarna finns kvar.</translation>
+    </message>
+    <message>
+        <source>Connected, but the server is not</source>
+        <translation>Ansluten, men servern är det inte</translation>
+    </message>
+    <message>
+        <source>Not found. Check that its cable is in, and that no other program uses it, such as Elgato's Stream Deck app or Companion.</source>
+        <translation>Hittades inte. Kontrollera att kabeln sitter i, och att inget annat program använder den, till exempel Elgatos Stream Deck-app eller Companion.</translation>
+    </message>
+    <message>
+        <source>Not found. Check that its cable is in, and that no other program uses it.</source>
+        <translation>Hittades inte. Kontrollera att kabeln sitter i och att inget annat program använder den.</translation>
+    </message>
+    <message>
+        <source>Name</source>
+        <translation>Namn</translation>
+    </message>
+    <message>
+        <source>Announce key</source>
+        <translation>Knappen Speaker</translation>
+    </message>
+    <message>
+        <source>Announce button</source>
+        <translation>Speakerknapp</translation>
+    </message>
+    <message>
+        <source>While held</source>
+        <translation>Medan den hålls in</translation>
+    </message>
+    <message>
+        <source>On and off</source>
+        <translation>På och av</translation>
+    </message>
+</context>
+<context>
     <name>DeckEditor</name>
     <message>
         <source>Columns</source>
@@ -556,6 +651,53 @@
     <message>
         <source>Standard layout</source>
         <translation>Som från början</translation>
+    </message>
+</context>
+<context>
+    <name>DeckPanels</name>
+    <message>
+        <source>The keys' look</source>
+        <translation>Knapparnas utseende</translation>
+    </message>
+    <message>
+        <source>LCARS</source>
+        <translation>LCARS</translation>
+    </message>
+    <message>
+        <source>Solarized Dark</source>
+        <translation>Solarized mörkt</translation>
+    </message>
+    <message>
+        <source>Solarized Light</source>
+        <translation>Solarized ljust</translation>
+    </message>
+    <message>
+        <source>Greet when connected</source>
+        <translation>Hälsa när det ansluts</translation>
+    </message>
+    <message>
+        <source>Level meter</source>
+        <translation>Nivåmätare</translation>
+    </message>
+    <message>
+        <source>Off</source>
+        <translation>Av</translation>
+    </message>
+    <message>
+        <source>Row %1</source>
+        <translation>Rad %1</translation>
+    </message>
+    <message>
+        <source>Row %1 has keys in use. The meter comes back when they are taken away.</source>
+        <translation>Rad %1 har knappar som används. Mätaren kommer tillbaka när de tas bort.</translation>
+    </message>
+    <message>
+        <source>A row of keys that nothing uses can show how loud the arena is, from green to red.</source>
+        <translation>En rad knappar som inget använder kan visa hur högt det låter i arenan, från grönt till rött.</translation>
+    </message>
+    <message>
+        <source>What each key does</source>
+        <translation>Vad varje knapp gör</translation>
     </message>
 </context>
 <context>
@@ -1088,6 +1230,10 @@
 </context>
 <context>
     <name>HidDeck</name>
+    <message>
+        <source>Cannot use USB HID on this computer: no Stream Deck and no ShuttlePRO can be used</source>
+        <translation>Det går inte att använda USB HID på den här datorn: varken Stream Deck eller ShuttlePRO går att använda</translation>
+    </message>
     <message>
         <source>Another program has the Stream Deck. Close the Stream Deck app to use the deck here.</source>
         <translation>Ett annat program har Stream Decket. Stäng Stream Deck-appen för att använda det här.</translation>
@@ -2860,18 +3006,6 @@
         <translation>Arenor</translation>
     </message>
     <message>
-        <source>Stream Deck</source>
-        <translation>Stream Deck</translation>
-    </message>
-    <message>
-        <source>Controller</source>
-        <translation>DJ-kontroll</translation>
-    </message>
-    <message>
-        <source>ShuttlePRO</source>
-        <translation>ShuttlePRO</translation>
-    </message>
-    <message>
         <source>Spotify</source>
         <translation>Spotify</translation>
     </message>
@@ -3140,8 +3274,16 @@
         <translation>Du hör det buss %1 spelar i arenan, ungefär en tiondels sekund efter.</translation>
     </message>
     <message>
+        <source>As the computer (%1)</source>
+        <translation>Som datorn (%1)</translation>
+    </message>
+    <message>
         <source>Hold to try</source>
         <translation>Håll in för att prova</translation>
+    </message>
+    <message>
+        <source>Controllers</source>
+        <translation>Kontroller</translation>
     </message>
     <message>
         <source>Only what passes the mark is sent. The arena does not hear this.</source>
@@ -3352,66 +3494,6 @@
         <translation>Klar</translation>
     </message>
     <message>
-        <source>No deck found. Check that its cable is in, and that no other program uses it, such as Elgato's Stream Deck app or Companion.</source>
-        <translation>Inget deck hittades. Kontrollera att kabeln sitter i, och att inget annat program använder det, till exempel Elgatos Stream Deck-app eller Companion.</translation>
-    </message>
-    <message>
-        <source>%1 connected</source>
-        <translation>%1 ansluten</translation>
-    </message>
-    <message>
-        <source>not connected to the server</source>
-        <translation>inte ansluten till servern</translation>
-    </message>
-    <message>
-        <source>LCARS</source>
-        <translation>LCARS</translation>
-    </message>
-    <message>
-        <source>Solarized Dark</source>
-        <translation>Solarized mörkt</translation>
-    </message>
-    <message>
-        <source>Solarized Light</source>
-        <translation>Solarized ljust</translation>
-    </message>
-    <message>
-        <source>Announce key</source>
-        <translation>Knappen Speaker</translation>
-    </message>
-    <message>
-        <source>While held</source>
-        <translation>Medan den hålls in</translation>
-    </message>
-    <message>
-        <source>On and off</source>
-        <translation>På och av</translation>
-    </message>
-    <message>
-        <source>Greet when connected</source>
-        <translation>Hälsa när det ansluts</translation>
-    </message>
-    <message>
-        <source>Level meter</source>
-        <translation>Nivåmätare</translation>
-    </message>
-    <message>
-        <source>Row %1</source>
-        <translation>Rad %1</translation>
-    </message>
-    <message>
-        <source>Row %1 has keys in use. The meter comes back when they are taken away.</source>
-        <translation>Rad %1 har knappar som används. Mätaren kommer tillbaka när de tas bort.</translation>
-    </message>
-    <message>
-        <source>A row of keys that nothing uses can show how loud the arena is, from green to red.</source>
-        <translation>En rad knappar som inget använder kan visa hur högt det låter i arenan, från grönt till rött.</translation>
-    </message>
-    <message>
-        <source>Drives a Stream Deck plugged into this computer while the app runs: the XL, the 15-key one, the Neo, the Mini or the Pedal. Only one program can use the deck: switch this off to use it with another one.</source>
-        <translation>Styr ett Stream Deck som sitter i den här datorn medan appen är igång: XL, det med 15 knappar, Neo, Mini eller Pedal. Bara ett program kan använda decket: slå av det här för att använda det med ett annat.</translation>
-    </message>
-    <message>
         <source>Dark</source>
         <translation>Mörkt</translation>
     </message>
@@ -3422,10 +3504,6 @@
     <message>
         <source>Language</source>
         <translation>Språk</translation>
-    </message>
-    <message>
-        <source>As the computer</source>
-        <translation>Som datorn</translation>
     </message>
     <message>
         <source>Full screen (F11)</source>
@@ -4573,26 +4651,6 @@
 <context>
     <name>ShuttlePanels</name>
     <message>
-        <source>Contour ShuttlePRO v2</source>
-        <translation>Contour ShuttlePRO v2</translation>
-    </message>
-    <message>
-        <source>Use a ShuttlePRO on this computer</source>
-        <translation>Använd en ShuttlePRO på den här datorn</translation>
-    </message>
-    <message>
-        <source>Off</source>
-        <translation>Av</translation>
-    </message>
-    <message>
-        <source>The ShuttlePRO is connected</source>
-        <translation>ShuttlePRO är ansluten</translation>
-    </message>
-    <message>
-        <source>No ShuttlePRO found. Check that its cable is in, and that no other program uses it.</source>
-        <translation>Ingen ShuttlePRO hittades. Kontrollera att kabeln sitter i och att inget annat program använder den.</translation>
-    </message>
-    <message>
         <source>Turn or press something to see that it works</source>
         <translation>Vrid eller tryck på något för att se att den fungerar</translation>
     </message>
@@ -4944,10 +5002,6 @@
 <context>
     <name>Tour</name>
     <message>
-        <source>connect to the server</source>
-        <translation>anslut till servern</translation>
-    </message>
-    <message>
         <source>load the standard game type</source>
         <translation>ladda standardmatchtypen</translation>
     </message>
@@ -4992,18 +5046,6 @@
         <translation>Välkommen till %1</translation>
     </message>
     <message>
-        <source>The server plays the music in the arena. This is the desk, where you press.</source>
-        <translation>Servern spelar musiken i arenan. Det här är pulten, där du trycker.</translation>
-    </message>
-    <message>
-        <source>They are connected: it says so up here.</source>
-        <translation>De är anslutna: det står här uppe.</translation>
-    </message>
-    <message>
-        <source>They are not connected yet. Write the server's address here, or pair this computer with it.</source>
-        <translation>De är inte anslutna än. Skriv serverns adress här, eller parkoppla datorn med den.</translation>
-    </message>
-    <message>
         <source>Next</source>
         <translation>Nästa</translation>
     </message>
@@ -5028,8 +5070,20 @@
         <translation>Lägg låtar på dem</translation>
     </message>
     <message>
-        <source>Each shortcut has a lane of songs. Click a lane, then a song, and press E. Or right-click the song and choose the lane.</source>
-        <translation>Varje genväg har ett spår med låtar. Klicka på ett spår, sedan på en låt, och tryck E. Eller högerklicka på låten och välj spåret.</translation>
+        <source>find the music player</source>
+        <translation>hitta musikspelaren</translation>
+    </message>
+    <message>
+        <source>%1 plays the music at your games. This short tour sets it up in a few minutes.</source>
+        <translation>%1 spelar musiken på era matcher. Den här korta rundturen gör det klart på några minuter.</translation>
+    </message>
+    <message>
+        <source>%1 can't find its music player. Start it, or write its address here.</source>
+        <translation>%1 hittar inte sin musikspelare. Starta den, eller skriv dess adress här.</translation>
+    </message>
+    <message>
+        <source>Click a shortcut in the column Lanes, then a song, and press E: the song is on that shortcut. Or right-click the song and choose the shortcut.</source>
+        <translation>Klicka på en genväg i kolumnen Spår, sedan på en låt, och tryck E: låten ligger på den genvägen. Eller högerklicka på låten och välj genvägen.</translation>
     </message>
     <message>
         <source>There are no songs in the music folder yet. Those you put there show here, on the left.</source>
@@ -5100,32 +5154,52 @@
         <translation>Nästan klart</translation>
     </message>
     <message>
-        <source>Ready to use</source>
-        <translation>Klart att använda</translation>
+        <source>You are ready</source>
+        <translation>Du är klar</translation>
+    </message>
+    <message>
+        <source>You put songs on the shortcuts in Media.</source>
+        <translation>Du lägger låtar på genvägarna i Media.</translation>
+    </message>
+    <message>
+        <source>Press %1 to try it, and once more to stop it. The example songs make no sound: put your own there in Media.</source>
+        <translation>Tryck på %1 för att prova, och en gång till för att stoppa. Exempellåtarna låter inte: lägg dit egna i Media.</translation>
+    </message>
+    <message>
+        <source>Press %1 to hear it, and once more to stop it.</source>
+        <translation>Tryck på %1 för att höra den, och en gång till för att stoppa.</translation>
+    </message>
+    <message>
+        <source>Press a shortcut to hear its song, and once more to stop it.</source>
+        <translation>Tryck på en genväg för att höra dess låt, och en gång till för att stoppa.</translation>
+    </message>
+    <message>
+        <source>In the game, press %1 when your team scores.</source>
+        <translation>Under matchen trycker du på %1 när ert lag gör mål.</translation>
+    </message>
+    <message>
+        <source>There is no music folder yet, so the tour put example songs in %1. They are only names and make no sound.</source>
+        <translation>Det finns ingen musikmapp än, så rundturen lade exempellåtar på %1. De är bara namn och låter inte.</translation>
+    </message>
+    <message>
+        <source>Next works when it is found.</source>
+        <translation>Nästa går att trycka på när den är hittad.</translation>
     </message>
     <message>
         <source>Left to do: %1.</source>
         <translation>Kvar att göra: %1.</translation>
     </message>
     <message>
-        <source>In Setup you find the sound, the Stream Deck and the Spotify login. The same server also has a screen for a phone or a tablet, in its browser.</source>
-        <translation>I Ställ in finns ljudet, Stream Deck och inloggningen till Spotify. Samma server har också en skärm för telefon eller platta, i dess webbläsare.</translation>
-    </message>
-    <message>
-        <source>See this again: Setup › Look › Show the tour again.</source>
-        <translation>Se det här igen: Ställ in › Utseende › Visa rundturen igen.</translation>
-    </message>
-    <message>
         <source>Done</source>
         <translation>Klar</translation>
     </message>
     <message>
-        <source>There are no songs in the music folder yet, so these are still empty: %1.</source>
-        <translation>Det finns inga låtar i musikmappen än, så de här är fortfarande tomma: %1.</translation>
+        <source>More in Setup.</source>
+        <translation>Mer finns i Ställ in.</translation>
     </message>
     <message>
-        <source>The server has no music folder, so the tour put its demo clips in %1. They are only names and make no sound.</source>
-        <translation>Servern har ingen musikmapp, så rundturen lade dess demoklipp på %1. De är bara namn och låter inte.</translation>
+        <source>There are no songs in the music folder yet, so these are still empty: %1.</source>
+        <translation>Det finns inga låtar i musikmappen än, så de här är fortfarande tomma: %1.</translation>
     </message>
     <message>
         <source>The tour put songs from the music folder in %1.</source>
@@ -5146,14 +5220,6 @@
     <message>
         <source>My first game</source>
         <translation>Min första match</translation>
-    </message>
-    <message>
-        <source>Next works when the server is connected.</source>
-        <translation>Nästa går att trycka på när servern är ansluten.</translation>
-    </message>
-    <message>
-        <source>Open the guide</source>
-        <translation>Öppna guiden</translation>
     </message>
     <message>
         <source>Skip</source>

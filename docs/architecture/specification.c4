@@ -1,0 +1,36 @@
+// The kinds of element and the tags of OV DJ's architecture (#429), as fa1k3n/watchbill's and fa1k3n/bosun's
+// docs/architecture/ have them. A relationship is a use, or something handed over: "gives back" says that the code of the
+// first returns it to the second, and does not call it.
+
+specification {
+  element person {
+    style {
+      shape person
+      color green
+    }
+  }
+  element system {
+    style {
+      color slate
+    }
+  }
+  element container
+  element component
+  element library
+  element record {
+    style {
+      shape storage
+    }
+  }
+
+  // Only a type, a limit or a helper of the other, nothing that goes between them while it runs. Left out of the views of
+  // what runs, and in the view of the knot in the code (loopModules)
+  relationship shares {
+    line dotted
+  }
+
+  // Where a loop can feed itself, and nothing in the code stops it in every case
+  tag trouble
+  // Without network, disk or sound: tested with a clock of its own
+  tag pure
+}

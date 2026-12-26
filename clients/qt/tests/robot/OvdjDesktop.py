@@ -364,6 +364,13 @@ class OvdjDesktop:
             f.write(f"[General]\nlocal-goal={file(goal)}\nlocal-breaks={', '.join(map(file, breaks))}\n")
 
     @keyword
+    def write_client_settings(self, *values):
+        """The client's settings file, anew, with these `key=value`: as an earlier version left it. The client is not running."""
+        ini = Path(self.tmp) / "config/ovdj-desktop/desktop.ini"
+        ini.parent.mkdir(parents=True, exist_ok=True)
+        ini.write_text("[General]\n" + "".join(f"{v}\n" for v in values))
+
+    @keyword
     def start_client(self, *extra):
         """Start ovdj-desktop headless, connected to the OVCP server (or the fake one) started before, with its own
         settings folder; `extra` are more options, such as --ovcp-terminal."""
@@ -371,7 +378,7 @@ class OvdjDesktop:
         self.auto_port = _free_port()
         env = dict(os.environ, QT_QPA_PLATFORM="offscreen", QT_QUICK_BACKEND="software", QT_FORCE_STDERR_LOGGING="1",
                    XDG_CONFIG_HOME=f"{self.tmp}/config", OVDJ_PRESETS=f"{self.tmp}/presets", OVDJ_STICKS=f"{self.tmp}/sticks", LANG="C.UTF-8")
-        # the Stream Deck the client drives when its setting is on: a fake one in memory, never a real deck on this computer
+        # the controllers that can be added: fake ones in memory, never a real one on this computer
         env.setdefault("OVDJ_DECK_DEVICE", "fake")
         env.setdefault("OVDJ_MIDI_DEVICE", "fake")
         env.setdefault("OVDJ_SHUTTLE_DEVICE", "fake")
@@ -452,12 +459,15 @@ class OvdjDesktop:
         if self.tmp:
             out = Path(BuiltIn().get_variable_value("${OUTPUT DIR}", "."))
             suite = BuiltIn().get_variable_value("${SUITE NAME}", "suite").replace(" ", "_")
+            # where each test has an app of its own (#436) it has logs of its own too
+            if test := BuiltIn().get_variable_value("${TEST NAME}"):
+                suite += "-" + re.sub(r"\W+", "_", test)
             for name in ("client.log", "ovcp.log", "fake.log"):
                 if os.path.exists(f"{self.tmp}/{name}"):
                     shutil.copy(f"{self.tmp}/{name}", out / f"{suite}-{name}")
             if os.path.exists(f"{self.tmp}/client.log"):
                 wrong = [x for x in Path(f"{self.tmp}/client.log").read_text(errors="replace").splitlines()
-                         if re.search(r"qml.*(TypeError|ReferenceError|SyntaxError|RangeError)", x)]
+                         if re.search(r"qml.*Error:", x)]
             shutil.rmtree(self.tmp, ignore_errors=True)
             if getattr(self, "home", None):
                 shutil.rmtree(self.home, ignore_errors=True)
@@ -675,6 +685,20 @@ class OvdjDesktop:
         return self._call("prop", name=name, prop=prop)["value"]
 
     @keyword
+    def save_through_dialog(self, name, title, ending):
+        """The file dialog `name` opens with `title` and a file name with `ending`: save through it, and give what was written (#431)."""
+        def opened():
+            d = self._call("dialog", name=name)
+            return d["open"] and d["title"] == title and d["file"].endswith(ending), d
+        self._wait(f"{name} does not open to {title!r}", opened, "5s")
+        path = Path(f"{self.tmp}/saved{ending}")
+        path.unlink(missing_ok=True)
+        self._call("dialog", name=name, save=str(path))
+        self._wait(f"{name} saves nothing", lambda: (path.exists() and path.stat().st_size > 0, str(path)), "5s")
+        self._wait(f"{name} stays open", lambda: (lambda d: (not d["open"], d))(self._call("dialog", name=name)), "5s")
+        return path.read_text(encoding="utf-8-sig")
+
+    @keyword
     def item_property_should_be(self, name, prop, expected, timeout="3s"):
         """Wait until an element's property, as text, is `expected` (true/false for a boolean)."""
         def check():
@@ -736,22 +760,22 @@ class OvdjDesktop:
     # ---------- the Stream Deck (SD-11 to SD-14, SD-24, SD-25) ----------
 
     @keyword
-    def stream_deck(self, key):
-        """A value of the client's Stream Deck: enabled, ovcp, deck (plugged in), error, skin, brightness, keys."""
-        return self._call("deck").get(key)
+    def stream_deck(self, key, nth=1):
+        """A value of the client's Stream Deck, the n-th in its list: enabled, ovcp, deck (plugged in), error, its settings, keys."""
+        return self._call("deck", **({"nth": int(nth) - 1} if int(nth) > 1 else {})).get(key)
 
     @keyword
-    def stream_deck_should_be(self, key, expected, timeout="5s"):
+    def stream_deck_should_be(self, key, expected, timeout="5s", nth=1):
         def check():
-            v = self.stream_deck(key)
+            v = self.stream_deck(key, nth)
             return (str(v) == str(expected) or json.dumps(v) == str(expected)), v
         self._wait(f"the Stream Deck's {key} is not {expected}", check, timeout)
 
     @keyword
-    def deck_key_should_be(self, index, field, expected, timeout="5s"):
+    def deck_key_should_be(self, index, field, expected, timeout="5s", nth=1):
         """What key `index` (0-31, row by row) shows: label, sub, big, icon, color, lit, gray, hold, press."""
         def check():
-            keys = self.stream_deck("keys") or []
+            keys = self.stream_deck("keys", nth) or []
             v = keys[int(index)].get(field) if int(index) < len(keys) else None
             return (str(v) == str(expected) or json.dumps(v) == str(expected)), v
         self._wait(f"deck key {index}'s {field} is not {expected}", check, timeout)
@@ -772,6 +796,29 @@ class OvdjDesktop:
         self._call("deck", key=int(index), down=True)
         time.sleep(timestr_to_secs(hold))
         self._call("deck", key=int(index), down=False)
+
+    @keyword
+    def found_controller(self, kind, timeout="5s"):
+        """The place in "Add a controller", from 1, of the first one of `kind`: deck, midi or shuttle."""
+        def check():
+            kinds = [f["kind"] for f in self._call("controllers")["found"]]
+            return kind in kinds, kinds
+        self._wait(f"no {kind} is offered", check, timeout)
+        return [f["kind"] for f in self._call("controllers")["found"]].index(kind) + 1
+
+    @keyword
+    def plug_in_controller(self, kind, serial, name, model=""):
+        """Another controller in memory, known by its serial number, plugged into this computer."""
+        self._call("controllers", plug={"kind": kind, "serial": serial, "name": name, "model": model})
+
+    @keyword
+    def pull_out_controller(self, kind, serial):
+        self._call("controllers", pull={"kind": kind, "serial": serial})
+
+    @keyword
+    def kept_controllers(self):
+        """The controllers as the client keeps them in its settings, a dictionary each."""
+        return self._call("controllers")["kept"]
 
     @keyword
     def controller_sends(self, status, a, b):

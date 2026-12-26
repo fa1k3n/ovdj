@@ -32,3 +32,29 @@ Go To Setup
     Go To    settings
     Click    setup-tab-${tab}
     Should Be Visible    setup-${tab}
+
+Choose Language
+    [Documentation]    In Setup › Look: a drop-down (#434). `default` is the computer's.
+    [Arguments]    ${language}
+    Click    language
+    Click    language-${language}
+    Should Not Be Visible    language-${language}
+
+Add A Controller
+    [Documentation]    Adds the first one of its kind (deck, midi, shuttle) that is plugged in and not added yet; its settings are open then.
+    [Arguments]    ${kind}
+    Go To Setup    controllers
+    ${there}=    Visible Names    control-add
+    IF    'control-add' in $there    Click    control-add
+    Should Be Visible    control-found
+    ${n}=    Found Controller    ${kind}
+    Click    found-${n}-add
+    Should Be Visible    control-open
+
+Open Controller
+    [Documentation]    Opens the settings of the n-th one in the list, if they are not open.
+    [Arguments]    ${n}
+    Go To Setup    controllers
+    ${there}=    Visible Names    control-open
+    IF    'control-open' not in $there    Click    control-${n}-name
+    Should Be Visible    control-open

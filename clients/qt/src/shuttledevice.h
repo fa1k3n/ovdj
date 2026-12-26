@@ -4,6 +4,8 @@
 // out. It hands on the reports as they come; ShuttleState reads them. Behind ShuttleDevice, so that the tests and the
 // automation port use one in memory.
 
+#include "devices.h"
+
 #include <QByteArray>
 #include <QList>
 #include <QMutex>
@@ -41,8 +43,8 @@ public:
     /// Why it cannot be used, in words; empty when it can or none is plugged in.
     virtual QString problem() const { return {}; }
 
-    /// The one of this computer, or one in memory with OVDJ_SHUTTLE_DEVICE=fake (the Robot tests).
-    static ShuttleDevice *make();
+    /// The one with this serial number (Plugged::serial), or one in memory with OVDJ_SHUTTLE_DEVICE=fake (the Robot tests).
+    static ShuttleDevice *make(const QString &serial);
 
 signals:
     /// Delivered on the owner's thread.
@@ -60,6 +62,8 @@ public:
         m_on = on;
         emit connectedChanged();
     }
+    /// It is the one with this serial on the FakeBus, from now on.
+    void follow(const QString &serial);
     void say(const QByteArray &r) { emit report(r); }
 
 private:
@@ -69,7 +73,9 @@ private:
 class HidShuttle : public ShuttleDevice {
     Q_OBJECT
 public:
-    explicit HidShuttle(QObject *parent = nullptr);
+    explicit HidShuttle(const QString &serial, QObject *parent = nullptr);
+    /// Those plugged in now. On any thread.
+    static QList<Plugged> found(QString &problem);
     ~HidShuttle() override;
     bool connected() const override { return m_connected; }
     QString problem() const override;
@@ -78,6 +84,7 @@ private:
     void run();
     void tell(bool connected, const QString &problem);
 
+    const QString m_serial;
     QThread *m_thread = nullptr;
     std::atomic<bool> m_stop{false}, m_connected{false};
     mutable QMutex m_lock;

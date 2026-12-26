@@ -118,11 +118,11 @@ Item {
     function space() { if (!byTime && !OvcpGame.listening && pads.some(l => l.sounds)) OvcpGame.space(); else deck.playPause() }
     // a ShuttlePRO (#384): in the timeline it winds the chosen lane, in the covers its ring scrolls
     Connections {
-        target: Shuttle; enabled: v.here
+        target: Controls; enabled: v.here
         function onJogged(steps) { if (v.byTime && v.free) deck.wind(steps * (deck.live ? 1 : .1), false) }
         function onRolled(sec) { if (v.byTime && v.free) deck.wind(sec, true) }
         function onRested() { deck.unwind(false) }
-        function onPositionChanged() { if (!Shuttle.position) deck.unwind(true) }
+        function onPositionChanged() { if (!Controls.position) deck.unwind(true) }
     }
     ShuttleScroll { list: rows; on: !v.byTime && v.free }
     function shuttleKey(fn) {
@@ -135,9 +135,9 @@ Item {
     function show() { const l = lanes.itemAt(pads.findIndex(x => x.addr === deck.opened)); if (l) l.showMix(deck.mix) }
     focus: true
     // the page is built once and kept (#416): it rests while another is shown, and is as new when it is opened
-    property bool here: true
+    // Not shown until the window says so: to be built is not to be left, which ends what is heard.
+    property bool here: false
     onHereChanged: here ? enter() : leave()
-    Component.onCompleted: if (here) enter()
     function enter() { OvcpViews.forgetEdits(); if (line.item) line.item.enter() }
     function leave() {
         if (lifted) lifted.grip.letGo()

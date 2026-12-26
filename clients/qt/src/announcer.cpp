@@ -1,7 +1,7 @@
 #include "announcer.h"
 
 #include "ovcpgame.h"
-#include "settings.h"
+#include "control.h"
 
 #include <utility>
 
@@ -9,7 +9,7 @@ void Announcer::press(bool down) {
     if (down) {
         if (!m_game->up())
             return;
-        if (m_settings->deckAnnounce() != "hold" && !m_game->talkReady())
+        if (m_settings->announce() != "hold" && !m_game->talkReady())
             return m_game->announcePress();
         m_on = true;
         m_bringBack = false;

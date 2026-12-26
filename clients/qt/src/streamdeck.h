@@ -1,9 +1,10 @@
 #pragma once
-// The Stream Deck XL, driven by the desktop app itself (#81; SD-11 to SD-14, SD-24, SD-25): on when Settings › Stream Deck is on.
+// A Stream Deck, driven by the desktop app itself (#81; SD-11 to SD-14, SD-24, SD-25): one for each that was added in Setup ›
+// Controllers (#435), on when it is switched on there.
 // Its keys are worked out from the In-game screen's view of the server (OvcpGame: the lanes, the duck, the match,
 // the session, where each song is), so the deck shows what the app shows; its presses go out on the app's one OVCP
 // connection (OvcpClient), REQ-tagged as every command. No connection, no presses: every key gray.
-// The skin and brightness are the app's settings (Settings::deckSkin, deckBrightness).
+// Its keys, its skin and its brightness are its own (Control).
 
 #include "deckkeys.h"
 
@@ -20,7 +21,7 @@
 class OvcpClient;
 class OvcpGame;
 class Pulse;
-class Settings;
+class Control;
 
 class StreamDeck : public QObject {
     Q_OBJECT
@@ -58,13 +59,11 @@ public:
     static constexpr double MeterFall = 40;
     using Factory = std::function<DeckDevice *()>;
 
-    StreamDeck(OvcpClient *ovcp, OvcpGame *game, Settings *settings, QObject *parent = nullptr);
+    StreamDeck(OvcpClient *ovcp, OvcpGame *game, Control *settings, QObject *parent = nullptr);
     ~StreamDeck() override;
 
-    /// Makes the device when the deck goes on: by default the Stream Deck on USB, or a fake one with
-    /// OVDJ_DECK_DEVICE=fake (the Robot tests).
+    /// Makes the device when the deck goes on: by default the one with its serial number (DeckDevice::make).
     void setFactory(Factory f) { m_factory = std::move(f); }
-    static DeckDevice *defaultDevice();
     /// What the alert key shows ({text, time}, empty: nothing), and what a press of it does (#414).
     void setAlert(std::function<QVariantMap()> now, std::function<void()> close) { m_alert = std::move(now), m_closeAlert = std::move(close); }
 
@@ -160,7 +159,7 @@ private:
     QList<int> m_free; // the rows with nothing on them
     double m_level = Deck::MeterLow, m_top = Deck::MeterLow, m_peak = Deck::MeterLow;
     QElapsedTimer m_heard, m_topAt, m_settled;
-    Settings *m_settings;
+    Control *m_settings;
     Factory m_factory;
     QPointer<DeckDevice> m_device;
     QTimer m_ticker, m_greetTimer;
