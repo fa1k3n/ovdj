@@ -1254,7 +1254,7 @@ Needs: B1. An XL shows all keys. A smaller deck shows fewer.
 4. Press it again. → It fades out.
 5. Play **Break music**, then a goal. → Break music says that it is covered.
 6. Press a sound effect: they come after the music. → It sounds on top of the music, and the key looks and stops as the others.
-7. Press **Pause**, **Stop music** and **Stop now**. → The same as in **In-game**. **Stop now** is not gray when nothing plays.
+7. Press **Pause**, **Stop music** and **Stop now**. → The same as in the bar at the bottom of the desk. **Stop now** is not gray when nothing plays.
 8. In **In-game**, press **Edit**, remove a shortcut and press **Done**. In **Set list**, change a lane's colour. → The deck follows within a second.
    Press **+ Add** at the lane in **Set list**. → Its key is back.
 9. Make a shortcut that plays **Break music** and runs an automation (A43). → Its key has a "+" after the name. Press it. → Both happen.
@@ -1372,7 +1372,7 @@ can, do steps 1 to 5 on Windows too.
 6. Set **Listen first (PFL)** for deck B and press it. → You hear the goal song in the headphones and not in the arena. The light is on.
 7. Set **Hand over** for deck A, and choose **Home goal** for Break music under **Goes over to** in its lane's dialog. Play the break music and
    press it. → It goes over to the goal song. Choose **Nothing** again.
-8. Set **Stop music**, **Stop now** and **Announce**. Press them while music plays. → The same as in **In-game**.
+8. Set **Stop music**, **Stop now** and **Announce**. Press them while music plays. → The same as on the desk, in the bar at the bottom and in **In-game**.
 9. Press **+ Penalty** under **Add a shortcut**, and a button. Press that button. → Penalty plays.
 10. Set **Choose a song in Media** with the knob for songs, and **Add the song chosen in Media** for deck A. Go to **In-game** and turn the
     knob. → **Media** opens, and no song is added. Turn on. → The songs are chosen one after the other, in the right direction. Press the load
@@ -1606,7 +1606,7 @@ all songs off **Penalty**.
 1. Look at **Hand over** on the screen. → It is gray. On a phone it is above **Stop music**.
 2. Press **Home goal**. → The song and the crowd start together. A bar at the top says that Penalty did not start, until you press it. The shortcut has a small
    arrow, and Break music says **NEXT**.
-3. Read **Hand over**. → "To Break music", and how, the same as on the desk. Press it. → The song goes over, and the desk shows it
+3. Read **Hand over**. → "To Break music", and how. The desk has no such button any more (A59). Press it. → The song goes over, and the desk shows it
    too.
 4. On the desk, choose **Nothing** under **Goes over to**. Press **Home goal** on the screen. → Hand over is gray: "No hand-over
    set".
