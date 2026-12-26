@@ -20,9 +20,9 @@ Item {
         awayName.text = teams.away || ""; awayShort.text = teams.awayCode || ""
     }
     // the page is built once and kept (#416): it rests while another is shown, and is as new when it is opened
-    property bool here: true
+    // Not shown until the window says so: to be built is not to be left, which ends what is heard.
+    property bool here: false
     onHereChanged: here ? enter() : leave()
-    Component.onCompleted: if (here) enter()
     function enter() { teamsEdited = false; teamsFromServer() }
     function leave() { arm = "" }
     onTeamsChanged: if (!teamsEdited && !homeName.activeFocus && !homeShort.activeFocus && !awayName.activeFocus && !awayShort.activeFocus) teamsFromServer()
