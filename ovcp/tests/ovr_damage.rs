@@ -111,7 +111,8 @@ impl Screen {
     fn event(&mut self, name: &str, body: &str) {
         let Ok(mut b) = serde_json::from_str::<Value>(body) else { return };
         let o = b.as_object_mut().unwrap();
-        (o.remove("seq"), o.remove("rev"));
+        o.remove("seq");
+        o.remove("rev");
         match name {
             "101 MATCHGAME" => self.whole(&b),
             "101 MATCHINFO" => self.info.extend(b.as_object().unwrap().clone()),
