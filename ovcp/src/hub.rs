@@ -20,10 +20,15 @@ use crate::line::{
 };
 use crate::ovr;
 use crate::pair::{Access, Pairing};
-use crate::playlog::{Clock, LogFile, PlayLog, PlayLogOp, Stamp};
-use crate::state::{self, MemStore, SavedMatch, SessionFile, Store};
+use crate::playlog::{self, Clock, PlayLog, PlayLogOp, Stamp};
+use crate::state::{self, MemStore, SavedMatch};
 use crate::venues::{self, Venues};
 use crate::why;
+
+// What an edge that keeps things has to know of the rules' own: the disk is behind these (disk.rs, #462).
+pub use crate::automation::MAX_TEXT;
+pub use crate::playlog::{LogFile, LogStore};
+pub use crate::state::{SessionFile, State, Store, slug};
 
 pub type Id = u64;
 
@@ -106,6 +111,11 @@ pub enum Done {
     /// The reply's code: 403 (not a Spotify link, or not the login's address), 404 (nothing found), 503 (Spotify
     /// cannot be reached, or is not logged in, or no Spotify app is set up).
     Refused(u16),
+}
+
+/// Reads the play log for a [`JobOp::PlayLog`]; takes a while for a log of years, so off the hub.
+pub fn read_log(op: &PlayLogOp, log: &LogFile) -> Done {
+    playlog::read(op, log).map_or_else(Done::Refused, Done::Json)
 }
 
 /// Spotify's status as OVCP sends it (#39: a streaming service's, with `"service":"spotify"`): every field there,

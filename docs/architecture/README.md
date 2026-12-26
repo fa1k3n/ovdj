@@ -58,10 +58,9 @@ The breaks there are today are in its list `KNOWN`, each with its issue; one tha
 | | What goes round or crosses | Breaks | Issue |
 |---|---|---|---|
 | 1 | [The network edge and the OVR reader, and every edge through it](img/breakHandle.png) | 4 | #461 |
-| 2 | [The state and the play log decide, and write to the disk](img/breakDisk.png) | 4 | #462 |
-| 3 | [The settings, the connection and the game types, upward](img/breakBottom.png) | 5 | #464 |
-| 4 | [The list of controllers and its drivers](img/breakDevices.png) | 6 | #465 |
-| 5 | Stop music, Stop now, Announce and Hand over, worked out in both clients | not seen by the test | #466 |
+| 2 | [The settings, the connection and the game types, upward](img/breakBottom.png) | 5 | #464 |
+| 3 | [The list of controllers and its drivers](img/breakDevices.png) | 6 | #465 |
+| 4 | Stop music, Stop now, Announce and Hand over, worked out in both clients | not seen by the test | #466 |
 
 What the test does not see: a method called on a value that another module handed over, signals joined in `main.cpp`, and a
 rule written twice in two languages.

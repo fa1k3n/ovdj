@@ -160,6 +160,8 @@ model {
   desktopCode.views_.pulse -[uses]-> desktopCode.shared.util
   desktopCode.views_.pulse -[uses]-> desktopCode.views_.ovcpgame
   engineCode.edges.desks -[breaks]-> engineCode.edges.speakers 'has the traits of an output of (#461)'
+  engineCode.edges.disk -[uses]-> engineCode.hub.hub
+  engineCode.edges.disk -[uses]-> engineCode.libs.store
   engineCode.edges.kit -[uses]-> engineCode.edges.server
   engineCode.edges.kit -[uses]-> engineCode.hub.hub
   engineCode.edges.kit -[uses]-> engineCode.libs.names
@@ -191,7 +193,6 @@ model {
   engineCode.edges.server -[uses]-> engineCode.libs.link_
   engineCode.edges.server -[uses]-> engineCode.libs.names
   engineCode.edges.server -[uses]-> engineCode.lines.audio
-  engineCode.edges.server -[breaks]-> engineCode.rules.playlog 'reads the log with, past the hub (#462)'
   engineCode.edges.server -[breaks]-> engineCode.start.config 'has the open network of (#461)'
   engineCode.edges.sound -[uses]-> engineCode.libs.names
   engineCode.edges.sound -[uses]-> engineCode.lines.audio
@@ -263,15 +264,11 @@ model {
   engineCode.rules.gametype -[uses]-> engineCode.rules.venues
   engineCode.rules.gametype -[uses]-> engineCode.scripts.automation
   engineCode.rules.gametype -[uses]-> engineCode.shared.words
-  engineCode.rules.playlog -[breaks]-> engineCode.hub.hub 'answers a job of (#462)'
-  engineCode.rules.playlog -[uses]-> engineCode.libs.store
   engineCode.rules.playlog -[uses]-> engineCode.lines.line_
-  engineCode.rules.playlog -[breaks]-> engineCode.outside 'writes the log to, on a thread of its own (#462)'
   engineCode.rules.playlog -[uses]-> engineCode.rules.core
   engineCode.rules.playlog -[uses]-> engineCode.shared.words
   engineCode.rules.state -[uses]-> engineCode.libs.store
   engineCode.rules.state -[uses]-> engineCode.lines.line_
-  engineCode.rules.state -[breaks]-> engineCode.outside 'writes the state and the sessions to (#462)'
   engineCode.rules.state -[uses]-> engineCode.rules.core
   engineCode.rules.state -[uses]-> engineCode.rules.game
   engineCode.rules.state -[uses]-> engineCode.rules.playlog
@@ -288,6 +285,7 @@ model {
   engineCode.start.config -[uses]-> engineCode.lines.line_
   engineCode.start.config -[uses]-> engineCode.rules.game
   engineCode.start.main -[uses]-> engineCode.edges.desks
+  engineCode.start.main -[uses]-> engineCode.edges.disk
   engineCode.start.main -[uses]-> engineCode.edges.kit
   engineCode.start.main -[uses]-> engineCode.edges.loudness
   engineCode.start.main -[uses]-> engineCode.edges.mcp
@@ -318,7 +316,6 @@ model {
   engineCode.trial.script -[uses]-> engineCode.rules.core
   engineCode.trial.script -[uses]-> engineCode.rules.game
   engineCode.trial.script -[uses]-> engineCode.rules.pair
-  engineCode.trial.script -[uses]-> engineCode.rules.playlog
   engineCode.trial.script -[uses]-> engineCode.rules.state
   engineCode.trial.script -[uses]-> engineCode.shared.grid
   engineCode.trial.script -[uses]-> engineCode.shared.ovr

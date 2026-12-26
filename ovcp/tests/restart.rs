@@ -4,8 +4,8 @@
 use std::path::{Path, PathBuf};
 
 use ovcp::core::{ClipInfo, Core};
+use ovcp::disk::{DiskStore, STATE_FILE};
 use ovcp::hub::Hub;
-use ovcp::state::{DiskStore, STATE_FILE};
 use ovdj_store::Loaded;
 use serde_json::{Value, json};
 

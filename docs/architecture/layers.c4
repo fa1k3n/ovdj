@@ -54,6 +54,11 @@ model {
           path 'ovcp/src/mcp.rs'
         }
       }
+      disk = module 'disk.rs' {
+        metadata {
+          path 'ovcp/src/disk.rs'
+        }
+      }
       kit = module 'kit.rs' {
         metadata {
           path 'ovcp/src/kit.rs'

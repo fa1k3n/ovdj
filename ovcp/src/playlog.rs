@@ -13,9 +13,7 @@
 //! - Not logged: what is only in the headphones, and the microphone.
 
 use std::collections::{BTreeMap, BTreeSet};
-use std::io::{Read, Seek, SeekFrom, Write};
-use std::path::{Path, PathBuf};
-use std::sync::{Arc, Mutex, mpsc};
+use std::sync::{Arc, Mutex};
 
 use serde_json::{Map, Value, json};
 use sha2::{Digest, Sha256};
@@ -23,12 +21,8 @@ use sha2::{Digest, Sha256};
 pub use crate::words::{Form, PlayLogOp, Wanted};
 
 use crate::core::{Audio, Core, Fx, Run};
-use crate::hub::Done;
 use crate::line::{Addr, PFL};
 
-pub const LOG_FILE: &str = "ovcp-play-log.txt";
-/// The number and hash of the last entry that is safely on the disk: entries missing at the end are seen by it.
-pub const HEAD_FILE: &str = "ovcp-play-log.head";
 /// What the first entry has as `prev`.
 pub const START: &str = "0000000000000000000000000000000000000000000000000000000000000000";
 /// After this long without an entry the next play belongs to another game, also when nobody chose New game.
@@ -64,157 +58,72 @@ fn sha(bytes: &[u8]) -> String {
     Sha256::digest(bytes).iter().map(|b| format!("{b:02x}")).collect()
 }
 
-fn lock<T>(m: &Mutex<T>) -> std::sync::MutexGuard<'_, T> {
-    m.lock().unwrap_or_else(|p| p.into_inner())
+/// Where the log's lines are kept: the disk (disk.rs, an edge), or the memory. It knows nothing of what they say.
+pub trait LogStore: Send + Sync {
+    /// Add an entry's line, `n` and `hash` being its own. It must not wait: a song never waits for a slow card.
+    fn add(&self, line: String, n: u64, hash: &str);
+    /// All that was added is kept after this.
+    fn flush(&self) {}
+    /// All lines, and the number and hash of the last entry known to be safely kept.
+    fn read(&self) -> Result<(String, Option<(u64, String)>), String>;
 }
 
-enum Msg {
-    Line(String, u64, String),
-    /// Tell when all before is on the disk.
-    Sync(mpsc::Sender<()>),
-}
+/// In memory, for tests and for a server without DATA.
+#[derive(Default)]
+struct MemLog(Mutex<String>);
 
-/// The log on the disk. Written on a thread of its own: a song must never wait for a slow card.
-pub struct Disk {
-    path: PathBuf,
-    head: PathBuf,
-    to: Mutex<mpsc::Sender<Msg>>,
+impl LogStore for MemLog {
+    fn add(&self, line: String, _n: u64, _hash: &str) {
+        let mut m = self.0.lock().unwrap_or_else(|p| p.into_inner());
+        m.push_str(&line);
+        m.push('\n');
+    }
+    fn read(&self) -> Result<(String, Option<(u64, String)>), String> {
+        Ok((self.0.lock().unwrap_or_else(|p| p.into_inner()).clone(), None))
+    }
 }
 
 /// Where the log is; its clones are the same log.
 #[derive(Clone)]
-pub enum LogFile {
-    Mem(Arc<Mutex<String>>),
-    Disk(Arc<Disk>),
-}
+pub struct LogFile(Arc<dyn LogStore>);
 
 impl PartialEq for LogFile {
     fn eq(&self, o: &LogFile) -> bool {
-        match (self, o) {
-            (LogFile::Mem(a), LogFile::Mem(b)) => Arc::ptr_eq(a, b),
-            (LogFile::Disk(a), LogFile::Disk(b)) => Arc::ptr_eq(a, b),
-            _ => false,
-        }
+        Arc::ptr_eq(&self.0, &o.0)
     }
 }
 
 impl std::fmt::Debug for LogFile {
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
-        f.write_str(if matches!(self, LogFile::Mem(_)) { "the play log in memory" } else { "the play log" })
+        f.write_str("the play log")
     }
 }
 
 impl Default for LogFile {
     fn default() -> LogFile {
-        LogFile::Mem(Arc::default())
+        LogFile::new(MemLog::default())
     }
 }
 
 impl LogFile {
-    /// The log in DATA. `report` is told what cannot be written.
-    pub fn open(data: &Path, report: impl Fn(String) + Send + 'static) -> LogFile {
-        let (path, head) = (data.join(LOG_FILE), data.join(HEAD_FILE));
-        let (to, from) = mpsc::channel::<Msg>();
-        let (p, h) = (path.clone(), head.clone());
-        std::thread::spawn(move || {
-            // Lines that could not be written wait for the next time: the chain has no hole when the disk has room again.
-            let (mut left, mut last, mut told) = (String::new(), None, false);
-            while let Ok(first) = from.recv() {
-                let mut done = Vec::new();
-                for m in std::iter::once(first).chain(from.try_iter()) {
-                    match m {
-                        Msg::Line(l, n, hash) => {
-                            left.push_str(&l);
-                            left.push('\n');
-                            last = Some((n, hash));
-                        }
-                        Msg::Sync(tx) => done.push(tx),
-                    }
-                }
-                if !left.is_empty() {
-                    match append(&p, left.as_bytes()) {
-                        Ok(()) => {
-                            (left, told) = (String::new(), false);
-                            if let Some((n, hash)) = last.take()
-                                && let Err(e) = ovdj_store::write_atomic(&h, format!("{n} {hash}\n").as_bytes(), false)
-                            {
-                                report(format!("cannot write {}: {e}", h.display()));
-                            }
-                        }
-                        Err(e) if !told => {
-                            told = true;
-                            report(format!("The play log cannot be written ({}: {e}): plays may be missing from the report", p.display()));
-                        }
-                        Err(_) => {}
-                    }
-                }
-                for tx in done {
-                    let _ = tx.send(());
-                }
-            }
-        });
-        LogFile::Disk(Arc::new(Disk { path, head, to: Mutex::new(to) }))
+    pub fn new(store: impl LogStore + 'static) -> LogFile {
+        LogFile(Arc::new(store))
     }
 
     fn add(&self, line: String, n: u64, hash: &str) {
-        match self {
-            LogFile::Mem(m) => {
-                let mut m = lock(m);
-                m.push_str(&line);
-                m.push('\n');
-            }
-            LogFile::Disk(d) => {
-                let _ = lock(&d.to).send(Msg::Line(line, n, hash.into()));
-            }
-        }
+        self.0.add(line, n, hash);
     }
 
-    /// All that was added is on the disk after this.
+    /// All that was added is kept after this.
     pub fn flush(&self) {
-        if let LogFile::Disk(d) = self {
-            let (tx, rx) = mpsc::channel();
-            let sent = lock(&d.to).send(Msg::Sync(tx));
-            if sent.is_ok() {
-                let _ = rx.recv();
-            }
-        }
+        self.0.flush();
     }
 
-    /// The log as it is on the disk now, checked.
+    /// The log as it is kept now, checked.
     pub fn read(&self) -> Result<Checked, String> {
         self.flush();
-        match self {
-            LogFile::Mem(m) => Ok(check(&lock(m), None)),
-            LogFile::Disk(d) => {
-                let text = match std::fs::read(&d.path) {
-                    Ok(b) => String::from_utf8_lossy(&b).into_owned(),
-                    Err(e) if e.kind() == std::io::ErrorKind::NotFound => String::new(),
-                    Err(e) => return Err(format!("the play log cannot be read ({}: {e})", d.path.display())),
-                };
-                let head = std::fs::read_to_string(&d.head).ok();
-                let head = head.as_deref().and_then(|h| h.trim().split_once(' ')).and_then(|(n, h)| Some((n.parse().ok()?, h.to_string())));
-                Ok(check(&text, head))
-            }
-        }
+        self.0.read().map(|(text, head)| check(&text, head))
     }
-}
-
-/// Add to the end of the file, on a line of its own also after one that a power cut left unfinished.
-fn append(path: &Path, bytes: &[u8]) -> std::io::Result<()> {
-    let mut f = std::fs::OpenOptions::new().read(true).append(true).create(true).open(path)?;
-    let was = f.metadata()?.len();
-    let mut end = *b"\n";
-    if was > 0 {
-        f.seek(SeekFrom::End(-1))?;
-        f.read_exact(&mut end)?;
-    }
-    let all = if end == *b"\n" { bytes.to_vec() } else { [b"\n", bytes].concat() };
-    let r = f.write_all(&all).and_then(|()| f.sync_all());
-    if r.is_err() {
-        // Half of it (a full disk) would be there twice the next time.
-        let _ = f.set_len(was);
-    }
-    r
 }
 
 /// Where the chain does not hold.
@@ -542,15 +451,13 @@ pub fn answer(op: &PlayLogOp, c: &Checked) -> Result<Value, u16> {
     }
 }
 
-/// Read the log and answer; takes a while for a log of years, so off the hub.
-pub fn done(op: &PlayLogOp, file: &LogFile) -> Done {
-    match file.read() {
-        Ok(c) => answer(op, &c).map_or_else(Done::Refused, Done::Json),
-        Err(e) => {
-            eprintln!("{e}");
-            Done::Refused(500)
-        }
-    }
+/// Read the log and answer, or the reply's code; takes a while for a log of years, so off the hub.
+pub fn read(op: &PlayLogOp, file: &LogFile) -> Result<Value, u16> {
+    let c = file.read().map_err(|e| {
+        eprintln!("{e}");
+        500u16
+    })?;
+    answer(op, &c)
 }
 
 fn plays(c: &Checked) -> impl Iterator<Item = &Map<String, Value>> {
@@ -817,6 +724,8 @@ fn export(w: &Wanted, c: &Checked) -> Result<Value, u16> {
 
 #[cfg(test)]
 mod tests {
+    use std::io::Write;
+
     use super::*;
     use crate::core::{ClipInfo, Event};
     use crate::line::Topic;
@@ -867,8 +776,7 @@ mod tests {
             self.at(now, "END", json!({"layer": lane, "reason": reason}), vec![Audio::Stop { lane: a, fade }]);
         }
         fn raw(&self) -> String {
-            let LogFile::Mem(m) = &self.log.file else { unreachable!() };
-            lock(m).clone()
+            self.log.file.0.read().unwrap().0
         }
         fn read(&self) -> Checked {
             self.log.file.read().unwrap()
@@ -1176,13 +1084,13 @@ mod tests {
     #[test]
     fn on_the_disk_it_goes_on_after_a_power_cut_and_tells_what_is_gone() {
         let dir = tempfile::tempdir().unwrap();
-        let open = || LogFile::open(dir.path(), |e| panic!("{e}"));
+        let open = || crate::disk::play_log(dir.path(), |e| panic!("{e}"));
         let mut t = T1::new();
         t.log = PlayLog::new(open(), &Stamp::utc(T)).0;
         t.play(0, "1-60", "goals/a");
         t.end(5_000, "1-60", "STOPPED", 0);
         t.log.flush();
-        let path = dir.path().join(LOG_FILE);
+        let path = dir.path().join(crate::disk::LOG_FILE);
         // Half an entry, as a power cut leaves it.
         let mut f = std::fs::OpenOptions::new().append(true).open(&path).unwrap();
         f.write_all(b"0123 {\"n\":3,").unwrap();

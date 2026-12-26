@@ -27,10 +27,6 @@ const KNOWN: &[(&str, &str, &str, u32)] = &[
     ("engine/server", "engine/config", "has the open network of", 461),
     ("engine/notice", "engine/config", "has its settings of", 461),
     ("engine/desks", "engine/speakers", "has the traits of an output of", 461),
-    ("engine/state", "engine/outside", "writes the state and the sessions to", 462),
-    ("engine/playlog", "engine/outside", "writes the log to, on a thread of its own", 462),
-    ("engine/playlog", "engine/hub", "answers a job of", 462),
-    ("engine/server", "engine/playlog", "reads the log with, past the hub", 462),
 ];
 
 const MODEL: &str = "docs/architecture/layers.c4";

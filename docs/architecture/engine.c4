@@ -81,7 +81,7 @@ model {
       state = component 'Saved state' {
         description 'The state after every change, the sessions, the paired screens, each written whole with a backup'
         metadata {
-          paths ['ovcp/src/state.rs', 'store/src/lib.rs']
+          paths ['ovcp/src/state.rs', 'ovcp/src/disk.rs', 'store/src/lib.rs']
         }
       }
 
