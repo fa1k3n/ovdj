@@ -6,7 +6,6 @@ from collections import Counter
 from engine import Broken
 
 LOOK = ("color", "icon", "shuffle", "hold", "shape", "then", "with")
-CLOCK_AHEAD = True  # #489, not mended yet: set to the second it shows, the clock by hand begins it again and tells nobody
 LATE = 0.6  # s: how far a position may be off, as events are timed when they are read here
 
 
@@ -279,7 +278,7 @@ class Screen:
             raise Broken("screen: match running", f"a screen has {mine.get('running')}, the engine {is_.get('running')}")
         if runs:  # it counts on from the last it was told
             shows, at = seconds(mine["clock"]) + now - self.clock, seconds(is_["clock"])
-            if (at - shows if CLOCK_AHEAD else abs(shows - at)) > 1.6 + getattr(self.c, "gap", 0):
+            if abs(shows - at) > 1.6 + getattr(self.c, "gap", 0):
                 raise Broken("screen: match clock runs", f"a screen shows {shows:.0f} s, the engine is at {is_['clock']}: {json.dumps({k: is_.get(k) for k in ('period', 'left', 'format')})}")
         for k in ("score", "period", "home", "away", "format", "final") + (() if runs else ("clock", "left")):
             if self.state["match"].get(k) != real["match"].get(k):
