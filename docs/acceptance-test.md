@@ -1809,7 +1809,7 @@ Needs: E1 to E3. A training game or a real one, with everything you use at a gam
 
 ### E6. Quicker from the press to the sound **[HW]**
 
-Covers: RP-149, RP-152
+Covers: RP-149, RP-152, RP-190
 Needs: E1. Do it at home first, on the laptop, and then on the Pi. A whole evening, so not on a game day.
 
 1. Press **Home goal** in **In-game** a few times. → Remember how long it takes before you hear it.
