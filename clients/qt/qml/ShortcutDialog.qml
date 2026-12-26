@@ -77,14 +77,14 @@ Item {
                             readonly property bool on: d.look.icon === modelData
                             width: 38; height: 36; radius: 8; color: on ? OvcpLook.panel : "transparent"; border.width: 1; border.color: on ? OvcpLook.acc : OvcpLook.line
                             OvcpIcon { anchors.centerIn: parent; name: parent.modelData; size: 21; color: parent.on ? OvcpLook.tok(d.look.color) : OvcpLook.text }
-                            MouseArea { anchors.fill: parent; cursorShape: Qt.PointingHandCursor; onClicked: d.set({ icon: parent.modelData }) } } } }
+                            Hit { onClicked: d.set({ icon: parent.modelData }) } } } }
                 Txt { text: qsTr("Colour"); px: 12; color: Rink.mute; topPadding: 6 }
                 Row { spacing: 12
                     Repeater { model: d.colors
                         Rectangle { required property string modelData
                             objectName: "shortcut-color-" + modelData.slice(1)
                             width: 28; height: 28; radius: 14; color: modelData; border.width: d.look.color === modelData ? 3 : 0; border.color: Rink.strong
-                            MouseArea { anchors.fill: parent; cursorShape: Qt.PointingHandCursor; onClicked: d.set({ color: parent.modelData }) } } } }
+                            Hit { onClicked: d.set({ color: parent.modelData }) } } } }
                 Txt { text: qsTr("When it is pressed"); px: 12; color: Rink.mute; topPadding: 10 }
                 Repeater {
                     model: Rows { of: d.now.actions.length }
@@ -104,7 +104,7 @@ Item {
                             visible: act.picks; x: 226; width: parent.width - x - 48 - (act.timed ? 98 : 0); height: 34; anchors.verticalCenter: parent.verticalCenter; radius: 8; color: OvcpLook.panel; border.width: 1; border.color: OvcpLook.line
                             Txt { x: 10; width: parent.width - 40; height: parent.height; text: parent.text; font.weight: Font.DemiBold; color: Rink.strong }
                             OvcpIcon { anchors.right: parent.right; anchors.rightMargin: 8; anchors.verticalCenter: parent.verticalCenter; name: "M7 10l5 5 5-5"; size: 17; color: OvcpLook.mute }
-                            MouseArea { anchors.fill: parent; cursorShape: Qt.PointingHandCursor; onClicked: d.open_ = d.open_ === String(act.index) ? "" : String(act.index) }
+                            Hit { onClicked: d.open_ = d.open_ === String(act.index) ? "" : String(act.index) }
                         }
                         Rectangle {
                             objectName: "shortcut-action-" + act.index + "-length"
@@ -112,11 +112,11 @@ Item {
                             visible: act.timed; anchors.right: parent.right; anchors.rightMargin: 48; width: 90; height: 34; anchors.verticalCenter: parent.verticalCenter; radius: 8; color: OvcpLook.panel; border.width: 1; border.color: OvcpLook.line
                             Txt { x: 10; width: parent.width - 34; height: parent.height; text: parent.text; font.weight: Font.DemiBold; color: Rink.strong }
                             OvcpIcon { anchors.right: parent.right; anchors.rightMargin: 6; anchors.verticalCenter: parent.verticalCenter; name: "M7 10l5 5 5-5"; size: 17; color: OvcpLook.mute }
-                            MouseArea { anchors.fill: parent; cursorShape: Qt.PointingHandCursor; onClicked: d.open_ = d.open_ === act.index + "n" ? "" : act.index + "n" }
+                            Hit { onClicked: d.open_ = d.open_ === act.index + "n" ? "" : act.index + "n" }
                         }
                         Item { objectName: "shortcut-action-" + act.index + "-drop"; anchors.right: parent.right; width: 42; height: parent.height
                             OvcpIcon { anchors.centerIn: parent; name: "M6 6l12 12M18 6L6 18"; size: 16; color: OvcpLook.mute }
-                            MouseArea { anchors.fill: parent; cursorShape: Qt.PointingHandCursor; onClicked: d.drop(act.index) } }
+                            Hit { onClicked: d.drop(act.index) } }
                     }
                 }
                 Item { id: adds; width: parent.width; height: 34
@@ -189,7 +189,7 @@ Item {
                         width: list.width; height: 36; radius: 7; color: pm.containsMouse ? OvcpLook.panel : "transparent"
                         OvcpIcon { visible: !!parent.modelData.icon; x: 8; anchors.verticalCenter: parent.verticalCenter; name: parent.modelData.icon || "music"; size: 19; color: OvcpLook.tok(parent.modelData.color || "acc") }
                         Txt { x: parent.modelData.icon ? 36 : 10; width: parent.width - x - 8; height: parent.height; text: parent.text; color: Rink.strong; font.weight: parent.modelData.arg === pick.at ? Font.Bold : Font.Medium }
-                        MouseArea { id: pm; anchors.fill: parent; hoverEnabled: true; cursorShape: Qt.PointingHandCursor; onClicked: pick.picked(parent.modelData.arg) }
+                        Hit { id: pm; onClicked: pick.picked(parent.modelData.arg) }
                     }
                 }
             }

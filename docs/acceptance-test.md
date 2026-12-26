@@ -579,8 +579,8 @@ Needs: the standard game.
 
 ### A26. Songs come and go in the music folder
 
-Covers: RP-17, RP-40, RP-41, RP-60, RP-61, DC-23, SD-14, RW-04
-Needs: the standard game.
+Covers: RP-17, RP-40, RP-41, RP-60, RP-61, RP-191, DC-23, SD-14, RW-04
+Needs: the standard game. For step 8, a song or two in your computer's own music folder.
 
 1. Copy a new song into `~/uat-music/pause`. → It is in **Media** within a few seconds.
 2. In **Sessions**, save as `UAT names`. Rename a file that is on **Break music**. → The lane keeps the song, now with its new name. In
@@ -596,6 +596,10 @@ Needs: the standard game.
    message comes. Move both files back and press **Penalty** again. → It plays.
 7. Play **Break music** and move all its songs out of the folder. → At the end of the song the music stops, and does not try for ever. The
    message says "Break music stopped: none of its songs can be played". Move them back.
+8. The music folder of a new installation. Run `xdg-user-dir MUSIC`. → It writes your computer's own music folder, `Musik` on a computer in
+   Swedish. Run `mv ~/.config/ovdj/default.toml ~/uat-default.toml` and `systemctl --user restart ovdj-engine-dev`. → **Media** has the songs
+   of that folder. Put the file back: `mv ~/uat-default.toml ~/.config/ovdj/default.toml`, and restart once more. → The songs of `~/uat-music`
+   are back in **Media** and on the lanes.
 
 ### A27. The OVCP terminal
 
@@ -1027,7 +1031,7 @@ Needs: the standard game, songs on **Home goal** and **Break music**, and no han
 ### A49. A goal song for each player
 
 Covers: DC-137, DC-138, RP-173, RP-174
-Needs: the standard game with songs on **Home goal**, and two more songs in **Media**, one with in and out points. For steps 7 and 8 a
+Needs: the standard game with songs on **Home goal**, and two more songs in **Media**, one with in and out points. For steps 8 and 9 a
 game on OVR, as A36.
 
 1. In **Automation & Alerts**, press **+ Add** and **Choose** at **Goal song at a goal**. Press **Home goal** under Home goal, then **Add it**.
@@ -1036,14 +1040,16 @@ game on OVR, as A36.
 3. Go to **In-game** and press **Home goal**. → "Home goal: who scored?" with 1 and 17. Press **17**. → That song plays, from its in point
    to its out point. Press **Stop music**.
 4. Press **Home goal** and wait. → After a second the team's song plays. Stop it.
-5. Press F1 and type `17`. → Its song. Stop it. Press F1, `1` and Enter. → The other song. Stop it. Press F1 twice. → The team's song at once.
-6. Open **Set list**. → Home goal has the songs it had; the players' songs are not there. Save the setup as a game type, and load it. →
+5. Press **Home goal**, and **Stop now** while it asks. → The question is gone and nothing plays. Press **Home goal**, and **Announce** while it asks.
+   → You are announcing. Press it again.
+6. Press F1 and type `17`. → Its song. Stop it. Press F1, `1` and Enter. → The other song. Stop it. Press F1 twice. → The team's song at once.
+7. Open **Set list**. → Home goal has the songs it had; the players' songs are not there. Save the setup as a game type, and load it. →
    The list in **Automation & Alerts** is as it was.
-7. With OVR on and a game chosen: → The list has the names of the players that are in the line-up. Press **Home goal** in **In-game**. →
+8. With OVR on and a game chosen: → The list has the names of the players that are in the line-up. Press **Home goal** in **In-game**. →
    The team's song at once, with no question.
-8. Put the numbers of some players in the list and wait for a goal, without pressing it yourself. → The song of the one who scored
+9. Put the numbers of some players in the list and wait for a goal, without pressing it yourself. → The song of the one who scored
    plays, or the team's when that player has none.
-9. In **Automation & Alerts**, press the line of the goal song and then **Remove**. Press **Home goal** in **In-game**. → The team's song at once,
+10. In **Automation & Alerts**, press the line of the goal song and then **Remove**. Press **Home goal** in **In-game**. → The team's song at once,
    with no question, as the other tests need it.
 
 ### A50. The sponsor report
@@ -1096,7 +1102,7 @@ Needs: the standard game; on **Home goal** a song with a clear beat from **Media
 
 ### A53. Alerts
 
-Covers: DC-144, DC-148, DC-149, RP-181, RP-182, RP-183, RP-184, RW-42
+Covers: DC-144, DC-148, DC-149, RP-181, RP-182, RP-183, RP-184, RP-192, RW-42
 Needs: the standard game, no game followed on OVR, a phone that is paired, and headphones set up (A28). For step 8 a game on OVR.
 
 1. In **Automation & Alerts**, press **Choose** at **An alert of your own**. Write "Raffle: read the numbers", a time 3 minutes from now, and that
@@ -1106,7 +1112,8 @@ Needs: the standard game, no game followed on OVR, a phone that is paired, and h
 3. Press the banner in **In-game**. → It is gone there, and the phone still has it. Wait. → It goes from the phone when the time is out.
 4. Open **Automation & Alerts**. → Under **Alerts** is the text with the time it came.
 5. Add **One minute left of a period**. In **In-game**, press the score and then **Next period** and **Start the clock**. → The clock in the
-   score goes by the second.
+   score goes by the second. Note what it says, and restart the box: `systemctl --user restart ovdj-engine-dev`. → When it is back, the clock has
+   gone on as if the box had never been away, and the bar at the top says to check it against the arena's.
 6. In the OVCP terminal: `MATCH SET CLOCK 18:50`. → Ten seconds later: "1 minute left of the 1st period: announce it", and it counts down. Press
    **Stop the clock**. → The time is gone from the banner. Press **Start the clock**. → It is back.
 7. Add **The intermission ends** with the intermission 1 minute and 30 s before. `MATCH SET CLOCK 20:00`. → The clock stands. 30 s later: "The
@@ -1162,7 +1169,18 @@ Needs: the standard game, and OV DJ Web open on another screen.
 5. Choose **Handball**, name it and save it. Start from **Hockey**, and then from the one you saved. → The handball court is back.
 6. In **Setup › Look**, choose **Light**, and look at **In-game** again. → The same court, light.
 
-### A57. Handball and basketball
+### A57. By finger and by keys
+
+Covers: DC-160, DC-161
+Needs: the standard game. Steps 1 and 2 need a touch screen.
+
+1. In **Set list**, hold a finger on a lane's name for half a second and let go. → The menu of a right click. Do the same on a song in **Media**.
+2. Hold a finger on a lane's name and then move it. → The lane follows the finger, and no menu opens.
+3. In **Setup › Look**, press Tab until a ring is round a switch, and press Enter. → It changes.
+4. In **In-game**, press Tab until a ring is round a shortcut, and press Enter. → It plays. Press Space. → What Space does for the song
+   that plays, wherever the ring is.
+
+### A58. Handball and basketball
 
 Covers: DC-159, RP-189
 Needs: a few songs in the music folder. Best done with someone who plays the music at handball or basketball.
@@ -1842,8 +1860,9 @@ Needs: E1. Do it at home first, on the laptop, and then on the Pi. A whole eveni
    `journalctl --user -u ovdj-engine-dev --since today | grep "had a gap"`. → No lines. Each line is a gap that the box noticed.
 4. If it crackles, try 512 and then 1024. Write down the computer and the smallest number without crackling and without such lines: it decides the usual
    setting later on ([#279](https://github.com/fa1k3n/ovdj/issues/279)).
-5. Write `buffer = 10`. Restart. → The box does not start, and its log says that the number must be 64 to 8192. Take the line away, or
-   keep the number that worked, and restart.
+5. Write `buffer = 10`. Restart. → The box does not start, and its log says that the number must be 64 to 8192. Wait ten seconds. → The same line is
+   the last one in the log: it does not try again and again. Take the line away, or keep the number that worked, and restart. → It works.
+6. Run `pkill -9 -x ovdj-engine`. → The box is back after about 2 s, with your shortcuts.
 
 ---
 
@@ -2214,7 +2233,7 @@ Write **OK**, **Fail** or **Skipped**, and a few words.
 | A46 | In Swedish and in English | laptop | |
 | A47 | The mixer | laptop; a second screen for step 6 | |
 | A48 | Automation | laptop; a game on OVR for step 8 | |
-| A49 | A goal song for each player | laptop; a game on OVR for steps 7 and 8 | |
+| A49 | A goal song for each player | laptop; a game on OVR for steps 8 and 9 | |
 | A50 | The sponsor report | laptop | |
 | A51 | The countdown to the start | laptop; a game on OVR for step 8 | |
 | A52 | What moves with the music | laptop; a phone for step 6 | |
@@ -2222,7 +2241,8 @@ Write **OK**, **Fail** or **Skipped**, and a few words.
 | A54 | Changing page | laptop | |
 | A55 | A wrestling show | laptop | |
 | A56 | The background is the sport's | laptop | |
-| A57 | Handball and basketball | laptop | |
+| A57 | By finger and by keys | laptop; a touch screen for steps 1 and 2 | |
+| A58 | Handball and basketball | laptop | |
 | A59 | How the next song comes in, and the bar | laptop, good headphones or loudspeakers | |
 | B1 | Plug it in, pull it out | laptop, deck [HW] | |
 | B2 | Play from the deck | laptop, deck [HW] | |

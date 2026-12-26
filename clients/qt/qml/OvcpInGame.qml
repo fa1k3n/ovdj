@@ -18,10 +18,10 @@ Rectangle {
     readonly property int barH: 52
     // the shortcuts come in one after the other (#236); they take presses all the while
     property real entering: 1
-    NumberAnimation { id: come; target: screen; property: "entering"; from: 0; to: 1; duration: 250 }
+    NumberAnimation { id: come; target: screen; property: "entering"; from: 0; to: 1; duration: 150 }
     function enter() { if (Util.animate) come.restart() }
-    /// How far shortcut `i` of `n` has come in, 0 to 1: each takes 140 ms.
-    function came(i, n) { const q = Math.max(0, Math.min(1, (entering * 250 - i * Math.min(18, 110 / Math.max(1, n))) / 140)); return 1 - Math.pow(1 - q, 3) }
+    /// How far shortcut `i` of `n` has come in, 0 to 1: each takes 90 ms, all of them 150.
+    function came(i, n) { const q = Math.max(0, Math.min(1, (entering * 150 - i * Math.min(10, 60 / Math.max(1, n))) / 90)); return 1 - Math.pow(1 - q, 3) }
     Component.onCompleted: enter()
     // it is kept while another page is shown (#416), and rests
     property bool here: true
@@ -146,7 +146,7 @@ Rectangle {
                                        text: one.text; textFormat: Text.PlainText; elide: Text.ElideRight; color: OvcpLook.bg; font.family: OvcpLook.font; font.weight: Font.Bold
                                        font.pixelSize: 19; fontSizeMode: Text.HorizontalFit; minimumPixelSize: 14 }
                                 OvcpIcon { anchors.right: parent.right; anchors.rightMargin: 12; anchors.verticalCenter: parent.verticalCenter; size: 15; stroke: 2.6; name: "M6 6l12 12M18 6L6 18"; color: OvcpLook.bg }
-                                MouseArea { id: shut; anchors.fill: parent; hoverEnabled: true; cursorShape: Qt.PointingHandCursor; onClicked: Automations.closeAlert(one.is.id) }
+                                Hit { id: shut; space: false; onClicked: Automations.closeAlert(one.is.id) }
                             }
                         }
                     }
@@ -267,7 +267,7 @@ Rectangle {
         anchors.horizontalCenter: parent.horizontalCenter; y: 84; z: 20
         width: dt.implicitWidth + 56; height: dt.implicitHeight + 28; radius: 8; color: "#e8dcb3"
         Text { id: dt; anchors.centerIn: parent; text: down.text; color: "#2e2717"; font.family: OvcpLook.font; font.pixelSize: 18; font.weight: Font.Bold }
-        MouseArea { anchors.fill: parent; enabled: down.stranger; cursorShape: Qt.PointingHandCursor; onClicked: { AppSettings.setupTab = "server"; screen.go("settings") } }
+        Hit { space: false; enabled: down.stranger; onClicked: { AppSettings.setupTab = "server"; screen.go("settings") } }
     }
     // The sound output: red while it is lost (with the standby's button, #60), calm while on standby (with the
     // button to switch back once the main output is back).

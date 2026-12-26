@@ -103,7 +103,7 @@ async fn main() -> std::io::Result<()> {
     }
     let (mut config, config_file) = Config::find(config_file.as_deref()).unwrap_or_else(|e| {
         eprintln!("the setup: {e}");
-        std::process::exit(2)
+        std::process::exit(WRONG_SETUP)
     });
     match &config_file {
         Some(f) => eprintln!("setup from {}", f.display()),
@@ -654,6 +654,7 @@ fn routes(config: &Config) -> Vec<ovcp::speakers::Route> {
                 Ok(id) => outputs.push((id, o.muted)),
                 Err(e) => {
                     eprintln!("the setup: {who}: {e}");
+                    // not WRONG_SETUP: a loudspeaker that is not there yet, at the start of the computer, has no name either
                     std::process::exit(2);
                 }
             }
@@ -668,7 +669,7 @@ fn routes(config: &Config) -> Vec<ovcp::speakers::Route> {
         {
             let line = config.pfl.as_ref().map_or(0, |p| p.line);
             eprintln!("the setup: line {line}, [pfl]: the headphones need an output of their own: {id} is the arena's too");
-            std::process::exit(2);
+            std::process::exit(WRONG_SETUP);
         }
     }
     routes
@@ -749,6 +750,10 @@ fn follow(s: Shared) {
 
 #[cfg(not(feature = "ovr"))]
 fn follow(_: Shared) {}
+
+/// `default.toml` is wrong (`EX_CONFIG` of sysexits.h): to start again changes nothing, so `ovdj-engine.service` does not (#451).
+/// Every other fault may be over at the next try, and the engine is to come back in a game.
+const WRONG_SETUP: i32 = 78;
 
 fn exit_help() -> ! {
     eprintln!("{}", HELP.replace("%PROTOCOL%", ovdj_names::PROTOCOL));

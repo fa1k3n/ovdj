@@ -23,7 +23,7 @@ Btn {
                     width: parent.width; height: 36; radius: 7
                     color: over.containsMouse ? Rink.mix(Rink.acc, Rink.panel, .3) : "transparent"
                     Txt { x: 10; width: parent.width - 16; height: parent.height; text: parent.text; px: 14; color: Rink.strong }
-                    MouseArea { id: over; anchors.fill: parent; hoverEnabled: true; cursorShape: Qt.PointingHandCursor; onClicked: { const ch = parent.modelData.ch; menu.close(); GameTypes.addBus(ch) } }
+                    Hit { id: over; onClicked: { const ch = parent.modelData.ch; menu.close(); GameTypes.addBus(ch) } }
                 }
             }
             Txt { objectName: b.named + "-bus-none"; visible: !OvcpViews.busesLeft.length; x: 10; width: parent.width - 20; topPadding: 8; bottomPadding: 8; px: 13; color: Rink.mute

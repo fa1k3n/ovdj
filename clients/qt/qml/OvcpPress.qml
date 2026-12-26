@@ -12,8 +12,16 @@ Item {
     /// So far outside its edge a press still counts, for one that is small.
     property int reach: 0
     readonly property bool undelivered: key !== "" && OvcpGame.undelivered.some(k => k === key || k.startsWith(key + "#"))
+    /// In the way of nothing: also what lies over the page (Who scored?) lets its press through (docs/gui-guide.md, 5).
+    readonly property bool live: true
     signal tapped()
     property alias pressed: area.pressed
+    // Return presses the one that Tab has come to; Space is the music's
+    property bool tabs: true
+    activeFocusOnTab: tabs
+    Keys.onReturnPressed: e => { if (!e.isAutoRepeat) tapped() }
+    Keys.onEnterPressed: e => { if (!e.isAutoRepeat) tapped() }
+    Rectangle { anchors.fill: parent; anchors.margins: -4; z: 11; visible: press.activeFocus; radius: press.radius + 4; color: "transparent"; border.color: OvcpLook.acc; border.width: 3 }
     scale: area.pressed ? 0.98 : 1
     Behavior on scale { NumberAnimation { duration: 80 } }
 

@@ -50,5 +50,5 @@ Rectangle {
         Repeater { model: tab.s.penAway || []; Pen { required property string modelData; text: modelData } }
         Pen { visible: !!tab.s.ppAway; pp: true; text: "PP" }
     }
-    MouseArea { anchors.fill: parent; cursorShape: Qt.PointingHandCursor; onClicked: OvcpGame.toggleScoreEditor() }
+    Hit { space: false; onClicked: OvcpGame.toggleScoreEditor() }
 }

@@ -82,7 +82,7 @@ Item {
                 Column { visible: parent.adds; anchors.centerIn: parent; spacing: 6
                     OvcpIcon { name: "M12 5v14M5 12h14"; size: 30; color: OvcpLook.acc; anchors.horizontalCenter: parent.horizontalCenter }
                     Text { text: qsTr("Add shortcut"); color: OvcpLook.acc; font.family: OvcpLook.font; font.pixelSize: 16; font.weight: Font.DemiBold } }
-                MouseArea { anchors.fill: parent; enabled: parent.adds; cursorShape: Qt.PointingHandCursor; onClicked: v.dialog("") }
+                Hit { space: false; enabled: parent.adds; onClicked: v.dialog("") }
             }
         }
         Text { objectName: "edit-full"; visible: !GameTypes.blockRoom; z: 9; anchors.horizontalCenter: parent.horizontalCenter; anchors.bottom: parent.top; anchors.bottomMargin: -4
@@ -155,7 +155,7 @@ Item {
                 width: lines.width; height: 38; radius: 7; color: lm.containsMouse ? OvcpLook.panel : "transparent"
                 OvcpIcon { x: 10; anchors.verticalCenter: parent.verticalCenter; name: line.icon; size: 18; color: line.ink }
                 Text { x: 38; anchors.verticalCenter: parent.verticalCenter; text: line.text; color: line.ink; font.family: OvcpLook.font; font.pixelSize: 15; font.weight: Font.Medium }
-                MouseArea { id: lm; anchors.fill: parent; hoverEnabled: true; cursorShape: Qt.PointingHandCursor; onClicked: line.clicked() }
+                Hit { id: lm; space: false; onClicked: line.clicked() }
             }
             Column {
                 id: lines

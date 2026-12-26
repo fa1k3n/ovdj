@@ -18,7 +18,7 @@ Row {
             property string text: modelData
             width: 32; height: 32; color: on ? OvcpLook.acc : OvcpLook.menu; border.width: 1; border.color: OvcpLook.line
             Text { anchors.centerIn: parent; text: parent.modelData; color: parent.on ? OvcpLook.onacc : OvcpLook.text; opacity: parent.may ? 1 : .3; font.family: OvcpLook.font; font.pixelSize: 14; font.weight: Font.Bold }
-            MouseArea { anchors.fill: parent; enabled: parent.may; cursorShape: Qt.PointingHandCursor; onClicked: if (!parent.on) s.chosen(parent.modelData) }
+            Hit { enabled: parent.may; onClicked: if (!parent.on) s.chosen(parent.modelData) }
         }
     }
 }

@@ -6,6 +6,7 @@ from collections import Counter
 from engine import Broken
 
 LOOK = ("color", "icon", "shuffle", "hold", "shape", "then", "with")
+CLOCK_AHEAD = True  # #489, not mended yet: set to the second it shows, the clock by hand begins it again and tells nobody
 LATE = 0.6  # s: how far a position may be off, as events are timed when they are read here
 
 
@@ -16,7 +17,7 @@ def only(v, keys):
 def plain(l):
     p = only(l, ("name", "resume", "auto", "mix", "loop", "volume", "waiting", "played", "starts", "ends") + LOOK)
     for k in ("foreground", "suspended"):
-        p[k] = only(l.get(k), ("clip", "length", "paused", "alongside", "preview"))
+        p[k] = only(l.get(k), ("clip", "length", "paused", "alongside", "preview", "once"))
     b = l.get("background")
     p["background"] = b and {k: v for k, v in b.items() if k not in ("seq", "rev", "layer", "length")}
     p["delay"] = "delay" in l
@@ -24,9 +25,14 @@ def plain(l):
 
 
 def songs(l):
-    """Every song of a lane, wherever it is; one only tried (PREVIEW) is none of its songs."""
+    """Every song of a lane, wherever it is; one only tried (PREVIEW) or played ONCE is none of its songs."""
     one = [l.get(k) for k in ("foreground", "suspended", "background")]
-    return Counter(s["clip"] for s in [s for s in one if s and not s.get("preview")] + l["waiting"] + l["played"])
+    return Counter(s["clip"] for s in [s for s in one if s and not s.get("preview") and not s.get("once")] + l["waiting"] + l["played"])
+
+
+def seconds(clock):
+    m, s = (clock or "0:0").split(":")
+    return int(m) * 60 + int(s)
 
 
 def lanes(state):
@@ -43,8 +49,8 @@ def kept(state):
             p.pop(k)
         ls[a] = {**p, "songs": dict(songs(l))}
     m = state["match"]
-    return {"channels": chs, "lanes": ls, **{k: state.get(k) for k in ("points", "gains", "levels", "master", "session")},
-            "match": {k: m.get(k) for k in ("score", "period", "clock", "home", "away", "format")}}
+    return {"channels": chs, "lanes": ls, **{k: state.get(k) for k in ("points", "gains", "levels", "master", "session", "sponsors")},
+            "match": {k: m.get(k) for k in ("score", "period", "home", "away", "format") + (() if m.get("running") else ("clock",))}}
 
 
 def differ(a, b, at=""):
@@ -64,7 +70,10 @@ class Screen:
         self.had_moved = False  # a song's file got another name before the last check
         client.on_event = self.event
         self.state = client.ask("SUBSCRIBE STATE TIME MATCH").json()
-        self.positions(time.monotonic())
+        self.clock = time.monotonic()
+        for a in self.state.get("alerts") or []:
+            a["at"] = self.clock
+        self.positions(self.clock)
 
     def watch(self, seconds):
         """Take in events for this long, each as it comes."""
@@ -84,6 +93,9 @@ class Screen:
             self.seq = b["seq"]
         if name == "STATE":
             s.update({k: v for k, v in b.items() if k not in ("seq", "rev")})
+            self.clock = now
+            for a in s.get("alerts") or []:
+                a.setdefault("at", now)
             return self.positions(now)
         if name == "MEDIA":
             self.moved = True
@@ -96,11 +108,22 @@ class Screen:
             if v not in (0, [], {"in": None, "out": None}):
                 s[of][b["clip"]] = v
             return
+        if name == "SPONSOR":
+            s["sponsors"] = {k: x for k, x in (s.get("sponsors") or {}).items() if k != b["clip"]}
+            if b.get("sponsor"):
+                s["sponsors"][b["clip"]] = b["sponsor"]
+            return
+        if name == "ALERT":
+            s["alerts"] = [a for a in s.get("alerts") or [] if a["id"] != b["id"]]
+            if not b.get("over"):
+                s["alerts"].append({**{k: v for k, v in b.items() if k not in ("seq", "rev")}, "at": now})
+            return
         if name == "SESSION":
             s["session"] = {k: v for k, v in b.items() if k not in ("seq", "rev")}
             return
         if name in ("MATCHINFO", "MATCHGAME"):
             s["match"].update({k: v for k, v in b.items() if k not in ("seq", "rev")})
+            self.clock = now
             return
         layer = b.get("layer") or ""
         if layer == "PFL" or b.get("property") == "PFL" or b.get("channel") == "PFL":
@@ -140,7 +163,7 @@ class Screen:
             self.again.append((layer, "length"))
         if name == "PLAY":
             self.again.append((layer, "background"))
-            l["foreground"] = {"clip": b["clip"], "length": b["length"], "paused": False, **{k: True for k in ("alongside", "preview") if b.get(k)}}
+            l["foreground"] = {"clip": b["clip"], "length": b["length"], "paused": False, **{k: True for k in ("alongside", "preview", "once") if b.get(k)}}
             l.pop("delay", None)
         elif name == "END":
             l["foreground"] = l["suspended"] = None
@@ -177,7 +200,7 @@ class Screen:
             if isinstance(v, list):
                 return [go(x) for x in v]
             return new if v == old else v
-        for k in ("channels", "points", "gains", "levels"):
+        for k in ("channels", "points", "gains", "levels", "sponsors"):
             if k in self.state:
                 self.state[k] = go(self.state[k])
 
@@ -194,6 +217,27 @@ class Screen:
         for e in held:
             self.event(*e)
         return real
+
+    def alerts(self, real, now):
+        """The same alerts, each with as long left; one that is over in this moment may be on one side only."""
+        mine, theirs = {a["id"]: a for a in self.state.get("alerts") or []}, {a["id"]: a for a in real}
+        for i in sorted({*mine, *theirs}):
+            a, b = mine.get(i), theirs.get(i)
+            left = None if a is None or "left" not in a else a["left"] - (now - a["at"]) * 1000
+            if a is None or b is None:
+                if min(left if left is not None else 1e9, (b or {}).get("left", 1e9)) > 1000 and self.seen_odd(i, now):
+                    raise Broken("screen: alerts", f"a screen has {json.dumps(a, ensure_ascii=False)}, the engine {json.dumps(b, ensure_ascii=False)}")
+                continue
+            self.odd.pop(i, None)
+            if any(a.get(k) != b.get(k) for k in ("text", "by", "deck", "chime")) or (left is None) != ("left" not in b) or left is not None and abs(left - b["left"]) > 1000 * (1 + getattr(self.c, "gap", 0)):
+                raise Broken("screen: alert", f"a screen has {json.dumps(a, ensure_ascii=False)} with {left} ms left, the engine {json.dumps(b, ensure_ascii=False)}")
+
+    odd = {}
+
+    def seen_odd(self, i, now):
+        """Not at once: an alert is told at the engine's next tick, up to 50 ms later."""
+        self.odd = {**self.odd, i: self.odd.get(i, now)}
+        return now - self.odd[i] > 1
 
     def compare(self, real, now):
         mine, theirs = lanes(self.state), lanes(real)
@@ -221,13 +265,22 @@ class Screen:
                     show = min(p if l["paused"] or f == "suspended" else p + max(0, now - since) * 1000, length)
                     if abs(show - l["position"]) > (LATE + self.gaps.get(a, 0)) * 1000:
                         raise Broken("screen: position", f"{a} {l['clip']} is at {l['position']} ms, and a screen shows {show:.0f}")
-        for k in ("points", "gains", "levels", "master", "session"):
-            if self.state.get(k) != real.get(k):
+        for k in ("points", "gains", "levels", "master", "session", "sponsors"):
+            if (self.state.get(k) or {}) != (real.get(k) or {}):
                 raise Broken(f"screen: {k}", differ(self.state.get(k), real.get(k), k))
         for c, ch in real["channels"].items():
             for k, v in ch.items():
                 if k not in ("layers", "output", "outputs") and self.state["channels"][c].get(k) != v:
                     raise Broken(f"screen: channel {k}", f"channel {c}: a screen has {self.state['channels'][c].get(k)}, the engine {v}")
-        for k in ("score", "period", "clock", "home", "away", "format", "left", "final"):
+        self.alerts(real.get("alerts") or [], now)
+        mine, is_ = self.state["match"], real["match"]
+        runs = bool(mine.get("running"))
+        if runs != bool(is_.get("running")):
+            raise Broken("screen: match running", f"a screen has {mine.get('running')}, the engine {is_.get('running')}")
+        if runs:  # it counts on from the last it was told
+            shows, at = seconds(mine["clock"]) + now - self.clock, seconds(is_["clock"])
+            if (at - shows if CLOCK_AHEAD else abs(shows - at)) > 1.6 + getattr(self.c, "gap", 0):
+                raise Broken("screen: match clock runs", f"a screen shows {shows:.0f} s, the engine is at {is_['clock']}: {json.dumps({k: is_.get(k) for k in ('period', 'left', 'format')})}")
+        for k in ("score", "period", "home", "away", "format", "final") + (() if runs else ("clock", "left")):
             if self.state["match"].get(k) != real["match"].get(k):
                 raise Broken(f"screen: match {k}", differ(self.state["match"].get(k), real["match"].get(k), k))

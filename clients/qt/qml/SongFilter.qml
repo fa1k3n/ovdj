@@ -62,7 +62,7 @@ Flickable {
                     SourceMark { visible: one.modelData.mark !== undefined; spotify: !!one.modelData.mark; venue: one.modelData.is === "venue"; size: 13; anchors.verticalCenter: parent.verticalCenter }
                     Txt { text: one.modelData.text; px: 13; font.weight: Font.DemiBold; color: one.on ? Rink.strong : Rink.mute }
                 }
-                MouseArea { id: press; anchors.fill: parent; hoverEnabled: true; cursorShape: Qt.PointingHandCursor; onClicked: f.put(three.what, one.modelData.is) }
+                Hit { id: press; onClicked: f.put(three.what, one.modelData.is) }
             }
         }
     }
@@ -86,12 +86,12 @@ Flickable {
                         required property var modelData
                         readonly property bool on: (f.set.styles || []).includes(modelData.name)
                         objectName: f.name + "-style-" + (modelData.name || "none")
-                        width: Math.min(all.width, chipText.implicitWidth + many.implicitWidth + 25); height: 26; radius: 13
+                        width: Math.min(all.width, chipText.implicitWidth + many.implicitWidth + 25); height: 28; radius: 14
                         color: on ? Rink.mix(Rink.acc, Rink.panel, .3) : tap.containsMouse ? Rink.line : "transparent"
                         border.width: 1; border.color: on ? Rink.acc : Rink.line
                         Txt { id: chipText; x: 10; width: Math.min(implicitWidth, all.width - many.implicitWidth - 25); height: parent.height; px: 13; font.weight: Font.Medium; color: chip.on ? Rink.strong : Rink.ink; text: chip.modelData.name || qsTr("None") }
                         Txt { id: many; anchors.left: chipText.right; anchors.leftMargin: 5; height: parent.height; px: 11; num: true; color: Rink.mute; text: chip.modelData.count }
-                        MouseArea { id: tap; anchors.fill: parent; hoverEnabled: true; cursorShape: Qt.PointingHandCursor
+                        Hit { id: tap
                                     onClicked: { const now = f.set.styles || [], n = chip.modelData.name; f.put("styles", chip.on ? now.filter(x => x !== n) : now.concat([n])) } }
                     }
                 }
@@ -124,7 +124,7 @@ Flickable {
             width: all.width; height: 18
             Txt { px: 12; color: Rink.mute; text: qsTr("Spotify gives no style or tempo") }
             Txt { objectName: f.name + "-clear"; anchors.right: parent.right; px: 13; font.weight: Font.DemiBold; color: Rink.acc; text: qsTr("Clear"); visible: f.said.length > 0
-                  MouseArea { anchors.fill: parent; anchors.margins: -5; cursorShape: Qt.PointingHandCursor; onClicked: OvcpViews.clearSongFilter() } }
+                  Hit { anchors.margins: -5; onClicked: OvcpViews.clearSongFilter() } }
         }
     }
 }

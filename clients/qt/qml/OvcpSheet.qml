@@ -53,14 +53,14 @@ Item {
                 Text { id: bt; anchors.centerIn: parent; text: t.badge; color: "white"; font.family: OvcpLook.font; font.pixelSize: 13; font.weight: Font.Bold }
             }
         }
-        MouseArea { anchors.fill: parent; cursorShape: Qt.PointingHandCursor; onClicked: OvcpGame.selectTab(t.tabName) }
+        Hit { space: false; onClicked: OvcpGame.selectTab(t.tabName) }
     }
 
     component SizeButton: Rectangle {
         id: b
         property string size
         objectName: "ovcp-sheet-" + size
-        width: 32; height: 25; radius: 5
+        width: 32; height: 28; radius: 5
         color: sheet.mode === size ? "#4a3f2a" : hover.hovered ? "#3c3322" : "transparent"
         HoverHandler { id: hover }
         Rectangle {
@@ -69,7 +69,7 @@ Item {
                         radius: 1; color: OvcpLook.brownt }
             Rectangle { visible: b.size === "collapsed"; x: 3; y: 10; width: 10; height: 2; color: OvcpLook.brownt }
         }
-        MouseArea { anchors.fill: parent; cursorShape: Qt.PointingHandCursor; onClicked: OvcpGame.setSheetMode(b.size) }
+        Hit { space: false; onClicked: OvcpGame.setSheetMode(b.size) }
     }
 
     // ---------- the strip: tabs, grip, the controls ----------

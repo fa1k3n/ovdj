@@ -442,6 +442,26 @@ QJsonObject Automation::handle(const QJsonObject &req) {
             return fail(view + " was not drawn in 10 s");
         return {{"ok", true}, {"click", click}, {"frame", frame}, {"still", still}};
     }
+    if (op == "place") {
+        // where it is in its window, and whether it or something in it has the keys (#422)
+        const QRectF r = it->mapRectToScene(QRectF(0, 0, it->width(), it->height()));
+        const QQuickItem *has = it->window() ? it->window()->activeFocusItem() : nullptr;
+        return {{"ok", true}, {"x", r.x()}, {"y", r.y()}, {"w", r.width()}, {"h", r.height()}, {"keys", has && (has == it || it->isAncestorOf(has))}};
+    }
+    if (op == "finger") {
+        // a finger on the item, held there for `ms`, and let go of (#422)
+        static QPointingDevice *const screen = QTest::createTouchDevice();
+        reveal(it);
+        if (!shown(it))
+            return fail(name + " is not visible");
+        QQuickWindow *w = it->window();
+        const QPoint p = it->mapToScene(QPointF(it->width() * req.value("at").toDouble(.5), it->height() * req.value("down").toDouble(.5))).toPoint();
+        QTest::touchEvent(w, screen).press(1, p);
+        for (QElapsedTimer t = [] { QElapsedTimer t; t.start(); return t; }(); t.elapsed() < req.value("ms").toInt();)
+            QCoreApplication::processEvents(QEventLoop::AllEvents, 5);
+        QTest::touchEvent(w, screen).release(1, p);
+        return {{"ok", true}};
+    }
     if (op == "wheel") {
         // `by` notches of the wheel up over the item, or as much by two fingers on a touchpad: Qt Quick tells them apart (#344)
         static const QPointingDevice pad("touchpad", 7, QInputDevice::DeviceType::TouchPad, QPointingDevice::PointerType::Finger,

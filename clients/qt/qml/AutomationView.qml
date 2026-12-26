@@ -41,7 +41,7 @@ Item {
                 width: Math.floor(list.width); height: 62; radius: Rink.radius
                 color: current ? Rink.panel2 : "transparent"
                 border.width: 1; border.color: current ? Rink.acc : Rink.line
-                MouseArea { anchors.fill: parent; cursorShape: Qt.PointingHandCursor; onClicked: Automations.choose(row.it.id) }
+                Hit { onClicked: Automations.choose(row.it.id) }
                 Toggle { id: sw; objectName: row.named + "-on"; x: 12; anchors.verticalCenter: parent.verticalCenter; on: !!row.it.on; onToggled: Automations.setOn(row.it.id, !row.it.on) }
                 Column {
                     anchors.left: sw.right; anchors.leftMargin: 6; anchors.right: fired.left; anchors.rightMargin: 10; anchors.verticalCenter: parent.verticalCenter

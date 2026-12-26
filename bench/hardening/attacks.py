@@ -4,7 +4,7 @@
     bench/hardening/attacks.py                every one of them
     bench/hardening/attacks.py deaf broken    those whose name has one of the words
 """
-import http.client, json, os, random, resource, signal, socket, subprocess, sys, time, traceback
+import contextlib, http.client, http.server, json, os, random, resource, signal, socket, subprocess, sys, threading, time, traceback
 
 from engine import RUNS, Broken, Client, Closed, Engine, quote
 from fuzz import KNOWN, START, changes, plays, wait_for_builds
@@ -517,6 +517,58 @@ def mcp():
         out = [str(f) for f in (e.dir / "home").rglob("*") if f.is_file()]
         print("    files made:", len(out), out[:6])
         quick(c, "MCP")
+
+
+@attack
+def notices():
+    """An address for notices that hangs, sends elsewhere, never ends its answer or refuses: the engine does not wait for it, and its name is in no log."""
+    came, how = [], [""]
+
+    class Address(http.server.BaseHTTPRequestHandler):
+        def do_POST(self):
+            came.append((self.path, self.rfile.read(int(self.headers.get("content-length", 0))).decode()))
+            if how[0] == "hangs":
+                time.sleep(20)
+            self.send_response({"refuses": 500, "elsewhere": 302}.get(how[0], 200))
+            self.send_header("location", "/elsewhere")
+            self.end_headers()
+            with contextlib.suppress(OSError):
+                for _ in range(300 if how[0] == "endless" else 0):
+                    self.wfile.write(b"x" * 1_000_000)
+
+        def do_GET(self):
+            self.send_response(200), self.end_headers()
+
+        def log_message(self, *_):
+            pass
+
+    server = http.server.ThreadingHTTPServer(("127.0.0.1", 0), Address)
+    threading.Thread(target=server.serve_forever, daemon=True).start()
+    for how[0] in ("answers", "hangs", "elsewhere", "endless", "refuses"):
+        came.clear()
+        e = Engine("a-notices", f'[notice]\nurl = "http://127.0.0.1:{server.server_port}/a-long-secret"\narena = "Hall \\"A\\" åäö"\n')
+        (e.dir / "scripts/bad.lua").write_text("return {name='bad', params={}, run=function(p) ovdj.on('pressed', function() error('A PLAYER') end) end}")
+        with e:
+            ready(e)
+            time.sleep(.5)  # what was done is saved within that
+            e.stop(signal.SIGKILL), e.start()
+            c, before = Client(e, "desk"), e.rss()
+            c.ask("AUTOMATION ADD bad ON")
+            if not c.ask("PLAY 1-20").ok:
+                raise Broken("setup", "PLAY 1-20 after the restart")
+            for _ in range(20):
+                quick(c, f"with an address that {how[0]}", .5)
+                time.sleep(.1)
+            if len(came) < 2 or any("PLAYER" in b for _, b in came):
+                raise Broken("notices", f"{how[0]}: a crash and a script that failed gave {came}")
+            if e.rss() > before + 60:
+                raise Broken("memory", f"{how[0]}: {e.rss() - before:.0f} MB more")
+            t = time.time()
+            e.stop()
+            if time.time() - t > 3:
+                raise Broken("stop", f"{how[0]}: it took {time.time() - t:.0f} s to stop")
+        if "a-long-secret" in e.log.read_text():
+            raise Broken("notices", "the address is in the log")
 
 
 @attack
