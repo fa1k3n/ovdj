@@ -4,7 +4,7 @@
 #   loginctl enable-linger      # keep it running after you log out, and start it at boot without a login
 # Without linger, systemd stops the server, and the music, when the user logs out.
 # Then open http://localhost:5271/. The venue: ~/.config/ovdj/default.toml when it exists
-# (copy /usr/share/ovdj/default.toml), else that shipped one, ~/Music and this computer only; see ovdj-engine-start.
+# (copy /usr/share/ovdj/default.toml), else that shipped one, your music folder and this computer only; see ovdj-engine-start.
 [Unit]
 Description=OV DJ Engine and its web screen, a user service (loginctl enable-linger keeps it running without a login)
 After=pipewire.service pipewire-pulse.service
