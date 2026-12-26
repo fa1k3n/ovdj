@@ -58,6 +58,10 @@ There is no ready image to download yet; it is made with `packaging/kit/image` (
 The kit's system is Fedora IoT. A new version is laid beside the one that runs, and if OV DJ does not start in it the
 kit goes back to the one before by itself.
 
+**To update it from a USB stick** (a kit made from the card image): copy the update, a file that ends with `.ovdj-update`, to a stick and put it in the
+kit. It waits until nothing plays and no game is on, and then starts again by itself; that takes some minutes. Only updates signed by OV DJ
+are taken. There are none to download yet.
+
 To make the image, on a Fedora computer with a 64-bit ARM processor, with the two packages in `dist/`:
 
 ```

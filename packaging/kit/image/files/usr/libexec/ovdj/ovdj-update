@@ -4,7 +4,7 @@
     ovdj-update take [--back] [--unasked] FILE|-   check an update, and unpack it; --back also takes an older version
     ovdj-update install                            wait until nothing plays, lay it beside the system that runs, and start again
     ovdj-update stick DEVICE                       take the newest update on a USB stick, and install it
-    ovdj-update state                              one line of JSON: what is going on, for the engine
+    ovdj-update state                              one line of JSON: what is going on, also written where the engine reads it
 
 Nothing in the file is believed before its signature is checked, and nothing is written that the signed list does not name. The
 system that runs is never changed: bootc lays the new one beside it, and greenboot goes back to this one if the engine does not answer."""
@@ -16,6 +16,7 @@ KEYS = os.environ.get("OVDJ_UPDATE_KEYS", "/usr/share/ovdj/kit/keys")
 VERSION = os.environ.get("OVDJ_KIT_VERSION", "/usr/share/ovdj/kit/version")
 PORT = int(os.environ.get("OVDJ_KIT_PORT", "5270"))
 STEP = float(os.environ.get("OVDJ_UPDATE_STEP", "10"))
+TOLD = os.environ.get("OVDJ_UPDATE_STATE", "/run/ovdj-update.json")
 STATE, IMAGE = HERE + "/state.json", HERE + "/image"
 KIND = "ovdj-kit-update 1"
 SMALL = 1 << 20  # more than any manifest is
@@ -31,7 +32,7 @@ def running():
 
 
 def number(version):
-    if not re.fullmatch(r"\d{1,6}(\.\d{1,6}){0,3}", version):
+    if not re.fullmatch(r"\d{1,8}(\.\d{1,8}){0,3}", version):
         raise No("damaged")
     n = [int(x) for x in version.split(".")]
     return n + [0] * (4 - len(n))
@@ -45,13 +46,24 @@ def load():
         return {"state": "none"}
 
 
-def save(**state):
-    os.makedirs(HERE, 0o700, exist_ok=True)
-    with open(STATE + ".new", "w") as f:
-        json.dump(state, f)
+def write(path, value, mode):
+    with open(path + ".new", "w", opener=lambda p, flags: os.open(p, flags, mode)) as f:
+        json.dump(value, f)
         f.flush()
         os.fsync(f.fileno())
-    os.rename(STATE + ".new", STATE)
+    os.rename(path + ".new", path)
+
+
+def save(**s):
+    os.makedirs(HERE, 0o700, exist_ok=True)
+    write(STATE, s, 0o600)
+    tell()
+
+
+def tell():
+    s = state()
+    write(TOLD, {k: v for k, v in s.items() if k in ("state", "version", "from", "why", "running")}, 0o644)
+    return s
 
 
 def state():
@@ -241,7 +253,7 @@ def stick(device):
 def main(args):
     word = args[0] if args else ""
     if word == "state" and len(args) == 1:
-        print(json.dumps(state()))
+        print(json.dumps(tell() if os.geteuid() == 0 or "OVDJ_UPDATE_STATE" in os.environ else state()))
         return
     os.makedirs(HERE, 0o700, exist_ok=True)
     with open(HERE + "/lock", "w") as lock:

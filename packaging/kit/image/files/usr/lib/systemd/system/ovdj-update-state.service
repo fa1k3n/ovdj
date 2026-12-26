@@ -1,0 +1,10 @@
+[Unit]
+Description=What became of the OV DJ kit's update, for the engine
+Before=ovdj-kit-first-start.service
+
+[Service]
+Type=oneshot
+ExecStart=/usr/libexec/ovdj/ovdj-update state
+
+[Install]
+WantedBy=multi-user.target

@@ -43,7 +43,7 @@ class Updates(unittest.TestCase):
         for c in ("bootc", "systemctl"):
             (self.t / "bin" / c).write_text(f'#!/bin/sh\necho "{c} $*" >>"{self.t}/log"\n[ ! -e "{self.t}/{c}-fails" ]\n')
             (self.t / "bin" / c).chmod(0o755)
-        self.env = os.environ | {"OVDJ_UPDATE_DIR": str(self.t / "var"), "OVDJ_UPDATE_KEYS": str(self.t / "keys"), "OVDJ_KIT_VERSION": str(self.t / "version"),
+        self.env = os.environ | {"OVDJ_UPDATE_DIR": str(self.t / "var"), "OVDJ_UPDATE_KEYS": str(self.t / "keys"), "OVDJ_UPDATE_STATE": str(self.t / "told"), "OVDJ_KIT_VERSION": str(self.t / "version"),
             "OVDJ_KIT_PORT": str(self.engine.server_address[1]), "OVDJ_UPDATE_STEP": "0.05", "PATH": f"{self.t}/bin:{os.environ['PATH']}"}
 
     def runs(self, version):
@@ -81,6 +81,7 @@ class Updates(unittest.TestCase):
         r = self.do("take", self.make())
         self.assertEqual((r.returncode, r.stdout), (0, "1.1\n"), r.stderr)
         self.assertEqual((self.state()["state"], self.state()["version"], self.state()["running"]), ("ready", "1.1", "1.0"))
+        self.assertEqual(json.loads((self.t / "told").read_text()), {"state": "ready", "version": "1.1", "from": "1.0", "running": "1.0"})
         self.assertEqual((self.t / "var/image/blobs/sha256/abc").read_bytes(), (self.t / "oci/blobs/sha256/abc").read_bytes())
         with open(self.make("1.2"), "rb") as f:
             self.assertEqual(self.do("take", "-", stdin=f).stdout, "1.2\n")

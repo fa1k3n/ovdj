@@ -58,6 +58,8 @@ jobs:
           dnf -y -q install python3-numpy flac NetworkManager firewalld
           packaging/kit/samples.py /tmp/kit
           packaging/kit/test.sh target/release/ovdj-engine /tmp/kit
+          dnf -y -q install openssl
+          python3 packaging/kit/test_update.py
       - uses: actions/cache/save@v4
         if: github.ref == 'refs/heads/main'
         with:

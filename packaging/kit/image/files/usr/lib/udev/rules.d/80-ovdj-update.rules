@@ -1,0 +1,2 @@
+# A USB stick is looked at for an update of the kit (#490)
+ACTION=="add", SUBSYSTEM=="block", ENV{ID_BUS}=="usb", ENV{ID_FS_USAGE}=="filesystem", TAG+="systemd", ENV{SYSTEMD_WANTS}+="ovdj-update-stick@%k.service"

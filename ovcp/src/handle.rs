@@ -142,8 +142,10 @@ impl Shared {
     pub async fn act(&self, f: impl FnOnce(&mut Hub, u64) -> Out) {
         let mut hub = self.hub.lock().await;
         let mut out = f(&mut hub, self.now());
-        let own: Vec<Job> =
-            out.jobs.extract_if(.., |j| matches!(j.op, JobOp::Waveform(..) | JobOp::Thumbnail(_) | JobOp::Network(_) | JobOp::PlayLog(..))).collect();
+        let own: Vec<Job> = out
+            .jobs
+            .extract_if(.., |j| matches!(j.op, JobOp::Waveform(..) | JobOp::Thumbnail(_) | JobOp::Network(_) | JobOp::Update | JobOp::PlayLog(..)))
+            .collect();
         for j in own {
             if let JobOp::PlayLog(op, log) = &j.op {
                 let (s, op, log) = (self.clone(), op.clone(), log.clone());
@@ -154,7 +156,7 @@ impl Shared {
                 });
                 continue;
             }
-            let to = if matches!(j.op, JobOp::Network(_)) { &self.network } else { &self.waves };
+            let to = if matches!(j.op, JobOp::Network(_) | JobOp::Update) { &self.network } else { &self.waves };
             match to.get() {
                 Some(f) => f(j),
                 None => {

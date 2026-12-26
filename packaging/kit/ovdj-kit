@@ -276,6 +276,9 @@ answer() {
             elif [ -n "$name" ]; then go_own "$name" "$password"
             else go_own; fi
             tell done ;;
+        update-install)
+            systemctl start --no-block ovdj-update-install.service || die "the update cannot be installed"
+            tell ok ;;
         *) die "not a question: $word" ;;
     esac
 }

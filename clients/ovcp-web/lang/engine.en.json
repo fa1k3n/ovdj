@@ -60,6 +60,8 @@
   "refused.no_format": "there is no game format called {name}",
   "refused.no_hand_over": "{lane} is not set to hand over to another lane",
   "refused.no_kit": "this server is not a portable kit, so its network is not changed here",
+  "refused.no_kit_update": "this server is not a portable kit, so it is not updated from here",
+  "refused.no_update": "there is no update ready to install",
   "refused.no_lane": "there is no lane {lane}",
   "refused.no_mark": "that song cannot be matched with a Spotify track",
   "refused.no_output": "the channel has no such output",

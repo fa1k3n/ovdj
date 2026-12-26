@@ -19,6 +19,9 @@ use crate::line::NetworkOp;
 
 /// Where the kit answers; `OVDJ_KIT_SOCKET` is another place (the tests).
 pub const SOCKET: &str = "/run/ovdj-kit.sock";
+/// What `ovdj-update` says of the kit's update (#490), a line of JSON, written anew each time; `OVDJ_UPDATE_STATE` is another place.
+const UPDATE: &str = "/run/ovdj-update.json";
+const LOOK: Duration = Duration::from_secs(2);
 /// The longest the kit may look for networks.
 const SCAN: Duration = Duration::from_secs(20);
 /// The longest a change of network may take: a minute to join, half a minute to come back.
@@ -30,6 +33,12 @@ pub fn socket() -> PathBuf {
 
 /// On a kit: tell the hub which network it is on, and carry out `NETWORK`. Elsewhere there is no socket, and nothing is done.
 pub async fn attach(s: &Shared, at: PathBuf) {
+    let update = std::env::var_os("OVDJ_UPDATE_STATE").map_or_else(|| UPDATE.into(), PathBuf::from);
+    attach_with(s, at, update).await;
+}
+
+/// The same, with the place where the kit tells of its update.
+pub async fn attach_with(s: &Shared, at: PathBuf, update: PathBuf) {
     if !at.exists() {
         return;
     }
@@ -40,6 +49,7 @@ pub async fn attach(s: &Shared, at: PathBuf) {
         let (s, at) = (s.clone(), at.clone());
         tokio::spawn(async move { tell(&s, &at, None).await });
     }
+    tokio::spawn(updates(s.clone(), update));
     let shared = s.clone();
     s.set_network(Arc::new(move |job| {
         let (s, at) = (shared.clone(), at.clone());
@@ -72,7 +82,34 @@ async fn tell(s: &Shared, at: &Path, error: Option<Message>) {
     }
 }
 
+/// The state of the kit's update to the hub, each time it is written.
+async fn updates(s: Shared, from: PathBuf) {
+    let mut last = String::new();
+    loop {
+        if let Ok(text) = tokio::fs::read_to_string(&from).await
+            && text != last
+        {
+            match serde_json::from_str::<Value>(&text) {
+                Ok(v) if v.is_object() => _ = s.act(|hub, now| hub.update(v, now)).await,
+                _ => eprintln!("the kit's update: {} is not to be read", from.display()),
+            }
+            last = text;
+        }
+        tokio::time::sleep(LOOK).await;
+    }
+}
+
 async fn run(s: &Shared, at: &Path, job: Job) {
+    if job.op == JobOp::Update {
+        let done = ask(at, "update-install", "", "").await.map_or_else(
+            |e| {
+                eprintln!("the kit's update: {e}");
+                Done::Refused(503)
+            },
+            |_| Done::Ok,
+        );
+        return s.act(|hub, now| hub.spotify_done(job, done, now)).await;
+    }
     let JobOp::Network(op) = &job.op else { return };
     let failed = |e: String| {
         eprintln!("the kit's network: {e}");
