@@ -4,7 +4,7 @@
     bench/hardening/attacks.py                every one of them
     bench/hardening/attacks.py deaf broken    those whose name has one of the words
 """
-import contextlib, http.client, http.server, json, os, random, resource, signal, socket, subprocess, sys, threading, time, traceback
+import contextlib, http.client, http.server, json, os, pathlib, random, resource, shutil, signal, socket, subprocess, sys, tarfile, threading, time, traceback
 
 from engine import RUNS, Broken, Client, Closed, Engine, Silence, quote
 import fuzz
@@ -788,6 +788,77 @@ def voice():
             bad.append(f"the engine: {e.tail()}")
         if bad:
             raise Broken("voice", f"{len(bad)}:\n" + "\n".join(dict.fromkeys(bad)))
+
+
+@attack
+def updater():
+    """The kit's own updater (#490) against a real engine: it waits for the song, a power cut does not leave it stuck, and what is not signed does no harm."""
+    kit, bad = pathlib.Path(__file__).resolve().parents[2] / "packaging/kit/image", []
+    w = RUNS / "a-updater-kit"
+    shutil.rmtree(w, ignore_errors=True)
+    for x in ("keys", "bin", "oci/blobs"):
+        (w / x).mkdir(parents=True)
+    ssl = lambda *x: subprocess.run(["openssl", *map(str, x)], check=True, capture_output=True)
+    ssl("genpkey", "-algorithm", "ed25519", "-out", w / "key"), ssl("pkey", "-in", w / "key", "-pubout", "-out", w / "keys/a.pem")
+    (w / "oci/index.json").write_text("{}"), (w / "version").write_text("1.0\n"), (w / "sock").write_text("")
+    for x in ("bootc", "systemctl"):  # they only write down that they were called
+        (w / "bin" / x).write_text(f'#!/bin/sh\necho "{x} $*" >> "{w}/log"\n'), (w / "bin" / x).chmod(0o755)
+    subprocess.run([sys.executable, kit / "make-update.py", "--key", w / "key", "--version", "1.1", "--arch", os.uname().machine, w / "oci", w / "u.ovdj-update"], check=True)
+    os.environ |= {"OVDJ_KIT_SOCKET": str(w / "sock"), "OVDJ_UPDATE_STATE": str(w / "told")}
+    done = lambda: (w / "log").read_text().split("\n")[:-1] if (w / "log").exists() else []
+    try:
+        with Engine("a-updater") as e:
+            env = os.environ | {"OVDJ_UPDATE_DIR": str(w / "var"), "OVDJ_UPDATE_KEYS": str(w / "keys"), "OVDJ_KIT_VERSION": str(w / "version"), "OVDJ_KIT_PORT": str(e.tcp), "OVDJ_UPDATE_STEP": "0.2",
+                                "PATH": f"{w}/bin:{os.environ['PATH']}"}
+            cmd = lambda *x: [sys.executable, str(kit / "files/usr/libexec/ovdj/ovdj-update"), *map(str, x)]
+            do = lambda *x, **k: subprocess.run(cmd(*x), env=env, capture_output=True, text=True, **k)
+            c = ready(e)
+
+            def until(what, most):
+                end = time.time() + most
+                while time.time() < end and not what():
+                    c.ask("PING"), time.sleep(.3)
+                return what()
+
+            # the power goes while it waits for the song
+            c.ask("LANE SET 1-20 LOOP ON"), c.ask("PLAY 1-20 break/a")
+            if (r := do("take", w / "u.ovdj-update")).returncode:
+                raise Broken("setup", f"a signed update is not taken: {r.stderr}")
+            p = subprocess.Popen(cmd("install"), env=env, stderr=subprocess.DEVNULL)
+            until(lambda: json.loads((w / "var/state.json").read_text())["state"] == "waiting", 10)
+            p.kill(), p.wait(), do("state"), time.sleep(3)
+            if not (r := c.ask("UPDATE INSTALL")).head.startswith(("2", "503")):  # 503: the kit's socket is a stand-in
+                bad.append(f"after a power cut while it waits: UPDATE INSTALL gets {r.head}, and UPDATE says {c.ask('UPDATE').body}")
+
+            # it waits for as long as the song plays, and goes on when that ends
+            do("take", w / "u.ovdj-update")
+            p = subprocess.Popen(cmd("install"), env=env, stderr=subprocess.DEVNULL)
+            if until(done, 75):
+                bad.append(f"while a song played, and UPDATE said {c.ask('UPDATE').body}, it did {done()}")
+            else:
+                c.ask("CLEAR 1-20")
+                if not until(lambda: len(done()) > 1, 30):
+                    bad.append(f"30 s after the song it has done {done()}")
+            p.kill(), p.wait()
+
+            # not signed: a pipe, and a head that says it is 3 GB
+            os.mkfifo(w / "p.ovdj-update")
+            head = tarfile.TarInfo("x")
+            head.type, head.size = tarfile.XHDTYPE, 3 << 30
+            with open(w / "big.ovdj-update", "wb") as f:
+                f.write(head.tobuf(tarfile.USTAR_FORMAT)), f.truncate((3 << 30) + 512)
+            for f in ("p", "big"):
+                try:
+                    r = do("take", w / f"{f}.ovdj-update", timeout=20, preexec_fn=lambda: resource.setrlimit(resource.RLIMIT_AS, (1 << 30, 1 << 30)))
+                    if "ovdj-update: no: " not in r.stderr:
+                        bad.append(f"{f}.ovdj-update is not refused: {r.stderr[-200:]}")
+                except subprocess.TimeoutExpired:
+                    bad.append(f"{f}.ovdj-update: it hangs")
+    finally:
+        os.environ.pop("OVDJ_KIT_SOCKET"), os.environ.pop("OVDJ_UPDATE_STATE")
+        shutil.rmtree(w, ignore_errors=True)
+    if bad:
+        raise Broken("updater", f"{len(bad)}:\n" + "\n".join(bad))
 
 
 @attack
