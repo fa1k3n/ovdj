@@ -881,6 +881,8 @@ pub struct Core {
     /// The songs of a plan made at home whose points are to be checked here, and its Spotify songs, which no file here covers.
     pub check: BTreeSet<String>,
     pub uncovered: BTreeSet<String>,
+    /// The sport that the game type loaded names (#441), for the picture behind a screen's game page.
+    pub sport: Option<String>,
     /// The venues' lists (#178), their songs as clips, and what the venue planned for has.
     pub venues: Venues,
     pub remotes: BTreeMap<String, ClipInfo>,
@@ -1005,6 +1007,7 @@ impl Core {
             other: BTreeSet::new(),
             check: BTreeSet::new(),
             uncovered: BTreeSet::new(),
+            sport: None,
             venues: Venues::default(),
             remotes: BTreeMap::new(),
             there: None,
@@ -4380,6 +4383,9 @@ impl Core {
                     }
                     if !self.venues.lists.is_empty() {
                         v["venues"] = self.venues.json().into();
+                    }
+                    if let Some(s) = &self.sport {
+                        v["sport"] = s.clone().into();
                     }
                     if let Some((n, of)) = self.measured {
                         v["loudness"] = json!({"measured": n, "of": of});

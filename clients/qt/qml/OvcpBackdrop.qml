@@ -1,12 +1,18 @@
 import QtQuick
 import Ovdj.Core
 
-// The blurred arena under a dark teal tint, behind every view; in Light the same arena, lightened (#417).
-Item {
+// The sport's arena, blurred under a dark teal tint, behind every view; in Light the same arena, lightened (#417). The sport is that
+// of the game type loaded (#441): without one, or with one there is no drawing of, the background is plain.
+Rectangle {
+    id: back
+    readonly property var drawn: ["hockey", "bandy", "skating", "wrestling", "handball", "basketball", "hall"]
+    readonly property string sport: drawn.includes(OvcpGame.sport) ? OvcpGame.sport : ""
+    property string text: sport || "plain"
+    color: OvcpLook.bg
     Image {
-        id: arena
         anchors.fill: parent
-        source: OvcpLook.light ? "image://ovcpbg/light" : "image://ovcpbg/dark"
+        visible: back.sport !== ""
+        source: back.sport === "" ? "" : "image://ovcpbg/" + (OvcpLook.light ? "light/" : "dark/") + back.sport
         fillMode: Image.PreserveAspectCrop
     }
     Rectangle {

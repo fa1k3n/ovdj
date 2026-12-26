@@ -493,6 +493,8 @@ QString OvcpGameTypes::mark() const {
         all << QJsonObject{{"shortcuts", own}};
     if (const QStringList use = m_game->useOrder(); !use.isEmpty())
         all << QJsonObject{{"order", QJsonArray::fromStringList(use)}};
+    if (!m_game->sport().isEmpty())
+        all << QJsonObject{{"sport", m_game->sport()}};
     if (const QJsonArray buses = m_own.value("buses").toArray(); !buses.isEmpty())
         all << QJsonObject{{"buses", buses}};
     const QJsonObject own = withDecks(m_own);
@@ -871,6 +873,10 @@ void OvcpGameTypes::send(const QString &cmd, const QString &what, std::function<
     });
     if (id.isEmpty())
         emit toast(tr("%1: not connected to the server").arg(what));
+}
+
+void OvcpGameTypes::setSport(const QString &sport) {
+    send("GAMETYPE SPORT " + (sport.isEmpty() ? QString("NONE") : sport), tr("Sport"));
 }
 
 void OvcpGameTypes::setShow(const QString &addr, bool on) {

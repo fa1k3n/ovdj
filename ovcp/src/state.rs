@@ -177,6 +177,9 @@ pub struct Show {
     /// The automation's instances (#335); left out when none, so older files and their fingerprints stay as they were.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub automation: Vec<Saved>,
+    /// The sport (#441); left out when none, for the same reason.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub sport: Option<String>,
 }
 
 /// The headphones: how much of the arena is in them, and how loud they are.
@@ -380,6 +383,7 @@ pub fn show(core: &Core, m: &SavedMatch) -> Show {
         lanes: core.arena().map(|(c, ch)| (*c, ch.lanes.iter().map(|(n, l)| (*n, save_lane(l))).collect())).collect(),
         match_: m.clone(),
         automation: Vec::new(),
+        sport: core.sport.clone(),
     }
 }
 
@@ -415,6 +419,7 @@ pub fn channels_missing(core: &Core, show: &Show) -> Vec<u32> {
 /// show does not have keeps its lanes. Gives what the audio engine must hear: every lane's volume.
 pub fn apply_show(core: &mut Core, show: &Show) -> Vec<Audio> {
     core.hot = None;
+    core.sport = show.sport.clone().filter(|s| crate::gametype::is_sport(s));
     for (c, lanes) in &show.lanes {
         let Some(ch) = core.channels.get_mut(c).filter(|_| *c != PFL) else { continue };
         ch.lanes = lanes

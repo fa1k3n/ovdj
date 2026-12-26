@@ -1152,6 +1152,19 @@ Best done with someone who runs shows: write down what they look for and do not 
 11. In **Setup › Look**, choose **Svenska**, and start from **Wrestling** in **Sessioner**. → **Wrestlare 1**, **Ringklocka**, **Titelfanfar**. Start
     from your own game type again.
 
+### A56. The background is the sport's
+
+Covers: DC-158, RW-43, RP-188
+Needs: the standard game, and OV DJ Web open on another screen.
+
+1. In **Sessions**, start from **Hockey**. → Behind **In-game** is the hockey rink, as before.
+2. Start from **Professional wrestling**. → It is a ring instead, on every page and in OV DJ Web.
+3. Press **Save this setup as one…** and choose each **Sport** in turn. → The background follows at once. The shortcuts are as easy to
+   read with every one of them.
+4. Choose **None**. → The background is plain.
+5. Choose **Handball**, name it and save it. Start from **Hockey**, and then from the one you saved. → The handball court is back.
+6. In **Setup › Look**, choose **Light**, and look at **In-game** again. → The same court, light.
+
 ## Part B. The desk with the Stream Deck
 
 You sit at the laptop with a Stream Deck beside you. Close every other program that uses the deck.
@@ -2146,6 +2159,7 @@ Write **OK**, **Fail** or **Skipped**, and a few words.
 | A53 | Alerts | laptop, phone, headphones; a game on OVR for step 8 | |
 | A54 | Changing page | laptop | |
 | A55 | A wrestling show | laptop | |
+| A56 | The background is the sport's | laptop | |
 | B1 | Plug it in, pull it out | laptop, deck [HW] | |
 | B2 | Play from the deck | laptop, deck [HW] | |
 | B3 | The Announce key | laptop, deck [HW] | |
