@@ -91,7 +91,7 @@ Rectangle {
 
             Popup {
                 id: mix
-                y: 42; x: parent.width - width; width: 340; padding: 16
+                y: 42; x: parent ? parent.width - width : 0; width: 340; padding: 16
                 closePolicy: Popup.CloseOnPressOutsideParent
                 background: Rectangle { radius: 10; color: OvcpLook.bg; border.width: 1; border.color: OvcpLook.line }
                 contentItem: Column {
