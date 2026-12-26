@@ -9,13 +9,12 @@
 //! Nothing plays after a restart or a SESSION LOAD: a song that was playing goes back to its lane as cued, at its
 //! start point (what was cued before it goes first among the waiting ones).
 //!
-//! The hub reaches the disk through a [`Store`]: [`DiskStore`] for the server, [`MemStore`] for tests.
+//! The hub reaches the disk through a [`Store`]: `DiskStore` (disk.rs, an edge) for the server, [`MemStore`] for tests.
 
 use std::collections::{BTreeMap, BTreeSet};
-use std::path::{Path, PathBuf};
 use std::sync::{Arc, Mutex};
 
-use ovdj_store::{Loaded, Saver};
+use ovdj_store::Loaded;
 use serde::{Deserialize, Serialize};
 
 use crate::automation::Saved;
@@ -422,7 +421,7 @@ pub fn channels_missing(core: &Core, show: &Show) -> Vec<u32> {
 /// show does not have keeps its lanes. Gives what the audio engine must hear: every lane's volume.
 pub fn apply_show(core: &mut Core, show: &Show) -> Vec<Audio> {
     core.hot = None;
-    core.sport = show.sport.clone().filter(|s| crate::gametype::is_sport(s));
+    core.sport = show.sport.clone().filter(|s| crate::words::is_sport(s));
     for (c, lanes) in &show.lanes {
         let Some(ch) = core.channels.get_mut(c).filter(|_| *c != PFL) else { continue };
         ch.lanes = lanes
@@ -450,8 +449,8 @@ pub fn apply_show(core: &mut Core, show: &Show) -> Vec<Audio> {
                 l.starts = s.starts.clone();
                 l.ends = s.ends.clone();
                 // A look from a file is untrusted too: what is not a colour or a safe icon is left out.
-                l.color = s.color.as_deref().and_then(crate::gametype::color);
-                l.icon = s.icon.as_deref().and_then(crate::gametype::icon);
+                l.color = s.color.as_deref().and_then(crate::words::color);
+                l.icon = s.icon.as_deref().and_then(crate::words::icon);
                 (*n, l)
             })
             .collect();
@@ -640,24 +639,6 @@ pub struct Tracks {
     pub tracks: Vec<SavedTrack>,
 }
 
-/// The venue's own automation scripts (#335), every `*.lua` of the folder: ID and text, by name. One that cannot be read, or is
-/// too large, is left out.
-pub fn read_scripts(dir: &Path) -> Vec<(String, String)> {
-    let mut out = Vec::new();
-    for e in std::fs::read_dir(dir).into_iter().flatten().flatten() {
-        let path = e.path();
-        let small = std::fs::metadata(&path).is_ok_and(|m| m.is_file() && m.len() <= crate::automation::MAX_TEXT as u64);
-        if path.extension().is_none_or(|x| x != "lua") || !small {
-            continue;
-        }
-        if let (Some(id), Ok(text)) = (path.file_stem().and_then(|s| s.to_str()), std::fs::read_to_string(&path)) {
-            out.push((id.to_string(), text));
-        }
-    }
-    out.sort();
-    out
-}
-
 /// The files whose Spotify track the DJ confirmed on this computer (#176): the file's mark → `spotify:track:…`, and nothing
 /// else of Spotify's. It stays here: no session, game type or export has it.
 #[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]
@@ -687,203 +668,6 @@ pub struct SavedTrack {
 
 fn is_zero(n: &u64) -> bool {
     *n == 0
-}
-
-/// The files in DATA.
-pub struct DiskStore {
-    data: PathBuf,
-    sessions: PathBuf,
-    saver: Saver,
-    plays: LogFile,
-    warnings: Arc<Mutex<Vec<String>>>,
-}
-
-pub const STATE_FILE: &str = "ovcp-state.json";
-/// The paired screens and their tokens, readable by the server's user only.
-pub const SCREENS_FILE: &str = "ovcp-screens.json";
-/// The streaming tracks learned (#42).
-pub const TRACKS_FILE: &str = "ovcp-streaming-tracks.json";
-/// The files' Spotify tracks, confirmed here (#176).
-pub const MATCHES_FILE: &str = "ovcp-spotify-matches.json";
-/// The venues' lists of songs (#178).
-pub const VENUES_FILE: &str = "ovcp-venues.json";
-const SESSION_EXT: &str = ".ovcp.json";
-
-/// The files of DATA from before the protocol's new name (#307), `rcp-*` and `sessions/*.rcp.json` with their backups, get
-/// their new names once; one that is there under the new name already is left. What was done, to be told.
-fn move_rcp_files(data: &Path) -> Vec<String> {
-    let mut said = Vec::new();
-    let mut moved = 0;
-    for (dir, own) in [(data.to_path_buf(), true), (data.join("sessions"), false)] {
-        for e in std::fs::read_dir(&dir).into_iter().flatten().flatten() {
-            let name = e.file_name().to_string_lossy().into_owned();
-            let new = match name.strip_prefix("rcp-") {
-                Some(rest) if own => format!("ovcp-{rest}"),
-                _ if !own && (name.ends_with(".rcp.json") || name.ends_with(".rcp.json.bak")) => {
-                    let at = name.rfind(".rcp.json").unwrap_or(0);
-                    format!("{}{SESSION_EXT}{}", &name[..at], &name[at + ".rcp.json".len()..])
-                }
-                _ => continue,
-            };
-            let to = dir.join(new);
-            if to.exists() {
-                continue;
-            }
-            match std::fs::rename(e.path(), &to) {
-                Ok(()) => moved += 1,
-                Err(err) => said.push(format!("could not move {} to {}: {err}", e.path().display(), to.display())),
-            }
-        }
-    }
-    if moved > 0 {
-        said.push(format!("{moved} files in {} have their new names (rcp is ovcp now)", data.display()));
-    }
-    said
-}
-
-impl DiskStore {
-    /// Open DATA (made if missing) and read the saved state.
-    pub fn open(data: &Path) -> std::io::Result<(DiskStore, Loaded<State>)> {
-        let sessions = data.join("sessions");
-        std::fs::create_dir_all(&sessions)?;
-        for m in move_rcp_files(data) {
-            eprintln!("{m}");
-        }
-        let path = data.join(STATE_FILE);
-        let loaded = ovdj_store::load::<State>(&path);
-        let warnings: Arc<Mutex<Vec<String>>> = Arc::default();
-        let w = warnings.clone();
-        let saver = Saver::new(path, move |e| {
-            eprintln!("{e}");
-            w.lock().unwrap_or_else(|p| p.into_inner()).push(e);
-        });
-        let w = warnings.clone();
-        let plays = LogFile::open(data, move |e| w.lock().unwrap_or_else(|p| p.into_inner()).push(e));
-        Ok((DiskStore { data: data.to_path_buf(), sessions, saver, plays, warnings }, loaded))
-    }
-
-    fn path(&self, name: &str) -> PathBuf {
-        self.sessions.join(format!("{}{SESSION_EXT}", slug(name)))
-    }
-}
-
-fn secs() -> u64 {
-    std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).map(|d| d.as_secs()).unwrap_or(0)
-}
-
-impl Store for DiskStore {
-    fn put_state(&mut self, json: String) {
-        self.saver.save(json);
-    }
-
-    fn flush(&mut self) {
-        self.saver.flush();
-        self.plays.flush();
-    }
-
-    fn play_log(&self) -> LogFile {
-        self.plays.clone()
-    }
-
-    fn list(&mut self) -> Vec<SessionFile> {
-        let mut out: Vec<SessionFile> = std::fs::read_dir(&self.sessions)
-            .into_iter()
-            .flatten()
-            .flatten()
-            .filter(|e| e.file_name().to_string_lossy().ends_with(SESSION_EXT))
-            .filter_map(|e| {
-                let text = std::fs::read_to_string(e.path()).ok()?;
-                serde_json::from_str(&text).map_err(|err| eprintln!("skipping {}: {err}", e.path().display())).ok()
-            })
-            .collect();
-        out.sort_by(|a, b| b.saved.cmp(&a.saved).then_with(|| a.name.cmp(&b.name)));
-        out
-    }
-
-    fn exists(&mut self, name: &str) -> bool {
-        let p = self.path(name);
-        p.exists() || ovdj_store::backup_of(&p).exists()
-    }
-
-    fn read(&mut self, name: &str) -> Loaded<SessionFile> {
-        ovdj_store::load(&self.path(name))
-    }
-
-    fn write(&mut self, mut file: SessionFile) -> Result<(), String> {
-        file.saved = secs();
-        let path = self.path(&file.name);
-        let json = serde_json::to_string_pretty(&file).map_err(|e| e.to_string())?;
-        ovdj_store::write_atomic(&path, json.as_bytes(), true).map_err(|e| format!("cannot save {}: {e}", path.display()))
-    }
-
-    fn delete(&mut self, name: &str) -> Result<bool, String> {
-        let p = self.path(name);
-        let mut found = false;
-        for f in [ovdj_store::backup_of(&p), p] {
-            match std::fs::remove_file(&f) {
-                Ok(()) => found = true,
-                Err(e) if e.kind() == std::io::ErrorKind::NotFound => {}
-                Err(e) => return Err(format!("cannot delete {}: {e}", f.display())),
-            }
-        }
-        Ok(found)
-    }
-
-    fn take_warning(&mut self) -> Option<String> {
-        self.warnings.lock().unwrap_or_else(|p| p.into_inner()).pop()
-    }
-
-    fn screens(&mut self) -> Result<Option<String>, String> {
-        match ovdj_store::load::<serde_json::Value>(&self.data.join(SCREENS_FILE)) {
-            Loaded::Missing => Ok(None),
-            Loaded::Ok(v) | Loaded::Recovered(v, _) => Ok(Some(v.to_string())),
-            Loaded::Broken(why) => Err(why),
-        }
-    }
-
-    fn put_screens(&mut self, json: String) -> Result<(), String> {
-        let path = self.data.join(SCREENS_FILE);
-        ovdj_store::write_private(&path, json.as_bytes()).map_err(|e| format!("cannot save {}: {e}", path.display()))
-    }
-
-    fn tracks(&mut self) -> Result<Option<String>, String> {
-        match ovdj_store::load::<serde_json::Value>(&self.data.join(TRACKS_FILE)) {
-            Loaded::Missing => Ok(None),
-            Loaded::Ok(v) | Loaded::Recovered(v, _) => Ok(Some(v.to_string())),
-            Loaded::Broken(why) => Err(why),
-        }
-    }
-
-    fn put_tracks(&mut self, json: String) -> Result<(), String> {
-        let path = self.data.join(TRACKS_FILE);
-        ovdj_store::write_atomic(&path, json.as_bytes(), true).map_err(|e| format!("cannot save {}: {e}", path.display()))
-    }
-
-    fn venues(&mut self) -> Result<Option<String>, String> {
-        match ovdj_store::load::<serde_json::Value>(&self.data.join(VENUES_FILE)) {
-            Loaded::Missing => Ok(None),
-            Loaded::Ok(v) | Loaded::Recovered(v, _) => Ok(Some(v.to_string())),
-            Loaded::Broken(why) => Err(why),
-        }
-    }
-
-    fn put_venues(&mut self, json: String) -> Result<(), String> {
-        let path = self.data.join(VENUES_FILE);
-        ovdj_store::write_atomic(&path, json.as_bytes(), true).map_err(|e| format!("cannot save {}: {e}", path.display()))
-    }
-
-    fn matches(&mut self) -> Result<Option<String>, String> {
-        match ovdj_store::load::<serde_json::Value>(&self.data.join(MATCHES_FILE)) {
-            Loaded::Missing => Ok(None),
-            Loaded::Ok(v) | Loaded::Recovered(v, _) => Ok(Some(v.to_string())),
-            Loaded::Broken(why) => Err(why),
-        }
-    }
-
-    fn put_matches(&mut self, json: String) -> Result<(), String> {
-        let path = self.data.join(MATCHES_FILE);
-        ovdj_store::write_atomic(&path, json.as_bytes(), true).map_err(|e| format!("cannot save {}: {e}", path.display()))
-    }
 }
 
 /// A store in memory, shared by its clones (so a test can restart the hub on the same "disk").
@@ -1007,7 +791,16 @@ mod tests {
         c.apply(&load(60, "goals/a", Some(24_000)), 0).unwrap();
         c.apply(&load(60, "goals/b", None), 0).unwrap();
         c.apply(
-            &Command::Play { addr: at(20), clip: Some("pause/p".into()), seek: Some(5_000), mix: None, preview: false, once: false, shape: None },
+            &Command::Play {
+                addr: at(20),
+                clip: Some("pause/p".into()),
+                seek: Some(5_000),
+                mix: None,
+                preview: false,
+                once: false,
+                shape: None,
+                transition: None,
+            },
             0,
         )
         .unwrap();
@@ -1175,64 +968,6 @@ mod tests {
         assert_eq!(check_name(" Final "), Some("Final".into()));
         assert_eq!(check_name("--"), None);
         assert_eq!(check_name(&"x".repeat(61)), None);
-    }
-
-    /// Requirements: RP-35, RP-36.
-    #[test]
-    fn the_disk_store_keeps_sessions_and_a_damaged_one_comes_from_its_backup() {
-        let n = std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).unwrap().as_nanos();
-        let d = std::env::temp_dir().join(format!("ovdj-state-{}-{n}", std::process::id()));
-        let (mut s, loaded) = DiskStore::open(&d).unwrap();
-        assert!(matches!(loaded, Loaded::Missing));
-        let file = |score| SessionFile {
-            version: VERSION,
-            name: "Final 3".into(),
-            saved: 0,
-            show: Show { lanes: BTreeMap::new(), match_: SavedMatch { score, ..Default::default() }, ..Default::default() },
-            teams: None,
-        };
-        s.write(file((1, 0))).unwrap();
-        s.write(file((2, 0))).unwrap();
-        assert!(s.exists("final 3"));
-        assert_eq!(s.list().len(), 1);
-        std::fs::write(d.join("sessions/final-3.ovcp.json"), "{").unwrap();
-        match s.read("Final 3") {
-            Loaded::Recovered(f, why) => {
-                assert_eq!(f.show.match_.score, (1, 0));
-                assert!(why.contains("damaged"), "{why}");
-            }
-            other => panic!("{other:?}"),
-        }
-        assert!(s.delete("Final 3").unwrap());
-        assert!(!s.delete("Final 3").unwrap());
-        assert!(!s.exists("Final 3"));
-        std::fs::remove_dir_all(d).unwrap();
-    }
-
-    /// Requirements: RP-154.
-    #[test]
-    fn the_files_from_before_ovcp_are_taken_over_once() {
-        let n = std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).unwrap().as_nanos();
-        let d = std::env::temp_dir().join(format!("ovdj-names-{}-{n}", std::process::id()));
-        std::fs::create_dir_all(d.join("sessions")).unwrap();
-        let old = ["rcp-state.json", "rcp-state.json.bak", "rcp-play-log.txt", "rcp-play-log.head", "rcp-screens.json", "rcp-venues.json"];
-        let sessions = ["sessions/my.rcp.json", "sessions/my.rcp.json.bak", "sessions/a.rcp.json.rcp.json"];
-        for f in old.iter().chain(&sessions) {
-            std::fs::write(d.join(f), *f).unwrap();
-        }
-        std::fs::write(d.join("media-index.json"), "other").unwrap();
-        assert_eq!(move_rcp_files(&d).len(), 1);
-        for f in old {
-            assert_eq!(std::fs::read_to_string(d.join(f.replacen("rcp-", "ovcp-", 1))).unwrap(), f);
-        }
-        for f in ["sessions/my.ovcp.json", "sessions/my.ovcp.json.bak", "sessions/a.rcp.json.ovcp.json", "media-index.json"] {
-            assert!(d.join(f).exists(), "{f}");
-        }
-        // once: never over the new ones
-        std::fs::write(d.join("rcp-state.json"), "older").unwrap();
-        assert!(move_rcp_files(&d).is_empty());
-        assert_eq!(std::fs::read_to_string(d.join("ovcp-state.json")).unwrap(), "rcp-state.json");
-        std::fs::remove_dir_all(d).unwrap();
     }
 
     /// Requirements: RP-103.

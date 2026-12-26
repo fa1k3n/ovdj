@@ -13,7 +13,7 @@ use std::time::{Duration, Instant};
 use opusic_c::{Application, Bitrate, Channels, Encoder, SampleRate};
 use rodio::Source;
 
-use crate::speakers::{Play, Stream};
+use crate::sound::{Play, Stream};
 
 /// Opus' own rate.
 pub const RATE: u32 = 48_000;

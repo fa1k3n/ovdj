@@ -10,17 +10,13 @@
 //! A connection that sends nothing for [`IDLE`] (15 s) is closed, so a half-open socket (a phone gone off the
 //! Wi-Fi) does not linger; screens send `PING` every few seconds. Accepted sockets also have TCP keepalive on.
 //! No connection takes more than its share (#358 to #360): there is a most to how many there are, how long a line is, and how much waits
-//! for one that does not read. One that goes over is closed; the others and the music go on.
-//!
-//! A command that waits on another site (`MATCH GAMES`) runs beside the connection's later commands, with a
-//! time limit, so it never holds them up; its reply comes when it is done (use `REQ` to match replies).
+//! for one that does not read ([`crate::handle`]). One that goes over is closed; the others and the music go on.
 
 use std::collections::HashMap;
 use std::net::{IpAddr, SocketAddr};
 use std::path::PathBuf;
 use std::pin::Pin;
 use std::sync::Arc;
-use std::sync::atomic::{AtomicUsize, Ordering};
 use std::task::{Context, Poll};
 use std::time::{Duration, Instant};
 
@@ -32,16 +28,12 @@ use axum::response::{IntoResponse, Response};
 use axum::routing::get;
 use tokio::io::{AsyncBufRead, AsyncBufReadExt, AsyncRead, AsyncReadExt, AsyncWrite, AsyncWriteExt, BufReader, ReadBuf};
 use tokio::net::TcpListener;
-use tokio::sync::{Mutex, Notify, mpsc};
 
-use crate::config::OpenNetwork;
-use crate::core::Audio;
-use crate::hub::{Done, Hub, Id, Job, JobOp, Out};
+use crate::handle::{Rx, Shared, Waiting};
+use crate::hub::Id;
 
 /// How long a connection may stay silent (not a line, not a frame) before it is closed.
 pub const IDLE: Duration = Duration::from_secs(15);
-/// The longest a lookup on another site may hold a command (`MATCH GAMES`).
-pub const LOOKUP: Duration = Duration::from_secs(8);
 
 /// The most connections at once, on both ports together: as many from the server's own machine, and as many from all others. Below the
 /// 1024 open files a system gives a service, so that there are always some left for the songs.
@@ -54,52 +46,6 @@ const LINE: usize = 16 << 20;
 const MESSAGE: usize = 4 << 20;
 /// The longest from one that is not let in yet.
 const LINE_BEFORE: usize = 64 << 10;
-/// With this much waiting for a connection, its next command waits too...
-const FULL: usize = 1 << 20;
-/// ...and with this much, of events too, it is closed: it does not read.
-const BEHIND: usize = 6 << 20;
-
-/// What waits for a connection to read it.
-#[derive(Default)]
-struct Waiting {
-    bytes: AtomicUsize,
-    /// Some of it has gone.
-    went: Notify,
-    /// Too much: close it.
-    over: Notify,
-}
-
-impl Waiting {
-    /// As much as this takes: the text, and about what it is kept in.
-    fn size(text: &str) -> usize {
-        text.len() + 64
-    }
-
-    fn sent(&self, bytes: usize) {
-        self.bytes.fetch_sub(bytes, Ordering::Relaxed);
-        self.went.notify_one();
-    }
-
-    /// Until there is room for one more reply; false when nothing is read for as long as `idle`.
-    async fn room(&self, idle: Duration) -> bool {
-        while self.bytes.load(Ordering::Relaxed) > FULL {
-            if tokio::time::timeout(idle, self.went.notified()).await.is_err() {
-                return false;
-            }
-        }
-        true
-    }
-}
-
-/// A connection's lines for one turn, each with its end; `None` closes it.
-type Rx = mpsc::UnboundedReceiver<Option<String>>;
-
-/// The way to a connection.
-struct Tx {
-    to: mpsc::UnboundedSender<Option<String>>,
-    waiting: Arc<Waiting>,
-}
-
 /// How many are connected now, from where.
 #[derive(Default)]
 struct Guests(std::sync::Mutex<HashMap<IpAddr, usize>>);
@@ -240,26 +186,10 @@ async fn read_line(rd: &mut (impl AsyncBufRead + Unpin), line: &mut Vec<u8>, mos
     }
 }
 
-/// Where the audio instructions go: the sound edge, or a print.
-pub type AudioOut = Arc<dyn Fn(&Audio) + Send + Sync>;
-
-/// Where the hub's Spotify jobs go: the Spotify edge, which answers through [`Hub::spotify_done`].
-pub type JobOut = Arc<dyn Fn(Job) + Send + Sync>;
-
-/// Where what went wrong is told ([`crate::notice`]).
-pub type NoticeOut = Arc<dyn Fn(ovdj_names::Message) + Send + Sync>;
-
-/// The hub and the connections, shared by every edge.
+/// The network's edge: the way to the hub, and what only a port has to know.
 #[derive(Clone)]
-pub struct Shared {
-    hub: Arc<Mutex<Hub>>,
-    senders: Arc<std::sync::Mutex<HashMap<Id, Tx>>>,
-    audio: AudioOut,
-    jobs: Arc<std::sync::OnceLock<JobOut>>,
-    waves: Arc<std::sync::OnceLock<JobOut>>,
-    network: Arc<std::sync::OnceLock<JobOut>>,
-    notices: Arc<std::sync::OnceLock<NoticeOut>>,
-    t0: Instant,
+pub struct Net {
+    pub(crate) to: Shared,
     /// Web pages allowed to open the WebSocket besides the server's own and its machine's.
     origins: Arc<Vec<String>>,
     /// The names this machine goes by (its host name, and with `.local`), for its own pages.
@@ -278,17 +208,10 @@ pub struct Shared {
     idle: Duration,
 }
 
-impl Shared {
-    pub fn new(hub: Hub, audio: AudioOut) -> Shared {
-        Shared {
-            hub: Arc::new(Mutex::new(hub)),
-            senders: Arc::default(),
-            audio,
-            jobs: Arc::default(),
-            waves: Arc::default(),
-            network: Arc::default(),
-            notices: Arc::default(),
-            t0: Instant::now(),
+impl Net {
+    pub fn new(to: Shared) -> Net {
+        Net {
+            to,
             origins: Arc::default(),
             names: Arc::new(host_names()),
             #[cfg(feature = "sound")]
@@ -302,14 +225,14 @@ impl Shared {
     }
 
     /// Close connections silent for `idle` instead of [`IDLE`] (the tests).
-    pub fn with_idle(mut self, idle: Duration) -> Shared {
+    pub fn with_idle(mut self, idle: Duration) -> Net {
         self.idle = idle;
         self
     }
 
     /// With `/sound` on the WebSocket's port: to `desks` (#90), and from them to `mic` (#158).
     #[cfg(feature = "sound")]
-    pub fn with_desks(mut self, desks: Arc<crate::desks::Desks>, mic: Arc<crate::mic::Mic>) -> Shared {
+    pub fn with_desks(mut self, desks: Arc<crate::desks::Desks>, mic: Arc<crate::mic::Mic>) -> Net {
         self.desks = Some(desks);
         self.mic = mic;
         self
@@ -317,119 +240,21 @@ impl Shared {
 
     /// Which peers count as the server's own machine (loopback; a test can pretend another loopback address is
     /// another computer).
-    pub fn with_trusted(mut self, trusted: fn(IpAddr) -> bool) -> Shared {
+    pub fn with_trusted(mut self, trusted: fn(IpAddr) -> bool) -> Net {
         self.trusted = trusted;
         self
     }
 
     /// Let the screens on this network in without pairing.
-    pub fn with_open_network(mut self, open: Option<OpenNetwork>) -> Shared {
+    pub fn with_open_network(mut self, open: Option<OpenNetwork>) -> Net {
         self.open = open;
         self
     }
 
     /// Let browser pages from these origins (`http://host:port`) open the WebSocket too.
-    pub fn with_origins(mut self, origins: Vec<String>) -> Shared {
+    pub fn with_origins(mut self, origins: Vec<String>) -> Net {
         self.origins = Arc::new(origins.iter().map(|o| o.trim_end_matches('/').to_ascii_lowercase()).collect());
         self
-    }
-
-    /// Where the Spotify jobs go, once (the Spotify edge). Without it the hub makes none: Spotify is `off`.
-    pub fn set_jobs(&self, f: JobOut) {
-        let _ = self.jobs.set(f);
-    }
-
-    /// Where the jobs on the files go, once ([`crate::wave`]). Without it `WAVEFORM` and `THUMBNAIL` answer 501.
-    pub fn set_waves(&self, f: JobOut) {
-        let _ = self.waves.set(f);
-    }
-
-    /// Where a kit's `NETWORK` goes, once ([`crate::kit`]).
-    pub fn set_network(&self, f: JobOut) {
-        let _ = self.network.set(f);
-    }
-
-    /// Who is told when something goes wrong, once. Without it nobody is.
-    pub fn set_notices(&self, f: NoticeOut) {
-        let _ = self.notices.set(f);
-    }
-
-    /// The hub's clock, in ms.
-    pub fn now(&self) -> u64 {
-        self.t0.elapsed().as_millis() as u64
-    }
-
-    /// Run something on the hub and send what comes out. The hub stays locked until it is sent, so the audio
-    /// instructions and every screen's lines go out in the order the hub made them.
-    pub async fn act(&self, f: impl FnOnce(&mut Hub, u64) -> Out) {
-        let mut hub = self.hub.lock().await;
-        let mut out = f(&mut hub, self.now());
-        let own: Vec<Job> =
-            out.jobs.extract_if(.., |j| matches!(j.op, JobOp::Waveform(..) | JobOp::Thumbnail(_) | JobOp::Network(_) | JobOp::PlayLog(..))).collect();
-        for j in own {
-            if let JobOp::PlayLog(op, log) = &j.op {
-                let (s, op, log) = (self.clone(), op.clone(), log.clone());
-                tokio::spawn(async move {
-                    let done = tokio::task::spawn_blocking(move || crate::playlog::done(&op, &log)).await.unwrap_or(Done::Refused(500));
-                    // Sent as every answer is, and without a job of its own.
-                    s.answer(j, done).await;
-                });
-                continue;
-            }
-            let to = if matches!(j.op, JobOp::Network(_)) { &self.network } else { &self.waves };
-            match to.get() {
-                Some(f) => f(j),
-                None => {
-                    let more = hub.spotify_done(j, Done::Refused(501), self.now());
-                    out.lines.extend(more.lines);
-                    out.audio.extend(more.audio);
-                }
-            }
-        }
-        for a in &hub.for_the_edge(std::mem::take(&mut out.audio)) {
-            (self.audio)(a);
-        }
-        for j in out.jobs {
-            match self.jobs.get() {
-                Some(f) => f(j),
-                None => eprintln!("spotify: no Spotify edge for {:?}", j.op),
-            }
-        }
-        if let Some(f) = self.notices.get() {
-            out.notices.drain(..).for_each(|n| f(n));
-        }
-        let mut senders = self.senders.lock().unwrap_or_else(|p| p.into_inner());
-        let mut each: Vec<(Id, String)> = Vec::new();
-        for (id, line) in out.lines {
-            let at = each.iter().position(|(i, _)| *i == id).unwrap_or_else(|| {
-                each.push((id, String::new()));
-                each.len() - 1
-            });
-            each[at].1.push_str(&line);
-            each[at].1.push_str("\r\n");
-        }
-        for (id, mut text) in each {
-            text.shrink_to_fit();
-            if let Some(tx) = senders.get(&id) {
-                if tx.waiting.bytes.fetch_add(Waiting::size(&text), Ordering::Relaxed) > BEHIND {
-                    eprintln!("#{id} does not read what is sent to it: closed");
-                    tx.waiting.over.notify_one();
-                    senders.remove(&id);
-                    continue;
-                }
-                let _ = tx.to.send(Some(text));
-            }
-        }
-        for id in out.close {
-            if let Some(tx) = senders.get(&id) {
-                let _ = tx.to.send(None);
-            }
-        }
-    }
-
-    /// What [`crate::playlog::done`] found. A future of a named type, as [`Shared::act`] would be one within itself.
-    fn answer(&self, job: Job, done: Done) -> std::pin::Pin<Box<dyn Future<Output = ()> + Send + '_>> {
-        Box::pin(self.act(|hub, now| hub.spotify_done(job, done, now)))
     }
 
     /// Is this one let in without pairing: on the server's own machine, or on a kit's own network?
@@ -456,72 +281,64 @@ impl Shared {
     /// Is this a paired screen's token (#318)?
     #[cfg(feature = "mcp")]
     pub(crate) async fn paired(&self, token: &str) -> bool {
-        self.hub.lock().await.pairing.screen(token).is_some()
+        self.to.lock().await.paired(token).is_some()
     }
 
     async fn connect(&self, peer: SocketAddr) -> (Id, Rx, Arc<Waiting>) {
-        let (to, rx) = mpsc::unbounded_channel();
-        let waiting = Arc::<Waiting>::default();
-        let ip = peer.ip();
-        let id = {
-            let mut hub = self.hub.lock().await;
-            if self.no_pairing(ip) && !(self.trusted)(ip) { hub.connect_guest() } else { hub.connect_from(self.no_pairing(ip)) }
-        };
-        self.senders.lock().unwrap_or_else(|p| p.into_inner()).insert(id, Tx { to, waiting: waiting.clone() });
-        (id, rx, waiting)
-    }
-
-    async fn disconnect(&self, id: Id) {
-        self.hub.lock().await.disconnect(id);
-        self.senders.lock().unwrap_or_else(|p| p.into_inner()).remove(&id);
+        let (own, open) = ((self.trusted)(peer.ip()), self.no_pairing(peer.ip()));
+        self.to.connect(|hub| if open && !own { hub.connect_guest() } else { hub.connect_from(open) }).await
     }
 
     /// The longest line this one may send now.
     async fn longest(&self, id: Id) -> usize {
-        if self.hub.lock().await.let_in(id) { LINE } else { LINE_BEFORE }
+        if self.to.lock().await.let_in(id) { LINE } else { LINE_BEFORE }
     }
 
     /// Say that a line is too long, and close the connection when that is sent.
     async fn too_long(&self, id: Id, line: &[u8]) {
         let start = String::from_utf8_lossy(&line[..line.len().min(60)]).into_owned();
         eprintln!("#{id} sent a line that is too long: closed");
-        self.act(|hub, now| {
-            let mut out = hub.garbled(id, &start, now);
-            out.close.push(id);
-            out
-        })
-        .await;
+        self.to
+            .act(|hub, now| {
+                let mut out = hub.garbled(id, &start, now);
+                out.close.push(id);
+                out
+            })
+            .await;
+    }
+}
+
+/// A network whose screens need no pairing, because whoever is on it has given its password: the server's own address
+/// there and how many bits of it the network has. It counts only while the server has that address, so a venue's
+/// network with the same numbers is not taken for it.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct OpenNetwork {
+    own: std::net::Ipv4Addr,
+    bits: u32,
+}
+
+impl OpenNetwork {
+    /// `10.42.0.1/24`; at least 16 bits, and no whole internet by a slip.
+    pub fn parse(s: &str) -> Option<OpenNetwork> {
+        let (own, bits) = s.split_once('/')?;
+        Some(OpenNetwork { own: own.parse().ok()?, bits: bits.parse().ok().filter(|b| (16..=30).contains(b))? })
     }
 
-    /// Lines from a screen, one at a time; empty lines are skipped.
-    async fn lines(&self, id: Id, text: &str) {
-        for l in text.split('\n').map(|l| l.trim_end_matches('\r')).filter(|l| !l.trim().is_empty()) {
-            // `MATCH GAMES` reads the site first (unless the list is fresh; only for a screen that may ask), outside
-            // the hub and beside this connection's later commands, so a slow site holds up nothing else.
-            #[cfg(feature = "ovr")]
-            if crate::ovr_fetch::looks_up(l) && self.hub.lock().await.allowed(id, l) {
-                let (s, l) = (self.clone(), l.to_string());
-                tokio::spawn(async move {
-                    if tokio::time::timeout(LOOKUP, crate::ovr_fetch::before_line(&s, &l)).await.is_err() {
-                        eprintln!("#{id}: the lookup took over {} s", LOOKUP.as_secs());
-                    }
-                    s.act(|hub, now| hub.line(id, &l, now)).await;
-                });
-                continue;
-            }
-            self.act(|hub, now| hub.line(id, l, now)).await;
-        }
+    pub fn has(self, peer: std::net::IpAddr) -> bool {
+        let std::net::IpAddr::V4(peer) = peer.to_canonical() else { return false };
+        let mask = u32::MAX << (32 - self.bits);
+        peer.to_bits() & mask == self.own.to_bits() & mask && std::net::UdpSocket::bind((self.own, 0)).is_ok()
     }
 }
 
 /// Serve OVCP on both listeners until the process ends: TCP, WebSocket, and the clock (every 50 ms). With `web`,
 /// the WebSocket port serves that folder's files on every path but `/ovcp`.
-pub async fn serve(s: Shared, tcp: TcpListener, ws: TcpListener, web: Option<PathBuf>) -> std::io::Result<()> {
+pub async fn serve(s: Net, tcp: TcpListener, ws: TcpListener, web: Option<PathBuf>) -> std::io::Result<()> {
     serve_with(s, tcp, ws, web, Router::new()).await
 }
 
 /// As [`serve`], with more routes on the WebSocket's port (Spotify's player page).
-pub async fn serve_with(s: Shared, tcp: TcpListener, ws: TcpListener, web: Option<PathBuf>, more: Router) -> std::io::Result<()> {
+pub async fn serve_with(s: Net, tcp: TcpListener, ws: TcpListener, web: Option<PathBuf>, more: Router) -> std::io::Result<()> {
     // Screens from other computers can connect: the operator needs the PIN, so it goes to the log as it changes.
     let remote = [&tcp, &ws].iter().any(|l| l.local_addr().is_ok_and(|a| !a.ip().is_loopback()));
     {
@@ -531,9 +348,9 @@ pub async fn serve_with(s: Shared, tcp: TcpListener, ws: TcpListener, web: Optio
             let mut shown = None;
             loop {
                 every.tick().await;
-                s.act(|hub, now| {
+                s.to.act(|hub, now| {
                     if remote {
-                        let (pin, left) = hub.pairing.pin(now);
+                        let (pin, left) = hub.pin(now);
                         if pin != shown {
                             match &pin {
                                 Some(p) => eprintln!("pairing PIN for a new screen: {p} (for {} min)", left.div_ceil(60_000)),
@@ -552,7 +369,7 @@ pub async fn serve_with(s: Shared, tcp: TcpListener, ws: TcpListener, web: Optio
     #[cfg(feature = "sound")]
     if s.desks.is_some() {
         if let Ok(a) = ws.local_addr() {
-            s.hub.lock().await.sound_port = Some(a.port());
+            s.to.lock().await.sound_port = Some(a.port());
         }
         app = app.route("/sound", get(sound::upgrade));
     }
@@ -591,7 +408,7 @@ pub async fn serve_with(s: Shared, tcp: TcpListener, ws: TcpListener, web: Optio
                 _ = listen(&s, id, rd, &waiting) => {}
                 _ = waiting.over.notified() => {}
             }
-            s.disconnect(id).await;
+            s.to.disconnect(id).await;
             writer.abort();
             eprintln!("#{id} disconnected");
         });
@@ -599,7 +416,7 @@ pub async fn serve_with(s: Shared, tcp: TcpListener, ws: TcpListener, web: Optio
 }
 
 /// A TCP connection's lines, until it ends, is silent, or sends one that is too long.
-async fn listen(s: &Shared, id: Id, rd: impl AsyncRead + Unpin, waiting: &Waiting) {
+async fn listen(s: &Net, id: Id, rd: impl AsyncRead + Unpin, waiting: &Waiting) {
     let (mut rd, mut line, mut most) = (BufReader::new(rd), Vec::new(), LINE_BEFORE);
     loop {
         if !waiting.room(s.idle).await {
@@ -609,10 +426,10 @@ async fn listen(s: &Shared, id: Id, rd: impl AsyncRead + Unpin, waiting: &Waitin
         match tokio::time::timeout(s.idle, read_line(&mut rd, &mut line, most)).await {
             Ok(Ok(Read::Line)) => {
                 match std::str::from_utf8(&line) {
-                    Ok(l) => s.lines(id, l).await,
+                    Ok(l) => s.to.lines(id, l).await,
                     Err(_) => {
                         let l = String::from_utf8_lossy(&line);
-                        s.act(|hub, now| hub.garbled(id, l.trim_end_matches('\r'), now)).await;
+                        s.to.act(|hub, now| hub.garbled(id, l.trim_end_matches('\r'), now)).await;
                     }
                 }
                 (line, most) = (Vec::new(), LINE_BEFORE);
@@ -639,7 +456,7 @@ async fn listen(s: &Shared, id: Id, rd: impl AsyncRead + Unpin, waiting: &Waitin
     }
 }
 
-async fn upgrade(ws: WebSocketUpgrade, ConnectInfo(peer): ConnectInfo<SocketAddr>, headers: HeaderMap, State(s): State<Shared>) -> Response {
+async fn upgrade(ws: WebSocketUpgrade, ConnectInfo(peer): ConnectInfo<SocketAddr>, headers: HeaderMap, State(s): State<Net>) -> Response {
     let field = |h| headers.get(h).and_then(|v| v.to_str().ok());
     if !origin_ok(field(header::ORIGIN), field(header::HOST), &s.origins, &s.names) {
         eprintln!("{peer}: WebSocket refused for the web page {:?} (not this server's; see ovcp.origins)", field(header::ORIGIN).unwrap_or(""));
@@ -650,7 +467,7 @@ async fn upgrade(ws: WebSocketUpgrade, ConnectInfo(peer): ConnectInfo<SocketAddr
 }
 
 /// `/rcp`, the path before the protocol's new name (#307): screens and scripts made for it work as before.
-async fn upgrade_old(ws: WebSocketUpgrade, peer: ConnectInfo<SocketAddr>, headers: HeaderMap, s: State<Shared>) -> Response {
+async fn upgrade_old(ws: WebSocketUpgrade, peer: ConnectInfo<SocketAddr>, headers: HeaderMap, s: State<Net>) -> Response {
     eprintln!("{}: uses the old path /rcp; it is /ovcp now", peer.0);
     upgrade(ws, peer, headers, s).await
 }
@@ -709,7 +526,7 @@ fn hostname(authority: &str) -> &str {
 }
 
 /// One screen over WebSocket: what the hub has for it goes out as one text message per turn.
-async fn websocket(s: Shared, sock: WebSocket, peer: SocketAddr) {
+async fn websocket(s: Net, sock: WebSocket, peer: SocketAddr) {
     let (id, rx, waiting) = s.connect(peer).await;
     eprintln!("#{id} {peer} connected (WebSocket)");
     tokio::select! {
@@ -717,11 +534,11 @@ async fn websocket(s: Shared, sock: WebSocket, peer: SocketAddr) {
         // also while it waits for the screen to take a message
         _ = waiting.over.notified() => {}
     }
-    s.disconnect(id).await;
+    s.to.disconnect(id).await;
     eprintln!("#{id} disconnected");
 }
 
-async fn talk(s: &Shared, id: Id, mut sock: WebSocket, mut rx: Rx, waiting: &Waiting) {
+async fn talk(s: &Net, id: Id, mut sock: WebSocket, mut rx: Rx, waiting: &Waiting) {
     let mut heard = tokio::time::Instant::now();
     loop {
         tokio::select! {
@@ -729,7 +546,7 @@ async fn talk(s: &Shared, id: Id, mut sock: WebSocket, mut rx: Rx, waiting: &Wai
                 heard = tokio::time::Instant::now();
                 match m {
                     Some(Ok(Message::Text(t))) if t.len() > LINE_BEFORE && t.len() > s.longest(id).await => s.too_long(id, t.as_bytes()).await,
-                    Some(Ok(Message::Text(t))) => s.lines(id, t.as_str()).await,
+                    Some(Ok(Message::Text(t))) => s.to.lines(id, t.as_str()).await,
                     Some(Ok(Message::Close(_))) | Some(Err(_)) | None => break,
                     Some(Ok(_)) => {} // ping, pong and binary: nothing for OVCP, but the screen is there
                 }
@@ -768,6 +585,7 @@ mod sound {
     use super::*;
     use ovdj_link::{kind, message, parse};
     use serde_json::{Value, json};
+    use tokio::sync::mpsc;
 
     /// The most packets under way. More would only wait in the network's queues, and be late: they are left out instead.
     const UNDER_WAY: u32 = 15;
@@ -776,7 +594,7 @@ mod sound {
     /// Talking without a sound for this long, and it is over: the music must not stay low for a desk that has crashed.
     const MUTE: Duration = Duration::from_millis(300);
 
-    pub async fn upgrade(ws: WebSocketUpgrade, ConnectInfo(peer): ConnectInfo<SocketAddr>, headers: HeaderMap, State(s): State<Shared>) -> Response {
+    pub async fn upgrade(ws: WebSocketUpgrade, ConnectInfo(peer): ConnectInfo<SocketAddr>, headers: HeaderMap, State(s): State<Net>) -> Response {
         let field = |h| headers.get(h).and_then(|v| v.to_str().ok());
         if !origin_ok(field(header::ORIGIN), field(header::HOST), &s.origins, &s.names) {
             return (StatusCode::FORBIDDEN, format!("This page may not listen to {}.\n", ovdj_names::PRODUCT)).into_response();
@@ -785,11 +603,11 @@ mod sound {
     }
 
     /// May this one listen (still)?
-    async fn may(s: &Shared, peer: SocketAddr, token: &str) -> bool {
-        s.no_pairing(peer.ip()) || s.hub.lock().await.pairing.screen(token).is_some_and(|x| !x.readonly)
+    async fn may(s: &Net, peer: SocketAddr, token: &str) -> bool {
+        s.no_pairing(peer.ip()) || s.to.lock().await.paired(token).is_some_and(|(_, readonly)| !readonly)
     }
 
-    async fn desk(s: Shared, mut sock: WebSocket, peer: SocketAddr) {
+    async fn desk(s: Net, mut sock: WebSocket, peer: SocketAddr) {
         let Some(desks) = s.desks.clone() else { return };
         let first = tokio::time::timeout(GONE, sock.recv()).await;
         let Ok(Some(Ok(Message::Text(t)))) = &first else { return };
@@ -804,7 +622,7 @@ mod sound {
             return;
         }
         if first["voice"] == true {
-            let paired = s.hub.lock().await.pairing.screen(&token).map(|x| x.name.clone());
+            let paired = s.to.lock().await.paired(&token).map(|(name, _)| name.to_string());
             let who = paired.or(first["name"].as_str().map(String::from)).unwrap_or_else(|| "A desk".into());
             return voice(s, sock, peer, &token, &who).await;
         }
@@ -856,7 +674,7 @@ mod sound {
     /// music is down, and what it sends from then on ([`kind::VOICE`]) is heard. Or `{"talk":false,"by":"…"}`: someone else talks.
     /// Every packet is answered with how long until it is heard ([`kind::HEARD`]). `{"talk":false}` ends it, and so does a desk
     /// that is gone, forgotten, or silent for 300 ms (then it is told `{"talk":false}`): the music comes back.
-    pub async fn voice(s: Shared, mut sock: WebSocket, peer: SocketAddr, token: &str, who: &str) {
+    pub async fn voice(s: Net, mut sock: WebSocket, peer: SocketAddr, token: &str, who: &str) {
         s.mic.want();
         let Ok(mut dec) = opusic_c::Decoder::new(opusic_c::Channels::Mono, opusic_c::SampleRate::Hz48000) else { return };
         let mut pcm = [0f32; 5760];
@@ -876,7 +694,7 @@ mod sound {
                                     let duck = v["duck"].as_f64().unwrap_or(0.2).clamp(0.0, 1.0);
                                     let channel = v["channel"].as_u64().and_then(|c| u32::try_from(c).ok()).filter(|c| *c > 0);
                                     let mut r = Ok(());
-                                    s.act(|hub, now| {
+                                    s.to.act(|hub, now| {
                                         let (out, x) = hub.talk_start(who, channel, duck, now);
                                         r = x;
                                         out
@@ -896,7 +714,7 @@ mod sound {
                                 }
                                 Some(false) if talks => {
                                     talks = false;
-                                    s.act(|hub, now| hub.talk_end(who, now)).await;
+                                    s.to.act(|hub, now| hub.talk_end(who, now)).await;
                                     None
                                 }
                                 _ => None,
@@ -940,7 +758,7 @@ mod sound {
                 if talks && spoke.elapsed() > MUTE {
                     talks = false;
                     eprintln!("{who} ({peer}) went silent: the music comes back");
-                    s.act(|hub, now| hub.talk_end(who, now)).await;
+                    s.to.act(|hub, now| hub.talk_end(who, now)).await;
                 }
                 if sock.send(Message::Text(t.into())).await.is_err() {
                     break;
@@ -948,7 +766,7 @@ mod sound {
             }
         }
         if talks {
-            s.act(|hub, now| hub.talk_end(who, now)).await;
+            s.to.act(|hub, now| hub.talk_end(who, now)).await;
         }
     }
 }

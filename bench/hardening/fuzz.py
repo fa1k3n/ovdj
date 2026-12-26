@@ -209,7 +209,7 @@ def game(seed, length=120):
 
 
 # Filed, and not mended yet: left out of the games, so that they hide nothing else. attacks.py has them.
-KNOWN = [re.compile(r"^LOADBG .* SEEK .*PLAN .*REPLACE")]  # #486: a refused one still changes the start point
+KNOWN = []
 
 
 OUTPUT = None  # with --sound: the output that nobody hears

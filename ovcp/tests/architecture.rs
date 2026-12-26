@@ -11,44 +11,7 @@ use std::path::{Path, PathBuf};
 
 /// Today's breaks: who uses whom, what of it, and the issue that takes it away. Only ever shorter: one that is gone from the
 /// code has to go from here too.
-const KNOWN: &[(&str, &str, &str, u32)] = &[
-    ("desktop/devices", "desktop/deckdevice", "finds the decks with", 465),
-    ("desktop/devices", "desktop/mididevice", "finds the MIDI controllers with", 465),
-    ("desktop/devices", "desktop/shuttledevice", "finds the jog wheels with", 465),
-    ("desktop/devices", "desktop/deckkeys", "has a deck's name of", 465),
-    ("desktop/deckdevice", "desktop/deckkeys", "has the models of", 465),
-    ("desktop/deckdevice", "desktop/deckrender", "makes a key's JPEG with", 465),
-    ("desktop/ovcpclient", "desktop/ovcpart", "keeps the covers in", 464),
-    ("desktop/ovcpgametypes", "desktop/controls", "reads and sets the decks' keys in", 464),
-    ("desktop/ovcpgametypes", "desktop/deckkeys", "has the models of", 464),
-    ("desktop/settings", "desktop/ovcpclient", "checks an address with", 464),
-    ("desktop/settings", "desktop/deckkeys", "has the models of", 464),
-    ("engine/line", "engine/automation", "has the rule for a name of", 460),
-    ("engine/line", "engine/core", "has curves, shapes and anchors of", 460),
-    ("engine/line", "engine/game", "has formats and adapters of", 460),
-    ("engine/line", "engine/gametype", "has limits, colours and icons of", 460),
-    ("engine/line", "engine/playlog", "has the forms of a report of", 460),
-    ("engine/core", "engine/gametype", "has the longest crossfade of", 460),
-    ("engine/venues", "engine/core", "has what is known of a song as", 460),
-    ("engine/state", "engine/gametype", "checks colours and icons with", 460),
-    ("engine/hub", "engine/sound", "has the loudness it heard as", 460),
-    ("engine/media", "engine/core", "has what is known of a song as", 460),
-    ("engine/server", "engine/core", "has the audio instructions of", 460),
-    ("engine/sound", "engine/core", "has the audio instructions of", 460),
-    ("engine/speakers", "engine/core", "has the shapes of a fade of", 460),
-    ("engine/mcp", "engine/gametype", "has colours and icons of", 460),
-    ("engine/server", "engine/ovr_fetch", "reads the day's games with", 461),
-    ("engine/server", "engine/config", "has the open network of", 461),
-    ("engine/notice", "engine/config", "has its settings of", 461),
-    ("engine/desks", "engine/speakers", "has the traits of an output of", 461),
-    ("engine/state", "engine/outside", "writes the state and the sessions to", 462),
-    ("engine/playlog", "engine/outside", "writes the log to, on a thread of its own", 462),
-    ("engine/playlog", "engine/hub", "answers a job of", 462),
-    ("engine/server", "engine/playlog", "reads the log with, past the hub", 462),
-    ("engine/ovr_fetch", "engine/game", "hands the list of games to, through the hub", 463),
-    ("engine/server", "engine/pair", "asks for the PIN, through the hub", 463),
-    ("engine/mcp", "engine/core", "asks what plays, through the hub", 463),
-];
+const KNOWN: &[(&str, &str, &str, u32)] = &[];
 
 const MODEL: &str = "docs/architecture/layers.c4";
 const USES: &str = "docs/architecture/uses.c4";
@@ -209,7 +172,7 @@ fn rust_uses(code: &str, mods: &BTreeSet<&str>, own_crate: bool) -> BTreeSet<Str
             }
         }
         for (field, module) in THROUGH_THE_HUB {
-            if ["hub.", "self.hub."].iter().any(|h| after(code, h).iter().any(|a| first_word(a) == field)) {
+            if ["hub.", "self.hub.", "to.lock().await."].iter().any(|h| after(code, h).iter().any(|a| first_word(a) == field)) {
                 out.insert(module.into());
             }
         }

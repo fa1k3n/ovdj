@@ -32,6 +32,7 @@ class Desk:
     def __init__(self, engine):
         self.e, self.port, self.proc, self.log, self.told = engine, None, None, engine.dir / "desk.log", 0
         self.hides = False
+        self.named = set()  # what a shortcut was called: its own name comes before the lane's (#351)
 
     def start(self):
         h = self.e.dir / "home"
@@ -68,6 +69,8 @@ class Desk:
         return self.log.read_text(errors="replace")[-n:]
 
     def do(self, **op):
+        if op["op"] == "type" and op.get("name") == "shortcut-name":
+            self.named.add(str(op["text"]).strip().lower())
         self.hides |= op["op"] != "find" and bool(re.match(r"gt-(show|arrange)|arrange|gt-load|gametype-", str(op.get("name", ""))))
         try:
             self.io.write(json.dumps(op) + "\n")
@@ -129,7 +132,7 @@ def agree(desk, other):
             if not pads <= set(ls) or pads != set(ls) and not desk.hides:
                 wrong = ("pads", f"In-game has {sorted(pads)}, the engine {sorted(ls)}")
             for a, l in ls.items():
-                if wrong is None and (shown := desk.text(f"ovcp-pad-name-{a}")) is not None and shown.strip().lower() != l["name"].lower():
+                if wrong is None and (shown := desk.text(f"ovcp-pad-name-{a}")) is not None and shown.strip().lower() not in desk.named | {l["name"].lower()}:
                     wrong = ("pad name", f"{a} is {shown!r}, the engine has {l['name']!r}")
             for side in ("home", "away"):
                 if wrong is None and (shown := desk.text(f"ovcp-score-{side}")) not in (None, "", str(s["match"]["score"][side])):

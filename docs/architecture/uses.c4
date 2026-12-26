@@ -3,26 +3,26 @@
 
 model {
   desktopCode.connection.ovcpclient -[uses]-> desktopCode.connection.ovcpline
-  desktopCode.connection.ovcpclient -[breaks]-> desktopCode.pages.ovcpart 'keeps the covers in (#464)'
   desktopCode.connection.ovcpclient -[uses]-> desktopCode.shared.language
+  desktopCode.connection.ovcpclient -[uses]-> desktopCode.shared.util
   desktopCode.devices.deckdevice -[uses]-> desktopCode.devices.devices
   desktopCode.devices.deckdevice -[uses]-> desktopCode.devices.hid
-  desktopCode.devices.deckdevice -[breaks]-> desktopCode.surfaces.deckkeys 'has the models of (#465)'
-  desktopCode.devices.deckdevice -[breaks]-> desktopCode.surfaces.deckrender 'makes a key\'s JPEG with (#465)'
-  desktopCode.devices.devices -[breaks]-> desktopCode.devices.deckdevice 'finds the decks with (#465)'
-  desktopCode.devices.devices -[breaks]-> desktopCode.devices.mididevice 'finds the MIDI controllers with (#465)'
-  desktopCode.devices.devices -[breaks]-> desktopCode.devices.shuttledevice 'finds the jog wheels with (#465)'
-  desktopCode.devices.devices -[breaks]-> desktopCode.surfaces.deckkeys 'has a deck\'s name of (#465)'
+  desktopCode.devices.deckdevice -[uses]-> desktopCode.shared.deckmodels
+  desktopCode.devices.devices -[uses]-> desktopCode.shared.deckmodels
   desktopCode.devices.hid -[uses]-> desktopCode.devices.devices
   desktopCode.devices.mididevice -[uses]-> desktopCode.devices.devices
   desktopCode.devices.shuttledevice -[uses]-> desktopCode.devices.devices
   desktopCode.devices.shuttledevice -[uses]-> desktopCode.devices.hid
   desktopCode.devices.spotifycatcher -[uses]-> desktopCode.shared.names
+  desktopCode.pages.covers -[uses]-> desktopCode.connection.ovcpclient
+  desktopCode.pages.covers -[uses]-> desktopCode.connection.ovcpline
+  desktopCode.pages.covers -[uses]-> desktopCode.pages.ovcpart
   desktopCode.pages.landscape -[uses]-> desktopCode.connection.ovcpclient
   desktopCode.pages.levelmeter -[uses]-> desktopCode.connection.ovcpclient
   desktopCode.pages.ovcpart -[uses]-> desktopCode.surfaces.deckrender
   desktopCode.pages.ovcpart -[uses]-> desktopCode.views_.ovcprules
   desktopCode.pages.qml -[uses]-> desktopCode.connection.ovcpclient
+  desktopCode.pages.qml -[uses]-> desktopCode.pages.covers
   desktopCode.pages.qml -[uses]-> desktopCode.pages.landscape
   desktopCode.pages.qml -[uses]-> desktopCode.pages.levelmeter
   desktopCode.pages.qml -[uses]-> desktopCode.pages.ovcpart
@@ -41,11 +41,12 @@ model {
   desktopCode.pages.qml -[uses]-> desktopCode.views_.ovcpvenues
   desktopCode.pages.qml -[uses]-> desktopCode.views_.ovcpviews
   desktopCode.pages.qml -[uses]-> desktopCode.views_.pulse
-  desktopCode.shared.settings -[breaks]-> desktopCode.connection.ovcpclient 'checks an address with (#464)'
+  desktopCode.shared.settings -[uses]-> desktopCode.shared.deckmodels
   desktopCode.shared.settings -[uses]-> desktopCode.shared.language
-  desktopCode.shared.settings -[breaks]-> desktopCode.surfaces.deckkeys 'has the models of (#464)'
+  desktopCode.shared.settings -[uses]-> desktopCode.shared.util
   desktopCode.start.main -[uses]-> desktopCode.connection.ovcpclient
   desktopCode.start.main -[uses]-> desktopCode.devices.spotifycatcher
+  desktopCode.start.main -[uses]-> desktopCode.pages.covers
   desktopCode.start.main -[uses]-> desktopCode.pages.landscape
   desktopCode.start.main -[uses]-> desktopCode.pages.levelmeter
   desktopCode.start.main -[uses]-> desktopCode.pages.ovcpart
@@ -70,7 +71,8 @@ model {
   desktopCode.surfaces.announcer -[uses]-> desktopCode.surfaces.control
   desktopCode.surfaces.announcer -[uses]-> desktopCode.views_.ovcpgame
   desktopCode.surfaces.control -[uses]-> desktopCode.devices.devices
-  desktopCode.surfaces.control -[uses]-> desktopCode.surfaces.deckkeys
+  desktopCode.surfaces.control -[uses]-> desktopCode.shared.deckmodels
+  desktopCode.surfaces.control -[uses]-> desktopCode.views_.ovcpgametypes
   desktopCode.surfaces.controller -[uses]-> desktopCode.connection.ovcpclient
   desktopCode.surfaces.controller -[uses]-> desktopCode.devices.mididevice
   desktopCode.surfaces.controller -[uses]-> desktopCode.surfaces.announcer
@@ -78,16 +80,21 @@ model {
   desktopCode.surfaces.controller -[uses]-> desktopCode.views_.ovcpgame
   desktopCode.surfaces.controller -[uses]-> desktopCode.views_.ovcprules
   desktopCode.surfaces.controls -[uses]-> desktopCode.connection.ovcpclient
+  desktopCode.surfaces.controls -[uses]-> desktopCode.devices.deckdevice
   desktopCode.surfaces.controls -[uses]-> desktopCode.devices.devices
+  desktopCode.surfaces.controls -[uses]-> desktopCode.devices.mididevice
+  desktopCode.surfaces.controls -[uses]-> desktopCode.devices.shuttledevice
   desktopCode.surfaces.controls -[uses]-> desktopCode.shared.settings
   desktopCode.surfaces.controls -[uses]-> desktopCode.surfaces.control
   desktopCode.surfaces.controls -[uses]-> desktopCode.surfaces.controller
   desktopCode.surfaces.controls -[uses]-> desktopCode.surfaces.shuttle
   desktopCode.surfaces.controls -[uses]-> desktopCode.surfaces.streamdeck
   desktopCode.surfaces.controls -[uses]-> desktopCode.views_.ovcpgame
+  desktopCode.surfaces.controls -[uses]-> desktopCode.views_.ovcpgametypes
   desktopCode.surfaces.controls -[uses]-> desktopCode.views_.pulse
   desktopCode.surfaces.deckgreet -[uses]-> desktopCode.surfaces.deckkeys
   desktopCode.surfaces.deckgreet -[uses]-> desktopCode.surfaces.deckrender
+  desktopCode.surfaces.deckkeys -[uses]-> desktopCode.shared.deckmodels
   desktopCode.surfaces.deckkeys -[uses]-> desktopCode.shared.names
   desktopCode.surfaces.deckkeys -[uses]-> desktopCode.shared.words
   desktopCode.surfaces.deckkeys -[uses]-> desktopCode.views_.ovcprules
@@ -139,8 +146,6 @@ model {
   desktopCode.views_.ovcpgame -[uses]-> desktopCode.views_.shortcuts
   desktopCode.views_.ovcpgametypes -[uses]-> desktopCode.connection.ovcpclient
   desktopCode.views_.ovcpgametypes -[uses]-> desktopCode.connection.ovcpline
-  desktopCode.views_.ovcpgametypes -[breaks]-> desktopCode.surfaces.controls 'reads and sets the decks\' keys in (#464)'
-  desktopCode.views_.ovcpgametypes -[breaks]-> desktopCode.surfaces.deckkeys 'has the models of (#464)'
   desktopCode.views_.ovcpgametypes -[uses]-> desktopCode.views_.ovcpgame
   desktopCode.views_.ovcpgametypes -[uses]-> desktopCode.views_.ovcprules
   desktopCode.views_.ovcpgametypes -[uses]-> desktopCode.views_.shortcuts
@@ -159,11 +164,13 @@ model {
   desktopCode.views_.pulse -[uses]-> desktopCode.shared.settings
   desktopCode.views_.pulse -[uses]-> desktopCode.shared.util
   desktopCode.views_.pulse -[uses]-> desktopCode.views_.ovcpgame
-  engineCode.edges.desks -[breaks]-> engineCode.edges.speakers 'has the traits of an output of (#461)'
-  engineCode.edges.kit -[uses]-> engineCode.edges.server
+  engineCode.edges.desks -[uses]-> engineCode.edges.sound
+  engineCode.edges.disk -[uses]-> engineCode.hub.hub
+  engineCode.edges.disk -[uses]-> engineCode.libs.store
   engineCode.edges.kit -[uses]-> engineCode.hub.hub
   engineCode.edges.kit -[uses]-> engineCode.libs.names
   engineCode.edges.kit -[uses]-> engineCode.lines.line_
+  engineCode.edges.kit -[uses]-> engineCode.way.handle
   engineCode.edges.loudness -[uses]-> engineCode.edges.media
   engineCode.edges.loudness -[uses]-> engineCode.edges.sound
   engineCode.edges.loudness -[uses]-> engineCode.edges.tempo
@@ -172,35 +179,30 @@ model {
   engineCode.edges.mcp -[uses]-> engineCode.hub.hub
   engineCode.edges.mcp -[uses]-> engineCode.libs.store
   engineCode.edges.mcp -[uses]-> engineCode.lines.line_
-  engineCode.edges.mcp -[breaks]-> engineCode.rules.core 'asks what plays, through the hub (#463)'
-  engineCode.edges.mcp -[breaks]-> engineCode.rules.gametype 'has colours and icons of (#460)'
+  engineCode.edges.mcp -[uses]-> engineCode.shared.words
+  engineCode.edges.mcp -[uses]-> engineCode.way.handle
   engineCode.edges.media -[uses]-> engineCode.edges.sound
-  engineCode.edges.media -[breaks]-> engineCode.rules.core 'has what is known of a song as (#460)'
   engineCode.edges.media -[uses]-> engineCode.shared.grid
+  engineCode.edges.media -[uses]-> engineCode.shared.words
   engineCode.edges.mic -[uses]-> engineCode.libs.link_
-  engineCode.edges.notice -[uses]-> engineCode.edges.server
   engineCode.edges.notice -[uses]-> engineCode.libs.names
-  engineCode.edges.notice -[breaks]-> engineCode.start.config 'has its settings of (#461)'
-  engineCode.edges.ovr_fetch -[uses]-> engineCode.edges.server
+  engineCode.edges.notice -[uses]-> engineCode.way.handle
   engineCode.edges.ovr_fetch -[uses]-> engineCode.hub.hub
   engineCode.edges.ovr_fetch -[uses]-> engineCode.lines.line_
-  engineCode.edges.ovr_fetch -[breaks]-> engineCode.rules.game 'hands the list of games to, through the hub (#463)'
   engineCode.edges.ovr_fetch -[uses]-> engineCode.shared.ovr
+  engineCode.edges.ovr_fetch -[uses]-> engineCode.way.handle
   engineCode.edges.server -[uses]-> engineCode.edges.desks
   engineCode.edges.server -[uses]-> engineCode.edges.mic
-  engineCode.edges.server -[breaks]-> engineCode.edges.ovr_fetch 'reads the day\'s games with (#461)'
   engineCode.edges.server -[uses]-> engineCode.hub.hub
   engineCode.edges.server -[uses]-> engineCode.libs.link_
   engineCode.edges.server -[uses]-> engineCode.libs.names
-  engineCode.edges.server -[breaks]-> engineCode.rules.core 'has the audio instructions of (#460)'
-  engineCode.edges.server -[breaks]-> engineCode.rules.pair 'asks for the PIN, through the hub (#463)'
-  engineCode.edges.server -[breaks]-> engineCode.rules.playlog 'reads the log with, past the hub (#462)'
-  engineCode.edges.server -[breaks]-> engineCode.start.config 'has the open network of (#461)'
+  engineCode.edges.server -[uses]-> engineCode.way.handle
   engineCode.edges.sound -[uses]-> engineCode.libs.names
+  engineCode.edges.sound -[uses]-> engineCode.lines.audio
   engineCode.edges.sound -[uses]-> engineCode.lines.line_
-  engineCode.edges.sound -[breaks]-> engineCode.rules.core 'has the audio instructions of (#460)'
   engineCode.edges.sound -[uses]-> engineCode.shared.grid
   engineCode.edges.sound -[uses]-> engineCode.shared.spectrum
+  engineCode.edges.sound -[uses]-> engineCode.shared.words
   engineCode.edges.speakers -[uses]-> engineCode.edges.desks
   engineCode.edges.speakers -[uses]-> engineCode.edges.mic
   engineCode.edges.speakers -[uses]-> engineCode.edges.sound
@@ -209,18 +211,17 @@ model {
   engineCode.edges.speakers -[uses]-> engineCode.libs.spotify
   engineCode.edges.speakers -[uses]-> engineCode.libs.stretch
   engineCode.edges.speakers -[uses]-> engineCode.lines.line_
-  engineCode.edges.speakers -[breaks]-> engineCode.rules.core 'has the shapes of a fade of (#460)'
   engineCode.edges.speakers -[uses]-> engineCode.shared.grid
   engineCode.edges.speakers -[uses]-> engineCode.shared.spectrum
-  engineCode.edges.spotify_edge -[uses]-> engineCode.edges.server
+  engineCode.edges.speakers -[uses]-> engineCode.shared.words
   engineCode.edges.spotify_edge -[uses]-> engineCode.hub.hub
   engineCode.edges.spotify_edge -[uses]-> engineCode.libs.spotify
+  engineCode.edges.spotify_edge -[uses]-> engineCode.way.handle
   engineCode.edges.tempo -[uses]-> engineCode.shared.grid
   engineCode.edges.tempo -[uses]-> engineCode.shared.spectrum
   engineCode.edges.wave -[uses]-> engineCode.edges.media
-  engineCode.edges.wave -[uses]-> engineCode.edges.server
   engineCode.edges.wave -[uses]-> engineCode.hub.hub
-  engineCode.hub.hub -[breaks]-> engineCode.edges.sound 'has the loudness it heard as (#460)'
+  engineCode.edges.wave -[uses]-> engineCode.way.handle
   engineCode.hub.hub -[uses]-> engineCode.hub.why
   engineCode.hub.hub -[uses]-> engineCode.libs.names
   engineCode.hub.hub -[uses]-> engineCode.libs.spotify
@@ -237,53 +238,60 @@ model {
   engineCode.hub.hub -[uses]-> engineCode.shared.grid
   engineCode.hub.hub -[uses]-> engineCode.shared.lib
   engineCode.hub.hub -[uses]-> engineCode.shared.ovr
+  engineCode.hub.hub -[uses]-> engineCode.shared.words
   engineCode.hub.why -[uses]-> engineCode.libs.names
   engineCode.hub.why -[uses]-> engineCode.lines.line_
   engineCode.hub.why -[uses]-> engineCode.rules.core
-  engineCode.hub.why -[uses]-> engineCode.rules.gametype
   engineCode.hub.why -[uses]-> engineCode.rules.state
   engineCode.hub.why -[uses]-> engineCode.shared.lib
+  engineCode.hub.why -[uses]-> engineCode.shared.words
   engineCode.libs.spotify -[uses]-> engineCode.libs.names
-  engineCode.lines.line_ -[breaks]-> engineCode.rules.core 'has curves, shapes and anchors of (#460)'
-  engineCode.lines.line_ -[breaks]-> engineCode.rules.game 'has formats and adapters of (#460)'
-  engineCode.lines.line_ -[breaks]-> engineCode.rules.gametype 'has limits, colours and icons of (#460)'
-  engineCode.lines.line_ -[breaks]-> engineCode.rules.playlog 'has the forms of a report of (#460)'
-  engineCode.lines.line_ -[breaks]-> engineCode.scripts.automation 'has the rule for a name of (#460)'
+  engineCode.lines.audio -[uses]-> engineCode.lines.line_
+  engineCode.lines.audio -[uses]-> engineCode.shared.grid
+  engineCode.lines.audio -[uses]-> engineCode.shared.words
+  engineCode.lines.line_ -[uses]-> engineCode.shared.words
   engineCode.rules.core -[uses]-> engineCode.libs.names
+  engineCode.rules.core -[uses]-> engineCode.lines.audio
   engineCode.rules.core -[uses]-> engineCode.lines.line_
-  engineCode.rules.core -[breaks]-> engineCode.rules.gametype 'has the longest crossfade of (#460)'
   engineCode.rules.core -[uses]-> engineCode.rules.venues
   engineCode.rules.core -[uses]-> engineCode.shared.grid
+  engineCode.rules.core -[uses]-> engineCode.shared.words
   engineCode.rules.game -[uses]-> engineCode.lines.line_
   engineCode.rules.game -[uses]-> engineCode.rules.core
   engineCode.rules.game -[uses]-> engineCode.shared.ovr
+  engineCode.rules.game -[uses]-> engineCode.shared.words
   engineCode.rules.gametype -[uses]-> engineCode.libs.names
   engineCode.rules.gametype -[uses]-> engineCode.lines.line_
   engineCode.rules.gametype -[uses]-> engineCode.rules.core
+  engineCode.rules.gametype -[uses]-> engineCode.rules.game
   engineCode.rules.gametype -[uses]-> engineCode.rules.state
   engineCode.rules.gametype -[uses]-> engineCode.rules.venues
   engineCode.rules.gametype -[uses]-> engineCode.scripts.automation
-  engineCode.rules.playlog -[breaks]-> engineCode.hub.hub 'answers a job of (#462)'
-  engineCode.rules.playlog -[uses]-> engineCode.libs.store
+  engineCode.rules.gametype -[uses]-> engineCode.shared.words
   engineCode.rules.playlog -[uses]-> engineCode.lines.line_
-  engineCode.rules.playlog -[breaks]-> engineCode.outside 'writes the log to, on a thread of its own (#462)'
   engineCode.rules.playlog -[uses]-> engineCode.rules.core
+  engineCode.rules.playlog -[uses]-> engineCode.shared.words
   engineCode.rules.state -[uses]-> engineCode.libs.store
   engineCode.rules.state -[uses]-> engineCode.lines.line_
-  engineCode.rules.state -[breaks]-> engineCode.outside 'writes the state and the sessions to (#462)'
   engineCode.rules.state -[uses]-> engineCode.rules.core
   engineCode.rules.state -[uses]-> engineCode.rules.game
-  engineCode.rules.state -[breaks]-> engineCode.rules.gametype 'checks colours and icons with (#460)'
   engineCode.rules.state -[uses]-> engineCode.rules.playlog
   engineCode.rules.state -[uses]-> engineCode.scripts.automation
   engineCode.rules.state -[uses]-> engineCode.shared.ovr
+  engineCode.rules.state -[uses]-> engineCode.shared.words
   engineCode.rules.venues -[uses]-> engineCode.libs.names
-  engineCode.rules.venues -[breaks]-> engineCode.rules.core 'has what is known of a song as (#460)'
+  engineCode.rules.venues -[uses]-> engineCode.shared.words
   engineCode.scripts.automation -[uses]-> engineCode.libs.names
   engineCode.scripts.automation -[uses]-> engineCode.lines.line_
+  engineCode.scripts.automation -[uses]-> engineCode.shared.words
+  engineCode.shared.words -[uses]-> engineCode.shared.grid
+  engineCode.shared.words -[uses]-> engineCode.shared.ovr
+  engineCode.start.config -[uses]-> engineCode.edges.notice
+  engineCode.start.config -[uses]-> engineCode.edges.server
   engineCode.start.config -[uses]-> engineCode.lines.line_
   engineCode.start.config -[uses]-> engineCode.rules.game
   engineCode.start.main -[uses]-> engineCode.edges.desks
+  engineCode.start.main -[uses]-> engineCode.edges.disk
   engineCode.start.main -[uses]-> engineCode.edges.kit
   engineCode.start.main -[uses]-> engineCode.edges.loudness
   engineCode.start.main -[uses]-> engineCode.edges.mcp
@@ -307,6 +315,7 @@ model {
   engineCode.start.main -[uses]-> engineCode.rules.playlog
   engineCode.start.main -[uses]-> engineCode.rules.state
   engineCode.start.main -[uses]-> engineCode.start.config
+  engineCode.start.main -[uses]-> engineCode.way.handle
   engineCode.trial.script -[uses]-> engineCode.hub.hub
   engineCode.trial.script -[uses]-> engineCode.libs.names
   engineCode.trial.script -[uses]-> engineCode.libs.spotify
@@ -314,7 +323,6 @@ model {
   engineCode.trial.script -[uses]-> engineCode.rules.core
   engineCode.trial.script -[uses]-> engineCode.rules.game
   engineCode.trial.script -[uses]-> engineCode.rules.pair
-  engineCode.trial.script -[uses]-> engineCode.rules.playlog
   engineCode.trial.script -[uses]-> engineCode.rules.state
   engineCode.trial.script -[uses]-> engineCode.shared.grid
   engineCode.trial.script -[uses]-> engineCode.shared.ovr
@@ -322,4 +330,7 @@ model {
   engineCode.trial.watch -[uses]-> engineCode.hub.hub
   engineCode.trial.watch -[uses]-> engineCode.lines.line_
   engineCode.trial.watch -[uses]-> engineCode.rules.core
+  engineCode.way.handle -[uses]-> engineCode.hub.hub
+  engineCode.way.handle -[uses]-> engineCode.libs.names
+  engineCode.way.handle -[uses]-> engineCode.lines.audio
 }

@@ -12,8 +12,8 @@ use axum::routing::get;
 use spotify::{Failure, Kind, Spotify};
 use tokio::sync::mpsc;
 
+use crate::handle::Shared;
 use crate::hub::{Done, Job, JobOp, spotify_json};
-use crate::server::Shared;
 
 /// Hand Spotify's status and failures to the hub, and carry out its jobs.
 pub fn start(s: &Shared, sp: Arc<Spotify>, mut fails: mpsc::UnboundedReceiver<Failure>) {
@@ -53,10 +53,10 @@ pub fn start(s: &Shared, sp: Arc<Spotify>, mut fails: mpsc::UnboundedReceiver<Fa
             tokio::spawn(async move {
                 let _turn = if matches!(job.op, JobOp::Learn(_)) { background.acquire_owned().await.ok() } else { None };
                 // A lookup that hangs answers 503 after the limit (it never holds up the screen's other commands).
-                let done = match tokio::time::timeout(crate::server::LOOKUP, run(&sp, &job.op)).await {
+                let done = match tokio::time::timeout(crate::handle::LOOKUP, run(&sp, &job.op)).await {
                     Ok(d) => d,
                     Err(_) => {
-                        eprintln!("spotify: no answer in {} s", crate::server::LOOKUP.as_secs());
+                        eprintln!("spotify: no answer in {} s", crate::handle::LOOKUP.as_secs());
                         Done::Refused(503)
                     }
                 };

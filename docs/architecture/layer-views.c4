@@ -6,7 +6,7 @@ views {
   view layersEngine of engineCode {
     title 'The layers of OV DJ Engine'
     description 'Red goes against the layers. What Start and the session files use is left out: they may use all'
-    include engineCode.start, engineCode.trial, engineCode.edges, engineCode.hub, engineCode.rules, engineCode.scripts, engineCode.lines, engineCode.shared, engineCode.libs, engineCode.outside
+    include engineCode.start, engineCode.trial, engineCode.edges, engineCode.way, engineCode.hub, engineCode.rules, engineCode.scripts, engineCode.lines, engineCode.shared, engineCode.libs, engineCode.outside
     exclude engineCode.start -> *
     exclude engineCode.trial -> *
   }
@@ -16,57 +16,6 @@ views {
     description 'Red goes against the layers. What Start uses is left out: it may use all'
     include desktopCode.start, desktopCode.pages, desktopCode.surfaces, desktopCode.views_, desktopCode.connection, desktopCode.devices, desktopCode.shared
     exclude desktopCode.start -> *
-  }
-
-  view breakTypes {
-    title 'Round: lines, rules and the hub, for the types they share (#460)'
-    description 'A line is read without knowing a rule, but its types and limits live in the rules. With the play log (#462) eleven files reach each other'
-    include engineCode.edges.sound, engineCode.rules.core, engineCode.hub.hub, engineCode.lines.line_
-    include engineCode.scripts.automation, engineCode.rules.game, engineCode.rules.gametype, engineCode.rules.playlog
-    include engineCode.rules.state, engineCode.rules.venues
-  }
-
-  view breakEdgesTypes {
-    title 'Past the hub: the edges use the core for its types (#460)'
-    description 'What the core gives out, a song and a fade are types of the core, so each edge may see all of it'
-    include engineCode.edges.mcp, engineCode.rules.gametype, engineCode.edges.media, engineCode.rules.core
-    include engineCode.edges.server, engineCode.edges.sound, engineCode.edges.speakers, engineCode.hub.hub
-  }
-
-  view breakHandle {
-    title 'Round: the network edge and the OVR reader, and every edge through it (#461)'
-    description 'The way to the hub is in the network edge. Two edges have their settings from Start, and the desks and the outputs use each other'
-    include engineCode.edges.desks, engineCode.edges.speakers, engineCode.edges.notice, engineCode.start.config
-    include engineCode.edges.server, engineCode.edges.ovr_fetch, engineCode.edges.kit, engineCode.edges.mcp
-    include engineCode.edges.spotify_edge, engineCode.edges.wave, engineCode.hub.hub
-  }
-
-  view breakDisk {
-    title 'Two duties: the state and the play log decide, and write to the disk (#462)'
-    description 'The rules have no disk, but for these two. The play log answers for the hub that uses it, and the network edge reads it past the hub'
-    include engineCode.edges.server, engineCode.rules.playlog, engineCode.hub.hub, engineCode.outside
-    include engineCode.rules.state
-  }
-
-  view breakThroughHub {
-    title 'Through the hub: edges at the game, the pairing and the core (#463)'
-    description 'The parts of the hub are open, and three edges use them without the hub knowing'
-    include engineCode.edges.mcp, engineCode.rules.core, engineCode.edges.ovr_fetch, engineCode.rules.game
-    include engineCode.edges.server, engineCode.rules.pair, engineCode.hub.hub
-  }
-
-  view breakBottom {
-    title 'Upward: the settings, the connection and the game types (#464)'
-    description 'What nearly all use depends on the connection, the pictures and the Stream Deck'
-    include desktopCode.connection.ovcpclient, desktopCode.pages.ovcpart, desktopCode.shared.settings, desktopCode.surfaces.deckkeys
-    include desktopCode.views_.ovcpgametypes, desktopCode.surfaces.controls
-  }
-
-  view breakDevices {
-    title 'Round: the list of controllers and its drivers (#465)'
-    description 'The list finds what is plugged in with the drivers, which have their types of the list. The deck\'s driver knows what a key does and looks like'
-    include desktopCode.devices.deckdevice, desktopCode.surfaces.deckkeys, desktopCode.surfaces.deckrender, desktopCode.devices.devices
-    include desktopCode.devices.mididevice, desktopCode.devices.shuttledevice
   }
 
 }

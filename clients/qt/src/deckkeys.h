@@ -11,6 +11,8 @@
 // That is the standard layout of 8 × 4 keys. The keys are a grid of columns and rows (#139), and what each does is set
 // in Setup's deck editor (a Binding): a View says which.
 
+#include "deckmodels.h"
+
 #include <QHash>
 #include <QJsonObject>
 #include <QList>
@@ -22,7 +24,6 @@
 
 namespace Deck {
 
-constexpr int Cols = 8, Rows = 4, Keys = Cols * Rows;
 /// The skins a deck is drawn in (the desktop client's, skins.json).
 inline const QStringList Skins{"lcars", "solarized-dark", "solarized-light"};
 /// The built-in lane icons of OVCP (`ICON name`, ovcp/src/gametype.rs), which the deck draws with its own pictures.
@@ -130,19 +131,9 @@ struct State {
     std::optional<qint64> left(const QString &addr) const;
 };
 
-/// A deck model: its keys, cols × rows, and how large their pictures are (0: keys without screens, the Pedal).
-struct Model {
-    QString id, name;
-    int cols = 8, rows = 4, px = 96;
-    int keys() const { return cols * rows; }
-};
-/// The decks OV DJ Desktop knows: xl, mk2 (15 keys), neo, mini, pedal.
-const QList<Model> &models();
-/// The model by id; the XL for one not known.
-const Model &model(const QString &id);
 /// What a key can do, by name; "" is nothing. "pad": the lane pads, in order; "commands": OVCP lines of one's own.
 inline const QStringList Fns{"",         "pad",       "stop-music", "stop-now", "pause",
-                             "announce", "now-lane", "now-title", "now-left",   "commands", "headphones", "hand-over", "alert"};
+                             "announce", "now-lane", "now-title", "now-left",   "commands", "headphones", "arm-cut", "arm-crossfade", "arm-beat", "arm-next", "alert"};
 /// A function in words, for the editor.
 QString fnName(const QString &fn);
 
@@ -186,6 +177,8 @@ struct View {
     /// What a script tells now (#414), with the time left; and whether the key is bright at this moment of its flashing.
     QString alert = {}, alertTime = {};
     bool flash = false;
+    /// The transition that is armed (#419), as the server says it.
+    QJsonObject transition = {};
     Bindings layout() const { return keys.isEmpty() ? standard() : keys; }
     /// The function of a key ("" for none, or no such key).
     QString fn(int key) const { return layout().value(key).fn; }
