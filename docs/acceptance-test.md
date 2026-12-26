@@ -225,7 +225,7 @@ Needs: the standard game.
 4. Press **Space**. → It stops. **Space** again → the next goal song plays.
 5. Press **Pause** at the top. → The shortcut says **PAUSED**. Press **Resume**. → It goes on from the same place.
 6. Press **Esc**. → The music fades out.
-7. Press **Home goal** until the songs are finished. → "Nothing cued".
+7. Press **Home goal** past its last song. → Its first song is next again: a shortcut does not run out of songs.
 
 ### A5. A goal covers the break music, which comes back
 
@@ -373,7 +373,8 @@ one with the headphones is PFL: see A30.
    Switch it off.
 3. Go to **Covers**. Switch on the second (random order) for **Home goal**. Play and stop it three times. → The order is random,
    but no song comes twice. The songs do not move in the Set list.
-4. Switch it off, and switch on the third (start over). Play past the last song. → It begins again.
+4. Switch it off. The third (start over) is on already. Play past the last song. → It begins again. Switch it off and play past the last
+   song. → "Nothing cued". Switch it on again.
 5. Switch on the fourth. → It says "Carries on where it stopped". In **In-game**, play **Home goal**, stop it after 10 seconds and
    press it again. → The song goes on from the same place.
 6. Press **Space** twice. → Pause, and on from the same place.
@@ -795,7 +796,7 @@ open <http://127.0.0.1:8080/fake/goal> or `/fake/timeout` in a browser.
 ### A38. A goal song hands over to the break music
 
 Covers: DC-97, DC-98, DC-99, DC-102, RP-136
-Needs: the standard game. When a shortcut has no songs left, click a song on its lane in **Set list**: that one is next.
+Needs: the standard game.
 
 1. Look at **Hand over** in **In-game**, above **Stop music**. → It is gray and says "Nothing plays". Press **Home goal**. → "No
    hand-over set". Press **Stop music**.
@@ -940,22 +941,24 @@ Needs: a computer that still has Puckspin, with your own set-up. Do this before 
 Covers: DC-119, DC-120
 Needs: a reset (1.6), with songs in `goals/`, `pause/` and `sfx/`. Do not press Skip this time.
 
-1. Start OV DJ Desktop. → After the splash the tour opens: "Welcome to OV DJ", 1 of 7. All but the part it tells of is dark. It says that
-   the server is connected.
+1. Start OV DJ Desktop. → After the splash the tour opens: "Welcome to OV DJ", 1 of 7. The app behind it is dark. It says
+   what OV DJ is for. No step speaks of a server.
 2. Press **F1** and **Next**. → Nothing plays. It tells what a game type is. Press **Load it**. → The standard shortcuts come.
 3. Press **Next**. → **Media**, 3 of 7. Put one song on **Home goal**, as it says. → Home goal goes from the list of empty ones.
 4. Press **Fill the rest**. → Step 4 tells of the shortcuts, **Stop music** and **Stop now**. They cannot be pressed yet.
 5. Press **Next**. → The set list. It says which shortcuts it filled, and they have songs from your folder: goal songs from `goals/`, break
-   music from `pause/`, and no horn in the break. Home goal has only your song. Break music plays on by itself.
-6. Press **Next**, write a name and press **Next**. → "Ready to use", 7 of 7. Press **Done**. → The name stands in the bottom line.
-7. Press **Break music**. → You hear it. Stop it.
+   music from `pause/`, and no horn in the break. The third switch (start over) is on for every shortcut. Home goal has only your song. Break music plays on by itself.
+6. Press **Next**, write a name and press **Next**. → "You are ready", 7 of 7. It says to press **Break music**. The name
+   stands in the bottom line.
+7. Press **Break music**, as it says. → You hear it, and the tour goes. Press it again. → It stops.
 8. Restart the app. → The tour does not come.
 9. In **Setup › Look**, press **Show the tour again**. → It starts. Your songs are still there. Press **Skip**. → It says what is left, or
    that everything is ready.
 10. Play a song and look at **Show the tour again**. → It is gray: "Stop the music first". Stop the song and start the tour. Play a song
     from a phone, or with the deck. → The tour closes and says why.
 11. Quit the app, stop the box, reset only the app (`test -d ~/uat-backup && rm -rf ~/.config/ovdj-desktop`) and start it. → The tour says
-    that it is not connected, and shows where to write the address. **Next** is gray. Start the box. → It says that they are connected, and **Next** works.
+    that OV DJ can't find its music player, and shows where to write the address. **Next** is gray. Start the box. → The usual welcome comes,
+   and **Next** works.
 
 ### A46. In Swedish and in English
 

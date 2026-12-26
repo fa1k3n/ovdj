@@ -19,7 +19,7 @@ Item {
     readonly property bool up: Ovcp.connected && OvcpGame.up
     readonly property bool bare: OvcpGame.empty
     readonly property bool named: !!OvcpViews.session.name
-    /// The songs the tour put in: how many, in which shortcuts, and whether they are the server's demo clips.
+    /// The songs the tour put in: how many, in which shortcuts, and whether they are the demo clips.
     property var filled: ({ songs: 0, lanes: [], demo: false })
     property var asked: ({}) // the lanes it has sent songs to: their songs come a moment later
     property string note: ""
@@ -32,7 +32,7 @@ Item {
     /// What is not ready yet, in words; empty when everything is.
     readonly property var undone: {
         const out = []
-        if (!up) return [qsTr("connect to the server")]
+        if (!up) return [qsTr("find the music player")]
         if (bare) out.push(qsTr("load the standard game type"))
         if (bare || empty.length) out.push(bare ? qsTr("put songs in the shortcuts") : qsTr("put songs in %1").arg(empty.map(l => l.name).join(", ")))
         if (breaks && !breaks.auto) out.push(qsTr("let Break music play on by itself"))
@@ -44,16 +44,17 @@ Item {
     readonly property var now: skipped ? { view: "", at: [], title: qsTr("The tour is closed"),
             text: (undone.length ? qsTr("What you did is kept. Left to do: %1.").arg(undone.join(", ")) : qsTr("Everything is ready to use."))
                   + "\n\n" + qsTr("To finish it later: Setup › Look › Show the tour again."), go: qsTr("Close") } : [
-        { view: up ? "in-game" : "settings", at: up ? ["ovcp-conn"] : ["view-settings"], open: !up, title: qsTr("Welcome to %1").arg(Names.product),
-          text: qsTr("The server plays the music in the arena. This is the desk, where you press.") + "\n\n"
-                + (up ? qsTr("They are connected: it says so up here.") : qsTr("They are not connected yet. Write the server's address here, or pair this computer with it.")),
+        { view: up ? "in-game" : "settings", at: up ? [] : ["view-settings"], open: !up, title: qsTr("Welcome to %1").arg(Names.product),
+          // no word of servers here: a newcomer does not need to know that there is one (#428)
+          text: up ? qsTr("%1 plays the music at your games. This short tour sets it up in a few minutes.").arg(Names.product)
+                   : qsTr("%1 can't find its music player. Start it, or write its address here.").arg(Names.product),
           go: qsTr("Next") },
         { view: "in-game", at: [bare ? "ovcp-nosetup" : "ovcp-pads"], title: qsTr("The shortcuts"),
           text: bare ? qsTr("A game type is a set of shortcuts. The standard one has both goals, penalty, break music and intermission. Load it to begin.")
                      : qsTr("These are the shortcuts of your game type: one for each thing that happens in a game."),
           go: bare ? qsTr("Load it") : qsTr("Next"), act: () => { if (!bare) return true; GameTypes.loadStandard(); return false } },
         { view: "tracks", at: ["view-tracks"], open: true, title: qsTr("Put songs in them"),
-          text: qsTr("Each shortcut has a lane of songs. Click a lane, then a song, and press E. Or right-click the song and choose the lane.") + "\n\n"
+          text: qsTr("Click a shortcut in the column Lanes, then a song, and press E: the song is on that shortcut. Or right-click the song and choose the shortcut.") + "\n\n"
                 + (OvcpGame.reading ? OvcpGame.reading : noSongs && empty.length ? qsTr("There are no songs in the music folder yet. Those you put there show here, on the left.") : empty.length ? qsTr("Try it. The tour fills the ones you leave empty: %1.").arg(empty.map(l => l.name).join(", ")) : qsTr("All of the main ones have songs.")),
           go: empty.length && !noSongs ? qsTr("Fill the rest") : qsTr("Next"), act: () => { fill(); return true } },
         { view: "in-game", at: [first ? "ovcp-pad-" + first.addr : "ovcp-pads", "ovcp-stop", "ovcp-stopnow"], title: qsTr("During the game"),
@@ -74,14 +75,19 @@ Item {
               OvcpViews.sessionSave(named ? "" : sessionName.text, false)
               return false
           } },
-        { view: "in-game", at: ["ovcp-nav-settings"], title: undone.length ? qsTr("Almost ready") : qsTr("Ready to use"),
+        // the end: the one thing to do now, and it can be done at once (#428)
+        { view: "in-game", at: [breaks ? "ovcp-pad-" + breaks.addr : "ovcp-pads"], open: true, title: undone.length ? qsTr("Almost ready") : qsTr("You are ready"),
           text: (undone.length ? qsTr("Left to do: %1.").arg(undone.join(", ")) + "\n\n" : "")
-                + qsTr("In Setup you find the sound, the Stream Deck and the Spotify login. The same server also has a screen for a phone or a tablet, in its browser.") + "\n\n"
-                + qsTr("See this again: Setup › Look › Show the tour again."), go: qsTr("Done"), guide: true }
+                + (empty.length ? qsTr("You put songs on the shortcuts in Media.")
+                   : !breaks ? qsTr("Press a shortcut to hear its song, and once more to stop it.")
+                   : Songs.areDemo(breaks.songs) ? qsTr("Press %1 to try it, and once more to stop it. The example songs make no sound: put your own there in Media.").arg(breaks.name)
+                   : qsTr("Press %1 to hear it, and once more to stop it.").arg(breaks.name))
+                + (first ? "\n\n" + qsTr("In the game, press %1 when your team scores.").arg(first.name) : "")
+                + "\n\n" + qsTr("More in Setup."), go: qsTr("Done") }
     ][step]
 
     readonly property string filledSays: !filled.songs ? (empty.length && !bare ? qsTr("There are no songs in the music folder yet, so these are still empty: %1.").arg(empty.map(l => l.name).join(", ")) : "")
-        : (filled.demo ? qsTr("The server has no music folder, so the tour put its demo clips in %1. They are only names and make no sound.")
+        : (filled.demo ? qsTr("There is no music folder yet, so the tour put example songs in %1. They are only names and make no sound.")
                        : qsTr("The tour put songs from the music folder in %1.")).arg(filled.lanes.join(", "))
 
     /// Songs in the main shortcuts that have none, and Break music plays on.
@@ -130,7 +136,11 @@ Item {
     onUpChanged: if (now && step === 0 && !skipped) show() // without `now` it is still being made (#312)
     Connections {
         target: OvcpViews
-        function onChanged() { if (OvcpViews.playing) tour.stopFor() }
+        function onChanged() {
+            if (!OvcpViews.playing) return
+            // at the end it is what the tour asked for
+            if (tour.step === tour.count - 1 && !tour.skipped) { AppSettings.tourSeen = true; tour.closed() } else tour.stopFor()
+        }
         function onSaved() { if (tour.step === 5 && !tour.skipped) tour.onward() }
         function onNameTaken(name) { tour.note = qsTr("There is a game called %1 already. Write another name.").arg(name) }
     }
@@ -226,9 +236,7 @@ Item {
             Txt { objectName: "tour-text"; width: parent.width; px: 16; wrapMode: Text.WordWrap; elide: Text.ElideNone; color: OvcpLook.text; font.family: OvcpLook.font; text: tour.now.text }
             Field { id: sessionName; objectName: "tour-name"; visible: !!tour.now.field; width: parent.width; maximumLength: 60; text: qsTr("My first game") } // Enter goes on to the tour, as Next
             Txt { objectName: "tour-note"; visible: text !== ""; width: parent.width; px: 14; wrapMode: Text.WordWrap; elide: Text.ElideNone; color: OvcpLook.yellow; font.family: OvcpLook.font
-                  text: tour.note || (!tour.up && !tour.skipped ? qsTr("Next works when the server is connected.") : "") }
-            Btn { objectName: "tour-guide"; visible: !!tour.now.guide; text: qsTr("Open the guide"); height: 34; size: 13
-                  onClicked: Util.openUrl("https://github.com/fa1k3n/ovdj/blob/main/docs/acceptance-test.md") }
+                  text: tour.note || (!tour.up && !tour.skipped ? qsTr("Next works when it is found.") : "") }
             Item {
                 width: parent.width; height: 38
                 Btn { objectName: "tour-skip"; visible: !tour.skipped && tour.step < tour.count - 1; text: qsTr("Skip"); onClicked: tour.skip() }
