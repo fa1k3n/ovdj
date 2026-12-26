@@ -48,3 +48,21 @@ The Meters Move With What The Bus Plays
     Wait Until Keyword Succeeds    3s    0.1s    The Meter Stands Still    1
     OVCP Send    MIXER MASTER VOLUME 1
     Wait Until Keyword Succeeds    3s    0.1s    The Peak Is Above    1    -40
+
+The Meters Fall When The Server Is Gone And Stay Down When It Is Back
+    [Documentation]    #443: they kept the last level, also after a restart with nothing playing.
+    [Tags]    DC-125
+    Go To    mixer
+    OVCP Send    PLAY 1-60
+    Wait Until Keyword Succeeds    4s    0.1s    The Peak Is Above    1    -40
+    Stop OVCP Server
+    Wait Until Keyword Succeeds    1s    0.05s    The Meter Stands Still    1
+    Wait Until Keyword Succeeds    1s    0.05s    The Meter Stands Still    master
+    # another server, on which nothing plays
+    Start OVCP Server
+    OVCP Should Be Connected
+    The Meter Stands Still    1
+    The Meter Stands Still    2
+    The Meter Stands Still    master
+    Go To    in-game
+    Text Should Be    ovcp-meter    –

@@ -48,7 +48,7 @@ Rectangle {
         else if (e.key === Qt.Key_Escape) { if (!screen.escaped()) OvcpGame.stopMusic(); e.accepted = true }
     }
 
-    OvcpBackdrop { anchors.fill: parent }
+    OvcpBackdrop { objectName: "ingame-background"; anchors.fill: parent }
     OvcpTopBar { id: top; width: parent.width; z: 6; open: true; edits: true }
     OvcpNav { id: nav; y: top.height; height: parent.height - y; z: 5; view: "in-game"; onGo: (v) => screen.go(v) }
 

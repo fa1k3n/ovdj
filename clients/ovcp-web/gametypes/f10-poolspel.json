@@ -3,6 +3,7 @@
   "version": 1,
   "name": "F10 poolspel",
   "description": "An example for a pool-play day of short games for the youngest: warm-up, match music round and round, a start/stop signal and team change that cover it, and medals. No goal lanes.",
+  "sport": "hockey",
   "lanes": [
     {"lane": "1-10", "name": "Warm-up", "color": "#4ad07a", "icon": "loop", "resume": true, "auto": true, "mix": 2000, "loop": true, "clips": ["warmup/arena-anthem"]},
     {"lane": "1-20", "name": "Match music", "color": "#a99cf0", "icon": "music", "resume": true, "auto": true, "mix": 2000, "loop": true, "clips": ["pause/breathe-instrumental", "pause/organ-loop"]},

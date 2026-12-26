@@ -269,6 +269,8 @@ pub enum GameTypeOp {
     Load(String),
     /// `GAMETYPE GET ["name"]`: the lanes as they are, as a game type file.
     Get(Option<String>),
+    /// `GAMETYPE SPORT hockey|NONE` (#441): the sport of the game as it is, which GET writes.
+    Sport(Option<String>),
 }
 
 /// `AUTOMATION …` (#335): the scripts there are, and the instances of them in this show.
@@ -1494,6 +1496,12 @@ fn command(name: &str, p: &[String]) -> Result<Command, Refusal> {
         "GAMETYPE" => Command::GameType(match p.first().map(|w| w.to_ascii_uppercase()).as_deref() {
             None => return Err(Refusal::Missing),
             Some("GET") if p.len() <= 2 => GameTypeOp::Get(p.get(1).cloned()),
+            Some("SPORT") => match &p[1..] {
+                [] => return Err(Refusal::Missing),
+                [s] if s.eq_ignore_ascii_case("NONE") => GameTypeOp::Sport(None),
+                [s] if crate::gametype::is_sport(s) => GameTypeOp::Sport(Some(s.clone())),
+                _ => return Err(Refusal::Bad),
+            },
             Some(_) => return Err(Refusal::Bad),
         }),
         "VENUE" => Command::Venue(match (p.first().map(|w| w.to_ascii_uppercase()).as_deref(), &p[1.min(p.len())..]) {

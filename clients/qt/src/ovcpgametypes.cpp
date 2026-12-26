@@ -12,6 +12,7 @@
 #include <QFileInfo>
 #include <QJsonArray>
 #include <QJsonDocument>
+#include <QLocale>
 #include <QSaveFile>
 #include <QStandardPaths>
 #include <QUrl>
@@ -80,9 +81,37 @@ QString OvcpGameTypes::file() const { return isShipped(m_path) ? QString() : QFi
 
 QJsonArray OvcpGameTypes::shipped() const { return QJsonDocument::fromJson(readText(m_dir + "/index.json").toUtf8()).array(); }
 
+/// What the list has of a game type's names in the language used now; empty for English, which is in the file.
+static QJsonObject wordsOf(const QJsonObject &entry) { return entry.value(QLocale().name().left(2)).toObject(); }
+
+QJsonObject OvcpGameTypes::shippedFile(const QJsonObject &entry) const {
+    QJsonObject gt = QJsonDocument::fromJson(readText(m_dir + "/" + entry.value("file").toString()).toUtf8()).object();
+    const QJsonObject words = wordsOf(entry), names = words.value("lanes").toObject();
+    if (gt.isEmpty() || words.isEmpty())
+        return gt;
+    gt["name"] = words.value("name");
+    gt["description"] = words.value("about");
+    QJsonArray lanes = gt.value("lanes").toArray();
+    for (QJsonValueRef v : lanes) {
+        QJsonObject l = v.toObject();
+        l["name"] = names.value(l.value("lane").toString()).toString(l.value("name").toString());
+        v = l;
+    }
+    gt["lanes"] = lanes;
+    return gt;
+}
+
+QString OvcpGameTypes::textOf(const QString &path) const {
+    for (const QJsonValue &v : shipped())
+        if (isShipped(path) && path == m_dir + "/" + v.toObject().value("file").toString() && !wordsOf(v.toObject()).isEmpty())
+            return compact(shippedFile(v.toObject()));
+    return readText(path);
+}
+
 bool OvcpGameTypes::comes(const QString &name) const {
     const QJsonArray all = shipped();
-    return std::any_of(all.begin(), all.end(), [&](const QJsonValue &v) { return v.toObject().value("name").toString().compare(name.trimmed(), Qt::CaseInsensitive) == 0; });
+    const auto is = [&](const QJsonObject &o) { return o.value("name").toString().compare(name.trimmed(), Qt::CaseInsensitive) == 0; };
+    return std::any_of(all.begin(), all.end(), [&](const QJsonValue &v) { return is(v.toObject()) || is(wordsOf(v.toObject())); });
 }
 
 QString OvcpGameTypes::nowText() const {
@@ -126,7 +155,7 @@ QJsonObject OvcpGameTypes::laidOut(const QJsonObject &gt, QJsonObject own) const
     // The engine reads the shipped files too and knows no order, so that is in the list of them. A copy in the operator's
     // folder is known by its lanes.
     for (const QJsonValue &v : shipped())
-        if (QJsonDocument::fromJson(readText(m_dir + "/" + v.toObject().value("file").toString()).toUtf8()).object().value("lanes").toArray() == lanes) {
+        if (shippedFile(v.toObject()).value("lanes").toArray() == lanes) {
             own["order"] = v.toObject().value("order");
             return own;
         }
@@ -464,6 +493,8 @@ QString OvcpGameTypes::mark() const {
         all << QJsonObject{{"shortcuts", own}};
     if (const QStringList use = m_game->useOrder(); !use.isEmpty())
         all << QJsonObject{{"order", QJsonArray::fromStringList(use)}};
+    if (!m_game->sport().isEmpty())
+        all << QJsonObject{{"sport", m_game->sport()}};
     if (const QJsonArray buses = m_own.value("buses").toArray(); !buses.isEmpty())
         all << QJsonObject{{"buses", buses}};
     const QJsonObject own = withDecks(m_own);
@@ -528,7 +559,7 @@ void OvcpGameTypes::readPresets() {
     QList<QJsonArray> theirs;
     for (const QJsonValue &v : shipped()) {
         const QString path = m_dir + "/" + v.toObject().value("file").toString();
-        const QJsonObject o = QJsonDocument::fromJson(readText(path).toUtf8()).object();
+        const QJsonObject o = shippedFile(v.toObject());
         theirs << o.value("lanes").toArray();
         add(path, o, true);
     }
@@ -559,7 +590,7 @@ void OvcpGameTypes::loadFile(const QString &pathOrUrl) {
         fail(tr("%1 could not be read").arg(QFileInfo(path).fileName()));
         return;
     }
-    previewText(QString::fromUtf8(f.readAll()), path);
+    previewText(isShipped(path) ? textOf(path) : QString::fromUtf8(f.readAll()), path);
 }
 
 void OvcpGameTypes::loadCopy(const QString &path) {
@@ -703,7 +734,7 @@ void OvcpGameTypes::loadStandard() {
     for (const QJsonValue &v : all)
         if (v.toObject().value("standard").toBool())
             standard = v.toObject();
-    const QString path = m_dir + "/" + standard.value("file").toString(), text = readText(path);
+    const QString path = m_dir + "/" + standard.value("file").toString(), text = textOf(path);
     const QJsonObject gt = QJsonDocument::fromJson(text.toUtf8()).object();
     if (gt.isEmpty()) {
         emit toast(tr("The standard game type could not be read"));
@@ -739,7 +770,7 @@ void OvcpGameTypes::saveCopy(const QString &name, const QString &folder) {
 }
 
 void OvcpGameTypes::copyFile(const QString &path, const QString &folder) {
-    const QString text = readText(path), to = folder + "/" + gameTypeFile(QJsonDocument::fromJson(text.toUtf8()).object().value("name").toString());
+    const QString text = textOf(path), to = folder + "/" + gameTypeFile(QJsonDocument::fromJson(text.toUtf8()).object().value("name").toString());
     QSaveFile f(to);
     if (text.isEmpty() || !f.open(QIODevice::WriteOnly) || f.write(text.toUtf8()) < 0 || !f.commit())
         emit toast(tr("Cannot write %1").arg(to));
@@ -842,6 +873,10 @@ void OvcpGameTypes::send(const QString &cmd, const QString &what, std::function<
     });
     if (id.isEmpty())
         emit toast(tr("%1: not connected to the server").arg(what));
+}
+
+void OvcpGameTypes::setSport(const QString &sport) {
+    send("GAMETYPE SPORT " + (sport.isEmpty() ? QString("NONE") : sport), tr("Sport"));
 }
 
 void OvcpGameTypes::setShow(const QString &addr, bool on) {

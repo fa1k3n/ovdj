@@ -4,7 +4,7 @@ import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import { texts } from './words.mjs';
 const { feedOf, feedText, split, quote, Framer, anyDucked, announceCommands, stopCommands, padCommand, newGameCommand, resendsItself, stopNowCommands,
-  stoppableLanes, stopOrder, groupsOf, nextUp, nextEffectAddr, gameTypePreview, gameTypeFile, refusalReason, laneSound, addToLane, removeFromLane, cueOnLane, padLayout, sheetDefaultHeight, personName, readoutOrder,
+  stoppableLanes, stopOrder, groupsOf, nextUp, nextEffectAddr, gameTypePreview, gameTypeFile, gameTypeWords, gameTypeIn, refusalReason, laneSound, addToLane, removeFromLane, cueOnLane, padLayout, sheetDefaultHeight, personName, readoutOrder,
   lineupState, startOf, waveBars, setupNote, laneTime, laneRuns, standbyPlan, teamsCommand, handsOver, handOverOf, coverLayer,
   tr, languageOf, setLanguage, told, toldRefusal } = createRequire(import.meta.url)('../app.js');
 
@@ -146,6 +146,14 @@ assert.equal(gameTypePreview(gt, { ...plan, playing: ['1-60'] }).mustStop, true,
 assert.deepEqual(gameTypePreview(gt, { ...plan, replaced: [{ lane: '1-20', name: 'Match music', was: 'Match music' }] }).gone, ['1-60'], 'the same pad again is not gone');
 assert.equal(gameTypeFile('F10 poolspel – Höst'), 'f10-poolspel-host.json');
 assert.equal(gameTypeFile('  '), 'game-type.json');
+// #453: every game type with Swedish names has one for each of its lanes
+for (const g of JSON.parse(text('clients/ovcp-web/gametypes/index.json')).filter(g => g.sv)) {
+  const file = JSON.parse(text('clients/ovcp-web/gametypes/' + g.file)), sv = gameTypeIn(file, g, 'sv');
+  assert.deepEqual(Object.keys(g.sv.lanes).sort(), file.lanes.map(l => l.lane).sort(), g.file);
+  assert.ok(g.sv.name && g.sv.description && g.sv.about, g.file);
+  assert.deepEqual(sv.lanes.map(l => l.name), file.lanes.map(l => g.sv.lanes[l.lane]));
+  assert.deepEqual(gameTypeIn(file, g, 'en'), file);
+}
 assert.equal(refusalReason({ code: 403, text: 'GAMETYPE ERROR lane 1-20 ("Break music"): "color" must be a colour like #4a7bd0, not "red"' }),
   'lane 1-20 ("Break music"): "color" must be a colour like #4a7bd0, not "red"');
 assert.equal(refusalReason({ code: 401, text: 'GAMETYPE ERROR channel 3 is not in this server\'s setup (default.toml)' }), 'channel 3 is not in this server\'s setup (default.toml)');
