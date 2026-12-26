@@ -164,7 +164,7 @@ views {
 
   dynamic view loopRestart {
     title 'Loop 12: the engine fails, and is started again'
-    description 'Can feed itself: with 2 s between, systemd never comes to its limit of 5 starts in 10 s. A mistake in default.toml or a taken port starts the engine for ever, on Linux; the tray program on Windows gives up after five'
+    description 'A mistake in default.toml ends it: the engine says so with exit code 78, and systemd does not start it again. Every other fault is tried again every 2 s for ever, on Linux, a taken port too, so that a crash in a game always ends well; the tray program on Windows gives up after five'
     ovdj.service -> ovdj.engine.start 'starts it'
     ovdj.engine.start -> ovdj.setup 'reads the setup'
     ovdj.engine.start -> ovdj.engine.state 'the state from last time'

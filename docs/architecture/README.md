@@ -34,7 +34,7 @@ Amber in the pictures: the loop can feed itself, and nothing in the code stops i
 | 9 | [An output is lost, and comes back](img/loopOutput.png) | 2 s between tries. A loose cable starts the songs again each time |
 | 10 | [**The announcer's voice, and the arena in the microphone**](img/loopVoice.png) | **The gate and the lowered music, no more** |
 | 11 | [A connection is lost, and made again](img/loopReconnect.png) | Longer between tries, up to 5 s; a REQ is done once |
-| 12 | [**The engine fails, and is started again**](img/loopRestart.png) | **Nothing on Linux.** On Windows five short runs |
+| 12 | [**The engine fails, and is started again**](img/loopRestart.png) | A mistake in `default.toml` is not tried again on Linux. **Other faults that stay, such as a taken port, are,** so that a crash in a game always ends well. On Windows five short runs |
 | 13 | [A lane is moved, and moved back](img/loopUndo.png) | The Set list knows its own moves |
 | 14 | [The parts of the engine that use each other](img/loopModules.png) | In the code, not in time: nine parts are one knot. File by file: [the layers](#the-layers) |
 
