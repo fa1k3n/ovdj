@@ -7,7 +7,7 @@ Test Teardown     Screenshot If Failed
 
 *** Test Cases ***
 Handball Gives Its Shortcuts And Its Two Halves
-    [Tags]    DC-159    RP-189    RP-190
+    [Tags]    DC-159    RP-189
     Start From    4    Handball
     Text Should Be    format-says    2 periods of 30 min. Intermission 10 min.
     Text Should Be    format-3    Handball 2 × 30
@@ -17,7 +17,7 @@ Handball Gives Its Shortcuts And Its Two Halves
     Take Screenshot    handball
 
 The Half Is Nearly Over And Half-Time Music Takes Over
-    [Tags]    DC-159    RP-190
+    [Tags]    DC-159    RP-189
     OVCP Send    LOADBG 1-10 pause/organ-loop
     OVCP Send    LOADBG 1-60 goals/rock-the-rink
     Click    ovcp-pad-1-60
@@ -31,7 +31,7 @@ The Half Is Nearly Over And Half-Time Music Takes Over
     OVCP Send    STOP 1-10 MIX 0
 
 Basketball Gives Its Shortcuts And Its Four Quarters
-    [Tags]    DC-159    RP-189    RP-190
+    [Tags]    DC-159    RP-189
     Start From    5    Basketball
     Text Should Be    format-says    4 periods of 10 min, then overtime of 5 min. Intermission 2 min.
     Go To    in-game
@@ -43,7 +43,7 @@ Basketball Gives Its Shortcuts And Its Four Quarters
     Take Screenshot    basketball
 
 The Starting Five Walk On With A Song For Each Press
-    [Tags]    RP-190
+    [Tags]    RP-189
     OVCP Send    LOADBG 1-40 goals/rock-the-rink
     OVCP Send    LOADBG 1-40 pause/warmup-mix
     Click    ovcp-pad-1-40

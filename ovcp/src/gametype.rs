@@ -1333,7 +1333,7 @@ mod tests {
         assert!(say(&mut h, &format!("GAMETYPE LOAD {bad}"))[0].contains("\"sport\" must be a word"));
     }
 
-    /// Requirements: RP-189, RP-190.
+    /// Requirements: RP-189.
     #[test]
     fn handball_and_basketball_are_played_their_own_way() {
         let mut h = hub();

@@ -1167,7 +1167,7 @@ Needs: the standard game, and OV DJ Web open on another screen.
 
 ### A57. Handball and basketball
 
-Covers: DC-159, RP-189, RP-190
+Covers: DC-159, RP-189
 Needs: a few songs in the music folder. Best done with someone who plays the music at handball or basketball.
 
 1. In **Sessions**, start from **Handball**. → **Game format** says two periods of 30 min, and the background is a handball court.
