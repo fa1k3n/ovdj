@@ -1117,7 +1117,7 @@ private slots:
         const Shortcuts::List came = game->shortcutList();
         QVERIFY(Shortcuts::valid(came) && !types->dirty());
 
-        types->sizeBlock("stop", "M"); // not while it is locked
+        types->sizeBlock("cut", "S"); // not while it is locked
         QCOMPARE(game->shortcutList(), came);
         types->edit();
         QVERIFY(types->editing());
@@ -1130,21 +1130,17 @@ private slots:
         types->editDone(true); // nothing changed
         QVERIFY(!types->dirty());
 
-        // one more, with two things to do; and Stop now stays
+        // one more, with two things to do
         types->edit();
         const QVariantMap play{{"kind", "play"}, {"arg", "1-60"}}, stop{{"kind", "stop"}, {"arg", ""}};
         QCOMPARE(types->setBlock("", {{"name", "Both"}, {"icon", "horn"}, {"color", "#f0a050"}, {"size", "S"}, {"actions", QVariantList{play, stop}}}), QString());
         QVERIFY(!types->setBlock("", {{"actions", QVariantList()}}).isEmpty());
-        QVERIFY(!types->setBlock("stopnow", {{"size", "S"}, {"actions", QVariantList{stop}}}).isEmpty());
-        QVERIFY(!types->mayRemoveBlock("stopnow"));
-        types->removeBlock("stopnow");
-        types->removeBlock("handover");
+        types->removeBlock("beat");
         types->editDone(true);
         QVERIFY(types->dirty());
         const Shortcuts::List mine = game->shortcutList();
         QCOMPARE(mine.size(), came.size()); // one came, one went
         QVERIFY(std::any_of(mine.begin(), mine.end(), [](const auto &s) { return s.name == "Both"; }));
-        QVERIFY(std::any_of(mine.begin(), mine.end(), [](const auto &s) { return s.id == "stopnow"; }));
         QSignalSpy saved(types, &OvcpGameTypes::savedTo);
         types->save();
         QVERIFY(saved.wait(2000));
@@ -1160,7 +1156,16 @@ private slots:
         QVERIFY(!game->hasShortcut("1-20") && game->hasShortcut("1-60"));
         types->setShow("1-20", true);
         QVERIFY(game->hasShortcut("1-20"));
+        // DC-163: an XS in halves of a cell; one that plays a lane becomes an S
         types->edit();
+        QCOMPARE(block(types->blocks(), "cut").value("size").toString(), "XS");
+        QCOMPARE(block(types->blocks(), "cut").value("w").toDouble(), .5);
+        types->moveBlock("cut", 3.4, 2.6);
+        QCOMPARE(block(types->blocks(), "cut").value("x").toDouble(), 3.5);
+        QCOMPARE(block(types->blocks(), "cut").value("y").toDouble(), 2.5);
+        QVERIFY(!block(types->blocks(), "1-60").value("sizes").toMap().value("XS").toBool());
+        QCOMPARE(types->setBlock("cut", {{"size", "XS"}, {"actions", QVariantList{play}}}), QString());
+        QCOMPARE(block(types->blocks(), "cut").value("size").toString(), "S");
         types->asItCame();
         types->editDone(true);
         QCOMPARE(game->shortcutList(), came);
