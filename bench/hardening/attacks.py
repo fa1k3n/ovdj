@@ -550,9 +550,12 @@ def notices():
         (e.dir / "scripts/bad.lua").write_text("return {name='bad', params={}, run=function(p) ovdj.on('pressed', function() error('A PLAYER') end) end}")
         with e:
             ready(e)
+            time.sleep(.5)  # what was done is saved within that
             e.stop(signal.SIGKILL), e.start()
             c, before = Client(e, "desk"), e.rss()
-            c.ask("AUTOMATION ADD bad ON"), c.ask("PLAY 1-20")
+            c.ask("AUTOMATION ADD bad ON")
+            if not c.ask("PLAY 1-20").ok:
+                raise Broken("setup", "PLAY 1-20 after the restart")
             for _ in range(20):
                 quick(c, f"with an address that {how[0]}", .5)
                 time.sleep(.1)

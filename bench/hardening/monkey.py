@@ -13,7 +13,7 @@ from collections import Counter
 
 import fuzz
 from engine import ROOT, RUNS, Broken, Client, Engine, free_port
-from fuzz import START, TEXTS, changes, plays, shrink, wait_for_builds
+from fuzz import START, TEXTS, at_once, changes, evening, played_until, plays, shrink, wait_for_builds
 from screen import lanes
 
 EXE = os.environ.get("OVDJ_DESKTOP", str(ROOT / "clients/qt/build/ovdj-desktop"))
@@ -191,10 +191,15 @@ def steps_for(d, desk):
     if r < .89:
         return [{"op": "resize", "w": d.choice([1100, 1366, 1920, 3840]), "h": d.choice([720, 768, 1080, 2160])}]
     if r < .97:
-        return [{"op": "engine", "line": (plays if d.random() < .6 else changes)(d)}]
-    if r < .98:
+        return [{"op": "engine", "line": d.choice([plays, plays, changes, evening, evening])(d)}]
+    if r < .975:
         return [{"op": "pinch", "name": some(), "by": d.choice([.1, .5, 2, 20]), "at": round(d.random(), 2)}]
-    if r < .99:
+    if r < .983:  # a MIDI controller and a ShuttlePRO, also with what none of them sends
+        return [{"op": "controller", "midi": [d.choice([0x90, 0x80, 0xB0, 0xE0, 0xFF, 0]), d.randrange(256), d.choice([0, 1, 64, 127, 255])]}] * d.choice([1, 1, 6])
+    if r < .989:
+        return d.choice([[{"op": k, "plug": on} for on in (False, True)] for k in ("controller", "shuttle")] + [[{"op": "deck", "unplug": True}, {"op": "deck", "model": d.choice(["mini", "original", "xl", "plus", "neo"])}]] + 2 * [[{"op": "shuttle", "report": d.choice([
+            f"{d.choice([0, 1, 7, 249, 255]):02x}{d.randrange(256):02x}00{d.randrange(256):02x}{d.randrange(256):02x}", "0000000000", "00", ""])} for _ in range(4)]])
+    if r < .994:
         return [{"op": "deck", "key": d.randrange(32), "down": b} for b in (True, False)]
     return [{"op": "restart", "away": d.choice([0, 0, 2])}]
 
@@ -216,7 +221,7 @@ class Run:
         if kind == "wait":
             time.sleep(op["ms"] / 1000)
         elif kind == "engine":
-            self.other.ask(op["line"])
+            self.other.ask(at_once(op["line"]))
         elif kind == "restart":
             time.sleep(.3)
             self.e.stop()
@@ -309,7 +314,7 @@ def main():
 
 def runs(a, name):
     """Runs of new seeds until the time is over."""
-    first, end, known, lock, n = a.seed if a.seed is not None else int(time.time()), time.time() + a.minutes * 60, Counter(), threading.Lock(), Counter()
+    first, over, known, lock, n = a.seed if a.seed is not None else int(time.time()), played_until(a.minutes), Counter(), threading.Lock(), Counter()
 
     def work(job):
         while True:
@@ -324,7 +329,7 @@ def runs(a, name):
             except Exception:
                 n["harness"] += 1
                 traceback.print_exc()
-            if time.time() >= end:
+            if over():
                 return
 
     with concurrent.futures.ThreadPoolExecutor(a.jobs) as pool:

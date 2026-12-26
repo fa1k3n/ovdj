@@ -453,9 +453,23 @@ def building():
     return subprocess.run(["pgrep", "-x", "cmake|ninja|cargo|rustc"], capture_output=True).returncode == 0
 
 
+PAUSED, WAITS = [0.0], threading.Lock()
+
+
 def wait_for_builds():
-    while building():
-        time.sleep(10)
+    """Until nobody builds. The time does not count: see `played_until`."""
+    if building():
+        with WAITS:  # one waits and counts, and the others wait for it
+            t = time.time()
+            while building():
+                time.sleep(5)
+            PAUSED[0] += time.time() - t
+
+
+def played_until(minutes):
+    """Whether these minutes are over, without those spent waiting for builds."""
+    start, before = time.time(), PAUSED[0]
+    return lambda: time.time() - start - (PAUSED[0] - before) >= minutes * 60
 
 
 FAULTS, LOCK = RUNS / "faults", threading.Lock()
@@ -517,16 +531,18 @@ def run(a):
             print(json.dumps(fault["steps"], indent=1, ensure_ascii=False))
         return
     first = a.seed if a.seed is not None else int(time.time())
-    end, count, lock = time.time() + a.minutes * 60, iter(range(first, first + (a.games or (1 if not a.minutes else 1 << 40)))), threading.Lock()
+    over, count, lock = played_until(a.minutes), iter(range(first, first + (a.games or (1 if not a.minutes else 1 << 40)))), threading.Lock()
     played = Counter()
 
     def work(job):
-        while a.minutes == 0 or time.time() < end:
+        while a.minutes == 0 or not over():
             with lock:
                 seed = next(count, None)
             if seed is None:
                 return
             wait_for_builds()
+            if a.minutes and over():
+                return
             steps = game(seed)
             try:
                 fault = play(steps, f"game-{first}-{job}")
