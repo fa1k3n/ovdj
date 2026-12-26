@@ -100,7 +100,8 @@ qt_add_resources(ovdj_desktop_core "lang" PREFIX "/" BASE ../ovcp-web FILES ../o
 # the game types shipped with the app (#49): the web screen's, one source for both
 qt_add_resources(ovdj_desktop_core "gametypes" PREFIX "/gametypes" BASE ../ovcp-web/gametypes FILES
     ../ovcp-web/gametypes/index.json ../ovcp-web/gametypes/standard.json
-    ../ovcp-web/gametypes/normal-match.json ../ovcp-web/gametypes/f10-poolspel.json)
+    ../ovcp-web/gametypes/normal-match.json ../ovcp-web/gametypes/f10-poolspel.json
+    ../ovcp-web/gametypes/wrestling.json)
 
 # The texts in Swedish (#259, DC-110): i18n/ovdj_sv.ts, made into the app. After new texts: cmake --build … -t update_translations.
 find_package(Qt6 6.8 QUIET COMPONENTS LinguistTools)

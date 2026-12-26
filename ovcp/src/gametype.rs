@@ -1178,7 +1178,7 @@ mod tests {
     fn the_shipped_game_types_load_on_a_venue_with_channels_1_and_2() {
         let files = shipped();
         let names: Vec<&str> = files.iter().map(|(n, _)| n.as_str()).collect();
-        assert_eq!(names, ["f10-poolspel.json", "index.json", "normal-match.json", "standard.json"]);
+        assert_eq!(names, ["f10-poolspel.json", "index.json", "normal-match.json", "standard.json", "wrestling.json"]);
         let index: Value = serde_json::from_str(&files[1].1).unwrap();
         for (file, text) in files.iter().filter(|(n, _)| n != "index.json") {
             let gt = parse(text).unwrap_or_else(|e| panic!("{file}: {e}"));
@@ -1219,13 +1219,49 @@ mod tests {
     /// Requirements: RP-70. No lane runs out of songs in the middle of a game (#428).
     #[test]
     fn every_lane_of_the_game_types_for_a_match_starts_over() {
-        for (file, text) in shipped().iter().filter(|(n, _)| n == "standard.json" || n == "normal-match.json") {
+        for (file, text) in shipped().iter().filter(|(n, _)| n != "index.json" && n != "f10-poolspel.json") {
             let mut core = Core::with_channels([1, 2]);
             load(&mut core, &parse(text).unwrap(), false).unwrap();
             for l in core.channels.values().flat_map(|c| c.lanes.values()) {
                 assert!(l.looping, "{file}: {}", l.name);
             }
         }
+    }
+
+    /// Requirements: RP-187. A show (#453): an entrance cuts in over whatever plays, the bell rings on top of it, the winner's theme is
+    /// there again, and the intermission music does not come back in the middle of a match.
+    #[test]
+    fn a_wrestling_show() {
+        let mut h = hub();
+        let id = h.connect();
+        let (_, text) = shipped().into_iter().find(|(n, _)| n == "wrestling.json").unwrap();
+        let mut gt: Value = serde_json::from_str(&text).unwrap();
+        for (lane, clips) in [
+            (0, json!(["pause/a"])),
+            (1, json!([{"clip": "sfx/horn", "length": 2000}, {"clip": "goals/a", "auto": true}])),
+            (6, json!(["goals/b"])),
+            (7, json!(["sfx/horn"])),
+        ] {
+            gt["lanes"][lane]["clips"] = clips;
+        }
+        assert_eq!(lines(&h.line(id, &format!("GAMETYPE LOAD {gt}"), 0))[0], "201 GAMETYPE OK");
+        fn plays(h: &Hub) -> Vec<String> {
+            let of = |c: u32| h.core.channels[&c].lanes.values().filter_map(|l| l.fg.as_ref().map(|f| f.clip.clone())).collect::<Vec<_>>();
+            [of(1), of(2)].concat()
+        }
+        let mut press = |line: &str, at: u64| {
+            assert!(lines(&h.line(id, line, at))[0].starts_with("202"), "{line}");
+            plays(&h)
+        };
+        assert_eq!(press("PLAY 1-10", 0), ["pause/a"]);
+        assert_eq!(press("PLAY 1-20", 10_000), ["sfx/horn"], "the sting before the theme");
+        assert_eq!(press("PLAY 2-10", 11_000), ["sfx/horn", "sfx/horn"], "the bell rings on top of it");
+        assert_eq!(press("PLAY 1-70", 12_000), ["goals/b", "sfx/horn"], "from the lane above");
+        assert_eq!(press("PLAY 1-20", 14_000), ["sfx/horn", "sfx/horn"], "and from the one below, and it is there again");
+        assert_eq!(press("STOP 2-10", 14_500), ["sfx/horn"]);
+        assert!(press("STOP 1-20 MIX 0", 15_000).is_empty(), "nothing comes back into the match");
+        h.tick(20_000);
+        assert!(plays(&h).is_empty());
     }
 
     /// Requirements: RP-93.
