@@ -5002,10 +5002,6 @@
 <context>
     <name>Tour</name>
     <message>
-        <source>connect to the server</source>
-        <translation>anslut till servern</translation>
-    </message>
-    <message>
         <source>load the standard game type</source>
         <translation>ladda standardmatchtypen</translation>
     </message>
@@ -5050,18 +5046,6 @@
         <translation>Välkommen till %1</translation>
     </message>
     <message>
-        <source>The server plays the music in the arena. This is the desk, where you press.</source>
-        <translation>Servern spelar musiken i arenan. Det här är pulten, där du trycker.</translation>
-    </message>
-    <message>
-        <source>They are connected: it says so up here.</source>
-        <translation>De är anslutna: det står här uppe.</translation>
-    </message>
-    <message>
-        <source>They are not connected yet. Write the server's address here, or pair this computer with it.</source>
-        <translation>De är inte anslutna än. Skriv serverns adress här, eller parkoppla datorn med den.</translation>
-    </message>
-    <message>
         <source>Next</source>
         <translation>Nästa</translation>
     </message>
@@ -5086,8 +5070,20 @@
         <translation>Lägg låtar på dem</translation>
     </message>
     <message>
-        <source>Each shortcut has a lane of songs. Click a lane, then a song, and press E. Or right-click the song and choose the lane.</source>
-        <translation>Varje genväg har ett spår med låtar. Klicka på ett spår, sedan på en låt, och tryck E. Eller högerklicka på låten och välj spåret.</translation>
+        <source>find the music player</source>
+        <translation>hitta musikspelaren</translation>
+    </message>
+    <message>
+        <source>%1 plays the music at your games. This short tour sets it up in a few minutes.</source>
+        <translation>%1 spelar musiken på era matcher. Den här korta rundturen gör det klart på några minuter.</translation>
+    </message>
+    <message>
+        <source>%1 can't find its music player. Start it, or write its address here.</source>
+        <translation>%1 hittar inte sin musikspelare. Starta den, eller skriv dess adress här.</translation>
+    </message>
+    <message>
+        <source>Click a shortcut in the column Lanes, then a song, and press E: the song is on that shortcut. Or right-click the song and choose the shortcut.</source>
+        <translation>Klicka på en genväg i kolumnen Spår, sedan på en låt, och tryck E: låten ligger på den genvägen. Eller högerklicka på låten och välj genvägen.</translation>
     </message>
     <message>
         <source>There are no songs in the music folder yet. Those you put there show here, on the left.</source>
@@ -5158,32 +5154,52 @@
         <translation>Nästan klart</translation>
     </message>
     <message>
-        <source>Ready to use</source>
-        <translation>Klart att använda</translation>
+        <source>You are ready</source>
+        <translation>Du är klar</translation>
+    </message>
+    <message>
+        <source>You put songs on the shortcuts in Media.</source>
+        <translation>Du lägger låtar på genvägarna i Media.</translation>
+    </message>
+    <message>
+        <source>Press %1 to try it, and once more to stop it. The example songs make no sound: put your own there in Media.</source>
+        <translation>Tryck på %1 för att prova, och en gång till för att stoppa. Exempellåtarna låter inte: lägg dit egna i Media.</translation>
+    </message>
+    <message>
+        <source>Press %1 to hear it, and once more to stop it.</source>
+        <translation>Tryck på %1 för att höra den, och en gång till för att stoppa.</translation>
+    </message>
+    <message>
+        <source>Press a shortcut to hear its song, and once more to stop it.</source>
+        <translation>Tryck på en genväg för att höra dess låt, och en gång till för att stoppa.</translation>
+    </message>
+    <message>
+        <source>In the game, press %1 when your team scores.</source>
+        <translation>Under matchen trycker du på %1 när ert lag gör mål.</translation>
+    </message>
+    <message>
+        <source>There is no music folder yet, so the tour put example songs in %1. They are only names and make no sound.</source>
+        <translation>Det finns ingen musikmapp än, så rundturen lade exempellåtar på %1. De är bara namn och låter inte.</translation>
+    </message>
+    <message>
+        <source>Next works when it is found.</source>
+        <translation>Nästa går att trycka på när den är hittad.</translation>
     </message>
     <message>
         <source>Left to do: %1.</source>
         <translation>Kvar att göra: %1.</translation>
     </message>
     <message>
-        <source>In Setup you find the sound, the Stream Deck and the Spotify login. The same server also has a screen for a phone or a tablet, in its browser.</source>
-        <translation>I Ställ in finns ljudet, Stream Deck och inloggningen till Spotify. Samma server har också en skärm för telefon eller platta, i dess webbläsare.</translation>
-    </message>
-    <message>
-        <source>See this again: Setup › Look › Show the tour again.</source>
-        <translation>Se det här igen: Ställ in › Utseende › Visa rundturen igen.</translation>
-    </message>
-    <message>
         <source>Done</source>
         <translation>Klar</translation>
     </message>
     <message>
-        <source>There are no songs in the music folder yet, so these are still empty: %1.</source>
-        <translation>Det finns inga låtar i musikmappen än, så de här är fortfarande tomma: %1.</translation>
+        <source>More in Setup.</source>
+        <translation>Mer finns i Ställ in.</translation>
     </message>
     <message>
-        <source>The server has no music folder, so the tour put its demo clips in %1. They are only names and make no sound.</source>
-        <translation>Servern har ingen musikmapp, så rundturen lade dess demoklipp på %1. De är bara namn och låter inte.</translation>
+        <source>There are no songs in the music folder yet, so these are still empty: %1.</source>
+        <translation>Det finns inga låtar i musikmappen än, så de här är fortfarande tomma: %1.</translation>
     </message>
     <message>
         <source>The tour put songs from the music folder in %1.</source>
@@ -5204,14 +5220,6 @@
     <message>
         <source>My first game</source>
         <translation>Min första match</translation>
-    </message>
-    <message>
-        <source>Next works when the server is connected.</source>
-        <translation>Nästa går att trycka på när servern är ansluten.</translation>
-    </message>
-    <message>
-        <source>Open the guide</source>
-        <translation>Öppna guiden</translation>
     </message>
     <message>
         <source>Skip</source>

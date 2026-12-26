@@ -6147,6 +6147,20 @@ mod tests {
         assert_eq!(fx.audio[1], Audio::Start { lane: at(20), clip: "goals/b".into(), from: 0, fade_in: 0 }, "it loops");
     }
 
+    /// Requirements: RP-56. As the goal lanes of the shipped game types are (#428).
+    #[test]
+    fn a_lane_that_starts_over_and_hands_over_does_both() {
+        let mut c = core();
+        c.apply(&load("goals/a", 60), 0).unwrap();
+        c.apply(&load("goals/b", 20), 0).unwrap();
+        run(&mut c, "LANE SET 1-60 LOOP ON THEN 1-20 MIX 4000", 0).unwrap();
+        c.apply(&press(60), 0).unwrap();
+        let fx = c.tick(100_000 - 4_000);
+        assert_eq!(names(&fx)[0], "HANDOVER", "its last song goes over to the break music, and not into its first");
+        assert_eq!(c.lane(at(60)).unwrap().bg.as_ref().map(|b| b.clip.as_str()), Some("goals/a"), "which is ready for the next goal");
+        assert!(c.lane(at(60)).unwrap().fg.is_none());
+    }
+
     #[test]
     fn a_song_that_hands_over_does_not_fade_out_by_itself_as_well() {
         let mut c = core();

@@ -1,0 +1,205 @@
+// The loops of OV DJ (#429), a view for each, named for what goes round. The steps are numbered in the order they happen,
+// and the last one leads to the first. Amber: the loop can feed itself, and nothing in the code stops it in every case.
+
+views {
+
+  dynamic view loopPress {
+    title 'Loop 1: a press, and what the screens show of it'
+    description 'Ends by itself: no screen sends a command because of an event'
+    operator -> ovdj.desktop.pages 'presses a shortcut'
+    ovdj.desktop.pages -> ovdj.desktop.inGame 'which lane'
+    ovdj.desktop.inGame -> ovdj.desktop.client 'PLAY 1-60, with a REQ'
+    ovdj.desktop.client -> ovdj.engine.server 'the line'
+    ovdj.engine.server -> ovdj.engine.hub 'the line and the time'
+    ovdj.engine.hub -> ovdj.engine.core 'the command'
+    ovdj.engine.core -> ovdj.engine.hub 'reply, events, audio'
+    ovdj.engine.hub -> ovdj.engine.server 'for every screen'
+    ovdj.engine.server -> ovdj.desktop.client 'RES, 101 PLAY'
+    ovdj.desktop.client -> ovdj.desktop.inGame 'the event'
+    ovdj.desktop.inGame -> ovdj.desktop.pages 'what plays now'
+    ovdj.desktop.pages -> operator 'sees it'
+  }
+
+  dynamic view loopSurfaces {
+    title 'Loop 2: a key, and its light'
+    description 'Ends by itself: lights and pictures follow the engine and are sent only when they change; a light is no press'
+    operator -> surfaces 'presses a key'
+    surfaces -> ovdj.desktop.deck 'key down'
+    ovdj.desktop.deck -> ovdj.desktop.client 'PLAY'
+    ovdj.desktop.client -> ovdj.engine.server 'the line'
+    ovdj.engine.server -> ovdj.desktop.client 'the event'
+    ovdj.desktop.client -> ovdj.desktop.inGame 'the event'
+    ovdj.desktop.inGame -> ovdj.desktop.deck 'the lanes changed'
+    ovdj.desktop.deck -> surfaces 'the keys that look different'
+    surfaces -> operator 'sees it'
+  }
+
+  dynamic view loopWebReads {
+    title 'Loop 3: the web screen reads the lanes again'
+    description 'Ends by itself: INFO changes nothing. It makes other loops dearer: each event costs a read of the state for each phone'
+    ovdj.engine.server -> ovdj.web.webConnection '101 PLAY, END, LANE …'
+    ovdj.web.webConnection -> ovdj.web.webState 'an event about a lane'
+    ovdj.web.webState -> ovdj.web.webConnection 'INFO, 40 ms after the last event'
+    ovdj.web.webConnection -> ovdj.engine.server 'INFO'
+    ovdj.engine.server -> ovdj.web.webConnection 'the whole state'
+    ovdj.web.webConnection -> ovdj.web.webState 'the lanes'
+    ovdj.web.webState -> ovdj.web.webPage 'drawn'
+  }
+
+  dynamic view loopSongs {
+    title 'Loop 4: a song ends, and the next one starts'
+    description 'Goes round on purpose (AUTO, LOOP, THEN). Songs that fail do not go round for ever: a lane gives up after a whole round of failures, and is not handed over to one that has just failed'
+    ovdj.engine.hub -> ovdj.engine.server 'start this song'
+    ovdj.engine.server -> ovdj.engine.sound 'Start'
+    ovdj.engine.sound -> ovdj.engine.speakers 'a voice'
+    ovdj.engine.speakers -> arenaSound 'the samples'
+    ovdj.engine.speakers -> ovdj.engine.sound 'how many were played'
+    ovdj.engine.sound -> ovdj.engine.hub 'position; ended, or failed'
+    ovdj.engine.hub -> ovdj.engine.core 'ended'
+    ovdj.engine.core -> ovdj.engine.hub 'the next song, or the lane that takes over'
+  }
+
+  dynamic view loopScripts {
+    title 'Loop 5: a script hears what a script did'
+    description 'Can feed itself. A script that sends 200 commands in 10 s is switched off; two that answer each other with ovdj.after of 50 ms or more stay below that and go on for ever'
+    ovdj.engine.core -> ovdj.engine.hub 'lane_start, song_end …'
+    ovdj.engine.hub -> ovdj.engine.automation 'what happened'
+    ovdj.engine.automation -> ovdj.engine.hub 'PLAY, STOP, MATCH SET …'
+    ovdj.engine.hub -> ovdj.engine.core 'the command'
+    ovdj.engine.core -> ovdj.engine.hub 'lane_start, song_end …, again'
+    ovdj.engine.hub -> ovdj.engine.state 'the state, each time round'
+    ovdj.engine.hub -> ovdj.engine.playLog 'a play, each time round'
+    style ovdj.engine.automation {
+      color amber
+    }
+  }
+
+  dynamic view loopGame {
+    title 'Loop 6: the game, its clock, the alerts and the operator'
+    description 'Ends by itself: OVR is only read, and the shipped scripts send no MATCH command. A person closes the loop'
+    ovdj.engine.ovrFetch -> ovdj.engine.hub 'which game is followed?'
+    ovdj.engine.ovrFetch -> ovr 'the pages, every 10 s'
+    ovdj.engine.ovrFetch -> ovdj.engine.hub 'the page'
+    ovdj.engine.hub -> ovdj.engine.game 'score, clock, goals, penalties'
+    ovdj.engine.game -> ovdj.engine.hub 'what is new'
+    ovdj.engine.hub -> ovdj.engine.automation 'goal, clock, period_end'
+    ovdj.engine.automation -> ovdj.engine.hub 'an alert, or the goal song'
+    ovdj.engine.hub -> ovdj.engine.server 'ALERT, MATCHINFO'
+    ovdj.engine.server -> ovdj.desktop.client 'to every screen'
+    ovdj.desktop.client -> ovdj.desktop.automations 'the alert'
+    ovdj.desktop.automations -> ovdj.desktop.pages 'counts down'
+    ovdj.desktop.pages -> operator 'sees it'
+    operator -> ovdj.desktop.pages 'sets the clock, picks another game'
+    ovdj.desktop.pages -> ovdj.desktop.inGame 'the score, the clock'
+    ovdj.desktop.inGame -> ovdj.desktop.client 'MATCH SET, MATCH GAME'
+    ovdj.desktop.client -> ovdj.engine.server 'the line'
+    ovdj.engine.server -> ovdj.engine.hub 'the line'
+  }
+
+  dynamic view loopMedia {
+    title 'Loop 7: the music folder, its index and the measuring'
+    description 'Ends by itself, but not with the data folder inside the music folder: the index is written on every look, the watcher sees that write, and looks again, about three times a second'
+    musicFolder -> ovdj.engine.media 'a file changed'
+    ovdj.engine.media -> musicFolder 'looks through all of it'
+    ovdj.engine.media -> ovdj.data 'writes the index, changed or not'
+    ovdj.engine.media -> ovdj.engine.hub 'songs that came, went, have another name'
+    ovdj.engine.media -> ovdj.engine.measuring 'files to measure'
+    ovdj.engine.measuring -> musicFolder 'reads the file'
+    ovdj.engine.measuring -> ovdj.engine.media 'loudness, tempo, beats'
+    ovdj.engine.media -> ovdj.data 'writes the index, after 20 files'
+    ovdj.data -> musicFolder 'a write there too, when it is inside'
+    style ovdj.data, musicFolder {
+      color amber
+    }
+  }
+
+  dynamic view loopSpotify {
+    title 'Loop 8: Spotify\'s player stops, and is started again'
+    description 'Can feed itself. The code means to give up after five restarts, but each restart begins to count from 0: a browser that stops at once is started again every 3 s for ever'
+    ovdj.engine.spotify -> ovdj.player 'starts the browser'
+    ovdj.player -> ovdj.engine.spotify 'asks for a token'
+    ovdj.engine.spotify -> spotifyService 'renews it'
+    ovdj.engine.spotify -> ovdj.player 'the token, then what to play'
+    ovdj.player -> ovdj.engine.spotify 'ready, playing, its sound'
+    ovdj.player -> ovdj.engine.spotify 'stopped, or its page is gone for 30 s'
+    ovdj.engine.spotify -> ovdj.player 'starts it again, counting from 0'
+    style ovdj.engine.spotify, ovdj.player {
+      color amber
+    }
+  }
+
+  dynamic view loopOutput {
+    title 'Loop 9: an output is lost, and comes back'
+    description 'Goes round for as long as the sound card comes and goes, at most every 2 s, and each time every song of the bus starts again where it should be'
+    ovdj.engine.speakers -> arenaSound 'plays'
+    arenaSound -> ovdj.engine.speakers 'the output is gone'
+    ovdj.engine.speakers -> arenaSound 'tries to open it, every 2 s'
+    ovdj.engine.speakers -> ovdj.engine.sound 'it is back'
+    ovdj.engine.sound -> ovdj.engine.hub 'OUTPUT ok'
+    ovdj.engine.hub -> ovdj.engine.core 'what should sound now?'
+    ovdj.engine.core -> ovdj.engine.hub 'each song, from where it is'
+    ovdj.engine.hub -> ovdj.engine.server 'start them'
+    ovdj.engine.server -> ovdj.engine.sound 'Start'
+    ovdj.engine.sound -> ovdj.engine.speakers 'voices'
+  }
+
+  dynamic view loopVoice {
+    title 'Loop 10: the announcer\'s voice, and the arena in the microphone'
+    description 'Can feed itself, in the air: loudspeakers that the microphone hears are sent out again, and howl. The gate (-45 dB) and the lowered music help; nothing takes the arena out of the microphone'
+    announcer -> ovdj.desktop.deskSound 'speaks, Announce held'
+    ovdj.desktop.deskSound -> ovdj.engine.server 'the voice, 10 ms at a time'
+    ovdj.engine.server -> ovdj.engine.hub 'talks: lower the music'
+    ovdj.engine.server -> ovdj.engine.speakers 'the voice'
+    ovdj.engine.speakers -> arenaSound 'the voice, louder'
+    arenaSound -> announcer 'and into the open microphone'
+    style ovdj.desktop.deskSound, arenaSound {
+      color amber
+    }
+  }
+
+  dynamic view loopReconnect {
+    title 'Loop 11: a connection is lost, and made again'
+    description 'Goes round until the engine answers, more seldom each time. A press sent again has the same REQ, so it is done once'
+    ovdj.desktop.client -> ovdj.engine.server 'PING, every 5 s'
+    ovdj.engine.server -> ovdj.desktop.client 'no PONG within 10 s'
+    ovdj.desktop.client -> ovdj.engine.server 'connects again, HELLO, SUBSCRIBE'
+    ovdj.engine.server -> ovdj.desktop.client 'the whole state'
+    ovdj.desktop.client -> ovdj.desktop.inGame 'as it is now'
+    ovdj.desktop.inGame -> ovdj.desktop.client 'the presses that had no answer and may come late, same REQ'
+  }
+
+  dynamic view loopRestart {
+    title 'Loop 12: the engine fails, and is started again'
+    description 'Can feed itself: with 2 s between, systemd never comes to its limit of 5 starts in 10 s. A mistake in default.toml or a taken port starts the engine for ever, on Linux; the tray program on Windows gives up after five'
+    ovdj.service -> ovdj.engine.start 'starts it'
+    ovdj.engine.start -> ovdj.setup 'reads the setup'
+    ovdj.engine.start -> ovdj.engine.state 'the state from last time'
+    ovdj.engine.state -> ovdj.data 'reads'
+    ovdj.engine.start -> ovdj.service 'stops with a fault'
+    ovdj.service -> ovdj.engine.start 'starts it again after 2 s'
+    style ovdj.service, ovdj.engine.start {
+      color amber
+    }
+  }
+
+  dynamic view loopUndo {
+    title 'Loop 13: a lane is moved, and moved back'
+    description 'Ends by itself: the Set list knows the move it asked for, and does not make a new one to undo of it'
+    ovdj.desktop.planning -> ovdj.desktop.gameTypes 'undo: put the lane back'
+    ovdj.desktop.gameTypes -> ovdj.desktop.client 'LANE MOVE, when it is another bus'
+    ovdj.desktop.gameTypes -> ovdj.desktop.inGame 'the order of the shortcuts'
+    ovdj.desktop.inGame -> ovdj.desktop.gameTypes 'the lanes changed'
+    ovdj.desktop.gameTypes -> ovdj.desktop.planning 'the lane was put'
+  }
+
+  view loopModules of ovdj.engine {
+    title 'Loop 14: the parts of the engine that use each other'
+    description 'Not in time but in the code: these nine parts are one knot, each reaches every other. The hub needs the core and the core the lines, but the lines have the limits and types of the core, the game, the game types, the automation and the play log'
+    include ovdj.engine.hub, ovdj.engine.lines, ovdj.engine.core, ovdj.engine.game, ovdj.engine.automation
+    include ovdj.engine.gameTypes, ovdj.engine.state, ovdj.engine.playLog, ovdj.engine.sound
+    style ovdj.engine.lines {
+      color amber
+    }
+  }
+
+}

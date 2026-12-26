@@ -320,6 +320,29 @@ QJsonObject Automation::handle(const QJsonObject &req) {
     }
 
     QQuickItem *it = find(name);
+    if (op == "dialog") {
+        // a file dialog is no item, and its window is the system's: seen, and saved through, from here (#431)
+        QObject *dlg = nullptr;
+        for (QQuickWindow *w : windows())
+            walk(w->contentItem(), [&](QQuickItem *it) {
+                for (QObject *o : it->children())
+                    if (!dlg && o->objectName() == name)
+                        dlg = o;
+            });
+        if (!dlg)
+            return fail("no dialog called " + name);
+        const bool open = dlg->property("visible").toBool();
+        const QString file = dlg->property("selectedFile").toUrl().toLocalFile(), title = dlg->property("title").toString();
+        if (req.contains("save")) {
+            if (!open)
+                return fail(name + " is not open");
+            // while it is open its window decides the file: closed first, then as if that file had been accepted
+            QMetaObject::invokeMethod(dlg, "close");
+            dlg->setProperty("selectedFile", QUrl::fromLocalFile(req.value("save").toString()));
+            QMetaObject::invokeMethod(dlg, "accepted");
+        }
+        return {{"ok", true}, {"open", open}, {"file", file}, {"title", title}};
+    }
     if (op == "find") {
         if (!it)
             return {{"ok", true}, {"exists", false}, {"visible", false}};

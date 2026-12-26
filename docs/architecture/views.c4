@@ -1,0 +1,48 @@
+// The views of OV DJ's architecture (#429): the landscape, the containers and their components. The loops are in loops.c4.
+
+views {
+
+  view index {
+    title 'OV DJ in its landscape'
+    description 'The people, OV DJ, and what is around it'
+    include *, operator, preparer, announcer, audience, musicOffice, musicFolder, arenaSound, surfaces, ovr, spotifyService, companion, model_, noticeService
+  }
+
+  view containers of ovdj {
+    title 'The containers of OV DJ'
+    description 'What runs, and on what: one engine, any number of screens'
+    include *
+    style element.tag = #trouble {
+      color amber
+    }
+  }
+
+  view engineEdges of ovdj.engine {
+    title 'The engine: the hub and what is around it'
+    description 'Everything that reaches the network, the disk or a sound card is an edge; each hands its news to the hub and gets back what to do'
+    include ovdj.engine.server, ovdj.engine.hub, ovdj.engine.core, ovdj.engine.game, ovdj.engine.automation
+    include ovdj.engine.sound, ovdj.engine.speakers, ovdj.engine.media, ovdj.engine.measuring, ovdj.engine.spotify
+    include ovdj.engine.ovrFetch, ovdj.engine.mcp, ovdj.engine.state, ovdj.engine.playLog, ovdj.engine.notice, ovdj.engine.kit, ovdj.engine.pairing
+    include ovdj.desktop, ovdj.web, ovdj.player, ovdj.data, musicFolder, arenaSound, ovr
+    exclude * -> * where kind is shares
+    style element.tag = #trouble {
+      color amber
+    }
+  }
+
+  view desktopComponents of ovdj.desktop {
+    title 'The components of OV DJ Desktop'
+    include *
+    exclude ovdj.desktop.testPort
+    exclude * -> * where kind is shares
+    style element.tag = #trouble {
+      color amber
+    }
+  }
+
+  view webComponents of ovdj.web {
+    title 'The components of OV DJ Web'
+    include *
+  }
+
+}

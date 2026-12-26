@@ -11,6 +11,7 @@
 //   {"op":"key","key":"F1|Space|Escape|Return|Tab|Up|Down|<letter>","modifiers":["ctrl","shift","alt"],"name":N}
 //                                      to the window with item N (the main window without it); with modifiers it goes
 //                                      through the window system, as a real key does, so shortcuts see it
+//   {"op":"dialog","name":N,"save":F}  a file dialog: whether it is open, its title and file; with save it saves as F
 //   {"op":"names","prefix":P}          the visible items whose objectName starts with P
 //   {"op":"state"}                     whether the client is connected to the OVCP server; its OVCP connection
 //                                      and the latest 200 messages the OVCP terminal shows
