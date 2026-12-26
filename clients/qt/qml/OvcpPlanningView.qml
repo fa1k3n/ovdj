@@ -500,7 +500,7 @@ Item {
                         readonly property string addr: lane.s.addr
                         property string of: ""
                         function settle() {
-                            if (!v) return // called later, when the page has gone
+                            if (typeof v === "undefined" || !v) return // called later, when the lane has gone: its names are gone too
                             if (v.scrolled[addr] === undefined) showNext()
                             else contentX = Math.max(0, Math.min(contentWidth - width, v.scrolled[addr]))
                             of = addr

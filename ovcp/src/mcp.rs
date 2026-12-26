@@ -32,9 +32,10 @@ use serde::Deserialize;
 use serde_json::{Map, Value, json};
 use tokio::net::TcpListener;
 
+use crate::handle::Shared;
 use crate::hub::{Hub, Id, Out};
 use crate::line::{self, Addr, Command, GameTypeOp, LaneOp, quote};
-use crate::server::{Shared, host_ok, origin_ok};
+use crate::server::{Net, host_ok, origin_ok};
 use crate::words::{ICONS, color, streams};
 
 /// The most songs one call adds, and the most one answer lists.
@@ -62,9 +63,9 @@ enum Who {
 }
 
 /// Serve MCP on `at` until the process ends. `files` is the folder of the game types.
-pub async fn serve(s: Shared, at: TcpListener, files: PathBuf) -> std::io::Result<()> {
+pub async fn serve(s: Net, at: TcpListener, files: PathBuf) -> std::io::Result<()> {
     let files = Arc::new(files);
-    let tools = s.clone();
+    let tools = s.to.clone();
     // Each request stands alone, for clients of the older versions of MCP too. The host is checked in `let_in`.
     let config = StreamableHttpServerConfig::default().with_legacy_session_mode(false).with_json_response(true).disable_allowed_hosts();
     let service =
@@ -75,7 +76,7 @@ pub async fn serve(s: Shared, at: TcpListener, files: PathBuf) -> std::io::Resul
 
 /// Whether a request is for this computer and not from a strange web page (one open here must not reach it, whatever name it has for
 /// this computer), and the token it shows.
-fn asked(headers: &HeaderMap, s: &Shared) -> (bool, Option<String>) {
+fn asked(headers: &HeaderMap, s: &Net) -> (bool, Option<String>) {
     let field = |h| headers.get(h).and_then(|v| v.to_str().ok());
     let host = field(header::HOST);
     let ours = origin_ok(field(header::ORIGIN), host, s.origins(), s.names()) && host_ok(host, s.names());
@@ -83,7 +84,7 @@ fn asked(headers: &HeaderMap, s: &Shared) -> (bool, Option<String>) {
     (ours, token.map(|(_, t)| t.trim().to_string()))
 }
 
-async fn let_in(State(s): State<Shared>, ConnectInfo(peer): ConnectInfo<std::net::SocketAddr>, mut req: Request, next: Next) -> Response {
+async fn let_in(State(s): State<Net>, ConnectInfo(peer): ConnectInfo<std::net::SocketAddr>, mut req: Request, next: Next) -> Response {
     let (ours, token) = asked(req.headers(), &s);
     if !ours {
         eprintln!("mcp: {peer} refused: a web page, or a name this computer does not have");

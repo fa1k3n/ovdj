@@ -22,10 +22,11 @@ use std::sync::Arc;
 
 use ovcp::config::Config;
 use ovcp::core::{ClipInfo, Core};
+use ovcp::handle::{AudioOut, Shared};
 use ovcp::hub::{Hub, Out};
 use ovcp::line::{Command, MatchOp};
 use ovcp::media::{self, MediaIndex, News};
-use ovcp::server::{AudioOut, Shared, serve_with};
+use ovcp::server::{Net, OpenNetwork, serve_with};
 use ovcp::sound::Locate;
 use tokio::net::TcpListener;
 
@@ -189,7 +190,7 @@ async fn main() -> std::io::Result<()> {
         std::process::exit(2);
     }
     let data = config.data().unwrap_or_else(|| PathBuf::from("."));
-    let (store, loaded) = ovcp::state::DiskStore::open(&data).unwrap_or_else(|e| {
+    let (store, loaded) = ovcp::disk::DiskStore::open(&data).unwrap_or_else(|e| {
         eprintln!("--data {}: {e}", data.display());
         std::process::exit(2)
     });
@@ -206,7 +207,7 @@ async fn main() -> std::io::Result<()> {
     hub.epoch = std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).map(|d| d.as_secs()).unwrap_or(0);
     hub.scripts_folder = scripts_dir.as_ref().map(|d| d.display().to_string());
     // before the state, whose automation needs them
-    let scripts = scripts_dir.as_deref().map(ovcp::state::read_scripts).unwrap_or_default();
+    let scripts = scripts_dir.as_deref().map(ovcp::disk::read_scripts).unwrap_or_default();
     if !scripts.is_empty() {
         eprintln!("{} automation scripts from {}", scripts.len(), scripts_dir.as_deref().unwrap_or(std::path::Path::new("")).display());
         hub.scripts(&scripts, 0);
@@ -219,7 +220,7 @@ async fn main() -> std::io::Result<()> {
     hub.game.district = config.ovr.district;
     match loaded {
         ovdj_store::Loaded::Ok(st) => {
-            eprintln!("state from {}", data.join(ovcp::state::STATE_FILE).display());
+            eprintln!("state from {}", data.join(ovcp::disk::STATE_FILE).display());
             restored = hub.restore(st);
         }
         ovdj_store::Loaded::Recovered(st, why) => {
@@ -269,13 +270,14 @@ async fn main() -> std::io::Result<()> {
     for a in &hub.for_the_edge(restored) {
         audio(a);
     }
-    let shared = Shared::new(hub, audio)
+    let shared = Shared::new(hub, audio);
+    let net = Net::new(shared.clone())
         .with_origins(config.ovcp.origins.clone())
-        .with_open_network(config.ovcp.open_network.as_ref().and_then(|o| ovcp::config::OpenNetwork::parse(o.get_ref())));
+        .with_open_network(config.ovcp.open_network.as_ref().and_then(|o| OpenNetwork::parse(o.get_ref())));
     #[cfg(feature = "sound")]
-    let shared = match desks {
-        Some((d, m)) => shared.with_desks(d, m),
-        None => shared,
+    let net = match desks {
+        Some((d, m)) => net.with_desks(d, m),
+        None => net,
     };
     #[cfg(unix)]
     ovcp::kit::attach(&shared, ovcp::kit::socket()).await;
@@ -395,15 +397,15 @@ async fn main() -> std::io::Result<()> {
     if [&tcp, &wsl].iter().any(|l| l.local_addr().is_ok_and(|a| !a.ip().is_loopback())) {
         eprintln!(
             "screens on other computers must pair: they ask for the PIN shown below (paired screens are in {})",
-            data.join(ovcp::state::SCREENS_FILE).display()
+            data.join(ovcp::disk::SCREENS_FILE).display()
         );
     }
     if let Some(dir) = &web {
         eprintln!("the files in {} on http://{ws}/", dir.display());
     }
-    serve_mcp(&config.mcp, &shared, &data).await;
+    serve_mcp(&config.mcp, &net, &data).await;
     let r = tokio::select! {
-        r = serve_with(shared.clone(), tcp, wsl, web, more) => r,
+        r = serve_with(net, tcp, wsl, web, more) => r,
         _ = told_to_stop() => Ok(()),
         _ = stdin_closed(), if with_stdin => Ok(()),
     };
@@ -425,7 +427,7 @@ async fn main() -> std::io::Result<()> {
 /// `[notice]` (#404): tells of what goes wrong from here on, and at once when the server did not stop as it should the last time.
 #[cfg(feature = "notice")]
 fn notices(set: &ovcp::config::Notice, shared: &Shared, data: &std::path::Path) -> Option<ovcp::notice::Mark> {
-    let tell = ovcp::notice::start(set)?;
+    let tell = ovcp::notice::start(set.told()?);
     let (mark, crashed) = ovcp::notice::Mark::new(data, std::time::SystemTime::now());
     if crashed {
         tell(ovdj_names::msg!("notice.crash"));
@@ -450,7 +452,7 @@ fn watch_scripts(shared: Shared, dir: PathBuf, mut known: Vec<(String, String)>)
         loop {
             every.tick().await;
             let d = dir.clone();
-            let Ok(now) = tokio::task::spawn_blocking(move || ovcp::state::read_scripts(&d)).await else { continue };
+            let Ok(now) = tokio::task::spawn_blocking(move || ovcp::disk::read_scripts(&d)).await else { continue };
             if now != known {
                 eprintln!("the automation scripts changed: {} in {}", now.len(), dir.display());
                 shared.act(|hub, at| hub.scripts(&now, at)).await;
@@ -462,7 +464,7 @@ fn watch_scripts(shared: Shared, dir: PathBuf, mut known: Vec<(String, String)>)
 
 /// MCP (#318), when `[mcp]` says so. The music does not depend on it: where it cannot listen, the server goes on without it.
 #[cfg_attr(not(feature = "mcp"), allow(unused_variables))]
-async fn serve_mcp(set: &ovcp::config::Mcp, shared: &Shared, data: &std::path::Path) {
+async fn serve_mcp(set: &ovcp::config::Mcp, net: &Net, data: &std::path::Path) {
     if !set.enabled {
         return;
     }
@@ -474,7 +476,7 @@ async fn serve_mcp(set: &ovcp::config::Mcp, shared: &Shared, data: &std::path::P
             let files = ovcp::mcp::folder(set.gametypes.as_deref(), data);
             let shown = at.local_addr().map_or_else(|_| format!("{}:{}", set.address, set.port), |a| a.to_string());
             eprintln!("MCP on http://{shown}/mcp, for planning; the game types are in {}", files.display());
-            let s = shared.clone();
+            let s = net.clone();
             tokio::spawn(async move {
                 if let Err(e) = ovcp::mcp::serve(s, at, files).await {
                     eprintln!("mcp: {e}");
@@ -740,6 +742,7 @@ async fn on_report(_s: &Shared, _r: ()) {}
 /// The OVR fetcher: it reads the game chosen while OVR feeds the game time or the match data.
 #[cfg(feature = "ovr")]
 fn follow(s: Shared) {
+    ovcp::ovr_fetch::attach(&s);
     tokio::spawn(ovcp::ovr_fetch::run(s));
     eprintln!(
         "OVR on {}: the game chosen is read every {} s while OVR feeds the game time or the match data",

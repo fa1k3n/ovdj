@@ -11,16 +11,7 @@ use std::path::{Path, PathBuf};
 
 /// Today's breaks: who uses whom, what of it, and the issue that takes it away. Only ever shorter: one that is gone from the
 /// code has to go from here too.
-const KNOWN: &[(&str, &str, &str, u32)] = &[
-    ("engine/server", "engine/ovr_fetch", "reads the day's games with", 461),
-    ("engine/server", "engine/config", "has the open network of", 461),
-    ("engine/notice", "engine/config", "has its settings of", 461),
-    ("engine/desks", "engine/speakers", "has the traits of an output of", 461),
-    ("engine/state", "engine/outside", "writes the state and the sessions to", 462),
-    ("engine/playlog", "engine/outside", "writes the log to, on a thread of its own", 462),
-    ("engine/playlog", "engine/hub", "answers a job of", 462),
-    ("engine/server", "engine/playlog", "reads the log with, past the hub", 462),
-];
+const KNOWN: &[(&str, &str, &str, u32)] = &[];
 
 const MODEL: &str = "docs/architecture/layers.c4";
 const USES: &str = "docs/architecture/uses.c4";
@@ -181,7 +172,7 @@ fn rust_uses(code: &str, mods: &BTreeSet<&str>, own_crate: bool) -> BTreeSet<Str
             }
         }
         for (field, module) in THROUGH_THE_HUB {
-            if ["hub.", "self.hub.", "hub.lock().await."].iter().any(|h| after(code, h).iter().any(|a| first_word(a) == field)) {
+            if ["hub.", "self.hub.", "to.lock().await."].iter().any(|h| after(code, h).iter().any(|a| first_word(a) == field)) {
                 out.insert(module.into());
             }
         }

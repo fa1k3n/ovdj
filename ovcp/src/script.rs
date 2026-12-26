@@ -424,7 +424,7 @@ fn sim_job(hub: &mut Hub, job: &Job, now: u64, room: &mut Room) -> Done {
         // a made-up one: the scripts have no files
         JobOp::Waveform(..) => Done::Peaks(vec![20, 100, 60]),
         JobOp::Network(_) => Done::Refused(501),
-        JobOp::PlayLog(op, log) => crate::playlog::done(op, log),
+        JobOp::PlayLog(op, log) => crate::hub::read_log(op, log),
         JobOp::Thumbnail(_) => Done::Picture("iVBORw0KGgo=".into()),
         JobOp::Length { clip, .. } | JobOp::Learn(clip) => tracks(clip),
     }

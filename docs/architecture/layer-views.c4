@@ -6,7 +6,7 @@ views {
   view layersEngine of engineCode {
     title 'The layers of OV DJ Engine'
     description 'Red goes against the layers. What Start and the session files use is left out: they may use all'
-    include engineCode.start, engineCode.trial, engineCode.edges, engineCode.hub, engineCode.rules, engineCode.scripts, engineCode.lines, engineCode.shared, engineCode.libs, engineCode.outside
+    include engineCode.start, engineCode.trial, engineCode.edges, engineCode.way, engineCode.hub, engineCode.rules, engineCode.scripts, engineCode.lines, engineCode.shared, engineCode.libs, engineCode.outside
     exclude engineCode.start -> *
     exclude engineCode.trial -> *
   }
@@ -16,21 +16,6 @@ views {
     description 'Red goes against the layers. What Start uses is left out: it may use all'
     include desktopCode.start, desktopCode.pages, desktopCode.surfaces, desktopCode.views_, desktopCode.connection, desktopCode.devices, desktopCode.shared
     exclude desktopCode.start -> *
-  }
-
-  view breakHandle {
-    title 'Round: the network edge and the OVR reader, and every edge through it (#461)'
-    description 'The way to the hub is in the network edge. Two edges have their settings from Start, and the desks and the outputs use each other'
-    include engineCode.edges.desks, engineCode.edges.speakers, engineCode.edges.notice, engineCode.start.config
-    include engineCode.edges.server, engineCode.edges.ovr_fetch, engineCode.edges.kit, engineCode.edges.mcp
-    include engineCode.edges.spotify_edge, engineCode.edges.wave, engineCode.hub.hub
-  }
-
-  view breakDisk {
-    title 'Two duties: the state and the play log decide, and write to the disk (#462)'
-    description 'The rules have no disk, but for these two. The play log answers for the hub that uses it, and the network edge reads it past the hub'
-    include engineCode.edges.server, engineCode.rules.playlog, engineCode.hub.hub, engineCode.outside
-    include engineCode.rules.state
   }
 
 }

@@ -18,9 +18,12 @@ pub mod config;
 pub mod core;
 #[cfg(feature = "sound")]
 pub mod desks;
+pub mod disk;
 pub mod game;
 pub mod gametype;
 pub mod grid;
+#[cfg(feature = "server")]
+pub mod handle;
 pub mod hub;
 #[cfg(all(unix, feature = "server"))]
 pub mod kit;

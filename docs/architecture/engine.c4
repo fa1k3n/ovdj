@@ -22,9 +22,16 @@ model {
       }
 
       server = component 'Network edges' {
-        description 'OVCP over TCP (5270) and WebSocket (5271, /ovcp), the web files, /sound for the desks. Holds the hub\'s lock while a line runs and until all that came of it is sent; ticks the hub every 50 ms'
+        description 'OVCP over TCP (5270) and WebSocket (5271, /ovcp), the web files, /sound for the desks. Ticks the hub every 50 ms'
         metadata {
           paths ['ovcp/src/server.rs']
+        }
+      }
+
+      way = component 'Way to the hub' {
+        description 'The hub behind its lock, held while a line runs and until all that came of it is sent, so that all goes out in the hub\'s order; the clock; and who gets which line. Every edge goes through it, and it knows none'
+        metadata {
+          paths ['ovcp/src/handle.rs']
         }
       }
 
@@ -81,7 +88,7 @@ model {
       state = component 'Saved state' {
         description 'The state after every change, the sessions, the paired screens, each written whole with a backup'
         metadata {
-          paths ['ovcp/src/state.rs', 'store/src/lib.rs']
+          paths ['ovcp/src/state.rs', 'ovcp/src/disk.rs', 'store/src/lib.rs']
         }
       }
 
@@ -202,9 +209,9 @@ model {
       server -> hub 'hands lines and the time to'
       hub -> server 'gives back replies, events, audio and jobs to'
       server -> speakers 'joins desks and the announcer\'s voice to'
-      server -> ovrFetch 'reads the day\'s games with'
-      ovrFetch -[shares]-> server 'reaches the hub through'
-      server -> playLog 'writes the report with, off the hub'
+      server -[shares]-> way 'reaches the hub through'
+      way -[shares]-> hub 'locks'
+      ovrFetch -[shares]-> way 'reaches the hub through, and gives the day\'s games to'
       server -> notice 'hands what went wrong to'
 
       hub -> lines 'reads lines with'
@@ -235,7 +242,6 @@ model {
       automation -[shares]-> lines 'has the addresses of'
       playLog -> core 'follows the audio of'
       playLog -[shares]-> lines 'has the addresses of'
-      playLog -[shares]-> hub 'has the answer to a job of'
 
       server -> sound 'hands the audio instructions to, in the hub\'s order'
       sound -[shares]-> lines 'has the addresses and the audio instructions of'
@@ -256,9 +262,10 @@ model {
 
       mcp -> hub 'sends the lines of a screen to'
       hub -> mcp 'gives back replies to'
-      mcp -[shares]-> server 'reaches the hub through'
+      mcp -[shares]-> server 'knows who may ask by'
+      mcp -[shares]-> way 'reaches the hub through'
       kit -> hub 'tells the network to'
-      notice -[shares]-> server 'has the kind of a notice of'
+      notice -[shares]-> way 'has the kind of a notice of'
       ovrFetch -> hub 'asks which game, and hands the pages to'
       ovrFetch -> game 'reads the pages with'
 
@@ -268,18 +275,17 @@ model {
       automation -[shares]-> names 'words what it tells with'
 
       // The rest of the code's uses: types and helpers
-      server -[shares]-> lines 'has the audio instructions of'
-      server -[shares]-> start 'has the setup\'s open network of'
-      notice -[shares]-> start 'has its settings of'
+      way -[shares]-> lines 'has the audio instructions of'
+      start -[shares]-> notice 'fills in the settings of'
       start -[shares]-> lines 'reads --game with'
       start -[shares]-> playLog 'stamps the time with'
       media -[shares]-> sound 'has the loudness of a file as'
-      media -> server 'answers waveforms and covers through'
+      media -> way 'answers waveforms and covers through'
       measuring -[shares]-> sound 'has the loudness of a file as'
       measuring -[shares]-> core 'has where the beats are as'
       speakers -[shares]-> lines 'has the headphones\' number and the shapes of a fade of'
-      spotify -[shares]-> server 'reaches the hub through'
-      kit -[shares]-> server 'reaches the hub through'
+      spotify -[shares]-> way 'reaches the hub through'
+      kit -[shares]-> way 'reaches the hub through'
       kit -[shares]-> lines 'has its commands of'
       ovrFetch -[shares]-> lines 'knows MATCH GAMES by'
       mcp -[shares]-> lines 'writes and checks its lines, colours and icons with'
