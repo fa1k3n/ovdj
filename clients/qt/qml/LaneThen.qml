@@ -34,6 +34,6 @@ Rectangle {
         OvcpIcon { id: beat; visible: t.kind === "beat"; size: 14; name: "beat"; color: t.tint; anchors.verticalCenter: parent.verticalCenter }
     }
     HoverHandler { id: over }
-    MouseArea { enabled: t.opens; anchors.fill: parent; cursorShape: Qt.PointingHandCursor; onClicked: t.clicked() }
+    Hit { enabled: t.opens; onClicked: t.clicked() }
     HoverTip { shown: over.hovered && t.says !== ""; text: t.says }
 }

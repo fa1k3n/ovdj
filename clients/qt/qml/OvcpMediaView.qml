@@ -237,6 +237,8 @@ Item {
             onTouched: v.touched = true
             hand: MouseArea {
                 hoverEnabled: true; cursorShape: Qt.PointingHandCursor; acceptedButtons: Qt.LeftButton | Qt.RightButton
+                // a finger held: the same menu as a right click (#422)
+                onPressAndHold: m => { v.touched = true; v.clip = parent.song.clip; v.forceActiveFocus(); menu.openAt(mapToItem(v, m.x, m.y)) }
                 onClicked: m => { v.touched = true; v.clip = parent.song.clip; v.forceActiveFocus(); if (OvcpGame.listening && m.button === Qt.LeftButton) v.listen(v.own.in); if (m.button === Qt.RightButton) menu.openAt(mapToItem(v, m.x, m.y)) }
             }
         }
@@ -261,7 +263,7 @@ Item {
                     width: ListView.view.width; height: 36; radius: 7; color: pickOne.containsMouse ? Rink.mix(Rink.acc, Rink.panel, .3) : "transparent"
                     OvcpIcon { objectName: parent.objectName + "-icon"; x: 9; anchors.verticalCenter: parent.verticalCenter; size: 19; stroke: 2; name: parent.modelData.icon; color: Rink.lane(parent.modelData.color) }
                     Txt { x: 38; width: parent.width - 44; height: parent.height; text: parent.modelData.name; px: 14; color: Rink.strong }
-                    MouseArea { id: pickOne; anchors.fill: parent; hoverEnabled: true; cursorShape: Qt.PointingHandCursor; onClicked: { const to = parent.modelData.addr; menu.close(); OvcpViews.add(to, v.picked) } }
+                    Hit { id: pickOne; onClicked: { const to = parent.modelData.addr; menu.close(); OvcpViews.add(to, v.picked) } }
                 }
             }
         }
@@ -414,7 +416,7 @@ Item {
                     color: on ? Rink.mix(Rink.acc, Rink.panel, .3) : sp.containsMouse ? Rink.line : "transparent"
                     border.width: 1; border.color: on ? Rink.acc : Rink.mix(Rink.acc, Rink.panel, .5)
                     Item { id: inside; anchors.fill: parent }
-                    MouseArea { id: sp; anchors.fill: parent; hoverEnabled: true; cursorShape: Qt.PointingHandCursor; onClicked: { v.forceActiveFocus(); sw.clicked() } }
+                    Hit { id: sp; onClicked: { v.forceActiveFocus(); sw.clicked() } }
                     Rectangle {
                         visible: sp.containsMouse; y: parent.height + 6; width: said.implicitWidth + 20; height: 30; radius: 7; color: OvcpLook.bg; border.width: 1; border.color: OvcpLook.line
                         Txt { id: said; x: 10; height: parent.height; px: 13; color: Rink.strong; text: sw.tip }
@@ -534,7 +536,7 @@ Item {
                             border.width: 1; border.color: on ? Rink.acc : Rink.line
                             Txt { x: 12; height: parent.height; text: side.modelData.toUpperCase(); px: 16; font.weight: Font.Bold; color: side.on ? Rink.strong : Rink.acc }
                             Txt { x: 34; width: parent.width - 42; height: parent.height; text: side.text; px: 13; num: true; color: side.set ? Rink.strong : Rink.mute; elide: Text.ElideMiddle }
-                            MouseArea { id: setIt; anchors.fill: parent; hoverEnabled: true; cursorShape: Qt.PointingHandCursor; onClicked: { v.forceActiveFocus(); OvcpViews.abSet(side.modelData, v.picked, v.at) } }
+                            Hit { id: setIt; onClicked: { v.forceActiveFocus(); OvcpViews.abSet(side.modelData, v.picked, v.at) } }
                         }
                     }
                 }

@@ -90,7 +90,7 @@ Rectangle {
             OvcpIcon { anchors.verticalCenter: parent.verticalCenter; size: 18; name: "headphones"; color: pfl.on ? OvcpLook.onpfl : OvcpLook.pfl }
             Txt { anchors.verticalCenter: parent.verticalCenter; text: "PFL"; px: 16; font.weight: Font.Bold; color: pfl.on ? OvcpLook.onpfl : Rink.strong }
         }
-        MouseArea { id: ear; anchors.fill: parent; hoverEnabled: true; cursorShape: pfl.can ? Qt.PointingHandCursor : Qt.ArrowCursor
+        Hit { id: ear; activeFocusOnTab: pfl.can; cursorShape: pfl.can ? Qt.PointingHandCursor : Qt.ArrowCursor
                     onClicked: if (pfl.can) OvcpGame.setBusPfl(strip.ch, !pfl.on) }
         HoverTip { shown: ear.containsMouse; text: pfl.says }
     }
@@ -105,6 +105,6 @@ Rectangle {
         color: strip.muted ? OvcpLook.danger : press.containsMouse ? Rink.line : Rink.panel2
         border.width: strip.muted ? 0 : 1; border.color: Rink.line
         Txt { anchors.centerIn: parent; text: mute.text; px: 16; font.weight: Font.Bold; color: strip.muted ? Rink.accInk : Rink.strong }
-        MouseArea { id: press; anchors.fill: parent; hoverEnabled: true; cursorShape: Qt.PointingHandCursor; onClicked: OvcpGame.setMute(strip.ch, !strip.muted) }
+        Hit { id: press; onClicked: OvcpGame.setMute(strip.ch, !strip.muted) }
     }
 }

@@ -36,7 +36,7 @@ Rectangle {
         Text { id: warned; x: 30; width: parent.width - 62; height: parent.height; verticalAlignment: Text.AlignVCenter; wrapMode: Text.WordWrap; maximumLineCount: 2; elide: Text.ElideRight
                textFormat: Text.PlainText; text: parent.text; color: OvcpLook.text; font.family: OvcpLook.font; font.pixelSize: 14; font.weight: Font.Medium; lineHeight: .95 }
         OvcpIcon { anchors.right: parent.right; anchors.rightMargin: 10; anchors.verticalCenter: parent.verticalCenter; size: 16; stroke: 2.4; name: "M6 6l12 12M18 6L6 18"; color: OvcpLook.mute }
-        MouseArea { id: shut; anchors.fill: parent; hoverEnabled: true; cursorShape: Qt.PointingHandCursor; onClicked: OvcpGame.closeWarning() }
+        Hit { id: shut; space: false; onClicked: OvcpGame.closeWarning() }
     }
     Row {
         id: tools
@@ -51,7 +51,7 @@ Rectangle {
             width: el.implicitWidth + 50; height: 32; radius: 9; color: on ? OvcpLook.acc : ea.containsMouse ? OvcpLook.panel : "transparent"; border.width: 1; border.color: on ? OvcpLook.acc : OvcpLook.line
             OvcpIcon { x: 12; anchors.verticalCenter: parent.verticalCenter; size: 17; name: parent.on ? "M6 11h12v9H6zM8.500 11V7.500a3.500 3.500 0 0 1 6.800-1.200" : "M6 11h12v9H6zM8.500 11V8a3.500 3.500 0 0 1 7 0v3"; color: parent.on ? OvcpLook.onacc : OvcpLook.mute }
             Text { id: el; x: 36; anchors.verticalCenter: parent.verticalCenter; text: parent.text; color: parent.on ? OvcpLook.onacc : OvcpLook.text; font.family: OvcpLook.font; font.pixelSize: 14; font.weight: Font.DemiBold }
-            MouseArea { id: ea; anchors.fill: parent; hoverEnabled: true; cursorShape: Qt.PointingHandCursor; onClicked: GameTypes.editing ? GameTypes.editDone(true) : GameTypes.edit() }
+            Hit { id: ea; space: false; onClicked: GameTypes.editing ? GameTypes.editDone(true) : GameTypes.edit() }
         }
         // what is in the headphones (#90), from every view; a press: silence
         Rectangle {
@@ -63,7 +63,7 @@ Rectangle {
             OvcpIcon { x: 10; anchors.verticalCenter: parent.verticalCenter; size: 18; stroke: 2; name: "M7 7h10v10H7z"; color: OvcpLook.acc }
             Text { id: heard; x: 36; width: parent.width - 50; height: parent.height; verticalAlignment: Text.AlignVCenter; elide: Text.ElideRight; textFormat: Text.PlainText
                    text: OvcpGame.headphones.clip ? OvcpViews.songTitle(OvcpGame.headphones.clip) : ""; color: OvcpLook.text; font.family: OvcpLook.font; font.pixelSize: 14; font.weight: Font.Medium }
-            MouseArea { id: hush; anchors.fill: parent; hoverEnabled: true; cursorShape: Qt.PointingHandCursor; onClicked: OvcpGame.stopHearing() }
+            Hit { id: hush; space: false; onClicked: OvcpGame.stopHearing() }
         }
         // the headphones button (#215): while it is on a press of Play, a shortcut or a song is heard here alone
         OvcpPress {

@@ -382,7 +382,7 @@ Item {
                 objectName: pill.objectName + (modelData < 0 ? "-less" : "-more")
                 x: modelData < 0 ? 3 : pill.width - width - 3; y: 3; width: 24; height: 18; radius: 9; color: Qt.alpha(Rink.accInk, less.containsMouse ? .35 : .15)
                 Txt { anchors.centerIn: parent; text: parent.modelData < 0 ? "−" : "+"; px: 14; font.weight: Font.Bold; color: Rink.accInk }
-                MouseArea { id: less; anchors.fill: parent; anchors.margins: -3; hoverEnabled: true; cursorShape: Qt.PointingHandCursor; onClicked: pill.by(parent.modelData) }
+                Hit { id: less; anchors.margins: -3; onClicked: pill.by(parent.modelData) }
             }
         }
     }
@@ -610,7 +610,8 @@ Item {
                         }
                         return -1
                     }
-                    TapHandler { acceptedButtons: Qt.RightButton; onTapped: e => t.asked(row.s.addr, row.mapToItem(t, e.position.x, e.position.y)) }
+                    function menuAt(p) { t.asked(s.addr, mapToItem(t, p.x, p.y)) }
+                    TapHandler { acceptedButtons: Qt.RightButton; onTapped: e => row.menuAt(e.position) }
                     LaneBar { x: 1; y: 10; height: parent.height - 2 * y; tint: row.tint; lit: !!row.s.sounds }
                     // a double click on the name writes another: the pad's, everywhere
                     Field {
@@ -718,7 +719,7 @@ Item {
                                     Txt { id: apart; objectName: mix.objectName + "-unmix"; visible: !mix.playing && mix.m.songs.length > 1 && bar.width > 260
                                           anchors.right: lasts.left; anchors.rightMargin: 12; height: parent.height; text: qsTr("Unmix"); px: 12; font.weight: Font.DemiBold; color: bar.ink; opacity: ap.containsMouse ? 1 : .7
                                           font.underline: ap.containsMouse
-                                          MouseArea { id: ap; anchors.fill: parent; hoverEnabled: true; cursorShape: Qt.PointingHandCursor; onClicked: OvcpViews.unmix(row.s.addr, mix.index) } }
+                                          Hit { id: ap; onClicked: OvcpViews.unmix(row.s.addr, mix.index) } }
                                     Txt { id: lasts; anchors.right: parent.right; anchors.rightMargin: 10; height: parent.height; visible: bar.width > 100; text: Util.fmt(mix.g.sec); num: true; px: 12; color: bar.ink }
                                 }
                                 Repeater {

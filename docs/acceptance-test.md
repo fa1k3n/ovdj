@@ -1034,7 +1034,7 @@ Needs: the standard game, songs on **Home goal** and **Break music**, and no han
 ### A49. A goal song for each player
 
 Covers: DC-137, DC-138, RP-173, RP-174
-Needs: the standard game with songs on **Home goal**, and two more songs in **Media**, one with in and out points. For steps 7 and 8 a
+Needs: the standard game with songs on **Home goal**, and two more songs in **Media**, one with in and out points. For steps 8 and 9 a
 game on OVR, as A36.
 
 1. In **Automation & Alerts**, press **+ Add** and **Choose** at **Goal song at a goal**. Press **Home goal** under Home goal, then **Add it**.
@@ -1043,14 +1043,16 @@ game on OVR, as A36.
 3. Go to **In-game** and press **Home goal**. → "Home goal: who scored?" with 1 and 17. Press **17**. → That song plays, from its in point
    to its out point. Press **Stop music**.
 4. Press **Home goal** and wait. → After a second the team's song plays. Stop it.
-5. Press F1 and type `17`. → Its song. Stop it. Press F1, `1` and Enter. → The other song. Stop it. Press F1 twice. → The team's song at once.
-6. Open **Set list**. → Home goal has the songs it had; the players' songs are not there. Save the setup as a game type, and load it. →
+5. Press **Home goal**, and **Stop now** while it asks. → The question is gone and nothing plays. Press **Home goal**, and **Announce** while it asks.
+   → You are announcing. Press it again.
+6. Press F1 and type `17`. → Its song. Stop it. Press F1, `1` and Enter. → The other song. Stop it. Press F1 twice. → The team's song at once.
+7. Open **Set list**. → Home goal has the songs it had; the players' songs are not there. Save the setup as a game type, and load it. →
    The list in **Automation & Alerts** is as it was.
-7. With OVR on and a game chosen: → The list has the names of the players that are in the line-up. Press **Home goal** in **In-game**. →
+8. With OVR on and a game chosen: → The list has the names of the players that are in the line-up. Press **Home goal** in **In-game**. →
    The team's song at once, with no question.
-8. Put the numbers of some players in the list and wait for a goal, without pressing it yourself. → The song of the one who scored
+9. Put the numbers of some players in the list and wait for a goal, without pressing it yourself. → The song of the one who scored
    plays, or the team's when that player has none.
-9. In **Automation & Alerts**, press the line of the goal song and then **Remove**. Press **Home goal** in **In-game**. → The team's song at once,
+10. In **Automation & Alerts**, press the line of the goal song and then **Remove**. Press **Home goal** in **In-game**. → The team's song at once,
    with no question, as the other tests need it.
 
 ### A50. The sponsor report
@@ -1169,6 +1171,17 @@ Needs: the standard game, and OV DJ Web open on another screen.
 4. Choose **None**. → The background is plain.
 5. Choose **Handball**, name it and save it. Start from **Hockey**, and then from the one you saved. → The handball court is back.
 6. In **Setup › Look**, choose **Light**, and look at **In-game** again. → The same court, light.
+
+### A57. By finger and by keys
+
+Covers: DC-160, DC-161
+Needs: the standard game. Steps 1 and 2 need a touch screen.
+
+1. In **Set list**, hold a finger on a lane's name for half a second and let go. → The menu of a right click. Do the same on a song in **Media**.
+2. Hold a finger on a lane's name and then move it. → The lane follows the finger, and no menu opens.
+3. In **Setup › Look**, press Tab until a ring is round a switch, and press Enter. → It changes.
+4. In **In-game**, press Tab until a ring is round a shortcut, and press Enter. → It plays. Press Space. → What Space does for the song
+   that plays, wherever the ring is.
 
 ## Part B. The desk with the Stream Deck
 
@@ -2177,7 +2190,7 @@ Write **OK**, **Fail** or **Skipped**, and a few words.
 | A46 | In Swedish and in English | laptop | |
 | A47 | The mixer | laptop; a second screen for step 6 | |
 | A48 | Automation | laptop; a game on OVR for step 8 | |
-| A49 | A goal song for each player | laptop; a game on OVR for steps 7 and 8 | |
+| A49 | A goal song for each player | laptop; a game on OVR for steps 8 and 9 | |
 | A50 | The sponsor report | laptop | |
 | A51 | The countdown to the start | laptop; a game on OVR for step 8 | |
 | A52 | What moves with the music | laptop; a phone for step 6 | |
@@ -2185,6 +2198,7 @@ Write **OK**, **Fail** or **Skipped**, and a few words.
 | A54 | Changing page | laptop | |
 | A55 | A wrestling show | laptop | |
 | A56 | The background is the sport's | laptop | |
+| A57 | By finger and by keys | laptop; a touch screen for steps 1 and 2 | |
 | B1 | Plug it in, pull it out | laptop, deck [HW] | |
 | B2 | Play from the deck | laptop, deck [HW] | |
 | B3 | The Announce key | laptop, deck [HW] | |

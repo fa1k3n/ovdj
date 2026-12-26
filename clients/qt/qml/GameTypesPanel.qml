@@ -132,7 +132,7 @@ Panel {
             signal chosen()
             width: parent.width; height: visible ? 36 : 0; radius: 7; color: over.containsMouse ? Rink.mix(Rink.acc, Rink.panel, .3) : "transparent"
             Txt { x: 10; width: parent.width - 16; height: parent.height; text: choice.text; px: 14; color: choice.ink }
-            MouseArea { id: over; anchors.fill: parent; hoverEnabled: true; cursorShape: Qt.PointingHandCursor; onClicked: { menu.close(); choice.chosen() } }
+            Hit { id: over; onClicked: { menu.close(); choice.chosen() } }
         }
         contentItem: Column {
             Repeater { model: Venues.sticks
