@@ -205,6 +205,8 @@ pub struct Hub {
     /// What the arena hears in a live session (#232).
     plays: PlayLog,
     clock: Clock,
+    /// The clock by hand as the game has it while it goes, and the wall clock then, ms (#459).
+    going: Option<((u64, u64), u64)>,
     /// The hub's time in this step.
     at: u64,
     pub core: Core,
@@ -299,6 +301,7 @@ impl Hub {
             told_private: false,
             plays: PlayLog::new(LogFile::default(), &Stamp::utc(0)).0,
             clock: Box::new(Stamp::utc),
+            going: None,
             at: 0,
             manual: SavedMatch::default(),
             found: BTreeMap::new(),
@@ -466,6 +469,12 @@ impl Hub {
             (self.game.gametime, self.game.matchdata) = a;
         }
         self.manual = st.show.match_.clone();
+        // The clock by hand went when the server stopped, and the game has gone on since (#459).
+        if let Some((wall, said)) = st.going.filter(|_| self.game.gametime.is_none() || !self.game.connected) {
+            let away = (self.clock)(self.at).ms.saturating_sub(wall);
+            let on = self.game.go_on(said, away);
+            self.warn(if on { msg!("game.clock_went_on") } else { msg!("game.clock_stands") });
+        }
         self.see_game(true);
         // Before the scripts are told: what they do is saved at once, and then with the session's name (#375).
         (self.session, self.base) = (st.session, st.base);
@@ -473,7 +482,8 @@ impl Hub {
         self.thens(None);
         self.automate(&mut Out::default());
         self.told = (self.session.clone(), self.modified());
-        self.saved = self.state_json();
+        // what was read of a clock by hand is written over at the next change, or the next start would tell of it again
+        self.saved = if st.going.is_some() { String::new() } else { self.state_json() };
         audio
     }
 
@@ -519,8 +529,28 @@ impl Hub {
         state::Show { automation: self.automation.saved(), ..state::show(&self.core, &self.manual) }
     }
 
+    /// The show's fingerprint. A clock by hand that has gone on by itself is no change of anybody's: it counts as when it was
+    /// started (#477).
+    fn print(&mut self) -> String {
+        let mut show = self.show();
+        if let Some(from) = &self.game.from {
+            show.match_.clock = Some(from.clone());
+        }
+        state::fingerprint(&show)
+    }
+
     fn modified(&mut self) -> bool {
-        state::fingerprint(&self.show()) != self.base
+        self.print() != self.base
+    }
+
+    /// When the clock by hand was started, on the wall clock, and what it said then: read once for each start, so that the state
+    /// is the same for as long as it goes.
+    fn going(&mut self) -> Option<(u64, u64)> {
+        let is = self.game.going();
+        if is != self.going.map(|g| g.0) {
+            self.going = is.map(|g| (g, (self.clock)(self.at).ms.saturating_sub(self.at.saturating_sub(g.0))));
+        }
+        self.going.map(|((_, said), wall)| (wall, said))
     }
 
     fn state_json(&mut self) -> String {
@@ -532,6 +562,7 @@ impl Hub {
             master: (self.core.main != 1.0).then_some(self.core.main),
             pfl: state::pfl(&self.core),
             adapters: Some(state::SavedAdapters { gametime: self.game.gametime, matchdata: self.game.matchdata }),
+            going: self.going(),
             formats: self.game.formats.clone(),
             ovr: None,
             points: self.core.points.clone(),
@@ -1143,7 +1174,7 @@ impl Hub {
                     return Err(403);
                 }
                 let show = self.show();
-                let base = state::fingerprint(&show);
+                let base = self.print();
                 let shown = |side: &str| serde_json::from_value::<state::SavedTeam>(self.game.json()[side].clone()).ok();
                 let teams = Some((shown("home"), shown("away")));
                 if let Err(e) = self.store.write(SessionFile { version: state::VERSION, name: name.clone(), saved: 0, show, teams }) {
@@ -1228,7 +1259,7 @@ impl Hub {
                 show.match_ = show.match_.next();
                 self.replace(&show, now, fx, out);
                 self.session = None;
-                self.base = state::fingerprint(&self.show());
+                self.base = self.print();
                 Ok(Reply::Ok)
             }
             // Not while a song plays, as its half would be in the log.
