@@ -40,7 +40,7 @@ OvcpPress {
         anchors.fill: parent; anchors.margins: 1.5; clip: true
         OvcpFadeCover {
             objectName: "ovcp-pad-cover-" + pad.addr
-            visible: pad.song !== ""
+            visible: pad.song !== "" && AppSettings.covers
             anchors.right: parent.right
             side: Math.min(512, Math.round(pad.across ? parent.height : parent.width))
             // dark words on a light pad need it light under them; light words read on a cover as it is
@@ -99,7 +99,7 @@ OvcpPress {
     Row {
         objectName: "ovcp-pad-mix-" + pad.addr
         property int count: pad.mix.length
-        visible: count > 0
+        visible: count > 0 && AppSettings.covers
         anchors.right: parent.right; anchors.top: parent.top; anchors.margins: 9
         readonly property int side: pad.roomy ? 46 : 30
         spacing: -side * .4
@@ -155,7 +155,7 @@ OvcpPress {
         anchors.leftMargin: pad.small ? 14 : 16; anchors.rightMargin: pad.small ? 14 : 16
         anchors.topMargin: low ? 2 : pad.small ? 10 : 11; anchors.bottomMargin: low ? 2 : pad.small ? 10 : 12
         // the icon stands out on a light cover too
-        Rectangle { visible: !pad.across && pad.song !== "" && !inside.low; anchors.centerIn: ic; width: 40; height: 40; radius: 11; color: OvcpLook.panel }
+        Rectangle { visible: !pad.across && pad.song !== "" && AppSettings.covers && !inside.low; anchors.centerIn: ic; width: 40; height: 40; radius: 11; color: OvcpLook.panel }
         // low and small: the state is on the song's line, so that the name is whole (#351)
         readonly property bool tight: low && pad.width < 300
         readonly property bool low: pad.height < 84 // many shortcuts: the icon, the name over the song, and the state, on a line (#264)

@@ -1,14 +1,13 @@
 import QtQuick
 import Ovdj.Core
 
-// The blurred arena under a dark teal tint, behind every view; in Light a faint gray hint.
+// The blurred arena under a dark teal tint, behind every view; in Light the same arena, lightened (#417).
 Item {
     Image {
         id: arena
         anchors.fill: parent
         source: OvcpLook.light ? "image://ovcpbg/light" : "image://ovcpbg/dark"
         fillMode: Image.PreserveAspectCrop
-        opacity: OvcpLook.light ? .10 : 1
     }
     Rectangle {
         anchors.fill: parent; visible: !OvcpLook.light

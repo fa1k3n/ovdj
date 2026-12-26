@@ -91,7 +91,8 @@ Rectangle {
                     id: npCover
                     objectName: "ovcp-np-cover"
                     fade: () => np.n.fade || 0
-                    anchors.verticalCenter: parent.verticalCenter; width: 96; height: 96; radius: 10; side: 96
+                    visible: AppSettings.covers
+                    anchors.verticalCenter: parent.verticalCenter; width: visible ? 96 : 0; height: 96; radius: 10; side: 96
                     song: np.n.has ? np.n.clip : ""
                     Rectangle { anchors.fill: parent; radius: 10; visible: !np.n.has; color: OvcpLook.light ? "#e6dfc8" : Qt.rgba(26 / 255, 49 / 255, 56 / 255, .8) }
                 }
@@ -106,7 +107,7 @@ Rectangle {
                     scale: !screen.visible ? 1 : 1 + .035 * (Pulse.frame, Pulse.at(np.n.addr || "")) // on the beat (#406)
                 }
                 Item {
-                    anchors.left: npCover.right; anchors.leftMargin: 18; anchors.right: meter.left; anchors.rightMargin: 14
+                    anchors.left: npCover.right; anchors.leftMargin: npCover.visible ? 18 : 0; anchors.right: meter.left; anchors.rightMargin: 14
                     anchors.top: parent.top; anchors.topMargin: 6; height: parent.height - 28
                     Row {
                         id: npTop

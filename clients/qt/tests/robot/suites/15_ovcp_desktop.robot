@@ -148,6 +148,33 @@ Cover Art Can Be Switched Off And Is Remembered
     Restart The Client
     Client Setting Should Be    covers    false
 
+With Cover Art Off No Cover Is Drawn
+    [Tags]    DC-11
+    [Teardown]    Run Keywords    Turn Covers On    AND    Screenshot If Failed
+    Stop Client
+    Start Client    --ovcp-terminal
+    Client Should Be Connected    timeout=10s
+    Client Setting Should Be    covers    false
+    OVCP Send    LOADBG 1-60 goals/rock-the-rink
+    OVCP Send    LOADBG 1-20 pause/warmup-mix
+    OVCP Send    PLAY 1-20
+    # the shortcuts and what plays, by their names
+    Go To    in-game
+    Text Should Contain    ovcp-pad-song-1-60    Rock
+    Item Property Should Be    ovcp-pad-cover-1-60    visible    false
+    Item Property Should Be    ovcp-pad-cover-1-60    source    ${EMPTY}
+    Item Property Should Be    ovcp-pad-cover-1-20    visible    false
+    Item Property Should Be    ovcp-np-cover    visible    false
+    Text Should Contain    ovcp-np-title    Warmup
+    Take Screenshot    covers-off-in-game
+    Go To    tracks
+    Click    media-song-0
+    Should Not Be Visible    edit-cover
+    Take Screenshot    covers-off-media
+    Go To    planning
+    Take Screenshot    covers-off-set-list
+    OVCP Send    STOP 1-20 MIX 0
+
 The Server's Address Can Be Changed And Is Remembered
     [Tags]    DC-16    DC-41
     Go To Setup    server
@@ -171,6 +198,11 @@ Only This Computer Can Drive The Client
     Automation Should Refuse Other Addresses
 
 *** Keywords ***
+Turn Covers On
+    Go To Setup    look
+    Click    toggle-covers
+    Client Setting Should Be    covers    true
+
 Restart The Client
     Stop Client
     Start Client
