@@ -33,4 +33,16 @@ specification {
   tag trouble
   // Without network, disk or sound: tested with a clock of its own
   tag pure
+
+  // The code in layers (#456): layers.c4 has them, uses.c4 the uses between the modules
+  element layer
+  element module
+  // Allowed: down to a layer that this one may use, or beside it and not round
+  relationship uses {
+    color gray
+  }
+  // Against the layers, or the way back in a cycle; its issue is in the title. Known in ovcp/tests/architecture.rs
+  relationship breaks {
+    color red
+  }
 }

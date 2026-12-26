@@ -1,0 +1,533 @@
+// The code of OV DJ in layers (#456): each source file is one module, and each module is in one layer. `may` names the layers
+// that a layer may use; its own it may use as long as nothing goes round. ovcp/tests/architecture.rs reads this file, compares
+// it with the code, and writes uses.c4. A new source file gets its place here.
+
+model {
+
+  engineCode = system 'The code of OV DJ Engine' {
+    description 'From the top down: each layer uses the ones below it, and none above'
+
+    start = layer 'Start' {
+      description 'Puts the parts together: the only place that may know them all'
+      metadata {
+        may 'trial edges hub rules scripts lines shared libs'
+      }
+      main = module 'main.rs' {
+        metadata {
+          path 'ovcp/src/main.rs'
+        }
+      }
+      config = module 'config.rs' {
+        metadata {
+          path 'ovcp/src/config.rs'
+        }
+      }
+    }
+    trial = layer 'Session files' {
+      description 'For the tests: a screen, a clock and edges that are not real'
+      metadata {
+        may 'hub rules scripts lines shared libs'
+      }
+      script = module 'script.rs' {
+        metadata {
+          path 'ovcp/src/script.rs'
+        }
+      }
+      watch = module 'watch.rs' {
+        metadata {
+          path 'ovcp/src/watch.rs'
+        }
+      }
+    }
+    edges = layer 'Edges' {
+      description 'The network, the disk, the sound cards. They hand lines and news to the hub and carry out what it gives back; the rules they never call'
+      metadata {
+        may 'hub lines shared libs'
+      }
+      server = module 'server.rs' {
+        metadata {
+          path 'ovcp/src/server.rs'
+        }
+      }
+      mcp = module 'mcp.rs' {
+        metadata {
+          path 'ovcp/src/mcp.rs'
+        }
+      }
+      kit = module 'kit.rs' {
+        metadata {
+          path 'ovcp/src/kit.rs'
+        }
+      }
+      notice = module 'notice.rs' {
+        metadata {
+          path 'ovcp/src/notice.rs'
+        }
+      }
+      ovr_fetch = module 'ovr_fetch.rs' {
+        metadata {
+          path 'ovcp/src/ovr_fetch.rs'
+        }
+      }
+      spotify_edge = module 'spotify_edge.rs' {
+        metadata {
+          path 'ovcp/src/spotify_edge.rs'
+        }
+      }
+      sound = module 'sound.rs' {
+        metadata {
+          path 'ovcp/src/sound.rs'
+        }
+      }
+      speakers = module 'speakers.rs' {
+        metadata {
+          path 'ovcp/src/speakers.rs'
+        }
+      }
+      desks = module 'desks.rs' {
+        metadata {
+          path 'ovcp/src/desks.rs'
+        }
+      }
+      mic = module 'mic.rs' {
+        metadata {
+          path 'ovcp/src/mic.rs'
+        }
+      }
+      media = module 'media.rs' {
+        metadata {
+          path 'ovcp/src/media.rs'
+        }
+      }
+      loudness = module 'loudness.rs' {
+        metadata {
+          path 'ovcp/src/loudness.rs'
+        }
+      }
+      tempo = module 'tempo.rs' {
+        metadata {
+          path 'ovcp/src/tempo.rs'
+        }
+      }
+      wave = module 'wave.rs' {
+        metadata {
+          path 'ovcp/src/wave.rs'
+        }
+      }
+    }
+    hub = layer 'Hub' {
+      description 'Between lines and rules: the one way in for every screen, script and edge'
+      metadata {
+        may 'rules scripts lines shared libs'
+      }
+      hub = module 'hub.rs' {
+        metadata {
+          path 'ovcp/src/hub.rs'
+        }
+      }
+      why = module 'why.rs' {
+        metadata {
+          path 'ovcp/src/why.rs'
+        }
+      }
+    }
+    rules = layer 'Rules and state' {
+      description 'What a command does. The time is handed in; no network, no disk, no sound'
+      metadata {
+        may 'scripts lines shared libs'
+      }
+      core = module 'core.rs' {
+        metadata {
+          path 'ovcp/src/core.rs'
+        }
+      }
+      game = module 'game.rs' {
+        metadata {
+          path 'ovcp/src/game.rs'
+        }
+      }
+      gametype = module 'gametype.rs' {
+        metadata {
+          path 'ovcp/src/gametype.rs'
+        }
+      }
+      venues = module 'venues.rs' {
+        metadata {
+          path 'ovcp/src/venues.rs'
+        }
+      }
+      playlog = module 'playlog.rs' {
+        metadata {
+          path 'ovcp/src/playlog.rs'
+        }
+      }
+      pair = module 'pair.rs' {
+        metadata {
+          path 'ovcp/src/pair.rs'
+        }
+      }
+      state = module 'state.rs' {
+        metadata {
+          path 'ovcp/src/state.rs'
+        }
+      }
+    }
+    scripts = layer 'Automation' {
+      description 'Lua scripts: a client of the hub inside the engine. They send lines and hear events through the trait Host, and never see the core'
+      metadata {
+        may 'lines shared libs'
+      }
+      automation = module 'automation.rs' {
+        metadata {
+          path 'ovcp/src/automation.rs'
+        }
+      }
+    }
+    lines = layer 'Lines' {
+      description 'A line to a command'
+      metadata {
+        may 'shared libs'
+      }
+      line_ = module 'line.rs' {
+        metadata {
+          path 'ovcp/src/line.rs'
+        }
+      }
+    }
+    shared = layer 'Shared' {
+      description 'Plain data and sums that any layer may use'
+      metadata {
+        may 'libs'
+      }
+      lib = module 'lib.rs' {
+        metadata {
+          path 'ovcp/src/lib.rs'
+        }
+      }
+      grid = module 'grid.rs' {
+        metadata {
+          path 'ovcp/src/grid.rs'
+        }
+      }
+      spectrum = module 'spectrum.rs' {
+        metadata {
+          path 'ovcp/src/spectrum.rs'
+        }
+      }
+      ovr = module 'ovr.rs' {
+        metadata {
+          path 'ovcp/src/ovr.rs'
+        }
+      }
+    }
+    libs = layer 'Crates' {
+      description 'Libraries of their own; cargo lets none of them go round'
+      metadata {
+        may ''
+      }
+      names = module 'names' {
+        metadata {
+          path 'names/src/'
+        }
+      }
+      store = module 'store' {
+        metadata {
+          path 'store/src/'
+        }
+      }
+      link_ = module 'link' {
+        metadata {
+          path 'link/src/'
+        }
+      }
+      stretch = module 'stretch' {
+        metadata {
+          path 'stretch/src/'
+        }
+      }
+      spotify = module 'spotify' {
+        metadata {
+          path 'spotify/src/'
+        }
+      }
+    }
+
+    // Not a file: what only the edges and the start may reach. The test looks for it in the layers without I/O
+    outside = layer 'Disk, network, threads, the clock' {
+      style {
+        shape storage
+        color slate
+      }
+      description 'What the layers from the hub down to Shared do without'
+    }
+  }
+
+  desktopCode = system 'The code of OV DJ Desktop' {
+    description 'From the top down: each layer uses the ones below it, and none above'
+
+    start = layer 'Start' {
+      description 'Makes the parts and joins them'
+      metadata {
+        may 'testport pages surfaces views_ connection devices shared'
+      }
+      main = module 'main' {
+        metadata {
+          path 'clients/qt/src/main'
+        }
+      }
+    }
+    testport = layer 'Test port' {
+      description 'Off unless a test asks: presses and reads everything'
+      metadata {
+        may 'pages surfaces views_ connection devices shared'
+      }
+      automation = module 'automation' {
+        metadata {
+          path 'clients/qt/src/automation'
+        }
+      }
+    }
+    pages = layer 'Pages' {
+      description 'What is seen: QML, and the pictures it draws. A press goes to a view, never as a line to the connection'
+      metadata {
+        may 'surfaces views_ connection shared'
+      }
+      qml = module 'qml' {
+        metadata {
+          path 'clients/qt/qml/'
+        }
+      }
+      landscape = module 'landscape' {
+        metadata {
+          path 'clients/qt/src/landscape'
+        }
+      }
+      levelmeter = module 'levelmeter' {
+        metadata {
+          path 'clients/qt/src/levelmeter'
+        }
+      }
+      ovcpart = module 'ovcpart' {
+        metadata {
+          path 'clients/qt/src/ovcpart'
+        }
+      }
+    }
+    surfaces = layer 'Controllers and own sound' {
+      description 'Stream Deck, DJ controller, jog wheel, headphones and microphone: other screens of the same views'
+      metadata {
+        may 'views_ connection devices shared'
+      }
+      controls = module 'controls' {
+        metadata {
+          path 'clients/qt/src/controls'
+        }
+      }
+      control = module 'control' {
+        metadata {
+          path 'clients/qt/src/control'
+        }
+      }
+      streamdeck = module 'streamdeck' {
+        metadata {
+          path 'clients/qt/src/streamdeck'
+        }
+      }
+      deckkeys = module 'deckkeys' {
+        metadata {
+          path 'clients/qt/src/deckkeys'
+        }
+      }
+      deckrender = module 'deckrender' {
+        metadata {
+          path 'clients/qt/src/deckrender'
+        }
+      }
+      deckgreet = module 'deckgreet' {
+        metadata {
+          path 'clients/qt/src/deckgreet'
+        }
+      }
+      controller = module 'controller' {
+        metadata {
+          path 'clients/qt/src/controller'
+        }
+      }
+      shuttle = module 'shuttle' {
+        metadata {
+          path 'clients/qt/src/shuttle'
+        }
+      }
+      announcer = module 'announcer' {
+        metadata {
+          path 'clients/qt/src/announcer'
+        }
+      }
+      desksound = module 'desksound' {
+        metadata {
+          path 'clients/qt/src/desksound'
+        }
+      }
+      localplay = module 'localplay' {
+        metadata {
+          path 'clients/qt/src/localplay'
+        }
+      }
+    }
+    views_ = layer 'Views' {
+      description 'What the pages and the controllers show and send, from what the engine said'
+      metadata {
+        may 'connection shared'
+      }
+      ovcpgame = module 'ovcpgame' {
+        metadata {
+          path 'clients/qt/src/ovcpgame'
+        }
+      }
+      ovcpviews = module 'ovcpviews' {
+        metadata {
+          path 'clients/qt/src/ovcpviews'
+        }
+      }
+      ovcpgametypes = module 'ovcpgametypes' {
+        metadata {
+          path 'clients/qt/src/ovcpgametypes'
+        }
+      }
+      ovcpvenues = module 'ovcpvenues' {
+        metadata {
+          path 'clients/qt/src/ovcpvenues'
+        }
+      }
+      ovcpadmin = module 'ovcpadmin' {
+        metadata {
+          path 'clients/qt/src/ovcpadmin'
+        }
+      }
+      ovcpautomation = module 'ovcpautomation' {
+        metadata {
+          path 'clients/qt/src/ovcpautomation'
+        }
+      }
+      ovcpcompleter = module 'ovcpcompleter' {
+        metadata {
+          path 'clients/qt/src/ovcpcompleter'
+        }
+      }
+      ovcplog = module 'ovcplog' {
+        metadata {
+          path 'clients/qt/src/ovcplog'
+        }
+      }
+      ovcprules = module 'ovcprules' {
+        metadata {
+          path 'clients/qt/src/ovcprules'
+        }
+      }
+      shortcuts = module 'shortcuts' {
+        metadata {
+          path 'clients/qt/src/shortcuts'
+        }
+      }
+      keyedmodel = module 'keyedmodel' {
+        metadata {
+          path 'clients/qt/src/keyedmodel'
+        }
+      }
+      pulse = module 'pulse' {
+        metadata {
+          path 'clients/qt/src/pulse'
+        }
+      }
+    }
+    connection = layer 'Connection' {
+      description 'The one connection to the engine'
+      metadata {
+        may 'shared'
+      }
+      ovcpclient = module 'ovcpclient' {
+        metadata {
+          path 'clients/qt/src/ovcpclient'
+        }
+      }
+      ovcpline = module 'ovcpline' {
+        metadata {
+          path 'clients/qt/src/ovcpline'
+        }
+      }
+    }
+    devices = layer 'Devices and the outside' {
+      description 'USB, MIDI, sound cards and the browser that comes back. They know keys and bytes, not what they mean'
+      metadata {
+        may 'shared'
+      }
+      devices = module 'devices' {
+        metadata {
+          path 'clients/qt/src/devices'
+        }
+      }
+      hid = module 'hid' {
+        metadata {
+          path 'clients/qt/src/hid'
+        }
+      }
+      deckdevice = module 'deckdevice' {
+        metadata {
+          path 'clients/qt/src/deckdevice'
+        }
+      }
+      mididevice = module 'mididevice' {
+        metadata {
+          path 'clients/qt/src/mididevice'
+        }
+      }
+      shuttledevice = module 'shuttledevice' {
+        metadata {
+          path 'clients/qt/src/shuttledevice'
+        }
+      }
+      spotifycatcher = module 'spotifycatcher' {
+        metadata {
+          path 'clients/qt/src/spotifycatcher'
+        }
+      }
+      desktopSound = module 'desktopSound' {
+        metadata {
+          path 'clients/qt/sound/src/'
+        }
+      }
+    }
+    shared = layer 'Shared' {
+      description 'Settings, language, names'
+      metadata {
+        may ''
+      }
+      settings = module 'settings' {
+        metadata {
+          path 'clients/qt/src/settings'
+        }
+      }
+      language = module 'language' {
+        metadata {
+          path 'clients/qt/src/language'
+        }
+      }
+      util = module 'util' {
+        metadata {
+          path 'clients/qt/src/util'
+        }
+      }
+      names = module 'names' {
+        metadata {
+          path 'clients/qt/src/names'
+        }
+      }
+      words = module 'words' {
+        metadata {
+          path 'clients/qt/src/words'
+        }
+      }
+    }
+  }
+
+}
