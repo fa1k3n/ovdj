@@ -12,12 +12,6 @@ use std::path::{Path, PathBuf};
 /// Today's breaks: who uses whom, what of it, and the issue that takes it away. Only ever shorter: one that is gone from the
 /// code has to go from here too.
 const KNOWN: &[(&str, &str, &str, u32)] = &[
-    ("desktop/devices", "desktop/deckdevice", "finds the decks with", 465),
-    ("desktop/devices", "desktop/mididevice", "finds the MIDI controllers with", 465),
-    ("desktop/devices", "desktop/shuttledevice", "finds the jog wheels with", 465),
-    ("desktop/devices", "desktop/deckkeys", "has a deck's name of", 465),
-    ("desktop/deckdevice", "desktop/deckkeys", "has the models of", 465),
-    ("desktop/deckdevice", "desktop/deckrender", "makes a key's JPEG with", 465),
     ("engine/line", "engine/automation", "has the rule for a name of", 460),
     ("engine/line", "engine/core", "has curves, shapes and anchors of", 460),
     ("engine/line", "engine/game", "has formats and adapters of", 460),

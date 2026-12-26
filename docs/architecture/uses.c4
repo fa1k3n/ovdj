@@ -7,12 +7,8 @@ model {
   desktopCode.connection.ovcpclient -[uses]-> desktopCode.shared.util
   desktopCode.devices.deckdevice -[uses]-> desktopCode.devices.devices
   desktopCode.devices.deckdevice -[uses]-> desktopCode.devices.hid
-  desktopCode.devices.deckdevice -[breaks]-> desktopCode.surfaces.deckkeys 'has the models of (#465)'
-  desktopCode.devices.deckdevice -[breaks]-> desktopCode.surfaces.deckrender 'makes a key\'s JPEG with (#465)'
-  desktopCode.devices.devices -[breaks]-> desktopCode.devices.deckdevice 'finds the decks with (#465)'
-  desktopCode.devices.devices -[breaks]-> desktopCode.devices.mididevice 'finds the MIDI controllers with (#465)'
-  desktopCode.devices.devices -[breaks]-> desktopCode.devices.shuttledevice 'finds the jog wheels with (#465)'
-  desktopCode.devices.devices -[breaks]-> desktopCode.surfaces.deckkeys 'has a deck\'s name of (#465)'
+  desktopCode.devices.deckdevice -[uses]-> desktopCode.shared.deckmodels
+  desktopCode.devices.devices -[uses]-> desktopCode.shared.deckmodels
   desktopCode.devices.hid -[uses]-> desktopCode.devices.devices
   desktopCode.devices.mididevice -[uses]-> desktopCode.devices.devices
   desktopCode.devices.shuttledevice -[uses]-> desktopCode.devices.devices
@@ -84,7 +80,10 @@ model {
   desktopCode.surfaces.controller -[uses]-> desktopCode.views_.ovcpgame
   desktopCode.surfaces.controller -[uses]-> desktopCode.views_.ovcprules
   desktopCode.surfaces.controls -[uses]-> desktopCode.connection.ovcpclient
+  desktopCode.surfaces.controls -[uses]-> desktopCode.devices.deckdevice
   desktopCode.surfaces.controls -[uses]-> desktopCode.devices.devices
+  desktopCode.surfaces.controls -[uses]-> desktopCode.devices.mididevice
+  desktopCode.surfaces.controls -[uses]-> desktopCode.devices.shuttledevice
   desktopCode.surfaces.controls -[uses]-> desktopCode.shared.settings
   desktopCode.surfaces.controls -[uses]-> desktopCode.surfaces.control
   desktopCode.surfaces.controls -[uses]-> desktopCode.surfaces.controller
