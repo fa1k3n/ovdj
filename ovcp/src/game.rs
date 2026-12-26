@@ -599,14 +599,17 @@ impl Game {
                         }
                     }
                 }
+                let mut again = false;
                 if s.period.is_some() || s.clock.is_some() || s.run.is_some() {
                     // the same second as before: what had gone of it has gone
                     let clock = self.time.clock.as_deref().map_or(0, secs) as u64;
                     let same = s.period.is_none() && s.clock.is_none() && gone / 1000 == clock;
                     self.ran = (self.now, if same { gone } else { clock * 1000 });
+                    // a second that begins again reads as before, and the screens have to begin it again too (#489)
+                    again = self.time.running == Some(true) && self.ran.1 != gone;
                     self.from = self.time.clock.clone().filter(|_| self.time.running == Some(true));
                 }
-                if self.shown() != before {
+                if again || self.shown() != before {
                     events.push(self.info_event());
                 }
                 Reply::Ok
@@ -1173,6 +1176,11 @@ mod tests {
         assert_eq!(g.time.clock.as_deref(), Some("00:43"));
         // set by hand, it is at the start of that second
         g.apply(&hand(None, None, Some("05:00"))).unwrap();
+        pass(&mut g, 950);
+        assert_eq!(g.time.clock.as_deref(), Some("05:00"));
+        // to the second it shows: the second begins again, and the screens are told so (#489)
+        assert_eq!(g.apply(&hand(None, None, Some("05:00"))).unwrap().1.len(), 1);
+        assert_eq!(g.apply(&hand(Some(true), None, None)).unwrap().1.len(), 0);
         pass(&mut g, 950);
         assert_eq!(g.time.clock.as_deref(), Some("05:00"));
     }
