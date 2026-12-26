@@ -169,7 +169,7 @@ Column {
                         width: 34; height: 34; radius: 7; color: on ? Rink.mix(Rink.acc, Rink.panel, .35) : Rink.panel; border.width: on ? 1 : 0; border.color: Rink.acc
                         OvcpIcon { visible: parent.modelData !== ""; anchors.centerIn: parent; name: parent.modelData || "music"; size: 20; color: parent.on ? Rink.strong : Rink.ink }
                         Txt { visible: parent.modelData === ""; anchors.centerIn: parent; text: "–"; color: parent.on ? Rink.strong : Rink.ink }
-                        MouseArea { anchors.fill: parent; cursorShape: Qt.PointingHandCursor; onClicked: { own.icon = parent.modelData; own.keep() } }
+                        Hit { onClicked: { own.icon = parent.modelData; own.keep() } }
                     }
                 }
             }

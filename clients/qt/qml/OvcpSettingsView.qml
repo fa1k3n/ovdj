@@ -540,7 +540,7 @@ Item {
                             Txt { required property string modelData; width: parent.width; wrapMode: Text.WordWrap; elide: Text.ElideNone; maximumLineCount: 3; px: 13; color: Rink.ink; text: "•  " + modelData }
                         }
                         Txt { objectName: "spotify-rules-link"; text: qsTr("Spotify's own rules (developer.spotify.com/policy)"); px: 12; color: Rink.acc; font.underline: lk.containsMouse
-                              MouseArea { id: lk; anchors.fill: parent; hoverEnabled: true; cursorShape: Qt.PointingHandCursor; onClicked: Util.openUrl("https://developer.spotify.com/policy") } }
+                              Hit { id: lk; onClicked: Util.openUrl("https://developer.spotify.com/policy") } }
                     }
                 }
                 Row { spacing: 8

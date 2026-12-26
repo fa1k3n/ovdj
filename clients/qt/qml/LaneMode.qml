@@ -14,6 +14,6 @@ Rectangle {
     color: on ? Rink.mix(Rink.acc, Rink.panel, .35) : over ? Rink.line : "transparent"
     border.width: 1; border.color: on ? Rink.acc : Rink.mix(Rink.mute, Rink.panel, .35)
     OvcpIcon { id: pic; anchors.centerIn: parent; size: 13; color: mode.on ? Rink.strong : Rink.mute }
-    MouseArea { id: hand; anchors.fill: parent; anchors.margins: -3; hoverEnabled: true; cursorShape: Qt.PointingHandCursor; onClicked: GameTypes.setFlag(mode.addr, mode.flag, !mode.on) }
+    Hit { id: hand; anchors.margins: -3; onClicked: GameTypes.setFlag(mode.addr, mode.flag, !mode.on) }
     HoverTip { shown: mode.over; text: mode.says }
 }

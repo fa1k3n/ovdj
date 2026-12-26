@@ -14,7 +14,7 @@ Item {
     width: 32; height: 38
     Rectangle { anchors.centerIn: parent; width: 30; height: 30; radius: 7; color: tool.on ? Rink.mix(Rink.acc, Rink.panel, .3) : over.containsMouse ? Rink.line : "transparent" }
     OvcpIcon { id: pic; opacity: tool.dim ? .35 : 1; anchors.centerIn: parent; size: 18; stroke: 2; color: tool.on || over.containsMouse ? Rink.strong : Rink.mute }
-    MouseArea { id: over; anchors.fill: parent; hoverEnabled: true; cursorShape: Qt.PointingHandCursor; onClicked: tool.clicked() }
+    Hit { id: over; onClicked: tool.clicked() }
     Rectangle {
         visible: over.containsMouse && !tool.on
         x: tool.atRight ? parent.width - width : 0; y: parent.height + 6; z: 60; width: says.implicitWidth + 20; height: 30; radius: 7

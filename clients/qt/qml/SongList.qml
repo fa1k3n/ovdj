@@ -68,7 +68,7 @@ Item {
             Rectangle { visible: !!tool.count; width: Math.max(16, n.implicitWidth + 10); height: 16; radius: 8; color: Rink.acc; anchors.verticalCenter: parent.verticalCenter
                         Txt { id: n; anchors.centerIn: parent; text: tool.count; px: 11; font.weight: Font.Bold; color: Rink.accInk } }
         }
-        MouseArea { id: over; anchors.fill: parent; hoverEnabled: true; cursorShape: Qt.PointingHandCursor; onClicked: tool.clicked() }
+        Hit { id: over; onClicked: tool.clicked() }
     }
     readonly property var sorts: [
         { is: "name", text: qsTr("Name"), up: qsTr("A to Z"), down: qsTr("Z to A") },
@@ -105,7 +105,7 @@ Item {
                                    Txt { x: 10; height: parent.height; text: way.modelData.text; px: 14; color: Rink.strong }
                                    Txt { anchors.right: parent.right; anchors.rightMargin: 10; height: parent.height; text: way.text; px: 12; color: Rink.mute }
                                    // the same again: the other way
-                                   MouseArea { id: pick; anchors.fill: parent; hoverEnabled: true; cursorShape: Qt.PointingHandCursor
+                                   Hit { id: pick
                                                onClicked: { if (way.on) AppSettings.songDown = !AppSettings.songDown; else { AppSettings.songDown = way.modelData.is === "added"; AppSettings.songSort = way.modelData.is } menu.close(); v.touched() } }
                                }
                            }
@@ -126,7 +126,7 @@ Item {
                     color: on ? Rink.mix(Rink.acc, Rink.panel, .3) : look.containsMouse ? Rink.line : "transparent"
                     border.width: 1; border.color: on ? Rink.acc : Rink.line
                     OvcpIcon { anchors.centerIn: parent; size: 17; name: kind.modelData.icon; color: kind.on ? Rink.strong : Rink.mute }
-                    MouseArea { id: look; anchors.fill: parent; hoverEnabled: true; cursorShape: Qt.PointingHandCursor
+                    Hit { id: look
                                 onClicked: { const at = v.songs.findIndex(s => s.clip === v.picked); AppSettings.songView = kind.modelData.is; Qt.callLater(v.show, at, true) } }
                 }
             }
@@ -154,11 +154,11 @@ Item {
                 required property var modelData
                 objectName: v.name + "-chip-" + modelData.key
                 property string text: modelData.text
-                width: Math.min(chips.width, words.implicitWidth + 32); height: 26; radius: 13
+                width: Math.min(chips.width, words.implicitWidth + 32); height: 28; radius: 14
                 color: Rink.mix(Rink.acc, Rink.panel, .3); border.width: 1; border.color: Rink.acc
                 Txt { id: words; x: 10; width: parent.width - 32; height: parent.height; text: chip.modelData.text; px: 13; num: true; font.weight: Font.Medium; color: Rink.strong }
                 Txt { anchors.right: parent.right; anchors.rightMargin: 9; height: parent.height; text: "×"; px: 15; color: off.containsMouse ? Rink.strong : Rink.mute }
-                MouseArea { id: off; anchors.fill: parent; hoverEnabled: true; cursorShape: Qt.PointingHandCursor; onClicked: chip.modelData.keys.forEach(k => OvcpViews.setSongFilter(k, "")) }
+                Hit { id: off; onClicked: chip.modelData.keys.forEach(k => OvcpViews.setSongFilter(k, "")) }
             }
         }
     }

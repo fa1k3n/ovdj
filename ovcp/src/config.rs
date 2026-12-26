@@ -287,6 +287,10 @@ impl Config {
     pub fn parse(text: &str) -> Result<Config, String> {
         let mut c: Config = toml::from_str(text).map_err(|e| e.to_string().trim_end().to_string())?;
         let line = |at: usize| text[..at.min(text.len())].matches('\n').count() + 1;
+        if c.ovcp.address.parse::<std::net::IpAddr>().is_err() {
+            let at = "127.0.0.1 for this computer only, or 0.0.0.0 to let screens on others in";
+            return Err(format!("key `address` under [ovcp], {:?}: {at}", c.ovcp.address));
+        }
         if let Some(o) = c.ovcp.open_network.as_ref().filter(|o| OpenNetwork::parse(o.get_ref()).is_none()) {
             return Err(format!(
                 "line {}, key `open_network`: the server's address there and the network's bits, as \"10.42.0.1/24\"",

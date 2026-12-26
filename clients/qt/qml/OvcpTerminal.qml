@@ -84,7 +84,7 @@ Window {
         /// on: an outline in the warning colour instead of a filled button
         property bool outline: false
         signal clicked()
-        width: label.implicitWidth + 20; height: 26; radius: 6
+        width: label.implicitWidth + 20; height: 28; radius: 6
         color: on && !outline ? c.acc : "transparent"
         border.color: on ? (outline ? c.warn : c.acc) : c.line
         Text { id: label; anchors.centerIn: parent; text: b.text; textFormat: Text.PlainText; font.pixelSize: 12

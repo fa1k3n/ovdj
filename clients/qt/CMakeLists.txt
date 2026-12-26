@@ -128,7 +128,7 @@ qt_add_qml_module(ovdj-desktop
     VERSION 1.0
     QML_FILES
         qml/Main.qml qml/Rink.qml qml/Txt.qml qml/Btn.qml qml/Icon.qml qml/Panel.qml
-        qml/Toggle.qml qml/Chooser.qml qml/Field.qml qml/Toast.qml
+        qml/Hit.qml qml/Toggle.qml qml/Chooser.qml qml/Field.qml qml/Toast.qml
         qml/OvcpTerminal.qml
         qml/OvcpLook.qml qml/OvcpIcon.qml qml/ovcpicons.js qml/splashart.js qml/OvcpPress.qml qml/OvcpCover.qml qml/OvcpPad.qml
         qml/OvcpRing.qml qml/OvcpSheetRow.qml qml/OvcpSheet.qml qml/OvcpInGame.qml qml/OvcpButton.qml qml/SizeChoice.qml qml/EditInGame.qml qml/ShortcutDialog.qml

@@ -548,6 +548,22 @@ class OvdjDesktop:
         self._call("release", name=name)
 
     @keyword
+    def has_the_keys(self, name):
+        """Whether the item, or something in it, has the keyboard's focus."""
+        return self._call("place", name=name)["keys"]
+
+    @keyword
+    def should_not_overlap(self, one, other):
+        a, b = self._call("place", name=one), self._call("place", name=other)
+        if a["x"] < b["x"] + b["w"] and b["x"] < a["x"] + a["w"] and a["y"] < b["y"] + b["h"] and b["y"] < a["y"] + a["h"]:
+            raise AssertionError(f"{one} {a} lies over {other} {b}")
+
+    @keyword
+    def hold_finger_on(self, name, seconds=0.6, at=0.5, down=0.5):
+        """A finger on the item for so long, without a move, on a touch screen."""
+        self._call("finger", name=name, ms=int(float(seconds) * 1000), at=float(at), down=float(down))
+
+    @keyword
     def press(self, name):
         """The mouse button goes down on the item, and stays down until Release."""
         self._call("press", name=name)
