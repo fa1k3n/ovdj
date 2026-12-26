@@ -3,6 +3,7 @@
   "version": 1,
   "name": "Hockey",
   "description": "The lanes of a normal match: intermission, break music, power play, penalty, both goals and crowd sound effects, each round and round. No songs yet: add them in the Set list.",
+  "sport": "hockey",
   "lanes": [
     {"lane": "1-10", "name": "Intermission", "color": "#4ad07a", "icon": "loop", "resume": true, "auto": true, "mix": 2000, "loop": true, "clips": []},
     {"lane": "1-20", "name": "Break music", "color": "#a99cf0", "icon": "pause", "resume": true, "auto": true, "mix": 2000, "loop": true, "clips": []},

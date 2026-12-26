@@ -990,7 +990,10 @@ show it. Such an instance has `"handover":"1-60"`, the lane it counts for, in `A
 - **What it cannot reach:** files, programs, the network, other scripts. There is no `io`, `os`, `require`, `load`, `pcall`,
   `setmetatable` or text patterns.
 - **Limits:** 200 000 steps, 1 s and 4 MB for each call, 200 commands in 10 s. A script that goes over one, or fails, is off with
-  the reason in `error` and the log. The music goes on. It is tried again at `ON`, when its file changes, and at the next start.
+  the reason in `error` and the log. The music goes on. Nor may scripts answer each other for ever (#448): when 20 commands of a script
+  within a minute led to its next one, through what the engine told of them, it and those between are off, and each `error` names the
+  others. What a person does, the clock, OVR and a song that ends by itself begin anew, and `ovdj.after` alone is no answer: a script
+  that counts down goes on. It is tried again at `ON`, when its file changes, and at the next start.
 - An instance whose lane is gone is off until the lane is there again. `LANE MOVE` is followed.
 - **Files:** `*.lua` in `~/.config/ovdj/scripts` (`[paths] scripts`, or `--scripts DIR`). A changed file is read within 2 s and its
   instances start again. At most 200 files of 64 KB. They are changed only there, on the computer that runs the engine: no command
@@ -1016,6 +1019,12 @@ with a start point (`seek`, ms) when not 0. `then` and `with` (#220) may only na
 | `GAMETYPE CHECK {json}` | `201` and what loading would do, changing nothing: `{"name","description","added":[{"lane","name"}],"replaced":[{"lane","name","was"}],"removed":[{"lane","name"}],"missing":[{"lane","clip"}],"playing":["1-20"]}`. Refused as LOAD is for a bad file or a lacking channel |
 | `GAMETYPE LOAD {json}` | `201` and `{"name","lanes":7,"missing":[{"lane","clip"}]}`: every lane is replaced by the file's, all or nothing, and every screen gets the whole state (`101 STATE`), as after `SESSION LOAD` |
 | `GAMETYPE GET ["name"]` | `201` and the lanes as they are as a game type file (named after the session without a name), to save |
+| `GAMETYPE SPORT word\|NONE` | (#441) `201` and `{"sport":"handball"}`: the sport of the game as it is, for the picture behind a screen's game page. The screens get `101 GAMETYPE` with the same |
+
+`"sport"` in the file (`"hockey"`) is the same: loading the file sets it, or takes it away when the file has none, and it is in the state
+(`"sport"`) and in a saved session. It is a word of small letters. The screens have pictures for `hockey`, `bandy`, `skating`,
+`handball`, `basketball`, `wrestling` and `hall` (any other in a hall), and a plain background for the rest. A server from before
+#441 refuses a file with it.
 
 **A plan made at home (#179).** While a venue is planned for (`VENUE`), `GAMETYPE GET` also writes `"venue"`, its name, and
 `"songs"`, what each song of the lanes is and what the DJ set for it:
@@ -1057,7 +1066,8 @@ played and loaded again next week. Loading what GET gave gives the same lanes an
 The package ships game types in `/usr/share/ovdj/gametypes/` (the web screen's `gametypes/` too, listed in
 `index.json`): `standard.json`, the lanes of a normal match (the ones built in before #47 and the session files'
 `setup standard`, with colours and icons, and LOOP ON for every lane, so that none runs out of songs in a game, #428), and the examples `normal-match.json` and
-`f10-poolspel.json`. A server with no lanes is set up by loading one; the web screen offers the standard one.
+`f10-poolspel.json`, and `wrestling.json`, a show of professional wrestling (#453). `index.json` can hold a game type's Swedish names (`"sv"`):
+a screen puts them in before it loads the file. A server with no lanes is set up by loading one; the web screen offers the standard one.
 
 Each lane's state in `SUBSCRIBE` and `INFO` also says how long it is and how much is left (#135), in ms:
 
@@ -1307,7 +1317,7 @@ Commands (all on topic MATCH):
 | Command | Reply |
 |---|---|
 | `MATCH INFO` | `201` and the match state (below) |
-| `MATCH SET [SCORE h a] [HOME h] [AWAY a] [PERIOD p] [CLOCK mm:ss] [RUN ON\|OFF] [HOMENAME "x"] [HOMECODE x] [AWAYNAME "x"] [AWAYCODE x]` | `202`, whatever feeds the match. While an adapter feeds the game time a change holds until its next report. The team names by hand: see "Teams by hand". `RUN ON` starts the clock by hand (#414): it goes on by itself to the period's end, and stands then. `MATCHINFO` has `running` when it starts, stops and ends, and a screen counts on from `clock` in between. After that `PERIOD p` puts it at the start of that period, standing |
+| `MATCH SET [SCORE h a] [HOME h] [AWAY a] [PERIOD p] [CLOCK mm:ss] [RUN ON\|OFF] [HOMENAME "x"] [HOMECODE x] [AWAYNAME "x"] [AWAYCODE x]` | `202`, whatever feeds the match. While an adapter feeds the game time a change holds until its next report. The team names by hand: see "Teams by hand". `RUN ON` starts the clock by hand (#414): it goes on by itself to the period's end, and stands then. A stop keeps the part of a second that has gone, `RUN ON` while it goes changes nothing, and a clock past the period's end is brought back to it. After a restart of the server it goes on with the time that passed added, or stands at the period's end when that has passed, and a `WARNING` says which (#459). `MATCHINFO` has `running` when it starts, stops and ends, and a screen counts on from `clock` in between. After that `PERIOD p` puts it at the start of that period, standing |
 | `MATCH FORMAT` | (#289) `201` and `{"format":{…},"formats":[…]}`: how this game is played, and every format there is |
 | `MATCH FORMAT USE "name"` | `202`: this game is played so. `404` for no such format |
 | `MATCH FORMAT SAVE "name" PERIODS n LENGTH mm:ss [INTERMISSION mm:ss] [OVERTIME NONE\|OPEN\|mm:ss] [SHOOTOUT ON\|OFF]` | `202`: the venue's own, made or changed, and used for this game. 1 to 3 periods. `403` for one of the server's own names or a time out of range |

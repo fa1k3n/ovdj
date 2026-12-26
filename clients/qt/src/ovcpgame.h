@@ -54,6 +54,7 @@ class OvcpGame : public QObject {
     Q_PROPERTY(int loudness READ loudness WRITE setLoudness NOTIFY changed)
     Q_PROPERTY(QJsonObject loudnessMeasured READ loudnessMeasured NOTIFY changed)
     Q_PROPERTY(QString reading READ reading NOTIFY changed)
+    Q_PROPERTY(QString sport READ sport NOTIFY changed) // of the game type loaded (#441), empty when none
     Q_PROPERTY(int duck READ duck WRITE setDuck NOTIFY duckChanged)
     Q_PROPERTY(QString padText READ padText WRITE setPadText NOTIFY padTextChanged)
     /// When the sound is lost and a standby output is ready (#60): "ask" (the default) or "auto" (switch at once).
@@ -110,6 +111,7 @@ public:
     QJsonObject loudnessMeasured() const { return m_measured; }
     /// How far the server is with the music folder when it reads it for the first time, in words; empty when it is read.
     QString reading() const;
+    QString sport() const { return m_sport; }
     int music() const { return musicChannel().toInt(); }
     int duck() const { return m_duckPct; }
     void setDuck(int pct);
@@ -421,6 +423,7 @@ private:
     QList<Nd> m_resend;        // read marks to send again after a reconnect
     QString musicChannel() const;
     QJsonObject m_points;
+    QString m_sport;
     QJsonObject m_gains;
     QJsonObject m_sponsors;
     QJsonObject m_levels;

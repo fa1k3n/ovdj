@@ -964,6 +964,8 @@ void OvcpGame::applyState(const QJsonObject &st) {
         m_measured = st.value("loudness").toObject();
     if (st.contains("points"))
         m_points = st.value("points").toObject();
+    if (st.contains("points")) // the whole state: without a sport, there is none
+        m_sport = st.value("sport").toString();
     if (st.contains("gains"))
         m_gains = st.value("gains").toObject();
     if (st.contains("sponsors"))
@@ -1140,6 +1142,11 @@ void OvcpGame::onEvent(const QString &name, const QJsonObject &b) {
         } else {
             m_leaving.remove(addr);
         }
+    }
+    if (name == "GAMETYPE") { // the sport was chosen (#441)
+        m_sport = b.value("sport").toString();
+        emit changed();
+        return;
     }
     if (name == "HUSH") { // what still fades is silent sooner than it said (#280)
         const qint64 until = nowMs() + b.value("fade").toInt();

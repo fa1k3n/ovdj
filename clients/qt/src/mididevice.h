@@ -17,7 +17,7 @@ public:
     virtual QString name() const = 0;
     /// Why MIDI cannot be used, in words; empty when it can.
     virtual QString problem() const { return {}; }
-    /// A note (0x90) or control change (0xB0) message: status with the channel, and two values of 0–127.
+    /// A note (0x90), control change (0xB0) or pitch bend (0xE0) message: status with the channel, and two values of 0–127.
     virtual void send(int status, int a, int b) = 0;
 
     /// The controller with this serial (Plugged::serial), or one in memory with OVDJ_MIDI_DEVICE=fake (the Robot tests).
@@ -44,6 +44,7 @@ public:
         emit connectedChanged();
     }
     void press(int status, int a, int b) { emit message(status, a, b); }
+    void setName(const QString &name) { m_name = name; }
 
     QList<QList<int>> sent;
 

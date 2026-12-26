@@ -5,7 +5,7 @@
 //   image://ovcpart/<size>/<radius>[-left|-down|-corner]/<0|1>/<clip>[/<art>]   the song's cover, <size> px square, rounded; 1: gray
 //                                                          (played already); <art>: the real cover's address
 //   image://ovcpcrest/<home|away>/<code>
-//   image://ovcpbg/<dark|light>                     the arena picture; light: lightened, for dark words over it
+//   image://ovcpbg/<dark|light>/<sport>             the sport's arena (#441); light: lightened, for dark words over it
 // Drawn here rather than with shader effects, so they show with every scene graph backend (also the tests' software one).
 
 #include <QColor>

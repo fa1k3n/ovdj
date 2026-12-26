@@ -61,7 +61,7 @@ views {
 
   dynamic view loopScripts {
     title 'Loop 5: a script hears what a script did'
-    description 'Can feed itself. A script that sends 200 commands in 10 s is switched off; two that answer each other with ovdj.after of 50 ms or more stay below that and go on for ever'
+    description 'Ends by itself: what a script hears has with it which commands led there. After 20 rounds in a minute those that answer each other are switched off, and so is a script that sends 200 commands in 10 s'
     ovdj.engine.core -> ovdj.engine.hub 'lane_start, song_end …'
     ovdj.engine.hub -> ovdj.engine.automation 'what happened'
     ovdj.engine.automation -> ovdj.engine.hub 'PLAY, STOP, MATCH SET …'
@@ -69,9 +69,6 @@ views {
     ovdj.engine.core -> ovdj.engine.hub 'lane_start, song_end …, again'
     ovdj.engine.hub -> ovdj.engine.state 'the state, each time round'
     ovdj.engine.hub -> ovdj.engine.playLog 'a play, each time round'
-    style ovdj.engine.automation {
-      color amber
-    }
   }
 
   dynamic view loopGame {
@@ -111,17 +108,14 @@ views {
 
   dynamic view loopSpotify {
     title 'Loop 8: Spotify\'s player stops, and is started again'
-    description 'Can feed itself. The code means to give up after five restarts, but each restart begins to count from 0: a browser that stops at once is started again every 3 s for ever'
+    description 'Ends by itself: after five restarts in a row it gives up, and Setup says so. A page that was there for a minute, or a new login, begins the count anew'
     ovdj.engine.spotify -> ovdj.player 'starts the browser'
     ovdj.player -> ovdj.engine.spotify 'asks for a token'
     ovdj.engine.spotify -> spotifyService 'renews it'
     ovdj.engine.spotify -> ovdj.player 'the token, then what to play'
     ovdj.player -> ovdj.engine.spotify 'ready, playing, its sound'
     ovdj.player -> ovdj.engine.spotify 'stopped, or its page is gone for 30 s'
-    ovdj.engine.spotify -> ovdj.player 'starts it again, counting from 0'
-    style ovdj.engine.spotify, ovdj.player {
-      color amber
-    }
+    ovdj.engine.spotify -> ovdj.player 'starts it again, five times in a row at most'
   }
 
   dynamic view loopOutput {

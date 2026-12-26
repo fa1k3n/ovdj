@@ -1,0 +1,20 @@
+{
+  "format": "rinkdj-game-type",
+  "version": 1,
+  "name": "Professional wrestling",
+  "description": "A show: an entrance for each wrestler, in the order of the card, which cuts in over whatever plays; the bell, a title fanfare, cheers and boos; intermission music. The winner's theme is the same shortcut again. No songs yet: name the wrestlers and add their music in the Set list.",
+  "sport": "wrestling",
+  "lanes": [
+    {"lane": "1-10", "name": "Intermission", "color": "#4ad07a", "icon": "loop", "resume": false, "auto": true, "mix": 2000, "loop": true, "clips": []},
+    {"lane": "1-20", "name": "Wrestler 1", "color": "#f08a6a", "icon": "star", "resume": false, "auto": false, "mix": 0, "loop": true, "clips": []},
+    {"lane": "1-30", "name": "Wrestler 2", "color": "#6fb3f0", "icon": "star", "resume": false, "auto": false, "mix": 0, "loop": true, "clips": []},
+    {"lane": "1-40", "name": "Wrestler 3", "color": "#f08a6a", "icon": "star", "resume": false, "auto": false, "mix": 0, "loop": true, "clips": []},
+    {"lane": "1-50", "name": "Wrestler 4", "color": "#6fb3f0", "icon": "star", "resume": false, "auto": false, "mix": 0, "loop": true, "clips": []},
+    {"lane": "1-60", "name": "Wrestler 5", "color": "#f08a6a", "icon": "star", "resume": false, "auto": false, "mix": 0, "loop": true, "clips": []},
+    {"lane": "1-70", "name": "Wrestler 6", "color": "#6fb3f0", "icon": "star", "resume": false, "auto": false, "mix": 0, "loop": true, "clips": []},
+    {"lane": "2-10", "name": "Bell", "color": "#f0c94a", "icon": "bell", "resume": false, "auto": false, "mix": 0, "loop": true, "clips": []},
+    {"lane": "2-20", "name": "Title fanfare", "color": "#f0a050", "icon": "trophy", "resume": false, "auto": false, "mix": 0, "loop": true, "clips": []},
+    {"lane": "2-30", "name": "Cheers", "color": "#5fe0d4", "icon": "crowd", "resume": false, "auto": false, "mix": 0, "loop": true, "clips": []},
+    {"lane": "2-40", "name": "Boos", "color": "#a99cf0", "icon": "burst", "resume": false, "auto": false, "mix": 0, "loop": true, "clips": []}
+  ]
+}
