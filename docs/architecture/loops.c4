@@ -61,7 +61,7 @@ views {
 
   dynamic view loopScripts {
     title 'Loop 5: a script hears what a script did'
-    description 'Can feed itself. A script that sends 200 commands in 10 s is switched off; two that answer each other with ovdj.after of 50 ms or more stay below that and go on for ever'
+    description 'Ends by itself: what a script hears has with it which commands led there. After 20 rounds in a minute those that answer each other are switched off, and so is a script that sends 200 commands in 10 s'
     ovdj.engine.core -> ovdj.engine.hub 'lane_start, song_end …'
     ovdj.engine.hub -> ovdj.engine.automation 'what happened'
     ovdj.engine.automation -> ovdj.engine.hub 'PLAY, STOP, MATCH SET …'
@@ -69,9 +69,6 @@ views {
     ovdj.engine.core -> ovdj.engine.hub 'lane_start, song_end …, again'
     ovdj.engine.hub -> ovdj.engine.state 'the state, each time round'
     ovdj.engine.hub -> ovdj.engine.playLog 'a play, each time round'
-    style ovdj.engine.automation {
-      color amber
-    }
   }
 
   dynamic view loopGame {
