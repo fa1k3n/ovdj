@@ -58,6 +58,16 @@ jobs:
           dnf -y -q install python3-numpy flac NetworkManager firewalld
           packaging/kit/samples.py /tmp/kit
           packaging/kit/test.sh target/release/ovdj-engine /tmp/kit
+      # Whether it plays on aarch64, with a sound server and nobody listening. How fast this machine is says nothing of a Pi, so
+      # "it does not keep up" (2) is no failure here.
+      - name: The load test (#146)
+        if: matrix.arch == 'aarch64'
+        run: |
+          python3 packaging/kit/test_load.py
+          dnf -y -q install pulseaudio pulseaudio-utils alsa-plugins-pulseaudio
+          export XDG_RUNTIME_DIR=/run/ovdj-ci; mkdir -m 700 "$XDG_RUNTIME_DIR"
+          pulseaudio --daemonize --exit-idle-time=-1 -n -L module-native-protocol-unix -L "module-null-sink sink_name=first"
+          packaging/kit/load.py --engine target/release/ovdj-engine --songs /tmp/kit/music --web clients/ovcp-web --silent --seconds 10 --more 10 || [ $? = 2 ]
       - uses: actions/cache/save@v4
         if: github.ref == 'refs/heads/main'
         with:

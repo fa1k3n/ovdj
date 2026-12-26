@@ -112,6 +112,8 @@ Requires:       avahi
 Requires:       iw
 Requires:       pipewire-pulseaudio
 Requires:       wireplumber
+# ovdj-kit load
+Requires:       python3
 
 %description -n ovdj-kit
 A portable OV DJ to lend to others: a Raspberry Pi that starts OV DJ by itself,
@@ -146,6 +148,7 @@ cd %{__cmake_builddir}
 QT_QPA_PLATFORM=offscreen ctest -L unit --output-on-failure
 %else
 packaging/kit/test.sh target/release/ovdj-engine kit
+python3 packaging/kit/test_load.py
 %endif
 
 %install
@@ -176,6 +179,7 @@ desktop-file-validate %{buildroot}%{_datadir}/applications/ovdj-desktop.desktop
 %else
 mkdir -p %{buildroot}%{_datadir}/ovdj/kit
 cp -r kit/. %{buildroot}%{_datadir}/ovdj/kit/
+install -m755 packaging/kit/load.py %{buildroot}%{_datadir}/ovdj/kit/load.py
 install -Dm755 packaging/kit/ovdj-kit %{buildroot}%{_bindir}/ovdj-kit
 install -Dm644 packaging/kit/ovdj.xml %{buildroot}%{_prefix}/lib/firewalld/zones/ovdj.xml
 install -Dm644 -t %{buildroot}%{_unitdir} packaging/kit/ovdj-kit.socket packaging/kit/ovdj-kit@.service

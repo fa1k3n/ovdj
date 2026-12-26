@@ -31,6 +31,7 @@ The kit keeps a list of every song it played, for reports to STIM and SAMI. A pa
 | No sound | Is the USB sound card in, and the mixer up? `sudo ovdj-kit sound` lists the outputs, and `sudo ovdj-kit sound NAME` picks one. |
 | The screen asks for a PIN | Only on the venue's network. A screen that is in shows it: ⋯ › Pair another screen. So does `sudo ovdj-kit pin`. |
 | The page does not open | Is the phone still on the OV DJ network, and not on mobile data? Try http://10.42.0.1. |
+| The sound cracks or has gaps | `sudo ovdj-kit load` plays for some minutes and says whether this computer keeps up, and what is wrong when it does not: too much to do, too hot, or a weak power supply. |
 | Anything else | Pull the plug, wait ten seconds and plug it in again. The shortcuts and songs stay. |
 
 ## Make a kit
