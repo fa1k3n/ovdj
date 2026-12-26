@@ -65,6 +65,8 @@ The Tour Sets Everything Up And Is Not Shown Again
     Click    tour-next
     Step Should Be    5    The set list
     Text Should Contain    tour-text    example songs
+    # a goal shortcut does not run out of songs in the game (#428)
+    Item Property Should Be    plan-1-60-loop    on    true
     Click    tour-next
     Step Should Be    6    Save the game
     Type Into    tour-name    Norrby U16
