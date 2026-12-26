@@ -65,7 +65,8 @@ jobs:
         run: |
           python3 packaging/kit/test_load.py
           dnf -y -q install pulseaudio pulseaudio-utils alsa-plugins-pulseaudio
-          export XDG_RUNTIME_DIR=/run/ovdj-ci; mkdir -m 700 "$XDG_RUNTIME_DIR"
+          # the home folder that GitHub gives is not root's own, and pulseaudio does not start with that
+          export HOME=/root XDG_RUNTIME_DIR=/run/ovdj-ci; mkdir -m 700 "$XDG_RUNTIME_DIR"
           pulseaudio --daemonize --exit-idle-time=-1 -n -L module-native-protocol-unix -L "module-null-sink sink_name=first"
           packaging/kit/load.py --engine target/release/ovdj-engine --songs /tmp/kit/music --web clients/ovcp-web --silent --seconds 10 --more 10 || [ $? = 2 ]
       - uses: actions/cache/save@v4
