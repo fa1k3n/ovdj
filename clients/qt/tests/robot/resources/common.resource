@@ -18,6 +18,15 @@ Stop OV DJ Desktop
 Screenshot If Failed
     Run Keyword If Test Failed    Take Screenshot    failure
 
+Start Again If Failed
+    [Documentation]    The next test begins from a known state: what a failed one left is gone (#436).
+    [Arguments]    ${start}=Start OV DJ Desktop
+    Screenshot If Failed
+    IF    '${TEST STATUS}' == 'FAIL'
+        Run Keyword And Ignore Error    Stop Everything
+        Run Keyword    ${start}
+    END
+
 Go To
     [Arguments]    ${view}
     Click    ovcp-nav-${view}

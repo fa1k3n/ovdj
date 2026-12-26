@@ -452,9 +452,11 @@ class OvdjDesktop:
         if self.tmp:
             out = Path(BuiltIn().get_variable_value("${OUTPUT DIR}", "."))
             suite = BuiltIn().get_variable_value("${SUITE NAME}", "suite").replace(" ", "_")
+            # a suite that started again after a failure has a log for each start (#436)
+            self.starts = getattr(self, "starts", 0) + 1
             for name in ("client.log", "ovcp.log", "fake.log"):
                 if os.path.exists(f"{self.tmp}/{name}"):
-                    shutil.copy(f"{self.tmp}/{name}", out / f"{suite}-{name}")
+                    shutil.copy(f"{self.tmp}/{name}", out / f"{suite}-{f'{self.starts}-' if self.starts > 1 else ''}{name}")
             if os.path.exists(f"{self.tmp}/client.log"):
                 wrong = [x for x in Path(f"{self.tmp}/client.log").read_text(errors="replace").splitlines()
                          if re.search(r"qml.*(TypeError|ReferenceError|SyntaxError|RangeError)", x)]

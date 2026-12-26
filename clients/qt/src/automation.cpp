@@ -321,6 +321,9 @@ QJsonObject Automation::handle(const QJsonObject &req) {
         it->forceActiveFocus();
         if (!it->setProperty("text", req.value("text").toString()))
             return fail(name + " takes no text");
+        // as the keys do: a field that is being edited is left alone by what the server tells meanwhile (#436)
+        if (it->metaObject()->indexOfSignal("textEdited()") >= 0)
+            QMetaObject::invokeMethod(it, "textEdited");
         return {{"ok", true}};
     }
     if (op == "press" || op == "release") {

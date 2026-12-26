@@ -101,7 +101,7 @@ Item {
     readonly property bool live: player.live
     readonly property bool going: player.going
     readonly property var at: player.at
-    function put(place, sec) { player.put(place, sec) }
+    function put(place, sec) { opening.stop(); player.put(place, sec) }
     Connections { target: t.player; function onMoved() { t.show() } function onOpenedChanged() { t.sel = null } }
     // the line in sight
     function show() {
@@ -162,6 +162,8 @@ Item {
     // opened while a lane plays: where it plays is in the middle (#239), also when the songs' lengths come a little later
     Timer { id: opening; interval: 1500; running: true }
     function enter() { touched = false; before = null; opening.restart(); Qt.callLater(fit) }
+    // that it plays, and where, may be heard of only after the page is there (#436); not once the user has taken hold of it
+    Connections { target: OvcpViews; enabled: opening.running && !t.touched; function onChanged() { Qt.callLater(t.centre) } }
     function centre() {
         for (let i = 0; i < lanes.count; ++i) {
             // asked a moment late: a lane that is being taken away with its page has no functions any more
@@ -663,6 +665,7 @@ Item {
                         contentWidth: Math.max(row.full + Math.max(60, row.after) + row.room, kept)
                         // a lane that gets shorter at a drop stays under the hand (#311), until it is scrolled back or zoomed
                         property real kept: 0
+                        onMovementStarted: opening.stop()
                         onContentXChanged: if (kept) kept = Math.min(kept, contentX + width)
                         flickableDirection: Flickable.HorizontalFlick
                         boundsBehavior: Flickable.StopAtBounds
@@ -766,7 +769,7 @@ Item {
                                                    t.pick(row.s.addr, piece.o.place, "song")
                                                    if (!mix.playing) t.put(piece.o.place, s)
                                                    // the song that plays goes on from there (#239); never a play of its own
-                                                   else if (!t.cutting && piece.o.st === "p" && !row.s.preview && OvcpViews.playhead(row.s.addr, piece.o.clip) >= 0) OvcpViews.playFrom(row.s.addr, piece.o.clip, s)
+                                                   else if (!t.cutting && piece.o.st === "p" && !row.s.preview && OvcpViews.playhead(row.s.addr, piece.o.clip) >= 0) { opening.stop(); OvcpViews.playFrom(row.s.addr, piece.o.clip, s) }
                                                }
                                                // where the scissors would cut
                                                Rectangle { visible: t.cutting && !mix.playing && body.containsMouse; x: (body.sec - piece.o.start) * t.scale; width: body.onLine ? 2 : 1; height: parent.height; color: body.onLine ? Rink.acc : Rink.strong

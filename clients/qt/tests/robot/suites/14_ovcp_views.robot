@@ -5,7 +5,7 @@ Documentation     The Set list, Media, Sessions and Settings on OVCP (#23, #122)
 Resource          ../resources/common.resource
 Suite Setup       Start OV DJ Desktop On OVCP
 Suite Teardown    Stop OV DJ Desktop
-Test Teardown     Screenshot If Failed
+Test Teardown     Start Again If Failed    Start OV DJ Desktop On OVCP
 
 *** Keywords ***
 Start OV DJ Desktop On OVCP
@@ -571,6 +571,9 @@ A Lane Is Chosen And Heard In The Covers
     [Teardown]    Click    plan-view-covers
     OVCP Send    LOADBG 1-40 goals/rock-the-rink
     OVCP Send    LOADBG 1-40 pause/organ-loop
+    OVCP Send    CLEAR 1-60
+    OVCP Send    CLEAR 1-60 PLAN 1 COUNT 9
+    OVCP Send    LOADBG 1-60 goals/away-horn
     OVCP Send    LOADBG 1-60 goals/away-horn
     Go To    planning
     Should Be Visible    plan-1-60-1
@@ -612,7 +615,7 @@ A Lane Is Chosen And Heard In The Covers
     OVCP Log Should Contain    → STOP 1-40
     Text Should Be    plan-play    Play
     Press Key    Space    item=view-planning
-    OVCP Log Should Contain    → PLAY 1-60 PREVIEW PLAN 2
+    OVCP Log Should Contain    → PLAY 1-60 PREVIEW PLAN 1
     Text Should Be    plan-play    Pause
     Click    plan-stop
     Text Should Be    plan-play    Play
@@ -1060,13 +1063,16 @@ A Lane Is Dragged By Its Empty Part Too
 A Click In The Song That Plays Goes On From There
     [Tags]    DC-105
     # #239: short in the first lane, so that the scale is large and the long song runs out of sight
-    OVCP Send    CLEAR 1-60 PLAN 1
+    OVCP Send    CLEAR 1-60
+    OVCP Send    CLEAR 1-60 PLAN 1 COUNT 9
     OVCP Send    CLEAR 1-40 PLAN 1
     OVCP Send    LOADBG 1-60 goals/away-horn LENGTH 3000
     OVCP Send    LOADBG 1-40 goals/rock-the-rink
     OVCP Send    PLAY 1-40
     OVCP Send    CALL 1-40 SEEK 30000
     Go To    in-game
+    # where it plays is known before the timeline is opened (#436)
+    Text Should Contain    ovcp-np-time    0:3
     Go To    planning
     Click    plan-view-timeline
     Sleep    0.5s
@@ -1084,9 +1090,30 @@ A Click In The Song That Plays Goes On From There
     OVCP Send    CLEAR 1-40 PLAN 1
     OVCP Send    CLEAR 1-60 PLAN 1
 
+The Timeline Finds What Plays Though It Hears Of It Late
+    [Documentation]    #436: opened first, and told a moment later that a song plays: it stood at the beginning.
+    [Tags]    DC-105
+    OVCP Send    CLEAR 1-60
+    OVCP Send    CLEAR 1-60 PLAN 1 COUNT 9
+    OVCP Send    LOADBG 1-60 goals/away-horn LENGTH 3000
+    OVCP Send    CLEAR 1-40
+    OVCP Send    CLEAR 1-40 PLAN 1 COUNT 9
+    OVCP Send    LOADBG 1-40 goals/rock-the-rink
+    Go To    planning
+    Click    plan-view-timeline
+    OVCP Send    PLAY 1-40
+    OVCP Send    CALL 1-40 SEEK 30000
+    Wait Until Keyword Succeeds    5s    0.1s    The Strip Is Scrolled Past    200
+    Click    plan-view-covers
+    OVCP Send    STOP 1-40 MIX 0
+    OVCP Send    CLEAR 1-60 PLAN 1
+
 Shuffle Keeps The Order Of The Plan
     [Tags]    DC-61
-    OVCP Send    CLEAR 1-20 PLAN 1
+    OVCP Send    CLEAR 1-20
+    OVCP Send    CLEAR 1-20 PLAN 1 COUNT 9
+    OVCP Send    LOADBG 1-20 goals/rock-the-rink
+    OVCP Send    LOADBG 1-20 pause/organ-loop
     OVCP Send    LOADBG 1-20 pause/warmup-mix
     OVCP Send    LOADBG 1-20 goals/rock-the-rink
     OVCP Send    LOADBG 1-20 pause/organ-loop
@@ -1469,6 +1496,7 @@ A Lane That Plays On By Itself Does So From The Set List Too
     OVCP Send    CLEAR 1-40
     OVCP Send    CLEAR 1-40 PLAN 1 COUNT 9
     OVCP Send    LANE SET 1-40 MIX 300 LOOP ON
+    Go To    planning
     OVCP Send    LOADBG 1-40 goals/rock-the-rink LENGTH 1500
     OVCP Send    LOADBG 1-40 pause/organ-loop LENGTH 30000
     Click    plan-view-timeline
