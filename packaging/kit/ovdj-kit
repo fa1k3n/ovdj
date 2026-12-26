@@ -28,7 +28,14 @@ LOCK=$R/run/ovdj-kit.lock
 
 die() { echo "ovdj-kit: $*" >&2; exit 1; }
 say() { echo "- $*"; }
-as_ovdj() { systemctl --user -M "$WHO@" "$@"; }
+# To the user's own service manager, once it is up. Not systemctl -M ovdj@: that makes a login of its own, which fails while the
+# computer is still starting, and a kit's first start is then.
+as_ovdj() {
+    local id
+    id=$(id -u $WHO)
+    systemctl start "user@$id.service"
+    runuser -u $WHO -- env XDG_RUNTIME_DIR="/run/user/$id" systemctl --user "$@"
+}
 
 # a value in a NetworkManager file: a backslash is doubled, and a space at the start is \s
 value() { local v=${1//\\/\\\\}; [[ $v == ' '* ]] && v="\\s${v# }"; printf '%s' "$v"; }

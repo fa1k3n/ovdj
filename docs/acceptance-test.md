@@ -1957,6 +1957,19 @@ Needs: G2, step 6. Do this before G5. It has never been tried on a Pi.
    during the 8 beats and after.
 4. Run `top` on the Pi while you do it again. → Write down the highest CPU of `ovdj-engine`.
 
+### G9. The kit from its card image **[HW] [2 PC]**
+
+Covers: RP-193, RP-194, RP-195
+Needs: a Raspberry Pi 4, a spare SD card, a USB sound card, and the card image (packaging/kit/GUIDE.md, "From the ready card image").
+It has only been tried in a virtual PC: never on a Pi.
+
+1. Write the image to the card. Put the card in again, and write a name, a password and an `admin` password in **ovdj-kit.txt**.
+2. Start the Pi with it. → Within some minutes the phone finds the network with your name. Write down how many.
+3. Join it, open <http://ovdj.local> and press **Home goal**. → A sample song in the loudspeaker.
+4. Run `ssh admin@ovdj.local`, and there `df -h /var`. → It is as large as the card.
+5. Pull the power and plug it in again. → It plays again. Write down how long it took.
+6. Put the card in the computer. → **ovdj-label.txt** has the name and the password, and the `admin` password is gone from ovdj-kit.txt.
+
 ---
 
 ## Part H. OV DJ Desktop and OV DJ Engine on Windows
@@ -2236,6 +2249,7 @@ Write **OK**, **Fail** or **Skipped**, and a few words.
 | G5 | Take the kit away | Pi [HW] | |
 | G6 | The list of what was played, on the kit | Pi, laptop [HW] [2 PC] | |
 | G7 | A hand-over on the beat, on the Pi | Pi, laptop [HW] [2 PC] | |
+| G9 | The kit from its card image | Pi, laptop, phone [HW] [2 PC] | |
 | H1 | Install | box, Windows PC [HW] [2 PC] | |
 | H2 | Use it with the box | box, Windows PC [HW] [2 PC] | |
 | H3 | The Stream Deck on Windows | box, Windows PC, deck [HW] [2 PC] | |
