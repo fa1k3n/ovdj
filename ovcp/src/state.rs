@@ -232,6 +232,9 @@ pub struct State {
     /// what `default.toml` says.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub adapters: Option<SavedAdapters>,
+    /// While the clock by hand goes: when it was started, ms since 1970, and what it said then, ms (#459); not in sessions.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub going: Option<(u64, u64)>,
     /// The venue's own game formats (#289).
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub formats: Vec<Format>,
@@ -544,6 +547,7 @@ pub fn apply_match(game: &mut Game, m: &SavedMatch) -> Vec<crate::core::Event> {
     // While OVR gives the game time, its data rules.
     if game.gametime.is_none() || !game.connected {
         game.time = GameTime { score: m.score, period: m.period, clock: m.clock.clone(), ..GameTime::default() };
+        game.from = None;
     }
     // OVR's names come before those by hand while it feeds a section, so they can come back as they were.
     game.hand = (m.home.as_ref().map(SavedTeam::team), m.away.as_ref().map(SavedTeam::team));
@@ -1059,6 +1063,7 @@ mod tests {
             master: Some(0.5),
             pfl: Some(SavedPfl { blend: 0.4, mastervolume: 0.5 }),
             adapters: Some(SavedAdapters { gametime: None, matchdata: Some(DataAdapter::Ovr) }),
+            going: Some((5, 6)),
             formats: vec![Format { name: "U12".into(), periods: 2, ..Format::default() }],
             ovr: None,
             points: BTreeMap::new(),

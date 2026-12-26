@@ -66,6 +66,8 @@ Provides:       bundled(lua) = 5.4.9
 # Every sound goes through PipeWire's PulseAudio server; a small install (Fedora Server, Minimal) has none.
 Recommends:     pipewire-pulseaudio
 Recommends:     wireplumber
+# the start script asks it for the user's music folder, which has another name in another language
+Recommends:     xdg-user-dirs
 %if %{with desk}
 # Spotify plays through its web player in Firefox, tapped into the mix with pactl and parec. Recommends, not Requires:
 # without them only local files play. Not on ARM: Firefox has no Widevine there.

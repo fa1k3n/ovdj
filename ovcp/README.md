@@ -990,7 +990,10 @@ show it. Such an instance has `"handover":"1-60"`, the lane it counts for, in `A
 - **What it cannot reach:** files, programs, the network, other scripts. There is no `io`, `os`, `require`, `load`, `pcall`,
   `setmetatable` or text patterns.
 - **Limits:** 200 000 steps, 1 s and 4 MB for each call, 200 commands in 10 s. A script that goes over one, or fails, is off with
-  the reason in `error` and the log. The music goes on. It is tried again at `ON`, when its file changes, and at the next start.
+  the reason in `error` and the log. The music goes on. Nor may scripts answer each other for ever (#448): when 20 commands of a script
+  within a minute led to its next one, through what the engine told of them, it and those between are off, and each `error` names the
+  others. What a person does, the clock, OVR and a song that ends by itself begin anew, and `ovdj.after` alone is no answer: a script
+  that counts down goes on. It is tried again at `ON`, when its file changes, and at the next start.
 - An instance whose lane is gone is off until the lane is there again. `LANE MOVE` is followed.
 - **Files:** `*.lua` in `~/.config/ovdj/scripts` (`[paths] scripts`, or `--scripts DIR`). A changed file is read within 2 s and its
   instances start again. At most 200 files of 64 KB. They are changed only there, on the computer that runs the engine: no command
@@ -1314,7 +1317,7 @@ Commands (all on topic MATCH):
 | Command | Reply |
 |---|---|
 | `MATCH INFO` | `201` and the match state (below) |
-| `MATCH SET [SCORE h a] [HOME h] [AWAY a] [PERIOD p] [CLOCK mm:ss] [RUN ON\|OFF] [HOMENAME "x"] [HOMECODE x] [AWAYNAME "x"] [AWAYCODE x]` | `202`, whatever feeds the match. While an adapter feeds the game time a change holds until its next report. The team names by hand: see "Teams by hand". `RUN ON` starts the clock by hand (#414): it goes on by itself to the period's end, and stands then. `MATCHINFO` has `running` when it starts, stops and ends, and a screen counts on from `clock` in between. After that `PERIOD p` puts it at the start of that period, standing |
+| `MATCH SET [SCORE h a] [HOME h] [AWAY a] [PERIOD p] [CLOCK mm:ss] [RUN ON\|OFF] [HOMENAME "x"] [HOMECODE x] [AWAYNAME "x"] [AWAYCODE x]` | `202`, whatever feeds the match. While an adapter feeds the game time a change holds until its next report. The team names by hand: see "Teams by hand". `RUN ON` starts the clock by hand (#414): it goes on by itself to the period's end, and stands then. A stop keeps the part of a second that has gone, `RUN ON` while it goes changes nothing, and a clock past the period's end is brought back to it. After a restart of the server it goes on with the time that passed added, or stands at the period's end when that has passed, and a `WARNING` says which (#459). `MATCHINFO` has `running` when it starts, stops and ends, and a screen counts on from `clock` in between. After that `PERIOD p` puts it at the start of that period, standing |
 | `MATCH FORMAT` | (#289) `201` and `{"format":{…},"formats":[…]}`: how this game is played, and every format there is |
 | `MATCH FORMAT USE "name"` | `202`: this game is played so. `404` for no such format |
 | `MATCH FORMAT SAVE "name" PERIODS n LENGTH mm:ss [INTERMISSION mm:ss] [OVERTIME NONE\|OPEN\|mm:ss] [SHOOTOUT ON\|OFF]` | `202`: the venue's own, made or changed, and used for this game. 1 to 3 periods. `403` for one of the server's own names or a time out of range |
