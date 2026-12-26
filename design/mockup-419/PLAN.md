@@ -43,8 +43,8 @@ A script that arms in its own `transition_armed` is held by the limits there are
   action, 4 s at first, changed only in the shortcut editor.
 - A new setting of a shortcut: **Shows** symbol, or symbol and name. The symbol alone is a square in its cell.
 - **A new size, XS:** a quarter of a cell, so four fit in the place of an S. Only for a shortcut that shows its symbol alone; one
-  that is given its name becomes an S. At 1366 x 768 the button is 74 px square, and the free space round it takes the press too
-  (90 x 74 px). Never for a shortcut with Stop now.
+  that is given its name becomes an S. At 1366 x 768 the button is 67 px square, and the free space round it takes the press too
+  (90 x 67 px). Never for a shortcut with Stop now.
 - The grid's places are then in halves of a cell (12 x 6, or 12 x 8 with the fourth row). S, M and L stay on whole cells. A
   layout saved by #351 is read as it is. An S dragged onto a cell with XS in it trades places with all of them.
 - While editing, an XS has no room for the sizes on it: they are in its menu and in the editor.
@@ -54,22 +54,25 @@ A script that arms in its own `transition_armed` is held by the limits there are
 - A tooltip: name and length.
 - The deck keys take the same action.
 
-### Pause, Stop music and Stop now are fixed (the owner, 2026-12-26)
-- Three **fixed controls** in a row under the transition buttons: Pause, Stop music, Stop now. Together they are as wide as the
-  row (402 px at 1366 x 768): 126 x 90 px each, 12 px between them and up to the transitions. Solid capsules with the symbol over
-  the word; no other control has that shape.
-- **Pause leaves the top bar.** It says Resume, with the play symbol, while what is on is paused, and is dimmed when nothing plays.
-- They cannot be moved, resized, edited or removed, and work also while In-game is being edited.
-- The word is 17 px, 15 px when it is long ("Stoppa musiken").
-- The grid keeps its 6 x 3 cells, but the lower half of the two cells at the right of the last row is theirs: only XS fit above
-  them. With a fourth row they are in that one.
-- **This changes #351 as merged in PR #421:** the built-in shortcuts `stop` and `stopnow` are left out of `standard()`. In a saved
-  layout they are dropped when it is read, and a block that stood on the fixed place moves to the first free cells.
+### One bar for Pause, Stop music and Stop now (the owner, 2026-12-26)
+- **One bar at the bottom of every page**, In-game too: the cover, the song, its lane and state, the time left, and the three
+  controls. A thin orange line along its top shows how far the song has come. Nothing of it stays under Announce, and Pause leaves
+  the top of In-game.
+- **Shown only while something is heard in the arena:** a song, a sound effect or Spotify; a horn alone shows it. It stays while a
+  song is paused, for Resume is there, and until a fade has ended. It slides in and out in 150 ms. What is heard only in the
+  headphones does not show it.
+- 52 px high; each control is 126 x 44 px, 12 px between them. Capsules with a symbol and a word; no other control has that shape.
+  It stands over the bottom strip, 32 px on every page (the status line; in In-game the score, 38 px today), so it is at the same
+  place everywhere. An open Game sheet lies over it upwards, never on it.
+- **In-game keeps the room free** when the bar is hidden, so no shortcut moves when music starts or ends: a cell is 148 px high at
+  1366 x 768. The other pages get shorter from below while it shows; what is scrolled stays where it is.
+- It shows the lane that "now playing" shows today (`buildNow()`). It works also while In-game is being edited.
+- Stopping never depends on it: Esc is Stop music, and the Stream Deck keeps its Stop keys.
+- The word is 15 px, 13 px when it is long ("Stoppa musiken").
+- **This changes #351 as merged in PR #421:** the built-in shortcuts `stop` and `stopnow` are left out of `standard()`, and dropped
+  from a saved layout when it is read. Their cells are free.
 - The *actions* Stop music and Stop now stay in the shortcut editor. Such a shortcut is an ordinary one and can be removed.
-
-**An idea, not decided** (picture `419f-17`): on the other pages, a bar 60 px high over the status line while something plays, with
-the song, its lane, the time left and the same three controls, 126 x 44 px, straight below where they are in In-game. Not to be
-built before the owner says yes.
+- OV DJ Web gets the same bar in a step of its own.
 
 ## 5. What comes with the program
 - The shipped **game type** Hockey brings the three buttons as XS shortcuts in a row under Announce: Cut, Crossfade 4 s, On the beat. A script cannot make
@@ -83,7 +86,7 @@ built before the owner says yes.
 ## 6. Tests and documents
 - Engine: a session file per transition, with and without something playing, the way back, Spotify, songs that do not fit, a
   restart; script tests of the three calls and the event; a goal from OVR while a crossfade is armed.
-- Desktop: unit tests of reading a layout saved with `stop` and `stopnow` in it; a Robot test that all three work while editing.
+- Desktop: unit tests of reading a layout saved with `stop` and `stopnow` in it; Robot tests: the bar comes with a song and with a horn alone, stays when paused, goes at the end, is on every page, and works while editing.
 - Desktop: unit tests of the action and the lit button; a Robot suite that arms, presses, edits the length and removes a button.
 - `ovcp/README.md`, the requirement tables, Swedish texts, and A38 steps 1 to 4 in `docs/acceptance-test.md`.
 
