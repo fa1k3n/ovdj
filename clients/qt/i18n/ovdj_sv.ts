@@ -356,6 +356,14 @@
         <translation>Reglage %1, kanal %2</translation>
     </message>
     <message>
+        <source>Faders 1 to 7 and their M buttons: the buses. Fader 8: the master.</source>
+        <translation>Skjutreglage 1 till 7 och deras M-knappar: bussarna. Skjutreglage 8: mastern.</translation>
+    </message>
+    <message>
+        <source>The decks as they are marked, SYNC hands over, and the pads are the shortcuts.</source>
+        <translation>Däcken som de är märkta, SYNC lämnar över, och plattorna är genvägarna.</translation>
+    </message>
+    <message>
         <source>Could not save the layout: %1</source>
         <translation>Kunde inte spara inställningen: %1</translation>
     </message>
@@ -392,8 +400,32 @@
         <translation>Överallt</translation>
     </message>
     <message>
+        <source>Mixer</source>
+        <translation>Mixer</translation>
+    </message>
+    <message>
+        <source>%1: fader</source>
+        <translation>%1: skjutreglage</translation>
+    </message>
+    <message>
+        <source>%1: mute</source>
+        <translation>%1: tyst</translation>
+    </message>
+    <message>
+        <source>Bus %1</source>
+        <translation>Buss %1</translation>
+    </message>
+    <message>
+        <source>Master</source>
+        <translation>Master</translation>
+    </message>
+    <message>
         <source>Shortcuts</source>
         <translation>Genvägar</translation>
+    </message>
+    <message>
+        <source>There is no bus %1 on the Mixer page</source>
+        <translation>Det finns ingen buss %1 på sidan Mixer</translation>
     </message>
     <message>
         <source>There is no shortcut %1 now</source>
@@ -459,8 +491,16 @@
         <translation>Vad varje reglage gör</translation>
     </message>
     <message>
+        <source>Use the ready layout</source>
+        <translation>Använd den färdiga inställningen</translation>
+    </message>
+    <message>
         <source>Press Set, then press or move the control. A fader takes hold when it passes the level that is set, so that nothing jumps.</source>
         <translation>Tryck på Välj, och tryck sedan på eller rör reglaget. Ett skjutreglage tar över när det passerar nivån som är inställd, så att inget hoppar.</translation>
+    </message>
+    <message>
+        <source>Has the fader a motor, or the knob a ring of lights? Press Follows, and it goes where the level goes.</source>
+        <translation>Har skjutreglaget en motor, eller ratten en ring av lampor? Tryck på Följer, så går det dit nivån går.</translation>
     </message>
     <message>
         <source>Move a fader or knob…</source>
@@ -477,6 +517,10 @@
     <message>
         <source>Not set</source>
         <translation>Inte inställd</translation>
+    </message>
+    <message>
+        <source>Follows</source>
+        <translation>Följer</translation>
     </message>
     <message>
         <source>Cancel</source>
