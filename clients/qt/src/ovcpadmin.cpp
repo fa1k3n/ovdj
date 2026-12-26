@@ -199,9 +199,10 @@ void OvcpAdmin::save(int game, const QString &from, const QString &to, const QSt
 }
 
 void OvcpAdmin::check(const QString &sum) {
-    const QString s = sum.trimmed().toLower();
-    static const QRegularExpression hex("^[0-9a-f]{64}$");
-    if (!s.isEmpty() && !hex.match(s).hasMatch()) {
+    // the reports before #442 have it at the end of a sentence, in one cell: that can be pasted whole
+    static const QRegularExpression hex("(?<![0-9a-z])[0-9a-f]{64}(?![0-9a-z])");
+    const QString given = sum.trimmed().toLower(), s = hex.match(given).captured();
+    if (!given.isEmpty() && s.isEmpty()) {
         m_checked = {{"text", tr("That is not a check sum: it is the 64 letters and digits at the end of a report.")}, {"more", QString()}, {"bad", true}};
         emit changed();
         return;

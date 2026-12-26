@@ -867,11 +867,12 @@ Needs: the standard game with teams (A9), and a spreadsheet program. At least on
 4. Press **Save as a spreadsheet…** and save it. → "Saved … songs". It says how many have no composer. Open the file. → One line
    for each song that the arena heard, with the right time, title and artist, and the composer where the file has one. Å, ä and ö
    are right. The paused song has about 20 seconds: the pause is not counted. The song that was covered is there. The song in the
-   headphones is not.
+   headphones is not. No column is wider than its songs need: the last line has the check sum alone in a column of its own,
+   after **Match**.
 5. Press **Save as a set list…**. → A text file with the same songs, easy to read.
 6. Press **Some days** and choose today. → It can be saved. Write a day wrong. → It says how to write it.
 7. Under **Is the list untouched?**, press **Check**. → "Nothing was changed in the list's … entries".
-8. Copy the check sum from the end of the spreadsheet into the field and press **Check**. → "The report with that check sum still
+8. Copy the check sum, the last cell of the spreadsheet, into the field and press **Check**. → "The report with that check sum still
    holds." Change one figure of it. → It does not hold.
 9. Change the title of a song in the list by hand. In a terminal: `cd ~/.local/share/ovdj; cp ovcp-play-log.txt ~/log-copy`, then
    change one letter of a title in `ovcp-play-log.txt` with a text editor and save. Press **Check** with an empty field. → "The
