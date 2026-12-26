@@ -579,8 +579,8 @@ Needs: the standard game.
 
 ### A26. Songs come and go in the music folder
 
-Covers: RP-17, RP-40, RP-41, RP-60, RP-61, DC-23, SD-14, RW-04
-Needs: the standard game.
+Covers: RP-17, RP-40, RP-41, RP-60, RP-61, RP-191, DC-23, SD-14, RW-04
+Needs: the standard game. For step 8, a song or two in your computer's own music folder.
 
 1. Copy a new song into `~/uat-music/pause`. → It is in **Media** within a few seconds.
 2. In **Sessions**, save as `UAT names`. Rename a file that is on **Break music**. → The lane keeps the song, now with its new name. In
@@ -596,6 +596,10 @@ Needs: the standard game.
    message comes. Move both files back and press **Penalty** again. → It plays.
 7. Play **Break music** and move all its songs out of the folder. → At the end of the song the music stops, and does not try for ever. The
    message says "Break music stopped: none of its songs can be played". Move them back.
+8. The music folder of a new installation. Run `xdg-user-dir MUSIC`. → It writes your computer's own music folder, `Musik` on a computer in
+   Swedish. Run `mv ~/.config/ovdj/default.toml ~/uat-default.toml` and `systemctl --user restart ovdj-engine-dev`. → **Media** has the songs
+   of that folder. Put the file back: `mv ~/uat-default.toml ~/.config/ovdj/default.toml`, and restart once more. → The songs of `~/uat-music`
+   are back in **Media** and on the lanes.
 
 ### A27. The OVCP terminal
 
