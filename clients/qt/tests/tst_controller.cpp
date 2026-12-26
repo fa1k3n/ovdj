@@ -42,8 +42,11 @@ public:
         QJsonObject o{{"channels", channels}};
         if (!headphones.isEmpty())
             o["pfl"] = headphones;
+        if (!master.isEmpty())
+            o["master"] = master;
         return o;
     }
+    QJsonObject master;
     /// Takes MIXER and does not answer.
     bool mute = false;
     /// Says no to a command that begins so.
@@ -90,7 +93,7 @@ public:
             out = res + "201 HELLO OK\r\n{\"server\":\"OV DJ 0.1\",\"protocol\":\"0.1\",\"access\":\"full\"}\r\n";
         else if (name == "SUBSCRIBE")
             out = res + "201 SUBSCRIBE OK\r\n" +
-                  QJsonDocument(QJsonObject{{"seq", 0}, {"rev", 1}, {"channels", channels}, {"pfl", headphones}, {"match", QJsonDocument::fromJson(Match).object()},
+                  QJsonDocument(QJsonObject{{"seq", 0}, {"rev", 1}, {"channels", channels}, {"pfl", headphones}, {"master", master}, {"match", QJsonDocument::fromJson(Match).object()},
                                             {"session", QJsonObject{{"name", "Saturday"}, {"modified", false}}}})
                       .toJson(QJsonDocument::Compact) + "\r\n";
         else if (name == "INFO")
@@ -151,6 +154,14 @@ private slots:
         QFile::remove(dir.path() + "/ovdj-desktop/desktop.ini");
         fake = new FakeServer;
         fake->headphones = QJsonDocument::fromJson(R"({"lanes":["1-60"],"blend":0.2,"mastervolume":0.5,"output":{"state":"ok"},"player":{}})").object();
+        fake->master = {{"volume", 0.8}};
+        for (const auto &[ch, name] : {std::pair{"1", "Music"}, {"2", "Effects"}}) {
+            QJsonObject c = fake->channels[ch].toObject();
+            c["name"] = name;
+            c["mastervolume"] = 0.5;
+            c["muted"] = false;
+            fake->channels[ch] = c;
+        }
         client = new OvcpClient;
         client->setAddress(fake->address());
         game = new OvcpGame(client);
@@ -318,6 +329,130 @@ private slots:
         dev->press(0x90, 71, 127);
         QCOMPARE(load.count(), 1);
         QCOMPARE(said.count(), 1);
+    }
+
+    // ---------- mixing surfaces (#326) ----------
+
+    void theMixersFadersAndMutesAreThere() {
+        QCOMPARE(row("bus:1.fader").value("name").toString(), QString("Music: fader"));
+        QCOMPARE(row("bus:2.mute").value("name").toString(), QString("Effects: mute"));
+        QCOMPARE(row("bus:1.fader").value("level").toDouble(), 0.5);
+        QCOMPARE(row("master.fader").value("level").toDouble(), 0.8);
+        // one that was set for a bus this venue does not have stays in the list, to be taken away
+        QVERIFY(row("bus:7.mute").isEmpty());
+        teach("bus:7.mute", 0xb0, 54, 127);
+        QCOMPARE(row("bus:7.mute").value("name").toString(), QString("Bus 7: mute"));
+        QVERIFY(!row("bus:7.mute").value("control").toString().isEmpty());
+    }
+
+    void aBusFaderPicksUpFromBelowAndFromAbove() {
+        teach("bus:1.fader", 0xb0, 0, 0);
+        dev->press(0xb0, 0, 10);
+        dev->press(0xb0, 0, 50);
+        QTest::qWait(120);
+        QCOMPARE(count("MIXER 1 MASTERVOLUME"), 0);
+        dev->press(0xb0, 0, 80); // past 0.5, from below
+        QVERIFY(got("MIXER 1 MASTERVOLUME 0.63"));
+        // a screen moves it while the fader rests: it has to pick up again, now from above
+        QTest::qWait(Controller::RestMs + 50);
+        fake->push("MIXER", R"({"channel":1,"property":"MASTERVOLUME","level":0.3,"duration":0})");
+        QTRY_COMPARE(row("bus:1.fader").value("level").toDouble(), 0.3);
+        const int before = count("MIXER 1 MASTERVOLUME");
+        dev->press(0xb0, 0, 70);
+        QTest::qWait(120);
+        QCOMPARE(count("MIXER 1 MASTERVOLUME"), before);
+        dev->press(0xb0, 0, 30);
+        QVERIFY(got("MIXER 1 MASTERVOLUME 0.24"));
+        teach("master.fader", 0xb0, 7, 0);
+        dev->press(0xb0, 7, 90);
+        dev->press(0xb0, 7, 127);
+        QVERIFY(got("MIXER MASTER VOLUME 1.00"));
+    }
+
+    void aMuteAndItsLight() {
+        teach("bus:2.mute", 0xb0, 49, 127);
+        QCOMPARE(light(0xb0, 49), 0);
+        dev->press(0xb0, 49, 0);
+        dev->press(0xb0, 49, 127);
+        QVERIFY(got("MIXER 2 MUTE ON"));
+        fake->push("MIXER", R"({"channel":2,"property":"MUTE","on":true})");
+        QTRY_COMPARE(light(0xb0, 49), 127);
+        dev->press(0xb0, 49, 0);
+        dev->press(0xb0, 49, 127);
+        QVERIFY(got("MIXER 2 MUTE OFF"));
+        // a screen does it
+        fake->push("MIXER", R"({"channel":2,"property":"MUTE","on":false})");
+        QTRY_COMPARE(light(0xb0, 49), 0);
+    }
+
+    void aMotorFaderFollowsAndIsNotHeardAsAHand() {
+        teach("bus:1.fader", 0xe0, 0, 0);
+        QTest::qWait(300);
+        QCOMPARE(light(0xe0, 0), -1); // a plain fader is told nothing
+        ctl->setFollows("bus:1.fader", true);
+        QVERIFY(row("bus:1.fader").value("follows").toBool());
+        const auto told = [&] {
+            for (auto it = dev->sent.crbegin(); it != dev->sent.crend(); ++it)
+                if ((*it)[0] == 0xe0)
+                    return ((*it)[2] << 7 | (*it)[1]) / 16383.0;
+            return -1.0;
+        };
+        QTRY_VERIFY(std::abs(told() - 0.5) < 0.001);
+        QTest::qWait(Controller::FollowMs + 50);
+        fake->push("MIXER", R"({"channel":1,"property":"MASTERVOLUME","level":0.9,"duration":0})");
+        QTRY_VERIFY(std::abs(told() - 0.9) < 0.001);
+        // it says where it is on its way, and a last time when it is there: no new move
+        for (const int v : {70, 80, 95, 110, 115})
+            dev->press(0xe0, 0, v);
+        QTest::qWait(Controller::FollowMs + 50);
+        dev->press(0xe0, 0, 115);
+        QTest::qWait(120);
+        QCOMPARE(count("MIXER 1 MASTERVOLUME"), 0);
+        // a hand moves it: at once, from where it is
+        dev->press(0xe0, 0, 100);
+        QVERIFY(got("MIXER 1 MASTERVOLUME 0.78"));
+        // and it is not pulled back from under the hand
+        const auto n = dev->sent.size();
+        dev->press(0xe0, 0, 90);
+        fake->push("MIXER", R"({"channel":1,"property":"MASTERVOLUME","level":0.78,"duration":0})");
+        QTest::qWait(250);
+        QCOMPARE(dev->sent.size(), n);
+    }
+
+    void aSurfacePutBackShowsWhatHoldsAndChangesNothing() {
+        teach("bus:1.fader", 0xb0, 1, 0);
+        ctl->setFollows("bus:1.fader", true);
+        teach("bus:1.mute", 0xb0, 48, 127);
+        QTRY_COMPARE(light(0xb0, 1), 64);
+        dev->plug(false);
+        fake->push("MIXER", R"({"channel":1,"property":"MASTERVOLUME","level":1.0,"duration":0})");
+        fake->push("MIXER", R"({"channel":1,"property":"MUTE","on":true})");
+        QTRY_VERIFY(row("bus:1.mute").value("on").toBool());
+        dev->sent.clear();
+        dev->plug(true);
+        QTRY_COMPARE(light(0xb0, 1), 127);
+        QCOMPARE(light(0xb0, 48), 127);
+        QTest::qWait(120);
+        QCOMPARE(count("MIXER 1 M"), 0);
+    }
+
+    void theReadyLayoutOfTheNanoKontrol2() {
+        QVERIFY(!ctl->ready()); // another controller
+        dev->setName("nanoKONTROL2");
+        QVERIFY(ctl->ready());
+        ctl->useReady();
+        QCOMPARE(row("bus:1.fader").value("control").toString(), QString("Control 0, channel 1"));
+        QCOMPARE(row("bus:2.fader").value("control").toString(), QString("Control 1, channel 1"));
+        QCOMPARE(row("bus:2.mute").value("control").toString(), QString("Control 49, channel 1"));
+        QCOMPARE(row("master.fader").value("control").toString(), QString("Control 7, channel 1"));
+        QCOMPARE(row("stop").value("control").toString(), QString("Control 42, channel 1"));
+        QVERIFY(!ctl->ready()); // what is set is not written over
+    }
+
+    void aLayoutKeepsTheMixersControls() {
+        const QJsonObject l = Controller::layoutOf(QJsonDocument::fromJson(R"({"decks":{},"controls":{"bus:3.fader":"cc:0:2","bus:3.mute":"cc:0:50","master.fader":"bend:8","bus:0.fader":"cc:0:3","bus:x.mute":"cc:0:4","bus:3.level":"cc:0:5"},"follows":["master.fader","bus:3.mute","fly",7]})").object());
+        QCOMPARE(l["controls"].toObject().keys(), QStringList({"bus:3.fader", "bus:3.mute", "master.fader"}));
+        QCOMPARE(l["follows"].toArray(), QJsonArray({"master.fader"}));
     }
 
     void aLayoutIsKeptSavedAndLoaded() {

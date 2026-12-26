@@ -304,6 +304,8 @@ struct SystemMidi::Private {
             snd_seq_ev_set_direct(&e);
             if ((m[0] & 0xf0) == 0x90)
                 snd_seq_ev_set_noteon(&e, m[0] & 0xf, m[1], m[2]);
+            else if ((m[0] & 0xf0) == 0xe0)
+                snd_seq_ev_set_pitchbend(&e, m[0] & 0xf, (m[2] << 7 | m[1]) - 8192);
             else
                 snd_seq_ev_set_controller(&e, m[0] & 0xf, m[1], m[2]);
             snd_seq_event_output_direct(seq, &e);

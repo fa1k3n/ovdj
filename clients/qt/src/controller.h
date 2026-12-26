@@ -2,9 +2,11 @@
 // A DJ controller over MIDI (#273): what each of its buttons, faders and knobs does, learned by pressing or moving it.
 // As the Stream Deck, it works from the In-game view of the server (OvcpGame) and sends on the app's one OVCP connection.
 // Its lights show what the server says, not what was pressed. A fader takes hold of a level only when it passes it.
+// It may be a mixing surface as well (#326): the Mixer page's faders and mutes, and a motor fader or a ring of lights follows its level.
 // The layout (two decks, each a lane by its name; a control for each function) is kept in the settings, and in a file to share.
 
 #include <QHash>
+#include <QJsonArray>
 #include <QJsonObject>
 #include <QObject>
 #include <QPointer>
@@ -26,7 +28,7 @@ class Controller : public QObject {
     Q_PROPERTY(bool plugged READ plugged NOTIFY changed)
     Q_PROPERTY(QString device READ device NOTIFY changed)
     Q_PROPERTY(QString error READ error NOTIFY changed)
-    /// The functions, group by group: [{fn, group, name, kind ("button", "level", "turn"), control (in words, "" for none), on, level, held}].
+    /// The functions, group by group: [{fn, group, name, kind ("button", "level", "turn"), control (in words, "" for none), on, level, held, follows}].
     Q_PROPERTY(QVariantList rows READ rows NOTIFY changed)
     /// The lanes' names, for the decks and the shortcuts, and what decks A and B have.
     Q_PROPERTY(QStringList lanes READ lanes NOTIFY changed)
@@ -34,6 +36,8 @@ class Controller : public QObject {
     Q_PROPERTY(QString deckB READ deckB NOTIFY changed)
     /// The function that waits for its control, "" for none.
     Q_PROPERTY(QString learning READ learning NOTIFY changed)
+    /// There is a ready layout for it, and nothing is set yet.
+    Q_PROPERTY(bool ready READ ready NOTIFY changed)
 
 public:
     using Factory = std::function<MidiDevice *()>;
@@ -43,6 +47,10 @@ public:
     static constexpr int SendMs = 10, FadeMs = 20;
     /// A level that somebody else changed is let go of when the fader has rested this long.
     static constexpr int RestMs = 500;
+    /// How long a motor fader may be on its way: what it says meanwhile is no hand.
+    static constexpr int FollowMs = 500;
+    /// How near its level a motor may stop.
+    static constexpr double Stops = 0.02;
 
     Controller(OvcpClient *ovcp, OvcpGame *game, Control *settings, QObject *parent = nullptr);
     ~Controller() override;
@@ -58,6 +66,7 @@ public:
     QString deckA() const { return deck("a"); }
     QString deckB() const { return deck("b"); }
     QString learning() const { return m_learning; }
+    bool ready() const;
     MidiDevice *midi() const { return m_device; }
 
     /// `which` ("a", "b") plays this lane; "" for none.
@@ -66,6 +75,9 @@ public:
     Q_INVOKABLE void learn(const QString &fn);
     /// `fn` has no control any more; a shortcut leaves the list.
     Q_INVOKABLE void clear(const QString &fn);
+    /// The fader or knob of `fn` can show its level (a motor, a ring of lights): it is told the level when that changes.
+    Q_INVOKABLE void setFollows(const QString &fn, bool on);
+    Q_INVOKABLE void useReady();
     Q_INVOKABLE void save(const QUrl &file);
     Q_INVOKABLE void load(const QUrl &file);
 
@@ -87,11 +99,17 @@ signals:
 private:
     /// Where a fader or knob is, and whether it has hold of its level.
     struct Fader {
-        double at = -1, sent = -1;
-        qint64 moved = 0;
+        double at = -1, sent = -1, goal = -1; // goal: where a motor was told to go
+        qint64 moved = 0, told = 0;
         bool held = false;
     };
-    static bool isLevel(const QString &fn) { return fn.endsWith(".level") || fn == "ear.blend"; }
+    static bool isLevel(const QString &fn) { return !fn.startsWith("pad:") && (fn.endsWith(".level") || fn.endsWith(".fader") || fn == "ear.blend"); }
+    /// The bus of "bus:2.fader" and "bus:2.mute"; 0 for the master, -1 for what is not the mixer's.
+    static int busOf(const QString &fn);
+    /// The mixer's strip of a bus, empty when there is none.
+    QVariantMap strip(int ch) const;
+    bool follows(const QString &fn) const { return m_layout["follows"].toArray().contains(fn); }
+    void follow();
     /// A knob without ends: it says how far it was turned, not where it is.
     static bool isTurn(const QString &fn) { return fn == "browse"; }
     static int stepsOf(int b);

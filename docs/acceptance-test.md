@@ -1400,6 +1400,24 @@ Needs: a Stream Deck and at least one more controller: another deck, a ShuttlePR
 8. Press **Remove** at one, and wait. → "Click again", and after 4 s **Remove** again: nothing is removed. Press it twice. → It is gone from the list, and
    is offered under **Add a controller**.
 
+### B17. A mixing surface **[HW]**
+
+Covers: DC-170, DC-171, DC-172, DC-173
+Needs: a small USB MIDI mixer. The ready layout is for the Korg nanoKONTROL2; with another one, skip step 2 and set the controls by hand. Songs on
+**Break music**. Nobody has tried a real one yet, so write down its make and model, and what does not work.
+
+1. Only the nanoKONTROL2: set **LED Mode** to **External** in Korg's own program, KONTROL Editor, once. Without that its lights do not follow.
+2. Plug it in, add it in **Setup › Controllers**, and press **Use the ready layout**. → Fader 1 is the first bus, fader 8 the master, and the M buttons are the
+   mutes. With another one: press **Set** at the rows under **Mixer**, and move or press the control.
+3. Open **Mixer** and play the break music. Put its bus at about 50 % on the screen, and the fader on the surface at the bottom. Move it up slowly. →
+   Nothing happens until it passes the level. Then the level follows, and nothing jumps.
+4. Leave the fader, and move the level on the screen. Move the fader again. → It has to pass the new level first.
+5. Do step 3 with the master's fader.
+6. Press a mute on the surface. → The bus is silent, the button is lit, and the page says **Muted**. Unmute it on the page. → The light goes out.
+7. Pull the cable out, change a level and a mute on the screen, and put it back. → No level changes. The lights are right.
+8. Only with motor faders or rings of lights: press **Follows** at each fader. Move a level on the screen. → The motor or the ring goes there, and stays. Move
+   it by hand. → The level follows at once, and the motor does not pull against your hand.
+
 ---
 
 ## Part C. The web screen on a phone or a tablet
@@ -2176,6 +2194,7 @@ Write **OK**, **Fail** or **Skipped**, and a few words.
 | B14 | The deck moves with the music | laptop, Stream Deck [HW] | |
 | B15 | The Alerts key | laptop, Stream Deck [HW] | |
 | B16 | Several controllers | laptop, two or more controllers [HW] | |
+| B17 | A mixing surface | laptop, a USB MIDI mixer [HW] | |
 | C1 | Open it and pair | laptop, phone or tablet [HW] | |
 | C2 | A screen that can only look | laptop, phone or tablet [HW] | |
 | C3 | Play a game from the screen | laptop, phone or tablet [HW] | |
