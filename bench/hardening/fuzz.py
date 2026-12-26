@@ -13,13 +13,14 @@ import argparse, base64, concurrent.futures, json, os, random, re, signal, subpr
 from collections import Counter
 
 import screen
-from engine import RUNS, SONGS, Broken, Client, Closed, Engine, Silence, quote
+from engine import ROOT, RUNS, SONGS, Broken, Client, Closed, Engine, Silence, quote
 from screen import Screen, differ, kept, lanes, songs
 
 LANES = ["1-10", "1-20", "1-30", "1-40", "1-50", "1-60", "2-10", "2-20"]
 START = ['LANE ADD 1-10 "Intermission" RESUME ON AUTO ON LOOP ON', 'LANE ADD 1-20 "Break music" RESUME ON AUTO ON LOOP ON', 'LANE ADD 1-30 "Power play"',
          'LANE ADD 1-40 "Penalty"', 'LANE ADD 1-50 "Away goal"', 'LANE ADD 1-60 "Home goal"', 'LANE ADD 2-10 "Crowd SFX"'] + [
          f"LOADBG {l} {quote(s)}" for l, s in (("1-20", "break/a"), ("1-20", "goals/a"), ("1-60", "goals/a"), ("1-60", "goals/b"), ("2-10", "sfx/horn"), ("1-10", "break/b"))]
+SHIPPED = [json.dumps(json.loads(f.read_text())) for f in sorted((ROOT / "clients/ovcp-web/gametypes").glob("*.json")) if f.name != "index.json"]  # the game types that come with it
 NUMBERS = ["0", "1", "2", "3", "-1", "-0", "+5", "1.5", "1e9", "NaN", "inf", "0x10", "٣", "", "255", "256", "65536", "2147483648", "4294967295", "4294967296",
            "9223372036854775807", "9223372036854775808", "18446744073709551615", "18446744073709551616", "9" * 400]
 TEXTS = ["", " ", "a", "å" * 60, "x" * 61, "🏒👨‍👩‍👧‍👦", "\u202eabc", "a\u0000b", "a\tb", "\u2028", "e\u0301", "\\", '"', "%s%n", "../../../etc/passwd", "/etc/passwd", "CON", ".", "..",
@@ -65,6 +66,11 @@ def mix(d):
     return "" if d.random() < .5 else f" MIX {number(d, 3000)}" + d.choice(["", "", " CUT", " LINEAR", " SMOOTH", " ROUND"])
 
 
+def over(d):
+    """A transition, as it is armed or given to one play (#419)."""
+    return d.choice(["CUT", "CROSSFADE", f"CROSSFADE {number(d, 3000)}", "BEAT", f"BEAT {d.choice(['1', '4', '8', number(d, 66)])}", f"BEAT {number(d, 9)} MIX {number(d, 3000)}"])
+
+
 def plays(d):
     l, m = lane(d), lane(d)
     on = d.choice(["ON", "ON", "OFF"])
@@ -86,7 +92,9 @@ def plays(d):
         lambda: f"LANE SET {l} THEN OFF", lambda: f"LANE SET {l} WITH {d.choice([m, m + ' ' + lane(d), 'OFF'])}",
         lambda: f"START {l} {song(d)} {number(d, 6000)}",
         lambda: f"ENDPOINT {l} {song(d)} {d.choice(['NONE', number(d, 6000)])}",
-    ], [14, 10, 2, 6, 3, 4, 9, 5, 6, 5, 16, 4, 6, 4, 2, 6, 4, 1, 2, 3, 3])[0]()
+        lambda: f"TRANSITION ARM {over(d)}", lambda: "TRANSITION",
+        lambda: f"PLAY {l}{d.choice(['', ' ' + song(d), ' ' + song(d) + ' ONCE'])} TRANSITION {d.choice([over(d), 'ARMED'])}",
+    ], [14, 10, 2, 6, 3, 4, 9, 5, 6, 5, 16, 4, 6, 4, 2, 6, 4, 1, 2, 3, 3, 5, 1, 6])[0]()
 
 
 def changes(d):
@@ -106,7 +114,7 @@ def changes(d):
         lambda: f"MATCH GAME {d.choice(['1000001', '1', number(d, 9)])}",
         lambda: f"SPONSOR {song(d)}{d.choice(['', ' NONE', ' *', ' ' + text(d), ' ' + quote('The Ice Bakery'), ' ' + quote('=1+1;x')])}",
         lambda: f"MATCH SET {d.choice(['HOMENAME', 'AWAYNAME', 'HOMECODE', 'AWAYCODE'])} {text(d)}",
-        lambda: f"MATCH FORMAT {d.choice(['', 'USE ' + text(d), 'SAVE ' + text(d) + ' PERIODS ' + number(d, 4) + ' LENGTH ' + d.choice(['15:00', '0:00', '999:59', '1']), 'REMOVE ' + text(d)])}",
+        lambda: f"MATCH FORMAT {d.choice(['', 'USE ' + text(d), 'USE ' + quote(d.choice(['Seniors', 'Handball', 'Basketball'])), 'SAVE ' + text(d) + ' PERIODS ' + number(d, 4) + ' LENGTH ' + d.choice(['15:00', '0:00', '999:59', '1']), 'REMOVE ' + text(d)])}",
         lambda: f"MATCH {d.choice(['INFO', 'LOG', 'LOG ' + number(d, 9), 'ROSTER', 'READ ' + text(d), 'GAME OFF', 'GAMETIME OFF', 'MATCHDATA OFF', 'OVR OFF', 'GAMETIME OVR', 'MATCHDATA OVR', 'GAMES'])}",
     ])()
 
@@ -116,6 +124,7 @@ def files(d):
         lambda: f"SESSION SAVE {text(d)} OVERWRITE", lambda: f"SESSION SAVE {text(d)}", lambda: "SESSION SAVE", lambda: f"SESSION LOAD {text(d)}{d.choice(['', ' FRESH'])}",
         lambda: "SESSION NEW", lambda: "SESSION RESTART", lambda: "SESSION LIST", lambda: "SESSION INFO", lambda: f"SESSION DELETE {text(d)}",
         lambda: f"SESSION PRIVATE {d.choice(['ON', 'OFF'])}", lambda: f"GAMETYPE GET {text(d)}", lambda: f"GAMETYPE CHECK {d.choice(JSONS)}", lambda: f"GAMETYPE LOAD {d.choice(JSONS)}",
+        lambda: f"GAMETYPE LOAD {d.choice(SHIPPED)}",
         lambda: f"VENUE IMPORT {d.choice(JSONS)}", lambda: f"VENUE USE {d.choice(['V', 'NONE', text(d)])}", lambda: "VENUE LIST", lambda: "VENUE REMOVE V",
         lambda: f"PLAYLOG SPONSORS{d.choice(['', ' GAME ' + number(d, 9), ' FROM 2026-01-01', ' AS CSV'])}",
         lambda: f"PLAYLOG EXPORT AS {d.choice(['CSV', 'TEXT', 'JSON'])} SPONSOR {d.choice(['*', text(d), quote('The Ice Bakery')])}{d.choice(['', ' IN EN', ' IN SV', ' IN XX'])}",
@@ -293,6 +302,8 @@ class Player:
             self.engine.start()
             self.connect()
             after = {**kept(self.screen.state), "automations": self.automations()}
+            if (is_ := self.screen.state.get("transition")) != {"kind": "cut"}:
+                raise Broken(f"{op}: transition", f"{is_} is armed, and it is CUT at every start")
             if "clock" not in before["match"]:  # it went, and went on until the engine was gone
                 after["match"].pop("clock", None)
             before["session"], after["session"] = before["session"]["name"], after["session"]["name"]

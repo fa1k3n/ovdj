@@ -1,6 +1,6 @@
 # Every night: RPMs for Fedora 44 and 45, on the pre-release "nightly": ovdj-desktop and ovdj-engine for x86_64, and ovdj-engine with
 # ovdj-kit for aarch64 (a Raspberry Pi, #146). A night without new commits is skipped. Started by hand on a branch, it builds and checks
-# the RPMs, and publishes nothing. The installer for Windows (#143) goes with them.
+# the RPMs, and publishes nothing. The kit's SD card (#147) is made of them, as an artifact of the run. The installer for Windows (#143) goes with them.
 name: Nightly RPMs
 on:
   schedule:
@@ -74,6 +74,32 @@ jobs:
             dist/*.${{ matrix.arch }}.rpm
             dist/*.noarch.rpm
             ${{ matrix.arch == 'x86_64' && 'dist/*.src.rpm' || '' }}
+
+  # The kit as a file for an SD card (#147), with the RPMs above in it. It is an artifact of the run, and not on the "nightly" pre-release:
+  # nobody has started a Raspberry Pi with it yet (acceptance test G9).
+  card:
+    needs: [changed, rpm]
+    runs-on: ubuntu-24.04-arm
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/download-artifact@v4
+        with:
+          name: rpms-fc45-aarch64
+          path: dist
+      - name: The kit's system
+        run: |
+          # numbers only, so that an update (#490) can tell which is newer: 0.1.0-20261226git1a2b3c4 is 0.1.0.20261226
+          version=$(sed 's/-\([0-9]*\)git.*/.\1/' <<<"${{ needs.changed.outputs.version }}")
+          sudo podman build -f packaging/kit/image/Containerfile --build-arg "VERSION=$version" -t ovdj-kit .
+      - name: The SD card
+        run: sudo packaging/kit/image/make-card.sh localhost/ovdj-kit "$PWD/ovdj-kit-aarch64.raw"
+      - run: sudo xz -T0 -3 ovdj-kit-aarch64.raw && ls -l ovdj-kit-aarch64.raw.xz
+      - uses: actions/upload-artifact@v4
+        with:
+          name: ovdj-kit-card-aarch64
+          path: ovdj-kit-aarch64.raw.xz
+          compression-level: 0
+          retention-days: 7
 
   windows:
     needs: changed

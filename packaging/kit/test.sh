@@ -156,6 +156,10 @@ kit sound alsa_output.usb-card.analog-stereo || bad "sound"
 same "$(grep -c 'output = "alsa_output.usb-card.analog-stereo"' "$home/.config/ovdj/default.toml")" 2
 ok "the sound output is chosen"
 
+kit load --seconds 5 || bad "load"
+says "load.py --songs $share/music --output alsa_output.usb-card.analog-stereo --seconds 5" "$LOG"
+ok "the load is measured on the kit's output"
+
 kit remove || bad "remove"
 [ ! -e "$own" ] && [ ! -e "$T/root/etc/sysctl.d/60-ovdj-kit.conf" ] && [ -e "$home/Music/goals/red-light.flac" ] || bad "remove"
 ok "removed again, and the songs stay"

@@ -2018,6 +2018,19 @@ Needs: G2, step 6. Do this before G5. It has never been tried on a Pi.
    during the 8 beats and after.
 4. Run `top` on the Pi while you do it again. → Write down the highest CPU of `ovdj-engine`.
 
+### G8. Does the Pi keep up? **[HW]**
+
+Covers: RP-199
+Needs: G1. Nothing else plays on the Pi. Do this before G5. It takes about 5 minutes, and you hear songs all the time.
+
+1. Run `sudo ovdj-kit load` on the Pi, with the USB sound card. → It names each part, and you hear clean music with no cracks and no gaps, also in
+   the last part, where it measures 40 songs beside the music.
+2. At the end is a table, and under it "It keeps up." or what is wrong. Copy all of it into issue #146.
+3. Do the same with HDMI: `sudo ovdj-kit sound NAME`, then `sudo ovdj-kit load --seconds 10`. → The music is clean there too.
+4. The same with the Pi's own headphone jack, if `sudo ovdj-kit sound` lists it. → Write down whether it is listed, and how it sounds. Fedora does not
+   promise that it works.
+5. Choose the USB sound card again. → Your shortcuts and songs are as before.
+
 ### G9. The kit from its card image **[HW] [2 PC]**
 
 Covers: RP-193, RP-194, RP-195
@@ -2324,6 +2337,7 @@ Write **OK**, **Fail** or **Skipped**, and a few words.
 | G5 | Take the kit away | Pi [HW] | |
 | G6 | The list of what was played, on the kit | Pi, laptop [HW] [2 PC] | |
 | G7 | A hand-over on the beat, on the Pi | Pi, laptop [HW] [2 PC] | |
+| G8 | Does the Pi keep up? | Pi [HW] | |
 | G9 | The kit from its card image | Pi, laptop, phone [HW] [2 PC] | |
 | G10 | Update the kit from a USB stick | Pi, laptop [HW] [2 PC] | |
 | H1 | Install | box, Windows PC [HW] [2 PC] | |
