@@ -117,6 +117,9 @@ class Screen:
             if not b.get("over"):
                 s["alerts"].append({**{k: v for k, v in b.items() if k not in ("seq", "rev")}, "at": now})
             return
+        if name == "TRANSITION":
+            s["transition"] = {k: v for k, v in b.items() if k not in ("seq", "rev")}
+            return
         if name == "SESSION":
             s["session"] = {k: v for k, v in b.items() if k not in ("seq", "rev")}
             return
@@ -264,7 +267,7 @@ class Screen:
                     show = min(p if l["paused"] or f == "suspended" else p + max(0, now - since) * 1000, length)
                     if abs(show - l["position"]) > (LATE + self.gaps.get(a, 0)) * 1000:
                         raise Broken("screen: position", f"{a} {l['clip']} is at {l['position']} ms, and a screen shows {show:.0f}")
-        for k in ("points", "gains", "levels", "master", "session", "sponsors"):
+        for k in ("points", "gains", "levels", "master", "session", "sponsors", "transition"):
             if (self.state.get(k) or {}) != (real.get(k) or {}):
                 raise Broken(f"screen: {k}", differ(self.state.get(k), real.get(k), k))
         for c, ch in real["channels"].items():
