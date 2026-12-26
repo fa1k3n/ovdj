@@ -459,6 +459,9 @@ class OvdjDesktop:
         if self.tmp:
             out = Path(BuiltIn().get_variable_value("${OUTPUT DIR}", "."))
             suite = BuiltIn().get_variable_value("${SUITE NAME}", "suite").replace(" ", "_")
+            # where each test has an app of its own (#436) it has logs of its own too
+            if test := BuiltIn().get_variable_value("${TEST NAME}"):
+                suite += "-" + re.sub(r"\W+", "_", test)
             for name in ("client.log", "ovcp.log", "fake.log"):
                 if os.path.exists(f"{self.tmp}/{name}"):
                     shutil.copy(f"{self.tmp}/{name}", out / f"{suite}-{name}")
