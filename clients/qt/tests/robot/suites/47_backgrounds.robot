@@ -37,6 +37,13 @@ One's Own Game Type Chooses Its Sport
     Text Should Be    ingame-background    hockey
     Start From    4    Our hall
     Text Should Be    ingame-background    handball
+    # the same court in Light (#417)
+    Go To Setup    look
+    Click    skin-light
+    Go To    in-game
+    Take Screenshot    background-light
+    Go To Setup    look
+    Click    skin-dark
 
 Without A Sport It Is Plain
     [Tags]    DC-158    RP-188

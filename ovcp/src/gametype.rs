@@ -558,7 +558,15 @@ pub fn from_core(core: &Core, name: &str) -> GameType {
         .collect();
     let venue = core.there.as_ref().and(core.venues.using.clone());
     let songs = if venue.is_some() { songs_of(core, &mut lanes) } else { BTreeMap::new() };
-    GameType { name: name_ok(name).unwrap_or_else(|| "My game type".into()), description: None, lanes, venue, songs, automation: Vec::new(), sport: core.sport.clone() }
+    GameType {
+        name: name_ok(name).unwrap_or_else(|| "My game type".into()),
+        description: None,
+        lanes,
+        venue,
+        songs,
+        automation: Vec::new(),
+        sport: core.sport.clone(),
+    }
 }
 
 /// What a plan's songs are, for the venue planned for (#179). A Spotify song the DJ confirmed as one of the venue's becomes that one.
@@ -1284,7 +1292,7 @@ mod tests {
         let mut h = hub();
         let id = h.connect();
         let sport = |h: &Hub| h.core.info(None, 0).unwrap()["sport"].clone();
-        let mut say = |h: &mut Hub, line: &str| lines(&h.line(id, line, 0)).iter().map(|l| l.to_string()).collect::<Vec<_>>();
+        let say = |h: &mut Hub, line: &str| lines(&h.line(id, line, 0)).iter().map(|l| l.to_string()).collect::<Vec<_>>();
         assert_eq!(sport(&h), Value::Null);
         for (name, text) in shipped().into_iter().filter(|(n, _)| n != "index.json") {
             assert!(say(&mut h, &format!("GAMETYPE LOAD {}", text.replace('\n', " ")))[0].starts_with("201"), "{name}");
