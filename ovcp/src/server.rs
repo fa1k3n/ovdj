@@ -370,7 +370,7 @@ impl Shared {
             if let JobOp::PlayLog(op, log) = &j.op {
                 let (s, op, log) = (self.clone(), op.clone(), log.clone());
                 tokio::spawn(async move {
-                    let done = tokio::task::spawn_blocking(move || crate::playlog::done(&op, &log)).await.unwrap_or(Done::Refused(500));
+                    let done = tokio::task::spawn_blocking(move || crate::hub::read_log(&op, &log)).await.unwrap_or(Done::Refused(500));
                     // Sent as every answer is, and without a job of its own.
                     s.answer(j, done).await;
                 });
@@ -427,7 +427,7 @@ impl Shared {
         }
     }
 
-    /// What [`crate::playlog::done`] found. A future of a named type, as [`Shared::act`] would be one within itself.
+    /// What [`crate::hub::read_log`] found. A future of a named type, as [`Shared::act`] would be one within itself.
     fn answer(&self, job: Job, done: Done) -> std::pin::Pin<Box<dyn Future<Output = ()> + Send + '_>> {
         Box::pin(self.act(|hub, now| hub.spotify_done(job, done, now)))
     }

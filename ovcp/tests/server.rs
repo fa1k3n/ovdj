@@ -646,7 +646,7 @@ async fn the_play_log_is_on_the_disk_and_exported_over_the_wire() {
     let hub = || {
         let mut core = ovcp::script::standard();
         core.media.insert("goals/a".into(), ClipInfo { length: 100_000, title: Some("Engine".into()), ..Default::default() });
-        let (store, _) = ovcp::state::DiskStore::open(dir.path()).unwrap();
+        let (store, _) = ovcp::disk::DiskStore::open(dir.path()).unwrap();
         Hub::new(core).with_store(Box::new(store))
     };
     let (at, _) = start(hub(), ovcp::server::IDLE).await;
@@ -657,10 +657,10 @@ async fn the_play_log_is_on_the_disk_and_exported_over_the_wire() {
     assert_eq!(s.next().await, "201 PLAYLOG OK");
     let v: serde_json::Value = serde_json::from_str(&s.next().await).unwrap();
     assert_eq!((&v["ok"], &v["entries"]), (&true.into(), &2.into()));
-    let raw = std::fs::read_to_string(dir.path().join(ovcp::playlog::LOG_FILE)).unwrap();
+    let raw = std::fs::read_to_string(dir.path().join(ovcp::disk::LOG_FILE)).unwrap();
     assert!(raw.lines().count() == 2 && raw.contains("Engine"), "{raw}");
     // Changed on the disk: told, and by the next server too.
-    std::fs::write(dir.path().join(ovcp::playlog::LOG_FILE), raw.replace("Engine", "Motor")).unwrap();
+    std::fs::write(dir.path().join(ovcp::disk::LOG_FILE), raw.replace("Engine", "Motor")).unwrap();
     let (at, _) = start(hub(), ovcp::server::IDLE).await;
     let mut s = TcpScreen::new(at).await;
     s.send("PLAYLOG EXPORT AS JSON\r\n").await;

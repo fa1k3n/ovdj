@@ -189,7 +189,7 @@ async fn main() -> std::io::Result<()> {
         std::process::exit(2);
     }
     let data = config.data().unwrap_or_else(|| PathBuf::from("."));
-    let (store, loaded) = ovcp::state::DiskStore::open(&data).unwrap_or_else(|e| {
+    let (store, loaded) = ovcp::disk::DiskStore::open(&data).unwrap_or_else(|e| {
         eprintln!("--data {}: {e}", data.display());
         std::process::exit(2)
     });
@@ -206,7 +206,7 @@ async fn main() -> std::io::Result<()> {
     hub.epoch = std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).map(|d| d.as_secs()).unwrap_or(0);
     hub.scripts_folder = scripts_dir.as_ref().map(|d| d.display().to_string());
     // before the state, whose automation needs them
-    let scripts = scripts_dir.as_deref().map(ovcp::state::read_scripts).unwrap_or_default();
+    let scripts = scripts_dir.as_deref().map(ovcp::disk::read_scripts).unwrap_or_default();
     if !scripts.is_empty() {
         eprintln!("{} automation scripts from {}", scripts.len(), scripts_dir.as_deref().unwrap_or(std::path::Path::new("")).display());
         hub.scripts(&scripts, 0);
@@ -219,7 +219,7 @@ async fn main() -> std::io::Result<()> {
     hub.game.district = config.ovr.district;
     match loaded {
         ovdj_store::Loaded::Ok(st) => {
-            eprintln!("state from {}", data.join(ovcp::state::STATE_FILE).display());
+            eprintln!("state from {}", data.join(ovcp::disk::STATE_FILE).display());
             restored = hub.restore(st);
         }
         ovdj_store::Loaded::Recovered(st, why) => {
@@ -395,7 +395,7 @@ async fn main() -> std::io::Result<()> {
     if [&tcp, &wsl].iter().any(|l| l.local_addr().is_ok_and(|a| !a.ip().is_loopback())) {
         eprintln!(
             "screens on other computers must pair: they ask for the PIN shown below (paired screens are in {})",
-            data.join(ovcp::state::SCREENS_FILE).display()
+            data.join(ovcp::disk::SCREENS_FILE).display()
         );
     }
     if let Some(dir) = &web {
@@ -450,7 +450,7 @@ fn watch_scripts(shared: Shared, dir: PathBuf, mut known: Vec<(String, String)>)
         loop {
             every.tick().await;
             let d = dir.clone();
-            let Ok(now) = tokio::task::spawn_blocking(move || ovcp::state::read_scripts(&d)).await else { continue };
+            let Ok(now) = tokio::task::spawn_blocking(move || ovcp::disk::read_scripts(&d)).await else { continue };
             if now != known {
                 eprintln!("the automation scripts changed: {} in {}", now.len(), dir.display());
                 shared.act(|hub, at| hub.scripts(&now, at)).await;

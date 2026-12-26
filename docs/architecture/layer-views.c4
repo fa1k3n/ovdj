@@ -26,11 +26,4 @@ views {
     include engineCode.edges.spotify_edge, engineCode.edges.wave, engineCode.hub.hub
   }
 
-  view breakDisk {
-    title 'Two duties: the state and the play log decide, and write to the disk (#462)'
-    description 'The rules have no disk, but for these two. The play log answers for the hub that uses it, and the network edge reads it past the hub'
-    include engineCode.edges.server, engineCode.rules.playlog, engineCode.hub.hub, engineCode.outside
-    include engineCode.rules.state
-  }
-
 }
