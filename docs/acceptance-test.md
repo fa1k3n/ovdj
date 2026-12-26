@@ -805,7 +805,7 @@ Needs: the standard game.
    an arrow and Break music's icon, name and colour; no other shortcut has one.
 4. Press **Stop music**. Give the next goal song an end after 15 seconds (A15). Press **Home goal** and wait. → Near its end it
    goes over to the break music by itself: the goal song fades out over 4 seconds while the break music fades in.
-5. Start a goal song without an end over the break music, and press **Break music**. → That goes over too, as it is armed (A58).
+5. Start a goal song without an end over the break music, and press **Break music**. → That goes over too, as it is armed (A59).
 6. In **Set list**, look at the lane **Home goal**, in the covers and in the timeline. → After its last song is the chip **→ Break
    music**. Hold the mouse over it. → "To Break music, a crossfade". Zoom in until the last song is out of sight. → The chip stays at
    the right edge, and the song is not seen through it. Click it. → Its settings open. Choose **8 s**, then **Remove the
@@ -1182,9 +1182,9 @@ Needs: a few songs in the music folder. Best done with someone who plays the mus
 9. In **Setup › Look**, choose **Svenska**, and start from **Handboll** and **Basket**. → Every name is in Swedish.
 10. Start from **Hockey**. → Three periods of 20 min again.
 
-### A58. How the next song comes in, and the bar
+### A59. How the next song comes in, and the bar
 
-Covers: DC-160, DC-161, DC-162, RP-200, RP-201, RP-202
+Covers: DC-163, DC-164, DC-165, RP-200, RP-201, RP-202
 Needs: the standard game, songs on **Home goal** and **Break music**, and a sound effect. Nobody has heard this yet, so listen well.
 
 1. Look at **In-game** when nothing plays. → Under **Announce** are three symbols: a step, a cross and a pulse. The step is white: **Cut** is
@@ -2223,7 +2223,7 @@ Write **OK**, **Fail** or **Skipped**, and a few words.
 | A55 | A wrestling show | laptop | |
 | A56 | The background is the sport's | laptop | |
 | A57 | Handball and basketball | laptop | |
-| A58 | How the next song comes in, and the bar | laptop, good headphones or loudspeakers | |
+| A59 | How the next song comes in, and the bar | laptop, good headphones or loudspeakers | |
 | B1 | Plug it in, pull it out | laptop, deck [HW] | |
 | B2 | Play from the deck | laptop, deck [HW] | |
 | B3 | The Announce key | laptop, deck [HW] | |

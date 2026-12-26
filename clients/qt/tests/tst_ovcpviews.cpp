@@ -1156,7 +1156,7 @@ private slots:
         QVERIFY(!game->hasShortcut("1-20") && game->hasShortcut("1-60"));
         types->setShow("1-20", true);
         QVERIFY(game->hasShortcut("1-20"));
-        // DC-160: an XS in halves of a cell; one that plays a lane becomes an S
+        // DC-163: an XS in halves of a cell; one that plays a lane becomes an S
         types->edit();
         QCOMPARE(block(types->blocks(), "cut").value("size").toString(), "XS");
         QCOMPARE(block(types->blocks(), "cut").value("w").toDouble(), .5);

@@ -60,7 +60,7 @@ The Lowest Row Is Whole Whatever The Sheet Leaves
     Resize Window    1366    768
 
 The Bar Is Under The Open Sheet, Whose Newest Event Stays In Sight
-    [Tags]    DC-161
+    [Tags]    DC-164
     ${top}=    Get Property    ovcp-events    height
     Click    ovcp-pad-1-20
     Should Be Visible    now-bar

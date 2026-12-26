@@ -31,7 +31,7 @@ A Fader And A Mute For Each Bus
     OVCP Send    PLAY 1-50
     Should Be Visible    now-bar
     Sleep    1s
-    # DC-161: the bar moves no fader
+    # DC-164: the bar moves no fader
     Item Property Should Be    mixer-master-fader    height    ${high}
     Take Screenshot    mixer
     OVCP Send    STOP 1-50 MIX 0

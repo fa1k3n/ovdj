@@ -40,7 +40,7 @@ The Bar Is On
 
 *** Test Cases ***
 Cut Is Armed Until Another Is, And Nothing Is Heard Of It
-    [Tags]    DC-160
+    [Tags]    DC-163
     Only This Is Lit    cut
     Should Not Be Visible    now-bar
     ${w}=    Get Property    ovcp-cut-xs    width
@@ -58,7 +58,7 @@ Cut Is Armed Until Another Is, And Nothing Is Heard Of It
     Should Not Be Visible    now-bar
 
 The Next Press Goes Over As It Is Armed
-    [Tags]    DC-160    RP-200
+    [Tags]    DC-163    RP-200
     Click    ovcp-pad-1-20
     Text Should Be    ovcp-pad-state-1-20    PLAYING
     # the others say how they would come in, and the one that plays does not
@@ -77,7 +77,7 @@ The Next Press Goes Over As It Is Armed
     Should Not Be Visible    ovcp-pad-how-1-60
 
 The Bar Is On Every Page While Something Is Heard
-    [Tags]    DC-161
+    [Tags]    DC-164
     Text Should Be    now-bar-lane    Home goal
     Text Should Be    now-bar-state    PLAYING
     FOR    ${page}    IN    planning    tracks    mixer    sessions    automation    settings    in-game
@@ -100,7 +100,7 @@ The Bar Is On Every Page While Something Is Heard
     Go To    in-game
 
 The Shortcuts Do Not Move When It Comes
-    [Tags]    DC-161
+    [Tags]    DC-164
     The Box Gets    STOP 1-20 MIX 0
     Should Not Be Visible    now-bar    timeout=6s
     ${was}=    Get Property    ovcp-pads    height
@@ -116,7 +116,7 @@ The Shortcuts Do Not Move When It Comes
     Should Not Be Visible    now-bar
 
 A Button Of One's Own Arms Another Length
-    [Tags]    DC-160
+    [Tags]    DC-163
     Click    ingame-edit
     Take Screenshot    transition-edit
     Click    edit-add
@@ -140,7 +140,7 @@ A Button Of One's Own Arms Another Length
     Take Screenshot    transition-own
 
 They Can Be Moved And Removed As Any Shortcut
-    [Tags]    DC-160
+    [Tags]    DC-163
     Click    ingame-edit
     Right Click    edit-s1
     Click    edit-menu-remove
@@ -155,7 +155,7 @@ They Can Be Moved And Removed As Any Shortcut
     Item Property Should Be    ovcp-crossfade    lit    true
 
 In Light Too
-    [Tags]    DC-160    DC-161
+    [Tags]    DC-163    DC-164
     The Box Gets    LOADBG 1-60 goals/rock-the-rink
     Go To Setup    look
     Click    skin-light

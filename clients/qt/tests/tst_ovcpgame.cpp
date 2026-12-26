@@ -266,7 +266,7 @@ private slots:
         QCOMPARE(pad().value("st").toString(), "playing");
         QCOMPARE(pad().value("song").toString(), song);
         QCOMPARE(pad().value("label").toString(), "PLAYING");
-        // DC-161: the bar stays until it is silent
+        // DC-164: the bar stays until it is silent
         QVERIFY(!game->now().value("has").toBool() && game->now().value("heard").toBool());
         QCOMPARE(game->now().value("goesClip").toString(), song);
         game->tapPad("1-60");
@@ -354,7 +354,7 @@ private slots:
         QCOMPARE(s.value("ingame/duck").toInt(), 35);
     }
 
-    /// DC-160, DC-161: what is armed comes with the state and with its event; one press arms, and the shortcuts say how they go over.
+    /// DC-163, DC-164: what is armed comes with the state and with its event; one press arms, and the shortcuts say how they go over.
     void aTransitionIsArmed() {
         const auto button = [&](const QString &sid) {
             for (int i = 0; i < game->buttons()->count(); ++i)

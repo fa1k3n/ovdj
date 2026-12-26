@@ -6,7 +6,7 @@
 
 using namespace Shortcuts;
 
-// Requirements: DC-150, DC-151, DC-160, DC-162.
+// Requirements: DC-150, DC-151, DC-163, DC-165.
 class TestShortcuts : public QObject {
     Q_OBJECT
     static QStringList lanes(int n) {
@@ -81,7 +81,7 @@ private slots:
         // an S is on whole cells only
         QCOMPARE(get(moved(l, "1-30", {1, 5}), "1-30").at, QPoint(0, 4));
     }
-    /// DC-160: an XS is a quarter of a cell; an S that comes trades with all that are in its new place.
+    /// DC-163: an XS is a quarter of a cell; an S that comes trades with all that are in its new place.
     void anXsIsAQuarter() {
         const List l = standard(lanes(6));
         QCOMPARE(get(moved(l, "cut", {3, 5}), "cut").cells(), QRect(3, 5, 1, 1));
@@ -105,7 +105,7 @@ private slots:
         const auto big = sized(l, "cut", 'S');
         QVERIFY(big && valid(*big) && get(*big, "cut").at == QPoint(8, 4));
     }
-    /// DC-160: what a transition's shortcut arms is kept as it is, and what is none is left out.
+    /// DC-163: what a transition's shortcut arms is kept as it is, and what is none is left out.
     void whatArmsIsRead() {
         const List l = read(QJsonDocument::fromJson(R"([{"id":"a","size":"XS","at":[4.5,2],"actions":[{"do":"arm","with":"crossfade 6000"}]},
             {"id":"b","size":"XS","at":[5,2.5],"actions":[{"do":"arm","with":"beat 16"}]}, {"id":"c","at":[0,0],"actions":[{"do":"arm","with":"crossfade"}]},
@@ -117,7 +117,7 @@ private slots:
         QCOMPARE(get(l, "e").size, 'S'); // a lane is never a symbol alone
         QCOMPARE(read(write(l)), l);
     }
-    /// DC-162: a layout kept before the bar: the two stops that every one had are left out, Hand over arms the next in turn.
+    /// DC-165: a layout kept before the bar: the two stops that every one had are left out, Hand over arms the next in turn.
     void theStopsOfBeforeAreInTheBar() {
         const List l = read(QJsonDocument::fromJson(R"([{"id":"1-10","size":"M","at":[4,1],"actions":[{"do":"play","with":"1-10"}]},
             {"id":"handover","size":"S","at":[3,2],"actions":[{"do":"handover"}]}, {"id":"stop","size":"S","at":[4,2],"actions":[{"do":"stop"}]},
