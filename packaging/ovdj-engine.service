@@ -11,8 +11,11 @@ After=pipewire.service pipewire-pulse.service
 
 [Service]
 ExecStart=/usr/libexec/ovdj/ovdj-engine-start
+# after a crash it always comes back; with a mistake in default.toml (exit code 78) it would only fail again, for ever:
+# correct the file, and then systemctl --user restart ovdj-engine
 Restart=on-failure
 RestartSec=2
+RestartPreventExitStatus=78
 
 [Install]
 WantedBy=default.target

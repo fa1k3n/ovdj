@@ -1744,8 +1744,9 @@ Needs: E1. Do it at home first, on the laptop, and then on the Pi. A whole eveni
    `journalctl --user -u ovdj-engine-dev --since today | grep "had a gap"`. → No lines. Each line is a gap that the box noticed.
 4. If it crackles, try 512 and then 1024. Write down the computer and the smallest number without crackling and without such lines: it decides the usual
    setting later on ([#279](https://github.com/fa1k3n/ovdj/issues/279)).
-5. Write `buffer = 10`. Restart. → The box does not start, and its log says that the number must be 64 to 8192. Take the line away, or
-   keep the number that worked, and restart.
+5. Write `buffer = 10`. Restart. → The box does not start, and its log says that the number must be 64 to 8192. Wait ten seconds. → The same line is
+   the last one in the log: it does not try again and again. Take the line away, or keep the number that worked, and restart. → It works.
+6. Run `pkill -9 -x ovdj-engine`. → The box is back after about 2 s, with your shortcuts.
 
 ---
 

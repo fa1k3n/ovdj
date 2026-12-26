@@ -252,6 +252,9 @@ the server keeps it in its saved state.
 - The server reads `$XDG_CONFIG_HOME/ovdj/default.toml` (`~/.config/ovdj/default.toml`) at startup;
   `--config FILE` reads another file instead (which must be there). There is no OVCP command to load a setup:
   changing channels or outputs needs a restart.
+- A mistake in the file stops the server at start, with exit code 78 and what is wrong last in the log. The user service then does not
+  start it again (#451); after every other fault it does, 2 s later, for as long as it takes: a crash in a game, a taken port, an
+  output or a media folder that is not there yet.
 - **Nothing built in.** Without the file, or with a file that has no `[[channel]]`, the server starts with no
   channels and no lanes, opens no sound device, and says so in its log and in the state (`setup`, below).
 - `[[channel]]` tables make the channels: `id` (1 and up, each once), its sound outputs (`output = "name"`, or
