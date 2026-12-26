@@ -357,8 +357,11 @@ fn faults(l: &Layers, uses: &BTreeSet<(String, String)>, known: &[(&str, &str, &
     let is_known = |a: &str, b: &str| known.iter().any(|k| k.0 == short(a) && k.1 == short(b));
     let mut out = Vec::new();
     for (a, b) in uses.iter().filter(|(a, b)| against(l, a, b) && !is_known(a, b)) {
-        let what =
-            if b == OUTSIDE { "reaches the disk, the network, a thread or the time of day".into() } else { format!("uses {} ({})", short(b), layer_of(b)) };
+        let what = if b == OUTSIDE {
+            "reaches the disk, the network, a thread or the time of day".into()
+        } else {
+            format!("uses {} ({})", short(b), layer_of(b))
+        };
         out.push(format!("{} ({}) {what}: its layer may not", short(a), layer_of(a)));
     }
     let rest = uses.iter().filter(|(a, b)| !is_known(a, b) && !against(l, a, b)).cloned().collect();
