@@ -2044,6 +2044,17 @@ It has only been tried in a virtual PC: never on a Pi.
 5. Pull the power and plug it in again. → It plays again. Write down how long it took.
 6. Put the card in the computer. → **ovdj-label.txt** has the name and the password, and the `admin` password is gone from ovdj-kit.txt.
 
+### G10. Update the kit from a USB stick **[HW] [2 PC]**
+
+Covers: RP-195, RP-196, RP-198
+Needs: G9, and a signed update newer than what the kit runs. There is none until the release key is chosen (#490). It has only been tried in a virtual PC.
+
+1. Copy the update, a file that ends with `.ovdj-update`, to a USB stick.
+2. Play a song on the kit, and put the stick in. → Nothing is heard of it, and the song goes on.
+3. Stop the song. → Within some minutes the kit starts again by itself, and the screens come back. Shortcuts, songs and the Wi-Fi are as before.
+4. Leave the stick in, and pull the power and plug it in. → It starts as usual, and does not update again.
+5. Do steps 1 to 3 with a newer update still, and pull the power about a minute after the song is stopped. → It starts, with the old version or the new one.
+
 ---
 
 ## Part H. OV DJ Desktop and OV DJ Engine on Windows
@@ -2328,6 +2339,7 @@ Write **OK**, **Fail** or **Skipped**, and a few words.
 | G7 | A hand-over on the beat, on the Pi | Pi, laptop [HW] [2 PC] | |
 | G8 | Does the Pi keep up? | Pi [HW] | |
 | G9 | The kit from its card image | Pi, laptop, phone [HW] [2 PC] | |
+| G10 | Update the kit from a USB stick | Pi, laptop [HW] [2 PC] | |
 | H1 | Install | box, Windows PC [HW] [2 PC] | |
 | H2 | Use it with the box | box, Windows PC [HW] [2 PC] | |
 | H3 | The Stream Deck on Windows | box, Windows PC, deck [HW] [2 PC] | |

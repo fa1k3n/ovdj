@@ -13,7 +13,7 @@ COPY packaging/kit/image/files/ /
 RUN rm /usr/lib/greenboot/check/required.d/01_repository_dns_check.sh /usr/lib/greenboot/check/wanted.d/01_update_platforms_check.sh \
  && systemctl disable sshd.service fdo-client-linuxapp.service rpm-ostree-countme.timer fwupd-refresh.timer ModemManager.service \
  && systemctl mask bootc-fetch-apply-updates.timer rpm-ostreed-automatic.timer \
- && systemctl enable ovdj-kit-grow.service ovdj-kit-first-start.service \
+ && systemctl enable ovdj-kit-grow.service ovdj-kit-first-start.service ovdj-update-state.service \
  && echo "$VERSION" >/usr/share/ovdj/kit/version
 LABEL org.opencontainers.image.title="OV DJ kit" org.opencontainers.image.version="${VERSION}" containers.bootc=1
 RUN bootc container lint

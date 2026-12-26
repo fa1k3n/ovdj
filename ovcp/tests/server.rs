@@ -259,6 +259,55 @@ async fn a_server_that_is_no_kit_has_no_network_to_change() {
     assert_eq!(s.next().await, "501 NETWORK FAILED this server is not a portable kit, so its network is not changed here");
 }
 
+/// A kit says what its update is in a file, and installs it when a screen asks: the server asks the kit's socket.
+/// Requirements: RP-197.
+#[cfg(unix)]
+#[tokio::test]
+async fn a_kit_tells_of_its_update_and_installs_it_when_asked() {
+    use tokio::io::{AsyncBufReadExt, AsyncWriteExt};
+    let dir = std::env::temp_dir().join(format!("ovdj-kit-update-{}", std::process::id()));
+    std::fs::create_dir_all(&dir).unwrap();
+    let (at, told) = (dir.join("kit.sock"), dir.join("update.json"));
+    let _ = std::fs::remove_file(&at);
+    let kit = tokio::net::UnixListener::bind(&at).unwrap();
+    let (asked, mut asks) = tokio::sync::mpsc::unbounded_channel();
+    tokio::spawn(async move {
+        loop {
+            let (sock, _) = kit.accept().await.unwrap();
+            let (rd, mut wr) = sock.into_split();
+            let word = tokio::io::BufReader::new(rd).lines().next_line().await.unwrap().unwrap();
+            wr.write_all(b"ok\n").await.unwrap();
+            if word != "state" {
+                asked.send(word).unwrap();
+            }
+        }
+    });
+    std::fs::write(&told, r#"{"state":"ready","version":"1.1","from":"1.0","running":"1.0"}"#).unwrap();
+    let shared = Shared::new(Hub::new(ovcp::script::standard()), Arc::new(|_: &Audio| {}));
+    ovcp::kit::attach_with(&shared, at, told.clone()).await;
+    let tcp = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
+    let ws = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
+    let tcp_at = tcp.local_addr().unwrap();
+    tokio::spawn(serve(Net::new(shared), tcp, ws, None));
+    let mut s = TcpScreen::new(tcp_at).await;
+    let mut said = String::new();
+    for _ in 0..50 {
+        s.send("UPDATE\r\n").await;
+        said = s.next().await;
+        if said.starts_with("201") {
+            break;
+        }
+        tokio::time::sleep(std::time::Duration::from_millis(100)).await;
+    }
+    assert_eq!(said, "201 UPDATE OK");
+    let v: serde_json::Value = serde_json::from_str(&s.next().await).unwrap();
+    assert_eq!((&v["state"], &v["version"], &v["quiet"]), (&"ready".into(), &"1.1".into(), &true.into()));
+    s.send("UPDATE INSTALL\r\n").await;
+    assert_eq!(s.next().await, "202 UPDATE OK");
+    assert_eq!(asks.recv().await.unwrap(), "update-install");
+    let _ = std::fs::remove_dir_all(&dir);
+}
+
 /// Pairing over the network: 127.0.0.1 is the server's own machine, 127.0.0.2 another computer.
 /// Requirements: RP-29, RP-31.
 #[tokio::test]

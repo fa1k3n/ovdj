@@ -721,6 +721,8 @@ pub enum Command {
     Venue(VenueOp),
     /// `NETWORK …` (#147): a portable kit's Wi-Fi.
     Network(NetworkOp),
+    /// `UPDATE`: a kit's own update (#490); true is `UPDATE INSTALL`.
+    Update(bool),
     Cinf(String),
     /// `WAVEFORM clip [SEEK ms LENGTH ms]` (#94, #98): how loud the file is along its length, or along that part (from, to).
     Waveform(String, Option<(u64, u64)>),
@@ -857,7 +859,8 @@ impl Command {
                 | Command::Cinf(_)
                 | Command::Waveform(..)
                 | Command::Thumbnail(_)
-                | Command::Transition(None) => true,
+                | Command::Transition(None)
+                | Command::Update(false) => true,
                 Command::Mixer { level, .. } | Command::Master { level, .. } => level.is_none(),
                 Command::MuteChannel { on, .. } => on.is_none(),
                 Command::Pfl { on, .. } => on.is_none(),
@@ -1608,6 +1611,11 @@ fn command(name: &str, p: &[String]) -> Result<Command, Refusal> {
             (Some("JOIN"), [n, w]) => NetworkOp::Join(wifi_name(n)?, Some(wifi_password(w)?)),
             _ => return Err(Refusal::Bad),
         }),
+        "UPDATE" => Command::Update(match (p.first().map(|w| w.to_ascii_uppercase()).as_deref(), p.len()) {
+            (None, _) => false,
+            (Some("INSTALL"), 1) => true,
+            _ => return Err(Refusal::Bad),
+        }),
         "LOCK" | "BEGIN" | "COMMIT" | "DISCARD" | "KILL" => Command::NotBuilt,
         _ => return Err(Refusal::Unknown),
     })
@@ -2229,6 +2237,7 @@ mod tests {
             "NETWORK SCAN",
             "NETWORK OWN",
             "NETWORK JOIN Arena",
+            "UPDATE INSTALL",
             "VENUE USE NONE",
             "VENUE REMOVE Rink",
             "VENUE IMPORT {}",
