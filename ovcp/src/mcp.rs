@@ -34,8 +34,8 @@ use tokio::net::TcpListener;
 
 use crate::hub::{Hub, Id, Out};
 use crate::line::{self, Addr, Command, GameTypeOp, LaneOp, quote};
-use crate::words::{ICONS, color, streams};
 use crate::server::{Shared, host_ok, origin_ok};
+use crate::words::{ICONS, color, streams};
 
 /// The most songs one call adds, and the most one answer lists.
 const MOST: usize = 200;

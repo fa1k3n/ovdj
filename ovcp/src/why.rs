@@ -6,8 +6,8 @@
 use ovdj_names::{Message, msg};
 
 use crate::core::{Core, streams};
-use crate::words::MAX_MIX;
 use crate::line::{Addr, Command, GAIN_MAX, GAIN_MIN, LaneOp, MatchOp, OutputOp, PFL, SessionOp, StreamingOp, VenueOp, name_ok};
+use crate::words::MAX_MIX;
 
 /// The lanes a command names.
 fn lanes(cmd: &Command) -> Vec<Addr> {
