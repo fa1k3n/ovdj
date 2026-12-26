@@ -449,6 +449,8 @@ The Timeline Has The Bin Too
     Go To    planning
     Click    plan-view-timeline
     Text Should Be    tl-1-40-song-2-join    Crossfade 9 s
+    # the last song is there too: The whole lane fits what is there as it is pressed, and a song that comes later is out of sight
+    Text Should Be    tl-1-40-1    Organ Loop
     Should Not Be Visible    tl-bin
     # a transition of the tools is on no lane yet
     Drag And Hold    tl-tool-mix    tl-1-40-song-1

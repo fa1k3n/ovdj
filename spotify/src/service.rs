@@ -76,6 +76,11 @@ struct Pending {
 /// every 2 s; a slow computer needs a while to start the browser.
 #[cfg(feature = "browser")]
 const PAGE_AWAY: Duration = Duration::from_secs(30);
+/// How many times in a row the player's browser is started again (#450), and how long its page is there before that begins anew.
+#[cfg(feature = "browser")]
+const RESTARTS: u32 = 5;
+#[cfg(feature = "browser")]
+const RAN_WELL: Duration = Duration::from_secs(60);
 
 /// The web player's browser and tap, while they run.
 #[cfg(feature = "browser")]
@@ -131,6 +136,12 @@ pub struct Spotify {
     device: Mutex<Option<String>>,
     #[cfg(feature = "browser")]
     running: Mutex<Option<Running>>,
+    /// How many times in a row the browser was started again.
+    #[cfg(feature = "browser")]
+    restarts: std::sync::atomic::AtomicU32,
+    /// Starts the browser: [`Spotify::launch`], or a test's own.
+    #[cfg(feature = "browser")]
+    launcher: fn(&Spotify, &str) -> Result<Running, Message>,
 }
 
 /// See [`Spotify::prepare`].
@@ -187,6 +198,10 @@ impl Spotify {
             device: Mutex::new(None),
             #[cfg(feature = "browser")]
             running: Mutex::new(None),
+            #[cfg(feature = "browser")]
+            restarts: std::sync::atomic::AtomicU32::new(0),
+            #[cfg(feature = "browser")]
+            launcher: Spotify::launch,
         })
     }
 
@@ -649,6 +664,7 @@ impl Spotify {
         *self.who.lock().unwrap() = saved.user.clone();
         *self.web.lock().await = Some((saved, Some(token)));
         self.set("connecting", self.who(), Some(msg!("spotify.starting")), None);
+        self.restarts.store(0, Ordering::SeqCst);
         self.start_player();
     }
 
@@ -687,67 +703,73 @@ impl Spotify {
         if run.is_some() {
             return;
         }
-        let Some(base) = self.opts.page.clone() else {
+        let Some(base) = self.opts.page.as_deref() else {
             tracing::warn!("spotify: no address for the player page");
             return;
         };
-        let Some(bin) = browser::find() else {
-            self.set("error", self.who(), Some(msg!("spotify.needs_firefox", product = PRODUCT)), None);
-            return;
-        };
-        let tap = match tap::open(self.pcm.clone()) {
-            Ok(t) => t,
-            Err(e) => {
-                tracing::warn!("spotify: {e}");
-                self.set("error", self.who(), Some(msg!("spotify.no_sound", why = e.to_string())), None);
+        let r = match (self.launcher)(self, base) {
+            Ok(r) => r,
+            Err(why) => {
+                tracing::warn!("spotify: {why}");
+                drop(run);
+                self.set("error", self.who(), Some(why), None);
                 return;
             }
         };
-        let profile = self.dir.join("player-profile");
-        if let Err(e) = browser::prepare(&profile) {
-            tap.close();
-            self.set("error", self.who(), Some(msg!("spotify.no_profile", why = e.to_string())), None);
-            return;
-        }
-        let url = format!("{base}/spotify/player?key={}", self.page_key);
-        match browser::spawn(&bin, &profile, &url, self.opts.window, &tap.browser_env()) {
-            Ok(child) => {
-                tap.watch_pid(child.id());
-                tracing::info!(
-                    "spotify: started the player in {} (pid {}{})",
-                    bin.display(),
-                    child.id(),
-                    if self.opts.window { "" } else { ", no window" }
-                );
-                *run = Some(Running { child, tap });
-            }
-            Err(e) => {
-                tap.close();
-                self.set("error", self.who(), Some(msg!("spotify.no_start", program = bin.display().to_string(), why = e.to_string())), None);
-                return;
-            }
-        }
+        let pid = r.child.id();
+        *run = Some(r);
         drop(run);
         let me = self.clone();
-        self.rt.spawn(async move { me.watch_player().await });
+        self.rt.spawn(async move { me.watch_player(pid).await });
     }
 
-    /// Start the browser again when it stops while logged in, a few times at most, or when it runs on but its
-    /// page has been away for [`PAGE_AWAY`] (the tab can crash alone).
-    async fn watch_player(self: Arc<Self>) {
-        let mut restarts = 0;
+    /// The browser with the player page, and the tap it plays into.
+    fn launch(&self, base: &str) -> Result<Running, Message> {
+        let bin = browser::find().ok_or_else(|| msg!("spotify.needs_firefox", product = PRODUCT))?;
+        let tap = tap::open(self.pcm.clone()).map_err(|e| msg!("spotify.no_sound", why = e))?;
+        let profile = self.dir.join("player-profile");
+        let started = browser::prepare(&profile).map_err(|e| msg!("spotify.no_profile", why = e.to_string())).and_then(|_| {
+            let url = format!("{base}/spotify/player?key={}", self.page_key);
+            let run = browser::spawn(&bin, &profile, &url, self.opts.window, &tap.browser_env());
+            run.map_err(|e| msg!("spotify.no_start", program = bin.display().to_string(), why = e.to_string()))
+        });
+        match started {
+            Ok(child) => {
+                tap.watch_pid(child.id());
+                let window = if self.opts.window { "" } else { ", no window" };
+                tracing::info!("spotify: started the player in {} (pid {}{window})", bin.display(), child.id());
+                Ok(Running { child, tap })
+            }
+            Err(why) => {
+                tap.close();
+                Err(why)
+            }
+        }
+    }
+
+    /// Start the browser `pid` again when it stops while logged in, or when it runs on but its page has been away for
+    /// [`PAGE_AWAY`] (the tab can crash alone). At most [`RESTARTS`] times in a row: one that ran well for a while begins anew.
+    async fn watch_player(self: Arc<Self>, pid: u32) {
         let mut there = tokio::time::Instant::now();
+        // since when its page is there without a break
+        let mut since = None;
         loop {
             tokio::time::sleep(Duration::from_secs(3)).await;
             let exited = {
                 let mut run = self.running.lock().unwrap();
                 match run.as_mut() {
-                    None => return, // logged out or shut down
+                    None => return,                           // logged out or shut down
+                    Some(r) if r.child.id() != pid => return, // another one was started since
                     Some(r) => matches!(r.child.try_wait(), Ok(Some(_))),
                 }
             };
             if !self.pages.lock().unwrap().is_empty() {
                 there = tokio::time::Instant::now();
+                if since.get_or_insert(there).elapsed() >= RAN_WELL {
+                    self.restarts.store(0, Ordering::SeqCst);
+                }
+            } else {
+                since = None;
             }
             if !exited && there.elapsed() < PAGE_AWAY {
                 continue;
@@ -756,8 +778,8 @@ impl Spotify {
                 r.end();
             }
             *self.device.lock().unwrap() = None;
-            restarts += 1;
-            if restarts > 5 {
+            if self.restarts.fetch_add(1, Ordering::SeqCst) >= RESTARTS {
+                tracing::warn!("spotify: the player's browser keeps stopping; it is not started again");
                 self.set("error", self.who(), Some(msg!("spotify.keeps_stopping")), None);
                 return;
             }
@@ -966,6 +988,77 @@ mod tests {
         // the simulation needs no browser
         assert_eq!(Spotify::new(dir.clone(), opts(true), tx).status().state, "out");
         let _ = std::fs::remove_dir_all(dir);
+    }
+
+    /// A player whose browser is `program`, and that counts how often it is started.
+    #[cfg(all(feature = "browser", target_os = "linux"))]
+    fn with_browser(launcher: fn(&Spotify, &str) -> Result<Running, Message>) -> Arc<Spotify> {
+        let mut s = Spotify::new(
+            temp("spotify-restarts"),
+            Options { page: Some("http://127.0.0.1:1".into()), ..Options::new(false) },
+            mpsc::unbounded_channel().0,
+        );
+        Arc::get_mut(&mut s).unwrap().launcher = launcher;
+        s
+    }
+
+    #[cfg(all(feature = "browser", target_os = "linux"))]
+    fn run(program: &str, arg: &str) -> Result<Running, Message> {
+        struct NoTap;
+        impl tap::Tap for NoTap {
+            fn browser_env(&self) -> Vec<(String, String)> {
+                Vec::new()
+            }
+            fn watch_pid(&self, _: u32) {}
+            fn close(&self) {}
+        }
+        let child = std::process::Command::new(program).arg(arg).spawn().map_err(|e| Message::from(e.to_string()))?;
+        Ok(Running { child, tap: Box::new(NoTap) })
+    }
+
+    /// Requirements: SP-11.
+    #[cfg(all(feature = "browser", target_os = "linux"))]
+    #[tokio::test(start_paused = true)]
+    async fn a_browser_that_stops_at_once_is_started_five_times_more_and_then_it_says_so() {
+        static STARTS: AtomicU64 = AtomicU64::new(0);
+        let s = with_browser(|_, _| {
+            STARTS.fetch_add(1, Ordering::SeqCst);
+            run("true", "")
+        });
+        s.start_player();
+        tokio::time::sleep(Duration::from_secs(3600)).await;
+        assert_eq!(STARTS.load(Ordering::SeqCst), 1 + 5);
+        assert_eq!((s.status().state, s.status().text.and_then(|t| t.id())), ("error", Some("spotify.keeps_stopping")));
+    }
+
+    /// Requirements: SP-11.
+    #[cfg(all(feature = "browser", target_os = "linux"))]
+    #[tokio::test(start_paused = true)]
+    async fn a_player_that_ran_well_for_a_while_has_its_restarts_again() {
+        static STARTS: AtomicU64 = AtomicU64::new(0);
+        let s = with_browser(|_, _| {
+            STARTS.fetch_add(1, Ordering::SeqCst);
+            run("sleep", "600")
+        });
+        s.start_player();
+        // its page is there for some minutes, and then goes, again and again
+        for n in 1..=10 {
+            let (tx, _rx) = s.page_attach();
+            tokio::time::sleep(Duration::from_secs(300)).await;
+            s.page_gone(&tx);
+            tokio::time::sleep(PAGE_AWAY + Duration::from_secs(5)).await;
+            assert_eq!(STARTS.load(Ordering::SeqCst), 1 + n);
+        }
+        assert_eq!(s.status().state, "connecting");
+        // a page that goes at once is no player that runs well
+        for _ in 0..10 {
+            let (tx, _rx) = s.page_attach();
+            tokio::time::sleep(Duration::from_secs(5)).await;
+            s.page_gone(&tx);
+            tokio::time::sleep(PAGE_AWAY + Duration::from_secs(5)).await;
+        }
+        assert_eq!(s.status().state, "error");
+        s.shutdown();
     }
 
     #[tokio::test]

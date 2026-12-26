@@ -1,4 +1,6 @@
 {
+  "automation.answers_itself": "det startade sig självt om och om igen, så det stoppades",
+  "automation.answers_others": "det och {others} startade varandra om och om igen, så de stoppades",
   "automation.endless": "det tog aldrig slut, så det stoppades",
   "automation.failed": "{why}",
   "automation.full": "det går att ha högst {most} automationer",
@@ -107,5 +109,7 @@
   "state.channels_left_out": "Det sparade läget har spår på kanalerna {channels}, som inte finns i serverns inställning (default.toml): de spåren är inte med",
   "state.recovered": "Det sparade läget var skadat och är delvis återställt: {why}",
   "state.started_empty": "Det sparade läget kan inte läsas: {why}. Startade utan spår: ladda en sparad session.",
-  "venues.unreadable": "Arenornas låtar kan inte läsas: {why}: läs deras listor igen"
+  "venues.unreadable": "Arenornas låtar kan inte läsas: {why}: läs deras listor igen",
+  "game.clock_went_on": "Matchklockan gick vidare medan lådan var borta: jämför den med hallens",
+  "game.clock_stands": "Periodens tid gick ut medan lådan var borta: matchklockan står, ställ den om matchen fortsätter"
 }
