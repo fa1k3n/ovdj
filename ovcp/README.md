@@ -990,7 +990,10 @@ show it. Such an instance has `"handover":"1-60"`, the lane it counts for, in `A
 - **What it cannot reach:** files, programs, the network, other scripts. There is no `io`, `os`, `require`, `load`, `pcall`,
   `setmetatable` or text patterns.
 - **Limits:** 200 000 steps, 1 s and 4 MB for each call, 200 commands in 10 s. A script that goes over one, or fails, is off with
-  the reason in `error` and the log. The music goes on. It is tried again at `ON`, when its file changes, and at the next start.
+  the reason in `error` and the log. The music goes on. Nor may scripts answer each other for ever (#448): when 20 commands of a script
+  within a minute led to its next one, through what the engine told of them, it and those between are off, and each `error` names the
+  others. What a person does, the clock, OVR and a song that ends by itself begin anew, and `ovdj.after` alone is no answer: a script
+  that counts down goes on. It is tried again at `ON`, when its file changes, and at the next start.
 - An instance whose lane is gone is off until the lane is there again. `LANE MOVE` is followed.
 - **Files:** `*.lua` in `~/.config/ovdj/scripts` (`[paths] scripts`, or `--scripts DIR`). A changed file is read within 2 s and its
   instances start again. At most 200 files of 64 KB. They are changed only there, on the computer that runs the engine: no command

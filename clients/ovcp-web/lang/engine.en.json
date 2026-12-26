@@ -1,4 +1,6 @@
 {
+  "automation.answers_itself": "it started itself again and again, so it was stopped",
+  "automation.answers_others": "it and {others} started each other again and again, so they were stopped",
   "automation.endless": "it did not come to an end, so it was stopped",
   "automation.failed": "{why}",
   "automation.full": "there can be at most {most} automations",

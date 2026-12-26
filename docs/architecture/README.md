@@ -27,7 +27,7 @@ Amber in the pictures: the loop can feed itself, and nothing in the code stops i
 | 2 | [A key, and its light](img/loopSurfaces.png) | A light is no press |
 | 3 | [The web screen reads the lanes again](img/loopWebReads.png) | INFO changes nothing. It makes the others dearer: a read of the state for each event and phone |
 | 4 | [A song ends, and the next one starts](img/loopSongs.png) | On purpose. A lane whose songs all fail gives up after one round |
-| 5 | [**A script hears what a script did**](img/loopScripts.png) | **Only 200 commands in 10 s.** Slower ones go on for ever |
+| 5 | [A script hears what a script did](img/loopScripts.png) | Scripts that answer each other are off after 20 rounds in a minute, and one that sends 200 commands in 10 s |
 | 6 | [The game, its clock, the alerts and the operator](img/loopGame.png) | OVR is only read; a person closes the loop |
 | 7 | [**The music folder, its index and the measuring**](img/loopMedia.png) | **Nothing, when the data folder is inside the music folder** |
 | 8 | [Spotify's player stops, and is started again](img/loopSpotify.png) | Five times in a row, then Setup says so. A page that was there for a minute begins the count anew |

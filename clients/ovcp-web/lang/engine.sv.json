@@ -1,4 +1,6 @@
 {
+  "automation.answers_itself": "det startade sig självt om och om igen, så det stoppades",
+  "automation.answers_others": "det och {others} startade varandra om och om igen, så de stoppades",
   "automation.endless": "det tog aldrig slut, så det stoppades",
   "automation.failed": "{why}",
   "automation.full": "det går att ha högst {most} automationer",
