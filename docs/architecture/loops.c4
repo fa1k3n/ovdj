@@ -95,19 +95,15 @@ views {
 
   dynamic view loopMedia {
     title 'Loop 7: the music folder, its index and the measuring'
-    description 'Ends by itself, but not with the data folder inside the music folder: the index is written on every look, the watcher sees that write, and looks again, about three times a second'
+    description 'Ends by itself: the index is written only when something is new, and the watcher does not mind the data folder, also when that is inside the music folder'
     musicFolder -> ovdj.engine.media 'a file changed'
     ovdj.engine.media -> musicFolder 'looks through all of it'
-    ovdj.engine.media -> ovdj.data 'writes the index, changed or not'
+    ovdj.engine.media -> ovdj.data 'writes the index, when something is new'
     ovdj.engine.media -> ovdj.engine.hub 'songs that came, went, have another name'
     ovdj.engine.media -> ovdj.engine.measuring 'files to measure'
     ovdj.engine.measuring -> musicFolder 'reads the file'
     ovdj.engine.measuring -> ovdj.engine.media 'loudness, tempo, beats'
     ovdj.engine.media -> ovdj.data 'writes the index, after 20 files'
-    ovdj.data -> musicFolder 'a write there too, when it is inside'
-    style ovdj.data, musicFolder {
-      color amber
-    }
   }
 
   dynamic view loopSpotify {
@@ -164,7 +160,7 @@ views {
 
   dynamic view loopRestart {
     title 'Loop 12: the engine fails, and is started again'
-    description 'Can feed itself: with 2 s between, systemd never comes to its limit of 5 starts in 10 s. A mistake in default.toml or a taken port starts the engine for ever, on Linux; the tray program on Windows gives up after five'
+    description 'A mistake in default.toml ends it: the engine says so with exit code 78, and systemd does not start it again. Every other fault is tried again every 2 s for ever, on Linux, a taken port too, so that a crash in a game always ends well; the tray program on Windows gives up after five'
     ovdj.service -> ovdj.engine.start 'starts it'
     ovdj.engine.start -> ovdj.setup 'reads the setup'
     ovdj.engine.start -> ovdj.engine.state 'the state from last time'

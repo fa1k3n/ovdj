@@ -20,7 +20,7 @@ Rectangle {
             property string text: qsTr("Keep it by hand")
             width: 130; height: 30; radius: 6; color: "transparent"; border.color: OvcpLook.line
             Text { anchors.centerIn: parent; text: parent.text; color: OvcpLook.text; font.family: OvcpLook.font; font.pixelSize: 15 }
-            MouseArea { anchors.fill: parent; cursorShape: Qt.PointingHandCursor; onClicked: OvcpGame.scoreByHand() }
+            Hit { space: false; onClicked: OvcpGame.scoreByHand() }
         }
         Repeater {
             model: ["home", "away"]
@@ -39,7 +39,7 @@ Rectangle {
                         Text { anchors.centerIn: parent; color: OvcpLook.text; font.family: OvcpLook.font; font.weight: Font.Bold
                                font.pixelSize: parent.modelData ? 24 : 26
                                text: parent.modelData < 0 ? "−" : parent.modelData > 0 ? "+" : (OvcpGame.edit[parent.parent.modelData] ?? 0) }
-                        MouseArea { enabled: parent.modelData !== 0; anchors.fill: parent; cursorShape: Qt.PointingHandCursor
+                        Hit { space: false; enabled: parent.modelData !== 0
                                     onClicked: OvcpGame.editScore(parent.parent.modelData, parent.modelData) }
                     }
                 }
@@ -51,7 +51,7 @@ Rectangle {
             visible: text !== ""
             width: 110; height: 30; radius: 6; color: "transparent"; border.color: OvcpLook.line
             Text { anchors.centerIn: parent; text: parent.text; color: OvcpLook.text; font.family: OvcpLook.font; font.pixelSize: 15 }
-            MouseArea { anchors.fill: parent; cursorShape: Qt.PointingHandCursor; onClicked: OvcpViews.periodNext() }
+            Hit { space: false; onClicked: OvcpViews.periodNext() }
         }
         // without OVR nobody else says how the time goes: the alerts of the period go by this
         Rectangle {
@@ -61,7 +61,7 @@ Rectangle {
             visible: !OvcpGame.score.ovr
             width: 130; height: 30; radius: 6; color: "transparent"; border.color: on ? OvcpLook.home : OvcpLook.line
             Text { anchors.centerIn: parent; text: parent.text; color: OvcpLook.text; font.family: OvcpLook.font; font.pixelSize: 15 }
-            MouseArea { anchors.fill: parent; cursorShape: Qt.PointingHandCursor; onClicked: OvcpGame.runClock(!parent.on) }
+            Hit { space: false; onClicked: OvcpGame.runClock(!parent.on) }
         }
         Rectangle {
             anchors.right: parent.right; width: 70; height: 30; radius: 6; color: "transparent"; border.color: OvcpLook.line

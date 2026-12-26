@@ -33,6 +33,10 @@ private slots:
 Flickable {
     id: rows
     width: 300; height: 200; contentHeight: 800
+    property int menus: 0
+    function menuAt(p) { menus++ }
+    property bool movable: true
+    property int refusals: 0
     property int taps: 0
     property int lifts: 0
     property int drops: 0
@@ -45,6 +49,8 @@ Flickable {
         width: 300; height: 800; contentWidth: 900; flickableDirection: Flickable.HorizontalFlick
         Grip {
             id: grip
+            movable: rows.movable
+            onRefused: rows.refusals++
             width: 900; height: 800
             property real x0
             onBegan: x0 = strip.contentX
@@ -116,16 +122,35 @@ Flickable {
         QCOMPARE(count("taps"), 0);
         QCOMPARE(scrolled(), 0);
     }
+    void whatDoesNotMoveHasItsMenuTooAndSaysNoOnlyToAMove() {
+        root->setProperty("movable", false);
+        press({100, 100});
+        QTest::qWait(450);
+        QCOMPARE(count("refusals"), 0);
+        release({100, 100});
+        QCOMPARE(count("menus"), 1);
+        press({100, 100});
+        QTest::qWait(450);
+        swipe({100, 100}, {0, 60});
+        release({100, 160});
+        QCOMPARE(count("refusals"), 1);
+        QCOMPARE(count("menus"), 1);
+        QCOMPARE(count("lifts"), 0);
+    }
     void aTouchWithoutAMoveIsAClick() {
         press({100, 100});
         release({100, 100});
         QCOMPARE(count("taps"), 1);
         QCOMPARE(count("lifts"), 0);
-        // also a long one, that had it in the hand
+        QCOMPARE(count("menus"), 0);
+    }
+    void aHoldWithoutAMoveAsksForTheMenu() {
         press({100, 100});
         QTRY_COMPARE_WITH_TIMEOUT(count("lifts"), 1, 1000);
+        QCOMPARE(count("menus"), 0); // it may still be dragged
         release({100, 100});
-        QCOMPARE(count("taps"), 2);
+        QCOMPARE(count("menus"), 1);
+        QCOMPARE(count("taps"), 0);
         QCOMPARE(count("losses"), 1);
         QCOMPARE(count("drops"), 0);
     }

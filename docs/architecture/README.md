@@ -29,12 +29,12 @@ Amber in the pictures: the loop can feed itself, and nothing in the code stops i
 | 4 | [A song ends, and the next one starts](img/loopSongs.png) | On purpose. A lane whose songs all fail gives up after one round |
 | 5 | [A script hears what a script did](img/loopScripts.png) | Scripts that answer each other are off after 20 rounds in a minute, and one that sends 200 commands in 10 s |
 | 6 | [The game, its clock, the alerts and the operator](img/loopGame.png) | OVR is only read; a person closes the loop |
-| 7 | [**The music folder, its index and the measuring**](img/loopMedia.png) | **Nothing, when the data folder is inside the music folder** |
+| 7 | [The music folder, its index and the measuring](img/loopMedia.png) | The index is written only when something is new, and the watcher does not look at the data folder |
 | 8 | [Spotify's player stops, and is started again](img/loopSpotify.png) | Five times in a row, then Setup says so. A page that was there for a minute begins the count anew |
 | 9 | [An output is lost, and comes back](img/loopOutput.png) | 2 s between tries. A loose cable starts the songs again each time |
 | 10 | [**The announcer's voice, and the arena in the microphone**](img/loopVoice.png) | **The gate and the lowered music, no more** |
 | 11 | [A connection is lost, and made again](img/loopReconnect.png) | Longer between tries, up to 5 s; a REQ is done once |
-| 12 | [**The engine fails, and is started again**](img/loopRestart.png) | **Nothing on Linux.** On Windows five short runs |
+| 12 | [**The engine fails, and is started again**](img/loopRestart.png) | A mistake in `default.toml` is not tried again on Linux. **Other faults that stay, such as a taken port, are,** so that a crash in a game always ends well. On Windows five short runs |
 | 13 | [A lane is moved, and moved back](img/loopUndo.png) | The Set list knows its own moves |
 | 14 | [The parts of the engine that use each other](img/loopModules.png) | In the code, not in time: the hub and the play log. File by file: [the layers](#the-layers) |
 
@@ -58,9 +58,7 @@ The breaks there are today are in its list `KNOWN`, each with its issue; one tha
 | | What goes round or crosses | Breaks | Issue |
 |---|---|---|---|
 | 1 | [The network edge and the OVR reader, and every edge through it](img/breakHandle.png) | 4 | #461 |
-| 2 | [The settings, the connection and the game types, upward](img/breakBottom.png) | 5 | #464 |
-| 3 | [The list of controllers and its drivers](img/breakDevices.png) | 6 | #465 |
-| 4 | Stop music, Stop now, Announce and Hand over, worked out in both clients | not seen by the test | #466 |
+| 2 | Stop music, Stop now, Announce and Hand over, worked out in both clients | not seen by the test | #466 |
 
 What the test does not see: a method called on a value that another module handed over, signals joined in `main.cpp`, and a
 rule written twice in two languages.

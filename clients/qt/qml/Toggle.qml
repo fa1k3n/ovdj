@@ -6,9 +6,10 @@ Item {
     property alias text: lab.text
     signal toggled()
     implicitWidth: row.implicitWidth
-    implicitHeight: row.implicitHeight
+    implicitHeight: 28
     Row {
         id: row
+        anchors.verticalCenter: parent.verticalCenter
         spacing: 8
         Rectangle {
             width: 34; height: 18; radius: 9
@@ -18,5 +19,6 @@ Item {
         }
         Txt { id: lab; u: true; px: 12; color: Rink.ink; anchors.verticalCenter: parent.verticalCenter }
     }
-    MouseArea { anchors.fill: parent; cursorShape: Qt.PointingHandCursor; onClicked: tg.toggled() }
+    // 44 px high for a finger
+    Hit { anchors.margins: 0; anchors.topMargin: -8; anchors.bottomMargin: -8; onClicked: tg.toggled() }
 }

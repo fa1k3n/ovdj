@@ -179,7 +179,12 @@ fn the_clock_by_hand_goes_on_over_a_restart() {
         }
         hub
     };
-    for (away, clock, running, says) in [(7_000, "10:12", true, "game.clock_went_on"), (3_600_000, "20:00", false, "game.clock_stands")] {
+    // the last: the computer's own time is earlier than before, as without a battery clock
+    for (away, clock, running, says) in [
+        (7_000, "10:12", true, "game.clock_went_on"),
+        (3_600_000, "20:00", false, "game.clock_stands"),
+        (-900_000, "10:05", true, "game.clock_went_on"),
+    ] {
         let d = data();
         let mut hub = start_at(&d, 1_000_000);
         let id = hub.connect();
@@ -192,7 +197,7 @@ fn the_clock_by_hand_goes_on_over_a_restart() {
         assert_eq!((&st["match"]["clock"], &st["session"]["modified"]), (&json!("10:05"), &json!(false)));
         hub.flush();
         drop(hub);
-        let mut hub = start_at(&d, 1_000_000 + 7_000 + away);
+        let mut hub = start_at(&d, (1_007_000_i64 + away) as u64);
         let id = hub.connect();
         let st = state(&mut hub, id, 0);
         assert_eq!((st["match"]["clock"].as_str(), st["match"]["running"].as_bool()), (Some(clock), Some(running)), "{st}");
@@ -200,7 +205,14 @@ fn the_clock_by_hand_goes_on_over_a_restart() {
         assert_eq!(st["session"]["modified"], false, "{st}");
         hub.tick(3_000);
         let then = state(&mut hub, id, 3_000)["match"]["clock"].clone();
-        assert_eq!(then, if running { "10:15" } else { "20:00" });
+        assert_eq!(
+            then,
+            match away {
+                7_000 => "10:15",
+                3_600_000 => "20:00",
+                _ => "10:08",
+            }
+        );
         // one that stands is as it was, without a word
         hub.line(id, "MATCH SET RUN OFF", 3_000);
         hub.flush();
