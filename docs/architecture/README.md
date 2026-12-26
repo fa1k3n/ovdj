@@ -53,7 +53,7 @@ A file may use its own layer and those below it that its layer names, and nothin
 
 `ovcp/tests/architecture.rs` reads the uses from the code (`use` and paths in Rust, `#include` in C++, the names that
 `main.cpp` gives to QML) and fails on a new use against the layers, on a new cycle, and on a source file without a place.
-The breaks there are today are in its list `KNOWN`, each with its issue; one that is fixed has to leave the list.
+Its list `KNOWN` of breaks that wait for their issue is empty. What the test cannot see, and is still to do:
 
 | | What goes round or crosses | Breaks | Issue |
 |---|---|---|---|
