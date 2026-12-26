@@ -989,7 +989,8 @@ step 7 the headphones of A30.
    with no crackle, and is as loud as before at the top. It cannot be made louder than that.
 4. Press **Mute** under Music, and play **Crowd SFX**. → The music is silent and its song plays on. The effect is heard. **Mixer** in the
    menu has a red dot, on every page. Press **Muted**. → The music is back, as loud as before.
-5. Drag **Master** down to 0 %. → Everything is silent. Restart the box with Master at 50 %. → It still stands at 50 %. Drag it up.
+5. Drag **Master** down to 0 %. → Everything is silent. Restart the box with Master at 50 %. → It still stands at 50 %, and with
+   nothing playing every meter is down. Drag it up.
 6. Press **Open in its own window**. → The mixer is in a window of its own, to put on the other screen, and the page says so. The
    faders work there while the main window is on another page. Esc, Space and F1–F8 do there what they do in the main window. Close
    the window. → The mixer is a page again.
