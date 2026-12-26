@@ -67,9 +67,9 @@ model {
       }
 
       controllers = component 'DJ controller and jog wheel' {
-        description 'MIDI and the ShuttlePRO: each control does what it was taught; the lights show what the engine says'
+        description 'The list of controllers that are used, also the decks, each by its serial number. MIDI and the ShuttlePRO: each control does what it was taught; the lights show what the engine says'
         metadata {
-          paths ['clients/qt/src/controller', 'clients/qt/src/mididevice', 'clients/qt/src/shuttle', 'clients/qt/src/announcer']
+          paths ['clients/qt/src/control', 'clients/qt/src/devices', 'clients/qt/src/mididevice', 'clients/qt/src/shuttle', 'clients/qt/src/announcer']
         }
       }
 

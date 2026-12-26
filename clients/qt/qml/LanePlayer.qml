@@ -137,7 +137,7 @@ QtObject {
         line = { addr: opened, place: s.place, sec: to }
         if (live) wound = { addr: opened, place: s.place, clip: s.clip, sec: to, lands: !rolls }
         moved()
-        if (!stays) Shuttle.hear(s.clip, to, opened)
+        if (!stays) Controls.hear(s.clip, to, opened)
     }
     // the wheel rests, or the ring was let go (`rolls`)
     function unwind(rolls) {

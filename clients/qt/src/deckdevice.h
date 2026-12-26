@@ -4,6 +4,8 @@
 // and plugged back it is found again. It shows the key pictures it is given (JPEG, as the XL takes them) and says
 // when keys go down and up. Behind DeckDevice, so the tests and the automation port use a fake one.
 
+#include "devices.h"
+
 #include <QByteArray>
 #include <QImage>
 #include <QList>
@@ -16,6 +18,8 @@ class DeckDevice : public QObject {
     Q_OBJECT
 public:
     using QObject::QObject;
+    /// The deck with this serial number (Plugged::serial), found when it is plugged in; one in memory with OVDJ_DECK_DEVICE=fake.
+    static DeckDevice *make(const QString &serial);
     virtual bool connected() const = 0;
     /// The model plugged in (Deck::models), "" while none is.
     virtual QString model() const = 0;
@@ -36,7 +40,9 @@ signals:
 class HidDeck : public DeckDevice {
     Q_OBJECT
 public:
-    explicit HidDeck(QObject *parent = nullptr);
+    explicit HidDeck(const QString &serial, QObject *parent = nullptr);
+    /// The decks plugged in now. On any thread.
+    static QList<Plugged> found(QString &problem);
     ~HidDeck() override;
     bool connected() const override { return m_connected; }
     QString model() const override;
@@ -53,6 +59,7 @@ public:
 private:
     void run();
 
+    const QString m_serial;
     QThread *m_thread = nullptr;
     std::atomic<bool> m_stop{false};
     std::atomic<bool> m_connected{false};
@@ -66,14 +73,16 @@ private:
     QString m_problem;
 };
 
-/// A deck in memory: always plugged in, keeps the pictures, and presses keys when told (tests, --automation).
+/// A deck in memory: plugged in until told otherwise, keeps the pictures, and presses keys when told (tests, --automation).
 class FakeDeck : public DeckDevice {
     Q_OBJECT
 public:
     explicit FakeDeck(QObject *parent = nullptr);
     bool connected() const override { return m_connected; }
     QString model() const override { return m_connected ? m_model : QString(); }
-    /// Another model plugged in (OVDJ_DECK_MODEL for --automation; the XL by default).
+    /// It is the one with this serial on the FakeBus, from now on: there and gone, and the model, as that one.
+    void follow(const QString &serial);
+    /// Another model plugged in; the XL from the start.
     void setModel(const QString &id);
     void setImage(int key, const QImage &image) override;
     void setBrightness(int percent) override { brightness = percent; }

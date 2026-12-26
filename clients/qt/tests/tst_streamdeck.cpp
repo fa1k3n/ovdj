@@ -6,6 +6,7 @@
 #include "ovcpclient.h"
 #include "ovcpgame.h"
 #include "pulse.h"
+#include "control.h"
 #include "settings.h"
 #include "streamdeck.h"
 #include "util.h"
@@ -135,7 +136,7 @@ class TestStreamDeck : public QObject {
     FakeServer *fake = nullptr;
     OvcpClient *client = nullptr;
     OvcpGame *game = nullptr;
-    Settings *settings = nullptr;
+    Control *settings = nullptr;
     StreamDeck *deck = nullptr;
     QPointer<FakeDeck> dev;
 
@@ -155,8 +156,8 @@ private slots:
         client->setName("desktop-test");
         client->setAddress(fake->address());
         game = new OvcpGame(client);
-        settings = new Settings;
-        settings->setDeckGreet(false); // but in its own tests
+        settings = new Control;
+        settings->setGreet(false); // but in its own tests
         deck = new StreamDeck(client, game, settings);
         deck->setFactory([this] { return dev = new FakeDeck; });
         client->start();
@@ -189,7 +190,8 @@ private slots:
         for (int ms = 80000; ms < 198000; ms += 500)
             fake->beats << ms;
         Util util;
-        Pulse pulse(client, game, settings, &util);
+        Settings app;
+        Pulse pulse(client, game, &app, &util);
         deck->setPulse(&pulse);
         deck->setEnabled(true);
         // nothing in a system that is set to move less, and nothing is asked for
@@ -202,7 +204,7 @@ private slots:
         QVERIFY(QTest::qWaitFor([&] { return face(0).beat >= 3; }, 1500));
         QVERIFY(QTest::qWaitFor([&] { return face(0).beat == 0; }, 1500));
         QCOMPARE(face(1).beat, 0);
-        settings->setBeat(false);
+        app.setBeat(false);
         QVERIFY(!pulse.moving() && pulse.at("1-60") == 0);
         // the away goal starts: one burst, also with the beat off, and it ends
         const auto play = [&](const char *lane, const char *clip) {
@@ -226,7 +228,7 @@ private slots:
         QCOMPARE(deck->meterRows().size(), 4);
         QVERIFY(!free(1) && !free(2) && free(3) && free(4));
         QVERIFY(!fake->commands().contains("SUBSCRIBE SPECTRUM"));
-        settings->setDeckMeter(4);
+        settings->setMeter(4);
         QVERIFY(gotCommand("SUBSCRIBE SPECTRUM"));
         QCOMPARE(face(24).fill, 0);
         fake->push("SPECTRUM", R"({"channel":1,"bands":[],"lufs":-14.0,"peak":-9.0})");
@@ -242,21 +244,21 @@ private slots:
         QTRY_COMPARE(face(24).fill, 0);
         QVERIFY(face(31).fill == 0);
         // a row in use: its keys stay
-        settings->setDeckMeter(1);
+        settings->setMeter(1);
         QCOMPARE(face(0).label, QString("Home goal"));
         QVERIFY(!face(0).meter() && !face(24).meter());
     }
 
     /// SD-32 (#398): a deck that is connected is greeted, and then every key shows its shortcut.
     void greetsTheDeck() {
-        settings->setDeckGreet(true);
+        settings->setGreet(true);
         deck->setEnabled(true);
         QVERIFY(deck->greeting());
         QCOMPARE(face(0).label, QString("Home goal")); // known already, and not on the key yet
-        QVERIFY(dev->images[0] != Deck::image(face(0), settings->deckSkin()));
+        QVERIFY(dev->images[0] != Deck::image(face(0), settings->skin()));
         QVERIFY(QTest::qWaitFor([&] { return !deck->greeting(); }, 5000));
         for (int k = 0; k < Deck::Keys; ++k)
-            QCOMPARE(dev->images[k], Deck::image(face(k), settings->deckSkin()));
+            QCOMPARE(dev->images[k], Deck::image(face(k), settings->skin()));
         QCOMPARE(deck->greeted(), 1);
         // the server goes and comes back: no greeting
         fake->drop();
@@ -267,14 +269,14 @@ private slots:
 
     /// SD-32: a press ends it at once and does what the key does.
     void aPressEndsTheGreeting() {
-        settings->setDeckGreet(true);
+        settings->setGreet(true);
         deck->setEnabled(true);
         QTest::qWait(200);
         QVERIFY(deck->greeting());
         dev->press(1, true);
         QVERIFY(!deck->greeting());
         for (int k = 0; k < Deck::Keys; ++k)
-            QCOMPARE(dev->images[k], Deck::image(face(k), settings->deckSkin()));
+            QCOMPARE(dev->images[k], Deck::image(face(k), settings->skin()));
         QVERIFY(gotCommand("PLAY 1-50"));
         dev->press(1, false);
         QTest::qWait(100);
@@ -283,18 +285,18 @@ private slots:
 
     /// SD-32: not after a loose cable, but after a real absence, on every size; not on a Pedal, nor with the setting off.
     void whoIsGreeted() {
-        settings->setDeckGreet(true);
+        settings->setGreet(true);
         deck->setEnabled(true);
         dev->press(31, true);
         dev->press(31, false);
-        auto shown = [&] { return dev->images[0] == Deck::image(face(0), settings->deckSkin()); };
+        auto shown = [&] { return dev->images[0] == Deck::image(face(0), settings->skin()); };
         dev->plug(false);
         QTest::qWait(150);
         dev->plug(true);
         QVERIFY(!deck->greeting());
         QTRY_VERIFY(shown());
         deck->setAway(300);
-        const QImage dark = Deck::image(Deck::Face{}, settings->deckSkin());
+        const QImage dark = Deck::image(Deck::Face{}, settings->skin());
         for (const char *m : {"mk2", "mini", "neo", "xl"}) {
             dev->plug(false);
             QTRY_COMPARE(dev->images[0], dark); // not the old keys for a moment when it is back
@@ -316,13 +318,13 @@ private slots:
         QTest::qWait(500);
         dev->setModel("xl");
         QTRY_COMPARE(dev->images[0], dark);
-        settings->setDeckGreet(false);
+        settings->setGreet(false);
         QTRY_VERIFY(dev->images[0] != dark); // no greeting to wait for
         dev->plug(true);
         QVERIFY(!deck->greeting());
         QTRY_VERIFY(shown());
         // unplugged, and switched off, in the middle of it
-        settings->setDeckGreet(true);
+        settings->setGreet(true);
         deck->setEnabled(false);
         deck->setEnabled(true);
         QVERIFY(deck->greeting());
@@ -379,7 +381,7 @@ private slots:
 
     /// SD-12: off by default, and then the deck is never opened.
     void offByDefault() {
-        QVERIFY(!settings->deck());
+        QVERIFY(!settings->on());
         QVERIFY(!deck->enabled());
         QVERIFY(!dev);
         QVERIFY(deck->faces().isEmpty());
@@ -387,7 +389,7 @@ private slots:
 
     /// SD-02, SD-11, SD-14: on, the deck shows the keys of the In-game view, every key, at the set brightness.
     void onShowsTheKeys() {
-        settings->setDeckBrightness(50);
+        settings->setBrightness(50);
         deck->setEnabled(true);
         QVERIFY(dev);
         QVERIFY(deck->enabled() && deck->deckConnected() && deck->ovcpConnected());
@@ -411,7 +413,7 @@ private slots:
         for (int k = 0; k < after.size(); ++k)
             changed += after[k] != before[k];
         QCOMPARE(dev->sent, sent + changed);
-        settings->setDeckBrightness(100);
+        settings->setBrightness(100);
         QCOMPARE(dev->brightness, 100);
     }
 
@@ -487,7 +489,7 @@ private slots:
     /// SD-20: Announce lowers the music while its key is down and brings it back when let go, also for
     /// a tap quicker than the server's event, and whatever the setting says by then.
     void announceWhileHeld() {
-        QCOMPARE(settings->deckAnnounce(), QString("hold")); // the default
+        QCOMPARE(settings->announce(), QString("hold")); // the default
         deck->setEnabled(true);
         QCOMPARE(face(Deck::Announce).sub, QString("Hold · to 20%"));
         dev->press(Deck::Announce, true);
@@ -502,17 +504,17 @@ private slots:
         QVERIFY(gotCommand("MIXER 2 DUCK 1.0 800"));
         fake->lines.clear();
         dev->press(Deck::Announce, true);
-        settings->setDeckAnnounce("toggle");
+        settings->setAnnounce("toggle");
         dev->press(Deck::Announce, false);
         QVERIFY(gotCommand("MIXER 1 DUCK 1.0 800"));
-        QCOMPARE(Settings().deckAnnounce(), QString("toggle"));
-        settings->setDeckAnnounce("sometimes");
-        QCOMPARE(settings->deckAnnounce(), QString("toggle"));
+        QCOMPARE(Control(settings->json()).announce(), QString("toggle"));
+        settings->setAnnounce("sometimes");
+        QCOMPARE(settings->announce(), QString("toggle"));
     }
 
     /// SD-20: a deck unplugged or switched off with Announce held brings the music back.
     void announceHeldWhenTheDeckGoes() {
-        settings->setDeckAnnounce("hold");
+        settings->setAnnounce("hold");
         deck->setEnabled(true);
         dev->press(Deck::Announce, true);
         QVERIFY(gotCommand("MIXER 1 DUCK 0.20 300"));
@@ -533,7 +535,7 @@ private slots:
             bool ready() const override { return true; }
             void hold(bool down) override { held << down; }
         } mic;
-        settings->setDeckAnnounce("toggle");
+        settings->setAnnounce("toggle");
         game->setTalker(&mic);
         deck->setEnabled(true);
         dev->press(Deck::Announce, true);
@@ -548,7 +550,7 @@ private slots:
 
     /// SD-20: at quit the last command leaves before the connection closes.
     void announceHeldAtQuit() {
-        settings->setDeckAnnounce("hold");
+        settings->setAnnounce("hold");
         deck->setEnabled(true);
         dev->press(Deck::Announce, true);
         QVERIFY(gotCommand("MIXER 1 DUCK 0.20 300"));
@@ -608,7 +610,7 @@ private slots:
 
     /// SD-20: let go while the server is away, or unanswered when it went, the music comes back once it is there again.
     void announceLetGoWithoutTheServer() {
-        settings->setDeckAnnounce("hold");
+        settings->setAnnounce("hold");
         deck->setEnabled(true);
         dev->press(Deck::Announce, true);
         QVERIFY(gotCommand("MIXER 1 DUCK 0.20 300"));
@@ -639,7 +641,7 @@ private slots:
         deck->setKey(0, "commands");
         deck->setCommands(0, "Horn", "horn", "PLAY 2-20 sfx/goal-horn\nLOADBG 1-50 no/such\nPLAY 1-50");
         QCOMPARE(face(0).label, QString("Horn"));
-        QCOMPARE(Settings().deckKeys().value("0,0").toObject().value("icon").toString(), QString("horn"));
+        QCOMPARE(Control(settings->json()).keys().value("0,0").toObject().value("icon").toString(), QString("horn"));
         fake->refuse = "LOADBG";
         fake->lines.clear();
         dev->press(0, true);
@@ -707,7 +709,7 @@ private slots:
         deck->setEnabled(true);
         const QImage before = dev->images[0];
         const int sent = dev->sent;
-        settings->setDeckSkin("solarized-light");
+        settings->setSkin("solarized-light");
         QCOMPARE(dev->sent, sent + Deck::Keys);
         QVERIFY(dev->images[0] != before);
         QCOMPARE(dev->images[0], Deck::image(face(0), "solarized-light"));
@@ -719,12 +721,12 @@ private slots:
         bool closed = false;
         deck->setFactory([&] { return dev = new KeptDeck(&last, &closed); });
         deck->setEnabled(true);
-        QCOMPARE(dev->images[0], Deck::image(face(0), settings->deckSkin()));
+        QCOMPARE(dev->images[0], Deck::image(face(0), settings->skin()));
         deck->setEnabled(false);
         QVERIFY(!dev);
         QVERIFY(closed);
         QVERIFY(!deck->enabled());
-        const QImage blank = Deck::image(Deck::Face{}, settings->deckSkin());
+        const QImage blank = Deck::image(Deck::Face{}, settings->skin());
         QCOMPARE(last.size(), Deck::Keys);
         for (const QImage &img : last)
             QCOMPARE(img, blank);
@@ -786,7 +788,7 @@ private slots:
         QCOMPARE(deck->grid().size(), 6);
         deck->resetLayout();
         QCOMPARE(deck->grid(), Deck::standard(3, 2));
-        QVERIFY(Settings().deckKeys().isEmpty());
+        QVERIFY(Control(settings->json()).keys().isEmpty());
         dev->setModel("xl");
         QTRY_COMPARE(deck->faces().size(), 32);
         // what the game does is no change of the grid: the editor's keys are not made again under a drag
@@ -798,10 +800,9 @@ private slots:
 
     /// SD-24: the layout set for a size before there was one grid is taken over, without the keys that are gone.
     void aLayoutFromBeforeIsKept() {
-        QSettings(QSettings::IniFormat, QSettings::UserScope, "ovdj-desktop", "desktop").setValue("deck-layout-mini", "announce,pad,score,,stop-now,new-game");
         delete std::exchange(deck, nullptr);
         delete std::exchange(settings, nullptr);
-        settings = new Settings;
+        settings = new Control({{"layouts-before", QJsonObject{{"mini", "announce,pad,score,,stop-now,new-game"}}}});
         deck = new StreamDeck(client, game, settings);
         deck->setFactory([this] { return dev = new FakeDeck; });
         deck->setEnabled(true);
@@ -812,24 +813,6 @@ private slots:
         QCOMPARE(deck->grid(), (Deck::Bindings{"announce", "pad", "pause", "", "stop-now", ""}));
         deck->resetLayout();
         QCOMPARE(deck->grid(), Deck::standard(3, 2));
-    }
-
-    /// SD-07: the look the old helper kept in ~/.ovdj-desktop/deck.json is taken over once.
-    void oldSettingsAreTakenOver() {
-        QDir().mkpath(dir.filePath("ovdj-desktop"));
-        QFile f(dir.filePath("ovdj-desktop/deck.json"));
-        QVERIFY(f.open(QIODevice::WriteOnly));
-        f.write(R"({"skin":"solarized-dark","brightness":40,"announce":20})");
-        f.close();
-        {
-            Settings s;
-            QCOMPARE(s.deckSkin(), QString("solarized-dark"));
-            QCOMPARE(s.deckBrightness(), 40);
-            s.setDeckSkin("solarized-light");
-        }
-        Settings s;
-        QCOMPARE(s.deckSkin(), QString("solarized-light"));
-        QFile::remove(dir.filePath("ovdj-desktop/deck.json"));
     }
 
     /// DC-91: on Windows Elgato's own app has the deck first, and Setup says what to do.

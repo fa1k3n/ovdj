@@ -4,6 +4,8 @@
 #include "streamdeck.h"
 #include "controller.h"
 #include "shuttle.h"
+#include "controls.h"
+#include "deckkeys.h"
 #include "util.h"
 
 #include "ovcpclient.h"
@@ -183,22 +185,36 @@ QJsonObject Automation::handle(const QJsonObject &req) {
     }
     if (op == "settings")
         return {{"ok", true}, {"skin", m_settings->skin()}, {"language", m_settings->language()}, {"covers", m_settings->covers()}, {"fullScreen", m_settings->fullScreen()}, {"tourSeen", m_settings->tourSeen()}, {"ovcp", m_settings->ovcpAddress()},
-                {"deck", m_settings->deck()}, {"deckSkin", m_settings->deckSkin()},
-                {"deckBrightness", m_settings->deckBrightness()}, {"deckAnnounce", m_settings->deckAnnounce()}, {"deckGreet", m_settings->deckGreet()}, {"deckMeter", m_settings->deckMeter()}, {"beat", m_settings->beat()}, {"micOn", m_settings->micOn()}};
+                {"beat", m_settings->beat()}, {"micOn", m_settings->micOn()}};
+    if (op == "controllers") {
+        if (!controls)
+            return fail("no controllers");
+        if (const QJsonObject p = req.value("plug").toObject(); !p.isEmpty()) {
+            if (!FakeBus::fakes(p["kind"].toString()))
+                return fail("not in memory");
+            FakeBus::bus().plug({p["kind"].toString(), p["serial"].toString(), p["name"].toString(), p["model"].toString()});
+        }
+        if (const QJsonObject p = req.value("pull").toObject(); !p.isEmpty())
+            FakeBus::bus().pull(p["kind"].toString(), p["serial"].toString());
+        return {{"ok", true}, {"kept", m_settings->controllers()}, {"list", QJsonArray::fromVariantList(controls->list())}, {"found", QJsonArray::fromVariantList(controls->found())}};
+    }
+    const int nth = req.value("nth").toInt();
+    if (op == "deck" || op == "controller" || op == "shuttle") {
+        const QString kind = op == "controller" ? "midi" : op;
+        if (!controls)
+            return fail("no controllers");
+        if (!controls->control(kind, nth)) // what it says of one that is off, as nothing was asked of it
+            return req.size() > 1 + int(req.contains("nth")) ? fail("no " + op + " is added") : QJsonObject{{"ok", true}, {"enabled", false}, {"plugged", false}, {"deck", false}, {"keys", QJsonArray()}};
+    }
     if (op == "deck") {
-        if (!deck)
-            return fail("no Stream Deck");
+        auto *deck = qobject_cast<StreamDeck *>(controls->driverOf("deck", nth));
+        const Control *set = controls->control("deck", nth);
         if (req.contains("model") || req.contains("unplug")) {
-            // another model plugged in, or none (the fake deck only)
-            auto *fake = qobject_cast<FakeDeck *>(deck->device());
-            if (!fake)
+            // another model plugged in, or none (one in memory only)
+            if (!FakeBus::fakes("deck"))
                 return fail("not a fake Stream Deck");
-            if (req.contains("unplug")) {
-                fake->plug(false);
-            } else {
-                fake->setModel(req.value("model").toString());
-                fake->plug(true);
-            }
+            const Deck::Model &m = Deck::model(req.value("model").toString());
+            req.contains("unplug") ? FakeBus::bus().pull("deck", set->serial()) : FakeBus::bus().plug({"deck", set->serial(), m.name, m.id});
         }
         if (req.contains("key")) {
             if (!deck->enabled())
@@ -208,21 +224,22 @@ QJsonObject Automation::handle(const QJsonObject &req) {
         if (req.contains("png")) {
             const QList<Deck::Face> keys = deck->faces();
             for (int k = 0; k < keys.size(); ++k)
-                if (!Deck::image(keys[k], m_settings->deckSkin()).save(QString("%1/key-%2.png").arg(req.value("png").toString()).arg(k, 2, 10, QChar('0'))))
+                if (!Deck::image(keys[k], set->skin()).save(QString("%1/key-%2.png").arg(req.value("png").toString()).arg(k, 2, 10, QChar('0'))))
                     return fail("cannot write the key pictures");
         }
         return {{"ok", true}, {"enabled", deck->enabled()}, {"ovcp", deck->ovcpConnected()}, {"deck", deck->deckConnected()},
-                {"error", deck->error()}, {"skin", m_settings->deckSkin()}, {"brightness", m_settings->deckBrightness()}, {"model", deck->model()},
-                {"greeting", deck->greeting()}, {"greeted", deck->greeted()}, {"keys", deck->facesJson()}};
+                {"error", deck->error()}, {"skin", set->skin()}, {"brightness", set->brightness()}, {"announce", set->announce()}, {"greet", set->greet()}, {"meter", set->meter()},
+                {"model", deck->model()}, {"greeting", deck->greeting()}, {"greeted", deck->greeted()}, {"keys", deck->facesJson()}};
     }
     if (op == "controller") {
-        if (!controller)
-            return fail("no controller");
+        auto *controller = qobject_cast<Controller *>(controls->driverOf("midi", nth));
         auto *fake = qobject_cast<FakeMidi *>(controller->midi());
         if ((req.contains("midi") || req.contains("plug")) && !fake)
             return fail("not a fake controller");
-        if (req.contains("plug"))
-            fake->plug(req.value("plug").toBool());
+        if (req.contains("plug")) {
+            const Control *set = controls->control("midi", nth);
+            req.value("plug").toBool() ? FakeBus::bus().plug({"midi", set->serial(), set->device(), {}}) : FakeBus::bus().pull("midi", set->serial());
+        }
         if (const QJsonArray m = req.value("midi").toArray(); m.size() == 3)
             fake->press(m[0].toInt(), m[1].toInt(), m[2].toInt());
         QJsonObject lights;
@@ -233,13 +250,14 @@ QJsonObject Automation::handle(const QJsonObject &req) {
                 {"rows", QJsonArray::fromVariantList(controller->rows())}, {"lights", lights}};
     }
     if (op == "shuttle") {
-        if (!shuttle)
-            return fail("no shuttle");
+        auto *shuttle = qobject_cast<Shuttle *>(controls->driverOf("shuttle", nth));
         auto *fake = qobject_cast<FakeShuttle *>(shuttle->device());
         if ((req.contains("report") || req.contains("plug")) && !fake)
             return fail("not a fake shuttle");
-        if (req.contains("plug"))
-            fake->plug(req.value("plug").toBool());
+        if (req.contains("plug")) {
+            const Control *set = controls->control("shuttle", nth);
+            req.value("plug").toBool() ? FakeBus::bus().plug({"shuttle", set->serial(), set->device(), {}}) : FakeBus::bus().pull("shuttle", set->serial());
+        }
         if (req.contains("report"))
             fake->say(QByteArray::fromHex(req.value("report").toString().toLatin1()));
         return {{"ok", true}, {"enabled", shuttle->enabled()}, {"plugged", shuttle->plugged()}, {"learning", shuttle->learning()}, {"position", shuttle->position()}};
@@ -344,6 +362,9 @@ QJsonObject Automation::handle(const QJsonObject &req) {
         it->forceActiveFocus();
         if (!it->setProperty("text", req.value("text").toString()))
             return fail(name + " takes no text");
+        // as the keys do: a field that is being edited is left alone by what the server tells meanwhile (#436)
+        if (it->metaObject()->indexOfSignal("textEdited()") >= 0)
+            QMetaObject::invokeMethod(it, "textEdited");
         return {{"ok", true}};
     }
     if (op == "press" || op == "release") {

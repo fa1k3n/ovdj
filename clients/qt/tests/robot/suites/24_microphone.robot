@@ -55,11 +55,10 @@ Announce Is Held To Talk
 
 The Stream Deck's Key Talks Too
     [Tags]    DC-95    SD-28
-    Go To Setup    deck
-    Click    toggle-deck
+    Add A Controller    deck
     Stream Deck Should Be    ovcp    true    timeout=10s
     # also when Announce is on and off otherwise
-    Click    deck-announce-toggle
+    Click    control-announce-toggle
     Go To    in-game
     Deck Key Should Be    10    sub    Hold to talk
     Press Deck Key    10    hold=1s

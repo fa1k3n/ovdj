@@ -22,6 +22,11 @@ Silence Comes
     ${level}=    Get Property    listen-level    level
     Should Be True    ${level} < 0.01
 
+Listening Begins
+    Click    headphones-listen
+    ${on}=    Get Property    headphones-listen    on
+    Should Be True    ${on}
+
 *** Test Cases ***
 The Headphones Are Heard On This Computer
     [Tags]    DC-94
@@ -72,3 +77,18 @@ A Desk That Goes Away Ends What Only It Heard
     Stop OVCP Server
     Start OVCP Server    --sound    --media    ${music}
     Text Should Be    listen-state    Connected    timeout=10s
+
+What Is Heard Goes On While The Pages Are Built
+    [Tags]    DC-94    DC-153
+    # each page is built before its first visit, in the first seconds: that is not to leave it, which ends what was heard on it
+    Stop Client
+    Start Client    --ovcp-terminal
+    OVCP Should Be Connected
+    # refused until this computer hears them
+    Wait Until Keyword Succeeds    10s    0.1s    Listening Begins
+    Click    ovcp-pad-1-60
+    Text Should Contain    headphones-now    Quiet
+    Sleep    5s
+    Text Should Contain    headphones-now    Quiet
+    ${times}=    OVCP Log Count    CLEAR PFL
+    Should Be Equal As Integers    ${times}    1    msg=the song was stopped by itself

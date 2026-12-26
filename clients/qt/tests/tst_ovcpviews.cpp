@@ -5,6 +5,7 @@
 #include "ovcpgametypes.h"
 #include "ovcpvenues.h"
 #include "ovcpviews.h"
+#include "controls.h"
 #include "settings.h"
 #include "util.h"
 
@@ -1152,10 +1153,18 @@ private slots:
 
     // SD-31: the deck's keys go with the preset; one without any leaves them as they are.
     void theDecksKeysAreThePresets() {
+        qputenv("OVDJ_DECK_DEVICE", "fake");
+        qputenv("OVDJ_MIDI_DEVICE", "fake");
+        qputenv("OVDJ_SHUTTLE_DEVICE", "fake");
         Settings settings;
-        settings.clearDeckKeys();
+        settings.setControllers({});
+        Controls controls(client, game, &settings);
+        controls.start();
+        controls.setLooking(true);
+        QVERIFY(controls.add("deck", "FAKE-DECK-1"));
+        Control &deck = *controls.control("deck");
         const QJsonObject keys{{"0,0", QJsonObject{{"key", "stop-music"}}}};
-        types->setDeck(&settings);
+        types->setDecks(&controls);
         const QString with = writeFile("with.json", R"({"format":"rinkdj-game-type","version":1,"name":"With","lanes":[{"lane":"1-20","name":"Break music"}],
             "client":{"deck":{"size":"5x3","keys":{"0,0":{"key":"stop-music"}},"later":1}}})");
         const QString without = writeFile("without.json", R"({"format":"rinkdj-game-type","version":1,"name":"Without","lanes":[{"lane":"1-20","name":"Break music"}]})");
@@ -1169,20 +1178,44 @@ private slots:
             QVERIFY(!types->dirty());
         };
         load(with, true); // the preview says that the keys change
-        QCOMPARE(settings.deckKeys(), keys);
-        QCOMPARE(settings.deckSize(), QSize(5, 3));
+        QCOMPARE(deck.keys(), keys);
+        QCOMPARE(deck.size(), QSize(5, 3));
         load(without, false);
-        QCOMPARE(settings.deckKeys(), keys);
+        QCOMPARE(deck.keys(), keys);
         // a key changed is a change of the preset
-        settings.setDeckKeys({{"0,0", QJsonObject{{"key", "announce"}}}});
+        deck.setKeys({{"0,0", QJsonObject{{"key", "announce"}}}});
         QVERIFY(types->dirty());
         QSignalSpy saved(types, &OvcpGameTypes::savedTo);
         types->save();
         QVERIFY(saved.wait(2000));
-        QCOMPARE(readFile(without).value("client").toObject().value("deck").toObject().value("keys").toObject(), settings.deckKeys());
-        settings.clearDeckKeys();
-        settings.setDeckSize({});
-        delete types; // before the settings it follows
+        QCOMPARE(readFile(without).value("client").toObject().value("deck").toObject().value("keys").toObject(), deck.keys());
+        // SD-35: a second deck has its own, by its serial number; the first one's are where they were
+        const QJsonObject first = deck.keys(), second{{"0,0", QJsonObject{{"key", "pause"}}}};
+        FakeBus::bus().plug({"deck", "FAKE-DECK-2", "Stream Deck Mini", "mini"});
+        QVERIFY(controls.add("deck", "FAKE-DECK-2"));
+        QTest::qWait(600);
+        QVERIFY(controls.control("deck", 1)->keys().isEmpty());
+        controls.control("deck", 1)->setKeys(second);
+        QVERIFY(types->dirty());
+        saved.clear();
+        types->save();
+        QVERIFY(saved.wait(2000));
+        const QJsonObject own = readFile(without).value("client").toObject();
+        QCOMPARE(own.value("deck").toObject().value("keys").toObject(), first);
+        QCOMPARE(own.value("decks").toObject().value("FAKE-DECK-2").toObject().value("keys").toObject(), second);
+        QTest::qWait(600);
+        // taken off the list its keys stay in the preset, and it gets them when it is added again
+        controls.remove(controls.control("deck", 1)->id());
+        QVERIFY(!types->dirty());
+        QVERIFY(controls.add("deck", "FAKE-DECK-2"));
+        QCOMPARE(controls.control("deck", 1)->keys(), second);
+        QVERIFY(!types->dirty());
+        // the other preset has keys for one deck only: the second one's stay
+        load(with, true);
+        QCOMPARE(deck.keys(), keys);
+        QCOMPARE(controls.control("deck", 1)->keys(), second);
+        FakeBus::bus().pull("deck", "FAKE-DECK-2");
+        delete types; // before the controllers it follows
         types = nullptr;
     }
 
@@ -1555,5 +1588,5 @@ private slots:
     }
 };
 
-QTEST_GUILESS_MAIN(TestOvcpViews)
+QTEST_MAIN(TestOvcpViews) // a deck draws its keys
 #include "tst_ovcpviews.moc"

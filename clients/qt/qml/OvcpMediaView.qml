@@ -42,9 +42,9 @@ Item {
     function inSight() { const i = found.findIndex(s => s.clip === picked); if (!touched) list.show(i, true) }
     onFoundChanged: if (!touched) Qt.callLater(inSight)
     // the page is built once and kept (#416): it rests while another is shown, and is as new when it is opened
-    property bool here: true
+    // Not shown until the window says so: to be built is not to be left, which ends what is heard.
+    property bool here: false
     onHereChanged: here ? enter() : leave()
-    Component.onCompleted: if (here) enter()
     // a control that opened the page did only that: what it does here begins with the next (#273)
     property bool settled: false
     function enter() {
@@ -97,10 +97,10 @@ Item {
         if (previewing && !phones.lane) OvcpViews.stopPreview(ear.addr) // on a lane: the ring winds in the headphones alone
         watch = ""; line = to; wheeled = true
         wave.show(to)
-        Shuttle.hear(picked, to)
+        Controls.hear(picked, to)
     }
     Connections {
-        target: Shuttle; enabled: v.settled
+        target: Controls; enabled: v.settled
         function onJogged(steps) { v.wind(steps * .1, false) }
         function onRolled(sec) { if (!overList.hovered) v.wind(sec, true) }
     }
@@ -213,7 +213,7 @@ Item {
 
     // ---- a DJ controller (#273): its knob goes through the songs, its load button adds the one chosen to a deck's lane
     Connections {
-        target: Controller; enabled: v.settled
+        target: Controls; enabled: v.settled
         function onBrowsed(songs) {
             const i = v.found.findIndex(s => s.clip === v.picked), to = Math.max(0, Math.min(v.found.length - 1, i + songs))
             if (!v.found.length || to === i) return

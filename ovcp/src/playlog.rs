@@ -628,6 +628,25 @@ fn row<S: AsRef<str>>(cells: &[S]) -> String {
     cells.iter().map(|c| cell(c.as_ref())).collect::<Vec<_>>().join(";") + "\r\n"
 }
 
+/// The last lines of a report of `columns` columns. A spreadsheet makes a column as wide as its longest cell: what is long
+/// stands alone in the column after them all, and the check sum is a cell of its own, to be copied whole (#442).
+fn last_lines(columns: usize, english: bool, c: &Checked) -> String {
+    let t = |sv: &'static str, en: &'static str| if english { en } else { sv };
+    let line = |first: &[&str], long: &str| {
+        let mut cells = vec![""; columns];
+        cells[..first.len()].copy_from_slice(first);
+        cells.push(long);
+        row(&cells)
+    };
+    let (last, hash) = &c.last;
+    let mut out = String::from("\r\n");
+    out += &line(&[t("Kontroll", "Check"), &last.to_string(), t("kontrollsumma", "check sum")], hash);
+    if !c.faults.is_empty() {
+        out += &line(&[t("OBS", "NOTE")], t("spelloggen har ändrats i efterhand", "the play log was changed afterwards"));
+    }
+    out
+}
+
 /// `NOR - HAM`, by the teams' names.
 fn teams(e: &Map<String, Value>) -> String {
     match (text(e, "home"), text(e, "away")) {
@@ -705,12 +724,7 @@ fn sponsor_report(w: &Wanted, shown: &[Shown], c: &Checked) -> String {
         for (name, s) in &all {
             out += &row(&[*name, &s.plays.len().to_string(), &clock(s.heard), &s.no_end.to_string()]);
         }
-        out += "\r\n";
-        out += &row(&[format!("{}: {hash}", t("Kontrollsumma", "Check sum"))]);
-        if !c.faults.is_empty() {
-            out += &row(&[t("OBS: spelloggen har ändrats i efterhand", "NOTE: the play log was changed afterwards")]);
-        }
-        return out;
+        return out + &last_lines(heads.len(), w.english, c);
     }
     out += t("SPONSORRAPPORT\n", "SPONSOR REPORT\n");
     for (name, s) in &all {
@@ -757,7 +771,8 @@ fn export(w: &Wanted, c: &Checked) -> Result<Value, u16> {
         // they ask for. In Swedish, as they read it.
         Form::Csv => {
             out.push('\u{feff}');
-            out += &row(&["Datum", "Starttid", "Titel", "Upphovsman", "Artist", "Skivbolag", "ISRC", "Speltid", "Användning", "Källa", "Match"]);
+            let heads = ["Datum", "Starttid", "Titel", "Upphovsman", "Artist", "Skivbolag", "ISRC", "Speltid", "Användning", "Källa", "Match"];
+            out += &row(&heads);
             for (e, heard, _) in &shown {
                 let trial = if is(e, "trial") { " (provspelning)" } else { "" };
                 out += &row(&[
@@ -774,11 +789,7 @@ fn export(w: &Wanted, c: &Checked) -> Result<Value, u16> {
                     &teams(e),
                 ]);
             }
-            out += "\r\n";
-            out += &row(&[format!("Spelloggens sista post: {last}, kontrollsumma {hash}")]);
-            if !ok {
-                out += &row(&["OBS: spelloggen har ändrats i efterhand"]);
-            }
+            out += &last_lines(heads.len(), false, c);
         }
         Form::Json => {
             let list: Vec<Value> = shown
@@ -1063,7 +1074,8 @@ mod tests {
         assert_eq!(rows[2], "2026-12-23;19:00:01;Engine;A. Writer;The Ice Kings;Ice Records;SEABC1234567;0:30;Home goal;Fil;Norrvik - Hamnstad");
         assert_eq!(rows[3], "2026-12-23;19:00:40;Stream;;The Ice Kings;;;0:00;Home goal;Spotify;Norrvik - Hamnstad");
         assert!(rows[4].ends_with(";Home goal (provspelning);Fil;Norrvik - Hamnstad"));
-        assert!(rows[5].is_empty() && rows[6].contains(t.read().last.1.as_str()), "{csv}");
+        let (n, hash) = t.read().last;
+        assert_eq!(rows[5..], ["", format!("Kontroll;{n};kontrollsumma;;;;;;;;;{hash}").as_str(), ""], "{csv}");
         assert_eq!((&x["plays"], &x["no_composer"], &x["no_isrc"], &x["no_end"]), (&json!(4), &json!(2), &json!(2), &json!(1)));
         assert_eq!(x["name"], "play-log-2026-12-23.csv");
         let x = export(&want(Form::Json), &t.read()).unwrap();
@@ -1132,7 +1144,7 @@ mod tests {
         let of = |form, s: &str, english| export(&Wanted { sponsor: Some(s.into()), english, ..want(form) }, &c).unwrap();
         let x = of(Form::Csv, "*", false);
         let rows: Vec<&str> = x["text"].as_str().unwrap().trim_start_matches('\u{feff}').split("\r\n").collect();
-        let last = format!("Kontrollsumma: {sum}");
+        let last = format!("Kontroll;{};kontrollsumma;;;;{sum}", c.last.0);
         let is = [
             "Sponsor;Datum;Tid;Match;Titel;Hördes",
             "'=Åkes Bil;2026-12-23;19:00:50;Norrvik - Hamnstad;Stream;okänd",
@@ -1155,6 +1167,33 @@ mod tests {
         );
         assert_eq!(x["text"], is);
         assert_eq!(of(Form::Csv, "Nobody", false)["plays"], 0);
+    }
+
+    /// Requirements: RP-141, RP-175. A spreadsheet makes a column as wide as its longest cell (#442).
+    #[test]
+    fn the_last_lines_make_no_column_wider() {
+        let mut t = T1::new();
+        t.core.sponsors.insert("goals/a".into(), "The Ice Bakery".into());
+        t.play(0, "1-60", "goals/a");
+        t.end(30_000, "1-60", "FINISHED", 0);
+        let mut c = t.read();
+        c.faults.push(Fault { n: 1, what: "was changed".into() });
+        for (sponsor, english) in [(None, false), (Some("*"), false), (Some("*"), true)] {
+            let x = export(&Wanted { sponsor: sponsor.map(str::to_string), english, ..want(Form::Csv) }, &c).unwrap();
+            let text = x["text"].as_str().unwrap();
+            let (before, end) = text.trim_end().rsplit_once("\r\n\r\n").unwrap();
+            let cells = |s: &str| s.split("\r\n").map(|l| l.split(';').map(|c| c.chars().count()).collect::<Vec<_>>()).collect::<Vec<_>>();
+            let (data, end) = (cells(before), cells(end));
+            assert_eq!((end.len(), end[0].len()), (2, data[0].len() + 1), "{text}");
+            for l in &end {
+                for (i, n) in l[..data[0].len()].iter().enumerate() {
+                    // a word in the titles' column: no title is as short as the one here
+                    let most = data.iter().filter_map(|d| d.get(i)).max().unwrap().max(if i == 2 { &13 } else { &0 });
+                    assert!(n <= most, "column {i} is made wider: {text}");
+                }
+            }
+            assert!(text.contains(&format!(";{}\r\n", c.last.1)), "the check sum is a cell of its own: {text}");
+        }
     }
 
     /// Requirements: RP-141.

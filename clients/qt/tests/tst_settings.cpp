@@ -1,3 +1,4 @@
+#include "control.h"
 #include "settings.h"
 
 #include <QDir>
@@ -21,8 +22,7 @@ private slots:
         QVERIFY(!s.tourSeen()); // a new user gets the tour (#295)
         QVERIFY(s.covers());
         QCOMPARE(s.ovcpAddress(), Settings::DefaultOvcp);
-        QVERIFY(!s.deck());
-        QVERIFY(s.deckGreet()); // SD-32
+        QVERIFY(s.controllers().isEmpty()); // DC-154
         QVERIFY(s.mediaLanes()); // a new user sees where songs go (DC-76)
         QCOMPARE(s.songHeight(), 100);
         QCOMPARE(s.setupTab(), "server");
@@ -41,14 +41,12 @@ private slots:
             s.setFullScreen(true);
             s.setTourSeen(true);
             s.setCovers(false);
-            s.setSetupTab("deck");
+            s.setSetupTab("controllers");
             s.setSetupTab("cellar"); // no such tab
             s.setMediaLanes(false);
             s.setSongHeight(5); // never so low that it is gone
             s.setOvcpAddress("nuc.local");
-            QSignalSpy deck(&s, &Settings::deckChanged);
-            s.setDeck(true);
-            QCOMPARE(deck.count(), 1);
+            s.setControllers({QJsonObject{{"id", 1}, {"kind", "deck"}}});
             QCOMPARE(skin.count(), 1);
         }
         Settings again;
@@ -56,13 +54,72 @@ private slots:
         QVERIFY(again.fullScreen());
         QVERIFY(again.tourSeen());
         QVERIFY(!again.covers());
-        QCOMPARE(again.setupTab(), "deck");
+        QCOMPARE(again.setupTab(), "controllers");
         QVERIFY(!again.mediaLanes());
         QCOMPARE(again.songHeight(), 30);
         QCOMPARE(again.songView() + again.songSort(), "gridtempo");
         QVERIFY(again.songDown());
         QCOMPARE(again.ovcpAddress(), "nuc.local:5270");
-        QVERIFY(again.deck());
+        QCOMPARE(again.controllers(), (QJsonArray{QJsonObject{{"id", 1}, {"kind", "deck"}}}));
+    }
+    /// DC-155: what each kind had its own switch and settings for before there was a list is carried over once.
+    void theSettingsFromBeforeBecomeControllers() {
+        const auto ini = [&](const QVariantMap &v) {
+            QSettings s(QSettings::IniFormat, QSettings::UserScope, "ovdj-desktop", "desktop");
+            s.clear();
+            for (auto it = v.begin(); it != v.end(); ++it)
+                s.setValue(it.key(), it.value());
+        };
+        const QString kept = QFileInfo(QSettings(QSettings::IniFormat, QSettings::UserScope, "ovdj-desktop", "desktop").fileName()).absolutePath() + "/kept.ini";
+        QSettings(QSettings::IniFormat, QSettings::UserScope, "ovdj-desktop", "desktop").sync();
+        QFile::remove(kept);
+        QVERIFY(QFile::copy(settingsFolder() + "/ovdj-desktop/desktop.ini", kept));
+        ini({{"deck", true}, {"deck-skin", "solarized-light"}, {"deck-brightness", 30}, {"deck-greet", false}, {"deck-meter", 4}, {"deck-announce", "toggle"}, {"deck-size", "5x3"},
+             {"deck-keys", R"({"0,0":{"key":"pause"}})"}, {"deck-layout-mini", "announce,pad"}, {"shuttle", true}, {"shuttle-buttons", R"({"play":3})"},
+             {"controller-layout", R"({"decks":{"a":"Home goal"},"controls":{}})"}, {"setupTab", "shuttle"}});
+        {
+            Settings s;
+            QCOMPARE(s.setupTab(), "controllers");
+            const QJsonArray all = s.controllers();
+            QCOMPARE(all.size(), 3);
+            const Control deck(all[0].toObject()), midi(all[1].toObject()), shuttle(all[2].toObject());
+            QCOMPARE(deck.kind(), "deck");
+            QVERIFY(deck.on() && deck.serial().isEmpty());
+            QCOMPARE(deck.skin(), "solarized-light");
+            QCOMPARE(deck.brightness(), 30);
+            QVERIFY(!deck.greet());
+            QCOMPARE(deck.meter(), 4);
+            QCOMPARE(deck.announce(), "toggle");
+            QCOMPARE(deck.size(), QSize(5, 3));
+            QCOMPARE(deck.keys(), (QJsonObject{{"0,0", QJsonObject{{"key", "pause"}}}}));
+            QCOMPARE(deck.layoutBefore("mini"), (QStringList{"announce", "pad"}));
+            // it was set up and switched off: so it still is
+            QCOMPARE(midi.kind(), "midi");
+            QVERIFY(!midi.on());
+            QCOMPARE(midi.layout()["decks"].toObject()["a"].toString(), "Home goal");
+            QCOMPARE(shuttle.kind(), "shuttle");
+            QVERIFY(shuttle.on());
+            QCOMPARE(shuttle.announce(), "toggle"); // it went by the deck's setting
+            QCOMPARE(shuttle.buttons().value()["play"].toInt(), 3);
+        }
+        // once: taken off the list, it does not come back
+        Settings().setControllers({});
+        QVERIFY(Settings().controllers().isEmpty());
+        // with nothing used and nothing set there is nothing to carry over
+        ini({{"deck", false}, {"deck-greet", false}});
+        QVERIFY(Settings().controllers().isEmpty());
+        // SD-07: the look the old helper kept in deck.json
+        put(settingsFolder() + "/ovdj-desktop/deck.json", R"({"skin":"solarized-dark","brightness":40,"announce":20})");
+        ini({{"deck", true}});
+        const Control old(Settings().controllers()[0].toObject());
+        QCOMPARE(old.skin(), "solarized-dark");
+        QCOMPARE(old.brightness(), 40);
+        QFile::remove(settingsFolder() + "/ovdj-desktop/deck.json");
+        ini({});
+        QSettings back(kept, QSettings::IniFormat);
+        QSettings s(QSettings::IniFormat, QSettings::UserScope, "ovdj-desktop", "desktop");
+        for (const QString &k : back.allKeys())
+            s.setValue(k, back.value(k));
     }
     /// DC-90: what RinkDJ left is looked for where the settings are, on Windows too.
     void theSettingsFolderIsTheSettingsOwn() {

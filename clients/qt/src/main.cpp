@@ -20,9 +20,7 @@
 #include "language.h"
 #include "ovcplog.h"
 #include "settings.h"
-#include "streamdeck.h"
-#include "controller.h"
-#include "shuttle.h"
+#include "controls.h"
 #include "names.h"
 #include "util.h"
 
@@ -112,7 +110,6 @@ int main(int argc, char **argv) {
     OvcpGame ovcpGame(&ovcp);
     OvcpViews ovcpViews(&ovcp, &ovcpGame);
     OvcpGameTypes gameTypes(&ovcp, &ovcpGame);
-    gameTypes.setDeck(&settings);
     // the Set list's undo puts a lane back too (#315)
     QObject::connect(&gameTypes, &OvcpGameTypes::placed, &ovcpViews, &OvcpViews::lanePlaced);
     QObject::connect(&ovcpViews, &OvcpViews::placeLane, &gameTypes, &OvcpGameTypes::placeLane);
@@ -137,24 +134,16 @@ int main(int argc, char **argv) {
     // a few songs of this computer's own, for when the box is gone (#404)
     LocalPlay localPlay(&ovcp, &ovcpGame, &settings);
 
-    // the Stream Deck XL, driven from the In-game view on the same connection, when the setting is on (SD-11, SD-12)
     // the beat, and a goal's burst (#406)
     Pulse pulse(&ovcp, &ovcpGame, &settings, &util);
-    StreamDeck deck(&ovcp, &ovcpGame, &settings);
-    deck.setPulse(&pulse);
-    QObject::connect(&settings, &Settings::deckChanged, &deck, [&] { deck.setEnabled(settings.deck()); });
-    QObject::connect(&app, &QCoreApplication::aboutToQuit, &deck, &StreamDeck::stop);
-    deck.setAlert([&] { return automations.deckAlert(); }, [&] { automations.closeAlert(automations.deckAlert().value("id").toString()); });
-    // a DJ controller over MIDI (#273)
-    Controller controller(&ovcp, &ovcpGame, &settings);
-    QObject::connect(&settings, &Settings::controllerChanged, &controller, [&] { controller.setEnabled(settings.controller()); });
-    QObject::connect(&app, &QCoreApplication::aboutToQuit, &controller, [&] { controller.setEnabled(false); });
-    QObject::connect(&controller, &Controller::toast, &ovcpViews, &OvcpViews::toast);
-    // a Contour ShuttlePRO v2: the jog wheel, the shuttle ring and its buttons (#384)
-    Shuttle shuttle(&ovcpGame, &settings);
-    QObject::connect(&settings, &Settings::shuttleChanged, &shuttle, [&] { shuttle.setEnabled(settings.shuttle()); });
-    QObject::connect(&app, &QCoreApplication::aboutToQuit, &shuttle, [&] { shuttle.setEnabled(false); });
-    QObject::connect(&shuttle, &Shuttle::toast, &ovcpViews, &OvcpViews::toast);
+    // the controllers added in Setup (#435): Stream Decks (SD-11), DJ controllers over MIDI (#273) and ShuttlePROs (#384), driven
+    // from the In-game view on the same connection
+    Controls controls(&ovcp, &ovcpGame, &settings);
+    controls.setPulse(&pulse);
+    controls.setAlert([&] { return automations.deckAlert(); }, [&] { automations.closeAlert(automations.deckAlert().value("id").toString()); });
+    QObject::connect(&app, &QCoreApplication::aboutToQuit, &controls, &Controls::stop);
+    QObject::connect(&controls, &Controls::toast, &ovcpViews, &OvcpViews::toast);
+    gameTypes.setDecks(&controls);
     // Settings › Server: another OVCP server
     QObject::connect(&settings, &Settings::ovcpAddressChanged, &ovcp, [&] { ovcp.setAddress(settings.ovcpAddress()); });
 
@@ -162,9 +151,7 @@ int main(int argc, char **argv) {
     qmlRegisterSingletonInstance("Ovdj.Core", 1, 0, "Util", &util);
     qmlRegisterSingletonInstance("Ovdj.Core", 1, 0, "Names", &names);
     qmlRegisterSingletonInstance("Ovdj.Core", 1, 0, "Ovcp", &ovcp);
-    qmlRegisterSingletonInstance("Ovdj.Core", 1, 0, "StreamDeck", &deck);
-    qmlRegisterSingletonInstance("Ovdj.Core", 1, 0, "Controller", &controller);
-    qmlRegisterSingletonInstance("Ovdj.Core", 1, 0, "Shuttle", &shuttle);
+    qmlRegisterSingletonInstance("Ovdj.Core", 1, 0, "Controls", &controls);
     qmlRegisterSingletonInstance("Ovdj.Core", 1, 0, "OvcpLog", &ovcpView);
     qmlRegisterSingletonInstance("Ovdj.Core", 1, 0, "OvcpCompletion", &completer);
     qmlRegisterSingletonInstance("Ovdj.Core", 1, 0, "OvcpGame", &ovcpGame);
@@ -217,9 +204,7 @@ int main(int argc, char **argv) {
         automation->util = &util;
         automation->ovcp = &ovcp;
         automation->ovcpLog = &ovcpView;
-        automation->deck = &deck;
-        automation->controller = &controller;
-        automation->shuttle = &shuttle;
+        automation->controls = &controls;
         if (!ok || !automation->listen(port)) {
             qCritical("--automation: cannot listen on 127.0.0.1:%s", qPrintable(cli.value(autoOpt)));
             return 2;
@@ -228,9 +213,7 @@ int main(int argc, char **argv) {
     }
 
     ovcp.start();
-    deck.setEnabled(settings.deck());
-    controller.setEnabled(settings.controller());
-    shuttle.setEnabled(settings.shuttle());
+    controls.start();
     if (cli.isSet(termOpt))
         QMetaObject::invokeMethod(window, "toggleTerminal");
     return app.exec();

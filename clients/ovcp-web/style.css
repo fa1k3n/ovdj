@@ -86,9 +86,10 @@ body.offline .stage,body.offline .score{opacity:.35;pointer-events:none;filter:g
 /* the corner menu, and pairing (shown only until a screen on another computer is paired) */
 .corner{position:relative}
 .dots{font-size:22px;line-height:1;padding:2px 8px;border-radius:8px;color:var(--mute)}.dots:hover{background:var(--panel2);color:var(--text)}
-.menu{position:absolute;right:0;top:36px;z-index:30;min-width:240px;background:var(--menu);border:1px solid var(--line);border-radius:10px;padding:6px;
+.menu{position:absolute;right:0;top:36px;z-index:30;min-width:280px;background:var(--menu);border:1px solid var(--line);border-radius:10px;padding:6px;
   box-shadow:0 10px 30px rgba(0,0,0,.5);display:flex;flex-direction:column}
-.menu .langs{display:flex;gap:4px;border-top:1px solid var(--line);margin-top:6px;padding-top:6px}.menu .langs button{flex:1;text-align:center}.menu .langs button.on{background:var(--acc);color:var(--onacc)}
+.menu .langs{display:flex;flex-direction:column;gap:6px;border-top:1px solid var(--line);margin-top:6px;padding:10px 12px 8px;font-size:14px}
+.menu .langs select{width:100%;min-height:44px;font-size:16px;background:var(--panel);color:var(--text);border:1px solid var(--line);border-radius:8px;padding:6px 8px}
 .menu button{padding:10px 12px;border-radius:8px;color:var(--text);font-size:14px}.menu button:hover{background:var(--panel2)}
 .pinout{padding:6px 12px 10px;color:var(--mute);font-size:13px;white-space:normal}.pinout b{display:block;color:var(--acc);font-size:30px;letter-spacing:.12em;font-variant-numeric:tabular-nums}
 .pairview{position:fixed;inset:0;z-index:40;display:grid;place-items:center;background:linear-gradient(180deg,rgba(9,24,30,.7),rgba(8,20,25,.85)),url(bg-arena.jpg) center 30%/cover,#0b1a20}

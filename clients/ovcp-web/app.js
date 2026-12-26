@@ -707,11 +707,14 @@ function main() {
     $('forget').hidden = !paired;
     $('pairother').hidden = access !== 'full';
   };
-  $('langs').innerHTML = Object.entries(LANGS).map(([l, name]) => `<button data-lang="${l}" class="${l === LANG ? 'on' : ''}">${name}</button>`).join('');
-  $('langs').onclick = e => {
-    const l = e.target.dataset.lang;
-    if (!l || l === LANG) return;
-    localStorage.setItem('rinkdj.lang', l);
+  // the browser's own first, and then each in its own name, so that who chose the wrong one finds back (#434)
+  const chosen = localStorage.getItem('rinkdj.lang'), own = LANGS[languageOf(null, navigator.languages)];
+  $('langs').innerHTML = [['', tr('As this device ({language})', { language: own })], ...Object.entries(LANGS)]
+    .map(([l, name]) => `<option value="${l}"${l === (chosen in LANGS ? chosen : '') ? ' selected' : ''}>${name}</option>`).join('');
+  $('langs').onchange = e => {
+    const l = e.target.value;
+    if (l) localStorage.setItem('rinkdj.lang', l);
+    else localStorage.removeItem('rinkdj.lang');
     location.reload();   // the music does not notice: the server plays it
   };
   $('pairother').onclick = async () => {

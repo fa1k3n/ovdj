@@ -1,11 +1,11 @@
 *** Settings ***
 Documentation     The Set list, Media, Sessions and Settings on OVCP (#23, #122), and Game type with the lane's look
 ...               and sound-effect pads (#49, #65, #88), against a real ovdj-engine (fake audio, demo clips). What the client
-...               sent is read from its OVCP terminal.
+...               sent is read from its OVCP terminal. Each test has an app and a server of its own: what one leaves, or a
+...               failure, is nothing to the next (#436).
 Resource          ../resources/common.resource
-Suite Setup       Start OV DJ Desktop On OVCP
-Suite Teardown    Stop OV DJ Desktop
-Test Teardown     Screenshot If Failed
+Test Setup        Start OV DJ Desktop On OVCP
+Test Teardown     Run Keywords    Screenshot If Failed    AND    Stop OV DJ Desktop
 
 *** Keywords ***
 Start OV DJ Desktop On OVCP
@@ -218,7 +218,6 @@ A Lane Stays Where It Is Scrolled To
 A Crossfade Lands Where It Was Shown
     [Documentation]    #311: the line stood in the gap between two songs, and the lane scrolled under the hand at the drop.
     [Tags]    DC-62
-    [Teardown]    Run Keywords    OVCP Send    CLEAR 1-40 PLAN 1 COUNT 2    AND    Click    plan-view-covers
     OVCP Send    LOADBG 1-40 goals/rock-the-rink LENGTH 20000
     OVCP Send    LOADBG 1-40 pause/organ-loop LENGTH 20000
     Go To    planning
@@ -237,7 +236,6 @@ A Crossfade Lands Where It Was Shown
 
 The Timeline Makes A Mix And Takes It Apart
     [Tags]    DC-62
-    [Teardown]    Click    plan-view-covers
     OVCP Send    LOADBG 1-40 goals/rock-the-rink
     OVCP Send    LOADBG 1-40 pause/organ-loop
     OVCP Send    LOADBG 1-40 goals/away-horn
@@ -444,7 +442,6 @@ What Is Dragged To The Bin Is Taken Off The Lane
 
 The Timeline Has The Bin Too
     [Tags]    DC-71
-    [Teardown]    Click    plan-view-covers
     OVCP Send    LOADBG 1-40 goals/rock-the-rink
     OVCP Send    LOADBG 1-40 pause/organ-loop AUTO MIX 9000
     OVCP Send    LOADBG 1-40 pause/warmup-mix AUTO
@@ -495,7 +492,6 @@ The Timeline Has The Bin Too
 
 The Lane That Plays Is Marked
     [Tags]    DC-72
-    [Teardown]    Click    plan-view-covers
     OVCP Send    LOADBG 1-50 pause/organ-loop
     OVCP Send    LOADBG 1-50 pause/warmup-mix
     OVCP Send    LOADBG 1-60 goals/rock-the-rink
@@ -539,7 +535,6 @@ The Lane That Plays Is Marked
 
 Each Lane Says How Long It Is And What Is Left
     [Tags]    DC-74
-    [Teardown]    Click    plan-view-covers
     OVCP Send    LOADBG 1-40 goals/rock-the-rink
     OVCP Send    LOADBG 1-40 pause/organ-loop
     Go To    planning
@@ -568,9 +563,11 @@ Each Lane Says How Long It Is And What Is Left
 
 A Lane Is Chosen And Heard In The Covers
     [Tags]    DC-75
-    [Teardown]    Click    plan-view-covers
     OVCP Send    LOADBG 1-40 goals/rock-the-rink
     OVCP Send    LOADBG 1-40 pause/organ-loop
+    OVCP Send    CLEAR 1-60
+    OVCP Send    CLEAR 1-60 PLAN 1 COUNT 9
+    OVCP Send    LOADBG 1-60 goals/away-horn
     OVCP Send    LOADBG 1-60 goals/away-horn
     Go To    planning
     Should Be Visible    plan-1-60-1
@@ -612,7 +609,7 @@ A Lane Is Chosen And Heard In The Covers
     OVCP Log Should Contain    → STOP 1-40
     Text Should Be    plan-play    Play
     Press Key    Space    item=view-planning
-    OVCP Log Should Contain    → PLAY 1-60 PREVIEW PLAN 2
+    OVCP Log Should Contain    → PLAY 1-60 PREVIEW PLAN 1
     Text Should Be    plan-play    Pause
     Click    plan-stop
     Text Should Be    plan-play    Play
@@ -637,7 +634,6 @@ A Lane Is Chosen And Heard In The Covers
 
 The Lane That Starts Is Chosen In The Set List
     [Tags]    DC-75
-    [Teardown]    Click    plan-view-covers
     # #265: break music from In-game, while Home goal was the lane chosen; Space is for what is heard
     OVCP Send    LOADBG 1-60 goals/away-horn
     OVCP Send    LOADBG 1-40 pause/organ-loop
@@ -762,7 +758,6 @@ A Bus Is Taken Off The Page And Added Again
 A Lane Comes First In Another Group When Dropped On Its First Lane
     [Documentation]    #310: only the heading itself was the first place there.
     [Tags]    DC-117
-    [Teardown]    OVCP Send    LANE REMOVE 1-5
     Go To    planning
     OVCP Send    LANE ADD 1-5 "Extra"
     Should Be Visible    plan-1-5
@@ -1060,13 +1055,16 @@ A Lane Is Dragged By Its Empty Part Too
 A Click In The Song That Plays Goes On From There
     [Tags]    DC-105
     # #239: short in the first lane, so that the scale is large and the long song runs out of sight
-    OVCP Send    CLEAR 1-60 PLAN 1
+    OVCP Send    CLEAR 1-60
+    OVCP Send    CLEAR 1-60 PLAN 1 COUNT 9
     OVCP Send    CLEAR 1-40 PLAN 1
     OVCP Send    LOADBG 1-60 goals/away-horn LENGTH 3000
     OVCP Send    LOADBG 1-40 goals/rock-the-rink
     OVCP Send    PLAY 1-40
     OVCP Send    CALL 1-40 SEEK 30000
     Go To    in-game
+    # where it plays is known before the timeline is opened (#436)
+    Text Should Contain    ovcp-np-time    0:3
     Go To    planning
     Click    plan-view-timeline
     Sleep    0.5s
@@ -1084,9 +1082,30 @@ A Click In The Song That Plays Goes On From There
     OVCP Send    CLEAR 1-40 PLAN 1
     OVCP Send    CLEAR 1-60 PLAN 1
 
+The Timeline Finds What Plays Though It Hears Of It Late
+    [Documentation]    #436: opened first, and told a moment later that a song plays: it stood at the beginning.
+    [Tags]    DC-105
+    OVCP Send    CLEAR 1-60
+    OVCP Send    CLEAR 1-60 PLAN 1 COUNT 9
+    OVCP Send    LOADBG 1-60 goals/away-horn LENGTH 3000
+    OVCP Send    CLEAR 1-40
+    OVCP Send    CLEAR 1-40 PLAN 1 COUNT 9
+    OVCP Send    LOADBG 1-40 goals/rock-the-rink
+    Go To    planning
+    Click    plan-view-timeline
+    OVCP Send    PLAY 1-40
+    OVCP Send    CALL 1-40 SEEK 30000
+    Wait Until Keyword Succeeds    5s    0.1s    The Strip Is Scrolled Past    200
+    Click    plan-view-covers
+    OVCP Send    STOP 1-40 MIX 0
+    OVCP Send    CLEAR 1-60 PLAN 1
+
 Shuffle Keeps The Order Of The Plan
     [Tags]    DC-61
-    OVCP Send    CLEAR 1-20 PLAN 1
+    OVCP Send    CLEAR 1-20
+    OVCP Send    CLEAR 1-20 PLAN 1 COUNT 9
+    OVCP Send    LOADBG 1-20 goals/rock-the-rink
+    OVCP Send    LOADBG 1-20 pause/organ-loop
     OVCP Send    LOADBG 1-20 pause/warmup-mix
     OVCP Send    LOADBG 1-20 goals/rock-the-rink
     OVCP Send    LOADBG 1-20 pause/organ-loop
@@ -1200,7 +1219,9 @@ The Chosen Part Is Dragged Onto A Lane
     Type Into    media-out    47.5
     Press Key    Return    item=media-out
     OVCP Log Should Contain    → POINTS goals/rock-the-rink OUT 47500
-    # a drag from outside the part moves the line, and chooses nothing
+    # a drag from outside the part moves the line, and chooses nothing; the part is there once the server has said so
+    Text Should Be    start-value    In 0:23.5
+    Text Should Be    end-value    Out 0:47.5
     Drag Along    track-line    .9    .7
     Text Should Contain    media-time    1:0
     Text Should Be    start-value    In 0:23.5
@@ -1299,7 +1320,6 @@ What Is Heard In Media Stops Where The Part Ends
 A Part Is Dropped On The Lane That Says So
     [Documentation]    #344: also where the hand is not on a lane but beside one, and when the column has scrolled under it.
     [Tags]    DC-76    DC-79
-    [Teardown]    Run Keywords    Resize Window    1366    768    AND    OVCP Send    CLEAR 1-60 PLAN    AND    OVCP Send    CLEAR 2-5 PLAN
     ...    AND    OVCP Send    CLEAR 2-10 PLAN    AND    Screenshot If Failed
     Resize Window    1100    620
     Go To    tracks
@@ -1469,6 +1489,7 @@ A Lane That Plays On By Itself Does So From The Set List Too
     OVCP Send    CLEAR 1-40
     OVCP Send    CLEAR 1-40 PLAN 1 COUNT 9
     OVCP Send    LANE SET 1-40 MIX 300 LOOP ON
+    Go To    planning
     OVCP Send    LOADBG 1-40 goals/rock-the-rink LENGTH 1500
     OVCP Send    LOADBG 1-40 pause/organ-loop LENGTH 30000
     Click    plan-view-timeline
@@ -1559,7 +1580,6 @@ A Level Moves Between Points On Its Line
 The Level Is Heard While It Is Dragged
     [Documentation]    #343: the engine was told only when the mouse was let go.
     [Tags]    DC-107    RP-145
-    [Teardown]    Run Keywords    OVCP Send    LEVELS goals/rock-the-rink NONE    AND    OVCP Send    GAIN goals/rock-the-rink NONE    AND    Screenshot If Failed
     Go To    tracks
     Type Into    media-search    rink
     Click    media-song-0
@@ -1666,7 +1686,6 @@ Sessions Set The Teams By Hand And List Them
 
 A Game Is Played In The Format Of Its League
     [Tags]    DC-118
-    [Teardown]    Run Keywords    OVCP Send    MATCH FORMAT USE Seniors    AND    OVCP Send    MATCH SET PERIOD 0
     Go To    sessions
     Text Should Be    format-says    3 periods of 20 min, then overtime and a shootout. Intermission 15 min.
     Click    format-1
@@ -1916,7 +1935,6 @@ The Lanes Are Edited And Saved As A Game Type
 New Game Clears The Played Marks
     [Documentation]    #355: it was in the covers only, and said to stop the music at the second press.
     [Tags]    DC-60
-    [Teardown]    Click    plan-view-covers
     Go To    planning
     FOR    ${view}    IN    covers    timeline
         Click    plan-view-${view}
@@ -2020,7 +2038,6 @@ The Song List Is Filtered, And The Filter Is Seen
 
 A Lane Is Renamed By A Double Click On Its Name
     [Tags]    DC-61    DC-62
-    [Teardown]    Click    plan-view-covers
     # in the covers (#290): the field stays when the button is let go of, and Enter keeps what is written
     Go To    planning
     Click    plan-view-covers

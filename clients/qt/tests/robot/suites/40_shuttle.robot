@@ -20,19 +20,19 @@ The Line Is Between
     Should Be True    ${least} <= float(${at}) <= ${most}    The line is at ${at}, not between ${least} and ${most}
 
 *** Test Cases ***
-It Is Off Until It Is Turned On
-    [Tags]    DC-134
-    Go To Setup    shuttle
-    Text Should Be    shuttle-status    Off
-    Should Not Be Visible    setup-wrong-shuttle
-    Click    toggle-shuttle
-    Text Should Be    shuttle-status    The ShuttlePRO is connected
+It Is Not Used Until It Is Added
+    [Tags]    DC-134    DC-154
+    Go To Setup    controllers
+    Should Not Be Visible    setup-wrong-controllers
+    Add A Controller    shuttle
+    Text Should Be    control-1-name    ShuttlePRO v2
+    Text Should Be    control-status    Connected
     Shuttle Is Plugged    false
-    Text Should Contain    shuttle-status    No ShuttlePRO found
-    Should Be Visible    setup-wrong-shuttle
+    Text Should Contain    control-status    Not found
+    Should Be Visible    setup-wrong-controllers
     Shuttle Is Plugged    true
-    Text Should Be    shuttle-status    The ShuttlePRO is connected
-    Should Not Be Visible    setup-wrong-shuttle
+    Text Should Be    control-status    Connected
+    Should Not Be Visible    setup-wrong-controllers
     Shuttle Says    0000000000    0001000000
     Text Should Be    shuttle-last    Wheel: forwards
     Shuttle Button    15

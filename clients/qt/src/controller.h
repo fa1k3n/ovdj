@@ -18,7 +18,7 @@
 #include "mididevice.h"
 class OvcpClient;
 class OvcpGame;
-class Settings;
+class Control;
 
 class Controller : public QObject {
     Q_OBJECT
@@ -44,7 +44,7 @@ public:
     /// A level that somebody else changed is let go of when the fader has rested this long.
     static constexpr int RestMs = 500;
 
-    Controller(OvcpClient *ovcp, OvcpGame *game, Settings *settings, QObject *parent = nullptr);
+    Controller(OvcpClient *ovcp, OvcpGame *game, Control *settings, QObject *parent = nullptr);
     ~Controller() override;
     void setFactory(Factory f) { m_factory = std::move(f); }
     void setEnabled(bool on);
@@ -115,7 +115,7 @@ private:
 
     OvcpClient *m_ovcp;
     OvcpGame *m_game;
-    Settings *m_settings;
+    Control *m_settings;
     Factory m_factory;
     QPointer<MidiDevice> m_device;
     QJsonObject m_layout;
