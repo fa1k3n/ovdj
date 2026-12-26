@@ -7,6 +7,7 @@ ovdj-kit wifi own        the kit makes its own network
 ovdj-kit wifi join NAME  it joins this network instead; the password is asked for (or read from a pipe).
                          If that fails, its own network comes back
 ovdj-kit sound [OUTPUT]  the sound outputs there are; with one of them: play there
+ovdj-kit load            how hard this computer works while OV DJ plays: some minutes of songs, on the output chosen
 ovdj-kit pin             the PIN that lets a new screen in
 ovdj-kit admin NAME      let a paired screen read the play log (admin NAME off: no longer)
 ovdj-kit label           what to write on the kit: the network, its password and the address
@@ -310,6 +311,15 @@ $list"
     echo "OV DJ plays on $1"
 }
 
+# The kit's own engine is left alone: load.py starts another, with its own folders.
+load() {
+    local output
+    output=$(sed -n 's/^output = "\(.*\)"$/\1/p' "$CONFIG" 2>/dev/null | head -1)
+    # from its own home: the folder this is called from may be closed to the user ovdj
+    cd "$HOME_OF"
+    runuser -u $WHO -- env XDG_RUNTIME_DIR="/run/user/$(id -u $WHO)" python3 "$SHARE/load.py" --songs "$SHARE/music" --output "${output:-default}" "$@"
+}
+
 remove() {
     as_ovdj disable --now ovdj-engine.service || true
     as_ovdj disable ovdj.service || true   # a kit from before #254 started it by that name
@@ -323,7 +333,7 @@ remove() {
 cmd=${1:-}
 [ $# -eq 0 ] || shift
 case $cmd in
-    setup | wifi | sound | pin | admin | label | remove | answer) ;;
+    setup | wifi | sound | load | pin | admin | label | remove | answer) ;;
     -h | --help | help) echo "$usage"; exit ;;
     *) die "$usage" ;;
 esac

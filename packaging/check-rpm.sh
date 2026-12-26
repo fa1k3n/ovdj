@@ -8,7 +8,7 @@ files=$(rpm -qlp "$rpm")
 name=$(rpm -qp --qf '%{NAME}' "$rpm")
 # the kit (#147) is a package of its own beside the engine
 if [ "$name" = ovdj-kit ]; then
-    for f in /usr/bin/ovdj-kit /usr/share/ovdj/kit/kit.json /usr/share/ovdj/kit/music/goals/red-light.flac /usr/lib/firewalld/zones/ovdj.xml /usr/lib/systemd/system/ovdj-kit.socket /usr/lib/systemd/system/ovdj-kit@.service; do
+    for f in /usr/bin/ovdj-kit /usr/share/ovdj/kit/kit.json /usr/share/ovdj/kit/load.py /usr/share/ovdj/kit/music/goals/red-light.flac /usr/lib/firewalld/zones/ovdj.xml /usr/lib/systemd/system/ovdj-kit.socket /usr/lib/systemd/system/ovdj-kit@.service; do
         echo "$files" | grep -qx "$f" || { echo "missing in $rpm: $f" >&2; exit 1; }
     done
     echo "$rpm: all there"
