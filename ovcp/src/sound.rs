@@ -38,6 +38,27 @@ use crate::words::{Anchors, Curve, Shape, anchored, is_spotify};
 
 pub use crate::words::Hearing;
 
+/// An open output stream: sources added to it are mixed.
+#[cfg(feature = "sound")]
+pub trait Stream {
+    /// Play a source here, paused until told.
+    fn add(&self, src: Box<dyn rodio::Source + Send>) -> Box<dyn Play>;
+    /// Why the device went away, once it did.
+    fn gone(&self) -> Option<String>;
+    /// How many times the sound had a gap, as the next samples came too late (#279).
+    fn dropouts(&self) -> u32 {
+        0
+    }
+}
+
+/// A source on a stream.
+#[cfg(feature = "sound")]
+pub trait Play {
+    fn play(&self);
+    fn pause(&self);
+    fn stop(&self);
+}
+
 /// Clip names to files: the media scanner's index (`MediaIndex`), or [`Folder`] without it.
 pub trait Locate: Send {
     fn path(&self, clip: &str) -> Option<PathBuf>;

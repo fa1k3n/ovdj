@@ -9,15 +9,15 @@
 //! Players' names are children's names: they stay in the hub's memory. The log here has counts, event types,
 //! times and the game's id, never names.
 
-use std::sync::OnceLock;
+use std::sync::{Arc, OnceLock};
 use std::time::{Duration, Instant};
 
 use tokio::time::MissedTickBehavior;
 
+use crate::handle::Shared;
 use crate::hub::{Follows, Out};
 use crate::line::{Command, MatchOp};
 use crate::ovr::{self, Change};
-use crate::server::Shared;
 
 pub const BASE: &str = "https://stats.swehockey.se";
 pub const POLL: Duration = Duration::from_secs(10);
@@ -32,8 +32,17 @@ fn client() -> &'static reqwest::Client {
     CLIENT.get_or_init(|| reqwest::Client::builder().user_agent(AGENT).timeout(Duration::from_secs(8)).build().expect("an HTTP client"))
 }
 
+/// `MATCH GAMES` waits on the site before it runs, from here on.
+pub fn attach(s: &Shared) {
+    let shared = s.clone();
+    s.set_lookup(Arc::new(move |l| {
+        let (s, l) = (looks_up(l).then(|| shared.clone())?, l.to_string());
+        Some(Box::pin(async move { before_line(&s, &l).await }))
+    }));
+}
+
 /// Whether a line waits on the site before it runs (`MATCH GAMES`): the server runs it beside the others.
-pub fn looks_up(line: &str) -> bool {
+fn looks_up(line: &str) -> bool {
     matches!(crate::line::parse(line).cmd, Ok(Command::Match(MatchOp::Games(_))))
 }
 
@@ -50,7 +59,7 @@ pub fn use_base(url: &str) {
 
 /// Before a line runs: for `MATCH GAMES`, the day's list is read from the site unless it was read in the last
 /// minute ([`crate::game::GAMES_FOR_MS`]). A failed read is logged, and the command answers 500.
-pub async fn before_line(s: &Shared, line: &str) {
+async fn before_line(s: &Shared, line: &str) {
     let Ok(Command::Match(MatchOp::Games(date))) = crate::line::parse(line).cmd else { return };
     let local = chrono::Local::now();
     let (today, time) = (local.format("%Y-%m-%d").to_string(), local.format("%H:%M").to_string());

@@ -6,9 +6,10 @@ use std::sync::{Arc, Mutex};
 use std::time::Duration;
 
 use ovcp::core::{Audio, ClipInfo};
+use ovcp::handle::Shared;
 use ovcp::hub::{Hub, Out};
 use ovcp::pair::Pairing;
-use ovcp::server::Shared;
+use ovcp::server::Net;
 use serde_json::{Value, json};
 use tokio::io::{AsyncReadExt, AsyncWriteExt};
 use tokio::net::{TcpListener, TcpSocket};
@@ -42,11 +43,11 @@ async fn start() -> Box_ {
     let hub = Hub::new(core).with_pairing(Pairing::new(Box::new(random)));
     let played: Arc<Mutex<Vec<Audio>>> = Arc::default();
     let p = played.clone();
-    let s = Shared::new(hub, Arc::new(move |a: &Audio| p.lock().unwrap().push(a.clone()))).with_trusted(|ip| ip == Ipv4Addr::LOCALHOST);
+    let s = Shared::new(hub, Arc::new(move |a: &Audio| p.lock().unwrap().push(a.clone())));
     let l = TcpListener::bind("0.0.0.0:0").await.unwrap();
     let at = SocketAddr::from((Ipv4Addr::LOCALHOST, l.local_addr().unwrap().port()));
     let dir = tempfile::tempdir().unwrap();
-    tokio::spawn(ovcp::mcp::serve(s.clone(), l, dir.path().join("types")));
+    tokio::spawn(ovcp::mcp::serve(Net::new(s.clone()).with_trusted(|ip| ip == Ipv4Addr::LOCALHOST), l, dir.path().join("types")));
     Box_ { at, s, dir, played }
 }
 
