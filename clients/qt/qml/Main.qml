@@ -184,7 +184,8 @@ Window {
             id: main
             x: 92 + 20; y: 70 + 16
             width: parent.width - x - 20
-            height: foot.y - y - 14 - nowBar.room
+            // the Mixer keeps the bar's room free always: a fader must not move under the hand when a song starts or ends (#419)
+            height: foot.y - y - 14 - (win.view === "mixer" ? nowBar.height : nowBar.room)
             Rectangle {
                 id: offline
                 objectName: "offline-banner"
