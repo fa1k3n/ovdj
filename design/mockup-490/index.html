@@ -1,0 +1,44 @@
+<!DOCTYPE html><meta charset="utf-8"><title>#490: the box's update, on the desk</title>
+<style>
+@font-face{font-family:Barlow;font-weight:400;src:url(../../clients/ovcp-web/fonts/Barlow-Regular.ttf)}
+@font-face{font-family:Barlow;font-weight:600;src:url(../../clients/ovcp-web/fonts/Barlow-SemiBold.ttf)}
+@font-face{font-family:Barlow;font-weight:700;src:url(../../clients/ovcp-web/fonts/Barlow-Bold.ttf)}
+:root{--bg:#1d2b31;--bar:#0a171c;--panel:#12282f;--panel2:#173a40;--line:#2a4a53;--strong:#eef3f4;--mute:#9ab0b5;--acc:#5fe0d4;--on:#0c2a2c;--ok:#4ad07a;--warn:#f0c94a;--sel:#17414a}
+.light{--bg:#e9e4d6;--bar:#fbf3e0;--panel:#fdf6e3;--panel2:#eee8d5;--line:#c9bd97;--strong:#073642;--mute:#56676c;--acc:#0f665f;--on:#fdf6e3;--ok:#4f5f00;--warn:#735400;--sel:#e0ebe6}
+*{box-sizing:border-box;margin:0}body{font:15px Barlow;color:var(--strong);background:var(--bg);font-variant-numeric:tabular-nums;position:relative;overflow:hidden;min-height:100vh}
+.top{height:70px;border-bottom:1px solid var(--line);background:var(--bar);display:flex;align-items:center;padding:0 24px 0 84px;justify-content:space-between}.top b{font-size:20px;line-height:22px;display:block}.top small{color:var(--acc);font-size:14px}
+.nav{position:absolute;top:70px;left:0;width:92px;bottom:0;border-right:1px solid var(--line);background:var(--bar);padding:14px 10px;font-size:14px;text-align:center}
+.nav div{height:66px;margin-bottom:6px;border-radius:9px;display:grid;place-items:center;color:var(--mute)}.nav .on{background:var(--sel);color:var(--acc)}
+.tabs{position:absolute;left:112px;top:88px;right:20px;height:42px;border-bottom:1px solid var(--line);display:flex;gap:44px;padding:8px 20px;font-weight:600;color:var(--mute)}.tabs .on{color:var(--strong);box-shadow:0 13px 0 -10px var(--acc),0 14px 0 -11px var(--acc)}
+.dot{display:inline-block;width:8px;height:8px;border-radius:4px;background:var(--warn);margin-left:7px}
+.p{border:1px solid var(--line);border-radius:12px;background:var(--panel);padding:16px;width:820px}.p h2{font-size:12px;font-weight:600;color:var(--mute);margin-bottom:12px}
+.r{display:flex;align-items:center;gap:14px;min-height:52px}.r .m{flex:1}.r b{display:block;font-size:16px;font-weight:600;line-height:22px}.r p{font-size:14px;color:var(--mute);line-height:19px}
+.b{display:inline-grid;place-items:center;height:32px;border:1px solid var(--line);background:var(--panel2);border-radius:9px;padding:0 14px;font-weight:600;font-size:14px;white-space:nowrap}.b.acc{background:var(--acc);color:var(--on);border:0}
+.bar{height:6px;border-radius:3px;background:var(--panel2);margin-top:9px;overflow:hidden}.bar i{display:block;height:100%;background:var(--acc)}
+.ok{color:var(--ok)!important}.warn{color:var(--warn)!important}
+.f{display:flex;align-items:center;height:44px}.f>span{width:138px}.f>div{border:1px solid var(--line);background:var(--panel2);border-radius:9px;height:34px;width:300px;padding:7px 10px;color:var(--mute)}
+.note{position:absolute;right:20px;bottom:46px;width:392px;border:1px solid var(--line);border-radius:12px;background:var(--panel);padding:14px 16px;box-shadow:0 8px 24px #0006}
+.note .bs{display:flex;gap:8px;margin-top:12px}.note b{font-weight:600;font-size:16px}.note p{font-size:14px;color:var(--mute);line-height:19px;margin-top:3px}
+.foot{position:absolute;left:92px;right:0;bottom:0;height:32px;border-top:1px solid var(--line);background:var(--bar);display:flex;align-items:center;padding:0 20px;font-size:13px;color:var(--mute)}
+.grid{padding:24px;display:grid;gap:12px;width:1000px}.grid .c{display:flex;gap:16px;align-items:center}.grid .c>span{width:132px;color:var(--mute);font-size:13px;line-height:17px}
+</style><body><script>
+const q=new URLSearchParams(location.search),st=q.get('s')||'ready';if(q.has('light'))document.documentElement.className='light'
+const S={
+none:['OV DJ 1.0','The newest version. Looked for today, 18:02.','','<span class=b>Look again</span>'],
+ready:['OV DJ 1.1 is ready for the box','It has 1.0 now. It takes about 5 minutes, and the box starts again once.','','<span class=b>What is new</span><span class="b acc">Install</span>'],
+sending:['Sending 1.1 to the box','62 %, about 2 minutes left. The music plays as usual, and this screen has to stay on.','<div class=bar><i style="width:62%"></i></div>','<span class=b>Stop sending</span>'],
+waiting:['1.1 is on the box, and waits','It is installed when the music has stopped and no game is on.','','<span class=b>Not now</span>'],
+restarting:['The box is being updated','It starts again now. This screen finds it by itself, in about 2 minutes.','<div class=bar><i style="width:40%"></i></div>',''],
+updated:['OV DJ on the box is updated to 1.1','Songs, shortcuts and settings are as before.','','<span class=b>What is new</span>','ok'],
+back:['The update to 1.1 did not work','The box is back on 1.0, as before. Nothing is lost.','','<span class=b>Try again</span>','warn'],
+refused:['That is not an update from OV DJ','The file on the USB stick was not taken. Nothing was changed.','','<span class=b>OK</span>','warn'],
+stick:['The USB stick has OV DJ 1.1','It is installed when the music has stopped and no game is on.','','<span class=b>Not now</span>']}
+const row=k=>{const[a,b,x,btn,c]=S[k];return`<div class=r><div class=m><b class="${c||''}">${a}</b><p>${b}</p>${x}</div>${btn}</div>`}
+const panel=k=>`<div class=p><h2>The box</h2>${row(k)}</div>`
+if(st=='all'){document.body.innerHTML=`<div class=grid>${[['none','Nothing new'],['ready','Ready to fetch'],['sending','After Install'],['waiting','Music, or a game'],['restarting','The box is away'],['updated','Done'],['back','It went back by itself'],['refused','A wrong file'],['stick','From a USB stick']].map(([k,n])=>`<div class=c><span>${n}</span>${panel(k)}</div>`).join('')}</div>`}
+else{const nav=['In-game','Set list','Media','Mixer','Automation','Sessions','Setup'].map(n=>`<div class="${n=='Setup'&&st!='notice'||n=='In-game'&&st=='notice'?'on':''}">${n}</div>`).join('')
+const notice=`<div class=note><b>An update for the box is ready</b><p>OV DJ 1.1. It takes about 5 minutes, when nothing plays.</p><div class=bs><span class="b acc">Install</span><span class=b>Later</span></div></div>`
+const page=`<div class=tabs>${['Server','Sound','Game','Venues','Controllers','Spotify','Look','Admin'].map((t,i)=>`<span class="${i?'':'on'}">${t}${i||!['ready','back','refused'].includes(st)?'':'<i class=dot></i>'}</span>`).join('')}</div>
+<div style="position:absolute;left:112px;top:146px;display:grid;gap:14px"><div class=p><h2>Server</h2><div class=f><span>Address</span><div>ovdj.local</div></div><p class=ok style="font-size:14px;margin-top:8px">Connected</p></div>${panel(st)}</div>`
+document.body.innerHTML=`<div class=top><div><b>OV DJ</b><small>On Venue DJ</small></div><span><span style="color:var(--mute)">Sat Dec 26, 18:43</span> &nbsp; <span class=ok style="font-weight:600">● Connected</span></span></div><div class=nav>${nav}</div>${page}${q.has('notice')?notice:''}<div class=foot>Server ovdj.local</div>`}
+</script>
