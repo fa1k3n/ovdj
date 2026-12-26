@@ -22,8 +22,8 @@ use ovdj_names::{Message, msg};
 use serde::{Deserialize, Serialize};
 use serde_json::{Map, Value, json};
 
-use crate::words::good_name;
 use crate::line::{Addr, How, PFL, Then, parse_addr, quote};
+use crate::words::good_name;
 
 /// The scripts that come with the program: their ID and text.
 pub const SHIPPED: &[(&str, &str)] = &[
