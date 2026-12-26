@@ -16,7 +16,7 @@ own=$T/root/etc/NetworkManager/system-connections/ovdj-own.nmconnection
 venue=${own/own/venue}
 home=$T/root/home/ovdj
 
-for c in useradd usermod chown sysctl iw hostnamectl loginctl firewall-cmd systemctl runuser; do
+for c in useradd usermod chpasswd chown sysctl iw hostnamectl loginctl firewall-cmd systemctl runuser; do
     printf '#!/bin/sh\necho "%s $*" >>"$LOG"\n' $c >"$T/bin/$c"
 done
 echo 'echo "alsa_output.usb-card.analog-stereo  USB card"' >>"$T/bin/runuser"
@@ -67,7 +67,7 @@ start() {
 kit setup --country se || bad "setup"
 server=$(cat "$T/pid")
 says "the sample game is loaded"; says "http://ovdj.local"
-for c in "loginctl enable-linger ovdj" "systemctl --user -M ovdj@ enable ovdj-engine.service" "hostnamectl set-hostname ovdj" "usermod -aG audio ovdj" "iw reg set SE" "systemctl enable --now ovdj-kit.socket"; do says "$c" "$LOG"; done
+for c in "loginctl enable-linger ovdj" "systemctl --user enable ovdj-engine.service" "hostnamectl set-hostname ovdj" "usermod -aG audio ovdj" "iw reg set SE" "systemctl enable --now ovdj-kit.socket"; do says "$c" "$LOG"; done
 same "$(tail -1 "$LOG")" "nmcli --wait 30 connection up OV DJ kit"
 ok "a kit is set up, and its network comes last"
 
@@ -167,4 +167,43 @@ ok "removed again, and the songs stay"
 if command -v firewall-offline-cmd >/dev/null && [ "$(/usr/bin/id -u)" = 0 ]; then
     cp "$here/ovdj.xml" /etc/firewalld/zones/ovdj.xml; firewall-offline-cmd --check-config >/dev/null; ok "firewalld takes the zone"
 fi
+# the image's first start (image/files): what is on the SD card decides, and a mistake there never leaves a kit without a network
+card=$T/card; mkdir -p "$card"
+cat >"$T/fake-kit" <<'K'
+#!/bin/bash
+echo "kit $*" >>"$LOG"
+case "$*" in *short*) echo "ovdj-kit: a Wi-Fi password has 8 to 63 characters" >&2; exit 1 ;; label) echo "Wi-Fi:     Rink"; echo "Password:  secret-word" ;; setup*) echo "- OV DJ starts by itself"; echo "Password:  secret-word" ;; esac
+K
+chmod +x "$T/fake-kit"
+first() { rm -f "$T/ready"; OVDJ_CARD=$card OVDJ_READY=$T/ready OVDJ_KIT=$T/fake-kit "$here/image/files/usr/libexec/ovdj/ovdj-kit-first-start" >"$T/out" 2>&1; }
+printf '\357\273\277country = NO\r\nname =  Rink 2 \r\npassword = with = sign\r\n' >"$card/ovdj-kit.txt"
+first || bad "the first start"
+says "kit setup --country NO --name Rink 2 --password with = sign" "$LOG"
+[ -e "$T/ready" ] || bad "not marked as set up"
+says "secret-word" "$card/ovdj-label.txt"
+if grep -q secret-word "$T/out"; then bad "the password is in the journal"; fi
+[ ! -e "$card/ovdj-kit-problem.txt" ] || bad "a problem without one"
+printf 'country = SE\nname = Rink\npassword = short\n' >"$card/ovdj-kit.txt"
+first || bad "the first start with a mistake"
+says "8 to 63 characters" "$card/ovdj-kit-problem.txt"
+same "$(grep '^kit setup' "$LOG" | tail -1)" "kit setup --country SE"
+cp "$here/image/ovdj-kit.txt" "$card/"; first || bad "the first start with the card's own file"
+same "$(grep '^kit setup' "$LOG" | tail -1)" "kit setup --country SE --name OV DJ"
+[ ! -e "$card/ovdj-kit-problem.txt" ] || bad "the old problem is still there"
+! grep -q 'useradd.*admin' "$LOG" || bad "a user admin that nobody asked for"
+printf 'name = Rink\r\nadmin = look-after-it\r\n' >"$card/ovdj-kit.txt"; first || bad "the first start with an admin"
+says "useradd --create-home --groups wheel" "$LOG"; says "systemctl enable --now sshd.service" "$LOG"
+if grep -q look-after-it "$card/ovdj-kit.txt" "$T/out"; then bad "the admin's password is left behind"; fi
+says "name = Rink" "$card/ovdj-kit.txt"
+ok "the image's first start reads the card, and a mistake there is told and passed over"
+
+# greenboot's question at every start: does the engine answer?
+health() { OVDJ_READY=$T/ready OVDJ_KIT_PORT=$1 OVDJ_CHECK_SECONDS=2 "$here/image/files/usr/lib/greenboot/check/required.d/50_ovdj_engine.sh" >"$T/out" 2>&1; }
+if health 5994; then bad "an engine that is not there answers"; fi
+rm "$T/ready"; health 5994 || bad "a kit that is not set up fails"
+touch "$T/ready"
+server2=; "$engine" --config "$home/.config/ovdj/default.toml" --media "$home/Music" --data "$T/data2" --listen 127.0.0.1:5995 --ws 127.0.0.1:5996 >"$T/server2" 2>&1 & server2=$!
+OVDJ_READY=$T/ready OVDJ_KIT_PORT=5995 OVDJ_CHECK_SECONDS=20 "$here/image/files/usr/lib/greenboot/check/required.d/50_ovdj_engine.sh" >"$T/out" 2>&1 || bad "the engine answers, and the check does not hear it"
+kill $server2
+ok "the check at a start asks the engine"
 echo "$n tests passed"

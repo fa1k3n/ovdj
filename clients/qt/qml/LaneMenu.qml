@@ -23,7 +23,7 @@ Popup {
         color: over.containsMouse && enabled ? Rink.mix(Rink.acc, Rink.panel, .3) : "transparent"
         opacity: enabled ? 1 : .45
         Txt { x: 10; width: parent.width - 16; height: parent.height; text: choice.text; px: 14; color: Rink.strong }
-        MouseArea { id: over; anchors.fill: parent; hoverEnabled: true; cursorShape: Qt.PointingHandCursor; onClicked: { menu.close(); choice.chosen() } }
+        Hit { id: over; onClicked: { menu.close(); choice.chosen() } }
     }
     contentItem: Column {
         Choice { objectName: "lane-menu-edit"; text: qsTr("Edit lane…"); onChosen: menu.edit(menu.addr) }

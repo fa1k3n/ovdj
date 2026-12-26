@@ -226,10 +226,12 @@ private slots:
         deck->setEnabled(true);
         const auto free = [&](int row) { return deck->meterRows().value(row - 1).toMap()["free"].toBool(); };
         QCOMPARE(deck->meterRows().size(), 4);
-        QVERIFY(!free(1) && !free(2) && free(3) && free(4));
+        QVERIFY(!free(1) && !free(2) && free(3) && !free(4)); // the transitions are on the lowest (#419)
+        QCOMPARE(face(24).icon, QString("tcut"));
         QVERIFY(!fake->commands().contains("SUBSCRIBE SPECTRUM"));
         settings->setMeter(4);
         QVERIFY(gotCommand("SUBSCRIBE SPECTRUM"));
+        QVERIFY(free(4)); // but a meter that is there already stays
         QCOMPARE(face(24).fill, 0);
         fake->push("SPECTRUM", R"({"channel":1,"bands":[],"lufs":-14.0,"peak":-9.0})");
         QTRY_COMPARE(face(24).fill, Deck::MeterSteps);
@@ -824,6 +826,29 @@ private slots:
         QVERIFY(HidDeck::cannotOpen().contains("udev"));
 #endif
         QVERIFY(!HidDeck::runs("no-such-program.exe"));
+    }
+
+    /// SD-01, SD-22: what the driver sends. The XL takes a JPEG turned half round; the Mini a BMP turned a quarter and mirrored.
+    void aKeysPictureIsAsTheModelTakesIt() {
+        QImage img(96, 96, QImage::Format_RGB32);
+        img.fill(Qt::black);
+        for (int y = 0; y < 20; ++y)
+            for (int x = 0; x < 20; ++x)
+                img.setPixelColor(x, y, Qt::white);
+        const QByteArray xl = HidDeck::picture("xl", img);
+        QVERIFY(xl.startsWith("\xff\xd8"));
+        QImage back;
+        QVERIFY(back.loadFromData(xl, "JPG"));
+        QCOMPARE(back.size(), QSize(96, 96));
+        QVERIFY(back.pixelColor(92, 92).lightness() > 200); // the top left corner is now bottom right
+        QVERIFY(back.pixelColor(3, 3).lightness() < 50);
+        const QByteArray mini = HidDeck::picture("mini", img);
+        QVERIFY(mini.startsWith("BM"));
+        QVERIFY(back.loadFromData(mini, "BMP"));
+        QCOMPARE(back.size(), QSize(80, 80));
+        QVERIFY(back.pixelColor(3, 3).lightness() > 200);
+        QVERIFY(back.pixelColor(76, 76).lightness() < 50);
+        QVERIFY(HidDeck::picture("none", img).isEmpty());
     }
 };
 

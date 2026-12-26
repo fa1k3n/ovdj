@@ -73,6 +73,10 @@ name = "server"
 required-features = ["server"]
 
 [[test]]
+name = "setup"
+required-features = ["server"]
+
+[[test]]
 name = "notices"
 required-features = ["notice"]
 

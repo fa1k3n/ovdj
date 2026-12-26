@@ -10,20 +10,26 @@ use std::sync::Arc;
 use ovdj_names::{Message, msg};
 use serde_json::{Map, Value, json};
 
-use crate::automation::{self, Automation, Host, Saved};
+use crate::automation::{self, Automation, Host, Led, Saved};
 use crate::core::{Audio, ClipInfo, Core, Event, Fx, MediaChange, Reply, Run, is_spotify, streams, track_json};
 use crate::game::{Format, Game};
 use crate::gametype;
 use crate::grid::Grid;
 use crate::line::{
-    self, Addr, AutomationOp, Command, GameTypeOp, LaneOp, NetworkOp, PairWith, Refusal, ServiceOp, SessionOp, StreamingOp, Then, Topic, VenueOp,
+    self, Addr, AutomationOp, Command, GameTypeOp, LaneOp, NetworkOp, PairWith, Refusal, ServiceOp, SessionOp, StreamingOp, Then, Topic, Uses,
+    VenueOp,
 };
 use crate::ovr;
 use crate::pair::{Access, Pairing};
-use crate::playlog::{Clock, LogFile, PlayLog, PlayLogOp, Stamp};
-use crate::state::{self, MemStore, SavedMatch, SessionFile, Store};
+use crate::playlog::{self, Clock, PlayLog, PlayLogOp, Stamp};
+use crate::state::{self, MemStore, SavedMatch};
 use crate::venues::{self, Venues};
 use crate::why;
+
+// What an edge that keeps things has to know of the rules' own: the disk is behind these (disk.rs, #462).
+pub use crate::automation::MAX_TEXT;
+pub use crate::playlog::{LogFile, LogStore};
+pub use crate::state::{SessionFile, State, Store, slug};
 
 pub type Id = u64;
 
@@ -41,6 +47,16 @@ pub struct Out {
     pub jobs: Vec<Job>,
     /// What went wrong, for [`crate::server::Shared::set_notices`] (#404).
     pub notices: Vec<Message>,
+}
+
+/// What the OVR edge is to read ([`Hub::follows`]).
+#[derive(Clone, Debug, Default, PartialEq)]
+pub struct Follows {
+    /// None: nothing.
+    pub game: Option<String>,
+    /// Goes up with each change of game, also when it is the same one again.
+    pub switches: u64,
+    pub lineup: bool,
 }
 
 /// A command that waits for Spotify: the reply goes to `client` once the Spotify edge is done.
@@ -96,6 +112,11 @@ pub enum Done {
     /// The reply's code: 403 (not a Spotify link, or not the login's address), 404 (nothing found), 503 (Spotify
     /// cannot be reached, or is not logged in, or no Spotify app is set up).
     Refused(u16),
+}
+
+/// Reads the play log for a [`JobOp::PlayLog`]; takes a while for a log of years, so off the hub.
+pub fn read_log(op: &PlayLogOp, log: &LogFile) -> Done {
+    playlog::read(op, log).map_or_else(Done::Refused, Done::Json)
 }
 
 /// Spotify's status as OVCP sends it (#39: a streaming service's, with `"service":"spotify"`): every field there,
@@ -156,7 +177,7 @@ struct Reach<'a> {
 }
 
 impl Host for Reach<'_> {
-    fn send(&mut self, line: &str) -> Result<String, String> {
+    fn send(&mut self, line: &str, led: &Led) -> Result<String, String> {
         let r = line::parse(line);
         let cmd = match r.cmd {
             Err(Refusal::Unknown) => return Err("400 ERROR".into()),
@@ -168,8 +189,10 @@ impl Host for Reach<'_> {
             Ok(cmd) => cmd,
         };
         let mut fx = Fx::default();
+        self.hub.led = led.clone();
         let mut reply = self.hub.told(NOBODY, &None, &r.name, cmd, self.hub.at, &mut fx, self.out).into_iter();
         self.hub.send(fx, self.out);
+        self.hub.led = Led::new();
         match reply.next() {
             Some(l) if !l.starts_with('2') => Err(l),
             // none: Spotify is asked first, and then it is done
@@ -205,8 +228,12 @@ pub struct Hub {
     /// What the arena hears in a live session (#232).
     plays: PlayLog,
     clock: Clock,
+    /// The clock by hand as the game has it while it goes, and the wall clock then, ms (#459).
+    going: Option<((u64, u64), u64)>,
     /// The hub's time in this step.
     at: u64,
+    /// Open to the start, the session files and the tests. The edges use the methods: what is changed past the hub, no screen is
+    /// told and nobody saves (#463).
     pub core: Core,
     pub game: Game,
     clients: BTreeMap<Id, Client>,
@@ -252,8 +279,10 @@ pub struct Hub {
     /// The folder of the venue's own scripts, to show (#335).
     pub scripts_folder: Option<String>,
     automation: Automation,
-    /// What the scripts are still to hear.
-    happened: VecDeque<(&'static str, Value)>,
+    /// What the scripts are still to hear, and what led to it.
+    happened: VecDeque<(&'static str, Value, Led)>,
+    /// What led to the command of a script that is being done; empty for all others.
+    led: Led,
     /// The scripts are being called: [`Hub::automation`] is not in its place, so the state is not saved until they are done.
     automating: bool,
     unsaved: bool,
@@ -299,6 +328,7 @@ impl Hub {
             told_private: false,
             plays: PlayLog::new(LogFile::default(), &Stamp::utc(0)).0,
             clock: Box::new(Stamp::utc),
+            going: None,
             at: 0,
             manual: SavedMatch::default(),
             found: BTreeMap::new(),
@@ -311,6 +341,7 @@ impl Hub {
             scripts_folder: None,
             automation: Automation::new(),
             happened: VecDeque::new(),
+            led: Led::new(),
             automating: false,
             unsaved: false,
             telling: false,
@@ -466,6 +497,12 @@ impl Hub {
             (self.game.gametime, self.game.matchdata) = a;
         }
         self.manual = st.show.match_.clone();
+        // The clock by hand went when the server stopped, and the game has gone on since (#459).
+        if let Some((wall, said)) = st.going.filter(|_| self.game.gametime.is_none() || !self.game.connected) {
+            let away = (self.clock)(self.at).ms.saturating_sub(wall);
+            let on = self.game.go_on(said, away);
+            self.warn(if on { msg!("game.clock_went_on") } else { msg!("game.clock_stands") });
+        }
         self.see_game(true);
         // Before the scripts are told: what they do is saved at once, and then with the session's name (#375).
         (self.session, self.base) = (st.session, st.base);
@@ -473,7 +510,8 @@ impl Hub {
         self.thens(None);
         self.automate(&mut Out::default());
         self.told = (self.session.clone(), self.modified());
-        self.saved = self.state_json();
+        // what was read of a clock by hand is written over at the next change, or the next start would tell of it again
+        self.saved = if st.going.is_some() { String::new() } else { self.state_json() };
         audio
     }
 
@@ -519,8 +557,28 @@ impl Hub {
         state::Show { automation: self.automation.saved(), ..state::show(&self.core, &self.manual) }
     }
 
+    /// The show's fingerprint. A clock by hand that has gone on by itself is no change of anybody's: it counts as when it was
+    /// started (#477).
+    fn print(&mut self) -> String {
+        let mut show = self.show();
+        if let Some(from) = &self.game.from {
+            show.match_.clock = Some(from.clone());
+        }
+        state::fingerprint(&show)
+    }
+
     fn modified(&mut self) -> bool {
-        state::fingerprint(&self.show()) != self.base
+        self.print() != self.base
+    }
+
+    /// When the clock by hand was started, on the wall clock, and what it said then: read once for each start, so that the state
+    /// is the same for as long as it goes.
+    fn going(&mut self) -> Option<(u64, u64)> {
+        let is = self.game.going();
+        if is != self.going.map(|g| g.0) {
+            self.going = is.map(|g| (g, (self.clock)(self.at).ms.saturating_sub(self.at.saturating_sub(g.0))));
+        }
+        self.going.map(|((_, said), wall)| (wall, said))
     }
 
     fn state_json(&mut self) -> String {
@@ -532,6 +590,7 @@ impl Hub {
             master: (self.core.main != 1.0).then_some(self.core.main),
             pfl: state::pfl(&self.core),
             adapters: Some(state::SavedAdapters { gametime: self.game.gametime, matchdata: self.game.matchdata }),
+            going: self.going(),
             formats: self.game.formats.clone(),
             ovr: None,
             points: self.core.points.clone(),
@@ -770,7 +829,11 @@ impl Hub {
 
     /// Run a command; no lines when it waits for Spotify.
     #[allow(clippy::too_many_arguments)]
-    fn run(&mut self, id: Id, req: &Option<String>, name: &str, cmd: Command, now: u64, fx: &mut Fx, out: &mut Out) -> Vec<String> {
+    fn run(&mut self, id: Id, req: &Option<String>, name: &str, mut cmd: Command, now: u64, fx: &mut Fx, out: &mut Out) -> Vec<String> {
+        // A press on a screen or a deck uses the armed transition; a script only when it asks (#419).
+        if let Command::Play { clip: None, mix: None, transition: t @ None, .. } = &mut cmd {
+            *t = (id != NOBODY).then_some(Uses::Armed);
+        }
         let ok = |code: u16| format!("{code} {name} OK");
         // The headphones: what cannot be heard there is refused, with the reason, and never goes to the arena instead (#215).
         if let Some(why) = self.core.pfl_silent().filter(|_| cmd.listens() || cmd.pfl() && self.core.player().is_none()) {
@@ -1074,8 +1137,11 @@ impl Hub {
             cmd => match self.core.apply(&cmd, now) {
                 Ok((reply, f)) => {
                     *fx = f;
+                    if matches!(cmd, Command::Transition(Some(_))) && fx.events.iter().any(|e| e.name == "TRANSITION") {
+                        self.happen("transition_armed", automation::in_seconds(self.core.transition.json()));
+                    }
                     if let Command::Lane(LaneOp::Remove(a)) = &cmd {
-                        self.happened.push_back((REMOVED, a.to_string().into()));
+                        self.happened.push_back((REMOVED, a.to_string().into(), Led::new()));
                     }
                     if let Command::Lane(LaneOp::Add { addr, look, .. } | LaneOp::Set { addr, look, .. }) = &cmd {
                         if look.then.is_some() {
@@ -1143,7 +1209,7 @@ impl Hub {
                     return Err(403);
                 }
                 let show = self.show();
-                let base = state::fingerprint(&show);
+                let base = self.print();
                 let shown = |side: &str| serde_json::from_value::<state::SavedTeam>(self.game.json()[side].clone()).ok();
                 let teams = Some((shown("home"), shown("away")));
                 if let Err(e) = self.store.write(SessionFile { version: state::VERSION, name: name.clone(), saved: 0, show, teams }) {
@@ -1228,7 +1294,7 @@ impl Hub {
                 show.match_ = show.match_.next();
                 self.replace(&show, now, fx, out);
                 self.session = None;
-                self.base = state::fingerprint(&self.show());
+                self.base = self.print();
                 Ok(Reply::Ok)
             }
             // Not while a song plays, as its half would be in the log.
@@ -1270,13 +1336,28 @@ impl Hub {
         match op {
             GameTypeOp::Get(name) => {
                 let name = name.or_else(|| self.session.clone()).unwrap_or_default();
-                let gt = gametype::GameType { automation: self.automation.saved(), ..gametype::from_core(&self.core, &name) };
+                let game = Some(&self.game.format).filter(|f| **f != Format::default()).cloned();
+                let gt = gametype::GameType { automation: self.automation.saved(), game, ..gametype::from_core(&self.core, &name) };
                 Ok(gametype::to_json(&gt))
+            }
+            GameTypeOp::Sport(sport) => {
+                let said = json!({"sport": sport});
+                if self.core.sport != sport {
+                    self.core.sport = sport;
+                    fx.events.push(Event { name: "GAMETYPE", topic: Topic::State, body: said.as_object().expect("an object").clone() });
+                }
+                Ok(said)
             }
             GameTypeOp::Check(json) => gametype::check(&self.core, &gametype::parse(&json).map_err(bad)?.follow(&self.core), spotify_on),
             GameTypeOp::Load(json) => {
                 let gt = gametype::parse(&json).map_err(bad)?.follow(&self.core);
+                let before = self.core.sport.clone();
                 let loaded = gametype::load(&mut self.core, &gt, spotify_on)?;
+                // Of another sport, without a format of its own: not that of the sport before.
+                let other = before.is_some() && gt.sport.is_some() && before != gt.sport;
+                if let Some(f) = gt.game.clone().or_else(|| other.then(Format::default)).filter(|f| *f != self.game.format) {
+                    fx.events.extend(self.game.play_as(f));
+                }
                 fx.audio.extend(loaded.audio);
                 if !loaded.marked.is_empty() {
                     let Value::Object(body) = json!({"added": loaded.marked, "removed": [], "renamed": []}) else { unreachable!() };
@@ -1354,6 +1435,39 @@ impl Hub {
         self.game.roster(game, roster);
     }
 
+    /// The game to follow on OVR now, for the edge that reads it.
+    pub fn follows(&self) -> Follows {
+        let g = &self.game;
+        Follows { game: g.game.clone().filter(|_| g.polling()), switches: g.switches, lineup: g.lineup_wanted() }
+    }
+
+    /// The day's list of games is asked for, `today` being the day here: the district whose list is to be read; None when it was
+    /// read a moment ago.
+    pub fn games_wanted(&mut self, date: &str, today: &str, now: u64) -> Option<u32> {
+        self.game.today = Some(today.to_string());
+        (!self.game.games_fresh(date, now)).then_some(self.game.district)
+    }
+
+    /// The day's list was read ([`Game::listed`]). No screen is told: the one that asked gets it as its answer.
+    pub fn games(&mut self, date: &str, games: &[ovr::Listed], today: &str, time: &str, now: u64) {
+        self.game.listed(date, games, today, time, now);
+    }
+
+    /// The lanes in use now ([`Core::playing`]).
+    pub fn lanes_in_use(&self) -> Vec<Addr> {
+        self.core.playing()
+    }
+
+    /// The PIN for a new screen, and how long it is good for ([`Pairing::pin`]).
+    pub fn pin(&mut self, now: u64) -> (Option<String>, u64) {
+        self.pairing.pin(now)
+    }
+
+    /// The paired screen with this token: its name, and whether it may only look.
+    pub fn paired(&self, token: &str) -> Option<(&str, bool)> {
+        self.pairing.screen(token).map(|s| (s.name.as_str(), s.readonly))
+    }
+
     fn events(&mut self, events: Vec<Event>) -> Out {
         let mut out = Out::default();
         self.send(Fx { events, ..Fx::default() }, &mut out);
@@ -1387,7 +1501,7 @@ impl Hub {
     /// Something for the scripts to hear, when there are any.
     fn happen(&mut self, event: &'static str, body: Value) {
         if self.automating || !self.automation.is_empty() {
-            self.happened.push_back((event, body));
+            self.happened.push_back((event, body, self.led.clone()));
         }
     }
 
@@ -1538,16 +1652,16 @@ impl Hub {
         let part = |i: usize| clock.get(i..i + 2).and_then(|p| p.parse::<f64>().ok()).unwrap_or(0.0);
         let wall = part(11) * 3600.0 + part(14) * 60.0 + clock.get(17..23).and_then(|p| p.parse::<f64>().ok()).unwrap_or(0.0);
         let start = self.game.starts().and_then(|s| s.split_once(' ')).filter(|(day, _)| clock.starts_with(day)).map(|(_, time)| time);
-        let gone = t.clock.as_deref().map_or(0, crate::game::secs);
+        let gone = t.clock.as_deref().map_or(0, crate::words::secs);
         let penalties: Vec<Value> = t
             .running_penalties()
             .map(|p| {
                 let number = p.number.as_ref().and_then(|n| n.parse::<u32>().ok());
-                json!({"side": p.side, "number": number, "minutes": p.minutes, "ends": crate::game::secs(&p.end), "left": crate::game::secs(&p.end).saturating_sub(gone)})
+                json!({"side": p.side, "number": number, "minutes": p.minutes, "ends": crate::words::secs(&p.end), "left": crate::words::secs(&p.end).saturating_sub(gone)})
             })
             .collect();
         json!({
-            "wall": wall, "start": start, "penalties": penalties, "intermission": self.game.format.intermission, "periods": self.game.format.periods,
+            "wall": wall, "start": start, "penalties": penalties, "intermission": self.game.format.intermission, "periods": self.game.format.periods, "sport": self.core.sport, "transition": automation::in_seconds(self.core.transition.json()),
             "lanes": lanes, "score": {"home": t.score.0, "away": t.score.1}, "period": t.period,
             "overtime": t.period > self.game.format.periods, "clock": t.clock, "left": t.left(&self.game.format), "running": t.running, "final": t.final_,
             "home": g["home"]["name"], "away": g["away"]["name"],
@@ -1570,7 +1684,7 @@ impl Hub {
     fn thens(&mut self, lane: Option<Addr>) {
         let all = self.core.arena().flat_map(|(c, ch)| ch.lanes.iter().map(move |(n, l)| (Addr { channel: *c, layer: Some(*n) }, l)));
         let are: Vec<Addr> = all.filter(|(a, l)| lane.map_or(l.then.is_some(), |x| x == *a)).map(|(a, _)| a).collect();
-        self.happened.extend(are.into_iter().map(|a| (THEN, a.to_string().into())));
+        self.happened.extend(are.into_iter().map(|a| (THEN, a.to_string().into(), Led::new())));
     }
 
     /// The scripts hear of the songs that are about to end, before they do; of those of `now` whatever is left of them.
@@ -1593,7 +1707,7 @@ impl Hub {
         self.telling = true;
         self.with_automation(out, |a, h, now, at| a.timers(now, h, at));
         loop {
-            while let Some((event, body)) = self.happened.pop_front() {
+            while let Some((event, body, led)) = self.happened.pop_front() {
                 let lane = |v: &Value| v.as_str().and_then(line::parse_addr);
                 let then = lane(&body).filter(|_| event == THEN).and_then(|a| Some((a, self.core.at(a)?.then)));
                 self.with_automation(out, |a, h, now, at| match event {
@@ -1601,7 +1715,7 @@ impl Hub {
                     THEN => then.into_iter().for_each(|(lane, then)| a.hand_over(lane, then, h, now, at)),
                     REMOVED => lane(&body).into_iter().for_each(|l| a.lane_removed(l)),
                     HANDED => lane(&body["lane"]).into_iter().for_each(|l| a.handed(l, at)),
-                    _ => a.fire(event, &body, h, now, at),
+                    _ => a.fire(event, &body, led, h, now, at),
                 });
             }
             if !self.automation.changed() {
@@ -2042,7 +2156,7 @@ impl Hub {
     }
 
     /// What a channel sounds like now, to the screens that draw it. Not the headphones: the screens draw what the arena hears.
-    pub fn spectrum(&mut self, channel: u32, h: crate::sound::Hearing) -> Out {
+    pub fn spectrum(&mut self, channel: u32, h: crate::words::Hearing) -> Out {
         let mut out = Out::default();
         if channel == line::PFL {
             return out;
@@ -2497,7 +2611,7 @@ mod tests {
     fn the_spectrum_goes_to_who_asks_for_it() {
         let (mut h, id) = hub();
         h.line(id, "SUBSCRIBE", 0);
-        let heard = |lufs, peak| crate::sound::Hearing { bands: vec![0, 99], lufs, peak };
+        let heard = |lufs, peak| crate::words::Hearing { bands: vec![0, 99], lufs, peak };
         assert!(h.spectrum(1, heard(None, None)).lines.is_empty(), "not to a screen that did not ask by name");
         h.line(id, "SUBSCRIBE SPECTRUM", 0);
         let out = h.spectrum(1, heard(Some(-13.84), Some(-9.06)));
@@ -3201,9 +3315,68 @@ mod tests {
         h.line(id, "PLAY 2-10 pause/p", 0);
         h.line(id, "PLAY 1-60 goals/a", 10);
         let errors: Vec<Value> = h.automation.json().as_array().unwrap().iter().map(|i| i["error_id"].clone()).collect();
-        assert_eq!(errors.iter().filter(|e| *e == "automation.too_many_commands").count(), 1, "one is stopped, and with it the other: {errors:?}");
+        assert_eq!(errors, ["automation.answers_others", "automation.answers_others"]);
         assert!(h.core.running(20).iter().any(|(a, _)| a.to_string() == "2-10"));
         assert_eq!(lines(&h.line(id, "PLAY 1-20 pause/p", 30))[0], "202 PLAY OK");
+    }
+
+    /// The hub goes on until `to`, ms, as the server lets it.
+    fn on_until(h: &mut Hub, from: u64, to: u64) {
+        (from..to).step_by(50).for_each(|now| drop(h.tick(now)));
+    }
+
+    /// The error of each instance.
+    fn errors(h: &Hub) -> Vec<String> {
+        h.automation.json().as_array().unwrap().iter().map(|i| i["error"].as_str().unwrap_or_default().into()).collect()
+    }
+
+    /// Requirements: RP-161.
+    #[test]
+    fn scripts_that_answer_each_other_slowly_are_stopped_too_and_say_which_they_are() {
+        let on = |from: &str, to: &str, wait: u32| {
+            format!(
+                "ovdj.on(\"lane_start\", function(e) if e.lane == \"{from}\" then ovdj.after({wait}, function() ovdj.play(\"{to}\", {{clip = \"goals/a\"}}) end) end end)"
+            )
+        };
+        // one that only listens, and answers with what nobody hears, goes on
+        let duck = "ovdj.on(\"lane_start\", function() ovdj.send(\"MIXER 1-20 VOLUME 0.5\") end)";
+        for wait in [50, 1_000] {
+            let (mut h, id) = automated(&[&on("1-50", "1-60", wait), duck, &on("1-60", "1-50", wait)]);
+            h.line(id, "AUTOMATION SET 3 NAME \"Second\"", 0);
+            h.line(id, "PLAY 2-10 pause/p", 0);
+            h.line(id, "PLAY 1-50 goals/a", 10);
+            on_until(&mut h, 50, 60_000);
+            let they = |other: &str| format!("it and {other} started each other again and again, so they were stopped");
+            assert_eq!(errors(&h), [they("Second"), String::new(), they("T")], "{wait}");
+            let plays = logged(&h).iter().filter(|l| l.starts_with("PLAY")).count();
+            assert_eq!(plays, 2 * 20, "{wait}");
+            assert!(h.core.running(60_000).iter().any(|(a, _)| a.to_string() == "2-10"));
+        }
+        // one alone
+        let (mut h, id) = automated(&[&on("1-60", "1-60", 50).replace("lane_start", "song_start")]);
+        h.line(id, "PLAY 1-60 goals/a", 10);
+        on_until(&mut h, 50, 10_000);
+        assert_eq!(errors(&h), ["it started itself again and again, so it was stopped"]);
+    }
+
+    /// Requirements: RP-161.
+    #[test]
+    fn a_script_that_does_much_on_purpose_goes_on() {
+        // a wait that begins the next one is no answer
+        let count = "local function on() ovdj.send(\"MIXER 1-20 VOLUME 0.5\") ovdj.play(\"1-60\", {clip = \"goals/a\"}) ovdj.after(200, on) end
+            ovdj.on(\"pressed\", on)";
+        // nor is what a person does, however often
+        let stop = "ovdj.on(\"song_start\", function(e) if e.lane == \"1-50\" then ovdj.stop(\"1-50\") end end)";
+        let (mut h, id) = automated(&[count, stop]);
+        h.line(id, "LOADBG 1-20 pause/p", 0);
+        h.line(id, "PLAY 1-20", 10);
+        for n in 0..600 {
+            h.line(id, "PLAY 1-50 goals/a", n * 100 + 20);
+            h.tick(n * 100 + 50);
+        }
+        assert_eq!(errors(&h), ["", ""]);
+        let sent = logged(&h);
+        assert!(sent.iter().any(|l| l.starts_with("PLAY 1-60")) && sent.iter().any(|l| l == "STOP 1-50"), "{sent:?}");
     }
 
     /// Requirements: RP-179.
@@ -3223,6 +3396,27 @@ mod tests {
         assert_eq!(says(10), "10:05 35910.5");
         // tomorrow it is not today's game
         assert_eq!(says(2_000), "nil 35910.5");
+    }
+
+    /// Requirements: RP-201, RP-202 (#419).
+    #[test]
+    fn a_script_arms_a_transition_and_hears_it_and_its_own_songs_do_not_use_it() {
+        let run = r#"ovdj.on("transition_armed", function(e) ovdj.log(e.kind, e.length) end)
+            ovdj.on("pressed", function(e) if e.lane == "1-20" then ovdj.arm{kind = "crossfade", length = 2.5}; 
+                ovdj.log("now", ovdj.transition().length)
+                ovdj.after(5000, function() ovdj.play("1-60") end) end end)"#;
+        let (mut h, id) = automated(&[run]);
+        for l in ["LOADBG 1-20 pause/p", "LOADBG 1-60 goals/a", "PLAY 1-20"] {
+            h.line(id, l, 0);
+        }
+        let all = logged(&h).join("; ");
+        assert!(all.contains("crossfade 2.5") && all.contains("now 2.5"), "{all}");
+        let fade = |o: &Out| o.audio.iter().find_map(|a| if let Audio::Start { fade_in, .. } = a { Some(*fade_in) } else { None });
+        // its own play is a cut, a press uses what is armed
+        assert_eq!(fade(&h.tick(5_000)), Some(0));
+        h.line(id, "STOP 1-60", 6_000);
+        h.line(id, "LOADBG 1-60 goals/a", 6_000);
+        assert_eq!(fade(&h.line(id, "PLAY 1-60", 10_000)), Some(2_500));
     }
 
     /// Requirements: RP-159.
@@ -3316,12 +3510,12 @@ mod tests {
             "REQ 1 STOP 1-20",
             "PLAY PFL goals/a",
         ] {
-            assert!(r.send(l).is_err_and(|e| e.starts_with("503") || e.starts_with("403")), "{l}: {:?}", r.send(l));
+            assert!(r.send(l, &Led::new()).is_err_and(|e| e.starts_with("503") || e.starts_with("403")), "{l}: {:?}", r.send(l, &Led::new()));
         }
-        assert_eq!(r.send("NONSENSE"), Err("400 ERROR".into()));
-        assert_eq!(r.send("PLAY 1-99"), Err("401 PLAY ERROR there is no lane 1-99".into()));
-        assert_eq!(r.send("MIXER 1 MASTERVOLUME"), Ok("1.0".into()));
-        assert_eq!(r.send("LANE SET 1-20 LOOP ON"), Ok(String::new()));
+        assert_eq!(r.send("NONSENSE", &Led::new()), Err("400 ERROR".into()));
+        assert_eq!(r.send("PLAY 1-99", &Led::new()), Err("401 PLAY ERROR there is no lane 1-99".into()));
+        assert_eq!(r.send("MIXER 1 MASTERVOLUME", &Led::new()), Ok("1.0".into()));
+        assert_eq!(r.send("LANE SET 1-20 LOOP ON", &Led::new()), Ok(String::new()));
     }
 
     /// Requirements: RP-164.

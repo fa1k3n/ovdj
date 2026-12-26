@@ -10,35 +10,18 @@
 
 use std::collections::HashMap;
 
-use serde::{Deserialize, Serialize};
 use serde_json::{Map, Value, json};
 
 use crate::core::{Event, Reply};
 use crate::line::{MatchOp, Topic};
 use crate::ovr::{self, Change, Page, Roster};
+use crate::words::mmss;
+
+pub(crate) use crate::words::secs;
+pub use crate::words::{Adapters, DataAdapter, Format, OVR, Overtime, TimeAdapter};
 
 /// Failed fetches in a row before OVR counts as down.
 pub const FAILS: u32 = 3;
-
-/// What feeds the game time. A score table over RS-232 comes later. By hand is no adapter: `MATCH SET` always works.
-#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
-#[serde(rename_all = "lowercase")]
-pub enum TimeAdapter {
-    /// The game followed on OVR. 10 to 25 s late: to show, not to start music from.
-    Ovr,
-}
-
-/// What feeds the match data.
-#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
-#[serde(rename_all = "lowercase")]
-pub enum DataAdapter {
-    Ovr,
-}
-
-/// The adapters of the two sections. None: nothing feeds it; the game time is then only what `MATCH SET` says.
-pub type Adapters = (Option<TimeAdapter>, Option<DataAdapter>);
-/// OVR feeds both.
-pub const OVR: Adapters = (Some(TimeAdapter::Ovr), Some(DataAdapter::Ovr));
 
 /// The game time: what a venue's scoreboard shows, whichever adapter gives it. Shaped by what score tables send, as
 /// they send the most; an adapter that does not know a field leaves it None. A table counts a period down: its clock
@@ -76,112 +59,6 @@ pub struct Penalty {
     pub end: String,
 }
 
-/// The overtime of a [`Format`].
-#[derive(Clone, Copy, Debug, Default, PartialEq)]
-pub enum Overtime {
-    None,
-    /// There is one; how long it is, nobody has said.
-    #[default]
-    Open,
-    Length(u32),
-}
-
-/// How a game is played (#289): it differs by league. Chosen per game, kept in the session as the teams are.
-#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
-#[serde(into = "Value", try_from = "Value")]
-pub struct Format {
-    pub name: String,
-    /// 1 to 3.
-    pub periods: u32,
-    /// A period's length and an intermission's, seconds.
-    pub length: u32,
-    pub intermission: u32,
-    pub overtime: Overtime,
-    pub shootout: bool,
-}
-
-impl Default for Format {
-    fn default() -> Self {
-        Format { name: "Seniors".into(), periods: 3, length: 1200, intermission: 900, overtime: Overtime::Open, shootout: true }
-    }
-}
-
-impl From<Format> for Value {
-    fn from(f: Format) -> Value {
-        let overtime = match f.overtime {
-            Overtime::None => "none".into(),
-            Overtime::Open => "open".into(),
-            Overtime::Length(s) => mmss(s),
-        };
-        json!({"name": f.name, "periods": f.periods, "length": mmss(f.length), "intermission": mmss(f.intermission), "overtime": overtime, "shootout": f.shootout})
-    }
-}
-
-impl TryFrom<Value> for Format {
-    type Error = String;
-    fn try_from(v: Value) -> Result<Format, String> {
-        let time = |k: &str| v[k].as_str().map(secs).ok_or(format!("a game format without {k}"));
-        let f = Format {
-            name: v["name"].as_str().unwrap_or_default().into(),
-            periods: v["periods"].as_u64().unwrap_or(0) as u32,
-            length: time("length")?,
-            intermission: time("intermission")?,
-            overtime: match v["overtime"].as_str() {
-                Some("none") => Overtime::None,
-                Some("open") | None => Overtime::Open,
-                Some(t) => Overtime::Length(secs(t)),
-            },
-            shootout: v["shootout"].as_bool().unwrap_or(false),
-        };
-        if f.good() { Ok(f) } else { Err(format!("not a game format: {v}")) }
-    }
-}
-
-impl Format {
-    /// Those every server has.
-    pub fn built_in() -> [Format; 3] {
-        let f = |name: &str, periods, length| Format { name: name.into(), periods, length, ..Format::default() };
-        [Format::default(), f("F14", 2, 1200), f("Youth", 3, 900)]
-    }
-
-    /// A name of 1 to 30 characters, 1 to 3 periods (OVR tells no more apart), and times that a game can have.
-    pub fn good(&self) -> bool {
-        (1..=30).contains(&self.name.chars().count())
-            && self.name.trim() == self.name
-            && !self.name.chars().any(char::is_control)
-            && (1..=3).contains(&self.periods)
-            && (60..=3600).contains(&self.length)
-            && self.intermission <= 3600
-            && !matches!(self.overtime, Overtime::Length(s) if !(60..=3600).contains(&s))
-    }
-
-    fn is(&self, name: &str) -> bool {
-        self.name.to_lowercase() == name.trim().to_lowercase()
-    }
-
-    /// The seconds played before `period`.
-    fn before(&self, period: u32) -> u32 {
-        period.saturating_sub(1).min(self.periods) * self.length
-    }
-
-    /// OVR's period: its overtime comes after the format's last, whichever that is.
-    fn ovr_period(&self, p: u32) -> u32 {
-        if p >= ovr::OVERTIME { self.periods + 1 + (p - ovr::OVERTIME) } else { p }
-    }
-
-    /// What screens show as the period: 1 to the format's last, then `OT` (0 before the game).
-    fn label(&self, p: u32) -> Value {
-        if p > self.periods { "OT".into() } else { p.into() }
-    }
-
-    /// The site shows the time within the period over the score; the events run over the whole game. A clock that is
-    /// before the period's start is within the period, and the periods before it are added.
-    fn total_clock(&self, period: u32, clock: &str) -> String {
-        let (start, s) = (self.before(period), secs(clock));
-        if s < start { mmss(start + s) } else { clock.to_string() }
-    }
-}
-
 impl GameTime {
     /// The time left in the period, seconds: None before the game, after it, without a clock, in an overtime of
     /// unknown length, or when the clock is not within the period.
@@ -191,6 +68,12 @@ impl GameTime {
         }
         let length = if self.period > f.periods { self.overtime(f)? } else { f.length };
         length.checked_sub(secs(self.clock.as_deref()?).checked_sub(f.before(self.period))?)
+    }
+
+    /// Where the period ends on the total clock, seconds; None before the game and in an overtime of unknown length.
+    fn end(&self, f: &Format) -> Option<u32> {
+        let length = if self.period > f.periods { self.overtime(f)? } else { f.length };
+        (self.period > 0).then(|| f.before(self.period) + length)
     }
 
     /// How long the overtime is: as reported, else as the format has it.
@@ -273,9 +156,12 @@ pub struct Record {
 
 #[derive(Default)]
 pub struct Game {
-    /// The time now, ms, and when the clock by hand was started or set, with what it said then, seconds.
+    /// The time now, ms, and when the clock by hand was started, stopped or set, with what it said then, in ms: the part of a
+    /// second that has gone is kept over a stop (#469).
     now: u64,
-    ran: (u64, u32),
+    ran: (u64, u64),
+    /// The clock by hand has gone on by itself: what it said when somebody last started or set it (#477).
+    pub from: Option<String>,
     /// What feeds the game time, and the match data. Server state (`MATCH GAMETIME`, `MATCH MATCHDATA`).
     pub gametime: Option<TimeAdapter>,
     pub matchdata: Option<DataAdapter>,
@@ -325,15 +211,6 @@ pub struct Game {
 
 /// How long a day's list is kept before it is read again.
 pub const GAMES_FOR_MS: u64 = 60_000;
-
-/// Seconds of `mm:ss`.
-pub(crate) fn secs(clock: &str) -> u32 {
-    clock.split_once(':').map_or(0, |(m, s)| m.parse::<u32>().unwrap_or(0) * 60 + s.parse::<u32>().unwrap_or(0))
-}
-
-fn mmss(secs: u32) -> String {
-    format!("{:02}:{:02}", secs / 60, secs % 60)
-}
 
 /// A team by hand, as `MATCH SET` changes it: a name (trimmed, at most 40 characters; empty takes the team off)
 /// and a short form (no spaces, at most 4 characters, in capitals; made from the name when there is none). A short
@@ -565,6 +442,7 @@ impl Game {
                 self.hand = (home, away);
                 self.hand_set = (self.hand_set.0 || names.0, self.hand_set.1 || names.1);
                 self.time_set |= time;
+                let gone = self.gone();
                 let t = &mut self.time;
                 t.score = (s.home.unwrap_or(t.score.0), s.away.unwrap_or(t.score.1));
                 t.period = s.period.unwrap_or(t.period);
@@ -581,17 +459,25 @@ impl Game {
                     t.running = Some(run);
                     if run {
                         t.period = t.period.max(1);
-                        // no clock yet, or not one of this period: from its start
+                        // no clock yet, or not one of this period, or one that has gone to its end: from its start
                         let from = self.format.before(t.period);
-                        if t.clock.as_deref().is_none_or(|c| secs(c) < from) || t.left(&self.format) == Some(0) {
+                        let over = |c: &str| s.clock.is_none() && t.end(&self.format).is_some_and(|end| secs(c) >= end);
+                        if t.clock.as_deref().is_none_or(|c| secs(c) < from || over(c)) {
                             t.clock = Some(mmss(from));
                         }
                     }
                 }
+                let mut again = false;
                 if s.period.is_some() || s.clock.is_some() || s.run.is_some() {
-                    self.ran = (self.now, self.time.clock.as_deref().map_or(0, secs));
+                    // the same second as before: what had gone of it has gone
+                    let clock = self.time.clock.as_deref().map_or(0, secs) as u64;
+                    let same = s.period.is_none() && s.clock.is_none() && gone / 1000 == clock;
+                    self.ran = (self.now, if same { gone } else { clock * 1000 });
+                    // a second that begins again reads as before, and the screens have to begin it again too (#489)
+                    again = self.time.running == Some(true) && self.ran.1 != gone;
+                    self.from = self.time.clock.clone().filter(|_| self.time.running == Some(true));
                 }
-                if self.shown() != before {
+                if again || self.shown() != before {
                     events.push(self.info_event());
                 }
                 Reply::Ok
@@ -670,6 +556,7 @@ impl Game {
         if self.connected {
             if let Some(t) = self.ovr_time.as_ref().filter(|_| time && self.gametime == Some(TimeAdapter::Ovr)) {
                 self.time = t.clone();
+                self.from = None;
                 self.time_set = false;
             }
             if data && self.matchdata == Some(DataAdapter::Ovr) {
@@ -707,8 +594,16 @@ impl Game {
         self.ovr_time = None;
         self.time = match self.gametime {
             Some(TimeAdapter::Ovr) => GameTime::default(),
-            None => GameTime { score: self.time.score, period: self.time.period, clock: self.time.clock.take(), ..GameTime::default() },
+            // and a clock by hand that goes, goes on (#457)
+            None => GameTime {
+                score: self.time.score,
+                period: self.time.period,
+                clock: self.time.clock.take(),
+                running: self.time.running,
+                ..GameTime::default()
+            },
         };
+        self.from = self.from.take().filter(|_| self.gametime.is_none());
         self.time_set &= self.gametime.is_none();
         self.hand = (None, None);
         self.hand_set = (false, false);
@@ -791,23 +686,59 @@ impl Game {
         self.page.as_ref()?.start.as_deref()
     }
 
-    /// The clock by hand goes on (#414), to the period's end. In an overtime of unknown length it goes until it is stopped.
+    /// While the clock by hand goes: when it was started, on the hub's clock, and what it said then, ms (#459).
+    pub fn going(&self) -> Option<(u64, u64)> {
+        (self.time.running == Some(true)).then_some(self.ran)
+    }
+
+    /// The server is back, and the clock by hand, which said `said` ms when it was started, has gone for `away` ms: it goes on from there. When the period
+    /// would be over by then, or an overtime of unknown length has gone for an hour, it stands. Gives whether it goes on.
+    pub fn go_on(&mut self, said: u64, away: u64) -> bool {
+        // never before what was saved last: a computer without a battery clock may have an earlier time after a power cut
+        let saved = self.time.clock.as_deref().map_or(0, secs) as u64 * 1000;
+        let gone = (said + away).max(saved);
+        self.from = Some(mmss((said / 1000) as u32));
+        let is = (gone / 1000) as u32;
+        let end = self.time.end(&self.format);
+        let on = is < end.unwrap_or(self.format.before(self.time.period) + 3600);
+        if let Some(clock) = if on { Some(is) } else { end } {
+            self.time.clock = Some(mmss(clock));
+        }
+        self.time.running = Some(on);
+        self.ran = (self.now, if on { gone } else { self.time.clock.as_deref().map_or(0, secs) as u64 * 1000 });
+        on
+    }
+
+    /// Where the clock by hand is, ms.
+    fn gone(&self) -> u64 {
+        let clock = self.time.clock.as_deref().map_or(0, secs) as u64 * 1000;
+        match self.time.running {
+            Some(true) => self.ran.1 + self.now.saturating_sub(self.ran.0),
+            // set by something else since it stopped
+            _ if self.ran.1 / 1000 != clock / 1000 => clock,
+            _ => self.ran.1,
+        }
+    }
+
+    /// The clock by hand goes on (#414), to the period's end, and one that is past it, as when the periods were made shorter,
+    /// is brought back to it (#458). In an overtime of unknown length it goes until it is stopped.
     pub fn run(&mut self, now: u64) -> Ran {
         self.now = now;
         if self.time.running != Some(true) {
             return Ran::No;
         }
         let was = self.time.clock.as_deref().map_or(0, secs);
-        let is = self.ran.1 + (now.saturating_sub(self.ran.0) / 1000) as u32;
-        let is = is.min(was + self.time.left(&self.format).unwrap_or(u32::MAX - was));
+        let is = (self.gone() / 1000) as u32;
+        if let Some(end) = self.time.end(&self.format).filter(|end| is >= *end) {
+            self.time.clock = Some(mmss(end));
+            self.time.running = Some(false);
+            self.ran = (now, end as u64 * 1000);
+            return Ran::Over(self.info_event());
+        }
         if is == was {
             return Ran::No;
         }
         self.time.clock = Some(mmss(is));
-        if self.time.left(&self.format) == Some(0) {
-            self.time.running = Some(false);
-            return Ran::Over(self.info_event());
-        }
         Ran::On
     }
 
@@ -1078,6 +1009,82 @@ mod tests {
         assert_eq!(left(4, Some("61:10"), None), None, "an overtime of unknown length");
         assert_eq!((left(0, None, None), left(0, Some("00:00"), None), left(1, None, None)), (None, None, None));
         assert_eq!((left(2, Some("05:00"), None), left(1, Some("27:00"), None)), (None, None), "a clock from another period");
+    }
+
+    fn hand(run: Option<bool>, period: Option<u32>, clock: Option<&str>) -> MatchOp {
+        MatchOp::Set(MatchSet { run, period, clock: clock.map(String::from), ..MatchSet::default() })
+    }
+
+    /// Time passes for a clock by hand, as the hub has it: in steps of 50 ms.
+    fn pass(g: &mut Game, ms: u64) -> bool {
+        let (from, mut over) = (g.now, false);
+        for at in (from..=from + ms).step_by(50) {
+            over |= matches!(g.run(at), Ran::Over(_));
+        }
+        over
+    }
+
+    /// #469. Requirements: RP-183.
+    #[test]
+    fn a_stop_of_the_clock_by_hand_loses_no_part_of_a_second() {
+        let mut g = Game::default();
+        g.apply(&hand(None, Some(1), Some("00:00"))).unwrap();
+        for _ in 0..20 {
+            g.apply(&hand(Some(true), None, None)).unwrap();
+            pass(&mut g, 1800);
+            g.apply(&hand(Some(false), None, None)).unwrap();
+            pass(&mut g, 700);
+        }
+        assert_eq!(g.time.clock.as_deref(), Some("00:36"));
+        // started again and again while it goes: it goes on as if nobody had
+        for _ in 0..8 {
+            g.apply(&hand(Some(true), None, None)).unwrap();
+            pass(&mut g, 900);
+        }
+        assert_eq!(g.time.clock.as_deref(), Some("00:43"));
+        // set by hand, it is at the start of that second
+        g.apply(&hand(None, None, Some("05:00"))).unwrap();
+        pass(&mut g, 950);
+        assert_eq!(g.time.clock.as_deref(), Some("05:00"));
+        // to the second it shows: the second begins again, and the screens are told so (#489)
+        assert_eq!(g.apply(&hand(None, None, Some("05:00"))).unwrap().1.len(), 1);
+        assert_eq!(g.apply(&hand(Some(true), None, None)).unwrap().1.len(), 0);
+        pass(&mut g, 950);
+        assert_eq!(g.time.clock.as_deref(), Some("05:00"));
+    }
+
+    /// #457. Requirements: RP-183.
+    #[test]
+    fn the_clock_by_hand_goes_on_when_a_game_is_chosen_or_taken_away() {
+        let mut g = Game { poller: true, matchdata: Some(DataAdapter::Ovr), ..Game::default() };
+        g.apply(&hand(Some(true), Some(1), Some("19:50"))).unwrap();
+        pass(&mut g, 1500);
+        g.apply(&MatchOp::Game(Some("1".into()))).unwrap();
+        pass(&mut g, 1500);
+        assert_eq!((g.time.clock.as_deref(), g.time.running), (Some("19:53"), Some(true)));
+        g.apply(&MatchOp::Game(None)).unwrap();
+        assert!(pass(&mut g, 8000), "the period ends");
+        assert_eq!((g.time.clock.as_deref(), g.time.running), (Some("20:00"), Some(false)));
+    }
+
+    /// #458. Requirements: RP-183.
+    #[test]
+    fn a_clock_by_hand_past_the_periods_end_stands_at_it_and_the_period_is_over() {
+        let short = Format { name: "Short".into(), length: 900, ..Format::default() };
+        let mut g = Game::default();
+        g.apply(&hand(Some(true), Some(1), Some("18:00"))).unwrap();
+        pass(&mut g, 2000);
+        g.apply(&MatchOp::SaveFormat(short)).unwrap();
+        assert!(pass(&mut g, 100));
+        assert_eq!((g.time.clock.as_deref(), g.time.running, g.time.left(&g.format)), (Some("15:00"), Some(false), Some(0)));
+        g.apply(&MatchOp::UseFormat(Format::default().name)).unwrap();
+        g.apply(&hand(Some(true), Some(1), Some("20:01"))).unwrap();
+        assert!(pass(&mut g, 100));
+        assert_eq!(g.time.clock.as_deref(), Some("20:00"));
+        // started once more, the period begins from its start
+        g.apply(&hand(Some(true), None, None)).unwrap();
+        assert!(!pass(&mut g, 1050));
+        assert_eq!(g.time.clock.as_deref(), Some("00:01"));
     }
 
     /// Requirements: RP-114, RP-115.

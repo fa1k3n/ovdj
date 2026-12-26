@@ -13,12 +13,15 @@ Rectangle {
     /// Go to another view of the app (Planning, Tracks…), on the same server.
     signal go(string view)
     property alias bar: top
+    /// What the bar at the bottom (#419) takes now. The shortcuts leave its room free always, so that none moves when music starts.
+    property int barRoom: 0
+    readonly property int barH: 52
     // the shortcuts come in one after the other (#236); they take presses all the while
     property real entering: 1
-    NumberAnimation { id: come; target: screen; property: "entering"; from: 0; to: 1; duration: 250 }
+    NumberAnimation { id: come; target: screen; property: "entering"; from: 0; to: 1; duration: 150 }
     function enter() { if (Util.animate) come.restart() }
-    /// How far shortcut `i` of `n` has come in, 0 to 1: each takes 140 ms.
-    function came(i, n) { const q = Math.max(0, Math.min(1, (entering * 250 - i * Math.min(18, 110 / Math.max(1, n))) / 140)); return 1 - Math.pow(1 - q, 3) }
+    /// How far shortcut `i` of `n` has come in, 0 to 1: each takes 90 ms, all of them 150.
+    function came(i, n) { const q = Math.max(0, Math.min(1, (entering * 150 - i * Math.min(10, 60 / Math.max(1, n))) / 90)); return 1 - Math.pow(1 - q, 3) }
     Component.onCompleted: enter()
     // it is kept while another page is shown (#416), and rests
     property bool here: true
@@ -48,7 +51,7 @@ Rectangle {
         else if (e.key === Qt.Key_Escape) { if (!screen.escaped()) OvcpGame.stopMusic(); e.accepted = true }
     }
 
-    OvcpBackdrop { anchors.fill: parent }
+    OvcpBackdrop { objectName: "ingame-background"; anchors.fill: parent }
     OvcpTopBar { id: top; width: parent.width; z: 6; open: true; edits: true }
     OvcpNav { id: nav; y: top.height; height: parent.height - y; z: 5; view: "in-game"; onGo: (v) => screen.go(v) }
 
@@ -72,7 +75,7 @@ Rectangle {
         Item {
             id: play
             width: parent.width
-            height: (!sheet.visible ? parent.height - 42 : sheet.mode !== "max" ? sheet.y : parent.height)
+            height: !sheet.visible ? parent.height - 32 - screen.barH : sheet.mode === "collapsed" ? sheet.y - screen.barH : sheet.mode === "open" ? sheet.y : parent.height
             opacity: screen.offline ? .35 : 1
             enabled: !screen.offline
             visible: !(sheet.visible && sheet.mode === "max")
@@ -143,7 +146,7 @@ Rectangle {
                                        text: one.text; textFormat: Text.PlainText; elide: Text.ElideRight; color: OvcpLook.bg; font.family: OvcpLook.font; font.weight: Font.Bold
                                        font.pixelSize: 19; fontSizeMode: Text.HorizontalFit; minimumPixelSize: 14 }
                                 OvcpIcon { anchors.right: parent.right; anchors.rightMargin: 12; anchors.verticalCenter: parent.verticalCenter; size: 15; stroke: 2.6; name: "M6 6l12 12M18 6L6 18"; color: OvcpLook.bg }
-                                MouseArea { id: shut; anchors.fill: parent; hoverEnabled: true; cursorShape: Qt.PointingHandCursor; onClicked: Automations.closeAlert(one.is.id) }
+                                Hit { id: shut; space: false; onClicked: Automations.closeAlert(one.is.id) }
                             }
                         }
                     }
@@ -152,22 +155,11 @@ Rectangle {
                         anchors.right: parent.right; spacing: 12
                         Text { objectName: "ovcp-np-time"; style: Text.Outline; styleColor: OvcpLook.bg; text: np.n.time || ""; color: OvcpLook.text; font.family: OvcpLook.font; font.pixelSize: 20; font.weight: Font.DemiBold
                                anchors.verticalCenter: parent.verticalCenter }
-                        OvcpPress {
-                            id: pz
-                            objectName: "ovcp-pause"
-                            key: "pause"; radius: 9
-                            visible: !!np.n.has
-                            property string text: np.n.paused ? "▶ " + qsTr("Resume") : "❚❚ " + qsTr("Pause")
-                            width: pzt.implicitWidth + 26; height: 28
-                            onTapped: OvcpGame.pauseResume()
-                            Rectangle { anchors.fill: parent; radius: 9; color: OvcpLook.panel; border.color: OvcpLook.line; border.width: 1.5 }
-                            Text { id: pzt; anchors.centerIn: parent; text: pz.text; color: OvcpLook.text; font.family: OvcpLook.font; font.pixelSize: 15; font.weight: Font.Bold }
-                        }
                     }
                 }
             }
 
-            // the shortcuts (#351), on a grid of 6 × 3 cells, or 6 × 4: those that play, and Announce, Hand over and the stops
+            // the shortcuts (#351), on a grid of 6 × 3 cells, or 6 × 4: those that play, Announce and the transitions
             Item {
                 id: grid
                 objectName: "ovcp-pads"
@@ -180,10 +172,10 @@ Rectangle {
                     model: OvcpGame.pads
                     OvcpPad {
                         required property int index
-                        required property int col
-                        required property int row
-                        required property int across
-                        required property int down
+                        required property real col
+                        required property real row
+                        required property real across
+                        required property real down
                         x: col * (grid.cellW + grid.gap); y: row * (grid.cellH + grid.gap)
                         width: across * (grid.cellW + grid.gap) - grid.gap; height: down * (grid.cellH + grid.gap) - grid.gap
                         readonly property real came: screen.came(index, OvcpGame.pads.count)
@@ -193,12 +185,15 @@ Rectangle {
                 Repeater {
                     model: OvcpGame.buttons
                     OvcpButton {
-                        required property int col
-                        required property int row
-                        required property int across
-                        required property int down
+                        // a quarter of a low row is too small to hit: the free one under it is its too (#419)
+                        readonly property bool tall: small && below && grid.cellH < 110
+                        most: tall ? 60 : 1000
+                        required property real col
+                        required property real row
+                        required property real across
+                        required property real down
                         x: col * (grid.cellW + grid.gap); y: row * (grid.cellH + grid.gap)
-                        width: across * (grid.cellW + grid.gap) - grid.gap; height: down * (grid.cellH + grid.gap) - grid.gap
+                        width: across * (grid.cellW + grid.gap) - grid.gap; height: (tall ? 1 : down) * (grid.cellH + grid.gap) - grid.gap
                     }
                 }
                 // a server with no pads (or no channels) says so; with channels, the standard game type in one click (#49)
@@ -243,7 +238,8 @@ Rectangle {
             stage: stage
             ring: ring
             width: parent.width
-            y: mode === "max" ? 0 : parent.height - height
+            under: screen.barRoom
+            y: mode === "max" ? 0 : parent.height - whole
             z: 3
             opacity: screen.offline ? .35 : 1
             Rectangle { visible: sheet.mode === "max"; anchors.fill: parent; z: -1
@@ -254,12 +250,12 @@ Rectangle {
     // no Game sheet: the score alone, where its strip would be
     Item {
         visible: !sheet.visible
-        x: nav.width; width: parent.width - x; height: 38; y: parent.height - height; z: 4
+        x: nav.width; width: parent.width - x; height: 32; y: parent.height - height; z: 4
         opacity: screen.offline ? .35 : 1; enabled: !screen.offline
         Loader { active: !sheet.visible; anchors.horizontalCenter: parent.horizontalCenter; anchors.bottom: parent.bottom; sourceComponent: Component { OvcpScoreTab { } } }
     }
     OvcpScoreEditor { id: score; z: 12; x: nav.width + (parent.width - nav.width - width) / 2
-                     y: sheet.visible && sheet.mode === "max" ? top.height + 46 : stage.y + (sheet.visible ? sheet.y : stage.height - 38) - height - 8 }
+                     y: sheet.visible && sheet.mode === "max" ? top.height + 46 : stage.y + (sheet.visible ? sheet.y : stage.height - 32 - screen.barH) - height - 8 }
 
     // ---------- banners ----------
     Rectangle {
@@ -271,7 +267,7 @@ Rectangle {
         anchors.horizontalCenter: parent.horizontalCenter; y: 84; z: 20
         width: dt.implicitWidth + 56; height: dt.implicitHeight + 28; radius: 8; color: "#e8dcb3"
         Text { id: dt; anchors.centerIn: parent; text: down.text; color: "#2e2717"; font.family: OvcpLook.font; font.pixelSize: 18; font.weight: Font.Bold }
-        MouseArea { anchors.fill: parent; enabled: down.stranger; cursorShape: Qt.PointingHandCursor; onClicked: { AppSettings.setupTab = "server"; screen.go("settings") } }
+        Hit { space: false; enabled: down.stranger; onClicked: { AppSettings.setupTab = "server"; screen.go("settings") } }
     }
     // The sound output: red while it is lost (with the standby's button, #60), calm while on standby (with the
     // button to switch back once the main output is back).

@@ -40,7 +40,8 @@ const Fn Fixed[] = {
     {"announce", QT_TRANSLATE_NOOP("Controller", "Announce")},
 };
 bool known(const QString &fn) {
-    return (fn.startsWith("pad:") && fn.size() > 4) || std::any_of(std::begin(Fixed), std::end(Fixed), [&](const Fn &f) { return fn == f.fn; });
+    static const QRegularExpression mixer("^(bus:[1-9][0-9]{0,3}\\.(fader|mute)|master\\.fader)$");
+    return (fn.startsWith("pad:") && fn.size() > 4) || mixer.match(fn).hasMatch() || std::any_of(std::begin(Fixed), std::end(Fixed), [&](const Fn &f) { return fn == f.fn; });
 }
 qint64 nowMs() { return QDateTime::currentMSecsSinceEpoch(); }
 }
@@ -134,7 +135,14 @@ QJsonObject Controller::layoutOf(const QJsonObject &from) {
     for (const char *k : {"a", "b"})
         if (const QString v = d[k].toString(); !v.isEmpty())
             decks[k] = v;
-    return {{"ovdj-controller", 1}, {"decks", decks}, {"controls", controls}};
+    QJsonArray follows;
+    for (const QJsonValue &v : from["follows"].toArray())
+        if (const QString fn = v.toString(); isLevel(fn) && controls.contains(fn) && !follows.contains(fn))
+            follows << fn;
+    QJsonObject layout{{"ovdj-controller", 1}, {"decks", decks}, {"controls", controls}};
+    if (!follows.isEmpty())
+        layout["follows"] = follows;
+    return layout;
 }
 
 void Controller::keep(const QJsonObject &layout) {
@@ -196,6 +204,88 @@ void Controller::clear(const QString &fn) {
     keep(l);
 }
 
+void Controller::setFollows(const QString &fn, bool on) {
+    if (!isLevel(fn) || on == follows(fn))
+        return;
+    QJsonObject l = m_layout;
+    QJsonArray all;
+    for (const QJsonValue &v : l["follows"].toArray())
+        if (v.toString() != fn)
+            all << v;
+    if (on)
+        all << fn;
+    all.isEmpty() ? l.remove("follows") : void(l["follows"] = all);
+    m_faders.remove(fn);
+    keep(l);
+}
+
+// ---------- a ready layout ----------
+
+namespace {
+enum class Known { None, NanoKontrol2, DdjFlx4 };
+Known knownAs(const QString &device) {
+    return device.contains("nanoKONTROL2", Qt::CaseInsensitive) ? Known::NanoKontrol2 : device.contains("DDJ-FLX4", Qt::CaseInsensitive) ? Known::DdjFlx4 : Known::None;
+}
+
+/// The DDJ-FLX4: deck 1 on channel 1 and deck 2 on channel 2, what they share on channel 7, the pads (mode HOT CUE) on 8 and 10.
+QJsonObject flx4(const QStringList &lanes) {
+    QJsonObject c{{"browse", "cc:6:64"}, {"ear.blend", "cc:6:12"}, {"a.load", "note:6:70"}, {"b.load", "note:6:71"}};
+    for (const int deck : {0, 1}) {
+        const QString d = deck ? "b." : "a.", note = QString("note:%1:").arg(deck);
+        c[d + "play"] = note + "11";
+        c[d + "pfl"] = note + "84";
+        c[d + "then"] = note + "88";
+        c[d + "level"] = QString("cc:%1:19").arg(deck);
+    }
+    for (int i = 0; i < std::min<int>(lanes.size(), 16); ++i)
+        c["pad:" + lanes[i]] = QString("note:%1:%2").arg(i < 8 ? 7 : 9).arg(i % 8);
+    return c;
+}
+} // namespace
+
+bool Controller::ready() const {
+    return plugged() && knownAs(device()) != Known::None && m_layout["controls"].toObject().isEmpty();
+}
+
+QString Controller::readyHint() const {
+    switch (knownAs(device())) {
+    case Known::NanoKontrol2: return tr("Faders 1 to 7 and their M buttons: the buses. Fader 8: the master.");
+    case Known::DdjFlx4: return tr("The decks as they are marked, SYNC hands over, and the pads are the shortcuts.");
+    default: return {};
+    }
+}
+
+void Controller::useReady() {
+    if (!ready())
+        return;
+    if (knownAs(device()) == Known::DdjFlx4) {
+        QJsonObject l = m_layout;
+        l["controls"] = flx4(lanes());
+        m_faders.clear();
+        return keep(l);
+    }
+    // The nanoKONTROL2 as it comes from the factory: all on channel 1, faders 0 to 7, mutes 48 to 55, stop 42. Its lights follow only
+    // with LED mode "External", set in Korg's own editor.
+    const QVariantMap mix = m_game->mixer();
+    QJsonObject l = m_layout, c;
+    int i = 0;
+    for (const QVariant &v : mix.value("strips").toList()) {
+        if (i == 7) // the eighth is the master's
+            break;
+        const QVariantMap s = v.toMap();
+        c[QString("bus:%1.fader").arg(s.value("ch").toInt())] = QString("cc:0:%1").arg(i);
+        if (s.value("mutes").toBool())
+            c[QString("bus:%1.mute").arg(s.value("ch").toInt())] = QString("cc:0:%1").arg(48 + i);
+        ++i;
+    }
+    if (mix.value("masters").toBool())
+        c["master.fader"] = "cc:0:7";
+    c["stop"] = "cc:0:42";
+    l["controls"] = c;
+    m_faders.clear();
+    keep(l);
+}
+
 void Controller::save(const QUrl &file) {
     QSaveFile f(file.toLocalFile());
     if (!f.open(QIODevice::WriteOnly) || f.write(QJsonDocument(m_layout).toJson()) < 0 || !f.commit())
@@ -250,7 +340,25 @@ QString Controller::laneOf(const QString &fn) const {
     return fn.startsWith("a.") || fn.startsWith("b.") ? laneNamed(deck(fn.left(1))) : QString();
 }
 
+int Controller::busOf(const QString &fn) {
+    return fn == "master.fader" ? 0 : fn.startsWith("bus:") ? fn.mid(4).section('.', 0, 0).toInt() : -1;
+}
+
+QVariantMap Controller::strip(int ch) const {
+    for (const QVariant &v : m_game->mixer().value("strips").toList())
+        if (const QVariantMap s = v.toMap(); s.value("ch").toInt() == ch)
+            return s;
+    return {};
+}
+
 double Controller::levelOf(const QString &fn) const {
+    if (const int ch = busOf(fn); ch == 0) {
+        const QVariantMap mix = m_game->mixer();
+        return mix.value("masters").toBool() ? std::clamp(mix.value("master").toDouble(), 0.0, 1.0) : -1;
+    } else if (ch > 0) {
+        const QVariantMap s = strip(ch);
+        return s.isEmpty() ? -1 : std::clamp(s.value("level").toDouble(), 0.0, 1.0);
+    }
     if (fn == "ear.blend" || fn == "ear.level") {
         const QVariantMap h = m_game->headphones();
         return h.isEmpty() ? -1 : std::clamp(h.value(fn == "ear.blend" ? "blend" : "level").toDouble(), 0.0, 1.0);
@@ -265,6 +373,8 @@ bool Controller::lit(const QString &fn) const {
         return false;
     if (fn == "announce")
         return m_game->announce().value("on").toBool();
+    if (const int ch = busOf(fn); ch > 0)
+        return fn.endsWith(".mute") && strip(ch).value("muted").toBool();
     const QString addr = laneOf(fn);
     if (addr.isEmpty() || (fn.endsWith(".load") && !fn.startsWith("pad:")))
         return false;
@@ -280,7 +390,8 @@ QVariantList Controller::rows() const {
     const auto add = [&](const QString &fn, const QString &group, const QString &name) {
         const bool level = isLevel(fn);
         all << QVariantMap{{"fn", fn}, {"group", group}, {"name", name}, {"kind", level ? "level" : isTurn(fn) ? "turn" : "button"}, {"control", words(control(fn))},
-                           {"on", !level && !isTurn(fn) && lit(fn)}, {"level", level ? std::max(0.0, levelOf(fn)) : 0.0}, {"held", m_faders.value(fn).held}};
+                           {"on", !level && !isTurn(fn) && lit(fn)}, {"level", level ? std::max(0.0, levelOf(fn)) : 0.0}, {"held", m_faders.value(fn).held},
+                           {"follows", level && follows(fn)}};
     };
     for (const Fn &f : Fixed) {
         const QString fn = f.fn;
@@ -290,6 +401,23 @@ QVariantList Controller::rows() const {
         add(fn, g, tr(f.name));
     }
     const QJsonObject c = m_layout["controls"].toObject();
+    const QVariantMap mix = m_game->mixer();
+    QSet<int> there;
+    for (const QVariant &v : mix.value("strips").toList()) {
+        const QVariantMap s = v.toMap();
+        const int ch = s.value("ch").toInt();
+        const QString bus = QString("bus:%1.").arg(ch), name = s.value("name").toString();
+        there << ch;
+        add(bus + "fader", tr("Mixer"), tr("%1: fader").arg(name));
+        if (s.value("mutes").toBool() || c.contains(bus + "mute"))
+            add(bus + "mute", tr("Mixer"), tr("%1: mute").arg(name));
+    }
+    // set for a bus that is not here, or not shown: it can be taken away
+    for (auto it = c.begin(); it != c.end(); ++it)
+        if (const int ch = busOf(it.key()); ch > 0 && !there.contains(ch))
+            add(it.key(), tr("Mixer"), (it.key().endsWith(".fader") ? tr("%1: fader") : tr("%1: mute")).arg(tr("Bus %1").arg(ch)));
+    if (mix.value("masters").toBool() || c.contains("master.fader"))
+        add("master.fader", tr("Mixer"), tr("%1: fader").arg(tr("Master")));
     for (auto it = c.begin(); it != c.end(); ++it)
         if (it.key().startsWith("pad:"))
             add(it.key(), tr("Shortcuts"), it.key().mid(4));
@@ -348,6 +476,11 @@ void Controller::press(const QString &fn, bool down) {
         return m_game->stopMusic();
     if (fn == "stopnow")
         return m_game->stopNow();
+    if (const int ch = busOf(fn); ch > 0) {
+        if (strip(ch).isEmpty())
+            return emit toast(tr("There is no bus %1 on the Mixer page").arg(ch));
+        return m_game->setMute(ch, !lit(fn));
+    }
     const QString addr = laneOf(fn);
     if (addr.isEmpty()) {
         const QString name = fn.startsWith("pad:") ? fn.mid(4) : deck(fn.left(1));
@@ -372,8 +505,16 @@ void Controller::move(const QString &fn, double x) {
         f.held = false;
         return;
     }
+    const bool shows = follows(fn);
+    if (shows) {
+        // the motor on its way, and where it stops: no hand
+        if (f.goal >= 0 && (t - f.told < FollowMs || std::abs(x - f.goal) <= Stops))
+            return;
+        f.goal = -1;
+        f.held = true; // it is where the level is
+    }
     // somebody else set the level while the fader rested
-    if (f.held && t - f.moved > RestMs && std::abs(is - f.sent) > 0.01)
+    if (!shows && f.held && t - f.moved > RestMs && std::abs(is - f.sent) > 0.01)
         f.held = false;
     f.moved = t;
     if (!f.held) {
@@ -387,6 +528,8 @@ void Controller::move(const QString &fn, double x) {
         return m_game->setEarBlend(x);
     if (fn == "ear.level")
         return m_game->setEarLevel(x);
+    if (const int ch = busOf(fn); ch >= 0)
+        return m_game->setFader(ch, x);
     m_left[laneOf(fn)] = x;
     if (!m_send.isActive()) {
         flush();
@@ -408,9 +551,35 @@ void Controller::flush() {
 
 // ---------- its lights ----------
 
+/// Those that can show their level are told it, when neither a hand nor a motor moves them.
+void Controller::follow() {
+    if (!m_game->up())
+        return;
+    const qint64 t = nowMs();
+    for (const QJsonValue &v : m_layout["follows"].toArray()) {
+        const QString fn = v.toString();
+        const QStringList p = control(fn).split(':');
+        const double is = levelOf(fn);
+        Fader &f = m_faders[fn];
+        if (p.size() < 2 || is < 0 || t - f.moved < RestMs || t - f.told < FollowMs)
+            continue;
+        // there already, or as near as its motor came
+        if ((f.at >= 0 && std::abs(f.at - is) <= 1 / 127.0) || (std::abs(f.goal - is) < 0.004 && std::abs(f.at - is) <= Stops))
+            continue;
+        f.at = f.goal = is;
+        f.told = t;
+        f.held = true;
+        if (const int ch = p[1].toInt(), fine = qRound(is * 16383); p[0] == "bend")
+            m_device->send(0xe0 | ch, fine & 127, fine >> 7);
+        else
+            m_device->send(0xb0 | ch, p.value(2).toInt(), qRound(is * 127));
+    }
+}
+
 void Controller::lights() {
     if (!plugged())
         return;
+    follow();
     const QJsonObject all = m_layout["controls"].toObject();
     for (auto it = all.begin(); it != all.end(); ++it) {
         const QString c = it->toString();

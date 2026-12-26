@@ -10,8 +10,7 @@ use std::time::{Duration, Instant, SystemTime};
 use ovdj_names::Message;
 use serde_json::json;
 
-use crate::config::{Language, Notice, NoticeForm};
-use crate::server::NoticeOut;
+use crate::handle::NoticeOut;
 
 /// The same is not told again before this: an output that comes and goes is one notice.
 const AGAIN: Duration = Duration::from_secs(600);
@@ -21,28 +20,32 @@ const TRIES: [u64; 5] = [0, 5, 30, 120, 600];
 static SWEDISH: LazyLock<BTreeMap<String, String>> =
     LazyLock::new(|| serde_json::from_str(include_str!("../../clients/ovcp-web/lang/engine.sv.json")).expect("engine.sv.json"));
 
-/// What is sent for a notice at a time of the day (`2026-12-25T19:42:07+01:00`).
-fn body(set: &Notice, n: &Message, time: &str) -> String {
-    let words = match set.language {
-        Language::En => n.by(&BTreeMap::new()),
-        Language::Sv => n.by(&SWEDISH),
-    };
-    let arena = set.arena.as_deref().unwrap_or("OV DJ");
-    let text = format!("{arena} {}: {words}", time.get(11..16).unwrap_or(""));
-    match set.format {
-        NoticeForm::Text => text,
-        NoticeForm::Json => json!({"text": text, "arena": arena, "what": n.id(), "time": time}).to_string(),
-    }
+/// Who is told, and how (`[notice]`).
+#[derive(Clone, Debug, Default)]
+pub struct To {
+    pub url: String,
+    /// The arena's name, first in every notice.
+    pub arena: Option<String>,
+    /// In Swedish, not in English.
+    pub swedish: bool,
+    /// As an object with the words as `text`, for a webhook; else the words alone.
+    pub json: bool,
 }
 
-/// What tells: each notice is sent in the background, and tried again for a while. None: no address is named. Needs the runtime.
-pub fn start(set: &Notice) -> Option<NoticeOut> {
-    let url = set.url.as_ref()?.get_ref().clone();
-    let set = set.clone();
+/// What is sent for a notice at a time of the day (`2026-12-25T19:42:07+01:00`).
+fn body(set: &To, n: &Message, time: &str) -> String {
+    let words = if set.swedish { n.by(&SWEDISH) } else { n.by(&BTreeMap::new()) };
+    let arena = set.arena.as_deref().unwrap_or("OV DJ");
+    let text = format!("{arena} {}: {words}", time.get(11..16).unwrap_or(""));
+    if set.json { json!({"text": text, "arena": arena, "what": n.id(), "time": time}).to_string() } else { text }
+}
+
+/// What tells: each notice is sent in the background, and tried again for a while. Needs the runtime.
+pub fn start(set: To) -> NoticeOut {
     let client = reqwest::Client::builder().user_agent("OVDJ/0.1").timeout(Duration::from_secs(10)).build().expect("an HTTP client");
     let told: Mutex<HashMap<String, Instant>> = Mutex::default();
     let run = tokio::runtime::Handle::current();
-    Some(Arc::new(move |n: Message| {
+    Arc::new(move |n: Message| {
         let time = chrono::Local::now().format("%Y-%m-%dT%H:%M:%S%:z").to_string();
         let mut told = told.lock().unwrap_or_else(|p| p.into_inner());
         let what = n.by(&BTreeMap::new());
@@ -51,8 +54,8 @@ pub fn start(set: &Notice) -> Option<NoticeOut> {
         }
         eprintln!("notice: {what}");
         told.insert(what, Instant::now());
-        let kind = if set.format == NoticeForm::Json { "application/json" } else { "text/plain; charset=utf-8" };
-        let post = client.post(&url).header("content-type", kind).body(body(&set, &n, &time));
+        let kind = if set.json { "application/json" } else { "text/plain; charset=utf-8" };
+        let post = client.post(&set.url).header("content-type", kind).body(body(&set, &n, &time));
         run.spawn(async move {
             for (i, wait) in TRIES.into_iter().enumerate() {
                 tokio::time::sleep(Duration::from_secs(wait)).await;
@@ -62,7 +65,7 @@ pub fn start(set: &Notice) -> Option<NoticeOut> {
                 }
             }
         });
-    }))
+    })
 }
 
 /// `DATA/running` is there while the server runs, and goes when it stops as it should. So one that is there at the start was left by a
@@ -99,10 +102,10 @@ mod tests {
     #[test]
     fn a_notice_has_the_arena_the_time_and_what_happened() {
         let time = "2026-12-25T19:42:07+01:00";
-        let mut set = Notice { arena: Some("Ishallen".into()), ..Notice::default() };
+        let mut set = To { arena: Some("Ishallen".into()), ..To::default() };
         let n = msg!("notice.output", name = "Music");
         assert_eq!(body(&set, &n, time), "Ishallen 19:42: The sound output of Music is lost.");
-        (set.language, set.format) = (Language::Sv, NoticeForm::Json);
+        (set.swedish, set.json) = (true, true);
         let v: serde_json::Value = serde_json::from_str(&body(&set, &n, time)).unwrap();
         assert_eq!(
             v,

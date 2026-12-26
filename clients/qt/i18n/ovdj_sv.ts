@@ -356,6 +356,14 @@
         <translation>Reglage %1, kanal %2</translation>
     </message>
     <message>
+        <source>Faders 1 to 7 and their M buttons: the buses. Fader 8: the master.</source>
+        <translation>Skjutreglage 1 till 7 och deras M-knappar: bussarna. Skjutreglage 8: mastern.</translation>
+    </message>
+    <message>
+        <source>The decks as they are marked, SYNC hands over, and the pads are the shortcuts.</source>
+        <translation>Däcken som de är märkta, SYNC lämnar över, och plattorna är genvägarna.</translation>
+    </message>
+    <message>
         <source>Could not save the layout: %1</source>
         <translation>Kunde inte spara inställningen: %1</translation>
     </message>
@@ -392,8 +400,32 @@
         <translation>Överallt</translation>
     </message>
     <message>
+        <source>Mixer</source>
+        <translation>Mixer</translation>
+    </message>
+    <message>
+        <source>%1: fader</source>
+        <translation>%1: skjutreglage</translation>
+    </message>
+    <message>
+        <source>%1: mute</source>
+        <translation>%1: tyst</translation>
+    </message>
+    <message>
+        <source>Bus %1</source>
+        <translation>Buss %1</translation>
+    </message>
+    <message>
+        <source>Master</source>
+        <translation>Master</translation>
+    </message>
+    <message>
         <source>Shortcuts</source>
         <translation>Genvägar</translation>
+    </message>
+    <message>
+        <source>There is no bus %1 on the Mixer page</source>
+        <translation>Det finns ingen buss %1 på sidan Mixer</translation>
     </message>
     <message>
         <source>There is no shortcut %1 now</source>
@@ -459,8 +491,16 @@
         <translation>Vad varje reglage gör</translation>
     </message>
     <message>
+        <source>Use the ready layout</source>
+        <translation>Använd den färdiga inställningen</translation>
+    </message>
+    <message>
         <source>Press Set, then press or move the control. A fader takes hold when it passes the level that is set, so that nothing jumps.</source>
         <translation>Tryck på Välj, och tryck sedan på eller rör reglaget. Ett skjutreglage tar över när det passerar nivån som är inställd, så att inget hoppar.</translation>
+    </message>
+    <message>
+        <source>Has the fader a motor, or the knob a ring of lights? Press Follows, and it goes where the level goes.</source>
+        <translation>Har skjutreglaget en motor, eller ratten en ring av lampor? Tryck på Följer, så går det dit nivån går.</translation>
     </message>
     <message>
         <source>Move a fader or knob…</source>
@@ -477,6 +517,10 @@
     <message>
         <source>Not set</source>
         <translation>Inte inställd</translation>
+    </message>
+    <message>
+        <source>Follows</source>
+        <translation>Följer</translation>
     </message>
     <message>
         <source>Cancel</source>
@@ -730,10 +774,6 @@
         <translation>Speaker</translation>
     </message>
     <message>
-        <source>Hand over</source>
-        <translation>Lämna över</translation>
-    </message>
-    <message>
         <source>Stop music</source>
         <translation>Stoppa musiken</translation>
     </message>
@@ -762,10 +802,6 @@
         <translation>Speaker, på och av</translation>
     </message>
     <message>
-        <source>Hands over</source>
-        <translation>Lämnar över</translation>
-    </message>
-    <message>
         <source>Stops the music</source>
         <translation>Stoppar musiken</translation>
     </message>
@@ -774,12 +810,16 @@
         <translation>Klipper allt ljud</translation>
     </message>
     <message>
+        <source>Arms %1</source>
+        <translation>Väljer %1</translation>
+    </message>
+    <message>
         <source>Edit shortcuts</source>
         <translation>Ändra genvägarna</translation>
     </message>
     <message>
-        <source>Drag to move. S, M and L set the size. Right-click or hold a shortcut for more. Nothing plays while you edit.</source>
-        <translation>Dra för att flytta. S, M och L väljer storleken. Högerklicka på en genväg eller håll in den för mer. Inget spelas medan du ändrar.</translation>
+        <source>Drag to move. S, M and L set the size. Right-click or hold a shortcut for more. No shortcut plays while you edit.</source>
+        <translation>Dra för att flytta. S, M och L ställer in storleken. Högerklicka eller håll på en genväg för mer. Ingen genväg spelar medan du redigerar.</translation>
     </message>
     <message>
         <source>As it came</source>
@@ -822,16 +862,8 @@
         <translation>Ta bort från Match</translation>
     </message>
     <message>
-        <source>Stop now stays in In-game</source>
-        <translation>Stoppa nu blir kvar i Match</translation>
-    </message>
-    <message>
         <source>Remove %1 from In-game?</source>
         <translation>Ta bort %1 från Match?</translation>
-    </message>
-    <message>
-        <source>There must always be a way to cut all sound at once. You can move it and change its size.</source>
-        <translation>Det måste alltid gå att klippa allt ljud direkt. Du kan flytta den och ändra storleken.</translation>
     </message>
     <message>
         <source>Only the button goes. The lane %1 and its songs stay in the Set list, and automations can still play it.</source>
@@ -840,10 +872,6 @@
     <message>
         <source>Only the button goes. Add shortcut puts one there again.</source>
         <translation>Bara knappen försvinner. Lägg till genväg sätter dit en igen.</translation>
-    </message>
-    <message>
-        <source>OK</source>
-        <translation>OK</translation>
     </message>
     <message>
         <source>Remove</source>
@@ -1059,6 +1087,46 @@
         <translation>Spåren, deras låtar, genvägarna, automationerna och deckets knappar. Sparas i %1</translation>
     </message>
     <message>
+        <source>Sport</source>
+        <translation>Sport</translation>
+    </message>
+    <message>
+        <source>None</source>
+        <translation>Ingen</translation>
+    </message>
+    <message>
+        <source>Ice hockey</source>
+        <translation>Ishockey</translation>
+    </message>
+    <message>
+        <source>Bandy</source>
+        <translation>Bandy</translation>
+    </message>
+    <message>
+        <source>Figure skating</source>
+        <translation>Konståkning</translation>
+    </message>
+    <message>
+        <source>Handball</source>
+        <translation>Handboll</translation>
+    </message>
+    <message>
+        <source>Basketball</source>
+        <translation>Basket</translation>
+    </message>
+    <message>
+        <source>Professional wrestling</source>
+        <translation>Wrestling</translation>
+    </message>
+    <message>
+        <source>Another hall sport</source>
+        <translation>Annan hallsport</translation>
+    </message>
+    <message>
+        <source>The picture behind In-game, on every screen.</source>
+        <translation>Bilden bakom Match, på alla skärmar.</translation>
+    </message>
+    <message>
         <source>Planned for %1: its computer plays its own files, with the points and levels set here.</source>
         <translation>Planerad för %1: datorn där spelar sina egna filer, med punkterna och nivåerna som ställs in här.</translation>
     </message>
@@ -1220,8 +1288,8 @@
         <translation>När det är sparat står det här hur låtarna som är på tur möts. </translation>
     </message>
     <message>
-        <source>It goes over at the end of the song, or when you press Hand over.</source>
-        <translation>Den går över när låten är slut, eller när du trycker på Lämna över.</translation>
+        <source>It goes over at the end of the song.</source>
+        <translation>Den går över när låten är slut.</translation>
     </message>
     <message>
         <source>A press also starts</source>
@@ -1617,6 +1685,41 @@
     </message>
 </context>
 <context>
+    <name>NowBar</name>
+    <message>
+        <source>Fades out</source>
+        <translation>Tonar ut</translation>
+    </message>
+    <message>
+        <source>Paused</source>
+        <translation>Pausad</translation>
+    </message>
+    <message>
+        <source>Playing</source>
+        <translation>Spelar</translation>
+    </message>
+    <message>
+        <source>%1 left</source>
+        <translation>%1 kvar</translation>
+    </message>
+    <message>
+        <source>Resume</source>
+        <translation>Fortsätt</translation>
+    </message>
+    <message>
+        <source>Pause</source>
+        <translation>Pausa</translation>
+    </message>
+    <message>
+        <source>Stop music</source>
+        <translation>Stoppa musiken</translation>
+    </message>
+    <message>
+        <source>Stop now</source>
+        <translation>Stoppa nu</translation>
+    </message>
+</context>
+<context>
     <name>OvcpAdmin</name>
     <message>
         <source>Not connected to the server</source>
@@ -1788,10 +1891,6 @@
         <translation>Speaker</translation>
     </message>
     <message>
-        <source>Hand over</source>
-        <translation>Lämna över</translation>
-    </message>
-    <message>
         <source>Stop now</source>
         <translation>Stoppa nu</translation>
     </message>
@@ -1806,6 +1905,14 @@
     <message>
         <source>Fades out</source>
         <translation>Tonar ut</translation>
+    </message>
+    <message>
+        <source>Armed</source>
+        <translation>Vald</translation>
+    </message>
+    <message>
+        <source>The new song at once</source>
+        <translation>Den nya låten direkt</translation>
     </message>
     <message>
         <source>Heard %1 ms late</source>
@@ -1903,6 +2010,10 @@
     <message>
         <source>Stop music</source>
         <translation>Stoppa musiken</translation>
+    </message>
+    <message>
+        <source>Transition</source>
+        <translation>Övergång</translation>
     </message>
     <message>
         <source>Hand over</source>
@@ -2039,6 +2150,14 @@
     <message>
         <source>Not started</source>
         <translation>Inte börjat</translation>
+    </message>
+    <message>
+        <source>Half %1</source>
+        <translation>Halvlek %1</translation>
+    </message>
+    <message>
+        <source>Quarter %1</source>
+        <translation>Period %1</translation>
     </message>
     <message>
         <source>Bench</source>
@@ -2348,10 +2467,6 @@
         <translation>Det finns ingen plats: gör en annan genväg mindre först</translation>
     </message>
     <message>
-        <source>There must always be a way to cut all sound at once, so Stop now stays here</source>
-        <translation>Det måste alltid gå att klippa allt ljud direkt, så Stoppa nu blir kvar här</translation>
-    </message>
-    <message>
         <source>There is no room for that size</source>
         <translation>Det finns ingen plats för den storleken</translation>
     </message>
@@ -2386,6 +2501,10 @@
     <message>
         <source>%1: not connected to the server</source>
         <translation>%1: inte ansluten till servern</translation>
+    </message>
+    <message>
+        <source>Sport</source>
+        <translation>Sport</translation>
     </message>
     <message>
         <source>There is no room in In-game: make another shortcut smaller first</source>
@@ -2443,14 +2562,6 @@
         <translation>Inget spelas</translation>
     </message>
     <message>
-        <source>Resume</source>
-        <translation>Fortsätt</translation>
-    </message>
-    <message>
-        <source>Pause</source>
-        <translation>Pausa</translation>
-    </message>
-    <message>
         <source>Load the standard game type</source>
         <translation>Ladda standardmatchtypen</translation>
     </message>
@@ -2465,6 +2576,25 @@
     <message>
         <source>Connecting to %1… The screen shows what it last knew.</source>
         <translation>Ansluter till %1… Skärmen visar det den senast visste.</translation>
+    </message>
+</context>
+<context>
+    <name>OvcpLook</name>
+    <message>
+        <source>Crossfade, %1 s</source>
+        <translation>Övertoning, %1 s</translation>
+    </message>
+    <message>
+        <source>On the beat, %1 beats</source>
+        <translation>På takten, %1 slag</translation>
+    </message>
+    <message>
+        <source>the next transition</source>
+        <translation>nästa övergång</translation>
+    </message>
+    <message>
+        <source>Cut</source>
+        <translation>Klipp</translation>
     </message>
 </context>
 <context>
@@ -4372,6 +4502,14 @@
         <translation>Nästa period</translation>
     </message>
     <message>
+        <source>Next half</source>
+        <translation>Nästa halvlek</translation>
+    </message>
+    <message>
+        <source>Next quarter</source>
+        <translation>Nästa period</translation>
+    </message>
+    <message>
         <source>Period</source>
         <translation>Period</translation>
     </message>
@@ -4485,8 +4623,8 @@
         <translation>Speaker</translation>
     </message>
     <message>
-        <source>Hand over</source>
-        <translation>Lämna över</translation>
+        <source>Arm a transition</source>
+        <translation>Välj en övergång</translation>
     </message>
     <message>
         <source>Stop music</source>
@@ -4503,6 +4641,30 @@
     <message>
         <source>On and off</source>
         <translation>På och av</translation>
+    </message>
+    <message>
+        <source>Cut</source>
+        <translation>Klipp</translation>
+    </message>
+    <message>
+        <source>Crossfade</source>
+        <translation>Övertoning</translation>
+    </message>
+    <message>
+        <source>On the beat</source>
+        <translation>På takten</translation>
+    </message>
+    <message>
+        <source>The next in turn</source>
+        <translation>Nästa i tur</translation>
+    </message>
+    <message>
+        <source>%1 s</source>
+        <translation>%1 s</translation>
+    </message>
+    <message>
+        <source>%1 beats</source>
+        <translation>%1 slag</translation>
     </message>
     <message>
         <source>one that is gone</source>
@@ -4547,6 +4709,14 @@
     <message>
         <source>Announce lowers the music to the level set in Setup, and brings it back. With this computer's microphone on it is always held.</source>
         <translation>Speaker sänker musiken till nivån i Inställningar och höjer den igen. Med den här datorns mikrofon på hålls den alltid in.</translation>
+    </message>
+    <message>
+        <source>The next shortcut you press comes in this way. It is lit while it is armed, and stays armed until another is.</source>
+        <translation>Nästa genväg du trycker på kommer in så här. Den lyser medan den är vald, och är vald tills en annan väljs.</translation>
+    </message>
+    <message>
+        <source>XS shows the symbol only. S has the name too.</source>
+        <translation>XS visar bara symbolen. S har namnet också.</translation>
     </message>
     <message>
         <source>It shows the first lane it plays. The small signs say what else it does. Everything starts at the same moment.</source>
@@ -5110,10 +5280,6 @@
         <translation>Tryck på en genväg så spelas dess låt. Tryck igen för att stoppa. Mellanslag gör samma sak för den som spelar.</translation>
     </message>
     <message>
-        <source>Stop music fades out. Stop now is silent at once. Try them when the tour is over.</source>
-        <translation>Stoppa musiken tonar ut. Stoppa nu tystar genast. Prova dem när rundturen är klar.</translation>
-    </message>
-    <message>
         <source>The set list</source>
         <translation>Låtlistan</translation>
     </message>
@@ -5188,6 +5354,10 @@
     <message>
         <source>Left to do: %1.</source>
         <translation>Kvar att göra: %1.</translation>
+    </message>
+    <message>
+        <source>While something is heard, a bar at the bottom of every page has Pause, Stop music, which fades out, and Stop now, which is silent at once.</source>
+        <translation>Medan något hörs har en rad längst ner på varje sida Pausa, Stoppa musiken, som tonar ut, och Stoppa nu, som tystar direkt.</translation>
     </message>
     <message>
         <source>Done</source>
@@ -5358,10 +5528,6 @@
         <translation>Hörlurar</translation>
     </message>
     <message>
-        <source>Hand over</source>
-        <translation>Lämna över</translation>
-    </message>
-    <message>
         <source>Alerts</source>
         <translation>Larm</translation>
     </message>
@@ -5394,28 +5560,24 @@
         <translation>Utan toning</translation>
     </message>
     <message>
-        <source>Beat · %1</source>
-        <translation>Takt · %1</translation>
-    </message>
-    <message>
-        <source>Fade · %1</source>
-        <translation>Tona · %1</translation>
-    </message>
-    <message>
-        <source>To %1</source>
-        <translation>Till %1</translation>
-    </message>
-    <message>
         <source>Nothing plays</source>
         <translation>Inget spelas</translation>
     </message>
     <message>
-        <source>Not set</source>
-        <translation>Inte inställd</translation>
+        <source>Transition: Cut</source>
+        <translation>Övergång: Klipp</translation>
     </message>
     <message>
-        <source>No song there</source>
-        <translation>Ingen låt där</translation>
+        <source>Transition: Crossfade, 4 s</source>
+        <translation>Övergång: Övertoning, 4 s</translation>
+    </message>
+    <message>
+        <source>Transition: On the beat</source>
+        <translation>Övergång: På takten</translation>
+    </message>
+    <message>
+        <source>Transition: the next in turn</source>
+        <translation>Övergång: nästa i tur</translation>
     </message>
     <message>
         <source>Resume</source>

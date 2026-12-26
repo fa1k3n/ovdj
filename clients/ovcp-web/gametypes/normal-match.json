@@ -3,6 +3,7 @@
   "version": 1,
   "name": "Normal match",
   "description": "An example: the standard lanes, plus warm-up, face-off and timeout, and a row of sound effects. Its songs are examples from a media folder: the ones this server lacks are listed when it loads.",
+  "sport": "hockey",
   "lanes": [
     {"lane": "1-5", "name": "Warm-up", "color": "#4ad07a", "icon": "clock", "resume": true, "auto": true, "mix": 3000, "loop": true, "clips": ["warmup/arena-anthem", "warmup/skate-mix"]},
     {"lane": "1-10", "name": "Intermission", "color": "#4ad07a", "icon": "loop", "resume": true, "auto": true, "mix": 2000, "loop": true, "clips": ["intermission/warm-up-mix"]},

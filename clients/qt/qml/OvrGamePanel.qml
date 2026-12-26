@@ -79,7 +79,7 @@ Panel {
                         Txt { text: modelData.status === "live" ? qsTr("live") : modelData.status === "final" ? qsTr("final") : qsTr("later"); u: true; px: 11
                               color: modelData.status === "live" ? Rink.warn : Rink.mute; anchors.verticalCenter: parent.verticalCenter }
                     }
-                    MouseArea { anchors.fill: parent; cursorShape: Qt.PointingHandCursor
+                    Hit {
                                 onClicked: { og.listOpen = false; OvcpViews.chooseGame(modelData.id) } }
                 }
             }

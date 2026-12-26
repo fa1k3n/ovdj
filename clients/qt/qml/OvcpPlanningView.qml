@@ -252,7 +252,7 @@ Item {
             color: on ? Rink.mix(Rink.acc, Rink.panel, .3) : pull.containsMouse ? Rink.line : Rink.panel2
             border.width: 1; border.color: on ? Rink.acc : Rink.line
             OvcpIcon { anchors.centerIn: parent; size: 18; stroke: 2; name: "M4 5h16M4 10h16M4 15h9M4 20h9"; color: parent.on ? Rink.strong : Rink.mute }
-            MouseArea { id: pull; anchors.fill: parent; hoverEnabled: true; cursorShape: Qt.PointingHandCursor; onClicked: AppSettings.library = !AppSettings.library }
+            Hit { id: pull; onClicked: AppSettings.library = !AppSettings.library }
         }
         // every edit since the page was opened (#315)
         Row {
@@ -308,7 +308,7 @@ Item {
                     border.width: 1; border.color: on ? Rink.acc : "transparent"
                     OvcpIcon { id: pic; x: 12; anchors.verticalCenter: parent.verticalCenter; size: 16; name: parent.modelData.name; color: parent.on ? Rink.strong : Rink.mute }
                     Txt { id: word; anchors.left: pic.right; anchors.leftMargin: 8; height: parent.height; text: parent.modelData.text; px: 13; font.weight: Font.DemiBold; color: parent.on ? Rink.strong : Rink.mute }
-                    MouseArea { id: see; anchors.fill: parent; hoverEnabled: true; cursorShape: Qt.PointingHandCursor; onClicked: AppSettings.timeline = parent.modelData.on }
+                    Hit { id: see; onClicked: AppSettings.timeline = parent.modelData.on }
                 }
             }
         }
@@ -412,7 +412,8 @@ Item {
                         return mixes.count
                     }
                     // anywhere on the lane, its songs too
-                    TapHandler { acceptedButtons: Qt.RightButton; onTapped: e => menu.openAt(lane.s.addr, lane.mapToItem(v, e.position.x, e.position.y)) }
+                    function menuAt(p) { menu.openAt(s.addr, mapToItem(v, p.x, p.y)) }
+                    TapHandler { acceptedButtons: Qt.RightButton; onTapped: e => lane.menuAt(e.position) }
                     LaneBar { x: 1; y: 10; height: parent.height - 20; tint: lane.tint; lit: !!lane.s.sounds }
                     // the pad's name: dragged up and down, a double click names it
                     LaneHead {
@@ -473,12 +474,12 @@ Item {
                         readonly property bool there: !!lane.s.show
                         objectName: "plan-" + lane.s.addr + "-ingame"
                         property string text: said.text
-                        anchors.right: parent.right; anchors.rightMargin: 9; y: 8; z: 2; width: said.implicitWidth + (there ? 40 : adds.implicitWidth + 50); height: 26; radius: 8
+                        anchors.right: parent.right; anchors.rightMargin: 9; y: 8; z: 2; width: said.implicitWidth + (there ? 40 : adds.implicitWidth + 50); height: 28; radius: 8
                         color: im.containsMouse && !there ? OvcpLook.menu : "transparent"; border.width: 1; border.color: OvcpLook.line
                         OvcpIcon { x: 9; anchors.verticalCenter: parent.verticalCenter; name: "ingame"; size: 15; color: parent.there ? OvcpLook.acc : OvcpLook.mute }
                         Txt { id: said; x: 30; height: parent.height; px: 12; font.weight: Font.DemiBold; color: parent.there ? OvcpLook.acc : Rink.mute; text: parent.there ? qsTr("In-game") : qsTr("Not in In-game") }
                         Txt { id: adds; visible: !parent.there; anchors.right: parent.right; anchors.rightMargin: 10; height: parent.height; px: 12; font.weight: Font.DemiBold; color: OvcpLook.acc; text: qsTr("+ Add") }
-                        MouseArea { id: im; anchors.fill: parent; enabled: !parent.there; hoverEnabled: true; cursorShape: enabled ? Qt.PointingHandCursor : Qt.ArrowCursor; onClicked: GameTypes.setShow(lane.s.addr, true) }
+                        Hit { id: im; enabled: !parent.there; onClicked: GameTypes.setShow(lane.s.addr, true) }
                     }
                     Flickable {
                         id: strip
@@ -499,7 +500,7 @@ Item {
                         readonly property string addr: lane.s.addr
                         property string of: ""
                         function settle() {
-                            if (!v) return // called later, when the page has gone
+                            if (typeof v === "undefined" || !v) return // called later, when the lane has gone: its names are gone too
                             if (v.scrolled[addr] === undefined) showNext()
                             else contentX = Math.max(0, Math.min(contentWidth - width, v.scrolled[addr]))
                             of = addr

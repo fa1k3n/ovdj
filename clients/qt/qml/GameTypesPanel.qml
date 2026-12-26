@@ -54,6 +54,13 @@ Panel {
                     Txt { objectName: "gt-saveas-note"; width: parent.width; wrapMode: Text.WordWrap; elide: Text.ElideNone; px: 12; color: g.taken || g.theirs ? Rink.warn : Rink.mute
                           text: g.theirs ? qsTr("That one comes with the program and stays as it is: choose another name.")
                               : g.taken ? qsTr("There is a game type with this name already.") : g.saving === "new" ? qsTr("The lanes, their songs, the shortcuts, the automations and the deck's keys. Saved in %1").arg(GameTypes.folder) : "" }
+                    Row { width: parent.width; spacing: 10; visible: g.saving === "new"
+                        Txt { id: sportHead; height: 40; text: qsTr("Sport"); px: 13; font.weight: Font.DemiBold; color: Rink.ink; verticalAlignment: Text.AlignVCenter }
+                        Chooser { id: sportBox; objectName: "gt-sport"; width: 220; at: OvcpGame.sport; onChosen: v => GameTypes.setSport(v)
+                                  options: [["", qsTr("None")], ["hockey", qsTr("Ice hockey")], ["bandy", qsTr("Bandy")], ["skating", qsTr("Figure skating")], ["handball", qsTr("Handball")],
+                                            ["basketball", qsTr("Basketball")], ["wrestling", qsTr("Professional wrestling")], ["hall", qsTr("Another hall sport")]] }
+                        Txt { width: parent.width - sportHead.width - sportBox.width - 20; height: 40; wrapMode: Text.WordWrap; elide: Text.ElideNone; px: 12; color: Rink.mute; verticalAlignment: Text.AlignVCenter
+                              text: qsTr("The picture behind In-game, on every screen.") } }
                     // to another computer: the venue's, or from it
                     Flow { width: parent.width; spacing: 8; visible: g.saving === "new" && Venues.sticks.length > 0
                         Repeater { model: Venues.sticks
@@ -125,7 +132,7 @@ Panel {
             signal chosen()
             width: parent.width; height: visible ? 36 : 0; radius: 7; color: over.containsMouse ? Rink.mix(Rink.acc, Rink.panel, .3) : "transparent"
             Txt { x: 10; width: parent.width - 16; height: parent.height; text: choice.text; px: 14; color: choice.ink }
-            MouseArea { id: over; anchors.fill: parent; hoverEnabled: true; cursorShape: Qt.PointingHandCursor; onClicked: { menu.close(); choice.chosen() } }
+            Hit { id: over; onClicked: { menu.close(); choice.chosen() } }
         }
         contentItem: Column {
             Repeater { model: Venues.sticks

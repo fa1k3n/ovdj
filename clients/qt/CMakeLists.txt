@@ -44,9 +44,10 @@ qt_add_library(ovdj_desktop_core STATIC
     src/ovcpvenues.h src/ovcpvenues.cpp
     src/ovcpadmin.h src/ovcpadmin.cpp
     src/ovcpautomation.h src/ovcpautomation.cpp
-    src/ovcpart.h src/ovcpart.cpp
+    src/ovcpart.h src/ovcpart.cpp src/covers.h src/covers.cpp
     src/pulse.h src/pulse.cpp
     src/landscape.h src/landscape.cpp src/levelmeter.h src/levelmeter.cpp
+    src/deckmodels.h src/deckmodels.cpp
     src/deckkeys.h src/deckkeys.cpp
     src/deckrender.h src/deckrender.cpp
     src/deckgreet.h src/deckgreet.cpp
@@ -100,7 +101,8 @@ qt_add_resources(ovdj_desktop_core "lang" PREFIX "/" BASE ../ovcp-web FILES ../o
 # the game types shipped with the app (#49): the web screen's, one source for both
 qt_add_resources(ovdj_desktop_core "gametypes" PREFIX "/gametypes" BASE ../ovcp-web/gametypes FILES
     ../ovcp-web/gametypes/index.json ../ovcp-web/gametypes/standard.json
-    ../ovcp-web/gametypes/normal-match.json ../ovcp-web/gametypes/f10-poolspel.json)
+    ../ovcp-web/gametypes/normal-match.json ../ovcp-web/gametypes/f10-poolspel.json
+    ../ovcp-web/gametypes/wrestling.json ../ovcp-web/gametypes/handball.json ../ovcp-web/gametypes/basketball.json)
 
 # The texts in Swedish (#259, DC-110): i18n/ovdj_sv.ts, made into the app. After new texts: cmake --build … -t update_translations.
 find_package(Qt6 6.8 QUIET COMPONENTS LinguistTools)
@@ -127,10 +129,10 @@ qt_add_qml_module(ovdj-desktop
     VERSION 1.0
     QML_FILES
         qml/Main.qml qml/Rink.qml qml/Txt.qml qml/Btn.qml qml/Icon.qml qml/Panel.qml
-        qml/Toggle.qml qml/Chooser.qml qml/Field.qml qml/Toast.qml
+        qml/Hit.qml qml/Toggle.qml qml/Chooser.qml qml/Field.qml qml/Toast.qml
         qml/OvcpTerminal.qml
         qml/OvcpLook.qml qml/OvcpIcon.qml qml/ovcpicons.js qml/splashart.js qml/OvcpPress.qml qml/OvcpCover.qml qml/OvcpPad.qml
-        qml/OvcpRing.qml qml/OvcpSheetRow.qml qml/OvcpSheet.qml qml/OvcpInGame.qml qml/OvcpButton.qml qml/SizeChoice.qml qml/EditInGame.qml qml/ShortcutDialog.qml
+        qml/OvcpRing.qml qml/OvcpSheetRow.qml qml/OvcpSheet.qml qml/OvcpInGame.qml qml/OvcpButton.qml qml/NowBar.qml qml/SizeChoice.qml qml/EditInGame.qml qml/ShortcutDialog.qml
         qml/OvcpFadeCover.qml qml/OvcpScoreTab.qml qml/OvcpBackdrop.qml qml/OvcpTopBar.qml qml/OvcpNav.qml qml/OvcpScoreEditor.qml qml/OvcpPlanningView.qml qml/OvcpTimeline.qml qml/LanePlayer.qml qml/Transport.qml qml/OvcpBin.qml qml/LaneBar.qml qml/PlayingMark.qml qml/Splash.qml qml/LaneMode.qml qml/LaneModes.qml qml/LanePfl.qml qml/HandOverSetup.qml qml/LaneThen.qml qml/LocalPlayBar.qml qml/HandOverPop.qml qml/Rows.qml qml/LaneGroups.qml qml/GroupHead.qml qml/BusButton.qml qml/HoverTip.qml qml/OvcpMixerView.qml qml/MixerStrip.qml qml/BusAdd.qml qml/OvcpMediaView.qml qml/OvcpSessionsView.qml
         qml/OvcpSettingsView.qml qml/AutomationView.qml qml/PlayersList.qml qml/WhoScored.qml qml/AdminPanels.qml qml/ControllersTab.qml qml/DeckPanels.qml qml/ControllerPanels.qml qml/ShuttlePanels.qml qml/ShuttleScroll.qml qml/GameFormat.qml qml/GameTypesPanel.qml qml/GameTypePreview.qml qml/OvrGamePanel.qml qml/LaneChip.qml qml/DeckEditor.qml
         qml/Tour.qml qml/tour.js
@@ -138,7 +140,8 @@ qt_add_qml_module(ovdj-desktop
         qml/SongList.qml qml/SongFilter.qml qml/RangeSlide.qml qml/SourceMark.qml qml/VenueSong.qml qml/OvcpEar.qml)
 qt_add_resources(ovdj-desktop "assets" PREFIX "/" BASE ../.. FILES ../../assets/ovdj-64.png ../../assets/ovdj-256.png)
 # The OVCP In-game screen's font (Barlow, SIL OFL) and the arena picture: the web screen's (clients/ovcp-web, CREDITS.md)
-qt_add_resources(ovdj-desktop "ovcplook" PREFIX "/ovcp" BASE ../ovcp-web FILES ../ovcp-web/bg-arena.jpg
+qt_add_resources(ovdj-desktop "ovcplook" PREFIX "/ovcp" BASE ../ovcp-web FILES ../ovcp-web/bg/hockey.jpg ../ovcp-web/bg/bandy.jpg ../ovcp-web/bg/skating.jpg
+    ../ovcp-web/bg/wrestling.jpg ../ovcp-web/bg/handball.jpg ../ovcp-web/bg/basketball.jpg ../ovcp-web/bg/hall.jpg
     ../ovcp-web/fonts/Barlow-Regular.ttf ../ovcp-web/fonts/Barlow-Medium.ttf ../ovcp-web/fonts/Barlow-SemiBold.ttf ../ovcp-web/fonts/Barlow-Bold.ttf)
 
 install(TARGETS ovdj-desktop RUNTIME DESTINATION bin)

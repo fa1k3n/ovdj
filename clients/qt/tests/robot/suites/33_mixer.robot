@@ -26,9 +26,13 @@ A Fader And A Mute For Each Bus
     OVCP Log Should Contain    → MIXER 2 MUTE ON
     Text Should Be    mixer-2-mute    Muted
     Should Be Visible    ovcp-nav-muted
+    ${high}=    Get Property    mixer-master-fader    height
     OVCP Send    LOADBG 1-50 goals/rock-the-rink
     OVCP Send    PLAY 1-50
+    Should Be Visible    now-bar
     Sleep    1s
+    # DC-164: the bar moves no fader
+    Item Property Should Be    mixer-master-fader    height    ${high}
     Take Screenshot    mixer
     OVCP Send    STOP 1-50 MIX 0
     # seen from the other pages
@@ -70,7 +74,11 @@ A Bus That Is Not Shown Has No Strip
     [Tags]    DC-124    DC-125
     OVCP Send    LANE MOVE 2-10 1-80
     Go To    planning
+    # a bus with a lane is not removed: the desk has heard of the move first
+    Should Be Visible    plan-1-80
+    Should Not Be Visible    plan-2-10
     Click    plan-bus-remove-2
+    Should Not Be Visible    plan-group-2
     Go To    mixer
     Should Be Visible    mixer-1
     Should Not Be Visible    mixer-2

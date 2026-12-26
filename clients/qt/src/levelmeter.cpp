@@ -23,10 +23,12 @@ void LevelMeter::setSource(QObject *client) {
     if (m_client)
         disconnect(m_client, nullptr, this, nullptr);
     m_client = c;
-    if (m_client)
+    if (m_client) {
         m_client->listen(); // whatever page is first
-    if (m_client)
+        connect(m_client, &OvcpClient::connectedChanged, this, &LevelMeter::reset);
         connect(m_client, &OvcpClient::loudness, this, [this](int channel, double lufs, double peak) { hear(channel, lufs, peak, QDateTime::currentMSecsSinceEpoch()); });
+    }
+    reset();
     emit sourceChanged();
 }
 
@@ -48,13 +50,31 @@ void LevelMeter::setChannels(const QList<int> &channels) {
 void LevelMeter::hear(int channel, double lufs, double peak, qint64 now) {
     if (m_channels.isEmpty() ? channel != m_channel : !m_channels.contains(channel))
         return;
-    if (!m_channels.isEmpty()) {
+    if (m_channels.isEmpty())
+        m_each.clear(); // the channel may be another than before
+    m_each[channel] = {lufs, peak, now};
+    sum(now);
+}
+
+void LevelMeter::reset() {
+    m_each.clear();
+    m_timer.stop();
+    m_lufs = qQNaN();
+    m_peak = m_top = m_drawn = Low;
+    emit levelChanged();
+}
+
+void LevelMeter::sum(qint64 now) {
+    double lufs = qQNaN(), peak = qQNaN();
+    if (m_each.size() == 1) {
+        lufs = m_each.cbegin()->lufs;
+        peak = m_each.cbegin()->peak;
+    } else {
         // what sounds together adds up, as its energy
-        m_each[channel] = {lufs, peak};
         double l = 0, p = 0;
-        for (const auto &[one, high] : std::as_const(m_each)) {
-            l += std::isnan(one) ? 0 : std::pow(10, one / 10);
-            p += std::isnan(high) ? 0 : std::pow(10, high / 10);
+        for (const Level &one : std::as_const(m_each)) {
+            l += std::isnan(one.lufs) ? 0 : std::pow(10, one.lufs / 10);
+            p += std::isnan(one.peak) ? 0 : std::pow(10, one.peak / 10);
         }
         lufs = l > 0 ? 10 * std::log10(l) : qQNaN();
         peak = p > 0 ? 10 * std::log10(p) : qQNaN();
@@ -67,17 +87,20 @@ void LevelMeter::hear(int channel, double lufs, double peak, qint64 now) {
     }
     m_drawn = std::max(m_peak, m_drawn - SmoothPerSec * std::max(qint64(0), now - m_last) / 1000.0);
     m_last = std::max(m_last, now);
-    if (!m_timer.isActive() && m_top > Low)
+    if (!m_timer.isActive() && (m_top > Low || !std::isnan(m_lufs)))
         m_timer.start();
     emit levelChanged();
 }
 
 void LevelMeter::tick(qint64 now) {
+    if (m_each.removeIf([&](auto it) { return now - it.value().at > QuietMs; }))
+        sum(now);
     if (m_glides && m_drawn > m_peak && now > m_last) {
         m_drawn = std::max(m_peak, m_drawn - SmoothPerSec * (now - m_last) / 1000.0);
         emit levelChanged();
     }
-    const qint64 from = std::max(m_last, m_held);
+    const qint64 from = std::max(m_fell, m_held);
+    m_fell = std::max(m_fell, now);
     m_last = std::max(m_last, now);
     if (now <= from || m_top <= Low)
         return;
@@ -85,7 +108,7 @@ void LevelMeter::tick(qint64 now) {
     m_top = std::max({Low, m_peak, m_top - FallPerSec * (now - from) / 1000.0});
     if (m_top <= Low || m_top <= m_peak)
         m_held = now; // it follows the peak, and holds again from the next higher one
-    if (m_top <= Low)
+    if (m_top <= Low && std::isnan(m_lufs))
         m_timer.stop();
     emit levelChanged();
 }

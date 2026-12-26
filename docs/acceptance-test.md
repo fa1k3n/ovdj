@@ -286,8 +286,8 @@ Needs: the standard game. The microphone is off in **Setup › Sound**.
    louder than before. Put it back to 20 %.
 4. Play a goal over the break music and press **Stop music**. → Both fade out. Nothing comes back.
 5. The same again with **Stop now**. → Silence at once, with no fade.
-6. In **Set list**, right-click **Home goal** and press **Edit lane…**, choose **Break music** and **8 s** under **Goes over to**, and press **Save**. Play **Home goal**, press **Hand
-   over**, and **Stop now** while both sound. → Both are silent at once, and no shortcut says **PLAYING**.
+6. In **Set list**, right-click **Home goal** and press **Edit lane…**, choose **Break music** and **8 s** under **Goes over to**, and press **Save**. Play **Home goal**, let
+   it come to its end (A15 makes that short), and press **Stop now** while both sound. → Both are silent at once, and no shortcut says **PLAYING**.
 7. Do it again with **Stop music**. → Both are silent within about a second. Choose **Nothing** under **Goes over to**, and save.
 
 ### A8. The landscape and the level meter
@@ -510,7 +510,7 @@ Needs: the standard game.
    lane**. → It says **In-game** at its right, and has a shortcut there. Drag two songs to it and switch on the first switch under its name
    (plays on by itself). → It plays both songs after each other, and one fades into the other. Open its dialog, choose **Next at full at
    once** and save. Play it again. → The second song starts at full level while the first fades out. Choose **Smooth** to go back.
-3. Open **Sessions**. → The game types are at the bottom right. **Hockey**, **Normal match** and **F10 poolspel** come with the program. There is no
+3. Open **Sessions**. → The game types are at the bottom right. **Hockey**, **Normal match**, **F10 poolspel**, **Professional wrestling**, **Handball** and **Basketball** come with the program. There is no
    Game type in the menu at the left any more.
 4. Press **Save this setup as one…** and write `Hockey`. → It cannot be saved: that one stays as it is. Write `UAT type` and press **Save**. → It is
    in the list, "Yours · in use". The file is in `Documents/OV DJ`.
@@ -579,8 +579,8 @@ Needs: the standard game.
 
 ### A26. Songs come and go in the music folder
 
-Covers: RP-17, RP-40, RP-41, RP-60, RP-61, DC-23, SD-14, RW-04
-Needs: the standard game.
+Covers: RP-17, RP-40, RP-41, RP-60, RP-61, RP-191, DC-23, SD-14, RW-04
+Needs: the standard game. For step 8, a song or two in your computer's own music folder.
 
 1. Copy a new song into `~/uat-music/pause`. → It is in **Media** within a few seconds.
 2. In **Sessions**, save as `UAT names`. Rename a file that is on **Break music**. → The lane keeps the song, now with its new name. In
@@ -596,6 +596,10 @@ Needs: the standard game.
    message comes. Move both files back and press **Penalty** again. → It plays.
 7. Play **Break music** and move all its songs out of the folder. → At the end of the song the music stops, and does not try for ever. The
    message says "Break music stopped: none of its songs can be played". Move them back.
+8. The music folder of a new installation. Run `xdg-user-dir MUSIC`. → It writes your computer's own music folder, `Musik` on a computer in
+   Swedish. Run `mv ~/.config/ovdj/default.toml ~/uat-default.toml` and `systemctl --user restart ovdj-engine-dev`. → **Media** has the songs
+   of that folder. Put the file back: `mv ~/uat-default.toml ~/.config/ovdj/default.toml`, and restart once more. → The songs of `~/uat-music`
+   are back in **Media** and on the lanes.
 
 ### A27. The OVCP terminal
 
@@ -798,22 +802,19 @@ open <http://127.0.0.1:8080/fake/goal> or `/fake/timeout` in a browser.
 Covers: DC-97, DC-98, DC-99, DC-102, RP-136
 Needs: the standard game.
 
-1. Look at **Hand over** in **In-game**, above **Stop music**. → It is gray and says "Nothing plays". Press **Home goal**. → "No
-   hand-over set". Press **Stop music**.
+1. Press **Home goal** in **In-game**. → No chip on it, as it goes over to nothing. Press **Stop music**.
 2. In **Set list**, right-click **Home goal** and press **Edit lane…**. Under **Goes over to**, press **Break music**. → **Crossfade** and **4 s** are chosen, and
    **Fade to its next song** is gone. Press **Save**. → After the last song of Home goal is a chip with an arrow and "Break music".
 3. In **In-game**, press **Break music**. After 10 seconds, press **Home goal**. → Break music says **NEXT**. Home goal has a chip with
-   an arrow and Break music's icon, name and colour; no other shortcut has one. Hand over has the same chip, and "A crossfade".
-4. After 10 more seconds, press **Hand over**. → The goal song fades out over 4 seconds while the break music fades in. It goes on
-   where it was.
-5. Press **Stop music**. Give the next goal song an end after 15 seconds (A15). Press **Home goal** and wait. → Near its end it
-   goes over to the break music by itself.
+   an arrow and Break music's icon, name and colour; no other shortcut has one.
+4. Press **Stop music**. Give the next goal song an end after 15 seconds (A15). Press **Home goal** and wait. → Near its end it
+   goes over to the break music by itself: the goal song fades out over 4 seconds while the break music fades in.
+5. Start a goal song without an end over the break music, and press **Break music**. → That goes over too, as it is armed (A59).
 6. In **Set list**, look at the lane **Home goal**, in the covers and in the timeline. → After its last song is the chip **→ Break
    music**. Hold the mouse over it. → "To Break music, a crossfade". Zoom in until the last song is out of sight. → The chip stays at
    the right edge, and the song is not seen through it. Click it. → Its settings open. Choose **8 s**, then **Remove the
    hand-over**. → The chip is gone. Set it again as in step 2.
-7. Press **Stop music**. Take all songs off **Break music**, and press **Home goal**. → Hand over is gray and says "Break music has
-   no song to play". The song ends as usual, and the bar at the top says that there is nothing to go over to. Wait a minute and open
+7. Press **Stop music**. Take all songs off **Break music**, and press **Home goal**. → The song ends as usual, and the bar at the top says that there is nothing to go over to. Wait a minute and open
    **Media**. → The bar still says it. Click it. → It is gone. Restart OV DJ Desktop. → A screen that starts later shows the last one again.
    Click it away.
 8. Put songs on Break music. In **Sessions**, press **Save this setup as one…** and save it as `UAT hand over`. Choose **Nothing** under **Goes
@@ -830,15 +831,15 @@ Needs: A38. Nobody has heard this yet, so listen well: with good headphones or l
 2. In **Set list**, right-click **Home goal** and press **Edit lane…**. Choose **Break music** under **Goes over to**, then **On the beat** and **8 beats**, and
    press **Save**. Open it again. → "The
    songs that are next: on the beat". If it says "a crossfade" and why, try two others.
-3. Press **Home goal** in **In-game**. → Hand over has the chip of Break music and says "On the beat", with the sign of a beat. After 15 seconds,
-   press **Hand over**. → The break song comes in on a beat. For 8 beats you hear both, and their beats fall together, like one
+3. Press **Home goal** in **In-game**. → Its chip of Break music has the sign of a beat. Arm **On the beat**, and after 15 seconds
+   press **Break music**. → The break song comes in on a beat. For 8 beats you hear both, and their beats fall together, like one
    drummer. No beat is doubled.
 4. Listen to the break song after that. → Its pitch is right the whole time, not higher or lower. It goes back to its own tempo
    without a jump.
 5. Do it again and let the goal song come to its end by itself. → It goes over on the beat, and starts on a bar.
 6. Try three more pairs. Write down the songs, and those where the beats do not fall together.
-7. Put a break song next that is much faster or slower, and press **Home goal**. → Hand over says "A crossfade: tempos too far
-   apart". Press it. → An ordinary crossfade.
+7. Put a break song next that is much faster or slower, and press **Home goal**. → The sign on **Break music** is that of a
+   crossfade. Press it. → An ordinary crossfade.
 8. Choose **Nothing** under **Goes over to**, and save.
 
 ### A40. One press starts several shortcuts
@@ -907,7 +908,7 @@ Needs: the standard game, and in **Automation & Alerts** the automation **An ale
 5. Press **Edit** and **Add shortcut**. Choose **Play a lane** and **Break music**. Press **+ Add an action**, **Run an automation** and **Raffle**. Give it a name and
    a star, and press **Save** and **Done**. → The shortcut has a small sign for what else it does. Press it. → Break music plays, and the
    banner **Raffle** comes, at once. Press it again. → The music stops, and no new banner comes.
-6. Press **Edit**, right-click **Stop now** and press **Remove from In-game**. → It stays, and says why. Right-click **Away goal** and remove it. → It asks, and says
+6. Press **Edit**, right-click **Away goal** and press **Remove from In-game**. → It asks, and says
    that the lane and its songs stay. Press **Done**.
 7. Open **Set list**. → **Away goal** says "Not in In-game". Press **+ Add**. → It is back in In-game.
 8. Make a shortcut with **Announce** and **While held**. → It lowers the music for as long as you hold it.
@@ -946,7 +947,7 @@ Needs: a reset (1.6), with songs in `goals/`, `pause/` and `sfx/`. Do not press 
    what OV DJ is for. No step speaks of a server.
 2. Press **F1** and **Next**. → Nothing plays. It tells what a game type is. Press **Load it**. → The standard shortcuts come.
 3. Press **Next**. → **Media**, 3 of 7. Put one song on **Home goal**, as it says. → Home goal goes from the list of empty ones.
-4. Press **Fill the rest**. → Step 4 tells of the shortcuts, **Stop music** and **Stop now**. They cannot be pressed yet.
+4. Press **Fill the rest**. → Step 4 tells of the shortcuts, and of the bar with **Stop music** and **Stop now**. They cannot be pressed yet.
 5. Press **Next**. → The set list. It says which shortcuts it filled, and they have songs from your folder: goal songs from `goals/`, break
    music from `pause/`, and no horn in the break. The third switch (start over) is on for every shortcut. Home goal has only your song. Break music plays on by itself.
 6. Press **Next**, write a name and press **Next**. → "You are ready", 7 of 7. It says to press **Break music**. The name
@@ -991,7 +992,8 @@ step 7 the headphones of A30.
    with no crackle, and is as loud as before at the top. It cannot be made louder than that.
 4. Press **Mute** under Music, and play **Crowd SFX**. → The music is silent and its song plays on. The effect is heard. **Mixer** in the
    menu has a red dot, on every page. Press **Muted**. → The music is back, as loud as before.
-5. Drag **Master** down to 0 %. → Everything is silent. Restart the box with Master at 50 %. → It still stands at 50 %. Drag it up.
+5. Drag **Master** down to 0 %. → Everything is silent. Restart the box with Master at 50 %. → It still stands at 50 %, and with
+   nothing playing every meter is down. Drag it up.
 6. Press **Open in its own window**. → The mixer is in a window of its own, to put on the other screen, and the page says so. The
    faders work there while the main window is on another page. Esc, Space and F1–F8 do there what they do in the main window. Close
    the window. → The mixer is a page again.
@@ -1029,7 +1031,7 @@ Needs: the standard game, songs on **Home goal** and **Break music**, and no han
 ### A49. A goal song for each player
 
 Covers: DC-137, DC-138, RP-173, RP-174
-Needs: the standard game with songs on **Home goal**, and two more songs in **Media**, one with in and out points. For steps 7 and 8 a
+Needs: the standard game with songs on **Home goal**, and two more songs in **Media**, one with in and out points. For steps 8 and 9 a
 game on OVR, as A36.
 
 1. In **Automation & Alerts**, press **+ Add** and **Choose** at **Goal song at a goal**. Press **Home goal** under Home goal, then **Add it**.
@@ -1038,14 +1040,16 @@ game on OVR, as A36.
 3. Go to **In-game** and press **Home goal**. → "Home goal: who scored?" with 1 and 17. Press **17**. → That song plays, from its in point
    to its out point. Press **Stop music**.
 4. Press **Home goal** and wait. → After a second the team's song plays. Stop it.
-5. Press F1 and type `17`. → Its song. Stop it. Press F1, `1` and Enter. → The other song. Stop it. Press F1 twice. → The team's song at once.
-6. Open **Set list**. → Home goal has the songs it had; the players' songs are not there. Save the setup as a game type, and load it. →
+5. Press **Home goal**, and **Stop now** while it asks. → The question is gone and nothing plays. Press **Home goal**, and **Announce** while it asks.
+   → You are announcing. Press it again.
+6. Press F1 and type `17`. → Its song. Stop it. Press F1, `1` and Enter. → The other song. Stop it. Press F1 twice. → The team's song at once.
+7. Open **Set list**. → Home goal has the songs it had; the players' songs are not there. Save the setup as a game type, and load it. →
    The list in **Automation & Alerts** is as it was.
-7. With OVR on and a game chosen: → The list has the names of the players that are in the line-up. Press **Home goal** in **In-game**. →
+8. With OVR on and a game chosen: → The list has the names of the players that are in the line-up. Press **Home goal** in **In-game**. →
    The team's song at once, with no question.
-8. Put the numbers of some players in the list and wait for a goal, without pressing it yourself. → The song of the one who scored
+9. Put the numbers of some players in the list and wait for a goal, without pressing it yourself. → The song of the one who scored
    plays, or the team's when that player has none.
-9. In **Automation & Alerts**, press the line of the goal song and then **Remove**. Press **Home goal** in **In-game**. → The team's song at once,
+10. In **Automation & Alerts**, press the line of the goal song and then **Remove**. Press **Home goal** in **In-game**. → The team's song at once,
    with no question, as the other tests need it.
 
 ### A50. The sponsor report
@@ -1098,7 +1102,7 @@ Needs: the standard game; on **Home goal** a song with a clear beat from **Media
 
 ### A53. Alerts
 
-Covers: DC-144, DC-148, DC-149, RP-181, RP-182, RP-183, RP-184, RW-42
+Covers: DC-144, DC-148, DC-149, RP-181, RP-182, RP-183, RP-184, RP-192, RW-42
 Needs: the standard game, no game followed on OVR, a phone that is paired, and headphones set up (A28). For step 8 a game on OVR.
 
 1. In **Automation & Alerts**, press **Choose** at **An alert of your own**. Write "Raffle: read the numbers", a time 3 minutes from now, and that
@@ -1108,7 +1112,8 @@ Needs: the standard game, no game followed on OVR, a phone that is paired, and h
 3. Press the banner in **In-game**. → It is gone there, and the phone still has it. Wait. → It goes from the phone when the time is out.
 4. Open **Automation & Alerts**. → Under **Alerts** is the text with the time it came.
 5. Add **One minute left of a period**. In **In-game**, press the score and then **Next period** and **Start the clock**. → The clock in the
-   score goes by the second.
+   score goes by the second. Note what it says, and restart the box: `systemctl --user restart ovdj-engine-dev`. → When it is back, the clock has
+   gone on as if the box had never been away, and the bar at the top says to check it against the arena's.
 6. In the OVCP terminal: `MATCH SET CLOCK 18:50`. → Ten seconds later: "1 minute left of the 1st period: announce it", and it counts down. Press
    **Stop the clock**. → The time is gone from the banner. Press **Start the clock**. → It is back.
 7. Add **The intermission ends** with the intermission 1 minute and 30 s before. `MATCH SET CLOCK 20:00`. → The clock stands. 30 s later: "The
@@ -1127,6 +1132,98 @@ Needs: the standard game, and songs in **Media**.
 2. Do the same while a song plays. → As quick, and the music has no gap.
 3. In **Media**, play a song in the headphones or as a preview, and go to **Set list**. → It goes silent.
 4. In **Set list**, open **+ Add a lane**, and go to **Mixer** and back. → The question is gone, and nothing was added.
+
+### A55. A wrestling show
+
+Covers: DC-157, RP-187
+Needs: a song each for three wrestlers, one short sound such as breaking glass, a bell, cheers, and intermission music, in the music folder.
+Best done with someone who runs shows: write down what they look for and do not find.
+
+1. In **Sessions**, press **Start from it** at **Professional wrestling**, and confirm. → **In-game** has six wrestlers, **Bell**, **Title
+   fanfare**, **Cheers**, **Boos** and **Intermission**.
+2. In **Set list**, give **Wrestler 1** to **Wrestler 3** their names (right-click, **Rename**) and drag each one's song to its lane. → **In-game**
+   has the names.
+3. In **Media**, set **In** for one of the songs where its first beat is. → That is where it starts from now on.
+4. In **Set list**, **Timeline**, put the short sound before the first wrestler's song, as one with it. → One press plays the short sound, and
+   the song straight after it.
+5. Drag songs to **Intermission**, **Bell** and **Cheers**. Press **Intermission**, and then the first wrestler. → The entrance is there at
+   once, and loud.
+6. While it plays, press another wrestler: the interruption. → It cuts in at once, in the middle of the first one's song.
+7. Press **Bell** and **Cheers** while the song plays. → Both are heard on top of it.
+8. Press the wrestler that plays. → It fades out, and the intermission music does **not** come back.
+9. Press the first wrestler: the winner. → The same entrance from its start.
+10. Hold **Announce** while a song plays. → The music is low while you speak.
+11. In **Setup › Look**, choose **Svenska**, and start from **Wrestling** in **Sessioner**. → **Wrestlare 1**, **Ringklocka**, **Titelfanfar**. Start
+    from your own game type again.
+
+### A56. The background is the sport's
+
+Covers: DC-158, RW-43, RP-188
+Needs: the standard game, and OV DJ Web open on another screen.
+
+1. In **Sessions**, start from **Hockey**. → Behind **In-game** is the hockey rink, as before.
+2. Start from **Professional wrestling**. → It is a ring instead, on every page and in OV DJ Web.
+3. Press **Save this setup as one…** and choose each **Sport** in turn. → The background follows at once. The shortcuts are as easy to
+   read with every one of them.
+4. Choose **None**. → The background is plain.
+5. Choose **Handball**, name it and save it. Start from **Hockey**, and then from the one you saved. → The handball court is back.
+6. In **Setup › Look**, choose **Light**, and look at **In-game** again. → The same court, light.
+
+### A57. By finger and by keys
+
+Covers: DC-160, DC-161
+Needs: the standard game. Steps 1 and 2 need a touch screen.
+
+1. In **Set list**, hold a finger on a lane's name for half a second and let go. → The menu of a right click. Do the same on a song in **Media**.
+2. Hold a finger on a lane's name and then move it. → The lane follows the finger, and no menu opens.
+3. In **Setup › Look**, press Tab until a ring is round a switch, and press Enter. → It changes.
+4. In **In-game**, press Tab until a ring is round a shortcut, and press Enter. → It plays. Press Space. → What Space does for the song
+   that plays, wherever the ring is.
+
+### A58. Handball and basketball
+
+Covers: DC-159, RP-189
+Needs: a few songs in the music folder. Best done with someone who plays the music at handball or basketball.
+
+1. In **Sessions**, start from **Handball**. → **Game format** says two periods of 30 min, and the background is a handball court.
+2. Look at **In-game**. → **Home goal**, **Away goal**, **7-metre throw**, **Suspension**, **Time-out**, **Break music**, **Half-time** and
+   **Crowd SFX**. Is anything missing, or in the way?
+3. Give the lanes songs, and play some of a game: a goal, a suspension, a time-out. → Each cuts in at once.
+4. Open the score at the bottom, press **Next half**, set the clock to 28:55 and start it. → It says **Half 1**. After five seconds
+   In-game says **1 minute left of the 1st half: announce it**.
+5. Let the clock reach 30:00. → **Half-time** starts by itself.
+6. In **Automation & Alerts**, open **Goal song at a goal** and give a home player a song. Press **Home goal** in In-game. → It asks who
+   scored, and plays that player's song.
+7. Start from **Basketball**. → Four periods of 10 min, **Quarter 1**, and **Home three** beside **Home basket**.
+8. Put five songs in **Starting five** and press it for each player. → A song for each press, in order: a press stops the one that plays,
+   and the next press plays the next.
+9. In **Setup › Look**, choose **Svenska**, and start from **Handboll** and **Basket**. → Every name is in Swedish.
+10. Start from **Hockey**. → Three periods of 20 min again.
+
+### A59. How the next song comes in, and the bar
+
+Covers: DC-163, DC-164, DC-165, RP-200, RP-201, RP-202
+Needs: the standard game, songs on **Home goal** and **Break music**, and a sound effect. Nobody has heard this yet, so listen well.
+
+1. Look at **In-game** when nothing plays. → Under **Announce** are three symbols: a step, a cross and a pulse. The step is white: **Cut** is
+   armed. Hold the mouse over each. → Its name, and for the crossfade 4 s. There is no bar at the bottom, and no Pause, Stop music or Stop now.
+2. Press **Break music**. → A bar comes at the bottom, with the song, its time left, **Pause**, **Stop music** and **Stop now**. No shortcut
+   moves. Press **Home goal**. → It cuts in at once.
+3. Let it end. → The break music comes back as it did before, at once.
+4. Press the cross. → It is white, and the other shortcuts have a small cross in the corner. Press **Home goal**. → Both are heard for 4
+   seconds while they cross over. Let it end. → The break music comes back with a crossfade too.
+5. Press the pulse. → Shortcuts whose song fits the beat have a pulse in the corner, the others a cross. Press one of each. → The first comes
+   in on a beat, with the beats together; the other with a crossfade.
+6. Is what you armed always clear before you press? Would you have armed the wrong one in a game?
+7. Go through every page while it plays. → The bar is on all of them, at the same place. Press **Pause**. → It says **Resume**, and stays.
+   Press **Stop music**. → It says that it fades out, and then the bar goes.
+8. Play only a sound effect. → The bar is there for as long as it is heard. Listen to a song in the headphones. → No bar.
+9. Open the Game sheet over In-game while music plays, half and whole. → The bar is under it, and can be pressed.
+10. Press **Edit** and **Add shortcut**, choose **Arm a transition**, **Crossfade** and **8 s**, and save. → A small square of its own beside the
+    others. Drag it, make it **S**. → The S has its name too. Press **Done**, and press it. → It is lit, and the one with 4 s is not.
+11. Start a game type you made before this version. → Every shortcut is where it was. **Stop music** and **Stop now** are gone from In-game, and
+    where **Hand over** was is a button that goes through the three.
+12. In **Setup › Look**, choose **Light**, and look at it all again. → The armed one is dark, and easy to see.
 
 ## Part B. The desk with the Stream Deck
 
@@ -1157,7 +1254,7 @@ Needs: B1. An XL shows all keys. A smaller deck shows fewer.
 4. Press it again. → It fades out.
 5. Play **Break music**, then a goal. → Break music says that it is covered.
 6. Press a sound effect: they come after the music. → It sounds on top of the music, and the key looks and stops as the others.
-7. Press **Pause**, **Stop music** and **Stop now**. → The same as in **In-game**. **Stop now** is not gray when nothing plays.
+7. Press **Pause**, **Stop music** and **Stop now**. → The same as in the bar at the bottom of the desk. **Stop now** is not gray when nothing plays.
 8. In **In-game**, press **Edit**, remove a shortcut and press **Done**. In **Set list**, change a lane's colour. → The deck follows within a second.
    Press **+ Add** at the lane in **Set list**. → Its key is back.
 9. Make a shortcut that plays **Break music** and runs an automation (A43). → Its key has a "+" after the name. Press it. → Both happen.
@@ -1228,18 +1325,18 @@ Needs: Companion on the box's computer. Switch the Stream Deck off in **Setup �
 3. Make a button that sends `PLAY 1-60` and one that sends `STOP 1-60 MIX 800`, both with `\r\n` at the end.
 4. Press them. → The goal song plays and stops. OV DJ Desktop shows it within a second.
 
-### B9. Hand over from the deck **[HW]**
+### B9. The transitions on the deck **[HW]**
 
-Covers: SD-29, SD-30
-Needs: B1 and the songs of A38. On another deck than the XL, first give a key **Hand over** (B5).
+Covers: SD-30, SD-36
+Needs: B1 and the songs of A38. On another deck than the XL, first give a key **Transition: the next in turn** (B5).
 
-1. Press **Standard layout** at the deck in **Setup › Controllers**. → The XL has **Hand over** in the second row, beside **Stop now**. It is gray.
+1. Press **Standard layout** at the deck in **Setup › Controllers**. → The XL has **Cut**, **Crossfade** and **On the beat** at the left of the
+   lowest row, as symbols. The armed one is white. A level meter on that row stays, and then they are not there.
 2. In the editor, click the first key. → Under the keys stands **Home goal**, with what it goes over to and what a press also
    starts.
 3. Choose **Break music** under **Goes over to**. → In **Set list**, **Edit lane…** at Home goal has the same.
-4. Press **Home goal** on the deck. → The key **Hand over** says "Fade · Break music". Press it. → The song goes over to the break
-   music, and the key is gray again.
-5. With two songs that fit (A39), choose **On the beat** and do it again. → The key says "Beat · Break music".
+4. Press **Crossfade** on the deck. → It is lit there and in **In-game**. Press **Home goal**, and later **Break music**. → They cross over 4 seconds.
+5. With two songs that fit (A39), press **On the beat** and do it again. → They meet on the beat. Arm another in In-game. → The deck follows.
 6. Choose **Nothing**.
 
 ### B10. The keys go with the game type **[HW]**
@@ -1256,13 +1353,15 @@ Needs: B1.
 
 ### B11. A DJ controller **[HW]**
 
-Covers: DC-111, DC-112, DC-113, DC-114, DC-115, DC-116, DC-121
+Covers: DC-111, DC-112, DC-113, DC-114, DC-115, DC-116, DC-121, DC-174
 Needs: a DJ controller with a USB cable, the standard game with songs on **Home goal** and **Break music**, and the headphones of A30 for
 step 6. No other DJ program runs. Nobody has tried a real controller yet, so write down its make and model, and what does not work. If you
 can, do steps 1 to 5 on Windows too.
 
 1. Plug it in and open **Setup › Controllers**. → It is shown by its name under **Add a controller** within some seconds. Press **Add**. →
    "Connected", and its settings are open.
+   Only the Pioneer DDJ-FLX4: press **Use the ready layout**. → Play, the headphones' CUE, the faders, SYNC, LOAD, the browse knob, the headphones' MIX and the
+   pads (mode HOT CUE) are set. Then only press them in the steps below, instead of **Set**; write down each that does something else.
 2. Under **What the decks play**, choose **Break music** for deck A and **Home goal** for deck B.
 3. Press **Set** at **Play and stop** under Deck A, and then the play button on the controller. → The row names the button. Nothing plays. Do
    the same for deck B. Press **Set** at another row and then **Esc**. → That row is as before.
@@ -1273,7 +1372,7 @@ can, do steps 1 to 5 on Windows too.
 6. Set **Listen first (PFL)** for deck B and press it. → You hear the goal song in the headphones and not in the arena. The light is on.
 7. Set **Hand over** for deck A, and choose **Home goal** for Break music under **Goes over to** in its lane's dialog. Play the break music and
    press it. → It goes over to the goal song. Choose **Nothing** again.
-8. Set **Stop music**, **Stop now** and **Announce**. Press them while music plays. → The same as in **In-game**.
+8. Set **Stop music**, **Stop now** and **Announce**. Press them while music plays. → The same as on the desk, in the bar at the bottom and in **In-game**.
 9. Press **+ Penalty** under **Add a shortcut**, and a button. Press that button. → Penalty plays.
 10. Set **Choose a song in Media** with the knob for songs, and **Add the song chosen in Media** for deck A. Go to **In-game** and turn the
     knob. → **Media** opens, and no song is added. Turn on. → The songs are chosen one after the other, in the right direction. Press the load
@@ -1328,7 +1427,7 @@ Needs: B1.
 ### B14. The deck moves with the music **[HW]**
 
 Covers: SD-33
-Needs: B1, A52, and a row on the deck that nothing uses, such as the bottom one.
+Needs: B1, A52, and a row on the deck that nothing uses, such as the third.
 
 1. At the deck in **Setup › Controllers**, at **Level meter**, choose the free row. → The rows in use cannot be chosen.
 2. Press a goal on the deck. → Its key gives one ring, then its edge moves on the beat. The meter goes from green towards red with the music.
@@ -1362,6 +1461,24 @@ Needs: a Stream Deck and at least one more controller: another deck, a ShuttlePR
 7. Switch one off. → Its lights and keys go dark and it does nothing. The other works on. Restart the app. → It is still off. Switch it on.
 8. Press **Remove** at one, and wait. → "Click again", and after 4 s **Remove** again: nothing is removed. Press it twice. → It is gone from the list, and
    is offered under **Add a controller**.
+
+### B17. A mixing surface **[HW]**
+
+Covers: DC-170, DC-171, DC-172, DC-173
+Needs: a small USB MIDI mixer. The ready layout is for the Korg nanoKONTROL2; with another one, skip step 2 and set the controls by hand. Songs on
+**Break music**. Nobody has tried a real one yet, so write down its make and model, and what does not work.
+
+1. Only the nanoKONTROL2: set **LED Mode** to **External** in Korg's own program, KONTROL Editor, once. Without that its lights do not follow.
+2. Plug it in, add it in **Setup › Controllers**, and press **Use the ready layout**. → Fader 1 is the first bus, fader 8 the master, and the M buttons are the
+   mutes. With another one: press **Set** at the rows under **Mixer**, and move or press the control.
+3. Open **Mixer** and play the break music. Put its bus at about 50 % on the screen, and the fader on the surface at the bottom. Move it up slowly. →
+   Nothing happens until it passes the level. Then the level follows, and nothing jumps.
+4. Leave the fader, and move the level on the screen. Move the fader again. → It has to pass the new level first.
+5. Do step 3 with the master's fader.
+6. Press a mute on the surface. → The bus is silent, the button is lit, and the page says **Muted**. Unmute it on the page. → The light goes out.
+7. Pull the cable out, change a level and a mute on the screen, and put it back. → No level changes. The lights are right.
+8. Only with motor faders or rings of lights: press **Follows** at each fader. Move a level on the screen. → The motor or the ring goes there, and stays. Move
+   it by hand. → The level follows at once, and the motor does not pull against your hand.
 
 ---
 
@@ -1489,7 +1606,7 @@ all songs off **Penalty**.
 1. Look at **Hand over** on the screen. → It is gray. On a phone it is above **Stop music**.
 2. Press **Home goal**. → The song and the crowd start together. A bar at the top says that Penalty did not start, until you press it. The shortcut has a small
    arrow, and Break music says **NEXT**.
-3. Read **Hand over**. → "To Break music", and how, the same as on the desk. Press it. → The song goes over, and the desk shows it
+3. Read **Hand over**. → "To Break music", and how. The desk has no such button any more (A59). Press it. → The song goes over, and the desk shows it
    too.
 4. On the desk, choose **Nothing** under **Goes over to**. Press **Home goal** on the screen. → Hand over is gray: "No hand-over
    set".
@@ -1734,7 +1851,7 @@ Needs: E1 to E3. A training game or a real one, with everything you use at a gam
 
 ### E6. Quicker from the press to the sound **[HW]**
 
-Covers: RP-149, RP-152
+Covers: RP-149, RP-152, RP-190
 Needs: E1. Do it at home first, on the laptop, and then on the Pi. A whole evening, so not on a game day.
 
 1. Press **Home goal** in **In-game** a few times. → Remember how long it takes before you hear it.
@@ -1743,8 +1860,9 @@ Needs: E1. Do it at home first, on the laptop, and then on the Pi. A whole eveni
    `journalctl --user -u ovdj-engine-dev --since today | grep "had a gap"`. → No lines. Each line is a gap that the box noticed.
 4. If it crackles, try 512 and then 1024. Write down the computer and the smallest number without crackling and without such lines: it decides the usual
    setting later on ([#279](https://github.com/fa1k3n/ovdj/issues/279)).
-5. Write `buffer = 10`. Restart. → The box does not start, and its log says that the number must be 64 to 8192. Take the line away, or
-   keep the number that worked, and restart.
+5. Write `buffer = 10`. Restart. → The box does not start, and its log says that the number must be 64 to 8192. Wait ten seconds. → The same line is
+   the last one in the log: it does not try again and again. Take the line away, or keep the number that worked, and restart. → It works.
+6. Run `pkill -9 -x ovdj-engine`. → The box is back after about 2 s, with your shortcuts.
 
 ---
 
@@ -1896,7 +2014,7 @@ Needs: G2, step 6. Do this before G5. It has never been tried on a Pi.
 2. In **Set list**, right-click **Home goal** and press **Edit lane…**. Choose **Break music** under **Goes over to**, then **On the beat** and **8 beats**, and
    press **Save**. Open it again. → "The
    songs that are next: on the beat". If it says that no beats are known, wait a few minutes: the Pi may still be measuring the songs.
-3. Press **Home goal**. After 15 seconds, press **Hand over**. → The beats fall together. The sound has no cracks and no gaps,
+3. Press **Home goal**. Arm **On the beat**, and after 15 seconds press **Break music**. → The beats fall together. The sound has no cracks and no gaps,
    during the 8 beats and after.
 4. Run `top` on the Pi while you do it again. → Write down the highest CPU of `ovdj-engine`.
 
@@ -1912,6 +2030,19 @@ Needs: G1. Nothing else plays on the Pi. Do this before G5. It takes about 5 min
 4. The same with the Pi's own headphone jack, if `sudo ovdj-kit sound` lists it. → Write down whether it is listed, and how it sounds. Fedora does not
    promise that it works.
 5. Choose the USB sound card again. → Your shortcuts and songs are as before.
+
+### G9. The kit from its card image **[HW] [2 PC]**
+
+Covers: RP-193, RP-194, RP-195
+Needs: a Raspberry Pi 4, a spare SD card, a USB sound card, and the card image (packaging/kit/GUIDE.md, "From the ready card image").
+It has only been tried in a virtual PC: never on a Pi.
+
+1. Write the image to the card. Put the card in again, and write a name, a password and an `admin` password in **ovdj-kit.txt**.
+2. Start the Pi with it. → Within some minutes the phone finds the network with your name. Write down how many.
+3. Join it, open <http://ovdj.local> and press **Home goal**. → A sample song in the loudspeaker.
+4. Run `ssh admin@ovdj.local`, and there `df -h /var`. → It is as large as the card.
+5. Pull the power and plug it in again. → It plays again. Write down how long it took.
+6. Put the card in the computer. → **ovdj-label.txt** has the name and the password, and the `admin` password is gone from ovdj-kit.txt.
 
 ---
 
@@ -2128,12 +2259,17 @@ Write **OK**, **Fail** or **Skipped**, and a few words.
 | A46 | In Swedish and in English | laptop | |
 | A47 | The mixer | laptop; a second screen for step 6 | |
 | A48 | Automation | laptop; a game on OVR for step 8 | |
-| A49 | A goal song for each player | laptop; a game on OVR for steps 7 and 8 | |
+| A49 | A goal song for each player | laptop; a game on OVR for steps 8 and 9 | |
 | A50 | The sponsor report | laptop | |
 | A51 | The countdown to the start | laptop; a game on OVR for step 8 | |
 | A52 | What moves with the music | laptop; a phone for step 6 | |
 | A53 | Alerts | laptop, phone, headphones; a game on OVR for step 8 | |
 | A54 | Changing page | laptop | |
+| A55 | A wrestling show | laptop | |
+| A56 | The background is the sport's | laptop | |
+| A57 | By finger and by keys | laptop; a touch screen for steps 1 and 2 | |
+| A58 | Handball and basketball | laptop | |
+| A59 | How the next song comes in, and the bar | laptop, good headphones or loudspeakers | |
 | B1 | Plug it in, pull it out | laptop, deck [HW] | |
 | B2 | Play from the deck | laptop, deck [HW] | |
 | B3 | The Announce key | laptop, deck [HW] | |
@@ -2142,7 +2278,7 @@ Write **OK**, **Fail** or **Skipped**, and a few words.
 | B6 | A key with your own commands | laptop, deck [HW] | |
 | B7 | The Headphones key | laptop, deck, headphones [HW] | |
 | B8 | Bitfocus Companion | laptop, Companion [HW] | |
-| B9 | Hand over from the deck | laptop, deck [HW] | |
+| B9 | The transitions on the deck | laptop, deck [HW] | |
 | B10 | The keys go with the game type | laptop, deck [HW] | |
 | B11 | A DJ controller | laptop, a DJ controller, headphones [HW] | |
 | B12 | A Contour ShuttlePRO v2 | laptop, ShuttlePRO, headphones [HW] | |
@@ -2150,6 +2286,7 @@ Write **OK**, **Fail** or **Skipped**, and a few words.
 | B14 | The deck moves with the music | laptop, Stream Deck [HW] | |
 | B15 | The Alerts key | laptop, Stream Deck [HW] | |
 | B16 | Several controllers | laptop, two or more controllers [HW] | |
+| B17 | A mixing surface | laptop, a USB MIDI mixer [HW] | |
 | C1 | Open it and pair | laptop, phone or tablet [HW] | |
 | C2 | A screen that can only look | laptop, phone or tablet [HW] | |
 | C3 | Play a game from the screen | laptop, phone or tablet [HW] | |
@@ -2190,6 +2327,7 @@ Write **OK**, **Fail** or **Skipped**, and a few words.
 | G6 | The list of what was played, on the kit | Pi, laptop [HW] [2 PC] | |
 | G7 | A hand-over on the beat, on the Pi | Pi, laptop [HW] [2 PC] | |
 | G8 | Does the Pi keep up? | Pi [HW] | |
+| G9 | The kit from its card image | Pi, laptop, phone [HW] [2 PC] | |
 | H1 | Install | box, Windows PC [HW] [2 PC] | |
 | H2 | Use it with the box | box, Windows PC [HW] [2 PC] | |
 | H3 | The Stream Deck on Windows | box, Windows PC, deck [HW] [2 PC] | |

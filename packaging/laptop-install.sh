@@ -38,6 +38,8 @@ Conflicts=ovdj-engine.service ovdj.service ovdj-dev.service ovdj-preview.service
 Environment=OVDJ=$dest/bin/ovdj-engine OVDJ_WEB=$dest/share/ovdj/ovcp-web
 ExecStart=$dest/bin/ovdj-engine-start --data %h/.local/share/ovdj
 Restart=on-failure
+RestartSec=2
+RestartPreventExitStatus=78
 UNIT
 cat > "$units/ovdj-desktop-dev.service" <<UNIT
 [Unit]

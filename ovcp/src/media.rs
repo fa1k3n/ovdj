@@ -25,9 +25,9 @@ use notify::event::{AccessKind, AccessMode, EventKind, MetadataKind, ModifyKind}
 use serde::{Deserialize, Serialize};
 use sha2::{Digest, Sha256};
 
-use crate::core::{ClipInfo, MediaChange};
 use crate::grid::Grid;
 use crate::sound::Loudness;
+use crate::words::{ClipInfo, MediaChange};
 
 /// The files that are songs, by extension (any case).
 pub const EXTENSIONS: &[&str] = &["mp3", "flac", "ogg", "oga", "wav", "m4a", "aac", "opus"];
@@ -120,6 +120,8 @@ pub struct MediaIndex {
     root: PathBuf,
     cache: Option<PathBuf>,
     clips: BTreeMap<String, Entry>,
+    /// The cache is not as the index is: it is written only then (#449).
+    unsaved: bool,
     /// How many files the last scan read; the rest came from the cache.
     pub reads: usize,
 }
@@ -133,9 +135,8 @@ impl MediaIndex {
             .and_then(|c| fs::read(c).ok())
             .and_then(|b| serde_json::from_slice::<Cache>(&b).ok())
             .filter(|c| c.version == CACHE_VERSION)
-            .map(|c| c.clips)
-            .unwrap_or_default();
-        MediaIndex { root: root.into(), cache, clips, reads: 0 }
+            .map(|c| c.clips);
+        MediaIndex { root: root.into(), cache, unsaved: clips.is_none(), clips: clips.unwrap_or_default(), reads: 0 }
     }
 
     pub fn root(&self) -> &Path {
@@ -180,6 +181,7 @@ impl MediaIndex {
         let Some(e) = self.clips.get_mut(clip).filter(|e| e.mtime == mtime) else { return false };
         e.loudness = Some(l);
         e.beats = Some(beats.unwrap_or_default());
+        self.unsaved = true;
         let news = e.tempo.is_none();
         if news {
             e.tempo = Some(tempo.unwrap_or(0));
@@ -187,10 +189,14 @@ impl MediaIndex {
         news && tempo.is_some()
     }
 
-    /// Save the cache with what was measured.
-    pub fn keep(&self) {
-        if let Err(e) = self.save() {
-            eprintln!("media: the cache was not saved: {e}");
+    /// Save the cache, when something is new.
+    pub fn keep(&mut self) {
+        if !self.unsaved {
+            return;
+        }
+        match self.save() {
+            Ok(()) => self.unsaved = false,
+            Err(e) => eprintln!("media: the cache was not saved: {e}"),
         }
     }
 
@@ -250,10 +256,9 @@ impl MediaIndex {
                 i.added = added;
             }
         }
+        self.unsaved |= now != old;
         self.clips = now;
-        if let Err(e) = self.save() {
-            eprintln!("media: the cache was not saved: {e}");
-        }
+        self.keep();
         change
     }
 
@@ -478,6 +483,12 @@ pub fn hash(path: &Path, size: u64) -> io::Result<String> {
     Ok(h.finalize()[..16].iter().map(|b| format!("{b:02x}")).collect())
 }
 
+/// The data folder as the watcher names it, when it is the music folder or in it.
+fn own_folder(root: &Path, data: &Path) -> Option<PathBuf> {
+    let real = |p: &Path| fs::canonicalize(p).unwrap_or_else(|_| p.into());
+    Some(root.join(real(data).strip_prefix(real(root)).ok()?))
+}
+
 /// What [`watch`] says of the folder.
 #[derive(Debug, PartialEq)]
 pub enum News {
@@ -493,7 +504,10 @@ pub enum News {
 /// folder is looked at only this once.
 pub fn watch(index: Arc<Mutex<MediaIndex>>, mut say: impl FnMut(News) + Send + 'static) -> notify::Result<notify::RecommendedWatcher> {
     let (tx, rx) = mpsc::channel::<()>();
-    let root = index.lock().expect("index").root.clone();
+    let (root, own) = {
+        let ix = index.lock().expect("index");
+        (ix.root.clone(), ix.cache.as_ref().and_then(|c| own_folder(&ix.root, c.parent()?)))
+    };
     let w = notify::recommended_watcher(move |e: notify::Result<notify::Event>| {
         let Ok(e) = e else { return };
         // Reading files (the scan itself, or a player) changes nothing; a finished write does.
@@ -503,7 +517,12 @@ pub fn watch(index: Arc<Mutex<MediaIndex>>, mut say: impl FnMut(News) + Send + '
             _ => false,
         };
         let hidden = e.paths.iter().all(|p| p.file_name().is_some_and(|n| n.to_string_lossy().starts_with('.')));
-        if !reading && !hidden {
+        // what the server writes in its data folder is no news, when that is in the music folder
+        let song = |p: &Path| p.extension().and_then(|e| e.to_str()).is_some_and(|e| EXTENSIONS.contains(&e.to_ascii_lowercase().as_str()));
+        let moved = matches!(e.kind, EventKind::Modify(ModifyKind::Name(_)));
+        let folder = |p: &Path| p.is_dir() || moved && p.extension().is_none();
+        let ours = own.as_ref().is_some_and(|d| e.paths.iter().all(|p| p.starts_with(d) && !song(p) && !folder(p)));
+        if !reading && !hidden && !ours {
             let _ = tx.send(());
         }
     })
@@ -785,6 +804,65 @@ mod tests {
         assert_eq!(ix.reads, 1);
         assert_eq!(names(&ch.added), ["b"]);
         assert_eq!(ix.clips()["b"].length, 2_000);
+    }
+
+    /// Requirements: RP-40 (#449).
+    #[test]
+    fn the_cache_is_written_only_when_something_is_new() {
+        let dir = tempfile::tempdir().unwrap();
+        wav(&dir.path().join("a.wav"), 1_000, 1);
+        let data = dir.path().join("data");
+        let file = data.join(CACHE_FILE);
+        let mut ix = MediaIndex::open(dir.path(), Some(&data));
+        ix.scan();
+        let written = |ix: &mut MediaIndex, what: &mut dyn FnMut(&mut MediaIndex)| {
+            let _ = fs::remove_file(&file);
+            what(ix);
+            file.exists()
+        };
+        assert!(!written(&mut ix, &mut |ix| drop(ix.scan())));
+        assert!(!written(&mut ix, &mut |ix| ix.keep()));
+        wav(&dir.path().join("b.wav"), 1_000, 2);
+        assert!(written(&mut ix, &mut |ix| drop(ix.scan())));
+        let mtime = ix.entry("a").unwrap().mtime;
+        assert!(written(&mut ix, &mut |ix| {
+            ix.measured("a", mtime, Loudness { lufs: -20.0, peak: -3.0 }, Some(120), None);
+            ix.keep();
+        }));
+        fs::remove_file(dir.path().join("b.wav")).unwrap();
+        assert!(written(&mut ix, &mut |ix| drop(ix.scan())), "it is missing now");
+        ix.unsaved = true;
+        ix.keep();
+        assert!(!written(&mut MediaIndex::open(dir.path(), Some(&data)), &mut |ix| drop(ix.scan())), "after a restart");
+    }
+
+    /// Requirements: RP-40 (#449).
+    #[test]
+    fn the_data_folder_can_be_in_the_music_folder() {
+        for inside in ["data", ""] {
+            let dir = tempfile::tempdir().unwrap();
+            wav(&dir.path().join("a.wav"), 1_000, 1);
+            let data = dir.path().join(inside);
+            fs::create_dir_all(&data).unwrap();
+            let (tx, rx) = mpsc::channel();
+            let _w = watch(Arc::new(Mutex::new(MediaIndex::open(dir.path(), Some(&data)))), move |n| tx.send(n).unwrap()).unwrap();
+            while !matches!(rx.recv_timeout(Duration::from_secs(5)).unwrap(), News::Read(_)) {}
+            // the folder is looked at again only when the index is written again, or a song comes
+            let file = data.join(CACHE_FILE);
+            fs::remove_file(&file).unwrap();
+            fs::write(data.join("state.json"), "{}").unwrap();
+            std::thread::sleep(MAX_WAIT);
+            assert!(!file.exists() && rx.try_recv().is_err(), "{inside:?}");
+            wav(&data.join("b.wav"), 500, 2);
+            let Ok(News::Changed(ch)) = rx.recv_timeout(Duration::from_secs(5)) else { panic!("{inside:?}") };
+            assert_eq!(ch.added.len(), 1);
+            // a whole folder that comes, and goes
+            let (aside, there) = (tempfile::tempdir_in(dir.path().parent().unwrap()).unwrap(), data.join("Vol. 1"));
+            wav(&aside.path().join("x/c.wav"), 500, 3);
+            fs::rename(aside.path().join("x"), &there).unwrap();
+            let Ok(News::Changed(ch)) = rx.recv_timeout(Duration::from_secs(5)) else { panic!("{inside:?}") };
+            assert_eq!(ch.added.len(), 1);
+        }
     }
 
     /// Requirements: RP-41.

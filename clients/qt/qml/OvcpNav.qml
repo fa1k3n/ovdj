@@ -29,7 +29,7 @@ Rectangle {
                 }
                 // a bus is muted, or the master is down: seen from every page (#322)
                 Rectangle { objectName: "ovcp-nav-muted"; visible: modelData[0] === "mixer" && OvcpGame.mixer.muted; x: 46; y: 8; width: 11; height: 11; radius: 6; color: OvcpLook.danger; border.width: 2; border.color: OvcpLook.navbg }
-                MouseArea { anchors.fill: parent; cursorShape: Qt.PointingHandCursor; onClicked: if (!parent.on) nav.go(modelData[0]) }
+                Hit { space: false; onClicked: if (!parent.on) nav.go(modelData[0]) }
             }
         }
     }

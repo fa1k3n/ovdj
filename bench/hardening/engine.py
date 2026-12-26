@@ -94,6 +94,8 @@ class Engine:
     def launch(self, wait):
         home = self.dir / "home"
         env = {**os.environ, "HOME": str(home), "XDG_CONFIG_HOME": f"{home}/config", "XDG_DATA_HOME": f"{home}/data", "RUST_BACKTRACE": "1"}
+        # nothing out on the network is ever reached, whatever a game says: OVR's site and Spotify are behind a proxy that is not there
+        env |= {k: "http://127.0.0.1:9" for k in ("HTTP_PROXY", "HTTPS_PROXY", "ALL_PROXY", "http_proxy", "https_proxy", "all_proxy")} | {"NO_PROXY": "127.0.0.1", "no_proxy": "127.0.0.1"}
         cmd = [EXE, "--config", self.dir / "default.toml", "--media", self.dir / "media", "--data", self.dir / "data",
                "--scripts", self.dir / "scripts", "--listen", f"127.0.0.1:{self.tcp}", "--ws", f"127.0.0.1:{self.ws}", *self.args]
         with open(self.log, "a") as log:
