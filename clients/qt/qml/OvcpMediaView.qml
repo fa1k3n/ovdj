@@ -42,9 +42,9 @@ Item {
     function inSight() { const i = found.findIndex(s => s.clip === picked); if (!touched) list.show(i, true) }
     onFoundChanged: if (!touched) Qt.callLater(inSight)
     // the page is built once and kept (#416): it rests while another is shown, and is as new when it is opened
-    property bool here: true
+    // Not shown until the window says so: to be built is not to be left, which ends what is heard.
+    property bool here: false
     onHereChanged: here ? enter() : leave()
-    Component.onCompleted: if (here) enter()
     // a control that opened the page did only that: what it does here begins with the next (#273)
     property bool settled: false
     function enter() {

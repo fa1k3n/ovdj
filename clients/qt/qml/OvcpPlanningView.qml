@@ -135,9 +135,9 @@ Item {
     function show() { const l = lanes.itemAt(pads.findIndex(x => x.addr === deck.opened)); if (l) l.showMix(deck.mix) }
     focus: true
     // the page is built once and kept (#416): it rests while another is shown, and is as new when it is opened
-    property bool here: true
+    // Not shown until the window says so: to be built is not to be left, which ends what is heard.
+    property bool here: false
     onHereChanged: here ? enter() : leave()
-    Component.onCompleted: if (here) enter()
     function enter() { OvcpViews.forgetEdits(); if (line.item) line.item.enter() }
     function leave() {
         if (lifted) lifted.grip.letGo()
