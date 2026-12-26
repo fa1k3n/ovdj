@@ -9,13 +9,15 @@ Item {
     /// The key of the press's "not delivered" mark (also "<key>#lane" for buttons that send one per lane).
     property string key: ""
     property real radius: 13
+    /// So far outside its edge a press still counts, for one that is small.
+    property int reach: 0
     readonly property bool undelivered: key !== "" && OvcpGame.undelivered.some(k => k === key || k.startsWith(key + "#"))
     signal tapped()
     property alias pressed: area.pressed
     scale: area.pressed ? 0.98 : 1
     Behavior on scale { NumberAnimation { duration: 80 } }
 
-    MouseArea { id: area; anchors.fill: parent; z: 10; cursorShape: Qt.PointingHandCursor; onClicked: press.tapped() }
+    MouseArea { id: area; anchors.fill: parent; anchors.margins: -press.reach; z: 10; cursorShape: Qt.PointingHandCursor; onClicked: press.tapped() }
 
     Rectangle {
         id: flashRing
