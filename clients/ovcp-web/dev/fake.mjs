@@ -150,7 +150,7 @@ function snapshot() {
   return ch;
 }
 function state(c) {
-  return { seq: c.seq, rev, channels: snapshot(), match: { ...match, ...sections(), events }, session, ...(alerts.length ? { alerts } : {}), network: kit && { ...kit, password: undefined } };
+  return { seq: c.seq, rev, sport, channels: snapshot(), match: { ...match, ...sections(), events }, session, ...(alerts.length ? { alerts } : {}), network: kit && { ...kit, password: undefined } };
 }
 // The channel as a whole, as ovcp/src/core.rs outputs_json: ok while an unmuted output is ok, else the worst unmuted
 // state (lost, missing, off) with its error named, or muted when every output is.
@@ -235,6 +235,7 @@ function readGameType(json) {
   }
   return { g };
 }
+let sport = null; // #441
 function gameType(c, op, rawJson) {
   if (op === 'GET') {
     const lanesOut = [];
@@ -271,7 +272,8 @@ function gameType(c, op, rawJson) {
     channels[ch].layers[n] = { ...lane(l.name, !!l.resume, null, !!l.auto), mix: l.mix ?? (l.auto ? 2000 : 0), loop: !!l.loop,
       ...(l.color ? { color: l.color.toLowerCase() } : {}), ...(l.icon ? { icon: l.icon } : {}), background: list[0] || null, waiting: list.slice(1) };
   }
-  setTimeout(() => event('STATE', { channels: snapshot(), match: { ...match, ...sections(), events } }));
+  sport = g.sport ?? null;
+  setTimeout(() => event('STATE', { sport, channels: snapshot(), match: { ...match, ...sections(), events } }));
   return ['201 GAMETYPE OK', JSON.stringify({ name: g.name, lanes: g.lanes.length, missing })];
 }
 

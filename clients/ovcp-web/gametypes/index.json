@@ -7,5 +7,13 @@
    "description": "An example: the standard pads, plus warm-up, face-off, timeout and a row of sound effects."},
   {"file": "f10-poolspel.json", "name": "F10 poolspel",
    "order": ["1-10", "1-20", "1-30", "1-40", "1-50"],
-   "description": "An example for pool play: warm-up, match music round and round, start/stop signal, team change, medals. No goals."}
+   "description": "An example for pool play: warm-up, match music round and round, start/stop signal, team change, medals. No goals."},
+  {"file": "wrestling.json", "name": "Professional wrestling",
+   "order": ["1-20", "1-30", "1-40", "1-50", "1-60", "1-70", "2-10", "2-20", "2-30", "2-40", "1-10"],
+   "description": "The show kind: an entrance for each wrestler, the bell, a title fanfare, cheers, boos and intermission music. No songs yet.",
+   "sv": {"name": "Wrestling",
+          "description": "Showsporten: en entré för varje wrestlare, ringklockan, en titelfanfar, jubel, burop och pausmusik. Inga låtar än.",
+          "about": "En show: en entré för varje wrestlare, i kortets ordning, som bryter in över det som spelas; ringklockan, en titelfanfar, jubel och burop; pausmusik. Vinnarens låt är samma genväg en gång till. Inga låtar än: döp wrestlarna och lägg till deras musik i Låtlistan.",
+          "lanes": {"1-10": "Pausmusik", "1-20": "Wrestlare 1", "1-30": "Wrestlare 2", "1-40": "Wrestlare 3", "1-50": "Wrestlare 4", "1-60": "Wrestlare 5", "1-70": "Wrestlare 6",
+                    "2-10": "Ringklocka", "2-20": "Titelfanfar", "2-30": "Jubel", "2-40": "Burop"}}}
 ]
