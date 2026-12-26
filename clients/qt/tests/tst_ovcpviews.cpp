@@ -899,7 +899,7 @@ private slots:
                 out << v.toMap().value("name").toString();
             return out;
         };
-        const QStringList theirs{"Hockey", "Normal match", "F10 poolspel"};
+        const QStringList theirs{"Hockey", "Normal match", "F10 poolspel", "Professional wrestling"};
         types->readPresets();
         QCOMPARE(names(), theirs);
         const QVariantMap hockey = types->presets()[0].toMap();
@@ -912,7 +912,7 @@ private slots:
         const QString mine = writeFile("Mine.json", R"({"format":"rinkdj-game-type","version":1,"name":"Mine","lanes":[{"lane":"1-20","name":"A"}],"automation":[{"script":"alert"}]})");
         types->readPresets();
         QCOMPARE(names(), theirs + QStringList{"Mine"});
-        QCOMPARE(types->presets()[3].toMap().value("automations").toInt(), 1);
+        QCOMPARE(types->presets()[4].toMap().value("automations").toInt(), 1);
         // theirs are never written over, renamed or deleted; a name taken is refused
         QVERIFY(types->comes(" hockey "));
         QVERIFY(!types->saveAs("Hockey", true));
@@ -929,6 +929,31 @@ private slots:
         QTemporaryDir stick;
         types->copyFile(hockey["file"].toString(), stick.path());
         QCOMPARE(readFile(stick.path() + "/Hockey.json").value("lanes").toArray().size(), 7);
+    }
+
+    /// DC-157: those with names in the language used now have them, in the list, for the server and in a copy.
+    void aGameTypeSpeaksTheLanguage() {
+        const auto reset = qScopeGuard([] { QLocale::setDefault(QLocale("en_GB")); });
+        QLocale::setDefault(QLocale("sv_SE"));
+        types->readPresets();
+        const QVariantMap is = types->presets()[3].toMap();
+        QCOMPARE(is.value("name").toString(), "Wrestling");
+        QCOMPARE(types->presets()[0].toMap().value("name").toString(), "Hockey"); // one that has none
+        QVERIFY(types->comes("wrestling") && types->comes("Professional wrestling"));
+        types->loadFile(is.value("file").toString());
+        QVERIFY(QTest::qWaitFor([&] { return types->preview().value("kind") == "preview"; }, 2000));
+        QVERIFY(fake->commands().last().startsWith("GAMETYPE CHECK {"));
+        QVERIFY(fake->commands().last().contains("Wrestlare 1") && !fake->commands().last().contains("Wrestler 1"));
+        QVERIFY(!fake->commands().last().contains("\"sv\""));
+        types->confirm();
+        QVERIFY(QTest::qWaitFor([&] { return types->preview().value("kind") == "done"; }, 2000));
+        types->cancel();
+        // laid out as it was made: the wrestlers first, and the intermission last
+        QCOMPARE(game->useOrder().first(), "1-20");
+        QCOMPARE(game->useOrder().last(), "1-10");
+        QTemporaryDir stick;
+        types->copyFile(is.value("file").toString(), stick.path());
+        QCOMPARE(readFile(stick.path() + "/Wrestling.json").value("lanes").toArray()[1].toObject().value("name").toString(), "Wrestlare 1");
     }
 
     /// DC-133: In-game has an order for use, apart from the lanes' own, which says what covers what.

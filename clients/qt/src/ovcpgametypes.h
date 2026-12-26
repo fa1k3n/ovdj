@@ -159,6 +159,10 @@ private:
     void previewText(const QString &text, const QString &path);
     void load(const QString &json, const QString &name);
     QJsonArray shipped() const;
+    /// One that comes with the program, `entry` in the list of them, with its names in the language used now when the list has them.
+    QJsonObject shippedFile(const QJsonObject &entry) const;
+    /// A file's text; of one that comes with the program, as shippedFile().
+    QString textOf(const QString &path) const;
     bool isShipped(const QString &path) const { return path.startsWith(m_dir + "/"); }
     void write(const QString &name, const QString &path, bool copy = false);
     QVariantMap planFound(const QJsonObject &said) const;

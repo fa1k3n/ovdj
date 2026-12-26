@@ -1896,8 +1896,8 @@ The Lanes Are Edited And Saved As A Game Type
     Take Screenshot    gametype-saveas
     Type Into    gt-saveas-name    F14 - Brinken
     Click    gt-saveas-ok
-    Text Should Be    gt-file-3    F14 - Brinken
-    Text Should Contain    gt-file-3-whose    in use
+    Text Should Be    gt-file-4    F14 - Brinken
+    Text Should Contain    gt-file-4-whose    in use
     Text Should Be    gametype-now    Started from the game type F14 - Brinken.
     # a lane removed: the file is not as the lanes are
     Go To    planning
@@ -1910,27 +1910,27 @@ The Lanes Are Edited And Saved As A Game Type
     Go To    sessions
     Text Should Contain    gametype-now    Changed since
     # started from again: the lane is back
-    Click    gt-file-3-start
+    Click    gt-file-4-start
     Should Be Visible    gametype-unsaved
     Click    gametype-confirm
     Text Should Be    gametype-preview-head    Loaded
     Click    gametype-cancel
     Text Should Not Contain    gametype-now    Changed since
     # another name, and then away, asked first
-    Click    gt-file-3-more
+    Click    gt-file-4-more
     Take Screenshot    gametype-menu
     Click    gt-menu-rename
     Type Into    gt-saveas-name    Brinken
     Click    gt-saveas-ok
-    Text Should Be    gt-file-3    Brinken
-    Click    gt-file-3-more
+    Text Should Be    gt-file-4    Brinken
+    Click    gt-file-4-more
     Click    gt-menu-delete
-    Click    gt-file-3-keep
-    Text Should Be    gt-file-3    Brinken
-    Click    gt-file-3-more
+    Click    gt-file-4-keep
+    Text Should Be    gt-file-4    Brinken
+    Click    gt-file-4-more
     Click    gt-menu-delete
-    Click    gt-file-3-delete
-    Should Not Be Visible    gt-file-3
+    Click    gt-file-4-delete
+    Should Not Be Visible    gt-file-4
 
 New Game Clears The Played Marks
     [Documentation]    #355: it was in the covers only, and said to stop the music at the second press.
