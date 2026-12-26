@@ -44,6 +44,29 @@ The kit keeps a list of every song it played, for reports to STIM and SAMI. A pa
 
 The sound card matters: Fedora does not list the Pi's own headphone jack as supported. HDMI works.
 
+### From the ready card image
+
+There is no ready image to download yet; it is made with `packaging/kit/image` (below).
+
+1. Write the image to the card with Raspberry Pi Imager (**Use custom**) or Fedora Media Writer. Everything on the card is erased.
+2. Take the card out and put it in again. Open **ovdj-kit.txt** on it, and write your country, a name for the Wi-Fi and a password.
+   Left empty, the kit makes a password. A password after `admin =` lets you log in to the kit: `ssh admin@ovdj.local`.
+3. Put the card in the Pi and plug it in. The first start takes some minutes.
+4. For the label: put the card in the computer again, and open **ovdj-label.txt**. If something in ovdj-kit.txt was wrong,
+   **ovdj-kit-problem.txt** says what, and the kit made a network called OV DJ instead.
+
+The kit's system is Fedora IoT. A new version is laid beside the one that runs, and if OV DJ does not start in it the
+kit goes back to the one before by itself.
+
+To make the image, on a Fedora computer with a 64-bit ARM processor, with the two packages in `dist/`:
+
+```
+sudo podman build -f packaging/kit/image/Containerfile --build-arg VERSION=1.0 -t ovdj-kit .
+sudo packaging/kit/image/make-card.sh localhost/ovdj-kit ovdj-kit.raw
+```
+
+### On a Fedora of your own
+
 1. Write Fedora's 64-bit ARM image to the card, on another Fedora computer:
    `sudo arm-image-installer --image=FEDORA.raw.xz --target=rpi4 --media=/dev/sdX --resizefs`
    (`sdX` is the card: everything on it is erased).
