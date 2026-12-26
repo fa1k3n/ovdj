@@ -32,3 +32,10 @@ Go To Setup
     Go To    settings
     Click    setup-tab-${tab}
     Should Be Visible    setup-${tab}
+
+Choose Language
+    [Documentation]    In Setup › Look: a drop-down (#434). `default` is the computer's.
+    [Arguments]    ${language}
+    Click    language
+    Click    language-${language}
+    Should Not Be Visible    language-${language}

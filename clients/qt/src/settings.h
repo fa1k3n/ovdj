@@ -41,6 +41,8 @@ class Settings : public QObject {
     Q_PROPERTY(QStringList skins READ skins CONSTANT)
     /// The language of the texts (DC-110): "sv", "en", or empty for the computer's
     Q_PROPERTY(QString language READ language WRITE setLanguage NOTIFY languageChanged)
+    /// The one the computer's gives: what "as the computer" means here (#434)
+    Q_PROPERTY(QString computerLanguage READ computerLanguage CONSTANT)
     Q_PROPERTY(bool deck READ deck WRITE setDeck NOTIFY deckChanged)
     Q_PROPERTY(bool controller READ controller WRITE setController NOTIFY controllerChanged)
     /// A Contour ShuttlePRO v2 is used on this computer (#384).
@@ -102,6 +104,7 @@ public:
     QStringList skins() const { return {"dark", "light"}; }
     QString language() const { return m_language; }
     void setLanguage(const QString &language);
+    static QString computerLanguage();
     /// Without the desktop's window frame (key `full-screen`).
     bool fullScreen() const { return m_fullScreen; }
     void setFullScreen(bool on);

@@ -87,7 +87,7 @@ It Sets Up The Same In Swedish
     Start OVCP Server Without Lanes
     Start Client
     Go To Setup    look
-    Click    language-sv
+    Choose Language    sv
     Client Setting Should Be    language    sv
     Stop Client
     Start With The Tour
