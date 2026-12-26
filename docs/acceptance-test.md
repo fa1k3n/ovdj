@@ -940,22 +940,24 @@ Needs: a computer that still has Puckspin, with your own set-up. Do this before 
 Covers: DC-119, DC-120
 Needs: a reset (1.6), with songs in `goals/`, `pause/` and `sfx/`. Do not press Skip this time.
 
-1. Start OV DJ Desktop. → After the splash the tour opens: "Welcome to OV DJ", 1 of 7. All but the part it tells of is dark. It says that
-   the server is connected.
+1. Start OV DJ Desktop. → After the splash the tour opens: "Welcome to OV DJ", 1 of 7. The app behind it is dark. It says
+   what OV DJ is for. No step speaks of a server.
 2. Press **F1** and **Next**. → Nothing plays. It tells what a game type is. Press **Load it**. → The standard shortcuts come.
 3. Press **Next**. → **Media**, 3 of 7. Put one song on **Home goal**, as it says. → Home goal goes from the list of empty ones.
 4. Press **Fill the rest**. → Step 4 tells of the shortcuts, **Stop music** and **Stop now**. They cannot be pressed yet.
 5. Press **Next**. → The set list. It says which shortcuts it filled, and they have songs from your folder: goal songs from `goals/`, break
    music from `pause/`, and no horn in the break. Home goal has only your song. Break music plays on by itself.
-6. Press **Next**, write a name and press **Next**. → "Ready to use", 7 of 7. Press **Done**. → The name stands in the bottom line.
-7. Press **Break music**. → You hear it. Stop it.
+6. Press **Next**, write a name and press **Next**. → "You are ready", 7 of 7. It says to press **Break music**. The name
+   stands in the bottom line.
+7. Press **Break music**, as it says. → You hear it, and the tour goes. Press it again. → It stops.
 8. Restart the app. → The tour does not come.
 9. In **Setup › Look**, press **Show the tour again**. → It starts. Your songs are still there. Press **Skip**. → It says what is left, or
    that everything is ready.
 10. Play a song and look at **Show the tour again**. → It is gray: "Stop the music first". Stop the song and start the tour. Play a song
     from a phone, or with the deck. → The tour closes and says why.
 11. Quit the app, stop the box, reset only the app (`test -d ~/uat-backup && rm -rf ~/.config/ovdj-desktop`) and start it. → The tour says
-    that it is not connected, and shows where to write the address. **Next** is gray. Start the box. → It says that they are connected, and **Next** works.
+    that OV DJ can't find its music player, and shows where to write the address. **Next** is gray. Start the box. → The usual welcome comes,
+   and **Next** works.
 
 ### A46. In Swedish and in English
 
