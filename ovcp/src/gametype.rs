@@ -1285,7 +1285,7 @@ mod tests {
         assert!(plays(&h).is_empty());
     }
 
-    /// Requirements: RP-203. The card (#453) is the show's: it comes with the game type and the session, says who has come in, and a
+    /// Requirements: RP-205. The card (#453) is the show's: it comes with the game type and the session, says who has come in, and a
     /// new game begins it again.
     #[test]
     fn the_card_of_a_show() {

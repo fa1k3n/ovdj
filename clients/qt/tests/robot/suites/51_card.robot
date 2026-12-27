@@ -35,7 +35,7 @@ Remove The Wrestler
 
 *** Test Cases ***
 The Two Of The Match Are The Large Shortcuts
-    [Tags]    DC-166    DC-167    RP-203
+    [Tags]    DC-166    DC-167    RP-205
     Text Should Be    ovcp-pad-name-entrance1    Wrestler 1
     Text Should Be    ovcp-pad-name-entrance2    Wrestler 2
     Text Should Be    ovcp-pad-song-1-20    Rock The Rink
@@ -45,7 +45,7 @@ The Two Of The Match Are The Large Shortcuts
     Take Screenshot    card-ingame
 
 One Who Has Come In Is Marked, And Next Match Stops Nothing
-    [Tags]    DC-167    RP-203
+    [Tags]    DC-167    RP-205
     Click    ovcp-pad-entrance2
     Text Should Contain    ovcp-np-title    Organ Loop
     Click    ovcp-nextmatch
