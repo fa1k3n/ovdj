@@ -88,6 +88,8 @@ pub struct GtLane {
     pub resume: bool,
     pub auto: bool,
     pub mix: u64,
+    /// Its songs mix on the beat, over so many beats (#529).
+    pub beats: Option<u64>,
     pub looping: bool,
     pub shuffle: bool,
     /// STOP pauses its song.
@@ -302,6 +304,7 @@ fn lane(i: usize, l: &Value, before: &[GtLane]) -> Result<GtLane, String> {
         }),
     };
     let with = with.ok_or(format!("{who}: \"with\" must be a list of lanes like [\"1-20\"]"))?;
+    let mut beats = None;
     let mix = match o.get("mix") {
         None | Some(Value::Null) => {
             if auto {
@@ -309,6 +312,12 @@ fn lane(i: usize, l: &Value, before: &[GtLane]) -> Result<GtLane, String> {
             } else {
                 0
             }
+        }
+        Some(Value::Object(m)) => {
+            let ms = m.get("length").map_or(Some(AUTO_MIX), Value::as_u64).filter(|n| *n <= MAX_MIX);
+            beats = m.get("beat").and_then(Value::as_u64).filter(|n| (1..=crate::line::MAX_BEATS).contains(n));
+            let ok = m.keys().all(|k| k == "beat" || k == "length") && beats.is_some();
+            ms.filter(|_| ok).ok_or(format!("{who}: \"mix\" on the beat must be like {{\"beat\": 8, \"length\": 2000}}"))?
         }
         Some(m) => m.as_u64().filter(|m| *m <= MAX_MIX).ok_or(format!("{who}: \"mix\" must be a number of ms from 0 to {MAX_MIX}"))?,
     };
@@ -329,7 +338,7 @@ fn lane(i: usize, l: &Value, before: &[GtLane]) -> Result<GtLane, String> {
         Some(Value::Array(a)) if a.len() <= MAX_CLIPS => a.iter().enumerate().map(|(n, c)| clip(&who, n, c)).collect::<Result<_, _>>()?,
         Some(_) => return Err(format!("{who}: \"clips\" must be a list of at most {MAX_CLIPS} songs")),
     };
-    Ok(GtLane { addr, name, color, icon, resume, auto, mix, looping, shuffle, hold, shape, then, with, clips })
+    Ok(GtLane { addr, name, color, icon, resume, auto, mix, beats, looping, shuffle, hold, shape, then, with, clips })
 }
 
 fn clip(who: &str, n: usize, c: &Value) -> Result<(SavedCue, Option<u64>), String> {
@@ -398,7 +407,7 @@ pub fn to_json(gt: &GameType) -> Value {
             }
             v.insert("resume".into(), l.resume.into());
             v.insert("auto".into(), l.auto.into());
-            v.insert("mix".into(), l.mix.into());
+            v.insert("mix".into(), crate::core::mix_json(l.mix, l.beats));
             v.insert("loop".into(), l.looping.into());
             if l.shuffle {
                 v.insert("shuffle".into(), true.into());
@@ -527,6 +536,7 @@ pub fn from_core(core: &Core, name: &str) -> GameType {
                 resume: l.resume,
                 auto: l.auto,
                 mix: l.mix,
+                beats: l.beats,
                 looping: l.looping,
                 shuffle: l.shuffle,
                 hold: l.hold,
@@ -814,6 +824,7 @@ pub fn load(core: &mut Core, gt: &GameType, spotify_on: bool) -> Result<Loaded, 
             volume: 1.0,
             auto: Some(l.auto),
             mix: Some(l.mix),
+            beats: l.beats,
             looping: Some(l.looping),
             shuffle: l.shuffle.then_some(true),
             hold: l.hold.then_some(true),
@@ -953,6 +964,34 @@ mod tests {
         assert_eq!(info["channels"]["1"]["layers"]["20"]["color"], "#7a6fa8");
     }
 
+    /// Requirements: RP-206, RP-62 (#529): in a game type and in a kept show.
+    #[test]
+    fn a_lane_that_mixes_on_the_beat_is_kept_and_read_again() {
+        let file = |mix: &str| {
+            format!(r#"{{"format":"rinkdj-game-type","version":1,"name":"X","lanes":[{{"lane":"1-20","name":"Break","auto":true,"mix":{mix}}}]}}"#)
+        };
+        let mut h = hub();
+        let id = h.connect();
+        for (mix, is) in [(r#"{"beat":16,"length":3000}"#, (Some(16), 3_000)), (r#"{"beat":4}"#, (Some(4), 2_000)), ("2500", (None, 2_500))] {
+            let out = h.line(id, &format!("GAMETYPE LOAD {}", one_line(&file(mix))), 0);
+            assert_eq!(lines(&out)[0], "201 GAMETYPE OK", "{mix}: {:?}", lines(&out));
+            let l = &h.core.channels[&1].lanes[&20];
+            assert_eq!((l.beats, l.mix), is, "{mix}");
+            assert_eq!(from_core(&h.core, "Y").lanes[0].beats, is.0);
+            let kept = serde_json::to_string(&crate::state::save_lane(l)).unwrap();
+            assert_eq!(kept.contains("beats"), is.0.is_some(), "a lane without is written as before");
+            let mut show = Show::default();
+            show.lanes.entry(1).or_default().insert(20, serde_json::from_str(&kept).unwrap());
+            let mut fresh = crate::script::standard();
+            crate::state::apply_show(&mut fresh, &show);
+            assert_eq!((fresh.channels[&1].lanes[&20].beats, fresh.channels[&1].lanes[&20].mix), is, "{mix}");
+        }
+        for mix in [r#"{"beat":0}"#, r#"{"beat":65}"#, r#"{"length":2000}"#, r#"{"beat":8,"length":99999999}"#, r#"{"beat":8,"x":1}"#, r#""8""#] {
+            let out = h.line(id, &format!("GAMETYPE LOAD {}", one_line(&file(mix))), 0);
+            assert!(lines(&out)[0].starts_with("403"), "{mix}: {:?}", lines(&out));
+        }
+    }
+
     /// Requirements: RP-62.
     #[test]
     fn a_game_type_is_refused_while_a_song_plays_and_nothing_changes() {
@@ -1044,6 +1083,7 @@ mod tests {
             volume: 1.0,
             auto: None,
             mix: None,
+            beats: None,
             looping: None,
             shuffle: None,
             hold: None,

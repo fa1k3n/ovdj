@@ -25,9 +25,9 @@ class OvcpViews : public QObject {
     /// `then` is the lane's hand-over (#220): {to, name, beat, onBeat, n (beats or ms), how, says, can}, empty without one; `with` the
     /// lanes that start with it.
     /// Every lane, as In-game orders them (sound effects last): {addr, name, icon, color, pad, auto, loop, shuffle, resume,
-    /// mix (ms), show (in In-game and on the deck), played, total, sounds (its song is what the arena hears, or would without
+    /// mix (ms), beats (it mixes on the beat, #529; else 0), meets and meetsHow (how what is next will go over), show (in In-game and on the deck), played, total, sounds (its song is what the arena hears, or would without
     /// a pause: not one only previewed, nor one that another lane covers),
-    /// mixes: [{st, name, missing, songs: [{clip, st}]}], what one press plays each (#98),
+    /// mixes: [{st, name, missing, meets and meetsSays (how it comes in on such a lane), songs: [{clip, st}]}], what one press plays each (#98),
     /// songs: [{key, clip, title, artist, src, st, entry, start, end, length, missing}]}; `end` is the song's end point
     /// on the lane in s, 0 when it plays to its end.
     Q_PROPERTY(QString undoes READ undoes NOTIFY editsChanged)

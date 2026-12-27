@@ -119,6 +119,8 @@ pub struct LaneLook {
     pub hold: Option<bool>,
     /// `SMOOTH|LINEAR|CUT` after `MIX ms`: the shape of its fades (#91).
     pub shape: Option<Shape>,
+    /// `MIX BEAT [n]`: its songs go over into each other on the beat, over so many (#529); `Some(None)`: `MIX ms`, they crossfade.
+    pub beats: Option<Option<u64>>,
     /// `THEN ch-layer MIX ms|BEAT [n]`; `Some(None)`: `THEN OFF`.
     pub then: Option<Option<Then>>,
     /// `WITH ch-layer …`, the lanes a press starts too; none: `WITH OFF`.
@@ -264,7 +266,7 @@ pub enum LaneOp {
     Remove(Addr),
     /// `LANE MOVE ch-layer ch-layer`: the lane with all it holds to another place, on its channel or another (#264).
     Move(Addr, Addr),
-    /// `LANE SET ch-layer [NAME "x"] [RESUME ON|OFF] [AUTO ON|OFF] [MIX ms] [LOOP ON|OFF] [SHUFFLE ON|OFF] [HOLD ON|OFF]
+    /// `LANE SET ch-layer [NAME "x"] [RESUME ON|OFF] [AUTO ON|OFF] [MIX ms|BEAT [n] [MIX ms]] [LOOP ON|OFF] [SHUFFLE ON|OFF] [HOLD ON|OFF]
     /// [COLOR c] [ICON i] [THEN ch-layer MIX ms|BEAT [n]|OFF] [WITH ch-layer …|OFF]`,
     /// any of them.
     Set {
@@ -1629,8 +1631,8 @@ fn on_off(s: &str) -> Result<bool, Refusal> {
     }
 }
 
-/// A lane's settings as keyword and value: `NAME "x"`, `RESUME ON|OFF`, `AUTO ON|OFF`, `MIX ms`, `LOOP ON|OFF`,
-/// `COLOR #rrggbb|NONE`, `ICON name|"path data"|NONE`, `THEN ch-layer MIX ms|BEAT [n]|OFF`, `WITH ch-layer …|OFF`.
+/// A lane's settings as keyword and value: `NAME "x"`, `RESUME ON|OFF`, `AUTO ON|OFF`, `MIX ms|BEAT [n] [MIX ms]`,
+/// `LOOP ON|OFF`, `COLOR #rrggbb|NONE`, `ICON name|"path data"|NONE`, `THEN ch-layer MIX ms|BEAT [n]|OFF`, `WITH ch-layer …|OFF`.
 #[derive(Default)]
 struct LaneSettings {
     name: Option<String>,
@@ -1644,6 +1646,13 @@ struct LaneSettings {
 fn lane_settings(p: &[String]) -> Result<LaneSettings, Refusal> {
     let mut s = LaneSettings::default();
     let mut i = 0;
+    // After a crossfade's length.
+    let shape = |s: &mut LaneSettings, i: &mut usize| {
+        if let Some(shape) = p.get(*i).and_then(|w| Shape::parse(w)) {
+            s.look.shape = Some(shape);
+            *i += 1;
+        }
+    };
     while let Some(k) = p.get(i) {
         let pair = &p[i..];
         let k = k.to_ascii_uppercase();
@@ -1699,12 +1708,25 @@ fn lane_settings(p: &[String]) -> Result<LaneSettings, Refusal> {
             "ICON" if none => s.look.icon = Some(None),
             // Untrusted: a built-in name or path data only, never markup.
             "ICON" => s.look.icon = Some(Some(words::icon(v).ok_or(Refusal::Bad)?)),
+            // With a length after it, that is the crossfade where two songs do not fit.
+            _ if v.eq_ignore_ascii_case("BEAT") => {
+                let number = pair.get(2).and_then(|n| n.parse().ok());
+                let n = number.unwrap_or(BEATS);
+                if !(1..=MAX_BEATS).contains(&n) {
+                    return Err(Refusal::Bad);
+                }
+                s.look.beats = Some(Some(n));
+                i += usize::from(number.is_some());
+                if p.get(i).is_some_and(|w| w.eq_ignore_ascii_case("MIX")) {
+                    s.mix = Some(mix(p.get(i + 1).ok_or(Refusal::Missing)?)?);
+                    i += 2;
+                    shape(&mut s, &mut i);
+                }
+            }
             _ => {
                 s.mix = Some(mix(v)?);
-                if let Some(shape) = p.get(i).and_then(|w| Shape::parse(w)) {
-                    s.look.shape = Some(shape);
-                    i += 1;
-                }
+                s.look.beats = Some(None);
+                shape(&mut s, &mut i);
             }
         }
     }
@@ -2259,6 +2281,25 @@ mod tests {
         }
     }
 
+    /// Requirements: RP-206 (#529): a lane's own songs on the beat, with the crossfade that stands in for it.
+    #[test]
+    fn a_lane_mixes_on_the_beat() {
+        let of = |t: &str| match parse(&format!("LANE SET 1-20 {t}")).cmd {
+            Ok(Command::Lane(LaneOp::Set { auto, mix, look, .. })) => Ok((auto, mix, look.beats, look.shape)),
+            Ok(_) => panic!("{t}"),
+            Err(e) => Err(e),
+        };
+        assert_eq!(of("AUTO ON MIX BEAT"), Ok((Some(true), None, Some(Some(8)), None)));
+        assert_eq!(of("mix beat 16 auto on"), Ok((Some(true), None, Some(Some(16)), None)));
+        assert_eq!(of("MIX BEAT MIX 4000 LINEAR AUTO ON"), Ok((Some(true), Some(4_000), Some(Some(8)), Some(Shape::Linear))));
+        assert_eq!(of("MIX 3000"), Ok((None, Some(3_000), Some(None), None)));
+        assert_eq!(of("AUTO ON"), Ok((Some(true), None, None, None)), "what is not said stays");
+        for t in ["MIX BEAT 0", "MIX BEAT 65", "MIX BEAT -1", "MIX BEAT x", "MIX BEAT 8 MIX 60001"] {
+            assert_eq!(of(t), Err(Refusal::Bad), "{t}");
+        }
+        assert_eq!(of("MIX BEAT 8 MIX"), Err(Refusal::Missing));
+    }
+
     /// Requirements: RP-12.
     #[test]
     fn lane_session_and_start_commands() {
@@ -2299,7 +2340,7 @@ mod tests {
                 auto: true,
                 mix: Some(0),
                 looping: false,
-                look: LaneLook::default()
+                look: LaneLook { beats: Some(None), ..LaneLook::default() }
             }))
         );
         assert_eq!(parse("LANE ADD 1 X").cmd, Err(Refusal::NoLane));
@@ -2331,7 +2372,7 @@ mod tests {
                 auto: Some(true),
                 mix: Some(1500),
                 looping: None,
-                look: LaneLook::default()
+                look: LaneLook { beats: Some(None), ..LaneLook::default() }
             }))
         );
         assert_eq!(parse("LANE SET 1-35 AUTO MAYBE").cmd, Err(Refusal::Bad));

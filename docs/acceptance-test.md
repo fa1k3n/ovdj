@@ -823,7 +823,7 @@ Needs: the standard game.
 
 ### A39. A hand-over on the beat
 
-Covers: DC-97, DC-98, RP-134, RP-135, RP-138
+Covers: DC-97, DC-98, DC-178, RP-134, RP-135, RP-138, RP-206
 Needs: A38. Nobody has heard this yet, so listen well: with good headphones or loudspeakers.
 
 1. In **Media**, sort by tempo (A17). Choose a goal song and a break song with a steady beat, whose tempos are at most 5 BPM
@@ -841,6 +841,14 @@ Needs: A38. Nobody has heard this yet, so listen well: with good headphones or l
 7. Put a break song next that is much faster or slower, and press **Home goal**. → The sign on **Break music** is that of a
    crossfade. Press it. → An ordinary crossfade.
 8. Choose **Nothing** under **Goes over to**, and save.
+9. Put four songs on **Break music**: two that fit each other, then one that is much faster or slower, then any. Right-click the lane, press **Edit
+   lane…**, choose **4 s** and then **On the beat** under **Fade to its next song**, and save. Turn on **Plays on by itself** under its name. →
+   Between the two that fit is the sign of a beat. At the one that does not fit is that of a crossfade; hold the mouse over it. → It says
+   why.
+10. In the **Timeline**, drag the end of each song so that it plays for about 40 seconds. Press **Break music** and wait. → The next comes in on
+    the beat, starts on a bar, and goes back to its own tempo without a jump. Wait for the next join. → An ordinary crossfade of 4 seconds.
+11. Turn on **Shuffle** and let three songs go by. → Each comes in on the beat where the sign at the next song says so.
+12. Choose **2 s** in the dialog, save, and turn **Shuffle** off. → The signs are gone.
 
 ### A40. One press starts several shortcuts
 
