@@ -48,7 +48,7 @@ def kept(state):
             p.pop(k)
         ls[a] = {**p, "songs": dict(songs(l))}
     m = state["match"]
-    return {"channels": chs, "lanes": ls, **{k: state.get(k) for k in ("points", "gains", "levels", "master", "session", "sponsors")},
+    return {"channels": chs, "lanes": ls, **{k: state.get(k) for k in ("points", "gains", "levels", "master", "session", "sponsors", "card")},
             "match": {k: m.get(k) for k in ("score", "period", "home", "away", "format") + (() if m.get("running") else ("clock",))}}
 
 
@@ -92,6 +92,7 @@ class Screen:
             self.seq = b["seq"]
         if name == "STATE":
             s.update({k: v for k, v in b.items() if k not in ("seq", "rev")})
+            s["card"] = b.get("card")  # left out when there is none
             self.clock = now
             for a in s.get("alerts") or []:
                 a.setdefault("at", now)
@@ -116,6 +117,9 @@ class Screen:
             s["alerts"] = [a for a in s.get("alerts") or [] if a["id"] != b["id"]]
             if not b.get("over"):
                 s["alerts"].append({**{k: v for k, v in b.items() if k not in ("seq", "rev")}, "at": now})
+            return
+        if name == "CARD":
+            s["card"] = b["card"]
             return
         if name == "TRANSITION":
             s["transition"] = {k: v for k, v in b.items() if k not in ("seq", "rev")}
@@ -267,7 +271,7 @@ class Screen:
                     show = min(p if l["paused"] or f == "suspended" else p + max(0, now - since) * 1000, length)
                     if abs(show - l["position"]) > (LATE + self.gaps.get(a, 0)) * 1000:
                         raise Broken("screen: position", f"{a} {l['clip']} is at {l['position']} ms, and a screen shows {show:.0f}")
-        for k in ("points", "gains", "levels", "master", "session", "sponsors", "transition"):
+        for k in ("points", "gains", "levels", "master", "session", "sponsors", "transition", "card"):
             if (self.state.get(k) or {}) != (real.get(k) or {}):
                 raise Broken(f"screen: {k}", differ(self.state.get(k), real.get(k), k))
         for c, ch in real["channels"].items():
