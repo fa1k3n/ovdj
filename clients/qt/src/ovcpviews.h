@@ -273,6 +273,8 @@ public:
 
     // ---- Settings: Spotify ----
     Q_INVOKABLE void spotifyLogin();
+    /// Let the server fetch what its browser lacks for Spotify, Google's Widevine (SP-18).
+    Q_INVOKABLE void spotifyFetch();
     Q_INVOKABLE void spotifyCode(const QString &url);
     Q_INVOKABLE void spotifyLogout();
 

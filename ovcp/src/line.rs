@@ -88,6 +88,8 @@ pub enum ServiceOp {
     /// `CODE <redirect-url>`: finish it with where the browser ended up.
     Code(String),
     Logout,
+    /// Fetch what the service's player needs and may not be given out with OV DJ.
+    Fetch,
 }
 
 /// `MATCH SET`: what is set by hand; the rest is kept.
@@ -1821,9 +1823,10 @@ fn streaming_op(p: &[String]) -> Result<StreamingOp, Refusal> {
     let rest = &p[1..];
     let op = match rest.first().map(|w| w.to_ascii_uppercase()).as_deref() {
         None => ServiceOp::Status,
-        Some("LOGIN" | "LOGOUT") if rest.len() > 1 => return Err(Refusal::Bad),
+        Some("LOGIN" | "LOGOUT" | "FETCH") if rest.len() > 1 => return Err(Refusal::Bad),
         Some("LOGIN") => ServiceOp::Login,
         Some("LOGOUT") => ServiceOp::Logout,
+        Some("FETCH") => ServiceOp::Fetch,
         Some("CODE") => match rest {
             [_] => return Err(Refusal::Missing),
             [_, url] => ServiceOp::Code(url.clone()),
@@ -2526,6 +2529,7 @@ mod tests {
         assert_eq!(parse("STREAMING SPOTIFY").cmd, sp(ServiceOp::Status));
         assert_eq!(parse("streaming spotify login").cmd, sp(ServiceOp::Login));
         assert_eq!(parse("STREAMING SPOTIFY LOGOUT").cmd, sp(ServiceOp::Logout));
+        assert_eq!(parse("STREAMING SPOTIFY fetch").cmd, sp(ServiceOp::Fetch));
         let url = "http://127.0.0.1:8898/login?code=c&state=s";
         assert_eq!(parse(&format!("STREAMING SPOTIFY CODE {url}")).cmd, sp(ServiceOp::Code(url.into())));
         assert_eq!(parse("STREAMING SPOTIFY CODE").cmd, Err(Refusal::Missing));

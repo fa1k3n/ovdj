@@ -3416,6 +3416,14 @@
         <translation>Välj några pauslåtar och en mållåt på den här datorn. När Engine har varit borta i några sekunder erbjuder appen att spela dem med den här datorns eget ljud. För att arenan ska höra dem måste datorn vara kopplad till högtalarna.</translation>
     </message>
     <message>
+        <source>Fetching Widevine from Google …</source>
+        <translation>Hämtar Widevine från Google …</translation>
+    </message>
+    <message>
+        <source>I understand, fetch it from Google</source>
+        <translation>Jag förstår, hämta det från Google</translation>
+    </message>
+    <message>
         <source>As the computer (%1)</source>
         <translation>Som datorn (%1)</translation>
     </message>

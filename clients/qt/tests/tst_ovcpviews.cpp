@@ -883,6 +883,8 @@ private slots:
         QVERIFY(gotCommand("STREAMING SPOTIFY CODE http://127.0.0.1:8898/login?code=a&state=b"));
         views->spotifyLogout();
         QVERIFY(gotCommand("STREAMING SPOTIFY LOGOUT"));
+        views->spotifyFetch();
+        QVERIFY(gotCommand("STREAMING SPOTIFY FETCH"));
         views->changeScore("home", 1);
         QVERIFY(gotCommand("MATCH SET HOME 3"));
         views->changeScore("away", -1);

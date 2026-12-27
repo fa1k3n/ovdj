@@ -1505,6 +1505,8 @@ void OvcpViews::spotifyCode(const QString &url) {
     });
 }
 
+void OvcpViews::spotifyFetch() { send("STREAMING SPOTIFY FETCH", "Spotify"); }
+
 void OvcpViews::spotifyLogout() { send("STREAMING SPOTIFY LOGOUT", "Spotify"); }
 
 // ---------- the score bar ----------
