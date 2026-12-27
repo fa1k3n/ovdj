@@ -316,6 +316,17 @@ private slots:
         game->setTalker(nullptr);
     }
 
+    // Requirements: DC-164. A song that has just begun is stopped too, also before the lanes are read again.
+    void stopNowKnowsOfASongThatHasJustBegun() {
+        const auto c = connect(client, &OvcpClient::event, this, [this](const QString &name) {
+            if (name == "PLAY")
+                game->stopNow();
+        });
+        fake->push("PLAY", R"({"seq":1,"layer":"1-20","clip":"pause/organ-loop"})");
+        QVERIFY(gotCommand("STOP 1-20 MIX 0"));
+        disconnect(c);
+    }
+
     void stopAndAnnounceOnEveryChannel() {
         game->stopMusic();
         QVERIFY(gotCommand("STOP 1-60 MIX 800"));

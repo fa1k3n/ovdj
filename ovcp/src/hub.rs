@@ -941,6 +941,7 @@ impl Hub {
                 out.jobs.push(job(JobOp::Update));
                 Vec::new()
             }
+            Command::Status => vec![ok(201), self.status().to_string()],
             // Only a kit's network is the server's to change.
             Command::Network(_) if self.network.is_null() => vec![format!("501 {name} FAILED")],
             Command::Network(op) => {
@@ -2025,6 +2026,19 @@ impl Hub {
         let part = |i: usize| clock.get(i..i + 2).and_then(|p| p.parse::<f64>().ok()).unwrap_or(0.0);
         let wall = part(11) * 3600.0 + part(14) * 60.0 + clock.get(17..23).and_then(|p| p.parse::<f64>().ok()).unwrap_or(0.0);
         (wall, self.game.starts().and_then(|s| s.split_once(' ')).filter(|(day, _)| clock.starts_with(day)).map(|(_, time)| time))
+    }
+
+    /// `STATUS` (#532): how many screens follow the engine, what plays, and whether every channel can be heard. Of several songs
+    /// it is the one in the lane that comes first.
+    fn status(&self) -> Value {
+        let screens = self.clients.values().filter(|c| !c.topics.is_empty()).count();
+        let song = self.core.playing().into_iter().find_map(|a| self.core.at(a)?.fg.as_ref()).map(|f| {
+            let file = self.core.file(&f.clip);
+            let title = file.and_then(|i| i.title.as_deref()).unwrap_or(f.clip.rsplit('/').next().unwrap_or(&f.clip));
+            json!({"title": title, "artist": file.and_then(|i| i.artist.as_deref())})
+        });
+        let sound = self.core.channels.iter().all(|(id, c)| self.core.output_up(*id) || c.outputs.iter().all(|o| o.state == "off"));
+        json!({"screens": screens, "playing": song, "sound": sound})
     }
 
     /// Whether the box may be taken down for an update (#490): nothing plays, no game is on, and none is about to start.
@@ -3457,6 +3471,29 @@ mod tests {
         assert_eq!(says(10), "10:05 35910.5");
         // tomorrow it is not today's game
         assert_eq!(says(2_000), "nil 35910.5");
+    }
+
+    /// Requirements: RP-207.
+    #[test]
+    fn a_panel_hears_who_follows_what_plays_and_whether_it_is_heard() {
+        let (mut h, desk) = hub();
+        let (panel, phone) = (h.connect(), h.connect());
+        let status = |h: &mut Hub, now| serde_json::from_str::<Value>(&h.line(panel, "STATUS", now).lines[1].1).unwrap();
+        assert_eq!(status(&mut h, 0)["screens"], 1, "whoever only asks is no screen");
+        h.line(phone, "SUBSCRIBE STATE", 0);
+        assert_eq!(status(&mut h, 0)["screens"], 2);
+        h.disconnect(phone);
+        assert_eq!(status(&mut h, 0)["screens"], 1);
+        assert_eq!(status(&mut h, 0)["playing"], Value::Null);
+        h.line(desk, "PLAY 1-60 goals/a", 10);
+        assert_eq!(status(&mut h, 20)["playing"]["title"], "a", "a file without a title is called what it is called");
+        assert_eq!(lines(&h.line(panel, "STATUS NOW", 30)), ["403 STATUS ERROR"]);
+        let heard = |h: &mut Hub, state: &str| {
+            let output = crate::core::OutputState { state: state.into(), ..crate::core::OutputState::new("default", false) };
+            h.core.channels.values_mut().for_each(|c| c.outputs = vec![output.clone()]);
+            status(h, 40)["sound"] == true
+        };
+        assert_eq!(["ok", "lost", "missing", "off"].map(|s| heard(&mut h, s)), [true, false, false, true]);
     }
 
     /// Requirements: RP-197.
