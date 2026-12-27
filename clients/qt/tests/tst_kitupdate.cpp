@@ -386,7 +386,7 @@ private slots:
         release("1.1");
         web->answers["/update"] = QByteArray("HTTP/1.1 400 Bad Request\r\nContent-Length: 21\r\nConnection: close\r\n\r\n{\"error\":\"signature\"}");
         start();
-        QTRY_COMPARE(state(), "ready");
+        QTRY_COMPARE(title(), "OV DJ 1.1 is ready for OV DJ Engine");
         up->press("install");
         QTRY_COMPARE(title(), "That is not an update from OV DJ");
         up->press("ok");

@@ -1,5 +1,7 @@
 """Robot Framework keywords for a portable kit (#490): the kit's own programs (packaging/kit/ovdj-kit and ovdj-update) for the real
-ovdj-engine, in a folder of their own, with stand-ins for what changes a computer (systemctl, bootc, nmcli); and a GitHub with a release."""
+ovdj-engine, in a folder of their own, with stand-ins for what changes a computer (systemctl, bootc, nmcli); and a GitHub with a release.
+
+The signatures are a stand-in too, as the CI's computer has no openssl: the real ones are tested by packaging/kit/test_update.py."""
 
 import http.server
 import json
@@ -27,6 +29,18 @@ case "$*" in
 esac
 """
 
+# `pkeyutl -sign -inkey KEY … -in FILE`, and `-verify … -sigfile SIG`: whoever has the key's text can sign
+OPENSSL = """#!/usr/bin/python3
+import hashlib, sys
+a = sys.argv
+read = lambda word: open(a[a.index(word) + 1], "rb").read()
+sig = hashlib.sha512(read("-inkey") + read("-in")).digest()
+if "-sign" in a:
+    sys.stdout.buffer.write(sig)
+else:
+    sys.exit(read("-sigfile") != sig)
+"""
+
 
 @library(scope="SUITE", auto_keywords=False)
 class KitStandIn:
@@ -43,7 +57,7 @@ class KitStandIn:
         self.t = Path(tempfile.mkdtemp(prefix="ovdj-kit-robot-"))
         for d in ("keys", "bin", "oci/blobs", "root/run", "root/etc/NetworkManager/system-connections"):
             (self.t / d).mkdir(parents=True)
-        for name, text in (("systemctl", SYSTEMCTL), ("bootc", "#!/bin/sh\n"), ("nmcli", "#!/bin/sh\n")):
+        for name, text in (("systemctl", SYSTEMCTL), ("bootc", "#!/bin/sh\n"), ("nmcli", "#!/bin/sh\n"), ("openssl", OPENSSL)):
             (self.t / "bin" / name).write_text(text)
             (self.t / "bin" / name).chmod(0o755)
         (self.t / "root/etc/NetworkManager/system-connections/ovdj-own.nmconnection").write_text("[wifi]\nssid=OV DJ\n\n[wifi-security]\npsk=abcdefgh23\n")
@@ -53,8 +67,8 @@ class KitStandIn:
         self.env = os.environ | {"KIT_AT": str(self.t), "OVDJ_KIT_ROOT": str(self.t / "root"), "OVDJ_UPDATE": str(UPDATE), "OVDJ_UPDATE_DIR": str(self.t / "var"),
             "OVDJ_UPDATE_KEYS": str(self.t / "keys"), "OVDJ_KIT_VERSION": str(self.t / "version"), "OVDJ_UPDATE_STEP": "0.3", "PATH": f"{self.t}/bin:{os.environ['PATH']}"}
         for key in ("right", "wrong"):
-            self._run("openssl", "genpkey", "-algorithm", "ed25519", "-out", self.t / key)
-        self._run("openssl", "pkey", "-in", self.t / "right", "-pubout", "-out", self.t / "keys/release.pem")
+            (self.t / key).write_text(key)
+        (self.t / "keys/release.pem").write_text("right")
         (self.t / "oci/index.json").write_text("{}")
         (self.t / "oci/blobs/a").write_bytes(os.urandom(6_000_000))
         self._run(UPDATE, "state")
