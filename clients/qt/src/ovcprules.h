@@ -157,9 +157,11 @@ int nextPeriod(const QJsonValue &period, const GameFormat &f);
 struct Feed {
     QString adapter, state;
     bool ovr() const { return adapter == "ovr"; }
+    /// The arena's scoreboard on an input of the Engine computer (#533).
+    bool scoreboard() const { return adapter == "gpio"; }
 };
 Feed feedOf(const QJsonObject &match, const QJsonObject &ovr, const QString &section);
-/// As the screens say it: "By hand" (no adapter), "OVR", "Waiting for OVR", "No answer from OVR".
+/// As the screens say it: "By hand" (no adapter), "OVR", "Waiting for OVR", "No answer from OVR", "Scoreboard", "No signal from the scoreboard".
 QString feedText(const Feed &f);
 /// "mm:ss" → seconds; -1 when it is not one.
 int seconds(const QString &mmss);

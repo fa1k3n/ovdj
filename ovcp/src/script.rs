@@ -20,6 +20,7 @@
 //! - `ovr page FILE` and `ovr lineup FILE`: the OVR fetcher read this page (a file next to the session files)
 //!   for the game followed; `ovr fail`: a fetch failed; `ovr games DATE FILE HH:MM`: the day's list for DATE
 //!   was read, DATE being today and HH:MM the local time (the edge's clock); `ovr poller`: the fetcher runs.
+//! - `scoreboard wired|runs|stands|lost`: the scoreboard's input (#533) is there, says so, or cannot be read.
 //! - `restart`: the server stops and starts again from the state it saved (in memory here); every screen's
 //!   connection is closed and the current one connects again, not subscribed.
 //! - `spotify fail URI`: Spotify could not play this track after it started.
@@ -223,9 +224,9 @@ pub fn run_in(text: &str, dir: Option<&Path>) -> Result<(), String> {
             }
             core.media = std::mem::take(&mut hub.core.media);
             // The same server again: built with what it had (the OVR fetcher, the game lists).
-            let (poller, lists) = (hub.game.poller, hub.game.lists);
+            let (poller, lists, board) = (hub.game.poller, hub.game.lists, hub.game.board.map(|_| Default::default()));
             hub = Hub::new(core).with_store(Box::new(disk.clone()));
-            (hub.game.poller, hub.game.lists) = (poller, lists);
+            (hub.game.poller, hub.game.lists, hub.game.board) = (poller, lists, board);
             hub.scripts(&scripts, now);
             if let Some(json) = disk.state() {
                 let st: State = serde_json::from_str(&json).map_err(|e| at(format!("the saved state: {e}")))?;
@@ -313,6 +314,19 @@ pub fn run_in(text: &str, dir: Option<&Path>) -> Result<(), String> {
                     Out::default()
                 }
                 _ => return Err(at("ovr takes page, lineup, fail, games or poller".into())),
+            };
+            deliver(out, &mut hub, now, &mut room);
+        } else if let Some(is) = l.strip_prefix("scoreboard ") {
+            ensure_read(&room.screens[&cur])?;
+            let out = match is {
+                "wired" => {
+                    hub.game.board = Some(Default::default());
+                    Out::default()
+                }
+                "runs" => hub.scoreboard(Some(true), now),
+                "stands" => hub.scoreboard(Some(false), now),
+                "lost" => hub.scoreboard(None, now),
+                _ => return Err(at("scoreboard takes wired, runs, stands or lost".into())),
             };
             deliver(out, &mut hub, now, &mut room);
         } else if let Some(lane) = l.strip_prefix("fail ") {

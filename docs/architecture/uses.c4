@@ -191,6 +191,7 @@ model {
   engineCode.edges.ovr_fetch -[uses]-> engineCode.lines.line_
   engineCode.edges.ovr_fetch -[uses]-> engineCode.shared.ovr
   engineCode.edges.ovr_fetch -[uses]-> engineCode.way.handle
+  engineCode.edges.scoreboard -[uses]-> engineCode.way.handle
   engineCode.edges.server -[uses]-> engineCode.edges.desks
   engineCode.edges.server -[uses]-> engineCode.edges.mic
   engineCode.edges.server -[uses]-> engineCode.hub.hub
@@ -299,6 +300,7 @@ model {
   engineCode.start.main -[uses]-> engineCode.edges.mic
   engineCode.start.main -[uses]-> engineCode.edges.notice
   engineCode.start.main -[uses]-> engineCode.edges.ovr_fetch
+  engineCode.start.main -[uses]-> engineCode.edges.scoreboard
   engineCode.start.main -[uses]-> engineCode.edges.server
   engineCode.start.main -[uses]-> engineCode.edges.sound
   engineCode.start.main -[uses]-> engineCode.edges.speakers

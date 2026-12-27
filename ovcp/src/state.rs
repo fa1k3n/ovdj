@@ -544,7 +544,7 @@ pub fn apply_match(game: &mut Game, m: &SavedMatch) -> Vec<crate::core::Event> {
     game.format = m.format.clone().unwrap_or_default();
     let events = game.apply(&MatchOp::Game(m.game.clone())).map(|(_, e)| e).unwrap_or_default();
     // While OVR gives the game time, its data rules.
-    if game.gametime.is_none() || !game.connected {
+    if !game.by_ovr() || !game.connected {
         game.time = GameTime { score: m.score, period: m.period, clock: m.clock.clone(), ..GameTime::default() };
         game.from = None;
     }

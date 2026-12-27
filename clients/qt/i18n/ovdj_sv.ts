@@ -4314,6 +4314,14 @@
         <translation>%1 låtar</translation>
     </message>
     <message>
+        <source>the arena's clock runs</source>
+        <translation>arenans klocka går</translation>
+    </message>
+    <message>
+        <source>the arena's clock stands</source>
+        <translation>arenans klocka står</translation>
+    </message>
+    <message>
         <source>Trim</source>
         <translation>Trimning</translation>
     </message>
@@ -4535,6 +4543,10 @@
     <message>
         <source>OVR</source>
         <translation>OVR</translation>
+    </message>
+    <message>
+        <source>Scoreboard</source>
+        <translation>Matchklockan</translation>
     </message>
     <message>
         <source>The score, the period, the clock and the penalties. OVR is 10 to 25 seconds late: good to show, not to start music from. A change by hand holds until its next report.</source>
@@ -5738,6 +5750,14 @@
     <message>
         <source>No hand-over set</source>
         <translation>Ingen överlämning inställd</translation>
+    </message>
+    <message>
+        <source>Scoreboard</source>
+        <translation>Matchklockan</translation>
+    </message>
+    <message>
+        <source>No signal from the scoreboard</source>
+        <translation>Ingen signal från matchklockan</translation>
     </message>
     <message>
         <source>By hand</source>

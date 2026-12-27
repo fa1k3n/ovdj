@@ -13,7 +13,7 @@ ovr poller
 
 > AUTOMATION
 < 201 AUTOMATION OK
-< {"folder":null,"scripts":9,"instances":0}
+< {"folder":null,"scripts":10,"instances":0}
 > AUTOMATION SCRIPTS
 < 200 AUTOMATION OK
 <~ {"id":"after-goal","shipped":false,"name":"After a goal"}
@@ -25,6 +25,7 @@ ovr poller
 <~ {"id":"one-minute","shipped":true}
 <~ {"id":"penalty-ends","shipped":true}
 <~ {"id":"period-end","shipped":true}
+<~ {"id":"play-stops","shipped":true}
 <
 
 # What the script does not take is refused, with the reason.

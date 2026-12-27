@@ -35,6 +35,7 @@ pub const SHIPPED: &[(&str, &str)] = &[
     ("penalty-ends", include_str!("../scripts/penalty-ends.lua")),
     ("intermission-ends", include_str!("../scripts/intermission-ends.lua")),
     ("alert", include_str!("../scripts/alert.lua")),
+    ("play-stops", include_str!("../scripts/play-stops.lua")),
 ];
 /// The one that is a lane's hand-over (`LANE SET … THEN`).
 const HAND_OVER: &str = "hand-over";

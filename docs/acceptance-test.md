@@ -1225,6 +1225,26 @@ Needs: the standard game, songs on **Home goal** and **Break music**, and a soun
     where **Hand over** was is a button that goes through the three.
 12. In **Setup › Look**, choose **Light**, and look at it all again. → The armed one is dark, and easy to see.
 
+### A61. The arena's scoreboard **[HW]**
+
+Covers: DC-175, RP-205, RP-206
+Needs: the arena's scoreboard on the input of the Engine computer, songs on **Break music**, and somebody at the scoreboard. **Measure the
+voltage of the scoreboard's jack before anything is connected.** Without the hardware: put `[gametime.gpio]` with `file = "/tmp/clock"` in
+`default.toml`, and write 1 or 0 to that file instead of starting and stopping the clock.
+
+1. Put `[gametime.gpio]` in `default.toml` and restart the Engine. In **Setup › Game**, press **Scoreboard** at **Game time**. → "Scoreboard · the
+   arena's clock stands".
+2. Start the arena's clock. → It says that the clock runs, and **In-game** has the 1st period and a clock that follows the arena's. If it says the
+   opposite of what is so, change `running` to `"high"`.
+3. Stop and start it ten times, sometimes fast. → The desk follows at once each time, and after it the two clocks are within a second.
+4. In **Automation & Alerts**, add **Music when play stops** with **Break music**. Start and stop the arena's clock. → The music starts a second after
+   the stop, and fades out at the start. Start a goal song yourself just after a stop. → It plays on, and the break music does not come.
+5. Click the clock in **In-game** and set it wrong by a minute. → It goes on from there. Set it right.
+6. Write down what the arena's clock does before the game and in the intermission: does the desk's clock start when a warm-up or an
+   intermission is counted down on the scoreboard?
+7. Pull the cable out while the clock runs. → The desk's clock stops. Press **By hand**, and go on with the clock in **In-game**.
+8. With a game on OVR, choose **OVR**. → The time is OVR's, and the line says whether the arena's clock runs. The music of step 4 still follows.
+
 ## Part B. The desk with the Stream Deck
 
 You sit at the laptop with a Stream Deck beside you. Close every other program that uses the deck.
@@ -2284,6 +2304,7 @@ Write **OK**, **Fail** or **Skipped**, and a few words.
 | A57 | By finger and by keys | laptop; a touch screen for steps 1 and 2 | |
 | A58 | Handball and basketball | laptop | |
 | A59 | How the next song comes in, and the bar | laptop, good headphones or loudspeakers | |
+| A61 | The arena's scoreboard | the kit in the arena [HW]; or a file, at home | |
 | B1 | Plug it in, pull it out | laptop, deck [HW] | |
 | B2 | Play from the deck | laptop, deck [HW] | |
 | B3 | The Announce key | laptop, deck [HW] | |

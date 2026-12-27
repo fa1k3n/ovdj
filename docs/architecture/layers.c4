@@ -74,6 +74,11 @@ model {
           path 'ovcp/src/ovr_fetch.rs'
         }
       }
+      scoreboard = module 'scoreboard.rs' {
+        metadata {
+          path 'ovcp/src/scoreboard.rs'
+        }
+      }
       spotify_edge = module 'spotify_edge.rs' {
         metadata {
           path 'ovcp/src/spotify_edge.rs'
