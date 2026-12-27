@@ -12,7 +12,7 @@ import argparse, concurrent.futures, json, os, random, re, socket, subprocess, t
 from collections import Counter
 
 import fuzz
-from engine import ROOT, RUNS, Broken, Client, Engine, free_port
+from engine import ROOT, RUNS, Broken, Client, Engine, KitSays, free_port
 from fuzz import START, TEXTS, at_once, changes, evening, played_until, plays, shrink, wait_for_builds
 from screen import lanes
 
@@ -159,6 +159,12 @@ def agree(desk, other):
                 shown = desk.text(f"mixer-{c}-name")
                 if wrong is None and shown is not None and shown != ch["name"]:
                     wrong = ("mixer name", f"bus {c} is {shown!r}, the engine has {ch['name']!r}")
+        if KIT and wrong is None and (title := desk.text("engine-update-title")) is not None:
+            u = other.ask("UPDATE").json()
+            want = {"checking": "OV DJ Engine is getting an update", "installing": "OV DJ Engine is being updated", "restarting": "OV DJ Engine is being updated",
+                    "waiting": f"The USB stick has OV DJ {u.get('version')}" if u.get("by") == "stick" else f"{u.get('version')} is on OV DJ Engine, and waits"}.get(u["state"], title)
+            if title != want:
+                wrong = ("kit", f"the panel says {title!r}, the engine {u}")
         if wrong is None and (bar := desk.prop("now-bar", "shown")) is not None:  # on every page, only while something is heard: a fade too (#419)
             heard = [a for a, l in ls.items() if l.get("foreground")]
             if bar != bool(heard) and not (bar and (desk.text("now-bar-state") or "FADES OUT") == "FADES OUT"):
@@ -176,6 +182,8 @@ def steps_for(d, desk):
         return [{"op": "wait", "ms": 300}]
     if r < .10:
         return [{"op": "click", "name": f"ovcp-nav-{p}"} for p in d.sample(PAGES, d.choice([1, 1, 1, 6]))]
+    if KIT and d.random() < .12:
+        return [{"op": "kit", "state": KitSays.next(d)}] + d.choice([[], [{"op": "click", "name": "ovcp-nav-settings"}, {"op": "click", "name": "setup-tab-server"}]])
     inside = [n for n in names if not n.startswith(("ovcp-nav", "footer", "status"))] or names
     of_card = [n for n in inside if re.match(r"card-|person|someone|ovcp-(some|next)|match-|plan-view-card|ovcp-pad-entrance", n)] if SHOW else []
     some = lambda: d.choice(of_card if of_card and d.random() < .4 else inside)
@@ -226,6 +234,7 @@ def steps_for(d, desk):
 
 
 PREFIX = "desk"
+KIT = False  # the engine is on a portable kit, which says that it is being updated (#490)
 SHOW = False  # the games are a wrestling show with its card (#453)
 
 
@@ -251,6 +260,7 @@ def begin_show(desk, other):
 class Run:
     def __init__(self, name):
         self.e, self.done = Engine(name), []
+        self.kit = KitSays(self.e) if KIT else None
 
     def connect(self):
         self.other = Client(self.e, "other desk")
@@ -261,6 +271,8 @@ class Run:
         kind = op["op"]
         if kind == "wait":
             time.sleep(op["ms"] / 1000)
+        elif kind == "kit":
+            self.kit.say(op["state"])
         elif kind == "engine":
             self.other.ask(at_once(op["line"]))
         elif kind == "restart":
@@ -309,6 +321,8 @@ class Run:
                     raise Broken("desk memory", f"from {first:.0f} MB to {self.desk.rss():.0f} MB")
             finally:
                 self.desk.stop()
+                if self.kit:
+                    self.kit.stop()
 
 
 def again(steps, name):
@@ -349,9 +363,10 @@ def main():
     p = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     p.add_argument("--seed", type=int), p.add_argument("--minutes", type=float, default=0), p.add_argument("--jobs", type=int, default=1), p.add_argument("--replay")
     p.add_argument("--show", action="store_true", help="each is a wrestling show with its card (#453); also with --replay")
+    p.add_argument("--kit", action="store_true", help="the engine is on a portable kit, and its update does this and that (#490); also with --replay")
     a = p.parse_args()
-    global SHOW
-    SHOW = a.show
+    global SHOW, KIT
+    SHOW, KIT = a.show, a.kit
     if a.replay:
         print(again(json.loads(open(a.replay).read())["steps"], f"desk-replay-{os.getpid()}") or "nothing broke")
         return
