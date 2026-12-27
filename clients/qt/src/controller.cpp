@@ -544,7 +544,7 @@ void Controller::flush() {
     for (auto it = all.cbegin(); it != all.cend(); ++it)
         m_ovcp->request(QString("MIXER %1 VOLUME %2 %3").arg(it.key(), QString::number(it.value(), 'f', 3)).arg(FadeMs), [self = QPointer<Controller>(this)](const OvcpMessage &m) {
             if (self && !m.ok())
-                emit self->toast(m.code == 503 ? tr("This screen may not do that (pair it with the server)") : tr("Level: %1").arg(m.head));
+                emit self->toast(m.code == 503 ? tr("This screen may not do that (pair it with Engine)") : tr("Level: %1").arg(m.head));
         });
     m_send.start();
 }

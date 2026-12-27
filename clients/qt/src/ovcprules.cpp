@@ -1043,7 +1043,7 @@ QString setupNote(const QJsonObject &channels, bool known) {
     if (!known)
         return {};
     if (channels.isEmpty())
-        return Words::tr("No buses set up — see default.toml on the server");
+        return Words::tr("No buses set up — see default.toml where Engine runs");
     for (const QJsonValue &c : channels)
         if (!c.toObject().value("layers").toObject().isEmpty())
             return {};

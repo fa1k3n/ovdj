@@ -247,7 +247,7 @@ the server keeps it in its saved state.
 
 | | What | Where | How it changes |
 |---|---|---|---|
-| Venue | Channels and their outputs, ports, the media folder, OVR, the Spotify app | `default.toml` on the server | Edit the file and restart the server |
+| Venue | Channels and their outputs, ports, the media folder, OVR, the Spotify app | `default.toml` on the server | Edit the file and restart Engine |
 | Game type | Lanes, what they hold, AUTO/MIX/LOOP/RESUME | Loaded from a screen | OVCP commands while the server runs |
 
 - The server reads `$XDG_CONFIG_HOME/ovdj/default.toml` (`~/.config/ovdj/default.toml`) at startup;
@@ -277,8 +277,8 @@ the server keeps it in its saved state.
 
 The state in `SUBSCRIBE` and `INFO` has `"setup": {"file": "/home/op/.config/ovdj/default.toml", "message": null}`:
 the file the venue came from (null: none), and, when it set up no channels, a message for the screens to show
-instead of an empty page (`"No channels set up: add [[channel]] to … and restart the server"`). `LANE ADD` on a
-channel the venue lacks is `401 LANE ERROR channel 3 is not in this server's setup (default.toml)`.
+instead of an empty page (`"No channels set up: add [[channel]] to … and restart Engine"`). `LANE ADD` on a
+channel the venue lacks is `401 LANE ERROR channel 3 is not in Engine's setup (default.toml)`.
 
 | Key | Default | |
 |---|---|---|
@@ -1086,7 +1086,7 @@ The JSON is the rest of the line as it is (one line; not quoted). Refusals name 
 
 - `403 GAMETYPE ERROR stop the music first: 1-20 is playing, paused or covered`: nothing loads while a song plays,
   is paused or is covered.
-- `401 GAMETYPE ERROR channel 3 is not in this server's setup (default.toml)`: a lane on a channel the venue lacks.
+- `401 GAMETYPE ERROR channel 3 is not in Engine's setup (default.toml)`: a lane on a channel the venue lacks.
 - `403 GAMETYPE ERROR lane 1-20 ("Break music"): "color" must be a colour like #4a7bd0, not "red"`: a bad file is
   refused whole, naming the lane and the field (a lane without a good address by its place: `lane 3 in the file`).
   An icon that is not a built-in name or path data is a bad file too.

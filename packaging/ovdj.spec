@@ -80,7 +80,7 @@ Recommends:     pulseaudio-utils
 %endif
 
 %description -n ovdj-engine
-OV DJ Engine is the box at the venue: it plays the music into the venue's
+OV DJ Engine runs at the venue: it plays the music into the venue's
 sound system, knows the game and serves every screen over OVCP. This package
 holds it (ovdj-engine) with OV DJ Web, the screen for a browser, as the user
 service ovdj-engine (not enabled by default). OV DJ Desktop may run on

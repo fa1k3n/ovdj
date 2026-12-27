@@ -156,7 +156,7 @@ Column {
         Column {
             id: whoCol
             width: parent.width; spacing: 8
-            Hint { text: qsTr("The server's own computer always may. Other screens only when they are chosen here.") }
+            Hint { text: qsTr("The computer that runs Engine always may. Other screens only when they are chosen here.") }
             Txt { objectName: "admin-nobody"; visible: !Admin.screens.length; px: 14; text: qsTr("No other screens are paired") }
             Repeater {
                 model: Admin.screens

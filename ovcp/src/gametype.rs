@@ -979,7 +979,7 @@ mod tests {
         h.line(id, "LANE ADD 1-35 \"Big save\"", 0);
         let file = one_line(SMALL).replace("\"2-20\"", "\"3-20\"");
         let out = h.line(id, &format!("GAMETYPE LOAD {file}"), 0);
-        assert_eq!(lines(&out), ["401 GAMETYPE ERROR channel 3 is not in this server's setup (default.toml)"]);
+        assert_eq!(lines(&out), ["401 GAMETYPE ERROR channel 3 is not in Engine's setup (default.toml)"]);
         assert_eq!(h.core.channels[&1].lanes.keys().copied().collect::<Vec<_>>(), [35], "nothing loaded");
     }
 
@@ -996,7 +996,7 @@ mod tests {
         assert!(bad("\"goals/gone\"", "7").starts_with("lane 1-60 (\"Home goal\"): song 2 in \"clips\""));
         // An end point comes after the start point (#77).
         assert!(bad("\"end\":60000", "\"end\":5000").starts_with("lane 1-20 (\"Break music\"): song 2 in \"clips\""));
-        assert_eq!(*bad("\"version\":1", "\"version\":2"), format!("made by a newer {PRODUCT} (version 2); this server reads version 1"));
+        assert_eq!(*bad("\"version\":1", "\"version\":2"), format!("made by a newer {PRODUCT} (version 2); Engine reads version 1"));
         assert!(parse("{\"lanes\": []}").unwrap_err().contains("\"format\""));
         assert!(parse("not json").unwrap_err().starts_with("not a game type file"));
         // Over the network: 403, and nothing loads.
@@ -1034,8 +1034,8 @@ mod tests {
         let mut h = hub();
         let id = h.connect();
         h.line(id, "LANE ADD 1-60 Goal", 0);
-        assert_eq!(lines(&h.line(id, "LANE SET 1-60 ICON \"<svg onload=alert(1)>\"", 0)), ["403 LANE ERROR that is not an icon the server knows"]);
-        assert_eq!(lines(&h.line(id, "LANE ADD 1-70 X ICON \"javascript:x\"", 0)), ["403 LANE ERROR that is not an icon the server knows"]);
+        assert_eq!(lines(&h.line(id, "LANE SET 1-60 ICON \"<svg onload=alert(1)>\"", 0)), ["403 LANE ERROR that is not an icon Engine knows"]);
+        assert_eq!(lines(&h.line(id, "LANE ADD 1-70 X ICON \"javascript:x\"", 0)), ["403 LANE ERROR that is not an icon Engine knows"]);
         assert_eq!(lines(&h.line(id, "LANE SET 1-60 COLOR blue", 0)), ["403 LANE ERROR blue is not a colour: write one like #ff8800"]);
         let mut show = Show::default();
         let lane = SavedLane {
