@@ -1,0 +1,2 @@
+# the display on the box is written through /dev/i2c-1 (#532)
+i2c-dev

@@ -163,7 +163,7 @@ function stoppableLanes(channels) {
   const out = [];
   for (const c of Object.keys(channels).sort((a, b) => a - b)) {
     const layers = (channels[c] && channels[c].layers) || {};
-    for (const l of Object.keys(layers).sort((a, b) => a - b)) if (layers[l].foreground || layers[l].suspended || 'delay' in layers[l] || layers[l].coming) out.push(`${c}-${l}`);
+    for (const l of Object.keys(layers).sort((a, b) => a - b)) if (layers[l].foreground || layers[l].suspended || 'delay' in layers[l] || layers[l].coming || layers[l].started) out.push(`${c}-${l}`);
   }
   return out;
 }
@@ -919,6 +919,11 @@ function main() {
   function onEvent(name, b) {
     b = told(b);
     if (name === 'PLAY' || name === 'RESUME') S.from[b.layer] = Date.now() + (b.in || 0);   // the lanes are read again below
+    if (name === 'PLAY' || name === 'RESUME' || name === 'END') {
+      // what stops it has to know of it now, and not when the lanes have been read (stoppableLanes); that reading takes this away
+      const [c, l] = String(b.layer).split('-'), lane = ((S.channels[c] || {}).layers || {})[l];
+      if (lane) lane.started = name !== 'END';
+    }
     if (name === 'END') {   // stopped, but heard until it has faded out: its shortcut shows it as long (#266)
       if (b.fade > 0) { S.leaving[b.layer] = { clip: b.clip, until: Date.now() + b.fade }; setTimeout(render, b.fade + 20); }
       else delete S.leaving[b.layer];

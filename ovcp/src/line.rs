@@ -736,8 +736,10 @@ pub enum Command {
     Venue(VenueOp),
     /// `NETWORK …` (#147): a portable kit's Wi-Fi.
     Network(NetworkOp),
-    /// `UPDATE`: a kit's own update (#490); true is `UPDATE INSTALL`.
+    /// `UPDATE`: a kit's own update (#490).
     Update(UpdateOp),
+    /// `STATUS` (#532): what a panel on the computer itself shows.
+    Status,
     Cinf(String),
     /// `WAVEFORM clip [SEEK ms LENGTH ms]` (#94, #98): how loud the file is along its length, or along that part (from, to).
     Waveform(String, Option<(u64, u64)>),
@@ -875,6 +877,7 @@ impl Command {
                 | Command::Waveform(..)
                 | Command::Thumbnail(_)
                 | Command::Transition(None)
+                | Command::Status
                 | Command::Update(UpdateOp::Info) => true,
                 Command::Mixer { level, .. } | Command::Master { level, .. } => level.is_none(),
                 Command::MuteChannel { on, .. } => on.is_none(),
@@ -1632,6 +1635,8 @@ fn command(name: &str, p: &[String]) -> Result<Command, Refusal> {
             (Some("LATER"), 1) => UpdateOp::Later,
             _ => return Err(Refusal::Bad),
         }),
+        "STATUS" if !p.is_empty() => return Err(Refusal::Bad),
+        "STATUS" => Command::Status,
         "LOCK" | "BEGIN" | "COMMIT" | "DISCARD" | "KILL" => Command::NotBuilt,
         _ => return Err(Refusal::Unknown),
     })

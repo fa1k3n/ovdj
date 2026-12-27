@@ -27,8 +27,17 @@ esp=$(lsblk -rno PATH,PARTTYPE "$loop" | awk '$2 == "c12a7328-f81f-11d2-ba4b-00a
 mount "$esp" "$work/card"
 cp -r "$work/fw/boot/efi/." "$work/card/"
 cp "$work/fw/usr/share/uboot/rpi_arm64/u-boot.bin" "$work/card/rpi-u-boot.bin"
+# the box (#532): the display on I2C, and the Pi's activity lamp on the front
+cat >>"$work/card/config.txt" <<'EOF'
+
+# The OV DJ kit's box: the display (I2C on pins 3 and 5) and the green lamp (GPIO17, pin 11)
+[pi4]
+dtparam=i2c_arm=on
+dtoverlay=act-led,gpio=17
+[all]
+EOF
 sed 's/$/\r/' "$here/ovdj-kit.txt" >"$work/card/ovdj-kit.txt"
-for f in start4.elf fixup4.dat bcm2711-rpi-4-b.dtb config.txt rpi-u-boot.bin EFI/BOOT ovdj-kit.txt; do
+for f in overlays/act-led.dtbo start4.elf fixup4.dat bcm2711-rpi-4-b.dtb config.txt rpi-u-boot.bin EFI/BOOT ovdj-kit.txt; do
     [ -e "$work/card/$f" ] || { echo "make-card: no $f on the card" >&2; exit 1; }
 done
 umount "$work/card"

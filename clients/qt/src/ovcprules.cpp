@@ -44,7 +44,7 @@ QStringList stoppableLanes(const QJsonObject &channels) {
         const QJsonObject layers = channels.value(c).toObject().value("layers").toObject();
         for (const QString &l : numericKeys(layers)) {
             const QJsonObject lane = layers.value(l).toObject();
-            if (lane.value("foreground").isObject() || lane.value("suspended").isObject() || lane.contains("delay") || lane.contains("coming"))
+            if (lane.value("foreground").isObject() || lane.value("suspended").isObject() || lane.contains("delay") || lane.contains("coming") || lane.contains("started"))
                 out << c + "-" + l;
         }
     }

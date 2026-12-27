@@ -1,0 +1,395 @@
+#!/usr/bin/python3
+"""The front of the OV DJ kit's box (#532), run as root by systemd: a small display and a lamp, for somebody without a screen.
+
+    ovdj-panel              shows how OV DJ Engine is, until it is stopped
+    ovdj-panel off WHY      the last thing the computer does (systemd-shutdown): WHY is poweroff, halt, reboot or kexec
+    ovdj-panel check        what of the box's hardware this computer finds, for whoever builds one
+    ovdj-panel draw FILE    each text of the display, as pictures (PBM) in one file
+
+The display is Waveshare's 1.3" module (C): an SH1107 with 64 x 128 dots, on I2C at 0x3C, its RST on GPIO4. The lamp is the Pi's own
+activity lamp, moved to GPIO17 by config.txt. Either may be missing: it is looked for again, and the other goes on."""
+
+import fcntl, glob, gzip, json, os, re, socket, struct, subprocess, sys, time
+
+BUS = os.environ.get("OVDJ_PANEL_BUS", "/dev/i2c-1")
+CHIP = os.environ.get("OVDJ_PANEL_GPIO", "/dev/gpiochip0")
+LAMPS = os.environ.get("OVDJ_PANEL_LAMPS", "/sys/class/leds")
+FONT = os.environ.get("OVDJ_PANEL_FONT", "/usr/lib/kbd/consolefonts/eurlatgr.psfu.gz")
+CARDS = os.environ.get("OVDJ_PANEL_CARDS", "/proc/asound/cards")
+UPDATE = os.environ.get("OVDJ_UPDATE_STATE", "/run/ovdj-update.json")
+COUNTRY = os.environ.get("OVDJ_KIT_COUNTRY", "/etc/modprobe.d/ovdj-kit.conf")
+PORT = int(os.environ.get("OVDJ_KIT_PORT", "5270"))
+ADDRESS, RESET = 0x3C, 4
+WIDTH, HEIGHT = 128, 64
+LETTERS, ROWS = 16, 4
+# the engine may take this long to start before it counts as a fault
+PATIENCE = 120
+TURN = 4  # s: the last row shows one thing at a time
+
+SWEDISH = {
+    "Starting …": "Startar …",
+    "Updating": "Uppdaterar",
+    "Do not switch": "Stäng inte av",
+    "off": "strömmen",
+    "is not running": "går inte",
+    "No sound:": "Inget ljud:",
+    "USB sound card": "USB-ljudkortet",
+    "is missing": "saknas",
+    "no output": "ingen utgång",
+    "works": "fungerar",
+    "You can switch": "Nu kan du",
+    "off now": "stänga av",
+    "Restarting …": "Startar om …",
+    "no network": "inget nätverk",
+    "1 screen": "1 skärm",
+    "{} screens": "{} skärmar",
+    "Update waits": "Ny version finns",
+}
+
+
+def swedish():
+    try:
+        with open(COUNTRY) as f:
+            return "regdom=SE" in f.read()
+    except OSError:
+        return False
+
+
+# --- what it says
+
+def words(text, sv):
+    return SWEDISH[text] if sv else text
+
+
+def cut(text):
+    """To a row, with … where it goes on. What the font has no letter for is a ? in the picture."""
+    text = " ".join(text.split())
+    return text if len(text) <= LETTERS else text[:LETTERS - 1].rstrip() + "…"
+
+
+def says(now, sv=False, turn=0):
+    """The rows and the lamp for how things are: `now` has `engine` (its STATUS, or None), `waited` (s without an answer), `update` (a word),
+    `card` (whether there is a USB sound card) and `addresses`."""
+    w = lambda t: words(t, sv)
+    name, engine, update = "OV DJ Engine", now["engine"], now["update"]
+    if update in ("installing", "restarting"):
+        return [name, w("Updating"), w("Do not switch"), w("off")], "blink"
+    if engine is None:
+        if now["waited"] < PATIENCE:
+            return [name, w("Starting …"), "", ""], "blink"
+        return [name, w("is not running"), "", ""], "fault"
+    if not now["card"]:
+        return [w("No sound:"), w("USB sound card"), w("is missing"), now["addresses"][0] if now["addresses"] else ""], "fault"
+    if engine.get("sound") is False:
+        return [w("No sound:"), w("no output"), w("works"), now["addresses"][0] if now["addresses"] else ""], "fault"
+    n = engine.get("screens") or 0
+    last = [w("1 screen") if n == 1 else w("{} screens").format(n)]
+    if song := engine.get("playing"):
+        last += [t for t in ("♪ " + song["title"], song.get("artist")) if t]
+    if update in ("ready", "waiting"):
+        last.append(w("Update waits"))
+    addresses = now["addresses"] or [w("no network")]
+    return [name, "ovdj.local", addresses[turn % len(addresses)], cut(last[turn % len(last)])], "on"
+
+
+def ended(why, sv=False):
+    if why in ("reboot", "kexec"):
+        return ["OV DJ Engine", words("Restarting …", sv), "", ""], "blink"
+    return ["", words("You can switch", sv), words("off now", sv), ""], "off"
+
+
+# --- what it sees
+
+class Engine:
+    """OV DJ Engine on this computer, asked on one connection that is kept."""
+
+    def __init__(self):
+        self.sock = self.lines = None
+
+    def status(self):
+        try:
+            if self.sock is None:
+                self.sock = socket.create_connection(("127.0.0.1", PORT), 3)
+                self.lines = self.sock.makefile("r", encoding="utf-8", newline="\n")
+                self.sock.sendall(b"HELLO 0.1 ovdj-panel\r\n")
+            self.sock.sendall(b"STATUS\r\n")
+            until = time.monotonic() + 3
+            while time.monotonic() < until and (line := self.lines.readline()):
+                if line.startswith("201 STATUS"):
+                    v = json.loads(self.lines.readline())
+                    if isinstance(v, dict):
+                        return v
+                    break
+                if line[:1] in "45":
+                    break  # an engine that does not know the word, still one that answers
+            else:
+                raise OSError("no answer")
+            return {}
+        except (OSError, ValueError):
+            self.close()
+            return None
+
+    def close(self):
+        if self.sock:
+            self.sock.close()
+        self.sock = self.lines = None
+
+
+def update():
+    try:
+        with open(UPDATE) as f:
+            return json.load(f).get("state")
+    except (OSError, ValueError, AttributeError):
+        return None
+
+
+def usb_card():
+    try:
+        with open(CARDS) as f:
+            return "USB-Audio" in f.read()
+    except OSError:
+        return False
+
+
+def addresses():
+    """This computer's IPv4 addresses on its networks."""
+    try:
+        out = subprocess.run(["ip", "-j", "-4", "address", "show", "up", "scope", "global"], capture_output=True, text=True, timeout=5).stdout
+        return [a["local"] for i in json.loads(out or "[]") for a in i.get("addr_info", [])]
+    except (OSError, ValueError, KeyError, subprocess.SubprocessError):
+        return []
+
+
+# --- the display
+
+class Font:
+    """A console font of 8 x 16 dots (PSF 1), as the package kbd has them."""
+
+    def __init__(self, path):
+        with (gzip.open if path.endswith(".gz") else open)(path, "rb") as f:
+            d = f.read()
+        if d[:2] != b"\x36\x04" or d[3] != 16:
+            raise ValueError(f"{path}: not a font of 8 x 16")
+        n = 512 if d[2] & 1 else 256
+        self.glyphs = [d[4 + i * 16:20 + i * 16] for i in range(n)]
+        self.at, i = {}, 0
+        if not d[2] & 2:
+            self.at = {chr(c): c for c in range(32, 127)}
+        whole = True  # after 0xFFFE come sequences of several, which are not used
+        for (u,) in struct.iter_unpack("<H", d[4 + n * 16:(len(d) // 2) * 2] if d[2] & 2 else b""):
+            if u == 0xFFFF:
+                i, whole = i + 1, True
+            elif u == 0xFFFE:
+                whole = False
+            elif whole:
+                self.at.setdefault(chr(u), i)
+
+    def glyph(self, c):
+        for c in (c, {"♪": "»", "…": "."}.get(c, "?"), "?"):
+            if c in self.at:
+                return self.glyphs[self.at[c]]
+        return bytes(16)
+
+
+def picture(rows, font):
+    """The rows as dots: 64 lines of 16 bytes, the leftmost dot the lowest bit, as the display has them."""
+    mirrored = [int(f"{b:08b}"[::-1], 2) for b in range(256)]
+    out = bytearray(WIDTH // 8 * HEIGHT)
+    for r, text in enumerate(rows[:ROWS]):
+        for x, c in enumerate(cut(text)):
+            for y, b in enumerate(font.glyph(c)):
+                out[(r * 16 + y) * 16 + x] = mirrored[b]
+    return bytes(out)
+
+
+class Display:
+    """Waveshare's own order of commands for this module, by its demo code (OLED_1in3_c)."""
+
+    START = bytes([0xAE, 0x00, 0x10, 0xB0, 0xDC, 0x00, 0x81, 0x4F, 0x21, 0xA0, 0xC0, 0xA4, 0xA6, 0xA8, 0x3F, 0xD3, 0x60,
+        0xD5, 0x41, 0xD9, 0x22, 0xDB, 0x35, 0xAD, 0x8A])
+
+    def __init__(self, bus=BUS):
+        reset()
+        self.bus = os.open(bus, os.O_RDWR)
+        self.shown = None
+        try:
+            fcntl.ioctl(self.bus, 0x0703, ADDRESS)  # I2C_SLAVE
+        except OSError:
+            # a stand-in for the bus, in the tests, is a file
+            if os.path.exists("/sys/class/i2c-dev/" + os.path.basename(bus)):
+                self.close()
+                raise
+        try:
+            self.command(self.START)
+            self.show(bytes(WIDTH // 8 * HEIGHT))
+            self.command([0xAF])
+        except OSError:
+            self.close()
+            raise
+
+    def command(self, some):
+        os.write(self.bus, bytes([0x00, *some]))
+
+    def show(self, dots):
+        """Only the lines that changed: a whole picture takes a tenth of a second on the bus."""
+        for y in range(HEIGHT):
+            line = dots[y * 16:y * 16 + 16]
+            if self.shown is None or line != self.shown[y * 16:y * 16 + 16]:
+                column = HEIGHT - 1 - y
+                self.command([0xB0, column & 0x0F, 0x10 | column >> 4])
+                os.write(self.bus, b"\x40" + line)
+        self.shown = dots
+
+    def close(self):
+        os.close(self.bus)
+
+
+def reset():
+    """RST low for a moment. Without it the display may still come on, so a computer without the pin is no fault."""
+    try:
+        chip = os.open(CHIP, os.O_RDWR)
+    except OSError:
+        return
+    try:
+        # struct gpiohandle_request: the lines (64), flags (output), their first values (64), a label (32), how many, the handle
+        ask = bytearray(struct.pack("=64II64s32sIi", *([RESET] + [0] * 63), 2, b"\1", b"ovdj-panel", 1, 0))
+        fcntl.ioctl(chip, 0xC16CB403, ask)
+        line = struct.unpack_from("=i", ask, 360)[0]
+        try:
+            for v in (0, 1):
+                time.sleep(0.02)
+                fcntl.ioctl(line, 0xC040B409, bytearray([v] + [0] * 63))
+            time.sleep(0.1)
+        finally:
+            os.close(line)
+    except OSError:
+        pass
+    finally:
+        os.close(chip)
+
+
+# --- the lamp: a letter is a quarter of a second
+
+LAMP = {"on": "#", "off": ".", "blink": "##..", "fault": "#.#....."}
+
+
+class Lamp:
+    def __init__(self):
+        found = [d for n in ("ACT", "*:activity", "*act*", "led0") for d in sorted(glob.glob(f"{LAMPS}/{n}"))]
+        if not found:
+            raise OSError("no lamp")
+        self.at, self.lit = found[0], None
+        self.put("trigger", "none")
+
+    def put(self, what, value):
+        with open(f"{self.at}/{what}", "w") as f:
+            f.write(value)
+
+    def show(self, on):
+        if on != self.lit:
+            self.put("brightness", "1" if on else "0")
+            self.lit = on
+
+
+class Part:
+    """The display or the lamp: opened when it is there, and again after a fault."""
+
+    def __init__(self, make, name):
+        self.make, self.name, self.it, self.next, self.told = make, name, None, 0, None
+
+    def show(self, what):
+        try:
+            if self.it is None:
+                if time.monotonic() < self.next:
+                    return
+                self.it = self.make()
+                print(f"{self.name}: found", flush=True)
+                self.told = None
+            self.it.show(what)
+        except OSError as e:
+            self.it, self.next = None, time.monotonic() + 10
+            if str(e) != self.told:
+                self.told = str(e)
+                print(f"{self.name}: {e}", flush=True)
+
+
+def run():
+    font, engine = Font(FONT), Engine()
+    display, lamp = Part(Display, "display"), Part(Lamp, "lamp")
+    heard, tick, rows, light = time.monotonic(), 0, [""] * ROWS, "blink"
+    known = []
+    while True:
+        begun = time.monotonic()
+        if tick % 8 == 0:
+            now = engine.status()
+            if now is not None:
+                heard = time.monotonic()
+            if tick % 40 == 0:
+                known = addresses()
+            rows, light = says({"engine": now, "waited": time.monotonic() - heard, "update": update(), "card": usb_card(), "addresses": known},
+                swedish(), tick // (4 * TURN))
+            display.show(picture(rows, font))
+        lamp.show(LAMP[light][tick % len(LAMP[light])] == "#")
+        tick += 1
+        time.sleep(max(0, 0.25 - (time.monotonic() - begun)))
+
+
+def off(why):
+    """Nothing is written to the card any more when systemd-shutdown calls this. The display keeps its picture as long as it has power."""
+    rows, light = ended(why, swedish())
+    for make, what in ((Display, lambda: picture(rows, Font(FONT))), (Lamp, lambda: light != "off")):
+        try:
+            make().show(what())
+        except (OSError, ValueError) as e:
+            print(f"ovdj-panel: {e}", file=sys.stderr)
+
+
+def check():
+    def look(name, found, no):
+        print(f"{'ok ' if found else 'NO '} {name}" + ("" if found else f": {no}"))
+        return bool(found)
+
+    def there(make):
+        try:
+            return make()
+        except (OSError, ValueError) as e:
+            return print(f"    {e}")
+
+    def driver(wifi):
+        return os.path.basename(os.path.realpath(wifi + "/device/driver"))
+
+    wifis = {os.path.basename(os.path.dirname(p)): driver(os.path.dirname(p)) for p in glob.glob("/sys/class/net/*/wireless")}
+    found = [
+        look("the display answers", there(Display), f"nothing at 0x{ADDRESS:02x} on {BUS}: its wires, or dtparam=i2c_arm=on in config.txt"),
+        look("the lamp", there(Lamp), "dtoverlay=act-led,gpio=17 in config.txt"),
+        look("the USB sound card", usb_card(), f"no USB-Audio in {CARDS}"),
+        look("the USB Wi-Fi (mt76x2u)", "mt76x2u" in wifis.values(), f"there is {wifis or 'none'}"),
+        look("the GPIO of the scoreboard", os.path.exists(CHIP), f"no {CHIP}"),
+    ]
+    sys.exit(not all(found))
+
+
+def draw(path):
+    font, busy = Font(FONT), {"title": "Knock Me Off My Feet", "artist": "Åke Öström"}
+    base = {"engine": {"screens": 2, "playing": None, "sound": True}, "waited": 0, "update": None, "card": True, "addresses": ["10.42.0.1"]}
+    engine = base["engine"]
+    all_of = [({"engine": None}, 0), ({}, 0), ({"engine": engine | {"playing": busy}}, 1), ({"engine": engine | {"playing": busy}}, 2), ({"update": "waiting"}, 1),
+        ({"update": "installing"}, 0), ({"card": False}, 0), ({"engine": engine | {"sound": False}}, 0), ({"engine": None, "waited": 999}, 0)]
+    with open(path, "wb") as f:
+        for sv in (False, True):
+            for rows in [says(base | more, sv, turn)[0] for more, turn in all_of] + [ended("reboot", sv)[0], ended("poweroff", sv)[0]]:
+                f.write(b"P4\n128 64\n" + bytes(int(f"{b:08b}"[::-1], 2) for b in picture(rows, font)))
+
+
+if __name__ == "__main__":
+    match sys.argv[1:]:
+        case []:
+            run()
+        case ["off", why]:
+            off(why)
+        case ["check"]:
+            check()
+        case ["draw", to]:
+            draw(to)
+        case _:
+            sys.exit(__doc__)

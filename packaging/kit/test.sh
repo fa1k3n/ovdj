@@ -16,7 +16,7 @@ own=$T/root/etc/NetworkManager/system-connections/ovdj-own.nmconnection
 venue=${own/own/venue}
 home=$T/root/home/ovdj
 
-for c in useradd usermod chpasswd chown sysctl iw hostnamectl loginctl firewall-cmd systemctl runuser; do
+for c in useradd usermod chpasswd chown sysctl iw hostnamectl loginctl systemd-sysusers firewall-cmd systemctl runuser; do
     printf '#!/bin/sh\necho "%s $*" >>"$LOG"\n' $c >"$T/bin/$c"
 done
 echo 'echo "alsa_output.usb-card.analog-stereo  USB card"' >>"$T/bin/runuser"
@@ -37,6 +37,8 @@ esac
 N
 sed -i '1{/^#!/!s/^/#!\/bin\/sh\n/}' "$T/bin/id" "$T/bin/nmcli"
 chmod +x "$T/bin/"*
+
+[ -e "$share/wireplumber.conf" ] || cp "$here/hardware/wireplumber.conf" "$share/"
 
 n=0
 ok() { n=$((n + 1)); echo "ok $*"; }
@@ -68,8 +70,9 @@ start() {
 kit setup --country se || bad "setup"
 server=$(cat "$T/pid")
 says "the sample game is loaded"; says "http://ovdj.local"
-for c in "loginctl enable-linger ovdj" "systemctl --user enable ovdj-engine.service" "hostnamectl set-hostname ovdj" "usermod -aG audio ovdj" "iw reg set SE" "systemctl enable --now ovdj-kit.socket"; do says "$c" "$LOG"; done
+for c in "loginctl enable-linger ovdj" "systemctl --user enable ovdj-engine.service" "hostnamectl set-hostname ovdj" "usermod -aG audio ovdj" "iw reg set SE" "usermod -aG gpio ovdj" "systemctl enable --now ovdj-kit.socket ovdj-panel.service"; do says "$c" "$LOG"; done
 same "$(tail -1 "$LOG")" "nmcli --wait 30 connection up OV DJ kit"
+says "default-sink-volume = 1.0" "$home/.config/wireplumber/wireplumber.conf.d/60-ovdj-kit.conf"
 ok "a kit is set up, and its network comes last"
 
 same "$(stat -c %a "$own")" 600
@@ -257,4 +260,17 @@ server2=; "$engine" --config "$home/.config/ovdj/default.toml" --media "$home/Mu
 OVDJ_READY=$T/ready OVDJ_KIT_PORT=5995 OVDJ_CHECK_SECONDS=20 "$here/image/files/usr/lib/greenboot/check/required.d/50_ovdj_engine.sh" >"$T/out" 2>&1 || bad "the engine answers, and the check does not hear it"
 kill $server2
 ok "the check at a start asks the engine"
+
+# the box (#532)
+rm -rf "$T/root/run/NetworkManager"; : >"$LOG"
+"$here/hardware/ovdj-kit-wifi"; "$here/hardware/ovdj-kit-wifi"
+says "match-device=driver:brcmfmac" "$T/root/run/NetworkManager/conf.d/60-ovdj-kit.conf"
+same "$(grep -c "try-restart NetworkManager" "$LOG")" 1
+if [ -x /usr/sbin/NetworkManager ] && [ -x /usr/bin/nmcli ]; then
+    /usr/sbin/NetworkManager --config-dir="$T/root/run/NetworkManager/conf.d" --print-config >"$T/out" 2>&1 || bad "NetworkManager does not read it"
+    says "managed=0"
+fi
+ok "with the USB Wi-Fi there, the Pi's own is left alone"
+python3 "$here/test_panel.py" >"$T/out" 2>&1 || bad "the display and the lamp"
+ok "the display and the lamp"
 echo "$n tests passed"
