@@ -101,7 +101,7 @@ Item {
                       text: OvcpGame.headphones.from === d.addr ? qsTr("Stop listening") : qsTr("Listen in the headphones") }
             }
         }
-        Btn { objectName: "person-remove"; visible: d.addr !== ""; x: 20; anchors.bottom: parent.bottom; anchors.bottomMargin: 16; kind: d.sure ? "red" : ""; text: d.sure ? qsTr("Click again: remove") : qsTr("Remove from the show")
+        Btn { objectName: "person-remove"; visible: d.addr !== ""; enabled: !d.is || d.is.st !== "playing" /* one that plays for the arena is not taken (#170) */; x: 20; anchors.bottom: parent.bottom; anchors.bottomMargin: 16; kind: d.sure ? "red" : ""; text: d.sure ? qsTr("Click again: remove") : qsTr("Remove from the show")
               onClicked: { if (!d.sure) { d.sure = true; return } ShowCard.removePerson(d.addr); d.close() } }
         Row {
             anchors.right: parent.right; anchors.rightMargin: 20; anchors.bottom: parent.bottom; anchors.bottomMargin: 16; spacing: 10

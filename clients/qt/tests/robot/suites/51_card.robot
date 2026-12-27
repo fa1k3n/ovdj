@@ -28,6 +28,11 @@ There Is No Sting
     Text Should Be    person-sting    None    timeout=0.2s
     [Teardown]    Click    person-cancel
 
+Remove The Wrestler
+    Click    person-remove
+    Text Should Be    person-remove    Click again: remove    timeout=0.2s
+    Click    person-remove
+
 *** Test Cases ***
 The Two Of The Match Are The Large Shortcuts
     [Tags]    DC-166    DC-167    RP-203
@@ -149,8 +154,11 @@ A Wrestler Has A Name, A Corner, A Sting And A Theme
     # as soon as the lanes are read again
     Wait Until Keyword Succeeds    5s    0.1s    There Is No Sting    1-80
     Click    card-person-1-80-edit
-    Click    person-remove
-    Click    person-remove
+    # not while it plays
+    OVCP Send    PLAY 1-80
+    Wait Until Keyword Succeeds    5s    0.1s    Should Be Disabled    person-remove
+    OVCP Send    STOP 1-80
+    Wait Until Keyword Succeeds    5s    0.1s    Remove The Wrestler
     Text Should Be    card-people    Wrestlers · 6
 
 Another Game Type Has No Card
