@@ -240,7 +240,7 @@ A Crossfade Lies Over The Cut, And Taken Away The Cut Is Where It Was
     ${two}=    Get Property    tl-1-40-song-2    text
     Drag And Hold    tl-tool-mix    tl-1-40-song-2    0.02
     Item Property Should Be    tl-1-40-band    visible    true
-    Sleep    0.3s
+    Wait Until Still    tl-1-40-band
     Take Screenshot    cut-held
     ${band}=    Get Property    tl-1-40-band    x
     ${wide}=    Get Property    tl-1-40-band    width
