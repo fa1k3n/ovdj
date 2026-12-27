@@ -1052,6 +1052,71 @@ def kit_first_start():
 
 
 @attack
+def scoreboard():
+    """The arena's scoreboard on an input (#533), here a file: a period is over at the arena's last stop also when our count is a second behind; restarts, a lost signal and a contact that chatters."""
+    f, bad = RUNS / "a-scoreboard.clock", []
+
+    def arena(runs, wait):
+        new = f.with_suffix(".new")
+        new.write_text("01"[runs])
+        new.rename(f)
+        time.sleep(wait)
+    RUNS.mkdir(exist_ok=True)
+    arena(False, 0)
+    e = Engine("a-scoreboard", f'[gametime.gpio]\nfile = "{f}"\n')
+    ask = lambda l: Client(e, "desk").ask(l)  # a new one each time, as nobody reads here for a minute
+    game = lambda: ask("INFO").json()["match"]
+    plays = lambda a: bool(lanes(ask("INFO").json())[a].get("foreground"))
+
+    def stands(what, runs):
+        if (is_ := game())["running"] != runs or is_["scoreboard"] != {"running": runs}:
+            bad.append(f"{what}: the arena's clock {'runs' if runs else 'stands'}, and the game has {json.dumps({k: is_[k] for k in ('period', 'clock', 'running', 'scoreboard')})}")
+    try:
+        try:
+            e.start()
+        except Broken:
+            if "gpio" not in e.tail():
+                raise
+            print("    not run: this engine knows no scoreboard", flush=True)
+            return
+        for l in ('LANE ADD 1-10 "Intermission"', 'LOADBG 1-10 "break/c"', 'AUTOMATION ADD period-end PARAMS {"to":"1-10","wait":0,"length":0}'):
+            if not (r := ask(l)).ok:
+                raise Broken("setup", f"{l}: {r.head}")
+        time.sleep(.3)
+        arena(True, 1), stands("the first start", True)
+        for sig, runs, what in (signal.SIGKILL, True, "killed while it runs"), (signal.SIGKILL, False, "killed, and the arena stopped meanwhile"), (signal.SIGTERM, True, "restarted, and the arena started meanwhile"):
+            e.stop(sig)
+            arena(runs, .5)
+            e.start()
+            time.sleep(1), stands(what, runs)
+        f.unlink()
+        time.sleep(2)
+        if not (is_ := game())["running"] or is_["gametime"]["state"] != "stale":
+            bad.append(f"no signal: {is_['running']}, {is_['gametime']}")
+        arena(False, 1.5), stands("no signal, and it stands when that is back", False)
+        for n in range(400):
+            arena(n % 2 == 0, .007)
+        arena(True, 1), stands("after a contact that chatters", True)
+        ask("MATCH SET CLOCK 19:57")  # the arena has 19:57.8, as nobody sets tenths
+        time.sleep(2.2)
+        arena(False, 2)
+        if not plays("1-10"):
+            bad.append(f"the arena stopped at the period's end, the game has {game()['clock']}: period_end has not happened, and the intermission is silent")
+        ask("STOP 1-10 MIX 0"), ask("LOADBG 1-10 break/c")
+        time.sleep(62)
+        arena(True, 1.5)
+        if (is_ := game())["period"] != 2:
+            bad.append(f"the next period's start: {is_['period']}, {is_['clock']}")
+        if plays("1-10"):
+            bad.append("the next period has begun, and only now the intermission's music starts")
+    finally:
+        e.stop()
+        f.unlink(missing_ok=True)
+    if bad:
+        raise Broken("scoreboard", "\n  ".join(bad))
+
+
+@attack
 def mcp():
     """MCP: what is no request, tools with anything in them, and nothing that plays."""
     from engine import free_port
