@@ -180,6 +180,7 @@ int main(int argc, char **argv) {
         language.use(settings.language());
         qml.retranslate();
         ovcpGame.retell(); // and the views and the deck, which follow it
+        emit deskSound.outputsChanged(); // the first of them has a name of ours
         ovcp.askState(); // what the server told, in this language
     });
     int wrong = 0; // what the engine warns of, for --check; it prints it itself
