@@ -557,6 +557,11 @@ fn start_spotify(o: &Sp, data: Option<PathBuf>, ws: &str) -> Player {
         page: Some(format!("http://{}", std::net::SocketAddr::new(host, addr.port()))),
         window: o.window,
         no_player: spotify::no_player(std::env::consts::OS, std::env::consts::ARCH),
+        // the tests' stand-in for Google, on any computer
+        module: match std::env::var("OVDJ_WIDEVINE_SERVICE") {
+            Ok(service) => Some(spotify::widevine::Module { arch: "arm64", service }),
+            Err(_) => spotify::widevine::needed(std::env::consts::OS, std::env::consts::ARCH),
+        },
     };
     let (tx, rx) = tokio::sync::mpsc::unbounded_channel();
     let sp = spotify::Spotify::new(dir, opts, tx);

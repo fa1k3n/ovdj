@@ -823,7 +823,7 @@ Needs: the standard game.
 
 ### A39. A hand-over on the beat
 
-Covers: DC-97, DC-98, RP-134, RP-135, RP-138
+Covers: DC-97, DC-98, DC-178, RP-134, RP-135, RP-138, RP-206
 Needs: A38. Nobody has heard this yet, so listen well: with good headphones or loudspeakers.
 
 1. In **Media**, sort by tempo (A17). Choose a goal song and a break song with a steady beat, whose tempos are at most 5 BPM
@@ -841,6 +841,14 @@ Needs: A38. Nobody has heard this yet, so listen well: with good headphones or l
 7. Put a break song next that is much faster or slower, and press **Home goal**. → The sign on **Break music** is that of a
    crossfade. Press it. → An ordinary crossfade.
 8. Choose **Nothing** under **Goes over to**, and save.
+9. Put four songs on **Break music**: two that fit each other, then one that is much faster or slower, then any. Right-click the lane, press **Edit
+   lane…**, choose **4 s** and then **On the beat** under **Fade to its next song**, and save. Turn on **Plays on by itself** under its name. →
+   Between the two that fit is the sign of a beat. At the one that does not fit is that of a crossfade; hold the mouse over it. → It says
+   why.
+10. In the **Timeline**, drag the end of each song so that it plays for about 40 seconds. Press **Break music** and wait. → The next comes in on
+    the beat, starts on a bar, and goes back to its own tempo without a jump. Wait for the next join. → An ordinary crossfade of 4 seconds.
+11. Turn on **Shuffle** and let three songs go by. → Each comes in on the beat where the sign at the next song says so.
+12. Choose **2 s** in the dialog, save, and turn **Shuffle** off. → The signs are gone.
 
 ### A40. One press starts several shortcuts
 
@@ -1959,8 +1967,7 @@ Needs: G1. Only the Pi, its sound card and a phone.
 3. Press **Home goal**. → A sample song in the loudspeaker. **Stop music** fades it.
 4. Run `sudo ovdj-kit sound` on the Pi. → The outputs. Choose another with `sudo ovdj-kit sound NAME`, for example HDMI. Then go back.
 5. Copy a song of your own to `/home/ovdj/Music`. → It is in **Media** after a few seconds.
-6. Connect OV DJ Desktop on a laptop on the same Wi-Fi to `ovdj.local`. → No PIN. **Setup › Spotify** says that Spotify does not play here, and
-   why.
+6. Connect OV DJ Desktop on a laptop on the same Wi-Fi to `ovdj.local`. → No PIN. **Setup › Spotify** asks to fetch Widevine first (G11).
 
 ### G3. Another Wi-Fi name and password **[HW]**
 
@@ -2060,6 +2067,22 @@ Needs: G9, and a signed update newer than what the kit runs. There is none until
 8. With a newer update still: play a song, put the stick in, and after 5 minutes take the stick out and pull the power. Start the kit, and play nothing. →
    Within some minutes it starts again by itself, with the new version.
 9. Put a nightly update (`ovdj-kit-…-aarch64.ovdj-update` from a run of **Nightly RPMs** on GitHub) on the stick. → Nothing happens, for 5 minutes.
+
+### G11. Spotify on the Pi **[HW] [2 PC]**
+
+Covers: SP-11, SP-16, SP-18
+Needs: a Pi on the internet, with OV DJ Engine and Chromium (`sudo dnf install chromium pulseaudio-utils`), Spotify Premium, and your Spotify app's
+Client ID given once: `ovdj-engine --spotify-client-id ID` as the user that runs it. For private listening, not at a game.
+
+1. Take the Pi off the internet. In OV DJ Desktop open **Setup › Spotify** and press **I understand, fetch it from Google**. → It says that Widevine could not be
+   fetched. Local songs play as before.
+2. Put it back on the internet and press again. → "Fetching …", and after some seconds "Not logged in".
+3. Log in. → "Logged in as" and your name, within a minute.
+4. Put a Spotify song on a shortcut and play it. → It is heard through the same loudspeaker as the other songs. Write down how long it took to start.
+5. Fade it with **Stop music**, play it again, and hold **Announce** over it. → Both work as with a song of your own.
+6. Play a local song while Spotify is ready, for 10 minutes, with a phone and the desk connected. → No gap in the sound. Write down what `top` says of
+   chromium and ovdj-engine, and what `free -m` says is available.
+7. Restart the Pi. → Spotify is ready again by itself, without fetching.
 
 ---
 
@@ -2346,6 +2369,13 @@ Write **OK**, **Fail** or **Skipped**, and a few words.
 | G8 | Does the Pi keep up? | Pi [HW] | |
 | G9 | The kit from its card image | Pi, laptop, phone [HW] [2 PC] | |
 | G10 | Update the kit from a USB stick | Pi, laptop [HW] [2 PC] | |
+| G11 | Spotify on the Pi | Pi, laptop, Spotify Premium [HW] [2 PC] | |
+| H1 | Install | box, Windows PC [HW] [2 PC] | |
+| H2 | Use it with the box | box, Windows PC [HW] [2 PC] | |
+| H3 | The Stream Deck on Windows | box, Windows PC, deck [HW] [2 PC] | |
+| H4 | Headphones and microphone on Windows | box, Windows PC, headphones, microphone [HW] [2 PC] | |
+| H5 | Update and remove | box, Windows PC [HW] [2 PC] | |
+| H6 | The box on Windows: install and play | Windows PC, loudspeakers [HW] | |
 | H1 | Install | Engine computer, Windows PC [HW] [2 PC] | |
 | H2 | Use it with Engine | Engine computer, Windows PC [HW] [2 PC] | |
 | H3 | The Stream Deck on Windows | Engine computer, Windows PC, deck [HW] [2 PC] | |

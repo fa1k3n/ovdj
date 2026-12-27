@@ -90,10 +90,10 @@ Engine with `--ovcp HOST[:PORT]` or in Setup › Server.
 Spotify can shut off an app or an account that breaks them. Use your own files at games, with the licences your arena
 needs for them. OV DJ Desktop is not made or approved by Spotify.
 
-It does not play on a Raspberry Pi or another ARM computer: Firefox for Linux has no Widevine there. Setup says so, and
-the music folder plays as usual.
+On a Raspberry Pi or another 64-bit ARM computer with Linux it plays through Chromium. That needs Widevine, Google's copy protection, which
+OV DJ may not pass on: **Setup › Spotify** fetches it from Google, once somebody has said yes. Google's terms hold for it.
 
-It needs Spotify Premium, Firefox and your own Spotify app: create one at developer.spotify.com with the redirect URI
+It needs Spotify Premium, Firefox (on ARM: Chromium) and your own Spotify app: create one at developer.spotify.com with the redirect URI
 `http://127.0.0.1:8898/login`, start `ovdj-engine` once with `--spotify-client-id <Client ID>`, then log in under Setup ›
 Spotify. OV DJ Engine runs Spotify's web player in a browser without a window and takes its sound into the mix. See
 [requirements/03-sp-spotify.md](requirements/03-sp-spotify.md).

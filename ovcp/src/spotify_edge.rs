@@ -82,6 +82,10 @@ pub async fn run(sp: &Arc<Spotify>, op: &JobOp) -> Done {
             Ok(()) => Done::Ok,
             Err(e) => refused(403, e),
         },
+        JobOp::Module => match sp.fetch_module() {
+            Ok(()) => Done::Ok,
+            Err(e) => refused(501, e),
+        },
         JobOp::Logout => {
             sp.logout();
             Done::Ok

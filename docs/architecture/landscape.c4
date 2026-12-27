@@ -7,7 +7,7 @@ model {
   }
 
   preparer = person 'The one who prepares the venue' {
-    description 'Sets up the box (default.toml), fills the music folder, makes the lanes, the Set list, the game types and the automation. Often the same person, another day'
+    description 'Sets up OV DJ Engine (default.toml), fills the music folder, makes the lanes, the Set list, the game types and the automation. Often the same person, another day'
   }
 
   announcer = person 'The announcer' {
@@ -29,7 +29,7 @@ model {
   }
 
   musicFolder = system 'The music folder' {
-    technology 'a folder on the box, or a network share'
+    technology 'a folder on the Engine computer, or a network share'
     description 'The venue\'s own song files, FLAC, MP3 and others: every file is a song'
   }
 

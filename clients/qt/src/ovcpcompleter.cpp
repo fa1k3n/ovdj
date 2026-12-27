@@ -120,6 +120,25 @@ Cands laneSettings(QStringList done, QStringList keys, const OvcpCompleter::Sour
         }
         done.remove(at, end - at);
     }
+    // MIX ms | BEAT [n] [MIX ms] (#529): the same
+    for (qsizetype at = 0; at + 1 < done.size(); ++at) {
+        if (!is(done[at], "MIX") || !is(done[at + 1], "BEAT"))
+            continue;
+        bool number = false;
+        (void)done.value(at + 2).toInt(&number);
+        done.remove(at + 1, number ? 2 : 1);
+        if (done.size() == at + 1) { // the crossfade that stands in for it, or another setting
+            done.removeLast();
+            return laneSettings(done, keys, s);
+        }
+        if (is(done[at + 1], "MIX"))
+            done.remove(at, 1);
+        else
+            done.insert(at + 1, "0");
+        break;
+    }
+    if (done.size() % 2 == 1 && is(done.last(), "MIX"))
+        return words({"BEAT"}); // or a number
     if (done.size() % 2 == 1)
         return is(done.last(), "RESUME") || is(done.last(), "AUTO") || is(done.last(), "LOOP") || is(done.last(), "SHUFFLE") || is(done.last(), "HOLD") ? words({"ON", "OFF"}) : Cands(); // a value comes next
     Cands out;
