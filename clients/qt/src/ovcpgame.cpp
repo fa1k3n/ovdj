@@ -1139,6 +1139,21 @@ void OvcpGame::onEvent(const QString &name, const QJsonObject &b) {
     }
     if (name == "PLAY" || name == "RESUME") // the lanes are read again below
         m_from[b.value("layer").toString()] = nowMs() + b.value("in").toInteger();
+    if (name == "PLAY" || name == "RESUME" || name == "END") {
+        // what stops it has to know of it now, and not when the lanes have been read (`stoppableLanes`); that reading takes this away
+        const QString at = b.value("layer").toString(), c = at.section('-', 0, 0), l = at.section('-', 1, 1);
+        QJsonObject ch = m_channels.value(c).toObject(), layers = ch.value("layers").toObject();
+        if (layers.contains(l)) {
+            QJsonObject lane = layers.value(l).toObject();
+            if (name == "END")
+                lane.remove("started");
+            else
+                lane["started"] = true;
+            layers[l] = lane;
+            ch["layers"] = layers;
+            m_channels[c] = ch;
+        }
+    }
     if (name == "END") {
         const QString addr = b.value("layer").toString();
         if (const int fade = b.value("fade").toInt(); fade > 0) {
