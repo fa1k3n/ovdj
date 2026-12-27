@@ -2370,12 +2370,6 @@ Write **OK**, **Fail** or **Skipped**, and a few words.
 | G9 | The kit from its card image | Pi, laptop, phone [HW] [2 PC] | |
 | G10 | Update the kit from a USB stick | Pi, laptop [HW] [2 PC] | |
 | G11 | Spotify on the Pi | Pi, laptop, Spotify Premium [HW] [2 PC] | |
-| H1 | Install | box, Windows PC [HW] [2 PC] | |
-| H2 | Use it with the box | box, Windows PC [HW] [2 PC] | |
-| H3 | The Stream Deck on Windows | box, Windows PC, deck [HW] [2 PC] | |
-| H4 | Headphones and microphone on Windows | box, Windows PC, headphones, microphone [HW] [2 PC] | |
-| H5 | Update and remove | box, Windows PC [HW] [2 PC] | |
-| H6 | The box on Windows: install and play | Windows PC, loudspeakers [HW] | |
 | H1 | Install | Engine computer, Windows PC [HW] [2 PC] | |
 | H2 | Use it with Engine | Engine computer, Windows PC [HW] [2 PC] | |
 | H3 | The Stream Deck on Windows | Engine computer, Windows PC, deck [HW] [2 PC] | |
