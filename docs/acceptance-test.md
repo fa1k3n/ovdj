@@ -2061,7 +2061,7 @@ Needs: G9, and a signed update newer than what the kit runs. There is none until
    Within some minutes it starts again by itself, with the new version.
 9. Put a nightly update (`ovdj-kit-…-aarch64.ovdj-update` from a run of **Nightly RPMs** on GitHub) on the stick. → Nothing happens, for 5 minutes.
 
-### G11. Update the kit from OV DJ Desktop **[HW] [2 PC]**
+### G13. Update the kit from OV DJ Desktop **[HW] [2 PC]**
 
 Covers: DC-175, DC-176, RP-205, RW-44
 Needs: G9, a laptop with OV DJ Desktop, and a published release newer than what the kit runs. There is none before 1.0.1.
@@ -2362,7 +2362,7 @@ Write **OK**, **Fail** or **Skipped**, and a few words.
 | G8 | Does the Pi keep up? | Pi [HW] | |
 | G9 | The kit from its card image | Pi, laptop, phone [HW] [2 PC] | |
 | G10 | Update the kit from a USB stick | Pi, laptop [HW] [2 PC] | |
-| G11 | Update the kit from OV DJ Desktop | Pi, laptop, phone [HW] [2 PC] | |
+| G13 | Update the kit from OV DJ Desktop | Pi, laptop, phone [HW] [2 PC] | |
 | H1 | Install | Engine computer, Windows PC [HW] [2 PC] | |
 | H2 | Use it with Engine | Engine computer, Windows PC [HW] [2 PC] | |
 | H3 | The Stream Deck on Windows | Engine computer, Windows PC, deck [HW] [2 PC] | |
