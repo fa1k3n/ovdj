@@ -1,0 +1,35 @@
+#!/bin/bash
+# The kit's image as a file to flash to an SD card (#147), for a Raspberry Pi 4 and any other computer that starts by UEFI.
+#   sudo packaging/kit/image/make-card.sh IMAGE OUT.raw [SIZE]
+# IMAGE is in root's podman, and of this computer's processor: bootc runs in it. SIZE is 8G if not given; the kit grows to the card.
+set -euo pipefail
+image=$1 out=$(realpath -m "$2") size=${3:-8G}
+here=$(cd "$(dirname "$0")" && pwd)
+fedora=${FEDORA:-quay.io/fedora/fedora:45}
+work=$(mktemp -d)
+loop=
+trap 'umount "$work/card" 2>/dev/null || true; [ -z "$loop" ] || losetup -d "$loop"; rm -rf "$work"' EXIT
+
+rm -f "$out"; truncate -s "$size" "$out"
+# --generic-image: a loader for any computer, and nothing said to the firmware of this one
+podman run --rm --privileged --pid=host --security-opt label=type:unconfined_t -v /dev:/dev -v /var/lib/containers:/var/lib/containers \
+    -v "$(dirname "$out"):/out" "$image" bootc install to-disk --generic-image --via-loopback --wipe --filesystem ext4 --skip-fetch-check "/out/$(basename "$out")"
+
+# What a Raspberry Pi reads before anything else: its firmware, and U-Boot, which gives it UEFI. bootc does not know of them.
+mkdir "$work/fw" "$work/card"
+podman run --rm --security-opt label=disable -v "$work/fw:/fw" "$fedora" bash -euc '
+    cd /tmp; dnf -q -y install cpio
+    dnf -q -y --forcearch=aarch64 --repo=fedora,updates download bcm2711-firmware bcm2835-firmware bcm283x-firmware bcm283x-overlays uboot-images-armv8
+    cd /fw; for r in /tmp/*.rpm; do rpm2cpio "$r" | cpio -idm --quiet; done'
+loop=$(losetup -fP --show "$out")
+udevadm settle
+esp=$(lsblk -rno PATH,PARTTYPE "$loop" | awk '$2 == "c12a7328-f81f-11d2-ba4b-00a0c93ec93b" { print $1 }')
+mount "$esp" "$work/card"
+cp -r "$work/fw/boot/efi/." "$work/card/"
+cp "$work/fw/usr/share/uboot/rpi_arm64/u-boot.bin" "$work/card/rpi-u-boot.bin"
+sed 's/$/\r/' "$here/ovdj-kit.txt" >"$work/card/ovdj-kit.txt"
+for f in start4.elf fixup4.dat bcm2711-rpi-4-b.dtb config.txt rpi-u-boot.bin EFI/BOOT ovdj-kit.txt; do
+    [ -e "$work/card/$f" ] || { echo "make-card: no $f on the card" >&2; exit 1; }
+done
+umount "$work/card"
+echo "made $out"

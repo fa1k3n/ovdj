@@ -8,9 +8,9 @@ use axum::Router;
 use axum::http::StatusCode;
 use axum::routing::post;
 use ovcp::config::Config;
+use ovcp::handle::Shared;
 use ovcp::hub::Hub;
 use ovcp::ovr;
-use ovcp::server::Shared;
 
 type Got = Arc<Mutex<Vec<String>>>;
 
@@ -57,7 +57,7 @@ async fn what_goes_wrong_is_told_once_and_without_songs_or_people() {
     hub.game.poller = true;
     let id = hub.connect();
     let shared = Shared::new(hub, Arc::new(|_| {}));
-    shared.set_notices(ovcp::notice::start(&set).expect("an address"));
+    shared.set_notices(ovcp::notice::start(set.told().expect("an address")));
 
     // an output that was there is lost, and comes and goes
     for state in ["missing", "ok", "lost", "ok", "lost"] {
@@ -85,7 +85,7 @@ async fn what_goes_wrong_is_told_once_and_without_songs_or_people() {
 
 #[test]
 fn it_is_off_unless_an_address_is_named() {
-    assert!(ovcp::notice::start(&Config::parse("[notice]\narena = \"Ishallen\"\n").unwrap().notice).is_none());
+    assert!(Config::parse("[notice]\narena = \"Ishallen\"\n").unwrap().notice.told().is_none());
     let e = Config::parse("[notice]\nurl = \"ntfy.sh/x\"\n").unwrap_err();
     assert!(e.contains("line 2") && e.contains("https://"), "{e}");
 }

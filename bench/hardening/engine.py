@@ -52,8 +52,8 @@ def free_port():
 
 
 class Engine:
-    def __init__(self, name, extra_config="", args=(), limits=None, log_apart=False, output=None):
-        self.dir = RUNS / name
+    def __init__(self, name, extra_config="", args=(), limits=None, log_apart=False, output=None, listen="127.0.0.1"):
+        self.dir, self.listen = RUNS / name, listen
         shutil.rmtree(self.dir, ignore_errors=True)
         for d in ("home", "data", "scripts", "media"):
             (self.dir / d).mkdir(parents=True)
@@ -97,7 +97,7 @@ class Engine:
         # nothing out on the network is ever reached, whatever a game says: OVR's site and Spotify are behind a proxy that is not there
         env |= {k: "http://127.0.0.1:9" for k in ("HTTP_PROXY", "HTTPS_PROXY", "ALL_PROXY", "http_proxy", "https_proxy", "all_proxy")} | {"NO_PROXY": "127.0.0.1", "no_proxy": "127.0.0.1"}
         cmd = [EXE, "--config", self.dir / "default.toml", "--media", self.dir / "media", "--data", self.dir / "data",
-               "--scripts", self.dir / "scripts", "--listen", f"127.0.0.1:{self.tcp}", "--ws", f"127.0.0.1:{self.ws}", *self.args]
+               "--scripts", self.dir / "scripts", "--listen", f"{self.listen}:{self.tcp}", "--ws", f"{self.listen}:{self.ws}", *self.args]
         with open(self.log, "a") as log:
             cat = self.log_apart and subprocess.Popen(["cat"], stdin=subprocess.PIPE, stdout=log)
             out = cat.stdin if cat else log
@@ -180,16 +180,17 @@ def quote(s):
 class Client:
     """A connection over TCP, or over the WebSocket. Used from one thread; events are kept in `events` as they come."""
 
-    def __init__(self, engine, name=None, web=False, timeout=10):
+    def __init__(self, engine, name=None, web=False, timeout=10, host="127.0.0.1", path="/ovcp"):
         self.web, self.buf, self.n, self.events, self.replies, self.loose = web, b"", 0, [], {}, []
+        self.lines = path == "/ovcp"  # /sound has none: what comes stays in `buf`
         self.partial, self.on_event, self.on_reply, self.timeout = None, None, None, timeout
         self.tag = os.urandom(3).hex()  # a reply is remembered by its REQ and the screen's name, also over a reconnect
-        self.sock = socket.create_connection(("127.0.0.1", engine.ws if web else engine.tcp), 5)
+        self.sock = socket.create_connection((host, engine.ws if web else engine.tcp), 5)
         self.sock.setsockopt(socket.IPPROTO_TCP, socket.TCP_NODELAY, 1)
         if web:
             self.frames = b""
             key = base64.b64encode(os.urandom(16)).decode()
-            self.sock.sendall(f"GET /ovcp HTTP/1.1\r\nHost: 127.0.0.1:{engine.ws}\r\nUpgrade: websocket\r\nConnection: Upgrade\r\n"
+            self.sock.sendall(f"GET {path} HTTP/1.1\r\nHost: {host}:{engine.ws}\r\nUpgrade: websocket\r\nConnection: Upgrade\r\n"
                               f"Sec-WebSocket-Key: {key}\r\nSec-WebSocket-Version: 13\r\n\r\n".encode())
             head = b""
             while b"\r\n\r\n" not in head:
@@ -249,6 +250,8 @@ class Client:
         else:
             self.buf += got
         self.read_at = time.monotonic()
+        if not self.lines:
+            return True
         *lines, self.buf = self.buf.split(b"\r\n")
         for l in lines:
             self.line(l.decode("utf-8", "surrogateescape"))

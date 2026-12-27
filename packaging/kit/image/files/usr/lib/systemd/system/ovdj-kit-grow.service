@@ -1,0 +1,13 @@
+[Unit]
+Description=The OV DJ kit takes all of its SD card
+After=local-fs.target
+Before=ovdj-kit-first-start.service
+
+[Service]
+Type=oneshot
+ExecStart=/usr/libexec/ovdj/ovdj-kit-grow
+# the kit's own look at the disk only
+PrivateMounts=yes
+
+[Install]
+WantedBy=multi-user.target

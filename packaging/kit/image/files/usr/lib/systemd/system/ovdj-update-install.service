@@ -1,0 +1,8 @@
+[Unit]
+Description=The OV DJ kit's update, once nothing plays
+
+[Service]
+Type=exec
+ExecStart=/usr/libexec/ovdj/ovdj-update install
+Nice=10
+IOSchedulingClass=idle

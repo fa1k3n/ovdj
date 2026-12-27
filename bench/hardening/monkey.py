@@ -32,6 +32,7 @@ class Desk:
     def __init__(self, engine):
         self.e, self.port, self.proc, self.log, self.told = engine, None, None, engine.dir / "desk.log", 0
         self.hides = False
+        self.named = set()  # what a shortcut was called: its own name comes before the lane's (#351)
 
     def start(self):
         h = self.e.dir / "home"
@@ -68,6 +69,8 @@ class Desk:
         return self.log.read_text(errors="replace")[-n:]
 
     def do(self, **op):
+        if op["op"] == "type" and op.get("name") == "shortcut-name":
+            self.named.add(str(op["text"]).strip().lower())
         self.hides |= op["op"] != "find" and bool(re.match(r"gt-(show|arrange)|arrange|gt-load|gametype-", str(op.get("name", ""))))
         try:
             self.io.write(json.dumps(op) + "\n")
@@ -92,6 +95,9 @@ class Desk:
     def text(self, name):
         r = self.do(op="find", name=name)
         return r.get("text") if r.get("visible") else None
+
+    def prop(self, name, prop):
+        return self.do(op="prop", name=name, prop=prop).get("value")
 
     def faults(self):
         """What it has said since the last time that means a fault in its own code."""
@@ -129,8 +135,14 @@ def agree(desk, other):
             if not pads <= set(ls) or pads != set(ls) and not desk.hides:
                 wrong = ("pads", f"In-game has {sorted(pads)}, the engine {sorted(ls)}")
             for a, l in ls.items():
-                if wrong is None and (shown := desk.text(f"ovcp-pad-name-{a}")) is not None and shown.strip().lower() != l["name"].lower():
+                if wrong is None and (shown := desk.text(f"ovcp-pad-name-{a}")) is not None and shown.strip().lower() not in desk.named | {l["name"].lower()}:
                     wrong = ("pad name", f"{a} is {shown!r}, the engine has {l['name']!r}")
+            armed = s.get("transition") or {}
+            for kind in ("cut", "crossfade", "beat"):  # the button of another kind is never lit; the one of the same may have another length (#419)
+                if wrong is None and f"ovcp-{kind}" in names and desk.prop(f"ovcp-{kind}", "lit") and armed.get("kind") != kind:
+                    wrong = ("transition", f"{kind} is lit, the engine has {armed}")
+            if wrong is None and armed == {"kind": "cut"} and "ovcp-cut" in names and not desk.prop("ovcp-cut", "lit"):
+                wrong = ("transition", "cut is armed and not lit")
             for side in ("home", "away"):
                 if wrong is None and (shown := desk.text(f"ovcp-score-{side}")) not in (None, "", str(s["match"]["score"][side])):
                     wrong = ("score", f"{side} is {shown}, the engine has {s['match']['score'][side]}")
@@ -143,6 +155,10 @@ def agree(desk, other):
                 shown = desk.text(f"mixer-{c}-name")
                 if wrong is None and shown is not None and shown != ch["name"]:
                     wrong = ("mixer name", f"bus {c} is {shown!r}, the engine has {ch['name']!r}")
+        if wrong is None and (bar := desk.prop("now-bar", "shown")) is not None:  # on every page, only while something is heard: a fade too (#419)
+            heard = [a for a, l in ls.items() if l.get("foreground")]
+            if bar != bool(heard) and not (bar and (desk.text("now-bar-state") or "FADES OUT") == "FADES OUT"):
+                wrong = ("bar", f"the bar is {'' if bar else 'not '}shown, and {', '.join(heard) or 'nothing'} is heard")
         if wrong is None:
             return
         time.sleep(.2)

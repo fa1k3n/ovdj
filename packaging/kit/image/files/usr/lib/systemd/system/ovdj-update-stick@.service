@@ -1,0 +1,11 @@
+[Unit]
+Description=An update for the OV DJ kit on the USB stick %I
+# the engine is asked whether it plays
+After=multi-user.target
+
+[Service]
+Type=exec
+ExecStart=/usr/libexec/ovdj/ovdj-update stick /dev/%I
+PrivateMounts=yes
+Nice=10
+IOSchedulingClass=idle

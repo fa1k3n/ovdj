@@ -1254,7 +1254,7 @@ Needs: B1. An XL shows all keys. A smaller deck shows fewer.
 4. Press it again. → It fades out.
 5. Play **Break music**, then a goal. → Break music says that it is covered.
 6. Press a sound effect: they come after the music. → It sounds on top of the music, and the key looks and stops as the others.
-7. Press **Pause**, **Stop music** and **Stop now**. → The same as in **In-game**. **Stop now** is not gray when nothing plays.
+7. Press **Pause**, **Stop music** and **Stop now**. → The same as in the bar at the bottom of the desk. **Stop now** is not gray when nothing plays.
 8. In **In-game**, press **Edit**, remove a shortcut and press **Done**. In **Set list**, change a lane's colour. → The deck follows within a second.
    Press **+ Add** at the lane in **Set list**. → Its key is back.
 9. Make a shortcut that plays **Break music** and runs an automation (A43). → Its key has a "+" after the name. Press it. → Both happen.
@@ -1372,7 +1372,7 @@ can, do steps 1 to 5 on Windows too.
 6. Set **Listen first (PFL)** for deck B and press it. → You hear the goal song in the headphones and not in the arena. The light is on.
 7. Set **Hand over** for deck A, and choose **Home goal** for Break music under **Goes over to** in its lane's dialog. Play the break music and
    press it. → It goes over to the goal song. Choose **Nothing** again.
-8. Set **Stop music**, **Stop now** and **Announce**. Press them while music plays. → The same as in **In-game**.
+8. Set **Stop music**, **Stop now** and **Announce**. Press them while music plays. → The same as on the desk, in the bar at the bottom and in **In-game**.
 9. Press **+ Penalty** under **Add a shortcut**, and a button. Press that button. → Penalty plays.
 10. Set **Choose a song in Media** with the knob for songs, and **Add the song chosen in Media** for deck A. Go to **In-game** and turn the
     knob. → **Media** opens, and no song is added. Turn on. → The songs are chosen one after the other, in the right direction. Press the load
@@ -1606,7 +1606,7 @@ all songs off **Penalty**.
 1. Look at **Hand over** on the screen. → It is gray. On a phone it is above **Stop music**.
 2. Press **Home goal**. → The song and the crowd start together. A bar at the top says that Penalty did not start, until you press it. The shortcut has a small
    arrow, and Break music says **NEXT**.
-3. Read **Hand over**. → "To Break music", and how, the same as on the desk. Press it. → The song goes over, and the desk shows it
+3. Read **Hand over**. → "To Break music", and how. The desk has no such button any more (A59). Press it. → The song goes over, and the desk shows it
    too.
 4. On the desk, choose **Nothing** under **Goes over to**. Press **Home goal** on the screen. → Hand over is gray: "No hand-over
    set".
@@ -2018,6 +2018,46 @@ Needs: G2, step 6. Do this before G5. It has never been tried on a Pi.
    during the 8 beats and after.
 4. Run `top` on the Pi while you do it again. → Write down the highest CPU of `ovdj-engine`.
 
+### G8. Does the Pi keep up? **[HW]**
+
+Covers: RP-199
+Needs: G1. Nothing else plays on the Pi. Do this before G5. It takes about 5 minutes, and you hear songs all the time.
+
+1. Run `sudo ovdj-kit load` on the Pi, with the USB sound card. → It names each part, and you hear clean music with no cracks and no gaps, also in
+   the last part, where it measures 40 songs beside the music.
+2. At the end is a table, and under it "It keeps up." or what is wrong. Copy all of it into issue #146.
+3. Do the same with HDMI: `sudo ovdj-kit sound NAME`, then `sudo ovdj-kit load --seconds 10`. → The music is clean there too.
+4. The same with the Pi's own headphone jack, if `sudo ovdj-kit sound` lists it. → Write down whether it is listed, and how it sounds. Fedora does not
+   promise that it works.
+5. Choose the USB sound card again. → Your shortcuts and songs are as before.
+
+### G9. The kit from its card image **[HW] [2 PC]**
+
+Covers: RP-193, RP-194, RP-195
+Needs: a Raspberry Pi 4, a spare SD card, a USB sound card, and the card image (packaging/kit/GUIDE.md, "From the ready card image").
+It has only been tried in a virtual PC: never on a Pi.
+
+1. Write the image to the card. Put the card in again, and write a name, a password and an `admin` password in **ovdj-kit.txt**.
+2. Start the Pi with it. → Within some minutes the phone finds the network with your name. Write down how many.
+3. Join it, open <http://ovdj.local> and press **Home goal**. → A sample song in the loudspeaker.
+4. Run `ssh admin@ovdj.local`, and there `df -h /var`. → It is as large as the card.
+5. Pull the power and plug it in again. → It plays again. Write down how long it took.
+6. Put the card in the computer. → **ovdj-label.txt** has the name and the password, and the `admin` password is gone from ovdj-kit.txt.
+
+### G10. Update the kit from a USB stick **[HW] [2 PC]**
+
+Covers: RP-195, RP-196, RP-197, RP-198
+Needs: G9, and a signed update newer than what the kit runs. There is none until the release key is chosen (#490). It has only been tried in a virtual PC.
+
+1. Copy the update, a file that ends with `.ovdj-update`, to a USB stick.
+2. Play a song on the kit, and put the stick in. → Nothing is heard of it, and the song goes on.
+3. Stop the song. → Within some minutes the kit starts again by itself, and the screens come back. Shortcuts, songs and the Wi-Fi are as before.
+4. Leave the stick in, and pull the power and plug it in. → It starts as usual, and does not update again.
+5. Do steps 1 to 3 with a newer update still, and pull the power about a minute after the song is stopped. → It starts, with the old version or the new one.
+6. With an update newer than that: on the phone, press the score and **Start the clock**. Put the stick in, and play nothing for 10 minutes. →
+   The kit does not start again: a game is on.
+7. Press **Stop the clock**. → It still waits, as in an intermission. About half an hour later it starts again by itself, with the new version.
+
 ---
 
 ## Part H. OV DJ Desktop and OV DJ Engine on Windows
@@ -2300,6 +2340,9 @@ Write **OK**, **Fail** or **Skipped**, and a few words.
 | G5 | Take the kit away | Pi [HW] | |
 | G6 | The list of what was played, on the kit | Pi, laptop [HW] [2 PC] | |
 | G7 | A hand-over on the beat, on the Pi | Pi, laptop [HW] [2 PC] | |
+| G8 | Does the Pi keep up? | Pi [HW] | |
+| G9 | The kit from its card image | Pi, laptop, phone [HW] [2 PC] | |
+| G10 | Update the kit from a USB stick | Pi, laptop [HW] [2 PC] | |
 | H1 | Install | box, Windows PC [HW] [2 PC] | |
 | H2 | Use it with the box | box, Windows PC [HW] [2 PC] | |
 | H3 | The Stream Deck on Windows | box, Windows PC, deck [HW] [2 PC] | |

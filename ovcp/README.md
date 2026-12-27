@@ -34,10 +34,11 @@ still works, with a line in the log. The server gives its files their new names 
   a fake in the tests.
 - `src/state.rs`: what is kept on disk, the state (DATA/ovcp-state.json) and the sessions (DATA/sessions), through the
   save rules of the `ovdj-store` crate (`store/`). The hub reaches the disk through a
-  `Store`: `DiskStore` in the server, `MemStore` in the tests.
+  `Store`: `DiskStore` in the server (`src/disk.rs`, with the play log's file and the venue's scripts), `MemStore` in the tests.
 - `src/playlog.rs`: the play log (#232), its hash chain, the export and the check. The hub gives it every change of the lanes.
   In every made-up game it is compared with the lanes after each step.
 - `src/mcp.rs` (feature `mcp`): [MCP](#mcp-planning-with-a-language-model-318), for a language model that helps with planning.
+- `src/handle.rs` (feature `server`): the way to the hub for every edge: its lock, the clock, and who gets which line.
 - `src/server.rs` (feature `server`): TCP (5270) and WebSocket (5271, `/ovcp`) on one hub; the WebSocket's Origin check.
 - `src/pair.rs`: pairing screens from other computers: the PIN, the tokens (see "Pairing" below).
 - `src/media.rs` (feature `media`, on with `server`): the media folder scanner, its cache and the watcher.

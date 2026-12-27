@@ -60,6 +60,8 @@
   "refused.no_format": "det finns inget matchformat som heter {name}",
   "refused.no_hand_over": "{lane} är inte inställt på att lämna över till ett annat spår",
   "refused.no_kit": "den här servern är ingen bärbar låda, så dess nätverk ändras inte här",
+  "refused.no_kit_update": "den här servern är ingen bärbar låda, så den uppdateras inte härifrån",
+  "refused.no_update": "det finns ingen uppdatering som är klar att installera",
   "refused.no_lane": "det finns inget spår {lane}",
   "refused.no_mark": "den låten kan inte paras ihop med en Spotify-låt",
   "refused.no_output": "kanalen har ingen sådan utgång",

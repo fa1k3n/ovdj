@@ -21,10 +21,15 @@ use crate::line::{
 };
 use crate::ovr;
 use crate::pair::{Access, Pairing};
-use crate::playlog::{Clock, LogFile, PlayLog, PlayLogOp, Stamp};
-use crate::state::{self, MemStore, SavedMatch, SessionFile, Store};
+use crate::playlog::{self, Clock, PlayLog, PlayLogOp, Stamp};
+use crate::state::{self, MemStore, SavedMatch};
 use crate::venues::{self, Venues};
 use crate::why;
+
+// What an edge that keeps things has to know of the rules' own: the disk is behind these (disk.rs, #462).
+pub use crate::automation::MAX_TEXT;
+pub use crate::playlog::{LogFile, LogStore};
+pub use crate::state::{SessionFile, State, Store, slug};
 
 pub type Id = u64;
 
@@ -42,6 +47,16 @@ pub struct Out {
     pub jobs: Vec<Job>,
     /// What went wrong, for [`crate::server::Shared::set_notices`] (#404).
     pub notices: Vec<Message>,
+}
+
+/// What the OVR edge is to read ([`Hub::follows`]).
+#[derive(Clone, Debug, Default, PartialEq)]
+pub struct Follows {
+    /// None: nothing.
+    pub game: Option<String>,
+    /// Goes up with each change of game, also when it is the same one again.
+    pub switches: u64,
+    pub lineup: bool,
 }
 
 /// A command that waits for Spotify: the reply goes to `client` once the Spotify edge is done.
@@ -75,6 +90,8 @@ pub enum JobOp {
     Thumbnail(String),
     /// A kit's network (#147), for [`crate::server::Shared::set_network`].
     Network(NetworkOp),
+    /// Install a kit's update (#490), by the same way.
+    Update,
     /// What reads the play log (#232): off the hub, as a log of years takes a while to check.
     PlayLog(PlayLogOp, LogFile),
 }
@@ -97,6 +114,11 @@ pub enum Done {
     /// The reply's code: 403 (not a Spotify link, or not the login's address), 404 (nothing found), 503 (Spotify
     /// cannot be reached, or is not logged in, or no Spotify app is set up).
     Refused(u16),
+}
+
+/// Reads the play log for a [`JobOp::PlayLog`]; takes a while for a log of years, so off the hub.
+pub fn read_log(op: &PlayLogOp, log: &LogFile) -> Done {
+    playlog::read(op, log).map_or_else(Done::Refused, Done::Json)
 }
 
 /// Spotify's status as OVCP sends it (#39: a streaming service's, with `"service":"spotify"`): every field there,
@@ -212,6 +234,8 @@ pub struct Hub {
     going: Option<((u64, u64), u64)>,
     /// The hub's time in this step.
     at: u64,
+    /// Open to the start, the session files and the tests. The edges use the methods: what is changed past the hub, no screen is
+    /// told and nobody saves (#463).
     pub core: Core,
     pub game: Game,
     clients: BTreeMap<Id, Client>,
@@ -226,6 +250,11 @@ pub struct Hub {
     spotify: Value,
     /// The network of a portable kit (#147), without its password; null on every other server.
     network: Value,
+    /// A kit's update (#490), as `ovdj-update` tells it: null when this is no kit.
+    update: Value,
+    /// The game's period and clock at the last tick, and when they last moved: a game is on (`quiet`).
+    game_clock: Option<(u32, Option<String>)>,
+    game_moved: Option<u64>,
     /// The streaming tracks whose cover was looked up since the start (#82): each is asked once.
     art_asked: std::collections::HashSet<String>,
     store: Box<dyn Store>,
@@ -297,6 +326,9 @@ impl Hub {
             last_time: 0,
             spotify: spotify_json(&spotify::Status::off("This server plays no Spotify")),
             network: Value::Null,
+            update: Value::Null,
+            game_clock: None,
+            game_moved: None,
             art_asked: Default::default(),
             store: Box::new(MemStore::default()),
             saved: String::new(),
@@ -627,6 +659,7 @@ impl Hub {
         state.insert("streaming".into(), self.streaming_json());
         state.insert("setup".into(), self.setup_json());
         state.insert("network".into(), self.network.clone());
+        state.insert("update".into(), self.update.clone());
         // left out when there is none
         if !self.automation.is_empty() {
             state.insert("automation".into(), self.automation.json());
@@ -892,6 +925,17 @@ impl Hub {
                         unreachable!("answered above")
                     }
                 }));
+                Vec::new()
+            }
+            Command::Update(_) if self.update.is_null() => vec![format!("501 {name} FAILED")],
+            Command::Update(false) => {
+                let mut v = self.update.clone();
+                v["quiet"] = self.quiet(now).into();
+                vec![format!("201 {name} OK"), v.to_string()]
+            }
+            Command::Update(true) if self.update["state"] != "ready" => vec![format!("403 {name} ERROR")],
+            Command::Update(true) => {
+                out.jobs.push(job(JobOp::Update));
                 Vec::new()
             }
             // Only a kit's network is the server's to change.
@@ -1413,6 +1457,39 @@ impl Hub {
         self.game.roster(game, roster);
     }
 
+    /// The game to follow on OVR now, for the edge that reads it.
+    pub fn follows(&self) -> Follows {
+        let g = &self.game;
+        Follows { game: g.game.clone().filter(|_| g.polling()), switches: g.switches, lineup: g.lineup_wanted() }
+    }
+
+    /// The day's list of games is asked for, `today` being the day here: the district whose list is to be read; None when it was
+    /// read a moment ago.
+    pub fn games_wanted(&mut self, date: &str, today: &str, now: u64) -> Option<u32> {
+        self.game.today = Some(today.to_string());
+        (!self.game.games_fresh(date, now)).then_some(self.game.district)
+    }
+
+    /// The day's list was read ([`Game::listed`]). No screen is told: the one that asked gets it as its answer.
+    pub fn games(&mut self, date: &str, games: &[ovr::Listed], today: &str, time: &str, now: u64) {
+        self.game.listed(date, games, today, time, now);
+    }
+
+    /// The lanes in use now ([`Core::playing`]).
+    pub fn lanes_in_use(&self) -> Vec<Addr> {
+        self.core.playing()
+    }
+
+    /// The PIN for a new screen, and how long it is good for ([`Pairing::pin`]).
+    pub fn pin(&mut self, now: u64) -> (Option<String>, u64) {
+        self.pairing.pin(now)
+    }
+
+    /// The paired screen with this token: its name, and whether it may only look.
+    pub fn paired(&self, token: &str) -> Option<(&str, bool)> {
+        self.pairing.screen(token).map(|s| (s.name.as_str(), s.readonly))
+    }
+
     fn events(&mut self, events: Vec<Event>) -> Out {
         let mut out = Out::default();
         self.send(Fx { events, ..Fx::default() }, &mut out);
@@ -1592,17 +1669,13 @@ impl Hub {
         }
         let t = &self.game.time;
         let g = self.game.json();
-        // `2026-12-25T18:12:30.500+01:00`, the computer's own time
-        let clock = (self.clock)(self.at).text;
-        let part = |i: usize| clock.get(i..i + 2).and_then(|p| p.parse::<f64>().ok()).unwrap_or(0.0);
-        let wall = part(11) * 3600.0 + part(14) * 60.0 + clock.get(17..23).and_then(|p| p.parse::<f64>().ok()).unwrap_or(0.0);
-        let start = self.game.starts().and_then(|s| s.split_once(' ')).filter(|(day, _)| clock.starts_with(day)).map(|(_, time)| time);
-        let gone = t.clock.as_deref().map_or(0, crate::game::secs);
+        let (wall, start) = self.today();
+        let gone = t.clock.as_deref().map_or(0, crate::words::secs);
         let penalties: Vec<Value> = t
             .running_penalties()
             .map(|p| {
                 let number = p.number.as_ref().and_then(|n| n.parse::<u32>().ok());
-                json!({"side": p.side, "number": number, "minutes": p.minutes, "ends": crate::game::secs(&p.end), "left": crate::game::secs(&p.end).saturating_sub(gone)})
+                json!({"side": p.side, "number": number, "minutes": p.minutes, "ends": crate::words::secs(&p.end), "left": crate::words::secs(&p.end).saturating_sub(gone)})
             })
             .collect();
         json!({
@@ -1931,6 +2004,38 @@ impl Hub {
         out
     }
 
+    /// What a kit says of its update (#490); every screen hears what is new.
+    pub fn update(&mut self, update: Value, now: u64) -> Out {
+        let mut out = self.tick(now);
+        if update != self.update {
+            self.update = update.clone();
+            let Value::Object(body) = update else { return out };
+            self.send(Fx { events: vec![Event { name: "UPDATE", topic: Topic::State, body }], ..Fx::default() }, &mut out);
+        }
+        out
+    }
+
+    /// The time of day, s, and when the game followed begins if that is today, as `19:00`.
+    fn today(&self) -> (f64, Option<&str>) {
+        // `2026-12-25T18:12:30.500+01:00`, the computer's own time
+        let clock = (self.clock)(self.at).text;
+        let part = |i: usize| clock.get(i..i + 2).and_then(|p| p.parse::<f64>().ok()).unwrap_or(0.0);
+        let wall = part(11) * 3600.0 + part(14) * 60.0 + clock.get(17..23).and_then(|p| p.parse::<f64>().ok()).unwrap_or(0.0);
+        (wall, self.game.starts().and_then(|s| s.split_once(' ')).filter(|(day, _)| clock.starts_with(day)).map(|(_, time)| time))
+    }
+
+    /// Whether the box may be taken down for an update (#490): nothing plays, no game is on, and none is about to start.
+    fn quiet(&self, now: u64) -> bool {
+        // An intermission is part of the game; one that was left at the 2nd period yesterday is not.
+        const BREAK: u64 = 30 * 60_000;
+        const SOON: f64 = 30.0 * 60.0;
+        let t = &self.game.time;
+        let on = !t.final_ && (t.running == Some(true) || self.game.under_way() || self.game_moved.is_some_and(|at| now < at + BREAK));
+        let (wall, start) = self.today();
+        let soon = start.and_then(|s| s.split_once(':')).and_then(|(h, m)| Some(h.parse::<f64>().ok()? * 3600.0 + m.parse::<f64>().ok()? * 60.0));
+        !self.playing() && !on && !soon.is_some_and(|at| (at - SOON..at + SOON).contains(&wall))
+    }
+
     /// Spotify could not play a track after it started: the lanes playing it end `FAILED`.
     pub fn spotify_failed(&mut self, clip: &str, now: u64) -> Out {
         let mut out = self.tick(now);
@@ -2030,7 +2135,7 @@ impl Hub {
                 vec![format!("201 {name} OK"), Value::Array(list).to_string()]
             }
             (JobOp::Network(_) | JobOp::PlayLog(..), Done::Json(v)) => vec![format!("201 {name} OK"), v.to_string()],
-            (JobOp::Code(_) | JobOp::Logout | JobOp::Network(_), Done::Ok) => vec![format!("202 {name} OK")],
+            (JobOp::Code(_) | JobOp::Logout | JobOp::Network(_) | JobOp::Update, Done::Ok) => vec![format!("202 {name} OK")],
             _ => refused(500),
         };
         let waited = self.waiting.iter().position(|w| w.asked == job.client && Some(&w.req) == job.req.as_ref());
@@ -2101,7 +2206,7 @@ impl Hub {
     }
 
     /// What a channel sounds like now, to the screens that draw it. Not the headphones: the screens draw what the arena hears.
-    pub fn spectrum(&mut self, channel: u32, h: crate::sound::Hearing) -> Out {
+    pub fn spectrum(&mut self, channel: u32, h: crate::words::Hearing) -> Out {
         let mut out = Out::default();
         if channel == line::PFL {
             return out;
@@ -2277,6 +2382,13 @@ impl Hub {
             crate::game::Ran::No => {}
             crate::game::Ran::On => self.see_game(false),
             crate::game::Ran::Over(e) => self.send(Fx { events: vec![e], ..Fx::default() }, &mut out),
+        }
+        let t = &self.game.time;
+        if self.game_clock.as_ref().is_none_or(|(p, c)| (*p, c) != (t.period, &t.clock)) {
+            // what there was at the start is not a move
+            if self.game_clock.replace((t.period, t.clock.clone())).is_some() {
+                self.game_moved = Some(now);
+            }
         }
         while let Some(w) = self.store.take_warning() {
             self.warn_into(msg!("save.failed", why = w), &mut out);
@@ -2474,6 +2586,7 @@ mod tests {
             ("LOCK 1", "501 LOCK FAILED this server cannot do that"),
             ("VENUE USE nix", "404 VENUE ERROR there is no list from a venue called nix"),
             ("NETWORK", "501 NETWORK FAILED this server is not a portable kit, so its network is not changed here"),
+            ("UPDATE", "501 UPDATE FAILED this server is not a portable kit, so it is not updated from here"),
             ("HELLO 9 x", "403 HELLO ERROR this server speaks version 0.1 of the protocol"),
         ];
         let mut wrong = Vec::new();
@@ -2556,7 +2669,7 @@ mod tests {
     fn the_spectrum_goes_to_who_asks_for_it() {
         let (mut h, id) = hub();
         h.line(id, "SUBSCRIBE", 0);
-        let heard = |lufs, peak| crate::sound::Hearing { bands: vec![0, 99], lufs, peak };
+        let heard = |lufs, peak| crate::words::Hearing { bands: vec![0, 99], lufs, peak };
         assert!(h.spectrum(1, heard(None, None)).lines.is_empty(), "not to a screen that did not ask by name");
         h.line(id, "SUBSCRIBE SPECTRUM", 0);
         let out = h.spectrum(1, heard(Some(-13.84), Some(-9.06)));
@@ -3341,6 +3454,57 @@ mod tests {
         assert_eq!(says(10), "10:05 35910.5");
         // tomorrow it is not today's game
         assert_eq!(says(2_000), "nil 35910.5");
+    }
+
+    /// Requirements: RP-197.
+    #[test]
+    fn a_box_is_not_updated_while_it_plays_or_a_game_is_on() {
+        let (mut h, id) = automated(&[]);
+        const MIN: u64 = 60_000;
+        let said = |o: Out| o.lines.iter().map(|l| l.1.clone()).collect::<Vec<_>>();
+        assert!(said(h.line(id, "UPDATE", 0))[0].starts_with("501 UPDATE FAILED"));
+        h.line(id, "SUBSCRIBE", 0);
+        let news = said(h.update(json!({"state": "none", "running": "1.0"}), 0)).join(" ");
+        assert!(news.contains("UPDATE") && news.contains("1.0"), "{news}");
+        assert!(said(h.line(id, "UPDATE INSTALL", 0))[0].starts_with("403 UPDATE ERROR"));
+        let quiet = |h: &mut Hub, now| {
+            let l = h.line(id, "UPDATE", now).lines;
+            serde_json::from_str::<Value>(&l.last().unwrap().1).unwrap()["quiet"] == true
+        };
+        assert!(quiet(&mut h, 0));
+        // a song
+        h.line(id, "LOADBG 1-60 goals/a", 10);
+        h.line(id, "PLAY 1-60", 20);
+        assert!(!quiet(&mut h, 30));
+        h.line(id, "STOP 1-60", 40);
+        assert!(quiet(&mut h, MIN));
+        // a game by hand: also in the intermission, and not when it was left there long ago
+        h.line(id, "MATCH SET PERIOD 1", MIN);
+        h.line(id, "MATCH SET CLOCK 12:00", MIN);
+        assert!(!quiet(&mut h, 2 * MIN));
+        assert!(!quiet(&mut h, 20 * MIN));
+        assert!(quiet(&mut h, 40 * MIN));
+    }
+
+    /// Requirements: RP-197.
+    #[test]
+    fn a_box_is_not_updated_when_the_game_of_today_soon_starts() {
+        let (h, id) = automated(&[]);
+        // the game starts at 10:05
+        let mut h = h.with_clock(Box::new(|now| Stamp {
+            ms: now,
+            text: format!("2026-12-20T{}:00.000+01:00", ["09:30", "09:40", "10:20", "10:40"][now as usize]),
+        }));
+        (h.game.gametime, h.game.matchdata) = crate::game::OVR;
+        h.line(id, "MATCH GAME 1", 0);
+        let mut page = crate::ovr::parse_events(include_str!("../tests/ovr/events-live-1.html")).unwrap();
+        (page.period, page.clock) = (None, None);
+        page.events.clear();
+        h.ovr_page("1", page);
+        h.update(json!({"state": "none"}), 0);
+        let quiet: Vec<bool> =
+            (0..4).map(|now| serde_json::from_str::<Value>(&h.line(id, "UPDATE", now).lines.last().unwrap().1).unwrap()["quiet"] == true).collect();
+        assert_eq!(quiet, [true, false, false, true]);
     }
 
     /// Requirements: RP-201, RP-202 (#419).

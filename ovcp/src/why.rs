@@ -6,8 +6,8 @@
 use ovdj_names::{Message, msg};
 
 use crate::core::{Core, streams};
-use crate::gametype::MAX_MIX;
 use crate::line::{Addr, Command, GAIN_MAX, GAIN_MIN, LaneOp, MatchOp, OutputOp, PFL, SessionOp, StreamingOp, VenueOp, name_ok};
+use crate::words::MAX_MIX;
 
 /// The lanes a command names.
 fn lanes(cmd: &Command) -> Vec<Addr> {
@@ -193,6 +193,7 @@ pub fn refused(core: &Core, cmd: &Command, code: u16) -> Option<Message> {
             Command::Output { .. } => Some(msg!("refused.no_output")),
             Command::Streaming(StreamingOp::Link(_)) => Some(msg!("refused.link")),
             Command::Streaming(StreamingOp::Match(..)) => Some(msg!("refused.no_mark")),
+            Command::Update(_) => Some(msg!("refused.no_update")),
             Command::Pair(Some(p)) => Some(if name_ok(&p.name).is_none() { msg!("refused.name") } else { msg!("refused.pin") }),
             Command::Hello { .. } => Some(msg!("refused.version", version = crate::PROTOCOL)),
             _ => None,
@@ -200,6 +201,7 @@ pub fn refused(core: &Core, cmd: &Command, code: u16) -> Option<Message> {
         501 => match cmd {
             Command::NotBuilt => Some(msg!("refused.not_built")),
             Command::Network(_) => Some(msg!("refused.no_kit")),
+            Command::Update(_) => Some(msg!("refused.no_kit_update")),
             _ => None,
         },
         503 => match cmd {
@@ -238,11 +240,11 @@ pub fn misread(command: &str, words: &[String]) -> Option<Message> {
     }
     match command {
         "LANE" => {
-            if let Some(c) = after("COLOR").filter(|c| !c.eq_ignore_ascii_case("NONE") && crate::gametype::color(c).is_none()) {
+            if let Some(c) = after("COLOR").filter(|c| !c.eq_ignore_ascii_case("NONE") && crate::words::color(c).is_none()) {
                 return Some(msg!("refused.color", value = short(c)));
             }
             // not said back: it may be markup
-            after("ICON").filter(|c| !c.eq_ignore_ascii_case("NONE") && crate::gametype::icon(c).is_none())?;
+            after("ICON").filter(|c| !c.eq_ignore_ascii_case("NONE") && crate::words::icon(c).is_none())?;
             Some(msg!("refused.icon"))
         }
         "PLAY" if upper(1) == "THEN" && words.get(2) == words.first() => Some(msg!("refused.itself")),

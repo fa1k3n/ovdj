@@ -4,10 +4,11 @@
     bench/hardening/attacks.py                every one of them
     bench/hardening/attacks.py deaf broken    those whose name has one of the words
 """
-import contextlib, http.client, http.server, json, os, random, resource, signal, socket, subprocess, sys, threading, time, traceback
+import contextlib, http.client, http.server, json, os, pathlib, random, resource, shutil, signal, socket, subprocess, sys, tarfile, threading, time, traceback
 
-from engine import RUNS, Broken, Client, Closed, Engine, quote
-from fuzz import KNOWN, START, changes, plays, wait_for_builds
+from engine import RUNS, Broken, Client, Closed, Engine, Silence, quote
+import fuzz
+from fuzz import KNOWN, START, at_once, changes, files, plays, wait_for_builds
 from screen import differ, kept, lanes
 
 ATTACKS = []
@@ -473,6 +474,574 @@ def web_port():
             quick(c, f"frame {op}")
         if not e.alive():
             raise Broken("crash", e.tail())
+
+
+def apart(name):
+    """Runs an attack in a network of its own, where 10.9.9.1 is another computer to the engine. Nothing of it is on the real network."""
+    if os.environ.get("OVDJ_APART"):
+        return True
+    r = subprocess.run(["unshare", "-Urn", "sh", "-c", 'ip link set lo up && ip link add d0 type dummy && ip addr add 10.9.9.1/24 dev d0 && ip link set d0 up && exec "$@"', "sh",
+                        sys.executable, __file__, name], env={**os.environ, "OVDJ_APART": "1"}, capture_output=True, text=True)
+    if r.returncode:
+        raise Broken("apart", (r.stdout + r.stderr)[-3400:])
+    print("\n".join(l for l in r.stdout.splitlines() if l.startswith("    ")), flush=True)
+    return False
+
+
+OUT = "10.9.9.1"
+
+
+@attack
+def outsider():
+    """A computer on the arena's network: not paired, read only, or paired and no admin. It gets and changes no more than it may."""
+    if not apart("outsider"):
+        return
+    e = Engine("a-outsider", '[pfl]\noutputs = [{ network = "desks" }]\n', args=["--web", str(RUNS / "a-outsider/media"), "--sound"], listen="0.0.0.0")
+    (e.dir / "media/index.html").write_text("<p>here")
+    with e:
+        c, d, bad = ready(e), random.Random(5), []
+        c.ask("AUTOMATION ADD one-minute ON PARAMS {}"), c.ask("SESSION SAVE mine"), c.ask("MATCH SET PERIOD 1 CLOCK 5:00"), c.ask("POINTS goals/a IN 100 OUT 1500")
+        # a song that came with a venue's plan is to be checked (#179)
+        c.ask('VENUE IMPORT {"format":"ovdj-songs","version":1,"venue":"V","made":1,"songs":[{"clip":"goals/b","title":"B","length":4000,"mark":"m"}]}')
+
+        def is_():
+            i = c.ask("INFO").json()
+            for k in ("seq", "rev", "time", "now"):
+                i.pop(k, None)
+            more = [c.ask(l).body for l in ("AUTOMATION LIST", "SESSION LIST", "VENUE LIST", "SESSION INFO", "TRANSITION", "MATCH INFO")]
+            paired = [{k: v for k, v in json.loads(p).items() if k not in ("last_seen", "connected")} for p in c.ask("PAIRED").body]
+            return {**i, "more": more, "paired": paired, "files": sorted(str(f) for f in (e.dir / "data/sessions").rglob("*"))}
+
+        def lines():
+            hand = ["PLAY 1-20", "STOP", "CLEAR 1-20", "POINTS goals/a CHECKED", "POINTS goals/a IN 5", "MIXER 1 VOLUME 0.1", "MIXER MASTER VOLUME 0", "MIXER 1 MUTE ON", "MIXER 1 TEST", "MIXER 1 OUTPUT 1 TEST",
+                    "MIXER 1-20 PFL ON", "MIXER PFL BLEND 1", "TRANSITION ARM BEAT", "SESSION SAVE", "SESSION NEW", "SESSION RESTART", "SESSION DELETE mine", "SESSION PRIVATE ON", "PLAYLOG", "ADMIN x ON", "PAIR", "PAIRED",
+                    "UNPAIR other", "LANE SHUFFLE 1-20", "SHUFFLE 1-20", "MATCH READ x", "MATCH GAMETIME OVR", "MATCH OVR ON", "MATCH FORMAT", "MATCH FORMAT USE Handball", "MATCH GAMES", "AUTOMATION RUN 1", "AUTOMATION SET 1 OFF",
+                    "AUTOMATION LOG", "AUTOMATION SCRIPT alert", "STREAMING SPOTIFY LOGIN", "STREAMING SPOTIFY LOGOUT", "STREAMING LINK https://open.spotify.com/track/1uLU6hMCjMI75M1A2tKUQC", "NETWORK", "NETWORK SCAN",
+                    'NETWORK JOIN "x" "y"', "PLAY PFL goals/a", "CLEAR PFL", "GAMETYPE LOAD {}", "VENUE USE V", "VENUE REMOVE V", "LEVELS goals/a NONE", "GAIN goals/a 3", "play 1-20", " PLAY 1-20", "UPDATE", "RESTART"]
+            return hand + [at_once(d.choice([plays, changes, files, fuzz.evening])(d)) for _ in range(3000)]
+
+        def tries(who, s, may):
+            was, took = is_(), {}
+            for l in lines():
+                l = l.replace("\n", " ").replace("\r", " ")
+                if l.split(" ")[0].upper() in ("HELLO", "PAIR", "BYE", "BEGIN") and l != "PAIR" or len(l) > 9000:
+                    continue
+                r = s.ask(l)
+                if r.head[:1] == "2" and l.split(" ")[0].upper() not in ("PING", "VERSION", "MESSAGES"):
+                    word = " ".join(l.split(" ")[:2] if l.split(" ")[0] in ("SESSION", "AUTOMATION", "MATCH", "STREAMING", "PLAYLOG") else l.split(" ")[:1])
+                    if not may:
+                        bad.append(f"{who} got {r.head} for {l[:200]}")
+                    took[word] = took.get(word, 0) + 1
+                    if x := differ(was, now := is_()):
+                        bad.append(f"{who} changed something with {l[:200]}: {x[:300]}")
+                        was = now
+            print(f"    {who}: answered {took}", flush=True)
+
+        pin = lambda: c.ask("PAIR").json()["pin"]
+        s = Client(e, "board", host=OUT)
+        tries("one that is not paired", s, False)
+        got = []
+        s.on_event = lambda *x: got.append(x)
+        s.raw(b"SUBSCRIBE\r\nREQ a SUBSCRIBE STATE\r\n"), c.ask("MATCH SET HOME 3"), s.read(.5)
+        if got:
+            bad.append(f"one that is not paired is told {got[0]}")
+        for l in ("PLAY 1-20\r\n", "PING\r\nPLAY 1-20\r\n", "REQ 1 REQ 2 PLAY 1-20\r\n"):
+            s.raw(l.encode())
+        s.read(.3)
+        if lanes(c.ask("INFO").json())["1-20"].get("foreground"):
+            bad.append("one that is not paired played a song")
+        r = Client(e, host=OUT)
+        ro = r.ask(f"PAIR {pin()} board READONLY").json()["token"]
+        tries("a read-only one", r, True)
+        p = Client(e, host=OUT)
+        full = p.ask(f"PAIR {pin()} tablet").json()["token"]
+        for l in ("PLAYLOG", "PLAYLOG GAMES", "PLAYLOG EXPORT AS CSV", "playlog verify", "SESSION PRIVATE ON", "SESSION PRIVATE OFF", "ADMIN tablet ON", "ADMIN board ON"):
+            if p.ask(l).ok:
+                bad.append(f"a paired one that is no admin may {l}")
+
+        # another's token, a token's part, a name with a token's screen
+        for l in (f"HELLO 0.1 board TOKEN {full}", f"HELLO 0.1 tablet TOKEN {full[:-1]}", f"HELLO 0.1 tablet TOKEN {full.upper() if full != full.upper() else full.lower()}", "HELLO 0.1 tablet TOKEN \"\"", "HELLO 0.1 tablet"):
+            x = Client(e, host=OUT)
+            x.ask(l)
+            if x.ask("INFO").ok:
+                bad.append(f"let in with {l.replace(full, '<token>').replace(full[:-1], '<part>')}")
+        if not p.ask("INFO").ok:
+            bad.append("the paired one was put out by one that said its name")
+
+        # what the web port gives
+        for path in ("/../data/ovcp-screens.json", "/%2e%2e/data/ovcp-screens.json", "/..%2fdata/ovcp-screens.json", "/%2e%2e%2fdata%2fovcp-screens.json", "//etc/passwd", "/%5c..%5cdata%5covcp-screens.json", "/./../default.toml", "/goals/../../default.toml"):
+            q = socket.create_connection((OUT, e.ws), 5)
+            q.sendall(f"GET {path} HTTP/1.1\r\nHost: {OUT}:{e.ws}\r\nConnection: close\r\n\r\n".encode())
+            text = b""
+            while got := q.recv(1 << 16):
+                text += got
+            if b"token" in text or b"root:" in text or b"[[channel]]" in text:
+                bad.append(f"the web port gives {path}: {text[:200]}")
+        for path in ("/ovcp", "/rcp", "/sound"):
+            for origin, host in (("http://evil.example", f"{OUT}:{e.ws}"), (f"http://evil.example:{e.ws}", f"evil.example:{e.ws}"), ("null", f"{OUT}:{e.ws}"), (f"http://{OUT}.evil.example", f"{OUT}:{e.ws}"), (f"http://localhost.evil.example:{e.ws}", f"localhost.evil.example:{e.ws}")):
+                q = socket.create_connection(("127.0.0.1", e.ws), 5)  # as a page in this computer's own browser would
+                q.sendall(f"GET {path} HTTP/1.1\r\nHost: {host}\r\nOrigin: {origin}\r\nUpgrade: websocket\r\nConnection: Upgrade\r\nSec-WebSocket-Key: dGhlIHNhbXBsZSBub25jZQ==\r\nSec-WebSocket-Version: 13\r\n\r\n".encode())
+                if b" 101 " in q.recv(4096).split(b"\r\n")[0]:
+                    bad.append(f"{path} is open to the web page {origin} as {host}")
+
+        # sound
+        def sound(first):
+            w = Client(e, web=True, host=OUT, path="/sound")
+            w.frame(json.dumps(first).encode())
+            try:
+                w.read(2), w.read(.3)
+            except Closed:
+                pass
+            return w
+        for first in ({}, {"token": ""}, {"token": ro}, {"token": full[:-1]}, {"token": None, "voice": True, "name": "tablet"}, {"token": ro, "voice": True}, [], "x", {"token": [full]}):
+            if b'"ok":true' in (w := sound(first)).buf:
+                bad.append(f"/sound lets in {str(first).replace(full, '<token>').replace(ro, '<read-only token>')}")
+        w = sound({"token": full})
+        if b'"ok":true' not in w.buf:
+            bad.append(f"/sound keeps a paired desk out: {w.buf[:200]}")
+
+        # forgotten: out at once, everywhere
+        c.ask("UNPAIR tablet")
+        try:
+            if p.ask("INFO").ok:
+                bad.append("a forgotten screen still gets the state")
+        except Closed:
+            pass
+        x = Client(e, host=OUT)
+        if x.ask(f"HELLO 0.1 tablet TOKEN {full}").ok or x.ask("INFO").ok:
+            bad.append("a forgotten token lets in")
+        end, gone = time.time() + 4, False
+        while time.time() < end and not gone:
+            try:
+                w.frame(b"\x02\0\0\0\0", 2), w.read(.2)
+            except (Closed, OSError):
+                gone = True
+        if not gone:
+            bad.append("a forgotten desk still listens 4 s later")
+
+        # the PIN: guessed by many at once, five are heard
+        right = pin()
+        wrong = [f"{n:06}" for n in range(1000) if f"{n:06}" != right][:120]
+        them = [Client(e, host=OUT) for _ in range(40)]
+        heads = []
+
+        def guess(i):
+            for g in wrong[i::len(them)]:
+                heads.append(them[i].ask(f"PAIR {g} x{i}").head)
+        ts = [threading.Thread(target=guess, args=(i,)) for i in range(len(them))]
+        [t.start() for t in ts], [t.join() for t in ts]
+        heard = sum(h.startswith("403") for h in heads)
+        if heard > 5 or them[0].ask(f"PAIR {right} thief").ok:
+            bad.append(f"{heard} of {len(heads)} wrong PINs were heard, and the right one after them {'was' if heard <= 5 else 'may be'} taken")
+        print(f"    {heard} of {len(heads)} guesses were heard", flush=True)
+        quick(c, "after all of it")
+        if not e.alive():
+            bad.append(f"the engine is gone: {e.tail()}")
+        if bad:
+            raise Broken("outsider", f"{len(bad)}:\n" + "\n".join(dict.fromkeys(bad)))
+
+
+@attack
+def voice():
+    """The sound socket with what is no sound, and microphones that vanish, fall silent or come two at a time: the music always comes back."""
+    with Silence() as out, Engine("a-voice", '[pfl]\noutputs = [{ network = "desks" }]\n', output=out) as e:
+        c, d, bad = ready(e), random.Random(7), []
+        heard = []
+        c.on_event = lambda n, b, _: n == "TALK" and heard.append(b.get("screen"))
+        c.ask("SUBSCRIBE STATE"), c.ask("LANE SET 1-20 LOOP ON"), c.ask("PLAY 1-20 break/a")
+
+        def desk(first):
+            w = Client(e, web=True, path="/sound")
+            w.frame(first if isinstance(first, bytes) else json.dumps(first).encode())
+            return w
+
+        def says(w, what):
+            w.frame(json.dumps(what).encode())
+
+        def packet(n, opus, kind=3):
+            return bytes([kind]) + (n % (1 << 32)).to_bytes(4, "little") + opus
+        quiet = b"\xf0\xff\xfe"  # 10 ms of nothing, one side
+        talks = lambda: c.ask("INFO").json().get("talking")
+        duck = lambda: c.ask("INFO").json()["channels"]["1"].get("duck")
+
+        def back(what, most=2.5):
+            """Nobody talks, and the music is as loud as before."""
+            end = time.time() + most
+            while time.time() < end:
+                if not talks() and duck() in (None, 1, 1.0):
+                    return
+                time.sleep(.1)
+            bad.append(f"{what}: {most} s later talking is {talks()} and the music is at {duck()}")
+
+        def speak(w, name, how=0.2, n=0, packets=5):
+            says(w, {"talk": True, "duck": how})
+            for i in range(packets):
+                w.frame(packet(n + i, quiet), 2)
+                time.sleep(.01)
+            if not (t := talks()) or t["screen"] != name:
+                bad.append(f"{name} asked to talk, and talking is {t}")
+
+        def told(w, most=.6):
+            """All that has come to it."""
+            end = time.time() + most
+            while time.time() < end:
+                w.read(.1)
+            return w.buf
+
+        # a voice, and each way it may end
+        for way in ("said", "gone", "rude", "silent"):
+            w = desk({"voice": True, "name": "mic"})
+            speak(w, "mic")
+            if way == "said":
+                if duck() not in (.2, 0.2):
+                    time.sleep(.4)
+                if not (x := duck()) or x > .5:
+                    bad.append(f"the music is at {x} while somebody talks")
+                says(w, {"talk": False})
+            elif way != "silent":
+                w.close(way == "rude")
+            back(f"a microphone that is {way}")
+
+        # two at once, by other names and by the same
+        a, b = desk({"voice": True, "name": "one"}), desk({"voice": True, "name": "two"})
+        speak(a, "one", packets=2), says(b, {"talk": True}), a.frame(packet(2, quiet), 2)
+        keep = threading.Event()  # the first one goes on meanwhile, or it is silent and out
+        go = lambda x, n: [(x.frame(packet(n + i, quiet), 2), time.sleep(.02)) for i in range(2000) if not keep.is_set()]
+        t = threading.Thread(target=go, args=(a, 3))
+        t.start()
+        if b'"by":"one"' not in told(b):
+            bad.append(f"a second one is told {b.buf[-100:]} while the first talks")
+        b.close(True)
+        if (talks() or {}).get("screen") != "one":
+            bad.append("the second one's end ended the first one's talk")
+        keep.set(), t.join(), a.close(), back("two names")
+        a, b = desk({"voice": True, "name": "same"}), desk({"voice": True, "name": "same"})
+        speak(a, "same", packets=2), says(b, {"talk": True}), b.read(.1)
+        b.close(True)
+        for i in range(20):
+            a.frame(packet(10 + i, quiet), 2)
+            time.sleep(.02)
+        if not talks():
+            bad.append("two connections of one name: the end of the second ended the first one's talk, which goes on")
+        a.close(), back("one name twice")
+
+        # what is no voice
+        w = desk({"voice": True, "name": "mic"})
+        for what in ({"talk": True, "duck": -5}, {"talk": True, "duck": 1e300}, {"talk": True, "duck": "x"}, {"talk": True, "channel": 99}, {"talk": True, "channel": -1}, {"talk": True, "channel": 1 << 40},
+                     {"talk": True, "channel": 0}, {"talk": "yes"}, {"talk": None}, [], 5):
+            says(w, what)
+            for _ in range(3):
+                w.frame(packet(d.randrange(1 << 32), d.randbytes(d.randrange(60))), 2)
+            t, x = talks(), duck()
+            if x is not None and not 0 <= x <= 1:
+                bad.append(f"{what} made the duck {x}")
+            says(w, {"talk": False})
+        says(w, {"talk": True})
+        for i in range(3000):  # sizes, kinds and numbers of all sorts
+            w.frame(packet(d.choice([i, i + 2, d.randrange(1 << 32), (1 << 32) - 1]), d.choice([d.randbytes(d.randrange(400)), quiet, b"", bytes([d.randrange(256)]) * d.randrange(1, 1300)]), d.choice([3, 3, 3, 1, 2, 4, 0, 255])), 2)
+            if i % 50 == 0:
+                while w.read(0):
+                    pass
+        for op, data in ((2, b""), (2, b"\x03"), (2, b"\x03\0\0\0"), (1, b"\xff"), (1, b"[" * 15000)):
+            try:
+                w.frame(data, op), w.read(.1)
+            except (Closed, OSError):
+                w = desk({"voice": True, "name": "mic"})
+        w.close(True), back("garbage")
+        for first in (b"", b"{", b"[" * 15000, b"null", b"\xff\xfe", b"x" * 20000, b'{"voice":true,"name":"' + "å".encode() * 5000 + b'"}', b'{"voice":true,"name":"a\\u0000\\n\\u202eb"}', b'{"voice":true,"name":7}'):
+            w = desk(first)
+            try:
+                says(w, {"talk": True}), w.read(.1)
+            except (Closed, OSError):
+                pass
+            w.close(True), back(f"a first message {first[:20]}")
+
+        # a press and a release as fast as a finger may, and one hundred desks
+        w = desk({"voice": True, "name": "mic"})
+        for i in range(200):
+            says(w, {"talk": bool(i % 2)})
+        says(w, {"talk": False}), back("two hundred presses"), w.close()
+        many = [desk({"voice": bool(i % 2), "name": f"m{i}"}) for i in range(100)]
+        for m in many:
+            m.frame(b'{"talk":true}')
+        quick(c, "a hundred microphones")
+        [m.close(True) for m in many]
+        back("a hundred microphones")
+
+        # listeners that never answer, or say that they have what was never sent
+        c.ask("PLAY PFL break/b")
+        ears = [desk({}) for _ in range(10)]
+        for n in (0, 1 << 31, (1 << 32) - 1, 5):
+            for x in ears[:5]:
+                x.frame(packet(n, b"", 2), 2)
+        quick(c, "listeners that never answer")
+        [x.close(i % 2) for i, x in enumerate(ears)]
+
+        # it is stopped, and starts again, while somebody talks
+        w = desk({"voice": True, "name": "mic"})
+        speak(w, "mic")
+        e.stop(signal.SIGKILL), e.start()
+        c = Client(e, "bench")
+        c.on_event = lambda *_: None
+        back("killed while somebody talked")
+        if not e.alive() or "panicked" in e.log.read_text():
+            bad.append(f"the engine: {e.tail()}")
+        if bad:
+            raise Broken("voice", f"{len(bad)}:\n" + "\n".join(dict.fromkeys(bad)))
+
+
+@attack
+def updater():
+    """The kit's own updater (#490) against a real engine: it waits for the song, a power cut does not leave it stuck, and what is not signed does no harm."""
+    kit, bad = pathlib.Path(__file__).resolve().parents[2] / "packaging/kit/image", []
+    w = RUNS / "a-updater-kit"
+    shutil.rmtree(w, ignore_errors=True)
+    for x in ("keys", "bin", "oci/blobs"):
+        (w / x).mkdir(parents=True)
+    ssl = lambda *x: subprocess.run(["openssl", *map(str, x)], check=True, capture_output=True)
+    ssl("genpkey", "-algorithm", "ed25519", "-out", w / "key"), ssl("pkey", "-in", w / "key", "-pubout", "-out", w / "keys/a.pem")
+    (w / "oci/index.json").write_text("{}"), (w / "version").write_text("1.0\n"), (w / "sock").write_text("")
+    for x in ("bootc", "systemctl"):  # they only write down that they were called
+        (w / "bin" / x).write_text(f'#!/bin/sh\necho "{x} $*" >> "{w}/log"\n'), (w / "bin" / x).chmod(0o755)
+    subprocess.run([sys.executable, kit / "make-update.py", "--key", w / "key", "--version", "1.1", "--arch", os.uname().machine, w / "oci", w / "u.ovdj-update"], check=True)
+    os.environ |= {"OVDJ_KIT_SOCKET": str(w / "sock"), "OVDJ_UPDATE_STATE": str(w / "told")}
+    done = lambda: (w / "log").read_text().split("\n")[:-1] if (w / "log").exists() else []
+    try:
+        with Engine("a-updater") as e:
+            env = os.environ | {"OVDJ_UPDATE_DIR": str(w / "var"), "OVDJ_UPDATE_KEYS": str(w / "keys"), "OVDJ_KIT_VERSION": str(w / "version"), "OVDJ_KIT_PORT": str(e.tcp), "OVDJ_UPDATE_STEP": "0.2",
+                                "PATH": f"{w}/bin:{os.environ['PATH']}"}
+            cmd = lambda *x: [sys.executable, str(kit / "files/usr/libexec/ovdj/ovdj-update"), *map(str, x)]
+            do = lambda *x, **k: subprocess.run(cmd(*x), env=env, capture_output=True, text=True, **k)
+            c = ready(e)
+
+            def until(what, most):
+                end = time.time() + most
+                while time.time() < end and not what():
+                    c.ask("PING"), time.sleep(.3)
+                return what()
+
+            # the power goes while it waits for the song
+            c.ask("LANE SET 1-20 LOOP ON"), c.ask("PLAY 1-20 break/a")
+            if (r := do("take", w / "u.ovdj-update")).returncode:
+                raise Broken("setup", f"a signed update is not taken: {r.stderr}")
+            p = subprocess.Popen(cmd("install"), env=env, stderr=subprocess.DEVNULL)
+            until(lambda: json.loads((w / "var/state.json").read_text())["state"] == "waiting", 10)
+            p.kill(), p.wait(), do("state"), time.sleep(3)
+            if not (r := c.ask("UPDATE INSTALL")).head.startswith(("2", "503")):  # 503: the kit's socket is a stand-in
+                bad.append(f"after a power cut while it waits: UPDATE INSTALL gets {r.head}, and UPDATE says {c.ask('UPDATE').body}")
+
+            # it waits for as long as the song plays, and goes on when that ends
+            do("take", w / "u.ovdj-update")
+            p = subprocess.Popen(cmd("install"), env=env, stderr=subprocess.DEVNULL)
+            if until(done, 75):
+                bad.append(f"while a song played, and UPDATE said {c.ask('UPDATE').body}, it did {done()}")
+            else:
+                c.ask("CLEAR 1-20")
+                if not until(lambda: len(done()) > 1, 30):
+                    bad.append(f"30 s after the song it has done {done()}")
+            p.kill(), p.wait()
+
+            # not signed: a pipe, and a head that says it is 3 GB
+            os.mkfifo(w / "p.ovdj-update")
+            head = tarfile.TarInfo("x")
+            head.type, head.size = tarfile.XHDTYPE, 3 << 30
+            with open(w / "big.ovdj-update", "wb") as f:
+                f.write(head.tobuf(tarfile.USTAR_FORMAT)), f.truncate((3 << 30) + 512)
+            for f in ("p", "big"):
+                try:
+                    r = do("take", w / f"{f}.ovdj-update", timeout=20, preexec_fn=lambda: resource.setrlimit(resource.RLIMIT_AS, (1 << 30, 1 << 30)))
+                    if "ovdj-update: no: " not in r.stderr:
+                        bad.append(f"{f}.ovdj-update is not refused: {r.stderr[-200:]}")
+                except subprocess.TimeoutExpired:
+                    bad.append(f"{f}.ovdj-update: it hangs")
+    finally:
+        os.environ.pop("OVDJ_KIT_SOCKET"), os.environ.pop("OVDJ_UPDATE_STATE")
+        shutil.rmtree(w, ignore_errors=True)
+    if bad:
+        raise Broken("updater", f"{len(bad)}:\n" + "\n".join(bad))
+
+
+@attack
+def kit_network():
+    """The kit's network script (#147) asked by a real engine: any name and password come out in NetworkManager as they were typed, and a join that fails or is cut short leaves the kit's own network."""
+    try:
+        import gi
+        gi.require_version("NM", "1.0")
+        from gi.repository import NM, GLib
+    except (ImportError, ValueError):
+        print("    not run: NetworkManager's library for Python is not here", flush=True)
+        return
+    w, d, bad = RUNS / "a-kit-root", random.Random(11), []
+    shutil.rmtree(w, ignore_errors=True)
+    (w / "bin").mkdir(parents=True), (w / "root/run").mkdir(parents=True)
+    # nothing of this computer's network is asked or changed: these stand in for the commands
+    (w / "bin/nmcli").write_text(f'''#!/bin/sh
+echo "$*" >> "{w}/log"
+case "$*" in
+    *"up OV DJ venue") [ ! -e "{w}/hangs" ] || exec /usr/bin/sleep 30; [ ! -e "{w}/fails" ] ;;
+    *"show --active") [ ! -e "{w}/on-venue" ] || echo "OV DJ venue" ;;
+    *"delete OV DJ venue") rm -f "{w}/root/etc/NetworkManager/system-connections/ovdj-venue.nmconnection" ;;
+    *"wifi list --rescan yes") cat "{w}/air" ;;
+esac
+''')
+    (w / "bin/sleep").write_text("#!/bin/sh\n")
+    for x in ("nmcli", "sleep"):
+        (w / "bin" / x).chmod(0o755)
+    nm = w / "root/etc/NetworkManager/system-connections"
+    nm.mkdir(parents=True)
+    own, venue = nm / "ovdj-own.nmconnection", nm / "ovdj-venue.nmconnection"
+    kit = pathlib.Path(__file__).resolve().parents[2] / "packaging/kit/ovdj-kit"
+    env = os.environ | {"OVDJ_KIT_ROOT": str(w / "root"), "PATH": f"{w}/bin:{os.environ['PATH']}"}
+    ours = []
+
+    def read(f):
+        """The name and the password, as NetworkManager reads the file."""
+        k = GLib.KeyFile()
+        k.load_from_file(str(f), GLib.KeyFileFlags.NONE)
+        c = NM.keyfile_read(k, str(nm), NM.KeyfileHandlerFlags.NONE, None, None)
+        x = c.get_setting_wireless_security()
+        return bytes(c.get_setting_wireless().get_ssid().get_data()), x and x.get_psk()
+
+    sock = socket.socket(socket.AF_UNIX)
+    sock.bind(str(w / "sock")), sock.listen(50)
+
+    def serve():  # as systemd does it: one script for each question
+        while True:
+            try:
+                q, _ = sock.accept()
+            except OSError:
+                return
+            ours.append(subprocess.Popen([str(kit), "answer"], stdin=q, stdout=q, stderr=subprocess.DEVNULL, env=env, start_new_session=True))
+            q.close()
+    threading.Thread(target=serve, daemon=True).start()
+    own.write_text("[connection]\nid=OV DJ kit\ntype=wifi\n\n[wifi]\nssid=OV DJ\nmode=ap\n\n[wifi-security]\nkey-mgmt=wpa-psk\npsk=abcdefgh23\n")
+    os.environ["OVDJ_KIT_SOCKET"] = str(w / "sock")
+    try:
+        with Engine("a-kit") as e:
+            c = ready(e)
+            net = lambda: json.loads(c.ask("NETWORK").body[0])
+
+            def free(most=10):
+                """The last change is over."""
+                end = time.time() + most
+                while any(p.poll() is None for p in ours) and time.time() < end:
+                    time.sleep(.01)
+                ours[:] = [p for p in ours if p.poll() is None]
+
+            signs = [" ", "  ", "\\", "\\s", "\\n", "\\\\", "#", "=", "[wifi]", "%", "%s", "$(id)", "`id`", "'", '"', "*", "~", "a", "Å", "é", "冰", "🏒", ",", ":", "|", "&", "-e", "-n", "0", "1", "!", "\u00a0", "\u202e", "<", "(", "own", "ok", "no "]
+            names = ["1", "-", "-n", "-e a", " a", "  a", "a ", " ", "   ", "\\", "\\s", "\\sa", " \\s", "\\\\", "a\\", "#a", "=", "[a]", "0x41", "65", "true", '"a"', "'", "OV DJ venue", "no", "ok", "done", "å" * 16, "🏒" * 8, "a" * 32]
+            words = ["        ", " aaaaaaaa", "aaaaaaaa ", "\\" * 8, "\\saaaaaaa", "#aaaaaaa", "=aaaaaaa", "$(reboot)", "`reboot`", '"' * 8, "'" * 8, "a" * 63, "-n -n -n", "%s%s%s%s", "0x12345678", ";;;;;;;;", "a;b;c;d;", "f" * 63]
+            while len(names) < 160:
+                n = "".join(d.choices(signs, k=d.randint(1, 8)))
+                if 1 <= len(n.encode()) <= 32:
+                    names.append(n)
+            while len(words) < 160:
+                words.append("".join(chr(d.randrange(32, 127)) for _ in range(d.randint(8, 63))))
+            for i, (n, p) in enumerate(zip(names, words)):
+                for what, f in (("JOIN", venue), ("OWN", own)):
+                    r = c.ask(f"NETWORK {what} {quote(n)} {quote(p)}")
+                    free()
+                    if not r.ok:
+                        bad.append(f"NETWORK {what} {n!r} {p!r}: {r.head}")
+                        continue
+                    try:
+                        got = read(f)
+                    except (GLib.Error, OSError, AttributeError) as x:
+                        got = f"not to be read: {x}"
+                    if got != (n.encode(), p):
+                        bad.append(f"NETWORK {what} {n!r} {p!r}: NetworkManager has {got}")
+                    says = net()["venue" if what == "JOIN" else "own"]
+                    if says != n:
+                        bad.append(f"NETWORK {what} {n!r}: the screens are told {says!r}")
+            print(f"    {len(names)} names and passwords", flush=True)
+
+            # a wrong password: its own network is back, and the reason is told
+            name = net()["own"]
+            (w / "fails").touch(), (w / "log").write_text("")
+            c.ask('NETWORK JOIN "Arena" "wrongwrong"'), free(), time.sleep(.3)
+            last = (w / "log").read_text()
+            n = json.loads(c.ask("INFO").body[0])["network"]
+            if venue.exists() or "up OV DJ kit" not in last or not n["error"] or n["own"] != name:
+                bad.append(f"after a wrong password: {n}, and the file of the venue is {'there' if venue.exists() else 'gone'}")
+            (w / "fails").unlink()
+
+            # another change while one is on its way
+            (w / "hangs").touch()
+            c.ask('NETWORK JOIN "Slow" "slowslow1"')
+            if (r := c.ask('NETWORK OWN "Other" "otherother"')).ok:
+                bad.append(f"two changes at once: {r.head}")
+            quick(c, "a change of network that takes long")
+            for p in ours:
+                p.poll() is None and os.killpg(p.pid, signal.SIGKILL)  # the power goes
+            (w / "hangs").unlink(), free()
+            if not c.ask("NETWORK OWN").ok:
+                bad.append("after a change that was cut short the kit takes no other")
+            free()
+            if venue.exists():
+                bad.append("NETWORK OWN leaves the venue's network there")
+
+            # what is in the air: names that others chose
+            odd = [NM.utils_ssid_to_utf8(x).encode() for x in (b"\xff\xfe\x00z", b"caf\xe9", b"a\n90:WPA2:Fake", b"a\rb", b"\x1b[31mred", b"\x00\x00")]  # as nmcli prints them
+            air = [b"80:WPA2:A:B:C", *(b"70:WPA2:" + x for x in odd), b"99999999999:WPA2:Loud", b"-5:WPA2:Low", b"60:WPA2:ok", b"50:WPA2:no thanks", "40:WPA2:Å\u202e🏒".encode(), b"", b"::::", b"30:WPA2:" + b"x" * 5000, b"20:WPA2:<b>x</b>"]
+            (w / "air").write_bytes(b"\n".join(air + [b"10:WPA2:n%d" % i for i in range(3000)] + [b"9:WPA2:Last"]) + b"\n")
+            r = c.ask("NETWORK SCAN")
+            got = [x["name"] for x in json.loads(r.body[0])] if r.ok else r.head
+            for x in ("A:B:C", "ok", "no thanks", "Last"):
+                if x not in got:
+                    bad.append(f"a scan with odd names does not have {x!r}: {str(got)[:200]}")
+            quick(c, "all of it")
+            if "panicked" in e.log.read_text(errors="replace"):
+                bad.append(e.tail())
+    finally:
+        os.environ.pop("OVDJ_KIT_SOCKET"), sock.close()
+        shutil.rmtree(w, ignore_errors=True)
+    if bad:
+        raise Broken("kit network", f"{len(bad)}:\n" + "\n".join(bad))
+
+
+@attack
+def kit_first_start():
+    """The kit's first start with a text file from any computer: it always gets a network that NetworkManager takes, says what it did not understand, and wipes the admin's password."""
+    if not shutil.which("nmcli"):
+        print("    not run: no nmcli here to read the kit's files", flush=True)
+        return
+    kit, bad = pathlib.Path(__file__).resolve().parents[2] / "packaging/kit", []
+    src = (kit / "ovdj-kit").read_text()
+    # its setup without the user, the songs and the server: as far as the network
+    i, j = src.index("    id -u $WHO >/dev/null 2>&1 ||"), src.index("    # last: whoever does this over Wi-Fi")
+    text = "country = SE\r\nname = Båset\r\npassword = hejhej123\r\nadmin = lösenord99\r\n"
+    plain = "country = SE\nname = Arena\npassword = hejhej123\nadmin = hemligt99\n"
+    files = {"UTF-8": (text.encode(), "Båset"), "UTF-8 with a mark": (text.encode("utf-8-sig"), "Båset"), "ANSI": (text.encode("cp1252"), "Båset"), "UTF-16": (text.encode("utf-16"), "Båset"),
+             "ANSI, only the password": (text.replace("å", "a").encode("cp1252"), "Baset"), "capitals": (plain.title().replace("Hejhej", "hejhej").encode(), "Arena"), "no last end of line": (plain.strip().encode(), "Arena"),
+             "a country's name": (plain.replace("SE", "Sverige").encode(), "Arena"), "a short password": (plain.replace("hejhej123", "hej").encode(), "Arena"), "a long name": (plain.replace("Arena", "å" * 17).encode(), None),
+             "garbage": (random.Random(3).randbytes(4000), None), "empty": (b"", None)}
+    for what, (data, name) in files.items():
+        w = RUNS / "a-first"
+        shutil.rmtree(w, ignore_errors=True)
+        for x in ("bin", "card", "root/run"):
+            (w / x).mkdir(parents=True)
+        own = w / "root/etc/NetworkManager/system-connections/ovdj-own.nmconnection"
+        (w / "kit").write_text(src[:i] + src[j:])
+        real = f'{shutil.which("nmcli")} --offline connection modify connection.autoconnect yes < "{own}"'  # reads a file, and asks and changes nothing
+        (w / "bin/nmcli").write_text(f'#!/bin/sh\ncase "$*" in\n*"TYPE device") echo wifi ;;\n"connection load "* | *"up OV DJ kit") {real} >/dev/null 2>&1 ;;\nesac\n')
+        for x in ("useradd", "chpasswd", "systemctl", "sync", "iw", "id"):
+            (w / "bin" / x).write_text('#!/bin/sh\n[ "$1" != -u ] || echo 0\n')
+        for x in [w / "kit", *(w / "bin").iterdir()]:
+            x.chmod(0o755)
+        (w / "card/ovdj-kit.txt").write_bytes(data)
+        env = os.environ | {"OVDJ_CARD": str(w / "card"), "OVDJ_READY": str(w / "ready"), "OVDJ_KIT": str(w / "kit"), "OVDJ_KIT_ROOT": str(w / "root"), "PATH": f"{w}/bin:{os.environ['PATH']}", "LC_ALL": "C.UTF-8"}
+        r = subprocess.run([kit / "image/files/usr/libexec/ovdj/ovdj-kit-first-start"], env=env, capture_output=True, timeout=120)
+        label, problem = w / "card/ovdj-label.txt", w / "card/ovdj-kit-problem.txt"
+        if r.returncode or not (w / "ready").exists() or not label.exists():
+            bad.append(f"{what}: the kit is not set up (code {r.returncode}), and the card says {problem.read_bytes() if problem.exists() else 'nothing'}")
+        elif name and name.encode() not in label.read_bytes() and not problem.exists():
+            bad.append(f"{what}: the network is not {name}, and nothing says why: {label.read_bytes()[:40]}")
+        left = (w / "card/ovdj-kit.txt").read_bytes().replace(b"\0", b"")
+        if b"senord99" in left or b"emligt99" in left:
+            bad.append(f"{what}: the admin's password is still on the card: {left[-24:]}")
+        shutil.rmtree(w, ignore_errors=True)
+    if bad:
+        raise Broken("first start", f"{len(bad)}:\n" + "\n".join(bad))
 
 
 @attack

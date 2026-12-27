@@ -183,13 +183,10 @@ views {
   }
 
   view loopModules of ovdj.engine {
-    title 'Loop 14: the parts of the engine that use each other'
-    description 'Not in time but in the code: these nine parts are one knot, each reaches every other. The hub needs the core and the core the lines, but the lines have the limits and types of the core, the game, the game types, the automation and the play log'
+    title 'The parts of the engine that use each other'
+    description 'In the code, not in time: file by file nothing goes round, and ovcp/tests/architecture.rs keeps it so. Here some parts have several files, and an arrow back is an answer'
     include ovdj.engine.hub, ovdj.engine.lines, ovdj.engine.core, ovdj.engine.game, ovdj.engine.automation
     include ovdj.engine.gameTypes, ovdj.engine.state, ovdj.engine.playLog, ovdj.engine.sound
-    style ovdj.engine.lines {
-      color amber
-    }
   }
 
 }

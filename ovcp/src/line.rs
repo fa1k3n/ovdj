@@ -1,11 +1,9 @@
 //! OVCP lines (handover step 1): splitting a line into parameters, with quotes and escapes; `REQ` tags; and
 //! reading a command. Commands and keywords are case-insensitive; parameters are not.
 
-use crate::playlog::{Form, PlayLogOp, Wanted};
 use std::fmt;
 
-use crate::core::{Anchors, Curve, Shape, anchors};
-use crate::game::{DataAdapter, Format, Overtime, TimeAdapter, secs};
+use crate::words::{self, Anchors, Curve, DataAdapter, Form, Format, Overtime, PlayLogOp, Shape, TimeAdapter, Wanted, anchors, secs};
 
 /// `channel` or `channel-layer`, such as `1` or `1-60`.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord, Hash)]
@@ -400,7 +398,7 @@ fn automation(p: &[String], text: &str) -> Result<AutomationOp, Refusal> {
             }
             i += 1;
         }
-        if s.name.as_ref().is_some_and(|n| !n.is_empty() && !crate::automation::good_name(n)) {
+        if s.name.as_ref().is_some_and(|n| !n.is_empty() && !words::good_name(n)) {
             return Err(Refusal::Bad);
         }
         Ok(s)
@@ -723,6 +721,8 @@ pub enum Command {
     Venue(VenueOp),
     /// `NETWORK …` (#147): a portable kit's Wi-Fi.
     Network(NetworkOp),
+    /// `UPDATE`: a kit's own update (#490); true is `UPDATE INSTALL`.
+    Update(bool),
     Cinf(String),
     /// `WAVEFORM clip [SEEK ms LENGTH ms]` (#94, #98): how loud the file is along its length, or along that part (from, to).
     Waveform(String, Option<(u64, u64)>),
@@ -859,7 +859,8 @@ impl Command {
                 | Command::Cinf(_)
                 | Command::Waveform(..)
                 | Command::Thumbnail(_)
-                | Command::Transition(None) => true,
+                | Command::Transition(None)
+                | Command::Update(false) => true,
                 Command::Mixer { level, .. } | Command::Master { level, .. } => level.is_none(),
                 Command::MuteChannel { on, .. } => on.is_none(),
                 Command::Pfl { on, .. } => on.is_none(),
@@ -1075,7 +1076,7 @@ fn num(s: &str) -> Result<u64, Refusal> {
 
 /// A crossfade's length: no longer than a game type takes (#368).
 fn mix(s: &str) -> Result<u64, Refusal> {
-    num(s).and_then(|n| if n <= crate::gametype::MAX_MIX { Ok(n) } else { Err(Refusal::Bad) })
+    num(s).and_then(|n| if n <= words::MAX_MIX { Ok(n) } else { Err(Refusal::Bad) })
 }
 
 /// Text without what cannot be seen: a control character is a space, one that has no width is left out (#363).
@@ -1588,7 +1589,7 @@ fn command(name: &str, p: &[String]) -> Result<Command, Refusal> {
             Some("SPORT") => match &p[1..] {
                 [] => return Err(Refusal::Missing),
                 [s] if s.eq_ignore_ascii_case("NONE") => GameTypeOp::Sport(None),
-                [s] if crate::gametype::is_sport(s) => GameTypeOp::Sport(Some(s.clone())),
+                [s] if words::is_sport(s) => GameTypeOp::Sport(Some(s.clone())),
                 _ => return Err(Refusal::Bad),
             },
             Some(_) => return Err(Refusal::Bad),
@@ -1608,6 +1609,11 @@ fn command(name: &str, p: &[String]) -> Result<Command, Refusal> {
             (Some("OWN"), [_]) | (Some("JOIN"), []) => return Err(Refusal::Missing),
             (Some("JOIN"), [n]) => NetworkOp::Join(wifi_name(n)?, None),
             (Some("JOIN"), [n, w]) => NetworkOp::Join(wifi_name(n)?, Some(wifi_password(w)?)),
+            _ => return Err(Refusal::Bad),
+        }),
+        "UPDATE" => Command::Update(match (p.first().map(|w| w.to_ascii_uppercase()).as_deref(), p.len()) {
+            (None, _) => false,
+            (Some("INSTALL"), 1) => true,
             _ => return Err(Refusal::Bad),
         }),
         "LOCK" | "BEGIN" | "COMMIT" | "DISCARD" | "KILL" => Command::NotBuilt,
@@ -1689,10 +1695,10 @@ fn lane_settings(p: &[String]) -> Result<LaneSettings, Refusal> {
             "SHUFFLE" => s.look.shuffle = Some(on_off(v)?),
             "HOLD" => s.look.hold = Some(on_off(v)?),
             "COLOR" if none => s.look.color = Some(None),
-            "COLOR" => s.look.color = Some(Some(crate::gametype::color(v).ok_or(Refusal::Bad)?)),
+            "COLOR" => s.look.color = Some(Some(words::color(v).ok_or(Refusal::Bad)?)),
             "ICON" if none => s.look.icon = Some(None),
             // Untrusted: a built-in name or path data only, never markup.
-            "ICON" => s.look.icon = Some(Some(crate::gametype::icon(v).ok_or(Refusal::Bad)?)),
+            "ICON" => s.look.icon = Some(Some(words::icon(v).ok_or(Refusal::Bad)?)),
             _ => {
                 s.mix = Some(mix(v)?);
                 if let Some(shape) = p.get(i).and_then(|w| Shape::parse(w)) {
@@ -2231,6 +2237,7 @@ mod tests {
             "NETWORK SCAN",
             "NETWORK OWN",
             "NETWORK JOIN Arena",
+            "UPDATE INSTALL",
             "VENUE USE NONE",
             "VENUE REMOVE Rink",
             "VENUE IMPORT {}",

@@ -1,0 +1,9 @@
+#!/bin/bash
+# The card's image is as small as it can be, and a card is larger: the system's part, and the file system in it, grow to the end. At every start,
+# and with nothing to do at all but the first.
+set -euo pipefail
+part=$(findmnt -nvo SOURCE /sysroot)
+disk=/dev/$(lsblk -ndo PKNAME "$part")
+systemd-repart --dry-run=no --definitions=/usr/share/ovdj/kit/repart "$disk"
+mount -o remount,rw /sysroot
+resize2fs "$part"

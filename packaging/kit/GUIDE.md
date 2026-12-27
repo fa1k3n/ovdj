@@ -31,6 +31,7 @@ The kit keeps a list of every song it played, for reports to STIM and SAMI. A pa
 | No sound | Is the USB sound card in, and the mixer up? `sudo ovdj-kit sound` lists the outputs, and `sudo ovdj-kit sound NAME` picks one. |
 | The screen asks for a PIN | Only on the venue's network. A screen that is in shows it: ⋯ › Pair another screen. So does `sudo ovdj-kit pin`. |
 | The page does not open | Is the phone still on the OV DJ network, and not on mobile data? Try http://10.42.0.1. |
+| The sound cracks or has gaps | `sudo ovdj-kit load` plays for some minutes and says whether this computer keeps up, and what is wrong when it does not: too much to do, too hot, or a weak power supply. |
 | Anything else | Pull the plug, wait ten seconds and plug it in again. The shortcuts and songs stay. |
 
 ## Make a kit
@@ -43,6 +44,33 @@ The kit keeps a list of every song it played, for reports to STIM and SAMI. A pa
 | A microSD card, 32 GB or more, and a case | look in the shop |
 
 The sound card matters: Fedora does not list the Pi's own headphone jack as supported. HDMI works.
+
+### From the ready card image
+
+There is no ready image to download yet; it is made with `packaging/kit/image` (below).
+
+1. Write the image to the card with Raspberry Pi Imager (**Use custom**) or Fedora Media Writer. Everything on the card is erased.
+2. Take the card out and put it in again. Open **ovdj-kit.txt** on it, and write your country, a name for the Wi-Fi and a password.
+   Left empty, the kit makes a password. A password after `admin =` lets you log in to the kit: `ssh admin@ovdj.local`.
+3. Put the card in the Pi and plug it in. The first start takes some minutes.
+4. For the label: put the card in the computer again, and open **ovdj-label.txt**. If something in ovdj-kit.txt was wrong,
+   **ovdj-kit-problem.txt** says what, and the kit made a network called OV DJ instead.
+
+The kit's system is Fedora IoT. A new version is laid beside the one that runs, and if OV DJ does not start in it the
+kit goes back to the one before by itself.
+
+**To update it from a USB stick** (a kit made from the card image): copy the update, a file that ends with `.ovdj-update`, to a stick and put it in the
+kit. It waits until nothing plays and no game is on, and then starts again by itself; that takes some minutes. Only updates signed by OV DJ
+are taken. There are none to download yet.
+
+To make the image, on a Fedora computer with a 64-bit ARM processor, with the two packages in `dist/`:
+
+```
+sudo podman build -f packaging/kit/image/Containerfile --build-arg VERSION=1.0 -t ovdj-kit .
+sudo packaging/kit/image/make-card.sh localhost/ovdj-kit ovdj-kit.raw
+```
+
+### On a Fedora of your own
 
 1. Write Fedora's 64-bit ARM image to the card, on another Fedora computer:
    `sudo arm-image-installer --image=FEDORA.raw.xz --target=rpi4 --media=/dev/sdX --resizefs`

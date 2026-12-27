@@ -1,0 +1,16 @@
+[Unit]
+Description=The OV DJ kit sets itself up, at its first start
+ConditionPathExists=!/var/lib/ovdj-kit/ready
+Wants=NetworkManager.service
+After=NetworkManager.service systemd-logind.service firewalld.service dbus.socket
+# what greenboot looks for is there only after this
+Before=greenboot-healthcheck.service
+
+[Service]
+Type=oneshot
+RemainAfterExit=yes
+ExecStart=/usr/libexec/ovdj/ovdj-kit-first-start
+TimeoutStartSec=10min
+
+[Install]
+WantedBy=multi-user.target

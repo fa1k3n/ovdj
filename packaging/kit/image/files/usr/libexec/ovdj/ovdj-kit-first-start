@@ -1,0 +1,54 @@
+#!/bin/bash
+# The kit's first start (#147): nobody has a keyboard or a screen on it. What there is to choose is in ovdj-kit.txt, on the part of the SD
+# card that every computer can read; the label is written beside it. A mistake in that file never leaves a kit that cannot be
+# reached: it is set up without it, and ovdj-kit-problem.txt says what was wrong.
+set -uo pipefail
+READY=${OVDJ_READY:-/var/lib/ovdj-kit/ready}
+KIT=${OVDJ_KIT:-/usr/bin/ovdj-kit}
+
+# the partition the computer starts from, which is FAT
+card() { lsblk -rno PATH,PARTTYPE | awk 'tolower($2) == "c12a7328-f81f-11d2-ba4b-00a0c93ec93b" || $2 ~ /^0x(6|c|ef)$/ { print $1; exit }'; }
+
+at=${OVDJ_CARD:-}
+if [ -z "$at" ]; then
+    at=$(mktemp -d)
+    trap 'umount "$at" 2>/dev/null; rmdir "$at"' EXIT
+    dev=$(card)
+    if [ -z "$dev" ] || ! mount -o umask=0077 "$dev" "$at"; then echo "no part of the card that other computers read" >&2; fi
+fi
+
+# written on any computer: spaces around the =, an end of line as in Windows and a mark at the start are all right
+said() { sed '1s/^\xef\xbb\xbf//; s/\r$//' "$at/ovdj-kit.txt" 2>/dev/null | sed -n "s/^[[:space:]]*$1[[:space:]]*=[[:space:]]*//p" | head -1 | sed 's/[[:space:]]*$//'; }
+country=$(said country); name=$(said name); password=$(said password)
+args=(--country "${country:-SE}")
+[ -z "$name" ] || args+=(--name "$name")
+[ -z "$password" ] || args+=(--password "$password")
+
+# the Wi-Fi of a Pi is there some seconds after NetworkManager
+for _ in {1..60}; do
+    if nmcli -t -f TYPE device | grep -x wifi >/dev/null; then break; fi
+    sleep 1
+done
+
+rm -f "$at/ovdj-kit-problem.txt"
+if ! why=$("$KIT" setup "${args[@]}" 2>&1); then
+    echo "$why"
+    printf 'The kit could not be set up as ovdj-kit.txt says:\r\n%s\r\n' "$(tail -1 <<<"$why")" >"$at/ovdj-kit-problem.txt"
+    why=$("$KIT" setup --country SE 2>&1) || { echo "$why"; sync; exit 1; }
+fi
+# what was said, but not the label with its password
+grep '^- ' <<<"$why"
+"$KIT" label | sed 's/$/\r/' >"$at/ovdj-label.txt"
+# whoever looks after the kit may log in, if the card says so; the password does not stay where every computer reads it
+admin=$(said admin)
+if [ -n "$admin" ]; then
+    if [ ${#admin} -lt 8 ]; then
+        printf 'No user admin: its password has at least 8 characters.\r\n' >>"$at/ovdj-kit-problem.txt"
+    elif { id -u admin >/dev/null 2>&1 || useradd --create-home --groups wheel --comment "Looks after the kit" admin; } && chpasswd <<<"admin:$admin"; then
+        systemctl enable --now sshd.service
+        echo "- the user admin can log in"
+    fi
+    sed -i 's/^\([[:space:]]*admin[[:space:]]*=\).*/\1\r/' "$at/ovdj-kit.txt"
+fi
+sync
+mkdir -p "$(dirname "$READY")" && touch "$READY"
