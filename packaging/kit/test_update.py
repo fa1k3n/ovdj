@@ -112,7 +112,7 @@ class Updates(unittest.TestCase):
             i = tarfile.TarInfo(name)
             i.type, i.linkname = kind, "/etc"
             return lambda fs: [*fs, (i, b"" if kind != tarfile.REGTYPE else b"x")]
-        self.refused("damaged", self.changed(lambda fs: [(i, b"y" + d[1:] if i.name.endswith("abc") else d) for i, d in fs]))
+        self.refused("damaged", self.changed(lambda fs: [(i, bytes([d[0] ^ 1]) + d[1:] if i.name.endswith("abc") else d) for i, d in fs]))
         self.refused("damaged", self.changed(lambda fs: fs[:-1]))
         self.refused("damaged", self.changed(extra("../../outside")))
         self.refused("damaged", self.changed(extra("link", tarfile.SYMTYPE)))
