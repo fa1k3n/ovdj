@@ -137,7 +137,7 @@ Column {
                     Txt { objectName: "control-status"; width: parent.width; wrapMode: Text.WordWrap; elide: Text.ElideNone; px: 13
                           color: !c.row.on ? Rink.mute : c.row.there ? Rink.ok : Rink.warn
                           text: !c.row.on ? qsTr("Off: it is neither read nor lit, and another program can use it. Its settings are kept.")
-                              : c.row.there ? (c.row.kind === "deck" && !c.dev.ovcpConnected ? qsTr("Connected, but the server is not") : qsTr("Connected"))
+                              : c.row.there ? (c.row.kind === "deck" && !c.dev.ovcpConnected ? qsTr("Connected, but Engine is not") : qsTr("Connected"))
                               : c.row.error || (c.row.kind === "deck" ? qsTr("Not found. Check that its cable is in, and that no other program uses it, such as Elgato's Stream Deck app or Companion.")
                                                                       : qsTr("Not found. Check that its cable is in, and that no other program uses it.")) }
                     Row { spacing: 8

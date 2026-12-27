@@ -27,7 +27,7 @@ Btn {
                 }
             }
             Txt { objectName: b.named + "-bus-none"; visible: !OvcpViews.busesLeft.length; x: 10; width: parent.width - 20; topPadding: 8; bottomPadding: 8; px: 13; color: Rink.mute
-                  wrapMode: Text.WordWrap; elide: Text.ElideNone; text: qsTr("Every bus of this server is shown. Another one is set up in default.toml.") }
+                  wrapMode: Text.WordWrap; elide: Text.ElideNone; text: qsTr("Every bus Engine has is shown. Another one is set up in default.toml.") }
         }
     }
 }
