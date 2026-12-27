@@ -124,7 +124,7 @@ public:
     /// To the place `at` among the other lanes of a group (#264): its own, or another, where the server moves it to.
     Q_INVOKABLE void placeLane(const QString &addr, int ch, int at);
     /// A new lane in a group, in any but the first a sound effect (it loops); `added` tells its address.
-    /// `look`: {name, color, icon, resume, mix, cut, then: {to, n, beat}, with: [addr]}, what is not standard sent with it (#313).
+    /// `look`: {name, color, icon, resume, mix, beats, cut, then: {to, n, beat}, with: [addr]}, what is not standard sent with it (#313).
     Q_INVOKABLE void addLane(int ch, const QVariantMap &look);
     /// What of a lane's setup is other than it `was`, in one command.
     Q_INVOKABLE void setLane(const QString &addr, const QVariantMap &was, const QVariantMap &look);

@@ -1809,33 +1809,35 @@ mod tests {
         assert!(said(&s, 3, "stop") && said(&s, 4, "pause"));
     }
 
-    /// Requirements: RP-138.
+    /// Requirements: RP-138, RP-204: from another lane, and the lane's own song before.
     #[test]
     fn where_two_songs_meet_the_fades_begin_then_and_a_stop_before_it_ends_both() {
-        let meet = Meet { at: 5_000, from: 700, fade: 1_000, knots: vec![(0, 0), (1_000, 1_000)] };
-        let on = |wait: u64| Audio::Match { lane: at(20), clip: "b".into(), after: at(60), wait, meet: meet.clone() };
-        let mut s = sound();
-        s.apply(&start(60, "a", 0), 0);
-        s.step(100);
-        assert_eq!(gain(&s, 1, 100), "gain 1.00");
-        // The song that goes says that it is 300 ms before: that counts, not what the clock says.
-        s.device.heard.lock().unwrap().insert(1, Heard { position: Some(4_700), length: None, ended: false });
-        s.apply(&on(400), 1_000);
-        s.step(1_290);
-        assert_eq!((gain(&s, 1, 1_290), gain(&s, 2, 1_290)), ("gain 1.00".into(), "gain 0.00".into()));
-        s.step(1_300);
-        s.step(1_800);
-        assert_eq!((gain(&s, 1, 1_800), gain(&s, 2, 1_800)), ("gain 0.71".into(), "gain 0.71".into()));
-        s.step(2_300);
-        s.step(2_300 + GRACE);
-        assert_eq!((said(&s, 1, "stop"), gain(&s, 2, 2_300 + GRACE)), (true, "gain 1.00".into()));
-        // Stopped before they met: both are over.
-        let mut s = sound();
-        s.apply(&start(60, "a", 0), 0);
-        s.apply(&on(400), 1_000);
-        s.apply(&Audio::Stop { lane: at(20), fade: 0 }, 1_100);
-        s.step(1_200);
-        assert!(said(&s, 1, "stop") && said(&s, 2, "stop"));
+        for goes in [at(60), at(20)] {
+            let meet = Meet { at: 5_000, from: 700, fade: 1_000, knots: vec![(0, 0), (1_000, 1_000)] };
+            let on = |wait: u64| Audio::Match { lane: at(20), clip: "b".into(), after: goes, wait, meet: meet.clone() };
+            let mut s = sound();
+            s.apply(&Audio::Start { lane: goes, clip: "a".into(), from: 0, fade_in: 0 }, 0);
+            s.step(100);
+            assert_eq!(gain(&s, 1, 100), "gain 1.00");
+            // The song that goes says that it is 300 ms before: that counts, not what the clock says.
+            s.device.heard.lock().unwrap().insert(1, Heard { position: Some(4_700), length: None, ended: false });
+            s.apply(&on(400), 1_000);
+            s.step(1_290);
+            assert_eq!((gain(&s, 1, 1_290), gain(&s, 2, 1_290)), ("gain 1.00".into(), "gain 0.00".into()));
+            s.step(1_300);
+            s.step(1_800);
+            assert_eq!((gain(&s, 1, 1_800), gain(&s, 2, 1_800)), ("gain 0.71".into(), "gain 0.71".into()));
+            s.step(2_300);
+            s.step(2_300 + GRACE);
+            assert_eq!((said(&s, 1, "stop"), gain(&s, 2, 2_300 + GRACE)), (true, "gain 1.00".into()));
+            // Stopped before they met: both are over.
+            let mut s = sound();
+            s.apply(&Audio::Start { lane: goes, clip: "a".into(), from: 0, fade_in: 0 }, 0);
+            s.apply(&on(400), 1_000);
+            s.apply(&Audio::Stop { lane: at(20), fade: 0 }, 1_100);
+            s.step(1_200);
+            assert!(said(&s, 1, "stop") && said(&s, 2, "stop"));
+        }
     }
 
     /// Requirements: RP-17.

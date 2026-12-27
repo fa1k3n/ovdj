@@ -159,7 +159,8 @@ void OvcpViews::build() {
                 silent |= parts.last().toMap().value("silent").toBool();
                 check |= parts.last().toMap().value("check").toBool();
             }
-            mixes << QVariantMap{{"st", m.st}, {"name", names.join(QStringLiteral(" → "))}, {"missing", missing}, {"silent", silent}, {"check", check}, {"songs", parts}};
+            const QString meets = all[m.first].meets, how = meets.isEmpty() ? QString() : meetWords(meets);
+            mixes << QVariantMap{{"st", m.st}, {"meets", meets}, {"meetsSays", how.left(1).toUpper() + how.mid(1)}, {"name", names.join(QStringLiteral(" → "))}, {"missing", missing}, {"silent", silent}, {"check", check}, {"songs", parts}};
         }
         const auto [icon, color] = lookOf(r.lane);
         const QJsonObject fg = r.lane.value("foreground").toObject();
@@ -180,7 +181,10 @@ void OvcpViews::build() {
                            {"stuck", laneStuck(r.lane)},
                            {"hold", r.lane.value("hold").toBool()},
                            {"resume", r.lane.value("resume").toBool()},
-                           {"mix", r.lane.value("mix").toInt()},
+                           {"mix", int(laneMix(r.lane))},
+                           {"beats", laneBeats(r.lane)},
+                           {"meets", then.isEmpty() ? r.lane.value("match").toString() : QString()},
+                           {"meetsHow", meetWords(r.lane.value("match").toString())},
                            {"shape", r.lane.value("shape").toString("smooth")},
                            {"then", then},
                            {"with", r.lane.value("with").toVariant().toStringList()},

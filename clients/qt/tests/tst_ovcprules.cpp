@@ -80,6 +80,31 @@ private slots:
         QCOMPARE(handsOver(channels(R"({"foreground":{"clip":"a"}})", R"("background":{"clip":"b"})", R"({"foreground":{"clip":"c"},"then":{"lane":"1-20","mix":0}})")).addr, "1-50");
     }
 
+    /// DC-175 (#529): how the songs of a lane that mixes on the beat will meet, from what the server says of its list.
+    void howTheSongsOfALaneMeet() {
+        QJsonObject lane = J(R"({"auto":true,"mix":{"beat":16,"length":4000},"joins":["ON","TEMPO",null],"foreground":{"clip":"a","place":1},
+            "background":{"clip":"b","place":2},"waiting":[{"clip":"c","place":3},{"clip":"d","place":4,"auto":true}]})");
+        QCOMPARE(laneMix(lane), 4000);
+        QCOMPARE(laneBeats(lane), 16);
+        const auto meets = [&] {
+            QStringList all;
+            for (const LaneSong &s : laneSongs(lane))
+                all << s.meets;
+            return all;
+        };
+        QCOMPARE(meets(), QStringList({"", "ON", "TEMPO", ""}));
+        // in any order: only of the one that is next
+        lane["shuffle"] = true;
+        QCOMPARE(meets(), QStringList({"", "ON", "", ""}));
+        QCOMPARE(meetWords("TEMPO"), "a crossfade: tempos too far apart");
+        // as before, without
+        lane["mix"] = 3000;
+        lane.remove("joins");
+        QCOMPARE(laneMix(lane), 3000);
+        QCOMPARE(laneBeats(lane), 0);
+        QCOMPARE(meets(), QStringList({"", "", "", ""}));
+    }
+
     /// DC-86: what the headphones play for a lane's plan is what a press would play, on their own lane.
     void hearingAPlan() {
         const QJsonObject lane = J(R"({"auto":false,"mix":0,"starts":{"b":5000},"ends":{"b":65000},
@@ -93,6 +118,14 @@ private slots:
         QCOMPARE(hearCommands("PFL", lane, 4, -1), QStringList({"PLAY PFL spotify:track:x SEEK 0"}));
         QCOMPARE(hearCommands("PFL", lane, 5, -1), QStringList({"CLEAR PFL", "LOADBG PFL d SEEK 0", "PLAY PFL"}));
         QVERIFY(hearCommands("PFL", lane, 6, -1).isEmpty() && hearCommands("PFL", lane, 0, -1).isEmpty() && hearCommands("", lane, 1, -1).isEmpty());
+
+        // on the beat in the arena (#529): in the headphones the crossfade that stands in for it
+        QJsonObject beat = lane;
+        beat["auto"] = true;
+        beat["mix"] = QJsonObject{{"beat", 8}, {"length", 2500}};
+        QCOMPARE(hearCommands("PFL", beat, 5, -1), QStringList({"CLEAR PFL", "LOADBG PFL d SEEK 0", "PLAY PFL"}));
+        beat["loop"] = true;
+        QCOMPARE(hearCommands("PFL", beat, 5, -1)[2], "LOADBG PFL \"a b\" SEEK 10000 LENGTH 30000 AUTO MIX 2500 FADE 2000");
 
         const auto length = [](const QString &c) { return c == "b" ? 70000 : c == "c" ? 9000 : 0; };
         QCOMPARE(hearJoinCommands("PFL", lane, 2, length), QStringList({"CLEAR PFL", "LOADBG PFL \"a b\" SEEK 30000 LENGTH 10000 FADE 2000",

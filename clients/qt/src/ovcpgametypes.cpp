@@ -992,8 +992,8 @@ static QString lookWords(const QVariantMap &was, const QVariantMap &look) {
     if (other("resume"))
         out += QString(" RESUME ") + (look.value("resume").toBool() ? "ON" : "OFF");
     // the length and the shape (#91) are one word's
-    if (other("mix") || other("cut"))
-        out += QString(" MIX %1 %2").arg(qBound(0, look.value("mix").toInt(), 60000)).arg(look.value("cut").toBool() ? "CUT" : "SMOOTH");
+    if (other("mix") || other("cut") || other("beats"))
+        out += (look.value("beats").toInt() > 0 ? QString(" MIX BEAT %1").arg(qMin(look.value("beats").toInt(), 64)) : QString()) + QString(" MIX %1 %2").arg(qBound(0, look.value("mix").toInt(), 60000)).arg(look.value("cut").toBool() ? "CUT" : "SMOOTH");
     const QVariantMap then = look.value("then").toMap(), had = was.value("then").toMap();
     if (look.contains("then") && (then.value("to") != had.value("to") || then.value("n") != had.value("n") || then.value("beat") != had.value("beat")))
         out += thenWords(then.value("to").toString(), then.value("n").toInt(), then.value("beat").toBool());
@@ -1019,7 +1019,7 @@ void OvcpGameTypes::addLane(int ch, const QVariantMap &look) {
     }
     // beside the music: a sound effect, one sound that every press has (#264)
     const bool sound = ch != all.first().ch;
-    static const QVariantMap standard{{"color", ""}, {"icon", ""}, {"resume", false}, {"mix", 0}, {"cut", false}, {"with", QStringList()}};
+    static const QVariantMap standard{{"color", ""}, {"icon", ""}, {"resume", false}, {"mix", 0}, {"beats", 0}, {"cut", false}, {"with", QStringList()}};
     send("LANE ADD " + addr + " " + OvcpLine::quote(look.value("name").toString()) + (sound ? " LOOP ON" : "") + lookWords(standard, look), tr("Add lane"), [this, addr] {
         // last on the screen, whatever its layer; one that was there before may have been hidden
         QStringList order = laneOrder(), hidden = m_game->hiddenPads(), use = m_game->useOrder();
