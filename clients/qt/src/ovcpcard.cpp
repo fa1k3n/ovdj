@@ -17,7 +17,7 @@ void OvcpCard::send(const QString &cmd, std::function<void(bool)> done) {
     const QString id = m_client->request(cmd, [this, done](const OvcpMessage &m) {
         if (!m.ok()) {
             const QString why = refusalReason(m.head);
-            emit toast(tr("The card: %1").arg(why.isEmpty() ? tr("the server refused it") : why));
+            emit toast(tr("The card: %1").arg(why.isEmpty() ? tr("Engine refused it") : why));
             // as the server has it
             m_client->request("CARD", [this](const OvcpMessage &m) {
                 if (m.ok())
@@ -28,14 +28,14 @@ void OvcpCard::send(const QString &cmd, std::function<void(bool)> done) {
             done(m.ok());
     });
     if (id.isEmpty())
-        emit toast(tr("The card: %1").arg(tr("not connected to the server")));
+        emit toast(tr("The card: %1").arg(tr("not connected to Engine")));
 }
 
 QJsonArray OvcpCard::matches() const { return m_game->cardIs().value("matches").toArray(); }
 
 void OvcpCard::set(const QJsonArray &matches, int now) {
     if (!m_client->connected())
-        return emit toast(tr("The card: %1").arg(tr("not connected to the server")));
+        return emit toast(tr("The card: %1").arg(tr("not connected to Engine")));
     QJsonObject card = m_game->cardIs();
     const int was = card.value("now").toInt();
     card["matches"] = matches;
@@ -145,7 +145,7 @@ void OvcpCard::save(const QString &addr, const QVariantMap &is) {
     if (addr.isEmpty()) {
         const QString as = newLane(m_game->channels(), m_game->music());
         if (as.isEmpty() || !m_client->connected())
-            return emit toast(tr("The card: %1").arg(tr("not connected to the server")));
+            return emit toast(tr("The card: %1").arg(tr("not connected to Engine")));
         // on the card before the lane is there: it never gets a shortcut of its own
         const QJsonObject was = m_game->cardIs();
         QJsonObject card = was;

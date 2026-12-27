@@ -2208,12 +2208,12 @@
         <translation>Matchkortet: %1</translation>
     </message>
     <message>
-        <source>the server refused it</source>
-        <translation>servern sa nej</translation>
+        <source>Engine refused it</source>
+        <translation>Engine sa nej</translation>
     </message>
     <message>
-        <source>not connected to the server</source>
-        <translation>inte ansluten till servern</translation>
+        <source>not connected to Engine</source>
+        <translation>inte ansluten till Engine</translation>
     </message>
 </context>
 <context>
