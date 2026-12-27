@@ -199,6 +199,22 @@ def at_once(line):
     return re.sub(r'"now([+-]\d+)"', lambda m: time.strftime('"%H:%M"', time.localtime(time.time() + 60 * int(m.group(1)))), line)
 
 
+def on_the_beat(d):
+    """What disturbs a lane whose songs meet on the beat (#529): near the end of one, and while two are heard."""
+    l, beat = d.choice(["1-20", "1-20", "1-10"]), lambda: quote(d.choice(["beat/a", "beat/b"]))
+    late = lambda: d.randrange(5000, 13500)
+    return d.choices([
+        lambda: f"LOADBG {l} {beat()}" + d.choice(["", "", " SEEK 3000", f" LENGTH {d.randrange(4000, 12000)}", " AUTO", " FADE 500", " REPLACE"]),
+        lambda: f"PLAY {l}", lambda: f"PLAY {l} {beat()}", lambda: f"CALL {l} SEEK {late()}",
+        lambda: f"LANE SET {l} AUTO {d.choice(['ON', 'ON', 'ON', 'OFF'])} {own(d)}", lambda: f"LANE SET {l} AUTO ON LOOP {d.choice(['ON', 'OFF'])} SHUFFLE {d.choice(['ON', 'OFF'])} MIX BEAT {d.choice([1, 4, 8, 16])}",
+        lambda: f"PAUSE {l}", lambda: f"RESUME {l}", lambda: f"STOP {l}{mix(d)}", lambda: f"PLAY {d.choice(['1-60', '1-50', '2-10'])} \"goals/a\"", lambda: "STOP 1-60",
+        lambda: f"CLEAR {l}{d.choice(['', ' 0', ' 1'])}", lambda: f"MOVE {l} 0 1", lambda: f"CUE {l} {d.randrange(3)}", lambda: f"SHUFFLE {l}",
+        lambda: f"START {l} {beat()} {d.randrange(4000)}", lambda: f"ENDPOINT {l} {beat()} {d.choice(['NONE', str(late())])}", lambda: f"POINTS {beat()} IN {d.randrange(3000)} OUT {late()}",
+        lambda: f"LANE SET {l} THEN {d.choice(['1-10', '1-20'])} BEAT {d.choice([4, 8])}", lambda: f"LANE SET {l} THEN OFF", lambda: f"LANE MOVE {l} 1-{d.choice([20, 25])}", lambda: f"PLAY {l} {beat()} PREVIEW",
+        lambda: f"PLAY {l} TRANSITION BEAT", lambda: f"PLAY 1-20 THEN 1-10 BEAT 4",
+    ], [6, 4, 3, 12, 3, 4, 2, 4, 2, 2, 2, 1, 2, 2, 1, 1, 2, 1, 1, 1, 1, 1, 2, 1])[0]()
+
+
 def raw(d):
     """Bytes that are no command."""
     return d.choice([
@@ -213,9 +229,15 @@ def game(seed, length=120):
     # what this game is mostly about, so that some go deep
     weights = d.choice([(8, 2, 1, 1, 1), (8, 2, 1, 1, 1), (4, 4, 4, 1, 1), (2, 1, 6, 1, 1), (4, 6, 1, 1, 1), (9, 1, 0, 0, 1), (3, 1, 1, 0, 9), (0, 0, 0, 0, 9)])
     pace = d.choice([0, 30, 150, 400])
-    steps = []
+    steps, beats = [], d.random() < .25
+    if beats:
+        steps = [{"line": x, "who": 0, "wait": 0} for x in ("CLEAR 1-20", 'LOADBG 1-20 "beat/a"', 'LOADBG 1-20 "beat/b"', 'LOADBG 1-10 "beat/b"', "LANE SET 1-20 AUTO ON LOOP ON MIX BEAT 8", 'MEDIA BEATS "beat/a"', 'MEDIA BEATS "beat/b"', "PLAY 1-20")]
+        pace = d.choice([150, 400, 800])
     for _ in range(length):
         r, who = d.random(), d.randrange(3)
+        if beats and r > .10 and d.random() < .85:
+            steps.append({"line": on_the_beat(d), "who": who, "wait": int(d.random() * pace)})
+            continue
         wait = int(d.random() * pace) if d.random() < .7 else 0
         if r < .04:
             steps.append({"op": d.choice(["restart", "kill", "drop", "half", "add file", "remove file", "rename file", "game type", "session"]), "who": who, "n": d.randrange(100), "wait": wait})

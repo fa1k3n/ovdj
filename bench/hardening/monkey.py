@@ -132,7 +132,8 @@ def agree(desk, other):
         elif "ovcp-ingame" in names:
             pads = {n[9:] for n in names if re.fullmatch(r"ovcp-pad-\d+-\d+", n)}
             # a lane may be left out of In-game on purpose (Game type)
-            if not pads <= set(ls) or pads != set(ls) and not desk.hides:
+            over = not pads and "ovcp-sheet" in names and desk.prop("ovcp-sheet", "mode") == "max"  # the Game sheet, made as large as it goes
+            if not over and (not pads <= set(ls) or pads != set(ls) and not desk.hides):
                 wrong = ("pads", f"In-game has {sorted(pads)}, the engine {sorted(ls)}")
             for a, l in ls.items():
                 if wrong is None and (shown := desk.text(f"ovcp-pad-name-{a}")) is not None and shown.strip().lower() not in desk.named | {l["name"].lower()}:
