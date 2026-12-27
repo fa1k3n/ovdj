@@ -209,6 +209,16 @@ are left out when there is none. It has only what the files say: no Spotify trac
     VENUE USE <name>|NONE          → 202; 404 no such venue
     VENUE REMOVE <name>            → 202; 404 no such venue
 
+A portable kit's update (#490); `501 UPDATE FAILED` on every other server:
+
+    UPDATE                         → 201 UPDATE OK, {"state","version","from","why","by":"screen"|"stick","at","running","arch","port","quiet"}
+    UPDATE INSTALL                 → 202; 403 unless one is `ready`. It is installed when nothing plays and no game is on
+    UPDATE LATER                   → 202; 403 unless one is `waiting`. It stays, `ready`
+
+The states are `none`, `checking`, `ready`, `waiting`, `installing`, `restarting`, `updated`, `back` and `refused` (with `why`); each change is
+`101 UPDATE` with the same but `quiet`. The file is sent to the web port (`port`): `POST /update`, with `Authorization: Bearer TOKEN` from a
+screen that is paired. `200 {"ok":true}` when the kit has all of it, and installs it as after `UPDATE INSTALL`; else `{"error":"…"}`.
+
 A portable kit's network (#147); `501 NETWORK FAILED` on every other server. For a screen with full access:
 
     NETWORK                        → 201 NETWORK OK, {"wifi":"own"|"venue","own","venue","password","address"}

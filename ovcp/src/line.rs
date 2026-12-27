@@ -282,6 +282,17 @@ pub enum LaneOp {
     },
 }
 
+/// `UPDATE …`: a portable kit's own update (#490).
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub enum UpdateOp {
+    /// `UPDATE`: what it is doing.
+    Info,
+    /// `UPDATE INSTALL`: the one that is ready, once nothing plays.
+    Install,
+    /// `UPDATE LATER`: not the one that waits; it stays, ready.
+    Later,
+}
+
 /// `NETWORK …`: the network of a portable kit (#147).
 #[derive(Clone, PartialEq)]
 pub enum NetworkOp {
@@ -725,8 +736,8 @@ pub enum Command {
     Venue(VenueOp),
     /// `NETWORK …` (#147): a portable kit's Wi-Fi.
     Network(NetworkOp),
-    /// `UPDATE`: a kit's own update (#490); true is `UPDATE INSTALL`.
-    Update(bool),
+    /// `UPDATE`: a kit's own update (#490).
+    Update(UpdateOp),
     /// `STATUS` (#532): what a panel on the computer itself shows.
     Status,
     Cinf(String),
@@ -867,7 +878,7 @@ impl Command {
                 | Command::Thumbnail(_)
                 | Command::Transition(None)
                 | Command::Status
-                | Command::Update(false) => true,
+                | Command::Update(UpdateOp::Info) => true,
                 Command::Mixer { level, .. } | Command::Master { level, .. } => level.is_none(),
                 Command::MuteChannel { on, .. } => on.is_none(),
                 Command::Pfl { on, .. } => on.is_none(),
@@ -1619,8 +1630,9 @@ fn command(name: &str, p: &[String]) -> Result<Command, Refusal> {
             _ => return Err(Refusal::Bad),
         }),
         "UPDATE" => Command::Update(match (p.first().map(|w| w.to_ascii_uppercase()).as_deref(), p.len()) {
-            (None, _) => false,
-            (Some("INSTALL"), 1) => true,
+            (None, _) => UpdateOp::Info,
+            (Some("INSTALL"), 1) => UpdateOp::Install,
+            (Some("LATER"), 1) => UpdateOp::Later,
             _ => return Err(Refusal::Bad),
         }),
         "STATUS" if !p.is_empty() => return Err(Refusal::Bad),

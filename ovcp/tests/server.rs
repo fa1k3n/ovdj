@@ -308,6 +308,109 @@ async fn a_kit_tells_of_its_update_and_installs_it_when_asked() {
     let _ = std::fs::remove_dir_all(&dir);
 }
 
+/// The file that updates a kit is sent to the web port, and goes on to the kit as it comes; only from a screen that may do everything.
+/// Requirements: RP-205.
+#[cfg(unix)]
+#[tokio::test]
+async fn an_update_is_sent_to_a_kit_a_piece_at_a_time() {
+    use tokio::io::{AsyncBufReadExt, AsyncReadExt, AsyncWriteExt};
+    const SIZE: usize = 40_000_000;
+    let dir = tempfile::tempdir().unwrap();
+    let at = dir.path().join("kit.sock");
+    let kit = tokio::net::UnixListener::bind(&at).unwrap();
+    let (asked, mut asks) = tokio::sync::mpsc::unbounded_channel();
+    // as `ovdj-kit answer` does it: one that starts with "bad" is refused at once, and one that ends too early is forgotten
+    tokio::spawn(async move {
+        loop {
+            let (sock, _) = kit.accept().await.unwrap();
+            let asked = asked.clone();
+            tokio::spawn(async move {
+                let (rd, mut wr) = sock.into_split();
+                let mut rd = tokio::io::BufReader::new(rd);
+                let mut word = String::new();
+                for _ in 0..3 {
+                    let mut l = String::new();
+                    rd.read_line(&mut l).await.unwrap();
+                    word += &l;
+                }
+                wr.write_all(b"ok\n").await.unwrap();
+                let word = word.trim().to_string();
+                if word != "update-take" {
+                    if word != "state" {
+                        asked.send(word).unwrap();
+                    }
+                    return;
+                }
+                let (mut n, mut part) = (0, vec![0; 1 << 16]);
+                loop {
+                    let got = rd.read(&mut part).await.unwrap();
+                    if n == 0 && part.starts_with(b"bad") {
+                        wr.write_all(b"no signature\n").await.unwrap();
+                        return;
+                    }
+                    n += got;
+                    if got == 0 {
+                        break;
+                    }
+                }
+                asked.send(format!("took {n}")).unwrap();
+                wr.write_all(if n == SIZE { b"done\n" } else { b"no cut\n" }).await.unwrap_or_default();
+            });
+        }
+    });
+    let shared = Shared::new(Hub::new(ovcp::script::standard()), Arc::new(|_: &Audio| {}));
+    let net = Net::new(shared.clone()).with_trusted(|ip| ip == IpAddr::V4(Ipv4Addr::LOCALHOST));
+    let tcp = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
+    let ws = tokio::net::TcpListener::bind("0.0.0.0:0").await.unwrap();
+    let port = ws.local_addr().unwrap().port();
+    let tcp_at = tcp.local_addr().unwrap();
+    tokio::spawn(serve(net, tcp, ws, None));
+    let post = async |from: &str, more: &str, says: usize, body: Vec<u8>| {
+        let sock = tokio::net::TcpSocket::new_v4().unwrap();
+        sock.bind(format!("{from}:0").parse().unwrap()).unwrap();
+        let mut s = sock.connect(format!("127.0.0.1:{port}").parse().unwrap()).await.unwrap();
+        let head = format!("POST /update HTTP/1.1\r\nHost: 127.0.0.1:{port}\r\nConnection: close\r\nContent-Length: {says}\r\n{more}\r\n");
+        s.write_all(head.as_bytes()).await.unwrap();
+        s.write_all(&body).await.unwrap();
+        if body.len() < says {
+            return String::new();
+        }
+        let mut all = String::new();
+        s.read_to_string(&mut all).await.unwrap();
+        format!("{} {}", &all[9..12], all.rsplit("\r\n").next().unwrap())
+    };
+    let own = "127.0.0.1";
+    assert_eq!(post(own, "", 3, b"abc".to_vec()).await, r#"501 {"error":"no kit"}"#);
+    ovcp::kit::attach_with(&shared, at, dir.path().join("told.json")).await;
+    assert_eq!(post("127.0.0.2", "", 3, b"abc".to_vec()).await, r#"403 {"error":"not paired"}"#);
+    assert_eq!(post("127.0.0.2", "Authorization: Bearer nonsense\r\n", 3, b"abc".to_vec()).await, r#"403 {"error":"not paired"}"#);
+    assert_eq!(post(own, "Origin: https://example.com\r\n", 3, b"abc".to_vec()).await, r#"403 {"error":"origin"}"#);
+    // a screen that looks only, and one that may do everything
+    let mut s = TcpScreen::new(tcp_at).await;
+    let mut token = Vec::new();
+    for (name, only) in [("Board", " READONLY"), ("Desk", "")] {
+        s.send("PAIR\r\n").await;
+        assert_eq!(s.next().await, "201 PAIR OK");
+        let pin = serde_json::from_str::<serde_json::Value>(&s.next().await).unwrap()["pin"].as_str().unwrap().to_string();
+        s.send(&format!("PAIR {pin} \"{name}\"{only}\r\n")).await;
+        assert_eq!(s.next().await, "201 PAIR OK");
+        token.push(serde_json::from_str::<serde_json::Value>(&s.next().await).unwrap()["token"].as_str().unwrap().to_string());
+    }
+    let bearer = |n: usize| format!("Authorization: Bearer {}\r\n", token[n]);
+    assert_eq!(post("127.0.0.2", &bearer(0), 3, b"abc".to_vec()).await, r#"403 {"error":"not paired"}"#);
+    // all of it, and it is installed
+    assert_eq!(post("127.0.0.2", &bearer(1), SIZE, vec![b'x'; SIZE]).await, r#"200 {"ok":true}"#);
+    assert_eq!(asks.recv().await.unwrap(), format!("took {SIZE}"));
+    assert_eq!(asks.recv().await.unwrap(), "update-install");
+    // the kit's word for why not, and nothing is installed
+    assert_eq!(post(own, "", 100_000, [b"bad".to_vec(), vec![0; 99_997]].concat()).await, r#"400 {"error":"signature"}"#);
+    // the screen stops
+    post(own, "", SIZE, vec![b'x'; 3_000_000]).await;
+    let took = tokio::time::timeout(std::time::Duration::from_secs(10), asks.recv()).await.unwrap().unwrap();
+    assert!(took.starts_with("took ") && took != format!("took {SIZE}"), "{took}");
+    assert!(asks.try_recv().is_err());
+}
+
 /// Pairing over the network: 127.0.0.1 is the server's own machine, 127.0.0.2 another computer.
 /// Requirements: RP-29, RP-31.
 #[tokio::test]

@@ -3,10 +3,12 @@
 //! may open, does it. One question a connection: a word, a network's name and its password, a line each. It answers
 //! `ok` and what it has to say, or `no` and why.
 
+use std::future::poll_fn;
 use std::path::{Path, PathBuf};
 use std::sync::Arc;
 use std::time::Duration;
 
+use axum::body::{Body, HttpBody};
 use ovdj_names::{Message, msg};
 use serde_json::{Value, json};
 use tokio::io::{AsyncBufReadExt, AsyncWriteExt, BufReader, Lines};
@@ -15,7 +17,7 @@ use tokio::net::unix::OwnedReadHalf;
 
 use crate::handle::Shared;
 use crate::hub::{Done, Job, JobOp};
-use crate::line::NetworkOp;
+use crate::line::{NetworkOp, UpdateOp};
 
 /// Where the kit answers; `OVDJ_KIT_SOCKET` is another place (the tests).
 pub const SOCKET: &str = "/run/ovdj-kit.sock";
@@ -45,6 +47,7 @@ pub async fn attach_with(s: &Shared, at: PathBuf, update: PathBuf) {
     // A kit from the start, before the first screen; which network it is on comes in a moment.
     s.act(|hub, now| hub.network(unknown(), now)).await;
     let at: Arc<Path> = at.into();
+    let _ = s.kit.set(at.clone());
     {
         let (s, at) = (s.clone(), at.clone());
         tokio::spawn(async move { tell(&s, &at, None).await });
@@ -100,8 +103,8 @@ async fn updates(s: Shared, from: PathBuf) {
 }
 
 async fn run(s: &Shared, at: &Path, job: Job) {
-    if job.op == JobOp::Update {
-        let done = ask(at, "update-install", "", "").await.map_or_else(
+    if let JobOp::Update(op) = job.op {
+        let done = ask(at, if op == UpdateOp::Later { "update-later" } else { "update-install" }, "", "").await.map_or_else(
             |e| {
                 eprintln!("the kit's update: {e}");
                 Done::Refused(503)
@@ -167,6 +170,59 @@ async fn ask(at: &Path, word: &str, name: &str, password: &str) -> Result<Lines<
         Ok(Ok(Some(l))) if l == "ok" => Ok(lines),
         Ok(Ok(Some(l))) => Err(l.strip_prefix("no ").unwrap_or(&l).to_string()),
         _ => Err("no answer".into()),
+    }
+}
+
+/// The longest a screen may send nothing of an update, and the kit take nothing of it.
+const STALL: Duration = Duration::from_secs(30);
+/// Checking the last of an update, and writing it to a slow SD card.
+const CHECK: Duration = Duration::from_secs(120);
+
+/// An update from a screen (#490), passed on to the kit a piece at a time as it comes, and installed: it waits there until nothing
+/// plays. The error is a word for why not, as `ovdj-update` has them, or `stopped`: the screen is gone, or did not go on.
+pub async fn take(at: &Path, body: &mut Body) -> Result<(), String> {
+    let gone = |e: std::io::Error| {
+        eprintln!("the kit's update: {e}");
+        "busy".to_string()
+    };
+    let (rd, mut wr) = UnixStream::connect(at).await.map_err(gone)?.into_split();
+    wr.write_all(b"update-take\n\n\n").await.map_err(gone)?;
+    let mut lines = BufReader::new(rd).lines();
+    match tokio::time::timeout(SCAN, lines.next_line()).await {
+        Ok(Ok(Some(l))) if l == "ok" => {}
+        _ => return Err("busy".into()),
+    }
+    loop {
+        // the kit may refuse it before all of it is there
+        let part = tokio::select! {
+            l = lines.next_line() => return said(l),
+            p = tokio::time::timeout(STALL, poll_fn(|cx| Pin::new(&mut *body).poll_frame(cx))) => p,
+        };
+        match part {
+            Ok(Some(Ok(f))) => {
+                if let Ok(data) = f.into_data() {
+                    match tokio::time::timeout(STALL, wr.write_all(&data)).await {
+                        Ok(Ok(())) => {}
+                        Ok(Err(_)) => break,
+                        Err(_) => return Err("busy".into()),
+                    }
+                }
+            }
+            Ok(None) => break,
+            // closed here, the kit sees the end of a file that is not whole, and forgets it
+            Ok(Some(Err(_))) | Err(_) => return Err("stopped".into()),
+        }
+    }
+    let _ = wr.shutdown().await;
+    said(tokio::time::timeout(CHECK, lines.next_line()).await.map_err(|_| "busy")?)?;
+    ask(at, "update-install", "", "").await.map(|_| ())
+}
+
+fn said(line: std::io::Result<Option<String>>) -> Result<(), String> {
+    match line {
+        Ok(Some(l)) if l == "done" => Ok(()),
+        Ok(Some(l)) => Err(l.strip_prefix("no ").unwrap_or(&l).to_string()),
+        _ => Err("busy".into()),
     }
 }
 

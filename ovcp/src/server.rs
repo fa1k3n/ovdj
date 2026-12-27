@@ -26,6 +26,8 @@ use axum::extract::{ConnectInfo, State};
 use axum::http::{HeaderMap, StatusCode, header};
 use axum::response::{IntoResponse, Response};
 use axum::routing::get;
+#[cfg(unix)]
+use axum::routing::post;
 use tokio::io::{AsyncBufRead, AsyncBufReadExt, AsyncRead, AsyncReadExt, AsyncWrite, AsyncWriteExt, BufReader, ReadBuf};
 use tokio::net::TcpListener;
 
@@ -284,6 +286,11 @@ impl Net {
         self.to.lock().await.paired(token).is_some()
     }
 
+    /// May this one do everything (still): on this machine or a kit's own network, or with the token of a screen paired for it?
+    async fn may(&self, peer: SocketAddr, token: &str) -> bool {
+        self.no_pairing(peer.ip()) || self.to.lock().await.paired(token).is_some_and(|(_, readonly)| !readonly)
+    }
+
     async fn connect(&self, peer: SocketAddr) -> (Id, Rx, Arc<Waiting>) {
         let (own, open) = ((self.trusted)(peer.ip()), self.no_pairing(peer.ip()));
         self.to.connect(|hub| if open && !own { hub.connect_guest() } else { hub.connect_from(open) }).await
@@ -372,6 +379,13 @@ pub async fn serve_with(s: Net, tcp: TcpListener, ws: TcpListener, web: Option<P
             s.to.lock().await.sound_port = Some(a.port());
         }
         app = app.route("/sound", get(sound::upgrade));
+    }
+    #[cfg(unix)]
+    {
+        app = app.route("/update", post(update));
+    }
+    if let Ok(a) = ws.local_addr() {
+        s.to.act(|hub, now| hub.web_port(a.port(), now)).await;
     }
     if let Some(dir) = web {
         app = app.fallback_service(tower_http::services::ServeDir::new(dir));
@@ -464,6 +478,36 @@ async fn upgrade(ws: WebSocketUpgrade, ConnectInfo(peer): ConnectInfo<SocketAddr
     }
     let most = if (s.trusted)(peer.ip()) { LINE } else { MESSAGE };
     ws.max_message_size(most).on_upgrade(move |sock| websocket(s, sock, peer))
+}
+
+/// `POST /update` (#490): the file that updates a kit, from a screen that may do everything: `Authorization: Bearer` and its token, or
+/// nothing where none is asked for. It is on its way to the kit as it comes, and never whole in memory. The answer is `{"ok":true}`
+/// when the kit has taken it, and it waits there until nothing plays; or `{"error":"…"}`, a word that the screens have the text for.
+#[cfg(unix)]
+async fn update(ConnectInfo(peer): ConnectInfo<SocketAddr>, headers: HeaderMap, State(s): State<Net>, mut body: axum::body::Body) -> Response {
+    let field = |h| headers.get(h).and_then(|v| v.to_str().ok());
+    let answer = |code: StatusCode, v: serde_json::Value| (code, [(header::CONTENT_TYPE, "application/json")], v.to_string()).into_response();
+    let no = |code, why: &str| answer(code, serde_json::json!({"error": why}));
+    if !origin_ok(field(header::ORIGIN), field(header::HOST), &s.origins, &s.names) {
+        return no(StatusCode::FORBIDDEN, "origin");
+    }
+    if !s.may(peer, field(header::AUTHORIZATION).and_then(|t| t.strip_prefix("Bearer ")).unwrap_or_default()).await {
+        return no(StatusCode::FORBIDDEN, "not paired");
+    }
+    let Some(kit) = s.to.kit.get().cloned() else { return no(StatusCode::NOT_IMPLEMENTED, "no kit") };
+    eprintln!("{peer} sends an update");
+    match crate::kit::take(&kit, &mut body).await {
+        Ok(()) => answer(StatusCode::OK, serde_json::json!({"ok": true})),
+        Err(why) => {
+            eprintln!("the update from {peer} is not taken: {why}");
+            // What it still sends is read and dropped for a while: closed on it, the connection would end before the answer is there.
+            let rest = async {
+                while std::future::poll_fn(|cx| axum::body::HttpBody::poll_frame(Pin::new(&mut body), cx)).await.is_some_and(|f| f.is_ok()) {}
+            };
+            let _ = tokio::time::timeout(Duration::from_secs(1), rest).await;
+            no(if why == "busy" { StatusCode::CONFLICT } else { StatusCode::BAD_REQUEST }, &why)
+        }
+    }
 }
 
 /// `/rcp`, the path before the protocol's new name (#307): screens and scripts made for it work as before.
@@ -602,18 +646,13 @@ mod sound {
         ws.max_message_size(16 * 1024).on_upgrade(move |sock| desk(s, sock, peer))
     }
 
-    /// May this one listen (still)?
-    async fn may(s: &Net, peer: SocketAddr, token: &str) -> bool {
-        s.no_pairing(peer.ip()) || s.to.lock().await.paired(token).is_some_and(|(_, readonly)| !readonly)
-    }
-
     async fn desk(s: Net, mut sock: WebSocket, peer: SocketAddr) {
         let Some(desks) = s.desks.clone() else { return };
         let first = tokio::time::timeout(GONE, sock.recv()).await;
         let Ok(Some(Ok(Message::Text(t)))) = &first else { return };
         let first = serde_json::from_str::<Value>(t.as_str()).unwrap_or_default();
         let token = first["token"].as_str().unwrap_or_default().to_string();
-        if !may(&s, peer, &token).await {
+        if !s.may(peer, &token).await {
             let _ = sock.send(Message::Text(r#"{"error":"not paired"}"#.into())).await;
             let _ = sock.send(Message::Close(None)).await;
             return;
@@ -661,7 +700,7 @@ mod sound {
                     }
                 }
                 _ = every.tick() => {
-                    if heard.elapsed() > GONE || !may(&s, peer, &token).await {
+                    if heard.elapsed() > GONE || !s.may(peer, &token).await {
                         break;
                     }
                 }
@@ -748,7 +787,7 @@ mod sound {
                 }
                 _ = every.tick() => {
                     looks += 1;
-                    if heard.elapsed() > GONE || (looks.is_multiple_of(20) && !may(&s, peer, token).await) {
+                    if heard.elapsed() > GONE || (looks.is_multiple_of(20) && !s.may(peer, token).await) {
                         break;
                     }
                     (talks && spoke.elapsed() > MUTE).then(|| r#"{"talk":false}"#.to_string())
