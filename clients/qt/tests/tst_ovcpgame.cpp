@@ -665,10 +665,11 @@ private slots:
         QVERIFY(pad("entrance1").value("been").toBool() && !pad("entrance2").value("been").toBool());
         // the last one: nothing more to go to
         QVERIFY(game->card().value("next").toMap().isEmpty());
-        const auto sent = fake->commands().size();
+        const auto went = [&] { return fake->commands().filter("CARD GO").size(); }; // the state may be read meanwhile
+        const auto before = went();
         game->press("nextmatch");
         QTest::qWait(100);
-        QCOMPARE(fake->commands().size(), sent);
+        QCOMPARE(went(), before);
         QSignalSpy asked(game, &OvcpGame::someoneAsked);
         game->press("someone");
         QCOMPARE(asked.count(), 1);
