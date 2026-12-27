@@ -83,6 +83,7 @@ private slots:
         QCOMPARE(at0("PLAY 1-6").line, "PLAY 1-6");
         QVERIFY(at0("INFO ").candidates.isEmpty());
         QVERIFY(at0("LANE LIST ").candidates.isEmpty());
+        QCOMPARE(inserts(at("CARD GO ")), QStringList({"NEXT"}));
         QCOMPARE(at0("LANE A").line, "LANE ADD ");
         QVERIFY(at0("LANE ADD ").candidates.isEmpty()); // an address of a lane to be
         QCOMPARE(at0("LANE ADD 3-10 Bells AU").line, "LANE ADD 3-10 Bells AUTO ");

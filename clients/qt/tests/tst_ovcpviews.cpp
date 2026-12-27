@@ -948,9 +948,9 @@ private slots:
         types->confirm();
         QVERIFY(QTest::qWaitFor([&] { return types->preview().value("kind") == "done"; }, 2000));
         types->cancel();
-        // laid out as it was made: the wrestlers first, and the intermission last
+        // laid out as it was made: the wrestlers first, then the intermission and the sound effects
         QCOMPARE(game->useOrder().first(), "1-20");
-        QCOMPARE(game->useOrder().last(), "1-10");
+        QCOMPARE(game->useOrder().value(6), "1-10");
         QTemporaryDir stick;
         types->copyFile(is.value("file").toString(), stick.path());
         QCOMPARE(readFile(stick.path() + "/Wrestling.json").value("lanes").toArray()[1].toObject().value("name").toString(), "Wrestlare 1");

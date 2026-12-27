@@ -27,6 +27,7 @@ Rectangle {
     property bool here: true
     onHereChanged: here ? enter() : leave()
     function leave() {
+        someone.shown = false; match.shown = false
         GameTypes.editDone(true) // what was dragged is kept, as with Done
         for (let i = 0; i < 4 && escaped(); ++i) ; // nothing is open over it when it is shown again
     }
@@ -34,6 +35,8 @@ Rectangle {
     /// score's editor (#216): true when it did.
     function escaped() {
         if (shortcut.escaped()) return true
+        if (someone.shown) { someone.shown = false; return true }
+        if (match.shown) { match.shown = false; return true }
         if (GameTypes.editing) { if (!editor.item || !editor.item.escaped()) GameTypes.editDone(false); return true }
         if (top.escaped()) return true
         const was = score.visible
@@ -252,7 +255,10 @@ Rectangle {
         visible: !sheet.visible
         x: nav.width; width: parent.width - x; height: 32; y: parent.height - height; z: 4
         opacity: screen.offline ? .35 : 1; enabled: !screen.offline
-        Loader { active: !sheet.visible; anchors.horizontalCenter: parent.horizontalCenter; anchors.bottom: parent.bottom; sourceComponent: Component { OvcpScoreTab { } } }
+        readonly property bool show: OvcpGame.card.count !== undefined // a show has no score (#453)
+        Loader { active: !sheet.visible && !parent.show; anchors.horizontalCenter: parent.horizontalCenter; anchors.bottom: parent.bottom; sourceComponent: Component { OvcpScoreTab { } } }
+        Loader { active: !sheet.visible && parent.show; anchors.horizontalCenter: parent.horizontalCenter; anchors.bottom: parent.bottom
+                 sourceComponent: Component { CardTab { open: match.shown; onPressed: match.shown = !match.shown } } }
     }
     OvcpScoreEditor { id: score; z: 12; x: nav.width + (parent.width - nav.width - width) / 2
                      y: sheet.visible && sheet.mode === "max" ? top.height + 46 : stage.y + (sheet.visible ? sheet.y : stage.height - 32 - screen.barH) - height - 8 }
@@ -299,9 +305,11 @@ Rectangle {
         }
     }
 
+    CardList { id: match; x: nav.width; width: parent.width - x; height: parent.height; z: 40; under: 38 + screen.barRoom; onClosed: shown = false }
+    CardElse { id: someone; x: nav.width; y: top.height; width: parent.width - x; height: parent.height - y - 32 - screen.barH; z: 40; onClosed: { shown = false; screen.forceActiveFocus() } }
     ShortcutDialog { id: shortcut; anchors.fill: parent; z: 45; onClosed: screen.forceActiveFocus(); onRemoved: id => { if (editor.item) editor.item.remove(id) } }
     OvcpRing { id: ring; z: 50 }
 
     Toast { id: toast; objectName: "ovcp-toast"; anchors.centerIn: parent; z: 60 }
-    Connections { target: OvcpGame; enabled: screen.here; function onToast(t) { toast.show(t) } }
+    Connections { target: OvcpGame; enabled: screen.here; function onToast(t) { toast.show(t) } function onSomeoneAsked() { someone.shown = true } }
 }

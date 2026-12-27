@@ -1,7 +1,9 @@
 // The OVCP In-game screen's model against a fake OVCP server (DC-21 to DC-30): what it shows from the server's state and
 // events, what its presses send, "not delivered" with the same REQ id again, keyed updates, the Game sheet.
+#include "ovcpcard.h"
 #include "ovcpclient.h"
 #include "ovcpgame.h"
+#include "ovcpviews.h"
 
 #include <QJsonArray>
 #include <QJsonDocument>
@@ -34,6 +36,10 @@ static const char *Roster = R"({"home":{"name":"Norrtuna HC","players":[{"number
  {"number":19,"first":"Elias","last":"Norrby","position":"F","line":1},{"number":5,"first":"Albin","last":"Forsgård","position":"D","line":1}],
  "coaches":[{"role":"Head coach","name":"Ekdahl, Mats"}]},"away":null,"referees":["Domarsson, Anna"],"linesmen":[]})";
 
+// a show (#453): five on the card, two matches; invented names only
+static const char *ShowChannels = R"({"1": {"duck": 1.0, "layers": {"81": {"name": "Ada Storm", "color": "#f08a6a", "icon": "star", "loop": true, "foreground": null, "suspended": null, "background": {"clip": "themes/ada"}, "waiting": [], "played": []}, "82": {"name": "Bo Berg", "color": "#6fb3f0", "icon": "star", "loop": true, "foreground": null, "suspended": null, "background": {"clip": "sfx/bang"}, "waiting": [{"clip": "themes/bo", "auto": true}], "played": []}, "83": {"name": "Cleo Dunder", "color": "#f08a6a", "icon": "star", "loop": true, "foreground": null, "suspended": null, "background": {"clip": "themes/cleo"}, "waiting": [], "played": []}, "84": {"name": "Dag Eld", "color": "#6fb3f0", "icon": "star", "loop": true, "foreground": null, "suspended": null, "background": {"clip": "themes/dag"}, "waiting": [], "played": []}, "85": {"name": "Eja Frost", "color": "#f08a6a", "icon": "star", "loop": true, "foreground": null, "suspended": null, "background": {"clip": "themes/eja"}, "waiting": [], "played": []}, "10": {"name": "Intermission", "foreground": null, "suspended": null, "background": {"clip": "pause/organ"}, "waiting": [], "played": []}}}, "2": {"duck": 1.0, "layers": {"10": {"name": "Bell", "foreground": null, "suspended": null, "background": {"clip": "sfx/bell"}, "waiting": [], "played": []}}}})";
+static const char *ShowCardIs = R"({"people": ["1-81", "1-82", "1-83", "1-84", "1-85"], "matches": [{"name": "", "people": ["1-81", "1-82"]}, {"name": "Title match", "people": ["1-83", "1-84"]}], "now": 1, "came": []})";
+
 class FakeServer : public QObject {
     Q_OBJECT
 public:
@@ -42,6 +48,7 @@ public:
     QStringList lines;   // every line received
     QStringList hold;    // commands whose reply is held back
     QJsonObject channels = QJsonDocument::fromJson(Channels).object();
+    QJsonObject card; // of a show
     FakeServer() {
         connect(&server, &QTcpServer::newConnection, this, [this] {
             while (QTcpSocket *s = server.nextPendingConnection()) {
@@ -79,9 +86,11 @@ public:
         for (const char *e : Events)
             ev << QJsonDocument::fromJson(e).object();
         m["events"] = ev;
-        return QString::fromUtf8(QJsonDocument(QJsonObject{{"seq", 0}, {"rev", 1}, {"channels", channels}, {"match", m},
-                                                           {"session", QJsonObject{{"name", "Saturday"}, {"modified", false}}}})
-                                     .toJson(QJsonDocument::Compact));
+        QJsonObject all{{"seq", 0}, {"rev", 1}, {"channels", channels}, {"match", m}, {"points", QJsonObject()},
+                        {"session", QJsonObject{{"name", "Saturday"}, {"modified", false}}}};
+        if (!card.isEmpty())
+            all["card"] = card;
+        return QString::fromUtf8(QJsonDocument(all).toJson(QJsonDocument::Compact));
     }
     void answer(QTcpSocket *s, const QString &line) {
         lines << line;
@@ -610,6 +619,131 @@ private slots:
         QVERIFY(gotCommand("MATCH SET HOME 2"));
         game->closeScoreEditor();
         QVERIFY(game->edit().isEmpty());
+    }
+
+    /// The server has a show with a card.
+    void show(const QJsonObject &card) {
+        fake->channels = QJsonDocument::fromJson(ShowChannels).object();
+        fake->card = card;
+        client->askState();
+        QTRY_VERIFY(!game->card().isEmpty() && game->lane("1-81").value("name") == "Ada Storm");
+    }
+    void push(const QJsonObject &card) { fake->push("CARD", QString::fromUtf8(QJsonDocument(QJsonObject{{"card", card}}).toJson(QJsonDocument::Compact))); }
+    static QJsonObject theCard() { return QJsonDocument::fromJson(ShowCardIs).object(); }
+    QVariantMap pad(const QString &sid) const {
+        for (int i = 0; i < game->pads()->count(); ++i)
+            if (game->pads()->get(i).value("sid") == sid)
+                return game->pads()->get(i);
+        return {};
+    }
+
+    /// DC-166, DC-167: the two of the match that is now, and the next match in the same places.
+    void theCardOfAShow() {
+        QVERIFY(game->card().isEmpty());
+        show(theCard());
+        QCOMPARE(pad("entrance1").value("name").toString(), "Ada Storm");
+        QCOMPARE(pad("entrance1").value("label").toString(), "ENTRANCE");
+        // the sting is not what is shown: the theme is
+        QCOMPARE(pad("entrance2").value("song").toString(), "themes/bo");
+        const QVariantMap next = game->card().value("next").toMap();
+        QCOMPARE(next.value("n").toInt(), 2);
+        QCOMPARE(next.value("name").toString(), "Title match");
+        QCOMPARE(game->card().value("people").toList().size(), 5);
+        QVERIFY(game->hasShortcut("1-85")); // under Someone else
+        for (int i = 0; i < game->pads()->count(); ++i)
+            QVERIFY(game->pads()->get(i).value("addr") != "1-83");
+        // F1 and F2 are the two, whatever the match
+        game->tapSlot(1);
+        QVERIFY(gotCommand("PLAY 1-82"));
+        game->press("nextmatch");
+        QVERIFY(gotCommand("CARD GO 2"));
+        QJsonObject c = theCard();
+        c["now"] = 2, c["came"] = QJsonArray{"1-83"};
+        push(c);
+        QTRY_COMPARE(pad("entrance1").value("name").toString(), "Cleo Dunder");
+        QCOMPARE(pad("entrance1").value("label").toString(), "HAS COME IN");
+        QVERIFY(pad("entrance1").value("been").toBool() && !pad("entrance2").value("been").toBool());
+        // the last one: nothing more to go to
+        QVERIFY(game->card().value("next").toMap().isEmpty());
+        const auto sent = fake->commands().size();
+        game->press("nextmatch");
+        QTest::qWait(100);
+        QCOMPARE(fake->commands().size(), sent);
+        QSignalSpy asked(game, &OvcpGame::someoneAsked);
+        game->press("someone");
+        QCOMPARE(asked.count(), 1);
+    }
+
+    /// DC-167: five in a match: the fifth takes the place of one who has come in and is not heard, and nobody else moves.
+    void moreInAMatchThanThereIsRoomFor() {
+        QJsonObject c = theCard();
+        c["matches"] = QJsonArray{QJsonObject{{"name", ""}, {"people", QJsonArray{"1-81", "1-82", "1-83", "1-84", "1-85"}}}};
+        show(c);
+        const auto who = [&] {
+            QStringList out;
+            for (const char *id : {"entrance1", "entrance1/2", "entrance2", "entrance2/2"})
+                out << pad(id).value("addr").toString();
+            return out;
+        };
+        const QStringList first = who();
+        QCOMPARE(QSet<QString>(first.begin(), first.end()), (QSet<QString>{"1-81", "1-82", "1-83", "1-84"}));
+        // one comes in, and is heard: the place is kept
+        const QString one = first[2], layer = one.section('-', 1);
+const auto heard = [&](const QJsonValue &song) { // the server's lanes, and that they are to be read
+            QJsonObject ch = fake->channels["1"].toObject(), layers = ch["layers"].toObject(), l = layers[layer].toObject();
+            l["foreground"] = song;
+            layers[layer] = l, ch["layers"] = layers, fake->channels["1"] = ch;
+            fake->push(song.isNull() ? "END" : "PLAY", QString(R"({"layer":"%1","clip":"themes/x","position":0,"length":60000})").arg(one));
+        };
+        heard(QJsonObject{{"clip", "themes/x"}, {"position", 0}, {"length", 60000}, {"paused", false}});
+        c["came"] = QJsonArray{one};
+        push(c);
+        QTRY_COMPARE(pad("entrance2").value("st").toString(), "playing");
+        QCOMPARE(who(), first);
+        heard(QJsonValue::Null);
+        QStringList then = first;
+        then[2] = "1-85";
+        QTRY_COMPARE(who(), then);
+    }
+
+    /// DC-168: the card is changed with one command, and is shown at once.
+    void theCardIsMade() {
+        show(theCard());
+        OvcpViews views(client, game);
+        OvcpCard card(client, game, &views);
+        const auto is = [&](int n) { return game->cardIs()["matches"].toArray()[n - 1].toObject()["people"].toArray(); };
+        card.addMatch();
+        QCOMPARE(game->cardIs()["matches"].toArray().size(), 3);
+        QVERIFY(game->cardIs()["matches"].toArray()[2].isObject());
+        card.removeMatch(3);
+        card.put("1-85", 3); // past the last: a new match
+        QCOMPARE(is(3), QJsonArray{"1-85"});
+        QVERIFY(card.sent.last().startsWith("CARD SET {"));
+        card.trade("1-85", 3, 1);
+        QCOMPARE(is(1), (QJsonArray{"1-81", "1-82", "1-85"}));
+        QVERIFY(is(3).isEmpty());
+        const auto n = card.sent.size();
+        card.put("1-85", 1); // in it already
+        card.put("9-90", 1); // nobody on the card
+        QCOMPARE(card.sent.size(), n);
+        // the one that is now stays now, wherever it goes
+        card.moveMatch(1, 3);
+        QCOMPARE(game->cardIs()["now"].toInt(), 3);
+        card.moveMatch(1, 2);
+        QCOMPARE(game->cardIs()["now"].toInt(), 3);
+        card.removeMatch(1);
+        QCOMPARE(game->cardIs()["now"].toInt(), 2);
+        card.removeMatch(2); // the last, and it was now
+        QCOMPARE(game->cardIs()["now"].toInt(), 1);
+        card.removeMatch(1);
+        QCOMPARE(game->cardIs()["now"].toInt(), 0);
+        // a wrestler: the lane first, and then on the card
+        card.save({}, {{"name", "Fia \"Fury\" Gran"}, {"color", OvcpCard::blue()}, {"sting", "sfx/bang"}, {"theme", "themes/fia"}});
+        QTRY_VERIFY2(card.sent.contains("LOADBG 1-95 sfx/bang PLAN 1"), qPrintable(card.sent.join(" | ")));
+        QVERIFY(card.sent.contains("LANE ADD 1-95 \"Fia \\\"Fury\\\" Gran\" LOOP ON COLOR #6fb3f0 ICON star"));
+        QVERIFY2(card.sent.last().startsWith("LOADBG 1-95 themes/fia AUTO"), qPrintable(card.sent.last()));
+        QVERIFY(game->onCard("1-95"));
+        QCOMPARE(game->cardIs()["people"].toArray().size(), 6);
     }
 
     void offlineThenBack() {

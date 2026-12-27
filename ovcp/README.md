@@ -886,6 +886,21 @@ All lanes are equal: any lane can hand over to any other (`LANE SET 1-60 THEN 1-
 - A press while the lane plays starts nothing. Each lane is stopped by itself. A lane's own `WITH` counts only when it is pressed
   itself, and not for `PLAY ch-layer clip`.
 
+## The card of a show (#453)
+
+Who comes in, in which match, and which match is now. Everyone on it is a lane; the card says no more than which.
+
+| Command | Reply |
+|---|---|
+| `CARD` | `201 {"card":{"people":["1-20","1-30"],"matches":[{"name":"","people":["1-20","1-30"]}],"now":1,"came":["1-20"]}}`, or `{"card":null}` without one. `now` counts from 1; `came`: who has come in during it |
+| `CARD SET {json}` | `202`: this card in place of it, all on one line. Without `now` it goes on at the match that was now |
+| `CARD NONE` | `202`: no card |
+| `CARD GO n\|NEXT` | `202`: that match is now. Nothing plays or stops, and `came` is empty again. `403` when there is no such match |
+
+`101 CARD` has the body of `CARD`, at each change; `"card"` is in the state when there is one, and in a saved session. A game
+type can have it in its file, as `{"people": …, "matches": …}`; a new game begins at the first match. Someone comes in when the lane
+is played for the arena. A lane that is moved is followed, and one that is removed is taken off it. A read-only screen reads it.
+
 ## Transitions (#419)
 
 How a press goes over from what plays, as on a video mixer: a transition is armed, and every press uses it until another is

@@ -154,6 +154,7 @@ Window {
     Binding { target: Venues; property: "looking"; value: win.view === "sessions" || win.view === "settings" && AppSettings.setupTab === "venues" }
     Connections { target: OvcpViews; function onToast(text) { toast.show(text) } }
     Connections { target: GameTypes; function onToast(text) { toast.show(text) } }
+    Connections { target: ShowCard; function onMediaAsked(clip) { OvcpViews.mediaSong = clip; win.go("tracks") } }
     Connections { target: Automations; function onAsked() { win.go("automation") } }
     Connections { target: Venues; function onToast(text) { toast.show(text) } }
     Connections { target: OvcpGame; enabled: win.view !== "in-game"; function onToast(text) { toast.show(text) } }
@@ -298,7 +299,7 @@ Window {
             }
             Txt { anchors.right: parent.right; anchors.rightMargin: 20; height: parent.height; u: true; px: 12; color: Rink.mute
                   objectName: "footer-keys"
-                  text: win.view === "tracks" ? qsTr("F1–F8 shortcuts · Space plays the song · Esc stop music") : win.view === "planning" ? qsTr("F1–F8 shortcuts · Space plays the lane · Esc stop music") : qsTr("F1–F8 shortcuts · Space stop/play · Esc stop music") }
+                  text: win.view === "tracks" ? qsTr("F1–F8 shortcuts · Space plays the song · Esc stop music") : win.view === "planning" && !(page.item && page.item.byCard) ? qsTr("F1–F8 shortcuts · Space plays the lane · Esc stop music") : qsTr("F1–F8 shortcuts · Space stop/play · Esc stop music") }
         }
 
         Toast { id: toast; anchors.centerIn: parent; z: 20 }

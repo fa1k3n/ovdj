@@ -302,6 +302,260 @@
     </message>
 </context>
 <context>
+    <name>CardElse</name>
+    <message>
+        <source>Someone else</source>
+        <translation>Någon annan</translation>
+    </message>
+    <message>
+        <source>A press is heard in the headphones only.</source>
+        <translation>Ett tryck hörs bara i hörlurarna.</translation>
+    </message>
+    <message>
+        <source>A press cuts in at once, over what plays.</source>
+        <translation>Ett tryck bryter in direkt, över det som spelar.</translation>
+    </message>
+    <message>
+        <source>There is nobody on the card yet: add them in Set list, under Card.</source>
+        <translation>Ingen är på matchkortet än: lägg till dem i Låtlistan, under Matchkort.</translation>
+    </message>
+    <message>
+        <source>Close</source>
+        <translation>Stäng</translation>
+    </message>
+    <message>
+        <source>In no match</source>
+        <translation>I ingen match</translation>
+    </message>
+</context>
+<context>
+    <name>CardFace</name>
+    <message>
+        <source>Someone else</source>
+        <translation>Någon annan</translation>
+    </message>
+    <message>
+        <source>The card is done</source>
+        <translation>Matchkortet är slut</translation>
+    </message>
+    <message>
+        <source>Next match</source>
+        <translation>Nästa match</translation>
+    </message>
+    <message>
+        <source>Match %1 of %2</source>
+        <translation>Match %1 av %2</translation>
+    </message>
+    <message>
+        <source>Everyone on the card</source>
+        <translation>Alla på matchkortet</translation>
+    </message>
+</context>
+<context>
+    <name>CardList</name>
+    <message>
+        <source>Nobody yet</source>
+        <translation>Ingen än</translation>
+    </message>
+    <message>
+        <source>Now</source>
+        <translation>Nu</translation>
+    </message>
+    <message>
+        <source>Done</source>
+        <translation>Klar</translation>
+    </message>
+    <message>
+        <source>The card is made in Set list, under Card.</source>
+        <translation>Matchkortet görs i Låtlistan, under Matchkort.</translation>
+    </message>
+</context>
+<context>
+    <name>CardPerson</name>
+    <message>
+        <source>None</source>
+        <translation>Ingen</translation>
+    </message>
+    <message>
+        <source>Change</source>
+        <translation>Byt</translation>
+    </message>
+    <message>
+        <source>Choose a song…</source>
+        <translation>Välj en låt…</translation>
+    </message>
+    <message>
+        <source>New wrestler</source>
+        <translation>Ny wrestlare</translation>
+    </message>
+    <message>
+        <source>Name</source>
+        <translation>Namn</translation>
+    </message>
+    <message>
+        <source>Corner</source>
+        <translation>Ringhörna</translation>
+    </message>
+    <message>
+        <source>Red</source>
+        <translation>Röd</translation>
+    </message>
+    <message>
+        <source>Blue</source>
+        <translation>Blå</translation>
+    </message>
+    <message>
+        <source>Sting, before the theme</source>
+        <translation>Sting, före entrélåten</translation>
+    </message>
+    <message>
+        <source>Theme</source>
+        <translation>Entrélåt</translation>
+    </message>
+    <message>
+        <source>No song yet</source>
+        <translation>Ingen låt än</translation>
+    </message>
+    <message>
+        <source>Starts at %1</source>
+        <translation>Börjar vid %1</translation>
+    </message>
+    <message>
+        <source>Starts at its beginning</source>
+        <translation>Börjar från början</translation>
+    </message>
+    <message>
+        <source>Set the start</source>
+        <translation>Ställ in starten</translation>
+    </message>
+    <message>
+        <source>In</source>
+        <translation>Med i</translation>
+    </message>
+    <message>
+        <source>Stop listening</source>
+        <translation>Sluta lyssna</translation>
+    </message>
+    <message>
+        <source>Listen in the headphones</source>
+        <translation>Lyssna i hörlurarna</translation>
+    </message>
+    <message>
+        <source>Click again: remove</source>
+        <translation>Klicka igen: ta bort</translation>
+    </message>
+    <message>
+        <source>Remove from the show</source>
+        <translation>Ta bort från showen</translation>
+    </message>
+    <message>
+        <source>Cancel</source>
+        <translation>Avbryt</translation>
+    </message>
+    <message>
+        <source>Save</source>
+        <translation>Spara</translation>
+    </message>
+    <message>
+        <source>Add</source>
+        <translation>Lägg till</translation>
+    </message>
+</context>
+<context>
+    <name>CardTab</name>
+    <message>
+        <source>Match %1 of %2</source>
+        <translation>Match %1 av %2</translation>
+    </message>
+    <message>
+        <source>No match on the card yet</source>
+        <translation>Ingen match på matchkortet än</translation>
+    </message>
+</context>
+<context>
+    <name>CardView</name>
+    <message>
+        <source>missing</source>
+        <translation>saknas</translation>
+    </message>
+    <message>
+        <source>The card · 1 match</source>
+        <translation>Matchkortet · 1 match</translation>
+    </message>
+    <message>
+        <source>The card · %1 matches</source>
+        <translation>Matchkortet · %1 matcher</translation>
+    </message>
+    <message>
+        <source>Add a match</source>
+        <translation>Lägg till en match</translation>
+    </message>
+    <message>
+        <source>Now</source>
+        <translation>Nu</translation>
+    </message>
+    <message>
+        <source>Done</source>
+        <translation>Klar</translation>
+    </message>
+    <message>
+        <source>Match %1</source>
+        <translation>Match %1</translation>
+    </message>
+    <message>
+        <source>Drag wrestlers here</source>
+        <translation>Dra hit wrestlare</translation>
+    </message>
+    <message>
+        <source>Drag wrestlers here for a new match</source>
+        <translation>Dra hit wrestlare för en ny match</translation>
+    </message>
+    <message>
+        <source>Drag a match to move it. In-game shows the match marked Now, and the one after it.</source>
+        <translation>Dra en match för att flytta den. Sidan Match visar matchen som är märkt Nu, och den efter.</translation>
+    </message>
+    <message>
+        <source>Wrestlers · %1</source>
+        <translation>Wrestlare · %1</translation>
+    </message>
+    <message>
+        <source>Add</source>
+        <translation>Lägg till</translation>
+    </message>
+    <message>
+        <source>In no match</source>
+        <translation>I ingen match</translation>
+    </message>
+    <message>
+        <source>This is the match now</source>
+        <translation>Det här är matchen nu</translation>
+    </message>
+    <message>
+        <source>Add a new wrestler…</source>
+        <translation>Lägg till en ny wrestlare…</translation>
+    </message>
+    <message>
+        <source>Rename</source>
+        <translation>Byt namn</translation>
+    </message>
+    <message>
+        <source>Move up</source>
+        <translation>Flytta upp</translation>
+    </message>
+    <message>
+        <source>Move down</source>
+        <translation>Flytta ner</translation>
+    </message>
+    <message>
+        <source>Click again: remove</source>
+        <translation>Klicka igen: ta bort</translation>
+    </message>
+    <message>
+        <source>Remove the match</source>
+        <translation>Ta bort matchen</translation>
+    </message>
+</context>
+<context>
     <name>Controller</name>
     <message>
         <source>Play and stop</source>
@@ -812,6 +1066,30 @@
     <message>
         <source>Arms %1</source>
         <translation>Väljer %1</translation>
+    </message>
+    <message>
+        <source>Entrance</source>
+        <translation>Entré</translation>
+    </message>
+    <message>
+        <source>Next match</source>
+        <translation>Nästa match</translation>
+    </message>
+    <message>
+        <source>Someone else</source>
+        <translation>Någon annan</translation>
+    </message>
+    <message>
+        <source>Whoever is in the match now</source>
+        <translation>Den som är med i matchen nu</translation>
+    </message>
+    <message>
+        <source>Goes on in the card</source>
+        <translation>Går vidare i matchkortet</translation>
+    </message>
+    <message>
+        <source>Everyone on the card</source>
+        <translation>Alla på matchkortet</translation>
     </message>
     <message>
         <source>Edit shortcuts</source>
@@ -1924,6 +2202,21 @@
     </message>
 </context>
 <context>
+    <name>OvcpCard</name>
+    <message>
+        <source>The card: %1</source>
+        <translation>Matchkortet: %1</translation>
+    </message>
+    <message>
+        <source>the server refused it</source>
+        <translation>servern sa nej</translation>
+    </message>
+    <message>
+        <source>not connected to the server</source>
+        <translation>inte ansluten till servern</translation>
+    </message>
+</context>
+<context>
     <name>OvcpClient</name>
     <message>
         <source>no reply from %1 for %2 s: connecting again</source>
@@ -2114,6 +2407,26 @@
     <message>
         <source>Playing</source>
         <translation>Spelar</translation>
+    </message>
+    <message>
+        <source>Next match</source>
+        <translation>Nästa match</translation>
+    </message>
+    <message>
+        <source>No song yet</source>
+        <translation>Ingen låt än</translation>
+    </message>
+    <message>
+        <source>Match %1</source>
+        <translation>Match %1</translation>
+    </message>
+    <message>
+        <source>Has come in</source>
+        <translation>Har gjort entré</translation>
+    </message>
+    <message>
+        <source>Entrance</source>
+        <translation>Entré</translation>
     </message>
     <message>
         <source>Pad</source>
@@ -2863,6 +3176,10 @@
     <message>
         <source>Timeline</source>
         <translation>Tidslinje</translation>
+    </message>
+    <message>
+        <source>Card</source>
+        <translation>Matchkort</translation>
     </message>
     <message>
         <source>+ Add a sound effect</source>
@@ -4330,6 +4647,10 @@
         <translation>En låt igen</translation>
     </message>
     <message>
+        <source>Entrance</source>
+        <translation>Entré</translation>
+    </message>
+    <message>
         <source>%1 plays: undo when it has stopped</source>
         <translation>%1 spelar: ångra när det har stannat</translation>
     </message>
@@ -4625,6 +4946,18 @@
     <message>
         <source>Arm a transition</source>
         <translation>Välj en övergång</translation>
+    </message>
+    <message>
+        <source>An entrance of the match</source>
+        <translation>En entré i matchen</translation>
+    </message>
+    <message>
+        <source>Next match</source>
+        <translation>Nästa match</translation>
+    </message>
+    <message>
+        <source>Someone else on the card</source>
+        <translation>Någon annan på matchkortet</translation>
     </message>
     <message>
         <source>Stop music</source>
@@ -5153,6 +5486,30 @@
 </context>
 <context>
     <name>StreamDeck</name>
+    <message>
+        <source>Back</source>
+        <translation>Tillbaka</translation>
+    </message>
+    <message>
+        <source>Someone else</source>
+        <translation>Någon annan</translation>
+    </message>
+    <message>
+        <source>Next match</source>
+        <translation>Nästa match</translation>
+    </message>
+    <message>
+        <source>The card</source>
+        <translation>Matchkortet</translation>
+    </message>
+    <message>
+        <source>The card is done</source>
+        <translation>Matchkortet är slut</translation>
+    </message>
+    <message>
+        <source>%1 of %2</source>
+        <translation>%1 av %2</translation>
+    </message>
     <message>
         <source>Error %1</source>
         <translation>Fel %1</translation>

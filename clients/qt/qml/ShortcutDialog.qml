@@ -14,7 +14,7 @@ Item {
     readonly property var icons: ["tcut", "tfade", "tbeat", "puck", "net", "whistle", "bolt", "pause", "loop", "horn", "drum", "bell", "crowd", "trophy", "flag", "star", "clock", "mic"]
     readonly property var colors: ["#f0a050", "#5fe0d4", "#e58bb7", "#f0c94a", "#a99cf0", "#4ad07a", "#f08a6a"]
     readonly property var runs: Automations.instances.filter(a => a.runs)
-    readonly property var verbs: ({ play: [qsTr("Play a lane"), "music"], run: [qsTr("Run an automation"), "automation"], announce: [qsTr("Announce"), "mic"], arm: [qsTr("Arm a transition"), "tfade"],
+    readonly property var verbs: ({ play: [qsTr("Play a lane"), "music"], run: [qsTr("Run an automation"), "automation"], announce: [qsTr("Announce"), "mic"], entrance: [qsTr("An entrance of the match"), "crowd"], nextmatch: [qsTr("Next match"), "next"], someone: [qsTr("Someone else on the card"), "crowd"], arm: [qsTr("Arm a transition"), "tfade"],
                                     stop: [qsTr("Stop music"), "stop"], stopnow: [qsTr("Stop now"), "cut"] })
     // the lane it shows gives it its name and look, as long as it has none of its own
     readonly property var first: { const a = now.actions.find(x => x.kind === "play"); return a ? OvcpViews.lanes.find(l => l.addr === a.arg) || null : null }
@@ -39,7 +39,7 @@ Item {
     function lengths(a) { const is = a && a.kind === "arm" ? a.arg.split(" ")[0] : ""; return is === "crossfade" ? [1, 2, 4, 6, 8, 12].map(s => ({ arg: String(s * 1000), name: qsTr("%1 s").arg(s) })) : is === "beat" ? [4, 8, 16, 32].map(n => ({ arg: String(n), name: qsTr("%1 beats").arg(n) })) : [] }
     function lengthName(a) { const n = a.arg.split(" ")[1]; const l = lengths(a).find(x => x.arg === n); return l ? l.name : a.arg.startsWith("crossfade") ? qsTr("%1 s").arg(n / 1000) : qsTr("%1 beats").arg(n) }
     function iconOf(a) { const c = a.kind === "arm" ? choices("arm").find(x => x.arg === a.arg.split(" ")[0]) : null; return c ? c.icon : verbs[a.kind][1] }
-    readonly property bool maySmall: now.actions.length > 0 && !now.actions.some(a => ["play", "announce", "stopnow"].indexOf(a.kind) >= 0)
+    readonly property bool maySmall: now.actions.length > 0 && !now.actions.some(a => ["play", "announce", "stopnow", "entrance", "nextmatch", "someone"].indexOf(a.kind) >= 0)
     function choiceName(a) { const c = choices(a.kind).find(x => x.arg === (a.kind === "arm" ? a.arg.split(" ")[0] : a.arg)); return c ? c.name : a.kind === "run" ? qsTr("one that is gone") : "" }
     function add(kind) { const c = choices(kind); set({ actions: now.actions.concat([{ kind: kind, arg: kind === "announce" ? "toggle" : kind === "arm" ? "crossfade 4000" : c.length ? c[0].arg : "" }]), size: kind === "arm" && !of && !now.actions.length ? "XS" : now.size }); fits(); open_ = c.length > 1 ? String(now.actions.length - 1) : "" }
     function fits() { if (now.size === "XS" && !maySmall) set({ size: "S" }) }

@@ -1319,7 +1319,8 @@ mod tests {
         for bad in [r#"CARD SET {"people":"1-20"}"#, "CARD SET x", "CARD GO x", "CARD 1", "CARD NONE x"] {
             assert!(say(&mut h, bad)[0].starts_with("403"), "{bad}");
         }
-        let mine = r#"CARD SET {"people":["1-20","1-30","1-40"],"matches":[{"name":"Opening match","people":["1-20","1-30"]},{"people":["1-40","1-20"]}]}"#;
+        let mine =
+            r#"CARD SET {"people":["1-20","1-30","1-40"],"matches":[{"name":"Opening match","people":["1-20","1-30"]},{"people":["1-40","1-20"]}]}"#;
         assert!(say(&mut h, mine)[0].starts_with("202"));
         assert_eq!((card(&h)["now"].clone(), card(&h)["matches"][0]["name"].clone()), (json!(2), json!("Opening match")));
 
