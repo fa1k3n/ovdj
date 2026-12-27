@@ -1604,7 +1604,8 @@ impl Hub {
         let t = &self.game.time;
         let left = t.left(&self.game.format);
         let overtime = t.period > self.game.format.periods;
-        let mut now = Seen { period: t.period, ended: left == Some(0) || t.final_, clock: t.clock.clone(), running: self.game.runs(), ..Seen::default() };
+        let mut now =
+            Seen { period: t.period, ended: left == Some(0) || t.final_, clock: t.clock.clone(), running: self.game.runs(), ..Seen::default() };
         let (last, score) = (t.final_, json!({"home": t.score.0, "away": t.score.1}));
         let mut news: Vec<(&'static str, Value)> = Vec::new();
         if let Some((goals, penalties)) = self.game.site() {

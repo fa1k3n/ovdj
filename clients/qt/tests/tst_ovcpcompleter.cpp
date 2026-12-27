@@ -155,7 +155,7 @@ private slots:
         QCOMPARE(inserts(at("MATCH SET RUN ")), QStringList({"ON", "OFF"}));
         QCOMPARE(at("MATCH GAME o").line, "MATCH GAME OFF ");
         QCOMPARE(inserts(at("MATCH OVR ")), QStringList({"ON", "OFF"}));
-        QCOMPARE(inserts(at("MATCH GAMETIME ")), QStringList({"OVR", "OFF"}));
+        QCOMPARE(inserts(at("MATCH GAMETIME ")), QStringList({"OVR", "GPIO", "OFF"}));
         QCOMPARE(inserts(at("MATCH MATCHDATA ")), QStringList({"OVR", "OFF"}));
         QCOMPARE(at("STREAM").line, "STREAMING ");
         QCOMPARE(inserts(at("STREAMING ")), QStringList({"SPOTIFY", "LINK", "FIND", "MATCH"}));
