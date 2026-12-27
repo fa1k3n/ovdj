@@ -7,11 +7,14 @@ EXE = os.environ.get("OVDJ", str(ROOT / "target/release/ovdj-engine"))
 # not in /tmp: it is small on the computer this runs on, and shared
 RUNS = pathlib.Path(os.environ.get("OVDJ_HARDENING", pathlib.Path.home() / ".cache/ovdj-hardening"))
 
+MUSIC = RUNS / "music-2"  # another number when SONGS changes
 # name → seconds; names as a club has them, and as nobody should
 SONGS = {
     "goals/a": 2.0, "goals/b": 5.0, "break/a": 3.0, "break/b": 8.0, "break/c": 20.0, "sfx/horn": 0.4,
     "Åäö/Mål för Öster": 4.0, "odd/it's \"quoted\" & 100% <b>": 3.0, "odd/日本語 🏒": 2.5, "odd/a  two spaces": 2.0,
+    "beat/a": 16.0, "beat/b": 14.0,
 }
+BEATS = {"beat/a": 120, "beat/b": 124}  # these have a drum at so many a minute, so that they can meet (#529)
 BROKEN = {"broken/empty.mp3": b"", "broken/noise.mp3": bytes(random.Random(1).randbytes(5000)), "broken/half.wav": b"RIFF\xff\xff\xff\xffWAVEfmt "}
 
 
@@ -22,7 +25,9 @@ def make_music(folder):
         pitch = 3 + len(name) % 9
         with wave.open(str(f), "wb") as w:
             w.setnchannels(1), w.setsampwidth(2), w.setframerate(8000)
-            w.writeframes(array.array("h", (int(9000 * math.sin(i / pitch)) for i in range(int(seconds * 8000)))).tobytes())
+            every = 8000 * 60 / BEATS.get(name, .001)
+            drum = lambda i: 14000 * math.exp(-(i % every) / 300) * math.sin(i % every / (6 if i // every % 4 else 3)) if name in BEATS else 0
+            w.writeframes(array.array("h", (int((2000 if name in BEATS else 9000) * math.sin(i / pitch) + drum(i)) for i in range(int(seconds * 8000)))).tobytes())
     for name, data in BROKEN.items():
         (folder / name).parent.mkdir(parents=True, exist_ok=True)
         (folder / name).write_bytes(data)
@@ -61,9 +66,9 @@ class Engine:
             for c in ("home/config/pulse", "home/.config/pulse"):
                 (self.dir / c).mkdir(parents=True)
                 (self.dir / c / "cookie").symlink_to(pathlib.Path.home() / ".config/pulse/cookie")
-        shared = RUNS / "music"
+        shared = MUSIC
         if not shared.exists():
-            tmp = RUNS / f"music-{os.getpid()}-{threading.get_ident()}"
+            tmp = RUNS / f"{MUSIC.name}-{os.getpid()}-{threading.get_ident()}"
             make_music(tmp)
             try:
                 tmp.rename(shared)

@@ -4,7 +4,7 @@
     bench/hardening/attacks.py                every one of them
     bench/hardening/attacks.py deaf broken    those whose name has one of the words
 """
-import contextlib, http.client, http.server, json, os, pathlib, random, resource, shutil, signal, socket, subprocess, sys, tarfile, threading, time, traceback
+import contextlib, http.client, http.server, json, os, pathlib, random, re, resource, shutil, signal, socket, struct, subprocess, sys, tarfile, threading, time, traceback, types
 
 from engine import RUNS, Broken, Client, Closed, Engine, Silence, quote
 import fuzz
@@ -861,6 +861,198 @@ def updater():
         raise Broken("updater", f"{len(bad)}:\n" + "\n".join(bad))
 
 
+class KitHere:
+    """A kit for a real engine, in a folder of its own: `ovdj-kit` and `ovdj-update` as they are, and stand-ins for what would change this computer."""
+
+    def __init__(self, name, size):
+        kit, w = pathlib.Path(__file__).resolve().parents[2] / "packaging/kit", RUNS / name
+        self.kit, self.w = kit, w
+        self.update = kit / "image/files/usr/libexec/ovdj/ovdj-update"
+        shutil.rmtree(w, ignore_errors=True)
+        for x in ("keys", "bin", "oci/blobs", "release", "root/run", "root/etc/NetworkManager/system-connections"):
+            (w / x).mkdir(parents=True)
+        systemctl = '''#!/bin/sh
+echo "$*" >>"$KIT_AT/log"
+case "$*" in
+    *start*update-install*) "$OVDJ_UPDATE" install >/dev/null 2>&1 </dev/null & echo $! >"$KIT_AT/pid" ;;
+    stop*) kill "$(cat "$KIT_AT/pid")" 2>/dev/null; sleep .3; "$OVDJ_UPDATE" state >/dev/null ;;
+esac
+'''
+        for x, text in (("systemctl", systemctl), ("bootc", "#!/bin/sh\n"), ("nmcli", "#!/bin/sh\n")):
+            (w / "bin" / x).write_text(text), (w / "bin" / x).chmod(0o755)
+        (w / "root/etc/NetworkManager/system-connections/ovdj-own.nmconnection").write_text("[wifi]\nssid=OV DJ\n\n[wifi-security]\npsk=abcdefgh23\n")
+        ssl = lambda *x: subprocess.run(["openssl", *map(str, x)], check=True, capture_output=True)
+        ssl("genpkey", "-algorithm", "ed25519", "-out", w / "right"), ssl("genpkey", "-algorithm", "ed25519", "-out", w / "wrong")
+        ssl("pkey", "-in", w / "right", "-pubout", "-out", w / "keys/release.pem")
+        (w / "version").write_text("1.0\n"), (w / "oci/index.json").write_text("{}"), (w / "oci/blobs/a").write_bytes(random.randbytes(size))
+        os.environ |= {"OVDJ_KIT_SOCKET": str(w / "sock"), "OVDJ_UPDATE_STATE": str(w / "told")}
+        self.env = os.environ | {"KIT_AT": str(w), "OVDJ_KIT_ROOT": str(w / "root"), "OVDJ_UPDATE": str(self.update), "OVDJ_UPDATE_DIR": str(w / "var"), "OVDJ_UPDATE_KEYS": str(w / "keys"),
+                                 "OVDJ_KIT_VERSION": str(w / "version"), "OVDJ_UPDATE_STEP": "0.3", "PATH": f"{w}/bin:{os.environ['PATH']}"}
+        subprocess.run([self.update, "state"], env=self.env, check=True, capture_output=True)
+        self.sock = socket.socket(socket.AF_UNIX)
+        self.sock.bind(str(w / "sock")), self.sock.listen(8)
+        threading.Thread(target=self.answer, daemon=True).start()
+
+    def answer(self):  # as systemd does it: one script for each question
+        while True:
+            try:
+                q, _ = self.sock.accept()
+            except OSError:
+                return
+            subprocess.Popen([str(self.kit / "ovdj-kit"), "answer"], stdin=q, stdout=q, stderr=subprocess.DEVNULL, env=self.env)
+            q.close()
+
+    def make(self, version, key="right"):
+        out = self.w / "release" / f"ovdj-kit-{version}-{os.uname().machine}.ovdj-update"
+        subprocess.run([sys.executable, self.kit / "image/make-update.py", "--channel", "release", "--key", self.w / key, "--version", version, "--arch", os.uname().machine, self.w / "oci", out], check=True)
+        return out
+
+    def state(self):
+        return json.loads((self.w / "told").read_text())["state"]
+
+    def until(self, what, most=15):
+        end = time.time() + most
+        while time.time() < end and not what():
+            time.sleep(.1)
+        return what()
+
+    def done(self):
+        return (self.w / "log").read_text().split("\n") if (self.w / "log").exists() else []
+
+    def __enter__(self):
+        return self
+
+    def __exit__(self, *_):
+        subprocess.run([self.w / "bin/systemctl", "stop"], env=self.env, capture_output=True)
+        self.sock.close()
+        os.environ.pop("OVDJ_KIT_SOCKET"), os.environ.pop("OVDJ_UPDATE_STATE")
+        shutil.rmtree(self.w, ignore_errors=True)
+
+
+@attack
+def update_sent():
+    """An update sent over the network (#490) that stops, comes twice, or whose engine dies: nothing is left half done, and it waits for the song."""
+    bad = []
+
+    def send(e, f, most=None):
+        """All of it, and the answer; or only so many bytes, and the connection."""
+        s = socket.create_connection(("127.0.0.1", e.ws), 30)
+        s.sendall(f"POST /update HTTP/1.1\r\nHost: 127.0.0.1:{e.ws}\r\nContent-Length: {f.stat().st_size}\r\n\r\n".encode())
+        with open(f, "rb") as h:
+            s.sendall(h.read(most))
+        return s if most else s.recv(65536).split(b"\r\n\r\n")[-1].decode()
+
+    with KitHere("a-sent-kit", 12_000_000) as k, Engine("a-sent") as e:
+        k.env["OVDJ_KIT_PORT"] = str(e.tcp)
+        first, second, wrong = k.make("1.1"), k.make("1.2"), k.make("1.3", "wrong")
+        c = ready(e)
+        c.ask("LANE SET 1-20 LOOP ON"), c.ask("PLAY 1-20 break/a")
+
+        def expect(what, is_, want):
+            if want not in str(is_):
+                bad.append(f"{what}: {is_}, not {want}")
+
+        s = send(e, first, 5_000_000)
+        expect("half of it is there", k.until(lambda: k.state() == "checking") and k.state(), "checking")
+        expect("a second one meanwhile", send(e, second), "busy")
+        s.close()
+        expect("the screen is gone", k.until(lambda: k.state() == "none") or k.state(), "True")
+        expect("another key", send(e, wrong), "signature")
+        s = send(e, second, 5_000_000)
+        k.until(lambda: k.state() == "checking"), e.stop(signal.SIGKILL), s.close()
+        expect("the engine is killed on the way", k.until(lambda: k.state() == "none") or k.state(), "True")
+        e.start()
+        c = Client(e, "desk")
+        c.on_event = lambda *_: None
+        c.ask("PLAY 1-20 break/a")
+        expect("a whole one", send(e, first), "true")
+        expect("a song plays", k.until(lambda: k.state() == "waiting") or k.state(), "True"), time.sleep(3)
+        expect("Not now", c.ask("UPDATE LATER").head, "202"), time.sleep(3)
+        expect("after Not now", k.state(), "ready")
+        expect("Install", c.ask("UPDATE INSTALL").head, "202"), time.sleep(3)
+        if "reboot" in k.done():
+            bad.append("it restarted while a song played")
+        c.ask("CLEAR 1-20")
+        expect("the song is over", k.until(lambda: "reboot" in k.done(), 20), "True")
+    if bad:
+        raise Broken("update sent", f"{len(bad)}:\n" + "\n".join(bad))
+
+
+@attack
+def update_refused():
+    """A large update that the kit refuses at its head, sent by the real desktop over a slow link: the desktop says why (#554)."""
+    import monkey
+    if not os.path.exists(monkey.EXE):
+        print("    not run: there is no desktop (OVDJ_DESKTOP)", flush=True)
+        return
+    with KitHere("a-refused-kit", 100_000_000) as k, Engine("a-refused") as e:
+        k.env["OVDJ_KIT_PORT"] = str(e.tcp)
+        f = k.make("1.1", "wrong")
+
+        class Page(http.server.SimpleHTTPRequestHandler):  # a GitHub with one release
+            def __init__(self, *a):
+                super().__init__(*a, directory=str(f.parent))
+
+            def log_message(self, *_):
+                pass
+
+        web = http.server.ThreadingHTTPServer(("127.0.0.1", 0), Page)
+        threading.Thread(target=web.serve_forever, daemon=True).start()
+        at = f"http://127.0.0.1:{web.server_port}"
+        (f.parent / "latest").write_text(json.dumps({"tag_name": "v1.1", "html_url": at, "assets": [{"name": f.name, "size": f.stat().st_size, "browser_download_url": f"{at}/{f.name}"}]}))
+
+        # the link: the desktop is told of another web port, where 10 MB a second go through; a connection the engine ends is ended as TCP does it
+        slow = socket.create_server(("127.0.0.1", 0))
+        line = socket.create_server(("127.0.0.1", 0))
+        here = slow.getsockname()[1]
+
+        def up(a, b, rate):
+            sent, since = 0, time.time()
+            try:
+                while part := a.recv(16384):
+                    b.sendall(part)
+                    sent += len(part)
+                    if rate:
+                        time.sleep(max(0, sent / rate - (time.time() - since)))
+            except OSError:
+                a.setsockopt(socket.SOL_SOCKET, socket.SO_LINGER, struct.pack("ii", 1, 0))
+            a.close()
+
+        def down(a, b, rate):
+            with contextlib.suppress(OSError):
+                while part := b.recv(65536):
+                    a.sendall(part if rate else part.replace(f'"port":{e.ws}'.encode(), f'"port":{here}'.encode()))
+
+        def link(door, to, rate):
+            while True:
+                try:
+                    a, _ = door.accept()
+                except OSError:
+                    return
+                b = socket.create_connection(("127.0.0.1", to))
+                for way in (up, down):
+                    threading.Thread(target=way, args=(a, b, rate), daemon=True).start()
+
+        for x in ((slow, e.ws, 10e6), (line, e.tcp, None)):
+            threading.Thread(target=link, args=x, daemon=True).start()
+        os.environ["OVDJ_RELEASES"] = f"{at}/latest"
+        desk = monkey.Desk(types.SimpleNamespace(dir=e.dir, tcp=line.getsockname()[1]))
+        try:
+            desk.start()
+            for x in ("ovcp-nav-settings", "setup-tab-server"):
+                desk.do(op="click", name=x), time.sleep(1)
+            title = lambda: str(desk.text("engine-update-title"))
+            if not k.until(lambda: "engine-update-install" in desk.names("engine-update-")):
+                raise Broken("setup", f"no update is offered: {title()}")
+            desk.do(op="click", name="engine-update-install"), time.sleep(1)
+            k.until(lambda: not re.match("Fetching|Sending", title()), 40), time.sleep(4)
+            if title() != "That is not an update from OV DJ":
+                raise Broken("update refused", f"the kit says {(k.w / 'told').read_text()}, and the desktop: {title()} {desk.text('engine-update-text')}")
+        finally:
+            desk.stop(), web.shutdown(), slow.close(), line.close()
+            os.environ.pop("OVDJ_RELEASES")
+
+
 @attack
 def kit_network():
     """The kit's network script (#147) asked by a real engine: any name and password come out in NetworkManager as they were typed, and a join that fails or is cut short leaves the kit's own network."""
@@ -1049,6 +1241,71 @@ def kit_first_start():
         shutil.rmtree(w, ignore_errors=True)
     if bad:
         raise Broken("first start", f"{len(bad)}:\n" + "\n".join(bad))
+
+
+@attack
+def scoreboard():
+    """The arena's scoreboard on an input (#533), here a file: a period is over at the arena's last stop also when our count is a second behind; restarts, a lost signal and a contact that chatters."""
+    f, bad = RUNS / "a-scoreboard.clock", []
+
+    def arena(runs, wait):
+        new = f.with_suffix(".new")
+        new.write_text("01"[runs])
+        new.rename(f)
+        time.sleep(wait)
+    RUNS.mkdir(exist_ok=True)
+    arena(False, 0)
+    e = Engine("a-scoreboard", f'[gametime.gpio]\nfile = "{f}"\n')
+    ask = lambda l: Client(e, "desk").ask(l)  # a new one each time, as nobody reads here for a minute
+    game = lambda: ask("INFO").json()["match"]
+    plays = lambda a: bool(lanes(ask("INFO").json())[a].get("foreground"))
+
+    def stands(what, runs):
+        if (is_ := game())["running"] != runs or is_["scoreboard"] != {"running": runs}:
+            bad.append(f"{what}: the arena's clock {'runs' if runs else 'stands'}, and the game has {json.dumps({k: is_[k] for k in ('period', 'clock', 'running', 'scoreboard')})}")
+    try:
+        try:
+            e.start()
+        except Broken:
+            if "gpio" not in e.tail():
+                raise
+            print("    not run: this engine knows no scoreboard", flush=True)
+            return
+        for l in ('LANE ADD 1-10 "Intermission"', 'LOADBG 1-10 "break/c"', 'AUTOMATION ADD period-end PARAMS {"to":"1-10","wait":0,"length":0}'):
+            if not (r := ask(l)).ok:
+                raise Broken("setup", f"{l}: {r.head}")
+        time.sleep(.3)
+        arena(True, 1), stands("the first start", True)
+        for sig, runs, what in (signal.SIGKILL, True, "killed while it runs"), (signal.SIGKILL, False, "killed, and the arena stopped meanwhile"), (signal.SIGTERM, True, "restarted, and the arena started meanwhile"):
+            e.stop(sig)
+            arena(runs, .5)
+            e.start()
+            time.sleep(1), stands(what, runs)
+        f.unlink()
+        time.sleep(2)
+        if not (is_ := game())["running"] or is_["gametime"]["state"] != "stale":
+            bad.append(f"no signal: {is_['running']}, {is_['gametime']}")
+        arena(False, 1.5), stands("no signal, and it stands when that is back", False)
+        for n in range(400):
+            arena(n % 2 == 0, .007)
+        arena(True, 1), stands("after a contact that chatters", True)
+        ask("MATCH SET CLOCK 19:57")  # the arena has 19:57.8, as nobody sets tenths
+        time.sleep(2.2)
+        arena(False, 2)
+        if not plays("1-10"):
+            bad.append(f"the arena stopped at the period's end, the game has {game()['clock']}: period_end has not happened, and the intermission is silent")
+        ask("STOP 1-10 MIX 0"), ask("LOADBG 1-10 break/c")
+        time.sleep(62)
+        arena(True, 1.5)
+        if (is_ := game())["period"] != 2:
+            bad.append(f"the next period's start: {is_['period']}, {is_['clock']}")
+        if plays("1-10"):
+            bad.append("the next period has begun, and only now the intermission's music starts")
+    finally:
+        e.stop()
+        f.unlink(missing_ok=True)
+    if bad:
+        raise Broken("scoreboard", "\n  ".join(bad))
 
 
 @attack
