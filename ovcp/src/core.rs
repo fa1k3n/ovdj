@@ -29,7 +29,8 @@ use serde::{Deserialize, Serialize};
 use serde_json::{Map, Value, json};
 
 use crate::grid::{self, Apart, Meet};
-use crate::line::{Addr, Command, How, LaneOp, MixerProp, OutputOp, PFL, Piece, Then, Topic, Transition, Uses};
+use crate::card::Card;
+use crate::line::{Addr, CardOp, Command, How, LaneOp, MixerProp, OutputOp, PFL, Piece, Then, Topic, Transition, Uses};
 use crate::venues::{self, There, Venues};
 
 pub use crate::audio::{Ahead, Audio};
@@ -574,6 +575,8 @@ pub struct Core {
     pub uncovered: BTreeSet<String>,
     /// The sport that the game type loaded names (#441), for the picture behind a screen's game page.
     pub sport: Option<String>,
+    /// The card of a show (#453); None: this is no show.
+    pub card: Option<Card>,
     /// How the next press goes over from what plays (#419): `CUT` at every start.
     pub transition: Transition,
     /// With `BEAT` armed: the lanes whose press would meet what plays on the beat, as last told, and when that was looked at.
@@ -695,6 +698,7 @@ impl Core {
             check: BTreeSet::new(),
             uncovered: BTreeSet::new(),
             sport: None,
+            card: None,
             transition: Transition::Cut,
             meets: Vec::new(),
             looked: 0,
@@ -891,6 +895,10 @@ impl Core {
 
     fn lane(&mut self, a: Addr) -> Result<&mut Lane, u16> {
         self.channels.get_mut(&a.channel).and_then(|c| c.lanes.get_mut(&a.layer?)).ok_or(401u16)
+    }
+
+    pub fn lane_there(&self, a: Addr) -> bool {
+        a.channel != PFL && self.channels.get(&a.channel).zip(a.layer).is_some_and(|(c, l)| c.lanes.contains_key(&l))
     }
 
     fn clip(&self, clip: &str) -> Result<ClipInfo, u16> {
@@ -1403,6 +1411,36 @@ impl Core {
                     self.meets = self.would_meet(now);
                     self.looked = now;
                     fx.ev("TRANSITION", self.transition_json());
+                }
+                Reply::Ok
+            }
+            Command::Card(op) => {
+                let was = self.card.clone();
+                match op {
+                    CardOp::Info => return Ok((Reply::One(self.card_json().to_string()), fx)),
+                    CardOp::Set(None) => self.card = None,
+                    CardOp::Set(Some(json)) => {
+                        let v: Value = serde_json::from_str(json).map_err(|_| 403u16)?;
+                        let mut card = Card::read(&v).ok_or(403u16)?;
+                        if card.people.iter().any(|a| !self.lane_there(*a)) {
+                            return Err(401);
+                        }
+                        // One that does not say how far the show is goes on where it was.
+                        if let Some(was) = was.as_ref().filter(|_| v.get("now").is_none()) {
+                            card.go(was.now);
+                            was.came.iter().for_each(|a| _ = card.heard(*a));
+                        }
+                        self.card = Some(card);
+                    }
+                    CardOp::Go(n) => {
+                        let card = self.card.as_mut().ok_or(403u16)?;
+                        if !card.go(n.unwrap_or(card.now + 1)) {
+                            return Err(403);
+                        }
+                    }
+                }
+                if self.card != was {
+                    fx.ev("CARD", self.card_json());
                 }
                 Reply::Ok
             }
@@ -2256,6 +2294,10 @@ impl Core {
             ev["once"] = true.into();
         }
         fx.ev("PLAY", ev);
+        // An entrance (#453), and not one that is only listened to.
+        if !fg.preview && self.card.as_mut().is_some_and(|c| c.heard(a)) {
+            fx.ev("CARD", self.card_json());
+        }
         fx.audio.push(Audio::Start { lane: a, clip: fg.clip.clone(), from: fg.pos, fade_in: mix });
         let lane = self.channels.get_mut(&a.channel).expect("channel").lanes.get_mut(&layer).expect("lane");
         let round = lane.shuffle && lane.looping && lane.entries() == 0 && !fg.preview && !fg.once;
@@ -2930,6 +2972,10 @@ impl Core {
         if let Some(f) = self.lane(b).ok().and_then(|l| l.fg.as_mut()) {
             f.back = Some(fade);
         }
+    }
+
+    pub fn card_json(&self) -> Value {
+        json!({"card": self.card.as_ref().map(Card::json)})
     }
 
     pub fn transition_json(&self) -> Value {
@@ -3831,6 +3877,9 @@ impl Core {
                     self.hot = None;
                 }
                 fx.ev("LANE", json!({"layer": addr.to_string(), "removed": true}));
+                if self.card.as_mut().is_some_and(|c| c.moved(*addr, None)) {
+                    fx.ev("CARD", self.card_json());
+                }
                 for a in self.drop_links() {
                     lane_event(a, self.lane(a)?, fx);
                 }
@@ -3865,6 +3914,9 @@ impl Core {
                         t.lane = *to;
                     }
                     l.with.iter_mut().filter(|w| **w == *from).for_each(|w| *w = *to);
+                }
+                if let Some(c) = &mut self.card {
+                    c.moved(*from, Some(*to));
                 }
                 Ok(Reply::Ok)
             }
@@ -4239,6 +4291,9 @@ impl Core {
                     v["transition"] = self.transition_json();
                     if let Some(s) = &self.sport {
                         v["sport"] = s.clone().into();
+                    }
+                    if let Some(c) = &self.card {
+                        v["card"] = c.json();
                     }
                     if let Some((n, of)) = self.measured {
                         v["loudness"] = json!({"measured": n, "of": of});

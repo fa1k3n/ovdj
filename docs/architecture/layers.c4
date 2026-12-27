@@ -152,6 +152,11 @@ model {
       metadata {
         may 'scripts lines shared libs'
       }
+      card = module 'card.rs' {
+        metadata {
+          path 'ovcp/src/card.rs'
+        }
+      }
       core = module 'core.rs' {
         metadata {
           path 'ovcp/src/core.rs'

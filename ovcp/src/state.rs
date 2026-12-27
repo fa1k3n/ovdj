@@ -18,6 +18,7 @@ use ovdj_store::Loaded;
 use serde::{Deserialize, Serialize};
 
 use crate::automation::Saved;
+use crate::card::Card;
 use crate::core::{AUTO_MIX, Anchors, Audio, Core, Cue, Curve, Lane, Points, Shape, anchors};
 use crate::game::{Adapters, DataAdapter, Format, Game, GameTime, OVR, TimeAdapter};
 use crate::line::{Addr, MatchOp, MixerProp, PFL, Piece};
@@ -179,6 +180,9 @@ pub struct Show {
     /// The sport (#441); left out when none, for the same reason.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub sport: Option<String>,
+    /// The card of a show (#453), as [`Card::json`] has it; left out when none, for the same reason.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub card: Option<serde_json::Value>,
 }
 
 /// The headphones: how much of the arena is in them, and how loud they are.
@@ -282,6 +286,14 @@ impl SavedCue {
 }
 
 impl Show {
+    /// The show's card from its first match (#453): it is a new one.
+    pub fn first_match(&mut self) {
+        if let Some(mut card) = self.card.as_ref().and_then(Card::read) {
+            card.again();
+            self.card = Some(card.json());
+        }
+    }
+
     /// Its songs by the names their files have now (#383).
     pub fn follow(&mut self, core: &Core) {
         for l in self.lanes.values_mut().flat_map(|l| l.values_mut()) {
@@ -386,6 +398,7 @@ pub fn show(core: &Core, m: &SavedMatch) -> Show {
         match_: m.clone(),
         automation: Vec::new(),
         sport: core.sport.clone(),
+        card: core.card.as_ref().map(Card::json),
     }
 }
 
@@ -455,6 +468,8 @@ pub fn apply_show(core: &mut Core, show: &Show) -> Vec<Audio> {
             })
             .collect();
     }
+    let card = show.card.as_ref().and_then(Card::read);
+    core.card = card.map(|c| c.only(|a| core.lane_there(*a)));
     core.drop_links();
     core.begin_rounds();
     // The first Spotify cue is the one held ready.

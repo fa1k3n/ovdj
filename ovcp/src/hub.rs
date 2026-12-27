@@ -1273,6 +1273,7 @@ impl Hub {
                     // The teams stay: a new game, mostly the same teams (#77).
                     let m = &file.show.match_;
                     file.show.match_ = m.next();
+                    file.show.first_match();
                 }
                 self.replace(&file.show, now, fx, out);
                 self.session = Some(file.name);
@@ -1290,6 +1291,7 @@ impl Hub {
                     *l = state::restart(l);
                 }
                 show.match_ = show.match_.next();
+                show.first_match();
                 self.replace(&show, now, fx, out);
                 Ok(Reply::Ok)
             }
@@ -1314,6 +1316,7 @@ impl Hub {
                 }
                 // The match from 0–0; the teams set by hand stay (#77).
                 show.match_ = show.match_.next();
+                show.first_match();
                 self.replace(&show, now, fx, out);
                 self.session = None;
                 self.base = self.print();

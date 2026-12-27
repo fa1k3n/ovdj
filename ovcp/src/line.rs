@@ -339,6 +339,16 @@ pub enum GameTypeOp {
     Sport(Option<String>),
 }
 
+/// `CARD …` (#453): the card of a show.
+#[derive(Clone, Debug, PartialEq)]
+pub enum CardOp {
+    Info,
+    /// `CARD SET {json}`: this one in place of it, or none (`CARD NONE`).
+    Set(Option<String>),
+    /// `CARD GO n|NEXT`: the match that is now; None: the one after it.
+    Go(Option<usize>),
+}
+
 /// `AUTOMATION …` (#335): the scripts there are, and the instances of them in this show.
 #[derive(Clone, Debug, PartialEq)]
 pub enum AutomationOp {
@@ -641,6 +651,7 @@ pub enum Command {
     Lane(LaneOp),
     Session(SessionOp),
     GameType(GameTypeOp),
+    Card(CardOp),
     Pause(Addr),
     Resume(Addr),
     /// `CALL ch-layer SEEK ms` (#94, as in CasparCG): the song playing or paused on the lane goes on from there. The
@@ -829,6 +840,7 @@ impl Command {
             | Command::PlanClear { .. }
             | Command::Shuffle(_)
             | Command::Transition(_)
+            | Command::Card(CardOp::Info | CardOp::Go(_))
             | Command::Mixer { .. }
             | Command::Master { .. }
             | Command::MuteChannel { .. }
@@ -860,6 +872,7 @@ impl Command {
                 | Command::Waveform(..)
                 | Command::Thumbnail(_)
                 | Command::Transition(None)
+                | Command::Card(CardOp::Info)
                 | Command::Update(false) => true,
                 Command::Mixer { level, .. } | Command::Master { level, .. } => level.is_none(),
                 Command::MuteChannel { on, .. } => on.is_none(),
@@ -1039,6 +1052,11 @@ pub fn parse(line: &str) -> Request {
         } else {
             Ok(Command::GameType(if load { GameTypeOp::Load(json) } else { GameTypeOp::Check(json) }))
         };
+        return Request { req, name, cmd, text };
+    }
+    if name == "CARD" && p.get(1).is_some_and(|w| w.eq_ignore_ascii_case("SET")) {
+        let json = words_after(&text, 2).to_string();
+        let cmd = if json.is_empty() { Err(Refusal::Missing) } else { Ok(Command::Card(CardOp::Set(Some(json)))) };
         return Request { req, name, cmd, text };
     }
     // So is a venue's list.
@@ -1506,6 +1524,14 @@ fn command(name: &str, p: &[String]) -> Result<Command, Refusal> {
         "TRANSITION" => Command::Transition(match p {
             [] => None,
             [w, rest @ ..] if w.eq_ignore_ascii_case("ARM") => Some(Transition::read(rest)?),
+            _ => return Err(Refusal::Bad),
+        }),
+        "CARD" => Command::Card(match (p.first().map(|w| w.to_ascii_uppercase()).as_deref(), &p[1.min(p.len())..]) {
+            (None, _) => CardOp::Info,
+            (Some("NONE"), []) => CardOp::Set(None),
+            (Some("GO"), []) => return Err(Refusal::Missing),
+            (Some("GO"), [n]) if n.eq_ignore_ascii_case("NEXT") => CardOp::Go(None),
+            (Some("GO"), [n]) => CardOp::Go(Some(num(n)? as usize)),
             _ => return Err(Refusal::Bad),
         }),
         "START" => {

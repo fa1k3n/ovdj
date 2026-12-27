@@ -4,6 +4,14 @@
   "name": "Professional wrestling",
   "description": "A show: an entrance for each wrestler, in the order of the card, which cuts in over whatever plays; the bell, a title fanfare, cheers and boos; intermission music. The winner's theme is the same shortcut again. No songs yet: name the wrestlers and add their music in the Set list.",
   "sport": "wrestling",
+  "card": {
+    "people": ["1-20", "1-30", "1-40", "1-50", "1-60", "1-70"],
+    "matches": [
+      {"name": "", "people": ["1-20", "1-30"]},
+      {"name": "", "people": ["1-40", "1-50"]},
+      {"name": "", "people": ["1-60", "1-70"]}
+    ]
+  },
   "lanes": [
     {"lane": "1-10", "name": "Intermission", "color": "#4ad07a", "icon": "loop", "resume": false, "auto": true, "mix": 2000, "loop": true, "clips": []},
     {"lane": "1-20", "name": "Wrestler 1", "color": "#f08a6a", "icon": "star", "resume": false, "auto": false, "mix": 0, "loop": true, "clips": []},
