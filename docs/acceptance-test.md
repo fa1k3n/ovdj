@@ -2084,6 +2084,24 @@ Client ID given once: `ovdj-engine --spotify-client-id ID` as the user that runs
    chromium and ovdj-engine, and what `free -m` says is available.
 7. Restart the Pi. → Spotify is ready again by itself, without fetching.
 
+### G12. The box: display, lamp, sound card and Wi-Fi **[HW]**
+
+Covers: RP-208, RP-209
+Needs: the box of #532, with a card as in G9 and an `admin` password in **ovdj-kit.txt**. None of this has been tried on a real Pi.
+
+1. Plug the power in. → The green lamp blinks, and the display says **Startar …** Within some minutes the lamp is steady, and the display says
+   **ovdj.local**, an address and **0 skärmar**. Write down how long each took.
+2. Run `ssh admin@ovdj.local`, and there `sudo /usr/libexec/ovdj/ovdj-panel check`. → **ok** on every line. If not, it says what to look at. If the display and
+   the lamp are both missing, run `ls /proc/device-tree/leds` and send what it says: Fedora may have started with another device tree than the Pi's.
+3. Open <http://ovdj.local> on a phone. → The display says **1 skärm**.
+4. Press **Home goal**. → Loud and clear from LINE OUT. The display takes turns: the screens, and the song.
+5. Pull the USB sound card out. → The display says **Inget ljud: USB-ljudkortet saknas**, and the lamp gives two short flashes at a time. Put it back, and play
+   again. → The sound is back in LINE OUT, and the lamp is steady.
+6. Run `nmcli device` on the box. → One Wi-Fi is connected, and the other one is **unmanaged**. Walk away with the phone, and write down how far it holds.
+7. Run `sudo poweroff`. → The display says **Nu kan du stänga av**, and the lamp is off. Switch off.
+8. Switch on, play a song, and switch off in the middle of it. Switch on again. → It starts as usual, with the shortcuts, the score and the list of what was played.
+9. Put an update on a stick, as in G10. → While it is laid down the lamp blinks, and the display says **Uppdaterar. Stäng inte av strömmen**.
+
 ---
 
 ## Part H. OV DJ Desktop and OV DJ Engine on Windows
@@ -2370,12 +2388,7 @@ Write **OK**, **Fail** or **Skipped**, and a few words.
 | G9 | The kit from its card image | Pi, laptop, phone [HW] [2 PC] | |
 | G10 | Update the kit from a USB stick | Pi, laptop [HW] [2 PC] | |
 | G11 | Spotify on the Pi | Pi, laptop, Spotify Premium [HW] [2 PC] | |
-| H1 | Install | box, Windows PC [HW] [2 PC] | |
-| H2 | Use it with the box | box, Windows PC [HW] [2 PC] | |
-| H3 | The Stream Deck on Windows | box, Windows PC, deck [HW] [2 PC] | |
-| H4 | Headphones and microphone on Windows | box, Windows PC, headphones, microphone [HW] [2 PC] | |
-| H5 | Update and remove | box, Windows PC [HW] [2 PC] | |
-| H6 | The box on Windows: install and play | Windows PC, loudspeakers [HW] | |
+| G12 | The box: display, lamp, sound card and Wi-Fi | The box [HW] | |
 | H1 | Install | Engine computer, Windows PC [HW] [2 PC] | |
 | H2 | Use it with Engine | Engine computer, Windows PC [HW] [2 PC] | |
 | H3 | The Stream Deck on Windows | Engine computer, Windows PC, deck [HW] [2 PC] | |

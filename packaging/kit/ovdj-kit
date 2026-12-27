@@ -167,6 +167,9 @@ setup() {
     id -u $WHO >/dev/null 2>&1 || { useradd --create-home --comment "OV DJ kit" $WHO; say "the user $WHO"; }
     # nobody logs in at a kit, so the sound card is not given to the one at the screen
     usermod -aG audio $WHO
+    # the scoreboard's input (#533)
+    systemd-sysusers ovdj-kit.conf
+    usermod -aG gpio $WHO
     mkdir -p "$HOME_OF/Music" "$(dirname "$CONFIG")"
     cp -rn "$SHARE/music/." "$HOME_OF/Music/"
     say "the sample songs in /home/$WHO/Music"
@@ -194,6 +197,8 @@ name = "Effects"
 output = "default"
 EOF
     fi
+    mkdir -p "$HOME_OF/.config/wireplumber/wireplumber.conf.d"
+    cp "$SHARE/wireplumber.conf" "$HOME_OF/.config/wireplumber/wireplumber.conf.d/60-ovdj-kit.conf"
     chown -R $WHO: "$HOME_OF/Music" "$HOME_OF/.config"
 
     mkdir -p "$R/etc/sysctl.d" "$R/etc/modprobe.d"
@@ -210,7 +215,7 @@ EOF
     if systemctl -q is-active firewalld; then firewall-cmd -q --reload; say "the firewall lets screens in on the kit's networks"; fi
 
     # the web screen's Setup > Network asks here (ovdj-kit answer)
-    systemctl enable --now ovdj-kit.socket
+    systemctl enable --now ovdj-kit.socket ovdj-panel.service
     loginctl enable-linger $WHO
     as_ovdj enable ovdj-engine.service
     as_ovdj restart ovdj-engine.service
@@ -343,7 +348,7 @@ load() {
 remove() {
     as_ovdj disable --now ovdj-engine.service || true
     as_ovdj disable ovdj.service || true   # a kit from before #254 started it by that name
-    systemctl disable --now ovdj-kit.socket || true
+    systemctl disable --now ovdj-kit.socket ovdj-panel.service || true
     loginctl disable-linger $WHO || true
     for c in "OV DJ venue" "OV DJ kit"; do nmcli connection delete "$c" >/dev/null 2>&1 || true; done
     rm -f "$VENUE" "$OWN" "$R/etc/sysctl.d/60-ovdj-kit.conf" "$R/etc/modprobe.d/ovdj-kit.conf"
