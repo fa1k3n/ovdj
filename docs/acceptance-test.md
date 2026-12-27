@@ -1143,25 +1143,27 @@ Needs: the standard game, and songs in **Media**.
 
 ### A55. A wrestling show
 
-Covers: DC-157, RP-187
+Covers: DC-157, DC-166, DC-167, RP-187
 Needs: a song each for three wrestlers, one short sound such as breaking glass, a bell, cheers, and intermission music, in the music folder.
 Best done with someone who runs shows: write down what they look for and do not find.
 
-1. In **Sessions**, press **Start from it** at **Professional wrestling**, and confirm. → **In-game** has six wrestlers, **Bell**, **Title
-   fanfare**, **Cheers**, **Boos** and **Intermission**.
-2. In **Set list**, give **Wrestler 1** to **Wrestler 3** their names (right-click, **Rename**) and drag each one's song to its lane. → **In-game**
-   has the names.
-3. In **Media**, set **In** for one of the songs where its first beat is. → That is where it starts from now on.
-4. In **Set list**, **Timeline**, put the short sound before the first wrestler's song, as one with it. → One press plays the short sound, and
-   the song straight after it.
-5. Drag songs to **Intermission**, **Bell** and **Cheers**. Press **Intermission**, and then the first wrestler. → The entrance is there at
-   once, and loud.
-6. While it plays, press another wrestler: the interruption. → It cuts in at once, in the middle of the first one's song.
-7. Press **Bell** and **Cheers** while the song plays. → Both are heard on top of it.
-8. Press the wrestler that plays. → It fades out, and the intermission music does **not** come back.
-9. Press the first wrestler: the winner. → The same entrance from its start.
+1. In **Sessions**, press **Start from it** at **Professional wrestling**, and confirm. → **In-game** has **Wrestler 1** and **Wrestler 2** as
+   the two large shortcuts, **Next match** and **Someone else** under them, and **Bell**, **Title fanfare**, **Cheers**, **Boos** and
+   **Intermission**. The tab at the bottom says **Match 1 of 3**.
+2. Make the card in **Set list** as in A60, with the three songs, and the short sound as one wrestler's sting. Drag songs to
+   **Intermission**, **Bell** and **Cheers** under **Covers**. → **In-game** has the names.
+3. Press **Intermission**, and then the first wrestler. → The entrance is there at once, and loud: the sting, and the theme straight
+   after it.
+4. Let the other one come in. Press **Bell** and **Cheers** while the theme plays. → Both are heard on top of it. The first one says **Has
+   come in**.
+5. Press **Someone else**, and one who is in another match: the interruption. → It cuts in at once, in the middle of the theme.
+6. Press **Stop music**. → It fades out, and the intermission music does **not** come back.
+7. Press the first wrestler: the winner. → The same entrance from its start.
+8. While it plays, press **Next match**. → The next two are in the same places, and the theme plays on.
+9. Press the tab at the bottom, and the match before. → You are back in it. Go on to the last one. → **Next match** says that the card is done.
 10. Hold **Announce** while a song plays. → The music is low while you speak.
-11. In **Setup › Look**, choose **Svenska**, and start from **Wrestling** in **Sessioner**. → **Wrestlare 1**, **Ringklocka**, **Titelfanfar**. Start
+11. With a Stream Deck: press **Someone else** on it. → Everyone on the card is on its keys, and one press plays. **Back** goes back.
+12. In **Setup › Look**, choose **Svenska**, and start from **Wrestling** in **Sessioner**. → **Wrestlare 1**, **Ringklocka**, **Titelfanfar**. Start
     from your own game type again.
 
 ### A56. The background is the sport's
@@ -1232,6 +1234,25 @@ Needs: the standard game, songs on **Home goal** and **Break music**, and a soun
 11. Start a game type you made before this version. → Every shortcut is where it was. **Stop music** and **Stop now** are gone from In-game, and
     where **Hand over** was is a button that goes through the three.
 12. In **Setup › Look**, choose **Light**, and look at it all again. → The armed one is dark, and easy to see.
+
+### A60. The card of a wrestling show
+
+Covers: DC-168, DC-169
+Needs: **Professional wrestling** started from, and the songs of A55. On a touch screen too, if there is one.
+
+1. In **Set list**, press **Card** at the bottom. → Three matches with two wrestlers each, and everyone in a list at the right.
+2. Click **Wrestler 1**. Give a name and a corner, choose the short sound as **Sting** and a song as **Theme**, and save. → The name and the
+   theme's cover are in the match and in the list.
+3. Click the same one, and **Set the start**. → **Media** opens with the theme. Set **In** where its first beat is, and go back to the card and
+   the wrestler. → It says where it starts.
+4. Press **Listen in the headphones**. → The entrance, in the headphones only.
+5. Press **Add** at the list, make a new wrestler, and drag them into **Match 2**. → Three in the match. Go there in **In-game**. → Two of them
+   share one of the large places.
+6. Drag a match by its number to another place. Drag a wrestler from one match to another, and out to the list. → Each lands where it was
+   let go.
+7. Do the same with the menu at **···**. Remove a match. → It asks once more first.
+8. Close OV DJ Desktop and open it. → The card is as you made it, at the match it was at.
+9. Is it clear what is dragged where, without having read this?
 
 ## Part B. The desk with the Stream Deck
 
@@ -2344,6 +2365,7 @@ Write **OK**, **Fail** or **Skipped**, and a few words.
 | A57 | By finger and by keys | laptop; a touch screen for steps 1 and 2 | |
 | A58 | Handball and basketball | laptop | |
 | A59 | How the next song comes in, and the bar | laptop, good headphones or loudspeakers | |
+| A60 | The card of a wrestling show | laptop; a touch screen if there is one | |
 | B1 | Plug it in, pull it out | laptop, deck [HW] | |
 | B2 | Play from the deck | laptop, deck [HW] | |
 | B3 | The Announce key | laptop, deck [HW] | |

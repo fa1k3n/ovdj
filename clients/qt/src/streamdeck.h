@@ -135,6 +135,11 @@ private:
     /// Changes one or more keys of the grid and keeps them all.
     void keep(const Deck::Bindings &grid);
     Deck::State state() const;
+    Deck::State positions(Deck::State st) const;
+    /// The shortcut Someone else (#453), and whether its keys are shown: everyone on the card.
+    bool isSomeone(const QString &id) const;
+    bool choosing() const;
+    bool m_someone = false;
     Deck::View view(const Deck::State &st) const;
     void tick();
     /// The deck that comes now is greeted: the setting is on, and it was not here a moment ago.

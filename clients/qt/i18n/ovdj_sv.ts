@@ -302,6 +302,260 @@
     </message>
 </context>
 <context>
+    <name>CardElse</name>
+    <message>
+        <source>Someone else</source>
+        <translation>Någon annan</translation>
+    </message>
+    <message>
+        <source>A press is heard in the headphones only.</source>
+        <translation>Ett tryck hörs bara i hörlurarna.</translation>
+    </message>
+    <message>
+        <source>A press cuts in at once, over what plays.</source>
+        <translation>Ett tryck bryter in direkt, över det som spelar.</translation>
+    </message>
+    <message>
+        <source>There is nobody on the card yet: add them in Set list, under Card.</source>
+        <translation>Ingen är på matchkortet än: lägg till dem i Låtlistan, under Matchkort.</translation>
+    </message>
+    <message>
+        <source>Close</source>
+        <translation>Stäng</translation>
+    </message>
+    <message>
+        <source>In no match</source>
+        <translation>I ingen match</translation>
+    </message>
+</context>
+<context>
+    <name>CardFace</name>
+    <message>
+        <source>Someone else</source>
+        <translation>Någon annan</translation>
+    </message>
+    <message>
+        <source>The card is done</source>
+        <translation>Matchkortet är slut</translation>
+    </message>
+    <message>
+        <source>Next match</source>
+        <translation>Nästa match</translation>
+    </message>
+    <message>
+        <source>Match %1 of %2</source>
+        <translation>Match %1 av %2</translation>
+    </message>
+    <message>
+        <source>Everyone on the card</source>
+        <translation>Alla på matchkortet</translation>
+    </message>
+</context>
+<context>
+    <name>CardList</name>
+    <message>
+        <source>Nobody yet</source>
+        <translation>Ingen än</translation>
+    </message>
+    <message>
+        <source>Now</source>
+        <translation>Nu</translation>
+    </message>
+    <message>
+        <source>Done</source>
+        <translation>Klar</translation>
+    </message>
+    <message>
+        <source>The card is made in Set list, under Card.</source>
+        <translation>Matchkortet görs i Låtlistan, under Matchkort.</translation>
+    </message>
+</context>
+<context>
+    <name>CardPerson</name>
+    <message>
+        <source>None</source>
+        <translation>Ingen</translation>
+    </message>
+    <message>
+        <source>Change</source>
+        <translation>Byt</translation>
+    </message>
+    <message>
+        <source>Choose a song…</source>
+        <translation>Välj en låt…</translation>
+    </message>
+    <message>
+        <source>New wrestler</source>
+        <translation>Ny wrestlare</translation>
+    </message>
+    <message>
+        <source>Name</source>
+        <translation>Namn</translation>
+    </message>
+    <message>
+        <source>Corner</source>
+        <translation>Ringhörna</translation>
+    </message>
+    <message>
+        <source>Red</source>
+        <translation>Röd</translation>
+    </message>
+    <message>
+        <source>Blue</source>
+        <translation>Blå</translation>
+    </message>
+    <message>
+        <source>Sting, before the theme</source>
+        <translation>Sting, före entrélåten</translation>
+    </message>
+    <message>
+        <source>Theme</source>
+        <translation>Entrélåt</translation>
+    </message>
+    <message>
+        <source>No song yet</source>
+        <translation>Ingen låt än</translation>
+    </message>
+    <message>
+        <source>Starts at %1</source>
+        <translation>Börjar vid %1</translation>
+    </message>
+    <message>
+        <source>Starts at its beginning</source>
+        <translation>Börjar från början</translation>
+    </message>
+    <message>
+        <source>Set the start</source>
+        <translation>Ställ in starten</translation>
+    </message>
+    <message>
+        <source>In</source>
+        <translation>Med i</translation>
+    </message>
+    <message>
+        <source>Stop listening</source>
+        <translation>Sluta lyssna</translation>
+    </message>
+    <message>
+        <source>Listen in the headphones</source>
+        <translation>Lyssna i hörlurarna</translation>
+    </message>
+    <message>
+        <source>Click again: remove</source>
+        <translation>Klicka igen: ta bort</translation>
+    </message>
+    <message>
+        <source>Remove from the show</source>
+        <translation>Ta bort från showen</translation>
+    </message>
+    <message>
+        <source>Cancel</source>
+        <translation>Avbryt</translation>
+    </message>
+    <message>
+        <source>Save</source>
+        <translation>Spara</translation>
+    </message>
+    <message>
+        <source>Add</source>
+        <translation>Lägg till</translation>
+    </message>
+</context>
+<context>
+    <name>CardTab</name>
+    <message>
+        <source>Match %1 of %2</source>
+        <translation>Match %1 av %2</translation>
+    </message>
+    <message>
+        <source>No match on the card yet</source>
+        <translation>Ingen match på matchkortet än</translation>
+    </message>
+</context>
+<context>
+    <name>CardView</name>
+    <message>
+        <source>missing</source>
+        <translation>saknas</translation>
+    </message>
+    <message>
+        <source>The card · 1 match</source>
+        <translation>Matchkortet · 1 match</translation>
+    </message>
+    <message>
+        <source>The card · %1 matches</source>
+        <translation>Matchkortet · %1 matcher</translation>
+    </message>
+    <message>
+        <source>Add a match</source>
+        <translation>Lägg till en match</translation>
+    </message>
+    <message>
+        <source>Now</source>
+        <translation>Nu</translation>
+    </message>
+    <message>
+        <source>Done</source>
+        <translation>Klar</translation>
+    </message>
+    <message>
+        <source>Match %1</source>
+        <translation>Match %1</translation>
+    </message>
+    <message>
+        <source>Drag wrestlers here</source>
+        <translation>Dra hit wrestlare</translation>
+    </message>
+    <message>
+        <source>Drag wrestlers here for a new match</source>
+        <translation>Dra hit wrestlare för en ny match</translation>
+    </message>
+    <message>
+        <source>Drag a match to move it. In-game shows the match marked Now, and the one after it.</source>
+        <translation>Dra en match för att flytta den. Sidan Match visar matchen som är märkt Nu, och den efter.</translation>
+    </message>
+    <message>
+        <source>Wrestlers · %1</source>
+        <translation>Wrestlare · %1</translation>
+    </message>
+    <message>
+        <source>Add</source>
+        <translation>Lägg till</translation>
+    </message>
+    <message>
+        <source>In no match</source>
+        <translation>I ingen match</translation>
+    </message>
+    <message>
+        <source>This is the match now</source>
+        <translation>Det här är matchen nu</translation>
+    </message>
+    <message>
+        <source>Add a new wrestler…</source>
+        <translation>Lägg till en ny wrestlare…</translation>
+    </message>
+    <message>
+        <source>Rename</source>
+        <translation>Byt namn</translation>
+    </message>
+    <message>
+        <source>Move up</source>
+        <translation>Flytta upp</translation>
+    </message>
+    <message>
+        <source>Move down</source>
+        <translation>Flytta ner</translation>
+    </message>
+    <message>
+        <source>Click again: remove</source>
+        <translation>Klicka igen: ta bort</translation>
+    </message>
+    <message>
+        <source>Remove the match</source>
+        <translation>Ta bort matchen</translation>
+    </message>
+</context>
+<context>
     <name>Controller</name>
     <message>
         <source>Play and stop</source>
@@ -626,7 +880,7 @@
         <translation>Ansluten, men Engine är det inte</translation>
     </message>
     <message>
-        <source>Not found. Check that its cable is in, and that no other program uses it, such as Elgato&apos;s Stream Deck app or Companion.</source>
+        <source>Not found. Check that its cable is in, and that no other program uses it, such as Elgato's Stream Deck app or Companion.</source>
         <translation>Hittades inte. Kontrollera att kabeln sitter i, och att inget annat program använder den, till exempel Elgatos Stream Deck-app eller Companion.</translation>
     </message>
     <message>
@@ -700,7 +954,7 @@
 <context>
     <name>DeckPanels</name>
     <message>
-        <source>The keys&apos; look</source>
+        <source>The keys' look</source>
         <translation>Knapparnas utseende</translation>
     </message>
     <message>
@@ -747,7 +1001,7 @@
 <context>
     <name>DeskSound</name>
     <message>
-        <source>This computer&apos;s own choice</source>
+        <source>This computer's own choice</source>
         <translation>Datorns eget val</translation>
     </message>
     <message>
@@ -812,6 +1066,30 @@
     <message>
         <source>Arms %1</source>
         <translation>Väljer %1</translation>
+    </message>
+    <message>
+        <source>Entrance</source>
+        <translation>Entré</translation>
+    </message>
+    <message>
+        <source>Next match</source>
+        <translation>Nästa match</translation>
+    </message>
+    <message>
+        <source>Someone else</source>
+        <translation>Någon annan</translation>
+    </message>
+    <message>
+        <source>Whoever is in the match now</source>
+        <translation>Den som är med i matchen nu</translation>
+    </message>
+    <message>
+        <source>Goes on in the card</source>
+        <translation>Går vidare i matchkortet</translation>
+    </message>
+    <message>
+        <source>Everyone on the card</source>
+        <translation>Alla på matchkortet</translation>
     </message>
     <message>
         <source>Edit shortcuts</source>
@@ -982,7 +1260,7 @@
         <translation>Ändringarna i %1 är inte sparade och går förlorade.</translation>
     </message>
     <message>
-        <source>The Stream Deck&apos;s keys change too.</source>
+        <source>The Stream Deck's keys change too.</source>
         <translation>Stream Deckets knappar ändras också.</translation>
     </message>
     <message>
@@ -1002,11 +1280,11 @@
         <translation>%1 låtar finns</translation>
     </message>
     <message>
-        <source> not in this computer&apos;s music folder: they show as missing on their shortcuts.</source>
+        <source> not in this computer's music folder: they show as missing on their shortcuts.</source>
         <translation> inte i den här datorns musikmapp: genvägarna visar att de saknas.</translation>
     </message>
     <message>
-        <source> not in this computer&apos;s music folder: they will show as missing on their shortcuts.</source>
+        <source> not in this computer's music folder: they will show as missing on their shortcuts.</source>
         <translation> inte i den här datorns musikmapp: genvägarna kommer att visa att de saknas.</translation>
     </message>
     <message>
@@ -1105,7 +1383,7 @@
         <translation>Det finns redan en matchtyp med det namnet.</translation>
     </message>
     <message>
-        <source>The lanes, their songs, the shortcuts, the automations and the deck&apos;s keys. Saved in %1</source>
+        <source>The lanes, their songs, the shortcuts, the automations and the deck's keys. Saved in %1</source>
         <translation>Spåren, deras låtar, genvägarna, automationerna och deckets knappar. Sparas i %1</translation>
     </message>
     <message>
@@ -1989,7 +2267,7 @@
 <context>
     <name>MixerStrip</name>
     <message>
-        <source>Spotify&apos;s sound is not measured: the meter stands still</source>
+        <source>Spotify's sound is not measured: the meter stands still</source>
         <translation>Spotifys ljud mäts inte: mätaren står stilla</translation>
     </message>
     <message>
@@ -2155,7 +2433,7 @@
         <translation>Rapporten med den kontrollsumman stämmer ännu.</translation>
     </message>
     <message>
-        <source>Nothing was changed in the list&apos;s %1 entries.</source>
+        <source>Nothing was changed in the list's %1 entries.</source>
         <translation>Inget har ändrats i listans %1 rader.</translation>
     </message>
     <message>
@@ -2258,6 +2536,21 @@
     <message>
         <source>Heard after %1 ms</source>
         <translation>Hördes efter %1 ms</translation>
+    </message>
+</context>
+<context>
+    <name>OvcpCard</name>
+    <message>
+        <source>The card: %1</source>
+        <translation>Matchkortet: %1</translation>
+    </message>
+    <message>
+        <source>Engine refused it</source>
+        <translation>Engine sa nej</translation>
+    </message>
+    <message>
+        <source>not connected to Engine</source>
+        <translation>inte ansluten till Engine</translation>
     </message>
 </context>
 <context>
@@ -2451,6 +2744,22 @@
     <message>
         <source>Playing</source>
         <translation>Spelar</translation>
+    </message>
+    <message>
+        <source>No song yet</source>
+        <translation>Ingen låt än</translation>
+    </message>
+    <message>
+        <source>Match %1</source>
+        <translation>Match %1</translation>
+    </message>
+    <message>
+        <source>Has come in</source>
+        <translation>Har gjort entré</translation>
+    </message>
+    <message>
+        <source>Entrance</source>
+        <translation>Entré</translation>
     </message>
     <message>
         <source>Pad</source>
@@ -2681,7 +2990,7 @@
         <translation>Speaker på</translation>
     </message>
     <message>
-        <source>Music at %1% while the deck&apos;s key is held</source>
+        <source>Music at %1% while the deck's key is held</source>
         <translation>Musiken på %1% medan deckets knapp hålls in</translation>
     </message>
     <message>
@@ -2997,11 +3306,11 @@
         <translation>Välj mellan två låtar, eller två ställen i en, i hörlurarna</translation>
     </message>
     <message>
-        <source>The song&apos;s height: or Shift and the wheel</source>
+        <source>The song's height: or Shift and the wheel</source>
         <translation>Låtens höjd: eller Shift och hjulet</translation>
     </message>
     <message>
-        <source>The song&apos;s height</source>
+        <source>The song's height</source>
         <translation>Låtens höjd</translation>
     </message>
     <message>
@@ -3200,6 +3509,10 @@
     <message>
         <source>Timeline</source>
         <translation>Tidslinje</translation>
+    </message>
+    <message>
+        <source>Card</source>
+        <translation>Matchkort</translation>
     </message>
     <message>
         <source>+ Add a sound effect</source>
@@ -3569,7 +3882,7 @@
         <translation>Sparar en lista över låtarna som Engine har på ett USB-minne, så att en DJ kan planera en match hemma med dem. Själva låtarna kopieras inte, och inget från Spotify är med i listan.</translation>
     </message>
     <message>
-        <source>The venue&apos;s name</source>
+        <source>The venue's name</source>
         <translation>Arenans namn</translation>
     </message>
     <message>
@@ -3597,7 +3910,7 @@
         <translation>Arenor du planerar för</translation>
     </message>
     <message>
-        <source>Read the list a venue saved for you: its songs then show in Media and the Set list, and songs it does not have are marked. A new list takes the place of the venue&apos;s old one.</source>
+        <source>Read the list a venue saved for you: its songs then show in Media and the Set list, and songs it does not have are marked. A new list takes the place of the venue's old one.</source>
         <translation>Läs listan som en arena har sparat åt dig: dess låtar visas då i Media och Låtlista, och låtar som inte finns där är märkta. En ny lista ersätter arenans gamla.</translation>
     </message>
     <message>
@@ -3637,7 +3950,7 @@
         <translation>Läs en annan fil…</translation>
     </message>
     <message>
-        <source>Read a venue&apos;s list of songs</source>
+        <source>Read a venue's list of songs</source>
         <translation>Läs en arenas låtlista</translation>
     </message>
     <message>
@@ -3645,7 +3958,7 @@
         <translation>Lika starka låtar</translation>
     </message>
     <message>
-        <source>Loud songs are lowered and quiet ones raised, so that you need not touch the volume between them. It holds from the next song that starts. Only for your own files: Spotify&apos;s rules do not let its songs be measured.</source>
+        <source>Loud songs are lowered and quiet ones raised, so that you need not touch the volume between them. It holds from the next song that starts. Only for your own files: Spotify's rules do not let its songs be measured.</source>
         <translation>Starka låtar sänks och svaga höjs, så att du slipper röra volymen mellan dem. Det gäller från nästa låt som startar. Bara för dina egna filer: Spotifys regler tillåter inte att dess låtar mäts.</translation>
     </message>
     <message>
@@ -3733,7 +4046,7 @@
         <translation>Du hör det buss %1 spelar i arenan, ungefär en tiondels sekund efter.</translation>
     </message>
     <message>
-        <source>Choose a few break songs and a goal song on this computer. When Engine has been gone for a few seconds, this app offers to play them on this computer&apos;s own sound. For the arena to hear them, this computer must be connected to its loudspeakers.</source>
+        <source>Choose a few break songs and a goal song on this computer. When Engine has been gone for a few seconds, this app offers to play them on this computer's own sound. For the arena to hear them, this computer must be connected to its loudspeakers.</source>
         <translation>Välj några pauslåtar och en mållåt på den här datorn. När Engine har varit borta i några sekunder erbjuder appen att spela dem med den här datorns eget ljud. För att arenan ska höra dem måste datorn vara kopplad till högtalarna.</translation>
     </message>
     <message>
@@ -3757,7 +4070,7 @@
         <translation>Kontroller</translation>
     </message>
     <message>
-        <source>The PIN is on a screen that is paired already: here in %1, or on the web screen&apos;s menu under Pair another screen. It is also in Engine&apos;s log. This is done once.</source>
+        <source>The PIN is on a screen that is paired already: here in %1, or on the web screen's menu under Pair another screen. It is also in Engine's log. This is done once.</source>
         <translation>PIN-koden finns på en skärm som redan är ihopparad: här i %1, eller i webbskärmens meny under Para ihop en skärm till. Den finns också i loggen för Engine. Det här görs en gång.</translation>
     </message>
     <message>
@@ -3933,11 +4246,11 @@
         <translation>Spotify är till för personlig, icke-kommersiell användning. Det finns ingen licens för att spela offentligt, till exempel i en arena.</translation>
     </message>
     <message>
-        <source>Its rules do not let an app mix or overlap its songs with other sound. %1&apos;s crossfades and sound effects do that.</source>
+        <source>Its rules do not let an app mix or overlap its songs with other sound. %1's crossfades and sound effects do that.</source>
         <translation>Reglerna låter inte en app mixa eller lägga dess låtar över annat ljud. %1s övertoningar och ljudeffekter gör det.</translation>
     </message>
     <message>
-        <source>Its rules do not let an app analyse its songs. %1&apos;s picture of the sound may count as that.</source>
+        <source>Its rules do not let an app analyse its songs. %1's picture of the sound may count as that.</source>
         <translation>Reglerna låter inte en app analysera dess låtar. %1s bild av ljudet kan räknas som det.</translation>
     </message>
     <message>
@@ -3945,7 +4258,7 @@
         <translation>Spotify kan stänga av en app eller ett konto som bryter mot reglerna, också mitt i en match.</translation>
     </message>
     <message>
-        <source>Spotify&apos;s own rules (developer.spotify.com/policy)</source>
+        <source>Spotify's own rules (developer.spotify.com/policy)</source>
         <translation>Spotifys egna regler (developer.spotify.com/policy)</translation>
     </message>
     <message>
@@ -3989,7 +4302,7 @@
         <translation>Rör sig i takt</translation>
     </message>
     <message>
-        <source>The shortcut that plays and the level meter move softly with the song, here and on the Stream Deck. Not with Spotify&apos;s songs, whose beat is never measured.</source>
+        <source>The shortcut that plays and the level meter move softly with the song, here and on the Stream Deck. Not with Spotify's songs, whose beat is never measured.</source>
         <translation>Genvägen som spelar och nivåmätaren rör sig mjukt med låten, här och på Stream Deck. Inte med låtar från Spotify, vars takt aldrig mäts.</translation>
     </message>
     <message>
@@ -4126,7 +4439,7 @@
         <translation>Paus</translation>
     </message>
     <message>
-        <source>Lane height: or Shift and the wheel, or drag a lane&apos;s lower edge</source>
+        <source>Lane height: or Shift and the wheel, or drag a lane's lower edge</source>
         <translation>Spårens höjd: eller Shift och hjulet, eller dra i ett spårs nederkant</translation>
     </message>
     <message>
@@ -4285,7 +4598,7 @@
         <translation>BARA HÖRLURARNA</translation>
     </message>
     <message>
-        <source>The headphones&apos; sound</source>
+        <source>The headphones' sound</source>
         <translation>Hörlurarnas ljud</translation>
     </message>
     <message>
@@ -4368,7 +4681,7 @@
         <translation>Det går inte att läsa %1</translation>
     </message>
     <message>
-        <source>%1 is not a venue&apos;s list of songs</source>
+        <source>%1 is not a venue's list of songs</source>
         <translation>%1 är inte en arenas låtlista</translation>
     </message>
     <message>
@@ -4376,7 +4689,7 @@
         <translation>Engine kan inte använda listan</translation>
     </message>
     <message>
-        <source>That venue&apos;s list is gone</source>
+        <source>That venue's list is gone</source>
         <translation>Den arenans lista är borta</translation>
     </message>
     <message>
@@ -4400,11 +4713,11 @@
         <translation>Spotify har inget liknande. Du kan planera med låten ändå.</translation>
     </message>
     <message>
-        <source>Not a track of Spotify&apos;s</source>
+        <source>Not a track of Spotify's</source>
         <translation>Inte en låt på Spotify</translation>
     </message>
     <message>
-        <source>Type the venue&apos;s name first</source>
+        <source>Type the venue's name first</source>
         <translation>Skriv arenans namn först</translation>
     </message>
     <message>
@@ -4447,7 +4760,7 @@
         <translation>Match %1</translation>
     </message>
     <message>
-        <source>Reading today&apos;s games …</source>
+        <source>Reading today's games …</source>
         <translation>Läser dagens matcher …</translation>
     </message>
     <message>
@@ -4635,7 +4948,7 @@
         <translation>Ny match</translation>
     </message>
     <message>
-        <source>Game format: that name is one of Engine&apos;s own, or a time is out of range</source>
+        <source>Game format: that name is one of Engine's own, or a time is out of range</source>
         <translation>Matchformat: namnet är ett som redan finns i Engine, eller så är en tid för kort eller för lång</translation>
     </message>
     <message>
@@ -4677,6 +4990,10 @@
     <message>
         <source>One song again</source>
         <translation>En låt igen</translation>
+    </message>
+    <message>
+        <source>Entrance</source>
+        <translation>Entré</translation>
     </message>
     <message>
         <source>%1 plays: undo when it has stopped</source>
@@ -4894,7 +5211,7 @@
         <translation>Av</translation>
     </message>
     <message>
-        <source>The events and the line-ups, from the league&apos;s game service (OVR). With OVR the Game sheet shows on In-game.</source>
+        <source>The events and the line-ups, from the league's game service (OVR). With OVR the Game sheet shows on In-game.</source>
         <translation>Händelserna och laguppställningarna, från förbundets matchtjänst (OVR). Med OVR visas matchprotokollet i Match.</translation>
     </message>
     <message>
@@ -4925,7 +5242,7 @@
 <context>
     <name>PlayersList</name>
     <message>
-        <source>%1: not found, the team&apos;s plays</source>
+        <source>%1: not found, the team's plays</source>
         <translation>%1: finns inte, lagets låt spelas</translation>
     </message>
     <message>
@@ -4970,6 +5287,18 @@
     <message>
         <source>Arm a transition</source>
         <translation>Välj en övergång</translation>
+    </message>
+    <message>
+        <source>An entrance of the match</source>
+        <translation>En entré i matchen</translation>
+    </message>
+    <message>
+        <source>Next match</source>
+        <translation>Nästa match</translation>
+    </message>
+    <message>
+        <source>Someone else on the card</source>
+        <translation>Någon annan på matchkortet</translation>
     </message>
     <message>
         <source>Stop music</source>
@@ -5052,7 +5381,7 @@
         <translation>Storlek</translation>
     </message>
     <message>
-        <source>Announce lowers the music to the level set in Setup, and brings it back. With this computer&apos;s microphone on it is always held.</source>
+        <source>Announce lowers the music to the level set in Setup, and brings it back. With this computer's microphone on it is always held.</source>
         <translation>Speaker sänker musiken till nivån i Inställningar och höjer den igen. Med den här datorns mikrofon på hålls den alltid in.</translation>
     </message>
     <message>
@@ -5174,7 +5503,7 @@
         <translation>Hjulet och ringen</translation>
     </message>
     <message>
-        <source>The wheel steps through the song chosen in Media or in the Set list&apos;s Timeline, a tenth of a second a step. You hear it in the headphones, never in the arena.</source>
+        <source>The wheel steps through the song chosen in Media or in the Set list's Timeline, a tenth of a second a step. You hear it in the headphones, never in the arena.</source>
         <translation>Hjulet stegar genom låten som är vald i Media eller i Låtlistans Tidslinje, en tiondels sekund per steg. Du hör det i hörlurarna, aldrig i arenan.</translation>
     </message>
     <message>
@@ -5182,7 +5511,7 @@
         <translation>På ett spår som spelar i arenan är varje steg en sekund, och musiken går dit när hjulet står still.</translation>
     </message>
     <message>
-        <source>The ring winds the song, faster the further you turn it. Let go, and it stops there. Over the songs in Media and in the Set list&apos;s Covers it scrolls.</source>
+        <source>The ring winds the song, faster the further you turn it. Let go, and it stops there. Over the songs in Media and in the Set list's Covers it scrolls.</source>
         <translation>Ringen spolar låten, fortare ju längre du vrider den. Släpp den, så stannar låten där. Över låtarna i Media och i Låtlistans Omslag rullar den listan.</translation>
     </message>
     <message>
@@ -5485,7 +5814,7 @@
         <translation>Skapat av Johan Falkenström. Fri programvara under GNU GPL 3. ovdj.se</translation>
     </message>
     <message>
-        <source>Sharing is caring: pass it on to the next club&apos;s DJ.</source>
+        <source>Sharing is caring: pass it on to the next club's DJ.</source>
         <translation>Dela med dig: ge det vidare till nästa klubbs DJ.</translation>
     </message>
 </context>
@@ -5498,6 +5827,30 @@
 </context>
 <context>
     <name>StreamDeck</name>
+    <message>
+        <source>Back</source>
+        <translation>Tillbaka</translation>
+    </message>
+    <message>
+        <source>Someone else</source>
+        <translation>Någon annan</translation>
+    </message>
+    <message>
+        <source>Next match</source>
+        <translation>Nästa match</translation>
+    </message>
+    <message>
+        <source>The card</source>
+        <translation>Matchkortet</translation>
+    </message>
+    <message>
+        <source>The card is done</source>
+        <translation>Matchkortet är slut</translation>
+    </message>
+    <message>
+        <source>%1 of %2</source>
+        <translation>%1 av %2</translation>
+    </message>
     <message>
         <source>Error %1</source>
         <translation>Fel %1</translation>
@@ -5593,7 +5946,7 @@
         <translation>%1 spelar musiken på era matcher. Den här korta rundturen gör det klart på några minuter.</translation>
     </message>
     <message>
-        <source>%1 can&apos;t find its music player. Start it, or write its address here.</source>
+        <source>%1 can't find its music player. Start it, or write its address here.</source>
         <translation>%1 hittar inte sin musikspelare. Starta den, eller skriv dess adress här.</translation>
     </message>
     <message>
@@ -5822,7 +6175,7 @@
         <translation>%1: vem gjorde målet?</translation>
     </message>
     <message>
-        <source>The team&apos;s song</source>
+        <source>The team's song</source>
         <translation>Lagets låt</translation>
     </message>
 </context>
@@ -6025,7 +6378,7 @@
         <translation>Spotify-låt</translation>
     </message>
     <message>
-        <source>A venue&apos;s song</source>
+        <source>A venue's song</source>
         <translation>En arenas låt</translation>
     </message>
     <message>

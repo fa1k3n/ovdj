@@ -950,9 +950,19 @@ private slots:
         types->confirm();
         QVERIFY(QTest::qWaitFor([&] { return types->preview().value("kind") == "done"; }, 2000));
         types->cancel();
-        // laid out as it was made: the wrestlers first, and the intermission last
+        // laid out as it was made: the wrestlers first, then the intermission and the sound effects
         QCOMPARE(game->useOrder().first(), "1-20");
-        QCOMPARE(game->useOrder().last(), "1-10");
+        QCOMPARE(game->useOrder().value(6), "1-10");
+        // with its card (#453), of which the engine is told nothing; a file saved keeps it, beside In-game's shortcuts
+        QCOMPARE(game->cardIs().value("matches").toArray().size(), 3);
+        QCOMPARE(game->cardIs().value("now").toInt(), 1);
+        QVERIFY(fake->commands().filter("\"matches\"").isEmpty());
+        game->goMatch(2);
+        QVERIFY(types->saveAs("Our show", true));
+        const QString ours = presets() + "/Our show.json";
+        QTRY_VERIFY(QFile::exists(ours));
+        QCOMPARE(readFile(ours).value("client").toObject().value("card").toObject(), game->cardPlan());
+        QVERIFY(!readFile(ours).contains("card"));
         QTemporaryDir stick;
         types->copyFile(is.value("file").toString(), stick.path());
         QCOMPARE(readFile(stick.path() + "/Wrestling.json").value("lanes").toArray()[1].toObject().value("name").toString(), "Wrestlare 1");

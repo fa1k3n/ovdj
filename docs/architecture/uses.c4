@@ -35,6 +35,7 @@ model {
   desktopCode.pages.qml -[uses]-> desktopCode.views_.kitupdate
   desktopCode.pages.qml -[uses]-> desktopCode.views_.ovcpadmin
   desktopCode.pages.qml -[uses]-> desktopCode.views_.ovcpautomation
+  desktopCode.pages.qml -[uses]-> desktopCode.views_.ovcpcard
   desktopCode.pages.qml -[uses]-> desktopCode.views_.ovcpcompleter
   desktopCode.pages.qml -[uses]-> desktopCode.views_.ovcpgame
   desktopCode.pages.qml -[uses]-> desktopCode.views_.ovcpgametypes
@@ -63,6 +64,7 @@ model {
   desktopCode.start.main -[uses]-> desktopCode.views_.kitupdate
   desktopCode.start.main -[uses]-> desktopCode.views_.ovcpadmin
   desktopCode.start.main -[uses]-> desktopCode.views_.ovcpautomation
+  desktopCode.start.main -[uses]-> desktopCode.views_.ovcpcard
   desktopCode.start.main -[uses]-> desktopCode.views_.ovcpcompleter
   desktopCode.start.main -[uses]-> desktopCode.views_.ovcpgame
   desktopCode.start.main -[uses]-> desktopCode.views_.ovcpgametypes
@@ -141,6 +143,11 @@ model {
   desktopCode.views_.ovcpautomation -[uses]-> desktopCode.connection.ovcpclient
   desktopCode.views_.ovcpautomation -[uses]-> desktopCode.connection.ovcpline
   desktopCode.views_.ovcpautomation -[uses]-> desktopCode.shared.language
+  desktopCode.views_.ovcpcard -[uses]-> desktopCode.connection.ovcpclient
+  desktopCode.views_.ovcpcard -[uses]-> desktopCode.connection.ovcpline
+  desktopCode.views_.ovcpcard -[uses]-> desktopCode.views_.ovcpgame
+  desktopCode.views_.ovcpcard -[uses]-> desktopCode.views_.ovcprules
+  desktopCode.views_.ovcpcard -[uses]-> desktopCode.views_.ovcpviews
   desktopCode.views_.ovcpcompleter -[uses]-> desktopCode.connection.ovcpclient
   desktopCode.views_.ovcpcompleter -[uses]-> desktopCode.connection.ovcpline
   desktopCode.views_.ovcpgame -[uses]-> desktopCode.connection.ovcpclient

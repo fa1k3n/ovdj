@@ -425,6 +425,11 @@ model {
           path 'clients/qt/src/ovcpgametypes'
         }
       }
+      ovcpcard = module 'ovcpcard' {
+        metadata {
+          path 'clients/qt/src/ovcpcard'
+        }
+      }
       ovcpvenues = module 'ovcpvenues' {
         metadata {
           path 'clients/qt/src/ovcpvenues'

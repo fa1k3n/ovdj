@@ -22,10 +22,11 @@ OvcpPress {
     readonly property bool talks: kind === "announce"
     readonly property bool on: talks && !!OvcpGame.announce.on
     readonly property bool arms: kind === "arm"
+    readonly property bool cards: kind === "nextmatch" || kind === "someone" // of the card of a show (#453)
     readonly property bool cuts: kind === "stopnow"
     readonly property bool large: height >= 200
     readonly property color ink: on ? OvcpLook.onalert : lit ? OvcpLook.onarmed : cuts ? OvcpLook.stopnow : OvcpLook.text
-    readonly property string title: talks ? (on || !name ? OvcpGame.announce.title || qsTr("Announce") : name) : name || (arms ? OvcpLook.transition(arg).split(",")[0] : cuts ? qsTr("Stop now") : qsTr("Stop music"))
+    readonly property string title: talks ? (on || !name ? OvcpGame.announce.title || qsTr("Announce") : name) : name || (arms ? OvcpLook.transition(arg).split(",")[0] : cuts ? qsTr("Stop now") : cards ? face.item ? face.item.title : "" : qsTr("Stop music"))
     readonly property string sub: talks ? OvcpGame.announce.sub || "" : arms ? (lit && arg !== "next" ? qsTr("Armed") : arg === "next" ? OvcpLook.transition(OvcpGame.transition.kind || "cut").split(",")[0] : (OvcpLook.transition(arg).split(", ")[1] || qsTr("The new song at once"))) : cuts ? qsTr("Cuts all sound at once") : qsTr("Fades out")
     property string text: title
     // held (Announce while held, or with a microphone, #158): letting go is then no press of the same
@@ -54,8 +55,9 @@ OvcpPress {
         }
         HoverHandler { id: over }
     }
+    Loader { id: face; anchors.fill: parent; active: b.cards; sourceComponent: Component { CardFace { kind: b.kind; icon: b.icon; color: b.color; name: b.name; sid: b.sid } } }
     Column {
-        visible: !b.small
+        visible: !b.small && !b.cards
         anchors.centerIn: parent; spacing: b.large ? 6 : 3
         OvcpIcon { objectName: b.objectName + "-icon"; visible: b.height >= 92; anchors.horizontalCenter: parent.horizontalCenter; size: b.large ? 48 : 26; stroke: b.large ? 1.6 : 1.9; color: b.ink
                    name: b.icon || (b.talks ? "mic" : b.cuts ? "cut" : "stop") }

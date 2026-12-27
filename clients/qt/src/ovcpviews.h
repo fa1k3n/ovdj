@@ -167,6 +167,9 @@ public:
     Q_INVOKABLE void moveAlone(const QString &addr, int entry, const QString &to, int at, bool joined);
     /// Two parts of a song, the second (`entry`) right after the first with a clean cut, are one song again (#315).
     Q_INVOKABLE void healCut(const QString &addr, int entry);
+    /// An entrance (#453): what the next press of a lane plays is this sting, if any, and this theme straight after it. A song that is in
+    /// it already keeps its part; the lane's other songs stay after it.
+    Q_INVOKABLE void setEntrance(const QString &addr, const QString &sting, const QString &theme);
     Q_INVOKABLE void insertSong(const QString &clip, const QString &to, int at, bool joined);
     /// The song goes; what is left of its mix stays one.
     Q_INVOKABLE void removeAlone(const QString &addr, int entry);

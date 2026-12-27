@@ -55,7 +55,11 @@ Item {
     }
     function letGo() { target = null; binned = false; held = null; landing = false; landed.stop(); if (line.item) line.item.letGo() }
     // the other view: every second of a lane, to set how its songs meet
-    readonly property bool byTime: AppSettings.timeline
+    readonly property bool byTime: AppSettings.timeline && !byCard
+    // the card of a show (#453), when there is one
+    property bool wantsCard: false
+    readonly property bool byCard: wantsCard && OvcpGame.card.count !== undefined
+    onByCardChanged: if (!byCard) forceActiveFocus()
     onByTimeChanged: letGo()
     // how far each row is scrolled, by its pad: an edit leaves it where it is
     property var scrolled: ({})
@@ -115,7 +119,7 @@ Item {
     // the chosen lane, and what plays it, in both views (#164)
     LanePlayer { id: deck; pads: v.pads; onMoved: if (!v.byTime) v.show() }
     // in the covers, when a lane plays for the arena (or is paused), Space is that one's press: what we listen to would cover it
-    function space() { if (!byTime && !OvcpGame.listening && pads.some(l => l.sounds)) OvcpGame.space(); else deck.playPause() }
+    function space() { if (byCard) OvcpGame.space(); else if (!byTime && !OvcpGame.listening && pads.some(l => l.sounds)) OvcpGame.space(); else deck.playPause() }
     // a ShuttlePRO (#384): in the timeline it winds the chosen lane, in the covers its ring scrolls
     Connections {
         target: Controls; enabled: v.here
@@ -145,10 +149,10 @@ Item {
         deck.rest(); going.close(); setup.close(); menu.close(); handing.close(); songList.rest()
     }
     // not while something is in the hand, or a question is over the page
-    readonly property bool free: here && !held && !lifted && !setup.visible && !going.visible && (!line.item || (!line.item.held && !line.item.lifted && !line.item.edging))
+    readonly property bool free: here && !byCard && !held && !lifted && !setup.visible && !going.visible && (!line.item || (!line.item.held && !line.item.lifted && !line.item.edging))
     Shortcut { sequence: "Ctrl+Z"; enabled: v.free; onActivated: OvcpViews.undo() }
     Shortcut { sequence: "Ctrl+Shift+Z"; enabled: v.free; onActivated: OvcpViews.redo() }
-    Keys.onEscapePressed: e => { e.accepted = !!held || !!lifted; if (lifted) lifted.grip.letGo(); letGo() }
+    Keys.onEscapePressed: e => { if (byCard) { e.accepted = false; return } e.accepted = !!held || !!lifted; if (lifted) lifted.grip.letGo(); letGo() }
     Keys.onPressed: e => { if (e.key === Qt.Key_Home && !byTime) { deck.toStart(); e.accepted = true } }
 
     // Drags what it lies on; a press without a move is a click.
@@ -241,6 +245,7 @@ Item {
 
     Item {
         id: bar
+        visible: !v.byCard
         z: 2 // what its buttons say lies over the lanes
         width: parent.width; height: 40
         // the songs to drag in: a drawer at the left
@@ -298,17 +303,17 @@ Item {
             id: views
             anchors.horizontalCenter: parent.horizontalCenter; y: 4; spacing: 6
             Repeater {
-                model: [{ name: "covers", on: false, text: qsTr("Covers") }, { name: "timeline", on: true, text: qsTr("Timeline") }]
+                model: [{ name: "covers", text: qsTr("Covers") }, { name: "timeline", text: qsTr("Timeline") }].concat(OvcpGame.card.count !== undefined ? [{ name: "card", text: qsTr("Card") }] : [])
                 Rectangle {
                     required property var modelData
                     objectName: "plan-view-" + modelData.name
-                    readonly property bool on: modelData.on === v.byTime
+                    readonly property bool on: modelData.name === (v.byCard ? "card" : v.byTime ? "timeline" : "covers")
                     width: word.implicitWidth + 50; height: 34; radius: Rink.radius
                     color: on ? Rink.mix(Rink.acc, Rink.panel, .3) : see.containsMouse ? Rink.line : "transparent"
                     border.width: 1; border.color: on ? Rink.acc : "transparent"
-                    OvcpIcon { id: pic; x: 12; anchors.verticalCenter: parent.verticalCenter; size: 16; name: parent.modelData.name; color: parent.on ? Rink.strong : Rink.mute }
+                    OvcpIcon { id: pic; x: 12; anchors.verticalCenter: parent.verticalCenter; size: 16; name: parent.modelData.name === "card" ? "ingame" : parent.modelData.name; color: parent.on ? Rink.strong : Rink.mute }
                     Txt { id: word; anchors.left: pic.right; anchors.leftMargin: 8; height: parent.height; text: parent.modelData.text; px: 13; font.weight: Font.DemiBold; color: parent.on ? Rink.strong : Rink.mute }
-                    Hit { id: see; onClicked: AppSettings.timeline = parent.modelData.on }
+                    Hit { id: see; onClicked: { const to = parent.modelData.name; if (to !== "card") AppSettings.timeline = to === "timeline"; v.wantsCard = to === "card" } }
                 }
             }
         }
@@ -327,7 +332,7 @@ Item {
         id: rows
         anchors.top: bar.bottom; anchors.topMargin: 10; anchors.bottom: foot.top; anchors.bottomMargin: 10
         x: library.visible ? library.width + 14 : 0; width: parent.width - x
-        visible: !v.byTime
+        visible: !v.byTime && !v.byCard
         clip: true
         contentHeight: col.height
         LaneGroups { id: groups; groups: OvcpViews.groups; rowH: v.laneH; top: 32
@@ -600,7 +605,7 @@ Item {
     Rectangle {
         id: library
         objectName: "plan-drawer"
-        visible: AppSettings.library
+        visible: AppSettings.library && !v.byCard
         anchors.top: bar.bottom; anchors.topMargin: 10; anchors.bottom: foot.top; anchors.bottomMargin: 10
         width: Math.max(260, Math.min(320, parent.width * .24))
         radius: 12; color: OvcpLook.panel; border.width: 1; border.color: OvcpLook.line
@@ -616,6 +621,13 @@ Item {
                 what: ({ addr: "", clip: s.clip, songs: [{ clip: s.clip, st: "w", name: s.title }], name: s.title, span: s.length || 30, color: Rink.acc })
             }
         }
+    }
+
+    Loader {
+        anchors.fill: parent; anchors.bottomMargin: foot.height + 10
+        active: v.byCard
+        z: 3
+        sourceComponent: CardView { here: v.here }
     }
 
     OvcpBin {

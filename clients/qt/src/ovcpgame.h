@@ -76,6 +76,10 @@ class OvcpGame : public QObject {
     /// What the server last warned of in plain words (#218), until it is closed.
     Q_PROPERTY(QString warning READ warning NOTIFY changed)
     Q_PROPERTY(bool listening READ listening NOTIFY changed)
+    /// The card of a show (#453), empty when there is none: {now, count, has (someone is in the match that is now), next: the match
+    /// after it or {}, matches: [{n, name, own (its own name), now, done, people}], people: everyone}, with each of them as
+    /// {addr, name, color, clip, title, sting, st, label, came, match, matches}.
+    Q_PROPERTY(QVariantMap card READ card NOTIFY changed)
     /// How the next press goes over from what plays (#419), as the server says it: {kind, length (ms), beats, lanes}.
     Q_PROPERTY(QVariantMap transition READ transition NOTIFY changed)
 
@@ -93,6 +97,24 @@ public:
     QVariantMap padOf(const QString &addr) const;
     QVariantMap now() const { return m_now; }
     QVariantMap score() const { return m_score; }
+    QVariantMap card() const { return m_cardView; }
+    /// The card itself, {people: [lanes], matches: [{name, people}], now (from 1), came: [lanes]}; empty: none. It is this app's own:
+    /// the game type's file has people and matches in its "client" part, and this computer remembers it all.
+    QJsonObject cardIs() const { return m_card; }
+    /// Without how far the show is: what a game type keeps.
+    QJsonObject cardPlan() const;
+    /// Mended where it does not hold together; without `now` it begins with the first match.
+    void setCard(const QJsonObject &card);
+    /// There is a card, and the game type is a wrestling show: another desk may have loaded something else.
+    bool isShow() const;
+    /// The show from its first match, for a new game.
+    void cardAgain();
+    /// A lane has another place, or none.
+    void cardMoved(const QString &from, const QString &to);
+    /// This lane is somebody on the card, whose shortcut comes and goes with the matches.
+    bool onCard(const QString &addr) const;
+    /// Another match is now: nothing plays or stops for it.
+    Q_INVOKABLE void goMatch(int n);
     QVariantMap transition() const { return m_transition.toVariantMap(); }
     /// "cut", "crossfade 4000", "beat 8", or "next" in turn: what every press uses until another is armed.
     void arm(const QString &how, const QString &key = "arm");
@@ -162,6 +184,12 @@ public:
     /// In-game's shortcuts (#351): this client's alone. None given: one for each lane, as it comes.
     void setShortcuts(const Shortcuts::List &list);
     Shortcuts::List shortcutList() const;
+    /// As it comes, with these lanes, for a show or a match.
+    Shortcuts::List standardList(const QStringList &lanes) const;
+    /// With who is in the entrances now (#453).
+    Shortcuts::List shownList() const;
+    /// Those of the Stream Deck, and of F1 to F8 but for Next match and Someone else: an entrance with nobody in it keeps its place.
+    Shortcuts::List keyShortcuts() const;
     /// Those that play a lane or run an automation, in the order of F1 to F8 and the deck's keys.
     Shortcuts::List padShortcuts() const;
     bool announces(const QString &id) const;
@@ -319,6 +347,8 @@ signals:
     void standbyModeChanged();
     /// Stop music was pressed: what plays on this computer itself stops too (#404).
     void stopPressed();
+    /// Someone else (#453): everyone on the card is asked for.
+    void someoneAsked();
     /// A short message for the operator ("Home goal: nothing cued").
     void toast(const QString &text);
     /// A press the server refused: the element shakes red.
@@ -353,6 +383,10 @@ private:
     QSet<QString> luMarks();
     void luMark(const QString &key, bool read);
     void buildPads();
+    void buildCard();
+    static QJsonObject cardOf(const QJsonObject &from);
+    void heard(const QString &addr);
+    void seat();
     void tapLane(const QString &addr, const QString &key);
     void buildSheet();
     void buildNow();
@@ -428,6 +462,11 @@ private:
     QJsonObject m_points;
     QString m_sport;
     QJsonObject m_transition;
+    QJsonObject m_card;
+    QVariantMap m_cardView;
+    QStringList m_seats; // who is in the entrances, by place
+    int m_seatsFor = 0;  // … in this match
+    bool m_seatsWait = false; // who came in is newer than the lanes: they are read first
     QJsonObject m_gains;
     QJsonObject m_sponsors;
     QJsonObject m_levels;

@@ -11,6 +11,7 @@
 #include "ovcpart.h"
 #include "ovcpgame.h"
 #include "pulse.h"
+#include "ovcpcard.h"
 #include "ovcpgametypes.h"
 #include "ovcpvenues.h"
 #include "kitupdate.h"
@@ -116,6 +117,8 @@ int main(int argc, char **argv) {
     // the Set list's undo puts a lane back too (#315)
     QObject::connect(&gameTypes, &OvcpGameTypes::placed, &ovcpViews, &OvcpViews::lanePlaced);
     QObject::connect(&ovcpViews, &OvcpViews::placeLane, &gameTypes, &OvcpGameTypes::placeLane);
+    OvcpCard card(&ovcp, &ovcpGame, &ovcpViews); // of a show (#453)
+    QObject::connect(&card, &OvcpCard::toast, &ovcpViews, &OvcpViews::toast);
     OvcpVenues venues(&ovcp);
     OvcpAdmin admin(&ovcp);
     QObject::connect(&admin, &OvcpAdmin::refused, &ovcpViews, &OvcpViews::toast);
@@ -166,6 +169,7 @@ int main(int argc, char **argv) {
     qmlRegisterSingletonInstance("Ovdj.Core", 1, 0, "DeskSound", &deskSound);
     qmlRegisterSingletonInstance("Ovdj.Core", 1, 0, "LocalPlay", &localPlay);
     qmlRegisterSingletonInstance("Ovdj.Core", 1, 0, "GameTypes", &gameTypes);
+    qmlRegisterSingletonInstance("Ovdj.Core", 1, 0, "ShowCard", &card);
     qmlRegisterSingletonInstance("Ovdj.Core", 1, 0, "Venues", &venues);
     qmlRegisterSingletonInstance("Ovdj.Core", 1, 0, "Admin", &admin);
     qmlRegisterSingletonInstance("Ovdj.Core", 1, 0, "KitUpdate", &kitUpdate);
