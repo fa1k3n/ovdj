@@ -4,6 +4,7 @@ Documentation     Media with real files (#94, #122): the server draws from the m
 Resource          ../resources/common.resource
 Suite Setup       Start With A Music Folder
 Suite Teardown    Stop OV DJ Desktop
+Test Teardown     Screenshot If Failed
 
 *** Keywords ***
 Start With A Music Folder

@@ -76,7 +76,7 @@ Rectangle {
         readonly property var hp: OvcpGame.headphones
         readonly property bool on: !!hp.lane && hp.buses.includes(strip.ch)
         readonly property bool can: !!hp.lane && hp.takesBuses && (hp.heard || on)
-        readonly property string says: !hp.lane ? qsTr("PFL: no headphones are set up") : !hp.takesBuses ? qsTr("PFL: the server is too old for a whole bus")
+        readonly property string says: !hp.lane ? qsTr("PFL: no headphones are set up") : !hp.takesBuses ? qsTr("PFL: Engine is too old for a whole bus")
             : !can ? qsTr("PFL: nobody hears the headphones (Setup › Sound)") : on ? qsTr("PFL is on: this bus is in the headphones")
             : qsTr("PFL: hear this bus in the headphones, before its fader and its mute")
         property string text: on ? "on" : can ? "off" : "dead"

@@ -682,7 +682,7 @@ private slots:
 
     void setupNotes() {
         QCOMPARE(setupNote({}, false), "");
-        QCOMPARE(setupNote({}, true), "No buses set up — see default.toml on the server");
+        QCOMPARE(setupNote({}, true), "No buses set up — see default.toml where Engine runs");
         QCOMPARE(setupNote(J(R"({"1":{"layers":{}}})"), true), "No shortcuts set up yet");
         QCOMPARE(setupNote(J(R"({"1":{"layers":{"60":{}}}})"), true), "");
     }

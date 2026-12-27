@@ -1397,7 +1397,7 @@ impl<B: Backend> Device for Speakers<B> {
 
     #[cfg(feature = "spotify")]
     fn open_spotify(&mut self, channel: u32, uri: &str, from: u64) -> Result<Option<Box<dyn Voice>>, String> {
-        let Some(sp) = self.spotify.clone() else { return Err("could not be played: this server plays no Spotify".into()) };
+        let Some(sp) = self.spotify.clone() else { return Err("could not be played: Engine plays no Spotify".into()) };
         let up = |here| self.outs.iter().any(|((c, _), o)| *c == channel && self.devs[o.dev].for_voice(here).is_some());
         if !up(true) {
             return if up(false) { Err("is not played over the network: Spotify does not allow it".into()) } else { Ok(None) };
@@ -1420,7 +1420,7 @@ impl<B: Backend> Device for Speakers<B> {
 
     #[cfg(feature = "spotify")]
     fn ready_spotify(&mut self, channel: u32, uri: &str, from: u64) -> Result<(), String> {
-        let Some(sp) = &self.spotify else { return Err("could not be played: this server plays no Spotify".into()) };
+        let Some(sp) = &self.spotify else { return Err("could not be played: Engine plays no Spotify".into()) };
         let up = |here| self.outs.iter().any(|((c, _), o)| *c == channel && self.devs[o.dev].for_voice(here).is_some());
         if !up(true) && up(false) {
             return Err("is not played over the network: Spotify does not allow it".into());

@@ -5,6 +5,7 @@
 set -uo pipefail
 READY=${OVDJ_READY:-/var/lib/ovdj-kit/ready}
 KIT=${OVDJ_KIT:-/usr/bin/ovdj-kit}
+export LC_ALL=C.UTF-8
 
 # the partition the computer starts from, which is FAT
 card() { lsblk -rno PATH,PARTTYPE | awk 'tolower($2) == "c12a7328-f81f-11d2-ba4b-00a0c93ec93b" || $2 ~ /^0x(6|c|ef)$/ { print $1; exit }'; }
@@ -17,8 +18,31 @@ if [ -z "$at" ]; then
     if [ -z "$dev" ] || ! mount -o umask=0077 "$dev" "$at"; then echo "no part of the card that other computers read" >&2; fi
 fi
 
-# written on any computer: spaces around the =, an end of line as in Windows and a mark at the start are all right
-said() { sed '1s/^\xef\xbb\xbf//; s/\r$//' "$at/ovdj-kit.txt" 2>/dev/null | sed -n "s/^[[:space:]]*$1[[:space:]]*=[[:space:]]*//p" | head -1 | sed 's/[[:space:]]*$//'; }
+# Written on any computer, by any program (#521 to #523): UTF-8, what Notepad calls Unicode (UTF-16), or, when it is neither, the one byte
+# a letter of an older Windows. Here it is UTF-8 without a mark at the start, whatever it was.
+file=$at/ovdj-kit.txt
+plain=yes   # it was UTF-8 without a mark
+as_text() {
+    local zeros
+    case $(head -c 2 "$file" | od -An -tx1 | tr -d ' ') in
+        fffe) iconv -c -f UTF-16LE -t UTF-8 "$file"; return ;;
+        feff) iconv -c -f UTF-16BE -t UTF-8 "$file"; return ;;
+    esac
+    # no mark, but every other byte is empty
+    zeros=$(head -c 200 "$file" | od -An -v -tx1 -w2 | awk '$1 == "00" { a++ } $2 == "00" { b++ } END { print (a > NR / 2 ? "BE" : b > NR / 2 ? "LE" : "") }')
+    if [ -n "$zeros" ]; then iconv -c -f "UTF-16$zeros" -t UTF-8 "$file"
+    elif iconv -f UTF-8 -t UTF-8 "$file" >/dev/null 2>&1; then cat "$file"
+    else iconv -c -f WINDOWS-1252 -t UTF-8 "$file"; fi
+}
+text=
+if [ -s "$file" ]; then
+    text=$(as_text 2>/dev/null | tr -d '\0' | sed '1s/^\xef\xbb\xbf//; 1s/^\xef\xbf\xbe//')
+    [ "$text" = "$(tr -d '\0' <"$file")" ] || plain=
+fi
+
+# spaces around the =, capital letters in the word and an end of line as in Windows are all right
+said() { sed -n "s/\r\$//; s/^[[:space:]]*$1[[:space:]]*=[[:space:]]*//Ip" <<<"$text" | head -1 | sed 's/[[:space:]]*$//'; }
+problem() { printf '%s\r\n' "$@" >>"$at/ovdj-kit-problem.txt"; }
 country=$(said country); name=$(said name); password=$(said password)
 args=(--country "${country:-SE}")
 [ -z "$name" ] || args+=(--name "$name")
@@ -31,24 +55,37 @@ for _ in {1..60}; do
 done
 
 rm -f "$at/ovdj-kit-problem.txt"
+# the lines by their number only: a password may be in one
+odd=$(sed 's/\r$//' <<<"$text" | grep -niEv '^[[:space:]]*(#|$|(country|name|password|admin|updates)[[:space:]]*=)' | cut -d: -f1 | head -10 | paste -sd ' ')
+if [ -n "$odd" ]; then problem "Not understood in ovdj-kit.txt, and passed over: line ${odd// /, }. A line is a word, = and what you choose, such as: name = Arena"; fi
 if ! why=$("$KIT" setup "${args[@]}" 2>&1); then
     echo "$why"
-    printf 'The kit could not be set up as ovdj-kit.txt says:\r\n%s\r\n' "$(tail -1 <<<"$why")" >"$at/ovdj-kit-problem.txt"
-    why=$("$KIT" setup --country SE 2>&1) || { echo "$why"; sync; exit 1; }
+    problem "The kit could not be set up as ovdj-kit.txt says:" "$(tail -1 <<<"$why")"
+    # with a name of its own, as the one that is kept may be what is wrong
+    why=$("$KIT" setup --country SE --name "OV DJ" 2>&1) || { echo "$why"; sync; exit 1; }
 fi
 # what was said, but not the label with its password
 grep '^- ' <<<"$why"
 "$KIT" label | sed 's/$/\r/' >"$at/ovdj-label.txt"
+# a kit takes releases only, unless the card says otherwise
+updates=$(said updates)
+if [ "${updates,,}" = nightly ]; then "$KIT" updates nightly || true; fi
 # whoever looks after the kit may log in, if the card says so; the password does not stay where every computer reads it
 admin=$(said admin)
 if [ -n "$admin" ]; then
     if [ ${#admin} -lt 8 ]; then
-        printf 'No user admin: its password has at least 8 characters.\r\n' >>"$at/ovdj-kit-problem.txt"
+        problem "No user admin: its password has at least 8 characters."
     elif { id -u admin >/dev/null 2>&1 || useradd --create-home --groups wheel --comment "Looks after the kit" admin; } && chpasswd <<<"admin:$admin"; then
         systemctl enable --now sshd.service
         echo "- the user admin can log in"
     fi
-    sed -i 's/^\([[:space:]]*admin[[:space:]]*=\).*/\1\r/' "$at/ovdj-kit.txt"
+fi
+# also where the line was not understood, such as "admin: …"
+if grep -qiE '^[[:space:]]*admin[^[:alnum:]]*[[:alnum:]]' <<<"$text"; then
+    {
+        [ -n "$plain" ] || printf '\xef\xbb\xbf'   # so that an old Notepad reads it as it is now
+        sed 's/^[[:space:]]*admin\b.*/admin =\r/I' <<<"$text"
+    } >"$at/ovdj-kit.new" && sync "$at/ovdj-kit.new" && mv "$at/ovdj-kit.new" "$file"
 fi
 sync
 mkdir -p "$(dirname "$READY")" && touch "$READY"

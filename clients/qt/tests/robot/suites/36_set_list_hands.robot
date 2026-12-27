@@ -25,7 +25,7 @@ Lane Stays
     Text Should Contain    toast    Penalty plays: stop it before you move it
     Should Not Be Visible    ${ghost}
     Let Go    ${onto}
-    Sleep    0.3s
+    Wait Until Still    ${lane}
     Item Property Should Be    ${lane}    y    ${y}
 
 *** Test Cases ***
@@ -125,7 +125,7 @@ A Lane Removed Elsewhere Leaves The Hand Alone
     Press Key    Escape
     Should Not Be Visible    plan-pad-ghost
     Let Go    plan-1-30-head
-    Sleep    0.3s
+    Wait Until Still    plan-1-60
     Item Property Should Be    plan-1-60    y    ${y}
     Should Be Visible    plan-1-20-playing
     OVCP Send    STOP 1-20 MIX 0

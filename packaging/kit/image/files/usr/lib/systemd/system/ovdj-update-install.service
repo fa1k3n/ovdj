@@ -4,5 +4,7 @@ Description=The OV DJ kit's update, once nothing plays
 [Service]
 Type=exec
 ExecStart=/usr/libexec/ovdj/ovdj-update install
+# cut short, it is ready again, and goes on at the next start
+ExecStopPost=/usr/libexec/ovdj/ovdj-update state
 Nice=10
 IOSchedulingClass=idle

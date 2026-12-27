@@ -136,7 +136,7 @@ sees them.
   arena silently.
 - **In-game is locked** (#351). Edit unlocks it, and it locks again when the page is left or music starts from it. No
   shortcut plays while it is unlocked, but the fixed controls work.
-- **A press that did not reach the box is said,** on the button that was pressed. It is not sent again by itself: a goal song 20 s
+- **A press that did not reach Engine is said,** on the button that was pressed. It is not sent again by itself: a goal song 20 s
   late is worse than none.
 - What went wrong is told in plain words with what to do, not with a number.
 
