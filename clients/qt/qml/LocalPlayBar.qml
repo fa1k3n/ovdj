@@ -30,15 +30,15 @@ Rectangle {
             width: Math.min(Math.max(head.implicitWidth, more.implicitWidth), bar.parent.width - 520)
             Text { id: head; objectName: "local-head"; width: parent.width; elide: Text.ElideRight; textFormat: Text.PlainText; color: bar.ink
                    font.family: OvcpLook.font; font.pixelSize: 18; font.weight: Font.Bold
-                   text: LocalPlay.back ? qsTr("The box is back. This computer still plays %1").arg(LocalPlay.song)
+                   text: LocalPlay.back ? qsTr("%1 is back. This computer still plays %2").arg(Names.engine).arg(LocalPlay.song)
                        : bar.on ? qsTr("THIS COMPUTER PLAYS: %1").arg(LocalPlay.song)
-                       : qsTr("The box has been gone for %1. Play locally?").arg(LocalPlay.gone) }
+                       : qsTr("%1 has been gone for %2. Play locally?").arg(Names.engine).arg(LocalPlay.gone) }
             Text { id: more; objectName: "local-more"; width: parent.width; elide: Text.ElideRight; textFormat: Text.PlainText; color: bar.ink
                    font.family: OvcpLook.font; font.pixelSize: 14
                    text: LocalPlay.back ? qsTr("Stop it here when it suits, then go on as usual.")
                        : LocalPlay.error ? LocalPlay.error
-                       : bar.on ? qsTr("Not through the box, which has been gone for %1.").arg(LocalPlay.gone)
-                       : qsTr("Is there still music in the arena? Then only the network is gone, and the box plays on.") }
+                       : bar.on ? qsTr("Not through %1, which has been gone for %2.").arg(Names.engine).arg(LocalPlay.gone)
+                       : qsTr("Is there still music in the arena? Then only the network is gone, and Engine plays on.") }
         }
         Press { objectName: "local-break"; visible: !LocalPlay.back && LocalPlay.breaks.length > 0; strong: !bar.on; text: LocalPlay.plays === "break" ? qsTr("Next song") : qsTr("Break music")
                 onTapped: LocalPlay.playBreak() }

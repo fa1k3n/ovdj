@@ -1,5 +1,5 @@
 *** Settings ***
-Documentation     The box is gone (#404): this computer offers to play a few songs of its own disk on its own sound card, says clearly that it
+Documentation     OV DJ Engine is gone (#404): this computer offers to play a few songs of its own disk on its own sound card, says clearly that it
 ...               does, and that the box is back. The sound goes to no real card here: the songs are played by the clock.
 Resource          ../resources/common.resource
 Suite Setup       Start With Emergency Songs
@@ -41,13 +41,13 @@ Play Locally Is Offered When The Box Is Gone, And Stops Only On A Press
     # not for a moment's trouble on the network
     Should Not Be Visible    local-bar
     Should Be Visible    local-bar    8s
-    Text Should Contain    local-head    The box has been gone for 0:0
+    Text Should Contain    local-head    OV DJ Engine has been gone for 0:0
     Take Screenshot    local-offered
     Click    local-goal
     Text Should Be    local-head    THIS COMPUTER PLAYS: Home Goal
     Take Screenshot    local-plays
     # a goal song is over when it is; the break songs go on, past one that is not there
-    Text Should Contain    local-head    The box has been gone    5s
+    Text Should Contain    local-head    OV DJ Engine has been gone    5s
     Click    local-break
     Text Should Be    local-head    THIS COMPUTER PLAYS: Warm Ice    8s
     Text Should Be    local-head    THIS COMPUTER PLAYS: Between Periods    5s
@@ -57,9 +57,9 @@ Play Locally Is Offered When The Box Is Gone, And Stops Only On A Press
     Go To    in-game
     # the box is back: told, and nothing stops by itself
     Start OVCP Server
-    Text Should Contain    local-head    The box is back. This computer still plays    10s
+    Text Should Contain    local-head    OV DJ Engine is back. This computer still plays    10s
     Take Screenshot    local-back
-    Text Should Be    local-head    The box is back. This computer still plays Warm Ice    8s
+    Text Should Be    local-head    OV DJ Engine is back. This computer still plays Warm Ice    8s
     Click    local-stop
     Should Not Be Visible    local-bar
 

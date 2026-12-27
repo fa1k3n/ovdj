@@ -34,7 +34,7 @@ media goals/glory 198000
 <~ {"name":"Bells","foreground":{"clip":"goals/glory","position":15000,"paused":false}}
 # Channel 1 is not in this venue.
 > LANE ADD 1-10 "Intermission"
-< 401 LANE ERROR channel 1 is not in this server's setup (default.toml)
+< 401 LANE ERROR channel 1 is not in Engine's setup (default.toml)
 > MIXER 1 DUCK 0.5
 < 401 MIXER ERROR
 # A restart: the lane is back from the saved state, its song cued again at its start point, nothing playing.

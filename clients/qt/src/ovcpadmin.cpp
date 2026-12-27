@@ -44,7 +44,7 @@ void OvcpAdmin::clear() {
 
 void OvcpAdmin::ask(const QString &line, std::function<void(const OvcpMessage &)> done) {
     if (!m_client->connected()) {
-        emit refused(tr("Not connected to the server"));
+        emit refused(tr("Not connected to Engine"));
         return;
     }
     ++m_busy;
@@ -149,7 +149,7 @@ bool OvcpAdmin::write(const OvcpMessage &m, const QString &file, const QString &
         return false;
     };
     if (!m.ok())
-        return bad(m.code == 404 ? tr("That game is not in the list any more.") : tr("The server could not read the list."));
+        return bad(m.code == 404 ? tr("That game is not in the list any more.") : tr("Engine could not read the list."));
     const QJsonObject r = m.json();
     const int plays = r.value("plays").toInt();
     if (!plays)
@@ -210,7 +210,7 @@ void OvcpAdmin::check(const QString &sum) {
     m_checked.clear();
     ask("PLAYLOG VERIFY" + (s.isEmpty() ? QString() : " " + s), [this, s](const OvcpMessage &m) {
         if (!m.ok()) {
-            m_checked = {{"text", tr("The server could not read the list.")}, {"more", QString()}, {"bad", true}};
+            m_checked = {{"text", tr("Engine could not read the list.")}, {"more", QString()}, {"bad", true}};
             return;
         }
         const QJsonObject r = m.json();
@@ -235,14 +235,14 @@ void OvcpAdmin::check(const QString &sum) {
 void OvcpAdmin::setClosed(bool on) {
     ask(QString("SESSION PRIVATE ") + (on ? "ON" : "OFF"), [this](const OvcpMessage &m) {
         if (!m.ok())
-            emit refused(m.code == 403 ? tr("Stop the music first") : tr("The server did not do it"));
+            emit refused(m.code == 403 ? tr("Stop the music first") : tr("Engine did not do it"));
     });
 }
 
 void OvcpAdmin::setAdmin(const QString &name, bool on) {
     ask("ADMIN " + OvcpLine::quote(name) + (on ? " ON" : " OFF"), [this](const OvcpMessage &m) {
         if (!m.ok())
-            emit refused(tr("The server did not do it"));
+            emit refused(tr("Engine did not do it"));
         else if (this->on())
             screensAgain();
     });

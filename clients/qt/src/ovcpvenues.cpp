@@ -121,10 +121,10 @@ void OvcpVenues::takeLists() {
 void OvcpVenues::ask(const QString &cmd, const QString &failed) {
     const QString id = m_client->request(cmd, [this, failed](const OvcpMessage &m) {
         if (!m.ok())
-            emit toast(m.code == 400 ? tr("The server is too old for this") : failed);
+            emit toast(m.code == 400 ? tr("Engine is too old for this") : failed);
     });
     if (id.isEmpty())
-        emit toast(tr("Not connected to the server"));
+        emit toast(tr("Not connected to Engine"));
 }
 
 void OvcpVenues::read(const QString &from) {
@@ -139,7 +139,7 @@ void OvcpVenues::read(const QString &from) {
         emit toast(tr("%1 is not a venue's list of songs").arg(QFileInfo(f).fileName()));
         return;
     }
-    ask("VENUE IMPORT " + QString::fromUtf8(QJsonDocument(list).toJson(QJsonDocument::Compact)), tr("The server cannot use this list"));
+    ask("VENUE IMPORT " + QString::fromUtf8(QJsonDocument(list).toJson(QJsonDocument::Compact)), tr("Engine cannot use this list"));
 }
 
 void OvcpVenues::use(const QString &venue) { ask("VENUE USE " + (venue.isEmpty() ? QString("NONE") : OvcpLine::quote(venue)), tr("That venue's list is gone")); }
@@ -158,7 +158,7 @@ void OvcpVenues::find(const QString &clip) {
         if (m_search.value("clip").toString() != clip)
             return; // another song is asked about since
         if (!m.ok())
-            return say("failed", m.code == 503 ? tr("Spotify is off or not logged in on the server (Setup › Spotify)") : tr("Spotify could not be asked"));
+            return say("failed", m.code == 503 ? tr("Spotify is off or not logged in (Setup › Spotify)") : tr("Spotify could not be asked"));
         QVariantList tracks;
         for (const QJsonValue &v : QJsonDocument::fromJson(m.body.value(0).toUtf8()).array()) {
             const QJsonObject o = v.toObject();
@@ -169,7 +169,7 @@ void OvcpVenues::find(const QString &clip) {
         say("found", tracks.isEmpty() ? tr("Spotify has nothing like it. You can plan with it all the same.") : QString(), tracks);
     });
     if (id.isEmpty())
-        say("failed", tr("Not connected to the server"));
+        say("failed", tr("Not connected to Engine"));
 }
 
 void OvcpVenues::match(const QString &clip, const QString &track) {
@@ -200,8 +200,8 @@ void OvcpVenues::save(const QString &venue, const QString &to) {
     const QString id = m_client->request("MEDIA EXPORT " + OvcpLine::quote(name), [this, path](const OvcpMessage &m) {
         const QJsonObject list = m.json();
         if (!m.ok() || list.value("format").toString() != "ovdj-songs") {
-            emit toast(m.code == 503 ? tr("Not saved: the server is still reading its music folder. Try again in a moment.")
-                       : m.code == 400 || m.code == 403 ? tr("Not saved: the server is too old for this")
+            emit toast(m.code == 503 ? tr("Not saved: Engine is still reading its music folder. Try again in a moment.")
+                       : m.code == 400 || m.code == 403 ? tr("Not saved: Engine is too old for this")
                                        : tr("Not saved: %1").arg(OvcpRules::refusalReason(m.head)));
             return;
         }
@@ -217,5 +217,5 @@ void OvcpVenues::save(const QString &venue, const QString &to) {
         emit saved(path, int(list.value("songs").toArray().size()));
     });
     if (id.isEmpty())
-        emit toast(tr("Not saved: not connected to the server"));
+        emit toast(tr("Not saved: not connected to Engine"));
 }

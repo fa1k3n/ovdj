@@ -4,7 +4,7 @@
 >> SUBSCRIBE STATE
 > INFO
 < 201 INFO OK
-<~ {"channels":{},"setup":{"file":null,"message":"No channels set up: add [[channel]] to default.toml and restart the server"}}
+<~ {"channels":{},"setup":{"file":null,"message":"No channels set up: add [[channel]] to default.toml and restart Engine"}}
 > LANE LIST
 < 200 LANE OK
 <
@@ -12,7 +12,7 @@
 < 401 INFO ERROR
 # A lane on a channel the venue lacks: 401, and the text says why.
 > LANE ADD 1-10 "Intermission"
-< 401 LANE ERROR channel 1 is not in this server's setup (default.toml)
+< 401 LANE ERROR channel 1 is not in Engine's setup (default.toml)
 # Nothing changed, so a restart is the same: still nothing.
 restart
 > LANE LIST
