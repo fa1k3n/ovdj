@@ -823,7 +823,7 @@ Needs: the standard game.
 
 ### A39. A hand-over on the beat
 
-Covers: DC-97, DC-98, DC-175, RP-134, RP-135, RP-138, RP-206
+Covers: DC-97, DC-98, DC-178, RP-134, RP-135, RP-138, RP-206
 Needs: A38. Nobody has heard this yet, so listen well: with good headphones or loudspeakers.
 
 1. In **Media**, sort by tempo (A17). Choose a goal song and a break song with a steady beat, whose tempos are at most 5 BPM

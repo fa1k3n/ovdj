@@ -80,7 +80,7 @@ private slots:
         QCOMPARE(handsOver(channels(R"({"foreground":{"clip":"a"}})", R"("background":{"clip":"b"})", R"({"foreground":{"clip":"c"},"then":{"lane":"1-20","mix":0}})")).addr, "1-50");
     }
 
-    /// DC-175 (#529): how the songs of a lane that mixes on the beat will meet, from what the server says of its list.
+    /// DC-178 (#529): how the songs of a lane that mixes on the beat will meet, from what the server says of its list.
     void howTheSongsOfALaneMeet() {
         QJsonObject lane = J(R"({"auto":true,"mix":{"beat":16,"length":4000},"joins":["ON","TEMPO",null],"foreground":{"clip":"a","place":1},
             "background":{"clip":"b","place":2},"waiting":[{"clip":"c","place":3},{"clip":"d","place":4,"auto":true}]})");
