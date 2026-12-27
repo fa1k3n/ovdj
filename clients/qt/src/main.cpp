@@ -13,6 +13,7 @@
 #include "pulse.h"
 #include "ovcpgametypes.h"
 #include "ovcpvenues.h"
+#include "kitupdate.h"
 #include "ovcpadmin.h"
 #include "ovcpautomation.h"
 #include "ovcpviews.h"
@@ -118,6 +119,9 @@ int main(int argc, char **argv) {
     OvcpVenues venues(&ovcp);
     OvcpAdmin admin(&ovcp);
     QObject::connect(&admin, &OvcpAdmin::refused, &ovcpViews, &OvcpViews::toast);
+    // a kit's updates (#490). A test never asks GitHub: it says where to look
+    KitUpdate kitUpdate(&ovcp, &settings, qEnvironmentVariable("OVDJ_RELEASES", cli.isSet(autoOpt) || cli.isSet(checkOpt) ? "" : KitUpdate::Releases));
+    QObject::connect(&kitUpdate, &KitUpdate::openLink, &util, &Util::openUrl);
     OvcpAutomation automations(&ovcp);
     ovcpGame.setAutomations([&automations](int id) {
         for (const QVariant &v : automations.instances())
@@ -164,6 +168,7 @@ int main(int argc, char **argv) {
     qmlRegisterSingletonInstance("Ovdj.Core", 1, 0, "GameTypes", &gameTypes);
     qmlRegisterSingletonInstance("Ovdj.Core", 1, 0, "Venues", &venues);
     qmlRegisterSingletonInstance("Ovdj.Core", 1, 0, "Admin", &admin);
+    qmlRegisterSingletonInstance("Ovdj.Core", 1, 0, "KitUpdate", &kitUpdate);
     qmlRegisterSingletonInstance("Ovdj.Core", 1, 0, "Automations", &automations);
     qmlRegisterSingletonInstance("Ovdj.Core", 1, 0, "Pulse", &pulse);
     qmlRegisterType<SoundLandscape>("Ovdj.Core", 1, 0, "SoundLandscape");

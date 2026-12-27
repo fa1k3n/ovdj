@@ -168,6 +168,18 @@ refused "ovdj-kit updates" updates weekly
 OVDJ_UPDATE=$T/none refused "with dnf" updates
 ok "which updates the kit takes"
 
+cat >"$T/fake-update" <<'F'
+#!/bin/sh
+echo "ovdj-update $*" >>"$LOG"
+[ "$1" = take ] || exit 0
+[ "$(cat)" = "an update" ] || { echo "ovdj-update: no: signature" >&2; exit 1; }
+F
+printf 'update-take\n\n\nan update' | kit answer || bad "an update sent"
+same "$(tr '\n' '|' <"$T/out")" "ok|done|"; says "ovdj-update take -" "$LOG"
+printf 'update-take\n\n\nanother' | kit answer || bad "a bad one sent"; says "no signature"
+asks update-later '' ''; same "$(cat "$T/out")" ok; same "$(tail -2 "$LOG" | cut -d' ' -f1-2 | tr '\n' '|')" "systemctl stop|ovdj-update later|"
+ok "an update from a screen, and not now"
+
 kit remove || bad "remove"
 [ ! -e "$own" ] && [ ! -e "$T/root/etc/sysctl.d/60-ovdj-kit.conf" ] && [ -e "$home/Music/goals/red-light.flac" ] || bad "remove"
 ok "removed again, and the songs stay"

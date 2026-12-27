@@ -533,6 +533,8 @@ void OvcpClient::applyEvent(const QString &name, QJsonObject body) {
         QJsonObject streaming = m_state["streaming"].toObject();
         streaming[body.value("service").toString()] = body;
         m_state["streaming"] = streaming;
+    } else if (name == "UPDATE") {
+        m_state["update"] = body; // a kit's (#490)
     } else if (name == "MATCHINFO" || name == "OVR") {
         m_state["match"] = merged(m_state["match"].toObject(), body);
     } else if (name == "VENUE") {

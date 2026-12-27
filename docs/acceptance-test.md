@@ -2061,6 +2061,22 @@ Needs: G9, and a signed update newer than what the kit runs. There is none until
    Within some minutes it starts again by itself, with the new version.
 9. Put a nightly update (`ovdj-kit-…-aarch64.ovdj-update` from a run of **Nightly RPMs** on GitHub) on the stick. → Nothing happens, for 5 minutes.
 
+### G11. Update the kit from OV DJ Desktop **[HW] [2 PC]**
+
+Covers: DC-175, DC-176, RP-205, RW-44
+Needs: G9, a laptop with OV DJ Desktop, and a published release newer than what the kit runs. There is none before 1.0.1.
+
+1. On the laptop, on a network with internet: connect to the kit once (Setup › Network on the kit joins that network). Open **Setup** › **Server**. →
+   A panel **OV DJ Engine** says which version the kit has, and that a newer one is ready. A notice at the bottom right says it too, on every page but In-game and Mixer.
+2. Play a long song, and press **Install**. → The panel says how far it is. The song has no gaps while it is fetched and sent.
+3. Press **Stop sending** half way, and **Install** again. → It is sent from the start, without being fetched again.
+4. When the panel says that it waits: let the song play for 5 minutes. → The kit does not start again.
+5. Press **Not now**, and then **Install**. → It waits again, at once.
+6. Stop the song. → Within some minutes the kit starts again, the laptop finds it by itself, and the panel says that it is updated.
+7. With a newer release still: turn off the kit. In the same panel on the laptop, press **Fetch**. Move the laptop to the kit's own Wi-Fi, without internet, and turn on the kit. →
+   **Install** works.
+8. On a phone on the kit's Wi-Fi: **Setup** › **OV DJ Engine**. → It says the same as the laptop.
+
 ---
 
 ## Part H. OV DJ Desktop and OV DJ Engine on Windows
@@ -2346,6 +2362,7 @@ Write **OK**, **Fail** or **Skipped**, and a few words.
 | G8 | Does the Pi keep up? | Pi [HW] | |
 | G9 | The kit from its card image | Pi, laptop, phone [HW] [2 PC] | |
 | G10 | Update the kit from a USB stick | Pi, laptop [HW] [2 PC] | |
+| G11 | Update the kit from OV DJ Desktop | Pi, laptop, phone [HW] [2 PC] | |
 | H1 | Install | box, Windows PC [HW] [2 PC] | |
 | H2 | Use it with the box | box, Windows PC [HW] [2 PC] | |
 | H3 | The Stream Deck on Windows | box, Windows PC, deck [HW] [2 PC] | |

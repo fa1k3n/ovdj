@@ -19,7 +19,7 @@ Item {
     // the tabs, and what is wrong in each: a dot. What only the server knows is not guessed at while it is away.
     readonly property bool up: Ovcp.connected
     readonly property var tabs: [
-        { is: "server", name: qsTr("Server"), wrong: !up || Ovcp.access === "none" },
+        { is: "server", name: qsTr("Server"), wrong: !up || Ovcp.access === "none", asks: KitUpdate.asks },
         { is: "sound", name: qsTr("Sound"), wrong: up && (!!OvcpGame.sound.bad || OvcpGame.headphones.ok === false || DeskSound.error !== "" || DeskSound.voiceError !== "") },
         { is: "game", name: qsTr("Game"), wrong: up && (!!OvcpViews.ovr.gametimeWarn || !!OvcpViews.ovr.matchdataWarn) },
         { is: "venues", name: qsTr("Venues"), wrong: up && !!Venues.planned.old },
@@ -57,8 +57,8 @@ Item {
                 Keys.onSpacePressed: AppSettings.setupTab = modelData
                 Rectangle { anchors.fill: parent; anchors.margins: 3; radius: 6; color: "transparent"; border.width: 2; border.color: Rink.acc; visible: one.activeFocus }
                 Txt { id: word; x: 20; height: 42; text: one.text; px: 15; font.weight: Font.DemiBold; color: one.on || over.containsMouse ? Rink.strong : Rink.mute }
-                Rectangle { objectName: "setup-wrong-" + one.modelData; visible: one.t.wrong; anchors.left: word.right; anchors.leftMargin: 6; y: 17; width: 8; height: 8; radius: 4
-                            color: one.modelData === "server" || one.modelData === "sound" ? Rink.danger : Rink.warn }
+                Rectangle { objectName: "setup-wrong-" + one.modelData; visible: one.t.wrong || !!one.t.asks; anchors.left: word.right; anchors.leftMargin: 6; y: 17; width: 8; height: 8; radius: 4
+                            color: one.t.wrong && (one.modelData === "server" || one.modelData === "sound") ? Rink.danger : Rink.warn }
                 Rectangle { visible: one.on; y: 41; width: parent.width; height: 3; radius: 1.5; color: Rink.acc }
                 MouseArea { id: over; anchors.fill: parent; hoverEnabled: true; cursorShape: Qt.PointingHandCursor; onClicked: AppSettings.setupTab = one.modelData }
             }
@@ -107,6 +107,8 @@ Item {
                       text: qsTr("The computer that plays the music. A host name such as nuc.local is enough; the port 5270 is added.") }
             }
         }
+        // a portable kit's updates (#490)
+        EngineUpdate { width: parent.width }
         // a server on another computer lets this one in once it is paired (#208)
         Panel {
             objectName: "pair-panel"

@@ -301,6 +301,10 @@ Window {
                   text: win.view === "tracks" ? qsTr("F1–F8 shortcuts · Space plays the song · Esc stop music") : win.view === "planning" ? qsTr("F1–F8 shortcuts · Space plays the lane · Esc stop music") : qsTr("F1–F8 shortcuts · Space stop/play · Esc stop music") }
         }
 
+        // an update for a kit (#490): never on In-game, nor over the Mixer's faders
+        EngineUpdateNote { visible: said && win.view !== "in-game" && win.view !== "mixer"; z: 15
+                           anchors.right: parent.right; anchors.rightMargin: 20; y: foot.y - height - 14 - nowBar.room }
+
         Toast { id: toast; anchors.centerIn: parent; z: 20 }
     }
     // The first-time tour (#295), once: when the server is read, or after 3 s without one. Not at all in a run where a lane

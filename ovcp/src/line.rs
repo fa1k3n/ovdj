@@ -278,6 +278,17 @@ pub enum LaneOp {
     },
 }
 
+/// `UPDATE …`: a portable kit's own update (#490).
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub enum UpdateOp {
+    /// `UPDATE`: what it is doing.
+    Info,
+    /// `UPDATE INSTALL`: the one that is ready, once nothing plays.
+    Install,
+    /// `UPDATE LATER`: not the one that waits; it stays, ready.
+    Later,
+}
+
 /// `NETWORK …`: the network of a portable kit (#147).
 #[derive(Clone, PartialEq)]
 pub enum NetworkOp {
@@ -722,7 +733,7 @@ pub enum Command {
     /// `NETWORK …` (#147): a portable kit's Wi-Fi.
     Network(NetworkOp),
     /// `UPDATE`: a kit's own update (#490); true is `UPDATE INSTALL`.
-    Update(bool),
+    Update(UpdateOp),
     Cinf(String),
     /// `WAVEFORM clip [SEEK ms LENGTH ms]` (#94, #98): how loud the file is along its length, or along that part (from, to).
     Waveform(String, Option<(u64, u64)>),
@@ -860,7 +871,7 @@ impl Command {
                 | Command::Waveform(..)
                 | Command::Thumbnail(_)
                 | Command::Transition(None)
-                | Command::Update(false) => true,
+                | Command::Update(UpdateOp::Info) => true,
                 Command::Mixer { level, .. } | Command::Master { level, .. } => level.is_none(),
                 Command::MuteChannel { on, .. } => on.is_none(),
                 Command::Pfl { on, .. } => on.is_none(),
@@ -1612,8 +1623,9 @@ fn command(name: &str, p: &[String]) -> Result<Command, Refusal> {
             _ => return Err(Refusal::Bad),
         }),
         "UPDATE" => Command::Update(match (p.first().map(|w| w.to_ascii_uppercase()).as_deref(), p.len()) {
-            (None, _) => false,
-            (Some("INSTALL"), 1) => true,
+            (None, _) => UpdateOp::Info,
+            (Some("INSTALL"), 1) => UpdateOp::Install,
+            (Some("LATER"), 1) => UpdateOp::Later,
             _ => return Err(Refusal::Bad),
         }),
         "LOCK" | "BEGIN" | "COMMIT" | "DISCARD" | "KILL" => Command::NotBuilt,

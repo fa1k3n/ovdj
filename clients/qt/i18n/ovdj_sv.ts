@@ -879,6 +879,28 @@
     </message>
 </context>
 <context>
+    <name>EngineUpdate</name>
+    <message>
+        <source>An update for OV DJ Engine</source>
+        <translation>En uppdatering för OV DJ Engine</translation>
+    </message>
+    <message>
+        <source>Updates (*.ovdj-update)</source>
+        <translation>Uppdateringar (*.ovdj-update)</translation>
+    </message>
+</context>
+<context>
+    <name>EngineUpdateNote</name>
+    <message>
+        <source>Install</source>
+        <translation>Installera</translation>
+    </message>
+    <message>
+        <source>Later</source>
+        <translation>Senare</translation>
+    </message>
+</context>
+<context>
     <name>GameFormat</name>
     <message>
         <source>min</source>
@@ -1328,6 +1350,305 @@
     <message>
         <source>A ShuttlePRO is plugged in but cannot be opened (is the udev rule installed?)</source>
         <translation>En ShuttlePRO är inkopplad men kan inte öppnas (är udev-regeln installerad?)</translation>
+    </message>
+</context>
+<context>
+    <name>KitUpdate</name>
+    <message>
+        <source>An update for OV DJ Engine is ready</source>
+        <translation>En uppdatering för OV DJ Engine är klar</translation>
+    </message>
+    <message>
+        <source>OV DJ %1. It takes about 5 minutes, when nothing plays.</source>
+        <translation>OV DJ %1. Det tar ungefär 5 minuter, när inget spelas.</translation>
+    </message>
+    <message>
+        <source>%1 %</source>
+        <translation>%1 %</translation>
+    </message>
+    <message>
+        <source>%1 %, less than a minute left.</source>
+        <translation>%1 %, mindre än en minut kvar.</translation>
+    </message>
+    <message>
+        <source>%1 %, about %2 minutes left.</source>
+        <translation>%1 %, ungefär %2 minuter kvar.</translation>
+    </message>
+    <message>
+        <source>Nothing was changed.</source>
+        <translation>Inget har ändrats.</translation>
+    </message>
+    <message>
+        <source>It is installed when the music has stopped and no game is on.</source>
+        <translation>Den installeras när musiken har tystnat och ingen match pågår.</translation>
+    </message>
+    <message>
+        <source>Fetching OV DJ %1</source>
+        <translation>Hämtar OV DJ %1</translation>
+    </message>
+    <message>
+        <source>Then it is sent to OV DJ Engine. The music plays as usual.</source>
+        <translation>Sedan skickas den till OV DJ Engine. Musiken spelar som vanligt.</translation>
+    </message>
+    <message>
+        <source>It is kept on this computer until OV DJ Engine is here.</source>
+        <translation>Den sparas på den här datorn tills OV DJ Engine är här.</translation>
+    </message>
+    <message>
+        <source>Stop</source>
+        <translation>Stoppa</translation>
+    </message>
+    <message>
+        <source>Sending the update to OV DJ Engine</source>
+        <translation>Skickar uppdateringen till OV DJ Engine</translation>
+    </message>
+    <message>
+        <source>Sending %1 to OV DJ Engine</source>
+        <translation>Skickar %1 till OV DJ Engine</translation>
+    </message>
+    <message>
+        <source>The music plays as usual, and this screen has to stay on.</source>
+        <translation>Musiken spelar som vanligt, och den här skärmen måste vara på.</translation>
+    </message>
+    <message>
+        <source>Stop sending</source>
+        <translation>Sluta skicka</translation>
+    </message>
+    <message>
+        <source>The update is on OV DJ Engine, and waits</source>
+        <translation>Uppdateringen finns på OV DJ Engine och väntar</translation>
+    </message>
+    <message>
+        <source>%1 is on OV DJ Engine, and waits</source>
+        <translation>%1 finns på OV DJ Engine och väntar</translation>
+    </message>
+    <message>
+        <source>OV DJ Engine is being updated</source>
+        <translation>OV DJ Engine uppdateras</translation>
+    </message>
+    <message>
+        <source>It starts again now. This screen finds it by itself, in about 2 minutes.</source>
+        <translation>Den startar om nu. Den här skärmen hittar den själv, om ungefär 2 minuter.</translation>
+    </message>
+    <message>
+        <source>Close</source>
+        <translation>Stäng</translation>
+    </message>
+    <message>
+        <source>Try again</source>
+        <translation>Försök igen</translation>
+    </message>
+    <message>
+        <source>There is no room for the update on this computer</source>
+        <translation>Uppdateringen får inte plats på den här datorn</translation>
+    </message>
+    <message>
+        <source>It needs about %1. Nothing was changed.</source>
+        <translation>Den behöver ungefär %1. Inget har ändrats.</translation>
+    </message>
+    <message>
+        <source>The update could not be fetched</source>
+        <translation>Uppdateringen kunde inte hämtas</translation>
+    </message>
+    <message>
+        <source>Is this computer on the internet? Nothing was changed.</source>
+        <translation>Har den här datorn internet? Inget har ändrats.</translation>
+    </message>
+    <message>
+        <source>The file could not be read</source>
+        <translation>Filen kunde inte läsas</translation>
+    </message>
+    <message>
+        <source>OV DJ Engine is busy with an update already</source>
+        <translation>OV DJ Engine håller redan på med en uppdatering</translation>
+    </message>
+    <message>
+        <source>Try again in a while. Nothing was changed.</source>
+        <translation>Försök igen om en stund. Inget har ändrats.</translation>
+    </message>
+    <message>
+        <source>The update was not sent</source>
+        <translation>Uppdateringen skickades inte</translation>
+    </message>
+    <message>
+        <source>The connection to OV DJ Engine was lost on the way. Nothing was changed.</source>
+        <translation>Anslutningen till OV DJ Engine bröts på vägen. Inget har ändrats.</translation>
+    </message>
+    <message>
+        <source>OV DJ Engine is getting an update</source>
+        <translation>OV DJ Engine tar emot en uppdatering</translation>
+    </message>
+    <message>
+        <source>From the USB stick. The music plays as usual.</source>
+        <translation>Från USB-minnet. Musiken spelar som vanligt.</translation>
+    </message>
+    <message>
+        <source>Another screen sends it. The music plays as usual.</source>
+        <translation>En annan skärm skickar den. Musiken spelar som vanligt.</translation>
+    </message>
+    <message>
+        <source>The USB stick has OV DJ %1</source>
+        <translation>På USB-minnet finns OV DJ %1</translation>
+    </message>
+    <message>
+        <source>Not now</source>
+        <translation>Inte nu</translation>
+    </message>
+    <message>
+        <source>It gets %1 ready, and starts again when nothing plays.</source>
+        <translation>Den gör %1 klar och startar om när inget spelas.</translation>
+    </message>
+    <message>
+        <source>OV DJ Engine is updated to %1</source>
+        <translation>OV DJ Engine är uppdaterad till %1</translation>
+    </message>
+    <message>
+        <source>Songs, shortcuts and settings are as before.</source>
+        <translation>Låtar, genvägar och inställningar är som förut.</translation>
+    </message>
+    <message>
+        <source>What is new</source>
+        <translation>Det här är nytt</translation>
+    </message>
+    <message>
+        <source>The update to %1 did not work</source>
+        <translation>Uppdateringen till %1 fungerade inte</translation>
+    </message>
+    <message>
+        <source>OV DJ Engine is back on %1, as before. Nothing is lost.</source>
+        <translation>OV DJ Engine är tillbaka på %1, som förut. Inget har gått förlorat.</translation>
+    </message>
+    <message>
+        <source>That is not an update from OV DJ</source>
+        <translation>Det är ingen uppdatering från OV DJ</translation>
+    </message>
+    <message>
+        <source>The file on the USB stick was not taken. Nothing was changed.</source>
+        <translation>Filen på USB-minnet användes inte. Inget har ändrats.</translation>
+    </message>
+    <message>
+        <source>The file was not taken. Nothing was changed.</source>
+        <translation>Filen användes inte. Inget har ändrats.</translation>
+    </message>
+    <message>
+        <source>The update is damaged</source>
+        <translation>Uppdateringen är skadad</translation>
+    </message>
+    <message>
+        <source>Copy it to the USB stick again. Nothing was changed.</source>
+        <translation>Kopiera den till USB-minnet igen. Inget har ändrats.</translation>
+    </message>
+    <message>
+        <source>Fetch it again. Nothing was changed.</source>
+        <translation>Hämta den igen. Inget har ändrats.</translation>
+    </message>
+    <message>
+        <source>That is a nightly build</source>
+        <translation>Det är ett nattbygge</translation>
+    </message>
+    <message>
+        <source>OV DJ Engine takes finished releases only. Nothing was changed.</source>
+        <translation>OV DJ Engine tar bara emot färdiga versioner. Inget har ändrats.</translation>
+    </message>
+    <message>
+        <source>That update is for another kind of computer</source>
+        <translation>Den uppdateringen är för en annan sorts dator</translation>
+    </message>
+    <message>
+        <source>OV DJ Engine has that version already</source>
+        <translation>OV DJ Engine har redan den versionen</translation>
+    </message>
+    <message>
+        <source>OV DJ Engine has a newer version already</source>
+        <translation>OV DJ Engine har redan en nyare version</translation>
+    </message>
+    <message>
+        <source>There is no room for the update on OV DJ Engine</source>
+        <translation>Uppdateringen får inte plats på OV DJ Engine</translation>
+    </message>
+    <message>
+        <source>Remove songs from it that are not used. Nothing was changed.</source>
+        <translation>Ta bort låtar som inte används. Inget har ändrats.</translation>
+    </message>
+    <message>
+        <source>That update did not work before</source>
+        <translation>Den uppdateringen fungerade inte förra gången</translation>
+    </message>
+    <message>
+        <source>It is not tried again from the USB stick. Nothing was changed.</source>
+        <translation>Den provas inte igen från USB-minnet. Inget har ändrats.</translation>
+    </message>
+    <message>
+        <source>The update could not be installed</source>
+        <translation>Uppdateringen kunde inte installeras</translation>
+    </message>
+    <message>
+        <source>OV DJ Engine goes on with %1, as before.</source>
+        <translation>OV DJ Engine fortsätter med %1, som förut.</translation>
+    </message>
+    <message>
+        <source>OV DJ %1 is ready for OV DJ Engine</source>
+        <translation>OV DJ %1 är klar för OV DJ Engine</translation>
+    </message>
+    <message>
+        <source>Fetch it while this computer is on the internet. It is installed when OV DJ Engine is here.</source>
+        <translation>Hämta den medan den här datorn har internet. Den installeras när OV DJ Engine är här.</translation>
+    </message>
+    <message>
+        <source>Fetch</source>
+        <translation>Hämta</translation>
+    </message>
+    <message>
+        <source>It is on this computer. Connect to OV DJ Engine to install it.</source>
+        <translation>Den finns på den här datorn. Anslut till OV DJ Engine för att installera den.</translation>
+    </message>
+    <message>
+        <source>It has %1 now. It is installed when the music has stopped, and OV DJ Engine starts again once.</source>
+        <translation>Den har %1 nu. Uppdateringen installeras när musiken har tystnat, och OV DJ Engine startar om en gång.</translation>
+    </message>
+    <message>
+        <source>Install</source>
+        <translation>Installera</translation>
+    </message>
+    <message>
+        <source>It has %1 now. It takes about 5 minutes, and OV DJ Engine starts again once.</source>
+        <translation>Den har %1 nu. Det tar ungefär 5 minuter, och OV DJ Engine startar om en gång.</translation>
+    </message>
+    <message>
+        <source>It has not been looked for a newer version yet.</source>
+        <translation>Vi har inte letat efter en nyare version än.</translation>
+    </message>
+    <message>
+        <source>Looking for a newer version …</source>
+        <translation>Letar efter en nyare version …</translation>
+    </message>
+    <message>
+        <source>This computer is not on the internet, so it cannot look for a newer version.</source>
+        <translation>Den här datorn har inte internet, så den kan inte leta efter en nyare version.</translation>
+    </message>
+    <message>
+        <source>today, %1</source>
+        <translation>i dag, %1</translation>
+    </message>
+    <message>
+        <source>%1 did not work here, so it is not offered again. Looked for %2.</source>
+        <translation>%1 fungerade inte här, så den erbjuds inte igen. Senast kontrollerat %2.</translation>
+    </message>
+    <message>
+        <source>The newest version. Looked for %1.</source>
+        <translation>Den nyaste versionen. Senast kontrollerat %1.</translation>
+    </message>
+    <message>
+        <source>OV DJ %1</source>
+        <translation>OV DJ %1</translation>
+    </message>
+    <message>
+        <source>Choose a file…</source>
+        <translation>Välj en fil…</translation>
+    </message>
+    <message>
+        <source>Look again</source>
+        <translation>Leta igen</translation>
     </message>
 </context>
 <context>

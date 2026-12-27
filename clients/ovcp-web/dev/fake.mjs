@@ -17,6 +17,7 @@
 // /fake/hold?cmd=PLAY (commands starting so run but their reply is lost; cmd= ends it),
 // /fake/lag?ms=1500 (replies and events reach the screens that much later, as over a slow network; ms=0 ends it), /fake/log (JSON: the commands received and run),
 // /fake/roster?away=none (a line-up not published yet), /fake/pregame?mins=8 (the game starts in 8 min, 0–0),
+// /fake/update?state=waiting&version=1.1[&by=stick][&why=…] (a kit's update, #490: Setup › OV DJ Engine; POST /update takes a file),
 // /fake/kit (a portable kit's network, #147: Setup › Network; the password venue1234 lets it join), /fake/timeout (a new event), /fake/storm?ms=50&for=10000&keep=1-20 (redraws every 50 ms).
 // As the real server, the reply to a REQ id is remembered for 60 s per HELLO name: a resend runs once.
 // The players are invented.
@@ -35,7 +36,7 @@ const PROXY = opt('--proxy', null);
 const PAIRING = args.includes('--pair');
 const TCP = opt('--tcp', null);
 const PIN = '123456';
-let kit = null;
+let kit = null, update = null;
 const tokens = new Map();   // token → {name, readonly}
 const TYPES = { '.html': 'text/html; charset=utf-8', '.js': 'text/javascript', '.css': 'text/css', '.png': 'image/png', '.svg': 'image/svg+xml', '.jpg': 'image/jpeg', '.ttf': 'font/ttf', '.json': 'application/json', '.webmanifest': 'application/manifest+json' };
 
@@ -150,7 +151,7 @@ function snapshot() {
   return ch;
 }
 function state(c) {
-  return { seq: c.seq, rev, sport, channels: snapshot(), match: { ...match, ...sections(), events }, session, ...(alerts.length ? { alerts } : {}), network: kit && { ...kit, password: undefined } };
+  return { seq: c.seq, rev, sport, channels: snapshot(), match: { ...match, ...sections(), events }, session, ...(alerts.length ? { alerts } : {}), network: kit && { ...kit, password: undefined }, update };
 }
 // The channel as a whole, as ovcp/src/core.rs outputs_json: ok while an unmuted output is ok, else the worst unmuted
 // state (lost, missing, off) with its error named, or muted when every output is.
@@ -300,6 +301,11 @@ function run(c, p) {
       tokens.set(token, { name: p[2], readonly });
       c.access = readonly ? 'readonly' : 'full';
       return [ok(201), JSON.stringify({ name: p[2], token, readonly })];
+    }
+    case 'UPDATE': {
+      if (!update) return ['501 UPDATE FAILED'];
+      if (p[1]) setTimeout(() => setUpdate({ state: p[1].toUpperCase() === 'LATER' ? 'ready' : 'waiting', version: update.version }), 50);
+      return p[1] ? [ok(202)] : [ok(201), JSON.stringify(update)];
     }
     case 'NETWORK': {
       if (!kit) return ['501 NETWORK FAILED'];
@@ -617,8 +623,23 @@ function upgrade(req, sock) {
 }
 
 // ---------- HTTP ----------
+function setUpdate(u) { update = { running: '1.0', arch: 'aarch64', at: Date.now(), ...u }; event('UPDATE', update, 'STATE'); }
 const server = http.createServer((req, res) => {
   const u = new URL(req.url, 'http://x');
+  // a kit's update (#490): the bytes are counted; one that begins with "bad" is refused as the kit does it, "slow" is never done
+  if (u.pathname === '/update' && req.method === 'POST') {
+    let n = 0, first = null;
+    req.on('data', d => { first ??= d.toString('latin1', 0, 4); n += d.length; });
+    req.on('close', () => ran.push(`sent ${n}`));
+    req.on('end', () => {
+      if (first === 'slow') return;
+      const bad = first.startsWith('bad');
+      setUpdate(bad ? { state: 'refused', why: 'signature', by: 'screen' } : { state: 'waiting', version: '1.1', by: 'screen' });
+      res.writeHead(bad ? 400 : 200, { 'content-type': 'application/json' });
+      res.end(JSON.stringify(bad ? { error: 'signature' } : { ok: true }));
+    });
+    return;
+  }
   if (u.pathname.startsWith('/fake/')) {
     // /fake/picture?clip=goals/glory-days: that file has a cover from now on, and MEDIA says it changed.
     if (u.pathname === '/fake/picture') { pictures.add(u.searchParams.get('clip')); event('MEDIA', { added: [u.searchParams.get('clip')], removed: [], renamed: [] }, 'STATE'); return res.end('ok'); }
@@ -693,6 +714,7 @@ const server = http.createServer((req, res) => {
         break;
       }
       case '/fake/warn': event('WARNING', { message: q.say, ...(q.id ? { id: q.id, values: JSON.parse(q.values || '{}') } : {}) }); break;
+      case '/fake/update': setUpdate(q); break;
       case '/fake/kit': kit = { wifi: 'own', own: 'OV DJ', venue: null, password: 'abcd2345ef', address: '10.42.0.1', error: null }; break;
       case '/fake/goal': {
         const e = { id: '3405-goal-NOR', type: 'goal', period: 2, clock: '34:05', team: 'NOR', read: false,
