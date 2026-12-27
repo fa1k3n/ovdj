@@ -5,11 +5,15 @@
     ovdj-update install                            wait until nothing plays, lay it beside the system that runs, and start again
     ovdj-update stick DEVICE                       take the newest update on a USB stick, and install it
     ovdj-update state                              one line of JSON: what is going on, also written where the engine reads it
+    ovdj-update start                              at the computer's start: the same, and an update that a power cut stopped goes on
+    ovdj-update follow [release|nightly]           which updates are taken; without a word: which ones are now
+    ovdj-update check FILE                         whether a file is whole and signed, on any computer; nothing is taken
 
 Nothing in the file is believed before its signature is checked, and nothing is written that the signed list does not name. The
-system that runs is never changed: bootc lays the new one beside it, and greenboot goes back to this one if the engine does not answer."""
+list says whether it is a release or a nightly build, and each has a key of its own: the nightly key never makes a release, and a
+nightly build is taken only by a kit that follows them. The system that runs is never changed: bootc lays the new one beside it, and greenboot goes back to this one if the engine does not answer."""
 
-import fcntl, glob, hashlib, json, os, re, shutil, socket, subprocess, sys, tarfile, tempfile, time
+import contextlib, fcntl, glob, hashlib, json, os, re, shutil, socket, stat, subprocess, sys, tarfile, tempfile, time
 
 HERE = os.environ.get("OVDJ_UPDATE_DIR", "/var/lib/ovdj-update")
 KEYS = os.environ.get("OVDJ_UPDATE_KEYS", "/usr/share/ovdj/kit/keys")
@@ -17,7 +21,7 @@ VERSION = os.environ.get("OVDJ_KIT_VERSION", "/usr/share/ovdj/kit/version")
 PORT = int(os.environ.get("OVDJ_KIT_PORT", "5270"))
 STEP = float(os.environ.get("OVDJ_UPDATE_STEP", "10"))
 TOLD = os.environ.get("OVDJ_UPDATE_STATE", "/run/ovdj-update.json")
-STATE, IMAGE = HERE + "/state.json", HERE + "/image"
+STATE, IMAGE, NIGHTLY = HERE + "/state.json", HERE + "/image", HERE + "/follow-nightly"
 KIND = "ovdj-kit-update 1"
 SMALL = 1 << 20  # more than any manifest is
 
@@ -84,28 +88,54 @@ def boot():
 
 
 def signed(manifest, sig):
+    """Whose signature it is: `release`, `nightly` or None. A key's file is named for what it may sign."""
     with tempfile.TemporaryDirectory() as d:
         for name, data in (("m", manifest), ("s", sig)):
             with open(f"{d}/{name}", "wb") as f:
                 f.write(data)
-        return any(
-            subprocess.run(["openssl", "pkeyutl", "-verify", "-pubin", "-inkey", key, "-rawin", "-in", d + "/m", "-sigfile", d + "/s"], capture_output=True).returncode == 0
-            for key in sorted(glob.glob(KEYS + "/*.pem"))
-        )
+        for channel in ("release", "nightly"):
+            key = f"{KEYS}/{channel}.pem"
+            if os.path.exists(key) and subprocess.run(["openssl", "pkeyutl", "-verify", "-pubin", "-inkey", key, "-rawin", "-in", d + "/m", "-sigfile", d + "/s"], capture_output=True).returncode == 0:
+                return channel
+    return None
 
 
-def small(tar, name):
-    i = tar.next()
-    if i is None or i.name != name or not i.isreg() or i.size > SMALL:
+def exact(f, size):
+    data = f.read(size)
+    if len(data) != size:
         raise No("damaged")
-    return tar.extractfile(i).read()
+    return data
 
 
-def read(tar):
-    """The signed list at the head of an update: its version, its processor and its files."""
-    manifest, sig = small(tar, "manifest"), small(tar, "manifest.sig")
-    if not signed(manifest, sig):
-        raise No("signature")
+def entry(f):
+    """The next file's name and size, or None at the end. Only plain files with plain heads, as make-update.py writes them: Python's
+    own tar reader takes as much memory as an unsigned file asks for."""
+    head = exact(f, 512)
+    if not any(head):
+        return None
+    i = tarfile.TarInfo.frombuf(head, "utf-8", "strict")
+    if i.type != tarfile.REGTYPE or i.size < 0:
+        raise No("damaged")
+    return i.name, i.size
+
+
+def parts(f, size):
+    left = size
+    while left:
+        part = exact(f, min(left, 1 << 20))
+        left -= len(part)
+        yield part
+    exact(f, -size % 512)
+
+
+def small(f, name):
+    e = entry(f)
+    if e is None or e[0] != name or e[1] > SMALL:
+        raise No("damaged")
+    return b"".join(parts(f, e[1]))
+
+
+def listed(manifest):
     kind, *lines = manifest.decode().splitlines()
     if kind != KIND:
         raise No("kind")
@@ -120,19 +150,68 @@ def read(tar):
     return head, files
 
 
+def read(f):
+    """The signed list at the head of an update: what it says of itself, and its files."""
+    manifest, sig = small(f, "manifest"), small(f, "manifest.sig")
+    channel = signed(manifest, sig)
+    if channel is None:
+        raise No("signature")
+    head, files = listed(manifest)
+    if head["channel"] != channel:
+        raise No("signature")
+    number(head["version"])
+    return head, files
+
+
+def contents(f, files, to=None):
+    """The rest of an update is just what the list says; it is unpacked into `to`."""
+    left = dict(files)
+    while e := entry(f):
+        name, size = e
+        if name not in left or name.startswith("/") or ".." in name.split("/"):
+            raise No("damaged")
+        digest, says = left.pop(name)
+        if size != says:
+            raise No("damaged")
+        at = os.path.join(to, name) if to else os.devnull
+        os.makedirs(os.path.dirname(at), exist_ok=True)
+        sum_ = hashlib.sha256()
+        with open(at, "wb") as out:
+            for part in parts(f, size):
+                sum_.update(part)
+                out.write(part)
+        if sum_.hexdigest() != digest:
+            raise No("damaged")
+    if left:
+        raise No("damaged")
+
+
+def for_us(head):
+    if head["arch"] != os.uname().machine:
+        raise No("arch")
+    if head["channel"] == "nightly" and not os.path.exists(NIGHTLY):
+        raise No("nightly")
+
+
 def opened(source):
-    return tarfile.open(fileobj=sys.stdin.buffer, mode="r|") if source == "-" else tarfile.open(source, "r|")
+    if source == "-":
+        return contextlib.nullcontext(sys.stdin.buffer)
+    # a stick may hold anything under that name: a pipe would never be done
+    f = open(source, "rb", opener=lambda p, flags: os.open(p, flags | os.O_NONBLOCK))
+    if not stat.S_ISREG(os.fstat(f.fileno()).st_mode):
+        f.close()
+        raise No("damaged")
+    return f
 
 
 def take(source, back=False, unasked=False):
     """Check and unpack. `unasked`: nobody pressed anything, so what failed here before is not tried again."""
     was = load()
     try:
-        with opened(source) as tar:
-            head, files = read(tar)
+        with opened(source) as f:
+            head, files = read(f)
+            for_us(head)
             version, now = head["version"], running()
-            if head["arch"] != os.uname().machine:
-                raise No("arch")
             if number(version) == number(now):
                 raise No("same")
             if number(version) < number(now) and not back:
@@ -143,30 +222,13 @@ def take(source, back=False, unasked=False):
             os.makedirs(HERE, 0o700, exist_ok=True)
             if shutil.disk_usage(HERE).free < 3 * sum(size for _, size in files.values()):
                 raise No("space")
-            keep = {"version": version, "from": now, "failed": was.get("failed", [])}
+            keep = {"version": version, "channel": head["channel"], "from": now, "failed": was.get("failed", [])}
             save(state="checking", **keep)
             shutil.rmtree(IMAGE, ignore_errors=True)
-            left = dict(files)
-            while i := tar.next():
-                if i.name not in left or not i.isreg() or i.name.startswith("/") or ".." in i.name.split("/"):
-                    raise No("damaged")
-                digest, size = left.pop(i.name)
-                if i.size != size:
-                    raise No("damaged")
-                to = os.path.join(IMAGE, i.name)
-                os.makedirs(os.path.dirname(to), exist_ok=True)
-                sum_, data = hashlib.sha256(), tar.extractfile(i)
-                with open(to, "wb") as f:
-                    while part := data.read(1 << 20):
-                        sum_.update(part)
-                        f.write(part)
-                if sum_.hexdigest() != digest:
-                    raise No("damaged")
-            if left:
-                raise No("damaged")
+            contents(f, files, IMAGE)
         save(state="ready", **keep)
         return version
-    except (No, tarfile.TarError, OSError, ValueError, KeyError, EOFError) as e:
+    except (No, tarfile.TarError, OSError, ValueError, KeyError) as e:
         why = str(e) if isinstance(e, No) else "damaged"
         if not isinstance(e, No):
             print(f"ovdj-update: {e}", file=sys.stderr)
@@ -180,50 +242,74 @@ def take(source, back=False, unasked=False):
 
 
 def quiet():
-    """The engine's own word, over OVCP: nothing plays, and no game is on. None: there is no answer."""
+    """The engine's own word, over OVCP: nothing plays, and no game is on. None: there is no engine. An answer that is late or not
+    understood is an engine that may well be playing."""
     try:
         with socket.create_connection(("127.0.0.1", PORT), 5) as s:
             f = s.makefile("rw", encoding="utf-8", newline="\r\n")
-            f.write("HELLO 0.1 kit-update\r\n1 UPDATE\r\n")
+            # no REQ: the engine gives the same REQ the same answer for a minute, and this has to be how it is now
+            f.write("HELLO 0.1 kit-update\nUPDATE\n")
             f.flush()
-            s.settimeout(5)
-            until = time.monotonic() + 5
+            until, heard = time.monotonic() + 5, False
             while time.monotonic() < until and (line := f.readline()):
-                if line.startswith("RES 1 "):
-                    return json.loads(line[line.index("{") :])["quiet"] is True if "{" in line else None
-    except (OSError, ValueError, KeyError):
-        pass
-    return None
+                heard = True
+                if line.strip() == "201 UPDATE OK":
+                    return json.loads(f.readline())["quiet"] is True
+            return False if heard else None
+    except (ConnectionRefusedError, ConnectionResetError, BrokenPipeError):
+        return None
+    except (OSError, ValueError, KeyError, TypeError):
+        return False
 
 
 def wait():
-    """Until the engine says twice in a row that it is quiet. An engine that is silent for a minute is not playing: an update may be what mends it."""
-    calm = silent = 0
-    while calm < 2 and silent < 6:
+    """Until the engine says twice in a row that it is quiet. An engine that is gone for a minute is not playing: an update may be what mends it."""
+    calm = gone = 0
+    while calm < 2 and gone < 6:
         q = quiet()
-        calm, silent = (calm + 1 if q else 0), (silent + 1 if q is None else 0)
-        if calm < 2 and silent < 6:
+        calm, gone = (calm + 1 if q else 0), (gone + 1 if q is None else 0)
+        if calm < 2 and gone < 6:
             time.sleep(STEP)
 
 
 def install():
     s = load()
-    if s["state"] not in ("ready", "waiting", "installing"):
+    if s["state"] != "ready":
         raise No("nothing")
-    keep = {k: s[k] for k in ("version", "from", "failed")}
+    keep = {k: s[k] for k in ("version", "channel", "from", "failed")}
+
+    def followed():
+        if keep["channel"] == "nightly" and not os.path.exists(NIGHTLY):
+            shutil.rmtree(IMAGE, ignore_errors=True)
+            save(state="refused", why="nightly", failed=keep["failed"])
+            raise No("nightly")
+
     save(state="waiting", **keep)
     wait()
+    # that may have been a whole evening
+    followed()
     save(state="installing", **keep)
     if subprocess.run(["bootc", "switch", "--transport", "oci", IMAGE]).returncode:
         shutil.rmtree(IMAGE, ignore_errors=True)
         save(state="refused", why="install", failed=keep["failed"])
         raise No("install")
-    shutil.rmtree(IMAGE, ignore_errors=True)
     # somebody may have started the music meanwhile
     wait()
     # until it has shown that it works it counts as one that failed: only a person asks for it again
     save(state="restarting", boot=boot(), **keep | {"failed": sorted({*keep["failed"], keep["version"]})})
+    shutil.rmtree(IMAGE, ignore_errors=True)
     subprocess.run(["systemctl", "reboot"], check=True)
+
+
+def mend():
+    """What was cut short, by a power cut or a crash: nobody else works on it now, as the lock is ours."""
+    s = load()
+    if s["state"] == "checking":
+        shutil.rmtree(IMAGE, ignore_errors=True)
+        save(state="none", failed=s["failed"])
+    elif s["state"] in ("waiting", "installing"):
+        # `go`: it was asked for, so it goes on by itself at the next start
+        save(**s | {"state": "ready", "go": True})
 
 
 def stick(device):
@@ -233,8 +319,11 @@ def stick(device):
             found = []
             for f in glob.glob(glob.escape(at) + "/*.ovdj-update"):
                 try:
-                    with opened(f) as tar:
-                        found.append((number(read(tar)[0]["version"]), f))
+                    with opened(f) as u:
+                        head, _ = read(u)
+                    # one that is not for this kit does not hide one that is
+                    for_us(head)
+                    found.append((number(head["version"]), f))
                 except (No, tarfile.TarError, OSError, ValueError, KeyError) as e:
                     print(f"ovdj-update: {os.path.basename(f)}: {e}", file=sys.stderr)
                     found.append(([-1], f))
@@ -250,24 +339,72 @@ def stick(device):
     install()
 
 
-def main(args):
-    word = args[0] if args else ""
-    if word == "state" and len(args) == 1:
-        print(json.dumps(tell() if os.geteuid() == 0 or "OVDJ_UPDATE_STATE" in os.environ else state()))
-        return
+def follow(channel=None):
+    """The kit's updates are the releases, unless somebody who looks after it says otherwise."""
+    if channel == "nightly":
+        os.makedirs(HERE, 0o700, exist_ok=True)
+        open(NIGHTLY, "w").close()
+    elif channel == "release":
+        with contextlib.suppress(FileNotFoundError):
+            os.remove(NIGHTLY)
+    elif channel:
+        sys.exit(__doc__)
+    return "nightly" if os.path.exists(NIGHTLY) else "release"
+
+
+def check(source):
+    try:
+        with opened(source) as f:
+            head, files = read(f)
+            contents(f, files)
+    except (tarfile.TarError, ValueError, KeyError):
+        raise No("damaged") from None
+    return f"{head['channel']} {head['version']} for {head['arch']}: whole, and signed with the {head['channel']} key"
+
+
+@contextlib.contextmanager
+def alone(seconds=0):
     os.makedirs(HERE, 0o700, exist_ok=True)
     with open(HERE + "/lock", "w") as lock:
-        try:
-            fcntl.flock(lock, fcntl.LOCK_EX | fcntl.LOCK_NB)
-        except OSError:
-            raise No("busy") from None
-        if word == "take":
-            print(take(args[-1], "--back" in args, "--unasked" in args))
-        elif word == "install" and len(args) == 1:
-            install()
-        elif word == "stick" and len(args) == 2:
-            stick(args[1])
-        else:
+        until = time.monotonic() + seconds
+        while True:
+            try:
+                fcntl.flock(lock, fcntl.LOCK_EX | fcntl.LOCK_NB)
+                break
+            except OSError:
+                if time.monotonic() >= until:
+                    raise No("busy") from None
+                time.sleep(0.1)
+        yield
+
+
+def main(args):
+    match args:
+        case ["check", source]:
+            print(check(source))
+        case ["follow", *channel] if len(channel) < 2:
+            print(follow(*channel))
+        case ["state" | "start" as word]:
+            if os.geteuid() != 0 and "OVDJ_UPDATE_STATE" not in os.environ:
+                print(json.dumps(state()))
+                return
+            with contextlib.suppress(No), alone():
+                mend()
+            print(json.dumps(tell()))
+            if word == "start" and load().get("go"):
+                subprocess.run(["systemctl", "start", "--no-block", "ovdj-update-install.service"], check=True)
+        case ["take", *how, source] if set(how) <= {"--back", "--unasked"}:
+            with alone():
+                print(take(source, "--back" in how, "--unasked" in how))
+        case ["install"]:
+            # `state` may hold the lock for a moment
+            with alone(2):
+                mend()
+                install()
+        case ["stick", device]:
+            with alone(2):
+                stick(device)
+        case _:
             sys.exit(__doc__)
 
 

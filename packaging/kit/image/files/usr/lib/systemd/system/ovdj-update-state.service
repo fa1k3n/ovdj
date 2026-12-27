@@ -4,7 +4,7 @@ Before=ovdj-kit-first-start.service
 
 [Service]
 Type=oneshot
-ExecStart=/usr/libexec/ovdj/ovdj-update state
+ExecStart=/usr/libexec/ovdj/ovdj-update start
 
 [Install]
 WantedBy=multi-user.target
