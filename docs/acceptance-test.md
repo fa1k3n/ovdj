@@ -2086,7 +2086,7 @@ Client ID given once: `ovdj-engine --spotify-client-id ID` as the user that runs
 
 ### G12. The box: display, lamp, sound card and Wi-Fi **[HW]**
 
-Covers: RP-208, RP-209
+Covers: RP-207, RP-208, RP-209
 Needs: the box of #532, with a card as in G9 and an `admin` password in **ovdj-kit.txt**. None of this has been tried on a real Pi.
 
 1. Plug the power in. → The green lamp blinks, and the display says **Startar …** Within some minutes the lamp is steady, and the display says
