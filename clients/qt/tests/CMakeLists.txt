@@ -9,6 +9,8 @@ foreach(t util images shortcuts settings skins automation spotifycatcher ovcpcli
     add_test(NAME ${t} COMMAND tst_${t} ${results})
     set_tests_properties(${t} PROPERTIES LABELS unit TIMEOUT 60 ENVIRONMENT "QT_QPA_PLATFORM=offscreen;QT_QUICK_BACKEND=software")
 endforeach()
+# This one waits for real greetings, beats and reconnects: 33 s here, and up to 44 s on CI's Windows, where 60 s was once not enough.
+set_tests_properties(streamdeck PROPERTIES TIMEOUT 180)
 
 # The app itself: Main.qml loads whole, and so does every page. Two changes that are right alone can break this together
 # (#257), and then nothing else here would show it but the Robot tests.
