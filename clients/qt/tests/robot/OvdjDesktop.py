@@ -552,6 +552,24 @@ class OvdjDesktop:
         self._wait(f"Cannot click {name}", lambda: (self._call("click", name=name, button=button, at=float(at), down=float(down)) is not None, None), 5)
 
     @keyword
+    def wait_until_still(self, name, timeout="5s"):
+        """Wait until the item no longer moves or changes size: the same place four times, 50 ms apart. For a lane that slides
+        back or a list that opens, before the next click or picture. (What only fades is not seen: ask for its opacity.)"""
+        deadline = time.time() + _seconds(timeout)
+        last, same = None, 0
+        while same < 3:
+            try:
+                p = self._call("place", name=name)
+                now = tuple(round(p[k], 1) for k in "xywh")
+            except AssertionError as e:
+                now = str(e)
+            same = same + 1 if now == last and isinstance(now, tuple) else 0
+            last = now
+            if time.time() > deadline:
+                raise AssertionError(f"{name} is not still after {timeout}; last seen: {last!r}")
+            time.sleep(0.05)
+
+    @keyword
     def press_and_hold(self, name, seconds):
         """Hold the mouse button down on the item for `seconds`, then let go (the 3 s undo)."""
         self._call("press", name=name)

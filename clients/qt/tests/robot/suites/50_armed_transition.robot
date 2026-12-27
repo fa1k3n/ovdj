@@ -120,11 +120,11 @@ A Button Of One's Own Arms Another Length
     Click    ingame-edit
     Take Screenshot    transition-edit
     Click    edit-add
-    Sleep    0.3s
+    Wait Until Still    shortcut-add-arm
     Click    shortcut-add-arm
     Text Should Be    shortcut-action-0-length    4 s
     Click    shortcut-action-0-length
-    Sleep    0.3s
+    Wait Until Still    shortcut-pick-8000
     Click    shortcut-pick-8000
     Text Should Be    shortcut-action-0-length    8 s
     Item Property Should Be    shortcut-size-XS    on    true

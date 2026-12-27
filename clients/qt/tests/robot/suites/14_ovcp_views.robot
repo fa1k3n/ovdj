@@ -18,7 +18,7 @@ Start OV DJ Desktop On OVCP
 A Crossfade Is Dropped Where The Band Is
     Drag And Hold    tl-tool-mix    tl-1-40-song-2    0.02
     Item Property Should Be    tl-1-40-band    visible    true
-    Sleep    0.3s
+    Wait Until Still    tl-1-40-band
     Take Screenshot    crossfade-held
     ${band}=    Get Property    tl-1-40-band    x
     ${long}=    Get Property    tl-1-40-band    width
@@ -97,7 +97,7 @@ F1 To F8 And Esc Act On The Other Views Too
     Press Key    F1    item=view-planning
     OVCP Log Should Contain    → PLAY 1-60${SPACE}${SPACE}\[REQ
     # Esc stops what sounds, once the server said it plays
-    Sleep    0.5s
+    Should Be Visible    plan-1-60-playing
     Press Key    Escape    item=view-planning
     OVCP Log Should Contain    → STOP 1-60 MIX 800
 
@@ -390,16 +390,16 @@ What Is Dragged To The Bin Is Taken Off The Lane
     Drag And Hold    plan-1-40-1    plan-1-40-strip
     Should Be Visible    plan-bin
     Item Property Should Be    plan-bin    over    false
-    Sleep    0.4s
+    Wait Until Still    plan-bin
     Take Screenshot    bin-waits
     Carry    plan-bin
     Item Property Should Be    plan-bin    over    true
     Item Property Should Be    plan-1-40-ghost    visible    false
-    Sleep    0.4s
+    Wait Until Still    plan-bin
     Take Screenshot    bin-open
     Let Go    plan-search
     Should Not Be Visible    plan-bin
-    Sleep    0.3s
+    Wait Until Still    plan-1-40-1
     # Esc keeps it, and the arena's music plays on
     OVCP Send    LOADBG 1-50 pause/warmup-mix
     OVCP Send    PLAY 1-50
@@ -411,7 +411,7 @@ What Is Dragged To The Bin Is Taken Off The Lane
     Should Not Be Visible    plan-bin
     Let Go    plan-1-40-strip
     Text Should Be    plan-1-40-1    · Organ Loop
-    Sleep    0.3s
+    Wait Until Still    plan-1-50-0
     Text Should Be    plan-1-50-0    ▶ Warmup Mix
     # what plays for the arena is not picked up
     Drag And Hold    plan-1-50-0    plan-1-40-strip
@@ -425,7 +425,7 @@ What Is Dragged To The Bin Is Taken Off The Lane
     Let Go    plan-view-covers    -4
     Text Should Be    plan-1-40-1    · Organ Loop
     # the covers beside it slide back (0.12 s): before that another one is under the mouse
-    Sleep    0.3s
+    Wait Until Still    plan-1-40-1
     # let go in it
     Drag And Hold    plan-1-40-1    plan-1-40-strip
     Carry    plan-bin
@@ -465,7 +465,7 @@ The Timeline Has The Bin Too
     Should Be Visible    tl-bin
     Carry    tl-bin
     Item Property Should Be    tl-bin    over    true
-    Sleep    0.4s
+    Wait Until Still    tl-bin
     Take Screenshot    bin-timeline
     Let Go    tl-bin
     OVCP Log Should Contain    → CLEAR 1-40 PLAN 3
@@ -702,7 +702,7 @@ Lanes Are In Groups, And One Is Dragged To Another
     OVCP Send    LOADBG 2-20 sfx/make-some-noise
     Drag And Hold    plan-2-20-head    plan-1-30-head
     Should Be Visible    plan-pad-ghost
-    Sleep    0.4s
+    Wait Until Still    plan-pad-ghost
     Take Screenshot    groups-drag
     Let Go    plan-2-20-head
     OVCP Log Should Contain    → LANE MOVE 2-20 1-35
@@ -877,7 +877,7 @@ The Pads Are The Tracks Of Planning
     Should Not Be Visible    plan-pad-ghost
     Let Go    plan-1-60-head
     # the lane that made room slides back
-    Sleep    0.3s
+    Wait Until Still    plan-1-70
     ${kept}=    Get Property    plan-1-70    y
     Should Be Equal    ${kept}    ${after}
     # the same in the timeline (#165)
@@ -892,14 +892,14 @@ The Pads Are The Tracks Of Planning
     Should Not Be Visible    tl-lane-ghost
     Let Go    tl-1-60-title
     # the lane that made room slides back
-    Sleep    0.3s
+    Wait Until Still    tl-1-70
     ${kept}=    Get Property    tl-1-70    y
     Should Be Equal    ${kept}    ${before}
     Drag    tl-1-70-title    tl-1-60-title
     ${after}=    Get Property    tl-1-70    y
     # the first of its group, under the heading
     Should Be Equal    ${after}    ${first}
-    Sleep    0.3s
+    Wait Until Still    tl-1-70
     Drag    tl-1-70-title    tl-1-60-title
     ${after}=    Get Property    tl-1-70    y
     Should Be Equal    ${after}    ${before}
@@ -935,7 +935,7 @@ The Pads Are The Tracks Of Planning
     Should Not Be Visible    lane-remove-title
     OVCP Send    STOP 1-70
     Text Should Contain    plan-1-70-playing    PAUSED
-    Sleep    0.3s
+    Wait Until Still    plan-1-70
     # dragged to the bin, which pops up, and asked about: Keep and Esc keep it
     Drag And Hold    plan-1-70-head    plan-1-50-head
     Should Be Visible    plan-bin
@@ -944,7 +944,7 @@ The Pads Are The Tracks Of Planning
     Carry    plan-bin
     Item Property Should Be    plan-bin    over    true
     Text Should Be    plan-bin-says    Remove the lane
-    Sleep    0.2s
+    Wait Until Still    plan-bin
     Take Screenshot    bin-lane-over
     Let Go    plan-bin
     Text Should Be    lane-remove-title    Remove the lane Timeout?
@@ -953,7 +953,7 @@ The Pads Are The Tracks Of Planning
     Click    lane-remove-no
     Should Not Be Visible    lane-remove-title
     Should Be Visible    plan-1-70
-    Sleep    0.3s
+    Wait Until Still    plan-1-70
     Drag And Hold    plan-1-70-head    plan-1-50-head
     Carry    plan-bin
     Let Go    plan-bin
@@ -992,13 +992,13 @@ A Lane Is Dragged By Its Empty Part Too
         ${other}=    Get Property    ${view}-${next}    y
         Drag And Hold    ${view}-${lane}-strip    ${view}-${next}-strip    at=0.97    begin=0.97
         Item Property Should Be    ${view}-${lane}    carried    true
-        Sleep    0.2s
+        Wait Until Still    ${view}-${lane}
         Take Screenshot    lane-by-empty-${view}
         # Esc puts it back
         Press Key    Escape
         Item Property Should Be    ${view}-${lane}    carried    false
         Let Go    ${view}-${next}-strip    at=0.97
-        Sleep    0.3s
+        Wait Until Still    ${view}-${lane}
         ${kept}=    Get Property    ${view}-${lane}    y
         Should Be Equal    ${kept}    ${before}
         Drag And Hold    ${view}-${lane}-strip    ${view}-${next}-strip    at=0.97    begin=0.97
@@ -1006,7 +1006,7 @@ A Lane Is Dragged By Its Empty Part Too
         Let Go    ${view}-${lane}-strip    at=0.97
         ${after}=    Get Property    ${view}-${lane}    y
         Should Be Equal    ${after}    ${other}
-        Sleep    0.3s
+        Wait Until Still    ${view}-${lane}
         # a click there only chooses
         Click    ${view}-${next}-empty
         Click    ${view}-${lane}-empty
@@ -1019,7 +1019,7 @@ A Lane Is Dragged By Its Empty Part Too
         Let Go    ${view}-${lane}-strip    at=0.97
         ${kept}=    Get Property    ${view}-${lane}    y
         Should Be Equal    ${kept}    ${before}
-        Sleep    0.3s
+        Wait Until Still    ${view}-${lane}
     END
     Click    plan-view-covers
     # and in the bin, as by its name
@@ -1028,7 +1028,7 @@ A Lane Is Dragged By Its Empty Part Too
     Text Should Be    plan-bin-says    Remove the lane
     Let Go    plan-bin
     Click    lane-remove-no
-    Sleep    0.3s
+    Wait Until Still    plan-1-40
     # the lanes of Media: a drag moves one, a click still gives the ring
     Go To    tracks
     Should Be Visible    media-lane-1-40
@@ -1036,16 +1036,16 @@ A Lane Is Dragged By Its Empty Part Too
     ${other}=    Get Property    media-lane-1-50    y
     Drag And Hold    media-lane-1-40    media-lane-1-50
     Should Be Visible    media-lane-ghost
-    Sleep    0.2s
+    Wait Until Still    media-lane-ghost
     Take Screenshot    media-lane-drag
     Press Key    Escape
     Should Not Be Visible    media-lane-ghost
     Let Go    media-lane-1-50
-    Sleep    0.3s
+    Wait Until Still    media-lane-1-40
     Drag    media-lane-1-40    media-lane-1-50
     ${after}=    Get Property    media-lane-1-40    y
     Should Be Equal    ${after}    ${other}
-    Sleep    0.3s
+    Wait Until Still    media-lane-1-40
     Drag    media-lane-1-40    media-lane-1-50
     ${after}=    Get Property    media-lane-1-40    y
     Should Be Equal    ${after}    ${before}
@@ -1069,7 +1069,6 @@ A Click In The Song That Plays Goes On From There
     Text Should Contain    ovcp-np-time    0:3
     Go To    planning
     Click    plan-view-timeline
-    Sleep    0.5s
     Wait Until Keyword Succeeds    5s    0.1s    The Strip Is Scrolled Past    200
     ${x}=    Get Property    tl-1-40-strip    contentX
     Take Screenshot    timeline-playhead
@@ -1649,7 +1648,7 @@ Sessions Are The Server's
     OVCP Log Should Contain    → SESSION SAVE${SPACE}${SPACE}\[REQ
     # with music playing, a second click stops it and loads
     OVCP Send    PLAY 1-60 goals/rock-the-rink
-    Sleep    1s
+    Should Be Visible    now-bar
     Click    session-0-fresh
     Text Should Be    session-0-fresh    Click again
     OVCP Log Should Not Contain    → SESSION LOAD
@@ -1657,6 +1656,8 @@ Sessions Are The Server's
     OVCP Log Should Contain    → STOP 1-60 MIX 0
     OVCP Log Should Contain    → SESSION LOAD "Robot one" FRESH
     Take Screenshot    sessions
+    # the newest is first in the list, by whole seconds: this one is saved in another second than Robot one
+    Sleep    1s
     Type Into    session-name    Robot two
     Click    btn-saveas
     Text Should Be    session-0-name    Robot two

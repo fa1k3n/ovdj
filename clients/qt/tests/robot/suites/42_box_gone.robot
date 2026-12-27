@@ -24,7 +24,7 @@ The Emergency Songs Are Chosen In Setup
     Text Should Be    local-song-1    Gone Song (not there)${SPACE*2}✕
     Text Should Be    local-goal-song    Home Goal${SPACE*2}✕
     Scroll    headphones-status    -30
-    Sleep    400ms
+    Wait Until Still    local-try
     Take Screenshot    local-setup
     # tried here, while the box is there
     Click    local-try
