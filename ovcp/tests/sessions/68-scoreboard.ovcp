@@ -1,5 +1,5 @@
 # The arena's scoreboard on an input (#533): the clock follows it, and with a script the music does.
-# Requirements: RP-205, RP-206
+# Requirements: RP-210, RP-211
 setup standard
 media pause/p 200000
 > MATCH GAMETIME GPIO

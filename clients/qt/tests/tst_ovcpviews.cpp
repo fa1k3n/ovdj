@@ -841,7 +841,7 @@ private slots:
         QVERIFY(views->ovr().value("matchdataWarn").toBool());
         QCOMPARE(views->ovr().value("gametime").toString(), "off");
         QCOMPARE(views->ovr().value("gametimeText").toString(), "");
-        // the arena's scoreboard, only where there is an input for it (#533). Requirements: DC-175
+        // the arena's scoreboard, only where there is an input for it (#533). Requirements: DC-177
         QVERIFY(!views->ovr().value("scoreboard").toBool());
         push("MATCHINFO", R"({"seq":3,"gametime":{"adapter":"gpio","state":"ok"},"scoreboard":{"running":true}})");
         QVERIFY(QTest::qWaitFor([&] { return views->ovr().value("scoreboard").toBool(); }, 2000));

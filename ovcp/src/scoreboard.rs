@@ -135,7 +135,7 @@ impl Steady {
 mod tests {
     use super::*;
 
-    /// Requirements: RP-205.
+    /// Requirements: RP-210.
     #[test]
     fn a_contact_that_bounces_is_told_of_once() {
         let mut s = Steady::new(20);
@@ -149,7 +149,7 @@ mod tests {
         assert_eq!((s.read(None, 400), s.read(None, 420), s.read(None, 440)), (None, Some(None), None), "a fault too");
     }
 
-    /// Requirements: RP-205.
+    /// Requirements: RP-210.
     #[test]
     fn a_file_says_1_or_0() {
         let dir = tempfile::tempdir().unwrap();

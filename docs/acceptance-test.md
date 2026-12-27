@@ -1227,7 +1227,7 @@ Needs: the standard game, songs on **Home goal** and **Break music**, and a soun
 
 ### A61. The arena's scoreboard **[HW]**
 
-Covers: DC-175, RP-205, RP-206
+Covers: DC-177, RP-210, RP-211
 Needs: the arena's scoreboard on the input of the Engine computer, songs on **Break music**, and somebody at the scoreboard. **Measure the
 voltage of the scoreboard's jack before anything is connected.** Without the hardware: put `[gametime.gpio]` with `file = "/tmp/clock"` in
 `default.toml`, and write 1 or 0 to that file instead of starting and stopping the clock.

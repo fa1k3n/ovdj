@@ -24,7 +24,7 @@ The Lane Is
 
 *** Test Cases ***
 Setup Offers The Scoreboard And Says What It Does
-    [Tags]    DC-175    RP-205
+    [Tags]    DC-177    RP-210
     Go To Setup    game
     # the only one in default.toml, so it feeds the game time from the first start
     Text Should Be    feed-gametime-state    Scoreboard · the arena's clock stands
@@ -37,7 +37,7 @@ Setup Offers The Scoreboard And Says What It Does
     Text Should Be    feed-gametime-state    Scoreboard · the arena's clock stands
 
 Music Plays When Play Stops And Fades Out When It Starts
-    [Tags]    RP-205    RP-206
+    [Tags]    RP-210    RP-211
     Other Client Sends    LOADBG 1-20 pause/organ-loop
     ${reply}=    Other Client Sends    AUTOMATION ADD play-stops PARAMS {"lane":"1-20","wait":0,"fade":0}
     Should Start With    ${reply}    20
@@ -50,7 +50,7 @@ Music Plays When Play Stops And Fades Out When It Starts
     The Lane Should Be    null
 
 By Hand The Input Is Not Heard
-    [Tags]    DC-175    RP-205
+    [Tags]    DC-177    RP-210
     Click    feed-gametime-off
     Should Not Be Visible    feed-gametime-state
     The Scoreboard    0

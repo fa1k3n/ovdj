@@ -926,7 +926,7 @@ mod tests {
         (g.time.period, g.time.clock.clone().unwrap_or_default(), g.time.running)
     }
 
-    /// Requirements: RP-205.
+    /// Requirements: RP-210.
     #[test]
     fn the_scoreboard_starts_and_stops_the_clock_and_the_next_period() {
         let mut g = on_the_board();
@@ -951,7 +951,7 @@ mod tests {
         assert_eq!(at(&mut g, 5800, true), is(4, "60:00", true), "the overtime");
     }
 
-    /// Requirements: RP-205.
+    /// Requirements: RP-210.
     #[test]
     fn a_scoreboard_goes_with_what_is_set_by_hand() {
         let mut g = on_the_board();
@@ -982,7 +982,7 @@ mod tests {
         assert_eq!(at(&mut g, 25, false), (1, "00:07".into(), Some(false)));
     }
 
-    /// Requirements: RP-205.
+    /// Requirements: RP-210.
     #[test]
     fn beside_ovr_the_scoreboard_only_says_whether_the_clock_runs() {
         let mut g = from_ovr();
