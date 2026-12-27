@@ -1,0 +1,9 @@
+#!/bin/sh
+# The kit's USB Wi-Fi with its own antenna is there (#532): the Pi's own Wi-Fi is left alone, until the next start. A Pi without the USB
+# one goes on with its own. Run by udev.
+conf=${OVDJ_KIT_ROOT:-}/run/NetworkManager/conf.d/60-ovdj-kit.conf
+[ ! -e "$conf" ] || exit 0
+mkdir -p "${conf%/*}"
+printf '[device-ovdj-kit]\nmatch-device=driver:brcmfmac\nmanaged=0\n' >"$conf"
+# not yet running at the computer's start: then it reads the file by itself
+systemctl --no-block try-restart NetworkManager.service

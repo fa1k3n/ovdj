@@ -313,7 +313,7 @@ Item {
                     border.width: 1; border.color: on ? Rink.acc : "transparent"
                     OvcpIcon { id: pic; x: 12; anchors.verticalCenter: parent.verticalCenter; size: 16; name: parent.modelData.name === "card" ? "ingame" : parent.modelData.name; color: parent.on ? Rink.strong : Rink.mute }
                     Txt { id: word; anchors.left: pic.right; anchors.leftMargin: 8; height: parent.height; text: parent.modelData.text; px: 13; font.weight: Font.DemiBold; color: parent.on ? Rink.strong : Rink.mute }
-                    Hit { id: see; onClicked: { const to = parent.modelData.name; v.wantsCard = to === "card"; if (to !== "card") AppSettings.timeline = to === "timeline" } }
+                    Hit { id: see; onClicked: { const to = parent.modelData.name; if (to !== "card") AppSettings.timeline = to === "timeline"; v.wantsCard = to === "card" } }
                 }
             }
         }
@@ -524,7 +524,7 @@ Item {
                         Txt { id: hint; visible: lane.s.mixes.length === 0 && !lane.aimed; x: 14; height: strip.height; px: 14; color: Rink.mute; text: qsTr("Drag a song here") }
                         Row {
                             id: line
-                            x: 12; height: parent.height; spacing: 12
+                            x: 12; height: parent.height; spacing: lane.s.beats && lane.s.goesOn ? 28 : 12 // room for how two songs meet (#529)
                             Repeater {
                                 id: mixes
                                 model: Rows { of: lane.s.mixes.length }
@@ -559,6 +559,8 @@ Item {
                                             OvcpViews.makeMixNext(lane.s.addr, frame.index)
                                         }
                                     }
+                                    JoinMark { objectName: frame.objectName + "-meets"; into: frame.modelData; opacity: lane.aimed || frame.index === 0 ? 0 : 1
+                                               x: -(line.spacing + width) / 2; anchors.verticalCenter: parent.verticalCenter }
                                     // how far it is heard
                                     Rectangle {
                                         objectName: frame.objectName + "-heard"

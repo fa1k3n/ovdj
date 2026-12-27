@@ -1015,6 +1015,13 @@ def kit_first_start():
              "ANSI, only the password": (text.replace("å", "a").encode("cp1252"), "Baset"), "capitals": (plain.title().replace("Hejhej", "hejhej").encode(), "Arena"), "no last end of line": (plain.strip().encode(), "Arena"),
              "a country's name": (plain.replace("SE", "Sverige").encode(), "Arena"), "a short password": (plain.replace("hejhej123", "hej").encode(), "Arena"), "a long name": (plain.replace("Arena", "å" * 17).encode(), None),
              "garbage": (random.Random(3).randbytes(4000), None), "empty": (b"", None)}
+    for enc in ("utf-16-le", "utf-16-be"):  # without a mark
+        files[enc] = (text.encode(enc), "Båset")
+    files["old Mac line ends"] = (text.replace("\r\n", "\r").encode(), None)
+    for line in ("admin: hemligt99", "ADMIN\t=\themligt99", "- admin = hemligt99", '"admin" = hemligt99', "adminpassword = hemligt99", "admin password = hemligt99", "\u00a0admin = hemligt99", "\u200badmin = hemligt99", "admin -> hemligt99",
+                 "admin = hemligt99\nadmin = hemligt99", "admin = !#%&/()=?!", "admin = ________", "admin = ;;;;;;;;"):
+        files[line] = (plain.replace("admin = hemligt99", line).encode(), "Arena")
+    files["a network called admin"] = (plain.replace("Arena", "Admin Arena").encode(), "Admin Arena")
     for what, (data, name) in files.items():
         w = RUNS / "a-first"
         shutil.rmtree(w, ignore_errors=True)
@@ -1037,7 +1044,7 @@ def kit_first_start():
         elif name and name.encode() not in label.read_bytes() and not problem.exists():
             bad.append(f"{what}: the network is not {name}, and nothing says why: {label.read_bytes()[:40]}")
         left = (w / "card/ovdj-kit.txt").read_bytes().replace(b"\0", b"")
-        if b"senord99" in left or b"emligt99" in left:
+        if any(x in left for x in (b"senord99", b"emligt99", b"!#%&", b"____", b";;;;")):
             bad.append(f"{what}: the admin's password is still on the card: {left[-24:]}")
         shutil.rmtree(w, ignore_errors=True)
     if bad:

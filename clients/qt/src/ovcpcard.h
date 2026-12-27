@@ -1,7 +1,7 @@
 #pragma once
 // The card of a show is made here (#453): the matches in order, who is in each, and everyone's entrance. A wrestler is a lane with a
-// name, a corner (its colour), a sting and a theme; the card says no more than which lanes. What it is comes from OvcpGame, as the
-// server has it; every change is one `CARD SET` with all of it, and is shown before the server has answered.
+// name, a corner (its colour), a sting and a theme; the card says no more than which lanes. It is this app's
+// own and OvcpGame has it: the engine is told of the lanes and their songs only.
 
 #include <QJsonArray>
 #include <QJsonObject>

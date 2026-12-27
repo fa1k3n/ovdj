@@ -5,15 +5,16 @@
 ARG BASE=quay.io/fedora/fedora-iot:45
 FROM ${BASE}
 ARG VERSION=0
+# Chromium and pulseaudio-utils play Spotify (#511); Google's Widevine is not in here: whoever has the kit fetches it.
 COPY dist/ovdj-engine-[0-9]*.rpm dist/ovdj-kit-[0-9]*.rpm /tmp/rpms/
-RUN dnf -y --setopt=install_weak_deps=False install /tmp/rpms/ovdj-engine-*."$(uname -m)".rpm /tmp/rpms/ovdj-kit-*.noarch.rpm && dnf clean all && rm -rf /tmp/rpms /var/log/* /var/cache/* /var/lib/dnf
+RUN dnf -y --setopt=install_weak_deps=False install /tmp/rpms/ovdj-engine-*."$(uname -m)".rpm /tmp/rpms/ovdj-kit-*.noarch.rpm chromium pulseaudio-utils mt7xxx-firmware && dnf clean all && rm -rf /tmp/rpms /var/log/* /var/cache/* /var/lib/dnf
 COPY packaging/kit/image/files/ /
 # Greenboot's own look at the names of Fedora's servers fails without the internet, which a kit on its own Wi-Fi never has:
 # a good update would be taken back. The rest are for a computer that is looked after from elsewhere.
 RUN rm /usr/lib/greenboot/check/required.d/01_repository_dns_check.sh /usr/lib/greenboot/check/wanted.d/01_update_platforms_check.sh \
  && systemctl disable sshd.service fdo-client-linuxapp.service rpm-ostree-countme.timer fwupd-refresh.timer ModemManager.service \
  && systemctl mask bootc-fetch-apply-updates.timer rpm-ostreed-automatic.timer \
- && systemctl enable ovdj-kit-grow.service ovdj-kit-first-start.service ovdj-update-state.service \
+ && systemctl enable ovdj-kit-grow.service ovdj-kit-first-start.service ovdj-update-state.service ovdj-panel.service \
  && echo "$VERSION" >/usr/share/ovdj/kit/version
 LABEL org.opencontainers.image.title="OV DJ kit" org.opencontainers.image.version="${VERSION}" containers.bootc=1
 RUN bootc container lint

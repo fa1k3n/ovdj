@@ -30,7 +30,6 @@ use ovdj_names::{Message, PRODUCT, msg};
 use serde_json::{Map, Value, json};
 
 use crate::automation::{MAX_INSTANCES, Saved};
-use crate::card::Card;
 use crate::core::{AUTO_MIX, Anchors, Audio, Core, Cue, Lane, Points, Shape, anchors, is_spotify, streams};
 use crate::line::{Addr, GAIN_MAX, GAIN_MIN, Piece, Then, parse_addr};
 use crate::state::{SavedCue, SavedLane, Show};
@@ -63,8 +62,6 @@ pub struct GameType {
     pub sport: Option<String>,
     /// How a game of it is played (#454): its periods, their length and what comes after.
     pub game: Option<crate::game::Format>,
-    /// The card of a show (#453).
-    pub card: Option<Card>,
 }
 
 /// A song of a plan made at home (#179).
@@ -91,6 +88,8 @@ pub struct GtLane {
     pub resume: bool,
     pub auto: bool,
     pub mix: u64,
+    /// Its songs mix on the beat, over so many beats (#529).
+    pub beats: Option<u64>,
     pub looping: bool,
     pub shuffle: bool,
     /// STOP pauses its song.
@@ -149,7 +148,7 @@ fn read(text: &str) -> Result<GameType, String> {
         return Err(format!("not a game type file: \"format\" must be \"{FORMAT}\""));
     }
     for k in o.keys() {
-        if !["format", "version", "name", "description", "lanes", "venue", "songs", "automation", "sport", "game", "card"].contains(&k.as_str()) {
+        if !["format", "version", "name", "description", "lanes", "venue", "songs", "automation", "sport", "game"].contains(&k.as_str()) {
             return Err(format!("unknown field {}", shown(k)));
         }
     }
@@ -209,14 +208,7 @@ fn read(text: &str) -> Result<GameType, String> {
         None | Some(Value::Null) => None,
         Some(v) => Some(serde_json::from_value(v.clone()).map_err(|_| format!("\"game\" is not a game format as {PRODUCT} writes it"))?),
     };
-    let card = match o.get("card") {
-        None | Some(Value::Null) => None,
-        Some(v) => Some(Card::read(v).ok_or(format!("\"card\" is not a card as {PRODUCT} writes it"))?),
-    };
-    if let Some(a) = card.iter().flat_map(|c| &c.people).find(|a| !out.iter().any(|l| l.addr == **a)) {
-        return Err(format!("\"card\" has lane {a}, which the file does not have"));
-    }
-    Ok(GameType { name, description, lanes: out, venue, songs, automation, sport, game, card })
+    Ok(GameType { name, description, lanes: out, venue, songs, automation, sport, game })
 }
 
 fn song(v: &Value) -> Option<(String, GtSong)> {
@@ -312,6 +304,7 @@ fn lane(i: usize, l: &Value, before: &[GtLane]) -> Result<GtLane, String> {
         }),
     };
     let with = with.ok_or(format!("{who}: \"with\" must be a list of lanes like [\"1-20\"]"))?;
+    let mut beats = None;
     let mix = match o.get("mix") {
         None | Some(Value::Null) => {
             if auto {
@@ -319,6 +312,12 @@ fn lane(i: usize, l: &Value, before: &[GtLane]) -> Result<GtLane, String> {
             } else {
                 0
             }
+        }
+        Some(Value::Object(m)) => {
+            let ms = m.get("length").map_or(Some(AUTO_MIX), Value::as_u64).filter(|n| *n <= MAX_MIX);
+            beats = m.get("beat").and_then(Value::as_u64).filter(|n| (1..=crate::line::MAX_BEATS).contains(n));
+            let ok = m.keys().all(|k| k == "beat" || k == "length") && beats.is_some();
+            ms.filter(|_| ok).ok_or(format!("{who}: \"mix\" on the beat must be like {{\"beat\": 8, \"length\": 2000}}"))?
         }
         Some(m) => m.as_u64().filter(|m| *m <= MAX_MIX).ok_or(format!("{who}: \"mix\" must be a number of ms from 0 to {MAX_MIX}"))?,
     };
@@ -339,7 +338,7 @@ fn lane(i: usize, l: &Value, before: &[GtLane]) -> Result<GtLane, String> {
         Some(Value::Array(a)) if a.len() <= MAX_CLIPS => a.iter().enumerate().map(|(n, c)| clip(&who, n, c)).collect::<Result<_, _>>()?,
         Some(_) => return Err(format!("{who}: \"clips\" must be a list of at most {MAX_CLIPS} songs")),
     };
-    Ok(GtLane { addr, name, color, icon, resume, auto, mix, looping, shuffle, hold, shape, then, with, clips })
+    Ok(GtLane { addr, name, color, icon, resume, auto, mix, beats, looping, shuffle, hold, shape, then, with, clips })
 }
 
 fn clip(who: &str, n: usize, c: &Value) -> Result<(SavedCue, Option<u64>), String> {
@@ -408,7 +407,7 @@ pub fn to_json(gt: &GameType) -> Value {
             }
             v.insert("resume".into(), l.resume.into());
             v.insert("auto".into(), l.auto.into());
-            v.insert("mix".into(), l.mix.into());
+            v.insert("mix".into(), crate::core::mix_json(l.mix, l.beats));
             v.insert("loop".into(), l.looping.into());
             if l.shuffle {
                 v.insert("shuffle".into(), true.into());
@@ -486,9 +485,6 @@ pub fn to_json(gt: &GameType) -> Value {
     if let Some(game) = &gt.game {
         v.insert("game".into(), game.clone().into());
     }
-    if let Some(card) = &gt.card {
-        v.insert("card".into(), card.plan());
-    }
     if !gt.automation.is_empty() {
         v.insert("automation".into(), json!(gt.automation));
     }
@@ -540,6 +536,7 @@ pub fn from_core(core: &Core, name: &str) -> GameType {
                 resume: l.resume,
                 auto: l.auto,
                 mix: l.mix,
+                beats: l.beats,
                 looping: l.looping,
                 shuffle: l.shuffle,
                 hold: l.hold,
@@ -561,7 +558,6 @@ pub fn from_core(core: &Core, name: &str) -> GameType {
         automation: Vec::new(),
         sport: core.sport.clone(),
         game: None,
-        card: core.card.clone(),
     }
 }
 
@@ -792,7 +788,7 @@ pub fn load(core: &mut Core, gt: &GameType, spotify_on: bool) -> Result<Loaded, 
     let missing = missing_json(core, gt, &plan.lanes, spotify_on);
     let said = plan_json(gt, &plan);
     let mut learn = Vec::new();
-    let mut show = Show { sport: gt.sport.clone(), card: gt.card.as_ref().map(Card::plan), ..Show::default() };
+    let mut show = Show { sport: gt.sport.clone(), ..Show::default() };
     // Every channel of the venue: one the file has no lanes on is left with none.
     for (c, _) in core.arena() {
         show.lanes.insert(*c, BTreeMap::new());
@@ -828,6 +824,7 @@ pub fn load(core: &mut Core, gt: &GameType, spotify_on: bool) -> Result<Loaded, 
             volume: 1.0,
             auto: Some(l.auto),
             mix: Some(l.mix),
+            beats: l.beats,
             looping: Some(l.looping),
             shuffle: l.shuffle.then_some(true),
             hold: l.hold.then_some(true),
@@ -967,6 +964,34 @@ mod tests {
         assert_eq!(info["channels"]["1"]["layers"]["20"]["color"], "#7a6fa8");
     }
 
+    /// Requirements: RP-206, RP-62 (#529): in a game type and in a kept show.
+    #[test]
+    fn a_lane_that_mixes_on_the_beat_is_kept_and_read_again() {
+        let file = |mix: &str| {
+            format!(r#"{{"format":"rinkdj-game-type","version":1,"name":"X","lanes":[{{"lane":"1-20","name":"Break","auto":true,"mix":{mix}}}]}}"#)
+        };
+        let mut h = hub();
+        let id = h.connect();
+        for (mix, is) in [(r#"{"beat":16,"length":3000}"#, (Some(16), 3_000)), (r#"{"beat":4}"#, (Some(4), 2_000)), ("2500", (None, 2_500))] {
+            let out = h.line(id, &format!("GAMETYPE LOAD {}", one_line(&file(mix))), 0);
+            assert_eq!(lines(&out)[0], "201 GAMETYPE OK", "{mix}: {:?}", lines(&out));
+            let l = &h.core.channels[&1].lanes[&20];
+            assert_eq!((l.beats, l.mix), is, "{mix}");
+            assert_eq!(from_core(&h.core, "Y").lanes[0].beats, is.0);
+            let kept = serde_json::to_string(&crate::state::save_lane(l)).unwrap();
+            assert_eq!(kept.contains("beats"), is.0.is_some(), "a lane without is written as before");
+            let mut show = Show::default();
+            show.lanes.entry(1).or_default().insert(20, serde_json::from_str(&kept).unwrap());
+            let mut fresh = crate::script::standard();
+            crate::state::apply_show(&mut fresh, &show);
+            assert_eq!((fresh.channels[&1].lanes[&20].beats, fresh.channels[&1].lanes[&20].mix), is, "{mix}");
+        }
+        for mix in [r#"{"beat":0}"#, r#"{"beat":65}"#, r#"{"length":2000}"#, r#"{"beat":8,"length":99999999}"#, r#"{"beat":8,"x":1}"#, r#""8""#] {
+            let out = h.line(id, &format!("GAMETYPE LOAD {}", one_line(&file(mix))), 0);
+            assert!(lines(&out)[0].starts_with("403"), "{mix}: {:?}", lines(&out));
+        }
+    }
+
     /// Requirements: RP-62.
     #[test]
     fn a_game_type_is_refused_while_a_song_plays_and_nothing_changes() {
@@ -1058,6 +1083,7 @@ mod tests {
             volume: 1.0,
             auto: None,
             mix: None,
+            beats: None,
             looping: None,
             shuffle: None,
             hold: None,
@@ -1283,68 +1309,6 @@ mod tests {
         assert!(press("STOP 1-20 MIX 0", 15_000).is_empty(), "nothing comes back into the match");
         h.tick(20_000);
         assert!(plays(&h).is_empty());
-    }
-
-    /// Requirements: RP-212. The card (#453) is the show's: it comes with the game type and the session, says who has come in, and a
-    /// new game begins it again.
-    #[test]
-    fn the_card_of_a_show() {
-        let mut h = hub();
-        let id = h.connect();
-        let card = |h: &Hub| h.core.info(None, 0).unwrap()["card"].clone();
-        let say = |h: &mut Hub, line: &str| lines(&h.line(id, line, 0)).iter().map(|l| l.to_string()).collect::<Vec<_>>();
-        assert_eq!(say(&mut h, "CARD")[1], r#"{"card":null}"#);
-        assert!(say(&mut h, "CARD GO NEXT")[0].starts_with("403"), "there is none");
-        let (_, text) = shipped().into_iter().find(|(n, _)| n == "wrestling.json").unwrap();
-        let mut gt: Value = serde_json::from_str(&text).unwrap();
-        gt["lanes"][1]["clips"] = json!(["goals/a"]);
-        gt["lanes"][3]["clips"] = json!(["goals/b"]);
-        assert!(say(&mut h, &format!("GAMETYPE LOAD {gt}"))[0].starts_with("201"));
-        assert_eq!((&card(&h)["now"], card(&h)["matches"].as_array().unwrap().len(), &card(&h)["came"]), (&json!(1), 3, &json!([])));
-
-        // an entrance is told of; who interrupts is not of this match, and what plays is left alone by the next one
-        say(&mut h, "SUBSCRIBE STATE");
-        let told = say(&mut h, "PLAY 1-20");
-        assert!(told.iter().any(|l| l == "101 CARD") && told.iter().any(|l| l.contains(r#""came":["1-20"]"#)), "{told:?}");
-        assert!(!say(&mut h, "PLAY 1-40").iter().any(|l| l == "101 CARD"));
-        assert_eq!(say(&mut h, "CARD GO NEXT").len(), 3);
-        assert_eq!((card(&h)["now"].clone(), card(&h)["came"].clone()), (json!(2), json!([])));
-        assert_eq!(h.core.playing().len(), 1, "it goes on");
-        assert_eq!(say(&mut h, "CARD GO 2"), ["202 CARD OK"], "nothing new");
-        assert!(say(&mut h, "CARD GO 4")[0].starts_with("403"));
-        say(&mut h, "STOP 1-40 MIX 0");
-
-        // another card, of lanes there are; it goes on where the show was
-        assert!(say(&mut h, r#"CARD SET {"people":["1-99"]}"#)[0].starts_with("401"));
-        for bad in [r#"CARD SET {"people":"1-20"}"#, "CARD SET x", "CARD GO x", "CARD 1", "CARD NONE x"] {
-            assert!(say(&mut h, bad)[0].starts_with("403"), "{bad}");
-        }
-        let mine =
-            r#"CARD SET {"people":["1-20","1-30","1-40"],"matches":[{"name":"Opening match","people":["1-20","1-30"]},{"people":["1-40","1-20"]}]}"#;
-        assert!(say(&mut h, mine)[0].starts_with("202"));
-        assert_eq!((card(&h)["now"].clone(), card(&h)["matches"][0]["name"].clone()), (json!(2), json!("Opening match")));
-
-        // a lane that moves is still on it, one that goes is not
-        assert!(say(&mut h, "LANE MOVE 1-20 1-25")[0].starts_with("202"));
-        assert_eq!(card(&h)["matches"][1]["people"], json!(["1-40", "1-25"]));
-        assert!(say(&mut h, "LANE REMOVE 1-40").iter().any(|l| l == "101 CARD"));
-        assert_eq!(card(&h)["matches"][1]["people"], json!(["1-25"]));
-
-        // the session has how far it is, a game type only the plan, and a new game begins with the first match
-        assert!(say(&mut h, "SESSION SAVE show")[0].starts_with("20"));
-        let kept: Value = serde_json::from_str(&say(&mut h, "GAMETYPE GET mine")[1]).unwrap();
-        assert_eq!((&kept["card"]["now"], &kept["card"]["people"]), (&Value::Null, &json!(["1-25", "1-30"])));
-        assert!(say(&mut h, "SESSION RESTART")[0].starts_with("202"));
-        assert_eq!(card(&h)["now"], 1);
-        assert!(say(&mut h, "SESSION LOAD show")[0].starts_with("202"));
-        assert_eq!(card(&h)["now"], 2);
-        assert!(say(&mut h, &format!("GAMETYPE LOAD {kept}"))[0].starts_with("201"));
-        assert_eq!(card(&h)["now"], 1);
-        let bad = kept.to_string().replace(r#""people":["1-25","1-30"],"#, "").replace(r#""card":{"#, r#""card":{"people":["1-25","1-30","1-98"],"#);
-        assert!(say(&mut h, &format!("GAMETYPE LOAD {bad}"))[0].contains("which the file does not have"), "{bad}");
-        let (_, hockey) = shipped().into_iter().find(|(n, _)| n == "standard.json").unwrap();
-        say(&mut h, &format!("GAMETYPE LOAD {}", hockey.replace('\n', " ")));
-        assert_eq!(say(&mut h, "CARD")[1], r#"{"card":null}"#, "a match has none");
     }
 
     /// Requirements: RP-188.

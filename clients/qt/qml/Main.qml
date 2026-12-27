@@ -288,9 +288,9 @@ Window {
                 Row { spacing: 6; anchors.verticalCenter: parent.verticalCenter
                     readonly property string st: OvcpViews.spotify.state || ""
                     Rectangle { width: 8; height: 8; radius: 4; anchors.verticalCenter: parent.verticalCenter
-                                color: parent.st === "ready" ? Rink.ok : parent.st === "error" ? Rink.danger : parent.st === "login" || parent.st === "connecting" ? Rink.warn : Rink.mute }
+                                color: parent.st === "ready" ? Rink.ok : parent.st === "error" ? Rink.danger : ["login", "connecting", "fetching"].includes(parent.st) ? Rink.warn : Rink.mute }
                     Txt { objectName: "status-spotify"; u: true; px: 12; color: Rink.mute
-                          text: parent.st === "ready" ? qsTr("Spotify") : parent.st === "off" || parent.st === "" ? qsTr("No Spotify")
+                          text: parent.st === "ready" ? qsTr("Spotify") : ["off", "", "module"].includes(parent.st) ? qsTr("No Spotify")
                               : parent.st === "error" ? qsTr("Spotify failed") : parent.st === "out" ? qsTr("Spotify: log in") : qsTr("Spotify …") } }
                 Row { spacing: 6; anchors.verticalCenter: parent.verticalCenter
                     readonly property bool deck: Controls.deckThere
@@ -301,6 +301,10 @@ Window {
                   objectName: "footer-keys"
                   text: win.view === "tracks" ? qsTr("F1–F8 shortcuts · Space plays the song · Esc stop music") : win.view === "planning" && !(page.item && page.item.byCard) ? qsTr("F1–F8 shortcuts · Space plays the lane · Esc stop music") : qsTr("F1–F8 shortcuts · Space stop/play · Esc stop music") }
         }
+
+        // an update for a kit (#490): never on In-game, nor over the Mixer's faders
+        EngineUpdateNote { visible: said && win.view !== "in-game" && win.view !== "mixer"; z: 15
+                           anchors.right: parent.right; anchors.rightMargin: 20; y: foot.y - height - 14 - nowBar.room }
 
         Toast { id: toast; anchors.centerIn: parent; z: 20 }
     }

@@ -52,10 +52,10 @@ model {
         }
       }
 
-      extras = component 'Venues, Admin, terminal' {
-        description 'Song lists on a USB stick, the music report, and the hidden OVCP terminal'
+      extras = component 'Venues, Admin, updates, terminal' {
+        description 'Song lists on a USB stick, the music report, a kit\'s updates, and the hidden OVCP terminal'
         metadata {
-          paths ['clients/qt/src/ovcpvenues', 'clients/qt/src/ovcpadmin', 'clients/qt/src/ovcplog', 'clients/qt/src/ovcpcompleter']
+          paths ['clients/qt/src/ovcpvenues', 'clients/qt/src/ovcpadmin', 'clients/qt/src/kitupdate', 'clients/qt/src/ovcplog', 'clients/qt/src/ovcpcompleter']
         }
       }
 
@@ -83,7 +83,7 @@ model {
       }
 
       localPlay = component 'Emergency songs' {
-        description 'Plays a few songs of this computer\'s own when the box is gone. Never by itself'
+        description 'Plays a few songs of this computer\'s own when OV DJ Engine is gone. Never by itself'
         metadata {
           paths ['clients/qt/src/localplay', 'clients/qt/sound/src/player.rs']
         }
@@ -162,7 +162,7 @@ model {
       controllers -[shares]-> settings 'have their layout of'
       deskSound -[shares]-> inGame 'has the headphones of'
       deskSound -[shares]-> client 'has the address and the token of'
-      localPlay -> client 'sees that the box is gone from'
+      localPlay -> client 'sees that OV DJ Engine is gone from'
       catcher -> planning 'hands the sign-in\'s address to'
       deck -[shares]-> gameTypes 'gives its keys as asked for by'
       controllers -[shares]-> deck 'share the USB library with'

@@ -307,6 +307,7 @@ select.txt{max-width:320px}
 .nets button span,.nets .msg2{font-size:13px;color:var(--mute)}.nets .msg2{padding:12px 10px}
 .nets button:hover,.nets button.cur{background:var(--navon)}.nets button:disabled{opacity:.55}
 .btnx.go{background:var(--acc);color:var(--bg);border-color:var(--acc);font-weight:700}.btnx.go:disabled{opacity:.5}
+#engtitle.ok{color:var(--ok)}#engtitle.warn{color:var(--yellow)}.engbar{height:6px;border-radius:3px;background:var(--panel2);margin-top:9px;overflow:hidden}.engbar i{display:block;height:100%;width:0;background:var(--acc)}
 .setcard a{color:var(--acc)}.openat a{display:block;width:max-content;font-size:18px;font-weight:600;padding:4px 0}
 .gamelist{margin:0 0 16px 26px;max-height:340px;overflow:auto;border-top:1px solid var(--line);padding-top:8px}
 .gamelist button{display:grid;grid-template-columns:60px 1fr 70px;gap:12px;width:100%;padding:9px 10px;border-radius:8px}

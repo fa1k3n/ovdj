@@ -32,6 +32,7 @@ model {
   desktopCode.pages.qml -[uses]-> desktopCode.surfaces.controls
   desktopCode.pages.qml -[uses]-> desktopCode.surfaces.desksound
   desktopCode.pages.qml -[uses]-> desktopCode.surfaces.localplay
+  desktopCode.pages.qml -[uses]-> desktopCode.views_.kitupdate
   desktopCode.pages.qml -[uses]-> desktopCode.views_.ovcpadmin
   desktopCode.pages.qml -[uses]-> desktopCode.views_.ovcpautomation
   desktopCode.pages.qml -[uses]-> desktopCode.views_.ovcpcard
@@ -60,6 +61,7 @@ model {
   desktopCode.start.main -[uses]-> desktopCode.surfaces.localplay
   desktopCode.start.main -[uses]-> desktopCode.testport.automation
   desktopCode.start.main -[uses]-> desktopCode.views_.keyedmodel
+  desktopCode.start.main -[uses]-> desktopCode.views_.kitupdate
   desktopCode.start.main -[uses]-> desktopCode.views_.ovcpadmin
   desktopCode.start.main -[uses]-> desktopCode.views_.ovcpautomation
   desktopCode.start.main -[uses]-> desktopCode.views_.ovcpcard
@@ -134,6 +136,8 @@ model {
   desktopCode.testport.automation -[uses]-> desktopCode.surfaces.shuttle
   desktopCode.testport.automation -[uses]-> desktopCode.surfaces.streamdeck
   desktopCode.testport.automation -[uses]-> desktopCode.views_.ovcplog
+  desktopCode.views_.kitupdate -[uses]-> desktopCode.connection.ovcpclient
+  desktopCode.views_.kitupdate -[uses]-> desktopCode.shared.settings
   desktopCode.views_.ovcpadmin -[uses]-> desktopCode.connection.ovcpclient
   desktopCode.views_.ovcpadmin -[uses]-> desktopCode.connection.ovcpline
   desktopCode.views_.ovcpautomation -[uses]-> desktopCode.connection.ovcpclient
@@ -199,6 +203,7 @@ model {
   engineCode.edges.ovr_fetch -[uses]-> engineCode.shared.ovr
   engineCode.edges.ovr_fetch -[uses]-> engineCode.way.handle
   engineCode.edges.server -[uses]-> engineCode.edges.desks
+  engineCode.edges.server -[uses]-> engineCode.edges.kit
   engineCode.edges.server -[uses]-> engineCode.edges.mic
   engineCode.edges.server -[uses]-> engineCode.hub.hub
   engineCode.edges.server -[uses]-> engineCode.libs.link_
@@ -257,11 +262,9 @@ model {
   engineCode.lines.audio -[uses]-> engineCode.shared.grid
   engineCode.lines.audio -[uses]-> engineCode.shared.words
   engineCode.lines.line_ -[uses]-> engineCode.shared.words
-  engineCode.rules.card -[uses]-> engineCode.lines.line_
   engineCode.rules.core -[uses]-> engineCode.libs.names
   engineCode.rules.core -[uses]-> engineCode.lines.audio
   engineCode.rules.core -[uses]-> engineCode.lines.line_
-  engineCode.rules.core -[uses]-> engineCode.rules.card
   engineCode.rules.core -[uses]-> engineCode.rules.venues
   engineCode.rules.core -[uses]-> engineCode.shared.grid
   engineCode.rules.core -[uses]-> engineCode.shared.words
@@ -271,7 +274,6 @@ model {
   engineCode.rules.game -[uses]-> engineCode.shared.words
   engineCode.rules.gametype -[uses]-> engineCode.libs.names
   engineCode.rules.gametype -[uses]-> engineCode.lines.line_
-  engineCode.rules.gametype -[uses]-> engineCode.rules.card
   engineCode.rules.gametype -[uses]-> engineCode.rules.core
   engineCode.rules.gametype -[uses]-> engineCode.rules.game
   engineCode.rules.gametype -[uses]-> engineCode.rules.state
@@ -283,7 +285,6 @@ model {
   engineCode.rules.playlog -[uses]-> engineCode.shared.words
   engineCode.rules.state -[uses]-> engineCode.libs.store
   engineCode.rules.state -[uses]-> engineCode.lines.line_
-  engineCode.rules.state -[uses]-> engineCode.rules.card
   engineCode.rules.state -[uses]-> engineCode.rules.core
   engineCode.rules.state -[uses]-> engineCode.rules.game
   engineCode.rules.state -[uses]-> engineCode.rules.playlog

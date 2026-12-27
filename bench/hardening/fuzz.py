@@ -297,7 +297,11 @@ class Player:
         elif op in ("restart", "kill"):
             self.screen.watch(max(0, self.files + 3 - time.monotonic()))  # the folder is watched: a file's new name is known within 2 s
             before = {**kept(self.screen.check()), "automations": self.automations()}
-            self.screen.watch(.5)
+            for _ in range(8):  # half a second to write it down, in which nothing changes: a lane on AUTO begins its next song by itself
+                self.screen.watch(.5)
+                was, before = before, {**kept(self.screen.check()), "automations": self.automations()}
+                if was == before:
+                    break
             self.engine.stop(signal.SIGTERM if op == "restart" else signal.SIGKILL)
             self.engine.start()
             self.connect()
@@ -363,6 +367,11 @@ class Player:
             before = kept(c.ask("INFO").json())
             for l in ('SESSION SAVE "round trip" OVERWRITE', "SESSION NEW", 'SESSION LOAD "round trip"'):
                 r = c.ask(l)
+                for _ in range(3):  # the game clock goes on, and a script may start a song at the end of the period meanwhile
+                    if r.ok or "stop the music first" not in r.head:
+                        break
+                    self.quiet()
+                    r = c.ask(l)
                 if not r.ok:
                     raise Broken("session", f"{l}: {r.head}")
             after = kept(c.ask("INFO").json())

@@ -16,8 +16,8 @@ use crate::game::{Format, Game};
 use crate::gametype;
 use crate::grid::Grid;
 use crate::line::{
-    self, Addr, AutomationOp, Command, GameTypeOp, LaneOp, NetworkOp, PairWith, Refusal, ServiceOp, SessionOp, StreamingOp, Then, Topic, Uses,
-    VenueOp,
+    self, Addr, AutomationOp, Command, GameTypeOp, LaneOp, NetworkOp, PairWith, Refusal, ServiceOp, SessionOp, StreamingOp, Then, Topic, UpdateOp,
+    Uses, VenueOp,
 };
 use crate::ovr;
 use crate::pair::{Access, Pairing};
@@ -74,6 +74,8 @@ pub enum JobOp {
     Login,
     Code(String),
     Logout,
+    /// Fetch Widevine, on a computer whose browser does not bring it (#511).
+    Module,
     Link(String),
     /// The Spotify tracks a file may be (#176).
     Find(spotify::Wanted),
@@ -90,8 +92,8 @@ pub enum JobOp {
     Thumbnail(String),
     /// A kit's network (#147), for [`crate::server::Shared::set_network`].
     Network(NetworkOp),
-    /// Install a kit's update (#490), by the same way.
-    Update,
+    /// Install a kit's update, or not now (#490), by the same way.
+    Update(UpdateOp),
     /// What reads the play log (#232): off the hub, as a log of years takes a while to check.
     PlayLog(PlayLogOp, LogFile),
 }
@@ -310,6 +312,8 @@ pub struct Hub {
     told_alerts: BTreeMap<String, (u64, Value)>,
     /// The port where sound goes to and from the desks (`/sound`, #90), when it does: HELLO tells it.
     pub sound_port: Option<u16>,
+    /// The web port, where a kit's update is sent (`POST /update`, #490).
+    web_port: Option<u16>,
 }
 
 impl Hub {
@@ -364,6 +368,7 @@ impl Hub {
             told_automation: json!([]),
             told_alerts: BTreeMap::new(),
             sound_port: None,
+            web_port: None,
         };
         h.base = state::fingerprint(&h.show());
         h
@@ -915,6 +920,7 @@ impl Hub {
                     StreamingOp::Service(_, ServiceOp::Login) => JobOp::Login,
                     StreamingOp::Service(_, ServiceOp::Code(u)) => JobOp::Code(u),
                     StreamingOp::Service(_, ServiceOp::Logout) => JobOp::Logout,
+                    StreamingOp::Service(_, ServiceOp::Fetch) => JobOp::Module,
                     StreamingOp::Link(l) => JobOp::Link(l),
                     StreamingOp::Find(clip) => {
                         let i = self.core.file(&clip).expect("asked above");
@@ -928,16 +934,19 @@ impl Hub {
                 Vec::new()
             }
             Command::Update(_) if self.update.is_null() => vec![format!("501 {name} FAILED")],
-            Command::Update(false) => {
+            Command::Update(UpdateOp::Info) => {
                 let mut v = self.update.clone();
                 v["quiet"] = self.quiet(now).into();
                 vec![format!("201 {name} OK"), v.to_string()]
             }
-            Command::Update(true) if self.update["state"] != "ready" => vec![format!("403 {name} ERROR")],
-            Command::Update(true) => {
-                out.jobs.push(job(JobOp::Update));
+            Command::Update(op) if self.update["state"] != if op == UpdateOp::Install { "ready" } else { "waiting" } => {
+                vec![format!("403 {name} ERROR")]
+            }
+            Command::Update(op) => {
+                out.jobs.push(job(JobOp::Update(op)));
                 Vec::new()
             }
+            Command::Status => vec![ok(201), self.status().to_string()],
             // Only a kit's network is the server's to change.
             Command::Network(_) if self.network.is_null() => vec![format!("501 {name} FAILED")],
             Command::Network(op) => {
@@ -1273,7 +1282,6 @@ impl Hub {
                     // The teams stay: a new game, mostly the same teams (#77).
                     let m = &file.show.match_;
                     file.show.match_ = m.next();
-                    file.show.first_match();
                 }
                 self.replace(&file.show, now, fx, out);
                 self.session = Some(file.name);
@@ -1291,7 +1299,6 @@ impl Hub {
                     *l = state::restart(l);
                 }
                 show.match_ = show.match_.next();
-                show.first_match();
                 self.replace(&show, now, fx, out);
                 Ok(Reply::Ok)
             }
@@ -1316,7 +1323,6 @@ impl Hub {
                 }
                 // The match from 0–0; the teams set by hand stay (#77).
                 show.match_ = show.match_.next();
-                show.first_match();
                 self.replace(&show, now, fx, out);
                 self.session = None;
                 self.base = self.print();
@@ -2008,7 +2014,10 @@ impl Hub {
     }
 
     /// What a kit says of its update (#490); every screen hears what is new.
-    pub fn update(&mut self, update: Value, now: u64) -> Out {
+    pub fn update(&mut self, mut update: Value, now: u64) -> Out {
+        if let (Some(p), Some(u)) = (self.web_port, update.as_object_mut()) {
+            u.insert("port".into(), p.into());
+        }
         let mut out = self.tick(now);
         if update != self.update {
             self.update = update.clone();
@@ -2018,6 +2027,12 @@ impl Hub {
         out
     }
 
+    /// Where an update may be sent, once the port is open.
+    pub fn web_port(&mut self, port: u16, now: u64) -> Out {
+        self.web_port = Some(port);
+        if self.update.is_null() { Out::default() } else { self.update(self.update.clone(), now) }
+    }
+
     /// The time of day, s, and when the game followed begins if that is today, as `19:00`.
     fn today(&self) -> (f64, Option<&str>) {
         // `2026-12-25T18:12:30.500+01:00`, the computer's own time
@@ -2025,6 +2040,19 @@ impl Hub {
         let part = |i: usize| clock.get(i..i + 2).and_then(|p| p.parse::<f64>().ok()).unwrap_or(0.0);
         let wall = part(11) * 3600.0 + part(14) * 60.0 + clock.get(17..23).and_then(|p| p.parse::<f64>().ok()).unwrap_or(0.0);
         (wall, self.game.starts().and_then(|s| s.split_once(' ')).filter(|(day, _)| clock.starts_with(day)).map(|(_, time)| time))
+    }
+
+    /// `STATUS` (#532): how many screens follow the engine, what plays, and whether every channel can be heard. Of several songs
+    /// it is the one in the lane that comes first.
+    fn status(&self) -> Value {
+        let screens = self.clients.values().filter(|c| !c.topics.is_empty()).count();
+        let song = self.core.playing().into_iter().find_map(|a| self.core.at(a)?.fg.as_ref()).map(|f| {
+            let file = self.core.file(&f.clip);
+            let title = file.and_then(|i| i.title.as_deref()).unwrap_or(f.clip.rsplit('/').next().unwrap_or(&f.clip));
+            json!({"title": title, "artist": file.and_then(|i| i.artist.as_deref())})
+        });
+        let sound = self.core.channels.iter().all(|(id, c)| self.core.output_up(*id) || c.outputs.iter().all(|o| o.state == "off"));
+        json!({"screens": screens, "playing": song, "sound": sound})
     }
 
     /// Whether the box may be taken down for an update (#490): nothing plays, no game is on, and none is about to start.
@@ -2138,7 +2166,7 @@ impl Hub {
                 vec![format!("201 {name} OK"), Value::Array(list).to_string()]
             }
             (JobOp::Network(_) | JobOp::PlayLog(..), Done::Json(v)) => vec![format!("201 {name} OK"), v.to_string()],
-            (JobOp::Code(_) | JobOp::Logout | JobOp::Network(_) | JobOp::Update, Done::Ok) => vec![format!("202 {name} OK")],
+            (JobOp::Code(_) | JobOp::Logout | JobOp::Module | JobOp::Network(_) | JobOp::Update(_), Done::Ok) => vec![format!("202 {name} OK")],
             _ => refused(500),
         };
         let waited = self.waiting.iter().position(|w| w.asked == job.client && Some(&w.req) == job.req.as_ref());
@@ -3459,6 +3487,29 @@ mod tests {
         assert_eq!(says(2_000), "nil 35910.5");
     }
 
+    /// Requirements: RP-207.
+    #[test]
+    fn a_panel_hears_who_follows_what_plays_and_whether_it_is_heard() {
+        let (mut h, desk) = hub();
+        let (panel, phone) = (h.connect(), h.connect());
+        let status = |h: &mut Hub, now| serde_json::from_str::<Value>(&h.line(panel, "STATUS", now).lines[1].1).unwrap();
+        assert_eq!(status(&mut h, 0)["screens"], 1, "whoever only asks is no screen");
+        h.line(phone, "SUBSCRIBE STATE", 0);
+        assert_eq!(status(&mut h, 0)["screens"], 2);
+        h.disconnect(phone);
+        assert_eq!(status(&mut h, 0)["screens"], 1);
+        assert_eq!(status(&mut h, 0)["playing"], Value::Null);
+        h.line(desk, "PLAY 1-60 goals/a", 10);
+        assert_eq!(status(&mut h, 20)["playing"]["title"], "a", "a file without a title is called what it is called");
+        assert_eq!(lines(&h.line(panel, "STATUS NOW", 30)), ["403 STATUS ERROR"]);
+        let heard = |h: &mut Hub, state: &str| {
+            let output = crate::core::OutputState { state: state.into(), ..crate::core::OutputState::new("default", false) };
+            h.core.channels.values_mut().for_each(|c| c.outputs = vec![output.clone()]);
+            status(h, 40)["sound"] == true
+        };
+        assert_eq!(["ok", "lost", "missing", "off"].map(|s| heard(&mut h, s)), [true, false, false, true]);
+    }
+
     /// Requirements: RP-197.
     #[test]
     fn a_box_is_not_updated_while_it_plays_or_a_game_is_on() {
@@ -3469,7 +3520,17 @@ mod tests {
         h.line(id, "SUBSCRIBE", 0);
         let news = said(h.update(json!({"state": "none", "running": "1.0"}), 0)).join(" ");
         assert!(news.contains("UPDATE") && news.contains("1.0"), "{news}");
-        assert!(said(h.line(id, "UPDATE INSTALL", 0))[0].starts_with("403 UPDATE ERROR"));
+        for not in ["UPDATE INSTALL", "UPDATE LATER"] {
+            assert!(said(h.line(id, not, 0))[0].starts_with("403 UPDATE ERROR"), "{not}");
+        }
+        // only one that is ready is installed, and only one that waits is put off
+        for (state, yes, no) in [("ready", "INSTALL", "LATER"), ("waiting", "LATER", "INSTALL")] {
+            h.update(json!({"state": state, "version": "1.1", "running": "1.0"}), 0);
+            let out = h.line(id, &format!("UPDATE {yes}"), 0);
+            assert!(out.lines.is_empty() && matches!(out.jobs[..], [Job { op: JobOp::Update(_), .. }]), "{state}");
+            assert!(said(h.line(id, &format!("UPDATE {no}"), 0))[0].starts_with("403 UPDATE ERROR"), "{state}");
+        }
+        assert!(said(h.web_port(80, 0)).join(" ").contains(r#""port":80"#));
         let quiet = |h: &mut Hub, now| {
             let l = h.line(id, "UPDATE", now).lines;
             serde_json::from_str::<Value>(&l.last().unwrap().1).unwrap()["quiet"] == true

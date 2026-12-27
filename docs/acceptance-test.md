@@ -823,7 +823,7 @@ Needs: the standard game.
 
 ### A39. A hand-over on the beat
 
-Covers: DC-97, DC-98, RP-134, RP-135, RP-138
+Covers: DC-97, DC-98, DC-178, RP-134, RP-135, RP-138, RP-206
 Needs: A38. Nobody has heard this yet, so listen well: with good headphones or loudspeakers.
 
 1. In **Media**, sort by tempo (A17). Choose a goal song and a break song with a steady beat, whose tempos are at most 5 BPM
@@ -841,6 +841,14 @@ Needs: A38. Nobody has heard this yet, so listen well: with good headphones or l
 7. Put a break song next that is much faster or slower, and press **Home goal**. → The sign on **Break music** is that of a
    crossfade. Press it. → An ordinary crossfade.
 8. Choose **Nothing** under **Goes over to**, and save.
+9. Put four songs on **Break music**: two that fit each other, then one that is much faster or slower, then any. Right-click the lane, press **Edit
+   lane…**, choose **4 s** and then **On the beat** under **Fade to its next song**, and save. Turn on **Plays on by itself** under its name. →
+   Between the two that fit is the sign of a beat. At the one that does not fit is that of a crossfade; hold the mouse over it. → It says
+   why.
+10. In the **Timeline**, drag the end of each song so that it plays for about 40 seconds. Press **Break music** and wait. → The next comes in on
+    the beat, starts on a bar, and goes back to its own tempo without a jump. Wait for the next join. → An ordinary crossfade of 4 seconds.
+11. Turn on **Shuffle** and let three songs go by. → Each comes in on the beat where the sign at the next song says so.
+12. Choose **2 s** in the dialog, save, and turn **Shuffle** off. → The signs are gone.
 
 ### A40. One press starts several shortcuts
 
@@ -1135,7 +1143,7 @@ Needs: the standard game, and songs in **Media**.
 
 ### A55. A wrestling show
 
-Covers: DC-157, DC-166, DC-167, RP-187, RP-212
+Covers: DC-157, DC-166, DC-167, RP-187
 Needs: a song each for three wrestlers, one short sound such as breaking glass, a bell, cheers, and intermission music, in the music folder.
 Best done with someone who runs shows: write down what they look for and do not find.
 
@@ -1229,7 +1237,7 @@ Needs: the standard game, songs on **Home goal** and **Break music**, and a soun
 
 ### A60. The card of a wrestling show
 
-Covers: DC-168, DC-169, RP-212
+Covers: DC-168, DC-169
 Needs: **Professional wrestling** started from, and the songs of A55. On a touch screen too, if there is one.
 
 1. In **Set list**, press **Card** at the bottom. → Three matches with two wrestlers each, and everyone in a list at the right.
@@ -1243,7 +1251,7 @@ Needs: **Professional wrestling** started from, and the songs of A55. On a touch
 6. Drag a match by its number to another place. Drag a wrestler from one match to another, and out to the list. → Each lands where it was
    let go.
 7. Do the same with the menu at **···**. Remove a match. → It asks once more first.
-8. Save the session, close OV DJ Desktop, open it, and load the session. → The card is as you made it, at the match it was at.
+8. Close OV DJ Desktop and open it. → The card is as you made it, at the match it was at.
 9. Is it clear what is dragged where, without having read this?
 
 ## Part B. The desk with the Stream Deck
@@ -1980,8 +1988,7 @@ Needs: G1. Only the Pi, its sound card and a phone.
 3. Press **Home goal**. → A sample song in the loudspeaker. **Stop music** fades it.
 4. Run `sudo ovdj-kit sound` on the Pi. → The outputs. Choose another with `sudo ovdj-kit sound NAME`, for example HDMI. Then go back.
 5. Copy a song of your own to `/home/ovdj/Music`. → It is in **Media** after a few seconds.
-6. Connect OV DJ Desktop on a laptop on the same Wi-Fi to `ovdj.local`. → No PIN. **Setup › Spotify** says that Spotify does not play here, and
-   why.
+6. Connect OV DJ Desktop on a laptop on the same Wi-Fi to `ovdj.local`. → No PIN. **Setup › Spotify** asks to fetch Widevine first (G11).
 
 ### G3. Another Wi-Fi name and password **[HW]**
 
@@ -2081,6 +2088,56 @@ Needs: G9, and a signed update newer than what the kit runs. There is none until
 8. With a newer update still: play a song, put the stick in, and after 5 minutes take the stick out and pull the power. Start the kit, and play nothing. →
    Within some minutes it starts again by itself, with the new version.
 9. Put a nightly update (`ovdj-kit-…-aarch64.ovdj-update` from a run of **Nightly RPMs** on GitHub) on the stick. → Nothing happens, for 5 minutes.
+
+### G11. Spotify on the Pi **[HW] [2 PC]**
+
+Covers: SP-11, SP-16, SP-18
+Needs: a Pi on the internet, with OV DJ Engine and Chromium (`sudo dnf install chromium pulseaudio-utils`), Spotify Premium, and your Spotify app's
+Client ID given once: `ovdj-engine --spotify-client-id ID` as the user that runs it. For private listening, not at a game.
+
+1. Take the Pi off the internet. In OV DJ Desktop open **Setup › Spotify** and press **I understand, fetch it from Google**. → It says that Widevine could not be
+   fetched. Local songs play as before.
+2. Put it back on the internet and press again. → "Fetching …", and after some seconds "Not logged in".
+3. Log in. → "Logged in as" and your name, within a minute.
+4. Put a Spotify song on a shortcut and play it. → It is heard through the same loudspeaker as the other songs. Write down how long it took to start.
+5. Fade it with **Stop music**, play it again, and hold **Announce** over it. → Both work as with a song of your own.
+6. Play a local song while Spotify is ready, for 10 minutes, with a phone and the desk connected. → No gap in the sound. Write down what `top` says of
+   chromium and ovdj-engine, and what `free -m` says is available.
+7. Restart the Pi. → Spotify is ready again by itself, without fetching.
+
+### G12. The box: display, lamp, sound card and Wi-Fi **[HW]**
+
+Covers: RP-207, RP-208, RP-209
+Needs: the box of #532, with a card as in G9 and an `admin` password in **ovdj-kit.txt**. None of this has been tried on a real Pi.
+
+1. Plug the power in. → The green lamp blinks, and the display says **Startar …** Within some minutes the lamp is steady, and the display says
+   **ovdj.local**, an address and **0 skärmar**. Write down how long each took.
+2. Run `ssh admin@ovdj.local`, and there `sudo /usr/libexec/ovdj/ovdj-panel check`. → **ok** on every line. If not, it says what to look at. If the display and
+   the lamp are both missing, run `ls /proc/device-tree/leds` and send what it says: Fedora may have started with another device tree than the Pi's.
+3. Open <http://ovdj.local> on a phone. → The display says **1 skärm**.
+4. Press **Home goal**. → Loud and clear from LINE OUT. The display takes turns: the screens, and the song.
+5. Pull the USB sound card out. → The display says **Inget ljud: USB-ljudkortet saknas**, and the lamp gives two short flashes at a time. Put it back, and play
+   again. → The sound is back in LINE OUT, and the lamp is steady.
+6. Run `nmcli device` on the box. → One Wi-Fi is connected, and the other one is **unmanaged**. Walk away with the phone, and write down how far it holds.
+7. Run `sudo poweroff`. → The display says **Nu kan du stänga av**, and the lamp is off. Switch off.
+8. Switch on, play a song, and switch off in the middle of it. Switch on again. → It starts as usual, with the shortcuts, the score and the list of what was played.
+9. Put an update on a stick, as in G10. → While it is laid down the lamp blinks, and the display says **Uppdaterar. Stäng inte av strömmen**.
+
+### G13. Update the kit from OV DJ Desktop **[HW] [2 PC]**
+
+Covers: DC-175, DC-176, RP-205, RW-44
+Needs: G9, a laptop with OV DJ Desktop, and a published release newer than what the kit runs. There is none before 1.0.1.
+
+1. On the laptop, on a network with internet: connect to the kit once (Setup › Network on the kit joins that network). Open **Setup** › **Server**. →
+   A panel **OV DJ Engine** says which version the kit has, and that a newer one is ready. A notice at the bottom right says it too, on every page but In-game and Mixer.
+2. Play a long song, and press **Install**. → The panel says how far it is. The song has no gaps while it is fetched and sent.
+3. Press **Stop sending** half way, and **Install** again. → It is sent from the start, without being fetched again.
+4. When the panel says that it waits: let the song play for 5 minutes. → The kit does not start again.
+5. Press **Not now**, and then **Install**. → It waits again, at once.
+6. Stop the song. → Within some minutes the kit starts again, the laptop finds it by itself, and the panel says that it is updated.
+7. With a newer release still: turn off the kit. In the same panel on the laptop, press **Fetch**. Move the laptop to the kit's own Wi-Fi, without internet, and turn on the kit. →
+   **Install** works.
+8. On a phone on the kit's Wi-Fi: **Setup** › **OV DJ Engine**. → It says the same as the laptop.
 
 ---
 
@@ -2368,6 +2425,9 @@ Write **OK**, **Fail** or **Skipped**, and a few words.
 | G8 | Does the Pi keep up? | Pi [HW] | |
 | G9 | The kit from its card image | Pi, laptop, phone [HW] [2 PC] | |
 | G10 | Update the kit from a USB stick | Pi, laptop [HW] [2 PC] | |
+| G11 | Spotify on the Pi | Pi, laptop, Spotify Premium [HW] [2 PC] | |
+| G12 | The box: display, lamp, sound card and Wi-Fi | The box [HW] | |
+| G13 | Update the kit from OV DJ Desktop | Pi, laptop, phone [HW] [2 PC] | |
 | H1 | Install | Engine computer, Windows PC [HW] [2 PC] | |
 | H2 | Use it with Engine | Engine computer, Windows PC [HW] [2 PC] | |
 | H3 | The Stream Deck on Windows | Engine computer, Windows PC, deck [HW] [2 PC] | |

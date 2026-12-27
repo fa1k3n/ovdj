@@ -36,7 +36,7 @@ Item {
                         }
                         Text { anchors.right: parent.right; anchors.rightMargin: 16; anchors.verticalCenter: parent.verticalCenter; text: (m.modelData.now ? qsTr("Now") : m.modelData.done ? qsTr("Done") : "").toUpperCase()
                                color: m.modelData.now ? OvcpLook.home : OvcpLook.mute; font.family: OvcpLook.font; font.pixelSize: 12; font.weight: Font.Bold; font.letterSpacing: 1 }
-                        Hit { id: over; space: false; onClicked: { OvcpGame.goMatch(m.modelData.n); v.closed() } }
+                        Hit { id: over; space: false; onClicked: { const n = m.modelData.n; v.closed(); OvcpGame.goMatch(n) } }
                     }
                 }
                 Text { visible: !(OvcpGame.card.matches || []).length; width: parent.width - 20; x: 10; wrapMode: Text.WordWrap; text: qsTr("The card is made in Set list, under Card."); color: OvcpLook.mute; font.family: OvcpLook.font; font.pixelSize: 15 }

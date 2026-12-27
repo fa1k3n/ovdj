@@ -8,6 +8,7 @@
 #include <QJsonArray>
 #include <QJsonDocument>
 #include <QFile>
+#include <QRegularExpression>
 #include <QSettings>
 #include <QSignalSpy>
 #include <QTcpServer>
@@ -48,7 +49,7 @@ public:
     QStringList lines;   // every line received
     QStringList hold;    // commands whose reply is held back
     QJsonObject channels = QJsonDocument::fromJson(Channels).object();
-    QJsonObject card; // of a show
+    QString sport;
     FakeServer() {
         connect(&server, &QTcpServer::newConnection, this, [this] {
             while (QTcpSocket *s = server.nextPendingConnection()) {
@@ -88,8 +89,8 @@ public:
         m["events"] = ev;
         QJsonObject all{{"seq", 0}, {"rev", 1}, {"channels", channels}, {"match", m}, {"points", QJsonObject()},
                         {"session", QJsonObject{{"name", "Saturday"}, {"modified", false}}}};
-        if (!card.isEmpty())
-            all["card"] = card;
+        if (!sport.isEmpty())
+            all["sport"] = sport;
         return QString::fromUtf8(QJsonDocument(all).toJson(QJsonDocument::Compact));
     }
     void answer(QTcpSocket *s, const QString &line) {
@@ -323,6 +324,17 @@ private slots:
         game->duckHeld(false);
         QVERIFY(gotCommand("MIXER 2 DUCK 1.0 800"));
         game->setTalker(nullptr);
+    }
+
+    // Requirements: DC-164. A song that has just begun is stopped too, also before the lanes are read again.
+    void stopNowKnowsOfASongThatHasJustBegun() {
+        const auto c = connect(client, &OvcpClient::event, this, [this](const QString &name) {
+            if (name == "PLAY")
+                game->stopNow();
+        });
+        fake->push("PLAY", R"({"seq":1,"layer":"1-20","clip":"pause/organ-loop"})");
+        QVERIFY(gotCommand("STOP 1-20 MIX 0"));
+        disconnect(c);
     }
 
     void stopAndAnnounceOnEveryChannel() {
@@ -621,14 +633,23 @@ private slots:
         QVERIFY(game->edit().isEmpty());
     }
 
-    /// The server has a show with a card.
+    /// The engine has a show, and this app its card.
     void show(const QJsonObject &card) {
         fake->channels = QJsonDocument::fromJson(ShowChannels).object();
-        fake->card = card;
+        fake->sport = "wrestling";
+        game->setCard(card);
         client->askState();
         QTRY_VERIFY(!game->card().isEmpty() && game->lane("1-81").value("name") == "Ada Storm");
     }
-    void push(const QJsonObject &card) { fake->push("CARD", QString::fromUtf8(QJsonDocument(QJsonObject{{"card", card}}).toJson(QJsonDocument::Compact))); }
+    /// The song of a lane, as the engine has it and tells of it; null: it has ended.
+    void plays(const QString &addr, bool on, const char *reason = "STOPPED") {
+        const QString layer = addr.section('-', 1);
+        QJsonObject ch = fake->channels["1"].toObject(), layers = ch["layers"].toObject(), l = layers[layer].toObject();
+        l["foreground"] = on ? QJsonValue(QJsonObject{{"clip", "themes/x"}, {"position", 0}, {"length", 60000}, {"paused", false}}) : QJsonValue::Null;
+        layers[layer] = l, ch["layers"] = layers, fake->channels["1"] = ch;
+        fake->push(on ? "PLAY" : "END", QString(R"({"layer":"%1","clip":"themes/x","position":0,"length":60000,"reason":"%2"})").arg(addr, reason));
+    }
+    QStringList came() const { return game->cardIs()["came"].toVariant().toStringList(); }
     static QJsonObject theCard() { return QJsonDocument::fromJson(ShowCardIs).object(); }
     QVariantMap pad(const QString &sid) const {
         for (int i = 0; i < game->pads()->count(); ++i)
@@ -655,24 +676,75 @@ private slots:
         // F1 and F2 are the two, whatever the match
         game->tapSlot(1);
         QVERIFY(gotCommand("PLAY 1-82"));
+        // who interrupts is not of this match, and one who is only listened to has not come in
+        fake->push("PLAY", R"({"layer":"1-82","clip":"themes/bo","position":0,"length":60000,"preview":true})");
+        plays("1-85", true);
+        plays("1-81", true);
+        QTRY_COMPARE(came(), QStringList({"1-81"}));
+        QTRY_COMPARE(pad("entrance1").value("st").toString(), "playing");
+        // the next match: the engine is told nothing, and nobody of it has come in
+        const auto told = fake->commands().filter(QRegularExpression("^(CARD|STOP|PLAY|LANE)")).size();
         game->press("nextmatch");
-        QVERIFY(gotCommand("CARD GO 2"));
-        QJsonObject c = theCard();
-        c["now"] = 2, c["came"] = QJsonArray{"1-83"};
-        push(c);
-        QTRY_COMPARE(pad("entrance1").value("name").toString(), "Cleo Dunder");
-        QCOMPARE(pad("entrance1").value("label").toString(), "HAS COME IN");
+        QCOMPARE(pad("entrance1").value("name").toString(), "Cleo Dunder");
+        QVERIFY(came().isEmpty());
+        plays("1-83", true);
+        QTRY_COMPARE(came(), QStringList({"1-83"}));
+        plays("1-83", false);
+        QTRY_COMPARE(pad("entrance1").value("label").toString(), "HAS COME IN");
         QVERIFY(pad("entrance1").value("been").toBool() && !pad("entrance2").value("been").toBool());
         // the last one: nothing more to go to
         QVERIFY(game->card().value("next").toMap().isEmpty());
-        const auto went = [&] { return fake->commands().filter("CARD GO").size(); }; // the state may be read meanwhile
-        const auto before = went();
         game->press("nextmatch");
-        QTest::qWait(100);
-        QCOMPARE(went(), before);
+        QCOMPARE(game->cardIs()["now"].toInt(), 2);
+        QCOMPARE(fake->commands().filter(QRegularExpression("^(CARD|STOP|PLAY|LANE)")).size(), told);
         QSignalSpy asked(game, &OvcpGame::someoneAsked);
         game->press("someone");
         QCOMPARE(asked.count(), 1);
+        // this computer remembers it, and a new game begins it again
+        {
+            OvcpGame again(client);
+            QCOMPARE(again.cardIs(), game->cardIs());
+        }
+        game->cardAgain();
+        QCOMPARE(game->cardIs()["now"].toInt(), 1);
+        QVERIFY(came().isEmpty());
+    }
+
+    /// DC-167: a lane that goes on to its next song by itself is no entrance; a press after it was stopped is.
+    void aLaneThatGoesOnIsNoEntrance() {
+        QJsonObject c = theCard();
+        c["matches"] = QJsonArray{QJsonObject{{"name", ""}, {"people", QJsonArray{"1-81"}}}, QJsonObject{{"name", ""}, {"people", QJsonArray{"1-81", "1-82"}}}};
+        show(c);
+        plays("1-81", true);
+        QTRY_VERIFY(game->lane("1-81").value("foreground").isObject());
+        game->goMatch(2);
+        plays("1-81", false, "FINISHED");
+        plays("1-81", true);
+        QTest::qWait(150);
+        QVERIFY(came().isEmpty());
+        plays("1-81", false);
+        plays("1-81", true);
+        QTRY_COMPARE(came(), QStringList({"1-81"}));
+    }
+
+    /// DC-166: the card follows the lanes, and another desk's game type hides it.
+    void theCardIsOfAShowOnly() {
+        show(theCard());
+        fake->push("LANE", R"({"layer":"1-82","removed":true})");
+        QTRY_COMPARE(game->cardIs()["people"].toArray(), (QJsonArray{"1-81", "1-83", "1-84", "1-85"}));
+        game->cardMoved("1-83", "1-88");
+        QCOMPARE(game->cardIs()["matches"].toArray()[1].toObject()["people"].toArray(), (QJsonArray{"1-88", "1-84"}));
+        fake->sport.clear();
+        client->askState();
+        QTRY_VERIFY(game->card().isEmpty());
+        QVERIFY(!game->onCard("1-81"));
+        QVERIFY(!pad("1-81").isEmpty()); // a shortcut of its own, as every lane has
+        QVERIFY(pad("nextmatch").isEmpty());
+        // what does not hold together is mended
+        game->setCard({{"people", QJsonArray{"1-81", "1-81", 3}}, {"matches", QJsonArray{QJsonObject{{"people", QJsonArray{"1-81", "1-99"}}}}}, {"now", 7}, {"came", QJsonArray{"1-99"}}});
+        QCOMPARE(game->cardIs(), (QJsonObject{{"people", QJsonArray{"1-81"}}, {"matches", QJsonArray{QJsonObject{{"name", ""}, {"people", QJsonArray{"1-81"}}}}}, {"now", 1}, {"came", QJsonArray()}}));
+        game->setCard({});
+        QVERIFY(game->cardIs().isEmpty());
     }
 
     /// DC-167: five in a match: the fifth takes the place of one who has come in and is not heard, and nobody else moves.
@@ -689,25 +761,17 @@ private slots:
         const QStringList first = who();
         QCOMPARE(QSet<QString>(first.begin(), first.end()), (QSet<QString>{"1-81", "1-82", "1-83", "1-84"}));
         // one comes in, and is heard: the place is kept
-        const QString one = first[2], layer = one.section('-', 1);
-const auto heard = [&](const QJsonValue &song) { // the server's lanes, and that they are to be read
-            QJsonObject ch = fake->channels["1"].toObject(), layers = ch["layers"].toObject(), l = layers[layer].toObject();
-            l["foreground"] = song;
-            layers[layer] = l, ch["layers"] = layers, fake->channels["1"] = ch;
-            fake->push(song.isNull() ? "END" : "PLAY", QString(R"({"layer":"%1","clip":"themes/x","position":0,"length":60000})").arg(one));
-        };
-        heard(QJsonObject{{"clip", "themes/x"}, {"position", 0}, {"length", 60000}, {"paused", false}});
-        c["came"] = QJsonArray{one};
-        push(c);
+        const QString one = first[2];
+        plays(one, true);
         QTRY_COMPARE(pad("entrance2").value("st").toString(), "playing");
         QCOMPARE(who(), first);
-        heard(QJsonValue::Null);
+        plays(one, false);
         QStringList then = first;
         then[2] = "1-85";
         QTRY_COMPARE(who(), then);
     }
 
-    /// DC-168: the card is changed with one command, and is shown at once.
+    /// DC-168: the card is changed here, and only the lanes are the engine's.
     void theCardIsMade() {
         show(theCard());
         OvcpViews views(client, game);
@@ -719,14 +783,13 @@ const auto heard = [&](const QJsonValue &song) { // the server's lanes, and that
         card.removeMatch(3);
         card.put("1-85", 3); // past the last: a new match
         QCOMPARE(is(3), QJsonArray{"1-85"});
-        QVERIFY(card.sent.last().startsWith("CARD SET {"));
         card.trade("1-85", 3, 1);
         QCOMPARE(is(1), (QJsonArray{"1-81", "1-82", "1-85"}));
         QVERIFY(is(3).isEmpty());
-        const auto n = card.sent.size();
+        const QJsonObject same = game->cardIs();
         card.put("1-85", 1); // in it already
         card.put("9-90", 1); // nobody on the card
-        QCOMPARE(card.sent.size(), n);
+        QCOMPARE(game->cardIs(), same);
         // the one that is now stays now, wherever it goes
         card.moveMatch(1, 3);
         QCOMPARE(game->cardIs()["now"].toInt(), 3);
@@ -738,7 +801,8 @@ const auto heard = [&](const QJsonValue &song) { // the server's lanes, and that
         QCOMPARE(game->cardIs()["now"].toInt(), 1);
         card.removeMatch(1);
         QCOMPARE(game->cardIs()["now"].toInt(), 0);
-        // a wrestler: the lane first, and then on the card
+        QVERIFY(card.sent.isEmpty()); // the engine knows no card
+        // a wrestler is a lane
         card.save({}, {{"name", "Fia \"Fury\" Gran"}, {"color", OvcpCard::blue()}, {"sting", "sfx/bang"}, {"theme", "themes/fia"}});
         QTRY_VERIFY2(card.sent.contains("LOADBG 1-95 sfx/bang PLAN 1"), qPrintable(card.sent.join(" | ")));
         QVERIFY(card.sent.contains("LANE ADD 1-95 \"Fia \\\"Fury\\\" Gran\" LOOP ON COLOR #6fb3f0 ICON star"));

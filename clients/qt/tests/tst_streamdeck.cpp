@@ -48,19 +48,19 @@ public:
     QStringList lines;
     QJsonObject channels = QJsonDocument::fromJson(Channels).object();
     QJsonObject headphones;
-    QJsonObject withCard(QJsonObject o) const {
-        if (!card.isEmpty())
-            o["points"] = QJsonObject(), o["card"] = card;
+    QJsonObject withSport(QJsonObject o) const {
+        if (!sport.isEmpty())
+            o["points"] = QJsonObject(), o["sport"] = sport;
         return o;
     }
     QJsonObject whole() const {
-        QJsonObject o = withCard({{"channels", channels}});
+        QJsonObject o = withSport({{"channels", channels}});
         if (!headphones.isEmpty())
             o["pfl"] = headphones;
         return o;
     }
     QJsonArray beats;
-    QJsonObject card; // of a show
+    QString sport;
     /// Takes MIXER and does not answer.
     bool mute = false;
     /// Says no to a command that begins so.
@@ -107,7 +107,7 @@ public:
             out = res + "201 HELLO OK\r\n{\"server\":\"OV DJ 0.1\",\"protocol\":\"0.1\",\"access\":\"full\"}\r\n";
         else if (name == "SUBSCRIBE")
             out = res + "201 SUBSCRIBE OK\r\n" +
-                  QJsonDocument(withCard(QJsonObject{{"seq", 0}, {"rev", 1}, {"channels", channels}, {"match", QJsonDocument::fromJson(Match).object()},
+                  QJsonDocument(withSport(QJsonObject{{"seq", 0}, {"rev", 1}, {"channels", channels}, {"match", QJsonDocument::fromJson(Match).object()},
                                             {"session", QJsonObject{{"name", "Saturday"}, {"modified", false}}}}))
                       .toJson(QJsonDocument::Compact) + "\r\n";
         else if (name == "INFO")
@@ -184,7 +184,9 @@ private slots:
     /// SD-37: a show's keys, and Someone else, which shows everyone on the card until one is pressed.
     void theCardOfAShow() {
         fake->channels = QJsonDocument::fromJson(ShowChannels).object();
-        fake->card = QJsonDocument::fromJson(ShowCardIs).object();
+        fake->sport = "wrestling";
+        const QJsonObject card = QJsonDocument::fromJson(ShowCardIs).object();
+        game->setCard(card);
         client->askState();
         QTRY_VERIFY(!game->card().isEmpty());
         deck->setEnabled(true);
@@ -201,15 +203,15 @@ private slots:
         QCOMPARE(face(next).sub, "2 of 2");
         const auto tap = [&](int k) { dev->press(k, true); dev->press(k, false); };
         tap(next);
-        QVERIFY(gotCommand("CARD GO 2"));
+        QTRY_COMPARE(face(0).label, "Cleo Dunder");
         // nobody in the match: the keys after them stay where they are
-        QJsonObject c = fake->card;
+        QJsonObject c = card;
         c["matches"] = QJsonArray{QJsonObject{{"name", ""}, {"people", QJsonArray()}}};
-        fake->push("CARD", QString::fromUtf8(QJsonDocument(QJsonObject{{"card", c}}).toJson(QJsonDocument::Compact)));
+        game->setCard(c);
         QTRY_VERIFY(face(0).blank());
         QCOMPARE(key("Bell"), bell);
         QVERIFY(face(next).gray);
-        fake->push("CARD", QString::fromUtf8(QJsonDocument(QJsonObject{{"card", fake->card}}).toJson(QJsonDocument::Compact)));
+        game->setCard(card);
         QTRY_COMPARE(face(0).label, "Ada Storm");
         tap(other);
         QTRY_COMPARE(face(0).label, "Back");
@@ -222,6 +224,8 @@ private slots:
         QTRY_COMPARE(face(0).label, "Back");
         tap(0);
         QTRY_COMPARE(face(0).label, "Ada Storm");
+        QVERIFY(fake->lines.filter("CARD").isEmpty());
+        game->setCard({});
     }
 
     /// DC-145: what is shown of the beats.

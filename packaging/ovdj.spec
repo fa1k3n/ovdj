@@ -68,12 +68,14 @@ Recommends:     pipewire-pulseaudio
 Recommends:     wireplumber
 # the start script asks it for the user's music folder, which has another name in another language
 Recommends:     xdg-user-dirs
-%if %{with desk}
-# Spotify plays through its web player in Firefox, tapped into the mix with pactl and parec. Recommends, not Requires:
-# without them only local files play. Not on ARM: Firefox has no Widevine there.
+# Spotify plays through its web player in Firefox or Chromium, tapped into the mix with pactl and parec. Recommends, not Requires:
+# without them only local files play. On ARM Firefox has no Widevine; Chromium takes the one that OV DJ Engine fetches (#511).
+%ifarch aarch64
+Recommends:     chromium
+%else
 Recommends:     firefox
-Recommends:     pulseaudio-utils
 %endif
+Recommends:     pulseaudio-utils
 
 %description -n ovdj-engine
 OV DJ Engine runs at the venue: it plays the music into the venue's
@@ -116,6 +118,9 @@ Requires:       pipewire-pulseaudio
 Requires:       wireplumber
 # ovdj-kit load
 Requires:       python3
+# the display on the box: its letters, and the addresses it shows
+Requires:       kbd
+Requires:       iproute
 
 %description -n ovdj-kit
 A portable OV DJ to lend to others: a Raspberry Pi that starts OV DJ by itself,
@@ -184,7 +189,13 @@ cp -r kit/. %{buildroot}%{_datadir}/ovdj/kit/
 install -m755 packaging/kit/load.py %{buildroot}%{_datadir}/ovdj/kit/load.py
 install -Dm755 packaging/kit/ovdj-kit %{buildroot}%{_bindir}/ovdj-kit
 install -Dm644 packaging/kit/ovdj.xml %{buildroot}%{_prefix}/lib/firewalld/zones/ovdj.xml
-install -Dm644 -t %{buildroot}%{_unitdir} packaging/kit/ovdj-kit.socket packaging/kit/ovdj-kit@.service
+install -Dm644 -t %{buildroot}%{_unitdir} packaging/kit/ovdj-kit.socket packaging/kit/ovdj-kit@.service packaging/kit/hardware/ovdj-panel.service
+install -Dm755 -t %{buildroot}%{_libexecdir}/ovdj packaging/kit/hardware/ovdj-panel packaging/kit/hardware/ovdj-kit-wifi
+install -Dm755 packaging/kit/hardware/ovdj-panel.shutdown %{buildroot}%{_prefix}/lib/systemd/system-shutdown/ovdj-panel
+install -Dm644 packaging/kit/hardware/70-ovdj-kit.rules %{buildroot}%{_udevrulesdir}/70-ovdj-kit.rules
+install -Dm644 packaging/kit/hardware/ovdj-kit.sysusers %{buildroot}%{_sysusersdir}/ovdj-kit.conf
+install -Dm644 packaging/kit/hardware/ovdj-kit.modules %{buildroot}%{_prefix}/lib/modules-load.d/ovdj-kit.conf
+install -Dm644 packaging/kit/hardware/wireplumber.conf %{buildroot}%{_datadir}/ovdj/kit/wireplumber.conf
 %endif
 
 %if %{with desk}
@@ -203,6 +214,13 @@ install -Dm644 -t %{buildroot}%{_unitdir} packaging/kit/ovdj-kit.socket packagin
 %{_bindir}/ovdj-kit
 %{_unitdir}/ovdj-kit.socket
 %{_unitdir}/ovdj-kit@.service
+%{_unitdir}/ovdj-panel.service
+%{_libexecdir}/ovdj/ovdj-panel
+%{_libexecdir}/ovdj/ovdj-kit-wifi
+%{_prefix}/lib/systemd/system-shutdown/ovdj-panel
+%{_udevrulesdir}/70-ovdj-kit.rules
+%{_sysusersdir}/ovdj-kit.conf
+%{_prefix}/lib/modules-load.d/ovdj-kit.conf
 %{_datadir}/ovdj/kit/
 %{_prefix}/lib/firewalld/zones/ovdj.xml
 
@@ -211,6 +229,8 @@ install -Dm644 -t %{buildroot}%{_unitdir} packaging/kit/ovdj-kit.socket packagin
 %files -n ovdj-engine
 %if %{without desk}
 %exclude %{_datadir}/ovdj/kit
+%exclude %{_libexecdir}/ovdj/ovdj-panel
+%exclude %{_libexecdir}/ovdj/ovdj-kit-wifi
 %endif
 %license LICENSE OFL-Barlow.txt LICENSE-signalsmith-stretch.txt LICENSE-signalsmith-linear.txt LICENSE-lua.txt
 %doc README.md README-ovcp.md

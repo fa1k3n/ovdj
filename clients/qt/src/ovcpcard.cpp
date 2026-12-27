@@ -6,8 +6,6 @@
 #include "ovcprules.h"
 #include "ovcpviews.h"
 
-#include <QJsonDocument>
-
 using namespace OvcpRules;
 
 OvcpCard::OvcpCard(OvcpClient *client, OvcpGame *game, OvcpViews *views, QObject *parent) : QObject(parent), m_client(client), m_game(game), m_views(views) {}
@@ -18,11 +16,6 @@ void OvcpCard::send(const QString &cmd, std::function<void(bool)> done) {
         if (!m.ok()) {
             const QString why = refusalReason(m.head);
             emit toast(tr("The card: %1").arg(why.isEmpty() ? tr("Engine refused it") : why));
-            // as the server has it
-            m_client->request("CARD", [this](const OvcpMessage &m) {
-                if (m.ok())
-                    m_game->setCard(m.json().value("card").toObject());
-            });
         }
         if (done)
             done(m.ok());
@@ -34,15 +27,11 @@ void OvcpCard::send(const QString &cmd, std::function<void(bool)> done) {
 QJsonArray OvcpCard::matches() const { return m_game->cardIs().value("matches").toArray(); }
 
 void OvcpCard::set(const QJsonArray &matches, int now) {
-    if (!m_client->connected())
-        return emit toast(tr("The card: %1").arg(tr("not connected to Engine")));
     QJsonObject card = m_game->cardIs();
     const int was = card.value("now").toInt();
     card["matches"] = matches;
     card["now"] = matches.isEmpty() ? 0 : std::clamp(now ? now : was, 1, int(matches.size()));
-    const QString cmd = "CARD SET " + QString::fromUtf8(QJsonDocument(card).toJson(QJsonDocument::Compact));
     m_game->setCard(card);
-    send(cmd);
 }
 
 void OvcpCard::addMatch() { set(matches() + QJsonValue(QJsonObject{{"name", ""}, {"people", QJsonArray()}})); }
@@ -147,8 +136,7 @@ void OvcpCard::save(const QString &addr, const QVariantMap &is) {
         if (as.isEmpty() || !m_client->connected())
             return emit toast(tr("The card: %1").arg(tr("not connected to Engine")));
         // on the card before the lane is there: it never gets a shortcut of its own
-        const QJsonObject was = m_game->cardIs();
-        QJsonObject card = was;
+        QJsonObject card = m_game->cardIs();
         card["people"] = card.value("people").toArray() + QJsonValue(as);
         QJsonArray all = card.value("matches").toArray();
         for (const QVariant &n : is.value("matches").toList())
@@ -160,13 +148,9 @@ void OvcpCard::save(const QString &addr, const QVariantMap &is) {
         card["matches"] = all;
         m_game->setCard(card);
         // as those that the game type has: a press cuts in, and it can be pressed again and again
-        send(QString("LANE ADD %1 %2 LOOP ON COLOR %3 ICON star").arg(as, OvcpLine::quote(name), color.isEmpty() ? red() : color), [this, was, card, as, sting, theme](bool ok) {
+        send(QString("LANE ADD %1 %2 LOOP ON COLOR %3 ICON star").arg(as, OvcpLine::quote(name), color.isEmpty() ? red() : color), [this, as, sting, theme](bool ok) {
             if (!ok)
-                return m_game->setCard(was);
-            // with what was changed on it meanwhile
-            const QJsonObject is = m_game->onCard(as) ? m_game->cardIs() : card;
-            m_game->setCard(is);
-            send("CARD SET " + QString::fromUtf8(QJsonDocument(is).toJson(QJsonDocument::Compact)));
+                return m_game->cardMoved(as, {});
             QJsonObject before;
             for (const QString &clip : {sting, theme})
                 if (!clip.isEmpty()) {

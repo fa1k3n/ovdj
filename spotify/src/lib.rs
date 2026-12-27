@@ -30,6 +30,8 @@ mod service;
 pub mod tap;
 #[cfg(feature = "browser")]
 pub mod webapi;
+#[cfg(feature = "browser")]
+pub mod widevine;
 
 #[cfg(feature = "service")]
 pub use service::*;
@@ -244,7 +246,7 @@ pub fn sim_never(uri: &str) -> bool {
 /// What every controller shows about Spotify (SP-05).
 #[derive(Serialize, Clone, Debug, PartialEq)]
 pub struct Status {
-    /// off: built without Spotify, or not for this computer (SP-16) · out: not logged in · login: waiting for the sign in · connecting · ready · error
+    /// off: built without Spotify, or not for this computer (SP-16) · module: Widevine has to be fetched first (SP-18), and `text` says why or what went wrong · fetching: it is being fetched · out: not logged in · login: waiting for the sign in · connecting · ready · error
     pub state: &'static str,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub user: Option<String>,

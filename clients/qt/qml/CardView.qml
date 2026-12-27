@@ -123,7 +123,8 @@ Item {
                             visible: v.naming === m.index + 1
                             x: 78; z: 3; width: 210; height: 36; anchors.verticalCenter: parent.verticalCenter; maximumLength: 60; placeholderText: qsTr("Match %1").arg(m.index + 1)
                             onVisibleChanged: if (visible) { text = m.is.own; forceActiveFocus(); selectAll() }
-                            function done() { if (v.naming === m.index + 1) { v.naming = 0; ShowCard.nameMatch(m.index + 1, text) } }
+                            // called later too, when the row or the page may be gone (#551)
+                            function done() { if (typeof v !== "undefined" && v && v.naming === m.index + 1) { v.naming = 0; ShowCard.nameMatch(m.index + 1, text) } }
                             onAccepted: done()
                             onActiveFocusChanged: if (!activeFocus && visible) Qt.callLater(done) // a click elsewhere keeps what is written
                             Keys.onEscapePressed: v.naming = 0

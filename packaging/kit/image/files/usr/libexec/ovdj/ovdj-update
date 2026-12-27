@@ -3,6 +3,7 @@
 
     ovdj-update take [--back] [--unasked] FILE|-   check an update, and unpack it; --back also takes an older version
     ovdj-update install                            wait until nothing plays, lay it beside the system that runs, and start again
+    ovdj-update later                              one that waits is not installed now; it stays, and somebody may ask for it again
     ovdj-update stick DEVICE                       take the newest update on a USB stick, and install it
     ovdj-update state                              one line of JSON: what is going on, also written where the engine reads it
     ovdj-update start                              at the computer's start: the same, and an update that a power cut stopped goes on
@@ -60,13 +61,13 @@ def write(path, value, mode):
 
 def save(**s):
     os.makedirs(HERE, 0o700, exist_ok=True)
-    write(STATE, s, 0o600)
+    write(STATE, s | {"at": int(time.time())}, 0o600)
     tell()
 
 
 def tell():
     s = state()
-    write(TOLD, {k: v for k, v in s.items() if k in ("state", "version", "from", "why", "running")}, 0o644)
+    write(TOLD, {k: v for k, v in s.items() if k in ("state", "version", "from", "why", "by", "at", "running")} | {"arch": os.uname().machine}, 0o644)
     return s
 
 
@@ -103,7 +104,7 @@ def signed(manifest, sig):
 def exact(f, size):
     data = f.read(size)
     if len(data) != size:
-        raise No("damaged")
+        raise No("cut")
     return data
 
 
@@ -177,9 +178,13 @@ def contents(f, files, to=None):
         os.makedirs(os.path.dirname(at), exist_ok=True)
         sum_ = hashlib.sha256()
         with open(at, "wb") as out:
-            for part in parts(f, size):
+            for n, part in enumerate(parts(f, size), 1):
                 sum_.update(part)
                 out.write(part)
+                # a little at a time to the SD card: a gigabyte that is written all at once keeps the songs from being read
+                if to and n % 8 == 0:
+                    out.flush()
+                    os.fdatasync(out.fileno())
         if sum_.hexdigest() != digest:
             raise No("damaged")
     if left:
@@ -204,9 +209,9 @@ def opened(source):
     return f
 
 
-def take(source, back=False, unasked=False):
+def take(source, back=False, unasked=False, by="screen"):
     """Check and unpack. `unasked`: nobody pressed anything, so what failed here before is not tried again."""
-    was = load()
+    was = state()  # after a restart: what became of the last one
     try:
         with opened(source) as f:
             head, files = read(f)
@@ -222,7 +227,7 @@ def take(source, back=False, unasked=False):
             os.makedirs(HERE, 0o700, exist_ok=True)
             if shutil.disk_usage(HERE).free < 3 * sum(size for _, size in files.values()):
                 raise No("space")
-            keep = {"version": version, "channel": head["channel"], "from": now, "failed": was.get("failed", [])}
+            keep = {"version": version, "channel": head["channel"], "from": now, "by": by, "failed": was.get("failed", [])}
             save(state="checking", **keep)
             shutil.rmtree(IMAGE, ignore_errors=True)
             contents(f, files, IMAGE)
@@ -232,12 +237,19 @@ def take(source, back=False, unasked=False):
         why = str(e) if isinstance(e, No) else "damaged"
         if not isinstance(e, No):
             print(f"ovdj-update: {e}", file=sys.stderr)
+        # a screen that stopped sending, or is gone, sent nothing wrong; a file that ends too early is damaged
+        stopped = why == "cut" and source == "-"
+        if why == "cut" and not stopped:
+            why = "damaged"
         # one that was ready before is still there, unless this one was unpacked over it
         if load()["state"] == "checking":
             shutil.rmtree(IMAGE, ignore_errors=True)
-            save(state="refused", why=why, failed=was.get("failed", []))
+            failed = was.get("failed", [])
+            save(state="none", failed=failed) if stopped else save(state="refused", why=why, by=by, failed=failed)
+        elif stopped or (why == "failed-before" and was["state"] == "back"):
+            pass  # nothing new to say: the stick that did not work is still in
         elif was["state"] not in ("ready", "waiting", "installing", "restarting"):
-            save(**was | {"state": "refused", "why": why})
+            save(**was | {"state": "refused", "why": why, "by": by})
         raise No(why) from None
 
 
@@ -276,12 +288,12 @@ def install():
     s = load()
     if s["state"] != "ready":
         raise No("nothing")
-    keep = {k: s[k] for k in ("version", "channel", "from", "failed")}
+    keep = {k: s[k] for k in ("version", "channel", "from", "by", "failed")}
 
     def followed():
         if keep["channel"] == "nightly" and not os.path.exists(NIGHTLY):
             shutil.rmtree(IMAGE, ignore_errors=True)
-            save(state="refused", why="nightly", failed=keep["failed"])
+            save(state="refused", why="nightly", by=keep["by"], failed=keep["failed"])
             raise No("nightly")
 
     save(state="waiting", **keep)
@@ -291,7 +303,7 @@ def install():
     save(state="installing", **keep)
     if subprocess.run(["bootc", "switch", "--transport", "oci", IMAGE]).returncode:
         shutil.rmtree(IMAGE, ignore_errors=True)
-        save(state="refused", why="install", failed=keep["failed"])
+        save(state="refused", why="install", by=keep["by"], failed=keep["failed"])
         raise No("install")
     # somebody may have started the music meanwhile
     wait()
@@ -333,7 +345,7 @@ def stick(device):
             best = max(found)
             if best[0] == number(running()):
                 return
-            take(best[1], unasked=True)
+            take(best[1], unasked=True, by="stick")
         finally:
             subprocess.run(["umount", at], check=True)
     install()
@@ -357,8 +369,8 @@ def check(source):
         with opened(source) as f:
             head, files = read(f)
             contents(f, files)
-    except (tarfile.TarError, ValueError, KeyError):
-        raise No("damaged") from None
+    except (No, tarfile.TarError, ValueError, KeyError) as e:
+        raise No("damaged" if not isinstance(e, No) or str(e) == "cut" else str(e)) from None
     return f"{head['channel']} {head['version']} for {head['arch']}: whole, and signed with the {head['channel']} key"
 
 
@@ -401,6 +413,15 @@ def main(args):
             with alone(2):
                 mend()
                 install()
+        case ["later"]:
+            # whoever waited was stopped first
+            with alone(5):
+                mend()
+                s = load()
+                if s["state"] != "ready":
+                    raise No("nothing")
+                s.pop("go", None)
+                save(**s)
         case ["stick", device]:
             with alone(2):
                 stick(device)

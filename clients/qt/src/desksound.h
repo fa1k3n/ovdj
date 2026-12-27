@@ -46,7 +46,7 @@ public:
     QString state() const { return m_state; }
     QString error() const { return m_error; }
     double level() const { return m_level; }
-    QVariantList outputs() const { return m_outputs; }
+    QVariantList outputs() const { return named(m_outputs); }
     /// Asks the system for its outputs, beside everything else.
     Q_INVOKABLE void lookUp();
 
@@ -56,7 +56,7 @@ public:
     int voiceDelay() const { return m_voiceDelay; }
     double micLevel() const { return m_micLevel; }
     bool micOpen() const { return m_micOpen; }
-    QVariantList microphones() const { return m_microphones; }
+    QVariantList microphones() const { return named(m_microphones); }
     /// The microphone is tried in Setup: its level shows, and nothing is sent.
     Q_INVOKABLE void tryMic(bool on);
     bool ready() const override;
@@ -82,6 +82,8 @@ private:
     int m_voiceDelay = 0;
     double m_micLevel = -100;
     bool m_voiceOffered = false, m_micOpen = false, m_held = false, m_fellBack = false;
+    /// The first is the computer's own choice, called so in the language of now.
+    static QVariantList named(QVariantList all);
     QVariantList m_microphones;
     QTimer m_voiceTimer;
 

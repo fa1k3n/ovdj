@@ -152,11 +152,6 @@ model {
       metadata {
         may 'scripts lines shared libs'
       }
-      card = module 'card.rs' {
-        metadata {
-          path 'ovcp/src/card.rs'
-        }
-      }
       core = module 'core.rs' {
         metadata {
           path 'ovcp/src/core.rs'
@@ -443,6 +438,11 @@ model {
       ovcpadmin = module 'ovcpadmin' {
         metadata {
           path 'clients/qt/src/ovcpadmin'
+        }
+      }
+      kitupdate = module 'kitupdate' {
+        metadata {
+          path 'clients/qt/src/kitupdate'
         }
       }
       ovcpautomation = module 'ovcpautomation' {
