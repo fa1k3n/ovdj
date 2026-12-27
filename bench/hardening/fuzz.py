@@ -13,7 +13,7 @@ import argparse, base64, concurrent.futures, json, os, random, re, signal, subpr
 from collections import Counter
 
 import screen
-from engine import ROOT, RUNS, SONGS, Broken, Client, Closed, Engine, Silence, quote
+from engine import MUSIC, ROOT, RUNS, SONGS, Broken, Client, Closed, Engine, Silence, quote
 from screen import Screen, differ, kept, lanes, songs
 
 LANES = ["1-10", "1-20", "1-30", "1-40", "1-50", "1-60", "2-10", "2-20"]
@@ -71,6 +71,11 @@ def over(d):
     return d.choice(["CUT", "CROSSFADE", f"CROSSFADE {number(d, 3000)}", "BEAT", f"BEAT {d.choice(['1', '4', '8', number(d, 66)])}", f"BEAT {number(d, 9)} MIX {number(d, 3000)}"])
 
 
+def own(d):
+    """How a lane goes over into its own next song: a crossfade or on the beat (#529)."""
+    return d.choice([f"MIX {number(d, 3000)}", "MIX BEAT", f"MIX BEAT {d.choice(['1', '4', '8', number(d, 66)])}", f"MIX BEAT {number(d, 9)} MIX {number(d, 3000)}" + d.choice(["", " CUT", " SMOOTH"])])
+
+
 def plays(d):
     l, m = lane(d), lane(d)
     on = d.choice(["ON", "ON", "OFF"])
@@ -89,12 +94,13 @@ def plays(d):
         lambda: f"CUE {l} {number(d, 6)}", lambda: f"SHUFFLE {l}",
         lambda: f"LANE SET {l} {d.choice(['AUTO', 'LOOP', 'SHUFFLE', 'HOLD', 'RESUME'])} {on}" + (f" MIX {number(d, 3000)}" if d.random() < .2 else ""),
         lambda: f"LANE SET {l} THEN {m} " + d.choice([f"MIX {number(d, 3000)}", f"BEAT {number(d, 70)}", "OFF"]),
+        lambda: f"LANE SET {l} {d.choice(['', 'AUTO ON ', 'AUTO ON ', 'AUTO ON LOOP ON ', 'AUTO ON SHUFFLE ON '])}{own(d)}",
         lambda: f"LANE SET {l} THEN OFF", lambda: f"LANE SET {l} WITH {d.choice([m, m + ' ' + lane(d), 'OFF'])}",
         lambda: f"START {l} {song(d)} {number(d, 6000)}",
         lambda: f"ENDPOINT {l} {song(d)} {d.choice(['NONE', number(d, 6000)])}",
         lambda: f"TRANSITION ARM {over(d)}", lambda: "TRANSITION",
         lambda: f"PLAY {l}{d.choice(['', ' ' + song(d), ' ' + song(d) + ' ONCE'])} TRANSITION {d.choice([over(d), 'ARMED'])}",
-    ], [14, 10, 2, 6, 3, 4, 9, 5, 6, 5, 16, 4, 6, 4, 2, 6, 4, 1, 2, 3, 3, 5, 1, 6])[0]()
+    ], [14, 10, 2, 6, 3, 4, 9, 5, 6, 5, 16, 4, 6, 4, 2, 6, 4, 6, 1, 2, 3, 3, 5, 1, 6])[0]()
 
 
 def changes(d):
@@ -336,7 +342,7 @@ class Player:
             self.touched, self.files = True, time.monotonic()
             f = self.engine.dir / "media" / (list(SONGS)[s["n"] % len(SONGS)] + ".wav")
             g = f.with_name("moved " + f.name)
-            (RUNS / "music" / f.relative_to(self.engine.dir / "media")).exists() and op == "add file" and f.write_bytes((RUNS / "music" / f.relative_to(self.engine.dir / "media")).read_bytes())
+            (MUSIC / f.relative_to(self.engine.dir / "media")).exists() and op == "add file" and f.write_bytes((MUSIC / f.relative_to(self.engine.dir / "media")).read_bytes())
             if op == "remove file":
                 f.unlink(missing_ok=True)
             if op == "rename file" and f.exists():
