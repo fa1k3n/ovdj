@@ -452,8 +452,22 @@ class Player:
                 f, g = l["foreground"], one["channels"].get(c, {}).get("layers", {}).get(n, {}).get("foreground")
                 if not f or not g or f["clip"] != g["clip"] or f["paused"] or g["paused"] or l["volume"] < .3 or f["length"] - f["position"] < f.get("fade", 0) / 2 or two["levels"].get(f["clip"]) or two["gains"].get(f["clip"], 0) < -9:
                     continue
-                if g["position"] > 300 and f["position"] > g["position"] and f["position"] + 1200 < f["length"] and self.heard.get(int(c), 0) < t:
+                if g["position"] > 300 and f["position"] > g["position"] and f["position"] + 1200 < f["length"] and self.heard.get(int(c), 0) < t and self.stays_silent(c, n, f, t):
                     raise Broken("sound: silent", f"{c}-{n} plays {f['clip']} at {g['position']} to {f['position']} ms, and channel {c} has not sounded for {time.monotonic() - self.heard.get(int(c), 0):.1f} s: {json.dumps(l, ensure_ascii=False)[:500]}")
+
+    def stays_silent(self, c, n, f, t):
+        """Nothing is heard for 3 s more of the song: between two drums, early in a long fade-in, a lane that is turned down is too quiet to be told of."""
+        end, at = time.monotonic() + 3, f["position"]
+        while time.monotonic() < end:
+            self.screen.watch(.2)
+            now = self.screen.check()["channels"].get(c, {}).get("layers", {}).get(n, {}).get("foreground")
+            while self.ear.read(0):
+                pass
+            self.ear.ask("PING")
+            if self.heard.get(int(c), 0) >= t or not now or now["clip"] != f["clip"] or now["paused"] or now["position"] < at or now["position"] + 1200 > now["length"]:
+                return False
+            at = now["position"]
+        return True
 
     def logs(self):
         text = self.engine.log.read_text(errors="replace")

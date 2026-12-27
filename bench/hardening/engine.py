@@ -56,6 +56,45 @@ def free_port():
                 pass
 
 
+class KitSays:
+    """What makes an engine think that it is on a portable kit (#490): a socket that says ok to everything, and a file with what the kit's update is doing."""
+    STATES = ("none", "checking", "ready", "waiting", "installing", "restarting", "updated", "back", "refused")
+
+    def __init__(self, engine):
+        self.told, at = engine.dir / "told", engine.dir / "kit.sock"
+        self.say({"state": "none", "running": "1.0", "arch": "x86_64"})
+        self.sock = socket.socket(socket.AF_UNIX)
+        self.sock.bind(str(at)), self.sock.listen(20)
+        engine.env |= {"OVDJ_KIT_SOCKET": str(at), "OVDJ_UPDATE_STATE": str(self.told)}
+        threading.Thread(target=self.answer, daemon=True).start()
+
+    def say(self, state):
+        new = self.told.with_suffix(".new")
+        new.write_text(json.dumps(state)), new.rename(self.told)
+
+    def answer(self):
+        while True:
+            try:
+                q, _ = self.sock.accept()
+                q.recv(200), q.sendall(b"ok\ndone\n"), q.close()
+            except OSError:
+                if self.sock.fileno() < 0:
+                    return
+
+    def stop(self):
+        self.sock.shutdown(socket.SHUT_RDWR), self.sock.close()
+
+    @classmethod
+    def next(cls, d):
+        s = {"state": d.choice(cls.STATES), "running": d.choice(["1.0", "1.0", "1.1"]), "arch": "x86_64"}
+        if s["state"] != "none":
+            s |= {"version": d.choice(["1.1", "1.2", "1.10", "2", "1.0.0.20270101"]), "from": "1.0", "by": d.choice(["screen", "stick"]), "at": 1800000000 + d.randrange(5)}
+        if s["state"] == "refused":
+            s["why"] = d.choice(["signature", "kind", "damaged", "nightly", "arch", "same", "older", "space", "failed-before", "install", "busy", "", "<b>new"])
+            del s["version"]
+        return s
+
+
 class Engine:
     def __init__(self, name, extra_config="", args=(), limits=None, log_apart=False, output=None, listen="127.0.0.1"):
         self.dir, self.listen = RUNS / name, listen
@@ -79,7 +118,7 @@ class Engine:
         (self.dir / "default.toml").write_text(
             f'[[channel]]\nid = 1\nname = "Music"\noutput = "{output or "default"}"\n[[channel]]\nid = 2\nname = "Effects"\noutput = "{output or "default"}"\n' + extra_config)
         args = [*args, *(["--sound"] if output else [])]
-        self.started = False
+        self.started, self.env = False, {}
         self.args, self.limits, self.proc, self.log = list(args), limits, None, self.dir / "engine.log"
         self.log_apart = log_apart  # written by another program, as the journal is: it has room when the engine has none
 
@@ -98,7 +137,7 @@ class Engine:
 
     def launch(self, wait):
         home = self.dir / "home"
-        env = {**os.environ, "HOME": str(home), "XDG_CONFIG_HOME": f"{home}/config", "XDG_DATA_HOME": f"{home}/data", "RUST_BACKTRACE": "1"}
+        env = {**os.environ, "HOME": str(home), "XDG_CONFIG_HOME": f"{home}/config", "XDG_DATA_HOME": f"{home}/data", "RUST_BACKTRACE": "1", **self.env}
         # nothing out on the network is ever reached, whatever a game says: OVR's site and Spotify are behind a proxy that is not there
         env |= {k: "http://127.0.0.1:9" for k in ("HTTP_PROXY", "HTTPS_PROXY", "ALL_PROXY", "http_proxy", "https_proxy", "all_proxy")} | {"NO_PROXY": "127.0.0.1", "no_proxy": "127.0.0.1"}
         cmd = [EXE, "--config", self.dir / "default.toml", "--media", self.dir / "media", "--data", self.dir / "data",
