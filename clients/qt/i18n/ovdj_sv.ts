@@ -1365,6 +1365,22 @@
         <translation>Ingen</translation>
     </message>
     <message>
+        <source>On the beat</source>
+        <translation>På takten</translation>
+    </message>
+    <message>
+        <source>%1 beats</source>
+        <translation>%1 slag</translation>
+    </message>
+    <message>
+        <source>The songs that are next: %1. </source>
+        <translation>Låtarna på tur: %1. </translation>
+    </message>
+    <message>
+        <source>Songs that do not fit each other crossfade over %1 s.</source>
+        <translation>Låtar som inte passar ihop tonas över på %1 s.</translation>
+    </message>
+    <message>
         <source>Smooth</source>
         <translation>Mjuk</translation>
     </message>
@@ -3398,6 +3414,14 @@
     <message>
         <source>Choose a few break songs and a goal song on this computer. When Engine has been gone for a few seconds, this app offers to play them on this computer's own sound. For the arena to hear them, this computer must be connected to its loudspeakers.</source>
         <translation>Välj några pauslåtar och en mållåt på den här datorn. När Engine har varit borta i några sekunder erbjuder appen att spela dem med den här datorns eget ljud. För att arenan ska höra dem måste datorn vara kopplad till högtalarna.</translation>
+    </message>
+    <message>
+        <source>Fetching Widevine from Google …</source>
+        <translation>Hämtar Widevine från Google …</translation>
+    </message>
+    <message>
+        <source>I understand, fetch it from Google</source>
+        <translation>Jag förstår, hämta det från Google</translation>
     </message>
     <message>
         <source>As the computer (%1)</source>

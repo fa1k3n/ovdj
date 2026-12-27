@@ -64,6 +64,9 @@ pub struct SavedLane {
     pub auto: Option<bool>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub mix: Option<u64>,
+    /// `MIX BEAT n` (#529); none: its songs crossfade.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub beats: Option<u64>,
     /// LOOP; a file from before LOOP has none: as AUTO.
     #[serde(rename = "loop", default, skip_serializing_if = "Option::is_none")]
     pub looping: Option<bool>,
@@ -362,6 +365,7 @@ pub fn save_lane(l: &Lane) -> SavedLane {
         resume: l.resume,
         auto: Some(l.auto),
         mix: Some(l.mix),
+        beats: l.beats,
         looping: Some(l.looping),
         shuffle: l.shuffle.then_some(true),
         hold: l.hold.then_some(true),
@@ -432,6 +436,7 @@ pub fn apply_show(core: &mut Core, show: &Show) -> Vec<Audio> {
                 let old = old_default(*c, *n);
                 l.auto = s.auto.unwrap_or(old);
                 l.mix = s.mix.unwrap_or(if old && l.auto { AUTO_MIX } else { 0 });
+                l.beats = s.beats.filter(|n| (1..=crate::line::MAX_BEATS).contains(n));
                 l.looping = s.looping.unwrap_or(old);
                 l.shuffle = s.shuffle.unwrap_or(false);
                 l.hold = s.hold.unwrap_or(false);

@@ -5,8 +5,9 @@
 ARG BASE=quay.io/fedora/fedora-iot:45
 FROM ${BASE}
 ARG VERSION=0
+# Chromium and pulseaudio-utils play Spotify (#511); Google's Widevine is not in here: whoever has the kit fetches it.
 COPY dist/ovdj-engine-[0-9]*.rpm dist/ovdj-kit-[0-9]*.rpm /tmp/rpms/
-RUN dnf -y --setopt=install_weak_deps=False install /tmp/rpms/ovdj-engine-*."$(uname -m)".rpm /tmp/rpms/ovdj-kit-*.noarch.rpm mt7xxx-firmware && dnf clean all && rm -rf /tmp/rpms /var/log/* /var/cache/* /var/lib/dnf
+RUN dnf -y --setopt=install_weak_deps=False install /tmp/rpms/ovdj-engine-*."$(uname -m)".rpm /tmp/rpms/ovdj-kit-*.noarch.rpm chromium pulseaudio-utils mt7xxx-firmware && dnf clean all && rm -rf /tmp/rpms /var/log/* /var/cache/* /var/lib/dnf
 COPY packaging/kit/image/files/ /
 # Greenboot's own look at the names of Fedora's servers fails without the internet, which a kit on its own Wi-Fi never has:
 # a good update would be taken back. The rest are for a computer that is looked after from elsewhere.

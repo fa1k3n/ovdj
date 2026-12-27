@@ -883,6 +883,8 @@ private slots:
         QVERIFY(gotCommand("STREAMING SPOTIFY CODE http://127.0.0.1:8898/login?code=a&state=b"));
         views->spotifyLogout();
         QVERIFY(gotCommand("STREAMING SPOTIFY LOGOUT"));
+        views->spotifyFetch();
+        QVERIFY(gotCommand("STREAMING SPOTIFY FETCH"));
         views->changeScore("home", 1);
         QVERIFY(gotCommand("MATCH SET HOME 3"));
         views->changeScore("away", -1);
@@ -1476,6 +1478,16 @@ private slots:
             QVERIFY2(!c.contains("LANE SET") || c.contains("NAME"), qPrintable(c));
         types->setLane("1-60", now, was);
         QVERIFY(gotCommand("LANE SET 1-60 NAME \"Home goal\" RESUME OFF MIX 0 SMOOTH THEN OFF WITH OFF"));
+        // on the beat, with the crossfade that stands in for it (#529); and back
+        QVariantMap beat = was;
+        beat["beats"] = 16;
+        beat["mix"] = 2000;
+        types->setLane("1-60", was, beat);
+        QVERIFY(gotCommand("LANE SET 1-60 MIX BEAT 16 MIX 2000 SMOOTH"));
+        QVariantMap plain = beat;
+        plain["beats"] = 0;
+        types->setLane("1-60", beat, plain);
+        QVERIFY(gotCommand("LANE SET 1-60 MIX 2000 SMOOTH"));
         types->rename("1-60", " Mål hemma ");
         QVERIFY(gotCommand("LANE SET 1-60 NAME \"Mål hemma\""));
         types->setFlag("1-60", "AUTO", true);
@@ -1558,6 +1570,29 @@ private slots:
         QVERIFY(seen("1-60"));
         set("20", {{"foreground", song}});
         QVERIFY(seen("1-20"));
+    }
+
+    void aLaneThatMixesOnTheBeat() {
+        QJsonObject one = fake->channels["1"].toObject(), layers = one["layers"].toObject(), music = layers["20"].toObject();
+        music["mix"] = QJsonObject{{"beat", 8}, {"length", 2000}};
+        music["match"] = "ON";
+        music["joins"] = QJsonArray{QJsonValue::Null, "ON", "TEMPO"};
+        music["background"] = QJsonObject{{"clip", "pause/a"}};
+        music["waiting"] = QJsonArray{QJsonObject{{"clip", "pause/b"}}, QJsonObject{{"clip", "pause/c"}}};
+        music["played"] = QJsonArray();
+        layers["20"] = music;
+        one["layers"] = layers;
+        fake->channels["1"] = one;
+        push("LANE", R"({"layer":"1-20"})");
+        QVERIFY(QTest::qWaitFor([&] { return laneOf("1-20").value("beats").toInt() == 8; }, 2000));
+        const QVariantMap l = laneOf("1-20");
+        QCOMPARE(l.value("mix").toInt(), 2000);
+        QCOMPARE(l.value("meets").toString(), "ON");
+        QCOMPARE(l.value("meetsHow").toString(), "on the beat");
+        QStringList says;
+        for (const QVariant &m : l.value("mixes").toList())
+            says << m.toMap().value("meets").toString() + "/" + m.toMap().value("meetsSays").toString();
+        QCOMPARE(says, QStringList({"/", "ON/On the beat", "TEMPO/A crossfade: tempos too far apart"}));
     }
 
     void theHandOverOfALane() {

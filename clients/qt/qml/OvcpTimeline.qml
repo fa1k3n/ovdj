@@ -955,10 +955,11 @@ Item {
                                     visible: mix.index < row.s.mixes.length - 1; x: parent.width; width: t.gap; height: parent.height; opacity: row.room ? 0 : 1
                                     objectName: row.objectName + "-gap-" + mix.index
                                     property string text: row.s.goesOn ? qsTr("Plays on by itself") : qsTr("Waits for the next press")
-                                    OvcpIcon { anchors.centerIn: parent; size: 20; name: row.s.goesOn ? "goeson" : "press"; color: row.s.goesOn ? Rink.acc : Rink.mute }
+                                    JoinMark { id: meets; objectName: parent.objectName + "-meets"; anchors.centerIn: parent; into: row.s.mixes[mix.index + 1] || ({}) }
+                                    OvcpIcon { visible: !meets.visible; anchors.centerIn: parent; size: 20; name: row.s.goesOn ? "goeson" : "press"; color: row.s.goesOn ? Rink.acc : Rink.mute }
                                     HoverHandler { id: gapOver }
                                     ToolTip {
-                                        visible: gapOver.hovered; delay: 300; x: 0; y: between.height / 2 + 14; padding: 8
+                                        visible: gapOver.hovered && !meets.visible; delay: 300; x: 0; y: between.height / 2 + 14; padding: 8
                                         contentItem: Txt { text: between.text; px: 13; color: Rink.strong }
                                         background: Rectangle { radius: 8; color: OvcpLook.bg; border.width: 1; border.color: OvcpLook.line }
                                     }

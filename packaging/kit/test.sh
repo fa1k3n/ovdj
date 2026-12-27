@@ -220,6 +220,19 @@ for how in UTF-8 WINDOWS-1252 UTF-16 UTF-16LE UTF-16BE; do
     says "Name = Båset" "$card/ovdj-kit.txt"
 done
 ok "the card's file is read as UTF-8, UTF-16 or from an older Windows, and the admin's password is wiped from each"
+# whatever the password is made of, and however the line is written (#539); what is not the admin's stays
+printf 'name = Admin Arena\n# admin is a word here too\nadmin = !#%%&/()=?!\n' >"$card/ovdj-kit.txt"; : >"$LOG"; first || bad "the first start with a password of signs"
+grep -q 'useradd.*admin' "$LOG" || bad "no user admin with a password of signs"
+[ "$(tr -d '\r' <"$card/ovdj-kit.txt")" = $'name = Admin Arena\n# admin is a word here too\nadmin =' ] || bad "a password of signs: $(cat "$card/ovdj-kit.txt")"
+for line in '- admin = senord99' '"admin" = senord99' 'adminpassword = senord99' $'\u00a0admin = senord99' 'Admin; senord99' '#admin = senord99' $'\radmin = senord99\rcountry = SE'; do
+    # the last is a whole file with an old Mac's ends of line
+    [[ $line == $'\r'* ]] || line=$'\n'$line
+    printf 'name = Rink%s' "$line" >"$card/ovdj-kit.txt"
+    first || bad "the first start with $line"
+    if grep -q senord99 "$card/ovdj-kit.txt" "$card/ovdj-kit-problem.txt" 2>/dev/null; then bad "a password is left behind: $line"; fi
+    grep -q '^name = Rink' "$card/ovdj-kit.txt" || bad "the name is gone with $line"
+done
+ok "the admin's password is wiped whatever it is made of, and where the line is not understood"
 printf 'name = Rink\n\nnamn = Arena\nadmin: hemligt99\n# a note\n' >"$card/ovdj-kit.txt"; : >"$LOG"; first || bad "the first start with odd lines"
 says "line 3, 4" "$card/ovdj-kit-problem.txt"; says "kit setup --country SE --name Rink" "$LOG"
 if grep -q hemligt99 "$card/"* "$T/out"; then bad "the password of a line that was not understood is left"; fi

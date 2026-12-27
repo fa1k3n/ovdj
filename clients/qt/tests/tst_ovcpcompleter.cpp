@@ -128,7 +128,15 @@ private slots:
         QCOMPARE(at("LANE SET 1-20 AU").line, "LANE SET 1-20 AUTO ");
         QCOMPARE(inserts(at("LANE SET 1-20 AUTO ")), QStringList({"ON", "OFF"}));
         QCOMPARE(inserts(at("LANE SET 1-20 AUTO ON ")), QStringList({"NAME", "RESUME", "MIX", "LOOP", "SHUFFLE", "HOLD", "THEN", "WITH"}));
-        QVERIFY(at("LANE SET 1-20 AUTO ON MIX ").candidates.isEmpty()); // a number
+        QCOMPARE(inserts(at("LANE SET 1-20 AUTO ON MIX ")), QStringList{"BEAT"}); // or a number
+        // on the beat (#529): the number may be left out, and the crossfade that stands in for it comes after it
+        for (const char *n : {"", "16 "}) {
+            const QStringList next = inserts(at(qPrintable(QString("LANE SET 1-20 AUTO ON MIX BEAT ") + n)));
+            QVERIFY(next.contains("MIX") && next.contains("LOOP") && !next.contains("AUTO"));
+        }
+        const QStringList after = inserts(at("LANE SET 1-20 MIX BEAT 8 MIX 2000 "));
+        QVERIFY(after.contains("AUTO") && !after.contains("MIX"));
+        QVERIFY(!inserts(at("LANE SET 1-20 MIX BEAT AUTO ON ")).contains("MIX"));
         // a hand-over and the lanes that start with one (#220)
         QCOMPARE(at("PLAY 1-60 TH").line, "PLAY 1-60 THEN ");
         QVERIFY(at("PLAY 1-60 THEN ").candidates.isEmpty());
