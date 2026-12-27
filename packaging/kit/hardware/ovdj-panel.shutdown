@@ -1,0 +1,3 @@
+#!/bin/sh
+# systemd-shutdown calls this last of all, with the disks written and closed (#532): only now may the power be cut.
+exec timeout 8 /usr/libexec/ovdj/ovdj-panel off "$1"

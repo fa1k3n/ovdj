@@ -13,6 +13,16 @@ A small box that plays the music at a hockey game. You run it from a phone, a ta
 
 The songs on it are samples, made for the kit and free to use anywhere.
 
+## The box's display and lamp
+
+A box with a display says there what to open on the phone, how many screens are connected, and what plays.
+
+| Lamp | |
+|---|---|
+| Blinks | It starts, or updates. Do not switch it off |
+| Steady | Ready |
+| Two short flashes at a time | It cannot play: the display says why |
+
 ## Your own music
 
 Copy your songs to the folder `/home/ovdj/Music` on the kit, in folders of your own if you like. They show in Media within
@@ -72,6 +82,22 @@ To make the image, on a Fedora computer with a 64-bit ARM processor, with the tw
 sudo podman build -f packaging/kit/image/Containerfile --build-arg VERSION=1.0 -t ovdj-kit .
 sudo packaging/kit/image/make-card.sh localhost/ovdj-kit ovdj-kit.raw
 ```
+
+### The box with a display
+
+The card image has all of this set. The display is Waveshare's 1.3" OLED module (C), with the resistor marked IM on its back moved to 1 (I2C).
+
+| Part | Pin of the Raspberry Pi 4 |
+|---|---|
+| Display VCC, GND | 1 (3.3 V), 9 |
+| Display DIN, CLK | 3, 5 |
+| Display RST | 7 (GPIO4) |
+| Display DC, CS | ground, both |
+| Green lamp, with its resistor | 11 (GPIO17) |
+| Scoreboard's opto board | 13 (GPIO27) |
+
+The wiring on Waveshare's own page puts RST on GPIO27: that is the scoreboard's here. `sudo /usr/libexec/ovdj/ovdj-panel check` says which parts the
+Pi finds. The USB Wi-Fi (MT7612U) is used instead of the Pi's own whenever it is there.
 
 ### On a Fedora of your own
 
