@@ -23,7 +23,7 @@ from robot.libraries.BuiltIn import BuiltIn
 ROOT = Path(__file__).resolve().parents[4]
 
 
-_given = set()
+_given = {}  # the ports given out, the oldest first
 
 
 # Ports from OVDJ_PORTS ("20000-20999"), so that suites running at the same time never share one; else 20000-32000.
@@ -32,18 +32,19 @@ _PORTS = tuple(int(x) + i for i, x in enumerate(os.environ.get("OVDJ_PORTS", "20
 
 def _free_port():
     """A port nobody has, below those the system hands out itself (32768 up): one of those can be taken by any
-    connection between here and the server's start."""
-    while True:
-        port = random.randrange(*_PORTS)
-        if port in _given:
-            continue
+    connection between here and the server's start. One not given before if there is one, else the one given longest ago."""
+    fresh = [p for p in range(*_PORTS) if p not in _given]
+    random.shuffle(fresh)
+    for port in fresh + list(_given):
         with socket.socket() as s:
             try:
                 s.bind(("127.0.0.1", port))
             except OSError:
                 continue
-        _given.add(port)
+        _given.pop(port, None)
+        _given[port] = True
         return port
+    raise AssertionError(f"No free port from {_PORTS[0]} to {_PORTS[1] - 1}")
 
 
 def _seconds(t):
@@ -394,7 +395,7 @@ class OvdjDesktop:
             if self.client.poll() is not None:
                 raise AssertionError("The client stopped: " + self._tail("client.log"))
             try:
-                self.conn = socket.create_connection(("127.0.0.1", self.auto_port), timeout=10).makefile("rw", encoding="utf-8")
+                self._connect()
                 return
             except OSError:
                 time.sleep(0.2)
@@ -483,12 +484,22 @@ class OvdjDesktop:
         except OSError:
             return "(no log)"
 
+    def _connect(self):
+        self.conn = socket.create_connection(("127.0.0.1", self.auto_port), timeout=10).makefile("rw", encoding="utf-8")
+
     def _call(self, op, **args):
-        if not self.conn:
+        if not self.client:
             raise AssertionError("The client is not running")
-        self.conn.write(json.dumps({"op": op, **args}) + "\n")
-        self.conn.flush()
-        line = self.conn.readline()
+        try:
+            if not self.conn:
+                self._connect()
+            self.conn.write(json.dumps({"op": op, **args}) + "\n")
+            self.conn.flush()
+            line = self.conn.readline()
+        except BaseException:
+            # stopped before the answer came, by the test's timeout (#525): it must not be read as the next question's
+            self.conn = None
+            raise
         if not line:
             raise AssertionError("The client closed its automation port" + self._tail("client.log"))
         r = json.loads(line)

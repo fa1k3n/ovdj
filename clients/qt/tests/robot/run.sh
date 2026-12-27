@@ -12,4 +12,6 @@ fi
 # ctest builds the venv once, before the suites run at the same time
 [ -n "$ROBOT_SETUP_ONLY" ] && exit 0
 cd "$here"
-exec "$venv/bin/robot" --outputdir "${ROBOT_OUTPUT:-$here/results}" --loglevel INFO "$@" suites
+# a stuck run ends after ROBOT_LIMIT seconds (an hour), and nothing it started is left (#525)
+exec "$venv/bin/python3" "$here/guard.py" "$venv/bin/robot" --listener "$here/guard.py" \
+    --outputdir "${ROBOT_OUTPUT:-$here/results}" --loglevel INFO "$@" "${ROBOT_SUITES:-suites}"
