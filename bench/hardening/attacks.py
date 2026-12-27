@@ -862,6 +862,189 @@ def updater():
 
 
 @attack
+def kit_network():
+    """The kit's network script (#147) asked by a real engine: any name and password come out in NetworkManager as they were typed, and a join that fails or is cut short leaves the kit's own network."""
+    try:
+        import gi
+        gi.require_version("NM", "1.0")
+        from gi.repository import NM, GLib
+    except (ImportError, ValueError):
+        print("    not run: NetworkManager's library for Python is not here", flush=True)
+        return
+    w, d, bad = RUNS / "a-kit-root", random.Random(11), []
+    shutil.rmtree(w, ignore_errors=True)
+    (w / "bin").mkdir(parents=True), (w / "root/run").mkdir(parents=True)
+    # nothing of this computer's network is asked or changed: these stand in for the commands
+    (w / "bin/nmcli").write_text(f'''#!/bin/sh
+echo "$*" >> "{w}/log"
+case "$*" in
+    *"up OV DJ venue") [ ! -e "{w}/hangs" ] || exec /usr/bin/sleep 30; [ ! -e "{w}/fails" ] ;;
+    *"show --active") [ ! -e "{w}/on-venue" ] || echo "OV DJ venue" ;;
+    *"delete OV DJ venue") rm -f "{w}/root/etc/NetworkManager/system-connections/ovdj-venue.nmconnection" ;;
+    *"wifi list --rescan yes") cat "{w}/air" ;;
+esac
+''')
+    (w / "bin/sleep").write_text("#!/bin/sh\n")
+    for x in ("nmcli", "sleep"):
+        (w / "bin" / x).chmod(0o755)
+    nm = w / "root/etc/NetworkManager/system-connections"
+    nm.mkdir(parents=True)
+    own, venue = nm / "ovdj-own.nmconnection", nm / "ovdj-venue.nmconnection"
+    kit = pathlib.Path(__file__).resolve().parents[2] / "packaging/kit/ovdj-kit"
+    env = os.environ | {"OVDJ_KIT_ROOT": str(w / "root"), "PATH": f"{w}/bin:{os.environ['PATH']}"}
+    ours = []
+
+    def read(f):
+        """The name and the password, as NetworkManager reads the file."""
+        k = GLib.KeyFile()
+        k.load_from_file(str(f), GLib.KeyFileFlags.NONE)
+        c = NM.keyfile_read(k, str(nm), NM.KeyfileHandlerFlags.NONE, None, None)
+        x = c.get_setting_wireless_security()
+        return bytes(c.get_setting_wireless().get_ssid().get_data()), x and x.get_psk()
+
+    sock = socket.socket(socket.AF_UNIX)
+    sock.bind(str(w / "sock")), sock.listen(50)
+
+    def serve():  # as systemd does it: one script for each question
+        while True:
+            try:
+                q, _ = sock.accept()
+            except OSError:
+                return
+            ours.append(subprocess.Popen([str(kit), "answer"], stdin=q, stdout=q, stderr=subprocess.DEVNULL, env=env, start_new_session=True))
+            q.close()
+    threading.Thread(target=serve, daemon=True).start()
+    own.write_text("[connection]\nid=OV DJ kit\ntype=wifi\n\n[wifi]\nssid=OV DJ\nmode=ap\n\n[wifi-security]\nkey-mgmt=wpa-psk\npsk=abcdefgh23\n")
+    os.environ["OVDJ_KIT_SOCKET"] = str(w / "sock")
+    try:
+        with Engine("a-kit") as e:
+            c = ready(e)
+            net = lambda: json.loads(c.ask("NETWORK").body[0])
+
+            def free(most=10):
+                """The last change is over."""
+                end = time.time() + most
+                while any(p.poll() is None for p in ours) and time.time() < end:
+                    time.sleep(.01)
+                ours[:] = [p for p in ours if p.poll() is None]
+
+            signs = [" ", "  ", "\\", "\\s", "\\n", "\\\\", "#", "=", "[wifi]", "%", "%s", "$(id)", "`id`", "'", '"', "*", "~", "a", "Å", "é", "冰", "🏒", ",", ":", "|", "&", "-e", "-n", "0", "1", "!", "\u00a0", "\u202e", "<", "(", "own", "ok", "no "]
+            names = ["1", "-", "-n", "-e a", " a", "  a", "a ", " ", "   ", "\\", "\\s", "\\sa", " \\s", "\\\\", "a\\", "#a", "=", "[a]", "0x41", "65", "true", '"a"', "'", "OV DJ venue", "no", "ok", "done", "å" * 16, "🏒" * 8, "a" * 32]
+            words = ["        ", " aaaaaaaa", "aaaaaaaa ", "\\" * 8, "\\saaaaaaa", "#aaaaaaa", "=aaaaaaa", "$(reboot)", "`reboot`", '"' * 8, "'" * 8, "a" * 63, "-n -n -n", "%s%s%s%s", "0x12345678", ";;;;;;;;", "a;b;c;d;", "f" * 63]
+            while len(names) < 160:
+                n = "".join(d.choices(signs, k=d.randint(1, 8)))
+                if 1 <= len(n.encode()) <= 32:
+                    names.append(n)
+            while len(words) < 160:
+                words.append("".join(chr(d.randrange(32, 127)) for _ in range(d.randint(8, 63))))
+            for i, (n, p) in enumerate(zip(names, words)):
+                for what, f in (("JOIN", venue), ("OWN", own)):
+                    r = c.ask(f"NETWORK {what} {quote(n)} {quote(p)}")
+                    free()
+                    if not r.ok:
+                        bad.append(f"NETWORK {what} {n!r} {p!r}: {r.head}")
+                        continue
+                    try:
+                        got = read(f)
+                    except (GLib.Error, OSError, AttributeError) as x:
+                        got = f"not to be read: {x}"
+                    if got != (n.encode(), p):
+                        bad.append(f"NETWORK {what} {n!r} {p!r}: NetworkManager has {got}")
+                    says = net()["venue" if what == "JOIN" else "own"]
+                    if says != n:
+                        bad.append(f"NETWORK {what} {n!r}: the screens are told {says!r}")
+            print(f"    {len(names)} names and passwords", flush=True)
+
+            # a wrong password: its own network is back, and the reason is told
+            name = net()["own"]
+            (w / "fails").touch(), (w / "log").write_text("")
+            c.ask('NETWORK JOIN "Arena" "wrongwrong"'), free(), time.sleep(.3)
+            last = (w / "log").read_text()
+            n = json.loads(c.ask("INFO").body[0])["network"]
+            if venue.exists() or "up OV DJ kit" not in last or not n["error"] or n["own"] != name:
+                bad.append(f"after a wrong password: {n}, and the file of the venue is {'there' if venue.exists() else 'gone'}")
+            (w / "fails").unlink()
+
+            # another change while one is on its way
+            (w / "hangs").touch()
+            c.ask('NETWORK JOIN "Slow" "slowslow1"')
+            if (r := c.ask('NETWORK OWN "Other" "otherother"')).ok:
+                bad.append(f"two changes at once: {r.head}")
+            quick(c, "a change of network that takes long")
+            for p in ours:
+                p.poll() is None and os.killpg(p.pid, signal.SIGKILL)  # the power goes
+            (w / "hangs").unlink(), free()
+            if not c.ask("NETWORK OWN").ok:
+                bad.append("after a change that was cut short the kit takes no other")
+            free()
+            if venue.exists():
+                bad.append("NETWORK OWN leaves the venue's network there")
+
+            # what is in the air: names that others chose
+            odd = [NM.utils_ssid_to_utf8(x).encode() for x in (b"\xff\xfe\x00z", b"caf\xe9", b"a\n90:WPA2:Fake", b"a\rb", b"\x1b[31mred", b"\x00\x00")]  # as nmcli prints them
+            air = [b"80:WPA2:A:B:C", *(b"70:WPA2:" + x for x in odd), b"99999999999:WPA2:Loud", b"-5:WPA2:Low", b"60:WPA2:ok", b"50:WPA2:no thanks", "40:WPA2:Å\u202e🏒".encode(), b"", b"::::", b"30:WPA2:" + b"x" * 5000, b"20:WPA2:<b>x</b>"]
+            (w / "air").write_bytes(b"\n".join(air + [b"10:WPA2:n%d" % i for i in range(3000)] + [b"9:WPA2:Last"]) + b"\n")
+            r = c.ask("NETWORK SCAN")
+            got = [x["name"] for x in json.loads(r.body[0])] if r.ok else r.head
+            for x in ("A:B:C", "ok", "no thanks", "Last"):
+                if x not in got:
+                    bad.append(f"a scan with odd names does not have {x!r}: {str(got)[:200]}")
+            quick(c, "all of it")
+            if "panicked" in e.log.read_text(errors="replace"):
+                bad.append(e.tail())
+    finally:
+        os.environ.pop("OVDJ_KIT_SOCKET"), sock.close()
+        shutil.rmtree(w, ignore_errors=True)
+    if bad:
+        raise Broken("kit network", f"{len(bad)}:\n" + "\n".join(bad))
+
+
+@attack
+def kit_first_start():
+    """The kit's first start with a text file from any computer: it always gets a network that NetworkManager takes, says what it did not understand, and wipes the admin's password."""
+    if not shutil.which("nmcli"):
+        print("    not run: no nmcli here to read the kit's files", flush=True)
+        return
+    kit, bad = pathlib.Path(__file__).resolve().parents[2] / "packaging/kit", []
+    src = (kit / "ovdj-kit").read_text()
+    # its setup without the user, the songs and the server: as far as the network
+    i, j = src.index("    id -u $WHO >/dev/null 2>&1 ||"), src.index("    # last: whoever does this over Wi-Fi")
+    text = "country = SE\r\nname = Båset\r\npassword = hejhej123\r\nadmin = lösenord99\r\n"
+    plain = "country = SE\nname = Arena\npassword = hejhej123\nadmin = hemligt99\n"
+    files = {"UTF-8": (text.encode(), "Båset"), "UTF-8 with a mark": (text.encode("utf-8-sig"), "Båset"), "ANSI": (text.encode("cp1252"), "Båset"), "UTF-16": (text.encode("utf-16"), "Båset"),
+             "ANSI, only the password": (text.replace("å", "a").encode("cp1252"), "Baset"), "capitals": (plain.title().replace("Hejhej", "hejhej").encode(), "Arena"), "no last end of line": (plain.strip().encode(), "Arena"),
+             "a country's name": (plain.replace("SE", "Sverige").encode(), "Arena"), "a short password": (plain.replace("hejhej123", "hej").encode(), "Arena"), "a long name": (plain.replace("Arena", "å" * 17).encode(), None),
+             "garbage": (random.Random(3).randbytes(4000), None), "empty": (b"", None)}
+    for what, (data, name) in files.items():
+        w = RUNS / "a-first"
+        shutil.rmtree(w, ignore_errors=True)
+        for x in ("bin", "card", "root/run"):
+            (w / x).mkdir(parents=True)
+        own = w / "root/etc/NetworkManager/system-connections/ovdj-own.nmconnection"
+        (w / "kit").write_text(src[:i] + src[j:])
+        real = f'{shutil.which("nmcli")} --offline connection modify connection.autoconnect yes < "{own}"'  # reads a file, and asks and changes nothing
+        (w / "bin/nmcli").write_text(f'#!/bin/sh\ncase "$*" in\n*"TYPE device") echo wifi ;;\n"connection load "* | *"up OV DJ kit") {real} >/dev/null 2>&1 ;;\nesac\n')
+        for x in ("useradd", "chpasswd", "systemctl", "sync", "iw", "id"):
+            (w / "bin" / x).write_text('#!/bin/sh\n[ "$1" != -u ] || echo 0\n')
+        for x in [w / "kit", *(w / "bin").iterdir()]:
+            x.chmod(0o755)
+        (w / "card/ovdj-kit.txt").write_bytes(data)
+        env = os.environ | {"OVDJ_CARD": str(w / "card"), "OVDJ_READY": str(w / "ready"), "OVDJ_KIT": str(w / "kit"), "OVDJ_KIT_ROOT": str(w / "root"), "PATH": f"{w}/bin:{os.environ['PATH']}", "LC_ALL": "C.UTF-8"}
+        r = subprocess.run([kit / "image/files/usr/libexec/ovdj/ovdj-kit-first-start"], env=env, capture_output=True, timeout=120)
+        label, problem = w / "card/ovdj-label.txt", w / "card/ovdj-kit-problem.txt"
+        if r.returncode or not (w / "ready").exists() or not label.exists():
+            bad.append(f"{what}: the kit is not set up (code {r.returncode}), and the card says {problem.read_bytes() if problem.exists() else 'nothing'}")
+        elif name and name.encode() not in label.read_bytes() and not problem.exists():
+            bad.append(f"{what}: the network is not {name}, and nothing says why: {label.read_bytes()[:40]}")
+        left = (w / "card/ovdj-kit.txt").read_bytes().replace(b"\0", b"")
+        if b"senord99" in left or b"emligt99" in left:
+            bad.append(f"{what}: the admin's password is still on the card: {left[-24:]}")
+        shutil.rmtree(w, ignore_errors=True)
+    if bad:
+        raise Broken("first start", f"{len(bad)}:\n" + "\n".join(bad))
+
+
+@attack
 def mcp():
     """MCP: what is no request, tools with anything in them, and nothing that plays."""
     from engine import free_port
