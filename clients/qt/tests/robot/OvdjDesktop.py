@@ -23,7 +23,7 @@ from robot.libraries.BuiltIn import BuiltIn
 ROOT = Path(__file__).resolve().parents[4]
 
 
-_given = set()
+_given = {}  # the ports given out, the oldest first
 
 
 # Ports from OVDJ_PORTS ("20000-20999"), so that suites running at the same time never share one; else 20000-32000.
@@ -32,18 +32,19 @@ _PORTS = tuple(int(x) + i for i, x in enumerate(os.environ.get("OVDJ_PORTS", "20
 
 def _free_port():
     """A port nobody has, below those the system hands out itself (32768 up): one of those can be taken by any
-    connection between here and the server's start."""
-    while True:
-        port = random.randrange(*_PORTS)
-        if port in _given:
-            continue
+    connection between here and the server's start. One not given before if there is one, else the one given longest ago."""
+    fresh = [p for p in range(*_PORTS) if p not in _given]
+    random.shuffle(fresh)
+    for port in fresh + list(_given):
         with socket.socket() as s:
             try:
                 s.bind(("127.0.0.1", port))
             except OSError:
                 continue
-        _given.add(port)
+        _given.pop(port, None)
+        _given[port] = True
         return port
+    raise AssertionError(f"No free port from {_PORTS[0]} to {_PORTS[1] - 1}")
 
 
 def _seconds(t):
@@ -413,7 +414,7 @@ class OvdjDesktop:
             if self.client.poll() is not None:
                 raise AssertionError("The client stopped: " + self._tail("client.log"))
             try:
-                self.conn = socket.create_connection(("127.0.0.1", self.auto_port), timeout=10).makefile("rw", encoding="utf-8")
+                self._connect()
                 return
             except OSError:
                 time.sleep(0.2)
@@ -502,12 +503,22 @@ class OvdjDesktop:
         except OSError:
             return "(no log)"
 
+    def _connect(self):
+        self.conn = socket.create_connection(("127.0.0.1", self.auto_port), timeout=10).makefile("rw", encoding="utf-8")
+
     def _call(self, op, **args):
-        if not self.conn:
+        if not self.client:
             raise AssertionError("The client is not running")
-        self.conn.write(json.dumps({"op": op, **args}) + "\n")
-        self.conn.flush()
-        line = self.conn.readline()
+        try:
+            if not self.conn:
+                self._connect()
+            self.conn.write(json.dumps({"op": op, **args}) + "\n")
+            self.conn.flush()
+            line = self.conn.readline()
+        except BaseException:
+            # stopped before the answer came, by the test's timeout (#525): it must not be read as the next question's
+            self.conn = None
+            raise
         if not line:
             raise AssertionError("The client closed its automation port" + self._tail("client.log"))
         r = json.loads(line)
@@ -558,6 +569,24 @@ class OvdjDesktop:
     def click(self, name, button="left", at=0.5, down=0.5):
         """Click the item with this objectName, waiting up to 5 s for it to be there; `at` of the way along it and `down` it (0 to 1)."""
         self._wait(f"Cannot click {name}", lambda: (self._call("click", name=name, button=button, at=float(at), down=float(down)) is not None, None), 5)
+
+    @keyword
+    def wait_until_still(self, name, timeout="5s"):
+        """Wait until the item no longer moves or changes size: the same place four times, 50 ms apart. For a lane that slides
+        back or a list that opens, before the next click or picture. (What only fades is not seen: ask for its opacity.)"""
+        deadline = time.time() + _seconds(timeout)
+        last, same = None, 0
+        while same < 3:
+            try:
+                p = self._call("place", name=name)
+                now = tuple(round(p[k], 1) for k in "xywh")
+            except AssertionError as e:
+                now = str(e)
+            same = same + 1 if now == last and isinstance(now, tuple) else 0
+            last = now
+            if time.time() > deadline:
+                raise AssertionError(f"{name} is not still after {timeout}; last seen: {last!r}")
+            time.sleep(0.05)
 
     @keyword
     def press_and_hold(self, name, seconds):
