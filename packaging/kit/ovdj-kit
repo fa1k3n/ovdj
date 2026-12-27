@@ -28,6 +28,7 @@ VENUE=$NM/ovdj-venue.nmconnection
 ADDRESS=10.42.0.1
 PORT=${OVDJ_KIT_PORT:-5270}
 LOCK=$R/run/ovdj-kit.lock
+UPDATE=${OVDJ_UPDATE:-/usr/libexec/ovdj/ovdj-update}
 
 die() { echo "ovdj-kit: $*" >&2; exit 1; }
 say() { echo "- $*"; }
@@ -290,6 +291,15 @@ answer() {
         update-install)
             systemctl start --no-block ovdj-update-install.service || die "the update cannot be installed"
             tell ok ;;
+        # the update itself follows, from the screen that sends it. The songs come first: it gets what is left of the computer
+        update-take)
+            tell ok
+            if list=$(nice -n 10 ionice -c 3 "$UPDATE" take - 2>&1 >/dev/null); then tell done
+            else echo "$list"; tell "no ${list##*no: }"; fi ;;
+        update-later)
+            systemctl stop ovdj-update-install.service 'ovdj-update-stick@*.service'
+            "$UPDATE" later || die "there is no update that waits"
+            tell ok ;;
         *) die "not a question: $word" ;;
     esac
 }
@@ -326,10 +336,9 @@ $list"
 
 # Which updates are taken (#490). Only a kit made from the card image has any.
 updates() {
-    local tool=${OVDJ_UPDATE:-/usr/libexec/ovdj/ovdj-update}
-    [ -x "$tool" ] || die "this kit was not made from OV DJ's SD card: it is updated with dnf"
+    [ -x "$UPDATE" ] || die "this kit was not made from OV DJ's SD card: it is updated with dnf"
     [ $# -eq 0 ] || [[ $# -eq 1 && $1 =~ ^(release|nightly)$ ]] || die "$usage"
-    case $("$tool" follow "$@") in
+    case $("$UPDATE" follow "$@") in
         release) say "the kit takes releases only" ;;
         nightly) say "the kit takes releases, and also nightly builds, which nobody has tried" ;;
         *) die "the kit does not say which updates it takes" ;;

@@ -73,6 +73,8 @@ kit goes back to the one before by itself.
 kit. It waits until nothing plays and no game is on, and then starts again by itself; that takes some minutes. If the power goes meanwhile, it
 goes on at the next start. Only updates signed by OV DJ are taken. There are none to download yet.
 
+**From OV DJ Desktop:** Setup › Server, the panel OV DJ Engine, says when there is a newer version, and sends it.
+
 A kit takes releases only. To try the builds of every night as well, which nobody has tested, write `updates = nightly` in `ovdj-kit.txt` before the
 first start, or log in as `admin` later: `sudo ovdj-kit updates nightly`, and `sudo ovdj-kit updates release` to stop. Not for a kit that is used at games.
 

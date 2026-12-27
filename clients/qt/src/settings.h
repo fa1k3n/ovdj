@@ -117,6 +117,10 @@ public:
     /// The name the client says HELLO with (key `ovcp-name`); empty for the default, desktop-<hostname>.
     QString ovcpName() const { return m_ovcpName; }
 
+    /// What KitUpdate keeps (#490): the kit seen last, the release found, and which notices were seen.
+    QVariantMap kitUpdate() const { return m_store.value("kit-update").toMap(); }
+    void setKitUpdate(const QVariantMap &m) { m_store.setValue("kit-update", m); }
+
     QStringList localBreaks() const { return m_store.value("local-breaks").toStringList(); }
     void setLocalBreaks(const QStringList &files);
     QString localGoal() const { return m_store.value("local-goal").toString(); }

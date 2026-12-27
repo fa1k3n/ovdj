@@ -48,5 +48,6 @@ How each requirement is checked: T is `node clients/ovcp-web/dev/test.mjs` (the 
 | RW-41 | While OV DJ Engine is gone the page says so, and for how long, counted from the moment it went (#404); Look again does not begin a new count. | M | T | Verified | `dev/ui.mjs`, `dev/app.mjs` |
 | RW-42 | What a script tells (#414; `design/ux/414-web.png`): a banner over the wave of the song that plays, in the screen's language, with the time left. It covers no shortcut; on a phone it covers the title too. A press closes it on this screen alone. On a phone one at a time. "Start the clock" and "Stop the clock" are where the score is set, when OVR does not feed the game time. | M | T | Verified | `dev/ui.mjs` |
 | RW-43 | The background is that of the game type's sport, as in OV DJ Desktop (DC-158), and plain without one. | S | T | Verified | `dev/ui.mjs` |
+| RW-44 | On a portable kit Setup has a page OV DJ Engine (#490): what its update is doing, Install and Not now, and an update chosen as a file is sent from here (RP-205). It does not look for new versions. | S | T | Verified | `dev/app.mjs` |
 
 **Verification (2026-12-22, #148):** `clients/ovcp-web/dev/app.mjs` in a headless Chromium at the sizes of four iPads, on their side and upright, and two phones (RW-30 to RW-32). Not tried on a real iPad or Android tablet.
