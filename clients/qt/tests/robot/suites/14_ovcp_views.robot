@@ -1361,6 +1361,8 @@ The Wheel And Two Fingers Zoom With Ctrl
     OVCP Send    LOADBG 1-60 goals/rock-the-rink
     Go To    planning
     Click    plan-view-timeline
+    # the song was sent to the server, and comes back from it to the desk (#519)
+    Should Be Visible    tl-1-60-song-1
     FOR    ${fingers}    IN    ${False}    ${True}
         ${was}=    Get Property    tl-1-60-song-1    width
         Scroll    tl-1-60-strip    2    ctrl    ${fingers}    0.1
