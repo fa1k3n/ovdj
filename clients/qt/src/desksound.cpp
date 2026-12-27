@@ -19,7 +19,7 @@ static QJsonDocument taken(char *text) {
 }
 
 DeskSound::DeskSound(OvcpClient *client, OvcpGame *game, Settings *settings, QObject *parent)
-    : QObject(parent), m_client(client), m_game(game), m_settings(settings), m_outputs{QVariantMap{{"id", ""}, {"name", tr("This computer's own choice")}}} {
+    : QObject(parent), m_client(client), m_game(game), m_settings(settings), m_outputs{QVariantMap{{"id", ""}}} {
     m_microphones = m_outputs;
     m_game->setTalker(this);
     connect(client, &OvcpClient::accessChanged, this, &DeskSound::follow);
@@ -35,6 +35,11 @@ DeskSound::DeskSound(OvcpClient *client, OvcpGame *game, Settings *settings, QOb
     connect(&m_voiceTimer, &QTimer::timeout, this, &DeskSound::lookVoice);
     follow();
     followVoice();
+}
+
+QVariantList DeskSound::named(QVariantList all) {
+    all[0] = QVariantMap{{"id", ""}, {"name", tr("This computer's own choice")}};
+    return all;
 }
 
 DeskSound::~DeskSound() {

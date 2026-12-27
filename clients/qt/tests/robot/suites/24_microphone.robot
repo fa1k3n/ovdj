@@ -77,6 +77,19 @@ One Desk Talks At A Time
     Release    ovcp-announce
     Text Should Be    ovcp-announce    Hold to talk    timeout=6s
 
+The Computer's Own Choice Is Called So In The Language Of Now
+    [Tags]    DC-110
+    Go To Setup    sound
+    Text Should Be    mic-input-0    This computer's own choice
+    Go To Setup    look
+    Choose Language    sv
+    Go To Setup    sound
+    Text Should Be    mic-input-0    Datorns eget val
+    Go To Setup    look
+    Choose Language    en
+    Go To Setup    sound
+    Text Should Be    mic-input-0    This computer's own choice
+
 Without The Microphone Announce Is As Before
     [Tags]    DC-95
     Go To Setup    sound
