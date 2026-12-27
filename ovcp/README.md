@@ -635,6 +635,7 @@ before, which is now `400`). Only Spotify is built; Apple Music and others can c
 | `STREAMING SPOTIFY` | `201` and Spotify's status, `{"service":"spotify","state","user","text","url","redirect","sim"}` |
 | `STREAMING SPOTIFY LOGIN` | `201` and the sign-in page's address; the status goes to `login` with it in `url`. `503` when no Spotify app is set up (`--spotify-client-id`) |
 | `STREAMING SPOTIFY CODE <redirect-url>` | `202` once Spotify is asked (the status then goes `connecting`, `ready` or `error`); `403` for an address that is not the login's (another login's, cancelled, or no code) |
+| `STREAMING SPOTIFY FETCH` | (#511) `202`: Widevine, which the browser here lacks, is fetched from Google; the status goes to `fetching`, then `out`, or back to `module` with what went wrong. `501` where nothing has to be fetched |
 | `STREAMING SPOTIFY LOGOUT` | `202`; the login is forgotten |
 | `STREAMING LINK <url\|uri>` | The service comes from the link (only Spotify's for now). `201` and `[{"clip","title","artist","length","art"}]` for a track, an album or a playlist (`art`: the album cover's address, left out when there is none, #82) (200 tracks at most); `403` a link of no service here, `404` nothing found, `503` not logged in or Spotify not reached |
 | `STREAMING TRACKS` | `200` and every streaming track the server knows, one `{"clip","title","artist","length","art"}` a line, by title (#42; `art` as for `LINK`); also with Spotify off or logged out. Files are not listed (`CLS` has them) |
@@ -642,7 +643,7 @@ before, which is now `400`). Only Spotify is built; Apple Music and others can c
 | `STREAMING MATCH clip <url\|uri>\|NONE` | (#176) The DJ says which track the file is, or that it has none. `202`, and `MEDIA` names the file when that is news. `403` when it is not a track's link, `404` no such file. Works with Spotify off too |
 | `STREAMING <other> …` | `404`: no such service here (any name but `SPOTIFY`, `LINK`, `TRACKS`, `FIND` or `MATCH`, e.g. `APPLEMUSIC`) |
 
-`state` is `off` (no Spotify in this server), `out` (not logged in), `login` (waiting for the sign in), `connecting`,
+`state` is `off` (no Spotify in this server), `module` (Widevine has to be fetched first, `text` says so or what went wrong), `fetching`, `out` (not logged in), `login` (waiting for the sign in), `connecting`,
 `ready` or `error`; `text` says why, in words for the operator. The status comes as `101 STREAMING` with
 `"service":"spotify"` on `STATE` when it changes, and is under `streaming` (by service) in the state of `SUBSCRIBE`
 and `INFO` (without an address), the same object as the event's. Every Spotify command but the status is

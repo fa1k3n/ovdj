@@ -3404,6 +3404,14 @@
         <translation>Du hör det buss %1 spelar i arenan, ungefär en tiondels sekund efter.</translation>
     </message>
     <message>
+        <source>Fetching Widevine from Google …</source>
+        <translation>Hämtar Widevine från Google …</translation>
+    </message>
+    <message>
+        <source>I understand, fetch it from Google</source>
+        <translation>Jag förstår, hämta det från Google</translation>
+    </message>
+    <message>
         <source>As the computer (%1)</source>
         <translation>Som datorn (%1)</translation>
     </message>

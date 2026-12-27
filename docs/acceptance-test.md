@@ -1959,8 +1959,7 @@ Needs: G1. Only the Pi, its sound card and a phone.
 3. Press **Home goal**. → A sample song in the loudspeaker. **Stop music** fades it.
 4. Run `sudo ovdj-kit sound` on the Pi. → The outputs. Choose another with `sudo ovdj-kit sound NAME`, for example HDMI. Then go back.
 5. Copy a song of your own to `/home/ovdj/Music`. → It is in **Media** after a few seconds.
-6. Connect OV DJ Desktop on a laptop on the same Wi-Fi to `ovdj.local`. → No PIN. **Setup › Spotify** says that Spotify does not play here, and
-   why.
+6. Connect OV DJ Desktop on a laptop on the same Wi-Fi to `ovdj.local`. → No PIN. **Setup › Spotify** asks to fetch Widevine first (G11).
 
 ### G3. Another Wi-Fi name and password **[HW]**
 
@@ -2057,6 +2056,22 @@ Needs: G9, and a signed update newer than what the kit runs. There is none until
 6. With an update newer than that: on the phone, press the score and **Start the clock**. Put the stick in, and play nothing for 10 minutes. →
    The kit does not start again: a game is on.
 7. Press **Stop the clock**. → It still waits, as in an intermission. About half an hour later it starts again by itself, with the new version.
+
+### G11. Spotify on the Pi **[HW] [2 PC]**
+
+Covers: SP-11, SP-16, SP-18
+Needs: a Pi on the internet, with OV DJ Engine and Chromium (`sudo dnf install chromium pulseaudio-utils`), Spotify Premium, and your Spotify app's
+Client ID given once: `ovdj-engine --spotify-client-id ID` as the user that runs it. For private listening, not at a game.
+
+1. Take the Pi off the internet. In OV DJ Desktop open **Setup › Spotify** and press **I understand, fetch it from Google**. → It says that Widevine could not be
+   fetched. Local songs play as before.
+2. Put it back on the internet and press again. → "Fetching …", and after some seconds "Not logged in".
+3. Log in. → "Logged in as" and your name, within a minute.
+4. Put a Spotify song on a shortcut and play it. → It is heard through the same loudspeaker as the other songs. Write down how long it took to start.
+5. Fade it with **Stop music**, play it again, and hold **Announce** over it. → Both work as with a song of your own.
+6. Play a local song while Spotify is ready, for 10 minutes, with a phone and the desk connected. → No gap in the sound. Write down what `top` says of
+   chromium and ovdj-engine, and what `free -m` says is available.
+7. Restart the Pi. → Spotify is ready again by itself, without fetching.
 
 ---
 
@@ -2343,6 +2358,7 @@ Write **OK**, **Fail** or **Skipped**, and a few words.
 | G8 | Does the Pi keep up? | Pi [HW] | |
 | G9 | The kit from its card image | Pi, laptop, phone [HW] [2 PC] | |
 | G10 | Update the kit from a USB stick | Pi, laptop [HW] [2 PC] | |
+| G11 | Spotify on the Pi | Pi, laptop, Spotify Premium [HW] [2 PC] | |
 | H1 | Install | box, Windows PC [HW] [2 PC] | |
 | H2 | Use it with the box | box, Windows PC [HW] [2 PC] | |
 | H3 | The Stream Deck on Windows | box, Windows PC, deck [HW] [2 PC] | |

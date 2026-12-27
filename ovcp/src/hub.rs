@@ -74,6 +74,8 @@ pub enum JobOp {
     Login,
     Code(String),
     Logout,
+    /// Fetch Widevine, on a computer whose browser does not bring it (#511).
+    Module,
     Link(String),
     /// The Spotify tracks a file may be (#176).
     Find(spotify::Wanted),
@@ -915,6 +917,7 @@ impl Hub {
                     StreamingOp::Service(_, ServiceOp::Login) => JobOp::Login,
                     StreamingOp::Service(_, ServiceOp::Code(u)) => JobOp::Code(u),
                     StreamingOp::Service(_, ServiceOp::Logout) => JobOp::Logout,
+                    StreamingOp::Service(_, ServiceOp::Fetch) => JobOp::Module,
                     StreamingOp::Link(l) => JobOp::Link(l),
                     StreamingOp::Find(clip) => {
                         let i = self.core.file(&clip).expect("asked above");
@@ -2135,7 +2138,7 @@ impl Hub {
                 vec![format!("201 {name} OK"), Value::Array(list).to_string()]
             }
             (JobOp::Network(_) | JobOp::PlayLog(..), Done::Json(v)) => vec![format!("201 {name} OK"), v.to_string()],
-            (JobOp::Code(_) | JobOp::Logout | JobOp::Network(_) | JobOp::Update, Done::Ok) => vec![format!("202 {name} OK")],
+            (JobOp::Code(_) | JobOp::Logout | JobOp::Module | JobOp::Network(_) | JobOp::Update, Done::Ok) => vec![format!("202 {name} OK")],
             _ => refused(500),
         };
         let waited = self.waiting.iter().position(|w| w.asked == job.client && Some(&w.req) == job.req.as_ref());
