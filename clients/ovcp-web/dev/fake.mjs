@@ -249,7 +249,7 @@ function gameType(c, op, rawJson) {
   const { g, err } = readGameType(c.raw || '');
   if (err) return [`403 GAMETYPE ERROR ${err}`];
   const lacking = [...new Set(g.lanes.map(l => +l.lane.split('-')[0]).filter(ch => !channels[ch]))];
-  if (lacking.length) return [`401 GAMETYPE ERROR channel ${lacking[0]} is not in this server's setup (default.toml)`];
+  if (lacking.length) return [`401 GAMETYPE ERROR channel ${lacking[0]} is not in Engine's setup (default.toml)`];
   const missing = g.lanes.flatMap(l => (l.clips || []).map(x => typeof x === 'string' ? x : x.clip).filter(x => !(x in clips)).map(clip => ({ lane: l.lane, clip })));
   const now = Object.entries(channels).flatMap(([ch, x]) => Object.entries(x.layers).map(([l, ln]) => ({ lane: `${ch}-${l}`, name: ln.name, ln })));
   const playing = now.filter(x => x.ln.foreground || x.ln.suspended).map(x => x.lane);

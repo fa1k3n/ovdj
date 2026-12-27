@@ -435,6 +435,11 @@ model {
           path 'clients/qt/src/ovcpadmin'
         }
       }
+      kitupdate = module 'kitupdate' {
+        metadata {
+          path 'clients/qt/src/kitupdate'
+        }
+      }
       ovcpautomation = module 'ovcpautomation' {
         metadata {
           path 'clients/qt/src/ovcpautomation'

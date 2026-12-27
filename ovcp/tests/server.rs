@@ -255,8 +255,8 @@ async fn a_server_that_is_no_kit_has_no_network_to_change() {
     let (tcp_at, _) = start(Hub::new(ovcp::script::standard()), ovcp::server::IDLE).await;
     let mut s = TcpScreen::new(tcp_at).await;
     s.send("NETWORK\r\nNETWORK JOIN Arena\r\n").await;
-    assert_eq!(s.next().await, "501 NETWORK FAILED this server is not a portable kit, so its network is not changed here");
-    assert_eq!(s.next().await, "501 NETWORK FAILED this server is not a portable kit, so its network is not changed here");
+    assert_eq!(s.next().await, "501 NETWORK FAILED Engine does not run on a portable kit, so the network is not changed here");
+    assert_eq!(s.next().await, "501 NETWORK FAILED Engine does not run on a portable kit, so the network is not changed here");
 }
 
 /// A kit says what its update is in a file, and installs it when a screen asks: the server asks the kit's socket.

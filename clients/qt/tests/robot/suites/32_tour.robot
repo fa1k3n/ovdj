@@ -16,7 +16,7 @@ Step Should Be
     Text Should Be    tour-step    ${number} of 7    timeout=6s
     Text Should Be    tour-title    ${title}
     Speaks Of Music Only
-    Sleep    0.5s    # the page has come, and the part is found
+    Wait Until Still    tour-title
     Take Screenshot    tour-${number}
 
 Speaks Of Music Only
@@ -135,7 +135,7 @@ It Sets Up The Same In Swedish
     Click    tour-next
     Click    tour-next
     Text Should Be    tour-title    Du är klar    timeout=6s
-    Sleep    0.5s
+    Wait Until Still    tour-title
     Take Screenshot    tour-sv-end
 
 Skip Keeps What Is Done And Says How To Finish
@@ -164,7 +164,7 @@ Without A Server It Shows Where To Connect
     Text Should Contain    tour-text    can't find its music player
     Should Be Visible    setup-server
     Should Be Disabled    tour-next
-    Sleep    0.5s
+    Wait Until Still    tour-title
     Take Screenshot    tour-no-server
     # it goes on by itself once the server is there
     Start OVCP Server Without Lanes

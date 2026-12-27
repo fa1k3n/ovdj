@@ -111,8 +111,8 @@ assert.equal(padCommand('cued', '2-10'), 'PLAY 2-10', 'RW-24 a sound effect is p
 }
 
 // RW-21 No channels (no default.toml, #47) or no lanes: the screen says so instead of an empty page.
-assert.equal(setupNote({}), 'No buses set up — see default.toml on the server');
-assert.equal(setupNote(undefined), 'No buses set up — see default.toml on the server');
+assert.equal(setupNote({}), 'No buses set up — see default.toml where Engine runs');
+assert.equal(setupNote(undefined), 'No buses set up — see default.toml where Engine runs');
 assert.equal(setupNote({ 1: { layers: {} }, 2: {} }), 'No shortcuts set up yet', 'operator words: shortcuts, not lanes');
 assert.equal(setupNote({ 1: { layers: {} }, 3: { layers: { 10: {} } } }), null, 'a lane on channel 3 is enough');
 
@@ -259,6 +259,10 @@ for (const lang of ['sv']) {
   assert.deepEqual(Object.keys(words).filter(t => places(t) !== places(words[t])), [], 'other values than in English');
 }
 const engineSv = JSON.parse(text('clients/ovcp-web/lang/engine.sv.json')), webSv = JSON.parse(text('clients/ovcp-web/lang/web.sv.json'));
+// what plays the music is OV DJ Engine, in every language (#528)
+const engineEn = JSON.parse(text('clients/ovcp-web/lang/engine.en.json'));
+assert.deepEqual([...Object.keys(webSv), ...Object.values(webSv), ...Object.values(engineEn), ...Object.values(engineSv), text('clients/ovcp-web/app.webmanifest')]
+  .filter(t => /\b(box|server)|låd(a|or)/i.test(t)), [], 'call it OV DJ Engine');
 const ended = { message: 'Listening ended: no headphones', id: 'pfl.ended', values: { why: { id: 'pfl.none', values: {}, text: 'no headphones' } } };
 const refused = { ok: false, code: 403, text: '403 X'.slice(4) + ' ERROR {"id":"gametype.stop_music","values":{"lanes":"1-60"},"text":"stop the music first"}' };
 assert.equal(told(ended), ended, 'in English what the engine wrote');
@@ -268,6 +272,6 @@ assert.equal(told(ended).message, engineSv['pfl.ended'].replace('{why}', engineS
 assert.equal(told({ warning: 'new words', warning_id: 'from.tomorrow', warning_values: {} }).warning, 'new words', 'an unknown message stays in words');
 assert.deepEqual(told({ id: 'g1', channels: { 1: { outputs: [{ error: 'x', error_id: 'output.gone', error_values: {} }] } } }).channels[1].outputs[0].error, engineSv['output.gone']);
 assert.deepEqual([toldRefusal(refused).text, toldRefusal(refused).refusal], ['X ERROR ' + engineSv['gametype.stop_music'].replace('{lanes}', '1-60'), 'gametype.stop_music']);
-assert.equal(setupNote({}), webSv['No buses set up — see default.toml on the server']);
+assert.equal(setupNote({}), webSv['No buses set up — see default.toml where Engine runs']);
 setLanguage('en');
 console.log('ovcp-web: parser, framing, stop, announce, pad taps, operator rules, groups, pad layout, line-ups, standby output, teams, languages ok');

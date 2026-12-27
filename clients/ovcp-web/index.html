@@ -17,7 +17,7 @@
 </head>
 <body>
 <div id="down" class="banner down" hidden>Connecting to <span data-name="product"></span>… The screen shows what it last knew.</div>
-<div id="away" class="banner standby" hidden><span id="awaytxt">The box is not found. Is it on, and is this screen on its network?</span><button class="btnx" id="lookagain">Look again</button></div>
+<div id="away" class="banner standby" hidden><span id="awaytxt"></span><button class="btnx" id="lookagain">Look again</button></div>
 <div id="awake" class="banner standby" hidden><span>This screen may turn itself off during a game. Set Auto-Lock to Never in the tablet's settings (Display).</span><button class="btnx" id="awakeok">OK</button></div>
 <div id="sound" class="banner sound" hidden></div>
 <div id="nosetup" class="banner nosetup" hidden></div>
@@ -165,9 +165,9 @@
       </section>
       <section class="page" data-page="network" hidden>
         <div class="sp-h">Network</div>
-        <div class="sp-s">How phones, tablets and <span data-name="desktop"></span> reach this box.</div>
+        <div class="sp-s">How phones, tablets and <span data-name="desktop"></span> reach Engine.</div>
         <div class="card setcard">
-          <div class="srow big"><div class="lbl"><b>Wi-Fi</b><span>The box makes its own network, or joins the venue's.</span><span class="feed late" id="neterr" hidden></span></div>
+          <div class="srow big"><div class="lbl"><b>Wi-Fi</b><span>Engine makes its own network, or joins the venue's.</span><span class="feed late" id="neterr" hidden></span></div>
             <div class="seg" id="netmode"><button data-net="own">Its own</button><button data-net="venue">The venue's</button></div></div>
           <form id="netown">
             <div class="srow"><div class="lbl"><b>Name</b><span>What phones see in their list of networks.</span></div><input class="txt" id="ownname" maxlength="32" autocomplete="off" autocapitalize="off"></div>
@@ -202,7 +202,7 @@
           <div class="srow"><div class="lbl"><b>Shortcut text</b><span>The size of the names and songs on the shortcuts.</span></div>
             <div class="seg" id="padtext"><button data-padtext="small">Small</button><button data-padtext="medium">Medium</button><button data-padtext="large">Large</button></div></div>
           <div class="srow"><div class="lbl"><b>When the sound is lost</b><span>If the sound output stops (a pulled cable, a card that died) and a standby output is ready, this screen can ask first or switch to the standby at once. Switching back is always yours, with one button.
-            <small class="help">The standby is set on the server (default.toml). A Bluetooth standby is about 0.2 s behind a wired output, so the music jumps a little when switching.</small></span></div>
+            <small class="help">The standby is set in default.toml, where Engine runs. A Bluetooth standby is about 0.2 s behind a wired output, so the music jumps a little when switching.</small></span></div>
             <div class="seg" id="standbyset"><button data-standby="ask">Ask</button><button data-standby="auto">Switch at once</button></div></div>
         </div>
       </section>

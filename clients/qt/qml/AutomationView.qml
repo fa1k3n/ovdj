@@ -23,7 +23,7 @@ Item {
         Btn { objectName: "auto-add"; anchors.right: parent.right; y: -30; height: 32; size: 13; kind: "acc"; text: qsTr("+ Add"); enabled: Automations.known
               onClicked: { Automations.drop(); v.adding = true } }
         Note { objectName: "auto-note"; y: 14; visible: !Automations.known || !Automations.instances.length
-               text: !Automations.known ? qsTr("The server has no automation: it is older than this app, or it cannot be reached.")
+               text: !Automations.known ? qsTr("Engine has no automation: it is older than this app, or it cannot be reached.")
                                         : qsTr("Nothing runs by itself yet. Choose what is to be done at the right.") }
         ListView {
             id: list
@@ -94,7 +94,7 @@ Item {
                 }
             }
             Note { id: where; objectName: "auto-folder"; anchors.bottom: parent.bottom; px: 12; visible: Automations.folder !== ""; wrapMode: Text.Wrap
-                   text: qsTr("Your own scripts are kept in %1 on the computer that runs the Engine; change them there.").arg(Automations.folder) }
+                   text: qsTr("Your own scripts are kept in %1 on the computer that runs Engine; change them there.").arg(Automations.folder) }
         }
 
         // ---------- the settings ----------
@@ -181,7 +181,7 @@ Item {
             Btn { objectName: "script-back"; anchors.right: parent.right; y: -30; height: 32; size: 13; text: qsTr("Back"); onClicked: Automations.closeReading() }
             Note { id: whose; objectName: "script-whose"; y: 12
                    text: v.reading.shipped ? qsTr("It came with the program and cannot be changed.")
-                                           : qsTr("It is your own, kept in %1 on the computer that runs the Engine; change it there.").arg(Automations.folder) }
+                                           : qsTr("It is your own, kept in %1 on the computer that runs Engine; change it there.").arg(Automations.folder) }
             Rectangle {
                 anchors.fill: parent; anchors.topMargin: whose.y + whose.height + 10
                 color: Rink.bg; radius: Rink.radius; border.width: 1; border.color: Rink.line

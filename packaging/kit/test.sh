@@ -52,6 +52,7 @@ touch "$T/no-wifi"; refused "no Wi-Fi" setup; rm "$T/no-wifi"
 [ ! -e "$T/user" ] || bad "a user on a computer without Wi-Fi"
 refused "8 to 63" setup --password short
 refused "1 to 32" setup --name "a name that is much too long for a network"
+refused "cannot be read" setup --name $'B\xe5set'
 refused "two letters" setup --country Sweden
 refused "not set up yet" wifi own
 ok "a wrong setup is refused before anything changes"
@@ -206,7 +207,7 @@ if grep -q secret-word "$T/out"; then bad "the password is in the journal"; fi
 printf 'country = SE\nname = Rink\npassword = short\n' >"$card/ovdj-kit.txt"
 first || bad "the first start with a mistake"
 says "8 to 63 characters" "$card/ovdj-kit-problem.txt"
-same "$(grep '^kit setup' "$LOG" | tail -1)" "kit setup --country SE"
+same "$(grep '^kit setup' "$LOG" | tail -1)" "kit setup --country SE --name OV DJ"
 cp "$here/image/ovdj-kit.txt" "$card/"; first || bad "the first start with the card's own file"
 same "$(grep '^kit setup' "$LOG" | tail -1)" "kit setup --country SE --name OV DJ"
 ! grep -q '^kit updates' "$LOG" || bad "the card's own file asks for nightly builds"
@@ -217,6 +218,22 @@ says "useradd --create-home --groups wheel" "$LOG"; says "systemctl enable --now
 if grep -q look-after-it "$card/ovdj-kit.txt" "$T/out"; then bad "the admin's password is left behind"; fi
 says "name = Rink" "$card/ovdj-kit.txt"; says "kit updates nightly" "$LOG"
 ok "the image's first start reads the card, and a mistake there is told and passed over"
+
+# any program may have saved the file, and a phone writes a capital letter first (#521 to #523)
+for how in UTF-8 WINDOWS-1252 UTF-16 UTF-16LE UTF-16BE; do
+    printf 'Country = NO\r\nName = Båset\r\nPASSWORD = hejhej123\r\nAdmin = lösenord99\r\n' | iconv -f UTF-8 -t $how >"$card/ovdj-kit.txt"
+    : >"$LOG"; first || bad "the first start with $how"
+    says "kit setup --country NO --name Båset --password hejhej123" "$LOG"; says "useradd --create-home --groups wheel" "$LOG"
+    [ ! -e "$card/ovdj-kit-problem.txt" ] || bad "a problem with $how"
+    if tr -d '\0' <"$card/ovdj-kit.txt" | LC_ALL=C grep -q 'senord99'; then bad "the admin's password is left behind in $how"; fi
+    says "Name = Båset" "$card/ovdj-kit.txt"
+done
+ok "the card's file is read as UTF-8, UTF-16 or from an older Windows, and the admin's password is wiped from each"
+printf 'name = Rink\n\nnamn = Arena\nadmin: hemligt99\n# a note\n' >"$card/ovdj-kit.txt"; : >"$LOG"; first || bad "the first start with odd lines"
+says "line 3, 4" "$card/ovdj-kit-problem.txt"; says "kit setup --country SE --name Rink" "$LOG"
+if grep -q hemligt99 "$card/"* "$T/out"; then bad "the password of a line that was not understood is left"; fi
+says "namn = Arena" "$card/ovdj-kit.txt"; says "# a note" "$card/ovdj-kit.txt"
+ok "a line that is not understood is told of by its number"
 
 # greenboot's question at every start: does the engine answer?
 health() { OVDJ_READY=$T/ready OVDJ_KIT_PORT=$1 OVDJ_CHECK_SECONDS=2 "$here/image/files/usr/lib/greenboot/check/required.d/50_ovdj_engine.sh" >"$T/out" 2>&1; }

@@ -140,8 +140,8 @@
         <translation>Vem som får se det här</translation>
     </message>
     <message>
-        <source>The server's own computer always may. Other screens only when they are chosen here.</source>
-        <translation>Serverns egen dator får det alltid. Andra skärmar bara när de är valda här.</translation>
+        <source>The computer that runs Engine always may. Other screens only when they are chosen here.</source>
+        <translation>Datorn som kör Engine får det alltid. Andra skärmar bara när de är valda här.</translation>
     </message>
     <message>
         <source>No other screens are paired</source>
@@ -171,8 +171,8 @@
         <translation>+ Lägg till</translation>
     </message>
     <message>
-        <source>The server has no automation: it is older than this app, or it cannot be reached.</source>
-        <translation>Servern har ingen automation: den är äldre än appen, eller går inte att nå.</translation>
+        <source>Engine has no automation: it is older than this app, or it cannot be reached.</source>
+        <translation>Engine har ingen automation: den är äldre än appen, eller går inte att nå.</translation>
     </message>
     <message>
         <source>Nothing runs by itself yet. Choose what is to be done at the right.</source>
@@ -203,7 +203,7 @@
         <translation>Välj en till vänster för att se och ändra dess inställningar.</translation>
     </message>
     <message>
-        <source>Your own scripts are kept in %1 on the computer that runs the Engine; change them there.</source>
+        <source>Your own scripts are kept in %1 on the computer that runs Engine; change them there.</source>
         <translation>Dina egna skript finns i %1 på datorn som kör Engine; ändra dem där.</translation>
     </message>
     <message>
@@ -211,7 +211,7 @@
         <translation>Det följde med programmet och går inte att ändra.</translation>
     </message>
     <message>
-        <source>It is your own, kept in %1 on the computer that runs the Engine; change it there.</source>
+        <source>It is your own, kept in %1 on the computer that runs Engine; change it there.</source>
         <translation>Det är ditt eget och finns i %1 på datorn som kör Engine; ändra det där.</translation>
     </message>
     <message>
@@ -290,8 +290,8 @@
         <translation>+ Lägg till en buss</translation>
     </message>
     <message>
-        <source>Every bus of this server is shown. Another one is set up in default.toml.</source>
-        <translation>Alla bussar på servern visas. En till ställs in i default.toml.</translation>
+        <source>Every bus Engine has is shown. Another one is set up in default.toml.</source>
+        <translation>Alla bussar som Engine har visas. En till ställs in i default.toml.</translation>
     </message>
 </context>
 <context>
@@ -436,8 +436,8 @@
         <translation>Däck %1 har ingen genväg: välj en i Ställ in › Kontroller</translation>
     </message>
     <message>
-        <source>This screen may not do that (pair it with the server)</source>
-        <translation>Den här skärmen får inte göra det (para ihop den med servern)</translation>
+        <source>This screen may not do that (pair it with Engine)</source>
+        <translation>Den här skärmen får inte göra det (para ihop den med Engine)</translation>
     </message>
     <message>
         <source>Level: %1</source>
@@ -622,8 +622,8 @@
         <translation>Av: den varken läses av eller lyser, och ett annat program kan använda den. Inställningarna finns kvar.</translation>
     </message>
     <message>
-        <source>Connected, but the server is not</source>
-        <translation>Ansluten, men servern är det inte</translation>
+        <source>Connected, but Engine is not</source>
+        <translation>Ansluten, men Engine är det inte</translation>
     </message>
     <message>
         <source>Not found. Check that its cable is in, and that no other program uses it, such as Elgato's Stream Deck app or Companion.</source>
@@ -689,8 +689,8 @@
         <translation>Namnet på knappen</translation>
     </message>
     <message>
-        <source>One %1 command on each line. A press sends them all, from the top. If the server refuses one, the key shows its error for a moment; the answers are in the %1 terminal (Ctrl+Shift+T).</source>
-        <translation>Ett %1-kommando på varje rad. Ett tryck skickar alla, uppifrån. Om servern säger nej till ett visar knappen felet en stund; svaren finns i %1-terminalen (Ctrl+Shift+T).</translation>
+        <source>One %1 command on each line. A press sends them all, from the top. If Engine refuses one, the key shows its error for a moment; the answers are in the %1 terminal (Ctrl+Shift+T).</source>
+        <translation>Ett %1-kommando på varje rad. Ett tryck skickar alla, uppifrån. Om Engine säger nej till ett visar knappen felet en stund; svaren finns i %1-terminalen (Ctrl+Shift+T).</translation>
     </message>
     <message>
         <source>Standard layout</source>
@@ -1835,28 +1835,28 @@
 <context>
     <name>LocalPlayBar</name>
     <message>
-        <source>The box is back. This computer still plays %1</source>
-        <translation>Lådan är tillbaka. Den här datorn spelar fortfarande %1</translation>
+        <source>%1 is back. This computer still plays %2</source>
+        <translation>%1 är tillbaka. Den här datorn spelar fortfarande %2</translation>
     </message>
     <message>
         <source>THIS COMPUTER PLAYS: %1</source>
         <translation>DEN HÄR DATORN SPELAR: %1</translation>
     </message>
     <message>
-        <source>The box has been gone for %1. Play locally?</source>
-        <translation>Lådan har varit borta i %1. Spela lokalt?</translation>
+        <source>%1 has been gone for %2. Play locally?</source>
+        <translation>%1 har varit borta i %2. Spela lokalt?</translation>
     </message>
     <message>
         <source>Stop it here when it suits, then go on as usual.</source>
         <translation>Stoppa den här när det passar och fortsätt sedan som vanligt.</translation>
     </message>
     <message>
-        <source>Not through the box, which has been gone for %1.</source>
-        <translation>Inte genom lådan, som har varit borta i %1.</translation>
+        <source>Not through %1, which has been gone for %2.</source>
+        <translation>Inte genom %1, som har varit borta i %2.</translation>
     </message>
     <message>
-        <source>Is there still music in the arena? Then only the network is gone, and the box plays on.</source>
-        <translation>Hörs det fortfarande musik i arenan? Då är bara nätverket borta, och lådan spelar vidare.</translation>
+        <source>Is there still music in the arena? Then only the network is gone, and Engine plays on.</source>
+        <translation>Hörs det fortfarande musik i arenan? Då är bara nätverket borta, och Engine spelar vidare.</translation>
     </message>
     <message>
         <source>Next song</source>
@@ -1894,12 +1894,12 @@
         <translation>Mixer</translation>
     </message>
     <message>
-        <source>The server at %1 does not know this computer yet: pair it in Setup › Server</source>
-        <translation>Servern på %1 känner inte den här datorn än: para ihop dem i Ställ in › Server</translation>
+        <source>%1 at %2 does not know this computer yet: pair it in Setup › Server</source>
+        <translation>%1 på %2 känner inte den här datorn än: para ihop dem i Ställ in › Server</translation>
     </message>
     <message>
-        <source>Connecting to the server at %1 …</source>
-        <translation>Ansluter till servern på %1 …</translation>
+        <source>Connecting to %1 at %2 …</source>
+        <translation>Ansluter till %1 på %2 …</translation>
     </message>
     <message>
         <source>NO SOUND: </source>
@@ -1922,8 +1922,8 @@
         <translation>Server %1</translation>
     </message>
     <message>
-        <source>Connecting to the server…</source>
-        <translation>Ansluter till servern…</translation>
+        <source>Connecting to %1…</source>
+        <translation>Ansluter till %1…</translation>
     </message>
     <message>
         <source>Planning for %1 · songs %2</source>
@@ -1981,8 +1981,8 @@
         <translation>PFL: inga hörlurar är inställda</translation>
     </message>
     <message>
-        <source>PFL: the server is too old for a whole bus</source>
-        <translation>PFL: servern är för gammal för en hel buss</translation>
+        <source>PFL: Engine is too old for a whole bus</source>
+        <translation>PFL: Engine är för gammal för en hel buss</translation>
     </message>
     <message>
         <source>PFL: nobody hears the headphones (Setup › Sound)</source>
@@ -2043,8 +2043,8 @@
 <context>
     <name>OvcpAdmin</name>
     <message>
-        <source>Not connected to the server</source>
-        <translation>Inte ansluten till servern</translation>
+        <source>Not connected to Engine</source>
+        <translation>Inte ansluten till Engine</translation>
     </message>
     <message>
         <source>Songs played</source>
@@ -2063,8 +2063,8 @@
         <translation>Den matchen finns inte i listan längre.</translation>
     </message>
     <message>
-        <source>The server could not read the list.</source>
-        <translation>Servern kunde inte läsa listan.</translation>
+        <source>Engine could not read the list.</source>
+        <translation>Engine kunde inte läsa listan.</translation>
     </message>
     <message>
         <source>No songs were played then. Nothing is saved.</source>
@@ -2151,23 +2151,23 @@
         <translation>Stoppa musiken först</translation>
     </message>
     <message>
-        <source>The server did not do it</source>
-        <translation>Servern gjorde det inte</translation>
+        <source>Engine did not do it</source>
+        <translation>Engine gjorde det inte</translation>
     </message>
 </context>
 <context>
     <name>OvcpAutomation</name>
     <message>
-        <source>Not connected to the server</source>
-        <translation>Inte ansluten till servern</translation>
+        <source>Not connected to Engine</source>
+        <translation>Inte ansluten till Engine</translation>
     </message>
     <message>
         <source>This screen may only look</source>
         <translation>Den här skärmen får bara titta</translation>
     </message>
     <message>
-        <source>The server did not do it</source>
-        <translation>Servern gjorde det inte</translation>
+        <source>Engine did not do it</source>
+        <translation>Engine gjorde det inte</translation>
     </message>
     <message>
         <source>On</source>
@@ -2301,8 +2301,8 @@
         <translation>%1: kom inte fram</translation>
     </message>
     <message>
-        <source>This screen may not do that (pair it with the server)</source>
-        <translation>Den här skärmen får inte göra det (para ihop den med servern)</translation>
+        <source>This screen may not do that (pair it with Engine)</source>
+        <translation>Den här skärmen får inte göra det (para ihop den med Engine)</translation>
     </message>
     <message>
         <source>%1: that song is at the venue. Pick it on Spotify in Media to hear it here</source>
@@ -2377,8 +2377,8 @@
         <translation>Hörlurar: %1</translation>
     </message>
     <message>
-        <source>Headphones: not connected to the server</source>
-        <translation>Hörlurar: inte ansluten till servern</translation>
+        <source>Headphones: not connected to Engine</source>
+        <translation>Hörlurar: inte ansluten till Engine</translation>
     </message>
     <message>
         <source>Mixer: %1</source>
@@ -2792,8 +2792,8 @@
         <translation>Det finns ingen plats för den storleken</translation>
     </message>
     <message>
-        <source>Game types: not connected to the server</source>
-        <translation>Matchtyper: inte ansluten till servern</translation>
+        <source>Game types: not connected to Engine</source>
+        <translation>Matchtyper: inte ansluten till Engine</translation>
     </message>
     <message>
         <source>Saved %1 to %2</source>
@@ -2812,16 +2812,16 @@
         <translation>Sparade %1</translation>
     </message>
     <message>
-        <source>Not saved: not connected to the server</source>
-        <translation>Inte sparat: inte ansluten till servern</translation>
+        <source>Not saved: not connected to Engine</source>
+        <translation>Inte sparat: inte ansluten till Engine</translation>
     </message>
     <message>
-        <source>the server refused it</source>
-        <translation>servern sa nej</translation>
+        <source>Engine refused it</source>
+        <translation>Engine sa nej</translation>
     </message>
     <message>
-        <source>%1: not connected to the server</source>
-        <translation>%1: inte ansluten till servern</translation>
+        <source>%1: not connected to Engine</source>
+        <translation>%1: inte ansluten till Engine</translation>
     </message>
     <message>
         <source>Sport</source>
@@ -2840,8 +2840,8 @@
         <translation>Ändra spår</translation>
     </message>
     <message>
-        <source>No buses set up: see default.toml on the server</source>
-        <translation>Inga bussar är inställda: se default.toml på servern</translation>
+        <source>No buses set up: see default.toml where Engine runs</source>
+        <translation>Inga bussar är inställda: se default.toml där Engine körs</translation>
     </message>
     <message>
         <source>Add lane</source>
@@ -2887,8 +2887,8 @@
         <translation>Ladda standardmatchtypen</translation>
     </message>
     <message>
-        <source>This computer is not paired with the server yet. Press here to pair it.</source>
-        <translation>Den här datorn är inte ihopparad med servern än. Tryck här för att para ihop dem.</translation>
+        <source>This computer is not paired with %1 yet. Press here to pair it.</source>
+        <translation>Den här datorn är inte ihopparad med %1 än. Tryck här för att para ihop dem.</translation>
     </message>
     <message>
         <source>Offline — reconnecting… The screen shows what it last knew.</source>
@@ -3310,8 +3310,8 @@
         <translation>Ge den ett namn för att spara den.</translation>
     </message>
     <message>
-        <source>Unsaved changes. The server keeps them until you load another session.</source>
-        <translation>Osparade ändringar. Servern har dem kvar tills du laddar en annan session.</translation>
+        <source>Unsaved changes. Engine keeps them until you load another session.</source>
+        <translation>Osparade ändringar. Engine har dem kvar tills du laddar en annan session.</translation>
     </message>
     <message>
         <source>Its lanes and shortcuts are no game type yet.</source>
@@ -3517,10 +3517,6 @@
         <translation>Para ihop</translation>
     </message>
     <message>
-        <source>The PIN is on a screen that is paired already: here in %1, or on the web screen's menu under Pair another screen. It is also in the server's log. This is done once.</source>
-        <translation>PIN-koden finns på en skärm som redan är ihopparad: här i %1, eller i webbskärmens meny under Para ihop en skärm till. Den finns också i serverns logg. Det här görs en gång.</translation>
-    </message>
-    <message>
         <source>Hide the PIN</source>
         <translation>Göm PIN-koden</translation>
     </message>
@@ -3541,10 +3537,6 @@
         <translation>Ihopparning är stängd efter fel PIN-koder. Ny PIN-kod om %1 min.</translation>
     </message>
     <message>
-        <source>A computer, tablet or phone other than the server's own is let in once it has given the PIN.</source>
-        <translation>En annan dator, surfplatta eller telefon än serverns egen släpps in när den har gett PIN-koden.</translation>
-    </message>
-    <message>
         <source>At the venue: songs for planning at home</source>
         <translation>I arenan: låtar att planera med hemma</translation>
     </message>
@@ -3557,8 +3549,8 @@
         <translation>Sparade %1 låtar: %2</translation>
     </message>
     <message>
-        <source>Saves a list of the songs on the server to a USB stick, so that a DJ can plan a game at home with them. The songs themselves are not copied, and nothing from Spotify is in the list.</source>
-        <translation>Sparar en lista över låtarna på servern på ett USB-minne, så att en DJ kan planera en match hemma med dem. Själva låtarna kopieras inte, och inget från Spotify är med i listan.</translation>
+        <source>Saves a list of the songs Engine has to a USB stick, so that a DJ can plan a game at home with them. The songs themselves are not copied, and nothing from Spotify is in the list.</source>
+        <translation>Sparar en lista över låtarna som Engine har på ett USB-minne, så att en DJ kan planera en match hemma med dem. Själva låtarna kopieras inte, och inget från Spotify är med i listan.</translation>
     </message>
     <message>
         <source>The venue's name</source>
@@ -3701,12 +3693,12 @@
         <translation>Redo</translation>
     </message>
     <message>
-        <source>Not connected to the server</source>
-        <translation>Inte ansluten till servern</translation>
+        <source>Not connected to Engine</source>
+        <translation>Inte ansluten till Engine</translation>
     </message>
     <message>
-        <source>This server plays no sound of its own, so it takes no voice either.</source>
-        <translation>Den här servern spelar inget ljud själv, så den tar inte emot någon röst heller.</translation>
+        <source>Engine plays no sound of its own here, so it takes no voice either.</source>
+        <translation>Engine spelar inget ljud själv här, så den tar inte emot någon röst heller.</translation>
     </message>
     <message>
         <source>Hold Announce, here or on the Stream Deck, and speak: the music goes down and the arena hears you until you let go. The microphone is off otherwise.</source>
@@ -3725,6 +3717,10 @@
         <translation>Du hör det buss %1 spelar i arenan, ungefär en tiondels sekund efter.</translation>
     </message>
     <message>
+        <source>Choose a few break songs and a goal song on this computer. When Engine has been gone for a few seconds, this app offers to play them on this computer's own sound. For the arena to hear them, this computer must be connected to its loudspeakers.</source>
+        <translation>Välj några pauslåtar och en mållåt på den här datorn. När Engine har varit borta i några sekunder erbjuder appen att spela dem med den här datorns eget ljud. För att arenan ska höra dem måste datorn vara kopplad till högtalarna.</translation>
+    </message>
+    <message>
         <source>As the computer (%1)</source>
         <translation>Som datorn (%1)</translation>
     </message>
@@ -3735,6 +3731,14 @@
     <message>
         <source>Controllers</source>
         <translation>Kontroller</translation>
+    </message>
+    <message>
+        <source>The PIN is on a screen that is paired already: here in %1, or on the web screen's menu under Pair another screen. It is also in Engine's log. This is done once.</source>
+        <translation>PIN-koden finns på en skärm som redan är ihopparad: här i %1, eller i webbskärmens meny under Para ihop en skärm till. Den finns också i loggen för Engine. Det här görs en gång.</translation>
+    </message>
+    <message>
+        <source>A computer, tablet or phone other than the one that runs Engine is let in once it has given the PIN.</source>
+        <translation>En annan dator, surfplatta eller telefon än den som kör Engine släpps in när den har gett PIN-koden.</translation>
     </message>
     <message>
         <source>Only what passes the mark is sent. The arena does not hear this.</source>
@@ -3773,8 +3777,8 @@
         <translation>Slå på hörlursknappen högst upp, eller håll in Hörlurar på Stream Deck: det du trycker på hörs då här, och inte i arenan. PFL på ett spår låter dig höra vad det spelar före dess reglage.</translation>
     </message>
     <message>
-        <source>You can listen to songs before the arena hears them, on this computer or on a second sound output of the server. Give the headphones outputs of their own in default.toml, under [pfl].</source>
-        <translation>Du kan lyssna på låtar innan arenan hör dem, på den här datorn eller på en andra ljudutgång på servern. Ge hörlurarna egna utgångar i default.toml, under [pfl].</translation>
+        <source>You can listen to songs before the arena hears them, on this computer or on a second sound output of the computer that runs Engine. Give the headphones outputs of their own in default.toml, under [pfl].</source>
+        <translation>Du kan lyssna på låtar innan arenan hör dem, på den här datorn eller på en andra ljudutgång på datorn som kör Engine. Ge hörlurarna egna utgångar i default.toml, under [pfl].</translation>
     </message>
     <message>
         <source>On this computer</source>
@@ -3785,20 +3789,16 @@
         <translation>Ansluten</translation>
     </message>
     <message>
-        <source>The server mixes the headphones and sends them here, about a tenth of a second late.</source>
-        <translation>Servern mixar hörlurarna och skickar dem hit, ungefär en tiondels sekund efter.</translation>
+        <source>Engine mixes the headphones and sends them here, about a tenth of a second late.</source>
+        <translation>Engine mixar hörlurarna och skickar dem hit, ungefär en tiondels sekund efter.</translation>
     </message>
     <message>
         <source>Spotify is not sent: its rules do not allow it.</source>
         <translation>Spotify skickas inte: dess regler tillåter det inte.</translation>
     </message>
     <message>
-        <source>If the box is gone</source>
-        <translation>Om lådan är borta</translation>
-    </message>
-    <message>
-        <source>Choose a few break songs and a goal song on this computer. When the box has been gone for a few seconds, this app offers to play them on this computer's own sound. For the arena to hear them, this computer must be connected to its loudspeakers.</source>
-        <translation>Välj några pauslåtar och en mållåt på den här datorn. När lådan har varit borta i några sekunder erbjuder appen att spela dem med datorns eget ljud. För att arenan ska höra dem måste datorn vara kopplad till högtalarna.</translation>
+        <source>If %1 is gone</source>
+        <translation>Om %1 är borta</translation>
     </message>
     <message>
         <source>Break songs</source>
@@ -3861,8 +3861,8 @@
         <translation>Byt genast</translation>
     </message>
     <message>
-        <source>If the sound output stops and a standby output is ready (set in default.toml on the server), In-game asks first or switches to the standby at once. Switching back is always yours, with one button. A Bluetooth standby is about 0.2 s behind a wired output, so the music jumps a little when switching.</source>
-        <translation>Om ljudutgången slutar fungera och en reserv är redo (ställs in i default.toml på servern) frågar Match först, eller byter genast till reserven. Att byta tillbaka gör du alltid själv, med en knapp. En reserv på Bluetooth är ungefär 0,2 s efter en med kabel, så musiken hoppar lite vid bytet.</translation>
+        <source>If the sound output stops and a standby output is ready (set in default.toml where Engine runs), In-game asks first or switches to the standby at once. Switching back is always yours, with one button. A Bluetooth standby is about 0.2 s behind a wired output, so the music jumps a little when switching.</source>
+        <translation>Om ljudutgången slutar fungera och en reserv är redo (ställs in i default.toml där Engine körs) frågar Match först, eller byter genast till reserven. Att byta tillbaka gör du alltid själv, med en knapp. En reserv på Bluetooth är ungefär 0,2 s efter en med kabel, så musiken hoppar lite vid bytet.</translation>
     </message>
     <message>
         <source>(simulated)</source>
@@ -3885,16 +3885,16 @@
         <translation>Spotify-fel</translation>
     </message>
     <message>
-        <source>The server is built without Spotify</source>
-        <translation>Servern är byggd utan Spotify</translation>
+        <source>Engine is built without Spotify</source>
+        <translation>Engine är byggd utan Spotify</translation>
     </message>
     <message>
-        <source>Not logged in. The server plays Spotify itself and needs Spotify Premium.</source>
-        <translation>Inte inloggad. Servern spelar Spotify själv och behöver Spotify Premium.</translation>
+        <source>Not logged in. Engine plays Spotify itself and needs Spotify Premium.</source>
+        <translation>Inte inloggad. Engine spelar Spotify själv och behöver Spotify Premium.</translation>
     </message>
     <message>
-        <source>The server does not say how Spotify is</source>
-        <translation>Servern säger inte hur det är med Spotify</translation>
+        <source>Engine does not say how Spotify is</source>
+        <translation>Engine säger inte hur det är med Spotify</translation>
     </message>
     <message>
         <source>Spotify is for private listening. Use your own files at games.</source>
@@ -3937,8 +3937,8 @@
         <translation>Logga ut</translation>
     </message>
     <message>
-        <source>When the browser runs on another computer than both %2 and the server, it ends up at a page that does not load. Copy its address (it starts with %1) and paste it here.</source>
-        <translation>När webbläsaren finns på en annan dator än både %2 och servern hamnar den på en sida som inte laddas. Kopiera dess adress (den börjar med %1) och klistra in den här.</translation>
+        <source>When the browser runs on another computer than both %2 and Engine, it ends up at a page that does not load. Copy its address (it starts with %1) and paste it here.</source>
+        <translation>När webbläsaren finns på en annan dator än både %2 och Engine hamnar den på en sida som inte laddas. Kopiera dess adress (den börjar med %1) och klistra in den här.</translation>
     </message>
     <message>
         <source>Done</source>
@@ -4332,12 +4332,12 @@
         <translation>gjord för %1 dagar sedan</translation>
     </message>
     <message>
-        <source>The server is too old for this</source>
-        <translation>Servern är för gammal för det här</translation>
+        <source>Engine is too old for this</source>
+        <translation>Engine är för gammal för det här</translation>
     </message>
     <message>
-        <source>Not connected to the server</source>
-        <translation>Inte ansluten till servern</translation>
+        <source>Not connected to Engine</source>
+        <translation>Inte ansluten till Engine</translation>
     </message>
     <message>
         <source>Cannot read %1</source>
@@ -4348,8 +4348,8 @@
         <translation>%1 är inte en arenas låtlista</translation>
     </message>
     <message>
-        <source>The server cannot use this list</source>
-        <translation>Servern kan inte använda listan</translation>
+        <source>Engine cannot use this list</source>
+        <translation>Engine kan inte använda listan</translation>
     </message>
     <message>
         <source>That venue's list is gone</source>
@@ -4364,8 +4364,8 @@
         <translation>Frågar Spotify …</translation>
     </message>
     <message>
-        <source>Spotify is off or not logged in on the server (Setup › Spotify)</source>
-        <translation>Spotify är av eller inte inloggat på servern (Ställ in › Spotify)</translation>
+        <source>Spotify is off or not logged in (Setup › Spotify)</source>
+        <translation>Spotify är av eller inte inloggat (Ställ in › Spotify)</translation>
     </message>
     <message>
         <source>Spotify could not be asked</source>
@@ -4384,12 +4384,12 @@
         <translation>Skriv arenans namn först</translation>
     </message>
     <message>
-        <source>Not saved: the server is still reading its music folder. Try again in a moment.</source>
-        <translation>Inte sparat: servern läser fortfarande sin musikmapp. Försök igen om en stund.</translation>
+        <source>Not saved: Engine is still reading its music folder. Try again in a moment.</source>
+        <translation>Inte sparat: Engine läser fortfarande sin musikmapp. Försök igen om en stund.</translation>
     </message>
     <message>
-        <source>Not saved: the server is too old for this</source>
-        <translation>Inte sparat: servern är för gammal för det här</translation>
+        <source>Not saved: Engine is too old for this</source>
+        <translation>Inte sparat: Engine är för gammal för det här</translation>
     </message>
     <message>
         <source>Not saved: %1</source>
@@ -4400,19 +4400,19 @@
         <translation>Det går inte att skriva %1</translation>
     </message>
     <message>
-        <source>Not saved: not connected to the server</source>
-        <translation>Inte sparat: inte ansluten till servern</translation>
+        <source>Not saved: not connected to Engine</source>
+        <translation>Inte sparat: inte ansluten till Engine</translation>
     </message>
 </context>
 <context>
     <name>OvcpViews</name>
     <message>
-        <source>%1: not connected to the server</source>
-        <translation>%1: inte ansluten till servern</translation>
+        <source>%1: not connected to Engine</source>
+        <translation>%1: inte ansluten till Engine</translation>
     </message>
     <message>
-        <source>This screen may not do that (pair it with the server)</source>
-        <translation>Den här skärmen får inte göra det (para ihop den med servern)</translation>
+        <source>This screen may not do that (pair it with Engine)</source>
+        <translation>Den här skärmen får inte göra det (para ihop den med Engine)</translation>
     </message>
     <message>
         <source>No game chosen</source>
@@ -4431,8 +4431,8 @@
         <translation>Matcher</translation>
     </message>
     <message>
-        <source>This server reads no game list (it is built without OVR).</source>
-        <translation>Den här servern läser ingen matchlista (den är byggd utan OVR).</translation>
+        <source>Engine reads no game list (it is built without OVR).</source>
+        <translation>Engine läser ingen matchlista (den är byggd utan OVR).</translation>
     </message>
     <message>
         <source>No game list: %1</source>
@@ -4455,8 +4455,8 @@
         <translation>Matchdata</translation>
     </message>
     <message>
-        <source>This server is built without OVR</source>
-        <translation>Den här servern är byggd utan OVR</translation>
+        <source>Engine is built without OVR</source>
+        <translation>Engine är byggd utan OVR</translation>
     </message>
     <message>
         <source>Game time and match data: %1</source>
@@ -4535,16 +4535,16 @@
         <translation>Länk</translation>
     </message>
     <message>
-        <source>Spotify is off or not logged in on the server (Setup › Spotify)</source>
-        <translation>Spotify är av eller inte inloggat på servern (Ställ in › Spotify)</translation>
+        <source>Spotify is off or not logged in (Setup › Spotify)</source>
+        <translation>Spotify är av eller inte inloggat (Ställ in › Spotify)</translation>
     </message>
     <message>
         <source>Nothing found at that link</source>
         <translation>Inget hittades på länken</translation>
     </message>
     <message>
-        <source>Not a link of a service the server knows</source>
-        <translation>Inte en länk till en tjänst som servern känner till</translation>
+        <source>Not a link of a service Engine knows</source>
+        <translation>Inte en länk till en tjänst som Engine känner till</translation>
     </message>
     <message>
         <source>Link: %1</source>
@@ -4609,6 +4609,10 @@
     <message>
         <source>New game</source>
         <translation>Ny match</translation>
+    </message>
+    <message>
+        <source>Game format: that name is one of Engine's own, or a time is out of range</source>
+        <translation>Matchformat: namnet är ett som redan finns i Engine, eller så är en tid för kort eller för lång</translation>
     </message>
     <message>
         <source>Stop the music first: a new game starts only while nothing plays</source>
@@ -4783,8 +4787,8 @@
         <translation>Ta bort: %1</translation>
     </message>
     <message>
-        <source>The server has no Spotify app set up</source>
-        <translation>Servern har ingen Spotify-app inställd</translation>
+        <source>Engine has no Spotify app set up</source>
+        <translation>Engine har ingen Spotify-app inställd</translation>
     </message>
     <message>
         <source>Spotify: %1</source>
@@ -4809,10 +4813,6 @@
     <message>
         <source>Game format: %1</source>
         <translation>Matchformat: %1</translation>
-    </message>
-    <message>
-        <source>Game format: that name is one of the server's own, or a time is out of range</source>
-        <translation>Matchformat: namnet är ett av serverns egna, eller så är en tid för kort eller för lång</translation>
     </message>
     <message>
         <source>Overtime</source>
@@ -5123,8 +5123,8 @@
         <translation>Genvägen %1 finns inte nu</translation>
     </message>
     <message>
-        <source>This screen may not do that (pair it with the server)</source>
-        <translation>Den här skärmen får inte göra det (para ihop den med servern)</translation>
+        <source>This screen may not do that (pair it with Engine)</source>
+        <translation>Den här skärmen får inte göra det (para ihop den med Engine)</translation>
     </message>
     <message>
         <source>Headphones: that song is not in the music folder</source>
@@ -6121,8 +6121,8 @@
         <translation>%1 är övertäckt och kommer tillbaka: stoppa spåret innan du flyttar det</translation>
     </message>
     <message>
-        <source>No buses set up — see default.toml on the server</source>
-        <translation>Inga bussar är inställda – se default.toml på servern</translation>
+        <source>No buses set up — see default.toml where Engine runs</source>
+        <translation>Inga bussar är inställda – se default.toml där Engine körs</translation>
     </message>
     <message>
         <source>No shortcuts set up yet</source>

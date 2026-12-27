@@ -46,7 +46,10 @@ value() { local v=${1//\\/\\\\}; [[ $v == ' '* ]] && v="\\s${v# }"; printf '%s' 
 # what a file has for a key; empty without the file
 kept() { [ -f "$1" ] && sed -n "s/^$2=//p" "$1" | head -1 | sed 's/^\\s/ /; s/\\\\/\\/g' || true; }
 
-check_name() { [ -n "$1" ] && [ "$(printf %s "$1" | LC_ALL=C wc -c)" -le 32 ] && [[ $1 != *[[:cntrl:]\;]* ]] || die "a network's name has 1 to 32 characters, and no ;"; }
+check_name() {
+    iconv -f UTF-8 -t UTF-8 <<<"$1" >/dev/null 2>&1 || die "the network's name has a letter that cannot be read"
+    [ -n "$1" ] && [ "$(printf %s "$1" | LC_ALL=C wc -c)" -le 32 ] && [[ $1 != *[[:cntrl:]\;]* ]] || die "a network's name has 1 to 32 characters, and no ;"
+}
 check_password() { LC_ALL=C grep -qxE '[ -~]{8,63}' <<<"$1" || die "a Wi-Fi password has 8 to 63 characters, and only plain letters, digits and signs"; }
 
 # FILE ID SSID PASSWORD own|venue

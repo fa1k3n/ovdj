@@ -449,7 +449,7 @@ impl Spotify {
         #[cfg(not(feature = "browser"))]
         {
             let _ = start;
-            self.fail(uri, "cannot play: this server is built without Spotify");
+            self.fail(uri, "cannot play: Engine is built without Spotify");
             None
         }
     }
@@ -461,7 +461,7 @@ impl Spotify {
             return None;
         }
         if !self.sim {
-            self.fail(uri, "cannot play: this server is built without Spotify");
+            self.fail(uri, "cannot play: Engine is built without Spotify");
         } else if sim_unavailable(uri) {
             self.fail(uri, UNPLAYABLE);
         }
@@ -675,7 +675,7 @@ impl Spotify {
     /// Why there is no player page to play a track.
     fn no_page(&self) -> &'static str {
         if self.opts.no_player.is_some() {
-            "cannot play: the server's computer cannot play Spotify"
+            "cannot play: the computer that runs Engine cannot play Spotify"
         } else if self.who().is_none() {
             "cannot play: Spotify is not logged in"
         } else {
@@ -983,7 +983,7 @@ mod tests {
         assert!(why.contains("Widevine") && why.contains("music folder"), "{why}");
         assert_eq!(s.login().unwrap_err(), *why);
         assert_eq!(s.lookup(&parse_link(&format!("spotify:track:{ID}")).unwrap()).await.unwrap_err(), *why);
-        assert!(s.take(&format!("spotify:track:{ID}"), 0).unwrap_err().contains("the server's computer cannot play Spotify"));
+        assert!(s.take(&format!("spotify:track:{ID}"), 0).unwrap_err().contains("the computer that runs Engine cannot play Spotify"));
         assert!(rx.try_recv().is_err());
         // the simulation needs no browser
         assert_eq!(Spotify::new(dir.clone(), opts(true), tx).status().state, "out");

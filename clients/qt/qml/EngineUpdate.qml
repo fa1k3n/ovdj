@@ -9,7 +9,7 @@ Panel {
     readonly property var r: KitUpdate.row
     visible: KitUpdate.shown
     height: Math.max(52, words.height) + 58
-    title: Names.product + " Engine"
+    title: Names.engine
     accent: Rink.acc
     Column {
         id: words

@@ -267,7 +267,7 @@ const laneRuns = lane => lane.foreground ? !lane.foreground.paused && !lane.fore
  */
 function setupNote(channels) {
   const chans = Object.values(channels || {});
-  if (!chans.length) return tr('No buses set up — see default.toml on the server');
+  if (!chans.length) return tr('No buses set up — see default.toml where Engine runs');
   if (!chans.some(c => c && Object.keys(c.layers || {}).length)) return tr('No shortcuts set up yet');
   return null;
 }
@@ -1185,10 +1185,10 @@ function main() {
     const since = mmss(gone ? Date.now() - gone : 0);
     const away = !S.up && !pairing && lost > 0 && (moving !== null || Date.now() - lost > AWAY_MS);
     $('away').hidden = !away;
-    $('awaytxt').textContent = moving ? tr('The box moves to the Wi-Fi "{name}". Join that network here too, then look again.', { name: moving }) : tr('The box has not been found for {time}. Is it on, and is this screen on its network?', { time: since });
+    $('awaytxt').textContent = moving ? tr('{engine} moves to the Wi-Fi "{name}". Join that network here too, then look again.', { name: moving, ...NAMES }) : tr('{engine} has not been found for {time}. Is it on, and is this screen on its network?', { time: since, ...NAMES });
     $('down').hidden = S.up || pairing || away;
     document.body.classList.toggle('offline', !S.up);
-    $('down').textContent = wasUp ? tr('Offline — reconnecting… The box has been gone for {time}. The screen shows what it last knew.', { time: since }) : tr('Connecting to {product}… The screen shows what it last knew.', NAMES);
+    $('down').textContent = wasUp ? tr('Offline — reconnecting… {engine} has been gone for {time}. The screen shows what it last knew.', { time: since, ...NAMES }) : tr('Connecting to {product}… The screen shows what it last knew.', NAMES);
     const conn = $('conn');
     conn.textContent = S.up ? tr('Connected') : wasUp ? tr('Offline') : tr('Connecting…');
     conn.className = 'conn' + (S.up ? ' ok' : '');
@@ -1855,19 +1855,19 @@ function main() {
     $('neterr').hidden = !n.error; $('neterr').textContent = sentence(n.error);
     $('netown').hidden = mode !== 'own'; $('netvenue').hidden = mode !== 'venue';
     $('ownsave').textContent = n.wifi === 'own' ? tr('Save') : tr('Use its own');
-    $('ownnote').textContent = n.wifi === 'own' ? tr('Changing these disconnects every screen: join the new network again.') : tr('The box leaves "{name}", and every screen joins its own network instead.', { name: n.venue });
+    $('ownnote').textContent = n.wifi === 'own' ? tr('Changing these disconnects every screen: join the new network again.') : tr('Engine leaves "{name}", and every screen joins its own network instead.', { name: n.venue });
     $('ownsave').disabled = $('join').disabled = net.busy;
     const now = n.wifi === 'venue' ? n.venue : null;
-    const rows = (net.list || []).map(w => `<button type="button" data-wifi="${esc(w.name)}" class="${net.pick === w.name ? 'cur' : ''}" ${w.needs === 'login' ? 'disabled' : ''}><b>${esc(w.name)}</b><span>${w.name === now ? tr('The box is on it') : w.needs === 'login' ? tr('Needs a user name: not possible') : w.needs === 'password' ? tr('Password needed') : tr('Open')}</span><span>${w.signal >= 60 ? tr('Strong') : w.signal >= 35 ? tr('Fair') : tr('Weak')}</span></button>`);
-    morph($('nets'), (net.list ? '' : `<div class="msg2">${tr('Looking for networks…')}</div>`) + (net.failed ? `<div class="msg2">${tr('The box could not look for networks now. Write the name instead.')}</div>` : '') + rows.join('')
+    const rows = (net.list || []).map(w => `<button type="button" data-wifi="${esc(w.name)}" class="${net.pick === w.name ? 'cur' : ''}" ${w.needs === 'login' ? 'disabled' : ''}><b>${esc(w.name)}</b><span>${w.name === now ? tr('Engine is on it') : w.needs === 'login' ? tr('Needs a user name: not possible') : w.needs === 'password' ? tr('Password needed') : tr('Open')}</span><span>${w.signal >= 60 ? tr('Strong') : w.signal >= 35 ? tr('Fair') : tr('Weak')}</span></button>`);
+    morph($('nets'), (net.list ? '' : `<div class="msg2">${tr('Looking for networks…')}</div>`) + (net.failed ? `<div class="msg2">${tr('Engine could not look for networks now. Write the name instead.')}</div>` : '') + rows.join('')
       + (net.list ? `<button type="button" data-wifi="" class="${net.pick === '' ? 'cur' : ''}"><b>${tr('Another network…')}</b><span>${tr('Write its name')}</span></button><button type="button" id="netagain"><b>${tr('Look again')}</b></button>` : ''));
     const w = (net.list || []).find(x => x.name === net.pick);
     $('netother').hidden = net.pick !== '';
     $('joinrow').hidden = net.pick === null || byAddress;
     $('joinpass').hidden = !!w && w.needs === 'nothing';
     $('joinlbl').textContent = !w ? tr('Password, if it has one') : w.needs === 'nothing' ? w.name : tr('Password for {name}', w);
-    $('joinnote').innerHTML = byAddress ? tr('To let the box join another network, open this screen at {address} first. The address it has now will not work there.', { address: '<a href="http://ovdj.local">http://ovdj.local</a>' })
-      : tr('This screen loses the box while it moves. If the box cannot join within a minute, its own network "{name}" comes back.', { name: esc(n.own || '') });
+    $('joinnote').innerHTML = byAddress ? tr('To let Engine join another network, open this screen at {address} first. The address it has now will not work there.', { address: '<a href="http://ovdj.local">http://ovdj.local</a>' })
+      : tr('This screen loses Engine while it moves. If Engine cannot join within a minute, its own network "{name}" comes back.', { name: esc(n.own || '') });
     $('openor').textContent = n.wifi === 'own' ? tr('or, if that does not open, {address}', { address: `http://${n.address}` }) : tr('while the phone is on the same network') + (n.address ? ', ' + tr('or at {address}', { address: `http://${n.address}` }) : '');
   }
   $('netmode').addEventListener('click', e => {
@@ -2028,7 +2028,7 @@ function main() {
     if (!b) return;
     const [section, adapter] = b.dataset.feed.split(':');
     const r = await act(`MATCH ${section.toUpperCase()} ${adapter.toUpperCase()}`, section === 'gametime' ? tr('Game time') : tr('Match data'));
-    if (r && r.code === 501) toast(tr('This server is built without OVR'));
+    if (r && r.code === 501) toast(tr('Engine is built without OVR'));
     else if (r && r.ok && adapter === 'ovr' && !S.ovr.game) openGames();
   });
   $('gamebtn').onclick = () => { if ($('gamelist').hidden) openGames(); else $('gamelist').hidden = true; };
@@ -2037,7 +2037,7 @@ function main() {
     gl.hidden = false;
     gl.innerHTML = `<div class="msg2">${tr('Reading today\'s games…')}</div>`;
     const r = await act('MATCH GAMES', tr('Games'), null, 10000).catch(() => null);   // the server may read the site for up to 8 s
-    if (!r || !r.ok) { gl.innerHTML = `<div class="msg2">${r && r.code === 501 ? tr('This server reads no game list (built without OVR).') : tr('No game list ({why}).', { why: r ? r.code + ' ' + esc(r.text) : tr('not connected') })}</div>`; return; }
+    if (!r || !r.ok) { gl.innerHTML = `<div class="msg2">${r && r.code === 501 ? tr('Engine reads no game list (built without OVR).') : tr('No game list ({why}).', { why: r ? r.code + ' ' + esc(r.text) : tr('not connected') })}</div>`; return; }
     try { S.games = JSON.parse(r.line); } catch (e) { S.games = []; }
     if (!S.games.length) { gl.innerHTML = `<div class="msg2">${tr('No games today.')}</div>`; return; }
     gl.innerHTML = S.games.map(g => `<button data-game="${esc(g.id)}" class="${g.id === S.ovr.game ? 'cur' : ''}"><span>${esc(g.time)}</span>
@@ -2095,7 +2095,7 @@ function main() {
   }
   async function addPreset(name, clip) {
     const addr = nextEffectAddr(S.channels);
-    if (!addr) { toast(tr('This server has one bus only: see default.toml')); return false; }
+    if (!addr) { toast(tr('Engine has one bus only: see default.toml')); return false; }
     const r = await act(`LANE ADD ${addr} ${quote(name)} LOOP ON`, tr('Add sound effect'));
     if (!r || !r.ok) return false;
     const ch = S.channels[addr.split('-')[0]];

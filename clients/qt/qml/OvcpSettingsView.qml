@@ -126,7 +126,7 @@ Item {
                     Btn { id: pairBtn; objectName: "pair-go"; height: 40; kind: "acc"; text: qsTr("Pair"); onClicked: Ovcp.pair(pin.text) } }
                 Txt { objectName: "pair-error"; visible: Ovcp.access === "none" && text !== ""; px: 13; color: Rink.danger; text: Ovcp.pairError }
                 Txt { visible: Ovcp.access === "none"; width: parent.width; wrapMode: Text.WordWrap; elide: Text.ElideNone; px: 12; color: Rink.mute
-                      text: qsTr("The PIN is on a screen that is paired already: here in %1, or on the web screen's menu under Pair another screen. It is also in the server's log. This is done once.").arg(Names.desktop) }
+                      text: qsTr("The PIN is on a screen that is paired already: here in %1, or on the web screen's menu under Pair another screen. It is also in Engine's log. This is done once.").arg(Names.desktop) }
                 Row { visible: Ovcp.access !== "none"; spacing: 8
                     Btn { objectName: "pair-show"; visible: Ovcp.access === "full"; height: 32; text: Ovcp.pin.minutes ? qsTr("Hide the PIN") : qsTr("Pair another screen")
                           onClicked: Ovcp.pin.minutes ? Ovcp.hidePin() : Ovcp.askPin() }
@@ -136,7 +136,7 @@ Item {
                       text: Ovcp.pin.pin ? qsTr("Type it on the new screen within %1 min. It is good for one screen.").arg(Ovcp.pin.minutes)
                                         : qsTr("Pairing is closed after wrong PINs. A new PIN in %1 min.").arg(Ovcp.pin.minutes) }
                 Txt { visible: Ovcp.access !== "none"; width: parent.width; wrapMode: Text.WordWrap; elide: Text.ElideNone; px: 12; color: Rink.mute
-                      text: qsTr("A computer, tablet or phone other than the server's own is let in once it has given the PIN.") }
+                      text: qsTr("A computer, tablet or phone other than the one that runs Engine is let in once it has given the PIN.") }
             }
         }
         }
@@ -168,7 +168,7 @@ Item {
                     }
                 }
                 Txt { width: parent.width; wrapMode: Text.WordWrap; elide: Text.ElideNone; px: 13; color: Rink.mute
-                      text: qsTr("Saves a list of the songs on the server to a USB stick, so that a DJ can plan a game at home with them. The songs themselves are not copied, and nothing from Spotify is in the list.") }
+                      text: qsTr("Saves a list of the songs Engine has to a USB stick, so that a DJ can plan a game at home with them. The songs themselves are not copied, and nothing from Spotify is in the list.") }
                 Field { id: venueName; objectName: "venue-name"; width: Math.min(420, parent.width); maximumLength: 60; text: Venues.venue; placeholderText: qsTr("The venue's name") }
                 Flow { width: parent.width; spacing: 8
                     Repeater {
@@ -339,7 +339,7 @@ Item {
                           color: DeskSound.voiceError ? Rink.danger : DeskSound.voiceState === "connecting" ? Rink.warn : Rink.ok
                           text: DeskSound.voiceError || (DeskSound.voiceState === "connecting" ? qsTr("Connecting …") : DeskSound.voiceState === "talking" ? qsTr("The arena hears you") : qsTr("Ready")) } }
                 Txt { width: parent.width; wrapMode: Text.WordWrap; elide: Text.ElideNone; px: 12; color: Rink.mute
-                      text: !v.up ? qsTr("Not connected to the server") : !DeskSound.voiceOffered ? qsTr("This server plays no sound of its own, so it takes no voice either.")
+                      text: !v.up ? qsTr("Not connected to Engine") : !DeskSound.voiceOffered ? qsTr("Engine plays no sound of its own here, so it takes no voice either.")
                           : qsTr("Hold Announce, here or on the Stream Deck, and speak: the music goes down and the arena hears you until you let go. The microphone is off otherwise.") }
                 Column {
                     visible: micCol.on
@@ -398,10 +398,10 @@ Item {
                 width: parent.width; spacing: 8
                 Txt { objectName: "headphones-status"; width: parent.width; wrapMode: Text.WordWrap; elide: Text.ElideNone; px: 14
                       color: !v.up || !earCol.hp.lane ? Rink.ink : !earCol.hp.ok ? Rink.danger : earCol.hp.heard ? Rink.ok : Rink.warn
-                      text: !v.up ? qsTr("Not connected to the server") : !earCol.hp.lane ? qsTr("None set up") : earCol.hp.ok ? (earCol.hp.heard ? qsTr("Ready") : qsTr("Nobody hears them yet: turn them on here")) : qsTr("No sound: %1").arg(earCol.hp.error || qsTr("the output does not open")) }
+                      text: !v.up ? qsTr("Not connected to Engine") : !earCol.hp.lane ? qsTr("None set up") : earCol.hp.ok ? (earCol.hp.heard ? qsTr("Ready") : qsTr("Nobody hears them yet: turn them on here")) : qsTr("No sound: %1").arg(earCol.hp.error || qsTr("the output does not open")) }
                 Txt { width: parent.width; wrapMode: Text.WordWrap; elide: Text.ElideNone; px: 12; color: Rink.mute
                       text: earCol.hp.lane ? qsTr("Turn on the headphones button at the top, or hold Headphones on the Stream Deck: what you press then is heard here, and not in the arena. PFL on a lane lets you hear what it plays before its fader.")
-                                           : qsTr("You can listen to songs before the arena hears them, on this computer or on a second sound output of the server. Give the headphones outputs of their own in default.toml, under [pfl].") }
+                                           : qsTr("You can listen to songs before the arena hears them, on this computer or on a second sound output of the computer that runs Engine. Give the headphones outputs of their own in default.toml, under [pfl].") }
                 // on this computer, over the network
                 Column {
                     objectName: "listen-panel"
@@ -426,7 +426,7 @@ Item {
                                   kind: AppSettings.listenOutput === modelData.id ? "acc" : ""
                                   onClicked: AppSettings.setListenOutput(modelData.id, modelData.name) } } }
                     Txt { width: parent.width; wrapMode: Text.WordWrap; elide: Text.ElideNone; px: 12; color: Rink.mute
-                          text: (DeskSound.hears === "PFL" ? qsTr("The server mixes the headphones and sends them here, about a tenth of a second late.")
+                          text: (DeskSound.hears === "PFL" ? qsTr("Engine mixes the headphones and sends them here, about a tenth of a second late.")
                                                               : qsTr("You hear what bus %1 plays in the arena, about a tenth of a second late.").arg(DeskSound.hears))
                                 + " " + qsTr("Spotify is not sent: its rules do not allow it.") }
                 }
@@ -437,14 +437,14 @@ Item {
             id: local
             objectName: "local-panel"
             width: parent.width; height: localCol.height + 60
-            title: qsTr("If the box is gone")
+            title: qsTr("If %1 is gone").arg(Names.engine)
             accent: Rink.acc
             Column {
                 id: localCol
                 width: parent.width; spacing: 10
                 onVisibleChanged: if (visible) DeskSound.lookUp()
                 Txt { width: parent.width; wrapMode: Text.WordWrap; elide: Text.ElideNone; px: 12; color: Rink.mute
-                      text: qsTr("Choose a few break songs and a goal song on this computer. When the box has been gone for a few seconds, this app offers to play them on this computer's own sound. For the arena to hear them, this computer must be connected to its loudspeakers.") }
+                      text: qsTr("Choose a few break songs and a goal song on this computer. When Engine has been gone for a few seconds, this app offers to play them on this computer's own sound. For the arena to hear them, this computer must be connected to its loudspeakers.") }
                 Flow { width: parent.width; spacing: 8
                     Txt { text: qsTr("Break songs"); width: 100; height: 32; verticalAlignment: Text.AlignVCenter }
                     Repeater {
@@ -495,7 +495,7 @@ Item {
                               kind: OvcpGame.standbyMode === modelData[0] ? "acc" : ""
                               onClicked: OvcpGame.standbyMode = modelData[0] } } }
                 Txt { width: parent.width; wrapMode: Text.WordWrap; elide: Text.ElideNone; px: 12; color: Rink.mute
-                      text: qsTr("If the sound output stops and a standby output is ready (set in default.toml on the server), In-game asks first or switches to the standby at once. Switching back is always yours, with one button. A Bluetooth standby is about 0.2 s behind a wired output, so the music jumps a little when switching.") }
+                      text: qsTr("If the sound output stops and a standby output is ready (set in default.toml where Engine runs), In-game asks first or switches to the standby at once. Switching back is always yours, with one button. A Bluetooth standby is about 0.2 s behind a wired output, so the music jumps a little when switching.") }
             }
         }
         }
@@ -516,9 +516,9 @@ Item {
                           case "login": return qsTr("Sign in to Spotify in the browser that opened.") + sim
                           case "connecting": return qsTr("Connecting to Spotify …") + sim
                           case "error": return (v.sp.text || qsTr("Spotify failed")) + sim
-                          case "off": return v.sp.text || qsTr("The server is built without Spotify")
-                          case "out": return qsTr("Not logged in. The server plays Spotify itself and needs Spotify Premium.") + sim
-                          default: return Ovcp.connected ? qsTr("The server does not say how Spotify is") : qsTr("Not connected to the server")
+                          case "off": return v.sp.text || qsTr("Engine is built without Spotify")
+                          case "out": return qsTr("Not logged in. Engine plays Spotify itself and needs Spotify Premium.") + sim
+                          default: return Ovcp.connected ? qsTr("Engine does not say how Spotify is") : qsTr("Not connected to Engine")
                           } } }
                 // what Spotify allows, said before it is turned on; one line of it stays (SP-14)
                 Rectangle {
@@ -556,7 +556,7 @@ Item {
                     width: parent.width; spacing: 6
                     visible: v.sp.state === "login"
                     Txt { width: parent.width; wrapMode: Text.WordWrap; elide: Text.ElideNone; px: 12; color: Rink.mute
-                          text: qsTr("When the browser runs on another computer than both %2 and the server, it ends up at a page that does not load. Copy its address (it starts with %1) and paste it here.").arg(v.sp.redirect || "http://127.0.0.1:8898/login").arg(Names.desktop) }
+                          text: qsTr("When the browser runs on another computer than both %2 and Engine, it ends up at a page that does not load. Copy its address (it starts with %1) and paste it here.").arg(v.sp.redirect || "http://127.0.0.1:8898/login").arg(Names.desktop) }
                     Row { width: parent.width; spacing: 8
                         Field { id: paste; objectName: "spotify-paste"; width: parent.width - pasteBtn.width - 8; placeholderText: (v.sp.redirect || "") + "?code=…"; onAccepted: pasteBtn.clicked() }
                         Btn { id: pasteBtn; objectName: "spotify-paste-done"; height: 40; text: qsTr("Done"); enabled: paste.text.trim() !== ""
