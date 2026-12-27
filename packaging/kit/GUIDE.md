@@ -60,8 +60,11 @@ The kit's system is Fedora IoT. A new version is laid beside the one that runs, 
 kit goes back to the one before by itself.
 
 **To update it from a USB stick** (a kit made from the card image): copy the update, a file that ends with `.ovdj-update`, to a stick and put it in the
-kit. It waits until nothing plays and no game is on, and then starts again by itself; that takes some minutes. Only updates signed by OV DJ
-are taken. There are none to download yet.
+kit. It waits until nothing plays and no game is on, and then starts again by itself; that takes some minutes. If the power goes meanwhile, it
+goes on at the next start. Only updates signed by OV DJ are taken. There are none to download yet.
+
+A kit takes releases only. To try the builds of every night as well, which nobody has tested, write `updates = nightly` in `ovdj-kit.txt` before the
+first start, or log in as `admin` later: `sudo ovdj-kit updates nightly`, and `sudo ovdj-kit updates release` to stop. Not for a kit that is used at games.
 
 To make the image, on a Fedora computer with a 64-bit ARM processor, with the two packages in `dist/`:
 

@@ -664,7 +664,7 @@ void OvcpGameTypes::previewText(const QString &text, const QString &path) {
         emit previewChanged();
     });
     if (id.isEmpty())
-        emit toast(tr("Game types: not connected to the server"));
+        emit toast(tr("Game types: not connected to Engine"));
 }
 
 void OvcpGameTypes::confirm() {
@@ -735,7 +735,7 @@ void OvcpGameTypes::load(const QString &json, const QString &name) {
     if (id.isEmpty()) {
         m_busy = false;
         emit previewChanged();
-        emit toast(tr("Game types: not connected to the server"));
+        emit toast(tr("Game types: not connected to Engine"));
     }
 }
 
@@ -868,7 +868,7 @@ void OvcpGameTypes::write(const QString &name, const QString &path, bool copy) {
         emit savedTo(path);
     });
     if (id.isEmpty())
-        emit toast(tr("Not saved: not connected to the server"));
+        emit toast(tr("Not saved: not connected to Engine"));
 }
 
 // ---------- the pads ----------
@@ -877,13 +877,13 @@ void OvcpGameTypes::send(const QString &cmd, const QString &what, std::function<
     const QString id = m_client->request(cmd, [this, what, done](const OvcpMessage &m) {
         if (!m.ok()) {
             const QString why = refusalReason(m.head);
-            emit toast(what + ": " + (why.isEmpty() ? tr("the server refused it") : why));
+            emit toast(what + ": " + (why.isEmpty() ? tr("Engine refused it") : why));
         } else if (done) {
             done();
         }
     });
     if (id.isEmpty())
-        emit toast(tr("%1: not connected to the server").arg(what));
+        emit toast(tr("%1: not connected to Engine").arg(what));
 }
 
 void OvcpGameTypes::setSport(const QString &sport) {
@@ -1022,7 +1022,7 @@ void OvcpGameTypes::addLane(int ch, const QVariantMap &look) {
     const QList<Group> all = groups(m_game->channels());
     const QString addr = newLane(m_game->channels(), ch);
     if (addr.isEmpty()) {
-        emit toast(tr("No buses set up: see default.toml on the server"));
+        emit toast(tr("No buses set up: see default.toml where Engine runs"));
         return;
     }
     // beside the music: a sound effect, one sound that every press has (#264)

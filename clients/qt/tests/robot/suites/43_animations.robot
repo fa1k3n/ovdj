@@ -50,7 +50,7 @@ The Shortcut That Plays Moves With The Beat
     # another shortcut stands still
     It Is    ovcp-pad-beat-1-20    beat    0
     Go To Setup    look
-    Sleep    0.5s    the page has come in
+    Wait Until Still    toggle-beat
     Take Screenshot    beat-setup
     Click    toggle-beat
     Client Setting Should Be    beat    False

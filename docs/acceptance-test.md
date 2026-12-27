@@ -1,7 +1,7 @@
 # User acceptance test of OV DJ
 
-This is the test you do by hand, to accept everything built so far. OV DJ Engine is the box: the
-server that plays the music. OV DJ Desktop is the desk: the app you press. OV DJ Web is the web screen: the box's own page for
+This is the test you do by hand, to accept everything built so far. OV DJ Engine is the
+program that plays the music, and "the Engine computer" is the one it runs on. OV DJ Desktop is the desk: the app you press. OV DJ Web is the web screen: Engine's own page for
 a phone or a tablet.
 
 **How to use it**
@@ -23,7 +23,7 @@ The steps are for the version this file came with: every change to OV DJ changes
 | Thing | For |
 |---|---|
 | The laptop with Fedora | parts A to F |
-| A second computer with Fedora (the box) | parts D and F |
+| A second computer with Fedora (the Engine computer) | parts D and F |
 | A Stream Deck (the XL is the one tried so far) | part B |
 | A phone, and a tablet if you have one | parts C and G |
 | Wired headphones, and a USB sound card or a USB headset | A28 to A31, parts D and E |
@@ -32,7 +32,7 @@ The steps are for the version this file came with: every change to OV DJ changes
 | Loudspeakers and an amplifier in the arena | part E |
 | A Raspberry Pi 4, its power supply and a **spare** SD card | part G |
 | A computer with Windows 10 or 11 | part H |
-| Spotify Premium and Firefox on the box | A32 to A35, F3 |
+| Spotify Premium and Firefox on the Engine computer | A32 to A35, F3 |
 
 ### 1.2 Install
 
@@ -49,7 +49,7 @@ services `ovdj-engine-dev` and `ovdj-desktop-dev`, and **OV DJ Desktop (dev)** i
    must have a `…windows-x64.exe`, an `ovdj-engine-….aarch64.rpm` and an `ovdj-kit-….noarch.rpm`. If not, start the workflow
    **Nightly RPMs** on GitHub (Actions, on main) and wait for it.
 2. Fedora: `sudo dnf install ./ovdj-desktop-*.x86_64.rpm ./ovdj-engine-*.x86_64.rpm` (take the files for your Fedora release).
-3. Start the box: `systemctl --user enable --now ovdj-engine`. Start the desk: **OV DJ Desktop** in the app menu.
+3. Start Engine: `systemctl --user enable --now ovdj-engine`. Start the desk: **OV DJ Desktop** in the app menu.
 
 In the tests the services are called `ovdj-engine-dev` and `ovdj-desktop-dev`. With the packages, write `ovdj-engine`, and start and quit
 OV DJ Desktop by hand.
@@ -108,10 +108,10 @@ output = "default"
 district = 15
 ```
 
-Each channel is a bus, as the screens call it: channel 1 is the music, channel 2 the sound effects. The box reads the file only when it starts, so restart it after every
+Each channel is a bus, as the screens call it: channel 1 is the music, channel 2 the sound effects. Engine reads the file only when it starts, so restart it after every
 change: `systemctl --user restart ovdj-engine-dev`. Its log is `journalctl --user -u ovdj-engine-dev -f`.
 
-`0.0.0.0` lets phones and other computers in. If they cannot reach the box, open its firewall:
+`0.0.0.0` lets phones and other computers in. If they cannot reach Engine, open its computer's firewall:
 `sudo firewall-cmd --add-port=5270-5271/tcp` (until the next restart of the computer).
 
 ### 1.6 Reset to a clean state
@@ -161,7 +161,7 @@ Look that your own shortcuts and songs are there. Then you can delete the four `
 
 ## Part A. The desk alone (the laptop)
 
-Box and desk are both on the laptop. You hold the mouse and the keyboard, and hear the laptop's own speakers.
+Engine and the desk are both on the laptop. You hold the mouse and the keyboard, and hear the laptop's own speakers.
 
 ### A1. Start, splash and full screen
 
@@ -179,11 +179,11 @@ Needs: the laptop. Start from a reset (1.6).
    Home goal plays, though the shortcuts still move. Press **Esc**.
 5. Press **F11**. → Full screen, no window frame. Press **Esc**. → It stays in full screen.
 6. Quit with full screen on and start again. → It opens in full screen. Press **F11** to leave it.
-7. Only if you have a big music folder (1000 songs): set `media` to it, stop the box, move
+7. Only if you have a big music folder (1000 songs): set `media` to it, stop Engine, move
    `~/.local/share/ovdj/media-index.json` away and start. → The splash and the bottom line count: "Reading the music: 120 of
    2000". You can use the app meanwhile.
 
-### A2. A new box gets the standard game type
+### A2. A new Engine gets the standard game type
 
 Covers: DC-22, DC-42, DC-43, DC-152, RP-01, RP-62, RP-66, RP-70
 Needs: a reset (1.6).
@@ -272,7 +272,7 @@ Needs: the standard game, sounds in `sfx/`.
 9. Press **×** at the heading **Effects**. → It stays, and it says how many lanes it has. Drag both lanes to **Music** and press **×**
    again. → The heading is gone, in **Timeline** too, and **Sessions** says "Changed since".
 10. Press **+ Add a bus** at the top at the right. → It offers **Effects**, and no bus that is not in `default.toml`. Choose it, and drag
-    the two lanes back. Press **+ Add a bus** again. → "Every bus of this server is shown."
+    the two lanes back. Press **+ Add a bus** again. → "Every bus Engine has is shown."
 
 ### A7. Announce, Stop music and Stop now
 
@@ -318,7 +318,7 @@ Needs: the standard game. **Setup › Game**: Game time **By hand**, Match data 
    overtime, and the button is gone. Press **Done**.
 8. In **Sessions**, press **+ Own…**. Write `UAT cup`, 2 periods, 15 minutes each, an intermission of 10, overtime **None** and
    shootout **None**. Press **Save and use**. → It is in the list and chosen: "2 periods of 15 min. Intermission 10 min."
-9. Restart the box, and press **New game** twice in **Set list**. → **UAT cup** is still chosen.
+9. Restart Engine, and press **New game** twice in **Set list**. → **UAT cup** is still chosen.
 10. Press **Change it…** and **Remove**. → It is gone from the list. Press **Seniors 3 × 20** and **New game** twice.
 
 ### A10. The Set list: covers and playback
@@ -541,7 +541,7 @@ Needs: one loud and one quiet song on **Break music**.
 1. In **Setup › Sound**, look at **Equally loud songs**. → A line says how many songs are measured, at last "All … songs are measured".
 2. With it off, play the loud song and then the quiet one. → You hear the difference.
 3. Switch it on, at −18 LUFS. Play both again from the start. → About equally loud. The change counts from the next song that starts.
-4. Restart the box. → The switch is still on. Switch it off.
+4. Restart Engine. → The switch is still on. Switch it off.
 
 ### A23. The look, and the tabs in Setup
 
@@ -560,22 +560,22 @@ Needs: the standard game.
 Covers: RP-32, RP-33
 Needs: the standard game.
 
-1. Play a break song, set the score to 1–0, and restart the box: `systemctl --user restart ovdj-engine-dev`. → The music stops. The desk
+1. Play a break song, set the score to 1–0, and restart Engine: `systemctl --user restart ovdj-engine-dev`. → The music stops. The desk
    connects again by itself within a few seconds.
 2. Look. → The shortcuts, the songs and the score are there. **Nothing plays by itself.**
 3. Press **Break music**. → The same song plays from its start.
 4. Pull the power, or hold the power button, only if you want to be sure. Start again. → The same as in step 2.
 
-### A25. The box goes away
+### A25. Engine goes away
 
 Covers: DC-16, DC-21, DC-85
 Needs: the standard game.
 
-1. Stop the box: `systemctl --user stop ovdj-engine-dev`. → **In-game** says "Offline — reconnecting…" and shows what it last knew. The bar at
+1. Stop Engine: `systemctl --user stop ovdj-engine-dev`. → **In-game** says "Offline — reconnecting…" and shows what it last knew. The bar at
    the top does not say Connected.
 2. Press a shortcut. → Nothing plays, and nothing is played later either.
 3. Open **Setup**. → The tab **Server** has a dot.
-4. Start the box: `systemctl --user start ovdj-engine-dev`. → Connected again by itself.
+4. Start Engine: `systemctl --user start ovdj-engine-dev`. → Connected again by itself.
 
 ### A26. Songs come and go in the music folder
 
@@ -624,10 +624,10 @@ Needs: a USB sound card or headset plugged in. Keep a copy of your `default.toml
 
 1. Run `ovdj-engine --list-outputs`. → All sound outputs with a name and a description. The USB one is there. A Bluetooth loudspeaker is
    there when it is connected.
-2. Write `outputt = "default"` for channel 1 and restart the box. Look in the log. → It does not start. It says the line and the
+2. Write `outputt = "default"` for channel 1 and restart Engine. Look in the log. → It does not start. It says the line and the
    wrong word, and which words it knows.
-3. Take away both `[[channel]]` parts and restart. → The box runs. OV DJ Desktop and <http://localhost:5271/> say "No buses set up —
-   see default.toml on the server".
+3. Take away both `[[channel]]` parts and restart. → Engine runs. OV DJ Desktop and <http://localhost:5271/> say "No buses set up —
+   see default.toml where Engine runs".
 4. Set `output` of channel 1 and 2 to the USB one's name. Restart and play. → The sound comes from the USB one.
 5. Put your copy back and restart. → All your shortcuts are there.
 
@@ -666,7 +666,7 @@ and 2 to the arena's name. Add this at the end with the headphones' name (not `d
 outputs = [{ name = "THE-HEADPHONES-NAME" }]
 ```
 
-Do you still have a channel with `headphones = true`? Take that channel out. The box does not start with it, and the log says what
+Do you still have a channel with `headphones = true`? Take that channel out. Engine does not start with it, and the log says what
 to write.
 
 1. Open **Setup › Sound**. → Headphones: **Ready**.
@@ -693,7 +693,7 @@ to write.
     button again.
 13. Pull out the headphones' sound card, if it is the USB one, while you listen to a song. → A line says "Listening ended: …" with
     the reason. Nothing goes to the arena. Put it back.
-14. Give the headphones the same output as the arena and restart. → The box does not start. The log says the line, and that the
+14. Give the headphones the same output as the arena and restart. → Engine does not start. The log says the line, and that the
     headphones need an output of their own. Put it right.
 
 ### A31. Compare two songs, and hear a transition **[HW]**
@@ -714,13 +714,13 @@ Covers: DC-41, RP-52, RP-79, SP-03, SP-04, SP-05, SP-12, SP-14
 Needs: Spotify Premium, Firefox, and your own app at developer.spotify.com with the address `http://127.0.0.1:8898/login`.
 Spotify is for private listening, so do these tests at home.
 
-1. If the box does not know your app: stop it and run `ovdj-engine --spotify-client-id YOUR-ID` once. Press **Ctrl+C** and start the
+1. If Engine does not know your app: stop it and run `ovdj-engine --spotify-client-id YOUR-ID` once. Press **Ctrl+C** and start the
    service again.
 2. In **Setup › Spotify**, log out if you are logged in. → A box says what Spotify's rules allow, with a link.
 3. Press **I understand, log in**. → Spotify's own page opens in the browser. Log in. → The page says that you can close it. Setup says
    "Logged in as …".
 4. Look at the bottom line and the web screen. → Both know that Spotify is on.
-5. Restart the box. → Still logged in.
+5. Restart Engine. → Still logged in.
 6. Run `ls -l ~/.local/share/ovdj/spotify`. → Only you can read `web-login.json` (`-rw-------`).
 7. Look in the log. → No password and no long secret code.
 
@@ -743,7 +743,7 @@ Needs: A32.
    most a very short gap. They never sound together.
 8. In the OVCP terminal, write `PLAY 1-60 ` and a word of the song's title, then **Tab**. → It finds the song.
 9. Look in the Set list. → Only Spotify songs have a mark.
-10. Restart the box. → The Spotify songs still have their names and covers.
+10. Restart Engine. → The Spotify songs still have their names and covers.
 
 ### A34. Spotify without a network
 
@@ -819,7 +819,7 @@ Needs: the standard game.
    Click it away.
 8. Put songs on Break music. In **Sessions**, press **Save this setup as one…** and save it as `UAT hand over`. Choose **Nothing** under **Goes
    over to**, and save. → **Sessions** says "Changed since". Press **Start from it** at **UAT hand over**, and once more. → Home goal goes over to Break music.
-9. Restart the box. → It still does. Choose **Nothing**.
+9. Restart Engine. → It still does. Choose **Nothing**.
 
 ### A39. A hand-over on the beat
 
@@ -879,7 +879,7 @@ Needs: the standard game with teams (A9), and a spreadsheet program. At least on
    change one letter of a title in `ovcp-play-log.txt` with a text editor and save. Press **Check** with an empty field. → "The
    list was changed afterwards", and which entry.
 10. Put it back with `cp ~/log-copy ovcp-play-log.txt` and press **Check**. → Nothing was changed.
-11. Play a song and restart the box in the middle of it. Press **Check**. → Nothing was changed. The song from before is still in
+11. Play a song and restart Engine in the middle of it. Press **Check**. → Nothing was changed. The song from before is still in
     the list.
 
 ### A42. A private session
@@ -892,7 +892,7 @@ Needs: A41.
    yellow dot.
 3. Play two songs and stop them. Open another tab in Setup, and **Admin** again. → The number of songs is the same as before.
 4. In **Sessions**, press **New game**. → The dot is gone, and songs are written down again.
-5. Switch it on, and restart the box. → Songs are written down again.
+5. Switch it on, and restart Engine. → Songs are written down again.
 6. Press **Check**. → Nothing was changed.
 
 ### A43. Make In-game's shortcuts your own
@@ -929,13 +929,13 @@ Needs: a computer that still has Puckspin, with your own set-up. Do this before 
 3. Start it. → The splash says **OV DJ** and **On Venue DJ**. The first-time tour comes once: press **Skip** and **Close**. The shortcuts, the look, the game type and the keys are as before, and no
    PIN is asked for.
 4. Run `ls ~/.config "$(xdg-user-dir DOCUMENTS)"`. → `ovdj-desktop` and `OV DJ` are there. `puckspin` and `Puckspin` are not.
-5. With the packages: `systemctl --user status ovdj`. → It shows `ovdj-engine.service`. If the box started by itself before, it still
+5. With the packages: `systemctl --user status ovdj`. → It shows `ovdj-engine.service`. If Engine started by itself before, it still
    does after a restart of the computer.
 6. If Puckspin was pinned in the dock: take the old icon away, and pin **OV DJ Desktop**. → One icon for the app that runs.
-7. Look in **Setup › Server** and **Sessions**. → The server you had, and all your saved sessions.
-8. Run `ls ~/.local/share/ovdj ~/.local/share/ovdj/sessions` on the computer with the server. → The files are called `ovcp-…` and
+7. Look in **Setup › Server** and **Sessions**. → The address you had, and all your saved sessions.
+8. Run `ls ~/.local/share/ovdj ~/.local/share/ovdj/sessions` on the computer that runs Engine. → The files are called `ovcp-…` and
    `….ovcp.json`. None is called `rcp-…` or `….rcp.json`.
-9. If you have a Companion, a screen or a script of your own that connects to `/rcp`: use it. → It works as before. The server's log says
+9. If you have a Companion, a screen or a script of your own that connects to `/rcp`: use it. → It works as before. Engine's log says
    "uses the old path /rcp".
 
 ### A45. The first-time tour
@@ -958,8 +958,8 @@ Needs: a reset (1.6), with songs in `goals/`, `pause/` and `sfx/`. Do not press 
    that everything is ready.
 10. Play a song and look at **Show the tour again**. → It is gray: "Stop the music first". Stop the song and start the tour. Play a song
     from a phone, or with the deck. → The tour closes and says why.
-11. Quit the app, stop the box, reset only the app (`test -d ~/uat-backup && rm -rf ~/.config/ovdj-desktop`) and start it. → The tour says
-    that OV DJ can't find its music player, and shows where to write the address. **Next** is gray. Start the box. → The usual welcome comes,
+11. Quit the app, stop Engine, reset only the app (`test -d ~/uat-backup && rm -rf ~/.config/ovdj-desktop`) and start it. → The tour says
+    that OV DJ can't find its music player, and shows where to write the address. **Next** is gray. Start Engine. → The usual welcome comes,
    and **Next** works.
 
 ### A46. In Swedish and in English
@@ -992,7 +992,7 @@ step 7 the headphones of A30.
    with no crackle, and is as loud as before at the top. It cannot be made louder than that.
 4. Press **Mute** under Music, and play **Crowd SFX**. → The music is silent and its song plays on. The effect is heard. **Mixer** in the
    menu has a red dot, on every page. Press **Muted**. → The music is back, as loud as before.
-5. Drag **Master** down to 0 %. → Everything is silent. Restart the box with Master at 50 %. → It still stands at 50 %, and with
+5. Drag **Master** down to 0 %. → Everything is silent. Restart Engine with Master at 50 %. → It still stands at 50 %, and with
    nothing playing every meter is down. Drag it up.
 6. Press **Open in its own window**. → The mixer is in a window of its own, to put on the other screen, and the page says so. The
    faders work there while the main window is on another page. Esc, Space and F1–F8 do there what they do in the main window. Close
@@ -1112,8 +1112,8 @@ Needs: the standard game, no game followed on OVR, a phone that is paired, and h
 3. Press the banner in **In-game**. → It is gone there, and the phone still has it. Wait. → It goes from the phone when the time is out.
 4. Open **Automation & Alerts**. → Under **Alerts** is the text with the time it came.
 5. Add **One minute left of a period**. In **In-game**, press the score and then **Next period** and **Start the clock**. → The clock in the
-   score goes by the second. Note what it says, and restart the box: `systemctl --user restart ovdj-engine-dev`. → When it is back, the clock has
-   gone on as if the box had never been away, and the bar at the top says to check it against the arena's.
+   score goes by the second. Note what it says, and restart Engine: `systemctl --user restart ovdj-engine-dev`. → When it is back, the clock has
+   gone on as if Engine had never been away, and the bar at the top says to check it against the arena's.
 6. In the OVCP terminal: `MATCH SET CLOCK 18:50`. → Ten seconds later: "1 minute left of the 1st period: announce it", and it counts down. Press
    **Stop the clock**. → The time is gone from the banner. Press **Start the clock**. → It is back.
 7. Add **The intermission ends** with the intermission 1 minute and 30 s before. `MATCH SET CLOCK 20:00`. → The clock stands. 30 s later: "The
@@ -1261,7 +1261,7 @@ Needs: a Stream Deck, the standard game.
    Press **Add**. → The keys light up. The bottom line says **Deck** with a green dot.
 3. Pull it out. → "Not plugged in", what to check, and a dot on the tab. Put it back. → It works again by itself.
 4. Switch it off in the list. → The keys go dark. Switch it on.
-5. Stop the box. → The keys turn gray and do nothing. Start the box. → They are back.
+5. Stop Engine. → The keys turn gray and do nothing. Start Engine. → They are back.
 6. Quit OV DJ Desktop. → The keys go dark. Start it again. → They are back without a click.
 
 ### B2. Play from the deck **[HW]**
@@ -1333,13 +1333,13 @@ Needs: B1 and the headphones of A30.
 3. Let go. → The tint goes away. Press **Headphones** alone. → Silence in the headphones.
 4. Press the headphones button on the screen, and then **Home goal** on the deck. → Only in the headphones. Press the button on
    the screen again.
-5. Take `[pfl]` out of `default.toml` and restart the box. → The key is gray and says "None set up". The top bar has no headphones
+5. Take `[pfl]` out of `default.toml` and restart Engine. → The key is gray and says "None set up". The top bar has no headphones
    button.
 
 ### B8. Bitfocus Companion **[HW]**
 
 Covers: SD-16
-Needs: Companion on the box's computer. Switch the Stream Deck off in **Setup › Controllers** in OV DJ Desktop first. Skip this test if you do not use Companion.
+Needs: Companion on the Engine computer. Switch the Stream Deck off in **Setup › Controllers** in OV DJ Desktop first. Skip this test if you do not use Companion.
 
 1. Add the connection **Generic: TCP/UDP**: `127.0.0.1`, port `5270`, TCP.
 2. Add a trigger that sends `PING` every 5 seconds.
@@ -1442,7 +1442,7 @@ Needs: B1.
 2. Do it again, and press **Stop music** while the record turns. → All the keys are there at once.
 3. Quit OV DJ Desktop and start it. → The deck is greeted.
 4. Pull the deck out and put it straight back. → The keys come back with no greeting.
-5. Stop the box and start it. → No greeting.
+5. Stop Engine and start it. → No greeting.
 6. Switch off **Greet when connected**, pull the deck out, count to ten and plug it in. → The keys are there with no greeting. Switch it on.
 
 ### B14. The deck moves with the music **[HW]**
@@ -1505,7 +1505,7 @@ Needs: a small USB MIDI mixer. The ready layout is for the Korg nanoKONTROL2; wi
 
 ## Part C. The web screen on a phone or a tablet
 
-The box is the laptop. Phone and laptop are on the same Wi-Fi. Find the laptop's address with `hostname -I`.
+Engine runs on the laptop. Phone and laptop are on the same Wi-Fi. Find the laptop's address with `hostname -I`.
 
 ### C1. Open it and pair **[HW]**
 
@@ -1516,7 +1516,7 @@ Needs: a phone or a tablet, and the standard game.
 2. Write `000000` and press **Pair**. → It says that the PIN is wrong.
 3. On the laptop, press **Pair another screen** in **Setup › Server**. → A PIN of 6 digits.
 4. Write the PIN and a name on the phone, and press **Pair**. → The screen opens.
-5. Close the page and open it again. Restart the box. → No PIN is asked for.
+5. Close the page and open it again. Restart Engine. → No PIN is asked for.
 6. On the phone, press **⋯** and **Pair another screen**. → A new PIN: the first one is used up.
 7. Press **⋯** and **Forget this screen**. → It asks for a PIN again. Pair it.
 
@@ -1616,7 +1616,7 @@ Needs: an iPhone or iPad with Safari, or Android with Chrome.
 3. Hold it upright and on its side. → Every button is on the screen and big enough for a finger. On a phone the menu is at the bottom.
 4. Pinch, double-tap and drag the page. → It does not zoom or slide away.
 5. Read the note about **Auto-Lock**, and press **OK**. Reload. → It does not come back.
-6. Turn off Wi-Fi on the phone for 15 seconds. → "The box is not found…" and **Look again**. Turn it on. → It comes back.
+6. Turn off Wi-Fi on the phone for 15 seconds. → "OV DJ Engine has not been found for …" and **Look again**. Turn it on. → It comes back.
 
 ### C10. Hand over from the screen **[HW]**
 
@@ -1655,26 +1655,26 @@ Needs: C1, and a phone whose language is Swedish.
 2. Press **⋯** in the corner and choose **English** under **Språk**. → The screen is in English. Music that plays goes on. The desk does not change.
 3. Close the page and open it again. → Still English. Press **⋯** and choose **As this device (Svenska)**. → Swedish again.
 
-## Part D. Two computers: the box and the desk
+## Part D. Two computers: Engine and the desk
 
-The box is one computer with loudspeakers. The desk is the laptop. Both are on the same network. Install both from the same build. On
-the laptop, stop its own box: `systemctl --user stop ovdj-engine-dev`. On the box, write the `default.toml` of 1.5 and add:
+The Engine computer is one with loudspeakers. The desk is the laptop. Both are on the same network. Install both from the same build. On
+the laptop, stop its own Engine: `systemctl --user stop ovdj-engine-dev`. On the Engine computer, write the `default.toml` of 1.5 and add:
 
 ```toml
 [pfl]
 outputs = [{ network = "desks" }]
 ```
 
-### D1. Pair the desk with the box **[HW] [2 PC]**
+### D1. Pair the desk with Engine **[HW] [2 PC]**
 
 Covers: DC-92, DC-93, RP-29, RP-30
 Needs: two computers.
 
-1. On the laptop, write the box's address in **Setup › Server** and press **Connect**. → "… does not know this computer yet". Every view
+1. On the laptop, write the Engine computer's address in **Setup › Server** and press **Connect**. → "… does not know this computer yet". Every view
    says so.
-2. On the box, find the PIN: `journalctl --user -u ovdj-engine | grep PIN | tail -1`. Write a wrong PIN on the laptop first. → "Wrong PIN".
-3. Write the right PIN and press **Pair**. → **Connected**. Your shortcuts are the box's.
-4. Load the standard game on the box, and press **Home goal** on the laptop. → The music comes from the box.
+2. On the Engine computer, find the PIN: `journalctl --user -u ovdj-engine | grep PIN | tail -1`. Write a wrong PIN on the laptop first. → "Wrong PIN".
+3. Write the right PIN and press **Pair**. → **Connected**. Your shortcuts are Engine's.
+4. Load the standard game on the Engine computer, and press **Home goal** on the laptop. → The music comes from Engine.
 5. Quit and start OV DJ Desktop. → Connected, without a PIN.
 6. Run `ls -l ~/.config/ovdj-desktop/paired.json`. → Only you can read it.
 7. Press **Forget this computer** in **Setup › Server**. → It asks for the PIN again. Pair it.
@@ -1688,10 +1688,10 @@ Needs: D1, headphones in the laptop.
 2. Press the headphones button in the top bar. → A message says that nobody hears the headphones, and the button does not turn on.
    In **Set list**, the small headphones under each lane are gray, and say why.
 3. In **Setup › Sound**, switch on **On this computer** and choose the output. → **Ready**.
-4. Press the headphones button, and then **Home goal**. → You hear the song in the laptop. The box's loudspeakers do not play it.
+4. Press the headphones button, and then **Home goal**. → You hear the song in the laptop. The Engine computer's loudspeakers do not play it.
 5. Listen for five minutes while the arena plays. → Smooth, with no cracks.
 6. Turn up **Arena** in the headphones' sliders. → You hear the arena, a little late.
-7. If the box has Spotify: play a Spotify song in the arena with **Arena** up. → Silence in the headphones. Spotify's sound is
+7. If Engine has Spotify: play a Spotify song in the arena with **Arena** up. → Silence in the headphones. Spotify's sound is
    never sent.
 8. Restart OV DJ Desktop. → The headphones are on, with the same output.
 9. While you listen to a song, switch **On this computer** off. → "Listening ended: …" with the reason, and nothing goes to the
@@ -1700,11 +1700,11 @@ Needs: D1, headphones in the laptop.
 ### D3. Talk to the arena **[HW] [2 PC]**
 
 Covers: DC-95, RP-130, RP-131, SD-28
-Needs: D1 and a microphone. Turn the box's loudspeakers down first, or sit in another room.
+Needs: D1 and a microphone. Turn the Engine computer's loudspeakers down first, or sit in another room.
 
 1. Look at **Announce** in **In-game**. → **Announce**, as before. The microphone is off until you turn it on.
 2. In **Setup › Sound**, switch on **Talk to the arena from this computer** and choose the microphone. → "Ready".
-3. Hold **Hold to try** and speak. → The bar moves. The box is silent. Change **Louder** until the bar is good.
+3. Hold **Hold to try** and speak. → The bar moves. Engine is silent. Change **Louder** until the bar is good.
 4. Play **Break music**. In **In-game**, hold **Hold to talk** and speak. → The music goes down and the loudspeakers have your voice. The
    button says **Talking**, how loud you are, and how late you are heard. Write down that number. It should be under about 55 ms.
 5. Let go. → The music comes back.
@@ -1718,7 +1718,7 @@ Needs: D1 and a microphone. Turn the box's loudspeakers down first, or sit in an
 Covers: DC-16, DC-30
 Needs: D1.
 
-1. Play **Break music** and pull the laptop's cable, or switch off its Wi-Fi. → The box plays on. The laptop says that it is offline
+1. Play **Break music** and pull the laptop's cable, or switch off its Wi-Fi. → Engine plays on. The laptop says that it is offline
    within about 10 seconds.
 2. Press **Home goal** at once after you pull it. → After 3 seconds: "Not delivered · press again". It does not play later by itself.
 3. Put the network back. → Connected, and the screen is right.
@@ -1727,13 +1727,13 @@ Needs: D1.
 ### D5. Who may see what was played **[HW] [2 PC]**
 
 Covers: DC-100, RP-142
-Needs: D1. OV DJ Desktop is also installed on the box, or you use the OVCP terminal of an OV DJ Desktop that runs there.
+Needs: D1. OV DJ Desktop is also installed on the Engine computer, or you use the OVCP terminal of an OV DJ Desktop that runs there.
 
 1. Look in **Setup** on the laptop. → There is no tab **Admin**. In the laptop's OVCP terminal, write `PLAYLOG`. → 503.
-2. In OV DJ Desktop on the box, open **Setup › Admin**. → **Who may see this** has the laptop's name, with **No**.
+2. In OV DJ Desktop on the Engine computer, open **Setup › Admin**. → **Who may see this** has the laptop's name, with **No**.
 3. Switch it to **Admin**. → The laptop gets the tab **Admin** at once, with the same games.
 4. On the laptop, save a game as a spreadsheet. → The file is on the laptop.
-5. Switch it off on the box. → The tab goes away on the laptop.
+5. Switch it off on the Engine computer. → The tab goes away on the laptop.
 6. Switch it on again. On the laptop, press **Forget this computer** and pair again. → It has no tab **Admin**: pairing never
    gives it.
 7. Open the web screen on a phone. → Nothing there is about the list of played songs.
@@ -1741,8 +1741,8 @@ Needs: D1. OV DJ Desktop is also installed on the box, or you use the OVCP termi
 ### D6. Hear the arena on the laptop **[HW] [2 PC]**
 
 Covers: DC-94, RP-128, SP-17
-Needs: D1. On the box, take `[pfl]` out of `default.toml`. Write this for channel 1 instead of `output`, with the loudspeakers'
-name from `ovdj-engine --list-outputs`, and restart the box:
+Needs: D1. On the Engine computer, take `[pfl]` out of `default.toml`. Write this for channel 1 instead of `output`, with the loudspeakers'
+name from `ovdj-engine --list-outputs`, and restart Engine:
 
 ```toml
 outputs = [
@@ -1757,8 +1757,8 @@ outputs = [
    the same in both.
 3. Listen for five minutes. → Smooth in both.
 4. Quit OV DJ Desktop while it plays. → The loudspeakers play on without a gap. Start it again. → You hear it again.
-5. If the box has Spotify: play a Spotify song. → The loudspeakers play it. The laptop is silent.
-6. Leave the line with `network` in channel 1, and add `[pfl]` with `outputs = [{ network = "desks" }]` too. Restart. → The box
+5. If Engine has Spotify: play a Spotify song. → The loudspeakers play it. The laptop is silent.
+6. Leave the line with `network` in channel 1, and add `[pfl]` with `outputs = [{ network = "desks" }]` too. Restart. → Engine
    does not start: the desks are one output, and only one may have it. Then put back the `default.toml` of part D.
 
 ---
@@ -1766,47 +1766,47 @@ outputs = [
 ### D7. Plan with a language model **[HW] [2 PC]**
 
 Covers: RP-156, RP-157
-Needs: Claude Code, or another program that speaks MCP, on the laptop and on the box. Songs in the music folder.
+Needs: Claude Code, or another program that speaks MCP, on the laptop and on the Engine computer. Songs in the music folder.
 
-1. On the box, write `enabled = true` under `[mcp]` in `default.toml` and restart the engine. → Its log says "MCP on http://127.0.0.1:5272/mcp".
-2. On the box: `claude mcp add --transport http ovdj http://127.0.0.1:5272/mcp`. Start `claude` and ask which lanes there are. → It tells
+1. On the Engine computer, write `enabled = true` under `[mcp]` in `default.toml` and restart Engine. → Its log says "MCP on http://127.0.0.1:5272/mcp".
+2. On the Engine computer: `claude mcp add --transport http ovdj http://127.0.0.1:5272/mcp`. Start `claude` and ask which lanes there are. → It tells
    of the same lanes and songs as the desk shows.
 3. Ask it to put three songs with "rock" in the style on **Break music**. → They come on the desk at once.
 4. Play **Break music** and ask it to take one of its songs away. → It says that the lane plays, and nothing changes. The music goes on.
 5. Ask it to play a song. → It says that it cannot.
 6. Ask it to make a game type for a youth game, with break music and a goal song. → It says where the file is, and the lanes on the desk stay
    as they are. Load the file on the desk. → The lanes and songs are there.
-7. Set `address = "0.0.0.0"` under `[mcp]`, restart, and add it on the laptop with the box's address. → It is refused.
+7. Set `address = "0.0.0.0"` under `[mcp]`, restart, and add it on the laptop with the Engine computer's address. → It is refused.
 8. Make a token as the engine's README says, and add it with the token. → It works. `UNPAIR` it. → It is refused again.
 9. Take `enabled = true` away and restart. → It is gone.
 
-### D8. The box fails, and the desk plays **[HW] [2 PC]**
+### D8. Engine fails, and the desk plays **[HW] [2 PC]**
 
 Covers: DC-141, DC-142, DC-143, RW-41
 Needs: three songs on the laptop's own disk, and the web screen on a phone.
 
-1. On the laptop, open **Setup › Sound**. Under **If the box is gone**, add two break songs and choose a goal song. Press **Try it**. → You
+1. On the laptop, open **Setup › Sound**. Under **If OV DJ Engine is gone**, add two break songs and choose a goal song. Press **Try it**. → You
    hear the first one from the laptop. Press **Stop**.
-2. Play **Break music** and pull the box's network cable. → After about 5 seconds the desk says how long the box has been gone, and
-   offers **Break music** and **Goal song**. The box still plays, as the bar says it may. The phone says how long the box has been gone.
+2. Play **Break music** and pull the Engine computer's network cable. → After about 5 seconds the desk says how long Engine has been gone, and
+   offers **Break music** and **Goal song**. Engine still plays, as the bar says it may. The phone says how long Engine has been gone.
 3. Put the cable back. → The bar goes away, and the music has not stopped.
-4. Pull the box's power. Press **Goal song** in the bar. → The laptop plays it, and the bar is red and says **THIS COMPUTER PLAYS**. At its
+4. Pull the Engine computer's power. Press **Goal song** in the bar. → The laptop plays it, and the bar is red and says **THIS COMPUTER PLAYS**. At its
    end it is silent, and the bar offers again.
 5. Press **Break music**. Go to other pages. → The bar is on every page. Press **Next song**. → The other one plays.
-6. Give the box its power again and wait. → The bar turns green: "The box is back". The laptop's song goes on, and the box plays nothing.
+6. Give the Engine computer its power again and wait. → The bar turns green: "OV DJ Engine is back". The laptop's song goes on, and Engine plays nothing.
 7. Press **Stop it here**. → It fades out and the bar is gone. Everything works as before.
 8. Take away the songs in **Setup › Sound** and pull the cable again. → Nothing is offered.
 
 ### D9. A message to your phone when something goes wrong **[HW]**
 
 Covers: RP-177
-Needs: a phone with the app ntfy, the box on the internet, and a USB sound card.
+Needs: a phone with the app ntfy, the Engine computer on the internet, and a USB sound card.
 
-1. In ntfy, subscribe to a long name of your own. In the box's `default.toml`, write `[notice]` with `url = "https://ntfy.sh/THAT-NAME"` and
+1. In ntfy, subscribe to a long name of your own. In Engine's `default.toml`, write `[notice]` with `url = "https://ntfy.sh/THAT-NAME"` and
    `arena = "UAT"`, and restart. → No message. The log says that notices are sent, and not the address.
 2. Play something and pull the USB sound card. → A message within some seconds: UAT, the time, and which output is lost. No song is
    named in it.
-3. Restart the box with `systemctl --user restart ovdj-engine-dev`. → No message.
+3. Restart Engine with `systemctl --user restart ovdj-engine-dev`. → No message.
 4. Run `systemctl --user kill -s KILL ovdj-engine-dev`. → It starts again, and a message says so.
 5. Take `[notice]` away and restart. Do step 4 again. → No message.
 
@@ -1814,7 +1814,7 @@ Needs: a phone with the app ntfy, the box on the internet, and a USB sound card.
 
 ## Part E. In the arena
 
-The box is connected to the arena's loudspeakers. Do this when nobody else is there. Begin with the amplifier low. Use your own
+The Engine computer is connected to the arena's loudspeakers. Do this when nobody else is there. Begin with the amplifier low. Use your own
 files, not Spotify: Spotify is not licensed for playing in public.
 
 ### E1. The right loudspeakers **[HW]**
@@ -1878,18 +1878,18 @@ Needs: E1. Do it at home first, on the laptop, and then on the Pi. A whole eveni
 1. Press **Home goal** in **In-game** a few times. → Remember how long it takes before you hear it.
 2. In `default.toml`, write `[sound]` and under it `buffer = 256`. Restart. → The song comes noticeably sooner after the press.
 3. Let **Break music** play the whole evening, and use the computer for other things meanwhile. → No crackling and no holes. Afterwards run
-   `journalctl --user -u ovdj-engine-dev --since today | grep "had a gap"`. → No lines. Each line is a gap that the box noticed.
+   `journalctl --user -u ovdj-engine-dev --since today | grep "had a gap"`. → No lines. Each line is a gap that Engine noticed.
 4. If it crackles, try 512 and then 1024. Write down the computer and the smallest number without crackling and without such lines: it decides the usual
    setting later on ([#279](https://github.com/fa1k3n/ovdj/issues/279)).
-5. Write `buffer = 10`. Restart. → The box does not start, and its log says that the number must be 64 to 8192. Wait ten seconds. → The same line is
+5. Write `buffer = 10`. Restart. → Engine does not start, and its log says that the number must be 64 to 8192. Wait ten seconds. → The same line is
    the last one in the log: it does not try again and again. Take the line away, or keep the number that worked, and restart. → It works.
-6. Run `pkill -9 -x ovdj-engine`. → The box is back after about 2 s, with your shortcuts.
+6. Run `pkill -9 -x ovdj-engine`. → Engine is back after about 2 s, with your shortcuts.
 
 ---
 
 ## Part F. Plan at home with a USB stick
 
-"The venue" is the box with its music folder. "Home" is the laptop with **another** music folder. With one computer: do F1, then change
+"The venue" is the Engine computer with its music folder. "Home" is the laptop with **another** music folder. With one computer: do F1, then change
 `media` in `default.toml` to another folder, reset (1.6) and restart. Change back before F5.
 
 ### F1. At the venue: save the list of songs **[HW]**
@@ -1924,7 +1924,7 @@ Needs: F2, and Spotify logged in at home.
 3. Press Play. → You hear it from Spotify.
 4. Set an In point and a level.
 5. Do the same with a song that has another length on Spotify. → It works. The length is told.
-6. Restart the box. → Your choices are kept.
+6. Restart Engine. → Your choices are kept.
 7. Press **Not this one** and find it again.
 
 ### F4. Save the plan to the stick **[HW] [2 PC]**
@@ -2067,24 +2067,27 @@ It has only been tried in a virtual PC: never on a Pi.
 
 ### G10. Update the kit from a USB stick **[HW] [2 PC]**
 
-Covers: RP-195, RP-196, RP-197, RP-198
-Needs: G9, and a signed update newer than what the kit runs. There is none until the release key is chosen (#490). It has only been tried in a virtual PC.
+Covers: RP-195, RP-196, RP-197, RP-198, RP-203, RP-204
+Needs: G9, and a signed update newer than what the kit runs. There is none until the release key is made, and the kit's card has to be made after that ([release.md](release.md)). It has only been tried in a virtual PC.
 
 1. Copy the update, a file that ends with `.ovdj-update`, to a USB stick.
-2. Play a song on the kit, and put the stick in. → Nothing is heard of it, and the song goes on.
+2. Play songs on the kit, and put the stick in. Let them play for at least 5 minutes. → Nothing is heard of it, and the kit does not start again.
 3. Stop the song. → Within some minutes the kit starts again by itself, and the screens come back. Shortcuts, songs and the Wi-Fi are as before.
 4. Leave the stick in, and pull the power and plug it in. → It starts as usual, and does not update again.
 5. Do steps 1 to 3 with a newer update still, and pull the power about a minute after the song is stopped. → It starts, with the old version or the new one.
 6. With an update newer than that: on the phone, press the score and **Start the clock**. Put the stick in, and play nothing for 10 minutes. →
    The kit does not start again: a game is on.
 7. Press **Stop the clock**. → It still waits, as in an intermission. About half an hour later it starts again by itself, with the new version.
+8. With a newer update still: play a song, put the stick in, and after 5 minutes take the stick out and pull the power. Start the kit, and play nothing. →
+   Within some minutes it starts again by itself, with the new version.
+9. Put a nightly update (`ovdj-kit-…-aarch64.ovdj-update` from a run of **Nightly RPMs** on GitHub) on the stick. → Nothing happens, for 5 minutes.
 
 ---
 
 ## Part H. OV DJ Desktop and OV DJ Engine on Windows
 
-In H1 to H5 the box runs on another computer (part D), and Windows has only the desk. In H6 to H10 the box is on Windows too. Its sound
-has never been tried on a real Windows computer. Spotify does not play from a box on Windows yet.
+In H1 to H5 Engine runs on another computer (part D), and Windows has only the desk. In H6 to H10 Engine is on Windows too. Its sound
+has never been tried on a real Windows computer. Spotify does not play from Engine on Windows yet.
 
 ### H1. Install **[HW] [2 PC]**
 
@@ -2096,12 +2099,12 @@ Needs: Windows 10 or 11, and `ovdj-…-windows-x64.exe` (1.2).
 3. Choose **Only OV DJ Desktop: OV DJ Engine runs on another computer**.
 4. Start **OV DJ Desktop** from the Start menu. → The splash, then the main window. It says that it is not connected.
 
-### H2. Use it with the box **[HW] [2 PC]**
+### H2. Use it with Engine **[HW] [2 PC]**
 
 Covers: DC-90, DC-92
 Needs: H1 and D1.
 
-1. In **Setup › Server**, write the box's address and pair with the PIN. → **Connected**.
+1. In **Setup › Server**, write the Engine computer's address and pair with the PIN. → **Connected**.
 2. Do A4, A7 and A10 in short: play, announce, and move a song in the Set list. → As on Fedora.
 3. In **Sessions**, press **Save this setup as one…** and give it a name. → The file is in `Documents\OV DJ`.
 4. Plug in a USB stick and open **Setup › Venues**. → The stick has a button.
@@ -2121,7 +2124,7 @@ Covers: DC-94, DC-95
 Needs: H2, and headphones and a microphone in the Windows computer.
 
 1. Do D2, steps 3 to 5. → You hear the song.
-2. Do D3, steps 2 to 5. → The box has your voice. Windows may ask if the app may use the microphone: say yes.
+2. Do D3, steps 2 to 5. → Engine has your voice. Windows may ask if the app may use the microphone: say yes.
 
 ### H5. Update and remove **[HW] [2 PC]**
 
@@ -2131,7 +2134,7 @@ Needs: H2.
 1. Run the installer again. → Your settings, the pairing and your game types are there.
 2. Remove **OV DJ** in Windows' settings. → **OV DJ Desktop** is gone from the Start menu. `%APPDATA%\ovdj-desktop` and `Documents\OV DJ` stay.
 
-### H6. The box on Windows: install and play **[HW]**
+### H6. Engine on Windows: install and play **[HW]**
 
 Covers: RP-124, SP-16
 Needs: Windows 10 or 11 with loudspeakers, songs in the Windows **Music** folder, and no `%APPDATA%\ovdj` from before.
@@ -2160,7 +2163,7 @@ Needs: H6.
 7. Start **OV DJ Engine** from the Start menu. → The icon is back, and OV DJ Desktop is connected. Your shortcuts are there and nothing plays by
    itself.
 
-### H8. Let a phone reach the box on Windows **[HW]**
+### H8. Let a phone reach Engine on Windows **[HW]**
 
 Covers: RP-124
 Needs: H6 and a phone on the same Wi-Fi. Windows must call that network **private** (Settings › Network).
@@ -2172,7 +2175,7 @@ Needs: H6 and a phone on the same Wi-Fi. Windows must call that network **privat
 4. If you can be administrator: remove the program, and install it for everybody with the firewall choice ticked. → Windows does not ask, and
    the phone gets in. In **Windows Defender Firewall**, the rule **OV DJ** is for private networks only.
 
-### H9. The box on Windows stops, crashes and starts again **[HW]**
+### H9. Engine on Windows stops, crashes and starts again **[HW]**
 
 Covers: RP-124
 Needs: H7.
@@ -2184,7 +2187,7 @@ Needs: H7.
    notice says "OV DJ Engine does not start", with the line that is wrong. It does not go on for ever.
 4. Correct it, save, and choose **Restart, with the setup as it is now**. → It works again.
 
-### H10. Update and remove the box on Windows **[HW]**
+### H10. Update and remove Engine on Windows **[HW]**
 
 Covers: RP-124
 Needs: H6. Do this last.
@@ -2247,7 +2250,7 @@ Write **OK**, **Fail** or **Skipped**, and a few words.
 | Test | Title | Needs | Result |
 |---|---|---|---|
 | A1 | Start, splash and full screen | laptop | |
-| A2 | A new box gets the standard game type | laptop | |
+| A2 | A new Engine gets the standard game type | laptop | |
 | A3 | Find songs and put them on shortcuts | laptop | |
 | A4 | Play and stop a shortcut | laptop | |
 | A5 | A goal covers the break music, which comes back | laptop | |
@@ -2270,7 +2273,7 @@ Write **OK**, **Fail** or **Skipped**, and a few words.
 | A22 | Equally loud songs | laptop | |
 | A23 | The look, and the tabs in Setup | laptop | |
 | A24 | A restart in the middle of a game | laptop | |
-| A25 | The box goes away | laptop | |
+| A25 | Engine goes away | laptop | |
 | A26 | Songs come and go in the music folder | laptop | |
 | A27 | The OVCP terminal | laptop | |
 | A28 | The setup file, right and wrong | laptop, USB sound card [HW] | |
@@ -2335,15 +2338,15 @@ Write **OK**, **Fail** or **Skipped**, and a few words.
 | C10 | Hand over from the screen | laptop, phone or tablet [HW] | |
 | C11 | The songs' own covers | laptop, phone or tablet, Spotify [HW] | |
 | C12 | The screen in Swedish | laptop, phone in Swedish [HW] | |
-| D1 | Pair the desk with the box | box, laptop [HW] [2 PC] | |
-| D2 | The headphones on the laptop | box, laptop, headphones [HW] [2 PC] | |
-| D3 | Talk to the arena | box, laptop, microphone [HW] [2 PC] | |
-| D4 | The network is bad | box, laptop [HW] [2 PC] | |
-| D5 | Who may see what was played | box, laptop, phone [HW] [2 PC] | |
-| D6 | Hear the arena on the laptop | box, laptop [HW] [2 PC] | |
-| D7 | Plan with a language model | box, laptop, Claude Code [HW] [2 PC] | |
-| D8 | The box fails, and the desk plays | two computers, a phone [HW] | |
-| D9 | A message to your phone when something goes wrong | the box, a phone with ntfy, USB sound card [HW] | |
+| D1 | Pair the desk with Engine | Engine computer, laptop [HW] [2 PC] | |
+| D2 | The headphones on the laptop | Engine computer, laptop, headphones [HW] [2 PC] | |
+| D3 | Talk to the arena | Engine computer, laptop, microphone [HW] [2 PC] | |
+| D4 | The network is bad | Engine computer, laptop [HW] [2 PC] | |
+| D5 | Who may see what was played | Engine computer, laptop, phone [HW] [2 PC] | |
+| D6 | Hear the arena on the laptop | Engine computer, laptop [HW] [2 PC] | |
+| D7 | Plan with a language model | Engine computer, laptop, Claude Code [HW] [2 PC] | |
+| D8 | Engine fails, and the desk plays | two computers, a phone [HW] | |
+| D9 | A message to your phone when something goes wrong | the Engine computer, a phone with ntfy, USB sound card [HW] | |
 | E1 | The right loudspeakers | arena [HW] | |
 | E2 | The level in the arena | arena [HW] | |
 | E3 | Your voice in the arena | arena, microphone [HW] | |
@@ -2365,13 +2368,13 @@ Write **OK**, **Fail** or **Skipped**, and a few words.
 | G8 | Does the Pi keep up? | Pi [HW] | |
 | G9 | The kit from its card image | Pi, laptop, phone [HW] [2 PC] | |
 | G10 | Update the kit from a USB stick | Pi, laptop [HW] [2 PC] | |
-| H1 | Install | box, Windows PC [HW] [2 PC] | |
-| H2 | Use it with the box | box, Windows PC [HW] [2 PC] | |
-| H3 | The Stream Deck on Windows | box, Windows PC, deck [HW] [2 PC] | |
-| H4 | Headphones and microphone on Windows | box, Windows PC, headphones, microphone [HW] [2 PC] | |
-| H5 | Update and remove | box, Windows PC [HW] [2 PC] | |
-| H6 | The box on Windows: install and play | Windows PC, loudspeakers [HW] | |
+| H1 | Install | Engine computer, Windows PC [HW] [2 PC] | |
+| H2 | Use it with Engine | Engine computer, Windows PC [HW] [2 PC] | |
+| H3 | The Stream Deck on Windows | Engine computer, Windows PC, deck [HW] [2 PC] | |
+| H4 | Headphones and microphone on Windows | Engine computer, Windows PC, headphones, microphone [HW] [2 PC] | |
+| H5 | Update and remove | Engine computer, Windows PC [HW] [2 PC] | |
+| H6 | Engine on Windows: install and play | Windows PC, loudspeakers [HW] | |
 | H7 | The icon in the tray, and the setup | Windows PC, two outputs [HW] | |
-| H8 | Let a phone reach the box on Windows | Windows PC, phone [HW] | |
-| H9 | The box on Windows stops, crashes and starts again | Windows PC [HW] | |
-| H10 | Update and remove the box on Windows | Windows PC [HW] | |
+| H8 | Let a phone reach Engine on Windows | Windows PC, phone [HW] | |
+| H9 | Engine on Windows stops, crashes and starts again | Windows PC [HW] | |
+| H10 | Update and remove Engine on Windows | Windows PC [HW] | |

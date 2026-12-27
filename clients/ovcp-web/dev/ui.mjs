@@ -302,7 +302,7 @@ try {
     await page.waitForSelector('#down:not([hidden])', { timeout: 6000 });
     const took = Date.now() - t0;
     assert.ok(took <= 5000, `banner after ${took} ms`);
-    assert.match(await page.textContent('#down'), /Offline — reconnecting… The box has been gone for 0:0\d/); // RW-41
+    assert.match(await page.textContent('#down'), /Offline — reconnecting… OV DJ Engine has been gone for 0:0\d/); // RW-41
     await shot('offline');
     await page.waitForSelector('#down', { state: 'hidden', timeout: 10000 });
     const name = await page.evaluate(() => localStorage.getItem('rinkdj.name'));
@@ -609,7 +609,7 @@ try {
     assert.ok(await page.isHidden('#nosetup'));
     await hook('/fake/nochannels');
     await page.waitForSelector('#nosetup:not([hidden])');
-    assert.equal(await page.textContent('#nosetup'), 'No buses set up — see default.toml on the server');
+    assert.equal(await page.textContent('#nosetup'), 'No buses set up — see default.toml where Engine runs');
     await shot('no-channels');
     await hook('/fake/nochannels?back=1');
     await page.waitForSelector('#nosetup', { state: 'hidden' });

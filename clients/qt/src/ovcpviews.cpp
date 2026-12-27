@@ -71,12 +71,12 @@ void OvcpViews::send(const QString &cmd, const QString &what, Then then) {
             refusal(m, what);
     });
     if (id.isEmpty())
-        emit toast(tr("%1: not connected to the server").arg(what));
+        emit toast(tr("%1: not connected to Engine").arg(what));
 }
 
 void OvcpViews::refusal(const OvcpMessage &m, const QString &what) {
     if (m.code == 503)
-        emit toast(tr("This screen may not do that (pair it with the server)"));
+        emit toast(tr("This screen may not do that (pair it with Engine)"));
     else if (!m.ok())
         emit toast(QString("%1: %2").arg(what, reason(m)));
 }
@@ -339,8 +339,8 @@ void OvcpViews::loadGames() {
     emit gamesChanged();
     send("MATCH GAMES", tr("Games"), [this](const OvcpMessage &m) {
         if (!m.ok()) {
-            m_gamesNote = m.code == 501 ? tr("This server reads no game list (it is built without OVR).")
-                        : m.code == 503 ? tr("This screen may not do that (pair it with the server)")
+            m_gamesNote = m.code == 501 ? tr("Engine reads no game list (it is built without OVR).")
+                        : m.code == 503 ? tr("This screen may not do that (pair it with Engine)")
                                         : tr("No game list: %1").arg(reason(m));
             m_gameRows = {};
         } else {
@@ -364,7 +364,7 @@ void OvcpViews::setFeed(const QString &section, const QString &adapter) {
         return;
     send("MATCH " + section.toUpper() + " " + adapter.toUpper(), section == "gametime" ? tr("Game time") : tr("Match data"), [this, adapter](const OvcpMessage &m) {
         if (m.code == 501)
-            emit toast(tr("This server is built without OVR"));
+            emit toast(tr("Engine is built without OVR"));
         else if (!m.ok())
             emit toast(tr("Game time and match data: %1").arg(reason(m)));
         else if (adapter == "ovr" && m_game->ovr().value("game").toString().isEmpty())
@@ -601,9 +601,9 @@ void OvcpViews::lookUp(const QString &link) {
             return; // another one was written since
         if (!m.ok()) {
             m_link.clear();
-            emit toast(m.code == 503 ? tr("Spotify is off or not logged in on the server (Setup › Spotify)")
+            emit toast(m.code == 503 ? tr("Spotify is off or not logged in (Setup › Spotify)")
                                      : m.code == 404 ? tr("Nothing found at that link")
-                                     : m.code == 403 ? tr("Not a link of a service the server knows")
+                                     : m.code == 403 ? tr("Not a link of a service Engine knows")
                                                      : tr("Link: %1").arg(reason(m)));
             return;
         }
@@ -1263,9 +1263,9 @@ bool OvcpViews::add(const QString &addr, const QString &text) {
         // a track, an album or a playlist: its tracks, each added to the lane in order
         send("STREAMING LINK " + OvcpLine::quote(t), tr("Add"), [this, addr, name](const OvcpMessage &m) {
             if (!m.ok()) {
-                emit toast(m.code == 503 ? tr("Spotify is off or not logged in on the server (Setup › Spotify)")
+                emit toast(m.code == 503 ? tr("Spotify is off or not logged in (Setup › Spotify)")
                                          : m.code == 404 ? tr("Nothing found at that link")
-                                         : m.code == 403 ? tr("Not a link of a service the server knows")
+                                         : m.code == 403 ? tr("Not a link of a service Engine knows")
                                                          : tr("Add: %1").arg(reason(m)));
                 return;
             }
@@ -1512,7 +1512,7 @@ void OvcpViews::sessionDelete(const QString &name) {
 void OvcpViews::spotifyLogin() {
     send("STREAMING SPOTIFY LOGIN", "Spotify", [this](const OvcpMessage &m) {
         if (!m.ok()) {
-            emit toast(m.code == 503 ? tr("The server has no Spotify app set up") : tr("Spotify: %1").arg(reason(m)));
+            emit toast(m.code == 503 ? tr("Engine has no Spotify app set up") : tr("Spotify: %1").arg(reason(m)));
             return;
         }
         const QJsonObject o = m.json();
@@ -1585,7 +1585,7 @@ void OvcpViews::saveFormat(const QString &name, int periods, int minutes, int br
              .arg(OvcpLine::quote(name)).arg(periods).arg(minutes).arg(breakMinutes).arg(o, shootout ? "ON" : "OFF"),
          tr("Game format"), [this](const OvcpMessage &m) {
              if (!m.ok())
-                 emit toast(m.code == 403 ? tr("Game format: that name is one of the server's own, or a time is out of range") : tr("Game format: %1").arg(reason(m)));
+                 emit toast(m.code == 403 ? tr("Game format: that name is one of Engine's own, or a time is out of range") : tr("Game format: %1").arg(reason(m)));
          });
 }
 

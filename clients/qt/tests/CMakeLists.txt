@@ -9,6 +9,8 @@ foreach(t util images shortcuts settings skins automation spotifycatcher ovcpcli
     add_test(NAME ${t} COMMAND tst_${t} ${results})
     set_tests_properties(${t} PROPERTIES LABELS unit TIMEOUT 60 ENVIRONMENT "QT_QPA_PLATFORM=offscreen;QT_QUICK_BACKEND=software")
 endforeach()
+# This one waits for real greetings, beats and reconnects: 33 s here, and up to 44 s on CI's Windows, where 60 s was once not enough.
+set_tests_properties(streamdeck PROPERTIES TIMEOUT 180)
 
 # The app itself: Main.qml loads whole, and so does every page. Two changes that are right alone can break this together
 # (#257), and then nothing else here would show it but the Robot tests.
@@ -25,8 +27,13 @@ endif()
 # results folder and its own range of ports, so that two never take the same one. The first one builds Robot's venv.
 add_test(NAME robot-venv COMMAND ${CMAKE_COMMAND} -E env ROBOT_SETUP_ONLY=1 ${CMAKE_CURRENT_SOURCE_DIR}/robot/run.sh)
 set_tests_properties(robot-venv PROPERTIES LABELS robot TIMEOUT 300 FIXTURES_SETUP robot-venv)
+# A stuck test, and a stuck run, end in time and leave nothing behind (#525).
+add_test(NAME robot-guard COMMAND ${CMAKE_CURRENT_SOURCE_DIR}/robot/.venv/bin/python3 ${CMAKE_CURRENT_SOURCE_DIR}/robot/test_guard.py)
+set_tests_properties(robot-guard PROPERTIES LABELS robot TIMEOUT 120 FIXTURES_REQUIRED robot-venv)
 file(GLOB robot_suites RELATIVE ${CMAKE_CURRENT_SOURCE_DIR}/robot/suites ${CMAKE_CURRENT_SOURCE_DIR}/robot/suites/*.robot)
+list(REMOVE_ITEM robot_suites __init__.robot)
 list(SORT robot_suites)
+# The run stops itself after ROBOT_LIMIT, with a log; ctest's own TIMEOUT is there if that fails.
 # All below 32768: the ports from there up Linux gives to any connection, and one could be taken when a suite starts (#436).
 set(port 12000)
 foreach(file ${robot_suites})
@@ -38,7 +45,7 @@ foreach(file ${robot_suites})
     add_test(NAME robot-${suite} COMMAND ${CMAKE_CURRENT_SOURCE_DIR}/robot/run.sh
              --outputdir ${CMAKE_CURRENT_BINARY_DIR}/robot-results/${suite} --suite ${suite})
     set_tests_properties(robot-${suite} PROPERTIES LABELS robot TIMEOUT 600 FIXTURES_REQUIRED robot-venv
-        ENVIRONMENT "OVDJ_DESKTOP=$<TARGET_FILE:ovdj-desktop>;OVDJ_PORTS=${port}-${last}")
+        ENVIRONMENT "ROBOT_LIMIT=540;OVDJ_DESKTOP=$<TARGET_FILE:ovdj-desktop>;OVDJ_PORTS=${port}-${last}")
     # The browser comes back from the Spotify sign in to one fixed port: the suites that log in take turns.
     file(STRINGS ${CMAKE_CURRENT_SOURCE_DIR}/robot/suites/${file} logs_in REGEX "spotify-login")
     if(logs_in)

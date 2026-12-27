@@ -1,7 +1,7 @@
 {
   "name": "OV DJ Web",
   "short_name": "OV DJ",
-  "description": "The music at a hockey game, from the box in the venue.",
+  "description": "The music at a hockey game, from OV DJ Engine in the venue.",
   "id": "./",
   "start_url": "./",
   "scope": "./",

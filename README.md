@@ -7,8 +7,8 @@ computer, a phone and a Stream Deck.
 
 OV DJ ("On Venue DJ") has three parts:
 
-- **OV DJ Engine** is the box at the venue, between your music and the venue's sound system: it plays the music, keeps the
-  lanes and knows the game. It is the server, `ovdj-engine`.
+- **OV DJ Engine** runs at the venue, between your music and the venue's sound system: it plays the music, keeps the
+  lanes and knows the game. Its program is `ovdj-engine`.
 - **OV DJ Desktop** is the app the music operator uses on a computer, `ovdj-desktop`: In-game, the Set list, Media and the
   Stream Deck.
 - **OV DJ Web** is the same in a browser, on a computer, a tablet or a phone. The engine serves it.
@@ -44,19 +44,19 @@ it has them in every lane it is added to, and there each place can still be cut 
 
 ## How it fits together
 
-![Screens talk OVCP to one server, which plays the music folder and Spotify to the arena](assets/architecture.svg)
+![Screens talk OVCP to one OV DJ Engine, which plays the music folder and Spotify to the arena](assets/architecture.svg)
 
-One server, OV DJ Engine, plays the music and knows the game. The screens only show it and send commands, so a computer, a phone and a
+OV DJ Engine plays the music and knows the game. The screens only show it and send commands, so a computer, a phone and a
 Stream Deck can be used at the same time. They all speak the OV DJ Control Protocol (OVCP), a text protocol in the
 manner of CasparCG's: over TCP, or in a WebSocket for the web screen, as a browser cannot open a TCP connection.
 The commands are the same in both. See [ovcp/README.md](ovcp/README.md).
 
 | Folder | What it is |
 |---|---|
-| `ovcp/` | The server, `ovdj-engine`, in Rust ([ovcp/README.md](ovcp/README.md)) |
-| `spotify/`, `store/` | Parts of the server: Spotify through its web player, and files kept whole on disk |
+| `ovcp/` | OV DJ Engine, `ovdj-engine`, in Rust ([ovcp/README.md](ovcp/README.md)) |
+| `spotify/`, `store/` | Parts of OV DJ Engine: Spotify through its web player, and files kept whole on disk |
 | `clients/qt/` | The desktop app, in Qt 6 (C++ and QML), which also drives a Stream Deck: the XL, the 15-key one, the Neo, the Mini or the Pedal ([clients/qt/README.md](clients/qt/README.md)) |
-| `clients/ovcp-web/` | The web screen, which the server serves at `http://SERVER:5271/`. On a phone it is the remote |
+| `clients/ovcp-web/` | The web screen, which OV DJ Engine serves at `http://SERVER:5271/`. On a phone it is the remote |
 | `requirements/` | What OV DJ must do, one file per area, with the tests that check it |
 | `design/` | The pictures each screen was built from |
 | `names/` | The names people see, for the engine. They are written once, in `clients/ovcp-web/names.js`; the manifest, the menu entry and the installer have them too, and a test says when they differ |
@@ -65,19 +65,19 @@ The commands are the same in both. See [ovcp/README.md](ovcp/README.md).
 A language model can help to plan a show, over MCP. It is off until you switch it on
 ([ovcp/README.md](ovcp/README.md#mcp-planning-with-a-language-model-318)).
 
-Without the desktop app, Bitfocus Companion can drive the server from a Stream Deck
+Without the desktop app, Bitfocus Companion can drive OV DJ Engine from a Stream Deck
 ([ovcp/README.md](ovcp/README.md#bitfocus-companion-sd-16)).
 
 ## Run it (Fedora 45)
 
-From a checkout, the server with its web screen:
+From a checkout, OV DJ Engine with its web screen:
 
     sudo dnf install alsa-lib-devel
     cargo run --release -p ovdj-engine --features server,sound,media,ovr,spotify -- \
         --sound --media ~/Music --web clients/ovcp-web --ovr     # then open http://localhost:5271/
 
 and the desktop app (see [clients/qt/README.md](clients/qt/README.md)), which connects to `127.0.0.1:5270`; another
-server with `--ovcp HOST[:PORT]` or in Setup › Server.
+Engine with `--ovcp HOST[:PORT]` or in Setup › Server.
 
 ## Spotify
 
@@ -95,14 +95,14 @@ the music folder plays as usual.
 
 It needs Spotify Premium, Firefox and your own Spotify app: create one at developer.spotify.com with the redirect URI
 `http://127.0.0.1:8898/login`, start `ovdj-engine` once with `--spotify-client-id <Client ID>`, then log in under Setup ›
-Spotify. The server runs Spotify's web player in a browser without a window and takes its sound into the mix. See
+Spotify. OV DJ Engine runs Spotify's web player in a browser without a window and takes its sound into the mix. See
 [requirements/03-sp-spotify.md](requirements/03-sp-spotify.md).
 
 ## Run it as a service
 
 There are two packages: `ovdj-desktop`, the app, and `ovdj-engine`, which has `/usr/bin/ovdj-engine`, OV DJ Web in
 `/usr/share/ovdj/ovcp-web` and the user service `ovdj-engine` (`packaging/ovdj-engine.service`), which it does not
-enable. The server plays through the user's PipeWire session, so it is a user service, not a system one, and needs
+enable. It plays through the user's PipeWire session, so it is a user service, not a system one, and needs
 linger to run without a login:
 
     sudo dnf install ./ovdj-*.fc45.x86_64.rpm   # both, from the nightly builds; or one of the two
@@ -113,7 +113,7 @@ linger to run without a login:
 Until December 2026 the app was called Puckspin and the service `ovdj`. The packages take the place of the old one, the
 service still answers to `ovdj`, and the app moves its settings and presets the first time it starts.
 
-Without linger, systemd stops the server, and the music, when the user logs out. Spotify also needs Firefox,
+Without linger, systemd stops OV DJ Engine, and the music, when the user logs out. Spotify also needs Firefox,
 `pulseaudio-utils` and PipeWire with `pipewire-pulseaudio`; the RPM recommends them. Spotify runs on Linux only so
 far; elsewhere Setup says that it is off. On Windows the tap would need WASAPI process loopback and the player Edge or Chrome (`spotify/src/tap.rs`,
 `spotify/src/browser.rs`).
@@ -134,7 +134,7 @@ last lines of `journalctl --user -u ovdj-engine` say which line of the file is w
 
 ## On a Raspberry Pi
 
-A 64-bit Raspberry Pi with Fedora can be the box; the desk runs on another computer. For it there is
+A 64-bit Raspberry Pi with Fedora can run OV DJ Engine; the desk runs on another computer. For it there is
 `ovdj-engine-….aarch64.rpm` (the engine, its web screen and the user service, without OV DJ Desktop), in the
 [nightly builds](https://github.com/fa1k3n/ovdj/releases/tag/nightly):
 
@@ -151,14 +151,14 @@ OV DJ Desktop and OV DJ Engine run on Windows 10 and 11. The installer, `ovdj-�
 [nightly builds](https://github.com/fa1k3n/ovdj/releases/tag/nightly) and asks which of them to install: both on this
 computer, only OV DJ Desktop (then set the engine's address in Setup › Server), or only OV DJ Engine. It is not signed, so SmartScreen
 warns: press More info, then Run anyway. It needs no administrator; installed for everybody it can also open the firewall for
-the box on private networks (TCP 5270 and 5271).
+OV DJ Engine on private networks (TCP 5270 and 5271).
 
 OV DJ Engine is an icon in the tray, and starts with Windows if you want. Its menu opens the web screen (http://localhost:5271/), the
 setup, the log (with the PIN for pairing), and restarts or quits it. It plays the Music folder to the default sound output. To
 change that, or to let screens on other computers in (`address = "0.0.0.0"`), pick Change the setup…, save, then Restart.
 Spotify does not play on Windows yet.
 
-The settings are in `%APPDATA%\ovdj-desktop`, the presets in `Documents\OV DJ`, and the box's setup, state and log in
+The settings are in `%APPDATA%\ovdj-desktop`, the presets in `Documents\OV DJ`, and OV DJ Engine's setup, state and log in
 `%APPDATA%\ovdj`; they stay when the programs are removed. A Stream Deck works here only while Elgato's Stream Deck app is
 closed.
 
@@ -168,7 +168,7 @@ Inno Setup 6 and Qt.
 ## On the laptop (development)
 
 `packaging/laptop-deploy.sh` builds this checkout for the laptop's Fedora, copies it there and starts the user
-services `ovdj-engine-dev` (the server and its web screen) and `ovdj-desktop-dev` (the desktop app).
+services `ovdj-engine-dev` (OV DJ Engine and its web screen) and `ovdj-desktop-dev` (the desktop app).
 
 ## Latency
 
@@ -177,7 +177,7 @@ kept in [bench/latency/results.csv](bench/latency/results.csv) (#274). Each run 
 
 - **Read it:** `median_ms`, `p95_ms` (19 of 20 are faster) and `worst_ms` of `runs` tries. Compare only rows with the same `host`
   and `path`: `monitor` is until PipeWire gives the sound to the output, `cable` is through a real card and a cable back into it, so
-  it has the card's own time too. `monitor buffer 256`: with `--buffer 256`, the server's `[sound] buffer`. `cycle_frames` is how many samples PipeWire handles at a time (48 000 a second). A `+` after the
+  it has the card's own time too. `monitor buffer 256`: with `--buffer 256`, Engine's `[sound] buffer`. `cycle_frames` is how many samples PipeWire handles at a time (48 000 a second). A `+` after the
   commit: measured with changes that were not committed.
 - "pfl after arena, same song" is no latency, but how much later the headphones play the same moment than the arena.
 - **Run it** on a computer that does nothing else: `bench/latency/build.sh`, then `bench/latency/measure.py --host nuc` (about 8

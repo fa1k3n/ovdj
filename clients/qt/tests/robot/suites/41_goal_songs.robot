@@ -55,7 +55,7 @@ The Goal Shortcut Asks Who Scored
     OVCP Log Should Contain    → PLAY 1-60 goals/away-horn ONCE    timeout=3s
     Text Should Be    ovcp-np-title    Away Horn
     Click    ovcp-stop
-    Sleep    1s
+    Text Should Be    ovcp-np-title    Nothing playing
     # the lane is as it was: the team's song and nothing else
     Go To    planning
     Should Be Visible    plan-1-60-0
@@ -73,7 +73,7 @@ The Number Can Be Typed
     OVCP Log Should Contain    → PLAY 1-60 pause/organ-loop ONCE    timeout=3s
     Text Should Be    ovcp-np-title    Organ Loop
     Click    ovcp-stop
-    Sleep    1s
+    Text Should Be    ovcp-np-title    Nothing playing
 
 What Is Live Works Under The Question
     [Documentation]    #422: Stop now, Stop music, Announce and the shortcuts are neither covered nor dead while it is asked who scored.
@@ -109,7 +109,7 @@ With Nobody Chosen It Is The Team's
     Should Not Be Visible    who-scored    timeout=3s
     Text Should Be    ovcp-np-title    Rock The Rink
     Click    ovcp-stop
-    Sleep    1s
+    Text Should Be    ovcp-np-title    Nothing playing
     # Esc: nothing at all
     Press Key    F1
     Should Be Visible    who-scored

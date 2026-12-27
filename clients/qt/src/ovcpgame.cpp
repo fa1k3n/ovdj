@@ -150,7 +150,7 @@ void OvcpGame::act(const QString &cmd, const QString &what, const QString &key, 
             emit undeliveredChanged();
         }
         if (m.code == 503)
-            emit toast(tr("This screen may not do that (pair it with the server)"));
+            emit toast(tr("This screen may not do that (pair it with Engine)"));
         else if (!m.ok()) {
             const QStringList at = press.cmd.section(' ', 1, 1).split('-');
             const QJsonObject cue = m_channels.value(at.value(0)).toObject()["layers"].toObject()[at.value(1)].toObject()["background"].toObject();
@@ -665,13 +665,13 @@ void OvcpGame::hearAll(const QStringList &cmds, const QString &from) {
             if (m.ok() || std::exchange(*told, true))
                 return;
             const QString why = refusalReason(m.head);
-            emit toast(m.code == 503                                       ? tr("This screen may not do that (pair it with the server)")
+            emit toast(m.code == 503                                       ? tr("This screen may not do that (pair it with Engine)")
                        : m.code == 403 && clip.startsWith("spotify:")      ? tr("Headphones: Spotify is busy in the arena, and plays one song at a time")
                        : m.code == 404                                     ? tr("Headphones: that song is not in the music folder")
                                                                            : tr("Headphones: %1").arg(why.isEmpty() ? m.head : why));
         });
         if (id.isEmpty() && !std::exchange(*told, true))
-            emit toast(tr("Headphones: not connected to the server"));
+            emit toast(tr("Headphones: not connected to Engine"));
     }
 }
 
@@ -714,7 +714,7 @@ void OvcpGame::sendFaders() {
         ++m_faderAsked;
         const QString id = m_client->request(c, [this, ch, to](const OvcpMessage &m) {
             if (!m.ok())
-                emit toast(m.code == 503 ? tr("This screen may not do that (pair it with the server)") : tr("Mixer: %1").arg(m.head));
+                emit toast(m.code == 503 ? tr("This screen may not do that (pair it with Engine)") : tr("Mixer: %1").arg(m.head));
             else if (ch)
                 setChannel(QString::number(ch), "mastervolume", to);
             else
@@ -734,7 +734,7 @@ void OvcpGame::setMute(int ch, bool on) {
     sent << c;
     m_client->request(c, [this](const OvcpMessage &m) {
         if (!m.ok())
-            emit toast(m.code == 503 ? tr("This screen may not do that (pair it with the server)") : tr("Mixer: %1").arg(m.head));
+            emit toast(m.code == 503 ? tr("This screen may not do that (pair it with Engine)") : tr("Mixer: %1").arg(m.head));
     });
 }
 
@@ -765,7 +765,7 @@ void OvcpGame::sendEar() {
         ++m_earAsked;
         const QString id = m_client->request(c, [this](const OvcpMessage &m) {
             if (!m.ok())
-                emit toast(m.code == 503 ? tr("This screen may not do that (pair it with the server)") : tr("Headphones: %1").arg(m.head));
+                emit toast(m.code == 503 ? tr("This screen may not do that (pair it with Engine)") : tr("Headphones: %1").arg(m.head));
             if (--m_earAsked == 0 && m_earLeft.isEmpty())
                 refresh(); // the server's own values from here
         });

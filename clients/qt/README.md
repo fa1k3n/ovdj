@@ -142,3 +142,5 @@ The Robot tests start the client without a screen (`QT_QPA_PLATFORM=offscreen`) 
 - `17_ovcp_waveform`: Media with a real music folder: the waveform.
 
 Each test is tagged with the requirement IDs it checks, so `tests/robot/run.sh --include DC-41` runs those of one requirement. The first run makes a venv in `tests/robot/.venv` with what `tests/robot/requirements.txt` lists. Results, with screenshots, end up in `build/tests/robot-results` (via ctest) or `tests/robot/results`.
+
+Nothing runs for ever (#525): a test that takes more than 2 minutes fails and the suite goes on (`suites/__init__.robot`), and a run is stopped after `ROBOT_LIMIT` seconds (540 via ctest, else an hour) by `tests/robot/guard.py`. It says in which test, lets Robot write its log, and stops every program the run left behind.

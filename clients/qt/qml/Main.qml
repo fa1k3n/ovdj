@@ -205,8 +205,8 @@ Window {
                 radius: Rink.radius
                 color: Rink.mix(Rink.danger, Rink.panel, 0.25)
                 Txt { objectName: "offline-text"; anchors.centerIn: parent; color: Rink.strong; px: 14
-                      text: offline.stranger ? qsTr("The server at %1 does not know this computer yet: pair it in Setup › Server").arg(Ovcp.address)
-                                             : qsTr("Connecting to the server at %1 …").arg(Ovcp.address) }
+                      text: offline.stranger ? qsTr("%1 at %2 does not know this computer yet: pair it in Setup › Server").arg(Names.engine).arg(Ovcp.address)
+                                             : qsTr("Connecting to %1 at %2 …").arg(Names.engine).arg(Ovcp.address) }
                 Hit { enabled: offline.stranger; onClicked: { AppSettings.setupTab = "server"; win.go("settings") } }
             }
             // No sound comes out, though the server runs: every screen must show it (#1).
@@ -279,7 +279,7 @@ Window {
                       text: qsTr("Session %1").arg(win.sessionName || qsTr("not saved")) + (win.dirty && win.sessionName ? qsTr(" · unsaved changes") : "")
                       Hit { onClicked: win.go("sessions") } }
                 Txt { objectName: "footer-server"; anchors.verticalCenter: parent.verticalCenter; u: true; px: 12; color: win.up ? Rink.mute : Rink.warn
-                      text: win.up ? qsTr("Server %1").arg(Ovcp.address) + (OvcpGame.reading ? " · " + OvcpGame.reading : "") : qsTr("Connecting to the server…") }
+                      text: win.up ? qsTr("Server %1").arg(Ovcp.address) + (OvcpGame.reading ? " · " + OvcpGame.reading : "") : qsTr("Connecting to %1…").arg(Names.engine) }
                 // the venue planned for, and how old its list is (#178)
                 Txt { objectName: "footer-venue"; visible: !!Venues.planned.venue; anchors.verticalCenter: parent.verticalCenter; u: true; px: 12; color: Venues.planned.old ? Rink.warn : Rink.mute
                       text: Venues.planned.venue ? qsTr("Planning for %1 · songs %2").arg(Venues.planned.venue).arg(Venues.planned.age) : ""

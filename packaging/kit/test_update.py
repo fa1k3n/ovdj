@@ -1,23 +1,31 @@
 #!/usr/bin/python3
 """Tests the kit's updates (#490) with keys of their own, a stand-in for the engine and for bootc. Requirements: RP-196 to RP-198."""
 
-import io, json, os, pathlib, socketserver, subprocess, sys, tarfile, tempfile, threading, time, unittest
+import io, json, os, pathlib, resource, socketserver, subprocess, sys, tarfile, tempfile, threading, time, unittest
 
 KIT = pathlib.Path(__file__).resolve().parent / "image"
 UPDATE = KIT / "files/usr/libexec/ovdj/ovdj-update"
+RELEASE = KIT.parents[1] / "release.py"
 
 
 class Engine(socketserver.ThreadingTCPServer):
     allow_reuse_address = daemon_threads = True
-    quiet = True
+    says = "quiet"
 
     class RequestHandlerClass(socketserver.StreamRequestHandler):
         def handle(self):
+            # as the real one does it (bench/hardening/attacks.py asks that one): the JSON is on a line of its own
             for line in self.rfile:
                 if line.startswith(b"HELLO"):
-                    self.wfile.write(b"201 HELLO OK\r\n")
-                elif line.strip() == b"1 UPDATE":
-                    self.wfile.write(b"EVT something\r\nRES 1 200 " + json.dumps({"quiet": self.server.quiet}).encode() + b"\r\n")
+                    self.wfile.write(b"201 HELLO OK\r\n{}\r\n")
+                elif line == b"UPDATE\r\n":
+                    says = self.server.says
+                    if says == "nothing":
+                        time.sleep(30)
+                    body = json.dumps({"quiet": says == "quiet"}).encode()
+                    self.wfile.write(b"501 UPDATE FAILED\r\n" if says == "no" else b"201 UPDATE OK\r\n" + body + b"\r\n")
+                else:
+                    self.wfile.write(b"400 ERROR\r\n")
 
     def __init__(self):
         super().__init__(("127.0.0.1", 0), self.RequestHandlerClass)
@@ -31,9 +39,10 @@ class Updates(unittest.TestCase):
         self.t = pathlib.Path(t.name)
         for d in ("keys", "bin", "oci/blobs/sha256"):
             (self.t / d).mkdir(parents=True)
-        for k in ("right", "wrong"):
+        for k in ("right", "wrong", "night"):
             subprocess.run(["openssl", "genpkey", "-algorithm", "ed25519", "-out", self.t / k], check=True, capture_output=True)
-        subprocess.run(["openssl", "pkey", "-in", self.t / "right", "-pubout", "-out", self.t / "keys/test.pem"], check=True)
+        for k, channel in (("right", "release"), ("night", "nightly")):
+            subprocess.run(["openssl", "pkey", "-in", self.t / k, "-pubout", "-out", self.t / f"keys/{channel}.pem"], check=True)
         (self.t / "oci/index.json").write_text("{}")
         (self.t / "oci/blobs/sha256/abc").write_bytes(os.urandom(3_000_000))
         self.runs("1.0")
@@ -49,10 +58,14 @@ class Updates(unittest.TestCase):
     def runs(self, version):
         (self.t / "version").write_text(version + "\n")
 
-    def make(self, version="1.1", key="right", arch=os.uname().machine):
-        out = self.t / f"{version}-{key}.ovdj-update"
-        subprocess.run([KIT / "make-update.py", "--key", self.t / key, "--version", version, "--arch", arch, self.t / "oci", out], check=True)
+    def make(self, version="1.1", key="right", arch=os.uname().machine, channel="release", commit="abc"):
+        out = self.t / (f"{version}-{key}-{channel}.ovdj-update" if key else f"{version}.unsigned")
+        signed = ["--key", self.t / key] if key else []
+        subprocess.run([KIT / "make-update.py", "--channel", channel, *signed, "--version", version, "--arch", arch, "--commit", commit, self.t / "oci", out], check=True)
         return out
+
+    def nightly(self, version="1.0.0.20270101"):
+        return self.make(version, "night", channel="nightly")
 
     def do(self, *args, **more):
         return subprocess.run([sys.executable, UPDATE, *map(str, args)], env=self.env, capture_output=True, text=True, **more)
@@ -88,6 +101,7 @@ class Updates(unittest.TestCase):
 
     def test_another_key_or_none_is_refused(self):
         self.refused("signature", self.make(key="wrong"))
+        self.refused("signature", self.make(key=None))
         self.refused("signature", self.changed(lambda fs: [(i, b"" if i.name == "manifest.sig" else d) for i, d in fs]))
         self.refused("signature", self.changed(lambda fs: [(i, d.replace(b"version 1.1", b"version 1.9") if i.name == "manifest" else d) for i, d in fs]))
         self.assertFalse((self.t / "var/image").exists())
@@ -125,11 +139,11 @@ class Updates(unittest.TestCase):
 
     def test_it_waits_while_something_plays(self):
         self.do("take", self.make())
-        self.engine.quiet = False
+        self.engine.says = "plays"
         p = subprocess.Popen([sys.executable, UPDATE, "install"], env=self.env)
         time.sleep(1)
         self.assertEqual((self.state()["state"], self.log()), ("waiting", ""))
-        self.engine.quiet = True
+        self.engine.says = "quiet"
         self.assertEqual(p.wait(10), 0)
         self.assertEqual(self.log(), f"bootc switch --transport oci {self.t}/var/image\nsystemctl reboot\n")
 
@@ -139,6 +153,153 @@ class Updates(unittest.TestCase):
         self.engine.server_close()
         self.assertEqual(self.do("install", timeout=20).returncode, 0)
         self.assertIn("reboot", self.log())
+
+    def test_an_answer_that_is_late_or_not_understood_is_not_silence(self):
+        self.do("take", self.make())
+        for says in ("no", "nothing"):
+            self.engine.says = says
+            p = subprocess.Popen([sys.executable, UPDATE, "install"], env=self.env)
+            time.sleep(7 if says == "nothing" else 2)
+            self.assertEqual((p.poll(), self.log()), (None, ""), says)
+            p.kill()
+            p.wait()
+            self.assertEqual(self.state()["state"], "ready")
+
+    def test_a_nightly_build_only_where_they_are_followed(self):
+        self.refused("nightly", self.nightly())
+        self.assertEqual(self.do("follow").stdout, "release\n")
+        self.assertEqual(self.do("follow", "nightly").stdout, "nightly\n")
+        self.assertEqual(self.do("take", self.nightly()).returncode, 0)
+        # a kit that follows them takes a release as well
+        self.assertEqual(self.do("take", self.make()).returncode, 0)
+        self.assertNotEqual(self.do("follow", "weekly").returncode, 0)
+
+    def test_no_key_signs_for_the_other(self):
+        for follows in ("release", "nightly"):
+            self.do("follow", follows)
+            self.refused("signature", self.make(key="night", channel="release"))
+            self.refused("signature", self.make(key="right", channel="nightly"))
+        (self.t / "keys/release.pem").rename(self.t / "keys/other.pem")
+        self.refused("signature", self.make())
+
+    def test_a_nightly_build_that_waits_is_dropped_when_they_are_no_longer_followed(self):
+        self.do("follow", "nightly")
+        self.do("take", self.nightly())
+        self.engine.says = "plays"
+        p = subprocess.Popen([sys.executable, UPDATE, "install"], env=self.env, stderr=subprocess.DEVNULL)
+        time.sleep(1)
+        self.assertEqual(self.do("follow", "release").stdout, "release\n")
+        self.engine.says = "quiet"
+        self.assertNotEqual(p.wait(10), 0)
+        self.assertEqual((self.state()["state"], self.state()["why"], self.log()), ("refused", "nightly", ""))
+
+    def test_a_power_cut(self):
+        # while it waits for the song: it goes on by itself at the next start, and a screen may ask for it too
+        self.do("take", self.make())
+        self.do("start")
+        self.assertEqual(self.log(), "")
+        self.engine.says = "plays"
+        p = subprocess.Popen([sys.executable, UPDATE, "install"], env=self.env)
+        time.sleep(1)
+        self.assertEqual(self.state()["state"], "waiting")
+        p.kill()
+        p.wait()
+        self.assertEqual(self.state()["state"], "ready")
+        self.do("start")
+        self.assertEqual(self.log(), "systemctl start --no-block ovdj-update-install.service\n")
+        self.engine.says = "quiet"
+        self.assertEqual(self.do("install").returncode, 0)
+        self.assertIn("reboot", self.log())
+        # while it was unpacked: there is nothing whole to go on with
+        f = self.t / "var/state.json"
+        f.write_text(json.dumps(json.loads(f.read_text()) | {"state": "checking"}))
+        (self.t / "var/image").mkdir(exist_ok=True)
+        self.do("start")
+        self.assertEqual((self.state()["state"], (self.t / "var/image").exists()), ("none", False))
+        self.assertEqual(self.do("take", self.make()).returncode, 0)
+
+    def test_a_file_that_is_no_update_takes_neither_time_nor_memory(self):
+        pipe, big = self.t / "pipe.ovdj-update", self.t / "big.ovdj-update"
+        os.mkfifo(pipe)
+        for kind, name in ((tarfile.XHDTYPE, "x"), (tarfile.GNUTYPE_LONGNAME, "x"), (tarfile.REGTYPE, "manifest")):
+            i = tarfile.TarInfo(name)
+            i.type, i.size = kind, 3 << 30
+            with open(big, "wb") as f:
+                f.write(i.tobuf(tarfile.USTAR_FORMAT))
+                f.truncate((3 << 30) + 512)
+            for file in (pipe, big):
+                r = self.do("take", file, timeout=10, preexec_fn=lambda: resource.setrlimit(resource.RLIMIT_AS, (200 << 20,) * 2))
+                self.assertIn("no: damaged\n", r.stderr)
+
+    def test_the_stick(self):
+        def put(*files):
+            for f in (self.t / "stick").iterdir():
+                f.unlink()
+            for f in files:
+                f.rename(self.t / "stick" / f.name)
+            return self.do("stick", "/dev/stick")
+        (self.t / "stick").mkdir()
+        (self.t / "bin/mount").write_text(f'#!/bin/sh\nfor at; do :; done; cp -a "{self.t}/stick/." "$at"\n')
+        (self.t / "bin/umount").write_text("#!/bin/sh\n")
+        for c in ("mount", "umount"):
+            (self.t / "bin" / c).chmod(0o755)
+        self.assertEqual((put().returncode, self.log()), (0, ""))
+        # one for others does not hide the one for this kit
+        self.assertEqual(put(self.nightly("1.9.0.1"), self.make("1.8", arch="riscv64"), self.make("1.2"), self.make()).returncode, 0)
+        self.assertEqual((self.state()["state"], self.state()["version"]), ("restarting", "1.2"))
+        self.runs("1.2")
+        n = self.log()
+        self.assertEqual((put(self.make("1.2")).returncode, self.log()), (0, n))
+        self.assertIn("no: nightly", put(self.nightly("1.9.0.1")).stderr)
+
+    def release(self, *args, answer=""):
+        return subprocess.run([sys.executable, RELEASE, *map(str, args)], env=self.env | {"OVDJ_RELEASE_REPO": str(self.t / "repo")}, input=answer, capture_output=True, text=True)
+
+    def test_a_release_is_signed_by_hand(self):
+        git = lambda *a: subprocess.run(["git", "-C", self.t / "repo", "-c", "user.name=a", "-c", "user.email=a@b", *a], check=True, capture_output=True, text=True).stdout.strip()
+        (self.t / "repo").mkdir()
+        git("init")
+        git("commit", "--allow-empty", "-m", "a")
+        git("-c", "tag.gpgSign=false", "tag", "v1.1")
+        built = git("rev-parse", "HEAD")
+        sign = lambda file, key="right", answer="1.1\n": self.release("sign", "--key", self.t / key, file, answer=answer)
+        self.assertIn("built from abc", sign(self.make(key=None)).stderr)
+        self.assertIn("not a release", sign(self.make("1.1.0.5", key=None, channel="nightly", commit=built)).stderr)
+        file = self.make(key=None, commit=built)
+        self.assertIn("not signed", sign(file, answer="yes\n").stderr)
+        self.assertIn("not the key", sign(file, "wrong").stderr)
+        self.refused("signature", file)
+        r = sign(file)
+        self.assertEqual(r.returncode, 0, r.stderr)
+        self.assertIn("release 1.1 for", r.stdout)
+        self.assertFalse(file.exists())
+        self.assertEqual(self.do("take", file.with_suffix(".ovdj-update")).stdout, "1.1\n")
+        # changed after it was built
+        file = self.make(key=None, commit=built)
+        file.write_bytes(file.read_bytes()[:-20000] + b"y" * 20000)
+        self.assertIn("damaged", sign(file).stderr)
+        self.assertTrue(file.exists())
+
+    def test_the_nightly_key_goes_to_github_and_nowhere_else(self):
+        (self.t / "bin/gh").write_text(f'#!/bin/sh\necho "gh $*" >>"{self.t}/log"\ncat >"{self.t}/night"\n[ ! -e "{self.t}/gh-fails" ]\n')
+        (self.t / "bin/gh").chmod(0o755)
+        public = self.t / "keys/nightly.pem"
+        public.unlink()
+        (self.t / "gh-fails").touch()
+        self.assertIn("only an admin", self.release("nightly-key").stderr)
+        self.assertFalse(public.exists())
+        (self.t / "gh-fails").unlink()
+        r = self.release("nightly-key")
+        self.assertEqual((r.returncode, self.log().splitlines()[-1]), (0, "gh secret set NIGHTLY_UPDATE_KEY"), r.stderr)
+        self.assertNotIn("PRIVATE", r.stdout + r.stderr)
+        self.do("follow", "nightly")
+        self.assertEqual(self.do("take", self.nightly()).returncode, 0)
+
+    def test_a_file_is_checked_on_any_computer(self):
+        r = self.do("check", self.make(arch="riscv64"))
+        self.assertEqual((r.returncode, r.stdout), (0, "release 1.1 for riscv64: whole, and signed with the release key\n"))
+        self.assertIn("no: signature", self.do("check", self.make(key="wrong")).stderr)
+        self.assertFalse((self.t / "var").exists())
 
     def restarted(self):
         """As after a restart: another boot than the one that was written down."""

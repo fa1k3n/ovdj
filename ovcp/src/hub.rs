@@ -324,7 +324,7 @@ impl Hub {
             replies: HashMap::new(),
             waiting: Vec::new(),
             last_time: 0,
-            spotify: spotify_json(&spotify::Status::off("This server plays no Spotify")),
+            spotify: spotify_json(&spotify::Status::off("Engine plays no Spotify")),
             network: Value::Null,
             update: Value::Null,
             game_clock: None,
@@ -2563,7 +2563,7 @@ mod tests {
             (r#"LANE SET 1-130 NAME """#, "403 LANE ERROR a name has 1 to 60 characters"),
             ("LANE SET 1-130 NAME \u{feff}", "403 LANE ERROR a name has 1 to 60 characters"),
             ("LANE SET 1-130 COLOR red", "403 LANE ERROR red is not a colour: write one like #ff8800"),
-            ("LANE SET 1-130 ICON nix", "403 LANE ERROR that is not an icon the server knows"),
+            ("LANE SET 1-130 ICON nix", "403 LANE ERROR that is not an icon Engine knows"),
             (r#"SESSION LOAD "s""#, "403 SESSION ERROR stop the music first: Loop is playing, paused or covered"),
             ("SESSION RESTART", "403 SESSION ERROR stop the music first: Loop is playing, paused or covered"),
             (r#"SESSION SAVE "--""#, "403 SESSION ERROR a session's name has 1 to 60 characters, with a letter or a digit"),
@@ -2583,14 +2583,14 @@ mod tests {
             ("MATCH SET CLOCK 12:99", "403 MATCH ERROR the clock is minutes and seconds, like 12:34"),
             (r#"MATCH FORMAT USE "nix""#, "404 MATCH ERROR there is no game format called nix"),
             ("MATCH GAME x y", "403 MATCH ERROR a game is chosen by its number at the league"),
-            ("STREAMING SPOTIFY LOGIN", "503 STREAMING FAILED Spotify is not set up on this server"),
+            ("STREAMING SPOTIFY LOGIN", "503 STREAMING FAILED Spotify is not set up in Engine"),
             ("STREAMING LINK http://x", "403 STREAMING ERROR that is not a link to a Spotify track, album or playlist"),
             ("PAIR 000000 x", "403 PAIR ERROR the PIN is not right"),
-            ("LOCK 1", "501 LOCK FAILED this server cannot do that"),
+            ("LOCK 1", "501 LOCK FAILED Engine cannot do that"),
             ("VENUE USE nix", "404 VENUE ERROR there is no list from a venue called nix"),
-            ("NETWORK", "501 NETWORK FAILED this server is not a portable kit, so its network is not changed here"),
-            ("UPDATE", "501 UPDATE FAILED this server is not a portable kit, so it is not updated from here"),
-            ("HELLO 9 x", "403 HELLO ERROR this server speaks version 0.1 of the protocol"),
+            ("NETWORK", "501 NETWORK FAILED Engine does not run on a portable kit, so the network is not changed here"),
+            ("UPDATE", "501 UPDATE FAILED Engine does not run on a portable kit, so it is not updated from here"),
+            ("HELLO 9 x", "403 HELLO ERROR Engine speaks version 0.1 of the protocol"),
         ];
         let mut wrong = Vec::new();
         for (line, want) in cases {
@@ -2809,7 +2809,7 @@ mod tests {
         assert_eq!(state["setup"]["file"], Value::Null);
         assert!(state["setup"]["message"].as_str().unwrap().starts_with("No channels set up"), "{state}");
         let out = hub.line(id, r#"LANE ADD 3-10 "Bells""#, 0);
-        assert_eq!(lines(&out), ["401 LANE ERROR channel 3 is not in this server's setup (default.toml)"]);
+        assert_eq!(lines(&out), ["401 LANE ERROR channel 3 is not in Engine's setup (default.toml)"]);
 
         let mut hub = Hub::new(Core::with_channels([1, 3]));
         hub.setup_file = Some("/etc/ovdj/default.toml".into());
@@ -2817,7 +2817,7 @@ mod tests {
         let state: Value = serde_json::from_str(&hub.line(id, "INFO", 0).lines[1].1).unwrap();
         assert_eq!(state["setup"], json!({"file": "/etc/ovdj/default.toml", "message": null}));
         assert_eq!(lines(&hub.line(id, r#"LANE ADD 3-10 "Bells""#, 0)), ["202 LANE OK"]);
-        assert_eq!(lines(&hub.line(id, "LANE SET 4-10 AUTO ON", 0)), ["401 LANE ERROR channel 4 is not in this server's setup (default.toml)"]);
+        assert_eq!(lines(&hub.line(id, "LANE SET 4-10 AUTO ON", 0)), ["401 LANE ERROR channel 4 is not in Engine's setup (default.toml)"]);
     }
 
     /// Requirements: RP-33, RP-58.
@@ -2937,7 +2937,7 @@ mod tests {
             ["403 STREAMING ERROR that song cannot be matched with a Spotify track"],
             "no mark"
         );
-        assert_eq!(lines(&h.line(id, "STREAMING FIND goals/a", 0)), ["503 STREAMING FAILED Spotify is not set up on this server"]);
+        assert_eq!(lines(&h.line(id, "STREAMING FIND goals/a", 0)), ["503 STREAMING FAILED Spotify is not set up in Engine"]);
         let kept = disk.clone().matches().unwrap().unwrap();
         assert_eq!(serde_json::from_str::<Value>(&kept).unwrap()["matches"], json!({"m1": uri}));
         assert!(!h.state_json().contains("spotify:track"), "not in the state, nor in a session");
@@ -3033,12 +3033,12 @@ mod tests {
         assert_eq!(state["streaming"]["spotify"]["state"], "off");
         assert!(state.get("spotify").is_none(), "only under streaming");
         // No Spotify here: the status is read, the rest refused; another service is not available at all.
-        assert_eq!(lines(&h.line(id, "STREAMING SPOTIFY LOGIN", 0)), ["503 STREAMING FAILED Spotify is not set up on this server"]);
+        assert_eq!(lines(&h.line(id, "STREAMING SPOTIFY LOGIN", 0)), ["503 STREAMING FAILED Spotify is not set up in Engine"]);
         assert_eq!(
             lines(&h.line(id, "STREAMING LINK spotify:track:7ouMYWpwJ422jRcDASZB7P", 0)),
-            ["503 STREAMING FAILED Spotify is not set up on this server"]
+            ["503 STREAMING FAILED Spotify is not set up in Engine"]
         );
-        assert_eq!(lines(&h.line(id, "STREAMING TIDAL", 0)), ["404 STREAMING ERROR this server does not know the service TIDAL"]);
+        assert_eq!(lines(&h.line(id, "STREAMING TIDAL", 0)), ["404 STREAMING ERROR Engine does not know the service TIDAL"]);
         // A new status is an event with its service, and the state follows it.
         let mut on = spotify_json(&spotify::Status::off("x"));
         on["state"] = "ready".into();

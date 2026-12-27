@@ -269,7 +269,7 @@ Rectangle {
         objectName: "ovcp-offline"
         visible: screen.offline
         readonly property bool stranger: Ovcp.access === "none"
-        property string text: stranger ? qsTr("This computer is not paired with the server yet. Press here to pair it.") : OvcpGame.wasUp ? qsTr("Offline — reconnecting… The screen shows what it last knew.") : qsTr("Connecting to %1… The screen shows what it last knew.").arg(Names.product)
+        property string text: stranger ? qsTr("This computer is not paired with %1 yet. Press here to pair it.").arg(Names.engine) : OvcpGame.wasUp ? qsTr("Offline — reconnecting… The screen shows what it last knew.") : qsTr("Connecting to %1… The screen shows what it last knew.").arg(Names.product)
         anchors.horizontalCenter: parent.horizontalCenter; y: 84; z: 20
         width: dt.implicitWidth + 56; height: dt.implicitHeight + 28; radius: 8; color: "#e8dcb3"
         Text { id: dt; anchors.centerIn: parent; text: down.text; color: "#2e2717"; font.family: OvcpLook.font; font.pixelSize: 18; font.weight: Font.Bold }

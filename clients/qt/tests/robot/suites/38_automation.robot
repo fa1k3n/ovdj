@@ -151,7 +151,7 @@ A Script Is Read And Not Changed
     Take Screenshot    automation-script
     Item Property Should Be    script-text    readOnly    true
     Click    script-back
-    Text Should Contain    auto-folder    /scripts on the computer that runs the Engine; change them there
+    Text Should Contain    auto-folder    /scripts on the computer that runs Engine; change them there
     # one of the venue's own is no other
     Click    script-pressed-show
     Text Should Contain    script-whose    It is your own, kept in

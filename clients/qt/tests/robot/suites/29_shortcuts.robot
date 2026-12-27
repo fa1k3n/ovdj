@@ -65,14 +65,14 @@ One Press Does Two Things At Once
     Click    edit-add
     Text Should Be    shortcut-title    New shortcut
     # the page scrolls to its list one frame after the list opens
-    Sleep    0.3s
+    Wait Until Still    shortcut-add-play
     Click    shortcut-add-play
     Should Be Visible    shortcut-pick-1-20
-    Sleep    0.3s
+    Wait Until Still    shortcut-pick-1-20
     Click    shortcut-pick-1-20
-    Sleep    0.3s
+    Wait Until Still    shortcut-add
     Click    shortcut-add
-    Sleep    0.3s
+    Wait Until Still    shortcut-add-run
     Click    shortcut-add-run
     Text Should Be    shortcut-action-0    Play a lane
     Text Should Be    shortcut-action-1    Run an automation

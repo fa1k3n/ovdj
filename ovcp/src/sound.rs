@@ -199,14 +199,14 @@ pub trait Device {
     /// A voice for a Spotify track from `from` ms, silent until its first levels: it takes Spotify's one player. A voice that lost the
     /// player to another, then is told to play, loads its track again where it was.
     fn open_spotify(&mut self, _channel: u32, _uri: &str, _from: u64) -> Result<Option<Box<dyn Voice>>, String> {
-        Err("could not be played: this server plays no Spotify".into())
+        Err("could not be played: Engine plays no Spotify".into())
     }
     /// Hold a Spotify track paused at `from` in the player, so that opening it starts it in ms.
     fn cue_spotify(&mut self, _uri: &str, _from: u64) {}
     /// Let the player play a track that nobody hears yet (#418); opening it then goes on with it. A track that sounds in a voice is
     /// heard until the player goes over. The error is words for the operator.
     fn ready_spotify(&mut self, _channel: u32, _uri: &str, _from: u64) -> Result<(), String> {
-        Err("could not be played: this server plays no Spotify".into())
+        Err("could not be played: Engine plays no Spotify".into())
     }
     /// That track sounds in the player. `over`: another one of Spotify is heard, so the sound alone says nothing.
     fn spotify_sounds(&mut self, _over: bool) -> bool {
