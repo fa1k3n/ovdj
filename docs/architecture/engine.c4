@@ -1,4 +1,4 @@
-// OV DJ Engine (#429): the containers of the box and the components of `ovdj-engine`, drawn from the code on main at
+// OV DJ Engine (#429): the containers of the Engine computer and the components of `ovdj-engine`, drawn from the code on main at
 // d0df450. Each component names its files under `paths`; the uses between them are those of `use crate::…`, and what the
 // hub is handed and gives back, as main.rs wires it. The desktop and the web screen are in screens.c4, the loops in loops.c4.
 

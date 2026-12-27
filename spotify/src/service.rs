@@ -14,7 +14,7 @@ use tokio::sync::{mpsc, watch};
 use crate::PcmSource;
 use crate::{AUTH, Link, Pcm, REDIRECT, Status, TOKEN, Track, UNPLAYABLE, code_from_redirect, is_demo, sim_tracks, sim_unavailable};
 #[cfg(feature = "browser")]
-use crate::{browser, tap, webapi};
+use crate::{browser, tap, webapi, widevine};
 
 /// How the server plays Spotify.
 #[derive(Clone, Debug)]
@@ -29,13 +29,16 @@ pub struct Options {
     pub window: bool,
     /// Why Spotify's player cannot run on this computer ([`no_player`]): Spotify is then `off`, and says this.
     pub no_player: Option<Message>,
+    /// What has to be fetched first for the browser here ([`widevine::needed`]).
+    #[cfg(feature = "browser")]
+    pub module: Option<widevine::Module>,
 }
 
 /// Why this computer cannot play Spotify, if it cannot (SP-16): `os` and `arch` as in `std::env::consts`.
 pub fn no_player(os: &str, arch: &str) -> Option<Message> {
     match (os, arch) {
-        // Firefox on Linux comes with Widevine, the copy protection Spotify's player needs, on x86_64 only
-        ("linux", "aarch64") => Some(msg!("spotify.arm")),
+        // 32 bits: Google has no Widevine for it, and Firefox neither
+        ("linux", "arm") => Some(msg!("spotify.arm")),
         // the tap is built for Linux only ([`super::tap`])
         ("windows", _) => Some(msg!("spotify.windows")),
         _ => None,
@@ -44,7 +47,15 @@ pub fn no_player(os: &str, arch: &str) -> Option<Message> {
 
 impl Options {
     pub fn new(sim: bool) -> Options {
-        Options { sim, client_id: None, page: None, window: false, no_player: None }
+        Options {
+            sim,
+            client_id: None,
+            page: None,
+            window: false,
+            no_player: None,
+            #[cfg(feature = "browser")]
+            module: None,
+        }
     }
 }
 
@@ -169,7 +180,13 @@ impl Spotify {
         } else {
             Some(msg!("spotify.not_built"))
         };
-        let st = Status { state: if off.is_some() { "off" } else { "out" }, user: None, text: off, url: None, redirect: REDIRECT, sim };
+        #[allow(unused_mut)]
+        let (mut state, mut text) = (if off.is_some() { "off" } else { "out" }, off);
+        #[cfg(feature = "browser")]
+        if state == "out" && !sim && opts.module.as_ref().is_some_and(|m| m.version(&dir).is_none()) {
+            (state, text) = ("module", Some(msg!("spotify.module", engine = ovdj_names::ENGINE)));
+        }
+        let st = Status { state, user: None, text, url: None, redirect: REDIRECT, sim };
         Arc::new(Spotify {
             sim,
             opts,
@@ -223,7 +240,17 @@ impl Spotify {
     /// Log in with the login kept from last time, if there is one.
     pub fn start(self: &Arc<Self>) {
         #[cfg(feature = "browser")]
-        if !self.sim && self.opts.no_player.is_none() {
+        if !self.sim && self.opts.no_player.is_none() && !self.lacks_module() {
+            if let Some(m) = self.opts.module.clone().filter(|m| m.old(&self.dir)) {
+                // the player takes a newer one at its next start
+                let (http, dir) = (self.http.clone(), self.dir.clone());
+                self.rt.spawn(async move {
+                    match m.fetch(&http, &dir).await {
+                        Ok(v) => tracing::info!("spotify: Widevine {v}"),
+                        Err(e) => tracing::warn!("spotify: {e}"),
+                    }
+                });
+            }
             if let Some(saved) = webapi::load(&self.dir) {
                 if self.opts.client_id.as_deref().is_some_and(|c| c != saved.client_id) {
                     tracing::info!("spotify: the kept login is for another Spotify app; log in again");
@@ -236,11 +263,53 @@ impl Spotify {
         }
     }
 
+    /// The browser here needs Widevine, and it has not been fetched (SP-18).
+    #[cfg(feature = "browser")]
+    fn lacks_module(&self) -> bool {
+        self.opts.module.as_ref().is_some_and(|m| m.version(&self.dir).is_none())
+    }
+
+    /// Fetch Widevine from Google, as somebody asked for it; the status says how it goes. Then a login kept from before is used.
+    pub fn fetch_module(self: &Arc<Self>) -> Result<(), String> {
+        #[cfg(feature = "browser")]
+        if let Some(m) = self.opts.module.clone().filter(|_| !self.sim && self.opts.no_player.is_none()) {
+            let mut begun = false;
+            self.status.send_if_modified(|s| {
+                begun = s.state == "module";
+                if begun {
+                    (s.state, s.text) = ("fetching", None);
+                }
+                begun
+            });
+            if begun {
+                let me = self.clone();
+                self.rt.spawn(async move {
+                    match m.fetch(&me.http, &me.dir).await {
+                        Ok(v) => {
+                            tracing::info!("spotify: Widevine {v} is here");
+                            me.set("out", None, None, None);
+                            me.start();
+                        }
+                        Err(why) => {
+                            tracing::warn!("spotify: {why}");
+                            me.set("module", None, Some(why), None);
+                        }
+                    }
+                });
+            }
+            return Ok(());
+        }
+        Err("nothing has to be fetched for Spotify on this computer".into())
+    }
+
     /// Begin a login: returns Spotify's sign-in page, and catches the browser on 127.0.0.1:8898 if it is on this machine (SP-03).
     pub fn login(self: &Arc<Self>) -> Result<String, String> {
         let st = self.status();
-        if st.state == "off" {
-            return Err(st.text.unwrap_or_else(|| msg!("spotify.not_built")).to_string());
+        if ["off", "module", "fetching"].contains(&st.state) {
+            return Err(st
+                .text
+                .unwrap_or_else(|| if st.state == "off" { msg!("spotify.not_built") } else { msg!("spotify.module", engine = ovdj_names::ENGINE) })
+                .to_string());
         }
         let (client_id, scopes) = self.app()?;
         let client = BasicClient::new(ClientId::new(client_id.clone()))
@@ -380,6 +449,9 @@ impl Spotify {
                 *w = None;
             }
             webapi::forget(&self.dir);
+            if ["module", "fetching"].contains(&self.status().state) {
+                return;
+            }
         }
         let _ = std::fs::remove_file(self.dir.join("credentials.json"));
         self.set("out", None, None, None);
@@ -725,14 +797,20 @@ impl Spotify {
 
     /// The browser with the player page, and the tap it plays into.
     fn launch(&self, base: &str) -> Result<Running, Message> {
-        let bin = browser::find().ok_or_else(|| msg!("spotify.needs_firefox", product = PRODUCT))?;
+        let kind = browser::Kind::of(self.opts.module.is_some());
+        let bin = browser::find(kind).ok_or_else(|| match kind {
+            browser::Kind::Firefox => msg!("spotify.needs_firefox", product = PRODUCT),
+            browser::Kind::Chromium => msg!("spotify.needs_chromium", product = PRODUCT),
+        })?;
         let tap = tap::open(self.pcm.clone()).map_err(|e| msg!("spotify.no_sound", why = e))?;
         let profile = self.dir.join("player-profile");
-        let started = browser::prepare(&profile).map_err(|e| msg!("spotify.no_profile", why = e.to_string())).and_then(|_| {
-            let url = format!("{base}/spotify/player?key={}", self.page_key);
-            let run = browser::spawn(&bin, &profile, &url, self.opts.window, &tap.browser_env());
-            run.map_err(|e| msg!("spotify.no_start", program = bin.display().to_string(), why = e.to_string()))
-        });
+        let started = browser::prepare(kind, &profile, &widevine::folder(&self.dir))
+            .map_err(|e| msg!("spotify.no_profile", why = e.to_string()))
+            .and_then(|_| {
+                let url = format!("{base}/spotify/player?key={}", self.page_key);
+                let run = browser::spawn(kind, &bin, &profile, &url, self.opts.window, &tap.browser_env());
+                run.map_err(|e| msg!("spotify.no_start", program = bin.display().to_string(), why = e.to_string()))
+            });
         match started {
             Ok(child) => {
                 tap.watch_pid(child.id());
@@ -970,7 +1048,8 @@ mod tests {
         assert_eq!(no_player("linux", "x86_64"), None);
         assert_eq!(no_player("macos", "aarch64"), None);
         assert!(no_player("windows", "x86_64").unwrap().contains("Windows"));
-        let why = no_player("linux", "aarch64").unwrap();
+        assert_eq!(no_player("linux", "aarch64"), None, "it fetches Widevine (SP-18)");
+        let why = no_player("linux", "arm").unwrap();
         let (tx, mut rx) = mpsc::unbounded_channel();
         let dir = temp("spotify-arm");
         // a login kept from another computer is left alone: no player is started for it
@@ -987,6 +1066,44 @@ mod tests {
         assert!(rx.try_recv().is_err());
         // the simulation needs no browser
         assert_eq!(Spotify::new(dir.clone(), opts(true), tx).status().state, "out");
+        let _ = std::fs::remove_dir_all(dir);
+    }
+
+    /// Requirements: SP-16, SP-18.
+    #[cfg(feature = "browser")]
+    #[tokio::test]
+    async fn widevine_is_fetched_only_when_somebody_asks_and_then_spotify_can_log_in() {
+        let dir = temp("spotify-module");
+        let new = |module| {
+            Spotify::new(
+                dir.clone(),
+                Options { client_id: Some("abc".into()), module: Some(module), ..Options::new(false) },
+                mpsc::unbounded_channel().0,
+            )
+        };
+        async fn until(s: &Arc<Spotify>, state: &str) {
+            let mut w = s.watch();
+            tokio::time::timeout(Duration::from_secs(20), w.wait_for(|s| s.state == state)).await.expect(state).unwrap();
+        }
+        // Google is out of reach: it says so, and can be asked again
+        let gone = new(widevine::Module { arch: "arm64", service: "http://127.0.0.1:9/".into() });
+        gone.start();
+        assert_eq!(gone.status().state, "module");
+        assert!(gone.status().text.unwrap().contains("Google"));
+        assert!(gone.login().unwrap_err().contains("Widevine"));
+        gone.fetch_module().unwrap();
+        until(&gone, "fetching").await;
+        gone.logout();
+        until(&gone, "module").await;
+        // it is there: log in; and the next start has it
+        let m = widevine::tests::service("1.0", true).await;
+        let s = new(m.clone());
+        s.fetch_module().unwrap();
+        until(&s, "out").await;
+        assert!(s.login().unwrap().starts_with("https://accounts.spotify.com"));
+        assert_eq!(new(m).status().state, "out");
+        // a computer whose browser brings it has nothing to fetch
+        assert!(Spotify::new(dir.clone(), Options::new(false), mpsc::unbounded_channel().0).fetch_module().is_err());
         let _ = std::fs::remove_dir_all(dir);
     }
 

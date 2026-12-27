@@ -645,6 +645,7 @@ before, which is now `400`). Only Spotify is built; Apple Music and others can c
 | `STREAMING SPOTIFY` | `201` and Spotify's status, `{"service":"spotify","state","user","text","url","redirect","sim"}` |
 | `STREAMING SPOTIFY LOGIN` | `201` and the sign-in page's address; the status goes to `login` with it in `url`. `503` when no Spotify app is set up (`--spotify-client-id`) |
 | `STREAMING SPOTIFY CODE <redirect-url>` | `202` once Spotify is asked (the status then goes `connecting`, `ready` or `error`); `403` for an address that is not the login's (another login's, cancelled, or no code) |
+| `STREAMING SPOTIFY FETCH` | (#511) `202`: Widevine, which the browser here lacks, is fetched from Google; the status goes to `fetching`, then `out`, or back to `module` with what went wrong. `501` where nothing has to be fetched |
 | `STREAMING SPOTIFY LOGOUT` | `202`; the login is forgotten |
 | `STREAMING LINK <url\|uri>` | The service comes from the link (only Spotify's for now). `201` and `[{"clip","title","artist","length","art"}]` for a track, an album or a playlist (`art`: the album cover's address, left out when there is none, #82) (200 tracks at most); `403` a link of no service here, `404` nothing found, `503` not logged in or Spotify not reached |
 | `STREAMING TRACKS` | `200` and every streaming track the server knows, one `{"clip","title","artist","length","art"}` a line, by title (#42; `art` as for `LINK`); also with Spotify off or logged out. Files are not listed (`CLS` has them) |
@@ -652,7 +653,7 @@ before, which is now `400`). Only Spotify is built; Apple Music and others can c
 | `STREAMING MATCH clip <url\|uri>\|NONE` | (#176) The DJ says which track the file is, or that it has none. `202`, and `MEDIA` names the file when that is news. `403` when it is not a track's link, `404` no such file. Works with Spotify off too |
 | `STREAMING <other> …` | `404`: no such service here (any name but `SPOTIFY`, `LINK`, `TRACKS`, `FIND` or `MATCH`, e.g. `APPLEMUSIC`) |
 
-`state` is `off` (no Spotify in this server), `out` (not logged in), `login` (waiting for the sign in), `connecting`,
+`state` is `off` (no Spotify in this server), `module` (Widevine has to be fetched first, `text` says so or what went wrong), `fetching`, `out` (not logged in), `login` (waiting for the sign in), `connecting`,
 `ready` or `error`; `text` says why, in words for the operator. The status comes as `101 STREAMING` with
 `"service":"spotify"` on `STATE` when it changes, and is under `streaming` (by service) in the state of `SUBSCRIBE`
 and `INFO` (without an address), the same object as the event's. Every Spotify command but the status is
@@ -741,6 +742,7 @@ the cue, entries 2, 3, … wait behind it in order. Playback commands take one l
 | `WAVEFORM clip [SEEK ms] [LENGTH ms]` | (#94) `201` and `{"clip","peaks":[…]}`: how loud the file is along its length, 600 even parts, 0 to 100 (the loudest is 100), to draw it. With `LENGTH`, 600 parts of that part of it, to place a cut by (#98): the same scale, and `"seek"` and `"length"` in the answer; 0 past the end. Worked out when first asked for, then kept until the file changes. `404` for no such clip and for Spotify, which gives no sound ahead of time |
 | `THUMBNAIL RETRIEVE clip` | (as in CasparCG) `201` and the song's cover in base64, a JPEG or a PNG as it is: the picture in the file, else a `.jpg` or `.png` beside it with the same name. `404` when there is none, and for Spotify, whose covers have an address (`art` in `CINF`) |
 | `LANE SET ch-layer AUTO ON\|OFF [MIX ms [shape]]` | `202`. OFF (the default): one press, one song. ON: back to back; when a song finishes, the cue starts by itself. `MIX 0` is gapless (it starts as the song ends), `MIX n` a crossfade (it starts n ms before the end, at most half the song, both fading over n). Only a song that finishes moves on: one that is stopped, cleared or replaced does not. One that fails is skipped (see "A song that cannot play") |
+| `LANE SET ch-layer MIX BEAT [n] [MIX ms [shape]]` | `202`. (#529) With `AUTO ON` each song goes over into the next **on the beat**, over n beats (8 without a number, at most 64), see [A lane on the beat](#a-lane-on-the-beat-529). `MIX ms` after it is the crossfade where two songs do not fit; without it the lane's MIX stays that, or 2000 when it was 0. `403` for no beats or more than 64. `MIX ms` alone turns it off |
 | `LANE SET ch-layer LOOP ON\|OFF` | `202`. OFF (the default): the lane ends after its last song. ON: once the last song has ended (nothing cued or waiting), the lane starts over: Played goes back to waiting in the order it played (first played, first again) and the first becomes the cue (`LOADBG`, `WAITING`). With AUTO ON the lane plays on into song 1 with its MIX, an endless playlist; with AUTO OFF the next press plays song 1. STOP on the last song wraps the cue to song 1 and starts nothing, as STOP never does. Any end but CLEAR wraps (finished, stopped, replaced, failed); a song played with `PLAY lane clip` is in Played and so comes round too. Turning LOOP ON on a lane that has played everything and plays nothing wraps it at once |
 | `LANE SET ch-layer SHUFFLE ON\|OFF` | `202`. (#98) ON: the lane plays its songs in a random order, mixes whole, each once a round; the plan keeps its order and only the next one is chosen (see [The plan](#the-plan-98)). The cue stays. With LOOP ON each round has a new order, which does not begin with the song that ended the last one; with LOOP OFF the lane ends when all have played. OFF: the lane goes on from the next song in the order of the plan. `"shuffle": true` in the lane's JSON when on, and in game types |
 | `LANE SET ch-layer HOLD ON\|OFF` | `202`. (#113) ON: `STOP` pauses the lane's song where it is (`PAUSE`, over its `MIX`), and the next `PLAY ch-layer` goes on from there; what the song covered comes back meanwhile, as after any STOP (`PAUSE` keeps it silent). A covered song is held too, and stays silent. A second `STOP` ends it, as does `CUE` of another song. A held song does not keep a session, a game type or a new game from loading, or its lane from being removed: it ends. Previews and sound-effect lanes are not held. OFF (the default): `STOP` ends the song. `"hold": true` in the lane's JSON when on, and in game types |
@@ -831,10 +833,10 @@ straight on. A song on Spotify starts by the clock, and two of them cannot sound
 | Command | Reply |
 |---|---|
 | `LANE LIST [ch]` | `200`, a line per lane: `1-20 "Break music" RESUME ON AUTO ON MIX 2000 LOOP ON` (the name quoted when it needs it), then ` COLOR #a99cf0`, ` ICON pause`, ` SHUFFLE ON` and ` HOLD ON` when set |
-| `LANE ADD ch-layer "Name" [RESUME ON\|OFF] [AUTO ON\|OFF] [MIX ms [shape]] [LOOP ON\|OFF] [SHUFFLE ON\|OFF] [HOLD ON\|OFF] [COLOR #rrggbb] [ICON i] [THEN …] [WITH …]` | `202`; `403` when the layer is taken (or 0), the name empty, or a colour or icon not allowed; `401` for no such channel (its text names the channel: not in the server's setup). RESUME, AUTO, LOOP, SHUFFLE, HOLD and PAD are OFF by default; MIX is 2000 with AUTO ON, else 0 |
+| `LANE ADD ch-layer "Name" [RESUME ON\|OFF] [AUTO ON\|OFF] [MIX ms [shape]\|BEAT …] [LOOP ON\|OFF] [SHUFFLE ON\|OFF] [HOLD ON\|OFF] [COLOR #rrggbb] [ICON i] [THEN …] [WITH …]` | `202`; `403` when the layer is taken (or 0), the name empty, or a colour or icon not allowed; `401` for no such channel (its text names the channel: not in the server's setup). RESUME, AUTO, LOOP, SHUFFLE, HOLD and PAD are OFF by default; MIX is 2000 with AUTO ON, else 0 |
 | `LANE REMOVE ch-layer` | `202`; `403` while the lane has a song playing, paused or covered, or is in the pause between two songs. A song that STOP holds (`HOLD`) ends. The cue, waiting songs and Played go with the lane, and what it covered comes back |
 | `LANE MOVE ch-layer ch-layer` | (#264) `202`: the lane to another place, on its channel or another, with its songs, points, level and PFL; the hand-overs and lists that name it follow. Every screen gets the whole state again (`101 STATE`). `403` as for `REMOVE`, and when the place is taken; `401` for no such channel |
-| `LANE SET ch-layer [NAME "x"] [RESUME ON\|OFF] [AUTO ON\|OFF] [MIX ms [shape]] [LOOP ON\|OFF] [SHUFFLE ON\|OFF] [HOLD ON\|OFF] [COLOR #rrggbb\|NONE] [ICON i\|NONE] [THEN …\|OFF] [WITH …\|OFF]` | `202`, any of them |
+| `LANE SET ch-layer [NAME "x"] [RESUME ON\|OFF] [AUTO ON\|OFF] [MIX ms [shape]\|BEAT …] [LOOP ON\|OFF] [SHUFFLE ON\|OFF] [HOLD ON\|OFF] [COLOR #rrggbb\|NONE] [ICON i\|NONE] [THEN …\|OFF] [WITH …\|OFF]` | `202`, any of them |
 
 **The lane's look** (#49), the same on every screen and the Stream Deck: `COLOR` is `#rrggbb`; `ICON` is a built-in
 name (`music`, `crowd`, `mic`, `puck`, `net`, `pause`, `whistle`, `bolt`, `burst`, `horn`, `drum`, `bell`, `loop`,
@@ -887,6 +889,23 @@ All lanes are equal: any lane can hand over to any other (`LANE SET 1-60 THEN 1-
 - `HANDOVER` has `"beat": true` and the real length of the crossfade in `mix`. It is told up to 0.4 s ahead (after `PLAY … THEN` up to a
   beat more): the `PLAY` or `RESUME` after it has `"in": 400`, how many ms later the song is at `position`. So does its `foreground` in the state until then. When an output that was
   away comes back in that moment, the song begins at once, and `SEEK` says so.
+
+#### A lane on the beat (#529)
+
+`LANE SET 1-20 AUTO ON MIX BEAT 8` mixes a lane's own songs as a hand-over on the beat does: the next song comes in where a bar begins
+with 8 beats to go, at the tempo of the one that ends, and eases back to its own.
+
+- The lane's JSON has `"mix": {"beat": 8, "length": 2000}` where it has a number otherwise: in `INFO`, `LANE`, sessions' shows and game
+  types. `length` is the crossfade where two songs do not fit; a game type may leave it out (2000). A lane without `BEAT` has its number as
+  before.
+- `"match"` says how what plays (or is cued) will go over into the next, and `"joins"` how each song in the list will come in, the cue first
+  and then `waiting`: `["ON","TEMPO",null]`, with the words of `match` above; `null` where a song says itself how it follows (`AUTO` on the
+  entry), before the first, or while its file is not known. `101 BEATS {"layer":"1-20","match":"ON","joins":[…]}` when either changes.
+- With `SHUFFLE` the next song is chosen first, and then mixed on the beat if the two fit. With `LOOP` the last goes over into the first too.
+- A `THEN` goes first, as before AUTO. A song that is previewed on the lane goes over as it will.
+- In the headphones' own list (`PFL`) songs crossfade over `length`: that lane has no settings.
+- The lane's `time` is about right, not exact (`"about": true`): two songs meet a little before their crossfade would begin.
+- A script sets it as it sets any other MIX: `ovdj.send("LANE SET 1-20 AUTO ON MIX BEAT 8")`.
 
 **One press, several lanes:** `LANE SET 1-60 WITH 1-40 2-10` makes `PLAY 1-60` start all three at the same moment.
 

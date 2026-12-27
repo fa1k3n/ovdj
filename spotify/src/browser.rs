@@ -8,8 +8,8 @@
 //! `/spotify/player/ws` with [`ToPage`]; the page answers with [`FromPage`]. A key in the address keeps other
 //! pages out. Nothing in this protocol depends on the platform; only the launch below does.
 //!
-//! Browsers: Firefox on Linux, which carries Widevine on x86_64 (not on ARM: [`no_player`](super::no_player)). Windows will use Edge or Chrome
-//! (`--user-data-dir`, `--autoplay-policy=no-user-gesture-required`); [`find`] is where that goes.
+//! Browsers, chosen in [`find`]: Firefox on Linux, which fetches Widevine by itself on x86_64; Chromium on ARM, with the Widevine that
+//! [`widevine`](super::widevine) fetched (#511). Windows will use Edge or Chrome, started as Chromium is.
 
 use std::path::{Path, PathBuf};
 use std::process::{Child, Command, Stdio};
@@ -68,12 +68,31 @@ pub enum FromPage {
     },
 }
 
+/// The two families: how they are set up and started differs.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub enum Kind {
+    Firefox,
+    /// Also Chrome and Edge.
+    Chromium,
+}
+
+impl Kind {
+    /// The one for this computer: Chromium where Widevine had to be fetched for it.
+    pub fn of(module: bool) -> Kind {
+        if module { Kind::Chromium } else { Kind::Firefox }
+    }
+}
+
 /// The browser that runs the player.
-pub fn find() -> Option<PathBuf> {
+pub fn find(kind: Kind) -> Option<PathBuf> {
     if let Some(b) = std::env::var_os("OVDJ_BROWSER") {
         return Some(PathBuf::from(b));
     }
-    let names: &[&str] = if cfg!(windows) { &["firefox.exe"] } else { &["firefox"] };
+    let names: &[&str] = match kind {
+        Kind::Firefox if cfg!(windows) => &["firefox.exe"],
+        Kind::Firefox => &["firefox"],
+        Kind::Chromium => &["chromium-browser", "chromium"],
+    };
     let path = std::env::var_os("PATH")?;
     std::env::split_paths(&path).flat_map(|d| names.iter().map(move |n| d.join(n))).find(|p| p.is_file())
 }
@@ -105,18 +124,45 @@ pub fn user_js() -> String {
     .collect()
 }
 
-/// Make the profile, and stop a browser left running in it by a server that did not stop cleanly.
-pub fn prepare(profile: &Path) -> std::io::Result<()> {
+/// Make the profile, and stop a browser left running in it by a server that did not stop cleanly. `module` is where Widevine is, for Chromium.
+pub fn prepare(kind: Kind, profile: &Path, module: &Path) -> std::io::Result<()> {
     std::fs::create_dir_all(profile)?;
     kill_stale(profile);
-    for lock in ["lock", ".parentlock", "parent.lock"] {
+    for lock in ["lock", ".parentlock", "parent.lock", "SingletonLock", "SingletonCookie", "SingletonSocket"] {
         let _ = std::fs::remove_file(profile.join(lock));
     }
-    std::fs::write(profile.join("user.js"), user_js())
+    match kind {
+        Kind::Firefox => std::fs::write(profile.join("user.js"), user_js()),
+        // what Chrome's own updater leaves for the next start, and Chromium reads too
+        Kind::Chromium => {
+            std::fs::create_dir_all(profile.join("WidevineCdm"))?;
+            let hint = serde_json::json!({ "Path": std::path::absolute(module)? }).to_string();
+            std::fs::write(profile.join("WidevineCdm/latest-component-updated-widevine-cdm"), hint)
+        }
+    }
 }
 
+/// Sound without a click, no first-run pages, no slowing down of a page nobody looks at, and none of what a player has no use for.
+const CHROMIUM: &[&str] = &[
+    "--autoplay-policy=no-user-gesture-required",
+    "--no-first-run",
+    "--no-default-browser-check",
+    "--password-store=basic",
+    "--disable-background-timer-throttling",
+    "--disable-backgrounding-occluded-windows",
+    "--disable-renderer-backgrounding",
+    "--disable-extensions",
+    "--disable-sync",
+    "--disable-gpu",
+];
+
 /// The command line for the player's browser.
-pub fn args(profile: &Path, url: &str, window: bool) -> Vec<String> {
+pub fn args(kind: Kind, profile: &Path, url: &str, window: bool) -> Vec<String> {
+    if kind == Kind::Chromium {
+        let headless = (!window).then(|| "--headless=new".to_string());
+        let own = CHROMIUM.iter().map(|a| a.to_string()).chain(headless);
+        return [format!("--user-data-dir={}", profile.display())].into_iter().chain(own).chain([url.into()]).collect();
+    }
     let mut a = vec!["--new-instance".to_string(), "--no-remote".into(), "--profile".into(), profile.display().to_string()];
     if !window {
         a.push("--headless".into());
@@ -125,9 +171,9 @@ pub fn args(profile: &Path, url: &str, window: bool) -> Vec<String> {
     a
 }
 
-pub fn spawn(bin: &Path, profile: &Path, url: &str, window: bool, env: &[(String, String)]) -> std::io::Result<Child> {
+pub fn spawn(kind: Kind, bin: &Path, profile: &Path, url: &str, window: bool, env: &[(String, String)]) -> std::io::Result<Child> {
     Command::new(bin)
-        .args(args(profile, url, window))
+        .args(args(kind, profile, url, window))
         .envs(env.iter().map(|(k, v)| (k, v)))
         .stdin(Stdio::null())
         .stdout(Stdio::null())
@@ -143,7 +189,7 @@ fn kill_stale(profile: &Path) {
         let Some(pid) = p.file_name().to_str().and_then(|s| s.parse::<u32>().ok()) else { continue };
         let Ok(cmd) = std::fs::read(p.path().join("cmdline")) else { continue };
         let cmd = String::from_utf8_lossy(&cmd).replace('\0', " ");
-        if cmd.contains("--profile") && cmd.contains(&needle) {
+        if (cmd.contains("--profile") || cmd.contains("--user-data-dir")) && cmd.contains(&needle) {
             tracing::info!("spotify: stopping a player browser left from before (pid {pid})");
             let _ = Command::new("kill").arg(pid.to_string()).status();
         }
@@ -175,16 +221,35 @@ mod tests {
         assert!(js.contains("user_pref(\"media.eme.enabled\", true);"));
         assert!(js.contains("user_pref(\"browser.startup.homepage_override.mstone\", \"ignore\");"));
         let p = Path::new("/data/spotify/player-profile");
-        assert_eq!(args(p, "http://127.0.0.1:5271/spotify/player?key=k", false).iter().filter(|a| *a == "--headless").count(), 1);
-        assert!(!args(p, "u", true).contains(&"--headless".to_string()));
-        assert_eq!(args(p, "u", true).last().map(String::as_str), Some("u"));
+        assert_eq!(args(Kind::Firefox, p, "http://127.0.0.1:5271/spotify/player?key=k", false).iter().filter(|a| *a == "--headless").count(), 1);
+        assert!(!args(Kind::Firefox, p, "u", true).contains(&"--headless".to_string()));
+        assert_eq!(args(Kind::Firefox, p, "u", true).last().map(String::as_str), Some("u"));
 
         let dir = std::env::temp_dir().join(format!("ovdj-test-profile-{}", std::process::id()));
         std::fs::create_dir_all(&dir).unwrap();
         std::fs::write(dir.join(".parentlock"), "").unwrap();
-        prepare(&dir).unwrap();
+        prepare(Kind::Firefox, &dir, Path::new("/none")).unwrap();
         assert!(!dir.join(".parentlock").exists(), "a stale lock goes");
         assert_eq!(std::fs::read_to_string(dir.join("user.js")).unwrap(), js);
+        let _ = std::fs::remove_dir_all(dir);
+    }
+
+    /// Requirements: SP-18.
+    #[test]
+    fn chromium_gets_the_module_and_its_own_command_line() {
+        let dir = std::env::temp_dir().join(format!("ovdj-test-chromium-{}", std::process::id()));
+        std::fs::create_dir_all(&dir).unwrap();
+        // a lock left behind is a link to nowhere
+        #[cfg(unix)]
+        std::os::unix::fs::symlink("gone-123", dir.join("SingletonLock")).unwrap();
+        prepare(Kind::Chromium, &dir, Path::new("/data/spotify/WidevineCdm")).unwrap();
+        assert!(dir.join("SingletonLock").symlink_metadata().is_err());
+        let hint = std::fs::read_to_string(dir.join("WidevineCdm/latest-component-updated-widevine-cdm")).unwrap();
+        assert_eq!(hint, r#"{"Path":"/data/spotify/WidevineCdm"}"#);
+        let a = args(Kind::Chromium, Path::new("/p"), "http://u", false);
+        assert_eq!((a[0].as_str(), a.last().unwrap().as_str()), ("--user-data-dir=/p", "http://u"));
+        assert!(a.contains(&"--headless=new".to_string()));
+        assert!(!args(Kind::Chromium, Path::new("/p"), "http://u", true).iter().any(|a| a.contains("headless")));
         let _ = std::fs::remove_dir_all(dir);
     }
 }

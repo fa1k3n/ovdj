@@ -260,6 +260,20 @@ fn seconds(v: Option<&Value>) -> Value {
     v.and_then(Value::as_u64).map_or(Value::Null, |ms| json!(ms as f64 / 1000.0))
 }
 
+/// How long its songs crossfade; with `mixes_over_beats`, where two of them do not meet on the beat.
+fn crossfade(lane: &Value) -> Option<&Value> {
+    let mix = lane.get("mix")?;
+    mix.get("length").or(Some(mix))
+}
+
+/// `said` of a lane, and over how many beats its songs mix when they do (#529).
+fn on_beat(lane: &Value, mut said: Value) -> Value {
+    if let Some(n) = lane.get("mix").and_then(|m| m.get("beat")) {
+        said["mixes_over_beats"] = n.clone();
+    }
+    said
+}
+
 /// The flags of a lane under the names the tools use, those that are on.
 fn flags(lane: &Value) -> Vec<&'static str> {
     [("auto", "plays_on"), ("loop", "loops"), ("shuffle", "shuffles"), ("hold", "stop_pauses"), ("resume", "comes_back")]
@@ -650,7 +664,7 @@ impl Tools {
             for (layer, l) in ch.get("layers").and_then(Value::as_object).into_iter().flatten() {
                 let addr = format!("{n}-{layer}");
                 let plays = playing.iter().any(|a| a.to_string() == addr);
-                lanes.push(json!({"lane": addr, "name": l.get("name"), "songs": plan(l).len(), "plays_now": plays, "is_set_to": flags(l), "crossfade_ms": l.get("mix")}));
+                lanes.push(on_beat(l, json!({"lane": addr, "name": l.get("name"), "songs": plan(l).len(), "plays_now": plays, "is_set_to": flags(l), "crossfade_ms": crossfade(l)})));
             }
             let name = ch.get("name").and_then(Value::as_str).map_or_else(|| format!("Bus {n}"), String::from);
             buses.push(json!({"bus": n.parse::<u32>().ok(), "name": name, "lanes": lanes}));
@@ -854,7 +868,7 @@ impl Tools {
         let g = g.ok_or_else(|| format!("there is no game type {name:?}: see list_game_types"))?;
         let lane = |l: &Value| {
             let songs: Vec<&str> = l.get("clips").and_then(Value::as_array).into_iter().flatten().map(|c| shown(clip_of(c))).collect();
-            json!({"lane": l.get("lane"), "name": l.get("name"), "is_set_to": flags(l), "crossfade_ms": l.get("mix"), "songs": songs})
+            on_beat(l, json!({"lane": l.get("lane"), "name": l.get("name"), "is_set_to": flags(l), "crossfade_ms": crossfade(l), "songs": songs}))
         };
         let lanes: Vec<Value> = g.get("lanes").and_then(Value::as_array).into_iter().flatten().map(lane).collect();
         Ok(json!({"name": g.get("name"), "description": g.get("description"), "lanes": lanes}))

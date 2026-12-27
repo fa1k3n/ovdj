@@ -509,6 +509,9 @@ Item {
                 width: parent.width; spacing: 10
                 Txt { objectName: "spotify-status"; width: parent.width; wrapMode: Text.WordWrap; elide: Text.ElideNone; px: 14
                       color: v.sp.state === "ready" ? Rink.ok : v.sp.state === "error" ? Rink.warn : Rink.ink
+                      // whether it can be logged in to at all: not before Widevine is there (SP-18)
+                      readonly property bool can: v.sp.state !== undefined && !["off", "module", "fetching"].includes(v.sp.state)
+                      id: spStatus
                       text: {
                           const sim = v.sp.sim ? " " + qsTr("(simulated)") : ""
                           switch (v.sp.state) {
@@ -516,6 +519,8 @@ Item {
                           case "login": return qsTr("Sign in to Spotify in the browser that opened.") + sim
                           case "connecting": return qsTr("Connecting to Spotify …") + sim
                           case "error": return (v.sp.text || qsTr("Spotify failed")) + sim
+                          case "module": return v.sp.text
+                          case "fetching": return qsTr("Fetching Widevine from Google …")
                           case "off": return v.sp.text || qsTr("Engine is built without Spotify")
                           case "out": return qsTr("Not logged in. Engine plays Spotify itself and needs Spotify Premium.") + sim
                           default: return Ovcp.connected ? qsTr("Engine does not say how Spotify is") : qsTr("Not connected to Engine")
@@ -525,7 +530,7 @@ Item {
                     objectName: "spotify-rules"
                     readonly property bool on: v.sp.state === "ready"
                     property string text: head.text
-                    visible: v.sp.state !== undefined && v.sp.state !== "off"
+                    visible: spStatus.can || v.sp.state === "module"
                     width: parent.width; height: rules.height + 24; radius: 8
                     color: Rink.mix(Rink.warn, Rink.panel, .1); border.width: 1; border.color: Rink.mix(Rink.warn, Rink.panel, .5)
                     Column {
@@ -545,8 +550,9 @@ Item {
                               Hit { id: lk; onClicked: Util.openUrl("https://developer.spotify.com/policy") } }
                     }
                 }
+                Btn { objectName: "spotify-fetch"; kind: "acc"; visible: v.sp.state === "module"; text: qsTr("I understand, fetch it from Google"); onClicked: OvcpViews.spotifyFetch() }
                 Row { spacing: 8
-                    visible: v.sp.state !== undefined && v.sp.state !== "off"
+                    visible: spStatus.can
                     Btn { objectName: "spotify-login"; kind: "acc"; icon: "play"
                           visible: v.sp.state !== "ready"
                           text: v.sp.state === "login" ? qsTr("Open the sign-in page again") : qsTr("I understand, log in")

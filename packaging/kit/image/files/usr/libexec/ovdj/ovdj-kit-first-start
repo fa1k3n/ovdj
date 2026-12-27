@@ -38,6 +38,8 @@ text=
 if [ -s "$file" ]; then
     text=$(as_text 2>/dev/null | tr -d '\0' | sed '1s/^\xef\xbb\xbf//; 1s/^\xef\xbf\xbe//')
     [ "$text" = "$(tr -d '\0' <"$file")" ] || plain=
+    # an old Mac's lines end in a carriage return alone
+    [[ $text == *$'\n'* ]] || text=${text//$'\r'/$'\n'}
 fi
 
 # spaces around the =, capital letters in the word and an end of line as in Windows are all right
@@ -80,11 +82,14 @@ if [ -n "$admin" ]; then
         echo "- the user admin can log in"
     fi
 fi
-# also where the line was not understood, such as "admin: …"
-if grep -qiE '^[[:space:]]*admin[^[:alnum:]]*[[:alnum:]]' <<<"$text"; then
+# Whatever the password is made of (#539), and also where the line was not understood, such as "admin: …" or "- admin = …": every line with
+# the word, but for the other settings, the comments and one that is empty already.
+wiped=$(sed -E -e '/^[[:space:]]*(country|name|password|updates)[[:space:]]*=/Ib' -e '/^[[:space:]]*admin[[:space:]]*=[[:space:]]*$/Ib' \
+    -e '/^[[:space:]]*#[[:space:]]*admin[[:space:]]*[=:]/Is/.*/admin =\r/' -e '/^[[:space:]]*#/b' -e '/admin/Is/.*/admin =\r/' <<<"$text")
+if [ "$wiped" != "$text" ]; then
     {
         [ -n "$plain" ] || printf '\xef\xbb\xbf'   # so that an old Notepad reads it as it is now
-        sed 's/^[[:space:]]*admin\b.*/admin =\r/I' <<<"$text"
+        printf '%s\n' "$wiped"
     } >"$at/ovdj-kit.new" && sync "$at/ovdj-kit.new" && mv "$at/ovdj-kit.new" "$file"
 fi
 sync
