@@ -6,6 +6,8 @@ After=multi-user.target
 [Service]
 Type=exec
 ExecStart=/usr/libexec/ovdj/ovdj-update stick /dev/%I
+# cut short, it is ready again, and goes on at the next start
+ExecStopPost=/usr/libexec/ovdj/ovdj-update state
 PrivateMounts=yes
 Nice=10
 IOSchedulingClass=idle

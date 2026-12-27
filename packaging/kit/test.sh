@@ -160,6 +160,14 @@ kit load --seconds 5 || bad "load"
 says "load.py --songs $share/music --output alsa_output.usb-card.analog-stereo --seconds 5" "$LOG"
 ok "the load is measured on the kit's output"
 
+printf '#!/bin/sh\necho "ovdj-update $*" >>"$LOG"; echo "${2:-release}"\n' >"$T/fake-update"; chmod +x "$T/fake-update"
+export OVDJ_UPDATE=$T/fake-update
+kit updates || bad "updates"; says "releases only"
+kit updates nightly || bad "updates nightly"; says "ovdj-update follow nightly" "$LOG"; says "also nightly"
+refused "ovdj-kit updates" updates weekly
+OVDJ_UPDATE=$T/none refused "with dnf" updates
+ok "which updates the kit takes"
+
 kit remove || bad "remove"
 [ ! -e "$own" ] && [ ! -e "$T/root/etc/sysctl.d/60-ovdj-kit.conf" ] && [ -e "$home/Music/goals/red-light.flac" ] || bad "remove"
 ok "removed again, and the songs stay"
@@ -189,12 +197,13 @@ says "8 to 63 characters" "$card/ovdj-kit-problem.txt"
 same "$(grep '^kit setup' "$LOG" | tail -1)" "kit setup --country SE"
 cp "$here/image/ovdj-kit.txt" "$card/"; first || bad "the first start with the card's own file"
 same "$(grep '^kit setup' "$LOG" | tail -1)" "kit setup --country SE --name OV DJ"
+! grep -q '^kit updates' "$LOG" || bad "the card's own file asks for nightly builds"
 [ ! -e "$card/ovdj-kit-problem.txt" ] || bad "the old problem is still there"
 ! grep -q 'useradd.*admin' "$LOG" || bad "a user admin that nobody asked for"
-printf 'name = Rink\r\nadmin = look-after-it\r\n' >"$card/ovdj-kit.txt"; first || bad "the first start with an admin"
+printf 'name = Rink\r\nadmin = look-after-it\r\nupdates = nightly\r\n' >"$card/ovdj-kit.txt"; first || bad "the first start with an admin"
 says "useradd --create-home --groups wheel" "$LOG"; says "systemctl enable --now sshd.service" "$LOG"
 if grep -q look-after-it "$card/ovdj-kit.txt" "$T/out"; then bad "the admin's password is left behind"; fi
-says "name = Rink" "$card/ovdj-kit.txt"
+says "name = Rink" "$card/ovdj-kit.txt"; says "kit updates nightly" "$LOG"
 ok "the image's first start reads the card, and a mistake there is told and passed over"
 
 # greenboot's question at every start: does the engine answer?

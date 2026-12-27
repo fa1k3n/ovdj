@@ -10,6 +10,8 @@ ovdj-kit sound [OUTPUT]  the sound outputs there are; with one of them: play the
 ovdj-kit load            how hard this computer works while OV DJ plays: some minutes of songs, on the output chosen
 ovdj-kit pin             the PIN that lets a new screen in
 ovdj-kit admin NAME      let a paired screen read the play log (admin NAME off: no longer)
+ovdj-kit updates [release|nightly]
+                         which updates the kit takes: the releases, or also the builds of every night; without a word: which now
 ovdj-kit label           what to write on the kit: the network, its password and the address
 ovdj-kit remove          take the settings away again. The user ovdj, its songs and its games stay'
 set -euo pipefail
@@ -314,6 +316,18 @@ $list"
     echo "OV DJ plays on $1"
 }
 
+# Which updates are taken (#490). Only a kit made from the card image has any.
+updates() {
+    local tool=${OVDJ_UPDATE:-/usr/libexec/ovdj/ovdj-update}
+    [ -x "$tool" ] || die "this kit was not made from OV DJ's SD card: it is updated with dnf"
+    [ $# -eq 0 ] || [[ $# -eq 1 && $1 =~ ^(release|nightly)$ ]] || die "$usage"
+    case $("$tool" follow "$@") in
+        release) say "the kit takes releases only" ;;
+        nightly) say "the kit takes releases, and also nightly builds, which nobody has tried" ;;
+        *) die "the kit does not say which updates it takes" ;;
+    esac
+}
+
 # The kit's own engine is left alone: load.py starts another, with its own folders.
 load() {
     local output
@@ -336,7 +350,7 @@ remove() {
 cmd=${1:-}
 [ $# -eq 0 ] || shift
 case $cmd in
-    setup | wifi | sound | load | pin | admin | label | remove | answer) ;;
+    setup | wifi | sound | load | updates | pin | admin | label | remove | answer) ;;
     -h | --help | help) echo "$usage"; exit ;;
     *) die "$usage" ;;
 esac

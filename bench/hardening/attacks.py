@@ -799,11 +799,11 @@ def updater():
     for x in ("keys", "bin", "oci/blobs"):
         (w / x).mkdir(parents=True)
     ssl = lambda *x: subprocess.run(["openssl", *map(str, x)], check=True, capture_output=True)
-    ssl("genpkey", "-algorithm", "ed25519", "-out", w / "key"), ssl("pkey", "-in", w / "key", "-pubout", "-out", w / "keys/a.pem")
+    ssl("genpkey", "-algorithm", "ed25519", "-out", w / "key"), ssl("pkey", "-in", w / "key", "-pubout", "-out", w / "keys/release.pem")
     (w / "oci/index.json").write_text("{}"), (w / "version").write_text("1.0\n"), (w / "sock").write_text("")
     for x in ("bootc", "systemctl"):  # they only write down that they were called
         (w / "bin" / x).write_text(f'#!/bin/sh\necho "{x} $*" >> "{w}/log"\n'), (w / "bin" / x).chmod(0o755)
-    subprocess.run([sys.executable, kit / "make-update.py", "--key", w / "key", "--version", "1.1", "--arch", os.uname().machine, w / "oci", w / "u.ovdj-update"], check=True)
+    subprocess.run([sys.executable, kit / "make-update.py", "--channel", "release", "--key", w / "key", "--version", "1.1", "--arch", os.uname().machine, w / "oci", w / "u.ovdj-update"], check=True)
     os.environ |= {"OVDJ_KIT_SOCKET": str(w / "sock"), "OVDJ_UPDATE_STATE": str(w / "told")}
     done = lambda: (w / "log").read_text().split("\n")[:-1] if (w / "log").exists() else []
     try:

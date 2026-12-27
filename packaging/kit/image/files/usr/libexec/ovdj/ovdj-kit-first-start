@@ -39,6 +39,8 @@ fi
 # what was said, but not the label with its password
 grep '^- ' <<<"$why"
 "$KIT" label | sed 's/$/\r/' >"$at/ovdj-label.txt"
+# a kit takes releases only, unless the card says otherwise
+if [ "$(said updates)" = nightly ]; then "$KIT" updates nightly || true; fi
 # whoever looks after the kit may log in, if the card says so; the password does not stay where every computer reads it
 admin=$(said admin)
 if [ -n "$admin" ]; then

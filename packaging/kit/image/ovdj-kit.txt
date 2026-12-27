@@ -8,3 +8,6 @@ password =
 # For whoever looks after the kit: a password here, 8 characters or more, makes a user called admin, who can log in with
 # a keyboard and a screen, or with ssh admin@ovdj.local. It is wiped from this file at the first start. Left empty, nobody can log in.
 admin =
+# Which updates the kit takes. release: finished versions only, right for every kit that is used at games. nightly: also the builds
+# of every night, which nobody has tried.
+updates = release
