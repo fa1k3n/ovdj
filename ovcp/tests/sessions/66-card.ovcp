@@ -1,4 +1,4 @@
-# Requirements: RP-205
+# Requirements: RP-212
 # #453: the card of a show: who comes in, in which match, and which match is now.
 channel 1
 lane 1-20 "Ada Storm"

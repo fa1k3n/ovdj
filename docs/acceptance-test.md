@@ -1135,7 +1135,7 @@ Needs: the standard game, and songs in **Media**.
 
 ### A55. A wrestling show
 
-Covers: DC-157, DC-166, DC-167, RP-187, RP-205
+Covers: DC-157, DC-166, DC-167, RP-187, RP-212
 Needs: a song each for three wrestlers, one short sound such as breaking glass, a bell, cheers, and intermission music, in the music folder.
 Best done with someone who runs shows: write down what they look for and do not find.
 
@@ -1229,7 +1229,7 @@ Needs: the standard game, songs on **Home goal** and **Break music**, and a soun
 
 ### A60. The card of a wrestling show
 
-Covers: DC-168, DC-169, RP-205
+Covers: DC-168, DC-169, RP-212
 Needs: **Professional wrestling** started from, and the songs of A55. On a touch screen too, if there is one.
 
 1. In **Set list**, press **Card** at the bottom. → Three matches with two wrestlers each, and everyone in a list at the right.

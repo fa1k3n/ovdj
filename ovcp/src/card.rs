@@ -159,7 +159,7 @@ mod tests {
         Card::read(&json!({"people": ["1-20", "1-30", "1-40", "1-50"], "matches": matches})).unwrap()
     }
 
-    /// Requirements: RP-205.
+    /// Requirements: RP-212.
     #[test]
     fn it_is_read_as_it_was_written_and_nothing_else_is() {
         let mut c = card();
@@ -182,7 +182,7 @@ mod tests {
         }
     }
 
-    /// Requirements: RP-205.
+    /// Requirements: RP-212.
     #[test]
     fn who_came_in_is_of_the_match_that_is_now() {
         let mut c = card();
@@ -196,7 +196,7 @@ mod tests {
         assert!(c.now == 1 && c.came.is_empty());
     }
 
-    /// Requirements: RP-205.
+    /// Requirements: RP-212.
     #[test]
     fn it_follows_the_lanes() {
         let mut c = card();
