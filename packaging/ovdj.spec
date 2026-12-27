@@ -68,8 +68,7 @@ Recommends:     pipewire-pulseaudio
 Recommends:     wireplumber
 # the start script asks it for the user's music folder, which has another name in another language
 Recommends:     xdg-user-dirs
-%if %{with desk}
-# Spotify plays through its web player in Firefox, tapped into the mix with pactl and parec. Recommends, not Requires:
+# Spotify plays through its web player in Firefox or Chromium, tapped into the mix with pactl and parec. Recommends, not Requires:
 # without them only local files play. On ARM Firefox has no Widevine; Chromium takes the one that OV DJ Engine fetches (#511).
 %ifarch aarch64
 Recommends:     chromium
@@ -77,7 +76,6 @@ Recommends:     chromium
 Recommends:     firefox
 %endif
 Recommends:     pulseaudio-utils
-%endif
 
 %description -n ovdj-engine
 OV DJ Engine runs at the venue: it plays the music into the venue's
