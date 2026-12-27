@@ -13,7 +13,7 @@ from collections import Counter
 
 import fuzz
 from engine import ROOT, RUNS, Broken, Client, Engine, free_port
-from fuzz import START, TEXTS, at_once, card, changes, evening, played_until, plays, shrink, wait_for_builds
+from fuzz import START, TEXTS, at_once, changes, evening, played_until, plays, shrink, wait_for_builds
 from screen import lanes
 
 EXE = os.environ.get("OVDJ_DESKTOP", str(ROOT / "clients/qt/build/ovdj-desktop"))
@@ -144,9 +144,9 @@ def agree(desk, other):
                     wrong = ("transition", f"{kind} is lit, the engine has {armed}")
             if wrong is None and armed == {"kind": "cut"} and "ovcp-cut" in names and not desk.prop("ovcp-cut", "lit"):
                 wrong = ("transition", "cut is armed and not lit")
-            shown, c = desk.text("ovcp-match-now"), s.get("card") or {}
-            if wrong is None and (said := re.search(r"(\d+) of (\d+)", shown or "")) and [int(x) for x in said.groups()] != [c.get("now"), len(c.get("matches", []))]:
-                wrong = ("card", f"In-game says {shown!r}, the engine has {json.dumps(c, ensure_ascii=False)[:600]}")
+            said = re.search(r"(\d+) of (\d+)", desk.text("ovcp-match-now") or "")  # the card is the desk's own: the engine knows nothing of it (#453)
+            if wrong is None and said and not 1 <= int(said[1]) <= int(said[2]):
+                wrong = ("card", f"In-game says {said[0]}")
             for side in ("home", "away"):
                 if wrong is None and (shown := desk.text(f"ovcp-score-{side}")) not in (None, "", str(s["match"]["score"][side])):
                     wrong = ("score", f"{side} is {shown}, the engine has {s['match']['score'][side]}")
@@ -212,7 +212,7 @@ def steps_for(d, desk):
     if r < .89:
         return [{"op": "resize", "w": d.choice([1100, 1366, 1920, 3840]), "h": d.choice([720, 768, 1080, 2160])}]
     if r < .97:
-        return [{"op": "engine", "line": d.choice([plays, plays, changes, evening, evening, *[card] * 3 * SHOW])(d)}]
+        return [{"op": "engine", "line": d.choice([plays, plays, changes, evening, evening])(d)}]
     if r < .975:
         return [{"op": "pinch", "name": some(), "by": d.choice([.1, .5, 2, 20]), "at": round(d.random(), 2)}]
     if r < .983:  # a MIDI controller and a ShuttlePRO, also with what none of them sends
@@ -227,7 +227,6 @@ def steps_for(d, desk):
 
 PREFIX = "desk"
 SHOW = False  # the games are a wrestling show with its card (#453)
-MATCHES = {"people": ["1-20", "1-30", "1-40", "1-70"], "matches": [{"name": "Opening", "people": ["1-20", "1-30"]}, {"name": "", "people": ["1-40", "1-70"]}, {"name": "Main event", "people": ["1-20", "1-40", "1-70"]}]}
 
 
 def begin_show(desk, other):
@@ -242,7 +241,7 @@ def begin_show(desk, other):
         time.sleep(.3)
         desk.do(op="click", name=n)
         time.sleep(.5)
-    for l in ("LOADBG 1-20 sfx/horn", "LOADBG 1-20 goals/a AUTO", "LOADBG 1-30 break/a", "LOADBG 1-40 break/b", "LOADBG 1-70 goals/b", "CARD SET " + json.dumps(MATCHES)):
+    for l in ("LOADBG 1-20 sfx/horn", "LOADBG 1-20 goals/a AUTO", "LOADBG 1-30 break/a", "LOADBG 1-40 break/b", "LOADBG 1-70 goals/b"):
         if not (r := other.ask(l)).ok:
             raise Broken("harness: show", f"{l}: {r.head}")
     desk.do(op="click", name="ovcp-nav-in-game")

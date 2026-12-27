@@ -118,24 +118,11 @@ def changes(d):
         lambda: f"MATCH SET {d.choice(['HOME', 'AWAY', 'PERIOD', 'CLOCK', 'SCORE'])} {d.choice([number(d, 9), '12:34', '999:59', '3 2', '-1:00'])}",
         lambda: "MATCH SET " + " ".join(d.sample([f"PERIOD {d.randrange(5)}", f"CLOCK {d.choice(['19:58', '20:00', '39:59', '0:00', '59:57', '999:59', '61:00'])}", "RUN ON", "RUN ON", "RUN OFF"], d.randrange(1, 4))),
         lambda: f"MATCH GAME {d.choice(['1000001', '1', number(d, 9)])}",
-        lambda: card(d), lambda: card(d),
         lambda: f"SPONSOR {song(d)}{d.choice(['', ' NONE', ' *', ' ' + text(d), ' ' + quote('The Ice Bakery'), ' ' + quote('=1+1;x')])}",
         lambda: f"MATCH SET {d.choice(['HOMENAME', 'AWAYNAME', 'HOMECODE', 'AWAYCODE'])} {text(d)}",
         lambda: f"MATCH FORMAT {d.choice(['', 'USE ' + text(d), 'USE ' + quote(d.choice(['Seniors', 'Handball', 'Basketball'])), 'SAVE ' + text(d) + ' PERIODS ' + number(d, 4) + ' LENGTH ' + d.choice(['15:00', '0:00', '999:59', '1']), 'REMOVE ' + text(d)])}",
         lambda: f"MATCH {d.choice(['INFO', 'LOG', 'LOG ' + number(d, 9), 'ROSTER', 'READ ' + text(d), 'GAME OFF', 'GAMETIME OFF', 'MATCHDATA OFF', 'OVR OFF', 'GAMETIME OVR', 'MATCHDATA OVR', 'GAMES'])}",
     ])()
-
-
-def card(d):
-    """The card of a wrestling show (#453)."""
-    who = lambda: d.sample(LANES, d.randrange(5))
-    people = list(dict.fromkeys(who() + who()))
-    c = {"people": people, "matches": [{"name": d.choice(["", "Main event", "Åsa mot 🏒"]), "people": d.sample(people, d.randrange(len(people) + 1))} for _ in range(d.randrange(4))]}
-    if d.random() < .3:
-        c |= {"now": d.randrange(4), "came": d.sample(people, len(people) // 2)}
-    if d.random() < .1:
-        c[d.choice(["people", "matches", "now", "came", "more"])] = d.choice([None, -1, 1e300, "", [], {}, [{}], ["1-20", "1-20"], ["PFL"], ["1-99"], "1-20", 1 << 64, [[[]]]])
-    return d.choice(["CARD GO NEXT", "CARD GO NEXT", f"CARD GO {d.randrange(5)}", f"CARD GO {number(d, 9)}", "CARD", "CARD NONE", "CARD SET", f"CARD SET {d.choice(JSONS)}"] + ["CARD SET " + json.dumps(c, ensure_ascii=False)] * 5)
 
 
 def files(d):
