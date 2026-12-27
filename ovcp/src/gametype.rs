@@ -964,7 +964,7 @@ mod tests {
         assert_eq!(info["channels"]["1"]["layers"]["20"]["color"], "#7a6fa8");
     }
 
-    /// Requirements: RP-204, RP-62 (#529): in a game type and in a kept show.
+    /// Requirements: RP-206, RP-62 (#529): in a game type and in a kept show.
     #[test]
     fn a_lane_that_mixes_on_the_beat_is_kept_and_read_again() {
         let file = |mix: &str| {

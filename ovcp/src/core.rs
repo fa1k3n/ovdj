@@ -5776,7 +5776,7 @@ mod tests {
         e.body.get(k).and_then(Value::as_u64).unwrap_or(0)
     }
 
-    /// Requirements: RP-204 (#529).
+    /// Requirements: RP-206 (#529).
     #[test]
     fn a_lane_mixes_its_own_songs_on_the_beat_where_their_tempos_fit() {
         for timing in [false, true] {
@@ -5795,7 +5795,7 @@ mod tests {
         }
     }
 
-    /// Requirements: RP-204, RP-67 (#529): round again, in a random order, and where a song says itself how it follows.
+    /// Requirements: RP-206, RP-67 (#529): round again, in a random order, and where a song says itself how it follows.
     #[test]
     fn a_lane_on_the_beat_loops_shuffles_and_leaves_a_mix_as_it_is() {
         let mut c = tempos(&["a120", "b122"]);
@@ -5823,7 +5823,7 @@ mod tests {
         assert_eq!(joined(&mut c, 110_000), [("m/a120".into(), 500, false)]);
     }
 
-    /// Requirements: RP-204, RP-99 (#529): what is tried on the lane is heard as it will be, and the lane says the same of its list.
+    /// Requirements: RP-206, RP-99 (#529): what is tried on the lane is heard as it will be, and the lane says the same of its list.
     #[test]
     fn a_preview_of_a_lane_on_the_beat_mixes_on_the_beat() {
         let mut c = tempos(&["a120", "b122", "none"]);
@@ -5836,7 +5836,7 @@ mod tests {
         assert_eq!(of(&mut c), was);
     }
 
-    /// Requirements: RP-204, RP-136 (#529): a hand-over goes first, and a stop before the songs met ends both.
+    /// Requirements: RP-206, RP-136 (#529): a hand-over goes first, and a stop before the songs met ends both.
     #[test]
     fn a_hand_over_goes_before_the_lanes_own_beat() {
         let mut c = tempos(&["a120", "b122"]);

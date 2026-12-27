@@ -1809,7 +1809,7 @@ mod tests {
         assert!(said(&s, 3, "stop") && said(&s, 4, "pause"));
     }
 
-    /// Requirements: RP-138, RP-204: from another lane, and the lane's own song before.
+    /// Requirements: RP-138, RP-206: from another lane, and the lane's own song before.
     #[test]
     fn where_two_songs_meet_the_fades_begin_then_and_a_stop_before_it_ends_both() {
         for goes in [at(60), at(20)] {

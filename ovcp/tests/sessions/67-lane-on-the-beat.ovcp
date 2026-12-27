@@ -1,4 +1,4 @@
-# Requirements: RP-204
+# Requirements: RP-206
 # #529: a lane whose songs go over into each other on the beat (`AUTO ON MIX BEAT n`), and a crossfade where they do not fit.
 channel 1
 lane 1-20 "Break music"

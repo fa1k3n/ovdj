@@ -2281,7 +2281,7 @@ mod tests {
         }
     }
 
-    /// Requirements: RP-204 (#529): a lane's own songs on the beat, with the crossfade that stands in for it.
+    /// Requirements: RP-206 (#529): a lane's own songs on the beat, with the crossfade that stands in for it.
     #[test]
     fn a_lane_mixes_on_the_beat() {
         let of = |t: &str| match parse(&format!("LANE SET 1-20 {t}")).cmd {

@@ -39,7 +39,7 @@ The Dialog Says
 
 *** Test Cases ***
 On The Beat Is Chosen Beside The Crossfades
-    [Tags]    DC-175    RP-204
+    [Tags]    DC-175    RP-206
     Go To    planning
     Should Not Be Visible    plan-1-20-1-meets
     Edit Break Music
@@ -58,7 +58,7 @@ On The Beat Is Chosen Beside The Crossfades
     Wait Until Keyword Succeeds    5s    0.2s    The Dialog Says    The songs that are next: on the beat.
 
 Each Join Says How It Will Be
-    [Tags]    DC-175    RP-204
+    [Tags]    DC-175    RP-206
     Go To    planning
     Text Should Be    plan-1-20-1-meets    On the beat
     Item Property Should Be    plan-1-20-1-meets    kind    beat
@@ -75,7 +75,7 @@ Each Join Says How It Will Be
     Click    plan-view-covers
 
 They Meet On The Beat And A Plain Crossfade Is As Before
-    [Tags]    DC-175    RP-204
+    [Tags]    DC-175    RP-206
     Go To    planning
     OVCP Send    PLAY 1-20
     OVCP Send    CALL 1-20 SEEK 28000
