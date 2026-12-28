@@ -953,7 +953,8 @@ function main() {
       }
       case 'MATCHINFO': applyMatch(b, false); if (local.edit && !editing) local.edit = scoreDraft(); render(); return;
       case 'NETWORK': S.network = { wifi: b.wifi, own: b.own, venue: b.venue, address: b.address, error: b.error }; if (b.error) toast(sentence(b.error)); render(); return;
-      case 'UPDATE': S.update = b; render(); return;
+      // a large file refused at its beginning can lose the answer (#554): then this says why
+      case 'UPDATE': S.update = b; if (b.state === 'refused' && notSent === 'send') notSent = ''; render(); return;
       case 'MATCHFORMATS': S.match.formats = b.formats; render(); return;
       case 'GAMETYPE': S.sport = b.sport || ''; render(); return;
       case 'SESSION': S.session = { name: b.name, modified: b.modified }; return;

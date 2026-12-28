@@ -2074,7 +2074,7 @@ It has only been tried in a virtual PC: never on a Pi.
 
 ### G10. Update the kit from a USB stick **[HW] [2 PC]**
 
-Covers: RP-195, RP-196, RP-197, RP-198, RP-203, RP-204
+Covers: DC-176, RP-195, RP-196, RP-197, RP-198, RP-203, RP-204
 Needs: G9, and a signed update newer than what the kit runs. There is none until the release key is made, and the kit's card has to be made after that ([release.md](release.md)). It has only been tried in a virtual PC.
 
 1. Copy the update, a file that ends with `.ovdj-update`, to a USB stick.
@@ -2088,6 +2088,8 @@ Needs: G9, and a signed update newer than what the kit runs. There is none until
 8. With a newer update still: play a song, put the stick in, and after 5 minutes take the stick out and pull the power. Start the kit, and play nothing. →
    Within some minutes it starts again by itself, with the new version.
 9. Put a nightly update (`ovdj-kit-…-aarch64.ovdj-update` from a run of **Nightly RPMs** on GitHub) on the stick. → Nothing happens, for 5 minutes.
+10. In OV DJ Desktop, over the kit's Wi-Fi, open **Setup › Server**, press **Choose a file…** and choose the same nightly file. → After some seconds it says
+    that it is a nightly build, and not that the connection was lost (#554).
 
 ### G11. Spotify on the Pi **[HW] [2 PC]**
 
