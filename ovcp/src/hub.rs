@@ -951,6 +951,7 @@ impl Hub {
                 Vec::new()
             }
             Command::Status => vec![ok(201), self.status().to_string()],
+            Command::Check => vec![ok(201), crate::check::check(&self.core, &self.spotify, &self.game, &self.automation).to_string()],
             // Only a kit's network is the server's to change.
             Command::Network(_) if self.network.is_null() => vec![format!("501 {name} FAILED")],
             Command::Network(op) => {

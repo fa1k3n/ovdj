@@ -4193,6 +4193,12 @@ impl Core {
             || self.reading.is_none() && !is_spotify(clip) && !self.media.contains_key(clip) && !self.remotes.contains_key(clip)
     }
 
+    /// Why a song of a lane would not be heard, as [`Core::mark`] marks it: `file`, or `unmatched` for a venue's song.
+    pub fn why_silent(&self, clip: &str) -> Option<&'static str> {
+        let unmatched = self.remotes.contains_key(clip) && !self.media.contains_key(clip);
+        if self.gone(clip) { Some("file") } else { unmatched.then_some("unmatched") }
+    }
+
     /// `"missing": true` on a cue whose file is gone, `"unmatched": true` on a venue's song that cannot be heard here; nothing otherwise, so the usual JSON stays as it was.
     fn mark(&self, body: &mut Value, clip: &str) {
         if self.gone(clip) {
