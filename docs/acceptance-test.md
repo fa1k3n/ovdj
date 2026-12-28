@@ -2232,7 +2232,8 @@ Needs: G9, a laptop with OV DJ Desktop, and a published release newer than what 
 
 ### G14. The v1 box, built and tested **[HW]**
 
-Covers: the box as built (#147, #532), before any v2 idea. The owner froze v1 on 2026-12-28: Raspberry Pi 4 (4 GB), the PETG-CF case with the steel plate,
+Covers: RP-199, RP-207, RP-208, RP-209, RP-210, RP-213
+The box as built (#147, #532), before any v2 idea. The owner froze v1 on 2026-12-28: Raspberry Pi 4 (4 GB), the PETG-CF case with the steel plate,
 the Noctua 40 mm fan, the Sound Blaster Play! 3 to the RCA jacks, the 3.12" SSD1322 display, the green lamp, the front button, the lit power rocker, the scoreboard
 input (PC817), the MT7612U Wi-Fi with its antenna, the front USB socket, LAN. Each step is **pass** or **fail**; write down the numbers. A fail is fixed, or
 written down as an issue, before the box goes to a venue.
@@ -2571,7 +2572,7 @@ Write **OK**, **Fail** or **Skipped**, and a few words.
 | G11 | Spotify on the Pi | Pi, laptop, Spotify Premium [HW] [2 PC] | |
 | G12 | The box: display, lamp, sound card and Wi-Fi | The box [HW] | |
 | G13 | Update the kit from OV DJ Desktop | Pi, laptop, phone [HW] [2 PC] | |
-| G14 | The v1 box, built and tested (pass or fail) | the built box, PA, scoreboard, multimeter [HW] | |
+| G14 | The v1 box, built and tested | the built box, PA, scoreboard, multimeter [HW] | |
 | H1 | Install | Engine computer, Windows PC [HW] [2 PC] | |
 | H2 | Use it with Engine | Engine computer, Windows PC [HW] [2 PC] | |
 | H3 | The Stream Deck on Windows | Engine computer, Windows PC, deck [HW] [2 PC] | |
