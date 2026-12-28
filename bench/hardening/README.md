@@ -1,6 +1,6 @@
 # Hardening: breaking OV DJ on purpose (#352)
 
-Four programs that try to break the engine and its clients. They only find faults; each becomes an issue with the labels
+Five programs that try to break the engine and its clients. They only find faults; each becomes an issue with the labels
 **hardening** and **bug**, and a regression test in the pull request that mends it.
 
 | | |
@@ -9,6 +9,7 @@ Four programs that try to break the engine and its clients. They only find fault
 | `attacks.py` | one by one: connections that never read or never end, 1200 at once, a full disk, damaged files and game types, wicked Lua scripts, MCP, secrets in the log, an address for notices that hangs, one or two goal songs while a song waits for its beat, the button on the kit's box while the engine restarts or hangs, eight minutes of a busy evening |
 | `monkey.py` | OV DJ Desktop through `--automation`: clicks, drags, keys, texts, resizing, the engine going away, another desk that works meanwhile |
 | `web.py` | the same at OV DJ Web in a headless browser (found as `clients/ovcp-web/dev/browser.mjs` says) |
+| `failures.py` | what goes wrong at a venue (#591): the sound card is pulled out in a song, the internet goes in a Spotify song, the desk's Wi-Fi goes in a game, the power goes in a song and in each part of an update |
 
     cargo build --release --locked -p ovdj-engine --features server,sound,media,ovr,spotify,mcp
     cmake -S clients/qt -B clients/qt/build -G Ninja && cmake --build clients/qt/build --target ovdj-desktop
@@ -17,6 +18,11 @@ Four programs that try to break the engine and its clients. They only find fault
     bench/hardening/fuzz.py --sound --minutes 60
     bench/hardening/monkey.py --minutes 120 --jobs 2
     bench/hardening/web.py --minutes 60
+    bench/hardening/failures.py
+
+**`failures.py`** needs PipeWire, WirePlumber, `pactl`, `pacat`, Node, `openssl`, `unshare`, `ip` and `tc`, and for the power QEMU with `/dev/kvm`. `KNOWN` in it lists the tests that fail today, with
+their issues; they do not fail the run. Nothing leaves the computer: the sound server has no hardware and no network, Spotify is a stand-in, and the desk's network is a namespace of the test's own.
+The power is cut on a virtual machine whose disk loses what was not flushed. Not covered: the real `bootc` and greenboot (stand-ins), systemd's start of the box, a card that lies about a flush, and Spotify's own player.
 
 **What counts as broken:** a crash; no reply, or one that is not OVCP; a command that takes over 2 s; a screen that goes by the events
 and shows something else than the engine's `INFO` (`screen.py`, as `ovcp/src/watch.rs` in the engine's own tests); songs that come or go with no

@@ -1670,19 +1670,22 @@ def evening():
             raise Broken("files", f"{few} files open at the start, {files()} at the end")
 
 
-def main():
+def main(attacks=ATTACKS, known={}):
+    """`known`: for those that are known to fail, their issues and what each line of the fault then looks like. That does not fail the run; any other line does."""
     words, bad = sys.argv[1:], 0
-    for f in ATTACKS:
+    for f in attacks:
         if words and not any(w in f.__name__ for w in words):
             continue
         wait_for_builds()
         t = time.time()
         try:
             f()
-            print(f"ok      {f.__name__} ({time.time() - t:.0f} s)", flush=True)
+            print(f"ok      {f.__name__} ({time.time() - t:.0f} s)" + (f": mended? It is known to fail: {known[f.__name__][0]}" if f.__name__ in known else ""), flush=True)
         except (Broken, OSError) as x:
-            bad += 1
-            print(f"BROKEN  {f.__name__} ({time.time() - t:.0f} s): {str(x)[:3500]}", flush=True)
+            issue, lines = known.get(f.__name__, ("", "")), str(x).split("\n  ")[1:]
+            is_known = bool(issue and lines) and all(re.search(issue[1], l) for l in lines)
+            bad += not is_known
+            print(f"{'KNOWN  ' if is_known else 'BROKEN '} {f.__name__} ({time.time() - t:.0f} s){', ' + issue[0] if is_known else ''}: {str(x)[:3500]}", flush=True)
         except Exception:
             bad += 1
             print(f"HARNESS {f.__name__}")
