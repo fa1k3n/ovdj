@@ -156,6 +156,9 @@ Window {
     Connections { target: GameTypes; function onToast(text) { toast.show(text) } }
     Connections { target: ShowCard; function onMediaAsked(clip) { OvcpViews.mediaSong = clip; win.go("tracks") } }
     Connections { target: Automations; function onAsked() { win.go("automation") } }
+    Connections { target: GameCheck; function onToast(text) { toast.show(text) } }
+    // the check before a game (#401) follows what changes while it is seen
+    Binding { target: GameCheck; property: "watched"; value: win.view === "check" || win.view === "in-game" && !OvcpGame.now.has && !GameCheck.playing }
     Connections { target: Venues; function onToast(text) { toast.show(text) } }
     Connections { target: OvcpGame; enabled: win.view !== "in-game"; function onToast(text) { toast.show(text) } }
 
@@ -184,7 +187,7 @@ Window {
                 Item {
                     property alias bar: top
                     OvcpTopBar { id: top; width: parent.width }
-                    OvcpNav { y: top.height; height: parent.height - y; view: win.view; onGo: (v) => win.go(v) }
+                    OvcpNav { y: top.height; height: parent.height - y; view: under ? "in-game" : win.view; under: win.view === "check"; onGo: (v) => win.go(v) }
                 }
             }
         }
@@ -232,7 +235,7 @@ Window {
                 anchors.top: silent.bottom; anchors.topMargin: offline.visible || silent.visible ? 12 : 0
                 width: parent.width; anchors.bottom: parent.bottom
                 readonly property var files: ({ planning: "OvcpPlanningView.qml", tracks: "OvcpMediaView.qml", settings: "OvcpSettingsView.qml", sessions: "OvcpSessionsView.qml",
-                                                automation: "AutomationView.qml", mixer: "OvcpMixerView.qml" })
+                                                automation: "AutomationView.qml", mixer: "OvcpMixerView.qml", check: "CheckView.qml" })
                 readonly property Item item: { const l = book.count ? book.itemAt(Object.keys(files).indexOf(win.view)) : null; return l ? l.item : null }
                 Repeater {
                     id: book
@@ -249,6 +252,7 @@ Window {
                         function build() { if (source == "") setSource(page.files[modelData], { here: false }) }
                         onLoaded: {
                             if (modelData === "mixer") { item.elsewhere = Qt.binding(() => win.mixerOut); item.moved.connect(() => win.mixerOut = !win.mixerOut) }
+                            if (modelData === "check") item.go.connect(view => win.go(view))
                             item.here = Qt.binding(() => leaf.here)
                             ahead.restart()
                         }

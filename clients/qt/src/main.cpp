@@ -24,6 +24,7 @@
 #include "settings.h"
 #include "controls.h"
 #include "covers.h"
+#include "gamecheck.h"
 #include "names.h"
 #include "util.h"
 
@@ -153,6 +154,12 @@ int main(int argc, char **argv) {
     QObject::connect(&app, &QCoreApplication::aboutToQuit, &controls, &Controls::stop);
     QObject::connect(&controls, &Controls::toast, &ovcpViews, &OvcpViews::toast);
     controls.setGameTypes(&gameTypes);
+    // the check before a game (#401): the engine's part, and this desk's
+    GameCheck gameCheck(&ovcp);
+    gameCheck.setDesk([&] { return GameCheck::Desk{controls.list(), settings.micOn() && deskSound.voiceOffered() ? deskSound.voiceState() : QString(), deskSound.voiceError()}; });
+    QObject::connect(&controls, &Controls::changed, &gameCheck, &GameCheck::retell);
+    QObject::connect(&deskSound, &DeskSound::changed, &gameCheck, &GameCheck::retell);
+    QObject::connect(&settings, &Settings::micChanged, &gameCheck, &GameCheck::retell);
     // Settings › Server: another OVCP server
     QObject::connect(&settings, &Settings::ovcpAddressChanged, &ovcp, [&] { ovcp.setAddress(settings.ovcpAddress()); });
 
@@ -175,6 +182,7 @@ int main(int argc, char **argv) {
     qmlRegisterSingletonInstance("Ovdj.Core", 1, 0, "KitUpdate", &kitUpdate);
     qmlRegisterSingletonInstance("Ovdj.Core", 1, 0, "Automations", &automations);
     qmlRegisterSingletonInstance("Ovdj.Core", 1, 0, "Pulse", &pulse);
+    qmlRegisterSingletonInstance("Ovdj.Core", 1, 0, "GameCheck", &gameCheck);
     qmlRegisterType<SoundLandscape>("Ovdj.Core", 1, 0, "SoundLandscape");
     qmlRegisterType<LevelMeter>("Ovdj.Core", 1, 0, "LevelMeter");
     qmlRegisterUncreatableType<KeyedModel>("Ovdj.Core", 1, 0, "KeyedModel", "made by OvcpGame");
@@ -191,6 +199,7 @@ int main(int argc, char **argv) {
         ovcpGame.retell(); // and the views and the deck, which follow it
         emit deskSound.outputsChanged(); // the first of them has a name of ours
         ovcp.askState(); // what the server told, in this language
+        gameCheck.again();
     });
     int wrong = 0; // what the engine warns of, for --check; it prints it itself
     QObject::connect(&qml, &QQmlEngine::warnings, &app, [&](const QList<QQmlError> &l) { wrong += int(l.size()); });
@@ -198,7 +207,7 @@ int main(int argc, char **argv) {
     if (qml.rootObjects().isEmpty())
         return 1;
     if (cli.isSet(checkOpt)) {
-        for (const char *view : {"in-game", "planning", "tracks", "mixer", "automation", "sessions", "settings", "in-game"}) {
+        for (const char *view : {"in-game", "planning", "tracks", "mixer", "automation", "sessions", "settings", "check", "in-game"}) {
             qml.rootObjects().first()->setProperty("view", view);
             for (QDeadlineTimer t(200); !t.hasExpired();)
                 app.processEvents(QEventLoop::AllEvents, 20);
