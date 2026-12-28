@@ -24,31 +24,54 @@ def font(path):
 
 
 def on_display(sent, letters):
-    """What the display would show of the bytes sent to it, as rows of text; and whether it is on."""
-    ram, column, on, i = {}, 0, False, 0
+    """What an SSD1322 would show of all that was sent to it, as the texts of its rows (one in large letters too); and whether it is on."""
+    commands, i = [], 0
     while i < len(sent):
-        if sent[i] == 0x40:
-            ram[63 - column] = sent[i + 1:i + 17]
-            i += 17
-        elif sent[i:i + 2] == b"\x00\xb0":
-            column = sent[i + 2] | (sent[i + 3] & 0x0F) << 4
-            i += 4
-        elif sent[i:i + 2] == b"\x00\xaf":
-            on, i = True, i + 2
+        data, n = struct.unpack_from("=BH", sent, i)
+        some, i = sent[i + 3:i + 3 + n], i + 3 + n
+        assert len(some) == n, "in the middle of a picture"
+        if data:
+            commands[-1][1] += some
         else:
-            assert sent[i:].startswith(b"\x00" + panel.Display.START), sent[i:i + 8]
-            i += 1 + len(panel.Display.START)
-    back = {int(f"{n + 1:08b}"[::-1], 2): c for n, c in enumerate(letters)} | {0: " "}
-    return ["".join(back[b] for b in ram[r * 16 + 5]).rstrip() for r in range(4)], on
+            commands.append([some[0], b""])
+    ram, on, columns, rows = [bytearray(128) for _ in range(64)], False, None, None
+    assert tuple((c, *v) for c, v in commands[:len(panel.Display.START)]) == panel.Display.START
+    for c, v in commands:
+        if c == 0x15:
+            columns = tuple(v)
+        elif c == 0x75:
+            rows = tuple(v)
+        elif c == 0x5C:
+            # four dots to a column, the glass from column 28 to 91
+            assert columns == (28, 91) and len(v) == (rows[1] - rows[0] + 1) * 128, (columns, rows, len(v))
+            for y in range(rows[0], rows[1] + 1):
+                ram[y][:] = v[(y - rows[0]) * 128:(y - rows[0] + 1) * 128]
+        elif c in (0xAE, 0xAF):
+            on = c == 0xAF
+    dots = [[d for b in line for d in (b >> 4, b & 15)] for line in ram]
+    back = {n + 1: c for n, c in enumerate(letters)} | {0: " "}
+
+    def text(y, size):
+        cells = [dots[y][x:x + 8 * size:size] for x in range(0, 256, 8 * size)]
+        return "".join(back.get(int("".join("1" if d else "0" for d in cell), 2), "?") for cell in cells)
+    return [text(r * 16 + 5, 1) for r in range(4)] + [text(5, 2)], on
+
+
+def texts(page):
+    return [t for _, _, t, _, _ in page[0]]
 
 
 class Engine(socketserver.ThreadingTCPServer):
     allow_reuse_address = daemon_threads = True
     status = READY["engine"]
+    drops, wait = False, 0  # one that has been restarted, one that is slow
 
     class RequestHandlerClass(socketserver.StreamRequestHandler):
         def handle(self):
             for line in self.rfile:
+                if self.server.drops:
+                    return
+                time.sleep(self.server.wait)
                 if line.startswith(b"HELLO"):
                     self.wfile.write(b"201 HELLO OK\r\n{}\r\n")
                 else:
@@ -57,22 +80,44 @@ class Engine(socketserver.ThreadingTCPServer):
 
 class Panel(unittest.TestCase):
     def test_every_text_fits_in_both_languages(self):
-        for text, swedish in panel.SWEDISH.items():
-            for t in (text, swedish):
-                self.assertLessEqual(len(t.format(999)), panel.LETTERS, t)
+        busy = READY["engine"] | {"playing": {"title": "A title that is far too long for a display", "artist": "Someone with a long name", "position": 5, "length": 9}}
+        two = ["10.42.0.1", "192.168.100.200"]
+        for sv in (False, True):
+            pages = [panel.says(READY | change | {"addresses": two}, sv, turn)[0] for turn in (0, 1) for change in ({}, {"engine": busy}, {"engine": READY["engine"] | {"screens": 999}},
+                {"update": "waiting"}, {"update": "installing"}, {"engine": None}, {"engine": None, "waited": 500}, {"card": False}, {"engine": {"sound": False}})]
+            pages += [panel.says(READY | {"addresses": []}, sv)[0], panel.asks(busy, sv)[0], panel.asks({}, sv)[0], panel.shuts(sv)[0], panel.ended("reboot", sv)[0], panel.ended("poweroff", sv)[0]]
+            for page, played in pages:
+                for column, row, text, _, large in page:
+                    room = panel.HALF if large or (column == 0 and any(c and r == row for c, r, *_ in page)) else panel.LETTERS - column
+                    self.assertLessEqual(len(text), room, text)
 
     def test_ready(self):
-        rows, lamp = panel.says(READY)
-        self.assertEqual((rows, lamp), (["OV DJ Engine", "ovdj.local", "10.42.0.1", "2 screens"], "on"))
-        self.assertEqual(panel.says(READY, sv=True)[0][3], "2 skärmar")
-        self.assertEqual(panel.says(READY | {"engine": {"screens": 1}})[0][3], "1 screen")
-        self.assertEqual(panel.says(READY | {"addresses": []})[0][2], "no network")
+        page, lamp = panel.says(READY)
+        self.assertEqual((texts(page), page[1], lamp), (["OV DJ Engine", "2 screens", "ovdj.local", "10.42.0.1"], None, "on"))
+        self.assertIn("2 skärmar", texts(panel.says(READY, sv=True)[0]))
+        self.assertIn("1 screen", texts(panel.says(READY | {"engine": {"screens": 1}})[0]))
+        self.assertIn("no network", texts(panel.says(READY | {"addresses": []})[0]))
         two = READY | {"addresses": ["10.42.0.1", "192.168.100.200"]}
-        self.assertEqual([panel.says(two, turn=t)[0][2] for t in (0, 1, 2)], ["10.42.0.1", "192.168.100.200", "10.42.0.1"])
+        self.assertEqual([texts(panel.says(two, turn=t)[0])[3] for t in (0, 1, 2)], ["10.42.0.1", "192.168.100.200", "10.42.0.1"])
+        waits = READY | {"update": "waiting"}
+        self.assertEqual([texts(panel.says(waits, turn=t)[0])[1] for t in (0, 1, 2)], ["2 screens", "Update waits", "2 screens"])
 
-    def test_what_plays_takes_turns_with_the_screens(self):
-        now = READY | {"engine": READY["engine"] | {"playing": {"title": "A title that is far too long", "artist": "Åke"}}, "update": "waiting"}
-        self.assertEqual([panel.says(now, turn=t)[0][3] for t in range(5)], ["2 screens", "♪ A title that…", "Åke", "Update waits", "2 screens"])
+    def test_what_plays_and_how_far(self):
+        song = {"title": "A title that is far too long for it", "artist": "Åke", "position": 30_000, "length": 120_000}
+        page = panel.says(READY | {"engine": READY["engine"] | {"playing": song}})[0]
+        self.assertEqual((texts(page)[4:], page[1]), (["A title that is far too long fo…", "Åke"], 0.25))
+        for length in (None, 0):
+            page = panel.says(READY | {"engine": READY["engine"] | {"playing": song | {"artist": None, "length": length}}})[0]
+            self.assertIsNone(page[1])
+
+    def test_the_bar_and_the_greys(self):
+        class Blank:
+            glyph = staticmethod(lambda c: b"\x81" * 16)
+        dots = panel.picture(([(0, 0, "a", 9, False), (2, 0, "a", 15, True)], 0.25), Blank)
+        self.assertEqual(len(dots), 256 * 64 // 2)
+        self.assertEqual((dots[:4], dots[8:16]), (b"\x90\0\0\x09", b"\xff\0\0\0\0\0\0\xff"))
+        bar = dots[55 * 128:56 * 128]
+        self.assertEqual(bar, bytes(68) + b"\xff" * 15 + b"\x33" * 45)
 
     def test_the_lamp(self):
         for change, lamp in (({"engine": None}, "blink"), ({"engine": None, "waited": 500}, "fault"), ({"update": "installing"}, "blink"), ({"update": "restarting", "engine": None, "waited": 500}, "blink"),
@@ -80,7 +125,7 @@ class Panel(unittest.TestCase):
             self.assertEqual(panel.says(READY | change)[1], lamp, change)
 
     def test_a_missing_sound_card_is_said(self):
-        self.assertEqual(panel.says(READY | {"card": False})[0], ["No sound:", "USB sound card", "is missing", "10.42.0.1"])
+        self.assertEqual(texts(panel.says(READY | {"card": False})[0]), ["No sound", "The USB sound card is missing", "10.42.0.1"])
 
     def test_an_engine_without_the_command_is_running(self):
         self.assertEqual(panel.says(READY | {"engine": {}})[1], "on")
@@ -103,6 +148,22 @@ class Button(unittest.TestCase):
             self.assertEqual((panel.pressed(engine, update, False), panel.pressed(engine, update, True)), (first, second), (engine, update))
 
 
+class Pressed(unittest.TestCase):
+    """What the engine said last holds for a press while it does not answer (#582), and not for ever."""
+
+    def test_an_engine_that_is_gone(self):
+        e, game = panel.Engine(), {"game": True}
+        e.ask = lambda patience: None
+        self.assertIsNone(e.for_a_press(), "never heard")
+        e.last = game
+        self.assertEqual(e.for_a_press(), game)
+        e.heard -= panel.RECENT
+        self.assertIsNone(e.for_a_press())
+        answers = iter([None, {"game": False}])
+        e.ask = lambda patience: next(answers)
+        self.assertEqual(e.for_a_press(), {"game": False}, "on a new connection")
+
+
 class Whole(unittest.TestCase):
     """The program itself, with files for the bus, the lamp and the button."""
 
@@ -113,7 +174,7 @@ class Whole(unittest.TestCase):
         self.letters = font(self.t / "font")
         self.lamp = self.t / "leds/ACT"
         self.lamp.mkdir(parents=True)
-        self.bus = self.t / "bus"
+        self.bus = self.t / "spidev0.0"
         self.bus.write_bytes(b"")
         (self.t / "cards").write_text(" 1 [S3 ]: USB-Audio - Sound Blaster Play! 3\n")
         self.engine = Engine(("127.0.0.1", 0), Engine.RequestHandlerClass)
@@ -122,8 +183,10 @@ class Whole(unittest.TestCase):
         self.addCleanup(self.engine.shutdown)
         self.button = self.t / "button"
         self.button.write_text("0")
-        self.env = os.environ | {"OVDJ_PANEL_BUTTON": str(self.button), "OVDJ_PANEL_POWEROFF": f"touch {self.t}/down",
-            "OVDJ_PANEL_BUS": str(self.bus), "OVDJ_PANEL_GPIO": str(self.t / "none"), "OVDJ_PANEL_LAMPS": str(self.t / "leds"), "OVDJ_PANEL_FONT": str(self.t / "font"),
+        for d in ("devices/spi0.0", "drivers/spidev"):
+            (self.t / "spi" / d).mkdir(parents=True)
+        self.env = os.environ | {"OVDJ_PANEL_SPI_DEVICES": str(self.t / "spi"), "OVDJ_PANEL_BUTTON": str(self.button), "OVDJ_PANEL_POWEROFF": f"touch {self.t}/down",
+            "OVDJ_PANEL_SPI": str(self.bus), "OVDJ_PANEL_GPIO": str(self.t / "none"), "OVDJ_PANEL_LAMPS": str(self.t / "leds"), "OVDJ_PANEL_FONT": str(self.t / "font"),
             "OVDJ_PANEL_CARDS": str(self.t / "cards"), "OVDJ_UPDATE_STATE": str(self.t / "update"), "OVDJ_KIT_COUNTRY": str(self.t / "country"), "OVDJ_KIT_PORT": str(self.engine.server_address[1])}
 
     def start(self):
@@ -136,9 +199,9 @@ class Whole(unittest.TestCase):
         while True:
             try:
                 now = on_display(self.bus.read_bytes(), self.letters)
-            except (KeyError, IndexError):
+            except (AssertionError, IndexError, struct.error):
                 now = None  # in the middle of a picture
-            if now and now[1] and all(r in now[0] for r in rows):
+            if now and now[1] and all(any(r in t for t in now[0]) for r in rows):
                 return
             self.assertLess(time.monotonic(), end, f"{rows} are not on the display: {now}")
             time.sleep(0.05)
@@ -155,7 +218,7 @@ class Whole(unittest.TestCase):
         self.start()
         self.shows("ovdj.local")
         self.push()
-        self.shows("Shutting down …", "Do not switch")
+        self.shows("Shutting down …", "Do not switch off the power")
         self.assertTrue((self.t / "down").exists())
         time.sleep(2.5)
         self.shows("Shutting down …", within=1)
@@ -165,7 +228,7 @@ class Whole(unittest.TestCase):
         self.start()
         self.shows("ovdj.local")
         self.push()
-        self.shows("Music plays", "Press again", "to shut down", within=2)
+        self.shows("Music plays", "Press again to shut down", within=2)
         # nobody does: all is as before, and the next one is a first press again
         self.shows("ovdj.local", within=5.5)
         self.engine.status = READY["engine"] | {"game": True}
@@ -176,6 +239,19 @@ class Whole(unittest.TestCase):
         self.push()
         self.shows("Shutting down …", within=2)
         self.assertTrue((self.t / "down").exists())
+
+    def test_a_press_when_the_engine_has_just_restarted_or_is_slow(self):
+        self.engine.status = READY["engine"] | {"game": True}
+        self.start()
+        self.shows("ovdj.local")
+        self.engine.drops = True
+        self.push()
+        self.shows("A game is on", within=4)
+        self.engine.drops, self.engine.wait = False, 20
+        time.sleep(4.5)
+        self.push()
+        self.shows("A game is on", within=6)
+        self.assertFalse((self.t / "down").exists())
 
     def test_a_press_while_it_updates_does_nothing(self):
         (self.t / "update").write_text('{"state":"installing"}')
@@ -203,19 +279,19 @@ class Whole(unittest.TestCase):
         self.shows("OV DJ Engine", "ovdj.local", "2 screens")
         self.assertEqual((self.lamp / "trigger").read_text(), "none")
         (self.t / "update").write_text('{"state":"installing"}')
-        self.shows("Updating", "Do not switch", "off")
+        self.shows("Updating", "Do not switch off the power")
         (self.t / "update").write_text('{"state":"updated"}')
         (self.t / "cards").write_text("--- no soundcards ---\n")
-        self.shows("USB sound card", "is missing")
+        self.shows("No sound", "The USB sound card is missing")
         (self.t / "cards").write_text(" 1 [S3 ]: USB-Audio - Sound Blaster Play! 3\n")
         self.engine.status = {"screens": 0, "playing": {"title": "Mål", "artist": None}, "sound": True}
-        self.shows("♪ Mål")
+        self.shows("Mål", "0 screens")
         # stopped at the end of the day, it leaves the display for what comes last
         p.send_signal(signal.SIGTERM)
         p.wait()
         (self.t / "country").write_text("options cfg80211 ieee80211_regdom=SE\n")
         self.last("poweroff")
-        self.shows("Nu kan du", "stänga av")
+        self.shows("Avstängd", "Nu kan du stänga av strömmen", "Tryck på knappen för att starta")
         self.assertEqual((self.lamp / "brightness").read_text(), "0")
         self.last("reboot")
         self.shows("Startar om …")
@@ -227,6 +303,8 @@ class Whole(unittest.TestCase):
         while not (self.lamp / "brightness").exists() or (self.lamp / "brightness").read_text() != "1":
             self.assertLess(time.monotonic(), end)
             time.sleep(0.05)
+        # the kernel's driver was told to take the Pi's SPI
+        self.assertEqual([(self.t / "spi" / f).read_text() for f in ("devices/spi0.0/driver_override", "drivers/spidev/bind")], ["spidev", "spi0.0"])
         self.bus.write_bytes(b"")
         self.shows("ovdj.local")
         self.assertIsNone(p.poll())

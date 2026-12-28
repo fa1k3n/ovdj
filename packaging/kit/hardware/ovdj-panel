@@ -4,17 +4,19 @@
     ovdj-panel              shows how OV DJ Engine is, until it is stopped
     ovdj-panel off WHY      the last thing the computer does (systemd-shutdown): WHY is poweroff, halt, reboot or kexec
     ovdj-panel check        what of the box's hardware this computer finds, for whoever builds one
-    ovdj-panel draw FILE    each text of the display, as pictures (PBM) in one file
+    ovdj-panel draw FILE    each text of the display, as pictures (PGM) in one file
 
-The display is Waveshare's 1.3" module (C): an SH1107 with 64 x 128 dots, on I2C at 0x3C, its RST on GPIO4. The lamp is the Pi's own
-activity lamp, moved to GPIO17 by config.txt. Either may be missing: it is looked for again, and the other goes on.
+The display is 3.12", 256 x 64 dots in 16 greys: an SSD1322 on 4-wire SPI (SPI 0, CE0), its D/C on GPIO25 and its RES on GPIO24. The lamp is the
+Pi's own activity lamp, moved to GPIO17 by config.txt. Either may be missing: it is looked for again, and the other goes on.
 
-The button is between GPIO5 and ground, and shuts the computer down: at once when nothing is lost by it, and at a second press while music plays
-or a game is on. Not while an update is laid down."""
+The button is between GPIO3 and ground, and shuts the computer down: at once when nothing is lost by it, and at a second press while music plays
+or a game is on. Not while an update is laid down. When the computer is off, the Pi itself starts at a press, as it is GPIO3."""
 
-import errno, fcntl, glob, gzip, json, os, queue, re, shlex, socket, struct, subprocess, sys, threading, time
+import errno, fcntl, glob, gzip, json, os, queue, shlex, socket, stat, struct, subprocess, sys, threading, time
 
-BUS = os.environ.get("OVDJ_PANEL_BUS", "/dev/i2c-1")
+# a stand-in for the display, in the tests: a file that gets all that is sent, each time as 0 (a command) or 1 (data), the length, the bytes
+SPI = os.environ.get("OVDJ_PANEL_SPI", "/dev/spidev0.0")
+SPI_DEVICES = os.environ.get("OVDJ_PANEL_SPI_DEVICES", "/sys/bus/spi")
 CHIP = os.environ.get("OVDJ_PANEL_GPIO", "/dev/gpiochip0")
 LAMPS = os.environ.get("OVDJ_PANEL_LAMPS", "/sys/class/leds")
 FONT = os.environ.get("OVDJ_PANEL_FONT", "/usr/lib/kbd/consolefonts/eurlatgr.psfu.gz")
@@ -26,32 +28,31 @@ BUTTON = os.environ.get("OVDJ_PANEL_BUTTON")
 MODEL = "/proc/device-tree/model"
 POWEROFF = shlex.split(os.environ.get("OVDJ_PANEL_POWEROFF", "systemctl poweroff"))
 PORT = int(os.environ.get("OVDJ_KIT_PORT", "5270"))
-ADDRESS, RESET, PRESS = 0x3C, 4, 5
-WIDTH, HEIGHT = 128, 64
-LETTERS, ROWS = 16, 4
+DATA, RESET, PRESS = 25, 24, 3  # GPIO
+WIDTH, HEIGHT = 256, 64
+LETTERS, HALF = 32, 16  # in a row, and in one of large letters or on the left
+RIGHT = 17  # where the right part begins, 15 letters: an address
 # the engine may take this long to start before it counts as a fault
 PATIENCE = 120
 TURN = 4  # s: the last row shows one thing at a time
+RECENT = 60  # s: so long what the engine said last holds for a press of the button, when it does not answer
 ASK = 4  # s: so long a second press is waited for, as on the screens
 
 SWEDISH = {
     "Starting …": "Startar …",
     "Updating": "Uppdaterar",
-    "Do not switch": "Stäng inte av",
-    "off": "strömmen",
-    "is not running": "går inte",
-    "No sound:": "Inget ljud:",
-    "USB sound card": "USB-ljudkortet",
-    "is missing": "saknas",
-    "no output": "ingen utgång",
-    "works": "fungerar",
-    "You can switch": "Nu kan du",
-    "off now": "stänga av",
+    "Do not switch off the power": "Stäng inte av strömmen",
+    "Not running": "Går inte",
+    "No sound": "Inget ljud",
+    "The USB sound card is missing": "USB-ljudkortet saknas",
+    "No output works": "Ingen utgång fungerar",
+    "Shut down": "Avstängd",
+    "You can switch off the power now": "Nu kan du stänga av strömmen",
+    "Press the button to start again": "Tryck på knappen för att starta",
     "Shutting down …": "Stänger av …",
     "Music plays": "Musik spelas",
     "A game is on": "En match pågår",
-    "Press again": "Tryck igen",
-    "to shut down": "för avstängning",
+    "Press again to shut down": "Tryck igen för att stänga av",
     "Restarting …": "Startar om …",
     "no network": "inget nätverk",
     "1 screen": "1 skärm",
@@ -74,41 +75,51 @@ def words(text, sv):
     return SWEDISH[text] if sv else text
 
 
-def cut(text):
+def cut(text, letters=LETTERS):
     """To a row, with … where it goes on. What the font has no letter for is a ? in the picture."""
     text = " ".join(text.split())
-    return text if len(text) <= LETTERS else text[:LETTERS - 1].rstrip() + "…"
+    return text if len(text) <= letters else text[:letters - 1].rstrip() + "…"
+
+
+# A page is its texts, each (column, row, text, grey 1 to 15, whether the letters are large), and how much of the song has been played (0 to 1, or
+# None).
+
+def notice(head, *rows):
+    return [(0, 0, head, 15, True)] + [(0, 2 + i, r, 11, False) for i, r in enumerate(rows)], None
 
 
 def says(now, sv=False, turn=0):
-    """The rows and the lamp for how things are: `now` has `engine` (its STATUS, or None), `waited` (s without an answer), `update` (a word),
+    """The page and the lamp for how things are: `now` has `engine` (its STATUS, or None), `waited` (s without an answer), `update` (a word),
     `card` (whether there is a USB sound card) and `addresses`."""
     w = lambda t: words(t, sv)
     name, engine, update = "OV DJ Engine", now["engine"], now["update"]
     if update in ("installing", "restarting"):
-        return [name, w("Updating"), w("Do not switch"), w("off")], "blink"
+        return notice(w("Updating"), w("Do not switch off the power")), "blink"
     if engine is None:
         if now["waited"] < PATIENCE:
-            return [name, w("Starting …"), "", ""], "blink"
-        return [name, w("is not running"), "", ""], "fault"
+            return notice(w("Starting …"), name), "blink"
+        return notice(w("Not running"), name), "fault"
     if not now["card"]:
-        return [w("No sound:"), w("USB sound card"), w("is missing"), now["addresses"][0] if now["addresses"] else ""], "fault"
+        return notice(w("No sound"), w("The USB sound card is missing"), *now["addresses"][:1]), "fault"
     if engine.get("sound") is False:
-        return [w("No sound:"), w("no output"), w("works"), now["addresses"][0] if now["addresses"] else ""], "fault"
+        return notice(w("No sound"), w("No output works"), *now["addresses"][:1]), "fault"
     n = engine.get("screens") or 0
-    last = [w("1 screen") if n == 1 else w("{} screens").format(n)]
-    if song := engine.get("playing"):
-        last += [t for t in ("♪ " + song["title"], song.get("artist")) if t]
+    left = [w("1 screen") if n == 1 else w("{} screens").format(n)]
     if update in ("ready", "waiting"):
-        last.append(w("Update waits"))
+        left.append(w("Update waits"))
     addresses = now["addresses"] or [w("no network")]
-    return [name, "ovdj.local", addresses[turn % len(addresses)], cut(last[turn % len(last)])], "on"
+    page, played = [(0, 0, name, 15, False), (0, 1, left[turn % len(left)], 8, False), (RIGHT, 0, "ovdj.local", 11, False), (RIGHT, 1, addresses[turn % len(addresses)], 11, False)], None
+    if song := engine.get("playing"):
+        page += [(0, 2, cut(song["title"]), 15, False), (0, 3, cut(song.get("artist") or "", HALF), 8, False)]
+        if song.get("length"):
+            played = min(1, (song.get("position") or 0) / song["length"])
+    return (page, played), "on"
 
 
 def ended(why, sv=False):
     if why in ("reboot", "kexec"):
-        return ["OV DJ Engine", words("Restarting …", sv), "", ""], "blink"
-    return ["", words("You can switch", sv), words("off now", sv), ""], "off"
+        return notice(words("Restarting …", sv), "OV DJ Engine"), "blink"
+    return notice(words("Shut down", sv), words("You can switch off the power now", sv), words("Press the button to start again", sv)), "off"
 
 
 def pressed(engine, update, asked):
@@ -120,11 +131,11 @@ def pressed(engine, update, asked):
 
 
 def asks(engine, sv=False):
-    return [words("Music plays" if engine.get("playing") else "A game is on", sv), words("Press again", sv), words("to shut down", sv), ""], "blink"
+    return notice(words("Music plays" if engine.get("playing") else "A game is on", sv), words("Press again to shut down", sv)), "blink"
 
 
 def shuts(sv=False):
-    return ["OV DJ Engine", words("Shutting down …", sv), words("Do not switch", sv), words("off", sv)], "blink"
+    return notice(words("Shutting down …", sv), words("Do not switch off the power", sv)), "blink"
 
 
 # --- what it sees
@@ -134,15 +145,31 @@ class Engine:
 
     def __init__(self):
         self.sock = self.lines = None
+        self.last, self.heard = None, time.monotonic()
 
-    def status(self):
+    def status(self, patience=3):
+        now = self.ask(patience)
+        if now is not None:
+            self.last, self.heard = now, time.monotonic()
+        return now
+
+    def for_a_press(self):
+        """As it is now, or as it was a moment ago when it does not answer: one that has just been started again, or is slow, may have a game on
+        (#582). The first try may be on a connection that the engine has dropped."""
+        for _ in range(2):
+            if (now := self.status(1)) is not None:
+                return now
+        return self.last if time.monotonic() - self.heard < RECENT else None
+
+    def ask(self, patience):
         try:
             if self.sock is None:
-                self.sock = socket.create_connection(("127.0.0.1", PORT), 3)
+                self.sock = socket.create_connection(("127.0.0.1", PORT), patience)
                 self.lines = self.sock.makefile("r", encoding="utf-8", newline="\n")
                 self.sock.sendall(b"HELLO 0.1 ovdj-panel\r\n")
+            self.sock.settimeout(patience)
             self.sock.sendall(b"STATUS\r\n")
-            until = time.monotonic() + 3
+            until = time.monotonic() + patience
             while time.monotonic() < until and (line := self.lines.readline()):
                 if line.startswith("201 STATUS"):
                     v = json.loads(self.lines.readline())
@@ -220,81 +247,129 @@ class Font:
         return bytes(16)
 
 
-def picture(rows, font):
-    """The rows as dots: 64 lines of 16 bytes, the leftmost dot the lowest bit, as the display has them."""
-    mirrored = [int(f"{b:08b}"[::-1], 2) for b in range(256)]
-    out = bytearray(WIDTH // 8 * HEIGHT)
-    for r, text in enumerate(rows[:ROWS]):
-        for x, c in enumerate(cut(text)):
+def picture(page, font):
+    """The page as dots, 4 bits each, the left one of two in the high bits, as the display has them."""
+    texts, played = page
+    dots = bytearray(WIDTH * HEIGHT)
+    for column, row, text, grey, large in texts:
+        size = 2 if large else 1
+        for n, c in enumerate(text[:(LETTERS - column) // size]):
+            left = (column + n * size) * 8
             for y, b in enumerate(font.glyph(c)):
-                out[(r * 16 + y) * 16 + x] = mirrored[b]
-    return bytes(out)
+                line = b"".join(bytes([grey if b >> 7 - x & 1 else 0]) * size for x in range(8))
+                for i in range(size):
+                    at = (row * 16 + y * size + i) * WIDTH + left
+                    dots[at:at + len(line)] = line
+    if played is not None:
+        left, wide = RIGHT * 8, WIDTH - RIGHT * 8
+        for y in range(53, 59):
+            on = round(wide * played)
+            dots[y * WIDTH + left:(y + 1) * WIDTH] = bytes([15]) * on + bytes([3]) * (wide - on)
+    return bytes(dots[i] << 4 | dots[i + 1] for i in range(0, len(dots), 2))
+
+
+def lines(pins, flags, values=()):
+    """These pins of the Pi, as one handle: a struct gpiohandle_request of the offsets (64), the flags, the first values (64), a label (32), how many,
+    and the handle that comes back."""
+    chip = os.open(CHIP, os.O_RDWR)
+    try:
+        ask = bytearray(struct.pack("=64II64s32sIi", *(list(pins) + [0] * (64 - len(pins))), flags, bytes(values), b"ovdj-panel", len(pins), 0))
+        fcntl.ioctl(chip, 0xC16CB403, ask)
+        return struct.unpack_from("=i", ask, 360)[0]
+    finally:
+        os.close(chip)
+
+
+INPUT, OUTPUT, PULL_UP = 1, 2, 1 << 5
+
+
+def bind():
+    """The kernel's driver for SPI from a program does not take what the Pi's firmware calls "spidev" by itself; it does when it is told to."""
+    device = os.path.basename(SPI).replace("dev", "")
+    for path, what in ((f"devices/{device}/driver_override", "spidev"), ("drivers/spidev/bind", device)):
+        with open(f"{SPI_DEVICES}/{path}", "w") as f:
+            f.write(what)
+
+
+class Wire:
+    """To the display: what is sent, and its two pins."""
+
+    def __init__(self):
+        self.spi = self.pins = None
+        if not os.path.exists(SPI):
+            bind()
+        self.spi = os.open(SPI, os.O_WRONLY | os.O_APPEND)
+        self.real = not stat.S_ISREG(os.fstat(self.spi).st_mode)
+        if self.real:
+            try:
+                for ask, what in ((0x40016B01, b"\0"), (0x40016B03, b"\x08"), (0x40046B04, struct.pack("=I", 8_000_000))):  # mode, bits, speed
+                    fcntl.ioctl(self.spi, ask, what)
+                # RES keeps its pull-up when this program ends: the pin is an input again then, and low would put the display out
+                self.pins = lines([DATA, RESET], OUTPUT | PULL_UP, [0, 0])
+                for reset in (0, 1):
+                    self.set(0, reset)
+                    time.sleep(0.1)
+            except OSError:
+                self.close()
+                raise
+
+    def set(self, data, reset=1):
+        fcntl.ioctl(self.pins, 0xC040B409, bytearray([data, reset] + [0] * 62))
+
+    def send(self, data, some):
+        if not self.real:
+            os.write(self.spi, struct.pack("=BH", data, len(some)) + some)
+            return
+        self.set(data)
+        for i in range(0, len(some), 4096):  # the driver takes no more at a time
+            os.write(self.spi, some[i:i + 4096])
+
+    def close(self):
+        for one in (self.spi, self.pins):
+            if one is not None:
+                os.close(one)
+        self.spi = self.pins = None
 
 
 class Display:
-    """Waveshare's own order of commands for this module, by its demo code (OLED_1in3_c)."""
+    """The commands and their values as luma.oled has them for an SSD1322 of 256 x 64."""
 
-    START = bytes([0xAE, 0x00, 0x10, 0xB0, 0xDC, 0x00, 0x81, 0x4F, 0x21, 0xA0, 0xC0, 0xA4, 0xA6, 0xA8, 0x3F, 0xD3, 0x60,
-        0xD5, 0x41, 0xD9, 0x22, 0xDB, 0x35, 0xAD, 0x8A])
+    START = ((0xFD, 0x12), (0xAE,), (0xB3, 0xF2), (0xCA, 0x3F), (0xA2, 0x00), (0xA1, 0x00), (0xA0, 0x14, 0x11), (0xB5, 0x00), (0xAB, 0x01),
+        (0xB4, 0xA0, 0xFD), (0xC1, 0x7F), (0xC7, 0x0F), (0xB9,), (0xB1, 0xF0), (0xD1, 0x82, 0x20), (0xBB, 0x0D), (0xB6, 0x08), (0xBE, 0x00), (0xA6,), (0xA9,))
+    FIRST = (480 - WIDTH) // 2 // 4  # its memory is 480 dots wide, four to a column, and the glass is in the middle
 
-    def __init__(self, bus=BUS):
-        reset()
-        self.bus = os.open(bus, os.O_RDWR)
+    def __init__(self):
         self.shown = None
+        self.wire = Wire()
         try:
-            fcntl.ioctl(self.bus, 0x0703, ADDRESS)  # I2C_SLAVE
+            for one in self.START:
+                self.command(*one)
+            self.show(bytes(WIDTH * HEIGHT // 2))
+            self.command(0xAF)
         except OSError:
-            # a stand-in for the bus, in the tests, is a file
-            if os.path.exists("/sys/class/i2c-dev/" + os.path.basename(bus)):
-                self.close()
-                raise
-        try:
-            self.command(self.START)
-            self.show(bytes(WIDTH // 8 * HEIGHT))
-            self.command([0xAF])
-        except OSError:
-            self.close()
+            self.wire.close()
             raise
 
-    def command(self, some):
-        os.write(self.bus, bytes([0x00, *some]))
+    def command(self, what, *values):
+        self.wire.send(0, bytes([what]))
+        if values:
+            self.wire.send(1, bytes(values))
 
     def show(self, dots):
-        """Only the lines that changed: a whole picture takes a tenth of a second on the bus."""
-        for y in range(HEIGHT):
-            line = dots[y * 16:y * 16 + 16]
-            if self.shown is None or line != self.shown[y * 16:y * 16 + 16]:
-                column = HEIGHT - 1 - y
-                self.command([0xB0, column & 0x0F, 0x10 | column >> 4])
-                os.write(self.bus, b"\x40" + line)
+        """Only the lines from the first that changed to the last."""
+        wide = WIDTH // 2
+        changed = [y for y in range(HEIGHT) if self.shown is None or dots[y * wide:(y + 1) * wide] != self.shown[y * wide:(y + 1) * wide]]
+        if not changed:
+            return
+        self.shown = None  # until all of it is sent
+        self.command(0x15, self.FIRST, self.FIRST + WIDTH // 4 - 1)
+        self.command(0x75, changed[0], changed[-1])
+        self.command(0x5C)
+        self.wire.send(1, dots[changed[0] * wide:(changed[-1] + 1) * wide])
         self.shown = dots
 
     def close(self):
-        os.close(self.bus)
-
-
-def reset():
-    """RST low for a moment. Without it the display may still come on, so a computer without the pin is no fault."""
-    try:
-        chip = os.open(CHIP, os.O_RDWR)
-    except OSError:
-        return
-    try:
-        # struct gpiohandle_request: the lines (64), flags (output), their first values (64), a label (32), how many, the handle
-        ask = bytearray(struct.pack("=64II64s32sIi", *([RESET] + [0] * 63), 2, b"\1", b"ovdj-panel", 1, 0))
-        fcntl.ioctl(chip, 0xC16CB403, ask)
-        line = struct.unpack_from("=i", ask, 360)[0]
-        try:
-            for v in (0, 1):
-                time.sleep(0.02)
-                fcntl.ioctl(line, 0xC040B409, bytearray([v] + [0] * 63))
-            time.sleep(0.1)
-        finally:
-            os.close(line)
-    except OSError:
-        pass
-    finally:
-        os.close(chip)
+        self.wire.close()
 
 
 # --- the lamp: a letter is a quarter of a second
@@ -338,7 +413,7 @@ class Steady:
 
 
 class Line:
-    """The button's pin, with the Pi's own resistor to 3.3 V: low while it is held. Only on a Raspberry Pi, as pin 5 is something else on others."""
+    """The button's pin, with the Pi's own resistor to 3.3 V: low while it is held. Only on a Raspberry Pi, as the pin is something else on others."""
 
     def __init__(self):
         if BUTTON:
@@ -349,14 +424,7 @@ class Line:
                     raise OSError("not a Raspberry Pi")
         except FileNotFoundError:
             raise OSError("not a Raspberry Pi") from None
-        chip = os.open(CHIP, os.O_RDWR)
-        try:
-            # as in reset(): flags are input and pull-up
-            ask = bytearray(struct.pack("=64II64s32sIi", *([PRESS] + [0] * 63), 1 | 1 << 5, b"", b"ovdj-panel button", 1, 0))
-            fcntl.ioctl(chip, 0xC16CB403, ask)
-            self.line = struct.unpack_from("=i", ask, 360)[0]
-        finally:
-            os.close(chip)
+        self.line = lines([PRESS], INPUT | PULL_UP)
 
     def held(self):
         if BUTTON:
@@ -419,6 +487,8 @@ class Part:
                 self.told = None
             self.it.show(what)
         except OSError as e:
+            if hasattr(self.it, "close"):
+                self.it.close()
             self.it, self.next = None, time.monotonic() + 10
             if str(e) != self.told:
                 self.told = str(e)
@@ -428,23 +498,23 @@ class Part:
 def run():
     font, engine = Font(FONT), Engine()
     display, lamp = Part(Display, "display"), Part(Lamp, "lamp")
-    heard, tick, rows, light = time.monotonic(), 0, [""] * ROWS, "blink"
+    tick, page, light = 0, None, "blink"
     known, presses = [], queue.SimpleQueue()
     asked, question, down = -ASK, None, None  # when a second press was asked for, and how; when the computer was told to shut down
     threading.Thread(target=watch, args=(presses,), daemon=True).start()
     while True:
         begun = time.monotonic()
         while not presses.empty():
-            at, now = presses.get(), engine.status()
+            at, now = presses.get(), engine.for_a_press()
             # one that came with the first is a double tap, by somebody who has not read the question
             what = "no" if down else pressed(now, update(), 0.5 <= at - asked < ASK)
             if what == "ask":
-                question = rows, light = asks(now, swedish())
-                display.show(picture(rows, font))
+                question = page, light = asks(now, swedish())
+                display.show(picture(page, font))
                 asked = time.monotonic()
             elif what == "shut":
-                rows, light = shuts(swedish())
-                display.show(picture(rows, font))
+                page, light = shuts(swedish())
+                display.show(picture(page, font))
                 down = time.monotonic() if power_off() else None
                 question = None
         # still here long after: it did not shut down
@@ -454,17 +524,15 @@ def run():
             question, tick = None, tick + -tick % 8  # as it was, at once
         if tick % 8 == 0:
             now = engine.status()
-            if now is not None:
-                heard = time.monotonic()
             if tick % 40 == 0:
                 known = addresses()
-            rows, light = says({"engine": now, "waited": time.monotonic() - heard, "update": update(), "card": usb_card(), "addresses": known},
+            page, light = says({"engine": now, "waited": time.monotonic() - engine.heard, "update": update(), "card": usb_card(), "addresses": known},
                 swedish(), tick // (4 * TURN))
             if down:
-                rows, light = shuts(swedish())
+                page, light = shuts(swedish())
             elif question:
-                rows, light = question
-            display.show(picture(rows, font))
+                page, light = question
+            display.show(picture(page, font))
         lamp.show(LAMP[light][tick % len(LAMP[light])] == "#")
         tick += 1
         time.sleep(max(0, 0.25 - (time.monotonic() - begun)))
@@ -472,12 +540,14 @@ def run():
 
 def off(why):
     """Nothing is written to the card any more when systemd-shutdown calls this. The display keeps its picture as long as it has power."""
-    rows, light = ended(why, swedish())
-    for make, what in ((Display, lambda: picture(rows, Font(FONT))), (Lamp, lambda: light != "off")):
+    page, light = ended(why, swedish())
+    for make, what in ((Lamp, lambda: light != "off"), (Display, lambda: picture(page, Font(FONT)))):
         try:
             make().show(what())
         except (OSError, ValueError) as e:
             print(f"ovdj-panel: {e}", file=sys.stderr)
+    if light == "off":
+        time.sleep(4)  # the Pi lets go of RES when it is off, and that may put the display out: long enough to be read
 
 
 def check():
@@ -489,7 +559,8 @@ def check():
         try:
             return make()
         except (OSError, ValueError) as e:
-            return print(f"    {e}")
+            # in use: by the panel itself, which runs
+            return getattr(e, "errno", None) == errno.EBUSY or print(f"    {e}")
 
     def up():
         try:
@@ -509,7 +580,7 @@ def check():
 
     wifis = {os.path.basename(os.path.dirname(p)): driver(os.path.dirname(p)) for p in glob.glob("/sys/class/net/*/wireless")}
     found = [
-        look("the display answers", there(Display), f"nothing at 0x{ADDRESS:02x} on {BUS}: its wires, or dtparam=i2c_arm=on in config.txt"),
+        look("the way to the display (it does not answer: see whether it shows something)", there(Display), f"no {SPI}: dtparam=spi=on in config.txt"),
         look("the lamp", there(Lamp), "dtoverlay=act-led,gpio=17 in config.txt"),
         look("the USB sound card", usb_card(), f"no USB-Audio in {CARDS}"),
         look("the USB Wi-Fi (mt76x2u)", "mt76x2u" in wifis.values(), f"there is {wifis or 'none'}"),
@@ -520,15 +591,15 @@ def check():
 
 
 def draw(path):
-    font, busy = Font(FONT), {"title": "Knock Me Off My Feet", "artist": "Åke Öström"}
+    font, busy = Font(FONT), {"title": "Knock Me Off My Feet", "artist": "Åke Öström", "position": 81_000, "length": 217_000}
     base = {"engine": {"screens": 2, "playing": None, "sound": True}, "waited": 0, "update": None, "card": True, "addresses": ["10.42.0.1"]}
     engine = base["engine"]
-    all_of = [({"engine": None}, 0), ({}, 0), ({"engine": engine | {"playing": busy}}, 1), ({"engine": engine | {"playing": busy}}, 2), ({"update": "waiting"}, 1),
+    all_of = [({"engine": None}, 0), ({}, 0), ({"engine": engine | {"playing": busy}}, 0), ({"update": "waiting"}, 1),
         ({"update": "installing"}, 0), ({"card": False}, 0), ({"engine": engine | {"sound": False}}, 0), ({"engine": None, "waited": 999}, 0)]
     with open(path, "wb") as f:
         for sv in (False, True):
-            for rows in [says(base | more, sv, turn)[0] for more, turn in all_of] + [asks(engine | {"playing": busy}, sv)[0], asks(engine, sv)[0], shuts(sv)[0], ended("reboot", sv)[0], ended("poweroff", sv)[0]]:
-                f.write(b"P4\n128 64\n" + bytes(int(f"{b:08b}"[::-1], 2) for b in picture(rows, font)))
+            for page in [says(base | more, sv, turn)[0] for more, turn in all_of] + [asks(engine | {"playing": busy}, sv)[0], asks(engine, sv)[0], shuts(sv)[0], ended("reboot", sv)[0], ended("poweroff", sv)[0]]:
+                f.write(b"P5\n%d %d\n15\n" % (WIDTH, HEIGHT) + bytes(d for b in picture(page, font) for d in (b >> 4, b & 15)))
 
 
 if __name__ == "__main__":

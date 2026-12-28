@@ -254,7 +254,7 @@ pub struct Hub {
     network: Value,
     /// A kit's update (#490), as `ovdj-update` tells it: null when this is no kit.
     update: Value,
-    /// The game's period and clock at the last tick, and when they last moved: a game is on (`quiet`).
+    /// The game's period and clock at the last tick, and when they last moved, ms on the wall clock: a game is on (`quiet`).
     game_clock: Option<(u32, Option<String>)>,
     game_moved: Option<u64>,
     /// The streaming tracks whose cover was looked up since the start (#82): each is asked once.
@@ -516,6 +516,7 @@ impl Hub {
             self.game.gametime = None;
         }
         self.manual = st.show.match_.clone();
+        self.game_moved = st.moved;
         // The clock by hand went when the server stopped, and the game has gone on since (#459).
         if let Some((wall, said)) = st.going.filter(|_| !self.game.by_ovr() || !self.game.connected) {
             let away = (self.clock)(self.at).ms.saturating_sub(wall);
@@ -610,6 +611,7 @@ impl Hub {
             pfl: state::pfl(&self.core),
             adapters: Some(state::SavedAdapters { gametime: self.game.gametime, matchdata: self.game.matchdata }),
             going: self.going(),
+            moved: self.game_moved,
             formats: self.game.formats.clone(),
             ovr: None,
             points: self.core.points.clone(),
@@ -2059,9 +2061,10 @@ impl Hub {
     fn status(&self, now: u64) -> Value {
         let screens = self.clients.values().filter(|c| !c.topics.is_empty()).count();
         let song = self.core.playing().into_iter().find_map(|a| self.core.at(a)?.fg.as_ref()).map(|f| {
+            let length = Some(f.length).filter(|l| *l > 0);
             let file = self.core.file(&f.clip);
             let title = file.and_then(|i| i.title.as_deref()).unwrap_or(f.clip.rsplit('/').next().unwrap_or(&f.clip));
-            json!({"title": title, "artist": file.and_then(|i| i.artist.as_deref())})
+            json!({"title": title, "artist": file.and_then(|i| i.artist.as_deref()), "position": f.position(now), "length": length})
         });
         let sound = self.core.channels.iter().all(|(id, c)| self.core.output_up(*id) || c.outputs.iter().all(|o| o.state == "off"));
         json!({"screens": screens, "playing": song, "sound": sound, "game": self.game_on(now)})
@@ -2070,7 +2073,7 @@ impl Hub {
     /// Whether a game is under way. An intermission is part of it; one that was left at the 2nd period yesterday is not on.
     fn game_on(&self, now: u64) -> bool {
         const BREAK: u64 = 30 * 60_000;
-        let moved = || self.game_moved.is_some_and(|at| now < at + BREAK);
+        let moved = || self.game_moved.is_some_and(|at| (self.clock)(now).ms.abs_diff(at) < BREAK);
         !self.game.time.final_ && (self.game.runs() == Some(true) || self.game.under_way() || moved())
     }
 
@@ -2433,7 +2436,7 @@ impl Hub {
         if self.game_clock.as_ref().is_none_or(|(p, c)| (*p, c) != (t.period, &t.clock)) {
             // what there was at the start is not a move
             if self.game_clock.replace((t.period, t.clock.clone())).is_some() {
-                self.game_moved = Some(now);
+                self.game_moved = Some((self.clock)(now).ms);
             }
         }
         while let Some(w) = self.store.take_warning() {
@@ -3530,12 +3533,18 @@ mod tests {
         assert_eq!(status(&mut h, 0)["playing"], Value::Null);
         h.line(desk, "PLAY 1-60 goals/a", 10);
         assert_eq!(status(&mut h, 20)["playing"]["title"], "a", "a file without a title is called what it is called");
+        let song = status(&mut h, 1_010)["playing"].clone();
+        assert_eq!((song["position"].clone(), song["length"].clone()), (json!(1_000), json!(h.core.file("goals/a").unwrap().length)));
         assert_eq!(lines(&h.line(panel, "STATUS NOW", 30)), ["403 STATUS ERROR"]);
         // a game is on from its first period to its end, an intermission too, but not one that was left long ago
         assert_eq!(status(&mut h, 30)["game"], false);
         h.line(desk, "MATCH SET PERIOD 1 RUN ON", 30);
         h.line(desk, "MATCH SET RUN OFF", 1_000);
         assert_eq!(status(&mut h, 2_000)["game"], true);
+        // nor does a restart make an end of it (#582)
+        let mut again = hub().0;
+        again.restore(serde_json::from_str(&h.state_json()).unwrap());
+        assert_eq!((again.game_on(5_000), again.quiet(5_000), again.game_on(40 * 60_000)), (true, false, false));
         h.line(desk, "INFO", 40 * 60_000); // what happened meanwhile is told here
         assert_eq!(status(&mut h, 40 * 60_000)["game"], false);
         let heard = |h: &mut Hub, state: &str| {

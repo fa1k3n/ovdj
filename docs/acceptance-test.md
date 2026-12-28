@@ -2183,20 +2183,22 @@ Client ID given once: `ovdj-engine --spotify-client-id ID` as the user that runs
 Covers: RP-207, RP-208, RP-209, RP-213
 Needs: the box of #532, with a card as in G9 and an `admin` password in **ovdj-kit.txt**. None of this has been tried on a real Pi.
 
-1. Plug the power in. → The green lamp blinks, and the display says **Startar …** Within some minutes the lamp is steady, and the display says
-   **ovdj.local**, an address and **0 skärmar**. Write down how long each took.
+1. Plug the power in. → The green lamp blinks, and the display says **Startar …** Within some minutes the lamp is steady, and the display has
+   **OV DJ Engine** and **0 skärmar** on the left, **ovdj.local** and an address on the right. Write down how long each took. Is it the right way up, whole at both
+   sides, and easy to read from where you stand?
 2. Run `ssh admin@ovdj.local`, and there `sudo /usr/libexec/ovdj/ovdj-panel check`. → **ok** on every line. If not, it says what to look at. If the display and
    the lamp are both missing, run `ls /proc/device-tree/leds` and send what it says: Fedora may have started with another device tree than the Pi's.
 3. Open <http://ovdj.local> on a phone. → The display says **1 skärm**.
-4. Press **Home goal**. → Loud and clear from LINE OUT. The display takes turns: the screens, and the song.
-5. Pull the USB sound card out. → The display says **Inget ljud: USB-ljudkortet saknas**, and the lamp gives two short flashes at a time. Put it back, and play
+4. Press **Home goal**. → Loud and clear from LINE OUT. The display has the song and who made it, and a bar that grows as it plays.
+5. Pull the USB sound card out. → The display says **Inget ljud** and **USB-ljudkortet saknas**, and the lamp gives two short flashes at a time. Put it back, and play
    again. → The sound is back in LINE OUT, and the lamp is steady.
 6. Run `nmcli device` on the box. → One Wi-Fi is connected, and the other one is **unmanaged**. Walk away with the phone, and write down how far it holds.
-7. With nothing playing and no game on, press the button on the front. → **Stänger av …** at once, and then **Nu kan du stänga av** with the lamp off. Write
-   down how long it took. Switch off and on. → It starts, with the shortcuts, the score and the list of what was played.
-8. Play a song and press the button. → **Musik spelas. Tryck igen för avstängning**, and the song plays on. Wait 4 seconds. → The display is as before. Press,
+7. With nothing playing and no game on, press the button on the front. → **Stänger av …** at once, and then **Avstängd. Nu kan du stänga av strömmen** with the lamp off.
+   Write down how long it took, and whether the text is still there a minute later. Press the button. → It starts, with the shortcuts, the score and the list of what was played.
+8. Switch the power off and on once. Play a song and press the button. → **Musik spelas. Tryck igen för att stänga av**, and the song plays on. Wait 4 seconds. → The display is as before. Press,
    wait a second, and press again. → It shuts down.
-9. Switch on, start the 1st period with nothing playing, and press the button once. → **En match pågår**, and it does not shut down.
+9. Start it, start the 1st period and stop its clock, with nothing playing, and press the button once. → **En match pågår**, and it does not shut down. Run
+   `sudo systemctl --user -M ovdj@ restart ovdj-engine`, and press again when the display has the address. → The same (#582).
 10. Hold the button down while you switch the power on, and for a minute more. → It starts, and stays on.
 11. Play a song, and cut the power in the middle of it. Switch on again. → It starts as usual, with the shortcuts, the score and the list of what was played.
 12. Put an update on a stick, as in G10. → While it is laid down the lamp blinks, and the display says **Uppdaterar. Stäng inte av strömmen**. Press the button
