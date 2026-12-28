@@ -513,6 +513,7 @@ among the music, about 40 ms later.
 | `PAIR` | `201` and `{"pin":"123456","seconds":240}`; `pin` is null while pairing is closed after wrong PINs (`seconds` until the next). For a trusted or paired screen with full access |
 | `PAIR pin "name" [READONLY]` | `201` and `{"name","token","readonly"}`: the screen is paired from now on (this connection too). `403 PAIR ERROR` for a wrong PIN or a name that is not 1–60 characters; `503 PAIR FAILED` while pairing is closed. A screen paired again under a name replaces the old one, whose connection closes |
 | `STATUS` | (#532) `201` and `{"screens":2,"playing":{"title","artist"},"sound":true}`, for a panel on the computer itself: how many screens follow the engine (`SUBSCRIBE`), what plays (null: nothing; of several, the lane that comes first), and `sound`, false when a channel has no output that works |
+| `CHECK` | (#401) `201` and `{"is","checks"}`: whether what a game needs is in order. Each check is `{"check","is","says"}`. `check` is `sound`, `songs`, `spotify`, `ovr`, `scoreboard` (only where it feeds the game time), `automations` or `engine`. `is` is `ok`, `warn` (the game works without it), `bad` (something will be silent), `off` (not used here, not counted) or `wait` (not known yet: ask again); the outer `is` is the worst of them. `says` is one or more sentences, each `{"text","text_id","text_values"}`. `songs` also has `songs`, `lanes` and `missing`: `{"lane","name","clip","of","silent","why"}` a song, `of` being how many the lane has, `silent` that none of them is left, and `why` `file` or `unmatched` (a venue's song with nothing to hear it by). It changes nothing and asks no device or service: the answer is what the engine knows now. What belongs to a desk is the desk's to check. Also for a screen that may only read |
 | `PAIRED` | `200`, a JSON line per screen: `{"name","readonly","paired","last_seen","connected"}` (Unix seconds), with `"admin":true` for an admin |
 | `UNPAIR "name"` | `202`: the token is forgotten and the screen's connections close; `404` for no such screen. A paired screen may always forget itself |
 | `ADMIN "name" ON\|OFF` | (#232) `202`: the paired screen is an admin, or no longer; every screen gets `ADMIN {"name","admin"}` on topic STATE. `404` for no such screen, `403` for one that may only read. Only from an admin |
@@ -1342,6 +1343,7 @@ versions before it (2025-11-25 and earlier).
 |---|---|
 | `show_info` | The buses (channels) and their lanes: name, switches, how many songs, whether it plays |
 | `lane_songs` | The songs of a lane, in order |
+| `check_before_game` | Whether the show is ready for the game (`CHECK`): outputs, songs that are not found, Spotify, OVR and the automations |
 | `find_music` | Searches the music folder by words, style or folder; sorts by name, length, tempo or when it was added |
 | `add_songs`, `remove_song` | Puts songs on a lane, takes one off |
 | `add_lane`, `rename_lane` | Makes a lane, gives one another name |

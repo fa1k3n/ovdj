@@ -240,6 +240,7 @@ model {
   engineCode.hub.hub -[uses]-> engineCode.libs.spotify
   engineCode.hub.hub -[uses]-> engineCode.libs.store
   engineCode.hub.hub -[uses]-> engineCode.lines.line_
+  engineCode.hub.hub -[uses]-> engineCode.rules.check
   engineCode.hub.hub -[uses]-> engineCode.rules.core
   engineCode.hub.hub -[uses]-> engineCode.rules.game
   engineCode.hub.hub -[uses]-> engineCode.rules.gametype
@@ -263,6 +264,11 @@ model {
   engineCode.lines.audio -[uses]-> engineCode.shared.grid
   engineCode.lines.audio -[uses]-> engineCode.shared.words
   engineCode.lines.line_ -[uses]-> engineCode.shared.words
+  engineCode.rules.check -[uses]-> engineCode.libs.names
+  engineCode.rules.check -[uses]-> engineCode.rules.core
+  engineCode.rules.check -[uses]-> engineCode.rules.game
+  engineCode.rules.check -[uses]-> engineCode.scripts.automation
+  engineCode.rules.check -[uses]-> engineCode.shared.words
   engineCode.rules.core -[uses]-> engineCode.libs.names
   engineCode.rules.core -[uses]-> engineCode.lines.audio
   engineCode.rules.core -[uses]-> engineCode.lines.line_

@@ -1,0 +1,21 @@
+# #401: before a game, a screen asks whether what it needs is in order. CHECK only looks: red (bad) is what will be silent, yellow
+# (warn) what the game does without, and what is not used here (off) does not count.
+# Requirements: RP-212
+channel 1
+output 1 "Scarlett"
+output 1 "Hall"
+lane 1-20 "Break music"
+lane 1-60 "Goal"
+media pause/organ 120000
+media goals/one 60000
+media goals/two 60000
+sound 1 1 ok
+sound 1 2 ok
+>> LOADBG 1-20 pause/organ
+>> LOADBG 1-60 goals/one
+>> LOADBG 1-60 goals/two
+> CHECK
+< 201 CHECK OK
+<~ {"is":"ok","checks":[{"check":"sound","is":"ok","says":[{"text":"2 outputs answer","text_id":"check.sound.ok","text_values":{"n":2}}]},{"check":"songs","is":"ok","says":[{"text":"3 songs in 2 shortcuts, all found","text_id":"check.songs.ok","text_values":{"n":3,"lanes":2}}],"songs":3,"lanes":2,"missing":[]},{"check":"spotify","is":"off","says":[{"text":"No song uses it","text_id":"check.spotify.unused","text_values":{}}]},{"check":"ovr","is":"off","says":[{"text":"Not used: the score is kept by hand","text_id":"check.ovr.off","text_values":{}}]},{"check":"automations","is":"off","says":[{"text":"None is on","text_id":"check.automations.none","text_values":{}}]},{"check":"engine","is":"ok","says":[{"text":"It answers · version 0.1.0","text_id":"check.engine","text_values":{"version":"0.1.0"}}]}]}
+> CHECK NOW
+< 403 CHECK ERROR
