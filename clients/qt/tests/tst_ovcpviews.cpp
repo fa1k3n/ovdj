@@ -841,6 +841,14 @@ private slots:
         QVERIFY(views->ovr().value("matchdataWarn").toBool());
         QCOMPARE(views->ovr().value("gametime").toString(), "off");
         QCOMPARE(views->ovr().value("gametimeText").toString(), "");
+        // the arena's scoreboard, only where there is an input for it (#533). Requirements: DC-177
+        QVERIFY(!views->ovr().value("scoreboard").toBool());
+        push("MATCHINFO", R"({"seq":3,"gametime":{"adapter":"gpio","state":"ok"},"scoreboard":{"running":true}})");
+        QVERIFY(QTest::qWaitFor([&] { return views->ovr().value("scoreboard").toBool(); }, 2000));
+        QCOMPARE(views->ovr().value("gametimeText").toString(), "Scoreboard · the arena's clock runs");
+        push("MATCHINFO", R"({"seq":4,"gametime":{"adapter":"gpio","state":"stale"},"scoreboard":{"running":null}})");
+        QVERIFY(QTest::qWaitFor([&] { return views->ovr().value("gametimeWarn").toBool(); }, 2000));
+        QCOMPARE(views->ovr().value("gametimeText").toString(), "No signal from the scoreboard");
         QCOMPARE(views->ovr().value("text").toString(), "No game chosen");
         fake->gamesRefused = true;
         views->loadGames();

@@ -1,0 +1,76 @@
+# The arena's scoreboard on an input (#533): the clock and the period follow it, and the shipped scripts go by that clock.
+# Requirements: RP-210
+setup standard
+media pause/p 200000
+> MATCH GAMETIME GPIO
+< 501 MATCH FAILED
+scoreboard wired
+scoreboard stands
+> MATCH GAMETIME GPIO
+< 202 MATCH OK
+>> AUTOMATION ADD one-minute PARAMS {}
+>> AUTOMATION ADD period-end PARAMS {"to":"1-20","length":0}
+>> LOADBG 1-20 pause/p
+>> SUBSCRIBE MATCH
+scoreboard runs
+< 101 MATCHINFO
+<~ {"period":1,"clock":"00:00","running":true,"gametime":{"adapter":"gpio","state":"ok"},"scoreboard":{"running":true}}
+@ +30000
+scoreboard stands
+< 101 MATCHINFO
+<~ {"clock":"00:30","running":false}
+# a stop in the period starts no music: which, if any, is the DJ's to say
+@ +20000
+> INFO 1-20
+< 201 INFO OK
+<~ {"foreground":null}
+scoreboard runs
+< 101 MATCHINFO
+<~ {"clock":"00:30","running":true}
+# put right by hand, it goes on from there, and one minute left is told
+> MATCH SET CLOCK 18:50
+< 202 MATCH OK
+< 101 MATCHINFO
+<~ {"clock":"18:50","running":true}
+>> UNSUBSCRIBE
+>> SUBSCRIBE STATE
+@ +9000
+@ +1000
+< 101 AUTOMATIONLOG
+<~ {"kind":"alert","text":"1 minute left of the 1st period: announce it"}
+< 101 AUTOMATION
+<~ {}
+< 101 ALERT
+<~ {"text":{"en":"1 minute left of the 1st period: announce it"},"left":60000}
+# it is not counted down while the arena's clock stands
+@ +10000
+scoreboard stands
+@ +50
+< 101 ALERT
+< ...
+@ +4950
+scoreboard runs
+@ +50
+< 101 ALERT
+<~ {"left":49950}
+>> UNSUBSCRIBE
+# the period's end is the intermission's music, as with any other clock
+@ +49000
+> INFO 1-20
+< 201 INFO OK
+<~ {"foreground":null}
+@ +1000
+> INFO 1-20
+< 201 INFO OK
+<~ {"foreground":{"clip":"pause/p"}}
+>> SUBSCRIBE MATCH
+scoreboard stands
+< 101 MATCHINFO
+<~ {"period":1,"clock":"20:00","running":false}
+@ +900000
+scoreboard runs
+< 101 MATCHINFO
+<~ {"period":2,"clock":"20:00","running":true}
+scoreboard lost
+< 101 MATCHINFO
+<~ {"running":true,"gametime":{"adapter":"gpio","state":"stale"}}
