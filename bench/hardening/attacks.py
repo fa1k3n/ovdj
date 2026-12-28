@@ -1309,6 +1309,52 @@ def scoreboard():
 
 
 @attack
+def goal_while_waiting():
+    """A goal song that comes while a song waits for its beat (#558): when it is stopped that song is heard at once, and is where the screens say."""
+    if not shutil.which("pactl"):
+        print("    not run: no pactl", flush=True)
+        return
+    bad = []
+    with Silence() as out:
+        for waits, goal in (False, .5), (True, .5), (True, 4):
+            what = f"a goal of {goal} s while the song {'waits' if waits else 'plays'}"
+            with Engine("a-waits", output=out) as e:
+                c, ear, heard, told = Client(e, "desk"), Client(e, "ear"), [], []
+                ear.on_event = lambda n, b, at: heard.append(at) if n == "SPECTRUM" and b["channel"] == 1 and (b.get("peak") or -99) > -60 else told.append(b) if n == "PLAY" else None
+
+                def go(line, wait=0.0):
+                    if not (r := c.ask(line)).ok:
+                        raise Broken("setup", f"{line}: {r.head}")
+                    end = time.monotonic() + wait
+                    while time.monotonic() < end:
+                        ear.read(.02)
+                for l in ('LANE ADD 1-10 "Int" RESUME ON', 'LANE ADD 1-20 "Break" RESUME ON', 'LANE ADD 1-60 "Goal"', 'MEDIA BEATS "beat/b"', 'LOADBG 1-10 "beat/b"', 'LOADBG 1-60 "goals/b"'):
+                    go(l)
+                ear.ask("SUBSCRIBE"), ear.ask("SUBSCRIBE SPECTRUM")
+                go("PING", 1), go('PLAY 1-20 "beat/b"', .35)
+                if waits:
+                    go("PLAY 1-20 THEN 1-10 BEAT 4", .52), go('PLAY 1-20 "beat/b" TRANSITION BEAT', .35)
+                    if not any(b["layer"] == "1-20" and b.get("in", 0) > 2500 for b in told):
+                        raise Broken("setup", f"no song waits for its beat: {told}")
+                go("PLAY 1-60", goal), go("STOP 1-60", 1.2)
+                t, was = time.monotonic(), None  # the goal song's end is no longer heard
+                while time.monotonic() < t + 1.5:
+                    end = time.monotonic() + .3
+                    while time.monotonic() < end:
+                        ear.read(.02)
+                    at = lanes(c.ask("INFO").json())["1-20"]["foreground"]["position"]
+                    if was is not None and at < was:
+                        bad.append(f"{what}: it goes back from {was} to {at} ms")
+                        break
+                    was = at
+                go("PING", .5)
+                if not any(t < h < t + 1.5 for h in heard):
+                    bad.append(f"{what}: nothing is heard from 1.2 to 2.7 s after STOP, and the screens say that it plays")
+    if bad:
+        raise Broken("silent after a goal", "\n  ".join(bad))
+
+
+@attack
 def mcp():
     """MCP: what is no request, tools with anything in them, and nothing that plays."""
     from engine import free_port
