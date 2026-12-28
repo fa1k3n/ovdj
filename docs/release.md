@@ -8,6 +8,8 @@ Two keys sign what a kit (a Raspberry Pi with the SD card image) is updated with
 | Where it is | on a USB stick of the owner's, never on a network and never at GitHub | a GitHub secret, `NIGHTLY_UPDATE_KEY` |
 | Who takes it | every kit | only a kit that was set to follow nightly builds |
 
+As of 2026-12-28 neither key is made, and CI does not sign yet.
+
 The kit tells them apart by the key and not by what the file says: something signed with the nightly key is never a release.
 
 ## Once: the keys

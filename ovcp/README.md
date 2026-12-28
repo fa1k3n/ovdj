@@ -1,7 +1,7 @@
 # ovdj-engine
 
-The OV DJ Control Protocol (OVCP) core, draft 0.1: a CasparCG/AMCP-style text protocol. The spec is the
-"OV DJ Control Protocol (OVCP) specification" doc.
+The OV DJ Control Protocol (OVCP) core, draft 0.1: a CasparCG/AMCP-style text protocol. This file describes
+it as it is built. The first draft was a document outside the repository, "OV DJ Control Protocol (OVCP) specification".
 
 It was the Rink Control Protocol (RCP) before (#307). The words and the ports are the same. The WebSocket path is `/ovcp`, and `/rcp`
 still works, with a line in the log. The server gives its files their new names at the first start (`rcp-state.json` is
