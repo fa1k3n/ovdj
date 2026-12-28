@@ -75,6 +75,7 @@ before. The keys are worked out from the server's state only, never from the dec
 | Pause / Resume | `PAUSE` or `RESUME` of the top lane that plays (never a toggle) |
 | Announce | `MIXER c DUCK 0.20 300` on every channel; lit while ducked, and then `MIXER c DUCK 1.0 800` |
 | Cut, Crossfade, On the beat | `TRANSITION ARM CUT`, `CROSSFADE 4000`, `BEAT 8`; the armed one is lit. "The next in turn" goes through the three |
+| Next match, Someone else (a show with a card, #453) | Nothing is sent: the match that is now is this app's own. Someone else has everyone on the card on the pad keys, and then the lane's `PLAY` |
 | Commands | Its own OVCP lines, in order |
 
 Without the

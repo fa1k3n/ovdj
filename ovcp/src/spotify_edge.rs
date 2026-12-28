@@ -73,7 +73,7 @@ pub async fn run(sp: &Arc<Spotify>, op: &JobOp) -> Done {
         Done::Refused(code)
     };
     match op {
-        JobOp::Waveform(..) | JobOp::Thumbnail(_) | JobOp::Network(_) | JobOp::Update | JobOp::PlayLog(..) => Done::Refused(501), // the server's own (`crate::wave`)
+        JobOp::Waveform(..) | JobOp::Thumbnail(_) | JobOp::Network(_) | JobOp::Update(_) | JobOp::PlayLog(..) => Done::Refused(501), // the server's own (`crate::wave`)
         JobOp::Login => match sp.login() {
             Ok(url) => Done::Url(url),
             Err(e) => refused(503, e),
@@ -81,6 +81,10 @@ pub async fn run(sp: &Arc<Spotify>, op: &JobOp) -> Done {
         JobOp::Code(u) => match sp.code(u) {
             Ok(()) => Done::Ok,
             Err(e) => refused(403, e),
+        },
+        JobOp::Module => match sp.fetch_module() {
+            Ok(()) => Done::Ok,
+            Err(e) => refused(501, e),
         },
         JobOp::Logout => {
             sp.logout();

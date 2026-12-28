@@ -17,6 +17,8 @@ OvcpPress {
     required property string song
     required property string title
     required property bool played
+    required property bool been // has been in, in this match (#453)
+    required property bool person // on the card
     required property string icon
     required property string color
     required property string then
@@ -95,7 +97,7 @@ OvcpPress {
     // a mix: the covers of its songs overlap, the one that plays in front (DC-62)
     readonly property var mix: {
         const l = OvcpViews.lanes.find(x => x.addr === pad.addr), m = l ? l.mixes.find(x => x.st === "p") || l.mixes.find(x => x.st === "n") : null
-        return m && m.songs.length > 1 ? m.songs : []
+        return m && m.songs.length > 1 && !person ? m.songs : []
     }
     Row {
         objectName: "ovcp-pad-mix-" + pad.addr
@@ -171,7 +173,7 @@ OvcpPress {
             visible: text !== ""
             style: inside.low ? Text.Outline : Text.Normal; styleColor: OvcpLook.panel
             text: pad.label // no time: that is the header's (#163)
-            color: pad.gone ? OvcpLook.yellow : pad.next ? OvcpLook.violet : pad.st === "cued" ? OvcpLook.acc : OvcpLook.home
+            color: pad.gone ? OvcpLook.yellow : pad.been ? OvcpLook.mute : pad.next ? OvcpLook.violet : pad.st === "cued" ? OvcpLook.acc : OvcpLook.home
             width: Math.min(implicitWidth, inside.tight ? words.width : inside.low ? parent.width / 2 : parent.width - x); elide: Text.ElideRight
             font.family: OvcpLook.font; font.pixelSize: 12; font.weight: Font.Bold; font.letterSpacing: 1
         }

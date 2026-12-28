@@ -542,7 +542,8 @@ QList<Face> faces(const View &v) {
                     f.sub = Words::tr("In headphones");
             } else {
                 f = face(own.name, own.icon, "acc");
-                f.sub = Words::tr("Automation");
+                f.sub = own.sub.isEmpty() ? own.name.isEmpty() ? QString() : Words::tr("Automation") : own.sub;
+                f.gray = own.gray;
             }
             if (!own.name.isEmpty())
                 f.label = own.name;

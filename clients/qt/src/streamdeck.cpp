@@ -168,13 +168,38 @@ Deck::State StreamDeck::state() const {
         st.titles.insert(t.clip, t.title);
     QStringList shown;
     // those that play or run something, as F1 to F8 have them: Announce, the transitions and the stops are functions of the deck's own
-    for (const Shortcuts::Shortcut &s : m_game->padShortcuts()) {
+    const QVariantMap card = m_game->card();
+    if (choosing()) { // everyone on the card (#453), those of this match last: they have keys of their own
+        shown << "someone";
+        st.own["someone"] = {{}, tr("Back"), "arrowback", {}, false, tr("Someone else")};
+        QStringList here;
+        for (const QVariant &v : card.value("people").toList())
+            (v.toMap().value("matches").toList().contains(card.value("now")) ? here : shown) << v.toMap().value("addr").toString();
+        st.shown = shown + here;
+        return positions(st);
+    }
+    for (const Shortcuts::Shortcut &s : m_game->keyShortcuts()) {
         shown << s.id;
+        if (s.actions.isEmpty()) { // nobody is in this entrance: the others keep their keys
+            st.own[s.id] = {};
+            continue;
+        }
+        if (s.does("nextmatch") || s.does("someone")) {
+            const QVariantMap next = card.value("next").toMap();
+            const bool goes = s.does("nextmatch");
+            st.own[s.id] = {{}, !s.name.isEmpty() ? s.name : goes ? tr("Next match") : tr("Someone else"), !s.icon.isEmpty() ? s.icon : goes ? "next" : "crowd", s.color, false,
+                            !goes ? tr("The card") : next.isEmpty() ? tr("The card is done") : tr("%1 of %2").arg(next.value("n").toInt()).arg(card.value("count").toInt()), goes && next.isEmpty()};
+            continue;
+        }
         if (s.id != s.lane() || s.actions.size() > 1 || !s.name.isEmpty() || !s.icon.isEmpty() || !s.color.isEmpty())
             st.own[s.id] = {s.lane(), s.name.isEmpty() && s.lane().isEmpty() ? m_game->automationName(s.actions.value(0).arg) : s.name,
                             s.icon.isEmpty() && s.lane().isEmpty() ? Shortcuts::iconOf({"run", {}}) : s.icon, s.color, s.actions.size() > 1};
     }
     st.shown = shown;
+    return positions(st);
+}
+
+Deck::State StreamDeck::positions(Deck::State st) const {
     st.position = [game = QPointer<OvcpGame>(m_game)](const QString &addr) { return game ? game->position(addr) : 0; };
     st.mixLeft = [game = QPointer<OvcpGame>(m_game)](const QString &addr) { return game ? game->left(addr) : std::nullopt; };
     return st;
@@ -221,6 +246,13 @@ QVariantList StreamDeck::keys() const {
     for (const Deck::Binding &b : grid())
         out << QVariantMap{{"fn", b.fn}, {"name", b.name}, {"icon", b.icon}, {"commands", b.commands}};
     return out;
+}
+
+bool StreamDeck::choosing() const { return m_someone && !m_game->card().isEmpty(); }
+
+bool StreamDeck::isSomeone(const QString &id) const {
+    const Shortcuts::List all = m_game->keyShortcuts();
+    return std::any_of(all.begin(), all.end(), [&](const auto &s) { return s.id == id && s.does("someone"); });
 }
 
 QString StreamDeck::laneOn(int key) const { 
@@ -436,7 +468,13 @@ void StreamDeck::key(int key, bool down) {
     } else if (v.fn(at) == "alert") {
         if (down && m_closeAlert)
             m_closeAlert();
-    } else if (const QString pad = Deck::pads(st, v.layout()).value(at); st.own.contains(pad)) {
+    } else if (const QString pad = Deck::pads(st, v.layout()).value(at); down && ovcpConnected() && (choosing() ? !pad.isEmpty() : isSomeone(pad))) {
+        // everyone on the card, and back again with whoever is pressed
+        const bool chosen = choosing();
+        if (chosen && pad != "someone")
+            m_game->tapPad(pad);
+        m_someone = !chosen;
+    } else if (st.own.contains(pad)) {
         // with all it does, as on the screen: one that announces acts when it is let go of, as it can be held
         if (m_game->announces(pad)) {
             m_game->hold(pad, down);

@@ -22,6 +22,8 @@ namespace Shortcuts {
 constexpr int Cols = 12, Rows = 6, MostRows = 8;
 
 /// One thing a press does: "play" (`arg` a lane, "1-60"), "run" (an automation's number), "announce" ("hold" or "toggle"),
+/// "entrance" (who of the match that is now comes in: one of the card (#453), or two and four side by side where more are in it),
+/// "nextmatch", "someone" (everyone on the card, to choose from),
 /// "arm" (how the next press goes over: `arg` "cut", "crossfade 4000" with its ms, "beat 8", or "next" in turn), "stop" (the music
 /// fades) or "stopnow".
 struct Action {
@@ -59,6 +61,14 @@ bool maySmall(const Shortcut &s);
 
 /// As In-game comes: a shortcut for each lane, in this order, then Announce, and under it Cut, Crossfade and On the beat.
 List standard(const QStringList &lanes);
+/// The same for a show with a card (#453): two large entrances, Next match and Someone else, then these lanes.
+List standardShow(const QStringList &lanes);
+/// How many can be in the entrances at once.
+int seats(const List &l);
+/// Each entrance as the shortcuts of who is in it now, in order: one as large as it is, or more, smaller, in its place. The first
+/// of each keeps its ID, so that a match changes in place; the others come last, so that F1 to F8 stay the others'. One with
+/// nobody in it is there without an action when `empty`, else it is left out.
+List seated(const List &l, const QStringList &people, bool empty = false);
 /// From the top left, line by line, to compare two: the order of the list itself is that of F1 to F8 and the deck.
 List inOrder(List l);
 /// How many rows it needs, in halves: 6, or 8.

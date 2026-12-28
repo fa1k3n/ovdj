@@ -17,10 +17,16 @@ char sizeOf(const QString &name) { return name == "XS" ? 'X' : name == "L" ? 'L'
 QString iconOf(const Action &a) {
     if (a.kind == "arm")
         return a.arg.startsWith("crossfade") ? "tfade" : a.arg.startsWith("beat") ? "tbeat" : a.arg == "next" ? "loop" : "tcut";
+    if (a.kind == "entrance" || a.kind == "someone")
+        return "crowd";
+    if (a.kind == "nextmatch")
+        return "next";
     return a.kind == "announce" ? "mic" : a.kind == "run" ? "automation" : a.kind == "stop" ? "stop" : a.kind == "stopnow" ? "cut" : "music";
 }
 
-bool maySmall(const Shortcut &s) { return !s.does("play") && !s.does("announce") && !s.does("stopnow"); }
+bool maySmall(const Shortcut &s) {
+    return std::none_of(s.actions.begin(), s.actions.end(), [](const Action &a) { return QStringList{"play", "announce", "stopnow", "entrance", "nextmatch", "someone"}.contains(a.kind); });
+}
 
 /// "cut", "next", "crossfade 100" to "60000", "beat 1" to "64".
 static bool isTransition(const QString &arg) {
@@ -151,6 +157,81 @@ List standard(const QStringList &lanes) {
         of << s;
     }
     return of + l.first(4);
+}
+
+List standardShow(const QStringList &lanes) {
+    const int high = lanes.size() <= 5 ? Rows : MostRows;
+    List l;
+    const auto put = [&](Shortcut s, QPoint at) {
+        s.at = at;
+        l << s;
+    };
+    put(built("entrance1", {"entrance", {}}, 'M'), {0, 0});
+    put(built("entrance2", {"entrance", {}}, 'M'), {4, 0});
+    put(built("nextmatch", {"nextmatch", {}}, 'M'), {0, 2});
+    put(built("someone", {"someone", {}}, 'S'), {4, 2});
+    const List rest = standard({}); // Announce and the transitions, where they always are
+    for (const QString &lane : lanes) {
+        std::optional<QPoint> to;
+        for (int y = 0; y < high && !to; y += 2)
+            for (int x = 0; x < Cols && !to; x += 2)
+                if (isFree(l + rest, {QPoint(x, y), span('S')}, high))
+                    to = QPoint(x, y);
+        if (!to)
+            break;
+        put(built(lane, {"play", lane}, 'S'), *to);
+    }
+    return l + rest;
+}
+
+static int seatsOf(const Shortcut &s) { return !s.does("entrance") ? 0 : s.size == 'L' ? 4 : s.size == 'M' ? 2 : 1; }
+
+int seats(const List &l) {
+    int n = 0;
+    for (const Shortcut &s : l)
+        n += seatsOf(s);
+    return n;
+}
+
+List seated(const List &l, const QStringList &people, bool empty) {
+    // one in each, and then the others from the first on
+    QList<int> in(l.size());
+    qsizetype left = people.size();
+    for (qsizetype i = 0; i < l.size(); ++i)
+        if (seatsOf(l[i]) && left)
+            in[i] = 1, --left;
+    for (qsizetype i = 0; i < l.size(); ++i) {
+        const int more = int(std::min<qsizetype>(left, seatsOf(l[i]) - in[i]));
+        if (in[i] && more > 0)
+            in[i] += more, left -= more;
+    }
+    List out, last;
+    qsizetype next = 0;
+    for (qsizetype i = 0; i < l.size(); ++i) {
+        if (!l[i].does("entrance")) {
+            out << l[i];
+            continue;
+        }
+        if (!in[i] && empty) {
+            Shortcut none = l[i];
+            none.actions.clear();
+            out << none;
+        }
+        for (int n = 0; n < in[i]; ++n) {
+            Shortcut s = l[i];
+            s.name.clear(), s.icon.clear(), s.color.clear(); // whose it is changes
+            s.actions = {{"play", people[next++]}};
+            if (n)
+                s.id += "/" + QString::number(n + 1);
+            // an L is two M under each other, or four S; an M is two S
+            if (in[i] == 2 && s.size == 'L')
+                s.size = 'M', s.at += QPoint(0, 2 * n);
+            else if (in[i] > 1)
+                s.size = 'S', s.at += QPoint(2 * (n % 2), 2 * (n / 2));
+            (n ? last : out) << s;
+        }
+    }
+    return out + last;
 }
 
 std::optional<List> sized(const List &l, const QString &id, char size) {
@@ -317,7 +398,7 @@ static List mended(List l) {
 static bool inTheBar(const Shortcut &s) { return (s.id == "stop" || s.id == "stopnow") && s.actions == QList<Action>{{s.id, {}}}; }
 
 List read(const QJsonArray &a) {
-    static const QStringList kinds{"play", "run", "announce", "arm", "stop", "stopnow"};
+    static const QStringList kinds{"play", "run", "announce", "arm", "stop", "stopnow", "entrance", "nextmatch", "someone"};
     List l;
     for (const QJsonValue &v : a) {
         const QJsonObject o = v.toObject();

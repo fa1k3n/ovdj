@@ -1,0 +1,89 @@
+# Requirements: RP-206
+# #529: a lane whose songs go over into each other on the beat (`AUTO ON MIX BEAT n`), and a crossfade where they do not fit.
+channel 1
+lane 1-20 "Break music"
+media break/a 100000
+beats break/a 0 500 4
+media break/b 100000
+beats break/b 200 492 4
+media break/slow 100000
+beats break/slow 0 632
+media break/none 100000
+>> SUBSCRIBE STATE
+>> LOADBG 1-20 break/a
+>> LOADBG 1-20 break/b
+>> LOADBG 1-20 break/slow
+>> LOADBG 1-20 break/none
+> LANE SET 1-20 AUTO ON MIX BEAT
+< 202 LANE OK
+< 101 LANE
+< {"layer":"1-20","name":"Break music","resume":false,"auto":true,"mix":{"beat":8,"length":2000},"loop":false,"volume":1.0}
+# How what plays goes over (`match`), and how each song in the list comes in (`joins`, the cue first).
+< 101 BEATS
+< {"layer":"1-20","match":"ON","joins":[null,"ON","TEMPO","NO BEATS"]}
+> INFO 1-20
+< 201 INFO OK
+<~ {"mix":{"beat":8,"length":2000},"match":"ON","joins":[null,"ON","TEMPO","NO BEATS"]}
+> LANE LIST 1
+< 200 LANE OK
+< 1-20 "Break music" RESUME OFF AUTO ON MIX BEAT 8 MIX 2000 LOOP OFF
+<
+> PLAY 1-20
+< 202 PLAY OK
+< 101 LOADBG
+< ...
+< 101 WAITING
+< ...
+< 101 PLAY
+< ...
+< 101 BEATS
+< {"layer":"1-20","match":"ON","joins":["ON","TEMPO","NO BEATS"]}
+# The last beat that begins a bar with 8 beats to go is at 94 s; it is told 0.4 s before.
+@ +93599
+@ +1
+< 101 END
+< {"layer":"1-20","clip":"break/a","reason":"FINISHED","fade":4000}
+< 101 WAITING
+< ...
+< 101 LOADBG
+< ...
+< 101 WAITING
+< ...
+< 101 PLAY
+< {"layer":"1-20","clip":"break/b","position":200,"length":100000,"in":400}
+< 101 BEATS
+< {"layer":"1-20","match":"TEMPO","joins":["TEMPO","NO BEATS"]}
+# 8 of its beats (3936 ms) while 8 of the other's (4000 ms) go by, then back to its own tempo.
+@ +4400
+> INFO 1-20
+< 201 INFO OK
+<~ {"foreground":{"clip":"break/b","position":4200}}
+# Too far apart: a crossfade over the lane's MIX.
+@ +93799
+> INFO 1-20
+< 201 INFO OK
+<~ {"foreground":{"clip":"break/b"}}
+@ +1
+< 101 END
+< {"layer":"1-20","clip":"break/b","reason":"FINISHED","fade":2000}
+< 101 WAITING
+< ...
+< 101 LOADBG
+< ...
+< 101 WAITING
+< ...
+< 101 PLAY
+< {"layer":"1-20","clip":"break/slow","position":0,"length":100000}
+< 101 BEATS
+< {"layer":"1-20","match":"NO BEATS","joins":["NO BEATS"]}
+# A length of its own for the crossfade; and a plain MIX is off the beat again.
+> LANE SET 1-20 MIX BEAT 16 MIX 5000
+< 202 LANE OK
+< 101 LANE
+< {"layer":"1-20","name":"Break music","resume":false,"auto":true,"mix":{"beat":16,"length":5000},"loop":false,"volume":1.0,"match":"NO BEATS","joins":["NO BEATS"]}
+> LANE SET 1-20 MIX 3000
+< 202 LANE OK
+< 101 LANE
+< {"layer":"1-20","name":"Break music","resume":false,"auto":true,"mix":3000,"loop":false,"volume":1.0,"match":"NO BEATS","joins":["NO BEATS"]}
+< 101 BEATS
+< {"layer":"1-20","match":null,"joins":[]}

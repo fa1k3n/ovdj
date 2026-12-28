@@ -120,6 +120,8 @@ struct State {
     struct Pad {
         QString lane, name, icon, color;
         bool more = false; // it does something else too
+        QString sub = {};    // what is under the name, for one without a lane; "Automation" when it says nothing
+        bool gray = false; // nothing to press now
     };
     QHash<QString, Pad> own;
     const Lane *laneOf(const QString &id) const { return lane(own.contains(id) ? own[id].lane : id); }

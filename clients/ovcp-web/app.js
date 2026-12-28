@@ -163,7 +163,7 @@ function stoppableLanes(channels) {
   const out = [];
   for (const c of Object.keys(channels).sort((a, b) => a - b)) {
     const layers = (channels[c] && channels[c].layers) || {};
-    for (const l of Object.keys(layers).sort((a, b) => a - b)) if (layers[l].foreground || layers[l].suspended || 'delay' in layers[l] || layers[l].coming) out.push(`${c}-${l}`);
+    for (const l of Object.keys(layers).sort((a, b) => a - b)) if (layers[l].foreground || layers[l].suspended || 'delay' in layers[l] || layers[l].coming || layers[l].started) out.push(`${c}-${l}`);
   }
   return out;
 }
@@ -864,6 +864,7 @@ function main() {
 
   function applyState(st) {
     if ('network' in st) S.network = st.network;
+    if ('update' in st) S.update = st.update;
     if ('sport' in st || 'points' in st) S.sport = st.sport || '';   // the whole state: without a sport, there is none (#441)
     if (st.channels) {
       S.stated = true;
@@ -918,6 +919,11 @@ function main() {
   function onEvent(name, b) {
     b = told(b);
     if (name === 'PLAY' || name === 'RESUME') S.from[b.layer] = Date.now() + (b.in || 0);   // the lanes are read again below
+    if (name === 'PLAY' || name === 'RESUME' || name === 'END') {
+      // what stops it has to know of it now, and not when the lanes have been read (stoppableLanes); that reading takes this away
+      const [c, l] = String(b.layer).split('-'), lane = ((S.channels[c] || {}).layers || {})[l];
+      if (lane) lane.started = name !== 'END';
+    }
     if (name === 'END') {   // stopped, but heard until it has faded out: its shortcut shows it as long (#266)
       if (b.fade > 0) { S.leaving[b.layer] = { clip: b.clip, until: Date.now() + b.fade }; setTimeout(render, b.fade + 20); }
       else delete S.leaving[b.layer];
@@ -947,6 +953,7 @@ function main() {
       }
       case 'MATCHINFO': applyMatch(b, false); if (local.edit && !editing) local.edit = scoreDraft(); render(); return;
       case 'NETWORK': S.network = { wifi: b.wifi, own: b.own, venue: b.venue, address: b.address, error: b.error }; if (b.error) toast(sentence(b.error)); render(); return;
+      case 'UPDATE': S.update = b; render(); return;
       case 'MATCHFORMATS': S.match.formats = b.formats; render(); return;
       case 'GAMETYPE': S.sport = b.sport || ''; render(); return;
       case 'SESSION': S.session = { name: b.name, modified: b.modified }; return;
@@ -1924,6 +1931,8 @@ function main() {
   function drawSetup() {
     $('nettab').hidden = !S.network || access !== 'full';
     if ($('nettab').hidden && local.page === 'network') local.page = 'gametype';
+    $('enginetab').hidden = !S.update || access !== 'full';
+    if ($('enginetab').hidden && local.page === 'engine' && !sending) local.page = 'gametype';
     for (const b of $('subnav').children) b.classList.toggle('on', b.dataset.page === local.page);
     for (const p of document.querySelectorAll('.page')) p.hidden = p.dataset.page !== local.page;
     // What feeds the game time and the match data, and the game.
@@ -1949,7 +1958,77 @@ function main() {
     if (local.page === 'gametype') drawGameType();
     if (local.page === 'game') { drawTeams(); drawFormats(); }
     if (local.page === 'network') drawNetwork();
+    if (local.page === 'engine') drawEngine();
   }
+
+  // ---------- a kit's update (#490) ----------
+  // The engine says what its update is doing; a file chosen here is sent to its web port, and it installs it when nothing plays.
+  let sending = null;   // {xhr, done}
+  let notSent = '';     // why the last one was not
+  const updateKey = u => `${u.state} ${u.version} ${u.at}`;
+  function engineSays(u) {
+    const v = u.version, now = u.running, stick = u.by === 'stick';
+    const waits = tr('It is installed when the music has stopped and no game is on.'), nothing = tr('Nothing was changed.');
+    if (sending) return { title: tr('Sending the update to OV DJ Engine'), text: `${Math.floor(sending.done * 100)} %. ${tr('The music plays as usual, and this screen has to stay on.')}`, bar: sending.done, buttons: ['engstop'] };
+    if (['signature', 'kind', 'damaged', 'nightly', 'arch', 'same', 'older', 'space'].includes(notSent)) return { ...refusedUpdate(notSent, now, false, nothing), tone: 'warn', buttons: ['engok'] };
+    if (notSent) return { title: notSent === 'busy' ? tr('OV DJ Engine is busy with an update already') : tr('The update was not sent'), text: nothing, tone: 'warn', buttons: ['engok'] };
+    switch (local.updateSeen === updateKey(u) ? 'none' : u.state) {
+      case 'checking': return { title: tr('OV DJ Engine is getting an update'), text: tr('The music plays as usual.'), buttons: [] };
+      case 'ready': return { title: tr('OV DJ {version} is ready for OV DJ Engine', { version: v }), text: tr('It has {version} now. It is installed when the music has stopped, and OV DJ Engine starts again once.', { version: now }), buttons: ['enginstall'] };
+      case 'waiting': return { title: stick ? tr('The USB stick has OV DJ {version}', { version: v }) : tr('{version} is on OV DJ Engine, and waits', { version: v }), text: waits, buttons: ['englater'] };
+      case 'installing': case 'restarting': return { title: tr('OV DJ Engine is being updated'), text: tr('It starts again when nothing plays. This screen finds it by itself, in about 2 minutes.'), buttons: [] };
+      case 'updated': return { title: tr('OV DJ Engine is updated to {version}', { version: v }), text: tr('Songs, shortcuts and settings are as before.'), tone: 'ok', buttons: ['engok'] };
+      case 'back': return { title: tr('The update to {version} did not work', { version: v }), text: tr('OV DJ Engine is back on {version}, as before. Nothing is lost.', { version: now }), tone: 'warn', buttons: ['engok'] };
+      case 'refused': return { ...refusedUpdate(u.why, now, stick, nothing), tone: 'warn', buttons: ['engok'] };
+      default: return { title: tr('OV DJ {version}', { version: now }), text: tr('OV DJ Desktop looks for newer versions. An update that was fetched already can be sent from here.'), buttons: ['engfiles'] };
+    }
+  }
+  function refusedUpdate(why, now, stick, nothing) {
+    switch (why) {
+      case 'signature': case 'kind': return { title: tr('That is not an update from OV DJ'), text: nothing };
+      case 'damaged': return { title: tr('The update is damaged'), text: nothing };
+      case 'nightly': return { title: tr('That is a nightly build'), text: tr('OV DJ Engine takes finished releases only. Nothing was changed.') };
+      case 'arch': return { title: tr('That update is for another kind of computer'), text: nothing };
+      case 'same': return { title: tr('OV DJ Engine has that version already'), text: nothing };
+      case 'older': return { title: tr('OV DJ Engine has a newer version already'), text: nothing };
+      case 'space': return { title: tr('There is no room for the update on OV DJ Engine'), text: tr('Remove songs from it that are not used. Nothing was changed.') };
+      case 'failed-before': return { title: tr('That update did not work before'), text: tr('It is not tried again from the USB stick. Nothing was changed.') };
+      default: return { title: tr('The update could not be installed'), text: tr('OV DJ Engine goes on with {version}, as before.', { version: now }) };
+    }
+  }
+  function drawEngine() {
+    const s = engineSays(S.update || {});
+    $('engtitle').textContent = s.title; $('engtitle').className = s.tone || '';
+    $('engtext').textContent = s.text;
+    $('engbar').hidden = s.bar === undefined; $('engbar').firstElementChild.style.width = `${(s.bar || 0) * 100}%`;
+    for (const id of ['engfiles', 'engstop', 'englater', 'engok', 'enginstall']) $(id).hidden = !s.buttons.includes(id);
+  }
+  $('engfiles').onclick = () => $('engfile').click();
+  $('engfile').onchange = () => {
+    const f = $('engfile').files[0];
+    $('engfile').value = '';
+    if (!f || sending) return;
+    const xhr = new XMLHttpRequest();
+    sending = { xhr, done: 0 }; notSent = '';
+    xhr.open('POST', '/update');
+    if (paired) xhr.setRequestHeader('Authorization', `Bearer ${paired.token}`);
+    xhr.upload.onprogress = e => { if (e.lengthComputable && sending) { sending.done = e.loaded / e.total; if (local.page === 'engine') drawEngine(); } };
+    xhr.onloadend = () => {
+      const stopped = !sending;
+      sending = null;
+      let r = {};
+      try { r = JSON.parse(xhr.responseText); } catch (x) { /* broken off */ }
+      // what the engine says of it itself goes before
+      if (!stopped && !r.ok && !(S.update && S.update.state === 'refused')) notSent = r.error || 'send';
+      render();
+    };
+    xhr.send(f);
+    render();
+  };
+  $('engstop').onclick = () => { const s = sending; sending = null; if (s) s.xhr.abort(); render(); };
+  $('englater').onclick = () => act('UPDATE LATER', tr('The update'));
+  $('enginstall').onclick = () => act('UPDATE INSTALL', tr('The update'));
+  $('engok').onclick = () => { if (notSent) notSent = ''; else local.updateSeen = updateKey(S.update); render(); };
 
   // What feeds each section; OVR with no game chosen: the day's games open to pick one.
   $('feeds').addEventListener('click', async e => {

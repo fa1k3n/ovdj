@@ -19,7 +19,7 @@ Item {
     // the tabs, and what is wrong in each: a dot. What only the server knows is not guessed at while it is away.
     readonly property bool up: Ovcp.connected
     readonly property var tabs: [
-        { is: "server", name: qsTr("Server"), wrong: !up || Ovcp.access === "none" },
+        { is: "server", name: qsTr("Server"), wrong: !up || Ovcp.access === "none", asks: KitUpdate.asks },
         { is: "sound", name: qsTr("Sound"), wrong: up && (!!OvcpGame.sound.bad || OvcpGame.headphones.ok === false || DeskSound.error !== "" || DeskSound.voiceError !== "") },
         { is: "game", name: qsTr("Game"), wrong: up && (!!OvcpViews.ovr.gametimeWarn || !!OvcpViews.ovr.matchdataWarn) },
         { is: "venues", name: qsTr("Venues"), wrong: up && !!Venues.planned.old },
@@ -57,8 +57,8 @@ Item {
                 Keys.onSpacePressed: AppSettings.setupTab = modelData
                 Rectangle { anchors.fill: parent; anchors.margins: 3; radius: 6; color: "transparent"; border.width: 2; border.color: Rink.acc; visible: one.activeFocus }
                 Txt { id: word; x: 20; height: 42; text: one.text; px: 15; font.weight: Font.DemiBold; color: one.on || over.containsMouse ? Rink.strong : Rink.mute }
-                Rectangle { objectName: "setup-wrong-" + one.modelData; visible: one.t.wrong; anchors.left: word.right; anchors.leftMargin: 6; y: 17; width: 8; height: 8; radius: 4
-                            color: one.modelData === "server" || one.modelData === "sound" ? Rink.danger : Rink.warn }
+                Rectangle { objectName: "setup-wrong-" + one.modelData; visible: one.t.wrong || !!one.t.asks; anchors.left: word.right; anchors.leftMargin: 6; y: 17; width: 8; height: 8; radius: 4
+                            color: one.t.wrong && (one.modelData === "server" || one.modelData === "sound") ? Rink.danger : Rink.warn }
                 Rectangle { visible: one.on; y: 41; width: parent.width; height: 3; radius: 1.5; color: Rink.acc }
                 MouseArea { id: over; anchors.fill: parent; hoverEnabled: true; cursorShape: Qt.PointingHandCursor; onClicked: AppSettings.setupTab = one.modelData }
             }
@@ -107,6 +107,8 @@ Item {
                       text: qsTr("The computer that plays the music. A host name such as nuc.local is enough; the port 5270 is added.") }
             }
         }
+        // a portable kit's updates (#490)
+        EngineUpdate { width: parent.width }
         // a server on another computer lets this one in once it is paired (#208)
         Panel {
             objectName: "pair-panel"
@@ -507,6 +509,9 @@ Item {
                 width: parent.width; spacing: 10
                 Txt { objectName: "spotify-status"; width: parent.width; wrapMode: Text.WordWrap; elide: Text.ElideNone; px: 14
                       color: v.sp.state === "ready" ? Rink.ok : v.sp.state === "error" ? Rink.warn : Rink.ink
+                      // whether it can be logged in to at all: not before Widevine is there (SP-18)
+                      readonly property bool can: v.sp.state !== undefined && !["off", "module", "fetching"].includes(v.sp.state)
+                      id: spStatus
                       text: {
                           const sim = v.sp.sim ? " " + qsTr("(simulated)") : ""
                           switch (v.sp.state) {
@@ -514,6 +519,8 @@ Item {
                           case "login": return qsTr("Sign in to Spotify in the browser that opened.") + sim
                           case "connecting": return qsTr("Connecting to Spotify …") + sim
                           case "error": return (v.sp.text || qsTr("Spotify failed")) + sim
+                          case "module": return v.sp.text
+                          case "fetching": return qsTr("Fetching Widevine from Google …")
                           case "off": return v.sp.text || qsTr("Engine is built without Spotify")
                           case "out": return qsTr("Not logged in. Engine plays Spotify itself and needs Spotify Premium.") + sim
                           default: return Ovcp.connected ? qsTr("Engine does not say how Spotify is") : qsTr("Not connected to Engine")
@@ -523,7 +530,7 @@ Item {
                     objectName: "spotify-rules"
                     readonly property bool on: v.sp.state === "ready"
                     property string text: head.text
-                    visible: v.sp.state !== undefined && v.sp.state !== "off"
+                    visible: spStatus.can || v.sp.state === "module"
                     width: parent.width; height: rules.height + 24; radius: 8
                     color: Rink.mix(Rink.warn, Rink.panel, .1); border.width: 1; border.color: Rink.mix(Rink.warn, Rink.panel, .5)
                     Column {
@@ -543,8 +550,9 @@ Item {
                               Hit { id: lk; onClicked: Util.openUrl("https://developer.spotify.com/policy") } }
                     }
                 }
+                Btn { objectName: "spotify-fetch"; kind: "acc"; visible: v.sp.state === "module"; text: qsTr("I understand, fetch it from Google"); onClicked: OvcpViews.spotifyFetch() }
                 Row { spacing: 8
-                    visible: v.sp.state !== undefined && v.sp.state !== "off"
+                    visible: spStatus.can
                     Btn { objectName: "spotify-login"; kind: "acc"; icon: "play"
                           visible: v.sp.state !== "ready"
                           text: v.sp.state === "login" ? qsTr("Open the sign-in page again") : qsTr("I understand, log in")

@@ -14,7 +14,7 @@ def only(v, keys):
 
 
 def plain(l):
-    p = only(l, ("name", "resume", "auto", "mix", "loop", "volume", "waiting", "played", "starts", "ends") + LOOK)
+    p = only(l, ("name", "resume", "auto", "mix", "loop", "volume", "waiting", "played", "starts", "ends", "match", "joins") + LOOK)
     for k in ("foreground", "suspended"):
         p[k] = only(l.get(k), ("clip", "length", "paused", "alongside", "preview", "once"))
     b = l.get("background")
@@ -44,8 +44,8 @@ def kept(state):
     ls = {}
     for a, l in lanes(state).items():
         p = plain(l)
-        for k in ("foreground", "suspended", "background", "waiting", "played", "delay"):
-            p.pop(k)
+        for k in ("foreground", "suspended", "background", "waiting", "played", "delay", "match", "joins"):
+            p.pop(k, None)
         ls[a] = {**p, "songs": dict(songs(l))}
     m = state["match"]
     return {"channels": chs, "lanes": ls, **{k: state.get(k) for k in ("points", "gains", "levels", "master", "session", "sponsors")},
@@ -183,6 +183,11 @@ class Screen:
             l["foreground"]["length"] = b["length"]
         elif name == "DELAY":
             l.pop("delay", None) if b.get("delay") is None else l.update(delay=True)
+        elif name == "BEATS":
+            for k in ("match", "joins"):
+                l.pop(k, None)
+                if b.get(k):
+                    l[k] = b[k]
         elif name == "LOADBG":
             l["background"] = b if b.get("clip") else None
         elif name == "WAITING":

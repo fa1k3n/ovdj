@@ -11,8 +11,10 @@
 #include "ovcpart.h"
 #include "ovcpgame.h"
 #include "pulse.h"
+#include "ovcpcard.h"
 #include "ovcpgametypes.h"
 #include "ovcpvenues.h"
+#include "kitupdate.h"
 #include "ovcpadmin.h"
 #include "ovcpautomation.h"
 #include "ovcpviews.h"
@@ -115,9 +117,14 @@ int main(int argc, char **argv) {
     // the Set list's undo puts a lane back too (#315)
     QObject::connect(&gameTypes, &OvcpGameTypes::placed, &ovcpViews, &OvcpViews::lanePlaced);
     QObject::connect(&ovcpViews, &OvcpViews::placeLane, &gameTypes, &OvcpGameTypes::placeLane);
+    OvcpCard card(&ovcp, &ovcpGame, &ovcpViews); // of a show (#453)
+    QObject::connect(&card, &OvcpCard::toast, &ovcpViews, &OvcpViews::toast);
     OvcpVenues venues(&ovcp);
     OvcpAdmin admin(&ovcp);
     QObject::connect(&admin, &OvcpAdmin::refused, &ovcpViews, &OvcpViews::toast);
+    // a kit's updates (#490). A test never asks GitHub: it says where to look
+    KitUpdate kitUpdate(&ovcp, &settings, qEnvironmentVariable("OVDJ_RELEASES", cli.isSet(autoOpt) || cli.isSet(checkOpt) ? "" : KitUpdate::Releases));
+    QObject::connect(&kitUpdate, &KitUpdate::openLink, &util, &Util::openUrl);
     OvcpAutomation automations(&ovcp);
     ovcpGame.setAutomations([&automations](int id) {
         for (const QVariant &v : automations.instances())
@@ -162,8 +169,10 @@ int main(int argc, char **argv) {
     qmlRegisterSingletonInstance("Ovdj.Core", 1, 0, "DeskSound", &deskSound);
     qmlRegisterSingletonInstance("Ovdj.Core", 1, 0, "LocalPlay", &localPlay);
     qmlRegisterSingletonInstance("Ovdj.Core", 1, 0, "GameTypes", &gameTypes);
+    qmlRegisterSingletonInstance("Ovdj.Core", 1, 0, "ShowCard", &card);
     qmlRegisterSingletonInstance("Ovdj.Core", 1, 0, "Venues", &venues);
     qmlRegisterSingletonInstance("Ovdj.Core", 1, 0, "Admin", &admin);
+    qmlRegisterSingletonInstance("Ovdj.Core", 1, 0, "KitUpdate", &kitUpdate);
     qmlRegisterSingletonInstance("Ovdj.Core", 1, 0, "Automations", &automations);
     qmlRegisterSingletonInstance("Ovdj.Core", 1, 0, "Pulse", &pulse);
     qmlRegisterType<SoundLandscape>("Ovdj.Core", 1, 0, "SoundLandscape");
@@ -180,6 +189,7 @@ int main(int argc, char **argv) {
         language.use(settings.language());
         qml.retranslate();
         ovcpGame.retell(); // and the views and the deck, which follow it
+        emit deskSound.outputsChanged(); // the first of them has a name of ours
         ovcp.askState(); // what the server told, in this language
     });
     int wrong = 0; // what the engine warns of, for --check; it prints it itself

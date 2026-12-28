@@ -1,4 +1,4 @@
-// OV DJ Engine (#429): the containers of the box and the components of `ovdj-engine`, drawn from the code on main at
+// OV DJ Engine (#429): the containers of the Engine computer and the components of `ovdj-engine`, drawn from the code on main at
 // d0df450. Each component names its files under `paths`; the uses between them are those of `use crate::…`, and what the
 // hub is handed and gives back, as main.rs wires it. The desktop and the web screen are in screens.c4, the loops in loops.c4.
 
@@ -167,8 +167,8 @@ model {
         }
       }
 
-      kit = component 'Kit network' {
-        description 'Asks the kit\'s helper to change the Wi-Fi of a portable box'
+      kit = component 'Kit network and updates' {
+        description 'Asks the kit\'s helper to change the Wi-Fi of a portable box, and to take an update'
         metadata {
           paths ['ovcp/src/kit.rs']
         }
@@ -362,7 +362,7 @@ model {
   model_ -> ovdj.engine.mcp 'reads and changes the plan with'
   companion -> ovdj.engine.server 'sends commands to'
   ovdj.engine.notice -> noticeService 'tells'
-  ovdj.engine.kit -> ovdj.kitHelper 'asks for another Wi-Fi'
+  ovdj.engine.kit -> ovdj.kitHelper 'asks for another Wi-Fi, and sends an update to'
   ovdj.service -> ovdj.engine.start 'starts, and starts again when it failed'
   ovdj.tray -> ovdj.engine.start 'starts, and starts again when it failed'
   ovdj.engine.start -> ovdj.service 'stops with a fault, seen by'

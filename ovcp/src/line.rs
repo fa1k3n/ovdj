@@ -88,6 +88,8 @@ pub enum ServiceOp {
     /// `CODE <redirect-url>`: finish it with where the browser ended up.
     Code(String),
     Logout,
+    /// Fetch what the service's player needs and may not be given out with OV DJ.
+    Fetch,
 }
 
 /// `MATCH SET`: what is set by hand; the rest is kept.
@@ -119,6 +121,8 @@ pub struct LaneLook {
     pub hold: Option<bool>,
     /// `SMOOTH|LINEAR|CUT` after `MIX ms`: the shape of its fades (#91).
     pub shape: Option<Shape>,
+    /// `MIX BEAT [n]`: its songs go over into each other on the beat, over so many (#529); `Some(None)`: `MIX ms`, they crossfade.
+    pub beats: Option<Option<u64>>,
     /// `THEN ch-layer MIX ms|BEAT [n]`; `Some(None)`: `THEN OFF`.
     pub then: Option<Option<Then>>,
     /// `WITH ch-layer …`, the lanes a press starts too; none: `WITH OFF`.
@@ -264,7 +268,7 @@ pub enum LaneOp {
     Remove(Addr),
     /// `LANE MOVE ch-layer ch-layer`: the lane with all it holds to another place, on its channel or another (#264).
     Move(Addr, Addr),
-    /// `LANE SET ch-layer [NAME "x"] [RESUME ON|OFF] [AUTO ON|OFF] [MIX ms] [LOOP ON|OFF] [SHUFFLE ON|OFF] [HOLD ON|OFF]
+    /// `LANE SET ch-layer [NAME "x"] [RESUME ON|OFF] [AUTO ON|OFF] [MIX ms|BEAT [n] [MIX ms]] [LOOP ON|OFF] [SHUFFLE ON|OFF] [HOLD ON|OFF]
     /// [COLOR c] [ICON i] [THEN ch-layer MIX ms|BEAT [n]|OFF] [WITH ch-layer …|OFF]`,
     /// any of them.
     Set {
@@ -276,6 +280,17 @@ pub enum LaneOp {
         looping: Option<bool>,
         look: LaneLook,
     },
+}
+
+/// `UPDATE …`: a portable kit's own update (#490).
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub enum UpdateOp {
+    /// `UPDATE`: what it is doing.
+    Info,
+    /// `UPDATE INSTALL`: the one that is ready, once nothing plays.
+    Install,
+    /// `UPDATE LATER`: not the one that waits; it stays, ready.
+    Later,
 }
 
 /// `NETWORK …`: the network of a portable kit (#147).
@@ -721,8 +736,10 @@ pub enum Command {
     Venue(VenueOp),
     /// `NETWORK …` (#147): a portable kit's Wi-Fi.
     Network(NetworkOp),
-    /// `UPDATE`: a kit's own update (#490); true is `UPDATE INSTALL`.
-    Update(bool),
+    /// `UPDATE`: a kit's own update (#490).
+    Update(UpdateOp),
+    /// `STATUS` (#532): what a panel on the computer itself shows.
+    Status,
     Cinf(String),
     /// `WAVEFORM clip [SEEK ms LENGTH ms]` (#94, #98): how loud the file is along its length, or along that part (from, to).
     Waveform(String, Option<(u64, u64)>),
@@ -860,7 +877,8 @@ impl Command {
                 | Command::Waveform(..)
                 | Command::Thumbnail(_)
                 | Command::Transition(None)
-                | Command::Update(false) => true,
+                | Command::Status
+                | Command::Update(UpdateOp::Info) => true,
                 Command::Mixer { level, .. } | Command::Master { level, .. } => level.is_none(),
                 Command::MuteChannel { on, .. } => on.is_none(),
                 Command::Pfl { on, .. } => on.is_none(),
@@ -1612,10 +1630,13 @@ fn command(name: &str, p: &[String]) -> Result<Command, Refusal> {
             _ => return Err(Refusal::Bad),
         }),
         "UPDATE" => Command::Update(match (p.first().map(|w| w.to_ascii_uppercase()).as_deref(), p.len()) {
-            (None, _) => false,
-            (Some("INSTALL"), 1) => true,
+            (None, _) => UpdateOp::Info,
+            (Some("INSTALL"), 1) => UpdateOp::Install,
+            (Some("LATER"), 1) => UpdateOp::Later,
             _ => return Err(Refusal::Bad),
         }),
+        "STATUS" if !p.is_empty() => return Err(Refusal::Bad),
+        "STATUS" => Command::Status,
         "LOCK" | "BEGIN" | "COMMIT" | "DISCARD" | "KILL" => Command::NotBuilt,
         _ => return Err(Refusal::Unknown),
     })
@@ -1629,8 +1650,8 @@ fn on_off(s: &str) -> Result<bool, Refusal> {
     }
 }
 
-/// A lane's settings as keyword and value: `NAME "x"`, `RESUME ON|OFF`, `AUTO ON|OFF`, `MIX ms`, `LOOP ON|OFF`,
-/// `COLOR #rrggbb|NONE`, `ICON name|"path data"|NONE`, `THEN ch-layer MIX ms|BEAT [n]|OFF`, `WITH ch-layer …|OFF`.
+/// A lane's settings as keyword and value: `NAME "x"`, `RESUME ON|OFF`, `AUTO ON|OFF`, `MIX ms|BEAT [n] [MIX ms]`,
+/// `LOOP ON|OFF`, `COLOR #rrggbb|NONE`, `ICON name|"path data"|NONE`, `THEN ch-layer MIX ms|BEAT [n]|OFF`, `WITH ch-layer …|OFF`.
 #[derive(Default)]
 struct LaneSettings {
     name: Option<String>,
@@ -1644,6 +1665,13 @@ struct LaneSettings {
 fn lane_settings(p: &[String]) -> Result<LaneSettings, Refusal> {
     let mut s = LaneSettings::default();
     let mut i = 0;
+    // After a crossfade's length.
+    let shape = |s: &mut LaneSettings, i: &mut usize| {
+        if let Some(shape) = p.get(*i).and_then(|w| Shape::parse(w)) {
+            s.look.shape = Some(shape);
+            *i += 1;
+        }
+    };
     while let Some(k) = p.get(i) {
         let pair = &p[i..];
         let k = k.to_ascii_uppercase();
@@ -1699,12 +1727,25 @@ fn lane_settings(p: &[String]) -> Result<LaneSettings, Refusal> {
             "ICON" if none => s.look.icon = Some(None),
             // Untrusted: a built-in name or path data only, never markup.
             "ICON" => s.look.icon = Some(Some(words::icon(v).ok_or(Refusal::Bad)?)),
+            // With a length after it, that is the crossfade where two songs do not fit.
+            _ if v.eq_ignore_ascii_case("BEAT") => {
+                let number = pair.get(2).and_then(|n| n.parse().ok());
+                let n = number.unwrap_or(BEATS);
+                if !(1..=MAX_BEATS).contains(&n) {
+                    return Err(Refusal::Bad);
+                }
+                s.look.beats = Some(Some(n));
+                i += usize::from(number.is_some());
+                if p.get(i).is_some_and(|w| w.eq_ignore_ascii_case("MIX")) {
+                    s.mix = Some(mix(p.get(i + 1).ok_or(Refusal::Missing)?)?);
+                    i += 2;
+                    shape(&mut s, &mut i);
+                }
+            }
             _ => {
                 s.mix = Some(mix(v)?);
-                if let Some(shape) = p.get(i).and_then(|w| Shape::parse(w)) {
-                    s.look.shape = Some(shape);
-                    i += 1;
-                }
+                s.look.beats = Some(None);
+                shape(&mut s, &mut i);
             }
         }
     }
@@ -1799,9 +1840,10 @@ fn streaming_op(p: &[String]) -> Result<StreamingOp, Refusal> {
     let rest = &p[1..];
     let op = match rest.first().map(|w| w.to_ascii_uppercase()).as_deref() {
         None => ServiceOp::Status,
-        Some("LOGIN" | "LOGOUT") if rest.len() > 1 => return Err(Refusal::Bad),
+        Some("LOGIN" | "LOGOUT" | "FETCH") if rest.len() > 1 => return Err(Refusal::Bad),
         Some("LOGIN") => ServiceOp::Login,
         Some("LOGOUT") => ServiceOp::Logout,
+        Some("FETCH") => ServiceOp::Fetch,
         Some("CODE") => match rest {
             [_] => return Err(Refusal::Missing),
             [_, url] => ServiceOp::Code(url.clone()),
@@ -2260,6 +2302,25 @@ mod tests {
         }
     }
 
+    /// Requirements: RP-206 (#529): a lane's own songs on the beat, with the crossfade that stands in for it.
+    #[test]
+    fn a_lane_mixes_on_the_beat() {
+        let of = |t: &str| match parse(&format!("LANE SET 1-20 {t}")).cmd {
+            Ok(Command::Lane(LaneOp::Set { auto, mix, look, .. })) => Ok((auto, mix, look.beats, look.shape)),
+            Ok(_) => panic!("{t}"),
+            Err(e) => Err(e),
+        };
+        assert_eq!(of("AUTO ON MIX BEAT"), Ok((Some(true), None, Some(Some(8)), None)));
+        assert_eq!(of("mix beat 16 auto on"), Ok((Some(true), None, Some(Some(16)), None)));
+        assert_eq!(of("MIX BEAT MIX 4000 LINEAR AUTO ON"), Ok((Some(true), Some(4_000), Some(Some(8)), Some(Shape::Linear))));
+        assert_eq!(of("MIX 3000"), Ok((None, Some(3_000), Some(None), None)));
+        assert_eq!(of("AUTO ON"), Ok((Some(true), None, None, None)), "what is not said stays");
+        for t in ["MIX BEAT 0", "MIX BEAT 65", "MIX BEAT -1", "MIX BEAT x", "MIX BEAT 8 MIX 60001"] {
+            assert_eq!(of(t), Err(Refusal::Bad), "{t}");
+        }
+        assert_eq!(of("MIX BEAT 8 MIX"), Err(Refusal::Missing));
+    }
+
     /// Requirements: RP-12.
     #[test]
     fn lane_session_and_start_commands() {
@@ -2300,7 +2361,7 @@ mod tests {
                 auto: true,
                 mix: Some(0),
                 looping: false,
-                look: LaneLook::default()
+                look: LaneLook { beats: Some(None), ..LaneLook::default() }
             }))
         );
         assert_eq!(parse("LANE ADD 1 X").cmd, Err(Refusal::NoLane));
@@ -2332,7 +2393,7 @@ mod tests {
                 auto: Some(true),
                 mix: Some(1500),
                 looping: None,
-                look: LaneLook::default()
+                look: LaneLook { beats: Some(None), ..LaneLook::default() }
             }))
         );
         assert_eq!(parse("LANE SET 1-35 AUTO MAYBE").cmd, Err(Refusal::Bad));
@@ -2486,6 +2547,7 @@ mod tests {
         assert_eq!(parse("STREAMING SPOTIFY").cmd, sp(ServiceOp::Status));
         assert_eq!(parse("streaming spotify login").cmd, sp(ServiceOp::Login));
         assert_eq!(parse("STREAMING SPOTIFY LOGOUT").cmd, sp(ServiceOp::Logout));
+        assert_eq!(parse("STREAMING SPOTIFY fetch").cmd, sp(ServiceOp::Fetch));
         let url = "http://127.0.0.1:8898/login?code=c&state=s";
         assert_eq!(parse(&format!("STREAMING SPOTIFY CODE {url}")).cmd, sp(ServiceOp::Code(url.into())));
         assert_eq!(parse("STREAMING SPOTIFY CODE").cmd, Err(Refusal::Missing));

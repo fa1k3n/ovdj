@@ -12,7 +12,7 @@ import argparse, concurrent.futures, json, os, random, re, socket, subprocess, t
 from collections import Counter
 
 import fuzz
-from engine import ROOT, RUNS, Broken, Client, Engine, free_port
+from engine import ROOT, RUNS, Broken, Client, Engine, KitSays, free_port
 from fuzz import START, TEXTS, at_once, changes, evening, played_until, plays, shrink, wait_for_builds
 from screen import lanes
 
@@ -132,7 +132,8 @@ def agree(desk, other):
         elif "ovcp-ingame" in names:
             pads = {n[9:] for n in names if re.fullmatch(r"ovcp-pad-\d+-\d+", n)}
             # a lane may be left out of In-game on purpose (Game type)
-            if not pads <= set(ls) or pads != set(ls) and not desk.hides:
+            over = not pads and "ovcp-sheet" in names and desk.prop("ovcp-sheet", "mode") == "max"  # the Game sheet, made as large as it goes
+            if not over and (not pads <= set(ls) or pads != set(ls) and not desk.hides):
                 wrong = ("pads", f"In-game has {sorted(pads)}, the engine {sorted(ls)}")
             for a, l in ls.items():
                 if wrong is None and (shown := desk.text(f"ovcp-pad-name-{a}")) is not None and shown.strip().lower() not in desk.named | {l["name"].lower()}:
@@ -143,6 +144,9 @@ def agree(desk, other):
                     wrong = ("transition", f"{kind} is lit, the engine has {armed}")
             if wrong is None and armed == {"kind": "cut"} and "ovcp-cut" in names and not desk.prop("ovcp-cut", "lit"):
                 wrong = ("transition", "cut is armed and not lit")
+            said = re.search(r"(\d+) of (\d+)", desk.text("ovcp-match-now") or "")  # the card is the desk's own: the engine knows nothing of it (#453)
+            if wrong is None and said and not 1 <= int(said[1]) <= int(said[2]):
+                wrong = ("card", f"In-game says {said[0]}")
             for side in ("home", "away"):
                 if wrong is None and (shown := desk.text(f"ovcp-score-{side}")) not in (None, "", str(s["match"]["score"][side])):
                     wrong = ("score", f"{side} is {shown}, the engine has {s['match']['score'][side]}")
@@ -155,6 +159,12 @@ def agree(desk, other):
                 shown = desk.text(f"mixer-{c}-name")
                 if wrong is None and shown is not None and shown != ch["name"]:
                     wrong = ("mixer name", f"bus {c} is {shown!r}, the engine has {ch['name']!r}")
+        if KIT and wrong is None and (title := desk.text("engine-update-title")) is not None:
+            u = other.ask("UPDATE").json()
+            want = {"checking": "OV DJ Engine is getting an update", "installing": "OV DJ Engine is being updated", "restarting": "OV DJ Engine is being updated",
+                    "waiting": f"The USB stick has OV DJ {u.get('version')}" if u.get("by") == "stick" else f"{u.get('version')} is on OV DJ Engine, and waits"}.get(u["state"], title)
+            if title != want:
+                wrong = ("kit", f"the panel says {title!r}, the engine {u}")
         if wrong is None and (bar := desk.prop("now-bar", "shown")) is not None:  # on every page, only while something is heard: a fade too (#419)
             heard = [a for a, l in ls.items() if l.get("foreground")]
             if bar != bool(heard) and not (bar and (desk.text("now-bar-state") or "FADES OUT") == "FADES OUT"):
@@ -172,8 +182,11 @@ def steps_for(d, desk):
         return [{"op": "wait", "ms": 300}]
     if r < .10:
         return [{"op": "click", "name": f"ovcp-nav-{p}"} for p in d.sample(PAGES, d.choice([1, 1, 1, 6]))]
+    if KIT and d.random() < .12:
+        return [{"op": "kit", "state": KitSays.next(d)}] + d.choice([[], [{"op": "click", "name": "ovcp-nav-settings"}, {"op": "click", "name": "setup-tab-server"}]])
     inside = [n for n in names if not n.startswith(("ovcp-nav", "footer", "status"))] or names
-    some = lambda: d.choice(inside)
+    of_card = [n for n in inside if re.match(r"card-|person|someone|ovcp-(some|next)|match-|plan-view-card|ovcp-pad-entrance", n)] if SHOW else []
+    some = lambda: d.choice(of_card if of_card and d.random() < .4 else inside)
     if r < .50:
         op = {"op": "click", "name": some()}
         if d.random() < .2:
@@ -221,11 +234,33 @@ def steps_for(d, desk):
 
 
 PREFIX = "desk"
+KIT = False  # the engine is on a portable kit, which says that it is being updated (#490)
+SHOW = False  # the games are a wrestling show with its card (#453)
+
+
+def begin_show(desk, other):
+    """The game type Professional wrestling, as a click on it loads it, with songs for its wrestlers."""
+    desk.do(op="click", name="ovcp-nav-sessions")
+    for n in ("gt-file-3-start", "gametype-confirm", "gametype-cancel"):
+        end = time.time() + 5
+        while not desk.do(op="find", name=n).get("visible"):
+            if time.time() > end:
+                raise Broken("harness: show", f"there is no {n}")
+            time.sleep(.1)
+        time.sleep(.3)
+        desk.do(op="click", name=n)
+        time.sleep(.5)
+    for l in ("LOADBG 1-20 sfx/horn", "LOADBG 1-20 goals/a AUTO", "LOADBG 1-30 break/a", "LOADBG 1-40 break/b", "LOADBG 1-70 goals/b"):
+        if not (r := other.ask(l)).ok:
+            raise Broken("harness: show", f"{l}: {r.head}")
+    desk.do(op="click", name="ovcp-nav-in-game")
+    desk.hides = True
 
 
 class Run:
     def __init__(self, name):
         self.e, self.done = Engine(name), []
+        self.kit = KitSays(self.e) if KIT else None
 
     def connect(self):
         self.other = Client(self.e, "other desk")
@@ -236,6 +271,8 @@ class Run:
         kind = op["op"]
         if kind == "wait":
             time.sleep(op["ms"] / 1000)
+        elif kind == "kit":
+            self.kit.say(op["state"])
         elif kind == "engine":
             self.other.ask(at_once(op["line"]))
         elif kind == "restart":
@@ -259,6 +296,8 @@ class Run:
             self.desk = Desk(self.e)
             try:
                 self.desk.start()
+                if SHOW:
+                    begin_show(self.desk, self.other)
                 first = self.desk.rss()
                 if steps is not None:
                     for i, op in enumerate(steps):
@@ -282,6 +321,8 @@ class Run:
                     raise Broken("desk memory", f"from {first:.0f} MB to {self.desk.rss():.0f} MB")
             finally:
                 self.desk.stop()
+                if self.kit:
+                    self.kit.stop()
 
 
 def again(steps, name):
@@ -321,7 +362,11 @@ def record(seed, steps, fault, known):
 def main():
     p = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     p.add_argument("--seed", type=int), p.add_argument("--minutes", type=float, default=0), p.add_argument("--jobs", type=int, default=1), p.add_argument("--replay")
+    p.add_argument("--show", action="store_true", help="each is a wrestling show with its card (#453); also with --replay")
+    p.add_argument("--kit", action="store_true", help="the engine is on a portable kit, and its update does this and that (#490); also with --replay")
     a = p.parse_args()
+    global SHOW, KIT
+    SHOW, KIT = a.show, a.kit
     if a.replay:
         print(again(json.loads(open(a.replay).read())["steps"], f"desk-replay-{os.getpid()}") or "nothing broke")
         return

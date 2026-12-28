@@ -40,7 +40,7 @@ static QString hhmm(qint64 ms) { return QDateTime::fromMSecsSinceEpoch(ms).toStr
 
 OvcpGame::OvcpGame(OvcpClient *client, QObject *parent)
     : QObject(parent), m_client(client), m_store(QSettings::IniFormat, QSettings::UserScope, "ovdj-desktop", "desktop"),
-      m_pads("key", {"sid", "kind", "arg", "more", "col", "row", "across", "down", "addr", "name", "st", "label", "gone", "song", "title", "played", "icon", "color", "then", "thenIcon", "thenColor", "beat", "next", "how"}),
+      m_pads("key", {"sid", "kind", "arg", "more", "col", "row", "across", "down", "addr", "name", "st", "label", "gone", "song", "title", "played", "icon", "color", "then", "thenIcon", "thenColor", "beat", "next", "how", "been", "person"}),
       m_buttons("key", {"sid", "kind", "arg", "more", "col", "row", "across", "down", "name", "icon", "color", "small", "below", "lit"}),
       m_events("key", {"eid", "clock", "type", "team", "who", "more", "tag", "change", "read", "next"}),
       m_lineup("key", {"kind", "label", "number", "name", "pos", "read", "next", "col"}) {
@@ -52,6 +52,7 @@ OvcpGame::OvcpGame(OvcpClient *client, QObject *parent)
         m_mode = "open";
     m_sheetH = m_store.value("ingame/sheeth", 0).toInt();
     m_tab = m_store.value("ingame/tab", "events").toString();
+    m_card = cardOf(QJsonDocument::fromJson(m_store.value("ingame/card").toString().toUtf8()).object());
     m_matchAt = nowMs();
     connect(client, &OvcpClient::connectedChanged, this, [this] {
         if (!m_client->connected() && m_up) {
@@ -172,7 +173,7 @@ void OvcpGame::tapPad(const QString &addr) {
     if (lane(addr).isEmpty())
         return;
     // the shortcut of this lane, with all it does
-    for (const Shortcuts::Shortcut &s : shortcutList())
+    for (const Shortcuts::Shortcut &s : shownList())
         if (s.lane() == addr)
             return press(s.id);
     tapLane(addr, "pad:" + addr);
@@ -193,7 +194,7 @@ static const Shortcuts::Shortcut *shortcut(const Shortcuts::List &l, const QStri
 }
 
 void OvcpGame::press(const QString &id) {
-    const Shortcuts::List all = shortcutList();
+    const Shortcuts::List all = shownList();
     const Shortcuts::Shortcut *s = shortcut(all, id);
     if (!s)
         return;
@@ -217,6 +218,11 @@ void OvcpGame::press(const QString &id) {
         } else if (a.kind == "announce") {
             if (m_held != id && !talkReady() && a.arg != "hold")
                 announcePress();
+        } else if (a.kind == "nextmatch") {
+            if (const int n = m_cardView.value("next").toMap().value("n").toInt())
+                goMatch(n);
+        } else if (a.kind == "someone") {
+            emit someoneAsked();
         } else if (a.kind == "arm") {
             arm(a.arg, key);
         } else if (a.kind == "stop") {
@@ -237,7 +243,7 @@ bool OvcpGame::hold(const QString &id, bool down) {
             duckHeld(false);
         return true;
     }
-    const Shortcuts::List all = shortcutList();
+    const Shortcuts::List all = shownList();
     const Shortcuts::Shortcut *s = shortcut(all, id);
     if (!s)
         return false;
@@ -262,12 +268,14 @@ void OvcpGame::setShortcuts(const Shortcuts::List &list) {
 QStringList OvcpGame::shownLanes() const {
     QStringList out;
     for (const LaneAt &l : shortcuts())
-        if (!m_hiddenPads.contains(l.addr))
+        if (!m_hiddenPads.contains(l.addr) && !onCard(l.addr))
             out << l.addr;
     return out;
 }
 
 bool OvcpGame::hasShortcut(const QString &addr) const {
+    if (onCard(addr))
+        return true; // in its match, and always under Someone else
     for (const Shortcuts::Shortcut &s : shortcutList())
         for (const Shortcuts::Action &a : s.actions)
             if (a.kind == "play" && a.arg == addr)
@@ -275,13 +283,211 @@ bool OvcpGame::hasShortcut(const QString &addr) const {
     return false;
 }
 
-Shortcuts::List OvcpGame::shortcutList() const { return m_shortcuts.isEmpty() ? Shortcuts::standard(shownLanes()) : m_shortcuts; }
+Shortcuts::List OvcpGame::shortcutList() const { return m_shortcuts.isEmpty() ? standardList(shownLanes()) : m_shortcuts; }
+
+Shortcuts::List OvcpGame::standardList(const QStringList &lanes) const {
+    if (!isShow())
+        return Shortcuts::standard(lanes);
+    QStringList others = lanes;
+    others.removeIf([this](const QString &l) { return onCard(l); });
+    return Shortcuts::standardShow(others);
+}
+
+Shortcuts::List OvcpGame::shownList() const { return Shortcuts::seated(shortcutList(), m_seats); }
+
+Shortcuts::List OvcpGame::keyShortcuts() const {
+    Shortcuts::List out;
+    for (const Shortcuts::Shortcut &s : Shortcuts::seated(shortcutList(), m_seats, isShow())) {
+        const bool plays = s.does("play") ? !lane(s.lane()).isEmpty() : s.does("run") && s.size != 'X';
+        if (plays || s.actions.isEmpty() || (isShow() && (s.does("nextmatch") || s.does("someone"))))
+            out << s;
+    }
+    return out;
+}
+
+// ---------- the card of a show (#453) ----------
+
+static QStringList strings(const QJsonValue &v) {
+    QStringList out;
+    for (const QJsonValue &x : v.toArray())
+        out << x.toString();
+    return out;
+}
+
+// The engine knows nothing of the card, which is this app's as In-game's shortcuts are: which lanes are on it comes with the game
+// type, how far the show is stays in this app, and who came in is what the lanes tell while it listens.
+
+bool OvcpGame::isShow() const { return !m_card.isEmpty() && m_sport == "wrestling"; }
+
+bool OvcpGame::onCard(const QString &addr) const { return isShow() && m_card.value("people").toArray().contains(addr); }
+
+QJsonObject OvcpGame::cardOf(const QJsonObject &from) {
+    if (from.isEmpty())
+        return {};
+    const auto of = [](const QJsonValue &v, const QJsonArray *among) {
+        QJsonArray out;
+        for (const QJsonValue &a : v.toArray())
+            if (a.isString() && !out.contains(a) && (!among || among->contains(a)))
+                out << a;
+        return out;
+    };
+    const QJsonArray people = of(from.value("people"), nullptr);
+    QJsonArray matches;
+    for (const QJsonValue &m : from.value("matches").toArray())
+        matches << QJsonObject{{"name", m.toObject().value("name").toString()}, {"people", of(m.toObject().value("people"), &people)}};
+    const int now = matches.isEmpty() ? 0 : std::clamp(from.value("now").toInt(1), 1, int(matches.size()));
+    const QJsonArray here = matches.at(now - 1).toObject().value("people").toArray();
+    return {{"people", people}, {"matches", matches}, {"now", now}, {"came", of(from.value("came"), &here)}};
+}
+
+QJsonObject OvcpGame::cardPlan() const {
+    return m_card.isEmpty() ? QJsonObject() : QJsonObject{{"people", m_card.value("people")}, {"matches", m_card.value("matches")}};
+}
+
+void OvcpGame::setCard(const QJsonObject &card) {
+    const QJsonObject is = cardOf(card);
+    if (is == m_card)
+        return;
+    m_card = is;
+    m_store.setValue("ingame/card", QString::fromUtf8(QJsonDocument(m_card).toJson(QJsonDocument::Compact)));
+    rebuild();
+}
+
+void OvcpGame::goMatch(int n) {
+    if (n < 1 || n > m_card.value("matches").toArray().size() || n == m_card.value("now").toInt())
+        return;
+    QJsonObject card = m_card;
+    card["now"] = n;
+    card["came"] = QJsonArray();
+    setCard(card);
+}
+
+void OvcpGame::cardAgain() { setCard(cardPlan()); }
+
+void OvcpGame::cardMoved(const QString &from, const QString &to) {
+    if (!m_card.value("people").toArray().contains(from))
+        return;
+    const auto moved = [&](const QJsonValue &v) {
+        QJsonArray out;
+        for (const QJsonValue &a : v.toArray())
+            if (a != from)
+                out << a;
+            else if (!to.isEmpty())
+                out << to;
+        return out;
+    };
+    QJsonObject card = m_card;
+    QJsonArray matches;
+    for (const QJsonValue &v : m_card.value("matches").toArray()) {
+        QJsonObject m = v.toObject();
+        m["people"] = moved(m.value("people"));
+        matches << m;
+    }
+    card["people"] = moved(m_card.value("people"));
+    card["matches"] = matches;
+    card["came"] = moved(m_card.value("came"));
+    setCard(card);
+}
+
+/// Somebody of the match that is now comes in. A lane that goes on to its next song by itself is no entrance.
+void OvcpGame::heard(const QString &addr) {
+    const QJsonObject l = lane(addr);
+    const bool goesOn = l.value("foreground").isObject() && !l.value("foreground").toObject().value("preview").toBool() && !l.value("halted").toBool();
+    QJsonArray came = m_card.value("came").toArray();
+    if (!onCard(addr) || goesOn || came.contains(addr))
+        return;
+    QJsonObject card = m_card;
+    came << addr;
+    card["came"] = came;
+    m_seatsWait = true; // they play, which the lanes do not say yet
+    setCard(card); // nothing for one who is not in this match
+}
+
+/// Who is in the entrances. In a match with more than there is room for, the next ones take the places of those who have come in;
+/// one who is heard keeps the place, and nobody else moves, so that nothing changes under a finger.
+void OvcpGame::seat() {
+    const int now = m_card.value("now").toInt(), room = Shortcuts::seats(shortcutList());
+    QStringList people = strings(m_card.value("matches").toArray().at(now - 1).toObject().value("people"));
+    people.removeIf([this](const QString &a) { return !isShow() || lane(a).isEmpty(); });
+    const QStringList came = strings(m_card.value("came"));
+    const bool stays = now == m_seatsFor && m_seats.size() == room && people.size() > room &&
+                       std::all_of(m_seats.begin(), m_seats.end(), [&](const QString &a) { return people.contains(a); });
+    if (!stays)
+        m_seats = people.first(std::min<qsizetype>(room, people.size()));
+    m_seatsFor = now;
+    if (m_seatsWait)
+        return;
+    for (const QString &next : std::as_const(people)) {
+        if (m_seats.contains(next) || came.contains(next))
+            continue;
+        const auto done = std::find_if(m_seats.begin(), m_seats.end(), [&](const QString &a) {
+            const QString st = laneView(lane(a)).st;
+            return came.contains(a) && (st == "cued" || st == "empty") && leaving(a).isEmpty();
+        });
+        if (done == m_seats.end())
+            break;
+        *done = next;
+    }
+}
+
+/// The theme of an entrance: the song that the ones before it lead to by themselves.
+static QStringList entranceOf(const QJsonObject &lane) {
+    QStringList out;
+    QJsonArray next = lane.value("waiting").toArray();
+    if (const QJsonValue bg = lane.value("background"); bg.isObject())
+        next.prepend(bg);
+    for (const QJsonValue &v : std::as_const(next)) {
+        if (!out.isEmpty() && !v.toObject().value("auto").toBool())
+            break;
+        if (const QString clip = v.toObject().value("clip").toString(); !clip.isEmpty())
+            out << clip;
+    }
+    return out;
+}
+
+void OvcpGame::buildCard() {
+    m_cardView.clear();
+    if (!isShow())
+        return;
+    const QJsonArray matches = m_card.value("matches").toArray();
+    const int now = m_card.value("now").toInt();
+    const QStringList came = strings(m_card.value("came"));
+    QMap<QString, QVariantList> in; // the matches of each, by number
+    for (int i = 0; i < matches.size(); ++i)
+        for (const QString &a : strings(matches[i].toObject().value("people")))
+            in[a] << i + 1;
+    const auto person = [&](const QString &addr) {
+        const QJsonObject l = lane(addr);
+        const QStringList songs = entranceOf(l);
+        const QString out = leaving(addr);
+        LaneView v = laneView(l);
+        if (!out.isEmpty())
+            v = {"playing", out, tr("Playing")};
+        const QString clip = v.st == "cued" && !songs.isEmpty() ? songs.last() : v.clip;
+        return QVariantMap{{"addr", addr}, {"name", l.value("name").toString()}, {"color", lookOf(l).second}, {"icon", lookOf(l).first}, {"clip", clip}, {"title", clip.isEmpty() ? tr("No song yet") : titleOf(clip)},
+                           {"sting", songs.size() > 1 ? songs.first() : QString()}, {"st", v.st}, {"gone", v.gone}, {"label", v.st == "cued" && !v.gone ? QString() : v.label.toUpper()}, {"came", came.contains(addr)},
+                           {"match", in[addr].isEmpty() ? QString() : tr("Match %1").arg(in[addr].contains(now) ? now : in[addr].first().toInt())}, {"matches", in[addr]}};
+    };
+    QVariantList all, list;
+    for (const QString &a : strings(m_card.value("people")))
+        if (!lane(a).isEmpty())
+            all << person(a);
+    for (int i = 0; i < matches.size(); ++i) {
+        const QString own = matches[i].toObject().value("name").toString();
+        QVariantList of;
+        for (const QString &a : strings(matches[i].toObject().value("people")))
+            if (!lane(a).isEmpty())
+                of << person(a);
+        list << QVariantMap{{"n", i + 1}, {"own", own}, {"name", own.isEmpty() ? tr("Match %1").arg(i + 1) : own}, {"now", i + 1 == now}, {"done", i + 1 < now}, {"people", of}};
+    }
+    m_cardView = {{"now", now}, {"count", matches.size()}, {"has", !m_seats.isEmpty()}, {"next", list.value(now).toMap()}, {"matches", list}, {"people", all}};
+}
 
 Shortcuts::List OvcpGame::padShortcuts() const {
     Shortcuts::List out;
     for (int i = 0; i < m_pads.count(); ++i) {
         const QString id = m_pads.get(i).value("sid").toString();
-        for (const Shortcuts::Shortcut &s : shortcutList())
+        for (const Shortcuts::Shortcut &s : shownList())
             if (s.id == id)
                 out << s;
     }
@@ -289,7 +495,7 @@ Shortcuts::List OvcpGame::padShortcuts() const {
 }
 
 bool OvcpGame::announces(const QString &id) const {
-    const Shortcuts::List all = shortcutList();
+    const Shortcuts::List all = shownList();
     return std::any_of(all.begin(), all.end(), [&](const auto &s) { return s.id == id && s.does("announce"); });
 }
 
@@ -380,8 +586,10 @@ QString OvcpGame::playerName(const QString &side, int number) const {
 }
 
 void OvcpGame::tapSlot(int n) {
-    if (n >= 0 && n < m_pads.count())
-        press(m_pads.get(n).value("sid").toString());
+    Shortcuts::List keys = keyShortcuts();
+    keys.removeIf([](const Shortcuts::Shortcut &s) { return s.does("nextmatch") || s.does("someone"); });
+    if (n >= 0 && n < keys.size())
+        press(keys[n].id);
 }
 
 /// The marks of a button that acts on every channel or lane: one per command.
@@ -978,6 +1186,7 @@ void OvcpGame::applyState(const QJsonObject &st) {
     if (st.contains("levels"))
         m_levels = st.value("levels").toObject();
     if (st.contains("channels")) {
+        m_seatsWait = false;
         m_channels = st.value("channels").toObject();
         m_headphones = st.value("pfl").toObject();
         m_master = st.value("master").toObject().value("volume").toDouble(-1);
@@ -1137,8 +1346,29 @@ void OvcpGame::onEvent(const QString &name, const QJsonObject &b) {
         p.running = true;
         return; // the tick draws it
     }
+    if (name == "PLAY" && !b.value("preview").toBool())
+        heard(b.value("layer").toString());
+    if (name == "LANE" && b.value("removed").toBool() && onCard(b.value("layer").toString()))
+        cardMoved(b.value("layer").toString(), {});
     if (name == "PLAY" || name == "RESUME") // the lanes are read again below
         m_from[b.value("layer").toString()] = nowMs() + b.value("in").toInteger();
+    if (name == "PLAY" || name == "RESUME" || name == "END") {
+        // what stops it has to know of it now, and not when the lanes have been read (`stoppableLanes`); that reading takes this away
+        const QString at = b.value("layer").toString(), c = at.section('-', 0, 0), l = at.section('-', 1, 1);
+        QJsonObject ch = m_channels.value(c).toObject(), layers = ch.value("layers").toObject();
+        if (layers.contains(l)) {
+            QJsonObject lane = layers.value(l).toObject();
+            if (name == "END") {
+                lane.remove("started");
+                lane["halted"] = b.value("reason") != "FINISHED"; // what comes then is a press, and not the lane going on
+            } else {
+                lane["started"] = true;
+            }
+            layers[l] = lane;
+            ch["layers"] = layers;
+            m_channels[c] = ch;
+        }
+    }
     if (name == "END") {
         const QString addr = b.value("layer").toString();
         if (const int fade = b.value("fade").toInt(); fade > 0) {
@@ -1150,7 +1380,7 @@ void OvcpGame::onEvent(const QString &name, const QJsonObject &b) {
     }
     if (name == "GAMETYPE") { // the sport was chosen (#441)
         m_sport = b.value("sport").toString();
-        emit changed();
+        rebuild(); // a card is shown in a show only
         return;
     }
     if (name == "TRANSITION") { // another is armed, or other shortcuts would meet the beat (#419)
@@ -1531,8 +1761,11 @@ void OvcpGame::buildPads() {
         row.insert({{"sid", is.id}, {"col", at.x() / 2.}, {"row", at.y() / 2.}, {"across", at.width() / 2.}, {"down", at.height() / 2.}});
         return row;
     };
-    const Shortcuts::List list = shortcutList();
+    const Shortcuts::List list = shownList();
+    const QStringList came = strings(m_card.value("came"));
     for (const Shortcuts::Shortcut &is : list) {
+        if (!isShow() && (is.does("nextmatch") || is.does("someone")))
+            continue; // this is no show
         // what else it does than what it shows, as small signs
         QVariantList more;
         bool shows = false;
@@ -1554,7 +1787,7 @@ void OvcpGame::buildPads() {
                     row["lit"] = a.arg == "next" || armed(a.arg);
                     if (is.icon.isEmpty())
                         row["icon"] = Shortcuts::iconOf({"arm", a.arg == "next" ? m_transition.value("kind").toString("cut") : a.arg});
-                } else if (is.icon.isEmpty() && a.kind == "run") {
+                } else if (is.icon.isEmpty() && (a.kind == "run" || a.kind == "nextmatch" || a.kind == "someone")) {
                     row["icon"] = Shortcuts::iconOf(a);
                 }
                 if (is.name.isEmpty() && a.kind == "run")
@@ -1563,7 +1796,7 @@ void OvcpGame::buildPads() {
                 continue;
             }
             QVariantMap run = row;
-            const QVariantMap none{{"addr", ""}, {"st", "run"}, {"then", ""}, {"thenIcon", ""}, {"thenColor", ""}, {"beat", false}, {"next", false}, {"label", tr("Automation").toUpper()}, {"gone", false}, {"song", ""}, {"title", automationName(a.arg)}, {"played", false}, {"how", ""}};
+            const QVariantMap none{{"addr", ""}, {"st", "run"}, {"then", ""}, {"thenIcon", ""}, {"thenColor", ""}, {"beat", false}, {"next", false}, {"label", tr("Automation").toUpper()}, {"gone", false}, {"song", ""}, {"title", automationName(a.arg)}, {"played", false}, {"how", ""}, {"been", false}, {"person", false}};
             run.insert(none);
             if (is.name.isEmpty())
                 run["name"] = automationName(a.arg);
@@ -1580,6 +1813,12 @@ void OvcpGame::buildPads() {
         LaneView v = laneView(x.lane);
         if (v.st == "cued" && !v.gone && !(free && x.addr == m_spaceLane))
             v.label.clear(); // on every shortcut the word tells nothing (#238)
+        // an entrance says whether it has been; and shows the theme, not the sting before it
+        const bool person = onCard(x.addr);
+        if (person && v.st == "cued" && !v.gone) {
+            v.label = came.contains(x.addr) ? tr("Has come in") : tr("Entrance");
+            v.clip = entranceOf(x.lane).value(entranceOf(x.lane).size() - 1, v.clip);
+        }
         const QString out = leaving(x.addr);
         const LaneView shown = out.isEmpty() ? v : LaneView{"playing", out, tr("Playing")};
         auto [icon, color] = lookOf(x.lane);
@@ -1592,7 +1831,7 @@ void OvcpGame::buildPads() {
         const bool next = now.can && now.to == x.addr && shown.st != "playing";
         pads << placed({{"key", "pad:" + is.id}, {"kind", "play"}, {"arg", first}, {"more", more}, {"how", howOver(x.addr)}, {"addr", x.addr}, {"name", is.name.isEmpty() ? x.lane.value("name").toString(tr("Pad")) : is.name}, {"st", shown.st},
                             {"then", over.name}, {"thenIcon", over.icon}, {"thenColor", over.color}, {"beat", over.onBeat}, {"next", next}, {"label", (next && !shown.gone ? tr("Next") : shown.label).toUpper()}, {"gone", shown.gone}, {"song", shown.clip}, {"title", shown.clip.isEmpty() ? tr("Nothing cued") : titleOf(shown.clip)},
-                            {"played", shown.st == "cued" && played(x.lane, shown.clip)}, {"icon", icon}, {"color", color}}, is);
+                            {"been", person && shown.st == "cued" && came.contains(x.addr)}, {"person", person}, {"played", !person && shown.st == "cued" && played(x.lane, shown.clip)}, {"icon", icon}, {"color", color}}, is);
         // a pad marked "not delivered" whose tap would now send something else: its state changed, the mark goes
         if (m_nd.contains("pad:" + is.id) && m_nd["pad:" + is.id].cmd != padCommand(v.st, x.addr)) {
             m_nd.remove("pad:" + is.id);
@@ -1931,6 +2170,8 @@ QString OvcpGame::titleOf(const QString &clip) const {
 void OvcpGame::rebuild() {
     m_soon.stop();
     buildMixes();
+    seat();
+    buildCard();
     buildPads();
     buildSheet();
     // Announce and the sound output

@@ -1,0 +1,4 @@
+# The box of the OV DJ kit (#532).
+# OV DJ Engine, an ordinary user's program, reads the scoreboard's input (#533)
+SUBSYSTEM=="gpio", KERNEL=="gpiochip*", GROUP="gpio", MODE="0660"
+ACTION=="add", SUBSYSTEM=="net", DRIVERS=="mt76x2u", RUN+="/usr/libexec/ovdj/ovdj-kit-wifi"

@@ -8,7 +8,7 @@
 import argparse, json, os, random, re, select, subprocess, time
 
 import monkey
-from engine import ROOT, Broken, Client, Engine
+from engine import ROOT, Broken, Client, Engine, KitSays
 from fuzz import START, TEXTS, at_once, changes, evening, plays
 from screen import lanes
 
@@ -87,6 +87,8 @@ def agree(web, other):
 
 def next_step(d):
     r, x = d.random(), lambda: round(d.random(), 4)
+    if monkey.KIT and d.random() < .12:
+        return {"op": "kit", "state": KitSays.next(d)}
     if r < .52:
         return {"op": "click", "n": x(), "times": d.choice([1, 1, 1, 1, 2, 5]), "touch": d.random() < .4}
     if r < .60:
@@ -105,6 +107,7 @@ def next_step(d):
 class Run:
     def __init__(self, name):
         self.e, self.done = Engine(name, args=["--web", str(ROOT / "clients/ovcp-web")]), []
+        self.kit = KitSays(self.e) if monkey.KIT else None
 
     def connect(self):
         self.other = Client(self.e, "other desk")
@@ -114,6 +117,8 @@ class Run:
         self.done.append(op)
         if op["op"] == "wait":
             time.sleep(op["ms"] / 1000)
+        elif op["op"] == "kit":
+            self.kit.say(op["state"])
         elif op["op"] == "engine":
             self.other.ask(at_once(op["line"]))
         elif op["op"] == "restart":
@@ -144,13 +149,16 @@ class Run:
                         agree(self.web, self.other)
             finally:
                 self.web.stop()
+                if self.kit:
+                    self.kit.stop()
 
 
 def main():
     p = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     p.add_argument("--seed", type=int), p.add_argument("--minutes", type=float, default=0), p.add_argument("--jobs", type=int, default=1), p.add_argument("--replay")
+    p.add_argument("--kit", action="store_true", help="as with monkey.py")
     a = p.parse_args()
-    monkey.Run, monkey.PREFIX = Run, "web"  # what is found is written down and made small as the desk's is
+    monkey.Run, monkey.PREFIX, monkey.KIT = Run, "web", a.kit  # what is found is written down and made small as the desk's is
     if a.replay:
         print(monkey.again(json.loads(open(a.replay).read())["steps"], f"web-replay-{os.getpid()}") or "nothing broke")
         return

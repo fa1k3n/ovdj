@@ -94,7 +94,9 @@ class Updates(unittest.TestCase):
         r = self.do("take", self.make())
         self.assertEqual((r.returncode, r.stdout), (0, "1.1\n"), r.stderr)
         self.assertEqual((self.state()["state"], self.state()["version"], self.state()["running"]), ("ready", "1.1", "1.0"))
-        self.assertEqual(json.loads((self.t / "told").read_text()), {"state": "ready", "version": "1.1", "from": "1.0", "running": "1.0"})
+        told = json.loads((self.t / "told").read_text())
+        self.assertLess(time.time() - told.pop("at"), 60)
+        self.assertEqual(told, {"state": "ready", "version": "1.1", "from": "1.0", "by": "screen", "running": "1.0", "arch": os.uname().machine})
         self.assertEqual((self.t / "var/image/blobs/sha256/abc").read_bytes(), (self.t / "oci/blobs/sha256/abc").read_bytes())
         with open(self.make("1.2"), "rb") as f:
             self.assertEqual(self.do("take", "-", stdin=f).stdout, "1.2\n")
@@ -112,7 +114,7 @@ class Updates(unittest.TestCase):
             i = tarfile.TarInfo(name)
             i.type, i.linkname = kind, "/etc"
             return lambda fs: [*fs, (i, b"" if kind != tarfile.REGTYPE else b"x")]
-        self.refused("damaged", self.changed(lambda fs: [(i, b"y" + d[1:] if i.name.endswith("abc") else d) for i, d in fs]))
+        self.refused("damaged", self.changed(lambda fs: [(i, bytes([d[0] ^ 1]) + d[1:] if i.name.endswith("abc") else d) for i, d in fs]))
         self.refused("damaged", self.changed(lambda fs: fs[:-1]))
         self.refused("damaged", self.changed(extra("../../outside")))
         self.refused("damaged", self.changed(extra("link", tarfile.SYMTYPE)))
@@ -193,6 +195,36 @@ class Updates(unittest.TestCase):
         self.assertNotEqual(p.wait(10), 0)
         self.assertEqual((self.state()["state"], self.state()["why"], self.log()), ("refused", "nightly", ""))
 
+    def test_a_screen_that_stops_sending_sent_nothing_wrong(self):
+        data = self.make().read_bytes()
+        for n in (100, 1_500_000):
+            self.assertIn("no: cut", self.do("take", "-", stdin=self.part(data[:n])).stderr)
+            self.assertEqual((self.state()["state"], (self.t / "var/image").exists()), ("none", False))
+        self.assertEqual(self.do("take", "-", stdin=self.part(data)).returncode, 0)
+
+    def part(self, data):
+        f = tempfile.TemporaryFile()
+        self.addCleanup(f.close)
+        f.write(data)
+        f.seek(0)
+        return f
+
+    def test_not_now(self):
+        self.assertIn("no: nothing", self.do("later").stderr)
+        self.do("take", self.make())
+        self.engine.says = "plays"
+        p = subprocess.Popen([sys.executable, UPDATE, "install"], env=self.env)
+        time.sleep(1)
+        # as systemd stops it, on a screen's word
+        p.terminate()
+        p.wait()
+        self.assertEqual(self.do("later").returncode, 0)
+        self.assertEqual(self.state()["state"], "ready")
+        self.do("start")
+        self.assertEqual(self.log(), "")
+        self.engine.says = "quiet"
+        self.assertEqual(self.do("install").returncode, 0)
+
     def test_a_power_cut(self):
         # while it waits for the song: it goes on by itself at the next start, and a screen may ask for it too
         self.do("take", self.make())
@@ -247,6 +279,7 @@ class Updates(unittest.TestCase):
         # one for others does not hide the one for this kit
         self.assertEqual(put(self.nightly("1.9.0.1"), self.make("1.8", arch="riscv64"), self.make("1.2"), self.make()).returncode, 0)
         self.assertEqual((self.state()["state"], self.state()["version"]), ("restarting", "1.2"))
+        self.assertEqual(self.state()["by"], "stick")
         self.runs("1.2")
         n = self.log()
         self.assertEqual((put(self.make("1.2")).returncode, self.log()), (0, n))
@@ -314,6 +347,9 @@ class Updates(unittest.TestCase):
         self.assertEqual((self.state()["state"], self.state()["version"]), ("back", "1.1"))
         # the stick may still be in: not again by itself, and again when a person asks
         self.refused("failed-before", "--unasked", self.make())
+        self.assertEqual(self.state()["state"], "back", "the stick that is still in does not hide what became of it")
+        self.refused("signature", self.make("1.2", key="wrong"))
+        self.assertEqual((self.state()["state"], self.state()["why"]), ("refused", "signature"), "nor does that hide why the next one is not taken")
         self.assertEqual(self.do("take", self.make()).returncode, 0)
         self.do("install")
         self.runs("1.1")

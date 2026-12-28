@@ -36,6 +36,10 @@ static const char *Channels = R"({
 static const char *Match = R"({"connected":false,"home":{"name":"Norrtuna HC","code":"NOR"},"away":{"name":"Hamreby IK","code":"HAM"},
  "score":{"home":2,"away":1},"period":2,"clock":"32:47","events":[]})";
 
+// a show (#453): five on the card, two matches; invented names only
+static const char *ShowChannels = R"({"1": {"duck": 1.0, "layers": {"81": {"name": "Ada Storm", "color": "#f08a6a", "icon": "star", "loop": true, "foreground": null, "suspended": null, "background": {"clip": "themes/ada"}, "waiting": [], "played": []}, "82": {"name": "Bo Berg", "color": "#6fb3f0", "icon": "star", "loop": true, "foreground": null, "suspended": null, "background": {"clip": "sfx/bang"}, "waiting": [{"clip": "themes/bo", "auto": true}], "played": []}, "83": {"name": "Cleo Dunder", "color": "#f08a6a", "icon": "star", "loop": true, "foreground": null, "suspended": null, "background": {"clip": "themes/cleo"}, "waiting": [], "played": []}, "84": {"name": "Dag Eld", "color": "#6fb3f0", "icon": "star", "loop": true, "foreground": null, "suspended": null, "background": {"clip": "themes/dag"}, "waiting": [], "played": []}, "85": {"name": "Eja Frost", "color": "#f08a6a", "icon": "star", "loop": true, "foreground": null, "suspended": null, "background": {"clip": "themes/eja"}, "waiting": [], "played": []}, "10": {"name": "Intermission", "foreground": null, "suspended": null, "background": {"clip": "pause/organ"}, "waiting": [], "played": []}}}, "2": {"duck": 1.0, "layers": {"10": {"name": "Bell", "foreground": null, "suspended": null, "background": {"clip": "sfx/bell"}, "waiting": [], "played": []}}}})";
+static const char *ShowCardIs = R"({"people": ["1-81", "1-82", "1-83", "1-84", "1-85"], "matches": [{"name": "", "people": ["1-81", "1-82"]}, {"name": "Title match", "people": ["1-83", "1-84"]}], "now": 1, "came": []})";
+
 class FakeServer : public QObject {
     Q_OBJECT
 public:
@@ -44,13 +48,19 @@ public:
     QStringList lines;
     QJsonObject channels = QJsonDocument::fromJson(Channels).object();
     QJsonObject headphones;
+    QJsonObject withSport(QJsonObject o) const {
+        if (!sport.isEmpty())
+            o["points"] = QJsonObject(), o["sport"] = sport;
+        return o;
+    }
     QJsonObject whole() const {
-        QJsonObject o{{"channels", channels}};
+        QJsonObject o = withSport({{"channels", channels}});
         if (!headphones.isEmpty())
             o["pfl"] = headphones;
         return o;
     }
     QJsonArray beats;
+    QString sport;
     /// Takes MIXER and does not answer.
     bool mute = false;
     /// Says no to a command that begins so.
@@ -97,8 +107,8 @@ public:
             out = res + "201 HELLO OK\r\n{\"server\":\"OV DJ 0.1\",\"protocol\":\"0.1\",\"access\":\"full\"}\r\n";
         else if (name == "SUBSCRIBE")
             out = res + "201 SUBSCRIBE OK\r\n" +
-                  QJsonDocument(QJsonObject{{"seq", 0}, {"rev", 1}, {"channels", channels}, {"match", QJsonDocument::fromJson(Match).object()},
-                                            {"session", QJsonObject{{"name", "Saturday"}, {"modified", false}}}})
+                  QJsonDocument(withSport(QJsonObject{{"seq", 0}, {"rev", 1}, {"channels", channels}, {"match", QJsonDocument::fromJson(Match).object()},
+                                            {"session", QJsonObject{{"name", "Saturday"}, {"modified", false}}}}))
                       .toJson(QJsonDocument::Compact) + "\r\n";
         else if (name == "INFO")
             out = res + "201 INFO OK\r\n" + QJsonDocument(whole()).toJson(QJsonDocument::Compact) + "\r\n";
@@ -169,6 +179,53 @@ private slots:
         delete game;
         delete client;
         delete fake;
+    }
+
+    /// SD-37: a show's keys, and Someone else, which shows everyone on the card until one is pressed.
+    void theCardOfAShow() {
+        fake->channels = QJsonDocument::fromJson(ShowChannels).object();
+        fake->sport = "wrestling";
+        const QJsonObject card = QJsonDocument::fromJson(ShowCardIs).object();
+        game->setCard(card);
+        client->askState();
+        QTRY_VERIFY(!game->card().isEmpty());
+        deck->setEnabled(true);
+        QTRY_VERIFY(dev && face(0).label == "Ada Storm");
+        const auto key = [&](const QString &label) {
+            for (int k = 0; k < deck->faces().size(); ++k)
+                if (face(k).label == label)
+                    return k;
+            return -1;
+        };
+        QCOMPARE(face(1).label, "Bo Berg");
+        const int next = key("Next match"), other = key("Someone else"), bell = key("Bell");
+        QVERIFY(next >= 0 && other >= 0 && bell >= 0);
+        QCOMPARE(face(next).sub, "2 of 2");
+        const auto tap = [&](int k) { dev->press(k, true); dev->press(k, false); };
+        tap(next);
+        QTRY_COMPARE(face(0).label, "Cleo Dunder");
+        // nobody in the match: the keys after them stay where they are
+        QJsonObject c = card;
+        c["matches"] = QJsonArray{QJsonObject{{"name", ""}, {"people", QJsonArray()}}};
+        game->setCard(c);
+        QTRY_VERIFY(face(0).blank());
+        QCOMPARE(key("Bell"), bell);
+        QVERIFY(face(next).gray);
+        game->setCard(card);
+        QTRY_COMPARE(face(0).label, "Ada Storm");
+        tap(other);
+        QTRY_COMPARE(face(0).label, "Back");
+        const int eja = key("Eja Frost");
+        QVERIFY(eja > 0 && (key("Ada Storm") < 0 || eja < key("Ada Storm")));
+        tap(eja);
+        QVERIFY(gotCommand("PLAY 1-85"));
+        QTRY_COMPARE(face(0).label, "Ada Storm");
+        tap(other);
+        QTRY_COMPARE(face(0).label, "Back");
+        tap(0);
+        QTRY_COMPARE(face(0).label, "Ada Storm");
+        QVERIFY(fake->lines.filter("CARD").isEmpty());
+        game->setCard({});
     }
 
     /// DC-145: what is shown of the beats.

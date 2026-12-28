@@ -32,7 +32,7 @@ const ops = {
   // the n-th of what can be pressed and is seen (n is of 0 to 1, so that a step can be done again on another page)
   click: async o => {
     const at = await page.evaluate(([sel, n]) => {
-      const all = [...document.querySelectorAll(sel)].filter(e => { const r = e.getBoundingClientRect(); return r.width && r.height && getComputedStyle(e).visibility !== 'hidden' && !/spotify|forget/i.test(e.id + e.textContent); });
+      const all = [...document.querySelectorAll(sel)].filter(e => { const r = e.getBoundingClientRect(); return r.width && r.height && getComputedStyle(e).visibility !== 'hidden' && !/spotify|forget/i.test(e.id + e.textContent) && !(e.host && e.host !== location.host); }); // a link to elsewhere (a kit's own address) leaves the page
       const e = all[Math.floor(n * all.length)];
       if (!e) return null;
       e.scrollIntoView({ block: 'nearest' });

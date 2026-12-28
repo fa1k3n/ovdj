@@ -12,12 +12,13 @@ Item {
     signal dialog(string id)
     signal go(string view)
     readonly property var blocks: GameTypes.blocks
-    readonly property var says: ({ announce: qsTr("Announce"), stop: qsTr("Stop music"), stopnow: qsTr("Stop now") })
+    readonly property var says: ({ announce: qsTr("Announce"), stop: qsTr("Stop music"), stopnow: qsTr("Stop now"), entrance: qsTr("Entrance"), nextmatch: qsTr("Next match"), someone: qsTr("Someone else") })
     function laneName(addr) { const l = OvcpViews.lanes.find(x => x.addr === addr); return l ? l.name : "" }
     function autoName(id) { const a = Automations.instances.find(x => String(x.id) === String(id)); return a ? a.title : qsTr("one that is gone") }
     function does(a) {
         return a.kind === "play" ? qsTr("Plays %1").arg(laneName(a.arg)) : a.kind === "run" ? qsTr("Runs %1").arg(autoName(a.arg))
-             : a.kind === "announce" ? (a.arg === "hold" ? qsTr("Announce, while held") : qsTr("Announce, on and off")) : a.kind === "arm" ? qsTr("Arms %1").arg(OvcpLook.transition(a.arg)) : a.kind === "stop" ? qsTr("Stops the music") : qsTr("Cuts all sound")
+             : a.kind === "announce" ? (a.arg === "hold" ? qsTr("Announce, while held") : qsTr("Announce, on and off")) : a.kind === "arm" ? qsTr("Arms %1").arg(OvcpLook.transition(a.arg)) : a.kind === "stop" ? qsTr("Stops the music")
+             : a.kind === "entrance" ? qsTr("Whoever is in the match now") : a.kind === "nextmatch" ? qsTr("Goes on in the card") : a.kind === "someone" ? qsTr("Everyone on the card") : qsTr("Cuts all sound")
     }
     function called(b) { return b.name || (b.actions[0].kind === "arm" ? OvcpLook.transition(b.actions[0].arg) : "") || says[b.actions[0].kind] || (b.actions[0].kind === "run" ? autoName(b.actions[0].arg) : "") }
     property string menuOf: ""

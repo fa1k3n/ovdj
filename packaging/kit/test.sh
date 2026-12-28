@@ -16,7 +16,7 @@ own=$T/root/etc/NetworkManager/system-connections/ovdj-own.nmconnection
 venue=${own/own/venue}
 home=$T/root/home/ovdj
 
-for c in useradd usermod chpasswd chown sysctl iw hostnamectl loginctl firewall-cmd systemctl runuser; do
+for c in useradd usermod chpasswd chown sysctl iw hostnamectl loginctl systemd-sysusers firewall-cmd systemctl runuser; do
     printf '#!/bin/sh\necho "%s $*" >>"$LOG"\n' $c >"$T/bin/$c"
 done
 echo 'echo "alsa_output.usb-card.analog-stereo  USB card"' >>"$T/bin/runuser"
@@ -37,6 +37,8 @@ esac
 N
 sed -i '1{/^#!/!s/^/#!\/bin\/sh\n/}' "$T/bin/id" "$T/bin/nmcli"
 chmod +x "$T/bin/"*
+
+[ -e "$share/wireplumber.conf" ] || cp "$here/hardware/wireplumber.conf" "$share/"
 
 n=0
 ok() { n=$((n + 1)); echo "ok $*"; }
@@ -68,8 +70,9 @@ start() {
 kit setup --country se || bad "setup"
 server=$(cat "$T/pid")
 says "the sample game is loaded"; says "http://ovdj.local"
-for c in "loginctl enable-linger ovdj" "systemctl --user enable ovdj-engine.service" "hostnamectl set-hostname ovdj" "usermod -aG audio ovdj" "iw reg set SE" "systemctl enable --now ovdj-kit.socket"; do says "$c" "$LOG"; done
+for c in "loginctl enable-linger ovdj" "systemctl --user enable ovdj-engine.service" "hostnamectl set-hostname ovdj" "usermod -aG audio ovdj" "iw reg set SE" "usermod -aG gpio ovdj" "systemctl enable --now ovdj-kit.socket ovdj-panel.service"; do says "$c" "$LOG"; done
 same "$(tail -1 "$LOG")" "nmcli --wait 30 connection up OV DJ kit"
+says "default-sink-volume = 1.0" "$home/.config/wireplumber/wireplumber.conf.d/60-ovdj-kit.conf"
 ok "a kit is set up, and its network comes last"
 
 same "$(stat -c %a "$own")" 600
@@ -169,6 +172,18 @@ refused "ovdj-kit updates" updates weekly
 OVDJ_UPDATE=$T/none refused "with dnf" updates
 ok "which updates the kit takes"
 
+cat >"$T/fake-update" <<'F'
+#!/bin/sh
+echo "ovdj-update $*" >>"$LOG"
+[ "$1" = take ] || exit 0
+[ "$(cat)" = "an update" ] || { echo "ovdj-update: no: signature" >&2; exit 1; }
+F
+printf 'update-take\n\n\nan update' | kit answer || bad "an update sent"
+same "$(tr '\n' '|' <"$T/out")" "ok|done|"; says "ovdj-update take -" "$LOG"
+printf 'update-take\n\n\nanother' | kit answer || bad "a bad one sent"; says "no signature"
+asks update-later '' ''; same "$(cat "$T/out")" ok; same "$(tail -2 "$LOG" | cut -d' ' -f1-2 | tr '\n' '|')" "systemctl stop|ovdj-update later|"
+ok "an update from a screen, and not now"
+
 kit remove || bad "remove"
 [ ! -e "$own" ] && [ ! -e "$T/root/etc/sysctl.d/60-ovdj-kit.conf" ] && [ -e "$home/Music/goals/red-light.flac" ] || bad "remove"
 ok "removed again, and the songs stay"
@@ -217,6 +232,19 @@ for how in UTF-8 WINDOWS-1252 UTF-16 UTF-16LE UTF-16BE; do
     says "Name = Båset" "$card/ovdj-kit.txt"
 done
 ok "the card's file is read as UTF-8, UTF-16 or from an older Windows, and the admin's password is wiped from each"
+# whatever the password is made of, and however the line is written (#539); what is not the admin's stays
+printf 'name = Admin Arena\n# admin is a word here too\nadmin = !#%%&/()=?!\n' >"$card/ovdj-kit.txt"; : >"$LOG"; first || bad "the first start with a password of signs"
+grep -q 'useradd.*admin' "$LOG" || bad "no user admin with a password of signs"
+[ "$(tr -d '\r' <"$card/ovdj-kit.txt")" = $'name = Admin Arena\n# admin is a word here too\nadmin =' ] || bad "a password of signs: $(cat "$card/ovdj-kit.txt")"
+for line in '- admin = senord99' '"admin" = senord99' 'adminpassword = senord99' $'\u00a0admin = senord99' 'Admin; senord99' '#admin = senord99' $'\radmin = senord99\rcountry = SE'; do
+    # the last is a whole file with an old Mac's ends of line
+    [[ $line == $'\r'* ]] || line=$'\n'$line
+    printf 'name = Rink%s' "$line" >"$card/ovdj-kit.txt"
+    first || bad "the first start with $line"
+    if grep -q senord99 "$card/ovdj-kit.txt" "$card/ovdj-kit-problem.txt" 2>/dev/null; then bad "a password is left behind: $line"; fi
+    grep -q '^name = Rink' "$card/ovdj-kit.txt" || bad "the name is gone with $line"
+done
+ok "the admin's password is wiped whatever it is made of, and where the line is not understood"
 printf 'name = Rink\n\nnamn = Arena\nadmin: hemligt99\n# a note\n' >"$card/ovdj-kit.txt"; : >"$LOG"; first || bad "the first start with odd lines"
 says "line 3, 4" "$card/ovdj-kit-problem.txt"; says "kit setup --country SE --name Rink" "$LOG"
 if grep -q hemligt99 "$card/"* "$T/out"; then bad "the password of a line that was not understood is left"; fi
@@ -232,4 +260,17 @@ server2=; "$engine" --config "$home/.config/ovdj/default.toml" --media "$home/Mu
 OVDJ_READY=$T/ready OVDJ_KIT_PORT=5995 OVDJ_CHECK_SECONDS=20 "$here/image/files/usr/lib/greenboot/check/required.d/50_ovdj_engine.sh" >"$T/out" 2>&1 || bad "the engine answers, and the check does not hear it"
 kill $server2
 ok "the check at a start asks the engine"
+
+# the box (#532)
+rm -rf "$T/root/run/NetworkManager"; : >"$LOG"
+"$here/hardware/ovdj-kit-wifi"; "$here/hardware/ovdj-kit-wifi"
+says "match-device=driver:brcmfmac" "$T/root/run/NetworkManager/conf.d/60-ovdj-kit.conf"
+same "$(grep -c "try-restart NetworkManager" "$LOG")" 1
+if [ -x /usr/sbin/NetworkManager ] && [ -x /usr/bin/nmcli ]; then
+    /usr/sbin/NetworkManager --config-dir="$T/root/run/NetworkManager/conf.d" --print-config >"$T/out" 2>&1 || bad "NetworkManager does not read it"
+    says "managed=0"
+fi
+ok "with the USB Wi-Fi there, the Pi's own is left alone"
+python3 "$here/test_panel.py" >"$T/out" 2>&1 || bad "the display and the lamp"
+ok "the display and the lamp"
 echo "$n tests passed"

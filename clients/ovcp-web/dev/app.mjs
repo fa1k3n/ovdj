@@ -157,6 +157,40 @@ try {
     await page.context().close();
   });
 
+  await check('RW-44 a kit\'s update: what OV DJ Engine says of it, and a file sent from here', async () => {
+    const page = await open(390, 844);
+    await page.goto(BASE + '/'); await page.waitForSelector('#conn.ok'); await page.tap('#nav-setup');
+    assert.equal(await page.isVisible('#enginetab'), false, 'only a kit has it');
+    const say = q => fetch(BASE + '/fake/update?' + q), title = async t => page.waitForFunction(t => document.getElementById('engtitle').textContent === t, t);
+    const buttons = () => page.evaluate(() => [...document.querySelectorAll('[data-page=engine] .btnx')].filter(b => !b.hidden).map(b => b.id));
+    await say('state=none'); await page.waitForSelector('#enginetab', { state: 'visible' }); await page.tap('#enginetab');
+    await title('OV DJ 1.0'); assert.deepEqual(await buttons(), ['engfiles']);
+    await shot(page, 'engine-none');
+    await say('state=waiting&version=1.1&by=stick'); await title('The USB stick has OV DJ 1.1');
+    assert.ok(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth), 'it fits a phone');
+    await page.tap('#englater'); await title('OV DJ 1.1 is ready for OV DJ Engine');
+    await shot(page, 'engine-ready');
+    await page.tap('#enginstall'); await title('1.1 is on OV DJ Engine, and waits');
+    await say('state=restarting&version=1.1'); await title('OV DJ Engine is being updated');
+    await say('state=updated&version=1.1&running=1.1'); await title('OV DJ Engine is updated to 1.1');
+    await page.tap('#engok'); await title('OV DJ 1.1');
+    await say('state=back&version=1.1'); await title('The update to 1.1 did not work');
+    await shot(page, 'engine-back');
+    for (const [why, t] of [['nightly', 'That is a nightly build'], ['space', 'There is no room for the update on OV DJ Engine'], ['install', 'The update could not be installed']]) {
+      await say('state=refused&why=' + why); await title(t);
+    }
+    await page.tap('#engok');
+    const file = (name, text) => page.setInputFiles('#engfile', { name, mimeType: 'application/octet-stream', buffer: Buffer.from(text) });
+    await file('a.ovdj-update', 'slow' + 'x'.repeat(100000)); await title('Sending the update to OV DJ Engine');
+    assert.deepEqual(await buttons(), ['engstop']);
+    await page.tap('#engstop'); await title('OV DJ 1.0');
+    await file('b.ovdj-update', 'bad'); await title('That is not an update from OV DJ');
+    await page.tap('#engok');
+    await file('c.ovdj-update', 'good' + 'x'.repeat(5000)); await title('1.1 is on OV DJ Engine, and waits');
+    assert.ok((await (await fetch(BASE + '/fake/log')).text()).includes('sent 5004'));
+    await page.context().close();
+  });
+
   await check('RW-32 without HTTPS it says once that the screen may turn itself off', async () => {
     const page = await open(1180, 820);
     await page.addInitScript(() => { delete Navigator.prototype.wakeLock; });

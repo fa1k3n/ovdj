@@ -175,6 +175,13 @@ QPair<QString, QString> lookOf(const QJsonObject &lane);
 /// AUTO plays the lane's next song when one ends; where a hand-over is set the other shortcut comes instead (#220).
 bool goesOn(const QJsonObject &lane);
 
+/// Its MIX in ms; of a lane that mixes on the beat (#529) the crossfade that stands in where two songs do not fit.
+qint64 laneMix(const QJsonObject &lane);
+/// Over how many beats its songs go over into each other; 0: they crossfade.
+int laneBeats(const QJsonObject &lane);
+/// How two songs meet, from the server's word for it (`ON`, `TEMPO`, …): "on the beat", "a crossfade: tempos too far apart".
+QString meetWords(const QString &match);
+
 /// The songs of a lane in the order it plays them from the start (as GAMETYPE GET gives them): Played oldest first
 /// (st "x"), the song playing or paused or covered ("p"), the cue ("n"), what waits ("w"). `entry` is the song's
 /// place for MOVE and CLEAR (1 is the cue), 0 for a played or playing one.
@@ -189,6 +196,8 @@ struct LaneSong {
     QJsonObject e = {};
     /// Its place in the lane's plan, 1 the first: the order on the screen, for `CUE`, `MOVE … PLAN` and the like.
     int place = 0;
+    /// How it will come in after the one before on a lane that mixes on the beat (#529): `ON`, or why not; empty: neither.
+    QString meets = {};
 };
 /// A lane's songs in the order of its plan, which is the order it plays them in, unless it shuffles or another song was
 /// chosen while one plays: the server then gives each its place. A preview is not one of them (#82).

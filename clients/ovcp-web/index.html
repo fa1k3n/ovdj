@@ -102,6 +102,7 @@
       <button data-page="presets">Sound effects</button>
       <button data-page="screen">Screen</button>
       <button data-page="network" id="nettab" hidden>Network</button>
+      <button data-page="engine" id="enginetab" hidden>OV DJ Engine</button>
     </div>
     <div class="pages">
       <section class="page" data-page="gametype">
@@ -182,6 +183,15 @@
           </form>
         </div>
         <div class="card setcard"><div class="srow"><div class="lbl openat"><b>Open the screen at</b><a href="http://ovdj.local">http://ovdj.local</a><span id="openor"></span></div></div></div>
+      </section>
+      <section class="page" data-page="engine" hidden>
+        <div class="sp-h">OV DJ Engine</div>
+        <div class="sp-s">Its version, and its updates.</div>
+        <div class="card setcard">
+          <div class="srow big"><div class="lbl"><b id="engtitle"></b><span id="engtext"></span><div class="engbar" id="engbar" hidden><i></i></div></div>
+            <input type="file" id="engfile" accept=".ovdj-update" hidden>
+            <button class="btnx" id="engfiles">Choose a file…</button><button class="btnx" id="engstop">Stop sending</button><button class="btnx" id="englater">Not now</button><button class="btnx" id="engok">Close</button><button class="btnx go" id="enginstall">Install</button></div>
+        </div>
       </section>
       <section class="page" data-page="screen" hidden>
         <div class="sp-h">Screen</div>

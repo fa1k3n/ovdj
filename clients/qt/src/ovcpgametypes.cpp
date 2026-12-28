@@ -156,7 +156,7 @@ void OvcpGameTypes::applyClient(const QJsonObject &client) {
 }
 
 QJsonObject OvcpGameTypes::laidOut(const QJsonObject &gt, QJsonObject own) const {
-    if (own.contains("order") || own.contains("pads"))
+    if (own.contains("order") || own.contains("pads") || own.contains("card"))
         return own;
     const QJsonArray lanes = gt.value("lanes").toArray();
     // The engine reads the shipped files too and knows no order, so that is in the list of them. A copy in the operator's
@@ -164,6 +164,8 @@ QJsonObject OvcpGameTypes::laidOut(const QJsonObject &gt, QJsonObject own) const
     for (const QJsonValue &v : shipped())
         if (shippedFile(v.toObject()).value("lanes").toArray() == lanes) {
             own["order"] = v.toObject().value("order");
+            if (v.toObject().contains("card")) // of a show (#453)
+                own["card"] = v.toObject().value("card");
             return own;
         }
     QJsonArray order;
@@ -248,7 +250,7 @@ Shortcuts::List OvcpGameTypes::kept() const {
         for (auto it = o.begin(); it != o.end(); ++it)
             if (const QJsonArray a = it->toArray(); a.size() == 4)
                 before[it.key()] = {a[0].toInt(), a[1].toInt(), a[2].toInt(), a[3].toInt()};
-        return Shortcuts::fromBefore(before, m_game->shownLanes());
+        return before.isEmpty() ? m_game->standardList(m_game->shownLanes()) : Shortcuts::fromBefore(before, m_game->shownLanes());
     }
     Shortcuts::List l = Shortcuts::read(m_own.value("shortcuts").toArray());
     QStringList gone;
@@ -260,7 +262,7 @@ Shortcuts::List OvcpGameTypes::kept() const {
     // a lane made since then gets one, as long as there is room
     const QStringList were = known();
     for (const OvcpGame::LaneAt &x : m_game->shortcuts()) {
-        if (were.contains(x.addr) || std::any_of(l.begin(), l.end(), [&](const auto &s) { return s.id == x.addr || s.lane() == x.addr; }))
+        if (were.contains(x.addr) || m_game->onCard(x.addr) || std::any_of(l.begin(), l.end(), [&](const auto &s) { return s.id == x.addr || s.lane() == x.addr; }))
             continue;
         Shortcuts::Shortcut s;
         s.id = x.addr;
@@ -273,7 +275,7 @@ Shortcuts::List OvcpGameTypes::kept() const {
 
 void OvcpGameTypes::keepShortcuts(const Shortcuts::List &list) {
     m_own.remove("ingame");
-    if (Shortcuts::inOrder(list) == Shortcuts::inOrder(Shortcuts::standard(laneUse()))) {
+    if (Shortcuts::inOrder(list) == Shortcuts::inOrder(m_game->standardList(laneUse()))) {
         // as it comes: every lane has one, also those made later
         m_own.remove("shortcuts");
         m_game->setPadView(m_game->padOrder(), {}, m_game->useOrder());
@@ -281,7 +283,7 @@ void OvcpGameTypes::keepShortcuts(const Shortcuts::List &list) {
         m_own["shortcuts"] = Shortcuts::write(list);
         QStringList hidden; // for a version from before, and to know a lane made later
         for (const OvcpGame::LaneAt &l : m_game->orderedLanes())
-            if (std::none_of(list.begin(), list.end(), [&](const auto &s) { return std::any_of(s.actions.begin(), s.actions.end(), [&](const auto &a) { return a.kind == "play" && a.arg == l.addr; }); }))
+            if (!m_game->onCard(l.addr) && std::none_of(list.begin(), list.end(), [&](const auto &s) { return std::any_of(s.actions.begin(), s.actions.end(), [&](const auto &a) { return a.kind == "play" && a.arg == l.addr; }); }))
                 hidden << l.addr;
         m_game->setPadView(m_game->padOrder(), hidden, m_game->useOrder());
     }
@@ -371,7 +373,7 @@ void OvcpGameTypes::editDone(bool keepIt) {
 void OvcpGameTypes::asItCame() {
     if (!editing())
         return;
-    m_draft = Shortcuts::standard(laneUse());
+    m_draft = m_game->standardList(laneUse());
     emit draftChanged();
 }
 
@@ -475,6 +477,10 @@ QJsonObject OvcpGameTypes::clientPart() const {
     own["pads"] = pads;
     if (const QStringList use = m_game->useOrder(); !use.isEmpty())
         own["order"] = QJsonArray::fromStringList(use);
+    if (const QJsonObject card = m_game->cardPlan(); !card.isEmpty())
+        own["card"] = card;
+    else
+        own.remove("card");
     return withDecks(own);
 }
 
@@ -500,6 +506,9 @@ QString OvcpGameTypes::mark() const {
         all << QJsonObject{{"order", QJsonArray::fromStringList(use)}};
     if (!m_game->sport().isEmpty())
         all << QJsonObject{{"sport", m_game->sport()}};
+    // the card, not how far the show has come (#453)
+    if (const QJsonObject card = m_game->cardPlan(); !card.isEmpty())
+        all << QJsonObject{{"card", card}};
     if (const QJsonArray buses = m_own.value("buses").toArray(); !buses.isEmpty())
         all << QJsonObject{{"buses", buses}};
     const QJsonObject own = withDecks(m_own);
@@ -544,7 +553,7 @@ void OvcpGameTypes::keep() {
 void OvcpGameTypes::readPresets() {
     QDir().mkpath(m_folder);
     m_presets.clear();
-    const auto add = [&](const QString &path, const QJsonObject &o, bool comes) {
+    const auto add = [&](const QString &path, const QJsonObject &o, bool comes, const QJsonObject &card) {
         const QJsonArray lanes = o.value("lanes").toArray();
         qsizetype songs = 0, pads = lanes.size();
         for (const QJsonValue &l : lanes)
@@ -553,10 +562,13 @@ void OvcpGameTypes::readPresets() {
         // Announce and the transitions are in every one: the others are told
         if (own.contains("shortcuts")) {
             const Shortcuts::List l = Shortcuts::read(own.value("shortcuts").toArray());
-            pads = std::count_if(l.begin(), l.end(), [](const auto &s) { return s.does("play") || s.does("run"); });
+            pads = std::count_if(l.begin(), l.end(), [](const auto &s) { return s.does("play") || s.does("run") || s.does("entrance") || s.does("nextmatch") || s.does("someone"); });
         } else {
             for (const QJsonValue &p : own.value("pads").toArray())
                 pads -= !p.toObject().value("show").toBool(true);
+            // two entrances, Next match and Someone else, for everyone on a card (#453)
+            if (!card.isEmpty())
+                pads += 4 - card.value("people").toArray().size();
         }
         m_presets << QVariantMap{{"file", path}, {"name", o.value("name").toString()}, {"description", o.value("description").toString()}, {"comes", comes}, {"current", path == m_path},
                                  {"lanes", int(lanes.size())}, {"shortcuts", int(pads)}, {"songs", int(songs)}, {"automations", int(o.value("automation").toArray().size())}};
@@ -566,7 +578,7 @@ void OvcpGameTypes::readPresets() {
         const QString path = m_dir + "/" + v.toObject().value("file").toString();
         const QJsonObject o = shippedFile(v.toObject());
         theirs << o.value("lanes").toArray();
-        add(path, o, true);
+        add(path, o, true, v.toObject().value("card").toObject());
     }
     const QDir dir(m_folder);
     for (const QString &name : dir.entryList({"*.json"}, QDir::Files, QDir::Name | QDir::IgnoreCase | QDir::LocaleAware)) {
@@ -577,7 +589,7 @@ void OvcpGameTypes::readPresets() {
         // a version from before put copies of the shipped ones there: one never changed is not told twice
         if (path != m_path && !o.contains("client") && theirs.contains(o.value("lanes").toArray()))
             continue;
-        add(path, o, false);
+        add(path, o, false, o.value("client").toObject().value("card").toObject());
     }
     emit presetsChanged();
 }
@@ -715,6 +727,8 @@ void OvcpGameTypes::load(const QString &json, const QString &name) {
             m_preview = {{"kind", "done"}, {"name", m_name}, {"missing", missing}};
             m_preview.insert(planFound(done));
             applyClient(m_newOwn);
+            m_game->setCard(m_newOwn.value("card").toObject());
+            m_game->cardAgain(); // also the same one, loaded again
             applyDecks(m_newOwn);
             settle();
             readPresets();
@@ -886,7 +900,9 @@ void OvcpGameTypes::setSport(const QString &sport) {
 
 void OvcpGameTypes::setShow(const QString &addr, bool on) {
     Shortcuts::List l = m_game->shortcutList();
-    const Shortcuts::List standard = Shortcuts::standard(laneUse());
+    if (m_game->onCard(addr))
+        return; // it comes and goes with the matches
+    const Shortcuts::List standard = m_game->standardList(laneUse());
     if (on && Shortcuts::inOrder(Shortcuts::removed(standard, addr)) == Shortcuts::inOrder(l)) {
         l = standard; // the only one that was gone: in its own place and size
     } else if (on) {
@@ -970,6 +986,7 @@ void OvcpGameTypes::placeLane(const QString &addr, int ch, int at) {
         }
         if (m_own.contains("shortcuts"))
             m_own["shortcuts"] = Shortcuts::write(Shortcuts::renamed(Shortcuts::read(m_own.value("shortcuts").toArray()), addr, as));
+        m_game->cardMoved(addr, as);
         put(as, of);
         emit moved(addr, as);
         emit placed(addr, old, as, at);
@@ -992,8 +1009,8 @@ static QString lookWords(const QVariantMap &was, const QVariantMap &look) {
     if (other("resume"))
         out += QString(" RESUME ") + (look.value("resume").toBool() ? "ON" : "OFF");
     // the length and the shape (#91) are one word's
-    if (other("mix") || other("cut"))
-        out += QString(" MIX %1 %2").arg(qBound(0, look.value("mix").toInt(), 60000)).arg(look.value("cut").toBool() ? "CUT" : "SMOOTH");
+    if (other("mix") || other("cut") || other("beats"))
+        out += (look.value("beats").toInt() > 0 ? QString(" MIX BEAT %1").arg(qMin(look.value("beats").toInt(), 64)) : QString()) + QString(" MIX %1 %2").arg(qBound(0, look.value("mix").toInt(), 60000)).arg(look.value("cut").toBool() ? "CUT" : "SMOOTH");
     const QVariantMap then = look.value("then").toMap(), had = was.value("then").toMap();
     if (look.contains("then") && (then.value("to") != had.value("to") || then.value("n") != had.value("n") || then.value("beat") != had.value("beat")))
         out += thenWords(then.value("to").toString(), then.value("n").toInt(), then.value("beat").toBool());
@@ -1019,7 +1036,7 @@ void OvcpGameTypes::addLane(int ch, const QVariantMap &look) {
     }
     // beside the music: a sound effect, one sound that every press has (#264)
     const bool sound = ch != all.first().ch;
-    static const QVariantMap standard{{"color", ""}, {"icon", ""}, {"resume", false}, {"mix", 0}, {"cut", false}, {"with", QStringList()}};
+    static const QVariantMap standard{{"color", ""}, {"icon", ""}, {"resume", false}, {"mix", 0}, {"beats", 0}, {"cut", false}, {"with", QStringList()}};
     send("LANE ADD " + addr + " " + OvcpLine::quote(look.value("name").toString()) + (sound ? " LOOP ON" : "") + lookWords(standard, look), tr("Add lane"), [this, addr] {
         // last on the screen, whatever its layer; one that was there before may have been hidden
         QStringList order = laneOrder(), hidden = m_game->hiddenPads(), use = m_game->useOrder();

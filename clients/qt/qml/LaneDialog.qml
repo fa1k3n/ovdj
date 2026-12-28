@@ -11,7 +11,7 @@ Item {
     property int ch: 0   // in this channel
     property bool shown: false
     property var was: ({})
-    property var now: ({ name: "", color: "", icon: "", mix: 0, cut: false, resume: false, then: {}, "with": [] })
+    property var now: ({ name: "", color: "", icon: "", mix: 0, beats: 0, cut: false, resume: false, then: {}, "with": [] })
     readonly property var lane: OvcpViews.lanes.find(l => l.addr === addr) || null
     readonly property color tint: now.color ? Rink.lane(now.color) : Rink.acc
     readonly property var colors: ["#cb4b16", "#d9822b", "#b58900", "#859900", "#2aa198", "#268bd2", "#6c71c4", "#d33682", "#839496"]
@@ -20,13 +20,13 @@ Item {
 
     function openNew(channel, called) {
         addr = ""; ch = channel
-        start({ name: called, color: "", icon: "", mix: 0, cut: false, resume: false, then: {}, "with": [] })
+        start({ name: called, color: "", icon: "", mix: 0, beats: 0, cut: false, resume: false, then: {}, "with": [] })
     }
     function openEdit(of) {
         const l = OvcpViews.lanes.find(x => x.addr === of)
         if (!l) return
         addr = of
-        start({ name: l.name, color: l.color, icon: l.icon, mix: l.mix, cut: l.shape === "cut", resume: l.resume, then: l.then.to ? l.then : {}, "with": l.with })
+        start({ name: l.name, color: l.color, icon: l.icon, mix: l.mix, beats: l.beats, cut: l.shape === "cut", resume: l.resume, then: l.then.to ? l.then : {}, "with": l.with })
     }
     function start(as) {
         was = as; now = as; shown = true
@@ -94,9 +94,21 @@ Item {
                     Repeater { model: [0, 1000, 2000, 4000]
                         Btn { required property int modelData
                               objectName: "lane-mix-" + modelData; height: 30; size: 13; text: modelData ? qsTr("%1 s").arg(modelData / 1000) : qsTr("None")
-                              kind: d.now.mix === modelData ? "acc" : ""; onClicked: d.set({ mix: modelData }) } } }
+                              kind: !d.now.beats && d.now.mix === modelData ? "acc" : ""; onClicked: d.set({ mix: modelData, beats: 0 }) } }
+                    // two that do not fit cross over as they did before it was chosen
+                    Btn { objectName: "lane-mix-beat"; height: 30; size: 13; text: qsTr("On the beat"); kind: d.now.beats ? "acc" : ""
+                          onClicked: if (!d.now.beats) d.set({ beats: 8, mix: d.now.mix || 2000 }) } }
+                Row { visible: !goes.then && d.now.beats > 0; spacing: 6
+                    Repeater { model: [4, 8, 16, 32]
+                        Btn { required property int modelData
+                              objectName: "lane-beats-" + modelData; height: 30; size: 13; text: qsTr("%1 beats").arg(modelData)
+                              kind: d.now.beats === modelData ? "acc" : ""; onClicked: d.set({ beats: modelData }) } } }
+                Txt { objectName: "lane-beat-says"; visible: !goes.then && d.now.beats > 0; width: parent.width; wrapMode: Text.WordWrap; elide: Text.ElideNone; px: 12
+                      readonly property string meets: d.lane && d.lane.beats === d.now.beats ? d.lane.meets : "" // as the server has it
+                      color: meets && meets !== "ON" ? Rink.warn : Rink.mute
+                      text: (meets ? qsTr("The songs that are next: %1. ").arg(d.lane.meetsHow) : "") + qsTr("Songs that do not fit each other crossfade over %1 s.").arg(d.now.mix / 1000) }
                 // the shape of that fade (#91), or of the crossfade of a hand-over
-                Row { visible: goes.then ? !goes.then.beat && goes.then.n > 0 : d.now.mix > 0; spacing: 6
+                Row { visible: goes.then ? !goes.then.beat && goes.then.n > 0 : d.now.mix > 0 && !d.now.beats; spacing: 6
                     Btn { objectName: "lane-fade-smooth"; height: 30; size: 13; text: qsTr("Smooth"); kind: d.now.cut ? "" : "acc"; onClicked: d.set({ cut: false }) }
                     Btn { objectName: "lane-fade-cut"; height: 30; size: 13; text: qsTr("Next at full at once"); kind: d.now.cut ? "acc" : ""; onClicked: d.set({ cut: true }) } }
                 Txt { visible: !goes.then; width: parent.width; wrapMode: Text.WordWrap; elide: Text.ElideNone; px: 12; color: Rink.mute

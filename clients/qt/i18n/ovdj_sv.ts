@@ -302,6 +302,260 @@
     </message>
 </context>
 <context>
+    <name>CardElse</name>
+    <message>
+        <source>Someone else</source>
+        <translation>Någon annan</translation>
+    </message>
+    <message>
+        <source>A press is heard in the headphones only.</source>
+        <translation>Ett tryck hörs bara i hörlurarna.</translation>
+    </message>
+    <message>
+        <source>A press cuts in at once, over what plays.</source>
+        <translation>Ett tryck bryter in direkt, över det som spelar.</translation>
+    </message>
+    <message>
+        <source>There is nobody on the card yet: add them in Set list, under Card.</source>
+        <translation>Ingen är på matchkortet än: lägg till dem i Låtlistan, under Matchkort.</translation>
+    </message>
+    <message>
+        <source>Close</source>
+        <translation>Stäng</translation>
+    </message>
+    <message>
+        <source>In no match</source>
+        <translation>I ingen match</translation>
+    </message>
+</context>
+<context>
+    <name>CardFace</name>
+    <message>
+        <source>Someone else</source>
+        <translation>Någon annan</translation>
+    </message>
+    <message>
+        <source>The card is done</source>
+        <translation>Matchkortet är slut</translation>
+    </message>
+    <message>
+        <source>Next match</source>
+        <translation>Nästa match</translation>
+    </message>
+    <message>
+        <source>Match %1 of %2</source>
+        <translation>Match %1 av %2</translation>
+    </message>
+    <message>
+        <source>Everyone on the card</source>
+        <translation>Alla på matchkortet</translation>
+    </message>
+</context>
+<context>
+    <name>CardList</name>
+    <message>
+        <source>Nobody yet</source>
+        <translation>Ingen än</translation>
+    </message>
+    <message>
+        <source>Now</source>
+        <translation>Nu</translation>
+    </message>
+    <message>
+        <source>Done</source>
+        <translation>Klar</translation>
+    </message>
+    <message>
+        <source>The card is made in Set list, under Card.</source>
+        <translation>Matchkortet görs i Låtlistan, under Matchkort.</translation>
+    </message>
+</context>
+<context>
+    <name>CardPerson</name>
+    <message>
+        <source>None</source>
+        <translation>Ingen</translation>
+    </message>
+    <message>
+        <source>Change</source>
+        <translation>Byt</translation>
+    </message>
+    <message>
+        <source>Choose a song…</source>
+        <translation>Välj en låt…</translation>
+    </message>
+    <message>
+        <source>New wrestler</source>
+        <translation>Ny wrestlare</translation>
+    </message>
+    <message>
+        <source>Name</source>
+        <translation>Namn</translation>
+    </message>
+    <message>
+        <source>Corner</source>
+        <translation>Ringhörna</translation>
+    </message>
+    <message>
+        <source>Red</source>
+        <translation>Röd</translation>
+    </message>
+    <message>
+        <source>Blue</source>
+        <translation>Blå</translation>
+    </message>
+    <message>
+        <source>Sting, before the theme</source>
+        <translation>Sting, före entrélåten</translation>
+    </message>
+    <message>
+        <source>Theme</source>
+        <translation>Entrélåt</translation>
+    </message>
+    <message>
+        <source>No song yet</source>
+        <translation>Ingen låt än</translation>
+    </message>
+    <message>
+        <source>Starts at %1</source>
+        <translation>Börjar vid %1</translation>
+    </message>
+    <message>
+        <source>Starts at its beginning</source>
+        <translation>Börjar från början</translation>
+    </message>
+    <message>
+        <source>Set the start</source>
+        <translation>Ställ in starten</translation>
+    </message>
+    <message>
+        <source>In</source>
+        <translation>Med i</translation>
+    </message>
+    <message>
+        <source>Stop listening</source>
+        <translation>Sluta lyssna</translation>
+    </message>
+    <message>
+        <source>Listen in the headphones</source>
+        <translation>Lyssna i hörlurarna</translation>
+    </message>
+    <message>
+        <source>Click again: remove</source>
+        <translation>Klicka igen: ta bort</translation>
+    </message>
+    <message>
+        <source>Remove from the show</source>
+        <translation>Ta bort från showen</translation>
+    </message>
+    <message>
+        <source>Cancel</source>
+        <translation>Avbryt</translation>
+    </message>
+    <message>
+        <source>Save</source>
+        <translation>Spara</translation>
+    </message>
+    <message>
+        <source>Add</source>
+        <translation>Lägg till</translation>
+    </message>
+</context>
+<context>
+    <name>CardTab</name>
+    <message>
+        <source>Match %1 of %2</source>
+        <translation>Match %1 av %2</translation>
+    </message>
+    <message>
+        <source>No match on the card yet</source>
+        <translation>Ingen match på matchkortet än</translation>
+    </message>
+</context>
+<context>
+    <name>CardView</name>
+    <message>
+        <source>missing</source>
+        <translation>saknas</translation>
+    </message>
+    <message>
+        <source>The card · 1 match</source>
+        <translation>Matchkortet · 1 match</translation>
+    </message>
+    <message>
+        <source>The card · %1 matches</source>
+        <translation>Matchkortet · %1 matcher</translation>
+    </message>
+    <message>
+        <source>Add a match</source>
+        <translation>Lägg till en match</translation>
+    </message>
+    <message>
+        <source>Now</source>
+        <translation>Nu</translation>
+    </message>
+    <message>
+        <source>Done</source>
+        <translation>Klar</translation>
+    </message>
+    <message>
+        <source>Match %1</source>
+        <translation>Match %1</translation>
+    </message>
+    <message>
+        <source>Drag wrestlers here</source>
+        <translation>Dra hit wrestlare</translation>
+    </message>
+    <message>
+        <source>Drag wrestlers here for a new match</source>
+        <translation>Dra hit wrestlare för en ny match</translation>
+    </message>
+    <message>
+        <source>Drag a match to move it. In-game shows the match marked Now, and the one after it.</source>
+        <translation>Dra en match för att flytta den. Sidan Match visar matchen som är märkt Nu, och den efter.</translation>
+    </message>
+    <message>
+        <source>Wrestlers · %1</source>
+        <translation>Wrestlare · %1</translation>
+    </message>
+    <message>
+        <source>Add</source>
+        <translation>Lägg till</translation>
+    </message>
+    <message>
+        <source>In no match</source>
+        <translation>I ingen match</translation>
+    </message>
+    <message>
+        <source>This is the match now</source>
+        <translation>Det här är matchen nu</translation>
+    </message>
+    <message>
+        <source>Add a new wrestler…</source>
+        <translation>Lägg till en ny wrestlare…</translation>
+    </message>
+    <message>
+        <source>Rename</source>
+        <translation>Byt namn</translation>
+    </message>
+    <message>
+        <source>Move up</source>
+        <translation>Flytta upp</translation>
+    </message>
+    <message>
+        <source>Move down</source>
+        <translation>Flytta ner</translation>
+    </message>
+    <message>
+        <source>Click again: remove</source>
+        <translation>Klicka igen: ta bort</translation>
+    </message>
+    <message>
+        <source>Remove the match</source>
+        <translation>Ta bort matchen</translation>
+    </message>
+</context>
+<context>
     <name>Controller</name>
     <message>
         <source>Play and stop</source>
@@ -814,6 +1068,30 @@
         <translation>Väljer %1</translation>
     </message>
     <message>
+        <source>Entrance</source>
+        <translation>Entré</translation>
+    </message>
+    <message>
+        <source>Next match</source>
+        <translation>Nästa match</translation>
+    </message>
+    <message>
+        <source>Someone else</source>
+        <translation>Någon annan</translation>
+    </message>
+    <message>
+        <source>Whoever is in the match now</source>
+        <translation>Den som är med i matchen nu</translation>
+    </message>
+    <message>
+        <source>Goes on in the card</source>
+        <translation>Går vidare i matchkortet</translation>
+    </message>
+    <message>
+        <source>Everyone on the card</source>
+        <translation>Alla på matchkortet</translation>
+    </message>
+    <message>
         <source>Edit shortcuts</source>
         <translation>Ändra genvägarna</translation>
     </message>
@@ -876,6 +1154,28 @@
     <message>
         <source>Remove</source>
         <translation>Ta bort</translation>
+    </message>
+</context>
+<context>
+    <name>EngineUpdate</name>
+    <message>
+        <source>An update for OV DJ Engine</source>
+        <translation>En uppdatering för OV DJ Engine</translation>
+    </message>
+    <message>
+        <source>Updates (*.ovdj-update)</source>
+        <translation>Uppdateringar (*.ovdj-update)</translation>
+    </message>
+</context>
+<context>
+    <name>EngineUpdateNote</name>
+    <message>
+        <source>Install</source>
+        <translation>Installera</translation>
+    </message>
+    <message>
+        <source>Later</source>
+        <translation>Senare</translation>
     </message>
 </context>
 <context>
@@ -1331,6 +1631,305 @@
     </message>
 </context>
 <context>
+    <name>KitUpdate</name>
+    <message>
+        <source>An update for OV DJ Engine is ready</source>
+        <translation>En uppdatering för OV DJ Engine är klar</translation>
+    </message>
+    <message>
+        <source>OV DJ %1. It takes about 5 minutes, when nothing plays.</source>
+        <translation>OV DJ %1. Det tar ungefär 5 minuter, när inget spelas.</translation>
+    </message>
+    <message>
+        <source>%1 %</source>
+        <translation>%1 %</translation>
+    </message>
+    <message>
+        <source>%1 %, less than a minute left.</source>
+        <translation>%1 %, mindre än en minut kvar.</translation>
+    </message>
+    <message>
+        <source>%1 %, about %2 minutes left.</source>
+        <translation>%1 %, ungefär %2 minuter kvar.</translation>
+    </message>
+    <message>
+        <source>Nothing was changed.</source>
+        <translation>Inget har ändrats.</translation>
+    </message>
+    <message>
+        <source>It is installed when the music has stopped and no game is on.</source>
+        <translation>Den installeras när musiken har tystnat och ingen match pågår.</translation>
+    </message>
+    <message>
+        <source>Fetching OV DJ %1</source>
+        <translation>Hämtar OV DJ %1</translation>
+    </message>
+    <message>
+        <source>Then it is sent to OV DJ Engine. The music plays as usual.</source>
+        <translation>Sedan skickas den till OV DJ Engine. Musiken spelar som vanligt.</translation>
+    </message>
+    <message>
+        <source>It is kept on this computer until OV DJ Engine is here.</source>
+        <translation>Den sparas på den här datorn tills OV DJ Engine är här.</translation>
+    </message>
+    <message>
+        <source>Stop</source>
+        <translation>Stoppa</translation>
+    </message>
+    <message>
+        <source>Sending the update to OV DJ Engine</source>
+        <translation>Skickar uppdateringen till OV DJ Engine</translation>
+    </message>
+    <message>
+        <source>Sending %1 to OV DJ Engine</source>
+        <translation>Skickar %1 till OV DJ Engine</translation>
+    </message>
+    <message>
+        <source>The music plays as usual, and this screen has to stay on.</source>
+        <translation>Musiken spelar som vanligt, och den här skärmen måste vara på.</translation>
+    </message>
+    <message>
+        <source>Stop sending</source>
+        <translation>Sluta skicka</translation>
+    </message>
+    <message>
+        <source>The update is on OV DJ Engine, and waits</source>
+        <translation>Uppdateringen finns på OV DJ Engine och väntar</translation>
+    </message>
+    <message>
+        <source>%1 is on OV DJ Engine, and waits</source>
+        <translation>%1 finns på OV DJ Engine och väntar</translation>
+    </message>
+    <message>
+        <source>OV DJ Engine is being updated</source>
+        <translation>OV DJ Engine uppdateras</translation>
+    </message>
+    <message>
+        <source>It starts again now. This screen finds it by itself, in about 2 minutes.</source>
+        <translation>Den startar om nu. Den här skärmen hittar den själv, om ungefär 2 minuter.</translation>
+    </message>
+    <message>
+        <source>Close</source>
+        <translation>Stäng</translation>
+    </message>
+    <message>
+        <source>Try again</source>
+        <translation>Försök igen</translation>
+    </message>
+    <message>
+        <source>There is no room for the update on this computer</source>
+        <translation>Uppdateringen får inte plats på den här datorn</translation>
+    </message>
+    <message>
+        <source>It needs about %1. Nothing was changed.</source>
+        <translation>Den behöver ungefär %1. Inget har ändrats.</translation>
+    </message>
+    <message>
+        <source>The update could not be fetched</source>
+        <translation>Uppdateringen kunde inte hämtas</translation>
+    </message>
+    <message>
+        <source>Is this computer on the internet? Nothing was changed.</source>
+        <translation>Har den här datorn internet? Inget har ändrats.</translation>
+    </message>
+    <message>
+        <source>The file could not be read</source>
+        <translation>Filen kunde inte läsas</translation>
+    </message>
+    <message>
+        <source>OV DJ Engine is busy with an update already</source>
+        <translation>OV DJ Engine håller redan på med en uppdatering</translation>
+    </message>
+    <message>
+        <source>Try again in a while. Nothing was changed.</source>
+        <translation>Försök igen om en stund. Inget har ändrats.</translation>
+    </message>
+    <message>
+        <source>The update was not sent</source>
+        <translation>Uppdateringen skickades inte</translation>
+    </message>
+    <message>
+        <source>The connection to OV DJ Engine was lost on the way. Nothing was changed.</source>
+        <translation>Anslutningen till OV DJ Engine bröts på vägen. Inget har ändrats.</translation>
+    </message>
+    <message>
+        <source>OV DJ Engine is getting an update</source>
+        <translation>OV DJ Engine tar emot en uppdatering</translation>
+    </message>
+    <message>
+        <source>From the USB stick. The music plays as usual.</source>
+        <translation>Från USB-minnet. Musiken spelar som vanligt.</translation>
+    </message>
+    <message>
+        <source>Another screen sends it. The music plays as usual.</source>
+        <translation>En annan skärm skickar den. Musiken spelar som vanligt.</translation>
+    </message>
+    <message>
+        <source>The USB stick has OV DJ %1</source>
+        <translation>På USB-minnet finns OV DJ %1</translation>
+    </message>
+    <message>
+        <source>Not now</source>
+        <translation>Inte nu</translation>
+    </message>
+    <message>
+        <source>It gets %1 ready, and starts again when nothing plays.</source>
+        <translation>Den gör %1 klar och startar om när inget spelas.</translation>
+    </message>
+    <message>
+        <source>OV DJ Engine is updated to %1</source>
+        <translation>OV DJ Engine är uppdaterad till %1</translation>
+    </message>
+    <message>
+        <source>Songs, shortcuts and settings are as before.</source>
+        <translation>Låtar, genvägar och inställningar är som förut.</translation>
+    </message>
+    <message>
+        <source>What is new</source>
+        <translation>Det här är nytt</translation>
+    </message>
+    <message>
+        <source>The update to %1 did not work</source>
+        <translation>Uppdateringen till %1 fungerade inte</translation>
+    </message>
+    <message>
+        <source>OV DJ Engine is back on %1, as before. Nothing is lost.</source>
+        <translation>OV DJ Engine är tillbaka på %1, som förut. Inget har gått förlorat.</translation>
+    </message>
+    <message>
+        <source>That is not an update from OV DJ</source>
+        <translation>Det är ingen uppdatering från OV DJ</translation>
+    </message>
+    <message>
+        <source>The file on the USB stick was not taken. Nothing was changed.</source>
+        <translation>Filen på USB-minnet användes inte. Inget har ändrats.</translation>
+    </message>
+    <message>
+        <source>The file was not taken. Nothing was changed.</source>
+        <translation>Filen användes inte. Inget har ändrats.</translation>
+    </message>
+    <message>
+        <source>The update is damaged</source>
+        <translation>Uppdateringen är skadad</translation>
+    </message>
+    <message>
+        <source>Copy it to the USB stick again. Nothing was changed.</source>
+        <translation>Kopiera den till USB-minnet igen. Inget har ändrats.</translation>
+    </message>
+    <message>
+        <source>Fetch it again. Nothing was changed.</source>
+        <translation>Hämta den igen. Inget har ändrats.</translation>
+    </message>
+    <message>
+        <source>That is a nightly build</source>
+        <translation>Det är ett nattbygge</translation>
+    </message>
+    <message>
+        <source>OV DJ Engine takes finished releases only. Nothing was changed.</source>
+        <translation>OV DJ Engine tar bara emot färdiga versioner. Inget har ändrats.</translation>
+    </message>
+    <message>
+        <source>That update is for another kind of computer</source>
+        <translation>Den uppdateringen är för en annan sorts dator</translation>
+    </message>
+    <message>
+        <source>OV DJ Engine has that version already</source>
+        <translation>OV DJ Engine har redan den versionen</translation>
+    </message>
+    <message>
+        <source>OV DJ Engine has a newer version already</source>
+        <translation>OV DJ Engine har redan en nyare version</translation>
+    </message>
+    <message>
+        <source>There is no room for the update on OV DJ Engine</source>
+        <translation>Uppdateringen får inte plats på OV DJ Engine</translation>
+    </message>
+    <message>
+        <source>Remove songs from it that are not used. Nothing was changed.</source>
+        <translation>Ta bort låtar som inte används. Inget har ändrats.</translation>
+    </message>
+    <message>
+        <source>That update did not work before</source>
+        <translation>Den uppdateringen fungerade inte förra gången</translation>
+    </message>
+    <message>
+        <source>It is not tried again from the USB stick. Nothing was changed.</source>
+        <translation>Den provas inte igen från USB-minnet. Inget har ändrats.</translation>
+    </message>
+    <message>
+        <source>The update could not be installed</source>
+        <translation>Uppdateringen kunde inte installeras</translation>
+    </message>
+    <message>
+        <source>OV DJ Engine goes on with %1, as before.</source>
+        <translation>OV DJ Engine fortsätter med %1, som förut.</translation>
+    </message>
+    <message>
+        <source>OV DJ %1 is ready for OV DJ Engine</source>
+        <translation>OV DJ %1 är klar för OV DJ Engine</translation>
+    </message>
+    <message>
+        <source>Fetch it while this computer is on the internet. It is installed when OV DJ Engine is here.</source>
+        <translation>Hämta den medan den här datorn har internet. Den installeras när OV DJ Engine är här.</translation>
+    </message>
+    <message>
+        <source>Fetch</source>
+        <translation>Hämta</translation>
+    </message>
+    <message>
+        <source>It is on this computer. Connect to OV DJ Engine to install it.</source>
+        <translation>Den finns på den här datorn. Anslut till OV DJ Engine för att installera den.</translation>
+    </message>
+    <message>
+        <source>It has %1 now. It is installed when the music has stopped, and OV DJ Engine starts again once.</source>
+        <translation>Den har %1 nu. Uppdateringen installeras när musiken har tystnat, och OV DJ Engine startar om en gång.</translation>
+    </message>
+    <message>
+        <source>Install</source>
+        <translation>Installera</translation>
+    </message>
+    <message>
+        <source>It has %1 now. It takes about 5 minutes, and OV DJ Engine starts again once.</source>
+        <translation>Den har %1 nu. Det tar ungefär 5 minuter, och OV DJ Engine startar om en gång.</translation>
+    </message>
+    <message>
+        <source>It has not been looked for a newer version yet.</source>
+        <translation>Vi har inte letat efter en nyare version än.</translation>
+    </message>
+    <message>
+        <source>Looking for a newer version …</source>
+        <translation>Letar efter en nyare version …</translation>
+    </message>
+    <message>
+        <source>This computer is not on the internet, so it cannot look for a newer version.</source>
+        <translation>Den här datorn har inte internet, så den kan inte leta efter en nyare version.</translation>
+    </message>
+    <message>
+        <source>today, %1</source>
+        <translation>i dag, %1</translation>
+    </message>
+    <message>
+        <source>%1 did not work here, so it is not offered again. Looked for %2.</source>
+        <translation>%1 fungerade inte här, så den erbjuds inte igen. Senast kontrollerat %2.</translation>
+    </message>
+    <message>
+        <source>The newest version. Looked for %1.</source>
+        <translation>Den nyaste versionen. Senast kontrollerat %1.</translation>
+    </message>
+    <message>
+        <source>OV DJ %1</source>
+        <translation>OV DJ %1</translation>
+    </message>
+    <message>
+        <source>Choose a file…</source>
+        <translation>Välj en fil…</translation>
+    </message>
+    <message>
+        <source>Look again</source>
+        <translation>Leta igen</translation>
+    </message>
+</context>
+<context>
     <name>LaneDialog</name>
     <message>
         <source>Edit lane</source>
@@ -1363,6 +1962,22 @@
     <message>
         <source>None</source>
         <translation>Ingen</translation>
+    </message>
+    <message>
+        <source>On the beat</source>
+        <translation>På takten</translation>
+    </message>
+    <message>
+        <source>%1 beats</source>
+        <translation>%1 slag</translation>
+    </message>
+    <message>
+        <source>The songs that are next: %1. </source>
+        <translation>Låtarna på tur: %1. </translation>
+    </message>
+    <message>
+        <source>Songs that do not fit each other crossfade over %1 s.</source>
+        <translation>Låtar som inte passar ihop tonas över på %1 s.</translation>
     </message>
     <message>
         <source>Smooth</source>
@@ -1924,6 +2539,21 @@
     </message>
 </context>
 <context>
+    <name>OvcpCard</name>
+    <message>
+        <source>The card: %1</source>
+        <translation>Matchkortet: %1</translation>
+    </message>
+    <message>
+        <source>Engine refused it</source>
+        <translation>Engine sa nej</translation>
+    </message>
+    <message>
+        <source>not connected to Engine</source>
+        <translation>inte ansluten till Engine</translation>
+    </message>
+</context>
+<context>
     <name>OvcpClient</name>
     <message>
         <source>no reply from %1 for %2 s: connecting again</source>
@@ -2114,6 +2744,22 @@
     <message>
         <source>Playing</source>
         <translation>Spelar</translation>
+    </message>
+    <message>
+        <source>No song yet</source>
+        <translation>Ingen låt än</translation>
+    </message>
+    <message>
+        <source>Match %1</source>
+        <translation>Match %1</translation>
+    </message>
+    <message>
+        <source>Has come in</source>
+        <translation>Har gjort entré</translation>
+    </message>
+    <message>
+        <source>Entrance</source>
+        <translation>Entré</translation>
     </message>
     <message>
         <source>Pad</source>
@@ -2865,6 +3511,10 @@
         <translation>Tidslinje</translation>
     </message>
     <message>
+        <source>Card</source>
+        <translation>Matchkort</translation>
+    </message>
+    <message>
         <source>+ Add a sound effect</source>
         <translation>+ Ny ljudeffekt</translation>
     </message>
@@ -3398,6 +4048,14 @@
     <message>
         <source>Choose a few break songs and a goal song on this computer. When Engine has been gone for a few seconds, this app offers to play them on this computer's own sound. For the arena to hear them, this computer must be connected to its loudspeakers.</source>
         <translation>Välj några pauslåtar och en mållåt på den här datorn. När Engine har varit borta i några sekunder erbjuder appen att spela dem med den här datorns eget ljud. För att arenan ska höra dem måste datorn vara kopplad till högtalarna.</translation>
+    </message>
+    <message>
+        <source>Fetching Widevine from Google …</source>
+        <translation>Hämtar Widevine från Google …</translation>
+    </message>
+    <message>
+        <source>I understand, fetch it from Google</source>
+        <translation>Jag förstår, hämta det från Google</translation>
     </message>
     <message>
         <source>As the computer (%1)</source>
@@ -4342,6 +5000,10 @@
         <translation>En låt igen</translation>
     </message>
     <message>
+        <source>Entrance</source>
+        <translation>Entré</translation>
+    </message>
+    <message>
         <source>%1 plays: undo when it has stopped</source>
         <translation>%1 spelar: ångra när det har stannat</translation>
     </message>
@@ -4637,6 +5299,18 @@
     <message>
         <source>Arm a transition</source>
         <translation>Välj en övergång</translation>
+    </message>
+    <message>
+        <source>An entrance of the match</source>
+        <translation>En entré i matchen</translation>
+    </message>
+    <message>
+        <source>Next match</source>
+        <translation>Nästa match</translation>
+    </message>
+    <message>
+        <source>Someone else on the card</source>
+        <translation>Någon annan på matchkortet</translation>
     </message>
     <message>
         <source>Stop music</source>
@@ -5165,6 +5839,30 @@
 </context>
 <context>
     <name>StreamDeck</name>
+    <message>
+        <source>Back</source>
+        <translation>Tillbaka</translation>
+    </message>
+    <message>
+        <source>Someone else</source>
+        <translation>Någon annan</translation>
+    </message>
+    <message>
+        <source>Next match</source>
+        <translation>Nästa match</translation>
+    </message>
+    <message>
+        <source>The card</source>
+        <translation>Matchkortet</translation>
+    </message>
+    <message>
+        <source>The card is done</source>
+        <translation>Matchkortet är slut</translation>
+    </message>
+    <message>
+        <source>%1 of %2</source>
+        <translation>%1 av %2</translation>
+    </message>
     <message>
         <source>Error %1</source>
         <translation>Fel %1</translation>

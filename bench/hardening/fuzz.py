@@ -13,7 +13,7 @@ import argparse, base64, concurrent.futures, json, os, random, re, signal, subpr
 from collections import Counter
 
 import screen
-from engine import ROOT, RUNS, SONGS, Broken, Client, Closed, Engine, Silence, quote
+from engine import MUSIC, ROOT, RUNS, SONGS, Broken, Client, Closed, Engine, Silence, quote
 from screen import Screen, differ, kept, lanes, songs
 
 LANES = ["1-10", "1-20", "1-30", "1-40", "1-50", "1-60", "2-10", "2-20"]
@@ -71,6 +71,11 @@ def over(d):
     return d.choice(["CUT", "CROSSFADE", f"CROSSFADE {number(d, 3000)}", "BEAT", f"BEAT {d.choice(['1', '4', '8', number(d, 66)])}", f"BEAT {number(d, 9)} MIX {number(d, 3000)}"])
 
 
+def own(d):
+    """How a lane goes over into its own next song: a crossfade or on the beat (#529)."""
+    return d.choice([f"MIX {number(d, 3000)}", "MIX BEAT", f"MIX BEAT {d.choice(['1', '4', '8', number(d, 66)])}", f"MIX BEAT {number(d, 9)} MIX {number(d, 3000)}" + d.choice(["", " CUT", " SMOOTH"])])
+
+
 def plays(d):
     l, m = lane(d), lane(d)
     on = d.choice(["ON", "ON", "OFF"])
@@ -89,12 +94,13 @@ def plays(d):
         lambda: f"CUE {l} {number(d, 6)}", lambda: f"SHUFFLE {l}",
         lambda: f"LANE SET {l} {d.choice(['AUTO', 'LOOP', 'SHUFFLE', 'HOLD', 'RESUME'])} {on}" + (f" MIX {number(d, 3000)}" if d.random() < .2 else ""),
         lambda: f"LANE SET {l} THEN {m} " + d.choice([f"MIX {number(d, 3000)}", f"BEAT {number(d, 70)}", "OFF"]),
+        lambda: f"LANE SET {l} {d.choice(['', 'AUTO ON ', 'AUTO ON ', 'AUTO ON LOOP ON ', 'AUTO ON SHUFFLE ON '])}{own(d)}",
         lambda: f"LANE SET {l} THEN OFF", lambda: f"LANE SET {l} WITH {d.choice([m, m + ' ' + lane(d), 'OFF'])}",
         lambda: f"START {l} {song(d)} {number(d, 6000)}",
         lambda: f"ENDPOINT {l} {song(d)} {d.choice(['NONE', number(d, 6000)])}",
         lambda: f"TRANSITION ARM {over(d)}", lambda: "TRANSITION",
         lambda: f"PLAY {l}{d.choice(['', ' ' + song(d), ' ' + song(d) + ' ONCE'])} TRANSITION {d.choice([over(d), 'ARMED'])}",
-    ], [14, 10, 2, 6, 3, 4, 9, 5, 6, 5, 16, 4, 6, 4, 2, 6, 4, 1, 2, 3, 3, 5, 1, 6])[0]()
+    ], [14, 10, 2, 6, 3, 4, 9, 5, 6, 5, 16, 4, 6, 4, 2, 6, 4, 6, 1, 2, 3, 3, 5, 1, 6])[0]()
 
 
 def changes(d):
@@ -180,6 +186,22 @@ def at_once(line):
     return re.sub(r'"now([+-]\d+)"', lambda m: time.strftime('"%H:%M"', time.localtime(time.time() + 60 * int(m.group(1)))), line)
 
 
+def on_the_beat(d):
+    """What disturbs a lane whose songs meet on the beat (#529): near the end of one, and while two are heard."""
+    l, beat = d.choice(["1-20", "1-20", "1-10"]), lambda: quote(d.choice(["beat/a", "beat/b"]))
+    late = lambda: d.randrange(5000, 13500)
+    return d.choices([
+        lambda: f"LOADBG {l} {beat()}" + d.choice(["", "", " SEEK 3000", f" LENGTH {d.randrange(4000, 12000)}", " AUTO", " FADE 500", " REPLACE"]),
+        lambda: f"PLAY {l}", lambda: f"PLAY {l} {beat()}", lambda: f"CALL {l} SEEK {late()}",
+        lambda: f"LANE SET {l} AUTO {d.choice(['ON', 'ON', 'ON', 'OFF'])} {own(d)}", lambda: f"LANE SET {l} AUTO ON LOOP {d.choice(['ON', 'OFF'])} SHUFFLE {d.choice(['ON', 'OFF'])} MIX BEAT {d.choice([1, 4, 8, 16])}",
+        lambda: f"PAUSE {l}", lambda: f"RESUME {l}", lambda: f"STOP {l}{mix(d)}", lambda: f"PLAY {d.choice(['1-60', '1-50', '2-10'])} \"goals/a\"", lambda: "STOP 1-60",
+        lambda: f"CLEAR {l}{d.choice(['', ' 0', ' 1'])}", lambda: f"MOVE {l} 0 1", lambda: f"CUE {l} {d.randrange(3)}", lambda: f"SHUFFLE {l}",
+        lambda: f"START {l} {beat()} {d.randrange(4000)}", lambda: f"ENDPOINT {l} {beat()} {d.choice(['NONE', str(late())])}", lambda: f"POINTS {beat()} IN {d.randrange(3000)} OUT {late()}",
+        lambda: f"LANE SET {l} THEN {d.choice(['1-10', '1-20'])} BEAT {d.choice([4, 8])}", lambda: f"LANE SET {l} THEN OFF", lambda: f"LANE MOVE {l} 1-{d.choice([20, 25])}", lambda: f"PLAY {l} {beat()} PREVIEW",
+        lambda: f"PLAY {l} TRANSITION BEAT", lambda: f"PLAY 1-20 THEN 1-10 BEAT 4",
+    ], [6, 4, 3, 12, 3, 4, 2, 4, 2, 2, 2, 1, 2, 2, 1, 1, 2, 1, 1, 1, 1, 1, 2, 1])[0]()
+
+
 def raw(d):
     """Bytes that are no command."""
     return d.choice([
@@ -194,9 +216,15 @@ def game(seed, length=120):
     # what this game is mostly about, so that some go deep
     weights = d.choice([(8, 2, 1, 1, 1), (8, 2, 1, 1, 1), (4, 4, 4, 1, 1), (2, 1, 6, 1, 1), (4, 6, 1, 1, 1), (9, 1, 0, 0, 1), (3, 1, 1, 0, 9), (0, 0, 0, 0, 9)])
     pace = d.choice([0, 30, 150, 400])
-    steps = []
+    steps, beats = [], d.random() < .25
+    if beats:
+        steps = [{"line": x, "who": 0, "wait": 0} for x in ("CLEAR 1-20", 'LOADBG 1-20 "beat/a"', 'LOADBG 1-20 "beat/b"', 'LOADBG 1-10 "beat/b"', "LANE SET 1-20 AUTO ON LOOP ON MIX BEAT 8", 'MEDIA BEATS "beat/a"', 'MEDIA BEATS "beat/b"', "PLAY 1-20")]
+        pace = d.choice([150, 400, 800])
     for _ in range(length):
         r, who = d.random(), d.randrange(3)
+        if beats and r > .10 and d.random() < .85:
+            steps.append({"line": on_the_beat(d), "who": who, "wait": int(d.random() * pace)})
+            continue
         wait = int(d.random() * pace) if d.random() < .7 else 0
         if r < .04:
             steps.append({"op": d.choice(["restart", "kill", "drop", "half", "add file", "remove file", "rename file", "game type", "session"]), "who": who, "n": d.randrange(100), "wait": wait})
@@ -297,7 +325,11 @@ class Player:
         elif op in ("restart", "kill"):
             self.screen.watch(max(0, self.files + 3 - time.monotonic()))  # the folder is watched: a file's new name is known within 2 s
             before = {**kept(self.screen.check()), "automations": self.automations()}
-            self.screen.watch(.5)
+            for _ in range(8):  # half a second to write it down, in which nothing changes: a lane on AUTO begins its next song by itself
+                self.screen.watch(.5)
+                was, before = before, {**kept(self.screen.check()), "automations": self.automations()}
+                if was == before:
+                    break
             self.engine.stop(signal.SIGTERM if op == "restart" else signal.SIGKILL)
             self.engine.start()
             self.connect()
@@ -319,7 +351,7 @@ class Player:
             self.touched, self.files = True, time.monotonic()
             f = self.engine.dir / "media" / (list(SONGS)[s["n"] % len(SONGS)] + ".wav")
             g = f.with_name("moved " + f.name)
-            (RUNS / "music" / f.relative_to(self.engine.dir / "media")).exists() and op == "add file" and f.write_bytes((RUNS / "music" / f.relative_to(self.engine.dir / "media")).read_bytes())
+            (MUSIC / f.relative_to(self.engine.dir / "media")).exists() and op == "add file" and f.write_bytes((MUSIC / f.relative_to(self.engine.dir / "media")).read_bytes())
             if op == "remove file":
                 f.unlink(missing_ok=True)
             if op == "rename file" and f.exists():
@@ -363,6 +395,11 @@ class Player:
             before = kept(c.ask("INFO").json())
             for l in ('SESSION SAVE "round trip" OVERWRITE', "SESSION NEW", 'SESSION LOAD "round trip"'):
                 r = c.ask(l)
+                for _ in range(3):  # the game clock goes on, and a script may start a song at the end of the period meanwhile
+                    if r.ok or "stop the music first" not in r.head:
+                        break
+                    self.quiet()
+                    r = c.ask(l)
                 if not r.ok:
                     raise Broken("session", f"{l}: {r.head}")
             after = kept(c.ask("INFO").json())
@@ -415,8 +452,22 @@ class Player:
                 f, g = l["foreground"], one["channels"].get(c, {}).get("layers", {}).get(n, {}).get("foreground")
                 if not f or not g or f["clip"] != g["clip"] or f["paused"] or g["paused"] or l["volume"] < .3 or f["length"] - f["position"] < f.get("fade", 0) / 2 or two["levels"].get(f["clip"]) or two["gains"].get(f["clip"], 0) < -9:
                     continue
-                if g["position"] > 300 and f["position"] > g["position"] and f["position"] + 1200 < f["length"] and self.heard.get(int(c), 0) < t:
+                if g["position"] > 300 and f["position"] > g["position"] and f["position"] + 1200 < f["length"] and self.heard.get(int(c), 0) < t and self.stays_silent(c, n, f, t):
                     raise Broken("sound: silent", f"{c}-{n} plays {f['clip']} at {g['position']} to {f['position']} ms, and channel {c} has not sounded for {time.monotonic() - self.heard.get(int(c), 0):.1f} s: {json.dumps(l, ensure_ascii=False)[:500]}")
+
+    def stays_silent(self, c, n, f, t):
+        """Nothing is heard for 3 s more of the song: between two drums, early in a long fade-in, a lane that is turned down is too quiet to be told of."""
+        end, at = time.monotonic() + 3, f["position"]
+        while time.monotonic() < end:
+            self.screen.watch(.2)
+            now = self.screen.check()["channels"].get(c, {}).get("layers", {}).get(n, {}).get("foreground")
+            while self.ear.read(0):
+                pass
+            self.ear.ask("PING")
+            if self.heard.get(int(c), 0) >= t or not now or now["clip"] != f["clip"] or now["paused"] or now["position"] < at or now["position"] + 1200 > now["length"]:
+                return False
+            at = now["position"]
+        return True
 
     def logs(self):
         text = self.engine.log.read_text(errors="replace")

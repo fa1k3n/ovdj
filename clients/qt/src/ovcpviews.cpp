@@ -159,7 +159,8 @@ void OvcpViews::build() {
                 silent |= parts.last().toMap().value("silent").toBool();
                 check |= parts.last().toMap().value("check").toBool();
             }
-            mixes << QVariantMap{{"st", m.st}, {"name", names.join(QStringLiteral(" → "))}, {"missing", missing}, {"silent", silent}, {"check", check}, {"songs", parts}};
+            const QString meets = all[m.first].meets, how = meets.isEmpty() ? QString() : meetWords(meets);
+            mixes << QVariantMap{{"st", m.st}, {"meets", meets}, {"meetsSays", how.left(1).toUpper() + how.mid(1)}, {"name", names.join(QStringLiteral(" → "))}, {"missing", missing}, {"silent", silent}, {"check", check}, {"songs", parts}};
         }
         const auto [icon, color] = lookOf(r.lane);
         const QJsonObject fg = r.lane.value("foreground").toObject();
@@ -180,7 +181,10 @@ void OvcpViews::build() {
                            {"stuck", laneStuck(r.lane)},
                            {"hold", r.lane.value("hold").toBool()},
                            {"resume", r.lane.value("resume").toBool()},
-                           {"mix", r.lane.value("mix").toInt()},
+                           {"mix", int(laneMix(r.lane))},
+                           {"beats", laneBeats(r.lane)},
+                           {"meets", then.isEmpty() ? r.lane.value("match").toString() : QString()},
+                           {"meetsHow", meetWords(r.lane.value("match").toString())},
                            {"shape", r.lane.value("shape").toString("smooth")},
                            {"then", then},
                            {"with", r.lane.value("with").toVariant().toStringList()},
@@ -936,6 +940,36 @@ void OvcpViews::insertSong(const QString &clip, const QString &to, int at, bool 
     edit({to}, QStringList{loadAgain(to, e, at)} + planEdits(to, was, all), tr("Add"));
 }
 
+void OvcpViews::setEntrance(const QString &addr, const QString &sting, const QString &theme) {
+    const QJsonArray all = planOf(lane(addr));
+    if (lane(addr).isEmpty())
+        return;
+    int n = all.isEmpty() ? 0 : 1;
+    while (n > 0 && n < all.size() && all[n].toObject().value("auto").toBool())
+        ++n;
+    QList<QJsonObject> now;
+    for (const QString &clip : {sting, theme}) {
+        if (clip.isEmpty())
+            continue;
+        QJsonObject e{{"clip", clip}};
+        for (int i = 0; i < n; ++i)
+            if (all[i].toObject().value("clip").toString() == clip)
+                e = all[i].toObject();
+        now << joinedBy(e, now.isEmpty() ? "end" : "cut", 0, now.isEmpty() ? QJsonObject() : now.last());
+    }
+    bool same = now.size() == n;
+    for (int i = 0; same && i < n; ++i)
+        same = now[i].value("clip") == all[i].toObject().value("clip");
+    if (same)
+        return;
+    QStringList cmds;
+    if (n)
+        cmds << QString("CLEAR %1 PLAN 1 COUNT %2").arg(addr).arg(n);
+    for (int i = 0; i < now.size(); ++i)
+        cmds << loadAgain(addr, now[i], i + 1);
+    edit({addr}, cmds, tr("Entrance"));
+}
+
 void OvcpViews::removeAlone(const QString &addr, int entry) {
     const QJsonArray all = planOf(lane(addr));
     if (entry < 1 || entry > all.size())
@@ -1223,8 +1257,10 @@ void OvcpViews::newGame() {
             emit toast(stopFirst());
         else if (!m.ok())
             emit toast(tr("New game: %1").arg(reason(m)));
-        else
+        else {
+            m_game->cardAgain(); // a show begins with its first match (#453)
             emit toast(tr("New game: every shortcut from its first song, 0–0"));
+        }
     });
 }
 
@@ -1459,6 +1495,8 @@ void OvcpViews::sessionLoad(const QString &name, bool fresh) {
     for (const QString &c : stopNowCommands(m_game->channels()))
         send(c, tr("Stop"));
     send("SESSION LOAD " + OvcpLine::quote(name) + (fresh ? " FRESH" : ""), tr("Load"), [this, name, fresh](const OvcpMessage &m) {
+        if (m.ok() && fresh)
+            m_game->cardAgain();
         if (m.ok())
             emit toast(QString(fresh ? tr("New game from %1") : tr("Loaded %1")).arg(name));
         else if (m.code == 403)
@@ -1506,6 +1544,8 @@ void OvcpViews::spotifyCode(const QString &url) {
             emit toast(tr("Spotify: %1").arg(reason(m)));
     });
 }
+
+void OvcpViews::spotifyFetch() { send("STREAMING SPOTIFY FETCH", "Spotify"); }
 
 void OvcpViews::spotifyLogout() { send("STREAMING SPOTIFY LOGOUT", "Spotify"); }
 

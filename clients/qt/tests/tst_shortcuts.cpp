@@ -40,6 +40,57 @@ private slots:
         for (const Shortcut &s : l)
             QVERIFY(!s.does("stop") && !s.does("stopnow"));
     }
+    /// DC-166: a show with a card has its two entrances, Next match and Someone else, and then the other lanes.
+    void aShowsShortcuts() {
+        const List l = standardShow(lanes(5));
+        QVERIFY(valid(l));
+        QCOMPARE(get(l, "entrance1").cells(), QRect(0, 0, 4, 2));
+        QCOMPARE(get(l, "entrance2").cells(), QRect(4, 0, 4, 2));
+        QCOMPARE(get(l, "nextmatch").cells(), QRect(0, 2, 4, 2));
+        QCOMPARE(get(l, "someone").cells(), QRect(4, 2, 2, 2));
+        QCOMPARE(get(l, "announce").cells(), QRect(8, 0, 4, 4));
+        QCOMPARE(get(l, "crossfade").cells(), QRect(9, 4, 1, 1));
+        for (const QString &a : lanes(5))
+            QVERIFY2(!get(l, a).id.isEmpty(), qPrintable(a));
+        QCOMPARE(read(write(l)), l);
+        QVERIFY(!maySmall(get(l, "nextmatch")) && !maySmall(get(l, "entrance1")) && !maySmall(get(l, "someone")));
+        for (int n = 0; n <= 30; ++n)
+            QVERIFY2(valid(standardShow(lanes(n))), qPrintable(QString::number(n)));
+    }
+    /// DC-167: who is in the entrances: one each, then smaller side by side; the others' places in the order do not change.
+    void whoIsInTheEntrances() {
+        const List l = standardShow(lanes(3));
+        QCOMPARE(seats(l), 4);
+        const auto ids = [](const List &of) { QStringList out; for (const Shortcut &s : of) out << s.id; return out; };
+        List s = seated(l, {"1-81", "1-82"});
+        QVERIFY(valid(s));
+        QCOMPARE(ids(s), ids(l));
+        QCOMPARE(get(s, "entrance1").lane(), "1-81");
+        QCOMPARE(get(s, "entrance1").size, 'M');
+        QCOMPARE(get(s, "entrance2").lane(), "1-82");
+        // three: the first place is shared
+        s = seated(l, {"1-81", "1-82", "1-83"});
+        QVERIFY(valid(s));
+        QCOMPARE(get(s, "entrance1").cells(), QRect(0, 0, 2, 2));
+        QCOMPARE(get(s, "entrance1/2").cells(), QRect(2, 0, 2, 2));
+        QCOMPARE(get(s, "entrance2").cells(), QRect(4, 0, 4, 2));
+        QCOMPARE(s.last().id, "entrance1/2"); // the keys of the others stay theirs
+        s = seated(l, {"1-81", "1-82", "1-83", "1-84"});
+        QVERIFY(valid(s));
+        QCOMPARE(s.size(), l.size() + 2);
+        // more than there is room for: the first four
+        QCOMPARE(seated(l, {"1-81", "1-82", "1-83", "1-84", "1-85"}), s);
+        // one, and none: no empty button, but a key keeps its place
+        QCOMPARE(seated(l, {"1-81"}).size(), l.size() - 1);
+        QCOMPARE(ids(seated(l, {"1-81"}, true)), ids(l));
+        QVERIFY(get(seated(l, {}, true), "entrance1").actions.isEmpty());
+        // a large one is shared as two under each other, or as four
+        List big = read(QJsonArray{QJsonObject{{"id", "e"}, {"size", "L"}, {"at", QJsonArray{0, 0}}, {"actions", QJsonArray{QJsonObject{{"do", "entrance"}}}}}});
+        QCOMPARE(seats(big), 4);
+        QCOMPARE(get(seated(big, {"1-81", "1-82"}), "e/2").cells(), QRect(0, 2, 4, 2));
+        QCOMPARE(get(seated(big, {"1-81", "1-82", "1-83", "1-84"}), "e/4").cells(), QRect(2, 2, 2, 2));
+        QVERIFY(valid(seated(big, {"1-81", "1-82", "1-83"})));
+    }
     void everyLaneHasAShortcutAsLongAsThereIsRoom() {
         for (int n = 0; n <= 30; ++n) {
             const List l = standard(lanes(n));
