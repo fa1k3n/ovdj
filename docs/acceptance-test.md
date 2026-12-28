@@ -849,6 +849,8 @@ Needs: A38. Nobody has heard this yet, so listen well: with good headphones or l
     the beat, starts on a bar, and goes back to its own tempo without a jump. Wait for the next join. → An ordinary crossfade of 4 seconds.
 11. Turn on **Shuffle** and let three songs go by. → Each comes in on the beat where the sign at the next song says so.
 12. Choose **2 s** in the dialog, save, and turn **Shuffle** off. → The signs are gone.
+13. Play **Break music**, arm **On the beat**, press **Intermission** with a song that fits, and at once **Home goal**. Stop the goal song. → The
+    intermission's song is heard at once, with no silence first (#558).
 
 ### A40. One press starts several shortcuts
 
