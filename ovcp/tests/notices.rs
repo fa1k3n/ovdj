@@ -7,6 +7,7 @@ use std::time::Duration;
 use axum::Router;
 use axum::http::StatusCode;
 use axum::routing::post;
+use ovcp::automation::Automation;
 use ovcp::config::Config;
 use ovcp::handle::Shared;
 use ovcp::hub::Hub;
@@ -51,7 +52,7 @@ async fn what_goes_wrong_is_told_once_and_without_songs_or_people() {
     let set = Config::parse(&format!("[notice]\nurl = \"{url}\"\narena = \"Ishallen\"\n")).unwrap().notice;
     let mut core = ovcp::script::standard();
     core.media.insert("goals/a".into(), ovcp::core::ClipInfo { length: 60_000, title: Some("Secret Song".into()), ..Default::default() });
-    let mut hub = Hub::new(core);
+    let mut hub = Hub::new(core, Automation::boxed());
     hub.scripts(&[("fails".into(), FAILS.into())], 0);
     (hub.game.gametime, hub.game.matchdata) = ovcp::game::OVR;
     hub.game.poller = true;
@@ -61,7 +62,7 @@ async fn what_goes_wrong_is_told_once_and_without_songs_or_people() {
 
     // an output that was there is lost, and comes and goes
     for state in ["missing", "ok", "lost", "ok", "lost"] {
-        shared.act(|h, now| h.output(1, state, None, now)).await;
+        shared.act(|h, now| h.output_of(1, 1, state, None, None, now)).await;
     }
     assert_eq!(came(&got, 1).await, ["Ishallen :: The sound output of default is lost."]);
 

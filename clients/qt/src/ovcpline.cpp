@@ -1,5 +1,7 @@
 #include "ovcpline.h"
 
+#include <QJsonDocument>
+
 namespace OvcpLine {
 
 QStringList split(const QString &line, bool *ok) {
@@ -68,3 +70,7 @@ bool validReq(const QString &id) {
 }
 
 } // namespace OvcpLine
+
+QJsonObject OvcpMessage::json() const {
+    return body.isEmpty() ? QJsonObject() : QJsonDocument::fromJson(body.first().toUtf8()).object();
+}

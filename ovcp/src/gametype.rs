@@ -29,8 +29,8 @@ use std::collections::{BTreeMap, BTreeSet};
 use ovdj_names::{Message, PRODUCT, msg};
 use serde_json::{Map, Value, json};
 
-use crate::automation::{MAX_INSTANCES, Saved};
 use crate::core::{AUTO_MIX, Anchors, Audio, Core, Cue, Lane, Points, Shape, anchors, is_spotify, streams};
+use crate::instance::{MAX_INSTANCES, Saved};
 use crate::line::{Addr, GAIN_MAX, GAIN_MIN, Piece, Then, parse_addr};
 use crate::state::{SavedCue, SavedLane, Show};
 use crate::venues;
@@ -918,7 +918,7 @@ mod tests {
         for c in ["goals/a", "goals/b", "pause/a", "pause/b", "sfx/horn"] {
             core.media.insert(c.into(), clip(100_000));
         }
-        Hub::new(core)
+        Hub::new(core, crate::automation::Automation::boxed())
     }
 
     fn lines(out: &Out) -> Vec<&str> {
@@ -1155,7 +1155,7 @@ mod tests {
     fn a_plan_made_at_home_says_what_its_songs_are_and_opens_there_as_it_was() {
         let mut core = Core::with_channels([1, 2]);
         core.media.insert("own/song".into(), crate::core::ClipInfo { length: 9000, mark: Some("o1".into()), ..Default::default() });
-        let mut h = Hub::new(core);
+        let mut h = Hub::new(core, crate::automation::Automation::boxed());
         let id = h.connect();
         let mut say = |l: &str| lines(&h.line(id, l, 0)).iter().map(|s| s.to_string()).collect::<Vec<_>>();
         let track = "spotify:track:4uLU6hMCjMI75M1A2tKUQC";

@@ -4,6 +4,7 @@
 #include "mididevice.h"
 #include "ovcpclient.h"
 #include "ovcpgame.h"
+#include "ovcplink.h"
 #include "control.h"
 
 #include <QDir>
@@ -116,6 +117,7 @@ class TestController : public QObject {
     QTemporaryDir dir;
     FakeServer *fake = nullptr;
     OvcpClient *client = nullptr;
+    OvcpLink *link = nullptr;
     OvcpGame *game = nullptr;
     Control *settings = nullptr;
     Controller *ctl = nullptr;
@@ -165,8 +167,9 @@ private slots:
         client = new OvcpClient;
         client->setAddress(fake->address());
         game = new OvcpGame(client);
+        link = new OvcpLink(client);
         settings = new Control;
-        ctl = new Controller(client, game, settings);
+        ctl = new Controller(link, game, settings);
         ctl->setFactory([this] { return dev = new FakeMidi; });
         client->start();
         QTRY_VERIFY(game->up());
@@ -176,6 +179,7 @@ private slots:
         delete ctl;
         delete settings;
         delete game;
+        delete link;
         delete client;
         delete fake;
     }

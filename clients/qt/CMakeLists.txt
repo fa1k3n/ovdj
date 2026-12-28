@@ -31,6 +31,7 @@ qt_add_library(ovdj_desktop_core STATIC
     src/spotifycatcher.h src/spotifycatcher.cpp
     src/ovcpline.h src/ovcpline.cpp
     src/ovcpclient.h src/ovcpclient.cpp
+    src/ovcplink.h src/ovcplink.cpp
     src/ovcplog.h src/ovcplog.cpp
     src/ovcpcompleter.h src/ovcpcompleter.cpp
     src/ovcprules.h src/ovcprules.cpp

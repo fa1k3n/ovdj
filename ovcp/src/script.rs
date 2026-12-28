@@ -51,6 +51,7 @@ use serde_json::Value;
 
 use std::path::Path;
 
+use crate::automation::Automation;
 use crate::core::{ClipInfo, Core, MediaChange};
 use crate::hub::{Done, Hub, Id, Job, JobOp, Out, spotify_json};
 use crate::ovr;
@@ -161,7 +162,7 @@ pub fn run_in(text: &str, dir: Option<&Path>) -> Result<(), String> {
     let venue: Vec<u32> = core.channels.keys().copied().collect();
     let pfl = core.player().is_some();
     let venue_outputs: Vec<(u32, Vec<crate::core::OutputState>)> = core.channels.iter().map(|(c, ch)| (*c, ch.outputs.clone())).collect();
-    let mut hub = Hub::new(core).with_store(Box::new(disk.clone()));
+    let mut hub = Hub::new(core, Automation::boxed()).with_store(Box::new(disk.clone()));
     hub.spotify_status(spotify_json(&sim_status("out", None, None)), 0);
     let mut cur = String::from("screen");
     let mut now = 0u64;
@@ -224,7 +225,7 @@ pub fn run_in(text: &str, dir: Option<&Path>) -> Result<(), String> {
             core.media = std::mem::take(&mut hub.core.media);
             // The same server again: built with what it had (the OVR fetcher, the game lists).
             let (poller, lists) = (hub.game.poller, hub.game.lists);
-            hub = Hub::new(core).with_store(Box::new(disk.clone()));
+            hub = Hub::new(core, Automation::boxed()).with_store(Box::new(disk.clone()));
             (hub.game.poller, hub.game.lists) = (poller, lists);
             hub.scripts(&scripts, now);
             if let Some(json) = disk.state() {

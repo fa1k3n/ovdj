@@ -5,6 +5,7 @@
 #include "deckrender.h"
 #include "ovcpclient.h"
 #include "ovcpgame.h"
+#include "ovcplink.h"
 #include "pulse.h"
 #include "control.h"
 #include "settings.h"
@@ -145,6 +146,7 @@ class TestStreamDeck : public QObject {
     QTemporaryDir dir;
     FakeServer *fake = nullptr;
     OvcpClient *client = nullptr;
+    OvcpLink *link = nullptr;
     OvcpGame *game = nullptr;
     Control *settings = nullptr;
     StreamDeck *deck = nullptr;
@@ -166,9 +168,10 @@ private slots:
         client->setName("desktop-test");
         client->setAddress(fake->address());
         game = new OvcpGame(client);
+        link = new OvcpLink(client);
         settings = new Control;
         settings->setGreet(false); // but in its own tests
-        deck = new StreamDeck(client, game, settings);
+        deck = new StreamDeck(link, game, settings);
         deck->setFactory([this] { return dev = new FakeDeck; });
         client->start();
         QVERIFY(QTest::qWaitFor([&] { return game->up(); }, 3000));
@@ -177,6 +180,7 @@ private slots:
         delete deck;
         delete settings;
         delete game;
+        delete link;
         delete client;
         delete fake;
     }
@@ -862,7 +866,7 @@ private slots:
         delete std::exchange(deck, nullptr);
         delete std::exchange(settings, nullptr);
         settings = new Control({{"layouts-before", QJsonObject{{"mini", "announce,pad,score,,stop-now,new-game"}}}});
-        deck = new StreamDeck(client, game, settings);
+        deck = new StreamDeck(link, game, settings);
         deck->setFactory([this] { return dev = new FakeDeck; });
         deck->setEnabled(true);
         QCOMPARE(deck->grid(), Deck::standard());

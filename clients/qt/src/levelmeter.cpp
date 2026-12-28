@@ -1,5 +1,5 @@
 #include "levelmeter.h"
-#include "ovcpclient.h"
+#include "ovcplink.h"
 
 #include <QDateTime>
 #include <QPainter>
@@ -14,19 +14,19 @@ LevelMeter::LevelMeter(QQuickItem *parent) : QQuickPaintedItem(parent) {
         connect(this, s, this, [this] { update(); });
 }
 
-QObject *LevelMeter::source() const { return m_client; }
+QObject *LevelMeter::source() const { return m_link; }
 
 void LevelMeter::setSource(QObject *client) {
-    auto *c = qobject_cast<OvcpClient *>(client);
-    if (c == m_client)
+    auto *c = qobject_cast<OvcpLink *>(client);
+    if (c == m_link)
         return;
-    if (m_client)
-        disconnect(m_client, nullptr, this, nullptr);
-    m_client = c;
-    if (m_client) {
-        m_client->listen(); // whatever page is first
-        connect(m_client, &OvcpClient::connectedChanged, this, &LevelMeter::reset);
-        connect(m_client, &OvcpClient::loudness, this, [this](int channel, double lufs, double peak) { hear(channel, lufs, peak, QDateTime::currentMSecsSinceEpoch()); });
+    if (m_link)
+        disconnect(m_link, nullptr, this, nullptr);
+    m_link = c;
+    if (m_link) {
+        m_link->listen(); // whatever page is first
+        connect(m_link, &OvcpLink::connectedChanged, this, &LevelMeter::reset);
+        connect(m_link, &OvcpLink::loudness, this, [this](int channel, double lufs, double peak) { hear(channel, lufs, peak, QDateTime::currentMSecsSinceEpoch()); });
     }
     reset();
     emit sourceChanged();

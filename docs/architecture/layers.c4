@@ -1,16 +1,22 @@
-// The code of OV DJ in layers (#456): each source file is one module, and each module is in one layer. `may` names the layers
-// that a layer may use; its own it may use as long as nothing goes round. ovcp/tests/architecture.rs reads this file, compares
-// it with the code, and writes uses.c4. A new source file gets its place here.
+// The code of OV DJ in layers (#456, #560): each source file is one module, and each module is in one layer.
+//
+// `on` names the one layer right under a layer. That one it may use, and those marked `under 'all'`; its own it may use as long as
+// nothing goes round. Any other layer that it uses is in `also`, and `why` says the reason. What a lower layer needs of a higher
+// one it asks through a trait, a signal or a function that it owns itself: the higher one uses that, and never the other way.
+//
+// ovcp/tests/architecture.rs reads this file, compares it with the code, and writes uses.c4. A new source file gets its place here.
 
 model {
 
   engineCode = system 'The code of OV DJ Engine' {
-    description 'From the top down: each layer uses the ones below it, and none above'
+    description 'From the top down: each layer uses the one right under it, and Shared and the crates. Automation is beside the edges'
 
     start = layer 'Start' {
       description 'Puts the parts together: the only place that may know them all'
       metadata {
-        may 'trial edges way hub rules scripts lines shared libs'
+        on 'edges'
+        also 'trial scripts way hub rules'
+        why 'It makes the parts and joins them, so it has to know each one'
       }
       main = module 'main.rs' {
         metadata {
@@ -26,7 +32,9 @@ model {
     trial = layer 'Session files' {
       description 'For the tests: a screen, a clock and edges that are not real'
       metadata {
-        may 'hub rules scripts lines shared libs'
+        on 'hub'
+        also 'scripts rules'
+        why 'It stands in for the edges in the tests: it makes a hub without them, and looks into the state to find what no screen was told'
       }
       script = module 'script.rs' {
         metadata {
@@ -40,9 +48,9 @@ model {
       }
     }
     edges = layer 'Edges' {
-      description 'The network, the disk, the sound cards. They hand lines and news to the hub and carry out what it gives back; the rules they never call'
+      description 'The network, the disk, the sound cards. They hand lines and news to the hub and carry out what it gives back, all of it through the way to the hub'
       metadata {
-        may 'way hub lines shared libs'
+        on 'way'
       }
       server = module 'server.rs' {
         metadata {
@@ -120,10 +128,26 @@ model {
         }
       }
     }
-    way = layer 'Way to the hub' {
-      description 'The hub behind its lock, the clock, and who gets which line: what every edge goes through, and no edge itself'
+    scripts = layer 'Automation' {
+      description 'Lua scripts: a client of the hub, as the edges are, but inside the engine. The hub calls them through its own trait Scripts, and they answer through its trait Host; they never see the hub itself'
       metadata {
-        may 'hub lines shared libs'
+        on 'way'
+      }
+      automation = module 'automation.rs' {
+        metadata {
+          path 'ovcp/src/automation.rs'
+        }
+      }
+    }
+    way = layer 'Way to the hub' {
+      description 'What every edge and script goes through: the hub behind its lock, the clock, who gets which line, and what of the hub they may see'
+      metadata {
+        on 'hub'
+      }
+      door = module 'door.rs' {
+        metadata {
+          path 'ovcp/src/door.rs'
+        }
       }
       handle = module 'handle.rs' {
         metadata {
@@ -132,13 +156,18 @@ model {
       }
     }
     hub = layer 'Hub' {
-      description 'Between lines and rules: the one way in for every screen, script and edge'
+      description 'Between lines and rules: the one way in for every screen, script and edge. ports.rs has what it asks of those above it, as traits of its own'
       metadata {
-        may 'rules scripts lines shared libs'
+        on 'rules'
       }
       hub = module 'hub.rs' {
         metadata {
           path 'ovcp/src/hub.rs'
+        }
+      }
+      ports = module 'ports.rs' {
+        metadata {
+          path 'ovcp/src/ports.rs'
         }
       }
       why = module 'why.rs' {
@@ -150,7 +179,7 @@ model {
     rules = layer 'Rules and state' {
       description 'What a command does. The time is handed in; no network, no disk, no sound'
       metadata {
-        may 'scripts lines shared libs'
+        on 'shared'
       }
       core = module 'core.rs' {
         metadata {
@@ -188,21 +217,11 @@ model {
         }
       }
     }
-    scripts = layer 'Automation' {
-      description 'Lua scripts: a client of the hub inside the engine. They send lines and hear events through the trait Host, and never see the core'
+    shared = layer 'Shared' {
+      description 'The words that all speak: the lines of OVCP and what the sound is told, plain data and sums. No state, and nothing outside'
       metadata {
-        may 'lines shared libs'
-      }
-      automation = module 'automation.rs' {
-        metadata {
-          path 'ovcp/src/automation.rs'
-        }
-      }
-    }
-    lines = layer 'Lines' {
-      description 'A line to a command'
-      metadata {
-        may 'shared libs'
+        on 'libs'
+        under 'all'
       }
       audio = module 'audio.rs' {
         metadata {
@@ -213,12 +232,6 @@ model {
         metadata {
           path 'ovcp/src/line.rs'
         }
-      }
-    }
-    shared = layer 'Shared' {
-      description 'Plain data and sums that any layer may use'
-      metadata {
-        may 'libs'
       }
       lib = module 'lib.rs' {
         metadata {
@@ -240,6 +253,11 @@ model {
           path 'ovcp/src/ovr.rs'
         }
       }
+      instance = module 'instance.rs' {
+        metadata {
+          path 'ovcp/src/instance.rs'
+        }
+      }
       words = module 'words.rs' {
         metadata {
           path 'ovcp/src/words.rs'
@@ -249,7 +267,7 @@ model {
     libs = layer 'Crates' {
       description 'Libraries of their own; cargo lets none of them go round'
       metadata {
-        may ''
+        under 'all'
       }
       names = module 'names' {
         metadata {
@@ -289,12 +307,14 @@ model {
   }
 
   desktopCode = system 'The code of OV DJ Desktop' {
-    description 'From the top down: each layer uses the ones below it, and none above'
+    description 'From the top down: each layer uses the one right under it, and Shared. The controllers are beside the pages'
 
     start = layer 'Start' {
       description 'Makes the parts and joins them'
       metadata {
-        may 'testport pages surfaces views_ connection devices shared'
+        on 'pages'
+        also 'testport surfaces views_ connection devices'
+        why 'It makes the parts and joins them, so it has to know each one'
       }
       main = module 'main' {
         metadata {
@@ -305,7 +325,9 @@ model {
     testport = layer 'Test port' {
       description 'Off unless a test asks: presses and reads everything'
       metadata {
-        may 'pages surfaces views_ connection devices shared'
+        on 'pages'
+        also 'surfaces views_ connection devices'
+        why 'Only there for the tests, which read and press every part'
       }
       automation = module 'automation' {
         metadata {
@@ -316,7 +338,9 @@ model {
     pages = layer 'Pages' {
       description 'What is seen: QML, and the pictures it draws. A press goes to a view, never as a line to the connection'
       metadata {
-        may 'surfaces views_ connection shared'
+        on 'views_'
+        also 'surfaces'
+        why 'Setup shows which controllers, headphones and microphone there are and sets them, and draws a key as the deck does'
       }
       qml = module 'qml' {
         metadata {
@@ -338,16 +362,13 @@ model {
           path 'clients/qt/src/ovcpart'
         }
       }
-      covers = module 'covers' {
-        metadata {
-          path 'clients/qt/src/covers'
-        }
-      }
     }
     surfaces = layer 'Controllers and own sound' {
       description 'Stream Deck, DJ controller, jog wheel, headphones and microphone: other screens of the same views'
       metadata {
-        may 'views_ connection devices shared'
+        on 'views_'
+        also 'devices'
+        why 'Beside the views it has the drivers under it: keys and bytes, which no view and no page should know of'
       }
       controls = module 'controls' {
         metadata {
@@ -406,9 +427,9 @@ model {
       }
     }
     views_ = layer 'Views' {
-      description 'What the pages and the controllers show and send, from what the engine said'
+      description 'What the pages and the controllers show and send, from what the engine said. ovcplink is the connection as they may see it'
       metadata {
-        may 'connection shared'
+        on 'connection'
       }
       ovcpgame = module 'ovcpgame' {
         metadata {
@@ -455,6 +476,16 @@ model {
           path 'clients/qt/src/ovcpcompleter'
         }
       }
+      covers = module 'covers' {
+        metadata {
+          path 'clients/qt/src/covers'
+        }
+      }
+      ovcplink = module 'ovcplink' {
+        metadata {
+          path 'clients/qt/src/ovcplink'
+        }
+      }
       ovcplog = module 'ovcplog' {
         metadata {
           path 'clients/qt/src/ovcplog'
@@ -484,23 +515,18 @@ model {
     connection = layer 'Connection' {
       description 'The one connection to the engine'
       metadata {
-        may 'shared'
+        on 'shared'
       }
       ovcpclient = module 'ovcpclient' {
         metadata {
           path 'clients/qt/src/ovcpclient'
         }
       }
-      ovcpline = module 'ovcpline' {
-        metadata {
-          path 'clients/qt/src/ovcpline'
-        }
-      }
     }
     devices = layer 'Devices and the outside' {
       description 'USB, MIDI, sound cards and the browser that comes back. They know keys and bytes, not what they mean'
       metadata {
-        may 'shared'
+        on 'shared'
       }
       devices = module 'devices' {
         metadata {
@@ -539,9 +565,9 @@ model {
       }
     }
     shared = layer 'Shared' {
-      description 'Settings, language, names'
+      description 'Settings, language, names, and how a line of OVCP is written'
       metadata {
-        may ''
+        under 'all'
       }
       settings = module 'settings' {
         metadata {
@@ -556,6 +582,11 @@ model {
       language = module 'language' {
         metadata {
           path 'clients/qt/src/language'
+        }
+      }
+      ovcpline = module 'ovcpline' {
+        metadata {
+          path 'clients/qt/src/ovcpline'
         }
       }
       util = module 'util' {

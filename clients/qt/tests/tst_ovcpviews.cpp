@@ -2,6 +2,7 @@
 // Sessions and Settings show from the server's state, and what their presses send.
 #include "ovcpclient.h"
 #include "ovcpgame.h"
+#include "ovcplink.h"
 #include "ovcpgametypes.h"
 #include "ovcpvenues.h"
 #include "ovcpviews.h"
@@ -1206,7 +1207,8 @@ private slots:
         qputenv("OVDJ_SHUTTLE_DEVICE", "fake");
         Settings settings;
         settings.setControllers({});
-        Controls controls(client, game, &settings);
+        OvcpLink link(client);
+        Controls controls(&link, game, &settings);
         controls.start();
         controls.setLooking(true);
         QVERIFY(controls.add("deck", "FAKE-DECK-1"));

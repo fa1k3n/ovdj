@@ -1,5 +1,5 @@
 #include "localplay.h"
-#include "ovcpclient.h"
+#include "ovcplink.h"
 #include "ovcpgame.h"
 #include "ovdj_desktop_sound.h"
 #include "settings.h"
@@ -15,8 +15,8 @@ static QVariantMap about(const QString &file) {
     return {{"name", f.completeBaseName()}, {"missing", !f.isFile()}};
 }
 
-LocalPlay::LocalPlay(OvcpClient *client, OvcpGame *game, Settings *settings, QObject *parent, int wait)
-    : QObject(parent), m_client(client), m_settings(settings), m_wait(wait) {
+LocalPlay::LocalPlay(OvcpLink *link, OvcpGame *game, Settings *settings, QObject *parent, int wait)
+    : QObject(parent), m_link(link), m_settings(settings), m_wait(wait) {
     m_look.setInterval(100);
     connect(&m_look, &QTimer::timeout, this, &LocalPlay::look);
     m_tick.setInterval(qMin(1000, wait));
@@ -28,7 +28,7 @@ LocalPlay::LocalPlay(OvcpClient *client, OvcpGame *game, Settings *settings, QOb
         }
     });
     const auto follow = [this] {
-        if (m_client->connected()) {
+        if (m_link->connected()) {
             m_since.invalidate();
             m_tick.stop();
         } else if (!m_since.isValid()) {
@@ -40,7 +40,7 @@ LocalPlay::LocalPlay(OvcpClient *client, OvcpGame *game, Settings *settings, QOb
         emit ticked();
         emit changed();
     };
-    connect(client, &OvcpClient::connectedChanged, this, follow);
+    connect(link, &OvcpLink::connectedChanged, this, follow);
     connect(settings, &Settings::localChanged, this, &LocalPlay::changed);
     // Stop music, from whatever has that button or key, is all the music
     connect(game, &OvcpGame::stopPressed, this, &LocalPlay::stop);
@@ -53,7 +53,7 @@ bool LocalPlay::offered() const {
     return m_since.isValid() && m_since.elapsed() >= m_wait && (!m_settings->localBreaks().isEmpty() || !m_settings->localGoal().isEmpty());
 }
 
-bool LocalPlay::back() const { return !m_plays.isEmpty() && m_alone && m_client->connected(); }
+bool LocalPlay::back() const { return !m_plays.isEmpty() && m_alone && m_link->connected(); }
 
 QString LocalPlay::gone() const {
     if (!m_since.isValid())
@@ -75,7 +75,7 @@ void LocalPlay::start(const QString &what, const QString &file) {
     ps_play_end(m_player);
     m_player = ps_play(file.toUtf8(), m_settings->localOutput().toUtf8());
     if (m_plays.isEmpty())
-        m_alone = !m_client->connected();
+        m_alone = !m_link->connected();
     m_plays = what;
     m_song = about(file).value("name").toString();
     m_stopping = false;

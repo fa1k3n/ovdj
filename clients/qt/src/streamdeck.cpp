@@ -3,21 +3,21 @@
 #include "deckdevice.h"
 #include "deckgreet.h"
 #include "deckrender.h"
-#include "ovcpclient.h"
+#include "ovcplink.h"
 #include "ovcpgame.h"
 #include "pulse.h"
 #include "ovcprules.h"
 #include "control.h"
 
-StreamDeck::StreamDeck(OvcpClient *ovcp, OvcpGame *game, Control *settings, QObject *parent)
-    : QObject(parent), m_ovcp(ovcp), m_game(game), m_settings(settings), m_factory([this] { return DeckDevice::make(m_settings->serial()); }) {
+StreamDeck::StreamDeck(OvcpLink *link, OvcpGame *game, Control *settings, QObject *parent)
+    : QObject(parent), m_link(link), m_game(game), m_settings(settings), m_factory([this] { return DeckDevice::make(m_settings->serial()); }) {
     m_ticker.setInterval(TickMs);
     m_flash.start();
     connect(&m_ticker, &QTimer::timeout, this, &StreamDeck::tick);
     m_greetTimer.setInterval(GreetMs);
     m_greetTimer.setTimerType(Qt::PreciseTimer);
     connect(&m_greetTimer, &QTimer::timeout, this, &StreamDeck::greetOn);
-    connect(m_ovcp, &OvcpClient::connectedChanged, this, [this] {
+    connect(m_link, &OvcpLink::connectedChanged, this, [this] {
         // what was not answered before the connection went is sent again on the next one
         ++m_release;
         m_unanswered = 0;
@@ -40,7 +40,7 @@ StreamDeck::StreamDeck(OvcpClient *ovcp, OvcpGame *game, Control *settings, QObj
     });
     connect(m_settings, &Control::meterChanged, this, &StreamDeck::gridChanged);
     connect(m_settings, &Control::meterChanged, this, &StreamDeck::followLevel);
-    connect(m_ovcp, &OvcpClient::loudness, this, [this](int channel, double, double peak) { hear(channel, peak); });
+    connect(m_link, &OvcpLink::loudness, this, [this](int channel, double, double peak) { hear(channel, peak); });
     connect(this, &StreamDeck::gridChanged, this, &StreamDeck::meterRowsChanged);
     connect(m_settings, &Control::brightnessChanged, this, [this] {
         if (m_device)
@@ -59,7 +59,7 @@ void StreamDeck::setPulse(Pulse *pulse) {
 
 void StreamDeck::followLevel() {
     if (m_device && m_settings->meter() > 0)
-        m_ovcp->listen();
+        m_link->listen();
     draw();
 }
 
@@ -140,7 +140,7 @@ void StreamDeck::stop() {
     announceUp();
     if (std::exchange(m_listening, false)) // the key is not there to be let go
         m_game->holdListening(false);
-    m_ovcp->flush();
+    m_link->flush();
     // the keys go blank first, so the deck does not show a stale state
     const QImage blank = Deck::image(Deck::Face{}, m_settings->skin());
     for (int k = 0; k < Deck::Keys; ++k)
@@ -150,7 +150,7 @@ void StreamDeck::stop() {
     m_shown.clear();
 }
 
-bool StreamDeck::ovcpConnected() const { return m_ovcp->connected() && m_game->up(); }
+bool StreamDeck::ovcpConnected() const { return m_link->connected() && m_game->up(); }
 
 bool StreamDeck::deckConnected() const { return m_device && m_device->connected(); }
 
@@ -164,8 +164,8 @@ Deck::State StreamDeck::state() const {
     Deck::State st = Deck::State::from(m_game->channels());
     for (Deck::Lane &l : st.lanes)
         l.leaving = !m_game->leaving(l.addr()).isEmpty();
-    for (const OvcpClient::Track &t : m_ovcp->tracks())
-        st.titles.insert(t.clip, t.title);
+    for (const auto &[clip, title] : m_link->titles())
+        st.titles.insert(clip, title);
     QStringList shown;
     // those that play or run something, as F1 to F8 have them: Announce, the transitions and the stops are functions of the deck's own
     const QVariantMap card = m_game->card();
@@ -529,7 +529,7 @@ void StreamDeck::bringBack() {
     const QStringList commands = OvcpRules::duckCommands(m_game->channels(), 100, false);
     m_unanswered = int(commands.size());
     for (const QString &c : commands)
-        m_ovcp->request(c, [this, self = QPointer<StreamDeck>(this), release = m_release](const OvcpMessage &) {
+        m_link->press(c, [this, self = QPointer<StreamDeck>(this), release = m_release](const OvcpMessage &) {
             if (self && release == m_release && --m_unanswered == 0)
                 m_bringBack = false;
         });
@@ -540,7 +540,7 @@ void StreamDeck::send(const QStringList &commands, int key) {
         m_failed.remove(key);
     const int press = key >= 0 ? ++m_presses[key] : 0;
     for (const QString &c : commands)
-        m_ovcp->request(c, [self = QPointer<StreamDeck>(this), c, key, press](const OvcpMessage &m) {
+        m_link->press(c, [self = QPointer<StreamDeck>(this), c, key, press](const OvcpMessage &m) {
             if (m.ok())
                 return;
             // the server said no: a key of one's own says so for a moment, with the first error; the others show the

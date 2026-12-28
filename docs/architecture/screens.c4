@@ -20,7 +20,7 @@ model {
       client = component 'OVCP connection' {
         description 'The one connection to the engine: HELLO, SUBSCRIBE, a REQ on every line, what the engine said last, a PING every 5 s, connects again by itself'
         metadata {
-          paths ['clients/qt/src/ovcpclient', 'clients/qt/src/ovcpline']
+          paths ['clients/qt/src/ovcpclient', 'clients/qt/src/ovcplink', 'clients/qt/src/ovcpline']
         }
       }
 

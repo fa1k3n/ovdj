@@ -1,6 +1,6 @@
 #include "controller.h"
 
-#include "ovcpclient.h"
+#include "ovcplink.h"
 #include "ovcpgame.h"
 #include "ovcprules.h"
 #include "control.h"
@@ -46,8 +46,8 @@ bool known(const QString &fn) {
 qint64 nowMs() { return QDateTime::currentMSecsSinceEpoch(); }
 }
 
-Controller::Controller(OvcpClient *ovcp, OvcpGame *game, Control *settings, QObject *parent)
-    : QObject(parent), m_ovcp(ovcp), m_game(game), m_settings(settings), m_factory([this] { return MidiDevice::make(m_settings->serial()); }), m_layout(layoutOf(settings->layout())),
+Controller::Controller(OvcpLink *link, OvcpGame *game, Control *settings, QObject *parent)
+    : QObject(parent), m_link(link), m_game(game), m_settings(settings), m_factory([this] { return MidiDevice::make(m_settings->serial()); }), m_layout(layoutOf(settings->layout())),
       m_announce(game, settings) {
     connect(m_game, &OvcpGame::changed, this, &Controller::again);
     m_send.setSingleShot(true);
@@ -542,7 +542,7 @@ void Controller::flush() {
         return;
     const auto all = std::exchange(m_left, {});
     for (auto it = all.cbegin(); it != all.cend(); ++it)
-        m_ovcp->request(QString("MIXER %1 VOLUME %2 %3").arg(it.key(), QString::number(it.value(), 'f', 3)).arg(FadeMs), [self = QPointer<Controller>(this)](const OvcpMessage &m) {
+        m_link->press(QString("MIXER %1 VOLUME %2 %3").arg(it.key(), QString::number(it.value(), 'f', 3)).arg(FadeMs), [self = QPointer<Controller>(this)](const OvcpMessage &m) {
             if (self && !m.ok())
                 emit self->toast(m.code == 503 ? tr("This screen may not do that (pair it with Engine)") : tr("Level: %1").arg(m.head));
         });

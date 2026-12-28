@@ -17,9 +17,9 @@ use std::sync::{Arc, Mutex};
 use ovdj_store::Loaded;
 use serde::{Deserialize, Serialize};
 
-use crate::automation::Saved;
 use crate::core::{AUTO_MIX, Anchors, Audio, Core, Cue, Curve, Lane, Points, Shape, anchors};
 use crate::game::{Adapters, DataAdapter, Format, Game, GameTime, OVR, TimeAdapter};
+use crate::instance::Saved;
 use crate::line::{Addr, MatchOp, MixerProp, PFL, Piece};
 use crate::playlog::LogFile;
 

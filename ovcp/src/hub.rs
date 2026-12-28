@@ -10,11 +10,11 @@ use std::sync::Arc;
 use ovdj_names::{Message, msg};
 use serde_json::{Map, Value, json};
 
-use crate::automation::{self, Automation, Host, Led, Saved};
 use crate::core::{Audio, ClipInfo, Core, Event, Fx, MediaChange, Reply, Run, is_spotify, streams, track_json};
 use crate::game::{Format, Game};
 use crate::gametype;
 use crate::grid::Grid;
+use crate::instance::Saved;
 use crate::line::{
     self, Addr, AutomationOp, Command, GameTypeOp, LaneOp, NetworkOp, PairWith, Refusal, ServiceOp, SessionOp, StreamingOp, Then, Topic, UpdateOp,
     Uses, VenueOp,
@@ -22,12 +22,12 @@ use crate::line::{
 use crate::ovr;
 use crate::pair::{Access, Pairing};
 use crate::playlog::{self, Clock, PlayLog, PlayLogOp, Stamp};
+use crate::ports::{self, Host, Led, Scripts};
 use crate::state::{self, MemStore, SavedMatch};
 use crate::venues::{self, Venues};
 use crate::why;
 
 // What an edge that keeps things has to know of the rules' own: the disk is behind these (disk.rs, #462).
-pub use crate::automation::MAX_TEXT;
 pub use crate::playlog::{LogFile, LogStore};
 pub use crate::state::{SessionFile, State, Store, slug};
 
@@ -287,7 +287,7 @@ pub struct Hub {
     pub setup_file: Option<String>,
     /// The folder of the venue's own scripts, to show (#335).
     pub scripts_folder: Option<String>,
-    automation: Automation,
+    automation: Box<dyn Scripts>,
     /// What the scripts are still to hear, and what led to it.
     happened: VecDeque<(&'static str, Value, Led)>,
     /// What led to the command of a script that is being done; empty for all others.
@@ -318,7 +318,7 @@ pub struct Hub {
 
 impl Hub {
     /// A hub with its state in memory only (tests, and trying it by hand); see [`Hub::with_store`].
-    pub fn new(core: Core) -> Hub {
+    pub fn new(core: Core, automation: Box<dyn Scripts>) -> Hub {
         let mut h = Hub {
             core,
             game: Game::default(),
@@ -353,7 +353,7 @@ impl Hub {
             takes: HashMap::new(),
             setup_file: None,
             scripts_folder: None,
-            automation: Automation::new(),
+            automation,
             happened: VecDeque::new(),
             led: Led::new(),
             automating: false,
@@ -1169,7 +1169,7 @@ impl Hub {
                 Ok((reply, f)) => {
                     *fx = f;
                     if matches!(cmd, Command::Transition(Some(_))) && fx.events.iter().any(|e| e.name == "TRANSITION") {
-                        self.happen("transition_armed", automation::in_seconds(self.core.transition.json()));
+                        self.happen("transition_armed", ports::in_seconds(self.core.transition.json()));
                     }
                     if let Command::Lane(LaneOp::Remove(a)) = &cmd {
                         self.happened.push_back((REMOVED, a.to_string().into(), Led::new()));
@@ -1688,7 +1688,7 @@ impl Hub {
             })
             .collect();
         json!({
-            "wall": wall, "start": start, "penalties": penalties, "intermission": self.game.format.intermission, "periods": self.game.format.periods, "sport": self.core.sport, "transition": automation::in_seconds(self.core.transition.json()),
+            "wall": wall, "start": start, "penalties": penalties, "intermission": self.game.format.intermission, "periods": self.game.format.periods, "sport": self.core.sport, "transition": ports::in_seconds(self.core.transition.json()),
             "lanes": lanes, "score": {"home": t.score.0, "away": t.score.1}, "period": t.period,
             "overtime": t.period > self.game.format.periods, "clock": t.clock, "left": t.left(&self.game.format), "running": t.running, "final": t.final_,
             "home": g["home"]["name"], "away": g["away"]["name"],
@@ -1696,12 +1696,13 @@ impl Hub {
     }
 
     /// Does `what` with the automation, which reaches the rest of the hub meanwhile. Not from within a script.
-    fn with_automation<T>(&mut self, out: &mut Out, what: impl FnOnce(&mut Automation, &mut dyn Host, u64, &str) -> T) -> T {
+    fn with_automation<T>(&mut self, out: &mut Out, what: impl FnOnce(&mut dyn Scripts, &mut dyn Host, u64, &str) -> T) -> T {
         debug_assert!(!self.automating);
         self.automating = true;
-        let mut a = std::mem::take(&mut self.automation);
+        let none = self.automation.stand_in();
+        let mut a = std::mem::replace(&mut self.automation, none);
         let (now, at) = (self.at, (self.clock)(self.at).text);
-        let done = what(&mut a, &mut Reach { hub: self, out }, now, &at);
+        let done = what(&mut *a, &mut Reach { hub: self, out }, now, &at);
         self.automation = a;
         (self.automating, self.touched) = (false, true);
         done
@@ -1765,7 +1766,7 @@ impl Hub {
     fn tell_automation(&mut self, out: &mut Out) {
         if std::mem::take(&mut self.new_scripts) {
             self.rev += 1;
-            let body = Map::from_iter([("scripts".to_string(), self.automation.scripts().count().into())]);
+            let body = Map::from_iter([("scripts".to_string(), self.automation.scripts().len().into())]);
             self.broadcast(&Event { name: "AUTOMATIONSCRIPTS", topic: Topic::State, body }, true, out);
         }
         for l in self.automation.news() {
@@ -1825,18 +1826,15 @@ impl Hub {
     }
 
     /// `AUTOMATION …` (#335).
-    fn automation_op(&mut self, op: AutomationOp, out: &mut Out) -> Result<Reply, automation::Refused> {
+    fn automation_op(&mut self, op: AutomationOp, out: &mut Out) -> Result<Reply, ports::Refused> {
         let gone = |script: &str| (404, msg!("automation.script_gone", script = script));
         Ok(match op {
             AutomationOp::Info => {
                 let a = &self.automation;
-                Reply::One(json!({"folder": self.scripts_folder, "scripts": a.scripts().count(), "instances": a.count()}).to_string())
+                Reply::One(json!({"folder": self.scripts_folder, "scripts": a.scripts().len(), "instances": a.count()}).to_string())
             }
-            AutomationOp::Scripts => Reply::List(self.automation.scripts().map(|s| s.json().to_string()).collect()),
-            AutomationOp::Script(id) => {
-                let s = self.automation.script(&id).ok_or_else(|| gone(&id))?;
-                Reply::One(json!({"id": s.id, "shipped": s.shipped, "text": s.text}).to_string())
-            }
+            AutomationOp::Scripts => Reply::List(self.automation.scripts().iter().map(Value::to_string).collect()),
+            AutomationOp::Script(id) => Reply::One(self.automation.script(&id).ok_or_else(|| gone(&id))?.to_string()),
             AutomationOp::List => Reply::List(self.automation.json().as_array().into_iter().flatten().map(Value::to_string).collect()),
             AutomationOp::Add { script, set } => {
                 let is = Saved {
@@ -1862,7 +1860,7 @@ impl Hub {
                 self.with_automation(out, |a, h, now, at| a.run(id, h, now, at))?;
                 Reply::Ok
             }
-            AutomationOp::Log(n) => Reply::List(self.automation.log(n.unwrap_or(100)).map(|e| Value::Object(e.0.clone()).to_string()).collect()),
+            AutomationOp::Log(n) => Reply::List(self.automation.log(n.unwrap_or(100)).into_iter().map(|e| Value::Object(e.0).to_string()).collect()),
         })
     }
 
@@ -2500,13 +2498,14 @@ fn reply_lines(name: &str, reply: Reply) -> Vec<String> {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::automation::Automation;
     use crate::core::ClipInfo;
     use crate::game::{Adapters, OVR};
 
     fn hub() -> (Hub, Id) {
         let mut core = crate::script::standard();
         core.media.insert("goals/a".into(), ClipInfo { length: 100_000, title: None, artist: None, art: None, ..Default::default() });
-        let mut h = Hub::new(core);
+        let mut h = Hub::new(core, Automation::boxed());
         let id = h.connect();
         h.line(id, "SUBSCRIBE STATE", 0);
         (h, id)
@@ -2536,7 +2535,7 @@ mod tests {
         let info = ClipInfo { length: 100_000, title: Some("A goal".into()), style: Some("Rock".into()), added: 1_700_000_000, ..Default::default() };
         core.media.insert("goals/a".into(), info);
         core.media.insert("goals/b".into(), ClipInfo { length: 5_000, ..Default::default() });
-        let mut hub = Hub::new(core);
+        let mut hub = Hub::new(core, Automation::boxed());
         let id = hub.connect();
         hub.line(id, "SUBSCRIBE STATE", 0);
         let told = |o: Out| lines(&o).iter().any(|l| l.contains("TEMPO"));
@@ -2829,7 +2828,7 @@ mod tests {
     /// Requirements: RP-59.
     #[test]
     fn with_no_channels_the_state_says_so_and_a_lane_on_a_missing_channel_says_why() {
-        let mut hub = Hub::new(Core::new());
+        let mut hub = Hub::new(Core::new(), Automation::boxed());
         let id = hub.connect();
         let out = hub.line(id, "INFO", 0);
         let state: Value = serde_json::from_str(&out.lines[1].1).unwrap();
@@ -2839,7 +2838,7 @@ mod tests {
         let out = hub.line(id, r#"LANE ADD 3-10 "Bells""#, 0);
         assert_eq!(lines(&out), ["401 LANE ERROR channel 3 is not in Engine's setup (default.toml)"]);
 
-        let mut hub = Hub::new(Core::with_channels([1, 3]));
+        let mut hub = Hub::new(Core::with_channels([1, 3]), Automation::boxed());
         hub.setup_file = Some("/etc/ovdj/default.toml".into());
         let id = hub.connect();
         let state: Value = serde_json::from_str(&hub.line(id, "INFO", 0).lines[1].1).unwrap();
@@ -2851,11 +2850,11 @@ mod tests {
     /// Requirements: RP-33, RP-58.
     #[test]
     fn a_saved_state_with_lanes_on_a_channel_the_venue_lacks_warns() {
-        let mut from = Hub::new(crate::script::standard());
+        let mut from = Hub::new(crate::script::standard(), Automation::boxed());
         let id = from.connect();
         from.line(id, "MIXER 1 DUCK 0.5", 0);
         let st: state::State = serde_json::from_str(&from.state_json()).unwrap();
-        let mut hub = Hub::new(Core::with_channels([1]));
+        let mut hub = Hub::new(Core::with_channels([1]), Automation::boxed());
         hub.restore(st);
         assert_eq!(hub.core.channels[&1].lanes.len(), 6, "the saved lanes win");
         let w = hub.warning.clone().expect("a warning");
@@ -2871,12 +2870,12 @@ mod tests {
             c.media.insert("goals/a".into(), crate::core::ClipInfo { length: 100_000, title: None, artist: None, art: None, ..Default::default() });
             c
         };
-        let mut from = Hub::new(core());
+        let mut from = Hub::new(core(), Automation::boxed());
         let id = from.connect();
         assert_eq!(lines(&from.line(id, "POINTS goals/a IN 5000 OUT 40000", 0)), ["202 POINTS OK"]);
         assert_eq!(from.line(id, "POINTS goals/a", 0).lines[1].1, r#"{"in":5000,"out":40000}"#);
         assert_eq!(from.session_json()["modified"], json!(false));
-        let mut hub = Hub::new(core());
+        let mut hub = Hub::new(core(), Automation::boxed());
         hub.restore(serde_json::from_str(&from.state_json()).unwrap());
         let id = hub.connect();
         assert_eq!(hub.line(id, "POINTS goals/a", 0).lines[1].1, r#"{"in":5000,"out":40000}"#);
@@ -2886,7 +2885,7 @@ mod tests {
     #[test]
     fn a_venues_song_is_heard_by_the_track_confirmed_and_kept_over_a_restart() {
         let disk = MemStore::default();
-        let start = || Hub::new(Core::with_channels([1])).with_store(Box::new(disk.clone()));
+        let start = || Hub::new(Core::with_channels([1]), Automation::boxed()).with_store(Box::new(disk.clone()));
         let mut h = start();
         let id = h.connect();
         let run = |h: &mut Hub, l: &str| {
@@ -2930,7 +2929,7 @@ mod tests {
         let mut core = Core::new();
         core.media.insert("goals/a".into(), ClipInfo { length: 1000, ..Default::default() });
         core.reading = Some((1, 2));
-        let mut h = Hub::new(core);
+        let mut h = Hub::new(core, Automation::boxed());
         h.epoch = 1_700_000_000;
         let id = h.connect();
         assert_eq!(
@@ -2951,7 +2950,7 @@ mod tests {
             let mut c = Core::new();
             c.media.insert(clip.into(), ClipInfo { length: 1000, mark: Some("m1".into()), ..Default::default() });
             c.media.insert("demo".into(), ClipInfo::default());
-            let mut h = Hub::new(c).with_store(Box::new(disk.clone()));
+            let mut h = Hub::new(c, Automation::boxed()).with_store(Box::new(disk.clone()));
             let id = h.connect();
             (h, id)
         };
@@ -3003,12 +3002,12 @@ mod tests {
     /// Requirements: RP-80, RP-116.
     #[test]
     fn the_adapters_are_saved_and_the_settings_only_a_first_start() {
-        let mut from = Hub::new(crate::script::standard());
+        let mut from = Hub::new(crate::script::standard(), Automation::boxed());
         from.game.poller = true;
         let id = from.connect();
         let saved = |hub: &mut Hub| serde_json::from_str::<Value>(&hub.state_json()).unwrap();
         let back = |json: &Value, start: Adapters| {
-            let mut hub = Hub::new(crate::script::standard());
+            let mut hub = Hub::new(crate::script::standard(), Automation::boxed());
             (hub.game.gametime, hub.game.matchdata) = start;
             hub.restore(serde_json::from_value(json.clone()).unwrap());
             (hub.game.gametime, hub.game.matchdata)
@@ -3038,7 +3037,7 @@ mod tests {
 
     #[test]
     fn the_state_has_the_match() {
-        let mut hub = Hub::new(Core::new());
+        let mut hub = Hub::new(Core::new(), Automation::boxed());
         let id = hub.connect();
         for cmd in ["SUBSCRIBE", "INFO"] {
             let out = hub.line(id, cmd, 0);
@@ -3087,7 +3086,7 @@ mod tests {
             let mut core = crate::script::standard();
             core.media
                 .insert("goals/a".into(), ClipInfo { length: 100_000, title: Some("A goal".into()), artist: None, art: None, ..Default::default() });
-            let mut h = Hub::new(core).with_store(Box::new(disk.clone()));
+            let mut h = Hub::new(core, Automation::boxed()).with_store(Box::new(disk.clone()));
             let id = h.connect();
             (h, id)
         };
@@ -3150,7 +3149,7 @@ mod tests {
                     .into(),
             )
             .unwrap();
-        let mut h = Hub::new(crate::script::standard()).with_store(Box::new(disk.clone()));
+        let mut h = Hub::new(crate::script::standard(), Automation::boxed()).with_store(Box::new(disk.clone()));
         let id = h.connect();
         assert_eq!(lines(&h.line(id, "STREAMING TRACKS", 0)).len(), 4, "the old file loads");
         let mut ready = spotify_json(&spotify::Status::off("x"));
@@ -3225,7 +3224,7 @@ mod tests {
         let start = |clips: &[&str]| {
             let mut core = crate::script::standard();
             clips.iter().for_each(|c| drop(core.media.insert(c.to_string(), info(100_000))));
-            let mut h = Hub::new(core).with_store(Box::new(disk.clone()));
+            let mut h = Hub::new(core, Automation::boxed()).with_store(Box::new(disk.clone()));
             let id = h.connect();
             (h, id)
         };
@@ -3283,7 +3282,7 @@ mod tests {
         let (mut h, id) = hub();
         h = h.with_store(Box::new(disk.clone()));
         h.line(id, "LOADBG 1-60 goals/a", 0);
-        let mut h = Hub::new(crate::script::standard());
+        let mut h = Hub::new(crate::script::standard(), Automation::boxed());
         h.restore(serde_json::from_str(&disk.state().unwrap()).unwrap());
         let id = h.connect();
         h.line(id, "SUBSCRIBE", 0);
@@ -3301,7 +3300,7 @@ mod tests {
         let start = || {
             let mut core = crate::script::standard();
             core.media.insert("goals/a".into(), ClipInfo { length: 100_000, ..Default::default() });
-            Hub::new(core).with_store(Box::new(disk.clone()))
+            Hub::new(core, Automation::boxed()).with_store(Box::new(disk.clone()))
         };
         let mut h = start();
         let id = h.connect();
@@ -3334,7 +3333,7 @@ mod tests {
     /// Requirements: RP-151.
     #[test]
     fn the_game_format_is_kept_with_the_game() {
-        let mut hub = Hub::new(crate::script::standard());
+        let mut hub = Hub::new(crate::script::standard(), Automation::boxed());
         let id = hub.connect();
         assert!(!hub.state_json().contains("format"));
         assert_eq!(lines(&hub.line(id, "MATCH FORMAT SAVE U12 PERIODS 2 LENGTH 15:00", 0)), ["202 MATCH OK"]);
@@ -3342,7 +3341,7 @@ mod tests {
         hub.line(id, "MATCH GAME 7", 0);
         hub.line(id, "SESSION RESTART", 0);
         assert_eq!(hub.game.format.name, "U12");
-        let mut again = Hub::new(crate::script::standard());
+        let mut again = Hub::new(crate::script::standard(), Automation::boxed());
         again.restore(serde_json::from_str(&hub.state_json()).unwrap());
         assert_eq!((again.game.format.clone(), again.game.formats.len()), (hub.game.format.clone(), 1));
         hub.line(id, "MATCH FORMAT USE Seniors", 0);
@@ -3354,7 +3353,7 @@ mod tests {
     /// Requirements: RP-50, RP-115.
     #[test]
     fn a_score_by_hand_next_to_ovrs_match_data_is_saved() {
-        let mut hub = Hub::new(crate::script::standard());
+        let mut hub = Hub::new(crate::script::standard(), Automation::boxed());
         hub.game.poller = true;
         let id = hub.connect();
         hub.line(id, "MATCH MATCHDATA OVR", 0);
@@ -3364,7 +3363,7 @@ mod tests {
         assert_eq!(hub.game.json()["mismatch"], json!(true));
         let saved = hub.state_json();
         assert!(!saved.contains("Testsson"));
-        let mut again = Hub::new(crate::script::standard());
+        let mut again = Hub::new(crate::script::standard(), Automation::boxed());
         again.restore(serde_json::from_str(&saved).unwrap());
         assert_eq!((again.game.time.score, again.game.time.period), ((3, 2), 2));
         // Set over OVR's own score it is saved as well; what OVR reports is not.
@@ -3390,8 +3389,8 @@ mod tests {
 
     /// What the scripts logged and sent since the start.
     fn logged(h: &Hub) -> Vec<String> {
-        let one = |e: &automation::Entry| e.0.get("line").or(e.0.get("text")).and_then(Value::as_str).unwrap_or_default().to_string();
-        h.automation.log(1000).map(one).collect()
+        let one = |e: &ports::Entry| e.0.get("line").or(e.0.get("text")).and_then(Value::as_str).unwrap_or_default().to_string();
+        h.automation.log(1000).iter().map(one).collect()
     }
 
     /// Requirements: RP-161.
@@ -3480,7 +3479,7 @@ mod tests {
         let mut says = |now| {
             h.line(id, "LOADBG 1-60 goals/a", now);
             h.line(id, "PLAY 1-60", now);
-            h.automation.log(1).next().unwrap().0["text"].as_str().unwrap().to_string()
+            h.automation.log(1)[0].0["text"].as_str().unwrap().to_string()
         };
         assert_eq!(says(10), "10:05 35910.5");
         // tomorrow it is not today's game

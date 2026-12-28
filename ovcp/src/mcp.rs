@@ -32,8 +32,8 @@ use serde::Deserialize;
 use serde_json::{Map, Value, json};
 use tokio::net::TcpListener;
 
+use crate::door::{Id, Out, Turn};
 use crate::handle::Shared;
-use crate::hub::{Hub, Id, Out};
 use crate::line::{self, Addr, Command, GameTypeOp, LaneOp, quote};
 use crate::server::{Net, host_ok, origin_ok};
 use crate::words::{ICONS, color, streams};
@@ -117,14 +117,14 @@ fn planning(cmd: &Command) -> bool {
 }
 
 /// One turn on the hub as a screen: what is sent here is answered at once, and nothing else comes between.
-struct Visit<'a> {
-    hub: &'a mut Hub,
+struct Visit<'a, 'h> {
+    hub: &'a mut Turn<'h>,
     id: Id,
     now: u64,
     out: Out,
 }
 
-impl Visit<'_> {
+impl Visit<'_, '_> {
     /// Send a line; the answer's lines after its first, or the refusal in words.
     fn send(&mut self, text: &str) -> Result<Vec<String>, String> {
         match line::parse(text).cmd {
@@ -942,7 +942,7 @@ impl Tools {
     }
 }
 
-impl Visit<'_> {
+impl Visit<'_, '_> {
     /// Files are written by the tools themselves, so one that may only read is refused here.
     fn may_change(&self) -> Result<(), String> {
         if self.hub.allowed(self.id, "LANE ADD 1-10 x") { Ok(()) } else { Err(refusal("503 GAMETYPE FAILED")) }

@@ -20,6 +20,7 @@
 #include "ovcpviews.h"
 #include "keyedmodel.h"
 #include "language.h"
+#include "ovcplink.h"
 #include "ovcplog.h"
 #include "settings.h"
 #include "controls.h"
@@ -138,16 +139,18 @@ int main(int argc, char **argv) {
     QObject::connect(&catcher, &SpotifyCatcher::redirected, &ovcpViews, [&](const QString &u) { ovcpViews.spotifyCode(u); });
     QObject::connect(&ovcpViews, &OvcpViews::openLogin, &util, [&](const QString &u) { util.openUrl(u); });
 
+    // the connection as the pages and the controllers see it: after the views, which hear of a change first
+    OvcpLink link(&ovcp);
     // the headphones on this computer, over the network (#90)
-    DeskSound deskSound(&ovcp, &ovcpGame, &settings);
+    DeskSound deskSound(&link, &ovcpGame, &settings);
     // a few songs of this computer's own, for when the box is gone (#404)
-    LocalPlay localPlay(&ovcp, &ovcpGame, &settings);
+    LocalPlay localPlay(&link, &ovcpGame, &settings);
 
     // the beat, and a goal's burst (#406)
     Pulse pulse(&ovcp, &ovcpGame, &settings, &util);
     // the controllers added in Setup (#435): Stream Decks (SD-11), DJ controllers over MIDI (#273) and ShuttlePROs (#384), driven
     // from the In-game view on the same connection
-    Controls controls(&ovcp, &ovcpGame, &settings);
+    Controls controls(&link, &ovcpGame, &settings);
     controls.setPulse(&pulse);
     controls.setAlert([&] { return automations.deckAlert(); }, [&] { automations.closeAlert(automations.deckAlert().value("id").toString()); });
     QObject::connect(&app, &QCoreApplication::aboutToQuit, &controls, &Controls::stop);
@@ -159,7 +162,7 @@ int main(int argc, char **argv) {
     qmlRegisterSingletonInstance("Ovdj.Core", 1, 0, "AppSettings", &settings);
     qmlRegisterSingletonInstance("Ovdj.Core", 1, 0, "Util", &util);
     qmlRegisterSingletonInstance("Ovdj.Core", 1, 0, "Names", &names);
-    qmlRegisterSingletonInstance("Ovdj.Core", 1, 0, "Ovcp", &ovcp);
+    qmlRegisterSingletonInstance("Ovdj.Core", 1, 0, "Ovcp", &link);
     qmlRegisterSingletonInstance("Ovdj.Core", 1, 0, "Covers", &covers);
     qmlRegisterSingletonInstance("Ovdj.Core", 1, 0, "Controls", &controls);
     qmlRegisterSingletonInstance("Ovdj.Core", 1, 0, "OvcpLog", &ovcpView);
