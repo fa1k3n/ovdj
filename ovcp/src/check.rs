@@ -8,6 +8,7 @@ use serde_json::{Map, Value, json};
 use crate::automation::Automation;
 use crate::core::{Channel, Core, Lane, OutputState};
 use crate::game::Game;
+use crate::line::PFL;
 use crate::words::streams;
 
 /// How a thing is, the worst last.
@@ -78,7 +79,29 @@ fn bus(n: u32, ch: &Channel) -> String {
     ch.name.clone().unwrap_or_else(|| n.to_string())
 }
 
+/// Every output, for a test sound on each (`MIXER ch OUTPUT n TEST`): the arena's first, then the headphones'.
+fn outputs(core: &Core) -> Value {
+    let mut all = Vec::new();
+    for (c, ch) in core.arena().chain(core.channels.get_key_value(&PFL)) {
+        for (i, o) in ch.outputs.iter().enumerate() {
+            let channel = if *c == PFL { Value::from("PFL") } else { (*c).into() };
+            let mut v = json!({"channel": channel, "output": i + 1, "bus": ch.name, "name": o.name, "state": o.state, "muted": o.muted});
+            if o.network {
+                v["network"] = true.into();
+            }
+            all.push(v);
+        }
+    }
+    all.into()
+}
+
 fn sound(core: &Core) -> Line {
+    let mut l = heard(core);
+    l.more.insert("outputs".into(), outputs(core));
+    l
+}
+
+fn heard(core: &Core) -> Line {
     if core.no_sound {
         return Line::new("sound", Is::Bad, msg!("check.sound.without"));
     }
@@ -239,7 +262,7 @@ fn automations(automation: &Automation) -> Line {
 mod tests {
     use super::*;
     use crate::core::{ClipInfo, OutputState};
-    use crate::line::{PFL, parse};
+    use crate::line::parse;
 
     fn does(c: &mut Core, line: &str) {
         c.apply(&parse(line).cmd.unwrap(), 0).map(|_| ()).expect(line);
@@ -272,8 +295,16 @@ mod tests {
         assert_eq!(of(&sound(&c)), ("ok", "2 outputs answer".into()));
         // the headphones are no part of what the arena hears
         c.add_pfl(0.0);
-        assert!(c.channels.contains_key(&PFL));
         assert_eq!(sound(&c).is, Is::Ok);
+        c.channels.get_mut(&PFL).unwrap().outputs = vec![OutputState { network: true, ..OutputState::new("Desks", true) }];
+        assert_eq!(
+            sound(&c).more["outputs"],
+            json!([
+                {"channel": 1, "output": 1, "bus": null, "name": "Scarlett", "state": "ok", "muted": false},
+                {"channel": 2, "output": 1, "bus": null, "name": "Scarlett", "state": "ok", "muted": false},
+                {"channel": "PFL", "output": 1, "bus": null, "name": "Desks", "state": "missing", "muted": true, "network": true},
+            ])
+        );
         c.channels.get_mut(&1).unwrap().outputs.push(OutputState::new("Hall", false));
         assert_eq!(of(&sound(&c)), ("warn", "Hall does not answer; 1 is heard on the others.".into()));
         c.channels.get_mut(&1).unwrap().outputs[1].muted = true;

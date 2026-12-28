@@ -265,6 +265,7 @@ model {
   engineCode.lines.audio -[uses]-> engineCode.shared.words
   engineCode.lines.line_ -[uses]-> engineCode.shared.words
   engineCode.rules.check -[uses]-> engineCode.libs.names
+  engineCode.rules.check -[uses]-> engineCode.lines.line_
   engineCode.rules.check -[uses]-> engineCode.rules.core
   engineCode.rules.check -[uses]-> engineCode.rules.game
   engineCode.rules.check -[uses]-> engineCode.scripts.automation
