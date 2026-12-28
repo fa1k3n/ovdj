@@ -119,6 +119,7 @@ class Engine:
             f'[[channel]]\nid = 1\nname = "Music"\noutput = "{output or "default"}"\n[[channel]]\nid = 2\nname = "Effects"\noutput = "{output or "default"}"\n' + extra_config)
         args = [*args, *(["--sound"] if output else [])]
         self.started, self.env = False, {}
+        self.proxy = "http://127.0.0.1:9"  # its way out: nobody there
         self.args, self.limits, self.proc, self.log = list(args), limits, None, self.dir / "engine.log"
         self.log_apart = log_apart  # written by another program, as the journal is: it has room when the engine has none
 
@@ -139,7 +140,7 @@ class Engine:
         home = self.dir / "home"
         env = {**os.environ, "HOME": str(home), "XDG_CONFIG_HOME": f"{home}/config", "XDG_DATA_HOME": f"{home}/data", "RUST_BACKTRACE": "1", **self.env}
         # nothing out on the network is ever reached, whatever a game says: OVR's site and Spotify are behind a proxy that is not there
-        env |= {k: "http://127.0.0.1:9" for k in ("HTTP_PROXY", "HTTPS_PROXY", "ALL_PROXY", "http_proxy", "https_proxy", "all_proxy")} | {"NO_PROXY": "127.0.0.1", "no_proxy": "127.0.0.1"}
+        env |= {k: self.proxy for k in ("HTTP_PROXY", "HTTPS_PROXY", "ALL_PROXY", "http_proxy", "https_proxy", "all_proxy")} | {"NO_PROXY": "127.0.0.1", "no_proxy": "127.0.0.1"}
         cmd = [EXE, "--config", self.dir / "default.toml", "--media", self.dir / "media", "--data", self.dir / "data",
                "--scripts", self.dir / "scripts", "--listen", f"{self.listen}:{self.tcp}", "--ws", f"{self.listen}:{self.ws}", *self.args]
         with open(self.log, "a") as log:
