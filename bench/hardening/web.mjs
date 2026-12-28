@@ -68,6 +68,12 @@ const ops = {
   look: async () => page.evaluate(() => ({
     up: !!document.querySelector('#conn.ok'), hit: window.hit || 0, nodes: document.querySelectorAll('*').length,
     pads: document.querySelector('#pads')?.offsetParent ? Object.fromEntries([...document.querySelectorAll('[data-play]')].map(e => [e.dataset.play, [e.dataset.st, e.querySelector('b')?.textContent]])) : null,
+    // the bar and the transitions (#419): what is armed, whether the bar is there, and what lies over Stop now
+    ...(document.querySelector('#now #stopnow') && (() => {
+      const r = document.querySelector('#stopnow').getBoundingClientRect(), at = document.elementFromPoint(r.x + r.width / 2, r.y + r.height / 2);
+      return { quiet: document.querySelector('#now').classList.contains('quiet'), armed: [...document.querySelectorAll('[data-arm].armed')].map(e => e.dataset.arm), undelivered: !!document.querySelector('.undelivered'),
+        over: innerWidth < 320 || at?.closest('#stopnow') ? null : at ? [at, at.parentElement, at.parentElement?.parentElement].map(e => e && (e.id || e.className || e.tagName)).join(' < ') : `outside the window, at ${Math.round(r.x)},${Math.round(r.y)} of ${innerWidth}x${innerHeight}` };
+    })()),
   })),
 };
 

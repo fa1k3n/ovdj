@@ -61,7 +61,8 @@ class Web:
 def agree(web, other):
     end, wrong = time.time() + 6, None
     while time.time() < end:
-        look, ls = web.do(op="look"), lanes(other.ask("INFO").json())
+        look, info = web.do(op="look"), other.ask("INFO").json()
+        ls = lanes(info)
         wrong = None
         if look.get("hit"):
             raise Broken("web script", "a name is run as code")
@@ -79,6 +80,14 @@ def agree(web, other):
                         wrong = ("pad state", f"{a} is {st} on the page, and {state(l)} in the engine: {json.dumps(l)[:600]}")
                     if " ".join(name.split()) != " ".join(l["name"].split()):
                         wrong = ("pad name", f"{a} is {name!r} on the page, {l['name']!r} in the engine")
+        if wrong is None and "armed" in look:
+            sounds = [a for a, l in ls.items() if l["foreground"] and not l["foreground"].get("preview")]
+            if look["armed"] != [info["transition"]["kind"]]:
+                wrong = ("transition", f"the page shows {look['armed']} as armed, the engine {info['transition']}")
+            elif sounds and look["quiet"]:
+                wrong = ("bar gone", f"{sounds} play or are paused, and the page has no bar to stop them with")
+            elif sounds and look["over"]:
+                wrong = ("bar covered", f"{sounds} play or are paused, and Stop now cannot be pressed: {look['over']}")
         if wrong is None:
             return
         time.sleep(.25)
