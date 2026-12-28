@@ -14,7 +14,7 @@ from collections import Counter
 
 import screen
 from engine import MUSIC, ROOT, RUNS, SONGS, Broken, Client, Closed, Engine, Silence, quote
-from screen import Screen, differ, kept, lanes, songs
+from screen import Screen, differ, kept, lanes, songs, seconds
 
 LANES = ["1-10", "1-20", "1-30", "1-40", "1-50", "1-60", "2-10", "2-20"]
 START = ['LANE ADD 1-10 "Intermission" RESUME ON AUTO ON LOOP ON', 'LANE ADD 1-20 "Break music" RESUME ON AUTO ON LOOP ON', 'LANE ADD 1-30 "Power play"',
@@ -353,6 +353,10 @@ class Player:
                 raise Broken(f"{op}: transition", f"{is_} is armed, and it is CUT at every start")
             if "clock" not in before["match"]:  # it went, and went on until the engine was gone
                 after["match"].pop("clock", None)
+            elif self.arena.exists() and self.screen.state["match"].get("running"):  # the arena's clock started just as the engine went, or while it was away
+                is_, was = seconds(self.screen.state["match"]["clock"]), seconds(before["match"].pop("clock"))
+                if not was <= is_ <= was + 5:
+                    raise Broken(f"{op}: arena clock", f"it stood at {was} s, and runs from {is_} s after")
             before["session"], after["session"] = before["session"]["name"], after["session"]["name"]
             if d := differ(before, after):
                 raise Broken(f"{op}: {re.sub(r'[0-9]+-[0-9]+', 'LANE', d.split(':')[0])}", f"before {d} after")
