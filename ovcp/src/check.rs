@@ -120,6 +120,10 @@ fn heard(core: &Core) -> Line {
         n += up;
         if ch.muted {
             bad.push(msg!("check.sound.bus_muted", bus = name));
+        } else if ch.master == 0.0 {
+            bad.push(msg!("check.sound.bus_zero", bus = name));
+        } else if ch.duck == 0.0 {
+            bad.push(msg!("check.sound.bus_ducked", bus = name));
         } else if open.is_empty() && !ch.outputs.is_empty() {
             bad.push(msg!("check.sound.all_muted", bus = name));
         } else if up == 0 && (core.audio_timing || !ch.outputs.is_empty()) {
@@ -129,6 +133,12 @@ fn heard(core: &Core) -> Line {
                 warn.push(msg!("check.sound.one_gone", output = o.name.clone(), bus = name.clone()));
             }
         }
+    }
+    // a lane's own level counts when it has something to play
+    let down: Vec<&str> =
+        core.arena().flat_map(|(_, ch)| ch.lanes.values()).filter(|l| l.volume == 0.0 && plan(l).next().is_some()).map(|l| l.name.as_str()).collect();
+    if !down.is_empty() {
+        bad.push(msg!("check.sound.lanes_zero", lanes = down.join(", ")));
     }
     let is = if !bad.is_empty() {
         Is::Bad
@@ -321,6 +331,27 @@ mod tests {
         c.no_sound = true;
         assert_eq!(of(&sound(&c)), ("bad", "Engine was started without sound.".into()));
         assert_eq!(sound(&Core::new()).is, Is::Bad, "no buses");
+    }
+
+    /// Requirements: RP-212.
+    #[test]
+    fn what_is_turned_down_to_zero_is_red_as_what_is_muted() {
+        for (zero, back, says) in [
+            ("MIXER 1 MASTERVOLUME 0", "MIXER 1 MASTERVOLUME 1", "The level of 1 is at zero in the mixer."),
+            ("MIXER 1 DUCK 0", "MIXER 1 DUCK 1", "1 is still lowered to zero for an announcement."),
+            ("MIXER 1-60 VOLUME 0", "MIXER 1-60 VOLUME 1", "Turned down to zero in the mixer: Goal."),
+        ] {
+            let mut c = show();
+            does(&mut c, zero);
+            assert_eq!(of(&sound(&c)), ("bad", says.into()), "{zero}");
+            does(&mut c, back);
+            assert_eq!(sound(&c).is, Is::Ok, "{back}");
+        }
+        let mut c = show();
+        does(&mut c, "MIXER 1 DUCK 0.2");
+        does(&mut c, "LANE ADD 1-20 Break");
+        does(&mut c, "MIXER 1-20 VOLUME 0");
+        assert_eq!(sound(&c).is, Is::Ok, "an announcement is on, and a lane with no songs has nothing to be heard");
     }
 
     /// Requirements: RP-212.
