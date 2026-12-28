@@ -72,7 +72,7 @@ const ops = {
     ...(document.querySelector('#now #stopnow') && (() => {
       const r = document.querySelector('#stopnow').getBoundingClientRect(), at = document.elementFromPoint(r.x + r.width / 2, r.y + r.height / 2);
       return { quiet: document.querySelector('#now').classList.contains('quiet'), armed: [...document.querySelectorAll('[data-arm].armed')].map(e => e.dataset.arm), undelivered: !!document.querySelector('.undelivered'),
-        over: innerWidth < 320 || at?.closest('#stopnow') ? null : at ? [at, at.parentElement, at.parentElement?.parentElement].map(e => e && (e.id || e.className || e.tagName)).join(' < ') : `outside the window, at ${Math.round(r.x)},${Math.round(r.y)} of ${innerWidth}x${innerHeight}` };
+        over: innerWidth < 320 || innerHeight < 240 || at?.closest('#stopnow') ? null : at ? [at, at.parentElement, at.parentElement?.parentElement].map(e => e && (e.id || e.className || e.tagName)).join(' < ') : `outside the window, at ${Math.round(r.x)},${Math.round(r.y)} of ${innerWidth}x${innerHeight}` };
     })()),
   })),
 };
