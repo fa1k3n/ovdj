@@ -2064,7 +2064,7 @@ impl Hub {
             let length = Some(f.length).filter(|l| *l > 0);
             let file = self.core.file(&f.clip);
             let title = file.and_then(|i| i.title.as_deref()).unwrap_or(f.clip.rsplit('/').next().unwrap_or(&f.clip));
-            json!({"title": title, "artist": file.and_then(|i| i.artist.as_deref()), "position": f.position(now), "length": length})
+            json!({"clip": f.clip, "title": title, "artist": file.and_then(|i| i.artist.as_deref()), "position": f.position(now), "length": length})
         });
         let sound = self.core.channels.iter().all(|(id, c)| self.core.output_up(*id) || c.outputs.iter().all(|o| o.state == "off"));
         json!({"screens": screens, "playing": song, "sound": sound, "game": self.game_on(now)})
@@ -3534,6 +3534,7 @@ mod tests {
         h.line(desk, "PLAY 1-60 goals/a", 10);
         assert_eq!(status(&mut h, 20)["playing"]["title"], "a", "a file without a title is called what it is called");
         let song = status(&mut h, 1_010)["playing"].clone();
+        assert_eq!(song["clip"], "goals/a", "what THUMBNAIL takes");
         assert_eq!((song["position"].clone(), song["length"].clone()), (json!(1_000), json!(h.core.file("goals/a").unwrap().length)));
         assert_eq!(lines(&h.line(panel, "STATUS NOW", 30)), ["403 STATUS ERROR"]);
         // a game is on from its first period to its end, an intermission too, but not one that was left long ago

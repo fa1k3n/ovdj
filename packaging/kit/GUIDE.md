@@ -15,7 +15,9 @@ The songs on it are samples, made for the kit and free to use anywhere.
 
 ## The box's display and lamp
 
-A box with a display says there what to open on the phone, how many screens are connected, and what plays.
+A box with a display says there what to open on the phone. While a song plays it shows the song, its cover, how long is left, how many screens are
+connected, and how loud the left and right sides are. With nothing on, it is darker after 10 minutes, and after 20 only the logo drifts over it: that
+spares the display. Any song wakes it, and so does the button, which then asks before it shuts down.
 
 | Lamp | |
 |---|---|
@@ -107,7 +109,7 @@ Do not put `dtoverlay=gpio-shutdown` in `config.txt`: the kit reads the button i
 to ground the kit shuts down. The USB Wi-Fi (MT7612U) is used instead of the Pi's own whenever it is there.
 
 **To switch it off:** press the button. The display says that it shuts down, and then that you can switch off; now use the power switch. While music
-plays or a game is on, it asks for a second press within 4 seconds. While the kit updates, the button does nothing. When the kit is
+plays or a game is on, or when only the logo is on the display, it asks for a second press within 4 seconds. While the kit updates, the button does nothing. When the kit is
 shut down and still has power, a press starts it again.
 
 ### On a Fedora of your own
