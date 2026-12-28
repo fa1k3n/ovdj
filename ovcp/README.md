@@ -1506,6 +1506,8 @@ runs, and what they set is kept in the saved state. A file from before the secti
   or the period right, and it goes on from there while the arena's runs. The score is by hand. With `OVR` the time is OVR's, and the
   input only says whether the clock runs, to the screens and to the scripts. `OFF`: the input is not heard, as when the wire is broken.
   `scoreboard` in `MATCHINFO` is null without an input, else `{"running":true|false|null}` (null: it cannot be read).
+  When it stops with 1 s left by the engine's count the period is over, and with up to 5 s left when it has stood for a minute: the two
+  counts can differ a little (#552).
   A scoreboard that also counts down a warm-up or an intermission on the same contact is not told from a period.
 - **Match data** is the game's record: the events, the stats and the line-up.
 - **By hand is no adapter:** `MATCH SET` always works. An adapter's next report replaces what it set (OVR's comes within 10 s
