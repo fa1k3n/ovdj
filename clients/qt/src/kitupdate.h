@@ -74,6 +74,10 @@ private:
     void fetch(bool thenSend);
     void sendFile(const QString &path, const QString &version);
     void sent(QNetworkReply *r);
+    /// The kit did not take what was sent: its word for why, or "send".
+    void notTaken(const QString &why);
+    /// The kit's own word for why, when its state has it: of a file sent since `m_before`.
+    QString saysWhy() const;
     void stop();
     void work(Work w);
     void keep(const QString &key, const QVariant &v);
@@ -93,10 +97,11 @@ private:
     QPointer<QNetworkReply> m_reply;
     QFile m_file; // what is fetched
     QElapsedTimer m_clock;
-    QTimer m_daily, m_every, m_wait;
+    QTimer m_daily, m_every, m_wait, m_why;
     Work m_work = Nothing;
     bool m_thenSend = false, m_offline = false;
     QString m_version, m_error;
+    QString m_before;           // what the engine said when the last file began to be sent
     qint64 m_done = 0, m_total = 0;
     QJsonObject m_was;          // what the engine said last, also while it is away
     QDateTime m_restarts;       // when it said that it starts again
