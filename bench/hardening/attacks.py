@@ -1044,10 +1044,17 @@ def update_refused():
             title = lambda: str(desk.text("engine-update-title"))
             if not k.until(lambda: "engine-update-install" in desk.names("engine-update-")):
                 raise Broken("setup", f"no update is offered: {title()}")
-            desk.do(op="click", name="engine-update-install"), time.sleep(1)
-            k.until(lambda: not re.match("Fetching|Sending", title()), 40), time.sleep(4)
-            if title() != "That is not an update from OV DJ":
-                raise Broken("update refused", f"the kit says {(k.w / 'told').read_text()}, and the desktop: {title()} {desk.text('engine-update-text')}")
+            bad = []
+            for wait in 0, .5, 1, 1.5:  # the engine reads the kit's word every 2 s: just before that even a desktop that does not wait for it is right
+                k.until(lambda: "engine-update-install" in desk.names("engine-update-")), time.sleep(wait)
+                desk.do(op="click", name="engine-update-install"), time.sleep(1)
+                k.until(lambda: not re.match("Fetching|Sending", title()), 40), time.sleep(4)
+                if title() != "That is not an update from OV DJ":
+                    bad.append(f"the kit says {(k.w / 'told').read_text()}, and the desktop: {title()} {desk.text('engine-update-text')}")
+                if "engine-update-ok" in desk.names("engine-update-"):
+                    desk.do(op="click", name="engine-update-ok"), time.sleep(.5)
+            if bad:
+                raise Broken("update refused", f"{len(bad)} of 4 times " + bad[0])
         finally:
             desk.stop(), web.shutdown(), slow.close(), line.close()
             os.environ.pop("OVDJ_RELEASES")

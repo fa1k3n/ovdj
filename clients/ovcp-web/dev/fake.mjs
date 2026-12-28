@@ -151,7 +151,7 @@ function snapshot() {
   return ch;
 }
 function state(c) {
-  return { seq: c.seq, rev, sport, channels: snapshot(), match: { ...match, ...sections(), events }, session, ...(alerts.length ? { alerts } : {}), network: kit && { ...kit, password: undefined }, update };
+  return { seq: c.seq, rev, sport, transition, channels: snapshot(), match: { ...match, ...sections(), events }, session, ...(alerts.length ? { alerts } : {}), network: kit && { ...kit, password: undefined }, update };
 }
 // The channel as a whole, as ovcp/src/core.rs outputs_json: ok while an unmuted output is ok, else the worst unmuted
 // state (lost, missing, off) with its error named, or muted when every output is.
@@ -237,6 +237,7 @@ function readGameType(json) {
   return { g };
 }
 let sport = null; // #441
+let transition = { kind: 'cut' }; // #419
 function gameType(c, op, rawJson) {
   if (op === 'GET') {
     const lanesOut = [];
@@ -400,6 +401,13 @@ function run(c, p) {
         if (!named && ln.waiting.length) { ln.background = ln.waiting.shift(); event('LOADBG', { layer: a, ...ln.background, hot: true }); event('WAITING', { layer: a, waiting: ln.waiting, played: ln.played }); }
       });
       return out;
+    }
+    case 'TRANSITION': {
+      if (!p[1]) return [ok(201), JSON.stringify(transition)];
+      const [kind, n] = [String(p[2]).toLowerCase(), +p[3]];
+      transition = kind === 'cut' ? { kind } : kind === 'crossfade' ? { kind, length: n || 4000 } : { kind, beats: n || 8, lanes: ['1-60'] };
+      setTimeout(() => event('TRANSITION', transition));
+      return [ok(202)];
     }
     case 'STOP': {
       // One lane, as the real server (a bare channel is 401): the song goes to Played, the cue stays.

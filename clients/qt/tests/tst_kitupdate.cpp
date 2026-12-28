@@ -272,7 +272,35 @@ private slots:
         QCOMPARE(buttons(), QStringList{"install"});
         web->answers["/update"] = "";
         up->press("install");
-        QTRY_COMPARE(title(), "The update was not sent");
+        QTRY_COMPARE_WITH_TIMEOUT(title(), "The update was not sent", 15000);
+        QCOMPARE(buttons(), QStringList{"install"});
+    }
+    /// The kit refuses a large file at its beginning (#554): the connection ends on what is sent, and the state says why a moment later.
+    void aFileThatIsRefusedWhileItIsSentSaysWhy() {
+        release("1.1");
+        web->answers["/update"] = ""; // closed without an answer
+        kit->update = told("refused", R"(,"why":"older","by":"screen")"); // of another file, before
+        start();
+        QTRY_COMPARE(title(), "OV DJ Engine has a newer version already");
+        up->press("ok");
+        QTRY_COMPARE(state(), "ready");
+        up->press("install");
+        QTRY_VERIFY(!web->heads.isEmpty() && web->heads.last().startsWith("POST") && web->closed >= 3);
+        QTest::qWait(300);
+        QCOMPARE(state(), "sending"); // no word of a lost connection meanwhile
+        kit->says(told("refused", R"(,"why":"space","by":"screen")"));
+        QTRY_COMPARE(title(), "There is no room for the update on OV DJ Engine");
+        QCOMPARE(buttons(), QStringList{"ok"});
+        QVERIFY(!QDir(KitUpdate::folder()).entryList(QDir::Files).isEmpty()); // it is whole: kept
+        QTest::qWait(5500);
+        QCOMPARE(title(), "There is no room for the update on OV DJ Engine");
+        up->press("ok");
+        QTRY_COMPARE(state(), "ready");
+        up->press("install");
+        QTRY_VERIFY(web->closed >= 4);
+        kit->says(told("refused", R"(,"why":"signature","by":"screen")"));
+        QTRY_COMPARE(title(), "That is not an update from OV DJ");
+        QVERIFY(QDir(KitUpdate::folder()).entryList(QDir::Files).isEmpty()); // the next press fetches it again
     }
     void aFetchThatBreaksOffLeavesNothing() {
         release("1.1");

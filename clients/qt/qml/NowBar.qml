@@ -3,14 +3,15 @@ import Ovdj.Core
 
 // The bar at the bottom of every page (#419, `design/ux/419-*.png`): what is heard in the arena, the time left, and Pause, Stop
 // music and Stop now, always in the same place. There only while something is heard: a song, a sound effect, or a fade that is
-// not over; a paused song too, as Resume is here. Stopping never depends on it: Esc and the decks stop without it.
+// not over; a paused song too, as Resume is here. Its room is kept free always, so nothing moves when it comes. Stopping never
+// depends on it: Esc and the decks stop without it.
 Item {
     id: bar
     objectName: "now-bar"
     readonly property var n: OvcpGame.now
     readonly property bool shown: OvcpGame.up && !!n.heard
-    /// What a page has to leave free for it.
-    readonly property int room: shown ? height : 0
+    /// What a page has to leave free for it, always.
+    readonly property int room: height
     property real gone: shown ? 0 : 1
     Behavior on gone { enabled: Util.animate; NumberAnimation { duration: 150 } }
     height: 52

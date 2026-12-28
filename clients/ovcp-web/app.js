@@ -239,6 +239,20 @@ function handsOver(channels) {
   return none;
 }
 
+/** The transitions that can be armed here (#419), as Engine names them, with the lengths OV DJ Desktop comes with. */
+const ARMS = { cut: 'TRANSITION ARM CUT', crossfade: 'TRANSITION ARM CROSSFADE 4000', beat: 'TRANSITION ARM BEAT 8' };
+/**
+ * How a press of this lane would go over from what is heard on its bus now, as the desk says it (clients/qt ovcpgame.cpp):
+ * "crossfade", "beat", or null for a cut. `st` is the lane's state on its shortcut.
+ */
+function howOver(transition, channels, addr, st) {
+  const kind = (transition && transition.kind) || 'cut';
+  if (kind === 'cut' || st === 'playing' || st === 'empty') return null;
+  const on = Object.values((channels[addr.split('-')[0]] || {}).layers || {}).map(l => l.foreground);
+  if (!on.some(f => f && !f.paused && !f.alongside && !f.preview)) return null;
+  return kind === 'beat' && (transition.lanes || []).includes(addr) ? 'beat' : 'crossfade';
+}
+
 /** What a tap on a pad sends: a playing pad stops (fading as Stop music does); any other starts or resumes. */
 function padCommand(state, addr) {
   return state === 'playing' ? `STOP ${addr} MIX 800` : `PLAY ${addr}`;
@@ -361,8 +375,8 @@ function padLayout(h, rows, phone = false) {
 
 // ---------- the Game sheet ----------
 
-/** The Game sheet's default height: 5 event rows, 4 on windows under 800 px tall. */
-function sheetDefaultHeight(winH) { return winH >= 800 ? 300 : 254; }
+/** The Game sheet's default height: 5 event rows, 4 or 3 on low windows, so that the shortcuts are whole above it. */
+function sheetDefaultHeight(winH) { return winH >= 832 ? 300 : winH >= 786 ? 254 : 208; }
 
 /** "Lastname, First" (as OVR writes coaches and officials) → "First Lastname". */
 function personName(n) {
@@ -471,7 +485,7 @@ function coverLayer(url) {
 if (typeof module !== 'undefined') {
   module.exports = { feedOf, feedText, split, quote, Framer, anyDucked, announceCommands, stopCommands, padCommand, newGameCommand, resendsItself, stopNowCommands,
     tr, languageOf, setLanguage, told, toldRefusal, stoppableLanes, stopOrder, groupsOf, nextUp, nextEffectAddr, gameTypePreview, gameTypeFile, gameTypeWords, gameTypeIn, refusalReason, laneSound, addToLane, removeFromLane, cueOnLane, padLayout, sheetDefaultHeight, personName, readoutOrder,
-    lineupState, startOf, waveBars, setupNote, laneTime, laneRuns, standbyPlan, teamsCommand, handsOver, handOverOf, coverLayer };
+    lineupState, startOf, waveBars, setupNote, laneTime, laneRuns, standbyPlan, teamsCommand, handsOver, handOverOf, coverLayer, howOver, ARMS };
 }
 if (typeof document === 'undefined') { /* loaded by the unit test */ } else begin();
 
@@ -512,6 +526,7 @@ function main() {
     up: false,
     channels: {},          // channel → {duck, layers: {n: lane}, output}
     match: {},             // MATCH INFO object, merged with MATCHINFO events
+    transition: { kind: 'cut' },   // the one that is armed (#419)
     alerts: [],            // what the scripts tell, each with when it was heard of
     matchAt: Date.now(),   // when the match's clock was last given
     ovr: {},               // {on, game, polling, connected, last_update}: the server's OVR connection (#40)
@@ -881,6 +896,7 @@ function main() {
         }
       }
     }
+    if (st.transition) S.transition = st.transition;
     if (st.match) applyMatch(st.match, true);
     if ('session' in st) {   // the whole state
       S.session = st.session;
@@ -953,7 +969,8 @@ function main() {
       }
       case 'MATCHINFO': applyMatch(b, false); if (local.edit && !editing) local.edit = scoreDraft(); render(); return;
       case 'NETWORK': S.network = { wifi: b.wifi, own: b.own, venue: b.venue, address: b.address, error: b.error }; if (b.error) toast(sentence(b.error)); render(); return;
-      case 'UPDATE': S.update = b; render(); return;
+      // a large file refused at its beginning can lose the answer (#554): then this says why
+      case 'UPDATE': S.update = b; if (b.state === 'refused' && notSent === 'send') notSent = ''; render(); return;
       case 'MATCHFORMATS': S.match.formats = b.formats; render(); return;
       case 'GAMETYPE': S.sport = b.sport || ''; render(); return;
       case 'SESSION': S.session = { name: b.name, modified: b.modified }; return;
@@ -962,6 +979,7 @@ function main() {
       case 'MATCHGAME': resetMatch(); applyMatch(b, true); renderOvr(true); render(); return;
       case 'OVR': for (const k of ['on', 'game', 'polling', 'connected', 'last_update']) if (k in b) S.ovr[k] = b[k]; gameChanged(); render(); return;
       case 'WARNING': warn(b.message); return;
+      case 'TRANSITION': S.transition = b; render(); return;   // another is armed, or other shortcuts would meet the beat (#419)
       case 'ALERT':   // new, changed or over (#414)
         S.alerts = S.alerts.filter(a => a.id !== b.id);
         if (b.over) shut.delete(b.id); else S.alerts.push({ ...b, at: Date.now() });
@@ -1067,6 +1085,9 @@ function main() {
     star: '<path d="m12 3 2.7 5.6 6.1.9-4.4 4.3 1 6.1L12 17l-5.4 2.9 1-6.1-4.4-4.3 6.1-.9Z"/>',
     handover: '<path d="M3 17c6 0 6-9 12-9h5M17 5l3 3-3 3M3 8c3 0 4.5 1.5 5.5 3"/>',
     beat: '<path d="M4 9v6M8 5v14M12 9v6M16 5v14M20 9v6"/>',
+    'arm-cut': '<path d="M3 17h9V7h9"/>',
+    'arm-crossfade': '<path d="M3 7c9 0 9 10 18 10M3 17c9 0 9-10 18-10"/>',
+    'arm-beat': '<path d="M2.5 12h4l2.5-6 4 12 2.8-8 1.4 2h4.3"/>',
     clock: '<circle cx="12" cy="12" r="8.5"/><path d="M12 7v5l3.5 2"/>',
   };
   // The icon names a game type uses (ovcp/src/gametype.rs ICONS) that are drawn with another pictogram.
@@ -1209,7 +1230,7 @@ function main() {
     if (note && $('nosetup').dataset.k !== nsHtml) { $('nosetup').innerHTML = nsHtml; $('nosetup').dataset.k = nsHtml; }
     drawPads();
     drawAnn();
-    drawOver();
+    drawArms();
     drawEdit();
     drawSheet();
     if (setup) drawSetup();
@@ -1285,11 +1306,13 @@ function main() {
     // what it goes over to (#220), and the one the song that plays goes over to: made ready, not heard yet
     const over = handOverOf(x.addr, S.channels), next = now.can && now.to === x.addr && v.st !== 'playing';
     const goes = over ? `<span class="then" title="${esc(over.says)}">${svg('handover', 16)}<i>${esc(over.name)}</i>${over.onBeat ? svg('beat', 14) : ''}</span>` : '';
+    const how = howOver(S.transition, S.channels, x.addr, v.st);
+    const goesBy = how ? `<span class="how" data-how="${how}" title="${how === 'beat' ? tr('Comes in on the beat') : tr('Comes in with a crossfade')}">${svg('arm-' + how, 20)}</span>` : '';
     const [ic, col] = lookOf(x.lane);
     const label = next && !v.gone ? `<span class="st nx">${tr('NEXT')}</span>` : v.st === 'playing' || v.st === 'suspended' ? `<span class="st pl" data-left="${x.addr}" data-lbl="${v.label.toUpperCase()}" data-bare>${v.label.toUpperCase()}</span>` : v.st === 'cued' || v.st === 'coming' ? `<span class="st ${v.gone ? 'gone' : ''}">${v.label.toUpperCase()}</span>` : '';
     const cover = v.clip ? `<span class="cover pa ${v.st === 'cued' && played(x.lane, v.clip) ? 'played' : ''}" style="${esc(art(v.clip))}"></span>` : '';
     return `<button class="card pad ${wide ? 'wide' : ''} ${v.st}" data-play="${x.addr}" data-st="${real.st}" data-key="pad:${x.addr}" title="${real.st === 'playing' ? tr('Tap to stop') : ''}">
-      <span class="fill"></span><span class="ptop"><span class="ic" style="color:${col}">${svg(ic, 30)}</span>${label}${cover}</span>
+      <span class="fill"></span><span class="ptop"><span class="ic" style="color:${col}">${svg(ic, 30)}</span>${label}${goesBy}${cover}</span>
       <b>${esc(name)}</b><span class="tr">${esc(v.clip ? title(v.clip) : tr('Nothing cued'))}</span>${goes}</button>`;
   }
 
@@ -1320,17 +1343,17 @@ function main() {
     pads.style.gridTemplateRows = `repeat(${rows},minmax(0,1fr))`;
     pads.style.height = L.height + 'px';
     pads.classList.toggle('low', L.low);
-    // Announce is never taller than the pads; the slider and the stops sit right under it.
+    // Announce is never taller than the pads; the transitions and the slider sit right under it.
     $('ann').style.maxHeight = Math.max(110, Math.min(col.clientHeight, L.height)) + 'px';
   }
 
-  /** Hand over (#220): gray without one, else to which lane and how. */
-  function drawOver() {
-    const h = handsOver(S.channels), el = $('over');
-    if (ND.has('over') && ND.get('over').cmd !== `PLAY ${h.addr} THEN`) ND.delete('over');
-    el.disabled = !h.can;
-    const html = `<b>${svg(h.onBeat ? 'beat' : 'handover', 23)}${tr('Hand over')}</b><span>${esc(h.says)}</span>`;
-    if (el.dataset.html !== html) { el.innerHTML = html; el.dataset.html = html; }
+  /** Cut, Crossfade and On the beat (#419): the armed one is lit, the same on every screen. */
+  function drawArms() {
+    const says = { cut: tr('Cut'), crossfade: tr('Crossfade, 4 s'), beat: tr('On the beat, 8 beats') };
+    const is = S.transition.kind || 'cut';
+    const html = Object.keys(ARMS).map(k => `<button id="arm-${k}" data-arm="${k}" data-key="arm-${k}" class="${k === is ? 'armed' : ''}" aria-pressed="${k === is}" aria-label="${says[k]}" title="${says[k]}">${svg('arm-' + k, 36)}</button>`).join('');
+    if (drawArms.was !== html) { morph($('arms'), html); drawArms.was = html; }
+    if (ND.has('arm-' + is)) ND.delete('arm-' + is);   // it did land
   }
 
   function drawAnn() {
@@ -1412,13 +1435,13 @@ function main() {
   }
   let lastScore = '';
 
-  /** Now playing: the top lane with a song playing or paused, and its Pause or Resume (never a toggle: the
-   * button sends what it says, so two screens pressing at once agree). Drawn in place, so a press is not lost. */
+  /** Now playing: the top lane with a song playing or paused. Drawn in place. */
   let waveKey = '', coverKey = '';
   function drawNow() {
     const all = lanes();
     const top = all.find(x => x.lane.foreground && !x.lane.foreground.paused) || all.find(x => x.lane.foreground);
-    const pz = $('pz'), wave = $('wave');
+    const wave = $('wave');
+    drawBar(all);
     const n = Math.max(20, Math.floor(wave.clientWidth / 13));
     const clip = top ? top.lane.foreground.clip : '';
     if (coverKey !== clip + coverRev) { coverKey = clip + coverRev; $('npcover').setAttribute('style', clip ? art(clip) : ''); }
@@ -1434,7 +1457,6 @@ function main() {
       $('nplane').textContent = ''; $('nptm').textContent = '';
       ph.hidden = true;
       for (const i of wave.querySelectorAll('i.p')) i.classList.remove('p');
-      pz.hidden = true;
       return;
     }
     const fg = top.lane.foreground;
@@ -1447,9 +1469,41 @@ function main() {
     const bars = wave.querySelectorAll('i');
     bars.forEach((b, i) => b.classList.toggle('p', (i + 0.5) / bars.length < f));
     ph.hidden = false; ph.style.left = `calc(${f * 100}% - 1px)`;
-    pz.hidden = false;
-    pz.textContent = fg.paused ? '▶ ' + tr('Resume') : '❚❚ ' + tr('Pause');
-    pz.dataset.cmd = `${fg.paused ? 'RESUME' : 'PAUSE'} ${top.addr}`;
+  }
+
+  /**
+   * The bar at the bottom of every page (#419): what the arena hears, the time left, and Pause or Resume, Stop music and Stop
+   * now. There for as long as anything is heard or on its way, a fade and a paused song too: nothing else on this screen stops
+   * it all. Its place is kept free, so nothing moves when it comes. Pause is never a toggle: the button sends what it says, so
+   * two screens pressing at once agree. Drawn in place, so a press is not lost.
+   */
+  let barCover = '';
+  function drawBar(all) {
+    const now = Date.now(), sounding = all.filter(x => x.lane.foreground && !x.lane.foreground.preview);
+    const top = sounding.find(x => !x.lane.foreground.paused) || sounding[0];
+    const fades = all.find(x => S.leaving[x.addr] && S.leaving[x.addr].until > now);
+    const coming = all.find(x => !x.lane.foreground && (x.lane.suspended || x.lane.coming || x.lane.started || 'delay' in x.lane));
+    const x = top || coming || fades;
+    // a stop that was not delivered stays to be pressed again
+    const marked = [...ND.keys()].some(k => /^(pause|stop|stopnow)(#|$)/.test(k));
+    const over = local.view === 'setup' || !$('drawer').hidden;
+    document.body.classList.toggle('over', over);
+    document.body.classList.toggle('looks', access === 'readonly');
+    $('now').classList.toggle('quiet', !x && !marked);
+    const fg = top && top.lane.foreground, clip = !x ? '' : fg ? fg.clip : x === fades ? S.leaving[x.addr].clip : laneView(x).clip || '';
+    if (barCover !== clip + coverRev) { barCover = clip + coverRev; $('nowcover').setAttribute('style', clip ? art(clip) : ''); }
+    const text = (id, t) => { if ($(id).textContent !== t) $(id).textContent = t; };
+    text('nowtitle', title(clip));
+    text('nowlane', x ? x.lane.name || '' : '');
+    $('nowlane').style.color = x ? lookOf(x.lane)[1] : '';
+    const pos = fg ? posNow(top.addr) : 0, len = fg ? fg.length || lenOf(top.addr, clip) : 0;
+    text('nowleft', len ? tr('{time} left', { time: mmss(len - pos) }) : x && x === fades ? tr('Fades out') : '');
+    $('nowrun').style.width = len ? Math.min(100, pos / len * 100) + '%' : '0';
+    const pz = $('pz'), resumes = !!(fg && fg.paused);
+    pz.disabled = !fg && !ND.has('pause');
+    if (fg) pz.dataset.cmd = `${resumes ? 'RESUME' : 'PAUSE'} ${top.addr}`;
+    const html = `<svg viewBox="0 0 24 24"><path d="${resumes ? 'M7 4l13 8-13 8z' : 'M6 4h4v16H6zM14 4h4v16h-4z'}"/></svg><b>${resumes ? tr('Resume') : tr('Pause')}</b>`;
+    if (pz.dataset.html !== html) { pz.innerHTML = html; pz.dataset.html = html; }
   }
 
   // ---------- the score by hand (always; while OVR feeds it, until its next report, #191) ----------
@@ -1673,7 +1727,7 @@ function main() {
   $('duck').oninput = e => { local.duck = +e.target.value; localStorage.setItem('rinkdj.duck', local.duck); $('duckpct').textContent = local.duck + '%'; drawAnn(); };
   /** A press again sends a button's undelivered commands again too (same REQ id), even for lanes that stopped since. */
   const withUndelivered = (key, cmds) => stopOrder([...[...ND].filter(([k]) => k.startsWith(key + '#')).map(([, v]) => v.cmd), ...cmds]);
-  $('over').onclick = () => { const h = handsOver(S.channels); if (h.can) act(`PLAY ${h.addr} THEN`, tr('Hand over'), 'over'); };
+  $('arms').onclick = e => { const b = e.target.closest('[data-arm]'); if (b) act(ARMS[b.dataset.arm], b.title, b.dataset.key); };
   $('stop').onclick = () => { for (const c of withUndelivered('stop', stopCommands(S.channels))) act(c, tr('Stop music'), markOf('stop', c)); };
   $('stopnow').onclick = () => { for (const c of withUndelivered('stopnow', stopNowCommands(S.channels))) act(c, tr('Stop now'), markOf('stopnow', c)); };
   $('pz').onclick = e => { const c = e.currentTarget.dataset.cmd; if (c) act(c, c.startsWith('PAUSE') ? tr('Pause') : tr('Resume'), 'pause'); };

@@ -141,6 +141,7 @@ async fn a_client_of_today_and_one_from_before_find_the_same_tools() {
     let all = [
         "add_lane",
         "add_songs",
+        "check_before_game",
         "find_music",
         "lane_songs",
         "list_game_types",
@@ -153,10 +154,20 @@ async fn a_client_of_today_and_one_from_before_find_the_same_tools() {
     ];
     assert_eq!(names, all, "no more than planning");
     for t in now.as_array().unwrap() {
-        let reads = ["find_music", "lane_songs", "list_game_types", "read_game_type", "show_info"].contains(&t["name"].as_str().unwrap());
+        let reads = ["check_before_game", "find_music", "lane_songs", "list_game_types", "read_game_type", "show_info"]
+            .contains(&t["name"].as_str().unwrap());
         assert_eq!(t["annotations"]["readOnlyHint"], reads, "{t}");
         assert_eq!(t["inputSchema"]["type"], "object", "{t}");
     }
+}
+
+/// Requirements: RP-212.
+#[tokio::test]
+async fn a_model_asks_whether_the_show_is_ready() {
+    let b = start().await;
+    let v = b.call("check_before_game", json!({})).await.unwrap();
+    let songs = v["checks"].as_array().unwrap().iter().find(|c| c["what"] == "songs").unwrap();
+    assert_eq!(*songs, json!({"what": "songs", "is": "warn", "says": "There are no songs in the shortcuts yet."}), "{v}");
 }
 
 /// Requirements: RP-157.

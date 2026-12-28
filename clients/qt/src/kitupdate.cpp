@@ -16,6 +16,8 @@
 
 /// It takes a few minutes to start again; after that the page says as usual that there is no connection.
 static constexpr int RestartSeconds = 180, AwaySeconds = 600;
+/// The engine looks every 2 s for what the kit says of an update.
+static constexpr int WhyMs = 5000;
 
 static QVersionNumber number(const QString &v) { return QVersionNumber::fromString(v).normalized(); }
 
@@ -32,6 +34,8 @@ KitUpdate::KitUpdate(OvcpClient *client, Settings *settings, const QString &rele
     m_every.setInterval(1000);
     m_wait.setSingleShot(true);
     connect(&m_wait, &QTimer::timeout, this, [this] { if (m_work == Sent) work(Nothing); });
+    m_why.setSingleShot(true);
+    connect(&m_why, &QTimer::timeout, this, [this] { notTaken("send"); });
 }
 
 KitUpdate::~KitUpdate() {
@@ -78,6 +82,8 @@ void KitUpdate::onState() {
                 m_restarts = {};
             if (m_work == Sent && state != "none" && state != "checking" && state != "ready")
                 m_work = Nothing;
+            if (const QString why = saysWhy(); m_why.isActive() && !why.isEmpty())
+                notTaken(why);
         }
         const bool first = m_kept.value("arch").toString().isEmpty();
         keep("running", running);
@@ -241,6 +247,7 @@ void KitUpdate::sendFile(const QString &path, const QString &version) {
     q.setHeader(QNetworkRequest::ContentTypeHeader, "application/octet-stream");
     if (const QString t = m_client->token(); !t.isEmpty())
         q.setRawHeader("Authorization", "Bearer " + t.toUtf8());
+    m_before = key(engine());
     m_done = 0;
     m_total = file->size();
     m_clock.start();
@@ -263,11 +270,24 @@ void KitUpdate::sent(QNetworkReply *r) {
         m_wait.start(10000); // until the engine says that it waits
         return work(Sent);
     }
-    // the engine's own word; without one the send broke off, unless its state has said why by now
-    m_error = o.value("error").toString();
-    if (m_error.isEmpty() && !(engine().value("state") == "refused" && m_kept.value("seen").toString() != key(engine())))
-        m_error = "send";
-    if (m_error == "damaged" || m_error == "signature")
+    // The engine's own word. Without one the send broke off. A large file that is refused at its beginning is closed on while it is
+    // sent, and the answer is lost with it (#554): the engine's state says why in a moment.
+    QString why = o.value("error").toString();
+    if (why.isEmpty())
+        why = saysWhy();
+    why.isEmpty() ? m_why.start(WhyMs) : notTaken(why);
+}
+
+QString KitUpdate::saysWhy() const {
+    const QJsonObject u = engine();
+    return u.value("state") == "refused" && u.value("by") != "stick" && key(u) != m_before ? u.value("why").toString() : QString();
+}
+
+void KitUpdate::notTaken(const QString &why) {
+    m_why.stop();
+    // what the state says is shown from there, and closed there
+    m_error = saysWhy().isEmpty() ? why : QString();
+    if (why == "damaged" || why == "signature")
         if (const Release n = newer(); !n.name.isEmpty())
             QFile::remove(folder() + "/" + n.name); // the next press fetches it again
     work(Nothing);
@@ -276,6 +296,7 @@ void KitUpdate::sent(QNetworkReply *r) {
 void KitUpdate::stop() {
     if (m_work != Fetching && m_work != Sending)
         return;
+    m_why.stop();
     m_work = Nothing;
     if (m_reply)
         m_reply->abort();

@@ -115,6 +115,21 @@ The Shortcuts Do Not Move When It Comes
     OVCP Log Should Contain    → STOP 2-20 MIX 0
     Should Not Be Visible    now-bar
 
+No Page Gets Shorter When It Comes
+    [Tags]    DC-164
+    FOR    ${page}    IN    planning    tracks    mixer    sessions    automation    settings
+        Go To    ${page}
+        ${was}=    Get Property    main    height
+        The Box Gets    LOADBG 2-20 sfx/make-some-noise REPLACE
+        The Box Gets    PLAY 2-20
+        Should Be Visible    now-bar
+        ${is}=    Get Property    main    height
+        Should Be Equal    ${is}    ${was}
+        Click    ovcp-stopnow
+        Should Not Be Visible    now-bar
+    END
+    Go To    in-game
+
 A Button Of One's Own Arms Another Length
     [Tags]    DC-163
     Click    ingame-edit

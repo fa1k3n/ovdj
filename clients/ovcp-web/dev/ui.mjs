@@ -84,24 +84,24 @@ try {
 
   await check('RW-18 Pause and Resume are explicit: two screens pressing at once leave it paused', async () => {
     await hook('/fake/play?lane=1-20&at=30000');
-    await page.waitForSelector('#pz:not([hidden])');
-    assert.equal(await page.textContent('#pz'), '❚❚ Pause');
+    await page.waitForSelector('[data-play="1-20"].playing');
+    assert.equal(await page.textContent('#pz'), 'Pause');
     assert.equal(await page.textContent('[data-play="1-20"] .st'), 'PLAYING', 'the pad says no time: that is the header\'s (#163)');
     const other = await (await browser.newContext({ viewport: { width: 1440, height: 900 }, timezoneId: TZ })).newPage();
     await other.goto(BASE + '/');
-    await other.waitForSelector('#pz:not([hidden])');
+    await other.waitForSelector('#pz:not([disabled])');
     // At once: neither screen hears of the other's PAUSE before its own press. Without the lag the second click can
     // land after the first PAUSE's event has turned its button into Resume, and it then rightly sends RESUME (#70).
     await hook('/fake/lag?ms=1500');
     await Promise.all([page.click('#pz'), other.click('#pz')]);
     await hook('/fake/lag?ms=0');
-    await page.waitForFunction(() => document.getElementById('pz').textContent === '▶ Resume');
-    await other.waitForFunction(() => document.getElementById('pz').textContent === '▶ Resume');
+    await page.waitForFunction(() => document.getElementById('pz').textContent === 'Resume');
+    await other.waitForFunction(() => document.getElementById('pz').textContent === 'Resume');
     const pauses = (await log()).ran.filter(c => c.startsWith('PAUSE') || c.startsWith('RESUME'));
     assert.deepEqual(pauses, ['PAUSE 1-20', 'PAUSE 1-20']);
     await shot('paused');
     await page.click('#pz');
-    await page.waitForFunction(() => document.getElementById('pz').textContent === '❚❚ Pause');
+    await page.waitForFunction(() => document.getElementById('pz').textContent === 'Pause');
     assert.equal((await log()).ran.filter(c => /^(PAUSE|RESUME)/.test(c)).at(-1), 'RESUME 1-20');
     await other.context().close();
   });
@@ -126,32 +126,105 @@ try {
     assert.notEqual(bg, bg2, 'Stop now looks different from Stop music');
   });
 
-  await check('RW-34 Hand over: gray without one, says to which shortcut and how, and goes over', async () => {
-    const text = () => page.textContent('#over span');
-    assert.equal(await page.isDisabled('#over'), true);
-    assert.equal(await text(), 'Nothing plays');
+  await check('RW-34 a hand-over that is set: the playing shortcut says where it goes, and the other NEXT', async () => {
     const events = await page.evaluate(() => document.querySelectorAll('.rows .row').length);
     await hook('/fake/then?lane=1-60&to=1-20&match=ON');
     await page.waitForSelector('[data-key="pad:1-60"] .then');
     await hook('/fake/play?lane=1-60&clip=goals/glory-days');
-    await page.waitForSelector('#over:not([disabled])');
-    assert.equal(await text(), 'To Break music, on the beat');
-    assert.equal(await page.textContent('[data-key="pad:1-20"] .st'), 'NEXT');
+    await page.waitForFunction(() => document.querySelector('[data-key="pad:1-20"] .st').textContent === 'NEXT');
+    assert.equal(await page.getAttribute('[data-key="pad:1-60"] .then', 'title'), 'To Break music, on the beat');
     await shot('hand-over');
     await hook('/fake/then?lane=1-60&to=1-20&match=TEMPO');
-    await page.waitForFunction(() => /tempos too far apart/.test(document.querySelector('#over span').textContent));
+    await page.waitForFunction(() => /tempos too far apart/.test(document.querySelector('[data-key="pad:1-60"] .then').title));
     assert.equal(await page.evaluate(() => document.querySelectorAll('.rows .row').length), events, 'BEATS is no event of the match');
-    await page.click('#over');
-    await page.waitForSelector('[data-key="pad:1-20"].playing');
-    assert.equal((await log()).ran.filter(c => c.startsWith('PLAY')).at(-1), 'PLAY 1-60 THEN');
-    assert.equal(await page.isDisabled('#over'), true);
     await hook('/fake/warn?say=' + encodeURIComponent('Horn did not start with Home goal: it has no song to play'));
     await page.waitForFunction(() => /Horn did not start/.test(document.querySelector('#warning:not([hidden])')?.textContent || ''));
+    const clear = await page.evaluate(() => document.getElementById('now').getBoundingClientRect().top - document.getElementById('warning').getBoundingClientRect().bottom);
+    assert.ok(clear >= 0, 'a warning is not over the bar: ' + clear);
     await page.click('#warning');
     await hook('/fake/then?lane=1-60');
     await page.waitForSelector('[data-key="pad:1-60"] .then', { state: 'detached' });
     await page.click('#stopnow');
     await page.waitForSelector('#pz', { state: 'hidden' });
+  });
+
+  await check('RW-45 a transition is armed here or elsewhere, stays, and each shortcut says how it would come in', async () => {
+    const armed = () => page.$$eval('#arms .armed', l => l.map(e => e.dataset.arm + (e.getAttribute('aria-pressed') === 'true' ? '' : ' not said')));
+    assert.deepEqual(await armed(), ['cut']);
+    assert.deepEqual(await page.$$eval('#arms button', l => l.map(e => e.getAttribute('aria-label'))), ['Cut', 'Crossfade, 4 s', 'On the beat, 8 beats']);
+    await hook('/fake/play?lane=1-20&clip=pause/organ-loop&now=1&at=5000');
+    await page.waitForSelector('[data-key="pad:1-20"].playing');
+    assert.equal(await page.$$eval('.how', l => l.length), 0, 'a cut says nothing');
+    await page.click('#arm-crossfade');
+    await page.waitForSelector('#arm-crossfade.armed');
+    assert.deepEqual(await armed(), ['crossfade']);
+    assert.equal(await page.getAttribute('[data-key="pad:1-60"] .how', 'data-how'), 'crossfade');
+    assert.equal(await page.$('[data-key="pad:1-20"] .how'), null, 'not the one that plays');
+    assert.equal(await page.$('[data-key="pad:2-20"] .how'), null, 'not on a bus where nothing is heard');
+    await shot('armed-crossfade');
+    // another screen arms, and it is seen here; only the ones that fit meet the beat
+    const other = await (await browser.newContext({ viewport: { width: 1440, height: 900 }, timezoneId: TZ })).newPage();
+    await other.goto(BASE + '/');
+    await other.waitForSelector('#arm-crossfade.armed');
+    await other.click('#arm-beat');
+    await page.waitForSelector('#arm-beat.armed');
+    assert.equal(await page.getAttribute('[data-key="pad:1-60"] .how', 'data-how'), 'beat');
+    assert.equal(await page.getAttribute('[data-key="pad:1-50"] .how', 'data-how'), 'crossfade');
+    await other.context().close();
+    await page.click('[data-key="pad:1-60"]');
+    await page.waitForSelector('[data-key="pad:1-60"].playing');
+    assert.equal((await log()).ran.filter(c => c.startsWith('PLAY')).at(-1), 'PLAY 1-60', 'Engine uses what is armed');
+    assert.deepEqual(await armed(), ['beat'], 'it stays');
+    await page.click('#arm-cut');
+    await page.waitForSelector('#arm-cut.armed');
+    assert.equal(await page.$$eval('.how', l => l.length), 0);
+    assert.deepEqual((await log()).ran.filter(c => c.startsWith('TRANSITION')), ['TRANSITION ARM CROSSFADE 4000', 'TRANSITION ARM BEAT 8', 'TRANSITION ARM CUT']);
+    await page.click('#stopnow');
+    await page.waitForSelector('#pz', { state: 'hidden' });
+  });
+
+  await check('RW-46 the bar is on every page while something is heard, and nothing moves when it comes', async () => {
+    const places = () => page.evaluate(() => JSON.stringify([...document.querySelectorAll('.pad,#ann,#arms button,.slider,#dock,.subnav button,.page:not([hidden]) .srow,#drawer:not([hidden])')].filter(e => e.offsetParent || e.id === 'drawer').map(e => { const r = e.getBoundingClientRect(); return [r.x, r.y, r.width, r.height]; })));
+    const pages = [['game', '#nav-game'], ['media', '#nav-songs'], ['setup', '#nav-setup']];
+    for (const [w, h] of [[1440, 900], [390, 844]]) {
+      await page.setViewportSize({ width: w, height: h });
+      for (const [name, nav] of pages) {
+        await page.click('#nav-game'); if (name !== 'game') await page.click(nav);
+        if (name === 'setup') await page.click('[data-page=screen]');
+        await sleep(150);
+        assert.equal(await page.isVisible('#stopnow'), false, name);
+        const was = await places();
+        await hook('/fake/play?lane=2-20');   // a horn alone shows it too
+        await page.waitForSelector('#stopnow', { state: 'visible' });
+        await sleep(100);
+        assert.equal(await places(), was, `${name} ${w}: something moved`);
+        const hit = await page.evaluate(() => ['pz', 'stop', 'stopnow'].map(i => { const r = document.getElementById(i).getBoundingClientRect(); return document.elementFromPoint(r.x + r.width / 2, r.y + r.height / 2)?.id + (r.height >= 44 ? '' : ' low'); }));
+        assert.deepEqual(hit, ['pz', 'stop', 'stopnow'], `${name} ${w}: under something`);
+        if (w > 600 || name !== 'game') { assert.equal(await page.textContent('#nowtitle'), 'Goal Horn'); assert.ok(await page.isVisible('#nowtitle')); assert.match(await page.textContent('#nowleft'), /^\d+:\d\d left$/); }
+        await shot(`bar-${name}-${w}`);
+        await page.click('#stopnow');
+        await page.waitForSelector('#stopnow', { state: 'hidden' });
+      }
+    }
+    await page.setViewportSize({ width: 1440, height: 900 });
+    await page.click('#nav-game');
+  });
+
+  await check('RW-46 it stays while a song is paused and until a fade is over; a covering Game sheet ends above it', async () => {
+    await hook('/fake/play?lane=1-60&clip=goals/rock-the-rink&now=1');
+    await page.waitForFunction(() => document.getElementById('nowlane').textContent === 'Home goal');
+    await page.click('#dock [data-size=max]');
+    await page.waitForSelector('#dock.max');
+    await page.click('#pz');
+    await page.waitForFunction(() => document.getElementById('pz').textContent === 'Resume');
+    assert.ok(await page.isVisible('#stop'));
+    await page.click('#pz');
+    await page.waitForFunction(() => document.getElementById('pz').textContent === 'Pause');
+    await page.click('#stop');
+    await page.waitForFunction(() => document.getElementById('nowleft').textContent === 'Fades out');
+    assert.ok(await page.isDisabled('#pz')); assert.ok(await page.isVisible('#stopnow'));
+    await page.waitForSelector('#stopnow', { state: 'hidden' });
+    await page.click('#dock [data-size=open]');
   });
 
   await check('RW-18 RW-29 a score by hand while OVR feeds it holds until its next report', async () => {
@@ -200,7 +273,7 @@ try {
   });
 
   await check('RW-17 New game needs a second press, and says to stop the music first', async () => {
-    await hook('/fake/play?lane=1-60');
+    await hook('/fake/play?lane=1-60&clip=goals/rock-the-rink');
     await page.waitForSelector('#pz:not([hidden])');
     await page.click('#nav-setup'); await page.click('[data-page=game]');
     await page.click('#newgame');
@@ -275,7 +348,7 @@ try {
     assert.deepEqual(await stops(), ['STOP 1-40 MIX 800'], 'not resent by itself');
     await hook('/fake/hold?cmd=');
     await page.click('#stop');
-    await page.waitForSelector('#stop:not(.undelivered)');
+    await page.waitForSelector('#stop:not(.undelivered)', { state: 'attached' });
     const sent = (await log()).received.filter(r => r.cmd === 'STOP 1-40 MIX 800').slice(-2);
     assert.equal(sent.length, 2, 'sent again, though the lane has stopped since');
     assert.equal(sent[0].req, sent[1].req, 'the same REQ id');
@@ -364,8 +437,8 @@ try {
     assert.ok(await dockH() < 50, 'collapsed: the tabs only');
     assert.ok(await page.$eval('#pane-events', el => el.offsetParent === null), 'no rows when collapsed');
     await page.click('#dock [data-size=max]'); await sleep(80);
-    const stage = await page.$eval('#stage', el => el.getBoundingClientRect().height);
-    assert.equal(Math.round(await dockH()), Math.round(stage), 'maximized: the whole stage');
+    const stage = await page.evaluate(() => document.getElementById('now').getBoundingClientRect().top - document.getElementById('stage').getBoundingClientRect().top);
+    assert.equal(Math.round(await dockH()), Math.round(stage), 'maximized: the whole stage above the bar');
     await shot('sheet-max');
     await page.click('#dock [data-size=open]'); await sleep(80);
     const g = await (await page.$('#grip')).boundingBox();
