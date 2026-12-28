@@ -265,6 +265,8 @@ void KitUpdate::sent(QNetworkReply *r) {
     r->deleteLater();
     if (m_work != Sending)
         return; // stopped here
+    if (auto *file = r->findChild<QFile *>())
+        file->close(); // Windows removes no file that is open
     const QJsonObject o = QJsonDocument::fromJson(r->readAll()).object();
     if (o.value("ok").toBool()) {
         m_wait.start(10000); // until the engine says that it waits

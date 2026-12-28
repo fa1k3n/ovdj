@@ -417,6 +417,7 @@ private slots:
         QTRY_COMPARE(title(), "OV DJ 1.1 is ready for OV DJ Engine");
         up->press("install");
         QTRY_COMPARE(title(), "That is not an update from OV DJ");
+        QVERIFY(QDir(KitUpdate::folder()).entryList(QDir::Files).isEmpty()); // removed as soon as the answer is here, on Windows too
         up->press("ok");
         QCOMPARE(state(), "ready");
     }
