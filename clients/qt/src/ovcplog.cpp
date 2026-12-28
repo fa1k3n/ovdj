@@ -7,12 +7,20 @@
 OvcpLog::OvcpLog(QObject *parent) : QAbstractListModel(parent) {}
 
 void OvcpLog::attach(OvcpClient *client) {
+    m_client = client;
     connect(client, &OvcpClient::sentLine, this, [this](const QString &line, const QString &req, bool keepalive) {
         append({QDateTime::currentDateTime(), Sent, line, {}, req.isEmpty() ? QString() : "REQ " + req, false, keepalive});
     });
     connect(client, &OvcpClient::received, this, [this](const OvcpMessage &m) { append(fromMessage(m)); });
     connect(client, &OvcpClient::notice, this, [this](const QString &text) { append({QDateTime::currentDateTime(), Note, text, {}, {}}); });
 }
+
+void OvcpLog::send(const QString &line) {
+    if (m_client)
+        m_client->send(line);
+}
+
+void OvcpLogView::send(const QString &line) { m_log->send(line); }
 
 OvcpLog::Entry OvcpLog::fromMessage(const OvcpMessage &m, const QDateTime &at) {
     // a picture is not to be read

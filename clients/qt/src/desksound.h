@@ -8,7 +8,7 @@
 
 #include "ovcpgame.h"
 
-class OvcpClient;
+class OvcpLink;
 class Settings;
 typedef struct PsListen PsListen;
 typedef struct PsVoice PsVoice;
@@ -38,7 +38,7 @@ class DeskSound : public QObject, public OvcpGame::Talker {
     Q_PROPERTY(QVariantList microphones READ microphones NOTIFY outputsChanged)
 
 public:
-    DeskSound(OvcpClient *client, OvcpGame *game, Settings *settings, QObject *parent = nullptr);
+    DeskSound(OvcpLink *link, OvcpGame *game, Settings *settings, QObject *parent = nullptr);
     ~DeskSound() override;
 
     bool offered() const;
@@ -87,7 +87,7 @@ private:
     QVariantList m_microphones;
     QTimer m_voiceTimer;
 
-    OvcpClient *m_client;
+    OvcpLink *m_link;
     OvcpGame *m_game;
     Settings *m_settings;
     PsListen *m_listen = nullptr;

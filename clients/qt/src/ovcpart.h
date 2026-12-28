@@ -9,40 +9,8 @@
 // Drawn here rather than with shader effects, so they show with every scene graph backend (also the tests' software one).
 
 #include <QColor>
-#include <QHash>
 #include <QImage>
-#include <QMutex>
-#include <QObject>
 #include <QQuickImageProvider>
-#include <QSet>
-
-class QNetworkAccessManager;
-
-/// The real covers (#82), fetched once each from their address (`https://…`, or a `data:` one), on the GUI thread;
-/// read from any thread (the image providers run on QML's loader threads).
-class ArtCache : public QObject {
-    Q_OBJECT
-public:
-    static ArtCache *instance();
-    /// Whether the cover at this address is here; the first call asks for it. GUI thread only.
-    bool ready(const QString &url);
-    /// A cover that came another way (`THUMBNAIL`, a file's), kept under this address, no larger than it is shown.
-    void put(const QString &url, const QByteArray &data);
-    /// The cover at this address, or a null image. Any thread.
-    QImage image(const QString &url) const;
-    /// Goes up each time a cover comes in.
-    int rev() const { return m_rev; }
-signals:
-    void changed();
-
-private:
-    void keep(const QString &url, const QImage &img);
-    QNetworkAccessManager *m_net = nullptr;
-    mutable QMutex m_lock;
-    QHash<QString, QImage> m_images;
-    QSet<QString> m_asked;
-    int m_rev = 0;
-};
 
 class OvcpArtProvider : public QQuickImageProvider {
 public:

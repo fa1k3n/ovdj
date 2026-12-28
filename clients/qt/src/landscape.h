@@ -9,7 +9,7 @@
 #include <QQuickPaintedItem>
 #include <QTimer>
 
-class OvcpClient;
+class OvcpLink;
 
 class SoundLandscape : public QQuickPaintedItem {
     Q_OBJECT
@@ -47,7 +47,7 @@ private:
         QList<int> bands;
         int age = 0;
     };
-    QPointer<OvcpClient> m_client;
+    QPointer<OvcpLink> m_link;
     QHash<int, Heard> m_heard;
     QList<QList<int>> m_rows;
     QTimer m_timer;

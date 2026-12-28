@@ -2,6 +2,7 @@
 #include "localplay.h"
 #include "ovcpclient.h"
 #include "ovcpgame.h"
+#include "ovcplink.h"
 #include "settings.h"
 
 #include <QFile>
@@ -38,7 +39,8 @@ private slots:
         Settings s;
         OvcpClient c;
         OvcpGame g(&c);
-        LocalPlay p(&c, &g, &s, nullptr, 50);
+        OvcpLink link(&c);
+        LocalPlay p(&link, &g, &s, nullptr, 50);
         QTest::qWait(200);
         QVERIFY(!p.offered());
         p.playBreak();
@@ -54,7 +56,8 @@ private slots:
         Settings s;
         OvcpClient c;
         OvcpGame g(&c);
-        LocalPlay p(&c, &g, &s, nullptr, 50);
+        OvcpLink link(&c);
+        LocalPlay p(&link, &g, &s, nullptr, 50);
         p.addBreaks({QUrl::fromLocalFile(song("One", 300)), QUrl::fromLocalFile(dir.filePath("Away.wav")), QUrl::fromLocalFile(song("Two", 300))});
         QCOMPARE(p.breaks().size(), 3);
         QVERIFY(p.breaks().at(1).toMap().value("missing").toBool());
@@ -85,7 +88,8 @@ private slots:
         Settings s;
         OvcpClient c;
         OvcpGame g(&c);
-        LocalPlay p(&c, &g, &s, nullptr, 50);
+        OvcpLink link(&c);
+        LocalPlay p(&link, &g, &s, nullptr, 50);
         p.addBreaks({QUrl::fromLocalFile(song("Long", 5000))});
         QTRY_VERIFY(p.offered());
         p.playBreak();

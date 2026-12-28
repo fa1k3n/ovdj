@@ -15,8 +15,8 @@ use tokio::io::{AsyncBufReadExt, AsyncWriteExt, BufReader, Lines};
 use tokio::net::UnixStream;
 use tokio::net::unix::OwnedReadHalf;
 
+use crate::door::{Done, Job, JobOp};
 use crate::handle::Shared;
-use crate::hub::{Done, Job, JobOp};
 use crate::line::{NetworkOp, UpdateOp};
 
 /// Where the kit answers; `OVDJ_KIT_SOCKET` is another place (the tests).

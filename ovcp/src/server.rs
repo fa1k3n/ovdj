@@ -31,8 +31,8 @@ use axum::routing::post;
 use tokio::io::{AsyncBufRead, AsyncBufReadExt, AsyncRead, AsyncReadExt, AsyncWrite, AsyncWriteExt, BufReader, ReadBuf};
 use tokio::net::TcpListener;
 
+use crate::door::Id;
 use crate::handle::{Rx, Shared, Waiting};
-use crate::hub::Id;
 
 /// How long a connection may stay silent (not a line, not a frame) before it is closed.
 pub const IDLE: Duration = Duration::from_secs(15);
@@ -283,12 +283,12 @@ impl Net {
     /// Is this a paired screen's token (#318)?
     #[cfg(feature = "mcp")]
     pub(crate) async fn paired(&self, token: &str) -> bool {
-        self.to.lock().await.paired(token).is_some()
+        self.to.paired(token).await.is_some()
     }
 
     /// May this one do everything (still): on this machine or a kit's own network, or with the token of a screen paired for it?
     async fn may(&self, peer: SocketAddr, token: &str) -> bool {
-        self.no_pairing(peer.ip()) || self.to.lock().await.paired(token).is_some_and(|(_, readonly)| !readonly)
+        self.no_pairing(peer.ip()) || self.to.paired(token).await.is_some_and(|(_, readonly)| !readonly)
     }
 
     async fn connect(&self, peer: SocketAddr) -> (Id, Rx, Arc<Waiting>) {
@@ -298,7 +298,7 @@ impl Net {
 
     /// The longest line this one may send now.
     async fn longest(&self, id: Id) -> usize {
-        if self.to.lock().await.let_in(id) { LINE } else { LINE_BEFORE }
+        if self.to.let_in(id).await { LINE } else { LINE_BEFORE }
     }
 
     /// Say that a line is too long, and close the connection when that is sent.
@@ -376,7 +376,7 @@ pub async fn serve_with(s: Net, tcp: TcpListener, ws: TcpListener, web: Option<P
     #[cfg(feature = "sound")]
     if s.desks.is_some() {
         if let Ok(a) = ws.local_addr() {
-            s.to.lock().await.sound_port = Some(a.port());
+            s.to.sound_at(a.port()).await;
         }
         app = app.route("/sound", get(sound::upgrade));
     }
@@ -661,7 +661,7 @@ mod sound {
             return;
         }
         if first["voice"] == true {
-            let paired = s.to.lock().await.paired(&token).map(|(name, _)| name.to_string());
+            let paired = s.to.paired(&token).await.map(|(name, _)| name);
             let who = paired.or(first["name"].as_str().map(String::from)).unwrap_or_else(|| "A desk".into());
             return voice(s, sock, peer, &token, &who).await;
         }

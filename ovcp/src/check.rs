@@ -5,7 +5,6 @@
 use ovdj_names::{Message, msg};
 use serde_json::{Map, Value, json};
 
-use crate::automation::Automation;
 use crate::core::{Channel, Core, Lane, OutputState};
 use crate::game::Game;
 use crate::line::PFL;
@@ -65,10 +64,10 @@ impl Line {
 }
 
 /// The reply to `CHECK`: the lines, and how it is as a whole.
-pub fn check(core: &Core, spotify: &Value, game: &Game, automation: &Automation) -> Value {
+pub fn check(core: &Core, spotify: &Value, game: &Game, automations: &Value) -> Value {
     let mut lines = vec![sound(core), songs(core), service(core, spotify), ovr(game)];
     lines.extend(scoreboard(game));
-    lines.push(automations(automation));
+    lines.push(scripts(automations));
     lines.push(Line::new("engine", Is::Ok, msg!("check.engine", version = env!("CARGO_PKG_VERSION"))));
     let is = lines.iter().map(|l| l.is).max().unwrap_or(Is::Ok);
     json!({"is": is.name(), "checks": lines.iter().map(Line::json).collect::<Vec<_>>()})
@@ -244,8 +243,7 @@ fn scoreboard(game: &Game) -> Option<Line> {
     })
 }
 
-fn automations(automation: &Automation) -> Line {
-    let all = automation.json();
+fn scripts(all: &Value) -> Line {
     let all = all.as_array().map(Vec::as_slice).unwrap_or_default();
     let faults: Vec<&str> = all.iter().filter(|a| !a["error"].is_null()).filter_map(|a| a["name"].as_str().or(a["script"].as_str())).collect();
     let on = all.iter().filter(|a| a["on"] == true).count();

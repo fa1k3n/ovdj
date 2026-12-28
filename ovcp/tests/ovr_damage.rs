@@ -135,7 +135,7 @@ fn play(seed: u64) -> Result<(), String> {
     for c in ["goals/a", "goals/b", "break/a"] {
         core.media.insert(c.into(), ClipInfo { length: 30_000, ..Default::default() });
     }
-    let mut h = Hub::new(core);
+    let mut h = Hub::new(core, ovcp::automation::Automation::boxed());
     h.game.poller = true;
     (h.game.gametime, h.game.matchdata) = ovcp::game::OVR;
     let id = h.connect();

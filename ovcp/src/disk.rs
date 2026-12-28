@@ -7,7 +7,8 @@ use std::sync::{Arc, Mutex, mpsc};
 
 use ovdj_store::{Loaded, Saver};
 
-use crate::hub::{LogFile, LogStore, MAX_TEXT, SessionFile, State, Store, slug};
+use crate::door::{LogFile, LogStore, SessionFile, State, Store, slug};
+use crate::instance::MAX_TEXT;
 
 fn lock<T>(m: &Mutex<T>) -> std::sync::MutexGuard<'_, T> {
     m.lock().unwrap_or_else(|p| p.into_inner())

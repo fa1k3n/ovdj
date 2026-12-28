@@ -5,6 +5,7 @@
 
 #include <QAbstractListModel>
 #include <QDateTime>
+#include <QPointer>
 #include <QSortFilterProxyModel>
 #include <QStringList>
 
@@ -32,6 +33,8 @@ public:
     explicit OvcpLog(QObject *parent = nullptr);
     /// Logs everything this client sends and gets.
     void attach(OvcpClient *client);
+    /// A line as it was typed.
+    void send(const QString &line);
 
     void append(Entry e);
     const Entry &entry(int row) const { return m_entries.at(row); }
@@ -48,6 +51,7 @@ public:
     QHash<int, QByteArray> roleNames() const override;
 
 private:
+    QPointer<OvcpClient> m_client;
     QList<Entry> m_entries;
 };
 
@@ -68,6 +72,8 @@ public:
     /// Puts text() on the clipboard.
     Q_INVOKABLE void copy() const;
     Q_INVOKABLE void clear();
+    /// The terminal's line goes to the engine, and shows here as it goes.
+    Q_INVOKABLE void send(const QString &line);
 
 signals:
     void hideTimeChanged();

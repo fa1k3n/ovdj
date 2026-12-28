@@ -20,10 +20,6 @@
 
 static bool isStreaming(const QString &clip) { return clip.startsWith("spotify:"); }
 
-QJsonObject OvcpMessage::json() const {
-    return body.isEmpty() ? QJsonObject() : QJsonDocument::fromJson(body.first().toUtf8()).object();
-}
-
 void OvcpFramer::reset() {
     m_want = Head;
     m_cur = OvcpMessage();

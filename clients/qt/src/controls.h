@@ -13,7 +13,7 @@
 #include <functional>
 
 class Controller;
-class OvcpClient;
+class OvcpLink;
 class OvcpGame;
 class OvcpGameTypes;
 class Pulse;
@@ -47,7 +47,7 @@ public:
     /// How often it looks for what is plugged in, while that is wanted.
     static constexpr int LookMs = 2000;
 
-    Controls(OvcpClient *ovcp, OvcpGame *game, Settings *settings, QObject *parent = nullptr);
+    Controls(OvcpLink *link, OvcpGame *game, Settings *settings, QObject *parent = nullptr);
     ~Controls() override;
     /// What every deck shows beside the lanes (StreamDeck::setPulse, setAlert). Before start().
     void setPulse(Pulse *pulse);
@@ -127,7 +127,7 @@ private:
     /// The kinds to look for: all while `looking`, else those of a controller that is not known yet which one it is.
     QStringList wanted() const;
 
-    OvcpClient *m_ovcp;
+    OvcpLink *m_link;
     OvcpGame *m_game;
     Settings *m_settings;
     QPointer<Pulse> m_pulse;

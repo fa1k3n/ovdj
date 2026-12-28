@@ -13,9 +13,10 @@ use std::sync::Arc;
 use std::sync::atomic::{AtomicUsize, Ordering};
 use std::time::{Duration, Instant};
 
-use tokio::sync::{Mutex, MutexGuard, Notify, mpsc};
+use tokio::sync::{Mutex, Notify, mpsc};
 
 use crate::audio::Audio;
+use crate::door::Turn;
 use crate::hub::{Done, Hub, Id, Job, JobOp, Out};
 
 /// The longest a lookup on another site may hold a command (`MATCH GAMES`).
@@ -142,9 +143,9 @@ impl Shared {
 
     /// Run something on the hub and send what comes out. The hub stays locked until it is sent, so the audio
     /// instructions and every screen's lines go out in the order the hub made them.
-    pub async fn act(&self, f: impl FnOnce(&mut Hub, u64) -> Out) {
+    pub async fn act(&self, f: impl FnOnce(&mut Turn, u64) -> Out) {
         let mut hub = self.hub.lock().await;
-        let mut out = f(&mut hub, self.now());
+        let mut out = f(&mut Turn::on(&mut hub), self.now());
         let own: Vec<Job> = out
             .jobs
             .extract_if(.., |j| matches!(j.op, JobOp::Waveform(..) | JobOp::Thumbnail(_) | JobOp::Network(_) | JobOp::Update(_) | JobOp::PlayLog(..)))
@@ -215,16 +216,26 @@ impl Shared {
         Box::pin(self.act(|hub, now| hub.spotify_done(job, done, now)))
     }
 
-    /// The hub, for a question that changes nothing and sends nothing; what does goes through [`Shared::act`].
-    pub(crate) async fn lock(&self) -> MutexGuard<'_, Hub> {
-        self.hub.lock().await
+    /// The name and rights of the screen that this token is of.
+    pub(crate) async fn paired(&self, token: &str) -> Option<(String, bool)> {
+        self.hub.lock().await.paired(token).map(|(name, readonly)| (name.to_string(), readonly))
+    }
+
+    /// Whether this connection may do more than pair.
+    pub(crate) async fn let_in(&self, id: Id) -> bool {
+        self.hub.lock().await.let_in(id)
+    }
+
+    /// Sound goes to and from the desks at this port.
+    pub(crate) async fn sound_at(&self, port: u16) {
+        self.hub.lock().await.sound_port = Some(port);
     }
 
     /// A new connection, `as_what` the hub takes it for.
-    pub(crate) async fn connect(&self, as_what: impl FnOnce(&mut Hub) -> Id) -> (Id, Rx, Arc<Waiting>) {
+    pub(crate) async fn connect(&self, as_what: impl FnOnce(&mut Turn) -> Id) -> (Id, Rx, Arc<Waiting>) {
         let (to, rx) = mpsc::unbounded_channel();
         let waiting = Arc::<Waiting>::default();
-        let id = as_what(&mut *self.hub.lock().await);
+        let id = as_what(&mut Turn::on(&mut *self.hub.lock().await));
         self.senders.lock().unwrap_or_else(|p| p.into_inner()).insert(id, Tx { to, waiting: waiting.clone() });
         (id, rx, waiting)
     }

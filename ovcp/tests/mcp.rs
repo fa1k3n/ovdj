@@ -40,7 +40,7 @@ async fn start() -> Box_ {
     }
     let mut n = 0u8;
     let random = move |b: &mut [u8]| b.iter_mut().for_each(|x| (*x, n) = (n, n.wrapping_add(37)));
-    let hub = Hub::new(core).with_pairing(Pairing::new(Box::new(random)));
+    let hub = Hub::new(core, ovcp::automation::Automation::boxed()).with_pairing(Pairing::new(Box::new(random)));
     let played: Arc<Mutex<Vec<Audio>>> = Arc::default();
     let p = played.clone();
     let s = Shared::new(hub, Arc::new(move |a: &Audio| p.lock().unwrap().push(a.clone())));
