@@ -1,0 +1,6 @@
+# Every issue starts from a template, so that it has acceptance criteria.
+blank_issues_enabled: false
+contact_links:
+  - name: The manual
+    url: https://ovdj.se/en/manual/
+    about: How to use OV DJ, in English and Swedish

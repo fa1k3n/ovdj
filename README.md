@@ -57,6 +57,7 @@ The commands are the same in both. See [ovcp/README.md](ovcp/README.md).
 | `spotify/`, `store/` | Parts of OV DJ Engine: Spotify through its web player, and files kept whole on disk |
 | `clients/qt/` | The desktop app, in Qt 6 (C++ and QML), which also drives a Stream Deck: the XL, the 15-key one, the Neo, the Mini or the Pedal ([clients/qt/README.md](clients/qt/README.md)) |
 | `clients/ovcp-web/` | The web screen, which OV DJ Engine serves at `http://SERVER:5271/`. On a phone it is the remote |
+| `docs/decisions/` | Why it is built as it is: [the decisions](docs/decisions/README.md), to read before changing the architecture |
 | `requirements/` | What OV DJ must do, one file per area, with the tests that check it |
 | `design/` | The pictures each screen was built from |
 | `names/` | The names people see, for the engine. They are written once, in `clients/ovcp-web/names.js`; the manifest, the menu entry and the installer have them too, and a test says when they differ |
@@ -113,7 +114,7 @@ linger to run without a login:
 Until December 2026 the app was called Puckspin and the service `ovdj`. The packages take the place of the old one, the
 service still answers to `ovdj`, and the app moves its settings and presets the first time it starts.
 
-Without linger, systemd stops OV DJ Engine, and the music, when the user logs out. Spotify also needs Firefox,
+Without linger, systemd stops OV DJ Engine, and the music, when the user logs out. Spotify also needs Firefox (on ARM: Chromium),
 `pulseaudio-utils` and PipeWire with `pipewire-pulseaudio`; the RPM recommends them. Spotify runs on Linux only so
 far; elsewhere Setup says that it is off. On Windows the tap would need WASAPI process loopback and the player Edge or Chrome (`spotify/src/tap.rs`,
 `spotify/src/browser.rs`).
@@ -140,7 +141,7 @@ A 64-bit Raspberry Pi with Fedora can run OV DJ Engine; the desk runs on another
 
     sudo dnf install ./ovdj-engine-*.fc45.aarch64.rpm
 
-It is set up and started as above. Spotify does not play there.
+It is set up and started as above. Spotify plays there through Chromium, see [Spotify](#spotify).
 
 A portable kit to lend to others, with its own Wi-Fi and sample songs, is the package `ovdj-kit` beside it:
 [packaging/kit/GUIDE.md](packaging/kit/GUIDE.md).
