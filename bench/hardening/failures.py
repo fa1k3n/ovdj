@@ -72,7 +72,7 @@ def output_lost(name, others, turns):
                 listen(ear, 3, a.loud)
                 if not a.loud():
                     raise Broken("setup", "the song is not heard on the card")
-                box.shows("ovdj.local")
+                box.fine()
                 for turn in range(turns):
                     listen(ear, .5 + turn * .37 % 1)  # not always at the same place in the engine's own rounds
                     a.stop()
@@ -101,7 +101,7 @@ def output_lost(name, others, turns):
                     if not back or back > 2:
                         bad.append(f"put back: heard after {f'{back:.2f} s' if back else 'more than 5 s'}")
                     c.ask("PING"), ear.ask("PING")
-                    box.shows("ovdj.local")
+                    box.fine()
             finally:
                 a.stop()
                 if box:
