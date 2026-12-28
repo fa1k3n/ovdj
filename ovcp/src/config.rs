@@ -12,7 +12,6 @@ use std::path::{Path, PathBuf};
 use serde::Deserialize;
 
 use crate::game::{Adapters, DataAdapter, OVR, TimeAdapter};
-use crate::server::OpenNetwork;
 
 /// The file's name in the config folder.
 pub const FILE: &str = "default.toml";
@@ -113,8 +112,8 @@ pub struct Ovcp {
     /// Web pages (`http://host:port`) that may open the WebSocket besides the server's own pages and pages on
     /// its machine.
     pub origins: Vec<String>,
-    /// The server's own address on a network whose screens need no pairing, as `10.42.0.1/24`: a kit's own Wi-Fi.
-    pub open_network: Option<toml::Spanned<String>>,
+    /// Not used any more: it let a kit's own Wi-Fi in without pairing until #589, and the files of those kits still have it.
+    pub open_network: Option<toml::Value>,
 }
 
 impl Default for Ovcp {
@@ -333,12 +332,6 @@ impl Config {
             let at = "127.0.0.1 for this computer only, or 0.0.0.0 to let screens on others in";
             return Err(format!("key `address` under [ovcp], {:?}: {at}", c.ovcp.address));
         }
-        if let Some(o) = c.ovcp.open_network.as_ref().filter(|o| OpenNetwork::parse(o.get_ref()).is_none()) {
-            return Err(format!(
-                "line {}, key `open_network`: the server's address there and the network's bits, as \"10.42.0.1/24\"",
-                line(o.span().start)
-            ));
-        }
         if let Some(u) =
             c.notice.url.as_ref().filter(|u| !["https://", "http://"].iter().any(|p| u.get_ref().len() > p.len() && u.get_ref().starts_with(p)))
         {
@@ -520,8 +513,8 @@ mod tests {
         let mcp = Config::parse("[mcp]\nenabled = true\n").unwrap().mcp;
         assert_eq!((mcp.enabled, mcp.address.as_str(), mcp.port), (true, "127.0.0.1", 5272));
         assert_eq!(Config::parse("[rcp]\ntcp_port = 6000\n").unwrap().ovcp.tcp_port, 6000, "a file from before OVCP (#307)");
-        let e = Config::parse("[ovcp]\nopen_network = \"10.42.0.1\"\n").unwrap_err();
-        assert!(e.contains("line 2") && e.contains("open_network"), "{e}");
+        // a kit from before #589 starts with the file it has
+        assert!(Config::parse("[ovcp]\nopen_network = \"10.42.0.1/24\"\n").is_ok());
         let e = Config::parse("[paths]\nmedai = \"/x\"\n").unwrap_err();
         assert!(e.contains("medai") && e.contains("line 2"), "{e}");
     }
@@ -688,18 +681,5 @@ mod tests {
             assert!(e.contains("line 2, key `buffer`"), "{e}");
         }
         assert!(Config::parse("[sound]\nbufer = 256\n").is_err());
-    }
-
-    /// Requirements: RP-123.
-    #[test]
-    fn an_open_network_is_the_servers_own_only() {
-        let open = OpenNetwork::parse("127.0.0.1/24").unwrap();
-        assert!(open.has("127.0.0.7".parse().unwrap()) && open.has("::ffff:127.0.0.7".parse().unwrap()));
-        assert!(!open.has("127.0.1.7".parse().unwrap()) && !open.has("::1".parse().unwrap()));
-        // 192.0.2.0/24 is for examples: no computer has it. A venue's network with the kit's numbers is as this.
-        assert!(!OpenNetwork::parse("192.0.2.1/24").unwrap().has("192.0.2.7".parse().unwrap()), "not an address of this computer");
-        for bad in ["", "10.42.0.1", "10.42.0.1/0", "10.42.0.1/33", "ovdj.local/24", "::1/64"] {
-            assert_eq!(OpenNetwork::parse(bad), None, "{bad}");
-        }
     }
 }

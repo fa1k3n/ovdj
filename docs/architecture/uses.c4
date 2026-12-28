@@ -321,7 +321,6 @@ model {
   engineCode.shared.words -[uses]-> engineCode.shared.grid
   engineCode.shared.words -[uses]-> engineCode.shared.ovr
   engineCode.start.config -[uses]-> engineCode.edges.notice
-  engineCode.start.config -[uses]-> engineCode.edges.server
   engineCode.start.config -[allowed]-> engineCode.rules.game
   engineCode.start.config -[uses]-> engineCode.shared.line_
   engineCode.start.main -[uses]-> engineCode.edges.desks

@@ -136,12 +136,12 @@ pub fn spotify_json(s: &spotify::Status) -> Value {
 struct Client {
     name: Option<String>,
     access: Access,
-    /// Whether it needs no pairing: on the server's own machine, or on a kit's own network.
+    /// On the server's own machine: it needs no pairing, and is an admin whatever is said of its name.
     trusted: bool,
     /// It may read the play log, and what else needs it (#232): the server's own machine, and a screen made one.
     admin: bool,
-    /// On the server's own machine: an admin whatever is said of its name.
-    local: bool,
+    /// It has said HELLO without being paired: somebody stands there and wants to be let in.
+    asks: bool,
     /// The paired screen it is, by its token.
     screen: Option<String>,
     topics: HashSet<Topic>,
@@ -702,14 +702,6 @@ impl Hub {
         self.connect_from(true)
     }
 
-    /// A screen that needs no pairing, but is not on the server's own machine (a kit's own network): no admin.
-    pub fn connect_guest(&mut self) -> Id {
-        let id = self.connect_from(true);
-        let c = self.clients.get_mut(&id).expect("client");
-        (c.admin, c.local) = (false, false);
-        id
-    }
-
     /// A screen from another computer (not `trusted`) may do nothing until it is paired.
     pub fn connect_from(&mut self, trusted: bool) -> Id {
         let id = self.next;
@@ -717,7 +709,7 @@ impl Hub {
         let access = if trusted { Access::Full } else { Access::None };
         self.clients.insert(
             id,
-            Client { name: None, access, trusted, admin: trusted, local: trusted, screen: None, topics: HashSet::new(), seq: 0, ids: false },
+            Client { name: None, access, trusted, admin: trusted, asks: false, screen: None, topics: HashSet::new(), seq: 0, ids: false },
         );
         id
     }
@@ -971,6 +963,7 @@ impl Hub {
                 if version != crate::PROTOCOL {
                     return vec![format!("403 {name} ERROR")];
                 }
+                self.clients.get_mut(&id).expect("client").asks = true;
                 let c = &self.clients[&id];
                 let sound = self.sound_port;
                 let hello = |access: Access, admin: bool| {
@@ -1032,7 +1025,7 @@ impl Hub {
                         self.save_screens(out);
                         // A screen paired again under this name: its old token is gone, and so is its connection.
                         for (i, c) in self.clients.iter_mut() {
-                            if c.screen.as_deref() == Some(&screen) && !c.local {
+                            if c.screen.as_deref() == Some(&screen) && !c.trusted {
                                 c.admin = false;
                             }
                             if *i != id && c.screen.as_deref() == Some(&screen) {
@@ -1082,7 +1075,7 @@ impl Hub {
                 eprintln!("the screen {screen:?} is {} admin", if on { "an" } else { "no longer an" });
                 self.save_screens(out);
                 for c in self.clients.values_mut().filter(|c| c.screen.as_deref() == Some(&screen)) {
-                    c.admin = on || c.local;
+                    c.admin = on || c.trusted;
                 }
                 // Every screen hears it, and the one it is about knows its name.
                 fx.ev("ADMIN", json!({"name": screen, "admin": on}));
@@ -1108,7 +1101,7 @@ impl Hub {
                 for c in self.clients.values_mut() {
                     if c.screen.as_deref() == Some(&screen) {
                         c.screen = None;
-                        c.admin = c.local;
+                        c.admin = c.trusted;
                         // Nothing more from it, even what it sends before the connection is gone.
                         if !c.trusted {
                             c.access = Access::None;
@@ -2056,10 +2049,11 @@ impl Hub {
         (wall, self.game.starts().and_then(|s| s.split_once(' ')).filter(|(day, _)| clock.starts_with(day)).map(|(_, time)| time))
     }
 
-    /// `STATUS` (#532): how many screens follow the engine, what plays, whether every channel can be heard, and whether a game is
-    /// on. Of several songs it is the one in the lane that comes first.
+    /// `STATUS` (#532): how many screens follow the engine, whether one asks to be paired (#589), what plays, whether every channel can be
+    /// heard, and whether a game is on. Of several songs it is the one in the lane that comes first.
     fn status(&self, now: u64) -> Value {
         let screens = self.clients.values().filter(|c| !c.topics.is_empty()).count();
+        let asking = self.clients.values().any(|c| c.asks && c.access == Access::None);
         let song = self.core.playing().into_iter().find_map(|a| self.core.at(a)?.fg.as_ref()).map(|f| {
             let length = Some(f.length).filter(|l| *l > 0);
             let file = self.core.file(&f.clip);
@@ -2067,7 +2061,7 @@ impl Hub {
             json!({"clip": f.clip, "title": title, "artist": file.and_then(|i| i.artist.as_deref()), "position": f.position(now), "length": length})
         });
         let sound = self.core.channels.iter().all(|(id, c)| self.core.output_up(*id) || c.outputs.iter().all(|o| o.state == "off"));
-        json!({"screens": screens, "playing": song, "sound": sound, "game": self.game_on(now)})
+        json!({"screens": screens, "asking": asking, "playing": song, "sound": sound, "game": self.game_on(now)})
     }
 
     /// Whether a game is under way. An intermission is part of it; one that was left at the 2nd period yesterday is not on.
@@ -3530,6 +3524,14 @@ mod tests {
         assert_eq!(status(&mut h, 0)["screens"], 2);
         h.disconnect(phone);
         assert_eq!(status(&mut h, 0)["screens"], 1);
+        // one from another computer that has said its name and is not paired (RP-217); it is no screen yet
+        let new = h.connect_from(false);
+        assert_eq!(status(&mut h, 0)["asking"], false);
+        h.line(new, "HELLO 0.1 phone", 0);
+        assert_eq!((status(&mut h, 0)["asking"].clone(), status(&mut h, 0)["screens"].clone()), (json!(true), json!(1)));
+        let pin = h.pairing.pin(0).0.unwrap();
+        h.line(new, &format!("PAIR {pin} phone"), 0);
+        assert_eq!(status(&mut h, 0)["asking"], false);
         assert_eq!(status(&mut h, 0)["playing"], Value::Null);
         h.line(desk, "PLAY 1-60 goals/a", 10);
         assert_eq!(status(&mut h, 20)["playing"]["title"], "a", "a file without a title is called what it is called");

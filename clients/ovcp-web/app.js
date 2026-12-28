@@ -2063,21 +2063,8 @@ function main() {
     if (net.pick === null || byAddress) return;
     if (!name) return toast(tr('Write the name of the network'));
     if (pass ? !plain(pass) : w && w.needs === 'password') return toast(tr('A Wi-Fi password has at least 8 characters'));
-    // On the box's own network this screen was let in without a PIN; on the venue's it needs to be known.
-    if (S.network.wifi === 'own' && !await keepIn()) return toast(tr('This screen could not be paired for the other network: try again in 5 minutes'));
     move(`NETWORK JOIN ${quote(name)}${pass ? ' ' + quote(pass) : ''}`, name);
   };
-  async function keepIn() {
-    try {
-      const pin = JSON.parse((await send('PAIR')).line).pin;
-      const r = pin && await send(`PAIR ${pin} ${quote(paired ? paired.name : NAME)}`);
-      if (!r || r.code !== 201) return false;
-      const p = JSON.parse(r.line);
-      paired = { name: p.name, token: p.token };
-      localStorage.setItem('rinkdj.pairing', JSON.stringify(paired));
-      return true;
-    } catch (x) { return false; }
-  }
 
   function drawSetup() {
     $('nettab').hidden = !S.network || access !== 'full';
