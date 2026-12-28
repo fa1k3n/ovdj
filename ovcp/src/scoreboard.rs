@@ -8,7 +8,7 @@ use tokio::time::MissedTickBehavior;
 
 use crate::handle::Shared;
 
-/// How often the input is read. As music starts and stops by it, soon enough that nobody hears it.
+/// How often the input is read. Soon enough that nobody sees the clock follow late.
 const EVERY: Duration = Duration::from_millis(5);
 /// One that cannot be read is tried again so often.
 const AGAIN: Duration = Duration::from_secs(1);

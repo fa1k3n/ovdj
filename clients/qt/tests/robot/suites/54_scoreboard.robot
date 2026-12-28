@@ -1,6 +1,6 @@
 *** Settings ***
 Documentation     The arena's scoreboard on an input of the Engine computer (#533), here a file that says whether its clock runs. A
-...               real ovdj-engine reads it, and the clock and the music follow.
+...               real ovdj-engine reads it, and the clock follows.
 Resource          ../resources/common.resource
 Suite Setup       Start With A Scoreboard
 Suite Teardown    Stop OV DJ Desktop
@@ -12,7 +12,7 @@ Start With A Scoreboard
     Start OV DJ Desktop
 
 The Lane Should Be
-    [Documentation]    What is heard on Break music's lane, as JSON.
+    [Documentation]    What is heard on the lane 1-20, as JSON.
     [Arguments]    ${clip}
     Wait Until Keyword Succeeds    5s    100ms    The Lane Is    ${clip}
 
@@ -36,18 +36,21 @@ Setup Offers The Scoreboard And Says What It Does
     The Scoreboard    0
     Text Should Be    feed-gametime-state    Scoreboard · the arena's clock stands
 
-Music Plays When Play Stops And Fades Out When It Starts
-    [Tags]    RP-210    RP-211
+A Period's End Starts The Intermission's Music And A Stop Does Not
+    [Tags]    RP-210
     Other Client Sends    LOADBG 1-20 pause/organ-loop
-    ${reply}=    Other Client Sends    AUTOMATION ADD play-stops PARAMS {"lane":"1-20","wait":0,"fade":0}
+    ${reply}=    Other Client Sends    AUTOMATION ADD period-end PARAMS {"to":"1-20","wait":0,"length":0}
     Should Start With    ${reply}    20
     The Scoreboard    1
     Text Should Be    feed-gametime-state    Scoreboard · the arena's clock runs
-    The Lane Should Be    null
     The Scoreboard    0
-    The Lane Should Be    "pause/organ-loop"
+    Text Should Be    feed-gametime-state    Scoreboard · the arena's clock stands
+    Sleep    1500ms    a stop starts nothing
+    The Lane Is    null
     The Scoreboard    1
-    The Lane Should Be    null
+    Text Should Be    feed-gametime-state    Scoreboard · the arena's clock runs
+    Other Client Sends    MATCH SET CLOCK 19:58
+    The Lane Should Be    "pause/organ-loop"
 
 By Hand The Input Is Not Heard
     [Tags]    DC-177    RP-210

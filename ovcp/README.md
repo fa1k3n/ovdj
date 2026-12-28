@@ -1041,7 +1041,6 @@ songs follow files that are renamed.
 | `penalty-ends` | an alert `before` s (10) before a penalty is over, with the player's number and side. Only from OVR |
 | `intermission-ends` | an alert `before` s (120) before the intermission is over: from the period's end, as long as the game's format says or `length` |
 | `alert` | an alert with a text of your own, `before` s ahead of a time of the day or of a moment of a period. One to copy |
-| `play-stops` | when the game clock stops, `lane` plays after `wait` s (1), unless something is heard on its bus; when it starts, all on that bus fades out in `fade` s (1). `play` and `stop` turn one of the two off. Not at a period's end. By the scoreboard or a clock by hand: OVR does not say when play stops |
 | `period-end` | when a period ends, `to` takes over from what plays on its bus, or starts: `wait`, `length` (s), and `last`: after the last period too |
 
 A script that is a lane's hand-over says which parameters it has for it: `handover = {from = "from", to = "to", how = "how",
