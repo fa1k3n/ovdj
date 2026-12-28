@@ -2574,6 +2574,19 @@ mod tests {
 
     /// Requirements: RP-172.
     #[test]
+    fn a_skip_in_a_covered_song_is_refused_because_it_is_covered() {
+        let (mut h, id) = hub();
+        for l in [r#"LANE ADD 1-120 "Break" RESUME ON"#, r#"LANE ADD 1-160 "Goal""#, "PLAY 1-120 goals/a", "PLAY 1-160 goals/a"] {
+            assert!(lines(&h.line(id, l, 0))[0].starts_with("202"), "{l}");
+        }
+        assert_eq!(lines(&h.line(id, "CALL 1-120 SEEK 5000", 0))[0], "403 CALL ERROR another lane covers Break: stop that one first");
+        h.line(id, "STOP 1-160", 0);
+        assert!(lines(&h.line(id, "CALL 1-120 SEEK 5000", 0))[0].starts_with("202"));
+        assert_eq!(lines(&h.line(id, "CALL 1-120 SEEK 100000", 0))[0], "403 CALL ERROR that is past the end of the song, which is 1:40.0 long");
+    }
+
+    /// Requirements: RP-172.
+    #[test]
     fn a_refusal_says_why() {
         let (mut h, id) = hub();
         for l in [r#"LANE ADD 1-120 "Loop""#, r#"LANE ADD 1-130 "Empty""#, r#"LANE ADD 1-140 "Taken""#, "PLAY 1-120 goals/a", r#"SESSION SAVE "s""#] {

@@ -47,6 +47,7 @@
   "playlog.problem": "Spelloggen: {why}",
   "refused.clock": "klockan är minuter och sekunder, som 12:34",
   "refused.color": "{value} är ingen färg: skriv en som #ff8800",
+  "refused.covered": "ett annat spår täcker {lane}: stoppa det först",
   "refused.entry_busy": "den låten i {lane} spelas, eller hör till mixen som spelas",
   "refused.game": "en match väljs med sitt nummer hos förbundet",
   "refused.icon": "det är ingen ikon som Engine känner till",

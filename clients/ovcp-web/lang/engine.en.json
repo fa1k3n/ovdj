@@ -47,6 +47,7 @@
   "playlog.problem": "{why}",
   "refused.clock": "the clock is minutes and seconds, like 12:34",
   "refused.color": "{value} is not a colour: write one like #ff8800",
+  "refused.covered": "another lane covers {lane}: stop that one first",
   "refused.entry_busy": "that song of {lane} is playing, or belongs to the mix that is",
   "refused.game": "a game is chosen by its number at the league",
   "refused.icon": "that is not an icon Engine knows",

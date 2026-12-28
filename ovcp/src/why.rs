@@ -5,7 +5,7 @@
 
 use ovdj_names::{Message, msg};
 
-use crate::core::{Core, streams};
+use crate::core::{Core, Run, streams};
 use crate::line::{Addr, Command, GAIN_MAX, GAIN_MIN, LaneOp, MatchOp, OutputOp, PFL, SessionOp, StreamingOp, VenueOp, name_ok};
 use crate::words::MAX_MIX;
 
@@ -116,6 +116,9 @@ pub fn refused(core: &Core, cmd: &Command, code: u16) -> Option<Message> {
         403 => match cmd {
             Command::Pause(a) | Command::Resume(a) | Command::Seek { addr: a, .. } if nothing(*a) => {
                 Some(msg!("refused.nothing_plays", lane = name(*a)))
+            }
+            Command::Seek { addr: a, .. } if lane(*a).is_some_and(|l| l.fg.as_ref().is_some_and(|f| matches!(f.run, Run::Suspended { .. }))) => {
+                Some(msg!("refused.covered", lane = name(*a)))
             }
             Command::Seek { addr, .. } => past(&lane(*addr)?.fg.as_ref()?.clip),
             Command::HandOver(a, then) => Some(match then.or(lane(*a)?.then) {
