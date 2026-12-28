@@ -55,9 +55,10 @@ use std::path::Path;
 use crate::automation::Automation;
 use crate::core::{ClipInfo, Core, MediaChange};
 use crate::hub::{Done, Hub, Id, Job, JobOp, Out, spotify_json};
-use crate::ovr;
 use crate::state::{MemStore, State};
 use crate::watch::{Watch, kept};
+use crate::words::Source;
+use crate::{genius, ovr, profixio};
 
 /// A normal match: the lanes the server had built in before #47. Background music low and back to back, round
 /// and round (AUTO and LOOP); interruptions high; crowd sound effects on channel 2.
@@ -290,20 +291,44 @@ pub fn run_in(text: &str, dir: Option<&Path>) -> Result<(), String> {
             let game = hub.game.game.clone().unwrap_or_default();
             let mut w = rest.split_whitespace();
             let what = w.next().unwrap_or("");
+            let site = hub.game.source;
             let read = |f: Option<&str>| -> Result<String, String> {
                 let (Some(dir), Some(f)) = (dir, f) else { return Err(at("ovr page and lineup take a file, and need a folder".into())) };
                 std::fs::read_to_string(dir.join(f)).map_err(|e| at(format!("{f}: {e}")))
             };
             let out = match what {
-                "fail" => hub.ovr_failed(&game),
-                "page" => hub.ovr_page(&game, ovr::parse_events(&read(w.next())?).ok_or_else(|| at("not an events page".into()))?),
+                "fail" => hub.feed_failed(site, &game),
+                "page" => {
+                    let page = read(w.next())?;
+                    let read = match site {
+                        Source::Ovr => ovr::parse_events(&page).map(|p| (p, None)),
+                        Source::Genius => genius::parse_game(&page).map(|(p, r)| (p, Some(r))),
+                        Source::Profixio => {
+                            let of = profixio::parse_match(&read(w.next())?).ok_or_else(|| at("not a match page".into()))?;
+                            profixio::parse_game(&page, &of, 0).map(|(p, r)| (p, Some(r)))
+                        }
+                    };
+                    let (page, roster) = read.ok_or_else(|| at("not a page of the game".into()))?;
+                    if let Some(r) = roster {
+                        hub.feed_roster(site, &game, r);
+                    }
+                    hub.feed_page(site, &game, page)
+                }
                 "games" => {
                     let (Some(date), file, Some(time)) = (w.next(), w.next(), w.next()) else {
                         return Err(at("ovr games takes a date, a file and hh:mm".into()));
                     };
-                    let games = ovr::parse_games(&read(file)?).ok_or_else(|| at("not a games page".into()))?;
+                    let page = read(file)?;
+                    let games = match site {
+                        Source::Ovr => ovr::parse_games(&page),
+                        Source::Profixio => profixio::parse_games(&page),
+                        Source::Genius => {
+                            genius::parse_schedule(&page).map(|all| all.into_iter().filter(|(d, _)| d == date).map(|(_, g)| g).collect())
+                        }
+                    };
+                    let games = games.ok_or_else(|| at("not a games page".into()))?;
                     hub.game.today = Some(date.into());
-                    hub.game.listed(date, &games, date, time, now);
+                    hub.game.listed(site, date, &games, date, time, now);
                     Out::default()
                 }
                 "poller" => {
@@ -311,7 +336,7 @@ pub fn run_in(text: &str, dir: Option<&Path>) -> Result<(), String> {
                     Out::default()
                 }
                 "lineup" => {
-                    hub.ovr_roster(&game, ovr::parse_lineup(&read(w.next())?).ok_or_else(|| at("not a line-up page".into()))?);
+                    hub.feed_roster(site, &game, ovr::parse_lineup(&read(w.next())?).ok_or_else(|| at("not a line-up page".into()))?);
                     Out::default()
                 }
                 _ => return Err(at("ovr takes page, lineup, fail, games or poller".into())),

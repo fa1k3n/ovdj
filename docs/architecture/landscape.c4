@@ -23,6 +23,16 @@ model {
     description 'The league\'s game service: goals, penalties, periods, the clock and the line-ups. The pages are some seconds behind the game, and only read'
   }
 
+  profixio = system 'Profixio' {
+    technology 'HTTPS and WebSocket, the public match pages of www.profixio.com'
+    description 'Handball\'s game service, and that of basketball\'s lower leagues: as OVR, and it says at once when something happens. Only read'
+  }
+
+  geniusSports = system 'Genius Sports' {
+    technology 'HTTPS, the public game data of FIBA LiveStats'
+    description 'Basketligan\'s game service: as OVR. Only read'
+  }
+
   spotifyService = system 'Spotify' {
     technology 'HTTPS: accounts, the Web API and the Web Playback SDK'
     description 'Songs by link, for planning and private listening. Its rules do not allow playing in public'

@@ -11,6 +11,7 @@ use ovdj_names::{Message, msg};
 use serde_json::{Map, Value, json};
 
 use crate::core::{Audio, ClipInfo, Core, Event, Fx, MediaChange, Reply, Run, is_spotify, streams, track_json};
+use crate::feed;
 use crate::game::{Format, Game, TimeAdapter};
 use crate::gametype;
 use crate::grid::Grid;
@@ -19,13 +20,13 @@ use crate::line::{
     self, Addr, AutomationOp, Command, GameTypeOp, LaneOp, NetworkOp, PairWith, Refusal, ServiceOp, SessionOp, StreamingOp, Then, Topic, UpdateOp,
     Uses, VenueOp,
 };
-use crate::ovr;
 use crate::pair::{Access, Pairing};
 use crate::playlog::{self, Clock, PlayLog, PlayLogOp, Stamp};
 use crate::ports::{self, Host, Led, Scripts};
 use crate::state::{self, MemStore, SavedMatch};
 use crate::venues::{self, Venues};
 use crate::why;
+use crate::words::Source;
 
 // What an edge that keeps things has to know of the rules' own: the disk is behind these (disk.rs, #462).
 pub use crate::playlog::{LogFile, LogStore};
@@ -52,6 +53,7 @@ pub struct Out {
 /// What the OVR edge is to read ([`Hub::follows`]).
 #[derive(Clone, Debug, Default, PartialEq)]
 pub struct Follows {
+    pub source: Source,
     /// None: nothing.
     pub game: Option<String>,
     /// Goes up with each change of game, also when it is the same one again.
@@ -172,6 +174,8 @@ struct Seen {
     /// The most that OVR has had, home and away: a goal that is taken back and comes again is not a new one.
     goals: (u32, u32),
     penalties: (usize, usize),
+    timeouts: (u32, u32),
+    fouls: (usize, usize),
 }
 
 /// What the scripts reach: the hub, while its automation is out of it.
@@ -506,11 +510,15 @@ impl Hub {
         audio.extend(state::apply_gains(&mut self.core, &st.gains));
         audio.extend(state::apply_levels(&mut self.core, st.levels));
         audio.extend(state::apply_show(&mut self.core, &st.show));
-        state::apply_match(&mut self.game, &st.show.match_);
         // Without any saved, they stay as the server was started (`default.toml`, `--ovr`).
+        let site = st.adapters.as_ref().map(|a| a.source);
         if let Some(a) = adapters {
             (self.game.gametime, self.game.matchdata) = a;
         }
+        if let Some(s) = self.game.gametime.and_then(TimeAdapter::source).or(self.game.matchdata).or(site) {
+            self.game.start_on(s);
+        }
+        state::apply_match(&mut self.game, &st.show.match_);
         // the scoreboard's input is gone from `default.toml`
         if self.game.gametime == Some(TimeAdapter::Gpio) && self.game.board.is_none() {
             self.game.gametime = None;
@@ -518,7 +526,7 @@ impl Hub {
         self.manual = st.show.match_.clone();
         self.game_moved = st.moved;
         // The clock by hand went when the server stopped, and the game has gone on since (#459).
-        if let Some((wall, said)) = st.going.filter(|_| !self.game.by_ovr() || !self.game.connected) {
+        if let Some((wall, said)) = st.going.filter(|_| !self.game.by_site() || !self.game.connected) {
             let away = (self.clock)(self.at).ms.saturating_sub(wall);
             let on = self.game.go_on(said, away);
             self.warn(if on { msg!("game.clock_went_on") } else { msg!("game.clock_stands") });
@@ -560,7 +568,7 @@ impl Hub {
 
     /// The show as it is: what a session holds.
     fn show(&mut self) -> state::Show {
-        if !self.game.by_ovr() || !self.game.connected || self.game.time_set {
+        if !self.game.by_site() || !self.game.connected || self.game.time_set {
             self.manual = SavedMatch {
                 game: self.game.game.clone(),
                 score: self.game.time.score,
@@ -571,7 +579,8 @@ impl Hub {
         } else {
             self.manual.game = self.game.game.clone();
         }
-        let saved = |t: &Option<crate::ovr::Team>| t.as_ref().map(state::SavedTeam::from);
+        self.manual.source = self.manual.game.as_ref().map(|_| self.game.source).unwrap_or_default();
+        let saved = |t: &Option<crate::feed::Team>| t.as_ref().map(state::SavedTeam::from);
         (self.manual.home, self.manual.away) = (saved(&self.game.hand.0), saved(&self.game.hand.1));
         self.manual.format = Some(&self.game.format).filter(|f| **f != Format::default()).cloned();
         state::Show { automation: self.automation.saved(), ..state::show(&self.core, &self.manual) }
@@ -609,7 +618,7 @@ impl Hub {
             mixer: state::mixer(&self.core),
             master: (self.core.main != 1.0).then_some(self.core.main),
             pfl: state::pfl(&self.core),
-            adapters: Some(state::SavedAdapters { gametime: self.game.gametime, matchdata: self.game.matchdata }),
+            adapters: Some(state::SavedAdapters { gametime: self.game.gametime, matchdata: self.game.matchdata, source: self.game.source }),
             going: self.going(),
             moved: self.game_moved,
             formats: self.game.formats.clone(),
@@ -1448,9 +1457,9 @@ impl Hub {
     }
 
     /// A page read from OVR for `game`: its changes go to the screens subscribed to MATCH.
-    pub fn ovr_page(&mut self, game: &str, page: ovr::Page) -> Out {
+    pub fn feed_page(&mut self, site: Source, game: &str, page: feed::Page) -> Out {
         let late = self.game.catching_up();
-        let events = self.game.page(game, page);
+        let events = self.game.page(site, game, page);
         if late {
             self.see_game(true);
         }
@@ -1458,13 +1467,13 @@ impl Hub {
     }
 
     /// A fetch from OVR failed.
-    pub fn ovr_failed(&mut self, game: &str) -> Out {
+    pub fn feed_failed(&mut self, site: Source, game: &str) -> Out {
         let was = self.game.under_way();
-        let events = self.game.failed(game);
+        let events = self.game.failed(site, game);
         let gone = was && !events.is_empty();
         let mut out = self.events(events);
         if gone {
-            out.notices.push(msg!("notice.ovr"));
+            out.notices.push(msg!("notice.ovr", site = self.game.source.title()));
         }
         out
     }
@@ -1477,26 +1486,26 @@ impl Hub {
         out
     }
 
-    pub fn ovr_roster(&mut self, game: &str, roster: ovr::Roster) {
-        self.game.roster(game, roster);
+    pub fn feed_roster(&mut self, site: Source, game: &str, roster: feed::Roster) {
+        self.game.roster(site, game, roster);
     }
 
     /// The game to follow on OVR now, for the edge that reads it.
     pub fn follows(&self) -> Follows {
         let g = &self.game;
-        Follows { game: g.game.clone().filter(|_| g.polling()), switches: g.switches, lineup: g.lineup_wanted() }
+        Follows { source: g.source, game: g.game.clone().filter(|_| g.polling()), switches: g.switches, lineup: g.lineup_wanted() }
     }
 
-    /// The day's list of games is asked for, `today` being the day here: the district whose list is to be read; None when it was
+    /// The day's list of games is asked for, `today` being the day here: the site whose list is to be read; None when it was
     /// read a moment ago.
-    pub fn games_wanted(&mut self, date: &str, today: &str, now: u64) -> Option<u32> {
+    pub fn games_wanted(&mut self, date: &str, today: &str, now: u64) -> Option<Source> {
         self.game.today = Some(today.to_string());
-        (!self.game.games_fresh(date, now)).then_some(self.game.district)
+        (!self.game.games_fresh(date, now)).then_some(self.game.source)
     }
 
     /// The day's list was read ([`Game::listed`]). No screen is told: the one that asked gets it as its answer.
-    pub fn games(&mut self, date: &str, games: &[ovr::Listed], today: &str, time: &str, now: u64) {
-        self.game.listed(date, games, today, time, now);
+    pub fn games(&mut self, site: Source, date: &str, games: &[feed::Listed], today: &str, time: &str, now: u64) {
+        self.game.listed(site, date, games, today, time, now);
     }
 
     /// The lanes in use now ([`Core::playing`]).
@@ -1620,22 +1629,36 @@ impl Hub {
             Seen { period: t.period, ended: left == Some(0) || t.final_, clock: t.clock.clone(), running: self.game.runs(), ..Seen::default() };
         let (last, score) = (t.final_, json!({"home": t.score.0, "away": t.score.1}));
         let mut news: Vec<(&'static str, Value)> = Vec::new();
-        if let Some((goals, penalties)) = self.game.site() {
-            let of = |side: &str| penalties.iter().filter(|p| p.side == Some(side)).collect::<Vec<_>>();
+        if let Some(site) = self.game.site() {
+            let goals = site.score;
+            let of = |side: &str| site.penalties.iter().filter(|p| p.side == Some(side)).collect::<Vec<_>>();
             let (home, away) = (of("home"), of("away"));
             now.goals = goals;
             now.penalties = (home.len(), away.len());
+            now.timeouts = site.timeouts;
+            let fouls = (self.game.fouls(true), self.game.fouls(false));
+            now.fouls = (fouls.0.len(), fouls.1.len());
             let was = &self.seen;
             for (side, is, had) in [("home", goals.0, was.goals.0), ("away", goals.1, was.goals.1)] {
                 if is > had {
                     // the number and not the name, which would end up in a log (RP-50)
-                    let number = self.game.scorer(side == "home", is);
-                    news.push(("goal", json!({"side": side, "score": {"home": goals.0, "away": goals.1}, "number": number})));
+                    let (points, number) = self.game.scored(side == "home", is).unwrap_or((is - had, None));
+                    news.push(("goal", json!({"side": side, "score": {"home": goals.0, "away": goals.1}, "number": number, "points": points})));
                 }
             }
             for (side, all, had) in [("home", home, was.penalties.0), ("away", away, was.penalties.1)] {
                 for p in all.iter().skip(had) {
                     news.push(("penalty", json!({"side": side, "team": p.team, "number": p.number, "minutes": p.minutes})));
+                }
+            }
+            for (side, is, had) in [("home", now.timeouts.0, was.timeouts.0), ("away", now.timeouts.1, was.timeouts.1)] {
+                if is > had {
+                    news.push(("timeout", json!({"side": side, "taken": is})));
+                }
+            }
+            for (side, all, had) in [("home", fouls.0, was.fouls.0), ("away", fouls.1, was.fouls.1)] {
+                for number in all.into_iter().skip(had) {
+                    news.push(("foul", json!({"side": side, "number": number})));
                 }
             }
         }
@@ -1661,6 +1684,8 @@ impl Hub {
         if !another {
             now.goals = (now.goals.0.max(was.goals.0), now.goals.1.max(was.goals.1));
             now.penalties = (now.penalties.0.max(was.penalties.0), now.penalties.1.max(was.penalties.1));
+            now.timeouts = (now.timeouts.0.max(was.timeouts.0), now.timeouts.1.max(was.timeouts.1));
+            now.fouls = (now.fouls.0.max(was.fouls.0), now.fouls.1.max(was.fouls.1));
             for (event, body) in news {
                 self.happen(event, body);
             }
@@ -3391,7 +3416,7 @@ mod tests {
         let id = hub.connect();
         hub.line(id, "MATCH MATCHDATA OVR", 0);
         hub.line(id, "MATCH GAME 1", 0);
-        hub.ovr_page("1", ovr::parse_events(include_str!("../tests/ovr/events-live-1.html")).unwrap());
+        hub.feed_page(Source::Ovr, "1", crate::ovr::parse_events(include_str!("../tests/ovr/events-live-1.html")).unwrap());
         assert_eq!(lines(&hub.line(id, "MATCH SET SCORE 3 2 PERIOD 2", 0)), ["202 MATCH OK"]);
         assert_eq!(hub.game.json()["mismatch"], json!(true));
         let saved = hub.state_json();
@@ -3508,7 +3533,7 @@ mod tests {
             h.with_clock(Box::new(|now| Stamp { ms: now, text: format!("2026-12-{}T09:58:30.500+01:00", if now < 1_000 { 20 } else { 21 }) }));
         (h.game.gametime, h.game.matchdata) = crate::game::OVR;
         h.line(id, "MATCH GAME 1", 0);
-        h.ovr_page("1", crate::ovr::parse_events(include_str!("../tests/ovr/events-live-1.html")).unwrap());
+        h.feed_page(Source::Ovr, "1", crate::ovr::parse_events(include_str!("../tests/ovr/events-live-1.html")).unwrap());
         let mut says = |now| {
             h.line(id, "LOADBG 1-60 goals/a", now);
             h.line(id, "PLAY 1-60", now);
@@ -3609,7 +3634,7 @@ mod tests {
         let mut page = crate::ovr::parse_events(include_str!("../tests/ovr/events-live-1.html")).unwrap();
         (page.period, page.clock) = (None, None);
         page.events.clear();
-        h.ovr_page("1", page);
+        h.feed_page(Source::Ovr, "1", page);
         h.update(json!({"state": "none"}), 0);
         let quiet: Vec<bool> =
             (0..4).map(|now| serde_json::from_str::<Value>(&h.line(id, "UPDATE", now).lines.last().unwrap().1).unwrap()["quiet"] == true).collect();
@@ -3800,5 +3825,43 @@ mod tests {
         assert!(lines(&h.failed(to, 100)).contains(&"101 HANDOVER"));
         assert_eq!(h.core.running(100).iter().map(|(a, _)| a.to_string()).collect::<Vec<_>>(), ["1-20"]);
         assert_eq!(logged(&h), ["PLAY 1-60 THEN 1-20 MIX 4000"]);
+    }
+
+    /// Requirements: RP-216. What the scripts hear of handball and basketball, by number and never by name; and of a game followed
+    /// from the middle, only what happens from then on.
+    #[test]
+    fn scripts_hear_the_other_sports() {
+        use crate::{genius, profixio};
+        let of = profixio::parse_match(include_str!("../tests/feed/profixio-match.html")).unwrap();
+        let hand = |json: &str| profixio::parse_game(json, &of, 0).unwrap().0;
+        let (live, last) = (hand(include_str!("../tests/feed/profixio-live.json")), hand(include_str!("../tests/feed/profixio-final.json")));
+        let basket = |json: &str| genius::parse_game(json).unwrap().0;
+        let (one, two) = (basket(include_str!("../tests/feed/genius-live-1.json")), basket(include_str!("../tests/feed/genius-live-2.json")));
+        for (site, pages) in [(Source::Profixio, [live, last]), (Source::Genius, [one, two])] {
+            let mut h = hub().0;
+            (h.game.gametime, h.game.poller) = (Some(site.into()), true);
+            h.game.start_on(site);
+            h.game.game = Some("1".into());
+            let [first, then] = pages;
+            h.feed_page(site, "1", first);
+            assert_eq!(h.seen.goals, h.game.time.score);
+            let was = (h.seen.timeouts, h.seen.fouls, h.seen.penalties);
+            h.feed_page(Source::Ovr, "1", feed::Page::default());
+            assert_eq!(h.seen.goals, h.game.time.score, "a page of another site is not this game's");
+            h.feed_page(site, "1", then);
+            assert_eq!(h.seen.goals, h.game.time.score);
+            match site {
+                Source::Profixio => {
+                    assert_eq!((was.0, was.2), ((0, 1), (2, 2)));
+                    assert_eq!((h.seen.timeouts, h.seen.penalties, h.seen.ended), ((2, 3), (4, 4), true));
+                    // from the site, whose regular periods are two; the format here has three
+                    assert_eq!(h.game.time.period, 2);
+                }
+                _ => {
+                    assert!(h.seen.fouls.0 > was.1.0 && h.seen.fouls.1 > was.1.1, "{was:?} {:?}", h.seen.fouls);
+                    assert_eq!(h.game.scored(false, 3).map(|g| g.0), Some(3));
+                }
+            }
+        }
     }
 }

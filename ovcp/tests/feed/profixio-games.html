@@ -1,0 +1,411 @@
+<ul wire:snapshot="lx.federation.matches">
+<li wire:key="listkamp_7000001">
+<div
+>
+<div >
+Lördag
+26 dec 2026
+</div>
+</div>
+<div >
+<div x-data="{
+expand(e) {
+if (e?.target.closest('a')) return;
+e.stopPropagation();
+e.preventDefault();
+const url = 'https://www.profixio.com/app/lx/match/7000001';
+if (this.nativePush && window.lxNativePush) {
+window.lxNativePush(url);
+return;
+}
+window.location.href = url;
+},
+nativePush: false,
+matchId: 7000001,
+debugmatch: false,
+get match() {
+return $store.matches.getMatch(this.matchId);
+},
+get gamestate(){ return this.match?.gamestate },
+}"
+x-init="
+$nextTick(() => {
+$store.matches.registerMatch(
+7000001,
+'SHF.SE.HB',
+{
+homegoals: '30',
+awaygoals: '25',
+hasLivescore: false,
+hasResult: true,
+winner: 'H',
+gamestate: null,
+setup: null,
+}
+);
+})
+"
+x-on:debug-emp-7000001.window="debugmatch = true"
+@match-update-7000001.window="$el.dispatchEvent(new Event('alpine:update'))"
+wire:key="mc_mini_7000001"
+>
+<div >
+<div >
+<div >
+<a
+href="https://www.profixio.com/app/lx/competition/leagueid1"
+>
+Herrar - Handbollsligan herr
+</a>
+<div>|</div>
+<div>26 -1 1211 122</div>
+</div>
+<div
+@click="expand(event)"
+@contextmenu.prevent="$dispatch('open-admin-match-menu', (7000001))"
+>
+<div >
+<div >
+<div>Omgång 18</div>
+<div>•</div>                                                                <div >Handbollsligan herr</div>
+</div>
+<div >
+<a
+href="https://www.profixio.com/app/lx/SHF/facility/1"
+> Testhallen 1 </a>
+</div>
+</div>
+<div >
+<div >
+<div >
+<a
+:
+href="https://www.profixio.com/app/lx/competition/leagueid1/teams/101"
+>
+IK Testhof
+</a>
+<div  >
+</div>
+</div>
+</div>
+<div >
+<div >
+<template x-if="$data.match && ($data.match.hasLivescore || $data.match.hasResult)">
+<div
+:
+x-cloak
+>
+<span
+x-data="animatedValue"
+x-text="match?.homegoals"
+x-effect="trackChange(match?.homegoals)"
+:
+>30</span>
+<span >-</span>
+<span
+x-data="animatedValue"
+x-text="match?.awaygoals"
+x-effect="trackChange(match?.awaygoals)"
+:
+>25</span>
+</div>
+</template>
+<template x-if="$data.match && !($data.match.hasLivescore || $data.match.hasResult)">
+<div >
+13:15
+</div>
+</template>
+</div>
+</div>
+<div >
+<div  >
+</div>
+<a
+:
+href="https://www.profixio.com/app/lx/competition/leagueid1/teams/102"
+>
+Provstads HK
+</a>
+</div>
+</div>
+</div>
+</div>
+<div ></div>
+<div >
+<div >
+</div>
+</div>
+</div>
+<div >
+</li>
+<li wire:key="listkamp_7000002">
+<div >
+<div x-data="{
+expand(e) {
+if (e?.target.closest('a')) return;
+e.stopPropagation();
+e.preventDefault();
+const url = 'https://www.profixio.com/app/lx/match/7000002';
+if (this.nativePush && window.lxNativePush) {
+window.lxNativePush(url);
+return;
+}
+window.location.href = url;
+},
+nativePush: false,
+matchId: 7000002,
+debugmatch: false,
+get match() {
+return $store.matches.getMatch(this.matchId);
+},
+get gamestate(){ return this.match?.gamestate },
+}"
+x-init="
+$nextTick(() => {
+$store.matches.registerMatch(
+7000002,
+'SHF.SE.HB',
+{
+homegoals: '35',
+awaygoals: '31',
+hasLivescore: false,
+hasResult: true,
+winner: 'H',
+gamestate: null,
+setup: null,
+}
+);
+})
+"
+x-on:debug-emp-7000002.window="debugmatch = true"
+@match-update-7000002.window="$el.dispatchEvent(new Event('alpine:update'))"
+wire:key="mc_mini_7000002"
+>
+<div >
+<div >
+<div >
+<a
+href="https://www.profixio.com/app/lx/competition/leagueid1"
+>
+Herrar - Handbollsligan herr
+</a>
+<div>|</div>
+<div>26 -1 1211 126</div>
+</div>
+<div
+@click="expand(event)"
+@contextmenu.prevent="$dispatch('open-admin-match-menu', (7000002))"
+>
+<div >
+<div >
+<div>Omgång 18</div>
+<div>•</div>                                                                <div >Handbollsligan herr</div>
+</div>
+<div >
+<a
+href="https://www.profixio.com/app/lx/SHF/facility/2"
+> Testhallen 2 </a>
+</div>
+</div>
+<div >
+<div >
+<div >
+<a
+:
+href="https://www.profixio.com/app/lx/competition/leagueid1/teams/103"
+>
+HK Exempel &amp; Co
+</a>
+<div  >
+</div>
+</div>
+</div>
+<div >
+<div >
+<template x-if="$data.match && ($data.match.hasLivescore || $data.match.hasResult)">
+<div
+:
+x-cloak
+>
+<span
+x-data="animatedValue"
+x-text="match?.homegoals"
+x-effect="trackChange(match?.homegoals)"
+:
+>35</span>
+<span >-</span>
+<span
+x-data="animatedValue"
+x-text="match?.awaygoals"
+x-effect="trackChange(match?.awaygoals)"
+:
+>31</span>
+</div>
+</template>
+<template x-if="$data.match && !($data.match.hasLivescore || $data.match.hasResult)">
+<div >
+15:00
+</div>
+</template>
+</div>
+</div>
+<div >
+<div  >
+</div>
+<a
+:
+href="https://www.profixio.com/app/lx/competition/leagueid1/teams/104"
+>
+IF Attrapp
+</a>
+</div>
+</div>
+</div>
+</div>
+<div ></div>
+<div >
+<div >
+</div>
+</div>
+</div>
+<div >
+</li>
+<li wire:key="listkamp_7000003">
+<div >
+<div x-data="{
+expand(e) {
+if (e?.target.closest('a')) return;
+e.stopPropagation();
+e.preventDefault();
+const url = 'https://www.profixio.com/app/lx/match/7000003';
+if (this.nativePush && window.lxNativePush) {
+window.lxNativePush(url);
+return;
+}
+window.location.href = url;
+},
+nativePush: false,
+matchId: 7000003,
+debugmatch: false,
+get match() {
+return $store.matches.getMatch(this.matchId);
+},
+get gamestate(){ return this.match?.gamestate },
+}"
+x-init="
+$nextTick(() => {
+$store.matches.registerMatch(
+7000003,
+'SHF.SE.HB',
+{
+homegoals: '',
+awaygoals: '',
+hasLivescore: false,
+hasResult: false,
+winner: null,
+gamestate: null,
+setup: null, kickoff: 1800057600,
+}
+);
+})
+"
+x-on:debug-emp-7000003.window="debugmatch = true"
+@match-update-7000003.window="$el.dispatchEvent(new Event('alpine:update'))"
+wire:key="mc_mini_7000003"
+>
+<div >
+<div >
+<div >
+<a
+href="https://www.profixio.com/app/lx/competition/leagueid1"
+>
+Pojkar - P7 Syd
+</a>
+<div>|</div>
+<div>26 4 17712 05</div>
+</div>
+<div
+@click="expand(event)"
+@contextmenu.prevent="$dispatch('open-admin-match-menu', (7000003))"
+>
+<div >
+<div >
+<div>Omgång 6</div>
+<div>•</div>                                                                <div >Omgång 1</div>
+</div>
+<div >
+<a
+href="https://www.profixio.com/app/lx/SHF/facility/3"
+> Testhallen 3 </a>
+</div>
+</div>
+<div >
+<div >
+16 jan • 01:00
+</div>
+</div>
+<div >
+<div >
+<div >
+<a
+:
+href="https://www.profixio.com/app/lx/competition/leagueid1/teams/105"
+>
+Skissby HK
+</a>
+<div  >
+</div>
+</div>
+</div>
+<div >
+<div >
+<template x-if="$data.match && ($data.match.hasLivescore || $data.match.hasResult)">
+<div
+:
+x-cloak
+>
+<span
+x-data="animatedValue"
+x-text="match?.homegoals"
+x-effect="trackChange(match?.homegoals)"
+:
+></span>
+<span >-</span>
+<span
+x-data="animatedValue"
+x-text="match?.awaygoals"
+x-effect="trackChange(match?.awaygoals)"
+:
+></span>
+</div>
+</template>
+<template x-if="$data.match && !($data.match.hasLivescore || $data.match.hasResult)">
+<div >
+01:00
+</div>
+</template>
+</div>
+</div>
+<div >
+<div  >
+</div>
+<a
+:
+href="https://www.profixio.com/app/lx/competition/leagueid1/teams/106"
+>
+Mallinge IF
+</a>
+</div>
+</div>
+</div>
+</div>
+<div ></div>
+<div >
+<div >
+</div>
+</div>
+</div>
+</div>
+</div>
+</li>
+</ul>

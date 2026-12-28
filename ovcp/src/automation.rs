@@ -69,7 +69,7 @@ const LOG: usize = 300;
 const MAX_ID: u32 = 1_000_000;
 
 /// What a script can hear with `ovdj.on`.
-pub const EVENTS: [&str; 14] = [
+pub const EVENTS: [&str; 16] = [
     RUN,
     "song_start",
     ENDING,
@@ -80,6 +80,8 @@ pub const EVENTS: [&str; 14] = [
     "transition_armed",
     "goal",
     "penalty",
+    "timeout",
+    "foul",
     "period_start",
     "period_end",
     "clock",
