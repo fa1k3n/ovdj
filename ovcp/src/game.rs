@@ -777,7 +777,7 @@ impl Game {
             // the scoreboard stopped with a few seconds left, and has stood for so long that the period is over (#552)
             let stands = self.gametime == Some(TimeAdapter::Gpio) && self.board.is_some_and(|b| b.running == Some(false));
             return if stands && self.nearly(NEARLY) && now.saturating_sub(self.ran.0) >= BETWEEN {
-                self.to_the_end();
+                self.end_period();
                 Ran::Over(self.info_event())
             } else {
                 Ran::No
@@ -812,7 +812,7 @@ impl Game {
                 (Some(true), Some(false)) => {
                     self.as_the_board();
                     if self.nearly(LAST) {
-                        self.to_the_end();
+                        self.end_period();
                     }
                 }
                 _ => {}
@@ -827,7 +827,7 @@ impl Game {
     }
 
     /// The arena's period is over, and this count was a little behind: the clock goes to the period's end. It has stood since it did.
-    fn to_the_end(&mut self) {
+    fn end_period(&mut self) {
         if let Some(end) = self.time.end(&self.format) {
             self.time.clock = Some(mmss(end));
             self.ran.1 = end as u64 * 1000;
