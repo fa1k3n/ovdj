@@ -1275,11 +1275,33 @@ voltage of the scoreboard's jack before anything is connected.** Without the har
 4. Click the clock in **In-game** and set it wrong by a minute. → It goes on from there. Set it right.
 5. In **Automation & Alerts**, add **One minute left of a period**, and **Intermission music when a period ends** with **Intermission**. Start and
    stop the arena's clock in the period. → No music starts or stops: that is yours to do. Set the clock to 18:50 while the arena's runs. → The
-   alert comes ten seconds later. Let the period run out. → The intermission's music starts.
+   alert comes ten seconds later. Let the period run out. → The intermission's music starts when the arena's clock stops, or within a minute if
+   the desk's clock was some seconds behind (#552). Start the next period. → No music starts.
 6. Write down what the arena's clock does before the game and in the intermission: does the desk's clock start when a warm-up or an
    intermission is counted down on the scoreboard?
 7. Pull the cable out while the clock runs. → The desk's clock stops. Press **By hand**, and go on with the clock in **In-game**.
 8. With a game on OVR, choose **OVR**. → The time is OVR's, and the line says whether the arena's clock runs.
+
+### A62. The check before a game
+
+Covers: DC-179, DC-180, RP-212
+Needs: the standard game, with songs, and the clock not started. A loudspeaker on the output. A Stream Deck if there is one.
+
+1. Start Engine and the desk, and look at **In-game**. → Beside **Nothing playing** is a green line, **Ready for the game**, or a red or
+   yellow card that says what to look at. Is it true?
+2. Press **See** or **Look**. → A page with what to look at first, what to do about each, and under it what is in order. What you do not
+   use is gray, and is not counted.
+3. Move a file that is the only song of a shortcut out of the music folder. → Within some seconds **Songs** is red and names the shortcut.
+   Press **Show them**, then **Show in Set list**. → The song, why, and its lane in the Set list. Move the file back. → It is in order again.
+4. Go to **In-game** and press **Look** or **See**, then **Test sound**, and **Test** on each output. → A short tone from that loudspeaker, and from
+   no other. If you have a standby output that is muted, test it too. → It says that it is muted, and is heard anyway.
+5. Pull out the sound card, or switch it off. → **Sound** is red and says what to look for. Put it back.
+6. With a Stream Deck added: pull its cable. → **Stream Deck** is yellow. Switch it off in **Setup › Controllers**. → It is gray.
+7. With the microphone on for Announce: speak while the page is open. → The green bar moves.
+8. Press a shortcut on **In-game**. → The card goes when music starts. Press **Stop music**. → It is back. Start the game's clock and stop the
+   music. → It is gone for the rest of the game.
+9. Stop Engine while the page is open. → It says that OV DJ Engine does not answer, and does not guess the rest. Start it. → All is back.
+10. Would you trust the green line an hour before a game? Is anything missing on the page?
 
 ## Part B. The desk with the Stream Deck
 
@@ -2107,7 +2129,7 @@ It has only been tried in a virtual PC: never on a Pi.
 
 ### G10. Update the kit from a USB stick **[HW] [2 PC]**
 
-Covers: RP-195, RP-196, RP-197, RP-198, RP-203, RP-204
+Covers: DC-176, RP-195, RP-196, RP-197, RP-198, RP-203, RP-204
 Needs: G9, and a signed update newer than what the kit runs. There is none until the release key is made, and the kit's card has to be made after that ([release.md](release.md)). It has only been tried in a virtual PC.
 
 1. Copy the update, a file that ends with `.ovdj-update`, to a USB stick.
@@ -2121,6 +2143,8 @@ Needs: G9, and a signed update newer than what the kit runs. There is none until
 8. With a newer update still: play a song, put the stick in, and after 5 minutes take the stick out and pull the power. Start the kit, and play nothing. →
    Within some minutes it starts again by itself, with the new version.
 9. Put a nightly update (`ovdj-kit-…-aarch64.ovdj-update` from a run of **Nightly RPMs** on GitHub) on the stick. → Nothing happens, for 5 minutes.
+10. In OV DJ Desktop, over the kit's Wi-Fi, open **Setup › Server**, press **Choose a file…** and choose the same nightly file. → After some seconds it says
+    that it is a nightly build, and not that the connection was lost (#554).
 
 ### G11. Spotify on the Pi **[HW] [2 PC]**
 
@@ -2400,6 +2424,7 @@ Write **OK**, **Fail** or **Skipped**, and a few words.
 | A59 | How the next song comes in, and the bar | laptop, good headphones or loudspeakers | |
 | A60 | The card of a wrestling show | laptop; a touch screen if there is one | |
 | A61 | The arena's scoreboard | the kit in the arena [HW]; or a file, at home | |
+| A62 | The check before a game | laptop; a sound card and a Stream Deck if there are [HW] | |
 | B1 | Plug it in, pull it out | laptop, deck [HW] | |
 | B2 | Play from the deck | laptop, deck [HW] | |
 | B3 | The Announce key | laptop, deck [HW] | |

@@ -5,6 +5,7 @@ import Ovdj.Core
 Rectangle {
     id: nav
     property string view
+    property bool under: false // on a page under the chosen one, which a press goes back to
     signal go(string view)
     width: 92
     color: OvcpLook.navbg
@@ -29,7 +30,7 @@ Rectangle {
                 }
                 // a bus is muted, or the master is down: seen from every page (#322)
                 Rectangle { objectName: "ovcp-nav-muted"; visible: modelData[0] === "mixer" && OvcpGame.mixer.muted; x: 46; y: 8; width: 11; height: 11; radius: 6; color: OvcpLook.danger; border.width: 2; border.color: OvcpLook.navbg }
-                Hit { space: false; onClicked: if (!parent.on) nav.go(modelData[0]) }
+                Hit { space: false; onClicked: if (!parent.on || nav.under) nav.go(modelData[0]) }
             }
         }
     }

@@ -472,6 +472,11 @@ model {
           path 'clients/qt/src/ovcpadmin'
         }
       }
+      gamecheck = module 'gamecheck' {
+        metadata {
+          path 'clients/qt/src/gamecheck'
+        }
+      }
       kitupdate = module 'kitupdate' {
         metadata {
           path 'clients/qt/src/kitupdate'
