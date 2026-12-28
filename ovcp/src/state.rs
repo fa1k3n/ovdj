@@ -18,7 +18,7 @@ use ovdj_store::Loaded;
 use serde::{Deserialize, Serialize};
 
 use crate::core::{AUTO_MIX, Anchors, Audio, Core, Cue, Curve, Lane, Points, Shape, anchors};
-use crate::game::{Adapters, DataAdapter, Format, Game, GameTime, OVR, TimeAdapter};
+use crate::game::{Adapters, DataAdapter, Format, Game, GameTime, OVR, Source, TimeAdapter};
 use crate::instance::Saved;
 use crate::line::{Addr, MatchOp, MixerProp, PFL, Piece};
 use crate::playlog::LogFile;
@@ -124,9 +124,16 @@ fn one() -> f64 {
     1.0
 }
 
+fn is_ovr(s: &Source) -> bool {
+    *s == Source::Ovr
+}
+
 /// The match's own values: the game followed on OVR, and the score, period and clock as last set by hand.
 #[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]
 pub struct SavedMatch {
+    /// The site the game is on (#467); left out when it is OVR, so that older files and their fingerprints stay as they were.
+    #[serde(default, skip_serializing_if = "is_ovr")]
+    pub source: Source,
     #[serde(default)]
     pub game: Option<String>,
     #[serde(default)]
@@ -161,11 +168,11 @@ pub struct SavedTeam {
 }
 
 impl SavedTeam {
-    pub fn from(t: &crate::ovr::Team) -> SavedTeam {
+    pub fn from(t: &crate::feed::Team) -> SavedTeam {
         SavedTeam { name: t.name.clone(), code: t.code.clone() }
     }
-    pub fn team(&self) -> crate::ovr::Team {
-        crate::ovr::Team { name: self.name.clone(), code: self.code.clone() }
+    pub fn team(&self) -> crate::feed::Team {
+        crate::feed::Team { name: self.name.clone(), code: self.code.clone() }
     }
 }
 
@@ -210,6 +217,9 @@ pub struct SavedAdapters {
     pub gametime: Option<TimeAdapter>,
     #[serde(default)]
     pub matchdata: Option<DataAdapter>,
+    /// The site chosen last, also while it feeds nothing.
+    #[serde(default, skip_serializing_if = "is_ovr")]
+    pub source: Source,
 }
 
 /// DATA/ovcp-state.json.
@@ -550,9 +560,13 @@ pub fn apply_master(core: &mut Core, saved: Option<f64>) -> Vec<Audio> {
 /// The match's own values into the game: the game followed, then the values set by hand.
 pub fn apply_match(game: &mut Game, m: &SavedMatch) -> Vec<crate::core::Event> {
     game.format = m.format.clone().unwrap_or_default();
-    let events = game.apply(&MatchOp::Game(m.game.clone())).map(|(_, e)| e).unwrap_or_default();
+    // A game on another site than the one that feeds something here is not followed: its number says nothing there.
+    if m.game.is_some() && m.source != game.source && !game.on() {
+        game.start_on(m.source);
+    }
+    let events = game.apply(&MatchOp::Game(m.game.clone().filter(|_| m.source == game.source))).map(|(_, e)| e).unwrap_or_default();
     // While OVR gives the game time, its data rules.
-    if !game.by_ovr() || !game.connected {
+    if !game.by_site() || !game.connected {
         game.time = GameTime { score: m.score, period: m.period, clock: m.clock.clone(), ..GameTime::default() };
         game.from = None;
     }
@@ -863,7 +877,7 @@ mod tests {
             mixer: mixer(&c),
             master: Some(0.5),
             pfl: Some(SavedPfl { blend: 0.4, mastervolume: 0.5 }),
-            adapters: Some(SavedAdapters { gametime: None, matchdata: Some(DataAdapter::Ovr) }),
+            adapters: Some(SavedAdapters { gametime: None, matchdata: Some(DataAdapter::Ovr), source: Source::Ovr }),
             going: Some((5, 6)),
             moved: Some(7),
             formats: vec![Format { name: "U12".into(), periods: 2, ..Format::default() }],
