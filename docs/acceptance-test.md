@@ -1269,7 +1269,8 @@ voltage of the scoreboard's jack before anything is connected.** Without the har
 4. Click the clock in **In-game** and set it wrong by a minute. → It goes on from there. Set it right.
 5. In **Automation & Alerts**, add **One minute left of a period**, and **Intermission music when a period ends** with **Intermission**. Start and
    stop the arena's clock in the period. → No music starts or stops: that is yours to do. Set the clock to 18:50 while the arena's runs. → The
-   alert comes ten seconds later. Let the period run out. → The intermission's music starts.
+   alert comes ten seconds later. Let the period run out. → The intermission's music starts when the arena's clock stops, or within a minute if
+   the desk's clock was some seconds behind (#552). Start the next period. → No music starts.
 6. Write down what the arena's clock does before the game and in the intermission: does the desk's clock start when a warm-up or an
    intermission is counted down on the scoreboard?
 7. Pull the cable out while the clock runs. → The desk's clock stops. Press **By hand**, and go on with the clock in **In-game**.

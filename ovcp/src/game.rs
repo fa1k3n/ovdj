@@ -165,6 +165,8 @@ pub struct Board {
 
 /// A period is over when so little is left at a stop, seconds: the engine's count and the scoreboard's may differ a little.
 const NEARLY: u32 = 5;
+/// So little that the period is over at once: a clock put right by hand is set in whole seconds (#552).
+const LAST: u32 = 1;
 /// And a start is the next period's when it has been over for so long, ms. Before that it is the same period's last seconds.
 const BETWEEN: u64 = 60_000;
 
@@ -772,7 +774,14 @@ impl Game {
     pub fn run(&mut self, now: u64) -> Ran {
         self.now = now;
         if self.time.running != Some(true) {
-            return Ran::No;
+            // the scoreboard stopped with a few seconds left, and has stood for so long that the period is over (#552)
+            let stands = self.gametime == Some(TimeAdapter::Gpio) && self.board.is_some_and(|b| b.running == Some(false));
+            return if stands && self.nearly(NEARLY) && now.saturating_sub(self.ran.0) >= BETWEEN {
+                self.to_the_end();
+                Ran::Over(self.info_event())
+            } else {
+                Ran::No
+            };
         }
         let was = self.time.clock.as_deref().map_or(0, secs);
         let is = (self.gone() / 1000) as u32;
@@ -799,11 +808,30 @@ impl Game {
             match (was.running, running) {
                 (Some(false), Some(true)) => self.play_starts(),
                 // the first that is heard of it, or again after a fault
-                (None, Some(_)) | (Some(true), Some(false)) => self.as_the_board(),
+                (None, Some(_)) => self.as_the_board(),
+                (Some(true), Some(false)) => {
+                    self.as_the_board();
+                    if self.nearly(LAST) {
+                        self.to_the_end();
+                    }
+                }
                 _ => {}
             }
         }
         if self.shown() == before { Vec::new() } else { vec![self.info_event()] }
+    }
+
+    /// The clock stands, with `most` seconds or less left of the period.
+    fn nearly(&self, most: u32) -> bool {
+        self.time.running == Some(false) && !self.time.final_ && self.time.left(&self.format).is_some_and(|l| (1..=most).contains(&l))
+    }
+
+    /// The arena's period is over, and this count was a little behind: the clock goes to the period's end. It has stood since it did.
+    fn to_the_end(&mut self) {
+        if let Some(end) = self.time.end(&self.format) {
+            self.time.clock = Some(mmss(end));
+            self.ran.1 = end as u64 * 1000;
+        }
     }
 
     /// The clock runs or stands as the scoreboard does, in the period it is in.
@@ -949,6 +977,33 @@ mod tests {
         assert_eq!(at(&mut g, 5601, None), is(3, "60:00", false));
         at(&mut g, 5602, false);
         assert_eq!(at(&mut g, 5800, true), is(4, "60:00", true), "the overtime");
+    }
+
+    /// Requirements: RP-210 (#552): the period is over when the arena's is, not first when the next one starts.
+    #[test]
+    fn a_period_is_over_at_the_last_stop_when_the_count_is_a_little_behind() {
+        let is = |p: u32, c: &str, r: bool| (p, c.to_string(), Some(r));
+        let mut g = on_the_board();
+        at(&mut g, 0, true);
+        assert_eq!(at(&mut g, 1199, false), is(1, "20:00", false), "a second short: over at once");
+        assert_eq!(at(&mut g, 1220, true), is(1, "20:00", false), "a start at once is not a new period");
+        at(&mut g, 1221, false);
+        assert_eq!(at(&mut g, 2200, true), is(2, "20:00", true));
+        // 3 s short: it may be a stop in play, and is one when it goes on
+        assert_eq!(at(&mut g, 2200 + 1197, false), is(2, "39:57", false));
+        assert_eq!(at(&mut g, 3397 + 59, None), is(2, "39:57", false));
+        assert_eq!(at(&mut g, 3397 + 59, true), is(2, "39:57", true));
+        assert_eq!(at(&mut g, 3397 + 60, false), is(2, "39:58", false));
+        assert_eq!(at(&mut g, 3457 + 59, None), is(2, "39:58", false));
+        assert!(matches!(g.run((3457 + 60) * 1000), Ran::Over(_)), "it stands for a minute: over, and told once");
+        assert!(matches!(g.run((3457 + 61) * 1000), Ran::No));
+        assert_eq!(at(&mut g, 3457 + 62, None), is(2, "40:00", false));
+        // the next one a moment after that, as the clock has stood for longer
+        assert_eq!(at(&mut g, 3457 + 70, true), is(3, "40:00", true));
+        // by hand a clock stands where it was put
+        g.feed((None, None)).unwrap();
+        g.apply(&MatchOp::Set(MatchSet { clock: Some("59:59".into()), run: Some(false), ..Default::default() })).unwrap();
+        assert_eq!(at(&mut g, 9000, None), is(3, "59:59", false));
     }
 
     /// Requirements: RP-210.

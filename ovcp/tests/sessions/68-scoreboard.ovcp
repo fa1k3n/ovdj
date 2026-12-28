@@ -71,6 +71,33 @@ scoreboard stands
 scoreboard runs
 < 101 MATCHINFO
 <~ {"period":2,"clock":"20:00","running":true}
+# the count is a second behind at the arena's last stop, as when it was put right by hand: the period is over all the same, and
+# the intermission's music starts then, not with the next period (#552)
+> STOP 1-20
+< 202 STOP OK
+> LOADBG 1-20 pause/p
+< 202 LOADBG OK
+> MATCH SET CLOCK 39:57
+< 202 MATCH OK
+< 101 MATCHINFO
+<~ {"period":2,"clock":"39:57","running":true}
+@ +2200
+scoreboard stands
+< 101 MATCHINFO
+<~ {"period":2,"clock":"40:00","running":false}
+@ +50
+> INFO 1-20
+< 201 INFO OK
+<~ {"foreground":{"clip":"pause/p"}}
+> STOP 1-20
+< 202 STOP OK
+@ +900000
+scoreboard runs
+< 101 MATCHINFO
+<~ {"period":3,"clock":"40:00","running":true}
+> INFO 1-20
+< 201 INFO OK
+<~ {"foreground":null}
 scoreboard lost
 < 101 MATCHINFO
 <~ {"running":true,"gametime":{"adapter":"gpio","state":"stale"}}
