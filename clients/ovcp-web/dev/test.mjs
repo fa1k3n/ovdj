@@ -279,6 +279,13 @@ for (const lang of ['sv']) {
 const engineSv = JSON.parse(text('clients/ovcp-web/lang/engine.sv.json')), webSv = JSON.parse(text('clients/ovcp-web/lang/web.sv.json'));
 // what plays the music is OV DJ Engine, in every language (#528)
 const engineEn = JSON.parse(text('clients/ovcp-web/lang/engine.en.json'));
+// what Spotify may be used for is said in the same words everywhere (#588, docs/decisions/0013): the check before a game, which both
+// apps show, Setup in OV DJ Desktop, the README and the decision itself. The site has them too: acceptance test A32
+const spotifyEn = engineEn['check.spotify.rules'], spotifySv = engineSv['check.spotify.rules'];
+assert.deepEqual([spotifyEn, spotifySv], ['Spotify is for private listening. Use your own files at games.', 'Spotify är för privat lyssning. Använd dina egna filer på matcher.']);
+assert.ok(text('clients/qt/qml/OvcpSettingsView.qml').includes(`qsTr("${spotifyEn}")`), 'Setup › Spotify in OV DJ Desktop');
+assert.ok(text('clients/qt/i18n/ovdj_sv.ts').includes(`<source>${spotifyEn}</source>\n        <translation>${spotifySv}</translation>`), 'and in Swedish');
+for (const f of ['README.md', 'docs/decisions/0013-spotify-is-not-for-games.md']) assert.ok(text(f).includes(spotifyEn), f);
 assert.deepEqual([...Object.keys(webSv), ...Object.values(webSv), ...Object.values(engineEn), ...Object.values(engineSv), text('clients/ovcp-web/app.webmanifest')]
   .filter(t => /\b(box|server)|låd(a|or)/i.test(t)), [], 'call it OV DJ Engine');
 const ended = { message: 'Listening ended: no headphones', id: 'pfl.ended', values: { why: { id: 'pfl.none', values: {}, text: 'no headphones' } } };
