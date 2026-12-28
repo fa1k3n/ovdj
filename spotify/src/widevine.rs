@@ -194,13 +194,9 @@ pub(crate) mod tests {
         let _ = std::fs::remove_dir_all(dir);
     }
 
-    /// The real thing, with Google's service and Chromium: `cargo test -p ovdj-spotify --all-features -- --ignored`. The page asks for a
-    /// licence, which only a module that runs can do.
-    /// Requirements: SP-18.
-    #[cfg(target_os = "linux")]
-    #[tokio::test]
-    #[ignore = "needs the internet and Chromium"]
-    async fn chromium_runs_the_module_from_google() {
+    #[cfg(any(target_os = "linux", windows))]
+    /// What a page in the player's browser says when it asks Widevine for a licence, which only a module that runs can do.
+    async fn a_page_asks_for_a_licence(dir: &Path, module: Option<&Path>) -> String {
         use crate::browser::{Kind, find, prepare, spawn};
         const PAGE: &str = r#"<script>(async () => { let said;
             try {
@@ -211,14 +207,11 @@ pub(crate) mod tests {
                 said = await asked;
             } catch (e) { said = "error-" + e.name; }
             fetch("/said/" + said); })()</script>"#;
-        let arch = if cfg!(target_arch = "aarch64") { "arm64" } else { "x64" };
-        let (dir, module) = (temp("chromium"), Module { arch, service: SERVICE.into() });
-        println!("Widevine {}", module.fetch(&reqwest::Client::new(), &dir).await.unwrap());
         let l = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
         let url = format!("http://{}/", l.local_addr().unwrap());
         let profile = dir.join("profile");
-        prepare(Kind::Chromium, &profile, &folder(&dir)).unwrap();
-        let mut child = spawn(Kind::Chromium, &find(Kind::Chromium).expect("Chromium"), &profile, &url, false, &[]).unwrap();
+        prepare(Kind::Chromium, &profile, module).unwrap();
+        let mut child = spawn(Kind::Chromium, &find(Kind::Chromium).expect("a browser"), &profile, &url, false, &[]).unwrap();
         let said = tokio::time::timeout(Duration::from_secs(600), async {
             loop {
                 let (mut s, _) = l.accept().await.unwrap();
@@ -237,10 +230,38 @@ pub(crate) mod tests {
             }
         })
         .await;
+        // the process we started is the browser for as long as it runs: the service looks at it, and Windows' tap listens to it
+        let runs = child.try_wait().unwrap().is_none();
         let _ = child.kill();
         let _ = child.wait();
+        assert!(runs, "the browser went on in another process");
+        said.expect("the page says something")
+    }
+
+    /// The real thing, with Google's service and Chromium: `cargo test -p ovdj-spotify --all-features -- --ignored`.
+    /// Requirements: SP-18.
+    #[cfg(target_os = "linux")]
+    #[tokio::test]
+    #[ignore = "needs the internet and Chromium"]
+    async fn chromium_runs_the_module_from_google() {
+        let arch = if cfg!(target_arch = "aarch64") { "arm64" } else { "x64" };
+        let (dir, module) = (temp("chromium"), Module { arch, service: SERVICE.into() });
+        println!("Widevine {}", module.fetch(&reqwest::Client::new(), &dir).await.unwrap());
+        let said = a_page_asks_for_a_licence(&dir, Some(&folder(&dir))).await;
         let _ = std::fs::remove_dir_all(dir);
-        assert_eq!(said.expect("the page says something"), "licence-asked");
+        assert_eq!(said, "licence-asked");
+    }
+
+    /// Edge as Windows has it, without a window and with a profile of its own: CI runs it on Windows.
+    /// Requirements: SP-19.
+    #[cfg(windows)]
+    #[tokio::test]
+    #[ignore = "needs the internet and Edge"]
+    async fn edge_brings_widevine() {
+        let dir = temp("edge");
+        let said = a_page_asks_for_a_licence(&dir, None).await;
+        let _ = std::fs::remove_dir_all(dir);
+        assert_eq!(said, "licence-asked");
     }
 
     #[test]

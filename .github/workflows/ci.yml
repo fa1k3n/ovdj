@@ -161,6 +161,27 @@ jobs:
   windows:
     uses: ./.github/workflows/windows.yml
 
+  # Spotify's sound on Windows (#144), which needs a sound card and Edge. Apart from the job above, whose installer is
+  # published: here a virtual sound card's driver is installed from the internet.
+  windows-sound:
+    runs-on: windows-latest
+    timeout-minutes: 30
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - name: A virtual sound card
+        uses: LABSN/sound-ci-helpers@19599c3a177e6420c061a473b5aa63d1bc73c925   # v1
+      - name: The player is heard by the server alone, and the user's volume comes back
+        shell: bash
+        run: |
+          cargo test --locked -p ovdj-spotify --all-features -- --nocapture 2>&1 | tee said.txt
+          ! grep "NOT TESTED" said.txt
+      - name: Edge plays what is protected, without a window
+        run: cargo test --locked -p ovdj-spotify --all-features -- --ignored edge_brings_widevine
+
   lint:
     runs-on: ubuntu-latest
     container: registry.fedoraproject.org/fedora:45
