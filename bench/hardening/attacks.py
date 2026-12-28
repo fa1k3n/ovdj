@@ -1250,6 +1250,134 @@ def kit_first_start():
         raise Broken("first start", f"{len(bad)}:\n" + "\n".join(bad))
 
 
+class Box:
+    """The front of the kit's box (`ovdj-panel`, as it is) at a real engine, with files for its display, lamp and button."""
+
+    def __init__(self, e, name):
+        self.kit, self.w = pathlib.Path(__file__).resolve().parents[2] / "packaging/kit", RUNS / name
+        shutil.rmtree(self.w, ignore_errors=True)
+        (self.w / "leds/ACT").mkdir(parents=True)
+        sys.path.insert(0, str(self.kit))
+        try:
+            import test_panel
+        finally:
+            sys.path.remove(str(self.kit))
+        self.read, self.letters = test_panel.on_display, test_panel.font(self.w / "font")
+        for f, text in ("spi", ""), ("button", "0"), ("cards", " 1 [S3 ]: USB-Audio - x\n"):
+            (self.w / f).write_text(text)
+        env = os.environ | {f"OVDJ_PANEL_{k}": str(self.w / f) for k, f in {"BUTTON": "button", "SPI": "spi", "GPIO": "none", "LAMPS": "leds", "FONT": "font", "CARDS": "cards"}.items()} | {
+            "OVDJ_PANEL_POWEROFF": f"touch {self.w / 'down'}", "OVDJ_UPDATE_STATE": str(self.w / "update"), "OVDJ_KIT_COUNTRY": str(self.w / "country"), "OVDJ_KIT_PORT": str(e.tcp)}
+        self.proc = subprocess.Popen([sys.executable, self.kit / "hardware/ovdj-panel"], env=env, stdout=subprocess.DEVNULL)
+
+    def rows(self):
+        for _ in range(40):
+            try:
+                *small, large = self.read((self.w / "spi").read_bytes(), self.letters)[0]
+                return " / ".join(r.strip() for r in (small if "?" in large else [large, *small[2:]]) if r.strip())
+            except (AssertionError, IndexError, struct.error):  # in the middle of a picture
+                time.sleep(.05)
+        return ""
+
+    def shows(self, text, wait=10):
+        end = time.monotonic() + wait
+        while text not in self.rows():
+            if time.monotonic() > end:
+                raise Broken("panel", f"the display never says {text!r}: {self.rows()}")
+            time.sleep(.1)
+
+    def press(self):
+        for held in "10":
+            (self.w / "new").write_text(held)
+            (self.w / "new").rename(self.w / "button")
+            time.sleep(.15)
+
+    def down(self, wait=5):
+        """Whether the box is shut down, now or soon."""
+        end = time.monotonic() + wait
+        while not (self.w / "down").exists() and time.monotonic() < end:
+            time.sleep(.05)
+        return (self.w / "down").exists()
+
+    def stop(self):
+        self.proc.kill()
+        self.proc.wait()
+        shutil.rmtree(self.w, ignore_errors=True)
+
+
+@attack
+def front_button():
+    """One press of the button on the kit's box never ends a game or a song, however the engine is just then (#582); a second does, and one is enough when nothing is on."""
+    game, stopped, music, bad = ["MATCH SET PERIOD 2 CLOCK 25:00 RUN ON"], ["MATCH SET PERIOD 2 CLOCK 25:00 RUN OFF"], ["LANE SET 1-10 LOOP ON", 'PLAY 1-10 "beat/a"'], []
+
+    def again(sig, wait):
+        def f(e, box):
+            e.stop(sig)
+            e.start()
+            time.sleep(wait)
+        return f
+
+    def gone(e, box):
+        e.stop(signal.SIGKILL)
+        time.sleep(4)
+
+    def frozen(e, box):
+        os.kill(e.proc.pid, signal.SIGSTOP)
+
+    def twice(e, box):
+        again(signal.SIGKILL, 1)(e, box)
+        again(signal.SIGKILL, 3)(e, box)
+
+    def updating(e, box):
+        (box.w / "update").write_text('{"state":"restarting"}')
+
+    nothing = lambda e, box: None
+    ways = [  # what is on, what happens to the engine, whether one press shuts the box down, and two
+        ("nothing is on", [], nothing, True, None),
+        ("nothing is on, after a crash", [], again(signal.SIGKILL, 3), True, None),
+        ("music", music, nothing, False, True),
+        ("a game", game, nothing, False, True),
+        ("a game whose clock is stopped", stopped, nothing, False, True),
+        ("a game and music, pressed at once after a restart", game + music, again(signal.SIGTERM, 0), False, True),
+        ("a game and music, pressed at once after a crash", game + music, again(signal.SIGKILL, 0), False, True),
+        ("a game and music, 3 s after a crash", game + music, again(signal.SIGKILL, 3), False, True),
+        ("a game whose clock is stopped, 5 s after a restart", stopped, again(signal.SIGTERM, 5), False, True),
+        ("a game whose clock is stopped, after two crashes", stopped, twice, False, True),
+        ("a game, and the engine is gone", game, gone, False, True),
+        ("a game, and the engine hangs", game, frozen, False, True),
+        ("an update is laid down", [], updating, False, False),
+    ]
+    for what, lines, then, one, two in ways:
+        with Engine("a-button") as e:
+            c = ready(e)
+            for l in lines:
+                if not (r := c.ask(l)).ok:
+                    raise Broken("setup", f"{l}: {r.head}")
+            box = Box(e, "a-button-box")
+            try:
+                box.shows("ovdj.local")
+                time.sleep(2.2)  # the panel asks the engine every 2 s
+                then(e, box)
+                box.press()
+                got = box.down()
+                if got != one:
+                    bad.append(f"{what}: one press {'shuts it down' if got else 'does nothing'}: {box.rows()}")
+                elif two is not None and not got:
+                    time.sleep(4)  # the question has gone
+                    box.press()
+                    if two:
+                        box.shows("Press again")
+                    time.sleep(.6)
+                    box.press()
+                    if box.down() != two:
+                        bad.append(f"{what}: two presses {'do nothing' if two else 'shut it down'}: {box.rows()}")
+            finally:
+                with contextlib.suppress(OSError):
+                    os.kill(e.proc.pid, signal.SIGCONT)
+                box.stop()
+    if bad:
+        raise Broken("front button", f"{len(bad)} of {len(ways)}:\n  " + "\n  ".join(bad))
+
+
 @attack
 def scoreboard():
     """The arena's scoreboard on an input (#533), here a file: a period is over at the arena's last stop also when our count is a second behind; restarts, a lost signal and a contact that chatters."""
@@ -1359,6 +1487,55 @@ def goal_while_waiting():
                     bad.append(f"{what}: nothing is heard from 1.2 to 2.7 s after STOP, and the screens say that it plays")
     if bad:
         raise Broken("silent after a goal", "\n  ".join(bad))
+
+
+@attack
+def goals_while_waiting():
+    """Two goal songs, in every order they may come and go, while a song waits for its beat: what plays beneath is heard again at once."""
+    if not shutil.which("pactl"):
+        print("    not run: no pactl", flush=True)
+        return
+    home, away, bad = 'PLAY 1-60 "goals/b"', 'PLAY 1-61 "goals/a"', []
+    ways = {
+        "one": [home, .5, "STOP 1-60"],
+        "two on one lane": [home, .4, 'PLAY 1-60 "goals/a"', .4, "STOP 1-60"],
+        "home, then away, the upper stopped first": [home, .4, away, .4, "STOP 1-61", .1, "STOP 1-60"],
+        "home, then away, the lower stopped first": [home, .4, away, .4, "STOP 1-60", .1, "STOP 1-61"],
+        "a new one while the first fades": [home, .4, "STOP 1-60 MIX 400", .15, 'PLAY 1-60 "goals/a"', .4, "STOP 1-60"],
+        "two at once on one lane": [home, 'PLAY 1-60 "goals/a"', .5, "STOP 1-60"],
+    }
+    with Silence() as out:
+        for what, steps in ways.items():
+            with Engine("a-goals", output=out) as e:
+                c, ear, loud, told = Client(e, "desk"), Client(e, "ear"), [], []
+                ear.on_event = lambda n, b, at: loud.append(at) if n == "SPECTRUM" and b["channel"] == 1 and (b.get("peak") or -99) > -60 else told.append(b) if n == "PLAY" else None
+
+                def go(step):
+                    if isinstance(step, str):
+                        if not (r := c.ask(step)).ok:
+                            raise Broken("setup", f"{step}: {r.head}")
+                        return
+                    end = time.monotonic() + step
+                    while time.monotonic() < end:
+                        ear.read(.02)
+                for l in ('LANE ADD 1-10 "Int" RESUME ON', 'LANE ADD 1-20 "Break" RESUME ON', 'LANE ADD 1-60 "Goal"', 'LANE ADD 1-61 "Away goal"', 'MEDIA BEATS "beat/b"', 'LOADBG 1-10 "beat/b"',
+                          'LOADBG 1-60 "goals/b"', 'LOADBG 1-61 "goals/a"'):
+                    go(l)
+                ear.ask("SUBSCRIBE"), ear.ask("SUBSCRIBE SPECTRUM")
+                for step in (1, 'PLAY 1-20 "beat/b"', .35, "PLAY 1-20 THEN 1-10 BEAT 4", .52, 'PLAY 1-20 "beat/b" TRANSITION BEAT', .35):
+                    go(step)
+                if not any(b["layer"] == "1-20" and b.get("in", 0) > 2500 for b in told):
+                    raise Broken("setup", f"no song waits for its beat: {told}")
+                for step in *steps, 5.0:
+                    go(step)
+                # nothing is told of a bus that is silent, so silence is a gap between the reports
+                if not loud:
+                    raise Broken("setup", "nothing was heard at all")
+                at = loud + [time.monotonic()]
+                if (gap := max(y - x for x, y in zip(at, at[1:]))) > .8:
+                    bad.append(f"{what}: silent for {gap:.1f} s")
+    if bad:
+        raise Broken("silent after two goals", "\n  ".join(bad))
 
 
 @attack
