@@ -494,6 +494,32 @@ mod tests {
         let _ = std::fs::remove_dir_all(dir);
     }
 
+    /// Edge itself, whose sound comes from a process of its own: open from the start as the player's page has it, and 3 s later a tone.
+    /// Requirements: SP-19.
+    #[test]
+    #[ignore = "needs Edge and a sound output"]
+    fn edge_is_heard_as_loud_as_it_plays() {
+        use crate::browser::{Kind, find, prepare, spawn};
+        const PAGE: &str = "data:text/html,<script>const c = new AudioContext(), s = c.createConstantSource(); s.offset.value = 1e-6; \
+            s.connect(c.destination); s.start(); const o = c.createOscillator(), g = c.createGain(); g.gain.value = 0.5; \
+            o.connect(g); g.connect(c.destination); o.start(c.currentTime + 3);</script>";
+        let dir = std::env::temp_dir().join(format!("ovdj-test-tap-edge-{}", std::process::id()));
+        let profile = dir.join("profile");
+        prepare(Kind::Chromium, &profile, None).unwrap();
+        let pcm = Pcm::new();
+        let tap = LoopbackTap::open(pcm.clone(), &dir).unwrap();
+        let mut edge = spawn(Kind::Chromium, &find(Kind::Chromium).unwrap(), &profile, PAGE, false, &[]).unwrap();
+        tap.watch_pid(edge.id());
+        // never louder than it plays, from its first sound on
+        let heard: Vec<f32> = (0..20).map(|_| loudest(&pcm)).collect();
+        tap.close();
+        let _ = edge.wait();
+        let _ = std::fs::remove_dir_all(dir);
+        println!("{heard:?}");
+        assert!(heard.iter().all(|t| *t < 0.55), "{heard:?}");
+        assert!(heard[15..].iter().all(|t| *t > 0.45), "{heard:?}");
+    }
+
     /// Requirements: SP-19.
     #[test]
     fn the_browser_ends_with_us() {
