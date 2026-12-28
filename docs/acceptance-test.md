@@ -1296,12 +1296,14 @@ Needs: the standard game, with songs, and the clock not started. A loudspeaker o
 4. Go to **In-game** and press **Look** or **See**, then **Test sound**, and **Test** on each output. → A short tone from that loudspeaker, and from
    no other. If you have a standby output that is muted, test it too. → It says that it is muted, and is heard anyway.
 5. Pull out the sound card, or switch it off. → **Sound** is red and says what to look for. Put it back.
-6. With a Stream Deck added: pull its cable. → **Stream Deck** is yellow. Switch it off in **Setup › Controllers**. → It is gray.
-7. With the microphone on for Announce: speak while the page is open. → The green bar moves.
-8. Press a shortcut on **In-game**. → The card goes when music starts. Press **Stop music**. → It is back. Start the game's clock and stop the
+6. In **Mixer**, pull the fader of **Music** all the way down. Go to **In-game** and press **Look**. → **Sound** is red: the level of Music is at
+   zero in the mixer. Put the fader back. → It is in order again (#570).
+7. With a Stream Deck added: pull its cable. → **Stream Deck** is yellow. Switch it off in **Setup › Controllers**. → It is gray.
+8. With the microphone on for Announce: speak while the page is open. → The green bar moves.
+9. Press a shortcut on **In-game**. → The card goes when music starts. Press **Stop music**. → It is back. Start the game's clock and stop the
    music. → It is gone for the rest of the game.
-9. Stop Engine while the page is open. → It says that OV DJ Engine does not answer, and does not guess the rest. Start it. → All is back.
-10. Would you trust the green line an hour before a game? Is anything missing on the page?
+10. Stop Engine while the page is open. → It says that OV DJ Engine does not answer, and does not guess the rest. Start it. → All is back.
+11. Would you trust the green line an hour before a game? Is anything missing on the page?
 
 ## Part B. The desk with the Stream Deck
 
