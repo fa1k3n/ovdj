@@ -12,7 +12,7 @@ what stops it.
 | `screens.c4` | OV DJ Desktop and OV DJ Web |
 | `views.c4` | The landscape, the containers, the components |
 | `loops.c4` | A view for each loop |
-| `layers.c4` | The code in layers: each source file in one, and which layers each may use |
+| `layers.c4` | The code in layers: each source file in one, the layer each is on, and what it may use besides |
 | `uses.c4` | Who uses whom. Written from the code by the test, not by hand |
 | `layer-views.c4` | The layers, and a view for each cause of a cycle or a break |
 | `img/` | The views as pictures |
@@ -40,19 +40,27 @@ Amber in the pictures: the loop can feed itself, and nothing in the code stops i
 
 ## The layers
 
-A file may use its own layer and those below it that its layer names, and nothing goes round. From the top down:
+The layers are strict (#560): a file uses its own layer and the one **right under it**, plus Shared and the crates. No call goes up and
+none skips a layer. What a layer may use besides is written in `layers.c4` with the reason (`also`, `why`) and is drawn amber and
+dashed. A lower layer that has something to tell a higher one does it through an interface of its own. From the top down:
 
-- **[OV DJ Engine](img/layersEngine.png):** Start · Edges (network, disk, sound, media, Spotify, OVR, MCP) · Way to the hub · Hub · Rules and state ·
-  Automation · Lines · Shared · Crates. The plain types, limits and checks that several layers need are in Shared (`words.rs`),
-  and what the sound is told to do is beside the lines (`audio.rs`). An edge talks to the hub and never to the rules, and a script never sees the core.
-  From the hub down to Shared nothing reaches the disk, the network, a thread or the time of day: the time is handed in. (The
+- **[OV DJ Engine](img/layersEngine.png):** Start · Edges (network, disk, sound, media, Spotify, OVR, MCP), and beside them the automation ·
+  Way to the hub · Hub · Rules and state. Under all of them: Shared and the crates. The line, the audio instructions, and the
+  plain types, limits and checks that several layers need are in Shared (`line.rs`, `audio.rs`, `words.rs`, `instance.rs`). An edge has its turn on
+  the hub through `door.rs`, which has a door for each kind of news, and never sees the hub itself or the rules. The hub tells the scripts
+  what happened through `ports.rs`, the interfaces it owns: it does not know who is behind them, and a script never sees the core.
+  From the hub down, and in the automation, nothing reaches the disk, the network, a thread or the time of day: the time is handed in. (The
   automation reads a stopwatch, to end a script that takes too long.) The session files of the tests stand beside the edges.
-- **[OV DJ Desktop](img/layersDesktop.png):** Start · Pages (QML) · Controllers and own sound · Views · Connection · Devices ·
-  Shared. The Stream Deck, the DJ controller and the jog wheel are screens of the same views as the pages. The drivers under
-  them know keys and bytes only. Only the hidden terminal sends a line from QML.
+- **[OV DJ Desktop](img/layersDesktop.png):** Start · Pages (QML) · Controllers and own sound · Views · Connection. The drivers of the
+  controllers are beside the views and know keys and bytes only; Shared is under all. The Stream Deck, the DJ controller and the jog wheel are
+  screens of the same views as the pages. Pages and controllers have the connection as one of the views, `ovcplink`, which only
+  passes on. Only the hidden terminal sends a line from QML, by the log's view.
+
+Allowed besides, for the owner to see: the start, which makes and joins the parts (both programs); the trial of the engine and the test port of the
+desktop, which are there for tests; the pages, which show and set the controllers in Setup; and the controllers, which have their drivers.
 
 `ovcp/tests/architecture.rs` reads the uses from the code (`use` and paths in Rust, `#include` in C++, the names that
-`main.cpp` gives to QML) and fails on a new use against the layers, on a new cycle, and on a source file without a place.
+`main.cpp` gives to QML) and fails on a use up or past a layer, on a new cycle, and on a source file without a place.
 Its list `KNOWN` of breaks that wait for their issue is empty. What the test cannot see, and is still to do:
 
 | | What goes round or crosses | Breaks | Issue |

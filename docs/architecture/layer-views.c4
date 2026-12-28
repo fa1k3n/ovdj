@@ -1,19 +1,20 @@
-// The views of the code in layers (#456): the layers of each program, and one view for each cause of a cycle or a break, named
-// for what goes round or crosses. Red is a break, and its title has the issue.
+// The views of the code in layers (#456, #560): the layers of each program, and one view for each cause of a cycle or a break,
+// named for what goes round or crosses. Gray goes to the layer right under, or to one that all may use; dashed skips one, and
+// layers.c4 says why it may; red is a break, and its title has the issue.
 
 views {
 
   view layersEngine of engineCode {
     title 'The layers of OV DJ Engine'
-    description 'Red goes against the layers. What Start and the session files use is left out: they may use all'
-    include engineCode.start, engineCode.trial, engineCode.edges, engineCode.way, engineCode.hub, engineCode.rules, engineCode.scripts, engineCode.lines, engineCode.shared, engineCode.libs, engineCode.outside
+    description 'Gray: the layer right under, or one that all may use. Red goes against the layers. What Start and the session files use is left out: they put the parts together'
+    include engineCode.start, engineCode.trial, engineCode.edges, engineCode.way, engineCode.hub, engineCode.rules, engineCode.scripts, engineCode.shared, engineCode.libs, engineCode.outside
     exclude engineCode.start -> *
     exclude engineCode.trial -> *
   }
 
   view layersDesktop of desktopCode {
     title 'The layers of OV DJ Desktop'
-    description 'Red goes against the layers. What Start uses is left out: it may use all'
+    description 'Gray: the layer right under, or Shared. Amber: allowed besides, layers.c4 says why. Red goes against the layers. What Start uses is left out'
     include desktopCode.start, desktopCode.pages, desktopCode.surfaces, desktopCode.views_, desktopCode.connection, desktopCode.devices, desktopCode.shared
     exclude desktopCode.start -> *
   }

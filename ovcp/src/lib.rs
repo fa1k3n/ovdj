@@ -20,12 +20,14 @@ pub mod core;
 #[cfg(feature = "sound")]
 pub mod desks;
 pub mod disk;
+pub mod door;
 pub mod game;
 pub mod gametype;
 pub mod grid;
 #[cfg(feature = "server")]
 pub mod handle;
 pub mod hub;
+pub mod instance;
 #[cfg(all(unix, feature = "server"))]
 pub mod kit;
 pub mod line;
@@ -44,6 +46,7 @@ pub mod ovr;
 pub mod ovr_fetch;
 pub mod pair;
 pub mod playlog;
+pub mod ports;
 #[cfg(feature = "server")]
 pub mod scoreboard;
 pub mod script;

@@ -194,8 +194,8 @@ async fn main() -> std::io::Result<()> {
         eprintln!("--data {}: {e}", data.display());
         std::process::exit(2)
     });
-    let mut hub =
-        Hub::new(core).with_pairing(ovcp::pair::Pairing::new(Box::new(|b: &mut [u8]| getrandom::fill(b).expect("random bytes from the system"))));
+    let mut hub = Hub::new(core, ovcp::automation::Automation::boxed())
+        .with_pairing(ovcp::pair::Pairing::new(Box::new(|b: &mut [u8]| getrandom::fill(b).expect("random bytes from the system"))));
     hub = hub.born(std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).map_or(0, |d| d.as_secs()));
     // The computer's own clock each time, as a kit without a network may be given the right time late.
     hub = hub.with_clock(Box::new(|_| {

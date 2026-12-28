@@ -14,8 +14,8 @@ use std::time::{Duration, Instant};
 
 use tokio::time::MissedTickBehavior;
 
+use crate::door::{Follows, Out};
 use crate::handle::Shared;
-use crate::hub::{Follows, Out};
 use crate::line::{Command, MatchOp};
 use crate::ovr::{self, Change};
 

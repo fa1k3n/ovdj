@@ -8,6 +8,7 @@
 // The server closes a connection that is silent for 15 s: a keepalive PING goes every 5 s, and a connection whose
 // PING has no reply within 10 s is taken as dead (dropped, connected again, HELLO and SUBSCRIBE again).
 
+#include "ovcpline.h"
 #include "util.h"
 
 #include <QHash>
@@ -20,32 +21,6 @@
 #include <QTimer>
 #include <QVariantMap>
 #include <functional>
-
-/// One message from the server: a reply (with its REQ id when tagged) or an event.
-struct OvcpMessage {
-    enum Kind { Reply, Event, Stray };
-    Kind kind = Stray;
-    /// The REQ id of a tagged reply (`RES <id> …`), else empty.
-    QString req;
-    /// 101, 200, 201, 202, 4xx, 5xx; 0 for a line that is not a reply or an event.
-    int code = 0;
-    /// The first line without `RES <id>`, such as `201 PING OK` or `101 PLAY`.
-    QString head;
-    /// The event's name, or the command's in a reply (`PING`); empty for `400 ERROR`.
-    QString name;
-    /// The lines after the head: the JSON of an event, the one line of a 201, a 200's lines (without the empty end).
-    QStringList body;
-    /// Why it was refused, as the server's message ID (RP-147); empty from a server that gives words only.
-    QString refusal;
-    /// The reply to a keepalive PING (the terminal hides those by default).
-    bool keepalive = false;
-
-    bool ok() const { return code >= 100 && code < 300; }
-    /// The first body line as a JSON object (an event, most 201 replies).
-    QJsonObject json() const;
-};
-
-Q_DECLARE_METATYPE(OvcpMessage)
 
 /// Lines to messages: 101 and 201 are followed by one line, 400 by the line echoed, 200 by lines up to an empty one.
 class OvcpFramer {

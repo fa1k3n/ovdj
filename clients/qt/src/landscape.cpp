@@ -1,6 +1,6 @@
 #include "landscape.h"
 
-#include "ovcpclient.h"
+#include "ovcplink.h"
 
 #include <QImage>
 #include <QPainter>
@@ -23,17 +23,17 @@ SoundLandscape::SoundLandscape(QQuickItem *parent) : QQuickPaintedItem(parent) {
     });
 }
 
-QObject *SoundLandscape::source() const { return m_client; }
+QObject *SoundLandscape::source() const { return m_link; }
 
 void SoundLandscape::setSource(QObject *client) {
-    if (client == m_client)
+    if (client == m_link)
         return;
-    if (m_client)
-        m_client->disconnect(this);
-    m_client = qobject_cast<OvcpClient *>(client);
-    if (m_client) {
-        connect(m_client, &OvcpClient::spectrum, this, &SoundLandscape::hear);
-        m_client->listen();
+    if (m_link)
+        m_link->disconnect(this);
+    m_link = qobject_cast<OvcpLink *>(client);
+    if (m_link) {
+        connect(m_link, &OvcpLink::spectrum, this, &SoundLandscape::hear);
+        m_link->listen();
     }
     emit sourceChanged();
 }

@@ -1025,6 +1025,71 @@ try {
     await c5.close();
   });
 
+  await check('RW-47 the check before a game: its line on In-game, its page, and what follows by itself (#401)', async () => {
+    await hook('/fake/check');
+    const phone = await browser.newContext({ viewport: { width: 390, height: 844 }, timezoneId: TZ, hasTouch: true, isMobile: true, locale: 'sv-SE' });
+    const wide = await browser.newContext({ viewport: { width: 1440, height: 900 }, timezoneId: TZ });
+    const p = await phone.newPage(), w = await wide.newPage();
+    for (const q of [p, w]) { q.on('pageerror', e => { console.error('page error', e); process.exitCode = 1; }); await q.goto(BASE + '/'); await q.waitForSelector('#conn.ok'); }
+    const pic = async (q, n) => { if (SHOTS) { await sleep(150); await q.screenshot({ path: path.join(SHOTS, n + '.png') }); } };
+    await w.waitForSelector('#ready.ok');
+    assert.match(await w.textContent('#ready'), /^Ready for the game/);
+    assert.match(await p.textContent('#ready'), /^Redo för matchen/);
+    await pic(w, 'check-ready'); await pic(p, 'check-ready-phone');
+    const pads = await w.locator('#pads').boundingBox(), line = await w.locator('#ready').boundingBox();
+    assert.ok(line.y + line.height <= pads.y && line.height >= 44, 'it covers no shortcut, and a finger finds it');
+    // something is wrong: nobody presses anything
+    await hook('/fake/check?songs=silent&spotify=out');
+    await w.waitForSelector('#ready.bad');
+    assert.equal(await w.textContent('#ready b'), 'Before the game: 2 things to look at');
+    assert.equal(await w.textContent('#ready small'), 'Songs · Spotify');
+    assert.deepEqual(await w.locator('#pads').boundingBox(), pads, 'no shortcut moved');
+    assert.equal(await p.textContent('#ready b'), '2 saker att titta på');
+    assert.ok(await p.$eval('#ready b', b => b.scrollWidth <= b.clientWidth), 'nothing is cut off');
+    await pic(w, 'check-look'); await pic(p, 'check-look-phone');
+    await w.click('#ready'); await p.tap('#ready');
+    assert.deepEqual(await w.$$eval('#checkbody li.look', l => l.map(e => e.dataset.check)), ['songs', 'spotify'], 'the worst first');
+    assert.ok((await w.$$eval('#checkbody li.fine', l => l.map(e => e.dataset.check))).includes('engine'));
+    assert.match(await p.textContent('#checkbody .head'), /^2 saker att titta på/);
+    assert.doesNotMatch(await p.textContent('#checkbody'), /undefined|\{/);
+    await pic(w, 'check-page'); await pic(p, 'check-page-phone');
+    const small = await p.$$eval('#check button', l => l.map(e => e.getBoundingClientRect().height).filter(h => h < 44));
+    assert.deepEqual(small, []);
+    const asked = async () => (await log()).received.filter(r => r.cmd === 'CHECK').length, before = await asked();
+    await w.click('#checkagain');
+    await w.waitForFunction(() => document.querySelector('#checkbody .head'));
+    await sleep(200);
+    assert.equal(await asked(), before + 1);
+    // music starts: the line goes, and the bar is not covered, on the phone either
+    await hook('/fake/play?lane=1-60&at=1000');
+    await p.waitForFunction(() => !document.getElementById('now').classList.contains('quiet'));
+    assert.equal(await w.isVisible('#ready'), false);
+    const over = await p.evaluate(() => { const r = document.getElementById('stop').getBoundingClientRect(); return !!document.elementFromPoint(r.left + r.width / 2, r.top + r.height / 2).closest('#stop'); });
+    assert.ok(over, 'Stop music can be pressed with the page open');
+    await pic(p, 'check-music-phone');
+    await w.keyboard.press('Escape');
+    assert.equal(await w.isVisible('#check'), false);
+    await w.click('#stopnow');
+    await w.waitForSelector('#ready.bad');
+    await hook('/fake/check');
+    await w.waitForSelector('#ready.ok');
+    // without the engine nothing is guessed, and it is looked at again by itself
+    await p.waitForFunction(() => document.querySelector('#checkbody .head.ok'));
+    await p.evaluate(() => document.body.classList.add('light'));
+    await pic(p, 'check-page-light-phone');
+    await hook('/fake/drop?ms=1500');
+    await p.waitForFunction(() => document.querySelector('#checkbody .head.bad b')?.textContent === 'OV DJ Engine svarar inte');
+    assert.deepEqual(await p.$$eval('#checkbody li', l => [...new Set(l.map(e => e.className.trim()))]), ['fine unknown']);
+    assert.ok(await p.isDisabled('#checkagain'));
+    await pic(p, 'check-gone-phone');
+    await p.waitForFunction(() => document.querySelector('#checkbody .head.ok'));
+    await w.waitForSelector('#ready.ok');
+    // the game goes on
+    await hook('/fake/clock?period=1&clock=00:10');
+    await w.waitForSelector('#ready', { state: 'hidden' });
+    await phone.close(); await wide.close();
+  });
+
   await check('RW-40 a press on + just as the score editor closes does nothing (#371)', async () => {
     const c4 = await browser.newContext({ viewport: { width: 1440, height: 900 }, timezoneId: TZ });
     const p = await c4.newPage(), errors = [];

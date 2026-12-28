@@ -9,7 +9,7 @@
 #include <QUrl>
 #include <QVariantList>
 
-class OvcpClient;
+class OvcpLink;
 class OvcpGame;
 class Settings;
 typedef struct PsPlayer PsPlayer;
@@ -34,7 +34,7 @@ class LocalPlay : public QObject {
 
 public:
     /// `wait`: how long the box may be gone before this is offered, ms.
-    LocalPlay(OvcpClient *client, OvcpGame *game, Settings *settings, QObject *parent = nullptr, int wait = 5000);
+    LocalPlay(OvcpLink *link, OvcpGame *game, Settings *settings, QObject *parent = nullptr, int wait = 5000);
     ~LocalPlay() override;
 
     bool offered() const;
@@ -67,7 +67,7 @@ private:
     void look();
     void end();
 
-    OvcpClient *m_client;
+    OvcpLink *m_link;
     Settings *m_settings;
     PsPlayer *m_player = nullptr;
     QString m_plays, m_song, m_error;

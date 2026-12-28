@@ -10,8 +10,8 @@ use std::time::SystemTime;
 use base64::Engine;
 use rodio::{Decoder, Source};
 
+use crate::door::{Done, JobOp};
 use crate::handle::Shared;
-use crate::hub::{Done, JobOp};
 use crate::media::MediaIndex;
 
 /// How many bars a waveform has: more than a screen draws.

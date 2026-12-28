@@ -6,6 +6,7 @@ use std::sync::{Arc, Mutex};
 use std::time::Duration;
 
 use futures_util::{SinkExt, StreamExt};
+use ovcp::automation::Automation;
 use ovcp::core::{Audio, ClipInfo};
 use ovcp::handle::Shared;
 use ovcp::hub::Hub;
@@ -91,7 +92,7 @@ async fn a_screen_on_tcp_and_one_on_websocket_share_the_hub() {
     core.media.insert("goals/a".into(), ClipInfo { length: 100_000, title: None, artist: None, art: None, ..Default::default() });
     let played: Arc<Mutex<Vec<Audio>>> = Arc::default();
     let p = played.clone();
-    let net = Net::new(Shared::new(Hub::new(core), Arc::new(move |a: &Audio| p.lock().unwrap().push(a.clone()))));
+    let net = Net::new(Shared::new(Hub::new(core, Automation::boxed()), Arc::new(move |a: &Audio| p.lock().unwrap().push(a.clone()))));
     let tcp = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
     let ws = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
     let (tcp_at, ws_at) = (tcp.local_addr().unwrap(), ws.local_addr().unwrap());
@@ -204,7 +205,7 @@ async fn a_kit_changes_its_network_and_lets_its_own_in_without_a_pin() {
     });
 
     let open = ovcp::server::OpenNetwork::parse("127.0.0.1/30");
-    let shared = Shared::new(Hub::new(ovcp::script::standard()), Arc::new(|_: &Audio| {}));
+    let shared = Shared::new(Hub::new(ovcp::script::standard(), Automation::boxed()), Arc::new(|_: &Audio| {}));
     let net = Net::new(shared.clone()).with_trusted(|_| false).with_open_network(open);
     ovcp::kit::attach(&shared, at.clone()).await;
     let tcp = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
@@ -252,7 +253,7 @@ async fn a_kit_changes_its_network_and_lets_its_own_in_without_a_pin() {
 /// Requirements: RP-122.
 #[tokio::test]
 async fn a_server_that_is_no_kit_has_no_network_to_change() {
-    let (tcp_at, _) = start(Hub::new(ovcp::script::standard()), ovcp::server::IDLE).await;
+    let (tcp_at, _) = start(Hub::new(ovcp::script::standard(), Automation::boxed()), ovcp::server::IDLE).await;
     let mut s = TcpScreen::new(tcp_at).await;
     s.send("NETWORK\r\nNETWORK JOIN Arena\r\n").await;
     assert_eq!(s.next().await, "501 NETWORK FAILED Engine does not run on a portable kit, so the network is not changed here");
@@ -283,7 +284,7 @@ async fn a_kit_tells_of_its_update_and_installs_it_when_asked() {
         }
     });
     std::fs::write(&told, r#"{"state":"ready","version":"1.1","from":"1.0","running":"1.0"}"#).unwrap();
-    let shared = Shared::new(Hub::new(ovcp::script::standard()), Arc::new(|_: &Audio| {}));
+    let shared = Shared::new(Hub::new(ovcp::script::standard(), Automation::boxed()), Arc::new(|_: &Audio| {}));
     ovcp::kit::attach_with(&shared, at, told.clone()).await;
     let tcp = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
     let ws = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
@@ -358,7 +359,7 @@ async fn an_update_is_sent_to_a_kit_a_piece_at_a_time() {
             });
         }
     });
-    let shared = Shared::new(Hub::new(ovcp::script::standard()), Arc::new(|_: &Audio| {}));
+    let shared = Shared::new(Hub::new(ovcp::script::standard(), Automation::boxed()), Arc::new(|_: &Audio| {}));
     let net = Net::new(shared.clone()).with_trusted(|ip| ip == IpAddr::V4(Ipv4Addr::LOCALHOST));
     let tcp = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
     let ws = tokio::net::TcpListener::bind("0.0.0.0:0").await.unwrap();
@@ -417,7 +418,8 @@ async fn an_update_is_sent_to_a_kit_a_piece_at_a_time() {
 async fn a_screen_from_another_computer_must_pair_and_a_foreign_page_is_refused() {
     let mut core = ovcp::script::standard();
     core.media.insert("goals/a".into(), ClipInfo { length: 100_000, title: None, artist: None, art: None, ..Default::default() });
-    let net = Net::new(Shared::new(Hub::new(core), Arc::new(|_: &Audio| {}))).with_trusted(|ip| ip == IpAddr::V4(Ipv4Addr::LOCALHOST));
+    let net =
+        Net::new(Shared::new(Hub::new(core, Automation::boxed()), Arc::new(|_: &Audio| {}))).with_trusted(|ip| ip == IpAddr::V4(Ipv4Addr::LOCALHOST));
     let tcp = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
     let ws = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
     let (tcp_at, ws_at) = (tcp.local_addr().unwrap(), ws.local_addr().unwrap());
@@ -485,7 +487,7 @@ async fn start(hub: Hub, idle: Duration) -> (SocketAddr, SocketAddr) {
 /// Requirements: RP-26.
 #[tokio::test]
 async fn a_silent_connection_is_closed_and_a_pinging_one_stays() {
-    let (tcp_at, ws_at) = start(Hub::new(ovcp::script::standard()), Duration::from_millis(400)).await;
+    let (tcp_at, ws_at) = start(Hub::new(ovcp::script::standard(), Automation::boxed()), Duration::from_millis(400)).await;
     let mut silent = TcpScreen::new(tcp_at).await;
     let mut talking = TcpScreen::new(tcp_at).await;
     let mut ws_silent = WsScreen::new(ws_at).await;
@@ -519,7 +521,7 @@ async fn a_slow_lookup_holds_up_nothing() {
             held.push(sock); // accepted, never answered
         }
     });
-    let mut hub = Hub::new(ovcp::script::standard());
+    let mut hub = Hub::new(ovcp::script::standard(), Automation::boxed());
     hub.game.lists = true;
     let (tcp_at, _) = start(hub, Duration::from_secs(15)).await;
     let mut bench = TcpScreen::new(tcp_at).await;
@@ -532,7 +534,7 @@ async fn a_slow_lookup_holds_up_nothing() {
 /// Requirements: RP-26.
 #[tokio::test]
 async fn an_unpaired_screen_may_ping_and_a_silent_one_is_closed() {
-    let (tcp_at, _) = start(Hub::new(ovcp::script::standard()), Duration::from_millis(400)).await;
+    let (tcp_at, _) = start(Hub::new(ovcp::script::standard(), Automation::boxed()), Duration::from_millis(400)).await;
     let mut silent = TcpScreen::over(from_elsewhere(tcp_at).await);
     let mut talking = TcpScreen::over(from_elsewhere(tcp_at).await);
     talking.send("HELLO 0.1 phone\r\n").await;
@@ -555,7 +557,7 @@ async fn an_unpaired_screen_may_ping_and_a_silent_one_is_closed() {
 async fn a_screen_that_reconnects_and_resends_gets_its_reply_and_the_command_runs_once() {
     let mut core = ovcp::script::standard();
     core.media.insert("goals/a".into(), ClipInfo { length: 100_000, title: None, artist: None, art: None, ..Default::default() });
-    let (_, ws_at) = start(Hub::new(core), Duration::from_secs(15)).await;
+    let (_, ws_at) = start(Hub::new(core, Automation::boxed()), Duration::from_secs(15)).await;
     let mut bench = WsScreen::new(ws_at).await;
     bench.send("HELLO 0.1 bench").await;
     assert_eq!(bench.next().await, "201 HELLO OK");
@@ -582,7 +584,7 @@ async fn a_screen_that_reconnects_and_resends_gets_its_reply_and_the_command_run
 #[tokio::test]
 async fn a_paired_desk_listens_over_the_network() {
     use ovcp::desks::Desks;
-    let mut hub = Hub::new(ovcp::script::standard());
+    let mut hub = Hub::new(ovcp::script::standard(), Automation::boxed());
     hub.pairing.pin(0);
     let me = hub.connect_from(true);
     let mut pair = |name: &str| {
@@ -648,7 +650,7 @@ async fn a_paired_desk_listens_over_the_network() {
 async fn a_paired_desk_talks_to_the_arena() {
     use ovdj_link::{kind, message, parse};
     type Sock = WebSocketStream<TcpStream>;
-    let mut hub = Hub::new(ovcp::script::standard());
+    let mut hub = Hub::new(ovcp::script::standard(), Automation::boxed());
     let me = hub.connect_from(true);
     let mut pair = |name: &str| {
         let pin = hub.pairing.pin(0).0.unwrap();
@@ -766,7 +768,7 @@ async fn a_paired_desk_talks_to_the_arena() {
 async fn a_desk_on_the_kits_own_network_has_sound_without_pairing() {
     let desks: Arc<ovcp::desks::Desks> = Arc::default();
     let open = ovcp::server::OpenNetwork::parse("127.0.0.1/30");
-    let net = Net::new(Shared::new(Hub::new(ovcp::script::standard()), Arc::new(|_: &Audio| {})))
+    let net = Net::new(Shared::new(Hub::new(ovcp::script::standard(), Automation::boxed()), Arc::new(|_: &Audio| {})))
         .with_trusted(|_| false)
         .with_open_network(open)
         .with_desks(desks.clone(), Arc::default());
@@ -806,7 +808,7 @@ async fn the_play_log_is_on_the_disk_and_exported_over_the_wire() {
         let mut core = ovcp::script::standard();
         core.media.insert("goals/a".into(), ClipInfo { length: 100_000, title: Some("Engine".into()), ..Default::default() });
         let (store, _) = ovcp::disk::DiskStore::open(dir.path()).unwrap();
-        Hub::new(core).with_store(Box::new(store))
+        Hub::new(core, Automation::boxed()).with_store(Box::new(store))
     };
     let (at, _) = start(hub(), ovcp::server::IDLE).await;
     let mut s = TcpScreen::new(at).await;
@@ -836,7 +838,7 @@ async fn closed(s: &mut TcpScreen) -> bool {
 /// #358. Requirements: RP-169.
 #[tokio::test]
 async fn too_many_connections_are_turned_away_and_the_others_go_on() {
-    let (tcp_at, ws_at) = start(Hub::new(ovcp::script::standard()), Duration::from_secs(60)).await;
+    let (tcp_at, ws_at) = start(Hub::new(ovcp::script::standard(), Automation::boxed()), Duration::from_secs(60)).await;
     let mut desk = TcpScreen::new(tcp_at).await;
     let ping = async |s: &mut TcpScreen| {
         s.send("PING\r\n").await;
@@ -873,7 +875,7 @@ async fn too_many_connections_are_turned_away_and_the_others_go_on() {
 /// #359. Requirements: RP-169.
 #[tokio::test]
 async fn a_line_that_is_too_long_is_refused_and_its_connection_closed() {
-    let (tcp_at, ws_at) = start(Hub::new(ovcp::script::standard()), Duration::from_secs(60)).await;
+    let (tcp_at, ws_at) = start(Hub::new(ovcp::script::standard(), Automation::boxed()), Duration::from_secs(60)).await;
     // Not let in yet: 64 kB.
     let mut far = TcpScreen::over(from_elsewhere(tcp_at).await);
     let _ = far.wr.write_all(&vec![b'A'; 100_000]).await;
@@ -900,7 +902,7 @@ async fn a_line_that_is_too_long_is_refused_and_its_connection_closed() {
 /// #360. Requirements: RP-169.
 #[tokio::test]
 async fn one_that_does_not_read_is_closed_and_the_others_go_on() {
-    let (tcp_at, ws_at) = start(Hub::new(ovcp::script::standard()), Duration::from_millis(1500)).await;
+    let (tcp_at, ws_at) = start(Hub::new(ovcp::script::standard(), Automation::boxed()), Duration::from_millis(1500)).await;
     // It asks and asks: its commands wait, and then it is closed.
     let mut asks = TcpStream::connect(tcp_at).await.unwrap();
     let gone = async {
@@ -938,7 +940,7 @@ async fn one_that_does_not_read_is_closed_and_the_others_go_on() {
 /// One that reads slowly, but reads, gets every reply. Requirements: RP-169.
 #[tokio::test]
 async fn one_that_asks_much_and_reads_gets_it_all() {
-    let (tcp_at, _) = start(Hub::new(ovcp::script::standard()), Duration::from_secs(5)).await;
+    let (tcp_at, _) = start(Hub::new(ovcp::script::standard(), Automation::boxed()), Duration::from_secs(5)).await;
     let TcpScreen { mut rd, mut wr } = TcpScreen::new(tcp_at).await;
     let n = 5000;
     tokio::spawn(async move {
@@ -956,7 +958,7 @@ async fn one_that_asks_much_and_reads_gets_it_all() {
 /// #361. Requirements: RP-170.
 #[tokio::test]
 async fn a_line_that_is_not_utf_8_is_refused_and_the_connection_stays() {
-    let (tcp_at, _) = start(Hub::new(ovcp::script::standard()), Duration::from_secs(60)).await;
+    let (tcp_at, _) = start(Hub::new(ovcp::script::standard(), Automation::boxed()), Duration::from_secs(60)).await;
     let mut s = TcpScreen::new(tcp_at).await;
     s.wr.write_all(b"PLAY 1-60 m\xe5l\r\nREQ 7 PLAY 1-60 m\xe5l\r\nPING\r\n").await.unwrap();
     assert_eq!(s.next().await, "400 ERROR");

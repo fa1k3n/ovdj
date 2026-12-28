@@ -9,7 +9,7 @@
 #include <QQuickPaintedItem>
 #include <QTimer>
 
-class OvcpClient;
+class OvcpLink;
 
 class LevelMeter : public QQuickPaintedItem {
     Q_OBJECT
@@ -66,7 +66,7 @@ signals:
     void levelChanged();
 
 private:
-    QPointer<OvcpClient> m_client;
+    QPointer<OvcpLink> m_link;
     void paintBar(QPainter *p);
     int m_channel = 1;
     QList<int> m_channels;

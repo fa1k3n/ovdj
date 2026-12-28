@@ -1,6 +1,7 @@
-//! The code keeps its layers (#456). `docs/architecture/layers.c4` puts each source file of OV DJ Engine and OV DJ Desktop in
-//! a layer and says which layers it may use. Read from the code here: every use of one module by another. A use against the
-//! layers fails, and so does a cycle, but for those in [`KNOWN`], each until its issue is fixed.
+//! The code keeps its layers (#456, #560). `docs/architecture/layers.c4` puts each source file of OV DJ Engine and OV DJ Desktop
+//! in a layer, and says which layer is right under it. Read from the code here: every use of one module by another. A layer uses
+//! the one right under it and those that all may use, and what the model allows it besides, with the reason. Any other use fails:
+//! one upward, and one that skips a layer. So does a cycle. Those in [`KNOWN`] wait for their issue.
 //!
 //! `docs/architecture/uses.c4` is written from the code, for the pictures. After a change of who uses whom:
 //! `OVDJ_WRITE_USES=1 cargo test -p ovdj-engine --test architecture`
@@ -18,7 +19,7 @@ const USES: &str = "docs/architecture/uses.c4";
 
 /// The word for what is outside the program: a layer without network, disk or sound that reaches it is a break too.
 const OUTSIDE: &str = "engineCode.outside";
-const PURE: [&str; 5] = ["hub", "rules", "scripts", "lines", "shared"];
+const PURE: [&str; 4] = ["hub", "rules", "scripts", "shared"];
 const REACHES_OUT: [&str; 6] = ["std::fs", "std::net", "std::process", "std::thread", "SystemTime::now", "tokio::"];
 
 /// The hub's own parts that are open to others, and the modules they are. A use through the hub is a use.
@@ -40,22 +41,39 @@ struct Module {
 #[derive(Debug, Default, PartialEq)]
 struct Layers {
     modules: Vec<Module>,
-    /// Layer → those it may use.
-    may: BTreeMap<String, Vec<String>>,
+    /// Layer → the one right under it.
+    on: BTreeMap<String, Vec<String>>,
+    /// Layer → those it may use besides, and why.
+    also: BTreeMap<String, Vec<String>>,
+    why: BTreeMap<String, String>,
+    /// Those that every other layer may use.
+    under: BTreeSet<String>,
+    all: BTreeSet<String>,
 }
 
-/// Reads layers.c4: `name = system|layer|module '…' {`, and in their metadata `may '…'` and `path '…'`.
+/// Reads layers.c4: `name = system|layer|module '…' {`, and in their metadata `on '…'`, `also '…'`, `why '…'`, `under 'all'` and
+/// `path '…'`.
 fn layers(model: &str) -> Layers {
     let (mut out, mut open) = (Layers::default(), Vec::<Option<String>>::new());
     for line in model.lines().map(str::trim).filter(|l| !l.starts_with("//")) {
         let named: Vec<String> = open.iter().flatten().cloned().collect();
         let quoted = || line.split('\'').nth(1).unwrap_or_default().to_string();
-        if line.starts_with("may ") {
-            out.may.insert(named.join("."), quoted().split_whitespace().map(|l| format!("{}.{l}", named[0])).collect());
+        let others = || quoted().split_whitespace().map(|l| format!("{}.{l}", named[0])).collect();
+        if line.starts_with("on '") {
+            out.on.insert(named.join("."), others());
+        } else if line.starts_with("also '") {
+            out.also.insert(named.join("."), others());
+        } else if line.starts_with("why '") {
+            out.why.insert(named.join("."), quoted());
+        } else if line == "under 'all'" {
+            out.under.insert(named.join("."));
         } else if line.starts_with("path ") {
             out.modules.push(Module { id: named.join("."), layer: named[..named.len() - 1].join("."), path: quoted() });
         }
         if line.ends_with('{') {
+            if line.contains(" = layer ") {
+                out.all.insert(named.iter().map(String::as_str).chain([line.split_once(" = ").unwrap().0]).collect::<Vec<_>>().join("."));
+            }
             open.push(line.split_once(" = ").map(|(name, _)| name.to_string()));
         } else if line == "}" {
             open.pop();
@@ -272,10 +290,38 @@ fn short(id: &str) -> String {
     format!("{}/{}", id.split("Code.").next().unwrap_or_default(), name(id))
 }
 
-/// A use that the layers do not allow.
+/// The model allows this use besides, and says why.
+fn besides(l: &Layers, from: &str, to: &str) -> bool {
+    let (a, b) = (layer_of(from), layer_of(to));
+    a != b && l.also.get(a).is_some_and(|m| m.iter().any(|x| x == b))
+}
+
+/// A use that the layers do not allow: upward, or past the layer right under it.
 fn against(l: &Layers, from: &str, to: &str) -> bool {
     let (a, b) = (layer_of(from), layer_of(to));
-    to == OUTSIDE || a != b && !l.may.get(a).is_some_and(|m| m.iter().any(|x| x == b))
+    let next = l.on.get(a).is_some_and(|m| m.iter().any(|x| x == b));
+    let all = l.under.contains(b) && !l.under.contains(a);
+    to == OUTSIDE || a != b && !next && !all && !besides(l, from, to)
+}
+
+/// What the model says that is not strict: a layer on two, one on none that is not for all, one allowed more without a reason, and
+/// a name that is no layer.
+fn loose(l: &Layers) -> Vec<String> {
+    let mut out = Vec::new();
+    for a in l.all.iter().filter(|a| *a != OUTSIDE) {
+        match l.on.get(a).map_or(0, Vec::len) {
+            1 => {}
+            0 if l.under.contains(a) => {}
+            0 => out.push(format!("{a}: `on` which layer?")),
+            _ => out.push(format!("{a}: `on` names one layer, the one right under it; any other is in `also`, with `why`")),
+        }
+        if l.also.contains_key(a) != l.why.get(a).is_some_and(|w| !w.is_empty()) {
+            out.push(format!("{a}: `also` and `why` go together"));
+        }
+    }
+    let named = l.on.iter().chain(&l.also).flat_map(|(a, m)| m.iter().map(move |b| (a, b)));
+    out.extend(named.filter(|(_, b)| !l.all.contains(*b)).map(|(a, b)| format!("{a}: {b} is no layer")));
+    out
 }
 
 /// The cycles that are left: for each module that comes back to itself, the shortest way round, each once.
@@ -325,7 +371,8 @@ fn faults(l: &Layers, uses: &BTreeSet<(String, String)>, known: &[(&str, &str, &
         } else {
             format!("uses {} ({})", short(b), layer_of(b))
         };
-        out.push(format!("{} ({}) {what}: its layer may not", short(a), layer_of(a)));
+        let may = l.on.get(layer_of(a)).map(|m| m.join(" ")).unwrap_or_default();
+        out.push(format!("{} ({}) {what}: its layer is on {may}", short(a), layer_of(a)));
     }
     let rest = uses.iter().filter(|(a, b)| !is_known(a, b) && !against(l, a, b)).cloned().collect();
     for way in cycles(&rest) {
@@ -349,6 +396,7 @@ fn written(l: &Layers, uses: &BTreeSet<(String, String)>) -> String {
         let line = match known {
             Some(k) => format!("  {a} -[breaks]-> {b} '{} (#{})'\n", k.2.replace('\'', "\\'"), k.3),
             None if against(l, a, b) => format!("  {a} -[breaks]-> {b} 'new'\n"),
+            None if besides(l, a, b) => format!("  {a} -[allowed]-> {b}\n"),
             None => format!("  {a} -[uses]-> {b}\n"),
         };
         out.push_str(&line);
@@ -369,6 +417,11 @@ fn read() -> (PathBuf, Layers, BTreeSet<(String, String)>) {
     assert!(wrong.is_empty(), "\n{}\n", wrong.join("\n"));
     let uses = &engine_uses(&root, &l) | &desktop_uses(&root, &l);
     (root, l, uses)
+}
+
+#[test]
+fn each_layer_is_on_one_and_what_it_may_besides_has_a_reason() {
+    assert_eq!(loose(&layers(&fs::read_to_string(root().join(MODEL)).expect(MODEL))), Vec::<String>::new());
 }
 
 #[test]
@@ -403,16 +456,16 @@ fn the_pictures_show_the_uses_that_the_code_has() {
 #[test]
 fn only_the_terminal_sends_a_line_from_qml() {
     let root = root();
-    let send = |f: &String| !after(&code(&fs::read_to_string(root.join(f)).unwrap()), "Ovcp.send(").is_empty();
+    let send = |f: &String| !after(&code(&fs::read_to_string(root.join(f)).unwrap()), "OvcpLog.send(").is_empty();
     let who: Vec<String> = files(&root, "clients/qt/qml", &[".qml", ".js"]).into_iter().filter(send).collect();
     assert_eq!(who, ["clients/qt/qml/OvcpTerminal.qml"]);
 }
 
 // ---- the check itself ----
 
-const SMALL: &str = "model {\n  engineCode = system 'E' {\n    top = layer 'T' {\n      metadata {\n        may 'low'\n      }\n      \
+const SMALL: &str = "model {\n  engineCode = system 'E' {\n    top = layer 'T' {\n      metadata {\n        on 'low'\n      }\n      \
     a = module 'a' {\n        metadata {\n          path 'x/a.rs'\n        }\n      }\n      b = module 'b' {\n        metadata {\n          \
-    path 'x/b.rs'\n        }\n      }\n    }\n    low = layer 'L' {\n      metadata {\n        may ''\n      }\n      c = module 'c' {\n        \
+    path 'x/b.rs'\n        }\n      }\n    }\n    low = layer 'L' {\n      metadata {\n        under 'all'\n      }\n      c = module 'c' {\n        \
     metadata {\n          path 'x/c.rs'\n        }\n      }\n    }\n  }\n}\n";
 
 fn pairs(all: &[(&str, &str)]) -> BTreeSet<(String, String)> {
@@ -423,15 +476,43 @@ fn pairs(all: &[(&str, &str)]) -> BTreeSet<(String, String)> {
 fn a_use_upward_and_a_cycle_are_found_and_a_known_one_that_is_gone() {
     let l = layers(SMALL);
     assert_eq!(l.modules.iter().map(|m| m.id.as_str()).collect::<Vec<_>>(), ["engineCode.top.a", "engineCode.top.b", "engineCode.low.c"]);
-    assert_eq!(l.may["engineCode.top"], ["engineCode.low"]);
+    assert_eq!(l.on["engineCode.top"], ["engineCode.low"]);
     let down = [("top.a", "low.c"), ("top.a", "top.b")];
     assert_eq!(faults(&l, &pairs(&down), &[]), Vec::<String>::new());
     let up = pairs(&[down[0], down[1], ("low.c", "top.b")]);
-    assert_eq!(faults(&l, &up, &[]), ["engine/c (engineCode.low) uses engine/b (engineCode.top): its layer may not"]);
+    assert_eq!(faults(&l, &up, &[]), ["engine/c (engineCode.low) uses engine/b (engineCode.top): its layer is on "]);
     assert_eq!(faults(&l, &up, &[("engine/c", "engine/b", "", 1)]), Vec::<String>::new());
     let round = pairs(&[("top.a", "top.b"), ("top.b", "top.a")]);
     assert_eq!(faults(&l, &round, &[]), ["goes round: engine/b → engine/a → engine/b"]);
     assert_eq!(faults(&l, &pairs(&down), &[("engine/b", "engine/a", "", 7)]), ["engine/b no longer uses engine/a: take it out of KNOWN (#7)"]);
+}
+
+/// high → way → low, and `all` under them; `beside` is on the way too.
+fn strict(high: &str) -> Layers {
+    let layer = |name: &str, says: &str| {
+        format!("{name} = layer 'x' {{\nmetadata {{\n{says}\n}}\n{name}_m = module 'm' {{\nmetadata {{\npath 'x/{name}.rs'\n}}\n}}\n}}\n")
+    };
+    let all = [("high", high), ("beside", "on 'way'"), ("way", "on 'low'"), ("low", "on 'all'"), ("all", "under 'all'")];
+    layers(&format!("model {{\nengineCode = system 'E' {{\n{}}}\n}}\n", all.map(|(n, s)| layer(n, s)).concat()))
+}
+
+#[test]
+fn a_use_that_skips_a_layer_is_found_unless_the_model_says_why() {
+    let on = strict("on 'way'");
+    assert_eq!(loose(&on), Vec::<String>::new());
+    let right = pairs(&[("high.high_m", "way.way_m"), ("way.way_m", "low.low_m"), ("high.high_m", "all.all_m"), ("beside.beside_m", "way.way_m")]);
+    assert_eq!(faults(&on, &right, &[]), Vec::<String>::new());
+    for (a, b) in [("high.high_m", "low.low_m"), ("high.high_m", "beside.beside_m"), ("low.low_m", "way.way_m"), ("all.all_m", "low.low_m")] {
+        assert_eq!(faults(&on, &pairs(&[(a, b)]), &[]).len(), 1, "{a} uses {b}");
+    }
+    let skips = pairs(&[("high.high_m", "low.low_m")]);
+    let told = strict("on 'way'\nalso 'low'\nwhy 'it makes them'");
+    assert_eq!((loose(&told), faults(&told, &skips, &[])), (vec![], vec![]));
+    assert!(written(&told, &skips).contains("engineCode.high.high_m -[allowed]-> engineCode.low.low_m"));
+    assert_eq!(loose(&strict("on 'way'\nalso 'low'")), ["engineCode.high: `also` and `why` go together"]);
+    assert_eq!(loose(&strict("on 'way low'")).len(), 1);
+    assert_eq!(loose(&strict("on 'gone'")), ["engineCode.high: engineCode.gone is no layer"]);
+    assert_eq!(loose(&strict("")), ["engineCode.high: `on` which layer?"]);
 }
 
 #[test]

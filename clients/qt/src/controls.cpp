@@ -3,7 +3,7 @@
 #include "controller.h"
 #include "deckdevice.h"
 #include "mididevice.h"
-#include "ovcpclient.h"
+#include "ovcplink.h"
 #include "ovcpgame.h"
 #include "ovcpgametypes.h"
 #include "pulse.h"
@@ -48,8 +48,8 @@ void Controls::One::setEnabled(bool on) const {
         shuttle->setEnabled(on);
 }
 
-Controls::Controls(OvcpClient *ovcp, OvcpGame *game, Settings *settings, QObject *parent)
-    : QObject(parent), m_ovcp(ovcp), m_game(game), m_settings(settings) {
+Controls::Controls(OvcpLink *link, OvcpGame *game, Settings *settings, QObject *parent)
+    : QObject(parent), m_link(link), m_game(game), m_settings(settings) {
     m_timer.setInterval(LookMs);
     connect(&m_timer, &QTimer::timeout, this, &Controls::look);
     for (const QString &kind : Devices::Kinds)
@@ -125,14 +125,14 @@ Controls::One Controls::make(const QJsonObject &kept) {
         tell();
     });
     if (o.control->kind() == "deck") {
-        o.deck = new StreamDeck(m_ovcp, m_game, o.control, o.control);
+        o.deck = new StreamDeck(m_link, m_game, o.control, o.control);
         if (m_pulse)
             o.deck->setPulse(m_pulse);
         o.deck->setAlert(m_alert, m_closeAlert);
         connect(o.deck, &StreamDeck::changed, this, &Controls::tell);
         connect(o.control, &Control::keysChanged, this, &Controls::decksChanged);
     } else if (o.control->kind() == "midi") {
-        o.midi = new Controller(m_ovcp, m_game, o.control, o.control);
+        o.midi = new Controller(m_link, m_game, o.control, o.control);
         connect(o.midi, &Controller::changed, this, &Controls::tell);
         connect(o.midi, &Controller::toast, this, &Controls::toast);
         connect(o.midi, &Controller::browsed, this, &Controls::browsed);

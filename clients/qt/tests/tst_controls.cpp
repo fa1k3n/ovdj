@@ -7,6 +7,7 @@
 #include "deckkeys.h"
 #include "ovcpclient.h"
 #include "ovcpgame.h"
+#include "ovcplink.h"
 #include "settings.h"
 #include "shuttle.h"
 #include "streamdeck.h"
@@ -114,13 +115,14 @@ class TestControls : public QObject {
     QTemporaryDir dir;
     FakeServer *fake = nullptr;
     OvcpClient *client = nullptr;
+    OvcpLink *link = nullptr;
     OvcpGame *game = nullptr;
     Settings *settings = nullptr;
     Controls *all = nullptr;
 
     void begin() {
         settings = new Settings;
-        all = new Controls(client, game, settings);
+        all = new Controls(link, game, settings);
         all->start();
     }
     void end() {
@@ -153,6 +155,7 @@ private slots:
         client = new OvcpClient;
         client->setAddress(fake->address());
         game = new OvcpGame(client);
+        link = new OvcpLink(client);
         client->start();
         QVERIFY(QTest::qWaitFor([&] { return game->up(); }, 3000));
         begin();
@@ -160,6 +163,7 @@ private slots:
     void cleanup() {
         end();
         delete game;
+        delete link;
         delete client;
         delete fake;
         for (const Plugged &p : QList<Plugged>(FakeBus::bus().all()))

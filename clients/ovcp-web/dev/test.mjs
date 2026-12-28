@@ -3,7 +3,7 @@ import { createRequire } from 'node:module';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import { texts } from './words.mjs';
-const { feedOf, feedText, split, quote, Framer, anyDucked, announceCommands, stopCommands, padCommand, newGameCommand, resendsItself, stopNowCommands,
+const { gameOn, beforeGame, feedOf, feedText, split, quote, Framer, anyDucked, announceCommands, stopCommands, padCommand, newGameCommand, resendsItself, stopNowCommands,
   stoppableLanes, stopOrder, groupsOf, nextUp, nextEffectAddr, gameTypePreview, gameTypeFile, gameTypeWords, gameTypeIn, refusalReason, laneSound, addToLane, removeFromLane, cueOnLane, padLayout, sheetDefaultHeight, personName, readoutOrder,
   lineupState, startOf, waveBars, setupNote, laneTime, laneRuns, standbyPlan, teamsCommand, handsOver, handOverOf, coverLayer, howOver, ARMS,
   tr, languageOf, setLanguage, told, toldRefusal } = createRequire(import.meta.url)('../app.js');
@@ -292,4 +292,18 @@ assert.deepEqual(told({ id: 'g1', channels: { 1: { outputs: [{ error: 'x', error
 assert.deepEqual([toldRefusal(refused).text, toldRefusal(refused).refusal], ['X ERROR ' + engineSv['gametype.stop_music'].replace('{lanes}', '1-60'), 'gametype.stop_music']);
 assert.equal(setupNote({}), webSv['No buses set up — see default.toml where Engine runs']);
 setLanguage('en');
+// RW-47: the check before a game (#401): the clock left standing yesterday is no game, one that moves is
+const still = gameOn(null, { clock: '45:10', running: false }, true);
+assert.equal(still.on, false);
+assert.equal(gameOn(still, { clock: '45:10', score: [0, 1] }, false).on, false);
+const plays = gameOn(still, { clock: '00:01' }, false);
+assert.equal(plays.on, true);
+assert.equal(gameOn(plays, { clock: '00:01', running: false }, true).on, true, 'a stop in the game, also after a reconnect');
+assert.equal(gameOn(plays, { clock: null }, true).on, false, 'another game');
+assert.equal(gameOn(null, { clock: '00:00', running: true }, true).on, true);
+const found = { is: 'bad', checks: [{ check: 'sound', is: 'ok' }, { check: 'ovr', is: 'off' }, { check: 'spotify', is: 'warn' }, { check: 'songs', is: 'bad' }, { check: 'engine', is: 'ok' }] };
+const names = l => l.map(c => c.check).join(' ');
+assert.deepEqual([names(beforeGame(found, true).trouble), names(beforeGame(found, true).fine)], ['songs spotify', 'sound engine ovr']);
+assert.equal(beforeGame(null, true).is, 'wait');
+assert.deepEqual([beforeGame(found, false).is, beforeGame(found, false).fine.every(c => c.is === 'unknown')], ['bad', true], 'nothing is guessed without the engine');
 console.log('ovcp-web: parser, framing, stop, announce, pad taps, operator rules, groups, pad layout, line-ups, standby output, teams, languages ok');

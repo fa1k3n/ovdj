@@ -53,6 +53,7 @@
         <div class="t"><b id="nptitle" class="idle">Nothing playing</b><i id="nplane"></i><span class="tm" id="nptm"></span></div>
         <div class="wave" id="wave"></div>
         <div class="alerts" id="alerts" role="status" hidden></div>
+        <button class="ready" id="ready" hidden></button>
       </div></section>
     <div class="padcol" id="padcol">
       <section class="pads" id="pads"></section>
@@ -224,6 +225,13 @@
   <ol class="queue" id="dqueue"></ol>
   <div class="dsub">Library <input id="dfilter" placeholder="Filter"></div>
   <ul class="clips" id="dclips"></ul>
+</div>
+
+<!-- The check before a game (#401), from its line on In-game -->
+<div class="check" id="check" role="dialog" aria-labelledby="checkhead" hidden>
+  <div class="dhead"><b id="checkhead">Before the game</b><button class="btnx" id="checkclose">Close</button></div>
+  <div class="checkbody" id="checkbody"></div>
+  <button class="primary" id="checkagain"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M19 12a7 7 0 1 1-2-5M19 4v4h-4"/></svg><span>Check again</span></button>
 </div>
 
 <div class="pairview" id="pairview" hidden>

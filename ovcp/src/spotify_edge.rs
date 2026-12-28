@@ -12,8 +12,8 @@ use axum::routing::get;
 use spotify::{Failure, Kind, Spotify};
 use tokio::sync::mpsc;
 
+use crate::door::{Done, Job, JobOp, spotify_json};
 use crate::handle::Shared;
-use crate::hub::{Done, Job, JobOp, spotify_json};
 
 /// Hand Spotify's status and failures to the hub, and carry out its jobs.
 pub fn start(s: &Shared, sp: Arc<Spotify>, mut fails: mpsc::UnboundedReceiver<Failure>) {

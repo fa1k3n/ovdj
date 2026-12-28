@@ -29,9 +29,9 @@ model {
       }
 
       way = component 'Way to the hub' {
-        description 'The hub behind its lock, held while a line runs and until all that came of it is sent, so that all goes out in the hub\'s order; the clock; and who gets which line. Every edge goes through it, and it knows none'
+        description 'The hub behind its lock, held while a line runs and until all that came of it is sent, so that all goes out in the hub\'s order; the clock; and who gets which line. Every edge and script goes through it, by the door it has for each kind of news, and it knows none'
         metadata {
-          paths ['ovcp/src/handle.rs']
+          paths ['ovcp/src/handle.rs', 'ovcp/src/door.rs']
         }
       }
 
@@ -39,7 +39,7 @@ model {
         #pure
         description 'Between lines and rules: answers in OVCP, remembers replies to REQ for 60 s, tells the subscribed screens every event, hands the state to the store, and tells the automation what happened'
         metadata {
-          paths ['ovcp/src/hub.rs', 'ovcp/src/why.rs']
+          paths ['ovcp/src/hub.rs', 'ovcp/src/ports.rs', 'ovcp/src/why.rs']
         }
       }
 
@@ -47,7 +47,7 @@ model {
         #pure
         description 'A line to a command. It has the types of the commands, the audio instructions, and the plain types, limits and checks that every other part uses. It uses none of them'
         metadata {
-          paths ['ovcp/src/line.rs', 'ovcp/src/words.rs', 'ovcp/src/audio.rs']
+          paths ['ovcp/src/line.rs', 'ovcp/src/words.rs', 'ovcp/src/instance.rs', 'ovcp/src/audio.rs']
         }
       }
 
@@ -219,8 +219,8 @@ model {
       core -> hub 'gives back replies, events and audio to'
       hub -> game 'gives match commands and OVR\'s pages to'
       game -> hub 'gives back events to'
-      hub -> automation 'tells what happened, and when a time is due, to'
-      automation -> hub 'sends commands to, and asks the state of'
+      // the hub tells it by its own trait Scripts: a call up is drawn as a use of the interface under it (#560)
+      automation -> hub 'sends commands to, asks the state of, and hears by the trait Scripts what happened in'
       hub -> gameTypes 'loads and writes game types with'
       hub -> state 'hands the state to, after every change'
       hub -> playLog 'tells each play and each end to'
@@ -229,13 +229,11 @@ model {
       core -[shares]-> lines 'has the commands and addresses of'
       core -[shares]-> gameTypes 'has the venues\' songs of'
       gameTypes -> core 'writes and reads the lanes of'
-      gameTypes -[shares]-> lines 'has the addresses of'
+      gameTypes -[shares]-> lines 'has the addresses and the instances of scripts of'
       gameTypes -> state 'puts a show in place with'
-      gameTypes -[shares]-> automation 'has the instances of'
       state -> core 'reads and restores'
       state -> game 'reads and restores'
-      state -[shares]-> automation 'has the instances of'
-      state -[shares]-> lines 'has the addresses of'
+      state -[shares]-> lines 'has the addresses and the instances of scripts of'
       state -[shares]-> playLog 'has the file of'
       game -[shares]-> core 'has the events and replies of'
       game -[shares]-> lines 'has the commands of'

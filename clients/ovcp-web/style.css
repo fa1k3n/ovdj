@@ -333,6 +333,24 @@ select.txt{max-width:320px}
 .gamelist .msg2{padding:10px;color:var(--mute)}
 
 /* Tracks drawer */
+/* the check before a game (#401): one line in the wave's place, and its page */
+.ready{position:absolute;left:0;right:0;bottom:0;height:46px;display:flex;align-items:center;gap:12px;padding:0 14px;border-radius:10px;background:var(--menu);border:1.5px solid var(--tone);max-width:760px}
+.ready svg{flex:none;color:var(--tone)}.ready span{min-width:0;flex:1;display:flex;align-items:baseline;gap:12px}
+.ready b{font-size:17px;white-space:nowrap}.ready small{font-size:15px;color:var(--mute);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.ready u{text-decoration:none;font-weight:700;font-size:16px;color:var(--acc)}
+.asks .wave{visibility:hidden}
+.ready,.checkbody .head,.checkbody li{color:var(--text)}
+.ok{--tone:var(--ok)}.warn{--tone:var(--yellow)}.bad{--tone:var(--danger)}.off,.unknown,.wait{--tone:var(--mute)}
+.check{position:fixed;right:0;top:70px;bottom:var(--foot);width:430px;z-index:16;background:var(--menu);border-left:1px solid var(--line);box-shadow:-10px 0 30px rgba(0,0,0,.4);padding:16px;display:flex;flex-direction:column;gap:10px}
+.check .btnx{min-height:44px;padding:0 16px}
+.checkbody{flex:1;min-height:0;overflow-y:auto;touch-action:pan-y}
+.checkbody svg{flex:none;color:var(--tone)}.checkbody div>b{display:block;font-size:17px}.checkbody span{color:var(--navtext);font-size:15px;line-height:1.3}
+.checkbody .head{display:flex;align-items:center;gap:15px;min-height:74px;padding:12px 18px;border:1.5px solid var(--tone);border-radius:12px}.checkbody .head b{font-size:20px}
+.checkbody ul{list-style:none;padding:0;margin-top:8px;display:grid;gap:8px}
+.checkbody li{display:flex;align-items:center;gap:15px;min-height:54px;padding:8px 16px;border:1px solid var(--line);border-radius:10px;background:var(--panel)}
+.checkbody li.look{min-height:70px;box-shadow:inset 5px 0 0 var(--tone);padding-left:20px}.checkbody li.off,.checkbody li.unknown{opacity:.8}
+.checkbody h3{font-size:12px;color:var(--mute);margin-top:16px}.checkbody p{color:var(--mute);font-size:14px;line-height:1.35;margin-top:14px}
+.check .primary{flex:none;height:52px;display:flex;align-items:center;justify-content:center;gap:9px}
 .drawer{position:fixed;right:0;top:70px;bottom:var(--foot);width:430px;z-index:15;background:var(--menu);border-left:1px solid var(--line);box-shadow:-10px 0 30px rgba(0,0,0,.4);
   padding:16px;display:flex;flex-direction:column;gap:10px}
 .dhead{display:flex;justify-content:space-between;align-items:center}.dhead b{font-size:20px}
@@ -440,6 +458,9 @@ select.txt{max-width:320px}
   .msg{padding:0 18px}.msg b,.msg.miss b{font-size:19px}.msg p{font-size:14px}
   .srow{flex-wrap:wrap;gap:12px}.srow .lbl{flex:1 1 100%}.setcard{padding:4px 16px}.srow>.txt,.srow>.seg,.srow>select{flex:1;max-width:none}.seg button{flex:1;text-align:center}.sp-h{font-size:22px}
   .gamelist{margin-left:0}.scoreedit{top:56px;width:calc(100vw - 24px)}
+  .ready{top:0;height:auto;padding:0 10px;gap:9px}.ready span{flex-direction:column;gap:1px}.ready b,.ready small{max-width:100%;overflow:hidden;text-overflow:ellipsis}.ready b{font-size:15.5px}.ready small{font-size:13px}
+  /* the whole screen, but for the bar while music is heard: what stops it is never covered */
+  .check{inset:0;width:auto;border:0;z-index:22;padding:calc(16px + env(safe-area-inset-top)) 16px calc(20px + env(safe-area-inset-bottom))}.heard .check{bottom:var(--foot)}
   .drawer{top:58px}.paircard{width:calc(100vw - 24px);padding:22px 20px}
   .banner,#away,#awake{top:66px}.banner.sound,.banner.standby{padding:8px 12px;gap:10px;font-size:14px}.banner.sound .btnx{font-size:15px;padding:8px 12px}
 }

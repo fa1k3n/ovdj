@@ -1,6 +1,6 @@
 #include "desksound.h"
 #include "ovdj_desktop_sound.h"
-#include "ovcpclient.h"
+#include "ovcplink.h"
 #include "ovcpgame.h"
 #include "settings.h"
 
@@ -18,18 +18,18 @@ static QJsonDocument taken(char *text) {
     return d;
 }
 
-DeskSound::DeskSound(OvcpClient *client, OvcpGame *game, Settings *settings, QObject *parent)
-    : QObject(parent), m_client(client), m_game(game), m_settings(settings), m_outputs{QVariantMap{{"id", ""}}} {
+DeskSound::DeskSound(OvcpLink *link, OvcpGame *game, Settings *settings, QObject *parent)
+    : QObject(parent), m_link(link), m_game(game), m_settings(settings), m_outputs{QVariantMap{{"id", ""}}} {
     m_microphones = m_outputs;
     m_game->setTalker(this);
-    connect(client, &OvcpClient::accessChanged, this, &DeskSound::follow);
-    connect(client, &OvcpClient::connectedChanged, this, &DeskSound::follow);
+    connect(link, &OvcpLink::accessChanged, this, &DeskSound::follow);
+    connect(link, &OvcpLink::connectedChanged, this, &DeskSound::follow);
     connect(game, &OvcpGame::changed, this, &DeskSound::follow);
     connect(settings, &Settings::listenChanged, this, &DeskSound::follow);
     m_timer.setInterval(100);
     connect(&m_timer, &QTimer::timeout, this, &DeskSound::look);
-    connect(client, &OvcpClient::accessChanged, this, &DeskSound::followVoice);
-    connect(client, &OvcpClient::connectedChanged, this, &DeskSound::followVoice);
+    connect(link, &OvcpLink::accessChanged, this, &DeskSound::followVoice);
+    connect(link, &OvcpLink::connectedChanged, this, &DeskSound::followVoice);
     connect(settings, &Settings::micChanged, this, &DeskSound::followVoice);
     m_voiceTimer.setInterval(50);
     connect(&m_voiceTimer, &QTimer::timeout, this, &DeskSound::lookVoice);
@@ -48,7 +48,7 @@ DeskSound::~DeskSound() {
     ps_listen_stop(m_listen);
 }
 
-bool DeskSound::offered() const { return m_client->soundPort() && !m_game->deskOutput().isEmpty(); }
+bool DeskSound::offered() const { return m_link->soundPort() && !m_game->deskOutput().isEmpty(); }
 
 QString DeskSound::hears() const { return m_game->deskOutput(); }
 
@@ -64,12 +64,12 @@ void DeskSound::stop() {
 
 /// Starts, stops or changes what is listened to, as things are now.
 void DeskSound::follow() {
-    const bool on = offered() && m_settings->listenHere() && m_client->access() == "full";
-    const QString what = on ? QString("%1\n%2\n%3\n%4").arg(m_client->host()).arg(m_client->soundPort()).arg(m_client->token(), m_settings->listenOutput()) : QString();
+    const bool on = offered() && m_settings->listenHere() && m_link->access() == "full";
+    const QString what = on ? QString("%1\n%2\n%3\n%4").arg(m_link->host()).arg(m_link->soundPort()).arg(m_link->token(), m_settings->listenOutput()) : QString();
     if (what != m_what) {
         stop();
         if (on) {
-            m_listen = ps_listen(m_client->host().toUtf8(), m_client->soundPort(), m_client->token().toUtf8(), m_settings->listenOutput().toUtf8());
+            m_listen = ps_listen(m_link->host().toUtf8(), m_link->soundPort(), m_link->token().toUtf8(), m_settings->listenOutput().toUtf8());
             m_what = what;
             m_state = "connecting";
             m_timer.start();
@@ -127,8 +127,8 @@ bool DeskSound::ready() const { return m_voiceState == "ready" || m_voiceState =
 
 /// Starts, stops or changes the voice's connection, as things are now. The microphone itself is opened only when it is held.
 void DeskSound::followVoice() {
-    const bool offered = m_client->soundPort(), on = offered && m_settings->micOn() && m_client->access() == "full";
-    const QString what = on ? QString("%1\n%2\n%3\n%4").arg(m_client->host()).arg(m_client->soundPort()).arg(m_client->token(), m_settings->micInput()) : QString();
+    const bool offered = m_link->soundPort(), on = offered && m_settings->micOn() && m_link->access() == "full";
+    const QString what = on ? QString("%1\n%2\n%3\n%4").arg(m_link->host()).arg(m_link->soundPort()).arg(m_link->token(), m_settings->micInput()) : QString();
     if (what != m_voiceWhat) {
         ps_voice_stop(std::exchange(m_voice, nullptr));
         m_voiceTimer.stop();
@@ -138,10 +138,10 @@ void DeskSound::followVoice() {
         m_voiceDelay = 0;
         m_micLevel = -100;
         m_micOpen = false;
-        if (m_held && m_client->connected())
+        if (m_held && m_link->connected())
             fallBack(true);
         if (on) {
-            m_voice = ps_voice(m_client->host().toUtf8(), m_client->soundPort(), m_client->token().toUtf8(), m_client->name().toUtf8(), m_settings->micInput().toUtf8());
+            m_voice = ps_voice(m_link->host().toUtf8(), m_link->soundPort(), m_link->token().toUtf8(), m_link->name().toUtf8(), m_settings->micInput().toUtf8());
             m_voiceTimer.start();
         }
         emit micLevelChanged();
