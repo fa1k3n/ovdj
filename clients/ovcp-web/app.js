@@ -477,13 +477,32 @@ function standbyPlan(channels) {
   return { lost: L, standby: B };
 }
 
+/**
+ * Does the game go on? Its clock runs, or was seen to move: one left standing yesterday does not count (#401). `was` is what this
+ * gave last, `first` a state read whole.
+ */
+function gameOn(was, match, first) {
+  const clock = match.clock || '', zero = !clock || clock === '00:00', old = was || { on: false, clock: '' };
+  return { on: match.running === true || (!zero && (old.on || (!first && clock !== old.clock))), clock };
+}
+
+/** The lines of `CHECK` as they are shown (#401): `trouble`, the worst first, then `fine`, and what is not used here last. */
+function beforeGame(check, up) {
+  if (!up) {
+    const unknown = ['sound', 'songs', 'spotify', 'ovr', 'automations'].map(c => ({ check: c, is: 'unknown' }));
+    return { is: 'bad', trouble: [], fine: unknown };
+  }
+  const of = (...is) => (check ? check.checks : []).filter(c => is.includes(c.is));
+  return { is: check ? (check.is === 'off' ? 'ok' : check.is) : 'wait', trouble: [...of('bad'), ...of('warn')], fine: [...of('ok'), ...of('wait'), ...of('off')] };
+}
+
 /** A cover's address as the first layer of a `background:`; nothing when it is not an address that may stand there. */
 function coverLayer(url) {
   return /^(https:\/\/[\w.\-/%?=&~:+,]+|data:image\/(jpeg|png);base64,[\w+/=]+)$/.test(url || '') ? `url("${url}") center/cover,` : '';
 }
 
 if (typeof module !== 'undefined') {
-  module.exports = { feedOf, feedText, split, quote, Framer, anyDucked, announceCommands, stopCommands, padCommand, newGameCommand, resendsItself, stopNowCommands,
+  module.exports = { gameOn, beforeGame, feedOf, feedText, split, quote, Framer, anyDucked, announceCommands, stopCommands, padCommand, newGameCommand, resendsItself, stopNowCommands,
     tr, languageOf, setLanguage, told, toldRefusal, stoppableLanes, stopOrder, groupsOf, nextUp, nextEffectAddr, gameTypePreview, gameTypeFile, gameTypeWords, gameTypeIn, refusalReason, laneSound, addToLane, removeFromLane, cueOnLane, padLayout, sheetDefaultHeight, personName, readoutOrder,
     lineupState, startOf, waveBars, setupNote, laneTime, laneRuns, standbyPlan, teamsCommand, handsOver, handOverOf, coverLayer, howOver, ARMS };
 }
@@ -542,6 +561,8 @@ function main() {
     games: null,           // the day's games (MATCH GAMES), for the game's start time
     roster: null,          // MATCH ROSTER, or null before OVR has the line-up
     rosterAt: 0,           // when the line-up was read last
+    play: null,            // does the game go on (gameOn)
+    check: null,           // what CHECK answered (#401), or null: not asked, or an engine without it
   };
   let sheet = null;
   try { sheet = JSON.parse(localStorage.getItem('rinkdj.sheet') || 'null'); } catch (e) { /* the default */ }
@@ -663,6 +684,7 @@ function main() {
       await loadLog();
       loadRoster(); loadGames(); loadClips(); loadTracks();
       pairing = false;
+      checkOld = true;
       S.up = true; wasUp = true; backoff = 500; lost = 0; gone = 0; moving = null;
       render();
       for (const r of resend.splice(0)) if (Date.now() - r.at < REMEMBER_MS) send(r.cmd, r.id).catch(() => {});
@@ -839,6 +861,24 @@ function main() {
       if (r.code === 201 && r.line) { S.games = JSON.parse(r.line); render(); } else gamesFor = null;
     } catch (e) { gamesFor = null; }
   }
+  /**
+   * The check before a game (#401): the engine's `CHECK`, read while its card or its page is seen, at once and then at most
+   * every half second while things change. Not seen, it is read when it is.
+   */
+  const NOT_CHECKED = new Set(['TIME', 'MATCH', 'MATCHINFO', 'ALERT', 'AUTOMATIONLOG', 'TRANSITION', 'WARNING', 'NETWORK', 'UPDATE', 'HUSH']);
+  let checkTimer = null, checkOld = true;
+  function checkSoon() {
+    checkOld = true;
+    if (!checkTimer) checkTimer = setTimeout(() => { checkTimer = null; if (S.up && checkSeen()) readCheck(); }, 500);
+  }
+  async function readCheck() {
+    checkOld = false;
+    try {
+      const r = await send('CHECK');
+      S.check = r.code === 201 && r.line ? { ...told(JSON.parse(r.line)), at: Date.now() } : null;
+      render();
+    } catch (e) { checkOld = true; }   // the next connection
+  }
   /** The library (CLS): lengths for the pads, sfx/ for Setup, the Media drawer. */
   async function loadClips() {
     try {
@@ -922,6 +962,7 @@ function main() {
 
   function applyMatch(m, full) {
     S.match = full ? { ...m } : { ...S.match, ...m };
+    S.play = gameOn(S.play, S.match, full);
     if ('clock' in m) S.matchAt = Date.now();
     // OVR's link: in the match as an object, or as fields of the match.
     const o = (m.ovr && typeof m.ovr === 'object') ? m.ovr : m;
@@ -934,6 +975,7 @@ function main() {
 
   function onEvent(name, b) {
     b = told(b);
+    if (!NOT_CHECKED.has(name)) checkSoon();
     if (name === 'PLAY' || name === 'RESUME') S.from[b.layer] = Date.now() + (b.in || 0);   // the lanes are read again below
     if (name === 'PLAY' || name === 'RESUME' || name === 'END') {
       // what stops it has to know of it now, and not when the lanes have been read (stoppableLanes); that reading takes this away
@@ -1088,6 +1130,12 @@ function main() {
     'arm-crossfade': '<path d="M3 7c9 0 9 10 18 10M3 17c9 0 9-10 18-10"/>',
     'arm-beat': '<path d="M2.5 12h4l2.5-6 4 12 2.8-8 1.4 2h4.3"/>',
     clock: '<circle cx="12" cy="12" r="8.5"/><path d="M12 7v5l3.5 2"/>',
+    // the check before a game (#401), as on the desk: in order, look at this, wrong, not used
+    'is-ok': '<path d="M5 12l5 5 9-10"/>',
+    'is-warn': '<path d="M12 4L2.8 20h18.4zM12 10v5M12 17.5v.01"/>',
+    'is-bad': '<circle cx="12" cy="12" r="9"/><path d="M12 7.5v5.5M12 16.3v.01"/>',
+    'is-off': '<path d="M6 12h12"/>',
+    again: '<path d="M19 12a7 7 0 1 1-2-5M19 4v4h-4"/>',
   };
   // The icon names a game type uses (ovcp/src/gametype.rs ICONS) that are drawn with another pictogram.
   ICONS.music = ICONS.tracks; ICONS.crowd = ICONS.ingame;
@@ -1385,6 +1433,51 @@ function main() {
   }
   $('alerts').onclick = e => { const b = e.target.closest('[data-alert]'); if (b) { shut.add(b.dataset.alert); drawAlerts(); } };
 
+  /**
+   * "Am I ready?" (#401): on In-game, beside "Nothing playing" and until the game goes on, one line that opens the page. The page
+   * says what the engine finds, the worst first; it changes nothing. What the desk has plugged in is checked there.
+   */
+  const CHECK_NAMES = () => ({ sound: tr('Sound'), songs: tr('Songs'), spotify: tr('Spotify'), ovr: 'OVR', scoreboard: tr('Scoreboard'), automations: tr('Automations'), engine: NAMES.engine });
+  const checkSeen = () => !$('check').hidden || (local.view !== 'setup' && $('drawer').hidden && quiet && !(S.play && S.play.on));
+  let checkWas = '';
+  function drawCheck() {
+    const page = !$('check').hidden, now = beforeGame(S.check, S.up), names = CHECK_NAMES();
+    if (S.up && checkOld && !checkTimer && checkSeen()) readCheck();
+    const n = now.trouble.length;
+    const title = !S.up ? tr('{engine} does not answer', NAMES) : n === 1 ? tr('1 thing to look at') : n ? tr('{n} things to look at', { n }) : now.is === 'ok' ? tr('Ready for the game') : tr('Checking …');
+    const card = $('ready'), shown = S.up && !!S.check && now.is !== 'wait' && quiet && !(S.play && S.play.on) && $('alerts').hidden && !setupNote(S.channels);
+    card.hidden = !shown;
+    document.body.classList.toggle('asks', shown);
+    const narrow = innerWidth < 600;   // there the words have no room for more
+    const key = [LANG, narrow, page, shown, S.up, title, S.check ? S.check.at : 0].join('|');
+    if (key === checkWas) return;   // the tick comes here too
+    checkWas = key;
+    if (shown) {
+      card.className = 'ready ' + now.is;
+      card.innerHTML = `${svg('is-' + now.is, 26)}<span><b>${esc(n && !narrow ? tr('Before the game: {title}', { title }) : title)}</b>${n ? `<small>${esc(now.trouble.map(c => names[c.check] || c.check).join(' · '))}</small>` : ''}</span><u>${tr(n ? 'Look' : 'See')}</u>`;
+    }
+    if (!page) return;
+    const says = c => esc(c.says ? c.says.map(s => s.text).join(' ') : '–');
+    const row = (c, cls) => `<li class="${cls} ${c.is}" data-check="${esc(c.check)}">${svg(CHECK_MARKS.has(c.is) ? 'is-' + c.is : 'is-off', cls === 'look' ? 24 : 20)}<div><b>${esc(names[c.check] || c.check)}</b><span>${says(c)}</span></div></li>`;
+    const list = (all, cls) => all.length ? `<ul>${all.map(c => row(c, cls)).join('')}</ul>` : '';
+    morph($('checkbody'), `<div class="head ${now.is}" role="status">${svg(CHECK_MARKS.has(now.is) ? 'is-' + now.is : 'loop', 28)}<div><b>${esc(title)}</b>${S.up ? S.check ? `<span>${tr('Checked at {time}.', { time: hhmm(S.check.at) })}</span>` : '' : `<span>${tr('Nothing can play until it does. This page looks again by itself.')}</span>`}</div></div>
+      ${list(now.trouble, 'look')}${now.fine.length ? `<h3>${tr(S.up ? 'In order' : 'Not known until Engine answers')}</h3>` : ''}${list(now.fine, 'fine')}
+      <p>${tr('The Stream Deck, the controller and the microphone belong to the desk, and are checked there.')}</p>`);
+    $('checkagain').disabled = !S.up;
+  }
+  const CHECK_MARKS = new Set(['ok', 'warn', 'bad', 'off']);
+  function openCheck(on) {
+    $('check').hidden = !on;
+    checkWas = '';
+    if (on) { closeDrawer(); checkOld = true; }
+    render();
+    (on ? $('checkclose') : $('ready')).focus({ preventScroll: true });
+  }
+  $('ready').onclick = () => openCheck(true);
+  $('checkclose').onclick = () => openCheck(false);
+  $('checkagain').onclick = () => { readCheck(); };
+  addEventListener('keydown', e => { if (e.key === 'Escape' && !$('check').hidden) openCheck(false); });
+
   function drawScore() {
     const m = S.match;
     const [h, a] = scoreOf(m);
@@ -1476,6 +1569,7 @@ function main() {
    * it all. Its place is kept free, so nothing moves when it comes. Pause is never a toggle: the button sends what it says, so
    * two screens pressing at once agree. Drawn in place, so a press is not lost.
    */
+  let quiet = true;   // nothing is heard in the arena
   let barCover = '';
   function drawBar(all) {
     const now = Date.now(), sounding = all.filter(x => x.lane.foreground && !x.lane.foreground.preview);
@@ -1489,6 +1583,9 @@ function main() {
     document.body.classList.toggle('over', over);
     document.body.classList.toggle('looks', access === 'readonly');
     $('now').classList.toggle('quiet', !x && !marked);
+    quiet = !x;
+    document.body.classList.toggle('heard', !!x || marked);
+    drawCheck();
     const fg = top && top.lane.foreground, clip = !x ? '' : fg ? fg.clip : x === fades ? S.leaving[x.addr].clip : laneView(x).clip || '';
     if (barCover !== clip + coverRev) { barCover = clip + coverRev; $('nowcover').setAttribute('style', clip ? art(clip) : ''); }
     const text = (id, t) => { if ($(id).textContent !== t) $(id).textContent = t; };
@@ -1870,8 +1967,8 @@ function main() {
 
   // ---------- views: In-game, Media (a drawer), Setup ----------
   const closeDrawer = () => { $('drawer').hidden = true; $('nav-songs').classList.remove('on'); };
-  $('nav-game').onclick = () => { closeDrawer(); local.view = 'game'; render(); };
-  $('nav-setup').onclick = () => { closeDrawer(); local.view = 'setup'; loadClips(); render(); };
+  $('nav-game').onclick = () => { closeDrawer(); $('check').hidden = true; local.view = 'game'; render(); };
+  $('nav-setup').onclick = () => { closeDrawer(); $('check').hidden = true; local.view = 'setup'; loadClips(); render(); };
   $('subnav').addEventListener('click', e => {
     const b = e.target.closest('[data-page]');
     if (!b) return;

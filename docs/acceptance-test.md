@@ -1713,6 +1713,20 @@ Needs: C1, and a phone whose language is Swedish.
 2. Press **⋯** in the corner and choose **English** under **Språk**. → The screen is in English. Music that plays goes on. The desk does not change.
 3. Close the page and open it again. → Still English. Press **⋯** and choose **As this device (Svenska)**. → Swedish again.
 
+### C13. The check before a game on the screen **[HW]**
+
+Covers: RW-47, RP-212
+Needs: the standard game with songs, the clock not started, and nothing playing.
+
+1. Open the screen on a phone. → At the top is **Ready for the game** in green, or how many things there are to look at. Is it the same as on
+   the desk, but for what is plugged into the desk?
+2. Press it. → **Before the game**: what to look at first, then what is in order.
+3. On the computer with the music, move the only song of a shortcut out of the music folder. → Within some seconds **Songs** is red on the phone.
+   Move it back. → It is in order again. Nothing was pressed.
+4. With the page open, start music at the desk. → **Pause**, **Stop music** and **Stop now** are there, and can be pressed.
+5. Press **Close** and stop the music. → The line is back. Start the game's clock. → It is gone.
+
+
 ## Part D. Two computers: Engine and the desk
 
 The Engine computer is one with loudspeakers. The desk is the laptop. Both are on the same network. Install both from the same build. On
@@ -2449,6 +2463,7 @@ Write **OK**, **Fail** or **Skipped**, and a few words.
 | C10 | Transitions and the bar on the screen | laptop, phone or tablet [HW] | |
 | C11 | The songs' own covers | laptop, phone or tablet, Spotify [HW] | |
 | C12 | The screen in Swedish | laptop, phone in Swedish [HW] | |
+| C13 | The check before a game on the screen | phone or tablet [HW] | |
 | D1 | Pair the desk with Engine | Engine computer, laptop [HW] [2 PC] | |
 | D2 | The headphones on the laptop | Engine computer, laptop, headphones [HW] [2 PC] | |
 | D3 | Talk to the arena | Engine computer, laptop, microphone [HW] [2 PC] | |
