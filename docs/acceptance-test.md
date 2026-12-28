@@ -723,6 +723,9 @@ Spotify is for private listening, so do these tests at home.
 5. Restart Engine. → Still logged in.
 6. Run `ls -l ~/.local/share/ovdj/spotify`. → Only you can read `web-login.json` (`-rw-------`).
 7. Look in the log. → No password and no long secret code.
+8. (#588) Put a Spotify song on a shortcut, and open the check before a game (**Look** on In-game), here and in OV DJ Web. → Both say, at Spotify:
+   "Spotify is for private listening. Use your own files at games." In Swedish: "Spotify är för privat lyssning. Använd dina egna filer på matcher."
+9. Open the front page and the manual's page about Spotify on ovdj.se, in both languages. → The same words, exactly.
 
 ### A33. Play Spotify songs
 
