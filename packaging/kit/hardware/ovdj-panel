@@ -4,22 +4,25 @@
     ovdj-panel              shows how OV DJ Engine is, until it is stopped
     ovdj-panel off WHY      the last thing the computer does (systemd-shutdown): WHY is poweroff, halt, reboot or kexec
     ovdj-panel check        what of the box's hardware this computer finds, for whoever builds one
-    ovdj-panel draw FILE    each text of the display, as pictures (PGM) in one file
+    ovdj-panel draw FILE    each screen of the display, as pictures (PGM) in one file
+    ovdj-panel cover        a picture on stdin, small and in greys on stdout (run by the panel itself, as nobody in particular)
 
 The display is 3.12", 256 x 64 dots in 16 greys: an SSD1322 on 4-wire SPI (SPI 0, CE0), its D/C on GPIO25 and its RES on GPIO24. The lamp is the
 Pi's own activity lamp, moved to GPIO17 by config.txt. Either may be missing: it is looked for again, and the other goes on.
+The letters and the logo are drawn beforehand (panel.art, made by draw-art.py), so that it starts early and needs nothing but Python.
 
 The button is between GPIO3 and ground, and shuts the computer down: at once when nothing is lost by it, and at a second press while music plays
 or a game is on. Not while an update is laid down. When the computer is off, the Pi itself starts at a press, as it is GPIO3."""
 
-import errno, fcntl, glob, gzip, json, os, queue, shlex, socket, stat, struct, subprocess, sys, threading, time
+import array, base64, errno, fcntl, functools, glob, gzip, json, math, os, pwd, queue, shlex, shutil, socket, stat, struct, subprocess, sys, threading, time, traceback
 
 # a stand-in for the display, in the tests: a file that gets all that is sent, each time as 0 (a command) or 1 (data), the length, the bytes
 SPI = os.environ.get("OVDJ_PANEL_SPI", "/dev/spidev0.0")
 SPI_DEVICES = os.environ.get("OVDJ_PANEL_SPI_DEVICES", "/sys/bus/spi")
 CHIP = os.environ.get("OVDJ_PANEL_GPIO", "/dev/gpiochip0")
 LAMPS = os.environ.get("OVDJ_PANEL_LAMPS", "/sys/class/leds")
-FONT = os.environ.get("OVDJ_PANEL_FONT", "/usr/lib/kbd/consolefonts/eurlatgr.psfu.gz")
+ART = os.environ.get("OVDJ_PANEL_ART", os.path.join(os.path.dirname(os.path.realpath(__file__)), "panel.art"))
+WHO = "ovdj"  # whoever OV DJ Engine runs as, with its sound
 CARDS = os.environ.get("OVDJ_PANEL_CARDS", "/proc/asound/cards")
 UPDATE = os.environ.get("OVDJ_UPDATE_STATE", "/run/ovdj-update.json")
 COUNTRY = os.environ.get("OVDJ_KIT_COUNTRY", "/etc/modprobe.d/ovdj-kit.conf")
@@ -30,34 +33,42 @@ POWEROFF = shlex.split(os.environ.get("OVDJ_PANEL_POWEROFF", "systemctl poweroff
 PORT = int(os.environ.get("OVDJ_KIT_PORT", "5270"))
 DATA, RESET, PRESS = 25, 24, 3  # GPIO
 WIDTH, HEIGHT = 256, 64
-LETTERS, HALF = 32, 16  # in a row, and in one of large letters or on the left
-RIGHT = 17  # where the right part begins, 15 letters: an address
 # the engine may take this long to start before it counts as a fault
 PATIENCE = 120
 TURN = 4  # s: the last row shows one thing at a time
 RECENT = 60  # s: so long what the engine said last holds for a press of the button, when it does not answer
 ASK = 4  # s: so long a second press is waited for, as on the screens
 
+DIM = float(os.environ.get("OVDJ_PANEL_DIM", 600))  # s with nothing on: darker
+SAVE = float(os.environ.get("OVDJ_PANEL_SAVE", 1200))  # s: only the logo, drifting
+SHIFT = 180  # s: the picture moves a dot, so that the same ones are not always lit
+PICTURE = 0.04  # s: 25 a second, for what moves
+COVER = 46  # dots, both ways
+
 SWEDISH = {
+    "Ready": "Klar",
     "Starting …": "Startar …",
-    "Updating": "Uppdaterar",
+    "Updating …": "Uppdaterar …",
     "Do not switch off the power": "Stäng inte av strömmen",
+    "It takes some minutes": "Det tar några minuter",
     "Not running": "Går inte",
+    "Switch the power off and on": "Slå av och på strömmen",
     "No sound": "Inget ljud",
     "The USB sound card is missing": "USB-ljudkortet saknas",
     "No output works": "Ingen utgång fungerar",
-    "Shut down": "Avstängd",
-    "You can switch off the power now": "Nu kan du stänga av strömmen",
+    "Safe to switch off": "Avstängd",
     "Press the button to start again": "Tryck på knappen för att starta",
     "Shutting down …": "Stänger av …",
+    "Shut down?": "Stänga av?",
+    "Press again within 4 seconds": "Tryck igen inom 4 sekunder",
     "Music plays": "Musik spelas",
-    "A game is on": "En match pågår",
+    "A game is on": "Match pågår",
     "Press again to shut down": "Tryck igen för att stänga av",
     "Restarting …": "Startar om …",
     "no network": "inget nätverk",
     "1 screen": "1 skärm",
     "{} screens": "{} skärmar",
-    "Update waits": "Ny version finns",
+    "A new version is waiting": "En ny version väntar",
 }
 
 
@@ -75,17 +86,14 @@ def words(text, sv):
     return SWEDISH[text] if sv else text
 
 
-def cut(text, letters=LETTERS):
-    """To a row, with … where it goes on. What the font has no letter for is a ? in the picture."""
-    text = " ".join(text.split())
-    return text if len(text) <= letters else text[:letters - 1].rstrip() + "…"
+# A page is one of
+#   {"kind": "start", "word"}                                                the logo turns
+#   {"kind": "ready", "word", "foot"}                                        the address to open
+#   {"kind": "song", "title", "artist", "at", "length" (s or None), "clip", "foot"}
+#   {"kind": "big", "head", "rows", "mark"}                                  what has to be read from a distance; mark: off, ok, bad or wait
 
-
-# A page is its texts, each (column, row, text, grey 1 to 15, whether the letters are large), and how much of the song has been played (0 to 1, or
-# None).
-
-def notice(head, *rows):
-    return [(0, 0, head, 15, True)] + [(0, 2 + i, r, 11, False) for i, r in enumerate(rows)], None
+def notice(mark, head, *rows):
+    return {"kind": "big", "mark": mark, "head": head, "rows": rows}
 
 
 def says(now, sv=False, turn=0):
@@ -94,48 +102,51 @@ def says(now, sv=False, turn=0):
     w = lambda t: words(t, sv)
     name, engine, update = "OV DJ Engine", now["engine"], now["update"]
     if update in ("installing", "restarting"):
-        return notice(w("Updating"), w("Do not switch off the power")), "blink"
+        return notice("wait", w("Updating …"), w("Do not switch off the power"), w("It takes some minutes")), "blink"
     if engine is None:
         if now["waited"] < PATIENCE:
-            return notice(w("Starting …"), name), "blink"
-        return notice(w("Not running"), name), "fault"
+            return {"kind": "start", "word": w("Starting …")}, "blink"
+        return notice("bad", w("Not running"), name, w("Switch the power off and on")), "fault"
     if not now["card"]:
-        return notice(w("No sound"), w("The USB sound card is missing"), *now["addresses"][:1]), "fault"
+        return notice("bad", w("No sound"), w("The USB sound card is missing"), "ovdj.local"), "fault"
     if engine.get("sound") is False:
-        return notice(w("No sound"), w("No output works"), *now["addresses"][:1]), "fault"
-    n = engine.get("screens") or 0
-    left = [w("1 screen") if n == 1 else w("{} screens").format(n)]
-    if update in ("ready", "waiting"):
-        left.append(w("Update waits"))
-    addresses = now["addresses"] or [w("no network")]
-    page, played = [(0, 0, name, 15, False), (0, 1, left[turn % len(left)], 8, False), (RIGHT, 0, "ovdj.local", 11, False), (RIGHT, 1, addresses[turn % len(addresses)], 11, False)], None
+        return notice("bad", w("No sound"), w("No output works"), "ovdj.local"), "fault"
     if song := engine.get("playing"):
-        page += [(0, 2, cut(song["title"]), 15, False), (0, 3, cut(song.get("artist") or "", HALF), 8, False)]
-        if song.get("length"):
-            played = min(1, (song.get("position") or 0) / song["length"])
-    return (page, played), "on"
+        n = engine.get("screens") or 0
+        length = song.get("length")
+        return {"kind": "song", "title": " ".join(song["title"].split()), "artist": " ".join((song.get("artist") or "").split()), "at": (song.get("position") or 0) / 1000,
+            "length": length / 1000 if length else None, "clip": song.get("clip"),
+            "foot": "ovdj.local   ·   " + (w("1 screen") if n == 1 else w("{} screens").format(n))}, "on"
+    foot = list(now["addresses"]) or [w("no network")]
+    if update in ("ready", "waiting"):
+        foot.append(w("A new version is waiting"))
+    return {"kind": "ready", "word": w("Ready"), "foot": foot[turn % len(foot)]}, "on"
 
 
 def ended(why, sv=False):
     if why in ("reboot", "kexec"):
-        return notice(words("Restarting …", sv), "OV DJ Engine"), "blink"
-    return notice(words("Shut down", sv), words("You can switch off the power now", sv), words("Press the button to start again", sv)), "off"
+        return notice("wait", words("Restarting …", sv), "OV DJ Engine"), "blink"
+    return notice("ok", words("Safe to switch off", sv), *(["Nu kan du bryta strömmen"] if sv else []), words("Press the button to start again", sv)), "off"
 
 
-def pressed(engine, update, asked):
-    """What a press of the button does: `shut` down, `ask` for a second press, or `no`. `asked`: it is the second."""
+def pressed(engine, update, asked, asleep=False):
+    """What a press of the button does: `shut` down, `ask` for a second press, or `no`. `asked`: it is the second. `asleep`: only the screen saver
+    was seen, and somebody may just want to wake it."""
     if update in ("installing", "restarting"):
         return "no"
     lost = engine and (engine.get("playing") or engine.get("game"))
-    return "ask" if lost and not asked else "shut"
+    return "ask" if (lost or asleep) and not asked else "shut"
 
 
 def asks(engine, sv=False):
-    return notice(words("Music plays" if engine.get("playing") else "A game is on", sv), words("Press again to shut down", sv)), "blink"
+    engine = engine or {}
+    if not (engine.get("playing") or engine.get("game")):
+        return notice("off", words("Shut down?", sv), words("Press again within 4 seconds", sv)), "blink"
+    return notice("off", words("Music plays" if engine.get("playing") else "A game is on", sv), words("Press again to shut down", sv)), "blink"
 
 
 def shuts(sv=False):
-    return notice(words("Shutting down …", sv), words("Do not switch off the power", sv)), "blink"
+    return notice("wait", words("Shutting down …", sv), words("Do not switch off the power", sv)), "blink"
 
 
 # --- what it sees
@@ -160,6 +171,23 @@ class Engine:
             if (now := self.status(1)) is not None:
                 return now
         return self.last if time.monotonic() - self.heard < RECENT else None
+
+    def cover(self, clip):
+        """The picture of a song as its file has it, or None."""
+        quoted = clip.replace("\\", "\\\\").replace('"', '\\"')
+        if self.sock is None or any(ord(c) < 32 for c in clip):
+            return None
+        try:
+            self.sock.sendall(f'THUMBNAIL RETRIEVE "{quoted}"\r\n'.encode())
+            while line := self.lines.readline():
+                if line.startswith("201 THUMBNAIL"):
+                    return base64.b64decode(self.lines.readline())
+                if line[:1] in "45":
+                    return None
+        except (OSError, ValueError):
+            pass
+        self.close()
+        return None
 
     def ask(self, patience):
         try:
@@ -216,56 +244,386 @@ def addresses():
         return []
 
 
-# --- the display
+# --- its sound: left and right of what goes out of the box
 
-class Font:
-    """A console font of 8 x 16 dots (PSF 1), as the package kbd has them."""
+def as_who():
+    """To run something as whoever the engine runs as, not as root."""
+    if os.geteuid():
+        return {}
+    p = pwd.getpwnam(WHO)
+    return {"user": p.pw_uid, "group": p.pw_gid, "extra_groups": [], "cwd": "/", "env": {"PATH": "/usr/bin:/bin", "LC_ALL": "C.UTF-8", "HOME": p.pw_dir, "XDG_RUNTIME_DIR": f"/run/user/{p.pw_uid}"}}
 
+
+def sink(dump):
+    """The name of the output that the engine plays on, of all that PipeWire has (pw-dump); None: not known, which is PipeWire's own choice. Of several
+    it is that choice, when it is one of them."""
+    props = lambda o: (o.get("info") or {}).get("props") or {}
+    nodes = {o["id"]: props(o) for o in dump if o.get("type") == "PipeWire:Interface:Node"}
+    # its sound goes through cpal, which gives a stream its own name and the number of the process, and not the program's
+    ours = {i for i, p in nodes.items() if p.get("media.class") == "Stream/Output/Audio" and p.get("node.name", "").startswith(("cpal-", "ovdj-engine"))}
+    links = [o.get("info") or {} for o in dump if o.get("type") == "PipeWire:Interface:Link"]
+    on = sorted({nodes[to]["node.name"] for k in links if k.get("output-node-id") in ours and nodes.get(to := k.get("input-node-id"), {}).get("media.class") == "Audio/Sink"})
+    chosen = [m["value"].get("name") for o in dump for m in o.get("metadata") or [] if m.get("key") == "default.audio.sink" and isinstance(m.get("value"), dict)]
+    return next((n for n in chosen if n in on), on[0] if on else None)
+
+
+class Levels:
+    """The largest sample of each 40 ms, left and right, from the monitor of that output (#532): so it shows all that is heard, Spotify too. Nothing
+    of the sound is kept."""
+
+    RATE, SOME = 48000, 1920
+
+    def __init__(self):
+        self.now, self.at, self.wanted = (0.0, 0.0), 0.0, threading.Event()
+        self.shown, self.peak, self.drawn = [0.0, 0.0], [0.0, 0.0], time.monotonic()
+
+    def follow(self):
+        """For ever, on its own: listens while a song is shown."""
+        told = None
+        while True:
+            self.wanted.wait()
+            try:
+                why = self.listen()
+            except (OSError, ValueError, KeyError, TypeError, subprocess.SubprocessError) as e:
+                why = str(e)
+            if why and self.wanted.is_set():
+                if why != told:
+                    told = why
+                    print(f"levels: {why}", flush=True)
+                time.sleep(2)
+
+    def where(self):
+        return sink(json.loads(subprocess.run(["pw-dump", "--no-colors"], capture_output=True, timeout=5, check=True, **as_who()).stdout))
+
+    def listen(self):
+        """Until it ends; why, or None when it is only to begin again."""
+        target = self.where()
+        # passive: an output that nothing plays on may go to sleep
+        ask = ["pw-cat", "--record", "--raw", "--format", "s16", "--rate", str(self.RATE), "--channels", "2", "--latency", "40ms", "-P",
+            "{ stream.capture.sink=true node.passive=true node.name=ovdj-panel }", *(["--target", target] if target else []), "-"]
+        p = subprocess.Popen(ask, stdout=subprocess.PIPE, stderr=subprocess.DEVNULL, **as_who())
+        moved = threading.Event()
+
+        def look():
+            # it gives nothing while the output sleeps, so whether to go on is seen beside the reading; and another output may be chosen in Setup
+            n = 0
+            while p.poll() is None and self.wanted.is_set():
+                time.sleep(0.5)
+                n += 1
+                try:
+                    if n % 20 == 0 and self.where() != target:
+                        moved.set()
+                        break
+                except (OSError, ValueError, KeyError, TypeError, subprocess.SubprocessError):
+                    break
+            p.kill()
+        beside = threading.Thread(target=look, daemon=True)
+        beside.start()
+        try:
+            while len(some := p.stdout.read(self.SOME * 4)) == self.SOME * 4:
+                a = array.array("h", some)
+                self.now, self.at = tuple(max(max(c), -min(c)) / 32768 for c in (a[0::2], a[1::2])), time.monotonic()
+        finally:
+            p.kill()
+            p.wait()
+            p.stdout.close()
+            beside.join()
+        return None if moved.is_set() or not self.wanted.is_set() else "PipeWire gives no sound"
+
+    def draws(self):
+        """For the next picture, 0 to 1 (-36 to 0 dBFS): up at once, down in a short fall, and the mark over it falls slower."""
+        t = time.monotonic()
+        n, self.drawn = min(25, (t - self.drawn) / PICTURE), t
+        for i, v in enumerate(self.now if t - self.at < 0.2 else (0, 0)):
+            v = max(0.0, min(1.0, (20 * math.log10(v) + 36) / 36)) if v else 0.0
+            self.shown[i] = max(v, self.shown[i] - 0.05 * n)
+            self.peak[i] = max(self.shown[i], self.peak[i] - 0.012 * n)
+        return tuple(self.shown), tuple(self.peak)
+
+
+# --- the covers
+
+class Covers:
+    """The cover of a song in small, made beside all else: it comes when it is ready."""
+
+    def __init__(self):
+        self.made = {}
+
+    def make(self, clip, raw):
+        if len(self.made) > 50:
+            self.made.clear()
+        self.made[clip] = None
+        if raw:
+            threading.Thread(target=self.draw, args=(clip, raw), daemon=True).start()
+
+    def draw(self, clip, raw):
+        # a picture out of anybody's file is not opened as root
+        try:
+            out = subprocess.run([sys.executable, "-I", os.path.realpath(__file__), "cover"], input=raw, capture_output=True, timeout=20, **as_who())
+            if len(out.stdout) == COVER * COVER:
+                self.made[clip] = out.stdout
+            else:
+                print(f"cover: {clip}: {out.stderr.decode(errors='replace').strip().splitlines()[-1:]}", flush=True)
+        except (OSError, KeyError, subprocess.SubprocessError) as e:
+            print(f"cover: {clip}: {e}", flush=True)
+
+
+def cover():
+    import io, resource
+    from PIL import Image, ImageOps
+    resource.setrlimit(resource.RLIMIT_AS, (512 << 20, 512 << 20))
+    im = Image.open(io.BytesIO(sys.stdin.buffer.read()), formats=("JPEG", "PNG"))
+    im.draft("L", (COVER * 2, COVER * 2))
+    small = ImageOps.contain(im.convert("RGB").convert("L"), (COVER, COVER), Image.Resampling.LANCZOS)
+    whole = Image.new("L", (COVER, COVER))
+    # with all sixteen greys used
+    whole.paste(ImageOps.autocontrast(small, cutoff=1), ((COVER - small.width) // 2, (COVER - small.height) // 2))
+    sys.stdout.buffer.write(bytes(round(v / 17) for v in whole.tobytes()))
+
+
+# --- the pictures: a byte (0 to 15) for each dot, until they are sent
+
+GREY = [bytes(round(v * grey / 15) if v < 16 else 0 for v in range(256)) for grey in range(16)]
+
+
+class Art:
     def __init__(self, path):
-        with (gzip.open if path.endswith(".gz") else open)(path, "rb") as f:
-            d = f.read()
-        if d[:2] != b"\x36\x04" or d[3] != 16:
-            raise ValueError(f"{path}: not a font of 8 x 16")
-        n = 512 if d[2] & 1 else 256
-        self.glyphs = [d[4 + i * 16:20 + i * 16] for i in range(n)]
-        self.at, i = {}, 0
-        if not d[2] & 2:
-            self.at = {chr(c): c for c in range(32, 127)}
-        whole = True  # after 0xFFFE come sequences of several, which are not used
-        for (u,) in struct.iter_unpack("<H", d[4 + n * 16:(len(d) // 2) * 2] if d[2] & 2 else b""):
-            if u == 0xFFFF:
-                i, whole = i + 1, True
-            elif u == 0xFFFE:
-                whole = False
-            elif whole:
-                self.at.setdefault(chr(u), i)
+        with gzip.open(path) as f:
+            head = json.loads(f.readline())
+            self.dots = f.read()
+        self.fonts, self.films = head["fonts"], head["films"]
+        self.line = functools.lru_cache(64)(self.line)
 
-    def glyph(self, c):
-        for c in (c, {"♪": "»", "…": "."}.get(c, "?"), "?"):
-            if c in self.at:
-                return self.glyphs[self.at[c]]
-        return bytes(16)
+    def film(self, name, n):
+        wide, high, many, at = self.films[name]
+        at += n % many * wide * high
+        return wide, high, self.dots[at:at + wide * high]
+
+    def wide(self, font, text):
+        letters = self.fonts[font]
+        return sum(letters.get(c, letters.get("?", (0,)))[0] for c in text)
+
+    def cut(self, font, text, room):
+        """What there is room for, with … where it goes on."""
+        if self.wide(font, text) <= room:
+            return text
+        while text and self.wide(font, text + "…") > room:
+            text = text[:-1]
+        return text.rstrip() + "…"
+
+    def line(self, font, text):
+        """A text as a picture: its width and height, how far down its base line is, and the dots. Two dots are free on the left, for a letter that
+        leans out."""
+        letters = self.fonts[font]
+        some = [letters[c] if c in letters else letters["?"] for c in text]
+        up, down = max((-g[2] for g in some), default=0), max((g[2] + g[4] for g in some), default=0)
+        wide, high = sum(g[0] for g in some) + 6, max(1, up + down)
+        out, x = bytearray(wide * high), 2
+        for step, left, top, w, h, at in some:
+            put(out, wide, high, x + left, up + top, w, h, self.dots[at:at + w * h])
+            x += step
+        return wide, high, up, bytes(out)
 
 
-def picture(page, font):
-    """The page as dots, 4 bits each, the left one of two in the high bits, as the display has them."""
-    texts, played = page
-    dots = bytearray(WIDTH * HEIGHT)
-    for column, row, text, grey, large in texts:
-        size = 2 if large else 1
-        for n, c in enumerate(text[:(LETTERS - column) // size]):
-            left = (column + n * size) * 8
-            for y, b in enumerate(font.glyph(c)):
-                line = b"".join(bytes([grey if b >> 7 - x & 1 else 0]) * size for x in range(8))
-                for i in range(size):
-                    at = (row * 16 + y * size + i) * WIDTH + left
-                    dots[at:at + len(line)] = line
-    if played is not None:
-        left, wide = RIGHT * 8, WIDTH - RIGHT * 8
-        for y in range(53, 59):
-            on = round(wide * played)
-            dots[y * WIDTH + left:(y + 1) * WIDTH] = bytes([15]) * on + bytes([3]) * (wide - on)
-    return bytes(dots[i] << 4 | dots[i + 1] for i in range(0, len(dots), 2))
+def put(out, wide, high, x, y, w, h, dots):
+    """A picture into another; where both have something, the brighter one."""
+    a, b = max(0, -x), min(w, wide - x)
+    if a >= b:
+        return
+    for row in range(max(0, -y), min(h, high - y)):
+        new, at = dots[row * w + a:row * w + b], (y + row) * wide + x + a
+        old = out[at:at + b - a]
+        out[at:at + b - a] = new if not any(old) else bytes(map(max, old, new))
+
+
+class Canvas:
+    def __init__(self, art):
+        self.art, self.dots = art, bytearray(WIDTH * HEIGHT)
+
+    def put(self, x, y, picture, grey=15):
+        w, h, dots = picture
+        put(self.dots, WIDTH, HEIGHT, x, y, w, h, dots if grey == 15 else dots.translate(GREY[grey]))
+
+    def text(self, x, base, text, font, grey=15, right=False):
+        if right:
+            x -= self.art.wide(font, text)
+        w, h, up, dots = self.art.line(font, text)
+        self.put(x - 2, base - up, (w, h, dots), grey)
+
+    def box(self, x0, y0, x1, y1, grey):
+        """Its last column and row are not in it."""
+        for y in range(y0, y1):
+            self.dots[y * WIDTH + x0:y * WIDTH + x1] = bytes([grey]) * (x1 - x0)
+
+    def moving(self, x, base, room, text, font, t):
+        """A text; one that is too long stands for two seconds, moves to its end, stands there, and begins again."""
+        over = self.art.wide(font, text) - room
+        if over <= 0:
+            return self.text(x, base, text, font)
+        t %= 2 + over / 30 + 1.6
+        off = round(max(0, min(over, (t - 2) * 30)))
+        w, h, up, dots = self.art.line(font, text)
+        # it goes out in the dark at the edges, not in the middle of a letter
+        for y in range(h):
+            row = bytearray(dots[y * w + 2 + off:y * w + 2 + off + room])
+            for i in range(10):
+                if off:
+                    row[i] = row[i] * i // 10
+                if off < over:
+                    row[-1 - i] = row[-1 - i] * i // 10
+            self.put(x, base - up + y, (room, 1, bytes(row)))
+
+    def sent(self, grey=15, right=0, down=0):
+        """As the display has them: 4 bits to a dot, the left one of two in the high bits."""
+        dots = self.dots
+        if right or down:
+            dots = b"".join(bytes(right) + self.dots[y * WIDTH:(y + 1) * WIDTH - right] if y >= 0 else bytes(WIDTH) for y in range(-down, HEIGHT - down))
+        if grey < 15:
+            dots = dots.translate(GREY[grey])
+        high, low = (int.from_bytes(dots[i::2], "big") for i in (0, 1))
+        return (high << 4 | low).to_bytes(WIDTH * HEIGHT // 2, "big")
+
+
+def ease(t):
+    t = max(0, min(1, t))
+    return t * t * (3 - 2 * t)
+
+
+def clock(s):
+    return f"{int(s) // 60}:{int(s) % 60:02}"
+
+
+def disc(c, x, y, r, grey):
+    for row in range(-math.ceil(r), math.ceil(r) + 1):
+        for col in range(-math.ceil(r), math.ceil(r) + 1):
+            if (v := min(1, max(0, r + 0.5 - math.hypot(row, col)))) > 0:
+                c.dots[(y + row) * WIDTH + x + col] = round(c.dots[(y + row) * WIDTH + x + col] * (1 - v) + grey * v)
+
+
+def stroke(c, points, r, grey):
+    """A line with round ends."""
+    for (x0, y0), (x1, y1) in zip(points, points[1:]):
+        n = max(abs(x1 - x0), abs(y1 - y0), 1)
+        for i in range(n + 1):
+            disc(c, round(x0 + (x1 - x0) * i / n), round(y0 + (y1 - y0) * i / n), r, grey)
+
+
+@functools.lru_cache(8)
+def mark(name):
+    """What says it from further off than the words."""
+    c, x, y = Canvas(None), 26, 32
+    if name == "off":
+        for y2 in range(12, 54):
+            for x2 in range(4, 49):
+                a, d = math.degrees(math.atan2(x2 - x, 34 - y2)), math.hypot(x2 - x, y2 - 34)
+                if abs(a) > 35:
+                    c.dots[y2 * WIDTH + x2] = round(15 * min(1, max(0, 3 - abs(d - 17))))
+        c.box(x - 2, 10, x + 3, 31, 15)
+    elif name == "ok":
+        disc(c, x, y, 23, 15)
+        stroke(c, [(x - 11, y + 1), (x - 3, y + 9), (x + 12, y - 8)], 2, 0)
+    elif name == "bad":
+        for row in range(44):
+            half = (row + 1) * 26 // 44
+            c.box(x - half, 8 + row, x + half + 1, 9 + row, 15)
+        c.box(x - 2, 23, x + 3, 39, 0)
+        c.box(x - 2, 43, x + 3, 48, 0)
+    return WIDTH, HEIGHT, bytes(c.dots)
+
+
+def paint(art, page, t, levels=((0, 0), (0, 0)), picture=None, before=None):
+    """The page as a Canvas, `t` seconds after it came. `before`: the start page that this one, Ready, takes over from, and how long that had turned."""
+    c, kind, n = Canvas(art), page["kind"], int(t / PICTURE + 0.01)
+    if kind == "start":
+        c.put(0, 2, art.film("intro", n) if n < 45 else art.film("logo", n))
+        seen = ease((t - 1.0) / 0.5)
+        if seen:
+            c.text(76, 34, "OV DJ", "SemiBold34")
+            c.text(76, 54, page["word"], "Medium15", 9)
+            # comes in from the left
+            c.box(76 + int(seen * 180), 0, WIDTH, HEIGHT, 0)
+    elif kind == "ready":
+        turned, grey = 33, 1.0
+        if before:
+            # the record turns on until the words have changed: the old ones go out, and then the new ones come in
+            turned = int(before[1] / PICTURE + 0.01) + min(n, 24)
+            if n < 12:
+                out = round(15 * ease(1 - n / 11))
+                c.text(76, 34, "OV DJ", "SemiBold34", out)
+                c.text(76, 54, before[0]["word"], "Medium15", round(out * 9 / 15))
+            grey = ease((n - 12) / 11)
+        c.put(0, 2, art.film("logo", turned))
+        for base, text, font, light in ((21, page["word"], "SemiBold19", 15), (45, "ovdj.local", "SemiBold25", 15), (60, page["foot"], "Medium12", 8)):
+            c.text(74, base, text, font, round(light * grey))
+    elif kind == "song":
+        left, right, length = 0, 220, page["length"]
+        if picture:
+            c.put(0, 0, (COVER, COVER, picture))
+            left = COVER + 8
+        c.moving(left, 17, right - left, page["title"], "SemiBold18", t)
+        room = right - left
+        if length:
+            at = min(length, page["at"] + t - page.get("told", 0))
+            rest = "–" + clock(length - at)
+            c.text(right, 32, rest, "Medium13", 10, right=True)
+            room -= art.wide("Medium13", rest) + 8
+            c.box(left, 40, right, 44, 3)
+            c.box(left, 40, left + round((right - left) * at / length), 44, 15)
+        c.text(left, 32, art.cut("Medium13", page["artist"], room), "Medium13", 10)
+        c.text(0, 60, page["foot"], "Medium12", 7)
+        for x, v, peak, name in zip((228, 244), *levels, "LR"):
+            for i in range(12):
+                lit, top = v * 12 > i, 46 - i * 4
+                grey = (9 if i < 9 else 15) if lit else 6 if peak > 0 and i == int(peak * 12 - 0.001) else 2
+                c.box(x, top, x + 10, top + 3, grey)
+            c.text(x + 5 - art.wide("Medium11", name) // 2, 61, name, "Medium11", 8)
+    else:
+        if page["mark"] == "wait":
+            c.put(-2, 6, art.film("record", n))
+        else:
+            c.put(0, 0, mark(page["mark"]))
+        size = next((s for s in range(28, 24, -1) if art.wide(f"SemiBold{s}", page["head"]) <= WIDTH - 1 - 62), 24)
+        c.text(62, 27, page["head"], f"SemiBold{size}")
+        for i, row in enumerate(page["rows"]):
+            c.text(62, 44 + i * 15, row, "Medium14", 11)
+    return c
+
+
+def drifts(art, t):
+    """The screen saver: no dot is lit for long."""
+    c = Canvas(art)
+    x, y = (WIDTH - 44) * (0.5 - 0.5 * math.cos(t / 31.2 * math.pi)), (HEIGHT - 44) * (0.5 - 0.5 * math.cos(t / 8.5 * math.pi))
+    c.put(round(x), round(y), art.film("saver", int(t / 0.08)), 6)
+    return c
+
+
+class Show:
+    """What is on the display now, picture by picture, as the page changes."""
+
+    def __init__(self, art):
+        self.art, self.page, self.since, self.start = art, None, 0, None
+
+    def same(self, page):
+        """Whether it goes on, and only its numbers have changed."""
+        what = lambda p: p and (p["kind"], p.get("clip"), p.get("title"), p.get("artist"), p.get("head"))
+        return what(page) == what(self.page)
+
+    def next(self, page, t, idle=0, told=0, levels=((0, 0), (0, 0)), picture=None):
+        """`t`: the time now; `told`: when the page's numbers were true; `idle`: s without anything to show."""
+        if not self.same(page):
+            was, self.start = self.page, None
+            if was and was["kind"] == "start" and page["kind"] == "ready":
+                self.start = was, t - self.since
+            self.since = t
+        self.page = page
+        if page["kind"] == "ready" and idle >= SAVE:
+            return drifts(self.art, idle - SAVE).sent()
+        step = int(t / SHIFT) % 4
+        return paint(self.art, page | {"told": told - self.since}, t - self.since, levels, picture, self.start).sent(
+            6 if page["kind"] == "ready" and idle >= DIM else 15, step in (1, 2), step in (2, 3))
+
+    def moves(self, page, t, idle):
+        return page["kind"] in ("start", "song") or page.get("mark") == "wait" or not self.same(page) or t - self.since < 1.5 or idle >= SAVE
 
 
 def lines(pins, flags, values=()):
@@ -475,7 +833,7 @@ class Part:
     """The display or the lamp: opened when it is there, and again after a fault."""
 
     def __init__(self, make, name):
-        self.make, self.name, self.it, self.next, self.told = make, name, None, 0, None
+        self.make, self.name, self.it, self.next, self.told, self.made = make, name, None, 0, None, time.monotonic()
 
     def show(self, what):
         try:
@@ -489,59 +847,106 @@ class Part:
         except OSError as e:
             if hasattr(self.it, "close"):
                 self.it.close()
-            self.it, self.next = None, time.monotonic() + 10
+            self.it, self.next = None, time.monotonic() + (1 if time.monotonic() - self.made < 60 else 10)
             if str(e) != self.told:
                 self.told = str(e)
                 print(f"{self.name}: {e}", flush=True)
 
 
+class Mind:
+    """What there is to say, and what a press does: on its own, as the engine may keep it waiting, and the picture has to go on."""
+
+    def __init__(self, covers):
+        self.engine, self.covers, self.presses = Engine(), covers, queue.SimpleQueue()
+        self.awake = time.monotonic()
+        self.now = {"kind": "start", "word": words("Starting …", swedish())}, "blink", self.awake  # the page, the lamp, and when that was so
+
+    def says(self, page, light, told=0):
+        self.now = page, light, told
+
+    def idle(self):
+        return time.monotonic() - self.awake
+
+    def think(self):
+        """For ever. Without it the display would say what is no longer so: a fault ends the program, and systemd starts it again."""
+        try:
+            self.on()
+        except BaseException:
+            traceback.print_exc()
+            os._exit(1)
+
+    def on(self):
+        engine, known, looked, before = self.engine, [], -99, None
+        asked, question, down = -ASK, None, None  # when a second press was asked for, and how; when the computer was told to shut down
+        next_look = 0
+        while True:
+            now = time.monotonic()
+            until = min([next_look] + ([asked + ASK] if question else []))
+            try:
+                at = self.presses.get(timeout=max(0, until - now))
+            except queue.Empty:
+                at = None
+            if at is not None:
+                asleep, now = self.idle() >= SAVE, engine.for_a_press()
+                # one that came with the first is a double tap, by somebody who has not read the question
+                what = "no" if down else pressed(now, update(), 0.5 <= at - asked < ASK, asleep or question)
+                self.awake = time.monotonic()
+                if what == "ask":
+                    question = asks(now, swedish())
+                    self.says(*question)
+                    asked = time.monotonic()
+                elif what == "shut":
+                    self.says(*shuts(swedish()))
+                    down = time.monotonic() if power_off() else None
+                    question = None
+                    if not down:
+                        next_look = 0
+                continue
+            # still here long after: it did not shut down
+            if down and time.monotonic() - down > PATIENCE:
+                down = None
+            if question and time.monotonic() - asked >= ASK:
+                question, self.awake = None, time.monotonic()
+            now, sv = engine.status(), swedish()
+            heard = engine.heard
+            waited = time.monotonic() - heard
+            if time.monotonic() - looked >= 10:
+                known, looked = addresses(), time.monotonic()
+            how = {"engine": now, "waited": waited, "update": update(), "card": usb_card(), "addresses": known}
+            page, light = says(how, sv, int(time.monotonic() / TURN))
+            if (clip := page.get("clip")) and clip not in self.covers.made:
+                self.covers.make(clip, engine.cover(clip))
+            # a song, a game, a fault, an update or another address wakes it
+            new = (page["kind"], page.get("head"), how["update"], tuple(known))
+            if new != before or page["kind"] != "ready" or (now or {}).get("game"):
+                before, self.awake = new, time.monotonic()
+            self.says(*(shuts(sv) if down else question or (page, light, heard)))
+            next_look = time.monotonic() + 1
+
+
 def run():
-    font, engine = Font(FONT), Engine()
+    show, levels, covers = Show(Art(ART)), Levels(), Covers()
+    mind = Mind(covers)
     display, lamp = Part(Display, "display"), Part(Lamp, "lamp")
-    tick, page, light = 0, None, "blink"
-    known, presses = [], queue.SimpleQueue()
-    asked, question, down = -ASK, None, None  # when a second press was asked for, and how; when the computer was told to shut down
-    threading.Thread(target=watch, args=(presses,), daemon=True).start()
+    for each, args in ((watch, (mind.presses,)), (mind.think, ()), (levels.follow, ())):
+        threading.Thread(target=each, args=args, daemon=True).start()
+    drawn = 0
     while True:
         begun = time.monotonic()
-        while not presses.empty():
-            at, now = presses.get(), engine.for_a_press()
-            # one that came with the first is a double tap, by somebody who has not read the question
-            what = "no" if down else pressed(now, update(), 0.5 <= at - asked < ASK)
-            if what == "ask":
-                question = page, light = asks(now, swedish())
-                display.show(picture(page, font))
-                asked = time.monotonic()
-            elif what == "shut":
-                page, light = shuts(swedish())
-                display.show(picture(page, font))
-                down = time.monotonic() if power_off() else None
-                question = None
-        # still here long after: it did not shut down
-        if down and time.monotonic() - down > PATIENCE:
-            down = None
-        if question and time.monotonic() - asked >= ASK:
-            question, tick = None, tick + -tick % 8  # as it was, at once
-        if tick % 8 == 0:
-            now = engine.status()
-            if tick % 40 == 0:
-                known = addresses()
-            page, light = says({"engine": now, "waited": time.monotonic() - engine.heard, "update": update(), "card": usb_card(), "addresses": known},
-                swedish(), tick // (4 * TURN))
-            if down:
-                page, light = shuts(swedish())
-            elif question:
-                page, light = question
-            display.show(picture(page, font))
-        lamp.show(LAMP[light][tick % len(LAMP[light])] == "#")
-        tick += 1
-        time.sleep(max(0, 0.25 - (time.monotonic() - begun)))
+        (page, light, told), idle = mind.now, mind.idle()
+        (levels.wanted.set if page["kind"] == "song" else levels.wanted.clear)()
+        # what stands still is looked at four times a second
+        if show.moves(page, begun, idle) or begun - drawn >= 0.25:
+            display.show(show.next(page, begun, idle, told, levels.draws(), covers.made.get(page.get("clip"))))
+            drawn = begun
+        lamp.show(LAMP[light][int(begun * 4) % len(LAMP[light])] == "#")
+        time.sleep(max(0.005, PICTURE - (time.monotonic() - begun)))
 
 
 def off(why):
     """Nothing is written to the card any more when systemd-shutdown calls this. The display keeps its picture as long as it has power."""
     page, light = ended(why, swedish())
-    for make, what in ((Lamp, lambda: light != "off"), (Display, lambda: picture(page, Font(FONT)))):
+    for make, what in ((Lamp, lambda: light != "off"), (Display, lambda: paint(Art(ART), page, 2).sent())):
         try:
             make().show(what())
         except (OSError, ValueError) as e:
@@ -586,20 +991,22 @@ def check():
         look("the USB Wi-Fi (mt76x2u)", "mt76x2u" in wifis.values(), f"there is {wifis or 'none'}"),
         look("the button is up", up(), f"GPIO{PRESS} is low, or cannot be read: its wires"),
         look("the GPIO of the scoreboard", os.path.exists(CHIP), f"no {CHIP}"),
+        look("the way to what is heard, for the meters", shutil.which("pw-cat") and shutil.which("pw-dump"), "no pw-cat: the package pipewire-utils"),
     ]
     sys.exit(not all(found))
 
 
 def draw(path):
-    font, busy = Font(FONT), {"title": "Knock Me Off My Feet", "artist": "Åke Öström", "position": 81_000, "length": 217_000}
+    art, busy = Art(ART), {"title": "Knock Me Off My Feet", "artist": "Åke Öström", "position": 81_000, "length": 217_000}
     base = {"engine": {"screens": 2, "playing": None, "sound": True}, "waited": 0, "update": None, "card": True, "addresses": ["10.42.0.1"]}
-    engine = base["engine"]
-    all_of = [({"engine": None}, 0), ({}, 0), ({"engine": engine | {"playing": busy}}, 0), ({"update": "waiting"}, 1),
-        ({"update": "installing"}, 0), ({"card": False}, 0), ({"engine": engine | {"sound": False}}, 0), ({"engine": None, "waited": 999}, 0)]
+    engine, plays = base["engine"], base["engine"] | {"playing": busy}
+    all_of = [({"engine": None}, 0), ({}, 0), ({"engine": plays}, 0), ({"update": "waiting"}, 1), ({"update": "installing"}, 0), ({"card": False}, 0),
+        ({"engine": engine | {"sound": False}}, 0), ({"engine": None, "waited": 999}, 0)]
     with open(path, "wb") as f:
         for sv in (False, True):
-            for page in [says(base | more, sv, turn)[0] for more, turn in all_of] + [asks(engine | {"playing": busy}, sv)[0], asks(engine, sv)[0], shuts(sv)[0], ended("reboot", sv)[0], ended("poweroff", sv)[0]]:
-                f.write(b"P5\n%d %d\n15\n" % (WIDTH, HEIGHT) + bytes(d for b in picture(page, font) for d in (b >> 4, b & 15)))
+            for page in [says(base | more, sv, turn)[0] for more, turn in all_of] + [asks(plays, sv)[0], asks(engine | {"game": True}, sv)[0], asks(engine, sv)[0], shuts(sv)[0],
+                    ended("reboot", sv)[0], ended("poweroff", sv)[0]]:
+                f.write(b"P5\n%d %d\n15\n" % (WIDTH, HEIGHT) + paint(art, page, 2, ((0.78, 0.7), (0.95, 0.87))).dots)
 
 
 if __name__ == "__main__":
@@ -610,6 +1017,8 @@ if __name__ == "__main__":
             off(why)
         case ["check"]:
             check()
+        case ["cover"]:
+            cover()
         case ["draw", to]:
             draw(to)
         case _:

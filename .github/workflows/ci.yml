@@ -55,7 +55,7 @@ jobs:
       - name: The portable kit (#147)
         if: matrix.arch == 'aarch64'
         run: |
-          dnf -y -q install python3-numpy flac NetworkManager firewalld
+          dnf -y -q install python3-numpy python3-pillow flac NetworkManager firewalld
           packaging/kit/samples.py /tmp/kit
           packaging/kit/test.sh target/release/ovdj-engine /tmp/kit
           dnf -y -q install openssl

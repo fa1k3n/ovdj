@@ -2180,29 +2180,33 @@ Client ID given once: `ovdj-engine --spotify-client-id ID` as the user that runs
 
 ### G12. The box: display, lamp, sound card and Wi-Fi **[HW]**
 
-Covers: RP-207, RP-208, RP-209, RP-213
+Covers: RP-207, RP-208, RP-209, RP-213, RP-214, RP-215
 Needs: the box of #532, with a card as in G9 and an `admin` password in **ovdj-kit.txt**. None of this has been tried on a real Pi.
 
-1. Plug the power in. → The green lamp blinks, and the display says **Startar …** Within some minutes the lamp is steady, and the display has
-   **OV DJ Engine** and **0 skärmar** on the left, **ovdj.local** and an address on the right. Write down how long each took. Is it the right way up, whole at both
+1. Plug the power in. → The green lamp blinks, and on the display the logo turns, with **OV DJ** and **Startar …** Within some minutes the lamp is steady, and the display goes over,
+   without a jump, to **Klar**, **ovdj.local** and an address. Write down how long it was dark after the power came, and how long it all took. Does the record turn evenly? Is it the right way up, whole at both
    sides, and easy to read from where you stand?
 2. Run `ssh admin@ovdj.local`, and there `sudo /usr/libexec/ovdj/ovdj-panel check`. → **ok** on every line. If not, it says what to look at. If the display and
    the lamp are both missing, run `ls /proc/device-tree/leds` and send what it says: Fedora may have started with another device tree than the Pi's.
-3. Open <http://ovdj.local> on a phone. → The display says **1 skärm**.
-4. Press **Home goal**. → Loud and clear from LINE OUT. The display has the song and who made it, and a bar that grows as it plays.
+3. Open <http://ovdj.local> on a phone, and press **Home goal**. → Loud and clear from LINE OUT. The display has the song and who made it, **1 skärm**, a bar that grows as it
+   plays, and two meters, **L** and **R**, that follow the music with no delay you can see.
+4. Copy a song with a cover and a long title to the kit, and play it. → The cover is on the left, and the title moves to its end and begins again, evenly. Listen for a
+   minute, also while the title moves. → No gaps in the sound. Play a song with one side silent. → Only the other meter moves.
 5. Pull the USB sound card out. → The display says **Inget ljud** and **USB-ljudkortet saknas**, and the lamp gives two short flashes at a time. Put it back, and play
    again. → The sound is back in LINE OUT, and the lamp is steady.
 6. Run `nmcli device` on the box. → One Wi-Fi is connected, and the other one is **unmanaged**. Walk away with the phone, and write down how far it holds.
-7. With nothing playing and no game on, press the button on the front. → **Stänger av …** at once, and then **Avstängd. Nu kan du stänga av strömmen** with the lamp off.
+7. With nothing playing and no game on, press the button on the front. → **Stänger av …** at once, and then **Avstängd. Nu kan du bryta strömmen** with the lamp off.
    Write down how long it took, and whether the text is still there a minute later. Press the button. → It starts, with the shortcuts, the score and the list of what was played.
 8. Switch the power off and on once. Play a song and press the button. → **Musik spelas. Tryck igen för att stänga av**, and the song plays on. Wait 4 seconds. → The display is as before. Press,
    wait a second, and press again. → It shuts down.
-9. Start it, start the 1st period and stop its clock, with nothing playing, and press the button once. → **En match pågår**, and it does not shut down. Run
+9. Start it, start the 1st period and stop its clock, with nothing playing, and press the button once. → **Match pågår**, and it does not shut down. Run
    `sudo systemctl --user -M ovdj@ restart ovdj-engine`, and press again when the display has the address. → The same (#582).
 10. Hold the button down while you switch the power on, and for a minute more. → It starts, and stays on.
 11. Play a song, and cut the power in the middle of it. Switch on again. → It starts as usual, with the shortcuts, the score and the list of what was played.
-12. Put an update on a stick, as in G10. → While it is laid down the lamp blinks, and the display says **Uppdaterar. Stäng inte av strömmen**. Press the button
+12. Put an update on a stick, as in G10. → While it is laid down the lamp blinks, and the display says **Uppdaterar … Stäng inte av strömmen**. Press the button
     then. → Nothing happens.
+13. Leave it with nothing playing and no game on. → After 10 minutes the display is darker, and after 20 only the logo is there, and drifts. Press the button once. →
+    **Stänga av? Tryck igen inom 4 sekunder**, and after 4 seconds **Klar**. It does not shut down. Leave it for 20 minutes more, and play a song. → The song is on the display at once.
 
 ### G13. Update the kit from OV DJ Desktop **[HW] [2 PC]**
 
