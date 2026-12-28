@@ -180,6 +180,7 @@ jobs:
           cargo test --locked -p ovdj-spotify --all-features -- --nocapture 2>&1 | tee said.txt
           ! grep "NOT TESTED" said.txt
       - name: Edge plays what is protected, without a window
+        if: ${{ !cancelled() }}
         run: cargo test --locked -p ovdj-spotify --all-features -- --ignored edge_brings_widevine
 
   lint:

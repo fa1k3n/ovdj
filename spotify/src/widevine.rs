@@ -169,6 +169,8 @@ pub(crate) mod tests {
     }
 
     /// Requirements: SP-18.
+    // only Linux fetches it, and Windows opens no folder to set its date
+    #[cfg(not(windows))]
     #[tokio::test]
     async fn the_module_is_fetched_checked_and_kept() {
         let (dir, http) = (temp("widevine"), reqwest::Client::new());
