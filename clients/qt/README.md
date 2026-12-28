@@ -90,7 +90,7 @@ reads it (`ovcp/README.md`), plus `client`, which is this app's alone and never 
 `{"pads": [{"lane": "1-60"}, {"lane": "1-25", "show": false}], "buses": [1, 2]}`, the pads' order on the screen, those not
 shown in In-game and on the Stream Deck, and the buses shown (all without `buses`).
 
-In-game is the OVCP screen in the reference look of the approved mockups (`design/ux/14-*.png`), with the behaviour of the web screen (`clients/ovcp-web`, requirements/05-rw-ovcp-web.md). It has the score bar, now playing, the shortcuts, Announce, the transitions, and the Game sheet dock with events and line-ups from OVR. Requirements DC-21 to DC-36. The Set list, Media, Sessions and Settings (`OvcpViews`, `src/ovcpviews.*`, and `Ovcp*View.qml`) keep the app's own look and talk OVCP too (DC-37 to DC-49); Settings › Game type is `OvcpGameTypes`. Under every page, while something is heard, is the bar with Pause, Stop music and Stop now (`NowBar.qml`, #419). There is no Deck view: the Stream Deck shows its keys on the deck itself.
+In-game is the OVCP screen in the reference look of the approved mockups (`design/ux/14-*.png`), with the behaviour of the web screen (`clients/ovcp-web`, requirements/05-rw-ovcp-web.md). It has the score bar, now playing, the shortcuts, Announce, the transitions, and the Game sheet dock with events and line-ups from OVR. Requirements DC-21 to DC-36. The Set list, Media, Sessions and Settings (`OvcpViews`, `src/ovcpviews.*`, and `Ovcp*View.qml`) keep the app's own look and talk OVCP too (DC-37 to DC-49); Settings › Game type is `OvcpGameTypes`. Under every page, while something is heard, is the bar with Pause, Stop music and Stop now (`NowBar.qml`, #419). Before a game, a card on In-game (`CheckCard.qml`) opens the page that says whether all is in order (`GameCheck`, `src/gamecheck.*`, `Check*.qml`, #401). There is no Deck view: the Stream Deck shows its keys on the deck itself.
 
 - `OvcpGame` (`src/ovcpgame.*`) is the screen's model on `OvcpClient`: what it shows, from the server's state and events only, and what its presses send. A press with no reply in 3 s is marked "Not delivered"; pressed again, it goes with the same REQ id. The rules are in `src/ovcprules.*`, the same as the web screen's.
 - Its lists are `KeyedModel`s (`src/keyedmodel.*`). Rows are kept across updates, so a tap is never lost to a redraw (#12).
@@ -137,6 +137,7 @@ The Robot tests start the client without a screen (`QT_QPA_PLATFORM=offscreen`) 
 - `35_undo`: the Set list's undo, and a cut that is healed.
 - `33_mixer` and `34_mixer_meters`: the mixer, and its meters on real sound sent over the network.
 - `38_automation`: the page Automation & Alerts: an alert in In-game, the clock by hand, a hand-over added there and done at the end of a song, a script of the venue's own, and that no script is changed from there.
+- `55_game_check`: the check before a game: the card, the page, the songs that are not found, the test sound, and without the engine.
 - `15_ovcp_desktop`: the server's address, the automation port, keys while typing, skins, cover art, text shown as text, a change from another OVCP client.
 - `16_ovcp_spotify`: the Spotify login and links, against `ovdj-engine --spotify-sim`.
 - `17_ovcp_waveform`: Media with a real music folder: the waveform.
