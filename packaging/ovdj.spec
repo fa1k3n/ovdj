@@ -139,6 +139,9 @@ cp packaging/lua-LICENSE.txt LICENSE-lua.txt
 cp stretch/signalsmith/signalsmith-linear/LICENSE.txt LICENSE-signalsmith-linear.txt
 
 %build
+# line numbers in a backtrace, as Cargo.toml says, and not all that a debugger wants, which Fedora's flags ask for: with that the
+# tests of the engine take more memory to build than CI's machine for aarch64 has
+export RUSTFLAGS="${RUSTFLAGS/-Cdebuginfo=2/-Cdebuginfo=1}"
 cargo build --release --locked -p ovdj-engine --features %{engine_features}
 %if %{with desk}
 %cmake -S clients/qt -G Ninja -DBUILD_TESTING=ON
@@ -148,6 +151,9 @@ packaging/kit/samples.py kit
 %endif
 
 %check
+# line numbers in a backtrace, as Cargo.toml says, and not all that a debugger wants, which Fedora's flags ask for: with that the
+# tests of the engine take more memory to build than CI's machine for aarch64 has
+export RUSTFLAGS="${RUSTFLAGS/-Cdebuginfo=2/-Cdebuginfo=1}"
 cargo test --release --locked --workspace
 cargo test --release --locked -p ovdj-engine --features %{engine_features}
 %if %{with desk}
