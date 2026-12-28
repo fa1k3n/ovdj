@@ -1143,8 +1143,8 @@ Needs: the standard game, and songs in **Media**.
 
 ### A55. A wrestling show
 
-Covers: DC-157, DC-166, DC-167, RP-187
-Needs: a song each for three wrestlers, one short sound such as breaking glass, a bell, cheers, and intermission music, in the music folder.
+Covers: DC-157, DC-166, DC-167, SD-37, RP-187
+Needs: a song each for three wrestlers, one short sound such as breaking glass, a bell, cheers, and intermission music, in the music folder. A Stream Deck for step 11, if there is one.
 Best done with someone who runs shows: write down what they look for and do not find.
 
 1. In **Sessions**, press **Start from it** at **Professional wrestling**, and confirm. → **In-game** has **Wrestler 1** and **Wrestler 2** as
@@ -1162,7 +1162,10 @@ Best done with someone who runs shows: write down what they look for and do not 
 8. While it plays, press **Next match**. → The next two are in the same places, and the theme plays on.
 9. Press the tab at the bottom, and the match before. → You are back in it. Go on to the last one. → **Next match** says that the card is done.
 10. Hold **Announce** while a song plays. → The music is low while you speak.
-11. With a Stream Deck: press **Someone else** on it. → Everyone on the card is on its keys, and one press plays. **Back** goes back.
+11. With a Stream Deck: go back to the first match, and press **Next match** on the deck. → The first two keys are the next two wrestlers.
+    **Bell** and the other keys stay where they are. **Next match** says which match it goes to, such as **3 of 3**.
+    Press **Someone else** on the deck. → Everyone on the card is on its keys, those of this match last. Press **Back**, the first key. → The keys
+    are as before. Press **Someone else** again, and a wrestler. → The entrance plays, and the keys are as before.
 12. In **Setup › Look**, choose **Svenska**, and start from **Wrestling** in **Sessioner**. → **Wrestlare 1**, **Ringklocka**, **Titelfanfar**. Start
     from your own game type again.
 
@@ -2360,7 +2363,7 @@ Write **OK**, **Fail** or **Skipped**, and a few words.
 | A52 | What moves with the music | laptop; a phone for step 6 | |
 | A53 | Alerts | laptop, phone, headphones; a game on OVR for step 8 | |
 | A54 | Changing page | laptop | |
-| A55 | A wrestling show | laptop | |
+| A55 | A wrestling show | laptop; a Stream Deck for step 11 | |
 | A56 | The background is the sport's | laptop | |
 | A57 | By finger and by keys | laptop; a touch screen for steps 1 and 2 | |
 | A58 | Handball and basketball | laptop | |
