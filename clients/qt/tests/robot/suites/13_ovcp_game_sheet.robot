@@ -59,13 +59,13 @@ The Lowest Row Is Whole Whatever The Sheet Leaves
     END
     Resize Window    1366    768
 
-The Bar Is Under The Open Sheet, Whose Newest Event Stays In Sight
+The Bar Is Under The Open Sheet, Which Does Not Move When It Comes
     [Tags]    DC-164
     ${top}=    Get Property    ovcp-events    height
     Click    ovcp-pad-1-20
     Should Be Visible    now-bar
     ${now}=    Get Property    ovcp-events    height
-    Should Be True    ${now} == ${top} - 52
+    Should Be Equal    ${now}    ${top}
     Item Property Should Be    ovcp-events    atYEnd    true
     Take Screenshot    now-bar-sheet
     Click    ovcp-stopnow
