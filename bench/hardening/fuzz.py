@@ -242,7 +242,20 @@ def game(seed, length=120):
             steps.append({"line": got, "who": who, "wait": wait})
         if d.random() < .06:  # the same again at once, as an impatient finger
             steps += [{**steps[-1], "who": d.randrange(3), "wait": 0} for _ in range(d.randrange(1, 6))]
-    return steps
+    return with_arena(steps, d) if d.random() < .25 else steps
+
+
+def with_arena(steps, d):
+    """The arena's scoreboard on the engine's input (#533): its clock starts and stops among the rest, most of all near a period's end."""
+    new = [{"op": "arena", "who": 0, "n": 0, "wait": 60}]
+    for s in steps:
+        new.append(s)
+        if d.random() < .2:
+            new.append({"op": "arena", "who": 0, "n": d.choice([0, 0, 0, 0, 1, 1, 1, 1, 2, 3, 4]), "wait": d.choice([0, 10, 60, 400])})
+        if d.random() < .06:
+            new.append({"line": d.choice(["MATCH GAMETIME GPIO", "MATCH GAMETIME GPIO", "MATCH GAMETIME OFF", "MATCH SET CLOCK 19:58", "MATCH SET CLOCK 19:59", "MATCH SET CLOCK 20:00", "MATCH SET PERIOD 0",
+                                         "MATCH SET PERIOD 3", "MATCH SET RUN ON", "MATCH SET RUN OFF", "MATCH NEW"]), "who": d.randrange(3), "wait": 0})
+    return new
 
 
 # Filed, and not mended yet: left out of the games, so that they hide nothing else. attacks.py has them.
@@ -255,8 +268,10 @@ OUTPUT = None  # with --sound: the output that nobody hears
 class Player:
     """Plays steps on an engine of its own."""
 
-    def __init__(self, name):
-        self.engine, self.clients, self.counts, self.touched, self.slowest = Engine(name, output=OUTPUT), {}, {}, True, (0, "")
+    def __init__(self, name, arena=False):
+        self.arena = RUNS / f"{name}.clock"
+        self.arena.unlink(missing_ok=True)
+        self.engine, self.clients, self.counts, self.touched, self.slowest = Engine(name, f'[gametime.gpio]\nfile = "{self.arena}"\n' if arena else "", output=OUTPUT), {}, {}, True, (0, "")
         self.files = 0
 
     def client(self, who):
@@ -358,6 +373,13 @@ class Player:
                 f.rename(g)
         elif op in ("game type", "session"):
             self.around(op)
+        elif op == "arena":  # its clock stands, runs, chatters; no signal, or one that is neither
+            for x in {0: "0", 1: "1", 3: "01" * 20 + "1", 4: "x"}.get(s["n"], ""):
+                new = self.arena.with_suffix(".new")
+                new.write_text(x), new.rename(self.arena)
+                time.sleep(.007 if s["n"] == 3 else 0)
+            if s["n"] == 2:
+                self.arena.unlink(missing_ok=True)
 
     def automations(self):
         """What there is of scripts, by the number that a shortcut knows it by (#351)."""
@@ -477,7 +499,7 @@ class Player:
 
 def play(steps, name):
     """The fault these steps give, or None."""
-    p = Player(name)
+    p = Player(name, any(s.get("op") == "arena" for s in steps))
     try:
         p.play(steps)
     except Broken as e:
@@ -488,6 +510,7 @@ def play(steps, name):
             p.engine.stop(signal.SIGKILL)
         except Broken:
             pass
+        p.arena.unlink(missing_ok=True)
     return None
 
 
