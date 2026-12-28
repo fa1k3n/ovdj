@@ -950,7 +950,7 @@ impl Hub {
                 out.jobs.push(job(JobOp::Update(op)));
                 Vec::new()
             }
-            Command::Status => vec![ok(201), self.status().to_string()],
+            Command::Status => vec![ok(201), self.status(now).to_string()],
             Command::Check => vec![ok(201), crate::check::check(&self.core, &self.spotify, &self.game, &self.automation.json()).to_string()],
             // Only a kit's network is the server's to change.
             Command::Network(_) if self.network.is_null() => vec![format!("501 {name} FAILED")],
@@ -2054,9 +2054,9 @@ impl Hub {
         (wall, self.game.starts().and_then(|s| s.split_once(' ')).filter(|(day, _)| clock.starts_with(day)).map(|(_, time)| time))
     }
 
-    /// `STATUS` (#532): how many screens follow the engine, what plays, and whether every channel can be heard. Of several songs
-    /// it is the one in the lane that comes first.
-    fn status(&self) -> Value {
+    /// `STATUS` (#532): how many screens follow the engine, what plays, whether every channel can be heard, and whether a game is
+    /// on. Of several songs it is the one in the lane that comes first.
+    fn status(&self, now: u64) -> Value {
         let screens = self.clients.values().filter(|c| !c.topics.is_empty()).count();
         let song = self.core.playing().into_iter().find_map(|a| self.core.at(a)?.fg.as_ref()).map(|f| {
             let file = self.core.file(&f.clip);
@@ -2064,19 +2064,22 @@ impl Hub {
             json!({"title": title, "artist": file.and_then(|i| i.artist.as_deref())})
         });
         let sound = self.core.channels.iter().all(|(id, c)| self.core.output_up(*id) || c.outputs.iter().all(|o| o.state == "off"));
-        json!({"screens": screens, "playing": song, "sound": sound})
+        json!({"screens": screens, "playing": song, "sound": sound, "game": self.game_on(now)})
+    }
+
+    /// Whether a game is under way. An intermission is part of it; one that was left at the 2nd period yesterday is not on.
+    fn game_on(&self, now: u64) -> bool {
+        const BREAK: u64 = 30 * 60_000;
+        let moved = || self.game_moved.is_some_and(|at| now < at + BREAK);
+        !self.game.time.final_ && (self.game.runs() == Some(true) || self.game.under_way() || moved())
     }
 
     /// Whether the box may be taken down for an update (#490): nothing plays, no game is on, and none is about to start.
     fn quiet(&self, now: u64) -> bool {
-        // An intermission is part of the game; one that was left at the 2nd period yesterday is not.
-        const BREAK: u64 = 30 * 60_000;
         const SOON: f64 = 30.0 * 60.0;
-        let t = &self.game.time;
-        let on = !t.final_ && (self.game.runs() == Some(true) || self.game.under_way() || self.game_moved.is_some_and(|at| now < at + BREAK));
         let (wall, start) = self.today();
         let soon = start.and_then(|s| s.split_once(':')).and_then(|(h, m)| Some(h.parse::<f64>().ok()? * 3600.0 + m.parse::<f64>().ok()? * 60.0));
-        !self.playing() && !on && !soon.is_some_and(|at| (at - SOON..at + SOON).contains(&wall))
+        !self.playing() && !self.game_on(now) && !soon.is_some_and(|at| (at - SOON..at + SOON).contains(&wall))
     }
 
     /// Spotify could not play a track after it started: the lanes playing it end `FAILED`.
@@ -3528,6 +3531,13 @@ mod tests {
         h.line(desk, "PLAY 1-60 goals/a", 10);
         assert_eq!(status(&mut h, 20)["playing"]["title"], "a", "a file without a title is called what it is called");
         assert_eq!(lines(&h.line(panel, "STATUS NOW", 30)), ["403 STATUS ERROR"]);
+        // a game is on from its first period to its end, an intermission too, but not one that was left long ago
+        assert_eq!(status(&mut h, 30)["game"], false);
+        h.line(desk, "MATCH SET PERIOD 1 RUN ON", 30);
+        h.line(desk, "MATCH SET RUN OFF", 1_000);
+        assert_eq!(status(&mut h, 2_000)["game"], true);
+        h.line(desk, "INFO", 40 * 60_000); // what happened meanwhile is told here
+        assert_eq!(status(&mut h, 40 * 60_000)["game"], false);
         let heard = |h: &mut Hub, state: &str| {
             let output = crate::core::OutputState { state: state.into(), ..crate::core::OutputState::new("default", false) };
             h.core.channels.values_mut().for_each(|c| c.outputs = vec![output.clone()]);

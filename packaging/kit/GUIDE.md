@@ -97,9 +97,14 @@ The card image has all of this set. The display is Waveshare's 1.3" OLED module 
 | Display DC, CS | ground, both |
 | Green lamp, with its resistor | 11 (GPIO17) |
 | Scoreboard's opto board | 13 (GPIO27) |
+| Button on the front, one that springs back | 29 (GPIO5) and 30 (ground), no resistor |
 
 The wiring on Waveshare's own page puts RST on GPIO27: that is the scoreboard's here. `sudo /usr/libexec/ovdj/ovdj-panel check` says which parts the
-Pi finds. The USB Wi-Fi (MT7612U) is used instead of the Pi's own whenever it is there.
+Pi finds. Connect nothing else to GPIO5: when it goes to ground the kit shuts down. The USB Wi-Fi (MT7612U) is used instead of the Pi's own whenever it is there.
+
+**To switch it off:** press the button. The display says that it shuts down, and then that you can switch off; now use the power switch. While music
+plays or a game is on, it asks for a second press within 4 seconds. While the kit updates, the button does nothing. The button does not switch
+the kit on: turn the power switch off and on.
 
 ### On a Fedora of your own
 

@@ -1,6 +1,6 @@
 #!/usr/bin/python3
-"""Tests the display and the lamp of the kit's box (#532) with files for the hardware and a stand-in for the engine.
-Requirements: RP-208, RP-209."""
+"""Tests the display, the lamp and the button of the kit's box (#532) with files for the hardware and a stand-in for the engine.
+Requirements: RP-208, RP-209, RP-213."""
 
 import importlib.util, importlib.machinery, json, os, pathlib, signal, socketserver, struct, subprocess, sys, tempfile, threading, time, unittest
 
@@ -86,8 +86,25 @@ class Panel(unittest.TestCase):
         self.assertEqual(panel.says(READY | {"engine": {}})[1], "on")
 
 
+class Button(unittest.TestCase):
+    def test_a_contact_that_bounces_is_one_press(self):
+        s = panel.Steady()
+        levels = "000" + "101" + "1111111" + "010" + "0000" + "1" + "0000" + "111"
+        self.assertEqual([i for i, c in enumerate(levels) if s.press(c == "1")], [7, 27])
+
+    def test_one_that_is_stuck_from_the_start_is_no_press(self):
+        s = panel.Steady()
+        self.assertFalse(any(s.press(True) for _ in range(500)))
+
+    def test_what_a_press_does(self):
+        quiet, busy, game = {"playing": None, "game": False}, {"playing": {"title": "a"}}, {"playing": None, "game": True}
+        for engine, update, first, second in ((quiet, None, "shut", "shut"), (busy, None, "ask", "shut"), (game, None, "ask", "shut"), (busy, "installing", "no", "no"),
+                (quiet, "restarting", "no", "no"), (quiet, "waiting", "shut", "shut"), (None, None, "shut", "shut"), ({}, None, "shut", "shut")):
+            self.assertEqual((panel.pressed(engine, update, False), panel.pressed(engine, update, True)), (first, second), (engine, update))
+
+
 class Whole(unittest.TestCase):
-    """The program itself, with files for the bus and the lamp."""
+    """The program itself, with files for the bus, the lamp and the button."""
 
     def setUp(self):
         t = tempfile.TemporaryDirectory()
@@ -103,7 +120,10 @@ class Whole(unittest.TestCase):
         threading.Thread(target=self.engine.serve_forever, daemon=True).start()
         self.addCleanup(self.engine.server_close)
         self.addCleanup(self.engine.shutdown)
-        self.env = os.environ | {"OVDJ_PANEL_BUS": str(self.bus), "OVDJ_PANEL_GPIO": str(self.t / "none"), "OVDJ_PANEL_LAMPS": str(self.t / "leds"), "OVDJ_PANEL_FONT": str(self.t / "font"),
+        self.button = self.t / "button"
+        self.button.write_text("0")
+        self.env = os.environ | {"OVDJ_PANEL_BUTTON": str(self.button), "OVDJ_PANEL_POWEROFF": f"touch {self.t}/down",
+            "OVDJ_PANEL_BUS": str(self.bus), "OVDJ_PANEL_GPIO": str(self.t / "none"), "OVDJ_PANEL_LAMPS": str(self.t / "leds"), "OVDJ_PANEL_FONT": str(self.t / "font"),
             "OVDJ_PANEL_CARDS": str(self.t / "cards"), "OVDJ_UPDATE_STATE": str(self.t / "update"), "OVDJ_KIT_COUNTRY": str(self.t / "country"), "OVDJ_KIT_PORT": str(self.engine.server_address[1])}
 
     def start(self):
@@ -122,6 +142,57 @@ class Whole(unittest.TestCase):
                 return
             self.assertLess(time.monotonic(), end, f"{rows} are not on the display: {now}")
             time.sleep(0.05)
+
+    def push(self):
+        time.sleep(0.2)  # it has to be seen up first, also by a panel that has just started
+        for held in "10":
+            new = self.t / "button.new"
+            new.write_text(held)
+            new.rename(self.button)
+            time.sleep(0.15)
+
+    def test_a_press_shuts_down_when_nothing_plays(self):
+        self.start()
+        self.shows("ovdj.local")
+        self.push()
+        self.shows("Shutting down …", "Do not switch")
+        self.assertTrue((self.t / "down").exists())
+        time.sleep(2.5)
+        self.shows("Shutting down …", within=1)
+
+    def test_a_press_in_a_game_asks_for_a_second(self):
+        self.engine.status = READY["engine"] | {"playing": {"title": "Mål", "artist": None}, "game": True}
+        self.start()
+        self.shows("ovdj.local")
+        self.push()
+        self.shows("Music plays", "Press again", "to shut down", within=2)
+        # nobody does: all is as before, and the next one is a first press again
+        self.shows("ovdj.local", within=5.5)
+        self.engine.status = READY["engine"] | {"game": True}
+        self.push(), self.push()  # a double tap
+        self.shows("A game is on", within=2)
+        time.sleep(1)
+        self.assertFalse((self.t / "down").exists())
+        self.push()
+        self.shows("Shutting down …", within=2)
+        self.assertTrue((self.t / "down").exists())
+
+    def test_a_press_while_it_updates_does_nothing(self):
+        (self.t / "update").write_text('{"state":"installing"}')
+        self.start()
+        self.shows("Updating")
+        self.push()
+        time.sleep(2.5)
+        self.shows("Updating", within=1)
+        self.assertFalse((self.t / "down").exists())
+
+    def test_a_shutdown_that_fails_is_no_end(self):
+        self.env["OVDJ_PANEL_POWEROFF"] = "false"
+        p = self.start()
+        self.shows("ovdj.local")
+        self.push()
+        self.shows("ovdj.local", within=5)
+        self.assertIsNone(p.poll())
 
     def last(self, why):
         self.bus.write_bytes(b"")

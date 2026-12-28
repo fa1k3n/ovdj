@@ -1,5 +1,5 @@
 #!/usr/bin/python3
-"""The front of the OV DJ kit's box (#532), run as root by systemd: a small display and a lamp, for somebody without a screen.
+"""The front of the OV DJ kit's box (#532), run as root by systemd: a small display, a lamp and a button, for somebody without a screen.
 
     ovdj-panel              shows how OV DJ Engine is, until it is stopped
     ovdj-panel off WHY      the last thing the computer does (systemd-shutdown): WHY is poweroff, halt, reboot or kexec
@@ -7,9 +7,12 @@
     ovdj-panel draw FILE    each text of the display, as pictures (PBM) in one file
 
 The display is Waveshare's 1.3" module (C): an SH1107 with 64 x 128 dots, on I2C at 0x3C, its RST on GPIO4. The lamp is the Pi's own
-activity lamp, moved to GPIO17 by config.txt. Either may be missing: it is looked for again, and the other goes on."""
+activity lamp, moved to GPIO17 by config.txt. Either may be missing: it is looked for again, and the other goes on.
 
-import fcntl, glob, gzip, json, os, re, socket, struct, subprocess, sys, time
+The button is between GPIO5 and ground, and shuts the computer down: at once when nothing is lost by it, and at a second press while music plays
+or a game is on. Not while an update is laid down."""
+
+import errno, fcntl, glob, gzip, json, os, queue, re, shlex, socket, struct, subprocess, sys, threading, time
 
 BUS = os.environ.get("OVDJ_PANEL_BUS", "/dev/i2c-1")
 CHIP = os.environ.get("OVDJ_PANEL_GPIO", "/dev/gpiochip0")
@@ -18,13 +21,18 @@ FONT = os.environ.get("OVDJ_PANEL_FONT", "/usr/lib/kbd/consolefonts/eurlatgr.psf
 CARDS = os.environ.get("OVDJ_PANEL_CARDS", "/proc/asound/cards")
 UPDATE = os.environ.get("OVDJ_UPDATE_STATE", "/run/ovdj-update.json")
 COUNTRY = os.environ.get("OVDJ_KIT_COUNTRY", "/etc/modprobe.d/ovdj-kit.conf")
+# a stand-in for the button, in the tests: a file with 1 while it is held
+BUTTON = os.environ.get("OVDJ_PANEL_BUTTON")
+MODEL = "/proc/device-tree/model"
+POWEROFF = shlex.split(os.environ.get("OVDJ_PANEL_POWEROFF", "systemctl poweroff"))
 PORT = int(os.environ.get("OVDJ_KIT_PORT", "5270"))
-ADDRESS, RESET = 0x3C, 4
+ADDRESS, RESET, PRESS = 0x3C, 4, 5
 WIDTH, HEIGHT = 128, 64
 LETTERS, ROWS = 16, 4
 # the engine may take this long to start before it counts as a fault
 PATIENCE = 120
 TURN = 4  # s: the last row shows one thing at a time
+ASK = 4  # s: so long a second press is waited for, as on the screens
 
 SWEDISH = {
     "Starting …": "Startar …",
@@ -39,6 +47,11 @@ SWEDISH = {
     "works": "fungerar",
     "You can switch": "Nu kan du",
     "off now": "stänga av",
+    "Shutting down …": "Stänger av …",
+    "Music plays": "Musik spelas",
+    "A game is on": "En match pågår",
+    "Press again": "Tryck igen",
+    "to shut down": "för avstängning",
     "Restarting …": "Startar om …",
     "no network": "inget nätverk",
     "1 screen": "1 skärm",
@@ -96,6 +109,22 @@ def ended(why, sv=False):
     if why in ("reboot", "kexec"):
         return ["OV DJ Engine", words("Restarting …", sv), "", ""], "blink"
     return ["", words("You can switch", sv), words("off now", sv), ""], "off"
+
+
+def pressed(engine, update, asked):
+    """What a press of the button does: `shut` down, `ask` for a second press, or `no`. `asked`: it is the second."""
+    if update in ("installing", "restarting"):
+        return "no"
+    lost = engine and (engine.get("playing") or engine.get("game"))
+    return "ask" if lost and not asked else "shut"
+
+
+def asks(engine, sv=False):
+    return [words("Music plays" if engine.get("playing") else "A game is on", sv), words("Press again", sv), words("to shut down", sv), ""], "blink"
+
+
+def shuts(sv=False):
+    return ["OV DJ Engine", words("Shutting down …", sv), words("Do not switch", sv), words("off", sv)], "blink"
 
 
 # --- what it sees
@@ -291,6 +320,89 @@ class Lamp:
             self.lit = on
 
 
+# --- the button
+
+class Steady:
+    """A contact bounces: a level counts at the third reading in a row. A press is one after it was up, so a button that is stuck, or wires
+    that touch, do nothing."""
+
+    def __init__(self):
+        self.down, self.n = True, 0
+
+    def press(self, down):
+        self.n = self.n + 1 if down != self.down else 0
+        if self.n < 3:
+            return False
+        self.down, self.n = down, 0
+        return down
+
+
+class Line:
+    """The button's pin, with the Pi's own resistor to 3.3 V: low while it is held. Only on a Raspberry Pi, as pin 5 is something else on others."""
+
+    def __init__(self):
+        if BUTTON:
+            return
+        try:
+            with open(MODEL) as f:
+                if "Raspberry Pi" not in f.read():
+                    raise OSError("not a Raspberry Pi")
+        except FileNotFoundError:
+            raise OSError("not a Raspberry Pi") from None
+        chip = os.open(CHIP, os.O_RDWR)
+        try:
+            # as in reset(): flags are input and pull-up
+            ask = bytearray(struct.pack("=64II64s32sIi", *([PRESS] + [0] * 63), 1 | 1 << 5, b"", b"ovdj-panel button", 1, 0))
+            fcntl.ioctl(chip, 0xC16CB403, ask)
+            self.line = struct.unpack_from("=i", ask, 360)[0]
+        finally:
+            os.close(chip)
+
+    def held(self):
+        if BUTTON:
+            with open(BUTTON) as f:
+                return f.read().strip() == "1"
+        value = bytearray(64)
+        fcntl.ioctl(self.line, 0xC040B408, value)
+        return value[0] == 0
+
+    def close(self):
+        if not BUTTON:
+            os.close(self.line)
+
+
+def watch(presses):
+    """The time of each press into `presses`, for ever. On its own, as the display and the engine may keep the rest waiting."""
+    told = None
+    while True:
+        line = None
+        try:
+            line, steady = Line(), Steady()
+            print("button: found", flush=True)
+            told = None
+            while True:
+                if steady.press(line.held()):
+                    presses.put(time.monotonic())
+                time.sleep(0.02)
+        except OSError as e:
+            if str(e) != told:
+                told = str(e)
+                print(f"button: {e}", flush=True)
+        if line:
+            line.close()
+        time.sleep(10)
+
+
+def power_off():
+    print("button: shutting down", flush=True)
+    try:
+        subprocess.run(POWEROFF, check=True, timeout=30)
+        return True
+    except (OSError, subprocess.SubprocessError) as e:
+        print(f"button: {e}", flush=True)
+        return False
+
+
 class Part:
     """The display or the lamp: opened when it is there, and again after a fault."""
 
@@ -317,9 +429,29 @@ def run():
     font, engine = Font(FONT), Engine()
     display, lamp = Part(Display, "display"), Part(Lamp, "lamp")
     heard, tick, rows, light = time.monotonic(), 0, [""] * ROWS, "blink"
-    known = []
+    known, presses = [], queue.SimpleQueue()
+    asked, question, down = -ASK, None, None  # when a second press was asked for, and how; when the computer was told to shut down
+    threading.Thread(target=watch, args=(presses,), daemon=True).start()
     while True:
         begun = time.monotonic()
+        while not presses.empty():
+            at, now = presses.get(), engine.status()
+            # one that came with the first is a double tap, by somebody who has not read the question
+            what = "no" if down else pressed(now, update(), 0.5 <= at - asked < ASK)
+            if what == "ask":
+                question = rows, light = asks(now, swedish())
+                display.show(picture(rows, font))
+                asked = time.monotonic()
+            elif what == "shut":
+                rows, light = shuts(swedish())
+                display.show(picture(rows, font))
+                down = time.monotonic() if power_off() else None
+                question = None
+        # still here long after: it did not shut down
+        if down and time.monotonic() - down > PATIENCE:
+            down = None
+        if question and time.monotonic() - asked >= ASK:
+            question, tick = None, tick + -tick % 8  # as it was, at once
         if tick % 8 == 0:
             now = engine.status()
             if now is not None:
@@ -328,6 +460,10 @@ def run():
                 known = addresses()
             rows, light = says({"engine": now, "waited": time.monotonic() - heard, "update": update(), "card": usb_card(), "addresses": known},
                 swedish(), tick // (4 * TURN))
+            if down:
+                rows, light = shuts(swedish())
+            elif question:
+                rows, light = question
             display.show(picture(rows, font))
         lamp.show(LAMP[light][tick % len(LAMP[light])] == "#")
         tick += 1
@@ -355,6 +491,19 @@ def check():
         except (OSError, ValueError) as e:
             return print(f"    {e}")
 
+    def up():
+        try:
+            line = Line()
+        except OSError as e:
+            # in use: by the panel itself, which runs
+            return e.errno == errno.EBUSY or print(f"    {e}")
+        try:
+            return not line.held()
+        except OSError as e:
+            return print(f"    {e}")
+        finally:
+            line.close()
+
     def driver(wifi):
         return os.path.basename(os.path.realpath(wifi + "/device/driver"))
 
@@ -364,6 +513,7 @@ def check():
         look("the lamp", there(Lamp), "dtoverlay=act-led,gpio=17 in config.txt"),
         look("the USB sound card", usb_card(), f"no USB-Audio in {CARDS}"),
         look("the USB Wi-Fi (mt76x2u)", "mt76x2u" in wifis.values(), f"there is {wifis or 'none'}"),
+        look("the button is up", up(), f"GPIO{PRESS} is low, or cannot be read: its wires"),
         look("the GPIO of the scoreboard", os.path.exists(CHIP), f"no {CHIP}"),
     ]
     sys.exit(not all(found))
@@ -377,7 +527,7 @@ def draw(path):
         ({"update": "installing"}, 0), ({"card": False}, 0), ({"engine": engine | {"sound": False}}, 0), ({"engine": None, "waited": 999}, 0)]
     with open(path, "wb") as f:
         for sv in (False, True):
-            for rows in [says(base | more, sv, turn)[0] for more, turn in all_of] + [ended("reboot", sv)[0], ended("poweroff", sv)[0]]:
+            for rows in [says(base | more, sv, turn)[0] for more, turn in all_of] + [asks(engine | {"playing": busy}, sv)[0], asks(engine, sv)[0], shuts(sv)[0], ended("reboot", sv)[0], ended("poweroff", sv)[0]]:
                 f.write(b"P4\n128 64\n" + bytes(int(f"{b:08b}"[::-1], 2) for b in picture(rows, font)))
 
 
