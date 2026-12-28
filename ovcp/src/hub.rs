@@ -11,7 +11,7 @@ use ovdj_names::{Message, msg};
 use serde_json::{Map, Value, json};
 
 use crate::core::{Audio, ClipInfo, Core, Event, Fx, MediaChange, Reply, Run, is_spotify, streams, track_json};
-use crate::game::{Format, Game};
+use crate::game::{Format, Game, TimeAdapter};
 use crate::gametype;
 use crate::grid::Grid;
 use crate::instance::Saved;
@@ -511,9 +511,13 @@ impl Hub {
         if let Some(a) = adapters {
             (self.game.gametime, self.game.matchdata) = a;
         }
+        // the scoreboard's input is gone from `default.toml`
+        if self.game.gametime == Some(TimeAdapter::Gpio) && self.game.board.is_none() {
+            self.game.gametime = None;
+        }
         self.manual = st.show.match_.clone();
         // The clock by hand went when the server stopped, and the game has gone on since (#459).
-        if let Some((wall, said)) = st.going.filter(|_| self.game.gametime.is_none() || !self.game.connected) {
+        if let Some((wall, said)) = st.going.filter(|_| !self.game.by_ovr() || !self.game.connected) {
             let away = (self.clock)(self.at).ms.saturating_sub(wall);
             let on = self.game.go_on(said, away);
             self.warn(if on { msg!("game.clock_went_on") } else { msg!("game.clock_stands") });
@@ -555,7 +559,7 @@ impl Hub {
 
     /// The show as it is: what a session holds.
     fn show(&mut self) -> state::Show {
-        if self.game.gametime.is_none() || !self.game.connected || self.game.time_set {
+        if !self.game.by_ovr() || !self.game.connected || self.game.time_set {
             self.manual = SavedMatch {
                 game: self.game.game.clone(),
                 score: self.game.time.score,
@@ -1462,6 +1466,14 @@ impl Hub {
         out
     }
 
+    /// The scoreboard's input (#533) says that the game clock runs or stands; None: it cannot be read.
+    pub fn scoreboard(&mut self, running: Option<bool>, now: u64) -> Out {
+        let mut out = self.tick(now);
+        let events = self.game.scoreboard(running);
+        self.send(Fx { events, ..Fx::default() }, &mut out);
+        out
+    }
+
     pub fn ovr_roster(&mut self, game: &str, roster: ovr::Roster) {
         self.game.roster(game, roster);
     }
@@ -1601,7 +1613,8 @@ impl Hub {
         let t = &self.game.time;
         let left = t.left(&self.game.format);
         let overtime = t.period > self.game.format.periods;
-        let mut now = Seen { period: t.period, ended: left == Some(0) || t.final_, clock: t.clock.clone(), running: t.running, ..Seen::default() };
+        let mut now =
+            Seen { period: t.period, ended: left == Some(0) || t.final_, clock: t.clock.clone(), running: self.game.runs(), ..Seen::default() };
         let (last, score) = (t.final_, json!({"home": t.score.0, "away": t.score.1}));
         let mut news: Vec<(&'static str, Value)> = Vec::new();
         if let Some((goals, penalties)) = self.game.site() {
@@ -1639,7 +1652,7 @@ impl Hub {
         } else if now.period == was.period && now.ended && !was.ended && now.period > 0 {
             news.push(end(now.period));
         }
-        if (now.clock != was.clock || now.running != was.running) && now.clock.is_some() {
+        if now.clock != was.clock && now.clock.is_some() || now.running != was.running && now.running.is_some() {
             news.push(("clock", json!({"period": now.period, "overtime": overtime, "clock": now.clock, "left": left, "running": now.running})));
         }
         if !another {
@@ -1690,7 +1703,7 @@ impl Hub {
         json!({
             "wall": wall, "start": start, "penalties": penalties, "intermission": self.game.format.intermission, "periods": self.game.format.periods, "sport": self.core.sport, "transition": ports::in_seconds(self.core.transition.json()),
             "lanes": lanes, "score": {"home": t.score.0, "away": t.score.1}, "period": t.period,
-            "overtime": t.period > self.game.format.periods, "clock": t.clock, "left": t.left(&self.game.format), "running": t.running, "final": t.final_,
+            "overtime": t.period > self.game.format.periods, "clock": t.clock, "left": t.left(&self.game.format), "running": self.game.runs(), "final": t.final_,
             "home": g["home"]["name"], "away": g["away"]["name"],
         })
     }
@@ -2059,7 +2072,7 @@ impl Hub {
         const BREAK: u64 = 30 * 60_000;
         const SOON: f64 = 30.0 * 60.0;
         let t = &self.game.time;
-        let on = !t.final_ && (t.running == Some(true) || self.game.under_way() || self.game_moved.is_some_and(|at| now < at + BREAK));
+        let on = !t.final_ && (self.game.runs() == Some(true) || self.game.under_way() || self.game_moved.is_some_and(|at| now < at + BREAK));
         let (wall, start) = self.today();
         let soon = start.and_then(|s| s.split_once(':')).and_then(|(h, m)| Some(h.parse::<f64>().ok()? * 3600.0 + m.parse::<f64>().ok()? * 60.0));
         !self.playing() && !on && !soon.is_some_and(|at| (at - SOON..at + SOON).contains(&wall))

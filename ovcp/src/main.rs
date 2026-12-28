@@ -218,6 +218,7 @@ async fn main() -> std::io::Result<()> {
     // The adapters as at the first start; a saved state says otherwise.
     (hub.game.gametime, hub.game.matchdata) = adapters;
     hub.game.district = config.ovr.district;
+    hub.game.board = config.gametime.gpio.as_ref().map(|_| Default::default());
     match loaded {
         ovdj_store::Loaded::Ok(st) => {
             eprintln!("state from {}", data.join(ovcp::disk::STATE_FILE).display());
@@ -235,7 +236,11 @@ async fn main() -> std::io::Result<()> {
     hub.game.poller = cfg!(feature = "ovr");
     eprintln!(
         "game time: {}; match data: {}",
-        hub.game.gametime.map_or("no adapter, by hand", |_| "OVR"),
+        match hub.game.gametime {
+            None => "no adapter, by hand",
+            Some(ovcp::game::TimeAdapter::Ovr) => "OVR",
+            Some(ovcp::game::TimeAdapter::Gpio) => "the scoreboard",
+        },
         hub.game.matchdata.map_or("no adapter", |_| "OVR")
     );
     hub.game.lists = cfg!(feature = "ovr");
@@ -370,9 +375,12 @@ async fn main() -> std::io::Result<()> {
     });
     if cfg!(feature = "ovr") {
         follow(shared.clone());
-    } else if adapters != (None, None) {
+    } else if ovr || config.gametime.ovr.is_some() || adapters.1.is_some() {
         eprintln!("--ovr, [gametime.ovr], [matchdata.ovr]: this ovdj-engine is built without the `ovr` feature");
         std::process::exit(2)
+    }
+    if let Some(input) = &config.gametime.gpio {
+        tokio::spawn(ovcp::scoreboard::run(shared.clone(), wired(input)));
     }
     if let Some(mut rx) = reports {
         let s = shared.clone();
@@ -758,6 +766,16 @@ fn follow(s: Shared) {
 
 #[cfg(not(feature = "ovr"))]
 fn follow(_: Shared) {}
+
+/// `[gametime.gpio]` as the edge that reads it wants it.
+fn wired(c: &ovcp::config::Gpio) -> ovcp::scoreboard::Input {
+    use ovcp::scoreboard::{Input, Source};
+    let source = match &c.file {
+        Some(f) => Source::File(f.clone()),
+        None => Source::Pin { gpio: c.pin, low: c.running == ovcp::config::Level::Low },
+    };
+    Input { source, debounce: std::time::Duration::from_millis(c.debounce.into()) }
+}
 
 /// `default.toml` is wrong (`EX_CONFIG` of sysexits.h): to start again changes nothing, so `ovdj-engine.service` does not (#451).
 /// Every other fault may be over at the next try, and the engine is to come back in a game.

@@ -139,6 +139,8 @@ int main(int argc, char **argv) {
     QObject::connect(&catcher, &SpotifyCatcher::redirected, &ovcpViews, [&](const QString &u) { ovcpViews.spotifyCode(u); });
     QObject::connect(&ovcpViews, &OvcpViews::openLogin, &util, [&](const QString &u) { util.openUrl(u); });
 
+    // the beat, and a goal's burst (#406)
+    Pulse pulse(&ovcp, &ovcpGame, &settings, &util);
     // the connection as the pages and the controllers see it: after the views, which hear of a change first
     OvcpLink link(&ovcp);
     // the headphones on this computer, over the network (#90)
@@ -146,8 +148,6 @@ int main(int argc, char **argv) {
     // a few songs of this computer's own, for when the box is gone (#404)
     LocalPlay localPlay(&link, &ovcpGame, &settings);
 
-    // the beat, and a goal's burst (#406)
-    Pulse pulse(&ovcp, &ovcpGame, &settings, &util);
     // the controllers added in Setup (#435): Stream Decks (SD-11), DJ controllers over MIDI (#273) and ShuttlePROs (#384), driven
     // from the In-game view on the same connection
     Controls controls(&link, &ovcpGame, &settings);

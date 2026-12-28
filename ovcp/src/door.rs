@@ -105,6 +105,10 @@ impl Turn<'_> {
         self.0.games(date, games, today, time, now)
     }
 
+    pub fn scoreboard(&mut self, running: Option<bool>, now: u64) -> Out {
+        self.0.scoreboard(running, now)
+    }
+
     pub fn follows(&self) -> Follows {
         self.0.follows()
     }

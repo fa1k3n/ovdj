@@ -6,7 +6,7 @@ the music folder is measured. On a kit: sudo ovdj-kit load. Elsewhere:
 
 It starts an engine of its own, with its own folders and ports, and plays the kit's songs on the output; the engine that runs already
 is left alone. --silent makes an output of its own that nobody hears (needs pactl). At the end is a table for the issue. It ends with 2
-when the sound had a gap, the answers were slow or the computer had too much to do, and with 1 when it could not be measured. Only Python's own library.
+when the sound had a gap, its output was gone for a while, the answers were slow or the computer had too much to do, and with 1 when it could not be measured. Only Python's own library.
 """
 import argparse, json, os, pathlib, shutil, socket, subprocess, sys, tempfile, threading, time, urllib.request
 
@@ -50,6 +50,8 @@ def throttled(said):
 def verdict(rows, cores, power):
     said = []
     for r in rows:
+        if r["gone"]:
+            said.append(f"{r['what']}: the sound output was gone for {max(r['gone'], 0.1):.1f} s: look at its plug and cable, and at the power supply")
         if r["gaps"]:
             said.append(f"{r['what']}: {r['gaps']} gaps in the sound")
         if r["p95"] > SLOW_MS:
@@ -60,8 +62,8 @@ def verdict(rows, cores, power):
 
 
 def table(rows):
-    return "\n".join(["| | CPU, of one core | highest | gaps | answer, p95 | worst |", "|---|---|---|---|---|---|"] +
-                     [f"| {r['what']} | {r['cpu']:.0f} % | {r['top']:.0f} % | {r['gaps']} | {r['p95']:.0f} ms | {r['worst']:.0f} ms |" for r in rows])
+    return "\n".join(["| | CPU, of one core | highest | gaps | output gone | answer, p95 | worst |", "|---|---|---|---|---|---|---|"] +
+                     [f"| {r['what']} | {r['cpu']:.0f} % | {r['top']:.0f} % | {r['gaps']} | {r['gone']:.1f} s | {r['p95']:.0f} ms | {r['worst']:.0f} ms |" for r in rows])
 
 
 def port():
@@ -92,16 +94,65 @@ class Screen:
         raise SystemExit("the engine went away")
 
 
+def stay(s):
+    """The engine closes a screen that says nothing for 15 s: a word now and then."""
+    def ping():
+        try:
+            while True:
+                time.sleep(5)
+                s.s.sendall(b"PING\r\n")
+        except OSError:
+            pass  # it is closed
+    s.s.settimeout(None)
+    threading.Thread(target=ping, daemon=True).start()
+
+
 def follow(at, name):
     """A screen that is open: it hears every event, and the picture of the sound."""
     s = Screen(at, name)
     s.ask("SUBSCRIBE"), s.ask("SUBSCRIBE SPECTRUM")
-    s.s.settimeout(None)
+    stay(s)
     try:
         while s.s.recv(1 << 16):
             pass
     except OSError:
         pass
+
+
+class Output:
+    """When channel 1's output did not play. The engine says so as it happens: one that is back at once is seen too (#557)."""
+
+    def __init__(self):
+        self.times = []  # [from, to]; to is None while it is gone
+        self.over = False  # nobody listens any more
+
+    def heard(self, name, body, now):
+        if name != "OUTPUT" or body.get("channel") != 1:
+            return
+        ok = all(o.get("state") == "ok" for o in body.get("outputs", []))
+        if self.times and self.times[-1][1] is None:
+            if ok:
+                self.times[-1][1] = now
+        elif not ok:
+            self.times.append([now, None])
+
+    def gone(self, began, ended):
+        """How long it was gone in that time, s."""
+        return sum(max(0.0, min(ended if b is None else b, ended) - max(a, began)) for a, b in list(self.times))
+
+    def follow(self, at):
+        try:
+            s = Screen(at, "load-output")
+            s.ask("SUBSCRIBE")
+            stay(s)
+            for line in s.f:
+                # 101 NAME, then its JSON on a line
+                if line.startswith("101 "):
+                    self.heard(line.split()[1], json.loads(s.f.readline()), time.monotonic())
+        except OSError:
+            pass  # the engine is stopped
+        finally:
+            self.over = True
 
 
 def measured(info):
@@ -155,7 +206,8 @@ def run(a, tmp, undo):
     s.ask(f'LANE ADD {GOAL} "Home goal"')
 
     hz, stat = os.sysconf("SC_CLK_TCK"), pathlib.Path(f"/proc/{engine.pid}/stat")
-    rows = []
+    rows, sound = [], Output()
+    threading.Thread(target=sound.follow, args=(tcp,), daemon=True).start()
 
     def part(what, step=None, every=3.0, until=None):
         """`step` is done every so often, while the CPU, the answers and the gaps are noted."""
@@ -178,8 +230,10 @@ def run(a, tmp, undo):
         state = {o.get("state") for o in info["channels"]["1"].get("outputs", [])}
         if state != {"ok"}:
             raise SystemExit(f"{what}: the output {output} does not play ({', '.join(map(str, state)) or 'none'}): ovdj-engine --list-outputs")
+        if sound.over:
+            raise SystemExit(f"{what}: the engine no longer said how the output is")
         mean, top = cpu(used, hz)
-        rows.append(dict(what=what, cpu=mean, top=top, gaps=gaps(info) - before, p95=p95(took), worst=max(took)))
+        rows.append(dict(what=what, cpu=mean, top=top, gaps=gaps(info) - before, gone=sound.gone(began, time.monotonic()), p95=p95(took), worst=max(took)))
 
     others = [c for c in beats.values() if c.startswith("break/")]
     turn = [0]

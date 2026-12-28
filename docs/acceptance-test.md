@@ -1143,8 +1143,8 @@ Needs: the standard game, and songs in **Media**.
 
 ### A55. A wrestling show
 
-Covers: DC-157, DC-166, DC-167, RP-187
-Needs: a song each for three wrestlers, one short sound such as breaking glass, a bell, cheers, and intermission music, in the music folder.
+Covers: DC-157, DC-166, DC-167, SD-37, RP-187
+Needs: a song each for three wrestlers, one short sound such as breaking glass, a bell, cheers, and intermission music, in the music folder. A Stream Deck for step 11, if there is one.
 Best done with someone who runs shows: write down what they look for and do not find.
 
 1. In **Sessions**, press **Start from it** at **Professional wrestling**, and confirm. → **In-game** has **Wrestler 1** and **Wrestler 2** as
@@ -1162,7 +1162,10 @@ Best done with someone who runs shows: write down what they look for and do not 
 8. While it plays, press **Next match**. → The next two are in the same places, and the theme plays on.
 9. Press the tab at the bottom, and the match before. → You are back in it. Go on to the last one. → **Next match** says that the card is done.
 10. Hold **Announce** while a song plays. → The music is low while you speak.
-11. With a Stream Deck: press **Someone else** on it. → Everyone on the card is on its keys, and one press plays. **Back** goes back.
+11. With a Stream Deck: go back to the first match, and press **Next match** on the deck. → The first two keys are the next two wrestlers.
+    **Bell** and the other keys stay where they are. **Next match** says which match it goes to, such as **3 of 3**.
+    Press **Someone else** on the deck. → Everyone on the card is on its keys, those of this match last. Press **Back**, the first key. → The keys
+    are as before. Press **Someone else** again, and a wrestler. → The entrance plays, and the keys are as before.
 12. In **Setup › Look**, choose **Svenska**, and start from **Wrestling** in **Sessioner**. → **Wrestlare 1**, **Ringklocka**, **Titelfanfar**. Start
     from your own game type again.
 
@@ -1253,6 +1256,27 @@ Needs: **Professional wrestling** started from, and the songs of A55. On a touch
 7. Do the same with the menu at **···**. Remove a match. → It asks once more first.
 8. Close OV DJ Desktop and open it. → The card is as you made it, at the match it was at.
 9. Is it clear what is dragged where, without having read this?
+
+### A61. The arena's scoreboard **[HW]**
+
+Covers: DC-177, RP-210
+Needs: the arena's scoreboard on the input of the Engine computer, a song on **Intermission**, and somebody at the scoreboard. **Measure the
+voltage of the scoreboard's jack before anything is connected.** Without the hardware: put `[gametime.gpio]` with `file = "/tmp/clock"` in
+`default.toml`, and write 1 or 0 to that file instead of starting and stopping the clock.
+
+1. Put `[gametime.gpio]` in `default.toml` and restart the Engine. In **Setup › Game**, press **Scoreboard** at **Game time**. → "Scoreboard · the
+   arena's clock stands".
+2. Start the arena's clock. → It says that the clock runs, and **In-game** has the 1st period and a clock that follows the arena's. If it says the
+   opposite of what is so, change `running` to `"high"`.
+3. Stop and start it ten times, sometimes fast. → The desk follows at once each time, and after it the two clocks are within a second.
+4. Click the clock in **In-game** and set it wrong by a minute. → It goes on from there. Set it right.
+5. In **Automation & Alerts**, add **One minute left of a period**, and **Intermission music when a period ends** with **Intermission**. Start and
+   stop the arena's clock in the period. → No music starts or stops: that is yours to do. Set the clock to 18:50 while the arena's runs. → The
+   alert comes ten seconds later. Let the period run out. → The intermission's music starts.
+6. Write down what the arena's clock does before the game and in the intermission: does the desk's clock start when a warm-up or an
+   intermission is counted down on the scoreboard?
+7. Pull the cable out while the clock runs. → The desk's clock stops. Press **By hand**, and go on with the clock in **In-game**.
+8. With a game on OVR, choose **OVR**. → The time is OVR's, and the line says whether the arena's clock runs.
 
 ## Part B. The desk with the Stream Deck
 
@@ -2058,6 +2082,8 @@ Needs: G1. Nothing else plays on the Pi. Do this before G5. It takes about 5 min
 4. The same with the Pi's own headphone jack, if `sudo ovdj-kit sound` lists it. → Write down whether it is listed, and how it sounds. Fedora does not
    promise that it works.
 5. Choose the USB sound card again. → Your shortcuts and songs are as before.
+6. Run `sudo ovdj-kit load` once more, and in the part "a song" pull out the sound card's USB plug and put it back at once. → At the end it says that
+   the sound output was gone, and for how long, and not "It keeps up." (#557).
 
 ### G9. The kit from its card image **[HW] [2 PC]**
 
@@ -2360,12 +2386,13 @@ Write **OK**, **Fail** or **Skipped**, and a few words.
 | A52 | What moves with the music | laptop; a phone for step 6 | |
 | A53 | Alerts | laptop, phone, headphones; a game on OVR for step 8 | |
 | A54 | Changing page | laptop | |
-| A55 | A wrestling show | laptop | |
+| A55 | A wrestling show | laptop; a Stream Deck for step 11 | |
 | A56 | The background is the sport's | laptop | |
 | A57 | By finger and by keys | laptop; a touch screen for steps 1 and 2 | |
 | A58 | Handball and basketball | laptop | |
 | A59 | How the next song comes in, and the bar | laptop, good headphones or loudspeakers | |
 | A60 | The card of a wrestling show | laptop; a touch screen if there is one | |
+| A61 | The arena's scoreboard | the kit in the arena [HW]; or a file, at home | |
 | B1 | Plug it in, pull it out | laptop, deck [HW] | |
 | B2 | Play from the deck | laptop, deck [HW] | |
 | B3 | The Announce key | laptop, deck [HW] | |

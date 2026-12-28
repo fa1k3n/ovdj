@@ -46,6 +46,8 @@ pub mod ovr_fetch;
 pub mod pair;
 pub mod playlog;
 pub mod ports;
+#[cfg(feature = "server")]
+pub mod scoreboard;
 pub mod script;
 #[cfg(feature = "server")]
 pub mod server;
