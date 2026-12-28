@@ -44,7 +44,7 @@ room for the bar (#419):
 - **Fixed means** that a venue cannot move, resize, edit or remove them. Whoever wants Stop music or Stop now larger adds a
   shortcut with that action.
 - Between a fixed control and the next one there are at least 12 px.
-- **The bar** (#419) says what plays and the time left, beside the three. It is 52 px high, over the bottom strip of the page.
+- **The bar** (#419) says what plays and the time left, beside the three. It is 52 px high, over the bottom strip of the page, whose room is always kept free: nothing moves when it comes.
 - **It is shown only while something is heard in the arena:** a song, a sound effect or Spotify. A horn alone shows it. It stays while
   a song is paused, as Resume is there. When nothing plays it is hidden.
 - In-game keeps its room free, so that no shortcut moves when it comes or goes.

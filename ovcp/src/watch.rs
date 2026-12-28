@@ -105,6 +105,10 @@ impl Watch {
             Audio::Stop { lane, .. } => {
                 self.voices.remove(lane);
             }
+            // One that waits for its beat is of no use after this: it would wait on when it is resumed (#558).
+            Audio::Pause { lane, .. } if self.voices.get(lane).is_some_and(|v| v.since > now) => {
+                self.voices.remove(lane);
+            }
             Audio::Pause { lane, fade } | Audio::FadeOut { lane, fade } => {
                 if let Some(v) = self.voices.get_mut(lane) {
                     // it plays on while it fades; one that is silent stays where it is
