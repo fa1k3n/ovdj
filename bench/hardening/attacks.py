@@ -1436,6 +1436,10 @@ def scoreboard():
             bad.append(f"the next period's start: {is_['period']}, {is_['clock']}")
         if plays("1-10"):
             bad.append("the next period has begun, and only now the intermission's music starts")
+        ask("STOP 1-10 MIX 0"), ask("LOADBG 1-10 break/c"), ask("MATCH SET CLOCK 39:55"), time.sleep(1)
+        arena(False, 2), e.stop(signal.SIGKILL), e.start(), time.sleep(63)  # in the minute at the period's end (#579)
+        if not plays("1-10"):
+            bad.append(f"killed in the minute at the period's end, the game has {game()['clock']}, and the intermission is silent")
     finally:
         e.stop()
         f.unlink(missing_ok=True)

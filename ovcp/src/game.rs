@@ -878,7 +878,10 @@ impl Game {
     /// The clock runs or stands as the scoreboard does, in the period it is in.
     fn as_the_board(&mut self) {
         match self.board.and_then(|b| b.running) {
-            Some(false) if self.time.running == Some(true) => self.set_run(None, false),
+            // after a restart nobody has said yet that it stands, and the period may be over (#579)
+            Some(false) if self.time.running == Some(true) || self.time.running.is_none() && self.time.period > 0 && !self.time.final_ => {
+                self.set_run(None, false)
+            }
             Some(true) if self.time.running != Some(true) && self.time.period > 0 && self.time.left(&self.format) != Some(0) => {
                 self.set_run(None, true)
             }
@@ -1046,6 +1049,32 @@ mod tests {
         g.feed((None, None)).unwrap();
         g.apply(&MatchOp::Set(MatchSet { clock: Some("59:59".into()), run: Some(false), ..Default::default() })).unwrap();
         assert_eq!(at(&mut g, 9000, None), is(3, "59:59", false));
+    }
+
+    /// The engine is restarted in the minute after the arena's last stop (#579). Requirements: RP-210.
+    #[test]
+    fn a_period_is_over_after_a_restart_when_the_count_is_a_little_behind() {
+        let is = |p: u32, c: &str, r: bool| (p, c.to_string(), Some(r));
+        let after = |clock: &str| {
+            let mut g = Game { board: Some(Board::default()), gametime: Some(TimeAdapter::Gpio), ..Game::default() };
+            g.time = GameTime { period: 1, clock: Some(clock.into()), ..GameTime::default() };
+            g
+        };
+        let mut g = after("19:56");
+        assert_eq!(at(&mut g, 1, false), is(1, "19:56", false));
+        assert_eq!(at(&mut g, 60, None), is(1, "19:56", false), "a minute from the restart, as nobody knows how long it stood");
+        assert!(matches!(g.run(61_000), Ran::Over(_)));
+        assert_eq!(at(&mut g, 100, true), is(2, "20:00", true));
+        // the arena goes on within the minute: a stop in play
+        let mut g = after("19:56");
+        at(&mut g, 1, false);
+        assert_eq!(at(&mut g, 30, true), is(1, "19:56", true));
+        // elsewhere in the period it only stands, and before the game there is nothing to stand
+        let mut g = after("12:00");
+        at(&mut g, 1, false);
+        assert_eq!(at(&mut g, 900, None), is(1, "12:00", false));
+        let mut g = Game { board: Some(Board::default()), gametime: Some(TimeAdapter::Gpio), ..Game::default() };
+        assert_eq!(at(&mut g, 1, false), (0, String::new(), None));
     }
 
     /// Requirements: RP-210.
