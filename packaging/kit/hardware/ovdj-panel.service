@@ -1,5 +1,5 @@
 [Unit]
-Description=The display and the lamp on the OV DJ kit's box
+Description=The display, the lamp and the button on the OV DJ kit's box
 # from early on, so that the box shows that it starts; the engine comes long after
 After=systemd-udevd.service systemd-modules-load.service
 

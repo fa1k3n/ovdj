@@ -2180,7 +2180,7 @@ Client ID given once: `ovdj-engine --spotify-client-id ID` as the user that runs
 
 ### G12. The box: display, lamp, sound card and Wi-Fi **[HW]**
 
-Covers: RP-207, RP-208, RP-209
+Covers: RP-207, RP-208, RP-209, RP-213
 Needs: the box of #532, with a card as in G9 and an `admin` password in **ovdj-kit.txt**. None of this has been tried on a real Pi.
 
 1. Plug the power in. → The green lamp blinks, and the display says **Startar …** Within some minutes the lamp is steady, and the display says
@@ -2192,9 +2192,15 @@ Needs: the box of #532, with a card as in G9 and an `admin` password in **ovdj-k
 5. Pull the USB sound card out. → The display says **Inget ljud: USB-ljudkortet saknas**, and the lamp gives two short flashes at a time. Put it back, and play
    again. → The sound is back in LINE OUT, and the lamp is steady.
 6. Run `nmcli device` on the box. → One Wi-Fi is connected, and the other one is **unmanaged**. Walk away with the phone, and write down how far it holds.
-7. Run `sudo poweroff`. → The display says **Nu kan du stänga av**, and the lamp is off. Switch off.
-8. Switch on, play a song, and switch off in the middle of it. Switch on again. → It starts as usual, with the shortcuts, the score and the list of what was played.
-9. Put an update on a stick, as in G10. → While it is laid down the lamp blinks, and the display says **Uppdaterar. Stäng inte av strömmen**.
+7. With nothing playing and no game on, press the button on the front. → **Stänger av …** at once, and then **Nu kan du stänga av** with the lamp off. Write
+   down how long it took. Switch off and on. → It starts, with the shortcuts, the score and the list of what was played.
+8. Play a song and press the button. → **Musik spelas. Tryck igen för avstängning**, and the song plays on. Wait 4 seconds. → The display is as before. Press,
+   wait a second, and press again. → It shuts down.
+9. Switch on, start the 1st period with nothing playing, and press the button once. → **En match pågår**, and it does not shut down.
+10. Hold the button down while you switch the power on, and for a minute more. → It starts, and stays on.
+11. Play a song, and cut the power in the middle of it. Switch on again. → It starts as usual, with the shortcuts, the score and the list of what was played.
+12. Put an update on a stick, as in G10. → While it is laid down the lamp blinks, and the display says **Uppdaterar. Stäng inte av strömmen**. Press the button
+    then. → Nothing happens.
 
 ### G13. Update the kit from OV DJ Desktop **[HW] [2 PC]**
 

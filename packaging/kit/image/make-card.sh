@@ -30,7 +30,7 @@ cp "$work/fw/usr/share/uboot/rpi_arm64/u-boot.bin" "$work/card/rpi-u-boot.bin"
 # the box (#532): the display on I2C, and the Pi's activity lamp on the front
 cat >>"$work/card/config.txt" <<'EOF'
 
-# The OV DJ kit's box: the display (I2C on pins 3 and 5) and the green lamp (GPIO17, pin 11)
+# The OV DJ kit's box: the display (I2C on pins 3 and 5) and the green lamp (GPIO17, pin 11). The button (GPIO5, pin 29) needs nothing
 [pi4]
 dtparam=i2c_arm=on
 dtoverlay=act-led,gpio=17
