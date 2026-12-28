@@ -27,12 +27,13 @@ esp=$(lsblk -rno PATH,PARTTYPE "$loop" | awk '$2 == "c12a7328-f81f-11d2-ba4b-00a
 mount "$esp" "$work/card"
 cp -r "$work/fw/boot/efi/." "$work/card/"
 cp "$work/fw/usr/share/uboot/rpi_arm64/u-boot.bin" "$work/card/rpi-u-boot.bin"
-# the box (#532): the display on I2C, and the Pi's activity lamp on the front
+# the box (#532): the display on SPI, and the Pi's activity lamp on the front
 cat >>"$work/card/config.txt" <<'EOF'
 
-# The OV DJ kit's box: the display (I2C on pins 3 and 5) and the green lamp (GPIO17, pin 11). The button (GPIO5, pin 29) needs nothing
+# The OV DJ kit's box: the display (SPI, pins 18, 19 and 22 to 24) and the green lamp (GPIO17, pin 11). The button (GPIO3, pin 5)
+# needs nothing here: no dtoverlay=gpio-shutdown, which would not ask while music plays
 [pi4]
-dtparam=i2c_arm=on
+dtparam=spi=on
 dtoverlay=act-led,gpio=17
 [all]
 EOF

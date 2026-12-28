@@ -87,24 +87,28 @@ sudo packaging/kit/image/make-card.sh localhost/ovdj-kit ovdj-kit.raw
 
 ### The box with a display
 
-The card image has all of this set. The display is Waveshare's 1.3" OLED module (C), with the resistor marked IM on its back moved to 1 (I2C).
+The card image has all of this set. The display is a 3.12" OLED of 256 x 64 dots with an SSD1322; one with 16 pins is set to 4-wire SPI by the jumpers on its
+back, as its seller says.
 
 | Part | Pin of the Raspberry Pi 4 |
 |---|---|
-| Display VCC, GND | 1 (3.3 V), 9 |
-| Display DIN, CLK | 3, 5 |
-| Display RST | 7 (GPIO4) |
-| Display DC, CS | ground, both |
+| Display VCC, GND | 1 (3.3 V), 6 |
+| Display SCL (clock), SDA (data) | 23 (GPIO11), 19 (GPIO10) |
+| Display CS, DC | 24 (GPIO8), 22 (GPIO25) |
+| Display RES | 18 (GPIO24), and 10 kΩ from there to 3.3 V |
 | Green lamp, with its resistor | 11 (GPIO17) |
+| Button on the front, one that springs back | 5 (GPIO3) and 9 (ground), no resistor |
 | Scoreboard's opto board | 13 (GPIO27) |
-| Button on the front, one that springs back | 29 (GPIO5) and 30 (ground), no resistor |
 
-The wiring on Waveshare's own page puts RST on GPIO27: that is the scoreboard's here. `sudo /usr/libexec/ovdj/ovdj-panel check` says which parts the
-Pi finds. Connect nothing else to GPIO5: when it goes to ground the kit shuts down. The USB Wi-Fi (MT7612U) is used instead of the Pi's own whenever it is there.
+The resistor on RES keeps the last text on the display when the Pi is off. Without it that text may go out after some seconds.
+
+Do not put `dtoverlay=gpio-shutdown` in `config.txt`: the kit reads the button itself, and that would shut down at the first press, also in a game.
+`sudo /usr/libexec/ovdj/ovdj-panel check` says which parts the Pi finds; whether the display works is only seen on it. Connect nothing else to GPIO3: when it goes
+to ground the kit shuts down. The USB Wi-Fi (MT7612U) is used instead of the Pi's own whenever it is there.
 
 **To switch it off:** press the button. The display says that it shuts down, and then that you can switch off; now use the power switch. While music
-plays or a game is on, it asks for a second press within 4 seconds. While the kit updates, the button does nothing. The button does not switch
-the kit on: turn the power switch off and on.
+plays or a game is on, it asks for a second press within 4 seconds. While the kit updates, the button does nothing. When the kit is
+shut down and still has power, a press starts it again.
 
 ### On a Fedora of your own
 
