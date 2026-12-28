@@ -311,13 +311,19 @@ QVariantMap OvcpViews::ovr() const {
         text = o.value("connected").toBool() && !t.value("home").toString().isEmpty() ? QString("%1 – %2").arg(t.value("home").toString(), t.value("away").toString())
                                                                                      : tr("Game %1").arg(game);
     const Feed time = feedOf(m_game->match(), o, "gametime"), data = feedOf(m_game->match(), o, "matchdata");
+    // The arena's scoreboard (#533): null when the Engine computer has no input for it.
+    const QJsonValue board = m_game->match().value("scoreboard");
+    QString gametimeText = time.ovr() || time.scoreboard() ? feedText(time) : QString();
+    if (const QJsonValue runs = board.toObject().value("running"); !gametimeText.isEmpty() && runs.isBool())
+        gametimeText += " · " + (runs.toBool() ? tr("the arena's clock runs") : tr("the arena's clock stands"));
     return {{"on", o.value("on").toBool()},
             {"game", game},
             {"connected", o.value("connected").toBool()},
             {"polling", o.value("polling").toBool()},
             {"gametime", time.adapter},
-            {"gametimeText", time.ovr() ? feedText(time) : QString()},
-            {"gametimeWarn", time.ovr() && time.state != "ok"},
+            {"gametimeText", gametimeText},
+            {"gametimeWarn", (time.ovr() || time.scoreboard()) && time.state != "ok"},
+            {"scoreboard", board.isObject()},
             {"matchdata", data.adapter},
             {"matchdataText", data.ovr() ? feedText(data) : QString()},
             {"matchdataWarn", data.ovr() && data.state != "ok"},

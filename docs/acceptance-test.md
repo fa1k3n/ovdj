@@ -1257,6 +1257,27 @@ Needs: **Professional wrestling** started from, and the songs of A55. On a touch
 8. Close OV DJ Desktop and open it. → The card is as you made it, at the match it was at.
 9. Is it clear what is dragged where, without having read this?
 
+### A61. The arena's scoreboard **[HW]**
+
+Covers: DC-177, RP-210
+Needs: the arena's scoreboard on the input of the Engine computer, a song on **Intermission**, and somebody at the scoreboard. **Measure the
+voltage of the scoreboard's jack before anything is connected.** Without the hardware: put `[gametime.gpio]` with `file = "/tmp/clock"` in
+`default.toml`, and write 1 or 0 to that file instead of starting and stopping the clock.
+
+1. Put `[gametime.gpio]` in `default.toml` and restart the Engine. In **Setup › Game**, press **Scoreboard** at **Game time**. → "Scoreboard · the
+   arena's clock stands".
+2. Start the arena's clock. → It says that the clock runs, and **In-game** has the 1st period and a clock that follows the arena's. If it says the
+   opposite of what is so, change `running` to `"high"`.
+3. Stop and start it ten times, sometimes fast. → The desk follows at once each time, and after it the two clocks are within a second.
+4. Click the clock in **In-game** and set it wrong by a minute. → It goes on from there. Set it right.
+5. In **Automation & Alerts**, add **One minute left of a period**, and **Intermission music when a period ends** with **Intermission**. Start and
+   stop the arena's clock in the period. → No music starts or stops: that is yours to do. Set the clock to 18:50 while the arena's runs. → The
+   alert comes ten seconds later. Let the period run out. → The intermission's music starts.
+6. Write down what the arena's clock does before the game and in the intermission: does the desk's clock start when a warm-up or an
+   intermission is counted down on the scoreboard?
+7. Pull the cable out while the clock runs. → The desk's clock stops. Press **By hand**, and go on with the clock in **In-game**.
+8. With a game on OVR, choose **OVR**. → The time is OVR's, and the line says whether the arena's clock runs.
+
 ## Part B. The desk with the Stream Deck
 
 You sit at the laptop with a Stream Deck beside you. Close every other program that uses the deck.
@@ -2369,6 +2390,7 @@ Write **OK**, **Fail** or **Skipped**, and a few words.
 | A58 | Handball and basketball | laptop | |
 | A59 | How the next song comes in, and the bar | laptop, good headphones or loudspeakers | |
 | A60 | The card of a wrestling show | laptop; a touch screen if there is one | |
+| A61 | The arena's scoreboard | the kit in the arena [HW]; or a file, at home | |
 | B1 | Plug it in, pull it out | laptop, deck [HW] | |
 | B2 | Play from the deck | laptop, deck [HW] | |
 | B3 | The Announce key | laptop, deck [HW] | |

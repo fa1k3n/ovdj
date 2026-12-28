@@ -273,6 +273,8 @@ pub fn good_name(n: &str) -> bool {
 pub enum TimeAdapter {
     /// The game followed on OVR. 10 to 25 s late: to show, not to start music from.
     Ovr,
+    /// The venue's scoreboard on an input of this computer (#533): it says when the clock runs, and the engine counts.
+    Gpio,
 }
 
 /// What feeds the match data.
