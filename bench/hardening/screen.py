@@ -288,6 +288,6 @@ class Screen:
             shows, at = seconds(mine["clock"]) + now - self.clock, seconds(is_["clock"])
             if abs(shows - at) > 1.6 + getattr(self.c, "gap", 0):
                 raise Broken("screen: match clock runs", f"a screen shows {shows:.0f} s, the engine is at {is_['clock']}: {json.dumps({k: is_.get(k) for k in ('period', 'left', 'format')})}")
-        for k in ("score", "period", "home", "away", "format", "final") + (() if runs else ("clock", "left")):
+        for k in ("score", "period", "home", "away", "format", "final", "scoreboard") + (() if runs else ("clock", "left")):
             if self.state["match"].get(k) != real["match"].get(k):
                 raise Broken(f"screen: match {k}", differ(self.state["match"].get(k), real["match"].get(k), k))
