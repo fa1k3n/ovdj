@@ -10,7 +10,7 @@ name = "ovcp"
 
 [features]
 # The network edges (ovdj-engine): TCP for trying OVCP by hand from a terminal, and WebSocket; default.toml (the venue).
-server = ["dep:tokio", "dep:axum", "dep:socket2", "dep:toml", "dep:tower-http", "dep:getrandom", "dep:chrono", "media"]
+server = ["dep:tokio", "dep:axum", "dep:gpiocdev", "dep:socket2", "dep:toml", "dep:tower-http", "dep:getrandom", "dep:chrono", "media"]
 # Real sound through rodio (ovdj-engine --sound), on the sound server's outputs through cpal's PulseAudio host (pure
 # Rust, no system library: it lists PipeWire's and PulseAudio's sinks, Bluetooth included). Without it the sound edge only has fakes.
 sound = ["dep:rodio", "dep:cpal", "dep:ebur128", "dep:opusic-c", "dep:ovdj-link", "dep:ovdj-stretch"]
@@ -61,6 +61,10 @@ tokio = { version = "1", features = ["rt-multi-thread", "macros", "net", "io-uti
 tracing-subscriber = { version = "0.3", default-features = false, features = ["fmt"], optional = true }
 socket2 = { version = "0.6", optional = true }
 tower-http = { version = "0.6", default-features = false, features = ["fs"], optional = true }
+
+# the venue's scoreboard on a pin of a Raspberry Pi (`[gametime.gpio]`, #533)
+[target.'cfg(target_os = "linux")'.dependencies]
+gpiocdev = { version = "0.8", optional = true }
 
 [dev-dependencies]
 futures-util = "0.3"

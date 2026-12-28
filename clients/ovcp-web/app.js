@@ -123,7 +123,7 @@ function newGameCommand() {
 }
 
 /**
- * What feeds a section of the match (#191), `gametime` or `matchdata`: its adapter, `ovr` or `off` (none: the score is by
+ * What feeds a section of the match (#191), `gametime` or `matchdata`: its adapter, `ovr`, `gpio` (the arena's scoreboard) or `off` (none: the score is by
  * hand, there is no match data), and its state: `ok`, `waiting` (nothing read yet) or `stale` (no answer: what was read
  * last stays). `ovr` is the server's OVR connection, for a server that does not say.
  */
@@ -133,7 +133,7 @@ function feedOf(match, ovr, section) {
   const on = section === 'gametime' ? ovr.connected : ovr.on;
   return { adapter: on ? 'ovr' : 'off', state: ovr.connected || !on ? 'ok' : 'waiting' };
 }
-const feedText = f => f.adapter !== 'ovr' ? tr('By hand') : f.state === 'stale' ? tr('No answer from OVR') : f.state === 'waiting' ? tr('Waiting for OVR') : 'OVR';
+const feedText = f => f.adapter === 'gpio' ? f.state === 'ok' ? tr('Scoreboard') : tr('No signal from the scoreboard') : f.adapter !== 'ovr' ? tr('By hand') : f.state === 'stale' ? tr('No answer from OVR') : f.state === 'waiting' ? tr('Waiting for OVR') : 'OVR';
 
 /**
  * The teams by hand (#77), for a game OVR does not report: MATCH SET with both names; a short form left empty is
@@ -1382,7 +1382,7 @@ function main() {
     }
     // Where it comes from, marked when OVR has not answered; and the match data's own score when it is another one.
     const feed = feedOf(m, S.ovr, 'gametime');
-    const src = `<small class="src${feed.adapter === 'ovr' && feed.state !== 'ok' ? ' late' : ''}">${feedText(feed)}</small>`;
+    const src = `<small class="src${feed.adapter !== 'off' && feed.state !== 'ok' ? ' late' : ''}">${feedText(feed)}</small>`;
     const rec = m.mismatch && m.matchdata && m.matchdata.score;
     const other = rec ? `<small class="rec">${tr('OVR has {score}', { score: `${rec.home}–${rec.away}` })}</small>` : '';
     const st = gameStart();
@@ -1941,10 +1941,13 @@ function main() {
       const [section, adapter] = b.dataset.feed.split(':');
       b.classList.toggle('on', feedOf(S.match, S.ovr, section).adapter === adapter);
     }
+    // only where the Engine computer has an input for it (#533)
+    $('feeds').querySelector('[data-feed="gametime:gpio"]').hidden = !S.match.scoreboard;
     for (const section of ['gametime', 'matchdata']) {
       const f = feedOf(S.match, S.ovr, section), el = $(`feed-${section}`);
-      el.hidden = f.adapter !== 'ovr';
-      el.textContent = feedText(f);
+      const runs = section === 'gametime' && S.match.scoreboard ? S.match.scoreboard.running : null;
+      el.hidden = f.adapter === 'off';
+      el.textContent = feedText(f) + (runs === null ? '' : ` · ${runs ? tr('the arena\'s clock runs') : tr('the arena\'s clock stands')}`);
       el.classList.toggle('late', f.state !== 'ok');
     }
     const g = gameOf(), id = S.ovr.game;

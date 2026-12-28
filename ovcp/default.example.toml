@@ -117,6 +117,16 @@ enabled = false
 #
 # [gametime.ovr]
 # [matchdata.ovr]
+#
+# The arena's scoreboard on a GPIO of this computer: a contact that says whether the game clock runs, at once and without a
+# network. Measure the scoreboard's voltage before anything is connected, and keep it apart from this computer with an
+# optocoupler. This table is read at every start, as it says what is wired. The screens then have Scoreboard as a third choice;
+# with OVR chosen, OVR gives the time and the input only says whether the clock runs.
+#
+# [gametime.gpio]
+# pin = 27          # the GPIO's number: 27 is pin 13 of a Raspberry Pi
+# running = "low"   # its level while the clock runs: "low" or "high"
+# debounce = 20     # ms that a new level has to stay
 
 # OVR's own settings, whichever sections it feeds.
 [ovr]

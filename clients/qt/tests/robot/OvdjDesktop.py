@@ -65,6 +65,7 @@ class OvdjDesktop:
         self.ovcp_port = None
         self.host = "127.0.0.1"
         self.headphones = False
+        self.scoreboard = False
         self.buses = []
 
     # ---------- the OVCP server ----------
@@ -148,6 +149,7 @@ class OvdjDesktop:
         self.stop_ovcp_server()
         self.ovcp_port = None
         self.headphones = False
+        self.scoreboard = False
         self.buses = []
         self.tmp = f"{self.home}/{name}"
         os.makedirs(f"{self.home}/sticks", exist_ok=True)
@@ -206,6 +208,21 @@ class OvdjDesktop:
         return self._wait("The PIN in the server's log", check, "5s")
 
     @keyword
+    def wire_a_scoreboard(self):
+        """The server started next has the arena's scoreboard on an input (#533), whose clock stands."""
+        if self.tmp is None:
+            self.tmp = tempfile.mkdtemp(prefix="ovdj-desktop-robot-")
+        self.scoreboard = True
+        self.the_scoreboard("0")
+
+    @keyword
+    def the_scoreboard(self, says):
+        """`1`: the arena's clock runs; `0`: it stands; anything else: the input cannot be read."""
+        new = Path(f"{self.tmp}/scoreboard.new")
+        new.write_text(str(says))
+        new.rename(f"{self.tmp}/scoreboard")
+
+    @keyword
     def start_ovcp_server(self, *extra):
         """Start ovdj-engine (fake audio, its demo clips) on a free port, with its own data folder and a
         default.toml with channels 1 and 2; `extra` are more options, such as --spotify-sim (which needs the
@@ -231,6 +248,8 @@ class OvdjDesktop:
                 f.write('\n[pfl]\noutputs = [{ network = "desks" }]\n')
             elif self.headphones and self.headphones != "arena":
                 f.write('\n[pfl]\noutputs = [{ name = "headphones" }]\n')
+            if self.scoreboard:
+                f.write(f'\n[gametime.gpio]\nfile = "{self.tmp}/scoreboard"\n')
         exe = os.environ.get("OVDJ", str(ROOT / "target/release/ovdj-engine"))
         args = [exe, "--config", config, "--listen", f"{self.host}:{self.ovcp_port}", "--ws", f"127.0.0.1:{_free_port()}",
                 "--data", f"{self.tmp}/ovcp-data", "--scripts", f"{self.tmp}/scripts", *[str(x) for x in extra]]
