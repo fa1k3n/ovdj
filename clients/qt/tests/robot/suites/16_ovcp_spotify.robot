@@ -105,13 +105,15 @@ A Link That Is Not Spotify Is Refused
 The Level Meter Is Not Shown For Spotify
     [Tags]    DC-65    SP-15
     Go To    in-game
+    # for a song of a file it is there
+    OVCP Send    PLAY 1-20 pause/organ-loop
     Should Be Visible    ovcp-meter
+    OVCP Send    STOP 1-20 MIX 0
     OVCP Send    PLAY 1-60
     Text Should Contain    ovcp-np-title    Sim 4uLU6h
     Should Not Be Visible    ovcp-meter
     OVCP Send    STOP 1-60 MIX 0
     Text Should Be    ovcp-np-title    Nothing playing    timeout=5s
-    Should Be Visible    ovcp-meter
 
 A Spotify Song That Never Starts Leaves The Break Music Playing
     [Tags]    RP-186

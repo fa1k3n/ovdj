@@ -1,0 +1,124 @@
+*** Settings ***
+Documentation     The check before a game (#401): the card on In-game, the page with what to look at, the songs that are not found, a
+...               test sound, and an Engine that is gone. Against the web screen's fake server (clients/ovcp-web/dev/fake.mjs --tcp).
+Resource          ../resources/common.resource
+Suite Setup       Start Before A Game
+Suite Teardown    Stop OV DJ Desktop
+Test Teardown     Screenshot If Failed
+
+*** Keywords ***
+Start Before A Game
+    Start Fake OVCP
+    Fake    /fake/pregame
+    Start Client
+    Resize Window    1366    768
+    Should Be Visible    ovcp-ingame
+    Text Should Be    ovcp-conn    Connected
+
+*** Test Cases ***
+Everything In Order Is One Green Line
+    [Tags]    DC-179
+    Should Be Visible    check-card
+    Text Should Be    check-card-title    Ready for the game
+    Should Not Be Visible    check-card-brief
+    Take Screenshot    check-ready-ingame
+    Click    check-card-look
+    Should Be Visible    view-check
+    Text Should Be    check-title    Ready for the game
+    Text Should Contain    check-sound    2 outputs answer
+    Text Should Be    check-deck    Not set up here
+    Take Screenshot    check-ready
+    # In-game in the menu goes back too, though it is lit
+    Click    ovcp-nav-in-game
+    Should Be Visible    ovcp-ingame
+
+What Is Wrong Is Said With What To Do
+    [Tags]    DC-179
+    Fake    /fake/check?songs=silent&ovr=none
+    Text Should Be    check-card-title    Before the game: 2 things to look at
+    Text Should Be    check-card-brief    2 songs are not found · No game in OVR
+    Take Screenshot    check-ingame
+    Click    check-card-look
+    Text Should Be    check-title    2 things to look at
+    Text Should Contain    check-note    The first one matters for the game; you can do without the rest.
+    Text Should Be    check-songs    2 of 46 songs are not found. No song left to play in: Penalty.
+    Take Screenshot    check-look
+    Click    check-songs-show
+    Text Should Be    check-song-0    two-minutes.mp3
+    Text Should Be    check-song-where-0    Penalty · its only song
+    Text Should Be    check-song-where-1    Intermission · 1 of 9 songs
+    Take Screenshot    check-songs
+    # Esc closes it, and the page stays
+    Press Key    Escape
+    Should Not Be Visible    check-songs-title
+    Should Be Visible    view-check
+    Click    check-songs-show
+    Click    check-song-show-0
+    Should Be Visible    view-planning
+
+It Follows What Changes
+    [Tags]    DC-179
+    Go To    in-game
+    Click    check-card-look
+    Fake    /fake/check?songs=missing
+    Text Should Be    check-title    1 thing to look at
+    Text Should Contain    check-note    The game works without it.
+    Fake    /fake/output?state=lost&error=unplugged
+    Text Should Be    check-title    2 things to look at
+    Text Should Contain    check-sound    No output of Music answers.
+    Fake    /fake/output?state=ok
+    Fake    /fake/check
+    Click    check-again
+    Text Should Be    check-title    Ready for the game
+    Click    check-close
+    Should Be Visible    ovcp-ingame
+
+A Test Sound Only At A Press
+    [Tags]    DC-180
+    Click    check-card-test
+    Should Be Visible    check-sound-title
+    ${sent}=    Fake Commands    MIXER 1 OUTPUT
+    Should Be Empty    ${sent}
+    Text Should Be    check-output-0    Scarlett 2i2 USB
+    Text Should Be    check-output-says-1    Muted here: the test is heard anyway
+    Click    check-output-test-0
+    Fake Should Have Received    MIXER 1 OUTPUT 1 TEST
+    Text Should Be    check-output-test-0    Playing …
+    Take Screenshot    check-sound
+    Text Should Be    check-output-test-0    Test    timeout=4s
+    Click    check-sound-close
+    Should Not Be Visible    check-sound-title
+
+While Music Plays There Is No Card
+    [Tags]    DC-179    DC-180
+    Go To    in-game
+    Should Be Visible    check-card
+    Click    ovcp-pad-1-60
+    Should Not Be Visible    check-card
+    Should Be Visible    ovcp-meter
+    Press Key    Escape
+    Should Be Visible    check-card    timeout=8s
+
+In The Light Look
+    [Tags]    DC-179
+    Fake    /fake/check?songs=silent&ovr=none
+    Go To Setup    look
+    Click    skin-light
+    Go To    in-game
+    Text Should Contain    check-card-title    2 things
+    Take Screenshot    check-ingame-light
+    Click    check-card-look
+    Take Screenshot    check-look-light
+    Go To Setup    look
+    Click    skin-dark
+    Go To    in-game
+    Fake    /fake/check
+
+Without Engine Nothing Is Guessed
+    [Tags]    DC-179
+    Click    check-card-look
+    Fake    /fake/drop?ms=60000
+    Text Should Be    check-title    OV DJ Engine does not answer    timeout=8s
+    Text Should Be    check-songs    –
+    Text Should Contain    check-engine    Is it on
+    Take Screenshot    check-gone
