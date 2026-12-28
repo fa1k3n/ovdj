@@ -849,6 +849,8 @@ Needs: A38. Nobody has heard this yet, so listen well: with good headphones or l
     the beat, starts on a bar, and goes back to its own tempo without a jump. Wait for the next join. → An ordinary crossfade of 4 seconds.
 11. Turn on **Shuffle** and let three songs go by. → Each comes in on the beat where the sign at the next song says so.
 12. Choose **2 s** in the dialog, save, and turn **Shuffle** off. → The signs are gone.
+13. Play **Break music**, arm **On the beat**, press **Intermission** with a song that fits, and at once **Home goal**. Stop the goal song. → The
+    intermission's song is heard at once, with no silence first (#558).
 
 ### A40. One press starts several shortcuts
 
@@ -1228,7 +1230,8 @@ Needs: the standard game, songs on **Home goal** and **Break music**, and a soun
 5. Press the pulse. → Shortcuts whose song fits the beat have a pulse in the corner, the others a cross. Press one of each. → The first comes
    in on a beat, with the beats together; the other with a crossfade.
 6. Is what you armed always clear before you press? Would you have armed the wrong one in a game?
-7. Go through every page while it plays. → The bar is on all of them, at the same place. Press **Pause**. → It says **Resume**, and stays.
+7. Go through every page while it plays, and stop and start it on each. → The bar is on all of them, at the same place, and nothing on the
+   page moves when it comes or goes. Press **Pause**. → It says **Resume**, and stays.
    Press **Stop music**. → It says that it fades out, and then the bar goes.
 8. Play only a sound effect. → The bar is there for as long as it is heard. Listen to a song in the headphones. → No bar.
 9. Open the Game sheet over In-game while music plays, half and whole. → The bar is under it, and can be pressed.
@@ -1573,8 +1576,8 @@ Needs: C1, and the sound effects of A6.
 4. Press a sound effect: they come after the music. → It sounds on top of the music. If there are many shortcuts, they are lower, or you
    scroll to the last ones.
 5. Press **Announce**. → The music goes low. Press it again. Change the slider **Music during announcements** and try again.
-6. Press **Stop music**, and later **Stop now**. Open the Game sheet, also on a tablet on its side. → **Stop now** is still whole, above
-   the sheet.
+6. Press **Stop music**, and later **Stop now**, in the bar at the bottom. Open the Game sheet, also on a tablet on its side. → The bar is
+   under it, and whole.
 7. Tap the score, press **+** and **Done**. → The desk has the new score.
 8. Start a song on the desk. → The phone shows it within a second.
 9. Two people press **Home goal** on the desk and the phone at about the same time. → One song starts, not two.
@@ -1650,19 +1653,23 @@ Needs: an iPhone or iPad with Safari, or Android with Chrome.
 5. Read the note about **Auto-Lock**, and press **OK**. Reload. → It does not come back.
 6. Turn off Wi-Fi on the phone for 15 seconds. → "OV DJ Engine has not been found for …" and **Look again**. Turn it on. → It comes back.
 
-### C10. Hand over from the screen **[HW]**
+### C10. Transitions and the bar on the screen **[HW]**
 
-Covers: RW-34, RW-35
+Covers: RW-34, RW-35, RW-45, RW-46
 Needs: C1. On the desk, Home goal goes over to Break music, and a press of it also starts Crowd SFX and Penalty (A38, A40). Take
 all songs off **Penalty**.
 
-1. Look at **Hand over** on the screen. → It is gray. On a phone it is above **Stop music**.
+1. Look at the screen when nothing plays. → By **Announce** are the same three symbols as on the desk (A59), and **Cut** is lit. No bar at the
+   bottom, and a free strip where it will be.
 2. Press **Home goal**. → The song and the crowd start together. A bar at the top says that Penalty did not start, until you press it. The shortcut has a small
    arrow, and Break music says **NEXT**.
-3. Read **Hand over**. → "To Break music", and how. The desk has no such button any more (A59). Press it. → The song goes over, and the desk shows it
-   too.
-4. On the desk, choose **Nothing** under **Goes over to**. Press **Home goal** on the screen. → Hand over is gray: "No hand-over
-   set".
+3. Press the cross on the screen. → It is lit on the desk too, and the other shortcuts have a small cross. Press **Break music**. → Both are
+   heard for 4 seconds while they cross over. Arm **Cut** on the desk. → The screen follows.
+4. Open **Media** and then **Setup** while it plays. → The bar is at the bottom of both, and nothing covers it. Press **Pause**, **Resume**,
+   **Stop music**. → It goes when the song has faded out, and nothing on the page moves.
+5. Do it on a phone too. → In In-game the bar is the three buttons, and over Media and Setup also the song and its time left. Can you reach
+   **Stop now** with your thumb, and do you ever press it when you meant **In-game**?
+6. Pair a screen that can only look (C2). → It has the bar, without buttons.
 
 ### C11. The songs' own covers **[HW]**
 
@@ -2419,7 +2426,7 @@ Write **OK**, **Fail** or **Skipped**, and a few words.
 | C7 | The look of the screen | laptop, phone or tablet [HW] | |
 | C8 | The Game sheet on the screen | laptop, phone or tablet, a day with games [HW] | |
 | C9 | As an app, in both directions | laptop, phone or tablet [HW] | |
-| C10 | Hand over from the screen | laptop, phone or tablet [HW] | |
+| C10 | Transitions and the bar on the screen | laptop, phone or tablet [HW] | |
 | C11 | The songs' own covers | laptop, phone or tablet, Spotify [HW] | |
 | C12 | The screen in Swedish | laptop, phone in Swedish [HW] | |
 | D1 | Pair the desk with Engine | Engine computer, laptop [HW] [2 PC] | |

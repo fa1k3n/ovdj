@@ -81,7 +81,6 @@
  "Nothing cued": "Ingen låt på tur",
  "Sound": "Ljud",
  "No sound set": "Inget ljud valt",
- "Hand over": "Lämna över",
  "Announcing": "Speaker på",
  "Music at {n}%. Tap to bring it back": "Musiken på {n} %. Tryck för att höja igen",
  "Announce": "Speaker",
@@ -255,7 +254,6 @@
  "Arena sound": "Arenans ljud",
  "Music during announcements": "Musiken när speakern talar",
  "Fades out": "Tonar ut",
- "Cuts all sound at once, no fade": "Tystar allt ljud genast, utan toning",
  "Events": "Händelser",
  "Home": "Hemma",
  "Away": "Borta",
@@ -386,5 +384,10 @@
  "Its version, and its updates.": "Vilken version den har, och dess uppdateringar.",
  "Stop sending": "Sluta skicka",
  "Not now": "Inte nu",
- "Install": "Installera"
+ "Install": "Installera",
+ "Cut": "Klipp",
+ "Crossfade, 4 s": "Övertoning, 4 s",
+ "On the beat, 8 beats": "På takten, 8 slag",
+ "Comes in with a crossfade": "Kommer in med en övertoning",
+ "Comes in on the beat": "Kommer in på takten"
 }

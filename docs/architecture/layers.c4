@@ -206,6 +206,12 @@ model {
           path 'ovcp/src/venues.rs'
         }
       }
+      check = module 'check.rs' {
+        metadata {
+          path 'ovcp/src/check.rs'
+        }
+        description 'The check before a game: what is in order and what is not'
+      }
       playlog = module 'playlog.rs' {
         metadata {
           path 'ovcp/src/playlog.rs'
