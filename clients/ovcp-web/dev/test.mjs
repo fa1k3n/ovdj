@@ -3,9 +3,9 @@ import { createRequire } from 'node:module';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import { texts } from './words.mjs';
-const { feedOf, feedText, split, quote, Framer, anyDucked, announceCommands, stopCommands, padCommand, newGameCommand, resendsItself, stopNowCommands,
+const { gameOn, beforeGame, feedOf, feedText, split, quote, Framer, anyDucked, announceCommands, stopCommands, padCommand, newGameCommand, resendsItself, stopNowCommands,
   stoppableLanes, stopOrder, groupsOf, nextUp, nextEffectAddr, gameTypePreview, gameTypeFile, gameTypeWords, gameTypeIn, refusalReason, laneSound, addToLane, removeFromLane, cueOnLane, padLayout, sheetDefaultHeight, personName, readoutOrder,
-  lineupState, startOf, waveBars, setupNote, laneTime, laneRuns, standbyPlan, teamsCommand, handsOver, handOverOf, coverLayer,
+  lineupState, startOf, waveBars, setupNote, laneTime, laneRuns, standbyPlan, teamsCommand, handsOver, handOverOf, coverLayer, howOver, ARMS,
   tr, languageOf, setLanguage, told, toldRefusal } = createRequire(import.meta.url)('../app.js');
 
 // The name is changed in names.js alone (#254), but for the files that others read as they are: they say the same.
@@ -31,6 +31,8 @@ assert.equal(coverLayer('data:image/jpeg;base64,AAAA/+=='), 'url("data:image/jpe
 const said = (adapter, state) => feedText(feedOf({ gametime: { adapter, state } }, {}, 'gametime'));
 assert.deepEqual([said(null, null), said('ovr', 'ok'), said('ovr', 'waiting'), said('ovr', 'stale')],
   ['By hand', 'OVR', 'Waiting for OVR', 'No answer from OVR']);
+// RP-210
+assert.deepEqual([said('gpio', 'ok'), said('gpio', 'waiting'), said('gpio', 'stale')], ['Scoreboard', 'No signal from the scoreboard', 'No signal from the scoreboard']);
 assert.equal(feedOf({}, { on: true, connected: false }, 'gametime').adapter, 'off');
 assert.deepEqual(feedOf({}, { on: true, connected: false }, 'matchdata'), { adapter: 'ovr', state: 'waiting' });
 assert.equal(feedOf({}, {}, 'matchdata').adapter, 'off');
@@ -84,6 +86,20 @@ assert.equal(padCommand('playing', '2-10'), 'STOP 2-10 MIX 800');
 assert.equal(padCommand('playing', '1-60'), stopCommands(playing)[1], 'a tap stops as Stop music does');
 for (const st of ['suspended', 'cued', 'empty']) assert.equal(padCommand(st, '1-60'), 'PLAY 1-60');
 assert.equal(padCommand('cued', '2-10'), 'PLAY 2-10', 'RW-24 a sound effect is played as any other');
+
+// RW-45: how a press would go over from what is heard, as OvcpGame::howOver on the desk.
+{
+  const on = foreground => ({ 1: { layers: { 20: { foreground }, 60: { foreground: null } } }, 2: { layers: { 10: { foreground: null } } } });
+  const plays = on({ clip: 'x' }), beat = { kind: 'beat', beats: 8, lanes: ['1-60'] };
+  assert.equal(howOver({ kind: 'cut' }, plays, '1-60', 'cued'), null);
+  assert.equal(howOver(undefined, plays, '1-60', 'cued'), null);
+  assert.equal(howOver({ kind: 'crossfade', length: 4000 }, plays, '1-60', 'cued'), 'crossfade');
+  assert.equal(howOver(beat, plays, '1-60', 'cued'), 'beat');
+  assert.equal(howOver({ ...beat, lanes: [] }, plays, '1-60', 'cued'), 'crossfade', 'where the songs cannot meet');
+  for (const [addr, st] of [['1-20', 'playing'], ['1-60', 'empty'], ['2-10', 'cued']]) assert.equal(howOver(beat, plays, addr, st), null, addr + st);
+  for (const f of [{ paused: true }, { alongside: true }, { preview: true }]) assert.equal(howOver(beat, on({ clip: 'x', ...f }), '1-60', 'cued'), null);
+  assert.deepEqual(Object.values(ARMS), ['TRANSITION ARM CUT', 'TRANSITION ARM CROSSFADE 4000', 'TRANSITION ARM BEAT 8']);
+}
 
 // RW-34 Hand over (#220): which lane goes over to another at a press, and what is said of how.
 {
@@ -175,8 +191,9 @@ assert.deepEqual(padLayout(300, 4), { height: 300, low: true });
 assert.deepEqual(padLayout(100, 5), { height: 5 * 44 + 4 * 8, low: true }, 'no lower: they scroll');
 assert.deepEqual(padLayout(100, 5, true), { height: 5 * 84 + 4 * 12, low: false });
 // RW-10: the Game sheet's default: 5 event rows, 4 under 800 px.
-assert.equal(sheetDefaultHeight(816), 300);
-assert.equal(sheetDefaultHeight(768), 254);
+assert.equal(sheetDefaultHeight(832), 300);
+assert.equal(sheetDefaultHeight(816), 254);
+assert.equal(sheetDefaultHeight(768), 208);
 // RW-12: line-ups in read-out order (goalies, lines, coaches last), forwards before defence, keys by number.
 const P = (number, position, line) => ({ number, first: 'A', last: 'B' + number, position, line });
 const order = readoutOrder({ players: [P(5, 'D', 1), P(19, 'F', 1), P(30, 'G', null), P(14, 'F', 2), P(1, 'G', null), P(8, 'F', 1)],
@@ -275,4 +292,18 @@ assert.deepEqual(told({ id: 'g1', channels: { 1: { outputs: [{ error: 'x', error
 assert.deepEqual([toldRefusal(refused).text, toldRefusal(refused).refusal], ['X ERROR ' + engineSv['gametype.stop_music'].replace('{lanes}', '1-60'), 'gametype.stop_music']);
 assert.equal(setupNote({}), webSv['No buses set up — see default.toml where Engine runs']);
 setLanguage('en');
+// RW-47: the check before a game (#401): the clock left standing yesterday is no game, one that moves is
+const still = gameOn(null, { clock: '45:10', running: false }, true);
+assert.equal(still.on, false);
+assert.equal(gameOn(still, { clock: '45:10', score: [0, 1] }, false).on, false);
+const plays = gameOn(still, { clock: '00:01' }, false);
+assert.equal(plays.on, true);
+assert.equal(gameOn(plays, { clock: '00:01', running: false }, true).on, true, 'a stop in the game, also after a reconnect');
+assert.equal(gameOn(plays, { clock: null }, true).on, false, 'another game');
+assert.equal(gameOn(null, { clock: '00:00', running: true }, true).on, true);
+const found = { is: 'bad', checks: [{ check: 'sound', is: 'ok' }, { check: 'ovr', is: 'off' }, { check: 'spotify', is: 'warn' }, { check: 'songs', is: 'bad' }, { check: 'engine', is: 'ok' }] };
+const names = l => l.map(c => c.check).join(' ');
+assert.deepEqual([names(beforeGame(found, true).trouble), names(beforeGame(found, true).fine)], ['songs spotify', 'sound engine ovr']);
+assert.equal(beforeGame(null, true).is, 'wait');
+assert.deepEqual([beforeGame(found, false).is, beforeGame(found, false).fine.every(c => c.is === 'unknown')], ['bad', true], 'nothing is guessed without the engine');
 console.log('ovcp-web: parser, framing, stop, announce, pad taps, operator rules, groups, pad layout, line-ups, standby output, teams, languages ok');

@@ -430,6 +430,8 @@ Feed feedOf(const QJsonObject &match, const QJsonObject &ovr, const QString &sec
 }
 
 QString feedText(const Feed &f) {
+    if (f.scoreboard())
+        return f.state == "ok" ? Words::tr("Scoreboard") : Words::tr("No signal from the scoreboard");
     if (!f.ovr())
         return Words::tr("By hand");
     return f.state == "stale" ? Words::tr("No answer from OVR") : f.state == "waiting" ? Words::tr("Waiting for OVR") : "OVR";

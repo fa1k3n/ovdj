@@ -50,20 +50,19 @@
   <div class="play" id="play">
     <section class="card np" id="np"><div class="cover idle" id="npcover"></div>
       <div class="info">
-        <div class="t"><b id="nptitle" class="idle">Nothing playing</b><i id="nplane"></i><span class="tm" id="nptm"></span><button class="pz" id="pz" data-key="pause" hidden></button></div>
+        <div class="t"><b id="nptitle" class="idle">Nothing playing</b><i id="nplane"></i><span class="tm" id="nptm"></span></div>
         <div class="wave" id="wave"></div>
         <div class="alerts" id="alerts" role="status" hidden></div>
+        <button class="ready" id="ready" hidden></button>
       </div></section>
     <div class="padcol" id="padcol">
       <section class="pads" id="pads"></section>
     </div>
     <aside class="side" id="side">
       <button class="ann" id="ann"></button>
+      <div class="arms" id="arms"></div>
       <div class="card slider"><div class="l"><label for="duck">Music during announcements</label><b id="duckpct">20%</b></div>
         <input type="range" id="duck" min="0" max="60" step="5" value="20"></div>
-      <button class="card over" id="over" data-key="over" disabled></button>
-      <button class="card stop" id="stop" data-key="stop"><b>Stop music</b><span>Fades out</span></button>
-      <button class="stopnow" id="stopnow" data-key="stopnow"><b>Stop now</b><span>Cuts all sound at once, no fade</span></button>
     </aside>
   </div>
 
@@ -146,7 +145,7 @@
         <div class="sp-s">Where the score and the clock, and the events and the line-ups, come from. Every screen follows.</div>
         <div class="card setcard" id="feeds">
           <div class="srow big"><div class="lbl"><b>Game time</b><span>The score, the period, the clock and the penalties. OVR is 10 to 25 seconds late: good to show, not to start music from. A change by hand holds until its next report.</span><span class="feed" id="feed-gametime" hidden></span></div>
-            <div class="seg"><button data-feed="gametime:off">By hand</button><button data-feed="gametime:ovr">OVR</button></div></div>
+            <div class="seg"><button data-feed="gametime:off">By hand</button><button data-feed="gametime:gpio" hidden>Scoreboard</button><button data-feed="gametime:ovr">OVR</button></div></div>
           <div class="srow big"><div class="lbl"><b>Match data</b><span>The events and the line-ups, from the league's game service (OVR). With OVR the Game sheet shows at the bottom of In-game on every screen.</span><span class="feed" id="feed-matchdata" hidden></span></div>
             <div class="seg"><button data-feed="matchdata:off">Off</button><button data-feed="matchdata:ovr">OVR</button></div></div>
           <div class="srow sub"><div class="lbl"><b>Game on OVR</b><span id="ovrgame">No game chosen</span></div><button class="btnx" id="gamebtn">Change…</button></div>
@@ -208,6 +207,15 @@
       </section>
     </div>
   </div>
+
+  <!-- What is heard in the arena, and what stops it, on every page (#419). Its room is kept free when nothing is heard. -->
+  <div class="now quiet" id="now">
+    <i class="run" id="nowrun"></i>
+    <div class="words"><div class="cover" id="nowcover"></div><b id="nowtitle"></b><i id="nowlane"></i><span class="left" id="nowleft"></span></div>
+    <button id="pz" data-key="pause"></button>
+    <button id="stop" data-key="stop"><svg viewBox="0 0 24 24"><path d="M5 5h14v14H5z"/></svg><b>Stop music</b></button>
+    <button id="stopnow" data-key="stopnow"><svg viewBox="0 0 24 24"><path d="M5 7l2-2 5 5 5-5 2 2-5 5 5 5-2 2-5-5-5 5-2-2 5-5z"/></svg><b>Stop now</b></button>
+  </div>
 </main>
 
 <div class="drawer" id="drawer" hidden>
@@ -217,6 +225,13 @@
   <ol class="queue" id="dqueue"></ol>
   <div class="dsub">Library <input id="dfilter" placeholder="Filter"></div>
   <ul class="clips" id="dclips"></ul>
+</div>
+
+<!-- The check before a game (#401), from its line on In-game -->
+<div class="check" id="check" role="dialog" aria-labelledby="checkhead" hidden>
+  <div class="dhead"><b id="checkhead">Before the game</b><button class="btnx" id="checkclose">Close</button></div>
+  <div class="checkbody" id="checkbody"></div>
+  <button class="primary" id="checkagain"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M19 12a7 7 0 1 1-2-5M19 4v4h-4"/></svg><span>Check again</span></button>
 </div>
 
 <div class="pairview" id="pairview" hidden>

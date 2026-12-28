@@ -26,9 +26,9 @@ In-game Is The OVCP Screen
     ${name}=    Get Text    ovcp-pad-name-1-50
     Should Not Contain    ${name}    1-
     Text Should Be    ovcp-np-title    Nothing playing
-    # the level meter beside the landscape: nothing measured here (fake audio)
-    Should Be Visible    ovcp-meter
-    Text Should Be    ovcp-meter    –
+    # the check before a game (#401) in the level meter's place, while there is nothing to measure
+    Should Be Visible    check-card
+    Should Not Be Visible    ovcp-meter
     # the other views are on OVCP too (#23)
     Go To    planning
     Go To    in-game

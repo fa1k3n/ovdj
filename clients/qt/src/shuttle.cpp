@@ -1,7 +1,7 @@
 #include "shuttle.h"
 
-#include "ovcpclient.h"
 #include "ovcpgame.h"
+#include "ovcpline.h"
 #include "control.h"
 
 #include <algorithm>

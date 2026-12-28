@@ -20,6 +20,7 @@
 //! - `ovr page FILE` and `ovr lineup FILE`: the OVR fetcher read this page (a file next to the session files)
 //!   for the game followed; `ovr fail`: a fetch failed; `ovr games DATE FILE HH:MM`: the day's list for DATE
 //!   was read, DATE being today and HH:MM the local time (the edge's clock); `ovr poller`: the fetcher runs.
+//! - `scoreboard wired|runs|stands|lost`: the scoreboard's input (#533) is there, says so, or cannot be read.
 //! - `restart`: the server stops and starts again from the state it saved (in memory here); every screen's
 //!   connection is closed and the current one connects again, not subscribed.
 //! - `spotify fail URI`: Spotify could not play this track after it started.
@@ -51,6 +52,7 @@ use serde_json::Value;
 
 use std::path::Path;
 
+use crate::automation::Automation;
 use crate::core::{ClipInfo, Core, MediaChange};
 use crate::hub::{Done, Hub, Id, Job, JobOp, Out, spotify_json};
 use crate::ovr;
@@ -161,7 +163,7 @@ pub fn run_in(text: &str, dir: Option<&Path>) -> Result<(), String> {
     let venue: Vec<u32> = core.channels.keys().copied().collect();
     let pfl = core.player().is_some();
     let venue_outputs: Vec<(u32, Vec<crate::core::OutputState>)> = core.channels.iter().map(|(c, ch)| (*c, ch.outputs.clone())).collect();
-    let mut hub = Hub::new(core).with_store(Box::new(disk.clone()));
+    let mut hub = Hub::new(core, Automation::boxed()).with_store(Box::new(disk.clone()));
     hub.spotify_status(spotify_json(&sim_status("out", None, None)), 0);
     let mut cur = String::from("screen");
     let mut now = 0u64;
@@ -223,9 +225,9 @@ pub fn run_in(text: &str, dir: Option<&Path>) -> Result<(), String> {
             }
             core.media = std::mem::take(&mut hub.core.media);
             // The same server again: built with what it had (the OVR fetcher, the game lists).
-            let (poller, lists) = (hub.game.poller, hub.game.lists);
-            hub = Hub::new(core).with_store(Box::new(disk.clone()));
-            (hub.game.poller, hub.game.lists) = (poller, lists);
+            let (poller, lists, board) = (hub.game.poller, hub.game.lists, hub.game.board.map(|_| Default::default()));
+            hub = Hub::new(core, Automation::boxed()).with_store(Box::new(disk.clone()));
+            (hub.game.poller, hub.game.lists, hub.game.board) = (poller, lists, board);
             hub.scripts(&scripts, now);
             if let Some(json) = disk.state() {
                 let st: State = serde_json::from_str(&json).map_err(|e| at(format!("the saved state: {e}")))?;
@@ -313,6 +315,19 @@ pub fn run_in(text: &str, dir: Option<&Path>) -> Result<(), String> {
                     Out::default()
                 }
                 _ => return Err(at("ovr takes page, lineup, fail, games or poller".into())),
+            };
+            deliver(out, &mut hub, now, &mut room);
+        } else if let Some(is) = l.strip_prefix("scoreboard ") {
+            ensure_read(&room.screens[&cur])?;
+            let out = match is {
+                "wired" => {
+                    hub.game.board = Some(Default::default());
+                    Out::default()
+                }
+                "runs" => hub.scoreboard(Some(true), now),
+                "stands" => hub.scoreboard(Some(false), now),
+                "lost" => hub.scoreboard(None, now),
+                _ => return Err(at("scoreboard takes wired, runs, stands or lost".into())),
             };
             deliver(out, &mut hub, now, &mut room);
         } else if let Some(lane) = l.strip_prefix("fail ") {

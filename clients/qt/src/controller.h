@@ -18,7 +18,7 @@
 
 #include "announcer.h"
 #include "mididevice.h"
-class OvcpClient;
+class OvcpLink;
 class OvcpGame;
 class Control;
 
@@ -54,7 +54,7 @@ public:
     /// How near its level a motor may stop.
     static constexpr double Stops = 0.02;
 
-    Controller(OvcpClient *ovcp, OvcpGame *game, Control *settings, QObject *parent = nullptr);
+    Controller(OvcpLink *link, OvcpGame *game, Control *settings, QObject *parent = nullptr);
     ~Controller() override;
     void setFactory(Factory f) { m_factory = std::move(f); }
     void setEnabled(bool on);
@@ -134,7 +134,7 @@ private:
     void lights();
     void again();
 
-    OvcpClient *m_ovcp;
+    OvcpLink *m_link;
     OvcpGame *m_game;
     Control *m_settings;
     Factory m_factory;

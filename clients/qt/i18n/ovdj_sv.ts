@@ -556,6 +556,145 @@
     </message>
 </context>
 <context>
+    <name>CheckCard</name>
+    <message>
+        <source>Before the game: %1</source>
+        <translation>Före matchen: %1</translation>
+    </message>
+    <message>
+        <source>Test sound</source>
+        <translation>Testa ljudet</translation>
+    </message>
+    <message>
+        <source>See</source>
+        <translation>Visa</translation>
+    </message>
+    <message>
+        <source>Look</source>
+        <translation>Titta</translation>
+    </message>
+</context>
+<context>
+    <name>CheckDialog</name>
+    <message>
+        <source>Close</source>
+        <translation>Stäng</translation>
+    </message>
+</context>
+<context>
+    <name>CheckSongs</name>
+    <message>
+        <source>1 song is not found</source>
+        <translation>1 låt hittas inte</translation>
+    </message>
+    <message>
+        <source>%1 songs are not found</source>
+        <translation>%1 låtar hittas inte</translation>
+    </message>
+    <message>
+        <source>They are skipped in the game. A shortcut with no other song is silent.</source>
+        <translation>De hoppas över i matchen. En genväg utan annan låt är tyst.</translation>
+    </message>
+    <message>
+        <source>Show in Set list</source>
+        <translation>Visa i låtlistan</translation>
+    </message>
+</context>
+<context>
+    <name>CheckSound</name>
+    <message>
+        <source>Test sound</source>
+        <translation>Testa ljudet</translation>
+    </message>
+    <message>
+        <source>A short tone in the headphones. The arena does not hear it.</source>
+        <translation>En kort ton i hörlurarna. Arenan hör den inte.</translation>
+    </message>
+    <message>
+        <source>A short tone, one loudspeaker at a time. Everybody in the arena hears it.</source>
+        <translation>En kort ton, en högtalare i taget. Alla i arenan hör den.</translation>
+    </message>
+    <message>
+        <source>Not while music plays: stop it first.</source>
+        <translation>Inte medan musik spelas: stoppa den först.</translation>
+    </message>
+    <message>
+        <source>In the arena</source>
+        <translation>I arenan</translation>
+    </message>
+    <message>
+        <source>In my headphones</source>
+        <translation>I mina hörlurar</translation>
+    </message>
+    <message>
+        <source>No outputs are known.</source>
+        <translation>Inga utgångar är kända.</translation>
+    </message>
+    <message>
+        <source>Playing …</source>
+        <translation>Spelar …</translation>
+    </message>
+    <message>
+        <source>Test</source>
+        <translation>Testa</translation>
+    </message>
+</context>
+<context>
+    <name>CheckView</name>
+    <message>
+        <source>Show them</source>
+        <translation>Visa dem</translation>
+    </message>
+    <message>
+        <source>Open Set list</source>
+        <translation>Öppna låtlistan</translation>
+    </message>
+    <message>
+        <source>Test sound</source>
+        <translation>Testa ljudet</translation>
+    </message>
+    <message>
+        <source>Open Mixer</source>
+        <translation>Öppna mixern</translation>
+    </message>
+    <message>
+        <source>Open Setup</source>
+        <translation>Öppna Ställ in</translation>
+    </message>
+    <message>
+        <source>Choose the game</source>
+        <translation>Välj matchen</translation>
+    </message>
+    <message>
+        <source>Open Automation</source>
+        <translation>Öppna Automation</translation>
+    </message>
+    <message>
+        <source>Check again</source>
+        <translation>Kontrollera igen</translation>
+    </message>
+    <message>
+        <source>To In-game</source>
+        <translation>Till Match</translation>
+    </message>
+    <message>
+        <source>Close</source>
+        <translation>Stäng</translation>
+    </message>
+    <message>
+        <source>Look at this</source>
+        <translation>Titta på det här</translation>
+    </message>
+    <message>
+        <source>In order</source>
+        <translation>I ordning</translation>
+    </message>
+    <message>
+        <source>Not known until Engine answers</source>
+        <translation>Inte känt förrän Engine svarar</translation>
+    </message>
+</context>
+<context>
     <name>Controller</name>
     <message>
         <source>Play and stop</source>
@@ -1176,6 +1315,249 @@
     <message>
         <source>Later</source>
         <translation>Senare</translation>
+    </message>
+</context>
+<context>
+    <name>GameCheck</name>
+    <message>
+        <source>Sound</source>
+        <translation>Ljud</translation>
+    </message>
+    <message>
+        <source>Something is silent</source>
+        <translation>Något är tyst</translation>
+    </message>
+    <message>
+        <source>An output does not answer</source>
+        <translation>En utgång svarar inte</translation>
+    </message>
+    <message>
+        <source>Songs</source>
+        <translation>Låtar</translation>
+    </message>
+    <message>
+        <source>No songs yet</source>
+        <translation>Inga låtar än</translation>
+    </message>
+    <message>
+        <source>1 song is not found</source>
+        <translation>1 låt hittas inte</translation>
+    </message>
+    <message>
+        <source>%1 songs are not found</source>
+        <translation>%1 låtar hittas inte</translation>
+    </message>
+    <message>
+        <source>Spotify</source>
+        <translation>Spotify</translation>
+    </message>
+    <message>
+        <source>Spotify is not ready</source>
+        <translation>Spotify är inte redo</translation>
+    </message>
+    <message>
+        <source>OVR</source>
+        <translation>OVR</translation>
+    </message>
+    <message>
+        <source>No game in OVR</source>
+        <translation>Ingen match i OVR</translation>
+    </message>
+    <message>
+        <source>Scoreboard</source>
+        <translation>Matchklockan</translation>
+    </message>
+    <message>
+        <source>No signal from the scoreboard</source>
+        <translation>Ingen signal från matchklockan</translation>
+    </message>
+    <message>
+        <source>Automations</source>
+        <translation>Automationer</translation>
+    </message>
+    <message>
+        <source>An automation has stopped</source>
+        <translation>En automation har stoppats</translation>
+    </message>
+    <message>
+        <source>Not connected. Plug in its USB cable; the screen works without it.</source>
+        <translation>Inte ansluten. Sätt i USB-kabeln; skärmen fungerar utan den.</translation>
+    </message>
+    <message>
+        <source>Not set up here</source>
+        <translation>Inte inställd här</translation>
+    </message>
+    <message>
+        <source>Connected</source>
+        <translation>Ansluten</translation>
+    </message>
+    <message>
+        <source>Stream Deck</source>
+        <translation>Stream Deck</translation>
+    </message>
+    <message>
+        <source>No Stream Deck</source>
+        <translation>Ingen Stream Deck</translation>
+    </message>
+    <message>
+        <source>DJ controller</source>
+        <translation>DJ-kontroller</translation>
+    </message>
+    <message>
+        <source>No DJ controller</source>
+        <translation>Ingen DJ-kontroller</translation>
+    </message>
+    <message>
+        <source>ShuttlePRO</source>
+        <translation>ShuttlePRO</translation>
+    </message>
+    <message>
+        <source>No ShuttlePRO</source>
+        <translation>Ingen ShuttlePRO</translation>
+    </message>
+    <message>
+        <source>Microphone</source>
+        <translation>Mikrofon</translation>
+    </message>
+    <message>
+        <source>Not used: Announce lowers the music</source>
+        <translation>Används inte: Speaker sänker musiken</translation>
+    </message>
+    <message>
+        <source>Say something: it moves</source>
+        <translation>Säg något: den rör sig</translation>
+    </message>
+    <message>
+        <source>Not known yet</source>
+        <translation>Inte känt än</translation>
+    </message>
+    <message>
+        <source>It does not answer.</source>
+        <translation>Den svarar inte.</translation>
+    </message>
+    <message>
+        <source>Announce lowers the music without it.</source>
+        <translation>Speaker sänker musiken utan den.</translation>
+    </message>
+    <message>
+        <source>No microphone</source>
+        <translation>Ingen mikrofon</translation>
+    </message>
+    <message>
+        <source>It does not know this computer yet: pair it in Setup.</source>
+        <translation>Den känner inte den här datorn än: para ihop dem i Ställ in.</translation>
+    </message>
+    <message>
+        <source>No answer from %1. Is it on, and is this computer on the same network?</source>
+        <translation>Inget svar från %1. Är den på, och är den här datorn på samma nätverk?</translation>
+    </message>
+    <message>
+        <source>Listen once: press Test sound.</source>
+        <translation>Lyssna en gång: tryck på Testa ljudet.</translation>
+    </message>
+    <message>
+        <source>%1 does not answer</source>
+        <translation>%1 svarar inte</translation>
+    </message>
+    <message>
+        <source>1 thing to look at</source>
+        <translation>1 sak att titta på</translation>
+    </message>
+    <message>
+        <source>%1 things to look at</source>
+        <translation>%1 saker att titta på</translation>
+    </message>
+    <message>
+        <source>Checking …</source>
+        <translation>Kontrollerar …</translation>
+    </message>
+    <message>
+        <source>Ready for the game</source>
+        <translation>Redo för matchen</translation>
+    </message>
+    <message>
+        <source>Nothing can play until it does. This page looks again by itself.</source>
+        <translation>Inget kan spelas förrän den gör det. Sidan kontrollerar igen av sig själv.</translation>
+    </message>
+    <message>
+        <source>Everything that is set up here answers.</source>
+        <translation>Allt som är inställt här svarar.</translation>
+    </message>
+    <message>
+        <source>The game works without it.</source>
+        <translation>Matchen klarar sig utan det.</translation>
+    </message>
+    <message>
+        <source>The game works without them.</source>
+        <translation>Matchen klarar sig utan dem.</translation>
+    </message>
+    <message>
+        <source>It matters for the game.</source>
+        <translation>Det är viktigt för matchen.</translation>
+    </message>
+    <message>
+        <source>They matter for the game.</source>
+        <translation>De är viktiga för matchen.</translation>
+    </message>
+    <message>
+        <source>The first one matters for the game; you can do without the rest.</source>
+        <translation>Den första är viktig för matchen; resten klarar du dig utan.</translation>
+    </message>
+    <message>
+        <source>The first %1 matter for the game; you can do without the rest.</source>
+        <translation>De första %1 är viktiga för matchen; resten klarar du dig utan.</translation>
+    </message>
+    <message>
+        <source>Checked at %1.</source>
+        <translation>Kontrollerat %1.</translation>
+    </message>
+    <message>
+        <source>its only song</source>
+        <translation>dess enda låt</translation>
+    </message>
+    <message>
+        <source>1 of %1 songs</source>
+        <translation>1 av %1 låtar</translation>
+    </message>
+    <message>
+        <source>It is planned from another venue's list, and there is no song here to play for it.</source>
+        <translation>Den är planerad från en annan arenas lista, och här finns ingen låt att spela i stället.</translation>
+    </message>
+    <message>
+        <source>The file is not in the music folder: %1</source>
+        <translation>Filen finns inte i musikmappen: %1</translation>
+    </message>
+    <message>
+        <source>The desks' headphones</source>
+        <translation>Hörlurarna vid skärmarna</translation>
+    </message>
+    <message>
+        <source>Bus %1</source>
+        <translation>Buss %1</translation>
+    </message>
+    <message>
+        <source>It does not answer</source>
+        <translation>Den svarar inte</translation>
+    </message>
+    <message>
+        <source>Muted here: the test is heard anyway</source>
+        <translation>Tystad här: testet hörs ändå</translation>
+    </message>
+    <message>
+        <source>It answers</source>
+        <translation>Den svarar</translation>
+    </message>
+    <message>
+        <source>Not while music plays: stop it first.</source>
+        <translation>Inte medan musik spelas: stoppa den först.</translation>
+    </message>
+    <message>
+        <source>The test sound was not played.</source>
+        <translation>Testljudet spelades inte.</translation>
+    </message>
+    <message>
+        <source>Not connected to Engine</source>
+        <translation>Inte ansluten till Engine</translation>
     </message>
 </context>
 <context>
@@ -4976,6 +5358,14 @@
         <translation>%1 låtar</translation>
     </message>
     <message>
+        <source>the arena's clock runs</source>
+        <translation>arenans klocka går</translation>
+    </message>
+    <message>
+        <source>the arena's clock stands</source>
+        <translation>arenans klocka står</translation>
+    </message>
+    <message>
         <source>Trim</source>
         <translation>Trimning</translation>
     </message>
@@ -5197,6 +5587,10 @@
     <message>
         <source>OVR</source>
         <translation>OVR</translation>
+    </message>
+    <message>
+        <source>Scoreboard</source>
+        <translation>Matchklockan</translation>
     </message>
     <message>
         <source>The score, the period, the clock and the penalties. OVR is 10 to 25 seconds late: good to show, not to start music from. A change by hand holds until its next report.</source>
@@ -6436,6 +6830,14 @@
     <message>
         <source>No hand-over set</source>
         <translation>Ingen överlämning inställd</translation>
+    </message>
+    <message>
+        <source>Scoreboard</source>
+        <translation>Matchklockan</translation>
+    </message>
+    <message>
+        <source>No signal from the scoreboard</source>
+        <translation>Ingen signal från matchklockan</translation>
     </message>
     <message>
         <source>By hand</source>

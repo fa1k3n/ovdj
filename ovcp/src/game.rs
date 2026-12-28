@@ -154,6 +154,22 @@ pub struct Record {
     stats: Option<ovr::Stats>,
 }
 
+/// The venue's scoreboard on an input of this computer (#533): all it says is whether the game clock runs.
+#[derive(Clone, Copy, Debug, Default, PartialEq)]
+pub struct Board {
+    /// None: the input cannot be read.
+    pub running: Option<bool>,
+    /// It could be read once.
+    read: bool,
+}
+
+/// A period is over when so little is left at a stop, seconds: the engine's count and the scoreboard's may differ a little.
+const NEARLY: u32 = 5;
+/// So little that the period is over at once: a clock put right by hand is set in whole seconds (#552).
+const LAST: u32 = 1;
+/// And a start is the next period's when it has been over for so long, ms. Before that it is the same period's last seconds.
+const BETWEEN: u64 = 60_000;
+
 #[derive(Default)]
 pub struct Game {
     /// The time now, ms, and when the clock by hand was started, stopped or set, with what it said then, in ms: the part of a
@@ -169,6 +185,8 @@ pub struct Game {
     pub time: GameTime,
     /// The game time was last set by hand: no report has come since.
     pub time_set: bool,
+    /// The scoreboard's input, when one is wired.
+    pub board: Option<Board>,
     /// How this game is played (#289), and the venue's own formats beside those built in.
     pub format: Format,
     pub formats: Vec<Format>,
@@ -319,6 +337,16 @@ impl Game {
         self.gametime == Some(TimeAdapter::Ovr) || self.matchdata == Some(DataAdapter::Ovr)
     }
 
+    /// OVR feeds the game time.
+    pub fn by_ovr(&self) -> bool {
+        self.gametime == Some(TimeAdapter::Ovr)
+    }
+
+    /// Whether the clock runs, as far as anything says: OVR does not, but the scoreboard's input beside it does.
+    pub fn runs(&self) -> Option<bool> {
+        self.time.running.or(self.board.filter(|_| self.by_ovr()).and_then(|b| b.running))
+    }
+
     /// Whether the line-up is wanted from OVR.
     pub fn lineup_wanted(&self) -> bool {
         self.matchdata == Some(DataAdapter::Ovr)
@@ -341,6 +369,16 @@ impl Game {
             (false, false) => "waiting",
             (false, true) => "stale",
         })
+    }
+
+    /// The game time's state, whichever adapter feeds it.
+    fn time_state(&self) -> Option<&'static str> {
+        match (self.gametime, self.board) {
+            (Some(TimeAdapter::Gpio), Some(Board { running: Some(_), .. })) => Some("ok"),
+            (Some(TimeAdapter::Gpio), Some(Board { read: true, .. })) => Some("stale"),
+            (Some(TimeAdapter::Gpio), _) => Some("waiting"),
+            _ => self.state_of(self.by_ovr(), self.ovr_time.is_some()),
+        }
     }
 
     /// The teams shown: OVR's when it feeds a section and names them, unless set by hand since; else those set by hand
@@ -366,7 +404,8 @@ impl Game {
             "running": t.running, "overtime": t.overtime(&self.format).map(mmss), "final": t.final_, "format": self.format,
             "timeouts": score(t.timeouts), "penalties": penalties,
             "home": team(self.team(true)), "away": team(self.team(false)),
-            "gametime": {"adapter": self.gametime, "state": self.state_of(self.gametime == Some(TimeAdapter::Ovr), self.ovr_time.is_some())},
+            "gametime": {"adapter": self.gametime, "state": self.time_state()},
+            "scoreboard": self.board.map(|b| json!({"running": b.running})),
             "matchdata": {
                 "adapter": self.matchdata, "state": self.state_of(self.matchdata == Some(DataAdapter::Ovr), self.record.is_some()),
                 "score": record.map(score),
@@ -443,6 +482,10 @@ impl Game {
                 self.hand_set = (self.hand_set.0 || names.0, self.hand_set.1 || names.1);
                 self.time_set |= time;
                 let gone = self.gone();
+                // a new period or another time while the scoreboard runs: it goes on from there
+                let goes = self.gametime == Some(TimeAdapter::Gpio) && self.board.is_some_and(|b| b.running == Some(true));
+                let set = (s.period.is_some() || s.clock.is_some()) && s.period.unwrap_or(self.time.period) > 0;
+                let run = s.run.or((goes && set).then_some(true));
                 let t = &mut self.time;
                 t.score = (s.home.unwrap_or(t.score.0), s.away.unwrap_or(t.score.1));
                 t.period = s.period.unwrap_or(t.period);
@@ -454,8 +497,8 @@ impl Game {
                     (t.clock, t.running) = if t.period > 0 { (Some(mmss(self.format.before(t.period))), Some(false)) } else { (None, None) };
                 }
                 // The game goes on after all.
-                t.final_ &= s.period.is_none() && s.clock.is_none() && s.run != Some(true);
-                if let Some(run) = s.run {
+                t.final_ &= s.period.is_none() && s.clock.is_none() && run != Some(true);
+                if let Some(run) = run {
                     t.running = Some(run);
                     if run {
                         t.period = t.period.max(1);
@@ -539,12 +582,18 @@ impl Game {
         if asked && !self.poller {
             return Err(501);
         }
+        if time == Some(TimeAdapter::Gpio) && self.board.is_none() {
+            return Err(501);
+        }
         let (link, before) = (self.link(), self.shown());
         let (new_time, new_data) = (self.gametime != time, self.matchdata != data);
         (self.gametime, self.matchdata) = (time, data);
         if !self.on() {
             self.connected = false;
             self.fails = 0;
+        }
+        if new_time && time == Some(TimeAdapter::Gpio) {
+            self.as_the_board();
         }
         Ok(self.take_ovr(&link, &before, new_time, new_data))
     }
@@ -595,7 +644,7 @@ impl Game {
         self.time = match self.gametime {
             Some(TimeAdapter::Ovr) => GameTime::default(),
             // and a clock by hand that goes, goes on (#457)
-            None => GameTime {
+            _ => GameTime {
                 score: self.time.score,
                 period: self.time.period,
                 clock: self.time.clock.take(),
@@ -603,8 +652,8 @@ impl Game {
                 ..GameTime::default()
             },
         };
-        self.from = self.from.take().filter(|_| self.gametime.is_none());
-        self.time_set &= self.gametime.is_none();
+        self.from = self.from.take().filter(|_| !self.by_ovr());
+        self.time_set &= !self.by_ovr();
         self.hand = (None, None);
         self.hand_set = (false, false);
         let mut events = vec![ev("MATCHGAME", self.json())];
@@ -725,7 +774,14 @@ impl Game {
     pub fn run(&mut self, now: u64) -> Ran {
         self.now = now;
         if self.time.running != Some(true) {
-            return Ran::No;
+            // the scoreboard stopped with a few seconds left, and has stood for so long that the period is over (#552)
+            let stands = self.gametime == Some(TimeAdapter::Gpio) && self.board.is_some_and(|b| b.running == Some(false));
+            return if stands && self.nearly(NEARLY) && now.saturating_sub(self.ran.0) >= BETWEEN {
+                self.end_period();
+                Ran::Over(self.info_event())
+            } else {
+                Ran::No
+            };
         }
         let was = self.time.clock.as_deref().map_or(0, secs);
         let is = (self.gone() / 1000) as u32;
@@ -740,6 +796,75 @@ impl Game {
         }
         self.time.clock = Some(mmss(is));
         Ran::On
+    }
+
+    /// What the scoreboard's input says now; None: it cannot be read. While it feeds the game time the clock follows it, and else
+    /// only the screens and the scripts are told.
+    pub fn scoreboard(&mut self, running: Option<bool>) -> Vec<Event> {
+        let before = self.shown();
+        let was = self.board.unwrap_or_default();
+        self.board = Some(Board { running, read: was.read || running.is_some() });
+        if self.gametime == Some(TimeAdapter::Gpio) {
+            match (was.running, running) {
+                (Some(false), Some(true)) => self.play_starts(),
+                // the first that is heard of it, or again after a fault
+                (None, Some(_)) => self.as_the_board(),
+                (Some(true), Some(false)) => {
+                    self.as_the_board();
+                    if self.nearly(LAST) {
+                        self.end_period();
+                    }
+                }
+                _ => {}
+            }
+        }
+        if self.shown() == before { Vec::new() } else { vec![self.info_event()] }
+    }
+
+    /// The clock stands, with `most` seconds or less left of the period.
+    fn nearly(&self, most: u32) -> bool {
+        self.time.running == Some(false) && !self.time.final_ && self.time.left(&self.format).is_some_and(|l| (1..=most).contains(&l))
+    }
+
+    /// The arena's period is over, and this count was a little behind: the clock goes to the period's end. It has stood since it did.
+    fn end_period(&mut self) {
+        if let Some(end) = self.time.end(&self.format) {
+            self.time.clock = Some(mmss(end));
+            self.ran.1 = end as u64 * 1000;
+        }
+    }
+
+    /// The clock runs or stands as the scoreboard does, in the period it is in.
+    fn as_the_board(&mut self) {
+        match self.board.and_then(|b| b.running) {
+            Some(false) if self.time.running == Some(true) => self.set_run(None, false),
+            Some(true) if self.time.running != Some(true) && self.time.period > 0 && self.time.left(&self.format) != Some(0) => {
+                self.set_run(None, true)
+            }
+            _ => {}
+        }
+    }
+
+    /// The scoreboard starts: the first period, the next one after a break, or the game goes on.
+    fn play_starts(&mut self) {
+        let f = &self.format;
+        let period = self.time.period;
+        let left = self.time.left(f);
+        if period == 0 {
+            return self.set_run(Some(1), true);
+        }
+        let over = left.is_some_and(|l| l <= NEARLY) && self.now.saturating_sub(self.ran.0) >= BETWEEN;
+        let more = period < f.periods || period == f.periods && f.overtime != Overtime::None;
+        if over && more {
+            self.set_run(Some(period + 1), true);
+        } else if left != Some(0) {
+            self.set_run(None, true);
+        }
+    }
+
+    fn set_run(&mut self, period: Option<u32>, run: bool) {
+        let set = crate::line::MatchSet { period, run: Some(run), ..Default::default() };
+        self.apply(&MatchOp::Set(set)).expect("the clock can always be set");
     }
 
     /// A fetch failed; after [`FAILS`] in a row, `OVR` says not connected and the sections it feeds are `stale`: they
@@ -809,6 +934,123 @@ mod tests {
         assert_eq!(f.total_clock(1, "09:30"), "09:30");
         assert_eq!(f.total_clock(4, "02:10"), "62:10");
         assert_eq!((f.label(0), f.label(3), f.label(4), f.label(5)), (json!(0), json!(3), json!("OT"), json!("OT")));
+    }
+
+    /// A game whose clock the scoreboard starts and stops, stood at 0:00 of nothing.
+    fn on_the_board() -> Game {
+        let mut g = Game { board: Some(Board::default()), ..Game::default() };
+        g.feed((Some(TimeAdapter::Gpio), None)).unwrap();
+        assert_eq!(g.json()["gametime"], json!({"adapter": "gpio", "state": "waiting"}));
+        g.scoreboard(Some(false));
+        g
+    }
+
+    /// At `s` seconds the scoreboard says so; gives the period, the clock and whether it runs.
+    fn at(g: &mut Game, s: u64, runs: impl Into<Option<bool>>) -> (u32, String, Option<bool>) {
+        g.run(s * 1000);
+        if let Some(r) = runs.into() {
+            g.scoreboard(Some(r));
+        }
+        (g.time.period, g.time.clock.clone().unwrap_or_default(), g.time.running)
+    }
+
+    /// Requirements: RP-210.
+    #[test]
+    fn the_scoreboard_starts_and_stops_the_clock_and_the_next_period() {
+        let mut g = on_the_board();
+        let is = |p: u32, c: &str, r: bool| (p, c.to_string(), Some(r));
+        assert_eq!(at(&mut g, 10, true), is(1, "00:00", true), "the first start is the first period");
+        assert_eq!(at(&mut g, 70, false), is(1, "01:00", false));
+        assert_eq!(at(&mut g, 100, true), is(1, "01:00", true), "it stood meanwhile");
+        // stopped with 2 s left, and started soon after: the same period, to its end
+        assert_eq!(at(&mut g, 100 + 1138, false), is(1, "19:58", false));
+        assert_eq!(at(&mut g, 1260, true), is(1, "19:58", true));
+        assert_eq!(at(&mut g, 1263, None), is(1, "20:00", false));
+        // the arena's stop comes a little later, and is no news; a start at once is not a new period
+        assert_eq!(at(&mut g, 1264, false), is(1, "20:00", false));
+        assert_eq!(at(&mut g, 1270, true), is(1, "20:00", false));
+        assert_eq!(at(&mut g, 1300, false), is(1, "20:00", false));
+        assert_eq!(at(&mut g, 2200, true), is(2, "20:00", true), "after the intermission");
+        // the engine's count is 3 s behind at the end of the 2nd: the 3rd begins all the same
+        assert_eq!(at(&mut g, 2200 + 1197, false), is(2, "39:57", false));
+        assert_eq!(at(&mut g, 4400, true), is(3, "40:00", true));
+        assert_eq!(at(&mut g, 5601, None), is(3, "60:00", false));
+        at(&mut g, 5602, false);
+        assert_eq!(at(&mut g, 5800, true), is(4, "60:00", true), "the overtime");
+    }
+
+    /// Requirements: RP-210 (#552): the period is over when the arena's is, not first when the next one starts.
+    #[test]
+    fn a_period_is_over_at_the_last_stop_when_the_count_is_a_little_behind() {
+        let is = |p: u32, c: &str, r: bool| (p, c.to_string(), Some(r));
+        let mut g = on_the_board();
+        at(&mut g, 0, true);
+        assert_eq!(at(&mut g, 1199, false), is(1, "20:00", false), "a second short: over at once");
+        assert_eq!(at(&mut g, 1220, true), is(1, "20:00", false), "a start at once is not a new period");
+        at(&mut g, 1221, false);
+        assert_eq!(at(&mut g, 2200, true), is(2, "20:00", true));
+        // 3 s short: it may be a stop in play, and is one when it goes on
+        assert_eq!(at(&mut g, 2200 + 1197, false), is(2, "39:57", false));
+        assert_eq!(at(&mut g, 3397 + 59, None), is(2, "39:57", false));
+        assert_eq!(at(&mut g, 3397 + 59, true), is(2, "39:57", true));
+        assert_eq!(at(&mut g, 3397 + 60, false), is(2, "39:58", false));
+        assert_eq!(at(&mut g, 3457 + 59, None), is(2, "39:58", false));
+        assert!(matches!(g.run((3457 + 60) * 1000), Ran::Over(_)), "it stands for a minute: over, and told once");
+        assert!(matches!(g.run((3457 + 61) * 1000), Ran::No));
+        assert_eq!(at(&mut g, 3457 + 62, None), is(2, "40:00", false));
+        // the next one a moment after that, as the clock has stood for longer
+        assert_eq!(at(&mut g, 3457 + 70, true), is(3, "40:00", true));
+        // by hand a clock stands where it was put
+        g.feed((None, None)).unwrap();
+        g.apply(&MatchOp::Set(MatchSet { clock: Some("59:59".into()), run: Some(false), ..Default::default() })).unwrap();
+        assert_eq!(at(&mut g, 9000, None), is(3, "59:59", false));
+    }
+
+    /// Requirements: RP-210.
+    #[test]
+    fn a_scoreboard_goes_with_what_is_set_by_hand() {
+        let mut g = on_the_board();
+        let set = |g: &mut Game, s: MatchSet| drop(g.apply(&MatchOp::Set(s)).unwrap());
+        at(&mut g, 0, true);
+        g.run(5000);
+        set(&mut g, MatchSet { clock: Some("10:00".into()), ..Default::default() });
+        assert_eq!(at(&mut g, 7, None), (1, "10:02".into(), Some(true)), "corrected, and it goes on");
+        set(&mut g, MatchSet { period: Some(2), ..Default::default() });
+        assert_eq!(at(&mut g, 9, None), (2, "20:02".into(), Some(true)), "another period, while the arena's runs");
+        set(&mut g, MatchSet { home: Some(1), ..Default::default() });
+        assert_eq!(at(&mut g, 10, None).1, "20:03");
+        // before the game again: a clock that runs for the warm-up is put away
+        set(&mut g, MatchSet { period: Some(0), ..Default::default() });
+        assert_eq!(at(&mut g, 12, None), (0, "".into(), None));
+        assert_eq!(at(&mut g, 13, false), (0, "".into(), None));
+        assert_eq!(at(&mut g, 14, true), (1, "00:00".into(), Some(true)));
+        // by hand: the input is not heard
+        g.feed((None, None)).unwrap();
+        assert_eq!(at(&mut g, 16, false), (1, "00:02".into(), Some(true)));
+        // and back: as the arena has it
+        g.feed((Some(TimeAdapter::Gpio), None)).unwrap();
+        assert_eq!(at(&mut g, 18, None), (1, "00:02".into(), Some(false)));
+        // a fault: it goes on as it was, and is right again when the input is
+        at(&mut g, 20, true);
+        assert_eq!(g.scoreboard(None).len(), 1);
+        assert_eq!((g.json()["gametime"]["state"].clone(), g.json()["scoreboard"].clone()), (json!("stale"), json!({"running": null})));
+        assert_eq!(at(&mut g, 25, false), (1, "00:07".into(), Some(false)));
+    }
+
+    /// Requirements: RP-210.
+    #[test]
+    fn beside_ovr_the_scoreboard_only_says_whether_the_clock_runs() {
+        let mut g = from_ovr();
+        assert_eq!(g.feed((Some(TimeAdapter::Gpio), None)).map(drop), Err(501), "no input");
+        assert_eq!(g.json()["scoreboard"], Value::Null);
+        let clock = g.time.clock.clone();
+        g.board = Some(Board::default());
+        assert_eq!(g.scoreboard(Some(true))[0].body["scoreboard"], json!({"running": true}));
+        g.run(60_000);
+        assert_eq!((g.time.clock.clone(), g.time.running, g.runs()), (clock, None, Some(true)), "the time is OVR's");
+        assert!(g.scoreboard(Some(true)).is_empty(), "nothing new");
+        g.scoreboard(Some(false));
+        assert_eq!(g.runs(), Some(false));
     }
 
     /// Requirements: RP-86.

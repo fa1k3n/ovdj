@@ -18,6 +18,7 @@
 // /fake/lag?ms=1500 (replies and events reach the screens that much later, as over a slow network; ms=0 ends it), /fake/log (JSON: the commands received and run),
 // /fake/roster?away=none (a line-up not published yet), /fake/pregame?mins=8 (the game starts in 8 min, 0–0),
 // /fake/update?state=waiting&version=1.1[&by=stick][&why=…] (a kit's update, #490: Setup › OV DJ Engine; POST /update takes a file),
+// /fake/check?songs=missing|silent&ovr=none&spotify=out (what CHECK finds wrong, #401; without them all is in order),
 // /fake/kit (a portable kit's network, #147: Setup › Network; the password venue1234 lets it join), /fake/timeout (a new event), /fake/storm?ms=50&for=10000&keep=1-20 (redraws every 50 ms).
 // As the real server, the reply to a REQ id is remembered for 60 s per HELLO name: a resend runs once.
 // The players are invented.
@@ -74,6 +75,7 @@ channels[1].layers[60].waiting.push({ clip: 'goals/glory-days', seek: 0 });
 const started = {};   // "1-60" → ms when its position was 0
 let session = { name: 'Saturday', modified: false };
 let alerts = [];   // what the scripts tell (/fake/alert)
+let wrong = {};    // what CHECK finds (/fake/check)
 let noChannels = null, noLanes = null;   // the channels while /fake/nochannels has them gone
 
 const P = (number, first, last) => ({ number, first, last });
@@ -127,6 +129,27 @@ const games = [
   { id: '1195851', time: '13:15', home: 'Låtsasby IF', away: 'Exempelvik HK', league: 'U14F Grupp B', arena: 'Rinkvallen', status: 'later' },
 ];
 
+// ---------- the check before a game (#401), as ovcp/src/check.rs ----------
+const engineWords = JSON.parse(fs.readFileSync(new URL('../lang/engine.en.json', import.meta.url), 'utf8'));
+const said = (id, values = {}) => ({ text: engineWords[id].replace(/\{(\w+)\}/g, (_, k) => values[k]), text_id: id, text_values: values });
+function check() {
+  const outputs = Object.entries(channels).flatMap(([c, ch]) => ch.outputs.map(o => ({ channel: +c, output: o.output, bus: ch.name, name: o.name, state: o.state, muted: o.muted })));
+  const silent = Object.values(channels).filter(ch => !ch.outputs.some(o => !o.muted && o.state === 'ok')), heard = outputs.filter(o => !o.muted && o.state === 'ok').length;
+  const gone = [{ lane: '1-40', name: 'Penalty', clip: 'penalty/two-minutes.mp3', of: 1, silent: true, why: 'file' }, { lane: '1-10', name: 'Intermission', clip: 'intermission/neutral-zone.mp3', of: 9, silent: false, why: 'file' }];
+  const missing = wrong.songs === 'silent' ? gone : wrong.songs === 'missing' ? gone.slice(1) : [];
+  const on = match.on || feeds.gametime === 'ovr' || feeds.matchdata === 'ovr';
+  const line = (check, is, says, more) => ({ check, is, says: [].concat(says), ...more });
+  const checks = [
+    silent.length ? line('sound', 'bad', silent.map(ch => said('check.sound.none', { bus: ch.name })), { outputs }) : line('sound', 'ok', said('check.sound.ok', { n: heard }), { outputs }),
+    line('songs', !missing.length ? 'ok' : wrong.songs === 'silent' ? 'bad' : 'warn', !missing.length ? said('check.songs.ok', { n: 46, lanes: 6 })
+      : [missing.length === 1 ? said('check.songs.missing_one', { of: 46 }) : said('check.songs.missing', { n: missing.length, of: 46 })].concat(wrong.songs === 'silent' ? said('check.songs.silent', { lanes: 'Penalty' }) : []), { songs: 46, lanes: 6, missing }),
+    wrong.spotify === 'out' ? line('spotify', 'warn', [said('check.spotify.out'), said('check.spotify.songs', { n: 4 })]) : line('spotify', 'ok', said('check.spotify.ok')),
+    !on ? line('ovr', 'off', said('check.ovr.off')) : wrong.ovr === 'none' ? line('ovr', 'warn', said('check.ovr.no_game')) : line('ovr', 'ok', match.home && match.away ? said('check.ovr.ok', { home: match.home.name, away: match.away.name }) : said('check.ovr.found')),
+    line('automations', 'ok', said('check.automations.ok', { n: 2 })), line('engine', 'ok', said('check.engine', { version: '0.1.0' }))];
+  const rank = ['off', 'wait', 'ok', 'warn', 'bad'];
+  return { is: checks.map(c => c.is).sort((a, b) => rank.indexOf(b) - rank.indexOf(a))[0], checks };
+}
+
 // ---------- OVCP ----------
 const clients = new Set();
 let refuseUntil = 0;
@@ -151,7 +174,7 @@ function snapshot() {
   return ch;
 }
 function state(c) {
-  return { seq: c.seq, rev, sport, channels: snapshot(), match: { ...match, ...sections(), events }, session, ...(alerts.length ? { alerts } : {}), network: kit && { ...kit, password: undefined }, update };
+  return { seq: c.seq, rev, sport, transition, channels: snapshot(), match: { ...match, ...sections(), events }, session, ...(alerts.length ? { alerts } : {}), network: kit && { ...kit, password: undefined }, update };
 }
 // The channel as a whole, as ovcp/src/core.rs outputs_json: ok while an unmuted output is ok, else the worst unmuted
 // state (lost, missing, off) with its error named, or muted when every output is.
@@ -237,6 +260,7 @@ function readGameType(json) {
   return { g };
 }
 let sport = null; // #441
+let transition = { kind: 'cut' }; // #419
 function gameType(c, op, rawJson) {
   if (op === 'GET') {
     const lanesOut = [];
@@ -326,6 +350,7 @@ function run(c, p) {
     case 'SUBSCRIBE': for (const t of (p.length > 1 ? p.slice(1) : ['STATE', 'TIME', 'MATCH'])) c.topics.add(t.toUpperCase()); return [ok(201), JSON.stringify(state(c))];
     case 'MESSAGES': c.ids = (p[1] || '').toUpperCase() === 'IDS'; return [ok(202)];
     case 'INFO': return [ok(201), JSON.stringify({ channels: snapshot(), match: { ...match, ...sections(), events } })];
+    case 'CHECK': return [ok(201), JSON.stringify(check())];
     case 'PING': return [ok(201), 'PONG'];
     case 'PAUSE': case 'RESUME': {
       // Explicit, as the real server: pausing a paused lane (or resuming a playing one) is OK and changes nothing.
@@ -401,6 +426,13 @@ function run(c, p) {
       });
       return out;
     }
+    case 'TRANSITION': {
+      if (!p[1]) return [ok(201), JSON.stringify(transition)];
+      const [kind, n] = [String(p[2]).toLowerCase(), +p[3]];
+      transition = kind === 'cut' ? { kind } : kind === 'crossfade' ? { kind, length: n || 4000 } : { kind, beats: n || 8, lanes: ['1-60'] };
+      setTimeout(() => event('TRANSITION', transition));
+      return [ok(202)];
+    }
     case 'STOP': {
       // One lane, as the real server (a bare channel is 401): the song goes to Played, the cue stays.
       const a = p[1] || ''; const [ch, l] = a.split('-'); const ln = channels[ch]?.layers[l];
@@ -457,6 +489,7 @@ function run(c, p) {
       if ((p[2] || '').toUpperCase() === 'OUTPUT') {
         if (!p[3]) return [ok(200), ...ch.outputs.map(o => `${o.output} ${JSON.stringify(o.name)} ${o.state} MUTE ${o.muted ? 'ON' : 'OFF'}`), ''];
         const o = ch.outputs[+p[3] - 1];
+        if (o && (p[4] || '').toUpperCase() === 'TEST') return [Object.values(ch.layers).some(l => l.foreground && !l.foreground.paused) ? '403 MIXER ERROR' : ok(202)];
         if (!o || (p[4] || '').toUpperCase() !== 'MUTE') return ['403 MIXER ERROR'];
         if (!p[5]) return ['201 MIXER OK', o.muted ? 'ON' : 'OFF'];
         const m = p[5].toUpperCase() === 'ON';
@@ -689,6 +722,7 @@ const server = http.createServer((req, res) => {
         event('MATCHINFO', { score: match.score, period: 0, clock: null, final: false, penalties: [], home: match.home, away: match.away }, 'MATCH');
         break;
       }
+      case '/fake/check': wrong = q; event('SESSION', session); break;
       case '/fake/ovr':
         if ('on' in q) { setOvr(q.on !== 'false'); break; }
         if ('report' in q) { const r = sections().matchdata.score; if (r && feeds.gametime === 'ovr') match.score = [r.home, r.away]; matchInfo(); break; }

@@ -849,6 +849,8 @@ Needs: A38. Nobody has heard this yet, so listen well: with good headphones or l
     the beat, starts on a bar, and goes back to its own tempo without a jump. Wait for the next join. → An ordinary crossfade of 4 seconds.
 11. Turn on **Shuffle** and let three songs go by. → Each comes in on the beat where the sign at the next song says so.
 12. Choose **2 s** in the dialog, save, and turn **Shuffle** off. → The signs are gone.
+13. Play **Break music**, arm **On the beat**, press **Intermission** with a song that fits, and at once **Home goal**. Stop the goal song. → The
+    intermission's song is heard at once, with no silence first (#558).
 
 ### A40. One press starts several shortcuts
 
@@ -1228,7 +1230,8 @@ Needs: the standard game, songs on **Home goal** and **Break music**, and a soun
 5. Press the pulse. → Shortcuts whose song fits the beat have a pulse in the corner, the others a cross. Press one of each. → The first comes
    in on a beat, with the beats together; the other with a crossfade.
 6. Is what you armed always clear before you press? Would you have armed the wrong one in a game?
-7. Go through every page while it plays. → The bar is on all of them, at the same place. Press **Pause**. → It says **Resume**, and stays.
+7. Go through every page while it plays, and stop and start it on each. → The bar is on all of them, at the same place, and nothing on the
+   page moves when it comes or goes. Press **Pause**. → It says **Resume**, and stays.
    Press **Stop music**. → It says that it fades out, and then the bar goes.
 8. Play only a sound effect. → The bar is there for as long as it is heard. Listen to a song in the headphones. → No bar.
 9. Open the Game sheet over In-game while music plays, half and whole. → The bar is under it, and can be pressed.
@@ -1256,6 +1259,51 @@ Needs: **Professional wrestling** started from, and the songs of A55. On a touch
 7. Do the same with the menu at **···**. Remove a match. → It asks once more first.
 8. Close OV DJ Desktop and open it. → The card is as you made it, at the match it was at.
 9. Is it clear what is dragged where, without having read this?
+
+### A61. The arena's scoreboard **[HW]**
+
+Covers: DC-177, RP-210
+Needs: the arena's scoreboard on the input of the Engine computer, a song on **Intermission**, and somebody at the scoreboard. **Measure the
+voltage of the scoreboard's jack before anything is connected.** Without the hardware: put `[gametime.gpio]` with `file = "/tmp/clock"` in
+`default.toml`, and write 1 or 0 to that file instead of starting and stopping the clock.
+
+1. Put `[gametime.gpio]` in `default.toml` and restart the Engine. In **Setup › Game**, press **Scoreboard** at **Game time**. → "Scoreboard · the
+   arena's clock stands".
+2. Start the arena's clock. → It says that the clock runs, and **In-game** has the 1st period and a clock that follows the arena's. If it says the
+   opposite of what is so, change `running` to `"high"`.
+3. Stop and start it ten times, sometimes fast. → The desk follows at once each time, and after it the two clocks are within a second.
+4. Click the clock in **In-game** and set it wrong by a minute. → It goes on from there. Set it right.
+5. In **Automation & Alerts**, add **One minute left of a period**, and **Intermission music when a period ends** with **Intermission**. Start and
+   stop the arena's clock in the period. → No music starts or stops: that is yours to do. Set the clock to 18:50 while the arena's runs. → The
+   alert comes ten seconds later. Let the period run out. → The intermission's music starts when the arena's clock stops, or within a minute if
+   the desk's clock was some seconds behind (#552). Start the next period. → No music starts.
+6. Write down what the arena's clock does before the game and in the intermission: does the desk's clock start when a warm-up or an
+   intermission is counted down on the scoreboard?
+7. Pull the cable out while the clock runs. → The desk's clock stops. Press **By hand**, and go on with the clock in **In-game**.
+8. With a game on OVR, choose **OVR**. → The time is OVR's, and the line says whether the arena's clock runs.
+
+### A62. The check before a game
+
+Covers: DC-179, DC-180, RP-212
+Needs: the standard game, with songs, and the clock not started. A loudspeaker on the output. A Stream Deck if there is one.
+
+1. Start Engine and the desk, and look at **In-game**. → Beside **Nothing playing** is a green line, **Ready for the game**, or a red or
+   yellow card that says what to look at. Is it true?
+2. Press **See** or **Look**. → A page with what to look at first, what to do about each, and under it what is in order. What you do not
+   use is gray, and is not counted.
+3. Move a file that is the only song of a shortcut out of the music folder. → Within some seconds **Songs** is red and names the shortcut.
+   Press **Show them**, then **Show in Set list**. → The song, why, and its lane in the Set list. Move the file back. → It is in order again.
+4. Go to **In-game** and press **Look** or **See**, then **Test sound**, and **Test** on each output. → A short tone from that loudspeaker, and from
+   no other. If you have a standby output that is muted, test it too. → It says that it is muted, and is heard anyway.
+5. Pull out the sound card, or switch it off. → **Sound** is red and says what to look for. Put it back.
+6. In **Mixer**, pull the fader of **Music** all the way down. Go to **In-game** and press **Look**. → **Sound** is red: the level of Music is at
+   zero in the mixer. Put the fader back. → It is in order again (#570).
+7. With a Stream Deck added: pull its cable. → **Stream Deck** is yellow. Switch it off in **Setup › Controllers**. → It is gray.
+8. With the microphone on for Announce: speak while the page is open. → The green bar moves.
+9. Press a shortcut on **In-game**. → The card goes when music starts. Press **Stop music**. → It is back. Start the game's clock and stop the
+   music. → It is gone for the rest of the game.
+10. Stop Engine while the page is open. → It says that OV DJ Engine does not answer, and does not guess the rest. Start it. → All is back.
+11. Would you trust the green line an hour before a game? Is anything missing on the page?
 
 ## Part B. The desk with the Stream Deck
 
@@ -1552,8 +1600,8 @@ Needs: C1, and the sound effects of A6.
 4. Press a sound effect: they come after the music. → It sounds on top of the music. If there are many shortcuts, they are lower, or you
    scroll to the last ones.
 5. Press **Announce**. → The music goes low. Press it again. Change the slider **Music during announcements** and try again.
-6. Press **Stop music**, and later **Stop now**. Open the Game sheet, also on a tablet on its side. → **Stop now** is still whole, above
-   the sheet.
+6. Press **Stop music**, and later **Stop now**, in the bar at the bottom. Open the Game sheet, also on a tablet on its side. → The bar is
+   under it, and whole.
 7. Tap the score, press **+** and **Done**. → The desk has the new score.
 8. Start a song on the desk. → The phone shows it within a second.
 9. Two people press **Home goal** on the desk and the phone at about the same time. → One song starts, not two.
@@ -1629,19 +1677,23 @@ Needs: an iPhone or iPad with Safari, or Android with Chrome.
 5. Read the note about **Auto-Lock**, and press **OK**. Reload. → It does not come back.
 6. Turn off Wi-Fi on the phone for 15 seconds. → "OV DJ Engine has not been found for …" and **Look again**. Turn it on. → It comes back.
 
-### C10. Hand over from the screen **[HW]**
+### C10. Transitions and the bar on the screen **[HW]**
 
-Covers: RW-34, RW-35
+Covers: RW-34, RW-35, RW-45, RW-46
 Needs: C1. On the desk, Home goal goes over to Break music, and a press of it also starts Crowd SFX and Penalty (A38, A40). Take
 all songs off **Penalty**.
 
-1. Look at **Hand over** on the screen. → It is gray. On a phone it is above **Stop music**.
+1. Look at the screen when nothing plays. → By **Announce** are the same three symbols as on the desk (A59), and **Cut** is lit. No bar at the
+   bottom, and a free strip where it will be.
 2. Press **Home goal**. → The song and the crowd start together. A bar at the top says that Penalty did not start, until you press it. The shortcut has a small
    arrow, and Break music says **NEXT**.
-3. Read **Hand over**. → "To Break music", and how. The desk has no such button any more (A59). Press it. → The song goes over, and the desk shows it
-   too.
-4. On the desk, choose **Nothing** under **Goes over to**. Press **Home goal** on the screen. → Hand over is gray: "No hand-over
-   set".
+3. Press the cross on the screen. → It is lit on the desk too, and the other shortcuts have a small cross. Press **Break music**. → Both are
+   heard for 4 seconds while they cross over. Arm **Cut** on the desk. → The screen follows.
+4. Open **Media** and then **Setup** while it plays. → The bar is at the bottom of both, and nothing covers it. Press **Pause**, **Resume**,
+   **Stop music**. → It goes when the song has faded out, and nothing on the page moves.
+5. Do it on a phone too. → In In-game the bar is the three buttons, and over Media and Setup also the song and its time left. Can you reach
+   **Stop now** with your thumb, and do you ever press it when you meant **In-game**?
+6. Pair a screen that can only look (C2). → It has the bar, without buttons.
 
 ### C11. The songs' own covers **[HW]**
 
@@ -1665,6 +1717,20 @@ Needs: C1, and a phone whose language is Swedish.
 1. Open the screen on the phone. → It is in Swedish.
 2. Press **⋯** in the corner and choose **English** under **Språk**. → The screen is in English. Music that plays goes on. The desk does not change.
 3. Close the page and open it again. → Still English. Press **⋯** and choose **As this device (Svenska)**. → Swedish again.
+
+### C13. The check before a game on the screen **[HW]**
+
+Covers: RW-47, RP-212
+Needs: the standard game with songs, the clock not started, and nothing playing.
+
+1. Open the screen on a phone. → At the top is **Ready for the game** in green, or how many things there are to look at. Is it the same as on
+   the desk, but for what is plugged into the desk?
+2. Press it. → **Before the game**: what to look at first, then what is in order.
+3. On the computer with the music, move the only song of a shortcut out of the music folder. → Within some seconds **Songs** is red on the phone.
+   Move it back. → It is in order again. Nothing was pressed.
+4. With the page open, start music at the desk. → **Pause**, **Stop music** and **Stop now** are there, and can be pressed.
+5. Press **Close** and stop the music. → The line is back. Start the game's clock. → It is gone.
+
 
 ## Part D. Two computers: Engine and the desk
 
@@ -2061,6 +2127,8 @@ Needs: G1. Nothing else plays on the Pi. Do this before G5. It takes about 5 min
 4. The same with the Pi's own headphone jack, if `sudo ovdj-kit sound` lists it. → Write down whether it is listed, and how it sounds. Fedora does not
    promise that it works.
 5. Choose the USB sound card again. → Your shortcuts and songs are as before.
+6. Run `sudo ovdj-kit load` once more, and in the part "a song" pull out the sound card's USB plug and put it back at once. → At the end it says that
+   the sound output was gone, and for how long, and not "It keeps up." (#557).
 
 ### G9. The kit from its card image **[HW] [2 PC]**
 
@@ -2077,7 +2145,7 @@ It has only been tried in a virtual PC: never on a Pi.
 
 ### G10. Update the kit from a USB stick **[HW] [2 PC]**
 
-Covers: RP-195, RP-196, RP-197, RP-198, RP-203, RP-204
+Covers: DC-176, RP-195, RP-196, RP-197, RP-198, RP-203, RP-204
 Needs: G9, and a signed update newer than what the kit runs. There is none until the release key is made, and the kit's card has to be made after that ([release.md](release.md)). It has only been tried in a virtual PC.
 
 1. Copy the update, a file that ends with `.ovdj-update`, to a USB stick.
@@ -2091,6 +2159,8 @@ Needs: G9, and a signed update newer than what the kit runs. There is none until
 8. With a newer update still: play a song, put the stick in, and after 5 minutes take the stick out and pull the power. Start the kit, and play nothing. →
    Within some minutes it starts again by itself, with the new version.
 9. Put a nightly update (`ovdj-kit-…-aarch64.ovdj-update` from a run of **Nightly RPMs** on GitHub) on the stick. → Nothing happens, for 5 minutes.
+10. In OV DJ Desktop, over the kit's Wi-Fi, open **Setup › Server**, press **Choose a file…** and choose the same nightly file. → After some seconds it says
+    that it is a nightly build, and not that the connection was lost (#554).
 
 ### G11. Spotify on the Pi **[HW] [2 PC]**
 
@@ -2110,21 +2180,29 @@ Client ID given once: `ovdj-engine --spotify-client-id ID` as the user that runs
 
 ### G12. The box: display, lamp, sound card and Wi-Fi **[HW]**
 
-Covers: RP-207, RP-208, RP-209
+Covers: RP-207, RP-208, RP-209, RP-213
 Needs: the box of #532, with a card as in G9 and an `admin` password in **ovdj-kit.txt**. None of this has been tried on a real Pi.
 
-1. Plug the power in. → The green lamp blinks, and the display says **Startar …** Within some minutes the lamp is steady, and the display says
-   **ovdj.local**, an address and **0 skärmar**. Write down how long each took.
+1. Plug the power in. → The green lamp blinks, and the display says **Startar …** Within some minutes the lamp is steady, and the display has
+   **OV DJ Engine** and **0 skärmar** on the left, **ovdj.local** and an address on the right. Write down how long each took. Is it the right way up, whole at both
+   sides, and easy to read from where you stand?
 2. Run `ssh admin@ovdj.local`, and there `sudo /usr/libexec/ovdj/ovdj-panel check`. → **ok** on every line. If not, it says what to look at. If the display and
    the lamp are both missing, run `ls /proc/device-tree/leds` and send what it says: Fedora may have started with another device tree than the Pi's.
 3. Open <http://ovdj.local> on a phone. → The display says **1 skärm**.
-4. Press **Home goal**. → Loud and clear from LINE OUT. The display takes turns: the screens, and the song.
-5. Pull the USB sound card out. → The display says **Inget ljud: USB-ljudkortet saknas**, and the lamp gives two short flashes at a time. Put it back, and play
+4. Press **Home goal**. → Loud and clear from LINE OUT. The display has the song and who made it, and a bar that grows as it plays.
+5. Pull the USB sound card out. → The display says **Inget ljud** and **USB-ljudkortet saknas**, and the lamp gives two short flashes at a time. Put it back, and play
    again. → The sound is back in LINE OUT, and the lamp is steady.
 6. Run `nmcli device` on the box. → One Wi-Fi is connected, and the other one is **unmanaged**. Walk away with the phone, and write down how far it holds.
-7. Run `sudo poweroff`. → The display says **Nu kan du stänga av**, and the lamp is off. Switch off.
-8. Switch on, play a song, and switch off in the middle of it. Switch on again. → It starts as usual, with the shortcuts, the score and the list of what was played.
-9. Put an update on a stick, as in G10. → While it is laid down the lamp blinks, and the display says **Uppdaterar. Stäng inte av strömmen**.
+7. With nothing playing and no game on, press the button on the front. → **Stänger av …** at once, and then **Avstängd. Nu kan du stänga av strömmen** with the lamp off.
+   Write down how long it took, and whether the text is still there a minute later. Press the button. → It starts, with the shortcuts, the score and the list of what was played.
+8. Switch the power off and on once. Play a song and press the button. → **Musik spelas. Tryck igen för att stänga av**, and the song plays on. Wait 4 seconds. → The display is as before. Press,
+   wait a second, and press again. → It shuts down.
+9. Start it, start the 1st period and stop its clock, with nothing playing, and press the button once. → **En match pågår**, and it does not shut down. Run
+   `sudo systemctl --user -M ovdj@ restart ovdj-engine`, and press again when the display has the address. → The same (#582).
+10. Hold the button down while you switch the power on, and for a minute more. → It starts, and stays on.
+11. Play a song, and cut the power in the middle of it. Switch on again. → It starts as usual, with the shortcuts, the score and the list of what was played.
+12. Put an update on a stick, as in G10. → While it is laid down the lamp blinks, and the display says **Uppdaterar. Stäng inte av strömmen**. Press the button
+    then. → Nothing happens.
 
 ### G13. Update the kit from OV DJ Desktop **[HW] [2 PC]**
 
@@ -2369,6 +2447,8 @@ Write **OK**, **Fail** or **Skipped**, and a few words.
 | A58 | Handball and basketball | laptop | |
 | A59 | How the next song comes in, and the bar | laptop, good headphones or loudspeakers | |
 | A60 | The card of a wrestling show | laptop; a touch screen if there is one | |
+| A61 | The arena's scoreboard | the kit in the arena [HW]; or a file, at home | |
+| A62 | The check before a game | laptop; a sound card and a Stream Deck if there are [HW] | |
 | B1 | Plug it in, pull it out | laptop, deck [HW] | |
 | B2 | Play from the deck | laptop, deck [HW] | |
 | B3 | The Announce key | laptop, deck [HW] | |
@@ -2395,9 +2475,10 @@ Write **OK**, **Fail** or **Skipped**, and a few words.
 | C7 | The look of the screen | laptop, phone or tablet [HW] | |
 | C8 | The Game sheet on the screen | laptop, phone or tablet, a day with games [HW] | |
 | C9 | As an app, in both directions | laptop, phone or tablet [HW] | |
-| C10 | Hand over from the screen | laptop, phone or tablet [HW] | |
+| C10 | Transitions and the bar on the screen | laptop, phone or tablet [HW] | |
 | C11 | The songs' own covers | laptop, phone or tablet, Spotify [HW] | |
 | C12 | The screen in Swedish | laptop, phone in Swedish [HW] | |
+| C13 | The check before a game on the screen | phone or tablet [HW] | |
 | D1 | Pair the desk with Engine | Engine computer, laptop [HW] [2 PC] | |
 | D2 | The headphones on the laptop | Engine computer, laptop, headphones [HW] [2 PC] | |
 | D3 | Talk to the arena | Engine computer, laptop, microphone [HW] [2 PC] | |

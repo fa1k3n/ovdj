@@ -6,7 +6,7 @@ Four programs that try to break the engine and its clients. They only find fault
 | | |
 |---|---|
 | `fuzz.py` | games of made-up OVCP commands from three desks, over TCP and the WebSocket: odd orders, wrong arguments, repeats, bytes that are no command, restarts and kills, files that come and go |
-| `attacks.py` | one by one: connections that never read or never end, 1200 at once, a full disk, damaged files and game types, wicked Lua scripts, MCP, secrets in the log, an address for notices that hangs, a goal song while a song waits for its beat, eight minutes of a busy evening |
+| `attacks.py` | one by one: connections that never read or never end, 1200 at once, a full disk, damaged files and game types, wicked Lua scripts, MCP, secrets in the log, an address for notices that hangs, one or two goal songs while a song waits for its beat, the button on the kit's box while the engine restarts or hangs, eight minutes of a busy evening |
 | `monkey.py` | OV DJ Desktop through `--automation`: clicks, drags, keys, texts, resizing, the engine going away, another desk that works meanwhile |
 | `web.py` | the same at OV DJ Web in a headless browser (found as `clients/ovcp-web/dev/browser.mjs` says) |
 

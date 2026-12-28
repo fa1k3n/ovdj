@@ -6,12 +6,14 @@
 :root{--bg:#0d1f26;--panel:rgba(17,39,47,.82);--panel2:#173a40;--line:#2a4a53;--text:#eef3f4;--mute:#9ab0b5;--acc:#5fe0d4;--acc2:#3dd6c4;
   --home:#f0a050;--pink:#e58bb7;--violet:#a99cf0;--yellow:#f0c94a;--ok:#4ad07a;--danger:#e0605a;--coral:#f08a6a;
   --navon:#17414a;--navtext:#c4d3d6;--bar:rgba(8,20,25,.6);--navbg:rgba(8,20,25,.5);--menu:#0f252c;--wave:#5e7b82;
-  --annbg:linear-gradient(180deg,#14454a,#103a40);--annsub:#d6e8ea;--onacc:#0c2a2c;--stopnow:#f3a29c;--stopnow2:#c99894;
-  --paper:#d6c9a0;--paper2:#cbbd91;--ink:#2a2216;--inkmute:#7a6d4c;--rule:#b8a87c;--brown:#2e2717;--brownt:#e8dcb3;--rowh:46px}
+  --annbg:linear-gradient(180deg,#14454a,#103a40);--annsub:#d6e8ea;--onacc:#0c2a2c;
+  --paper:#d6c9a0;--paper2:#cbbd91;--ink:#2a2216;--inkmute:#7a6d4c;--rule:#b8a87c;--brown:#2e2717;--brownt:#e8dcb3;--rowh:46px;
+  --armed:#eef3f4;--onarmed:#0c2a2c;--capsule:#33545d}
+body{--now:68px;--foot:var(--now)}
 body.light{--bg:#fdf6e3;--panel:rgba(253,246,227,.9);--panel2:#eee8d5;--line:#e2dbc4;--text:#073642;--mute:#657b83;--acc:#2aa198;--acc2:#2aa198;
   --home:#cb4b16;--pink:#d33682;--violet:#6c71c4;--yellow:#b58900;--ok:#859900;--danger:#dc322f;--coral:#cb4b16;
   --navon:#e3eee9;--navtext:#586e75;--bar:rgba(253,246,227,.75);--navbg:rgba(253,246,227,.6);--menu:#fdf6e3;--wave:#c9c3ad;
-  --annbg:rgba(238,249,246,.92);--annsub:#586e75;--onacc:#fdf6e3;--stopnow:#dc322f;--stopnow2:#a4524c}
+  --annbg:rgba(238,249,246,.92);--annsub:#586e75;--onacc:#fdf6e3;--armed:#073642;--onarmed:#fdf6e3;--capsule:#cfdcd9}
 /* Pad text, set per screen in Setup › Screen: Small, Medium (the default), Large */
 :root{--padname:23px;--padtrack:15px}
 :root[data-padtext=small]{--padname:20px;--padtrack:14px}
@@ -136,7 +138,6 @@ body.light .cover.idle{background:#e6dfc8}
 .np .t b{font-size:25px;font-weight:700;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;min-width:0}.np .t b.idle{color:var(--mute);font-weight:500}
 .np .t i{font-style:normal;color:var(--home);font-weight:600;font-size:16px;white-space:nowrap}
 .np .t .tm{margin-left:auto;font-size:20px;font-weight:600;font-variant-numeric:tabular-nums;white-space:nowrap}
-.pz{border:1.5px solid var(--line);border-radius:9px;padding:3px 12px;font-weight:700;font-size:15px;white-space:nowrap;align-self:center}
 .wave{display:flex;align-items:center;gap:3px;height:50px;margin-top:6px;position:relative}
 .wave i{flex:1;border-radius:2px;background:var(--wave);min-width:2px}.wave i.p{background:var(--home)}
 .wave .ph{position:absolute;top:0;bottom:0;width:3px;background:var(--text);border-radius:2px}
@@ -187,20 +188,35 @@ body.light .pad.empty b{color:var(--mute)}
 @media (max-height:799px){.ann b{font-size:28px}}
 .slider{padding:14px 16px}.slider .l{display:flex;justify-content:space-between;font-size:15.5px}.slider .l b{font-weight:700}
 .slider input{width:100%;margin-top:10px;accent-color:var(--acc2)}
-.over{display:flex;flex-direction:column;align-items:center;gap:2px;padding:12px 16px;text-align:center;border-color:var(--acc);background:var(--annbg)}
-.over b{font-size:20px;font-weight:700;display:flex;align-items:center;gap:11px}.over span{font-size:14px;color:var(--annsub);font-weight:500;max-width:100%;overflow:hidden;text-overflow:ellipsis}
-.over:disabled{border-color:var(--line);background:var(--panel);opacity:.5;cursor:default}
 .pad .then{position:absolute;right:10px;bottom:10px;z-index:3;display:flex;align-items:center;gap:5px;max-width:45%;height:24px;padding:0 9px;border-radius:12px;background:color-mix(in srgb,var(--bg) 86%,transparent);color:var(--violet);font-size:13px;font-weight:600}
 .pad .then i{font-style:normal;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}.pad .st.nx{color:var(--violet)}
 .pad:not(.wide) .then i{display:none}
-.stop{display:flex;flex-direction:column;align-items:center;gap:2px;padding:14px 16px;text-align:center}
-.stop b{font-size:20px;font-weight:700;display:flex;align-items:center;gap:11px}.stop b:before{content:"";width:15px;height:15px;background:var(--text);border-radius:2px}
-.stop span{font-size:14px;color:var(--mute);font-weight:500}
-@media (max-height:799px){.stop{padding:10px 16px}}
+/* how the next press goes over (#419): symbols alone, the armed one lit */
+.arms{flex:none;display:flex;gap:14px;justify-content:center}
+.arms button{flex:none;width:74px;height:74px;border-radius:12px;border:1.5px solid var(--line);background:var(--panel);display:grid;place-items:center}
+.arms button:hover{background:var(--panel2)}
+.arms button.armed{background:var(--armed);color:var(--onarmed);border-color:var(--armed);box-shadow:0 0 0 5px color-mix(in srgb,var(--armed) 22%,transparent)}
+.pad .how{flex:none;margin-left:auto;width:36px;height:28px;border-radius:7px;border:1.5px solid var(--text);display:grid;place-items:center;background:var(--bg);color:var(--text)}
+.pad .how~.cover.pa{margin-left:0}
+.pads.low .how{grid-column:4;grid-row:1/3;align-self:center;margin-left:6px}.pads.low .pad:has(.how){grid-template-columns:auto minmax(0,1fr) auto auto}
+
+/* what is heard and what stops it, at the bottom of every page (#419). Its room is always kept: nothing moves when it comes.
+   --now is its height, --foot what is under a panel that ends above it */
+.now{flex:none;position:relative;z-index:16;display:flex;align-items:center;gap:12px;height:var(--now);padding:0 20px;background:var(--bar);border-top:1px solid var(--line)}
+.now.quiet{visibility:hidden}
+.now .run{position:absolute;left:0;top:-2px;height:3px;background:var(--home)}
+.now .words{flex:1;min-width:0;display:flex;align-items:center;gap:12px}
+.now .cover{width:46px;height:46px;border-radius:8px}
+.now .words b{font-size:20px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.now .words i{font-style:normal;font-weight:600;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;flex:0 1 auto;max-width:35%}
+.now .left{margin-left:auto;font-size:19px;font-weight:700;font-variant-numeric:tabular-nums;white-space:nowrap}
+.now button{flex:none;height:50px;border-radius:25px;padding:0 20px;font-weight:700;font-size:16px;background:var(--capsule);display:flex;align-items:center;justify-content:center;gap:9px;white-space:nowrap}
+.now button:hover{filter:brightness(1.12)}.now button:disabled{opacity:.45;cursor:default}
+.now button svg{width:16px;height:16px;fill:currentColor;flex:none}
 /* Stop now cuts at once: set apart from the fade */
-.stopnow{background:transparent;border:1.5px solid rgba(224,96,90,.75);border-radius:11px;padding:9px 16px;display:flex;align-items:baseline;justify-content:center;gap:10px}
-.stopnow b{font-size:16px;font-weight:700;color:var(--stopnow)}.stopnow span{font-size:13.5px;color:var(--stopnow2)}
-.stopnow:hover{background:rgba(224,96,90,.12)}
+.now #stopnow{background:#8a2420;border:2px solid var(--danger);color:#fff}
+body.looks .now button{display:none}
+@media (max-height:739px){body{--now:52px}.now button{height:44px}.now .cover{width:38px;height:38px}.np .cover{width:76px;height:76px}.np .wave{height:42px}}
 /* a press whose reply did not come within 3 s */
 .undelivered{box-shadow:0 0 0 3px var(--danger) inset!important}
 .undelivered::after{content:"Not delivered · press again";position:absolute;left:6px;right:6px;bottom:4px;font-size:11px;font-weight:700;color:#fff;
@@ -209,7 +225,7 @@ body.light .pad.empty b{color:var(--mute)}
 /* ---------- the Game sheet ---------- */
 .dock{flex:none;display:flex;flex-direction:column;position:relative;z-index:3}
 .dock.collapsed{height:auto!important}
-.dock.max{position:absolute;inset:0;height:auto!important;background:linear-gradient(180deg,rgba(15,36,43,.96),#0d1f26 38px)}
+.dock.max{position:absolute;inset:0 0 var(--now);height:auto!important;background:linear-gradient(180deg,rgba(15,36,43,.96),#0d1f26 38px)}
 .strip{height:38px;display:flex;align-items:flex-end;padding:0 20px;gap:5px;position:relative;font-family:"Source Code Pro","DejaVu Sans Mono",monospace;flex:none}
 .tabs{display:flex;gap:5px;align-items:flex-end}
 .tab{height:34px;padding:0 15px;border-radius:9px 9px 0 0;background:var(--brown);color:var(--brownt);font-weight:700;font-size:14.5px;display:flex;align-items:center;gap:9px;
@@ -317,7 +333,25 @@ select.txt{max-width:320px}
 .gamelist .msg2{padding:10px;color:var(--mute)}
 
 /* Tracks drawer */
-.drawer{position:fixed;right:0;top:70px;bottom:0;width:430px;z-index:15;background:var(--menu);border-left:1px solid var(--line);box-shadow:-10px 0 30px rgba(0,0,0,.4);
+/* the check before a game (#401): one line in the wave's place, and its page */
+.ready{position:absolute;left:0;right:0;bottom:0;height:46px;display:flex;align-items:center;gap:12px;padding:0 14px;border-radius:10px;background:var(--menu);border:1.5px solid var(--tone);max-width:760px}
+.ready svg{flex:none;color:var(--tone)}.ready span{min-width:0;flex:1;display:flex;align-items:baseline;gap:12px}
+.ready b{font-size:17px;white-space:nowrap}.ready small{font-size:15px;color:var(--mute);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.ready u{text-decoration:none;font-weight:700;font-size:16px;color:var(--acc)}
+.asks .wave{visibility:hidden}
+.ready,.checkbody .head,.checkbody li{color:var(--text)}
+.ok{--tone:var(--ok)}.warn{--tone:var(--yellow)}.bad{--tone:var(--danger)}.off,.unknown,.wait{--tone:var(--mute)}
+.check{position:fixed;right:0;top:70px;bottom:var(--foot);width:430px;z-index:16;background:var(--menu);border-left:1px solid var(--line);box-shadow:-10px 0 30px rgba(0,0,0,.4);padding:16px;display:flex;flex-direction:column;gap:10px}
+.check .btnx{min-height:44px;padding:0 16px}
+.checkbody{flex:1;min-height:0;overflow-y:auto;touch-action:pan-y}
+.checkbody svg{flex:none;color:var(--tone)}.checkbody div>b{display:block;font-size:17px}.checkbody span{color:var(--navtext);font-size:15px;line-height:1.3}
+.checkbody .head{display:flex;align-items:center;gap:15px;min-height:74px;padding:12px 18px;border:1.5px solid var(--tone);border-radius:12px}.checkbody .head b{font-size:20px}
+.checkbody ul{list-style:none;padding:0;margin-top:8px;display:grid;gap:8px}
+.checkbody li{display:flex;align-items:center;gap:15px;min-height:54px;padding:8px 16px;border:1px solid var(--line);border-radius:10px;background:var(--panel)}
+.checkbody li.look{min-height:70px;box-shadow:inset 5px 0 0 var(--tone);padding-left:20px}.checkbody li.off,.checkbody li.unknown{opacity:.8}
+.checkbody h3{font-size:12px;color:var(--mute);margin-top:16px}.checkbody p{color:var(--mute);font-size:14px;line-height:1.35;margin-top:14px}
+.check .primary{flex:none;height:52px;display:flex;align-items:center;justify-content:center;gap:9px}
+.drawer{position:fixed;right:0;top:70px;bottom:var(--foot);width:430px;z-index:15;background:var(--menu);border-left:1px solid var(--line);box-shadow:-10px 0 30px rgba(0,0,0,.4);
   padding:16px;display:flex;flex-direction:column;gap:10px}
 .dhead{display:flex;justify-content:space-between;align-items:center}.dhead b{font-size:20px}
 .drawer .btn{border:1px solid var(--line);border-radius:6px;padding:4px 10px}
@@ -335,16 +369,16 @@ select.txt{max-width:320px}
 .queue li button,.clips li button{border:1px solid var(--line);border-radius:6px;padding:2px 10px;color:var(--acc)}
 .queue li.none{color:var(--mute)}
 
-#toast{position:fixed;left:50%;bottom:60px;transform:translateX(-50%);background:var(--text);color:var(--bg);padding:10px 18px;border-radius:20px;
+#toast{position:fixed;left:50%;bottom:calc(var(--foot) + 14px);transform:translateX(-50%);background:var(--text);color:var(--bg);padding:10px 18px;border-radius:20px;
   font-weight:600;opacity:0;pointer-events:none;transition:opacity .2s;z-index:60}
 #toast.on{opacity:1}
-#warning{position:fixed;left:50%;bottom:108px;transform:translateX(-50%);max-width:min(620px,calc(100vw - 24px));background:var(--menu);color:var(--text);border:1.5px solid var(--yellow);
+#warning{position:fixed;left:50%;bottom:calc(var(--foot) + 62px);transform:translateX(-50%);max-width:min(620px,calc(100vw - 24px));background:var(--menu);color:var(--text);border:1.5px solid var(--yellow);
   border-radius:10px;padding:10px 16px;font:inherit;font-size:15px;text-align:left;z-index:60;cursor:pointer}
 #warning::before{content:"!";color:var(--yellow);font-weight:700;margin-right:10px}#warning::after{content:"✕";color:var(--mute);margin-left:14px}
 
 @media (max-width:1400px){.brand{width:230px}.right{gap:14px}.score{gap:12px}.score .clk{padding:0 18px}}
 /* A tap always lands on the pad, row or button itself, never on a part of it that a redraw may replace (#12) */
-.pad *,.row *,.ann *,.over *,.stop *,.stopnow *,.score *,.tab *,.wb *,.pz *{pointer-events:none}
+.pad *,.row *,.ann *,.arms button *,.now button *,.score *,.tab *,.wb *{pointer-events:none}
 /* Setup › Game type (#49, design/ux/49-gametype-*.png) */
 .gt-now{display:flex;flex-wrap:wrap;gap:8px;padding:4px 0 16px}.gt-now:empty{display:none}
 .chip{display:inline-flex;align-items:center;gap:7px;padding:6px 12px 6px 9px;border-radius:999px;background:var(--panel2);font-size:14.5px;font-weight:600}
@@ -366,32 +400,27 @@ select.txt{max-width:320px}
   .brand{width:auto}.brand>div,.today{display:none}
   .play{grid-template-columns:minmax(0,1fr) 250px;padding:14px 16px 10px}
   .score .clk{min-width:120px;padding:0 14px}
-  .ann b{font-size:27px}.ann span,.stop span,.stopnow span{font-size:13px;white-space:nowrap}
-  .stopnow{flex-direction:column;align-items:center;gap:0}
+  .ann b{font-size:27px}.ann span{font-size:13px;white-space:nowrap}
   .slider .l{font-size:14px}
   .strip{padding:0 12px}.ctl .dname,.ctl .sep,.ctl .ovrl{display:none}
   .row{grid-template-columns:76px 128px 62px minmax(0,1fr);font-size:18px;padding-left:32px}
   .lrow{grid-template-columns:62px minmax(0,1fr) 110px}
   .setup{grid-template-columns:190px minmax(0,1fr);padding:18px 20px;gap:18px}
 }
-/* low (a small iPad, a laptop of 720 px): all five above the Game sheet, Stop now whole */
-@container side (max-height:470px){
+/* low (a small iPad, a laptop of 720 px): all three above the Game sheet */
+@container side (max-height:330px){
   .ann{min-height:78px;margin-bottom:-6px}.ann svg{width:26px;height:26px}
   .slider{padding:7px 14px;margin-bottom:-6px}.slider input{margin-top:3px}
-  .over,.stop{padding:5px 12px;gap:0;margin-bottom:-6px}
-  .stopnow{padding:10px;align-items:center}.stopnow span{display:none}
 }
-/* A tablet upright, and the phone (#148): Announce and the stops in a row under the shortcuts, near the thumbs */
+/* A tablet upright, and the phone (#148): Announce and the transitions in a row under the shortcuts, near the thumbs */
 @media (max-width:1023px){
   .conn{font-size:0;gap:0}.right{gap:6px}.score{gap:9px}.score .clk{min-width:100px;padding:0 10px}.pen{padding:4px 6px}
   .play{grid-template-columns:minmax(0,1fr);grid-template-rows:auto minmax(0,1fr) auto}
   .pads{grid-template-columns:repeat(3,minmax(0,1fr))}
-  .side{container:none;grid-row:3;grid-column:1;display:grid;grid-template-columns:1.6fr 1.3fr 1.1fr 1fr;gap:12px}
+  .side{container:none;grid-row:3;grid-column:1;display:grid;grid-template-columns:minmax(0,1fr) auto;align-items:center;gap:12px 14px}
   .ann{grid-column:1;grid-row:1;min-height:104px;max-height:none!important}.ann svg{width:34px;height:34px}
-  .over{grid-column:2;grid-row:1;justify-content:center}
-  .stop{grid-column:3;grid-row:1;justify-content:center;padding:10px 8px}.over b,.stop b{font-size:18px;white-space:nowrap}
-  .stopnow{grid-column:4;grid-row:1;justify-content:center}.stopnow span{white-space:normal;text-align:center}
-  .slider{grid-column:1/5;display:flex;align-items:center;gap:16px;padding:6px 16px}.slider .l{gap:12px;flex:none}.slider input{margin:0}
+  .arms{grid-column:2;grid-row:1}.now .words i{display:none}
+  .slider{grid-column:1/3;display:flex;align-items:center;gap:16px;padding:6px 16px}.slider .l{gap:12px;flex:none}.slider input{margin:0}
   .ctl .live{display:none}.grip{left:calc(50% + 116px)}
   .foot2{gap:12px;font-size:12px}.foot2 span{white-space:nowrap}.foot2 span:first-child{overflow:hidden;text-overflow:ellipsis}
   .setup{grid-template-columns:minmax(0,1fr);grid-auto-rows:max-content;padding:16px;gap:14px}
@@ -413,12 +442,14 @@ select.txt{max-width:320px}
   .alerts:not([hidden]){top:0;height:auto}.alerts button{flex:1;font-size:15px;gap:9px;padding:0 10px}.alerts button+button,.alerts svg{display:none}.alerts i{font-size:21px}
   .padcol{overflow-y:auto;gap:9px;touch-action:pan-y}.pads{grid-template-columns:repeat(2,minmax(0,1fr));gap:9px}
   .pad{padding:6px 10px 7px;gap:0}.pad b{font-size:calc(var(--padname) - 6px);line-height:1.25}.pad .tr{font-size:calc(var(--padtrack) - 2px);line-height:1.25}.cover.pa{width:32px;height:32px}
-  .side{gap:8px;grid-template-columns:1.3fr 1fr 1fr}.ann{grid-row:1/3}
-  .over{grid-column:2/4;padding:5px 8px;gap:0}.over b{font-size:16px;gap:7px}.over b svg{width:17px;height:17px}.over span{font-size:11.5px;white-space:nowrap}
-  .stop{grid-column:2;grid-row:2}.stopnow{grid-column:3;grid-row:2}
-  .ann{min-height:78px;padding:4px}.ann svg{width:26px;height:26px}.ann b{font-size:20px}.ann span,.stop span{font-size:11.5px}
+  .side{gap:8px}.arms{gap:8px}.arms button{width:56px;height:56px}.arms svg{width:28px;height:28px}
+  .ann{min-height:78px;padding:4px}.ann svg{width:26px;height:26px}.ann b{font-size:20px}.ann span{font-size:11.5px}
   .ann.on span{white-space:normal;line-height:1.2}
-  .stop{padding:8px 4px}.stop b{font-size:16px;gap:7px;white-space:nowrap}.stop b:before{width:12px;height:12px}.stopnow{padding:8px 4px}.stopnow span{display:none}
+  /* In-game says the song at the top, so the bar is the three buttons; over Media and Setup it says the song too */
+  body{--nav:66px;--now:64px;--foot:calc(var(--now) + var(--nav) + env(safe-area-inset-bottom))}body.over{--now:106px}.nav{height:var(--nav)}
+  .now{flex-wrap:wrap;align-content:center;gap:6px 8px;padding:0 10px}.now .words{display:none;flex:1 1 100%;gap:8px}.over .now .words,.looks .now .words{display:flex}
+  .now .cover{width:34px;height:34px}.now .words b{font-size:16px}.now .left{font-size:16px}
+  .now button{flex:1;height:48px;padding:0 6px;font-size:14.5px;gap:7px}
   .slider{display:none}
   .strip{padding:0 6px}.strip .ctl .live,.tab small{display:none}.tab,.tab.on{padding:0 9px;font-size:13px}.grip{display:none}.ctl{padding:0 2px}.wb[data-size=open]{display:none}
   .row{grid-template-columns:52px 84px 42px minmax(0,1fr);font-size:14px;padding:0 8px 0 20px;--rowh:38px;height:38px}.row.next:before{left:5px;font-size:11px}
@@ -427,16 +458,18 @@ select.txt{max-width:320px}
   .msg{padding:0 18px}.msg b,.msg.miss b{font-size:19px}.msg p{font-size:14px}
   .srow{flex-wrap:wrap;gap:12px}.srow .lbl{flex:1 1 100%}.setcard{padding:4px 16px}.srow>.txt,.srow>.seg,.srow>select{flex:1;max-width:none}.seg button{flex:1;text-align:center}.sp-h{font-size:22px}
   .gamelist{margin-left:0}.scoreedit{top:56px;width:calc(100vw - 24px)}
+  .ready{top:0;height:auto;padding:0 10px;gap:9px}.ready span{flex-direction:column;gap:1px}.ready b,.ready small{max-width:100%;overflow:hidden;text-overflow:ellipsis}.ready b{font-size:15.5px}.ready small{font-size:13px}
+  /* the whole screen, but for the bar while music is heard: what stops it is never covered */
+  .check{inset:0;width:auto;border:0;z-index:22;padding:calc(16px + env(safe-area-inset-top)) 16px calc(20px + env(safe-area-inset-bottom))}.heard .check{bottom:var(--foot)}
   .drawer{top:58px}.paircard{width:calc(100vw - 24px);padding:22px 20px}
   .banner,#away,#awake{top:66px}.banner.sound,.banner.standby{padding:8px 12px;gap:10px;font-size:14px}.banner.sound .btnx{font-size:15px;padding:8px 12px}
 }
-@media (max-width:389px){.tab,.tab.on{padding:0 6px;font-size:12px}.stopnow b{font-size:14.5px;white-space:nowrap}.stop b{font-size:14.5px}}
+@media (max-width:389px){.tab,.tab.on{padding:0 6px;font-size:12px}.now button{font-size:13.5px;gap:5px}}
 /* a phone on its side: too low for the Game sheet beside the shortcuts */
-@media (max-height:499px){.dock:not(.max):not(.collapsed) .paper{display:none}.dock:not(.max){height:auto!important}.ann{min-height:64px}.ann svg{display:none}.stop,.stopnow{padding:5px 8px}.padcol{overflow-y:auto}}
+@media (max-height:499px){.dock:not(.max):not(.collapsed) .paper{display:none}.dock:not(.max){height:auto!important}.ann{min-height:64px}.ann svg{display:none}.padcol{overflow-y:auto}body,body.over{--now:52px}.now button{height:44px}.now .cover{width:36px;height:36px}.arms button{width:52px;height:52px}}
 /* fingers: at least 44 px, and 16 px text in fields, or Safari zooms in on them */
 @media (pointer:coarse){
-  .menu button,.dots,.pz,.btnx,.seg button,.tab,.wb,.drawer .btn,.queue li button,.clips li button{min-height:44px}
-  .pz{margin:-7px 0}   /* the card stays as tall as without it */
+  .menu button,.dots,.btnx,.seg button,.tab,.wb,.drawer .btn,.queue li button,.clips li button{min-height:44px}
   .wb,.dots,.queue li button,.clips li button{min-width:44px}
   .tab,.tab.on,.ctl{height:44px}.strip{height:48px}.edge{top:45px}
   .txt,.drawer input,.drawer select{font-size:16px;min-height:44px}

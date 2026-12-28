@@ -77,7 +77,8 @@ pub struct Fg {
     /// STOP paused it (HOLD): it waits for the next press, and the lanes it covered are heard meanwhile. PAUSE keeps them
     /// silent.
     pub stopped: bool,
-    /// The output went away while it was covered, and its voice with it: it is started again, not resumed.
+    /// Its voice is of no use: the output went away while it was covered, or it still waited for its beat. It is started again, not
+    /// resumed.
     pub lost: bool,
     /// It came in on another song's beat (#220), at that song's tempo: up to here it does not play at its own.
     pub bent: u64,
@@ -119,9 +120,18 @@ impl Fg {
         // What comes next (a pause, a resume, a seek) sets the level anew.
         self.fading = false;
     }
+    /// It goes silent at `now`, over `out` ms. One that waits for its beat has not begun: it is started again at its beginning, as its
+    /// voice would go on with the silence it had left (#558).
+    fn hush(&mut self, run: Run, out: u64, now: u64) {
+        let waited = self.waits(now) > 0;
+        self.settle(now);
+        (self.run, self.out) = (run, if waited { 0 } else { out });
+        self.lost |= waited;
+    }
     /// What lets it sound again after a pause.
     fn sound_again(&mut self, lane: Addr, fade_in: u64) -> Audio {
         if std::mem::take(&mut self.lost) {
+            self.bent = 0; // at its own tempo now
             Audio::Start { lane, clip: self.clip.clone(), from: self.pos, fade_in }
         } else {
             Audio::Resume { lane, fade_in }
@@ -1610,8 +1620,7 @@ impl Core {
                 let lane = self.lane(*addr)?;
                 let fg = lane.fg.as_mut().ok_or(403u16)?;
                 if fg.run == Run::Running {
-                    fg.settle(now);
-                    fg.run = Run::Paused;
+                    fg.hush(Run::Paused, 0, now);
                     fx.ev("PAUSE", json!({"layer": addr.to_string(), "position": fg.pos}));
                     fx.audio.push(Audio::Pause { lane: *addr, fade: 0 });
                 }
@@ -1656,10 +1665,9 @@ impl Core {
                 if let Some(fg) = fg.filter(|f| !matches!(f.run, Run::Paused | Run::Suspended { paused: true })) {
                     fg.stopped = true;
                     if fg.run == Run::Running {
-                        fg.settle(now);
-                        fg.run = Run::Paused;
-                        fg.out = mix.unwrap_or(0);
-                        fx.audio.push(Audio::Pause { lane: *addr, fade: fg.out });
+                        let fade = mix.unwrap_or(0);
+                        fg.hush(Run::Paused, fade, now);
+                        fx.audio.push(Audio::Pause { lane: *addr, fade });
                     } else {
                         fg.run = Run::Suspended { paused: true }; // covered, and silent when that is over
                     }
@@ -2323,11 +2331,12 @@ impl Core {
                 let fg = self.lane(other).expect("lane").fg.as_mut().expect("fg");
                 // In a dip the Spotify track must be out of the way quickly: no longer than the dip's half.
                 let fade = if dip && spotify { mix } else { mix.max(FADE) };
-                fg.settle(now);
                 let paused = fg.run == Run::Paused;
-                fg.run = Run::Suspended { paused };
-                if !paused {
-                    fg.out = fade;
+                if paused {
+                    fg.settle(now);
+                    fg.run = Run::Suspended { paused };
+                } else {
+                    fg.hush(Run::Suspended { paused }, fade, now);
                     fx.audio.push(Audio::Pause { lane: other, fade });
                 }
                 fx.ev("SUSPEND", json!({"layer": other.to_string(), "clip": fg.clip, "position": fg.position(now)}));
@@ -2490,7 +2499,7 @@ impl Core {
     fn call_off(&mut self, fx: &mut Fx) {
         for (c, ch) in self.channels.iter_mut() {
             for (n, l) in ch.lanes.iter_mut() {
-                if l.fg.as_ref().is_some_and(|f| f.run != Run::Running && f.out > 0) && l.ahead.take().is_some() {
+                if l.fg.as_ref().is_some_and(|f| f.run != Run::Running && (f.out > 0 || f.lost)) && l.ahead.take().is_some() {
                     fx.audio.push(Audio::Next { lane: Addr { channel: *c, layer: Some(*n) }, next: None });
                 }
             }
@@ -4184,6 +4193,12 @@ impl Core {
             || self.reading.is_none() && !is_spotify(clip) && !self.media.contains_key(clip) && !self.remotes.contains_key(clip)
     }
 
+    /// Why a song of a lane would not be heard, as [`Core::mark`] marks it: `file`, or `unmatched` for a venue's song.
+    pub fn why_silent(&self, clip: &str) -> Option<&'static str> {
+        let unmatched = self.remotes.contains_key(clip) && !self.media.contains_key(clip);
+        if self.gone(clip) { Some("file") } else { unmatched.then_some("unmatched") }
+    }
+
     /// `"missing": true` on a cue whose file is gone, `"unmatched": true` on a venue's song that cannot be heard here; nothing otherwise, so the usual JSON stays as it was.
     fn mark(&self, body: &mut Value, clip: &str) {
         if self.gone(clip) {
@@ -5821,6 +5836,49 @@ mod tests {
         assert_eq!(c.lane(at(20)).unwrap().joins, [None, None]);
         run(&mut c, "PLAY 1-20", 0).unwrap();
         assert_eq!(joined(&mut c, 110_000), [("m/a120".into(), 500, false)]);
+    }
+
+    /// Requirements: RP-1, RP-200 (#558): a song that still waits for its beat when a goal comes, or a pause, has not begun. It is
+    /// started from its beginning when it comes back, and does not wait again.
+    #[test]
+    fn a_song_that_waits_for_its_beat_is_heard_at_once_when_it_comes_back() {
+        let waits = || {
+            let mut c = tempos(&["a120", "b122"]);
+            run(&mut c, "LOADBG 1-60 goals/a", 0).unwrap();
+            run(&mut c, "PLAY 1-10 m/a120", 0).unwrap();
+            let fx = run(&mut c, "PLAY 1-20 m/b122 TRANSITION BEAT", 10_100).unwrap();
+            let play = fx.events.iter().find(|e| e.name == "PLAY").unwrap();
+            let (from, wait) = (num(play, "position"), num(play, "in"));
+            assert!(wait > 100, "{play:?}");
+            (c, from, 10_100 + wait)
+        };
+        let of = |c: &Core| c.channels[&1].lanes[&20].fg.clone().unwrap();
+        let said = |fx: &Fx, name: &str| num(fx.events.iter().find(|e| e.name == name).unwrap(), "position");
+        for (silent, name, back) in
+            [("PLAY 1-60", "SUSPEND", "STOP 1-60"), ("PAUSE 1-20", "PAUSE", "RESUME 1-20"), ("STOP 1-20 MIX 800", "PAUSE", "PLAY 1-20")]
+        {
+            let (mut c, from, at_beat) = waits();
+            if name == "PAUSE" {
+                run(&mut c, "LANE SET 1-20 HOLD ON", 10_110).unwrap();
+            }
+            let fx = run(&mut c, silent, at_beat - 50).unwrap();
+            assert_eq!(said(&fx, name), from, "{silent}: it had not begun");
+            let fx = run(&mut c, back, 20_000).unwrap();
+            assert_eq!(said(&fx, "RESUME"), from, "{silent}");
+            let again = |x: &Audio| matches!(x, Audio::Start { lane, clip, from: f, .. } if (*lane, clip.as_str(), *f) == (at(20), "m/b122", from));
+            assert!(fx.audio.iter().any(again), "{silent}: {:?}", fx.audio);
+            assert_eq!((of(&c).waits(20_000), of(&c).position(20_500)), (0, from + 500), "{silent}");
+            // Once it plays, a pause is a pause.
+            run(&mut c, "PAUSE 1-20", 21_000).unwrap();
+            let fx = run(&mut c, "RESUME 1-20", 22_000).unwrap();
+            assert!(fx.audio.iter().any(|x| matches!(x, Audio::Resume { .. })), "{silent}: {:?}", fx.audio);
+        }
+        // Begun when the goal comes: it goes on where it was.
+        let (mut c, from, at_beat) = waits();
+        run(&mut c, "PLAY 1-60", at_beat + 1_000).unwrap();
+        let fx = run(&mut c, "STOP 1-60", at_beat + 9_000).unwrap();
+        assert_eq!(said(&fx, "RESUME"), from + 1_000 + FADE);
+        assert!(fx.audio.iter().any(|x| matches!(x, Audio::Resume { .. })), "{:?}", fx.audio);
     }
 
     /// Requirements: RP-206, RP-99 (#529): what is tried on the lane is heard as it will be, and the lane says the same of its list.

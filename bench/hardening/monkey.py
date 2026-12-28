@@ -159,6 +159,17 @@ def agree(desk, other):
                 shown = desk.text(f"mixer-{c}-name")
                 if wrong is None and shown is not None and shown != ch["name"]:
                     wrong = ("mixer name", f"bus {c} is {shown!r}, the engine has {ch['name']!r}")
+        elif "view-check" in names:  # each line as the engine tells it, and the count is that of the lines to look at (#401)
+            answer = other.ask("CHECK").json()["checks"]
+            for c in answer:
+                says, shown = " ".join(x["text"] for x in c["says"]), desk.text(f"check-{c['check']}")
+                if wrong is None and shown is not None and not shown.startswith(says):
+                    wrong = ("check", f"{c['check']} is {shown!r}, the engine says {c['is']}, {says!r}")
+            title, n = desk.text("check-title") or "", sum(c["is"] in ("bad", "warn") for c in answer)
+            said = re.match(r"\d+", title)
+            own = 4  # the desk's own lines: Stream Deck, DJ controller, ShuttlePRO, microphone
+            if wrong is None and not n <= (int(said[0]) if said else 0) <= n + own:
+                wrong = ("check title", f"{title!r}, the engine has {n} to look at")
         if KIT and wrong is None and (title := desk.text("engine-update-title")) is not None:
             u = other.ask("UPDATE").json()
             want = {"checking": "OV DJ Engine is getting an update", "installing": "OV DJ Engine is being updated", "restarting": "OV DJ Engine is being updated",
@@ -184,6 +195,12 @@ def steps_for(d, desk):
         return [{"op": "click", "name": f"ovcp-nav-{p}"} for p in d.sample(PAGES, d.choice([1, 1, 1, 6]))]
     if KIT and d.random() < .12:
         return [{"op": "kit", "state": KitSays.next(d)}] + d.choice([[], [{"op": "click", "name": "ovcp-nav-settings"}, {"op": "click", "name": "setup-tab-server"}]])
+    if CHECK and d.random() < .35:
+        if "view-check" not in names:
+            return [{"op": "click", "name": "ovcp-nav-in-game"}, {"op": "wait", "ms": 200}, {"op": "click", "name": d.choice(["check-card-look", "check-card-look", "check-card-test"])}]
+        if d.random() < .5:
+            return [{"op": "engine", "line": d.choice(UPSETS)}]
+        return [{"op": "click", "name": d.choice([n for n in names if n.startswith("check-")])}]
     inside = [n for n in names if not n.startswith(("ovcp-nav", "footer", "status"))] or names
     of_card = [n for n in inside if re.match(r"card-|person|someone|ovcp-(some|next)|match-|plan-view-card|ovcp-pad-entrance", n)] if SHOW else []
     some = lambda: d.choice(of_card if of_card and d.random() < .4 else inside)
@@ -234,6 +251,9 @@ def steps_for(d, desk):
 
 
 PREFIX = "desk"
+CHECK = False  # the check before a game is what the monkey goes for, and the engine has real sound, on a sink nobody hears (#401)
+UPSETS = [f"MIXER {l}" for l in ("1 MUTE ON", "1 MUTE OFF", "2 MUTE ON", "2 MUTE OFF", "1 MASTERVOLUME 0", "1 MASTERVOLUME 1", "MASTER VOLUME 0", "MASTER VOLUME 1", "1-60 VOLUME 0", "1-60 VOLUME 1")] + \
+    ["CLEAR 1", "CLEAR 2", "STOP 1-20 MIX 0", "MATCH SET RUN ON", "MATCH SET RUN OFF", "MATCH SET CLOCK 00:00", "SESSION NEW"]
 KIT = False  # the engine is on a portable kit, which says that it is being updated (#490)
 SHOW = False  # the games are a wrestling show with its card (#453)
 
@@ -259,7 +279,7 @@ def begin_show(desk, other):
 
 class Run:
     def __init__(self, name):
-        self.e, self.done = Engine(name), []
+        self.e, self.done = Engine(name, output=fuzz.OUTPUT) if CHECK else Engine(name), []
         self.kit = KitSays(self.e) if KIT else None
 
     def connect(self):
@@ -364,9 +384,17 @@ def main():
     p.add_argument("--seed", type=int), p.add_argument("--minutes", type=float, default=0), p.add_argument("--jobs", type=int, default=1), p.add_argument("--replay")
     p.add_argument("--show", action="store_true", help="each is a wrestling show with its card (#453); also with --replay")
     p.add_argument("--kit", action="store_true", help="the engine is on a portable kit, and its update does this and that (#490); also with --replay")
+    p.add_argument("--check", action="store_true", help="the check before a game (#401) is gone for, with real sound that nobody hears; also with --replay")
     a = p.parse_args()
-    global SHOW, KIT
-    SHOW, KIT = a.show, a.kit
+    global SHOW, KIT, CHECK
+    SHOW, KIT, CHECK = a.show, a.kit, a.check
+    if CHECK:
+        with fuzz.Silence() as fuzz.OUTPUT:
+            return go(a)
+    go(a)
+
+
+def go(a):
     if a.replay:
         print(again(json.loads(open(a.replay).read())["steps"], f"desk-replay-{os.getpid()}") or "nothing broke")
         return

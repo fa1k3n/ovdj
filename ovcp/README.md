@@ -303,7 +303,8 @@ channel the venue lacks is `401 LANE ERROR channel 3 is not in Engine's setup (d
 | `[pfl]` `outputs`, `blend` | no table | The operator's headphones: their outputs, and how much of the arena is mixed in at the first start (`0.0`). No table: none |
 | `spotify.client_id` | none | The Spotify app the server plays through (not used yet). |
 | `[gametime.ovr]` | no table | OVR feeds the game time (score, period, clock, penalties) at the first start, before there is a saved state (feature `ovr`); later starts keep what `MATCH GAMETIME` set. `--ovr`: both |
-| `[matchdata.ovr]` | no table | The same for the match data (events, line-ups); `MATCH MATCHDATA` |
+| `[gametime.gpio]` | no table | The arena's scoreboard on a GPIO of this computer (#533): `pin` (`27`, the GPIO's number), `running` (`"low"`: the level while the clock runs, or `"high"`), `debounce` (`20` ms), or `file`, a file with `1` while the clock runs, else `0`, in place of a pin. Read at every start, as it says what is wired; alone it also feeds the game time at the first start. The engine's user has to be in the group that may read the GPIOs (`gpio`) |
+| `[matchdata.ovr]` | no table | OVR feeds the match data (events, line-ups); `MATCH MATCHDATA` |
 | `ovr.district` | `15` | The district whose games `MATCH GAMES` lists, its number on the site; 15 is Stockholm |
 | `ovr.game` | none | The game to follow, its id on the site; else a screen sends `MATCH GAME ID`. `--game` |
 
@@ -511,7 +512,8 @@ among the music, about 40 ms later.
 | `HELLO 0.1 name [TOKEN token]` | `201` and `{"server","protocol","access"}`, `access` being `full`, `readonly` or `none` (must pair), and `"admin":true` for an admin. A token not known, or another screen's: `503 HELLO FAILED` (pair again). On the server's machine a token is not needed and a wrong one is ignored. A screen that is not paired does not take the name (it cannot take a paired screen's place, nor its remembered replies) |
 | `PAIR` | `201` and `{"pin":"123456","seconds":240}`; `pin` is null while pairing is closed after wrong PINs (`seconds` until the next). For a trusted or paired screen with full access |
 | `PAIR pin "name" [READONLY]` | `201` and `{"name","token","readonly"}`: the screen is paired from now on (this connection too). `403 PAIR ERROR` for a wrong PIN or a name that is not 1–60 characters; `503 PAIR FAILED` while pairing is closed. A screen paired again under a name replaces the old one, whose connection closes |
-| `STATUS` | (#532) `201` and `{"screens":2,"playing":{"title","artist"},"sound":true}`, for a panel on the computer itself: how many screens follow the engine (`SUBSCRIBE`), what plays (null: nothing; of several, the lane that comes first), and `sound`, false when a channel has no output that works |
+| `STATUS` | (#532) `201` and `{"screens":2,"playing":{"title","artist","position","length"},"sound":true,"game":false}`, for a panel on the computer itself: how many screens follow the engine (`SUBSCRIBE`), what plays (null: nothing; of several, the lane that comes first), where it is and how long it is in ms (null: not known), `sound`, false when a channel has no output that works, and `game`, true while a game is under way, its intermissions too |
+| `CHECK` | (#401) `201` and `{"is","checks"}`: whether what a game needs is in order. Each check is `{"check","is","says"}`. `check` is `sound`, `songs`, `spotify`, `ovr`, `scoreboard` (only where it feeds the game time), `automations` or `engine`. `is` is `ok`, `warn` (the game works without it), `bad` (something will be silent), `off` (not used here, not counted) or `wait` (not known yet: ask again); the outer `is` is the worst of them. `says` is one or more sentences, each `{"text","text_id","text_values"}`. `sound` also has `outputs`, the arena's and then the headphones': `{"channel","output","bus","name","state","muted"}` (`network` as in `OUTPUT`; `bus` null for one without a name), each to be tried with `MIXER channel OUTPUT output TEST`. `songs` also has `songs`, `lanes` and `missing`: `{"lane","name","clip","of","silent","why"}` a song, `of` being how many the lane has, `silent` that none of them is left, and `why` `file` or `unmatched` (a venue's song with nothing to hear it by). It changes nothing and asks no device or service: the answer is what the engine knows now. What belongs to a desk is the desk's to check. Also for a screen that may only read |
 | `PAIRED` | `200`, a JSON line per screen: `{"name","readonly","paired","last_seen","connected"}` (Unix seconds), with `"admin":true` for an admin |
 | `UNPAIR "name"` | `202`: the token is forgotten and the screen's connections close; `404` for no such screen. A paired screen may always forget itself |
 | `ADMIN "name" ON\|OFF` | (#232) `202`: the paired screen is an admin, or no longer; every screen gets `ADMIN {"name","admin"}` on topic STATE. `404` for no such screen, `403` for one that may only read. Only from an admin |
@@ -1026,7 +1028,7 @@ songs follow files that are renamed.
 | `goal` | `side` (`home`, `away`), `score`, and `number`, who scored, when OVR says it with the goal. Only from OVR, once each; not those from before the game was followed |
 | `penalty` | `side`, `team`, `number`, `minutes`; as `goal` |
 | `period_start`, `period_end` | `period`, `overtime`; at the end also `last` (the last of the format, or overtime), `final` (the game is over) and `score`. By OVR or by hand |
-| `clock` | the game clock, when it is another or starts or stops: `clock`, `left` (s), `period`, `overtime`, `running` (by hand; nothing from OVR). By hand every second while it goes. OVR's comes in steps of 10 s or more and is late: a script that waits for a moment waits from the last step |
+| `clock` | the game clock, when it is another or starts or stops: `clock`, `left` (s), `period`, `overtime`, `running` (by hand and by the scoreboard; nothing from OVR alone). By hand every second while it goes. OVR's comes in steps of 10 s or more and is late: a script that waits for a moment waits from the last step |
 | `time` | `time`, `"18:45"`: every minute of the clock on the wall |
 
 **Shipped with the program** (`ovcp/scripts/`):
@@ -1341,6 +1343,7 @@ versions before it (2025-11-25 and earlier).
 |---|---|
 | `show_info` | The buses (channels) and their lanes: name, switches, how many songs, whether it plays |
 | `lane_songs` | The songs of a lane, in order |
+| `check_before_game` | Whether the show is ready for the game (`CHECK`): outputs, songs that are not found, Spotify, OVR and the automations |
 | `find_music` | Searches the music folder by words, style or folder; sorts by name, length, tempo or when it was added |
 | `add_songs`, `remove_song` | Puts songs on a lane, takes one off |
 | `add_lane`, `rename_lane` | Makes a lane, gives one another name |
@@ -1389,7 +1392,7 @@ Commands (all on topic MATCH):
 | `MATCH FORMAT SAVE "name" PERIODS n LENGTH mm:ss [INTERMISSION mm:ss] [OVERTIME NONE\|OPEN\|mm:ss] [SHOOTOUT ON\|OFF]` | `202`: the venue's own, made or changed, and used for this game. 1 to 4 periods. `403` for one of the server's own names or a time out of range |
 | `MATCH FORMAT REMOVE "name"` | `202`; a game that is played so goes on so. `403` for one of the server's own |
 | `MATCH GAME id` / `MATCH GAME OFF` | `202`: choose this game on OVR, or none (its data goes too); another game starts from nothing (see `MATCHGAME`) |
-| `MATCH GAMETIME OVR` / `MATCH GAMETIME OFF` | `202`: OVR feeds the game time, or nothing does (it goes on by hand from what it was); `501` for OVR on a server built without `ovr` |
+| `MATCH GAMETIME OVR` / `GPIO` / `OFF` | `202`: OVR feeds the game time, the scoreboard does, or nothing (it goes on by hand from what it was); `501` for OVR on a server built without `ovr`, and for `GPIO` without a `[gametime.gpio]` |
 | `MATCH MATCHDATA OVR` / `MATCH MATCHDATA OFF` | The same for the match data: the events, the stats and the line-up |
 | `MATCH OVR ON` / `MATCH OVR OFF` | The older words for `MATCH MATCHDATA OVR` / `OFF`; they leave the game time as it is |
 | `MATCH LOG [n]` | `200` and the latest n events (all without n), oldest first, one JSON per line |
@@ -1490,18 +1493,27 @@ As with a consumer in CasparCG's file, an adapter is a table named by its type u
     [ovr]                 # OVR's own settings, once, whichever sections it feeds
     district = 15
 
-No table: no adapter. One adapter per section. An adapter the server does not have (a score table, `rs232`, is not built yet), or a second one,
+No table: no adapter. One adapter per section. An adapter the server does not have (a score table, `rs232`, is not built yet), or a second one but for the scoreboard,
 stops the server at start, naming the line. The file is for the first start only; `MATCH GAMETIME` and `MATCH MATCHDATA` switch while the server
 runs, and what they set is kept in the saved state. A file from before the sections (`[ovr] follow = true`) still means both.
 
 - **Game time** is what a venue's scoreboard shows: `score`, `period`, `clock` and `left`, `running`, `overtime`,
   `final`, `timeouts` (taken) and `penalties`. It is shaped by what score tables send; an adapter leaves what it does not
   know null. OVR does not know `running`; neither knows the length of the `overtime`. By hand gives the score, period and clock, and `running` once `MATCH SET RUN` was used.
+- **The scoreboard (#533)**, `gpio`, is a contact of the arena's that says whether the game clock runs, and nothing else: the engine
+  counts. Its first start is the 1st period. A start when the period has been over for a minute is the next one, or the overtime
+  when the format has one; a period counts as over with 5 s left, as the two clocks may differ a little. `MATCH SET` puts the clock
+  or the period right, and it goes on from there while the arena's runs. The score is by hand. With `OVR` the time is OVR's, and the
+  input only says whether the clock runs, to the screens and to the scripts. `OFF`: the input is not heard, as when the wire is broken.
+  `scoreboard` in `MATCHINFO` is null without an input, else `{"running":true|false|null}` (null: it cannot be read).
+  When it stops with 1 s left by the engine's count the period is over, and with up to 5 s left when it has stood for a minute: the two
+  counts can differ a little (#552).
+  A scoreboard that also counts down a warm-up or an intermission on the same contact is not told from a period.
 - **Match data** is the game's record: the events, the stats and the line-up.
 - **By hand is no adapter:** `MATCH SET` always works. An adapter's next report replaces what it set (OVR's comes within 10 s
   while it answers); `MATCH GAMETIME OFF` keeps the score by hand, from what it was. A failed adapter's last state stays,
   and is corrected by hand in the same way.
-- `gametime` and `matchdata` say each section's `adapter` (`ovr`; null: none) and its `state` (null without an adapter): `ok`, `waiting`
+- `gametime` and `matchdata` say each section's `adapter` (`ovr`, or `gpio` for the game time; null: none) and its `state` (null without an adapter): `ok`, `waiting`
   (nothing read of this game yet) or `stale` (3 failed reads in a row: what was read last stays).
 - `matchdata.score` is the score of the record, and `mismatch` is true when the game time has another one. A screen
   shows both then. A goal is on the score table some 20 s before OVR has it, and a mistake on either side stays.
@@ -1514,7 +1526,7 @@ runs, and what they set is kept in the saved state. A file from before the secti
 
     {"score":{"home":2,"away":1},"period":2,"clock":"33:10","left":"06:50","running":null,"overtime":null,"final":false,
      "timeouts":{"home":1,"away":0},
-     "gametime":{"adapter":"ovr","state":"ok"},"matchdata":{"adapter":"ovr","state":"ok","score":{"home":2,"away":1}},"mismatch":false,
+     "gametime":{"adapter":"ovr","state":"ok"},"matchdata":{"adapter":"ovr","state":"ok","score":{"home":2,"away":1}},"mismatch":false,"scoreboard":null,
      "home":{"name":"Testby HC","code":"TBY"},"away":{…},
      "penalties":[{"team":"TBY","side":"home|away","number":"44","minutes":2,"start":"31:52","end":"33:52"}]}
 

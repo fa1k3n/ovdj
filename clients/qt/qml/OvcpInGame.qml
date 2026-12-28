@@ -109,7 +109,7 @@ Rectangle {
                     source: Ovcp; channel: OvcpGame.music; light: OvcpLook.light
                     target: OvcpGame.loudnessOn ? OvcpGame.loudness : 0
                     width: 118; height: 118; anchors.right: parent.right; anchors.verticalCenter: npCover.verticalCenter
-                    visible: !(np.n.has && (np.n.clip || "").match(/^(spotify|venue):/))
+                    visible: !check.visible && !(np.n.has && (np.n.clip || "").match(/^(spotify|venue):/))
                     scale: !screen.visible ? 1 : 1 + .035 * (Pulse.frame, Pulse.at(np.n.addr || "")) // on the beat (#406)
                 }
                 Item {
@@ -160,6 +160,15 @@ Rectangle {
                                anchors.verticalCenter: parent.verticalCenter }
                     }
                 }
+            }
+
+            // am I ready? (#401), in the place of the meter while there is nothing to measure
+            CheckCard {
+                id: check
+                objectName: "check-card"
+                visible: GameCheck.known && GameCheck.is !== "wait" && !np.n.has && !GameCheck.playing && !told.count && !GameTypes.editing && !screen.offline && OvcpGame.setupNote === ""
+                anchors.right: np.right; y: np.y + (np.height - height) / 2 - 6; width: Math.min(ready ? 520 : 786, np.width - 330)
+                onGo: view => screen.go(view)
             }
 
             // the shortcuts (#351), on a grid of 6 × 3 cells, or 6 × 4: those that play, Announce and the transitions

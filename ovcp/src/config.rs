@@ -45,6 +45,37 @@ pub struct Config {
 #[serde(default, deny_unknown_fields)]
 pub struct GameTimeSection {
     pub ovr: Option<OvrFeed>,
+    /// The venue's scoreboard on an input of this computer (#533). Unlike the others its table counts at every start: it
+    /// says what is wired. With OVR too, OVR feeds the game time, and the input says whether the clock runs.
+    pub gpio: Option<Gpio>,
+}
+
+/// `[gametime.gpio]`: where the scoreboard's start and stop is read.
+#[derive(Clone, Debug, PartialEq, Deserialize)]
+#[serde(default, deny_unknown_fields)]
+pub struct Gpio {
+    /// The GPIO's number, not the pin's on the header: 27 is pin 13 of a Raspberry Pi.
+    pub pin: u32,
+    /// The level while the clock runs.
+    pub running: Level,
+    /// So long, in ms, a new level has to stay before it counts: a contact bounces.
+    pub debounce: u32,
+    /// Read from this file instead, which has `1` while the clock runs and else `0`: for the tests, and for other
+    /// programs that know the clock.
+    pub file: Option<PathBuf>,
+}
+
+impl Default for Gpio {
+    fn default() -> Self {
+        Gpio { pin: 27, running: Level::Low, debounce: 20, file: None }
+    }
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Deserialize)]
+#[serde(rename_all = "lowercase")]
+pub enum Level {
+    Low,
+    High,
 }
 
 /// What feeds the match data: `[matchdata.ovr]`, or nothing. As [`GameTimeSection`].
@@ -290,7 +321,8 @@ impl Config {
         if self.ovr.follow {
             return OVR;
         }
-        (self.gametime.ovr.as_ref().map(|_| TimeAdapter::Ovr), self.matchdata.ovr.as_ref().map(|_| DataAdapter::Ovr))
+        let gpio = self.gametime.gpio.as_ref().map(|_| TimeAdapter::Gpio);
+        (self.gametime.ovr.as_ref().map(|_| TimeAdapter::Ovr).or(gpio), self.matchdata.ovr.as_ref().map(|_| DataAdapter::Ovr))
     }
 
     /// The file's text to settings; an error names the line and the key.
@@ -597,6 +629,13 @@ mod tests {
         assert_eq!(of("[gametime.ovr]\n"), (time, None));
         assert_eq!(of("[gametime.ovr]\n[matchdata.ovr]\n[ovr]\ndistrict = 3\n"), OVR);
         assert_eq!((Config::default().ovr.district, Config::parse("[ovr]\ndistrict = 3\n").unwrap().ovr.district), (15, 3));
+        // The scoreboard's input: with OVR beside it, OVR feeds the game time.
+        let gpio = Some(TimeAdapter::Gpio);
+        assert_eq!(of("[gametime.gpio]\n"), (gpio, None));
+        assert_eq!(of("[gametime.gpio]\npin = 17\n[gametime.ovr]\n"), (time, None));
+        let input = |text: &str| Config::parse(text).unwrap().gametime.gpio.unwrap();
+        assert_eq!(input("[gametime.gpio]\n"), Gpio { pin: 27, running: Level::Low, debounce: 20, file: None });
+        assert_eq!(input("[gametime.gpio]\nrunning = \"high\"\ndebounce = 5\n").running, Level::High);
         // A file from before the two sections still starts, and means the same.
         assert_eq!(of("[ovr]\nfollow = true\n"), OVR);
         assert_eq!(of("[ovr]\nfollow = false\n[matchdata.ovr]\n"), (None, data));
@@ -607,6 +646,8 @@ mod tests {
             ("[gametime.ovr]\n\n[gametime.rs232]\n", "line 3", "rs232"),
             ("[gametime.ovr]\n\n[gametime.ovr]\n", "line 3", "ovr"),
             ("[gametime]\nadapter = \"ovr\"\n", "line 2", "adapter"),
+            ("[gametime.gpio]\nrunning = \"yes\"\n", "line 2", "running"),
+            ("[gametime.gpio]\nlevel = 1\n", "line 2", "level"),
             ("[matchdata.ovr]\ndistrict = 15\n", "line 2", "district"),
             ("[ovr]\ndistrict = \"Stockholm\"\n", "line 2", "district"),
         ] {

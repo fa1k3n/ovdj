@@ -32,8 +32,8 @@ use serde::Deserialize;
 use serde_json::{Map, Value, json};
 use tokio::net::TcpListener;
 
+use crate::door::{Id, Out, Turn};
 use crate::handle::Shared;
-use crate::hub::{Hub, Id, Out};
 use crate::line::{self, Addr, Command, GameTypeOp, LaneOp, quote};
 use crate::server::{Net, host_ok, origin_ok};
 use crate::words::{ICONS, color, streams};
@@ -107,9 +107,13 @@ async fn let_in(State(s): State<Net>, ConnectInfo(peer): ConnectInfo<std::net::S
 /// What a model may send. Anything else is refused here, whatever a tool was written to do.
 fn planning(cmd: &Command) -> bool {
     match cmd {
-        Command::Info(_) | Command::MediaList | Command::MediaBeats(_) | Command::Cinf(_) | Command::PlanLoad { .. } | Command::PlanClear { .. } => {
-            true
-        }
+        Command::Info(_)
+        | Command::Check
+        | Command::MediaList
+        | Command::MediaBeats(_)
+        | Command::Cinf(_)
+        | Command::PlanLoad { .. }
+        | Command::PlanClear { .. } => true,
         Command::Lane(op) => matches!(op, LaneOp::Add { .. } | LaneOp::Set { .. }),
         Command::GameType(op) => matches!(op, GameTypeOp::Check(_) | GameTypeOp::Get(_)),
         _ => false,
@@ -117,14 +121,14 @@ fn planning(cmd: &Command) -> bool {
 }
 
 /// One turn on the hub as a screen: what is sent here is answered at once, and nothing else comes between.
-struct Visit<'a> {
-    hub: &'a mut Hub,
+struct Visit<'a, 'h> {
+    hub: &'a mut Turn<'h>,
     id: Id,
     now: u64,
     out: Out,
 }
 
-impl Visit<'_> {
+impl Visit<'_, '_> {
     /// Send a line; the answer's lines after its first, or the refusal in words.
     fn send(&mut self, text: &str) -> Result<Vec<String>, String> {
         match line::parse(text).cmd {
@@ -541,6 +545,14 @@ impl Tools {
     }
 
     #[tool(
+        description = "Whether the show is ready for the game: the sound outputs, songs that are not found, Spotify, the game's score page, and the automations. Each has how it is: ok, warn (the game works without it), bad (something will be silent), off (not used here) or wait (not known yet), and what to do. It only looks. The operator's own desk (Stream Deck, controllers, microphone) is not in it.",
+        annotations(title = "Check before the game", read_only_hint = true, open_world_hint = false)
+    )]
+    async fn check_before_game(&self, Extension(p): Extension<Parts>) -> CallToolResult {
+        answer(self.check(&p).await)
+    }
+
+    #[tool(
         description = "The songs of one lane in order, each with its number, its name in the music folder, its title, which part of it plays, and whether it follows the one before by itself (as part of a mix). Spotify songs are listed without saying which they are.",
         annotations(title = "List a lane's songs", read_only_hint = true, open_world_hint = false)
     )]
@@ -674,6 +686,20 @@ impl Tools {
             out["alerts"] = a.clone();
         }
         Ok(out)
+    }
+
+    async fn check(&self, p: &Parts) -> Result<Value, String> {
+        let all = self.s.visit(&who(p)?, |v| v.json("CHECK")).await?;
+        let line = |c: &Value| {
+            let says: Vec<&str> = c["says"].as_array().into_iter().flatten().filter_map(|s| s["text"].as_str()).collect();
+            let mut v = json!({"what": c["check"], "is": c["is"], "says": says.join(" ")});
+            if let Some(gone) = c["missing"].as_array().filter(|m| !m.is_empty()) {
+                let gone = gone.iter().map(|m| json!({"lane": m["lane"], "name": m["name"], "song": m["clip"].as_str().map(shown)}));
+                v["not_found"] = gone.collect();
+            }
+            v
+        };
+        Ok(json!({"is": all["is"], "checks": all["checks"].as_array().into_iter().flatten().map(line).collect::<Vec<_>>()}))
     }
 
     async fn songs(&self, p: &Parts, a: LaneArg) -> Result<Value, String> {
@@ -942,7 +968,7 @@ impl Tools {
     }
 }
 
-impl Visit<'_> {
+impl Visit<'_, '_> {
     /// Files are written by the tools themselves, so one that may only read is refused here.
     fn may_change(&self) -> Result<(), String> {
         if self.hub.allowed(self.id, "LANE ADD 1-10 x") { Ok(()) } else { Err(refusal("503 GAMETYPE FAILED")) }
@@ -1039,6 +1065,7 @@ mod tests {
         for l in [
             "INFO",
             "INFO 1-20",
+            "CHECK",
             "MEDIA LIST",
             "CINF goals/a",
             "LANE ADD 1-20 x",

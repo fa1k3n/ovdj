@@ -3,7 +3,7 @@
 // Controllers (#435), on when it is switched on there.
 // Its keys are worked out from the In-game screen's view of the server (OvcpGame: the lanes, the duck, the match,
 // the session, where each song is), so the deck shows what the app shows; its presses go out on the app's one OVCP
-// connection (OvcpClient), REQ-tagged as every command. No connection, no presses: every key gray.
+// connection (OvcpLink), REQ-tagged as every command. No connection, no presses: every key gray.
 // Its keys, its skin and its brightness are its own (Control).
 
 #include "deckkeys.h"
@@ -18,7 +18,7 @@
 #include <functional>
 
 #include "deckdevice.h"
-class OvcpClient;
+class OvcpLink;
 class OvcpGame;
 class Pulse;
 class Control;
@@ -59,7 +59,7 @@ public:
     static constexpr double MeterFall = 40;
     using Factory = std::function<DeckDevice *()>;
 
-    StreamDeck(OvcpClient *ovcp, OvcpGame *game, Control *settings, QObject *parent = nullptr);
+    StreamDeck(OvcpLink *link, OvcpGame *game, Control *settings, QObject *parent = nullptr);
     ~StreamDeck() override;
 
     /// Makes the device when the deck goes on: by default the one with its serial number (DeckDevice::make).
@@ -158,7 +158,7 @@ private:
     /// Sends the music back up, when that is still to do and the server is there.
     void bringBack();
 
-    OvcpClient *m_ovcp;
+    OvcpLink *m_link;
     OvcpGame *m_game;
     QPointer<Pulse> m_pulse;
     QList<int> m_free; // the rows with nothing on them

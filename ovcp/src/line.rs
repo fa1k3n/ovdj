@@ -496,7 +496,7 @@ pub enum MatchOp {
     Set(MatchSet),
     /// Choose the game on OVR, or none (None: its data goes too).
     Game(Option<String>),
-    /// `MATCH GAMETIME OVR|OFF`: what feeds the game time (#191); None: nothing, only `MATCH SET`.
+    /// `MATCH GAMETIME OVR|GPIO|OFF`: what feeds the game time (#191); None: nothing, only `MATCH SET`.
     GameTime(Option<TimeAdapter>),
     /// `MATCH FORMAT`: how this game is played and every format there is (#289).
     Formats,
@@ -740,6 +740,8 @@ pub enum Command {
     Update(UpdateOp),
     /// `STATUS` (#532): what a panel on the computer itself shows.
     Status,
+    /// `CHECK` (#401): whether what the game needs is in order.
+    Check,
     Cinf(String),
     /// `WAVEFORM clip [SEEK ms LENGTH ms]` (#94, #98): how loud the file is along its length, or along that part (from, to).
     Waveform(String, Option<(u64, u64)>),
@@ -878,6 +880,7 @@ impl Command {
                 | Command::Thumbnail(_)
                 | Command::Transition(None)
                 | Command::Status
+                | Command::Check
                 | Command::Update(UpdateOp::Info) => true,
                 Command::Mixer { level, .. } | Command::Master { level, .. } => level.is_none(),
                 Command::MuteChannel { on, .. } => on.is_none(),
@@ -1637,6 +1640,8 @@ fn command(name: &str, p: &[String]) -> Result<Command, Refusal> {
         }),
         "STATUS" if !p.is_empty() => return Err(Refusal::Bad),
         "STATUS" => Command::Status,
+        "CHECK" if !p.is_empty() => return Err(Refusal::Bad),
+        "CHECK" => Command::Check,
         "LOCK" | "BEGIN" | "COMMIT" | "DISCARD" | "KILL" => Command::NotBuilt,
         _ => return Err(Refusal::Unknown),
     })
@@ -2021,6 +2026,7 @@ fn match_op(p: &[String]) -> Result<MatchOp, Refusal> {
         "GAMETIME" => match rest {
             [] => return Err(Refusal::Missing),
             [v] if v.eq_ignore_ascii_case("OVR") => MatchOp::GameTime(Some(TimeAdapter::Ovr)),
+            [v] if v.eq_ignore_ascii_case("GPIO") => MatchOp::GameTime(Some(TimeAdapter::Gpio)),
             [v] if v.eq_ignore_ascii_case("OFF") => MatchOp::GameTime(None),
             _ => return Err(Refusal::Bad),
         },
@@ -2600,6 +2606,7 @@ mod tests {
         assert_eq!(parse("MATCH OVR on").cmd, Ok(Command::Match(MatchOp::MatchData(Some(DataAdapter::Ovr)))));
         assert_eq!(parse("MATCH OVR OFF").cmd, Ok(Command::Match(MatchOp::MatchData(None))));
         assert_eq!(parse("match gametime ovr").cmd, Ok(Command::Match(MatchOp::GameTime(Some(TimeAdapter::Ovr)))));
+        assert_eq!(parse("MATCH GAMETIME gpio").cmd, Ok(Command::Match(MatchOp::GameTime(Some(TimeAdapter::Gpio)))));
         assert_eq!(parse("MATCH GAMETIME OFF").cmd, Ok(Command::Match(MatchOp::GameTime(None))));
         assert_eq!(parse("MATCH MATCHDATA OVR").cmd, Ok(Command::Match(MatchOp::MatchData(Some(DataAdapter::Ovr)))));
         assert_eq!(parse("MATCH MATCHDATA off").cmd, Ok(Command::Match(MatchOp::MatchData(None))));

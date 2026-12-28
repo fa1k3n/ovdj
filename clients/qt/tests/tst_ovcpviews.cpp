@@ -2,6 +2,7 @@
 // Sessions and Settings show from the server's state, and what their presses send.
 #include "ovcpclient.h"
 #include "ovcpgame.h"
+#include "ovcplink.h"
 #include "ovcpgametypes.h"
 #include "ovcpvenues.h"
 #include "ovcpviews.h"
@@ -841,6 +842,14 @@ private slots:
         QVERIFY(views->ovr().value("matchdataWarn").toBool());
         QCOMPARE(views->ovr().value("gametime").toString(), "off");
         QCOMPARE(views->ovr().value("gametimeText").toString(), "");
+        // the arena's scoreboard, only where there is an input for it (#533). Requirements: DC-177
+        QVERIFY(!views->ovr().value("scoreboard").toBool());
+        push("MATCHINFO", R"({"seq":3,"gametime":{"adapter":"gpio","state":"ok"},"scoreboard":{"running":true}})");
+        QVERIFY(QTest::qWaitFor([&] { return views->ovr().value("scoreboard").toBool(); }, 2000));
+        QCOMPARE(views->ovr().value("gametimeText").toString(), "Scoreboard · the arena's clock runs");
+        push("MATCHINFO", R"({"seq":4,"gametime":{"adapter":"gpio","state":"stale"},"scoreboard":{"running":null}})");
+        QVERIFY(QTest::qWaitFor([&] { return views->ovr().value("gametimeWarn").toBool(); }, 2000));
+        QCOMPARE(views->ovr().value("gametimeText").toString(), "No signal from the scoreboard");
         QCOMPARE(views->ovr().value("text").toString(), "No game chosen");
         fake->gamesRefused = true;
         views->loadGames();
@@ -1206,7 +1215,8 @@ private slots:
         qputenv("OVDJ_SHUTTLE_DEVICE", "fake");
         Settings settings;
         settings.setControllers({});
-        Controls controls(client, game, &settings);
+        OvcpLink link(client);
+        Controls controls(&link, game, &settings);
         controls.start();
         controls.setLooking(true);
         QVERIFY(controls.add("deck", "FAKE-DECK-1"));

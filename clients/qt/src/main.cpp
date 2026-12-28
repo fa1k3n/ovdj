@@ -20,10 +20,12 @@
 #include "ovcpviews.h"
 #include "keyedmodel.h"
 #include "language.h"
+#include "ovcplink.h"
 #include "ovcplog.h"
 #include "settings.h"
 #include "controls.h"
 #include "covers.h"
+#include "gamecheck.h"
 #include "names.h"
 #include "util.h"
 
@@ -138,28 +140,36 @@ int main(int argc, char **argv) {
     QObject::connect(&catcher, &SpotifyCatcher::redirected, &ovcpViews, [&](const QString &u) { ovcpViews.spotifyCode(u); });
     QObject::connect(&ovcpViews, &OvcpViews::openLogin, &util, [&](const QString &u) { util.openUrl(u); });
 
-    // the headphones on this computer, over the network (#90)
-    DeskSound deskSound(&ovcp, &ovcpGame, &settings);
-    // a few songs of this computer's own, for when the box is gone (#404)
-    LocalPlay localPlay(&ovcp, &ovcpGame, &settings);
-
     // the beat, and a goal's burst (#406)
     Pulse pulse(&ovcp, &ovcpGame, &settings, &util);
+    // the connection as the pages and the controllers see it: after the views, which hear of a change first
+    OvcpLink link(&ovcp);
+    // the headphones on this computer, over the network (#90)
+    DeskSound deskSound(&link, &ovcpGame, &settings);
+    // a few songs of this computer's own, for when the box is gone (#404)
+    LocalPlay localPlay(&link, &ovcpGame, &settings);
+
     // the controllers added in Setup (#435): Stream Decks (SD-11), DJ controllers over MIDI (#273) and ShuttlePROs (#384), driven
     // from the In-game view on the same connection
-    Controls controls(&ovcp, &ovcpGame, &settings);
+    Controls controls(&link, &ovcpGame, &settings);
     controls.setPulse(&pulse);
     controls.setAlert([&] { return automations.deckAlert(); }, [&] { automations.closeAlert(automations.deckAlert().value("id").toString()); });
     QObject::connect(&app, &QCoreApplication::aboutToQuit, &controls, &Controls::stop);
     QObject::connect(&controls, &Controls::toast, &ovcpViews, &OvcpViews::toast);
     controls.setGameTypes(&gameTypes);
+    // the check before a game (#401): the engine's part, and this desk's
+    GameCheck gameCheck(&ovcp);
+    gameCheck.setDesk([&] { return GameCheck::Desk{controls.list(), settings.micOn() && deskSound.voiceOffered() ? deskSound.voiceState() : QString(), deskSound.voiceError()}; });
+    QObject::connect(&controls, &Controls::changed, &gameCheck, &GameCheck::retell);
+    QObject::connect(&deskSound, &DeskSound::changed, &gameCheck, &GameCheck::retell);
+    QObject::connect(&settings, &Settings::micChanged, &gameCheck, &GameCheck::retell);
     // Settings › Server: another OVCP server
     QObject::connect(&settings, &Settings::ovcpAddressChanged, &ovcp, [&] { ovcp.setAddress(settings.ovcpAddress()); });
 
     qmlRegisterSingletonInstance("Ovdj.Core", 1, 0, "AppSettings", &settings);
     qmlRegisterSingletonInstance("Ovdj.Core", 1, 0, "Util", &util);
     qmlRegisterSingletonInstance("Ovdj.Core", 1, 0, "Names", &names);
-    qmlRegisterSingletonInstance("Ovdj.Core", 1, 0, "Ovcp", &ovcp);
+    qmlRegisterSingletonInstance("Ovdj.Core", 1, 0, "Ovcp", &link);
     qmlRegisterSingletonInstance("Ovdj.Core", 1, 0, "Covers", &covers);
     qmlRegisterSingletonInstance("Ovdj.Core", 1, 0, "Controls", &controls);
     qmlRegisterSingletonInstance("Ovdj.Core", 1, 0, "OvcpLog", &ovcpView);
@@ -175,6 +185,7 @@ int main(int argc, char **argv) {
     qmlRegisterSingletonInstance("Ovdj.Core", 1, 0, "KitUpdate", &kitUpdate);
     qmlRegisterSingletonInstance("Ovdj.Core", 1, 0, "Automations", &automations);
     qmlRegisterSingletonInstance("Ovdj.Core", 1, 0, "Pulse", &pulse);
+    qmlRegisterSingletonInstance("Ovdj.Core", 1, 0, "GameCheck", &gameCheck);
     qmlRegisterType<SoundLandscape>("Ovdj.Core", 1, 0, "SoundLandscape");
     qmlRegisterType<LevelMeter>("Ovdj.Core", 1, 0, "LevelMeter");
     qmlRegisterUncreatableType<KeyedModel>("Ovdj.Core", 1, 0, "KeyedModel", "made by OvcpGame");
@@ -191,6 +202,7 @@ int main(int argc, char **argv) {
         ovcpGame.retell(); // and the views and the deck, which follow it
         emit deskSound.outputsChanged(); // the first of them has a name of ours
         ovcp.askState(); // what the server told, in this language
+        gameCheck.again();
     });
     int wrong = 0; // what the engine warns of, for --check; it prints it itself
     QObject::connect(&qml, &QQmlEngine::warnings, &app, [&](const QList<QQmlError> &l) { wrong += int(l.size()); });
@@ -198,7 +210,7 @@ int main(int argc, char **argv) {
     if (qml.rootObjects().isEmpty())
         return 1;
     if (cli.isSet(checkOpt)) {
-        for (const char *view : {"in-game", "planning", "tracks", "mixer", "automation", "sessions", "settings", "in-game"}) {
+        for (const char *view : {"in-game", "planning", "tracks", "mixer", "automation", "sessions", "settings", "check", "in-game"}) {
             qml.rootObjects().first()->setProperty("view", view);
             for (QDeadlineTimer t(200); !t.hasExpired();)
                 app.processEvents(QEventLoop::AllEvents, 20);

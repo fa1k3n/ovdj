@@ -9,7 +9,8 @@
 //! - Every call has a limit of steps, time and memory. A script that fails, or goes over it, is off from there on: the reason is
 //!   in the log and on the instance, and the show goes on.
 //!
-//! No I/O here: the hub gives the texts, the time and what a command does ([`Host`]).
+//! No I/O here: the hub gives the texts, the time and what a command does ([`Host`]). It is a client of the hub, as the edges are:
+//! the hub knows it only as [`Scripts`], a trait of its own (#560).
 
 use std::cell::RefCell;
 use std::collections::{BTreeMap, BTreeSet, VecDeque};
@@ -19,11 +20,12 @@ use std::time::{Duration, Instant};
 
 use mlua::{Function, HookTriggers, Lua, LuaOptions, LuaString, MultiValue, StdLib, Table, Value as LuaValue, VmState};
 use ovdj_names::{Message, msg};
-use serde::{Deserialize, Serialize};
+use serde::Deserialize;
 use serde_json::{Map, Value, json};
 
+use crate::door::{Entry, Host, Led, Refused, Scripts};
+use crate::instance::{MAX_INSTANCES, MAX_SCRIPTS, MAX_TEXT, Saved, good_id, players};
 use crate::line::{Addr, How, PFL, Then, parse_addr, quote};
-use crate::words::good_name;
 
 /// The scripts that come with the program: their ID and text.
 pub const SHIPPED: &[(&str, &str)] = &[
@@ -39,11 +41,6 @@ pub const SHIPPED: &[(&str, &str)] = &[
 /// The one that is a lane's hand-over (`LANE SET … THEN`).
 const HAND_OVER: &str = "hand-over";
 
-/// The most instances of a show, and the most scripts of a folder.
-pub const MAX_INSTANCES: usize = 50;
-pub const MAX_SCRIPTS: usize = 200;
-/// The largest script, bytes.
-pub const MAX_TEXT: usize = 64 * 1024;
 /// What one call may use: Lua's steps (some ms of work), time (only for what is slow without many steps), and memory.
 const STEPS: u64 = 200_000;
 const TIME: Duration = Duration::from_secs(1);
@@ -89,102 +86,11 @@ pub const EVENTS: [&str; 14] = [
     "time",
 ];
 
-/// The commands of scripts that led to something, the last one last: of which instance, and when. Empty for what comes from a
-/// person, the clock, OVR or a song that ended by itself. What `ovdj.after` waited for has what led to the wait.
-pub type Led = Vec<(u32, u64)>;
-
 /// Somebody presses a shortcut that runs this instance (#351): only it hears that.
 pub const RUN: &str = "run";
 
 /// A song is about to end: what is said now is done then.
 pub const ENDING: &str = "song_ending";
-
-/// What the scripts reach of the engine.
-pub trait Host {
-    /// An OVCP command: what it answered, or the refusal's first line.
-    /// Does a command; what happens by it was led to by `led`.
-    fn send(&mut self, line: &str, led: &Led) -> Result<String, String>;
-    /// When the song of this lane ends, `then` takes over. False: another instance said so before.
-    fn arm(&mut self, from: Addr, then: Then) -> Result<bool, String>;
-    /// What holds now, as `ovdj.state()` gives it.
-    fn state(&mut self) -> Value;
-    /// The buses of the arena.
-    fn buses(&self) -> Vec<u32>;
-}
-
-/// An instance as it is saved.
-#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
-pub struct Saved {
-    /// Its number, which the shortcuts that run it know it by (#351); a file from before has none.
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub id: Option<u32>,
-    pub script: String,
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub name: Option<String>,
-    #[serde(default = "yes", skip_serializing_if = "Clone::clone")]
-    pub on: bool,
-    #[serde(default)]
-    pub params: Map<String, Value>,
-}
-
-fn yes() -> bool {
-    true
-}
-
-impl Saved {
-    /// From a file, which may have anything in it.
-    pub fn read(v: &Value) -> Option<Saved> {
-        let s: Saved = serde_json::from_value(v.clone()).ok()?;
-        let flat = |v: &Value| !v.is_object() && !v.is_array() && v.as_str().is_none_or(|s| s.chars().count() <= 500) || players(v).is_some();
-        let known = v.as_object()?.keys().all(|k| ["id", "script", "name", "on", "params"].contains(&k.as_str()));
-        (known && good_id(&s.script) && s.name.as_deref().is_none_or(good_name) && s.params.len() <= 50 && s.params.values().all(flat)).then_some(s)
-    }
-
-    /// The songs of its players by the names their files have now (#383), as `now` tells them. False: nothing is new.
-    pub(crate) fn follow<'a>(&mut self, now: impl Fn(&str) -> Option<&'a String>) -> bool {
-        let mut any = false;
-        for p in self.params.values_mut().filter(|v| players(v).is_some()).flat_map(|v| v.as_array_mut().expect("a list")) {
-            if let Some(clip) = p["clip"].as_str().and_then(&now) {
-                p["clip"] = clip.as_str().into();
-                any = true;
-            }
-        }
-        any
-    }
-
-    /// Lane `from` is lane `to` now.
-    fn moved(&mut self, keys: &[String], from: Addr, to: Addr) -> bool {
-        let mut any = false;
-        for k in keys {
-            if let Some(v) = self.params.get_mut(k).filter(|v| v.as_str().and_then(parse_addr) == Some(from)) {
-                *v = to.to_string().into();
-                any = true;
-            }
-        }
-        any
-    }
-}
-
-/// A team's players and their songs (#402), `[{"number":17,"clip":"goals/x"}]`: each number (0 to 99) once. Their names are never
-/// saved (RP-50), so a list with anything more of a player in it is refused.
-fn players(v: &Value) -> Option<BTreeMap<u64, &str>> {
-    fn one(p: &Value) -> Option<(u64, &str)> {
-        let only = p.as_object()?.len() == 2;
-        let (number, clip) = (p["number"].as_u64()?, p["clip"].as_str()?);
-        (only && number < 100 && !clip.is_empty() && clip.chars().count() <= 500).then_some((number, clip))
-    }
-    let list = v.as_array()?;
-    let all: BTreeMap<u64, &str> = list.iter().map(one).collect::<Option<_>>()?;
-    (all.len() == list.len()).then_some(all)
-}
-
-/// A script's ID, its file's name: 1 to 60 letters, digits, `-`, `_`, `.` or spaces.
-fn good_id(id: &str) -> bool {
-    (1..=60).contains(&id.chars().count())
-        && id.trim() == id
-        && !id.starts_with('.')
-        && id.chars().all(|c| c.is_alphanumeric() || matches!(c, '-' | '_' | '.' | ' '))
-}
 
 /// A parameter of a script, as its table says it.
 #[derive(Clone, Debug, PartialEq)]
@@ -711,14 +617,6 @@ fn lane(v: Option<&LuaValue>, what: &str) -> mlua::Result<Addr> {
     a.filter(|a| a.channel != PFL && a.layer.is_some()).ok_or(wrong(format!("{what} is a lane, such as \"1-20\"")))
 }
 
-/// A transition as the scripts have it: its length in seconds.
-pub fn in_seconds(mut t: Value) -> Value {
-    if let Some(ms) = t.get("length").and_then(Value::as_f64) {
-        t["length"] = json!(ms / 1000.0);
-    }
-    t
-}
-
 /// `"cut"`, `"crossfade"`, `"beat"`, or `{kind = "crossfade", length = 4}`, `{kind = "beat", beats = 8, length = 4}`: as OVCP says it.
 fn transition(v: &LuaValue, what: &str) -> mlua::Result<String> {
     let bad = || wrong(format!("{what} is \"cut\", \"crossfade\" or \"beat\", or a table such as {{kind = \"crossfade\", length = 4}}"));
@@ -1071,13 +969,6 @@ impl Instance {
     }
 }
 
-/// A refusal: the code, and why.
-pub type Refused = (u16, Message);
-
-/// What the hub tells the screens: a line of the log.
-#[derive(Clone, Debug, PartialEq)]
-pub struct Entry(pub Map<String, Value>);
-
 #[derive(Default)]
 pub struct Automation {
     scripts: BTreeMap<String, Script>,
@@ -1093,60 +984,14 @@ pub struct Automation {
 }
 
 impl Automation {
+    /// For [`crate::hub::Hub::new`].
+    pub fn boxed() -> Box<dyn Scripts> {
+        Box::new(Automation::new())
+    }
+
     pub fn new() -> Automation {
         let scripts = SHIPPED.iter().map(|(id, text)| (id.to_string(), Script::read(id, text, true))).collect();
         Automation { scripts, ..Automation::default() }
-    }
-
-    /// Nothing is there that anything could happen to.
-    pub fn is_empty(&self) -> bool {
-        self.list.is_empty()
-    }
-
-    pub fn scripts(&self) -> impl Iterator<Item = &Script> {
-        self.scripts.values()
-    }
-
-    pub fn script(&self, id: &str) -> Option<&Script> {
-        self.scripts.get(id)
-    }
-
-    /// The venue's own scripts as its folder has them now: ID and text. A shipped one's ID stays the shipped one's. Those
-    /// instances whose script changed start again. False: nothing is new.
-    pub fn own(&mut self, texts: &[(String, String)], host: &mut dyn Host, now: u64, at: &str) -> bool {
-        let good = |id: &str| good_id(id) && !self.scripts.get(id).is_some_and(|s| s.shipped);
-        let new: BTreeMap<&str, &str> = texts.iter().filter(|(id, _)| good(id)).take(MAX_SCRIPTS).map(|(id, t)| (id.as_str(), t.as_str())).collect();
-        let mut changed: BTreeSet<String> = BTreeSet::new();
-        self.scripts.retain(|id, s| {
-            let stays = s.shipped || new.contains_key(id.as_str());
-            if !stays {
-                changed.insert(id.clone());
-            }
-            stays
-        });
-        for (id, text) in new {
-            if self.scripts.get(id).is_none_or(|s| s.text != text) {
-                self.scripts.insert(id.into(), Script::read(id, text, false));
-                changed.insert(id.into());
-            }
-        }
-        for i in 0..self.list.len() {
-            if changed.contains(&self.list[i].is.script) {
-                self.start(i, host, now, at);
-            }
-        }
-        !changed.is_empty()
-    }
-
-    /// The instances as they are saved. Not the plain hand-overs: the lanes say those (`then`), as before #335.
-    pub fn saved(&self) -> Vec<Saved> {
-        let hands = self.handing();
-        let plain = |i: usize, it: &Instance| it.is.script == HAND_OVER && it.is.name.is_none() && hands.values().any(|h| h.0 == i);
-        self.list.iter().enumerate().filter(|(i, it)| !plain(*i, it)).map(|(_, i)| Saved { id: Some(i.id), ..i.is.clone() }).collect()
-    }
-
-    pub fn count(&self) -> usize {
-        self.list.len()
     }
 
     /// Each lane's hand-over: the first instance that does it, and what it is.
@@ -1158,129 +1003,6 @@ impl Automation {
             }
         }
         out
-    }
-
-    /// The hand-overs of the lanes.
-    pub fn hand_overs(&self) -> BTreeMap<Addr, Then> {
-        self.handing().into_iter().map(|(a, (_, t))| (a, t)).collect()
-    }
-
-    /// The lane `from` is to hand over so (`LANE SET … THEN`, a file from before #335): its instance is changed, made or taken
-    /// away. One of another script is only switched off.
-    pub fn hand_over(&mut self, from: Addr, then: Option<Then>, host: &mut dyn Host, now: u64, at: &str) {
-        if self.handing().get(&from).map(|h| h.1) == then {
-            return;
-        }
-        let of = |a: &Automation, it: &Instance| {
-            let s = a.scripts.get(&it.is.script);
-            s.and_then(|s| s.value(&it.is.params, &s.hands()?.from)?.as_str().and_then(parse_addr)) == Some(from)
-        };
-        let all: Vec<usize> = (0..self.list.len()).filter(|i| of(self, &self.list[*i])).collect();
-        let own: Vec<usize> = all.iter().copied().filter(|i| self.list[*i].is.script == HAND_OVER).collect();
-        let on = own.iter().copied().find(|i| self.list[*i].is.on);
-        let mut keep = then.and(on.or(own.first().copied()));
-        for i in all.into_iter().rev() {
-            if keep == Some(i) || !self.list[i].is.on {
-                continue;
-            }
-            if self.list[i].is.script == HAND_OVER && self.list[i].is.name.is_none() {
-                self.list.remove(i);
-                keep = keep.map(|k| if k > i { k - 1 } else { k });
-            } else {
-                self.list[i].is.on = false;
-                self.start(i, host, now, at);
-            }
-        }
-        self.changed = true;
-        let Some(then) = then else { return };
-        let i = keep.unwrap_or_else(|| {
-            let id = self.list.iter().map(|i| i.id).max().unwrap_or(0) + 1;
-            let is = Saved { id: None, script: HAND_OVER.into(), name: None, on: true, params: Map::new() };
-            self.list.push(Instance { id, is, error: None, lane_gone: false, fired: None, run: None });
-            self.list.len() - 1
-        });
-        let is = &mut self.list[i].is;
-        is.on = true;
-        let (how, key, n) = match then.how {
-            How::Mix(ms) => ("crossfade", "length", tidy(ms as f64 / 1000.0)),
-            How::Beat(n) => ("beat", "beats", n.into()),
-        };
-        for (k, v) in [("from", from.to_string().into()), ("to", then.lane.to_string().into()), ("how", how.into()), (key, n)] {
-            is.params.insert(k.into(), v);
-        }
-        self.start(i, host, now, at);
-    }
-
-    /// Lane `gone` was taken away: the plain hand-overs from and to it go too. Other instances wait for it to come back.
-    pub fn lane_removed(&mut self, gone: Addr) {
-        let lane = gone.to_string();
-        let was = self.list.len();
-        let names = |it: &Instance| ["from", "to"].iter().any(|k| it.is.params.get(*k).and_then(Value::as_str) == Some(&lane));
-        self.list.retain(|it| it.is.script != HAND_OVER || it.is.name.is_some() || !names(it));
-        self.changed |= was != self.list.len();
-    }
-
-    /// Whether instances started or went since the last time.
-    pub fn changed(&mut self) -> bool {
-        std::mem::take(&mut self.changed)
-    }
-
-    /// The song of `lane` is about to end: what the scripts say now is done then.
-    pub fn ending(&mut self, lane: Addr, body: &Value, host: &mut dyn Host, now: u64, at: &str) {
-        self.armed.remove(&lane);
-        for i in 0..self.list.len() {
-            self.fire_one(i, ENDING, body, &Told { ending: Some(lane), ..Told::default() }, host, now, at);
-        }
-    }
-
-    /// The song of `lane` ended and handed over, as an instance said.
-    pub fn handed(&mut self, lane: Addr, at: &str) {
-        let Some((id, line)) = self.armed.remove(&lane) else { return };
-        if let Some(i) = self.list.iter().position(|i| i.id == id) {
-            self.did(i, (Ok(()), vec![Did::Sent(line)]), at);
-        }
-    }
-
-    /// Another show's instances in place of these.
-    pub fn replace(&mut self, list: &[Saved], host: &mut dyn Host, now: u64, at: &str) {
-        self.list = Vec::new();
-        self.changed = true;
-        let list = &list[..list.len().min(MAX_INSTANCES)];
-        for (n, is) in list.iter().enumerate() {
-            // the number it had, as long as it is its own; the others get one that nobody has
-            let had = is.id.filter(|id| *id > 0 && *id <= MAX_ID && !self.list.iter().any(|i| i.id == *id));
-            let free = || (1..).find(|id| !self.list.iter().any(|i| i.id == *id) && !list.iter().any(|s| s.id == Some(*id))).expect("a number");
-            let id = had.unwrap_or_else(free);
-            self.list.push(Instance { id, is: Saved { id: None, ..is.clone() }, error: None, lane_gone: false, fired: None, run: None });
-            self.start(n, host, now, at);
-        }
-    }
-
-    /// Files have other names now: the instances with their songs have them too.
-    pub fn renamed(&mut self, renames: &[(String, String)], host: &mut dyn Host, now: u64, at: &str) {
-        for i in 0..self.list.len() {
-            if self.list[i].is.follow(|c| renames.iter().find(|(old, _)| old == c).map(|(_, new)| new)) {
-                self.start(i, host, now, at);
-            }
-        }
-    }
-
-    /// Every instance, as the screens get them.
-    pub fn json(&self) -> Value {
-        let mut all: Vec<Value> = self.list.iter().map(Instance::json).collect();
-        for (lane, (i, _)) in self.handing() {
-            all[i]["handover"] = lane.to_string().into();
-        }
-        all.into()
-    }
-
-    /// The last `n` lines of the log, the oldest first.
-    pub fn log(&self, n: usize) -> impl Iterator<Item = &Entry> {
-        self.log.iter().skip(self.log.len().saturating_sub(n))
-    }
-
-    pub fn news(&mut self) -> Vec<Entry> {
-        std::mem::take(&mut self.news)
     }
 
     fn write(&mut self, i: usize, kind: &str, line: Option<String>, text: Option<Message>, at: &str) {
@@ -1391,18 +1113,6 @@ impl Automation {
         self.list.iter().position(|i| i.id == id).ok_or_else(|| (404, msg!("automation.no_instance", id = id)))
     }
 
-    /// A new instance; gives its JSON.
-    pub fn add(&mut self, is: Saved, host: &mut dyn Host, now: u64, at: &str) -> Result<Value, Refused> {
-        if self.list.len() >= MAX_INSTANCES {
-            return Err((403, msg!("automation.full", most = MAX_INSTANCES)));
-        }
-        self.good(&is, host)?;
-        let id = self.list.iter().map(|i| i.id).max().unwrap_or(0) + 1;
-        self.list.push(Instance { id, is, error: None, lane_gone: false, fired: None, run: None });
-        self.start(self.list.len() - 1, host, now, at);
-        Ok(self.list.last().expect("just added").json())
-    }
-
     /// Its script is there and takes these parameters, and the lanes are there.
     fn good(&self, is: &Saved, host: &mut dyn Host) -> Result<(), Refused> {
         let s = self.scripts.get(&is.script).ok_or_else(|| (404, msg!("automation.script_gone", script = is.script.clone())))?;
@@ -1414,10 +1124,198 @@ impl Automation {
         }
     }
 
-    /// Changes what is given: the parameters named (null: as the script has it), its name (`""`: none), on or off. One that was
-    /// on starts again; ON also starts one that failed.
     #[allow(clippy::too_many_arguments)]
-    pub fn set(
+    fn fire_one(&mut self, i: usize, event: &str, body: &Value, how: &Told, host: &mut dyn Host, now: u64, at: &str) {
+        let of = |r: &Running| r.handlers.iter().filter(|(e, _)| e == event).map(|(_, f)| f.clone()).collect::<Vec<_>>();
+        for f in self.list[i].run.as_ref().map(of).unwrap_or_default() {
+            // one before it may have failed
+            let id = self.list[i].id;
+            let Some(r) = self.list[i].run.as_mut() else { return };
+            let done = match to_lua(&r.vm.lua, body) {
+                Ok(arg) => r.call(id, &f, arg, host, now, how.clone()),
+                Err(e) => (Err(msg!("automation.failed", why = why(&e)).into()), Vec::new()),
+            };
+            self.did(i, done, at);
+        }
+    }
+}
+
+impl Scripts for Automation {
+    fn stand_in(&self) -> Box<dyn Scripts> {
+        Box::new(Automation::default())
+    }
+
+    fn is_empty(&self) -> bool {
+        self.list.is_empty()
+    }
+
+    fn scripts(&self) -> Vec<Value> {
+        self.scripts.values().map(Script::json).collect()
+    }
+
+    fn script(&self, id: &str) -> Option<Value> {
+        self.scripts.get(id).map(|s| json!({"id": s.id, "shipped": s.shipped, "text": s.text}))
+    }
+
+    fn own(&mut self, texts: &[(String, String)], host: &mut dyn Host, now: u64, at: &str) -> bool {
+        let good = |id: &str| good_id(id) && !self.scripts.get(id).is_some_and(|s| s.shipped);
+        let new: BTreeMap<&str, &str> = texts.iter().filter(|(id, _)| good(id)).take(MAX_SCRIPTS).map(|(id, t)| (id.as_str(), t.as_str())).collect();
+        let mut changed: BTreeSet<String> = BTreeSet::new();
+        self.scripts.retain(|id, s| {
+            let stays = s.shipped || new.contains_key(id.as_str());
+            if !stays {
+                changed.insert(id.clone());
+            }
+            stays
+        });
+        for (id, text) in new {
+            if self.scripts.get(id).is_none_or(|s| s.text != text) {
+                self.scripts.insert(id.into(), Script::read(id, text, false));
+                changed.insert(id.into());
+            }
+        }
+        for i in 0..self.list.len() {
+            if changed.contains(&self.list[i].is.script) {
+                self.start(i, host, now, at);
+            }
+        }
+        !changed.is_empty()
+    }
+
+    fn saved(&self) -> Vec<Saved> {
+        let hands = self.handing();
+        let plain = |i: usize, it: &Instance| it.is.script == HAND_OVER && it.is.name.is_none() && hands.values().any(|h| h.0 == i);
+        self.list.iter().enumerate().filter(|(i, it)| !plain(*i, it)).map(|(_, i)| Saved { id: Some(i.id), ..i.is.clone() }).collect()
+    }
+
+    fn count(&self) -> usize {
+        self.list.len()
+    }
+
+    fn hand_overs(&self) -> BTreeMap<Addr, Then> {
+        self.handing().into_iter().map(|(a, (_, t))| (a, t)).collect()
+    }
+
+    fn hand_over(&mut self, from: Addr, then: Option<Then>, host: &mut dyn Host, now: u64, at: &str) {
+        if self.handing().get(&from).map(|h| h.1) == then {
+            return;
+        }
+        let of = |a: &Automation, it: &Instance| {
+            let s = a.scripts.get(&it.is.script);
+            s.and_then(|s| s.value(&it.is.params, &s.hands()?.from)?.as_str().and_then(parse_addr)) == Some(from)
+        };
+        let all: Vec<usize> = (0..self.list.len()).filter(|i| of(self, &self.list[*i])).collect();
+        let own: Vec<usize> = all.iter().copied().filter(|i| self.list[*i].is.script == HAND_OVER).collect();
+        let on = own.iter().copied().find(|i| self.list[*i].is.on);
+        let mut keep = then.and(on.or(own.first().copied()));
+        for i in all.into_iter().rev() {
+            if keep == Some(i) || !self.list[i].is.on {
+                continue;
+            }
+            if self.list[i].is.script == HAND_OVER && self.list[i].is.name.is_none() {
+                self.list.remove(i);
+                keep = keep.map(|k| if k > i { k - 1 } else { k });
+            } else {
+                self.list[i].is.on = false;
+                self.start(i, host, now, at);
+            }
+        }
+        self.changed = true;
+        let Some(then) = then else { return };
+        let i = keep.unwrap_or_else(|| {
+            let id = self.list.iter().map(|i| i.id).max().unwrap_or(0) + 1;
+            let is = Saved { id: None, script: HAND_OVER.into(), name: None, on: true, params: Map::new() };
+            self.list.push(Instance { id, is, error: None, lane_gone: false, fired: None, run: None });
+            self.list.len() - 1
+        });
+        let is = &mut self.list[i].is;
+        is.on = true;
+        let (how, key, n) = match then.how {
+            How::Mix(ms) => ("crossfade", "length", tidy(ms as f64 / 1000.0)),
+            How::Beat(n) => ("beat", "beats", n.into()),
+        };
+        for (k, v) in [("from", from.to_string().into()), ("to", then.lane.to_string().into()), ("how", how.into()), (key, n)] {
+            is.params.insert(k.into(), v);
+        }
+        self.start(i, host, now, at);
+    }
+
+    fn lane_removed(&mut self, gone: Addr) {
+        let lane = gone.to_string();
+        let was = self.list.len();
+        let names = |it: &Instance| ["from", "to"].iter().any(|k| it.is.params.get(*k).and_then(Value::as_str) == Some(&lane));
+        self.list.retain(|it| it.is.script != HAND_OVER || it.is.name.is_some() || !names(it));
+        self.changed |= was != self.list.len();
+    }
+
+    fn changed(&mut self) -> bool {
+        std::mem::take(&mut self.changed)
+    }
+
+    fn ending(&mut self, lane: Addr, body: &Value, host: &mut dyn Host, now: u64, at: &str) {
+        self.armed.remove(&lane);
+        for i in 0..self.list.len() {
+            self.fire_one(i, ENDING, body, &Told { ending: Some(lane), ..Told::default() }, host, now, at);
+        }
+    }
+
+    fn handed(&mut self, lane: Addr, at: &str) {
+        let Some((id, line)) = self.armed.remove(&lane) else { return };
+        if let Some(i) = self.list.iter().position(|i| i.id == id) {
+            self.did(i, (Ok(()), vec![Did::Sent(line)]), at);
+        }
+    }
+
+    fn replace(&mut self, list: &[Saved], host: &mut dyn Host, now: u64, at: &str) {
+        self.list = Vec::new();
+        self.changed = true;
+        let list = &list[..list.len().min(MAX_INSTANCES)];
+        for (n, is) in list.iter().enumerate() {
+            // the number it had, as long as it is its own; the others get one that nobody has
+            let had = is.id.filter(|id| *id > 0 && *id <= MAX_ID && !self.list.iter().any(|i| i.id == *id));
+            let free = || (1..).find(|id| !self.list.iter().any(|i| i.id == *id) && !list.iter().any(|s| s.id == Some(*id))).expect("a number");
+            let id = had.unwrap_or_else(free);
+            self.list.push(Instance { id, is: Saved { id: None, ..is.clone() }, error: None, lane_gone: false, fired: None, run: None });
+            self.start(n, host, now, at);
+        }
+    }
+
+    fn renamed(&mut self, renames: &[(String, String)], host: &mut dyn Host, now: u64, at: &str) {
+        for i in 0..self.list.len() {
+            if self.list[i].is.follow(|c| renames.iter().find(|(old, _)| old == c).map(|(_, new)| new)) {
+                self.start(i, host, now, at);
+            }
+        }
+    }
+
+    fn json(&self) -> Value {
+        let mut all: Vec<Value> = self.list.iter().map(Instance::json).collect();
+        for (lane, (i, _)) in self.handing() {
+            all[i]["handover"] = lane.to_string().into();
+        }
+        all.into()
+    }
+
+    fn log(&self, n: usize) -> Vec<Entry> {
+        self.log.iter().skip(self.log.len().saturating_sub(n)).cloned().collect()
+    }
+
+    fn news(&mut self) -> Vec<Entry> {
+        std::mem::take(&mut self.news)
+    }
+
+    fn add(&mut self, is: Saved, host: &mut dyn Host, now: u64, at: &str) -> Result<Value, Refused> {
+        if self.list.len() >= MAX_INSTANCES {
+            return Err((403, msg!("automation.full", most = MAX_INSTANCES)));
+        }
+        self.good(&is, host)?;
+        let id = self.list.iter().map(|i| i.id).max().unwrap_or(0) + 1;
+        self.list.push(Instance { id, is, error: None, lane_gone: false, fired: None, run: None });
+        self.start(self.list.len() - 1, host, now, at);
+        Ok(self.list.last().expect("just added").json())
+    }
+
+    fn set(
         &mut self,
         id: u32,
         name: Option<&str>,
@@ -1450,8 +1348,7 @@ impl Automation {
         Ok(())
     }
 
-    /// A shortcut runs it: what it does then is for its script to say, with `ovdj.on("run", …)`.
-    pub fn run(&mut self, id: u32, host: &mut dyn Host, now: u64, at: &str) -> Result<(), Refused> {
+    fn run(&mut self, id: u32, host: &mut dyn Host, now: u64, at: &str) -> Result<(), Refused> {
         let i = self.at(id)?;
         let it = &self.list[i];
         if it.run.is_none() {
@@ -1464,15 +1361,14 @@ impl Automation {
         self.list[i].error.clone().map_or(Ok(()), |e| Err((403, e)))
     }
 
-    pub fn remove(&mut self, id: u32) -> Result<(), Refused> {
+    fn remove(&mut self, id: u32) -> Result<(), Refused> {
         let i = self.at(id)?;
         self.list.remove(i);
         self.changed = true;
         Ok(())
     }
 
-    /// The lanes are others: an instance whose lane is gone is off until it is back.
-    pub fn lanes_changed(&mut self, host: &mut dyn Host, now: u64, at: &str) {
+    fn lanes_changed(&mut self, host: &mut dyn Host, now: u64, at: &str) {
         let state = host.state();
         for i in 0..self.list.len() {
             let it = &self.list[i];
@@ -1484,8 +1380,7 @@ impl Automation {
         }
     }
 
-    /// Lane `from` is at `to` now: the instances follow it.
-    pub fn lane_moved(&mut self, from: Addr, to: Addr, host: &mut dyn Host, now: u64, at: &str) {
+    fn lane_moved(&mut self, from: Addr, to: Addr, host: &mut dyn Host, now: u64, at: &str) {
         for i in 0..self.list.len() {
             let keys = self.scripts.get(&self.list[i].is.script).map(Script::lanes).unwrap_or_default();
             if self.list[i].is.moved(&keys, from, to) {
@@ -1494,32 +1389,14 @@ impl Automation {
         }
     }
 
-    #[allow(clippy::too_many_arguments)]
-    fn fire_one(&mut self, i: usize, event: &str, body: &Value, how: &Told, host: &mut dyn Host, now: u64, at: &str) {
-        let of = |r: &Running| r.handlers.iter().filter(|(e, _)| e == event).map(|(_, f)| f.clone()).collect::<Vec<_>>();
-        for f in self.list[i].run.as_ref().map(of).unwrap_or_default() {
-            // one before it may have failed
-            let id = self.list[i].id;
-            let Some(r) = self.list[i].run.as_mut() else { return };
-            let done = match to_lua(&r.vm.lua, body) {
-                Ok(arg) => r.call(id, &f, arg, host, now, how.clone()),
-                Err(e) => (Err(msg!("automation.failed", why = why(&e)).into()), Vec::new()),
-            };
-            self.did(i, done, at);
-        }
-    }
-
-    /// Something happened, by the commands `led`: every instance that listens to it hears it, in their order.
-    pub fn fire(&mut self, event: &str, body: &Value, led: Led, host: &mut dyn Host, now: u64, at: &str) {
+    fn fire(&mut self, event: &str, body: &Value, led: Led, host: &mut dyn Host, now: u64, at: &str) {
         let how = Told { led, ..Told::default() };
         for i in 0..self.list.len() {
             self.fire_one(i, event, body, &how, host, now, at);
         }
     }
 
-    /// The alerts there are now, the soonest over first: each by its ID, with when it goes (the hub's time) and whether that is
-    /// counted down to. An ID is never used again.
-    pub fn alerts(&self, now: u64) -> Vec<(String, u64, bool, Value)> {
+    fn alerts(&self, now: u64) -> Vec<(String, u64, bool, Value)> {
         let mut out = Vec::new();
         for i in &self.list {
             for a in i.run.iter().flat_map(|r| &r.alerts).filter(|a| a.ends > now) {
@@ -1532,13 +1409,11 @@ impl Automation {
         out
     }
 
-    /// Whether an `ovdj.after` is over.
-    pub fn due(&self, now: u64) -> bool {
+    fn due(&self, now: u64) -> bool {
         self.list.iter().filter_map(|i| i.run.as_ref()).any(|r| r.timers.iter().any(|t| t.0 <= now))
     }
 
-    /// Calls what `ovdj.after` was given and is due, the earliest first. What those ask for waits for the next time.
-    pub fn timers(&mut self, now: u64, host: &mut dyn Host, at: &str) {
+    fn timers(&mut self, now: u64, host: &mut dyn Host, at: &str) {
         for i in 0..self.list.len() {
             let Some(r) = self.list[i].run.as_mut() else { continue };
             let (mut due, wait): (Vec<_>, Vec<_>) = std::mem::take(&mut r.timers).into_iter().partition(|t| t.0 <= now);
@@ -1644,7 +1519,7 @@ mod tests {
                 "STOP 1-99",
             ]
         );
-        let last: Vec<Value> = a.log(2).map(|e| json!([e.0["kind"], e.0["text"]])).collect();
+        let last: Vec<Value> = a.log(2).iter().map(|e| json!([e.0["kind"], e.0["text"]])).collect();
         assert_eq!(last, [json!(["refused", "401 STOP ERROR"]), json!(["said", "false 401 STOP ERROR 2.5"])]);
     }
 
@@ -1720,7 +1595,7 @@ mod tests {
             let (mut a, mut f) = with(&format!("ovdj.on(\"pressed\", function() {run} end)"));
             a.own(
                 &[
-                    ("t".into(), a.script("t").unwrap().text.clone()),
+                    ("t".into(), a.script("t").unwrap()["text"].as_str().unwrap().into()),
                     ("good".into(), script("", "ovdj.on(\"pressed\", function() ovdj.stop(\"1-20\") end)")),
                 ],
                 &mut f,
@@ -1734,7 +1609,7 @@ mod tests {
             assert_eq!(f.0, ["STOP 1-20"], "{run}");
             // it stays off, and is tried again when it is turned on
             pressed(&mut a, &mut f, 0);
-            assert_eq!(a.log(100).filter(|e| e.0["kind"] == "error").count(), 1, "{run}");
+            assert_eq!(a.log(100).iter().filter(|e| e.0["kind"] == "error").count(), 1, "{run}");
             a.set(1, None, Some(true), None, &mut f, 0, "at").unwrap();
             assert_eq!(a.json()[0]["on"], true);
         }
@@ -1762,7 +1637,7 @@ mod tests {
         pressed(&mut a, &mut f, 26_000);
         assert!(a.alerts(26_000).is_empty());
         // each is in the log once
-        let log: Vec<Value> = a.log(10).filter(|e| e.0["kind"] == "alert").map(|e| json!([e.0["text"], e.0.get("words")])).collect();
+        let log: Vec<Value> = a.log(10).iter().filter(|e| e.0["kind"] == "alert").map(|e| json!([e.0["text"], e.0.get("words")])).collect();
         assert_eq!(log, [json!(["Soon", {"en": "Soon", "sv": "Snart"}]), json!(["Hello", null])]);
         // off, it tells nothing
         let (mut a, mut f) = with("ovdj.alert{text = \"Hello\"}");

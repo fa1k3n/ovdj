@@ -43,7 +43,7 @@ Panel {
                     }
                 } }
         }
-        Feed { section: "gametime"; label: qsTr("Game time"); choices: [["off", qsTr("By hand")], ["ovr", qsTr("OVR")]]
+        Feed { section: "gametime"; label: qsTr("Game time"); choices: [["off", qsTr("By hand")]].concat(og.o.scoreboard ? [["gpio", qsTr("Scoreboard")]] : [], [["ovr", qsTr("OVR")]])
                note: qsTr("The score, the period, the clock and the penalties. OVR is 10 to 25 seconds late: good to show, not to start music from. A change by hand holds until its next report.") }
         Feed { section: "matchdata"; label: qsTr("Match data"); choices: [["off", qsTr("Off")], ["ovr", qsTr("OVR")]]
                note: qsTr("The events and the line-ups, from the league's game service (OVR). With OVR the Game sheet shows on In-game.") }

@@ -3,6 +3,7 @@
 //! lane skips a song that fails and goes on with the next.
 //! Requirements: RP-17, RP-42, RP-60.
 
+use ovcp::automation::Automation;
 use ovcp::core::{Audio, ClipInfo, FADE};
 use ovcp::hub::{Hub, Id, Out};
 use ovcp::line::Addr;
@@ -13,7 +14,7 @@ fn hub() -> Hub {
     for (clip, length) in [("goals/a", 100_000), ("pause/p", 60_000), ("break/a", 60_000), ("break/b", 50_000), ("sfx/cheer", 20_000)] {
         core.media.insert(clip.into(), ClipInfo { length, title: None, artist: None, art: None, ..Default::default() });
     }
-    Hub::new(core)
+    Hub::new(core, Automation::boxed())
 }
 
 fn lane(channel: u32, layer: u32) -> Addr {

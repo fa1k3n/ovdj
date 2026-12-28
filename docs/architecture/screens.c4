@@ -20,7 +20,7 @@ model {
       client = component 'OVCP connection' {
         description 'The one connection to the engine: HELLO, SUBSCRIBE, a REQ on every line, what the engine said last, a PING every 5 s, connects again by itself'
         metadata {
-          paths ['clients/qt/src/ovcpclient', 'clients/qt/src/ovcpline']
+          paths ['clients/qt/src/ovcpclient', 'clients/qt/src/ovcplink', 'clients/qt/src/ovcpline']
         }
       }
 
@@ -52,10 +52,10 @@ model {
         }
       }
 
-      extras = component 'Venues, Admin, updates, terminal' {
-        description 'Song lists on a USB stick, the music report, a kit\'s updates, and the hidden OVCP terminal'
+      extras = component 'Venues, Admin, updates, check, terminal' {
+        description 'Song lists on a USB stick, the music report, a kit\'s updates, the check before a game, and the hidden OVCP terminal'
         metadata {
-          paths ['clients/qt/src/ovcpvenues', 'clients/qt/src/ovcpadmin', 'clients/qt/src/kitupdate', 'clients/qt/src/ovcplog', 'clients/qt/src/ovcpcompleter']
+          paths ['clients/qt/src/ovcpvenues', 'clients/qt/src/ovcpadmin', 'clients/qt/src/kitupdate', 'clients/qt/src/gamecheck', 'clients/qt/src/ovcplog', 'clients/qt/src/ovcpcompleter']
         }
       }
 

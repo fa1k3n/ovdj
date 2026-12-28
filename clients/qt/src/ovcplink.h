@@ -1,0 +1,72 @@
+#pragma once
+// The app's one connection as the pages and the controllers may see it (#560): whether it is there and what it may do, the pairing,
+// what the arena sounds like, and a way for a controller's press. QML has it as `Ovcp`. Nothing of its own: it passes on what
+// OvcpClient says, which only the views know. In main it is made after the views, so that these have heard of a change first.
+
+#include "ovcpline.h"
+
+#include <QList>
+#include <QObject>
+#include <QStringList>
+#include <QVariantMap>
+#include <functional>
+#include <utility>
+
+class OvcpClient;
+
+class OvcpLink : public QObject {
+    Q_OBJECT
+    Q_PROPERTY(QString address READ address NOTIFY addressChanged)
+    Q_PROPERTY(QString name READ name NOTIFY addressChanged)
+    Q_PROPERTY(bool connected READ connected NOTIFY connectedChanged)
+    /// "full", "readonly", "none" (it must be paired first), "" (not said yet).
+    Q_PROPERTY(QString access READ access NOTIFY accessChanged)
+    Q_PROPERTY(bool paired READ paired NOTIFY accessChanged)
+    Q_PROPERTY(QString pairError READ pairError NOTIFY accessChanged)
+    Q_PROPERTY(QVariantMap pin READ pin NOTIFY pinChanged)
+    Q_PROPERTY(int tracksRev READ tracksRev NOTIFY tracksChanged)
+
+public:
+    using Callback = std::function<void(const OvcpMessage &)>;
+
+    explicit OvcpLink(OvcpClient *client, QObject *parent = nullptr);
+
+    QString address() const;
+    QString name() const;
+    bool connected() const;
+    QString access() const;
+    bool paired() const;
+    QString pairError() const;
+    QVariantMap pin() const;
+    int tracksRev() const;
+    Q_INVOKABLE void pair(const QString &pin);
+    Q_INVOKABLE void unpair();
+    Q_INVOKABLE void askPin();
+    Q_INVOKABLE void hidePin();
+    Q_INVOKABLE QString trackArt(const QString &clip) const;
+
+    /// Where the sound goes to and from this computer (#90): the port is 0 when it does not.
+    QString host() const;
+    quint16 soundPort() const;
+    QString token() const;
+    /// The streaming tracks whose title is known: clip and title.
+    QList<std::pair<QString, QString>> titles() const;
+    /// Asks for what the channels sound like, `spectrum` and `loudness`.
+    void listen();
+    /// A controller's press: the lines are OvcpRules' or a view's, and the answer goes to `done`.
+    void press(const QString &line, Callback done = {});
+    /// What was pressed goes out now, before the app ends.
+    void flush();
+
+signals:
+    void addressChanged();
+    void connectedChanged();
+    void accessChanged();
+    void pinChanged();
+    void tracksChanged();
+    void spectrum(int channel, const QList<int> &bands);
+    void loudness(int channel, double lufs, double peak);
+
+private:
+    OvcpClient *m_client;
+};

@@ -1,3 +1,4 @@
+#include "covers.h"
 #include "ovcpart.h"
 #include "util.h"
 

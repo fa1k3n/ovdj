@@ -17,9 +17,9 @@ use std::sync::{Arc, Mutex};
 use ovdj_store::Loaded;
 use serde::{Deserialize, Serialize};
 
-use crate::automation::Saved;
 use crate::core::{AUTO_MIX, Anchors, Audio, Core, Cue, Curve, Lane, Points, Shape, anchors};
 use crate::game::{Adapters, DataAdapter, Format, Game, GameTime, OVR, TimeAdapter};
+use crate::instance::Saved;
 use crate::line::{Addr, MatchOp, MixerProp, PFL, Piece};
 use crate::playlog::LogFile;
 
@@ -237,6 +237,9 @@ pub struct State {
     /// While the clock by hand goes: when it was started, ms since 1970, and what it said then, ms (#459); not in sessions.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub going: Option<(u64, u64)>,
+    /// When the game last moved on, ms since 1970: whether one is on is known after a restart too (#582); not in sessions.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub moved: Option<u64>,
     /// The venue's own game formats (#289).
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub formats: Vec<Format>,
@@ -549,7 +552,7 @@ pub fn apply_match(game: &mut Game, m: &SavedMatch) -> Vec<crate::core::Event> {
     game.format = m.format.clone().unwrap_or_default();
     let events = game.apply(&MatchOp::Game(m.game.clone())).map(|(_, e)| e).unwrap_or_default();
     // While OVR gives the game time, its data rules.
-    if game.gametime.is_none() || !game.connected {
+    if !game.by_ovr() || !game.connected {
         game.time = GameTime { score: m.score, period: m.period, clock: m.clock.clone(), ..GameTime::default() };
         game.from = None;
     }
@@ -862,6 +865,7 @@ mod tests {
             pfl: Some(SavedPfl { blend: 0.4, mastervolume: 0.5 }),
             adapters: Some(SavedAdapters { gametime: None, matchdata: Some(DataAdapter::Ovr) }),
             going: Some((5, 6)),
+            moved: Some(7),
             formats: vec![Format { name: "U12".into(), periods: 2, ..Format::default() }],
             ovr: None,
             points: BTreeMap::new(),

@@ -62,7 +62,7 @@ try {
       await page.goto(BASE + '/'); await page.waitForSelector('#conn.ok');
       await fetch(BASE + '/fake/play?lane=1-60&at=14000');
       await page.waitForSelector('.pad.playing');
-      const out = await page.evaluate(() => [...document.querySelectorAll('.pad,.ann,.stop,.stopnow,#pz,.tab,.wb,.nav button,#menubtn,#duck')]
+      const out = await page.evaluate(() => [...document.querySelectorAll('.pad,.ann,.arms button,.now button,.tab,.wb,.nav button,#menubtn,#duck')]
         .filter(e => e.offsetParent && !(innerWidth < 600 && e.closest('.padcol')))   // a phone's shortcuts scroll
         .map(e => [e.id || e.className, e.getBoundingClientRect()])
         .filter(([, r]) => r.left < 0 || r.top < 0 || r.right > innerWidth + 0.5 || r.bottom > innerHeight + 0.5 || r.height < 44 && r.height > 0 && r.width < 200).map(([n, r]) => `${n} ${Math.round(r.left)},${Math.round(r.top)} ${Math.round(r.width)}×${Math.round(r.height)}`));
@@ -72,8 +72,10 @@ try {
       const gap = await page.evaluate(() => document.getElementById('dock').getBoundingClientRect().top - Math.min(innerWidth < 600 ? document.getElementById('padcol').getBoundingClientRect().bottom : 1e9, Math.max(...[...document.querySelectorAll('.pad')].map(p => p.getBoundingClientRect().bottom))));
       assert.ok(gap >= 6, `the shortcuts touch the Game sheet: ${gap}`);
       if (w >= 600) assert.deepEqual(await page.evaluate(() => [...document.querySelectorAll('.pad b')].filter(b => b.scrollWidth > b.clientWidth + 1).map(b => b.textContent)), [], 'no name is cut');
-      const stop = await page.evaluate(() => document.getElementById('dock').getBoundingClientRect().top - document.getElementById('stopnow').getBoundingClientRect().bottom);
-      assert.ok(stop >= 4, `Stop now runs under the Game sheet: ${stop}`);
+      const side = await page.evaluate(() => document.getElementById('dock').getBoundingClientRect().top - Math.max(...[...document.querySelectorAll('#side>*')].filter(e => e.offsetParent).map(e => e.getBoundingClientRect().bottom)));
+      assert.ok(side >= 4, `the right column runs under the Game sheet: ${side}`);
+      const apart2 = await page.evaluate(() => { const r = [...document.querySelectorAll('#side>*')].filter(e => e.offsetParent).map(e => e.getBoundingClientRect()); return r.every((a, i) => r.every((b, j) => i === j || a.right <= b.left || b.right <= a.left || a.bottom <= b.top || b.bottom <= a.top)); });
+      assert.ok(apart2, 'Announce, the transitions and the level are over each other');
       const apart = await page.evaluate(() => { const a = document.getElementById('score').getBoundingClientRect(), b = document.querySelector('.right').getBoundingClientRect(); return b.left - a.right; });
       assert.ok(apart >= 0, `the score runs into the corner: ${apart}`);
       await shot(page, name);
@@ -84,6 +86,8 @@ try {
   await check('RW-31 a tap on Stop music lands, at the right edge', async () => {
     const page = await open(1180, 820);
     await page.goto(BASE + '/'); await page.waitForSelector('#conn.ok');
+    await fetch(BASE + '/fake/play?lane=1-60');
+    await page.waitForSelector('#stop', { state: 'visible' });
     await page.tap('#stop');
     await page.waitForTimeout(300);
     assert.ok(JSON.parse(await (await fetch(BASE + '/fake/log')).text()).ran.some(c => JSON.stringify(c).includes('STOP')));

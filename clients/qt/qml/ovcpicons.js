@@ -45,6 +45,12 @@ var paths = {
     beat: "M4 9v6M8 5v14M12 9v6M16 5v14M20 9v6",
     shuffle: "M3 7h4l10 10h4M3 17h4l3-3M14 10l3-3h4M18 4l3 3-3 3M18 14l3 3-3 3",
     loop: "M20 11a8 8 0 0 0-14.3-4.6L4 8M4 4v4h4M4 13a8 8 0 0 0 14.3 4.6L20 16M20 20v-4h-4",
+    // the check before a game (#401): in order, look at this, wrong, not used; and once more
+    check: "M5 12l5 5 9-10",
+    warn: "M12 4L2.800 20h18.400zM12 10v5M12 17.500v.01",
+    bad: circle(12, 12, 9) + "M12 7.500v5.500M12 16.300v.01",
+    no: "M7 12h10",
+    again: "M19 12a7 7 0 1 1-2-5M19 4v4h-4",
     // what is done by itself (#335)
     stop: "M7 7h10v10H7z",
     cut: "M5 5l14 14M19 5L5 19",

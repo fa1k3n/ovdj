@@ -45,7 +45,7 @@ Window {
     function send() {
         const line = input.text.trim()
         if (line === "") return
-        Ovcp.send(line)
+        OvcpLog.send(line)
         if (history[history.length - 1] !== line) history.push(line)
         histAt = -1
         cands = []
