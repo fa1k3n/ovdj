@@ -2058,6 +2058,8 @@ Needs: G1. Nothing else plays on the Pi. Do this before G5. It takes about 5 min
 4. The same with the Pi's own headphone jack, if `sudo ovdj-kit sound` lists it. → Write down whether it is listed, and how it sounds. Fedora does not
    promise that it works.
 5. Choose the USB sound card again. → Your shortcuts and songs are as before.
+6. Run `sudo ovdj-kit load` once more, and in the part "a song" pull out the sound card's USB plug and put it back at once. → At the end it says that
+   the sound output was gone, and for how long, and not "It keeps up." (#557).
 
 ### G9. The kit from its card image **[HW] [2 PC]**
 
