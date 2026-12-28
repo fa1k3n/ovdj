@@ -1029,7 +1029,7 @@ songs follow files that are renamed.
 | `penalty` | `side`, `team`, `number`, `minutes`; as `goal` |
 | `period_start`, `period_end` | `period`, `overtime`; at the end also `last` (the last of the format, or overtime), `final` (the game is over) and `score`. By OVR or by hand |
 | `clock` | the game clock, when it is another or starts or stops: `clock`, `left` (s), `period`, `overtime`, `running` (by hand and by the scoreboard; nothing from OVR alone). By hand every second while it goes. OVR's comes in steps of 10 s or more and is late: a script that waits for a moment waits from the last step |
-| `time` | `time`, `"18:45"`: every minute of the clock on the wall |
+| `time` | `time`, `"18:45"`: every minute of the clock on the wall. `set` is true when somebody set the computer's clock, 2 s or more: a script that waits for a time of the day with `after` plans again then |
 
 **Shipped with the program** (`ovcp/scripts/`):
 

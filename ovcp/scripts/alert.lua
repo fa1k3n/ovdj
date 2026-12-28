@@ -29,10 +29,14 @@ return {
       ovdj.alert({ id = "own", text = p.text, ends = left, deck = p.deck, chime = p.chime })
     end
 
-    -- `left`: how long until the moment itself.
-    local function look(left, soon)
+    -- `left`: how long until the moment itself. `set`: the computer's clock was set, so what was said counts to another time.
+    local function look(left, soon, set)
       plan = plan + 1
       local is = plan
+      if set and told then
+        told = false
+        ovdj.alert({ id = "own" })
+      end
       if left <= 0 or left > p.before + soon then
         told = false
       elseif told then
@@ -60,11 +64,13 @@ return {
         end
       end)
     elseif p.time then
-      local function now()
+      local function now(set)
         local left = tonumber(string.sub(p.time, 1, 2)) * 3600 + tonumber(string.sub(p.time, 4, 5)) * 60 - ovdj.state().wall
-        look(left < -43200 and left + 86400 or left, 61)
+        look(left < -43200 and left + 86400 or left, 61, set)
       end
-      ovdj.on("time", now)
+      ovdj.on("time", function(e)
+        now(e.set)
+      end)
       now()
     end
   end,

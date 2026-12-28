@@ -1078,7 +1078,7 @@ Needs: A41, and two short jingles in **Media**.
 
 ### A51. The countdown to the start
 
-Covers: DC-144, RP-178, RP-179
+Covers: DC-144, RP-178, RP-179, RP-214
 Needs: the standard game with songs on **Break music** (it is the warm-up here), **Home goal** and **Away goal** (the entrances). For step 8 a game
 on OVR that starts within three hours.
 
@@ -1095,6 +1095,9 @@ on OVR that starts within three hours.
    **Home goal** does not come. **Automation & Alerts** says "taken over by hand" in what it did.
 8. Take the start away, so that the field is empty, and follow a game on OVR. Press **Break music**. → The countdown is to the start in OVR.
    Turn the automation off. → The banner goes away, and the music plays on.
+9. On the Engine computer, turn off the automatic time. Write a start 6 minutes from now, with the entrance 2 minutes before and "say so" 2 minutes
+   before that, and press **Break music**. Set the computer's clock one minute forward. → **Entrance** comes a minute sooner than it would have, and so
+   does the entrance: both by the clock as it now is. Turn the automatic time on again (#587).
 
 ### A52. What moves with the music
 
@@ -2180,7 +2183,7 @@ Client ID given once: `ovdj-engine --spotify-client-id ID` as the user that runs
 
 ### G12. The box: display, lamp, sound card and Wi-Fi **[HW]**
 
-Covers: RP-207, RP-208, RP-209, RP-213
+Covers: RP-207, RP-208, RP-209, RP-213, RP-214
 Needs: the box of #532, with a card as in G9 and an `admin` password in **ovdj-kit.txt**. None of this has been tried on a real Pi.
 
 1. Plug the power in. → The green lamp blinks, and the display says **Startar …** Within some minutes the lamp is steady, and the display has
@@ -2201,7 +2204,9 @@ Needs: the box of #532, with a card as in G9 and an `admin` password in **ovdj-k
    `sudo systemctl --user -M ovdj@ restart ovdj-engine`, and press again when the display has the address. → The same (#582).
 10. Hold the button down while you switch the power on, and for a minute more. → It starts, and stays on.
 11. Play a song, and cut the power in the middle of it. Switch on again. → It starts as usual, with the shortcuts, the score and the list of what was played.
-12. Put an update on a stick, as in G10. → While it is laid down the lamp blinks, and the display says **Uppdaterar. Stäng inte av strömmen**. Press the button
+12. Switch the power off for some minutes, and start the box without a network. Start the 1st period and stop its clock. Join the venue's Wi-Fi, as in G4, and
+    run `date` until the time is right. Press the button once. → **En match pågår**, and it does not shut down (#585). Write down how wrong the time was before.
+13. Put an update on a stick, as in G10. → While it is laid down the lamp blinks, and the display says **Uppdaterar. Stäng inte av strömmen**. Press the button
     then. → Nothing happens.
 
 ### G13. Update the kit from OV DJ Desktop **[HW] [2 PC]**

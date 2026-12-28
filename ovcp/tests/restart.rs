@@ -173,8 +173,11 @@ fn the_clock_by_hand_goes_on_over_a_restart() {
     // the wall clock is what the test says it is
     let start_at = |d: &Path, wall: u64| {
         let (store, loaded) = DiskStore::open(d).unwrap();
-        let mut hub =
-            Hub::new(ovcp::script::standard(), Automation::boxed()).with_clock(Box::new(move |now| Stamp { ms: wall + now, text: String::new() }));
+        let mut hub = Hub::new(ovcp::script::standard(), Automation::boxed()).with_clock(Box::new(move |now| Stamp {
+            ms: wall + now,
+            up: now,
+            text: String::new(),
+        }));
         hub = hub.with_store(Box::new(store));
         if let Loaded::Ok(st) = loaded {
             hub.restore(st);

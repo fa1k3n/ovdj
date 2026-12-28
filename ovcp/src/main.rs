@@ -65,6 +65,13 @@ struct Sp {
     window: bool,
 }
 
+/// How long a Linux computer has been on, ms, its sleep too. The engine's own clock ([`std::time::Instant`]) stands still there
+/// while the computer sleeps, and a sleep would look as if somebody set the clock.
+fn up_ms() -> Option<u64> {
+    let up = std::fs::read_to_string("/proc/uptime").ok()?;
+    Some((up.split(' ').next()?.parse::<f64>().ok()? * 1000.0) as u64)
+}
+
 #[tokio::main]
 async fn main() -> std::io::Result<()> {
     // What the Spotify player does (connected, ready, gone, started again) goes to the log with the rest.
@@ -198,9 +205,11 @@ async fn main() -> std::io::Result<()> {
         .with_pairing(ovcp::pair::Pairing::new(Box::new(|b: &mut [u8]| getrandom::fill(b).expect("random bytes from the system"))));
     hub = hub.born(std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).map_or(0, |d| d.as_secs()));
     // The computer's own clock each time, as a kit without a network may be given the right time late.
-    hub = hub.with_clock(Box::new(|_| {
+    let (started, up) = (std::time::Instant::now(), up_ms().unwrap_or(0));
+    hub = hub.with_clock(Box::new(move |_| {
         let t = chrono::Local::now();
-        ovcp::playlog::Stamp { ms: t.timestamp_millis().max(0) as u64, text: t.format("%Y-%m-%dT%H:%M:%S%.3f%:z").to_string() }
+        let up = up_ms().unwrap_or(up + started.elapsed().as_millis() as u64);
+        ovcp::playlog::Stamp { ms: t.timestamp_millis().max(0) as u64, up, text: t.format("%Y-%m-%dT%H:%M:%S%.3f%:z").to_string() }
     }));
     hub = hub.with_store(Box::new(store));
     hub.setup_file = config_file.map(|f| f.display().to_string());
