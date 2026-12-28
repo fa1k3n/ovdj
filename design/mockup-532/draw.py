@@ -80,9 +80,9 @@ def cover(size):
     return ImageOps.autocontrast(im.crop(((im.width - n) // 2, 0, (im.width + n) // 2, n)).resize((size, size), Image.LANCZOS), cutoff=1)
 
 
-def meters(d, music, effects, peaks=(0, 0)):
-    """One bar for each channel, 0 to 1, with a mark that falls slowly."""
-    for x, v, peak, name in ((228, music, peaks[0], "M"), (244, effects, peaks[1], "E")):
+def meters(d, left, right, peaks=(0, 0)):
+    """Left and right of what goes out, 0 to 1 (-36 to 0 dBFS, 3 dB a step), with a mark that falls slowly."""
+    for x, v, peak, name in ((228, left, peaks[0], "L"), (244, right, peaks[1], "R")):
         for i in range(12):
             y = 48 - i * 4
             lit = v * 12 > i
@@ -96,7 +96,7 @@ def clock(s):
     return f"{int(s) // 60}:{int(s) % 60:02}"
 
 
-def playing(title, artist, at, length, art=False, music=.7, effects=0., peaks=(0, 0), scroll=0, foot="ovdj.local   ·   2 screens"):
+def playing(title, artist, at, length, art=False, l=.7, r=.66, peaks=(0, 0), scroll=0, foot="ovdj.local   ·   2 screens"):
     im, d = page()
     left = 0
     if art:
@@ -118,11 +118,11 @@ def playing(title, artist, at, length, art=False, music=.7, effects=0., peaks=(0
     d.rectangle((left, 40, right, 43), fill=g(3))
     d.rectangle((left, 40, left + (right - left) * at / length, 43), fill=g(15))
     text(d, 0, 61, foot, 12, 7, "Medium")
-    meters(d, music, effects, peaks)
+    meters(d, l, r, peaks)
     return im
 
 
-def ready(level=1.0, where="ovdj.local", foot="10.42.0.1   ·   2 screens", word="Ready"):
+def ready(level=1.0, where="ovdj.local", foot="10.42.0.1", word="Ready"):
     im, d = page()
     im.paste(logo(60, 123 / 25 / 1.8 % 1), (0, 2))
     text(d, 74, 21, word, 19, 15)
@@ -233,11 +233,11 @@ def main():
         t = lambda en, sv: en if lang == "en" else sv
         sheet(f"normal-{lang}", [
             (t("1  Starting (moves, see the animation)", "1  Startar (rör sig, se animationen)"), start_frame(60, w["starting"])),
-            (t("2  Ready: nothing plays", "2  Klar: inget spelas"), ready(word=w["ready"], foot=f"10.42.0.1   ·   {w['screens']}")),
-            (t("3  A song with a cover (a long title moves)", "3  En låt med omslag (en lång titel rör sig)"), playing(*song, art=True, music=.78, effects=0, peaks=(.95, 0), foot=foot)),
-            (t("4  A song without one, or from Spotify", "4  En låt utan, eller från Spotify"), playing(*song, music=.6, effects=.85, peaks=(.8, .95), foot=foot)),
+            (t("2  Ready: nothing plays", "2  Klar: inget spelas"), ready(word=w["ready"], foot="10.42.0.1")),
+            (t("3  A song with a cover (a long title moves)", "3  En låt med omslag (en lång titel rör sig)"), playing(*song, art=True, l=.78, r=.7, peaks=(.95, .87), foot=foot)),
+            (t("4  A song without one, or from Spotify", "4  En låt utan, eller från Spotify"), playing(*song, l=.62, r=.7, peaks=(.8, .8), foot=foot)),
             (t("5  A new version is waiting", "5  En ny version väntar"), ready(word=w["ready"], foot=w["waits"])),
-            (t("6  After 10 minutes with nothing on: dimmed", "6  Efter 10 minuter utan något: nedtonad"), ready(.4, word=w["ready"], foot=f"10.42.0.1   ·   {w['screens']}")),
+            (t("6  After 10 minutes with nothing on: dimmed", "6  Efter 10 minuter utan något: nedtonad"), ready(.4, word=w["ready"], foot="10.42.0.1")),
         ])
         sheet(f"states-{lang}", [
             (t("7  The button, while music plays", "7  Knappen, medan musik spelas"), big(w["music"], w["press"], mark="off")),
@@ -264,16 +264,17 @@ def main():
     long = "The Longest Song Title Anyone Ever Put On a Goal Shortcut"
     room = 220 - 54
     over = font(18).getlength(long) - room
-    frames, peak = [], [0, 0]
+    frames, peak, now = [], [0, 0], [0, 0]
     n = int(50 + over / 1.2 + 40)
     for i in range(n):
-        m, e = level(i, 0), level(i, 2, .5, .95) if 90 < i < 125 else 0
-        peak = [max(m, peak[0] - .012), max(e, peak[1] - .012)]
-        frames.append(playing(long, "Åke Öström", 81 + i / 25, 217, True, m, e, peak, max(0, min(over, (i - 50) * 1.2))))
+        # up at once, down in a short fall, as on a desk
+        now = [max(level(i, 0), now[0] - .05), max(level(i * 1.02, 2, .4, .86), now[1] - .05)]
+        peak = [max(v, p - .012) for v, p in zip(now, peak)]
+        frames.append(playing(long, "Åke Öström", 81 + i / 25, 217, True, *now, peak, max(0, min(over, (i - 50) * 1.2))))
     gif("plays", frames)
     gif("saver", [saver(i * 2) for i in range(260)], 60)
     # what the display itself shows, dot for dot
-    row = [ready(), playing(*song, art=True, music=.78, peaks=(.95, 0)), big(EN["safe"], EN["again"], mark="ok")]
+    row = [ready(), playing(*song, art=True, l=.78, r=.7, peaks=(.95, .87)), big(EN["safe"], EN["again"], mark="ok")]
     out = Image.new("L", (W * 3 + 40, H + 20), 52)
     for i, im in enumerate(row):
         out.paste(sixteen(im), (10 + i * (W + 10), 10))
