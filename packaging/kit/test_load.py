@@ -25,12 +25,26 @@ class Load(unittest.TestCase):
         self.assertEqual(load.p95([7]), 7)
 
     def test_a_gap_a_slow_answer_and_a_hot_computer_are_said(self):
-        good = dict(what="songs", cpu=20.0, top=40.0, gaps=0, p95=3.0, worst=9.0)
+        good = dict(what="songs", cpu=20.0, top=40.0, gaps=0, gone=0.0, p95=3.0, worst=9.0)
         self.assertEqual(load.verdict([good], 4, []), [])
         self.assertIn("2 gaps", load.verdict([dict(good, gaps=2)], 4, [])[0])
         self.assertIn("200 ms", load.verdict([dict(good, p95=200.0)], 4, [])[0])
         self.assertIn("busy", load.verdict([dict(good, cpu=310.0)], 4, [])[0])
         self.assertIn("too hot", load.verdict([good], 4, ["it was too hot, and slowed down"])[0])
+
+    def test_an_output_that_was_gone_and_came_back_is_said(self):
+        out = load.Output()
+        is_ = lambda state, now, channel=1: out.heard("OUTPUT", {"channel": channel, "outputs": [{"state": state}]}, now)
+        out.heard("PLAY", {"layer": "1-20"}, 1.0)
+        is_("ok", 2.0), is_("lost", 3.0, channel=2)
+        self.assertEqual(out.gone(0.0, 10.0), 0)
+        is_("lost", 13.0), is_("missing", 14.0), is_("ok", 16.5)
+        self.assertEqual([out.gone(*t) for t in ((0.0, 10.0), (10.0, 15.0), (15.0, 20.0), (20.0, 30.0))], [0, 2.0, 1.5, 0])
+        is_("lost", 28.0)  # and still is
+        self.assertEqual(out.gone(20.0, 30.0), 2.0)
+        row = dict(what="songs", cpu=20.0, top=40.0, gaps=0, gone=3.5, p95=3.0, worst=9.0)
+        self.assertIn("gone for 3.5 s", load.verdict([row], 4, [])[0])
+        self.assertIn("| 3.5 s |", load.table([row]))
 
     def test_what_the_pi_says_of_its_power(self):
         self.assertEqual(load.throttled("throttled=0x0"), [])
@@ -38,8 +52,8 @@ class Load(unittest.TestCase):
         self.assertEqual(load.throttled("nonsense"), [])
 
     def test_the_table_has_a_row_for_each_part(self):
-        r = dict(what="songs", cpu=20.4, top=40.6, gaps=0, p95=3.04, worst=9.0)
-        self.assertEqual(load.table([r]).splitlines()[-1], "| songs | 20 % | 41 % | 0 | 3 ms | 9 ms |")
+        r = dict(what="songs", cpu=20.4, top=40.6, gaps=0, gone=0.0, p95=3.04, worst=9.0)
+        self.assertEqual(load.table([r]).splitlines()[-1], "| songs | 20 % | 41 % | 0 | 0.0 s | 3 ms | 9 ms |")
 
 
 unittest.main()
