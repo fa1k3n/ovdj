@@ -1,9 +1,10 @@
 """python3 bench/hardening/test_hardening.py: the harness itself, with no engine: the framing, the screen that goes by events, the
 shrinking, and that a seed is the same game every time (#352)."""
-import copy, sys, time, unittest
+import contextlib, copy, io, sys, time, unittest
+from unittest import mock
 
 sys.dont_write_bytecode = True
-import fuzz
+import attacks, fuzz
 from engine import Broken, Client, quote
 from screen import Screen, kept
 
@@ -87,6 +88,15 @@ class Games(unittest.TestCase):
         steps = [{"line": str(i), "wait": 5} for i in range(40)]
         left = fuzz.shrink(steps, lambda s: {"7", "31"} <= {x["line"] for x in s}, 200)
         self.assertEqual(left, [{"line": "7", "wait": 0}, {"line": "31", "wait": 0}])
+
+class Known(unittest.TestCase):
+    def test_only_a_fault_that_is_listed_does_not_fail_the_run(self):
+        def pulls():
+            raise Broken("lost", "1:\n  no event in 3 s")
+        for known, word, fails in ({}, "BROKEN", True), ({"pulls": ("#1", "no event")}, "KNOWN", False), ({"pulls": ("#1", "too late")}, "BROKEN", True):
+            with mock.patch.object(sys, "argv", ["x"]), mock.patch.object(attacks, "wait_for_builds"), contextlib.redirect_stdout(io.StringIO()) as out, self.assertRaises(SystemExit) as e:
+                attacks.main([pulls], known)
+            self.assertEqual((out.getvalue().split()[0], e.exception.code), (word, fails))
 
 
 if __name__ == "__main__":

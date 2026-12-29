@@ -22,7 +22,7 @@ VERSION = os.environ.get("OVDJ_KIT_VERSION", "/usr/share/ovdj/kit/version")
 PORT = int(os.environ.get("OVDJ_KIT_PORT", "5270"))
 STEP = float(os.environ.get("OVDJ_UPDATE_STEP", "10"))
 TOLD = os.environ.get("OVDJ_UPDATE_STATE", "/run/ovdj-update.json")
-STATE, IMAGE, NIGHTLY = HERE + "/state.json", HERE + "/image", HERE + "/follow-nightly"
+STATE, IMAGES, NIGHTLY = HERE + "/state.json", HERE + "/images", HERE + "/follow-nightly"
 KIND = "ovdj-kit-update 1"
 SMALL = 1 << 20  # more than any manifest is
 
@@ -51,12 +51,22 @@ def load():
         return {"state": "none"}
 
 
+def safe(path):
+    """On the disk, whatever becomes of the power. For a folder: the names in it."""
+    fd = os.open(path, os.O_RDONLY)
+    try:
+        os.fsync(fd)
+    finally:
+        os.close(fd)
+
+
 def write(path, value, mode):
     with open(path + ".new", "w", opener=lambda p, flags: os.open(p, flags, mode)) as f:
         json.dump(value, f)
         f.flush()
         os.fsync(f.fileno())
     os.rename(path + ".new", path)
+    safe(os.path.dirname(path))
 
 
 def save(**s):
@@ -185,10 +195,16 @@ def contents(f, files, to=None):
                 if to and n % 8 == 0:
                     out.flush()
                     os.fdatasync(out.fileno())
+            if to:
+                out.flush()
+                os.fsync(out.fileno())
         if sum_.hexdigest() != digest:
             raise No("damaged")
     if left:
         raise No("damaged")
+    if to:
+        for folder, _, _ in os.walk(to):
+            safe(folder)
 
 
 def for_us(head):
@@ -207,6 +223,12 @@ def opened(source):
         f.close()
         raise No("damaged")
     return f
+
+
+def image(version):
+    """Where it is unpacked: a place of its own for each version, as bootc does nothing when it is asked for the source that the running
+    system came from. Not under "image", where they all were before: ostree has that name as a file, and cannot have a folder of it."""
+    return f"{IMAGES}/{version}"
 
 
 def take(source, back=False, unasked=False, by="screen"):
@@ -229,8 +251,9 @@ def take(source, back=False, unasked=False, by="screen"):
                 raise No("space")
             keep = {"version": version, "channel": head["channel"], "from": now, "by": by, "failed": was.get("failed", [])}
             save(state="checking", **keep)
-            shutil.rmtree(IMAGE, ignore_errors=True)
-            contents(f, files, IMAGE)
+            shutil.rmtree(IMAGES, ignore_errors=True)
+            contents(f, files, image(version))
+            safe(IMAGES)
         save(state="ready", **keep)
         return version
     except (No, tarfile.TarError, OSError, ValueError, KeyError) as e:
@@ -243,7 +266,7 @@ def take(source, back=False, unasked=False, by="screen"):
             why = "damaged"
         # one that was ready before is still there, unless this one was unpacked over it
         if load()["state"] == "checking":
-            shutil.rmtree(IMAGE, ignore_errors=True)
+            shutil.rmtree(IMAGES, ignore_errors=True)
             failed = was.get("failed", [])
             save(state="none", failed=failed) if stopped else save(state="refused", why=why, by=by, failed=failed)
         elif stopped or (why == "failed-before" and was["state"] == "back"):
@@ -284,15 +307,26 @@ def wait():
             time.sleep(STEP)
 
 
+def systems():
+    """What bootc has: the checksum of the system that is staged for the next start, and those that are on the disk. None: it cannot be known."""
+    try:
+        s = json.loads(subprocess.run(["bootc", "status", "--format", "json"], capture_output=True, check=True).stdout)["status"]
+        sums = lambda entries: {e["ostree"]["checksum"] for e in entries if e}
+        return next(iter(sums([s["staged"]])), None), sums([s["booted"], s["rollback"], *s.get("otherDeployments", [])])
+    except (OSError, subprocess.CalledProcessError, ValueError, KeyError, TypeError) as e:
+        print(f"ovdj-update: bootc status: {e!r}", file=sys.stderr)
+        return None
+
+
 def install():
     s = load()
     if s["state"] != "ready":
         raise No("nothing")
-    keep = {k: s[k] for k in ("version", "channel", "from", "by", "failed")}
+    keep = {k: s[k] for k in ("version", "channel", "from", "by", "failed", "again") if k in s}
 
     def followed():
         if keep["channel"] == "nightly" and not os.path.exists(NIGHTLY):
-            shutil.rmtree(IMAGE, ignore_errors=True)
+            shutil.rmtree(IMAGES, ignore_errors=True)
             save(state="refused", why="nightly", by=keep["by"], failed=keep["failed"])
             raise No("nightly")
 
@@ -301,15 +335,16 @@ def install():
     # that may have been a whole evening
     followed()
     save(state="installing", **keep)
-    if subprocess.run(["bootc", "switch", "--transport", "oci", IMAGE]).returncode:
-        shutil.rmtree(IMAGE, ignore_errors=True)
+    # bootc may say that all is well and have laid nothing down: a restart would only stop the evening
+    if subprocess.run(["bootc", "switch", "--transport", "oci", image(keep["version"])]).returncode or ((has := systems()) and not has[0]):
+        shutil.rmtree(IMAGES, ignore_errors=True)
         save(state="refused", why="install", by=keep["by"], failed=keep["failed"])
         raise No("install")
     # somebody may have started the music meanwhile
     wait()
     # until it has shown that it works it counts as one that failed: only a person asks for it again
-    save(state="restarting", boot=boot(), **keep | {"failed": sorted({*keep["failed"], keep["version"]})})
-    shutil.rmtree(IMAGE, ignore_errors=True)
+    # the image stays until the next start: the new version is on the disk only when this one has shut down in order
+    save(state="restarting", boot=boot(), sum=has and has[0], **keep | {"failed": sorted({*keep["failed"], keep["version"]})})
     subprocess.run(["systemctl", "reboot"], check=True)
 
 
@@ -317,11 +352,21 @@ def mend():
     """What was cut short, by a power cut or a crash: nobody else works on it now, as the lock is ours."""
     s = load()
     if s["state"] == "checking":
-        shutil.rmtree(IMAGE, ignore_errors=True)
+        shutil.rmtree(IMAGES, ignore_errors=True)
         save(state="none", failed=s["failed"])
     elif s["state"] in ("waiting", "installing"):
         # `go`: it was asked for, so it goes on by itself at the next start
         save(**s | {"state": "ready", "go": True})
+    elif state()["state"] == "updated":
+        # the file still says "restarting": greenboot may yet go back
+        shutil.rmtree(IMAGES, ignore_errors=True)
+    elif state()["state"] == "back" and s["state"] == "restarting":
+        # never on the disk, so never tried: it goes on, but once only, as what keeps it from being laid down may be there the next time too
+        if s.get("sum") and not s.get("again") and os.path.exists(image(s["version"])) and (has := systems()) and s["sum"] not in has[1]:
+            save(**s | {"state": "ready", "go": True, "again": True})
+        else:
+            shutil.rmtree(IMAGES, ignore_errors=True)
+            save(**s | {"state": "back"})
 
 
 def stick(device):
@@ -356,9 +401,11 @@ def follow(channel=None):
     if channel == "nightly":
         os.makedirs(HERE, 0o700, exist_ok=True)
         open(NIGHTLY, "w").close()
+        safe(HERE)
     elif channel == "release":
         with contextlib.suppress(FileNotFoundError):
             os.remove(NIGHTLY)
+            safe(HERE)
     elif channel:
         sys.exit(__doc__)
     return "nightly" if os.path.exists(NIGHTLY) else "release"
