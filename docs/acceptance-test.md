@@ -1793,13 +1793,14 @@ Needs: D1 and a microphone. Turn the Engine computer's loudspeakers down first, 
 
 ### D4. The network is bad **[HW] [2 PC]**
 
-Covers: DC-16, DC-30
+Covers: DC-16, DC-30, DC-181
 Needs: D1.
 
 1. Play **Break music** and pull the laptop's cable, or switch off its Wi-Fi. → Engine plays on. The laptop says that it is offline
    within about 10 seconds.
-2. Press **Home goal** at once after you pull it. → After 3 seconds: "Not delivered · press again". It does not play later by itself.
-3. Put the network back. → Connected, and the screen is right.
+2. Press **Home goal** at once after you pull it. → After 3 seconds: "Not delivered · press again". The laptop says that it is offline, at once after that.
+   Put the network back some seconds later. → **Home goal** does not play by itself (#608). Try it with 5 and with 10 seconds without the network.
+3. With the network back: → Connected, and the screen is right.
 4. Shut the laptop's lid for a minute and open it. → Connected again by itself.
 
 ### D5. Who may see what was played **[HW] [2 PC]**

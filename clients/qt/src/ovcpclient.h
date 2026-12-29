@@ -11,6 +11,7 @@
 #include "ovcpline.h"
 #include "util.h"
 
+#include <QElapsedTimer>
 #include <QHash>
 #include <QSet>
 #include <QJsonArray>
@@ -109,6 +110,8 @@ public:
     QString nextReq();
     /// The keepalive: a PING every `everyMs`, and the connection dropped when one has no reply within `deadMs`.
     void setKeepalive(int everyMs, int deadMs);
+    /// How long a line may be on its way with nothing heard, before the connection is thrown away with it (#608).
+    void setLate(int ms);
     /// Asks for what the channels sound like (`spectrum`), on this connection and those after it.
     void listen();
 
@@ -227,12 +230,24 @@ private:
     void noteClips(const QJsonObject &body);
     void setOfLane(const QString &layer, const QString &key, const QJsonValue &v);
     void keepalive();
+    void ping();
+    /// What is sent and not known to be there: after a while asked for, and then thrown away (#608).
+    void checkSent();
+    /// The connection is dead: closed so that nothing still on its way is ever sent.
+    void giveUp(int silentMs);
     QString send(const QString &line, Callback done, bool keepalive);
 
     QTcpSocket m_socket;
     QTimer m_retry;
     QTimer m_ping;
     int m_deadMs = 10000;
+    /// Lines sent, by REQ id and when, that no reply has shown to be there: a reply shows it for all before it too.
+    QList<std::pair<QString, qint64>> m_onTheWay;
+    QTimer m_check;
+    int m_lateMs = 3000;
+    QElapsedTimer m_clock;
+    /// When something last came from the server, by m_clock.
+    qint64 m_heard = 0;
     /// The keepalive PING waiting for its reply, and since when.
     QString m_pingReq;
     qint64 m_pingSent = 0;
