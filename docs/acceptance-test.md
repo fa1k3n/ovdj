@@ -2422,6 +2422,7 @@ Covers: RP-124
 Needs: H6. Do this last.
 
 1. Play a song and run the installer again. → It stops OV DJ Engine, updates it, and offers to start it. Your shortcuts are there.
+   If you take away the tick at **Start OV DJ Engine with Windows**, it no longer starts by itself.
 2. Remove the program in Windows' settings while OV DJ Engine runs. → The icon goes away and the music stops. OV DJ Engine and OV DJ Desktop are gone from the
    Start menu.
 3. Look in `%APPDATA%\ovdj`. → Your setup, your shortcuts and the log stay. Your music is not touched.
