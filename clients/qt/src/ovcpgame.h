@@ -215,6 +215,8 @@ public:
     QJsonObject ovr() const { return m_ovr; }
     /// That site: "ovr", "profixio" or "genius"; with nothing fed by one, the one used last.
     QString site() const;
+    /// Whether there is anything of a game that a new one takes away: one followed, a score, a period or a clock.
+    bool gameBegun() const;
     /// Where a lane's song is now, in ms (from its TIME events).
     qint64 position(const QString &addr) const { return posNow(addr); }
     /// How long since the lanes were read, ms: what of a lane's `time` has gone by when it plays (#135).

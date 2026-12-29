@@ -1378,6 +1378,51 @@ mod tests {
         assert!(lines(&h.line(id, &format!("GAMETYPE LOAD {bad}"), 0))[0].contains("\"game\" is not a game format"));
     }
 
+    /// Requirements: RP-189. Another game type is a new game (#682): nothing of the last one stays but the teams set by hand.
+    #[test]
+    fn a_game_type_starts_a_new_game() {
+        use crate::feed::Page;
+        use crate::game::Source;
+        let mut h = hub();
+        let id = h.connect();
+        let file = |name: &str| shipped().into_iter().find(|(n, _)| n == name).unwrap().1.replace('\n', " ");
+        let load = |h: &mut Hub, name: &str, at: u64| {
+            assert!(lines(&h.line(id, &format!("GAMETYPE LOAD {}", file(name)), at))[0].starts_with("201"), "{name}");
+        };
+        let new = |h: &Hub| {
+            let v = h.game.json();
+            assert_eq!(
+                (&v["score"], &v["period"], &v["clock"], &v["running"]),
+                (&json!({"home": 0, "away": 0}), &json!(0), &Value::Null, &Value::Null)
+            );
+            assert_eq!((&v["game"], &v["final"], &v["events"], &v["overtime"].is_null()), (&Value::Null, &json!(false), &json!([]), &false));
+        };
+        load(&mut h, "handball.json", 0);
+        for l in ["MATCH SET HOMENAME \"Testby HK\" AWAYNAME \"Provstad\"", "MATCH SET HOME 12 AWAY 9 PERIOD 1 CLOCK 28:55 RUN ON"] {
+            assert!(lines(&h.line(id, l, 1000))[0].starts_with("202"), "{l}");
+        }
+        h.tick(8_000);
+        assert_eq!(h.game.time.clock.as_deref(), Some("29:02"));
+        load(&mut h, "basketball.json", 9_000);
+        new(&h);
+        assert_eq!((h.game.format.name.as_str(), &h.game.json()["home"]["name"]), ("Basketball", &json!("Testby HK")));
+        h.tick(20_000);
+        new(&h); // the clock does not go on
+        // the first quarter is this format's
+        h.line(id, "MATCH SET PERIOD 1 CLOCK 00:00", 20_000);
+        assert_eq!(h.game.time.left(&h.game.format), Some(600));
+        // the same game type again, and a game followed on a site
+        h.game.poller = true;
+        for l in ["MATCH GAMETIME GENIUS", "MATCH MATCHDATA GENIUS", "MATCH GAME 1"] {
+            h.line(id, l, 21_000);
+        }
+        h.feed_page(Source::Genius, "1", Page { score: Some((20, 19)), period: Some(2), clock: Some("05:00".into()), ..Page::default() });
+        assert_eq!(h.game.time.score, (20, 19));
+        load(&mut h, "basketball.json", 22_000);
+        new(&h);
+        assert_eq!(h.game.gametime.and_then(crate::game::TimeAdapter::source), Some(Source::Genius), "the site stays, for the next game");
+    }
+
     /// Requirements: RP-93.
     #[test]
     fn a_mix_is_kept_in_a_game_type() {

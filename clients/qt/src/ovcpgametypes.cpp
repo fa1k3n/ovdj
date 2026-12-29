@@ -661,7 +661,7 @@ void OvcpGameTypes::previewText(const QString &text, const QString &path) {
         }
         m_preview = {{"kind", "preview"}, {"name", p.name}, {"description", p.description}, {"after", after}, {"gone", gone},
                      {"missing", p.missing}, {"mustStop", p.mustStop}, {"unsaved", m_dirty ? m_name : QString()},
-                     {"deck", decksDiffer(own)}};
+                     {"deck", decksDiffer(own)}, {"ends", !m_game->orderedLanes().isEmpty() && m_game->gameBegun()}};
         m_preview.insert(planFound(m.json()));
         m_json = json;
         m_newOwn = own;

@@ -1091,7 +1091,7 @@ with a start point (`seek`, ms) when not 0. `then` and `with` (#220) may only na
 | Command | Reply |
 |---|---|
 | `GAMETYPE CHECK {json}` | `201` and what loading would do, changing nothing: `{"name","description","added":[{"lane","name"}],"replaced":[{"lane","name","was"}],"removed":[{"lane","name"}],"missing":[{"lane","clip"}],"playing":["1-20"]}`. Refused as LOAD is for a bad file or a lacking channel |
-| `GAMETYPE LOAD {json}` | `201` and `{"name","lanes":7,"missing":[{"lane","clip"}]}`: every lane is replaced by the file's, all or nothing, and every screen gets the whole state (`101 STATE`), as after `SESSION LOAD` |
+| `GAMETYPE LOAD {json}` | `201` and `{"name","lanes":7,"missing":[{"lane","clip"}]}`: every lane is replaced by the file's, all or nothing, and every screen gets the whole state (`101 STATE`), as after `SESSION LOAD`. It is a new game (#682), as `SESSION RESTART` has it: 0–0, period 0, no clock and no game followed; the teams set by hand stay. Only when there was no lane at all does the match stay as it is |
 | `GAMETYPE GET ["name"]` | `201` and the lanes as they are as a game type file (named after the session without a name), to save |
 | `GAMETYPE SPORT word\|NONE` | (#441) `201` and `{"sport":"handball"}`: the sport of the game as it is, for the picture behind a screen's game page. The screens get `101 GAMETYPE` with the same |
 

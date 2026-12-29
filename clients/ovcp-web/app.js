@@ -2356,6 +2356,8 @@ function main() {
     return JSON.stringify(gameTypeIn(await r.json(), (GT.list || []).find(g => g.file === file), LANG));
   }
   const chip = (l, cls = '') => { const [ic, col] = lookOf(l); return `<span class="chip ${cls}"><span style="color:${esc(col)}">${svg(ic, 18)}</span>${esc(l.name)}</span>`; };
+  /** Whether there is anything of a game that a new one takes away. */
+  const gameBegun = () => { const m = S.match, [h, a] = scoreOf(m); return !!(S.ovr.game || h || a || m.period || m.clock); };
   let gtKey = '';
   function drawGameType() {
     if (!GT.list) shippedGameTypes();
@@ -2373,6 +2375,7 @@ function main() {
       <div class="gh">${tr('THE PADS AFTER')}</div><div class="gt-now">${p.after.map(l => chip(l, 'add')).join('') || `<span class="d">${tr('None')}</span>`}</div>
       ${p.gone.length ? `<div class="gh">${tr('GONE')}</div><div class="gt-now">${all.filter(x => p.gone.includes(x.addr)).map(x => chip(x.lane, 'del')).join('')}</div>` : ''}
       ${p.missing.length ? `<div class="miss">${tr(p.missing.length === 1 ? '1 song is not in this computer\'s music folder: it will show as missing on its shortcut.' : '{n} songs are not in this computer\'s music folder: they will show as missing on their shortcuts.', { n: p.missing.length })}<small>${esc(p.missing.join(' · '))}</small></div>` : ''}
+      ${all.length && gameBegun() ? `<div class="miss">${tr('It is a new game: the score, the clock and the game followed are cleared.')}</div>` : ''}
       ${p.mustStop ? `<div class="err">${tr('Stop the music first: a game type loads only while nothing plays.')}</div>` : ''}
       <div class="acts"><button class="btnx go" data-gtconfirm ${p.mustStop ? 'disabled' : ''}>${tr('Load {name}', { name: esc(p.name) })}</button><button class="btnx" data-gtcancel>${tr('Cancel')}</button></div></div>`;
     const html = prev + '\u0000' + nowTxt + '\u0000' + all.map(x => chip(x.lane)).join('') + '\u0000' + list;

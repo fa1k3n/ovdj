@@ -858,6 +858,7 @@ try {
     await page.waitForSelector('#gtprev .prev [data-gtconfirm]:not([disabled])');
     const prev = await page.textContent('#gtprev');
     assert.match(prev, /F10 poolspel/); assert.match(prev, /Medals/); assert.match(prev, /GONE/); assert.match(prev, /Home goal/); assert.match(prev, /GONE.*Intermission/s);
+    assert.match(prev, /It is a new game: the score, the clock and the game followed are cleared/);
     assert.match(prev, /1 song is not in this computer's music folder/); assert.match(prev, /warmup\/arena-anthem/);
     assert.ok((await log()).ran.some(c => c.startsWith('GAMETYPE CHECK')), 'the server says what it would do');
     await shot('gametype-preview');
@@ -865,6 +866,9 @@ try {
     await page.waitForFunction(() => /LOADED/.test(document.getElementById('gtprev').textContent));
     assert.match(await page.textContent('#gtprev'), /warmup\/arena-anthem/);
     await page.waitForFunction(() => /5 shortcuts/.test(document.getElementById('gtnowtxt').textContent));
+    // a new game (#682): nothing of the last one's score, period and clock
+    await page.waitForFunction(() => /Not started.*––:––/s.test(document.querySelector('#score .clk').textContent));
+    assert.deepEqual(await page.$$eval('#score .n', l => l.map(n => n.textContent)), ['0', '0']);
     assert.doesNotMatch(await page.textContent('#setup'), /\b[12]-\d0\b|channel|layer|GAMETYPE/i, 'RW-01: no lanes, channels or OVCP words on show');
     // Save this setup: the server's GAMETYPE GET, kept as a file.
     await page.fill('#gtname', 'Pool day');
@@ -880,6 +884,7 @@ try {
     assert.match(await page.textContent('#gtprev'), /lane 1-20 \("Break music"\): "icon" must be a built-in icon/);
     await page.click('[data-gtcancel]');
     await hook('/fake/nolanes?back=1');
+    await hook('/fake/follow?game=1195846');   // the game of the checks after this one
     await page.click('#nav-game');
     await page.waitForSelector('[data-key="pad:1-60"]');
   });

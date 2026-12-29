@@ -29,6 +29,8 @@ Item {
                       text: v.p.description || ""; px: 13; color: Rink.ink }
                 Txt { objectName: "gametype-unsaved"; visible: v.p.kind === "preview" && !!v.p.unsaved; width: parent.width; wrapMode: Text.WordWrap; elide: Text.ElideNone
                       text: qsTr("The changes to %1 are not saved and will be lost.").arg(v.p.unsaved || ""); px: 13; color: Rink.warn }
+                Txt { objectName: "gametype-ends"; visible: v.p.kind === "preview" && !!v.p.ends; width: parent.width; wrapMode: Text.WordWrap; elide: Text.ElideNone
+                      text: qsTr("It is a new game: the score, the clock and the game followed are cleared."); px: 13; color: Rink.warn }
                 Txt { objectName: "gametype-deck"; visible: v.p.kind === "preview" && !!v.p.deck; width: parent.width; wrapMode: Text.WordWrap; elide: Text.ElideNone
                       text: qsTr("The Stream Deck's keys change too."); px: 13; color: Rink.ink }
                 Txt { visible: v.p.kind === "preview"; u: true; px: 11; font.weight: Font.DemiBold; color: Rink.mute; text: qsTr("The lanes after") }

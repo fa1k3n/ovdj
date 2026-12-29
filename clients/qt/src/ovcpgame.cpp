@@ -1234,6 +1234,12 @@ QString OvcpGame::site() const {
     return m_ovr.value("source").toString("ovr");
 }
 
+bool OvcpGame::gameBegun() const {
+    const auto [h, a] = scoreOf(m_match);
+    const QJsonValue per = m_match.value("period");
+    return !m_ovr.value("game").toString().isEmpty() || h || a || per.isString() || per.toInt() > 0 || !m_match.value("clock").toString().isEmpty();
+}
+
 void OvcpGame::applyMatch(const QJsonObject &m, bool full) {
     if (full)
         m_match = m;

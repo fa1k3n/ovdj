@@ -1645,6 +1645,10 @@
         <translation>Ändringarna i %1 är inte sparade och går förlorade.</translation>
     </message>
     <message>
+        <source>It is a new game: the score, the clock and the game followed are cleared.</source>
+        <translation>Det blir en ny match: ställningen, klockan och matchen som följs försvinner.</translation>
+    </message>
+    <message>
         <source>The Stream Deck's keys change too.</source>
         <translation>Stream Deckets knappar ändras också.</translation>
     </message>
