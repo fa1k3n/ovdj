@@ -147,6 +147,15 @@ class Panel(unittest.TestCase):
         two = READY | {"addresses": ["10.42.0.1", "192.168.100.200"], "update": "waiting"}
         self.assertEqual([panel.says(two, turn=t)[0]["foot"] for t in range(4)], ["10.42.0.1", "192.168.100.200", "A new version is waiting", "10.42.0.1"])
 
+    def test_it_says_when_the_venues_network_is_not_there(self):
+        feet = lambda sv=False, **on: [panel.says(READY | on, sv, t)[0]["foot"] for t in (0, 1)]
+        self.assertEqual(feet(network={"wifi": "own", "venue": "Norrvik Arena"}), ["10.42.0.1", "Cannot find Norrvik Arena"])
+        self.assertEqual(feet(network={"wifi": "own", "address": "10.42.0.1"}), ["10.42.0.1"] * 2)
+        self.assertEqual(feet(True, network={"wifi": "venue", "venue": "Norrvik Arena"}, addresses=[]), ["Letar efter Norrvik Arena"] * 2)
+        self.assertEqual(feet(network={"wifi": "venue", "venue": "Norrvik Arena", "address": "192.168.7.31"}, addresses=["192.168.7.31"]), ["192.168.7.31"] * 2)
+        long = panel.says(READY | {"network": {"wifi": "own", "venue": "M" * 32}}, turn=1)[0]
+        self.assertFalse(any(r[255] for r in painted(long)), "a long name is cut")
+
     def test_whoever_has_only_the_box_sees_how_to_get_in(self):
         """RP-217: the Wi-Fi until there is a screen, and the PIN when one asks for it."""
         new = READY | {"engine": READY["engine"] | {"screens": 0}, "wifi": ("OV DJ", "k7mqp3xw9d")}
@@ -332,7 +341,7 @@ class Whole(unittest.TestCase):
             (self.t / "spi" / d).mkdir(parents=True)
         self.env = os.environ | {"OVDJ_PANEL_WHO": "", "OVDJ_PANEL_SPI_DEVICES": str(self.t / "spi"), "OVDJ_PANEL_BUTTON": str(self.button), "OVDJ_PANEL_POWEROFF": f"touch {self.t}/down",
             "OVDJ_PANEL_SPI": str(self.bus), "OVDJ_PANEL_GPIO": str(self.t / "none"), "OVDJ_PANEL_LAMPS": str(self.t / "leds"), "PATH": f"{self.fakes}:{os.environ['PATH']}",
-            "OVDJ_PANEL_CARDS": str(self.t / "cards"), "OVDJ_UPDATE_STATE": str(self.t / "update"), "OVDJ_KIT_COUNTRY": str(self.t / "country"), "OVDJ_KIT_PORT": str(self.engine.server_address[1])}
+            "OVDJ_PANEL_CARDS": str(self.t / "cards"), "OVDJ_UPDATE_STATE": str(self.t / "update"), "OVDJ_NETWORK_STATE": str(self.t / "network"), "OVDJ_KIT_COUNTRY": str(self.t / "country"), "OVDJ_KIT_PORT": str(self.engine.server_address[1])}
 
     def fake(self, name, does):
         (self.fakes / name).write_text(f"#!/bin/sh\n{does}\n")
@@ -547,6 +556,15 @@ while True:
         self.engine.status = READY["engine"] | {"screens": 0}
         self.start()
         self.shows("k7mqp3xw9d", "Password for the Wi-Fi", within=20)
+
+    def test_the_venues_network_that_is_gone_wakes_it(self):
+        self.env |= {"OVDJ_PANEL_DIM": "1", "OVDJ_PANEL_SAVE": "2"}
+        self.start()
+        self.shows("Ready")
+        time.sleep(3)
+        self.shows(no=("ovdj.local",), within=1)
+        (self.t / "network").write_text("wifi own\nvenue Läktaren 2\naddress 10.42.0.1\n")
+        self.shows("Cannot find Läktaren 2", within=12)
 
     def test_a_song_wakes_it(self):
         self.env |= {"OVDJ_PANEL_DIM": "1", "OVDJ_PANEL_SAVE": "2"}

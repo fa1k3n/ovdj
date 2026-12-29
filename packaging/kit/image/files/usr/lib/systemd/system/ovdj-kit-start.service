@@ -2,7 +2,7 @@
 Description=What an older version of the OV DJ kit's setup forgot
 ConditionPathExists=/var/lib/ovdj-kit/ready
 # the zone of a cable is asked of the firewall while it runs
-After=firewalld.service dbus.socket
+After=firewalld.service dbus.socket NetworkManager.service
 # PipeWire and the engine have the groups that their user had when they started
 Before=systemd-user-sessions.service
 

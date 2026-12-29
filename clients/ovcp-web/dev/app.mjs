@@ -148,6 +148,11 @@ try {
     await page.waitForFunction(() => /same network/.test(document.getElementById('openor').textContent) && document.getElementById('neterr').hidden);
     const log = await (await fetch(BASE + '/fake/log')).text();
     assert.ok(log.includes('Hidden'), log.slice(-300));
+    // a screen that comes back, on this page or loaded anew, never sends its choice again (#657)
+    const moves = async () => (await (await fetch(BASE + '/fake/log')).text()).match(/NETWORK (OWN|JOIN)/g).length, before = await moves();
+    await fetch(BASE + '/fake/drop?ms=1500'); await page.waitForSelector('#conn:not(.ok)'); await page.waitForSelector('#conn.ok', { timeout: 9000 });
+    await page.reload(); await page.waitForSelector('#conn.ok'); await tab(); await page.waitForSelector('[data-wifi="Norrvik Arena"]');
+    assert.equal(await moves(), before, 'the network is chosen by a press only');
     await page.context().close();
 
     // opened by its number, the screen would not be known on the other network: it says so instead
