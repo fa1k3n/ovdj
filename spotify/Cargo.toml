@@ -15,8 +15,8 @@ service = ["dep:tokio", "dep:oauth2", "dep:reqwest", "dep:tracing", "dep:serde_j
 # Spotify's samples as a rodio source.
 audio = ["dep:rodio"]
 # Spotify's web player in a browser this program starts, its sound tapped (needs Spotify Premium, the owner's
-# Spotify app, Firefox or on ARM Chromium, and on Linux PipeWire with pulseaudio-utils). The page's WebSocket is served with axum.
-browser = ["service", "dep:axum", "dep:futures-util", "dep:sha2", "dep:zip"]
+# Spotify app, Firefox or on ARM Chromium with PipeWire and pulseaudio-utils, and on Windows Edge or Chrome). The page's WebSocket is served with axum.
+browser = ["service", "dep:axum", "dep:futures-util", "dep:sha2", "dep:zip", "dep:windows", "dep:windows-core"]
 
 [lints]
 workspace = true
@@ -34,6 +34,15 @@ sha2 = { version = "0.10", optional = true }
 tokio = { version = "1", features = ["rt", "rt-multi-thread", "macros", "net", "io-util", "sync", "time"], optional = true }
 tracing = { version = "0.1", optional = true }
 zip = { version = "2", default-features = false, features = ["deflate"], optional = true }
+
+# Windows gives the browser's sound by its process (tap/windows.rs)
+[target.'cfg(windows)'.dependencies]
+windows = { version = "0.62", optional = true, features = [
+    "Win32_Foundation", "Win32_Media_Audio", "Win32_Security", "Win32_System_Com", "Win32_System_Com_StructuredStorage",
+    "Win32_System_JobObjects", "Win32_System_Threading", "Win32_System_Variant",
+] }
+# the code that its `implement` makes names this one
+windows-core = { version = "0.62", optional = true }
 
 [dev-dependencies]
 # the tests' own clock, to wait an hour at once

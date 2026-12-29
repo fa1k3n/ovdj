@@ -24,6 +24,8 @@ use serde::Serialize;
 
 #[cfg(feature = "browser")]
 pub mod browser;
+#[cfg(feature = "browser")]
+pub mod level;
 #[cfg(feature = "service")]
 mod service;
 #[cfg(feature = "browser")]

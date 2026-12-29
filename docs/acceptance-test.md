@@ -32,7 +32,7 @@ The steps are for the version this file came with: every change to OV DJ changes
 | Loudspeakers and an amplifier in the arena | part E |
 | A Raspberry Pi 4, its power supply and a **spare** SD card | part G |
 | A computer with Windows 10 or 11 | part H |
-| Spotify Premium and Firefox on the Engine computer | A32 to A35, F3 |
+| Spotify Premium and Firefox on the Engine computer | A32 to A35, F3 (H11 too, which needs no Firefox) |
 
 ### 1.2 Install
 
@@ -1081,7 +1081,7 @@ Needs: A41, and two short jingles in **Media**.
 
 ### A51. The countdown to the start
 
-Covers: DC-144, RP-178, RP-179
+Covers: DC-144, RP-178, RP-179, RP-218
 Needs: the standard game with songs on **Break music** (it is the warm-up here), **Home goal** and **Away goal** (the entrances). For step 8 a game
 on OVR that starts within three hours.
 
@@ -1098,6 +1098,9 @@ on OVR that starts within three hours.
    **Home goal** does not come. **Automation & Alerts** says "taken over by hand" in what it did.
 8. Take the start away, so that the field is empty, and follow a game on OVR. Press **Break music**. → The countdown is to the start in OVR.
    Turn the automation off. → The banner goes away, and the music plays on.
+9. On the Engine computer, turn off the automatic time. Write a start 6 minutes from now, with the entrance 2 minutes before and "say so" 2 minutes
+   before that, and press **Break music**. Set the computer's clock one minute forward. → **Entrance** comes a minute sooner than it would have, and so
+   does the entrance: both by the clock as it now is. Turn the automatic time on again (#587).
 
 ### A52. What moves with the music
 
@@ -1308,6 +1311,32 @@ Needs: the standard game, with songs, and the clock not started. A loudspeaker o
    music. → It is gone for the rest of the game.
 10. Stop Engine while the page is open. → It says that OV DJ Engine does not answer, and does not guess the rest. Start it. → All is back.
 11. Would you trust the green line an hour before a game? Is anything missing on the page?
+
+### A63. Follow a handball or a basketball game
+
+Covers: RP-216
+Needs: the internet, a few songs in the music folder, and a day with games in Handbollsligan or Basketligan. Nobody has followed a live game with OV DJ
+Engine yet. The desk does not know these sites yet: you write the commands in the OVCP terminal (A27), **In-game** says **By hand** while the site gives the
+score, and there is no Game sheet.
+
+1. In **Sessions**, start from **Handball**, and put songs on **Home goal** and **Away goal**. In **Automation & Alerts**, add **Goal song at a goal** with
+   both, and write `5` at **Not if it was played in the last**: with the 180 seconds it has, most goals in handball would be silent.
+2. Press **Ctrl+Shift+T**. Write `MATCH GAMETIME PROFIXIO`, and then `MATCH MATCHDATA PROFIXIO`. → 202 to both.
+3. Write `MATCH GAMES`. → Today's games on Profixio with time, teams, league and arena, 25 at the most. Find a game that is played now or begins soon. If it is not
+   in the list, find it on www.profixio.com: its number is the last part of the page's address.
+4. Write `MATCH GAME` and the number. → 202. Within half a minute **In-game** has the teams, the score, the half and the clock of the site's own page.
+5. Open the site's page of the game beside it, and wait for goals. → The score changes within 10 seconds of the page, and the song of the team that scored
+   plays once. Goals from before you chose the game play nothing.
+6. Write `MATCH LOG 10`. → The latest events: the goals with who made them, the suspensions (`penalty`) and the time-outs. Write `MATCH ROSTER`. → The
+   line-ups. Is anybody or anything wrong?
+7. Follow it over half-time and to the end. → The clock stops and starts with the site's, the second half is **Half 2**, and at the end it is final with
+   the right score. Write down how far the clock is from the site's, a few times.
+8. Turn off the internet for a minute. → The last score stays, and the music plays on. Turn it on. → The score is right again within half a minute.
+9. In **Sessions**, start from **Basketball**, and put songs on **Home basket**. Write `MATCH GAMETIME GENIUS`, and then `MATCH INFO`. → `"source"` is
+   `"genius"`, and `"game"` is `null`: the handball game is gone.
+10. Write `MATCH GAMES`, and `MATCH GAME` with the number of a game in Basketligan. → As in steps 4 to 7, in quarters. Before the game begins there are only
+    the teams. The baskets are right with 1, 2 and 3 points, and `MATCH LOG 10` has the fouls.
+11. Write `MATCH GAMETIME OFF` and `MATCH MATCHDATA OFF`, and start from **Hockey**. → The score is yours again.
 
 ## Part B. The desk with the Stream Deck
 
@@ -2185,7 +2214,7 @@ Client ID given once: `ovdj-engine --spotify-client-id ID` as the user that runs
 
 ### G12. The box: display, lamp, sound card and Wi-Fi **[HW]**
 
-Covers: RP-207, RP-208, RP-209, RP-213, RP-214, RP-215
+Covers: RP-207, RP-208, RP-209, RP-213, RP-214, RP-215, RP-218
 Needs: the box of #532, with a card as in G9 and an `admin` password in **ovdj-kit.txt**. None of this has been tried on a real Pi.
 
 1. Plug the power in. → The green lamp blinks, and on the display the logo turns, with **OV DJ** and **Startar …** Within some minutes the lamp is steady, and the display goes over,
@@ -2208,9 +2237,11 @@ Needs: the box of #532, with a card as in G9 and an `admin` password in **ovdj-k
    `sudo systemctl --user -M ovdj@ restart ovdj-engine`, and press again when the display has the address. → The same (#582).
 10. Hold the button down while you switch the power on, and for a minute more. → It starts, and stays on.
 11. Play a song, and cut the power in the middle of it. Switch on again. → It starts as usual, with the shortcuts, the score and the list of what was played.
-12. Put an update on a stick, as in G10. → While it is laid down the lamp blinks, and the display says **Uppdaterar … Stäng inte av strömmen**. Press the button
+12. Switch the power off for some minutes, and start the box without a network. Start the 1st period and stop its clock. Join the venue's Wi-Fi, as in G4, and
+    run `date` until the time is right. Press the button once. → **Match pågår**, and it does not shut down (#585). Write down how wrong the time was before.
+13. Put an update on a stick, as in G10. → While it is laid down the lamp blinks, and the display says **Uppdaterar … Stäng inte av strömmen**. Press the button
     then. → Nothing happens.
-13. Leave it with nothing playing and no game on. → After 10 minutes the display is darker, and after 20 only the logo is there, and drifts. Press the button once. →
+14. Leave it with nothing playing and no game on. → After 10 minutes the display is darker, and after 20 only the logo is there, and drifts. Press the button once. →
     **Stänga av? Tryck igen inom 4 sekunder**, and after 4 seconds **Klar**. It does not shut down. Leave it for 20 minutes more, and play a song. → The song is on the display at once.
 
 ### G13. Update the kit from OV DJ Desktop **[HW] [2 PC]**
@@ -2233,7 +2264,8 @@ Needs: G9, a laptop with OV DJ Desktop, and a published release newer than what 
 
 ### G14. The v1 box, built and tested **[HW]**
 
-Covers: the box as built (#147, #532), before any v2 idea. The owner froze v1 on 2026-12-28: Raspberry Pi 4 (4 GB), the PETG-CF case with the steel plate,
+Covers: RP-199, RP-207, RP-208, RP-209, RP-210, RP-213, RP-214
+The box as built (#147, #532), before any v2 idea. The owner froze v1 on 2026-12-28: Raspberry Pi 4 (4 GB), the PETG-CF case with the steel plate,
 the Noctua 40 mm fan, the Sound Blaster Play! 3 to the RCA jacks, the 3.12" SSD1322 display, the green lamp, the front button, the lit power rocker, the scoreboard
 input (PC817), the MT7612U Wi-Fi with its antenna, the front USB socket, LAN. Each step is **pass** or **fail**; write down the numbers. A fail is fixed, or
 written down as an issue, before the box goes to a venue.
@@ -2284,8 +2316,8 @@ written down as an issue, before the box goes to a venue.
 
 ## Part H. OV DJ Desktop and OV DJ Engine on Windows
 
-In H1 to H5 Engine runs on another computer (part D), and Windows has only the desk. In H6 to H10 Engine is on Windows too. Its sound
-has never been tried on a real Windows computer. Spotify does not play from Engine on Windows yet.
+In H1 to H5 Engine runs on another computer (part D), and Windows has only the desk. In H6 to H11 Engine is on Windows too. Its sound
+has never been tried on a real Windows computer.
 
 ### H1. Install **[HW] [2 PC]**
 
@@ -2334,7 +2366,7 @@ Needs: H2.
 
 ### H6. Engine on Windows: install and play **[HW]**
 
-Covers: RP-124, SP-16
+Covers: RP-124
 Needs: Windows 10 or 11 with loudspeakers, songs in the Windows **Music** folder, and no `%APPDATA%\ovdj` from before.
 
 1. Run the installer for you only. Choose **Both, on this computer**. Leave **Start OV DJ Engine with Windows** ticked.
@@ -2344,7 +2376,6 @@ Needs: Windows 10 or 11 with loudspeakers, songs in the Windows **Music** folder
    Music folder are there.
 4. Press **Break music**, then **Home goal**. → You hear them in the loudspeakers, clean and without breaks. **This is the first time that the
    sound is tried on Windows.** Do A5 and A7 as well.
-5. Open **Setup › Spotify**. → It says that OV DJ cannot play Spotify on a Windows computer yet.
 
 ### H7. The icon in the tray, and the setup **[HW]**
 
@@ -2388,12 +2419,27 @@ Needs: H7.
 ### H10. Update and remove Engine on Windows **[HW]**
 
 Covers: RP-124
-Needs: H6. Do this last.
+Needs: H6. Do this last, after H11.
 
 1. Play a song and run the installer again. → It stops OV DJ Engine, updates it, and offers to start it. Your shortcuts are there.
 2. Remove the program in Windows' settings while OV DJ Engine runs. → The icon goes away and the music stops. OV DJ Engine and OV DJ Desktop are gone from the
    Start menu.
 3. Look in `%APPDATA%\ovdj`. → Your setup, your shortcuts and the log stay. Your music is not touched.
+
+### H11. Spotify on Windows **[HW]**
+
+Covers: SP-11, SP-16, SP-19
+Needs: H6, a Spotify Premium account and the owner's Spotify app. Do this at home: Spotify is for private listening.
+
+1. Set your own Edge to a volume you know: play a video in Edge, open Windows' **Volume mixer** and put Edge at 60. Close Edge.
+2. Log in with **Setup › Spotify**. → After a while it says that you are logged in. No browser window stays open.
+3. Put a Spotify song on a shortcut and play it. → You hear it once, clean, as loud as on Linux, and without a loud bang at its start.
+4. Fade it, pause it, play it on, and play **Home goal** over it. → As with a song of your own.
+5. While it plays, open Edge and play a video. → The video is heard at its usual volume, 60 in the volume mixer. **Stop music** stops the song and not the video.
+6. While the song plays, turn the silent Edge up in the volume mixer. → The song is gone for less than a second and comes back as loud as before.
+7. Choose **Quit: stops the music** in OV DJ Engine's menu. → In Task Manager only your own Edge is left. Play a video. → Edge is at 60.
+8. Start OV DJ Engine, play the song, and run `taskkill /F /IM ovdj-engine.exe` in PowerShell. → The song stops, and is not heard from Edge.
+   When OV DJ Engine is back and has stopped again with **Quit**, Edge is at 60.
 
 ---
 
@@ -2509,6 +2555,7 @@ Write **OK**, **Fail** or **Skipped**, and a few words.
 | A60 | The card of a wrestling show | laptop; a touch screen if there is one | |
 | A61 | The arena's scoreboard | the kit in the arena [HW]; or a file, at home | |
 | A62 | The check before a game | laptop; a sound card and a Stream Deck if there are [HW] | |
+| A63 | Follow a handball or a basketball game | laptop, a day with games | |
 | B1 | Plug it in, pull it out | laptop, deck [HW] | |
 | B2 | Play from the deck | laptop, deck [HW] | |
 | B3 | The Announce key | laptop, deck [HW] | |
@@ -2572,7 +2619,7 @@ Write **OK**, **Fail** or **Skipped**, and a few words.
 | G11 | Spotify on the Pi | Pi, laptop, Spotify Premium [HW] [2 PC] | |
 | G12 | The box: display, lamp, sound card and Wi-Fi | The box [HW] | |
 | G13 | Update the kit from OV DJ Desktop | Pi, laptop, phone [HW] [2 PC] | |
-| G14 | The v1 box, built and tested (pass or fail) | the built box, PA, scoreboard, multimeter [HW] | |
+| G14 | The v1 box, built and tested | the built box, PA, scoreboard, multimeter [HW] | |
 | H1 | Install | Engine computer, Windows PC [HW] [2 PC] | |
 | H2 | Use it with Engine | Engine computer, Windows PC [HW] [2 PC] | |
 | H3 | The Stream Deck on Windows | Engine computer, Windows PC, deck [HW] [2 PC] | |
@@ -2583,3 +2630,4 @@ Write **OK**, **Fail** or **Skipped**, and a few words.
 | H8 | Let a phone reach Engine on Windows | Windows PC, phone [HW] | |
 | H9 | Engine on Windows stops, crashes and starts again | Windows PC [HW] | |
 | H10 | Update and remove Engine on Windows | Windows PC [HW] | |
+| H11 | Spotify on Windows | Windows PC, loudspeakers, Spotify Premium [HW] | |

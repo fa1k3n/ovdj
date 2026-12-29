@@ -1724,6 +1724,8 @@ dependencies = [
  "sha2",
  "tokio",
  "tracing",
+ "windows",
+ "windows-core",
  "zip",
 ]
 
