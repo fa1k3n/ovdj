@@ -643,12 +643,18 @@ def power_cut_in_a_change_of_network():
 
 @failure
 def kit_without_its_watcher():
-    """A kit that was updated with dnf, where nobody has turned on what an update brought: on a venue's network that is gone after a start, it makes its own."""
-    kit = Kit(RUNS / "f-kit-net")
-    kit.new()
-    kit.ask("join", "Arena", "hejhej123")
-    (kit.w / "air").write_text("")
-    fail("kit without its watcher", [] if kit.boot(watched=False) else ["no network: the venue's is gone, and the kit's own does not start by itself"])
+    """A kit that was updated with dnf, where nobody has turned on the service that an update brought, or where it cannot be turned on: on a venue's network that is gone after a start, it makes its own."""
+    kit, bad = Kit(RUNS / "f-kit-net"), []
+    for is_ in "off", "stuck":
+        kit.new()
+        kit.watcher(is_)
+        kit.ask("join", "Arena", "hejhej123")
+        if kit.air.active != "OV DJ venue":
+            raise Broken("setup", f"the kit does not join the venue's network: {kit.air.active!r}")
+        (kit.w / "air").write_text("")
+        if not kit.boot():
+            bad.append(f"no network: the service is {is_}, the venue's network is gone, and the kit's own does not start")
+    fail("kit without its watcher", bad)
 
 
 def followed(site, game, now, pages, odd, restart=False):

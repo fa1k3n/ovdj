@@ -68,6 +68,15 @@ exit $r
 """
 
 
+# `watcher` says on, off, or stuck: off, and it cannot be turned on
+SYSTEMCTL = """#!/bin/bash
+case "$*" in
+*is-enabled*ovdj-kit-network*) grep -qx on {w}/watcher ;;
+*enable*ovdj-kit-network*) ! grep -qx stuck {w}/watcher && echo on >{w}/watcher ;;
+esac
+"""
+
+
 class Kit:
     def __init__(self, folder):
         self.w, self.air = pathlib.Path(folder), Air(pathlib.Path(folder))
@@ -81,15 +90,21 @@ class Kit:
             (self.w / x).write_text(text)
         for x, real in ("nmcli", f"{sys.executable} {pathlib.Path(__file__).resolve()} {self.w}"), ("mv", shutil.which("mv")), ("rm", shutil.which("rm")):
             (self.w / "bin" / x).write_text(STEP.format(w=self.w, x=x, real=real))
-        for x in "systemctl", "firewall-cmd", "usermod", "loginctl", "runuser", "chown":
+        for x in "firewall-cmd", "usermod", "loginctl", "runuser", "chown":
             (self.w / "bin" / x).write_text("#!/bin/sh\n")
         # the second in which a screen hears that it is on its way
         (self.w / "bin/sleep").write_text(f'#!/bin/sh\n[ "$1" = 1 ] || exec {shutil.which("sleep")} "$@"\n')
+        # of the services only the one that watches the network matters: on in a kit that is set up
+        (self.w / "bin/systemctl").write_text(SYSTEMCTL.format(w=self.w))
+        self.watcher("on")
         (self.w / "bin/id").write_text("#!/bin/sh\nexit 1\n")
         for x in (self.w / "bin").iterdir():
             x.chmod(0o755)
         self.air.file("OV DJ kit").write_text("[connection]\nid=OV DJ kit\ntype=wifi\nzone=ovdj\nautoconnect-priority=0\n\n[wifi]\nssid=OV DJ\nmode=ap\n\n[wifi-security]\nkey-mgmt=wpa-psk\npsk=abcd2345ef\n")
         self.air.by_itself()
+
+    def watcher(self, is_):
+        (self.w / "watcher").write_text(f"{is_}\n")
 
     def keep(self, name):
         shutil.rmtree(self.w.with_name(f"{self.w.name}-{name}"), ignore_errors=True)
@@ -113,11 +128,11 @@ class Kit:
         died = self.w / "died"
         return died.read_text().strip().replace(str(self.w / "root"), "") if died.exists() else None
 
-    def boot(self, watched=True, most=4):
-        """The network it has after a start: that of NetworkManager alone, or with the kit's own programs too."""
+    def boot(self, most=4):
+        """The network it has after a start: from NetworkManager, and from the service that watches it if that is on."""
         self.air.by_itself()
-        if watched:
-            self.script("start", stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL).wait(30)
+        self.script("start", stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL).wait(30)
+        if (self.w / "watcher").read_text() == "on\n":
             p, end = self.script("watch", stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL), time.monotonic() + most
             while not self.air.active and time.monotonic() < end:
                 time.sleep(.05)
