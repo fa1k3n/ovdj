@@ -20,9 +20,7 @@ FAILURES = []
 KNOWN = {
     "output_lost_named": ("#605", r"put back: heard after 2\.[0-3]\d s"),
     "output_lost_default": ("#604", r"pulled out: no event in 3 s"),
-    "spotify_drops": ("#606, #607", r"the song still plays|has not failed|does not say why"),
     "network_lost_and_a_goal_pressed": ("#608", r"is played when it is back"),
-    "power_cut_in_update": ("#609", r"into 'waiting': 'ready', version '1\.0', 1 starts, lanes \['1-10'\]|into 'restarting': 'back', version '1\.0', 1 starts, lanes \['1-10'\]"),
 }
 
 
@@ -38,7 +36,11 @@ def failure(f):
 
 def go(c, *lines):
     for l in lines:
-        if not (r := c.ask(l)).ok:
+        end = time.monotonic() + 15
+        # an engine that has just started is still reading its music folder
+        while not (r := c.ask(l)).ok and "is not in the music folder" in r.head and time.monotonic() < end:
+            time.sleep(.2)
+        if not r.ok:
             raise Broken("setup", f"{l}: {r.head}")
 
 

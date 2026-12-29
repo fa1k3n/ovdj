@@ -1825,13 +1825,14 @@ Needs: D1 and a microphone. Turn the Engine computer's loudspeakers down first, 
 
 ### D4. The network is bad **[HW] [2 PC]**
 
-Covers: DC-16, DC-30
+Covers: DC-16, DC-30, DC-181
 Needs: D1.
 
 1. Play **Break music** and pull the laptop's cable, or switch off its Wi-Fi. → Engine plays on. The laptop says that it is offline
    within about 10 seconds.
-2. Press **Home goal** at once after you pull it. → After 3 seconds: "Not delivered · press again". It does not play later by itself.
-3. Put the network back. → Connected, and the screen is right.
+2. Press **Home goal** at once after you pull it. → After 3 seconds: "Not delivered · press again". The laptop says that it is offline, at once after that.
+   Put the network back some seconds later. → **Home goal** does not play by itself (#608). Try it with 5 and with 10 seconds without the network.
+3. With the network back: → Connected, and the screen is right.
 4. Shut the laptop's lid for a minute and open it. → Connected again by itself.
 
 ### D5. Who may see what was played **[HW] [2 PC]**
@@ -2081,16 +2082,17 @@ Needs: a Raspberry Pi 4, a spare SD card, a USB sound card, a network cable, and
 
 ### G2. Play from a phone **[HW]**
 
-Covers: RP-123, SP-16
-Needs: G1. Only the Pi, its sound card and a phone.
+Covers: RP-217, SP-16
+Needs: G1. The Pi, its sound card and a phone. The box's display if there is one.
 
 1. Pull the power, wait 10 seconds and plug it in. → After about a minute the phone finds the network **OV DJ**.
-2. Join it with the password. Open <http://ovdj.local>. If that fails: <http://10.42.0.1>. Write down which one worked. → The web screen,
-   **without** a PIN.
+2. Join it with the password: the display shows it in turn with **Ready**, and it is the one on the label. Open <http://ovdj.local>. If that
+   fails: <http://10.42.0.1>. Write down which one worked. → The web screen asks for a **PIN**, and the display shows it within some seconds.
+   Without a display: `sudo ovdj-kit pin`. Type it. → You are in, and the password is gone from the display.
 3. Press **Home goal**. → A sample song in the loudspeaker. **Stop music** fades it.
 4. Run `sudo ovdj-kit sound` on the Pi. → The outputs. Choose another with `sudo ovdj-kit sound NAME`, for example HDMI. Then go back.
 5. Copy a song of your own to `/home/ovdj/Music`. → It is in **Media** after a few seconds.
-6. Connect OV DJ Desktop on a laptop on the same Wi-Fi to `ovdj.local`. → No PIN. **Setup › Spotify** asks to fetch Widevine first (G11).
+6. Connect OV DJ Desktop on a laptop on the same Wi-Fi to `ovdj.local`. → It asks for the PIN, and the display shows it. Pair. **Setup › Spotify** asks to fetch Widevine first (G11).
 
 ### G3. Another Wi-Fi name and password **[HW]**
 
@@ -2109,8 +2111,8 @@ Needs: G3, opened as `http://ovdj.local`, and a Wi-Fi you know.
 1. In **Setup › Network**, press **The venue's**. → The networks near you.
 2. Choose yours, write a **wrong** password and press **Join**. → Within about a minute the kit's own network is back, and the screen says what went
    wrong.
-3. Do it again with the right password. Join the same network with the phone. → <http://ovdj.local> opens, without a PIN.
-4. Open it on another phone. → That one must give a PIN: `sudo ovdj-kit pin` shows it.
+3. Do it again with the right password. Join the same network with the phone. → <http://ovdj.local> opens, and does not ask for a PIN again.
+4. Open it on another phone. → That one must give a PIN: the display shows it, or `sudo ovdj-kit pin`.
 5. Press **Its own** to go back.
 
 ### G5. Take the kit away **[HW]**
@@ -2185,7 +2187,8 @@ Needs: G9, and a signed update newer than what the kit runs. There is none until
 2. Play songs on the kit, and put the stick in. Let them play for at least 5 minutes. → Nothing is heard of it, and the kit does not start again.
 3. Stop the song. → Within some minutes the kit starts again by itself, and the screens come back. Shortcuts, songs and the Wi-Fi are as before.
 4. Leave the stick in, and pull the power and plug it in. → It starts as usual, and does not update again.
-5. Do steps 1 to 3 with a newer update still, and pull the power about a minute after the song is stopped. → It starts, with the old version or the new one.
+5. Do steps 1 to 3 with a newer update still, and pull the power about a minute after the song is stopped. Start the kit, and play nothing. →
+   It starts, and within some minutes it runs the new version, if need be after one more start by itself (#609). **Setup › Server** does not say that the update did not work.
 6. With an update newer than that: on the phone, press the score and **Start the clock**. Put the stick in, and play nothing for 10 minutes. →
    The kit does not start again: a game is on.
 7. Press **Stop the clock**. → It still waits, as in an intermission. About half an hour later it starts again by itself, with the new version.

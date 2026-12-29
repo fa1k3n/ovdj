@@ -274,18 +274,26 @@ impl Status {
     }
 }
 
+/// −80 dBFS: what is not louder is the noise of nothing.
+const NOTHING: f32 = 1e-4;
+
 /// Samples on their way to the program's output: from the tap.
 pub struct Pcm {
     q: Mutex<VecDeque<f32>>,
     epoch: AtomicU64,
+    /// How many times sound came in, not silence.
+    heard: AtomicU64,
 }
 
 impl Pcm {
     pub fn new() -> Arc<Pcm> {
-        Arc::new(Pcm { q: Mutex::new(VecDeque::new()), epoch: AtomicU64::new(0) })
+        Arc::new(Pcm { q: Mutex::new(VecDeque::new()), epoch: AtomicU64::new(0), heard: AtomicU64::new(0) })
     }
     /// Add live samples without waiting: the oldest go when more than `keep` wait (the tap, SP-11).
     pub fn push_live(&self, s: &[f32], keep: usize) {
+        if s.iter().any(|s| s.abs() > NOTHING) {
+            self.heard.fetch_add(1, Ordering::Relaxed);
+        }
         let mut q = self.q.lock().unwrap();
         q.extend(s);
         let over = q.len().saturating_sub(keep);
@@ -305,9 +313,13 @@ impl Pcm {
     pub fn len(&self) -> usize {
         self.q.lock().unwrap().len()
     }
-    /// What waits is louder than the noise of nothing (−80 dBFS).
+    /// Another number than before: sound came in since.
+    pub fn heard(&self) -> u64 {
+        self.heard.load(Ordering::Relaxed)
+    }
+    /// What waits is louder than the noise of nothing.
     pub fn sounds(&self) -> bool {
-        self.q.lock().unwrap().iter().any(|s| s.abs() > 1e-4)
+        self.q.lock().unwrap().iter().any(|s| s.abs() > NOTHING)
     }
     pub fn is_empty(&self) -> bool {
         self.len() == 0

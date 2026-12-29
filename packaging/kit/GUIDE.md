@@ -6,16 +6,17 @@ A small box that plays the music at a hockey game. You run it from a phone, a ta
 
 1. **Sound:** plug the kit's USB sound card into the loudspeaker or the mixer.
 2. **Power:** plug the kit in and wait about a minute.
-3. **Wi-Fi:** on your phone, join the network **OV DJ**. The password is on the label. The phone may say that the network
-   has no internet: stay on it.
-4. **Screen:** open **http://ovdj.local**. If it does not open, open **http://10.42.0.1**.
+3. **Wi-Fi:** on your phone, join the network **OV DJ**. The password is on the box's display, or on the label. The phone may say
+   that the network has no internet: stay on it.
+4. **Screen:** open **http://ovdj.local**. If it does not open, open **http://10.42.0.1**. It asks for a PIN, once
+   for each phone: the display shows it. Without a display, see below.
 5. **Play:** press **Home goal**. Press **Stop music** to fade it out.
 
 The songs on it are samples, made for the kit and free to use anywhere.
 
 ## The box's display and lamp
 
-A box with a display says there what to open on the phone. While a song plays it shows the song, its cover, how long is left, how many screens are
+A box with a display says there what to open on the phone, and, until a phone is connected, the Wi-Fi's password. While a song plays it shows the song, its cover, how long is left, how many screens are
 connected, and how loud the left and right sides are. With nothing on, it is darker after 10 minutes, and after 20 only the logo drifts over it: that
 spares the display. Any song wakes it, and so does the button, which then asks before it shuts down.
 
@@ -41,7 +42,8 @@ The kit keeps a list of every song it played, for reports to STIM and SAMI. A pa
 | | |
 |---|---|
 | No sound | Is the USB sound card in, and the mixer up? `sudo ovdj-kit sound` lists the outputs, and `sudo ovdj-kit sound NAME` picks one. |
-| The screen asks for a PIN | Only on the venue's network. A screen that is in shows it: ⋯ › Pair another screen. So does `sudo ovdj-kit pin`. |
+| The screen asks for a PIN | Every new screen does, once. The box's display shows the PIN while the screen asks. If a song plays, a screen that is in shows it: ⋯ › Pair another screen. So does `sudo ovdj-kit pin`. After five wrong ones, wait 5 minutes. |
+| Somebody has the Wi-Fi's password who should not | Change it: Setup › Network. Forget a screen you do not know: `UNPAIR` in OV DJ Desktop's OVCP terminal. |
 | The page does not open | Is the phone still on the OV DJ network, and not on mobile data? Try http://10.42.0.1. |
 | The sound cracks or has gaps | `sudo ovdj-kit load` plays for some minutes and says whether this computer keeps up, and what is wrong when it does not: too much to do, too hot, a weak power supply, or a sound card that comes and goes. |
 | Anything else | Pull the plug, wait ten seconds and plug it in again. The shortcuts and songs stay. |

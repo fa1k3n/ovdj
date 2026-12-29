@@ -86,6 +86,8 @@ spotify fail spotify:track:7ouMYWpwJ422jRcDASZB7P
 < {"layer":"1-60","waiting":[],"played":[{"clip":"spotify:track:7ouMYWpwJ422jRcDASZB7P"}]}
 < 101 RESUME
 < {"layer":"1-20","clip":"spotify:track:1uLU6hMCjMI75M1A2tKUQC","position":10300}
+< 101 WARNING
+< {"message":"Spotify could not play Sim 7ouMYW 1: there is no internet, or the song is not available here.","id":"spotify.failed","values":{"song":"Sim 7ouMYW 1"}}
 > STREAMING SPOTIFY LOGOUT
 < 101 STREAMING
 < {"service":"spotify","state":"out","user":null,"text":null,"url":null,"redirect":"http://127.0.0.1:8898/login","sim":true}

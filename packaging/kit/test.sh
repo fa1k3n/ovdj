@@ -80,7 +80,9 @@ same "$(nm "$own" ssid)" "OV DJ"; same "$(nm "$own" mode)" ap; same "$(nm "$own"
 same "$(nm "$own" address1)" 10.42.0.1/24
 [[ $(nm "$own" psk) =~ ^[a-z2-9]{10}$ ]] || bad "the password"
 says "ws_port = 80" "$home/.config/ovdj/default.toml"
+same "$(nm "$own" key-mgmt)" wpa-psk
 ok "its own network: WPA2, a fixed address and a password for the label"
+
 
 ovcp() {   # the reply to a command, and the line after it when there is one
     local a='' b='' id=x$RANDOM
@@ -98,6 +100,18 @@ sleep 0.3
 [[ $(ovcp INFO) == *'"foreground":{'*'"clip":"goals/red-light"'* ]] || bad "the goal song does not play"
 ovcp 'STOP 1-60' >/dev/null
 ok "the sample game: every song is there, and a press plays the goal song"
+
+# two other kits at their first start, with nothing written on the card: each has a password of its own (#589)
+for other in 1 2; do
+    mkdir -p "$T/other-$other/run"
+    OVDJ_KIT_ROOT=$T/other-$other kit setup --country SE --name "OV DJ" || bad "the first start of kit $other"
+    psk=$(nm "$T/other-$other/${own#"$T/root/"}" psk)
+    [[ $psk =~ ^[a-z2-9]{10}$ ]] || bad "the password of kit $other: $psk"
+    says "Password:  $psk"
+    [[ " ${psks:-$(nm "$own" psk)} " != *" $psk "* ]] || bad "two kits have the password $psk"
+    psks="${psks:-$(nm "$own" psk)} $psk"
+done
+ok "each kit makes a Wi-Fi password of its own at its first start"
 
 kit pin || bad "pin"
 grep -qE '^PIN: [0-9]{6} ' "$T/out" || bad "no PIN"
@@ -151,7 +165,7 @@ for wrong in "own|a;b|12345678" "own|Name|short" "join|Name|short" "join||123456
     IFS='|' read -r a b c <<<"$wrong"; asks "$a" "$b" "$c"; [[ $(cat "$T/out") == "no "* ]] || bad "taken: $wrong"
 done
 ! grep -q 'arena1234\|newpass99\|otherpass1' "$LOG" "$T/journal" || bad "a password on a command line or in the journal"
-says "open_network = \"10.42.0.1/24\"" "$home/.config/ovdj/default.toml"
+! grep -q open_network "$home/.config/ovdj/default.toml" || bad "the kit's own Wi-Fi lets screens in without a PIN"
 ok "the server's questions: the state, a scan, and each change with what came of it"
 
 kit sound; says "USB card"
