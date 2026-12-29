@@ -20,7 +20,6 @@ FAILURES = []
 KNOWN = {
     "output_lost_named": ("#605", r"put back: heard after 2\.[0-3]\d s"),
     "output_lost_default": ("#604", r"pulled out: no event in 3 s"),
-    "spotify_drops": ("#606, #607", r"the song still plays|has not failed|does not say why"),
     "network_lost_and_a_goal_pressed": ("#608", r"is played when it is back"),
 }
 

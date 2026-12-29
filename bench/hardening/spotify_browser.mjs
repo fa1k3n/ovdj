@@ -84,7 +84,7 @@ setInterval(() => {
 const el = () => ({ childNodes: [], prepend() {} });
 const window = {};
 vm.runInNewContext(script, {
-  window, location: { host: url.host, search: url.search }, URLSearchParams, setTimeout, clearTimeout, setInterval, clearInterval, performance, Promise, WebSocket, console,
+  window, location: { host: url.host, search: url.search }, URLSearchParams, setTimeout, clearTimeout, setInterval, clearInterval, performance, Promise, AbortSignal, WebSocket, console,
   document: { getElementById: el, createElement: el, head: { appendChild() {} } }, Spotify: { Player },
   fetch: async (_url, o) => {
     if (net() !== "up") throw new TypeError("NetworkError when attempting to fetch resource.");
