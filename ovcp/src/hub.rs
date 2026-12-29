@@ -2276,6 +2276,17 @@ impl Hub {
         if self.takes.get(&lane) == Some(&take) { self.failed(lane, now) } else { self.tick(now) }
     }
 
+    /// As [`Hub::failed_take`], when the disk that the song is on does not answer (#638).
+    pub fn stalled_take(&mut self, lane: Addr, take: u64, now: u64) -> Out {
+        let mut out = self.tick(now);
+        if self.takes.get(&lane) == Some(&take) {
+            self.ask(|a| a == lane, true, &mut out);
+            let fx = self.core.stalled(lane, now);
+            self.send(fx, &mut out);
+        }
+        out
+    }
+
     /// Audio instructions out, each lane's starts counted (see [`Hub::position`]).
     fn audio(&mut self, audio: Vec<Audio>, out: &mut Out) {
         for a in &audio {

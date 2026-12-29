@@ -136,9 +136,10 @@ pub trait Voice {
     }
     /// What the voice played: where it is in the song, from the samples played.
     fn heard(&self) -> Heard;
-    /// Its file could not be read to its end: the stick it is on was pulled out (#616), or the disk is broken.
-    fn broken(&self) -> bool {
-        false
+    /// Why its sound ran out before the song's end: its file could not be read, as the stick it is on was pulled out (#616) or the disk is
+    /// broken, or the disk no longer answers ([`NO_ANSWER`]).
+    fn broken(&self) -> Option<&'static str> {
+        None
     }
 }
 
@@ -164,7 +165,7 @@ pub struct Place {
 /// The sound output: opens clips as voices and says how the device is.
 pub trait Device {
     /// A voice for the file, from `from` ms, its sound times `gain`, silent until its first levels. `Ok(None)`: the file is good but there is no output now.
-    /// The error is words for the operator.
+    /// The error is words for the operator. [`NO_ANSWER`]: the file is not open yet; asked for again, it is the same one.
     fn open(&mut self, channel: u32, path: &Path, from: u64, gain: f32) -> Result<Option<Box<dyn Voice>>, String>;
     /// As [`Device::open`], for a song that comes in on another's beat, played as `meet` says from the moment `place` on; at the
     /// latest after `wait` ms and a little. A device that cannot plays it from there at once.
@@ -279,12 +280,19 @@ pub fn resolve(name: &str, found: &[Found]) -> Result<String, String> {
     ))
 }
 
+/// The disk that a song is on does not answer: a worn USB stick, a network disk (#638).
+pub const NO_ANSWER: &str = "could not be played: the disk or USB stick that it is on does not answer";
+/// So long is waited for it, ms.
+pub const NO_SOUND: u64 = 5_000;
+
 /// What goes back to the hub. `take` counts the lane's `Audio::Start`s, as the hub does, so a report about a song
 /// that has been replaced since is known for what it is.
 #[derive(Clone, Debug, PartialEq)]
 pub enum Report {
     /// The song in this lane cannot play; the core ends it `FAILED`.
     Failed { lane: Addr, take: u64, error: String },
+    /// It cannot, as the disk it is on does not answer: the core ends it too, and tells people.
+    Stalled { lane: Addr, take: u64 },
     /// The Spotify song asked for with [`Audio::Ready`] sounds: it can be started.
     Sounds { lane: Addr, clip: String },
     /// It cannot be played.
@@ -599,6 +607,15 @@ struct Held {
     paused: bool,
 }
 
+/// A song whose file is not open yet.
+struct Slow {
+    clip: String,
+    from: u64,
+    fade_in: u64,
+    since: u64,
+    paused: bool,
+}
+
 #[derive(Default)]
 struct LaneSound {
     volume: Option<Ramp>,
@@ -606,6 +623,7 @@ struct LaneSound {
     /// Voices fading out to stop, while a new song may already start in the lane.
     leaving: Vec<Playing>,
     held: Option<Held>,
+    slow: Option<Slow>,
     /// In the headphones as well, before the fader.
     pfl: bool,
     /// The `Audio::Start`s this lane was told: the song in `now` is the `take`-th.
@@ -774,6 +792,35 @@ impl<D: Device> Sound<D> {
         }
     }
 
+    /// Open a file's voice in `lane`, or go on with it: until its disk answers the lane is silent, and everything else goes on.
+    fn open_file(&mut self, lane: Addr, s: Slow, now: u64, reports: &mut Vec<Report>) {
+        let opened = match self.locate.path(&s.clip) {
+            None => Err("could not be played: no such file".into()),
+            Some(p) => self.device.open(lane.channel, &p, s.from, self.matched(lane.channel, &s.clip)),
+        };
+        let song = self.song(lane.channel, &s.clip, s.from);
+        let shape = if self.shape == Shape::Linear { Shape::Linear } else { Shape::Smooth };
+        let l = self.lanes.entry(lane).or_default();
+        match opened {
+            Ok(Some(mut voice)) => {
+                let mut fade = Ramp::at(0.0);
+                let then = if s.paused {
+                    voice.pause();
+                    Then::Pause
+                } else {
+                    fade.go(1.0, s.fade_in, now);
+                    Then::Play
+                };
+                let mut p = Playing::new(voice, fade, then, s.paused, false, &s.clip, song);
+                p.shape = shape;
+                l.now = Some(p);
+            }
+            Ok(None) => {} // no output now; the hub replays it when the output is back
+            Err(e) if e == NO_ANSWER && now.saturating_sub(s.since) < NO_SOUND => l.slow = Some(s),
+            Err(e) => reports.push(failed(lane, l.take, &s.clip, &e)),
+        }
+    }
+
     fn channel(&mut self, c: u32) -> &mut ChannelSound {
         self.channels.entry(c).or_insert(ChannelSound {
             target: None,
@@ -884,6 +931,7 @@ impl<D: Device> Sound<D> {
                 let l = self.lanes.entry(*lane).or_default();
                 l.take += 1;
                 l.held = None;
+                l.slow = None;
                 if let Some(mut old) = l.now.take() {
                     old.fade.go(0.0, 0, now);
                     old.then = Then::Stop;
@@ -896,6 +944,10 @@ impl<D: Device> Sound<D> {
                         l.now = Some(p);
                     }
                     Ok(None) => {}
+                    // Then not on the beat, but it plays.
+                    Err(e) if e.ends_with(NO_ANSWER) => {
+                        l.slow = Some(Slow { clip: clip.clone(), from: meet.from, fade_in: meet.fade, since: now, paused: false })
+                    }
                     Err(error) => reports.push(Report::Failed { lane: *lane, take: l.take, error }),
                 }
             }
@@ -923,6 +975,7 @@ impl<D: Device> Sound<D> {
                 let l = self.lanes.entry(*lane).or_default();
                 l.take += 1;
                 l.held = None;
+                l.slow = None;
                 if let Some(mut old) = l.now.take() {
                     old.fade.go(0.0, 0, now);
                     old.then = Then::Stop;
@@ -946,22 +999,12 @@ impl<D: Device> Sound<D> {
                     reports.extend(self.step(now));
                     return reports;
                 }
-                let opened = match self.locate.path(clip) {
-                    None => Err(format!("{clip} could not be played: no such file")),
-                    Some(p) => self.device.open(lane.channel, &p, *from, self.matched(lane.channel, clip)).map_err(|e| format!("{clip} {e}")),
-                };
-                match opened {
-                    Ok(Some(voice)) => {
-                        let mut fade = Ramp::at(0.0);
-                        fade.go(1.0, full(*fade_in), now);
-                        let song = self.song(lane.channel, clip, *from);
-                        let mut p = Playing::new(voice, fade, Then::Play, false, false, clip, song);
-                        p.shape = if shape == Shape::Linear { shape } else { Shape::Smooth };
-                        self.lanes.get_mut(lane).expect("lane").now = Some(p);
-                    }
-                    Ok(None) => {} // no output now; the hub replays it when the output is back
-                    Err(error) => reports.push(Report::Failed { lane: *lane, take: self.lanes[lane].take, error }),
-                }
+                self.open_file(
+                    *lane,
+                    Slow { clip: clip.clone(), from: *from, fade_in: full(*fade_in), since: now, paused: false },
+                    now,
+                    &mut reports,
+                );
             }
             Audio::Pfl { lane, on } => self.lanes.entry(*lane).or_default().pfl = *on,
             Audio::Next { lane, next } => {
@@ -984,6 +1027,7 @@ impl<D: Device> Sound<D> {
             Audio::Stop { lane, fade } => {
                 if let Some(l) = self.lanes.get_mut(lane) {
                     l.held = None;
+                    l.slow = None;
                     if let Some(mut p) = l.now.take() {
                         p.wait = None;
                         p.fade_to(0.0, *fade, now, shape);
@@ -1003,8 +1047,9 @@ impl<D: Device> Sound<D> {
                 }
             }
             Audio::Pause { lane, fade } | Audio::FadeOut { lane, fade } => {
-                if let Some(h) = self.lanes.get_mut(lane).and_then(|l| l.held.as_mut()) {
-                    h.paused = true;
+                if let Some(l) = self.lanes.get_mut(lane) {
+                    l.held.iter_mut().for_each(|h| h.paused = true);
+                    l.slow.iter_mut().for_each(|s| s.paused = true);
                 }
                 if let Some(p) = self.lanes.get_mut(lane).and_then(|l| l.now.as_mut()) {
                     p.wait = None;
@@ -1019,6 +1064,9 @@ impl<D: Device> Sound<D> {
                 if let Some(h) = self.lanes.get_mut(lane).and_then(|l| l.held.as_mut()) {
                     h.paused = false;
                     h.fade_in = full(*fade_in);
+                }
+                if let Some(s) = self.lanes.get_mut(lane).and_then(|l| l.slow.as_mut()) {
+                    (s.paused, s.fade_in) = (false, full(*fade_in));
                 }
                 let spotify_paused = self.lanes.get(lane).and_then(|l| l.now.as_ref()).is_some_and(|p| p.spotify && p.paused);
                 let busy = if spotify_paused { self.spotify_busy(*lane, now) } else { None };
@@ -1201,6 +1249,7 @@ impl<D: Device> Sound<D> {
                     l.now = None;
                     l.leaving.clear();
                     l.held = None;
+                    l.slow = None;
                 }
                 if let Some(h) = self.hot.as_mut().filter(|h| h.lane.channel == channel) {
                     h.loaded = false;
@@ -1210,6 +1259,8 @@ impl<D: Device> Sound<D> {
         }
         reports.extend(self.device.dropouts().into_iter().map(|(channel, output, n)| Report::Dropouts { channel, output, n }));
         self.spotify_turns(now, &mut reports);
+        let slow: Vec<(Addr, Slow)> = self.lanes.iter_mut().filter_map(|(a, l)| Some((*a, l.slow.take()?))).collect();
+        slow.into_iter().for_each(|(a, s)| self.open_file(a, s, now, &mut reports));
         if let Some(c) = self.coming.as_mut().filter(|c| !c.told) {
             if self.device.spotify_sounds(c.over) {
                 c.told = true;
@@ -1292,10 +1343,9 @@ impl<D: Device> Sound<D> {
                 let h = p.voice.heard();
                 if h.ended {
                     if !std::mem::replace(&mut p.told_end, true) {
-                        reports.push(if p.voice.broken() {
-                            Report::Failed { lane: *a, take: l.take, error: format!("{} stopped: its file can no longer be read", p.clip) }
-                        } else {
-                            Report::Ended { lane: *a, take: l.take }
+                        reports.push(match p.voice.broken() {
+                            Some(why) => failed(*a, l.take, &p.clip, why),
+                            None => Report::Ended { lane: *a, take: l.take },
                         });
                     }
                 } else if let Some(ms) = h.position.filter(|_| report) {
@@ -1312,6 +1362,10 @@ impl<D: Device> Sound<D> {
         }
         reports
     }
+}
+
+fn failed(lane: Addr, take: u64, clip: &str, why: &str) -> Report {
+    if why == NO_ANSWER { Report::Stalled { lane, take } } else { Report::Failed { lane, take, error: format!("{clip} {why}") } }
 }
 
 /// The sound edge on its own thread: send it instructions; what it reports goes to `report`.
@@ -1396,8 +1450,8 @@ mod tests {
         unread: bool,
     }
     impl Voice for FakeVoice {
-        fn broken(&self) -> bool {
-            self.unread
+        fn broken(&self) -> Option<&'static str> {
+            self.unread.then_some("stopped: its file can no longer be read")
         }
         fn levels(&mut self, l: &Levels) {
             let now = *self.clock.lock().unwrap();
@@ -1424,6 +1478,8 @@ mod tests {
 
     #[derive(Default)]
     struct FakeDevice {
+        /// The files whose disk does not answer.
+        stuck: Vec<PathBuf>,
         log: Log,
         gains: Gains,
         /// The time `check` last had, which is when a voice is told its levels.
@@ -1458,6 +1514,9 @@ mod tests {
         fn open(&mut self, _channel: u32, path: &Path, _from: u64, gain: f32) -> Result<Option<Box<dyn Voice>>, String> {
             if self.bad.iter().any(|b| b == path) {
                 return Err("could not be played: the file cannot be decoded".into());
+            }
+            if self.stuck.iter().any(|b| b == path) {
+                return Err(NO_ANSWER.into());
             }
             if self.none || self.down.contains(&_channel) {
                 return Ok(None);
@@ -1977,6 +2036,45 @@ mod tests {
         s.apply(&start(60, "goals/b", 0), 700);
         s.device.heard.lock().unwrap().insert(2, Heard { position: Some(0), length: None, ended: false });
         assert_eq!(s.step(900), [Report::Position { lane: at(60), take: 2, ms: 0, length: None }]);
+    }
+
+    /// Requirements: RP-221 (#638).
+    #[test]
+    fn a_song_whose_disk_does_not_answer_holds_up_no_other() {
+        let mut s = sound();
+        let stuck = s.locate.path("goals/a").unwrap();
+        s.device.stuck = vec![stuck];
+        let playing = |s: &Sound<FakeDevice>, l: u32| s.lanes[&at(l)].now.as_ref().map(|p| p.clip.clone());
+        assert!(s.apply(&start(60, "goals/a", 0), 0).is_empty());
+        assert!(s.apply(&start(20, "goals/b", 0), 10).is_empty());
+        assert_eq!((playing(&s, 60), playing(&s, 20).as_deref()), (None, Some("goals/b")));
+        // it answers within the time: it plays
+        assert!(s.step(4_000).is_empty());
+        s.device.stuck.clear();
+        s.step(4_100);
+        assert_eq!(playing(&s, 60).as_deref(), Some("goals/a"));
+        // not at all: it has failed, once
+        s.device.stuck = vec![s.locate.path("goals/a").unwrap()];
+        s.apply(&start(60, "goals/a", 0), 5_000);
+        assert!(!s.step(9_990).iter().any(|r| matches!(r, Report::Stalled { .. })));
+        assert_eq!(s.step(10_000), [Report::Stalled { lane: at(60), take: 2 }]);
+        assert!(s.step(10_010).is_empty());
+        // stopped, or another song in the lane: it does not come after all
+        for (i, a) in [Audio::Stop { lane: at(60), fade: 0 }, start(60, "goals/b", 0)].into_iter().enumerate() {
+            s.device.stuck = vec![s.locate.path("goals/a").unwrap()];
+            s.apply(&start(60, "goals/a", 0), 20_000);
+            s.apply(&a, 20_100);
+            s.device.stuck.clear();
+            s.step(20_200);
+            assert_ne!(playing(&s, 60).as_deref(), Some("goals/a"), "{i}");
+        }
+        // paused before it came: it comes paused
+        s.device.stuck = vec![s.locate.path("goals/a").unwrap()];
+        s.apply(&start(60, "goals/a", 0), 30_000);
+        s.apply(&Audio::Pause { lane: at(60), fade: 0 }, 30_100);
+        s.device.stuck.clear();
+        s.step(30_200);
+        assert!(s.lanes[&at(60)].now.as_ref().is_some_and(|p| p.paused && p.clip == "goals/a"));
     }
 
     /// Requirements: RP-220 (#616).

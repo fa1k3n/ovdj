@@ -159,7 +159,7 @@ int main(int argc, char **argv) {
     controls.setGameTypes(&gameTypes);
     // the check before a game (#401): the engine's part, and this desk's
     GameCheck gameCheck(&ovcp);
-    gameCheck.setDesk([&] { return GameCheck::Desk{controls.list(), settings.micOn() && deskSound.voiceOffered() ? deskSound.voiceState() : QString(), deskSound.voiceError()}; });
+    gameCheck.setDesk([&] { return GameCheck::Desk{controls.list(), settings.micOn() && deskSound.voiceOffered() ? deskSound.voiceState() : QString(), deskSound.voiceError(), OvcpRules::siteName(ovcpGame.site())}; });
     QObject::connect(&controls, &Controls::changed, &gameCheck, &GameCheck::retell);
     QObject::connect(&deskSound, &DeskSound::changed, &gameCheck, &GameCheck::retell);
     QObject::connect(&settings, &Settings::micChanged, &gameCheck, &GameCheck::retell);

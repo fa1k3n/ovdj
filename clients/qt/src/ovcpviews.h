@@ -50,10 +50,10 @@ class OvcpViews : public QObject {
     Q_PROPERTY(QVariantList formats READ formats NOTIFY changed)
     /// What the button for the next period says; "" when there is no further one.
     Q_PROPERTY(QString nextPeriod READ nextPeriod NOTIFY changed)
-    /// The OVR connection, for Settings › Game: {on, game, connected, polling, text}; `text` says the game chosen.
+    /// The site that the game is on, for Settings › Game: {on, site, name, game, connected, polling, text}; `text` says the game chosen.
     /// And what feeds each section: `gametime`, `matchdata`, each with `…Text` (how OVR answers) and `…Warn`.
     Q_PROPERTY(QVariantMap ovr READ ovr NOTIFY changed)
-    /// The day's games on OVR, after loadGames(): {id, time, home, away, league, arena, status, current}.
+    /// The day's games on that site, after loadGames(): {id, time, home, away, league, arena, status, current}.
     Q_PROPERTY(QVariantList games READ games NOTIFY gamesChanged)
     /// What the game list says instead of games: reading, none today, or why there is no list; empty with games.
     Q_PROPERTY(QString gamesNote READ gamesNote NOTIFY gamesChanged)
@@ -267,11 +267,13 @@ public:
     Q_INVOKABLE void removeFormat(const QString &name);
     Q_INVOKABLE void setTeams(const QString &homeName, const QString &homeCode, const QString &awayName, const QString &awayCode);
 
-    // ---- Settings: the game on OVR ----
+    // ---- Settings: the game on its site ----
+    /// The game is on this site (#467). What is fed by another one follows; with nothing fed it is only remembered here.
+    Q_INVOKABLE void setSite(const QString &site);
     /// Reads the day's games from the server (it may ask the site, up to 8 s).
     Q_INVOKABLE void loadGames();
     Q_INVOKABLE void chooseGame(const QString &id);
-    /// What feeds a section of the match (#191): "gametime" or "matchdata", from "ovr" or "off".
+    /// What feeds a section of the match (#191): "gametime" or "matchdata", from "ovr", "profixio", "genius" or "off".
     Q_INVOKABLE void setFeed(const QString &section, const QString &adapter);
 
     // ---- Settings: Spotify ----
@@ -394,6 +396,9 @@ private:
     OvcpGame *m_game;
     QVariantList m_lanes, m_groups, m_busesLeft;
     /// MATCH GAMES as last read, and what to say instead of a list.
+    QString m_site; // chosen here while no site feeds anything: Engine hears of it with the first section
+    void forgetGames();
+    void readGames();
     QJsonArray m_gameRows;
     QVariantList m_games;
     QString m_gamesNote;

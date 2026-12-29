@@ -5,7 +5,7 @@ Each attack is one of the issue's acceptance criteria, against the real engine, 
     bench/hardening/failures.py                every one of them
     bench/hardening/failures.py output         those whose name has one of the words
 """
-import contextlib, fcntl, hashlib, json, os, pathlib, random, re, signal, subprocess, sys, time
+import array, contextlib, fcntl, hashlib, json, math, os, pathlib, random, re, signal, subprocess, sys, time, wave
 
 import attacks, monkey, power
 from attacks import Box
@@ -123,6 +123,117 @@ def output_lost_named():
 def output_lost_default():
     """The same as the kit is set up: its output is "default", and PipeWire moves the song to whatever other output there is."""
     output("default", 3)
+
+
+# Holds up what the engine reads of a stick, for that engine alone: a stick that stops answering without being gone. While $STICK_DEAD is there.
+DEAD_STICK = r"""
+#define _GNU_SOURCE
+#include <dlfcn.h>
+#include <fcntl.h>
+#include <stdarg.h>
+#include <stdio.h>
+#include <stdlib.h>
+#include <string.h>
+#include <sys/types.h>
+#include <unistd.h>
+static void wait_for(const char *p) { const char *f = getenv("STICK_DEAD"); while (p && f && strstr(p, "/USB/") && !access(f, F_OK)) usleep(10000); }
+static void wait_fd(int fd) { char at[64], to[4096]; snprintf(at, sizeof at, "/proc/self/fd/%d", fd); ssize_t n = readlink(at, to, sizeof to - 1); if (n > 0) { to[n] = 0; wait_for(to); } }
+ssize_t read(int fd, void *b, size_t n) { static ssize_t (*real)(int, void *, size_t); if (!real) real = dlsym(RTLD_NEXT, "read"); wait_fd(fd); return real(fd, b, n); }
+int open64(const char *p, int flags, ...) { static int (*real)(const char *, int, ...); if (!real) real = dlsym(RTLD_NEXT, "open64");
+    va_list a; va_start(a, flags); int mode = va_arg(a, int); va_end(a); wait_for(p); return real(p, flags, mode); }
+"""
+
+
+@failure
+def stick_stops_answering():
+    """A USB stick stops answering while its song plays, without being gone (#638): a short stop is not heard, after a long one the song ends `FAILED` and people are
+    told why, and songs of the computer's own disk are heard at once all the while, also after another song of the stick is pressed."""
+    bad = []
+    with SoundServer(RUN / "ovdj-failures") as s:
+        s.plug(USB, 3000)
+        e = Engine("f-stick", output=USB)
+        lib, dead, stick = e.dir / "dead-stick.so", e.dir / "dead", e.dir / "media/USB/RINK"
+        subprocess.run(["cc", "-shared", "-fPIC", "-x", "c", "-", "-o", str(lib), "-ldl"], input=DEAD_STICK, text=True, check=True)
+        e.env = s.env | {"LD_PRELOAD": str(lib), "STICK_DEAD": str(dead)}
+        stick.mkdir(parents=True)
+        for name in "s0", "s1":
+            with wave.open(str(stick / f"{name}.wav"), "wb") as w:
+                w.setnchannels(2), w.setsampwidth(2), w.setframerate(44100)
+                w.writeframes(array.array("h", (int(9000 * math.sin(i // 2 / 9)) for i in range(44100 * 2 * 60))).tobytes())
+        with e:
+            c, ear, ends, said, a = Client(e, "desk"), Client(e, "ear"), [], [], Ear(s, USB)
+
+            def event(n, b, at):
+                if n == "END":
+                    ends.append((at, b["layer"], b["reason"]))
+                elif n == "WARNING":
+                    said.append((at, json.dumps(b)))
+            ear.on_event = event
+            ear.ask("SUBSCRIBE")
+
+            def wait(seconds, until=None):
+                end = time.monotonic() + seconds
+                while (left := end - time.monotonic()) > 0 and not (until and until()):
+                    listen(ear, min(1, left), until), c.ask("PING"), ear.ask("PING")
+            failed = lambda lane, t: next((at - t for at, l, why in ends if l == lane and at > t and why == "FAILED"), None)
+            told = lambda t: any(at > t and "does not answer" in x for at, x in said)
+
+            def silent(t):
+                """The longest silence since `t`."""
+                on = [t] + [x for x, v in a.heard if x > t and v > .003] + [a.heard[-1][0]]
+                return max(y - x for x, y in zip(on, on[1:]))
+
+            def own(when, line):
+                t = time.monotonic()
+                go(c, line)
+                wait(2, lambda: a.loud(t))
+                if not (at := a.loud(t)) or at - t > 1:
+                    bad.append(f"{when}: a song of the computer's own is heard after {f'{at - t:.1f} s' if at else 'more than 2 s'}")
+                if (took := time.monotonic() - t) and not c.ask("PING").ok:
+                    bad.append(f"{when}: no answer after {took:.1f} s")
+            try:
+                go(c, 'LANE ADD 1-20 "Break music"', 'LANE ADD 1-30 "Penalty"', 'LANE ADD 2-20 "Effects"', "PLAY 1-20 USB/RINK/s0")
+                wait(3, a.loud)
+                wait(1.5)
+                t = time.monotonic()
+                dead.touch()
+                wait(1.5)
+                dead.unlink()
+                wait(2)
+                print(f"    1.5 s without the stick: at most {silent(t):.2f} s of silence", flush=True)
+                if silent(t) > .1:
+                    bad.append(f"the stick stops for 1.5 s: {silent(t):.1f} s of silence")
+                t = time.monotonic()
+                dead.touch()
+                wait(15, lambda: failed("1-20", t) and told(t))
+                if failed("1-20", t) is None:
+                    bad.append(f"the stick stops for good: after 15 s its song has not failed, and it has been silent for {silent(t):.0f} s")
+                else:
+                    print(f"    without the stick: the song has failed after {failed('1-20', t):.1f} s", flush=True)
+                if not told(t):
+                    bad.append("the stick stops for good: nobody is told")
+                own("the stick is dead, another channel", "PLAY 2-20 beat/a")
+                go(c, "STOP 2-20 MIX 0")
+                wait(1)
+                own("the stick is dead", "PLAY 1-30 beat/a")
+                go(c, "STOP 1-30 MIX 0")
+                wait(1)
+                t = time.monotonic()
+                go(c, "PLAY 1-20 USB/RINK/s1")
+                own("another song of the dead stick is pressed", "PLAY 2-20 beat/a")
+                wait(10, lambda: failed("1-20", t))
+                if failed("1-20", t) is None:
+                    bad.append("another song of the dead stick is pressed: after 10 s it has not failed")
+                go(c, "STOP 2-20 MIX 0")
+                dead.unlink()
+                wait(1)
+                own("the stick is back, its own song", "PLAY 1-20 USB/RINK/s0")
+                if not e.alive():
+                    raise Broken("crash", e.tail())
+            finally:
+                dead.unlink(missing_ok=True)
+                a.stop()
+    fail("a dead stick", bad)
 
 
 @failure

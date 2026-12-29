@@ -612,6 +612,46 @@ private slots:
         QVERIFY(QTest::qWaitFor([&] { return !game->sheet().value("show").toBool(); }, 2000));
     }
 
+    /// The other sites' games (#467): handball on Profixio, basketball on Genius Sports.
+    // Requirements: DC-182
+    void theOtherSitesGames() {
+        fake->push("MATCHINFO", R"({"seq":50,"period":1,"clock":"18:10","gametime":{"adapter":"profixio","state":"ok"},"matchdata":{"adapter":"profixio","state":"stale","score":{"home":9,"away":5}},"mismatch":true})");
+        QVERIFY(QTest::qWaitFor([&] { return game->score().value("source").toString() == "Profixio"; }, 2000));
+        QVERIFY(game->sheet().value("show").toBool());
+        QCOMPARE(game->score().value("record").toString(), "Profixio has 9–5");
+        QVERIFY(!game->score().value("ppHome").toBool()); // a suspension is no power play
+        QVERIFY(game->live().startsWith("wait|No answer from Profixio"));
+        QCOMPARE(game->site(), "profixio");
+        fake->push("MATCHINFO", R"({"seq":51,"gametime":{"adapter":"genius","state":"ok"},"matchdata":{"adapter":"genius","state":"ok","score":null},"mismatch":false})");
+        const auto event = [&](int seq, const char *id, const char *type, const char *details) {
+            fake->push("MATCH", QString(R"({"seq":%1,"id":"%2","type":"%3","period":1,"clock":"05:02","team":"TES","details":%4})").arg(seq).arg(id, type, details).toUtf8());
+        };
+        event(52, "g1", "goal", R"({"score":[2,0],"points":2,"situation":"2P","scorer":{"number":11,"first":"Alva","last":"Exempel"},"assists":[]})");
+        event(53, "g2", "goal", R"({"score":[5,0],"points":3,"situation":"3P","scorer":{"number":9,"first":"Saga","last":"Testlund"},"assists":[]})");
+        event(54, "g3", "goal", R"({"score":[6,0],"situation":"FT","scorer":{"number":9,"first":"Saga","last":"Testlund"},"assists":[]})");
+        event(55, "g4", "foul", R"({"player":{"number":23,"first":"Ines","last":"Mallare"},"reason":"personal"})");
+        event(56, "g5", "goal", R"({"score":[1,0],"situation":"7M","scorer":{"number":7,"first":"Mira","last":"Testlund"},"assists":[]})");
+        const auto row = [&](const QString &id) {
+            auto *m = game->events();
+            for (int i = 0; i < m->rowCount(); ++i) {
+                QStringList out;
+                const auto names = m->roleNames();
+                QVariantMap r;
+                for (auto it = names.begin(); it != names.end(); ++it)
+                    r[it.value()] = m->data(m->index(i), it.key());
+                if (r.value("eid") == id)
+                    return QStringList{r.value("type").toString(), r.value("who").toString(), r.value("more").toString(), r.value("tag").toString()};
+            }
+            return QStringList();
+        };
+        QVERIFY(QTest::qWaitFor([&] { return !row("g5").isEmpty(); }, 2000));
+        QCOMPARE(row("g1"), (QStringList{"BASKET", "#11 Alva Exempel", "", ""}));
+        QCOMPARE(row("g2"), (QStringList{"BASKET", "#9 Saga Testlund", "", "3P"}));
+        QCOMPARE(row("g3"), (QStringList{"BASKET", "#9 Saga Testlund", "", "FT"}));
+        QCOMPARE(row("g4"), (QStringList{"FOUL", "#23 Ines Mallare", "personal", ""}));
+        QCOMPARE(row("g5"), (QStringList{"GOAL", "#7 Mira Testlund", "", "7M"}));
+    }
+
     void theScoreBar() {
         const QVariantMap s = game->score();
         QCOMPARE(s.value("homeCode").toString(), "NOR");

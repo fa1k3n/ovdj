@@ -1,0 +1,44 @@
+<!DOCTYPE html><meta charset="utf-8"><title>#467: handball and basketball, live</title>
+<style>
+@font-face{font-family:Barlow;font-weight:400;src:url(../../clients/ovcp-web/fonts/Barlow-Regular.ttf)}
+@font-face{font-family:Barlow;font-weight:600;src:url(../../clients/ovcp-web/fonts/Barlow-SemiBold.ttf)}
+@font-face{font-family:Barlow;font-weight:700;src:url(../../clients/ovcp-web/fonts/Barlow-Bold.ttf)}
+:root{--bg:#0d1f26;--panel:#11272f;--panel2:#173a40;--line:#2a4a53;--ink:#d3dfe2;--strong:#eef3f4;--mute:#9ab0b5;--acc:#5fe0d4;--on:#27575a;--warn:#f0c94a;--ok:#7fd6a0;--home:#e9a24c}
+.light{--bg:#eee8d5;--panel:#fdf6e3;--panel2:#eee8d5;--line:#d8cfb4;--ink:#073642;--strong:#073642;--mute:#5b7078;--acc:#2aa198;--on:#cfe5dc;--warn:#8a6500;--ok:#4f6b00;--home:#a8480f}
+*{box-sizing:border-box;margin:0}body{font:14px Barlow;color:var(--ink);background:var(--bg);font-variant-numeric:tabular-nums;padding:20px;width:760px}
+.p{background:var(--panel);border:1px solid var(--line);border-radius:12px;padding:16px}h2{font-size:15px;font-weight:700;color:var(--home);margin-bottom:14px}
+.r{display:flex;gap:16px;align-items:center;padding:12px 0;border-top:1px solid var(--line)}.r:first-of-type{border-top:0;padding-top:0}
+.l{flex:1}.l b{font-size:15px;font-weight:600;color:var(--strong);display:block}.l span{font-size:13px;color:var(--mute);line-height:1.4;display:block}.l .ok{color:var(--ok)}.l .w{color:var(--warn)}
+.b{height:44px;border:1px solid var(--line);border-radius:9px;padding:0 16px;font-weight:600;color:var(--ink);display:inline-flex;flex-direction:column;justify-content:center;align-items:center;white-space:nowrap}
+.b small{font-weight:400;font-size:12px;color:var(--mute)}.b.on{background:var(--on);border-color:var(--acc);color:var(--strong)}.b.on small{color:var(--ink)}.bs{display:flex;gap:8px}
+.g{display:flex;gap:14px;align-items:center;height:52px;padding:0 12px;border-radius:8px}.g.on{background:var(--panel2);border:1px solid var(--home)}.g i{font-style:normal;width:48px;font-size:15px;color:var(--strong)}
+.g div{flex:1}.g b{color:var(--strong);font-weight:600;display:block}.g span{font-size:12px;color:var(--mute)}.g em{font-style:normal;font-size:12px;color:var(--mute)}.g em.live{color:var(--warn)}
+.sheet{width:1000px;font:700 18px 'Source Code Pro','DejaVu Sans Mono',monospace;background:#d9caa0;color:#29231a}.sheet .x{display:grid;grid-template-columns:34px 86px 136px 76px 1fr;align-items:center;height:46px;border-bottom:1px solid #b7a878;padding:0 12px}
+.sheet .read{opacity:.5;text-decoration:line-through}.sheet .n{background:#cdbd8f}.sheet em{font-style:normal;font-weight:400}.t{border:2px solid #29231a;border-radius:4px;font-size:13px;padding:1px 5px;margin-left:10px}
+.bar{font:600 16px Barlow;background:#241d10;color:#eadfbf;padding:10px 14px;display:flex;gap:16px;align-items:center;width:1000px}.bar b{font-size:22px}.bar .c{color:#5fe0d4;font-weight:700}.bar small{color:#a8997a}.bar .pn{background:#e58ac0;color:#29121f;border-radius:4px;padding:2px 7px;font-size:13px}
+h3{font:600 14px Barlow;color:var(--mute);margin:22px 0 8px}h3:first-child{margin-top:0}
+</style><body><script>
+const q = new URLSearchParams(location.search), s = q.get('s')
+if (q.has('light')) document.documentElement.className = 'light'
+const b = (t, sub, on) => `<span class="b ${on ? 'on' : ''}">${t}${sub ? `<small>${sub}</small>` : ''}</span>`
+const row = (t, note, state, bs, w) => `<div class="r"><div class="l"><b>${t}</b><span>${note}</span>${state ? `<span class="${w ? 'w' : 'ok'}">${state}</span>` : ''}</div><div class="bs">${bs}</div></div>`
+const site = { off: 0, hand: 1, basket: 2 }[s]
+const name = ['OVR', 'Profixio', 'Genius Sports'][site]
+const sites = [['OVR', 'Ice hockey'], ['Profixio', 'Handball, basketball'], ['Genius Sports', 'Basketligan']].map((x, i) => b(...x, i === site)).join('')
+const fed = site > 0
+const game = (t, h, l, st, on) => `<div class="g ${on ? 'on' : ''}"><i>${t}</i><div><b>${h}</b><span>${l}</span></div><em class="${st === 'LIVE' ? 'live' : ''}">${st}</em></div>`
+const setup = () => `<div class="p"><h2>Game time and match data</h2>
+${row('The game is on', 'Where the league reports it.', '', sites)}
+${row('Game time', `The score, the period, the clock and the penalties. ${name} is some seconds late: good to show, not to start music from.`, fed ? `From ${name}` : '', b('By hand', '', !fed) + b(name, '', fed))}
+${row('Match data', `The events and the line-ups. With them the Game sheet shows on In-game.`, fed ? `From ${name}` : '', b('Off', '', !fed) + b(name, '', fed))}
+${row(`Game on ${name}`, fed ? (site === 1 ? 'IK Testhof – Provstads HK · today 13:15' : 'Testby Basket – BC Provstad · today 19:04') : 'No game chosen', '', b(fed ? 'Close' : 'Change …'))}
+${site === 1 ? game('11:00', 'Skissby HK – Mallinge IF', 'Pojkar · Testhallen 1', 'FINAL') + game('13:15', 'IK Testhof – Provstads HK', 'Herrar · Testhallen 1', 'LIVE', 1) + game('15:00', 'HK Exempel – IF Attrapp', 'Damer · Testhallen 1', 'LATER') : ''}
+${site === 2 ? game('19:04', 'Testby Basket – BC Provstad', 'SBL Herr · Testhallen 1', 'LIVE', 1) + game('19:04', 'Exempel BBK – Skissby Basket', 'SBL Herr · Testhallen 2', 'LATER') : ''}</div>`
+const ev = (c, t, team, who, cls = '') => `<div class="x ${cls}"><span>${cls === 'n' ? '▶' : ''}</span><span>${c}</span><span>${t}</span><span>${team}</span><span>${who}</span></div>`
+const tag = t => `<span class="t">${t}</span>`
+const sheet = () => `<h3>Handball</h3><div class="bar">TES <b>9</b><small>Period 1</small><span class="c">18:10</span><small>Profixio</small><b>5</b> PRO <span class="pn">#8 · 1:12</span></div>
+<div class="sheet">${ev('15:17', 'GOAL', 'TES', '#15 Elsa Provare', 'read')}${ev('16:27', 'PENALTY', 'PRO', '#8 Greta Skissgren <em>2 min, Suspension</em>', 'n')}${ev('16:47', 'GOAL', 'TES', `#7 Mira Testlund ${tag('7M')}`)}${ev('18:10', 'TIMEOUT', 'PRO', '')}</div>
+<h3>Basketball</h3><div class="bar">TES <b>11</b><small>Period 1</small><span class="c">6:05</span><small>Genius Sports</small><b>13</b> PRO</div>
+<div class="sheet">${ev('05:02', 'BASKET', 'TES', '#11 Alva Exempel <em>ass #4 Nora Prov</em>', 'read')}${ev('05:31', 'FOUL', 'PRO', '#23 Ines Mallare <em>personal</em>', 'n')}${ev('05:40', 'BASKET', 'TES', `#9 Saga Testlund ${tag('FT')}`)}${ev('06:05', 'BASKET', 'PRO', `#14 Tuva Attrappsson ${tag('3P')}`)}</div>`
+document.body.innerHTML = s === 'sheet' ? sheet() : setup()
+</script>

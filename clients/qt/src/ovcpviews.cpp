@@ -286,7 +286,7 @@ static QString teamField(const QJsonValue &t, const char *key) { return t.isObje
 
 QVariantMap OvcpViews::teams() const {
     const QJsonObject m = m_game->match(), o = m_game->ovr();
-    // OVR names the teams: it feeds something, and its page is read.
+    // The site names the teams: it feeds something, and its page is read.
     const bool named = o.value("on").toBool() && !o.value("last_update").toString().isEmpty() && (m.value("home").isObject() || m.value("away").isObject());
     return {{"home", teamField(m.value("home"), "name")},
             {"homeCode", teamField(m.value("home"), "code")},
@@ -298,7 +298,11 @@ QVariantMap OvcpViews::teams() const {
 
 QVariantMap OvcpViews::ovr() const {
     const QJsonObject o = m_game->ovr();
-    const QString game = o.value("game").toString();
+    const Feed time = feedOf(m_game->match(), o, "gametime"), data = feedOf(m_game->match(), o, "matchdata");
+    const bool on = time.site() || data.site();
+    const QString site = on || m_site.isEmpty() ? m_game->site() : m_site;
+    // Engine's game is on the site that it used last, not on one that is only chosen here
+    const QString game = site == m_game->site() ? o.value("game").toString() : QString();
     QString text = tr("No game chosen");
     for (const QJsonValue &v : m_gameRows)
         if (v.toObject().value("id").toString() == game && !game.isEmpty()) {
@@ -310,27 +314,32 @@ QVariantMap OvcpViews::ovr() const {
     if (text == tr("No game chosen") && !game.isEmpty())
         text = o.value("connected").toBool() && !t.value("home").toString().isEmpty() ? QString("%1 – %2").arg(t.value("home").toString(), t.value("away").toString())
                                                                                      : tr("Game %1").arg(game);
-    const Feed time = feedOf(m_game->match(), o, "gametime"), data = feedOf(m_game->match(), o, "matchdata");
     // The arena's scoreboard (#533): null when the Engine computer has no input for it.
     const QJsonValue board = m_game->match().value("scoreboard");
-    QString gametimeText = time.ovr() || time.scoreboard() ? feedText(time) : QString();
+    const auto from = [](const Feed &f) { return f.site() && f.state == "ok" ? tr("From %1").arg(siteName(f.adapter)) : f.site() || f.scoreboard() ? feedText(f) : QString(); };
+    QString gametimeText = from(time);
     if (const QJsonValue runs = board.toObject().value("running"); !gametimeText.isEmpty() && runs.isBool())
         gametimeText += " · " + (runs.toBool() ? tr("the arena's clock runs") : tr("the arena's clock stands"));
-    return {{"on", o.value("on").toBool()},
+    return {{"on", on},
+            {"site", site},
+            {"name", siteName(site)},
             {"game", game},
             {"connected", o.value("connected").toBool()},
             {"polling", o.value("polling").toBool()},
             {"gametime", time.adapter},
             {"gametimeText", gametimeText},
-            {"gametimeWarn", (time.ovr() || time.scoreboard()) && time.state != "ok"},
+            {"gametimeWarn", (time.site() || time.scoreboard()) && time.state != "ok"},
             {"scoreboard", board.isObject()},
             {"matchdata", data.adapter},
-            {"matchdataText", data.ovr() ? feedText(data) : QString()},
-            {"matchdataWarn", data.ovr() && data.state != "ok"},
+            {"matchdataText", from(data)},
+            {"matchdataWarn", data.site() && data.state != "ok"},
             {"text", text}};
 }
 
 void OvcpViews::buildGames() {
+    for (const char *section : {"matchdata", "gametime"})
+        if (feedOf(m_game->match(), m_game->ovr(), section).site())
+            m_site.clear(); // Engine knows now, and may have gone to another since
     const QString game = m_game->ovr().value("game").toString();
     QVariantList out;
     for (const QJsonValue &v : std::as_const(m_gameRows)) {
@@ -344,12 +353,41 @@ void OvcpViews::buildGames() {
     }
 }
 
+void OvcpViews::forgetGames() {
+    m_gameRows = {};
+    m_games.clear();
+    m_gamesNote.clear();
+    emit gamesChanged();
+}
+
+void OvcpViews::setSite(const QString &site) {
+    const QVariantMap is = ovr();
+    if (is.value("site") == site || !Feed{site, {}}.site())
+        return;
+    forgetGames(); // they are the other site's
+    if (is.value("on").toBool()) // one section takes the other along
+        setFeed(Feed{is.value("matchdata").toString(), {}}.site() ? "matchdata" : "gametime", site);
+    else
+        m_site = site;
+    emit changed();
+}
+
 void OvcpViews::loadGames() {
+    if (const QVariantMap is = ovr(); !is.value("on").toBool() && is.value("site") != m_game->site()) {
+        forgetGames();
+        m_gamesNote = tr("First take the game time or the match data from %1.").arg(is.value("name").toString());
+        emit gamesChanged();
+        return;
+    }
+    readGames();
+}
+
+void OvcpViews::readGames() {
     m_gamesNote = tr("Reading today's games …");
     emit gamesChanged();
     send("MATCH GAMES", tr("Games"), [this](const OvcpMessage &m) {
         if (!m.ok()) {
-            m_gamesNote = m.code == 501 ? tr("Engine reads no game list (it is built without OVR).")
+            m_gamesNote = m.code == 501 ? tr("Engine reads no game list (it is built without %1).").arg(ovr().value("name").toString())
                         : m.code == 503 ? tr("This screen may not do that (pair it with Engine)")
                                         : tr("No game list: %1").arg(reason(m));
             m_gameRows = {};
@@ -372,13 +410,13 @@ void OvcpViews::chooseGame(const QString &id) {
 void OvcpViews::setFeed(const QString &section, const QString &adapter) {
     if (section != "gametime" && section != "matchdata")
         return;
-    send("MATCH " + section.toUpper() + " " + adapter.toUpper(), section == "gametime" ? tr("Game time") : tr("Match data"), [this, adapter](const OvcpMessage &m) {
+    send("MATCH " + section.toUpper() + " " + adapter.toUpper(), section == "gametime" ? tr("Game time") : tr("Match data"), [this, adapter, was = m_game->site()](const OvcpMessage &m) {
         if (m.code == 501)
-            emit toast(tr("Engine is built without OVR"));
+            emit toast(tr("Engine is built without %1").arg(siteName(adapter)));
         else if (!m.ok())
             emit toast(tr("Game time and match data: %1").arg(reason(m)));
-        else if (adapter == "ovr" && m_game->ovr().value("game").toString().isEmpty())
-            loadGames(); // no game chosen: the day's games, to pick one
+        else if (Feed{adapter, {}}.site() && (adapter != was || m_game->ovr().value("game").toString().isEmpty()))
+            readGames(); // no game chosen: the day's games, to pick one
     });
 }
 

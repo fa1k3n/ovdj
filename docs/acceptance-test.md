@@ -1321,29 +1321,29 @@ Needs: the standard game, with songs, and the clock not started. A loudspeaker o
 
 ### A63. Follow a handball or a basketball game
 
-Covers: RP-216
-Needs: the internet, a few songs in the music folder, and a day with games in Handbollsligan or Basketligan. Nobody has followed a live game with OV DJ
-Engine yet. The desk does not know these sites yet: you write the commands in the OVCP terminal (A27), **In-game** says **By hand** while the site gives the
-score, and there is no Game sheet.
+Covers: RP-216, DC-182, RW-48
+Needs: the internet, a few songs in the music folder, a phone that is paired, and a day with games in Handbollsligan or Basketligan.
 
 1. In **Sessions**, start from **Handball**, and put songs on **Home goal** and **Away goal**. In **Automation & Alerts**, add **Goal song at a goal** with
    both, and write `5` at **Not if it was played in the last**: with the 180 seconds it has, most goals in handball would be silent.
-2. Press **Ctrl+Shift+T**. Write `MATCH GAMETIME PROFIXIO`, and then `MATCH MATCHDATA PROFIXIO`. → 202 to both.
-3. Write `MATCH GAMES`. → Today's games on Profixio with time, teams, league and arena, 25 at the most. Find a game that is played now or begins soon. If it is not
-   in the list, find it on www.profixio.com: its number is the last part of the page's address.
-4. Write `MATCH GAME` and the number. → 202. Within half a minute **In-game** has the teams, the score, the half and the clock of the site's own page.
+2. In **Setup › Game**, press **Profixio** at **The game is on**. → The buttons and texts below say Profixio.
+3. Press **Profixio** at **Game time**. → Today's games open, with time, teams, league and arena, 25 at the most. Choose one that is played now or begins
+   soon. Press **Profixio** at **Match data** too. → "From Profixio" in green at both.
+4. Go to **In-game**. → Within half a minute it has the teams, the score, the half and the clock of the site's own page, "Profixio", and the Game sheet.
 5. Open the site's page of the game beside it, and wait for goals. → The score changes within 10 seconds of the page, and the song of the team that scored
    plays once. Goals from before you chose the game play nothing.
-6. Write `MATCH LOG 10`. → The latest events: the goals with who made them, the suspensions (`penalty`) and the time-outs. Write `MATCH ROSTER`. → The
+6. Look at the Game sheet. → The goals with who made them (`7M` at a 7-metre throw), the suspensions and the time-outs. **Home** and **Away** have the
    line-ups. Is anybody or anything wrong?
 7. Follow it over half-time and to the end. → The clock stops and starts with the site's, the second half is **Half 2**, and at the end it is final with
    the right score. Write down how far the clock is from the site's, a few times.
-8. Turn off the internet for a minute. → The last score stays, and the music plays on. Turn it on. → The score is right again within half a minute.
-9. In **Sessions**, start from **Basketball**, and put songs on **Home basket**. Write `MATCH GAMETIME GENIUS`, and then `MATCH INFO`. → `"source"` is
-   `"genius"`, and `"game"` is `null`: the handball game is gone.
-10. Write `MATCH GAMES`, and `MATCH GAME` with the number of a game in Basketligan. → As in steps 4 to 7, in quarters. Before the game begins there are only
-    the teams. The baskets are right with 1, 2 and 3 points, and `MATCH LOG 10` has the fouls.
-11. Write `MATCH GAMETIME OFF` and `MATCH MATCHDATA OFF`, and start from **Hockey**. → The score is yours again.
+8. Turn off the internet for a minute. → "No answer from Profixio", the last score stays, and the music plays on. Turn it on. → The score is right again
+   within half a minute.
+9. In **Sessions**, start from **Basketball**, and put songs on **Home basket**. In **Setup › Game**, press **Genius Sports**. → Both sections say Genius
+   Sports, the handball game is gone, and today's games in Basketligan open.
+10. Choose one. → As in steps 4 to 7, in quarters. Before the game begins there are only the teams. The Game sheet says `BASKET`, with `3P` and `FT` where
+    it was one, and `FOUL`.
+11. Look at the phone, under **Setup › Game time and match data** and on **In-game**. → The same site, game, score and Game sheet.
+12. Press **By hand** and **Off**, then **OVR**, and start from **Hockey**. → The score is yours again.
 
 ## Part B. The desk with the Stream Deck
 
@@ -2309,8 +2309,8 @@ written down as an issue, before the box goes to a venue.
 11. **Pull the USB sound card** while a song plays. → **Pass**: G12 step 5.
 
 **Music from a USB stick** (#616)
-12. **Three sticks**, one each with FAT32, exFAT and NTFS, with some songs; one song has å, ä or ö in its name. Put them in the front socket, one at a time. →
-    **Pass**: within 30 seconds the desk's library finds the songs, with their names right, and they play.
+12. **Three sticks**, one each with FAT32, exFAT and NTFS, with some songs; one song and one stick have å, ä or ö in their names. Put them in the front socket, one at a time. →
+    **Pass**: within 30 seconds the desk's library finds the songs, with their names and the stick's right, and they play.
 13. **Pull it out in a song.** Put two songs of a stick on a shortcut, play it, and pull the stick out. → **Pass**: the music stops within some seconds, the desk
     says that the USB stick was pulled out, and the shortcut that its songs are missing. A song on the box itself plays at once.
 14. **Put it back.** → **Pass**: the songs are no longer missing, and play. Look at the stick in a computer: nothing on it has changed.

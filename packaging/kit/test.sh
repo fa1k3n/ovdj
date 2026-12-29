@@ -11,7 +11,7 @@ server=
 trap 'kill $(jobs -p) $server 2>/dev/null || true; rm -rf "$T"' EXIT
 export OVDJ_KIT_ROOT=$T/root OVDJ_KIT_SHARE=$share OVDJ_KIT_PORT=5992 LOG=$T/log T
 export PATH=$T/bin:$PATH
-mkdir -p "$T/bin" "$T/root/run"; : >"$LOG"
+mkdir -p "$T/bin" "$T/root/run" "$T/root/etc"; : >"$LOG"; echo root:x:0: >"$T/root/etc/group"
 own=$T/root/etc/NetworkManager/system-connections/ovdj-own.nmconnection
 venue=${own/own/venue}
 home=$T/root/home/ovdj
@@ -75,6 +75,10 @@ same "$(tail -1 "$LOG")" "nmcli --wait 30 connection up OV DJ kit"
 says "default-sink-volume = 1.0" "$home/.config/wireplumber/wireplumber.conf.d/60-ovdj-kit.conf"
 ok "a kit is set up, and its network comes last"
 
+same "$(grep -c ^audio: "$T/root/etc/group")" 1
+same "$(stat -c '%s %a' "$home/.config/pulse/cookie")" "256 600"
+ok "its user may use the sound card, and PipeWire lets the Engine in"
+
 same "$(stat -c %a "$own")" 600
 same "$(nm "$own" ssid)" "OV DJ"; same "$(nm "$own" mode)" ap; same "$(nm "$own" zone)" ovdj
 same "$(nm "$own" address1)" 10.42.0.1/24
@@ -103,7 +107,7 @@ ok "the sample game: every song is there, and a press plays the goal song"
 
 # two other kits at their first start, with nothing written on the card: each has a password of its own (#589)
 for other in 1 2; do
-    mkdir -p "$T/other-$other/run"
+    mkdir -p "$T/other-$other/run" "$T/other-$other/etc"; : >"$T/other-$other/etc/group"
     OVDJ_KIT_ROOT=$T/other-$other kit setup --country SE --name "OV DJ" || bad "the first start of kit $other"
     psk=$(nm "$T/other-$other/${own#"$T/root/"}" psk)
     [[ $psk =~ ^[a-z2-9]{10}$ ]] || bad "the password of kit $other: $psk"

@@ -513,7 +513,7 @@ bool OvcpGame::askScorer(const QString &addr) {
     const LaneView is = laneView(lane(addr));
     // OVR tells of goals only while it gives the match data, and answers
     const Feed feed = feedOf(m_match, m_ovr, "matchdata");
-    if ((is.st != "cued" && is.st != "empty") || (feed.ovr() && feed.state != "stale" && feed.state != "waiting"))
+    if ((is.st != "cued" && is.st != "empty") || (feed.site() && feed.state != "stale" && feed.state != "waiting"))
         return false;
     QVariantList players;
     for (const QJsonValue &v : m_client->state().value("automation").toArray()) {
@@ -1226,6 +1226,13 @@ void OvcpGame::applyState(const QJsonObject &st) {
         m_session = st.value("session").toObject();
 }
 
+QString OvcpGame::site() const {
+    for (const char *section : {"matchdata", "gametime"})
+        if (const Feed f = feedOf(m_match, m_ovr, section); f.site())
+            return f.adapter;
+    return m_ovr.value("source").toString("ovr");
+}
+
 void OvcpGame::applyMatch(const QJsonObject &m, bool full) {
     if (full)
         m_match = m;
@@ -1235,7 +1242,7 @@ void OvcpGame::applyMatch(const QJsonObject &m, bool full) {
     if (m.contains("clock"))
         m_matchAt = nowMs();
     const QJsonObject o = m.value("ovr").isObject() ? m.value("ovr").toObject() : m;
-    for (const char *k : {"on", "game", "polling", "connected", "last_update"})
+    for (const char *k : {"on", "source", "game", "polling", "connected", "last_update"})
         if (o.contains(k))
             m_ovr[k] = o.value(k);
     if (!o.contains("connected") && m.value("ovr").isBool())
@@ -1448,7 +1455,7 @@ void OvcpGame::onEvent(const QString &name, const QJsonObject &b) {
         return;
     }
     if (name == "OVR") {
-        for (const char *k : {"on", "game", "polling", "connected", "last_update"})
+        for (const char *k : {"on", "source", "game", "polling", "connected", "last_update"})
             if (b.contains(k))
                 m_ovr[k] = b.value(k);
         gameChanged();
@@ -1926,23 +1933,26 @@ void OvcpGame::buildScore() {
     QString record;
     if (m.value("mismatch").toBool()) {
         const QJsonObject r = m.value("matchdata").toObject().value("score").toObject();
-        record = tr("OVR has %1–%2").arg(r.value("home").toInt()).arg(r.value("away").toInt());
+        record = tr("%1 has %2–%3").arg(siteName(m.value("matchdata").toObject().value("adapter").toString()))
+                     .arg(r.value("home").toInt()).arg(r.value("away").toInt());
     }
+    const bool hockey = feed.adapter != "profixio" && feed.adapter != "genius";
     m_score = {{"home", h},
                {"away", a},
                {"homeCode", home},
                {"awayCode", away},
-               {"top", pre ? tr("Puck drop") : perTxt},
+               {"top", pre ? (feed.adapter == "profixio" || feed.adapter == "genius" ? tr("Start") : tr("Puck drop")) : perTxt},
                {"clock", pre ? hhmm(st) : clockInPeriod(clock, per, m.value("format").toObject())},
                {"pre", pre},
                {"running", m.value("running").toBool()},
                {"penHome", pens[0]},
                {"penAway", pens[1]},
-               {"ppHome", pens[0].size() < pens[1].size()},
-               {"ppAway", pens[1].size() < pens[0].size()},
-               {"ovr", feed.ovr()},
+               // a power play is ice hockey's word
+               {"ppHome", hockey && pens[0].size() < pens[1].size()},
+               {"ppAway", hockey && pens[1].size() < pens[0].size()},
+               {"ovr", feed.site()},
                {"source", feedText(feed)},
-               {"warn", feed.ovr() && feed.state != "ok"},
+               {"warn", feed.site() && feed.state != "ok"},
                {"record", record}};
 }
 
@@ -1994,6 +2004,7 @@ static QString typeName(const QString &type) {
     return type == "goal"      ? OvcpGame::tr("GOAL")
            : type == "penalty" ? OvcpGame::tr("PENALTY")
            : type == "timeout" ? OvcpGame::tr("TIMEOUT")
+           : type == "foul"    ? OvcpGame::tr("FOUL")
            : type == "gk_in"   ? OvcpGame::tr("GK IN")
            : type == "gk_out"  ? OvcpGame::tr("GK OUT")
            : type == "other"   ? OvcpGame::tr("OTHER")
@@ -2013,9 +2024,9 @@ static QString player(const QJsonValue &v) {
 }
 
 void OvcpGame::buildSheet() {
-    const QString game = m_ovr.value("game").toString();
-    // Every screen shows the Game sheet while OVR gives the match data (#40, #191).
-    const bool show = feedOf(m_match, m_ovr, "matchdata").ovr();
+    const QString game = m_ovr.value("game").toString(), on = siteName(site());
+    // Every screen shows the Game sheet while a site gives the match data (#40, #191, #467).
+    const bool show = feedOf(m_match, m_ovr, "matchdata").site();
     const QString tab = m_mode == "collapsed" ? QString() : m_tab;
     if (tab == "events")
         m_badge = 0;
@@ -2034,6 +2045,7 @@ void OvcpGame::buildSheet() {
         const QJsonObject d = e.value("details").toObject();
         const QString type = e.value("type").toString();
         QString who, more, tag, change;
+        bool basket = false;
         if (type == "goal") {
             who = player(d.value("scorer"));
             QStringList as;
@@ -2041,8 +2053,10 @@ void OvcpGame::buildSheet() {
                 as << player(p);
             if (!as.isEmpty())
                 more = tr("ass %1").arg(as.join(", "));
-            if (!d.value("situation").toString().isEmpty() && d.value("situation").toString() != "EQ")
-                tag = d.value("situation").toString();
+            const QString s = d.value("situation").toString();
+            if (!s.isEmpty() && s != "EQ" && s != "2P") // a two-pointer is the plain basket
+                tag = s;
+            basket = m_sport == "basketball" || s == "2P" || s == "3P" || s == "FT";
         } else if (type == "penalty") {
             who = d.value("player").isObject() ? player(d.value("player")) : tr("Team penalty");
             QStringList m;
@@ -2055,12 +2069,15 @@ void OvcpGame::buildSheet() {
             more = m.join(", ");
         } else if (d.value("player").isObject()) {
             who = player(d.value("player"));
+            more = d.value("reason").toString();
+        } else if (type == "foul") {
+            more = d.value("reason").toString();
         } else if (type == "other") {
             more = d.value("text").toString();
         }
         if (e.value("changed").toBool())
             change = type == "goal" && assists(e) > m_seenAssists.value(id, assists(e)) ? tr("ASSIST ADDED") : tr("CHANGED");
-        rows << QVariantMap{{"key", "e:" + id}, {"eid", id}, {"clock", e.value("clock").toString()}, {"type", typeName(type)},
+        rows << QVariantMap{{"key", "e:" + id}, {"eid", id}, {"clock", e.value("clock").toString()}, {"type", basket ? tr("BASKET") : typeName(type)},
                             {"team", e.value("team").toString()}, {"who", who}, {"more", more}, {"tag", tag}, {"change", change},
                             {"read", e.value("read").toBool()}, {"next", id == first}};
     }
@@ -2098,13 +2115,15 @@ void OvcpGame::buildSheet() {
                 msg = {{"missing", true}, {"code", code},
                        {"title", mins > 0 ? tr("Line-up still missing · %1 min to start").arg(mins) : tr("Line-up still missing")},
                        {"text", (name.endsWith('s', Qt::CaseInsensitive)
-                                     ? tr("%1 have not published the line-up in OVR yet. Both coaches sign it before puck drop; it shows here as soon as OVR has it.")
-                                     : tr("%1 has not published the line-up in OVR yet. Both coaches sign it before puck drop; it shows here as soon as OVR has it."))
-                                    .arg(name)}};
+                                     ? tr("%1 have not published the line-up in %2 yet.")
+                                     : tr("%1 has not published the line-up in %2 yet."))
+                                        .arg(name, on) +
+                                    ' ' + (site() == "ovr" ? tr("Both coaches sign it before puck drop; it shows here as soon as OVR has it.") : tr("It shows here as soon as %1 has it.").arg(on))}};
             } else {
                 msg = {{"missing", false}, {"code", ""},
                        {"title", st >= 0 ? tr("Line-up not published yet · game starts %1").arg(hhmm(st)) : tr("Line-up not published yet")},
-                       {"text", tab == "officials" ? tr("The referees and linesmen show here when OVR has them.") : tr("The players and coaches show here when OVR has them.")}};
+                       {"text", tab == "officials" ? (site() == "ovr" ? tr("The referees and linesmen show here when OVR has them.") : tr("The referees show here when %1 has them.").arg(on))
+                                                  : tr("The players and coaches show here when %1 has them.").arg(on)}};
             }
         } else {
             QString next;
@@ -2156,8 +2175,8 @@ void OvcpGame::buildSheet() {
                {"awayDot", dot("away")},
                {"unread", unread},
                {"luUnread", luUnread},
-               {"checked", m_rosterAt ? tr("Line-up from OVR · checked %1").arg(hhmm(m_rosterAt)) : tr("Line-up from OVR")},
-               {"drop", st >= 0 ? tr("Puck drop %1").arg(hhmm(st)) : QString()},
+               {"checked", m_rosterAt ? tr("Line-up from %1 · checked %2").arg(on, hhmm(m_rosterAt)) : tr("Line-up from %1").arg(on)},
+               {"drop", st < 0 ? QString() : site() == "ovr" ? tr("Puck drop %1").arg(hhmm(st)) : tr("Start %1").arg(hhmm(st))},
                {"msg", msg},
                {"empty", game.isEmpty() ? tr("Pick a game in Setup to follow its events.") : tr("No events yet.")}};
 }

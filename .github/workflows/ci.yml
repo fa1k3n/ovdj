@@ -59,8 +59,9 @@ jobs:
           dnf -y -q install python3-numpy python3-pillow flac NetworkManager firewalld
           packaging/kit/samples.py /tmp/kit
           packaging/kit/test.sh target/release/ovdj-engine /tmp/kit
-          dnf -y -q install openssl
+          dnf -y -q install openssl dosfstools exfatprogs ntfsprogs
           python3 packaging/kit/test_update.py
+          python3 packaging/kit/test_usb.py
       # Whether it plays on aarch64, with a sound server and nobody listening. How fast this machine is says nothing of a Pi, so
       # "it does not keep up" (2) is no failure here.
       - name: The load test (#146)

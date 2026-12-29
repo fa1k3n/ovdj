@@ -31,6 +31,8 @@ assert.equal(coverLayer('data:image/jpeg;base64,AAAA/+=='), 'url("data:image/jpe
 const said = (adapter, state) => feedText(feedOf({ gametime: { adapter, state } }, {}, 'gametime'));
 assert.deepEqual([said(null, null), said('ovr', 'ok'), said('ovr', 'waiting'), said('ovr', 'stale')],
   ['By hand', 'OVR', 'Waiting for OVR', 'No answer from OVR']);
+// RW-48: the other sites (#467)
+assert.deepEqual([said('profixio', 'ok'), said('genius', 'waiting'), said('genius', 'stale')], ['Profixio', 'Waiting for Genius Sports', 'No answer from Genius Sports']);
 // RP-210
 assert.deepEqual([said('gpio', 'ok'), said('gpio', 'waiting'), said('gpio', 'stale')], ['Scoreboard', 'No signal from the scoreboard', 'No signal from the scoreboard']);
 assert.equal(feedOf({}, { on: true, connected: false }, 'gametime').adapter, 'off');

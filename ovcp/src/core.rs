@@ -3538,6 +3538,17 @@ impl Core {
         fx
     }
 
+    /// As [`Core::failed`], when the disk that the song is on does not answer (#638): people hear why, once for several in a row.
+    pub fn stalled(&mut self, a: Addr, now: u64) -> Fx {
+        let clip = self.at(a).filter(|l| l.fails == 0).and_then(|l| Some(l.fg.as_ref()?.clip.clone()));
+        let mut fx = self.failed(a, now);
+        if let Some(clip) = clip {
+            let song = self.media.get(&clip).and_then(|i| i.title.clone()).unwrap_or(clip);
+            fx.warnings.push(msg!("disk.no_answer", song = song));
+        }
+        fx
+    }
+
     /// The name of the Spotify song in the lane, to tell that it failed (#607). None for one that follows another that failed: with the
     /// internet gone a whole list fails, and one word is enough.
     fn spotify_song(&self, a: Addr) -> Option<String> {
@@ -5013,6 +5024,26 @@ mod tests {
         has(&mut c);
         assert!(!c.stick_out(&out, 7_000).events.iter().any(|e| e.name == "END"));
         assert_eq!(c.info(Some(at(60)), 7_000).unwrap()["foreground"]["clip"], "goals/a");
+    }
+
+    /// Requirements: RP-221 (#638): of several in a row only the first is told of.
+    #[test]
+    fn a_song_whose_disk_does_not_answer_fails_and_says_why() {
+        let mut c = core();
+        for s in ["USB/RINK/a", "USB/RINK/b"] {
+            c.media.insert(s.into(), ClipInfo { length: 100_000, title: Some(s[9..].into()), ..Default::default() });
+        }
+        c.channels.get_mut(&1).unwrap().lanes.get_mut(&20).unwrap().auto = true;
+        for s in ["USB/RINK/a", "USB/RINK/b", "goals/a"] {
+            c.apply(&load(s, 20), 0).unwrap();
+        }
+        c.apply(&press(20), 0).unwrap();
+        let fx = c.stalled(at(20), 5_000);
+        assert!(fx.events.iter().any(|e| e.name == "END" && e.body["reason"] == "FAILED"), "{:?}", names(&fx));
+        let said: Vec<String> = fx.warnings.iter().map(|w| w.to_string()).collect();
+        assert_eq!(said, ["a cannot be played: the disk or USB stick that it is on does not answer"]);
+        assert!(c.stalled(at(20), 10_000).warnings.is_empty());
+        assert_eq!(c.info(Some(at(20)), 10_000).unwrap()["foreground"]["clip"], "goals/a");
     }
 
     /// Requirements: RP-220 (#616): a lane that plays on by itself goes on with a song that is there.

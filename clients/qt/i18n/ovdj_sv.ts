@@ -1356,12 +1356,8 @@
         <translation>Spotify är inte redo</translation>
     </message>
     <message>
-        <source>OVR</source>
-        <translation>OVR</translation>
-    </message>
-    <message>
-        <source>No game in OVR</source>
-        <translation>Ingen match i OVR</translation>
+        <source>No game in %1</source>
+        <translation>Ingen match på %1</translation>
     </message>
     <message>
         <source>Scoreboard</source>
@@ -3124,6 +3120,42 @@
         <translation>Läser musiken …</translation>
     </message>
     <message>
+        <source>%1 has %2–%3</source>
+        <translation>%1 har %2–%3</translation>
+    </message>
+    <message>
+        <source>%1 have not published the line-up in %2 yet.</source>
+        <translation>%1 har inte lagt ut laguppställningen i %2 än.</translation>
+    </message>
+    <message>
+        <source>%1 has not published the line-up in %2 yet.</source>
+        <translation>%1 har inte lagt ut laguppställningen i %2 än.</translation>
+    </message>
+    <message>
+        <source>Both coaches sign it before puck drop; it shows here as soon as OVR has it.</source>
+        <translation>Båda tränarna skriver under den före nedsläpp; den visas här så snart OVR har den.</translation>
+    </message>
+    <message>
+        <source>It shows here as soon as %1 has it.</source>
+        <translation>Den visas här så snart %1 har den.</translation>
+    </message>
+    <message>
+        <source>The referees show here when %1 has them.</source>
+        <translation>Domarna visas här när %1 har dem.</translation>
+    </message>
+    <message>
+        <source>The players and coaches show here when %1 has them.</source>
+        <translation>Spelarna och ledarna visas här när %1 har dem.</translation>
+    </message>
+    <message>
+        <source>Line-up from %1 · checked %2</source>
+        <translation>Laguppställning från %1 · kontrollerad %2</translation>
+    </message>
+    <message>
+        <source>Line-up from %1</source>
+        <translation>Laguppställning från %1</translation>
+    </message>
+    <message>
         <source>Playing</source>
         <translation>Spelar</translation>
     </message>
@@ -3192,12 +3224,12 @@
         <translation>Bänk</translation>
     </message>
     <message>
-        <source>OVR has %1–%2</source>
-        <translation>OVR har %1–%2</translation>
-    </message>
-    <message>
         <source>Puck drop</source>
         <translation>Nedsläpp</translation>
+    </message>
+    <message>
+        <source>Start</source>
+        <translation>Start</translation>
     </message>
     <message>
         <source>Updated %1</source>
@@ -3222,6 +3254,10 @@
     <message>
         <source>TIMEOUT</source>
         <translation>TIMEOUT</translation>
+    </message>
+    <message>
+        <source>FOUL</source>
+        <translation>FOUL</translation>
     </message>
     <message>
         <source>GK IN</source>
@@ -3256,6 +3292,10 @@
         <translation>ÄNDRAD</translation>
     </message>
     <message>
+        <source>BASKET</source>
+        <translation>KORG</translation>
+    </message>
+    <message>
         <source>REFEREES</source>
         <translation>HUVUDDOMARE</translation>
     </message>
@@ -3288,14 +3328,6 @@
         <translation>Laguppställningen saknas ännu</translation>
     </message>
     <message>
-        <source>%1 have not published the line-up in OVR yet. Both coaches sign it before puck drop; it shows here as soon as OVR has it.</source>
-        <translation>%1 har inte lagt ut laguppställningen i OVR än. Båda tränarna skriver under den före nedsläpp; den visas här så snart OVR har den.</translation>
-    </message>
-    <message>
-        <source>%1 has not published the line-up in OVR yet. Both coaches sign it before puck drop; it shows here as soon as OVR has it.</source>
-        <translation>%1 har inte lagt ut laguppställningen i OVR än. Båda tränarna skriver under den före nedsläpp; den visas här så snart OVR har den.</translation>
-    </message>
-    <message>
         <source>Line-up not published yet · game starts %1</source>
         <translation>Laguppställningen är inte ute än · matchen börjar %1</translation>
     </message>
@@ -3308,20 +3340,12 @@
         <translation>Domarna visas här när OVR har dem.</translation>
     </message>
     <message>
-        <source>The players and coaches show here when OVR has them.</source>
-        <translation>Spelarna och ledarna visas här när OVR har dem.</translation>
-    </message>
-    <message>
-        <source>Line-up from OVR · checked %1</source>
-        <translation>Laguppställning från OVR · kontrollerad %1</translation>
-    </message>
-    <message>
-        <source>Line-up from OVR</source>
-        <translation>Laguppställning från OVR</translation>
-    </message>
-    <message>
         <source>Puck drop %1</source>
         <translation>Nedsläpp %1</translation>
+    </message>
+    <message>
+        <source>Start %1</source>
+        <translation>Start %1</translation>
     </message>
     <message>
         <source>Pick a game in Setup to follow its events.</source>
@@ -3971,8 +3995,8 @@
 <context>
     <name>OvcpScoreEditor</name>
     <message>
-        <source>The score comes from OVR: a change here holds until its next report.</source>
-        <translation>Ställningen kommer från OVR: en ändring här gäller tills nästa rapport.</translation>
+        <source>The score comes from %1: a change here holds until its next report.</source>
+        <translation>Ställningen kommer från %1: en ändring här gäller tills nästa rapport.</translation>
     </message>
     <message>
         <source>Keep it by hand</source>
@@ -4077,12 +4101,12 @@
         <translation>Använd de här lagen</translation>
     </message>
     <message>
-        <source>The teams come from the game followed on OVR: a change here holds until its next report.</source>
-        <translation>Lagen kommer från matchen som följs i OVR: en ändring här gäller tills nästa rapport.</translation>
+        <source>The teams come from the game followed on %1: a change here holds until its next report.</source>
+        <translation>Lagen kommer från matchen som följs på %1: en ändring här gäller tills nästa rapport.</translation>
     </message>
     <message>
-        <source>For a game OVR does not report. A short form left empty is made from the name. A new game keeps the teams; following a game on OVR (Setup) takes its teams.</source>
-        <translation>För en match som inte finns i OVR. En tom kortform görs av namnet. En ny match behåller lagen; att följa en match i OVR (Ställ in) tar dess lag.</translation>
+        <source>For a game %1 does not report. A short form left empty is made from the name. A new game keeps the teams; following a game on %1 (Setup) takes its teams.</source>
+        <translation>För en match som inte finns på %1. En tom kortform görs av namnet. En ny match behåller lagen; att följa en match på %1 (Ställ in) tar dess lag.</translation>
     </message>
     <message>
         <source>Saved sessions · %1</source>
@@ -5146,10 +5170,6 @@
         <translation>Matcher</translation>
     </message>
     <message>
-        <source>Engine reads no game list (it is built without OVR).</source>
-        <translation>Engine läser ingen matchlista (den är byggd utan OVR).</translation>
-    </message>
-    <message>
         <source>No game list: %1</source>
         <translation>Ingen matchlista: %1</translation>
     </message>
@@ -5168,10 +5188,6 @@
     <message>
         <source>Match data</source>
         <translation>Matchdata</translation>
-    </message>
-    <message>
-        <source>Engine is built without OVR</source>
-        <translation>Engine är byggd utan OVR</translation>
     </message>
     <message>
         <source>Game time and match data: %1</source>
@@ -5354,12 +5370,28 @@
         <translation>%1 låtar</translation>
     </message>
     <message>
+        <source>From %1</source>
+        <translation>Från %1</translation>
+    </message>
+    <message>
         <source>the arena's clock runs</source>
         <translation>arenans klocka går</translation>
     </message>
     <message>
         <source>the arena's clock stands</source>
         <translation>arenans klocka står</translation>
+    </message>
+    <message>
+        <source>First take the game time or the match data from %1.</source>
+        <translation>Hämta först matchtiden eller matchdata från %1.</translation>
+    </message>
+    <message>
+        <source>Engine reads no game list (it is built without %1).</source>
+        <translation>Engine läser ingen matchlista (den är byggd utan %1).</translation>
+    </message>
+    <message>
+        <source>Engine is built without %1</source>
+        <translation>Engine är byggd utan %1</translation>
     </message>
     <message>
         <source>Trim</source>
@@ -5573,6 +5605,22 @@
         <translation>Matchtid och matchdata</translation>
     </message>
     <message>
+        <source>The game is on</source>
+        <translation>Matchen finns på</translation>
+    </message>
+    <message>
+        <source>Where the league reports it.</source>
+        <translation>Där förbundet rapporterar den.</translation>
+    </message>
+    <message>
+        <source>Ice hockey</source>
+        <translation>Ishockey</translation>
+    </message>
+    <message>
+        <source>Handball, basketball</source>
+        <translation>Handboll, basket</translation>
+    </message>
+    <message>
         <source>Game time</source>
         <translation>Matchtid</translation>
     </message>
@@ -5581,16 +5629,20 @@
         <translation>För hand</translation>
     </message>
     <message>
-        <source>OVR</source>
-        <translation>OVR</translation>
+        <source>The score, the period, the clock and the penalties. %1 is some seconds late: good to show, not to start music from.</source>
+        <translation>Ställningen, perioden, klockan och utvisningarna. %1 är några sekunder efter: bra att visa, men starta inte musik efter det.</translation>
+    </message>
+    <message>
+        <source>The events and the line-ups. With them the Game sheet shows on In-game.</source>
+        <translation>Händelserna och laguppställningarna. Med dem visas matchprotokollet i Match.</translation>
+    </message>
+    <message>
+        <source>Game on %1</source>
+        <translation>Match på %1</translation>
     </message>
     <message>
         <source>Scoreboard</source>
         <translation>Matchklockan</translation>
-    </message>
-    <message>
-        <source>The score, the period, the clock and the penalties. OVR is 10 to 25 seconds late: good to show, not to start music from. A change by hand holds until its next report.</source>
-        <translation>Ställningen, perioden, klockan och utvisningarna. OVR är 10 till 25 sekunder efter: bra att visa, men starta inte musik efter det. En ändring för hand gäller tills nästa rapport.</translation>
     </message>
     <message>
         <source>Match data</source>
@@ -5599,14 +5651,6 @@
     <message>
         <source>Off</source>
         <translation>Av</translation>
-    </message>
-    <message>
-        <source>The events and the line-ups, from the league's game service (OVR). With OVR the Game sheet shows on In-game.</source>
-        <translation>Händelserna och laguppställningarna, från förbundets matchtjänst (OVR). Med OVR visas matchprotokollet i Match.</translation>
-    </message>
-    <message>
-        <source>Game on OVR</source>
-        <translation>Matchen i OVR</translation>
     </message>
     <message>
         <source>Close</source>
@@ -6840,14 +6884,6 @@
         <translation>För hand</translation>
     </message>
     <message>
-        <source>No answer from OVR</source>
-        <translation>Inget svar från OVR</translation>
-    </message>
-    <message>
-        <source>Waiting for OVR</source>
-        <translation>Väntar på OVR</translation>
-    </message>
-    <message>
         <source>%1 min</source>
         <translation>%1 min</translation>
     </message>
@@ -6898,6 +6934,14 @@
     <message>
         <source>No break</source>
         <translation>Ingen paus</translation>
+    </message>
+    <message>
+        <source>No answer from %1</source>
+        <translation>Inget svar från %1</translation>
+    </message>
+    <message>
+        <source>Waiting for %1</source>
+        <translation>Väntar på %1</translation>
     </message>
     <message>
         <source>%1, running clock</source>
