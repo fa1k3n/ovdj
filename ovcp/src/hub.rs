@@ -2036,6 +2036,12 @@ impl Hub {
                     }
                 }
             }
+            self.core.no_spotify = match status["state"].as_str() {
+                Some("ready") => Value::Null,
+                Some("out") => msg!("spotify.not_logged_in").into(),
+                _ if status["text_id"].is_null() => status["text"].clone(),
+                _ => json!({"id": status["text_id"], "values": status["text_values"], "text": status["text"]}),
+            };
             self.spotify = status.clone();
             let Value::Object(body) = status else { return out };
             self.send(Fx { events: vec![Event { name: "STREAMING", topic: Topic::State, body }], ..Fx::default() }, &mut out);

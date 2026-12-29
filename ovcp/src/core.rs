@@ -637,6 +637,8 @@ pub struct Core {
     rng: u64,
     /// Positions and ends come from the sound edge rather than the clock (`--sound`).
     pub audio_timing: bool,
+    /// Why Spotify plays nothing now, as a message's value; null when it can, or when that is not known.
+    pub no_spotify: Value,
     /// Which Spotify songs are waited for (#418): those of a player that says when a song sounds. None: they start as files do.
     pub slow: Option<fn(&str) -> bool>,
     /// The press that waits for its song, if any: nothing of it has happened yet.
@@ -744,6 +746,7 @@ impl Core {
             talk: None,
             rng: 0x2545_f491_4f6c_dd1d,
             audio_timing: false,
+            no_spotify: Value::Null,
             slow: None,
             coming: None,
             no_sound: false,
@@ -3520,7 +3523,22 @@ impl Core {
     /// The song in a lane failed to play (from the audio engine): it ends. On an AUTO lane where it was playing
     /// the next one starts (see [`Core::advance`]); otherwise the next is cued but not started.
     pub fn failed(&mut self, a: Addr, now: u64) -> Fx {
-        self.settled(now, |c| Some(c.unplayed(a, now)))
+        let song = self.spotify_song(a);
+        let mut fx = self.settled(now, |c| Some(c.unplayed(a, now)));
+        // last: of several warnings a screen shows the last, and this one has the reason
+        fx.warnings.extend(song.map(|song| match &self.no_spotify {
+            Value::Null => msg!("spotify.failed", song = song),
+            why => msg!("spotify.failed_why", song = song, why = why.clone()),
+        }));
+        fx
+    }
+
+    /// The name of the Spotify song in the lane, to tell that it failed (#607). None for one that follows another that failed: with the
+    /// internet gone a whole list fails, and one word is enough.
+    fn spotify_song(&self, a: Addr) -> Option<String> {
+        let lane = self.at(a).filter(|l| l.fails == 0)?;
+        let clip = &lane.fg.as_ref()?.clip;
+        is_spotify(self.track_of(clip)).then(|| self.media.get(clip).and_then(|i| i.title.clone()).unwrap_or_else(|| clip.clone()))
     }
 
     fn unplayed(&mut self, a: Addr, now: u64) -> Fx {
@@ -6915,6 +6933,28 @@ mod tests {
         assert!(c.spotify_failed(SB, 100).events.is_empty());
         let fx = c.spotify_failed(SA, 100);
         assert_eq!(fx.events[0].body["reason"], "FAILED");
+    }
+
+    /// Requirements: RP-219.
+    #[test]
+    fn a_spotify_song_that_fails_says_why_and_a_whole_list_says_it_once() {
+        let mut c = spotify_core();
+        let ids = |fx: &Fx| fx.warnings.iter().filter_map(|w| w.id()).collect::<Vec<_>>();
+        c.apply(&play(SA, 60), 0).unwrap();
+        assert_eq!(ids(&c.spotify_failed(SA, 100)), ["spotify.failed"]);
+        c.no_spotify = msg!("spotify.connection_lost").into();
+        c.apply(&play(SA, 60), 200).unwrap();
+        let fx = c.failed(at(60), 300);
+        assert!(fx.warnings[0].ends_with("The Spotify player lost its connection to Spotify"), "{:?}", fx.warnings);
+        // A file says nothing.
+        c.apply(&play("goals/a", 60), 400).unwrap();
+        assert!(c.failed(at(60), 500).warnings.is_empty());
+        // Break music with only Spotify: the first says it, the last says that the lane stopped.
+        c.apply(&load(SA, 20), 600).unwrap();
+        c.apply(&load(SB, 20), 600).unwrap();
+        c.apply(&press(20), 600).unwrap();
+        assert_eq!(ids(&c.failed(at(20), 700)), ["spotify.failed_why"]);
+        assert_eq!(ids(&c.failed(at(20), 800)), ["lane.none_playable"]);
     }
 
     /// Requirements: RP-56.
