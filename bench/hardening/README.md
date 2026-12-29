@@ -9,7 +9,7 @@ Five programs that try to break the engine and its clients. They only find fault
 | `attacks.py` | one by one: connections that never read or never end, 1200 at once, a full disk, damaged files and game types, wicked Lua scripts, MCP, secrets in the log, an address for notices that hangs, one or two goal songs while a song waits for its beat, the button on the kit's box while the engine restarts or hangs, the computer's clock set in a game and in the warm-up (needs a C compiler), eight minutes of a busy evening |
 | `monkey.py` | OV DJ Desktop through `--automation`: clicks, drags, keys, texts, resizing, the engine going away, another desk that works meanwhile |
 | `web.py` | the same at OV DJ Web in a headless browser (found as `clients/ovcp-web/dev/browser.mjs` says) |
-| `failures.py` | what goes wrong at a venue (#591): the sound card is pulled out in a song, the internet goes in a Spotify song, the desk's Wi-Fi goes in a game, the power goes in a song and in each part of an update, the site that a game is followed on answers badly (`game_sites.py`) |
+| `failures.py` | what goes wrong at a venue (#591): the sound card is pulled out in a song, the internet goes in a Spotify song, the desk's Wi-Fi goes in a game, the power goes in a song and in each part of an update, the site that a game is followed on answers badly, also right after a restart (`game_sites.py`) |
 
     cargo build --release --locked -p ovdj-engine --features server,sound,media,ovr,spotify,mcp
     cmake -S clients/qt -B clients/qt/build -G Ninja && cmake --build clients/qt/build --target ovdj-desktop
