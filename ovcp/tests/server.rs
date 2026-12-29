@@ -775,7 +775,7 @@ fn token(hub: &mut Hub, name: &str) -> String {
     v["token"].as_str().unwrap().to_string()
 }
 
-/// Every way in, tried from another computer that has not paired (#589; the list is docs/decisions/0013): each refuses it, whatever it
+/// Every way in, tried from another computer that has not paired (#589; the list is docs/decisions/0014): each refuses it, whatever it
 /// sends, but for what pairing itself needs. A way in that is added gets a line here.
 /// Requirements: RP-26, RP-205, RP-217.
 #[cfg(all(unix, feature = "sound"))]

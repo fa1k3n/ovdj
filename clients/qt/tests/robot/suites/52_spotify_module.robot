@@ -13,7 +13,7 @@ Widevine Is Asked For Before The Login
     Go To Setup    spotify
     Text Should Contain    spotify-status    Widevine
     Text Should Be    status-spotify    No Spotify
-    Text Should Contain    spotify-rules    not for games
+    Text Should Be    spotify-rules    Spotify is for private listening. Use your own files at games.
     Should Be Visible    spotify-fetch
     Should Not Be Visible    spotify-login
     Take Screenshot    spotify-module

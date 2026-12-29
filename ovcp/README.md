@@ -524,7 +524,7 @@ among the music, about 40 ms later.
 | `ADMIN "name" ON\|OFF` | (#232) `202`: the paired screen is an admin, or no longer; every screen gets `ADMIN {"name","admin"}` on topic STATE. `404` for no such screen, `403` for one that may only read. Only from an admin |
 
 **Nobody is let in by the network alone** (#589), a kit's own Wi-Fi included: every way in is listed in
-[decision 0013](../docs/decisions/0013-every-screen-pairs.md), with who may use it.
+[decision 0014](../docs/decisions/0014-every-screen-pairs.md), with who may use it.
 
 **What a screen may send.** Not paired: `HELLO`, `PAIR pin name`, `PING`, `VERSION` and `BYE`; anything else is
 `503 <COMMAND> FAILED`. Read only (`READONLY`, for a scoreboard): also what changes nothing: `SUBSCRIBE`,

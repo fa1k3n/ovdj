@@ -1,4 +1,4 @@
-# 0013: Every screen pairs, also on the box's own Wi-Fi
+# 0014: Every screen pairs, also on the box's own Wi-Fi
 
 - **Status:** accepted
 - **Date:** 2026-12-28
