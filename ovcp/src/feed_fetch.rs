@@ -173,7 +173,7 @@ struct Reader {
     pushes: Option<tokio::task::JoinHandle<()>>,
     /// Genius Sports' mark of the JSON last read, and what it said.
     tag: Option<(String, Read)>,
-    /// Whether Genius Sports' JSON of the game has been read: its table has begun.
+    /// Whether Genius Sports' JSON of the game has been read, now or before a restart: its table has begun.
     begun: bool,
     /// The game in the league's list, and when that was read.
     listed: Option<(Option<Page>, Instant)>,
@@ -313,6 +313,7 @@ pub async fn run(s: Shared, lists: Lists) {
         if (site, &game, now.switches) != (following.0, &following.1, following.2) {
             following = (site, game.clone(), now.switches);
             reader = Reader::new(&game);
+            reader.begun = now.begun;
             (last, had) = (None, None);
         }
         if last.as_ref().is_some_and(|p| p.final_) && read.elapsed() < FINAL_EVERY {
