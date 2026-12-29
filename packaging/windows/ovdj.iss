@@ -53,6 +53,13 @@ Type: files; Name: "{autodesktop}\Puckspin.lnk"
 Type: files; Name: "{app}\*.dll"
 Type: filesandordirs; Name: "{app}\qml"
 Type: filesandordirs; Name: "{app}\ovdj\web"
+; what was chosen the last time and is not now (#142): Inno Setup leaves it by itself
+Type: files; Name: "{app}\ovdj-desktop.exe"; Components: not desk
+Type: files; Name: "{autoprograms}\OV DJ Desktop.lnk"; Components: not desk
+Type: files; Name: "{autodesktop}\OV DJ Desktop.lnk"; Tasks: not desktopicon
+Type: filesandordirs; Name: "{app}\ovdj"; Components: not box
+Type: files; Name: "{autoprograms}\OV DJ Engine.lnk"; Components: not box
+Type: files; Name: "{autostartup}\OV DJ Engine.lnk"; Tasks: not autostart
 
 [Icons]
 Name: "{autoprograms}\OV DJ Desktop"; Filename: "{app}\ovdj-desktop.exe"; Components: desk
@@ -67,7 +74,7 @@ Name: autostart; Description: "Start OV DJ Engine with Windows"; Components: box
 Name: firewall; Description: "Let tablets and other computers on private networks reach OV DJ Engine (opens TCP 5270 and 5271 in the firewall)"; Components: box; Check: IsAdminInstallMode
 
 [Run]
-Filename: "{sys}\netsh.exe"; Parameters: "advfirewall firewall delete rule name=""OV DJ"""; Flags: runhidden; Tasks: firewall
+Filename: "{sys}\netsh.exe"; Parameters: "advfirewall firewall delete rule name=""OV DJ"""; Flags: runhidden; Check: IsAdminInstallMode
 Filename: "{sys}\netsh.exe"; Parameters: "advfirewall firewall add rule name=""OV DJ"" dir=in action=allow protocol=TCP localport=5270,5271 profile=private program=""{app}\ovdj\ovdj-engine.exe"""; Flags: runhidden; Tasks: firewall
 Filename: "{app}\ovdj\ovdj-tray.exe"; Description: "{cm:LaunchProgram,OV DJ Engine}"; Flags: nowait postinstall skipifsilent; Components: box
 Filename: "{app}\ovdj-desktop.exe"; Description: "{cm:LaunchProgram,OV DJ Desktop}"; Flags: nowait postinstall skipifsilent; Components: desk
