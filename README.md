@@ -57,6 +57,7 @@ The commands are the same in both. See [ovcp/README.md](ovcp/README.md).
 | `spotify/`, `store/` | Parts of OV DJ Engine: Spotify through its web player, and files kept whole on disk |
 | `clients/qt/` | The desktop app, in Qt 6 (C++ and QML), which also drives a Stream Deck: the XL, the 15-key one, the Neo, the Mini or the Pedal ([clients/qt/README.md](clients/qt/README.md)) |
 | `clients/ovcp-web/` | The web screen, which OV DJ Engine serves at `http://SERVER:5271/`. On a phone it is the remote |
+| `compliance/` | [The CE file for the OV DJ box](compliance/README.md): a draft, nothing in it is tested or declared |
 | `docs/decisions/` | Why it is built as it is: [the decisions](docs/decisions/README.md), to read before changing the architecture |
 | `requirements/` | What OV DJ must do, one file per area, with the tests that check it |
 | `design/` | The pictures each screen was built from |
