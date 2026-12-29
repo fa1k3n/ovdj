@@ -22,6 +22,8 @@ pub use crate::words::{Adapters, DataAdapter, Format, OVR, Overtime, Source, Tim
 
 /// Failed fetches in a row before OVR counts as down.
 pub const FAILS: u32 = 3;
+/// So many readings in a row that say a begun game has not begun (#613), about a minute, and it is so: the table started it over.
+pub const BLANKS: u32 = 6;
 
 /// The game time: what a venue's scoreboard shows, whichever adapter gives it. Shaped by what score tables send, as
 /// they send the most; an adapter that does not know a field leaves it None. A table counts a period down: its clock
@@ -202,6 +204,8 @@ pub struct Game {
     /// OVR answers: the last page was read.
     pub connected: bool,
     fails: u32,
+    /// Readings in a row without anything of a game that has begun ([`BLANKS`]).
+    blanks: u32,
     /// The last page read for the game followed.
     pub page: Option<Page>,
     pub roster: Option<Roster>,
@@ -672,7 +676,7 @@ impl Game {
         self.game = g;
         self.switches += 1;
         self.connected = false;
-        self.fails = 0;
+        (self.fails, self.blanks) = (0, 0);
         self.page = None;
         self.roster = None;
         self.record = None;
@@ -698,6 +702,21 @@ impl Game {
             events.push(self.info_event());
         }
         events
+    }
+
+    /// Whether a page read for `game` has lost the game (#613): it has begun, and the page has no events and no period. A site may answer so
+    /// once by mistake, so it counts as a failed reading; when it goes on ([`BLANKS`]) the page is right.
+    pub fn blank(&mut self, site: Source, game: &str, page: &Page) -> bool {
+        if site != self.source || self.game.as_deref() != Some(game) || !self.on() {
+            return false;
+        }
+        let nothing = |p: &Page| p.events.is_empty() && p.period.unwrap_or(0) == 0 && !p.final_;
+        if !nothing(page) || self.page.as_ref().is_none_or(nothing) {
+            self.blanks = 0;
+            return false;
+        }
+        self.blanks += 1;
+        self.blanks < BLANKS
     }
 
     /// A page read for `game`. The first page after being down says `OVR` connected; then each change is a
