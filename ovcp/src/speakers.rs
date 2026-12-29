@@ -19,7 +19,7 @@ use std::collections::{BTreeMap, HashMap, VecDeque};
 use std::path::Path;
 use std::rc::{Rc, Weak};
 use std::sync::atomic::{AtomicBool, AtomicI64, AtomicU32, AtomicU64, Ordering};
-use std::sync::{Arc, Mutex};
+use std::sync::{Arc, Condvar, Mutex, mpsc};
 use std::time::{Duration, Instant};
 
 use ovdj_names::{Message, msg};
@@ -30,7 +30,9 @@ use crate::desks::{DeskStream, Desks};
 use crate::grid::Meet;
 use crate::line::PFL;
 use crate::mic::{Among, Mic, Mouth};
-use crate::sound::{DECLICK_MS, Device, Found, Gain, Health, Heard, Hearing, Levels, Output, Place, Play, Stream, Voice, file_problem};
+use crate::sound::{
+    DECLICK_MS, Device, Found, Gain, Health, Heard, Hearing, Levels, NO_ANSWER, NO_SOUND, Output, Place, Play, Stream, Voice, file_problem,
+};
 use crate::spectrum::{self, Ear};
 use crate::words::Shape;
 
@@ -932,17 +934,26 @@ impl Legs {
     }
 }
 
+/// What went wrong with a song's file while it played.
+#[derive(Default)]
+struct Fault {
+    /// It can no longer be read.
+    unread: AtomicBool,
+    /// Its disk gave nothing for [`NO_SOUND`] ms.
+    silent: AtomicBool,
+}
+
 /// A song's file, which notes when it cannot be read: a decoder takes that for the song's end.
 struct Tape {
     file: std::fs::File,
-    broken: Arc<AtomicBool>,
+    fault: Arc<Fault>,
 }
 
 impl std::io::Read for Tape {
     fn read(&mut self, buf: &mut [u8]) -> std::io::Result<usize> {
         self.file.read(buf).inspect_err(|e| {
             if e.kind() != std::io::ErrorKind::Interrupted {
-                self.broken.store(true, Ordering::Relaxed);
+                self.fault.unread.store(true, Ordering::Relaxed);
             }
         })
     }
@@ -954,19 +965,189 @@ impl std::io::Seek for Tape {
     }
 }
 
-type Song = Decoder<std::io::BufReader<Tape>>;
+/// How much of a song is read ahead, ms, and how much there is before it starts, or goes on after it ran dry.
+const AHEAD: u64 = 3_000;
+const FIRST: u64 = 100;
+/// How long an output waits for a song that ran dry, once, before it goes on without it. The tests ask much faster than an output.
+const PATIENCE: Duration = Duration::from_millis(if cfg!(test) { 5_000 } else { 10 });
+/// How long the sound thread waits for a file to open before it does something else meanwhile.
+const SOON: Duration = Duration::from_millis(300);
 
-/// A song's file opened: its sound, its length, and whether it could no longer be read.
-struct Opened {
-    dec: Song,
-    length: Option<u64>,
-    broken: Arc<AtomicBool>,
+/// A song that a thread of its own reads and decodes ahead (#638). A disk may stop answering without being gone (a worn USB stick, a
+/// network disk), and a read then waits for as long as that lasts: an output that waited with it would silence every other song too.
+/// Dry, it gives silence, and leaves out as much of the song when that comes back: so it is where the clock says all the time.
+struct Ahead {
+    tank: Arc<Tank>,
+    channels: ChannelCount,
+    rate: SampleRate,
+    fault: Arc<Fault>,
+    patience: Duration,
+    local: VecDeque<Sample>,
+    /// The samples of silence given since it ran dry, and those of them that the song has not caught up with.
+    dry: Option<(u64, u64)>,
+    /// The last frame, which dies away; and the frames left of the ramp up when it goes on, of how many.
+    last: Vec<Sample>,
+    rise: (u32, u32),
+    /// The samples given of this frame.
+    i: usize,
 }
+
+/// What is read of a song and not played yet.
+#[derive(Default)]
+struct Tank {
+    inner: Mutex<TankIn>,
+    more: Condvar,
+    room: Condvar,
+}
+
+#[derive(Default)]
+struct TankIn {
+    has: VecDeque<Sample>,
+    /// The song has no more.
+    ended: bool,
+    /// Nobody plays it any more.
+    left: bool,
+}
+
+impl Ahead {
+    fn new(channels: ChannelCount, rate: SampleRate, fault: Arc<Fault>, patience: Duration) -> Ahead {
+        let last = vec![0.0; channels.get() as usize];
+        let ramp = (rate.get() * DECLICK_MS as u32 / 1000).max(1);
+        Ahead { tank: Arc::default(), channels, rate, fault, patience, local: VecDeque::new(), dry: None, last, rise: (0, ramp), i: 0 }
+    }
+
+    fn samples(&self, ms: u64) -> usize {
+        (u64::from(self.rate.get()) * ms / 1000) as usize * self.channels.get() as usize
+    }
+
+    /// The next samples to `local`; false when the song is over.
+    fn fill(&mut self) -> bool {
+        let (n, first, most) = (CHUNK * self.channels.get() as usize, self.samples(FIRST), self.samples(NO_SOUND) as u64);
+        let mut t = lock(&self.tank.inner);
+        if self.dry.is_none() && t.has.is_empty() && !t.ended {
+            t = self.tank.more.wait_timeout_while(t, self.patience, |t| t.has.is_empty() && !t.ended).unwrap_or_else(|p| p.into_inner()).0;
+            if t.has.is_empty() && !t.ended {
+                self.dry = Some((0, 0));
+            }
+        }
+        if let Some((given, behind)) = &mut self.dry {
+            let late = (*behind).min(t.has.len() as u64);
+            t.has.drain(..late as usize);
+            *behind -= late;
+            self.tank.room.notify_one();
+            if *behind > 0 || t.has.len() < first {
+                if t.ended && t.has.is_empty() {
+                    return false;
+                }
+                if !t.ended {
+                    if *given >= most {
+                        self.fault.silent.store(true, Ordering::Relaxed);
+                        t.left = true;
+                        return false;
+                    }
+                    (*given, *behind) = (*given + n as u64, *behind + n as u64);
+                    drop(t);
+                    for _ in 0..CHUNK {
+                        self.last.iter_mut().for_each(|x| *x *= 0.95);
+                        self.local.extend(&self.last);
+                    }
+                    return true;
+                }
+            }
+            self.dry = None;
+            self.rise.0 = self.rise.1;
+        }
+        let n = n.min(t.has.len());
+        self.local.extend(t.has.drain(..n));
+        self.tank.room.notify_one();
+        n > 0
+    }
+}
+
+impl Drop for Ahead {
+    fn drop(&mut self) {
+        lock(&self.tank.inner).left = true;
+        self.tank.room.notify_one();
+    }
+}
+
+impl Iterator for Ahead {
+    type Item = Sample;
+    fn next(&mut self) -> Option<Sample> {
+        if self.local.is_empty() && !self.fill() {
+            return None;
+        }
+        let mut x = self.local.pop_front()?;
+        if self.dry.is_none() {
+            let (left, of) = self.rise;
+            if left > 0 {
+                x *= 1.0 - left as f32 / of as f32;
+            }
+            self.last[self.i] = x;
+        }
+        self.i += 1;
+        if self.i == self.last.len() {
+            self.i = 0;
+            if self.dry.is_none() {
+                self.rise.0 = self.rise.0.saturating_sub(1);
+            }
+        }
+        Some(x)
+    }
+}
+
+impl Source for Ahead {
+    fn current_span_len(&self) -> Option<usize> {
+        None
+    }
+    fn channels(&self) -> ChannelCount {
+        self.channels
+    }
+    fn sample_rate(&self) -> SampleRate {
+        self.rate
+    }
+    fn total_duration(&self) -> Option<Duration> {
+        None
+    }
+}
+
+impl Tank {
+    /// Reads `src` to its end, always `most` samples ahead, until nobody plays it. `ready` is called once, when there are `first` or it is over.
+    fn read(&self, mut src: impl Iterator<Item = Sample>, first: usize, most: usize, ready: impl FnOnce()) {
+        const PIECE: usize = 2_048;
+        let mut ready = Some(ready);
+        loop {
+            let piece: Vec<Sample> = src.by_ref().take(PIECE).collect();
+            let mut t = lock(&self.inner);
+            t.has.extend(&piece);
+            t.ended = piece.len() < PIECE;
+            let (ended, has) = (t.ended, t.has.len());
+            self.more.notify_one();
+            drop(t);
+            if ended || has >= first {
+                ready.take().into_iter().for_each(|f| f());
+            }
+            let t = self.room.wait_while(lock(&self.inner), |t| t.has.len() >= most && !t.ended && !t.left).unwrap_or_else(|p| p.into_inner());
+            if ended || t.left {
+                return;
+            }
+        }
+    }
+}
+
+/// A song's file opened: its sound, its length, and what went wrong with it since.
+struct Opened {
+    dec: Ahead,
+    length: Option<u64>,
+    fault: Arc<Fault>,
+}
+
+type Opening = mpsc::Receiver<Result<Opened, String>>;
 
 /// A file.
 struct FileVoice {
     legs: Rc<Legs>,
-    broken: Arc<AtomicBool>,
+    fault: Arc<Fault>,
     splice: Arc<SpliceCtl>,
     channels: ChannelCount,
     rate: SampleRate,
@@ -975,7 +1156,7 @@ struct FileVoice {
     /// The frame of the splice at which this file started.
     base: u64,
     /// Where the file told ahead starts, and its length.
-    next: Option<(u64, Option<u64>, Arc<AtomicBool>)>,
+    next: Option<(u64, Option<u64>, Arc<Fault>)>,
     /// It came in on another song's beat.
     bent: Option<Bent>,
 }
@@ -1006,32 +1187,55 @@ impl FileVoice {
     }
 }
 
-/// A file's sound from `from` ms, and its length.
-fn open_file(path: &Path, from: u64) -> Result<Opened, String> {
-    open_at(path, |_| Duration::from_millis(from))
+/// Opens a file on a thread of its own, which then reads it ahead: its sound from where `from` says, given its sound's frames a second.
+fn open_at(path: &Path, from: impl Fn(&dyn Source) -> Duration + Send + 'static) -> Opening {
+    let (tx, rx) = mpsc::channel();
+    let (path, failed) = (path.to_path_buf(), tx.clone());
+    let read = move || {
+        let (mut dec, fault) = match decoder(&path) {
+            Ok(x) => x,
+            Err(e) => return drop(tx.send(Err(e))),
+        };
+        let length = dec.total_duration().map(|d| d.as_millis() as u64);
+        let from = from(&dec);
+        if !from.is_zero() {
+            if let Err(e) = dec.try_seek(from) {
+                eprintln!("sound: {}: cannot seek to {} ms: {e}", path.display(), from.as_millis());
+            }
+        }
+        let ahead = Ahead::new(dec.channels(), dec.sample_rate(), fault.clone(), PATIENCE);
+        let (tank, first, most) = (ahead.tank.clone(), ahead.samples(FIRST), ahead.samples(AHEAD));
+        tank.read(dec, first, most, move || drop(tx.send(Ok(Opened { dec: ahead, length, fault }))));
+    };
+    if let Err(e) = std::thread::Builder::new().name("song".into()).spawn(read) {
+        let _ = failed.send(Err(file_problem(&e)));
+    }
+    rx
 }
 
-/// A file's sound from where `from` says, given its sound's frames a second, and its length.
-fn open_at(path: &Path, from: impl Fn(&dyn Source) -> Duration) -> Result<Opened, String> {
+/// What came of it within `wait`.
+fn opened(o: &Opening, wait: Duration) -> Result<Opened, String> {
+    o.recv_timeout(wait).unwrap_or_else(|e| {
+        Err(match e {
+            mpsc::RecvTimeoutError::Timeout => NO_ANSWER.into(),
+            mpsc::RecvTimeoutError::Disconnected => "could not be played: the file cannot be decoded".into(),
+        })
+    })
+}
+
+fn decoder(path: &Path) -> Result<(Decoder<std::io::BufReader<Tape>>, Arc<Fault>), String> {
     let file = std::fs::File::open(path).map_err(|e| file_problem(&e))?;
     let size = file.metadata().map_err(|e| file_problem(&e))?.len();
-    let broken = Arc::<AtomicBool>::default();
+    let fault = Arc::<Fault>::default();
     // as rodio opens a file of its own
-    let tape = std::io::BufReader::new(Tape { file, broken: broken.clone() });
-    let mut dec = Decoder::builder()
+    let tape = std::io::BufReader::new(Tape { file, fault: fault.clone() });
+    let dec = Decoder::builder()
         .with_data(tape)
         .with_byte_len(size)
         .with_seekable(true)
         .build()
         .map_err(|e| format!("could not be played: the file cannot be decoded ({e})"))?;
-    let length = dec.total_duration().map(|d| d.as_millis() as u64);
-    let from = from(&dec);
-    if !from.is_zero() {
-        if let Err(e) = dec.try_seek(from) {
-            eprintln!("sound: {}: cannot seek to {} ms: {e}", path.display(), from.as_millis());
-        }
-    }
-    Ok(Opened { dec, length, broken })
+    Ok((dec, fault))
 }
 
 impl Voice for FileVoice {
@@ -1070,12 +1274,12 @@ impl Voice for FileVoice {
         let (told, next) = match next {
             None => (None, None),
             Some((path, from, gain)) => {
-                let Opened { dec, length, broken } = open_file(path, from)?;
+                let Opened { dec, length, fault } = opened(&open_at(path, move |_| Duration::from_millis(from)), SOON)?;
                 let dec = dec.amplify(gain);
                 let same = dec.channels() == self.channels && dec.sample_rate() == self.rate;
                 let src: Box<dyn Source + Send> =
                     if same { Box::new(dec) } else { Box::new(rodio::source::UniformSourceIterator::new(dec, self.channels, self.rate)) };
-                (Some(Follow { src, at, fade: self.frames(fade), shape, inside: from > 0 }), Some((from, length, broken)))
+                (Some(Follow { src, at, fade: self.frames(fade), shape, inside: from > 0 }), Some((from, length, fault)))
             }
         };
         self.next = next;
@@ -1089,13 +1293,14 @@ impl Voice for FileVoice {
         }
         self.base = at - 1;
         self.bent = None;
-        if let Some((from, length, broken)) = self.next.take() {
-            (self.from, self.length, self.broken) = (from, length, broken);
+        if let Some((from, length, fault)) = self.next.take() {
+            (self.from, self.length, self.fault) = (from, length, fault);
         }
         true
     }
-    fn broken(&self) -> bool {
-        self.broken.load(Ordering::Relaxed)
+    fn broken(&self) -> Option<&'static str> {
+        let is = |f: &AtomicBool| f.load(Ordering::Relaxed);
+        is(&self.fault.silent).then_some(NO_ANSWER).or(is(&self.fault.unread).then_some("stopped: its file can no longer be read"))
     }
     fn place(&self, ms: u64) -> Option<Place> {
         Some(Place { given: self.splice.given.clone(), at: self.frame_of(ms)?, rate: self.rate.get() })
@@ -1261,8 +1466,18 @@ struct Phones {
     lag: usize,
 }
 
+/// A file that is being opened, and when it was last asked for.
+struct Slow {
+    path: std::path::PathBuf,
+    from: u64,
+    song: Opening,
+    asked: u64,
+}
+
 /// The outputs of every channel.
 pub struct Speakers<B: Backend> {
+    /// The files that take their time to open.
+    opening: Vec<Slow>,
     backend: B,
     devs: Vec<Dev>,
     outs: BTreeMap<(u32, usize), Out>,
@@ -1304,6 +1519,7 @@ impl<B: Backend> Speakers<B> {
             }
         }
         Speakers {
+            opening: Vec::new(),
             backend,
             devs,
             outs,
@@ -1454,11 +1670,21 @@ impl<B: Backend> Speakers<B> {
 impl<B: Backend> Device for Speakers<B> {
     fn open(&mut self, channel: u32, path: &Path, from: u64, gain: f32) -> Result<Option<Box<dyn Voice>>, String> {
         // The file is checked even without a device, so a missing file shows before the match.
-        let Opened { dec, length, broken } = open_file(path, from)?;
+        // One that takes its time is asked for again, and is the same one then.
+        let i = self.opening.iter().position(|o| o.path == path && o.from == from);
+        let (o, wait) = match i {
+            Some(i) => (self.opening.swap_remove(i), Duration::ZERO),
+            None => (Slow { path: path.into(), from, song: open_at(path, move |_| Duration::from_millis(from)), asked: 0 }, SOON),
+        };
+        let Opened { dec, length, fault } = opened(&o.song, wait).inspect_err(|e| {
+            if e == NO_ANSWER {
+                self.opening.push(Slow { asked: self.now, ..o });
+            }
+        })?;
         let (channels, rate, splice) = (dec.channels(), dec.sample_rate(), Arc::<SpliceCtl>::default());
         let src = Splice::new(Box::new(dec.amplify(gain)), splice.clone());
         let Some(legs) = self.voice(channel, Box::new(src), Arc::default(), false) else { return Ok(None) };
-        Ok(Some(Box::new(FileVoice { legs, broken, splice, channels, rate, from, length, base: 0, next: None, bent: None })))
+        Ok(Some(Box::new(FileVoice { legs, fault, splice, channels, rate, from, length, base: 0, next: None, bent: None })))
     }
 
     fn open_on_beat(
@@ -1471,10 +1697,11 @@ impl<B: Backend> Device for Speakers<B> {
         wait: u64,
     ) -> Result<Option<Box<dyn Voice>>, String> {
         // A little before it comes in: the stretching needs that for a clean start.
-        let at = |d: &dyn Source| meet.from * u64::from(d.sample_rate().get()) / 1000;
-        let before = |d: &dyn Source| Warp::<Song>::before(d.channels().get(), d.sample_rate().get()).min(at(d));
-        let Opened { dec, length, broken } =
-            open_at(path, |d| Duration::from_secs_f64((at(d) - before(d)) as f64 / f64::from(d.sample_rate().get())))?;
+        let from = meet.from;
+        let at = move |d: &dyn Source| from * u64::from(d.sample_rate().get()) / 1000;
+        let before = move |d: &dyn Source| Warp::<Ahead>::before(d.channels().get(), d.sample_rate().get()).min(at(d));
+        let start = move |d: &dyn Source| Duration::from_secs_f64((at(d) - before(d)) as f64 / f64::from(d.sample_rate().get()));
+        let Opened { dec, length, fault } = opened(&open_at(path, start), SOON)?;
         let (channels, rate, lead) = (dec.channels(), dec.sample_rate(), before(&dec));
         let frames = |ms: u32| u64::from(ms) * u64::from(rate.get()) / 1000;
         let knots: Vec<Knot> = meet.knots.iter().map(|(heard, song)| Knot { heard: frames(*heard), song: frames(*song) }).collect();
@@ -1487,7 +1714,7 @@ impl<B: Backend> Device for Speakers<B> {
         let src = Splice::new(Box::new(song), splice.clone());
         let Some(legs) = self.voice(channel, Box::new(src), Arc::default(), false) else { return Ok(None) };
         let bent = Some(Bent { gate, ahead, own_from: meet.own_from(), own });
-        Ok(Some(Box::new(FileVoice { legs, broken, splice, channels, rate, from: meet.from, length, base: 0, next: None, bent })))
+        Ok(Some(Box::new(FileVoice { legs, fault, splice, channels, rate, from: meet.from, length, base: 0, next: None, bent })))
     }
 
     #[cfg(feature = "spotify")]
@@ -1633,6 +1860,7 @@ impl<B: Backend> Device for Speakers<B> {
         self.now = now;
         self.tones.retain(|(until, _)| *until > now);
         self.falls.retain(|(until, _)| *until > now);
+        self.opening.retain(|o| now.saturating_sub(o.asked) < 1_000);
         // A stream that says its device went away.
         for d in 0..self.devs.len() {
             if let Some(why) = self.devs[d].stream.as_ref().and_then(|s| s.gone()) {
@@ -2277,11 +2505,101 @@ mod tests {
         use std::io::Read;
         let dir = tempfile::tempdir().unwrap();
         std::fs::write(dir.path().join("a"), "abc").unwrap();
-        let tape = |p: &Path| Tape { file: std::fs::File::open(p).unwrap(), broken: Arc::default() };
+        let tape = |p: &Path| Tape { file: std::fs::File::open(p).unwrap(), fault: Arc::default() };
         let (mut whole, mut gone, mut all) = (tape(&dir.path().join("a")), tape(dir.path()), Vec::new());
         whole.read_to_end(&mut all).unwrap();
-        assert_eq!((all.len(), whole.broken.load(Ordering::Relaxed)), (3, false), "the end of a file is no fault");
-        assert!(gone.read(&mut [0; 9]).is_err() && gone.broken.load(Ordering::Relaxed));
+        assert_eq!((all.len(), whole.fault.unread.load(Ordering::Relaxed)), (3, false), "the end of a file is no fault");
+        assert!(gone.read(&mut [0; 9]).is_err() && gone.fault.unread.load(Ordering::Relaxed));
+    }
+
+    /// A song of `ones` that a thread reads ahead; the test sends its samples, and says that it is over by dropping the sender.
+    fn fed(patience: u64) -> (Ahead, mpsc::Sender<Vec<Sample>>) {
+        let (tx, rx) = mpsc::channel::<Vec<Sample>>();
+        let a = Ahead::new(ChannelCount::new(2).unwrap(), SampleRate::new(8_000).unwrap(), Arc::default(), Duration::from_millis(patience));
+        let (tank, first, most) = (a.tank.clone(), a.samples(FIRST), a.samples(AHEAD));
+        std::thread::spawn(move || tank.read(rx.into_iter().flatten(), first, most, || {}));
+        (a, tx)
+    }
+
+    /// Waits until `n` samples are read ahead.
+    fn read(a: &Ahead, n: usize) {
+        let t0 = Instant::now();
+        while lock(&a.tank.inner).has.len() < n {
+            assert!(t0.elapsed() < Duration::from_secs(20), "{} of {n}", lock(&a.tank.inner).has.len());
+            std::thread::sleep(Duration::from_millis(1));
+        }
+    }
+
+    /// Frames `from` to `to` of a song that rises, as [`wav`]'s left side, on both sides.
+    fn rising(from: usize, to: usize) -> Vec<Sample> {
+        (from..to).flat_map(|f| [at(f); 2]).collect()
+    }
+
+    /// Requirements: RP-221 (#638).
+    #[test]
+    fn a_song_whose_disk_stops_is_silent_and_then_is_where_the_clock_says() {
+        let (mut a, tx) = fed(0);
+        tx.send(rising(0, 4_096)).unwrap();
+        read(&a, 8_192);
+        let got: Vec<f32> = a.by_ref().take(8_192).collect();
+        assert_eq!(got, rising(0, 4_096));
+        // the disk stops for half a second: silence, with no click, and the output never waits
+        let t0 = Instant::now();
+        let dry: Vec<f32> = a.by_ref().take(8_000).collect();
+        assert!(t0.elapsed() < Duration::from_secs(2), "{:?}", t0.elapsed());
+        assert!((dry[0] - at(4_095) * 0.95).abs() < 1e-3 && dry[7_999].abs() < 1e-6, "{} {}", dry[0], dry[7_999]);
+        // it answers again: the frames that were silent are left out
+        tx.send(rising(4_096, 4_096 + 8_192)).unwrap();
+        read(&a, 16_384);
+        let got: Vec<f32> = a.by_ref().take(400).collect();
+        let i = got.iter().rposition(|x| x.abs() < 1e-6).map_or(0, |i| i + 1);
+        assert!(got[i..].windows(3).all(|w| w[2] >= w[0]), "it comes up: {got:?}");
+        assert!(near(got[399], at(4_096 + 4_000 + 199)), "{} {}", got[399], at(4_096 + 4_000 + 199));
+        assert!(!a.fault.silent.load(Ordering::Relaxed));
+    }
+
+    /// Requirements: RP-221 (#638).
+    #[test]
+    fn a_song_whose_disk_never_answers_ends_after_a_while() {
+        let (mut a, tx) = fed(0);
+        tx.send(rising(0, 1_024)).unwrap();
+        read(&a, 2_048);
+        let n = a.by_ref().count();
+        let silent = a.samples(NO_SOUND);
+        assert!((2_048 + silent..=2_048 + silent + 2 * CHUNK).contains(&n), "{n}");
+        assert!(a.fault.silent.load(Ordering::Relaxed));
+        // one that is over is no fault
+        drop(tx);
+        let (mut a, tx) = fed(5_000);
+        tx.send(rising(0, 1_500)).unwrap();
+        drop(tx);
+        assert_eq!(a.by_ref().count(), 3_000);
+        assert!(!a.fault.silent.load(Ordering::Relaxed));
+    }
+
+    /// Requirements: RP-221 (#638). A pipe that nobody writes to stands in for the file on a dead disk: to open it waits for good.
+    #[cfg(target_os = "linux")]
+    #[test]
+    fn a_file_that_does_not_open_holds_nothing_up() {
+        let dir = tempfile::tempdir().unwrap();
+        let dead = dir.path().join("dead.wav");
+        assert!(std::process::Command::new("mkfifo").arg(&dead).status().unwrap().success());
+        let fake = Fake::with(&["usb"]);
+        let mut s = Speakers::new(fake.clone(), &[route(1, &[("usb", false)])]);
+        s.check(0);
+        let f = wav(8_000);
+        let mut v = s.open(1, f.path(), 0, 1.0).unwrap().unwrap();
+        v.levels(&full());
+        assert_eq!(s.open(1, &dead, 0, 1.0).err().as_deref(), Some(NO_ANSWER));
+        let t0 = Instant::now();
+        (0..50).for_each(|_| assert_eq!(s.open(1, &dead, 0, 1.0).err().as_deref(), Some(NO_ANSWER)));
+        assert!(t0.elapsed() < SOON, "asked again it is not waited for: {:?}", t0.elapsed());
+        assert_eq!(s.opening.len(), 1, "and it is opened once");
+        assert!(near(fake.pull("usb", 200)[198], at(99)), "the other song plays");
+        assert!(v.follow(Some((&dead, 0, 1.0)), None, (0, Shape::Smooth)).is_err());
+        // nobody asks for it any more
+        s.check(5_000);
+        assert!(s.opening.is_empty());
     }
 
     /// Requirements: RP-71.
@@ -3038,7 +3356,11 @@ mod tests {
                         x.chunks(ms).map(|c| (c.windows(3).map(|w| (w[2] - w[0]).abs()).sum::<f32>() / ms as f32 + 1e-5).ln()).collect();
                     (0..loud.len()).map(|i| (loud[i] - loud[i.saturating_sub(3)]).max(0.0)).collect()
                 };
-                let whole: Vec<f32> = open_file(b, 0).unwrap().dec.take((meet.own_from() as usize + 2_000) * rate as usize / 1000 * 2).collect();
+                let whole: Vec<f32> = opened(&open_at(b, |_| Duration::ZERO), PATIENCE)
+                    .unwrap()
+                    .dec
+                    .take((meet.own_from() as usize + 2_000) * rate as usize / 1000 * 2)
+                    .collect();
                 let (heard, file) = (rises(&out), rises(&whole));
                 // each beat of the overlap: how far what is around it was moved, against where it should be
                 let mut off: Vec<i64> = Vec::new();
