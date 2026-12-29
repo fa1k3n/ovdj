@@ -1296,6 +1296,13 @@
     </message>
 </context>
 <context>
+    <name>EngineNetwork</name>
+    <message>
+        <source>Network</source>
+        <translation>Nätverk</translation>
+    </message>
+</context>
+<context>
     <name>EngineUpdate</name>
     <message>
         <source>An update for OV DJ Engine</source>
@@ -2010,6 +2017,30 @@
 </context>
 <context>
     <name>KitUpdate</name>
+    <message>
+        <source>On %1</source>
+        <translation>På %1</translation>
+    </message>
+    <message>
+        <source>Joining %1 …</source>
+        <translation>Ansluter till %1 …</translation>
+    </message>
+    <message>
+        <source>On its own network, %1</source>
+        <translation>På sitt eget nät, %1</translation>
+    </message>
+    <message>
+        <source>Starting its own network …</source>
+        <translation>Startar sitt eget nät …</translation>
+    </message>
+    <message>
+        <source>At %1 (ovdj.local)</source>
+        <translation>På %1 (ovdj.local)</translation>
+    </message>
+    <message>
+        <source>It may take a minute. If it cannot, its own network %1 comes back.</source>
+        <translation>Det kan ta en minut. Om det inte går kommer det egna nätet %1 tillbaka.</translation>
+    </message>
     <message>
         <source>An update for OV DJ Engine is ready</source>
         <translation>En uppdatering för OV DJ Engine är klar</translation>

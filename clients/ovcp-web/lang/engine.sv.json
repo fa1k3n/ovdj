@@ -29,6 +29,7 @@
   "lane.with_no_song": "{lane} startade inte med {with}: det finns ingen låt att spela",
   "lane.with_spotify": "{lane} startade inte med {with}: bara en Spotify-låt kan spelas i taget",
   "matches.unreadable": "Spotify-låtarna som godkänts förut kan inte läsas: {why}",
+  "network.lost": "nätverket {name} är borta, så Engine gör ett eget",
   "network.unchanged": "Nätverket ändrades inte",
   "notice.crash": "Engine startade om utan att ha stoppats: en krasch eller ett strömavbrott. Inget spelas förrän någon trycker.",
   "notice.output": "Ljudutgången för {name} är borta.",

@@ -28,6 +28,7 @@ VENUE=$NM/ovdj-venue.nmconnection
 ADDRESS=10.42.0.1
 PORT=${OVDJ_KIT_PORT:-5270}
 LOCK=$R/run/ovdj-kit.lock
+TOLD=$R/run/ovdj-network   # which network the kit is on, for the engine and the display
 BEFORE=$R/etc/ovdj-kit/zone-before   # the firewall's own default zone, before the kit
 AVAHI=$R/etc/avahi/avahi-daemon.conf
 UPDATE=${OVDJ_UPDATE:-/usr/libexec/ovdj/ovdj-update}
@@ -63,7 +64,10 @@ network() {
         echo "# written by ovdj-kit"
         printf '[connection]\nid=%s\ntype=wifi\nzone=ovdj\n' "$2"
         # the venue's network is tried first; where it is not, the kit makes its own
-        if [ "$5" = own ]; then echo autoconnect-priority=0; else printf 'autoconnect-priority=10\nautoconnect-retries=2\n'; fi
+        # (watch, below). NetworkManager itself would take the kit's own when it misses the venue's once, and never go back (#657)
+        if [ "$5" = venue ]; then printf 'autoconnect-priority=10\nautoconnect-retries=0\n'
+        elif [ -f "$VENUE" ]; then echo autoconnect=false
+        else echo autoconnect-priority=0; fi
         printf '\n[wifi]\nssid=%s\n' "$(value "$3")"
         if [ "$5" = own ]; then printf 'mode=ap\nband=bg\n'; else echo mode=infrastructure; fi
         if [ -n "$4" ]; then
@@ -76,6 +80,46 @@ network() {
     chmod 600 "$tmp"
     mv "$tmp" "$1"
     nmcli connection load "${1#"$R"}" >/dev/null
+}
+
+# the kit's own network again as it was, now that a venue's has come or gone
+own_again() { network "$OWN" "OV DJ kit" "$(kept "$OWN" ssid)" "$(kept "$OWN" psk)" own; }
+
+# Which network the kit is on: a word and its value on each line. While it looks for the venue's it is on that one, without an address.
+where() {
+    local active on=own list=
+    active=$(nmcli -t -f NAME,STATE connection show --active)
+    if [ -f "$VENUE" ] && [[ $'\n'$active$'\n' != *$'\nOV DJ kit:activated\n'* ]]; then on=venue; fi
+    echo "wifi $on"
+    [ ! -f "$VENUE" ] || echo "venue $(kept "$VENUE" ssid)"
+    if [ $on = own ]; then list=$ADDRESS
+    elif [[ $'\n'$active$'\n' == *$'\nOV DJ venue:activated\n'* ]]; then list=$(nmcli -g IP4.ADDRESS connection show "OV DJ venue" | sed -n 1p); fi
+    [ -z "$list" ] || echo "address ${list%%/*}"
+}
+
+# For ever: a kit on the venue's network stays there. When that is gone for two minutes (a router that starts again takes one or two), or is
+# not there after a start, the kit makes its own network, and TOLD says so to the engine and the display.
+watch() {
+    local since=$SECONDS patience=${OVDJ_KIT_FIRST:-45} was='' now
+    while true; do
+        now=$(where)
+        exec 9>"$LOCK"
+        if ! flock -n 9; then since=$SECONDS   # somebody changes it
+        elif [[ $now != "wifi venue"* ]]; then since=$SECONDS
+        elif [[ $now == *$'\n'"address "* ]]; then since=$SECONDS; patience=${OVDJ_KIT_GONE:-120}
+        elif [ $((SECONDS - since)) -ge "$patience" ]; then
+            say "$(kept "$VENUE" ssid) is gone: the kit makes its own network"
+            nmcli --wait 30 connection up "OV DJ kit" >/dev/null || true
+            since=$SECONDS
+            now=$(where)
+        fi
+        exec 9>&-
+        if [ "$now" != "$was" ]; then
+            echo "$now" >"$TOLD.new"; mv "$TOLD.new" "$TOLD"
+            was=$now
+        fi
+        sleep "${OVDJ_KIT_LOOK:-5}"
+    done
 }
 
 label() {
@@ -181,6 +225,7 @@ by_cable() {
 # At every start, before anything of the user's runs: a kit that was set up by an older version gets what that one forgot.
 start() {
     if id -u $WHO >/dev/null 2>&1; then may_play; by_cable; fi
+    if [ -f "$VENUE" ] && ! grep -qx autoconnect=false "$OWN"; then own_again; fi
 }
 
 setup() {
@@ -252,7 +297,7 @@ EOF
     by_cable
 
     # the web screen's Setup > Network asks here (ovdj-kit answer)
-    systemctl enable --now ovdj-kit.socket ovdj-panel.service
+    systemctl enable --now ovdj-kit.socket ovdj-kit-network.service ovdj-panel.service
     loginctl enable-linger $WHO
     as_ovdj enable ovdj-engine.service
     as_ovdj restart ovdj-engine.service
@@ -270,7 +315,7 @@ go_own() {
     local name password
     name=$(kept "$OWN" ssid); password=$(kept "$OWN" psk)
     if [ -f "$VENUE" ]; then nmcli connection delete "OV DJ venue" >/dev/null 2>&1 || true; rm -f "$VENUE"; fi
-    [ $# -eq 0 ] || network "$OWN" "OV DJ kit" "$1" "$2" own
+    if [ $# -gt 0 ]; then network "$OWN" "OV DJ kit" "$1" "$2" own; else own_again; fi
     if nmcli --wait 30 connection up "OV DJ kit" >/dev/null; then return; fi
     if [ $# -gt 0 ]; then
         network "$OWN" "OV DJ kit" "$name" "$password" own
@@ -283,9 +328,10 @@ go_own() {
 # NAME PASSWORD: the kit joins that network, or makes its own again.
 go_join() {
     network "$VENUE" "OV DJ venue" "$1" "$2" venue
-    if nmcli --wait 60 connection up "OV DJ venue" >/dev/null; then return; fi
+    if nmcli --wait 60 connection up "OV DJ venue" >/dev/null; then own_again; return; fi
     nmcli connection delete "OV DJ venue" >/dev/null 2>&1 || true
     rm -f "$VENUE"
+    own_again
     nmcli --wait 30 connection up "OV DJ kit" >/dev/null || true
     die "the kit could not join $1, and makes its own network again"
 }
@@ -293,7 +339,7 @@ go_join() {
 # The server's question on the socket (ovcp/src/kit.rs): a word, a name and a password, a line each. What the commands
 # here say goes to the journal, and only the answer to the server.
 answer() {
-    local word='' name='' password='' on=own list
+    local word='' name='' password='' list
     IFS= read -r -t 10 word && IFS= read -r -t 10 name && IFS= read -r -t 10 password || exit 1
     exec 3>&1 1>&2
     tell() { printf '%s\n' "$*" >&3; }
@@ -302,13 +348,9 @@ answer() {
     case $word in
         state)
             tell ok
-            if nmcli -t -f NAME connection show --active | grep -x "OV DJ venue" >/dev/null; then on=venue; fi
-            tell "wifi $on"
+            tell "$(where)"
             tell "own $(kept "$OWN" ssid)"
-            tell "password $(kept "$OWN" psk)"
-            [ ! -f "$VENUE" ] || tell "venue $(kept "$VENUE" ssid)"
-            if [ $on = own ]; then list=$ADDRESS; else list=$(nmcli -g IP4.ADDRESS connection show "OV DJ venue" | sed -n 1p); fi
-            [ -z "$list" ] || tell "address ${list%%/*}" ;;
+            tell "password $(kept "$OWN" psk)" ;;
         scan)
             list=$(nmcli -t -e no -f SIGNAL,SECURITY,SSID device wifi list --rescan yes) || die "the kit cannot look for networks now"
             tell ok
@@ -342,6 +384,8 @@ answer() {
 
 wifi() {
     [ -f "$OWN" ] || die "not set up yet: ovdj-kit setup"
+    exec 9>"$LOCK"
+    flock -n 9 || die "the network is being changed already"
     case ${1:-} in
         own)
             go_own
@@ -393,7 +437,7 @@ load() {
 remove() {
     as_ovdj disable --now ovdj-engine.service || true
     as_ovdj disable ovdj.service || true   # a kit from before #254 started it by that name
-    systemctl disable --now ovdj-kit.socket ovdj-panel.service || true
+    systemctl disable --now ovdj-kit.socket ovdj-kit-network.service ovdj-panel.service || true
     loginctl disable-linger $WHO || true
     for c in "OV DJ venue" "OV DJ kit"; do nmcli connection delete "$c" >/dev/null 2>&1 || true; done
     rm -f "$VENUE" "$OWN" "$R/etc/sysctl.d/60-ovdj-kit.conf" "$R/etc/modprobe.d/ovdj-kit.conf"
@@ -405,7 +449,7 @@ remove() {
 cmd=${1:-}
 [ $# -eq 0 ] || shift
 case $cmd in
-    setup | wifi | sound | load | updates | pin | admin | label | remove | answer | start) ;;
+    setup | wifi | sound | load | updates | pin | admin | label | remove | answer | start | watch) ;;
     -h | --help | help) echo "$usage"; exit ;;
     *) die "$usage" ;;
 esac

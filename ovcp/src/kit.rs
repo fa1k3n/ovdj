@@ -23,6 +23,8 @@ use crate::line::{NetworkOp, UpdateOp};
 pub const SOCKET: &str = "/run/ovdj-kit.sock";
 /// What `ovdj-update` says of the kit's update (#490), a line of JSON, written anew each time; `OVDJ_UPDATE_STATE` is another place.
 const UPDATE: &str = "/run/ovdj-update.json";
+/// What the kit says of its network when that changes by itself (#657), written anew each time; `OVDJ_NETWORK_STATE` is another place.
+const NETWORK: &str = "/run/ovdj-network";
 const LOOK: Duration = Duration::from_secs(2);
 /// The longest the kit may look for networks.
 const SCAN: Duration = Duration::from_secs(20);
@@ -36,11 +38,12 @@ pub fn socket() -> PathBuf {
 /// On a kit: tell the hub which network it is on, and carry out `NETWORK`. Elsewhere there is no socket, and nothing is done.
 pub async fn attach(s: &Shared, at: PathBuf) {
     let update = std::env::var_os("OVDJ_UPDATE_STATE").map_or_else(|| UPDATE.into(), PathBuf::from);
-    attach_with(s, at, update).await;
+    let network = std::env::var_os("OVDJ_NETWORK_STATE").map_or_else(|| NETWORK.into(), PathBuf::from);
+    attach_with(s, at, update, network).await;
 }
 
-/// The same, with the place where the kit tells of its update.
-pub async fn attach_with(s: &Shared, at: PathBuf, update: PathBuf) {
+/// The same, with the places where the kit tells of its update and of its network.
+pub async fn attach_with(s: &Shared, at: PathBuf, update: PathBuf, network: PathBuf) {
     if !at.exists() {
         return;
     }
@@ -50,7 +53,7 @@ pub async fn attach_with(s: &Shared, at: PathBuf, update: PathBuf) {
     let _ = s.kit.set(at.clone());
     {
         let (s, at) = (s.clone(), at.clone());
-        tokio::spawn(async move { tell(&s, &at, None).await });
+        tokio::spawn(async move { moves(&s, &at, &network).await });
     }
     tokio::spawn(updates(s.clone(), update));
     let shared = s.clone();
@@ -68,6 +71,38 @@ fn unknown() -> Value {
 fn open(mut v: Value) -> Value {
     v.as_object_mut().expect("an object").remove("password");
     v
+}
+
+/// The state for every screen. On its own network with a venue's to go to, the venue's is gone, and that is what is wrong (#657); on the
+/// venue's nothing is. Otherwise what went wrong last stays: the hub keeps it when there is no word of it.
+fn told(v: Value) -> Value {
+    let mut v = open(v);
+    let lost = (v["wifi"] == "own").then(|| v["venue"].as_str().map(|n| msg!("network.lost", name = n))).flatten();
+    let there = v["wifi"] == "venue" && !v["address"].is_null();
+    if let Some(o) = v.as_object_mut() {
+        if let Some(e) = lost {
+            e.put("error", o);
+        } else if there {
+            o.insert("error".into(), Value::Null);
+        }
+    }
+    v
+}
+
+/// Now, and each time the kit's network changes without a screen having asked.
+async fn moves(s: &Shared, at: &Path, from: &Path) {
+    let mut last = None;
+    loop {
+        let text = tokio::fs::read_to_string(from).await.unwrap_or_default();
+        if last.as_ref() != Some(&text) {
+            match state(at).await {
+                Ok(v) => s.act(|hub, now| hub.network(told(v), now)).await,
+                Err(e) => eprintln!("the kit's network: {e}"),
+            }
+            last = Some(text);
+        }
+        tokio::time::sleep(LOOK).await;
+    }
 }
 
 /// The state to the hub, with what went wrong with the last change.
@@ -118,12 +153,12 @@ async fn run(s: &Shared, at: &Path, job: Job) {
         eprintln!("the kit's network: {e}");
         Done::Refused(503)
     };
-    let (word, name, password) = match op {
+    match op {
         NetworkOp::Info => {
             // The box may have started before its Wi-Fi: every screen hears what it is now.
             let now_on = state(at).await;
             if let Ok(v) = &now_on {
-                let v = open(v.clone());
+                let v = told(v.clone());
                 s.act(|hub, now| hub.network(v, now)).await;
             }
             let done = now_on.map_or_else(failed, Done::Json);
@@ -134,6 +169,12 @@ async fn run(s: &Shared, at: &Path, job: Job) {
             let done = done.map_or_else(failed, Done::Json);
             return s.act(|hub, now| hub.spotify_done(job, done, now)).await;
         }
+        // who, for whoever wonders afterwards; never the password
+        _ => (),
+    }
+    eprintln!("the kit's network: a screen asks for {}", if let NetworkOp::Join(n, _) = op { n.as_str() } else { "the kit's own" });
+    let (word, name, password) = match op {
+        NetworkOp::Info | NetworkOp::Scan => return,
         NetworkOp::Own(None) => ("own", "", ""),
         NetworkOp::Own(Some((n, p))) => ("own", n.as_str(), p.as_str()),
         NetworkOp::Join(n, p) => ("join", n.as_str(), p.as_deref().unwrap_or("")),
@@ -145,7 +186,9 @@ async fn run(s: &Shared, at: &Path, job: Job) {
             s.act(|hub, now| hub.spotify_done(job, done, now)).await;
         }
         Ok(mut rest) => {
+            let to = if let JobOp::Network(NetworkOp::Join(n, _)) = &job.op { Some(n.clone()) } else { None };
             s.act(|hub, now| hub.spotify_done(job, Done::Ok, now)).await;
+            s.act(|hub, now| hub.network_to(to.as_deref(), now)).await;
             let end = tokio::time::timeout(CHANGE, rest.next_line()).await;
             drop(rest);
             let error = match end {

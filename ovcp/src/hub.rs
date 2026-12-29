@@ -2068,6 +2068,16 @@ impl Hub {
         out
     }
 
+    /// The kit is on its way to the venue's network `venue`, or to its own (#655): no address yet.
+    pub fn network_to(&mut self, venue: Option<&str>, now: u64) -> Out {
+        let mut n = self.network.clone();
+        n["wifi"] = if venue.is_some() { "venue" } else { "own" }.into();
+        n["venue"] = json!(venue);
+        n["address"] = Value::Null;
+        n["error"] = Value::Null;
+        self.network(n, now)
+    }
+
     /// What a kit says of its update (#490); every screen hears what is new.
     pub fn update(&mut self, mut update: Value, now: u64) -> Out {
         if let (Some(p), Some(u)) = (self.web_port, update.as_object_mut()) {

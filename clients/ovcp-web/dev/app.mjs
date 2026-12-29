@@ -122,6 +122,8 @@ try {
     await page.waitForFunction(() => document.getElementById('ownpass').value === 'abcd2345ef');
     assert.equal(await page.inputValue('#ownname'), 'OV DJ');
     assert.equal(await page.getAttribute('#ownpass', 'type'), 'password');
+    const now = async () => (await page.waitForFunction(() => document.getElementById('netnow').textContent)) && (await page.textContent('#netnow')) + ' | ' + (await page.textContent('#netat'));
+    assert.equal(await now(), 'On its own network, OV DJ | At 10.42.0.1 (ovdj.local)');
     await page.tap('#ownshow'); assert.equal(await page.getAttribute('#ownpass', 'type'), 'text');
     await shot(page, 'net-own');
     await page.fill('#ownpass', 'short'); await page.tap('#ownsave');
@@ -146,8 +148,25 @@ try {
     await page.waitForSelector('#away', { state: 'visible', timeout: 5000 });
     await page.waitForSelector('#conn.ok', { timeout: 9000 });
     await page.waitForFunction(() => /same network/.test(document.getElementById('openor').textContent) && document.getElementById('neterr').hidden);
+    assert.equal(await now(), 'On Hidden "one" | At 192.168.7.31 (ovdj.local)');
+    assert.match(await page.getAttribute('#neton', 'class'), /\bok\b/);
+    await fetch(BASE + '/fake/kit?venue=Kiosk&joining=1'); await page.reload(); await page.waitForSelector('#conn.ok'); await tab();
+    assert.match(await now(), /^Joining Kiosk … \| It may take a minute\. If it cannot, its own network "OV DJ" comes back\.$/);
+    await shot(page, 'net-joining');
+    await fetch(BASE + '/fake/kit?venue=Kiosk'); await page.reload(); await page.waitForSelector('#conn.ok'); await tab(); await page.waitForSelector('[data-wifi="Norrvik Arena"]');
+    assert.equal(await now(), 'On Kiosk | At 192.168.7.31 (ovdj.local)');
+    assert.match(await page.evaluate(() => document.querySelector('#nets button').textContent), /^Kiosk✓ Engine is on it/, 'the joined one first');
+    await page.evaluate(() => fetch('/fake/output?state=missing&error=nothing%20there')); await page.waitForSelector('#sound:not([hidden])'); await page.waitForTimeout(200);
+    assert.ok(await page.evaluate(() => { const top = e => document.querySelector(e).getBoundingClientRect(); return top('#sound').bottom <= top('#setup').top; }), 'the alert hides nothing of the page');
+    await shot(page, 'net-joined');
+    await page.evaluate(() => fetch('/fake/output?state=ok'));
     const log = await (await fetch(BASE + '/fake/log')).text();
     assert.ok(log.includes('Hidden'), log.slice(-300));
+    // a screen that comes back, on this page or loaded anew, never sends its choice again (#657)
+    const moves = async () => (await (await fetch(BASE + '/fake/log')).text()).match(/NETWORK (OWN|JOIN)/g).length, before = await moves();
+    await fetch(BASE + '/fake/drop?ms=1500'); await page.waitForSelector('#conn:not(.ok)'); await page.waitForSelector('#conn.ok', { timeout: 9000 });
+    await page.reload(); await page.waitForSelector('#conn.ok'); await tab(); await page.waitForSelector('[data-wifi="Norrvik Arena"]');
+    assert.equal(await moves(), before, 'the network is chosen by a press only');
     await page.context().close();
 
     // opened by its number, the screen would not be known on the other network: it says so instead

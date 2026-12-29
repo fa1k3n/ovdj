@@ -33,7 +33,7 @@ case "$*" in
     *"-f TYPE device") [ -e "$T/no-wifi" ] || echo wifi; many ethernet ;;
     *'up OV DJ venue') [ ! -e "$T/wrong-password" ] ;;
     *'up OV DJ kit') [ ! -e "$T/no-own" ] ;;
-    *'show --active') echo lo; [ ! -e "$T/on-venue" ] || echo "OV DJ venue"; many bridge ;;
+    *'show --active') echo lo:activated; if [ -e "$T/on-venue" ]; then echo "OV DJ venue:activated"; elif [ ! -e "$T/on-nothing" ]; then echo "OV DJ kit:activated"; fi; many bridge:activated ;;
     *'IP4.ADDRESS connection show OV DJ venue') echo 192.168.7.31/24 ;;
     *'wifi list --rescan yes') echo "80:WPA2:Norrvik: Arena" ;;
 esac
@@ -73,7 +73,7 @@ start() {
 kit setup --country se || bad "setup"
 server=$(cat "$T/pid")
 says "the sample game is loaded"; says "http://ovdj.local"
-for c in "loginctl enable-linger ovdj" "systemctl --user enable ovdj-engine.service" "hostnamectl set-hostname ovdj" "usermod -aG audio ovdj" "iw reg set SE" "usermod -aG gpio ovdj" "systemctl enable --now ovdj-kit.socket ovdj-panel.service"; do says "$c" "$LOG"; done
+for c in "loginctl enable-linger ovdj" "systemctl --user enable ovdj-engine.service" "hostnamectl set-hostname ovdj" "usermod -aG audio ovdj" "iw reg set SE" "usermod -aG gpio ovdj" "systemctl enable --now ovdj-kit.socket ovdj-kit-network.service ovdj-panel.service"; do says "$c" "$LOG"; done
 same "$(tail -1 "$LOG")" "nmcli --wait 30 connection up OV DJ kit"
 says "default-sink-volume = 1.0" "$home/.config/wireplumber/wireplumber.conf.d/60-ovdj-kit.conf"
 ok "a kit is set up, and its network comes last"
@@ -177,6 +177,29 @@ ok "the venue's network, and back when it cannot be joined"
 asks() { printf '%s\n%s\n%s\n' "$@" | "$here/ovdj-kit" answer >"$T/out" 2>"$T/journal" || true; }
 asks state '' ''
 same "$(head -1 "$T/out")" ok; says "wifi own"; says "own Vår läktare"; says 'password a\b c$"d#=1'; says "address 10.42.0.1"
+# it stays on the venue's network, and says so when that is gone (#657)
+[ ! -e "$venue" ] || bad "a venue already"
+rm "$T/wrong-password"
+same "$(nm "$own" autoconnect)" ""
+kit wifi join "Norrvik Arena" <<<arena1234 || bad "join"
+grep -qx autoconnect=false "$own" || bad "NetworkManager takes the kit's own network when it misses the venue's once"
+grep -qx autoconnect-retries=0 "$venue" || bad "it gives up the venue's network"
+told=$T/root/run/ovdj-network; touch "$T/on-venue"; : >"$LOG"
+OVDJ_KIT_FIRST=2 OVDJ_KIT_GONE=2 OVDJ_KIT_LOOK=0.2 "$here/ovdj-kit" watch >"$T/watched" 2>&1 & watching=$!
+until_told() { local i; touch "$told"; for i in {1..60}; do [ "$(tr '\n' '|' 2>/dev/null <"$told" || true)" != "$1" ] || return 0; sleep 0.1; done; bad "it tells $(cat "$told"), and not $1"; }
+until_told "wifi venue|venue Norrvik Arena|address 192.168.7.31|"
+mv "$T/on-venue" "$T/on-nothing"; until_told "wifi venue|venue Norrvik Arena|"
+sleep 0.5; mv "$T/on-nothing" "$T/on-venue"; until_told "wifi venue|venue Norrvik Arena|address 192.168.7.31|"
+sleep 2.5; ! grep -q "up OV DJ kit" "$LOG" || bad "it left the venue's network, which came back at once"
+mv "$T/on-venue" "$T/on-nothing"
+for i in {1..60}; do if grep -q "up OV DJ kit" "$LOG"; then break; fi; sleep 0.1; done
+rm "$T/on-nothing"; until_told "wifi own|venue Norrvik Arena|address 10.42.0.1|"
+says "Norrvik Arena is gone" "$T/watched"
+kill $watching; wait $watching 2>/dev/null || true
+kit wifi own || bad "own"; ! grep -q autoconnect=false "$own" || bad "its own network does not start by itself"
+touch "$T/wrong-password"
+ok "it stays on the venue's network until that is gone, and says so"
+
 asks scan '' ''; says "80:WPA2:Norrvik: Arena"
 asks join "Norrvik Arena" wrong1234
 same "$(tr '\n' '|' <"$T/out")" "ok|no the kit could not join Norrvik Arena, and makes its own network again|"

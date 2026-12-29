@@ -25,6 +25,7 @@ ART = os.environ.get("OVDJ_PANEL_ART", os.path.join(os.path.dirname(os.path.real
 WHO = os.environ.get("OVDJ_PANEL_WHO", "ovdj")  # whoever OV DJ Engine runs as, with its sound; nothing: whoever runs this, in the tests
 CARDS = os.environ.get("OVDJ_PANEL_CARDS", "/proc/asound/cards")
 UPDATE = os.environ.get("OVDJ_UPDATE_STATE", "/run/ovdj-update.json")
+NETWORK = os.environ.get("OVDJ_NETWORK_STATE", "/run/ovdj-network")
 COUNTRY = os.environ.get("OVDJ_KIT_COUNTRY", "/etc/modprobe.d/ovdj-kit.conf")
 # a stand-in for the button, in the tests: a file with 1 while it is held
 BUTTON = os.environ.get("OVDJ_PANEL_BUTTON")
@@ -67,6 +68,9 @@ SWEDISH = {
     "Press again to shut down": "Tryck igen för att stänga av",
     "Restarting …": "Startar om …",
     "no network": "inget nätverk",
+    "Cannot find {}": "Hittar inte {}",
+    "Joining {}": "Ansluter till {}",
+    "On {}": "På {}",
     "1 screen": "1 skärm",
     "{} screens": "{} skärmar",
     "A new version is waiting": "En ny version väntar",
@@ -133,7 +137,14 @@ def says(now, sv=False, turn=0):
             "foot": "ovdj.local   ·   " + (w("1 screen") if n == 1 else w("{} screens").format(n))}, "on"
     if alone and now.get("wifi") and turn % 4 >= 2:
         return {"kind": "ready", "word": now["wifi"][0], "big": now["wifi"][1], "foot": w("Password for the Wi-Fi")}, "on"
-    foot = list(now["addresses"]) or [w("no network")]
+    # the venue's network that it was to be on (#657)
+    network = now.get("network") or {}
+    foot, venue = list(now["addresses"]), network.get("venue")
+    if venue and network.get("wifi") == "own":
+        foot.append(w("Cannot find {}").format(venue))
+    elif venue:
+        foot.append(w("On {}" if network.get("address") else "Joining {}").format(venue))
+    foot = foot or [w("no network")]
     if update in ("ready", "waiting"):
         foot.append(w("A new version is waiting"))
     return {"kind": "ready", "word": w("Ready"), "foot": foot[turn % len(foot)]}, "on"
@@ -251,6 +262,15 @@ def update():
             return json.load(f).get("state")
     except (OSError, ValueError, AttributeError):
         return None
+
+
+def network():
+    """What the kit says of its Wi-Fi: `wifi` (own or venue), `venue` (its name) and `address`."""
+    try:
+        with open(NETWORK, encoding="utf-8") as f:
+            return dict(line.rstrip("\n").split(" ", 1) for line in f if " " in line)
+    except (OSError, ValueError):
+        return {}
 
 
 def usb_card():
@@ -582,7 +602,7 @@ def paint(art, page, t, levels=((0, 0), (0, 0)), picture=None, before=None):
         big, room = page.get("big", "ovdj.local"), WIDTH - 2 - 74
         # a password of one's own may be long; it is never cut, as it would be wrong then
         size = next((f for f in ("SemiBold25", "SemiBold19", "Medium15", "Medium12") if art.wide(f, big) <= room), "Medium11")
-        for base, text, font, light in ((21, art.cut("SemiBold19", page["word"], room), "SemiBold19", 15), (45, big, size, 15), (60, page["foot"], "Medium12", 8)):
+        for base, text, font, light in ((21, art.cut("SemiBold19", page["word"], room), "SemiBold19", 15), (45, big, size, 15), (60, art.cut("Medium12", page["foot"], room), "Medium12", 8)):
             c.text(74, base, text, font, round(light * grey))
     elif kind == "song":
         left, right, length = 0, 220, page["length"]
@@ -946,13 +966,13 @@ class Mind:
             idle = now is not None and not now.get("screens") and not now.get("playing")
             if idle and time.monotonic() - asked_wifi >= 60:
                 wifi, asked_wifi = engine.wifi(), time.monotonic()
-            pin = engine.pin() if now and now.get("asking") else None
-            how = {"engine": now, "waited": waited, "update": update(), "card": usb_card(), "addresses": known, "wifi": wifi, "pin": pin}
+            pin, on = engine.pin() if now and now.get("asking") else None, network()
+            how = {"engine": now, "waited": waited, "update": update(), "card": usb_card(), "addresses": known, "network": on, "wifi": wifi, "pin": pin}
             page, light = says(how, sv, int(time.monotonic() / TURN))
             if (clip := page.get("clip")) and clip not in self.covers.made:
                 self.covers.make(clip, engine.cover(clip))
             # a song, a game, a fault, an update, another address or a screen that asks to be let in wakes it
-            new = (page["kind"], page.get("head"), how["update"], tuple(known), pin is not None)
+            new = (page["kind"], page.get("head"), how["update"], tuple(known), tuple(on.items()), pin is not None)
             if new != before or page["kind"] != "ready" or (now or {}).get("game"):
                 before, self.awake = new, time.monotonic()
             self.says(*(shuts(sv) if down else question or (page, light, heard)))

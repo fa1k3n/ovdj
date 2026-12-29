@@ -22,7 +22,7 @@ public:
     QTcpServer server;
     QPointer<QTcpSocket> sock;
     QStringList lines;
-    QString access = "full", update;
+    QString access = "full", update, network;
 
     FakeKit() {
         server.listen(QHostAddress::LocalHost);
@@ -36,7 +36,7 @@ public:
                     if (name == "HELLO")
                         out = QString("201 HELLO OK\r\n{\"access\":\"%1\"}").arg(access);
                     else if (cmd == "SUBSCRIBE")
-                        out = "201 SUBSCRIBE OK\r\n{\"channels\":{}" + (update.isEmpty() ? "" : ",\"update\":" + update) + "}";
+                        out = "201 SUBSCRIBE OK\r\n{\"channels\":{}" + (update.isEmpty() ? "" : ",\"update\":" + update) + (network.isEmpty() ? "" : ",\"network\":" + network) + "}";
                     else if (name == "CLS" || name == "SESSION" || name == "STREAMING" || name == "MEDIA")
                         out = "200 " + name + " OK\r\n";
                     sock->write(("RES " + line.section(' ', 1, 1) + " " + out + "\r\n").toUtf8());
@@ -51,6 +51,7 @@ public:
             sock->abort();
         }
     }
+    void moves(const QString &n) { sock->write(("101 NETWORK\r\n" + n + "\r\n").toUtf8()); }
     void says(const QString &u) {
         update = u;
         if (sock)
@@ -168,6 +169,7 @@ private slots:
         start();
         QTest::qWait(100);
         QVERIFY(!up->shown());
+        QVERIFY(up->network().isEmpty());
         QVERIFY(web->heads.isEmpty()); // and nothing is asked of anybody
     }
     void aScreenThatLooksOnlyHasNothingToDoWithIt() {
@@ -340,6 +342,19 @@ private slots:
         up->press("install");
         QTRY_COMPARE(state(), "waiting");
         QCOMPARE(web->body, file);
+    }
+    // DC-183
+    void theNetworkIsSaid() {
+        const auto is = [this] { return QStringList{up->network().value("title").toString(), up->network().value("text").toString(), up->network().value("wrong").toString()}; };
+        kit->network = R"({"wifi":"own","own":"OV DJ","venue":null,"address":"10.42.0.1","error":null})";
+        start();
+        QTRY_COMPARE(is(), QStringList({"On its own network, OV DJ", "At 10.42.0.1 (ovdj.local)", ""}));
+        kit->moves(R"({"wifi":"venue","own":"OV DJ","venue":"Norrvik Arena","address":null,"error":null})");
+        QTRY_COMPARE(is(), QStringList({"Joining Norrvik Arena …", "It may take a minute. If it cannot, its own network OV DJ comes back.", ""}));
+        kit->moves(R"({"wifi":"venue","own":"OV DJ","venue":"Norrvik Arena","address":"192.168.7.31","error":null})");
+        QTRY_COMPARE(is(), QStringList({"On Norrvik Arena", "At 192.168.7.31 (ovdj.local)", ""}));
+        kit->moves(R"({"wifi":"own","own":"OV DJ","venue":"Norrvik Arena","address":"10.42.0.1","error":"the network Norrvik Arena is gone, so Engine makes its own"})");
+        QTRY_COMPARE(is(), QStringList({"On its own network, OV DJ", "At 10.42.0.1 (ovdj.local)", "The network Norrvik Arena is gone, so Engine makes its own."}));
     }
     void notNowIsAskedAgainTomorrow() {
         kit->update = told("waiting", R"(,"version":"1.1","by":"stick")");

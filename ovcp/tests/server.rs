@@ -248,11 +248,77 @@ async fn a_kit_changes_its_network_and_its_own_wifi_lets_nobody_in() {
     phone.send("NETWORK JOIN \"Norrvik Arena\" wrong1234\r\n").await;
     assert_eq!(phone.next().await, "202 NETWORK OK");
     assert_eq!(phone.next().await, "101 NETWORK");
+    let on_its_way: serde_json::Value = serde_json::from_str(&phone.next().await).unwrap();
+    let is = ["wifi", "venue", "address", "error"].map(|k| on_its_way[k].as_str());
+    assert_eq!(is, [Some("venue"), Some("Norrvik Arena"), None, None]);
+    assert_eq!(phone.next().await, "101 NETWORK");
     assert!(phone.next().await.contains(r#""error":"the kit could not join Norrvik Arena""#));
     phone.send("NETWORK OWN\r\n").await;
     assert_eq!(phone.next().await, "503 NETWORK FAILED");
     assert_eq!(asked.lock().unwrap().last().unwrap(), "own||");
     let _ = std::fs::remove_dir_all(&dir);
+}
+
+/// The venue's network goes away by itself: every screen hears it, and why (#657). A screen that comes back asks the kit for nothing.
+/// Requirements: RP-223.
+#[cfg(unix)]
+#[tokio::test]
+async fn a_kit_says_when_the_venues_network_is_gone_and_no_screen_that_comes_back_moves_it() {
+    use tokio::io::{AsyncBufReadExt, AsyncReadExt, AsyncWriteExt};
+    let dir = tempfile::tempdir().unwrap();
+    let (at, told) = (dir.path().join("kit.sock"), dir.path().join("network"));
+    let kit = tokio::net::UnixListener::bind(&at).unwrap();
+    let on = "wifi venue\nvenue Norrvik Arena\naddress 192.168.7.31\n";
+    std::fs::write(&told, on).unwrap();
+    let (asked, now) = (Arc::new(std::sync::Mutex::new(Vec::<String>::new())), told.clone());
+    let heard = asked.clone();
+    tokio::spawn(async move {
+        loop {
+            let (sock, _) = kit.accept().await.unwrap();
+            let (rd, mut wr) = sock.into_split();
+            let mut l = tokio::io::BufReader::new(rd).lines();
+            let word = l.next_line().await.unwrap().unwrap();
+            heard.lock().unwrap().push(word);
+            for _ in 0..2 {
+                l.next_line().await.unwrap();
+            }
+            wr.write_all(format!("ok\nown OV DJ\npassword abcd2345\n{}", std::fs::read_to_string(&now).unwrap()).as_bytes()).await.unwrap();
+            drop(wr);
+            let _ = l.into_inner().read(&mut [0]).await;
+        }
+    });
+    let shared = Shared::new(Hub::new(ovcp::script::standard(), Automation::boxed()), Arc::new(|_: &Audio| {}));
+    ovcp::kit::attach_with(&shared, at, dir.path().join("update"), told.clone()).await;
+    let tcp = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
+    let ws = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
+    let tcp_at = tcp.local_addr().unwrap();
+    tokio::spawn(serve(Net::new(shared), tcp, ws, None));
+
+    let mut errors = Vec::new();
+    // the same screen, three times over, as a phone that sleeps in between
+    for _ in 0..3 {
+        let mut phone = TcpScreen::new(tcp_at).await;
+        phone.send("HELLO 0.1 phone\r\nSUBSCRIBE STATE\r\nNETWORK\r\n").await;
+        loop {
+            let l = phone.next().await;
+            if l == "201 NETWORK OK" {
+                break;
+            }
+        }
+        assert!(phone.next().await.contains("192.168.7.31"));
+    }
+    assert!(asked.lock().unwrap().iter().all(|q| q == "state"), "{:?}", asked.lock().unwrap());
+
+    let mut phone = TcpScreen::new(tcp_at).await;
+    phone.send("HELLO 0.1 phone\r\nSUBSCRIBE STATE\r\n").await;
+    for now in ["wifi own\nvenue Norrvik Arena\naddress 10.42.0.1\n", on] {
+        std::fs::write(&told, now).unwrap();
+        while phone.next().await != "101 NETWORK" {}
+        let n: serde_json::Value = serde_json::from_str(&phone.next().await).unwrap();
+        errors.push((n["wifi"].clone(), n["error"].clone()));
+    }
+    assert_eq!(errors[0], ("own".into(), "the network Norrvik Arena is gone, so Engine makes its own".into()));
+    assert_eq!(errors[1], ("venue".into(), serde_json::Value::Null), "it is there again");
 }
 
 /// Requirements: RP-122.
@@ -290,7 +356,7 @@ async fn a_kit_tells_of_its_update_and_installs_it_when_asked() {
     });
     std::fs::write(&told, r#"{"state":"ready","version":"1.1","from":"1.0","running":"1.0"}"#).unwrap();
     let shared = Shared::new(Hub::new(ovcp::script::standard(), Automation::boxed()), Arc::new(|_: &Audio| {}));
-    ovcp::kit::attach_with(&shared, at, told.clone()).await;
+    ovcp::kit::attach_with(&shared, at, told.clone(), dir.join("network")).await;
     let tcp = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
     let ws = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
     let tcp_at = tcp.local_addr().unwrap();
@@ -387,7 +453,7 @@ async fn an_update_is_sent_to_a_kit_a_piece_at_a_time() {
     };
     let own = "127.0.0.1";
     assert_eq!(post(own, "", 3, b"abc".to_vec()).await, r#"501 {"error":"no kit"}"#);
-    ovcp::kit::attach_with(&shared, at, dir.path().join("told.json")).await;
+    ovcp::kit::attach_with(&shared, at, dir.path().join("told.json"), dir.path().join("network")).await;
     assert_eq!(post("127.0.0.2", "", 3, b"abc".to_vec()).await, r#"403 {"error":"not paired"}"#);
     assert_eq!(post("127.0.0.2", "Authorization: Bearer nonsense\r\n", 3, b"abc".to_vec()).await, r#"403 {"error":"not paired"}"#);
     assert_eq!(post(own, "Origin: https://example.com\r\n", 3, b"abc".to_vec()).await, r#"403 {"error":"origin"}"#);

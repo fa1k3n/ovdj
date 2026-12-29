@@ -42,6 +42,17 @@ else:
 """
 
 
+# NetworkManager: which network is on is a word in a file, and a join takes a moment
+NMCLI = """#!/bin/sh
+case "$*" in
+    *"show --active") cat "$KIT_AT/active" ;;
+    *"up OV DJ venue") sleep 3; grep -q "^psk=wrong" "$KIT_AT/root/etc/NetworkManager/system-connections/ovdj-venue.nmconnection" && exit 1; echo "OV DJ venue:activated" >"$KIT_AT/active" ;;
+    *"up OV DJ kit") echo "OV DJ kit:activated" >"$KIT_AT/active" ;;
+    *"IP4.ADDRESS connection show OV DJ venue") echo 192.168.7.31/24 ;;
+esac
+"""
+
+
 @library(scope="SUITE", auto_keywords=False)
 class KitStandIn:
     def __init__(self):
@@ -57,12 +68,13 @@ class KitStandIn:
         self.t = Path(tempfile.mkdtemp(prefix="ovdj-kit-robot-"))
         for d in ("keys", "bin", "oci/blobs", "root/run", "root/etc/NetworkManager/system-connections"):
             (self.t / d).mkdir(parents=True)
-        for name, text in (("systemctl", SYSTEMCTL), ("bootc", "#!/bin/sh\n"), ("nmcli", "#!/bin/sh\n"), ("openssl", OPENSSL)):
+        for name, text in (("systemctl", SYSTEMCTL), ("bootc", "#!/bin/sh\n"), ("nmcli", NMCLI), ("openssl", OPENSSL)):
             (self.t / "bin" / name).write_text(text)
             (self.t / "bin" / name).chmod(0o755)
         (self.t / "root/etc/NetworkManager/system-connections/ovdj-own.nmconnection").write_text("[wifi]\nssid=OV DJ\n\n[wifi-security]\npsk=abcdefgh23\n")
+        (self.t / "active").write_text("OV DJ kit:activated\n")
         (self.t / "version").write_text(version + "\n")
-        ours = {"OVDJ_KIT_SOCKET": self.t / "sock", "OVDJ_UPDATE_STATE": self.t / "told", "XDG_DATA_HOME": self.t / "data"}
+        ours = {"OVDJ_NETWORK_STATE": self.t / "root/run/ovdj-network", "OVDJ_KIT_SOCKET": self.t / "sock", "OVDJ_UPDATE_STATE": self.t / "told", "XDG_DATA_HOME": self.t / "data"}
         os.environ |= {k: str(v) for k, v in ours.items()}
         self.env = os.environ | {"KIT_AT": str(self.t), "OVDJ_KIT_ROOT": str(self.t / "root"), "OVDJ_UPDATE": str(UPDATE), "OVDJ_UPDATE_DIR": str(self.t / "var"),
             "OVDJ_UPDATE_KEYS": str(self.t / "keys"), "OVDJ_KIT_VERSION": str(self.t / "version"), "OVDJ_UPDATE_STEP": "0.3", "PATH": f"{self.t}/bin:{os.environ['PATH']}"}
@@ -125,6 +137,12 @@ class KitStandIn:
         (self.t / "release/latest").write_text(json.dumps({"tag_name": f"v{version}", "html_url": f"{at}/v{version}", "assets": [asset]}))
 
     @keyword
+    def the_venues_network_is_gone(self):
+        """As `ovdj-kit watch` does it after two minutes."""
+        (self.t / "active").write_text("OV DJ kit:activated\n")
+        (self.t / "root/run/ovdj-network").write_text("gone\n")
+
+    @keyword
     def kit_should_have_restarted(self, times=1, within=20):
         end = time.time() + float(within)
         while time.time() < end:
@@ -157,5 +175,5 @@ class KitStandIn:
             self.web.shutdown()
         if self.t and (self.t / "pid").exists():
             subprocess.run([str(self.t / "bin/systemctl"), "stop"], env=self.env)
-        for k in ("OVDJ_KIT_SOCKET", "OVDJ_UPDATE_STATE", "XDG_DATA_HOME", "OVDJ_RELEASES"):
+        for k in ("OVDJ_KIT_SOCKET", "OVDJ_NETWORK_STATE", "OVDJ_UPDATE_STATE", "XDG_DATA_HOME", "OVDJ_RELEASES"):
             os.environ.pop(k, None)
