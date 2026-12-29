@@ -2228,8 +2228,9 @@ Needs: the box of #532, with a card as in G9 and an `admin` password in **ovdj-k
    plays, and two meters, **L** and **R**, that follow the music with no delay you can see.
 4. Copy a song with a cover and a long title to the kit, and play it. → The cover is on the left, and the title moves to its end and begins again, evenly. Listen for a
    minute, also while the title moves. → No gaps in the sound. Play a song with one side silent. → Only the other meter moves.
-5. Pull the USB sound card out. → The display says **Inget ljud** and **USB-ljudkortet saknas**, and the lamp gives two short flashes at a time. Put it back, and play
-   again. → The sound is back in LINE OUT, and the lamp is steady.
+5. Pull the USB sound card out while a song plays. → The display says **Inget ljud** and **USB-ljudkortet saknas**, and the lamp gives two short flashes at a time.
+   Within a second OV DJ Desktop says that the sound output is lost, and where the sound goes meanwhile (#604). Put it back. → The song is back in LINE OUT within
+   some seconds, the warning is gone, and the lamp is steady.
 6. Run `nmcli device` on the box. → One Wi-Fi is connected, and the other one is **unmanaged**. Walk away with the phone, and write down how far it holds.
 7. With nothing playing and no game on, press the button on the front. → **Stänger av …** at once, and then **Avstängd. Nu kan du bryta strömmen** with the lamp off.
    Write down how long it took, and whether the text is still there a minute later. Press the button. → It starts, with the shortcuts, the score and the list of what was played.
