@@ -604,16 +604,21 @@ def power_cut_in_update(seed=None):
     fail(f"power cut in an update, seed {seed}", bad)
 
 
-def followed(site, game, now, pages, odd):
-    """A game is followed on a site that gives one odd answer at a time, each followed by good ones: what is wrong of it."""
+def followed(site, game, now, pages, odd, restart=False):
+    """A game is followed on a site that gives one odd answer at a time, each followed by good ones: what is wrong of it. `restart`: the engine is killed before each."""
     e, bad = Engine(f"f-game-{site.lower()}"), []
     (e.dir / "scripts/hear.lua").write_text("return { name='hear', params={}, run=function(p) for _, n in ipairs({'goal','penalty','period_start','period_end'}) do "
                                             "ovdj.on(n, function() ovdj.log('hears ' .. n) end) end end }")
     s = Sites(e, RUNS / f"f-game-{site.lower()}-net", (200, now), pages)
     try:
         with e:
-            c, told = Client(e, "desk"), []
-            c.on_event = lambda n, b, _: told.append(n) if n in ("MATCH", "MATCHINFO") else None
+            told = []
+
+            def desk():
+                c = Client(e, "desk")
+                c.on_event = lambda n, b, _: told.append(n) if n in ("MATCH", "MATCHINFO") else None
+                return c
+            c = desk()
             for l in ("SUBSCRIBE MATCH", f"MATCH GAMETIME {site}", f"MATCH MATCHDATA {site}", "AUTOMATION ADD hear ON", f"MATCH GAME {game}"):
                 if not c.ask(l).ok:
                     raise Broken("setup", l)
@@ -637,6 +642,10 @@ def followed(site, game, now, pages, odd):
                 raise Broken("setup", f"the game is not followed: {was}: {e.tail()}")
             for what, answer in odd.items():
                 heard, s.answer = len(c.ask("AUTOMATION LOG").body), answer
+                if restart:
+                    e.stop(signal.SIGKILL)
+                    e.start()
+                    c, heard = desk(), 0  # its log is a new one
                 del told[:]
                 reads(1)
                 if answer[0] == "hangs":
@@ -644,8 +653,11 @@ def followed(site, game, now, pages, odd):
                 meanwhile, slow, s.answer = shown(), max(c.ask("PING").took for _ in range(5)), (200, now)
                 reads(1)
                 after, heard = shown(), [json.loads(l)["text"] for l in c.ask("AUTOMATION LOG").body[heard:]]
-                ok = (meanwhile, after, told, heard) == (was, was, [], []) and slow < .5
-                print(f"    {site}, {what}: {'nothing changes' if ok else f'{meanwhile}; then {after}; {len(told)} events; the scripts: {heard}'}", flush=True)
+                if restart:  # what it shows until the site is well is its own affair, and so is that it tells of the game then
+                    ok = after == was and not any("hears" in l for l in heard) and slow < .5
+                else:
+                    ok = (meanwhile, after, told, heard) == (was, was, [], []) and slow < .5
+                print(f"    {site}, {what}: {'nothing changes' if ok and not restart else f'{meanwhile}; then {after}; {len(told)} events; the scripts: {heard}'}", flush=True)
                 if not ok:
                     bad.append(f"{site}, {what}: the game goes from {was} to {meanwhile}, then {after}; {len(told)} events, the scripts: {heard}, PING {slow * 1000:.0f} ms")
     finally:
@@ -662,6 +674,17 @@ def game_sites_answer_badly():
     bad = followed("GENIUS", "8000001", recorded("genius-live-1.json"), lambda _: (200, schedule), odd | {"no events once": (200, recorded("genius-live-1.json", pbp=[]))})
     bad += followed("PROFIXIO", "7000001", recorded("profixio-live.json"), lambda _: (200, match), odd | {"no events once": (200, recorded("profixio-live.json", events=[]))})
     fail("game sites", bad)
+
+
+@failure
+def restart_while_a_game_site_answers_badly():
+    """The engine is killed in a game that is followed, and the first answer after its start is a bad one: when the site is well again the game is as before,
+    and no script hears its old goals as new (#629)."""
+    schedule, match, bad = recorded("genius-schedule.html"), recorded("profixio-match.html"), []
+    odd = {"403": (403, ""), "404": (404, ""), "500": (500, ""), "another JSON": (200, "{}")}
+    for site, game, name, pages, nothing in (("GENIUS", "8000001", "genius-live-1.json", lambda _: (200, schedule), "pbp"), ("PROFIXIO", "7000001", "profixio-live.json", lambda _: (200, match), "events")):
+        bad += followed(site, game, recorded(name), pages, odd | {"no events": (200, recorded(name, **{nothing: []}))}, restart=True)
+    fail("restart in a game", bad)
 
 
 @failure
