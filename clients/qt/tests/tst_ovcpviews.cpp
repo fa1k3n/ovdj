@@ -858,6 +858,36 @@ private slots:
         QVERIFY(views->games().isEmpty());
     }
 
+    /// The site that the game is on (#467): with nothing fed it is only remembered here, and the sections are then taken from it. A
+    /// section fed by another site takes the other along, and the day's games are the new site's.
+    // Requirements: DC-182
+    void theGameIsOnAnotherSite() {
+        const auto is = [&](const char *key) { return views->ovr().value(key).toString(); };
+        push("MATCHINFO", R"({"seq":2,"gametime":{"adapter":null,"state":null},"matchdata":{"adapter":null,"state":null}})");
+        QVERIFY(QTest::qWaitFor([&] { return !views->ovr().value("on").toBool(); }, 2000));
+        QCOMPARE(is("name"), "OVR");
+        views->setSite("teletext");
+        QCOMPARE(is("site"), "ovr");
+        views->setSite("profixio");
+        QCOMPARE(is("name"), "Profixio");
+        QCOMPARE(is("text"), "No game chosen");
+        views->loadGames(); // Engine would give OVR's
+        QCOMPARE(views->gamesNote(), "First take the game time or the match data from Profixio.");
+        views->setFeed("gametime", "profixio");
+        QVERIFY(gotCommand("MATCH GAMETIME PROFIXIO"));
+        QVERIFY(gotCommand("MATCH GAMES"));
+        QVERIFY(fake->commands().indexOf("MATCH GAMETIME PROFIXIO") < fake->commands().indexOf("MATCH GAMES")); // not asked for before
+        push("OVR", R"({"seq":3,"on":true,"source":"profixio","game":"7000001","polling":true,"connected":true,"last_update":null})");
+        push("MATCHINFO", R"({"seq":4,"gametime":{"adapter":"profixio","state":"ok"},"matchdata":{"adapter":"profixio","state":"waiting"}})");
+        QVERIFY(QTest::qWaitFor([&] { return is("gametime") == "profixio"; }, 2000));
+        QCOMPARE(is("gametimeText"), "From Profixio");
+        QCOMPARE(is("matchdataText"), "Waiting for Profixio");
+        views->setSite("genius");
+        QVERIFY(gotCommand("MATCH MATCHDATA GENIUS"));
+        push("MATCHINFO", R"({"seq":5,"gametime":{"adapter":"genius","state":"ok"},"matchdata":{"adapter":"genius","state":"ok"}})");
+        QVERIFY(QTest::qWaitFor([&] { return is("name") == "Genius Sports"; }, 2000));
+    }
+
     void sessionsPresses() {
         QSignalSpy taken(views, &OvcpViews::nameTaken);
         views->sessionSave("Final 3", false);

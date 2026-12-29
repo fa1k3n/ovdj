@@ -139,7 +139,7 @@ function check() {
   const silent = Object.values(channels).filter(ch => !ch.outputs.some(o => !o.muted && o.state === 'ok')), heard = outputs.filter(o => !o.muted && o.state === 'ok').length;
   const gone = [{ lane: '1-40', name: 'Penalty', clip: 'penalty/two-minutes.mp3', of: 1, silent: true, why: 'file' }, { lane: '1-10', name: 'Intermission', clip: 'intermission/neutral-zone.mp3', of: 9, silent: false, why: 'file' }];
   const missing = wrong.songs === 'silent' ? gone : wrong.songs === 'missing' ? gone.slice(1) : [];
-  const on = match.on || feeds.gametime === 'ovr' || feeds.matchdata === 'ovr';
+  const on = match.on;
   const line = (check, is, says, more) => ({ check, is, says: [].concat(says), ...more });
   const checks = [
     silent.length ? line('sound', 'bad', silent.map(ch => said('check.sound.none', { bus: ch.name })), { outputs }) : line('sound', 'ok', said('check.sound.ok', { n: heard }), { outputs }),
@@ -198,14 +198,53 @@ function event(name, body, topic = 'STATE') {
   if (silent()) return;
   for (const c of clients) if (c.topics.has(topic)) { c.seq++; c.send(`101 ${name}\r\n${JSON.stringify({ seq: c.seq, rev, ...(name === 'MATCHINFO' ? sections() : {}), ...body })}\r\n`); }
 }
-const ovrBody = () => ({ on: match.on, game: match.game, polling: match.polling, connected: match.connected, last_update: match.last_update });
+// The site that the game is on (#467): another one drops the game chosen, and both sections go along.
+const SITES = ['ovr', 'profixio', 'genius'];
+let source = 'ovr';
+const siteGames = { profixio: [
+  { id: '7000001', time: '13:15', home: 'IK Testhof', away: 'Provstads HK', league: 'Herrar', arena: 'Testhallen 1', status: 'live' },
+  { id: '7000002', time: '15:00', home: 'HK Exempel', away: 'IF Attrapp', league: 'Damer', arena: 'Testhallen 1', status: 'later' }],
+genius: [{ id: '8000001', time: '19:04', home: 'Testby Basket', away: 'BC Provstad', league: 'SBL Herr', arena: 'Testhallen 1', status: 'live' }] };
+// What the followed games of the other sites have, a moment after they are chosen: invented names.
+const siteMatch = {
+  7000001: { home: { name: 'IK Testhof', code: 'TES' }, away: { name: 'Provstads HK', code: 'PRO' }, score: [9, 5], period: 1, clock: '18:10', penalties: [{ team: 'PRO', side: 'away', number: '8', minutes: 2, start: '16:27', end: '18:27' }],
+    events: [
+      { id: 'p1', type: 'goal', period: 1, clock: '15:17', team: 'TES', read: true, details: { score: [8, 5], situation: '', scorer: P(15, 'Elsa', 'Provare'), assists: [] } },
+      { id: 'p2', type: 'penalty', period: 1, clock: '16:27', team: 'PRO', details: { penalty: '2 min', minutes: 2, player: P(8, 'Greta', 'Skissgren'), reason: 'Utvisning', from: '16:27', to: '18:27' } },
+      { id: 'p3', type: 'goal', period: 1, clock: '16:47', team: 'TES', details: { score: [9, 5], situation: '7M', scorer: P(7, 'Mira', 'Testlund'), assists: [] } },
+      { id: 'p4', type: 'timeout', period: 1, clock: '18:10', team: 'PRO', details: {} }] },
+  8000001: { home: { name: 'Testby Basket', code: 'TES' }, away: { name: 'BC Provstad', code: 'PRO' }, score: [11, 13], period: 1, clock: '06:05', penalties: [],
+    events: [
+      { id: 'g1', type: 'goal', period: 1, clock: '05:02', team: 'TES', read: true, details: { score: [10, 10], points: 2, situation: '2P', scorer: P(11, 'Alva', 'Exempel'), assists: [P(4, 'Nora', 'Prov')] } },
+      { id: 'g2', type: 'foul', period: 1, clock: '05:31', team: 'PRO', details: { player: P(23, 'Ines', 'Mallare'), reason: 'personal' } },
+      { id: 'g3', type: 'goal', period: 1, clock: '05:40', team: 'TES', details: { score: [11, 10], situation: 'FT', scorer: P(9, 'Saga', 'Testlund'), assists: [] } },
+      { id: 'g4', type: 'goal', period: 1, clock: '06:05', team: 'PRO', details: { score: [11, 13], points: 3, situation: '3P', scorer: P(14, 'Tuva', 'Attrappsson'), assists: [] } }] },
+};
+function follow(g) {
+  const onNow = match.on;   // the connection is the server's, not the game's
+  if (match.game) byGame[match.game] = { match: { ...match }, events };
+  const kept = byGame[g] || { match: fresh(g), events: [] };
+  for (const k of Object.keys(match)) delete match[k];
+  Object.assign(match, kept.match, { on: onNow, polling: onNow && g !== null });
+  if (onNow && match.last_update) match.connected = match.ovr = true;   // its page is read again
+  events = kept.events;
+  const { events: read, ...more } = siteMatch[g] || {};
+  if (read) { Object.assign(match, more, { connected: true, last_update: stamp(new Date()) }); events = read; }
+  setTimeout(() => { event('MATCHGAME', { ...match, ...sections(), events }, 'MATCH'); event('OVR', ovrBody(), 'MATCH'); });
+}
+function takeFrom(section, site, both) {
+  if (both) follow(null);
+  const other = section === 'gametime' ? 'matchdata' : 'gametime';
+  setFeeds({ [section]: site, ...(both && feeds[other] ? { [other]: site } : {}) });
+}
+const ovrBody = () => ({ on: match.on, source, game: match.game, polling: match.polling, connected: match.connected, last_update: match.last_update });
 // What feeds the game time and the match data (#191), and OVR's own score: the last goal's.
 const feeds = { gametime: 'ovr', matchdata: 'ovr' };
 function sections() {
   const state = a => !a ? null : match.connected ? 'ok' : match.last_update ? 'stale' : 'waiting';
   const goal = events.filter(e => e.type === 'goal').at(-1);
   const [home, away] = goal ? goal.details.score : [0, 0];
-  const score = feeds.matchdata === 'ovr' && match.last_update ? { home, away } : null;
+  const score = SITES.includes(feeds.matchdata) && match.last_update ? { home, away } : null;
   return { gametime: { adapter: feeds.gametime, state: state(feeds.gametime) }, matchdata: { adapter: feeds.matchdata, state: state(feeds.matchdata), score },
     mismatch: !!score && (home !== match.score[0] || away !== match.score[1]) };
 }
@@ -214,10 +253,10 @@ const matchInfo = () => event('MATCHINFO', { score: match.score, period: match.p
 // stays chosen; with it somewhere the game chosen is "read" again a moment later.
 function setFeeds(f) {
   Object.assign(feeds, f);
-  const on = feeds.gametime === 'ovr' || feeds.matchdata === 'ovr', was = match.on;
+  const on = SITES.includes(feeds.gametime) || SITES.includes(feeds.matchdata), was = match.on;
   Object.assign(match, { on, polling: on && match.game !== null });
   if (!on) Object.assign(match, { connected: false, ovr: false });
-  if (feeds.gametime === 'ovr' && match.connected) match.score = Object.values(sections().matchdata.score || { h: match.score[0], a: match.score[1] });
+  if (SITES.includes(feeds.gametime) && match.connected) match.score = Object.values(sections().matchdata.score || { h: match.score[0], a: match.score[1] });
   if (on !== was) event('OVR', ovrBody(), 'MATCH');
   matchInfo();
   if (on && !was && match.game) setTimeout(() => {
@@ -533,7 +572,7 @@ function run(c, p) {
         return [ok(202)];
       }
       if (op === 'LOG') return [ok(200), ...events.map(e => JSON.stringify(e)), ''];
-      if (op === 'GAMES') return [ok(201), JSON.stringify(games)];
+      if (op === 'GAMES') return [ok(201), JSON.stringify(siteGames[source] || games)];
       if (op === 'ROSTER') return roster && match.game === '1195846' ? [ok(201), JSON.stringify(roster)] : ['404 MATCH ERROR'];   // the one game with a line-up
       if (op === 'READ' || op === 'UNREAD') {
         const e = events.find(x => x.id === p[2]); if (!e) return ['404 MATCH ERROR'];
@@ -544,8 +583,10 @@ function run(c, p) {
       if (op === 'GAMETIME' || op === 'MATCHDATA') {
         const v = (p[2] || '').toUpperCase();
         if (!v) return ['402 MATCH ERROR'];
-        if (v !== 'OVR' && v !== 'OFF') return ['403 MATCH ERROR'];
-        setTimeout(() => setFeeds({ [op.toLowerCase()]: v === 'OVR' ? 'ovr' : null }));
+        if (v !== 'OFF' && !SITES.includes(v.toLowerCase())) return ['403 MATCH ERROR'];
+        const site = v === 'OFF' ? null : v.toLowerCase(), both = !!site && site !== source;
+        if (both) source = site;   // at once: MATCH GAMES may be the next line
+        setTimeout(() => takeFrom(op.toLowerCase(), site, both));
         return [ok(202)];
       }
       if (op === 'OVR') {
@@ -558,13 +599,7 @@ function run(c, p) {
       if (op === 'GAME') {
         const g = (p[2] || '').toUpperCase() === 'OFF' ? null : p[2];
         if (g === match.game) return [ok(202)];
-        const onNow = match.on;   // the connection is the server's, not the game's
-        if (match.game) byGame[match.game] = { match: { ...match }, events };
-        const kept = byGame[g] || { match: fresh(g), events: [] };
-        for (const k of Object.keys(match)) delete match[k];
-        Object.assign(match, kept.match, { on: onNow, polling: onNow && g !== null });
-        events = kept.events;
-        setTimeout(() => { event('MATCHGAME', { ...match, ...sections(), events }, 'MATCH'); event('OVR', ovrBody(), 'MATCH'); });
+        follow(g);
         return [ok(202)];
       }
       return ['400 ERROR', p.join(' ')];

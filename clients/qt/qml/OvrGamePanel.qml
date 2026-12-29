@@ -2,7 +2,7 @@ import QtQuick
 import Ovdj.Core
 
 // Settings › Game time and match data (#191), as the web screen's Setup page of that name: what feeds each of the two,
-// the game followed on OVR (#77), and the day's games to choose it from. In-game shows the Game sheet with match data.
+// the site that the game is on (#467), the game followed there (#77), and the day's games to choose it from. In-game shows the Game sheet with match data.
 Panel {
     id: og
     objectName: "ovr-game"
@@ -23,35 +23,60 @@ Panel {
             property string note
             property var choices: []   // [adapter, text]
             spacing: 14
-            Column { width: col.width - pick.width - 14; spacing: 2
+            Column { width: col.width - pick.width - 14; spacing: 2; anchors.verticalCenter: parent.verticalCenter
                 Txt { text: feed.label; px: 15; font.weight: Font.DemiBold; color: Rink.strong }
                 Txt { width: parent.width; wrapMode: Text.WordWrap; elide: Text.ElideNone; px: 13; color: Rink.mute; text: feed.note }
                 Txt { objectName: "feed-" + feed.section + "-state"; visible: text !== ""; px: 13
                       text: og.o[feed.section + "Text"] || ""; color: og.o[feed.section + "Warn"] ? Rink.warn : Rink.ok } }
-            Row { id: pick; spacing: 6
+            Row { id: pick; spacing: 8; anchors.verticalCenter: parent.verticalCenter
                 Repeater {
                     model: feed.choices
                     Btn {
                         required property var modelData
                         objectName: "feed-" + feed.section + "-" + modelData[0]
-                        height: 36; text: modelData[1]
+                        height: 44; text: modelData[1]
                         kind: og.o[feed.section] === modelData[0] ? "acc" : ""
                         onClicked: {
-                            if (modelData[0] === "ovr" && !og.o.game) og.listOpen = true
+                            if (modelData[0] === og.o.site && !og.o.game) og.listOpen = true
                             OvcpViews.setFeed(feed.section, modelData[0])
                         }
                     }
                 } }
         }
-        Feed { section: "gametime"; label: qsTr("Game time"); choices: [["off", qsTr("By hand")]].concat(og.o.scoreboard ? [["gpio", qsTr("Scoreboard")]] : [], [["ovr", qsTr("OVR")]])
-               note: qsTr("The score, the period, the clock and the penalties. OVR is 10 to 25 seconds late: good to show, not to start music from. A change by hand holds until its next report.") }
-        Feed { section: "matchdata"; label: qsTr("Match data"); choices: [["off", qsTr("Off")], ["ovr", qsTr("OVR")]]
-               note: qsTr("The events and the line-ups, from the league's game service (OVR). With OVR the Game sheet shows on In-game.") }
+        component Line: Rectangle { width: col.width; height: 1; color: Rink.line }
+        // with nothing fed the choice is kept here: the buttons under it say the site
+        Row { spacing: 14
+            Column { width: col.width - sites.width - 14; spacing: 2; anchors.verticalCenter: parent.verticalCenter
+                Txt { text: qsTr("The game is on"); px: 15; font.weight: Font.DemiBold; color: Rink.strong }
+                Txt { width: parent.width; wrapMode: Text.WordWrap; elide: Text.ElideNone; px: 13; color: Rink.mute; text: qsTr("Where the league reports it.") } }
+            Row { id: sites; spacing: 8; anchors.verticalCenter: parent.verticalCenter
+                Repeater {
+                    model: [["ovr", "OVR", qsTr("Ice hockey")], ["profixio", "Profixio", qsTr("Handball, basketball")], ["genius", "Genius Sports", "Basketligan"]]
+                    Btn {
+                        required property var modelData
+                        objectName: "site-" + modelData[0]
+                        height: 44; text: modelData[1]; sub: modelData[2]
+                        kind: og.o.site === modelData[0] ? "acc" : ""
+                        onClicked: {
+                            if (og.o.site === modelData[0]) return
+                            og.listOpen = og.o.on   // another site has other games
+                            OvcpViews.setSite(modelData[0])
+                        }
+                    }
+                } }
+        }
+        Line {}
+        Feed { section: "gametime"; label: qsTr("Game time"); choices: [["off", qsTr("By hand")]].concat(og.o.scoreboard ? [["gpio", qsTr("Scoreboard")]] : [], [[og.o.site, og.o.name]])
+               note: qsTr("The score, the period, the clock and the penalties. %1 is some seconds late: good to show, not to start music from.").arg(og.o.name) }
+        Line {}
+        Feed { section: "matchdata"; label: qsTr("Match data"); choices: [["off", qsTr("Off")], [og.o.site, og.o.name]]
+               note: qsTr("The events and the line-ups. With them the Game sheet shows on In-game.") }
+        Line {}
         Row { width: parent.width; spacing: 8
             Column { width: parent.width - change.width - 8
-                Txt { text: qsTr("Game on OVR"); u: true; px: 11; color: Rink.mute }
-                Txt { objectName: "ovr-game-text"; width: parent.width; text: og.o.text || ""; px: 15; color: Rink.strong } }
-            Btn { id: change; objectName: "btn-ovr-change"; height: 40; text: og.listOpen ? qsTr("Close") : qsTr("Change …")
+                Txt { text: qsTr("Game on %1").arg(og.o.name); px: 15; font.weight: Font.DemiBold; color: Rink.strong }
+                Txt { objectName: "ovr-game-text"; width: parent.width; text: og.o.text || ""; px: 13; color: Rink.mute } }
+            Btn { id: change; objectName: "btn-ovr-change"; height: 44; text: og.listOpen ? qsTr("Close") : qsTr("Change …")
                   onClicked: { og.listOpen = !og.listOpen; if (og.listOpen) OvcpViews.loadGames() } } }
         Column {
             objectName: "ovr-games"

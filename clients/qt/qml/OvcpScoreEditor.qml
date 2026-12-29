@@ -13,7 +13,7 @@ Rectangle {
         id: edCol
         x: 16; y: 12; width: parent.width - 32; spacing: 10
         Text { visible: !!OvcpGame.score.ovr; width: parent.width; wrapMode: Text.WordWrap; color: OvcpLook.mute; font.family: OvcpLook.font; font.pixelSize: 15
-               text: qsTr("The score comes from OVR: a change here holds until its next report.") }
+               text: qsTr("The score comes from %1: a change here holds until its next report.").arg(OvcpViews.ovr.name) }
         Rectangle {
             objectName: "ovcp-score-byhand"
             visible: !!OvcpGame.score.ovr

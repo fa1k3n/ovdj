@@ -154,7 +154,7 @@ QList<LineupGroup> readoutOrder(const QJsonObject &team) {
             if (!p.value(k).toString().isEmpty())
                 n << p.value(k).toString();
         const QString num = numberText(p.value("number"));
-        return LineupRow{"#" + num, num, n.join(' '), p.value("position").toString()};
+        return LineupRow{"#" + num, num, n.join(' '), p.value("position").toString() == "P" ? QString() : p.value("position").toString()}; // P: any player (#467)
     };
     auto fwdFirst = [](QList<QJsonObject> rows) {
         std::stable_sort(rows.begin(), rows.end(), [](const QJsonObject &a, const QJsonObject &b) {
@@ -432,10 +432,13 @@ Feed feedOf(const QJsonObject &match, const QJsonObject &ovr, const QString &sec
 QString feedText(const Feed &f) {
     if (f.scoreboard())
         return f.state == "ok" ? Words::tr("Scoreboard") : Words::tr("No signal from the scoreboard");
-    if (!f.ovr())
+    if (!f.site())
         return Words::tr("By hand");
-    return f.state == "stale" ? Words::tr("No answer from OVR") : f.state == "waiting" ? Words::tr("Waiting for OVR") : "OVR";
+    const QString name = siteName(f.adapter);
+    return f.state == "stale" ? Words::tr("No answer from %1").arg(name) : f.state == "waiting" ? Words::tr("Waiting for %1").arg(name) : name;
 }
+
+QString siteName(const QString &site) { return site == "profixio" ? "Profixio" : site == "genius" ? "Genius Sports" : "OVR"; }
 
 GameFormat gameFormat(const QJsonObject &o) {
     GameFormat f;

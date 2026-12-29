@@ -46,6 +46,7 @@ public:
     struct Desk {
         QVariantList controls;
         QString mic, micError;
+        QString site; // the name of the site that the game is on
     };
     /// How long what changes is gathered before it asks again, and how long a test sound is.
     static constexpr int SoonMs = 500, ToneMs = 1500;

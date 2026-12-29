@@ -284,9 +284,9 @@ Cands next(const QString &cmd, const QStringList &a, const OvcpCompleter::Source
         if (sub == "FORMAT" && n == 1)
             return words({"USE", "SAVE", "REMOVE"});
         if (sub == "GAMETIME" && n == 1)
-            return words({"OVR", "GPIO", "OFF"});
+            return words({"OVR", "PROFIXIO", "GENIUS", "GPIO", "OFF"});
         if (sub == "MATCHDATA" && n == 1)
-            return words({"OVR", "OFF"});
+            return words({"OVR", "PROFIXIO", "GENIUS", "OFF"});
         if (sub == "OVR" && n == 1)
             return words({"ON", "OFF"});
         if (sub == "SET") {
