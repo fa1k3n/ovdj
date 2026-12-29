@@ -779,7 +779,7 @@ headphones button on.
 
 ### A36. Follow a real game from OVR
 
-Covers: DC-48, DC-81, RP-44, RP-45, RP-46, RP-48, RP-49, RP-80, RP-114, RP-115
+Covers: DC-48, DC-81, RP-33, RP-44, RP-45, RP-46, RP-48, RP-49, RP-80, RP-114, RP-115
 Needs: a day with games in your district, and the internet.
 
 1. In **Setup › Game**, press **OVR** at **The game is on**, and set **Game time** and **Match data** to **OVR**. → Today's games open, with time,
@@ -788,8 +788,10 @@ Needs: a day with games in your district, and the internet.
 3. Click the score and press **+**. → It changes at once and "OVR has x–y" shows. After OVR's next report it is OVR's score again.
 4. Click the score and press **Keep it by hand**. Change it. → It stays, and OVR does not change it.
 5. Set **Game time** to **OVR** again. Choose a game that is finished. → "Final". Nothing is left from the other game.
-6. Turn off the internet for a minute. → "No answer from OVR", and the last score stays. Turn it on.
-7. Set both back to **By hand** and **Off**. → The Game sheet is gone from **In-game**.
+6. Follow a live game again, and turn off the internet for a minute. → "No answer from OVR", and the last score stays.
+7. With the internet still off, restart Engine: `systemctl --user restart ovdj-engine-dev`. → The teams, the score and the period are there as OVR said last,
+   with "No answer from OVR". The events are gone. Turn the internet on. → Within half a minute all is right again, and no goal song plays for the goals from before.
+8. Set both back to **By hand** and **Off**. → The Game sheet is gone from **In-game**.
 
 ### A37. The Game sheet
 
@@ -1330,6 +1332,7 @@ Needs: the internet, a few songs in the music folder, a phone that is paired, an
 3. Press **Profixio** at **Game time**. → Today's games open, with time, teams, league and arena, 25 at the most. Choose one that is played now or begins
    soon. Press **Profixio** at **Match data** too. → "From Profixio" in green at both.
 4. Go to **In-game**. → Within half a minute it has the teams, the score, the half and the clock of the site's own page, "Profixio", and the Game sheet.
+   Before the game it says **Start** and the time, not "Puck drop".
 5. Open the site's page of the game beside it, and wait for goals. → The score changes within 10 seconds of the page, and the song of the team that scored
    plays once. Goals from before you chose the game play nothing.
 6. Look at the Game sheet. → The goals with who made them (`7M` at a 7-metre throw), the suspensions and the time-outs. **Home** and **Away** have the
