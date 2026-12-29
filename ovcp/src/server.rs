@@ -204,8 +204,6 @@ pub struct Net {
     mic: Arc<crate::mic::Mic>,
     /// Which peers are the server's own machine: loopback.
     trusted: fn(IpAddr) -> bool,
-    /// The network whose screens need no pairing: a kit's own (`ovcp.open_network`).
-    open: Option<OpenNetwork>,
     /// How long a connection may stay silent before it is closed.
     idle: Duration,
 }
@@ -221,7 +219,6 @@ impl Net {
             #[cfg(feature = "sound")]
             mic: Arc::default(),
             trusted: local,
-            open: None,
             idle: IDLE,
         }
     }
@@ -247,21 +244,10 @@ impl Net {
         self
     }
 
-    /// Let the screens on this network in without pairing.
-    pub fn with_open_network(mut self, open: Option<OpenNetwork>) -> Net {
-        self.open = open;
-        self
-    }
-
     /// Let browser pages from these origins (`http://host:port`) open the WebSocket too.
     pub fn with_origins(mut self, origins: Vec<String>) -> Net {
         self.origins = Arc::new(origins.iter().map(|o| o.trim_end_matches('/').to_ascii_lowercase()).collect());
         self
-    }
-
-    /// Is this one let in without pairing: on the server's own machine, or on a kit's own network?
-    fn no_pairing(&self, ip: IpAddr) -> bool {
-        (self.trusted)(ip) || self.open.is_some_and(|o| o.has(ip))
     }
 
     /// Is this one on the server's own machine?
@@ -286,14 +272,14 @@ impl Net {
         self.to.paired(token).await.is_some()
     }
 
-    /// May this one do everything (still): on this machine or a kit's own network, or with the token of a screen paired for it?
+    /// May this one do everything (still): on this machine, or with the token of a screen paired for it?
     async fn may(&self, peer: SocketAddr, token: &str) -> bool {
-        self.no_pairing(peer.ip()) || self.to.paired(token).await.is_some_and(|(_, readonly)| !readonly)
+        (self.trusted)(peer.ip()) || self.to.paired(token).await.is_some_and(|(_, readonly)| !readonly)
     }
 
     async fn connect(&self, peer: SocketAddr) -> (Id, Rx, Arc<Waiting>) {
-        let (own, open) = ((self.trusted)(peer.ip()), self.no_pairing(peer.ip()));
-        self.to.connect(|hub| if open && !own { hub.connect_guest() } else { hub.connect_from(open) }).await
+        let own = (self.trusted)(peer.ip());
+        self.to.connect(|hub| hub.connect_from(own)).await
     }
 
     /// The longest line this one may send now.
@@ -312,29 +298,6 @@ impl Net {
                 out
             })
             .await;
-    }
-}
-
-/// A network whose screens need no pairing, because whoever is on it has given its password: the server's own address
-/// there and how many bits of it the network has. It counts only while the server has that address, so a venue's
-/// network with the same numbers is not taken for it.
-#[derive(Clone, Copy, Debug, PartialEq)]
-pub struct OpenNetwork {
-    own: std::net::Ipv4Addr,
-    bits: u32,
-}
-
-impl OpenNetwork {
-    /// `10.42.0.1/24`; at least 16 bits, and no whole internet by a slip.
-    pub fn parse(s: &str) -> Option<OpenNetwork> {
-        let (own, bits) = s.split_once('/')?;
-        Some(OpenNetwork { own: own.parse().ok()?, bits: bits.parse().ok().filter(|b| (16..=30).contains(b))? })
-    }
-
-    pub fn has(self, peer: std::net::IpAddr) -> bool {
-        let std::net::IpAddr::V4(peer) = peer.to_canonical() else { return false };
-        let mask = u32::MAX << (32 - self.bits);
-        peer.to_bits() & mask == self.own.to_bits() & mask && std::net::UdpSocket::bind((self.own, 0)).is_ok()
     }
 }
 
@@ -481,7 +444,7 @@ async fn upgrade(ws: WebSocketUpgrade, ConnectInfo(peer): ConnectInfo<SocketAddr
 }
 
 /// `POST /update` (#490): the file that updates a kit, from a screen that may do everything: `Authorization: Bearer` and its token, or
-/// nothing where none is asked for. It is on its way to the kit as it comes, and never whole in memory. The answer is `{"ok":true}`
+/// nothing on the kit itself. It is on its way to the kit as it comes, and never whole in memory. The answer is `{"ok":true}`
 /// when the kit has taken it, and it waits there until nothing plays; or `{"error":"…"}`, a word that the screens have the text for.
 #[cfg(unix)]
 async fn update(ConnectInfo(peer): ConnectInfo<SocketAddr>, headers: HeaderMap, State(s): State<Net>, mut body: axum::body::Body) -> Response {

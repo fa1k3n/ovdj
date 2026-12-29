@@ -70,6 +70,10 @@ SWEDISH = {
     "1 screen": "1 skärm",
     "{} screens": "{} skärmar",
     "A new version is waiting": "En ny version väntar",
+    "Password for the Wi-Fi": "Lösenord till Wi-Fi",
+    "PIN for the new screen": "PIN till den nya skärmen",
+    "Wrong PIN": "Fel PIN",
+    "Five times: wait 5 minutes": "Fem gånger: vänta 5 minuter",
 }
 
 
@@ -90,6 +94,7 @@ def words(text, sv):
 # A page is one of
 #   {"kind": "start", "word"}                                                the logo turns
 #   {"kind": "ready", "word", "foot"}                                        the address to open
+#   {"kind": "ready", "word", "big", "foot"}                                 the Wi-Fi's password in its place, or a PIN (#589)
 #   {"kind": "song", "title", "artist", "at", "length" (s or None), "clip", "foot"}
 #   {"kind": "big", "head", "rows", "mark"}                                  what has to be read from a distance; mark: off, ok, bad or wait
 
@@ -99,7 +104,8 @@ def notice(mark, head, *rows):
 
 def says(now, sv=False, turn=0):
     """The page and the lamp for how things are: `now` has `engine` (its STATUS, or None), `waited` (s without an answer), `update` (a word),
-    `card` (whether there is a USB sound card) and `addresses`."""
+    `card` (whether there is a USB sound card), `addresses`, `wifi` (the box's own: its name and password, or None) and `pin` (what to type on a screen that
+    asks to be let in; "" when it has to wait)."""
     w = lambda t: words(t, sv)
     name, engine, update = "OV DJ Engine", now["engine"], now["update"]
     if update in ("installing", "restarting"):
@@ -112,12 +118,21 @@ def says(now, sv=False, turn=0):
         return notice("bad", w("No sound"), w("The USB sound card is missing"), "ovdj.local"), "fault"
     if engine.get("sound") is False:
         return notice("bad", w("No sound"), w("No output works"), "ovdj.local"), "fault"
-    if song := engine.get("playing"):
+    # whoever has only this box to go by, sees here how to get in (#589): the PIN when a screen asks for one, but not over the music while there is
+    # another screen to ask, and the Wi-Fi in turn with Ready until there is a screen
+    song, alone = engine.get("playing"), not engine.get("screens")
+    if engine.get("asking") and now.get("pin") is not None and (alone or not song):
+        if not now["pin"]:
+            return notice("bad", w("Wrong PIN"), w("Five times: wait 5 minutes")), "on"
+        return {"kind": "ready", "word": "PIN", "big": now["pin"][:3] + " " + now["pin"][3:], "foot": w("PIN for the new screen")}, "on"
+    if song:
         n = engine.get("screens") or 0
         length = song.get("length")
         return {"kind": "song", "title": " ".join(song["title"].split()), "artist": " ".join((song.get("artist") or "").split()), "at": (song.get("position") or 0) / 1000,
             "length": length / 1000 if length else None, "clip": song.get("clip"),
             "foot": "ovdj.local   ·   " + (w("1 screen") if n == 1 else w("{} screens").format(n))}, "on"
+    if alone and now.get("wifi") and turn % 4 >= 2:
+        return {"kind": "ready", "word": now["wifi"][0], "big": now["wifi"][1], "foot": w("Password for the Wi-Fi")}, "on"
     foot = list(now["addresses"]) or [w("no network")]
     if update in ("ready", "waiting"):
         foot.append(w("A new version is waiting"))
@@ -173,6 +188,16 @@ class Engine:
                 return now
         return self.last if time.monotonic() - self.heard < RECENT else None
 
+    def wifi(self):
+        """The box's own Wi-Fi, when it is on it: its name and password."""
+        v = self.ask(2, "NETWORK") or {}
+        return (v["own"], v["password"]) if v.get("wifi") == "own" and v.get("own") and v.get("password") else None
+
+    def pin(self):
+        """The PIN for a new screen; "" when there is none for a while, after wrong ones."""
+        v = self.ask(2, "PAIR")
+        return (v["pin"] or "") if v and "pin" in v else None
+
     def cover(self, clip):
         """The picture of a song as its file has it, or None."""
         quoted = clip.replace("\\", "\\\\").replace('"', '\\"')
@@ -190,17 +215,17 @@ class Engine:
         self.close()
         return None
 
-    def ask(self, patience):
+    def ask(self, patience, what="STATUS"):
         try:
             if self.sock is None:
                 self.sock = socket.create_connection(("127.0.0.1", PORT), patience)
                 self.lines = self.sock.makefile("r", encoding="utf-8", newline="\n")
                 self.sock.sendall(b"HELLO 0.1 ovdj-panel\r\n")
             self.sock.settimeout(patience)
-            self.sock.sendall(b"STATUS\r\n")
+            self.sock.sendall(what.encode() + b"\r\n")
             until = time.monotonic() + patience
             while time.monotonic() < until and (line := self.lines.readline()):
-                if line.startswith("201 STATUS"):
+                if line.startswith("201 " + what):
                     v = json.loads(self.lines.readline())
                     if isinstance(v, dict):
                         return v
@@ -554,7 +579,10 @@ def paint(art, page, t, levels=((0, 0), (0, 0)), picture=None, before=None):
                 c.text(76, 54, before[0]["word"], "Medium15", round(out * 9 / 15))
             grey = ease((n - 12) / 11)
         c.put(0, 2, art.film("logo", turned))
-        for base, text, font, light in ((21, page["word"], "SemiBold19", 15), (45, "ovdj.local", "SemiBold25", 15), (60, page["foot"], "Medium12", 8)):
+        big, room = page.get("big", "ovdj.local"), WIDTH - 2 - 74
+        # a password of one's own may be long; it is never cut, as it would be wrong then
+        size = next((f for f in ("SemiBold25", "SemiBold19", "Medium15", "Medium12") if art.wide(f, big) <= room), "Medium11")
+        for base, text, font, light in ((21, art.cut("SemiBold19", page["word"], room), "SemiBold19", 15), (45, big, size, 15), (60, page["foot"], "Medium12", 8)):
             c.text(74, base, text, font, round(light * grey))
     elif kind == "song":
         left, right, length = 0, 220, page["length"]
@@ -877,7 +905,7 @@ class Mind:
             os._exit(1)
 
     def on(self):
-        engine, known, looked, before = self.engine, [], -99, None
+        engine, known, looked, before, wifi, asked_wifi = self.engine, [], -99, None, None, -99
         asked, question, down = -ASK, None, None  # when a second press was asked for, and how; when the computer was told to shut down
         next_look = 0
         while True:
@@ -912,13 +940,19 @@ class Mind:
             heard = engine.heard
             waited = time.monotonic() - heard
             if time.monotonic() - looked >= 10:
-                known, looked = addresses(), time.monotonic()
-            how = {"engine": now, "waited": waited, "update": update(), "card": usb_card(), "addresses": known}
+                was, known, looked = known, addresses(), time.monotonic()
+                if was != known:
+                    asked_wifi = -99
+            idle = now is not None and not now.get("screens") and not now.get("playing")
+            if idle and time.monotonic() - asked_wifi >= 60:
+                wifi, asked_wifi = engine.wifi(), time.monotonic()
+            pin = engine.pin() if now and now.get("asking") else None
+            how = {"engine": now, "waited": waited, "update": update(), "card": usb_card(), "addresses": known, "wifi": wifi, "pin": pin}
             page, light = says(how, sv, int(time.monotonic() / TURN))
             if (clip := page.get("clip")) and clip not in self.covers.made:
                 self.covers.make(clip, engine.cover(clip))
-            # a song, a game, a fault, an update or another address wakes it
-            new = (page["kind"], page.get("head"), how["update"], tuple(known))
+            # a song, a game, a fault, an update, another address or a screen that asks to be let in wakes it
+            new = (page["kind"], page.get("head"), how["update"], tuple(known), pin is not None)
             if new != before or page["kind"] != "ready" or (now or {}).get("game"):
                 before, self.awake = new, time.monotonic()
             self.says(*(shuts(sv) if down else question or (page, light, heard)))
@@ -1002,7 +1036,8 @@ def draw(path):
     base = {"engine": {"screens": 2, "playing": None, "sound": True}, "waited": 0, "update": None, "card": True, "addresses": ["10.42.0.1"]}
     engine, plays = base["engine"], base["engine"] | {"playing": busy}
     all_of = [({"engine": None}, 0), ({}, 0), ({"engine": plays}, 0), ({"update": "waiting"}, 1), ({"update": "installing"}, 0), ({"card": False}, 0),
-        ({"engine": engine | {"sound": False}}, 0), ({"engine": None, "waited": 999}, 0)]
+        ({"engine": engine | {"sound": False}}, 0), ({"engine": None, "waited": 999}, 0),
+        ({"engine": engine | {"screens": 0}, "wifi": ("OV DJ", "k7mqp3xw9d")}, 2), ({"engine": engine | {"asking": True}, "pin": "048213"}, 0)]
     with open(path, "wb") as f:
         for sv in (False, True):
             for page in [says(base | more, sv, turn)[0] for more, turn in all_of] + [asks(plays, sv)[0], asks(engine | {"game": True}, sv)[0], asks(engine, sv)[0], shuts(sv)[0],
