@@ -38,6 +38,7 @@ PATIENCE = 120
 TURN = 4  # s: the last row shows one thing at a time
 RECENT = 60  # s: so long what the engine said last holds for a press of the button, when it does not answer
 ASK = 4  # s: so long a second press is waited for, as on the screens
+TAP = float(os.environ.get("OVDJ_PANEL_TAP", 0.5))  # s: a second press this soon came with the first
 
 DIM = float(os.environ.get("OVDJ_PANEL_DIM", 600))  # s with nothing on: darker
 SAVE = float(os.environ.get("OVDJ_PANEL_SAVE", 1200))  # s: only the logo, drifting
@@ -889,7 +890,7 @@ class Mind:
             if at is not None:
                 asleep, now = self.idle() >= SAVE, engine.for_a_press()
                 # one that came with the first is a double tap, by somebody who has not read the question
-                what = "no" if down else pressed(now, update(), 0.5 <= at - asked < ASK, asleep or question)
+                what = "no" if down else pressed(now, update(), TAP <= at - asked < ASK, asleep or question)
                 self.awake = time.monotonic()
                 if what == "ask":
                     question = asks(now, swedish())
