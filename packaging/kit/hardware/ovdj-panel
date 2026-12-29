@@ -22,7 +22,7 @@ SPI_DEVICES = os.environ.get("OVDJ_PANEL_SPI_DEVICES", "/sys/bus/spi")
 CHIP = os.environ.get("OVDJ_PANEL_GPIO", "/dev/gpiochip0")
 LAMPS = os.environ.get("OVDJ_PANEL_LAMPS", "/sys/class/leds")
 ART = os.environ.get("OVDJ_PANEL_ART", os.path.join(os.path.dirname(os.path.realpath(__file__)), "panel.art"))
-WHO = "ovdj"  # whoever OV DJ Engine runs as, with its sound
+WHO = os.environ.get("OVDJ_PANEL_WHO", "ovdj")  # whoever OV DJ Engine runs as, with its sound; nothing: whoever runs this, in the tests
 CARDS = os.environ.get("OVDJ_PANEL_CARDS", "/proc/asound/cards")
 UPDATE = os.environ.get("OVDJ_UPDATE_STATE", "/run/ovdj-update.json")
 COUNTRY = os.environ.get("OVDJ_KIT_COUNTRY", "/etc/modprobe.d/ovdj-kit.conf")
@@ -273,7 +273,7 @@ def addresses():
 
 def as_who():
     """To run something as whoever the engine runs as, not as root."""
-    if os.geteuid():
+    if os.geteuid() or not WHO:
         return {}
     p = pwd.getpwnam(WHO)
     return {"user": p.pw_uid, "group": p.pw_gid, "extra_groups": [], "cwd": "/", "env": {"PATH": "/usr/bin:/bin", "LC_ALL": "C.UTF-8", "HOME": p.pw_dir, "XDG_RUNTIME_DIR": f"/run/user/{p.pw_uid}"}}

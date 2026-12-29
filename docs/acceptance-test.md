@@ -1276,7 +1276,8 @@ voltage of the scoreboard's jack before anything is connected.** Without the har
 5. In **Automation & Alerts**, add **One minute left of a period**, and **Intermission music when a period ends** with **Intermission**. Start and
    stop the arena's clock in the period. → No music starts or stops: that is yours to do. Set the clock to 18:50 while the arena's runs. → The
    alert comes ten seconds later. Let the period run out. → The intermission's music starts when the arena's clock stops, or within a minute if
-   the desk's clock was some seconds behind (#552). Start the next period. → No music starts.
+   the desk's clock was some seconds behind (#552). Start the next period. → No music starts. Set the clock to 39:55, stop the arena's clock a second
+   later, and restart the Engine at once. → About a minute after it is back the intermission's music starts (#579).
 6. Write down what the arena's clock does before the game and in the intermission: does the desk's clock start when a warm-up or an
    intermission is counted down on the scoreboard?
 7. Pull the cable out while the clock runs. → The desk's clock stops. Press **By hand**, and go on with the clock in **In-game**.
@@ -2227,6 +2228,57 @@ Needs: G9, a laptop with OV DJ Desktop, and a published release newer than what 
 
 ---
 
+### G14. The v1 box, built and tested **[HW]**
+
+Covers: the box as built (#147, #532), before any v2 idea. The owner froze v1 on 2026-12-28: Raspberry Pi 4 (4 GB), the PETG-CF case with the steel plate,
+the Noctua 40 mm fan, the Sound Blaster Play! 3 to the RCA jacks, the 3.12" SSD1322 display, the green lamp, the front button, the lit power rocker, the scoreboard
+input (PC817), the MT7612U Wi-Fi with its antenna, the front USB socket, LAN. Each step is **pass** or **fail**; write down the numbers. A fail is fixed, or
+written down as an issue, before the box goes to a venue.
+
+**Before anything is connected**
+1. **The scoreboard's voltage.** Measure the voltage on the scoreboard's jack, with the clock running and stopped, and write both down. → **Pass**: the
+   input's resistor on the interface board is the one for that voltage (5, 12 or 24 V), and the opto's LED gets 5–15 mA. Nothing is connected before this.
+2. **The power path**, with a multimeter, the Pi out: the rocker cuts 5 V, the lamp is lit only when on, and 5 V never reaches a GPIO pin. Before boards are
+   ordered, the 5 V path and the scoreboard input are looked at by someone who knows electronics. → **Pass**: their yes, written on #532.
+
+**Assembly**
+3. **Fit.** Every part goes in without force; the lid closes with its four screws; nothing touches the fan; the USB and LAN plugs go in and out; the SD
+   card can be reached as the design says. → **Pass**: assembled in under 30 minutes with the guide, and nothing had to be cut or filed.
+4. **The plate and the feet.** On a table, the box does not rock, and the cables at the back do not tip it. → **Pass**.
+
+**First start**
+5. **Boot time.** Switch on and time it. → **Pass**: the display moves within 15 s, and says **Ready** with the address within 90 s.
+6. **The display, the lamp and the button**: G12, steps 1–3 and 7–8. → **Pass**: as written there.
+
+**Heat** (the case is PETG-CF; PETG softens at about 80 °C)
+7. **One hour with the lid on**, at room temperature, playing music the whole time with a phone connected (`sudo ovdj-kit load` may drive it). Every 10 minutes
+   write down `vcgencmd measure_temp` and, at the end, `vcgencmd get_throttled`. → **Pass**: below 75 °C all the time, `throttled=0x0`, and the
+   fan can be heard only from close by.
+8. **The case itself** after step 7: feel the lid above the Pi, and measure it if you can. → **Pass**: warm, not hot; below 45 °C.
+
+**Sound**
+9. **Noise.** Connect the RCA output to the PA or a mixer, nothing playing, the channel at the level used in a game. → **Pass**: no hum or hiss heard from
+   the loudspeakers at a metre. If there is hum, try a ground loop isolator, and write down whether it helped.
+10. **Level and channels.** Play a song. → **Pass**: left is left and right is right, the level is the same as from the laptop at the same setting, and the
+    display's L and R meters move with it.
+11. **Pull the USB sound card** while a song plays. → **Pass**: G12 step 5.
+
+**Network**
+12. **Wi-Fi range.** With a phone on the box's own Wi-Fi, walk away through the hall. → **Pass**: the phone's screen still answers within a second at 20 m with
+    the box at the boards. Write down where it stopped.
+13. **LAN.** With a cable to the venue's network. → **Pass**: the desk on the same network finds and plays it.
+
+**The scoreboard**
+14. **The signal.** Connect the scoreboard (after step 1). Start and stop the clock ten times. → **Pass**: OV DJ's clock follows every start and stop within half a
+    second, and never starts or stops by itself in 10 minutes standing still.
+
+**Power**
+15. **Cut the power** during a song, and at the rocker during an intermission. → **Pass**: G12 step 11, and the SD card is still good after five such cuts.
+16. **Ten starts and stops** with the front button. → **Pass**: all ten shut down to **Safe to switch off** and start again with the button.
+
+**At a real game** (last)
+17. One whole game with the box as the only player. → **Pass**: no silence that was not meant, no restart, and the numbers of steps 5, 7, 12 and 14 hold.
+
 ## Part H. OV DJ Desktop and OV DJ Engine on Windows
 
 In H1 to H5 Engine runs on another computer (part D), and Windows has only the desk. In H6 to H10 Engine is on Windows too. Its sound
@@ -2517,6 +2569,7 @@ Write **OK**, **Fail** or **Skipped**, and a few words.
 | G11 | Spotify on the Pi | Pi, laptop, Spotify Premium [HW] [2 PC] | |
 | G12 | The box: display, lamp, sound card and Wi-Fi | The box [HW] | |
 | G13 | Update the kit from OV DJ Desktop | Pi, laptop, phone [HW] [2 PC] | |
+| G14 | The v1 box, built and tested (pass or fail) | the built box, PA, scoreboard, multimeter [HW] | |
 | H1 | Install | Engine computer, Windows PC [HW] [2 PC] | |
 | H2 | Use it with Engine | Engine computer, Windows PC [HW] [2 PC] | |
 | H3 | The Stream Deck on Windows | Engine computer, Windows PC, deck [HW] [2 PC] | |

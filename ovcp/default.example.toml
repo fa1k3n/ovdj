@@ -116,6 +116,11 @@ enabled = false
 # [gametime.ovr]
 # [matchdata.ovr]
 #
+# Handball is followed on Profixio, and Basketligan on Genius Sports: "profixio" or "genius" instead of "ovr". One site at a time.
+#
+# [gametime.profixio]
+# [matchdata.profixio]
+#
 # The arena's scoreboard on a GPIO of this computer: a contact that says whether the game clock runs, at once and without a
 # network. Measure the scoreboard's voltage before anything is connected, and keep it apart from this computer with an
 # optocoupler. This table is read at every start, as it says what is wired. The screens then have Scoreboard as a third choice;
@@ -132,3 +137,20 @@ enabled = false
 district = 15
 # The game to follow, its id on the site; else a screen picks one with MATCH GAME ID. --game
 # game = "1195846"
+
+# Profixio (www.profixio.com): handball, and the lower leagues of basketball.
+[profixio]
+# The federation: SHF for handball, SBBF for basketball.
+organisation = "SHF"
+# Whose games are listed to choose from: a club's (.../lx/clubs/12345 is 12345), or a hall's (.../lx/SHF/facility/678 is 678).
+# Without either it is the first 25 of the country's.
+# club = 12345
+# venue = 678
+# game = "1234567"
+
+# Genius Sports: Basketligan. Their data is normally licensed: ask Svensk Basket before a game depends on it.
+[genius]
+# The leagues whose games are listed, the number in hosted.dcd.shared.geniussports.com/SBF/en/competition/48974. They are new each
+# season: these are SBL Herr and SBL Dam, 2026-27.
+competitions = [48974, 49288]
+# game = "1234567"

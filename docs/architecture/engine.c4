@@ -61,9 +61,9 @@ model {
 
       game = component 'Game' {
         #pure
-        description 'The game time and the match data, each by hand or from OVR; the clock by hand; the pages of OVR read into plain data'
+        description 'The game time and the match data, each by hand or from a site; the clock by hand; the pages of the sites read into plain data'
         metadata {
-          paths ['ovcp/src/game.rs', 'ovcp/src/ovr.rs']
+          paths ['ovcp/src/game.rs', 'ovcp/src/feed.rs', 'ovcp/src/html.rs', 'ovcp/src/ovr.rs', 'ovcp/src/profixio.rs', 'ovcp/src/genius.rs']
         }
       }
 
@@ -146,10 +146,10 @@ model {
         }
       }
 
-      ovrFetch = component 'OVR reader' {
-        description 'Reads the pages of the game that the hub follows, every 10 s, and the line-up'
+      ovrFetch = component 'Game feed' {
+        description 'Reads the game that the hub follows on its site, every 10 s and when the site says that something happened, and the line-up'
         metadata {
-          paths ['ovcp/src/ovr_fetch.rs']
+          paths ['ovcp/src/feed_fetch.rs']
         }
       }
 
@@ -353,6 +353,8 @@ model {
   ovdj.engine.speakers -> arenaSound 'plays on'
   arenaSound -> ovdj.engine.speakers 'says that an output is gone or back to'
   ovdj.engine.ovrFetch -> ovr 'reads the pages of'
+  ovdj.engine.ovrFetch -> profixio 'reads the match on, and hears of events from'
+  ovdj.engine.ovrFetch -> geniusSports 'reads the game on'
   ovdj.engine.spotify -> spotifyService 'logs in, looks up links and searches with'
   ovdj.engine.spotify -> ovdj.player 'starts, and tells what to play'
   ovdj.player -> ovdj.engine.spotify 'says ready, playing or failed, asks for a token, and gives its sound to'

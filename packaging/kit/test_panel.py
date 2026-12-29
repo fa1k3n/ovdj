@@ -330,7 +330,7 @@ class Whole(unittest.TestCase):
         self.button.write_text("0")
         for d in ("devices/spi0.0", "drivers/spidev"):
             (self.t / "spi" / d).mkdir(parents=True)
-        self.env = os.environ | {"OVDJ_PANEL_SPI_DEVICES": str(self.t / "spi"), "OVDJ_PANEL_BUTTON": str(self.button), "OVDJ_PANEL_POWEROFF": f"touch {self.t}/down",
+        self.env = os.environ | {"OVDJ_PANEL_WHO": "", "OVDJ_PANEL_SPI_DEVICES": str(self.t / "spi"), "OVDJ_PANEL_BUTTON": str(self.button), "OVDJ_PANEL_POWEROFF": f"touch {self.t}/down",
             "OVDJ_PANEL_SPI": str(self.bus), "OVDJ_PANEL_GPIO": str(self.t / "none"), "OVDJ_PANEL_LAMPS": str(self.t / "leds"), "PATH": f"{self.fakes}:{os.environ['PATH']}",
             "OVDJ_PANEL_CARDS": str(self.t / "cards"), "OVDJ_UPDATE_STATE": str(self.t / "update"), "OVDJ_KIT_COUNTRY": str(self.t / "country"), "OVDJ_KIT_PORT": str(self.engine.server_address[1])}
 
@@ -489,6 +489,14 @@ while True:
         if self.engine.cover:
             # whole, in the middle, black to the left and white to the right
             self.assertEqual([rows[y][5] for y in (0, 23, 45)] + [rows[y][40] for y in (0, 23, 45)], [0, 0, 0, 0, 15, 0])
+
+    @unittest.skipIf(os.geteuid(), "only root becomes somebody else")
+    def test_the_picture_and_the_sound_are_not_opened_as_root(self):
+        was, panel.WHO = panel.WHO, "nobody"
+        self.addCleanup(setattr, panel, "WHO", was)
+        out = subprocess.run([sys.executable, "-I", "-c", "import os; print(os.getuid(), os.getgid(), os.getgroups(), os.environ['XDG_RUNTIME_DIR'])"], capture_output=True, text=True, **panel.as_who())
+        uid = panel.pwd.getpwnam("nobody").pw_uid
+        self.assertEqual(out.stdout.split(), [str(uid), str(panel.pwd.getpwnam("nobody").pw_gid), "[]", f"/run/user/{uid}"], out.stderr)
 
     def test_a_cover_that_is_no_picture_is_none(self):
         self.engine.cover = b"\xff\xd8 not a picture"

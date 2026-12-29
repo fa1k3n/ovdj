@@ -28,6 +28,7 @@ jobs:
             runner: ubuntu-24.04-arm
     name: rust (${{ matrix.arch }})
     runs-on: ${{ matrix.runner }}
+    timeout-minutes: 45
     container: registry.fedoraproject.org/fedora:45
     steps:
       - name: Tools
@@ -82,6 +83,7 @@ jobs:
 
   desktop:
     runs-on: ubuntu-latest
+    timeout-minutes: 30
     container: registry.fedoraproject.org/fedora:45
     env:
       CCACHE_DIR: /github/home/.ccache
@@ -163,6 +165,7 @@ jobs:
 
   lint:
     runs-on: ubuntu-latest
+    timeout-minutes: 20
     container: registry.fedoraproject.org/fedora:45
     steps:
       - name: Tools
@@ -210,6 +213,7 @@ jobs:
           - -p ovdj-spotify --no-default-features --features browser
           - -p ovdj-engine --no-default-features --features spotify
     runs-on: ubuntu-latest
+    timeout-minutes: 20
     container: registry.fedoraproject.org/fedora:45
     steps:
       - name: Tools

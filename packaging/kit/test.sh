@@ -285,6 +285,6 @@ if [ -x /usr/sbin/NetworkManager ] && [ -x /usr/bin/nmcli ]; then
     says "managed=0"
 fi
 ok "with the USB Wi-Fi there, the Pi's own is left alone"
-python3 "$here/test_panel.py" >"$T/out" 2>&1 || bad "the display and the lamp"
+python3 "$here/test_panel.py" >"$T/out" 2>&1 || { grep -A25 -E "^(FAIL|ERROR):" "$T/out" >&2; bad "the display and the lamp"; }
 ok "the display and the lamp"
 echo "$n tests passed"

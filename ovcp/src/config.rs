@@ -11,7 +11,9 @@ use std::path::{Path, PathBuf};
 
 use serde::Deserialize;
 
-use crate::game::{Adapters, DataAdapter, OVR, TimeAdapter};
+use crate::feed::{Genius, Profixio};
+use crate::game::{Adapters, OVR, TimeAdapter};
+use crate::words::Source;
 
 /// The file's name in the config folder.
 pub const FILE: &str = "default.toml";
@@ -33,6 +35,8 @@ pub struct Config {
     pub notice: Notice,
     pub spotify: Spotify,
     pub ovr: Ovr,
+    pub profixio: Profixio,
+    pub genius: Genius,
     pub gametime: GameTimeSection,
     pub matchdata: MatchDataSection,
 }
@@ -43,7 +47,9 @@ pub struct Config {
 #[derive(Clone, Debug, Default, PartialEq, Deserialize)]
 #[serde(default, deny_unknown_fields)]
 pub struct GameTimeSection {
-    pub ovr: Option<OvrFeed>,
+    pub ovr: Option<SiteFeed>,
+    pub profixio: Option<SiteFeed>,
+    pub genius: Option<SiteFeed>,
     /// The venue's scoreboard on an input of this computer (#533). Unlike the others its table counts at every start: it
     /// says what is wired. With OVR too, OVR feeds the game time, and the input says whether the clock runs.
     pub gpio: Option<Gpio>,
@@ -77,17 +83,19 @@ pub enum Level {
     High,
 }
 
-/// What feeds the match data: `[matchdata.ovr]`, or nothing. As [`GameTimeSection`].
+/// What feeds the match data: `[matchdata.ovr]` or another site, or nothing. As [`GameTimeSection`].
 #[derive(Clone, Debug, Default, PartialEq, Deserialize)]
 #[serde(default, deny_unknown_fields)]
 pub struct MatchDataSection {
-    pub ovr: Option<OvrFeed>,
+    pub ovr: Option<SiteFeed>,
+    pub profixio: Option<SiteFeed>,
+    pub genius: Option<SiteFeed>,
 }
 
-/// OVR as an adapter: nothing of its own to set, as what is OVR's is once in `[ovr]`.
+/// A site as an adapter: nothing of its own to set, as what is OVR's is once in `[ovr]`, and so on.
 #[derive(Clone, Debug, Default, PartialEq, Deserialize)]
 #[serde(deny_unknown_fields)]
-pub struct OvrFeed {}
+pub struct SiteFeed {}
 
 #[derive(Clone, Debug, Default, PartialEq, Deserialize)]
 #[serde(default, deny_unknown_fields)]
@@ -321,7 +329,41 @@ impl Config {
             return OVR;
         }
         let gpio = self.gametime.gpio.as_ref().map(|_| TimeAdapter::Gpio);
-        (self.gametime.ovr.as_ref().map(|_| TimeAdapter::Ovr).or(gpio), self.matchdata.ovr.as_ref().map(|_| DataAdapter::Ovr))
+        let one = |ovr: &Option<SiteFeed>, profixio: &Option<SiteFeed>, genius: &Option<SiteFeed>| {
+            [(ovr, Source::Ovr), (profixio, Source::Profixio), (genius, Source::Genius)].into_iter().find(|(f, _)| f.is_some()).map(|(_, s)| s)
+        };
+        let (t, m) = (&self.gametime, &self.matchdata);
+        (one(&t.ovr, &t.profixio, &t.genius).map(TimeAdapter::from).or(gpio), one(&m.ovr, &m.profixio, &m.genius))
+    }
+
+    /// The site that a game is followed on at the first start.
+    pub fn source(&self) -> Source {
+        let (time, data) = self.adapters();
+        time.and_then(TimeAdapter::source).or(data).unwrap_or_default()
+    }
+
+    /// The game to follow on it, when the file names one.
+    pub fn game(&self) -> Option<String> {
+        match self.source() {
+            Source::Ovr => self.ovr.game.clone(),
+            Source::Profixio => self.profixio.game.clone(),
+            Source::Genius => self.genius.game.clone(),
+        }
+    }
+
+    /// One game is followed, on one site: the tables say the same one.
+    fn one_site(&self) -> Result<(), String> {
+        let (t, m) = (&self.gametime, &self.matchdata);
+        let named = [
+            (Source::Ovr, t.ovr.is_some() || m.ovr.is_some()),
+            (Source::Profixio, t.profixio.is_some() || m.profixio.is_some()),
+            (Source::Genius, t.genius.is_some() || m.genius.is_some()),
+        ];
+        let named: Vec<&str> = named.iter().filter(|(_, is)| *is).map(|(s, _)| s.word()).collect();
+        if named.len() > 1 {
+            return Err(format!("[gametime] and [matchdata] name more than one site ({}): a game is followed on one", named.join(", ")));
+        }
+        Ok(())
     }
 
     /// The file's text to settings; an error names the line and the key.
@@ -336,6 +378,11 @@ impl Config {
             c.notice.url.as_ref().filter(|u| !["https://", "http://"].iter().any(|p| u.get_ref().len() > p.len() && u.get_ref().starts_with(p)))
         {
             return Err(format!("line {}, key `url`: an address that begins with https://", line(u.span().start)));
+        }
+        c.one_site()?;
+        let good = |o: &str| (2..=12).contains(&o.len()) && o.bytes().all(|b| b.is_ascii_alphanumeric());
+        if !good(&c.profixio.organisation) {
+            return Err(format!("key `organisation` under [profixio], {:?}: SHF for handball, SBBF for basketball", c.profixio.organisation));
         }
         let mut seen = std::collections::BTreeSet::new();
         if let Some(h) = c.channels.iter().find_map(|ch| ch.headphones.as_ref()) {
@@ -622,6 +669,16 @@ mod tests {
         assert_eq!(of("[gametime.ovr]\n"), (time, None));
         assert_eq!(of("[gametime.ovr]\n[matchdata.ovr]\n[ovr]\ndistrict = 3\n"), OVR);
         assert_eq!((Config::default().ovr.district, Config::parse("[ovr]\ndistrict = 3\n").unwrap().ovr.district), (15, 3));
+        // The other sites (#467), one at a time.
+        let c = Config::parse("[gametime.profixio]\n[matchdata.profixio]\n[profixio]\nclub = 7\ngame = \"12\"\n").unwrap();
+        assert_eq!(
+            (c.adapters(), c.source(), c.game()),
+            ((Some(TimeAdapter::Profixio), Some(Source::Profixio)), Source::Profixio, Some("12".into()))
+        );
+        assert_eq!((c.profixio.organisation.as_str(), c.profixio.club, c.profixio.venue), ("SHF", Some(7), None));
+        assert_eq!(of("[matchdata.genius]\n"), (None, Some(Source::Genius)));
+        assert!(Config::parse("[gametime.ovr]\n[matchdata.genius]\n").unwrap_err().contains("ovr, genius"));
+        assert!(Config::parse("[profixio]\norganisation = \"../x\"\n").is_err());
         // The scoreboard's input: with OVR beside it, OVR feeds the game time.
         let gpio = Some(TimeAdapter::Gpio);
         assert_eq!(of("[gametime.gpio]\n"), (gpio, None));

@@ -4,6 +4,8 @@ OV DJ in C4, written in [LikeC4](https://likec4.dev) (#429), drawn from the code
 documents. Each component names its files under `paths`. The purpose is the loops: what comes back to where it began, and
 what stops it.
 
+Why it is built this way is in [the decisions](../decisions/README.md).
+
 | File | What it holds |
 |---|---|
 | `specification.c4` | The kinds of element, the kind of use `shares` (only types and helpers), the tags |

@@ -1,14 +1,16 @@
-//! OVR's pages as nobody should send them (#352): the real ones with parts taken out, doubled, moved and changed, read by a hub with
+//! The sites' pages as nobody should send them (#352, #467: OVR's, Profixio's and Genius Sports'): the real ones with parts taken out, doubled, moved and changed, read by a hub with
 //! the scripts that go by OVR. Nothing may panic or take long, and a screen that goes by the events has the match the hub has.
 //! To play others: `GAMES=5000 SEED=7 cargo test -p ovdj-engine --test ovr_damage`.
-//! Requirements: RP-45, RP-48.
+//! Requirements: RP-45, RP-48, RP-216.
 
 use std::collections::BTreeMap;
 use std::time::Instant;
 
 use ovcp::core::ClipInfo;
+use ovcp::feed::{Page, Roster};
+use ovcp::game::Source;
 use ovcp::hub::{Hub, Out};
-use ovcp::ovr;
+use ovcp::{genius, ovr, profixio};
 use serde_json::Value;
 
 const PAGES: [&str; 4] = [
@@ -41,6 +43,9 @@ const ODD: [&str; 22] = [
     "\u{202e}å🏒",
     "2 min",
 ];
+
+const PROFIXIO: [&str; 2] = [include_str!("feed/profixio-live.json"), include_str!("feed/profixio-final.json")];
+const GENIUS: [&str; 3] = [include_str!("feed/genius-live-1.json"), include_str!("feed/genius-live-2.json"), include_str!("feed/genius-final.json")];
 
 struct Dice(u64);
 
@@ -84,6 +89,67 @@ fn damaged(d: &mut Dice, page: &str) -> String {
         }
     }
     s
+}
+
+/// The JSON with some of its values gone, doubled or another: what is no JSON at all says nothing here.
+fn damaged_json(d: &mut Dice, v: &mut Value) {
+    match v {
+        Value::Object(m) if !m.is_empty() => {
+            let k = m.keys().nth(d.below(m.len())).unwrap().clone();
+            if d.below(12) == 0 {
+                m.remove(&k);
+            } else {
+                damaged_json(d, m.get_mut(&k).unwrap());
+            }
+        }
+        Value::Array(a) if !a.is_empty() => {
+            let i = d.below(a.len());
+            match d.below(12) {
+                0 => drop(a.remove(i)),
+                1 => a.push(a[i].clone()),
+                2 => a.swap(0, i),
+                _ => damaged_json(d, &mut a[i]),
+            }
+        }
+        _ => {
+            let odd = ODD[d.below(ODD.len())];
+            let big = [-1i64, 0, 1, 2, 3, 5, 99, 4_294_967_296, i64::MAX];
+            *v = match d.below(5) {
+                0 => Value::Null,
+                1 => (d.below(2) == 0).into(),
+                2 => odd.into(),
+                3 => 1e300.into(),
+                _ => big[d.below(big.len())].into(),
+            };
+        }
+    }
+}
+
+/// A reading of the game on a site, damaged.
+fn reading(d: &mut Dice, site: Source) -> (Option<Page>, Option<Roster>) {
+    let mut json = |all: &[&str]| {
+        let mut v: Value = serde_json::from_str(all[d.below(all.len())]).unwrap();
+        for _ in 0..d.below(40) {
+            damaged_json(d, &mut v);
+        }
+        v.to_string()
+    };
+    let read = match site {
+        Source::Ovr => {
+            let one = PAGES[d.below(PAGES.len())];
+            let page = damaged(d, one);
+            return (ovr::parse_events(&page), ovr::parse_lineup(&damaged(d, include_str!("ovr/lineup.html"))));
+        }
+        Source::Profixio => {
+            let page = json(&PROFIXIO);
+            let of = include_str!("feed/profixio-match.html");
+            let of = profixio::parse_match(&damaged(d, of)).or_else(|| profixio::parse_match(of)).unwrap();
+            profixio::parse_game(&page, &of, 1_798_288_000 + d.below(9_000) as u64)
+        }
+        Source::Genius => genius::parse_game(&json(&GENIUS)),
+    };
+    let (page, roster) = read.unzip();
+    (page, roster.filter(|r| !r.teams.is_empty()))
 }
 
 /// The match as a screen has it from the events.
@@ -137,7 +203,9 @@ fn play(seed: u64) -> Result<(), String> {
     }
     let mut h = Hub::new(core, ovcp::automation::Automation::boxed());
     h.game.poller = true;
-    (h.game.gametime, h.game.matchdata) = ovcp::game::OVR;
+    let site = Source::ALL[d.below(3)];
+    (h.game.gametime, h.game.matchdata) = (Some(site.into()), Some(site));
+    h.game.start_on(site);
     let id = h.connect();
     for l in [
         "LOADBG 1-60 goals/a",
@@ -164,20 +232,25 @@ fn play(seed: u64) -> Result<(), String> {
     let mut now = 0;
     for step in 0..12 {
         now += 10_000;
-        let one = PAGES[d.below(PAGES.len())];
-        let page = damaged(&mut d, one);
         let t = Instant::now();
-        let read = ovr::parse_events(&page);
-        if let Some(r) = ovr::parse_lineup(&damaged(&mut d, include_str!("ovr/lineup.html"))) {
-            h.ovr_roster("1000001", r);
+        let (read, roster) = reading(&mut d, site);
+        if let Some(r) = roster {
+            h.feed_roster(site, "1000001", r);
         }
-        if let Some(list) = ovr::parse_games(&damaged(&mut d, include_str!("ovr/games-by-date.html"))) {
-            h.game.listed("2026-12-20", &list, "2026-12-20", "18:00", now);
+        let list = match site {
+            Source::Ovr => ovr::parse_games(&damaged(&mut d, include_str!("ovr/games-by-date.html"))),
+            Source::Profixio => profixio::parse_games(&damaged(&mut d, include_str!("feed/profixio-games.html"))),
+            Source::Genius => {
+                genius::parse_schedule(&damaged(&mut d, include_str!("feed/genius-schedule.html"))).map(|l| l.into_iter().map(|g| g.1).collect())
+            }
+        };
+        if let Some(list) = list {
+            h.game.listed(site, "2026-12-20", &list, "2026-12-20", "18:00", now);
         }
         screen.take(&h.tick(now));
         match read {
-            Some(p) => screen.take(&h.ovr_page("1000001", p)),
-            None => screen.take(&h.ovr_failed("1000001")),
+            Some(p) => screen.take(&h.feed_page(site, "1000001", p)),
+            None => screen.take(&h.feed_failed(site, "1000001")),
         }
         for _ in 0..4 {
             now += 500;
@@ -193,7 +266,7 @@ fn play(seed: u64) -> Result<(), String> {
                 "MATCH MATCHDATA OFF",
                 "MATCH MATCHDATA OVR",
             ][d.below(7)];
-            screen.take(&h.line(id, l, now));
+            screen.take(&h.line(id, &l.replace("OVR", site.word()), now));
         }
         if t.elapsed().as_millis() > 1_000 {
             return Err(format!("step {step}: took {} ms", t.elapsed().as_millis()));

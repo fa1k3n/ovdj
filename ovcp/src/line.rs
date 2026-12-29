@@ -3,7 +3,7 @@
 
 use std::fmt;
 
-use crate::words::{self, Anchors, Curve, DataAdapter, Form, Format, Overtime, PlayLogOp, Shape, TimeAdapter, Wanted, anchors, secs};
+use crate::words::{self, Anchors, Curve, DataAdapter, Form, Format, Overtime, PlayLogOp, Shape, Source, TimeAdapter, Wanted, anchors, secs};
 
 /// `channel` or `channel-layer`, such as `1` or `1-60`.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord, Hash)]
@@ -494,9 +494,9 @@ pub enum MatchOp {
     /// The latest n events, or all.
     Log(Option<usize>),
     Set(MatchSet),
-    /// Choose the game on OVR, or none (None: its data goes too).
+    /// Choose the game on the site followed, or none (None: its data goes too).
     Game(Option<String>),
-    /// `MATCH GAMETIME OVR|GPIO|OFF`: what feeds the game time (#191); None: nothing, only `MATCH SET`.
+    /// `MATCH GAMETIME OVR|PROFIXIO|GENIUS|GPIO|OFF`: what feeds the game time (#191); None: nothing, only `MATCH SET`.
     GameTime(Option<TimeAdapter>),
     /// `MATCH FORMAT`: how this game is played and every format there is (#289).
     Formats,
@@ -504,7 +504,7 @@ pub enum MatchOp {
     UseFormat(String),
     SaveFormat(Format),
     RemoveFormat(String),
-    /// `MATCH MATCHDATA OVR|OFF`: what feeds the match data. `MATCH OVR ON|OFF` is the same.
+    /// `MATCH MATCHDATA OVR|PROFIXIO|GENIUS|OFF`: what feeds the match data. `MATCH OVR ON|OFF` is the same.
     MatchData(Option<DataAdapter>),
     Roster,
     /// `MATCH READ id` / `MATCH UNREAD id`: an event marked read or not, for every screen.
@@ -2025,15 +2025,15 @@ fn match_op(p: &[String]) -> Result<MatchOp, Refusal> {
         },
         "GAMETIME" => match rest {
             [] => return Err(Refusal::Missing),
-            [v] if v.eq_ignore_ascii_case("OVR") => MatchOp::GameTime(Some(TimeAdapter::Ovr)),
             [v] if v.eq_ignore_ascii_case("GPIO") => MatchOp::GameTime(Some(TimeAdapter::Gpio)),
             [v] if v.eq_ignore_ascii_case("OFF") => MatchOp::GameTime(None),
+            [v] => MatchOp::GameTime(Some(Source::of(v).ok_or(Refusal::Bad)?.into())),
             _ => return Err(Refusal::Bad),
         },
         "MATCHDATA" => match rest {
             [] => return Err(Refusal::Missing),
-            [v] if v.eq_ignore_ascii_case("OVR") => MatchOp::MatchData(Some(DataAdapter::Ovr)),
             [v] if v.eq_ignore_ascii_case("OFF") => MatchOp::MatchData(None),
+            [v] => MatchOp::MatchData(Some(Source::of(v).ok_or(Refusal::Bad)?)),
             _ => return Err(Refusal::Bad),
         },
         "OVR" => match rest {

@@ -5,7 +5,7 @@ views {
   view index {
     title 'OV DJ in its landscape'
     description 'The people, OV DJ, and what is around it'
-    include *, operator, preparer, announcer, audience, musicOffice, musicFolder, arenaSound, surfaces, ovr, spotifyService, companion, model_, noticeService
+    include *, operator, preparer, announcer, audience, musicOffice, musicFolder, arenaSound, surfaces, ovr, profixio, geniusSports, spotifyService, companion, model_, noticeService
   }
 
   view containers of ovdj {
@@ -23,7 +23,7 @@ views {
     include ovdj.engine.server, ovdj.engine.hub, ovdj.engine.core, ovdj.engine.game, ovdj.engine.automation
     include ovdj.engine.sound, ovdj.engine.speakers, ovdj.engine.media, ovdj.engine.measuring, ovdj.engine.spotify
     include ovdj.engine.ovrFetch, ovdj.engine.mcp, ovdj.engine.state, ovdj.engine.playLog, ovdj.engine.notice, ovdj.engine.kit, ovdj.engine.pairing
-    include ovdj.desktop, ovdj.web, ovdj.player, ovdj.data, musicFolder, arenaSound, ovr
+    include ovdj.desktop, ovdj.web, ovdj.player, ovdj.data, musicFolder, arenaSound, ovr, profixio, geniusSports
     exclude * -> * where kind is shares
     style element.tag = #trouble {
       color amber
