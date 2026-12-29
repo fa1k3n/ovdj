@@ -55,7 +55,8 @@ check_name() {
 }
 check_password() { LC_ALL=C grep -qxE '[ -~]{8,63}' <<<"$1" || die "a Wi-Fi password has 8 to 63 characters, and only plain letters, digits and signs"; }
 
-# FILE ID SSID PASSWORD own|venue
+# FILE ID SSID PASSWORD own|waits|venue. The kit's own network starts by itself (own), or waits until watch below brings it up
+# (waits). It may wait only while there is a venue's network and watch runs: else a kit is left without any (#662, #663)
 network() {
     local tmp
     mkdir -p "$NM"
@@ -66,24 +67,35 @@ network() {
         # the venue's network is tried first; where it is not, the kit makes its own
         # (watch, below). NetworkManager itself would take the kit's own when it misses the venue's once, and never go back (#657)
         if [ "$5" = venue ]; then printf 'autoconnect-priority=10\nautoconnect-retries=0\n'
-        elif [ -f "$VENUE" ]; then echo autoconnect=false
+        elif [ "$5" = waits ]; then echo autoconnect=false
         else echo autoconnect-priority=0; fi
         printf '\n[wifi]\nssid=%s\n' "$(value "$3")"
-        if [ "$5" = own ]; then printf 'mode=ap\nband=bg\n'; else echo mode=infrastructure; fi
+        if [ "$5" != venue ]; then printf 'mode=ap\nband=bg\n'; else echo mode=infrastructure; fi
         if [ -n "$4" ]; then
             printf '\n[wifi-security]\nkey-mgmt=wpa-psk\npsk=%s\n' "$(value "$4")"
-            if [ "$5" = own ]; then printf 'proto=rsn\npairwise=ccmp\ngroup=ccmp\n'; fi
+            if [ "$5" != venue ]; then printf 'proto=rsn\npairwise=ccmp\ngroup=ccmp\n'; fi
         fi
-        if [ "$5" = own ]; then printf '\n[ipv4]\nmethod=shared\naddress1=%s/24\n\n[ipv6]\nmethod=disabled\n' "$ADDRESS"
+        if [ "$5" != venue ]; then printf '\n[ipv4]\nmethod=shared\naddress1=%s/24\n\n[ipv6]\nmethod=disabled\n' "$ADDRESS"
         else printf '\n[ipv4]\nmethod=auto\n\n[ipv6]\nmethod=auto\n'; fi
     } >"$tmp"
     chmod 600 "$tmp"
+    # on the card before the next step: the power may go at any time
+    sync "$tmp"
     mv "$tmp" "$1"
+    sync "$NM"
     nmcli connection load "${1#"$R"}" >/dev/null
 }
 
-# the kit's own network again as it was, now that a venue's has come or gone
-own_again() { network "$OWN" "OV DJ kit" "$(kept "$OWN" ssid)" "$(kept "$OWN" psk)" own; }
+waits() { grep -qx autoconnect=false "$OWN"; }
+# the kit's own network again as it was: own|waits
+own_again() { network "$OWN" "OV DJ kit" "$(kept "$OWN" ssid)" "$(kept "$OWN" psk)" "$1"; }
+# how the kit's own network is to start now
+own_now() { if [ -f "$VENUE" ] && systemctl -q is-enabled ovdj-kit-network.service; then echo waits; else echo own; fi; }
+# the kit's own is written to start by itself before this, never after
+forget_venue() {
+    nmcli connection delete "OV DJ venue" >/dev/null 2>&1 || true
+    rm -f "$VENUE"
+}
 
 # Which network the kit is on: a word and its value on each line. While it looks for the venue's it is on that one, without an address.
 where() {
@@ -105,6 +117,10 @@ watch() {
         now=$(where)
         exec 9>"$LOCK"
         if ! flock -n 9; then since=$SECONDS   # somebody changes it
+        elif [ ! -f "$VENUE" ] && [ -f "$OWN" ] && waits; then   # the power went in the middle of a change (#662)
+            say "the kit makes its own network again"
+            own_again own
+            nmcli --wait 30 connection up "OV DJ kit" >/dev/null || true
         elif [[ $now != "wifi venue"* ]]; then since=$SECONDS
         elif [[ $now == *$'\n'"address "* ]]; then since=$SECONDS; patience=${OVDJ_KIT_GONE:-120}
         elif [ $((SECONDS - since)) -ge "$patience" ]; then
@@ -225,7 +241,7 @@ by_cable() {
 # At every start, before anything of the user's runs: a kit that was set up by an older version gets what that one forgot.
 start() {
     if id -u $WHO >/dev/null 2>&1; then may_play; by_cable; fi
-    if [ -f "$VENUE" ] && ! grep -qx autoconnect=false "$OWN"; then own_again; fi
+    if [ "$(own_now)" = waits ] && ! waits; then own_again waits; fi
 }
 
 setup() {
@@ -305,7 +321,7 @@ EOF
     load_game
 
     # last: whoever does this over Wi-Fi loses the connection here
-    network "$OWN" "OV DJ kit" "$name" "$password" own
+    network "$OWN" "OV DJ kit" "$name" "$password" "$(own_now)"
     label
     [ -f "$VENUE" ] || nmcli --wait 30 connection up "OV DJ kit" >/dev/null || die "the network does not start: journalctl -u NetworkManager. Give the country, as --country SE"
 }
@@ -314,8 +330,8 @@ EOF
 go_own() {
     local name password
     name=$(kept "$OWN" ssid); password=$(kept "$OWN" psk)
-    if [ -f "$VENUE" ]; then nmcli connection delete "OV DJ venue" >/dev/null 2>&1 || true; rm -f "$VENUE"; fi
-    if [ $# -gt 0 ]; then network "$OWN" "OV DJ kit" "$1" "$2" own; else own_again; fi
+    if [ $# -gt 0 ]; then network "$OWN" "OV DJ kit" "$1" "$2" own; else own_again own; fi
+    if [ -f "$VENUE" ]; then forget_venue; fi
     if nmcli --wait 30 connection up "OV DJ kit" >/dev/null; then return; fi
     if [ $# -gt 0 ]; then
         network "$OWN" "OV DJ kit" "$name" "$password" own
@@ -327,11 +343,12 @@ go_own() {
 
 # NAME PASSWORD: the kit joins that network, or makes its own again.
 go_join() {
+    # a kit that was updated with dnf does not have it on (#663)
+    systemctl enable --now ovdj-kit-network.service || true
     network "$VENUE" "OV DJ venue" "$1" "$2" venue
-    if nmcli --wait 60 connection up "OV DJ venue" >/dev/null; then own_again; return; fi
-    nmcli connection delete "OV DJ venue" >/dev/null 2>&1 || true
-    rm -f "$VENUE"
-    own_again
+    if nmcli --wait 60 connection up "OV DJ venue" >/dev/null; then own_again "$(own_now)"; return; fi
+    own_again own
+    forget_venue
     nmcli --wait 30 connection up "OV DJ kit" >/dev/null || true
     die "the kit could not join $1, and makes its own network again"
 }

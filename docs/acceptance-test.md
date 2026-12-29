@@ -2126,7 +2126,9 @@ Needs: G3, opened as `http://ovdj.local`, a Wi-Fi you know, and for step 3 OV DJ
 6. Switch the router off for five minutes. → After about two minutes the kit makes its own network. The display says **Hittar inte** and the network's name, in turn with
    **Klar**; so does a screen that joins the kit's own network. When the router is back the kit stays on its own network, until you choose yours again or start the kit anew.
 7. Leave the phone asleep for ten minutes on your network, and wake it. → The kit is still there, on the same network.
-8. In **Setup › Network**, press **Its own** and **Use its own** to go back.
+8. In **Setup › Network**, press **Its own** and **Use its own**, and pull the kit's power out about two seconds later. Put it in again. → Within two
+   minutes the kit has a network: its own, or yours if it had not begun to change.
+9. If it is on yours, press **Its own** and **Use its own** again to go back.
 
 ### G5. Take the kit away **[HW]**
 
