@@ -32,7 +32,7 @@
   "network.unchanged": "Nätverket ändrades inte",
   "notice.crash": "Engine startade om utan att ha stoppats: en krasch eller ett strömavbrott. Inget spelas förrän någon trycker.",
   "notice.output": "Ljudutgången för {name} är borta.",
-  "notice.ovr": "OVR slutade svara under matchen. Ställningen sköts för hand tills det är tillbaka.",
+  "notice.ovr": "{site} slutade svara under matchen. Ställningen sköts för hand tills det är tillbaka.",
   "notice.script": "Automationen {name} misslyckades och stängdes av.",
   "output.gone": "Ljudutgången slutade: enheten är borta (urdragen eller avstängd?)",
   "output.none": "Ingen ljudutgång: {why}",

@@ -7,7 +7,6 @@ use serde::{Deserialize, Serialize};
 use serde_json::{Value, json};
 
 use crate::grid::Grid;
-use crate::ovr;
 
 /// What the media index knows of a clip.
 #[derive(Clone, Debug, Default, PartialEq)]
@@ -267,22 +266,82 @@ pub fn good_name(n: &str) -> bool {
     (1..=60).contains(&n.chars().count()) && !n.trim().is_empty() && !n.chars().any(char::is_control)
 }
 
+/// A site that a game can be followed on (#467).
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Hash, Serialize, Deserialize)]
+#[serde(rename_all = "lowercase")]
+pub enum Source {
+    /// stats.swehockey.se: ice hockey.
+    #[default]
+    Ovr,
+    /// Handball, and the lower leagues of basketball.
+    Profixio,
+    /// Genius Sports: Basketligan.
+    Genius,
+}
+
+impl Source {
+    pub const ALL: [Source; 3] = [Source::Ovr, Source::Profixio, Source::Genius];
+
+    /// As the commands and the settings name it.
+    pub fn word(self) -> &'static str {
+        match self {
+            Source::Ovr => "ovr",
+            Source::Profixio => "profixio",
+            Source::Genius => "genius",
+        }
+    }
+
+    /// As people know it.
+    pub fn title(self) -> &'static str {
+        match self {
+            Source::Ovr => "OVR",
+            Source::Profixio => "Profixio",
+            Source::Genius => "Genius Sports",
+        }
+    }
+
+    pub fn of(word: &str) -> Option<Source> {
+        Source::ALL.into_iter().find(|s| s.word().eq_ignore_ascii_case(word))
+    }
+}
+
 /// What feeds the game time. A score table over RS-232 comes later. By hand is no adapter: `MATCH SET` always works.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "lowercase")]
 pub enum TimeAdapter {
     /// The game followed on OVR. 10 to 25 s late: to show, not to start music from.
     Ovr,
+    /// As OVR, from the other sites (#467).
+    Profixio,
+    Genius,
     /// The venue's scoreboard on an input of this computer (#533): it says when the clock runs, and the engine counts.
     Gpio,
 }
 
-/// What feeds the match data.
-#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
-#[serde(rename_all = "lowercase")]
-pub enum DataAdapter {
-    Ovr,
+impl TimeAdapter {
+    /// The site, when it is one.
+    pub fn source(self) -> Option<Source> {
+        match self {
+            TimeAdapter::Ovr => Some(Source::Ovr),
+            TimeAdapter::Profixio => Some(Source::Profixio),
+            TimeAdapter::Genius => Some(Source::Genius),
+            TimeAdapter::Gpio => None,
+        }
+    }
 }
+
+impl From<Source> for TimeAdapter {
+    fn from(s: Source) -> TimeAdapter {
+        match s {
+            Source::Ovr => TimeAdapter::Ovr,
+            Source::Profixio => TimeAdapter::Profixio,
+            Source::Genius => TimeAdapter::Genius,
+        }
+    }
+}
+
+/// What feeds the match data: a site, always.
+pub type DataAdapter = Source;
 
 /// The adapters of the two sections. None: nothing feeds it; the game time is then only what `MATCH SET` says.
 pub type Adapters = (Option<TimeAdapter>, Option<DataAdapter>);
@@ -378,9 +437,9 @@ impl Format {
         period.saturating_sub(1).min(self.periods) * self.length
     }
 
-    /// OVR's period: its overtime comes after the format's last, whichever that is.
-    pub(crate) fn ovr_period(&self, p: u32) -> u32 {
-        if p >= ovr::OVERTIME { self.periods + 1 + (p - ovr::OVERTIME) } else { p }
+    /// A site's period, which has `regular` before overtime: its overtime comes after the format's last, whichever that is.
+    pub(crate) fn site_period(&self, p: u32, regular: u32) -> u32 {
+        if p > regular { self.periods + (p - regular) } else { p }
     }
 
     /// What screens show as the period: 1 to the format's last, then `OT` (0 before the game).

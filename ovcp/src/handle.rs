@@ -131,7 +131,7 @@ impl Shared {
         let _ = self.notices.set(f);
     }
 
-    /// What some lines wait for before they run, once (the day's games, [`crate::ovr_fetch`]). Without it none waits.
+    /// What some lines wait for before they run, once (the day's games, [`crate::feed_fetch`]). Without it none waits.
     pub fn set_lookup(&self, f: Lookup) {
         let _ = self.lookup.set(f);
     }

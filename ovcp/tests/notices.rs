@@ -69,12 +69,12 @@ async fn what_goes_wrong_is_told_once_and_without_songs_or_people() {
     // OVR stops before the game: not a word. During it: once.
     shared.act(|h, now| h.line(id, "MATCH GAME 1", now)).await;
     for _ in 0..5 {
-        shared.act(|h, _| h.ovr_failed("1")).await;
+        shared.act(|h, _| h.feed_failed(ovcp::game::Source::Ovr, "1")).await;
     }
     let live = ovr::parse_events(include_str!("ovr/events-live-1.html")).unwrap();
-    shared.act(|h, _| h.ovr_page("1", live)).await;
+    shared.act(|h, _| h.feed_page(ovcp::game::Source::Ovr, "1", live)).await;
     for _ in 0..5 {
-        shared.act(|h, _| h.ovr_failed("1")).await;
+        shared.act(|h, _| h.feed_failed(ovcp::game::Source::Ovr, "1")).await;
     }
     assert_eq!(came(&got, 2).await[1..], ["Ishallen :: OVR stopped answering during the game. The score is by hand until it is back."]);
 

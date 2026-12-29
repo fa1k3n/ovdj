@@ -123,7 +123,8 @@ async fn main() -> std::io::Result<()> {
     let listen = listen.unwrap_or_else(|| format!("{}:{}", config.ovcp.address, config.ovcp.tcp_port));
     let ws = ws.unwrap_or_else(|| format!("{}:{}", config.ovcp.address, config.ovcp.ws_port));
     let adapters = if ovr { ovcp::game::OVR } else { config.adapters() };
-    let game = game.or(config.ovr.game.clone());
+    let site = if ovr { ovcp::game::Source::Ovr } else { config.source() };
+    let game = game.or(config.game());
     if sound && !cfg!(feature = "sound") {
         eprintln!("--sound: this ovdj-engine is built without the `sound` feature");
         std::process::exit(2);
@@ -226,7 +227,7 @@ async fn main() -> std::io::Result<()> {
     let mut restored = ovcp::state::apply_pfl(&mut hub.core, None);
     // The adapters as at the first start; a saved state says otherwise.
     (hub.game.gametime, hub.game.matchdata) = adapters;
-    hub.game.district = config.ovr.district;
+    hub.game.start_on(site);
     hub.game.board = config.gametime.gpio.as_ref().map(|_| Default::default());
     match loaded {
         ovdj_store::Loaded::Ok(st) => {
@@ -247,10 +248,10 @@ async fn main() -> std::io::Result<()> {
         "game time: {}; match data: {}",
         match hub.game.gametime {
             None => "no adapter, by hand",
-            Some(ovcp::game::TimeAdapter::Ovr) => "OVR",
             Some(ovcp::game::TimeAdapter::Gpio) => "the scoreboard",
+            Some(_) => hub.game.source.title(),
         },
-        hub.game.matchdata.map_or("no adapter", |_| "OVR")
+        hub.game.matchdata.map_or("no adapter", |s| s.title())
     );
     hub.game.lists = cfg!(feature = "ovr");
     if !sound {
@@ -383,9 +384,9 @@ async fn main() -> std::io::Result<()> {
         .map_err(|e| eprintln!("media: not watching the folder: {e}; restart to see new files"))
     });
     if cfg!(feature = "ovr") {
-        follow(shared.clone());
-    } else if ovr || config.gametime.ovr.is_some() || adapters.1.is_some() {
-        eprintln!("--ovr, [gametime.ovr], [matchdata.ovr]: this ovdj-engine is built without the `ovr` feature");
+        follow(shared.clone(), &config);
+    } else if ovr || adapters.0.and_then(ovcp::game::TimeAdapter::source).is_some() || adapters.1.is_some() {
+        eprintln!("--ovr, and a site under [gametime] or [matchdata]: this ovdj-engine is built without the `ovr` feature");
         std::process::exit(2)
     }
     if let Some(input) = &config.gametime.gpio {
@@ -761,20 +762,20 @@ async fn on_report(s: &Shared, r: ovcp::sound::Report) {
 #[cfg(not(feature = "sound"))]
 async fn on_report(_s: &Shared, _r: ()) {}
 
-/// The OVR fetcher: it reads the game chosen while OVR feeds the game time or the match data.
+/// The game feed's fetcher: it reads the game chosen while its site feeds the game time or the match data.
 #[cfg(feature = "ovr")]
-fn follow(s: Shared) {
-    ovcp::ovr_fetch::attach(&s);
-    tokio::spawn(ovcp::ovr_fetch::run(s));
+fn follow(s: Shared, c: &ovcp::config::Config) {
+    let lists = ovcp::feed_fetch::Lists { district: c.ovr.district, profixio: c.profixio.clone(), genius: c.genius.clone() };
+    ovcp::feed_fetch::attach(&s, lists.clone());
+    tokio::spawn(ovcp::feed_fetch::run(s, lists));
     eprintln!(
-        "OVR on {}: the game chosen is read every {} s while OVR feeds the game time or the match data",
-        ovcp::ovr_fetch::BASE,
-        ovcp::ovr_fetch::POLL.as_secs()
+        "OVR, Profixio, Genius Sports: the game chosen is read every {} s while its site feeds the game time or the match data",
+        ovcp::feed_fetch::POLL.as_secs()
     );
 }
 
 #[cfg(not(feature = "ovr"))]
-fn follow(_: Shared) {}
+fn follow(_: Shared, _: &ovcp::config::Config) {}
 
 /// `[gametime.gpio]` as the edge that reads it wants it.
 fn wired(c: &ovcp::config::Gpio) -> ovcp::scoreboard::Input {

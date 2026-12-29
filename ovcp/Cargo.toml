@@ -19,8 +19,8 @@ sound = ["dep:rodio", "dep:cpal", "dep:ebur128", "dep:opusic-c", "dep:ovdj-link"
 spotify = ["server", "sound", "axum/query", "ovdj-spotify/browser", "ovdj-spotify/audio", "dep:tracing-subscriber"]
 # The media folder: the scanner, its cache and the watcher (lofty, notify). Off by default so the core stays I/O-free.
 media = ["dep:lofty", "dep:notify", "dep:base64"]
-# Following a game on stats.swehockey.se (`ovdj-engine --ovr`).
-ovr = ["server", "notice", "dep:chrono"]
+# Following a game on its site: OVR (`ovdj-engine --ovr`), Profixio or Genius Sports.
+ovr = ["server", "notice", "dep:chrono", "dep:futures-util", "dep:tokio-tungstenite"]
 # Notices to an address when something goes wrong (`[notice]` in default.toml, #404).
 notice = ["server", "dep:reqwest"]
 # An MCP server for a language model that helps with planning (`[mcp]` in default.toml, #318).
@@ -59,6 +59,9 @@ rmcp = { version = "3.17", default-features = false, features = ["base64", "macr
 tokio = { version = "1", features = ["rt-multi-thread", "macros", "net", "io-util", "sync", "time", "signal"], optional = true }
 # the Spotify crate's log lines
 tracing-subscriber = { version = "0.3", default-features = false, features = ["fmt"], optional = true }
+# Profixio's push connection (#467)
+futures-util = { version = "0.3", optional = true }
+tokio-tungstenite = { version = "0.29", default-features = false, features = ["connect", "rustls-tls-native-roots"], optional = true }
 socket2 = { version = "0.6", optional = true }
 tower-http = { version = "0.6", default-features = false, features = ["fs"], optional = true }
 
