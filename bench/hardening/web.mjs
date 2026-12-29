@@ -6,6 +6,8 @@ const base = process.argv[2];
 const browser = await launch();
 const ctx = await browser.newContext({ viewport: { width: 1280, height: 800 }, hasTouch: true });
 await ctx.route(u => u.host !== new URL(base).host, r => r.abort()); // nothing from anywhere else
+// a link to elsewhere (a kit's own address) leaves the page: it does nothing here, also when it comes under a finger that was on its way to something else
+await ctx.addInitScript(() => addEventListener('click', e => { const a = e.target.closest?.('a'); if (a && a.host !== location.host) { e.preventDefault(); window.away = a.href; } }, true));
 const page = await ctx.newPage();
 const faults = [];
 page.on('pageerror', e => faults.push({ kind: 'page error', what: String(e.stack || e).slice(0, 900) }));
