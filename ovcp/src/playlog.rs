@@ -33,10 +33,12 @@ const ANOTHER_GAME: u64 = 6 * 3_600_000;
 pub struct Stamp {
     pub ms: u64,
     pub text: String,
+    /// How long the computer has been on, ms, its sleep too: this goes on as before when somebody sets the clock (#585).
+    pub up: u64,
 }
 
 impl Stamp {
-    /// In UTC: where nobody says what the local time is (tests).
+    /// In UTC, and never set: where nobody says what the local time is (tests).
     pub fn utc(ms: u64) -> Stamp {
         let (days, s) = ((ms / 86_400_000) as i64, ms / 1000 % 86_400);
         // Howard Hinnant's civil_from_days
@@ -47,7 +49,7 @@ impl Stamp {
         let mp = (5 * doy + 2) / 153;
         let (d, m) = (doy - (153 * mp + 2) / 5 + 1, if mp < 10 { mp + 3 } else { mp - 9 });
         let y = yoe + era * 400 + i64::from(m <= 2);
-        Stamp { ms, text: format!("{y:04}-{m:02}-{d:02}T{:02}:{:02}:{:02}.{:03}+00:00", s / 3600, s / 60 % 60, s % 60, ms % 1000) }
+        Stamp { ms, up: ms, text: format!("{y:04}-{m:02}-{d:02}T{:02}:{:02}:{:02}.{:03}+00:00", s / 3600, s / 60 % 60, s % 60, ms % 1000) }
     }
 }
 
@@ -231,6 +233,8 @@ pub struct PlayLog {
     run: u64,
     ovr: Option<String>,
     at: u64,
+    /// The last entry is from before this start.
+    old: bool,
     private: bool,
     open: BTreeMap<Addr, Open>,
 }
@@ -250,12 +254,14 @@ impl PlayLog {
             run: num(&e, "run"),
             ovr: c.entries.iter().rev().take_while(|x| num(x, "run") == num(&e, "run")).find_map(|x| Some(x.get("game")?.as_str()?.to_string())),
             at: num(&e, "at"),
+            old: true,
             private: false,
             open: BTreeMap::new(),
         };
         // A server that starts is live.
         if log.kind == "private" {
             log.put("live", now, json!({}));
+            log.old = true;
         }
         (log, bad)
     }
@@ -284,8 +290,16 @@ impl PlayLog {
         let e = e.to_string();
         let hash = sha(e.as_bytes());
         self.file.add(format!("{hash} {e}"), n, &hash);
-        (self.last, self.kind, self.at) = ((n, hash), kind.into(), at.ms);
+        (self.last, self.kind, self.at, self.old) = ((n, hash), kind.into(), at.ms, false);
         n
+    }
+
+    /// The computer's clock was set, `by` ms forward: the time since the last entry is what it was, so the game is the same one
+    /// (#585). An entry from before this start keeps its time: a box that comes on with an old time is at another game.
+    pub fn clock_set(&mut self, by: i64) {
+        if !self.old {
+            self.at = self.at.saturating_add_signed(by);
+        }
     }
 
     /// Another game: a session was loaded, or New game chosen. It is live.
