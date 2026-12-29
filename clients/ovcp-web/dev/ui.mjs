@@ -779,12 +779,11 @@ try {
     assert.equal(await page.$eval('[data-key="pad:1-30"] .ic', el => getComputedStyle(el).color), 'rgb(240, 201, 74)');
     await shot('gametype-standard-loaded');
     // RW-43 the background is the sport's, and plain without one
-    const behind = () => page.evaluate(() => [document.body.dataset.sport, (getComputedStyle(document.body).backgroundImage.match(/bg\/\w+\.jpg/) || ['plain'])[0]].join(' '));
+    // set and read at once: the page draws itself anew with the server's sport when it hears of anything
+    const behind = sport => page.evaluate(sport => { if (sport) document.body.dataset.sport = sport; return [document.body.dataset.sport, (getComputedStyle(document.body).backgroundImage.match(/bg\/\w+\.jpg/) || ['plain'])[0]].join(' '); }, sport);
     assert.equal(await behind(), 'hockey bg/hockey.jpg');
-    await page.evaluate(() => { document.body.dataset.sport = 'wrestling'; });
-    assert.equal(await behind(), 'wrestling bg/wrestling.jpg');
-    await page.evaluate(() => { document.body.dataset.sport = 'curling'; });
-    assert.equal(await behind(), 'curling plain', 'one there is no drawing of');
+    assert.equal(await behind('wrestling'), 'wrestling bg/wrestling.jpg');
+    assert.equal(await behind('curling'), 'curling plain', 'one there is no drawing of');
   });
 
   await check('RW-22 Setup › Game type: a preview, then load; refused while music plays; save as a file; a bad file says why', async () => {
