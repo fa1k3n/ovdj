@@ -83,6 +83,8 @@ What Is Live Works Under The Question
     Should Be Visible    now-bar
     Click    ovcp-pad-1-60
     Should Be Visible    who-scored
+    # with a 1 it waits for a 7, for 3 s and not 1: time enough for what follows on a busy computer
+    Press Key    1
     FOR    ${name}    IN    ovcp-announce    ovcp-stop    ovcp-stopnow
         Should Not Overlap    who-card    ${name}
     END

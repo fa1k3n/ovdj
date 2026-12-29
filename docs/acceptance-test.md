@@ -751,14 +751,20 @@ Needs: A32.
 
 ### A34. Spotify without a network
 
-Covers: RP-55, RP-60, RP-186, SP-08
+Covers: RP-55, RP-60, RP-186, RP-219, SP-08, SP-20
 Needs: A33. A Spotify song first and a file second on **Break music**.
 
-1. Turn off the laptop's network. Press **Break music**. → The Spotify song fails with a message, and the file plays.
+1. Turn off the laptop's network. Press **Break music**. → Within 8 seconds the Spotify song fails, and the file plays. A
+   message has the song's name and why: "Spotify could not play …".
 2. Look at **Setup › Spotify**. → It says that something is wrong.
 3. Turn on the network and wait a minute. → Spotify songs play again without a restart.
 4. Play a file on **Break music**, turn the network off, and press **Home goal** with a Spotify song next. → The break music plays on
    untouched, and within 5 seconds a message says that the song could not be started. Turn the network on.
+5. Play the Spotify song on **Break music**, with the file after it, and turn the network off in the middle of the song. → It plays on for as long as Spotify's
+   player has fetched, which may be a while. Some 3 seconds after it is silent, the file plays, and a message says why (#606). Write down how long it
+   played on: this has never been tried with a real account.
+6. Turn the network on. Pause a Spotify song, and turn the network off for a minute. → It does not fail while it is paused. Turn the network on, and play it
+   on. → Write down whether it is heard. If it stays silent it fails with a message, and the file plays.
 
 ### A35. Spotify and more than one output **[HW]**
 
@@ -2495,8 +2501,9 @@ Every requirement that no test above covers, and why.
 These rows are replaced by others, or taken away. The row itself names what replaced it, and the tests cover that one.
 
 - Sessions: SE-01, SE-02, SE-03, SE-04, SE-05, SE-06, SE-07, SE-08, SE-09, SE-10, SE-11, SE-12, SE-13, SE-14, SE-15, SE-17
-- Desk: DC-02, DC-03, DC-04, DC-05, DC-06, DC-07, DC-08, DC-09, DC-12, DC-38, DC-39, DC-44, DC-45, DC-49, DC-51
-- Stream Deck: SD-03, SD-04, SD-05, SD-08, SD-15, SD-22, SD-23
+- Desk: DC-02, DC-03, DC-04, DC-05, DC-06, DC-07, DC-08, DC-09, DC-12, DC-38, DC-39, DC-44, DC-45, DC-49, DC-51, DC-106
+- Stream Deck: SD-03, SD-04, SD-05, SD-08, SD-15, SD-22, SD-23, SD-29
+- OVCP: RP-123
 
 ## Results
 
