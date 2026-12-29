@@ -782,8 +782,8 @@ headphones button on.
 Covers: DC-48, DC-81, RP-44, RP-45, RP-46, RP-48, RP-49, RP-80, RP-114, RP-115
 Needs: a day with games in your district, and the internet.
 
-1. In **Setup › Game**, set **Game time** and **Match data** to **OVR**. Press **Change …**. → Today's games with time, teams, league and
-   arena, and if they are live.
+1. In **Setup › Game**, press **OVR** at **The game is on**, and set **Game time** and **Match data** to **OVR**. → Today's games open, with time,
+   teams, league and arena, and if they are live. If a game was chosen before, press **Change …** to see them.
 2. Choose a live game. → **In-game** has the teams, the score, the period and the clock, and "OVR". It is 10 to 25 seconds late.
 3. Click the score and press **+**. → It changes at once and "OVR has x–y" shows. After OVR's next report it is OVR's score again.
 4. Click the score and press **Keep it by hand**. Change it. → It stays, and OVR does not change it.
@@ -2496,6 +2496,7 @@ Every requirement that no test above covers, and why.
 | RP-164 | `PLAY … THEN …` hands over this once | Automatic: a command with no button. |
 | RP-168 | A crossfade keeps where its cut was, over a restart, in sessions and in game types | Automatic. A14 step 7 shows, without a restart, that the cut comes back where it was. |
 | RP-169, RP-170 | Too many connections, too long lines, one that does not read, and lines that are not UTF-8 | Automatic: programs that misbehave, made for the test. |
+| RP-221 | A disk that stops answering silences no other song | Needs a stick that is worn out in the right way. Automatic, also with real sound. G14 step 13 (a stick that is pulled out) is the nearest by hand. |
 
 ### Retired
 
