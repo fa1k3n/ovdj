@@ -145,6 +145,20 @@ function teamsCommand(home, homeCode, away, awayCode) {
     ` AWAYNAME ${quote(t(away))}${t(awayCode) ? ' AWAYCODE ' + quote(t(awayCode).toUpperCase()) : ''}`;
 }
 
+/** What a game format's button says: "2×20", and a name that is not its shape has the shape after it (#620). */
+function formatLabel(f) {
+  const shape = `${f.periods}×${parseInt(f.length, 10)}`;
+  return f.name.toLowerCase().replace('x', '×').replaceAll(' ', '') === shape ? shape : `${f.name} ${shape}`;
+}
+
+/** Its break, for the tooltip: "4 min break", "2 min break, running clock". */
+function formatBreak(f) {
+  const min = t => { const [m, s] = String(t || '0:00').split(':'); return +s ? `${+m}:${s}` : String(+m); };
+  const first = f.first_intermission, none = f.periods < 2 || (min(f.intermission) === '0' && min(first) === '0');
+  const b = none ? tr('No break') : first ? tr('First break {first} min, then {n} min', { first: min(first), n: min(f.intermission) }) : tr('{n} min break', { n: min(f.intermission) });
+  return f.running_clock ? tr('{what}, running clock', { what: b }) : b;
+}
+
 /**
  * Whether a command that was not delivered is sent again by itself after a reconnect. Only read marks: they are
  * idempotent and nothing goes wrong when they land late. Music commands (PLAY, STOP, PAUSE, DUCK…) are time-bound:
@@ -504,7 +518,7 @@ function coverLayer(url) {
 if (typeof module !== 'undefined') {
   module.exports = { gameOn, beforeGame, feedOf, feedText, split, quote, Framer, anyDucked, announceCommands, stopCommands, padCommand, newGameCommand, resendsItself, stopNowCommands,
     tr, languageOf, setLanguage, told, toldRefusal, stoppableLanes, stopOrder, groupsOf, nextUp, nextEffectAddr, gameTypePreview, gameTypeFile, gameTypeWords, gameTypeIn, refusalReason, laneSound, addToLane, removeFromLane, cueOnLane, padLayout, sheetDefaultHeight, personName, readoutOrder,
-    lineupState, startOf, waveBars, setupNote, laneTime, laneRuns, standbyPlan, teamsCommand, handsOver, handOverOf, coverLayer, howOver, ARMS };
+    lineupState, startOf, waveBars, setupNote, laneTime, laneRuns, standbyPlan, teamsCommand, formatLabel, formatBreak, handsOver, handOverOf, coverLayer, howOver, ARMS };
 }
 if (typeof document === 'undefined') { /* loaded by the unit test */ } else begin();
 
@@ -1852,7 +1866,7 @@ function main() {
     $('formatcard').hidden = !all.length; // a server without them
     // one taken from the list is still how this game is played
     const show = all.some(f => f.name === now) || !S.match.format ? all : [...all, S.match.format];
-    const html = show.map(f => `<button data-format="${esc(f.name)}" class="${f.name === now ? 'on' : ''}">${esc(f.name)} ${f.periods} × ${Math.floor(secs(f.length) / 60)}</button>`).join('');
+    const html = show.map(f => `<button data-format="${esc(f.name)}" class="${f.name === now ? 'on' : ''}" title="${esc(formatBreak(f))}">${esc(formatLabel(f))}</button>`).join('');
     if ($('formats').dataset.html !== html) { $('formats').innerHTML = html; $('formats').dataset.html = html; } // never under a finger
   }
   function drawTeams() {

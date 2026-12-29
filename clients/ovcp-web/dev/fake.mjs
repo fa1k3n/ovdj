@@ -94,10 +94,12 @@ let events = [
 ];
 const stamp = d => { const p = n => String(n).padStart(2, '0'); return `${d.getFullYear()}-${p(d.getMonth() + 1)}-${p(d.getDate())} ${p(d.getHours())}:${p(d.getMinutes())}:${p(d.getSeconds())}`; };
 // The game formats there are (#289): the server's own and one of the venue's.
-const formats = [['Seniors', 3, '20:00'], ['F14', 2, '20:00'], ['Youth', 3, '15:00'], ['U12 cup', 1, '40:00']]
-  .map(([name, periods, length]) => ({ name, periods, length, intermission: '15:00', overtime: 'open', shootout: true }));
+const formats = [['3×20', 3, '20:00', '15:00'], ['3×15', 3, '15:00', '15:00', { first_intermission: '04:00' }], ['2×20', 2, '20:00', '04:00'],
+  ['2×15', 2, '15:00', '05:00'], ...[['3×8', 3, '08:00', '02:00'], ['2×12', 2, '12:00', '02:00'], ['2×8', 2, '08:00', '02:00'], ['1×16', 1, '16:00', '00:00'], ['1×15', 1, '15:00', '00:00']]
+    .map(f => [...f, { running_clock: true, overtime: 'none', shootout: false }]), ['U12 cup', 1, '40:00', '15:00']]
+  .map(([name, periods, length, intermission, more]) => ({ name, periods, length, intermission, overtime: 'open', shootout: true, ...more }));
 const match = {
-  format: formats[0], formats: formats.map((o, i) => ({ ...o, built_in: i < 3 })),
+  format: formats[0], formats: formats.map((o, i) => ({ ...o, built_in: i < 9 })),
   on: true, game: '1195846', ovr: true, home: { name: 'Norrtuna HC', code: 'NOR' }, away: { name: 'Hamreby IK', code: 'HAM' },
   score: [2, 1], period: 2, clock: '32:47', final: false, updated: stamp(new Date(Date.now() - 9000)), stats: null,
   polling: true, connected: true, last_update: stamp(new Date(Date.now() - 9000)),

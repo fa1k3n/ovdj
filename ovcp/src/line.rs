@@ -2655,7 +2655,16 @@ mod tests {
         let p = |s: &str| parse(&format!("MATCH FORMAT{s}")).cmd;
         assert_eq!((p(""), p(" use F14")), (Ok(Command::Match(MatchOp::Formats)), Ok(Command::Match(MatchOp::UseFormat("F14".into())))));
         assert!(parse("MATCH FORMAT").cmd.unwrap().reads_only());
-        let f = Format { name: "U12 cup".into(), periods: 2, length: 900, intermission: 600, overtime: Overtime::Length(300), shootout: false };
+        let f = Format {
+            name: "U12 cup".into(),
+            periods: 2,
+            length: 900,
+            intermission: 600,
+            first_intermission: None,
+            running_clock: false,
+            overtime: Overtime::Length(300),
+            shootout: false,
+        };
         assert_eq!(
             p(" SAVE \"U12 cup\" PERIODS 2 LENGTH 15:00 INTERMISSION 10:00 OVERTIME 5:00 SHOOTOUT OFF"),
             Ok(Command::Match(MatchOp::SaveFormat(f)))

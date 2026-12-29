@@ -245,6 +245,18 @@ private slots:
         QCOMPARE(clockInPeriod("41:10", "OT", f14), "1:10");
         QCOMPARE(formatSays(gameFormat(youth)), "3 periods of 15 min. Intermission 10 min.");
         QCOMPARE(formatSays(gameFormat(f14)), "2 periods of 20 min, then overtime of 5 min and a shootout. Intermission 15 min.");
+        // named by its shape, with the break in a tooltip (#620)
+        const QJsonObject u13{{"periods", 3}, {"length", "15:00"}, {"intermission", "15:00"}, {"first_intermission", "04:00"}, {"overtime", "none"}, {"shootout", false}};
+        QCOMPARE(formatSays(gameFormat(u13)), "3 periods of 15 min. First intermission 4 min, then 15 min.");
+        QCOMPARE(formatBreak(gameFormat(u13)), "First break 4 min, then 15 min");
+        QCOMPARE(formatBreak(gameFormat(f14)), "15 min break");
+        QCOMPARE(formatBreak(gameFormat({{"periods", 1}, {"length", "40:00"}, {"intermission", "15:00"}})), "No break");
+        const QJsonObject u12{{"periods", 2}, {"length", "08:00"}, {"intermission", "02:00"}, {"running_clock", true}, {"overtime", "none"}, {"shootout", false}};
+        QCOMPARE(formatBreak(gameFormat(u12)), "2 min break, running clock");
+        QCOMPARE(formatSays(gameFormat(u12)), "2 periods of 8 min. Intermission 2 min. Running clock.");
+        QCOMPARE(formatLabel("2×20", gameFormat(f14)), "2×20");
+        QCOMPARE(formatLabel("2 x 20", gameFormat(f14)), "2×20");
+        QCOMPARE(formatLabel("U12 cup", gameFormat(f14)), "U12 cup 2×20");
         QCOMPARE(nextPeriod(2, gameFormat(f14)), 3);
         QCOMPARE(nextPeriod("OT", gameFormat(f14)), 0);
         QCOMPARE(nextPeriod(3, gameFormat(youth)), 0);

@@ -35,9 +35,10 @@ Column {
         width: parent.width; spacing: 6
         Repeater {
             model: f.all.length
-            Btn { required property int index
+            Btn { id: chip; required property int index
                   readonly property var o: f.all[index] || ({name: "", label: ""})
                   objectName: "format-" + index; height: 32; size: 13; text: o.label; kind: f.now.name === o.name ? "acc" : ""
+                  HoverTip { objectName: "format-" + chip.index + "-tip"; shown: chip.hovered; text: chip.o.breaks || "" }
                   onClicked: { f.open = false; OvcpViews.useFormat(o.name) } }
         }
         Btn { objectName: "format-own"; height: 32; size: 13; text: qsTr("+ Own…"); onClicked: f.edit(null) }

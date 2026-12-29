@@ -10,7 +10,7 @@ Handball Gives Its Shortcuts And Its Two Halves
     [Tags]    DC-159    RP-189
     Start From    4    Handball
     Text Should Be    format-says    2 periods of 30 min. Intermission 10 min.
-    Text Should Be    format-3    Handball 2 × 30
+    Text Should Be    format-9    Handball 2×30
     Go To    in-game
     Names Should Be    1-60=Home goal    1-50=Away goal    1-40=7-metre throw    1-30=Suspension    1-25=Time-out    1-20=Break music    1-10=Half-time    2-10=Crowd SFX
     Text Should Be    ingame-background    handball

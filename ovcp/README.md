@@ -1101,7 +1101,7 @@ with a start point (`seek`, ms) when not 0. `then` and `with` (#220) may only na
 
 `"game"` in the file (#454) is how the game is played, as in `MATCH FORMAT`: `{"name":"Handball","periods":2,"length":"30:00",
 "intermission":"10:00","overtime":"none","shootout":false}`. Loading the file sets it. A file without it leaves the format as it is, but
-when its sport is another than that of the game type before it: then the format is the server's first (Seniors).
+when its sport is another than that of the game type before it: then the format is the server's first (3×20).
 
 **A plan made at home (#179).** While a venue is planned for (`VENUE`), `GAMETYPE GET` also writes `"venue"`, its name, and
 `"songs"`, what each song of the lanes is and what the DJ set for it:
@@ -1397,10 +1397,10 @@ Commands (all on topic MATCH):
 |---|---|
 | `MATCH INFO` | `201` and the match state (below) |
 | `MATCH SET [SCORE h a] [HOME h] [AWAY a] [PERIOD p] [CLOCK mm:ss] [RUN ON\|OFF] [HOMENAME "x"] [HOMECODE x] [AWAYNAME "x"] [AWAYCODE x]` | `202`, whatever feeds the match. While an adapter feeds the game time a change holds until its next report. The team names by hand: see "Teams by hand". `RUN ON` starts the clock by hand (#414): it goes on by itself to the period's end, and stands then. A stop keeps the part of a second that has gone, `RUN ON` while it goes changes nothing, and a clock past the period's end is brought back to it. After a restart of the server it goes on with the time that passed added, or stands at the period's end when that has passed, and a `WARNING` says which (#459). `MATCHINFO` has `running` when it starts, stops and ends, and a screen counts on from `clock` in between. After that `PERIOD p` puts it at the start of that period, standing |
-| `MATCH FORMAT` | (#289) `201` and `{"format":{…},"formats":[…]}`: how this game is played, and every format there is |
-| `MATCH FORMAT USE "name"` | `202`: this game is played so. `404` for no such format |
+| `MATCH FORMAT` | (#289) `201` and `{"format":{…},"formats":[…]}`: how this game is played, and every format there is. The server's own are named by their shape (#620), with the breaks of the Swedish rules: `3×20`, `3×15`, `2×20`, `2×15`, and for pool play `3×8`, `2×12`, `2×8`, `1×16`, `1×15`. Two more keys, only in a format that has them: `"first_intermission"` when the first break is another than those after it (3×15: `04:00`, then `15:00`), and `"running_clock":true` when nothing stops the clock (pool play); it is there to be shown, and starts or stops nothing |
+| `MATCH FORMAT USE "name"` | `202`: this game is played so. `404` for no such format. An `x` or `×`, with or without spaces, is the same: `3x20`. The names of before #620 (`Seniors`, `F14`, `Youth`) are still taken |
 | `MATCH FORMAT SAVE "name" PERIODS n LENGTH mm:ss [INTERMISSION mm:ss] [OVERTIME NONE\|OPEN\|mm:ss] [SHOOTOUT ON\|OFF]` | `202`: the venue's own, made or changed, and used for this game. 1 to 4 periods. `403` for one of the server's own names or a time out of range |
-| `MATCH FORMAT REMOVE "name"` | `202`; a game that is played so goes on so. `403` for one of the server's own |
+| `MATCH FORMAT REMOVE "name"` | `202`; a game that is played so goes on so. `403` for one of the server's own. An own one from before that has a name the server now has is instead of the server's, until it is removed |
 | `MATCH GAME id` / `MATCH GAME OFF` | `202`: choose this game, by its number on the site followed, or none (its data goes too); another game starts from nothing (see `MATCHGAME`) |
 | `MATCH GAMETIME OVR` / `PROFIXIO` / `GENIUS` / `GPIO` / `OFF` | `202`: that site feeds the game time (see "Other sites"), the scoreboard does, or nothing (it goes on by hand from what it was); `501` for OVR on a server built without `ovr`, and for `GPIO` without a `[gametime.gpio]` |
 | `MATCH MATCHDATA OVR` / `PROFIXIO` / `GENIUS` / `OFF` | The same for the match data: the events, the stats and the line-up |
