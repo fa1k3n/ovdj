@@ -56,6 +56,9 @@ function freshToken() {
   return new Promise((resolve) => { tokenWaiters.push(resolve); send({ ev: "token" }); });
 }
 
+// How long an answer may take, in ms: without the internet there may be none at all, and no error either (#606).
+const ANSWER = 8000;
+
 function matches(s, uri) {
   const t = s && s.track_window && s.track_window.current_track;
   return !!t && (t.uri === uri || (t.linked_from && t.linked_from.uri === uri));
@@ -86,10 +89,11 @@ function onState(s) {
 // `still` says whether the answer is still wanted: a later load or a pause ends the tries.
 async function api(method, path, body, still) {
   for (let attempt = 0; attempt < 3; attempt++) {
-    if (!token) await freshToken();
+    if (!token) await Promise.race([freshToken(), sleep(ANSWER)]);
+    if (!token) return { ok: false, status: 0, msg: "no login from Spotify" };
     const r = await fetch("https://api.spotify.com/v1" + path, {
       method, headers: { Authorization: "Bearer " + token, "Content-Type": "application/json" },
-      body: body ? JSON.stringify(body) : undefined,
+      body: body ? JSON.stringify(body) : undefined, signal: AbortSignal.timeout(ANSWER),
     });
     if (r.ok) return { ok: true };
     const text = await r.text();
@@ -134,6 +138,9 @@ async function load({ uri, ms, play }) {
     if (id !== loadSeq) return;
     status(it.play ? `Playing ${uri}` : `Cued ${uri}`);
     send({ ev: "loaded", uri, took: Math.round(performance.now() - t0) });
+  } catch (e) {
+    // no internet: the request itself fails (#606)
+    if (id === loadSeq) fail("load", String(e), uri);
   } finally {
     if (loading === it) loading = null;
   }
