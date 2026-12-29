@@ -169,19 +169,28 @@ desktop, start_engine = app / "ovdj-desktop.exe", start_menu.with_name("OV DJ En
 
 
 def there(when, **want):
+    before = len(wrong)
     is_ = {"desktop": desktop.exists(), "its entry": start_menu.exists(), "its libraries": (app / "Qt6Core.dll").exists(),
            "engine": (box / "ovdj-engine.exe").exists(), "engine's entry": start_engine.exists(), "autostart": autostart.exists()}
     want = {"desktop": want["desk"], "its entry": want["desk"], "its libraries": want["desk"],
             "engine": want["engine"], "engine's entry": want["engine"], "autostart": want["auto"]}
     wrong.extend(f"{when}: {k} is {'there' if is_[k] else 'not there'}" for k in want if is_[k] != want[k])
+    print(when, "ok" if len(wrong) == before else wrong[before:], flush=True)
+
+
+def removed(folder):
+    """The uninstaller goes on after its program has ended, as a copy of itself, and takes itself away last."""
+    until(f"{folder} removed", lambda: not list(folder.glob("unins*")) and not (folder / "ovdj/ovdj-engine.exe").exists(), 60)
 
 
 def remove(folder):
-    silent(folder / "unins000.exe")
-    until(f"{folder} removed", lambda: not (folder / "unins000.exe").exists() and not (folder / "ovdj/ovdj-engine.exe").exists(), 60)
+    silent(next(folder.glob("unins*.exe")))
+    removed(folder)
 
 
+removed(app)
 silent(installer, "/CURRENTUSER", "/TYPE=desk")
+print("installed:", sorted(p.name for p in app.iterdir()))
 there("only the desktop", desk=True, engine=False, auto=False)
 silent(installer, "/CURRENTUSER", "/TYPE=box", "/TASKS=autostart")
 there("then only the engine", desk=False, engine=True, auto=True)
