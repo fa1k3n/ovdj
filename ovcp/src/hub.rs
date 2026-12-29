@@ -59,6 +59,8 @@ pub struct Follows {
     /// Goes up with each change of game, also when it is the same one again.
     pub switches: u64,
     pub lineup: bool,
+    /// It has begun, as far as its site has said.
+    pub begun: bool,
 }
 
 /// A command that waits for Spotify: the reply goes to `client` once the Spotify edge is done.
@@ -535,6 +537,7 @@ impl Hub {
         }
         self.manual = st.show.match_.clone();
         self.game_moved = st.moved;
+        self.game.begun = st.begun && self.game.game.is_some();
         // The clock by hand went when the server stopped, and the game has gone on since (#459).
         if let Some((wall, said)) = st.going.filter(|_| !self.game.by_site() || !self.game.connected) {
             let away = (self.clock)(self.at).ms.saturating_sub(wall);
@@ -631,6 +634,7 @@ impl Hub {
             adapters: Some(state::SavedAdapters { gametime: self.game.gametime, matchdata: self.game.matchdata, source: self.game.source }),
             going: self.going(),
             moved: self.game_moved,
+            begun: self.game.begun,
             formats: self.game.formats.clone(),
             ovr: None,
             points: self.core.points.clone(),
@@ -1499,7 +1503,7 @@ impl Hub {
     /// The game to follow on OVR now, for the edge that reads it.
     pub fn follows(&self) -> Follows {
         let g = &self.game;
-        Follows { source: g.source, game: g.game.clone().filter(|_| g.polling()), switches: g.switches, lineup: g.lineup_wanted() }
+        Follows { source: g.source, game: g.game.clone().filter(|_| g.polling()), switches: g.switches, lineup: g.lineup_wanted(), begun: g.begun }
     }
 
     /// The day's list of games is asked for, `today` being the day here: the site whose list is to be read; None when it was
@@ -4047,7 +4051,39 @@ mod tests {
             assert_eq!((&h.game.json()["events"], &h.game.json()["connected"]), (&was["events"], &json!(false)));
             h.feed_page(site, "1", empty);
             assert_eq!((&h.game.json()["period"], &h.game.json()["events"], &h.game.json()["connected"]), (&json!(0), &json!([]), &json!(true)));
+            assert!(!h.follows().begun, "it is believed");
         }
+    }
+
+    /// Requirements: RP-216. Nor does it when the engine was started again in the game (#629): the scripts would take every goal so far
+    /// for a new one at the next good answer.
+    #[test]
+    fn an_empty_answer_after_a_restart_does_not_take_a_game_back() {
+        let page = crate::genius::parse_game(include_str!("../tests/feed/genius-live-2.json")).unwrap().0;
+        let mut h = hub().0;
+        h.game.poller = true;
+        h.game.start_on(Source::Genius);
+        (h.game.gametime, h.game.matchdata) = (Some(Source::Genius.into()), Some(Source::Genius));
+        h.game.game = Some("1".into());
+        let state = |h: &mut Hub| serde_json::from_str::<state::State>(&h.state_json()).unwrap();
+        assert!(!state(&mut h).begun);
+        // before the game: the teams, from the list
+        h.feed_page(Source::Genius, "1", feed::Page { period: Some(0), ..Default::default() });
+        assert!(!h.follows().begun);
+        h.feed_page(Source::Genius, "1", page.clone());
+        let st = state(&mut h);
+        assert!(st.begun);
+        let mut again = hub().0;
+        again.game.poller = true;
+        again.restore(st);
+        assert!(again.follows().begun, "a 403 is an error for the one who reads");
+        again.feed_page(Source::Genius, "1", feed::Page { period: Some(0), ..Default::default() });
+        assert_eq!(again.game.json()["connected"], false);
+        again.feed_page(Source::Genius, "1", page);
+        assert_eq!((again.seen.goals, again.game.json()["connected"].clone()), (again.game.time.score, json!(true)));
+        // another game has not
+        again.game.apply(&crate::line::MatchOp::Game(Some("2".into()))).unwrap();
+        assert!(!state(&mut again).begun);
     }
 
     /// Requirements: RP-216. What the scripts hear of handball and basketball, by number and never by name; and of a game followed

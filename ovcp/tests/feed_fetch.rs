@@ -60,7 +60,9 @@ async fn site(asked: Asked) -> String {
                 "/data/8000002/data.json" => (403, String::new()),
                 // refused once in a game
                 "/data/8000003/data.json" if before == 1 => (403, String::new()),
-                "/data/8000003/data.json" => (200, include_str!("feed/genius-live-1.json").into()),
+                // and at the first reading after a restart in a game (#629)
+                "/data/8000004/data.json" if before == 0 => (403, String::new()),
+                "/data/8000003/data.json" | "/data/8000004/data.json" => (200, include_str!("feed/genius-live-1.json").into()),
                 "/sbf/en/competition/1/schedule" => (200, include_str!("feed/genius-schedule.html").into()),
                 "/sbf/en/competition/2/schedule" => (500, String::new()),
                 _ => (404, String::new()),
@@ -80,24 +82,30 @@ fn lists() -> Lists {
     l
 }
 
-fn engine() -> Shared {
+fn hub() -> Hub {
     let mut hub = Hub::new(ovcp::script::standard(), Automation::boxed());
     (hub.game.poller, hub.game.lists) = (true, true);
-    Shared::new(hub, Arc::new(|_| {}))
+    hub
+}
+
+fn engine() -> Shared {
+    Shared::new(hub(), Arc::new(|_| {}))
 }
 
 /// An engine that follows a game on a site.
-async fn follows(site: &str, game: &str) -> Shared {
-    let s = engine();
-    let (l, game) = ([format!("MATCH GAMETIME {site}"), format!("MATCH MATCHDATA {site}")], format!("MATCH GAME {game}"));
-    s.act(|hub, now| {
-        let me = hub.connect();
-        for l in l.iter().chain([&game]) {
-            assert!(hub.line(me, l, now).lines[0].1.starts_with("202"), "{l}");
-        }
-        Out::default()
-    })
-    .await;
+fn follows(site: &str, game: &str) -> Shared {
+    follows_on(site, game, false)
+}
+
+/// `begun`: as after a restart in the game.
+fn follows_on(site: &str, game: &str, begun: bool) -> Shared {
+    let mut hub = hub();
+    let me = hub.connect();
+    for l in [format!("MATCH GAMETIME {site}"), format!("MATCH MATCHDATA {site}"), format!("MATCH GAME {game}")] {
+        assert!(hub.line(me, &l, 0).lines[0].1.starts_with("202"), "{l}");
+    }
+    hub.game.begun = begun;
+    let s = Shared::new(hub, Arc::new(|_| {}));
     tokio::spawn(run(s.clone(), lists()));
     s
 }
@@ -129,10 +137,11 @@ async fn games_are_followed_on_the_other_sites() {
     let asked = Asked::default();
     use_base(&site(asked.clone()).await);
     let count = |p: &str| asked.lock().unwrap().iter().filter(|(a, _)| a.starts_with(p)).count();
-    let hand = follows("PROFIXIO", "7000001").await;
-    let basket = follows("GENIUS", "8000001").await;
-    let refused = follows("GENIUS", "8000003").await;
-    let later = follows("GENIUS", "8000002").await;
+    let hand = follows("PROFIXIO", "7000001");
+    let basket = follows("GENIUS", "8000001");
+    let refused = follows("GENIUS", "8000003");
+    let again = follows_on("GENIUS", "8000004", true);
+    let later = follows("GENIUS", "8000002");
 
     let v = until(&hand, |v| v["connected"] == true).await;
     assert_eq!((&v["score"]["home"], &v["home"]["name"]), (&9.into(), &"IK Testhof".into()));
@@ -176,6 +185,9 @@ async fn games_are_followed_on_the_other_sites() {
     assert_eq!(count("/data/8000003/"), 2);
     let v = ask(&refused, "MATCH INFO").await;
     assert_eq!((&v["period"], v["events"].as_array().unwrap().is_empty()), (&1.into(), false), "a 403 in a game changes nothing (#613)");
+    let v = ask(&again, "MATCH INFO").await;
+    assert_eq!((count("/data/8000004/"), &v["connected"], &v["period"]), (2, &true.into(), &1.into()));
+    assert_eq!(count("/sbf/en/competition/2/"), 2, "nobody looked for the begun games in the lists");
     assert_eq!(count("/app/lx/match/"), 2, "the address is kept");
     assert_eq!(count("/sbf/en/competition/1/"), 2, "and so is the league's list");
 }
