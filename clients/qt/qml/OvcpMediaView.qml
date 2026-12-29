@@ -54,15 +54,19 @@ Item {
         Qt.callLater(inSight)
         Qt.callLater(() => { if (!v.here) return; v.forceActiveFocus(); v.settled = true })
     }
-    function leave() {
-        settled = false; opened = false
+    function silence() {
         if (previewing) OvcpViews.stopPreview(ear.addr)
         OvcpViews.abClear()
+    }
+    function leave() {
+        settled = false; opened = false
+        silence()
         heard = ""; watch = ""; line = -1; wheeled = false; comparing = false
         list.rest()
     }
     onPickedChanged: { if (opened && picked) OvcpViews.mediaSong = picked; line = -1; wheeled = false; if (ear && ear.preview && ear.preview !== picked && heard) OvcpViews.stopPreview(heard) }
-    Component.onDestruction: if (here) leave()
+    // The app is closed here: what is heard ends, and no more. The list's menu may be gone already.
+    Component.onDestruction: if (here) silence()
 
     // ---- the line: where Space plays from; −1: at the in point
     property real line: -1
