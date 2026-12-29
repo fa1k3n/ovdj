@@ -279,7 +279,9 @@ async fn a_kit_says_when_the_venues_network_is_gone_and_no_screen_that_comes_bac
             let mut l = tokio::io::BufReader::new(rd).lines();
             let word = l.next_line().await.unwrap().unwrap();
             heard.lock().unwrap().push(word);
-            (l.next_line().await.unwrap(), l.next_line().await.unwrap());
+            for _ in 0..2 {
+                l.next_line().await.unwrap();
+            }
             wr.write_all(format!("ok\nown OV DJ\npassword abcd2345\n{}", std::fs::read_to_string(&now).unwrap()).as_bytes()).await.unwrap();
             drop(wr);
             let _ = l.into_inner().read(&mut [0]).await;
