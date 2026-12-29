@@ -5,7 +5,7 @@ import fs from 'node:fs';
 import { texts } from './words.mjs';
 const { gameOn, beforeGame, feedOf, feedText, split, quote, Framer, anyDucked, announceCommands, stopCommands, padCommand, newGameCommand, resendsItself, stopNowCommands,
   stoppableLanes, stopOrder, groupsOf, nextUp, nextEffectAddr, gameTypePreview, gameTypeFile, gameTypeWords, gameTypeIn, refusalReason, laneSound, addToLane, removeFromLane, cueOnLane, padLayout, sheetDefaultHeight, personName, readoutOrder,
-  lineupState, startOf, waveBars, setupNote, laneTime, laneRuns, standbyPlan, teamsCommand, handsOver, handOverOf, coverLayer, howOver, ARMS,
+  lineupState, startOf, waveBars, setupNote, laneTime, laneRuns, standbyPlan, teamsCommand, formatLabel, formatBreak, handsOver, handOverOf, coverLayer, howOver, ARMS,
   tr, languageOf, setLanguage, told, toldRefusal } = createRequire(import.meta.url)('../app.js');
 
 // The name is changed in names.js alone (#254), but for the files that others read as they are: they say the same.
@@ -249,6 +249,12 @@ assert.ok(waveBars('goals/a', 50).every(h => h >= 18 && h <= 90));
 }
 // RW-27: the teams by hand (#77), both names; an empty short form is left out (the server makes one).
 assert.equal(teamsCommand(' Testby HC ', 'tby', 'Provstads IF', ''), 'MATCH SET HOMENAME "Testby HC" HOMECODE TBY AWAYNAME "Provstads IF"');
+// #620: a format is named by its shape, and its tooltip says the break.
+const format = (name, periods, length, intermission, more) => ({ name, periods, length, intermission, ...more });
+assert.deepEqual([format('3×20', 3, '20:00', '15:00'), format('2 x 20', 2, '20:00', '04:00'), format('U12 cup', 2, '08:00', '02:00')].map(formatLabel), ['3×20', '2×20', 'U12 cup 2×8']);
+assert.deepEqual([format('2×20', 2, '20:00', '04:00'), format('3×15', 3, '15:00', '15:00', { first_intermission: '04:00' }), format('2×8', 2, '08:00', '02:00', { running_clock: true }),
+  format('1×15', 1, '15:00', '00:00', { running_clock: true }), format('U12', 2, '15:00', '02:30')].map(formatBreak),
+['4 min break', 'First break 4 min, then 15 min', '2 min break, running clock', 'No break, running clock', '2:30 min break']);
 assert.equal(teamsCommand('', '', 'Norrby', 'nor'), 'MATCH SET HOMENAME "" AWAYNAME Norrby AWAYCODE NOR');
 // RW-28: how long a lane is and what is left (#135), as the server says it.
 const timed = (time, more) => ({ foreground: null, suspended: null, background: { clip: 'b' }, waiting: [{ clip: 'c' }], played: [{ clip: 'a' }], time, ...more });

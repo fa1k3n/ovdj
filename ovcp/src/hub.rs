@@ -3444,7 +3444,7 @@ mod tests {
         let mut again = Hub::new(crate::script::standard(), Automation::boxed());
         again.restore(serde_json::from_str(&hub.state_json()).unwrap());
         assert_eq!((again.game.format.clone(), again.game.formats.len()), (hub.game.format.clone(), 1));
-        hub.line(id, "MATCH FORMAT USE Seniors", 0);
+        hub.line(id, "MATCH FORMAT USE 3x20", 0);
         hub.line(id, "SESSION LOAD Cup FRESH", 0);
         assert_eq!((hub.game.format.periods, hub.game.format.length), (2, 900));
     }

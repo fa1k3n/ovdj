@@ -318,17 +318,23 @@ try {
     await hook('/fake/clock?period=2&clock=32:47');
     await says('12:47');
     await page.click('#nav-setup'); await page.click('[data-page=game]');
-    assert.deepEqual(await page.$$eval('#formats button', b => b.map(x => x.textContent + (x.className ? ' *' : ''))), ['Seniors 3 × 20 *', 'F14 2 × 20', 'Youth 3 × 15', 'U12 cup 1 × 40']);
-    await page.click('[data-format=Youth]');
-    await page.waitForSelector('[data-format=Youth].on');
-    assert.equal((await log()).ran.filter(c => c.startsWith('MATCH FORMAT')).pop(), 'MATCH FORMAT USE Youth');
+    assert.deepEqual(await page.$$eval('#formats button', b => b.map(x => x.textContent + (x.className ? ' *' : ''))), ['3×20 *', '3×15', '2×20', '2×15', '3×8', '2×12', '2×8', '1×16', '1×15', 'U12 cup 1×40']);
+    assert.deepEqual(await page.$$eval('#formats button', b => b.map(x => x.title)), ['15 min break', 'First break 4 min, then 15 min', '4 min break', '5 min break',
+      ...Array(3).fill('2 min break, running clock'), ...Array(2).fill('No break, running clock'), 'No break']);
+    // on a phone they are in rows, and none is outside the screen
+    await page.setViewportSize({ width: 390, height: 844 });
+    assert.ok(await page.$$eval('#formats button', b => b.every(x => x.getBoundingClientRect().right <= innerWidth)), 'a format is outside the screen');
+    await page.setViewportSize({ width: 1440, height: 900 });
+    await page.click('[data-format="3×15"]');
+    await page.waitForSelector('[data-format="3×15"].on');
+    assert.equal((await log()).ran.filter(c => c.startsWith('MATCH FORMAT')).pop(), 'MATCH FORMAT USE 3×15');
     await shot('setup-format');
     await page.click('#nav-game');
     await says('17:47');
-    await page.click('#nav-setup'); await page.click('[data-format=F14]'); await page.click('#nav-game');
+    await page.click('#nav-setup'); await page.click('[data-format="2×20"]'); await page.click('#nav-game');
     await hook('/fake/clock?period=OT&clock=41:10');
     await says('1:10'); await says('Overtime');
-    await page.click('#nav-setup'); await page.click('[data-format=Seniors]'); await page.click('#nav-game');
+    await page.click('#nav-setup'); await page.click('[data-format="3×20"]'); await page.click('#nav-game');
     await hook('/fake/clock?period=0');
     await says('Not started');
   });

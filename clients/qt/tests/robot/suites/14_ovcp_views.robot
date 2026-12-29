@@ -1693,9 +1693,25 @@ A Game Is Played In The Format Of Its League
     [Tags]    DC-118
     Go To    sessions
     Text Should Be    format-says    3 periods of 20 min, then overtime and a shootout. Intermission 15 min.
+    # named by its shape, those of pool play last; the tooltip under the mouse says the break (#620)
+    Text Should Be    format-0    3×20
+    Text Should Be    format-1    3×15
+    Text Should Be    format-2    2×20
+    Text Should Be    format-6    2×8
+    Text Should Be    format-8    1×15
     Click    format-1
-    OVCP Log Should Contain    → MATCH FORMAT USE F14
-    Text Should Be    format-says    2 periods of 20 min, then overtime and a shootout. Intermission 15 min.
+    Text Should Be    format-1-tip    First break 4 min, then 15 min
+    Text Should Be    format-says    3 periods of 15 min, then overtime and a shootout. First intermission 4 min, then 15 min.
+    Click    format-8
+    Text Should Be    format-8-tip    No break, running clock
+    Click    format-6
+    Text Should Be    format-6-tip    2 min break, running clock
+    Text Should Be    format-says    2 periods of 8 min. Intermission 2 min. Running clock.
+    Take Screenshot    format-built-in
+    Click    format-2
+    OVCP Log Should Contain    → MATCH FORMAT USE 2×20
+    Text Should Be    format-2-tip    4 min break
+    Text Should Be    format-says    2 periods of 20 min, then overtime and a shootout. Intermission 4 min.
     # Next period counts to the second, then it is overtime, and no further
     OVCP Send    MATCH SET PERIOD 1
     Go To    in-game
@@ -1723,15 +1739,15 @@ A Game Is Played In The Format Of Its League
     Click    format-save
     OVCP Log Should Contain    → MATCH FORMAT SAVE "U12 cup" PERIODS 2 LENGTH 15:00 INTERMISSION 10:00 OVERTIME NONE SHOOTOUT OFF
     Text Should Be    format-says    2 periods of 15 min. Intermission 10 min.
-    Text Should Be    format-3    U12 cup 2 × 15
+    Text Should Be    format-9    U12 cup 2×15
     Take Screenshot    format-chosen
     Click    format-change
     Click    format-remove
     OVCP Log Should Contain    → MATCH FORMAT REMOVE "U12 cup"
     # this game is still played so, until another is chosen
-    Text Should Be    format-3    U12 cup 2 × 15
+    Text Should Be    format-9    U12 cup 2×15
     Click    format-0
-    Should Not Be Visible    format-3
+    Should Not Be Visible    format-9
 
 Settings Choose What Feeds The Match And The Game On OVR
     [Tags]    DC-48    DC-81
