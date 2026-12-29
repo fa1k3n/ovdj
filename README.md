@@ -82,7 +82,7 @@ Engine with `--ovcp HOST[:PORT]` or in Setup › Server.
 
 ## Spotify
 
-**For private listening, not for games.** By [Spotify's rules](https://developer.spotify.com/policy):
+**Spotify is for private listening. Use your own files at games.** By [Spotify's rules](https://developer.spotify.com/policy):
 
 - it is for personal, non-commercial use, and not licensed for playing in public, such as in an arena;
 - an app must not mix or overlap its songs with other sound, which OV DJ's crossfades and sound effects do;
@@ -115,9 +115,8 @@ Until December 2026 the app was called Puckspin and the service `ovdj`. The pack
 service still answers to `ovdj`, and the app moves its settings and presets the first time it starts.
 
 Without linger, systemd stops OV DJ Engine, and the music, when the user logs out. Spotify also needs Firefox (on ARM: Chromium),
-`pulseaudio-utils` and PipeWire with `pipewire-pulseaudio`; the RPM recommends them. Spotify runs on Linux only so
-far; elsewhere Setup says that it is off. On Windows the tap would need WASAPI process loopback and the player Edge or Chrome (`spotify/src/tap.rs`,
-`spotify/src/browser.rs`).
+`pulseaudio-utils` and PipeWire with `pipewire-pulseaudio`; the RPM recommends them. For Windows,
+see below.
 
 On a tablet the web screen can be an app: open it, then Share › Add to Home Screen in Safari, or Install in Chrome. The app
 pairs once more, as Safari keeps its data apart.
@@ -157,7 +156,10 @@ OV DJ Engine on private networks (TCP 5270 and 5271).
 OV DJ Engine is an icon in the tray, and starts with Windows if you want. Its menu opens the web screen (http://localhost:5271/), the
 setup, the log (with the PIN for pairing), and restarts or quits it. It plays the Music folder to the default sound output. To
 change that, or to let screens on other computers in (`address = "0.0.0.0"`), pick Change the setup…, save, then Restart.
-Spotify does not play on Windows yet.
+
+Spotify plays through Edge, or Chrome when there is no Edge, without a window; it needs Windows 10 version 2004 or later. In Windows'
+volume mixer that browser is turned down to 0 while OV DJ Engine runs, which is as it should be: OV DJ Engine makes it loud again in its own mix,
+and gives the browser its volume back when it stops. If your own Edge is silent after OV DJ Engine was ended by force, turn it up in the volume mixer.
 
 The settings are in `%APPDATA%\ovdj-desktop`, the presets in `Documents\OV DJ`, and OV DJ Engine's setup, state and log in
 `%APPDATA%\ovdj`; they stay when the programs are removed. A Stream Deck works here only while Elgato's Stream Deck app is

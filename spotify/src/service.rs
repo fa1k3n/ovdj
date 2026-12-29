@@ -39,8 +39,6 @@ pub fn no_player(os: &str, arch: &str) -> Option<Message> {
     match (os, arch) {
         // 32 bits: Google has no Widevine for it, and Firefox neither
         ("linux", "arm") => Some(msg!("spotify.arm")),
-        // the tap is built for Linux only ([`super::tap`])
-        ("windows", _) => Some(msg!("spotify.windows")),
         _ => None,
     }
 }
@@ -797,17 +795,20 @@ impl Spotify {
 
     /// The browser with the player page, and the tap it plays into.
     fn launch(&self, base: &str) -> Result<Running, Message> {
-        let kind = browser::Kind::of(self.opts.module.is_some());
+        let kind = browser::Kind::of(std::env::consts::OS, self.opts.module.is_some());
         let bin = browser::find(kind).ok_or_else(|| match kind {
             browser::Kind::Firefox => msg!("spotify.needs_firefox", product = PRODUCT),
+            browser::Kind::Chromium if cfg!(windows) => msg!("spotify.needs_edge", product = PRODUCT),
             browser::Kind::Chromium => msg!("spotify.needs_chromium", product = PRODUCT),
         })?;
-        let tap = tap::open(self.pcm.clone()).map_err(|e| msg!("spotify.no_sound", why = e))?;
+        let tap = tap::open(self.pcm.clone(), &self.dir).map_err(|e| msg!("spotify.no_sound", why = e))?;
         let profile = self.dir.join("player-profile");
-        let started = browser::prepare(kind, &profile, &widevine::folder(&self.dir))
+        let started = browser::prepare(kind, &profile, self.opts.module.is_some().then(|| widevine::folder(&self.dir)).as_deref())
             .map_err(|e| msg!("spotify.no_profile", why = e.to_string()))
             .and_then(|_| {
-                let url = format!("{base}/spotify/player?key={}", self.page_key);
+                // on Windows the page has its sound open all the time: the browser is turned down before a song plays
+                let hold = if cfg!(windows) { "&hold=1" } else { "" };
+                let url = format!("{base}/spotify/player?key={}{hold}", self.page_key);
                 let run = browser::spawn(kind, &bin, &profile, &url, self.opts.window, &tap.browser_env());
                 run.map_err(|e| msg!("spotify.no_start", program = bin.display().to_string(), why = e.to_string()))
             });
@@ -1047,7 +1048,7 @@ mod tests {
     async fn a_computer_without_widevine_says_why_it_plays_no_spotify() {
         assert_eq!(no_player("linux", "x86_64"), None);
         assert_eq!(no_player("macos", "aarch64"), None);
-        assert!(no_player("windows", "x86_64").unwrap().contains("Windows"));
+        assert_eq!(no_player("windows", "x86_64"), None, "Edge brings Widevine (SP-19)");
         assert_eq!(no_player("linux", "aarch64"), None, "it fetches Widevine (SP-18)");
         let why = no_player("linux", "arm").unwrap();
         let (tx, mut rx) = mpsc::unbounded_channel();

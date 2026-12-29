@@ -37,6 +37,7 @@ return {
   run = function(p)
     local DAY = 86400
     local ENTRANCE = { en = "Entrance", sv = "Intåg" }
+    local LATE = { en = "The clock was set: the start has passed, so no entrance by itself", sv = "Klockan ställdes: starten har passerat, så inget intåg av sig själv" }
     local START = { en = "Game starts", sv = "Matchstart" }
     local plan = 0 -- one higher, and what waits for its time does not come
     local phase -- "warmup" or "entrance" while it counts down
@@ -79,22 +80,23 @@ return {
       end
     end
 
-    local function entrance()
+    -- `before`: how long is left to the start.
+    local function entrance(before)
       phase = "entrance"
       if not p.warmup then
-        tell(START, p.before)
-        return later(p.before, over)
+        tell(START, before)
+        return later(before, over)
       end
       if ovdj.state().lanes[p.warmup].state ~= "playing" then
         return over()
       end
       if p.away and p.home then
-        local gap = math.min(p.gap, p.before / 2)
+        local gap = math.min(p.gap, before / 2)
         enter(p.away, p.warmup)
         tell({ en = "Home team enters", sv = "Hemmalaget in" }, gap)
         later(gap, function()
           enter(p.home, p.away)
-          tell(START, p.before - gap)
+          tell(START, before - gap)
         end)
       else
         if p.home or p.away then
@@ -103,10 +105,10 @@ return {
           mine[p.warmup] = true
           ovdj.fade(p.warmup, p.fade)
         end
-        tell(START, p.before)
+        tell(START, before)
       end
       if p.quiet then
-        later(p.before - p.fade, function()
+        later(before - p.fade, function()
           local lanes = ovdj.state().lanes
           for lane in pairs({ [p.warmup] = 1, [p.home or 0] = 1, [p.away or 0] = 1 }) do
             if lanes[lane] and lanes[lane].state == "playing" then
@@ -116,11 +118,12 @@ return {
           end
         end)
       end
-      later(p.before, over)
+      later(before, over)
     end
 
-    -- Whether there is something to count down to, and when.
-    local function look()
+    -- Whether there is something to count down to, and when. `set`: the computer's clock was set, so the plan is made again.
+    -- An entrance that has begun goes on as it began.
+    local function look(set)
       if by_hand or phase == "entrance" then
         return
       end
@@ -133,7 +136,7 @@ return {
         return
       end
       local start = tonumber(string.sub(time, 1, 2)) * 3600 + tonumber(string.sub(time, 4, 5)) * 60
-      if phase and at == start then
+      if phase and at == start and not set then
         return
       end
       local left = start - now.wall
@@ -142,6 +145,13 @@ return {
       end
       if phase then
         over()
+        -- by the right time the warm-up is already to end
+        if left > 0 and left <= p.before then
+          plan = plan + 1
+          return entrance(left)
+        elseif left <= 0 and p.warmup then
+          ovdj.alert({ text = LATE, deck = p.deck })
+        end
       end
       -- too late, or this evening's game while it is morning
       if left <= p.before or left > 3 * 3600 then
@@ -152,10 +162,14 @@ return {
       later(entry - p.ahead, function()
         tell(ENTRANCE, math.min(entry, p.ahead))
       end)
-      later(left - p.before, entrance)
+      later(left - p.before, function()
+        entrance(p.before)
+      end)
     end
 
-    ovdj.on("time", look)
+    ovdj.on("time", function(e)
+      look(e.set)
+    end)
     ovdj.on("song_start", function(e)
       if e.lane == p.warmup then
         look()
@@ -164,7 +178,9 @@ return {
     ovdj.on("pressed", function(e)
       if e.lane == p.warmup and phase ~= "entrance" then
         by_hand = false
-        ovdj.after(0, look)
+        ovdj.after(0, function()
+          look()
+        end)
       else
         step_back()
       end
@@ -184,7 +200,9 @@ return {
       if ours(e.lane) and e.why == "stopped" and not mine[e.lane] then
         step_back()
       elseif e.lane == p.warmup then
-        ovdj.after(0, look)
+        ovdj.after(0, function()
+          look()
+        end)
       end
       mine[e.lane] = nil
     end)
