@@ -380,7 +380,8 @@ Item {
                 objectName: "level-point-" + index
                 property string text: w.fmtDb(db) + " · " + Util.fmt1(sec)
                 x: w.xOf(sec) - 7; y: track.yOf(db) - 7; width: 14; height: 14; radius: 7
-                visible: w.song !== "" && sec >= w.from - .01 && sec <= w.from + w.span + .01
+                // one that is held stays, also when the window is made smaller: hidden, it would be let go of and put back (#576)
+                visible: w.song !== "" && (held || sec >= w.from - .01 && sec <= w.from + w.span + .01)
                 color: track.ink; border.width: 2; border.color: OvcpLook.bg
                 activeFocusOnTab: true
                 Rectangle { anchors.fill: parent; anchors.margins: -4; radius: 11; color: "transparent"; border.width: 2; border.color: Rink.strong; visible: dot.activeFocus || dot.held || hand.containsMouse }

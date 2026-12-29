@@ -1547,6 +1547,27 @@ A Song Has Its Own Level
     OVCP Log Should Contain    → GAIN goals/rock-the-rink NONE
     Text Should Be    media-level    0 dB
 
+A Level Point That Is Held Stays Held When The Window Is Made Smaller
+    [Tags]    DC-107
+    [Documentation]    Hidden for a moment, it was let go of and went back to where it was, with a binding loop (#576).
+    Go To    tracks
+    Type Into    media-search    rink
+    Click    media-song-0
+    Text Should Be    edit-title    Rock The Rink
+    Click    track-line    at=.3
+    OVCP Log Should Contain    101 LEVELS
+    ${was}=    Get Text    level-point-0
+    Drag And Hold    level-point-0    track-line    at=.95
+    ${held}=    Get Text    level-point-0
+    Should Not Be Equal    ${was}    ${held}
+    Resize Window    1100    620
+    Text Should Be    level-point-0    ${held}
+    Release    level-point-0
+    Text Should Be    level-point-0    ${held}
+    Resize Window    1366    768
+    Double Click    level-point-0
+    OVCP Log Should Contain    → LEVELS goals/rock-the-rink NONE
+
 A Level Moves Between Points On Its Line
     [Tags]    DC-107    RP-145
     Go To    tracks
