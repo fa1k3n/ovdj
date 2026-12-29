@@ -19,7 +19,7 @@ ROOT = pathlib.Path(__file__).resolve().parents[2]
 RUN = pathlib.Path(os.environ["XDG_RUNTIME_DIR"])
 FAILURES = []
 # known to fail: the issues, and what each line of the fault looks like. Whoever mends one takes it away here
-KNOWN = {"power_cut_in_a_change_of_network": ("#662", r"^no network: on a venue"), "kit_without_its_watcher": ("#663", r"^no network")}
+KNOWN = {}
 
 
 def fail(kind, bad):
