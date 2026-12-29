@@ -232,6 +232,9 @@ const HANDED: &str = "handed";
 /// No connection has this number.
 const NOBODY: Id = 0;
 
+/// A game that has not moved for so long is not on: no intermission is longer.
+const BREAK: u64 = 30 * 60_000;
+
 pub struct Hub {
     /// What the arena hears in a live session (#232).
     plays: PlayLog,
@@ -261,6 +264,10 @@ pub struct Hub {
     /// The game's period and clock at the last tick, and when they last moved, ms on the wall clock: a game is on (`quiet`).
     game_clock: Option<(u32, Option<String>)>,
     game_moved: Option<u64>,
+    /// What the wall clock is ahead of the time that the computer has been on, ms: another number, and somebody set it (#585).
+    ahead: Option<i64>,
+    /// It was set, and the scripts are to hear of it.
+    clock_set: bool,
     /// The streaming tracks whose cover was looked up since the start (#82): each is asked once.
     art_asked: std::collections::HashSet<String>,
     store: Box<dyn Store>,
@@ -337,6 +344,8 @@ impl Hub {
             update: Value::Null,
             game_clock: None,
             game_moved: None,
+            ahead: None,
+            clock_set: false,
             art_asked: Default::default(),
             store: Box::new(MemStore::default()),
             saved: String::new(),
@@ -391,6 +400,7 @@ impl Hub {
     /// The time on the wall, for the play log; before [`Hub::with_store`].
     pub fn with_clock(mut self, clock: Clock) -> Hub {
         self.clock = clock;
+        self.ahead = None;
         self
     }
 
@@ -2097,7 +2107,6 @@ impl Hub {
 
     /// Whether a game is under way. An intermission is part of it; one that was left at the 2nd period yesterday is not on.
     fn game_on(&self, now: u64) -> bool {
-        const BREAK: u64 = 30 * 60_000;
         let moved = || self.game_moved.is_some_and(|at| (self.clock)(now).ms.abs_diff(at) < BREAK);
         !self.game.time.final_ && (self.game.runs() == Some(true) || self.game.under_way() || moved())
     }
@@ -2444,10 +2453,38 @@ impl Hub {
         out
     }
 
+    /// Somebody set the computer's clock, as when a box without a battery clock comes to a network: what is kept by the wall
+    /// clock goes with it, so that it is as long ago as it was (#585).
+    fn watch_clock(&mut self, now: u64) -> bool {
+        /// A clock that is only trimmed goes a little fast or slow.
+        const SET: u64 = 2_000;
+        let is = (self.clock)(now);
+        let ahead = is.ms as i64 - is.up as i64;
+        let by = ahead - *self.ahead.get_or_insert(ahead);
+        if by.unsigned_abs() < SET {
+            return false;
+        }
+        eprintln!("the computer's clock was set {} s {}: it is {}", by.unsigned_abs() / 1000, if by > 0 { "forward" } else { "back" }, is.text);
+        self.ahead = Some(ahead);
+        self.clock_set = true;
+        // one that is long ago stays there, or is of the right time and was only read with a wrong one
+        let was = is.ms.saturating_add_signed(-by);
+        self.game_moved = self.game_moved.map(|at| if was.abs_diff(at) < BREAK { at.saturating_add_signed(by) } else { at });
+        if let Some((_, wall)) = &mut self.going {
+            *wall = wall.saturating_add_signed(by);
+        }
+        self.plays.clock_set(by);
+        true
+    }
+
     /// Time passes: songs that end, `TIME` once a second, and replies too old to keep.
     pub fn tick(&mut self, now: u64) -> Out {
         let mut out = Out::default();
         self.at = now;
+        if self.watch_clock(now) {
+            // at once: the engine may be killed before a screen says anything
+            self.persist(&mut out);
+        }
         self.ask(|_| false, false, &mut out);
         let fx = self.core.tick(now);
         self.send(fx, &mut out);
@@ -2483,9 +2520,14 @@ impl Hub {
         if now / 1000 > self.last_time / 1000 && !self.automation.is_empty() {
             let minute = (self.clock)(now).text.get(11..16).unwrap_or_default().to_string();
             let was = std::mem::replace(&mut self.minute, minute.clone());
-            if !was.is_empty() && was != minute {
+            if self.clock_set {
+                self.happen("time", json!({"time": minute, "set": true}));
+            } else if !was.is_empty() && was != minute {
                 self.happen("time", json!({"time": minute}));
             }
+        }
+        if now / 1000 > self.last_time / 1000 {
+            self.clock_set = false;
         }
         self.automate(&mut out);
         self.tell_alerts(&mut out);
@@ -3529,8 +3571,11 @@ mod tests {
     #[test]
     fn a_script_knows_the_time_and_when_the_game_of_today_starts() {
         let (h, id) = automated(&["ovdj.on(\"pressed\", function() local s = ovdj.state() ovdj.log(s.start, s.wall) end)"]);
-        let mut h =
-            h.with_clock(Box::new(|now| Stamp { ms: now, text: format!("2026-12-{}T09:58:30.500+01:00", if now < 1_000 { 20 } else { 21 }) }));
+        let mut h = h.with_clock(Box::new(|now| Stamp {
+            ms: now,
+            up: now,
+            text: format!("2026-12-{}T09:58:30.500+01:00", if now < 1_000 { 20 } else { 21 }),
+        }));
         (h.game.gametime, h.game.matchdata) = crate::game::OVR;
         h.line(id, "MATCH GAME 1", 0);
         h.feed_page(Source::Ovr, "1", crate::ovr::parse_events(include_str!("../tests/ovr/events-live-1.html")).unwrap());
@@ -3621,6 +3666,129 @@ mod tests {
         assert!(quiet(&mut h, 40 * MIN));
     }
 
+    /// A hub whose wall clock is set by what is given, ms; at 0 it is 18:00.
+    fn hub_with_a_clock_to_set() -> (Hub, Id, std::sync::Arc<std::sync::atomic::AtomicI64>) {
+        let (h, id) = hub();
+        let by = std::sync::Arc::new(std::sync::atomic::AtomicI64::new(0));
+        let set = by.clone();
+        // 2026-12-28
+        const SIX: u64 = 1_798_480_800_000;
+        let clock = move |now| Stamp { up: now, ..Stamp::utc((SIX + now).saturating_add_signed(set.load(std::sync::atomic::Ordering::Relaxed))) };
+        (h.with_clock(Box::new(clock)), id, by)
+    }
+
+    /// The kit has no battery clock, and gets the time in the middle of a game (#585). Requirements: RP-218.
+    #[test]
+    fn a_game_goes_on_when_the_computers_clock_is_set() {
+        const DAY: i64 = 86_400_000;
+        let set = |by: &std::sync::Arc<std::sync::atomic::AtomicI64>, to: i64| by.store(to, std::sync::atomic::Ordering::Relaxed);
+        for jump in [3 * DAY, -3 * DAY, 3_600_000, -3_600_000] {
+            let (mut h, id, by) = hub_with_a_clock_to_set();
+            h.line(id, "PLAY 1-60 goals/a", 10);
+            h.line(id, "STOP 1-60", 500);
+            h.line(id, "MATCH SET PERIOD 1 CLOCK 19:50 RUN ON", 1_000);
+            h.line(id, "MATCH SET RUN OFF", 3_000);
+            set(&by, jump);
+            let game = |h: &mut Hub, now| serde_json::from_str::<Value>(&h.line(id, "STATUS", now).lines[1].1).unwrap()["game"] == true;
+            assert!(game(&mut h, 29 * 60_000), "{jump}");
+            // and over a restart
+            let mut again = hub_with_a_clock_to_set();
+            set(&again.2, jump);
+            again.0.restore(serde_json::from_str(&h.state_json()).unwrap());
+            assert!(game(&mut again.0, 60_000), "{jump}");
+            assert!(!game(&mut h, 31 * 60_000), "{jump}: it is left after half an hour all the same");
+            // the next song belongs to the same game in the play log
+            h.line(id, "PLAY 1-60 goals/a", 32 * 60_000);
+            let games = crate::playlog::answer(&crate::playlog::PlayLogOp::Games, &h.plays.file().read().unwrap()).unwrap();
+            assert_eq!(games.as_array().unwrap().len(), 1, "{jump}: {games}");
+        }
+        // what is saved is right at once, also when no screen says anything after the clock is set
+        let (mut h, id, by) = hub_with_a_clock_to_set();
+        h.line(id, "MATCH SET PERIOD 1 CLOCK 5:00 RUN ON", 1_000);
+        h.line(id, "MATCH SET RUN OFF", 2_000);
+        set(&by, 3_600_000);
+        h.tick(3_000);
+        let (mut again, id, by) = hub_with_a_clock_to_set();
+        set(&by, 3_600_000);
+        again.restore(serde_json::from_str(&h.saved).unwrap());
+        assert_eq!(serde_json::from_str::<Value>(&again.line(id, "STATUS", 5_000).lines[1].1).unwrap()["game"], true);
+        // the clock by hand goes when it is set, and the engine is killed: no more time has gone than has
+        let (mut h, id, by) = hub_with_a_clock_to_set();
+        h.line(id, "MATCH SET PERIOD 1 CLOCK 10:00 RUN ON", 1_000);
+        h.tick(2_000);
+        set(&by, DAY);
+        h.tick(5_000);
+        let (mut again, _, by) = hub_with_a_clock_to_set();
+        set(&by, DAY + 8_000);
+        again.restore(serde_json::from_str(&h.state_json()).unwrap());
+        assert_eq!((again.game.time.clock.as_deref(), again.game.time.running), (Some("10:07"), Some(true)));
+        // a clock that is only trimmed is not set
+        set(&by, DAY + 9_000);
+        again.tick(1_000);
+        assert!(!again.clock_set);
+    }
+
+    /// The entrance goes by the clock as it now is (#587). Requirements: RP-178, RP-218.
+    #[test]
+    fn the_countdown_is_planned_again_when_the_computers_clock_is_set() {
+        // the clock is set after 20 s; when "Entrance" is told, and when the entrance plays, s after 18:00 as the engine counts
+        for (jump, told, enters) in [
+            (0, Some(150), Some(180)),
+            (60, Some(90), Some(120)),
+            (-60, Some(210), Some(240)),
+            (30, Some(120), Some(150)),
+            // the entrance's time has passed: at once; the start has: never
+            (170, None, Some(21)),
+            (300, None, None),
+        ] {
+            let (mut h, id, by) = hub_with_a_clock_to_set();
+            h.core.media.insert("pause/warm".into(), ClipInfo { length: 3_000_000, ..Default::default() });
+            for l in [
+                "LOADBG 1-20 pause/warm",
+                "LOADBG 1-60 goals/a",
+                "AUTOMATION ADD countdown PARAMS {\"start\":\"18:04\",\"warmup\":\"1-20\",\"home\":\"1-60\",\"before\":60,\"ahead\":30,\"fade\":0,\"quiet\":false}",
+                "PLAY 1-20",
+            ] {
+                h.line(id, l, 0);
+            }
+            let (mut said, mut entered) = (None, None);
+            for s in 1..300 {
+                if s == 20 {
+                    by.store(jump * 1_000, std::sync::atomic::Ordering::Relaxed);
+                }
+                h.tick(s * 1_000);
+                let log = format!("{:?}", h.automation.log(50));
+                if log.contains("Entrance") {
+                    said.get_or_insert(s);
+                }
+                if h.core.at(crate::line::parse_addr("1-60").unwrap()).is_some_and(|l| l.fg.is_some()) {
+                    entered.get_or_insert(s);
+                }
+            }
+            assert_eq!(errors(&h), [""], "{jump}");
+            let near = |a: Option<u64>, b: Option<u64>| a.is_some() == b.is_some() && a.unwrap_or(0).abs_diff(b.unwrap_or(0)) <= 1;
+            assert!(near(said, told) && near(entered, enters), "{jump}: {said:?} {entered:?}, wanted {told:?} {enters:?}");
+        }
+    }
+
+    /// Requirements: RP-218 (#587).
+    #[test]
+    fn an_alert_at_a_time_is_told_again_when_the_computers_clock_is_set() {
+        let (mut h, id, by) = hub_with_a_clock_to_set();
+        h.line(id, "AUTOMATION ADD alert PARAMS {\"text\":\"Doors\",\"time\":\"18:03\",\"before\":60}", 0);
+        let mut at = 0;
+        let mut left = |s: u64, set: i64| {
+            by.store(set * 1_000, std::sync::atomic::Ordering::Relaxed);
+            on_until(&mut h, at * 1_000, s * 1_000);
+            at = s;
+            let st: Value = serde_json::from_str(&h.line(id, "INFO", s * 1_000).lines.last().unwrap().1).unwrap();
+            st["alerts"].as_array().and_then(|a| Some(a.first()?["left"].as_u64()? / 1_000))
+        };
+        assert_eq!([left(100, 0), left(130, 0)], [None, Some(50)]);
+        // half a minute forward; then two back, where it is too early, and it comes again
+        assert_eq!([left(131, 30), left(132, -120), left(290, -120)], [Some(19), None, Some(10)]);
+    }
+
     /// Requirements: RP-197.
     #[test]
     fn a_box_is_not_updated_when_the_game_of_today_soon_starts() {
@@ -3628,6 +3796,7 @@ mod tests {
         // the game starts at 10:05
         let mut h = h.with_clock(Box::new(|now| Stamp {
             ms: now,
+            up: now,
             text: format!("2026-12-20T{}:00.000+01:00", ["09:30", "09:40", "10:20", "10:40"][now as usize]),
         }));
         (h.game.gametime, h.game.matchdata) = crate::game::OVR;
