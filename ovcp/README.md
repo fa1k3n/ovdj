@@ -1455,7 +1455,8 @@ state is `ovr`, `profixio` or `genius`.
   JSON every 10 s, and at once when the site's push connection (`wss`, the Pusher protocol) says that something happened. The push
   carries nothing that is used here: without it a goal is seen within 10 s. The clock between two events is counted from when the
   period began, as the site's own page does. The list is the first 25 of a day, so say whose: `club` or `venue` in `[profixio]`.
-- **Genius Sports**: the game's JSON every 10 s, asked for only when it has changed. There is none before the game's table has begun:
+- **Genius Sports**: the game's JSON every 10 s, asked for only when it has changed. The site keeps it for 30 s (`max-age=30`; seen in
+  a live game 2026-12-29), so what is shown can be 40 s old, and a script that plays at a goal is as late (#680). There is none before the game's table has begun:
   until then the teams and the start are the league's list's. In a break the period is the one before it, until the next has begun.
   A league whose list cannot be read is left out of `MATCH GAMES`, and the log says which; `500` only when none can (#614).
 - **A game that has begun is not taken back by one bad answer** (#613): a page without events and period then counts as a failed fetch, as

@@ -25,7 +25,7 @@ Panel {
             spacing: 14
             Column { width: col.width - pick.width - 14; spacing: 2; anchors.verticalCenter: parent.verticalCenter
                 Txt { text: feed.label; px: 15; font.weight: Font.DemiBold; color: Rink.strong }
-                Txt { width: parent.width; wrapMode: Text.WordWrap; elide: Text.ElideNone; px: 13; color: Rink.mute; text: feed.note }
+                Txt { objectName: "feed-" + feed.section + "-note"; width: parent.width; wrapMode: Text.WordWrap; elide: Text.ElideNone; px: 13; color: Rink.mute; text: feed.note }
                 Txt { objectName: "feed-" + feed.section + "-state"; visible: text !== ""; px: 13
                       text: og.o[feed.section + "Text"] || ""; color: og.o[feed.section + "Warn"] ? Rink.warn : Rink.ok } }
             Row { id: pick; spacing: 8; anchors.verticalCenter: parent.verticalCenter
@@ -67,7 +67,9 @@ Panel {
         }
         Line {}
         Feed { section: "gametime"; label: qsTr("Game time"); choices: [["off", qsTr("By hand")]].concat(og.o.scoreboard ? [["gpio", qsTr("Scoreboard")]] : [], [[og.o.site, og.o.name]])
-               note: qsTr("The score, the period, the clock and the penalties. %1 is some seconds late: good to show, not to start music from.").arg(og.o.name) }
+               // Genius Sports gives new data every 30 s, and it is asked every 10 s (#680)
+               note: (og.o.site === "genius" ? qsTr("The score, the period, the clock and the penalties. %1 can be 40 seconds late: good to show, not to start music from.")
+                                             : qsTr("The score, the period, the clock and the penalties. %1 is some seconds late: good to show, not to start music from.")).arg(og.o.name) }
         Line {}
         Feed { section: "matchdata"; label: qsTr("Match data"); choices: [["off", qsTr("Off")], [og.o.site, og.o.name]]
                note: qsTr("The events and the line-ups. With them the Game sheet shows on In-game.") }

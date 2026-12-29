@@ -416,6 +416,7 @@
  "The players and coaches show here when {site} has them.": "Spelarna och ledarna visas här när {site} har dem.",
  "The teams come from the game followed on {site}: a change here holds until its next report.": "Lagen kommer från matchen som följs på {site}: en ändring här gäller tills nästa rapport.",
  "For a game {site} does not report. A short form left empty is made from the name. New game keeps the teams.": "För en match som inte finns på {site}. En tom förkortning görs av namnet. Ny match behåller lagen.",
+ "The score, the period, the clock and the penalties. {site} can be 40 seconds late: good to show, not to start music from.": "Ställningen, perioden, klockan och utvisningarna. {site} kan vara 40 sekunder efter: bra att visa, men starta inte musik efter det.",
  "The score, the period, the clock and the penalties. {site} is some seconds late: good to show, not to start music from.": "Ställningen, perioden, klockan och utvisningarna. {site} är några sekunder efter: bra att visa, men starta inte musik efter det.",
  "Game on {site}": "Match på {site}",
  "From {site}": "Från {site}",

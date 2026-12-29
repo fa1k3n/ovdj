@@ -457,6 +457,7 @@ try {
     await page.click('#sites [data-site=genius]');
     await page.click('#gamelist [data-game="8000001"]');
     await page.waitForFunction(() => document.getElementById('feed-gametime').textContent === 'From Genius Sports' && document.getElementById('feed-matchdata').textContent === 'From Genius Sports');
+    assert.match(await text('timenote'), /Genius Sports can be 40 seconds late/);
     await shot('settings-genius');
     await page.click('#nav-game');
     await page.waitForFunction(() => /FOUL/.test(document.getElementById('rows').textContent));
