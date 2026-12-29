@@ -184,8 +184,6 @@ media = "/home/$WHO/Music"
 address = "0.0.0.0"
 # the port of a plain http://ovdj.local
 ws_port = 80
-# the kit's own network: whoever has its password needs no PIN
-open_network = "$ADDRESS/24"
 
 [[channel]]
 id = 1
