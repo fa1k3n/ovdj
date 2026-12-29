@@ -9,7 +9,8 @@
 //! pages out. Nothing in this protocol depends on the platform; only the launch below does.
 //!
 //! Browsers, chosen in [`find`]: Firefox on Linux, which fetches Widevine by itself on x86_64; Chromium on ARM, with the Widevine that
-//! [`widevine`](super::widevine) fetched (#511). Windows will use Edge or Chrome, started as Chromium is.
+//! [`widevine`](super::widevine) fetched (#511); on Windows Edge, which
+//! every Windows 10 and 11 has, or Chrome, which both bring Widevine (#144).
 
 use std::path::{Path, PathBuf};
 use std::process::{Child, Command, Stdio};
@@ -77,9 +78,9 @@ pub enum Kind {
 }
 
 impl Kind {
-    /// The one for this computer: Chromium where Widevine had to be fetched for it.
-    pub fn of(module: bool) -> Kind {
-        if module { Kind::Chromium } else { Kind::Firefox }
+    /// The one for this computer: Chromium where Widevine had to be fetched for it, and on Windows.
+    pub fn of(os: &str, module: bool) -> Kind {
+        if module || os == "windows" { Kind::Chromium } else { Kind::Firefox }
     }
 }
 
@@ -88,13 +89,23 @@ pub fn find(kind: Kind) -> Option<PathBuf> {
     if let Some(b) = std::env::var_os("OVDJ_BROWSER") {
         return Some(PathBuf::from(b));
     }
+    if cfg!(windows) && kind == Kind::Chromium {
+        return on_windows(|v| std::env::var_os(v).map(PathBuf::from)).into_iter().find(|p| p.is_file());
+    }
     let names: &[&str] = match kind {
-        Kind::Firefox if cfg!(windows) => &["firefox.exe"],
         Kind::Firefox => &["firefox"],
         Kind::Chromium => &["chromium-browser", "chromium"],
     };
     let path = std::env::var_os("PATH")?;
     std::env::split_paths(&path).flat_map(|d| names.iter().map(move |n| d.join(n))).find(|p| p.is_file())
+}
+
+/// Where Edge and Chrome are on Windows, in the order they are tried. They are not on the PATH.
+fn on_windows(var: impl Fn(&str) -> Option<PathBuf>) -> Vec<PathBuf> {
+    ["Microsoft/Edge/Application/msedge.exe", "Google/Chrome/Application/chrome.exe"]
+        .iter()
+        .flat_map(|p| ["ProgramFiles(x86)", "ProgramFiles", "LOCALAPPDATA"].iter().filter_map(|v| Some(var(v)?.join(p))).collect::<Vec<_>>())
+        .collect()
 }
 
 /// Firefox settings for the player's profile: DRM on without asking, sound without a click, no first-run pages,
@@ -124,8 +135,9 @@ pub fn user_js() -> String {
     .collect()
 }
 
-/// Make the profile, and stop a browser left running in it by a server that did not stop cleanly. `module` is where Widevine is, for Chromium.
-pub fn prepare(kind: Kind, profile: &Path, module: &Path) -> std::io::Result<()> {
+/// Make the profile, and stop a browser left running in it by a server that did not stop cleanly. `module` is where Widevine is, when it was
+/// fetched for Chromium.
+pub fn prepare(kind: Kind, profile: &Path, module: Option<&Path>) -> std::io::Result<()> {
     std::fs::create_dir_all(profile)?;
     kill_stale(profile);
     for lock in ["lock", ".parentlock", "parent.lock", "SingletonLock", "SingletonCookie", "SingletonSocket"] {
@@ -135,6 +147,7 @@ pub fn prepare(kind: Kind, profile: &Path, module: &Path) -> std::io::Result<()>
         Kind::Firefox => std::fs::write(profile.join("user.js"), user_js()),
         // what Chrome's own updater leaves for the next start, and Chromium reads too
         Kind::Chromium => {
+            let Some(module) = module else { return Ok(()) };
             std::fs::create_dir_all(profile.join("WidevineCdm"))?;
             let hint = serde_json::json!({ "Path": std::path::absolute(module)? }).to_string();
             std::fs::write(profile.join("WidevineCdm/latest-component-updated-widevine-cdm"), hint)
@@ -196,6 +209,7 @@ fn kill_stale(profile: &Path) {
     }
 }
 
+/// On Windows none is left: the browser ends with us (tap/windows.rs).
 #[cfg(not(target_os = "linux"))]
 fn kill_stale(_profile: &Path) {}
 
@@ -228,7 +242,7 @@ mod tests {
         let dir = std::env::temp_dir().join(format!("ovdj-test-profile-{}", std::process::id()));
         std::fs::create_dir_all(&dir).unwrap();
         std::fs::write(dir.join(".parentlock"), "").unwrap();
-        prepare(Kind::Firefox, &dir, Path::new("/none")).unwrap();
+        prepare(Kind::Firefox, &dir, None).unwrap();
         assert!(!dir.join(".parentlock").exists(), "a stale lock goes");
         assert_eq!(std::fs::read_to_string(dir.join("user.js")).unwrap(), js);
         let _ = std::fs::remove_dir_all(dir);
@@ -242,14 +256,31 @@ mod tests {
         // a lock left behind is a link to nowhere
         #[cfg(unix)]
         std::os::unix::fs::symlink("gone-123", dir.join("SingletonLock")).unwrap();
-        prepare(Kind::Chromium, &dir, Path::new("/data/spotify/WidevineCdm")).unwrap();
+        prepare(Kind::Chromium, &dir, Some(Path::new("/data/spotify/WidevineCdm"))).unwrap();
         assert!(dir.join("SingletonLock").symlink_metadata().is_err());
         let hint = std::fs::read_to_string(dir.join("WidevineCdm/latest-component-updated-widevine-cdm")).unwrap();
+        #[cfg(unix)]
         assert_eq!(hint, r#"{"Path":"/data/spotify/WidevineCdm"}"#);
+        #[cfg(windows)]
+        assert!(hint.contains("WidevineCdm"));
         let a = args(Kind::Chromium, Path::new("/p"), "http://u", false);
         assert_eq!((a[0].as_str(), a.last().unwrap().as_str()), ("--user-data-dir=/p", "http://u"));
         assert!(a.contains(&"--headless=new".to_string()));
         assert!(!args(Kind::Chromium, Path::new("/p"), "http://u", true).iter().any(|a| a.contains("headless")));
+        let _ = std::fs::remove_dir_all(dir);
+    }
+
+    /// Requirements: SP-19.
+    #[test]
+    fn windows_has_edge_and_else_chrome_and_they_bring_widevine() {
+        assert_eq!((Kind::of("windows", false), Kind::of("linux", false), Kind::of("linux", true)), (Kind::Chromium, Kind::Firefox, Kind::Chromium));
+        let all = on_windows(|v| (v != "LOCALAPPDATA").then(|| PathBuf::from(v)));
+        assert_eq!(all.len(), 4, "a folder that Windows does not name is left out");
+        assert!(all[0].ends_with("ProgramFiles(x86)/Microsoft/Edge/Application/msedge.exe"), "{all:?}");
+        assert!(all[2].ends_with("ProgramFiles(x86)/Google/Chrome/Application/chrome.exe"), "{all:?}");
+        let dir = std::env::temp_dir().join(format!("ovdj-test-edge-{}", std::process::id()));
+        prepare(Kind::Chromium, &dir, None).unwrap();
+        assert!(!dir.join("WidevineCdm").exists());
         let _ = std::fs::remove_dir_all(dir);
     }
 }
