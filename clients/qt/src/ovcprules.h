@@ -159,18 +159,21 @@ QString formatLabel(const QString &name, const GameFormat &f);
 QString formatBreak(const GameFormat &f);
 /// The period after this one, and what it is called; 0 when there is none.
 int nextPeriod(const QJsonValue &period, const GameFormat &f);
-/// What feeds a section of the match (#191): `section` is "gametime" or "matchdata", `adapter` "ovr" or "off"
+/// What feeds a section of the match (#191): `section` is "gametime" or "matchdata", `adapter` "ovr", "profixio", "genius" (#467) or "off"
 /// (none: the score is by hand, there is no match data); `state` is "ok", "waiting" (nothing read yet) or "stale" (no answer: what was read last stays). `ovr` is the
 /// server's OVR connection, for a server that does not say.
 struct Feed {
     QString adapter, state;
-    bool ovr() const { return adapter == "ovr"; }
+    /// One of the sites that a game is followed on.
+    bool site() const { return adapter == "ovr" || adapter == "profixio" || adapter == "genius"; }
     /// The arena's scoreboard on an input of the Engine computer (#533).
     bool scoreboard() const { return adapter == "gpio"; }
 };
 Feed feedOf(const QJsonObject &match, const QJsonObject &ovr, const QString &section);
-/// As the screens say it: "By hand" (no adapter), "OVR", "Waiting for OVR", "No answer from OVR", "Scoreboard", "No signal from the scoreboard".
+/// As the screens say it: "By hand" (no adapter), the site ("OVR"), "Waiting for OVR", "No answer from OVR", "Scoreboard", "No signal from the scoreboard".
 QString feedText(const Feed &f);
+/// A site's name: "OVR", "Profixio", "Genius Sports".
+QString siteName(const QString &site);
 /// "mm:ss" → seconds; -1 when it is not one.
 int seconds(const QString &mmss);
 

@@ -89,8 +89,8 @@ Item {
             Btn { objectName: "btn-teams"; text: qsTr("Use these teams")
                   onClicked: { v.teamsEdited = false; OvcpViews.setTeams(homeName.text, homeShort.text.toUpperCase(), awayName.text, awayShort.text.toUpperCase()) } }
             Txt { objectName: "teams-note"; width: parent.width; wrapMode: Text.WordWrap; elide: Text.ElideNone; px: 12; color: Rink.mute
-                  text: v.teams.ovr ? qsTr("The teams come from the game followed on OVR: a change here holds until its next report.")
-                                    : qsTr("For a game OVR does not report. A short form left empty is made from the name. A new game keeps the teams; following a game on OVR (Setup) takes its teams.") }
+                  text: v.teams.ovr ? qsTr("The teams come from the game followed on %1: a change here holds until its next report.").arg(OvcpViews.ovr.name)
+                                    : qsTr("For a game %1 does not report. A short form left empty is made from the name. A new game keeps the teams; following a game on %1 (Setup) takes its teams.").arg(OvcpViews.ovr.name) }
             GameFormat { id: format; width: parent.width }
         }
         }

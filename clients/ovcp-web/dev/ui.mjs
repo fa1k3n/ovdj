@@ -422,6 +422,53 @@ try {
     await page.waitForFunction(() => !/Waiting|No game/.test(document.getElementById('sheetlive').textContent));
   });
 
+  await check('RW-48 the game is on Profixio or Genius Sports: chosen in Setup, and the Game sheet has their events (#467)', async () => {
+    await page.click('#nav-setup'); await page.click('[data-page=ovr]');
+    const site = s => page.waitForSelector(`#sites [data-site=${s}].on`), text = id => page.textContent('#' + id);
+    await site('ovr');
+    const sent = async () => (await log()).ran.filter(c => /^MATCH (GAMES|GAMETIME|MATCHDATA)/.test(c));
+    // nothing is fed: the choice stays here, and the engine is not asked for another site's games
+    await page.click('[data-feed="gametime:off"]'); await page.click('[data-feed="matchdata:off"]');
+    await page.waitForSelector('[data-feed="gametime:off"].on'); await page.waitForSelector('[data-feed="matchdata:off"].on');
+    const before = (await sent()).length;
+    await page.click('#sites [data-site=profixio]'); await site('profixio');
+    assert.equal(await text('gameon'), 'Game on Profixio');
+    assert.match(await text('timenote'), /Profixio is some seconds late/);
+    await page.click('#gamebtn');
+    assert.equal(await text('gamelist'), 'First take the game time or the match data from Profixio.');
+    assert.equal((await sent()).length, before);
+    // the first section taken from it: its games open
+    await page.click('[data-feed="gametime:profixio"]');
+    await page.click('#gamelist [data-game="7000001"]');
+    await page.click('[data-feed="matchdata:profixio"]');
+    await page.waitForFunction(() => document.getElementById('feed-matchdata').textContent === 'From Profixio');
+    await page.waitForFunction(() => /IK Testhof/.test(document.getElementById('ovrgame').textContent));
+    await shot('settings-profixio');
+    await page.click('#nav-game');
+    const rows = () => page.$$eval('#rows .row', l => l.map(r => [...r.children].map(c => c.textContent.trim()).filter(Boolean).join(' | ')));
+    await page.waitForFunction(() => document.querySelectorAll('#rows .row').length === 4);
+    assert.deepEqual(await rows(), ['15:17 | GOAL | TES | #15 Elsa Provare', '16:27 | PENALTY | PRO | #8 Greta Skissgren 2 min, Utvisning', '16:47 | GOAL | TES | #7 Mira Testlund7M', '18:10 | TIMEOUT | PRO']);
+    await page.waitForFunction(() => document.getElementById('sheetsite').textContent === 'Profixio');
+    assert.equal(await page.textContent('#score .src'), 'Profixio');
+    assert.equal(await page.$('#score .pen.pp'), null, 'a suspension is no power play');
+    await shot('sheet-handball');
+    // another site takes both sections along
+    await page.click('#nav-setup');
+    await page.click('#sites [data-site=genius]');
+    await page.click('#gamelist [data-game="8000001"]');
+    await page.waitForFunction(() => document.getElementById('feed-gametime').textContent === 'From Genius Sports' && document.getElementById('feed-matchdata').textContent === 'From Genius Sports');
+    await shot('settings-genius');
+    await page.click('#nav-game');
+    await page.waitForFunction(() => /FOUL/.test(document.getElementById('rows').textContent));
+    assert.deepEqual(await rows(), ['05:02 | BASKET | TES | #11 Alva Exempel ass #4 Nora Prov', '05:31 | FOUL | PRO | #23 Ines Mallare personal', '05:40 | BASKET | TES | #9 Saga TestlundFT', '06:05 | BASKET | PRO | #14 Tuva Attrappsson3P']);
+    await shot('sheet-basketball');
+    // and back to hockey for the checks after this one
+    await page.click('#nav-setup'); await page.click('#sites [data-site=ovr]');
+    await page.click('#gamelist [data-game="1195846"]');
+    await page.waitForFunction(() => document.getElementById('feed-matchdata').textContent === 'From OVR');
+    await page.click('#nav-game');
+  });
+
   await check('RW-11 RW-18 a read mark that was not delivered is sent again by itself after the reconnect', async () => {
     await hook('/fake/goal');
     await page.waitForSelector('.row:not(.read)');

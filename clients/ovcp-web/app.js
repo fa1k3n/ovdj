@@ -122,8 +122,11 @@ function newGameCommand() {
   return 'SESSION RESTART';
 }
 
+/** Where a game is followed (#467), and the site's name. */
+const SITES = { ovr: 'OVR', profixio: 'Profixio', genius: 'Genius Sports' };
+
 /**
- * What feeds a section of the match (#191), `gametime` or `matchdata`: its adapter, `ovr`, `gpio` (the arena's scoreboard) or `off` (none: the score is by
+ * What feeds a section of the match (#191), `gametime` or `matchdata`: its adapter, a site (`ovr`, `profixio` or `genius`, #467), `gpio` (the arena's scoreboard) or `off` (none: the score is by
  * hand, there is no match data), and its state: `ok`, `waiting` (nothing read yet) or `stale` (no answer: what was read
  * last stays). `ovr` is the server's OVR connection, for a server that does not say.
  */
@@ -133,7 +136,11 @@ function feedOf(match, ovr, section) {
   const on = section === 'gametime' ? ovr.connected : ovr.on;
   return { adapter: on ? 'ovr' : 'off', state: ovr.connected || !on ? 'ok' : 'waiting' };
 }
-const feedText = f => f.adapter === 'gpio' ? f.state === 'ok' ? tr('Scoreboard') : tr('No signal from the scoreboard') : f.adapter !== 'ovr' ? tr('By hand') : f.state === 'stale' ? tr('No answer from OVR') : f.state === 'waiting' ? tr('Waiting for OVR') : 'OVR';
+const feedText = f => f.adapter === 'gpio' ? f.state === 'ok' ? tr('Scoreboard') : tr('No signal from the scoreboard') : !SITES[f.adapter] ? tr('By hand') : f.state === 'stale' ? tr('No answer from {site}', { site: SITES[f.adapter] }) : f.state === 'waiting' ? tr('Waiting for {site}', { site: SITES[f.adapter] }) : SITES[f.adapter];
+/** The site that the game is on: what feeds a section, else the one the engine used last. */
+function siteOf(match, ovr) {
+  return ['matchdata', 'gametime'].map(s => feedOf(match, ovr, s).adapter).find(a => SITES[a]) || (SITES[ovr.source] ? ovr.source : 'ovr');
+}
 
 /**
  * The teams by hand (#77), for a game OVR does not report: MATCH SET with both names; a short form left empty is
@@ -413,7 +420,7 @@ function readoutOrder(team) {
   for (const l of lines) groups.push({ label: tr('LINE {n}', { n: l }), rows: players.filter(p => p.position !== 'G' && p.line === l).sort(fwdFirst) });
   const rest = players.filter(p => p.position !== 'G' && p.line == null);
   if (rest.length) groups.push({ label: tr('PLAYERS'), rows: rest.sort(fwdFirst) });
-  const out = groups.map(x => ({ label: x.label, rows: x.rows.map(p => ({ key: `#${p.number}`, number: p.number, name: [p.first, p.last].filter(Boolean).join(' '), pos: p.position })) }));
+  const out = groups.map(x => ({ label: x.label, rows: x.rows.map(p => ({ key: `#${p.number}`, number: p.number, name: [p.first, p.last].filter(Boolean).join(' '), pos: p.position === 'P' ? '' : p.position })) }));
   const c = team.coaches || [];
   if (c.length) out.push({ label: tr('COACHES'), rows: c.map((x, i) => ({ key: `c${i}`, number: null, name: personName(x.name), pos: x.role || '' })) });
   return out;
@@ -562,7 +569,7 @@ function main() {
     transition: { kind: 'cut' },   // the one that is armed (#419)
     alerts: [],            // what the scripts tell, each with when it was heard of
     matchAt: Date.now(),   // when the match's clock was last given
-    ovr: {},               // {on, game, polling, connected, last_update}: the server's OVR connection (#40)
+    ovr: {},               // {on, source, game, polling, connected, last_update}: the server's connection to the game's site (#40, #467)
     events: new Map(),     // id → MATCH event, kept in the order given
     seen: new Map(),       // id → assist count first seen, for "ASSIST ADDED"
     leaving: {},           // "1-60" → { clip, until }: a stopped song that still fades out
@@ -980,7 +987,7 @@ function main() {
     if ('clock' in m) S.matchAt = Date.now();
     // OVR's link: in the match as an object, or as fields of the match.
     const o = (m.ovr && typeof m.ovr === 'object') ? m.ovr : m;
-    for (const k of ['on', 'game', 'polling', 'connected', 'last_update']) if (k in o) S.ovr[k] = o[k];
+    for (const k of ['on', 'source', 'game', 'polling', 'connected', 'last_update']) if (k in o) S.ovr[k] = o[k];
     if (!('connected' in o) && typeof m.ovr === 'boolean') S.ovr.connected = m.ovr;
     if (!('last_update' in o) && 'updated' in m) S.ovr.last_update = m.updated;
     if (Array.isArray(m.events)) setEvents(m.events);
@@ -1033,7 +1040,7 @@ function main() {
       case 'STATE': S.duck = {}; applyState(b); render(); return;   // after a new game or a session loaded
       // Another game is followed: drop the old one, take the new one's whole state.
       case 'MATCHGAME': resetMatch(); applyMatch(b, true); renderOvr(true); render(); return;
-      case 'OVR': for (const k of ['on', 'game', 'polling', 'connected', 'last_update']) if (k in b) S.ovr[k] = b[k]; gameChanged(); render(); return;
+      case 'OVR': for (const k of ['on', 'source', 'game', 'polling', 'connected', 'last_update']) if (k in b) S.ovr[k] = b[k]; gameChanged(); render(); return;
       case 'WARNING': warn(b.message); return;
       case 'TRANSITION': S.transition = b; render(); return;   // another is armed, or other shortcuts would meet the beat (#419)
       case 'ALERT':   // new, changed or over (#414)
@@ -1452,7 +1459,8 @@ function main() {
    * "Am I ready?" (#401): on In-game, beside "Nothing playing" and until the game goes on, one line that opens the page. The page
    * says what the engine finds, the worst first; it changes nothing. What the desk has plugged in is checked there.
    */
-  const CHECK_NAMES = () => ({ sound: tr('Sound'), songs: tr('Songs'), spotify: tr('Spotify'), ovr: 'OVR', scoreboard: tr('Scoreboard'), automations: tr('Automations'), engine: NAMES.engine });
+  const siteName = () => SITES[siteOf(S.match, S.ovr)];
+  const CHECK_NAMES = () => ({ sound: tr('Sound'), songs: tr('Songs'), spotify: tr('Spotify'), ovr: siteName(), scoreboard: tr('Scoreboard'), automations: tr('Automations'), engine: NAMES.engine });
   const checkSeen = () => !$('check').hidden || (local.view !== 'setup' && $('drawer').hidden && quiet && !(S.play && S.play.on));
   let checkWas = '';
   function drawCheck() {
@@ -1513,7 +1521,7 @@ function main() {
     const feed = feedOf(m, S.ovr, 'gametime');
     const src = `<small class="src${feed.adapter !== 'off' && feed.state !== 'ok' ? ' late' : ''}">${feedText(feed)}</small>`;
     const rec = m.mismatch && m.matchdata && m.matchdata.score;
-    const other = rec ? `<small class="rec">${tr('OVR has {score}', { score: `${rec.home}–${rec.away}` })}</small>` : '';
+    const other = rec ? `<small class="rec">${tr('{site} has {score}', { site: SITES[m.matchdata.adapter] || 'OVR', score: `${rec.home}–${rec.away}` })}</small>` : '';
     const st = gameStart();
     const pre = !m.final && !per && !m.clock && st != null;
     const perTxt = m.final ? tr('Final') : per === 'OT' ? tr('Overtime') : per ? periodWord(S.sport, per) : tr('Not started');
@@ -1528,8 +1536,9 @@ function main() {
       if (left <= 0) continue;
       (pens[p.side] || pens.home).push(`<span class="pen">${p.number ? '#' + esc(p.number) : tr('Bench')} · ${mmss(left * 1000)}</span>`);
     }
-    const pp = side => (pens[side].length < pens[side === 'home' ? 'away' : 'home'].length) ? `<span class="pen pp">${tr('POWER PLAY')}</span>` : '';
-    const clk = pre ? `<small>${tr('Puck drop')}</small><span class="pre">${hhmm(st)}</span>${other}` : `<small>${perTxt} · ${src}</small><span>${esc(clock)}</span>${other}`;
+    const hockey = !['profixio', 'genius'].includes(feed.adapter);   // a power play is ice hockey's word
+    const pp = side => (hockey && pens[side].length < pens[side === 'home' ? 'away' : 'home'].length) ? `<span class="pen pp">${tr('POWER PLAY')}</span>` : '';
+    const clk = pre ? `<small>${hockey ? tr('Puck drop') : tr('Start')}</small><span class="pre">${hhmm(st)}</span>${other}` : `<small>${perTxt} · ${src}</small><span>${esc(clock)}</span>${other}`;
     const html = `<div class="side2 l">${pp('home')}${pens.home.join('')}</div>
       <span class="t">${esc(home)}</span>${crest(home, false)}<span class="n">${h ?? 0}</span>
       <div class="clk">${clk}</div>
@@ -1624,10 +1633,10 @@ function main() {
     const el = $('scoreedit');
     el.hidden = !local.edit;
     if (!local.edit) return;
-    const byOvr = feedOf(S.match, S.ovr, 'gametime').adapter === 'ovr';
+    const from = feedOf(S.match, S.ovr, 'gametime').adapter, byOvr = !!SITES[from];
     const m = S.match, row = side => `<div class="er"><span>${esc(teamCode(m[side]) || tr(side.toUpperCase()))}</span>
       <button class="pm" data-edit="${side}:-1" data-key="score:${side}:-">−</button><b>${local.edit[side]}</b><button class="pm" data-edit="${side}:1" data-key="score:${side}:+">+</button></div>`;
-    el.innerHTML = `${byOvr ? `<p>${tr('The score comes from OVR: a change here holds until its next report.')}<br><button class="btn" data-edit="byhand">${tr('Keep it by hand')}</button></p>` : ''}${row('home')}${row('away')}${byOvr ? '' : `<button class="btn" data-edit="clock">${tr(m.running ? 'Stop the clock' : 'Start the clock')}</button>`}<button class="btn" data-edit="close">${tr('Done')}</button>`;
+    el.innerHTML = `${byOvr ? `<p>${tr('The score comes from {site}: a change here holds until its next report.', { site: SITES[from] })}<br><button class="btn" data-edit="byhand">${tr('Keep it by hand')}</button></p>` : ''}${row('home')}${row('away')}${byOvr ? '' : `<button class="btn" data-edit="clock">${tr(m.running ? 'Stop the clock' : 'Start the clock')}</button>`}<button class="btn" data-edit="close">${tr('Done')}</button>`;
   }
 
   // ---------- New game: two presses ----------
@@ -1658,8 +1667,8 @@ function main() {
   }
 
   // ---------- the Game sheet ----------
-  /** Is the Game sheet shown: every screen follows the server, which has the match data from OVR or not (#40, #191). */
-  const sheetOn = () => feedOf(S.match, S.ovr, 'matchdata').adapter === 'ovr';
+  /** Is the Game sheet shown: every screen follows the server, which has the match data from a site or not (#40, #191, #467). */
+  const sheetOn = () => !!SITES[feedOf(S.match, S.ovr, 'matchdata').adapter];
   function sheetHeight() {
     const max = Math.max(170, $('stage').clientHeight - 230);
     return Math.max(170, Math.min(max, local.sheet.h || sheetDefaultHeight(innerHeight)));
@@ -1693,6 +1702,7 @@ function main() {
   function drawSheetHead() {
     const o = S.ovr, el = $('sheetlive');
     if (!el || $('dock').hidden) return;
+    $('sheetsite').textContent = siteName();
     let cls = 'live', txt;
     const st = gameStart(), now = Date.now();
     const pending = !S.match.period && !S.match.final && ['home', 'away'].some(s => lineupState(S.roster && S.roster[s], st, now) !== 'ready');
@@ -1714,7 +1724,7 @@ function main() {
     $('unread').textContent = tr('{n} not read', { n: unread });
   }
 
-  const TYPES = { goal: tr('GOAL'), penalty: tr('PENALTY'), timeout: tr('TIMEOUT'), gk_in: tr('GK IN'), gk_out: tr('GK OUT'), other: tr('OTHER') };
+  const TYPES = { goal: tr('GOAL'), penalty: tr('PENALTY'), timeout: tr('TIMEOUT'), foul: tr('FOUL'), gk_in: tr('GK IN'), gk_out: tr('GK OUT'), other: tr('OTHER') };
   const player = p => p ? `#${esc(p.number)} ${esc([p.first, p.last].filter(Boolean).join(' '))}` : '';
 
   function rowHtml(e, next) {
@@ -1723,17 +1733,20 @@ function main() {
     if (e.type === 'goal') {
       who = player(d.scorer);
       if (d.assists && d.assists.length) who += ` <em>${tr('ass')} ${d.assists.map(player).join(', ')}</em>`;
-      if (d.situation && d.situation !== 'EQ') who += `<span class="tag">${esc(d.situation)}</span>`;
+      if (d.situation && d.situation !== 'EQ' && d.situation !== '2P') who += `<span class="tag">${esc(d.situation)}</span>`;
     } else if (e.type === 'penalty') {
       who = (d.player ? player(d.player) : tr('Team penalty')) + ` <em>${esc([d.penalty || (d.minutes ? d.minutes + ' min' : ''), d.reason].filter(Boolean).join(', '))}</em>`;
-    } else if (d.player) who = player(d.player);
+    } else if (e.type === 'foul') who = `${player(d.player)} <em>${esc(d.reason || '')}</em>`;
+    else if (d.player) who = player(d.player);
     else if (e.type === 'other' && d.text) who = `<em>${esc(d.text)}</em>`;
     if (e.changed) {
       const added = e.type === 'goal' && assists(e) > (S.seen.get(e.id) ?? assists(e));
       who += `<span class="tag ch">${added ? tr('ASSIST ADDED') : tr('CHANGED')}</span>`;
     }
+    // a two-pointer is the plain basket: it has no mark
+    const type = e.type === 'goal' && (S.sport === 'basketball' || ['2P', '3P', 'FT'].includes(d.situation)) ? tr('BASKET') : TYPES[e.type] || esc(String(e.type).toUpperCase());
     const cls = ['row', e.read ? 'read' : '', next ? 'next' : ''].join(' ');
-    return `<div class="${cls}" data-id="${esc(e.id)}"><span>${esc(e.clock || '')}</span><span class="ty">${TYPES[e.type] || esc(String(e.type).toUpperCase())}</span><span>${esc(e.team || '')}</span><span class="who">${who}</span></div>`;
+    return `<div class="${cls}" data-id="${esc(e.id)}"><span>${esc(e.clock || '')}</span><span class="ty">${type}</span><span>${esc(e.team || '')}</span><span class="who">${who}</span></div>`;
   }
 
   let lastCount = 0, rowsKey = '';
@@ -1781,8 +1794,9 @@ function main() {
   function drawLineup(tab) {
     const pane = $('pane-lu'), st = gameStart(), now = Date.now();
     const groups = luGroups(tab), marks = luMarks();
-    const checked = S.rosterAt ? tr('Line-up from OVR · checked {time}', { time: hhmm(S.rosterAt) }) : tr('Line-up from OVR');
-    const drop = st != null ? tr('Puck drop {time}', { time: hhmm(st) }) : '';
+    const site = siteName(), hockey = site === 'OVR';
+    const checked = S.rosterAt ? tr('Line-up from {site} · checked {time}', { site, time: hhmm(S.rosterAt) }) : tr('Line-up from {site}', { site });
+    const drop = st != null ? tr(hockey ? 'Puck drop {time}' : 'Start {time}', { time: hhmm(st) }) : '';
     let html;
     if (!groups.length) {
       const team = tab === 'officials' ? null : S.roster && S.roster[tab];
@@ -1791,10 +1805,10 @@ function main() {
       if (state === 'missing') {
         const mins = Math.ceil((st - now) / 60000);
         html = `<div class="msg miss"><b><span class="k">${esc(code)}</span>${tr('Line-up still missing')}${mins > 0 ? ' · ' + tr('{n} min to start', { n: mins }) : ''}</b>
-          <p>${tr(/s$/i.test(name) ? '{team} have not published the line-up in OVR yet.' : '{team} has not published the line-up in OVR yet.', { team: esc(name) })} ${tr('Both coaches sign it before puck drop; it shows here as soon as OVR has it.')}</p></div>`;
+          <p>${tr(/s$/i.test(name) ? '{team} have not published the line-up in {site} yet.' : '{team} has not published the line-up in {site} yet.', { team: esc(name), site })} ${hockey ? tr('Both coaches sign it before puck drop; it shows here as soon as OVR has it.') : tr('It shows here as soon as {site} has it.', { site })}</p></div>`;
       } else {
         html = `<div class="msg"><b>${tr('Line-up not published yet')}${st != null ? ' · ' + tr('game starts {time}', { time: hhmm(st) }) : ''}</b>
-          <p>${tr(tab === 'officials' ? 'The referees and linesmen show here when OVR has them.' : 'The players and coaches show here when OVR has them.')}</p></div>`;
+          <p>${tab === 'officials' ? hockey ? tr('The referees and linesmen show here when OVR has them.') : tr('The referees show here when {site} has them.', { site }) : tr('The players and coaches show here when {site} has them.', { site })}</p></div>`;
       }
       html += `<div class="foot2"><span>${checked}</span><span>${drop}</span></div>`;
     } else {
@@ -1853,7 +1867,7 @@ function main() {
     if (r && r.code === 403) toast(tr('Stop the music first, then press New game'));
     else if (r && r.ok) toast(tr('New game: 0–0'));
   };
-  // Setup › Game: the teams by hand (#77); while OVR names them they are OVR's again at its next report (#191).
+  // Setup › Game: the teams by hand (#77); while a site names them they are its again at its next report (#191).
   $('teamsuse').onclick = async () => {
     const v = id => $(id).value;
     const r = await act(teamsCommand(v('thome'), v('thomec'), v('taway'), v('tawayc')), tr('Teams'));
@@ -1871,8 +1885,8 @@ function main() {
   }
   function drawTeams() {
     const ovr = !!(S.ovr.on && S.ovr.last_update && (S.match.home || S.match.away));
-    $('teamsnote').textContent = ovr ? tr('The teams come from the game followed on OVR: a change here holds until its next report.')
-      : tr('For a game OVR does not report. A short form left empty is made from the name. New game keeps the teams.');
+    $('teamsnote').textContent = ovr ? tr('The teams come from the game followed on {site}: a change here holds until its next report.', { site: siteName() })
+      : tr('For a game {site} does not report. A short form left empty is made from the name. New game keeps the teams.', { site: siteName() });
     if (local.teamsEdited || ['thome', 'thomec', 'taway', 'tawayc'].includes(document.activeElement && document.activeElement.id)) return;
     const t = (side, k) => (S.match[side] && typeof S.match[side] === 'object' && S.match[side][k]) || '';
     $('thome').value = t('home', 'name'); $('thomec').value = t('home', 'code');
@@ -2087,7 +2101,12 @@ function main() {
     if ($('enginetab').hidden && local.page === 'engine' && !sending) local.page = 'gametype';
     for (const b of $('subnav').children) b.classList.toggle('on', b.dataset.page === local.page);
     for (const p of document.querySelectorAll('.page')) p.hidden = p.dataset.page !== local.page;
-    // What feeds the game time and the match data, and the game.
+    // The site that the game is on (#467), what feeds the game time and the match data, and the game.
+    const site = shownSite(), name = SITES[site];
+    for (const b of $('sites').children) b.classList.toggle('on', b.dataset.site === site);
+    for (const b of $('feeds').querySelectorAll('[data-from]')) { b.dataset.feed = `${b.dataset.from}:${site}`; b.textContent = name; }
+    $('timenote').textContent = tr('The score, the period, the clock and the penalties. {site} is some seconds late: good to show, not to start music from.', { site: name });
+    $('gameon').textContent = tr('Game on {site}', { site: name });
     for (const b of $('feeds').querySelectorAll('[data-feed]')) {
       const [section, adapter] = b.dataset.feed.split(':');
       b.classList.toggle('on', feedOf(S.match, S.ovr, section).adapter === adapter);
@@ -2098,10 +2117,10 @@ function main() {
       const f = feedOf(S.match, S.ovr, section), el = $(`feed-${section}`);
       const runs = section === 'gametime' && S.match.scoreboard ? S.match.scoreboard.running : null;
       el.hidden = f.adapter === 'off';
-      el.textContent = feedText(f) + (runs === null ? '' : ` · ${runs ? tr('the arena\'s clock runs') : tr('the arena\'s clock stands')}`);
+      el.textContent = (SITES[f.adapter] && f.state === 'ok' ? tr('From {site}', { site: SITES[f.adapter] }) : feedText(f)) + (runs === null ? '' : ` · ${runs ? tr('the arena\'s clock runs') : tr('the arena\'s clock stands')}`);
       el.classList.toggle('late', f.state !== 'ok');
     }
-    const g = gameOf(), id = S.ovr.game;
+    const own = site === siteOf(S.match, S.ovr), g = own && gameOf(), id = own && S.ovr.game;   // the engine's game is on its own site
     $('ovrgame').textContent = g ? `${g.home} – ${g.away} · ${tr('today')} ${g.time} · ${g.arena}` : id ? (S.match.home ? `${teamName(S.match.home)} – ${teamName(S.match.away)}` : tr('Game {id}', { id })) : tr('No game chosen');
     // Skin.
     for (const b of $('skin').children) b.classList.toggle('on', b.dataset.skin === local.skin);
@@ -2182,22 +2201,44 @@ function main() {
   $('enginstall').onclick = () => act('UPDATE INSTALL', tr('The update'));
   $('engok').onclick = () => { if (notSent) notSent = ''; else local.updateSeen = updateKey(S.update); render(); };
 
-  // What feeds each section; OVR with no game chosen: the day's games open to pick one.
+  /** The site chosen here, while the engine has not heard of it: it does with the first section taken from it. */
+  let siteHere = '';
+  const fed = () => ['matchdata', 'gametime'].find(s => SITES[feedOf(S.match, S.ovr, s).adapter]);
+  function shownSite() {
+    if (fed()) siteHere = '';
+    return siteHere || siteOf(S.match, S.ovr);
+  }
+  $('sites').addEventListener('click', e => {
+    const b = e.target.closest('[data-site]');
+    if (!b || b.dataset.site === shownSite()) return;
+    S.games = null; $('gamelist').hidden = true;   // they are the other site's
+    if (fed()) takeFrom(fed(), b.dataset.site);   // one section takes the other along
+    else { siteHere = b.dataset.site; render(); }
+  });
+  // What feeds each section; a site with no game chosen: the day's games open to pick one.
   $('feeds').addEventListener('click', async e => {
     const b = e.target.closest('[data-feed]');
     if (!b) return;
-    const [section, adapter] = b.dataset.feed.split(':');
-    const r = await act(`MATCH ${section.toUpperCase()} ${adapter.toUpperCase()}`, section === 'gametime' ? tr('Game time') : tr('Match data'));
-    if (r && r.code === 501) toast(tr('Engine is built without OVR'));
-    else if (r && r.ok && adapter === 'ovr' && !S.ovr.game) openGames();
+    takeFrom(...b.dataset.feed.split(':'));
   });
-  $('gamebtn').onclick = () => { if ($('gamelist').hidden) openGames(); else $('gamelist').hidden = true; };
+  async function takeFrom(section, adapter) {
+    const was = siteOf(S.match, S.ovr);
+    const r = await act(`MATCH ${section.toUpperCase()} ${adapter.toUpperCase()}`, section === 'gametime' ? tr('Game time') : tr('Match data'));
+    if (r && r.code === 501) toast(tr('Engine is built without {site}', { site: SITES[adapter] }));
+    else if (r && r.ok && SITES[adapter] && (adapter !== was || !S.ovr.game)) openGames();
+  }
+  $('gamebtn').onclick = () => {
+    const site = shownSite();
+    if ($('gamelist').hidden && site !== siteOf(S.match, S.ovr)) {   // the engine would give the other site's games
+      $('gamelist').hidden = false;
+      $('gamelist').innerHTML = `<div class="msg2">${tr('First take the game time or the match data from {site}.', { site: SITES[site] })}</div>`;
+    } else if ($('gamelist').hidden) openGames(); else $('gamelist').hidden = true; };
   async function openGames() {
     const gl = $('gamelist');
     gl.hidden = false;
     gl.innerHTML = `<div class="msg2">${tr('Reading today\'s games…')}</div>`;
     const r = await act('MATCH GAMES', tr('Games'), null, 10000).catch(() => null);   // the server may read the site for up to 8 s
-    if (!r || !r.ok) { gl.innerHTML = `<div class="msg2">${r && r.code === 501 ? tr('Engine reads no game list (built without OVR).') : tr('No game list ({why}).', { why: r ? r.code + ' ' + esc(r.text) : tr('not connected') })}</div>`; return; }
+    if (!r || !r.ok) { gl.innerHTML = `<div class="msg2">${r && r.code === 501 ? tr('Engine reads no game list (built without {site}).', { site: siteName() }) : tr('No game list ({why}).', { why: r ? r.code + ' ' + esc(r.text) : tr('not connected') })}</div>`; return; }
     try { S.games = JSON.parse(r.line); } catch (e) { S.games = []; }
     if (!S.games.length) { gl.innerHTML = `<div class="msg2">${tr('No games today.')}</div>`; return; }
     gl.innerHTML = S.games.map(g => `<button data-game="${esc(g.id)}" class="${g.id === S.ovr.game ? 'cur' : ''}"><span>${esc(g.time)}</span>

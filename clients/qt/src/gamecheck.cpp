@@ -84,7 +84,7 @@ static QVariantMap row(const QString &id, const QString &name, const QString &is
 }
 
 /// Its name, and what is wrong with it in a few words.
-static std::pair<QString, QString> named(const QString &check, const QJsonObject &line) {
+static std::pair<QString, QString> named(const QString &check, const QJsonObject &line, const QString &site) {
     if (check == "sound")
         return {GameCheck::tr("Sound"), line.value("is") == "bad" ? GameCheck::tr("Something is silent") : GameCheck::tr("An output does not answer")};
     if (check == "songs") {
@@ -94,7 +94,7 @@ static std::pair<QString, QString> named(const QString &check, const QJsonObject
     if (check == "spotify")
         return {GameCheck::tr("Spotify"), GameCheck::tr("Spotify is not ready")};
     if (check == "ovr")
-        return {GameCheck::tr("OVR"), GameCheck::tr("No game in OVR")};
+        return {site, GameCheck::tr("No game in %1").arg(site)};
     if (check == "scoreboard")
         return {GameCheck::tr("Scoreboard"), GameCheck::tr("No signal from the scoreboard")};
     if (check == "automations")
@@ -137,12 +137,13 @@ QVariantList GameCheck::deskRows() const {
 
 void GameCheck::retell() {
     QVariantList rows;
+    const QString chosen = m_desk ? m_desk().site : QString(), site = chosen.isEmpty() ? QStringLiteral("OVR") : chosen;
     const bool stranger = m_client->access() == "none";
     if (!m_client->connected() || stranger) {
         rows << row("engine", Names::engine(), "bad",
                     stranger ? tr("It does not know this computer yet: pair it in Setup.") : tr("No answer from %1. Is it on, and is this computer on the same network?").arg(m_client->address()), {});
         for (const char *c : {"sound", "songs", "spotify", "ovr", "automations"})
-            rows << row(c, named(c, {}).first, "unknown", "–", {});
+            rows << row(c, named(c, {}, site).first, "unknown", "–", {});
     } else {
         for (const QJsonValue &v : std::as_const(m_checks)) {
             const QJsonObject c = v.toObject();
@@ -152,7 +153,7 @@ void GameCheck::retell() {
                 says << s.toObject().value("text").toString();
             if (id == "sound" && is == "ok")
                 says[0] = says.value(0) + ". " + tr("Listen once: press Test sound.");
-            const auto [name, brief] = named(id, c);
+            const auto [name, brief] = named(id, c, site);
             rows << row(id, name, is, says.join(' '), brief);
         }
     }
