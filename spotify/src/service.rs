@@ -91,6 +91,21 @@ const RESTARTS: u32 = 5;
 #[cfg(feature = "browser")]
 const RAN_WELL: Duration = Duration::from_secs(60);
 
+/// The player lost Spotify, and its song is silent this long: what it had fetched is used up, and the song is over (#606).
+#[cfg(feature = "browser")]
+const SILENT: Duration = Duration::from_secs(3);
+
+/// Whether the player has Spotify, for [`Spotify::watch_silence`].
+#[cfg(feature = "browser")]
+#[derive(Default)]
+struct Line {
+    lost: bool,
+    /// Somebody watches the song already.
+    watched: bool,
+    /// The song is to be heard: its load is done, and it is not paused.
+    sounding: bool,
+}
+
 /// The web player's browser and tap, while they run.
 #[cfg(feature = "browser")]
 struct Running {
@@ -143,6 +158,8 @@ pub struct Spotify {
     page_key: String,
     #[cfg(feature = "browser")]
     device: Mutex<Option<String>>,
+    #[cfg(feature = "browser")]
+    line: Mutex<Line>,
     #[cfg(feature = "browser")]
     running: Mutex<Option<Running>>,
     /// How many times in a row the browser was started again.
@@ -211,6 +228,8 @@ impl Spotify {
             page_key: CsrfToken::new_random().secret().clone(),
             #[cfg(feature = "browser")]
             device: Mutex::new(None),
+            #[cfg(feature = "browser")]
+            line: Mutex::default(),
             #[cfg(feature = "browser")]
             running: Mutex::new(None),
             #[cfg(feature = "browser")]
@@ -880,6 +899,11 @@ impl Spotify {
 
     /// Send to the player page; false when it is not connected.
     fn to_page(&self, m: &browser::ToPage) -> bool {
+        match m {
+            browser::ToPage::Resume => self.line.lock().unwrap().sounding = true,
+            browser::ToPage::Load { .. } | browser::ToPage::Pause => self.line.lock().unwrap().sounding = false,
+            _ => {}
+        }
         let pages = self.pages.lock().unwrap();
         pages.last().is_some_and(|tx| tx.send(serde_json::to_string(m).expect("json")).is_ok())
     }
@@ -959,9 +983,17 @@ impl Spotify {
             P::Ready { device } => {
                 tracing::info!("spotify: the player is ready (device {device})");
                 *self.device.lock().unwrap() = Some(device);
+                self.line.lock().unwrap().lost = false;
                 self.set("ready", self.who(), None, None);
             }
-            P::NotReady => self.set("connecting", self.who(), Some(msg!("spotify.connection_lost")), None),
+            P::NotReady => {
+                self.set("connecting", self.who(), Some(msg!("spotify.connection_lost")), None);
+                let mut line = self.line.lock().unwrap();
+                line.lost = true;
+                if !std::mem::replace(&mut line.watched, true) {
+                    tokio::spawn(self.clone().watch_silence());
+                }
+            }
             P::Token => match self.access().await {
                 Ok(token) => {
                     self.to_page(&browser::ToPage::Token { token });
@@ -973,6 +1005,9 @@ impl Spotify {
             },
             P::Loaded { uri, took } => {
                 tracing::info!("spotify: {uri} plays after {took} ms");
+                if self.playing.lock().unwrap().as_ref() == Some(&uri) {
+                    self.line.lock().unwrap().sounding = true;
+                }
                 if let Some(p) = self.ready.lock().unwrap().as_mut().filter(|p| p.uri == uri) {
                     p.loaded.get_or_insert_with(Instant::now);
                 }
@@ -997,6 +1032,37 @@ impl Spotify {
                         }
                     }
                 }
+            }
+        }
+    }
+
+    /// While Spotify is lost: the player plays what it has fetched, and then nothing, without a word. A song that is silent for
+    /// [`SILENT`] fails. The song that played as Spotify went is watched until it is heard with Spotify back: it may stay silent then too.
+    async fn watch_silence(self: Arc<Self>) {
+        let mut song = self.owner.load(Ordering::SeqCst);
+        let (mut heard, mut since) = (self.pcm.heard(), tokio::time::Instant::now());
+        loop {
+            tokio::time::sleep(Duration::from_millis(250)).await;
+            let (owner, now) = (self.owner.load(Ordering::SeqCst), self.pcm.heard());
+            let sounds = now != heard;
+            {
+                let mut line = self.line.lock().unwrap();
+                if !line.lost && (owner != song || !line.sounding || sounds) {
+                    line.watched = false;
+                    return;
+                }
+                if owner != song || !line.sounding || sounds {
+                    (song, heard, since) = (owner, now, tokio::time::Instant::now());
+                    continue;
+                }
+            }
+            if since.elapsed() >= SILENT {
+                let playing = self.playing.lock().unwrap().clone();
+                if let Some(uri) = playing {
+                    tracing::warn!("spotify: {uri} is silent, and Spotify is lost");
+                    self.fail(&uri, "is silent: the player lost its connection to Spotify");
+                }
+                self.line.lock().unwrap().sounding = false;
             }
         }
     }
@@ -1364,6 +1430,60 @@ mod tests {
             told(&mut rx);
             s.take(A, 0).unwrap();
             assert_eq!(told(&mut rx), [load(A, 0, true)]);
+        }
+
+        /// Requirements: SP-20.
+        #[tokio::test(start_paused = true)]
+        async fn a_song_that_is_silent_when_spotify_is_lost_fails() {
+            let (s, mut fails) = spotify();
+            let (_tx, _rx) = s.page_attach();
+            let secs = |n| tokio::time::sleep(Duration::from_secs(n));
+            let loaded = format!(r#"{{"ev":"loaded","uri":"{A}","took":100}}"#);
+            let (lost, back) = (r#"{"ev":"not_ready"}"#, r#"{"ev":"ready","device":"d1"}"#);
+            s.page_said(back).await;
+            // Silent, but Spotify is there: a quiet song.
+            let n = s.take(A, 0).unwrap();
+            s.page_said(&loaded).await;
+            secs(60).await;
+            assert!(fails.try_recv().is_err());
+            // Lost: what was fetched plays on, and then nothing.
+            s.page_said(lost).await;
+            for _ in 0..8 {
+                s.pcm().push_live(&[0.2, 0.2], 100);
+                secs(1).await;
+            }
+            assert!(fails.try_recv().is_err(), "it is heard");
+            secs(3).await;
+            assert_eq!(fails.try_recv().unwrap().path, A);
+            secs(60).await;
+            assert!(fails.try_recv().is_err(), "once");
+            s.stop_take(n);
+            // One that loads, or is paused, is not to be heard yet.
+            let n = s.take(A, 0).unwrap();
+            secs(20).await;
+            s.page_said(&loaded).await;
+            s.pause_take(n);
+            secs(20).await;
+            assert!(fails.try_recv().is_err());
+            s.resume_take(n, A, 0).unwrap();
+            secs(4).await;
+            assert_eq!(fails.try_recv().unwrap().path, A);
+            // Spotify is back before the song is silent, and the song goes on.
+            s.page_said(back).await;
+            s.take(A, 0).unwrap();
+            s.page_said(&loaded).await;
+            s.page_said(lost).await;
+            secs(1).await;
+            s.page_said(back).await;
+            s.pcm().push_live(&[0.2, 0.2], 100);
+            secs(60).await;
+            assert!(fails.try_recv().is_err());
+            // It is back, but the song is not.
+            s.page_said(lost).await;
+            secs(1).await;
+            s.page_said(back).await;
+            secs(4).await;
+            assert_eq!(fails.try_recv().unwrap().path, A);
         }
 
         #[tokio::test]
