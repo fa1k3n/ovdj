@@ -1,0 +1,101 @@
+# OV DJ box: user guide
+
+> **Draft, not for use.** The words in [brackets] are not decided or not measured. How to run the music is in the [manual](https://ovdj.se/en/manual/).
+> **Person:** the final layout, a translation to Swedish (the law takes English or Swedish, but the readers are Swedish clubs), and a test on somebody who has never seen the box.
+
+## Safety
+
+- Use the box only with the power supply that came with it. Do not open the power supply.
+- Use the box indoors, in a dry place, between [0] and [35] °C. Keep water, snow and wet gloves away. Has it been in the cold, let it come to room temperature before you switch it on.
+- Keep the openings in the lid and underneath free. Do not put anything on the box or cover it. It gets warm in use.
+- Stand it flat, where nobody can pull it down by its cables.
+- **SCORE is for the scoreboard only.** Never put a telephone line in it. The box is set inside for one voltage, [__] V. Let somebody who knows electricity measure the scoreboard's signal before you connect it.
+- LAN is for an ordinary network. Do not feed power over the network cable.
+- Use only the antenna that came with the box, and keep it [20] cm from people when the box is on.
+- **Sound can hurt.** Turn the mixer down before you connect or start the box, and turn it up slowly.
+- **The box is not an alarm.** Whoever runs the music must be able to stop it at once, so that alarms and announcements are heard.
+- **Coin cell. Keep it away from children.** Inside the box is a CR1220 cell. Swallowed, it can cause deadly burns in two hours. If you think that somebody has swallowed one, get medical help at once. In Sweden, call 112.
+- Do not use a box that is damaged, smells burnt or has been wet. Unplug it, and write to us.
+
+## In the carton
+
+The box · antenna · power supply · quick-start card · the declaration in short.
+You need: a stereo RCA cable to your mixer, and a phone, tablet or computer.
+
+## Installation
+
+1. Put the box beside the mixer. Screw on the antenna by hand, and turn it upright.
+2. Turn the mixer's channel down. Connect **L** and **R** to a line input on the mixer.
+3. If you use the venue's network by cable, connect it to **LAN**.
+4. If the scoreboard is to start and stop OV DJ's clock, and its signal has been measured, connect it to **SCORE**.
+5. Connect the power supply to **5V**, and to the wall. Switch on **POWER**.
+6. Wait until the display says **Ready**, [about a minute and a half].
+7. On the phone, join the Wi-Fi that the display shows, with its password. Open the address on the display. The box shows a PIN: type it on the phone, once.
+8. Play a song, and turn the mixer up slowly.
+
+**To switch off:** press the button on the front. When the display says that you may, switch off **POWER**. If music plays or a game is on, it asks for a second press.
+
+## Networks and services
+
+The box has these network connections: **Wi-Fi**, its own network or the venue's, and **LAN**. It passes no traffic between them.
+
+| Service | For | Who gets in |
+|---|---|---|
+| Web page, TCP 80 | OV DJ Web on a phone, sound to a desk, updates | Everybody gets the page; it does nothing until the screen has given the PIN |
+| OVCP, TCP 5270 | OV DJ Desktop | Screens that have given the PIN |
+| mDNS, UDP 5353 | The name `ovdj.local` | Everybody on the network |
+| DHCP and DNS, UDP 67 and 53, TCP 53 | Addresses to phones, on the box's own Wi-Fi only | Everybody on it |
+| SSH, TCP 22 | For whoever looks after the box | Off. On only if somebody chose a password for `admin` before the first start |
+
+**Keep it safe**
+- Change the Wi-Fi's password if somebody has it who should not: **Setup › Network**. Choose a long one that is used nowhere else.
+- A phone that has been paired is lost? Let the box forget it: `UNPAIR` in OV DJ Desktop's OVCP terminal.
+- Between a phone and the box nothing more than the Wi-Fi protects what is sent. **On a venue's network, use one that guests are not on.**
+- Install updates when they come. OV DJ Desktop says so under **Setup › Server**. A USB stick with the update works too. The box takes only updates that we have signed.
+- We make security updates until [date]. After that, do not connect the box to other networks.
+- Found a security problem? Write to [address].
+
+**Before you lend, sell or give away the box:** delete what is personal on it. [How: not possible in one go yet, #666.]
+
+## Care and the coin cell
+
+Unplug the box, and wipe it with a dry cloth. The cell keeps the clock when the box is off, and lasts [__] years. [How to change it: depends on the design, see the risk assessment, M5.]
+
+## Technical data
+
+| | |
+|---|---|
+| Model | [OVDJ-BOX-1] |
+| Power in | 5 V ⎓ 3 A (USB-C), from the power supply that comes with it |
+| Power used | [__] W playing, [__] W switched off with the button, 0 W with POWER off, [__] W the power supply alone |
+| Size and weight | 175 × 126 × 43 mm without feet and antenna, [__] kg |
+| Sound out | Line level, 2 × RCA, [__] V |
+| Scoreboard in | [5, 12 or 24] V DC, at most [__] mA, separated by an optocoupler |
+| USB | USB-A for sticks: FAT32, exFAT, NTFS |
+| Temperature | [0] to [35] °C in use |
+
+### Radio
+
+The bands and the highest power depend on the radio that is chosen, and are measured on the finished box.
+
+| Band | Used for | Highest power (e.i.r.p.) |
+|---|---|---|
+| 2400 to 2483.5 MHz | The box's own network, and a venue's | [__] dBm. The Pi 4's own Wi-Fi is given as 20 dBm |
+| 5150 to 5350 MHz, **indoors only** | A venue's network | [__] dBm. The Pi 4: 20 dBm |
+| 5470 to 5725 MHz | A venue's network | [__] dBm. The Pi 4: 20 dBm |
+
+The Pi's figures are from [Raspberry Pi's label for the Pi 4](https://pip-assets.raspberrypi.com/categories/1043-safety-info/documents/RP-006477-DS-1-Raspberry%20Pi%204%20Model%20B%20E-Label.pdf).
+
+## When it is worn out
+
+**[Crossed-out wheeled bin]** Do not put the box or its power supply in the household waste. Hand them in where electronics are collected, for example at the municipality's
+recycling centre. Take out the coin cell first if you can, and put it where batteries are collected. That way poisons are kept out of nature, and metals are used again.
+
+## Who makes it
+
+[Name of the manufacturer]
+[Postal address]
+[E-mail]
+
+*This text belongs in the guide once it is true, and not before:* "Hereby, [manufacturer] declares that the radio equipment type [OVDJ-BOX-1] is in compliance with Directive 2014/53/EU. The full text of the
+EU declaration of conformity is available at the following internet address: [address]."
