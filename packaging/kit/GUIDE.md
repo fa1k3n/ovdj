@@ -75,6 +75,10 @@ kit goes back to the one before by itself.
 kit. It waits until nothing plays and no game is on, and then starts again by itself; that takes some minutes. If the power goes meanwhile, it
 goes on at the next start. Only updates signed by OV DJ are taken. There are none to download yet.
 
+**Music from a USB stick** (a kit made from the card image): put the stick in the kit. Its songs are in the desk's library while it is in, under `USB` and the
+stick's name; with thousands of songs the first time takes some minutes. FAT32, exFAT and NTFS sticks work, and nothing is ever written to them. Pull it out,
+and what plays from it stops, a warning says so, and its songs are missing until the stick is back. For a game it is safer to have the songs on the kit itself.
+
 **From OV DJ Desktop:** Setup › Server, the panel OV DJ Engine, says when there is a newer version, and sends it.
 
 A kit takes releases only. To try the builds of every night as well, which nobody has tested, write `updates = nightly` in `ovdj-kit.txt` before the

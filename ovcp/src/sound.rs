@@ -136,6 +136,10 @@ pub trait Voice {
     }
     /// What the voice played: where it is in the song, from the samples played.
     fn heard(&self) -> Heard;
+    /// Its file could not be read to its end: the stick it is on was pulled out (#616), or the disk is broken.
+    fn broken(&self) -> bool {
+        false
+    }
 }
 
 /// Where a voice is, from the samples it played.
@@ -1288,7 +1292,11 @@ impl<D: Device> Sound<D> {
                 let h = p.voice.heard();
                 if h.ended {
                     if !std::mem::replace(&mut p.told_end, true) {
-                        reports.push(Report::Ended { lane: *a, take: l.take });
+                        reports.push(if p.voice.broken() {
+                            Report::Failed { lane: *a, take: l.take, error: format!("{} stopped: its file can no longer be read", p.clip) }
+                        } else {
+                            Report::Ended { lane: *a, take: l.take }
+                        });
                     }
                 } else if let Some(ms) = h.position.filter(|_| report) {
                     reports.push(Report::Position { lane: *a, take: l.take, ms, length: h.length });
@@ -1385,8 +1393,12 @@ mod tests {
         gains: Gains,
         clock: Arc<Mutex<u64>>,
         heard: Arc<Mutex<HashMap<usize, Heard>>>,
+        unread: bool,
     }
     impl Voice for FakeVoice {
+        fn broken(&self) -> bool {
+            self.unread
+        }
         fn levels(&mut self, l: &Levels) {
             let now = *self.clock.lock().unwrap();
             catch_up(&self.gains, self.n, now);
@@ -1432,12 +1444,14 @@ mod tests {
         /// How long Spotify takes to sound, and when what is made ready does.
         slow: u64,
         ready: Option<u64>,
+        /// The files of the next voices cannot be read to their ends.
+        unread: bool,
     }
     impl FakeDevice {
         fn voice(&mut self) -> Box<dyn Voice> {
             self.voices += 1;
             let (log, gains, clock, heard) = (self.log.clone(), self.gains.clone(), self.clock.clone(), self.heard.clone());
-            Box::new(FakeVoice { n: self.voices, log, gains, clock, heard })
+            Box::new(FakeVoice { n: self.voices, log, gains, clock, heard, unread: self.unread })
         }
     }
     impl Device for FakeDevice {
@@ -1963,6 +1977,17 @@ mod tests {
         s.apply(&start(60, "goals/b", 0), 700);
         s.device.heard.lock().unwrap().insert(2, Heard { position: Some(0), length: None, ended: false });
         assert_eq!(s.step(900), [Report::Position { lane: at(60), take: 2, ms: 0, length: None }]);
+    }
+
+    /// Requirements: RP-220 (#616).
+    #[test]
+    fn a_song_whose_file_is_gone_has_failed_and_not_ended() {
+        let mut s = sound();
+        s.device.unread = true;
+        s.apply(&start(60, "goals/a", 0), 0);
+        s.device.heard.lock().unwrap().insert(1, Heard { position: Some(9_000), length: Some(93_000), ended: true });
+        assert!(matches!(&s.step(9_010)[..], [Report::Failed { lane, take: 1, error }] if *lane == at(60) && error.contains("no longer be read")));
+        assert!(s.step(9_500).is_empty());
     }
 
     #[test]

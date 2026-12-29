@@ -2334,7 +2334,8 @@ impl Hub {
     /// The media scanner saw the folder change (see [`Core::media_changed`]).
     pub fn media(&mut self, change: &MediaChange, now: u64) -> Out {
         let mut out = self.tick(now);
-        let fx = self.core.media_changed(change);
+        let stick = change.removed.iter().any(|c| c.starts_with(crate::core::STICKS));
+        let fx = if stick { self.core.stick_out(change, now) } else { self.core.media_changed(change) };
         self.renamed(change, &mut out);
         self.send(fx, &mut out);
         out

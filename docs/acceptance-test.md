@@ -2263,7 +2263,7 @@ Needs: G9, a laptop with OV DJ Desktop, and a published release newer than what 
 
 ### G14. The v1 box, built and tested **[HW]**
 
-Covers: RP-199, RP-207, RP-208, RP-209, RP-210, RP-213, RP-214
+Covers: RP-199, RP-207, RP-208, RP-209, RP-210, RP-213, RP-214, RP-220
 The box as built (#147, #532), before any v2 idea. The owner froze v1 on 2026-12-28: Raspberry Pi 4 (4 GB), the PETG-CF case with the steel plate,
 the Noctua 40 mm fan, the Sound Blaster Play! 3 to the RCA jacks, the 3.12" SSD1322 display, the green lamp, the front button, the lit power rocker, the scoreboard
 input (PC817), the MT7612U Wi-Fi with its antenna, the front USB socket, LAN. Each step is **pass** or **fail**; write down the numbers. A fail is fixed, or
@@ -2297,21 +2297,28 @@ written down as an issue, before the box goes to a venue.
     display's L and R meters move with it.
 11. **Pull the USB sound card** while a song plays. → **Pass**: G12 step 5.
 
+**Music from a USB stick** (#616)
+12. **Three sticks**, one each with FAT32, exFAT and NTFS, with some songs; one song has å, ä or ö in its name. Put them in the front socket, one at a time. →
+    **Pass**: within 30 seconds the desk's library finds the songs, with their names right, and they play.
+13. **Pull it out in a song.** Put two songs of a stick on a shortcut, play it, and pull the stick out. → **Pass**: the music stops within some seconds, the desk
+    says that the USB stick was pulled out, and the shortcut that its songs are missing. A song on the box itself plays at once.
+14. **Put it back.** → **Pass**: the songs are no longer missing, and play. Look at the stick in a computer: nothing on it has changed.
+
 **Network**
-12. **Wi-Fi range.** With a phone on the box's own Wi-Fi, walk away through the hall. → **Pass**: the phone's screen still answers within a second at 20 m with
+15. **Wi-Fi range.** With a phone on the box's own Wi-Fi, walk away through the hall. → **Pass**: the phone's screen still answers within a second at 20 m with
     the box at the boards. Write down where it stopped.
-13. **LAN.** With a cable to the venue's network. → **Pass**: the desk on the same network finds and plays it.
+16. **LAN.** With a cable to the venue's network. → **Pass**: the desk on the same network finds and plays it.
 
 **The scoreboard**
-14. **The signal.** Connect the scoreboard (after step 1). Start and stop the clock ten times. → **Pass**: OV DJ's clock follows every start and stop within half a
+17. **The signal.** Connect the scoreboard (after step 1). Start and stop the clock ten times. → **Pass**: OV DJ's clock follows every start and stop within half a
     second, and never starts or stops by itself in 10 minutes standing still.
 
 **Power**
-15. **Cut the power** during a song, and at the rocker during an intermission. → **Pass**: G12 step 11, and the SD card is still good after five such cuts.
-16. **Ten starts and stops** with the front button. → **Pass**: all ten shut down to **Safe to switch off** and start again with the button.
+18. **Cut the power** during a song, and at the rocker during an intermission. → **Pass**: G12 step 11, and the SD card is still good after five such cuts.
+19. **Ten starts and stops** with the front button. → **Pass**: all ten shut down to **Safe to switch off** and start again with the button.
 
 **At a real game** (last)
-17. One whole game with the box as the only player. → **Pass**: no silence that was not meant, no restart, and the numbers of steps 5, 7, 12 and 14 hold.
+20. One whole game with the box as the only player. → **Pass**: no silence that was not meant, no restart, and the numbers of steps 5, 7, 15 and 17 hold.
 
 ## Part H. OV DJ Desktop and OV DJ Engine on Windows
 
