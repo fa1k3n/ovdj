@@ -28,10 +28,6 @@ impl Turn<'_> {
         self.0.connect()
     }
 
-    pub fn connect_guest(&mut self) -> Id {
-        self.0.connect_guest()
-    }
-
     pub fn connect_from(&mut self, trusted: bool) -> Id {
         self.0.connect_from(trusted)
     }

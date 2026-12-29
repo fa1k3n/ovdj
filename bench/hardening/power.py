@@ -130,6 +130,10 @@ class Disk:
 # stand-ins for the two programs of the system that the updater calls. As with the real ones, the new version is laid out beside the old one, but becomes the one that starts
 # only when the computer is shut down in order (ostree-finalize-staged.service)
 BOOTC = """#!/usr/bin/bash
+if [ "$1" = status ]; then
+    entry() { [ -s "$1" ] && echo "{\\"ostree\\": {\\"checksum\\": \\"$(cat "$1")\\"}}" || echo null; }
+    echo "{\\"status\\": {\\"staged\\": $(entry /run/staged), \\"booted\\": $(entry /data/version), \\"rollback\\": null}}"; exit
+fi
 dd if=/dev/zero of=/data/laying bs=1M count=20 status=none; sleep 2; sync /data/laying; rm /data/laying
 echo 1.1 >/run/staged
 """

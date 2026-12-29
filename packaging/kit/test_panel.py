@@ -1,6 +1,6 @@
 #!/usr/bin/python3
 """Tests the display, the lamp and the button of the kit's box (#532) with files for the hardware and a stand-in for the engine.
-Requirements: RP-208, RP-209, RP-213, RP-214, RP-215."""
+Requirements: RP-208, RP-209, RP-213, RP-214, RP-215, RP-217."""
 
 import base64, importlib.util, importlib.machinery, io, json, os, pathlib, signal, socketserver, struct, subprocess, sys, tempfile, threading, time, unittest
 
@@ -84,7 +84,7 @@ def has(rows, text):
 
 
 def texts(page):
-    return [t for k in ("word", "foot", "title", "artist", "head") if (t := page.get(k))] + list(page.get("rows", ()))
+    return [t for k in ("word", "big", "foot", "title", "artist", "head") if (t := page.get(k))] + list(page.get("rows", ()))
 
 
 def painted(page, t=2, **more):
@@ -95,6 +95,7 @@ class Engine(socketserver.ThreadingTCPServer):
     allow_reuse_address = daemon_threads = True
     status = READY["engine"]
     cover, asked = None, []
+    pin, network = "048213", None
     drops, wait = False, 0  # one that has been restarted, one that is slow
 
     class RequestHandlerClass(socketserver.StreamRequestHandler):
@@ -106,6 +107,10 @@ class Engine(socketserver.ThreadingTCPServer):
                 if line.startswith(b"THUMBNAIL"):
                     self.server.asked.append(line.decode().strip())
                     self.wfile.write(b"404 THUMBNAIL ERROR\r\n" if self.server.cover is None else b"201 THUMBNAIL OK\r\n" + base64.b64encode(self.server.cover) + b"\r\n")
+                elif line.startswith(b"PAIR"):
+                    self.wfile.write(b"201 PAIR OK\r\n" + json.dumps({"pin": self.server.pin, "seconds": 200}).encode() + b"\r\n")
+                elif line.startswith(b"NETWORK"):
+                    self.wfile.write(b"201 NETWORK OK\r\n" + json.dumps(self.server.network).encode() + b"\r\n" if self.server.network else b"501 NETWORK FAILED\r\n")
                 elif line.startswith(b"HELLO"):
                     self.wfile.write(b"201 HELLO OK\r\n{}\r\n")
                 else:
@@ -116,8 +121,10 @@ class Panel(unittest.TestCase):
     def every(self):
         song = {"title": "A title that is far too long for a display of this size", "artist": "Someone with a name that is much longer than it has any right to be", "position": 5000, "length": 5_999_000}
         busy = READY["engine"] | {"playing": song, "screens": 999}
+        new = READY["engine"] | {"screens": 0}
         for sv in (False, True):
-            yield from (panel.says(READY | change | {"addresses": ["192.168.100.200"]}, sv, turn)[0] for turn in (0, 1) for change in ({}, {"engine": busy},
+            yield from (panel.says(READY | change | {"addresses": ["192.168.100.200"]}, sv, turn)[0] for turn in (0, 1, 2) for change in ({}, {"engine": busy},
+                {"engine": new, "wifi": ("OV DJ", "mmmmmmwwww")}, {"engine": new | {"asking": True}, "pin": "000000"}, {"engine": new | {"asking": True}, "pin": ""},
                 {"update": "waiting"}, {"update": "installing"}, {"engine": None}, {"engine": None, "waited": 500}, {"card": False}, {"engine": {"sound": False}}))
             yield from (panel.says(READY | {"addresses": []}, sv)[0], panel.asks(busy, sv)[0], panel.asks({"game": True}, sv)[0], panel.asks(None, sv)[0], panel.shuts(sv)[0],
                 panel.ended("reboot", sv)[0], panel.ended("poweroff", sv)[0])
@@ -139,6 +146,24 @@ class Panel(unittest.TestCase):
         self.assertIn("no network", texts(panel.says(READY | {"addresses": []})[0]))
         two = READY | {"addresses": ["10.42.0.1", "192.168.100.200"], "update": "waiting"}
         self.assertEqual([panel.says(two, turn=t)[0]["foot"] for t in range(4)], ["10.42.0.1", "192.168.100.200", "A new version is waiting", "10.42.0.1"])
+
+    def test_whoever_has_only_the_box_sees_how_to_get_in(self):
+        """RP-217: the Wi-Fi until there is a screen, and the PIN when one asks for it."""
+        new = READY | {"engine": READY["engine"] | {"screens": 0}, "wifi": ("OV DJ", "k7mqp3xw9d")}
+        turns = lambda how: [texts(panel.says(how, turn=t)[0]) for t in range(4)]
+        self.assertEqual(turns(new), [["Ready", "10.42.0.1"]] * 2 + [["OV DJ", "k7mqp3xw9d", "Password for the Wi-Fi"]] * 2)
+        self.assertEqual(turns(READY | {"wifi": new["wifi"]}), [["Ready", "10.42.0.1"]] * 4, "a screen is there: the password is nobody else's")
+        self.assertEqual(turns(new | {"wifi": None})[2], ["Ready", "10.42.0.1"], "on the venue's network")
+        song = {"playing": {"title": "Mål", "artist": None}}
+        asks = lambda **more: panel.says(READY | {"engine": READY["engine"] | {"asking": True} | more, "pin": "048213"})[0]
+        self.assertEqual(texts(asks()), ["PIN", "048 213", "PIN for the new screen"])
+        self.assertEqual(asks(**song)["kind"], "song", "the screen there is can show it")
+        self.assertEqual(asks(screens=0, **song)["big"], "048 213")
+        self.assertIn("Wrong PIN", texts(panel.says(new | {"engine": new["engine"] | {"asking": True}, "pin": ""})[0]))
+
+    def test_a_long_password_is_whole_and_a_long_name_is_cut(self):
+        page = {"kind": "ready", "word": "The Ice Hall of Northern Testby 1", "big": "Correct-Horse_Battery 7&", "foot": "x"}
+        self.assertTrue(has(painted(page), page["big"]))
 
     def test_what_plays_and_how_far(self):
         song = {"clip": "a", "title": "Mål", "artist": "Åke", "position": 30_000, "length": 120_000}
@@ -347,6 +372,7 @@ class Whole(unittest.TestCase):
 
     def test_a_press_in_a_game_asks_for_a_second(self):
         self.engine.status = READY["engine"] | {"playing": {"title": "Mål", "artist": None}, "game": True}
+        self.env["OVDJ_PANEL_TAP"] = "1.5"  # not 0.5: on a computer that is slow the two of a double tap come further apart
         self.start()
         self.shows("ovdj.local")
         self.push()
@@ -356,7 +382,7 @@ class Whole(unittest.TestCase):
         self.engine.status = READY["engine"] | {"game": True}
         self.push(), self.push(0)  # a double tap, 0.3 s
         self.shows("A game is on", within=2)
-        time.sleep(1)
+        time.sleep(2)
         self.assertFalse((self.t / "down").exists())
         self.push()
         self.shows("Shutting down …", within=2)
@@ -501,6 +527,26 @@ while True:
         self.push()
         self.shows("Shutting down …", within=2)
         self.assertTrue((self.t / "down").exists())
+
+    def test_a_screen_that_asks_wakes_it_and_gets_its_pin(self):
+        self.env |= {"OVDJ_PANEL_DIM": "1", "OVDJ_PANEL_SAVE": "2"}
+        self.engine.network = {"wifi": "own", "own": "OV DJ", "password": "k7mqp3xw9d"}
+        self.engine.status = READY["engine"] | {"screens": 0}
+        self.start()
+        time.sleep(4)
+        self.shows(no=("ovdj.local", "k7mqp3xw9d"), within=2)
+        self.engine.status = READY["engine"] | {"screens": 0, "asking": True}
+        self.assertEqual(max(map(max, self.shows("048 213", "PIN for the new screen", within=3))), 15)
+        self.engine.pin = None
+        self.shows("Wrong PIN", within=3)
+        self.engine.status = READY["engine"] | {"screens": 1}
+        self.shows("Ready", "ovdj.local", within=3)
+
+    def test_the_wifi_is_shown_until_there_is_a_screen(self):
+        self.engine.network = {"wifi": "own", "own": "OV DJ", "password": "k7mqp3xw9d"}
+        self.engine.status = READY["engine"] | {"screens": 0}
+        self.start()
+        self.shows("k7mqp3xw9d", "Password for the Wi-Fi", within=20)
 
     def test_a_song_wakes_it(self):
         self.env |= {"OVDJ_PANEL_DIM": "1", "OVDJ_PANEL_SAVE": "2"}

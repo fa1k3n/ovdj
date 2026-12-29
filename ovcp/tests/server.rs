@@ -171,7 +171,7 @@ async fn a_screen_on_tcp_and_one_on_websocket_share_the_hub() {
 /// Requirements: RP-122, RP-123.
 #[cfg(unix)]
 #[tokio::test]
-async fn a_kit_changes_its_network_and_lets_its_own_in_without_a_pin() {
+async fn a_kit_changes_its_network_and_its_own_wifi_lets_nobody_in() {
     use tokio::io::{AsyncBufReadExt, AsyncReadExt, AsyncWriteExt};
     let dir = std::env::temp_dir().join(format!("ovdj-kit-{}", std::process::id()));
     std::fs::create_dir_all(&dir).unwrap();
@@ -204,21 +204,26 @@ async fn a_kit_changes_its_network_and_lets_its_own_in_without_a_pin() {
         }
     });
 
-    let open = ovcp::server::OpenNetwork::parse("127.0.0.1/30");
-    let shared = Shared::new(Hub::new(ovcp::script::standard(), Automation::boxed()), Arc::new(|_: &Audio| {}));
-    let net = Net::new(shared.clone()).with_trusted(|_| false).with_open_network(open);
+    let mut hub = Hub::new(ovcp::script::standard(), Automation::boxed());
+    let pin = hub.pairing.pin(0).0.unwrap();
+    let shared = Shared::new(hub, Arc::new(|_: &Audio| {}));
+    let net = Net::new(shared.clone()).with_trusted(|_| false);
     ovcp::kit::attach(&shared, at.clone()).await;
     let tcp = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
     let ws = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
     let tcp_at = tcp.local_addr().unwrap();
     tokio::spawn(serve(net, tcp, ws, None));
 
-    // 127.0.0.2 is on the open network.
+    // On the kit's own Wi-Fi too a phone is nobody before it has paired (RP-217): not even the network's password is told.
     let mut phone = TcpScreen::over(from_elsewhere(tcp_at).await);
-    phone.send("HELLO 0.1 phone\r\n").await;
+    phone.send("HELLO 0.1 phone\r\nNETWORK\r\n").await;
     assert_eq!(phone.next().await, "201 HELLO OK");
-    assert!(phone.next().await.contains(r#""access":"full""#));
-    // Let in without a PIN is not the server's own machine (RP-142).
+    assert!(phone.next().await.contains(r#""access":"none""#));
+    assert!(phone.next().await.starts_with("503 NETWORK"));
+    phone.send(&format!("PAIR {pin} phone\r\n")).await;
+    assert_eq!(phone.next().await, "201 PAIR OK");
+    phone.next().await;
+    // A paired screen is not the server's own machine (RP-142).
     phone.send("PLAYLOG VERIFY\r\nSESSION PRIVATE ON\r\nPLAYLOG\r\n").await;
     assert_eq!(phone.next().await, "503 PLAYLOG FAILED");
     assert_eq!(phone.next().await, "503 SESSION FAILED");
@@ -762,21 +767,119 @@ async fn a_paired_desk_talks_to_the_arena() {
     back(&mut bench).await;
 }
 
-/// Requirements: RP-123, RP-129, RP-130. On the kit's own network a desk listens and talks without a token, and goes on doing so.
+/// A screen paired with the hub, for everything: its token.
+fn token(hub: &mut Hub, name: &str) -> String {
+    let (me, pin) = (hub.connect(), hub.pairing.pin(0).0.unwrap());
+    let out = hub.line(me, &format!("PAIR {pin} {name}"), 0);
+    let v: serde_json::Value = serde_json::from_str(&out.lines[1].1).unwrap();
+    v["token"].as_str().unwrap().to_string()
+}
+
+/// Every way in, tried from another computer that has not paired (#589; the list is docs/decisions/0014): each refuses it, whatever it
+/// sends, but for what pairing itself needs. A way in that is added gets a line here.
+/// Requirements: RP-26, RP-205, RP-217.
+#[cfg(all(unix, feature = "sound"))]
+#[tokio::test]
+async fn whoever_has_not_paired_is_refused_on_every_way_in() {
+    let hub = Hub::new(ovcp::script::standard(), Automation::boxed());
+    let shared = Shared::new(hub, Arc::new(|a: &Audio| panic!("a sound for nobody: {a:?}")));
+    let net = Net::new(shared).with_trusted(|_| false).with_desks(Arc::default(), Arc::default());
+    let tcp = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
+    let ws = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
+    let (tcp_at, ws_at) = (tcp.local_addr().unwrap(), ws.local_addr().unwrap());
+    let web = tempfile::tempdir().unwrap();
+    std::fs::write(web.path().join("index.html"), "the page that asks for the PIN").unwrap();
+    tokio::spawn(serve(net, tcp, ws, Some(web.path().into())));
+
+    let wants = [
+        "INFO",
+        "CLS",
+        "STATUS",
+        "CHECK",
+        "NETWORK",
+        "NETWORK SCAN",
+        "NETWORK OWN \"Mine\" abcd1234",
+        "UPDATE",
+        "UPDATE INSTALL",
+        "PAIR",
+        "PAIRED",
+        "UNPAIR x",
+        "ADMIN x ON",
+        "SUBSCRIBE STATE",
+        "PLAY 1-60 goals/a",
+        "STOP 1-60",
+        "MATCH INFO",
+        "MATCH ROSTER",
+        "MATCH SET SCORE 9 9",
+        "MIXER 1 MASTERVOLUME 0",
+        "PLAYLOG",
+        "SESSION LIST",
+        "GAMETYPE GET",
+        "AUTOMATION LIST",
+    ];
+    let mut screen = TcpScreen::over(from_elsewhere(tcp_at).await);
+    let req = format!("ws://{ws_at}/ovcp").into_client_request().unwrap();
+    let (mut page, _) = tokio_tungstenite::client_async(req, from_elsewhere(ws_at).await).await.unwrap();
+    for line in wants {
+        screen.send(&format!("{line}\r\n")).await;
+        let said = screen.next().await;
+        assert!(said.starts_with("503 "), "TCP, {line}: {said}");
+        page.send(Message::text(line)).await.unwrap();
+        let said = timeout(WAIT, page.next()).await.unwrap().unwrap().unwrap().to_string();
+        assert!(said.starts_with("503 "), "WebSocket, {line}: {said}");
+    }
+    // the path of old, and with a token that is not one
+    let req = format!("ws://{ws_at}/rcp").into_client_request().unwrap();
+    let (mut old, _) = tokio_tungstenite::client_async(req, from_elsewhere(ws_at).await).await.unwrap();
+    old.send(Message::text(format!("HELLO 0.1 phone TOKEN {}", "0".repeat(64)))).await.unwrap();
+    old.send(Message::text("STOP 1-60")).await.unwrap();
+    let mut said = String::new();
+    while !said.contains("STOP") {
+        said = timeout(WAIT, old.next()).await.unwrap().unwrap().unwrap().to_string();
+        assert!(!said.contains(r#""access":"full""#), "{said}");
+    }
+    assert!(said.starts_with("503 "), "{said}");
+
+    for first in ["{}", r#"{"voice":true}"#, r#"{"token":"nonsense"}"#] {
+        let req = format!("ws://{ws_at}/sound").into_client_request().unwrap();
+        let (mut sock, _) = tokio_tungstenite::client_async(req, from_elsewhere(ws_at).await).await.unwrap();
+        sock.send(Message::text(first)).await.unwrap();
+        assert_eq!(timeout(WAIT, sock.next()).await.unwrap().unwrap().unwrap().to_string(), r#"{"error":"not paired"}"#, "/sound, {first}");
+    }
+
+    let http = |head: &str, body: &str| {
+        let ask = format!("{head} HTTP/1.1\r\nHost: {ws_at}\r\nConnection: close\r\nContent-Length: {}\r\n\r\n{body}", body.len());
+        async move {
+            use tokio::io::{AsyncReadExt, AsyncWriteExt};
+            let mut sock = from_elsewhere(ws_at).await;
+            sock.write_all(ask.as_bytes()).await.unwrap();
+            let mut said = String::new();
+            timeout(WAIT, sock.read_to_string(&mut said)).await.unwrap().unwrap();
+            said
+        }
+    };
+    let said = http("POST /update", "an update").await;
+    assert!(said.starts_with("HTTP/1.1 403") && said.contains("not paired"), "{said}");
+    // The page's own files are for everybody, as it is the page that asks for the PIN: nothing of the arena's is in them, and nothing else is there.
+    assert!(http("GET /", "").await.contains("the page that asks for the PIN"));
+    for path in ["/../default.toml", "/%2e%2e/default.toml", "/ovcp-state.json", "/log"] {
+        assert!(http(&format!("GET {path}"), "").await.starts_with("HTTP/1.1 4"), "{path}");
+    }
+}
+
+/// Requirements: RP-129, RP-130, RP-217. A paired desk listens and talks, and goes on doing so; one on the same network without a token does not.
 #[cfg(feature = "sound")]
 #[tokio::test]
-async fn a_desk_on_the_kits_own_network_has_sound_without_pairing() {
+async fn a_paired_desk_listens_and_talks_and_its_neighbour_does_not() {
     let desks: Arc<ovcp::desks::Desks> = Arc::default();
-    let open = ovcp::server::OpenNetwork::parse("127.0.0.1/30");
-    let net = Net::new(Shared::new(Hub::new(ovcp::script::standard(), Automation::boxed()), Arc::new(|_: &Audio| {})))
-        .with_trusted(|_| false)
-        .with_open_network(open)
-        .with_desks(desks.clone(), Arc::default());
+    let mut hub = Hub::new(ovcp::script::standard(), Automation::boxed());
+    let token = token(&mut hub, "laptop");
+    let net = Net::new(Shared::new(hub, Arc::new(|_: &Audio| {}))).with_trusted(|_| false).with_desks(desks.clone(), Arc::default());
     let tcp = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
     let ws = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
     let at = ws.local_addr().unwrap();
     tokio::spawn(serve(net, tcp, ws, None));
-    let ask = |from: [u8; 4], first: &'static str| async move {
+    let ask = |from: [u8; 4], first: String| async move {
         let sock = tokio::net::TcpSocket::new_v4().unwrap();
         sock.bind(SocketAddr::new(Ipv4Addr::from(from).into(), 0)).unwrap();
         let req = format!("ws://{at}/sound").into_client_request().unwrap();
@@ -785,12 +888,12 @@ async fn a_desk_on_the_kits_own_network_has_sound_without_pairing() {
         let m = timeout(WAIT, sock.next()).await.unwrap().unwrap().unwrap();
         (sock, m.to_string())
     };
-    // 127.0.0.2 is on the open network, 127.0.0.9 is not
-    assert_eq!(ask([127, 0, 0, 9], "{}").await.1, r#"{"error":"not paired"}"#);
-    let (mut sock, said) = ask([127, 0, 0, 2], "{}").await;
+    let voice = format!(r#"{{"voice":true,"name":"laptop","token":"{token}"}}"#);
+    assert_eq!(ask([127, 0, 0, 9], "{}".into()).await.1, r#"{"error":"not paired"}"#);
+    let (mut sock, said) = ask([127, 0, 0, 2], format!(r#"{{"token":"{token}"}}"#)).await;
     assert_eq!(said, r#"{"ok":true}"#);
-    assert_eq!(ask([127, 0, 0, 9], r#"{"voice":true}"#).await.1, r#"{"error":"not paired"}"#);
-    let (mut desk, said) = ask([127, 0, 0, 2], r#"{"voice":true,"name":"laptop"}"#).await;
+    assert_eq!(ask([127, 0, 0, 9], r#"{"voice":true}"#.into()).await.1, r#"{"error":"not paired"}"#);
+    let (mut desk, said) = ask([127, 0, 0, 2], voice).await;
     assert_eq!(said, r#"{"ok":true}"#);
     desk.send(Message::text(r#"{"talk":true}"#)).await.unwrap();
     assert_eq!(timeout(WAIT, desk.next()).await.unwrap().unwrap().unwrap().to_string(), r#"{"talk":true}"#);

@@ -18,6 +18,7 @@ They are here so that nobody has to find a decision again, or undoes it by mista
 | [0011](0011-releases-are-signed-by-hand.md) | The owner signs releases by hand, and CI signs nightly builds | accepted |
 | [0012](0012-box-meters-read-the-output.md) | The box's level meters read its sound output, not OVCP | accepted |
 | [0013](0013-spotify-is-not-for-games.md) | Spotify is not for games, and no business music service is built in | accepted |
+| [0014](0014-every-screen-pairs.md) | Every screen pairs, also on the box's own Wi-Fi | accepted |
 
 ## Rules
 

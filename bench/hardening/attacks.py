@@ -1705,7 +1705,7 @@ def main(attacks=ATTACKS, known={}):
             f()
             print(f"ok      {f.__name__} ({time.time() - t:.0f} s)" + (f": mended? It is known to fail: {known[f.__name__][0]}" if f.__name__ in known else ""), flush=True)
         except (Broken, OSError) as x:
-            issue, lines = known.get(f.__name__, ("", "")), str(x).split("\n  ")[1:]
+            issue, lines = known.get(f.__name__), str(x).split("\n  ")[1:]
             is_known = bool(issue and lines) and all(re.search(issue[1], l) for l in lines)
             bad += not is_known
             print(f"{'KNOWN  ' if is_known else 'BROKEN '} {f.__name__} ({time.time() - t:.0f} s){', ' + issue[0] if is_known else ''}: {str(x)[:3500]}", flush=True)

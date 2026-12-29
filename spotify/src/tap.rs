@@ -1,21 +1,23 @@
 //! The tap: gets the sound of Spotify's web player into the server's mix (SP-11).
 //!
-//! The player runs in a browser. The browser plays into a private output that only the server listens to,
+//! The player runs in a browser, whose sound only the server hears,
 //! so Spotify goes through the same mix as local files: fades, ducking, volume, stop. Nothing from the browser
-//! reaches the speakers on its own way.
+//! is heard from the speakers on its own way.
 //!
 //! Each platform does this its own way behind [`Tap`]:
 //! - **Linux** (built): a PipeWire null sink, through its PulseAudio interface. The browser starts with
 //!   `PULSE_SINK` set to it, so every stream it opens lands there, and `parec` reads the sink's monitor.
-//! - **Windows** (not built yet): capture the browser's process tree with WASAPI process loopback
-//!   (`AUDIOCLIENT_ACTIVATION_TYPE_PROCESS_LOOPBACK`, Windows 10 2004 and later), and keep the browser itself
-//!   from reaching the speakers, for example by playing it into a virtual output. [`Tap::browser_env`] and
-//!   [`Tap::watch_pid`] are there for that.
+//! - **Windows** (built, #144): the sound of the browser's processes, with WASAPI's process loopback (Windows 10 2004 and later).
+//!   It has no private output there, so the browser is turned down to where nobody hears it ([`crate::level`]).
 //! - **macOS** (not built yet): a Core Audio process tap (macOS 14.2 and later).
 
+use std::path::Path;
 use std::sync::Arc;
 
 use crate::Pcm;
+
+#[cfg(windows)]
+mod windows;
 
 /// Samples are interleaved stereo at this rate, as [`crate::RATE`].
 pub const RATE: u32 = 44_100;
@@ -31,16 +33,21 @@ pub trait Tap: Send + Sync {
     fn close(&self);
 }
 
-/// Open the tap for this platform; its samples go into `pcm`.
-pub fn open(pcm: Arc<Pcm>) -> Result<Box<dyn Tap>, String> {
+/// Open the tap for this platform; its samples go into `pcm`. `dir` is Spotify's folder, for what the tap has to remember.
+pub fn open(pcm: Arc<Pcm>, dir: &Path) -> Result<Box<dyn Tap>, String> {
     #[cfg(target_os = "linux")]
     {
+        let _ = dir;
         linux::PulseTap::open(pcm).map(|t| Box::new(t) as Box<dyn Tap>)
     }
-    #[cfg(not(target_os = "linux"))]
+    #[cfg(windows)]
     {
-        let _ = pcm;
-        Err("Spotify's web player can only be tapped on Linux so far".into())
+        windows::LoopbackTap::open(pcm, dir).map(|t| Box::new(t) as Box<dyn Tap>)
+    }
+    #[cfg(not(any(target_os = "linux", windows)))]
+    {
+        let _ = (pcm, dir);
+        Err("Spotify's web player can only be tapped on Linux and Windows so far".into())
     }
 }
 
