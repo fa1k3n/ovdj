@@ -22,8 +22,6 @@ KNOWN = {
     "output_lost_named": ("#605", r"put back: heard after 2\.[0-3]\d s"),
     "output_lost_default": ("#604", r"pulled out: no event in 3 s"),
     "network_lost_and_a_goal_pressed": ("#608", r"is played when it is back"),
-    "game_sites_answer_badly": ("#613", r"(GENIUS, 40[34] once|(GENIUS|PROFIXIO), no events once): the game goes from"),
-    "one_league_does_not_answer": ("#614", r"no games of the other"),
 }
 
 
