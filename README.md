@@ -82,7 +82,7 @@ Engine with `--ovcp HOST[:PORT]` or in Setup › Server.
 
 ## Spotify
 
-**For private listening, not for games.** By [Spotify's rules](https://developer.spotify.com/policy):
+**Spotify is for private listening. Use your own files at games.** By [Spotify's rules](https://developer.spotify.com/policy):
 
 - it is for personal, non-commercial use, and not licensed for playing in public, such as in an arena;
 - an app must not mix or overlap its songs with other sound, which OV DJ's crossfades and sound effects do;

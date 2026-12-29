@@ -537,7 +537,7 @@ Item {
                         id: rules
                         x: 14; y: 12; width: parent.width - 28; spacing: 6
                         Txt { id: head; width: parent.width; wrapMode: Text.WordWrap; elide: Text.ElideNone; px: 14; font.weight: Font.Bold; color: Rink.strong
-                              text: parent.parent.on ? qsTr("Spotify is for private listening. Use your own files at games.") : qsTr("Before you turn Spotify on: it is for private listening, not for games") }
+                              text: qsTr("Spotify is for private listening. Use your own files at games.") }
                         Repeater {
                             model: parent.parent.on ? [] : [
                                 qsTr("Spotify allows personal, non-commercial use. It is not licensed for playing in public, such as in an arena."),
