@@ -1,0 +1,14 @@
+[Unit]
+Description=The songs on the USB stick %I
+# it goes when the stick is pulled out
+BindsTo=dev-%i.device
+# the first start makes the music folder; an update on the stick is looked for once it is laid there, as the first to open it
+# says how its names are read
+After=dev-%i.device ovdj-kit-first-start.service
+Before=ovdj-update-stick@%i.service
+
+[Service]
+Type=oneshot
+RemainAfterExit=yes
+ExecStart=/usr/libexec/ovdj/ovdj-usb add %I
+ExecStop=/usr/libexec/ovdj/ovdj-usb remove %I

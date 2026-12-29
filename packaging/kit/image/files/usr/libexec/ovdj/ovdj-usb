@@ -1,0 +1,64 @@
+#!/bin/bash
+# The songs of a USB stick in the kit's socket (#616), run as root by systemd (ovdj-usb@.service).
+#
+#   ovdj-usb add sda1       lay it in OV DJ Engine's music folder, as USB/NAME, for as long as it is in; it is only ever read
+#   ovdj-usb remove sda1    it was pulled out, or the kit shuts down
+#
+# Engine finds the songs, and that they are gone, as it does any songs. An update on a stick is ovdj-update's: that looks for its own
+# kind of file, and this one leaves such a file alone, so a stick may have both.
+set -uo pipefail
+MUSIC=${OVDJ_MUSIC:-/home/ovdj/Music}
+RUN=${OVDJ_USB_RUN:-/run/ovdj-usb}
+export LC_ALL=C.UTF-8
+part=${2:?which part of which stick}
+dev=${OVDJ_DEV:-/dev}/$part
+
+# the mount itself tells nobody that watches the folder: this does
+look() { touch -c "$MUSIC"; }
+
+case $1 in
+add)
+    [ -d "$MUSIC" ] || { echo "no $MUSIC"; exit 0; }
+    # a value is one line, whatever is in it
+    about=$(blkid -p -o export "$dev") || { echo "$part: nothing that can be read"; exit 0; }
+    of() { sed -n "s/^$1=//p" <<<"$about" | head -1; }
+    options=ro,nosuid,nodev,noexec
+    case $(of TYPE) in
+        # the letters å, ä and ö in the names
+        vfat) options+=,utf8,umask=022 ;;
+        exfat) options+=,umask=022 ;;
+        ntfs) options+=,umask=022; type=ntfs3 ;;
+        *) echo "$part: not a stick with songs ($(of TYPE))"; exit 0 ;;
+    esac
+    # what a computer starts from, which a Mac puts on every stick
+    [ "$(of PART_ENTRY_TYPE)" != c12a7328-f81f-11d2-ba4b-00a0c93ec93b ] || exit 0
+    # the kit itself may start from USB
+    if lsblk -nro MOUNTPOINTS "$(lsblk -dnpo PKNAME "$dev" | grep . || echo "$dev")" | sed 's/\\x20/ /g' | grep . | grep -vF "$MUSIC/USB/" >/dev/null; then
+        echo "$part: this computer runs from it"; exit 0
+    fi
+    # the stick's own name, as a folder can have it: its songs have the same names each time it is put in
+    name=$(of LABEL | sed 's/\\\(.\)/\1/g' | tr -d '\000-\037' | tr '/\\' '--' | sed 's/^[. ]*//; s/ *$//')
+    [ -n "$name" ] || name=$(of UUID)
+    [ -n "$name" ] || name=stick
+    mkdir -p "$MUSIC/USB" "$RUN"
+    # folders that a power cut left; one with something in it stays
+    find "$MUSIC/USB" -xdev -mindepth 1 -maxdepth 1 -type d -empty -delete 2>/dev/null
+    at=$MUSIC/USB/$name
+    for n in 2 3 4 5 6 7 8 9; do [ ! -e "$at" ] || at="$MUSIC/USB/$name $n"; done
+    mkdir "$at" || exit 1
+    if ! mount -t "${type:-$(of TYPE)}" -o "$options" "$dev" "$at"; then rmdir "$at"; exit 1; fi
+    printf %s "$at" >"$RUN/$part"
+    look
+    echo "$part: the songs of $name"
+    ;;
+remove)
+    [ -e "$RUN/$part" ] || exit 0
+    at=$(cat "$RUN/$part")
+    # a song may still be read from it
+    umount -l "$at"
+    rmdir "$at"; rmdir "$MUSIC/USB" 2>/dev/null
+    rm "$RUN/$part"
+    look
+    ;;
+*) sed -n '2,8s/^# \?//p' "$0"; exit 2 ;;
+esac

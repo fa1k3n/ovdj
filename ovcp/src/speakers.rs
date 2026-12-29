@@ -932,9 +932,41 @@ impl Legs {
     }
 }
 
+/// A song's file, which notes when it cannot be read: a decoder takes that for the song's end.
+struct Tape {
+    file: std::fs::File,
+    broken: Arc<AtomicBool>,
+}
+
+impl std::io::Read for Tape {
+    fn read(&mut self, buf: &mut [u8]) -> std::io::Result<usize> {
+        self.file.read(buf).inspect_err(|e| {
+            if e.kind() != std::io::ErrorKind::Interrupted {
+                self.broken.store(true, Ordering::Relaxed);
+            }
+        })
+    }
+}
+
+impl std::io::Seek for Tape {
+    fn seek(&mut self, to: std::io::SeekFrom) -> std::io::Result<u64> {
+        self.file.seek(to)
+    }
+}
+
+type Song = Decoder<std::io::BufReader<Tape>>;
+
+/// A song's file opened: its sound, its length, and whether it could no longer be read.
+struct Opened {
+    dec: Song,
+    length: Option<u64>,
+    broken: Arc<AtomicBool>,
+}
+
 /// A file.
 struct FileVoice {
     legs: Rc<Legs>,
+    broken: Arc<AtomicBool>,
     splice: Arc<SpliceCtl>,
     channels: ChannelCount,
     rate: SampleRate,
@@ -943,7 +975,7 @@ struct FileVoice {
     /// The frame of the splice at which this file started.
     base: u64,
     /// Where the file told ahead starts, and its length.
-    next: Option<(u64, Option<u64>)>,
+    next: Option<(u64, Option<u64>, Arc<AtomicBool>)>,
     /// It came in on another song's beat.
     bent: Option<Bent>,
 }
@@ -975,14 +1007,23 @@ impl FileVoice {
 }
 
 /// A file's sound from `from` ms, and its length.
-fn open_file(path: &Path, from: u64) -> Result<(Decoder<std::io::BufReader<std::fs::File>>, Option<u64>), String> {
+fn open_file(path: &Path, from: u64) -> Result<Opened, String> {
     open_at(path, |_| Duration::from_millis(from))
 }
 
 /// A file's sound from where `from` says, given its sound's frames a second, and its length.
-fn open_at(path: &Path, from: impl Fn(&dyn Source) -> Duration) -> Result<(Decoder<std::io::BufReader<std::fs::File>>, Option<u64>), String> {
+fn open_at(path: &Path, from: impl Fn(&dyn Source) -> Duration) -> Result<Opened, String> {
     let file = std::fs::File::open(path).map_err(|e| file_problem(&e))?;
-    let mut dec = Decoder::try_from(file).map_err(|e| format!("could not be played: the file cannot be decoded ({e})"))?;
+    let size = file.metadata().map_err(|e| file_problem(&e))?.len();
+    let broken = Arc::<AtomicBool>::default();
+    // as rodio opens a file of its own
+    let tape = std::io::BufReader::new(Tape { file, broken: broken.clone() });
+    let mut dec = Decoder::builder()
+        .with_data(tape)
+        .with_byte_len(size)
+        .with_seekable(true)
+        .build()
+        .map_err(|e| format!("could not be played: the file cannot be decoded ({e})"))?;
     let length = dec.total_duration().map(|d| d.as_millis() as u64);
     let from = from(&dec);
     if !from.is_zero() {
@@ -990,7 +1031,7 @@ fn open_at(path: &Path, from: impl Fn(&dyn Source) -> Duration) -> Result<(Decod
             eprintln!("sound: {}: cannot seek to {} ms: {e}", path.display(), from.as_millis());
         }
     }
-    Ok((dec, length))
+    Ok(Opened { dec, length, broken })
 }
 
 impl Voice for FileVoice {
@@ -1029,12 +1070,12 @@ impl Voice for FileVoice {
         let (told, next) = match next {
             None => (None, None),
             Some((path, from, gain)) => {
-                let (dec, length) = open_file(path, from)?;
+                let Opened { dec, length, broken } = open_file(path, from)?;
                 let dec = dec.amplify(gain);
                 let same = dec.channels() == self.channels && dec.sample_rate() == self.rate;
                 let src: Box<dyn Source + Send> =
                     if same { Box::new(dec) } else { Box::new(rodio::source::UniformSourceIterator::new(dec, self.channels, self.rate)) };
-                (Some(Follow { src, at, fade: self.frames(fade), shape, inside: from > 0 }), Some((from, length)))
+                (Some(Follow { src, at, fade: self.frames(fade), shape, inside: from > 0 }), Some((from, length, broken)))
             }
         };
         self.next = next;
@@ -1048,10 +1089,13 @@ impl Voice for FileVoice {
         }
         self.base = at - 1;
         self.bent = None;
-        if let Some((from, length)) = self.next.take() {
-            (self.from, self.length) = (from, length);
+        if let Some((from, length, broken)) = self.next.take() {
+            (self.from, self.length, self.broken) = (from, length, broken);
         }
         true
+    }
+    fn broken(&self) -> bool {
+        self.broken.load(Ordering::Relaxed)
     }
     fn place(&self, ms: u64) -> Option<Place> {
         Some(Place { given: self.splice.given.clone(), at: self.frame_of(ms)?, rate: self.rate.get() })
@@ -1408,11 +1452,11 @@ impl<B: Backend> Speakers<B> {
 impl<B: Backend> Device for Speakers<B> {
     fn open(&mut self, channel: u32, path: &Path, from: u64, gain: f32) -> Result<Option<Box<dyn Voice>>, String> {
         // The file is checked even without a device, so a missing file shows before the match.
-        let (dec, length) = open_file(path, from)?;
+        let Opened { dec, length, broken } = open_file(path, from)?;
         let (channels, rate, splice) = (dec.channels(), dec.sample_rate(), Arc::<SpliceCtl>::default());
         let src = Splice::new(Box::new(dec.amplify(gain)), splice.clone());
         let Some(legs) = self.voice(channel, Box::new(src), Arc::default(), false) else { return Ok(None) };
-        Ok(Some(Box::new(FileVoice { legs, splice, channels, rate, from, length, base: 0, next: None, bent: None })))
+        Ok(Some(Box::new(FileVoice { legs, broken, splice, channels, rate, from, length, base: 0, next: None, bent: None })))
     }
 
     fn open_on_beat(
@@ -1426,9 +1470,9 @@ impl<B: Backend> Device for Speakers<B> {
     ) -> Result<Option<Box<dyn Voice>>, String> {
         // A little before it comes in: the stretching needs that for a clean start.
         let at = |d: &dyn Source| meet.from * u64::from(d.sample_rate().get()) / 1000;
-        let before =
-            |d: &dyn Source| Warp::<Decoder<std::io::BufReader<std::fs::File>>>::before(d.channels().get(), d.sample_rate().get()).min(at(d));
-        let (dec, length) = open_at(path, |d| Duration::from_secs_f64((at(d) - before(d)) as f64 / f64::from(d.sample_rate().get())))?;
+        let before = |d: &dyn Source| Warp::<Song>::before(d.channels().get(), d.sample_rate().get()).min(at(d));
+        let Opened { dec, length, broken } =
+            open_at(path, |d| Duration::from_secs_f64((at(d) - before(d)) as f64 / f64::from(d.sample_rate().get())))?;
         let (channels, rate, lead) = (dec.channels(), dec.sample_rate(), before(&dec));
         let frames = |ms: u32| u64::from(ms) * u64::from(rate.get()) / 1000;
         let knots: Vec<Knot> = meet.knots.iter().map(|(heard, song)| Knot { heard: frames(*heard), song: frames(*song) }).collect();
@@ -1441,7 +1485,7 @@ impl<B: Backend> Device for Speakers<B> {
         let src = Splice::new(Box::new(song), splice.clone());
         let Some(legs) = self.voice(channel, Box::new(src), Arc::default(), false) else { return Ok(None) };
         let bent = Some(Bent { gate, ahead, own_from: meet.own_from(), own });
-        Ok(Some(Box::new(FileVoice { legs, splice, channels, rate, from: meet.from, length, base: 0, next: None, bent })))
+        Ok(Some(Box::new(FileVoice { legs, broken, splice, channels, rate, from: meet.from, length, base: 0, next: None, bent })))
     }
 
     #[cfg(feature = "spotify")]
@@ -2216,6 +2260,20 @@ mod tests {
         (a - b).abs() < 2e-4
     }
 
+    /// Requirements: RP-220 (#616): a folder opens as a file does, and cannot be read, as the file of a stick that was pulled out.
+    #[cfg(target_os = "linux")]
+    #[test]
+    fn a_file_that_can_no_longer_be_read_is_noted() {
+        use std::io::Read;
+        let dir = tempfile::tempdir().unwrap();
+        std::fs::write(dir.path().join("a"), "abc").unwrap();
+        let tape = |p: &Path| Tape { file: std::fs::File::open(p).unwrap(), broken: Arc::default() };
+        let (mut whole, mut gone, mut all) = (tape(&dir.path().join("a")), tape(dir.path()), Vec::new());
+        whole.read_to_end(&mut all).unwrap();
+        assert_eq!((all.len(), whole.broken.load(Ordering::Relaxed)), (3, false), "the end of a file is no fault");
+        assert!(gone.read(&mut [0; 9]).is_err() && gone.broken.load(Ordering::Relaxed));
+    }
+
     /// Requirements: RP-71.
     #[test]
     fn every_output_of_a_channel_plays_the_same_voices_and_a_device_is_opened_once() {
@@ -2943,7 +3001,7 @@ mod tests {
                         x.chunks(ms).map(|c| (c.windows(3).map(|w| (w[2] - w[0]).abs()).sum::<f32>() / ms as f32 + 1e-5).ln()).collect();
                     (0..loud.len()).map(|i| (loud[i] - loud[i.saturating_sub(3)]).max(0.0)).collect()
                 };
-                let whole: Vec<f32> = open_file(b, 0).unwrap().0.take((meet.own_from() as usize + 2_000) * rate as usize / 1000 * 2).collect();
+                let whole: Vec<f32> = open_file(b, 0).unwrap().dec.take((meet.own_from() as usize + 2_000) * rate as usize / 1000 * 2).collect();
                 let (heard, file) = (rises(&out), rises(&whole));
                 // each beat of the overlap: how far what is around it was moved, against where it should be
                 let mut off: Vec<i64> = Vec::new();

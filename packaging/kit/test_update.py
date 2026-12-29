@@ -295,8 +295,11 @@ class Updates(unittest.TestCase):
             return self.do("stick", "/dev/stick")
         (self.t / "stick").mkdir()
         (self.t / "bin/mount").write_text(f'#!/bin/sh\nfor at; do :; done; cp -a "{self.t}/stick/." "$at"\n')
+        # busy with its songs: another kind than its own is refused
+        (self.t / "bin/mount").write_text((self.t / "bin/mount").read_text().replace("#!/bin/sh\n", '#!/bin/sh\n[ "$1 $2" = "-t ntfs3" ] || exit 32\n'))
         (self.t / "bin/umount").write_text("#!/bin/sh\n")
-        for c in ("mount", "umount"):
+        (self.t / "bin/blkid").write_text("#!/bin/sh\necho ntfs\n")
+        for c in ("mount", "umount", "blkid"):
             (self.t / "bin" / c).chmod(0o755)
         self.assertEqual((put().returncode, self.log()), (0, ""))
         # one for others does not hide the one for this kit

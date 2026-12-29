@@ -1,0 +1,2 @@
+# A USB stick's songs are in OV DJ Engine's music folder while it is in (#616)
+ACTION=="add", SUBSYSTEM=="block", ENV{ID_BUS}=="usb", ENV{ID_FS_USAGE}=="filesystem", TAG+="systemd", ENV{SYSTEMD_WANTS}+="ovdj-usb@%k.service"

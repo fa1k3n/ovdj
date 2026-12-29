@@ -93,7 +93,7 @@ jobs:
         run: >
           dnf -y -q install git tar zstd ccache cargo rust gcc-c++ cmake ninja-build alsa-lib-devel hidapi-devel pkgconf-pkg-config
           qt6-qtbase-devel qt6-qtdeclarative-devel qt6-qttools-devel
-          python3 nodejs google-noto-sans-fonts google-noto-sans-mono-fonts
+          python3 nodejs google-noto-sans-fonts google-noto-sans-mono-fonts dosfstools mtools
       - uses: actions/checkout@v4
       - uses: actions/cache/restore@v4
         with:

@@ -33,7 +33,9 @@ use crate::line::{Addr, Command, How, LaneOp, MixerProp, OutputOp, PFL, Piece, T
 use crate::venues::{self, There, Venues};
 
 pub use crate::audio::{Ahead, Audio};
-pub use crate::words::{ANCHOR_DB, ANCHORS, Anchors, ClipInfo, Curve, MediaChange, Shape, anchored, anchors, is_spotify, streams, track_json};
+pub use crate::words::{
+    ANCHOR_DB, ANCHORS, Anchors, ClipInfo, Curve, MediaChange, STICKS, Shape, anchored, anchors, is_spotify, streams, track_json,
+};
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Run {
@@ -4249,6 +4251,36 @@ impl Core {
         fx
     }
 
+    /// As [`Core::media_changed`], when songs of a USB stick are among those that are gone (#616): it was pulled out. What plays from it fails
+    /// at once, not wherever the computer has read to, and the operator hears why, if a lane has a song of it.
+    pub fn stick_out(&mut self, ch: &MediaChange, now: u64) -> Fx {
+        let gone: BTreeSet<&str> = ch.removed.iter().map(String::as_str).filter(|c| c.starts_with(STICKS)).collect();
+        let (mut held, mut plays) = (false, Vec::new());
+        for (c, channel) in &self.channels {
+            for (n, l) in &channel.lanes {
+                held |= l.bg.iter().chain(&l.waiting).chain(&l.played).any(|s| gone.contains(s.clip.as_str()));
+                if let Some(f) = l.fg.as_ref().filter(|f| gone.contains(f.clip.as_str())) {
+                    held = true;
+                    if f.sounding() {
+                        let title = self.media.get(&f.clip).and_then(|i| i.title.clone());
+                        plays.push((Addr { channel: *c, layer: Some(*n) }, title.unwrap_or_else(|| f.clip.clone())));
+                    }
+                }
+            }
+        }
+        let mut fx = self.media_changed(ch);
+        for (a, _) in &plays {
+            fx.and(self.failed(*a, now));
+        }
+        // last, as the last warning is the one that stands
+        if let Some((_, song)) = plays.into_iter().next() {
+            fx.warnings.push(msg!("stick.out_playing", song = song));
+        } else if held {
+            fx.warnings.push(msg!("stick.out"));
+        }
+        fx
+    }
+
     /// The first look at the media folder is over: what it found, and the songs in the lanes that are not there are missing.
     pub fn media_read(&mut self, ch: &MediaChange) -> Fx {
         self.reading = None;
@@ -4946,6 +4978,55 @@ mod tests {
         assert_eq!(anchors(vec![(1, 0.0), (1, 1.0)]), None, "two at one place");
         assert_eq!(anchors(vec![(1, 31.0)]), None);
         assert_eq!(anchors((0..33).map(|i| (i, 0.0)).collect()), None, "too many");
+    }
+
+    /// Requirements: RP-220 (#616).
+    #[test]
+    fn what_plays_from_a_stick_stops_when_it_is_pulled_out() {
+        let info = |t: &str| ClipInfo { length: 100_000, title: Some(t.into()), ..Default::default() };
+        let songs = ["USB/RINK/a", "USB/RINK/b"];
+        let out = MediaChange { removed: songs.map(String::from).to_vec(), ..Default::default() };
+        let has = |c: &mut Core| songs.iter().for_each(|s| drop(c.media.insert(s.to_string(), info(&s[9..]))));
+        let warns = |fx: &Fx| fx.warnings.iter().map(|w| w.to_string()).collect::<Vec<_>>();
+
+        // nothing plays from it, and no lane has a song of it: nobody is told
+        let mut c = core();
+        has(&mut c);
+        assert!(c.stick_out(&out, 0).warnings.is_empty());
+        // a lane has one: it is missing, and that is told
+        has(&mut c);
+        c.apply(&load(songs[0], 60), 0).unwrap();
+        assert_eq!(warns(&c.stick_out(&out, 0)), ["The USB stick was pulled out. Its songs are missing until it is back"]);
+        c.media_changed(&MediaChange { added: vec![(songs[0].into(), info("a"))], ..Default::default() });
+        // it plays: it stops at once
+        c.apply(&press(60), 0).unwrap();
+        let fx = c.stick_out(&out, 5_000);
+        assert!(fx.events.iter().any(|e| e.name == "END" && e.body["reason"] == "FAILED"), "{:?}", names(&fx));
+        assert_eq!(warns(&fx), ["The USB stick was pulled out, and a stopped. Its songs are missing until the stick is back"]);
+        assert!(c.info(Some(at(60)), 5_000).unwrap()["foreground"].is_null());
+        // a song of the computer's own plays on
+        c.apply(&load("goals/a", 60), 6_000).unwrap();
+        c.apply(&press(60), 6_000).unwrap();
+        has(&mut c);
+        assert!(!c.stick_out(&out, 7_000).events.iter().any(|e| e.name == "END"));
+        assert_eq!(c.info(Some(at(60)), 7_000).unwrap()["foreground"]["clip"], "goals/a");
+    }
+
+    /// Requirements: RP-220 (#616): a lane that plays on by itself goes on with a song that is there.
+    #[test]
+    fn a_lane_goes_past_the_songs_of_a_stick_that_is_gone() {
+        let mut c = core();
+        for s in ["USB/RINK/a", "USB/RINK/b"] {
+            c.media.insert(s.into(), ClipInfo { length: 100_000, ..Default::default() });
+        }
+        c.channels.get_mut(&1).unwrap().lanes.get_mut(&20).unwrap().auto = true;
+        for s in ["USB/RINK/a", "USB/RINK/b", "goals/a"] {
+            c.apply(&load(s, 20), 0).unwrap();
+        }
+        c.apply(&press(20), 0).unwrap();
+        let fx = c.stick_out(&MediaChange { removed: vec!["USB/RINK/a".into(), "USB/RINK/b".into()], ..Default::default() }, 5_000);
+        assert_eq!(c.info(Some(at(20)), 5_000).unwrap()["foreground"]["clip"], "goals/a");
+        assert!(fx.warnings.last().unwrap().to_string().starts_with("The USB stick was pulled out"));
     }
 
     /// Requirements: RP-41.

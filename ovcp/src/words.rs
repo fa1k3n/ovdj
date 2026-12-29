@@ -70,6 +70,10 @@ pub fn track_json(clip: &str, title: Option<&str>, artist: Option<&str>, length:
     v
 }
 
+/// Where a portable kit has the songs of the USB stick in its socket (#616), in the music folder: a folder for each stick in it. They are
+/// there only while the stick is.
+pub const STICKS: &str = "USB/";
+
 /// What the media scanner saw change in the folder since it last looked.
 #[derive(Clone, Debug, Default, PartialEq)]
 pub struct MediaChange {

@@ -120,6 +120,8 @@
   "state.channels_left_out": "The saved state has lanes on channels {channels}, which are not in Engine's setup (default.toml): those lanes are left out",
   "state.recovered": "{why}",
   "state.started_empty": "{why}. Started with no lanes: load a saved session.",
+  "stick.out": "The USB stick was pulled out. Its songs are missing until it is back",
+  "stick.out_playing": "The USB stick was pulled out, and {song} stopped. Its songs are missing until the stick is back",
   "venues.unreadable": "The venues' songs are not read: {why}: read their lists again",
   "game.clock_went_on": "The game clock went on while Engine was away: check it against the arena's",
   "game.clock_stands": "The period's time ran out while Engine was away: the game clock stands, set it if the game goes on",
