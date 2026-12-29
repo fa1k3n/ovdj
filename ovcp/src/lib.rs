@@ -8,7 +8,7 @@
 //!   replies remembered for a resend. Still no I/O: the hub is handed lines and the time, and gives lines back.
 //! - Edges, outside this library's core: [`server`] (TCP and WebSocket, feature `server`), [`sound`] (the audio
 //!   engine; rodio with feature `sound`), the media scanner ([`media`], feature `media`), the OVR fetcher
-//!   ([`ovr_fetch`], feature `ovr`; [`ovr`] is its pure parser), and Spotify ([`spotify_edge`], feature `spotify`;
+//!   ([`feed_fetch`], feature `ovr`; [`ovr`] is its pure parser), and Spotify ([`spotify_edge`], feature `spotify`;
 //!   the hub's side is its jobs). Each can be replaced by a fake, as [`script`] and the sound tests do.
 
 pub mod audio;
@@ -21,11 +21,16 @@ pub mod core;
 pub mod desks;
 pub mod disk;
 pub mod door;
+pub mod feed;
+#[cfg(feature = "ovr")]
+pub mod feed_fetch;
 pub mod game;
 pub mod gametype;
+pub mod genius;
 pub mod grid;
 #[cfg(feature = "server")]
 pub mod handle;
+pub mod html;
 pub mod hub;
 pub mod instance;
 #[cfg(all(unix, feature = "server"))]
@@ -42,11 +47,10 @@ pub mod mic;
 #[cfg(feature = "notice")]
 pub mod notice;
 pub mod ovr;
-#[cfg(feature = "ovr")]
-pub mod ovr_fetch;
 pub mod pair;
 pub mod playlog;
 pub mod ports;
+pub mod profixio;
 #[cfg(feature = "server")]
 pub mod scoreboard;
 pub mod script;

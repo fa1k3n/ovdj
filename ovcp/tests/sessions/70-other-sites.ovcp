@@ -1,0 +1,81 @@
+# Requirements: RP-216
+# Handball from Profixio and basketball from Genius Sports (#467), followed as a game on OVR is. Invented teams and players.
+setup standard
+media goals/a 30000
+media goals/b 30000
+script whistle.lua
+ovr poller
+>> LOADBG 1-60 goals/a
+>> LOADBG 1-50 goals/b
+>> MATCH FORMAT SAVE "Handball" PERIODS 2 LENGTH 30:00
+>> AUTOMATION ADD whistle PARAMS {"lane":"1-60","event":"timeout","side":"home"}
+>> AUTOMATION ADD whistle PARAMS {"lane":"1-50","event":"goal","side":"home","points":3}
+> MATCH GAMETIME PROFIX
+< 403 MATCH ERROR
+> MATCH GAME https://www.profixio.com/app/lx/match/7000001
+< 403 MATCH ERROR
+
+# The day's games are the site's that feeds something.
+>> MATCH GAMETIME PROFIXIO
+ovr games 2026-12-26 ../feed/profixio-games.html 13:20
+> MATCH GAMES 2026-12-26
+< 201 MATCH OK
+< [{"id":"7000003","time":"01:00","home":"Skissby HK","away":"Mallinge IF","league":"Pojkar - P7 Syd","arena":"Testhallen 3","status":"final"},{"id":"7000001","time":"13:15","home":"IK Testhof","away":"Provstads HK","league":"Herrar - Handbollsligan herr","arena":"Testhallen 1","status":"final"},{"id":"7000002","time":"15:00","home":"HK Exempel & Co","away":"IF Attrapp","league":"Herrar - Handbollsligan herr","arena":"Testhallen 2","status":"final"}]
+>> MATCH GAME 7000001
+ovr page ../feed/profixio-live.json ../feed/profixio-match.html
+> MATCH INFO
+< 201 MATCH OK
+<~ {"on":true,"source":"profixio","game":"7000001","connected":true,"score":{"home":9,"away":5},"period":1,"clock":"18:10","left":"11:50","timeouts":{"home":0,"away":1},"home":{"name":"IK Testhof","code":"TES"},"gametime":{"adapter":"profixio","state":"ok"},"matchdata":{"adapter":null,"state":null}}
+# A time-out from before it was followed plays nothing; one that comes does.
+> INFO 1-60
+< 201 INFO OK
+<~ {"foreground":null}
+ovr page ../feed/profixio-final.json ../feed/profixio-match.html
+> INFO 1-60
+< 201 INFO OK
+<~ {"foreground":{"clip":"goals/a"}}
+> MATCH INFO
+< 201 MATCH OK
+<~ {"score":{"home":30,"away":25},"period":2,"final":true,"timeouts":{"home":2,"away":3}}
+
+# Another site: the game chosen was the old one's, and goes; and both sections are on the new one.
+>> MATCH MATCHDATA PROFIXIO
+> MATCH ROSTER
+< 201 MATCH OK
+< ...
+>> MATCH MATCHDATA GENIUS
+> MATCH INFO
+< 201 MATCH OK
+<~ {"source":"genius","game":null,"events":[],"home":null,"gametime":{"adapter":"genius","state":"waiting"},"matchdata":{"adapter":"genius","state":"waiting"}}
+> MATCH ROSTER
+< 404 MATCH ERROR
+ovr games 2026-12-29 ../feed/genius-schedule.html 18:00
+> MATCH GAMES 2026-12-29
+< 201 MATCH OK
+< [{"id":"8000002","time":"19:04","home":"Exempel BBK","away":"Skissby Basket","league":"Herrar - SBL Herr","arena":"Testhallen 2","status":"later"}]
+>> MATCH FORMAT SAVE "Basket" PERIODS 4 LENGTH 10:00
+>> MATCH GAME 8000001
+ovr page ../feed/genius-live-1.json
+> MATCH INFO
+< 201 MATCH OK
+<~ {"period":1,"clock":"06:05","left":"03:55","home":{"name":"Testby Basket","code":"TES"},"mismatch":false}
+ovr page ../feed/genius-live-2.json
+> MATCH INFO
+< 201 MATCH OK
+<~ {"period":1,"clock":"10:00","left":"00:00"}
+> INFO 1-50
+< 201 INFO OK
+<~ {"foreground":{"clip":"goals/b"}}
+
+# After a restart the site is the same, also when it feeds nothing.
+>> MATCH GAMETIME OFF
+>> MATCH MATCHDATA OFF
+restart
+ovr poller
+> MATCH INFO
+< 201 MATCH OK
+<~ {"on":false,"source":"genius","game":"8000001"}
+>> MATCH MATCHDATA GENIUS
+> MATCH INFO
+< 201 MATCH OK
+<~ {"on":true,"source":"genius","game":"8000001"}

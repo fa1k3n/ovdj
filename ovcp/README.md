@@ -14,8 +14,9 @@ still works, with a line in the log. The server gives its files their new names 
 - `src/gametype.rs`: game types (#49), the lanes of a game and their playlists as a JSON file: read, checked,
   loaded all or nothing, and made from the lanes as they are.
 - `src/game.rs`: the match (score, period, clock, the OVR game followed) and the MATCH commands and events.
-- `src/ovr.rs`: OVR's public pages (stats.swehockey.se) parsed into events and a line-up, and two parses compared.
-  No I/O. `src/ovr_fetch.rs` (feature `ovr`) fetches them.
+- `src/feed.rs`: the game feed (#467): a game's events, line-up and state as plain data, whichever site has it, and two readings
+  compared. `src/ovr.rs` (stats.swehockey.se), `src/profixio.rs` and `src/genius.rs` parse a site's pages into it, with
+  `src/html.rs`. No I/O. `src/feed_fetch.rs` (feature `ovr`) fetches them.
 - `src/script.rs` and `tests/sessions/*.ovcp`: session files played with a fake clock and fake audio
   (`>` send, `<` expect, `<= name` keep a line as `$name`, `@ +ms` time, `[name]` another screen, `rename`/`missing` for the media scanner,
   `ovr page|lineup FILE` and `ovr fail` for the OVR fetcher, `restart` for a restart from the saved state,
@@ -307,6 +308,11 @@ channel the venue lacks is `401 LANE ERROR channel 3 is not in Engine's setup (d
 | `[matchdata.ovr]` | no table | OVR feeds the match data (events, line-ups); `MATCH MATCHDATA` |
 | `ovr.district` | `15` | The district whose games `MATCH GAMES` lists, its number on the site; 15 is Stockholm |
 | `ovr.game` | none | The game to follow, its id on the site; else a screen sends `MATCH GAME ID`. `--game` |
+| `[gametime.profixio]`, `[gametime.genius]`, `[matchdata.…]` | no table | As with `ovr`, from another site (#467); all tables name the same one |
+| `profixio.organisation` | `"SHF"` | The federation whose games are listed: `SHF` (handball) or `SBBF` (basketball) |
+| `profixio.club`, `profixio.venue` | none | Only this club's games, or this hall's: their numbers on the site |
+| `genius.competitions` | `[48974, 49288]` | The leagues whose games are listed; new numbers each season |
+| `profixio.game`, `genius.game` | none | As `ovr.game` |
 
 ### Notices (#404)
 
@@ -512,7 +518,7 @@ among the music, about 40 ms later.
 | `HELLO 0.1 name [TOKEN token]` | `201` and `{"server","protocol","access"}`, `access` being `full`, `readonly` or `none` (must pair), and `"admin":true` for an admin. A token not known, or another screen's: `503 HELLO FAILED` (pair again). On the server's machine a token is not needed and a wrong one is ignored. A screen that is not paired does not take the name (it cannot take a paired screen's place, nor its remembered replies) |
 | `PAIR` | `201` and `{"pin":"123456","seconds":240}`; `pin` is null while pairing is closed after wrong PINs (`seconds` until the next). For a trusted or paired screen with full access |
 | `PAIR pin "name" [READONLY]` | `201` and `{"name","token","readonly"}`: the screen is paired from now on (this connection too). `403 PAIR ERROR` for a wrong PIN or a name that is not 1–60 characters; `503 PAIR FAILED` while pairing is closed. A screen paired again under a name replaces the old one, whose connection closes |
-| `STATUS` | (#532) `201` and `{"screens":2,"playing":{"title","artist","position","length"},"sound":true,"game":false}`, for a panel on the computer itself: how many screens follow the engine (`SUBSCRIBE`), what plays (null: nothing; of several, the lane that comes first), where it is and how long it is in ms (null: not known), `sound`, false when a channel has no output that works, and `game`, true while a game is under way, its intermissions too |
+| `STATUS` | (#532) `201` and `{"screens":2,"playing":{"clip","title","artist","position","length"},"sound":true,"game":false}`, for a panel on the computer itself: how many screens follow the engine (`SUBSCRIBE`), what plays (`clip` is what `THUMBNAIL` takes for its cover; null: nothing; of several, the lane that comes first), where it is and how long it is in ms (null: not known), `sound`, false when a channel has no output that works, and `game`, true while a game is under way, its intermissions too |
 | `CHECK` | (#401) `201` and `{"is","checks"}`: whether what a game needs is in order. Each check is `{"check","is","says"}`. `check` is `sound`, `songs`, `spotify`, `ovr`, `scoreboard` (only where it feeds the game time), `automations` or `engine`. `is` is `ok`, `warn` (the game works without it), `bad` (something will be silent), `off` (not used here, not counted) or `wait` (not known yet: ask again); the outer `is` is the worst of them. `says` is one or more sentences, each `{"text","text_id","text_values"}`. `sound` also has `outputs`, the arena's and then the headphones': `{"channel","output","bus","name","state","muted"}` (`network` as in `OUTPUT`; `bus` null for one without a name), each to be tried with `MIXER channel OUTPUT output TEST`. `songs` also has `songs`, `lanes` and `missing`: `{"lane","name","clip","of","silent","why"}` a song, `of` being how many the lane has, `silent` that none of them is left, and `why` `file` or `unmatched` (a venue's song with nothing to hear it by). It changes nothing and asks no device or service: the answer is what the engine knows now. What belongs to a desk is the desk's to check. Also for a screen that may only read |
 | `PAIRED` | `200`, a JSON line per screen: `{"name","readonly","paired","last_seen","connected"}` (Unix seconds), with `"admin":true` for an admin |
 | `UNPAIR "name"` | `202`: the token is forgotten and the screen's connections close; `404` for no such screen. A paired screen may always forget itself |
@@ -1025,8 +1031,10 @@ songs follow files that are renamed.
 | `lane_start`, `lane_stop` | `lane`: it is heard from now on, or no longer |
 | `pressed` | `lane`: a screen or a deck pressed it (`PLAY lane`) |
 | `transition_armed` | `kind`, `length` (s), `beats`: another transition than before is armed |
-| `goal` | `side` (`home`, `away`), `score`, and `number`, who scored, when OVR says it with the goal. Only from OVR, once each; not those from before the game was followed |
-| `penalty` | `side`, `team`, `number`, `minutes`; as `goal` |
+| `goal` | `side` (`home`, `away`), `score`, `points` (1; in basketball 1 to 3), and `number`, who scored, when the site says it with the goal. Only from the site the game is followed on (OVR, Profixio, Genius Sports), once each; not those from before the game was followed |
+| `penalty` | `side`, `team`, `number`, `minutes`; as `goal`. A suspension in handball |
+| `timeout` | `side`, and `taken`, how many that team has had; as `goal` |
+| `foul` | `side`, `number`: basketball; as `goal` |
 | `period_start`, `period_end` | `period`, `overtime`; at the end also `last` (the last of the format, or overtime), `final` (the game is over) and `score`. By OVR or by hand |
 | `clock` | the game clock, when it is another or starts or stops: `clock`, `left` (s), `period`, `overtime`, `running` (by hand and by the scoreboard; nothing from OVR alone). By hand every second while it goes. OVR's comes in steps of 10 s or more and is late: a script that waits for a moment waits from the last step |
 | `time` | `time`, `"18:45"`: every minute of the clock on the wall |
@@ -1391,19 +1399,19 @@ Commands (all on topic MATCH):
 | `MATCH FORMAT USE "name"` | `202`: this game is played so. `404` for no such format |
 | `MATCH FORMAT SAVE "name" PERIODS n LENGTH mm:ss [INTERMISSION mm:ss] [OVERTIME NONE\|OPEN\|mm:ss] [SHOOTOUT ON\|OFF]` | `202`: the venue's own, made or changed, and used for this game. 1 to 4 periods. `403` for one of the server's own names or a time out of range |
 | `MATCH FORMAT REMOVE "name"` | `202`; a game that is played so goes on so. `403` for one of the server's own |
-| `MATCH GAME id` / `MATCH GAME OFF` | `202`: choose this game on OVR, or none (its data goes too); another game starts from nothing (see `MATCHGAME`) |
-| `MATCH GAMETIME OVR` / `GPIO` / `OFF` | `202`: OVR feeds the game time, the scoreboard does, or nothing (it goes on by hand from what it was); `501` for OVR on a server built without `ovr`, and for `GPIO` without a `[gametime.gpio]` |
-| `MATCH MATCHDATA OVR` / `MATCH MATCHDATA OFF` | The same for the match data: the events, the stats and the line-up |
+| `MATCH GAME id` / `MATCH GAME OFF` | `202`: choose this game, by its number on the site followed, or none (its data goes too); another game starts from nothing (see `MATCHGAME`) |
+| `MATCH GAMETIME OVR` / `PROFIXIO` / `GENIUS` / `GPIO` / `OFF` | `202`: that site feeds the game time (see "Other sites"), the scoreboard does, or nothing (it goes on by hand from what it was); `501` for OVR on a server built without `ovr`, and for `GPIO` without a `[gametime.gpio]` |
+| `MATCH MATCHDATA OVR` / `PROFIXIO` / `GENIUS` / `OFF` | The same for the match data: the events, the stats and the line-up |
 | `MATCH OVR ON` / `MATCH OVR OFF` | The older words for `MATCH MATCHDATA OVR` / `OFF`; they leave the game time as it is |
 | `MATCH LOG [n]` | `200` and the latest n events (all without n), oldest first, one JSON per line |
-| `MATCH ROSTER` | `201` and `{"home","away","referees","linesmen"}`, each team `{"name","players":[{"number","first","last","position":"G\|D\|F","line"}],"coaches":[{"role","name"}]}`; `404` before the line-up is read |
+| `MATCH ROSTER` | `201` and `{"home","away","referees","linesmen"}`, each team `{"name","players":[{"number","first","last","position":"G\|D\|F\|P","line"}],"coaches":[{"role","name"}]}`; `404` before the line-up is read |
 
 Events:
 
 - `MATCH`: an event added or corrected on OVR, `{"id","type","period","clock","team","details"}`. `type` is
   `goal` (details `score`, `situation` like `EQ`/`PP1`/`SH1`, `scorer`, `assists`), `penalty` (`penalty` as
-  written, `minutes`, `player` or null for a team penalty, `reason`, `from`, `to`), `timeout`, `gk_in`, `gk_out`
-  (`player`) or `other`. A player is `{"number","first","last"}`. A correction (an assist added, a penalty cut short
+  written, `minutes`, `player` or null for a team penalty, `reason`, `from`, `to`), `timeout`, `foul` (basketball:
+  `player`, `reason`), `gk_in`, `gk_out` (`player`) or `other`. A player is `{"number","first","last"}`. A correction (an assist added, a penalty cut short
   by a power-play goal) comes again with the same `id`; an event taken back comes with `"removed":true` and no
   details. The `id` is the clock, the type and the team (and a count when they repeat), so it does not change
   when players are added.
@@ -1430,6 +1438,30 @@ the cache is not bypassed. A finished game is read once a minute. The User-Agent
 and are never written to disk or to a log; the fetcher logs counts, times, event types and team codes. Test pages
 use invented names only. Ask the federation (Svenska Ishockeyförbundet; the site is made with Impleo IT Solutions)
 before spreading an app that reads the site automatically.
+
+### Other sites: handball and basketball (#467)
+
+The game feed is the same for every sport. What OVR is for hockey, **Profixio** is for Swedish handball (and basketball's lower leagues)
+and **Genius Sports** for Basketligan. `MATCH GAMETIME` and `MATCH MATCHDATA` name the site, `MATCH GAMES` lists its games, and
+everything else (`MATCH`, `MATCHINFO`, `MATCHGAME`, `OVR`, `MATCH ROSTER`, the scripts) is as with OVR. `source` in `OVR` and in the match
+state is `ovr`, `profixio` or `genius`.
+
+- **One game, on one site.** A section switched to another site takes the other section along, if a site feeds that too, and the game
+  chosen on the old one goes. With both off the site last used stays, for `MATCH GAMES`.
+- **Profixio**: the match page (`/app/lx/match/<id>`) once, for the teams, the start and the signed address of the match's JSON; the
+  JSON every 10 s, and at once when the site's push connection (`wss`, the Pusher protocol) says that something happened. The push
+  carries nothing that is used here: without it a goal is seen within 10 s. The clock between two events is counted from when the
+  period began, as the site's own page does. The list is the first 25 of a day, so say whose: `club` or `venue` in `[profixio]`.
+- **Genius Sports**: the game's JSON every 10 s, asked for only when it has changed. There is none before the game's table has begun:
+  until then the teams and the start are the league's list's. In a break the period is the one before it, until the next has begun.
+- **Events**: a goal has `points` when it is worth more than 1, and `situation` `7M` (a penalty throw), `2P`, `3P` or `FT` (a free
+  throw). A suspension is a `penalty`. A basketball foul is a `foul`: nobody sits it out. Warnings, awarded throws and the like are
+  `other`. The `id` is the site's own. Scripts hear one `goal` a team for each reading: of two baskets within 10 s, the last.
+- **Line-ups**: `position` is `G` or `P`, without lines; handball's leaders have the roles `A` to `E`.
+- **The format is the game's own** (`MATCH FORMAT`, the game type's `game`): with another length or number of periods the time left is
+  wrong or missing.
+- **Terms.** Both are read without a login, as anybody's browser reads them, and nothing is stored or passed on. Genius Sports' data is
+  normally licensed: ask Svensk Basket (or Genius Sports) before a club depends on it. Names stay in memory only, as OVR's.
 
 ### Teams by hand (#77)
 

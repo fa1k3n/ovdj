@@ -38,6 +38,8 @@ BuildRequires:  desktop-file-utils
 # the kit's sample songs are made in the build (packaging/kit/samples.py)
 BuildRequires:  python3-numpy
 BuildRequires:  flac
+# the test of the covers on the box's display
+BuildRequires:  python3-pillow
 %endif
 BuildRequires:  systemd-rpm-macros
 
@@ -106,7 +108,8 @@ another one.
 %else
 %package -n ovdj-kit
 Summary:        Makes a Raspberry Pi a portable OV DJ kit
-License:        GPL-3.0-only
+# the display has letters drawn from Barlow
+License:        GPL-3.0-only AND OFL-1.1
 BuildArch:      noarch
 Requires:       ovdj-engine = %{version}-%{release}
 # its own Wi-Fi with addresses for the phones, and the name ovdj.local
@@ -118,9 +121,10 @@ Requires:       pipewire-pulseaudio
 Requires:       wireplumber
 # ovdj-kit load
 Requires:       python3
-# the display on the box: its letters, and the addresses it shows
-Requires:       kbd
+# the display on the box: the addresses, the covers, and the levels of what is heard
 Requires:       iproute
+Requires:       python3-pillow
+Requires:       pipewire-utils
 
 %description -n ovdj-kit
 A portable OV DJ to lend to others: a Raspberry Pi that starts OV DJ by itself,
@@ -139,6 +143,9 @@ cp packaging/lua-LICENSE.txt LICENSE-lua.txt
 cp stretch/signalsmith/signalsmith-linear/LICENSE.txt LICENSE-signalsmith-linear.txt
 
 %build
+# line numbers in a backtrace, as Cargo.toml says, and not all that a debugger wants, which Fedora's flags ask for: with that the
+# tests of the engine take more memory to build than CI's machine for aarch64 has
+export RUSTFLAGS="${RUSTFLAGS/-Cdebuginfo=2/-Cdebuginfo=1}"
 cargo build --release --locked -p ovdj-engine --features %{engine_features}
 %if %{with desk}
 %cmake -S clients/qt -G Ninja -DBUILD_TESTING=ON
@@ -148,6 +155,9 @@ packaging/kit/samples.py kit
 %endif
 
 %check
+# line numbers in a backtrace, as Cargo.toml says, and not all that a debugger wants, which Fedora's flags ask for: with that the
+# tests of the engine take more memory to build than CI's machine for aarch64 has
+export RUSTFLAGS="${RUSTFLAGS/-Cdebuginfo=2/-Cdebuginfo=1}"
 cargo test --release --locked --workspace
 cargo test --release --locked -p ovdj-engine --features %{engine_features}
 %if %{with desk}
@@ -191,6 +201,7 @@ install -Dm755 packaging/kit/ovdj-kit %{buildroot}%{_bindir}/ovdj-kit
 install -Dm644 packaging/kit/ovdj.xml %{buildroot}%{_prefix}/lib/firewalld/zones/ovdj.xml
 install -Dm644 -t %{buildroot}%{_unitdir} packaging/kit/ovdj-kit.socket packaging/kit/ovdj-kit@.service packaging/kit/hardware/ovdj-panel.service
 install -Dm755 -t %{buildroot}%{_libexecdir}/ovdj packaging/kit/hardware/ovdj-panel packaging/kit/hardware/ovdj-kit-wifi
+install -Dm644 -t %{buildroot}%{_libexecdir}/ovdj packaging/kit/hardware/panel.art
 install -Dm755 packaging/kit/hardware/ovdj-panel.shutdown %{buildroot}%{_prefix}/lib/systemd/system-shutdown/ovdj-panel
 install -Dm644 packaging/kit/hardware/70-ovdj-kit.rules %{buildroot}%{_udevrulesdir}/70-ovdj-kit.rules
 install -Dm644 packaging/kit/hardware/ovdj-kit.sysusers %{buildroot}%{_sysusersdir}/ovdj-kit.conf
@@ -209,12 +220,13 @@ install -Dm644 packaging/kit/hardware/wireplumber.conf %{buildroot}%{_datadir}/o
 %{_udevrulesdir}/60-ovdj-shuttlepro.rules
 %else
 %files -n ovdj-kit
-%license LICENSE
+%license LICENSE OFL-Barlow.txt
 %doc packaging/kit/GUIDE.md
 %{_bindir}/ovdj-kit
 %{_unitdir}/ovdj-kit.socket
 %{_unitdir}/ovdj-kit@.service
 %{_unitdir}/ovdj-panel.service
+%{_libexecdir}/ovdj/panel.art
 %{_libexecdir}/ovdj/ovdj-panel
 %{_libexecdir}/ovdj/ovdj-kit-wifi
 %{_prefix}/lib/systemd/system-shutdown/ovdj-panel
@@ -230,6 +242,7 @@ install -Dm644 packaging/kit/hardware/wireplumber.conf %{buildroot}%{_datadir}/o
 %if %{without desk}
 %exclude %{_datadir}/ovdj/kit
 %exclude %{_libexecdir}/ovdj/ovdj-panel
+%exclude %{_libexecdir}/ovdj/panel.art
 %exclude %{_libexecdir}/ovdj/ovdj-kit-wifi
 %endif
 %license LICENSE OFL-Barlow.txt LICENSE-signalsmith-stretch.txt LICENSE-signalsmith-linear.txt LICENSE-lua.txt

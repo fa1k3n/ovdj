@@ -13,7 +13,7 @@ ovr poller
 < 101 MATCHGAME
 <~ {"game":"1000001","events":[],"score":{"home":0,"away":0}}
 < 101 OVR
-< {"on":true,"game":"1000001","polling":true,"connected":false,"last_update":null}
+< {"on":true,"source":"ovr","game":"1000001","polling":true,"connected":false,"last_update":null}
 < 101 MATCHINFO
 <~ {"score":{"home":0,"away":0},"period":0,"clock":null,"final":false,"home":null,"away":null,"penalties":[]}
 # Failed fetches before the first page: still not connected, so nothing is sent.
@@ -23,7 +23,7 @@ ovr fail
 ovr lineup ../ovr/lineup.html
 ovr page ../ovr/events-live-1.html
 < 101 OVR
-< {"on":true,"game":"1000001","polling":true,"connected":true,"last_update":"2026-12-20 10:20:00"}
+< {"on":true,"source":"ovr","game":"1000001","polling":true,"connected":true,"last_update":"2026-12-20 10:20:00"}
 < 101 MATCH
 < {"id":"0000-gk_in-TBY","type":"gk_in","period":1,"clock":"00:00","team":"TBY","details":{"player":{"number":1,"first":"Greta","last":"Påhittad"}},"read":false,"changed":false}
 < 101 MATCH
@@ -59,7 +59,7 @@ ovr page ../ovr/events-live-1.html
 # Later: the timeout taken back, the penalty cut short by the goal, the goal's assist added, a new goal, a goalie change.
 ovr page ../ovr/events-live-2.html
 < 101 OVR
-< {"on":true,"game":"1000001","polling":true,"connected":true,"last_update":"2026-12-20 10:41:12"}
+< {"on":true,"source":"ovr","game":"1000001","polling":true,"connected":true,"last_update":"2026-12-20 10:41:12"}
 < 101 MATCH
 < {"id":"0930-timeout-TBY","type":"timeout","period":1,"clock":"09:30","team":"TBY","removed":true,"read":false,"changed":false}
 < 101 MATCH
@@ -83,7 +83,7 @@ ovr fail
 ovr fail
 ovr fail
 < 101 OVR
-< {"on":true,"game":"1000001","polling":true,"connected":false,"last_update":"2026-12-20 10:41:12"}
+< {"on":true,"source":"ovr","game":"1000001","polling":true,"connected":false,"last_update":"2026-12-20 10:41:12"}
 < 101 MATCHINFO
 <~ {"score":{"home":0,"away":2},"gametime":{"adapter":"ovr","state":"stale"},"matchdata":{"adapter":"ovr","state":"stale","score":{"home":0,"away":2}}}
 > MATCH SET HOME 1
@@ -97,7 +97,7 @@ ovr fail
 <~ {"score":{"home":1,"away":2},"period":2,"clock":"20:00","gametime":{"adapter":null,"state":null},"matchdata":{"adapter":"ovr","state":"stale","score":{"home":0,"away":2}}}
 ovr page ../ovr/events-live-2.html
 < 101 OVR
-< {"on":true,"game":"1000001","polling":true,"connected":true,"last_update":"2026-12-20 10:41:12"}
+< {"on":true,"source":"ovr","game":"1000001","polling":true,"connected":true,"last_update":"2026-12-20 10:41:12"}
 < 101 MATCHINFO
 <~ {"score":{"home":1,"away":2},"left":"20:00","matchdata":{"adapter":"ovr","state":"ok","score":{"home":0,"away":2}},"mismatch":true}
 # Back to OVR while it answers: its score at once.
@@ -112,7 +112,7 @@ ovr page ../ovr/events-live-2.html
 < 101 MATCHGAME
 <~ {"on":true,"game":"1000002","ovr":false,"polling":true,"connected":false,"last_update":null,"updated":null,"stats":null,"events":[],"score":{"home":0,"away":0},"period":0,"clock":null,"final":false,"home":null,"away":null,"penalties":[]}
 < 101 OVR
-< {"on":true,"game":"1000002","polling":true,"connected":false,"last_update":null}
+< {"on":true,"source":"ovr","game":"1000002","polling":true,"connected":false,"last_update":null}
 < 101 MATCHINFO
 <~ {"score":{"home":0,"away":0},"period":0,"clock":null,"final":false,"home":null,"away":null,"penalties":[]}
 > MATCH LOG

@@ -1,11 +1,18 @@
 # Every night: RPMs for Fedora 44 and 45, on the pre-release "nightly": ovdj-desktop and ovdj-engine for x86_64, and ovdj-engine with
 # ovdj-kit for aarch64 (a Raspberry Pi, #146). A night without new commits is skipped. Started by hand on a branch, it builds and checks
-# the RPMs, and publishes nothing. The kit's SD card (#147) is made of them, as an artifact of the run. The installer for Windows (#143) goes with them.
+# the RPMs, and publishes nothing. The kit's SD card (#147) and its update (#490) are made of them, as artifacts of the run. The installer for Windows (#143) goes with them.
+# A release is built by hand on its tag, with "release": the same packages with the release's number, and the kit's update not signed,
+# as the release key is never here (docs/release.md).
 name: Nightly RPMs
 on:
   schedule:
     - cron: "17 2 * * *"
   workflow_dispatch:
+    inputs:
+      release:
+        description: A release, on its tag v1.2.3, and not a nightly build
+        type: boolean
+        default: false
 
 permissions:
   contents: write
@@ -13,15 +20,27 @@ permissions:
 jobs:
   changed:
     runs-on: ubuntu-latest
+    timeout-minutes: 10
     outputs:
       build: ${{ steps.check.outputs.build }}
       version: ${{ steps.check.outputs.version }}
+      kit: ${{ steps.check.outputs.kit }}
+      nightly: ${{ steps.check.outputs.nightly }}
     steps:
+      - uses: actions/checkout@v4
       - id: check
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
-          echo "version=0.1.0-$(date -u +%Y%m%d)git${GITHUB_SHA:0:7}" >> "$GITHUB_OUTPUT"
+          version=$(sed -n 's/^Version: *//p' packaging/ovdj.spec)
+          if [ "${{ inputs.release }}" = true ]; then
+            [ "$GITHUB_REF" = "refs/tags/v$version" ] || { echo "::error::A release is built on its tag: v$version, the version in packaging/ovdj.spec"; exit 1; }
+            { echo "version=$version"; echo "kit=$version"; echo nightly=; } >> "$GITHUB_OUTPUT"
+          else
+            day=$(date -u +%Y%m%d)
+            # the kit's has numbers only, so that an update can tell which is newer
+            { echo "version=$version-${day}git${GITHUB_SHA:0:7}"; echo "kit=$version.$day"; echo "nightly=${day}git${GITHUB_SHA:0:7}"; } >> "$GITHUB_OUTPUT"
+          fi
           last=$(gh api "repos/$GITHUB_REPOSITORY/git/ref/tags/nightly" -q .object.sha 2>/dev/null || true)
           if [ "$GITHUB_EVENT_NAME" = schedule ] && [ "$last" = "$GITHUB_SHA" ]; then
             echo "No new commits since the last nightly"; echo build=false >> "$GITHUB_OUTPUT"
@@ -43,6 +62,7 @@ jobs:
           - arch: aarch64
             runner: ubuntu-24.04-arm
     runs-on: ${{ matrix.runner }}
+    timeout-minutes: 90
     container: registry.fedoraproject.org/fedora:${{ matrix.fedora }}
     steps:
       - name: Tools
@@ -53,7 +73,7 @@ jobs:
       - name: RPMs (with the Rust and unit tests in %check)
         run: |
           git config --global --add safe.directory "$GITHUB_WORKSPACE"
-          packaging/rpmbuild-here.sh dist "$(date -u +%Y%m%d)git$(git rev-parse --short HEAD)"
+          packaging/rpmbuild-here.sh dist "${{ needs.changed.outputs.nightly }}"
       - name: The RPMs hold the engine, its web screen and service, and on x86_64 the desktop app
         run: for r in dist/ovdj-*.${{ matrix.arch }}.rpm; do packaging/check-rpm.sh "$r" || exit 1; done
       - name: They install, and the engine starts
@@ -80,6 +100,7 @@ jobs:
   card:
     needs: [changed, rpm]
     runs-on: ubuntu-24.04-arm
+    timeout-minutes: 30
     steps:
       - uses: actions/checkout@v4
       - uses: actions/download-artifact@v4
@@ -88,9 +109,7 @@ jobs:
           path: dist
       - name: The kit's system
         run: |
-          # numbers only, so that an update (#490) can tell which is newer: 0.1.0-20261226git1a2b3c4 is 0.1.0.20261226
-          version=$(sed 's/-\([0-9]*\)git.*/.\1/' <<<"${{ needs.changed.outputs.version }}")
-          sudo podman build -f packaging/kit/image/Containerfile --build-arg "VERSION=$version" -t ovdj-kit .
+          sudo podman build -f packaging/kit/image/Containerfile --build-arg "VERSION=${{ needs.changed.outputs.kit }}" -t ovdj-kit .
       - name: The SD card
         run: sudo packaging/kit/image/make-card.sh localhost/ovdj-kit "$PWD/ovdj-kit-aarch64.raw"
       - run: sudo xz -T0 -3 ovdj-kit-aarch64.raw && ls -l ovdj-kit-aarch64.raw.xz
@@ -98,6 +117,36 @@ jobs:
         with:
           name: ovdj-kit-card-aarch64
           path: ovdj-kit-aarch64.raw.xz
+          compression-level: 0
+          retention-days: 7
+      # A nightly build is signed here, with the nightly key, and only on main. A release leaves with no signature.
+      - name: The kit's update
+        env:
+          KEY: ${{ github.ref == 'refs/heads/main' && !inputs.release && secrets.NIGHTLY_UPDATE_KEY || '' }}
+        run: |
+          rm ovdj-kit-aarch64.raw.xz
+          sudo podman save -q --format oci-dir -o oci localhost/ovdj-kit && sudo chown -R "$USER" oci
+          make() { packaging/kit/image/make-update.py --channel "$1" --version "${{ needs.changed.outputs.kit }}" --arch aarch64 --commit "$(git rev-parse HEAD)" "${@:3}" oci "$2"; }
+          name=ovdj-kit-${{ needs.changed.outputs.kit }}-aarch64
+          if [ "${{ inputs.release }}" = true ]; then
+            make release "$name.unsigned"
+          elif [ -n "$KEY" ]; then
+            key=$(umask 077; mktemp "$RUNNER_TEMP/key.XXXXXX"); trap 'rm -f "$key"' EXIT
+            printf '%s\n' "$KEY" >"$key"
+            make nightly "$name.ovdj-update" --key "$key"
+            # with the public half that the kits have
+            OVDJ_UPDATE_KEYS=packaging/kit/image/files/usr/share/ovdj/kit/keys packaging/kit/image/files/usr/libexec/ovdj/ovdj-update check "$name.ovdj-update"
+          else
+            echo "::notice::No update for kits: this is not main, or there is no nightly key (docs/release.md)"
+          fi
+          ls -l ./*.unsigned ./*.ovdj-update 2>/dev/null || true
+      - uses: actions/upload-artifact@v4
+        with:
+          name: ovdj-kit-update-aarch64
+          path: |
+            *.unsigned
+            *.ovdj-update
+          if-no-files-found: ignore
           compression-level: 0
           retention-days: 7
 
@@ -110,8 +159,9 @@ jobs:
 
   publish:
     needs: [rpm, windows]
-    if: github.ref == 'refs/heads/main'
+    if: github.ref == 'refs/heads/main' && !inputs.release
     runs-on: ubuntu-latest
+    timeout-minutes: 20
     steps:
       - uses: actions/download-artifact@v4
         with:

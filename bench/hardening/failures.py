@@ -1,0 +1,494 @@
+#!/usr/bin/env python3
+"""What goes wrong at a venue, not only the happy path (#591): the sound card is pulled out, Spotify drops, the power goes, the desk's network goes.
+Each attack is one of the issue's acceptance criteria, against the real engine, desk and kit programs.
+
+    bench/hardening/failures.py                every one of them
+    bench/hardening/failures.py output         those whose name has one of the words
+"""
+import contextlib, hashlib, json, os, pathlib, random, re, signal, subprocess, sys, time
+
+import attacks, monkey, power
+from attacks import Box
+from engine import RUNS, Broken, Client, Engine
+from soundserver import Ear, SoundServer
+from spotify_net import Spotify
+
+ROOT = pathlib.Path(__file__).resolve().parents[2]
+RUN = pathlib.Path(os.environ["XDG_RUNTIME_DIR"])
+FAILURES = []
+# known to fail: the issues, and what each line of the fault looks like. Whoever mends one takes it away here
+KNOWN = {
+    "output_lost_named": ("#605", r"put back: heard after 2\.[0-3]\d s"),
+    "output_lost_default": ("#604", r"pulled out: no event in 3 s"),
+    "spotify_drops": ("#606, #607", r"the song still plays|has not failed|does not say why"),
+    "network_lost_and_a_goal_pressed": ("#608", r"is played when it is back"),
+    "power_cut_in_update": ("#609", r"into 'waiting': 'ready', version '1\.0', 1 starts, lanes \['1-10'\]|into 'restarting': 'back', version '1\.0', 1 starts, lanes \['1-10'\]"),
+}
+
+
+def fail(kind, bad):
+    if bad:
+        raise Broken(kind, f"{len(bad)}:\n  " + "\n  ".join(b.replace("\n  ", "\n") for b in bad))
+
+
+def failure(f):
+    FAILURES.append(f)
+    return f
+
+
+def go(c, *lines):
+    for l in lines:
+        if not (r := c.ask(l)).ok:
+            raise Broken("setup", f"{l}: {r.head}")
+
+
+def listen(ear, seconds, until=None):
+    """Reads what the engine tells for so long, or until something is so."""
+    end = time.monotonic() + seconds
+    while time.monotonic() < end and not (until and until()):
+        ear.read(.02)
+
+
+USB, HDMI = "alsa_output.usb-Test_S3-00.analog-stereo", "alsa_output.platform-hdmi.hdmi-stereo"
+
+
+def output_lost(name, others, turns):
+    """What was not as the issue wants it, when the card is pulled out in a song and put back, so many times over."""
+    bad = []
+    with SoundServer(RUN / "ovdj-failures") as s:
+        for o in others:
+            s.plug(o)
+        s.plug(USB, 3000)
+        e = Engine("f-output", output=name)
+        e.env = dict(s.env)
+        with e:
+            c, ear, told, box = Client(e, "desk"), Client(e, "ear"), [], None
+            ear.on_event = lambda n, b, at: told.append((at, b)) if n == "OUTPUT" and b["channel"] == 1 else None
+            ear.ask("SUBSCRIBE")
+            go(c, 'LANE ADD 1-10 "Music" AUTO ON LOOP ON', 'LOADBG 1-10 "beat/a"', 'LOADBG 1-10 "beat/b"', "PLAY 1-10")
+            a = Ear(s, USB)
+            try:
+                box = Box(e, "f-output-box")
+                listen(ear, 3, a.loud)
+                if not a.loud():
+                    raise Broken("setup", "the song is not heard on the card")
+                box.fine()
+                for turn in range(turns):
+                    listen(ear, .5 + turn * .37 % 1)  # not always at the same place in the engine's own rounds
+                    a.stop()
+                    t = time.monotonic()
+                    s.pull(USB)
+                    (box.w / "cards").write_text("--- no soundcards ---\n")
+                    down = lambda: next((at for at, b in told if at > t and b["output"] != "ok"), None)
+                    shown = lambda: "No sound" in box.rows()
+                    listen(ear, 3, lambda: down() and shown())
+                    if not down():
+                        bad.append(f"pulled out: no event in 3 s, and STATUS says sound: {json.dumps(c.ask('STATUS').json()['sound'])}")
+                    elif down() - t > 1:
+                        bad.append(f"pulled out: told after {down() - t:.1f} s")
+                    if not shown():
+                        bad.append(f"pulled out: after 3 s the display says {box.rows()}")
+                    if not e.alive():
+                        raise Broken("crash", e.tail())
+                    listen(ear, 1 + turn * .53 % 2), c.ask("PING")
+                    s.plug(USB, 3000)
+                    (box.w / "cards").write_text(" 1 [S3 ]: USB-Audio - x\n")
+                    t = time.monotonic()
+                    a = Ear(s, USB)
+                    listen(ear, 5, lambda: a.loud(t))
+                    back = a.loud(t) and a.loud(t) - t
+                    print(f"    {name}, beside {others or 'nothing'}: heard again after {f'{back:.2f} s' if back else 'more than 5 s'}", flush=True)
+                    if not back or back > 2:
+                        bad.append(f"put back: heard after {f'{back:.2f} s' if back else 'more than 5 s'}")
+                    c.ask("PING"), ear.ask("PING")
+                    box.fine()
+            finally:
+                a.stop()
+                if box:
+                    box.stop()
+    return bad
+
+
+def output(name, turns):
+    bad = [f"beside {others or 'no other output'}: {b}" for others in ([HDMI], []) for b in output_lost(name, others, turns)]
+    fail("output lost", bad)
+
+
+@failure
+def output_lost_named():
+    """The USB card is pulled out in a song, and `default.toml` names it: told at once, on the box's display too, no crash, and heard within 2 s when it is back."""
+    output(USB, 10)
+
+
+@failure
+def output_lost_default():
+    """The same as the kit is set up: its output is "default", and PipeWire moves the song to whatever other output there is."""
+    output("default", 3)
+
+
+@failure
+def spotify_drops():
+    """The internet goes in a Spotify song, and Spotify's player says so in either of its two ways: the song ends `FAILED` soon after it is silent, one pressed
+    meanwhile too, the desk says why, a song of this computer still plays, and Spotify does when the internet is back."""
+    first, second = "spotify:track:4uLU6hMCjMI75M1A2tKUQC", "spotify:track:7ouMYWpwJ422jRcDASZB7P"
+    within, bad = 15, []  # s: a load that hangs is given 10 s by the player's page
+    if not os.path.exists(monkey.EXE):
+        raise Broken("setup", "there is no desktop (OVDJ_DESKTOP)")
+    for how in "not_ready", "playback_error":
+        with SoundServer(RUN / "ovdj-failures") as s:
+            s.plug(USB, 3000)
+            e = Engine("f-spotify", output=USB)
+            e.env = dict(s.env)
+            net, desk, a = Spotify(e, RUNS / "f-spotify-net"), None, None
+            try:
+                with e:
+                    c, ear, ends, ready = Client(e, "desk"), Client(e, "ear"), [], []
+
+                    def event(n, b, at):
+                        if n == "END":
+                            ends.append((at, b["layer"], b["reason"]))
+                        elif n == "STREAMING":
+                            ready.append((at, b.get("state")))
+                    ear.on_event = event
+                    ear.ask("SUBSCRIBE")
+
+                    def wait(seconds, until=None):
+                        end = time.monotonic() + seconds
+                        while time.monotonic() < end and not (until and until()):
+                            listen(ear, 1, until), c.ask("PING"), ear.ask("PING")
+                    failed = lambda lane, t: next((at - t for at, l, why in ends if l == lane and at > t and why == "FAILED"), None)
+                    wait(10, lambda: any(x == "ready" for _, x in ready))
+                    go(c, 'LANE ADD 1-10 "Music"', 'LANE ADD 1-20 "Break music"', 'LANE ADD 1-30 "Penalty"', 'LOADBG 1-10 "beat/a"', f"LOADBG 1-20 {first}", f"LOADBG 1-30 {second}")
+                    wait(1)
+                    desk = monkey.Desk(e)
+                    desk.start()
+                    a = Ear(s, USB)
+                    go(c, "PLAY 1-20")
+                    wait(4)
+                    if not a.loud():
+                        raise Broken("setup", f"the made-up Spotify is not heard: {e.tail()}")
+
+                    def says(what):
+                        seen = [desk.text(x) for x in ("ovcp-warning", "toast")]
+                        if not any(x and "potify" in x for x in seen):
+                            bad.append(f"{how}: {what}, and the desk does not say why: {seen}, at the bottom {desk.text('status-spotify')!r}")
+
+                    t = time.monotonic()
+                    net.net(how)
+                    wait(3 + within, lambda: failed("1-20", t))
+                    if failed("1-20", t) is None:
+                        silent = max(x for x, v in a.heard if v > .003) - t
+                        now = json.loads(c.ask("INFO 1-20").body[0])["foreground"]
+                        bad.append(f"{how}: silent {silent:.0f} s after the internet went, and {3 + within} s after it the song still plays, at {now and now['position']} ms")
+                    says("the song is silent")
+                    c.ask("STOP 1-20 MIX 0")
+                    t = time.monotonic()
+                    if c.ask("PLAY 1-30").ok:
+                        wait(within, lambda: failed("1-30", t))
+                        if failed("1-30", t) is None:
+                            bad.append(f"{how}: another song of Spotify is pressed without the internet, and after {within} s it has not failed")
+                        says("another is pressed")
+                        c.ask("STOP 1-30 MIX 0")
+                    wait(1)
+                    t = time.monotonic()
+                    go(c, "PLAY 1-10")
+                    wait(2, lambda: a.loud(t))
+                    if not a.loud(t):
+                        bad.append(f"{how}: a song of this computer is not heard")
+                    go(c, "STOP 1-10 MIX 0")
+                    t = time.monotonic()
+                    net.net("up")
+                    wait(5, lambda: any(at > t and x == "ready" for at, x in ready))
+                    go(c, f"PLAY 1-20 {first}")
+                    wait(3)
+                    t = time.monotonic()
+                    wait(1)
+                    if not a.loud(t):
+                        bad.append(f"{how}: Spotify is not heard again when the internet is back")
+                    if not e.alive():
+                        raise Broken("crash", e.tail())
+            finally:
+                for x in (desk, a, net):
+                    if x:
+                        x.stop()
+    fail("spotify drops", bad)
+
+
+class Network:
+    """The engine's network and the desk's, joined by a cable that can go: two network namespaces in a user namespace of this test's own, so nothing of this
+    computer's network is touched. This program has to run in the engine's (`in_own_network`)."""
+    BOX, DESK = "10.77.0.1", "10.77.0.2"
+
+    def __enter__(self):
+        ip = lambda *a: subprocess.run(["ip", *a], check=True)
+        self.far = subprocess.Popen(["unshare", "--net", "sleep", "infinity"], stdout=subprocess.DEVNULL)
+        self.home, self.away = os.open("/proc/self/ns/net", os.O_RDONLY), None
+        try:
+            end = time.monotonic() + 5
+            while os.readlink(f"/proc/{self.far.pid}/ns/net") == os.readlink("/proc/self/ns/net"):
+                if time.monotonic() > end:
+                    raise Broken("setup", "no network for the desk")
+                time.sleep(.02)
+            self.away = os.open(f"/proc/{self.far.pid}/ns/net", os.O_RDONLY)
+            ip("link", "set", "lo", "up"), ip("link", "add", "box", "type", "veth", "peer", "name", "desk", "netns", str(self.far.pid))
+            ip("addr", "add", self.BOX + "/24", "dev", "box"), ip("link", "set", "box", "up")
+            with self.desk():
+                ip("link", "set", "lo", "up"), ip("addr", "add", self.DESK + "/24", "dev", "desk"), ip("link", "set", "desk", "up")
+        except BaseException:
+            self.__exit__()
+            raise
+        return self
+
+    def __exit__(self, *_):
+        # the desk's end goes with it; else the name is taken for a while
+        subprocess.run(["ip", "link", "del", "box"], stderr=subprocess.DEVNULL)
+        self.far.kill(), self.far.wait()
+        for ns in self.home, self.away:
+            if ns is not None:
+                os.close(ns)
+
+    @contextlib.contextmanager
+    def desk(self):
+        """What is started and connected in here is on the desk's side."""
+        os.setns(self.away, os.CLONE_NEWNET)
+        try:
+            yield
+        finally:
+            os.setns(self.home, os.CLONE_NEWNET)
+
+    def lose(self, how):
+        """`down`: the desk's Wi-Fi is gone, and its computer knows. `silent`: it is out of range, and nothing gets through either way."""
+        with self.desk():
+            subprocess.run(["ip", "link", "set", "desk", "down"] if how == "down" else ["tc", "qdisc", "add", "dev", "desk", "root", "netem", "loss", "100%"], check=True)
+        if how == "silent":
+            subprocess.run(["tc", "qdisc", "add", "dev", "box", "root", "netem", "loss", "100%"], check=True)
+
+    def back(self, how):
+        with self.desk():
+            subprocess.run(["ip", "link", "set", "desk", "up"] if how == "down" else ["tc", "qdisc", "del", "dev", "desk", "root"], check=True)
+        if how == "silent":
+            subprocess.run(["tc", "qdisc", "del", "dev", "box", "root"], check=True)
+
+
+def in_own_network(f):
+    """Runs an attack in a user and network namespace of its own: this program again, for that one."""
+    def run():
+        if os.environ.get("OVDJ_OWN_NETWORK"):
+            return f()
+        code = f"import sys; sys.path.insert(0, {str(ROOT / 'bench/hardening')!r}); import failures\ntry: failures.{f.__name__}()\nexcept failures.Broken as x: sys.exit('BROKEN ' + str(x))"
+        r = subprocess.run(["unshare", "--user", "--map-root-user", "--net", sys.executable, "-B", "-u", "-c", code], env=os.environ | {"OVDJ_OWN_NETWORK": "1"}, stderr=subprocess.PIPE, text=True)
+        if r.returncode:
+            if r.stderr.startswith("BROKEN "):
+                raise Broken("network", r.stderr[7:].strip())
+            raise RuntimeError(r.stderr)
+    run.__name__, run.__doc__ = f.__name__, f.__doc__
+    return run
+
+
+def network_lost(how, seconds, press=None):
+    """What was wrong when the desk's network goes for so long in a game. `press`: a goal is pressed on the desk so long after it went."""
+    bad = []
+    with Network() as net, SoundServer(RUN / "ovdj-f-net") as s:
+        s.plug(USB, 3000)
+        e = Engine("f-network", output=USB, listen="0.0.0.0")
+        e.env = dict(s.env)
+        with e:
+            c, desk, a = Client(e, "another desk"), monkey.Desk(e, net.BOX), None
+            go(c, 'LANE ADD 1-10 "Intermission" AUTO ON LOOP ON', 'LANE ADD 1-20 "Break music" AUTO ON LOOP ON', 'LANE ADD 1-60 "Home goal"', 'LOADBG 1-10 "beat/a"', 'LOADBG 1-10 "beat/b"', 'LOADBG 1-20 "beat/b"',
+               'LOADBG 1-20 "beat/a"', 'LOADBG 1-60 "goals/a"', "MATCH SET PERIOD 1 CLOCK 5:00 RUN ON", "PLAY 1-10")
+            try:
+                with net.desk():
+                    desk.start()
+                # another computer's desk is paired first, with the PIN the engine has said
+                desk.do(op="click", name="ovcp-offline"), time.sleep(1), c.ask("PING")
+                pin = re.findall(r"pairing PIN for a new screen: (\d+)", e.log.read_text(errors="replace"))[-1]
+                desk.do(op="type", name="pair-pin", text=pin), desk.do(op="click", name="pair-go"), time.sleep(1), c.ask("PING")
+                desk.do(op="click", name="ovcp-nav-in-game")
+                a = Ear(s, USB)
+                time.sleep(2)
+                monkey.agree(desk, c)
+                t = time.monotonic()
+                net.lose(how)
+                known = None
+                changed = pressed = False
+                while (now := time.monotonic() - t) < seconds:
+                    time.sleep(.2)
+                    c.ask("PING")
+                    if known is None and not desk.do(op="state")["connected"]:
+                        known = now
+                    if press and not pressed and now > press:
+                        pressed = True
+                        desk.do(op="click", name="ovcp-pad-1-60")
+                    if not changed and now > seconds / 2:  # another desk goes on meanwhile
+                        changed = True
+                        go(c, "MATCH SET SCORE 3 1", "PLAY 1-20", 'LANE ADD 1-30 "Penalty"', 'LANE SET 1-10 NAME "Pause"')
+                goal = lambda: any("goals/a" in l and "audio: Start" in l for l in e.log.read_text(errors="replace").splitlines())
+                played = goal()
+                back = time.monotonic()
+                net.back(how)
+                took = None
+                while took is None and time.monotonic() < back + 30:
+                    c.ask("PING")
+                    with contextlib.suppress(Broken):
+                        if desk.do(op="state")["connected"]:
+                            monkey.agree(desk, c)
+                            took = time.monotonic() - back
+                    time.sleep(.1)
+                time.sleep(3), c.ask("PING")
+                loud = [x for x, v in a.heard if v > .003]
+                gap = max((y - x for x, y in zip(loud, loud[1:])), default=99)
+                print(f"    {how}, {seconds} s: the desk knew after {known and round(known, 1)} s, had the true state {took and round(took, 1)} s after the network was back; longest silence {gap:.2f} s", flush=True)
+                if known is None and seconds >= 20:
+                    bad.append("the desk never said that it was offline")
+                if gap > 1:
+                    bad.append(f"the music was silent for {gap:.1f} s")
+                if took is None:
+                    bad.append(f"30 s after the network was back the desk is {'connected, and shows something else than the engine has' if desk.do(op='state')['connected'] else 'not connected'}")
+                if press and goal() and not played:
+                    bad.append(f"a goal pressed {press} s after the network went is played when it is back, {seconds - press:.0f} s late")
+                desk.faults()
+            finally:
+                desk.stop()
+                if a:
+                    a.stop()
+    return [f"{how}, {seconds} s: {b}" for b in bad]
+
+
+@failure
+@in_own_network
+def network_lost_in_a_game():
+    """The desk's Wi-Fi goes for 30 s in a game: the music plays on, the desk connects again by itself and shows what is true, also what another desk did meanwhile."""
+    bad = [b for how in ("down", "silent") for b in network_lost(how, 30)]
+    fail("network lost", bad)
+
+
+@failure
+@in_own_network
+def network_lost_and_a_goal_pressed():
+    """A goal pressed on a desk whose network has just gone is never played when the network is back: by then the game goes on."""
+    bad = [b for how, seconds in (("silent", 4), ("silent", 8), ("down", 8), ("down", 20)) for b in network_lost(how, seconds, .5)]
+    fail("late goal", bad)
+
+
+def machine(seed):
+    if why := power.can():
+        raise Broken("setup", f"no virtual machine here: {why}")
+    return power.Machine(RUNS / f"f-power-{os.getpid()}", os.environ.get("OVDJ", ROOT / "target/release/ovdj-engine"), seed)
+
+
+def plays_in(log):
+    """How many plays the play log has, and what is wrong with its chain. A line that a power cut left unfinished is no entry."""
+    n, prev, bad = 0, None, []
+    for l in log.splitlines():
+        digest, _, entry = l.partition(" ")
+        if hashlib.sha256(entry.encode()).hexdigest() != digest:
+            bad.append(f"no entry: {l[:80]!r}")
+            continue
+        e = json.loads(entry)
+        if prev is not None and e["prev"] != prev:
+            bad.append(f"entry {e['n']} does not follow the one before it")
+        prev = digest
+        n += e["kind"] == "play"
+    return n, bad
+
+
+@failure
+def power_cut_in_play(cuts=8, seed=None):
+    """The power goes while songs play and lanes change, eight times over: the engine is there again by itself, with everything in its state and its play log that was said more
+    than 1 s before."""
+    seed = seed or int(time.time())
+    d, bad, m = random.Random(seed), [], machine(seed)
+    try:
+        m.start()
+        c = Client(m, "desk")
+        go(c, 'LANE ADD 1-10 "0"', 'LANE ADD 1-60 "Goal"')
+        n = plays = harmed = 0
+        for cut in range(cuts):
+            t, said, end = time.monotonic(), [], d.uniform(2.5, 5)  # what the engine said yes to, and when
+            while time.monotonic() < t + end:
+                n += 1
+                go(c, f'LANE SET 1-10 NAME "{n}"')
+                if n % 4 == 0:
+                    go(c, f'PLAY 1-60 "goals/{d.choice("ab")}"')
+                    plays += 1
+                said.append((time.monotonic(), n, plays))
+                time.sleep(d.choice([.01, .05, .1]))
+            careless = int(m.file("/run/careless") or 0)
+            at = time.monotonic()
+            lost, of = m.cut()
+            _, sure, sure_plays = [x for x in said if x[0] < at - 1][-1]
+            t = time.monotonic()
+            m.start()
+            took = time.monotonic() - t
+            c = Client(m, "desk")
+            ls = attacks.lanes(c.ask("INFO").json())
+            has, (logged, wrong) = int(ls["1-10"]["name"]), plays_in(m.file("/data/ovdj/ovcp-play-log.txt") or "")
+            kept = (m.file("/run/before") or "").strip()
+            kept = int(kept) if kept.isdecimal() else 0  # it may be there, and full of zeros
+            harmed += kept < careless - 5
+            print(f"    cut {cut + 1}: {lost} of {of} blocks on their way were lost; back after {took:.0f} s with change {has} of {n} (at least {sure}), {logged} plays of {plays} (at least {sure_plays}); the careless file has {kept} of {careless}", flush=True)
+            if not sure <= has <= n:
+                bad.append(f"cut {cut + 1}: the state has change {has}, and {sure} was made more than 1 s before the cut")
+            if not sure_plays <= logged <= plays:
+                bad.append(f"cut {cut + 1}: the play log has {logged} plays, and {sure_plays} were made more than 1 s before the cut")
+            if any("does not follow" in w for w in wrong):
+                bad.append(f"cut {cut + 1}: the play log's chain is broken: {wrong}")
+            if set(ls) != {"1-10", "1-60"}:
+                bad.append(f"cut {cut + 1}: the lanes are {sorted(ls)}")
+            n, plays = max(n, has), logged
+        if not harmed:
+            raise Broken("setup", "a file that nobody asked to be safe has survived every cut: these cuts prove nothing")
+    finally:
+        m.stop()
+    fail(f"power cut, seed {seed}", bad)
+
+
+@failure
+def power_cut_in_update(seed=None):
+    """The power goes in each part of an update: the box starts by itself on a version that is whole, with its lanes, and the update that was asked for goes on
+    by itself to its end, once."""
+    seed = seed or int(time.time())
+    d, bad = random.Random(seed), []
+    # the word of the updater that is waited for, and how long after it the power goes: an update takes about 5 s here, and is the version that starts 1 s after "restarting"
+    for word, after in ("checking", 0), ("waiting", 1), ("waiting", 7), ("installing", .3), ("installing", d.uniform(1, 2)), ("restarting", d.uniform(0, .8)), ("restarting", d.uniform(1.2, 1.5)):
+        m = machine(seed)
+        try:
+            m.update(), m.start()
+            c = Client(m, "desk")
+            go(c, 'LANE ADD 1-10 "Music" AUTO ON LOOP ON', 'LOADBG 1-10 "beat/a"', 'LOADBG 1-10 "beat/b"')
+            if word == "waiting":
+                go(c, "PLAY 1-10")
+            time.sleep(1.5)
+            told = lambda: json.loads(m.file("/run/ovdj-update.json") or "{}").get("state")
+            m.run("/work/ovdj-update take /work/u.ovdj-update && /work/ovdj-update install")
+            end = time.monotonic() + 30
+            while told() != word:
+                if time.monotonic() > end:
+                    raise Broken("setup", f"the update never says {word!r}, but {told()!r}: {m.tail()}")
+                time.sleep(.02)
+            time.sleep(after)
+            lost, of = m.cut()
+            boots = m.log.read_text(errors="replace").count("BOOT version")
+            m.start()
+            # one that was asked for goes on; one that was only being read is as if it had never come
+            ends, end = ("none",) if word == "checking" else ("updated",), time.monotonic() + 60
+            while told() not in ends and time.monotonic() < end and not (word == "restarting" and told() == "back"):
+                time.sleep(.2)
+            time.sleep(4)  # it stays so, or it restarts once more
+            m.wait()
+            state, version = told(), (m.file("/data/version") or "").strip()
+            starts = m.log.read_text(errors="replace").count("BOOT version") - boots
+            has = sorted(attacks.lanes(Client(m, "desk").ask("INFO").json()))
+            print(f"    cut {after:.1f} s into {word!r}: {lost} of {of} blocks lost; then {state!r}, version {version}, after {starts} start(s)", flush=True)
+            if state not in ends or version != ("1.0" if word == "checking" else "1.1") or starts > 2 or has != ["1-10"]:
+                bad.append(f"cut {after:.1f} s into {word!r}: {state!r}, version {version!r}, {starts} starts, lanes {has}")
+        except Broken as x:
+            bad.append(f"cut {after:.1f} s into {word!r}: {x}")
+        finally:
+            m.stop()
+    fail(f"power cut in an update, seed {seed}", bad)
+
+
+if __name__ == "__main__":
+    os.nice(19 - os.nice(0))
+    attacks.main(FAILURES, KNOWN)

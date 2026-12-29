@@ -1279,7 +1279,8 @@ voltage of the scoreboard's jack before anything is connected.** Without the har
 5. In **Automation & Alerts**, add **One minute left of a period**, and **Intermission music when a period ends** with **Intermission**. Start and
    stop the arena's clock in the period. → No music starts or stops: that is yours to do. Set the clock to 18:50 while the arena's runs. → The
    alert comes ten seconds later. Let the period run out. → The intermission's music starts when the arena's clock stops, or within a minute if
-   the desk's clock was some seconds behind (#552). Start the next period. → No music starts.
+   the desk's clock was some seconds behind (#552). Start the next period. → No music starts. Set the clock to 39:55, stop the arena's clock a second
+   later, and restart the Engine at once. → About a minute after it is back the intermission's music starts (#579).
 6. Write down what the arena's clock does before the game and in the intermission: does the desk's clock start when a warm-up or an
    intermission is counted down on the scoreboard?
 7. Pull the cable out while the clock runs. → The desk's clock stops. Press **By hand**, and go on with the clock in **In-game**.
@@ -2183,29 +2184,33 @@ Client ID given once: `ovdj-engine --spotify-client-id ID` as the user that runs
 
 ### G12. The box: display, lamp, sound card and Wi-Fi **[HW]**
 
-Covers: RP-207, RP-208, RP-209, RP-213
+Covers: RP-207, RP-208, RP-209, RP-213, RP-214, RP-215
 Needs: the box of #532, with a card as in G9 and an `admin` password in **ovdj-kit.txt**. None of this has been tried on a real Pi.
 
-1. Plug the power in. → The green lamp blinks, and the display says **Startar …** Within some minutes the lamp is steady, and the display has
-   **OV DJ Engine** and **0 skärmar** on the left, **ovdj.local** and an address on the right. Write down how long each took. Is it the right way up, whole at both
+1. Plug the power in. → The green lamp blinks, and on the display the logo turns, with **OV DJ** and **Startar …** Within some minutes the lamp is steady, and the display goes over,
+   without a jump, to **Klar**, **ovdj.local** and an address. Write down how long it was dark after the power came, and how long it all took. Does the record turn evenly? Is it the right way up, whole at both
    sides, and easy to read from where you stand?
 2. Run `ssh admin@ovdj.local`, and there `sudo /usr/libexec/ovdj/ovdj-panel check`. → **ok** on every line. If not, it says what to look at. If the display and
    the lamp are both missing, run `ls /proc/device-tree/leds` and send what it says: Fedora may have started with another device tree than the Pi's.
-3. Open <http://ovdj.local> on a phone. → The display says **1 skärm**.
-4. Press **Home goal**. → Loud and clear from LINE OUT. The display has the song and who made it, and a bar that grows as it plays.
+3. Open <http://ovdj.local> on a phone, and press **Home goal**. → Loud and clear from LINE OUT. The display has the song and who made it, **1 skärm**, a bar that grows as it
+   plays, and two meters, **L** and **R**, that follow the music with no delay you can see.
+4. Copy a song with a cover and a long title to the kit, and play it. → The cover is on the left, and the title moves to its end and begins again, evenly. Listen for a
+   minute, also while the title moves. → No gaps in the sound. Play a song with one side silent. → Only the other meter moves.
 5. Pull the USB sound card out. → The display says **Inget ljud** and **USB-ljudkortet saknas**, and the lamp gives two short flashes at a time. Put it back, and play
    again. → The sound is back in LINE OUT, and the lamp is steady.
 6. Run `nmcli device` on the box. → One Wi-Fi is connected, and the other one is **unmanaged**. Walk away with the phone, and write down how far it holds.
-7. With nothing playing and no game on, press the button on the front. → **Stänger av …** at once, and then **Avstängd. Nu kan du stänga av strömmen** with the lamp off.
+7. With nothing playing and no game on, press the button on the front. → **Stänger av …** at once, and then **Avstängd. Nu kan du bryta strömmen** with the lamp off.
    Write down how long it took, and whether the text is still there a minute later. Press the button. → It starts, with the shortcuts, the score and the list of what was played.
 8. Switch the power off and on once. Play a song and press the button. → **Musik spelas. Tryck igen för att stänga av**, and the song plays on. Wait 4 seconds. → The display is as before. Press,
    wait a second, and press again. → It shuts down.
-9. Start it, start the 1st period and stop its clock, with nothing playing, and press the button once. → **En match pågår**, and it does not shut down. Run
+9. Start it, start the 1st period and stop its clock, with nothing playing, and press the button once. → **Match pågår**, and it does not shut down. Run
    `sudo systemctl --user -M ovdj@ restart ovdj-engine`, and press again when the display has the address. → The same (#582).
 10. Hold the button down while you switch the power on, and for a minute more. → It starts, and stays on.
 11. Play a song, and cut the power in the middle of it. Switch on again. → It starts as usual, with the shortcuts, the score and the list of what was played.
-12. Put an update on a stick, as in G10. → While it is laid down the lamp blinks, and the display says **Uppdaterar. Stäng inte av strömmen**. Press the button
+12. Put an update on a stick, as in G10. → While it is laid down the lamp blinks, and the display says **Uppdaterar … Stäng inte av strömmen**. Press the button
     then. → Nothing happens.
+13. Leave it with nothing playing and no game on. → After 10 minutes the display is darker, and after 20 only the logo is there, and drifts. Press the button once. →
+    **Stänga av? Tryck igen inom 4 sekunder**, and after 4 seconds **Klar**. It does not shut down. Leave it for 20 minutes more, and play a song. → The song is on the display at once.
 
 ### G13. Update the kit from OV DJ Desktop **[HW] [2 PC]**
 
@@ -2224,6 +2229,57 @@ Needs: G9, a laptop with OV DJ Desktop, and a published release newer than what 
 8. On a phone on the kit's Wi-Fi: **Setup** › **OV DJ Engine**. → It says the same as the laptop.
 
 ---
+
+### G14. The v1 box, built and tested **[HW]**
+
+Covers: the box as built (#147, #532), before any v2 idea. The owner froze v1 on 2026-12-28: Raspberry Pi 4 (4 GB), the PETG-CF case with the steel plate,
+the Noctua 40 mm fan, the Sound Blaster Play! 3 to the RCA jacks, the 3.12" SSD1322 display, the green lamp, the front button, the lit power rocker, the scoreboard
+input (PC817), the MT7612U Wi-Fi with its antenna, the front USB socket, LAN. Each step is **pass** or **fail**; write down the numbers. A fail is fixed, or
+written down as an issue, before the box goes to a venue.
+
+**Before anything is connected**
+1. **The scoreboard's voltage.** Measure the voltage on the scoreboard's jack, with the clock running and stopped, and write both down. → **Pass**: the
+   input's resistor on the interface board is the one for that voltage (5, 12 or 24 V), and the opto's LED gets 5–15 mA. Nothing is connected before this.
+2. **The power path**, with a multimeter, the Pi out: the rocker cuts 5 V, the lamp is lit only when on, and 5 V never reaches a GPIO pin. Before boards are
+   ordered, the 5 V path and the scoreboard input are looked at by someone who knows electronics. → **Pass**: their yes, written on #532.
+
+**Assembly**
+3. **Fit.** Every part goes in without force; the lid closes with its four screws; nothing touches the fan; the USB and LAN plugs go in and out; the SD
+   card can be reached as the design says. → **Pass**: assembled in under 30 minutes with the guide, and nothing had to be cut or filed.
+4. **The plate and the feet.** On a table, the box does not rock, and the cables at the back do not tip it. → **Pass**.
+
+**First start**
+5. **Boot time.** Switch on and time it. → **Pass**: the display moves within 15 s, and says **Ready** with the address within 90 s.
+6. **The display, the lamp and the button**: G12, steps 1–3 and 7–8. → **Pass**: as written there.
+
+**Heat** (the case is PETG-CF; PETG softens at about 80 °C)
+7. **One hour with the lid on**, at room temperature, playing music the whole time with a phone connected (`sudo ovdj-kit load` may drive it). Every 10 minutes
+   write down `vcgencmd measure_temp` and, at the end, `vcgencmd get_throttled`. → **Pass**: below 75 °C all the time, `throttled=0x0`, and the
+   fan can be heard only from close by.
+8. **The case itself** after step 7: feel the lid above the Pi, and measure it if you can. → **Pass**: warm, not hot; below 45 °C.
+
+**Sound**
+9. **Noise.** Connect the RCA output to the PA or a mixer, nothing playing, the channel at the level used in a game. → **Pass**: no hum or hiss heard from
+   the loudspeakers at a metre. If there is hum, try a ground loop isolator, and write down whether it helped.
+10. **Level and channels.** Play a song. → **Pass**: left is left and right is right, the level is the same as from the laptop at the same setting, and the
+    display's L and R meters move with it.
+11. **Pull the USB sound card** while a song plays. → **Pass**: G12 step 5.
+
+**Network**
+12. **Wi-Fi range.** With a phone on the box's own Wi-Fi, walk away through the hall. → **Pass**: the phone's screen still answers within a second at 20 m with
+    the box at the boards. Write down where it stopped.
+13. **LAN.** With a cable to the venue's network. → **Pass**: the desk on the same network finds and plays it.
+
+**The scoreboard**
+14. **The signal.** Connect the scoreboard (after step 1). Start and stop the clock ten times. → **Pass**: OV DJ's clock follows every start and stop within half a
+    second, and never starts or stops by itself in 10 minutes standing still.
+
+**Power**
+15. **Cut the power** during a song, and at the rocker during an intermission. → **Pass**: G12 step 11, and the SD card is still good after five such cuts.
+16. **Ten starts and stops** with the front button. → **Pass**: all ten shut down to **Safe to switch off** and start again with the button.
+
+**At a real game** (last)
+17. One whole game with the box as the only player. → **Pass**: no silence that was not meant, no restart, and the numbers of steps 5, 7, 12 and 14 hold.
 
 ## Part H. OV DJ Desktop and OV DJ Engine on Windows
 
@@ -2515,6 +2571,7 @@ Write **OK**, **Fail** or **Skipped**, and a few words.
 | G11 | Spotify on the Pi | Pi, laptop, Spotify Premium [HW] [2 PC] | |
 | G12 | The box: display, lamp, sound card and Wi-Fi | The box [HW] | |
 | G13 | Update the kit from OV DJ Desktop | Pi, laptop, phone [HW] [2 PC] | |
+| G14 | The v1 box, built and tested (pass or fail) | the built box, PA, scoreboard, multimeter [HW] | |
 | H1 | Install | Engine computer, Windows PC [HW] [2 PC] | |
 | H2 | Use it with Engine | Engine computer, Windows PC [HW] [2 PC] | |
 | H3 | The Stream Deck on Windows | Engine computer, Windows PC, deck [HW] [2 PC] | |
