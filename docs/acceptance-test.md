@@ -2112,14 +2112,15 @@ Needs: G2.
 
 ### G4. The kit on the venue's Wi-Fi **[HW]**
 
-Covers: RP-122, RP-223, RW-33
-Needs: G3, opened as `http://ovdj.local`, and a Wi-Fi you know.
+Covers: RP-122, RP-223, RW-33, DC-183
+Needs: G3, opened as `http://ovdj.local`, a Wi-Fi you know, and for step 3 OV DJ Desktop on a laptop on that Wi-Fi.
 
 1. In **Setup › Network**, press **The venue's**. → The networks near you.
 2. Choose yours, write a **wrong** password and press **Join**. → Within about a minute the kit's own network is back, and the screen says what went
    wrong.
 3. Do it again with the right password. Join the same network with the phone. → <http://ovdj.local> opens, and does not ask for a PIN again. **Setup › Network** says
-   **On** your network and the address, and so do OV DJ Desktop's **Setup › Server** and, in turn with the address, the display.
+   **On** your network and the address, and so do OV DJ Desktop's **Setup › Server** when it is connected to `ovdj.local` and, in turn with the address, the
+   display. Connect the desk to the laptop's own Engine. → **Setup › Server** says nothing about a network.
 4. Open it on another phone. → That one must give a PIN: the display shows it, or `sudo ovdj-kit pin`.
 5. Switch your Wi-Fi's router off and on again, with nobody touching the kit. → When the router is back, so is the kit, on the same network.
 6. Switch the router off for five minutes. → After about two minutes the kit makes its own network. The display says **Hittar inte** and the network's name, in turn with
@@ -2638,7 +2639,7 @@ Write **OK**, **Fail** or **Skipped**, and a few words.
 | G1 | Make the kit | Pi, phone [HW] [2 PC] | |
 | G2 | Play from a phone | Pi, phone [HW] | |
 | G3 | Another Wi-Fi name and password | Pi, phone [HW] | |
-| G4 | The kit on the venue's Wi-Fi | Pi, phone [HW] | |
+| G4 | The kit on the venue's Wi-Fi | Pi, laptop, phone [HW] | |
 | G5 | Take the kit away | Pi [HW] | |
 | G6 | The list of what was played, on the kit | Pi, laptop [HW] [2 PC] | |
 | G7 | A hand-over on the beat, on the Pi | Pi, laptop [HW] [2 PC] | |
