@@ -219,6 +219,10 @@ install -Dm644 packaging/kit/hardware/wireplumber.conf %{buildroot}%{_datadir}/o
 %{_udevrulesdir}/60-ovdj-streamdeck.rules
 %{_udevrulesdir}/60-ovdj-shuttlepro.rules
 %else
+# A kit that was set up by an older version (#663): what brings its own network back when the venue's is gone is a service of its own now
+%posttrans -n ovdj-kit
+if systemctl -q is-enabled ovdj-kit.socket 2>/dev/null; then systemctl enable ovdj-kit-network.service && systemctl restart ovdj-kit-network.service; fi || :
+
 %files -n ovdj-kit
 %license LICENSE OFL-Barlow.txt
 %doc packaging/kit/GUIDE.md

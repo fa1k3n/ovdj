@@ -11,6 +11,7 @@ if [ "$name" = ovdj-kit ]; then
     for f in /usr/bin/ovdj-kit /usr/share/ovdj/kit/kit.json /usr/share/ovdj/kit/load.py /usr/share/ovdj/kit/music/goals/red-light.flac /usr/lib/firewalld/zones/ovdj.xml /usr/lib/firewalld/zones/ovdj-cable.xml /usr/lib/systemd/system/ovdj-kit.socket /usr/lib/systemd/system/ovdj-kit@.service /usr/lib/systemd/system/ovdj-kit-network.service; do
         echo "$files" | grep -qx "$f" || { echo "missing in $rpm: $f" >&2; exit 1; }
     done
+    rpm -qp --scripts "$rpm" | grep -q 'enable ovdj-kit-network.service' || { echo "$rpm: an older kit does not get ovdj-kit-network.service" >&2; exit 1; }
     echo "$rpm: all there"
     exit
 fi

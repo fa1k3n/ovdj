@@ -25,8 +25,11 @@ printf '[server]\nuse-ipv4=yes\n[publish]\npublish-hinfo=no\n#publish-aaaa-on-ip
 echo 'echo "alsa_output.usb-card.analog-stereo  USB card"' >>"$T/bin/runuser"
 echo '[ "$1" = -u ] && [ "$2" = ovdj ] && { [ -e "$T/user" ] && echo 1001 || exit 1; exit; }; exec /usr/bin/id "$@"' >"$T/bin/id"
 echo 'touch "$T/user"' >>"$T/bin/useradd"
+# the service that brings the kit's own network back is on, unless $T/unwatched is there; enable turns it on
+echo 'case "$*" in "-q is-enabled ovdj-kit-network.service") [ ! -e "$T/unwatched" ] ;; "enable --now ovdj-kit-network.service") rm -f "$T/unwatched" ;; esac' >>"$T/bin/systemctl"
 cat >"$T/bin/nmcli" <<'N'
 echo "nmcli $*" >>"$LOG"
+. "$T/power"
 # more than a pipe holds: what is looked for is found although nmcli is still writing
 many() { printf "$1\\n%.0s" {1..12000}; }
 case "$*" in
@@ -35,9 +38,18 @@ case "$*" in
     *'up OV DJ kit') [ ! -e "$T/no-own" ] ;;
     *'show --active') echo lo:activated; if [ -e "$T/on-venue" ]; then echo "OV DJ venue:activated"; elif [ ! -e "$T/on-nothing" ]; then echo "OV DJ kit:activated"; fi; many bridge:activated ;;
     *'IP4.ADDRESS connection show OV DJ venue') echo 192.168.7.31/24 ;;
+    'connection delete OV DJ venue') /usr/bin/rm -f "$T/root/etc/NetworkManager/system-connections/ovdj-venue.nmconnection" ;;
     *'wifi list --rescan yes') echo "80:WPA2:Norrvik: Arena" ;;
 esac
 N
+# the power goes before the step whose number is in $T/cut: a step is a command that changes a file or asks NetworkManager
+cat >"$T/power" <<'P'
+if [ -e "$T/cut" ]; then
+    left=$(($(cat "$T/cut") - 1)); echo $left >"$T/cut"
+    [ $left -ne 0 ] || kill -9 -- "-$(cut -d' ' -f5 /proc/$$/stat)"
+fi
+P
+for c in mv rm; do printf '#!/bin/sh\n. "$T/power"\nexec /usr/bin/%s "$@"\n' $c >"$T/bin/$c"; done
 sed -i '1{/^#!/!s/^/#!\/bin\/sh\n/}' "$T/bin/id" "$T/bin/nmcli"
 chmod +x "$T/bin/"*
 
@@ -199,6 +211,45 @@ kill $watching; wait $watching 2>/dev/null || true
 kit wifi own || bad "own"; ! grep -q autoconnect=false "$own" || bad "its own network does not start by itself"
 touch "$T/wrong-password"
 ok "it stays on the venue's network until that is gone, and says so"
+
+# the power goes at any step of a change: the kit has a network at the next start (#662)
+lost() { [ ! -e "$venue" ] && grep -qx autoconnect=false "$own"; }
+cuts=0
+change() {   # the change, begun on a venue's network, with the power gone before step 1, 2, 3 … until there is no such step
+    local step=0 gone
+    while true; do
+        step=$((step + 1)); /usr/bin/rm -f "$T/wrong-password"
+        kit wifi join "Norrvik Arena" <<<arena1234 || bad "join"
+        [ "$1" != join ] || touch "$T/wrong-password"
+        echo $step >"$T/cut"
+        setsid -w "$here/ovdj-kit" wifi "$@" <<<wrong1234 >"$T/out" 2>&1 || true   # its "Killed" is the test's own
+        gone=$(cat "$T/cut"); /usr/bin/rm -f "$T/cut"
+        ! lost || bad "no network after a power cut before step $step of: wifi $*"
+        if [ "$gone" -gt 0 ]; then break; fi
+        cuts=$((cuts + 1))
+    done
+}
+change own; change join "Another Arena"
+[ $cuts -ge 10 ] || bad "only $cuts power cuts"
+/usr/bin/rm -f "$T/wrong-password"; kit wifi own || bad "own"
+# a kit that an older version left like that gets its network back
+sed -i s/^autoconnect-priority=0$/autoconnect=false/ "$own"; lost || bad "not a kit without a network"; : >"$LOG"
+OVDJ_KIT_LOOK=0.2 "$here/ovdj-kit" watch >"$T/watched" 2>&1 & watching=$!
+for i in {1..60}; do if grep -q "up OV DJ kit" "$LOG"; then break; fi; sleep 0.1; done
+kill $watching; wait $watching 2>/dev/null || true
+! lost || bad "it stays without a network"; says "up OV DJ kit" "$LOG"
+ok "a network after a power cut at any step ($cuts), and for a kit that had none"
+
+# a kit updated with dnf, where the service that watches is not on (#663)
+touch "$T/unwatched"; kit wifi join "Norrvik Arena" <<<arena1234 || bad "join"
+[ ! -e "$T/unwatched" ] || bad "nobody brings the kit's own network back when the venue's is gone"
+grep -qx autoconnect=false "$own" || bad "its own network starts beside the venue's"
+printf '#!/bin/sh\n[ "$*" != "-q is-enabled ovdj-kit-network.service" ] && [ "$*" != "enable --now ovdj-kit-network.service" ]\n' >"$T/bin/systemctl.off"; chmod +x "$T/bin/systemctl.off"
+mv "$T/bin/systemctl" "$T/bin/systemctl.on"; mv "$T/bin/systemctl.off" "$T/bin/systemctl"
+kit wifi join "Norrvik Arena" <<<arena1234 || bad "join without the service"
+! grep -q autoconnect=false "$own" || bad "without the service nothing starts the kit's own network"
+mv "$T/bin/systemctl.on" "$T/bin/systemctl"; kit wifi own || bad "own"; touch "$T/wrong-password"
+ok "its own network comes back also on a kit that was updated with dnf"
 
 asks scan '' ''; says "80:WPA2:Norrvik: Arena"
 asks join "Norrvik Arena" wrong1234
