@@ -35,6 +35,7 @@
   "notice.ovr": "{site} slutade svara under matchen. Ställningen sköts för hand tills det är tillbaka.",
   "notice.script": "Automationen {name} misslyckades och stängdes av.",
   "output.gone": "Ljudutgången slutade: enheten är borta (urdragen eller avstängd?)",
+  "output.moved": "Ljudkortet är borta (urdraget eller avstängt?). Ljudet går till {to} tills det är tillbaka",
   "output.none": "Ingen ljudutgång: {why}",
   "output.stopped": "Ljudutgången slutade: {why}",
   "output.which": "{name}: {why}",

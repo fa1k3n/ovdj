@@ -614,7 +614,7 @@ screen can warn the operator:
 
 on topic `STATE`, when an output's state, name or mute changes. In `outputs`, each output's `state` is `ok`,
 `missing` (no device found yet; tried again every 2 s), `lost` (the device went away while running; tried again
-every 2 s) or `off` (no sound on purpose, as without `--sound`); `name` is the device's description once found
+every 2 s; or the card that was the system's default did, and the sound goes to another output meanwhile) or `off` (no sound on purpose, as without `--sound`); `name` is the device's description once found
 (else the name in `default.toml`); `error` is what went wrong last, in words for the operator, or null. `output`
 and `error` are the channel as a whole, as before #58: `ok` while an unmuted output is `ok` (the channel is
 heard), else the state of its unmuted outputs (`lost` before `missing` before `off`) with that output's error
