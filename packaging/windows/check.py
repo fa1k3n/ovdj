@@ -162,3 +162,63 @@ assert not pids() and not autostart.exists()
 assert not start_menu.exists()
 assert (kept / "ovcp-state.json").exists() and settings.exists() and (pathlib.Path.home() / "Documents/OV DJ").exists(), "the user's own files are gone"
 print("ok it is updated and removed, and the settings and presets stay")
+
+# What one chooses is what there is, also when it is run again with another choice (#142). All that is wrong is told at the end.
+wrong = []
+desktop, start_engine = app / "ovdj-desktop.exe", start_menu.with_name("OV DJ Engine.lnk")
+
+
+def there(when, **want):
+    is_ = {"desktop": desktop.exists(), "its entry": start_menu.exists(), "its libraries": (app / "Qt6Core.dll").exists(),
+           "engine": (box / "ovdj-engine.exe").exists(), "engine's entry": start_engine.exists(), "autostart": autostart.exists()}
+    want = {"desktop": want["desk"], "its entry": want["desk"], "its libraries": want["desk"],
+            "engine": want["engine"], "engine's entry": want["engine"], "autostart": want["auto"]}
+    wrong.extend(f"{when}: {k} is {'there' if is_[k] else 'not there'}" for k in want if is_[k] != want[k])
+
+
+def remove(folder):
+    silent(folder / "unins000.exe")
+    until(f"{folder} removed", lambda: not (folder / "unins000.exe").exists() and not (folder / "ovdj/ovdj-engine.exe").exists(), 60)
+
+
+silent(installer, "/CURRENTUSER", "/TYPE=desk")
+there("only the desktop", desk=True, engine=False, auto=False)
+silent(installer, "/CURRENTUSER", "/TYPE=box", "/TASKS=autostart")
+there("then only the engine", desk=False, engine=True, auto=True)
+silent(installer, "/CURRENTUSER", "/TYPE=full", "/TASKS=")
+there("then both, not with Windows", desk=True, engine=True, auto=False)
+silent(installer, "/CURRENTUSER", "/TYPE=full", "/TASKS=autostart")
+subprocess.Popen([box / "ovdj-tray.exe"], env=clean)
+until("the engine", Ovcp)
+silent(installer, "/CURRENTUSER", "/TYPE=desk")
+there("then only the desktop again, while the engine ran", desk=True, engine=False, auto=False)
+if pids():
+    wrong.append("the engine that was taken away still runs")
+remove(app)
+
+# for everybody: this needs an administrator, which GitHub's user is
+everybody = pathlib.Path(os.environ["ProgramFiles"]) / "OV DJ"
+
+
+def rule():
+    return subprocess.run(["netsh", "advfirewall", "firewall", "show", "rule", "name=OV DJ", "verbose"], capture_output=True, text=True).stdout
+
+
+silent(installer, "/ALLUSERS", "/TYPE=full", "/TASKS=firewall")
+if not (everybody / "ovdj/ovdj-engine.exe").exists():
+    wrong.append("for everybody: it is not in Program Files")
+r = {k.strip(): v.strip() for k, _, v in (l.partition(":") for l in rule().splitlines())}
+print("the firewall:", r)
+if (r.get("Profiles"), r.get("Protocol"), r.get("LocalPort"), r.get("Action")) != ("Private", "TCP", "5270,5271", "Allow"):
+    wrong.append(f"the firewall's rule: {r}")
+if r.get("Program", "").lower() != str(everybody / "ovdj/ovdj-engine.exe").lower():
+    wrong.append(f"the firewall's rule is for {r.get('Program')}")
+silent(installer, "/ALLUSERS", "/TYPE=full", "/TASKS=")
+if "5270" in rule():
+    wrong.append("without the firewall's tick its rule is still there")
+silent(installer, "/ALLUSERS", "/TYPE=full", "/TASKS=firewall")
+remove(everybody)
+until("the firewall's rule gone", lambda: "5270" not in rule())
+if wrong:
+    raise SystemExit("FAILED:\n  " + "\n  ".join(wrong))
+print("ok each choice of the installer gives what it says, also for everybody with the firewall")

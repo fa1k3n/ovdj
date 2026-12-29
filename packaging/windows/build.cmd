@@ -45,7 +45,7 @@ cargo test --locked --workspace || exit /b 1
 cargo test --locked -p ovdj-engine --all-features || exit /b 1
 cargo build --release --locked -p ovdj-engine --features server,sound,media,ovr,spotify,mcp || exit /b 1
 cargo build --release --locked -p ovdj-tray || exit /b 1
-if exist dist\ovdj-engine rmdir /s /q dist\ovdj
+if exist dist\ovdj-engine rmdir /s /q dist\ovdj-engine
 mkdir dist\ovdj-engine || exit /b 1
 copy /y target\release\ovdj-engine.exe dist\ovdj-engine >nul || exit /b 1
 copy /y target\release\ovdj-tray.exe dist\ovdj-engine >nul || exit /b 1
