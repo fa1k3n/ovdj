@@ -15,6 +15,7 @@
 //! tried again every [`RETRY`] ms, and as soon as the device is in the list again. When an output is back, the voices of its channel that still play (on another
 //! output) get a leg on it, from where they are.
 
+use std::cell::Cell;
 use std::collections::{BTreeMap, HashMap, VecDeque};
 use std::path::Path;
 use std::rc::{Rc, Weak};
@@ -972,6 +973,8 @@ const FIRST: u64 = 100;
 const PATIENCE: Duration = Duration::from_millis(if cfg!(test) { 5_000 } else { 10 });
 /// How long the sound thread waits for a file to open before it does something else meanwhile.
 const SOON: Duration = Duration::from_millis(300);
+/// As [`SOON`], when it has just waited in vain, for a song that cannot be asked for again: one on the beat, or the next one in a lane.
+const BRIEF: Duration = Duration::from_millis(30);
 
 /// A song that a thread of its own reads and decodes ahead (#638). A disk may stop answering without being gone (a worn USB stick, a
 /// network disk), and a read then waits for as long as that lasts: an output that waited with it would silence every other song too.
@@ -1159,6 +1162,7 @@ struct FileVoice {
     next: Option<(u64, Option<u64>, Arc<Fault>)>,
     /// It came in on another song's beat.
     bent: Option<Bent>,
+    patience: Patience,
 }
 
 /// How a song that came in on another's beat goes.
@@ -1223,6 +1227,23 @@ fn opened(o: &Opening, wait: Duration) -> Result<Opened, String> {
     })
 }
 
+/// When the sound thread last waited in vain for a file to open; its voices know it too. Each song of a dead disk is a new file: were
+/// each waited for, several pressed in a row would hold up the next song by the sum of it (#650).
+#[derive(Clone, Default)]
+struct Patience(Rc<Cell<Option<Instant>>>);
+
+impl Patience {
+    /// What came of a file asked for now: waited for as long as [`SOON`], but only `brief` for a while after that was in vain.
+    fn opened(&self, o: &Opening, brief: Duration) -> Result<Opened, String> {
+        let lately = self.0.get().is_some_and(|t| t.elapsed() < Duration::from_millis(NO_SOUND));
+        let r = opened(o, if lately { brief } else { SOON });
+        if !lately && r.as_ref().is_err_and(|e| e == NO_ANSWER) {
+            self.0.set(Some(Instant::now()));
+        }
+        r
+    }
+}
+
 fn decoder(path: &Path) -> Result<(Decoder<std::io::BufReader<Tape>>, Arc<Fault>), String> {
     let file = std::fs::File::open(path).map_err(|e| file_problem(&e))?;
     let size = file.metadata().map_err(|e| file_problem(&e))?.len();
@@ -1274,7 +1295,7 @@ impl Voice for FileVoice {
         let (told, next) = match next {
             None => (None, None),
             Some((path, from, gain)) => {
-                let Opened { dec, length, fault } = opened(&open_at(path, move |_| Duration::from_millis(from)), SOON)?;
+                let Opened { dec, length, fault } = self.patience.opened(&open_at(path, move |_| Duration::from_millis(from)), BRIEF)?;
                 let dec = dec.amplify(gain);
                 let same = dec.channels() == self.channels && dec.sample_rate() == self.rate;
                 let src: Box<dyn Source + Send> =
@@ -1478,6 +1499,7 @@ struct Slow {
 pub struct Speakers<B: Backend> {
     /// The files that take their time to open.
     opening: Vec<Slow>,
+    patience: Patience,
     backend: B,
     devs: Vec<Dev>,
     outs: BTreeMap<(u32, usize), Out>,
@@ -1520,6 +1542,7 @@ impl<B: Backend> Speakers<B> {
         }
         Speakers {
             opening: Vec::new(),
+            patience: Patience::default(),
             backend,
             devs,
             outs,
@@ -1672,11 +1695,19 @@ impl<B: Backend> Device for Speakers<B> {
         // The file is checked even without a device, so a missing file shows before the match.
         // One that takes its time is asked for again, and is the same one then.
         let i = self.opening.iter().position(|o| o.path == path && o.from == from);
-        let (o, wait) = match i {
-            Some(i) => (self.opening.swap_remove(i), Duration::ZERO),
-            None => (Slow { path: path.into(), from, song: open_at(path, move |_| Duration::from_millis(from)), asked: 0 }, SOON),
+        let (o, asked) = match i {
+            Some(i) => {
+                let o = self.opening.swap_remove(i);
+                let asked = opened(&o.song, Duration::ZERO);
+                (o, asked)
+            }
+            None => {
+                let song = open_at(path, move |_| Duration::from_millis(from));
+                let asked = self.patience.opened(&song, Duration::ZERO);
+                (Slow { path: path.into(), from, song, asked: 0 }, asked)
+            }
         };
-        let Opened { dec, length, fault } = opened(&o.song, wait).inspect_err(|e| {
+        let Opened { dec, length, fault } = asked.inspect_err(|e| {
             if e == NO_ANSWER {
                 self.opening.push(Slow { asked: self.now, ..o });
             }
@@ -1684,7 +1715,19 @@ impl<B: Backend> Device for Speakers<B> {
         let (channels, rate, splice) = (dec.channels(), dec.sample_rate(), Arc::<SpliceCtl>::default());
         let src = Splice::new(Box::new(dec.amplify(gain)), splice.clone());
         let Some(legs) = self.voice(channel, Box::new(src), Arc::default(), false) else { return Ok(None) };
-        Ok(Some(Box::new(FileVoice { legs, fault, splice, channels, rate, from, length, base: 0, next: None, bent: None })))
+        Ok(Some(Box::new(FileVoice {
+            legs,
+            fault,
+            splice,
+            channels,
+            rate,
+            from,
+            length,
+            base: 0,
+            next: None,
+            bent: None,
+            patience: self.patience.clone(),
+        })))
     }
 
     fn open_on_beat(
@@ -1701,7 +1744,7 @@ impl<B: Backend> Device for Speakers<B> {
         let at = move |d: &dyn Source| from * u64::from(d.sample_rate().get()) / 1000;
         let before = move |d: &dyn Source| Warp::<Ahead>::before(d.channels().get(), d.sample_rate().get()).min(at(d));
         let start = move |d: &dyn Source| Duration::from_secs_f64((at(d) - before(d)) as f64 / f64::from(d.sample_rate().get()));
-        let Opened { dec, length, fault } = opened(&open_at(path, start), SOON)?;
+        let Opened { dec, length, fault } = self.patience.opened(&open_at(path, start), BRIEF)?;
         let (channels, rate, lead) = (dec.channels(), dec.sample_rate(), before(&dec));
         let frames = |ms: u32| u64::from(ms) * u64::from(rate.get()) / 1000;
         let knots: Vec<Knot> = meet.knots.iter().map(|(heard, song)| Knot { heard: frames(*heard), song: frames(*song) }).collect();
@@ -1714,7 +1757,19 @@ impl<B: Backend> Device for Speakers<B> {
         let src = Splice::new(Box::new(song), splice.clone());
         let Some(legs) = self.voice(channel, Box::new(src), Arc::default(), false) else { return Ok(None) };
         let bent = Some(Bent { gate, ahead, own_from: meet.own_from(), own });
-        Ok(Some(Box::new(FileVoice { legs, fault, splice, channels, rate, from: meet.from, length, base: 0, next: None, bent })))
+        Ok(Some(Box::new(FileVoice {
+            legs,
+            fault,
+            splice,
+            channels,
+            rate,
+            from: meet.from,
+            length,
+            base: 0,
+            next: None,
+            bent,
+            patience: self.patience.clone(),
+        })))
     }
 
     #[cfg(feature = "spotify")]
@@ -2600,6 +2655,34 @@ mod tests {
         // nobody asks for it any more
         s.check(5_000);
         assert!(s.opening.is_empty());
+    }
+
+    /// Requirements: RP-221 (#650). Each song of a dead disk is a new file, and all of them together are waited for once.
+    #[cfg(target_os = "linux")]
+    #[test]
+    fn several_songs_of_a_dead_disk_hold_the_next_one_up_no_longer_than_one() {
+        let dir = tempfile::tempdir().unwrap();
+        let dead: Vec<_> = (0..10).map(|i| dir.path().join(format!("{i}.wav"))).collect();
+        assert!(std::process::Command::new("mkfifo").args(&dead).status().unwrap().success());
+        let fake = Fake::with(&["usb"]);
+        let mut s = Speakers::new(fake.clone(), &[route(1, &[("usb", false)])]);
+        s.check(0);
+        let f = wav(8_000);
+        let mut v = s.open(1, f.path(), 0, 1.0).unwrap().unwrap();
+        let t0 = Instant::now();
+        dead.iter().for_each(|d| assert_eq!(s.open(1, d, 0, 1.0).err().as_deref(), Some(NO_ANSWER)));
+        assert!((SOON..2 * SOON).contains(&t0.elapsed()), "{:?}", t0.elapsed());
+        // the next song in a lane, which is not asked for again, is hardly waited for either
+        assert!(v.follow(Some((&dead[0], 0, 1.0)), None, (0, Shape::Smooth)).is_err());
+        assert!(t0.elapsed() < 2 * SOON, "{:?}", t0.elapsed());
+        // a song of another disk is asked for again, and plays
+        let own = loop {
+            match s.open(1, f.path(), 100, 1.0) {
+                Err(e) if e == NO_ANSWER && t0.elapsed() < Duration::from_secs(20) => std::thread::sleep(Duration::from_millis(1)),
+                o => break o,
+            }
+        };
+        assert!(own.unwrap().is_some());
     }
 
     /// Requirements: RP-71.

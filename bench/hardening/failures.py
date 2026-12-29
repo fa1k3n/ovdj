@@ -147,7 +147,7 @@ int open64(const char *p, int flags, ...) { static int (*real)(const char *, int
 @failure
 def stick_stops_answering():
     """A USB stick stops answering while its song plays, without being gone (#638): a short stop is not heard, after a long one the song ends `FAILED` and people are
-    told why, and songs of the computer's own disk are heard at once all the while, also after another song of the stick is pressed."""
+    told why, and songs of the computer's own disk are heard at once all the while, also after another song of the stick is pressed, or ten (#650)."""
     bad = []
     with SoundServer(RUN / "ovdj-failures") as s:
         s.plug(USB, 3000)
@@ -156,10 +156,10 @@ def stick_stops_answering():
         subprocess.run(["cc", "-shared", "-fPIC", "-x", "c", "-", "-o", str(lib), "-ldl"], input=DEAD_STICK, text=True, check=True)
         e.env = s.env | {"LD_PRELOAD": str(lib), "STICK_DEAD": str(dead)}
         stick.mkdir(parents=True)
-        for name in "s0", "s1":
+        for name in [f"s{i}" for i in range(12)]:
             with wave.open(str(stick / f"{name}.wav"), "wb") as w:
                 w.setnchannels(2), w.setsampwidth(2), w.setframerate(44100)
-                w.writeframes(array.array("h", (int(9000 * math.sin(i // 2 / 9)) for i in range(44100 * 2 * 60))).tobytes())
+                w.writeframes(array.array("h", (int(9000 * math.sin(i // 2 / 9)) for i in range(44100 * 2 * (60 if name in ("s0", "s1") else 5)))).tobytes())
         with e:
             c, ear, ends, said, a = Client(e, "desk"), Client(e, "ear"), [], [], Ear(s, USB)
 
@@ -224,6 +224,16 @@ def stick_stops_answering():
                 wait(10, lambda: failed("1-20", t))
                 if failed("1-20", t) is None:
                     bad.append("another song of the dead stick is pressed: after 10 s it has not failed")
+                go(c, "STOP 2-20 MIX 0")
+                wait(6)  # the wait for that one is forgotten
+                t = time.monotonic()
+                go(c, *(f"PLAY 1-20 USB/RINK/s{i}" for i in range(2, 12)))
+                go(c, "PLAY 2-20 beat/a")
+                wait(5, lambda: a.loud(t))
+                late = (a.loud(t) or math.inf) - t
+                print(f"    after ten songs of the dead stick, one of the computer's own is heard after {late:.2f} s", flush=True)
+                if late > .8:
+                    bad.append(f"ten songs of the dead stick are pressed: one of the computer's own is heard after {late:.1f} s (#650)")
                 go(c, "STOP 2-20 MIX 0")
                 dead.unlink()
                 wait(1)
