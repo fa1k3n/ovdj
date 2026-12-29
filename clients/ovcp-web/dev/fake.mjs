@@ -330,6 +330,7 @@ function gameType(c, op, rawJson) {
     const text = `stop the music first: ${playing.join(', ')} is playing, paused or covered`;
     return ['403 GAMETYPE ERROR ' + (c.ids ? JSON.stringify({ id: 'gametype.stop_music', values: { lanes: playing.join(', ') }, text }) : text)];
   }
+  const had = Object.values(channels).some(x => Object.keys(x.layers).length);
   for (const x of Object.values(channels)) x.layers = {};
   for (const l of g.lanes) {
     const [ch, n] = l.lane.split('-');
@@ -339,8 +340,23 @@ function gameType(c, op, rawJson) {
       ...(l.color ? { color: l.color.toLowerCase() } : {}), ...(l.icon ? { icon: l.icon } : {}), background: list[0] || null, waiting: list.slice(1) };
   }
   sport = g.sport ?? null;
-  setTimeout(() => event('STATE', { sport, channels: snapshot(), match: { ...match, ...sections(), events } }));
+  if (had) {
+    if (match.game) byGame[match.game] = { match: { ...match }, events };   // for /fake/follow
+    newMatch();
+  }
+  setTimeout(() => tellNew({ sport }));
   return ['201 GAMETYPE OK', JSON.stringify({ name: g.name, lanes: g.lanes.length, missing })];
+}
+
+/** Another game, from 0–0: nothing followed. Another game type is one too (#682). */
+function newMatch() {
+  Object.assign(match, { score: [0, 0], period: 0, clock: null, final: false, penalties: [], game: null, polling: false, connected: false, ovr: false });
+  events = [];
+}
+function tellNew(more) {
+  event('STATE', { ...more, channels: snapshot(), match: { ...match, ...sections(), events } });
+  event('MATCHINFO', { score: match.score, period: match.period, clock: match.clock, final: match.final, penalties: match.penalties }, 'MATCH');
+  event('OVR', ovrBody(), 'MATCH');
 }
 
 function run(c, p) {
@@ -412,14 +428,9 @@ function run(c, p) {
       if (Object.values(channels).some(c => Object.values(c.layers).some(l => l.foreground || l.suspended))) return ['403 SESSION ERROR'];
       if (op === 'LOAD' && p[2] !== session.name) return ['404 SESSION ERROR'];
       for (const c of Object.values(channels)) for (const l of Object.values(c.layers)) { if (op === 'RESTART' && l.played?.length) { const all = [...l.played].reverse().concat(l.background || [], l.waiting || []); l.background = all.shift(); l.waiting = all; } l.played = []; if (op === 'NEW') { l.background = null; l.waiting = []; } }
-      Object.assign(match, { score: [0, 0], period: 0, clock: null, final: false, penalties: [], game: null, polling: false, connected: false, ovr: false });
-      events.length = 0;
+      newMatch();
       if (op === 'NEW') session = { name: null, modified: false };
-      setTimeout(() => {
-        event('STATE', { channels: snapshot(), match: { ...match, ...sections(), events } });
-        event('MATCHINFO', { score: match.score, period: 0, clock: null, final: false, penalties: [] }, 'MATCH');
-        event('OVR', ovrBody(), 'MATCH');
-      });
+      setTimeout(() => tellNew({}));
       return [ok(202)];
     }
     case 'STREAMING': return p[1]?.toUpperCase() === 'TRACKS' ? [ok(200), ...tracks.map(t => JSON.stringify(t)), ''] : ['501 STREAMING ERROR'];
@@ -760,6 +771,7 @@ const server = http.createServer((req, res) => {
         break;
       }
       case '/fake/check': wrong = q; event('SESSION', session); break;
+      case '/fake/follow': follow(q.game); break;   // ?game=ID, as if chosen
       case '/fake/ovr':
         if ('on' in q) { setOvr(q.on !== 'false'); break; }
         if ('report' in q) { const r = sections().matchdata.score; if (r && feeds.gametime === 'ovr') match.score = [r.home, r.away]; matchInfo(); break; }

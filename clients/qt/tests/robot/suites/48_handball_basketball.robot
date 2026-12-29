@@ -31,13 +31,28 @@ The Half Is Nearly Over And Half-Time Music Takes Over
     OVCP Send    STOP 1-10 MIX 0
 
 Basketball Gives Its Shortcuts And Its Four Quarters
-    [Tags]    DC-159    RP-189
+    [Tags]    DC-42    DC-159    RP-189
+    # half-time of the handball game: another game type is a new game (#682)
+    Go To    in-game
+    Text Should Be    ovcp-period    Half 1
+    OVCP Send    MATCH SET HOME 12 AWAY 9
+    Go To    sessions
+    Click    gt-file-5-start
+    Text Should Contain    gametype-ends    It is a new game
+    Take Screenshot    new-game
+    Click    gametype-cancel
     Start From    5    Basketball
     Text Should Be    format-says    4 periods of 10 min, then overtime of 5 min. Intermission 2 min.
     Go To    in-game
     Names Should Be    1-60=Home basket    1-65=Home three    1-50=Away basket    1-55=Away three    1-30=Free throw
     ...    1-25=Time-out    1-20=Break music    1-40=Starting five    1-10=Half-time    2-10=Crowd SFX
     Text Should Be    ingame-background    basketball
+    Text Should Be    ovcp-period    Not started
+    Should Not Be Visible    ovcp-clock
+    Text Should Be    ovcp-score-home    0
+    OVCP Send    MATCH SET PERIOD 1 CLOCK 00:07
+    Text Should Be    ovcp-period    Quarter 1
+    Text Should Be    ovcp-clock    0:07
     OVCP Send    MATCH SET PERIOD 4 CLOCK 35:00
     Text Should Be    ovcp-period    Quarter 4
     Take Screenshot    basketball

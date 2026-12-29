@@ -1224,7 +1224,8 @@ Needs: a few songs in the music folder. Best done with someone who plays the mus
 5. Let the clock reach 30:00. → **Half-time** starts by itself.
 6. In **Automation & Alerts**, open **Goal song at a goal** and give a home player a song. Press **Home goal** in In-game. → It asks who
    scored, and plays that player's song.
-7. Start from **Basketball**. → Four periods of 10 min, **Quarter 1**, and **Home three** beside **Home basket**.
+7. Start from **Basketball**. → It says first that the score, the clock and the game followed are cleared. Then: four periods of 10 min, 0–0,
+   **Not started** and no clock. Press **Next quarter** at the score. → **Quarter 1**. In-game has **Home three** beside **Home basket**.
 8. Put five songs in **Starting five** and press it for each player. → A song for each press, in order: a press stops the one that plays,
    and the next press plays the next.
 9. In **Setup › Look**, choose **Svenska**, and start from **Handboll** and **Basket**. → Every name is in Swedish.

@@ -1410,11 +1410,24 @@ impl Hub {
             GameTypeOp::Load(json) => {
                 let gt = gametype::parse(&json).map_err(bad)?.follow(&self.core);
                 let before = self.core.sport.clone();
+                let first = self.core.channels.values().all(|c| c.lanes.is_empty());
                 let loaded = gametype::load(&mut self.core, &gt, spotify_on)?;
                 // Of another sport, without a format of its own: not that of the sport before.
                 let other = before.is_some() && gt.sport.is_some() && before != gt.sport;
-                if let Some(f) = gt.game.clone().or_else(|| other.then(Format::default)).filter(|f| *f != self.game.format) {
-                    fx.events.extend(self.game.play_as(f));
+                let format = gt.game.clone().or_else(|| other.then(Format::default)).unwrap_or_else(|| self.game.format.clone());
+                if first {
+                    // the lanes of an engine that had none: no game was played with others, and one may have been chosen (`--game`)
+                    if format != self.game.format {
+                        fx.events.extend(self.game.play_as(format));
+                    }
+                } else {
+                    // a new game, as `SESSION RESTART` has it (#682); a session that writes no plays goes on so
+                    if !self.plays.private() {
+                        self.plays.new_game(now, &(self.clock)(now));
+                    }
+                    let new = state::SavedMatch { format: Some(format).filter(|f| *f != Format::default()), ..self.show().match_.next() };
+                    fx.events.extend(state::apply_match(&mut self.game, &new));
+                    self.manual = new;
                 }
                 fx.audio.extend(loaded.audio);
                 if !loaded.marked.is_empty() {
@@ -1427,6 +1440,7 @@ impl Hub {
                 self.with_automation(out, |a, h, now, at| a.replace(&gt.automation, h, now, at));
                 self.thens(None);
                 self.whole(now, fx);
+                fx.events.push(self.game.info_event());
                 let mut said = json!({"name": gt.name, "lanes": gt.lanes.len(), "missing": loaded.missing});
                 said.as_object_mut().expect("an object").extend(loaded.plan);
                 Ok(said)
