@@ -137,7 +137,6 @@ try {
     await page.waitForSelector('#away', { state: 'visible', timeout: 5000 });
     assert.match(await page.textContent('#awaytxt'), /moves to the Wi-Fi "Norrvik Arena"/);
     await shot(page, 'net-moving');
-    assert.ok(await page.evaluate(() => JSON.parse(localStorage.getItem('rinkdj.pairing')).token), 'known on the other network too');
     await page.waitForSelector('#conn.ok', { timeout: 9000 });
     await page.waitForSelector('#neterr', { state: 'visible' });
     assert.match(await page.textContent('#neterr'), /^The kit could not join Norrvik Arena/);

@@ -32,6 +32,28 @@ class Engine(socketserver.ThreadingTCPServer):
         threading.Thread(target=self.serve_forever, daemon=True).start()
 
 
+# As the real one (bootc 1.17, crates/lib/src/cli.rs): it does nothing, and says that all is well, when it is asked for the very source that the system
+# which runs, or the one that is staged, came from. What it lays down is only staged: it is on the disk when the computer was shut down in order
+BOOTC = """#!/usr/bin/python3
+import json, os, sys
+T = %r
+def of(f): return open(T + f).read() if os.path.exists(T + f) else None
+if sys.argv[1] == "status":
+    entry = lambda c: c and {"ostree": {"stateroot": "default", "checksum": "sum of " + c, "deploySerial": 0}}
+    print(of("/status") or json.dumps({"apiVersion": "org.containers.bootc/v1", "kind": "BootcHost", "status": {
+        "staged": entry(of("/staged")), "booted": entry(of("/booted") or "the card"), "rollback": entry(of("/rollback"))}}))
+    sys.exit()
+open(T + "/log", "a").write(f"bootc {' '.join(sys.argv[1:])}\\n")
+if os.path.exists(T + "/bootc-fails"): sys.exit(1)
+if not os.path.exists(sys.argv[-1] + "/index.json"): sys.exit("no image there")
+# each source that was ever used is a file in ostree's tree of names
+os.makedirs(os.path.dirname(T + "/refs" + sys.argv[-1]), exist_ok=True)
+open(T + "/refs" + sys.argv[-1], "w").close()
+if sys.argv[-1] != (of("/staged") or of("/booted")):
+    open(T + "/staged", "w").write(sys.argv[-1])
+"""
+
+
 class Updates(unittest.TestCase):
     def setUp(self):
         t = tempfile.TemporaryDirectory()
@@ -49,8 +71,9 @@ class Updates(unittest.TestCase):
         self.engine = Engine()
         self.addCleanup(self.engine.server_close)
         self.addCleanup(self.engine.shutdown)
+        (self.t / "bin/bootc").write_text(BOOTC % str(self.t))
+        (self.t / "bin/systemctl").write_text(f'#!/bin/sh\necho "systemctl $*" >>"{self.t}/log"\n')
         for c in ("bootc", "systemctl"):
-            (self.t / "bin" / c).write_text(f'#!/bin/sh\necho "{c} $*" >>"{self.t}/log"\n[ ! -e "{self.t}/{c}-fails" ]\n')
             (self.t / "bin" / c).chmod(0o755)
         self.env = os.environ | {"OVDJ_UPDATE_DIR": str(self.t / "var"), "OVDJ_UPDATE_KEYS": str(self.t / "keys"), "OVDJ_UPDATE_STATE": str(self.t / "told"), "OVDJ_KIT_VERSION": str(self.t / "version"),
             "OVDJ_KIT_PORT": str(self.engine.server_address[1]), "OVDJ_UPDATE_STEP": "0.05", "PATH": f"{self.t}/bin:{os.environ['PATH']}"}
@@ -97,7 +120,7 @@ class Updates(unittest.TestCase):
         told = json.loads((self.t / "told").read_text())
         self.assertLess(time.time() - told.pop("at"), 60)
         self.assertEqual(told, {"state": "ready", "version": "1.1", "from": "1.0", "by": "screen", "running": "1.0", "arch": os.uname().machine})
-        self.assertEqual((self.t / "var/image/blobs/sha256/abc").read_bytes(), (self.t / "oci/blobs/sha256/abc").read_bytes())
+        self.assertEqual((self.t / "var/images/1.1/blobs/sha256/abc").read_bytes(), (self.t / "oci/blobs/sha256/abc").read_bytes())
         with open(self.make("1.2"), "rb") as f:
             self.assertEqual(self.do("take", "-", stdin=f).stdout, "1.2\n")
 
@@ -106,7 +129,7 @@ class Updates(unittest.TestCase):
         self.refused("signature", self.make(key=None))
         self.refused("signature", self.changed(lambda fs: [(i, b"" if i.name == "manifest.sig" else d) for i, d in fs]))
         self.refused("signature", self.changed(lambda fs: [(i, d.replace(b"version 1.1", b"version 1.9") if i.name == "manifest" else d) for i, d in fs]))
-        self.assertFalse((self.t / "var/image").exists())
+        self.assertFalse((self.t / "var/images").exists())
         self.assertEqual((self.state()["state"], self.state()["why"]), ("refused", "signature"))
 
     def test_what_the_signed_list_does_not_say_is_refused(self):
@@ -124,7 +147,7 @@ class Updates(unittest.TestCase):
         self.refused("damaged", cut)
         cut.write_text("not an update")
         self.refused("damaged", cut)
-        self.assertFalse((self.t / "var/image").exists())
+        self.assertFalse((self.t / "var/images").exists())
 
     def test_an_older_version_only_when_asked_for(self):
         self.refused("older", self.make("0.9"))
@@ -147,7 +170,7 @@ class Updates(unittest.TestCase):
         self.assertEqual((self.state()["state"], self.log()), ("waiting", ""))
         self.engine.says = "quiet"
         self.assertEqual(p.wait(10), 0)
-        self.assertEqual(self.log(), f"bootc switch --transport oci {self.t}/var/image\nsystemctl reboot\n")
+        self.assertEqual(self.log(), f"bootc switch --transport oci {self.t}/var/images/1.1\nsystemctl reboot\n")
 
     def test_an_engine_that_is_gone_holds_nothing_up(self):
         self.do("take", self.make())
@@ -199,7 +222,7 @@ class Updates(unittest.TestCase):
         data = self.make().read_bytes()
         for n in (100, 1_500_000):
             self.assertIn("no: cut", self.do("take", "-", stdin=self.part(data[:n])).stderr)
-            self.assertEqual((self.state()["state"], (self.t / "var/image").exists()), ("none", False))
+            self.assertEqual((self.state()["state"], (self.t / "var/images").exists()), ("none", False))
         self.assertEqual(self.do("take", "-", stdin=self.part(data)).returncode, 0)
 
     def part(self, data):
@@ -245,9 +268,9 @@ class Updates(unittest.TestCase):
         # while it was unpacked: there is nothing whole to go on with
         f = self.t / "var/state.json"
         f.write_text(json.dumps(json.loads(f.read_text()) | {"state": "checking"}))
-        (self.t / "var/image").mkdir(exist_ok=True)
+        (self.t / "var/images").mkdir(exist_ok=True)
         self.do("start")
-        self.assertEqual((self.state()["state"], (self.t / "var/image").exists()), ("none", False))
+        self.assertEqual((self.state()["state"], (self.t / "var/images").exists()), ("none", False))
         self.assertEqual(self.do("take", self.make()).returncode, 0)
 
     def test_a_file_that_is_no_update_takes_neither_time_nor_memory(self):
@@ -334,8 +357,16 @@ class Updates(unittest.TestCase):
         self.assertIn("no: signature", self.do("check", self.make(key="wrong")).stderr)
         self.assertFalse((self.t / "var").exists())
 
-    def restarted(self):
-        """As after a restart: another boot than the one that was written down."""
+    def restarted(self, laid=True, works=None):
+        """As after a restart: another boot than the one that was written down. `laid`: the shutdown came as far as to lay the new version down;
+        `works`: it is the one that runs now, else the kit went back."""
+        staged = self.t / "staged"
+        if laid:
+            staged.rename(self.t / ("booted" if works else "rollback"))
+        else:
+            staged.unlink()
+        if works:
+            self.runs(works)
         f = self.t / "var/state.json"
         f.write_text(json.dumps(json.loads(f.read_text()) | {"boot": "before"}))
 
@@ -352,8 +383,89 @@ class Updates(unittest.TestCase):
         self.assertEqual((self.state()["state"], self.state()["why"]), ("refused", "signature"), "nor does that hide why the next one is not taken")
         self.assertEqual(self.do("take", self.make()).returncode, 0)
         self.do("install")
-        self.runs("1.1")
+        self.restarted(works="1.1")
         self.assertEqual((self.state()["state"], self.state()["from"]), ("updated", "1.0"))
+
+    def test_a_kit_is_updated_again_and_again(self):
+        # bootc does nothing when it is asked for the source that the running system came from
+        old = pathlib.Path(f"{self.t}/refs{self.t}/var/image")  # from an updater that had one place for all
+        old.parent.mkdir(parents=True)
+        old.touch()
+        for v in ("1.1", "1.2", "1.3"):
+            self.do("take", self.make(v))
+            self.assertEqual(self.do("install").returncode, 0)
+            self.assertEqual((self.t / "staged").read_text(), f"{self.t}/var/images/{v}")
+            self.restarted(works=v)
+            self.do("start")
+            self.assertEqual((self.state()["state"], self.state()["version"]), ("updated", v))
+            self.assertFalse((self.t / "var/images").exists(), "a gigabyte that is of no more use")
+
+    def test_nothing_restarts_when_nothing_was_laid_beside_it(self):
+        self.do("take", self.make())
+        (self.t / "booted").write_text(f"{self.t}/var/images/1.1")
+        self.assertIn("no: install", self.do("install").stderr)
+        self.assertNotIn("reboot", self.log())
+        self.assertEqual((self.state()["state"], self.state()["why"]), ("refused", "install"))
+
+    def test_a_power_cut_before_the_new_version_was_laid_down(self):
+        again = "systemctl start --no-block ovdj-update-install.service\n"
+        self.do("take", self.make())
+        self.do("install")
+        self.restarted(laid=False)
+        self.do("start")
+        self.assertEqual((self.state()["state"], self.log().endswith(again)), ("ready", True), "it was never tried: it goes on by itself")
+        self.assertEqual(self.do("install").returncode, 0)
+        self.restarted(works="1.1")
+        self.do("start")
+        self.assertEqual(self.state()["state"], "updated")
+
+    def test_one_that_can_never_be_laid_down_does_not_restart_the_kit_for_ever(self):
+        self.do("take", self.make())
+        self.do("install")
+        self.restarted(laid=False)
+        self.do("start")
+        self.do("install")
+        self.restarted(laid=False)
+        n = self.log()
+        self.do("start")
+        self.assertEqual((self.state()["state"], self.log(), (self.t / "var/images").exists()), ("back", n, False))
+        self.refused("failed-before", "--unasked", self.make())
+
+    def test_one_that_was_tried_is_not_tried_again_by_itself(self):
+        self.do("take", self.make())
+        self.do("install")
+        self.restarted()
+        n = self.log()
+        self.do("start")
+        self.assertEqual((self.state()["state"], self.log(), (self.t / "var/images").exists()), ("back", n, False))
+        # nor when nobody can say whether it was
+        self.do("take", self.make("1.2"))
+        self.do("install")
+        self.restarted(laid=False)
+        (self.t / "status").write_text("?")
+        n = self.log()
+        self.do("start")
+        self.assertEqual((self.state()["state"], self.log()), ("back", n))
+
+    def test_what_is_written_is_on_the_disk_before_it_is_told(self):
+        # the names too: a file that is safe in a folder that is not is gone after a power cut
+        spy = """if True:
+            import os, runpy, sys
+            fsync, rename = os.fsync, os.rename
+            def safe(fd): print("safe", os.readlink(f"/proc/self/fd/{fd}"), file=sys.stderr); fsync(fd)
+            def name(a, b): print("name", b, file=sys.stderr); rename(a, b)
+            os.fsync, os.rename, sys.argv = safe, name, sys.argv[1:]
+            runpy.run_path(sys.argv[0], run_name="__main__")"""
+        r = subprocess.run([sys.executable, "-c", spy, UPDATE, "take", self.make()], env=self.env, capture_output=True, text=True)
+        self.assertEqual(r.returncode, 0, r.stderr)
+        lines, var = r.stderr.splitlines(), f"{self.t}/var"
+        named = [i for i, l in enumerate(lines) if l == f"name {var}/state.json"]
+        synced = lambda path: [i for i, l in enumerate(lines) if l == f"safe {path}"]
+        self.assertEqual(len(named), 2)
+        for i in named:
+            self.assertIn(i + 1, synced(var))
+        for path in ("", "/index.json", "/blobs", "/blobs/sha256", "/blobs/sha256/abc"):
+            self.assertTrue(any(i < named[1] for i in synced(f"{var}/images/1.1{path}")), path)
 
     def test_one_that_cannot_be_laid_down_restarts_nothing(self):
         self.do("take", self.make())

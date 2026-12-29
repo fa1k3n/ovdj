@@ -26,7 +26,7 @@ use ovcp::handle::{AudioOut, Shared};
 use ovcp::hub::{Hub, Out};
 use ovcp::line::{Command, MatchOp};
 use ovcp::media::{self, MediaIndex, News};
-use ovcp::server::{Net, OpenNetwork, serve_with};
+use ovcp::server::{Net, serve_with};
 use ovcp::sound::Locate;
 use tokio::net::TcpListener;
 
@@ -285,10 +285,11 @@ async fn main() -> std::io::Result<()> {
     for a in &hub.for_the_edge(restored) {
         audio(a);
     }
+    if config.ovcp.open_network.is_some() {
+        eprintln!("open_network under [ovcp] does nothing any more: every screen on another computer pairs with a PIN (#589)");
+    }
     let shared = Shared::new(hub, audio);
-    let net = Net::new(shared.clone())
-        .with_origins(config.ovcp.origins.clone())
-        .with_open_network(config.ovcp.open_network.as_ref().and_then(|o| OpenNetwork::parse(o.get_ref())));
+    let net = Net::new(shared.clone()).with_origins(config.ovcp.origins.clone());
     #[cfg(feature = "sound")]
     let net = match desks {
         Some((d, m)) => net.with_desks(d, m),
