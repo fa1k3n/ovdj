@@ -116,6 +116,7 @@ private slots:
         fake->says["AUTOMATION LOG 300"] = "200 AUTOMATION OK\r\n"
             R"({"n":1,"at":"2026-12-24T19:42:07.000+01:00","instance":3,"script":"hand-over","name":"","kind":"sent","line":"PLAY 1-60 THEN 1-20 MIX 4000"})" "\r\n";
         client = new OvcpClient;
+        client->setLate(30000); // the server is in this program too: when a busy computer holds it up, neither is dead (#632)
         client->setName("automation-test");
         client->setAddress(QString("127.0.0.1:%1").arg(fake->server.serverPort()));
         view = new OvcpAutomation(client);

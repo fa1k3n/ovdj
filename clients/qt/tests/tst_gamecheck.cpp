@@ -95,6 +95,7 @@ private slots:
         fake = new FakeCheck;
         fake->check = answer({line("sound", "ok", "2 outputs answer", Outputs), line("songs", "ok", "46 songs", R"(,"missing":[])"), line("spotify", "off", "No song uses it")});
         client = new OvcpClient;
+        client->setLate(30000); // the server is in this program too: when a busy computer holds it up, neither is dead (#632)
         check = new GameCheck(client);
         desk = {};
         check->setDesk([this] { return desk; });
