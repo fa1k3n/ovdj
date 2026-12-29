@@ -24,6 +24,11 @@ The Song's Sound Is In The Timeline
     ${bars}=    Get Property    tl-1-50-song-1-wave    loud
     Should Be True    ${bars} > 50
 
+The Pad Has The File's Cover
+    [Documentation]    The picture is drawn a moment after it came.
+    ${real}=    Get Property    ovcp-pad-cover-1-50    real
+    Should Be True    ${real}
+
 *** Test Cases ***
 The Pads Show A File's Own Cover, Large
     [Tags]    DC-52
@@ -32,8 +37,7 @@ The Pads Show A File's Own Cover, Large
     OVCP Send    LOADBG 1-20 test/quiet-then-loud
     OVCP Log Should Contain    → THUMBNAIL RETRIEVE test/quiet-then-loud
     OVCP Log Should Contain    (a picture,
-    ${real}=    Get Property    ovcp-pad-cover-1-50    real
-    Should Be True    ${real}
+    Wait Until Keyword Succeeds    3s    0.1s    The Pad Has The File's Cover
     ${side}=    Get Property    ovcp-pad-cover-1-50    side
     Should Be True    ${side} >= 120
     OVCP Send    PLAY 1-20
