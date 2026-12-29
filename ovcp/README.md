@@ -367,7 +367,8 @@ output = "default"     # one output: the same as outputs = [{ name = "default" }
   device are mixed into one stream there, each with its own master volume and duck.
 - **A muted output gets silence, not nothing**: its stream stays open (a Bluetooth speaker stays connected) and
   the song moves on there too, so unmuting it makes the music heard from where it is, with no restart.
-- **Health per output**: `ok`, `missing`, `lost`; a missing or lost output is tried again every 2 s and comes back on
+- **Health per output**: `ok`, `missing`, `lost`; a missing or lost output is tried again every 2 s, and as soon as its
+  device is there again (looked for every 0.5 s), and comes back on
   the same device. A device that goes from the sound server's list is `lost` within half a second, even when the
   sound server moved its stream elsewhere without a word. The channel is heard while one unmuted output is `ok`.
 - **How quick** (#279): `[sound] buffer = 256` hands an output that many samples at a time (64 to 8192; left out about 2048, as
