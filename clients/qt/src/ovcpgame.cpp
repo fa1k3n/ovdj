@@ -1219,6 +1219,7 @@ void OvcpGame::applyState(const QJsonObject &st) {
                                                              lane.value("foreground").isObject() && !fg.value("paused").toBool()});
             }
         }
+        buildMixes(); // with the songs and their places: the clock's tick may draw them before the next rebuild
     }
     if (st.contains("match"))
         applyMatch(st.value("match").toObject(), true);

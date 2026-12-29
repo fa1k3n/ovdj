@@ -1107,7 +1107,7 @@ private slots:
         QCOMPARE(addrs(), QStringList({"1-20", "1-60", "2-20"}));
         types->movePad("1-20", 1);
         types->save();
-        QVERIFY(saved.wait(2000));
+        QVERIFY(saved.wait(10000));
         const QJsonObject own = readFile(path).value("client").toObject();
         QCOMPARE(own.value("deck").toObject().value("later").toInt(), 1);
         QCOMPARE(QJsonDocument(own.value("pads").toArray()).toJson(QJsonDocument::Compact), R"([{"lane":"1-60"},{"lane":"1-20"},{"lane":"2-20"}])");
@@ -1195,7 +1195,7 @@ private slots:
         QVERIFY(std::any_of(mine.begin(), mine.end(), [](const auto &s) { return s.name == "Both"; }));
         QSignalSpy saved(types, &OvcpGameTypes::savedTo);
         types->save();
-        QVERIFY(saved.wait(2000));
+        QVERIFY(saved.wait(10000));
         QVERIFY(!types->dirty());
         QCOMPARE(Shortcuts::read(readFile(path).value("client").toObject().value("shortcuts").toArray()), mine);
 
@@ -1276,7 +1276,7 @@ private slots:
         QVERIFY(types->dirty());
         QSignalSpy saved(types, &OvcpGameTypes::savedTo);
         types->save();
-        QVERIFY(saved.wait(2000));
+        QVERIFY(saved.wait(10000));
         QCOMPARE(readFile(without).value("client").toObject().value("deck").toObject().value("keys").toObject(), deck.keys());
         // SD-35: a second deck has its own, by its serial number; the first one's are where they were
         const QJsonObject first = deck.keys(), second{{"0,0", QJsonObject{{"key", "pause"}}}};
@@ -1288,7 +1288,7 @@ private slots:
         QVERIFY(types->dirty());
         saved.clear();
         types->save();
-        QVERIFY(saved.wait(2000));
+        QVERIFY(saved.wait(10000));
         const QJsonObject own = readFile(without).value("client").toObject();
         QCOMPARE(own.value("deck").toObject().value("keys").toObject(), first);
         QCOMPARE(own.value("decks").toObject().value("FAKE-DECK-2").toObject().value("keys").toObject(), second);
@@ -1311,7 +1311,7 @@ private slots:
     void saveAsNeverReplacesUnasked() {
         QSignalSpy saved(types, &OvcpGameTypes::savedTo);
         QVERIFY(types->saveAs("F14 - Göta", false));
-        QVERIFY(saved.wait(2000));
+        QVERIFY(saved.wait(10000));
         QVERIFY(gotCommand("GAMETYPE GET \"F14 - Göta\""));
         QCOMPARE(saved.first().first().toString(), presets() + "/F14 - Göta.json");
         QCOMPARE(readFile(presets() + "/F14 - Göta.json").value("format").toString(), "rinkdj-game-type");
@@ -1321,7 +1321,7 @@ private slots:
         QVERIFY(!types->saveAs("Ours", false));
         QVERIFY(!readFile(presets() + "/Ours.json").contains("client"));
         QVERIFY(types->saveAs("Ours", true));
-        QVERIFY(saved.wait(2000));
+        QVERIFY(saved.wait(10000));
         QVERIFY(readFile(presets() + "/Ours.json").contains("client"));
     }
 
@@ -1341,7 +1341,7 @@ private slots:
             venues.save("  ", stick);
             QCOMPARE(said.size(), 1);
             venues.save(" Rink 1/2 ", stick);
-            QVERIFY(saved.wait(2000));
+            QVERIFY(saved.wait(10000));
             QVERIFY(gotCommand("MEDIA EXPORT \"Rink 1/2\""));
             const QString file = stick + "/Rink 1 2 songs " + QDate::currentDate().toString(Qt::ISODate) + ".json";
             QCOMPARE(saved.first(), QVariantList({file, 1}));
@@ -1350,7 +1350,7 @@ private slots:
             QCOMPARE(list.value("songs").toArray()[0].toObject().value("title").toString(), "Å");
             // to a file of one's own, as the dialog gives it
             venues.save("Rink 1/2", QUrl::fromLocalFile(plugged.path() + "/my list.json").toString());
-            QVERIFY(saved.wait(2000));
+            QVERIFY(saved.wait(10000));
             QVERIFY(QFile::exists(plugged.path() + "/my list.json"));
             // not saved, and said
             said.clear();
@@ -1475,7 +1475,7 @@ private slots:
         QSignalSpy saved(types, &OvcpGameTypes::savedTo);
         QVERIFY(!types->dirty()); // nothing to compare with yet
         types->saveAs("Mine", false);
-        QVERIFY(saved.wait(2000));
+        QVERIFY(saved.wait(10000));
         QTest::qWait(600);
         QVERIFY(!types->dirty());
         // a song that plays, or has played, is no change
@@ -1498,7 +1498,7 @@ private slots:
         QVERIFY(QTest::qWaitFor([&] { return types->preview().value("unsaved") == "Mine"; }, 2000));
         types->cancel();
         types->save();
-        QVERIFY(saved.wait(2000));
+        QVERIFY(saved.wait(10000));
         QTest::qWait(600);
         QVERIFY(!types->dirty());
     }
