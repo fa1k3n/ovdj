@@ -29,7 +29,8 @@ HARMLESS = re.compile(r'OvcpSettingsView: Binding loop detected for property "ta
 
 
 class Desk:
-    def __init__(self, engine):
+    def __init__(self, engine, host="127.0.0.1"):
+        self.host = host
         self.e, self.port, self.proc, self.log, self.told = engine, None, None, engine.dir / "desk.log", 0
         self.hides = False
         self.named = set()  # what a shortcut was called: its own name comes before the lane's (#351)
@@ -47,7 +48,7 @@ class Desk:
             env.pop(k, None)
         self.port = free_port()
         with open(self.log, "a") as log:
-            self.proc = subprocess.Popen([EXE, "--automation", str(self.port), "--ovcp", f"127.0.0.1:{self.e.tcp}"], env=env, stdin=subprocess.DEVNULL, stdout=log, stderr=log)
+            self.proc = subprocess.Popen([EXE, "--automation", str(self.port), "--ovcp", f"{self.host}:{self.e.tcp}"], env=env, stdin=subprocess.DEVNULL, stdout=log, stderr=log)
         end = time.time() + 20
         while time.time() < end:
             try:
