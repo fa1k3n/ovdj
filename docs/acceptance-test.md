@@ -2486,8 +2486,9 @@ Every requirement that no test above covers, and why.
 These rows are replaced by others, or taken away. The row itself names what replaced it, and the tests cover that one.
 
 - Sessions: SE-01, SE-02, SE-03, SE-04, SE-05, SE-06, SE-07, SE-08, SE-09, SE-10, SE-11, SE-12, SE-13, SE-14, SE-15, SE-17
-- Desk: DC-02, DC-03, DC-04, DC-05, DC-06, DC-07, DC-08, DC-09, DC-12, DC-38, DC-39, DC-44, DC-45, DC-49, DC-51
-- Stream Deck: SD-03, SD-04, SD-05, SD-08, SD-15, SD-22, SD-23
+- Desk: DC-02, DC-03, DC-04, DC-05, DC-06, DC-07, DC-08, DC-09, DC-12, DC-38, DC-39, DC-44, DC-45, DC-49, DC-51, DC-106
+- Stream Deck: SD-03, SD-04, SD-05, SD-08, SD-15, SD-22, SD-23, SD-29
+- OVCP: RP-123
 
 ## Results
 
