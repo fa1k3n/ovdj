@@ -151,8 +151,8 @@ class Panel(unittest.TestCase):
         feet = lambda sv=False, **on: [panel.says(READY | on, sv, t)[0]["foot"] for t in (0, 1)]
         self.assertEqual(feet(network={"wifi": "own", "venue": "Norrvik Arena"}), ["10.42.0.1", "Cannot find Norrvik Arena"])
         self.assertEqual(feet(network={"wifi": "own", "address": "10.42.0.1"}), ["10.42.0.1"] * 2)
-        self.assertEqual(feet(True, network={"wifi": "venue", "venue": "Norrvik Arena"}, addresses=[]), ["Letar efter Norrvik Arena"] * 2)
-        self.assertEqual(feet(network={"wifi": "venue", "venue": "Norrvik Arena", "address": "192.168.7.31"}, addresses=["192.168.7.31"]), ["192.168.7.31"] * 2)
+        self.assertEqual(feet(True, network={"wifi": "venue", "venue": "Norrvik Arena"}, addresses=[]), ["Ansluter till Norrvik Arena"] * 2)
+        self.assertEqual(feet(network={"wifi": "venue", "venue": "Norrvik Arena", "address": "192.168.7.31"}, addresses=["192.168.7.31"]), ["192.168.7.31", "On Norrvik Arena"])
         long = panel.says(READY | {"network": {"wifi": "own", "venue": "M" * 32}}, turn=1)[0]
         self.assertFalse(any(r[255] for r in painted(long)), "a long name is cut")
 

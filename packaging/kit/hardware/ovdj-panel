@@ -69,7 +69,8 @@ SWEDISH = {
     "Restarting …": "Startar om …",
     "no network": "inget nätverk",
     "Cannot find {}": "Hittar inte {}",
-    "Looking for {}": "Letar efter {}",
+    "Joining {}": "Ansluter till {}",
+    "On {}": "På {}",
     "1 screen": "1 skärm",
     "{} screens": "{} skärmar",
     "A new version is waiting": "En ny version väntar",
@@ -141,8 +142,8 @@ def says(now, sv=False, turn=0):
     foot, venue = list(now["addresses"]), network.get("venue")
     if venue and network.get("wifi") == "own":
         foot.append(w("Cannot find {}").format(venue))
-    elif venue and not network.get("address"):
-        foot.append(w("Looking for {}").format(venue))
+    elif venue:
+        foot.append(w("On {}" if network.get("address") else "Joining {}").format(venue))
     foot = foot or [w("no network")]
     if update in ("ready", "waiting"):
         foot.append(w("A new version is waiting"))

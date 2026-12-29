@@ -88,6 +88,9 @@ impl Turn<'_> {
     pub fn network(&mut self, network: Value, now: u64) -> Out {
         self.0.network(network, now)
     }
+    pub fn network_to(&mut self, venue: Option<&str>, now: u64) -> Out {
+        self.0.network_to(venue, now)
+    }
 
     pub fn update(&mut self, update: Value, now: u64) -> Out {
         self.0.update(update, now)

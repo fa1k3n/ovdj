@@ -109,6 +109,7 @@ Item {
         }
         // a portable kit's updates (#490)
         EngineUpdate { width: parent.width }
+        EngineNetwork { width: parent.width }
         // a server on another computer lets this one in once it is paired (#208)
         Panel {
             objectName: "pair-panel"

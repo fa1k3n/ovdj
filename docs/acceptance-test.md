@@ -2118,7 +2118,8 @@ Needs: G3, opened as `http://ovdj.local`, and a Wi-Fi you know.
 1. In **Setup › Network**, press **The venue's**. → The networks near you.
 2. Choose yours, write a **wrong** password and press **Join**. → Within about a minute the kit's own network is back, and the screen says what went
    wrong.
-3. Do it again with the right password. Join the same network with the phone. → <http://ovdj.local> opens, and does not ask for a PIN again.
+3. Do it again with the right password. Join the same network with the phone. → <http://ovdj.local> opens, and does not ask for a PIN again. **Setup › Network** says
+   **On** your network and the address, and so do OV DJ Desktop's **Setup › Server** and, in turn with the address, the display.
 4. Open it on another phone. → That one must give a PIN: the display shows it, or `sudo ovdj-kit pin`.
 5. Switch your Wi-Fi's router off and on again, with nobody touching the kit. → When the router is back, so is the kit, on the same network.
 6. Switch the router off for five minutes. → After about two minutes the kit makes its own network. The display says **Hittar inte** and the network's name, in turn with

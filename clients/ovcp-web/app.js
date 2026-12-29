@@ -189,6 +189,13 @@ function stoppableLanes(channels) {
   return out;
 }
 
+/** Which network a kit is on (#655): a line in large, and where it is reached. Without an address it is on its way there. */
+function networkNow(n) {
+  const at = n.address ? tr('At {address} (ovdj.local)', n) : '';
+  if (n.wifi === 'venue') return n.address ? [tr('On {venue}', n), at] : [tr('Joining {venue} …', n), tr('It may take a minute. If it cannot, its own network "{name}" comes back.', { name: n.own || '' })];
+  return n.address ? [tr('On its own network, {own}', { own: n.own || '' }), at] : [tr('Starting its own network …'), ''];
+}
+
 /** STOP commands once each, a lane's first one kept, the lowest layer first on each channel. */
 function stopOrder(cmds) {
   const lane = c => c.split(' ')[1].split('-').map(Number);
@@ -523,7 +530,7 @@ function coverLayer(url) {
 }
 
 if (typeof module !== 'undefined') {
-  module.exports = { gameOn, beforeGame, feedOf, feedText, split, quote, Framer, anyDucked, announceCommands, stopCommands, padCommand, newGameCommand, resendsItself, stopNowCommands,
+  module.exports = { gameOn, beforeGame, feedOf, feedText, split, quote, Framer, anyDucked, announceCommands, stopCommands, padCommand, newGameCommand, resendsItself, stopNowCommands, networkNow,
     tr, languageOf, setLanguage, told, toldRefusal, stoppableLanes, stopOrder, groupsOf, nextUp, nextEffectAddr, gameTypePreview, gameTypeFile, gameTypeWords, gameTypeIn, refusalReason, laneSound, addToLane, removeFromLane, cueOnLane, padLayout, sheetDefaultHeight, personName, readoutOrder,
     lineupState, startOf, waveBars, setupNote, laneTime, laneRuns, standbyPlan, teamsCommand, formatLabel, formatBreak, handsOver, handOverOf, coverLayer, howOver, ARMS };
 }
@@ -1289,6 +1296,7 @@ function main() {
     conn.className = 'conn' + (S.up ? ' ok' : '');
     const setup = local.view === 'setup';
     $('play').hidden = setup; $('setup').hidden = !setup;
+    if (setup) requestAnimationFrame(bannerRoom);
     $('nav-game').classList.toggle('on', !setup && $('drawer').hidden);
     $('nav-setup').classList.toggle('on', setup && $('drawer').hidden);
     drawSound();
@@ -1315,6 +1323,11 @@ function main() {
 
   // The sound outputs (#60): the lost banner offers the standby (or switches at once, as set in Setup › Screen); on
   // standby a calm banner says so and, once the main output is back, offers switching back. Never back by itself.
+  /** A banner over Setup never hides the page's heading: the page begins below it (#655). */
+  function bannerRoom() {
+    const low = Math.max(0, ...[...document.querySelectorAll('.banner:not([hidden])')].map(b => b.getBoundingClientRect().bottom));
+    $('setup').style.setProperty('--banner', `${low ? Math.max(0, Math.ceil(low - $('stage').getBoundingClientRect().top)) : 0}px`);
+  }
   let soundKey = '';
   const autoAt = new Map();   // "Switch at once": each mute sent, and when (not sent again for 5 s)
   function drawSound() {
@@ -2036,13 +2049,16 @@ function main() {
   function drawNetwork() {
     const n = S.network || {}, mode = net.mode || n.wifi;
     for (const b of $('netmode').children) b.classList.toggle('on', b.dataset.net === mode);
+    [$('netnow').textContent, $('netat').textContent] = networkNow(n);
+    $('neton').classList.toggle('ok', !!n.address);
     $('neterr').hidden = !n.error; $('neterr').textContent = sentence(n.error);
     $('netown').hidden = mode !== 'own'; $('netvenue').hidden = mode !== 'venue';
     $('ownsave').textContent = n.wifi === 'own' ? tr('Save') : tr('Use its own');
     $('ownnote').textContent = n.wifi === 'own' ? tr('Changing these disconnects every screen: join the new network again.') : tr('Engine leaves "{name}", and every screen joins its own network instead.', { name: n.venue });
     $('ownsave').disabled = $('join').disabled = net.busy;
-    const now = n.wifi === 'venue' ? n.venue : null;
-    const rows = (net.list || []).map(w => `<button type="button" data-wifi="${esc(w.name)}" class="${net.pick === w.name ? 'cur' : ''}" ${w.needs === 'login' ? 'disabled' : ''}><b>${esc(w.name)}</b><span>${w.name === now ? tr('Engine is on it') : w.needs === 'login' ? tr('Needs a user name: not possible') : w.needs === 'password' ? tr('Password needed') : tr('Open')}</span><span>${w.signal >= 60 ? tr('Strong') : w.signal >= 35 ? tr('Fair') : tr('Weak')}</span></button>`);
+    const now = n.wifi === 'venue' && n.address ? n.venue : null;
+    // the one it is on comes first
+    const rows = (net.list || []).slice().sort((a, b) => (b.name === now) - (a.name === now)).map(w => `<button type="button" data-wifi="${esc(w.name)}" class="${net.pick === w.name ? 'cur' : ''}${w.name === now ? ' joined' : ''}" ${w.needs === 'login' ? 'disabled' : ''}><b>${esc(w.name)}</b><span>${w.name === now ? '✓ ' + tr('Engine is on it') : w.needs === 'login' ? tr('Needs a user name: not possible') : w.needs === 'password' ? tr('Password needed') : tr('Open')}</span><span>${w.signal >= 60 ? tr('Strong') : w.signal >= 35 ? tr('Fair') : tr('Weak')}</span></button>`);
     morph($('nets'), (net.list ? '' : `<div class="msg2">${tr('Looking for networks…')}</div>`) + (net.failed ? `<div class="msg2">${tr('Engine could not look for networks now. Write the name instead.')}</div>` : '') + rows.join('')
       + (net.list ? `<button type="button" data-wifi="" class="${net.pick === '' ? 'cur' : ''}"><b>${tr('Another network…')}</b><span>${tr('Write its name')}</span></button><button type="button" id="netagain"><b>${tr('Look again')}</b></button>` : ''));
     const w = (net.list || []).find(x => x.name === net.pick);
