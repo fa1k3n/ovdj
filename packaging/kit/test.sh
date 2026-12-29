@@ -179,13 +179,14 @@ asks state '' ''
 same "$(head -1 "$T/out")" ok; says "wifi own"; says "own Vår läktare"; says 'password a\b c$"d#=1'; says "address 10.42.0.1"
 # it stays on the venue's network, and says so when that is gone (#657)
 [ ! -e "$venue" ] || bad "a venue already"
+rm "$T/wrong-password"
 same "$(nm "$own" autoconnect)" ""
 kit wifi join "Norrvik Arena" <<<arena1234 || bad "join"
 grep -qx autoconnect=false "$own" || bad "NetworkManager takes the kit's own network when it misses the venue's once"
 grep -qx autoconnect-retries=0 "$venue" || bad "it gives up the venue's network"
 told=$T/root/run/ovdj-network; touch "$T/on-venue"; : >"$LOG"
 OVDJ_KIT_FIRST=2 OVDJ_KIT_GONE=2 OVDJ_KIT_LOOK=0.2 "$here/ovdj-kit" watch >"$T/watched" 2>&1 & watching=$!
-until_told() { local i; for i in {1..60}; do [ "$(tr '\n' '|' <"$told" 2>/dev/null)" != "$1" ] || return 0; sleep 0.1; done; bad "it tells $(cat "$told"), and not $1"; }
+until_told() { local i; touch "$told"; for i in {1..60}; do [ "$(tr '\n' '|' 2>/dev/null <"$told" || true)" != "$1" ] || return 0; sleep 0.1; done; bad "it tells $(cat "$told"), and not $1"; }
 until_told "wifi venue|venue Norrvik Arena|address 192.168.7.31|"
 mv "$T/on-venue" "$T/on-nothing"; until_told "wifi venue|venue Norrvik Arena|"
 sleep 0.5; mv "$T/on-nothing" "$T/on-venue"; until_told "wifi venue|venue Norrvik Arena|address 192.168.7.31|"
@@ -196,6 +197,7 @@ rm "$T/on-nothing"; until_told "wifi own|venue Norrvik Arena|address 10.42.0.1|"
 says "Norrvik Arena is gone" "$T/watched"
 kill $watching; wait $watching 2>/dev/null || true
 kit wifi own || bad "own"; ! grep -q autoconnect=false "$own" || bad "its own network does not start by itself"
+touch "$T/wrong-password"
 ok "it stays on the venue's network until that is gone, and says so"
 
 asks scan '' ''; says "80:WPA2:Norrvik: Arena"

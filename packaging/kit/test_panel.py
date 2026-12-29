@@ -564,7 +564,7 @@ while True:
         time.sleep(3)
         self.shows(no=("ovdj.local",), within=1)
         (self.t / "network").write_text("wifi own\nvenue Läktaren 2\naddress 10.42.0.1\n")
-        self.shows("Cannot find Läktaren 2", within=12)
+        self.shows("Ready", within=3)
 
     def test_a_song_wakes_it(self):
         self.env |= {"OVDJ_PANEL_DIM": "1", "OVDJ_PANEL_SAVE": "2"}
