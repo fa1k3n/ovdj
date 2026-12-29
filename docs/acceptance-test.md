@@ -32,7 +32,7 @@ The steps are for the version this file came with: every change to OV DJ changes
 | Loudspeakers and an amplifier in the arena | part E |
 | A Raspberry Pi 4, its power supply and a **spare** SD card | part G |
 | A computer with Windows 10 or 11 | part H |
-| Spotify Premium and Firefox on the Engine computer | A32 to A35, F3 |
+| Spotify Premium and Firefox on the Engine computer | A32 to A35, F3 (H11 too, which needs no Firefox) |
 
 ### 1.2 Install
 
@@ -1825,13 +1825,14 @@ Needs: D1 and a microphone. Turn the Engine computer's loudspeakers down first, 
 
 ### D4. The network is bad **[HW] [2 PC]**
 
-Covers: DC-16, DC-30
+Covers: DC-16, DC-30, DC-181
 Needs: D1.
 
 1. Play **Break music** and pull the laptop's cable, or switch off its Wi-Fi. → Engine plays on. The laptop says that it is offline
    within about 10 seconds.
-2. Press **Home goal** at once after you pull it. → After 3 seconds: "Not delivered · press again". It does not play later by itself.
-3. Put the network back. → Connected, and the screen is right.
+2. Press **Home goal** at once after you pull it. → After 3 seconds: "Not delivered · press again". The laptop says that it is offline, at once after that.
+   Put the network back some seconds later. → **Home goal** does not play by itself (#608). Try it with 5 and with 10 seconds without the network.
+3. With the network back: → Connected, and the screen is right.
 4. Shut the laptop's lid for a minute and open it. → Connected again by itself.
 
 ### D5. Who may see what was played **[HW] [2 PC]**
@@ -2185,7 +2186,8 @@ Needs: G9, and a signed update newer than what the kit runs. There is none until
 2. Play songs on the kit, and put the stick in. Let them play for at least 5 minutes. → Nothing is heard of it, and the kit does not start again.
 3. Stop the song. → Within some minutes the kit starts again by itself, and the screens come back. Shortcuts, songs and the Wi-Fi are as before.
 4. Leave the stick in, and pull the power and plug it in. → It starts as usual, and does not update again.
-5. Do steps 1 to 3 with a newer update still, and pull the power about a minute after the song is stopped. → It starts, with the old version or the new one.
+5. Do steps 1 to 3 with a newer update still, and pull the power about a minute after the song is stopped. Start the kit, and play nothing. →
+   It starts, and within some minutes it runs the new version, if need be after one more start by itself (#609). **Setup › Server** does not say that the update did not work.
 6. With an update newer than that: on the phone, press the score and **Start the clock**. Put the stick in, and play nothing for 10 minutes. →
    The kit does not start again: a game is on.
 7. Press **Stop the clock**. → It still waits, as in an intermission. About half an hour later it starts again by itself, with the new version.
@@ -2316,8 +2318,8 @@ written down as an issue, before the box goes to a venue.
 
 ## Part H. OV DJ Desktop and OV DJ Engine on Windows
 
-In H1 to H5 Engine runs on another computer (part D), and Windows has only the desk. In H6 to H10 Engine is on Windows too. Its sound
-has never been tried on a real Windows computer. Spotify does not play from Engine on Windows yet.
+In H1 to H5 Engine runs on another computer (part D), and Windows has only the desk. In H6 to H11 Engine is on Windows too. Its sound
+has never been tried on a real Windows computer.
 
 ### H1. Install **[HW] [2 PC]**
 
@@ -2366,7 +2368,7 @@ Needs: H2.
 
 ### H6. Engine on Windows: install and play **[HW]**
 
-Covers: RP-124, SP-16
+Covers: RP-124
 Needs: Windows 10 or 11 with loudspeakers, songs in the Windows **Music** folder, and no `%APPDATA%\ovdj` from before.
 
 1. Run the installer for you only. Choose **Both, on this computer**. Leave **Start OV DJ Engine with Windows** ticked.
@@ -2376,7 +2378,6 @@ Needs: Windows 10 or 11 with loudspeakers, songs in the Windows **Music** folder
    Music folder are there.
 4. Press **Break music**, then **Home goal**. → You hear them in the loudspeakers, clean and without breaks. **This is the first time that the
    sound is tried on Windows.** Do A5 and A7 as well.
-5. Open **Setup › Spotify**. → It says that OV DJ cannot play Spotify on a Windows computer yet.
 
 ### H7. The icon in the tray, and the setup **[HW]**
 
@@ -2420,12 +2421,27 @@ Needs: H7.
 ### H10. Update and remove Engine on Windows **[HW]**
 
 Covers: RP-124
-Needs: H6. Do this last.
+Needs: H6. Do this last, after H11.
 
 1. Play a song and run the installer again. → It stops OV DJ Engine, updates it, and offers to start it. Your shortcuts are there.
 2. Remove the program in Windows' settings while OV DJ Engine runs. → The icon goes away and the music stops. OV DJ Engine and OV DJ Desktop are gone from the
    Start menu.
 3. Look in `%APPDATA%\ovdj`. → Your setup, your shortcuts and the log stay. Your music is not touched.
+
+### H11. Spotify on Windows **[HW]**
+
+Covers: SP-11, SP-16, SP-19
+Needs: H6, a Spotify Premium account and the owner's Spotify app. Do this at home: Spotify is for private listening.
+
+1. Set your own Edge to a volume you know: play a video in Edge, open Windows' **Volume mixer** and put Edge at 60. Close Edge.
+2. Log in with **Setup › Spotify**. → After a while it says that you are logged in. No browser window stays open.
+3. Put a Spotify song on a shortcut and play it. → You hear it once, clean, as loud as on Linux, and without a loud bang at its start.
+4. Fade it, pause it, play it on, and play **Home goal** over it. → As with a song of your own.
+5. While it plays, open Edge and play a video. → The video is heard at its usual volume, 60 in the volume mixer. **Stop music** stops the song and not the video.
+6. While the song plays, turn the silent Edge up in the volume mixer. → The song is gone for less than a second and comes back as loud as before.
+7. Choose **Quit: stops the music** in OV DJ Engine's menu. → In Task Manager only your own Edge is left. Play a video. → Edge is at 60.
+8. Start OV DJ Engine, play the song, and run `taskkill /F /IM ovdj-engine.exe` in PowerShell. → The song stops, and is not heard from Edge.
+   When OV DJ Engine is back and has stopped again with **Quit**, Edge is at 60.
 
 ---
 
@@ -2616,3 +2632,4 @@ Write **OK**, **Fail** or **Skipped**, and a few words.
 | H8 | Let a phone reach Engine on Windows | Windows PC, phone [HW] | |
 | H9 | Engine on Windows stops, crashes and starts again | Windows PC [HW] | |
 | H10 | Update and remove Engine on Windows | Windows PC [HW] | |
+| H11 | Spotify on Windows | Windows PC, loudspeakers, Spotify Premium [HW] | |
