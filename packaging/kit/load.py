@@ -47,6 +47,48 @@ def throttled(said):
     return [w for bit, w in ((16, "its power supply was too weak"), (18, "it was too hot, and slowed down")) if bits >> bit & 1]
 
 
+def undervolted(sys=pathlib.Path("/sys")):
+    """Whether the Pi's power is too weak now; None on another computer. The kernel asks the Pi every other second and keeps only that answer."""
+    for d in sys.glob("class/hwmon/hwmon*"):
+        try:
+            if (d / "name").read_text().strip() == "rpi_volt":
+                return (d / "in0_lcrit_alarm").read_text().strip() == "1"
+        except OSError:
+            pass
+    return None
+
+
+def degrees(sys=pathlib.Path("/sys")):
+    """How hot the processor is, °C; None where nobody says."""
+    try:
+        return int((sys / "class/thermal/thermal_zone0/temp").read_text()) / 1000
+    except (OSError, ValueError):
+        return None
+
+
+class Pi:
+    """Its power and its heat, for as long as the load test runs: the kit's system has no vcgencmd (#652)."""
+
+    def __init__(self, sys=pathlib.Path("/sys")):
+        self.sys, self.weak, self.hottest = sys, False, None
+
+    def look(self):
+        self.weak = self.weak or bool(undervolted(self.sys))
+        now = degrees(self.sys)
+        if now is not None:
+            self.hottest = max(now, self.hottest or 0)
+
+    def follow(self):
+        while True:
+            self.look()
+            time.sleep(1)
+
+    def said(self):
+        # a Pi slows itself down from 80 °C
+        hot = undervolted(self.sys) is not None and (self.hottest or 0) >= 80
+        return (["its power supply was too weak"] if self.weak else []) + (["it was too hot, and slowed down"] if hot else [])
+
+
 def verdict(rows, cores, power):
     said = []
     for r in rows:
@@ -290,6 +332,8 @@ def main():
     a = ap.parse_args()
     if a.web is None and pathlib.Path("/usr/share/ovdj/ovcp-web").is_dir():
         a.web = pathlib.Path("/usr/share/ovdj/ovcp-web")
+    pi = Pi()
+    threading.Thread(target=pi.follow, daemon=True).start()
     tmp, undo = pathlib.Path(tempfile.mkdtemp(prefix="ovdj-load-")), []
     try:
         rows, more = run(a, tmp, undo)
@@ -308,10 +352,13 @@ def main():
         power = throttled(subprocess.run(["vcgencmd", "get_throttled"], capture_output=True, text=True).stdout)
     except OSError:
         power = []
+    power += [w for w in pi.said() if w not in power]
     model = pathlib.Path("/proc/device-tree/model")
     name = model.read_text().strip("\0\n") if model.exists() else os.uname().machine
     print(f"\n{name}, {os.cpu_count()} cores, output {more['output']}\n\n{table(rows)}\n")
     print(f"The {more['songs']} songs were measured in {more['alone']:.0f} s while nothing played, {more['more']} more in {more['took']:.0f} s beside the last part. Most memory: {more['rss']} MB.")
+    if pi.hottest is not None:
+        print(f"The hottest: {pi.hottest:.0f} °C.")
     said = verdict(rows, os.cpu_count(), power)
     print("\n" + ("\n".join("- " + x for x in said) if said else "It keeps up."))
     sys.exit(2 if said else 0)

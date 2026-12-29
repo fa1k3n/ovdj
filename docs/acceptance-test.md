@@ -2231,7 +2231,7 @@ Needs: the box of #532, with a card as in G9 and an `admin` password in **ovdj-k
    sides, and easy to read from where you stand?
 2. Run `ssh admin@ovdj.local`, and there `sudo /usr/libexec/ovdj/ovdj-panel check`. → **ok** on every line. If not, it says what to look at. If the display and
    the lamp are both missing, run `ls /proc/device-tree/leds` and send what it says: Fedora may have started with another device tree than the Pi's.
-3. Open <http://ovdj.local> on a phone, and press **Home goal**. → Loud and clear from LINE OUT. The display has the song and who made it, **1 skärm**, a bar that grows as it
+3. Open <http://ovdj.local> on a phone, and press **Home goal**. → Loud and clear from LINE OUT, on a new card where only the `admin` line in **ovdj-kit.txt** was changed (#652). The display has the song and who made it, **1 skärm**, a bar that grows as it
    plays, and two meters, **L** and **R**, that follow the music with no delay you can see.
 4. Copy a song with a cover and a long title to the kit, and play it. → The cover is on the left, and the title moves to its end and begins again, evenly. Listen for a
    minute, also while the title moves. → No gaps in the sound. Play a song with one side silent. → Only the other meter moves.
@@ -2293,11 +2293,13 @@ written down as an issue, before the box goes to a venue.
 
 **First start**
 5. **Boot time.** Switch on and time it. → **Pass**: the display moves within 15 s, and says **Ready** with the address within 90 s.
+   Then open the address on a phone and press **Home goal**, with nothing else done to the box since it was switched on. → **Pass**: the song is heard from the RCA output (#652).
 6. **The display, the lamp and the button**: G12, steps 1–3 and 7–8. → **Pass**: as written there.
 
 **Heat** (the case is PETG-CF; PETG softens at about 80 °C)
 7. **One hour with the lid on**, at room temperature, playing music the whole time with a phone connected (`sudo ovdj-kit load` may drive it). Every 10 minutes
-   write down `vcgencmd measure_temp` and, at the end, `vcgencmd get_throttled`. → **Pass**: below 75 °C all the time, `throttled=0x0`, and the
+   write down `cat /sys/class/thermal/thermal_zone0/temp` (thousandths of a degree), and at the end `journalctl -kb -g undervoltage`. → **Pass**: below
+   75 °C all the time, no `Undervoltage detected!`, and the
    fan can be heard only from close by.
 8. **The case itself** after step 7: feel the lid above the Pi, and measure it if you can. → **Pass**: warm, not hot; below 45 °C.
 
