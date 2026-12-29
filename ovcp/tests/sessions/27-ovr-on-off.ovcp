@@ -123,5 +123,8 @@ restart
 <~ {"on":true,"game":null,"events":[]}
 < 101 OVR
 < {"on":true,"source":"ovr","game":null,"polling":false,"connected":false,"last_update":null}
+# the teams, which were back after the restart (#658), go with it
+< 101 MATCHINFO
+<~ {"home":null,"away":null}
 > MATCH OVR
 < 402 MATCH ERROR

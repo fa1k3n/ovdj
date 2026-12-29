@@ -538,6 +538,9 @@ impl Hub {
         self.manual = st.show.match_.clone();
         self.game_moved = st.moved;
         self.game.begun = st.begun && self.game.game.is_some();
+        if let Some(s) = &st.said {
+            self.game.said_before(s.said());
+        }
         // The clock by hand went when the server stopped, and the game has gone on since (#459).
         if let Some((wall, said)) = st.going.filter(|_| !self.game.by_site() || !self.game.connected) {
             let away = (self.clock)(self.at).ms.saturating_sub(wall);
@@ -635,6 +638,7 @@ impl Hub {
             going: self.going(),
             moved: self.game_moved,
             begun: self.game.begun,
+            said: state::SavedSaid::from(&self.game.last_said()),
             formats: self.game.formats.clone(),
             ovr: None,
             points: self.core.points.clone(),
@@ -4105,6 +4109,58 @@ mod tests {
         // another game has not
         again.game.apply(&crate::line::MatchOp::Game(Some("2".into()))).unwrap();
         assert!(!state(&mut again).begun);
+    }
+
+    /// Requirements: RP-33, RP-216, RP-50. A game followed is on the screens after a restart as it was before, while its site does not
+    /// answer (#658), without its players; and nothing of it is news when the site does.
+    #[test]
+    fn a_game_followed_is_back_before_its_site_answers() {
+        use crate::{genius, profixio};
+        let of = profixio::parse_match(include_str!("../tests/feed/profixio-match.html")).unwrap();
+        let hand = profixio::parse_game(include_str!("../tests/feed/profixio-live.json"), &of, 0).unwrap().0;
+        let basket = genius::parse_game(include_str!("../tests/feed/genius-live-2.json")).unwrap().0;
+        let hockey = crate::ovr::parse_events(include_str!("../tests/ovr/events-live-1.html")).unwrap();
+        for (site, page) in [(Source::Profixio, hand), (Source::Genius, basket), (Source::Ovr, hockey)] {
+            let mut h = hub().0;
+            h.game.poller = true;
+            h.game.start_on(site);
+            (h.game.gametime, h.game.matchdata) = (Some(site.into()), Some(site));
+            h.game.game = Some("1".into());
+            h.feed_page(site, "1", page.clone());
+            let was = h.game.json();
+            assert!(was["home"]["name"].is_string() && was["clock"].is_string(), "{was}");
+            let json = h.state_json();
+            for e in &page.events {
+                let said = e.json();
+                for who in ["scorer", "player"] {
+                    if let Some(name) = said["details"][who]["name"].as_str() {
+                        assert!(!json.contains(name), "a player's name in the state");
+                    }
+                }
+            }
+            let mut again = hub().0;
+            again.game.poller = true;
+            again.restore(serde_json::from_str(&json).unwrap());
+            let is = again.game.json();
+            for key in ["score", "period", "clock", "left", "final", "home", "away", "timeouts"] {
+                assert_eq!(is[key], was[key], "{key} of {site:?}");
+            }
+            assert_eq!((&is["connected"], &is["gametime"]["state"], &is["events"]), (&json!(false), &json!("stale"), &json!([])));
+            // and after one more restart without an answer
+            let mut third = hub().0;
+            third.restore(serde_json::from_str(&again.state_json()).unwrap());
+            assert_eq!((&third.game.json()["score"], &third.game.json()["home"]), (&was["score"], &was["home"]));
+            again.feed_page(site, "1", page);
+            assert_eq!((again.game.json()["connected"].clone(), again.game.json()["events"].clone()), (json!(true), was["events"].clone()));
+            // set by hand since: that is what comes back; and another game has nothing of this one
+            let me = again.connect();
+            again.line(me, "MATCH SET HOME 99", 1);
+            let mut set = hub().0;
+            set.restore(serde_json::from_str(&again.state_json()).unwrap());
+            assert_eq!(set.game.time.score.0, 99);
+            set.game.apply(&crate::line::MatchOp::Game(Some("2".into()))).unwrap();
+            assert_eq!((&set.game.json()["home"], &set.game.json()["score"]["home"]), (&Value::Null, &json!(0)));
+        }
     }
 
     /// Requirements: RP-216. What the scripts hear of handball and basketball, by number and never by name; and of a game followed

@@ -3,7 +3,7 @@
 //! temporary file, a `.bak` of the last but one, and a damaged file kept aside with the backup used instead.
 //!
 //! A session (a [`Show`]) holds the lanes (names, resume, AUTO and its MIX, LOOP, volume), what each has cued, what
-//! waits behind the cue, Played, the start points, and the match's manual values and the OVR game followed; never names read from OVR. The state is a
+//! waits behind the cue, Played, the start points, and the match's manual values, the game followed and what its site said last of the teams and the score; never players' names. The state is a
 //! show plus the mixer (master volume, duck, curve per channel), the OVR connection on or off, and which session it came from.
 //!
 //! Nothing plays after a restart or a SESSION LOAD: a song that was playing goes back to its lane as cued, at its
@@ -18,7 +18,7 @@ use ovdj_store::Loaded;
 use serde::{Deserialize, Serialize};
 
 use crate::core::{AUTO_MIX, Anchors, Audio, Core, Cue, Curve, Lane, Points, Shape, anchors};
-use crate::game::{Adapters, DataAdapter, Format, Game, GameTime, OVR, Source, TimeAdapter};
+use crate::game::{Adapters, DataAdapter, Format, Game, GameTime, LastSaid, OVR, Source, TimeAdapter};
 use crate::instance::Saved;
 use crate::line::{Addr, MatchOp, MixerProp, PFL, Piece};
 use crate::playlog::LogFile;
@@ -222,6 +222,61 @@ pub struct SavedAdapters {
     pub source: Source,
 }
 
+/// What the site said last of the game followed ([`LastSaid`]): the teams, and the game time without its penalties, which are over
+/// or not by a clock that nobody has read since.
+#[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]
+pub struct SavedSaid {
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub home: Option<SavedTeam>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub away: Option<SavedTeam>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub time: Option<SavedTime>,
+}
+
+#[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]
+pub struct SavedTime {
+    pub score: (u32, u32),
+    pub period: u32,
+    #[serde(default)]
+    pub clock: Option<String>,
+    #[serde(default, rename = "final")]
+    pub final_: bool,
+    #[serde(default)]
+    pub overtime: Option<u32>,
+    #[serde(default)]
+    pub timeouts: (u32, u32),
+}
+
+impl SavedSaid {
+    /// None: nothing was said.
+    pub fn from(s: &LastSaid) -> Option<SavedSaid> {
+        let time = s.time.as_ref().map(|t| SavedTime {
+            score: t.score,
+            period: t.period,
+            clock: t.clock.clone(),
+            final_: t.final_,
+            overtime: t.overtime,
+            timeouts: t.timeouts,
+        });
+        let is = SavedSaid { home: s.home.as_ref().map(SavedTeam::from), away: s.away.as_ref().map(SavedTeam::from), time };
+        (is != SavedSaid::default()).then_some(is)
+    }
+
+    pub fn said(&self) -> LastSaid {
+        let time = self.time.as_ref().map(|t| GameTime {
+            score: t.score,
+            period: t.period,
+            clock: t.clock.clone(),
+            final_: t.final_,
+            overtime: t.overtime,
+            timeouts: t.timeouts,
+            ..GameTime::default()
+        });
+        LastSaid { time, home: self.home.as_ref().map(SavedTeam::team), away: self.away.as_ref().map(SavedTeam::team) }
+    }
+}
+
 /// DATA/ovcp-state.json.
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 pub struct State {
@@ -253,6 +308,9 @@ pub struct State {
     /// The game followed had begun on its site: after a restart a refusal does not mean that it has not (#629); not in sessions.
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
     pub begun: bool,
+    /// What its site said last, for the screens after a restart until it answers (#658); not in sessions.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub said: Option<SavedSaid>,
     /// The venue's own game formats (#289).
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub formats: Vec<Format>,
@@ -884,6 +942,7 @@ mod tests {
             going: Some((5, 6)),
             moved: Some(7),
             begun: false,
+            said: None,
             formats: vec![Format { name: "U12".into(), periods: 2, ..Format::default() }],
             ovr: None,
             points: BTreeMap::new(),
