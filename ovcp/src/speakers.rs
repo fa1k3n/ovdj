@@ -12,7 +12,7 @@
 //! a fake in the tests. Channels on the same device share its one stream and are mixed there, each with its own
 //! master volume and duck (in its voices' gain). An output whose device is not there is `missing`, one that goes
 //! away `lost` (its stream says so, or the device is no longer in the list, looked at every [`LIST`] ms); both are
-//! tried again every [`RETRY`] ms. When an output is back, the voices of its channel that still play (on another
+//! tried again every [`RETRY`] ms, and as soon as the device is in the list again. When an output is back, the voices of its channel that still play (on another
 //! output) get a leg on it, from where they are.
 
 use std::collections::{BTreeMap, HashMap, VecDeque};
@@ -1135,6 +1135,8 @@ struct Dev {
     tried: Option<u64>,
     /// The gaps it had that were told of, of the stream it has now.
     gaps: u32,
+    /// It is not in the list of devices.
+    away: bool,
 }
 
 /// The id of the desks' output ([`crate::desks`], `{ network = "desks" }`): no device of the sound server has it.
@@ -1142,7 +1144,7 @@ pub const DESKS: &str = "(desks)";
 
 impl Dev {
     fn new(id: &str) -> Dev {
-        Dev { id: id.into(), stream: None, output: Output::Missing, error: None, name: None, tried: None, gaps: 0 }
+        Dev { id: id.into(), stream: None, output: Output::Missing, error: None, name: None, tried: None, gaps: 0, away: false }
     }
     /// Its stream, for a voice that may be heard on it.
     fn for_voice(&self, here: bool) -> Option<&dyn Stream> {
@@ -1564,7 +1566,8 @@ impl<B: Backend> Device for Speakers<B> {
             }
         }
         // A device no longer in the list: the sound server may have moved its stream elsewhere without a word.
-        let named = self.devs.iter().any(|d| d.stream.is_some() && d.id != "default" && d.id != DESKS);
+        // And one that is in it again is opened at once (#605).
+        let named = self.devs.iter().any(|d| d.id != "default" && d.id != DESKS);
         if named && self.listed.is_none_or(|t| now.saturating_sub(t) >= LIST) {
             self.listed = Some(now);
             if let Ok(found) = self.backend.list() {
@@ -1573,6 +1576,13 @@ impl<B: Backend> Device for Speakers<B> {
                     if dev.stream.is_some() && dev.id != "default" && dev.id != DESKS && !found.iter().any(|f| f.id == dev.id) {
                         eprintln!("sound: the output {} is gone; trying again every 2 s", dev.id);
                         self.dev_down(d, msg!("output.gone"));
+                    }
+                    let dev = &mut self.devs[d];
+                    let there = found.iter().any(|f| f.id == dev.id);
+                    if there && std::mem::take(&mut dev.away) {
+                        dev.tried = None;
+                    } else if !there && dev.stream.is_none() {
+                        dev.away = true;
                     }
                 }
             }
@@ -2509,6 +2519,33 @@ mod tests {
         // A device that goes from the list while its stream says nothing is lost too, within LIST ms.
         fake.unplug("usb");
         assert_eq!(states(&s.check(4100 + LIST)), [(1, 1, "lost")]);
+    }
+
+    /// A sound card that is put back is heard at once, wherever the tries of every 2 s are (#605). Requirements: RP-72.
+    #[test]
+    fn a_device_that_is_in_the_list_again_is_opened_at_once() {
+        let fake = Fake::with(&["usb"]);
+        let mut s = Speakers::new(fake.clone(), &[route(1, &[("usb", false)])]);
+        s.check(0);
+        // lost by the list, and by what its stream says
+        for (start, tells) in [(10_000, false), (20_000, true)] {
+            fake.unplug("usb");
+            if tells {
+                fake.fail("usb");
+            }
+            assert_eq!(states(&s.check(start)), [(1, 1, "lost")]);
+            assert!(s.check(start + LIST).is_empty());
+            assert!(s.check(start + RETRY + LIST).is_empty(), "tried, and not there");
+            fake.plug("usb");
+            assert_eq!(states(&s.check(start + RETRY + 2 * LIST)), [(1, 1, "ok")], "half a second after the last try");
+        }
+        // one that is in the list and cannot be used is tried every 2 s, not at each look
+        fake.fail("usb");
+        assert_eq!(states(&s.check(30_000)), [(1, 1, "lost")]);
+        let n = fake.opened("usb");
+        s.check(30_000 + LIST);
+        s.check(30_000 + 2 * LIST);
+        assert_eq!(fake.opened("usb"), n);
     }
 
     /// Requirements: RP-72.
