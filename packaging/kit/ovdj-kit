@@ -167,6 +167,8 @@ setup() {
 
     id -u $WHO >/dev/null 2>&1 || { useradd --create-home --comment "OV DJ kit" $WHO; say "the user $WHO"; }
     # nobody logs in at a kit, so the sound card is not given to the one at the screen
+    # on the image system the group is in /usr/lib/group only: usermod does nothing there then, and says that all is well
+    grep -q ^audio: "$R/etc/group" || getent group audio >>"$R/etc/group"
     usermod -aG audio $WHO
     # the scoreboard's input (#533)
     systemd-sysusers ovdj-kit.conf
@@ -198,6 +200,11 @@ EOF
     fi
     mkdir -p "$HOME_OF/.config/wireplumber/wireplumber.conf.d"
     cp "$SHARE/wireplumber.conf" "$HOME_OF/.config/wireplumber/wireplumber.conf.d/60-ovdj-kit.conf"
+    # PipeWire answers nobody without one, and Engine makes none, as a desktop's programs do
+    if [ ! -s "$HOME_OF/.config/pulse/cookie" ]; then
+        mkdir -p "$HOME_OF/.config/pulse"
+        (umask 077; head -c 256 /dev/urandom >"$HOME_OF/.config/pulse/cookie")
+    fi
     chown -R $WHO: "$HOME_OF/Music" "$HOME_OF/.config"
 
     mkdir -p "$R/etc/sysctl.d" "$R/etc/modprobe.d"
