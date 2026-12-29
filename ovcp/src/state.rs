@@ -250,6 +250,9 @@ pub struct State {
     /// When the game last moved on, ms since 1970: whether one is on is known after a restart too (#582); not in sessions.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub moved: Option<u64>,
+    /// The game followed had begun on its site: after a restart a refusal does not mean that it has not (#629); not in sessions.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub begun: bool,
     /// The venue's own game formats (#289).
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub formats: Vec<Format>,
@@ -880,6 +883,7 @@ mod tests {
             adapters: Some(SavedAdapters { gametime: None, matchdata: Some(DataAdapter::Ovr), source: Source::Ovr }),
             going: Some((5, 6)),
             moved: Some(7),
+            begun: false,
             formats: vec![Format { name: "U12".into(), periods: 2, ..Format::default() }],
             ovr: None,
             points: BTreeMap::new(),
