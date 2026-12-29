@@ -19,6 +19,9 @@ home=$T/root/home/ovdj
 for c in useradd usermod chpasswd chown sysctl iw hostnamectl loginctl systemd-sysusers firewall-cmd systemctl runuser; do
     printf '#!/bin/sh\necho "%s $*" >>"$LOG"\n' $c >"$T/bin/$c"
 done
+echo '[ "$1" != --get-default-zone ] || echo public' >>"$T/bin/firewall-cmd"
+mkdir -p "$T/root/etc/avahi"; avahi=$T/root/etc/avahi/avahi-daemon.conf
+printf '[server]\nuse-ipv4=yes\n[publish]\npublish-hinfo=no\n#publish-aaaa-on-ipv4=yes\n#publish-a-on-ipv6=no\n[reflector]\n' >"$avahi"
 echo 'echo "alsa_output.usb-card.analog-stereo  USB card"' >>"$T/bin/runuser"
 echo '[ "$1" = -u ] && [ "$2" = ovdj ] && { [ -e "$T/user" ] && echo 1001 || exit 1; exit; }; exec /usr/bin/id "$@"' >"$T/bin/id"
 echo 'touch "$T/user"' >>"$T/bin/useradd"
@@ -78,6 +81,16 @@ ok "a kit is set up, and its network comes last"
 same "$(grep -c ^audio: "$T/root/etc/group")" 1
 same "$(stat -c '%s %a' "$home/.config/pulse/cookie")" "256 600"
 ok "its user may use the sound card, and PipeWire lets the Engine in"
+
+# the cable (#653): whatever the wired connection is called, it is in the default zone
+says "firewall-cmd -q --set-default-zone=ovdj-cable" "$LOG"
+same "$(cat "$T/root/etc/ovdj-kit/zone-before")" public
+same "$(tr '\n' '|' <"$avahi")" "[server]|use-ipv4=yes|[publish]|publish-a-on-ipv6=yes|publish-aaaa-on-ipv4=no|publish-hinfo=no|[reflector]|"
+for w in '"http"' '"mdns"' '"ssh"' '"5270"'; do says "$w" "$here/ovdj-cable.xml"; done
+! grep -q '"dhcp"\|"dns"' "$here/ovdj-cable.xml" || bad "the kit gives out addresses on the venue's network"
+: >"$LOG"; kit start || bad "start"
+! grep -q 'set-default-zone\|avahi' "$LOG" || bad "the zone that somebody chose afterwards is taken away at the next start"
+ok "screens reach it by a cable, and ovdj.local is its IPv4 address"
 
 # as a version before #645 left it
 : >"$T/root/etc/group"; rm -r "$home/.config/pulse"; : >"$LOG"
@@ -212,10 +225,11 @@ ok "an update from a screen, and not now"
 
 kit remove || bad "remove"
 [ ! -e "$own" ] && [ ! -e "$T/root/etc/sysctl.d/60-ovdj-kit.conf" ] && [ -e "$home/Music/goals/red-light.flac" ] || bad "remove"
+same "$(tail -1 "$LOG")" "firewall-cmd -q --set-default-zone=public"; ! grep -q "publish-a" "$avahi" || bad "avahi's file"
 ok "removed again, and the songs stay"
 
 if command -v firewall-offline-cmd >/dev/null && [ "$(/usr/bin/id -u)" = 0 ]; then
-    cp "$here/ovdj.xml" /etc/firewalld/zones/ovdj.xml; firewall-offline-cmd --check-config >/dev/null; ok "firewalld takes the zone"
+    cp "$here/ovdj.xml" "$here/ovdj-cable.xml" /etc/firewalld/zones/; firewall-offline-cmd --check-config >/dev/null; ok "firewalld takes the zones"
 fi
 # the image's first start (image/files): what is on the SD card decides, and a mistake there never leaves a kit without a network
 card=$T/card; mkdir -p "$card"

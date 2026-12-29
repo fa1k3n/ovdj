@@ -198,7 +198,7 @@ mkdir -p %{buildroot}%{_datadir}/ovdj/kit
 cp -r kit/. %{buildroot}%{_datadir}/ovdj/kit/
 install -m755 packaging/kit/load.py %{buildroot}%{_datadir}/ovdj/kit/load.py
 install -Dm755 packaging/kit/ovdj-kit %{buildroot}%{_bindir}/ovdj-kit
-install -Dm644 packaging/kit/ovdj.xml %{buildroot}%{_prefix}/lib/firewalld/zones/ovdj.xml
+install -Dm644 -t %{buildroot}%{_prefix}/lib/firewalld/zones packaging/kit/ovdj.xml packaging/kit/ovdj-cable.xml
 install -Dm644 -t %{buildroot}%{_unitdir} packaging/kit/ovdj-kit.socket packaging/kit/ovdj-kit@.service packaging/kit/hardware/ovdj-panel.service
 install -Dm755 -t %{buildroot}%{_libexecdir}/ovdj packaging/kit/hardware/ovdj-panel packaging/kit/hardware/ovdj-kit-wifi
 install -Dm644 -t %{buildroot}%{_libexecdir}/ovdj packaging/kit/hardware/panel.art
@@ -235,6 +235,7 @@ install -Dm644 packaging/kit/hardware/wireplumber.conf %{buildroot}%{_datadir}/o
 %{_prefix}/lib/modules-load.d/ovdj-kit.conf
 %{_datadir}/ovdj/kit/
 %{_prefix}/lib/firewalld/zones/ovdj.xml
+%{_prefix}/lib/firewalld/zones/ovdj-cable.xml
 
 %endif
 
