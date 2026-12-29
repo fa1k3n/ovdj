@@ -2185,7 +2185,8 @@ Needs: G9, and a signed update newer than what the kit runs. There is none until
 2. Play songs on the kit, and put the stick in. Let them play for at least 5 minutes. → Nothing is heard of it, and the kit does not start again.
 3. Stop the song. → Within some minutes the kit starts again by itself, and the screens come back. Shortcuts, songs and the Wi-Fi are as before.
 4. Leave the stick in, and pull the power and plug it in. → It starts as usual, and does not update again.
-5. Do steps 1 to 3 with a newer update still, and pull the power about a minute after the song is stopped. → It starts, with the old version or the new one.
+5. Do steps 1 to 3 with a newer update still, and pull the power about a minute after the song is stopped. Start the kit, and play nothing. →
+   It starts, and within some minutes it runs the new version, if need be after one more start by itself (#609). **Setup › Server** does not say that the update did not work.
 6. With an update newer than that: on the phone, press the score and **Start the clock**. Put the stick in, and play nothing for 10 minutes. →
    The kit does not start again: a game is on.
 7. Press **Stop the clock**. → It still waits, as in an intermission. About half an hour later it starts again by itself, with the new version.
