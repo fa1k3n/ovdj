@@ -373,7 +373,7 @@ private:
     void refresh();
     void rebuild();
     void soon(); // rebuild(), with what the next events tell
-    void onTick();
+    Q_INVOKABLE void onTick();
     void hearAll(const QStringList &cmds, const QString &from);
     void setEar(const QString &prop, double x);
     void sendEar();

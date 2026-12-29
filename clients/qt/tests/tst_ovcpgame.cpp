@@ -518,6 +518,37 @@ private slots:
         QVERIFY(QTest::qWaitFor([&] { return !game->announce().value("on").toBool(); }, 2000));
     }
 
+    /// DC-58: the cover's crossfade is known from the first moment that the next song is shown, also when it is the clock's tick that shows it.
+    void aMixIsWholeAtEveryTick() {
+        const auto lane = [this](const char *json) {
+            QJsonObject all = fake->channels, ch = all.value("1").toObject(), layers = ch.value("layers").toObject();
+            layers["60"] = QJsonDocument::fromJson(json).object();
+            ch["layers"] = layers;
+            all["1"] = ch;
+            fake->channels = all;
+        };
+        lane(R"({"name":"Home goal","foreground":{"clip":"goals/rock-the-rink","seek":0,"end":3000,"length":3000,"position":1400,"paused":false},"suspended":null,
+            "background":{"clip":"pause/organ-loop","auto":true,"mix":1500,"fade":3000,"seek":10000,"end":19000},"waiting":[],"played":[]})");
+        fake->push("STATE", fake->state());
+        QVERIFY(QTest::qWaitFor([&] { return game->now().value("time").toString().endsWith(" / 0:11"); }, 2000));
+        lane(R"({"name":"Home goal","foreground":{"clip":"pause/organ-loop","auto":true,"mix":1500,"fade":3000,"seek":10000,"end":19000,"length":19000,"position":10000,"paused":false},
+            "suspended":null,"background":null,"waiting":[],"played":[{"clip":"goals/rock-the-rink","seek":0,"end":3000}]})");
+        // told just after the screen was drawn: the next drawing waits, and the clock ticks before it
+        connect(game, &OvcpGame::changed, fake, [this] { fake->push("STATE", fake->state()); }, Qt::SingleShotConnection);
+        QTimer often;
+        connect(&often, &QTimer::timeout, game, [this] { QMetaObject::invokeMethod(game, "onTick"); });
+        QVariantMap first;
+        connect(game, &OvcpGame::ticked, &often, [&] {
+            if (first.isEmpty() && game->now().value("clip") == "pause/organ-loop")
+                first = game->now();
+        });
+        often.start(0);
+        fake->push("TRANSITION", "{}");
+        QVERIFY(QTest::qWaitFor([&] { return !first.isEmpty(); }, 2000));
+        QCOMPARE(first.value("fade").toInt(), 1500);
+        QVERIFY2(first.value("time").toString().endsWith(" / 0:11"), qPrintable(first.value("time").toString()));
+    }
+
     void updatesKeepTheRows() {
         const int made = game->pads()->created();
         // the server's state again and again (#12): the pads stay the same rows
