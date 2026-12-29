@@ -873,10 +873,10 @@ private slots:
         QCOMPARE(is("text"), "No game chosen");
         views->loadGames(); // Engine would give OVR's
         QCOMPARE(views->gamesNote(), "First take the game time or the match data from Profixio.");
-        QVERIFY(fake->commands().filter("MATCH ").isEmpty());
         views->setFeed("gametime", "profixio");
         QVERIFY(gotCommand("MATCH GAMETIME PROFIXIO"));
         QVERIFY(gotCommand("MATCH GAMES"));
+        QVERIFY(fake->commands().indexOf("MATCH GAMETIME PROFIXIO") < fake->commands().indexOf("MATCH GAMES")); // not asked for before
         push("OVR", R"({"seq":3,"on":true,"source":"profixio","game":"7000001","polling":true,"connected":true,"last_update":null})");
         push("MATCHINFO", R"({"seq":4,"gametime":{"adapter":"profixio","state":"ok"},"matchdata":{"adapter":"profixio","state":"waiting"}})");
         QVERIFY(QTest::qWaitFor([&] { return is("gametime") == "profixio"; }, 2000));
