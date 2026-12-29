@@ -1693,6 +1693,107 @@ def evening():
             raise Broken("files", f"{few} files open at the start, {files()} at the end")
 
 
+SET_CLOCK = r"""
+#define _GNU_SOURCE
+#include <dlfcn.h>
+#include <stdio.h>
+#include <stdlib.h>
+#include <sys/time.h>
+#include <time.h>
+static long off(void) { const char *p = getenv("CLK_FILE"); long v = 0; FILE *f = p ? fopen(p, "r") : 0; if (f) { if (fscanf(f, "%ld", &v) != 1) v = 0; fclose(f); } return v; }
+int clock_gettime(clockid_t c, struct timespec *t) {
+    static int (*real)(clockid_t, struct timespec *);
+    if (!real) real = dlsym(RTLD_NEXT, "clock_gettime");
+    int x = real(c, t);
+    if (!x && (c == CLOCK_REALTIME || c == CLOCK_REALTIME_COARSE)) t->tv_sec += off();
+    return x;
+}
+int gettimeofday(struct timeval *t, void *z) { struct timespec s; clock_gettime(CLOCK_REALTIME, &s); t->tv_sec = s.tv_sec; t->tv_usec = s.tv_nsec / 1000; return 0; }
+time_t time(time_t *t) { struct timespec s; clock_gettime(CLOCK_REALTIME, &s); if (t) *t = s.tv_sec; return s.tv_sec; }
+"""
+
+
+def with_a_clock(name):
+    """An engine whose computer's clock can be set, for that engine alone, and what sets it: seconds from the right time. Needs a C compiler."""
+    e = Engine(name)
+    lib = e.dir / "set-clock.so"
+    subprocess.run(["cc", "-shared", "-fPIC", "-x", "c", "-", "-o", str(lib), "-ldl"], input=SET_CLOCK, text=True, check=True)
+    at = e.dir / "clock"
+
+    def put(seconds):
+        at.with_suffix(".new").write_text(str(seconds)), at.with_suffix(".new").rename(at)
+    put(0)
+    e.env = {"LD_PRELOAD": str(lib), "CLK_FILE": str(at)}
+    return e, put
+
+
+@attack
+def clock_set_in_a_game():
+    """The computer's clock is set in a game: it is still a game, and its clock goes on or stands as before; also when the engine is killed after it (#585)."""
+    bad = []
+
+    def look(c):
+        m = c.ask("INFO").json()["match"]
+        minutes, seconds = m["clock"].split(":")
+        return c.ask("STATUS").json()["game"], int(minutes) * 60 + int(seconds), time.monotonic()
+
+    for goes in (False, True):
+        for by in (3 * 86400, -3 * 86400, 3600, -3600, 20):
+            e, put = with_a_clock("a-clock")
+            with e:
+                c = ready(e)
+                if not c.ask("MATCH SET PERIOD 1 CLOCK 5:00 RUN ON").ok:
+                    raise Broken("setup", "the match clock does not start")
+                time.sleep(1.5)
+                if not goes:
+                    c.ask("MATCH SET RUN OFF")
+                _, was, at = look(c)
+                put(by)
+                time.sleep(2)
+                seen = [("then", look(c))]
+                e.stop(signal.SIGKILL)
+                e.start()
+                time.sleep(1)
+                seen.append(("after a crash", look(Client(e, "again"))))
+                for when, (game, clock, now) in seen:
+                    right = was + (now - at if goes else 0)
+                    if not game or abs(clock - right) > 3:
+                        bad.append(f"the match clock {'goes' if goes else 'stands'}, the computer's is set {by} s: {when} {'a game is on' if game else 'no game is on'}, the match clock is {clock} s and should be {right:.0f}")
+    if bad:
+        raise Broken("clock set", "\n  ".join(["", *bad]))
+
+
+@attack
+def clock_set_in_the_warm_up():
+    """The computer's clock is set in the warm-up: the entrance comes at its time on the clock as it is then (#587)."""
+    start = (int(time.time()) // 60 + 4) * 60
+    due, got, told = start - 60, {}, "%H:%M:%S"
+
+    def one(by):
+        try:
+            e, put = with_a_clock(f"a-clock-{by}")
+            with e:
+                c = ready(e)
+                for l in ("LANE SET 1-10 AUTO ON LOOP ON", "LOADBG 1-10 break/c", "LOADBG 1-20 goals/b",
+                          "AUTOMATION ADD countdown PARAMS " + json.dumps({"start": time.strftime("%H:%M", time.localtime(start)), "warmup": "1-10", "home": "1-20", "before": 60, "ahead": 30, "fade": 0, "quiet": False}), "PLAY 1-10"):
+                    if not (r := c.ask(l)).ok:
+                        raise Broken("setup", f"{l}: {r.head}")
+                time.sleep(15)
+                put(by)
+                while (now := time.time() + by) < start + 5:
+                    if (c.ask("INFO 1-20").json()["foreground"] or {}).get("clip"):
+                        got[by] = "" if abs(now - due) <= 3 else f"comes at {time.strftime(told, time.localtime(now))}"
+                        return
+                    time.sleep(.25)
+                got[by] = "does not come"
+        except Exception as x:
+            got[by] = f"{type(x).__name__}: {x}"
+    at_once = [threading.Thread(target=one, args=(by,)) for by in (0, 60, -60)]
+    [t.start() for t in at_once], [t.join() for t in at_once]
+    if bad := [f"the clock is set {by} s: the entrance {what}, and is due at {time.strftime(told, time.localtime(due))}" for by, what in got.items() if what]:
+        raise Broken("clock set", "\n  ".join(["", *bad]))
+
+
 def main(attacks=ATTACKS, known={}):
     """`known`: for those that are known to fail, their issues and what each line of the fault then looks like. That does not fail the run; any other line does."""
     words, bad = sys.argv[1:], 0
