@@ -6935,7 +6935,7 @@ mod tests {
         assert_eq!(fx.events[0].body["reason"], "FAILED");
     }
 
-    /// Requirements: RP-218.
+    /// Requirements: RP-219.
     #[test]
     fn a_spotify_song_that_fails_says_why_and_a_whole_list_says_it_once() {
         let mut c = spotify_core();
