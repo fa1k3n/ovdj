@@ -22,6 +22,8 @@ pub use crate::words::{Adapters, DataAdapter, Format, OVR, Overtime, Source, Tim
 
 /// Failed fetches in a row before OVR counts as down.
 pub const FAILS: u32 = 3;
+/// So many readings in a row that say a begun game has not begun (#613), about a minute, and it is so: the table started it over.
+pub const BLANKS: u32 = 6;
 
 /// The game time: what a venue's scoreboard shows, whichever adapter gives it. Shaped by what score tables send, as
 /// they send the most; an adapter that does not know a field leaves it None. A table counts a period down: its clock
@@ -202,6 +204,8 @@ pub struct Game {
     /// OVR answers: the last page was read.
     pub connected: bool,
     fails: u32,
+    /// Readings in a row without anything of a game that has begun ([`BLANKS`]).
+    blanks: u32,
     /// The last page read for the game followed.
     pub page: Option<Page>,
     pub roster: Option<Roster>,
@@ -276,14 +280,16 @@ impl Game {
         Value::Object(m)
     }
 
-    /// Every format there is, those built in first, each with whether it is one.
+    /// Every format there is, those built in first, each with whether it is one. The venue's own of the same name, from before
+    /// it was built in, is instead of it.
     fn all_formats(&self) -> Value {
         let one = |f: &Format, built_in: bool| {
             let mut v = Value::from(f.clone());
             v["built_in"] = built_in.into();
             v
         };
-        Format::built_in().iter().map(|f| one(f, true)).chain(self.formats.iter().map(|f| one(f, false))).collect::<Vec<_>>().into()
+        let hidden = |f: &&Format| !self.formats.iter().any(|o| o.is(&f.name));
+        Format::built_in().iter().filter(hidden).map(|f| one(f, true)).chain(self.formats.iter().map(|f| one(f, false))).collect::<Vec<_>>().into()
     }
 
     /// This game is played so from now on. The game goes on where it is: an overtime stays one, and what OVR has
@@ -548,15 +554,17 @@ impl Game {
             }
             MatchOp::Formats => Reply::One(json!({"format": self.format, "formats": self.all_formats()}).to_string()),
             MatchOp::UseFormat(name) => {
-                let f = Format::built_in().into_iter().chain(self.formats.iter().cloned()).find(|f| f.is(name)).ok_or(404u16)?;
+                let f = self.formats.iter().cloned().chain(Format::built_in()).find(|f| f.is(name));
+                let f = f.or_else(|| Format::by_old_name(name).map(|(now, _)| now)).ok_or(404u16)?;
                 events = self.play_as(f);
                 Reply::Ok
             }
             MatchOp::SaveFormat(f) => {
-                if !f.good() || Format::built_in().iter().any(|b| b.is(&f.name)) {
+                let own = self.formats.iter().position(|o| o.is(&f.name));
+                if !f.good() || own.is_none() && Format::built_in().iter().any(|b| b.is(&f.name)) {
                     return Err(403);
                 }
-                match self.formats.iter().position(|o| o.is(&f.name)) {
+                match own {
                     Some(i) => self.formats[i] = f.clone(),
                     None if self.formats.len() >= 30 => return Err(403),
                     None => self.formats.push(f.clone()),
@@ -566,11 +574,9 @@ impl Game {
                 Reply::Ok
             }
             MatchOp::RemoveFormat(name) => {
-                if Format::built_in().iter().any(|b| b.is(name)) {
-                    return Err(403);
-                }
+                let built_in = Format::built_in().iter().any(|b| b.is(name));
                 // A game that is played so goes on so.
-                let at = self.formats.iter().position(|f| f.is(name)).ok_or(404u16)?;
+                let at = self.formats.iter().position(|f| f.is(name)).ok_or(if built_in { 403u16 } else { 404 })?;
                 self.formats.remove(at);
                 events = vec![ev("MATCHFORMATS", json!({"formats": self.all_formats()}))];
                 Reply::Ok
@@ -672,7 +678,7 @@ impl Game {
         self.game = g;
         self.switches += 1;
         self.connected = false;
-        self.fails = 0;
+        (self.fails, self.blanks) = (0, 0);
         self.page = None;
         self.roster = None;
         self.record = None;
@@ -698,6 +704,21 @@ impl Game {
             events.push(self.info_event());
         }
         events
+    }
+
+    /// Whether a page read for `game` has lost the game (#613): it has begun, and the page has no events and no period. A site may answer so
+    /// once by mistake, so it counts as a failed reading; when it goes on ([`BLANKS`]) the page is right.
+    pub fn blank(&mut self, site: Source, game: &str, page: &Page) -> bool {
+        if site != self.source || self.game.as_deref() != Some(game) || !self.on() {
+            return false;
+        }
+        let nothing = |p: &Page| p.events.is_empty() && p.period.unwrap_or(0) == 0 && !p.final_;
+        if !nothing(page) || self.page.as_ref().is_none_or(nothing) {
+            self.blanks = 0;
+            return false;
+        }
+        self.blanks += 1;
+        self.blanks < BLANKS
     }
 
     /// A page read for `game`. The first page after being down says `OVR` connected; then each change is a
@@ -1287,7 +1308,7 @@ mod tests {
     /// Requirements: RP-151.
     #[test]
     fn a_game_is_played_as_its_format_says() {
-        let [_, f14, youth] = Format::built_in();
+        let [_, youth, f14, ..] = Format::built_in();
         assert_eq!((f14.label(2), f14.label(3)), (json!(2), json!("OT")));
         assert_eq!((youth.total_clock(2, "05:00"), f14.total_clock(3, "01:10")), ("20:00".into(), "41:10".into()));
         let t = |period, clock: &str| GameTime { period, clock: Some(clock.into()), ..GameTime::default() };
@@ -1303,9 +1324,46 @@ mod tests {
         assert_eq!((g.time.period, g.info()["period"].clone(), g.info()["clock"].clone()), (3, json!("OT"), json!("41:10")));
         // By hand since: what was set stays.
         g.apply(&MatchOp::Set(MatchSet { period: Some(2), clock: Some("30:00".into()), ..MatchSet::default() })).unwrap();
-        g.apply(&MatchOp::UseFormat("Seniors".into())).unwrap();
-        assert_eq!((g.time.period, g.time.clock.as_deref()), (2, Some("30:00")));
+        g.apply(&MatchOp::UseFormat("3x20".into())).unwrap();
+        assert_eq!((g.format.name.as_str(), g.time.period, g.time.clock.as_deref()), ("3×20", 2, Some("30:00")));
         assert!(serde_json::from_value::<Format>(json!({"name": "x", "periods": 9, "length": "20:00", "intermission": "15:00"})).is_err());
+    }
+
+    /// Named by their shape and not by an age (#620), and nothing that was saved before is lost.
+    /// Requirements: RP-151.
+    #[test]
+    fn the_formats_are_named_by_their_shape() {
+        let listed = |g: &Game| g.all_formats().as_array().unwrap().iter().map(|f| f["name"].as_str().unwrap().to_string()).collect::<Vec<_>>();
+        let mut g = Game::default();
+        assert_eq!(listed(&g), ["3×20", "3×15", "2×20", "2×15", "3×8", "2×12", "2×8", "1×16", "1×15"]);
+        assert_eq!(g.all_formats()[1]["first_intermission"], json!("04:00"));
+        for f in Format::built_in() {
+            assert_eq!(f.name, format!("{}×{}", f.periods, f.length / 60));
+            assert_eq!(serde_json::from_value::<Format>(f.clone().into()).unwrap(), f);
+        }
+        // pool play ends with its last period
+        assert_eq!((g.all_formats()[6]["running_clock"].clone(), g.all_formats()[6]["overtime"].clone()), (json!(true), json!("none")));
+        assert_eq!(g.all_formats()[0].get("running_clock"), None);
+        // the old names are still taken, and a game saved with one is played by the new
+        for (old, now) in [("Seniors", "3×20"), ("youth", "3×15"), ("F14", "2×20")] {
+            g.apply(&MatchOp::UseFormat(old.into())).unwrap();
+            assert_eq!(g.format.name, now);
+        }
+        let saved = |name: &str, length: &str| json!({"name": name, "periods": 2, "length": length, "intermission": "15:00", "overtime": "open", "shootout": true});
+        let read = |v: Value| serde_json::from_value::<Format>(v).unwrap();
+        assert_eq!(read(saved("F14", "20:00")), Format::built_in()[2]);
+        assert_eq!(read(saved("F14", "12:00")).name, "F14", "somebody's own, and not what F14 was");
+        assert_eq!(read(saved("F12", "20:00")).name, "F12", "the venue's own name stays");
+        // the venue's own 2 x 20 from before is instead of the one built in, until it is removed
+        assert!(g.apply(&MatchOp::SaveFormat(Format { name: "2x20".into(), ..Format::default() })).is_err());
+        g.formats = vec![Format { intermission: 120, ..read(saved("2 x 20", "20:00")) }];
+        assert_eq!(listed(&g), ["3×20", "3×15", "2×15", "3×8", "2×12", "2×8", "1×16", "1×15", "2 x 20"]);
+        g.apply(&MatchOp::UseFormat("2×20".into())).unwrap();
+        assert_eq!(g.format.intermission, 120);
+        g.apply(&MatchOp::SaveFormat(Format { intermission: 180, ..g.format.clone() })).unwrap();
+        g.apply(&MatchOp::RemoveFormat("2×20".into())).unwrap();
+        assert_eq!(listed(&g), ["3×20", "3×15", "2×20", "2×15", "3×8", "2×12", "2×8", "1×16", "1×15"]);
+        assert!(g.apply(&MatchOp::RemoveFormat("2×20".into())).is_err());
     }
 
     /// The model is shaped by what a score table sends, a period counted down; OVR and a total clock fill the same.

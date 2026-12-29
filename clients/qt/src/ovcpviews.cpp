@@ -1565,7 +1565,7 @@ static QVariantMap formatRow(const QJsonObject &o) {
     const GameFormat f = gameFormat(o);
     const auto min = [](int s) { return QString::number(s / 60); };
     const QString name = o.value("name").toString();
-    return {{"name", name}, {"label", QString("%1 %2 × %3").arg(name).arg(f.periods).arg(f.length / 60)}, {"says", formatSays(f)}, {"own", !o.value("built_in").toBool()},
+    return {{"name", name}, {"label", formatLabel(name, f)}, {"breaks", formatBreak(f)}, {"says", formatSays(f)}, {"own", !o.value("built_in").toBool()},
             {"periods", f.periods}, {"minutes", min(f.length)}, {"breakMinutes", min(f.intermission)}, {"overMinutes", f.overtime > 0 ? min(f.overtime) : QString()},
             {"overtime", o.value("overtime").toString()}, {"shootout", f.shootout}};
 }

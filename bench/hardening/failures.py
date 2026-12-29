@@ -11,6 +11,7 @@ import attacks, monkey, power
 from attacks import Box
 from engine import RUNS, Broken, Client, Engine
 from soundserver import Ear, SoundServer
+from game_sites import Sites, recorded
 from spotify_net import Spotify
 
 ROOT = pathlib.Path(__file__).resolve().parents[2]
@@ -21,6 +22,8 @@ KNOWN = {
     "output_lost_named": ("#605", r"put back: heard after 2\.[0-3]\d s"),
     "output_lost_default": ("#604", r"pulled out: no event in 3 s"),
     "network_lost_and_a_goal_pressed": ("#608", r"is played when it is back"),
+    "game_sites_answer_badly": ("#613", r"(GENIUS, 40[34] once|(GENIUS|PROFIXIO), no events once): the game goes from"),
+    "one_league_does_not_answer": ("#614", r"no games of the other"),
 }
 
 
@@ -489,6 +492,82 @@ def power_cut_in_update(seed=None):
         finally:
             m.stop()
     fail(f"power cut in an update, seed {seed}", bad)
+
+
+def followed(site, game, now, pages, odd):
+    """A game is followed on a site that gives one odd answer at a time, each followed by good ones: what is wrong of it."""
+    e, bad = Engine(f"f-game-{site.lower()}"), []
+    (e.dir / "scripts/hear.lua").write_text("return { name='hear', params={}, run=function(p) for _, n in ipairs({'goal','penalty','period_start','period_end'}) do "
+                                            "ovdj.on(n, function() ovdj.log('hears ' .. n) end) end end }")
+    s = Sites(e, RUNS / f"f-game-{site.lower()}-net", (200, now), pages)
+    try:
+        with e:
+            c, told = Client(e, "desk"), []
+            c.on_event = lambda n, b, _: told.append(n) if n in ("MATCH", "MATCHINFO") else None
+            for l in ("SUBSCRIBE MATCH", f"MATCH GAMETIME {site}", f"MATCH MATCHDATA {site}", "AUTOMATION ADD hear ON", f"MATCH GAME {game}"):
+                if not c.ask(l).ok:
+                    raise Broken("setup", l)
+
+            def reads(n, most=60):
+                """The engine has read the game `n` more times, and has done with what it was told."""
+                until, end = s.read + n, time.monotonic() + most
+                while s.read < until:
+                    if time.monotonic() > end:
+                        raise Broken("game sites", f"1:\n  {site}: the game is not read any more")
+                    c.ask("PING"), time.sleep(.2)
+                time.sleep(1), c.ask("PING")
+
+            def shown():
+                i = c.ask("MATCH INFO").json()
+                return f"{i['score']['home']}-{i['score']['away']}, period {i['period']}, {len(i['events'])} events"
+
+            reads(2)
+            was = shown()
+            if not c.ask("MATCH INFO").json()["connected"] or was.startswith("0-0"):
+                raise Broken("setup", f"the game is not followed: {was}: {e.tail()}")
+            for what, answer in odd.items():
+                heard, s.answer = len(c.ask("AUTOMATION LOG").body), answer
+                del told[:]
+                reads(1)
+                if answer[0] == "hangs":
+                    time.sleep(8)  # the engine waits so long
+                meanwhile, slow, s.answer = shown(), max(c.ask("PING").took for _ in range(5)), (200, now)
+                reads(1)
+                after, heard = shown(), [json.loads(l)["text"] for l in c.ask("AUTOMATION LOG").body[heard:]]
+                ok = (meanwhile, after, told, heard) == (was, was, [], []) and slow < .5
+                print(f"    {site}, {what}: {'nothing changes' if ok else f'{meanwhile}; then {after}; {len(told)} events; the scripts: {heard}'}", flush=True)
+                if not ok:
+                    bad.append(f"{site}, {what}: the game goes from {was} to {meanwhile}, then {after}; {len(told)} events, the scripts: {heard}, PING {slow * 1000:.0f} ms")
+    finally:
+        s.stop()
+    return bad
+
+
+@failure
+def game_sites_answer_badly():
+    """A game is followed on Genius Sports, and one on Profixio, and the site gives one bad answer: the game stays as it was, and no script hears of it again."""
+    odd = {"404 once": (404, ""), "403 once": (403, ""), "500 once": (500, ""), "not JSON": (200, "<html>"), "another JSON": (200, "{}"), "a deep one": (200, "[" * 1_000_000),
+           "sent elsewhere": (302, ""), "no answer": ("hangs", 12)}
+    schedule, match = recorded("genius-schedule.html"), recorded("profixio-match.html")
+    bad = followed("GENIUS", "8000001", recorded("genius-live-1.json"), lambda _: (200, schedule), odd | {"no events once": (200, recorded("genius-live-1.json", pbp=[]))})
+    bad += followed("PROFIXIO", "7000001", recorded("profixio-live.json"), lambda _: (200, match), odd | {"no events once": (200, recorded("profixio-live.json", events=[]))})
+    fail("game sites", bad)
+
+
+@failure
+def one_league_does_not_answer():
+    """The day's games are asked for while one of Genius Sports' leagues does not answer: those of the others are listed."""
+    schedule = recorded("genius-schedule.html")
+    e = Engine("f-leagues", "[genius]\ncompetitions = [1, 2]\n")
+    s = Sites(e, RUNS / "f-leagues-net", (404, ""), lambda path: (500, "") if "/2/" in path else (200, schedule))
+    try:
+        with e:
+            c = Client(e, "desk")
+            c.ask("MATCH GAMETIME GENIUS")
+            r = c.ask("MATCH GAMES 2026-12-27", timeout=30)
+            fail("leagues", [] if r.ok and "8000001" in "".join(r.body) else [f"one league answers 500: no games of the other: {r.head}"])
+    finally:
+        s.stop()
 
 
 if __name__ == "__main__":

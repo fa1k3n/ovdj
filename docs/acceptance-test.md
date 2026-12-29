@@ -312,14 +312,15 @@ Needs: the standard game. **Setup › Game**: Game time **By hand**, Match data 
 4. Press **Next period**, then **Done**. → "Period 1".
 5. Start a song and click the strip again. Press **Esc**. → The box closes, and the music goes on. Press **Esc** again. → The music
    stops.
-6. In **Sessions**, under the teams, look at **Game format**. → **Seniors 3 × 20** is chosen, and a sentence says the same in words. Press
-   **F14 2 × 20**. → The sentence says 2 periods of 20 minutes.
+6. In **Sessions**, under the teams, look at **Game format**. → They are named by their shape, from **3×20** to
+   **1×15**. **3×20** is chosen, and a sentence says the same in words. Hold the mouse over **2×20** and **2×8**. → "4 min break", and
+   "2 min break, running clock". Press **2×20**. → The sentence says 2 periods of 20 minutes.
 7. Click the strip in **In-game** and press **Next period**. → "Period 2", and the button now says **Overtime**. Press it. → The strip says
    overtime, and the button is gone. Press **Done**.
 8. In **Sessions**, press **+ Own…**. Write `UAT cup`, 2 periods, 15 minutes each, an intermission of 10, overtime **None** and
    shootout **None**. Press **Save and use**. → It is in the list and chosen: "2 periods of 15 min. Intermission 10 min."
 9. Restart Engine, and press **New game** twice in **Set list**. → **UAT cup** is still chosen.
-10. Press **Change it…** and **Remove**. → It is gone from the list. Press **Seniors 3 × 20** and **New game** twice.
+10. Press **Change it…** and **Remove**. → It is gone from the list. Press **3×20** and **New game** twice.
 
 ### A10. The Set list: covers and playback
 
@@ -1658,8 +1659,8 @@ Needs: C1.
 1. Open **Setup › Game type**. → The shortcuts now, and three game types. Press **Load…** at **F10 poolspel**. → A preview with what comes, what
    goes and what is missing. Press **Cancel**.
 2. Press **Save file**. → The phone gets a file. Press **Choose a file…** and take it. → The same preview. Cancel it.
-3. Open **Setup › Game**. Write two teams and press **Use these teams**. → The desk has them. Press **F14 2 × 20** under **Game
-   format**. → **Sessions** on the desk has it chosen. Choose **Seniors 3 × 20** again.
+3. Open **Setup › Game**. Write two teams and press **Use these teams**. → The desk has them. Press **2×20** under **Game
+   format**. → **Sessions** on the desk has it chosen. Choose **3×20** again.
 4. While a song plays, press **New game** twice. → It says to stop the music first.
 5. Stop the music and press **New game** twice. → 0–0, and nothing is played.
 6. Load the session `UAT` on the desk again.

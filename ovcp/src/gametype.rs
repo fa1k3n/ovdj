@@ -1353,10 +1353,10 @@ mod tests {
         let file = |name: &str| shipped().into_iter().find(|(n, _)| n == name).unwrap().1.replace('\n', " ");
         let load = |h: &mut Hub, text: &str| assert!(lines(&h.line(id, &format!("GAMETYPE LOAD {text}"), 0))[0].starts_with("201"), "{text}");
         let played = |h: &Hub| (h.game.format.name.clone(), h.game.format.periods, h.game.format.length, h.game.format.intermission);
-        // Seniors or F14 is the DJ's choice, and hockey's game types say nothing of it
-        h.line(id, "MATCH FORMAT USE F14", 0);
+        // 3×20 or 2×20 is the DJ's choice, and hockey's game types say nothing of it
+        h.line(id, "MATCH FORMAT USE 2x20", 0);
         load(&mut h, &file("standard.json"));
-        assert_eq!(played(&h).0, "F14");
+        assert_eq!(played(&h).0, "2×20");
         load(&mut h, &file("handball.json"));
         assert_eq!(played(&h), ("Handball".into(), 2, 1800, 600));
         assert_eq!(h.core.channels[&1].lanes[&60].name, "Home goal");
@@ -1371,7 +1371,7 @@ mod tests {
         assert!(lines(&h.line(id, "MATCH SET PERIOD 4 CLOCK 35:00", 0))[0].starts_with("202"));
         assert_eq!(h.game.time.left(&h.game.format), Some(300));
         load(&mut h, &file("standard.json"));
-        assert_eq!(played(&h), ("Seniors".into(), 3, 1200, 900), "not basketball's");
+        assert_eq!(played(&h), ("3×20".into(), 3, 1200, 900), "not basketball's");
         load(&mut h, &mine.to_string());
         assert_eq!(played(&h).1, 4);
         let bad = mine.to_string().replace("\"periods\":4", "\"periods\":5");

@@ -142,6 +142,10 @@ QString clockInPeriod(const QString &clock, const QJsonValue &period, const QJso
 /// How the game is played (#289), as the server says it; 3 × 20 with a server that does not.
 struct GameFormat {
     int periods = 3, length = 1200, intermission = 0;
+    /// The first intermission, when it is another than those after it (3×15); else -1.
+    int firstIntermission = -1;
+    /// Nothing stops the clock: pool play.
+    bool runningClock = false;
     /// -1: there is one, of unknown length; 0: none; else its seconds.
     int overtime = -1;
     bool shootout = true;
@@ -149,6 +153,10 @@ struct GameFormat {
 GameFormat gameFormat(const QJsonObject &format);
 /// "3 periods of 20 min, then overtime and a shootout. Intermission 15 min."
 QString formatSays(const GameFormat &f);
+/// What its button says: "2×20", and a name that is not its shape has the shape after it: "U12 cup 2×15" (#620).
+QString formatLabel(const QString &name, const GameFormat &f);
+/// Its break, for the tooltip: "4 min break", "2 min break, running clock".
+QString formatBreak(const GameFormat &f);
 /// The period after this one, and what it is called; 0 when there is none.
 int nextPeriod(const QJsonValue &period, const GameFormat &f);
 /// What feeds a section of the match (#191): `section` is "gametime" or "matchdata", `adapter` "ovr" or "off"

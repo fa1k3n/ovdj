@@ -444,14 +444,34 @@ GameFormat gameFormat(const QJsonObject &o) {
     f.periods = o.value("periods").toInt(3);
     f.length = std::max(1, seconds(o.value("length").toString()));
     f.intermission = std::max(0, seconds(o.value("intermission").toString()));
+    if (o.contains("first_intermission"))
+        f.firstIntermission = std::max(0, seconds(o.value("first_intermission").toString()));
+    f.runningClock = o.value("running_clock").toBool();
     const QString over = o.value("overtime").toString();
     f.overtime = over == "none" ? 0 : over == "open" ? -1 : seconds(over);
     f.shootout = o.value("shootout").toBool();
     return f;
 }
 
+static QString min(int s) {
+    return Words::tr("%1 min").arg(s % 60 ? QString("%1:%2").arg(s / 60).arg(s % 60, 2, 10, QChar('0')) : QString::number(s / 60));
+}
+
+QString formatLabel(const QString &name, const GameFormat &f) {
+    const QString shape = QString("%1×%2").arg(f.periods).arg(f.length / 60);
+    QString plain = name.toLower().replace('x', QChar(0xd7));
+    plain.remove(' ');
+    return plain == shape ? shape : name + " " + shape;
+}
+
+QString formatBreak(const GameFormat &f) {
+    const QString b = f.periods < 2 || (!f.intermission && f.firstIntermission <= 0) ? Words::tr("No break")
+                      : f.firstIntermission >= 0 ? Words::tr("First break %1, then %2").arg(min(f.firstIntermission), min(f.intermission))
+                                                 : Words::tr("%1 break").arg(min(f.intermission));
+    return f.runningClock ? Words::tr("%1, running clock").arg(b) : b;
+}
+
 QString formatSays(const GameFormat &f) {
-    const auto min = [](int s) { return Words::tr("%1 min").arg(s % 60 ? QString("%1:%2").arg(s / 60).arg(s % 60, 2, 10, QChar('0')) : QString::number(s / 60)); };
     QString s = (f.periods == 1 ? Words::tr("1 period of %1") : Words::tr("%1 periods of %2").arg(f.periods)).arg(min(f.length));
     if (f.overtime > 0)
         s = (f.shootout ? Words::tr("%1, then overtime of %2 and a shootout") : Words::tr("%1, then overtime of %2")).arg(s, min(f.overtime));
@@ -459,7 +479,12 @@ QString formatSays(const GameFormat &f) {
         s = (f.shootout ? Words::tr("%1, then overtime and a shootout") : Words::tr("%1, then overtime")).arg(s);
     else if (f.shootout)
         s = Words::tr("%1, then a shootout").arg(s);
-    return s + "." + (f.intermission && f.periods > 1 ? " " + Words::tr("Intermission %1.").arg(min(f.intermission)) : QString());
+    s += ".";
+    if (f.firstIntermission >= 0 && f.periods > 1)
+        s += " " + Words::tr("First intermission %1, then %2.").arg(min(f.firstIntermission), min(f.intermission));
+    else if (f.intermission && f.periods > 1)
+        s += " " + Words::tr("Intermission %1.").arg(min(f.intermission));
+    return f.runningClock ? s + " " + Words::tr("Running clock.") : s;
 }
 
 int nextPeriod(const QJsonValue &period, const GameFormat &f) {

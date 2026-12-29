@@ -8,6 +8,7 @@ Rectangle {
     property string mark: ""      // a lane's icon, in its colour until the button is lit
     property color tint: lab.color
     property int size: 14
+    readonly property bool hovered: ma.containsMouse
     signal clicked()
 
     implicitWidth: row.implicitWidth + 28
