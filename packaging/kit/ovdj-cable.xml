@@ -1,0 +1,11 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- What the kit is on by a cable (#653), and every network that says no zone: screens reach OV DJ and find ovdj.local. It gives out no addresses there. -->
+<zone target="default">
+  <short>OV DJ kit, by cable</short>
+  <description>The venue's network, by a cable to an OV DJ kit: its web screen and OV DJ Desktop.</description>
+  <service name="http"/>
+  <service name="mdns"/>
+  <service name="dhcpv6-client"/>
+  <service name="ssh"/>
+  <port protocol="tcp" port="5270"/>
+</zone>

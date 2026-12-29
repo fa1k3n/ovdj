@@ -28,6 +28,8 @@ VENUE=$NM/ovdj-venue.nmconnection
 ADDRESS=10.42.0.1
 PORT=${OVDJ_KIT_PORT:-5270}
 LOCK=$R/run/ovdj-kit.lock
+BEFORE=$R/etc/ovdj-kit/zone-before   # the firewall's own default zone, before the kit
+AVAHI=$R/etc/avahi/avahi-daemon.conf
 UPDATE=${OVDJ_UPDATE:-/usr/libexec/ovdj/ovdj-update}
 
 die() { echo "ovdj-kit: $*" >&2; exit 1; }
@@ -159,9 +161,26 @@ may_play() {
     fi
 }
 
+# Screens reach the kit by a cable too (#653). As the default zone, so that it holds for whatever a wired connection is called. Once: who
+# chooses another zone afterwards keeps it.
+by_cable() {
+    if systemctl -q is-active firewalld && [ ! -f "$BEFORE" ]; then
+        mkdir -p "$(dirname "$BEFORE")"
+        firewall-cmd --get-default-zone >"$BEFORE.new"
+        firewall-cmd -q --set-default-zone=ovdj-cable
+        mv "$BEFORE.new" "$BEFORE"
+        say "the firewall lets screens in by a cable"
+    fi
+    # Engine listens on IPv4: ovdj.local is that address also for whoever asks over IPv6, and nobody who asks over IPv4 gets another
+    if [ -f "$AVAHI" ] && ! grep -qx publish-a-on-ipv6=yes "$AVAHI"; then
+        sed -i -e '/^#\?publish-a-on-ipv6=/d; /^#\?publish-aaaa-on-ipv4=/d' -e '/^\[publish\]/a publish-a-on-ipv6=yes\npublish-aaaa-on-ipv4=no' "$AVAHI"
+        systemctl --no-block try-restart avahi-daemon
+    fi
+}
+
 # At every start, before anything of the user's runs: a kit that was set up by an older version gets what that one forgot.
 start() {
-    if id -u $WHO >/dev/null 2>&1; then may_play; fi
+    if id -u $WHO >/dev/null 2>&1; then may_play; by_cable; fi
 }
 
 setup() {
@@ -230,6 +249,7 @@ EOF
     systemctl try-restart avahi-daemon
     say "the name ovdj.local"
     if systemctl -q is-active firewalld; then firewall-cmd -q --reload; say "the firewall lets screens in on the kit's networks"; fi
+    by_cable
 
     # the web screen's Setup > Network asks here (ovdj-kit answer)
     systemctl enable --now ovdj-kit.socket ovdj-panel.service
@@ -377,6 +397,8 @@ remove() {
     loginctl disable-linger $WHO || true
     for c in "OV DJ venue" "OV DJ kit"; do nmcli connection delete "$c" >/dev/null 2>&1 || true; done
     rm -f "$VENUE" "$OWN" "$R/etc/sysctl.d/60-ovdj-kit.conf" "$R/etc/modprobe.d/ovdj-kit.conf"
+    if [ -f "$BEFORE" ]; then firewall-cmd -q --set-default-zone="$(cat "$BEFORE")" || true; rm -f "$BEFORE"; fi
+    [ ! -f "$AVAHI" ] || sed -i '/^publish-a-on-ipv6=yes$/d; /^publish-aaaa-on-ipv4=no$/d' "$AVAHI"
     echo "The kit's network and start are gone. The computer is still called ovdj; the user $WHO, its songs and its games stay in /home/$WHO."
 }
 
