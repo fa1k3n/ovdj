@@ -347,6 +347,7 @@ class Whole(unittest.TestCase):
 
     def test_a_press_in_a_game_asks_for_a_second(self):
         self.engine.status = READY["engine"] | {"playing": {"title": "Mål", "artist": None}, "game": True}
+        self.env["OVDJ_PANEL_TAP"] = "1.5"  # not 0.5: on a computer that is slow the two of a double tap come further apart
         self.start()
         self.shows("ovdj.local")
         self.push()
@@ -356,7 +357,7 @@ class Whole(unittest.TestCase):
         self.engine.status = READY["engine"] | {"game": True}
         self.push(), self.push(0)  # a double tap, 0.3 s
         self.shows("A game is on", within=2)
-        time.sleep(1)
+        time.sleep(2)
         self.assertFalse((self.t / "down").exists())
         self.push()
         self.shows("Shutting down …", within=2)
