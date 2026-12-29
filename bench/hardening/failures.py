@@ -11,6 +11,7 @@ import attacks, monkey, power
 from attacks import Box
 from engine import RUNS, Broken, Client, Engine
 from soundserver import Ear, SoundServer
+from kit_network import Kit
 from game_sites import Sites, recorded
 from spotify_net import Spotify
 
@@ -18,7 +19,7 @@ ROOT = pathlib.Path(__file__).resolve().parents[2]
 RUN = pathlib.Path(os.environ["XDG_RUNTIME_DIR"])
 FAILURES = []
 # known to fail: the issues, and what each line of the fault looks like. Whoever mends one takes it away here
-KNOWN = {}
+KNOWN = {"power_cut_in_a_change_of_network": ("#662", r"^no network: on a venue"), "kit_without_its_watcher": ("#663", r"^no network")}
 
 
 def fail(kind, bad):
@@ -602,6 +603,52 @@ def power_cut_in_update(seed=None):
         finally:
             m.stop()
     fail(f"power cut in an update, seed {seed}", bad)
+
+
+CHANGES = ("own", "", ""), ("own", "Ny", "nyttnytt1"), ("join", "Other", "hejhej123"), ("join", "Other", "wrongwrong"), ("join", "Nowhere", "hejhej123")
+
+
+@failure
+def power_cut_in_a_change_of_network():
+    """The power goes at each step of a change of the kit's network, and the kit starts again, with the venue's network there or gone: it always has a network, as nobody reaches it else."""
+    kit, bad, tried = Kit(RUNS / "f-kit-net"), [], 0
+    for venue in False, True:
+        kit.new()
+        if venue:
+            kit.ask("join", "Arena", "hejhej123")
+            if kit.air.active != "OV DJ venue":
+                raise Broken("setup", f"the kit does not join the venue's network: {kit.air.active!r}")
+        kit.keep("before")
+        for change in CHANGES:
+            for step in range(1, 100):
+                for side in "before", "after":
+                    kit.again("before")
+                    if not (died := kit.ask(*change, dies=f"{step} {side}")):
+                        break
+                    kit.keep("died")
+                    for there in True, False:
+                        kit.again("died")
+                        if not there:
+                            (kit.w / "air").write_text("")
+                        tried += 1
+                        if not kit.boot():
+                            bad.append(f"no network: on {'a venue' if venue else 'its own'}, asked for {' '.join(change)}, the power gone {died[:100]}, the venue's network {'there' if there else 'gone'}")
+                if not died:
+                    break
+    print(f"    {tried} places and starts, {len(bad)} without a network", flush=True)
+    if tried < 100:
+        raise Broken("setup", f"only {tried} places: these cuts prove nothing")
+    fail("power cut in a change of network", bad)
+
+
+@failure
+def kit_without_its_watcher():
+    """A kit that was updated with dnf, where nobody has turned on what an update brought: on a venue's network that is gone after a start, it makes its own."""
+    kit = Kit(RUNS / "f-kit-net")
+    kit.new()
+    kit.ask("join", "Arena", "hejhej123")
+    (kit.w / "air").write_text("")
+    fail("kit without its watcher", [] if kit.boot(watched=False) else ["no network: the venue's is gone, and the kit's own does not start by itself"])
 
 
 def followed(site, game, now, pages, odd, restart=False):
