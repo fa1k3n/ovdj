@@ -206,6 +206,8 @@ pub struct Game {
     fails: u32,
     /// Readings in a row without anything of a game that has begun ([`BLANKS`]).
     blanks: u32,
+    /// The site has said that the game followed has begun: saved, as a restart forgets the page itself (#629).
+    pub begun: bool,
     /// The last page read for the game followed.
     pub page: Option<Page>,
     pub roster: Option<Roster>,
@@ -678,7 +680,7 @@ impl Game {
         self.game = g;
         self.switches += 1;
         self.connected = false;
-        (self.fails, self.blanks) = (0, 0);
+        (self.fails, self.blanks, self.begun) = (0, 0, false);
         self.page = None;
         self.roster = None;
         self.record = None;
@@ -712,13 +714,13 @@ impl Game {
         if site != self.source || self.game.as_deref() != Some(game) || !self.on() {
             return false;
         }
-        let nothing = |p: &Page| p.events.is_empty() && p.period.unwrap_or(0) == 0 && !p.final_;
-        if !nothing(page) || self.page.as_ref().is_none_or(nothing) {
-            self.blanks = 0;
-            return false;
+        let begun = !page.events.is_empty() || page.period.unwrap_or(0) > 0 || page.final_;
+        self.blanks = if begun || !self.begun { 0 } else { self.blanks + 1 };
+        if self.blanks > 0 && self.blanks < BLANKS {
+            return true;
         }
-        self.blanks += 1;
-        self.blanks < BLANKS
+        self.begun = begun;
+        false
     }
 
     /// A page read for `game`. The first page after being down says `OVR` connected; then each change is a
