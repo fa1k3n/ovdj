@@ -18,9 +18,7 @@ ROOT = pathlib.Path(__file__).resolve().parents[2]
 RUN = pathlib.Path(os.environ["XDG_RUNTIME_DIR"])
 FAILURES = []
 # known to fail: the issues, and what each line of the fault looks like. Whoever mends one takes it away here
-KNOWN = {
-    "output_lost_named": ("#605", r"put back: heard after 2\.[0-3]\d s"),
-}
+KNOWN = {}
 
 
 def fail(kind, bad):
