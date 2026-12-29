@@ -1736,6 +1736,7 @@ A Game Is Played In The Format Of Its League
     # Next period counts to the second, then it is overtime, and no further
     OVCP Send    MATCH SET PERIOD 1
     Go To    in-game
+    Text Should Be    ovcp-period    Period 1
     Click    ovcp-score
     Text Should Be    ovcp-period-next    Next period
     Click    ovcp-period-next

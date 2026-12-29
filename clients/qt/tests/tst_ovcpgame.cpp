@@ -151,6 +151,7 @@ private slots:
         QFile::remove(dir.path() + "/ovdj-desktop/desktop.ini");
         fake = new FakeServer;
         client = new OvcpClient;
+        client->setLate(30000); // the server is in this program too: when a busy computer holds it up, neither is dead (#632)
         client->setName("desktop-test");
         client->setAddress(fake->address());
         game = new OvcpGame(client);

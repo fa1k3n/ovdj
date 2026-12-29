@@ -70,6 +70,7 @@ private slots:
         fake->says["PAIRED"] = "200 PAIRED OK\r\n"
             R"({"name":"Laptop","readonly":false,"admin":true})" "\r\n" "{\"name\":\"My \\\"phone\\\"\",\"readonly\":false}" "\r\n" R"({"name":"Board","readonly":true})" "\r\n";
         client = new OvcpClient;
+        client->setLate(30000); // the server is in this program too: when a busy computer holds it up, neither is dead (#632)
         client->setName("admin-test");
         client->setAddress(QString("127.0.0.1:%1").arg(fake->server.serverPort()));
         admin = new OvcpAdmin(client);

@@ -165,6 +165,7 @@ private slots:
             fake->channels[ch] = c;
         }
         client = new OvcpClient;
+        client->setLate(30000); // the server is in this program too: when a busy computer holds it up, neither is dead (#632)
         client->setAddress(fake->address());
         game = new OvcpGame(client);
         link = new OvcpLink(client);
