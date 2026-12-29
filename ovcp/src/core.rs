@@ -118,7 +118,10 @@ impl Fg {
     /// Fix the position at `now`, before the state changes.
     fn settle(&mut self, now: u64) {
         let on = if self.run == Run::Running { self.out } else { now.saturating_sub(self.since) };
-        (self.pos, self.out, self.since) = (self.heard(now), self.out.saturating_sub(on), now);
+        // One that stands still may stand after its end point, which can be moved back: where it is told to be ends there, not where
+        // it is (#575).
+        let pos = if self.run == Run::Running { self.heard(now) } else { self.pos + on.min(self.out) };
+        (self.pos, self.out, self.since) = (pos, self.out.saturating_sub(on), now);
         // What comes next (a pause, a resume, a seek) sets the level anew.
         self.fading = false;
     }
@@ -7689,6 +7692,34 @@ mod tests {
         assert_eq!(c.tick(8_000).audio, [Audio::FadeOut { lane: at(60), fade: 2_000 }]);
         assert_eq!(at_time(&mut c, 8_500, "ENDPOINT 1-60 goals/a 40000").unwrap().audio, [Audio::Resume { lane: at(60), fade_in: FADE }]);
         assert_eq!(c.tick(37_000).audio, [Audio::FadeOut { lane: at(60), fade: 3_000 }]);
+    }
+
+    /// A song that stands still keeps its place when its end point is moved to before it and back (#575). Requirements: RP-84.
+    #[test]
+    fn an_end_point_moved_before_a_paused_song_and_back_leaves_it_where_it_was() {
+        for (still, on) in [("PAUSE 1-20", "RESUME 1-20"), ("PLAY 1-60 goals/b", "STOP 1-60")] {
+            for back in ["15000", "NONE"] {
+                let mut c = core();
+                at_time(&mut c, 0, "LANE SET 1-20 RESUME ON").unwrap();
+                at_time(&mut c, 0, "PLAY 1-20 goals/a").unwrap();
+                at_time(&mut c, 0, "CALL 1-20 SEEK 9000").unwrap();
+                at_time(&mut c, 300, still).unwrap();
+                let place = |c: &Core, now| {
+                    let l = c.info(Some(at(20)), now).unwrap();
+                    [&l["foreground"], &l["suspended"]].into_iter().find_map(|f| f["position"].as_u64()).unwrap()
+                };
+                let was = place(&c, 2_000);
+                assert!(was >= 9_300, "{still}: {was}");
+                at_time(&mut c, 2_000, "ENDPOINT 1-20 goals/a 6529").unwrap();
+                assert_eq!(place(&c, 2_100), 6_529, "{still}: it is shown inside the song");
+                at_time(&mut c, 2_200, "ENDPOINT 1-20 goals/a 8613").unwrap();
+                assert_eq!(place(&c, 2_300), 8_613, "{still}: nothing is left of it");
+                at_time(&mut c, 2_400, &format!("ENDPOINT 1-20 goals/a {back}")).unwrap();
+                assert_eq!(place(&c, 2_500), was, "{still}, {back}");
+                at_time(&mut c, 3_000, on).unwrap();
+                assert_eq!(place(&c, 3_000), was, "{on}, {back}");
+            }
+        }
     }
 
     /// Requirements: RP-102 (#160): the places in a plan are told as they are in the end, and a refused edit leaves none.
