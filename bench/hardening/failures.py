@@ -5,7 +5,7 @@ Each attack is one of the issue's acceptance criteria, against the real engine, 
     bench/hardening/failures.py                every one of them
     bench/hardening/failures.py output         those whose name has one of the words
 """
-import contextlib, hashlib, json, os, pathlib, random, re, signal, subprocess, sys, time
+import contextlib, fcntl, hashlib, json, os, pathlib, random, re, signal, subprocess, sys, time
 
 import attacks, monkey, power
 from attacks import Box
@@ -20,10 +20,6 @@ FAILURES = []
 # known to fail: the issues, and what each line of the fault looks like. Whoever mends one takes it away here
 KNOWN = {
     "output_lost_named": ("#605", r"put back: heard after 2\.[0-3]\d s"),
-    "output_lost_default": ("#604", r"pulled out: no event in 3 s"),
-    "network_lost_and_a_goal_pressed": ("#608", r"is played when it is back"),
-    "game_sites_answer_badly": ("#613", r"(GENIUS, 40[34] once|(GENIUS|PROFIXIO), no events once): the game goes from"),
-    "one_league_does_not_answer": ("#614", r"no games of the other"),
 }
 
 
@@ -174,7 +170,12 @@ def spotify_drops():
                         raise Broken("setup", f"the made-up Spotify is not heard: {e.tail()}")
 
                     def says(what):
-                        seen = [desk.text(x) for x in ("ovcp-warning", "toast")]
+                        end = time.monotonic() + 2  # the reason comes after the song's end, and the desk has to draw it
+                        while True:
+                            seen = [desk.text(x) for x in ("ovcp-warning", "toast")]
+                            if any(x and "potify" in x for x in seen) or time.monotonic() > end:
+                                break
+                            time.sleep(.1)
                         if not any(x and "potify" in x for x in seen):
                             bad.append(f"{how}: {what}, and the desk does not say why: {seen}, at the bottom {desk.text('status-spotify')!r}")
 
@@ -572,4 +573,7 @@ def one_league_does_not_answer():
 
 if __name__ == "__main__":
     os.nice(19 - os.nice(0))
+    RUNS.mkdir(parents=True, exist_ok=True)
+    alone = open(RUNS / "failures.lock", "w")
+    fcntl.flock(alone, fcntl.LOCK_EX)  # two runs at once would share their folders: the second waits
     attacks.main(FAILURES, KNOWN)
