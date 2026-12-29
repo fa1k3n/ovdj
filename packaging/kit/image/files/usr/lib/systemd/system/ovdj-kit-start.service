@@ -1,0 +1,12 @@
+[Unit]
+Description=What an older version of the OV DJ kit's setup forgot
+ConditionPathExists=/var/lib/ovdj-kit/ready
+# PipeWire and the engine have the groups that their user had when they started
+Before=systemd-user-sessions.service
+
+[Service]
+Type=oneshot
+ExecStart=/usr/bin/ovdj-kit start
+
+[Install]
+WantedBy=multi-user.target

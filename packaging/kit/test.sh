@@ -79,6 +79,14 @@ same "$(grep -c ^audio: "$T/root/etc/group")" 1
 same "$(stat -c '%s %a' "$home/.config/pulse/cookie")" "256 600"
 ok "its user may use the sound card, and PipeWire lets the Engine in"
 
+# as a version before #645 left it
+: >"$T/root/etc/group"; rm -r "$home/.config/pulse"; : >"$LOG"
+kit start || bad "start"
+same "$(grep -c ^audio: "$T/root/etc/group")" 1
+says "usermod -aG audio ovdj" "$LOG"
+same "$(stat -c '%s %a' "$home/.config/pulse/cookie")" "256 600"
+ok "a kit from an older version may use the sound card from its next start"
+
 same "$(stat -c %a "$own")" 600
 same "$(nm "$own" ssid)" "OV DJ"; same "$(nm "$own" mode)" ap; same "$(nm "$own" zone)" ovdj
 same "$(nm "$own" address1)" 10.42.0.1/24

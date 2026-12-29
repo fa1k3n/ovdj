@@ -1,5 +1,5 @@
 """python3 packaging/kit/test_load.py: what the load test makes of its numbers (#146). Nothing is played."""
-import pathlib, sys, unittest
+import pathlib, sys, tempfile, unittest
 
 sys.dont_write_bytecode = True
 sys.path.insert(0, str(pathlib.Path(__file__).parent))
@@ -50,6 +50,25 @@ class Load(unittest.TestCase):
         self.assertEqual(load.throttled("throttled=0x0"), [])
         self.assertEqual(len(load.throttled("throttled=0x50005")), 2)
         self.assertEqual(load.throttled("nonsense"), [])
+
+    def test_the_power_and_the_heat_are_read_without_vcgencmd(self):
+        with tempfile.TemporaryDirectory() as t:
+            t = pathlib.Path(t)
+            volt, zone = t / "class/hwmon/hwmon1", t / "class/thermal/thermal_zone0"
+            zone.mkdir(parents=True), volt.mkdir(parents=True)
+            (zone / "temp").write_text("91000\n")
+            other = load.Pi(t)
+            other.look()
+            self.assertEqual((other.said(), other.hottest), ([], 91.0), "not a Pi")
+            (volt / "name").write_text("rpi_volt\n")
+            pi = load.Pi(t)
+            for alarm, heat in (("0", "61000"), ("1", "72500"), ("0", "60000")):
+                (volt / "in0_lcrit_alarm").write_text(alarm + "\n"), (zone / "temp").write_text(heat + "\n")
+                pi.look()
+            self.assertEqual((pi.said(), pi.hottest), (["its power supply was too weak"], 72.5), "it was weak for a moment")
+            (zone / "temp").write_text("80100\n")
+            pi.look()
+            self.assertEqual(len(pi.said()), 2)
 
     def test_the_table_has_a_row_for_each_part(self):
         r = dict(what="songs", cpu=20.4, top=40.6, gaps=0, gone=0.0, p95=3.04, worst=9.0)

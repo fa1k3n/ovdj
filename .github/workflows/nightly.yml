@@ -110,6 +110,8 @@ jobs:
       - name: The kit's system
         run: |
           sudo podman build -f packaging/kit/image/Containerfile --build-arg "VERSION=${{ needs.changed.outputs.kit }}" -t ovdj-kit .
+      - name: Its user may use the sound card (#652)
+        run: sudo packaging/kit/image/test-sound.sh localhost/ovdj-kit
       - name: The SD card
         run: sudo packaging/kit/image/make-card.sh localhost/ovdj-kit "$PWD/ovdj-kit-aarch64.raw"
       - run: sudo xz -T0 -3 ovdj-kit-aarch64.raw && ls -l ovdj-kit-aarch64.raw.xz
