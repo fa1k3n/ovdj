@@ -4620,10 +4620,6 @@
         <translation>Spotify är för privat lyssning. Använd dina egna filer på matcher.</translation>
     </message>
     <message>
-        <source>Before you turn Spotify on: it is for private listening, not for games</source>
-        <translation>Innan du slår på Spotify: det är för privat lyssning, inte för matcher</translation>
-    </message>
-    <message>
         <source>Spotify allows personal, non-commercial use. It is not licensed for playing in public, such as in an arena.</source>
         <translation>Spotify är till för personlig, icke-kommersiell användning. Det finns ingen licens för att spela offentligt, till exempel i en arena.</translation>
     </message>

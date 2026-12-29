@@ -22,7 +22,7 @@ The App Shows That Spotify Is Not Logged In
 Logging In With The Address The Browser Ended Up At
     [Tags]    SP-03    SP-05
     # Spotify's rules are said before it is turned on (SP-14)
-    Text Should Contain    spotify-rules    not for games
+    Text Should Be    spotify-rules    Spotify is for private listening. Use your own files at games.
     Should Be Visible    spotify-rules-link
     Text Should Contain    spotify-login    I understand
     Take Screenshot    spotify-rules

@@ -211,7 +211,7 @@ fn service(core: &Core, spotify: &Value) -> Line {
         return Line::new("spotify", Is::Off, msg!("check.spotify.unused"));
     }
     if state == "ready" {
-        return Line::new("spotify", Is::Ok, msg!("check.spotify.ok"));
+        return Line { what: "spotify", is: Is::Ok, says: vec![msg!("check.spotify.ok"), msg!("check.spotify.rules")], more: Map::new() };
     }
     let why = match state {
         "out" | "login" => msg!("check.spotify.out"),
@@ -376,7 +376,10 @@ mod tests {
         let (mut c, out) = (show(), json!({"state": "out"}));
         assert_eq!(service(&c, &out).is, Is::Off);
         does(&mut c, "LOADBG 1-60 spotify:track:4uLU6hMCjMI75M1A2tKUQC");
-        assert_eq!(service(&c, &json!({"state": "ready"})).is, Is::Ok);
+        assert_eq!(
+            of(&service(&c, &json!({"state": "ready"}))),
+            ("ok", "Logged in. Spotify is for private listening. Use your own files at games.".into())
+        );
         assert_eq!(of(&service(&c, &out)), ("warn", "Not logged in. Songs that are skipped: 1.".into()));
         does(&mut c, "LANE ADD 1-20 Break");
         does(&mut c, "LOADBG 1-20 spotify:track:4uLU6hMCjMI75M1A2tKUQC");
