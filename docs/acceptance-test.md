@@ -2309,8 +2309,8 @@ written down as an issue, before the box goes to a venue.
 11. **Pull the USB sound card** while a song plays. → **Pass**: G12 step 5.
 
 **Music from a USB stick** (#616)
-12. **Three sticks**, one each with FAT32, exFAT and NTFS, with some songs; one song has å, ä or ö in its name. Put them in the front socket, one at a time. →
-    **Pass**: within 30 seconds the desk's library finds the songs, with their names right, and they play.
+12. **Three sticks**, one each with FAT32, exFAT and NTFS, with some songs; one song and one stick have å, ä or ö in their names. Put them in the front socket, one at a time. →
+    **Pass**: within 30 seconds the desk's library finds the songs, with their names and the stick's right, and they play.
 13. **Pull it out in a song.** Put two songs of a stick on a shortcut, play it, and pull the stick out. → **Pass**: the music stops within some seconds, the desk
     says that the USB stick was pulled out, and the shortcut that its songs are missing. A song on the box itself plays at once.
 14. **Put it back.** → **Pass**: the songs are no longer missing, and play. Look at the stick in a computer: nothing on it has changed.

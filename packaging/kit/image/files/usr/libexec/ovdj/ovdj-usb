@@ -16,6 +16,18 @@ dev=${OVDJ_DEV:-/dev}/$part
 # the mount itself tells nobody that watches the folder: this does
 look() { touch -c "$MUSIC"; }
 
+# A stick's name as a folder can have it. "export" of blkid writes å as M-CM-%, so it is asked for as it is (#635). On FAT32 that is in the letters
+# of DOS, those of Western Europe when it was named on a computer here, and Engine leaves out what is not UTF-8. A name takes 255 bytes at most.
+folder() {
+    python3 -I -c '
+import re, sys
+b = sys.stdin.buffer.read()
+try: name = b.decode()
+except UnicodeDecodeError: name = b.decode("cp850")
+name = re.sub(r"[/\\]", "-", re.sub(r"[\0-\x1f\x7f-\x9f]", "", name)).lstrip(". ")
+print(name.encode()[:240].decode(errors="ignore").rstrip())'
+}
+
 case $1 in
 add)
     [ -d "$MUSIC" ] || { echo "no $MUSIC"; exit 0; }
@@ -36,8 +48,8 @@ add)
     if lsblk -nro MOUNTPOINTS "$(lsblk -dnpo PKNAME "$dev" | grep . || echo "$dev")" | sed 's/\\x20/ /g' | grep . | grep -vF "$MUSIC/USB/" >/dev/null; then
         echo "$part: this computer runs from it"; exit 0
     fi
-    # the stick's own name, as a folder can have it: its songs have the same names each time it is put in
-    name=$(of LABEL | sed 's/\\\(.\)/\1/g' | tr -d '\000-\037' | tr '/\\' '--' | sed 's/^[. ]*//; s/ *$//')
+    # the stick's own name: its songs have the same names each time it is put in
+    name=$(blkid -p -o value -s LABEL "$dev" | folder)
     [ -n "$name" ] || name=$(of UUID)
     [ -n "$name" ] || name=stick
     mkdir -p "$MUSIC/USB" "$RUN"
