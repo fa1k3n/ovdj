@@ -20,8 +20,6 @@ FAILURES = []
 # known to fail: the issues, and what each line of the fault looks like. Whoever mends one takes it away here
 KNOWN = {
     "output_lost_named": ("#605", r"put back: heard after 2\.[0-3]\d s"),
-    "output_lost_default": ("#604", r"pulled out: no event in 3 s"),
-    "network_lost_and_a_goal_pressed": ("#608", r"is played when it is back"),
 }
 
 
