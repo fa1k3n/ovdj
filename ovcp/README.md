@@ -1456,6 +1456,9 @@ state is `ovr`, `profixio` or `genius`.
   period began, as the site's own page does. The list is the first 25 of a day, so say whose: `club` or `venue` in `[profixio]`.
 - **Genius Sports**: the game's JSON every 10 s, asked for only when it has changed. There is none before the game's table has begun:
   until then the teams and the start are the league's list's. In a break the period is the one before it, until the next has begun.
+  A league whose list cannot be read is left out of `MATCH GAMES`, and the log says which; `500` only when none can (#614).
+- **A game that has begun is not taken back by one bad answer** (#613): a page without events and period then counts as a failed fetch, as
+  does Genius Sports' `403` or `404`. A page that says so 6 times in a row, about a minute, is believed: the table started the game over.
 - **Events**: a goal has `points` when it is worth more than 1, and `situation` `7M` (a penalty throw), `2P`, `3P` or `FT` (a free
   throw). A suspension is a `penalty`. A basketball foul is a `foul`: nobody sits it out. Warnings, awarded throws and the like are
   `other`. The `id` is the site's own. Scripts hear one `goal` a team for each reading: of two baskets within 10 s, the last.

@@ -58,7 +58,11 @@ async fn site(asked: Asked) -> String {
                 "/data/8000001/data.json" if marked => (304, String::new()),
                 "/data/8000001/data.json" => (200, include_str!("feed/genius-live-1.json").into()),
                 "/data/8000002/data.json" => (403, String::new()),
+                // refused once in a game
+                "/data/8000003/data.json" if before == 1 => (403, String::new()),
+                "/data/8000003/data.json" => (200, include_str!("feed/genius-live-1.json").into()),
                 "/sbf/en/competition/1/schedule" => (200, include_str!("feed/genius-schedule.html").into()),
+                "/sbf/en/competition/2/schedule" => (500, String::new()),
                 _ => (404, String::new()),
             };
             let head = format!("HTTP/1.1 {code} X\r\nETag: \"a1\"\r\nConnection: close\r\nContent-Length: {}\r\n\r\n", body.len());
@@ -72,7 +76,7 @@ async fn site(asked: Asked) -> String {
 
 fn lists() -> Lists {
     let mut l = Lists::default();
-    (l.profixio.club, l.genius.competitions) = (Some(7), vec![1]);
+    (l.profixio.club, l.genius.competitions) = (Some(7), vec![2, 1]);
     l
 }
 
@@ -127,6 +131,7 @@ async fn games_are_followed_on_the_other_sites() {
     let count = |p: &str| asked.lock().unwrap().iter().filter(|(a, _)| a.starts_with(p)).count();
     let hand = follows("PROFIXIO", "7000001").await;
     let basket = follows("GENIUS", "8000001").await;
+    let refused = follows("GENIUS", "8000003").await;
     let later = follows("GENIUS", "8000002").await;
 
     let v = until(&hand, |v| v["connected"] == true).await;
@@ -155,11 +160,22 @@ async fn games_are_followed_on_the_other_sites() {
     assert_eq!(said.matches("\"id\":\"700000").count(), 3, "{said}");
     assert_eq!(count("/app/lx/shf?t=matches&from=2026-12-26&to=2026-12-26&club=7"), 1);
 
+    // One league cannot be read: the others' games are listed (#614).
+    screen.write_all(b"MATCH GAMETIME GENIUS\r\nMATCH GAMES 2026-12-29\r\n").await.unwrap();
+    said.clear();
+    while !said.contains("Exempel BBK") {
+        let line = tokio::time::timeout(Duration::from_secs(5), screen.read_line(&mut said)).await;
+        assert!(line.expect("a list in 5 s").unwrap() > 0 && !said.contains("500 MATCH"), "{said}");
+    }
+
     // The second time what has not changed is not sent again, and the game is as it was.
     tokio::time::sleep(Duration::from_secs(11)).await;
     let data: Vec<bool> = asked.lock().unwrap().iter().filter(|(p, _)| p == "/data/8000001/data.json").map(|a| a.1).collect();
     assert_eq!(data[..2], [false, true]);
     assert_eq!(ask(&basket, "MATCH INFO").await["connected"], true);
+    assert_eq!(count("/data/8000003/"), 2);
+    let v = ask(&refused, "MATCH INFO").await;
+    assert_eq!((&v["period"], v["events"].as_array().unwrap().is_empty()), (&1.into(), false), "a 403 in a game changes nothing (#613)");
     assert_eq!(count("/app/lx/match/"), 2, "the address is kept");
-    assert_eq!(count("/sbf/"), 1, "and so is the league's list");
+    assert_eq!(count("/sbf/en/competition/1/"), 2, "and so is the league's list");
 }

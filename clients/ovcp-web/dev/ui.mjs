@@ -1069,7 +1069,7 @@ try {
     // music starts: the line goes, and the bar is not covered, on the phone either
     await hook('/fake/play?lane=1-60&at=1000');
     await p.waitForFunction(() => !document.getElementById('now').classList.contains('quiet'));
-    assert.equal(await w.isVisible('#ready'), false);
+    await w.waitForSelector('#ready', { state: 'hidden' });   // each page hears of it in its own time
     const over = await p.evaluate(() => { const r = document.getElementById('stop').getBoundingClientRect(); return !!document.elementFromPoint(r.left + r.width / 2, r.top + r.height / 2).closest('#stop'); });
     assert.ok(over, 'Stop music can be pressed with the page open');
     await pic(p, 'check-music-phone');
