@@ -6,275 +6,10 @@
 //! and text rather than as a tree. Players' names are children's names: they live in memory only and must never
 //! be written to disk or to a log.
 
-use std::collections::{HashMap, HashSet};
+use std::collections::HashMap;
 
-use serde_json::{Value, json};
-
-/// A player as the site writes it: `21. Testsson, Anna`.
-#[derive(Clone, Debug, PartialEq)]
-pub struct Player {
-    pub number: u32,
-    pub first: String,
-    pub last: String,
-}
-
-impl Player {
-    /// `21. Testsson, Anna`; None when there is no number (a team penalty, a timeout).
-    pub fn parse(s: &str) -> Option<Player> {
-        let (n, rest) = s.split_once('.')?;
-        let number = n.trim().parse().ok()?;
-        let (last, first) = rest.split_once(',').unwrap_or((rest, ""));
-        Some(Player { number, first: first.trim().into(), last: last.trim().into() })
-    }
-
-    pub fn json(&self) -> Value {
-        json!({"number": self.number, "first": self.first, "last": self.last})
-    }
-}
-
-fn player_json(p: &Option<Player>) -> Value {
-    p.as_ref().map_or(Value::Null, Player::json)
-}
-
-#[derive(Clone, Debug, PartialEq)]
-pub enum Kind {
-    /// `score` is the score after the goal; `situation` is `EQ`, `PP1`, `SH1`, `EN`… as written.
-    Goal {
-        score: (u32, u32),
-        situation: String,
-        scorer: Option<Player>,
-        assists: Vec<Player>,
-    },
-    /// `penalty` as written (`2 min`, `2+10 min`); `player` is None for a team penalty; `from`/`to` the span,
-    /// which OVR shortens when a power-play goal ends it.
-    Penalty {
-        penalty: String,
-        minutes: u32,
-        player: Option<Player>,
-        reason: String,
-        from: Option<String>,
-        to: Option<String>,
-    },
-    Timeout,
-    GkIn(Option<Player>),
-    GkOut(Option<Player>),
-    /// Anything else, kept as written.
-    Other {
-        text: String,
-        players: Vec<Player>,
-    },
-}
-
-impl Kind {
-    pub fn name(&self) -> &'static str {
-        match self {
-            Kind::Goal { .. } => "goal",
-            Kind::Penalty { .. } => "penalty",
-            Kind::Timeout => "timeout",
-            Kind::GkIn(_) => "gk_in",
-            Kind::GkOut(_) => "gk_out",
-            Kind::Other { .. } => "other",
-        }
-    }
-}
-
-#[derive(Clone, Debug, PartialEq)]
-pub struct Event {
-    /// Stable across updates: the clock, the type, the team, and a count when those repeat. Players are left
-    /// out, so an assist added later is a correction of the same event.
-    pub id: String,
-    pub period: u32,
-    /// `mm:ss`, running over the whole game (27:55 is in the 2nd period).
-    pub clock: String,
-    pub team: String,
-    pub kind: Kind,
-}
-
-impl Event {
-    /// The `MATCH` event's body (and a `MATCH LOG` line).
-    pub fn json(&self) -> Value {
-        let details = match &self.kind {
-            Kind::Goal { score, situation, scorer, assists } => json!({
-                "score": [score.0, score.1], "situation": situation, "scorer": player_json(scorer),
-                "assists": assists.iter().map(Player::json).collect::<Vec<_>>(),
-            }),
-            Kind::Penalty { penalty, minutes, player, reason, from, to } => json!({
-                "penalty": penalty, "minutes": minutes, "player": player_json(player), "reason": reason, "from": from, "to": to,
-            }),
-            Kind::Timeout => json!({}),
-            Kind::GkIn(p) | Kind::GkOut(p) => json!({"player": player_json(p)}),
-            Kind::Other { text, players } => json!({"text": text, "players": players.iter().map(Player::json).collect::<Vec<_>>()}),
-        };
-        json!({"id": self.id, "type": self.kind.name(), "period": self.period, "clock": self.clock, "team": self.team, "details": details})
-    }
-}
-
-#[derive(Clone, Debug, PartialEq)]
-pub struct Team {
-    pub name: String,
-    /// The short code the events use, like `AIKg`.
-    pub code: String,
-}
-
-/// Per team, home first. Only on a final page.
-#[derive(Clone, Debug, PartialEq)]
-pub struct Stats {
-    pub shots: [Option<u32>; 2],
-    pub saves: [Option<u32>; 2],
-    pub pim: [Option<u32>; 2],
-    /// As written, like `25,00%` or `N/A`.
-    pub pp: [String; 2],
-}
-
-impl Stats {
-    pub fn json(&self) -> Value {
-        json!({"shots": self.shots, "saves": self.saves, "pim": self.pim, "pp": self.pp})
-    }
-}
-
-/// One events page.
-#[derive(Clone, Debug, Default, PartialEq)]
-pub struct Page {
-    pub home: Option<Team>,
-    pub away: Option<Team>,
-    pub score: Option<(u32, u32)>,
-    /// The period shown over the score while the game runs.
-    pub period: Option<u32>,
-    pub clock: Option<String>,
-    pub final_: bool,
-    /// When it begins, `2026-12-20 10:05` (the site's local time).
-    pub start: Option<String>,
-    /// `Last update: …` as written (the site's local time).
-    pub updated: Option<String>,
-    /// Oldest first.
-    pub events: Vec<Event>,
-    pub stats: Option<Stats>,
-}
-
-/// What changed between two parses of the same game.
-#[derive(Clone, Debug, PartialEq)]
-pub enum Change {
-    New(Event),
-    /// Sent again with the same id: an assist added, a penalty's span shortened, a player's number fixed.
-    Corrected(Event),
-    /// Taken back in OVR (a goal disallowed, a mistake deleted).
-    Removed(Event),
-}
-
-/// Removed events first, then new and corrected ones, oldest first.
-pub fn diff(old: &[Event], new: &[Event]) -> Vec<Change> {
-    let before: HashMap<&str, &Event> = old.iter().map(|e| (e.id.as_str(), e)).collect();
-    let now: HashSet<&str> = new.iter().map(|e| e.id.as_str()).collect();
-    let mut out: Vec<Change> = old.iter().filter(|e| !now.contains(e.id.as_str())).map(|e| Change::Removed(e.clone())).collect();
-    for e in new {
-        match before.get(e.id.as_str()) {
-            None => out.push(Change::New(e.clone())),
-            Some(b) if *b != e => out.push(Change::Corrected(e.clone())),
-            Some(_) => {}
-        }
-    }
-    out
-}
-
-// --- Reading HTML as tags and text ---
-
-#[derive(Debug)]
-enum Tok {
-    Open { name: String, attrs: String, empty: bool },
-    Close(String),
-    Text(String),
-}
-
-fn unescape(s: &str) -> String {
-    let mut out = String::with_capacity(s.len());
-    let mut rest = s;
-    while let Some(i) = rest.find('&') {
-        out.push_str(&rest[..i]);
-        rest = &rest[i..];
-        let Some(end) = rest.find(';').filter(|&e| e <= 10) else {
-            out.push('&');
-            rest = &rest[1..];
-            continue;
-        };
-        let ent = &rest[1..end];
-        let c = match ent {
-            "amp" => Some('&'),
-            "lt" => Some('<'),
-            "gt" => Some('>'),
-            "quot" => Some('"'),
-            "apos" => Some('\''),
-            "nbsp" => Some(' '),
-            _ => ent
-                .strip_prefix("#x")
-                .or_else(|| ent.strip_prefix("#X"))
-                .and_then(|h| u32::from_str_radix(h, 16).ok())
-                .or_else(|| ent.strip_prefix('#').and_then(|d| d.parse().ok()))
-                .and_then(char::from_u32),
-        };
-        match c {
-            Some(c) => {
-                out.push(c);
-                rest = &rest[end + 1..];
-            }
-            None => {
-                out.push('&');
-                rest = &rest[1..];
-            }
-        }
-    }
-    out.push_str(rest);
-    out
-}
-
-/// Whitespace runs to one space, trimmed.
-fn squash(s: &str) -> String {
-    s.split_whitespace().collect::<Vec<_>>().join(" ")
-}
-
-fn tokens(html: &str) -> Vec<Tok> {
-    let mut out = Vec::new();
-    let mut rest = html;
-    while !rest.is_empty() {
-        let Some(lt) = rest.find('<') else {
-            push_text(&mut out, rest);
-            break;
-        };
-        push_text(&mut out, &rest[..lt]);
-        rest = &rest[lt..];
-        if let Some(r) = rest.strip_prefix("<!--") {
-            rest = r.find("-->").map_or("", |e| &r[e + 3..]);
-            continue;
-        }
-        let Some(gt) = rest.find('>') else { break };
-        let tag = &rest[1..gt];
-        rest = &rest[gt + 1..];
-        if let Some(name) = tag.strip_prefix('/') {
-            out.push(Tok::Close(name.trim().to_ascii_lowercase()));
-            continue;
-        }
-        if tag.starts_with('!') || tag.starts_with('?') {
-            continue;
-        }
-        let empty = tag.ends_with('/');
-        let tag = tag.trim_end_matches('/');
-        let (name, attrs) = tag.split_once(char::is_whitespace).unwrap_or((tag, ""));
-        let name = name.to_ascii_lowercase();
-        if name == "script" || name == "style" {
-            let close = format!("</{name}");
-            rest = rest.find(&close).map_or("", |e| &rest[e..]);
-            continue;
-        }
-        out.push(Tok::Open { name, attrs: unescape(attrs), empty });
-    }
-    out
-}
-
-fn push_text(out: &mut Vec<Tok>, s: &str) {
-    let t = squash(&unescape(s));
-    if !t.is_empty() {
-        out.push(Tok::Text(t));
-    }
-}
+use crate::feed::*;
+use crate::html::{Tok, tokens};
 
 /// A table cell: its attributes, and its text in parts (a `<div>` or `<br>` starts a new part).
 #[derive(Debug, Default)]
@@ -333,19 +68,7 @@ fn rows(toks: &[Tok]) -> Vec<Vec<Cell>> {
     done
 }
 
-/// `mm:ss` (minutes may run past 59 in overtime).
-pub fn is_clock(s: &str) -> bool {
-    s.split_once(':').is_some_and(|(m, sec)| {
-        (1..=3).contains(&m.len()) && sec.len() == 2 && m.bytes().all(|b| b.is_ascii_digit()) && sec.bytes().all(|b| b.is_ascii_digit()) && sec < "60"
-    })
-}
-
-fn secs(clock: &str) -> u32 {
-    clock.split_once(':').map_or(0, |(m, s)| m.parse::<u32>().unwrap_or(0) * 60 + s.parse::<u32>().unwrap_or(0))
-}
-
-/// The number of an overtime here, and of the shots after it one more, however many periods the game has: what they are
-/// in the game is for its format to say ([`crate::game::Format`]).
+/// The number of an overtime here, and of the shots after it one more, however many periods the game has ([`Page::regular`]).
 pub const OVERTIME: u32 = 4;
 
 /// `1st period` → 1, `Overtime` → 4, shots after the game → 5.
@@ -451,7 +174,13 @@ pub fn parse_events(html: &str) -> Option<Page> {
         let lead = people.first().and_then(|p| Player::parse(p));
         let kind =
             if let Some((sc, sit)) = what.split_once('(').and_then(|(s, sit)| Some((score_of(s)?, sit.trim_end_matches(')').trim().to_string()))) {
-                Kind::Goal { score: sc, situation: sit, scorer: lead, assists: people.iter().skip(1).filter_map(|p| Player::parse(p)).collect() }
+                Kind::Goal {
+                    score: sc,
+                    points: 1,
+                    situation: sit,
+                    scorer: lead,
+                    assists: people.iter().skip(1).filter_map(|p| Player::parse(p)).collect(),
+                }
             } else if what.ends_with("min") {
                 let extra = row.get(4).map(|c| c.parts.clone()).unwrap_or_default();
                 let span = extra.iter().find(|p| p.starts_with('(')).map(|p| p.trim_matches(['(', ')']).to_string());
@@ -489,65 +218,6 @@ pub fn parse_events(html: &str) -> Option<Page> {
 }
 
 // --- The line-up page ---
-
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub enum Position {
-    Goalie,
-    Defence,
-    Forward,
-}
-
-impl Position {
-    fn code(self) -> &'static str {
-        match self {
-            Position::Goalie => "G",
-            Position::Defence => "D",
-            Position::Forward => "F",
-        }
-    }
-}
-
-#[derive(Clone, Debug, PartialEq)]
-pub struct Rostered {
-    pub player: Player,
-    pub position: Position,
-    /// 1 for `1st Line`; None for goalies.
-    pub line: Option<u32>,
-}
-
-#[derive(Clone, Debug, PartialEq)]
-pub struct Lineup {
-    pub name: String,
-    pub players: Vec<Rostered>,
-    /// (role, name), like (`Head Coach`, `Tränarsson, Kalle`).
-    pub coaches: Vec<(String, String)>,
-}
-
-#[derive(Clone, Debug, Default, PartialEq)]
-pub struct Roster {
-    /// Home first.
-    pub teams: Vec<Lineup>,
-    pub referees: Vec<String>,
-    pub linesmen: Vec<String>,
-}
-
-impl Roster {
-    pub fn json(&self) -> Value {
-        let team = |t: &Lineup| {
-            json!({
-                "name": t.name,
-                "players": t.players.iter().map(|r| json!({"number": r.player.number, "first": r.player.first, "last": r.player.last, "position": r.position.code(), "line": r.line})).collect::<Vec<_>>(),
-                "coaches": t.coaches.iter().map(|(role, name)| json!({"role": role, "name": name})).collect::<Vec<_>>(),
-            })
-        };
-        json!({"home": self.teams.first().map(team), "away": self.teams.get(1).map(team), "referees": self.referees, "linesmen": self.linesmen})
-    }
-
-    /// The player with this number in a team (0 home, 1 away).
-    pub fn player(&self, team: usize, number: u32) -> Option<&Rostered> {
-        self.teams.get(team)?.players.iter().find(|r| r.player.number == number)
-    }
-}
 
 /// A line-up page; None when it is not one.
 pub fn parse_lineup(html: &str) -> Option<Roster> {
@@ -660,52 +330,6 @@ pub fn parse_lineup(html: &str) -> Option<Roster> {
 
 // --- The day's games (`/GamesByDate/{date}/ByTime/{district}`) ---
 
-/// A game in the day's list.
-#[derive(Clone, Debug, PartialEq)]
-pub struct Listed {
-    /// The id for `MATCH GAME`, from the link to its events page.
-    pub id: String,
-    /// The start, `hh:mm`.
-    pub time: String,
-    pub home: String,
-    pub away: String,
-    /// The group heading above it, without the district (`U14F Grupp B`).
-    pub league: String,
-    pub arena: String,
-    /// The final score; the list shows none while the game runs.
-    pub result: Option<(u32, u32)>,
-}
-
-/// How long after its start a game without a result still counts as live.
-const LIVE_FOR: u32 = 3 * 60;
-
-fn minutes_of(hhmm: &str) -> Option<u32> {
-    let (h, m) = hhmm.split_once(':')?;
-    Some(h.trim().parse::<u32>().ok()? * 60 + m.trim().parse::<u32>().ok()?)
-}
-
-impl Listed {
-    /// `final` (a result, an earlier day, or more than 3 hours after the start), `live` (started, no result yet)
-    /// or `later`. `today` and `now` (`hh:mm`) are the local date and time.
-    pub fn status(&self, date: &str, today: &str, now: &str) -> &'static str {
-        if self.result.is_some() || date < today {
-            return "final";
-        }
-        if date > today {
-            return "later";
-        }
-        match (minutes_of(&self.time), minutes_of(now)) {
-            (Some(start), Some(now)) if now >= start + LIVE_FOR => "final",
-            (Some(start), Some(now)) if now >= start => "live",
-            _ => "later",
-        }
-    }
-
-    pub fn json(&self, status: &str) -> Value {
-        json!({"id": self.id, "time": self.time, "home": self.home, "away": self.away, "league": self.league, "arena": self.arena, "status": status})
-    }
-}
-
 /// A row of the day's list: a group heading, or a game.
 fn games_row(c: Vec<(String, Option<String>)>, league: &mut String, out: &mut Vec<Listed>) {
     if c.len() == 1 && !c[0].0.is_empty() {
@@ -782,6 +406,7 @@ pub fn parse_games(html: &str) -> Option<Vec<Listed>> {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::html::unescape;
 
     const LIVE1: &str = include_str!("../tests/ovr/events-live-1.html");
     const LIVE2: &str = include_str!("../tests/ovr/events-live-2.html");
@@ -820,7 +445,7 @@ mod tests {
         assert_eq!((player, reason.as_str()), (&None, "Too many players on the ice"));
         assert_eq!(
             page.events[4].kind,
-            Kind::Goal { score: (0, 1), situation: "PP1".into(), scorer: Some(p(21, "Anna", "Testsson")), assists: vec![] }
+            Kind::Goal { score: (0, 1), points: 1, situation: "PP1".into(), scorer: Some(p(21, "Anna", "Testsson")), assists: vec![] }
         );
         assert_eq!(page.events[1].kind, Kind::GkIn(Some(p(30, "Iris", "Dummy"))));
         assert_eq!(page.events[5].kind, Kind::Timeout);

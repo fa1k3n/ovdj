@@ -475,7 +475,7 @@ async fn start(hub: Hub, idle: Duration) -> (SocketAddr, SocketAddr) {
     // 127.0.0.1 is the server's own machine, 127.0.0.2 another computer (as in the pairing test).
     let shared = Shared::new(hub, Arc::new(|_: &Audio| {}));
     #[cfg(feature = "ovr")]
-    ovcp::ovr_fetch::attach(&shared);
+    ovcp::feed_fetch::attach(&shared, Default::default());
     let net = Net::new(shared).with_idle(idle).with_trusted(|ip| ip == IpAddr::V4(Ipv4Addr::LOCALHOST));
     let tcp = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
     let ws = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
@@ -514,7 +514,7 @@ async fn a_silent_connection_is_closed_and_a_pinging_one_stays() {
 #[tokio::test]
 async fn a_slow_lookup_holds_up_nothing() {
     let site = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
-    ovcp::ovr_fetch::use_base(&format!("http://{}", site.local_addr().unwrap()));
+    ovcp::feed_fetch::use_base(&format!("http://{}", site.local_addr().unwrap()));
     tokio::spawn(async move {
         let mut held = Vec::new();
         while let Ok((sock, _)) = site.accept().await {

@@ -6,11 +6,11 @@ use std::sync::Arc;
 use ovdj_names::Message;
 use serde_json::Value;
 
+use crate::feed;
 use crate::grid::Grid;
 use crate::hub::Hub;
 use crate::line::Addr;
-use crate::ovr;
-use crate::words::{Hearing, MediaChange};
+use crate::words::{Hearing, MediaChange, Source};
 
 pub use crate::hub::{Done, Follows, Id, Job, JobOp, LogFile, LogStore, Out, SessionFile, State, Store, slug, spotify_json};
 pub use crate::ports::{Entry, Host, Led, Refused, Scripts};
@@ -97,12 +97,12 @@ impl Turn<'_> {
         self.0.update(update, now)
     }
 
-    pub fn games_wanted(&mut self, date: &str, today: &str, now: u64) -> Option<u32> {
+    pub fn games_wanted(&mut self, date: &str, today: &str, now: u64) -> Option<Source> {
         self.0.games_wanted(date, today, now)
     }
 
-    pub fn games(&mut self, date: &str, games: &[ovr::Listed], today: &str, time: &str, now: u64) {
-        self.0.games(date, games, today, time, now)
+    pub fn games(&mut self, site: Source, date: &str, games: &[feed::Listed], today: &str, time: &str, now: u64) {
+        self.0.games(site, date, games, today, time, now)
     }
 
     pub fn scoreboard(&mut self, running: Option<bool>, now: u64) -> Out {
@@ -113,16 +113,16 @@ impl Turn<'_> {
         self.0.follows()
     }
 
-    pub fn ovr_roster(&mut self, game: &str, roster: ovr::Roster) {
-        self.0.ovr_roster(game, roster)
+    pub fn feed_roster(&mut self, site: Source, game: &str, roster: feed::Roster) {
+        self.0.feed_roster(site, game, roster)
     }
 
-    pub fn ovr_page(&mut self, game: &str, page: ovr::Page) -> Out {
-        self.0.ovr_page(game, page)
+    pub fn feed_page(&mut self, site: Source, game: &str, page: feed::Page) -> Out {
+        self.0.feed_page(site, game, page)
     }
 
-    pub fn ovr_failed(&mut self, game: &str) -> Out {
-        self.0.ovr_failed(game)
+    pub fn feed_failed(&mut self, site: Source, game: &str) -> Out {
+        self.0.feed_failed(site, game)
     }
 
     pub fn spotify_status(&mut self, status: Value, now: u64) -> Out {

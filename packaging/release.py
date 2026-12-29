@@ -31,7 +31,7 @@ def key(at):
     if os.path.exists(at) or PUBLIC.exists():
         sys.exit(f"there is a key already ({at if os.path.exists(at) else PUBLIC}). With another one, every kit made before needs a new SD card")
     if at.resolve().is_relative_to(ROOT):
-        sys.exit("the key must not be in the repository: put it on a USB stick")
+        sys.exit("the key must not be in the repository: keep it apart, as in docs/release.md (~/.ovdj-keys)")
     os.umask(0o077)
     openssl("genpkey", "-algorithm", "ed25519", "-aes-256-cbc", "-out", at)
     public = openssl("pkey", "-in", at, "-pubout")

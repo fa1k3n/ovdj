@@ -77,9 +77,9 @@ model {
           path 'ovcp/src/notice.rs'
         }
       }
-      ovr_fetch = module 'ovr_fetch.rs' {
+      feed_fetch = module 'feed_fetch.rs' {
         metadata {
-          path 'ovcp/src/ovr_fetch.rs'
+          path 'ovcp/src/feed_fetch.rs'
         }
       }
       scoreboard = module 'scoreboard.rs' {
@@ -262,6 +262,26 @@ model {
       ovr = module 'ovr.rs' {
         metadata {
           path 'ovcp/src/ovr.rs'
+        }
+      }
+      feed = module 'feed.rs' {
+        metadata {
+          path 'ovcp/src/feed.rs'
+        }
+      }
+      html = module 'html.rs' {
+        metadata {
+          path 'ovcp/src/html.rs'
+        }
+      }
+      profixio = module 'profixio.rs' {
+        metadata {
+          path 'ovcp/src/profixio.rs'
+        }
+      }
+      genius = module 'genius.rs' {
+        metadata {
+          path 'ovcp/src/genius.rs'
         }
       }
       instance = module 'instance.rs' {

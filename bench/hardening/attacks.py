@@ -1262,17 +1262,27 @@ class Box:
             import test_panel
         finally:
             sys.path.remove(str(self.kit))
-        self.read, self.letters = test_panel.on_display, test_panel.font(self.w / "font")
+        self.panel, self.glass = test_panel, None
+        if hasattr(test_panel, "Glass"):  # the display with pictures (#597): what is said there is found by its look
+            self.glass = test_panel.Glass()
+        else:
+            self.letters = test_panel.font(self.w / "font")
         for f, text in ("spi", ""), ("button", "0"), ("cards", " 1 [S3 ]: USB-Audio - x\n"):
             (self.w / f).write_text(text)
         env = os.environ | {f"OVDJ_PANEL_{k}": str(self.w / f) for k, f in {"BUTTON": "button", "SPI": "spi", "GPIO": "none", "LAMPS": "leds", "FONT": "font", "CARDS": "cards"}.items()} | {
             "OVDJ_PANEL_POWEROFF": f"touch {self.w / 'down'}", "OVDJ_UPDATE_STATE": str(self.w / "update"), "OVDJ_KIT_COUNTRY": str(self.w / "country"), "OVDJ_KIT_PORT": str(e.tcp)}
         self.proc = subprocess.Popen([sys.executable, self.kit / "hardware/ovdj-panel"], env=env, stdout=subprocess.DEVNULL)
 
+    SAID = "Ready", "Starting …", "Not running", "No sound", "Music plays", "A game is on", "Shut down?", "Press again", "Shutting down …", "Updating …"
+
     def rows(self):
+        if self.glass:
+            self.glass.feed(self.w / "spi")
+            dots = self.glass.dots()
+            return " / ".join(x for x in self.SAID if self.panel.has(dots, x))
         for _ in range(40):
             try:
-                *small, large = self.read((self.w / "spi").read_bytes(), self.letters)[0]
+                *small, large = self.panel.on_display((self.w / "spi").read_bytes(), self.letters)[0]
                 return " / ".join(r.strip() for r in (small if "?" in large else [large, *small[2:]]) if r.strip())
             except (AssertionError, IndexError, struct.error):  # in the middle of a picture
                 time.sleep(.05)
@@ -1283,6 +1293,15 @@ class Box:
         while text not in self.rows():
             if time.monotonic() > end:
                 raise Broken("panel", f"the display never says {text!r}: {self.rows()}")
+            time.sleep(.1)
+
+    def fine(self, wait=10):
+        """Until the display shows that all is well: Ready, or the song."""
+        end, trouble = time.monotonic() + wait, ("Starting", "Not running", "No sound", "Updating")
+        while self.glass and not self.glass.pictures or not self.glass and "ovdj.local" not in self.rows() or any(x in self.rows() for x in trouble):
+            if time.monotonic() > end:
+                raise Broken("panel", f"the display never shows that all is well: {self.rows()}")
+            self.glass and self.glass.feed(self.w / "spi")
             time.sleep(.1)
 
     def press(self):
@@ -1354,7 +1373,7 @@ def front_button():
                     raise Broken("setup", f"{l}: {r.head}")
             box = Box(e, "a-button-box")
             try:
-                box.shows("ovdj.local")
+                box.fine()
                 time.sleep(2.2)  # the panel asks the engine every 2 s
                 then(e, box)
                 box.press()
@@ -1436,6 +1455,10 @@ def scoreboard():
             bad.append(f"the next period's start: {is_['period']}, {is_['clock']}")
         if plays("1-10"):
             bad.append("the next period has begun, and only now the intermission's music starts")
+        ask("STOP 1-10 MIX 0"), ask("LOADBG 1-10 break/c"), ask("MATCH SET CLOCK 39:55"), time.sleep(1)
+        arena(False, 2), e.stop(signal.SIGKILL), e.start(), time.sleep(63)  # in the minute at the period's end (#579)
+        if not plays("1-10"):
+            bad.append(f"killed in the minute at the period's end, the game has {game()['clock']}, and the intermission is silent")
     finally:
         e.stop()
         f.unlink(missing_ok=True)
@@ -1670,19 +1693,22 @@ def evening():
             raise Broken("files", f"{few} files open at the start, {files()} at the end")
 
 
-def main():
+def main(attacks=ATTACKS, known={}):
+    """`known`: for those that are known to fail, their issues and what each line of the fault then looks like. That does not fail the run; any other line does."""
     words, bad = sys.argv[1:], 0
-    for f in ATTACKS:
+    for f in attacks:
         if words and not any(w in f.__name__ for w in words):
             continue
         wait_for_builds()
         t = time.time()
         try:
             f()
-            print(f"ok      {f.__name__} ({time.time() - t:.0f} s)", flush=True)
+            print(f"ok      {f.__name__} ({time.time() - t:.0f} s)" + (f": mended? It is known to fail: {known[f.__name__][0]}" if f.__name__ in known else ""), flush=True)
         except (Broken, OSError) as x:
-            bad += 1
-            print(f"BROKEN  {f.__name__} ({time.time() - t:.0f} s): {str(x)[:3500]}", flush=True)
+            issue, lines = known.get(f.__name__, ("", "")), str(x).split("\n  ")[1:]
+            is_known = bool(issue and lines) and all(re.search(issue[1], l) for l in lines)
+            bad += not is_known
+            print(f"{'KNOWN  ' if is_known else 'BROKEN '} {f.__name__} ({time.time() - t:.0f} s){', ' + issue[0] if is_known else ''}: {str(x)[:3500]}", flush=True)
         except Exception:
             bad += 1
             print(f"HARNESS {f.__name__}")

@@ -1,17 +1,21 @@
 [Unit]
 Description=The display, the lamp and the button on the OV DJ kit's box
-# from early on, so that the box shows that it starts; the engine comes long after
-After=systemd-udevd.service systemd-modules-load.service
+# from as early as can be, so that the box shows that it starts; the engine comes long after
+DefaultDependencies=no
+After=systemd-modules-load.service systemd-udevd.service systemd-remount-fs.service
+Conflicts=shutdown.target
+Before=shutdown.target
+StartLimitIntervalSec=0
 
 [Service]
 ExecStart=/usr/libexec/ovdj/ovdj-panel
 Restart=on-failure
-RestartSec=5
+RestartSec=2
 Nice=5
 ProtectSystem=strict
-ProtectHome=yes
-PrivateTmp=yes
+# not "yes": the levels are read from PipeWire's socket in /run/user
+ProtectHome=read-only
 NoNewPrivileges=yes
 
 [Install]
-WantedBy=multi-user.target
+WantedBy=sysinit.target

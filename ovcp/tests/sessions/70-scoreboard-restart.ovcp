@@ -1,0 +1,43 @@
+# The engine is restarted in the minute after the arena's last stop, and our count is some seconds behind (#579): the period is over a minute
+# later all the same. The intermission's music starts then, and not with the next period.
+# Requirements: RP-210.
+setup standard
+media pause/p 3000000
+scoreboard wired
+>> MATCH GAMETIME GPIO
+>> LOADBG 1-20 pause/p
+>> AUTOMATION ADD period-end PARAMS {"to":"1-20","wait":0,"length":0}
+scoreboard stands
+scoreboard runs
+>> MATCH SET CLOCK 19:55
+@ +1000
+scoreboard stands
+@ +20000
+restart
+scoreboard stands
+>> SUBSCRIBE MATCH
+@ +59000
+> INFO 1-20
+< 201 INFO OK
+<~ {"foreground":null}
+@ +1000
+< 101 MATCHINFO
+<~ {"period":1,"clock":"20:00","running":false}
+@ +50
+> INFO 1-20
+< 201 INFO OK
+<~ {"foreground":{"clip":"pause/p"}}
+> STOP 1-20
+< 202 STOP OK
+# a restart in the intermission tells of no other end, and the next period starts in silence
+restart
+scoreboard stands
+>> SUBSCRIBE MATCH
+@ +900000
+scoreboard runs
+< 101 MATCHINFO
+<~ {"period":2,"clock":"20:00","running":true}
+@ +50
+> INFO 1-20
+< 201 INFO OK
+<~ {"foreground":null}
