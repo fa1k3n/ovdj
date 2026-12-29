@@ -1343,7 +1343,8 @@ Needs: the internet, a few songs in the music folder, a phone that is paired, an
    within half a minute.
 9. In **Sessions**, start from **Basketball**, and put songs on **Home basket**. In **Setup › Game**, press **Genius Sports**. → Both sections say Genius
    Sports, the handball game is gone, and today's games in Basketligan open.
-10. Choose one. → As in steps 4 to 7, in quarters. Before the game begins there are only the teams. The Game sheet says `BASKET`, with `3P` and `FT` where
+10. Choose one. → As in steps 4 to 7, in quarters, but a basket may come 40 seconds after it was made: the site gives new data every
+    30 seconds, and **Game time** in Setup says so. Before the game begins there are only the teams. The Game sheet says `BASKET`, with `3P` and `FT` where
     it was one, and `FOUL`.
 11. Look at the phone, under **Setup › Game time and match data** and on **In-game**. → The same site, game, score and Game sheet.
 12. Press **By hand** and **Off**, then **OVR**, and start from **Hockey**. → The score is yours again.

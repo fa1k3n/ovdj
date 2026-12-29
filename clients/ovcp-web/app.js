@@ -2124,7 +2124,9 @@ function main() {
     const site = shownSite(), name = SITES[site];
     for (const b of $('sites').children) b.classList.toggle('on', b.dataset.site === site);
     for (const b of $('feeds').querySelectorAll('[data-from]')) { b.dataset.feed = `${b.dataset.from}:${site}`; b.textContent = name; }
-    $('timenote').textContent = tr('The score, the period, the clock and the penalties. {site} is some seconds late: good to show, not to start music from.', { site: name });
+    // Genius Sports gives new data every 30 s, and it is asked every 10 s (#680)
+    $('timenote').textContent = site === 'genius' ? tr('The score, the period, the clock and the penalties. {site} can be 40 seconds late: good to show, not to start music from.', { site: name })
+      : tr('The score, the period, the clock and the penalties. {site} is some seconds late: good to show, not to start music from.', { site: name });
     $('gameon').textContent = tr('Game on {site}', { site: name });
     for (const b of $('feeds').querySelectorAll('[data-feed]')) {
       const [section, adapter] = b.dataset.feed.split(':');

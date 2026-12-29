@@ -41,6 +41,7 @@ Another Site Takes Both Along
     Click    ovr-game-0
     Text Should Be    feed-gametime-state    From Genius Sports
     Text Should Be    feed-matchdata-state    From Genius Sports
+    Text Should Contain    feed-gametime-note    Genius Sports can be 40 seconds late
     Take Screenshot    site-genius
     Go To    in-game
     Text Should Be    ovcp-row-g2    05:31 FOUL PRO #23 Ines Mallare personal

@@ -5660,6 +5660,10 @@
         <translation>För hand</translation>
     </message>
     <message>
+        <source>The score, the period, the clock and the penalties. %1 can be 40 seconds late: good to show, not to start music from.</source>
+        <translation>Ställningen, perioden, klockan och utvisningarna. %1 kan vara 40 sekunder efter: bra att visa, men starta inte musik efter det.</translation>
+    </message>
+    <message>
         <source>The score, the period, the clock and the penalties. %1 is some seconds late: good to show, not to start music from.</source>
         <translation>Ställningen, perioden, klockan och utvisningarna. %1 är några sekunder efter: bra att visa, men starta inte musik efter det.</translation>
     </message>
