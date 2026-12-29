@@ -78,6 +78,7 @@ class TstShuttle : public QObject {
         FakeShuttle *fake = nullptr;
         explicit Desk(const QString &phones = "ok") {
             server.phones = phones;
+            client.setLate(30000); // the server is in this program too: when a busy computer holds it up, neither is dead (#632)
             shuttle.setFactory([this] { return fake = new FakeShuttle; });
             shuttle.setEnabled(true);
             client.setAddress(QString("127.0.0.1:%1").arg(server.server.serverPort()));
