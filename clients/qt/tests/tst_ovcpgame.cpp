@@ -652,6 +652,28 @@ private slots:
         QCOMPARE(row("g5"), (QStringList{"GOAL", "#7 Mira Testlund", "", "7M"}));
     }
 
+    /// The words before a game go by the site it is on, also with its time by hand or from the scoreboard (#649).
+    // Requirements: DC-182
+    void theWordsAreTheSports() {
+        const auto top = [&] { return game->score().value("top").toString(); };
+        const auto feeds = [&](int seq, const char *time, const char *data, const char *source) {
+            fake->push("OVR", QString(R"({"seq":%1,"on":true,"source":"%2","game":"1195846","polling":true,"connected":true,"last_update":null})").arg(seq).arg(source).toUtf8());
+            fake->push("MATCHINFO", QString(R"({"seq":%1,"score":{"home":0,"away":0},"period":0,"clock":null,"penalties":[],"gametime":{"adapter":%2,"state":null},"matchdata":{"adapter":%3,"state":null}})").arg(seq + 1).arg(time, data).toUtf8());
+        };
+        QTRY_VERIFY(game->score().value("clock").toString() != "");
+        feeds(60, "null", R"("profixio")", "profixio");
+        QTRY_COMPARE(top(), "Start");
+        feeds(62, "null", R"("ovr")", "ovr");
+        QTRY_COMPARE(top(), "Puck drop");
+        feeds(64, R"("gpio")", R"("genius")", "genius");
+        QTRY_COMPARE(top(), "Start");
+        // no site at all: the game type's sport, and here it has none
+        feeds(66, "null", "null", "profixio");
+        QTRY_COMPARE(top(), "Puck drop");
+        fake->push("GAMETYPE", R"({"seq":68,"sport":"handball"})");
+        QTRY_COMPARE(top(), "Start");
+    }
+
     void theScoreBar() {
         const QVariantMap s = game->score();
         QCOMPARE(s.value("homeCode").toString(), "NOR");

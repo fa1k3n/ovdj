@@ -1549,7 +1549,10 @@ function main() {
       if (left <= 0) continue;
       (pens[p.side] || pens.home).push(`<span class="pen">${p.number ? '#' + esc(p.number) : tr('Bench')} · ${mmss(left * 1000)}</span>`);
     }
-    const hockey = !['profixio', 'genius'].includes(feed.adapter);   // a power play is ice hockey's word
+    // A power play and a puck drop are ice hockey's: by the site the game is on, whatever gives its time (#649); by the sport when no
+    // site feeds anything.
+    const followed = [feed, feedOf(m, S.ovr, 'matchdata')].some(f => f.adapter in SITES);
+    const hockey = followed ? siteOf(m, S.ovr) === 'ovr' : !['handball', 'basketball'].includes(S.sport);
     const pp = side => (hockey && pens[side].length < pens[side === 'home' ? 'away' : 'home'].length) ? `<span class="pen pp">${tr('POWER PLAY')}</span>` : '';
     const clk = pre ? `<small>${hockey ? tr('Puck drop') : tr('Start')}</small><span class="pre">${hhmm(st)}</span>${other}` : `<small>${perTxt} · ${src}</small><span>${esc(clock)}</span>${other}`;
     const html = `<div class="side2 l">${pp('home')}${pens.home.join('')}</div>

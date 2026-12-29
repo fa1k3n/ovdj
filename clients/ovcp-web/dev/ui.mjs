@@ -462,8 +462,15 @@ try {
     await page.waitForFunction(() => /FOUL/.test(document.getElementById('rows').textContent));
     assert.deepEqual(await rows(), ['05:02 | BASKET | TES | #11 Alva Exempel ass #4 Nora Prov', '05:31 | FOUL | PRO | #23 Ines Mallare personal', '05:40 | BASKET | TES | #9 Saga TestlundFT', '06:05 | BASKET | PRO | #14 Tuva Attrappsson3P']);
     await shot('sheet-basketball');
+    // the words are the sport's when the score is by hand too (#649)
+    await page.click('#nav-setup'); await page.click('[data-feed="gametime:off"]');
+    await page.waitForSelector('[data-feed="gametime:off"].on');
+    await hook('/fake/pregame?mins=30');
+    await page.click('#nav-game');
+    await page.reload(); await page.waitForSelector('#conn.ok');
+    await page.waitForFunction(() => /^Start/.test(document.querySelector('#score .clk').textContent));
     // and back to hockey for the checks after this one
-    await page.click('#nav-setup'); await page.click('#sites [data-site=ovr]');
+    await page.click('#nav-setup'); await page.click('[data-page=ovr]'); await page.click('#sites [data-site=ovr]');
     await page.click('#gamelist [data-game="1195846"]');
     await page.waitForFunction(() => document.getElementById('feed-matchdata').textContent === 'From OVR');
     await page.click('#nav-game');

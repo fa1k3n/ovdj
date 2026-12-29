@@ -1936,12 +1936,14 @@ void OvcpGame::buildScore() {
         record = tr("%1 has %2–%3").arg(siteName(m.value("matchdata").toObject().value("adapter").toString()))
                      .arg(r.value("home").toInt()).arg(r.value("away").toInt());
     }
-    const bool hockey = feed.adapter != "profixio" && feed.adapter != "genius";
+    // by the site the game is on, whatever gives its time (#649); by the sport when no site feeds anything
+    const bool followed = feed.site() || feedOf(m, m_ovr, "matchdata").site();
+    const bool hockey = followed ? site() == "ovr" : m_sport != "handball" && m_sport != "basketball";
     m_score = {{"home", h},
                {"away", a},
                {"homeCode", home},
                {"awayCode", away},
-               {"top", pre ? (feed.adapter == "profixio" || feed.adapter == "genius" ? tr("Start") : tr("Puck drop")) : perTxt},
+               {"top", pre ? (hockey ? tr("Puck drop") : tr("Start")) : perTxt},
                {"clock", pre ? hhmm(st) : clockInPeriod(clock, per, m.value("format").toObject())},
                {"pre", pre},
                {"running", m.value("running").toBool()},
