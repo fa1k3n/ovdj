@@ -46,6 +46,14 @@ pub struct GameTime {
     pub timeouts: (u32, u32),
 }
 
+/// What the site said last of the game followed ([`Game::last_said`]).
+#[derive(Clone, Debug, Default, PartialEq)]
+pub struct LastSaid {
+    pub time: Option<GameTime>,
+    pub home: Option<feed::Team>,
+    pub away: Option<feed::Team>,
+}
+
 /// A penalty as a scoreboard has it: a side and a number, no name (that is the line-up's, by the number).
 #[derive(Clone, Debug, PartialEq)]
 pub struct Penalty {
@@ -211,6 +219,8 @@ pub struct Game {
     /// The last page read for the game followed.
     pub page: Option<Page>,
     pub roster: Option<Roster>,
+    /// Home and away as the site named them before a restart (#658), until its first page.
+    named: (Option<feed::Team>, Option<feed::Team>),
     /// The teams set by hand (`MATCH SET HOMENAME …`, #77), for a game without OVR: shown while OVR feeds nothing or
     /// has not named the teams, and until its next page. Kept as the score is (state, sessions); a new game keeps them, another OVR game drops them.
     pub hand: (Option<feed::Team>, Option<feed::Team>),
@@ -405,9 +415,52 @@ impl Game {
     /// The teams shown: OVR's when it feeds a section and names them, unless set by hand since; else those set by hand
     /// (else OVR's last).
     fn team(&self, home: bool) -> Option<&feed::Team> {
-        let page = self.page.as_ref().and_then(|p| if home { p.home.as_ref() } else { p.away.as_ref() });
+        let page = self.named_by_site(home);
         let (hand, set) = if home { (self.hand.0.as_ref(), self.hand_set.0) } else { (self.hand.1.as_ref(), self.hand_set.1) };
         if self.on() && !set { page.or(hand) } else { hand.or(page) }
+    }
+
+    /// A team as the site has it.
+    fn named_by_site(&self, home: bool) -> Option<&feed::Team> {
+        match &self.page {
+            Some(p) => {
+                if home {
+                    p.home.as_ref()
+                } else {
+                    p.away.as_ref()
+                }
+            }
+            None => {
+                if home {
+                    self.named.0.as_ref()
+                } else {
+                    self.named.1.as_ref()
+                }
+            }
+        }
+    }
+
+    /// What the site has said of the game followed, to be shown after a restart until it answers again (#658): the teams and the game
+    /// time, less what was set by hand since. No events and no players: those are kept in memory only (RP-50).
+    pub fn last_said(&self) -> LastSaid {
+        LastSaid {
+            time: self.site_time.clone().filter(|_| self.by_site() && !self.time_set),
+            home: self.named_by_site(true).filter(|_| !self.hand_set.0).cloned(),
+            away: self.named_by_site(false).filter(|_| !self.hand_set.1).cloned(),
+        }
+    }
+
+    /// As it was before a restart. The site has not answered yet.
+    pub fn said_before(&mut self, was: LastSaid) {
+        if self.game.is_none() {
+            return;
+        }
+        self.named = (was.home, was.away);
+        if let Some(t) = was.time.filter(|_| self.by_site()) {
+            self.time = t.clone();
+            self.from = None;
+            self.site_time = Some(t);
+        }
     }
 
     /// `MATCHINFO`'s body: the game time, the teams, and for each section its adapter and whether it is up to date.
@@ -682,6 +735,7 @@ impl Game {
         self.connected = false;
         (self.fails, self.blanks, self.begun) = (0, 0, false);
         self.page = None;
+        self.named = (None, None);
         self.roster = None;
         self.record = None;
         self.site_time = None;

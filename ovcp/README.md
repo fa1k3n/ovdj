@@ -1461,6 +1461,8 @@ state is `ovr`, `profixio` or `genius`.
 - **A game that has begun is not taken back by one bad answer** (#613): a page without events and period then counts as a failed fetch, as
   does Genius Sports' `403` or `404`. A page that says so 6 times in a row, about a minute, is believed: the table started the game over.
   That a game has begun is in the saved state, so this holds from the first reading after a restart too (#629).
+- **After a restart** the teams, the score, the period and the clock are as the site said last, and the state is `stale` until it answers
+  (#658). They are in the saved state; the events, the penalties and the players are not.
 - **Events**: a goal has `points` when it is worth more than 1, and `situation` `7M` (a penalty throw), `2P`, `3P` or `FT` (a free
   throw). A suspension is a `penalty`. A basketball foul is a `foul`: nobody sits it out. Warnings, awarded throws and the like are
   `other`. The `id` is the site's own. Scripts hear one `goal` a team for each reading: of two baskets within 10 s, the last.
