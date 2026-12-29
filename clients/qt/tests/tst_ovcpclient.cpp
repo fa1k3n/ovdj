@@ -517,6 +517,32 @@ private slots:
         QVERIFY(told);
     }
 
+    /// The network goes, and a goal is pressed: it is not to come when the network is back (#608). Requirements: DC-181.
+    void aPressThatDoesNotGetThroughIsThrownAway() {
+        ready();
+        client->setLate(600);
+        QSignalSpy conn(client, &OvcpClient::connectedChanged);
+        // a reply that takes its time is no dead connection: the PING after it is answered
+        fake->hold = true;
+        client->request("PLAY 1-10");
+        QVERIFY(QTest::qWaitFor([&] { return !fake->held.isEmpty(); }, 2000));
+        fake->hold = false;
+        QTest::qWait(1500);
+        QVERIFY(conn.isEmpty());
+        fake->release(false);
+        // the server reads nothing more: what is pressed waits on the way
+        QTcpSocket *s = fake->sockets.first();
+        s->disconnect(fake);
+        client->request("PLAY 1-60");
+        QElapsedTimer t;
+        t.start();
+        QVERIFY(QTest::qWaitFor([&] { return !conn.isEmpty(); }, 3000));
+        QVERIFY2(t.elapsed() >= 550 && t.elapsed() < 1200, qPrintable(QString::number(t.elapsed())));
+        QVERIFY(!client->connected() || conn.size() >= 2);
+        // and it connects again by itself
+        QVERIFY(QTest::qWaitFor([&] { return client->connected(); }, 3000));
+    }
+
     void followsANewAddress() {
         ready();
         FakeOvcp other;

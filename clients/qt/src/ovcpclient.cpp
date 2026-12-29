@@ -17,6 +17,17 @@
 #include <QRegularExpression>
 #include <QSaveFile>
 #include <algorithm>
+#ifdef Q_OS_WIN
+#ifndef NOMINMAX
+#define NOMINMAX
+#endif
+#include <winsock2.h>
+#else
+#include <sys/socket.h>
+#endif
+
+/// A keepalive is not anybody's press: it is never late.
+static constexpr qint64 NoPress = -1;
 
 static bool isStreaming(const QString &clip) { return clip.startsWith("spotify:"); }
 
@@ -71,6 +82,9 @@ OvcpClient::OvcpClient(QObject *parent) : QObject(parent), m_name(defaultName())
     m_factsSoon.setInterval(1000);
     connect(&m_factsSoon, &QTimer::timeout, this, &OvcpClient::factsChanged);
     connect(&m_ping, &QTimer::timeout, this, &OvcpClient::keepalive);
+    m_clock.start();
+    setLate(m_lateMs);
+    connect(&m_check, &QTimer::timeout, this, &OvcpClient::checkSent);
     connect(&m_socket, &QTcpSocket::connected, this, &OvcpClient::onConnected);
     connect(&m_socket, &QTcpSocket::disconnected, this, &OvcpClient::onLost);
     connect(&m_socket, &QTcpSocket::errorOccurred, this, [this] {
@@ -171,14 +185,52 @@ void OvcpClient::keepalive() {
     if (!m_pingReq.isEmpty()) {
         if (QDateTime::currentMSecsSinceEpoch() - m_pingSent >= m_deadMs) {
             // no reply: the server, or the way to it, is gone
-            emit notice(tr("no reply from %1 for %2 s: connecting again").arg(m_address).arg(m_deadMs / 1000.0));
-            m_socket.abort();
-            onLost();
+            giveUp(m_deadMs);
         }
         return;
     }
+    ping();
+}
+
+void OvcpClient::ping() {
     m_pingSent = QDateTime::currentMSecsSinceEpoch();
     m_pingReq = send("PING", [this](const OvcpMessage &) { m_pingReq.clear(); }, true);
+}
+
+void OvcpClient::setLate(int ms) {
+    m_lateMs = ms;
+    m_check.setInterval(std::max(ms / 12, 10));
+}
+
+void OvcpClient::checkSent() {
+    // since when the first press on its way is
+    const auto since = [this] {
+        const auto at = std::ranges::find_if(m_onTheWay, [](const auto &l) { return l.second != NoPress; });
+        return at == m_onTheWay.end() ? NoPress : at->second;
+    };
+    const auto silent = [&] { return since() == NoPress ? 0 : m_clock.elapsed() - std::max(since(), m_heard); };
+    if (silent() >= m_lateMs) {
+        // this program may have been busy, with the reply waiting: that is no silence
+        m_socket.waitForReadyRead(0);
+        if (m_connected && silent() >= m_lateMs)
+            giveUp(m_lateMs);
+        return;
+    }
+    if (since() == NoPress)
+        m_check.stop();
+    else if (m_pingReq.isEmpty() && m_clock.elapsed() - since() >= m_lateMs / 3)
+        ping(); // some replies take their time, and a PING's does not
+}
+
+void OvcpClient::giveUp(int silentMs) {
+    emit notice(tr("no reply from %1 for %2 s: connecting again").arg(m_address).arg(silentMs / 1000.0));
+    // Closed as usual, the system goes on sending what was pressed, also after this program let go of it: a goal's song would
+    // start when the network is back, in the middle of the game (#608). With no time to linger it is thrown away.
+    linger l{};
+    l.l_onoff = 1;
+    setsockopt(m_socket.socketDescriptor(), SOL_SOCKET, SO_LINGER, reinterpret_cast<const char *>(&l), sizeof l);
+    m_socket.abort();
+    onLost();
 }
 
 void OvcpClient::onConnected() {
@@ -319,6 +371,8 @@ void OvcpClient::askState() {
 
 void OvcpClient::onLost() {
     m_ping.stop();
+    m_check.stop();
+    m_onTheWay.clear();
     m_pingReq.clear();
     m_pending.clear();
     m_framer.reset();
@@ -366,6 +420,9 @@ QString OvcpClient::send(const QString &line, Callback done, bool keepalive) {
     }
     m_pending.insert(req, done ? done : Callback([](const OvcpMessage &) {}));
     m_socket.write(QString("REQ %1 %2\r\n").arg(req, rest).toUtf8());
+    m_onTheWay.append({req, keepalive ? NoPress : m_clock.elapsed()});
+    if (!keepalive && !m_check.isActive())
+        m_check.start();
     // a venue's list is hundreds of kB: the terminal shows its beginning
     static const QRegularExpression secret("^(HELLO .* TOKEN )\\S+$", QRegularExpression::CaseInsensitiveOption);
     if (const auto h = secret.match(rest); h.hasMatch())
@@ -377,6 +434,7 @@ QString OvcpClient::send(const QString &line, Callback done, bool keepalive) {
 void OvcpClient::onReadyRead() {
     QElapsedTimer t;
     t.start();
+    m_heard = m_clock.elapsed();
     while (m_socket.canReadLine()) {
         if (t.elapsed() >= 10) { // a click goes before the rest of them (#278)
             m_more.start(0);
@@ -403,6 +461,8 @@ void OvcpClient::handle(OvcpMessage m) {
         return; // 25 a second: not for the terminal and the log
     }
     m.keepalive = !m.req.isEmpty() && m.req == m_pingReq;
+    if (const auto at = std::ranges::find(m_onTheWay, m.req, &std::pair<QString, qint64>::first); !m.req.isEmpty() && at != m_onTheWay.end())
+        m_onTheWay.erase(m_onTheWay.begin(), at + 1);
     if (const QString token = m.name == "PAIR" && m.kind == OvcpMessage::Reply ? m.json().value("token").toString() : QString(); !token.isEmpty()) {
         QJsonObject shown = m.json();
         setPairing(shown.value("name").toString(), token);

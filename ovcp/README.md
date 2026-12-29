@@ -298,7 +298,6 @@ channel the venue lacks is `401 LANE ERROR channel 3 is not in Engine's setup (d
 | `ovcp.address` | `127.0.0.1` | The address TCP and WebSocket listen on; `0.0.0.0` for other computers. `--listen`, `--ws` |
 | `ovcp.tcp_port` | `5270` | OVCP over TCP. `--listen` |
 | `ovcp.ws_port` | `5271` | OVCP over WebSocket. `--ws` |
-| `ovcp.open_network` | none | The server's own address on a network whose screens need no PIN, as `"10.42.0.1/24"`: a portable kit's own Wi-Fi (#147). It counts only while the server has that address |
 | `ovcp.origins` | `[]` | Web pages (`"http://host:port"`) that may open the WebSocket besides the server's own pages and pages on its machine |
 | `[[channel]]` `id`, `name`, `output` or `outputs`, `mono` | none | The venue's channels, what the screens call them (`Channel 1`), their sound outputs (each with `name`, or `network = "desks"`, and `muted`) and mono (`false`). No channels: no lanes |
 | `[pfl]` `outputs`, `blend` | no table | The operator's headphones: their outputs, and how much of the arena is mixed in at the first start (`0.0`). No table: none |
@@ -482,7 +481,7 @@ As on a mixing desk: PFL ("pre-fade listen") is a bus of its own, beside the cha
 With `--sound` the web port also has `/sound`, a WebSocket of its own: a command never waits behind sound. It carries what
 `{ network = "desks" }` plays (the headphones, or a channel of the arena) to desks, and a desk's microphone to the arena, each on a connection of its own. `HELLO`'s reply says on which
 port (`"sound":5271`). A desk sends one text message, `{"token":"…"}`, its token from pairing, with full rights (on the server's
-own machine, and on a kit's own network, none is needed), and gets `{"ok":true}`, or `{"error":"not paired"}` and the end. Sound
+own machine none is needed), and gets `{"ok":true}`, or `{"error":"not paired"}` and the end. Sound
 is in binary messages: a kind (1 byte), a number (4 bytes, the low one first), and what it carries.
 
 | Kind | From | |
@@ -519,11 +518,14 @@ among the music, about 40 ms later.
 | `HELLO 0.1 name [TOKEN token]` | `201` and `{"server","protocol","access"}`, `access` being `full`, `readonly` or `none` (must pair), and `"admin":true` for an admin. A token not known, or another screen's: `503 HELLO FAILED` (pair again). On the server's machine a token is not needed and a wrong one is ignored. A screen that is not paired does not take the name (it cannot take a paired screen's place, nor its remembered replies) |
 | `PAIR` | `201` and `{"pin":"123456","seconds":240}`; `pin` is null while pairing is closed after wrong PINs (`seconds` until the next). For a trusted or paired screen with full access |
 | `PAIR pin "name" [READONLY]` | `201` and `{"name","token","readonly"}`: the screen is paired from now on (this connection too). `403 PAIR ERROR` for a wrong PIN or a name that is not 1–60 characters; `503 PAIR FAILED` while pairing is closed. A screen paired again under a name replaces the old one, whose connection closes |
-| `STATUS` | (#532) `201` and `{"screens":2,"playing":{"clip","title","artist","position","length"},"sound":true,"game":false}`, for a panel on the computer itself: how many screens follow the engine (`SUBSCRIBE`), what plays (`clip` is what `THUMBNAIL` takes for its cover; null: nothing; of several, the lane that comes first), where it is and how long it is in ms (null: not known), `sound`, false when a channel has no output that works, and `game`, true while a game is under way, its intermissions too |
+| `STATUS` | (#532) `201` and `{"screens":2,"asking":false,"playing":{"clip","title","artist","position","length"},"sound":true,"game":false}`, for a panel on the computer itself: how many screens follow the engine (`SUBSCRIBE`), `asking`, true while a screen that has not paired is connected and has said HELLO (#589: the box's display then shows the PIN), what plays (`clip` is what `THUMBNAIL` takes for its cover; null: nothing; of several, the lane that comes first), where it is and how long it is in ms (null: not known), `sound`, false when a channel has no output that works, and `game`, true while a game is under way, its intermissions too |
 | `CHECK` | (#401) `201` and `{"is","checks"}`: whether what a game needs is in order. Each check is `{"check","is","says"}`. `check` is `sound`, `songs`, `spotify`, `ovr`, `scoreboard` (only where it feeds the game time), `automations` or `engine`. `is` is `ok`, `warn` (the game works without it), `bad` (something will be silent), `off` (not used here, not counted) or `wait` (not known yet: ask again); the outer `is` is the worst of them. `says` is one or more sentences, each `{"text","text_id","text_values"}`. `sound` also has `outputs`, the arena's and then the headphones': `{"channel","output","bus","name","state","muted"}` (`network` as in `OUTPUT`; `bus` null for one without a name), each to be tried with `MIXER channel OUTPUT output TEST`. `songs` also has `songs`, `lanes` and `missing`: `{"lane","name","clip","of","silent","why"}` a song, `of` being how many the lane has, `silent` that none of them is left, and `why` `file` or `unmatched` (a venue's song with nothing to hear it by). It changes nothing and asks no device or service: the answer is what the engine knows now. What belongs to a desk is the desk's to check. Also for a screen that may only read |
 | `PAIRED` | `200`, a JSON line per screen: `{"name","readonly","paired","last_seen","connected"}` (Unix seconds), with `"admin":true` for an admin |
 | `UNPAIR "name"` | `202`: the token is forgotten and the screen's connections close; `404` for no such screen. A paired screen may always forget itself |
 | `ADMIN "name" ON\|OFF` | (#232) `202`: the paired screen is an admin, or no longer; every screen gets `ADMIN {"name","admin"}` on topic STATE. `404` for no such screen, `403` for one that may only read. Only from an admin |
+
+**Nobody is let in by the network alone** (#589), a kit's own Wi-Fi included: every way in is listed in
+[decision 0014](../docs/decisions/0014-every-screen-pairs.md), with who may use it.
 
 **What a screen may send.** Not paired: `HELLO`, `PAIR pin name`, `PING`, `VERSION` and `BYE`; anything else is
 `503 <COMMAND> FAILED`. Read only (`READONLY`, for a scoreboard): also what changes nothing: `SUBSCRIBE`,
@@ -532,7 +534,7 @@ among the music, about 40 ms later.
 
 **Admin (#232).** `PLAYLOG`, `SESSION PRIVATE` and `ADMIN` need an admin; for others they are `503 <COMMAND> FAILED`. A screen on
 the server's own machine is one, and makes others with `ADMIN`; pairing never does, and a screen paired again under an admin's
-name is none. A kit's own network lets screens in without a PIN, not as admins: there `sudo ovdj-kit admin NAME` makes the first.
+name is none. On a kit `sudo ovdj-kit admin NAME` makes the first.
 
 **LOCK and the open question of a password.** The spec's `LOCK` (answered 501 here for now) is about screens that
 are already let in: one screen takes a channel so the others get `503` until it lets go, so two operators do not
@@ -1368,7 +1370,7 @@ Otherwise the tools send the commands a screen sends, with the same refusals, an
 the model. Of Spotify it gets nothing: a Spotify song on a lane is `(a Spotify song)`, and none can be found or added.
 
 **From another computer.** Set `address = "0.0.0.0"` in `[mcp]` (or one address of the engine's) and open the port in the firewall. The program must then show the token of a
-[paired screen](#pairing) with every request, also on a kit's own network. Make one for it on the engine's computer:
+[paired screen](#pairing) with every request. Make one for it on the engine's computer:
 
 ```
 (echo PAIR; sleep 1) | nc 127.0.0.1 5270                       # shows the PIN
