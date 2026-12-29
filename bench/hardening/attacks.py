@@ -186,19 +186,20 @@ def many_connections():
 
 @attack
 def replies_kept():
-    """A desk that asks a lot with REQ: replies are kept 60 s, so the memory has a limit."""
+    """A desk that asks a lot with REQ: replies are kept 60 s, and each takes about its own size. By the reply, as a fast computer has more of them in the time."""
     with Engine("a-req") as e:
         c, n, t = ready(e), 0, time.time()
         for i in range(60):
             c.ask(f"LOADBG 1-30 break/b")
         before = e.rss()
         while time.time() < t + 20:
-            c.ask("INFO")
+            size = len("".join(map(str, c.ask("INFO").body)))
             n += 1
         after = e.rss()
-        print(f"    {n} INFO in 20 s: {before:.0f} MB, then {after:.0f} MB")
-        if after > before + 300:
-            raise Broken("memory", f"{n} INFO with REQ from one screen in 20 s: from {before:.0f} MB to {after:.0f} MB, as every reply is kept for 60 s")
+        each = (after - before) * 1e6 / n
+        print(f"    {n} INFO in 20 s: {before:.0f} MB, then {after:.0f} MB: {each:.0f} bytes for each reply of {size}")
+        if each > 2 * size + 1000:
+            raise Broken("memory", f"{n} INFO with REQ from one screen in 20 s: from {before:.0f} MB to {after:.0f} MB, {each:.0f} bytes for each reply of {size}")
 
 
 @attack
