@@ -129,24 +129,35 @@ async fn games(site: Source, date: &str, lists: &Lists) -> Result<Vec<Listed>, S
             profixio::parse_games(&get(&url).await?).ok_or_else(|| NOT.into())
         }
         Source::Genius => {
-            let mut all: Vec<Listed> = schedules(&lists.genius).await?.into_iter().filter(|(d, _)| d == date).map(|(_, g)| g).collect();
+            let mut all: Vec<Listed> = schedules(&lists.genius).await?.0.into_iter().filter(|(d, _)| d == date).map(|(_, g)| g).collect();
             all.sort_by(|a, b| a.time.cmp(&b.time));
             Ok(all)
         }
     }
 }
 
-/// The leagues' lists, every game with its day; read side by side, since the asking screen waits.
-async fn schedules(c: &Genius) -> Result<Vec<(String, Listed)>, String> {
+/// The leagues' lists, every game with its day, and whether a league is missing; read side by side, since the asking screen waits.
+/// A league that cannot be read takes nothing from the others (#614): it is an error only when none can.
+async fn schedules(c: &Genius) -> Result<(Vec<(String, Listed)>, bool), String> {
     let read = c.competitions.iter().map(|id| async move {
         let page = get(&format!("{}/SBF/en/competition/{id}/schedule", at(GENIUS_LISTS))).await?;
         genius::parse_schedule(&page).ok_or_else(|| "not a games page".to_string())
     });
-    let mut all = Vec::new();
-    for r in futures_util::future::join_all(read).await {
-        all.extend(r?);
+    let (mut all, mut failed) = (Vec::new(), Vec::new());
+    for (id, r) in c.competitions.iter().zip(futures_util::future::join_all(read).await) {
+        match r {
+            Ok(games) => all.extend(games),
+            Err(e) => failed.push(format!("league {id}: {e}")),
+        }
     }
-    Ok(all)
+    if !failed.is_empty() {
+        let failures = failed.join("; ");
+        if failed.len() == c.competitions.len() {
+            return Err(failures);
+        }
+        eprintln!("genius: {failures}");
+    }
+    Ok((all, !failed.is_empty()))
 }
 
 /// What was read of a game: its state, and its line-up where that comes with it.
@@ -162,6 +173,8 @@ struct Reader {
     pushes: Option<tokio::task::JoinHandle<()>>,
     /// Genius Sports' mark of the JSON last read, and what it said.
     tag: Option<(String, Read)>,
+    /// Whether Genius Sports' JSON of the game has been read: its table has begun.
+    begun: bool,
     /// The game in the league's list, and when that was read.
     listed: Option<(Option<Page>, Instant)>,
 }
@@ -176,7 +189,7 @@ impl Drop for Reader {
 
 impl Reader {
     fn new(game: &str) -> Reader {
-        Reader { game: game.into(), roster: None, page: None, pushes: None, tag: None, listed: None }
+        Reader { game: game.into(), roster: None, page: None, pushes: None, tag: None, begun: false, listed: None }
     }
 
     async fn read(&mut self, site: Source, lists: &Lists, pushed: &Arc<Notify>) -> Result<Read, String> {
@@ -231,10 +244,10 @@ impl Reader {
         let r = ask.send().await.map_err(|e| e.without_url().to_string())?;
         match r.status().as_u16() {
             304 if self.tag.is_some() => Ok(self.tag.as_ref().expect("just seen").1.clone()),
-            // the table has not begun
-            403 | 404 => {
+            // the table has not begun; once it has, this is an error like any other (#613)
+            403 | 404 if !self.begun => {
                 if self.listed.as_ref().is_none_or(|(_, read)| read.elapsed() >= LIST_FOR) {
-                    let all = schedules(&lists.genius).await?;
+                    let (all, missing) = schedules(&lists.genius).await?;
                     let page = all.into_iter().find(|(_, g)| g.id == self.game).map(|(day, g)| {
                         let (home, away) = feed::codes(&g.home, &g.away);
                         Page {
@@ -245,6 +258,9 @@ impl Reader {
                             ..Page::default()
                         }
                     });
+                    if page.is_none() && missing {
+                        return Err("not in the leagues' lists that could be read".into());
+                    }
                     self.listed = Some((page, Instant::now()));
                 }
                 let page = self.listed.as_ref().and_then(|(p, _)| p.clone());
@@ -254,6 +270,7 @@ impl Reader {
                 let tag = r.headers().get("etag").and_then(|t| t.to_str().ok()).map(String::from);
                 let json = r.text().await.map_err(|e| e.without_url().to_string())?;
                 let (mut page, roster) = genius::parse_game(&json).ok_or("not a game")?;
+                self.begun = true;
                 page.start = self.listed.as_ref().and_then(|(p, _)| p.as_ref()?.start.clone());
                 let read = (page, Some(roster));
                 self.tag = tag.map(|t| (t, read.clone()));

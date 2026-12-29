@@ -369,13 +369,26 @@ pub struct Format {
     /// A period's length and an intermission's, seconds.
     pub length: u32,
     pub intermission: u32,
+    /// The first intermission, when it is another than those after it (3×15: the ice is resurfaced in the second only).
+    pub first_intermission: Option<u32>,
+    /// Nothing stops the clock (pool play). It is said to the DJ, and does not start or stop anything.
+    pub running_clock: bool,
     pub overtime: Overtime,
     pub shootout: bool,
 }
 
 impl Default for Format {
     fn default() -> Self {
-        Format { name: "Seniors".into(), periods: 3, length: 1200, intermission: 900, overtime: Overtime::Open, shootout: true }
+        Format {
+            name: "3×20".into(),
+            periods: 3,
+            length: 1200,
+            intermission: 900,
+            first_intermission: None,
+            running_clock: false,
+            overtime: Overtime::Open,
+            shootout: true,
+        }
     }
 }
 
@@ -386,7 +399,14 @@ impl From<Format> for Value {
             Overtime::Open => "open".into(),
             Overtime::Length(s) => mmss(s),
         };
-        json!({"name": f.name, "periods": f.periods, "length": mmss(f.length), "intermission": mmss(f.intermission), "overtime": overtime, "shootout": f.shootout})
+        let mut v = json!({"name": f.name, "periods": f.periods, "length": mmss(f.length), "intermission": mmss(f.intermission), "overtime": overtime, "shootout": f.shootout});
+        if let Some(first) = f.first_intermission {
+            v["first_intermission"] = mmss(first).into();
+        }
+        if f.running_clock {
+            v["running_clock"] = true.into();
+        }
+        v
     }
 }
 
@@ -399,6 +419,8 @@ impl TryFrom<Value> for Format {
             periods: v["periods"].as_u64().unwrap_or(0) as u32,
             length: time("length")?,
             intermission: time("intermission")?,
+            first_intermission: v["first_intermission"].as_str().map(secs),
+            running_clock: v["running_clock"].as_bool().unwrap_or(false),
             overtime: match v["overtime"].as_str() {
                 Some("none") => Overtime::None,
                 Some("open") | None => Overtime::Open,
@@ -406,15 +428,45 @@ impl TryFrom<Value> for Format {
             },
             shootout: v["shootout"].as_bool().unwrap_or(false),
         };
-        if f.good() { Ok(f) } else { Err(format!("not a game format: {v}")) }
+        // one that was saved when Engine's own were named by age (#620)
+        let old = Format::by_old_name(&f.name).filter(|(_, was)| *was == f);
+        if f.good() { Ok(old.map_or(f, |(now, _)| now)) } else { Err(format!("not a game format: {v}")) }
     }
 }
 
 impl Format {
-    /// Those every server has.
-    pub fn built_in() -> [Format; 3] {
-        let f = |name: &str, periods, length| Format { name: name.into(), periods, length, ..Format::default() };
-        [Format::default(), f("F14", 2, 1200), f("Youth", 3, 900)]
+    /// Those every server has, named by their shape (#620), as the Swedish rules of 2026/27 have them: rule 77 (U13 to U15) and
+    /// part 14 (small ice) of the rulebook, and the series rules of the regions and districts. No rule gives a break for
+    /// 3×8 and 2×12: they have that of 2×8.
+    pub fn built_in() -> [Format; 9] {
+        let full = |name: &str, periods, length, intermission| Format { name: name.into(), periods, length, intermission, ..Format::default() };
+        // pool play: nothing stops the clock, and a game ends when it is over
+        let pool = |name: &str, periods, length, intermission| Format {
+            running_clock: true,
+            overtime: Overtime::None,
+            shootout: false,
+            ..full(name, periods, length, intermission)
+        };
+        [
+            Format::default(),
+            Format { first_intermission: Some(240), ..full("3×15", 3, 900, 900) },
+            full("2×20", 2, 1200, 240),
+            full("2×15", 2, 900, 300),
+            pool("3×8", 3, 480, 120),
+            pool("2×12", 2, 720, 120),
+            pool("2×8", 2, 480, 120),
+            pool("1×16", 1, 960, 0),
+            pool("1×15", 1, 900, 0),
+        ]
+    }
+
+    /// The format that was called `name` before #620: as it is now, and as it was.
+    pub(crate) fn by_old_name(name: &str) -> Option<(Format, Format)> {
+        let [seniors, youth, f14, ..] = Format::built_in();
+        let (old, now) =
+            [("Seniors", seniors), ("F14", f14), ("Youth", youth)].into_iter().find(|(old, _)| old.to_lowercase() == name.trim().to_lowercase())?;
+        let was = Format { name: old.into(), intermission: 900, first_intermission: None, ..now.clone() };
+        Some((now, was))
     }
 
     /// A name of 1 to 30 characters, 1 to 4 periods (basketball has four, #455), and times that a game can have.
@@ -425,11 +477,18 @@ impl Format {
             && (1..=4).contains(&self.periods)
             && (60..=3600).contains(&self.length)
             && self.intermission <= 3600
+            && self.first_intermission.is_none_or(|s| s <= 3600)
             && !matches!(self.overtime, Overtime::Length(s) if !(60..=3600).contains(&s))
     }
 
     pub(crate) fn is(&self, name: &str) -> bool {
-        self.name.to_lowercase() == name.trim().to_lowercase()
+        // "3x20" and "3 × 20" are the same name: not every keyboard has a ×
+        let plain = |s: &str| {
+            let s = s.trim().to_lowercase();
+            let shape = s.split_once(['x', '×']).map(|(a, b)| (a.trim().parse::<u32>(), b.trim().parse::<u32>()));
+            if let Some((Ok(a), Ok(b))) = shape { format!("{a}×{b}") } else { s }
+        };
+        plain(&self.name) == plain(name)
     }
 
     /// The seconds played before `period`.

@@ -6884,6 +6884,30 @@
         <translation>Paus %1.</translation>
     </message>
     <message>
+        <source>First intermission %1, then %2.</source>
+        <translation>Första pausen %1, sedan %2.</translation>
+    </message>
+    <message>
+        <source>First break %1, then %2</source>
+        <translation>Första pausen %1, sedan %2</translation>
+    </message>
+    <message>
+        <source>%1 break</source>
+        <translation>%1 paus</translation>
+    </message>
+    <message>
+        <source>No break</source>
+        <translation>Ingen paus</translation>
+    </message>
+    <message>
+        <source>%1, running clock</source>
+        <translation>%1, rullande tid</translation>
+    </message>
+    <message>
+        <source>Running clock.</source>
+        <translation>Rullande tid.</translation>
+    </message>
+    <message>
         <source>%1 is paused: stop it before you move it</source>
         <translation>%1 är pausad: stoppa spåret innan du flyttar det</translation>
     </message>

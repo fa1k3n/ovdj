@@ -1461,6 +1461,9 @@ impl Hub {
 
     /// A page read from OVR for `game`: its changes go to the screens subscribed to MATCH.
     pub fn feed_page(&mut self, site: Source, game: &str, page: feed::Page) -> Out {
+        if self.game.blank(site, game, &page) {
+            return self.feed_failed(site, game);
+        }
         let late = self.game.catching_up();
         let events = self.game.page(site, game, page);
         if late {
@@ -3444,7 +3447,7 @@ mod tests {
         let mut again = Hub::new(crate::script::standard(), Automation::boxed());
         again.restore(serde_json::from_str(&hub.state_json()).unwrap());
         assert_eq!((again.game.format.clone(), again.game.formats.len()), (hub.game.format.clone(), 1));
-        hub.line(id, "MATCH FORMAT USE Seniors", 0);
+        hub.line(id, "MATCH FORMAT USE 3x20", 0);
         hub.line(id, "SESSION LOAD Cup FRESH", 0);
         assert_eq!((hub.game.format.periods, hub.game.format.length), (2, 900));
     }
@@ -4003,6 +4006,47 @@ mod tests {
         assert!(lines(&h.failed(to, 100)).contains(&"101 HANDOVER"));
         assert_eq!(h.core.running(100).iter().map(|(a, _)| a.to_string()).collect::<Vec<_>>(), ["1-20"]);
         assert_eq!(logged(&h), ["PLAY 1-60 THEN 1-20 MIX 4000"]);
+    }
+
+    /// Requirements: RP-216. A site that once says nothing of a game that has begun does not take it back (#613): no screen and no script
+    /// hears of it. When it goes on saying so the game was started over.
+    #[test]
+    fn one_empty_answer_does_not_take_a_game_back() {
+        use crate::game::{BLANKS, FAILS};
+        use crate::{genius, profixio};
+        let of = profixio::parse_match(include_str!("../tests/feed/profixio-match.html")).unwrap();
+        // as the site has it, and the same with no events
+        let both = |json: &str, events: &str| {
+            let mut v: Value = serde_json::from_str(json).unwrap();
+            assert!(!v[events].as_array().unwrap().is_empty());
+            v[events] = json!([]);
+            [json.to_string(), v.to_string()]
+        };
+        let hand = both(include_str!("../tests/feed/profixio-live.json"), "events").map(|j| profixio::parse_game(&j, &of, 0).unwrap().0);
+        let basket = both(include_str!("../tests/feed/genius-live-2.json"), "pbp").map(|j| genius::parse_game(&j).unwrap().0);
+        for (site, [page, empty]) in [(Source::Profixio, hand), (Source::Genius, basket)] {
+            let mut h = hub().0;
+            h.game.poller = true;
+            h.game.start_on(site);
+            (h.game.gametime, h.game.matchdata, h.game.game) = (Some(site.into()), Some(site), Some("1".into()));
+            h.feed_page(site, "1", page.clone());
+            let was = h.game.json();
+            assert!(!was["events"].as_array().unwrap().is_empty() && was["period"] != 0, "{was}");
+            // twice, so that it is seen that the count begins again
+            for _ in 0..2 {
+                for _ in 1..FAILS {
+                    assert!(h.feed_page(site, "1", empty.clone()).lines.is_empty());
+                }
+                assert_eq!(h.game.json(), was);
+                assert!(h.feed_page(site, "1", page.clone()).lines.is_empty(), "nothing is new");
+            }
+            for _ in 1..BLANKS {
+                h.feed_page(site, "1", empty.clone());
+            }
+            assert_eq!((&h.game.json()["events"], &h.game.json()["connected"]), (&was["events"], &json!(false)));
+            h.feed_page(site, "1", empty);
+            assert_eq!((&h.game.json()["period"], &h.game.json()["events"], &h.game.json()["connected"]), (&json!(0), &json!([]), &json!(true)));
+        }
     }
 
     /// Requirements: RP-216. What the scripts hear of handball and basketball, by number and never by name; and of a game followed
