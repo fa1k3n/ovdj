@@ -367,6 +367,21 @@ bool KitUpdate::asks() const {
     return s == "ready" || s == "back" || s == "refused" || s == "error";
 }
 
+QVariantMap KitUpdate::network() const {
+    const QJsonObject n = m_client->state().value("network").toObject();
+    if (!m_client->connected() || n.isEmpty())
+        return {};
+    const QString own = n.value("own").toString(), venue = n.value("venue").toString(), address = n.value("address").toString();
+    const bool there = !address.isEmpty(), at = n.value("wifi").toString() == "venue";
+    QString wrong = n.value("error").toString();
+    if (!wrong.isEmpty())
+        wrong = wrong.at(0).toUpper() + wrong.mid(1) + ".";
+    // without an address it is on its way there
+    const QString title = at ? (there ? tr("On %1") : tr("Joining %1 …")).arg(venue) : there ? tr("On its own network, %1").arg(own) : tr("Starting its own network …");
+    const QString text = there ? tr("At %1 (ovdj.local)").arg(address) : at ? tr("It may take a minute. If it cannot, its own network %1 comes back.").arg(own) : QString();
+    return {{"title", title}, {"text", text}, {"wrong", wrong}, {"tone", there ? "ok" : "warn"}};
+}
+
 QVariantMap KitUpdate::notice() const {
     if (!kitHere() || row().value("state") != "ready")
         return {};

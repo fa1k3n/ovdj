@@ -186,7 +186,9 @@ async fn run(s: &Shared, at: &Path, job: Job) {
             s.act(|hub, now| hub.spotify_done(job, done, now)).await;
         }
         Ok(mut rest) => {
+            let to = if let JobOp::Network(NetworkOp::Join(n, _)) = &job.op { Some(n.clone()) } else { None };
             s.act(|hub, now| hub.spotify_done(job, Done::Ok, now)).await;
+            s.act(|hub, now| hub.network_to(to.as_deref(), now)).await;
             let end = tokio::time::timeout(CHANGE, rest.next_line()).await;
             drop(rest);
             let error = match end {

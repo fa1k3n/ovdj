@@ -248,6 +248,10 @@ async fn a_kit_changes_its_network_and_its_own_wifi_lets_nobody_in() {
     phone.send("NETWORK JOIN \"Norrvik Arena\" wrong1234\r\n").await;
     assert_eq!(phone.next().await, "202 NETWORK OK");
     assert_eq!(phone.next().await, "101 NETWORK");
+    let on_its_way: serde_json::Value = serde_json::from_str(&phone.next().await).unwrap();
+    let is = ["wifi", "venue", "address", "error"].map(|k| on_its_way[k].as_str());
+    assert_eq!(is, [Some("venue"), Some("Norrvik Arena"), None, None]);
+    assert_eq!(phone.next().await, "101 NETWORK");
     assert!(phone.next().await.contains(r#""error":"the kit could not join Norrvik Arena""#));
     phone.send("NETWORK OWN\r\n").await;
     assert_eq!(phone.next().await, "503 NETWORK FAILED");

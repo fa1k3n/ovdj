@@ -29,6 +29,8 @@ class KitUpdate : public QObject {
     Q_PROPERTY(QVariantMap row READ row NOTIFY changed)
     /// Something waits for an answer: a dot on the tab.
     Q_PROPERTY(bool asks READ asks NOTIFY changed)
+    /// Which network the kit is on (#655): {title, text, wrong, tone}; empty where it is no kit.
+    Q_PROPERTY(QVariantMap network READ network NOTIFY changed)
     /// The notice, once for each version: {title, text}; empty: none.
     Q_PROPERTY(QVariantMap notice READ notice NOTIFY changed)
 
@@ -42,6 +44,7 @@ public:
     bool shown() const;
     QVariantMap row() const;
     bool asks() const;
+    QVariantMap network() const;
     QVariantMap notice() const;
 
     /// What a button of the row says: "install", "fetch", "stop", "later", "look", "news" or "ok".
