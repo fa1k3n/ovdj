@@ -862,6 +862,11 @@ impl Source for Chime {
 pub trait Backend {
     /// The output devices there are now.
     fn list(&mut self) -> Result<Vec<Found>, String>;
+    /// The device that is the system's default now, where the streams opened with `None` play: the sound server moves them when
+    /// it changes. None: it cannot be told.
+    fn default_now(&mut self) -> Option<Found> {
+        None
+    }
     /// A stream on a device (`None`: the system's default), and the device's description. The error is words for
     /// the operator.
     fn open(&mut self, id: Option<&str>) -> Result<(Box<dyn Stream>, String), String>;
@@ -1135,14 +1140,57 @@ struct Dev {
     tried: Option<u64>,
     /// The gaps it had that were told of, of the stream it has now.
     gaps: u32,
+    /// The system's default (`default`): the device that it is.
+    on: Option<Found>,
+    /// That device went away, and the sound server plays on somewhere else: since when, and where.
+    fell: Option<(u64, String)>,
 }
+
+/// What PipeWire has as its default when there is no output at all.
+const NOWHERE: &str = "auto_null";
 
 /// The id of the desks' output ([`crate::desks`], `{ network = "desks" }`): no device of the sound server has it.
 pub const DESKS: &str = "(desks)";
 
 impl Dev {
     fn new(id: &str) -> Dev {
-        Dev { id: id.into(), stream: None, output: Output::Missing, error: None, name: None, tried: None, gaps: 0 }
+        Dev { id: id.into(), stream: None, output: Output::Missing, error: None, name: None, tried: None, gaps: 0, on: None, fell: None }
+    }
+    /// The system's default is this now, and these are the devices there are (#604). The sound server moves a stream on the default
+    /// without a word, so a sound card that is pulled out is seen here alone. The stream is left as it is: the song is heard on
+    /// another output, if there is one, and on the card as soon as it is back.
+    fn follow(&mut self, is: Found, found: &[Found], now: u64) {
+        let Some(on) = &self.on else {
+            self.on = Some(is);
+            return;
+        };
+        match &mut self.fell {
+            None if on.id == is.id => {}
+            None if on.id == NOWHERE || found.iter().any(|f| f.id == on.id) => self.play_on(is), // somebody chose another
+            None => {
+                eprintln!("sound: the output {} is gone; the system's default is {} now", on.id, is.id);
+                self.output = Output::Lost;
+                self.error = Some(if is.id == NOWHERE { msg!("output.gone") } else { msg!("output.moved", to = is.description) });
+                self.fell = Some((now, is.id));
+            }
+            Some(_) if on.id == is.id => self.play_on(is),
+            // Where it goes first may not be where it stays; after that somebody chose it.
+            Some((at, to)) if *to != is.id => {
+                if is.id != NOWHERE && found.iter().any(|f| f.id == *to) && now.saturating_sub(*at) >= RETRY {
+                    self.play_on(is);
+                } else {
+                    self.error = Some(if is.id == NOWHERE { msg!("output.gone") } else { msg!("output.moved", to = is.description) });
+                    *to = is.id;
+                }
+            }
+            Some(_) => {}
+        }
+    }
+    fn play_on(&mut self, is: Found) {
+        eprintln!("sound: the system's default is {}", is.id);
+        (self.output, self.error, self.fell) = (Output::Ok, None, None);
+        self.name = Some(the_default(&is.description));
+        self.on = Some(is);
     }
     /// Its stream, for a voice that may be heard on it.
     fn for_voice(&self, here: bool) -> Option<&dyn Stream> {
@@ -1350,6 +1398,7 @@ impl<B: Backend> Speakers<B> {
         dev.output = Output::Lost;
         dev.error = Some(why);
         dev.tried = Some(self.now);
+        (dev.on, dev.fell) = (None, None);
         for legs in self.voices.values().flatten().filter_map(Weak::upgrade) {
             legs.drop_dev(d);
         }
@@ -1565,9 +1614,15 @@ impl<B: Backend> Device for Speakers<B> {
         }
         // A device no longer in the list: the sound server may have moved its stream elsewhere without a word.
         let named = self.devs.iter().any(|d| d.stream.is_some() && d.id != "default" && d.id != DESKS);
-        if named && self.listed.is_none_or(|t| now.saturating_sub(t) >= LIST) {
+        let default = self.devs.iter().position(|d| d.stream.is_some() && d.id == "default");
+        if (named || default.is_some()) && self.listed.is_none_or(|t| now.saturating_sub(t) >= LIST) {
             self.listed = Some(now);
-            if let Ok(found) = self.backend.list() {
+            // Asked for first: a device that goes in between is still the default and no longer in the list, and is seen next time.
+            let is = default.and_then(|d| Some((d, self.backend.default_now()?)));
+            if let Some(found) = (named || is.is_some()).then(|| self.backend.list().ok()).flatten() {
+                if let Some((d, is)) = is {
+                    self.devs[d].follow(is, &found, now);
+                }
                 for d in 0..self.devs.len() {
                     let dev = &self.devs[d];
                     if dev.stream.is_some() && dev.id != "default" && dev.id != DESKS && !found.iter().any(|f| f.id == dev.id) {
@@ -1592,6 +1647,9 @@ impl<B: Backend> Device for Speakers<B> {
                     dev.output = Output::Ok;
                     dev.error = None;
                     dev.name = Some(name);
+                    if dev.id == "default" {
+                        (dev.on, dev.fell) = (self.backend.default_now(), None);
+                    }
                     self.dev_up(d);
                 }
                 // A lost device stays "lost" until it is back.
@@ -1685,6 +1743,11 @@ impl Default for Cpal {
     }
 }
 
+/// The system's default, for people.
+fn the_default(description: &str) -> String {
+    format!("System default ({description})")
+}
+
 fn describe(d: &rodio::Device) -> String {
     use rodio::DeviceTrait;
     d.description().map(|x| x.name().to_string()).unwrap_or_else(|_| "an output".into())
@@ -1706,6 +1769,16 @@ impl Backend for Cpal {
         r
     }
 
+    fn default_now(&mut self) -> Option<Found> {
+        use rodio::DeviceTrait;
+        // ALSA's default is a name, and not one of the devices
+        if self.host_name() != "PulseAudio" {
+            return None;
+        }
+        let d = self.find(None).ok()?;
+        Some(Found { id: d.id().ok()?.id().to_string(), description: describe(&d) })
+    }
+
     fn speak(&mut self, id: Option<&str>, mouth: Arc<Mouth>) -> Result<Box<dyn std::any::Any>, String> {
         speak(id, mouth)
     }
@@ -1714,7 +1787,7 @@ impl Backend for Cpal {
         use rodio::{CpalErrorKind, DeviceSinkBuilder};
         let d = self.find(id)?;
         let name = match id {
-            None => format!("System default ({})", describe(&d)),
+            None => the_default(&describe(&d)),
             Some(_) => describe(&d),
         };
         let gone: Arc<Mutex<Option<String>>> = Arc::default();
@@ -1936,6 +2009,8 @@ mod tests {
     #[derive(Default)]
     struct World {
         found: Vec<Found>,
+        /// The system's default, when the test has one.
+        default: Option<Found>,
         /// Every open, by id ("default" for the default).
         opened: Vec<String>,
         streams: HashMap<String, Arc<FakeStreamIn>>,
@@ -1960,6 +2035,10 @@ mod tests {
         }
         fn unplug(&self, id: &str) {
             lock(&self.0).found.retain(|f| f.id != id);
+        }
+        /// The sound server's default is this from now on.
+        fn default_is(&self, id: &str) {
+            lock(&self.0).default = Some(Found { id: id.into(), description: format!("{id} speaker") });
         }
         /// The device's stream says it is gone.
         fn fail(&self, id: &str) {
@@ -2024,6 +2103,9 @@ mod tests {
     impl Backend for Fake {
         fn list(&mut self) -> Result<Vec<Found>, String> {
             Ok(lock(&self.0).found.clone())
+        }
+        fn default_now(&mut self) -> Option<Found> {
+            lock(&self.0).default.clone()
         }
         fn open(&mut self, id: Option<&str>) -> Result<(Box<dyn Stream>, String), String> {
             let mut w = lock(&self.0);
@@ -2509,6 +2591,62 @@ mod tests {
         // A device that goes from the list while its stream says nothing is lost too, within LIST ms.
         fake.unplug("usb");
         assert_eq!(states(&s.check(4100 + LIST)), [(1, 1, "lost")]);
+    }
+
+    /// The kit plays on the system's default, and its sound card is pulled out (#604). Requirements: RP-72.
+    #[test]
+    fn the_defaults_card_is_told_of_when_it_is_pulled_out() {
+        let fake = Fake::with(&["usb", "hdmi"]);
+        fake.default_is("usb");
+        let mut s = Speakers::new(fake.clone(), &[route(1, &[("default", false)])]);
+        let mut now = 0;
+        let mut look = |s: &mut Speakers<Fake>, after: u64| {
+            now += after;
+            let h = s.check(now);
+            states(&h).first().map(|x| (x.2, h[0].2.error.as_ref().map(|e| e.to_string()).unwrap_or_default()))
+        };
+        assert_eq!(look(&mut s, 0), Some(("ok", String::new())));
+        let f = wav(16_000);
+        let mut v = s.open(1, f.path(), 0, 1.0).unwrap().unwrap();
+        v.levels(&full());
+        fake.pull("default", 400);
+        // pulled out: the song goes on in the other output, and that is told
+        fake.unplug("usb");
+        fake.default_is("hdmi");
+        let (state, why) = look(&mut s, LIST).unwrap();
+        assert_eq!(state, "lost");
+        assert!(why.contains("hdmi speaker"), "{why}");
+        assert_eq!(look(&mut s, 3 * RETRY), None, "it stays lost");
+        assert_eq!((fake.opened("default"), fake.sources("default")), (1, vec![(2, PLAYING)]), "the stream is left as it is");
+        // that one goes too: there is nothing at all
+        fake.unplug("hdmi");
+        fake.default_is(NOWHERE);
+        assert!(look(&mut s, LIST).is_some_and(|(state, why)| state == "lost" && why.contains("unplugged")));
+        // back
+        fake.plug("usb");
+        fake.default_is("usb");
+        assert_eq!(look(&mut s, LIST), Some(("ok", String::new())));
+        // nobody pulled anything out, and another is chosen: only its name is new
+        fake.plug("hdmi");
+        fake.default_is("hdmi");
+        now += LIST;
+        let h = s.check(now);
+        assert_eq!((states(&h), h[0].2.name.as_deref()), (vec![(1, 1, "ok")], Some("System default (hdmi speaker)")));
+        // pulled out, and the operator chooses another than the sound went to
+        fake.unplug("hdmi");
+        fake.plug("jack");
+        fake.default_is("usb");
+        now += LIST;
+        assert_eq!(states(&s.check(now)), [(1, 1, "lost")]);
+        fake.default_is("jack");
+        now += RETRY;
+        assert_eq!(states(&s.check(now)), [(1, 1, "ok")]);
+        // with no output from the start, one that comes is no loss
+        fake.default_is(NOWHERE);
+        let mut s = Speakers::new(fake.clone(), &[route(1, &[("default", false)])]);
+        s.check(0);
+        fake.default_is("usb");
+        assert_eq!(states(&s.check(LIST)), [(1, 1, "ok")]);
     }
 
     /// Requirements: RP-72.

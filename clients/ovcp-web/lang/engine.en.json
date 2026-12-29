@@ -35,6 +35,7 @@
   "notice.ovr": "{site} stopped answering during the game. The score is by hand until it is back.",
   "notice.script": "The automation {name} failed and was switched off.",
   "output.gone": "The sound output stopped: the device is gone (unplugged or switched off?)",
+  "output.moved": "The sound card is gone (unplugged or switched off?). The sound goes to {to} until it is back",
   "output.none": "No sound output: {why}",
   "output.stopped": "The sound output stopped: {why}",
   "output.which": "{name}: {why}",
