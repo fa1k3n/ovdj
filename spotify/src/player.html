@@ -182,6 +182,16 @@ window.onSpotifyWebPlaybackSDKReady = () => {
   player.connect();
 };
 
+// Windows only lets a browser be turned down once it plays (#144): this plays from the start and never stops, far below what can be heard.
+// Not quite silence, for which the browser would close its sound after a while.
+function hold() {
+  const ctx = new AudioContext(), s = ctx.createConstantSource();
+  s.offset.value = 1e-6;
+  s.connect(ctx.destination);
+  s.start();
+}
+
+if (new URLSearchParams(location.search).has("hold")) hold();
 connect();
 const sdk = document.createElement("script");
 sdk.src = "https://sdk.scdn.co/spotify-player.js";
