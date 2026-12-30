@@ -183,6 +183,10 @@
   "health.memory.do": "Restart Engine before the next game.",
   "health.disk": "Almost no space left on the disk: {mb} MB",
   "health.disk.do": "Take away songs that are not used.",
+  "health.disk.silent": "The disk does not answer",
+  "health.disk.silent.do": "Songs may not start, and nothing new is saved. Restart Engine when no game is on.",
+  "health.silent": "The computer does not say how it is",
+  "health.silent.do": "The music goes on. Restart Engine when no game is on.",
   "health.site": "The live data is {seconds} s old",
   "health.site.do": "Look at Engine's network. The score can be kept by hand."
 }

@@ -7,9 +7,10 @@ use std::net::IpAddr;
 use std::path::{Path, PathBuf};
 use std::process::Command;
 use std::sync::atomic::{AtomicU64, Ordering};
+use std::sync::{Arc, Mutex, PoisonError};
 use std::time::{Duration, Instant, SystemTime, UNIX_EPOCH};
 
-use sysinfo::{DiskRefreshKind, Disks, MemoryRefreshKind, Pid, ProcessRefreshKind, ProcessesToUpdate, System};
+use sysinfo::{MemoryRefreshKind, Pid, ProcessRefreshKind, ProcessesToUpdate, System};
 
 use crate::handle::Shared;
 use crate::words::{Reached, Vitals};
@@ -22,6 +23,8 @@ const OFTEN: Duration = Duration::from_secs(1);
 const PI: [f32; 2] = [70.0, 80.0];
 /// Where Linux tells of its devices; `OVDJ_SYS` is another place (the tests).
 const SYS: &str = "/sys";
+/// A disk that has said nothing for so long does not answer.
+const SILENT: Duration = Duration::from_secs(30);
 const SOUND_SERVERS: [&str; 4] = ["pipewire", "pipewire-pulse", "wireplumber", "pulseaudio"];
 
 /// A connection from another computer.
@@ -75,27 +78,39 @@ fn there_and_back(_: &tokio::net::TcpStream) -> Option<u64> {
 }
 
 /// Look at the computer from now on. `data`: where the state is kept, whose disk is the one that counts.
+///
+/// A disk or a program may never answer. So it is looked at on a thread of its own, which the end of the program does not wait for
+/// (as it does for `spawn_blocking`), and when nothing comes the hub is told so (#743).
 pub fn attach(s: &Shared, data: PathBuf, lines: impl Fn() -> Vec<Line> + Send + 'static) {
     let s = s.clone();
+    let sys = std::env::var_os("OVDJ_SYS").map_or_else(|| SYS.into(), PathBuf::from);
+    let (asks, mut answers) = looks(move || Look::new(sys, data));
     tokio::spawn(async move {
-        let sys = std::env::var_os("OVDJ_SYS").map_or_else(|| SYS.into(), PathBuf::from);
-        let mut look = Look::new(sys, data);
         let mut every = tokio::time::interval(OFTEN);
         every.set_missed_tick_behavior(tokio::time::MissedTickBehavior::Delay);
         let mut told: Option<Instant> = None;
+        // the processor has been looked at once; the last look has not come back
+        let (mut begun, mut waits) = (false, false);
         loop {
             every.tick().await;
             // the first ones at once, as soon as the processor has been looked at twice
-            let due = told.is_none_or(|t| t.elapsed() >= Duration::from_millis(STEP)) && look.begun;
-            let lines = if due { lines() } else { Vec::new() };
-            // files and programs, which may take their time
-            let looked = tokio::task::spawn_blocking(move || {
-                look.often();
-                let v = due.then(|| look.all(&lines));
-                (look, v)
-            });
-            let Ok((l, v)) = looked.await else { return };
-            look = l;
+            let due = told.is_none_or(|t| t.elapsed() >= Duration::from_millis(STEP)) && begun;
+            if !waits && asks.send(due.then(&lines)).is_err() {
+                return;
+            }
+            let v = match tokio::time::timeout(Duration::from_millis(STEP), answers.recv()).await {
+                Ok(None) => return,
+                // what comes too late is old: the next one says how it is
+                Ok(Some(_)) if std::mem::take(&mut waits) => continue,
+                Ok(Some(v)) => {
+                    begun = true;
+                    v
+                }
+                Err(_) => {
+                    waits = true;
+                    Some(Vitals { silent: true, ..Vitals::default() })
+                }
+            };
             if let Some(v) = v {
                 // by the plan and not by when it was done, so that the points stay 10 s apart
                 told = Some(told.map_or_else(Instant::now, |t| t + Duration::from_millis(STEP)));
@@ -108,9 +123,58 @@ pub fn attach(s: &Shared, data: PathBuf, lines: impl Fn() -> Vec<Line> + Send + 
     });
 }
 
+type Asks = std::sync::mpsc::Sender<Option<Vec<Line>>>;
+type Answers = tokio::sync::mpsc::UnboundedReceiver<Option<Vitals>>;
+
+/// The thread that looks: one answer to each question, with all of it when it is asked with the connections. It ends with them.
+fn looks(begin: impl FnOnce() -> Look + Send + 'static) -> (Asks, Answers) {
+    let (asks, asked) = std::sync::mpsc::channel::<Option<Vec<Line>>>();
+    let (tell, answers) = tokio::sync::mpsc::unbounded_channel();
+    std::thread::spawn(move || {
+        let mut look = begin();
+        while let Ok(lines) = asked.recv() {
+            look.often();
+            if tell.send(lines.map(|l| look.all(&l))).is_err() {
+                return;
+            }
+        }
+    });
+    (asks, answers)
+}
+
+/// The disk with a folder, looked at on a thread of its own once in a step: when it does not answer, the rest is still told.
+struct Disk(Arc<Mutex<Said>>);
+
+/// Free and all, MB, and when it was said.
+type Said = (Option<(u64, u64)>, Instant);
+
+impl Disk {
+    fn new(look: impl Fn() -> Option<(u64, u64)> + Send + 'static) -> Disk {
+        let kept = Arc::new(Mutex::new((None, Instant::now())));
+        let to = Arc::downgrade(&kept);
+        std::thread::spawn(move || {
+            loop {
+                let is = look();
+                let Some(to) = to.upgrade() else { return };
+                *to.lock().unwrap_or_else(PoisonError::into_inner) = (is, Instant::now());
+                drop(to);
+                std::thread::sleep(Duration::from_millis(STEP));
+            }
+        });
+        Disk(kept)
+    }
+
+    /// Free and all, MB, and whether it has been silent for `long`: then what it said last is not told.
+    fn says(&self, long: Duration) -> (Option<(u64, u64)>, bool) {
+        let (is, at) = *self.0.lock().unwrap_or_else(PoisonError::into_inner);
+        let silent = at.elapsed() > long;
+        (is.filter(|_| !silent), silent)
+    }
+}
+
 struct Look {
     sys: PathBuf,
-    data: PathBuf,
+    disk: Disk,
     /// None: this system does not let itself be asked.
     os: Option<System>,
     /// The processor has been looked at once: from the next time on it says something.
@@ -122,7 +186,7 @@ struct Look {
 
 impl Look {
     fn new(sys: PathBuf, data: PathBuf) -> Look {
-        Look { sys, data, os: System::new().ok(), begun: false, temp: None, weak: None }
+        Look { sys, disk: Disk::new(move || disk(&data)), os: System::new().ok(), begun: false, temp: None, weak: None }
     }
 
     fn often(&mut self) {
@@ -148,12 +212,14 @@ impl Look {
     fn all(&mut self, lines: &[Line]) -> Vitals {
         self.processes();
         let net = network(&self.sys, lines);
+        let (disk_mb, disk_silent) = self.disk.says(SILENT);
         let mut v = Vitals {
             temp: self.temp.take(),
             limits: heat(&self.sys).and_then(|(_, l)| l),
             fan: fan(&self.sys),
             weak: self.weak.take(),
-            disk_mb: disk(&self.data),
+            disk_mb,
+            disk_silent,
             signal: net.0,
             reached: net.1,
             ..Vitals::default()
@@ -197,11 +263,28 @@ fn comes_from(all: &HashMap<Pid, (Option<Pid>, String, f32)>, id: Pid, from: Pid
     false
 }
 
-/// Free and all, MB, on the disk that has the folder.
+/// Free and all, MB, on the disk that has the folder. No other disk is asked: one that OV DJ does not use may be the one that never
+/// answers (#743).
+#[cfg(target_os = "linux")]
 fn disk(folder: &Path) -> Option<(u64, u64)> {
-    // on Windows the first gives `\\?\C:\…`, which is on no disk that has a letter
+    use std::os::unix::ffi::OsStrExt;
+    let at = std::ffi::CString::new(folder.as_os_str().as_bytes()).ok()?;
+    // SAFETY: statvfs is numbers only, so zeros are one; the system writes one of them, and the name ends with a zero.
+    let (r, d) = unsafe {
+        let mut d: libc::statvfs = std::mem::zeroed();
+        let r = libc::statvfs(at.as_ptr(), &raw mut d);
+        (r, d)
+    };
+    #[allow(clippy::useless_conversion, clippy::unnecessary_cast)] // other widths on other computers
+    let mb = |blocks: u64| blocks.saturating_mul(d.f_frsize as u64) >> 20;
+    #[allow(clippy::unnecessary_cast)]
+    (r == 0).then(|| (mb(d.f_bavail as u64), mb(d.f_blocks as u64)))
+}
+#[cfg(not(target_os = "linux"))]
+fn disk(folder: &Path) -> Option<(u64, u64)> {
+    // on Windows canonicalize gives `\\?\C:\…`, which is on no disk that has a letter
     let at = if cfg!(windows) { std::path::absolute(folder) } else { std::fs::canonicalize(folder) }.ok()?;
-    let disks = Disks::new_with_refreshed_list_specifics(DiskRefreshKind::nothing().with_storage()).ok()?;
+    let disks = sysinfo::Disks::new_with_refreshed_list_specifics(sysinfo::DiskRefreshKind::nothing().with_storage()).ok()?;
     let d = disks.iter().filter(|d| at.starts_with(d.mount_point())).max_by_key(|d| d.mount_point().as_os_str().len())?;
     Some((d.available_space() >> 20, d.total_space() >> 20))
 }
@@ -350,9 +433,52 @@ mod tests {
         let v = look.all(&[]);
         assert_eq!((v.temp, v.weak, v.limits), (Some(75.0), Some(true), Some(PI)));
         assert!(v.cpu.is_some() && v.cpu_engine.is_some() && v.memory.is_some_and(|m| m > 0.0 && m < 100.0), "{v:?}");
-        assert!(v.disk_mb.is_some_and(|(free, all)| free <= all && all > 0), "{v:?}");
+        assert!(!v.disk_silent && disk(pi.path()).is_some_and(|(free, all)| free <= all && all > 0), "{v:?}");
+        assert_eq!(disk(&pi.path().join("not there")), None);
         look.often();
         assert_eq!((look.all(&[]).temp, look.weak), (Some(60.0), None));
+    }
+
+    /// Requirements: RP-229.
+    #[test]
+    fn a_disk_that_does_not_answer_holds_nothing_up() {
+        let (go, held) = std::sync::mpsc::channel::<()>();
+        // it answers once, and then never again
+        let first = std::sync::atomic::AtomicBool::new(true);
+        let d = Disk::new(move || {
+            if !first.swap(false, Ordering::Relaxed) {
+                let _ = held.recv();
+            }
+            Some((21_000, 29_000))
+        });
+        let begun = Instant::now();
+        while d.says(SILENT).0.is_none() {
+            assert!(begun.elapsed() < Duration::from_secs(5));
+            std::thread::sleep(Duration::from_millis(5));
+        }
+        assert_eq!(d.says(SILENT), (Some((21_000, 29_000)), false));
+        std::thread::sleep(Duration::from_millis(20));
+        assert_eq!(d.says(Duration::from_millis(10)), (None, true), "what it said last is old");
+        drop(go);
+    }
+
+    /// Requirements: RP-229.
+    #[test]
+    fn a_look_that_hangs_does_not_keep_the_program() {
+        let (go, held) = std::sync::mpsc::channel::<()>();
+        let rt = tokio::runtime::Builder::new_multi_thread().enable_all().build().unwrap();
+        let begun = Instant::now();
+        rt.block_on(async {
+            let (asks, mut answers) = looks(move || {
+                let _ = held.recv();
+                Look::new("/".into(), "/".into())
+            });
+            asks.send(None).unwrap();
+            assert!(tokio::time::timeout(Duration::from_millis(50), answers.recv()).await.is_err());
+        });
+        drop(rt); // waits for what spawn_blocking has begun
+        assert!(begun.elapsed() < Duration::from_secs(5));
+        drop(go);
     }
 
     /// Requirements: RP-229.

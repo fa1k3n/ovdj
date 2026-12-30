@@ -183,6 +183,10 @@
   "health.memory.do": "Starta om Engine före nästa match.",
   "health.disk": "Nästan inget utrymme kvar på disken: {mb} MB",
   "health.disk.do": "Ta bort låtar som inte används.",
+  "health.disk.silent": "Disken svarar inte",
+  "health.disk.silent.do": "Låtar kanske inte startar, och inget nytt sparas. Starta om Engine när ingen match pågår.",
+  "health.silent": "Datorn säger inte hur den mår",
+  "health.silent.do": "Musiken fortsätter. Starta om Engine när ingen match pågår.",
   "health.site": "Livedatan är {seconds} s gammal",
   "health.site.do": "Titta på nätverket för Engine. Ställningen kan skötas för hand."
 }
