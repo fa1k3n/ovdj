@@ -12,7 +12,7 @@ use serde_json::{Map, Value, json};
 
 use crate::core::{Audio, ClipInfo, Core, Event, Fx, MediaChange, Reply, Run, is_spotify, streams, track_json};
 use crate::feed;
-use crate::game::{Format, Game, TimeAdapter};
+use crate::game::{Format, Game, Given, TimeAdapter};
 use crate::gametype;
 use crate::grid::Grid;
 use crate::instance::Saved;
@@ -178,6 +178,9 @@ struct Seen {
     penalties: (usize, usize),
     timeouts: (u32, u32),
     fouls: (usize, usize),
+    /// Every penalty and foul there has been: by the site's id, and by when it was and on whom.
+    ids: HashSet<String>,
+    marks: HashSet<String>,
 }
 
 /// What the scripts reach: the hub, while its automation is out of it.
@@ -1659,14 +1662,28 @@ impl Hub {
         let mut news: Vec<(&'static str, Value)> = Vec::new();
         if let Some(site) = self.game.site() {
             let goals = site.score;
-            let of = |side: &str| site.penalties.iter().filter(|p| p.side == Some(side)).collect::<Vec<_>>();
-            let (home, away) = (of("home"), of("away"));
+            let of = |home: bool| self.game.given(home).into_iter().partition::<Vec<_>, _>(|g| g.minutes.is_some());
+            let ((home, fouls_home), (away, fouls_away)) = (of(true), of(false));
             now.goals = goals;
             now.penalties = (home.len(), away.len());
             now.timeouts = site.timeouts;
-            let fouls = (self.game.fouls(true), self.game.fouls(false));
-            now.fouls = (fouls.0.len(), fouls.1.len());
+            now.fouls = (fouls_home.len(), fouls_away.len());
             let was = &self.seen;
+            let mark = |g: &Given| format!("{} {} {:?} {:?}", g.team, g.clock, g.number, g.minutes);
+            // As many as there are more of now, wherever the site has put them (#689). What was only corrected is there too, so the
+            // new ones are first of all those that nothing is known of.
+            let more = |all: &[Given], had: usize| {
+                let known = |g: &Given| (was.marks.contains(&mark(g)), was.ids.contains(g.id));
+                let mut at: Vec<usize> = (0..all.len()).rev().collect();
+                at.sort_by_key(|i| known(&all[*i]));
+                at.truncate(all.len().saturating_sub(had));
+                at.sort_unstable();
+                at
+            };
+            for g in home.iter().chain(&away).chain(&fouls_home).chain(&fouls_away) {
+                now.ids.insert(g.id.to_string());
+                now.marks.insert(mark(g));
+            }
             for (side, is, had) in [("home", goals.0, was.goals.0), ("away", goals.1, was.goals.1)] {
                 if is > had {
                     // the number and not the name, which would end up in a log (RP-50)
@@ -1675,8 +1692,8 @@ impl Hub {
                 }
             }
             for (side, all, had) in [("home", home, was.penalties.0), ("away", away, was.penalties.1)] {
-                for p in all.iter().skip(had) {
-                    news.push(("penalty", json!({"side": side, "team": p.team, "number": p.number, "minutes": p.minutes})));
+                for p in more(&all, had).into_iter().map(|i| all[i]) {
+                    news.push(("penalty", json!({"side": side, "team": p.team, "number": p.number.map(|n| n.to_string()), "minutes": p.minutes})));
                 }
             }
             for (side, is, had) in [("home", now.timeouts.0, was.timeouts.0), ("away", now.timeouts.1, was.timeouts.1)] {
@@ -1684,9 +1701,9 @@ impl Hub {
                     news.push(("timeout", json!({"side": side, "taken": is})));
                 }
             }
-            for (side, all, had) in [("home", fouls.0, was.fouls.0), ("away", fouls.1, was.fouls.1)] {
-                for number in all.into_iter().skip(had) {
-                    news.push(("foul", json!({"side": side, "number": number})));
+            for (side, all, had) in [("home", fouls_home, was.fouls.0), ("away", fouls_away, was.fouls.1)] {
+                for f in more(&all, had).into_iter().map(|i| all[i]) {
+                    news.push(("foul", json!({"side": side, "number": f.number})));
                 }
             }
         }
@@ -1714,6 +1731,8 @@ impl Hub {
             now.penalties = (now.penalties.0.max(was.penalties.0), now.penalties.1.max(was.penalties.1));
             now.timeouts = (now.timeouts.0.max(was.timeouts.0), now.timeouts.1.max(was.timeouts.1));
             now.fouls = (now.fouls.0.max(was.fouls.0), now.fouls.1.max(was.fouls.1));
+            now.ids.extend(std::mem::take(&mut self.seen.ids));
+            now.marks.extend(std::mem::take(&mut self.seen.marks));
             for (event, body) in news {
                 self.happen(event, body);
             }
@@ -4213,5 +4232,63 @@ mod tests {
                 }
             }
         }
+    }
+
+    /// Requirements: RP-159, RP-216. A penalty or a foul that the table enters after one with a later game time is the one that the
+    /// scripts hear (#689): on all three sites, also where the ids move, and when another is corrected in the same answer.
+    #[test]
+    fn scripts_hear_of_whom_a_late_penalty_is() {
+        use crate::{genius, profixio};
+        let of = profixio::parse_match(include_str!("../tests/feed/profixio-match.html")).unwrap();
+        let hand = profixio::parse_game(include_str!("../tests/feed/profixio-live.json"), &of, 0).unwrap().0;
+        let basket = genius::parse_game(include_str!("../tests/feed/genius-live-2.json")).unwrap().0;
+        let hockey = crate::ovr::parse_events(include_str!("../tests/ovr/events-live-1.html")).unwrap();
+        let heard = |site: Source, pages: &[&feed::Page]| {
+            let mut h = hub().0;
+            h.game.poller = true;
+            h.game.start_on(site);
+            (h.game.gametime, h.game.matchdata) = (Some(site.into()), Some(site));
+            h.game.game = Some("1".into());
+            h.automating = true; // as if a script were to hear it
+            for p in pages {
+                h.feed_page(site, "1", (*p).clone());
+            }
+            let all = h.happened.iter().filter(|(e, ..)| ["penalty", "foul"].contains(e));
+            all.map(|(e, b, _)| format!("{e} {} {}", b["side"].as_str().unwrap(), b["number"]).replace('"', "")).collect::<Vec<_>>()
+        };
+        // each of them, as if it were entered last
+        for (site, page) in [(Source::Profixio, &hand), (Source::Genius, &basket), (Source::Ovr, &hockey)] {
+            let mut n = 0;
+            for (i, e) in page.events.iter().enumerate() {
+                let (feed::Kind::Penalty { player, .. } | feed::Kind::Foul { player, .. }) = &e.kind else { continue };
+                let mut before = page.clone();
+                before.events.remove(i);
+                let side = if page.home.as_ref().unwrap().code == e.team { "home" } else { "away" };
+                let want = format!("{} {side} {}", e.kind.name(), player.as_ref().map_or("null".into(), |p| p.number.to_string()));
+                assert_eq!(heard(site, &[&before, page, page, &before, page]), [want], "{site:?} {}", e.id);
+                n += 1;
+            }
+            assert!(n > 1, "{site:?}");
+        }
+        let at = |page: &feed::Page, number: u32| {
+            let on = |e: &feed::Event| matches!(&e.kind, feed::Kind::Penalty { player: Some(p), .. } if p.number == number);
+            page.events.iter().position(on).unwrap()
+        };
+        // OVR has two of a team at the same second, and the late one comes first: it takes the other's id
+        let i = at(&hockey, 5);
+        let mut two = hockey.clone();
+        let mut late = two.events[i].clone();
+        two.events[i].id += "-2";
+        let feed::Kind::Penalty { player: Some(p), .. } = &mut late.kind else { unreachable!() };
+        p.number = 77;
+        two.events.insert(i, late);
+        assert_eq!(heard(Source::Ovr, &[&hockey, &two]), ["penalty home 77"]);
+        // the number of one is put right in the answer that has another
+        let (mut was, i) = (hand.clone(), at(&hand, 43));
+        let feed::Kind::Penalty { player: Some(p), .. } = &mut was.events[i].kind else { unreachable!() };
+        p.number = 44;
+        assert_eq!(heard(Source::Profixio, &[&was, &hand]), Vec::<String>::new(), "put right is not new");
+        was.events.remove(at(&hand, 8));
+        assert_eq!(heard(Source::Profixio, &[&was, &hand]), ["penalty home 8"]);
     }
 }
