@@ -81,9 +81,10 @@ There is no ready image to download yet; it is made with `packaging/kit/image` (
 
 1. Write the image to the card with Raspberry Pi Imager (**Use custom**) or Fedora Media Writer. Everything on the card is erased.
 2. Take the card out and put it in again. Open **ovdj-kit.txt** on it, and write your country, a name for the Wi-Fi and a password.
-   Left empty, the kit makes a password. A password after `admin =` lets you log in to the kit: `ssh admin@ovdj.local`.
+   Left empty, the kit makes a password. Remember one you choose: the kit wipes it from the card. A password after `admin =` lets you log in to the kit: `ssh admin@ovdj.local`.
 3. Put the card in the Pi and plug it in. The first start takes some minutes.
-4. For the label: put the card in the computer again, and open **ovdj-label.txt**. If something in ovdj-kit.txt was wrong,
+4. For the label: put the card in the computer again, and open **ovdj-label.txt**. A password that the kit made is there until
+   the first start after a screen has paired; then it is in Setup › Network. If something in ovdj-kit.txt was wrong,
    **ovdj-kit-problem.txt** says what, and the kit made a network called OV DJ instead.
 
 The kit's system is Fedora IoT. A new version is laid beside the one that runs, and if OV DJ does not start in it the

@@ -246,12 +246,11 @@ def fill(at):
 
 
 def plain(at):
-    for name in ("ovdj-label.txt", "ovdj-kit-problem.txt", "ovdj-kit.new", "ovdj-kit.txt"):
-        path = pathlib.Path(at, name)
-        if path.exists():
-            blank(str(path))
-            os.sync()
-            path.unlink()
+    # and what a power cut left of them, half written
+    for path in (p for name in ("ovdj-label.txt*", "ovdj-kit*.txt*", "ovdj-kit.new") for p in pathlib.Path(at).glob(name)):
+        blank(str(path))
+        os.sync()
+        path.unlink()
     with open(TEMPLATE, encoding="utf-8") as f:
         text = f.read()
     with open(os.path.join(at, "ovdj-kit.txt"), "w", encoding="utf-8", newline="\r\n") as f:

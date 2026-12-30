@@ -301,6 +301,11 @@ impl Net {
     }
 }
 
+/// Whether the log has the PIN for a new screen: yes, unless `OVDJ_PIN_IN_LOG` is `no`, which the kit's package sets.
+pub fn pin_in_log() -> bool {
+    std::env::var_os("OVDJ_PIN_IN_LOG").is_none_or(|v| v != "no")
+}
+
 /// Serve OVCP on both listeners until the process ends: TCP, WebSocket, and the clock (every 50 ms). With `web`,
 /// the WebSocket port serves that folder's files on every path but `/ovcp`.
 pub async fn serve(s: Net, tcp: TcpListener, ws: TcpListener, web: Option<PathBuf>) -> std::io::Result<()> {
@@ -309,7 +314,9 @@ pub async fn serve(s: Net, tcp: TcpListener, ws: TcpListener, web: Option<PathBu
 
 /// As [`serve`], with more routes on the WebSocket's port (Spotify's player page).
 pub async fn serve_with(s: Net, tcp: TcpListener, ws: TcpListener, web: Option<PathBuf>, more: Router) -> std::io::Result<()> {
-    // Screens from other computers can connect: the operator needs the PIN, so it goes to the log as it changes.
+    // Screens from other computers can connect: the operator needs the PIN, so it goes to the log as it changes. Not where there are
+    // other ways to see it, as on a kit (#667): a log is kept, and more people read it.
+    let in_log = pin_in_log();
     let remote = [&tcp, &ws].iter().any(|l| l.local_addr().is_ok_and(|a| !a.ip().is_loopback()));
     {
         let s = s.clone();
@@ -323,6 +330,7 @@ pub async fn serve_with(s: Net, tcp: TcpListener, ws: TcpListener, web: Option<P
                         let (pin, left) = hub.pin(now);
                         if pin != shown {
                             match &pin {
+                                Some(_) if !in_log => {}
                                 Some(p) => eprintln!("pairing PIN for a new screen: {p} (for {} min)", left.div_ceil(60_000)),
                                 None => eprintln!("pairing closed after wrong PINs; a new PIN in {} min", left.div_ceil(60_000)),
                             }

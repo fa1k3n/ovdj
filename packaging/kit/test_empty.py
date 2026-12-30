@@ -78,6 +78,7 @@ class Empty(unittest.TestCase):
         (self.root / "var/home/ovdj/link").symlink_to(self.root / "usr/bin/a")
         (self.card / "config.txt").write_text("dtparam=spi=on")
         (self.card / "ovdj-label.txt").write_text(f"Password: {SECRET}")
+        (self.card / "ovdj-label.txt.new").write_text(SECRET)
         (self.card / "ovdj-kit.txt").write_text(f"country = NO\nname = Rink\npassword = {SECRET}\nupdates = nightly\n")
         (self.root / "etc/shadow").write_text(SECRET)
         self.mark.write_text("")

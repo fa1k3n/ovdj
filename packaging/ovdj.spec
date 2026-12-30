@@ -200,6 +200,7 @@ install -m755 packaging/kit/load.py %{buildroot}%{_datadir}/ovdj/kit/load.py
 install -Dm755 packaging/kit/ovdj-kit %{buildroot}%{_bindir}/ovdj-kit
 install -Dm644 -t %{buildroot}%{_prefix}/lib/firewalld/zones packaging/kit/ovdj.xml packaging/kit/ovdj-cable.xml
 install -Dm644 -t %{buildroot}%{_unitdir} packaging/kit/ovdj-kit.socket packaging/kit/ovdj-kit@.service packaging/kit/ovdj-kit-network.service packaging/kit/hardware/ovdj-panel.service
+install -Dm644 packaging/kit/ovdj-engine-kit.conf %{buildroot}%{_userunitdir}/ovdj-engine.service.d/60-ovdj-kit.conf
 install -Dm755 -t %{buildroot}%{_libexecdir}/ovdj packaging/kit/hardware/ovdj-panel packaging/kit/hardware/ovdj-kit-wifi
 install -Dm644 -t %{buildroot}%{_libexecdir}/ovdj packaging/kit/hardware/panel.art
 install -Dm755 packaging/kit/hardware/ovdj-panel.shutdown %{buildroot}%{_prefix}/lib/systemd/system-shutdown/ovdj-panel
@@ -231,6 +232,8 @@ if systemctl -q is-enabled ovdj-kit.socket 2>/dev/null; then systemctl enable ov
 %{_unitdir}/ovdj-kit@.service
 %{_unitdir}/ovdj-kit-network.service
 %{_unitdir}/ovdj-panel.service
+%dir %{_userunitdir}/ovdj-engine.service.d
+%{_userunitdir}/ovdj-engine.service.d/60-ovdj-kit.conf
 %{_libexecdir}/ovdj/panel.art
 %{_libexecdir}/ovdj/ovdj-panel
 %{_libexecdir}/ovdj/ovdj-kit-wifi

@@ -373,6 +373,24 @@ mod tests {
         std::fs::remove_dir_all(d).unwrap();
     }
 
+    /// Requirements: RP-30.
+    #[test]
+    fn tokens_from_before_are_in_neither_the_file_nor_its_backup() {
+        let n = std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).unwrap().as_nanos();
+        let d = std::env::temp_dir().join(format!("ovdj-tokens-{}-{n}", std::process::id()));
+        let (mut s, _) = DiskStore::open(&d).unwrap();
+        let old = r#"{"version":1,"screens":[{"name":"Tablet","token":"00aa11"}]}"#;
+        s.put_screens(old.into()).unwrap();
+        s.put_screens(old.into()).unwrap();
+        let _hub = crate::hub::Hub::new(crate::core::Core::new(), crate::automation::Automation::boxed()).with_store(Box::new(s));
+        let file = d.join(SCREENS_FILE);
+        for f in [&file, &ovdj_store::backup_of(&file)] {
+            let text = std::fs::read_to_string(f).unwrap();
+            assert!(text.contains("Tablet") && !text.contains("00aa11"), "{}: {text}", f.display());
+        }
+        std::fs::remove_dir_all(d).unwrap();
+    }
+
     /// Requirements: RP-154.
     #[test]
     fn the_files_from_before_ovcp_are_taken_over_once() {
