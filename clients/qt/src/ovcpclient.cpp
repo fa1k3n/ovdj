@@ -167,6 +167,14 @@ void OvcpClient::stop() {
     onLost();
 }
 
+void OvcpClient::tryNow() {
+    if (!m_running || m_connected)
+        return;
+    m_socket.abort();
+    m_retry.stop();
+    open();
+}
+
 void OvcpClient::open() {
     if (!m_running || m_socket.state() != QAbstractSocket::UnconnectedState)
         return;

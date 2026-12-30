@@ -11,7 +11,7 @@ Test Teardown     Screenshot If Failed
 Start With A Kit
     Make A Kit    1.0
     Start OV DJ Desktop
-    Go To Setup    server
+    Go To Setup    network
 
 *** Test Cases ***
 It Joins The Venue's, And Says Where It Is Reached

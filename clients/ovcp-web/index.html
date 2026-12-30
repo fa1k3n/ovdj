@@ -171,6 +171,7 @@
           <div class="srow big neton" id="neton"><div class="lbl"><b id="netnow"></b><span id="netat"></span><span class="feed late" id="neterr" hidden></span></div></div>
           <div class="srow big"><div class="lbl"><b>Wi-Fi</b><span>Engine makes its own network, or joins the venue's.</span></div>
             <div class="seg" id="netmode"><button data-net="own">Its own</button><button data-net="venue">The venue's</button></div></div>
+          <div class="srow" id="countryrow" hidden><div class="lbl"><b>Country</b><span>Says which channels may be used.</span></div><select class="txt" id="country" aria-label="Country"></select></div>
           <form id="netown">
             <div class="srow"><div class="lbl"><b>Name</b><span>What phones see in their list of networks.</span></div><input class="txt" id="ownname" maxlength="32" autocomplete="off" autocapitalize="off"></div>
             <div class="srow"><div class="lbl"><b>Password</b><span>At least 8 characters. Write the new one on the label.</span></div>
@@ -184,6 +185,7 @@
             <div class="srow"><div class="lbl"><span id="joinnote"></span></div></div>
           </form>
         </div>
+        <div class="card setcard"><div class="srow"><div class="lbl"><b>Guide</b><span>Set it up step by step, as at the first start.</span></div><button class="btnx" id="guideopen">Open</button></div></div>
         <div class="card setcard"><div class="srow"><div class="lbl openat"><b>Open the screen at</b><a href="http://ovdj.local">http://ovdj.local</a><span id="openor"></span></div></div></div>
       </section>
       <section class="page" data-page="engine" hidden>
@@ -235,6 +237,33 @@
   <div class="dhead"><b id="checkhead">Before the game</b><button class="btnx" id="checkclose">Close</button></div>
   <div class="checkbody" id="checkbody"></div>
   <button class="primary" id="checkagain"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M19 12a7 7 0 1 1-2-5M19 4v4h-4"/></svg><span>Check again</span></button>
+</div>
+
+<div class="guide" id="guide" role="dialog" aria-labelledby="gtitle" hidden>
+  <form id="gform" autocomplete="off">
+    <div class="gstep"><span id="gstep"></span><button type="button" class="btnx" id="gskip">Skip</button></div>
+    <div class="gbar" id="gbar"><i></i><i></i><i></i></div>
+    <h1 id="gtitle" tabindex="-1"></h1><p id="gtext"></p>
+    <div class="gerr" id="gerr" role="alert" hidden></div>
+    <div data-step="1" class="card"><label>Country<select class="txt" id="gcountry"></select></label><small>The law of the country says which Wi-Fi channels may be used.</small></div>
+    <div data-step="2" class="gpick" id="gpick" role="radiogroup" aria-labelledby="gtitle">
+      <button type="button" role="radio" data-side="own"><i></i><span><b>Its own network</b><small id="gownnote"></small></span></button>
+      <button type="button" role="radio" data-side="venue"><i></i><span><b>The venue's network</b><small>Phones keep their internet. You need the name and the password of the arena's Wi-Fi.</small></span></button>
+    </div>
+    <div data-step="3own" class="card">
+      <label>Name<input class="txt" id="gname" maxlength="32" autocapitalize="off"></label>
+      <label>Password<span class="gpass"><input class="txt" id="gpass" maxlength="63" autocapitalize="off"><button type="button" id="gshow">Hide</button></span></label>
+      <small>At least 8 letters, digits or signs.</small>
+    </div>
+    <div data-step="3venue" class="card nets" id="gnets"></div>
+    <div data-step="3venue" class="card" id="gjoin">
+      <label id="gotherrow">Name<input class="txt" id="gother" maxlength="32" autocapitalize="off"></label>
+      <label id="gvrow"><span id="gvlbl"></span><input class="txt" id="gvpass" type="password" maxlength="63" autocapitalize="off"></label>
+    </div>
+    <div data-step="4" class="card gnew"><small>Name</small><b id="gnewname"></b><span id="gnewrow"><small>Password</small><b id="gnewpass"></b></span></div>
+    <ol data-step="4"><li id="gjoinit"></li><li id="gback4"></li></ol>
+    <div class="gfoot"><button type="button" class="btnx" id="gback">Back</button><button class="btnx go" id="gnext"></button></div>
+  </form>
 </div>
 
 <div class="pairview" id="pairview" hidden>

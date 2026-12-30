@@ -19,16 +19,18 @@ Item {
     // the tabs, and what is wrong in each: a dot. What only the server knows is not guessed at while it is away.
     readonly property bool up: Ovcp.connected
     readonly property var tabs: [
-        { is: "server", name: qsTr("Server"), wrong: !up || Ovcp.access === "none", asks: KitUpdate.asks },
+        { is: "server", name: qsTr("Server"), wrong: !up || Ovcp.access === "none", asks: KitUpdate.asks }]
+        // only with a portable kit (#641); the dot: something went wrong with its Wi-Fi
+        .concat(KitNetwork.on ? [{ is: "network", name: qsTr("Network"), wrong: up && !!KitUpdate.network.wrong }] : []).concat([
         { is: "sound", name: qsTr("Sound"), wrong: up && (!!OvcpGame.sound.bad || OvcpGame.headphones.ok === false || DeskSound.error !== "" || DeskSound.voiceError !== "") },
         { is: "game", name: qsTr("Game"), wrong: up && (!!OvcpViews.ovr.gametimeWarn || !!OvcpViews.ovr.matchdataWarn) },
         { is: "venues", name: qsTr("Venues"), wrong: up && !!Venues.planned.old },
         { is: "controllers", name: qsTr("Controllers"), wrong: Controls.wrong },
         { is: "spotify", name: qsTr("Spotify"), wrong: up && sp.state === "error" },
-        { is: "look", name: qsTr("Look"), wrong: false }]
+        { is: "look", name: qsTr("Look"), wrong: false }])
         // only on an admin's screen, and no other says that there is one (#232); the dot: a private session
         .concat(Admin.on ? [{ is: "admin", name: qsTr("Admin"), wrong: Admin.closed }] : [])
-    readonly property string tab: AppSettings.setupTab === "admin" && !Admin.on ? "server" : AppSettings.setupTab
+    readonly property string tab: AppSettings.setupTab === "admin" && !Admin.on || AppSettings.setupTab === "network" && !KitNetwork.on ? "server" : AppSettings.setupTab
     onTabChanged: flick.contentY = 0
     function step(by) {
         const to = tabs[tabs.findIndex(t => t.is === tab) + by]
@@ -109,7 +111,6 @@ Item {
         }
         // a portable kit's updates (#490)
         EngineUpdate { width: parent.width }
-        EngineNetwork { width: parent.width }
         // a server on another computer lets this one in once it is paired (#208)
         Panel {
             objectName: "pair-panel"
@@ -140,6 +141,9 @@ Item {
                       text: qsTr("A computer, tablet or phone other than the one that runs Engine is let in once it has given the PIN.") }
             }
         }
+        }
+        Tab { is: "network"
+        EngineNetwork { width: parent.width; open: v.here && v.visible && v.tab === "network" }
         }
         Tab { is: "admin"
         AdminPanels { width: parent.width; open: v.visible && v.tab === "admin" }

@@ -300,10 +300,10 @@ pub enum NetworkOp {
     Info,
     /// `NETWORK SCAN`: the networks in reach.
     Scan,
-    /// `NETWORK OWN ["name" "password"]`: it makes its own network, with these from now on.
-    Own(Option<(String, String)>),
-    /// `NETWORK JOIN "name" ["password"]`: it joins the venue's.
-    Join(String, Option<String>),
+    /// `NETWORK OWN ["name" "password"] [COUNTRY SE]`: it makes its own network, with these from now on.
+    Own(Option<(String, String)>, Option<String>),
+    /// `NETWORK JOIN "name" ["password"] [COUNTRY SE]`: it joins the venue's.
+    Join(String, Option<String>, Option<String>),
 }
 
 /// Without the passwords: a command may be printed.
@@ -312,8 +312,8 @@ impl std::fmt::Debug for NetworkOp {
         match self {
             NetworkOp::Info => f.write_str("Info"),
             NetworkOp::Scan => f.write_str("Scan"),
-            NetworkOp::Own(of) => write!(f, "Own({:?})", of.as_ref().map(|(n, _)| n)),
-            NetworkOp::Join(n, _) => write!(f, "Join({n:?})"),
+            NetworkOp::Own(of, c) => write!(f, "Own({:?}, {c:?})", of.as_ref().map(|(n, _)| n)),
+            NetworkOp::Join(n, _, c) => write!(f, "Join({n:?}, {c:?})"),
         }
     }
 }
@@ -322,6 +322,16 @@ impl std::fmt::Debug for NetworkOp {
 fn wifi_name(s: &str) -> Result<String, Refusal> {
     let ok = (1..=32).contains(&s.len()) && !s.chars().any(|c| c.is_control() || c == ';');
     ok.then(|| s.to_string()).ok_or(Refusal::Bad)
+}
+
+/// The country at the end of a change of network (#641), and what stands before it. No password is two letters, so it is never one.
+fn wifi_country(p: &[String]) -> (&[String], Option<String>) {
+    match p {
+        [rest @ .., w, c] if w.eq_ignore_ascii_case("COUNTRY") && c.len() == 2 && c.bytes().all(|b| b.is_ascii_alphabetic()) => {
+            (rest, Some(c.to_ascii_uppercase()))
+        }
+        _ => (p, None),
+    }
 }
 
 /// A WPA password: 8 to 63 plain characters.
@@ -1625,11 +1635,17 @@ fn command(name: &str, p: &[String]) -> Result<Command, Refusal> {
         "NETWORK" => Command::Network(match (p.first().map(|w| w.to_ascii_uppercase()).as_deref(), &p[1.min(p.len())..]) {
             (None, _) => NetworkOp::Info,
             (Some("SCAN"), []) => NetworkOp::Scan,
-            (Some("OWN"), []) => NetworkOp::Own(None),
-            (Some("OWN"), [n, w]) => NetworkOp::Own(Some((wifi_name(n)?, wifi_password(w)?))),
-            (Some("OWN"), [_]) | (Some("JOIN"), []) => return Err(Refusal::Missing),
-            (Some("JOIN"), [n]) => NetworkOp::Join(wifi_name(n)?, None),
-            (Some("JOIN"), [n, w]) => NetworkOp::Join(wifi_name(n)?, Some(wifi_password(w)?)),
+            (Some(to @ ("OWN" | "JOIN")), rest) => {
+                let (rest, country) = wifi_country(rest);
+                match (to, rest) {
+                    ("OWN", []) => NetworkOp::Own(None, country),
+                    ("OWN", [n, w]) => NetworkOp::Own(Some((wifi_name(n)?, wifi_password(w)?)), country),
+                    ("OWN", [_]) | ("JOIN", []) => return Err(Refusal::Missing),
+                    ("JOIN", [n]) => NetworkOp::Join(wifi_name(n)?, None, country),
+                    ("JOIN", [n, w]) => NetworkOp::Join(wifi_name(n)?, Some(wifi_password(w)?), country),
+                    _ => return Err(Refusal::Bad),
+                }
+            }
             _ => return Err(Refusal::Bad),
         }),
         "UPDATE" => Command::Update(match (p.first().map(|w| w.to_ascii_uppercase()).as_deref(), p.len()) {
@@ -2636,9 +2652,30 @@ mod tests {
     fn the_kits_network_takes_only_names_and_passwords_a_network_can_have() {
         let net = |t: &str| parse(t).cmd;
         assert_eq!(net("NETWORK"), Ok(Command::Network(NetworkOp::Info)));
-        assert_eq!(net("network own"), Ok(Command::Network(NetworkOp::Own(None))));
-        assert_eq!(net(r#"NETWORK OWN "Vår DJ" "abcd 1234""#), Ok(Command::Network(NetworkOp::Own(Some(("Vår DJ".into(), "abcd 1234".into()))))));
-        assert_eq!(net("NETWORK JOIN Guest"), Ok(Command::Network(NetworkOp::Join("Guest".into(), None))));
+        assert_eq!(net("network own"), Ok(Command::Network(NetworkOp::Own(None, None))));
+        assert_eq!(
+            net(r#"NETWORK OWN "Vår DJ" "abcd 1234""#),
+            Ok(Command::Network(NetworkOp::Own(Some(("Vår DJ".into(), "abcd 1234".into())), None)))
+        );
+        assert_eq!(net("NETWORK JOIN Guest"), Ok(Command::Network(NetworkOp::Join("Guest".into(), None, None))));
+        let se = || Some("SE".to_string());
+        assert_eq!(net("NETWORK OWN Rink abcd1234 COUNTRY se"), Ok(Command::Network(NetworkOp::Own(Some(("Rink".into(), "abcd1234".into())), se()))));
+        assert_eq!(net("NETWORK OWN COUNTRY SE"), Ok(Command::Network(NetworkOp::Own(None, se()))));
+        assert_eq!(
+            net("NETWORK JOIN Arena arena1234 country SE"),
+            Ok(Command::Network(NetworkOp::Join("Arena".into(), Some("arena1234".into()), se())))
+        );
+        assert_eq!(net("NETWORK JOIN Guest COUNTRY SE"), Ok(Command::Network(NetworkOp::Join("Guest".into(), None, se()))));
+        assert_eq!(net("NETWORK JOIN Country arena1234"), Ok(Command::Network(NetworkOp::Join("Country".into(), Some("arena1234".into()), None))));
+        assert_eq!(net("NETWORK JOIN COUNTRY SE"), Err(Refusal::Missing));
+        for bad in [
+            "NETWORK OWN Rink abcd1234 COUNTRY Sweden",
+            "NETWORK OWN Rink abcd1234 COUNTRY",
+            "NETWORK JOIN Arena arena1234 LAND SE",
+            "NETWORK JOIN Arena arena1234 COUNTRY S1",
+        ] {
+            assert_eq!(net(bad), Err(Refusal::Bad), "{bad}");
+        }
         assert_eq!(net("NETWORK JOIN"), Err(Refusal::Missing));
         assert_eq!(net("NETWORK OWN Name"), Err(Refusal::Missing));
         for bad in ["NETWORK JOIN Arena short", "NETWORK JOIN Arena lösenord1", "NETWORK JOIN a;b", r#"NETWORK JOIN "" 12345678"#, "NETWORK UP"] {

@@ -222,13 +222,15 @@ screen that is paired. `200 {"ok":true}` when the kit has all of it, and install
 
 A portable kit's network (#147); `501 NETWORK FAILED` on every other server. For a screen with full access:
 
-    NETWORK                        → 201 NETWORK OK, {"wifi":"own"|"venue","own","venue","password","address"}
+    NETWORK                        → 201 NETWORK OK, {"wifi":"own"|"venue","own","venue","password","address","country","new"}
     NETWORK SCAN                   → 201 NETWORK OK, [{"name","signal","needs":"nothing"|"password"|"login"}], the strongest first
-    NETWORK OWN ["name" "password"] → 202; 503 while it is being changed already. The kit makes its own network
-    NETWORK JOIN "name" ["password"] → 202, as above. It joins that network; if it cannot, its own comes back
+    NETWORK OWN ["name" "password"] [COUNTRY SE] → 202; 503 while it is being changed already. The kit makes its own network
+    NETWORK JOIN "name" ["password"] [COUNTRY SE] → 202, as above. It joins that network; if it cannot, its own comes back
 
-The `202` comes about a second before the network changes. What came of it is `101 NETWORK {"wifi","own","venue","address","error"}` on
-`STATE`, and `network` in the state (null on a server that is no kit); neither has the password. `ovdj-kit answer` does the
+The `202` comes about a second before the network changes. What came of it is `101 NETWORK {"wifi","own","venue","address","country","new","error"}` on
+`STATE`, and `network` in the state (null on a server that is no kit); neither has the password. `country` is
+the two letters that say which Wi-Fi channels may be used; without `COUNTRY` it stays. `new` is true while the kit has the network it made
+at its first start: nobody has chosen one, and a screen may offer to (#641). `ovdj-kit answer` does the
 work as root, on `/run/ovdj-kit.sock` (`ovcp/src/kit.rs`).
 
 A change comes as `101 VENUE {"venues":[…]}` on `STATE` (ask `MEDIA LIST` and `STREAMING TRACKS` again); the lists are under

@@ -48,6 +48,7 @@ case "$*" in
     *"show --active") cat "$KIT_AT/active" ;;
     *"up OV DJ venue") sleep 3; grep -q "^psk=wrong" "$KIT_AT/root/etc/NetworkManager/system-connections/ovdj-venue.nmconnection" && exit 1; echo "OV DJ venue:activated" >"$KIT_AT/active" ;;
     *"up OV DJ kit") echo "OV DJ kit:activated" >"$KIT_AT/active" ;;
+    *"wifi list --rescan yes") printf '88:WPA2:Norrvik Arena\\n50::Guest\\n' ;;
     *"IP4.ADDRESS connection show OV DJ venue") echo 192.168.7.31/24 ;;
 esac
 """
@@ -63,15 +64,20 @@ class KitStandIn:
         return subprocess.run([str(a) for a in args], check=True, env=self.env, capture_output=True, text=True, **more)
 
     @keyword
-    def make_a_kit(self, version="1.0"):
-        """Before the server's and the client's start: they find the kit, and GitHub, by their environment."""
+    def make_a_kit(self, version="1.0", as_it_came=False):
+        """Before the server's and the client's start: they find the kit, and GitHub, by their environment. `as_it_came`: nobody has chosen its network (#641)."""
         self.t = Path(tempfile.mkdtemp(prefix="ovdj-kit-robot-"))
         for d in ("keys", "bin", "oci/blobs", "root/run", "root/etc/NetworkManager/system-connections"):
             (self.t / d).mkdir(parents=True)
-        for name, text in (("systemctl", SYSTEMCTL), ("bootc", "#!/bin/sh\n"), ("nmcli", NMCLI), ("openssl", OPENSSL)):
+        for name, text in (("systemctl", SYSTEMCTL), ("bootc", "#!/bin/sh\n"), ("nmcli", NMCLI), ("iw", "#!/bin/sh\n"), ("openssl", OPENSSL)):
             (self.t / "bin" / name).write_text(text)
             (self.t / "bin" / name).chmod(0o755)
         (self.t / "root/etc/NetworkManager/system-connections/ovdj-own.nmconnection").write_text("[wifi]\nssid=OV DJ\n\n[wifi-security]\npsk=abcdefgh23\n")
+        for d in ("ovdj-kit", "modprobe.d"):
+            (self.t / "root/etc" / d).mkdir()
+        (self.t / "root/etc/modprobe.d/ovdj-kit.conf").write_text("options cfg80211 ieee80211_regdom=SE\n")
+        if as_it_came:
+            (self.t / "root/etc/ovdj-kit/as-it-came").touch()
         (self.t / "active").write_text("OV DJ kit:activated\n")
         (self.t / "version").write_text(version + "\n")
         ours = {"OVDJ_NETWORK_STATE": self.t / "root/run/ovdj-network", "OVDJ_KIT_SOCKET": self.t / "sock", "OVDJ_UPDATE_STATE": self.t / "told", "XDG_DATA_HOME": self.t / "data"}
@@ -135,6 +141,25 @@ class KitStandIn:
         at = f"http://127.0.0.1:{self.web.server_port}"
         asset = {"name": name, "size": out.stat().st_size, "browser_download_url": f"{at}/{name}"}
         (self.t / "release/latest").write_text(json.dumps({"tag_name": f"v{version}", "html_url": f"{at}/v{version}", "assets": [asset]}))
+
+    @keyword
+    def the_kit_should_have(self, which, name, password, country, within=10):
+        """`which` is own or venue: what NetworkManager and the Wi-Fi card are given."""
+        def now():
+            f = self.t / f"root/etc/NetworkManager/system-connections/ovdj-{which}.nmconnection"
+            has = dict(l.split("=", 1) for l in f.read_text().split("\n") if "=" in l) if f.exists() else {}
+            return has.get("ssid"), has.get("psk"), (self.t / "root/etc/modprobe.d/ovdj-kit.conf").read_text().strip()[-2:], (self.t / "root/etc/ovdj-kit/as-it-came").exists()
+
+        end = time.time() + float(within)
+        while (got := now()) != (name, password, country, False):
+            if time.time() > end:
+                raise AssertionError(f"The kit has {got}")
+            time.sleep(0.2)
+
+    @keyword
+    def the_kit_is_new_again(self):
+        (self.t / "root/etc/ovdj-kit/as-it-came").touch()
+        (self.t / "root/run/ovdj-network").write_text("new\n")
 
     @keyword
     def the_venues_network_is_gone(self):

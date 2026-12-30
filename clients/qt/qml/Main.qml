@@ -313,6 +313,9 @@ Window {
 
         Toast { id: toast; anchors.centerIn: parent; z: 20 }
     }
+    // The guide of a portable kit's first start (#641). It comes by itself, but never over music, a game, the splash or the tour.
+    Binding { target: KitNetwork; property: "may"; value: win.opened && !tour.active && !tourStart.running && !OvcpViews.playing && !GameCheck.playing && !win.leaving }
+    NetworkGuide { anchors.fill: parent; z: 100; visible: KitNetwork.guide !== "" && !tour.active }
     // The first-time tour (#295), once: when the server is read, or after 3 s without one. Not at all in a run where a lane
     // played then, so that it never comes up in the middle of a game.
     Timer {

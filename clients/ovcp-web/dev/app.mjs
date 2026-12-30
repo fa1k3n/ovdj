@@ -179,6 +179,55 @@ try {
     await page.context().close();
   });
 
+  await check('RW-49 a kit\'s first start: the guide comes by itself, and what is chosen is what the kit gets', async () => {
+    const LOCAL = `http://localhost:${PORT}`, sent = async () => (await (await fetch(BASE + '/fake/log')).text()).match(/NETWORK (OWN|JOIN).*/g).at(-1);
+    await fetch(BASE + '/fake/kit?new=1');
+    const page = await open(390, 844);
+    await page.goto(LOCAL + '/'); await page.waitForSelector('#guide', { state: 'visible' });
+    const title = async t => page.waitForFunction(t => document.getElementById('gtitle').textContent === t, t, { timeout: 9000 });
+    await title('Set up OV DJ Engine'); await shot(page, 'guide-1');
+    assert.equal(await page.inputValue('#gcountry'), 'SE');
+    assert.equal(await page.isVisible('#gback'), false);
+    // skipped, it is not asked for again on this screen, and is opened from Setup
+    await page.tap('#gskip'); await page.reload(); await page.waitForSelector('#conn.ok'); await page.waitForTimeout(300);
+    assert.equal(await page.isVisible('#guide'), false, 'skipped');
+    await page.tap('#nav-setup'); await page.tap('#nettab'); assert.equal(await page.inputValue('#country'), 'SE'); await shot(page, 'guide-setup');
+    await page.tap('#guideopen'); await title('Set up OV DJ Engine');
+    await page.selectOption('#gcountry', 'NO'); await page.tap('#gnext');
+    await title('Which Wi-Fi?'); await shot(page, 'guide-2'); await page.tap('#gnext');
+    await title('Name and password'); assert.equal(await page.inputValue('#gname'), 'OV DJ');
+    await page.fill('#gname', 'Norrvik Music'); await page.fill('#gpass', 'short'); await page.tap('#gnext');
+    await page.waitForFunction(() => /8 to 63/.test(document.getElementById('gerr').textContent));
+    await page.fill('#gpass', 'goal-horn-27'); await page.tap('#gback'); await page.tap('#gnext');
+    assert.equal(await page.inputValue('#gpass'), 'goal-horn-27', 'kept over Back'); await shot(page, 'guide-3own');
+    assert.ok(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth && document.getElementById('guide').scrollWidth <= innerWidth), 'it fits a phone');
+    await page.tap('#gnext'); await title('Now join the new Wi-Fi');
+    assert.deepEqual([await page.textContent('#gnewname'), await page.textContent('#gnewpass')], ['Norrvik Music', 'goal-horn-27']); await shot(page, 'guide-4');
+    assert.match(await sent(), /NETWORK OWN "?Norrvik Music"? "?goal-horn-27"? COUNTRY NO/);
+    await page.waitForSelector('#guide', { state: 'hidden', timeout: 12000 });
+    assert.equal(await page.inputValue('#ownname') !== '', true);
+
+    // the venue's: a wrong password brings it back to where it is written, and the right one ends it
+    await page.tap('#guideopen'); await title('Set up OV DJ Engine'); await page.tap('#gnext'); await page.tap('[data-side=venue]'); await page.tap('#gnext');
+    await title("The venue's Wi-Fi"); await page.waitForSelector('#gnets [data-wifi="Norrvik Arena"]');
+    assert.equal(await page.isDisabled('#gnext'), true, 'nothing is chosen');
+    await page.tap('#gnets [data-wifi="Norrvik Arena"]'); await page.fill('#gvpass', 'wrong1234'); await shot(page, 'guide-3venue'); await page.tap('#gnext');
+    await title("Now join the venue's Wi-Fi"); await shot(page, 'guide-4venue');
+    await title("The venue's Wi-Fi"); assert.match(await page.textContent('#gerr'), /could not join Norrvik Arena/); await shot(page, 'guide-wrong');
+    await page.fill('#gvpass', 'venue1234'); await page.tap('#gnext');
+    await title("Now join the venue's Wi-Fi"); await page.waitForSelector('#guide', { state: 'hidden', timeout: 12000 });
+    assert.match(await sent(), /NETWORK JOIN "?Norrvik Arena"? "?venue1234"? COUNTRY NO/);
+    await page.context().close();
+
+    // not over music, but when it has stopped; on a larger screen it is a card
+    await fetch(BASE + '/fake/kit?new=1'); await fetch(BASE + '/fake/play?lane=1-60&clip=goals/rock-the-rink&now=1');
+    const big = await open(1024, 768);
+    await big.goto(LOCAL + '/'); await big.waitForSelector('.pad.playing'); await big.waitForTimeout(500);
+    assert.equal(await big.isVisible('#guide'), false, 'a song plays');
+    await big.click('#stop'); await big.waitForSelector('#guide', { state: 'visible' }); await shot(big, 'guide-ipad');
+    await big.context().close(); await fetch(BASE + '/fake/kit');
+  });
+
   await check('RW-44 a kit\'s update: what OV DJ Engine says of it, and a file sent from here', async () => {
     const page = await open(390, 844);
     await page.goto(BASE + '/'); await page.waitForSelector('#conn.ok'); await page.tap('#nav-setup');
