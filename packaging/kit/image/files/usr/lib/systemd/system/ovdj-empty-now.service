@@ -12,6 +12,8 @@ Conflicts=shutdown.target
 Type=oneshot
 ExecStart=/usr/libexec/ovdj/ovdj-empty now
 TimeoutStartSec=20min
+# the kit's disk is written to by this one only
+PrivateMounts=yes
 
 [Install]
 WantedBy=sysinit.target

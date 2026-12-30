@@ -8,7 +8,7 @@ So a power cut in the middle does no harm: the mark is still there, and the next
 play log cannot be saved on it. What it does is written where the display reads it: `working`, `nolog` (not saved: nothing is deleted) or
 `notall` (something is left: the kit's card has to be written anew)."""
 
-import glob, json, os, pathlib, shutil, socket, subprocess, sys, tempfile, time
+import errno, glob, json, os, pathlib, shutil, socket, stat, subprocess, sys, tempfile, time
 
 ROOT = os.environ.get("OVDJ_KIT_ROOT", "")  # the tests: another root folder
 MARK = ROOT + "/var/lib/ovdj-kit-empty"
@@ -143,29 +143,67 @@ def delete(path):
         os.unlink(path)
 
 
+def blank(path):
+    """Zeros over what a file has, where it has it: a card is only told of whole blocks that are free (fstrim), and a small file seldom fills one. Not songs:
+    there may be thousands, and they say little."""
+    for d, folders, names in os.walk(path) if os.path.isdir(path) and not os.path.islink(path) else [(os.path.dirname(path), [], [os.path.basename(path)])]:
+        if d.endswith("/ovdj/Music"):
+            folders.clear()
+            continue
+        for name in names:
+            try:
+                about = os.lstat(os.path.join(d, name))
+                if stat.S_ISREG(about.st_mode) and about.st_nlink == 1:
+                    with open(os.path.join(d, name), "r+b") as f:
+                        zeros(f, about.st_size)
+            except OSError as e:
+                # it is deleted all the same
+                print(f"not written over: {e}", flush=True)
+
+
+def zeros(f, size):
+    while size > 0:
+        size -= f.write(bytes(min(size, 1 << 20)))
+
+
 def files():
-    for d in FOLDERS:
-        if os.path.isdir(ROOT + d):
-            for e in os.scandir(ROOT + d):
-                delete(e.path)
-    for t in THINGS:
-        for p in glob.glob(ROOT + t):
-            delete(p)
+    all_of = [e.path for d in FOLDERS if os.path.isdir(ROOT + d) for e in os.scandir(ROOT + d)] + [p for t in THINGS for p in glob.glob(ROOT + t)]
+    for p in all_of:
+        blank(p)
+    os.sync()  # a file that is deleted before that is never written
+    for p in all_of:
+        delete(p)
 
 
 def users():
     """Whoever may log in, with their passwords; the setup makes the user ovdj again."""
-    with open(ROOT + "/etc/passwd") as f:
+    with open(ROOT + "/etc/passwd") as f, open(ROOT + "/etc/shadow", "r+b") as old:
         for name, _, uid, *_ in (line.split(":") for line in f if line.count(":") == 6):
             if 1000 <= int(uid) < 60000:
                 run("userdel", name)
+        # it is another file now, and the old one is there for as long as it is open here
+        if os.fstat(old.fileno()).st_nlink == 0:
+            zeros(old, os.fstat(old.fileno()).st_size)
+            old.flush()
+            os.fsync(old.fileno())
     # what they were before the last change
     for f in ("passwd", "shadow", "group", "gshadow", "subuid", "subgid"):
-        pathlib.Path(f"{ROOT}/etc/{f}-").unlink(missing_ok=True)
+        if os.path.exists(old := f"{ROOT}/etc/{f}-"):
+            blank(old)
+            os.sync()
+            os.unlink(old)
 
 
 def versions():
     """The version that the kit could go back to has its own copy of /etc, with the passwords."""
+    run("mount", "-o", "remount,rw", "/sysroot")  # for this program only: see its service
+    runs = os.stat("/etc").st_ino
+    for etc in glob.glob(ROOT + "/sysroot/ostree/deploy/*/deploy/*/etc"):
+        if os.stat(etc).st_ino != runs:
+            for p in ("NetworkManager/system-connections", "shadow", "shadow-"):
+                if os.path.exists(os.path.join(etc, p)):
+                    blank(os.path.join(etc, p))
+    os.sync()
     while True:
         lines = [l for l in run("ostree", "admin", "status").splitlines() if l[:1] in "* " and l[2:3] not in ("", " ")]
         others = [i for i, l in enumerate(lines) if not l.startswith("*")]
@@ -184,20 +222,35 @@ def card():
         run("mount", "-o", "umask=0077", part[0], at)
         try:
             plain(at)
+            fill(at)
             subprocess.run(["fstrim", at], capture_output=True)
         finally:
             run("umount", at)
+
+
+def fill(at):
+    """Zeros on all that is free there, half a minute's work: before the first start a computer wrote the passwords, wherever it liked."""
+    path = os.path.join(at, "zeros")
+    try:
+        with open(path, "wb", buffering=0) as f:
+            while f.write(bytes(1 << 20)):
+                pass
+    except OSError as e:
+        if e.errno != errno.ENOSPC:
+            raise
+    finally:
+        fd = os.open(path, os.O_RDONLY)
+        os.fsync(fd)
+        os.close(fd)
+        os.unlink(path)
 
 
 def plain(at):
     for name in ("ovdj-label.txt", "ovdj-kit-problem.txt", "ovdj-kit.new", "ovdj-kit.txt"):
         path = pathlib.Path(at, name)
         if path.exists():
-            # over what was there: a file that is only deleted is easily found again on this kind of disk
-            with open(path, "r+b") as f:
-                f.write(bytes(path.stat().st_size))
-                f.flush()
-                os.fsync(f.fileno())
+            blank(str(path))
+            os.sync()
             path.unlink()
     with open(TEMPLATE, encoding="utf-8") as f:
         text = f.read()
@@ -226,7 +279,7 @@ def now():
     subprocess.run(["systemctl", "--no-block", "stop", "sshd.service", "ovdj-kit.socket"], capture_output=True)
     os.sync()
     # the card is told which places are free, and most cards empty them then
-    subprocess.run(["fstrim", ROOT + "/var"], capture_output=True)
+    subprocess.run(["fstrim", "-v", ROOT + "/var"])
     pathlib.Path(MARK).unlink(missing_ok=True)
     safe(os.path.dirname(MARK))
     print("something is left" if wrong else "the kit is empty", flush=True)

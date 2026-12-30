@@ -79,6 +79,7 @@ class Empty(unittest.TestCase):
         (self.card / "config.txt").write_text("dtparam=spi=on")
         (self.card / "ovdj-label.txt").write_text(f"Password: {SECRET}")
         (self.card / "ovdj-kit.txt").write_text(f"country = NO\nname = Rink\npassword = {SECRET}\nupdates = nightly\n")
+        (self.root / "etc/shadow").write_text(SECRET)
         self.mark.write_text("")
 
     def is_empty(self):
@@ -143,6 +144,16 @@ class Empty(unittest.TestCase):
         self.assertEqual((out.returncode, "the kit is empty" in out.stdout), (0, True), out)
         self.is_empty()
 
+    def test_what_is_deleted_is_written_over_first(self):
+        self.full()
+        # as userdel does it: another file in its place
+        self.fake("userdel", f"echo new >{self.root}/etc/shadow+; mv {self.root}/etc/shadow+ {self.root}/etc/shadow")
+        kept = {p: open(self.root / p, "rb") for p in PERSONAL + ["etc/shadow", "usr/bin/a"]} | {"label": open(self.card / "ovdj-label.txt", "rb")}
+        self.assertEqual(self.run_it("now").returncode, 0)
+        self.assertEqual([p for p, f in kept.items() if any(f.read())], ["var/home/ovdj/Music/a.mp3", "usr/bin/a"], "but for songs, and what a link leads to")
+        for f in kept.values():
+            f.close()
+
     def test_a_power_cut_at_any_step_is_no_end(self):
         code = EMPTY.read_text()
         for cut in ("files()", "users()", "plain(at)", "os.sync()"):
@@ -178,7 +189,7 @@ class Empty(unittest.TestCase):
             awk -v n=$3 '/^[* ] [^ ]/ {{ i++ }} i - 1 != n' {state} >{state}.new && mv {state}.new {state} ;; esac""")
         self.fake("findmnt", "echo /dev/vda3")
         self.fake("lsblk", 'case "$*" in *PKNAME*) echo vda ;; *) printf "/dev/vda\\n/dev/vda1 21686148-6449-6e6f-744e-656564454649\\n/dev/vda2 c12a7328-f81f-11d2-ba4b-00a0c93ec93b\\n/dev/vda3 0fc63daf\\n" ;; esac')
-        self.fake("mount", "exit 1")  # no card here
+        self.fake("mount", 'case "$*" in *umask*) exit 1 ;; esac')  # no card here
         out = self.run_it("now")
         self.assertEqual([l for l in state.read_text().splitlines() if l[2:3] != " "], ["* default aaa.0"], out)
         self.assertIn("mount -o umask=0077 /dev/vda2 ", self.log.read_text())

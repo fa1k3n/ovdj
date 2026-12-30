@@ -51,7 +51,7 @@ Lent out, sold or sent for repair: delete everything that is yours. This is for 
 Your songs, shortcuts, sessions, paired screens, Spotify login, Wi-Fi passwords, the list of what was played, and the user `admin` are gone, and cannot be had back. The version of OV DJ stays.
 If it says **Not deleted**, the list did not go on the stick: try another one. If it says **Not all deleted**, write the SD card anew.
 
-Without a display and a button: `sudo ovdj-kit empty`, or write the SD card anew. Whoever has the right tools can sometimes find deleted files on an SD card. If that matters, keep the card and put in a new one.
+Without a display and a button: `sudo ovdj-kit empty`, or write the SD card anew. Passwords and logs are written over before they are deleted, but whoever has the right tools can sometimes find old files on an SD card. If that matters, keep the card and put in a new one.
 
 ## When something is wrong
 
