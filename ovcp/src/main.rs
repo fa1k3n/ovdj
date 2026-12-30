@@ -734,6 +734,7 @@ async fn on_report(s: &Shared, r: ovcp::sound::Report) {
             eprintln!("sound: {lane}: {error}");
             s.act(|hub, now| hub.failed_take(lane, take, now)).await;
         }
+        Report::Waits { lane, take } => s.act(|hub, now| hub.waits_take(lane, take, now)).await,
         Report::Stalled { lane, take } => {
             eprintln!("sound: {lane}: {}", ovcp::sound::NO_ANSWER);
             s.act(|hub, now| hub.stalled_take(lane, take, now)).await;

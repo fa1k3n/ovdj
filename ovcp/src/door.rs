@@ -171,6 +171,9 @@ impl Turn<'_> {
     pub fn failed_take(&mut self, lane: Addr, take: u64, now: u64) -> Out {
         self.0.failed_take(lane, take, now)
     }
+    pub fn waits_take(&mut self, lane: Addr, take: u64, now: u64) -> Out {
+        self.0.waits_take(lane, take, now)
+    }
     pub fn stalled_take(&mut self, lane: Addr, take: u64, now: u64) -> Out {
         self.0.stalled_take(lane, take, now)
     }
