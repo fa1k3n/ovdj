@@ -575,7 +575,7 @@ Needs: the standard game.
 1. Stop Engine: `systemctl --user stop ovdj-engine-dev`. → **In-game** says "Offline — reconnecting…" and shows what it last knew. The bar at
    the top does not say Connected.
 2. Press a shortcut. → Nothing plays, and nothing is played later either.
-3. Open **Setup**. → The tab **Server** has a dot.
+3. Open **Setup**. → The tab **OV DJ Engine** has a dot.
 4. Start Engine: `systemctl --user start ovdj-engine-dev`. → Connected again by itself.
 
 ### A26. Songs come and go in the music folder
@@ -954,7 +954,7 @@ Needs: a computer that still has Puckspin, with your own set-up. Do this before 
 5. With the packages: `systemctl --user status ovdj`. → It shows `ovdj-engine.service`. If Engine started by itself before, it still
    does after a restart of the computer.
 6. If Puckspin was pinned in the dock: take the old icon away, and pin **OV DJ Desktop**. → One icon for the app that runs.
-7. Look in **Setup › Server** and **Sessions**. → The address you had, and all your saved sessions.
+7. Look in **Setup › OV DJ Engine** and **Sessions**. → The address you had, and all your saved sessions.
 8. Run `ls ~/.local/share/ovdj ~/.local/share/ovdj/sessions` on the computer that runs Engine. → The files are called `ovcp-…` and
    `….ovcp.json`. None is called `rcp-…` or `….rcp.json`.
 9. If you have a Companion, a device or a script of your own that connects to `/rcp`: use it. → It works as before. Engine's log says
@@ -1626,7 +1626,7 @@ Needs: a phone or a tablet, and the standard game.
 
 1. On the phone, open `http://LAPTOP-ADDRESS:5271/`. → **Pair this device**. It shows and does nothing before that.
 2. Write `000000` and press **Pair**. → It says that the PIN is wrong.
-3. On the laptop, press **Pair another device** in **Setup › Server**. → A PIN of 6 digits.
+3. On the laptop, press **Pair another device** in **Setup › OV DJ Engine**. → A PIN of 6 digits.
 4. Write the PIN and a name on the phone, and press **Pair**. → The screen opens.
 5. Close the page and open it again. Restart Engine. → No PIN is asked for.
 6. On the phone, press **⋯** and **Pair another device**. → A new PIN: the first one is used up.
@@ -1803,14 +1803,15 @@ outputs = [{ network = "desks" }]
 Covers: DC-92, DC-93, RP-29, RP-30
 Needs: two computers.
 
-1. On the laptop, write the Engine computer's address in **Setup › Server** and press **Connect**. → "… does not know this computer yet". Every view
-   says so.
-2. On the Engine computer, find the PIN: `journalctl --user -u ovdj-engine | grep PIN | tail -1`. Write a wrong PIN on the laptop first. → "Wrong PIN".
+1. On the laptop, write the Engine computer's address in **Setup › OV DJ Engine** and press **Connect**. → A dialog asks for the PIN, and
+   says where it is. Press **Cancel**. → You are back with the Engine you had. Press **Connect** with the address once more.
+2. On the Engine computer, find the PIN: `journalctl --user -u ovdj-engine | grep PIN | tail -1`. Write a wrong PIN on the laptop first. → "Wrong PIN", and the field is empty.
 3. Write the right PIN and press **Pair**. → **Connected**. Your shortcuts are Engine's.
 4. Load the standard game on the Engine computer, and press **Home goal** on the laptop. → The music comes from Engine.
 5. Quit and start OV DJ Desktop. → Connected, without a PIN.
 6. Run `ls -l ~/.config/ovdj-desktop/paired.json`. → Only you can read it.
-7. Press **Forget this computer** in **Setup › Server**. → It asks for the PIN again. Pair it.
+7. Press **Forget this computer** in **Setup › OV DJ Engine**. → The dialog asks for the PIN again. Press **Esc**: every page says that this computer
+   is not known. Press that notice, and pair it.
 
 ### D2. The headphones on the laptop **[HW] [2 PC]**
 
@@ -2222,14 +2223,14 @@ Needs: G9, and a signed update newer than what the kit runs. There is none until
 3. Stop the song. → Within some minutes the kit starts again by itself, and the devices come back. Shortcuts, songs and the Wi-Fi are as before.
 4. Leave the stick in, and pull the power and plug it in. → It starts as usual, and does not update again.
 5. Do steps 1 to 3 with a newer update still, and pull the power about a minute after the song is stopped. Start the kit, and play nothing. →
-   It starts, and within some minutes it runs the new version, if need be after one more start by itself (#609). **Setup › Server** does not say that the update did not work.
+   It starts, and within some minutes it runs the new version, if need be after one more start by itself (#609). **Setup › OV DJ Engine** does not say that the update did not work.
 6. With an update newer than that: on the phone, press the score and **Start the clock**. Put the stick in, and play nothing for 10 minutes. →
    The kit does not start again: a game is on.
 7. Press **Stop the clock**. → It still waits, as in an intermission. About half an hour later it starts again by itself, with the new version.
 8. With a newer update still: play a song, put the stick in, and after 5 minutes take the stick out and pull the power. Start the kit, and play nothing. →
    Within some minutes it starts again by itself, with the new version.
 9. Put a nightly update (`ovdj-kit-…-aarch64.ovdj-update` from a run of **Nightly RPMs** on GitHub) on the stick. → Nothing happens, for 5 minutes.
-10. In OV DJ Desktop, over the kit's Wi-Fi, open **Setup › Server**, press **Choose a file…** and choose the same nightly file. → After some seconds it says
+10. In OV DJ Desktop, over the kit's Wi-Fi, open **Setup › OV DJ Engine**, press **Choose a file…** and choose the same nightly file. → After some seconds it says
     that it is a nightly build, and not that the connection was lost (#554).
 
 ### G11. Spotify on the Pi **[HW] [2 PC]**
@@ -2286,7 +2287,7 @@ Needs: the box of #532, with a card as in G9 and an `admin` password in **ovdj-k
 Covers: DC-175, DC-176, RP-205, RW-44
 Needs: G9, a laptop with OV DJ Desktop, and a published release newer than what the kit runs. There is none before 1.0.1.
 
-1. On the laptop, on a network with internet: connect to the kit once (Setup › Network on the kit joins that network). Open **Setup** › **Server**. →
+1. On the laptop, on a network with internet: connect to the kit once (Setup › Network on the kit joins that network). Open **Setup** › **OV DJ Engine**. →
    A panel **OV DJ Engine** says which version the kit has, and that a newer one is ready. A notice at the bottom right says it too, on every page but In-game and Mixer.
 2. Play a long song, and press **Install**. → The panel says how far it is. The song has no gaps while it is fetched and sent.
 3. Press **Stop sending** half way, and **Install** again. → It is sent from the start, without being fetched again.
@@ -2408,7 +2409,7 @@ Needs: Windows 10 or 11, and `ovdj-…-windows-x64.exe` (1.2).
 Covers: DC-90, DC-92
 Needs: H1 and D1.
 
-1. In **Setup › Server**, write the Engine computer's address and pair with the PIN. → **Connected**.
+1. In **Setup › OV DJ Engine**, write the Engine computer's address and pair with the PIN. → **Connected**.
 2. Do A4, A7 and A10 in short: play, announce, and move a song in the Set list. → As on Fedora.
 3. In **Sessions**, press **Save this setup as one…** and give it a name. → The file is in `Documents\OV DJ`.
 4. Plug in a USB stick and open **Setup › Venues**. → The stick has a button.
@@ -2445,7 +2446,7 @@ Needs: Windows 10 or 11 with loudspeakers, songs in the Windows **Music** folder
 
 1. Run the installer for you only. Choose **Both, on this computer**. Leave **Start OV DJ Engine with Windows** ticked.
 2. At the end, start both. → The icon of OV DJ Engine is in the tray, by the clock (perhaps behind the small arrow). OV DJ Desktop says **Connected**. If
-   it still has the address of part D, write `127.0.0.1` in **Setup › Server** and press **Connect**.
+   it still has the address of part D, write `127.0.0.1` in **Setup › OV DJ Engine** and press **Connect**.
 3. **In-game** has the shortcuts of **Hockey** by itself. In **Media**, put songs on **Home goal** and **Break music**. → Your songs from the
    Music folder are there.
 4. Press **Break music**, then **Home goal**. → You hear them in the loudspeakers, clean and without breaks. **This is the first time that the

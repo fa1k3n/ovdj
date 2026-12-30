@@ -79,7 +79,7 @@ From a checkout, OV DJ Engine with its web screen:
         --sound --media ~/Music --web clients/ovcp-web --ovr     # then open http://localhost:5271/
 
 and the desktop app (see [clients/qt/README.md](clients/qt/README.md)), which connects to `127.0.0.1:5270`; another
-Engine with `--ovcp HOST[:PORT]` or in Setup › Server.
+Engine with `--ovcp HOST[:PORT]` or in Setup › OV DJ Engine.
 
 ## Spotify
 
@@ -150,7 +150,7 @@ A portable kit to lend to others, with its own Wi-Fi and sample songs, is the pa
 
 OV DJ Desktop and OV DJ Engine run on Windows 10 and 11. The installer, `ovdj-…-windows-x64.exe`, is in the
 [nightly builds](https://github.com/fa1k3n/ovdj/releases/tag/nightly) and asks which of them to install: both on this
-computer, only OV DJ Desktop (then set the engine's address in Setup › Server), or only OV DJ Engine. It is not signed, so SmartScreen
+computer, only OV DJ Desktop (then set the engine's address in Setup › OV DJ Engine), or only OV DJ Engine. It is not signed, so SmartScreen
 warns: press More info, then Run anyway. It needs no administrator; installed for everybody it can also open the firewall for
 OV DJ Engine on private networks (TCP 5270 and 5271).
 

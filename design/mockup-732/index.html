@@ -1,0 +1,32 @@
+<!DOCTYPE html><html><head><meta charset="utf-8"><title>#732</title><style>
+@font-face{font-family:B;src:url(../../clients/ovcp-web/fonts/Barlow-Regular.ttf);font-weight:400}
+@font-face{font-family:B;src:url(../../clients/ovcp-web/fonts/Barlow-Medium.ttf);font-weight:500}
+@font-face{font-family:B;src:url(../../clients/ovcp-web/fonts/Barlow-SemiBold.ttf);font-weight:600}
+@font-face{font-family:B;src:url(../../clients/ovcp-web/fonts/Barlow-Bold.ttf);font-weight:700}
+:root{--bg:#0b171c;--veil:#0d1f26;--menu:#0f252c;--panel:#11272f;--panel2:#173a40;--line:#2a4a53;--ink:#dfe8ea;--strong:#eef3f4;--mute:#9ab0b5;--acc:#5fe0d4;--onacc:#0c2a2c;--warn:#f0c94a;--red:#f3a29c;--edge:#e0605a;--shot:url(../ux/732-now-ingame.png)}
+.light{--bg:#eee8d5;--veil:#fdf6e3;--menu:#fdf6e3;--panel:#fdf6e3;--panel2:#eee8d5;--line:#c9bf9f;--ink:#2f454c;--strong:#073642;--mute:#475c63;--acc:#0f665f;--onacc:#fdf6e3;--warn:#735400;--red:#ad1c17;--edge:#ad1c17;--shot:url(../ux/490-desk-waiting-light.png)}
+*{box-sizing:border-box;margin:0}body{font:15px/1.4 B;background:var(--bg);color:var(--ink);width:1426px;height:1390px;padding:20px 30px}
+.cap{color:var(--mute);font-size:15px;font-weight:500;margin:0 0 8px}
+.win{position:relative;width:1366px;height:768px;background:var(--shot);border-radius:8px;overflow:hidden;margin-bottom:24px}
+.veil{position:absolute;inset:0;background:var(--veil);opacity:.7}.win .dlg{position:absolute;left:433px;top:130px}
+.dlg{width:500px;background:var(--menu);border:1px solid var(--line);border-radius:14px;padding:22px 26px}
+h1{font-size:24px;line-height:1.25;color:var(--strong);font-weight:700}.p{color:var(--mute);margin-top:4px}
+.pin{height:64px;margin-top:16px;border:1px solid var(--line);border-radius:9px;background:var(--panel2);display:flex;align-items:center;justify-content:center;gap:14px;font-size:34px;font-weight:700;color:var(--strong)}
+.pin i{font-style:normal;color:var(--mute);opacity:.45}.pin.on{outline:2px solid var(--acc);outline-offset:2px}.pin.bad{border:2px solid var(--edge)}.pin.off{opacity:.45}
+.say{min-height:22px;margin-top:10px;font-weight:600;color:var(--red)}.say.w{color:var(--warn)}
+h2{font-size:15px;font-weight:600;color:var(--strong);margin:10px 0 4px}ul{padding-left:18px;color:var(--ink)}li{margin:3px 0}b{color:var(--strong);font-weight:600}code{font:14px "Source Code Pro",monospace;color:var(--strong)}
+.foot{display:flex;justify-content:space-between;margin-top:20px}.btn{height:44px;min-width:96px;padding:0 20px;border-radius:9px;border:1px solid var(--line);background:var(--panel2);color:var(--strong);font-weight:600;display:flex;align-items:center;justify-content:center}
+.go{background:var(--acc);color:var(--onacc);border:0}.off2{opacity:.45}
+.row{display:flex;gap:24px;align-items:flex-start}.row .dlg{zoom:.88}.light .win:before{content:"";position:absolute;left:92px;right:0;top:680px;height:56px;background:#fdf6e3}.light .veil{opacity:.7}
+.set{width:438px;background:var(--panel);border:1px solid var(--line);border-radius:11px;padding:14px 16px}.set small{font-size:12px;font-weight:600;color:var(--mute)}.f{display:flex;gap:8px;margin:8px 0}.f div:first-child{flex:1;height:40px;border:1px solid var(--line);border-radius:9px;background:var(--panel2);padding:9px 10px;color:var(--strong)}.f .btn{height:40px}
+</style></head><body>
+<script>
+if(location.search.includes('light'))document.body.className='light'
+const where=`<h2>Where is the PIN?</h2><ul><li>On OV DJ Engine’s own display, if it has one</li><li>On a device that is in: <b>⋯ › Pair another device</b>,<br>or in OV DJ Desktop <b>Setup › OV DJ Engine › Pair another device</b></li><li>On the computer with OV DJ Engine: <code>sudo ovdj-kit pin</code></li></ul>`
+const d=(pin,cls,say,go,w)=>`<div class="dlg"><h1>Pair with ovdj.local</h1><div class="p">OV DJ Engine does not know this computer yet. This is done once.</div><div class="pin ${cls}">${[...pin].map(c=>c==='_'?'<i>0</i>':`<span>${c}</span>`).join('')}</div>${say?`<div class="say ${w||''}">${say}</div>`:''}${where}<div class="foot"><div class="btn">Cancel</div><div class="btn go ${go?'':'off2'}">Pair</div></div></div>`
+document.body.innerHTML+=`<div class="cap">1. OV DJ Engine does not know this computer: the dialog opens at once, over whatever page is shown. Pair is lit when there are six digits</div>
+<div class="win"><div class="veil"></div>${d('______','on','',false)}</div>
+<div class="row"><div><div class="cap">2. A wrong PIN</div>${d('______','on bad','Wrong PIN. Look again: it changes every 5 minutes.',false)}</div>
+<div><div class="cap">3. After five wrong ones</div>${d('______','off','Too many wrong PINs. Try again in 5 minutes. After more wrong ones it takes longer, at most an hour.',false,'w')}</div>
+<div><div class="cap">4. Setup › OV DJ Engine, if there is no engine to go back to</div><div class="set"><small>Server</small><div class="f"><div>ovdj.local</div><div class="btn go">Connect</div></div><div style="color:var(--warn);font-size:14px">Reached ovdj.local, which does not know this computer yet</div><div class="f" style="margin-top:12px"><div class="btn" style="flex:none;height:40px;padding:0 16px">Enter the PIN…</div></div><div class="p" style="font-size:13px">The section “Pair this computer” is gone. The notice over the page opens the dialog too.</div></div></div></div>`
+</script></body></html>

@@ -276,12 +276,13 @@
   <form class="card paircard" id="pairform" autocomplete="off">
     <img class="plogo" src="ovdj.svg" alt="">
     <h1>Pair this device</h1>
-    <p>Type the PIN shown on the <span data-name="product"></span> computer. This is needed once per device.</p>
+    <p id="pairsays"></p>
     <input id="pin" class="pin" inputmode="numeric" maxlength="7" placeholder="000000" aria-label="PIN" required>
+    <div class="err" id="pairerr" role="alert"></div>
+    <div class="where"><h2>Where is the PIN?</h2><ul id="pairwhere"></ul></div>
     <label>Name of this device<input id="pairname" maxlength="60" placeholder="Bench tablet" required></label>
     <label class="ro"><input type="checkbox" id="pairro"> View only (a scoreboard: it cannot change anything)</label>
     <button class="primary" type="submit" id="pairgo">Pair</button>
-    <div class="err" id="pairerr" role="alert"></div>
   </form>
 </div>
 

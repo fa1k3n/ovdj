@@ -117,7 +117,8 @@ Window {
         keysHome()
     }
     function keysHome() {
-        if (whoScored.visible) whoScored.forceActiveFocus()
+        if (pinDialog.visible) pinDialog.take()
+        else if (whoScored.visible) whoScored.forceActiveFocus()
         else if (view === "in-game" && ovcpScreen.item) ovcpScreen.item.forceActiveFocus()
         else root.forceActiveFocus()
     }
@@ -212,9 +213,9 @@ Window {
                 radius: Rink.radius
                 color: Rink.mix(Rink.danger, Rink.panel, 0.25)
                 Txt { objectName: "offline-text"; anchors.centerIn: parent; color: Rink.strong; px: 14
-                      text: offline.stranger ? qsTr("%1 at %2 does not know this computer yet: pair it in Setup › Server").arg(Names.engine).arg(Ovcp.address)
+                      text: offline.stranger ? qsTr("%1 at %2 does not know this computer yet. Press here to enter the PIN.").arg(Names.engine).arg(Ovcp.address)
                                              : qsTr("Connecting to %1 at %2 …").arg(Names.engine).arg(Ovcp.address) }
-                Hit { enabled: offline.stranger; onClicked: { AppSettings.setupTab = "server"; win.go("settings") } }
+                Hit { enabled: offline.stranger; onClicked: Ovcp.pinWanted() }
             }
             // No sound comes out, though the server runs: every screen must show it (#1).
             Rectangle {
@@ -324,6 +325,15 @@ Window {
         // closed, whichever way: F1–F8, Space and Esc are the page's again (#698)
         onVisibleChanged: if (!visible) Qt.callLater(() => { if (!guide.visible && !tour.active) win.keysHome() })
     }
+    // Engine asks for its PIN (#732): over the tour too, which may just have led to it.
+    PinDialog {
+        id: pinDialog
+        anchors.fill: parent; z: tour.active ? 210 : 100; may: win.opened
+        onClosed: had => Qt.callLater(() => {
+            if (pinDialog.visible) return
+            if (had && had.visible) had.forceActiveFocus(); else if (tour.item) tour.item.forceActiveFocus(); else win.keysHome()
+        })
+    }
     // The first-time tour (#295), once: when the server is read, or after 3 s without one. Not at all in a run where a lane
     // played then, so that it never comes up in the middle of a game.
     Timer {
@@ -332,6 +342,7 @@ Window {
         interval: 250; repeat: true
         running: win.opened && Util.tour && !AppSettings.tourSeen
         onTriggered: {
+            if (pinDialog.visible) { waited = 0; return } // first the PIN, in peace
             waited += interval
             if (!OvcpGame.up && waited < 3000) return
             repeat = false

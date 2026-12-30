@@ -5,6 +5,8 @@ OvcpLink::OvcpLink(OvcpClient *client, QObject *parent) : QObject(parent), m_cli
     connect(client, &OvcpClient::addressChanged, this, &OvcpLink::addressChanged);
     connect(client, &OvcpClient::connectedChanged, this, &OvcpLink::connectedChanged);
     connect(client, &OvcpClient::accessChanged, this, &OvcpLink::accessChanged);
+    connect(client, &OvcpClient::pairRefused, this, &OvcpLink::pairRefused);
+    connect(client, &OvcpClient::pairClosedChanged, this, &OvcpLink::pairClosedChanged);
     connect(client, &OvcpClient::pinChanged, this, &OvcpLink::pinChanged);
     connect(client, &OvcpClient::tracksChanged, this, &OvcpLink::tracksChanged);
     connect(client, &OvcpClient::spectrum, this, &OvcpLink::spectrum);
@@ -17,6 +19,8 @@ bool OvcpLink::connected() const { return m_client->connected(); }
 QString OvcpLink::access() const { return m_client->access(); }
 bool OvcpLink::paired() const { return m_client->paired(); }
 QString OvcpLink::pairError() const { return m_client->pairError(); }
+bool OvcpLink::pairClosed() const { return m_client->pairClosed(); }
+QString OvcpLink::before() const { return m_client->before(); }
 QVariantMap OvcpLink::pin() const { return m_client->pin(); }
 int OvcpLink::tracksRev() const { return m_client->tracksRev(); }
 QString OvcpLink::host() const { return m_client->host(); }

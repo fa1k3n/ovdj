@@ -98,6 +98,7 @@ Another Computer Sees It Only When It Is Made An Admin
     Type Into    server-url    ${there}
     Click    btn-connect
     ${pin}=    The Servers PIN
+    Should Be Visible    pair-dialog
     Type Into    pair-pin    ${pin}
     Click    pair-go
     Text Should Be    server-status    Connected to ${there}
