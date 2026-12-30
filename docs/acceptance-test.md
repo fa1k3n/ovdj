@@ -1141,8 +1141,9 @@ Needs: the standard game, no game followed on OVR, a phone that is paired, and h
    gone on as if Engine had never been away, and the bar at the top says to check it against the arena's.
 6. Press the score, write 18:50 and press **Set the clock**. → Ten seconds later: "1 minute left of the 1st period: announce it", and it counts down. Press
    **Stop the clock**. → The time is gone from the banner. Press **Start the clock**. → It is back.
-7. Add **The intermission ends** with the intermission 1 minute and 30 s before. Set the clock to 20:00. → The clock stands. 30 s later: "The
-   intermission is soon over". Press **Next period**. → The banner goes.
+7. Add **The intermission ends** with the intermission 1 minute and 30 s before. On the phone, press the score, write 2500 and press
+   **Set the clock**. → It says to write a time from 0:00 to 20:00, and the clock goes on as before. Write 2000 and press it again. → 20:00 on
+   both screens, and the clock stands. 30 s later: "The intermission is soon over". Press **Next period** in **In-game**. → The banner goes.
 8. Follow a game on OVR that is played and add **A penalty ends**. → About 10 s before a player is back: "Player back: #17 home", with the right number and
    side, and no name. It can be some seconds wrong, as OVR is late.
 9. Remove the automations.
