@@ -791,7 +791,7 @@ function main() {
     const pin = $('pin').value, name = $('pairname').value.trim();
     const err = $('pairerr');
     if (!/^\d{6}$/.test(pin)) { err.textContent = tr('The PIN has 6 digits.'); return; }
-    if (!name) { err.textContent = tr('Give this screen a name, such as "Bench tablet".'); return; }
+    if (!name) { err.textContent = tr('Give this device a name, such as "Bench tablet".'); return; }
     $('pairgo').disabled = true;
     try {
       const r = await send(`PAIR ${pin} ${quote(name)}${$('pairro').checked ? ' READONLY' : ''}`);
@@ -852,8 +852,8 @@ function main() {
       const r = await send('PAIR');
       const p = r.code === 201 ? JSON.parse(r.line) : null;
       const mins = p ? Math.max(1, Math.ceil(p.seconds / 60)) : 0;
-      out.innerHTML = !p ? tr('Only a paired screen can show the PIN.')
-        : p.pin ? `${tr('Type this PIN on the new screen')}<b>${esc(p.pin)}</b>${tr('Good for {n} min, and for one screen.', { n: mins })}`
+      out.innerHTML = !p ? tr('Only a paired device can show the PIN.')
+        : p.pin ? `${tr('Type this PIN on the new device')}<b>${esc(p.pin)}</b>${tr('Good for {n} min, and for one device.', { n: mins })}`
           : tr('Pairing is closed after wrong PINs. A new PIN in {n} min.', { n: mins });
     } catch (x) { out.textContent = tr('Not connected.'); }
   };
@@ -897,7 +897,7 @@ function main() {
       const r = await send(cmd, id);
       clearTimeout(t);
       if (key && ND.get(key)?.id === id) { ND.delete(key); render(); }
-      if (r.code === 503) { toast(access === 'readonly' ? tr('This screen is view only') : tr('Not allowed: this screen is not paired')); return r; }
+      if (r.code === 503) { toast(access === 'readonly' ? tr('This device is view only') : tr('Not allowed: this device is not paired')); return r; }
       if (!r.ok) toast(r.code === 404 && cmd.startsWith('PLAY') ? tr(/ ONCE$/.test(cmd) || cueGone(cmd) ? '{what}: its song is not in the music folder' : '{what}: nothing cued', { what }) : `${what || cmd}: ${refusalReason(r) || `${r.code} ${r.text}`}`);
       return r;
     } catch (e) { clearTimeout(t); late(); return null; }
@@ -1341,7 +1341,7 @@ function main() {
     const since = mmss(gone ? Date.now() - gone : 0);
     const away = !S.up && !pairing && lost > 0 && (moving !== null || Date.now() - lost > AWAY_MS);
     $('away').hidden = !away;
-    $('awaytxt').textContent = moving ? tr('{engine} moves to the Wi-Fi "{name}". Join that network here too, then look again.', { name: moving, ...NAMES }) : tr('{engine} has not been found for {time}. Is it on, and is this screen on its network?', { time: since, ...NAMES });
+    $('awaytxt').textContent = moving ? tr('{engine} moves to the Wi-Fi "{name}". Join that network here too, then look again.', { name: moving, ...NAMES }) : tr('{engine} has not been found for {time}. Is it on, and is this device on its network?', { time: since, ...NAMES });
     $('down').hidden = S.up || pairing || away;
     document.body.classList.toggle('offline', !S.up);
     $('down').textContent = wasUp ? tr('Offline — reconnecting… {engine} has been gone for {time}. The screen shows what it last knew.', { time: since, ...NAMES }) : tr('Connecting to {product}… The screen shows what it last knew.', NAMES);
@@ -2231,7 +2231,7 @@ function main() {
     $('neterr').hidden = !n.error; $('neterr').textContent = sentence(n.error);
     $('netown').hidden = mode !== 'own'; $('netvenue').hidden = mode !== 'venue';
     $('ownsave').textContent = n.wifi === 'own' ? tr('Save') : tr('Use its own');
-    $('ownnote').textContent = n.wifi === 'own' ? tr('Changing these disconnects every screen: join the new network again.') : tr('Engine leaves "{name}", and every screen joins its own network instead.', { name: n.venue });
+    $('ownnote').textContent = n.wifi === 'own' ? tr('Changing these disconnects every device: join the new network again.') : tr('Engine leaves "{name}", and every device joins its own network instead.', { name: n.venue });
     $('ownsave').disabled = $('join').disabled = net.busy;
     $('countryrow').hidden = n.country === undefined;   // an older Engine
     morph($('nets'), netRows(n));
@@ -2240,8 +2240,8 @@ function main() {
     $('joinrow').hidden = net.pick === null || byAddress;
     $('joinpass').hidden = !!w && w.needs === 'nothing';
     $('joinlbl').textContent = !w ? tr('Password, if it has one') : w.needs === 'nothing' ? w.name : tr('Password for {name}', w);
-    $('joinnote').innerHTML = byAddress ? tr('To let Engine join another network, open this screen at {address} first. The address it has now will not work there.', { address: '<a href="http://ovdj.local">http://ovdj.local</a>' })
-      : tr('This screen loses Engine while it moves. If Engine cannot join within a minute, its own network "{name}" comes back.', { name: esc(n.own || '') });
+    $('joinnote').innerHTML = byAddress ? tr('To let Engine join another network, open OV DJ Web at {address} first. The address it has now will not work there.', { address: '<a href="http://ovdj.local">http://ovdj.local</a>' })
+      : tr('This device loses Engine while it moves. If Engine cannot join within a minute, its own network "{name}" comes back.', { name: esc(n.own || '') });
     $('openor').textContent = n.wifi === 'own' ? tr('or, if that does not open, {address}', { address: `http://${n.address}` }) : tr('while the phone is on the same network') + (n.address ? ', ' + tr('or at {address}', { address: `http://${n.address}` }) : '');
   }
   $('netmode').addEventListener('click', e => {
@@ -2328,7 +2328,7 @@ function main() {
       2: () => [tr('Which Wi-Fi?'), tr('How phones, tablets and computers reach {engine}.', NAMES)],
       '3own': () => [tr('Name and password'), tr('What everybody who plays music here will use.')],
       '3venue': () => [tr('The venue\'s Wi-Fi'), tr('If it does not work within a minute, the network "{name}" comes back.', { name: n.own || '' })],
-      4: () => own ? [tr('Now join the new Wi-Fi'), tr('This screen loses {engine}, as its Wi-Fi is new.', NAMES)]
+      4: () => own ? [tr('Now join the new Wi-Fi'), tr('This device loses {engine}, as its Wi-Fi is new.', NAMES)]
         : [tr('Now join the venue\'s Wi-Fi'), tr('{engine} moves there now. If it cannot within a minute, the network "{name}" comes back.', { name: n.own || '', ...NAMES })],
     }[at]();
     $('gtitle').textContent = title; $('gtext').textContent = text;
@@ -2343,7 +2343,7 @@ function main() {
       $('gvlbl').textContent = w ? tr('Password for {name}', w) : tr('Password, if it has one');
       if (byAddress) {   // the address it has now will not work there
         $('gerr').hidden = false;
-        $('gerr').innerHTML = tr('To let Engine join another network, open this screen at {address} first. The address it has now will not work there.', { address: '<a href="http://ovdj.local">http://ovdj.local</a>' });
+        $('gerr').innerHTML = tr('To let Engine join another network, open OV DJ Web at {address} first. The address it has now will not work there.', { address: '<a href="http://ovdj.local">http://ovdj.local</a>' });
         $('gjoin').hidden = $('gnets').hidden = true;
       }
     }
@@ -2432,14 +2432,14 @@ function main() {
   function engineSays(u) {
     const v = u.version, now = u.running, stick = u.by === 'stick';
     const waits = tr('It is installed when the music has stopped and no game is on.'), nothing = tr('Nothing was changed.');
-    if (sending) return { title: tr('Sending the update to OV DJ Engine'), text: `${Math.floor(sending.done * 100)} %. ${tr('The music plays as usual, and this screen has to stay on.')}`, bar: sending.done, buttons: ['engstop'] };
+    if (sending) return { title: tr('Sending the update to OV DJ Engine'), text: `${Math.floor(sending.done * 100)} %. ${tr('The music plays as usual, and this device has to stay on.')}`, bar: sending.done, buttons: ['engstop'] };
     if (['signature', 'kind', 'damaged', 'nightly', 'arch', 'same', 'older', 'space'].includes(notSent)) return { ...refusedUpdate(notSent, now, false, nothing), tone: 'warn', buttons: ['engok'] };
     if (notSent) return { title: notSent === 'busy' ? tr('OV DJ Engine is busy with an update already') : tr('The update was not sent'), text: nothing, tone: 'warn', buttons: ['engok'] };
     switch (local.updateSeen === updateKey(u) ? 'none' : u.state) {
       case 'checking': return { title: tr('OV DJ Engine is getting an update'), text: tr('The music plays as usual.'), buttons: [] };
       case 'ready': return { title: tr('OV DJ {version} is ready for OV DJ Engine', { version: v }), text: tr('It has {version} now. It is installed when the music has stopped, and OV DJ Engine starts again once.', { version: now }), buttons: ['enginstall'] };
       case 'waiting': return { title: stick ? tr('The USB stick has OV DJ {version}', { version: v }) : tr('{version} is on OV DJ Engine, and waits', { version: v }), text: waits, buttons: ['englater'] };
-      case 'installing': case 'restarting': return { title: tr('OV DJ Engine is being updated'), text: tr('It starts again when nothing plays. This screen finds it by itself, in about 2 minutes.'), buttons: [] };
+      case 'installing': case 'restarting': return { title: tr('OV DJ Engine is being updated'), text: tr('It starts again when nothing plays. This device finds it by itself, in about 2 minutes.'), buttons: [] };
       case 'updated': return { title: tr('OV DJ Engine is updated to {version}', { version: v }), text: tr('Songs, shortcuts and settings are as before.'), tone: 'ok', buttons: ['engok'] };
       case 'back': return { title: tr('The update to {version} did not work', { version: v }), text: tr('OV DJ Engine is back on {version}, as before. Nothing is lost.', { version: now }), tone: 'warn', buttons: ['engok'] };
       case 'refused': return { ...refusedUpdate(u.why, now, stick, nothing), tone: 'warn', buttons: ['engok'] };
@@ -2639,7 +2639,7 @@ function main() {
     const empty = !all.length;
     const list = (GT.list || []).map(g => ({ ...g, ...gameTypeWords(g, LANG) })).map(g => `<div class="srow"><div class="lbl"><b>${esc(g.name)}</b><span data-gtdesc="${esc(g.file)}">${esc(g.description || '')}</span></div>
       <button class="btnx ${empty && g.standard ? 'go' : ''}" data-gtload="${esc(g.file)}">${empty && g.standard ? tr('Load') : tr('Load…')}</button></div>`).join('')
-      || `<div class="srow"><div class="lbl"><span>${GT.list ? tr('No game types came with this screen.') : tr('Reading the game types…')}</span></div></div>`;
+      || `<div class="srow"><div class="lbl"><span>${GT.list ? tr('No game types came with OV DJ Web.') : tr('Reading the game types…')}</span></div></div>`;
     const p = GT.prev;
     let prev = '';
     if (p && p.error) prev = `<div class="prev bad"><div class="gh">${esc(p.title || tr('NOT LOADED'))}</div><div class="err">${esc(p.error)}</div><div class="acts"><button class="btnx" data-gtcancel>${tr('Close')}</button></div></div>`;
@@ -2689,7 +2689,7 @@ function main() {
   /** The standard game type in one click: straight away on a server with no pads, else through the preview. */
   async function loadStandard() {
     const list = await shippedGameTypes(), std = list.find(g => g.standard) || list[0];
-    if (!std) { toast(tr('No standard game type came with this screen')); return; }
+    if (!std) { toast(tr('No standard game type came with OV DJ Web')); return; }
     const text = await shippedGameType(std.file).catch(() => null);
     if (!text) { toast(tr('The standard game type could not be read')); return; }
     if (!lanes().length) return loadGameType(JSON.stringify(JSON.parse(text)), std.name);

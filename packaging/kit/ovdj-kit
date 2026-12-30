@@ -8,8 +8,8 @@ ovdj-kit wifi join NAME  it joins this network instead; the password is asked fo
                          If that fails, its own network comes back
 ovdj-kit sound [OUTPUT]  the sound outputs there are; with one of them: play there
 ovdj-kit load            how hard this computer works while OV DJ plays: some minutes of songs, on the output chosen
-ovdj-kit pin             the PIN that lets a new screen in
-ovdj-kit admin NAME      let a paired screen read the play log (admin NAME off: no longer)
+ovdj-kit pin             the PIN that lets a new device in
+ovdj-kit admin NAME      let a paired device read the play log (admin NAME off: no longer)
 ovdj-kit updates [release|nightly]
                          which updates the kit takes: the releases, or also the builds of every night; without a word: which now
 ovdj-kit label           what to write on the kit: the network, its password and the address
@@ -202,7 +202,7 @@ pin() {
     read -r -t 10 answer <&3
     exec 3>&-
     [[ $answer =~ \"pin\":\"([0-9]{6})\" ]] || die "no PIN now, after wrong ones: try again in 5 minutes"
-    echo "PIN: ${BASH_REMATCH[1]}   (for one screen, at most 5 minutes)"
+    echo "PIN: ${BASH_REMATCH[1]}   (for one device, at most 5 minutes)"
 }
 
 # A kit has no screen of its own, so the first admin is made here (#232).
@@ -217,7 +217,7 @@ admin() {
     exec 3>&-
     case $answer in
         "202 "*) if [ $on = ON ]; then say "$1 is an admin now"; else say "$1 is no longer an admin"; fi ;;
-        "404 "*) die "no paired screen is named $1: pair it first (ovdj-kit pin)" ;;
+        "404 "*) die "no paired device is named $1: pair it first (ovdj-kit pin)" ;;
         *) die "$1 cannot be an admin" ;;
     esac
 }
@@ -244,7 +244,7 @@ by_cable() {
         firewall-cmd --get-default-zone >"$BEFORE.new"
         firewall-cmd -q --set-default-zone=ovdj-cable
         mv "$BEFORE.new" "$BEFORE"
-        say "the firewall lets screens in by a cable"
+        say "the firewall lets devices in by a cable"
     fi
     # Engine listens on IPv4: ovdj.local is that address also for whoever asks over IPv6, and nobody who asks over IPv4 gets another
     if [ -f "$AVAHI" ] && ! grep -qx publish-a-on-ipv6=yes "$AVAHI"; then
@@ -323,7 +323,7 @@ EOF
     systemctl enable --now avahi-daemon
     systemctl try-restart avahi-daemon
     say "the name ovdj.local"
-    if systemctl -q is-active firewalld; then firewall-cmd -q --reload; say "the firewall lets screens in on the kit's networks"; fi
+    if systemctl -q is-active firewalld; then firewall-cmd -q --reload; say "the firewall lets devices in on the kit's networks"; fi
     by_cable
     # before that network starts, which reads what this writes
     systemctl enable --now ovdj-kit-closed.service

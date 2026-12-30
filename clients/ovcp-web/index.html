@@ -31,9 +31,9 @@
     <span id="conn" class="conn">Connecting</span>
     <span class="corner"><button class="dots" id="menubtn" aria-label="Screen menu">⋯</button>
       <div class="menu" id="menu" hidden>
-        <button id="pairother">Pair another screen</button>
+        <button id="pairother">Pair another device</button>
         <div class="pinout" id="pinout" hidden></div>
-        <button id="forget">Forget this screen</button>
+        <button id="forget">Forget this device</button>
         <label class="langs"><span>Language</span><select id="langs"></select></label>
       </div></span>
   </div>
@@ -142,7 +142,7 @@
       </section>
       <section class="page" data-page="ovr" hidden>
         <div class="sp-h">Game time and match data</div>
-        <div class="sp-s">Where the score and the clock, and the events and the line-ups, come from. Every screen follows.</div>
+        <div class="sp-s">Where the score and the clock, and the events and the line-ups, come from. Every device follows.</div>
         <div class="card setcard" id="feeds">
           <div class="srow big"><div class="lbl"><b>The game is on</b><span>Where the league reports it.</span></div>
             <div class="seg sites" id="sites"><button data-site="ovr">OVR<small>Ice hockey</small></button><button data-site="profixio">Profixio<small>Handball, basketball</small></button><button data-site="genius">Genius Sports<small>Basketligan</small></button></div></div>
@@ -186,7 +186,7 @@
           </form>
         </div>
         <div class="card setcard"><div class="srow"><div class="lbl"><b>Guide</b><span>Set it up step by step, as at the first start.</span></div><button class="btnx" id="guideopen">Open</button></div></div>
-        <div class="card setcard"><div class="srow"><div class="lbl openat"><b>Open the screen at</b><a href="http://ovdj.local">http://ovdj.local</a><span id="openor"></span></div></div></div>
+        <div class="card setcard"><div class="srow"><div class="lbl openat"><b>Open OV DJ Web at</b><a href="http://ovdj.local">http://ovdj.local</a><span id="openor"></span></div></div></div>
       </section>
       <section class="page" data-page="engine" hidden>
         <div class="sp-h">OV DJ Engine</div>
@@ -199,13 +199,13 @@
       </section>
       <section class="page" data-page="screen" hidden>
         <div class="sp-h">Screen</div>
-        <div class="sp-s">How this screen looks and acts. Kept on this screen only.</div>
+        <div class="sp-s">How OV DJ Web looks and acts here. Kept on this device only.</div>
         <div class="card setcard">
           <div class="srow"><div class="lbl"><b>Skin</b><span>Solarized light is easier to read in bright light.</span></div>
             <div class="seg" id="skin"><button data-skin="dark">Dark</button><button data-skin="light">Solarized light</button></div></div>
           <div class="srow"><div class="lbl"><b>Shortcut text</b><span>The size of the names and songs on the shortcuts.</span></div>
             <div class="seg" id="padtext"><button data-padtext="small">Small</button><button data-padtext="medium">Medium</button><button data-padtext="large">Large</button></div></div>
-          <div class="srow"><div class="lbl"><b>When the sound is lost</b><span>If the sound output stops (a pulled cable, a card that died) and a standby output is ready, this screen can ask first or switch to the standby at once. Switching back is always yours, with one button.
+          <div class="srow"><div class="lbl"><b>When the sound is lost</b><span>If the sound output stops (a pulled cable, a card that died) and a standby output is ready, this device can ask first or switch to the standby at once. Switching back is always yours, with one button.
             <small class="help">The standby is set in default.toml, where Engine runs. A Bluetooth standby is about 0.2 s behind a wired output, so the music jumps a little when switching.</small></span></div>
             <div class="seg" id="standbyset"><button data-standby="ask">Ask</button><button data-standby="auto">Switch at once</button></div></div>
         </div>
@@ -275,10 +275,10 @@
 <div class="pairview" id="pairview" hidden>
   <form class="card paircard" id="pairform" autocomplete="off">
     <img class="plogo" src="ovdj.svg" alt="">
-    <h1>Pair this screen</h1>
-    <p>Type the PIN shown on the <span data-name="product"></span> computer. This is needed once per screen.</p>
+    <h1>Pair this device</h1>
+    <p>Type the PIN shown on the <span data-name="product"></span> computer. This is needed once per device.</p>
     <input id="pin" class="pin" inputmode="numeric" maxlength="7" placeholder="000000" aria-label="PIN" required>
-    <label>Name of this screen<input id="pairname" maxlength="60" placeholder="Bench tablet" required></label>
+    <label>Name of this device<input id="pairname" maxlength="60" placeholder="Bench tablet" required></label>
     <label class="ro"><input type="checkbox" id="pairro"> View only (a scoreboard: it cannot change anything)</label>
     <button class="primary" type="submit" id="pairgo">Pair</button>
     <div class="err" id="pairerr" role="alert"></div>

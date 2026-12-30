@@ -40,7 +40,7 @@ ovdj-engine --list-outputs
   --config  the venue instead of ~/.config/ovdj/default.toml (see default.example.toml); the options below
             override it. Without either: no channels and no lanes
   --media   the media folder, scanned and watched: \"goals/a\" is DIR/goals/a.mp3; without one, a few demo clips
-  --data    where the state, the sessions, the media index, the Spotify login and the paired screens are kept
+  --data    where the state, the sessions, the media index, the Spotify login and the paired devices are kept
             (default ~/.local/share/ovdj)
   --scripts the venue's own automation scripts, *.lua (default ~/.config/ovdj/scripts)
   --listen  %PROTOCOL% over TCP (default 127.0.0.1:5270; 0.0.0.0:5270 for other computers, which must pair)
@@ -286,7 +286,7 @@ async fn main() -> std::io::Result<()> {
         audio(a);
     }
     if config.ovcp.open_network.is_some() {
-        eprintln!("open_network under [ovcp] does nothing any more: every screen on another computer pairs with a PIN (#589)");
+        eprintln!("open_network under [ovcp] does nothing any more: every device pairs with a PIN (#589)");
     }
     let shared = Shared::new(hub, audio);
     let net = Net::new(shared.clone()).with_origins(config.ovcp.origins.clone());
@@ -415,8 +415,8 @@ async fn main() -> std::io::Result<()> {
     );
     if [&tcp, &wsl].iter().any(|l| l.local_addr().is_ok_and(|a| !a.ip().is_loopback())) {
         eprintln!(
-            "screens on other computers must pair: they ask for the PIN {} (paired screens are in {})",
-            if ovcp::server::pin_in_log() { "shown below" } else { "that this computer and the paired screens show, and this log does not" },
+            "other devices must pair: they ask for the PIN {} (paired devices are in {})",
+            if ovcp::server::pin_in_log() { "shown below" } else { "that this computer and the paired devices show, and this log does not" },
             data.join(ovcp::disk::SCREENS_FILE).display()
         );
     }

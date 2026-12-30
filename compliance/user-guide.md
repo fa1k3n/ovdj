@@ -41,8 +41,8 @@ The box has these network connections: **Wi-Fi**, its own network or the venue's
 
 | Service | For | Who gets in |
 |---|---|---|
-| Web page, TCP 80 | OV DJ Web on a phone, sound to a desk, updates | Everybody gets the page; it does nothing until the screen has given the PIN |
-| OVCP, TCP 5270 | OV DJ Desktop | Screens that have given the PIN |
+| Web page, TCP 80 | OV DJ Web on a phone, sound to a desk, updates | Everybody gets the page; it does nothing until the device has given the PIN |
+| OVCP, TCP 5270 | OV DJ Desktop | Devices that have given the PIN |
 | mDNS, UDP 5353 | The name `ovdj.local` | Everybody on the network |
 | DHCP and DNS, UDP 67 and 53, TCP 53 | Addresses to phones, on the box's own Wi-Fi only | Everybody on it |
 | SSH, TCP 22 | For whoever looks after the box | Off. On only if somebody chose a password for `admin` before the first start |

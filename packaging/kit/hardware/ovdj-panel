@@ -71,11 +71,11 @@ SWEDISH = {
     "Cannot find {}": "Hittar inte {}",
     "Joining {}": "Ansluter till {}",
     "On {}": "På {}",
-    "1 screen": "1 skärm",
-    "{} screens": "{} skärmar",
+    "1 device": "1 enhet",
+    "{} devices": "{} enheter",
     "A new version is waiting": "En ny version väntar",
     "Password for the Wi-Fi": "Lösenord till Wi-Fi",
-    "PIN for the new screen": "PIN till den nya skärmen",
+    "PIN for the new device": "PIN till den nya enheten",
     "Wrong PIN": "Fel PIN",
     "Five times: wait 5 minutes": "Fem gånger: vänta 5 minuter",
 }
@@ -128,13 +128,13 @@ def says(now, sv=False, turn=0):
     if engine.get("asking") and now.get("pin") is not None and (alone or not song):
         if not now["pin"]:
             return notice("bad", w("Wrong PIN"), w("Five times: wait 5 minutes")), "on"
-        return {"kind": "ready", "word": "PIN", "big": now["pin"][:3] + " " + now["pin"][3:], "foot": w("PIN for the new screen")}, "on"
+        return {"kind": "ready", "word": "PIN", "big": now["pin"][:3] + " " + now["pin"][3:], "foot": w("PIN for the new device")}, "on"
     if song:
         n = engine.get("screens") or 0
         length = song.get("length")
         return {"kind": "song", "title": " ".join(song["title"].split()), "artist": " ".join((song.get("artist") or "").split()), "at": (song.get("position") or 0) / 1000,
             "length": length / 1000 if length else None, "clip": song.get("clip"),
-            "foot": "ovdj.local   ·   " + (w("1 screen") if n == 1 else w("{} screens").format(n))}, "on"
+            "foot": "ovdj.local   ·   " + (w("1 device") if n == 1 else w("{} devices").format(n))}, "on"
     if alone and now.get("wifi") and turn % 4 >= 2:
         return {"kind": "ready", "word": now["wifi"][0], "big": now["wifi"][1], "foot": w("Password for the Wi-Fi")}, "on"
     # the venue's network that it was to be on (#657)

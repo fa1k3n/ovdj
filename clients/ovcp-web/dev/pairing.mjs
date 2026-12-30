@@ -19,7 +19,7 @@ try {
   const page = await (await browser.newContext({ viewport: { width: 1280, height: 800 } })).newPage();
   await page.goto(`http://127.0.0.1:${PORT}/`);
   await page.waitForSelector('#pairview:not([hidden])', { timeout: 5000 });
-  check(await page.isVisible('#pin'), 'a screen not paired shows "Pair this screen"');
+  check(await page.isVisible('#pin'), 'a screen not paired shows "Pair this device"');
   await page.screenshot({ path: `${OUT}/ovcp-web-pair.png` });
   // The heartbeat goes on while the screen waits for its PIN: PING is allowed before pairing, so no reconnects.
   await page.waitForTimeout(6500);
@@ -52,7 +52,7 @@ try {
 
   await page.click('#forget');
   await page.waitForSelector('#pairview:not([hidden])', { timeout: 5000 });
-  check(await page.evaluate(() => localStorage.getItem('rinkdj.pairing')) === null, '"Forget this screen": pair again');
+  check(await page.evaluate(() => localStorage.getItem('rinkdj.pairing')) === null, '"Forget this device": pair again');
 } finally {
   await browser.close();
   fake.kill();
