@@ -1945,6 +1945,18 @@ Needs: a phone with the app ntfy, the Engine computer on the internet, and a USB
 4. Run `systemctl --user kill -s KILL ovdj-engine-dev`. → It starts again, and a message says so.
 5. Take `[notice]` away and restart. Do step 4 again. → No message.
 
+### D11. How Engine is, on a phone
+
+Covers: RW-53, RP-229
+Needs: Engine running, and a paired phone.
+
+1. On the phone, open **Setup** › **OV DJ Engine**. → Within 10 s: **Health** has one line on top, **Everything is fine** or what is wrong and what to do, and under it the graphs of the
+   last hour, one under the other. Nothing is cut off at the side.
+2. Touch the graph **Processor**. → What it was there, and when.
+3. Press **Home goal** on In-game, go back, and wait 10 s. → **From a press to sound** has a new dot, and its time in ms.
+4. Press **This game**. → The same from when the game began.
+5. Turn the phone on its side. → The graphs are as wide as there is room for.
+
 ---
 
 ## Part E. In the arena
@@ -2679,6 +2691,7 @@ Write **OK**, **Fail** or **Skipped**, and a few words.
 | D7 | Plan with a language model | Engine computer, laptop, Claude Code [HW] [2 PC] | |
 | D8 | Engine fails, and the desk plays | two computers, a phone [HW] | |
 | D9 | A message to your phone when something goes wrong | the Engine computer, a phone with ntfy, USB sound card [HW] | |
+| D11 | How Engine is, on a phone | a computer, a phone | |
 | E1 | The right loudspeakers | arena [HW] | |
 | E2 | The level in the arena | arena [HW] | |
 | E3 | Your voice in the arena | arena, microphone [HW] | |
