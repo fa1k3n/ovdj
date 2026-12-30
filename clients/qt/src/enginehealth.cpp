@@ -321,9 +321,17 @@ QVariantMap EngineHealth::outputs() const {
         return {};
     QVariantList rows;
     for (const QJsonValue &o : m_now.value("outputs").toArray()) {
-        const QString name = o["name"].toString(), state = o["state"].toString();
-        rows << QVariantMap{{"name", o["channel"].isString() ? tr("Headphones") : name}, {"gaps", gaps("output", name)},
-                            {"value", state == "ok" ? tr("Ready") : state == "lost" ? tr("Lost") : state == "missing" ? tr("Not found") : tr("No sound")}, {"wrong", state == "lost" || state == "missing"}};
+        const QString name = o["name"].toString(), state = o["state"].toString(), called = o["channel"].isString() ? tr("Headphones") : name;
+        // Music and Effects on the same sound card are one row (#744), as wrong as the worse of them
+        const auto same = std::find_if(rows.begin(), rows.end(), [&](const QVariant &r) { return r.toMap()["name"] == called; });
+        const bool wrong = state == "lost" || state == "missing";
+        if (same != rows.end()) {
+            if (!wrong || same->toMap()["wrong"].toBool())
+                continue;
+            rows.erase(same);
+        }
+        rows << QVariantMap{{"name", called}, {"gaps", gaps("output", name)},
+                            {"value", state == "ok" ? tr("Ready") : state == "lost" ? tr("Lost") : state == "missing" ? tr("Not found") : tr("No sound")}, {"wrong", wrong}};
     }
     QString note;
     if (const QJsonObject m = lastMark("output"); !m.isEmpty())

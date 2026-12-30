@@ -54,7 +54,7 @@ public:
 
 /// `now` of a kit where nothing is wrong, with more in it.
 static QString kit(const QString &more = {}, const QString &is = "ok", const QString &says = R"({"text":"Everything is fine","text_id":"health.ok","text_values":{}})") {
-    return QString(R"("now":{"is":"%1","says":[%2],"memory_mb":3792,"disk_mb":[21400,29000],"power":"ok","outputs":[{"channel":1,"name":"Play! 3","state":"ok"},{"channel":"PFL","name":"USB","state":"ok"}],"devices":[{"name":"Desk","by":"cable","signal":null,"delay":0.6},{"name":"Phone","by":"wifi","signal":-78,"delay":48.2}]%3},"limits":{"temp":[70,80],"site":[60]})")
+    return QString(R"("now":{"is":"%1","says":[%2],"memory_mb":3792,"disk_mb":[21400,29000],"power":"ok","outputs":[{"channel":1,"name":"Play! 3","state":"ok"},{"channel":2,"name":"Play! 3","state":"ok"},{"channel":"PFL","name":"USB","state":"ok"}],"devices":[{"name":"Desk","by":"cable","signal":null,"delay":0.6},{"name":"Phone","by":"wifi","signal":-78,"delay":48.2}]%3},"limits":{"temp":[70,80],"site":[60]})")
         .arg(is, says, more);
 }
 
