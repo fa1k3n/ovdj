@@ -434,7 +434,8 @@ mod tests {
         assert_eq!((v.temp, v.weak, v.limits), (Some(75.0), Some(true), Some(PI)));
         assert!(v.cpu.is_some() && v.cpu_engine.is_some() && v.memory.is_some_and(|m| m > 0.0 && m < 100.0), "{v:?}");
         assert!(!v.disk_silent && disk(pi.path()).is_some_and(|(free, all)| free <= all && all > 0), "{v:?}");
-        assert_eq!(disk(&pi.path().join("not there")), None);
+        // elsewhere the drive is asked, whether the folder is there or not
+        assert!(cfg!(not(target_os = "linux")) || disk(&pi.path().join("not there")).is_none());
         look.often();
         assert_eq!((look.all(&[]).temp, look.weak), (Some(60.0), None));
     }
