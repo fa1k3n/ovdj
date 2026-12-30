@@ -295,6 +295,10 @@ async fn main() -> std::io::Result<()> {
         Some((d, m)) => net.with_desks(d, m),
         None => net,
     };
+    {
+        let net = net.clone();
+        ovcp::vitals::attach(&shared, data.clone(), move || net.reached());
+    }
     #[cfg(unix)]
     ovcp::kit::attach(&shared, ovcp::kit::socket()).await;
     #[cfg_attr(not(feature = "sound"), allow(unused_variables))]

@@ -15,6 +15,7 @@ use crate::feed;
 use crate::game::{Format, Game, Given, TimeAdapter};
 use crate::gametype;
 use crate::grid::Grid;
+use crate::health::{self, Health};
 use crate::instance::Saved;
 use crate::line::{
     self, Addr, AutomationOp, Command, GameTypeOp, LaneOp, NetworkOp, PairWith, Refusal, ServiceOp, SessionOp, StreamingOp, Then, Topic, UpdateOp,
@@ -26,7 +27,7 @@ use crate::ports::{self, Host, Led, Scripts};
 use crate::state::{self, MemStore, SavedMatch};
 use crate::venues::{self, Venues};
 use crate::why;
-use crate::words::Source;
+use crate::words::{Source, Vitals};
 
 // What an edge that keeps things has to know of the rules' own: the disk is behind these (disk.rs, #462).
 pub use crate::playlog::{LogFile, LogStore};
@@ -152,6 +153,8 @@ struct Client {
     seq: u64,
     /// Its refusals carry the message's ID (RP-147).
     ids: bool,
+    /// It has had what `HEALTH` begins with.
+    healthy: bool,
 }
 
 /// A command with a `REQ` whose reply comes with [`Hub::spotify_done`]: sent again meanwhile it does not run twice, and the
@@ -330,6 +333,9 @@ pub struct Hub {
     pub sound_port: Option<u16>,
     /// The web port, where a kit's update is sent (`POST /update`, #490).
     web_port: Option<u16>,
+    health: Health,
+    /// The songs that a device has started and that are not heard yet: by lane the take, when, and from where in the song.
+    pressed: HashMap<Addr, (u64, u64, u64)>,
 }
 
 impl Hub {
@@ -387,6 +393,8 @@ impl Hub {
             told_alerts: BTreeMap::new(),
             sound_port: None,
             web_port: None,
+            health: Health::default(),
+            pressed: HashMap::new(),
         };
         h.base = state::fingerprint(&h.show());
         h
@@ -751,7 +759,18 @@ impl Hub {
         let access = if trusted { Access::Full } else { Access::None };
         self.clients.insert(
             id,
-            Client { name: None, access, trusted, admin: trusted, asks: false, screen: None, topics: HashSet::new(), seq: 0, ids: false },
+            Client {
+                name: None,
+                access,
+                trusted,
+                admin: trusted,
+                asks: false,
+                screen: None,
+                topics: HashSet::new(),
+                seq: 0,
+                ids: false,
+                healthy: false,
+            },
         );
         id
     }
@@ -822,6 +841,7 @@ impl Hub {
             }
         }
         let mut fx = Fx::default();
+        let (told, health) = (out.audio.len(), matches!(&r.cmd, Ok(Command::Subscribe(t)) if t.contains(&Topic::Health)));
         let mut reply: Vec<String> = match r.cmd {
             Err(Refusal::Unknown) => vec!["400 ERROR".into(), r.text.clone()],
             Err(e) => {
@@ -854,6 +874,17 @@ impl Hub {
         }
         out.lines.extend(reply.into_iter().map(|l| (id, l)));
         self.send(fx, &mut out);
+        for a in &out.audio[told..] {
+            if let Audio::Start { lane, clip, from, .. } = a
+                && !streams(clip)
+            {
+                self.pressed.insert(*lane, (self.takes.get(lane).copied().unwrap_or(0), now, *from));
+            }
+        }
+        if health && let Some(c) = self.clients.get_mut(&id).filter(|c| c.topics.contains(&Topic::Health)) {
+            c.healthy = false;
+            self.tell_health(false, &mut out);
+        }
         self.persist(&mut out);
         out
     }
@@ -1186,8 +1217,9 @@ impl Hub {
                 Err(code) if code >= 500 => vec![format!("{code} {name} FAILED")],
                 Err(code) => vec![format!("{code} {name} ERROR")],
             },
-            Command::Unsubscribe => {
-                self.clients.get_mut(&id).expect("client").topics.clear();
+            Command::Unsubscribe(from) => {
+                let topics = &mut self.clients.get_mut(&id).expect("client").topics;
+                topics.retain(|t| !from.is_empty() && !from.contains(t));
                 vec![ok(202)]
             }
             Command::Ping(tok) => vec![
@@ -1437,6 +1469,7 @@ impl Hub {
                     }
                 } else {
                     // a new game, as `SESSION RESTART` has it (#682); a session that writes no plays goes on so
+                    self.health.new_game();
                     if !self.plays.private() {
                         self.plays.new_game(now, &(self.clock)(now));
                     }
@@ -1486,6 +1519,7 @@ impl Hub {
     /// and `MATCHINFO`.
     fn replace(&mut self, show: &state::Show, now: u64, fx: &mut Fx, out: &mut Out) {
         self.core.end_held(fx);
+        self.health.new_game();
         self.plays.new_game(now, &(self.clock)(now)); // and it is live (#232)
         fx.audio.extend(state::apply_show(&mut self.core, show));
         fx.events.extend(state::apply_match(&mut self.game, &show.match_));
@@ -1501,6 +1535,7 @@ impl Hub {
         if self.game.blank(site, game, &page) {
             return self.feed_failed(site, game);
         }
+        self.health.answered(self.at);
         let late = self.game.catching_up();
         let events = self.game.page(site, game, page);
         if late {
@@ -1654,6 +1689,9 @@ impl Hub {
             }
         }
         if events.iter().any(|e| matches!(e.name, "STATE" | "MATCHGAME")) {
+            if events.iter().any(|e| e.name == "MATCHGAME") {
+                self.health.new_game();
+            }
             self.see_game(true);
         } else if events.iter().any(|e| matches!(e.name, "MATCHINFO" | "MATCH")) {
             self.see_game(false);
@@ -2109,6 +2147,11 @@ impl Hub {
         if network.get("error").is_none() {
             network["error"] = self.network["error"].clone();
         }
+        // on its own with a venue's to go to: that is gone
+        let lost = network["venue"].as_str().filter(|_| network["wifi"] == "own");
+        if let Some(venue) = lost.or(self.network["venue"].as_str()) {
+            self.health.mark("network", Some(venue), lost.is_some(), now);
+        }
         if network != self.network {
             self.network = network.clone();
             let Value::Object(body) = network else { return out };
@@ -2369,6 +2412,11 @@ impl Hub {
     pub fn position(&mut self, lane: Addr, take: u64, ms: u64, length: Option<u64>, now: u64) -> Out {
         if self.takes.get(&lane) == Some(&take) {
             self.core.heard(lane, ms, length, now);
+            // it has sounded for so long now
+            if let Some((_, at, from)) = self.pressed.get(&lane).copied().filter(|(t, _, from)| *t == take && ms > *from) {
+                self.pressed.remove(&lane);
+                self.health.pressed(now.saturating_sub(ms - from).saturating_sub(at));
+            }
         }
         self.tick(now)
     }
@@ -2384,6 +2432,46 @@ impl Hub {
         let body = json!({"channel": channel, "bands": h.bands, "lufs": tenth(h.lufs), "peak": tenth(h.peak)}).as_object().expect("object").clone();
         self.broadcast(&Event { name: "SPECTRUM", topic: Topic::Spectrum, body }, false, &mut out);
         out
+    }
+
+    /// What the computer says of itself, once in [`health::STEP`] (#737): to the devices that ask for `HEALTH`.
+    pub fn vitals(&mut self, v: &Vitals, now: u64) -> Out {
+        let mut out = self.tick(now);
+        let mut devices: Vec<Value> = Vec::new();
+        for (id, c) in &self.clients {
+            let Some(name) = c.name.as_deref().filter(|_| c.access != Access::None) else { continue };
+            let r = v.reached.iter().find(|(i, _)| i == id).map(|(_, r)| r.clone()).unwrap_or_default();
+            devices.push(json!({"name": name, "by": r.by, "signal": r.signal, "delay": r.delay.map(|d| (d as f64 * 10.0).round() / 10.0)}));
+        }
+        devices.sort_by(|a, b| a["name"].as_str().cmp(&b["name"].as_str()));
+        let follows = self.game.polling() && !self.game.time.final_;
+        let seen = health::Seen { core: &self.core, network: &self.network, site: follows.then(|| self.game.source.word()), devices };
+        self.health.step(v, seen, now);
+        self.tell_health(true, &mut out);
+        out
+    }
+
+    /// Whoever has asked since the last time gets all there is; after a `step` the others get what is new.
+    fn tell_health(&mut self, step: bool, out: &mut Out) {
+        if !self.health.begun() {
+            return;
+        }
+        let news = step.then(|| self.health.news());
+        for (id, c) in self.clients.iter_mut().filter(|(_, c)| c.topics.contains(&Topic::Health)) {
+            let what = if !std::mem::replace(&mut c.healthy, true) {
+                self.health.whole()
+            } else if let Some(n) = &news {
+                n.clone()
+            } else {
+                continue;
+            };
+            c.seq += 1;
+            let mut body = Map::new();
+            body.insert("seq".into(), c.seq.into());
+            body.extend(what);
+            out.lines.push((*id, "101 HEALTH".into()));
+            out.lines.push((*id, Value::Object(body).to_string()));
+        }
     }
 
     /// The sound of lane `lane`'s `take`-th song ran out: it finished (see [`Core::ended`]).
@@ -2507,6 +2595,12 @@ impl Hub {
             let name = name.unwrap_or_default();
             out.notices.push(msg!("notice.output", name = name));
         }
+        if before.as_deref() == Some("ok") || state == "ok" {
+            let name = self.core.channels.get(&channel).and_then(|c| c.outputs.get(n.checked_sub(1)?)).filter(|o| !o.network).map(|o| o.name.clone());
+            if let Some(name) = name {
+                self.health.mark("output", Some(&name), state != "ok" && state != "off", now);
+            }
+        }
         if !was && self.core.output_up(channel) {
             // Told before it was back: that lane has no voice to go on with, and is started now (#378).
             out.audio.retain(|a| !matches!(a, Audio::Resume { lane, .. } if lane.channel == channel));
@@ -2519,6 +2613,7 @@ impl Hub {
     /// An output's sound had gaps (#279).
     pub fn dropouts(&mut self, channel: u32, n: usize, more: u32) -> Out {
         let mut out = Out::default();
+        self.health.dropouts(more);
         let fx = self.core.dropouts(channel, n, more);
         self.send(fx, &mut out);
         out
@@ -2630,6 +2725,9 @@ impl Hub {
 fn may(c: &Client, cmd: &Command) -> bool {
     if cmd.admin_only() && !c.admin {
         return false;
+    }
+    if matches!(cmd, Command::Subscribe(t) if t.contains(&Topic::Health)) && c.access != Access::Full {
+        return false; // it names the devices
     }
     match c.access {
         Access::Full => true,
@@ -2878,6 +2976,79 @@ mod tests {
         let out = h.ended(lane, 2, 3_200);
         assert_eq!(lines(&out)[0], "101 END");
         assert!(lines(&out)[1].contains(r#""reason":"FINISHED""#));
+    }
+
+    /// What follows a `101 HEALTH`, for each that got one.
+    fn healths(out: &Out) -> Vec<(Id, Value)> {
+        let body = |w: &[(Id, String)]| (w[0].1 == "101 HEALTH").then(|| (w[1].0, serde_json::from_str(&w[1].1).unwrap()));
+        out.lines.windows(2).filter_map(body).collect()
+    }
+
+    /// Requirements: RP-228.
+    #[test]
+    fn health_goes_by_name_to_who_has_full_access() {
+        let (mut h, id) = hub();
+        let v = Vitals { temp: Some(55.0), limits: Some([70.0, 80.0]), ..Vitals::default() };
+        h.line(id, "HELLO 0.1 bench", 0);
+        h.line(id, "SUBSCRIBE", 0);
+        assert!(healths(&h.vitals(&v, 1_000)).is_empty(), "not to one that did not ask by name");
+        // all there is at once, after the reply
+        let out = h.line(id, "SUBSCRIBE HEALTH", 2_000);
+        assert_eq!(lines(&out)[0], "201 SUBSCRIBE OK");
+        let first = &healths(&out)[0].1;
+        assert_eq!((&first["at"], &first["hour"]["temp"], &first["now"]["is"]), (&json!(1_000), &json!([55.0]), &json!("ok")));
+        assert_eq!(first["now"]["devices"], json!([{"name": "bench", "by": null, "signal": null, "delay": null}]));
+        // then what is new
+        let reached = vec![(id, crate::words::Reached { by: Some("wifi"), signal: Some(-61.0), delay: Some(4.26) })];
+        let next = &healths(&h.vitals(&Vitals { reached, ..v.clone() }, 11_000))[0].1;
+        assert_eq!((next["point"]["temp"].as_f64(), next.get("hour")), (Some(55.0), None));
+        assert_eq!(next["now"]["devices"], json!([{"name": "bench", "by": "wifi", "signal": -61.0, "delay": 4.3}]));
+        assert_eq!(next["seq"].as_u64(), first["seq"].as_u64().map(|n| n + 1));
+        // that alone ends, and the rest goes on
+        assert_eq!(lines(&h.line(id, "UNSUBSCRIBE HEALTH", 12_000))[0], "202 UNSUBSCRIBE OK");
+        assert!(healths(&h.vitals(&v, 21_000)).is_empty());
+        assert!(lines(&h.line(id, "PLAY 1-60 goals/a", 22_000)).iter().any(|l| l.starts_with("101 ")));
+        // asked again: all of it again
+        assert_eq!(healths(&h.line(id, "SUBSCRIBE HEALTH", 23_000))[0].1["hour"]["temp"].as_array().unwrap().len(), 3);
+        h.line(id, "UNSUBSCRIBE", 24_000);
+        assert_eq!(lines(&h.line(id, "STOP 1-60", 24_000)), ["202 STOP OK"]);
+        // it names the devices: not for one that has not paired
+        let far = h.connect_from(false);
+        assert_eq!(lines(&h.line(far, "SUBSCRIBE HEALTH", 25_000)), ["503 SUBSCRIBE FAILED"]);
+    }
+
+    /// Requirements: RP-228.
+    #[test]
+    fn health_has_the_outputs_the_dropouts_and_the_press() {
+        let (mut h, id) = hub();
+        h.core.audio_timing = true;
+        h.line(id, "SUBSCRIBE HEALTH", 0);
+        let lane = Addr { channel: 1, layer: Some(60) };
+        h.output_of(1, 1, "ok", None, None, 0);
+        h.line(id, "PLAY 1-60 goals/a", 1_000);
+        // 40 ms of it were heard 130 ms after the press
+        h.position(lane, 1, 40, Some(100_000), 1_130);
+        h.position(lane, 1, 540, Some(100_000), 1_640);
+        h.dropouts(1, 1, 3);
+        let told = |out: &Out| healths(out)[0].1.clone();
+        let t = told(&h.vitals(&Vitals::default(), 10_000));
+        assert_eq!((&t["hour"]["press"], &t["hour"]["dropouts"]), (&json!([90.0]), &json!([3.0])));
+        assert_eq!(t["now"]["says"][0]["text_id"], "health.dropouts");
+        // the output goes: the arena is silent
+        h.output_of(1, 1, "lost", None, None, 12_000);
+        let t = told(&h.vitals(&Vitals::default(), 20_000));
+        assert_eq!((&t["now"]["is"], &t["now"]["says"][0]["text_id"]), (&json!("bad"), &json!("health.no_sound")));
+        assert_eq!((&t["marks"][0]["what"], &t["marks"][0]["at"], &t["marks"][0]["for"]), (&json!("output"), &json!(12_000), &Value::Null));
+        h.output_of(1, 1, "ok", None, None, 25_000);
+        let t = told(&h.vitals(&Vitals::default(), 30_000));
+        assert_eq!((&t["marks"][0]["for"], &t["point"].get("press")), (&json!(13_000), &None));
+        // a new game begins its own list, and the hour stays
+        h.line(id, "STOP 1-60", 31_000);
+        assert!(lines(&h.line(id, "SESSION RESTART", 31_000))[0].starts_with("202"));
+        h.vitals(&Vitals::default(), 40_000);
+        let t = told(&h.line(id, "SUBSCRIBE HEALTH", 41_000));
+        assert_eq!((t["game"]["dropouts"].as_array().unwrap().len(), t["hour"]["dropouts"].as_array().unwrap().len()), (1, 4));
+        assert_eq!(t["game"]["dropouts"], json!([0.0]));
     }
 
     /// Requirements: RP-97, RP-107, RP-125.
