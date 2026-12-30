@@ -1,0 +1,7 @@
+# Fedora's security updates that the kit's image may lack, each with a reason (#665). Without one here, a missing update stops a release.
+# After the day in "until" it counts again. For the engine's crates: deny.toml at the top of the repository.
+#
+# [[accepted]]
+# id = "FEDORA-2027-0123456789"
+# reason = "The hole is in the FTP client of curl, and nothing in the kit uses FTP."
+# until = 2027-03-01
