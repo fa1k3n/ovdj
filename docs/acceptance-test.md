@@ -2205,7 +2205,7 @@ Needs: G1. Nothing else plays on the Pi. Do this before G5. It takes about 5 min
 
 ### G9. The kit from its card image **[HW] [2 PC]**
 
-Covers: RP-193, RP-194, RP-195
+Covers: RP-193, RP-194, RP-195, RP-226
 Needs: a Raspberry Pi 4, a spare SD card, a USB sound card, and the card image (packaging/kit/GUIDE.md, "From the ready card image").
 It has only been tried in a virtual PC: never on a Pi.
 
@@ -2217,6 +2217,10 @@ It has only been tried in a virtual PC: never on a Pi.
 6. Put the card in the computer. → **ovdj-label.txt** has the name, and says that the password is the one you chose. Both passwords are gone from ovdj-kit.txt.
 7. Put the card back and start the kit. Run `ssh admin@ovdj.local`, and there `sudo journalctl | grep -E "must pair|pairing PIN"`. → At least one line
    with "other devices must pair", and none with "pairing PIN" (#667).
+8. There, run `ls /sys/class/bluetooth` too. → "No such file or directory": Bluetooth is off (#668). On a computer that has Bluetooth it writes `hci0`.
+9. Write the image to the card anew, and write `password1` as the network's password in **ovdj-kit.txt**. Start the Pi with it. → The network is called
+   **OV DJ**. Put the card in the computer: **ovdj-kit-problem.txt** says that the password is one of the first that are guessed, and **ovdj-label.txt**
+   has another one, 15 letters in three groups. Join the network with it.
 
 ### G10. Update the kit from a USB stick **[HW] [2 PC]**
 
