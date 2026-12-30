@@ -114,6 +114,8 @@ jobs:
         run: sudo packaging/kit/image/test-sound.sh localhost/ovdj-kit
       - name: Screens reach it by the cable and by Wi-Fi (#653)
         run: sudo packaging/kit/image/test-network.sh localhost/ovdj-kit
+      - name: Nothing of whoever had it is left when it is emptied (#666)
+        run: sudo packaging/kit/image/test-empty.sh localhost/ovdj-kit
       - name: The SD card
         run: sudo packaging/kit/image/make-card.sh localhost/ovdj-kit "$PWD/ovdj-kit-aarch64.raw"
       - run: sudo xz -T0 -3 ovdj-kit-aarch64.raw && ls -l ovdj-kit-aarch64.raw.xz

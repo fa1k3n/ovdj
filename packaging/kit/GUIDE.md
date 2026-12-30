@@ -39,6 +39,20 @@ the licences of your arena. Spotify does not play on the kit.
 The kit keeps a list of every song it played, for reports to STIM and SAMI. A paired screen reads it once it is an admin:
 `sudo ovdj-kit admin NAME`, with the name the screen was paired under.
 
+## Before somebody else gets the box
+
+Lent out, sold or sent for repair: delete everything that is yours. This is for a box made from the card image, with a display and a button.
+
+1. **To keep the list of what was played,** put a USB stick in the box now. The list is saved on it, and nothing else.
+2. Switch the box off. **Hold the button on the front, and switch on.** Keep holding until the display asks **Delete it all?** That takes up to half a minute.
+3. Let go. Then **hold the button for 5 seconds**, until it says **Deleting …** Changed your mind? Press the button once, or wait a minute: nothing is deleted.
+4. Wait some minutes. Do not switch off the power. When the display says **Ready**, the box is as new, with a new Wi-Fi password.
+
+Your songs, shortcuts, sessions, paired screens, Spotify login, Wi-Fi passwords, the list of what was played, and the user `admin` are gone, and cannot be had back. The version of OV DJ stays.
+If it says **Not deleted**, the list did not go on the stick: try another one. If it says **Not all deleted**, write the SD card anew.
+
+Without a display and a button: `sudo ovdj-kit empty`, or write the SD card anew. Whoever has the right tools can sometimes find deleted files on an SD card. If that matters, keep the card and put in a new one.
+
 ## When something is wrong
 
 | | |
@@ -80,7 +94,7 @@ kit. It waits until nothing plays and no game is on, and then starts again by it
 goes on at the next start. Only updates signed by OV DJ are taken. There are none to download yet.
 
 **Music from a USB stick** (a kit made from the card image): put the stick in the kit. Its songs are in the desk's library while it is in, under `USB` and the
-stick's name; with thousands of songs the first time takes some minutes. FAT32, exFAT and NTFS sticks work, and nothing is ever written to them. Pull it out,
+stick's name; with thousands of songs the first time takes some minutes. FAT32, exFAT and NTFS sticks work, and nothing is written to them, but for the list of what was played when you empty the kit. Pull it out,
 and what plays from it stops, a warning says so, and its songs are missing until the stick is back. For a game it is safer to have the songs on the kit itself.
 
 **From OV DJ Desktop:** Setup › Server, the panel OV DJ Engine, says when there is a newer version, and sends it.

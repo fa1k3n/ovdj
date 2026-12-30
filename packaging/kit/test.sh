@@ -386,6 +386,16 @@ if grep -q hemligt99 "$card/"* "$T/out"; then bad "the password of a line that w
 says "namn = Arena" "$card/ovdj-kit.txt"; says "# a note" "$card/ovdj-kit.txt"
 ok "a line that is not understood is told of by its number"
 
+# to empty it (#666): only a kit from the card image, and only with the word
+refused "not made from OV DJ's SD card" empty
+printf '#!/bin/sh\n' >"$T/ovdj-empty"; chmod +x "$T/ovdj-empty"; export OVDJ_EMPTY=$T/ovdj-empty; : >"$LOG"
+refused "nothing is deleted" empty </dev/null
+refused "nothing is deleted" empty <<<yes
+! grep -q ovdj-empty "$LOG" || bad "it is emptied without the word"
+kit empty <<<EMPTY || bad "empty"
+says "systemctl start --no-block ovdj-empty.service" "$LOG"
+ok "a kit is emptied by whoever writes EMPTY, and not by mistake"
+
 # greenboot's question at every start: does the engine answer?
 health() { OVDJ_READY=$T/ready OVDJ_KIT_PORT=$1 OVDJ_CHECK_SECONDS=2 "$here/image/files/usr/lib/greenboot/check/required.d/50_ovdj_engine.sh" >"$T/out" 2>&1; }
 if health 5994; then bad "an engine that is not there answers"; fi
