@@ -1568,7 +1568,15 @@ function main() {
   $('ready').onclick = () => openCheck(true);
   $('checkclose').onclick = () => openCheck(false);
   $('checkagain').onclick = () => { readCheck(); };
-  addEventListener('keydown', e => { if (e.key === 'Escape' && !$('check').hidden) openCheck(false); });
+  // Esc closes what is open, and with nothing open it is Stop music, on every page (#709); not while something is written, and not while the
+  // PIN or the kit's guide is shown. Who scored? takes its own.
+  addEventListener('keydown', e => {
+    if (e.key !== 'Escape' || e.defaultPrevented || e.ctrlKey || e.metaKey || e.altKey || !$('pairview').hidden || !$('guide').hidden) return;
+    if (!$('check').hidden) openCheck(false);
+    else if (!$('menu').hidden) $('menu').hidden = true;
+    else if (local.edit) { local.edit = null; render(); }
+    else if (!e.repeat && access !== 'readonly' && !e.target.matches('input:not([type=range]):not([type=checkbox]),textarea,select') && document.body.classList.contains('heard')) $('stop').click();
+  });
 
   let timeNow = '';   // the clock as the score shows it, for the editor
   function drawScore() {
