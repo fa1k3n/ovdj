@@ -170,7 +170,7 @@ jobs:
           sudo podman build -f packaging/kit/image/Containerfile --build-arg "VERSION=${{ needs.changed.outputs.kit }}" -t ovdj-kit .
       - name: Its user may use the sound card (#652)
         run: sudo packaging/kit/image/test-sound.sh localhost/ovdj-kit
-      - name: Screens reach it by the cable and by Wi-Fi (#653)
+      - name: Screens reach it by the cable and by Wi-Fi (#653), and nothing passes between the two (#669)
         run: sudo packaging/kit/image/test-network.sh localhost/ovdj-kit
       - name: Its packages (an SBOM, #665)
         run: |

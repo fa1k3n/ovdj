@@ -1,0 +1,11 @@
+# The kit passes nothing on between its networks (#669): what comes in by its own Wi-Fi goes no further than the kit, and nothing from the
+# venue's network gets to that Wi-Fi. NetworkManager turns forwarding on for a network that it shares, and firewalld may be stopped, or be
+# given another zone: this holds without either.
+table inet ovdj-kit
+delete table inet ovdj-kit
+table inet ovdj-kit {
+    chain forward {
+        type filter hook forward priority filter - 10; policy drop;
+        reject with icmpx admin-prohibited
+    }
+}

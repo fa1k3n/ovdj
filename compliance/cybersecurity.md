@@ -13,7 +13,7 @@ What the marks mean is in [README.md](README.md).
 | EN 18031-1, harm to the network | **Yes.** The box can communicate over the internet when the venue's network has it (updates of a game, Spotify) |
 | EN 18031-2, personal data | **Yes, taken as such. Person** confirms. See the list below |
 | EN 18031-3, money | No. The box handles no payments |
-| Network monitoring and traffic control (6.7 and 6.8 in part 1) | **No, as long as the box passes nothing on.** These are for equipment that gives other devices a permanent way to the internet. Tried on the image on 2026-12-29 with virtual cards: nothing passes between the own Wi-Fi and the cable. NetworkManager does open the way, and only the firewall shuts it: with the firewall stopped it was open. **Gap:** no test watches this (#669) |
+| Network monitoring and traffic control (6.7 and 6.8 in part 1) | **No, as long as the box passes nothing on.** These are for equipment that gives other devices a permanent way to the internet. Two locks, and each holds alone: the firewall, and a rule of the box's own that needs no firewall (`ovdj-kit.nft`, there before any network is). The box does not ask another network for names on behalf of its own Wi-Fi either. Supports. Tested on the image every night with NetworkManager's real shared network on virtual cards, by TCP, ping and names, also with the firewall stopped (`test-network.sh`, #669) |
 
 ### What is worth protecting
 
@@ -43,7 +43,7 @@ What the marks mean is in [README.md](README.md).
 | **6.4** Secure storage, SSM-1 to -3 | Secrets on the box are kept whole and secret | Files for their own user only, SELinux, a read-only system. Of a screen's token only the SHA-256 is kept. A password that somebody writes on the card before the first start is wiped at that start. One that the box makes is in `ovdj-label.txt`, on the part of the card that any computer reads, **until the first start after a screen has paired**: the box cannot tell if it has a display, and without one that is the only way to learn it (#667). The card is not encrypted, so the Wi-Fi passwords and the Spotify login can be read by whoever takes it out | Supports in part. **Person:** four screws as physical protection of the card |
 | **6.5** Secure communication, SCM-1 to -4 | What is protected is sent so that nobody reads, changes or repeats it | On the own Wi-Fi: WPA2 with AES. Out to the internet: TLS. **Between a screen and the box: plain text** | **Gap, the largest one:** #664. On a venue's network somebody else there could take a token |
 | **6.6** Resilience, RLM-1 | It stands up to being flooded, and comes back | Limits for lines, silent and slow connections; the engine starts again after a crash. `bench/hardening` tries it: 1200 connections, connections that never read, a full disk | Supports. **Test:** the web server's port and the whole box under a flood, on a real Pi |
-| **6.7, 6.8** Monitoring, traffic control | For network equipment | Not one, see above | Not applicable, with #669 |
+| **6.7, 6.8** Monitoring, traffic control | For network equipment | Not one, see above | Not applicable. Tested by `test-network.sh` in the nightly build |
 | **6.9.1, 6.9.2** Keys | At least 112 bits; made well | Tokens: 256 bits from the system's random numbers. Ed25519: about 128 bits. The Wi-Fi password: about 49 bits, the reason has to be argued | **Person** and #668 |
 | **6.9.3** Keys from the factory | Not the same in every box | None secret. The two update keys on the box are public halves | Supports |
 | **6.10.1** Known holes | No known hole that can be used | Fedora's packages as they are on the day of the build. The crates and the image's packages are compared with RustSec and Fedora's security updates; what is found stops a release without a written reason ([how](../docs/release.md#a-hole-that-is-known)) | Supports. A hole that has no update yet is not seen. **Person:** judges what is found |
@@ -77,7 +77,7 @@ All in 1.0, by the owner on 2026-12-30. None of them is needed to give out OV DJ
 | 3 | #666 Empty a box | 6.7 in part 2 | Yes |
 | 4 | #667 Fewer secrets in plain text | 6.4 | Built. **Person:** the card itself is not encrypted |
 | 5 | #668 Stronger Wi-Fi and PIN, Bluetooth off | 6.2.5, 6.2.6, 6.9, 6.10.5, 6.11 | Yes, or a written reason |
-| 6 | #669 A test that nothing is passed on | 6.7, 6.8 | Yes. It is small |
+| 6 | #669 A test that nothing is passed on | 6.7, 6.8 | Yes. Done |
 
 The last column is a proposal. **Person.**
 
