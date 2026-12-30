@@ -116,7 +116,7 @@ try {
     await page.goto(LOCAL + '/'); await page.waitForSelector('#conn.ok');
     await page.tap('#nav-setup');
     assert.equal(await page.isVisible('#nettab'), false, 'only a kit has it');
-    assert.equal(await page.isVisible('#soundtab'), false, 'only a kit has it (RW-LEVEL)');
+    assert.equal(await page.isVisible('#soundtab'), false, 'only a kit has it (RW-52)');
     await fetch(BASE + '/fake/kit'); await page.reload(); await page.waitForSelector('#conn.ok');
     const tab = async () => { await page.tap('#nav-setup'); await page.tap('#nettab'); };
     await tab();
@@ -180,7 +180,7 @@ try {
     await page.context().close();
   });
 
-  await check('RW-LEVEL a box\'s output level: chosen after what it is plugged into, louder from the headphones asks first, and only a box has it', async () => {
+  await check('RW-52 a box\'s output level: chosen after what it is plugged into, louder from the headphones asks first, and only a box has it', async () => {
     const page = await open(390, 844), sent = async () => [...(await (await fetch(BASE + '/fake/log')).text()).matchAll(/"cmd":"(OUTPUTLEVEL [^"]+)"/g)].map(m => m[1]);
     await page.goto(BASE + '/'); await page.waitForSelector('#conn.ok');
     await page.tap('#nav-setup'); await page.tap('#soundtab'); await page.waitForSelector('#level option', { state: 'attached' });

@@ -1,4 +1,4 @@
-// A box's output level (#736, DC-LEVEL) against a fake engine.
+// A box's output level (#736, DC-186) against a fake engine.
 #include "kitlevel.h"
 #include "ovcpclient.h"
 

@@ -17,8 +17,8 @@ use crate::gametype;
 use crate::grid::Grid;
 use crate::instance::Saved;
 use crate::line::{
-    self, Addr, AutomationOp, Command, GameTypeOp, LaneOp, NetworkOp, OutputLevel, PairWith, Refusal, ServiceOp, SessionOp, StreamingOp, Then, Topic, UpdateOp,
-    Uses, VenueOp,
+    self, Addr, AutomationOp, Command, GameTypeOp, LaneOp, NetworkOp, OutputLevel, PairWith, Refusal, ServiceOp, SessionOp, StreamingOp, Then, Topic,
+    UpdateOp, Uses, VenueOp,
 };
 use crate::pair::{Access, Pairing};
 use crate::playlog::{self, Clock, PlayLog, PlayLogOp, Stamp};
@@ -2309,7 +2309,9 @@ impl Hub {
                 vec![format!("201 {name} OK"), Value::Array(list).to_string()]
             }
             (JobOp::Network(_) | JobOp::PlayLog(..), Done::Json(v)) => vec![format!("201 {name} OK"), v.to_string()],
-            (JobOp::Code(_) | JobOp::Logout | JobOp::Module | JobOp::Network(_) | JobOp::Update(_) | JobOp::OutputLevel(_), Done::Ok) => vec![format!("202 {name} OK")],
+            (JobOp::Code(_) | JobOp::Logout | JobOp::Module | JobOp::Network(_) | JobOp::Update(_) | JobOp::OutputLevel(_), Done::Ok) => {
+                vec![format!("202 {name} OK")]
+            }
             _ => refused(500),
         };
         let waited = self.waiting.iter().position(|w| w.asked == job.client && Some(&w.req) == job.req.as_ref());

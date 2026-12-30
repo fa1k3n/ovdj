@@ -2683,7 +2683,7 @@ mod tests {
         }
     }
 
-    /// Requirements: RP-LEVEL.
+    /// Requirements: RP-228.
     #[test]
     fn a_boxs_output_level_is_one_of_four() {
         let of = |l: &str| parse(l).cmd;

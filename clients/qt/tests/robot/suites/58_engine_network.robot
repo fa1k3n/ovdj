@@ -47,7 +47,7 @@ A Wrong Password Is Said
     Text Should Be    engine-network-title    On its own network, OV DJ
 
 The Output Level Is Line Until Somebody Chooses
-    [Tags]    DC-LEVEL    RP-LEVEL
+    [Tags]    DC-186    RP-228
     Go To Setup    sound
     Text Should Be    output-level    Line (−10)
     Text Should Contain    output-level-says    most small mixers
@@ -60,7 +60,7 @@ The Output Level Is Line Until Somebody Chooses
     The Sound Card Should Have Been Told    mic    1
 
 Louder From The Headphones Asks First
-    [Tags]    DC-LEVEL
+    [Tags]    DC-186
     Choose Level    headphones
     Text Should Contain    output-level-says    earbuds    5s
     The Sound Card Should Have Been Told    headphones    2
@@ -77,12 +77,12 @@ Louder From The Headphones Asks First
     The Sound Card Should Have Been Told    line-10    3
 
 Another Device Changes It
-    [Tags]    DC-LEVEL    RP-LEVEL
+    [Tags]    DC-186    RP-228
     Other Client Sends    OUTPUTLEVEL MIC
     Text Should Be    output-level    Mic (−40)    5s
 
 A Card That Does Not Take It
-    [Tags]    DC-LEVEL    RP-LEVEL
+    [Tags]    DC-186    RP-228
     The Sound Card Takes Nothing
     Choose Level    line+4
     Text Should Be    output-level    Mic (−40)    5s

@@ -328,7 +328,7 @@ async fn a_kit_says_when_the_venues_network_is_gone_and_no_screen_that_comes_bac
 }
 
 /// How loud a box's sound card is: asked of the kit, told to every screen, also when it was changed on the box itself; and nowhere but on a box.
-/// Requirements: RP-LEVEL.
+/// Requirements: RP-228.
 #[cfg(unix)]
 #[tokio::test]
 async fn a_boxs_output_level_is_chosen_from_a_screen_and_every_screen_hears_it() {

@@ -1,5 +1,5 @@
 #!/usr/bin/python3
-"""How loud the kit's sound card is (#736, RP-LEVEL): the numbers, and what PipeWire is told, with stand-ins for its programs."""
+"""How loud the kit's sound card is (#736, RP-228): the numbers, and what PipeWire is told, with stand-ins for its programs."""
 
 import json, math, os, pathlib, subprocess, sys, tempfile, unittest
 
