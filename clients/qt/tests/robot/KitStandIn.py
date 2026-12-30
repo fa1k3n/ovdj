@@ -157,6 +157,11 @@ class KitStandIn:
             time.sleep(0.2)
 
     @keyword
+    def the_kit_is_set_up(self):
+        (self.t / "root/etc/ovdj-kit/as-it-came").unlink(missing_ok=True)
+        (self.t / "root/run/ovdj-network").write_text("set up\n")
+
+    @keyword
     def the_kit_is_new_again(self):
         (self.t / "root/etc/ovdj-kit/as-it-came").touch()
         (self.t / "root/run/ovdj-network").write_text("new\n")
