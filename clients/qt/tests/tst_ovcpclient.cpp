@@ -431,15 +431,25 @@ private slots:
         client->pair("12");
         QVERIFY(client->pairError().contains("6 digits"));
         QCOMPARE(fake->lines.size(), 1);
+        // each wrong one is told of, also for the same reason (#732)
+        QSignalSpy refused(client, &OvcpClient::pairRefused);
         client->pair("111111");
         QTRY_VERIFY(client->pairError().contains("Wrong PIN"));
+        client->pair("111113");
+        QTRY_COMPARE(refused.size(), 2);
+        QVERIFY(!client->pairClosed());
         fake->shut = true;
+        client->setPairWait(200);
         client->pair("111112");
         QTRY_VERIFY(client->pairError().contains("Too many"));
+        QVERIFY(client->pairClosed());
+        QTRY_VERIFY(!client->pairClosed());
+        QCOMPARE(client->before(), ""); // no server has let it in
         QVERIFY(!client->paired());
         client->pair("654 321");
         QTRY_COMPARE(client->access(), "full");
         QVERIFY(client->pairError().isEmpty());
+        QCOMPARE(client->before(), client->address());
         ready();
         QCOMPARE(client->token(), "s3cret");
 #ifndef Q_OS_WIN // there the user's own folder is what keeps it private; Qt sees no more than read-only or not

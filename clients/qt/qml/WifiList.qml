@@ -16,7 +16,7 @@ Column {
     function clear() { pick = null; other.text = ""; pass.text = ""; pass.shown = false }
     spacing: 10
     Txt { objectName: w.named + "-number"; visible: KitNetwork.byNumber; width: parent.width; wrapMode: Text.WordWrap; elide: Text.ElideNone; px: 14; color: Rink.warn
-          text: qsTr("To let Engine join another network, connect to ovdj.local first, in Setup › Server. The address it has now will not work there.") }
+          text: qsTr("To let Engine join another network, connect to ovdj.local first, in Setup › %1. The address it has now will not work there.").arg(Names.engine) }
     Txt { visible: KitNetwork.looks === "looking"; height: 36; px: 14; color: Rink.mute; text: qsTr("Looking for networks…") }
     Txt { visible: KitNetwork.looks === "failed"; height: 36; width: parent.width; px: 14; color: Rink.warn; text: qsTr("Engine could not look for networks now. Write the name instead.") }
     ListView {

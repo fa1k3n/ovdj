@@ -2,7 +2,7 @@
 # Runs on the laptop, from the folder of a development build (~/.local/opt/ovdj-dev): makes the user services
 # ovdj-engine-dev (OV DJ Engine and its web screen, playing through this computer's speakers,
 # http://localhost:5271/) and ovdj-desktop-dev (OV DJ Desktop, on this desktop; its engine is 127.0.0.1:5270
-# unless Setup › Server says another) and a menu entry, then restarts them. No sudo.
+# unless Setup › OV DJ Engine says another) and a menu entry, then restarts them. No sudo.
 # The engine keeps its data folder (~/.local/share/ovdj). Its settings: ovdj-engine-start.
 #   laptop-install.sh [--no-client]
 set -e

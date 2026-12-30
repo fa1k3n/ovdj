@@ -421,7 +421,7 @@ Anyone on the arena's Wi-Fi could otherwise play anything, delete sessions or st
   `ovcp.address`). A connection from the server's own machine (loopback) is trusted and never asked anything.
 - **Another device pairs once.** The server makes a 6-digit PIN, new every 5 minutes and after each
   pairing, and prints it in its log while it listens beyond loopback (not with `OVDJ_PIN_IN_LOG=no` in its environment, as on a kit); a trusted or paired device shows it too
-  (the web screen's corner menu ⋯, "Pair another device"; OV DJ Desktop's Setup › Server). The new device shows "Pair this device", the operator
+  (the web screen's corner menu ⋯, "Pair another device"; OV DJ Desktop's Setup › OV DJ Engine). The new device shows "Pair this device", the operator
   types the PIN and a name, and the device gets a token that it keeps (the web screen in `localStorage`) and
   sends with every HELLO after. Five wrong PINs close pairing until the next PIN is due (at most 5 minutes), so a
   PIN cannot be guessed.

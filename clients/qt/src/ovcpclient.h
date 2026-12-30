@@ -49,6 +49,10 @@ class OvcpClient : public QObject {
     Q_PROPERTY(bool paired READ paired NOTIFY accessChanged)
     /// Why the last PIN was not taken.
     Q_PROPERTY(QString pairError READ pairError NOTIFY accessChanged)
+    /// The server takes no PIN for a while, after too many wrong ones. It does not say how long: 5 minutes here, then it may be tried.
+    Q_PROPERTY(bool pairClosed READ pairClosed NOTIFY pairClosedChanged)
+    /// The address of the last server that let this computer in since the start; empty: none has.
+    Q_PROPERTY(QString before READ before NOTIFY accessChanged)
     /// The PIN for another screen, as asked for with askPin(): {pin, minutes}; an empty pin: closed for those minutes.
     Q_PROPERTY(QVariantMap pin READ pin NOTIFY pinChanged)
     Q_PROPERTY(QStringList clips READ clips NOTIFY clipsChanged)
@@ -83,6 +87,10 @@ public:
     QString host() const { return m_host; }
     bool paired() const { return m_pairings.contains(m_address); }
     QString pairError() const { return m_pairError; }
+    /// How long no PIN is tried after too many wrong ones; for tests.
+    void setPairWait(int ms) { m_pairClosed.setInterval(ms); }
+    bool pairClosed() const { return m_pairClosed.isActive(); }
+    QString before() const { return m_before; }
     QVariantMap pin() const { return m_pin; }
     /// The token for the server at `address`, empty without one; for what opens a connection of its own there.
     QString token() const { return m_pairings.value(m_address).toObject().value("token").toString(); }
@@ -188,6 +196,9 @@ signals:
     void addressChanged();
     void connectedChanged();
     void accessChanged();
+    /// The PIN was not taken, for the reason in `pairError`: after each try, also when the reason is the same.
+    void pairRefused();
+    void pairClosedChanged();
     void pinChanged();
     void stateChanged();
     void clipsChanged();
@@ -213,6 +224,7 @@ private:
     void open();
     void onConnected();
     void hello();
+    void openPairing();
     void begin();
 
     void setAccess(const QString &access, const QString &error = {});
@@ -258,7 +270,8 @@ private:
     bool m_listen = false;
     bool m_connected = false;
     QString m_address, m_host, m_name;
-    QString m_access, m_pairError;
+    QString m_access, m_pairError, m_before;
+    QTimer m_pairClosed;
     bool m_admin = false;
     quint16 m_soundPort = 0;
     bool m_begun = false; // SUBSCRIBE is sent on this connection
