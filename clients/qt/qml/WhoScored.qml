@@ -24,11 +24,12 @@ Item {
     function liveAt(x, y) { return live().some(c => c.contains(c.mapFromItem(ask, x, y))) }
     // the card leaves Announce, and a stop that was put there, free, where there is room: in the middle, else to one side, else narrower
     property rect at: Qt.rect(0, 0, 100, 100)
+    // by `a`, which `visible` goes by: `players` may follow after it (#695)
     function place() {
         const keep = live().filter(c => ["announce", "stop", "stopnow"].includes(c.kind)).map(c => c.mapToItem(ask, 0, 0, c.width, c.height))
         keep.push(Qt.rect(0, height - 84, width, 84)) // the bar with Pause and the stops, which lies above this (#419)
         const free = (x, y, w, h) => !keep.some(k => x < k.x + k.width + 8 && k.x < x + w + 8 && y < k.y + k.height + 8 && k.y < y + h + 8)
-        const most = Math.min(width - 80, 5 * 158 + 42), rows = Math.ceil(players.length / 5), high = Math.min(height - 80, 72 + rows * 94 + 10)
+        const most = Math.min(width - 80, 5 * 158 + 42), rows = Math.ceil((a.players || []).length / 5), high = Math.min(height - 80, 72 + rows * 94 + 10)
         for (const h of high > 260 ? [high, Math.max(260, high * .7), 260] : [high])
             for (const w of [most, most * .9, most * .8, most * .7])
                 for (const x of [(width - w) / 2, 112, width - w - 20])
@@ -115,5 +116,13 @@ Item {
                 }
             }
         }
+    }
+
+    // A double-click on the shortcut (#695): the card has come under the finger, and the second press is the shortcut's all the same,
+    // so the team's song. Nobody reads the card and chooses within this time.
+    Timer { id: opened; interval: 600; running: ask.visible }
+    MouseArea {
+        anchors.fill: parent; enabled: opened.running
+        onPressed: m => { m.accepted = ask.live().some(c => c.addr === ask.a.addr && c.contains(c.mapFromItem(ask, m.x, m.y))); if (m.accepted) OvcpGame.scorer(-1) }
     }
 }

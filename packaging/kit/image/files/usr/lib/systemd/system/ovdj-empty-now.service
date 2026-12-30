@@ -1,0 +1,19 @@
+[Unit]
+Description=Everything on the OV DJ kit is deleted
+ConditionPathExists=/var/lib/ovdj-kit-empty
+# before anything has a file open, and before the folders that a new kit has are made
+DefaultDependencies=no
+RequiresMountsFor=/var /sysroot
+After=local-fs.target systemd-udevd.service
+Before=systemd-journal-flush.service systemd-tmpfiles-setup.service sysinit.target shutdown.target
+Conflicts=shutdown.target
+
+[Service]
+Type=oneshot
+ExecStart=/usr/libexec/ovdj/ovdj-empty now
+TimeoutStartSec=20min
+# the kit's disk is written to by this one only
+PrivateMounts=yes
+
+[Install]
+WantedBy=sysinit.target

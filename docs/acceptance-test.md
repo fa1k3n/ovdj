@@ -1067,6 +1067,7 @@ game on OVR, as A36.
 5. Press **Home goal**, and **Stop now** while it asks. → The question is gone and nothing plays. Press **Home goal**, and **Announce** while it asks.
    → You are announcing. Press it again.
 6. Press F1 and type `17`. → Its song. Stop it. Press F1, `1` and Enter. → The other song. Stop it. Press F1 twice. → The team's song at once.
+   Stop it. Double-click **Home goal**, at its edges and in its middle. → The team's song each time, never a player's. Stop it each time.
    Do step 3 in OV DJ Web on a phone or tablet too. → The same question, with Announce and the stops free. With a Stream Deck: press **Home
    goal** on it. → 1 and 17 are on keys that were empty, the other shortcuts are where they were, and the goal's own key says **Team's song**.
 7. Open **Set list**. → Home goal has the songs it had; the players' songs are not there. Save the setup as a game type, and load it. →
@@ -2277,7 +2278,7 @@ Needs: the box of #532, with a card as in G9 and an `admin` password in **ovdj-k
    wait a second, and press again. → It shuts down.
 9. Start it, start the 1st period and stop its clock, with nothing playing, and press the button once. → **Match pågår**, and it does not shut down. Run
    `sudo systemctl --user -M ovdj@ restart ovdj-engine`, and press again when the display has the address. → The same (#582).
-10. Hold the button down while you switch the power on, and for a minute more. → It starts, and stays on.
+10. Hold the button down while you switch the power on, and for two minutes more. → The display asks **Radera allt?**, and after a minute it goes on to **Klar** by itself. It stays on, and nothing is deleted.
 11. Play a song, and cut the power in the middle of it. Switch on again. → It starts as usual, with the shortcuts, the score and the list of what was played.
 12. Switch the power off for some minutes, and start the box without a network. Start the 1st period and stop its clock. Join the venue's Wi-Fi, as in G4, and
     run `date` until the time is right. Press the button once. → **Match pågår**, and it does not shut down (#585). Write down how wrong the time was before.
@@ -2306,7 +2307,7 @@ Needs: G9, a laptop with OV DJ Desktop, and a published release newer than what 
 
 ### G14. The v1 box, built and tested **[HW]**
 
-Covers: RP-199, RP-207, RP-208, RP-209, RP-210, RP-213, RP-214, RP-220, RP-222, RP-224, RW-50, DC-185
+Covers: RP-199, RP-207, RP-208, RP-209, RP-210, RP-213, RP-214, RP-220, RP-222, RP-224, RP-225, RW-50, DC-185
 The box as built (#147, #532), before any v2 idea. The owner froze v1 on 2026-12-28: Raspberry Pi 4 (4 GB), the PETG-CF case with the steel plate,
 the Noctua 40 mm fan, the Sound Blaster Play! 3 to the RCA jacks, the 3.12" SSD1322 display, the green lamp, the front button, the lit power rocker, the scoreboard
 input (PC817), the MT7612U Wi-Fi with its antenna, the front USB socket, LAN. Each step is **pass** or **fail**; write down the numbers. A fail is fixed, or
@@ -2359,6 +2360,8 @@ written down as an issue, before the box goes to a venue.
 16. **LAN.** With a cable to the venue's network, and the box's own Wi-Fi as it is. Open <http://ovdj.local>, and then `http://` and the box's address on the cable, on a computer or phone on that
     network. → **Pass**: both open, and a screen that is new there is asked for the PIN on the box's display. The desk on the same network finds the box and plays it. The other
     computers there still get their addresses from the venue's router.
+    - **Nothing passes through** (#669): join the venue's Wi-Fi with the phone, switch its mobile data off, and open a page that is only on that network, such as the router's own at its address.
+      It has to open, or this shows nothing. Join the box's Wi-Fi instead, and open the same address anew. → **Pass**: it does not open, and <http://ovdj.local> does.
 
 **The scoreboard**
 17. **The signal.** Connect the scoreboard (after step 1). Start and stop the clock ten times. → **Pass**: OV DJ's clock follows every start and stop within half a
@@ -2370,6 +2373,24 @@ written down as an issue, before the box goes to a venue.
 
 **At a real game** (last)
 20. One whole game with the box as the only player. → **Pass**: no silence that was not meant, no restart, and the numbers of steps 5, 7, 15 and 17 hold.
+
+### G15. Empty the box **[HW] [2 PC]**
+
+Covers: RP-227
+Needs: the box as in G12, with a song of your own, a paired phone, a saved session and something played, and an `admin` password. **It deletes everything on the box.** It has only been tried in a virtual PC.
+
+1. Write down the Wi-Fi's password. Switch the box off. Hold the button, and switch on. → Within half a minute the display asks **Radera allt?** Write down how long it took.
+2. Let go, wait a few seconds, and press the button once. → It goes on to **Klar**. The song, the phone and the session are still there.
+3. Do step 1 again, let go, hold the button for 2 seconds and let go. → The same: nothing is deleted.
+4. Put a USB stick in, and do step 1 again. → One of the texts says that the play log is saved first, on the stick.
+5. Let go, and hold the button until it says **Raderar …** → It starts again by itself, and within some minutes it says **Klar**, with another Wi-Fi password. Write down how long it took.
+6. Put the stick in a computer. → It has a file with what was played, and what was on the stick before is still there.
+7. Join the new Wi-Fi with the phone, and open <http://ovdj.local>. → It asks for the PIN, and then the guide for a new box comes. Your song, your session and the shortcuts are gone, and the sample songs are there.
+8. Run `ssh admin@ovdj.local` with the old password. → It does not let you in.
+9. Switch the box off, and put its card in a computer. Open **ovdj-kit.txt** and **ovdj-label.txt**. → Nothing of your old names and passwords. The label has the new password.
+10. With something played again, do step 4 with a stick that is write-protected or full, and step 5. → **Inte raderat**, and everything is still there.
+
+---
 
 ## Part H. OV DJ Desktop and OV DJ Engine on Windows
 
@@ -2680,6 +2701,7 @@ Write **OK**, **Fail** or **Skipped**, and a few words.
 | G12 | The box: display, lamp, sound card and Wi-Fi | The box [HW] | |
 | G13 | Update the kit from OV DJ Desktop | Pi, laptop, phone [HW] [2 PC] | |
 | G14 | The v1 box, built and tested | the built box, PA, scoreboard, multimeter [HW] | |
+| G15 | Empty the box | the box, phone, USB stick [HW] [2 PC] | |
 | H1 | Install | Engine computer, Windows PC [HW] [2 PC] | |
 | H2 | Use it with Engine | Engine computer, Windows PC [HW] [2 PC] | |
 | H3 | The Stream Deck on Windows | Engine computer, Windows PC, deck [HW] [2 PC] | |

@@ -1,6 +1,6 @@
 #!/usr/bin/python3
 """Tests the display, the lamp and the button of the kit's box (#532) with files for the hardware and a stand-in for the engine.
-Requirements: RP-208, RP-209, RP-213, RP-214, RP-215, RP-217."""
+Requirements: RP-208, RP-209, RP-213, RP-214, RP-215, RP-217, RP-227."""
 
 import base64, importlib.util, importlib.machinery, io, json, os, pathlib, signal, socketserver, struct, subprocess, sys, tempfile, threading, time, unittest
 
@@ -128,6 +128,8 @@ class Panel(unittest.TestCase):
                 {"update": "waiting"}, {"update": "installing"}, {"engine": None}, {"engine": None, "waited": 500}, {"card": False}, {"engine": {"sound": False}}))
             yield from (panel.says(READY | {"addresses": []}, sv)[0], panel.asks(busy, sv)[0], panel.asks({"game": True}, sv)[0], panel.asks(None, sv)[0], panel.shuts(sv)[0],
                 panel.ended("reboot", sv)[0], panel.ended("poweroff", sv)[0])
+            yield from (panel.empties(held, stick, sv, turn)[0] for held in (None, 1, 4.9) for stick in (False, True) for turn in (0, 1, 2))
+            yield from (panel.says(READY | {"empty": word}, sv)[0] for word in ("working", "nolog", "notall"))
 
     def test_every_text_fits_in_both_languages_also_a_dot_aside(self):
         for page in self.every():
@@ -267,6 +269,18 @@ class Button(unittest.TestCase):
             self.assertEqual((panel.pressed(engine, update, False), panel.pressed(engine, update, True)), (first, second), (engine, update))
 
 
+    def test_how_long_it_is_held(self):
+        h = panel.Hold()
+        self.assertIsNone(h.long(0))
+        for t, down in enumerate([1, 1, 0, 1, 1]):  # a bounce is no letting go
+            h.see(down, t)
+        self.assertEqual((h.long(5), h.first), (5, True))
+        for t in (6, 7, 8):
+            h.see(0, t)
+        self.assertEqual((h.long(9), h.first), (None, False))
+        h.see(1, 10)
+        self.assertEqual((h.long(12), h.first), (2, False), "held, but not from the start")
+
     def test_one_that_wakes_the_display_does_not_shut_down(self):
         quiet = {"playing": None, "game": False}
         self.assertEqual([panel.pressed(quiet, None, asked, True) for asked in (False, True)], ["ask", "shut"])
@@ -340,6 +354,7 @@ class Whole(unittest.TestCase):
         for d in ("devices/spi0.0", "drivers/spidev"):
             (self.t / "spi" / d).mkdir(parents=True)
         self.env = os.environ | {"OVDJ_PANEL_WHO": "", "OVDJ_PANEL_SPI_DEVICES": str(self.t / "spi"), "OVDJ_PANEL_BUTTON": str(self.button), "OVDJ_PANEL_POWEROFF": f"touch {self.t}/down",
+            "OVDJ_PANEL_EMPTIES": f"touch {self.t}/emptied", "OVDJ_PANEL_EARLY": "1e12", "OVDJ_EMPTY_STATE": str(self.t / "empty"), "OVDJ_USB_RUN": str(self.t / "usb"),
             "OVDJ_PANEL_SPI": str(self.bus), "OVDJ_PANEL_GPIO": str(self.t / "none"), "OVDJ_PANEL_LAMPS": str(self.t / "leds"), "PATH": f"{self.fakes}:{os.environ['PATH']}",
             "OVDJ_PANEL_CARDS": str(self.t / "cards"), "OVDJ_UPDATE_STATE": str(self.t / "update"), "OVDJ_NETWORK_STATE": str(self.t / "network"), "OVDJ_KIT_COUNTRY": str(self.t / "country"), "OVDJ_KIT_PORT": str(self.engine.server_address[1])}
 
@@ -378,6 +393,56 @@ class Whole(unittest.TestCase):
         self.assertTrue((self.t / "down").exists())
         time.sleep(2.5)
         self.shows("Shutting down …", within=1)
+
+    def hold(self, down):
+        (self.t / "button.new").write_text("1" if down else "0")
+        (self.t / "button.new").rename(self.button)
+
+    def test_held_from_the_start_and_then_again_deletes_everything(self):
+        self.hold(True)
+        self.start()
+        self.shows("Delete it all?", "Yes: hold the button for 5 s", within=10)
+        # still the same long press: that is no yes
+        time.sleep(6)
+        self.shows("Delete it all?")
+        self.assertFalse((self.t / "emptied").exists())
+        (self.t / "usb").mkdir()
+        (self.t / "usb" / "sda1").write_text("/home/ovdj/Music/USB/A")
+        self.shows("The play log is saved first,", within=13)
+        self.hold(False)
+        time.sleep(0.5)
+        self.hold(True)
+        self.shows("Keep holding: 4", "Let go, and nothing is deleted", within=3)
+        self.shows("Deleting …", "Do not switch off the power", within=6)
+        self.assertTrue((self.t / "emptied").exists())
+        self.hold(False)
+        (self.t / "empty").write_text("nolog\n")
+        self.shows("Not deleted", "The play log was not saved", within=4)
+        self.assertFalse((self.t / "down").exists())
+
+    def test_everything_stays_after_a_press_or_a_hold_that_is_too_short(self):
+        for held in (0.15, 3):
+            self.hold(True)
+            p = self.start()
+            self.shows("Delete it all?", within=10)
+            self.hold(False)
+            time.sleep(0.5)
+            self.hold(True)
+            time.sleep(held)
+            self.hold(False)
+            self.shows("ovdj.local", within=5)
+            p.kill(), p.wait()
+            self.bus.write_bytes(b"")
+            self.glass.clear()
+        self.assertFalse((self.t / "emptied").exists() or (self.t / "down").exists())
+
+    def test_it_never_asks_to_delete_when_the_computer_has_been_on_for_a_while(self):
+        self.env["OVDJ_PANEL_EARLY"] = "0"  # the panel has started again, in a game
+        self.hold(True)
+        self.start()
+        self.shows("ovdj.local")
+        time.sleep(4)
+        self.shows("ovdj.local", within=1, no=("Delete it all?",))
 
     def test_a_press_in_a_game_asks_for_a_second(self):
         self.engine.status = READY["engine"] | {"playing": {"title": "Mål", "artist": None}, "game": True}

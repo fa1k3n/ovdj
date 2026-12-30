@@ -1,0 +1,295 @@
+#!/usr/bin/python3
+"""Empties the kit (#666), run as root by systemd: everything of whoever had it goes, and at its next start it sets itself up as a new one.
+
+    ovdj-empty begin     save the play log on the USB stick that is in, if one is; mark the kit, and start again
+    ovdj-empty now       at that start, before anything else opens a file: delete, and take the mark away last
+
+So a power cut in the middle does no harm: the mark is still there, and the next start goes on. Nothing is deleted when there is a stick and the
+play log cannot be saved on it. What it does is written where the display reads it: `working`, `nolog` (not saved: nothing is deleted) or
+`notall` (something is left: the kit's card has to be written anew)."""
+
+import errno, glob, json, os, pathlib, shutil, socket, stat, subprocess, sys, tempfile, time
+
+ROOT = os.environ.get("OVDJ_KIT_ROOT", "")  # the tests: another root folder
+MARK = ROOT + "/var/lib/ovdj-kit-empty"
+TOLD = ROOT + "/run/ovdj-empty"
+STICKS = ROOT + "/run/ovdj-usb"
+TEMPLATE = os.environ.get("OVDJ_KIT_CARD", "/usr/share/ovdj/kit/ovdj-kit.txt")
+PORT = int(os.environ.get("OVDJ_KIT_PORT", "5270"))
+WAIT = float(os.environ.get("OVDJ_EMPTY_WAIT", "60"))  # s for the engine to answer
+LOG = "/home/ovdj/.local/share/ovdj/ovcp-play-log.txt"
+
+# All that is in these goes, the folders stay. Homes: songs, sessions, tokens, the Spotify login, the play log
+FOLDERS = ["/var/home", "/var/roothome", "/var/log", "/var/tmp", "/var/cache", "/var/spool/cron", "/var/spool/at", "/var/lib/systemd/coredump", "/var/lib/systemd/linger",
+    "/var/lib/NetworkManager", "/etc/NetworkManager/system-connections", "/var/lib/bluetooth", "/var/lib/dnsmasq", "/var/lib/private", "/var/lib/containers"]
+# These go themselves. "ready" goes with its folder: without it the kit sets itself up
+THINGS = ["/var/lib/ovdj-update", "/var/lib/ovdj-kit", "/etc/ovdj-kit/as-it-came", "/etc/modprobe.d/ovdj-kit.conf", "/etc/ssh/ssh_host_*", "/etc/systemd/system/multi-user.target.wants/sshd.service",
+    "/etc/systemd/system/sockets.target.wants/ovdj-kit.socket",
+    "/var/lib/sudo", "/var/db/sudo", "/var/lib/lastlog", "/var/lib/wtmpdb", "/var/lib/systemd/timers"]
+
+
+def tell(word):
+    if not word:
+        pathlib.Path(TOLD).unlink(missing_ok=True)
+        return
+    with open(TOLD + ".new", "w") as f:
+        f.write(word + "\n")
+    os.rename(TOLD + ".new", TOLD)
+
+
+def run(*command, **more):
+    return subprocess.run(command, check=True, capture_output=True, text=True, **more).stdout
+
+
+# --- the play log, for whoever has to report what was played
+
+def ask(command, until):
+    """The engine's answer, a line of JSON. A program on the kit may read the play log (#232)."""
+    while True:
+        try:
+            with socket.create_connection(("127.0.0.1", PORT), 5) as s:
+                s.settimeout(60)
+                lines = s.makefile("r", encoding="utf-8", newline="\n")
+                s.sendall(f"HELLO 0.1 ovdj-empty\r\nREQ empty-{os.getpid()} {command}\r\n".encode())
+                while line := lines.readline():
+                    if line.startswith("RES empty-"):
+                        if line.split()[2] != "201":
+                            raise ValueError(line.strip())
+                        return json.loads(lines.readline())
+        except OSError:
+            pass
+        if time.monotonic() > until:
+            raise OSError("OV DJ Engine does not answer")
+        time.sleep(1)
+
+
+def played():
+    """The report's name and text, or None when nothing was played. An engine that does not run, as in a kit that goes to be repaired, leaves the log as it is kept."""
+    try:
+        v = ask("PLAYLOG EXPORT", time.monotonic() + WAIT)
+        return (os.path.basename(v["name"]), v["text"].encode()) if v["plays"] else None
+    except (OSError, ValueError, KeyError) as e:
+        print(f"the play log: {e}", flush=True)
+        raw = pathlib.Path(ROOT + LOG)
+        return (raw.name, raw.read_bytes()) if raw.exists() and raw.stat().st_size else None
+
+
+def save(name, text, at):
+    """On the stick, which is otherwise only read, beside what is there already."""
+    run("mount", "-o", "remount,rw", at)
+    try:
+        stem, ext = os.path.splitext(name)
+        for n in range(1, 1000):
+            path = os.path.join(at, name if n == 1 else f"{stem} {n}{ext}")
+            try:
+                f = open(path, "xb")
+                break
+            except FileExistsError:
+                continue
+        else:
+            raise OSError("no name is free")
+        with f:
+            f.write(text)
+            f.flush()
+            os.fsync(f.fileno())
+    finally:
+        # written out here, so that one that is full or broken is noticed
+        run("mount", "-o", "remount,ro", at)
+    with open(path, "rb") as f:
+        if f.read() != text:
+            raise OSError("it is not as it was written")
+    print(f"the play log is saved: {path}", flush=True)
+
+
+def begin():
+    tell("working")
+    try:
+        sticks = [pathlib.Path(p).read_text() for p in sorted(glob.glob(STICKS + "/*"))]
+        if sticks and (report := played()):
+            why = []
+            for at in sticks:
+                try:
+                    save(*report, at)
+                    break
+                except (OSError, subprocess.SubprocessError) as e:
+                    why.append(str(getattr(e, "stderr", None) or e).strip())
+            else:
+                raise OSError("; ".join(why))
+        with open(MARK, "w") as f:
+            f.flush()
+            os.fsync(f.fileno())
+        safe(os.path.dirname(MARK))
+    except Exception as e:
+        print(f"nothing is deleted: {e}", flush=True)
+        tell("nolog")
+        sys.exit(1)
+    run("systemctl", "--no-block", "reboot")
+
+
+def safe(folder):
+    fd = os.open(folder, os.O_RDONLY)
+    try:
+        os.fsync(fd)
+    finally:
+        os.close(fd)
+
+
+# --- at the next start
+
+def delete(path):
+    if os.path.isdir(path) and not os.path.islink(path):
+        shutil.rmtree(path)
+    else:
+        os.unlink(path)
+
+
+def blank(path):
+    """Zeros over what a file has, where it has it: a card is only told of whole blocks that are free (fstrim), and a small file seldom fills one. Not songs:
+    there may be thousands, and they say little."""
+    for d, folders, names in os.walk(path) if os.path.isdir(path) and not os.path.islink(path) else [(os.path.dirname(path), [], [os.path.basename(path)])]:
+        if d.endswith("/ovdj/Music"):
+            folders.clear()
+            continue
+        for name in names:
+            try:
+                about = os.lstat(os.path.join(d, name))
+                if stat.S_ISREG(about.st_mode) and about.st_nlink == 1:
+                    with open(os.path.join(d, name), "r+b") as f:
+                        zeros(f, about.st_size)
+            except OSError as e:
+                # it is deleted all the same
+                print(f"not written over: {e}", flush=True)
+
+
+def zeros(f, size):
+    while size > 0:
+        size -= f.write(bytes(min(size, 1 << 20)))
+
+
+def files():
+    all_of = [e.path for d in FOLDERS if os.path.isdir(ROOT + d) for e in os.scandir(ROOT + d)] + [p for t in THINGS for p in glob.glob(ROOT + t)]
+    for p in all_of:
+        blank(p)
+    os.sync()  # a file that is deleted before that is never written
+    for p in all_of:
+        delete(p)
+
+
+def users():
+    """Whoever may log in, with their passwords; the setup makes the user ovdj again."""
+    with open(ROOT + "/etc/passwd") as f, open(ROOT + "/etc/shadow", "r+b") as old:
+        for name, _, uid, *_ in (line.split(":") for line in f if line.count(":") == 6):
+            if 1000 <= int(uid) < 60000:
+                run("userdel", name)
+        # it is another file now, and the old one is there for as long as it is open here
+        if os.fstat(old.fileno()).st_nlink == 0:
+            zeros(old, os.fstat(old.fileno()).st_size)
+            old.flush()
+            os.fsync(old.fileno())
+    # what they were before the last change
+    for f in ("passwd", "shadow", "group", "gshadow", "subuid", "subgid"):
+        if os.path.exists(old := f"{ROOT}/etc/{f}-"):
+            blank(old)
+            os.sync()
+            os.unlink(old)
+
+
+def versions():
+    """The version that the kit could go back to has its own copy of /etc, with the passwords."""
+    run("mount", "-o", "remount,rw", "/sysroot")  # for this program only: see its service
+    runs = os.stat("/etc").st_ino
+    for etc in glob.glob(ROOT + "/sysroot/ostree/deploy/*/deploy/*/etc"):
+        if os.stat(etc).st_ino != runs:
+            for p in ("NetworkManager/system-connections", "shadow", "shadow-"):
+                if os.path.exists(os.path.join(etc, p)):
+                    blank(os.path.join(etc, p))
+    os.sync()
+    while True:
+        lines = [l for l in run("ostree", "admin", "status").splitlines() if l[:1] in "* " and l[2:3] not in ("", " ")]
+        others = [i for i, l in enumerate(lines) if not l.startswith("*")]
+        if len(others) == len(lines):
+            raise OSError("no version runs")
+        if not others:
+            return
+        run("ostree", "admin", "undeploy", str(others[-1]))
+
+
+def card():
+    """The part that every computer reads: the label with the password, and what was chosen before the first start."""
+    disk = "/dev/" + run("lsblk", "-ndo", "PKNAME", run("findmnt", "-nvo", "SOURCE", "/sysroot").strip()).strip()
+    part = [l.split()[0] for l in run("lsblk", "-rno", "PATH,PARTTYPE", disk).splitlines() if l.lower().endswith((" c12a7328-f81f-11d2-ba4b-00a0c93ec93b", " 0xc", " 0x6", " 0xef"))]
+    with tempfile.TemporaryDirectory(dir=ROOT + "/run") as at:
+        run("mount", "-o", "umask=0077", part[0], at)
+        try:
+            plain(at)
+            fill(at)
+            subprocess.run(["fstrim", at], capture_output=True)
+        finally:
+            run("umount", at)
+
+
+def fill(at):
+    """Zeros on all that is free there, half a minute's work: before the first start a computer wrote the passwords, wherever it liked."""
+    path = os.path.join(at, "zeros")
+    try:
+        with open(path, "wb", buffering=0) as f:
+            while f.write(bytes(1 << 20)):
+                pass
+    except OSError as e:
+        if e.errno != errno.ENOSPC:
+            raise
+    finally:
+        fd = os.open(path, os.O_RDONLY)
+        os.fsync(fd)
+        os.close(fd)
+        os.unlink(path)
+
+
+def plain(at):
+    # and what a power cut left of them, half written
+    for path in (p for name in ("ovdj-label.txt*", "ovdj-kit*.txt*", "ovdj-kit.new") for p in pathlib.Path(at).glob(name)):
+        blank(str(path))
+        os.sync()
+        path.unlink()
+    with open(TEMPLATE, encoding="utf-8") as f:
+        text = f.read()
+    with open(os.path.join(at, "ovdj-kit.txt"), "w", encoding="utf-8", newline="\r\n") as f:
+        f.write(text)
+        f.flush()
+        os.fsync(f.fileno())
+
+
+def now():
+    tell("working")
+    wrong = False
+    steps = [files, users]
+    if at := os.environ.get("OVDJ_CARD"):  # the tests
+        steps.append(lambda: plain(at))
+    else:
+        steps += [versions, card]
+    for step in steps:
+        try:
+            step()
+        except Exception as e:
+            # the rest is still deleted
+            wrong = True
+            print(f"not deleted: {getattr(step, '__name__', step)}: {getattr(e, 'stderr', None) or e}", flush=True)
+    # systemd read what is on before this ran
+    subprocess.run(["systemctl", "--no-block", "stop", "sshd.service", "ovdj-kit.socket"], capture_output=True)
+    os.sync()
+    # the card is told which places are free, and most cards empty them then
+    subprocess.run(["fstrim", "-v", ROOT + "/var"])
+    pathlib.Path(MARK).unlink(missing_ok=True)
+    safe(os.path.dirname(MARK))
+    print("something is left" if wrong else "the kit is empty", flush=True)
+    tell("notall" if wrong else "")
+
+
+if __name__ == "__main__":
+    match sys.argv[1:]:
+        case ["begin"]:
+            begin()
+        case ["now"]:
+            now()
+        case _:
+            sys.exit(__doc__)

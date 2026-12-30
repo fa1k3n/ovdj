@@ -55,7 +55,14 @@ The box has these network connections: **Wi-Fi**, its own network or the venue's
 - We make security updates until [date]. After that, do not connect the box to other networks.
 - Found a security problem? Write to johan@falkenproduktion.se.
 
-**Before you lend, sell or give away the box:** delete what is personal on it. [How: not possible in one go yet, #666.]
+**Before you lend, sell or give away the box,** or send it for repair, delete what is personal on it: songs, sessions, paired screens, Wi-Fi passwords, the Spotify login and the list of what was played.
+
+1. To keep the list of what was played, put a USB stick in the box first. It is saved there.
+2. Switch the box off. Hold the button on the front, and switch on **POWER**. Keep holding until the display asks **Delete it all?**
+3. Let go, and then hold the button for 5 seconds. To stop, press it once instead, or wait a minute.
+4. Wait some minutes, until the display says **Ready**. The box is as new, with a new Wi-Fi password.
+
+If the display says **Not all deleted**, or if what was on the box is very sensitive, do not pass on its SD card. [How to get a new card: **Person**.]
 
 ## Care and the coin cell
 
