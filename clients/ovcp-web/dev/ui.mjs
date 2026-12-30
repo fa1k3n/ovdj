@@ -185,6 +185,27 @@ try {
     await page.waitForSelector('#pz', { state: 'hidden' });
   });
 
+  await check('RW-46 Esc closes what is open, and with nothing open it is Stop music, on every page (#709)', async () => {
+    const heard = () => page.waitForSelector('body.heard'), silent = () => page.waitForSelector('body:not(.heard)', { state: 'attached' });
+    const stops = async () => (await log()).ran.filter(c => c.startsWith('STOP')).length;
+    for (const nav of ['#nav-game', '#nav-songs', '#nav-setup']) {
+      await page.click('#nav-game'); if (nav !== '#nav-game') await page.click(nav);
+      await hook('/fake/play?lane=1-60&clip=goals/rock-the-rink&now=1'); await heard();
+      const n = await stops();
+      await page.keyboard.press('Escape'); await silent();
+      assert.ok(await stops() > n, nav);
+    }
+    // with nothing to stop it sends nothing
+    let n = await stops(); await page.keyboard.press('Escape'); await sleep(200); assert.equal(await stops(), n);
+    await page.click('#nav-game');
+    await hook('/fake/play?lane=1-60&clip=goals/rock-the-rink&now=1'); await heard(); n = await stops();
+    await page.click('#menubtn'); await page.keyboard.press('Escape'); await page.waitForSelector('#menu', { state: 'hidden' });
+    await page.click('#score'); await page.waitForSelector('#scoreedit', { state: 'visible' }); await page.keyboard.press('Escape'); await page.waitForSelector('#scoreedit', { state: 'hidden' });
+    await page.click('#nav-songs'); await page.focus('#dfilter'); await page.keyboard.press('Escape');   // while typing it is the field's
+    await sleep(200); assert.equal(await stops(), n, 'the song plays on');
+    await page.click('#nav-game'); await page.keyboard.press('Escape'); await silent();
+  });
+
   await check('RW-46 the bar is on every page while something is heard, and nothing moves when it comes', async () => {
     const places = () => page.evaluate(() => JSON.stringify([...document.querySelectorAll('.pad,#ann,#arms button,.slider,#dock,.subnav button,.page:not([hidden]) .srow,#drawer:not([hidden])')].filter(e => e.offsetParent || e.id === 'drawer').map(e => { const r = e.getBoundingClientRect(); return [r.x, r.y, r.width, r.height]; })));
     const pages = [['game', '#nav-game'], ['media', '#nav-songs'], ['setup', '#nav-setup']];
