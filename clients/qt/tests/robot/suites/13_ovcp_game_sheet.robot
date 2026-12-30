@@ -146,6 +146,19 @@ The Game Sheet Collapses, Opens And Maximizes
     Click    ovcp-sheet-open
     Should Be Visible    ovcp-pads
 
+Edit Makes Room When The Game Sheet Is At Its Largest
+    [Tags]    DC-27    DC-150
+    # without a binding loop, which the end of the suite looks for (#694)
+    Click    ovcp-sheet-max
+    Should Not Be Visible    ovcp-pads
+    Click    ingame-edit
+    Should Be Visible    edit-ingame
+    Should Be Visible    ovcp-events
+    Should Be Visible    ovcp-sheet-max
+    Press Key    Escape
+    Should Not Be Visible    edit-ingame
+    Should Be Visible    ovcp-pads
+
 The Score Says Where It Comes From And Is Changed By Hand
     [Tags]    DC-81
     Text Should Be    ovcp-score-source    OVR
