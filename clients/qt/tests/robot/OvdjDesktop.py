@@ -66,6 +66,7 @@ class OvdjDesktop:
         self.host = "127.0.0.1"
         self.headphones = False
         self.scoreboard = False
+        self.sys = None
         self.buses = []
 
     # ---------- the OVCP server ----------
@@ -150,6 +151,7 @@ class OvdjDesktop:
         self.ovcp_port = None
         self.headphones = False
         self.scoreboard = False
+        self.sys = None
         self.buses = []
         self.tmp = f"{self.home}/{name}"
         os.makedirs(f"{self.home}/sticks", exist_ok=True)
@@ -284,7 +286,7 @@ class OvdjDesktop:
         args = [exe, "--config", config, "--listen", f"{self.host}:{self.ovcp_port}", "--ws", f"127.0.0.1:{_free_port()}",
                 "--data", f"{self.tmp}/ovcp-data", "--scripts", f"{self.tmp}/scripts", *[str(x) for x in extra]]
         log = open(f"{self.tmp}/ovcp.log", "a")
-        self.ovcp = subprocess.Popen(args, stdout=log, stderr=subprocess.STDOUT)
+        self.ovcp = subprocess.Popen(args, stdout=log, stderr=subprocess.STDOUT, env=dict(os.environ, **({"OVDJ_SYS": self.sys} if self.sys else {})))
         deadline = time.time() + 15
         while time.time() < deadline:
             if self.ovcp.poll() is not None:
@@ -309,6 +311,20 @@ class OvdjDesktop:
             got = replies.readline().strip()
             if not got.startswith("202"):
                 raise AssertionError(f"{line}: {got}")
+
+    @keyword
+    def the_computer_is_a_pi(self, temp=55000, weak=0):
+        """The server's computer has a Raspberry Pi's sensors (#737): its heat in thousandths of a degree, and whether its power
+        is too weak. Before the server's start; after it, what they say now."""
+        if self.tmp is None:
+            self.tmp = tempfile.mkdtemp(prefix="ovdj-desktop-robot-")
+        self.sys = f"{self.tmp}/sys"
+        for i, (name, file, value) in enumerate([("cpu_thermal", "temp1_input", temp), ("rpi_volt", "in0_lcrit_alarm", weak)]):
+            at = Path(self.sys, f"class/hwmon/hwmon{i}")
+            at.mkdir(parents=True, exist_ok=True)
+            for f, text in (("name", name), (file, value)):
+                (at / f"{f}.new").write_text(f"{text}\n")
+                (at / f"{f}.new").rename(at / f)
 
     @keyword
     def seed_streaming_tracks(self, fixture):

@@ -53,9 +53,9 @@ model {
       }
 
       extras = component 'Venues, Admin, updates, check, terminal' {
-        description 'Song lists on a USB stick, the music report, a kit\'s updates, the check before a game, and the hidden OVCP terminal'
+        description 'Song lists on a USB stick, the music report, a kit\'s updates, how the engine is, the check before a game, and the hidden OVCP terminal'
         metadata {
-          paths ['clients/qt/src/ovcpvenues', 'clients/qt/src/ovcpadmin', 'clients/qt/src/kitupdate', 'clients/qt/src/kitnetwork', 'clients/qt/src/gamecheck', 'clients/qt/src/ovcplog', 'clients/qt/src/ovcpcompleter']
+          paths ['clients/qt/src/ovcpvenues', 'clients/qt/src/ovcpadmin', 'clients/qt/src/kitupdate', 'clients/qt/src/kitnetwork', 'clients/qt/src/enginehealth', 'clients/qt/src/gamecheck', 'clients/qt/src/ovcplog', 'clients/qt/src/ovcpcompleter']
         }
       }
 

@@ -199,7 +199,7 @@ fn comes_from(all: &HashMap<Pid, (Option<Pid>, String, f32)>, id: Pid, from: Pid
 
 /// Free and all, MB, on the disk that has the folder.
 fn disk(folder: &Path) -> Option<(u64, u64)> {
-    // on Windows the first gives `\\?\C:\…`, which is on no disk that has a letter
+    // on Windows canonicalize gives `\\?\C:\…`, which is on no disk that has a letter
     let at = if cfg!(windows) { std::path::absolute(folder) } else { std::fs::canonicalize(folder) }.ok()?;
     let disks = Disks::new_with_refreshed_list_specifics(DiskRefreshKind::nothing().with_storage()).ok()?;
     let d = disks.iter().filter(|d| at.starts_with(d.mount_point())).max_by_key(|d| d.mount_point().as_os_str().len())?;

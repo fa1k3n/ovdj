@@ -517,6 +517,11 @@ model {
           path 'clients/qt/src/kitupdate'
         }
       }
+      enginehealth = module 'enginehealth' {
+        metadata {
+          path 'clients/qt/src/enginehealth'
+        }
+      }
       ovcpautomation = module 'ovcpautomation' {
         metadata {
           path 'clients/qt/src/ovcpautomation'

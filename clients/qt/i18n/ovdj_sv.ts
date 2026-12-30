@@ -1296,6 +1296,241 @@
     </message>
 </context>
 <context>
+    <name>EngineHealth</name>
+    <message>
+        <source>Not connected to Engine.</source>
+        <translation>Inte ansluten till Engine.</translation>
+    </message>
+    <message>
+        <source>This computer must be paired first.</source>
+        <translation>Datorn måste paras ihop först.</translation>
+    </message>
+    <message>
+        <source>Only a device with full access can see how Engine is.</source>
+        <translation>Bara en enhet med full åtkomst kan se hur Engine mår.</translation>
+    </message>
+    <message>
+        <source>This Engine is too old to say how it is. Update it.</source>
+        <translation>Den här versionen av Engine är för gammal för att säga hur den mår. Uppdatera den.</translation>
+    </message>
+    <message>
+        <source>Asking Engine …</source>
+        <translation>Frågar Engine …</translation>
+    </message>
+    <message>
+        <source>%1 °C</source>
+        <translation>%1 °C</translation>
+    </message>
+    <message>
+        <source>no dropouts in the last hour</source>
+        <translation>inga avbrott i ljudet den senaste timmen</translation>
+    </message>
+    <message>
+        <source>1 dropout in the last hour</source>
+        <translation>1 avbrott i ljudet den senaste timmen</translation>
+    </message>
+    <message>
+        <source>%1 dropouts in the last hour</source>
+        <translation>%1 avbrott i ljudet den senaste timmen</translation>
+    </message>
+    <message>
+        <source>1 device</source>
+        <translation>1 enhet</translation>
+    </message>
+    <message>
+        <source>%1 devices</source>
+        <translation>%1 enheter</translation>
+    </message>
+    <message>
+        <source>the live data is %1 s old</source>
+        <translation>livedatan är %1 s gammal</translation>
+    </message>
+    <message>
+        <source>Hot, %1 °C</source>
+        <translation>Varm, %1 °C</translation>
+    </message>
+    <message>
+        <source>Slows down, %1 °C</source>
+        <translation>Går långsammare, %1 °C</translation>
+    </message>
+    <message>
+        <source>°C</source>
+        <translation>°C</translation>
+    </message>
+    <message>
+        <source>ms</source>
+        <translation>ms</translation>
+    </message>
+    <message>
+        <source>No song started by a press in this game</source>
+        <translation>Ingen låt startad med en tryckning i den här matchen</translation>
+    </message>
+    <message>
+        <source>No song started by a press in the last hour</source>
+        <translation>Ingen låt startad med en tryckning den senaste timmen</translation>
+    </message>
+    <message>
+        <source>s · %1</source>
+        <translation>s · %1</translation>
+    </message>
+    <message>
+        <source>Late, %1 s</source>
+        <translation>Sen, %1 s</translation>
+    </message>
+    <message>
+        <source>in the last minute</source>
+        <translation>den senaste minuten</translation>
+    </message>
+    <message>
+        <source>No dropouts in this game</source>
+        <translation>Inga avbrott i den här matchen</translation>
+    </message>
+    <message>
+        <source>No dropouts in the last hour</source>
+        <translation>Inga avbrott den senaste timmen</translation>
+    </message>
+    <message>
+        <source>OV DJ Engine</source>
+        <translation>OV DJ Engine</translation>
+    </message>
+    <message>
+        <source>Spotify</source>
+        <translation>Spotify</translation>
+    </message>
+    <message>
+        <source>System sound</source>
+        <translation>Systemets ljud</translation>
+    </message>
+    <message>
+        <source>Memory</source>
+        <translation>Minne</translation>
+    </message>
+    <message>
+        <source>% of %1 GB</source>
+        <translation>% av %1 GB</translation>
+    </message>
+    <message>
+        <source>Card</source>
+        <translation>Minneskort</translation>
+    </message>
+    <message>
+        <source>Disk</source>
+        <translation>Disk</translation>
+    </message>
+    <message>
+        <source>free</source>
+        <translation>ledigt</translation>
+    </message>
+    <message>
+        <source>of %1 GB</source>
+        <translation>av %1 GB</translation>
+    </message>
+    <message>
+        <source>Power</source>
+        <translation>Ström</translation>
+    </message>
+    <message>
+        <source>Too weak</source>
+        <translation>För svag</translation>
+    </message>
+    <message>
+        <source>Good</source>
+        <translation>Bra</translation>
+    </message>
+    <message>
+        <source>Fan</source>
+        <translation>Fläkt</translation>
+    </message>
+    <message>
+        <source>rpm</source>
+        <translation>varv/min</translation>
+    </message>
+    <message>
+        <source>Headphones</source>
+        <translation>Hörlurar</translation>
+    </message>
+    <message>
+        <source>Ready</source>
+        <translation>Redo</translation>
+    </message>
+    <message>
+        <source>Lost</source>
+        <translation>Borta</translation>
+    </message>
+    <message>
+        <source>Not found</source>
+        <translation>Hittas inte</translation>
+    </message>
+    <message>
+        <source>No sound</source>
+        <translation>Inget ljud</translation>
+    </message>
+    <message>
+        <source>%1 was lost %2, back after %3 s</source>
+        <translation>%1 försvann %2, tillbaka efter %3 s</translation>
+    </message>
+    <message>
+        <source>%1 has been lost since %2</source>
+        <translation>%1 har varit borta sedan %2</translation>
+    </message>
+    <message>
+        <source>Wi-Fi</source>
+        <translation>Wi-Fi</translation>
+    </message>
+    <message>
+        <source>Cable</source>
+        <translation>Kabel</translation>
+    </message>
+    <message>
+        <source>weak</source>
+        <translation>svagt</translation>
+    </message>
+    <message>
+        <source>good</source>
+        <translation>bra</translation>
+    </message>
+    <message>
+        <source>Its own</source>
+        <translation>Eget</translation>
+    </message>
+    <message>
+        <source>On</source>
+        <translation>På</translation>
+    </message>
+    <message>
+        <source>Devices on it</source>
+        <translation>Enheter på det</translation>
+    </message>
+    <message>
+        <source>drop</source>
+        <translation>avbrott</translation>
+    </message>
+    <message>
+        <source>drops</source>
+        <translation>avbrott</translation>
+    </message>
+    <message>
+        <source>Signal</source>
+        <translation>Signal</translation>
+    </message>
+    <message>
+        <source>Weak</source>
+        <translation>Svag</translation>
+    </message>
+    <message>
+        <source>Last dropped %1, back after %2 s</source>
+        <translation>Senast borta %1, tillbaka efter %2 s</translation>
+    </message>
+    <message>
+        <source>The venue's Wi-Fi</source>
+        <translation>Arenans Wi-Fi</translation>
+    </message>
+    <message>
+        <source>Joined</source>
+        <translation>Anslutet</translation>
+    </message>
+</context>
+<context>
     <name>EngineNetwork</name>
     <message>
         <source>Engine moves to the Wi-Fi %1</source>
@@ -2055,6 +2290,53 @@
     <message>
         <source>A press also starts</source>
         <translation>Ett tryck startar också</translation>
+    </message>
+</context>
+<context>
+    <name>HealthPage</name>
+    <message>
+        <source>The computer</source>
+        <translation>Datorn</translation>
+    </message>
+    <message>
+        <source>Temperature</source>
+        <translation>Temperatur</translation>
+    </message>
+    <message>
+        <source>Processor</source>
+        <translation>Processor</translation>
+    </message>
+    <message>
+        <source>What uses it</source>
+        <translation>Vad som använder den</translation>
+    </message>
+    <message>
+        <source>Sound</source>
+        <translation>Ljud</translation>
+    </message>
+    <message>
+        <source>Dropouts a minute</source>
+        <translation>Avbrott i ljudet per minut</translation>
+    </message>
+    <message>
+        <source>From a press to sound</source>
+        <translation>Från tryckning till ljud</translation>
+    </message>
+    <message>
+        <source>Outputs</source>
+        <translation>Utgångar</translation>
+    </message>
+    <message>
+        <source>Network and game</source>
+        <translation>Nätverk och match</translation>
+    </message>
+    <message>
+        <source>Devices</source>
+        <translation>Enheter</translation>
+    </message>
+    <message>
+        <source>How old the live data is</source>
+        <translation>Livedatans ålder</translation>
     </message>
 </context>
 <context>
@@ -4617,10 +4899,6 @@
         <translation>Nätverk</translation>
     </message>
     <message>
-        <source>Server</source>
-        <translation>Server</translation>
-    </message>
-    <message>
         <source>Sound</source>
         <translation>Ljud</translation>
     </message>
@@ -4647,10 +4925,6 @@
     <message>
         <source>Connect</source>
         <translation>Anslut</translation>
-    </message>
-    <message>
-        <source>Not a server address: a host, or host:port</source>
-        <translation>Inte en serveradress: ett datornamn, eller namn:port</translation>
     </message>
     <message>
         <source>Trying again…</source>
@@ -4907,6 +5181,26 @@
     <message>
         <source>Controllers</source>
         <translation>Kontroller</translation>
+    </message>
+    <message>
+        <source>Connection</source>
+        <translation>Anslutning</translation>
+    </message>
+    <message>
+        <source>Health</source>
+        <translation>Hälsa</translation>
+    </message>
+    <message>
+        <source>Last hour</source>
+        <translation>Senaste timmen</translation>
+    </message>
+    <message>
+        <source>This game</source>
+        <translation>Den här matchen</translation>
+    </message>
+    <message>
+        <source>Not an address: a name, or name:port</source>
+        <translation>Ingen adress: ett namn, eller namn:port</translation>
     </message>
     <message>
         <source>A computer, tablet or phone other than the one that runs Engine is let in once it has given the PIN.</source>
