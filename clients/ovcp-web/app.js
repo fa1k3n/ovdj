@@ -778,6 +778,11 @@ function main() {
     const v = $('pairview');
     if (v.hidden) {
       v.hidden = false;
+      $('pairsays').textContent = tr('{engine} does not know this device yet. This is done once.', NAMES);
+      // our own words alone, so they may be markup
+      $('pairwhere').innerHTML = [tr('On {engine}\'s own display, if it has one', NAMES),
+        tr('On a device that is in: {web}, or in {desktop} {setup}', { ...NAMES, web: `<b>${tr('⋯ › Pair another device')}</b>`, setup: `<b>${tr('Setup › {engine} › Pair another device', NAMES)}</b>` }),
+        tr('On the computer with {engine}: {command}', { ...NAMES, command: '<b>sudo ovdj-kit pin</b>' })].map(t => `<li>${t}</li>`).join('');
       $('pairerr').textContent = '';
       $('pairgo').disabled = false;
       $('pin').value = '';
@@ -801,8 +806,8 @@ function main() {
         localStorage.setItem('rinkdj.pairing', JSON.stringify(paired));
         err.textContent = '';
         await start();
-      } else if (r.code === 503) err.textContent = tr('Too many wrong PINs. Pairing is closed for a while, at most an hour: a device that is in shows how long.', NAMES);
-      else err.textContent = tr('Wrong PIN. It changes every 5 minutes and after each pairing: check the {product} computer.', NAMES);
+      } else if (r.code === 503) err.textContent = tr('Too many wrong PINs. Pairing is closed for a while, at most an hour: a device that is in shows how long.');
+      else { err.textContent = tr('Wrong PIN. Look again: it changes every 5 minutes and after each pairing.'); $('pin').value = ''; $('pin').focus(); }
     } catch (x) { err.textContent = tr('Not connected to {product}. Trying again…', NAMES); }
     $('pairgo').disabled = false;
   };

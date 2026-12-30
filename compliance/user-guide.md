@@ -51,7 +51,7 @@ The box has these network connections: **Wi-Fi**, its own network or the venue's
 - Change the Wi-Fi's password if somebody has it who should not: **Setup › Network**. Choose a long one that is used nowhere else.
 - A phone that has been paired is lost? Let the box forget it: `UNPAIR` in OV DJ Desktop's OVCP terminal.
 - Between a phone and the box nothing more than the Wi-Fi protects what is sent. **On a venue's network, use one that guests are not on.**
-- Install updates when they come. OV DJ Desktop says so under **Setup › Server**. A USB stick with the update works too. The box takes only updates that we have signed.
+- Install updates when they come. OV DJ Desktop says so under **Setup › OV DJ Engine**. A USB stick with the update works too. The box takes only updates that we have signed.
 - We make security updates until [date]. After that, do not connect the box to other networks.
 - Found a security problem? Write to johan@falkenproduktion.se.
 

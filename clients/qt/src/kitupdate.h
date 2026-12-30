@@ -1,5 +1,5 @@
 #pragma once
-// The updates of a portable kit's OV DJ Engine (#490), in Setup › Server. The engine says what its update is doing (UPDATE); this
+// The updates of a portable kit's OV DJ Engine (#490), in Setup › OV DJ Engine. The engine says what its update is doing (UPDATE); this
 // computer finds a newer release at GitHub, fetches it to its own disk, and sends it over the engine's web port (POST /update).
 // The kit's own Wi-Fi has no internet, so what was found is kept, and it is looked for and fetched also while the kit is away.
 // The nightly builds are never offered.

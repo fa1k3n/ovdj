@@ -2,7 +2,7 @@ import QtQuick
 import QtQuick.Dialogs
 import Ovdj.Core
 
-// Setup › Server, only with a portable kit (#490): what its update is doing, and what can be done with it. KitUpdate has the words.
+// Setup › OV DJ Engine, only with a portable kit (#490): what its update is doing, and what can be done with it. KitUpdate has the words.
 Panel {
     id: p
     objectName: "engine-update"
