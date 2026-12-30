@@ -2106,7 +2106,7 @@ Needs: a Raspberry Pi 4, a spare SD card, a USB sound card, a network cable, and
 
 ### G2. Play from a phone **[HW]**
 
-Covers: RP-217, SP-16
+Covers: RP-217, RP-226, SP-16
 Needs: G1. The Pi, its sound card and a phone. The box's display if there is one.
 
 1. Pull the power, wait 10 seconds and plug it in. → After about a minute the phone finds the network **OV DJ**.
@@ -2121,12 +2121,18 @@ Needs: G1. The Pi, its sound card and a phone. The box's display if there is one
 
 ### G3. Another Wi-Fi name and password **[HW]**
 
-Covers: RP-122, RW-33
-Needs: G2.
+Covers: RP-122, RP-226, RW-33
+Needs: G2, and if you can a phone that is older than 2019 or so, and one from after 2020.
 
 1. On the phone, open **Setup › Network**. → The kit's own name and password.
 2. Write a new name and password and press **Save**. → The screen says which network to join.
 3. Join it. → The screen comes back.
+4. Join it with the old phone and with the new one. → Both get in. `nmcli -f SSID,SECURITY device wifi list` on a computer with Linux near it
+   says **WPA2 WPA3** for the kit's network. Only WPA2: write it down, the radio cannot do WPA3.
+5. In **Setup › Network**, write the password `password1` and press **Save**. → It is refused, and the screen says that it is one of the first
+   that are guessed. The network is as it was.
+6. On a phone that has not paired, write a wrong PIN five times. → Pairing is closed, and the phone that is in gets a warning: 5 minutes. Pull the
+   power and plug it in: a new PIN is there at once.
 
 ### G4. The kit on the venue's Wi-Fi **[HW]**
 

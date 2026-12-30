@@ -3363,12 +3363,12 @@
         <translation>PIN-koden har 6 siffror.</translation>
     </message>
     <message>
-        <source>Too many wrong PINs. Try again in 5 minutes. After more wrong ones it takes longer, at most an hour.</source>
-        <translation>För många felaktiga PIN-koder. Försök igen om 5 minuter. Efter fler felaktiga tar det längre tid, högst en timme.</translation>
+        <source>Too many wrong PINs. Pairing is closed for a while, at most an hour: a device that is in shows how long.</source>
+        <translation>För många felaktiga PIN-koder. Parkopplingen är stängd en stund, högst en timme: en enhet som är inne visar hur länge.</translation>
     </message>
     <message>
-        <source>Wrong PIN. Look again: it changes every 5 minutes.</source>
-        <translation>Fel PIN-kod. Titta igen: den byts var 5:e minut.</translation>
+        <source>Wrong PIN. Look again: it changes every 5 minutes and after each pairing.</source>
+        <translation>Fel PIN-kod. Titta igen: den byts var 5:e minut och efter varje ihopparning.</translation>
     </message>
     <message>
         <source>Not connected.</source>
