@@ -22,7 +22,7 @@ h2{font-size:15px;font-weight:600;color:var(--strong);margin:10px 0 4px}ul{paddi
 </style></head><body>
 <script>
 if(location.search.includes('light'))document.body.className='light'
-const where=`<h2>Where is the PIN?</h2><ul><li>On OV DJ Engine’s own display, if it has one</li><li>On a screen that is in: <b>⋯ › Pair another screen</b>,<br>or in OV DJ Desktop <b>Setup › Server › Pair another screen</b></li><li>On the computer with OV DJ Engine: <code>sudo ovdj-kit pin</code></li></ul>`
+const where=`<h2>Where is the PIN?</h2><ul><li>On OV DJ Engine’s own display, if it has one</li><li>On a device that is in: <b>⋯ › Pair another device</b>,<br>or in OV DJ Desktop <b>Setup › Server › Pair another device</b></li><li>On the computer with OV DJ Engine: <code>sudo ovdj-kit pin</code></li></ul>`
 const d=(pin,cls,say,go,w)=>`<div class="dlg"><h1>Pair with ovdj.local</h1><div class="p">OV DJ Engine does not know this computer yet. This is done once.</div><div class="pin ${cls}">${[...pin].map(c=>c==='_'?'<i>0</i>':`<span>${c}</span>`).join('')}</div>${say?`<div class="say ${w||''}">${say}</div>`:''}${where}<div class="foot"><div class="btn">Cancel</div><div class="btn go ${go?'':'off2'}">Pair</div></div></div>`
 document.body.innerHTML+=`<div class="cap">1. OV DJ Engine does not know this computer: the dialog opens at once, over whatever page is shown. Pair is lit when there are six digits</div>
 <div class="win"><div class="veil"></div>${d('______','on','',false)}</div>
