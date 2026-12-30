@@ -402,6 +402,7 @@ function run(c, p) {
       const op = (p[1] || '').toUpperCase();
       if (!op) return [ok(201), JSON.stringify(kit)];
       if (op === 'SCAN') return [ok(201), JSON.stringify([{ name: 'Norrvik Arena', signal: 88, needs: 'password' }, { name: 'Norrvik Guest', signal: 71, needs: 'nothing' }, { name: 'Staff', signal: 50, needs: 'login' }, { name: 'Kiosk', signal: 22, needs: 'password' }])];
+      if (op === 'OWN' && p[3] === 'password1') return ['403 NETWORK ERROR one of the first passwords that are guessed: choose another'];
       const wrong = op === 'JOIN' && p[3] && p[3] !== 'COUNTRY' && p[3] !== 'venue1234';
       if (op === 'OWN') Object.assign(kit, { wifi: 'own', venue: null, address: '10.42.0.1', error: null }, p[2] && p[2] !== 'COUNTRY' ? { own: p[2], password: p[3], new: false } : {});
       else if (!wrong) Object.assign(kit, { wifi: 'venue', venue: p[2], address: '192.168.7.31', new: false, error: null });

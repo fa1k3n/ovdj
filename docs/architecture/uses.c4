@@ -150,6 +150,7 @@ model {
   desktopCode.views_.kitnetwork -[uses]-> desktopCode.shared.names
   desktopCode.views_.kitnetwork -[uses]-> desktopCode.shared.ovcpline
   desktopCode.views_.kitnetwork -[uses]-> desktopCode.shared.settings
+  desktopCode.views_.kitnetwork -[uses]-> desktopCode.views_.ovcprules
   desktopCode.views_.kitupdate -[uses]-> desktopCode.connection.ovcpclient
   desktopCode.views_.kitupdate -[uses]-> desktopCode.shared.settings
   desktopCode.views_.ovcpadmin -[uses]-> desktopCode.connection.ovcpclient

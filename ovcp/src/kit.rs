@@ -220,7 +220,8 @@ async fn run(s: &Shared, at: &Path, job: Job) {
     // It is answered before the network changes, as the screen may be gone after.
     match ask(at, &word, name, password).await {
         Err(e) => {
-            let done = failed(e);
+            // no fault of the kit's: whoever chose it is told why
+            let done = if e == "common" { Done::Because(403, msg!("network.common")) } else { failed(e) };
             s.act(|hub, now| hub.spotify_done(job, done, now)).await;
         }
         Ok(mut rest) => {

@@ -67,6 +67,15 @@ check_name() {
 }
 check_password() { LC_ALL=C grep -qxE '[ -~]{8,63}' <<<"$1" || die "a Wi-Fi password has 8 to 63 characters, and only plain letters, digits and signs"; }
 
+# One that everybody tries first: only for the kit's own network, as the venue's is not ours to choose (#668). Where the word list is not
+# there, any will do.
+common() {
+    local is
+    [ -x "$(command -v cracklib-check)" ] || return 1
+    is=$(LC_ALL=C cracklib-check <<<"$1") || return 1
+    [ -n "$is" ] && [[ $is != *": OK" && $is != *": error loading dictionary" ]]
+}
+
 check_country() { [[ $1 =~ ^[A-Z]{2}$ ]] || die "a country is two letters, such as SE"; }
 country_now() { [ ! -f "$COUNTRY" ] || sed -n 's/.*ieee80211_regdom=\([A-Z][A-Z]\)$/\1/p' "$COUNTRY"; }
 # the country decides which Wi-Fi channels may be used: now, and at every start
@@ -210,7 +219,10 @@ pin() {
     ask pin PAIR
     read -r -t 10 answer <&3
     exec 3>&-
-    [[ $answer =~ \"pin\":\"([0-9]{6})\" ]] || die "no PIN now, after wrong ones: try again in 5 minutes"
+    if ! [[ $answer =~ \"pin\":\"([0-9]{6})\" ]]; then
+        [[ $answer =~ \"seconds\":([0-9]+) ]] || die "the server gives no PIN: $answer"
+        die "no PIN now, after wrong ones: try again in $(((BASH_REMATCH[1] + 59) / 60)) minutes"
+    fi
     echo "PIN: ${BASH_REMATCH[1]}   (for one device, at most 5 minutes)"
 }
 
@@ -269,6 +281,14 @@ start() {
     if [ "$(own_now)" = waits ] && ! waits; then own_again waits; fi
 }
 
+# A password for the label and the display, such as wkmfr-tbqzd-hnxya: 15 letters, 67 bits (#668). No digits, as a phone has them on another
+# page of its keyboard, and no letters that look alike.
+made() {
+    local s
+    s=$(LC_ALL=C tr -dc 'abcdefghjkmnpqrstuvwxyz' </dev/urandom | head -c 15 || true)
+    echo "${s:0:5}-${s:5:5}-${s:10}"
+}
+
 setup() {
     local country='' name password new=''
     [ -f "$OWN" ] && [ ! -f "$NEW" ] || new=yes
@@ -278,15 +298,16 @@ setup() {
         case $1 in
             --country) country=${2^^}; check_country "$country" ;;
             --name) name=$2 ;;
-            --password) password=$2; new= ;;
+            --password) password=$2; new=
+                check_password "$password"
+                ! common "$password" || die "this password is one of the first that are guessed: choose another" ;;
             *) die "$usage" ;;
         esac
         shift 2
     done
     name=${name:-OV DJ}
     [ "$name" = "OV DJ" ] || new=   # the name that a card gives when nobody has written another
-    # no letters or digits that look alike on a label
-    [ -n "$password" ] || password=$(LC_ALL=C tr -dc 'abcdefghjkmnpqrstuvwxyz23456789' </dev/urandom | head -c 10 || true)
+    [ -n "$password" ] || password=$(made)
     check_name "$name"; check_password "$password"
     # not grep -q: it stops reading at the first match, and pipefail takes nmcli's broken pipe for "none"
     nmcli -t -f TYPE device | grep -x wifi >/dev/null || die "NetworkManager finds no Wi-Fi on this computer"
@@ -424,6 +445,8 @@ answer() {
             if [ "$word" = join ] || [ -n "$name" ]; then check_name "$name"; fi
             [ -z "$country" ] || check_country "$country"
             if [ -n "$password" ] || { [ "$word" = own ] && [ -n "$name" ]; }; then check_password "$password"; fi
+            # a word that ovcp/src/kit.rs knows, so that the screen says it in its own language
+            if [ "$word" = own ] && [ -n "$name" ] && common "$password"; then tell "no common"; exit 1; fi
             tell ok
             sleep 1   # the screen hears that it is on its way
             if [ "$word" = join ]; then go_join "$country" "$name" "$password"

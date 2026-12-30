@@ -72,7 +72,7 @@ Without a display and a button: `sudo ovdj-kit empty`, or write the SD card anew
 | | |
 |---|---|
 | No sound, or too low | Is the USB sound card in, and the mixer up? Is the Output level right (above)? `sudo ovdj-kit sound` lists the outputs, and `sudo ovdj-kit sound NAME` picks one. |
-| The device asks for a PIN | Every new device does, once. The box's display shows the PIN while the device asks. If a song plays, a device that is in shows it: ⋯ › Pair another device. So does `sudo ovdj-kit pin`. After five wrong ones, wait 5 minutes. |
+| The device asks for a PIN | Every new device does, once. The box's display shows the PIN while the device asks. If a song plays, a device that is in shows it: ⋯ › Pair another device. So does `sudo ovdj-kit pin`. After five wrong ones, wait 5 minutes; after five more, 10, and so on up to an hour. The display and the devices that are in say so. Pull the plug and plug it in again to start over. |
 | Somebody has the Wi-Fi's password who should not | Change it: Setup › Network. Forget a device you do not know: `UNPAIR` in OV DJ Desktop's OVCP terminal. |
 | The page does not open | Is the phone still on the OV DJ network, and not on mobile data? Try http://10.42.0.1. |
 | The sound cracks or has gaps | `sudo ovdj-kit load` plays for some minutes and says whether this computer keeps up, and what is wrong when it does not: too much to do, too hot, a weak power supply, or a sound card that comes and goes. |

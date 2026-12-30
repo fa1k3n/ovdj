@@ -1683,7 +1683,7 @@ fn command(name: &str, p: &[String]) -> Result<Command, Refusal> {
             (Some("LATER"), 1) => UpdateOp::Later,
             _ => return Err(Refusal::Bad),
         }),
-        "OUTPUTLEVEL" => Command::OutputLevel(match &p[..] {
+        "OUTPUTLEVEL" => Command::OutputLevel(match p {
             [] => None,
             [l] => Some(OutputLevel::of(l).ok_or(Refusal::Bad)?),
             _ => return Err(Refusal::Bad),

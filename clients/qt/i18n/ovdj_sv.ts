@@ -3429,8 +3429,8 @@
         <translation>PIN-koden har 6 siffror.</translation>
     </message>
     <message>
-        <source>Too many wrong PINs. Wait for the next one, at most 5 minutes.</source>
-        <translation>För många fel PIN-koder. Vänta på nästa, högst 5 minuter.</translation>
+        <source>Too many wrong PINs. Pairing is closed for a while, at most an hour: a device that is in shows how long.</source>
+        <translation>För många felaktiga PIN-koder. Parkopplingen är stängd en stund, högst en timme: en enhet som är inne visar hur länge.</translation>
     </message>
     <message>
         <source>Wrong PIN. It changes every 5 minutes and after each pairing.</source>

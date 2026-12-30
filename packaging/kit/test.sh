@@ -50,7 +50,8 @@ if [ -e "$T/cut" ]; then
 fi
 P
 for c in mv rm; do printf '#!/bin/sh\n. "$T/power"\nexec /usr/bin/%s "$@"\n' $c >"$T/bin/$c"; done
-sed -i '1{/^#!/!s/^/#!\/bin\/sh\n/}' "$T/bin/id" "$T/bin/nmcli"
+echo 'read -r p; case $p in password1) echo "$p: it is based on a dictionary word" ;; *) echo "$p: OK" ;; esac' >"$T/bin/cracklib-check"
+sed -i '1{/^#!/!s/^/#!\/bin\/sh\n/}' "$T/bin/id" "$T/bin/nmcli" "$T/bin/cracklib-check"
 chmod +x "$T/bin/"*
 
 [ -e "$share/wireplumber.conf" ] || cp "$here/hardware/wireplumber.conf" "$share/"
@@ -69,6 +70,7 @@ same() { [ "$1" = "$2" ] || bad "\"$1\" is not \"$2\""; }
 touch "$T/no-wifi"; refused "no Wi-Fi" setup; rm "$T/no-wifi"
 [ ! -e "$T/user" ] || bad "a user on a computer without Wi-Fi"
 refused "8 to 63" setup --password short
+refused "first that are guessed" setup --password password1
 refused "1 to 32" setup --name "a name that is much too long for a network"
 refused "cannot be read" setup --name $'B\xe5set'
 refused "two letters" setup --country Sweden
@@ -122,7 +124,7 @@ ok "a kit from an older version may use the sound card from its next start"
 same "$(stat -c %a "$own")" 600
 same "$(nm "$own" ssid)" "OV DJ"; same "$(nm "$own" mode)" ap; same "$(nm "$own" zone)" ovdj
 same "$(nm "$own" address1)" 10.42.0.1/24
-[[ $(nm "$own" psk) =~ ^[a-z2-9]{10}$ ]] || bad "the password"
+[[ $(nm "$own" psk) =~ ^[a-z]{5}(-[a-z]{5}){2}$ ]] || bad "the password"
 says "ws_port = 80" "$home/.config/ovdj/default.toml"
 same "$(nm "$own" key-mgmt)" wpa-psk
 ok "its own network: WPA2, a fixed address and a password for the label"
@@ -150,7 +152,7 @@ for other in 1 2; do
     mkdir -p "$T/other-$other/run" "$T/other-$other/etc"; : >"$T/other-$other/etc/group"
     OVDJ_KIT_ROOT=$T/other-$other kit setup --country SE --name "OV DJ" || bad "the first start of kit $other"
     psk=$(nm "$T/other-$other/${own#"$T/root/"}" psk)
-    [[ $psk =~ ^[a-z2-9]{10}$ ]] || bad "the password of kit $other: $psk"
+    [[ $psk =~ ^[a-z]{5}(-[a-z]{5}){2}$ ]] || bad "the password of kit $other: $psk"
     says "Password:  $psk"
     [[ " ${psks:-$(nm "$own" psk)} " != *" $psk "* ]] || bad "two kits have the password $psk"
     psks="${psks:-$(nm "$own" psk)} $psk"
@@ -289,6 +291,13 @@ touch "$new"; asks "join SE" "Norrvik Arena" arena1234; says "done"; says "regdo
 for wrong in Sweden se 'S;'; do asks "own $wrong" "OV DJ" newpass99; [[ $(cat "$T/out") == "no "* ]] || bad "taken as a country: $wrong"; done
 asks own "" ""; says "done"
 ok "as it came until its network is chosen, and the country with it"
+# the first passwords that are guessed are not for its own network; the venue's is what it is (#668)
+asks own "Rink" password1; same "$(cat "$T/out")" "no common"; same "$(nm "$own" ssid)" "OV DJ"
+asks join "Norrvik Arena" password1; says "done"; asks own "" ""; says "done"
+echo 'read -r p; echo "$p: error loading dictionary"' >"$T/bin/cracklib-check.none"; sed -i '1s/^/#!\/bin\/sh\n/' "$T/bin/cracklib-check.none"; chmod +x "$T/bin/cracklib-check.none"
+mv "$T/bin/cracklib-check" "$T/bin/cracklib-check.on"; mv "$T/bin/cracklib-check.none" "$T/bin/cracklib-check"
+asks own "OV DJ" newpass99; says "done"; mv "$T/bin/cracklib-check.on" "$T/bin/cracklib-check"
+ok "a password that everybody guesses first is refused, and none is without the list of them"
 for wrong in "own|a;b|12345678" "own|Name|short" "join|Name|short" "join||12345678" "reboot||"; do
     IFS='|' read -r a b c <<<"$wrong"; asks "$a" "$b" "$c"; [[ $(cat "$T/out") == "no "* ]] || bad "taken: $wrong"
 done

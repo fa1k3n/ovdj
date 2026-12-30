@@ -119,6 +119,9 @@ Requires:       dnsmasq
 Requires:       nftables
 Requires:       avahi
 Requires:       iw
+# which passwords are guessed first
+Requires:       cracklib
+Requires:       cracklib-dicts
 Requires:       pipewire-pulseaudio
 Requires:       wireplumber
 # ovdj-kit load
