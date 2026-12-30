@@ -269,7 +269,7 @@ Rectangle {
         Loader { active: !sheet.visible && parent.show; anchors.horizontalCenter: parent.horizontalCenter; anchors.bottom: parent.bottom
                  sourceComponent: Component { CardTab { open: match.shown; onPressed: match.shown = !match.shown } } }
     }
-    OvcpScoreEditor { id: score; z: 12; x: nav.width + (parent.width - nav.width - width) / 2
+    OvcpScoreEditor { id: score; onDone: screen.forceActiveFocus(); onVisibleChanged: if (!visible) screen.forceActiveFocus(); z: 12; x: nav.width + (parent.width - nav.width - width) / 2
                      y: sheet.visible && sheet.mode === "max" ? top.height + 46 : stage.y + (sheet.visible ? sheet.y : stage.height - 32 - screen.barH) - height - 8 }
 
     // ---------- banners ----------

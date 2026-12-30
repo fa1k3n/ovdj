@@ -566,6 +566,16 @@ function run(c, p) {
           setTimeout(() => event('MATCHINFO', { score: match.score, period: match.period, clock: match.clock, final: match.final, home: match.home, away: match.away, penalties: match.penalties }, 'MATCH'));
           return [ok(202)];
         }
+        // the time by hand (#687), as the engine reads it: PERIOD n CLOCK mm:ss RUN ON
+        if (/^(PERIOD|CLOCK|RUN)$/i.test(p[2] || '')) {
+          for (let i = 2; i + 1 < p.length; i += 2) {
+            const k = p[i].toLowerCase();
+            if (k === 'clock' && !/^\d+:[0-5]\d$/.test(p[i + 1])) return ['403 MATCH ERROR'];
+            match[k === 'run' ? 'running' : k] = k === 'period' ? +p[i + 1] : k === 'run' ? p[i + 1].toUpperCase() === 'ON' : p[i + 1];
+          }
+          setTimeout(() => event('MATCHINFO', { period: match.period, clock: match.clock, running: match.running ?? null }, 'MATCH'));
+          return [ok(202)];
+        }
         const side = (p[2] || '').toUpperCase(), n = +p[3];
         if (!['HOME', 'AWAY'].includes(side) || !(n >= 0)) return ['403 MATCH ERROR'];
         const sc = [...match.score]; sc[side === 'HOME' ? 0 : 1] = n;

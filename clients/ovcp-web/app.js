@@ -152,6 +152,23 @@ function teamsCommand(home, homeCode, away, awayCode) {
     ` AWAYNAME ${quote(t(away))}${t(awayCode) ? ' AWAYCODE ' + quote(t(awayCode).toUpperCase()) : ''}`;
 }
 
+/** How long the period is, in seconds (before the game the 1st one); null in an overtime of unknown length. */
+function periodLength(period, format) {
+  const s = t => { const m = /^(\d+):(\d\d)$/.exec(t || ''); return m ? +m[1] * 60 + +m[2] : null; };
+  return !format ? (period === 'OT' ? null : 1200) : s(period === 'OT' ? format.overtime : format.length);
+}
+/**
+ * The clock set by hand (#687): `typed` is the time within the period, "12:47" or "1247". The command has the total time, and
+ * begins the 1st period when none has; null when it is no time, or one after the period's end.
+ */
+function clockCommand(typed, period, format) {
+  const m = /^(\d{1,2})[:.]?([0-5]\d)$/.exec(String(typed || '').trim()), most = periodLength(period, format);
+  if (!m || (most !== null && +m[1] * 60 + +m[2] > most)) return null;
+  const before = period === 'OT' ? (format ? format.periods : 3) : Math.max(0, (period || 0) - 1);
+  const t = before * periodLength(1, format) + +m[1] * 60 + +m[2], two = n => String(n).padStart(2, '0');
+  return `MATCH SET ${period ? '' : 'PERIOD 1 '}CLOCK ${two(Math.floor(t / 60))}:${two(t % 60)}`;
+}
+
 /** What a game format's button says: "2×20", and a name that is not its shape has the shape after it (#620). */
 function formatLabel(f) {
   const shape = `${f.periods}×${parseInt(f.length, 10)}`;
@@ -532,7 +549,7 @@ function coverLayer(url) {
 if (typeof module !== 'undefined') {
   module.exports = { gameOn, beforeGame, feedOf, feedText, split, quote, Framer, anyDucked, announceCommands, stopCommands, padCommand, newGameCommand, resendsItself, stopNowCommands, networkNow,
     tr, languageOf, setLanguage, told, toldRefusal, stoppableLanes, stopOrder, groupsOf, nextUp, nextEffectAddr, gameTypePreview, gameTypeFile, gameTypeWords, gameTypeIn, refusalReason, laneSound, addToLane, removeFromLane, cueOnLane, padLayout, sheetDefaultHeight, personName, readoutOrder,
-    lineupState, startOf, waveBars, setupNote, laneTime, laneRuns, standbyPlan, teamsCommand, formatLabel, formatBreak, handsOver, handOverOf, coverLayer, howOver, ARMS };
+    lineupState, startOf, waveBars, setupNote, laneTime, laneRuns, standbyPlan, teamsCommand, clockCommand, formatLabel, formatBreak, handsOver, handOverOf, coverLayer, howOver, ARMS };
 }
 if (typeof document === 'undefined') { /* loaded by the unit test */ } else begin();
 
@@ -1514,6 +1531,7 @@ function main() {
   $('checkagain').onclick = () => { readCheck(); };
   addEventListener('keydown', e => { if (e.key === 'Escape' && !$('check').hidden) openCheck(false); });
 
+  let timeNow = '';   // the clock as the score shows it, for the editor
   function drawScore() {
     const m = S.match;
     const [h, a] = scoreOf(m);
@@ -1530,6 +1548,8 @@ function main() {
       const start = per === 'OT' ? f.periods * len : (typeof per === 'number' && per > 1 ? (per - 1) * len : 0);
       clock = mmss((c - (c >= start ? start : 0)) * 1000);
     }
+    timeNow = c === null ? '' : clock;
+    drawTime();
     // Where it comes from, marked when OVR has not answered; and the match data's own score when it is another one.
     const feed = feedOf(m, S.ovr, 'gametime');
     const src = `<small class="src${feed.adapter !== 'off' && feed.state !== 'ok' ? ' late' : ''}">${feedText(feed)}</small>`;
@@ -1648,11 +1668,32 @@ function main() {
   function drawEdit() {
     const el = $('scoreedit');
     el.hidden = !local.edit;
-    if (!local.edit) return;
+    if (!local.edit) { timeDraft = null; timeWrong = false; return; }
     const from = feedOf(S.match, S.ovr, 'gametime').adapter, byOvr = !!SITES[from];
     const m = S.match, row = side => `<div class="er"><span>${esc(teamCode(m[side]) || tr(side.toUpperCase()))}</span>
       <button class="pm" data-edit="${side}:-1" data-key="score:${side}:-">−</button><b>${local.edit[side]}</b><button class="pm" data-edit="${side}:1" data-key="score:${side}:+">+</button></div>`;
-    el.innerHTML = `${byOvr ? `<p>${tr('The score comes from {site}: a change here holds until its next report.', { site: SITES[from] })}<br><button class="btn" data-edit="byhand">${tr('Keep it by hand')}</button></p>` : ''}${row('home')}${row('away')}${byOvr ? '' : `<button class="btn" data-edit="clock">${tr(m.running ? 'Stop the clock' : 'Start the clock')}</button>`}<button class="btn" data-edit="close">${tr('Done')}</button>`;
+    const most = periodLength(m.period, m.format), len = most === null ? '' : `${Math.floor(most / 60)}:${String(most % 60).padStart(2, '0')}`;
+    const time = `<div class="et" data-id="settime"><input id="clocktime" data-id="clocktime" inputmode="numeric" autocomplete="off" maxlength="5" placeholder="${tr('mm:ss')}" aria-label="${tr('The clock')}"><button class="btn" data-edit="settime">${tr('Set the clock')}</button></div>`
+      + (timeWrong ? `<p class="bad" data-id="wrong">${len ? tr('Write minutes and seconds within the period: 0:00 to {time}.', { time: len }) : tr('Write minutes and seconds, like 2:30.')}</p>` : '')
+      + (from === 'gpio' ? `<p data-id="board">${tr('The scoreboard starts and stops the clock. A time set here goes on from there.')}</p>` : '');
+    // in place: what is being written stays
+    morph(el, `${byOvr ? `<p>${tr('The score and the clock come from {site}: a change here holds until its next report.', { site: SITES[from] })}<br><button class="btn" data-edit="byhand">${tr('Keep it by hand')}</button></p>` : ''}${row('home')}${row('away')}${time}${byOvr ? '' : `<button class="btn" data-edit="clock">${tr(m.running ? 'Stop the clock' : 'Start the clock')}</button>`}<button class="btn" data-edit="close">${tr('Done')}</button>`);
+    drawTime();
+  }
+
+  // The time in the editor goes with the clock, until somebody writes in it: that stays until it is set or the editor closed.
+  let timeDraft = null, timeWrong = false;
+  function drawTime() {
+    const t = $('clocktime');
+    if (!t) return;
+    if (timeDraft === null && document.activeElement !== t) t.value = timeNow;
+  }
+  async function setClock() {
+    const cmd = clockCommand($('clocktime').value, S.match.period, S.match.format);
+    timeWrong = !cmd;
+    if (cmd) { timeDraft = null; $('clocktime').blur(); }
+    render();
+    if (cmd) await act(cmd, tr('The clock'));
   }
 
   // ---------- New game: two presses ----------
@@ -1914,6 +1955,7 @@ function main() {
     if (!b || !local.edit) return;   // closed a moment ago, and not drawn again yet (#371)
     if (b.dataset.edit === 'close') { local.edit = null; render(); return; }
     if (b.dataset.edit === 'byhand') { await act('MATCH GAMETIME OFF', tr('Score by hand')); if (local.edit) { local.edit = scoreDraft(); render(); } return; }
+    if (b.dataset.edit === 'settime') { await setClock(); return; }
     if (b.dataset.edit === 'clock') { await act(`MATCH SET RUN ${S.match.running ? 'OFF' : 'ON'}`, tr('The clock')); return; }
     const [side, d] = b.dataset.edit.split(':');
     const n = Math.max(0, local.edit[side] + +d);
@@ -1923,6 +1965,9 @@ function main() {
     const r = await act(`MATCH SET ${side.toUpperCase()} ${n}`, tr('Score'), b.dataset.key).finally(() => editing--);
     if (r && local.edit && !editing) { local.edit = scoreDraft(); render(); }
   });
+  $('scoreedit').addEventListener('keydown', e => { if (e.key === 'Enter' && e.target.id === 'clocktime' && local.edit) { e.preventDefault(); setClock(); } });
+  $('scoreedit').addEventListener('input', e => { if (e.target.id === 'clocktime') { timeDraft = e.target.value; timeWrong = false; render(); } });
+  $('scoreedit').addEventListener('focusin', e => { if (e.target.id === 'clocktime') e.target.select(); });
   addEventListener('resize', render);
 
   // The Game sheet's tabs, its sizes, and dragging its top edge.

@@ -243,6 +243,21 @@ private slots:
         const QJsonObject f14{{"periods", 2}, {"length", "20:00"}, {"intermission", "15:00"}, {"overtime", "05:00"}, {"shootout", true}};
         QCOMPARE(clockInPeriod("17:13", 2, youth), "2:13");
         QCOMPARE(clockInPeriod("41:10", "OT", f14), "1:10");
+        // the clock by hand (#687), written within the period and sent as the total time
+        const QJsonObject handball{{"periods", 2}, {"length", "30:00"}, {"overtime", "none"}}, open{{"periods", 2}, {"length", "20:00"}, {"overtime", "open"}};
+        QCOMPARE(clockCommand("28:55", 1, handball), "MATCH SET CLOCK 28:55");
+        QCOMPARE(clockCommand("8:55", 2, handball), "MATCH SET CLOCK 38:55");
+        QCOMPARE(clockCommand("855", 2, handball), "MATCH SET CLOCK 38:55");
+        QCOMPARE(clockCommand(" 30.00 ", 2, handball), "MATCH SET CLOCK 60:00");
+        QCOMPARE(clockCommand("30:01", 1, handball), "");
+        QCOMPARE(clockCommand("5:00", 0, handball), "MATCH SET PERIOD 1 CLOCK 05:00");
+        QCOMPARE(clockCommand("5:00", QJsonValue::Null), "MATCH SET PERIOD 1 CLOCK 05:00");
+        QCOMPARE(clockCommand("19:55", 2), "MATCH SET CLOCK 39:55");
+        QCOMPARE(clockCommand("1:10", "OT", f14), "MATCH SET CLOCK 41:10");
+        QCOMPARE(clockCommand("5:01", "OT", f14), "");
+        QCOMPARE(clockCommand("25:00", "OT", open), "MATCH SET CLOCK 65:00");
+        for (const char *bad : {"1:75", "12", "", "x"})
+            QCOMPARE(clockCommand(bad, 1, f14), "");
         QCOMPARE(formatSays(gameFormat(youth)), "3 periods of 15 min. Intermission 10 min.");
         QCOMPARE(formatSays(gameFormat(f14)), "2 periods of 20 min, then overtime of 5 min and a shootout. Intermission 15 min.");
         // named by its shape, with the break in a tooltip (#620)

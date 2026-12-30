@@ -1127,7 +1127,7 @@ Needs: the standard game; on **Home goal** a song with a clear beat from **Media
 
 ### A53. Alerts
 
-Covers: DC-144, DC-148, DC-149, RP-181, RP-182, RP-183, RP-184, RP-192, RW-42
+Covers: DC-144, DC-148, DC-149, RP-181, RP-182, RP-183, RP-184, RP-192, RW-42, DC-184, RW-49
 Needs: the standard game, no game followed on OVR, a phone that is paired, and headphones set up (A28). For step 8 a game on OVR.
 
 1. In **Automation & Alerts**, press **Choose** at **An alert of your own**. Write "Raffle: read the numbers", a time 3 minutes from now, and that
@@ -1139,9 +1139,9 @@ Needs: the standard game, no game followed on OVR, a phone that is paired, and h
 5. Add **One minute left of a period**. In **In-game**, press the score and then **Next period** and **Start the clock**. → The clock in the
    score goes by the second. Note what it says, and restart Engine: `systemctl --user restart ovdj-engine-dev`. → When it is back, the clock has
    gone on as if Engine had never been away, and the bar at the top says to check it against the arena's.
-6. In the OVCP terminal: `MATCH SET CLOCK 18:50`. → Ten seconds later: "1 minute left of the 1st period: announce it", and it counts down. Press
+6. Press the score, write 18:50 and press **Set the clock**. → Ten seconds later: "1 minute left of the 1st period: announce it", and it counts down. Press
    **Stop the clock**. → The time is gone from the banner. Press **Start the clock**. → It is back.
-7. Add **The intermission ends** with the intermission 1 minute and 30 s before. `MATCH SET CLOCK 20:00`. → The clock stands. 30 s later: "The
+7. Add **The intermission ends** with the intermission 1 minute and 30 s before. Set the clock to 20:00. → The clock stands. 30 s later: "The
    intermission is soon over". Press **Next period**. → The banner goes.
 8. Follow a game on OVR that is played and add **A penalty ends**. → About 10 s before a player is back: "Player back: #17 home", with the right number and
    side, and no name. It can be some seconds wrong, as OVR is late.
@@ -1219,7 +1219,7 @@ Needs: a few songs in the music folder. Best done with someone who plays the mus
 2. Look at **In-game**. → **Home goal**, **Away goal**, **7-metre throw**, **Suspension**, **Time-out**, **Break music**, **Half-time** and
    **Crowd SFX**. Is anything missing, or in the way?
 3. Give the lanes songs, and play some of a game: a goal, a suspension, a time-out. → Each cuts in at once.
-4. Open the score at the bottom, press **Next half**, set the clock to 28:55 and start it. → It says **Half 1**. After five seconds
+4. Open the score at the bottom, press **Next half**, write 28:55, press **Set the clock** and then **Start the clock**. → It says **Half 1**. After five seconds
    In-game says **1 minute left of the 1st half: announce it**.
 5. Let the clock reach 30:00. → **Half-time** starts by itself.
 6. In **Automation & Alerts**, open **Goal song at a goal** and give a home player a song. Press **Home goal** in In-game. → It asks who
@@ -1288,12 +1288,12 @@ voltage of the scoreboard's jack before anything is connected.** Without the har
 2. Start the arena's clock. → It says that the clock runs, and **In-game** has the 1st period and a clock that follows the arena's. If it says the
    opposite of what is so, change `running` to `"high"`.
 3. Stop and start it ten times, sometimes fast. → The desk follows at once each time, and after it the two clocks are within a second.
-4. Click the clock in **In-game** and set it wrong by a minute. → It goes on from there. Set it right.
+4. Click the score in **In-game**, write a time that is wrong by a minute and press **Set the clock**. → It goes on from there. Set it right.
 5. In **Automation & Alerts**, add **One minute left of a period**, and **Intermission music when a period ends** with **Intermission**. Start and
    stop the arena's clock in the period. → No music starts or stops: that is yours to do. Set the clock to 18:50 while the arena's runs. → The
    alert comes ten seconds later. Let the period run out. → The intermission's music starts when the arena's clock stops, or within a minute if
-   the desk's clock was some seconds behind (#552). Start the next period. → No music starts. Set the clock to 39:55, stop the arena's clock a second
-   later, and restart the Engine at once. → About a minute after it is back the intermission's music starts (#579).
+   the desk's clock was some seconds behind (#552). Start the next period. → No music starts. Set the clock to 19:55, stop the
+   arena's clock a second later, and restart the Engine at once. → About a minute after it is back the intermission's music starts (#579).
 6. Write down what the arena's clock does before the game and in the intermission: does the desk's clock start when a warm-up or an
    intermission is counted down on the scoreboard?
 7. Pull the cable out while the clock runs. → The desk's clock stops. Press **By hand**, and go on with the clock in **In-game**.
