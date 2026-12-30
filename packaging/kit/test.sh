@@ -89,6 +89,7 @@ for c in "loginctl enable-linger ovdj" "systemctl --user enable ovdj-engine.serv
 same "$(tail -1 "$LOG")" "nmcli --wait 30 connection up OV DJ kit"
 says "default-sink-volume = 1.0" "$home/.config/wireplumber/wireplumber.conf.d/60-ovdj-kit.conf"
 [ -e "$T/root/etc/ovdj-kit/as-it-came" ] || bad "a new kit does not say that nobody has set it up"
+[ "$(grep -n "enable --now ovdj-kit-closed.service" "$LOG" | head -1 | cut -d: -f1)" -lt "$(grep -n "connection up OV DJ kit" "$LOG" | head -1 | cut -d: -f1)" ] || bad "its networks are not kept apart before its own starts (#669)"
 ok "a kit is set up, and its network comes last"
 
 same "$(grep -c ^audio: "$T/root/etc/group")" 1
@@ -102,6 +103,7 @@ same "$(tr '\n' '|' <"$avahi")" "[server]|use-ipv4=yes|[publish]|publish-a-on-ip
 for w in '"http"' '"mdns"' '"ssh"' '"5270"'; do says "$w" "$here/ovdj-cable.xml"; done
 ! grep -q '"dhcp"\|"dns"' "$here/ovdj-cable.xml" || bad "the kit gives out addresses on the venue's network"
 : >"$LOG"; kit start || bad "start"
+says "systemctl enable --now ovdj-kit-closed.service" "$LOG"
 ! grep -q 'set-default-zone\|avahi' "$LOG" || bad "the zone that somebody chose afterwards is taken away at the next start"
 ok "screens reach it by a cable, and ovdj.local is its IPv4 address"
 
