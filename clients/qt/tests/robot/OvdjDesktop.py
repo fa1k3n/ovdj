@@ -200,6 +200,36 @@ class OvdjDesktop:
         self.start_ovcp_server()
 
     @keyword
+    def another_address_of_the_server(self):
+        """HOST:PORT that leads to the suite's server, for a client that has never been there: to it, another server."""
+        def carry(a, b):
+            try:
+                while data := a.recv(65536):
+                    b.sendall(data)
+            except OSError:
+                pass
+            for s in (a, b):
+                try:
+                    s.shutdown(socket.SHUT_RDWR)
+                except OSError:
+                    pass
+
+        def serve(at):
+            while True:
+                here, _ = at.accept()
+                try:
+                    there = socket.create_connection((self.host, self.ovcp_port))
+                except OSError:
+                    here.close()
+                    continue
+                for pair in ((here, there), (there, here)):
+                    threading.Thread(target=carry, args=pair, daemon=True).start()
+
+        at = socket.create_server(("127.0.0.1", 0))
+        threading.Thread(target=serve, args=(at,), daemon=True).start()
+        return "%s:%d" % at.getsockname()
+
+    @keyword
     def the_servers_pin(self):
         """The PIN last printed in the server's log."""
         def check():

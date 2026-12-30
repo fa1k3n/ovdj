@@ -3,7 +3,7 @@ import QtQuick.Controls.Basic
 import QtQuick.Dialogs
 import Ovdj.Core
 
-// Setup, in tabs (#140, DC-85): a few panels that belong together in each. Server: where the OVCP server is. Sound: equally loud songs
+// Setup, in tabs (#140, DC-85): a few panels that belong together in each. OV DJ Engine (`server`): where the OVCP server is. Sound: equally loud songs
 // (#109), the music's level during announcements (#108), a lost output (#60). Game: what feeds the match (#77, #191). Venues: a venue's songs, saved for
 // planning at home (#177) and read there (#178). Then the controllers (#435), the Spotify login through the server, and the look. Admin (#232): only on an admin's screen.
 Item {
@@ -19,7 +19,7 @@ Item {
     // the tabs, and what is wrong in each: a dot. What only the server knows is not guessed at while it is away.
     readonly property bool up: Ovcp.connected
     readonly property var tabs: [
-        { is: "server", name: qsTr("Server"), wrong: !up || Ovcp.access === "none", asks: KitUpdate.asks }]
+        { is: "server", name: Names.engine, wrong: !up || Ovcp.access === "none", asks: KitUpdate.asks }]
         // only with a portable kit (#641); the dot: something went wrong with its Wi-Fi
         .concat(KitNetwork.on ? [{ is: "network", name: qsTr("Network"), wrong: up && !!KitUpdate.network.wrong }] : []).concat([
         { is: "sound", name: qsTr("Sound"), wrong: up && (!!OvcpGame.sound.bad || OvcpGame.headphones.ok === false || DeskSound.error !== "" || DeskSound.voiceError !== "") },
@@ -94,42 +94,37 @@ Item {
                 id: serverCol
                 width: parent.width; spacing: 10
                 Row { width: parent.width; spacing: 8
-                    Field { id: url; objectName: "server-url"; width: parent.width - connectBtn.width - 8; text: Ovcp.address; onAccepted: connectBtn.clicked() }
+                    Field { id: url; objectName: "server-url"; width: parent.width - connectBtn.width - 8; text: Ovcp.address; onAccepted: connectBtn.clicked()
+                            Connections { target: Ovcp; function onAddressChanged() { url.text = Ovcp.address } } } // also back, after Cancel in the PIN's dialog
                     Btn { id: connectBtn; objectName: "btn-connect"; height: 40; kind: "acc"; text: qsTr("Connect")
                           onClicked: {
                               if (!AppSettings.ovcpValid(url.text)) { OvcpViews.toast(qsTr("Not a server address: a host, or host:port")); return }
                               const before = Ovcp.address
                               AppSettings.ovcpAddress = url.text
+                              if (Ovcp.address === before) Ovcp.pinWanted()
                               if (Ovcp.address === before && !Ovcp.connected) OvcpViews.toast(qsTr("Trying again…"))
                               url.text = Ovcp.address
                           } } }
                 Txt { objectName: "server-status"; px: 13; color: Ovcp.connected && Ovcp.access !== "none" ? Rink.ok : Rink.warn
                       text: Ovcp.connected ? (Ovcp.access === "none" ? qsTr("Reached %1, which does not know this computer yet") : Ovcp.access === "readonly" ? qsTr("Connected to %1, to look only") : qsTr("Connected to %1")).arg(Ovcp.address) : qsTr("Connecting to %1 …").arg(Ovcp.address) }
+                Btn { objectName: "pair-enter"; visible: Ovcp.access === "none"; height: 40; text: qsTr("Enter the PIN…"); onClicked: Ovcp.pinWanted() }
                 Txt { width: parent.width; wrapMode: Text.WordWrap; elide: Text.ElideNone; px: 12; color: Rink.mute
                       text: qsTr("The computer that plays the music. A host name such as nuc.local is enough; the port 5270 is added.") }
             }
         }
         // a portable kit's updates (#490)
         EngineUpdate { width: parent.width }
-        // a server on another computer lets this one in once it is paired (#208)
+        // another device is let in with a PIN, and this computer forgotten (#208); this one's PIN is asked for in PinDialog (#732)
         Panel {
             objectName: "pair-panel"
-            visible: Ovcp.access !== ""
+            visible: Ovcp.access === "full" || Ovcp.access === "readonly"
             width: parent.width; height: pairCol.height + 60
-            title: Ovcp.access === "none" ? qsTr("Pair this computer") : qsTr("Paired computers")
-            accent: Ovcp.access === "none" ? Rink.warn : Rink.blue
+            title: qsTr("Paired computers")
+            accent: Rink.blue
             Column {
                 id: pairCol
                 width: parent.width; spacing: 10
-                Row { visible: Ovcp.access === "none"; spacing: 8
-                    Field { id: pin; objectName: "pair-pin"; width: 160; placeholderText: qsTr("PIN, 6 digits"); inputMethodHints: Qt.ImhDigitsOnly; maximumLength: 7
-                            onAccepted: pairBtn.clicked()
-                            Connections { target: Ovcp; function onAccessChanged() { if (Ovcp.access !== "none") pin.text = "" } } }
-                    Btn { id: pairBtn; objectName: "pair-go"; height: 40; kind: "acc"; text: qsTr("Pair"); onClicked: Ovcp.pair(pin.text) } }
-                Txt { objectName: "pair-error"; visible: Ovcp.access === "none" && text !== ""; px: 13; color: Rink.danger; text: Ovcp.pairError }
-                Txt { visible: Ovcp.access === "none"; width: parent.width; wrapMode: Text.WordWrap; elide: Text.ElideNone; px: 12; color: Rink.mute
-                      text: qsTr("The PIN is on a device that is paired already: here in %1, or in OV DJ Web's menu under Pair another device. It is also in Engine's log. This is done once.").arg(Names.desktop) }
-                Row { visible: Ovcp.access !== "none"; spacing: 8
+                Row { spacing: 8
                     Btn { objectName: "pair-show"; visible: Ovcp.access === "full"; height: 32; text: Ovcp.pin.minutes ? qsTr("Hide the PIN") : qsTr("Pair another device")
                           onClicked: Ovcp.pin.minutes ? Ovcp.hidePin() : Ovcp.askPin() }
                     Btn { objectName: "pair-forget"; visible: Ovcp.paired; height: 32; text: qsTr("Forget this computer"); onClicked: Ovcp.unpair() } }
@@ -137,7 +132,7 @@ Item {
                 Txt { visible: !!Ovcp.pin.minutes; px: 13; color: Rink.ink; elide: Text.ElideNone
                       text: Ovcp.pin.pin ? qsTr("Type it on the new device within %1 min. It is good for one device.").arg(Ovcp.pin.minutes)
                                         : qsTr("Pairing is closed after wrong PINs. A new PIN in %1 min.").arg(Ovcp.pin.minutes) }
-                Txt { visible: Ovcp.access !== "none"; width: parent.width; wrapMode: Text.WordWrap; elide: Text.ElideNone; px: 12; color: Rink.mute
+                Txt { width: parent.width; wrapMode: Text.WordWrap; elide: Text.ElideNone; px: 12; color: Rink.mute
                       text: qsTr("A computer, tablet or phone other than the one that runs Engine is let in once it has given the PIN.") }
             }
         }

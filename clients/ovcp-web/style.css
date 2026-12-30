@@ -106,7 +106,7 @@ body.offline .stage,body.offline .score{opacity:.35;pointer-events:none;filter:g
 .menu .langs select{width:100%;min-height:44px;font-size:16px;background:var(--panel);color:var(--text);border:1px solid var(--line);border-radius:8px;padding:6px 8px}
 .menu button{padding:10px 12px;border-radius:8px;color:var(--text);font-size:14px}.menu button:hover{background:var(--panel2)}
 .pinout{padding:6px 12px 10px;color:var(--mute);font-size:13px;white-space:normal}.pinout b{display:block;color:var(--acc);font-size:30px;letter-spacing:.12em;font-variant-numeric:tabular-nums}
-.pairview{position:fixed;inset:0;z-index:40;display:grid;place-items:center;background:linear-gradient(180deg,rgba(9,24,30,.7),rgba(8,20,25,.85)),var(--arena,none) center 30%/cover,#0b1a20}
+.pairview{position:fixed;inset:0;z-index:40;display:grid;place-items:safe center;overflow:auto;background:linear-gradient(180deg,rgba(9,24,30,.7),rgba(8,20,25,.85)),var(--arena,none) center 30%/cover,#0b1a20}
 .paircard{width:440px;padding:30px 34px;display:flex;flex-direction:column;gap:14px;background:var(--bg)}
 .paircard .plogo{width:56px;height:56px}
 .paircard h1{font-size:26px}
@@ -119,7 +119,8 @@ body.offline .stage,body.offline .score{opacity:.35;pointer-events:none;filter:g
 .paircard label.ro input{width:18px;height:18px;accent-color:var(--acc)}
 .primary{background:var(--acc);color:var(--onacc);font-weight:700;font-size:18px;text-align:center;border-radius:10px;padding:12px}
 .primary:disabled{opacity:.5;cursor:default}
-.paircard .err{color:var(--danger);min-height:20px;font-size:14px}
+.paircard .err{color:var(--danger);font-size:14px;font-weight:600}.paircard .err:empty{display:none}
+.where h2{font-size:15px;font-weight:600;margin-bottom:4px}.where ul{padding-left:18px;font-size:14px;line-height:1.4;color:var(--mute)}.where li{margin:3px 0}.where b{color:var(--text);font-weight:600}
 
 /* left nav */
 .nav{border-right:1px solid var(--line);background:var(--navbg);display:flex;flex-direction:column;align-items:center;padding-top:14px;gap:6px;z-index:5}

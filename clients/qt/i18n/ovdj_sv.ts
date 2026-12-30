@@ -2946,8 +2946,8 @@
         <translation>Mixer</translation>
     </message>
     <message>
-        <source>%1 at %2 does not know this computer yet: pair it in Setup › Server</source>
-        <translation>%1 på %2 känner inte den här datorn än: para ihop dem i Ställ in › Server</translation>
+        <source>%1 at %2 does not know this computer yet. Press here to enter the PIN.</source>
+        <translation>%1 på %2 känner inte den här datorn än. Tryck här för att skriva PIN-koden.</translation>
     </message>
     <message>
         <source>Connecting to %1 at %2 …</source>
@@ -3433,8 +3433,8 @@
         <translation>För många felaktiga PIN-koder. Parkopplingen är stängd en stund, högst en timme: en enhet som är inne visar hur länge.</translation>
     </message>
     <message>
-        <source>Wrong PIN. It changes every 5 minutes and after each pairing.</source>
-        <translation>Fel PIN-kod. Den byts var 5:e minut och efter varje ihopparning.</translation>
+        <source>Wrong PIN. Look again: it changes every 5 minutes and after each pairing.</source>
+        <translation>Fel PIN-kod. Titta igen: den byts var 5:e minut och efter varje ihopparning.</translation>
     </message>
     <message>
         <source>Not connected.</source>
@@ -4739,24 +4739,16 @@
         <translation>Ansluter till %1 …</translation>
     </message>
     <message>
+        <source>Enter the PIN…</source>
+        <translation>Skriv PIN-koden…</translation>
+    </message>
+    <message>
         <source>The computer that plays the music. A host name such as nuc.local is enough; the port 5270 is added.</source>
         <translation>Datorn som spelar musiken. Ett datornamn som nuc.local räcker; porten 5270 läggs till.</translation>
     </message>
     <message>
-        <source>Pair this computer</source>
-        <translation>Para ihop den här datorn</translation>
-    </message>
-    <message>
         <source>Paired computers</source>
         <translation>Ihopparade datorer</translation>
-    </message>
-    <message>
-        <source>PIN, 6 digits</source>
-        <translation>PIN-kod, 6 siffror</translation>
-    </message>
-    <message>
-        <source>Pair</source>
-        <translation>Para ihop</translation>
     </message>
     <message>
         <source>Hide the PIN</source>
@@ -4981,10 +4973,6 @@
     <message>
         <source>Controllers</source>
         <translation>Kontroller</translation>
-    </message>
-    <message>
-        <source>The PIN is on a device that is paired already: here in %1, or in OV DJ Web's menu under Pair another device. It is also in Engine's log. This is done once.</source>
-        <translation>PIN-koden finns på en enhet som redan är ihopparad: här i %1, eller i menyn i OV DJ Web under Para ihop en enhet till. Den finns också i loggen för Engine. Det här görs en gång.</translation>
     </message>
     <message>
         <source>A computer, tablet or phone other than the one that runs Engine is let in once it has given the PIN.</source>
@@ -6196,6 +6184,53 @@
     </message>
 </context>
 <context>
+    <name>PinDialog</name>
+    <message>
+        <source>Pair with %1</source>
+        <translation>Para ihop med %1</translation>
+    </message>
+    <message>
+        <source>%1 does not know this computer yet. This is done once.</source>
+        <translation>%1 känner inte den här datorn än. Det här görs en gång.</translation>
+    </message>
+    <message>
+        <source>PIN, 6 digits</source>
+        <translation>PIN-kod, 6 siffror</translation>
+    </message>
+    <message>
+        <source>Where is the PIN?</source>
+        <translation>Var finns PIN-koden?</translation>
+    </message>
+    <message>
+        <source>On %1's own display, if it has one</source>
+        <translation>På den egna displayen på %1, om den har en</translation>
+    </message>
+    <message>
+        <source>On a device that is in: %1, or in %2 %3</source>
+        <translation>På en enhet som är inne: %1, eller i %2 %3</translation>
+    </message>
+    <message>
+        <source>⋯ › Pair another device</source>
+        <translation>⋯ › Parkoppla en enhet till</translation>
+    </message>
+    <message>
+        <source>Setup › %1 › Pair another device</source>
+        <translation>Ställ in › %1 › Para ihop en enhet till</translation>
+    </message>
+    <message>
+        <source>On the computer with %1: %2</source>
+        <translation>På datorn med %1: %2</translation>
+    </message>
+    <message>
+        <source>Cancel</source>
+        <translation>Avbryt</translation>
+    </message>
+    <message>
+        <source>Pair</source>
+        <translation>Para ihop</translation>
+    </message>
+</context>
+<context>
     <name>PlayersList</name>
     <message>
         <source>%1: not found, the team's plays</source>
@@ -7149,8 +7184,8 @@
 <context>
     <name>WifiList</name>
     <message>
-        <source>To let Engine join another network, connect to ovdj.local first, in Setup › Server. The address it has now will not work there.</source>
-        <translation>För att Engine ska kunna ansluta till ett annat nät: anslut först till ovdj.local, i Ställ in › Server. Adressen den har nu fungerar inte där.</translation>
+        <source>To let Engine join another network, connect to ovdj.local first, in Setup › %1. The address it has now will not work there.</source>
+        <translation>För att Engine ska kunna ansluta till ett annat nät: anslut först till ovdj.local, i Ställ in › %1. Adressen den har nu fungerar inte där.</translation>
     </message>
     <message>
         <source>Looking for networks…</source>

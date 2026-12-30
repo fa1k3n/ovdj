@@ -78,6 +78,9 @@ OvcpClient::OvcpClient(QObject *parent) : QObject(parent), m_name(defaultName())
     m_retry.setSingleShot(true);
     connect(&m_retry, &QTimer::timeout, this, &OvcpClient::open);
     m_ping.setInterval(5000);
+    m_pairClosed.setSingleShot(true);
+    m_pairClosed.setInterval(5 * 60 * 1000);
+    connect(&m_pairClosed, &QTimer::timeout, this, &OvcpClient::pairClosedChanged);
     m_factsSoon.setSingleShot(true);
     m_factsSoon.setInterval(1000);
     connect(&m_factsSoon, &QTimer::timeout, this, &OvcpClient::factsChanged);
@@ -279,6 +282,10 @@ void OvcpClient::setAccess(const QString &access, const QString &error) {
         return;
     m_access = access;
     m_pairError = error;
+    if (access == "full" || access == "readonly")
+        m_before = m_address;
+    if (access != "none")
+        openPairing();
     emit accessChanged();
 }
 
@@ -311,17 +318,31 @@ void OvcpClient::setPairing(const QString &name, const QString &token) {
 void OvcpClient::pair(const QString &pin) {
     static const QRegularExpression six("^[0-9]{6}$");
     const QString p = QString(pin).remove(' ');
+    const auto refused = [this](const QString &why) {
+        setAccess(m_access, why);
+        emit pairRefused();
+    };
     if (!six.match(p).hasMatch())
-        return setAccess(m_access, tr("The PIN has 6 digits."));
+        return refused(tr("The PIN has 6 digits."));
     // the token in the reply is kept in handle(), so also after a PAIR from the terminal
-    const QString id = request("PAIR " + p + " " + OvcpLine::quote(m_name), [this](const OvcpMessage &m) {
-        if (m.code == 503)
-            setAccess(m_access, tr("Too many wrong PINs. Pairing is closed for a while, at most an hour: a device that is in shows how long."));
-        else if (!m.ok())
-            setAccess(m_access, tr("Wrong PIN. It changes every 5 minutes and after each pairing."));
+    const QString id = request("PAIR " + p + " " + OvcpLine::quote(m_name), [this, refused](const OvcpMessage &m) {
+        if (m.code == 503) {
+            m_pairClosed.start();
+            refused(tr("Too many wrong PINs. Pairing is closed for a while, at most an hour: a device that is in shows how long."));
+            emit pairClosedChanged();
+        } else if (!m.ok())
+            refused(tr("Wrong PIN. Look again: it changes every 5 minutes and after each pairing."));
     });
     if (id.isEmpty())
-        setAccess(m_access, tr("Not connected."));
+        refused(tr("Not connected."));
+}
+
+/// A PIN may be tried again: with another server, or with this one when it has been away.
+void OvcpClient::openPairing() {
+    if (!m_pairClosed.isActive())
+        return;
+    m_pairClosed.stop();
+    emit pairClosedChanged();
 }
 
 void OvcpClient::unpair() {

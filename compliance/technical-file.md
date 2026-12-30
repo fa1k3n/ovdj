@@ -109,7 +109,7 @@ They need the supplier's RoHS statement (**Person**), and little else.
 
 | | How it is told apart |
 |---|---|
-| The box's system | One image: Fedora IoT with OV DJ in it. Its version is in `/usr/share/ovdj/kit/version`, and OV DJ Desktop shows it under Setup › Server |
+| The box's system | One image: Fedora IoT with OV DJ in it. Its version is in `/usr/share/ovdj/kit/version`, and OV DJ Desktop shows it under Setup › OV DJ Engine |
 | OV DJ Engine, OV DJ Desktop | The package's version (`packaging/ovdj.spec`) |
 | What a version was built from | The git tag of the release. See [Making a release](../docs/release.md) |
 | Firmware | The Pi's comes from Fedora's packages in the image. The HAT has none, but an identity chip |
