@@ -1,4 +1,4 @@
-# 0014: Every screen pairs, also on the box's own Wi-Fi
+# 0014: Every device pairs, also on the box's own Wi-Fi
 
 - **Status:** accepted
 - **Date:** 2026-12-28
@@ -12,16 +12,16 @@ had it. With it anyone in range could stop the music, change the Wi-Fi or send t
 
 ## Decision
 
-- **Being on a network lets nobody in.** A screen on another computer gives the PIN once, whichever network it is on.
+- **Being on a network lets nobody in.** Another device gives the PIN once, whichever network it is on.
 - **Each box makes a Wi-Fi password of its own** at its first start: 10 random letters and digits (about 49 bits). Whoever sets the box up may
   choose another.
-- **The box's display shows how to get in**, since the first phone has nothing else to ask: the Wi-Fi's name and password until a screen is
-  connected, and the PIN while a screen asks. Whoever can read it stands at the box, and could as well pull its plug.
+- **The box's display shows how to get in**, since the first phone has nothing else to ask: the Wi-Fi's name and password until a device is
+  connected, and the PIN while a device asks. Whoever can read it stands at the box, and could as well pull its plug.
 - **A new way in is added to the list below and to the test**, `whoever_has_not_paired_is_refused_on_every_way_in`.
 
 ### Every way in, on the box
 
-"Paired" is a screen that has given the PIN and sends its token. "The box itself" is a program on it.
+"Paired" is a device that has given the PIN and sends its token. "The box itself" is a program on it.
 
 | Way in | What | Who may use it |
 |---|---|---|
@@ -38,14 +38,14 @@ had it. With it anyone in range could stop the music, change the Wi-Fi or send t
 
 On its Wi-Fi networks the firewall (`packaging/kit/ovdj.xml`) lets nothing else through. On another computer than the box the web port is 5271, both
 listen on that computer alone until `ovcp.address` says otherwise, and MCP (5272) is off until it is turned on, on that computer alone, and asks
-for a paired screen's token too.
+for a paired device's token too.
 
 ## Consequences
 
 - One step more for a new phone, once. It is a step that OV DJ on a laptop always had.
 - **After the update, phones that a box let in before are asked for the PIN once.** `open_network` in their setup file is read and does nothing.
-- **A box without a display** needs `sudo ovdj-kit pin`, by `ssh` or with a keyboard, for its first screen; so its card needs a password for
-  `admin`. After that a paired screen shows the PIN.
+- **A box without a display** needs `sudo ovdj-kit pin`, by `ssh` or with a keyboard, for its first device; so its card needs a password for
+  `admin`. After that a paired device shows the PIN.
 - OVCP and the web screen are not encrypted. On the box's own Wi-Fi the network's WPA2 covers them from those who do not have its password; whoever
   has it could listen, and take a token. Encrypting them is not part of this decision.
 

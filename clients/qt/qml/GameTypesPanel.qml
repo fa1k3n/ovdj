@@ -60,7 +60,7 @@ Panel {
                                   options: [["", qsTr("None")], ["hockey", qsTr("Ice hockey")], ["bandy", qsTr("Bandy")], ["skating", qsTr("Figure skating")], ["handball", qsTr("Handball")],
                                             ["basketball", qsTr("Basketball")], ["wrestling", qsTr("Professional wrestling")], ["hall", qsTr("Another hall sport")]] }
                         Txt { width: parent.width - sportHead.width - sportBox.width - 20; height: 40; wrapMode: Text.WordWrap; elide: Text.ElideNone; px: 12; color: Rink.mute; verticalAlignment: Text.AlignVCenter
-                              text: qsTr("The picture behind In-game, on every screen.") } }
+                              text: qsTr("The picture behind In-game, on every device.") } }
                     // to another computer: the venue's, or from it
                     Flow { width: parent.width; spacing: 8; visible: g.saving === "new" && Venues.sticks.length > 0
                         Repeater { model: Venues.sticks

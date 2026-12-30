@@ -142,7 +142,7 @@ pin 333333
 < 503 PAIR FAILED
 [screen]
 < 101 WARNING
-<~ {"message":"Too many wrong PINs from a screen that has not paired: no new screen gets in for 5 min"}
+<~ {"message":"Too many wrong PINs from a device that has not paired: no new device gets in for 5 min"}
 > UNSUBSCRIBE STATE
 < 202 UNSUBSCRIBE OK
 > PAIR

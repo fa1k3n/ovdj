@@ -316,7 +316,7 @@ void OvcpClient::pair(const QString &pin) {
     // the token in the reply is kept in handle(), so also after a PAIR from the terminal
     const QString id = request("PAIR " + p + " " + OvcpLine::quote(m_name), [this](const OvcpMessage &m) {
         if (m.code == 503)
-            setAccess(m_access, tr("Too many wrong PINs. Pairing is closed for a while, at most an hour: a screen that is in shows how long."));
+            setAccess(m_access, tr("Too many wrong PINs. Pairing is closed for a while, at most an hour: a device that is in shows how long."));
         else if (!m.ok())
             setAccess(m_access, tr("Wrong PIN. It changes every 5 minutes and after each pairing."));
     });

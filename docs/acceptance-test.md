@@ -801,7 +801,7 @@ Needs: a live game as in A36. On a day without games, use the test server with i
 open <http://127.0.0.1:8080/fake/goal> or `/fake/timeout` in a browser.
 
 1. Open **In-game**. → At the bottom the tabs **Events**, **Home**, **Away** and **Officials**. The newest event is last.
-2. Click an event. → It is struck through. On another screen (<http://localhost:5271/>, or port 8080) it is struck too.
+2. Click an event. → It is struck through. In OV DJ Web (<http://localhost:5271/>, or port 8080) it is struck too.
 3. Hold it for one second. → Nothing. Hold it for 3 seconds. → A green ring fills round the pointer, and the line is gone.
 4. Open **Home**. → Goalies first, then line 1, 2, 3, and the coaches last. Click some names as you read them.
 5. When a new event comes → a number on the tab **Events**. Open it. → The number goes away.
@@ -827,7 +827,7 @@ Needs: the standard game.
    the right edge, and the song is not seen through it. Click it. → Its settings open. Choose **8 s**, then **Remove the
    hand-over**. → The chip is gone. Set it again as in step 2.
 7. Press **Stop music**. Take all songs off **Break music**, and press **Home goal**. → The song ends as usual, and the bar at the top says that there is nothing to go over to. Wait a minute and open
-   **Media**. → The bar still says it. Click it. → It is gone. Restart OV DJ Desktop. → A screen that starts later shows the last one again.
+   **Media**. → The bar still says it. Click it. → It is gone. Restart OV DJ Desktop. → A device that starts later shows the last one again.
    Click it away.
 8. Put songs on Break music. In **Sessions**, press **Save this setup as one…** and save it as `UAT hand over`. Choose **Nothing** under **Goes
    over to**, and save. → **Sessions** says "Changed since". Press **Start from it** at **UAT hand over**, and once more. → Home goal goes over to Break music.
@@ -957,7 +957,7 @@ Needs: a computer that still has Puckspin, with your own set-up. Do this before 
 7. Look in **Setup › Server** and **Sessions**. → The address you had, and all your saved sessions.
 8. Run `ls ~/.local/share/ovdj ~/.local/share/ovdj/sessions` on the computer that runs Engine. → The files are called `ovcp-…` and
    `….ovcp.json`. None is called `rcp-…` or `….rcp.json`.
-9. If you have a Companion, a screen or a script of your own that connects to `/rcp`: use it. → It works as before. Engine's log says
+9. If you have a Companion, a device or a script of your own that connects to `/rcp`: use it. → It works as before. Engine's log says
    "uses the old path /rcp".
 
 ### A45. The first-time tour
@@ -1195,7 +1195,7 @@ Best done with someone who runs shows: write down what they look for and do not 
 ### A56. The background is the sport's
 
 Covers: DC-158, RW-43, RP-188
-Needs: the standard game, and OV DJ Web open on another screen.
+Needs: the standard game, and OV DJ Web open on another device.
 
 1. In **Sessions**, start from **Hockey**. → Behind **In-game** is the hockey rink, as before.
 2. Start from **Professional wrestling**. → It is a ring instead, on every page and in OV DJ Web.
@@ -1624,23 +1624,23 @@ Engine runs on the laptop. Phone and laptop are on the same Wi-Fi. Find the lapt
 Covers: DC-93, RP-28, RP-29, RP-30
 Needs: a phone or a tablet, and the standard game.
 
-1. On the phone, open `http://LAPTOP-ADDRESS:5271/`. → **Pair this screen**. It shows and does nothing before that.
+1. On the phone, open `http://LAPTOP-ADDRESS:5271/`. → **Pair this device**. It shows and does nothing before that.
 2. Write `000000` and press **Pair**. → It says that the PIN is wrong.
-3. On the laptop, press **Pair another screen** in **Setup › Server**. → A PIN of 6 digits.
+3. On the laptop, press **Pair another device** in **Setup › Server**. → A PIN of 6 digits.
 4. Write the PIN and a name on the phone, and press **Pair**. → The screen opens.
 5. Close the page and open it again. Restart Engine. → No PIN is asked for.
-6. On the phone, press **⋯** and **Pair another screen**. → A new PIN: the first one is used up.
-7. Press **⋯** and **Forget this screen**. → It asks for a PIN again. Pair it.
+6. On the phone, press **⋯** and **Pair another device**. → A new PIN: the first one is used up.
+7. Press **⋯** and **Forget this device**. → It asks for a PIN again. Pair it.
 
-### C2. A screen that can only look **[HW]**
+### C2. A device that can only look **[HW]**
 
 Covers: RP-29
 Needs: C1.
 
-1. On the phone, forget the screen and pair it again with **View only** ticked.
+1. On the phone, forget the device and pair it again with **View only** ticked.
 2. Play a song on the laptop. → The phone shows it.
 3. Press a shortcut on the phone. → Nothing plays.
-4. Forget the screen, and pair it without **View only**.
+4. Forget the device, and pair it without **View only**.
 
 ### C3. Play a game from the screen **[HW]**
 
@@ -1746,7 +1746,7 @@ all songs off **Penalty**.
    **Stop music**. → It goes when the song has faded out, and nothing on the page moves.
 5. Do it on a phone too. → In In-game the bar is the three buttons, and over Media and Setup also the song and its time left. Can you reach
    **Stop now** with your thumb, and do you ever press it when you meant **In-game**?
-6. Pair a screen that can only look (C2). → It has the bar, without buttons.
+6. Pair a device that can only look (C2). → It has the bar, without buttons.
 7. Open the screen in a browser on a computer, play a song, and open **Media**. Press **Esc**. → The music fades out. Do the same in
    **Setup**. → The same. Play a song, and in **In-game** press the score and then **Esc**. → The score editor closes, and the music plays
    on. Press **Esc** again. → The music fades out.
@@ -1989,7 +1989,7 @@ Needs: E1, D3, and a microphone. Two computers if you can.
 Covers: DC-34, RP-42
 Needs: the standby set-up of A29 with the arena's sound card first.
 
-1. Play **Break music** and pull the sound card's USB plug. → The red banner on every screen within some seconds.
+1. Play **Break music** and pull the sound card's USB plug. → The red banner on every device within some seconds.
 2. Press **Switch to standby**. → The music goes on where the standby is connected.
 3. Put the plug back and press **Switch back to …**. → The arena has the music again.
 
@@ -2147,7 +2147,7 @@ Needs: G3, opened as `http://ovdj.local`, a Wi-Fi you know, and for step 3 OV DJ
 4. Open it on another phone. → That one must give a PIN: the display shows it, or `sudo ovdj-kit pin`.
 5. Switch your Wi-Fi's router off and on again, with nobody touching the kit. → When the router is back, so is the kit, on the same network.
 6. Switch the router off for five minutes. → After about two minutes the kit makes its own network. The display says **Hittar inte** and the network's name, in turn with
-   **Klar**; so does a screen that joins the kit's own network. When the router is back the kit stays on its own network, until you choose yours again or start the kit anew.
+   **Klar**; so does a device that joins the kit's own network. When the router is back the kit stays on its own network, until you choose yours again or start the kit anew.
 7. Leave the phone asleep for ten minutes on your network, and wake it. → The kit is still there, on the same network.
 8. In **Setup › Network**, press **Its own** and **Use its own**, and pull the kit's power out about two seconds later. Put it in again. → Within two
    minutes the kit has a network: its own, or yours if it had not begun to change.
@@ -2168,11 +2168,11 @@ Needs: G4, on the venue's Wi-Fi, and OV DJ Desktop on a laptop on the same Wi-Fi
 
 1. In OV DJ Desktop, connect to `ovdj.local`. Get the PIN with `sudo ovdj-kit pin` on the Pi, and pair. → **Connected**. There is no
    tab **Admin** in **Setup**.
-2. In the OVCP terminal, write `PAIRED`. → The names of the paired screens, with the laptop's.
+2. In the OVCP terminal, write `PAIRED`. → The names of the paired devices, with the laptop's.
 3. On the Pi, run `sudo ovdj-kit admin "NAME"` with that name. → "… is an admin now". The tab **Admin** comes at once.
 4. Play a song, stop it, and press **Check** there. → Nothing was changed.
 5. Run `sudo ovdj-kit admin "NAME" off`. → The tab goes away.
-6. Run it with a name that is not there. → It says that no paired screen has that name.
+6. Run it with a name that is not there. → It says that no paired device has that name.
 
 ### G7. A hand-over on the beat, on the Pi **[HW] [2 PC]**
 
@@ -2216,7 +2216,7 @@ It has only been tried in a virtual PC: never on a Pi.
 5. Pull the power and plug it in again. → It plays again. Write down how long it took.
 6. Put the card in the computer. → **ovdj-label.txt** has the name, and says that the password is the one you chose. Both passwords are gone from ovdj-kit.txt.
 7. Put the card back and start the kit. Run `ssh admin@ovdj.local`, and there `sudo journalctl | grep -E "must pair|pairing PIN"`. → At least one line
-   with "screens on other computers must pair", and none with "pairing PIN" (#667).
+   with "other devices must pair", and none with "pairing PIN" (#667).
 
 ### G10. Update the kit from a USB stick **[HW] [2 PC]**
 
@@ -2225,7 +2225,7 @@ Needs: G9, and a signed update newer than what the kit runs. There is none until
 
 1. Copy the update, a file that ends with `.ovdj-update`, to a USB stick.
 2. Play songs on the kit, and put the stick in. Let them play for at least 5 minutes. → Nothing is heard of it, and the kit does not start again.
-3. Stop the song. → Within some minutes the kit starts again by itself, and the screens come back. Shortcuts, songs and the Wi-Fi are as before.
+3. Stop the song. → Within some minutes the kit starts again by itself, and the devices come back. Shortcuts, songs and the Wi-Fi are as before.
 4. Leave the stick in, and pull the power and plug it in. → It starts as usual, and does not update again.
 5. Do steps 1 to 3 with a newer update still, and pull the power about a minute after the song is stopped. Start the kit, and play nothing. →
    It starts, and within some minutes it runs the new version, if need be after one more start by itself (#609). **Setup › Server** does not say that the update did not work.
@@ -2264,7 +2264,7 @@ Needs: the box of #532, with a card as in G9 and an `admin` password in **ovdj-k
    sides, and easy to read from where you stand?
 2. Run `ssh admin@ovdj.local`, and there `sudo /usr/libexec/ovdj/ovdj-panel check`. → **ok** on every line. If not, it says what to look at. If the display and
    the lamp are both missing, run `ls /proc/device-tree/leds` and send what it says: Fedora may have started with another device tree than the Pi's.
-3. Open <http://ovdj.local> on a phone, press **Skip** if a guide asks for the kit's network, and press **Home goal**. → Loud and clear from LINE OUT, on a new card where only the `admin` line in **ovdj-kit.txt** was changed (#652). The display has the song and who made it, **1 skärm**, a bar that grows as it
+3. Open <http://ovdj.local> on a phone, press **Skip** if a guide asks for the kit's network, and press **Home goal**. → Loud and clear from LINE OUT, on a new card where only the `admin` line in **ovdj-kit.txt** was changed (#652). The display has the song and who made it, **1 enhet**, a bar that grows as it
    plays, and two meters, **L** and **R**, that follow the music with no delay you can see.
 4. Copy a song with a cover and a long title to the kit, and play it. → The cover is on the left, and the title moves to its end and begins again, evenly. Listen for a
    minute, also while the title moves. → No gaps in the sound. Play a song with one side silent. → Only the other meter moves.
@@ -2330,7 +2330,7 @@ written down as an issue, before the box goes to a venue.
    A guide opened on the phone when it connected: press **Skip** for now. The laptop asks too, when OV DJ Desktop connects on the box's Wi-Fi: skip it there as well.
    - **The first start's guide** (#641), when nothing plays: on the phone, **Setup › Network**, **Guide**, **Open**. Choose the country, **Its own network**, and a name and a password of
      your own. → **Pass**: the phone says which network to join, and within a minute the box's display shows the new name and password. Join it with the phone and go back to the page: it goes on by
-     itself, and **Setup › Network** has the new name. Join it with the laptop: OV DJ Desktop finds the box, and does not ask again. Switch the box off and on. → **Pass**: the same network comes back, and no screen asks.
+     itself, and **Setup › Network** has the new name. Join it with the laptop: OV DJ Desktop finds the box, and does not ask again. Switch the box off and on. → **Pass**: the same network comes back, and no device asks.
 6. **The display, the lamp and the button**: G12, steps 1–3 and 7–8. → **Pass**: as written there.
 
 **Heat** (the case is PETG-CF; PETG softens at about 80 °C)
@@ -2358,7 +2358,7 @@ written down as an issue, before the box goes to a venue.
 15. **Wi-Fi range.** With a phone on the box's own Wi-Fi, walk away through the hall. → **Pass**: the phone's screen still answers within a second at 20 m with
     the box at the boards. Write down where it stopped.
 16. **LAN.** With a cable to the venue's network, and the box's own Wi-Fi as it is. Open <http://ovdj.local>, and then `http://` and the box's address on the cable, on a computer or phone on that
-    network. → **Pass**: both open, and a screen that is new there is asked for the PIN on the box's display. The desk on the same network finds the box and plays it. The other
+    network. → **Pass**: both open, and a device that is new there is asked for the PIN on the box's display. The desk on the same network finds the box and plays it. The other
     computers there still get their addresses from the venue's router.
     - **Nothing passes through** (#669): join the venue's Wi-Fi with the phone, switch its mobile data off, and open a page that is only on that network, such as the router's own at its address.
       It has to open, or this shows nothing. Join the box's Wi-Fi instead, and open the same address anew. → **Pass**: it does not open, and <http://ovdj.local> does.
@@ -2477,7 +2477,7 @@ Needs: H6 and a phone on the same Wi-Fi. Windows must call that network **privat
 
 1. In **Change the setup…**, write `address = "0.0.0.0"` under `[ovcp]`, save, and choose **Restart, with the setup as it is now**. → Windows may ask
    if OV DJ Engine may use the network. Allow it on private networks only.
-2. Find the computer's address with `ipconfig`. Open `http://ITS-ADDRESS:5271/` on the phone. → **Pair this screen**.
+2. Find the computer's address with `ipconfig`. Open `http://ITS-ADDRESS:5271/` on the phone. → **Pair this device**.
 3. Find the PIN with **Show the log (and the PIN)**. Pair, and press **Home goal** on the phone. → It plays.
 4. If you can be administrator: remove the program, and install it for everybody with the firewall choice ticked. → Windows does not ask, and
    the phone gets in. In **Windows Defender Firewall**, the rule **OV DJ** is for private networks only.
@@ -2655,7 +2655,7 @@ Write **OK**, **Fail** or **Skipped**, and a few words.
 | B16 | Several controllers | laptop, two or more controllers [HW] | |
 | B17 | A mixing surface | laptop, a USB MIDI mixer [HW] | |
 | C1 | Open it and pair | laptop, phone or tablet [HW] | |
-| C2 | A screen that can only look | laptop, phone or tablet [HW] | |
+| C2 | A device that can only look | laptop, phone or tablet [HW] | |
 | C3 | Play a game from the screen | laptop, phone or tablet [HW] | |
 | C4 | Songs from the phone | laptop, phone or tablet [HW] | |
 | C5 | Setup on the screen: game type, new game and teams | laptop, phone or tablet [HW] | |

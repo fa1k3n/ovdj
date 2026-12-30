@@ -1065,7 +1065,7 @@ impl Hub {
                 let wall = self.wall(now);
                 match self.pairing.pair(&pin, &screen, readonly, now, wall) {
                     Ok(token) => {
-                        eprintln!("paired the screen {screen:?}{}", if readonly { " (read only)" } else { "" });
+                        eprintln!("paired the device {screen:?}{}", if readonly { " (read only)" } else { "" });
                         self.save_screens(out);
                         // A screen paired again under this name: its old token is gone, and so is its connection.
                         for (i, c) in self.clients.iter_mut() {
@@ -1120,7 +1120,7 @@ impl Hub {
                 if let Err(code) = self.pairing.admin(&screen, on) {
                     return vec![format!("{code} {name} ERROR")];
                 }
-                eprintln!("the screen {screen:?} is {} admin", if on { "an" } else { "no longer an" });
+                eprintln!("the device {screen:?} is {} admin", if on { "an" } else { "no longer an" });
                 self.save_screens(out);
                 for c in self.clients.values_mut().filter(|c| c.screen.as_deref() == Some(&screen)) {
                     c.admin = on || c.trusted;
@@ -1138,7 +1138,7 @@ impl Hub {
                 if !self.pairing.unpair(&screen) {
                     return vec![format!("404 {name} ERROR")];
                 }
-                eprintln!("forgot the screen {screen:?}");
+                eprintln!("forgot the device {screen:?}");
                 self.save_screens(out);
                 // Its connections end; from another computer it must pair again.
                 for (i, c) in &self.clients {
@@ -1562,7 +1562,7 @@ impl Hub {
         self.core.playing()
     }
 
-    /// The PIN for a new screen, and how long it is good for ([`Pairing::pin`]).
+    /// The PIN for a new device, and how long it is good for ([`Pairing::pin`]).
     pub fn pin(&mut self, now: u64) -> (Option<String>, u64) {
         self.pairing.pin(now)
     }

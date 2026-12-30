@@ -122,7 +122,7 @@ impl Pairing {
     /// The paired screens from their JSON; a file that cannot be read is an error, so it is not overwritten
     /// unnoticed. True when it had tokens themselves (before #667), and is to be saved again.
     pub fn load(&mut self, json: &str) -> Result<bool, String> {
-        let f: File = serde_json::from_str(json).map_err(|e| format!("the paired screens cannot be read ({e})"))?;
+        let f: File = serde_json::from_str(json).map_err(|e| format!("the paired devices cannot be read ({e})"))?;
         self.screens = f.screens;
         let mut old = false;
         for s in self.screens.iter_mut().filter(|s| !s.key.starts_with(HASHED)) {

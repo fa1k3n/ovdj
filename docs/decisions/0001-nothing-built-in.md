@@ -16,7 +16,7 @@ The engine had six lanes and two channels in its code. A venue with another soun
 
 ## Consequences
 
-- An empty engine is not a fault. It says so in its log and to the screens (`setup.message`), and a screen shows that instead of an empty page.
+- An empty engine is not a fault. It says so in its log and to the devices (`setup.message`), and a device shows that instead of an empty page.
 - The installed service starts with the shipped `/usr/share/ovdj/default.toml` (channels 1 and 2) when the user has no file. That is `--config` too, not something built in.
 - A mistake in the file, or a key it does not know, stops the engine at start and names the line.
 - Lanes that were saved come back after a restart ([0003](0003-game-types-belong-to-the-screen.md)). Only a new state has none.

@@ -172,7 +172,7 @@ async fn run(s: &Shared, at: &Path, job: Job) {
         // who, for whoever wonders afterwards; never the password
         _ => (),
     }
-    eprintln!("the kit's network: a screen asks for {}", if let NetworkOp::Join(n, ..) = op { n.as_str() } else { "the kit's own" });
+    eprintln!("the kit's network: a device asks for {}", if let NetworkOp::Join(n, ..) = op { n.as_str() } else { "the kit's own" });
     let (word, name, password, country) = match op {
         NetworkOp::Info | NetworkOp::Scan => return,
         NetworkOp::Own(None, c) => ("own", "", "", c),

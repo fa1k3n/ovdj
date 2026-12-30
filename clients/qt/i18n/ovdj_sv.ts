@@ -140,12 +140,12 @@
         <translation>Vem som får se det här</translation>
     </message>
     <message>
-        <source>The computer that runs Engine always may. Other screens only when they are chosen here.</source>
-        <translation>Datorn som kör Engine får det alltid. Andra skärmar bara när de är valda här.</translation>
+        <source>The computer that runs Engine always may. Other devices only when they are chosen here.</source>
+        <translation>Datorn som kör Engine får det alltid. Andra enheter bara när de är valda här.</translation>
     </message>
     <message>
-        <source>No other screens are paired</source>
-        <translation>Inga andra skärmar är ihopparade</translation>
+        <source>No other devices are paired</source>
+        <translation>Inga andra enheter är ihopparade</translation>
     </message>
     <message>
         <source>%1 (this computer)</source>
@@ -829,8 +829,8 @@
         <translation>Däck %1 har ingen genväg: välj en i Ställ in › Kontroller</translation>
     </message>
     <message>
-        <source>This screen may not do that (pair it with Engine)</source>
-        <translation>Den här skärmen får inte göra det (para ihop den med Engine)</translation>
+        <source>This device may not do that (pair it with Engine)</source>
+        <translation>Den här enheten får inte göra det (para ihop den med Engine)</translation>
     </message>
     <message>
         <source>Level: %1</source>
@@ -1074,8 +1074,8 @@
         <translation>Knapp %1 gör: %2. Välj:</translation>
     </message>
     <message>
-        <source>The same as in the Set list: it goes for every screen, and is saved with the game type.</source>
-        <translation>Samma som i låtlistan: det gäller på alla skärmar och sparas med matchtypen.</translation>
+        <source>The same as in the Set list: it goes for every device, and is saved with the game type.</source>
+        <translation>Samma som i låtlistan: det gäller på alla enheter och sparas med matchtypen.</translation>
     </message>
     <message>
         <source>The name on the key</source>
@@ -1884,8 +1884,8 @@
         <translation>Annan hallsport</translation>
     </message>
     <message>
-        <source>The picture behind In-game, on every screen.</source>
-        <translation>Bilden bakom Match, på alla skärmar.</translation>
+        <source>The picture behind In-game, on every device.</source>
+        <translation>Bilden bakom Match, på alla enheter.</translation>
     </message>
     <message>
         <source>Planned for %1: its computer plays its own files, with the points and levels set here.</source>
@@ -2377,8 +2377,8 @@
         <translation>Skickar %1 till OV DJ Engine</translation>
     </message>
     <message>
-        <source>The music plays as usual, and this screen has to stay on.</source>
-        <translation>Musiken spelar som vanligt, och den här skärmen måste vara på.</translation>
+        <source>The music plays as usual, and this device has to stay on.</source>
+        <translation>Musiken spelar som vanligt, och den här enheten måste vara på.</translation>
     </message>
     <message>
         <source>Stop sending</source>
@@ -2397,8 +2397,8 @@
         <translation>OV DJ Engine uppdateras</translation>
     </message>
     <message>
-        <source>It starts again now. This screen finds it by itself, in about 2 minutes.</source>
-        <translation>Den startar om nu. Den här skärmen hittar den själv, om ungefär 2 minuter.</translation>
+        <source>It starts again now. This device finds it by itself, in about 2 minutes.</source>
+        <translation>Den startar om nu. Den här enheten hittar den själv, om ungefär 2 minuter.</translation>
     </message>
     <message>
         <source>Close</source>
@@ -2453,8 +2453,8 @@
         <translation>Från USB-minnet. Musiken spelar som vanligt.</translation>
     </message>
     <message>
-        <source>Another screen sends it. The music plays as usual.</source>
-        <translation>En annan skärm skickar den. Musiken spelar som vanligt.</translation>
+        <source>Another device sends it. The music plays as usual.</source>
+        <translation>En annan enhet skickar den. Musiken spelar som vanligt.</translation>
     </message>
     <message>
         <source>The USB stick has OV DJ %1</source>
@@ -3247,8 +3247,8 @@
         <translation>Inte ansluten till Engine</translation>
     </message>
     <message>
-        <source>This screen may only look</source>
-        <translation>Den här skärmen får bara titta</translation>
+        <source>This device may only look</source>
+        <translation>Den här enheten får bara titta</translation>
     </message>
     <message>
         <source>Engine did not do it</source>
@@ -3363,8 +3363,8 @@
         <translation>PIN-koden har 6 siffror.</translation>
     </message>
     <message>
-        <source>Too many wrong PINs. Pairing is closed for a while, at most an hour: a screen that is in shows how long.</source>
-        <translation>För många felaktiga PIN-koder. Parkopplingen är stängd en stund, högst en timme: en skärm som är inne visar hur länge.</translation>
+        <source>Too many wrong PINs. Pairing is closed for a while, at most an hour: a device that is in shows how long.</source>
+        <translation>För många felaktiga PIN-koder. Parkopplingen är stängd en stund, högst en timme: en enhet som är inne visar hur länge.</translation>
     </message>
     <message>
         <source>Wrong PIN. It changes every 5 minutes and after each pairing.</source>
@@ -3401,8 +3401,8 @@
         <translation>%1: kom inte fram</translation>
     </message>
     <message>
-        <source>This screen may not do that (pair it with Engine)</source>
-        <translation>Den här skärmen får inte göra det (para ihop den med Engine)</translation>
+        <source>This device may not do that (pair it with Engine)</source>
+        <translation>Den här enheten får inte göra det (para ihop den med Engine)</translation>
     </message>
     <message>
         <source>%1: that song is at the venue. Pick it on Spotify in Media to hear it here</source>
@@ -4697,16 +4697,16 @@
         <translation>Göm PIN-koden</translation>
     </message>
     <message>
-        <source>Pair another screen</source>
-        <translation>Para ihop en skärm till</translation>
+        <source>Pair another device</source>
+        <translation>Para ihop en enhet till</translation>
     </message>
     <message>
         <source>Forget this computer</source>
         <translation>Glöm den här datorn</translation>
     </message>
     <message>
-        <source>Type it on the new screen within %1 min. It is good for one screen.</source>
-        <translation>Skriv den på den nya skärmen inom %1 min. Den gäller för en skärm.</translation>
+        <source>Type it on the new device within %1 min. It is good for one device.</source>
+        <translation>Skriv den på den nya enheten inom %1 min. Den gäller för en enhet.</translation>
     </message>
     <message>
         <source>Pairing is closed after wrong PINs. A new PIN in %1 min.</source>
@@ -4917,8 +4917,8 @@
         <translation>Kontroller</translation>
     </message>
     <message>
-        <source>The PIN is on a screen that is paired already: here in %1, or on the web screen's menu under Pair another screen. It is also in Engine's log. This is done once.</source>
-        <translation>PIN-koden finns på en skärm som redan är ihopparad: här i %1, eller i webbskärmens meny under Para ihop en skärm till. Den finns också i loggen för Engine. Det här görs en gång.</translation>
+        <source>The PIN is on a device that is paired already: here in %1, or in OV DJ Web's menu under Pair another device. It is also in Engine's log. This is done once.</source>
+        <translation>PIN-koden finns på en enhet som redan är ihopparad: här i %1, eller i menyn i OV DJ Web under Para ihop en enhet till. Den finns också i loggen för Engine. Det här görs en gång.</translation>
     </message>
     <message>
         <source>A computer, tablet or phone other than the one that runs Engine is let in once it has given the PIN.</source>
@@ -5591,8 +5591,8 @@
         <translation>%1: inte ansluten till Engine</translation>
     </message>
     <message>
-        <source>This screen may not do that (pair it with Engine)</source>
-        <translation>Den här skärmen får inte göra det (para ihop den med Engine)</translation>
+        <source>This device may not do that (pair it with Engine)</source>
+        <translation>Den här enheten får inte göra det (para ihop den med Engine)</translation>
     </message>
     <message>
         <source>No game chosen</source>
@@ -6362,8 +6362,8 @@
         <translation>Genvägen %1 finns inte nu</translation>
     </message>
     <message>
-        <source>This screen may not do that (pair it with Engine)</source>
-        <translation>Den här skärmen får inte göra det (para ihop den med Engine)</translation>
+        <source>This device may not do that (pair it with Engine)</source>
+        <translation>Den här enheten får inte göra det (para ihop den med Engine)</translation>
     </message>
     <message>
         <source>Headphones: that song is not in the music folder</source>

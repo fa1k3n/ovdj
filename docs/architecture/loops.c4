@@ -5,7 +5,7 @@ views {
 
   dynamic view loopPress {
     title 'Loop 1: a press, and what the screens show of it'
-    description 'Ends by itself: no screen sends a command because of an event'
+    description 'Ends by itself: no device sends a command because of an event'
     operator -> ovdj.desktop.pages 'presses a shortcut'
     ovdj.desktop.pages -> ovdj.desktop.inGame 'which lane'
     ovdj.desktop.inGame -> ovdj.desktop.client 'PLAY 1-60, with a REQ'
@@ -13,7 +13,7 @@ views {
     ovdj.engine.server -> ovdj.engine.hub 'the line and the time'
     ovdj.engine.hub -> ovdj.engine.core 'the command'
     ovdj.engine.core -> ovdj.engine.hub 'reply, events, audio'
-    ovdj.engine.hub -> ovdj.engine.server 'for every screen'
+    ovdj.engine.hub -> ovdj.engine.server 'for every device'
     ovdj.engine.server -> ovdj.desktop.client 'RES, 101 PLAY'
     ovdj.desktop.client -> ovdj.desktop.inGame 'the event'
     ovdj.desktop.inGame -> ovdj.desktop.pages 'what plays now'
@@ -82,7 +82,7 @@ views {
     ovdj.engine.hub -> ovdj.engine.automation 'goal, clock, period_end'
     ovdj.engine.automation -> ovdj.engine.hub 'an alert, or the goal song'
     ovdj.engine.hub -> ovdj.engine.server 'ALERT, MATCHINFO'
-    ovdj.engine.server -> ovdj.desktop.client 'to every screen'
+    ovdj.engine.server -> ovdj.desktop.client 'to every device'
     ovdj.desktop.client -> ovdj.desktop.automations 'the alert'
     ovdj.desktop.automations -> ovdj.desktop.pages 'counts down'
     ovdj.desktop.pages -> operator 'sees it'

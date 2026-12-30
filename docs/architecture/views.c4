@@ -10,7 +10,7 @@ views {
 
   view containers of ovdj {
     title 'The containers of OV DJ'
-    description 'What runs, and on what: one engine, any number of screens'
+    description 'What runs, and on what: one engine, any number of devices'
     include *
     style element.tag = #trouble {
       color amber

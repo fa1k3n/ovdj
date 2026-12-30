@@ -301,7 +301,7 @@ impl Net {
     }
 }
 
-/// Whether the log has the PIN for a new screen: yes, unless `OVDJ_PIN_IN_LOG` is `no`, which the kit's package sets.
+/// Whether the log has the PIN for a new device: yes, unless `OVDJ_PIN_IN_LOG` is `no`, which the kit's package sets.
 pub fn pin_in_log() -> bool {
     std::env::var_os("OVDJ_PIN_IN_LOG").is_none_or(|v| v != "no")
 }
@@ -331,7 +331,7 @@ pub async fn serve_with(s: Net, tcp: TcpListener, ws: TcpListener, web: Option<P
                         if pin != shown {
                             match &pin {
                                 Some(_) if !in_log => {}
-                                Some(p) => eprintln!("pairing PIN for a new screen: {p} (for {} min)", left.div_ceil(60_000)),
+                                Some(p) => eprintln!("pairing PIN for a new device: {p} (for {} min)", left.div_ceil(60_000)),
                                 None => eprintln!("pairing closed after wrong PINs; a new PIN in {} min", left.div_ceil(60_000)),
                             }
                             shown = pin;

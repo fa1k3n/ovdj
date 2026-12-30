@@ -167,7 +167,7 @@ class Panel(unittest.TestCase):
         self.assertEqual(turns(new | {"wifi": None})[2], ["Ready", "10.42.0.1"], "on the venue's network")
         song = {"playing": {"title": "Mål", "artist": None}}
         asks = lambda **more: panel.says(READY | {"engine": READY["engine"] | {"asking": True} | more, "pin": "048213"})[0]
-        self.assertEqual(texts(asks()), ["PIN", "048 213", "PIN for the new screen"])
+        self.assertEqual(texts(asks()), ["PIN", "048 213", "PIN for the new device"])
         self.assertEqual(asks(**song)["kind"], "song", "the screen there is can show it")
         self.assertEqual(asks(screens=0, **song)["big"], "048 213")
         self.assertIn("Too many: wait 20 min", texts(panel.says(new | {"engine": new["engine"] | {"asking": True}, "pin": 20})[0]))
@@ -180,14 +180,14 @@ class Panel(unittest.TestCase):
         song = {"clip": "a", "title": "Mål", "artist": "Åke", "position": 30_000, "length": 120_000}
         says = lambda **more: panel.says(READY | {"engine": READY["engine"] | {"playing": song | more}})[0]
         rows = painted(says(), 0)
-        for text in ("Mål", "Åke", "–1:30", "ovdj.local   ·   2 screens", "L", "R"):
+        for text in ("Mål", "Åke", "–1:30", "ovdj.local   ·   2 devices", "L", "R"):
             self.assertTrue(has(rows, text), text)
         self.assertEqual(rows[41][:220], b"\x0f" * 55 + b"\x03" * 165)
         self.assertTrue(has(painted(says(), 10), "–1:20"), "it goes on between two answers of the engine")
         self.assertTrue(has(painted(says(), 500), "–0:00"))
         for length in (None, 0):
             self.assertFalse(any(painted(says(artist=None, length=length))[41][:220]))
-        self.assertIn("1 screen", panel.says(READY | {"engine": {"screens": 1, "playing": song}})[0]["foot"])
+        self.assertIn("1 device", panel.says(READY | {"engine": {"screens": 1, "playing": song}})[0]["foot"])
 
     def test_the_cover_stands_beside_the_title(self):
         page = panel.says(READY | {"engine": READY["engine"] | {"playing": {"title": "Mål", "artist": None}}})[0]
@@ -511,7 +511,7 @@ class Whole(unittest.TestCase):
         self.shows("No sound", "The USB sound card is missing")
         (self.t / "cards").write_text(" 1 [S3 ]: USB-Audio - Sound Blaster Play! 3\n")
         self.engine.status = {"screens": 0, "playing": {"title": "Mål", "artist": None}, "sound": True}
-        self.shows("Mål", "ovdj.local   ·   0 screens")
+        self.shows("Mål", "ovdj.local   ·   0 devices")
         # stopped at the end of the day, it leaves the display for what comes last
         p.send_signal(signal.SIGTERM)
         p.wait()
@@ -610,7 +610,7 @@ while True:
         time.sleep(4)
         self.shows(no=("ovdj.local", "wkmfr-tbqzd-hnxya"), within=2)
         self.engine.status = READY["engine"] | {"screens": 0, "asking": True}
-        self.assertEqual(max(map(max, self.shows("048 213", "PIN for the new screen", within=3))), 15)
+        self.assertEqual(max(map(max, self.shows("048 213", "PIN for the new device", within=3))), 15)
         self.engine.pin = None
         self.shows("Wrong PIN", within=3)
         self.engine.status = READY["engine"] | {"screens": 1}
