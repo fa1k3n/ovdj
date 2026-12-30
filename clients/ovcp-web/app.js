@@ -1953,7 +1953,7 @@ function main() {
   function askWho(pad) {
     const addr = pad.dataset.play, ask = access !== 'readonly' && ['cued', 'empty'].includes(pad.dataset.st) && whoScored(S.automation, S.match, S.ovr, addr);
     if (!ask) return false;
-    who = { ...ask, addr, name: pad.querySelector('b').textContent, key: pad.dataset.key, typed: '', number: -1 };
+    who = { ...ask, addr, at: performance.now(), name: pad.querySelector('b').textContent, key: pad.dataset.key, typed: '', number: -1 };
     const line = (S.roster && S.roster[who.side] && S.roster[who.side].players) || [];
     const says = p => { const n = line.find(x => x.number === p.number); return (n && [n.first, n.last].filter(Boolean).join(' ')) || title(p.clip); };
     $('whohead').textContent = tr('{name}: who scored?', who);
@@ -1997,6 +1997,14 @@ function main() {
     for (const b of $('whoall').children) b.classList.toggle('dim', !b.dataset.who.startsWith(typed));
     runWho(Math.max(who.wait, 3000));
   }
+  // a double-click on the shortcut (#695): the card has come under the finger, and the second press is the shortcut's all the same
+  document.addEventListener('click', e => {
+    if (!who || performance.now() - who.at > 600) return;
+    const on = p => { const r = p.getBoundingClientRect(); return e.clientX >= r.left && e.clientX < r.right && e.clientY >= r.top && e.clientY < r.bottom; };
+    if (![...document.querySelectorAll('[data-play]')].some(p => p.dataset.play === who.addr && on(p))) return;
+    e.stopImmediatePropagation();
+    scorer(-1);
+  }, true);
   $('who').onclick = e => { const b = e.target.closest('[data-who]'); if (b) scorer(+b.dataset.who); };
   $('whoall').addEventListener('scroll', () => { if (who) runWho(Math.max(who.wait, 3000)); }, { passive: true });
   addEventListener('keydown', e => {

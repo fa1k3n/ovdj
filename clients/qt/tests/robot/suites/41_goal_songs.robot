@@ -52,6 +52,8 @@ The Goal Shortcut Asks Who Scored
     Should Be Visible    who-17
     Text Should Contain    who-title    Home goal: who scored?
     Take Screenshot    who-scored
+    # no double-click (#695)
+    Sleep    0.7s
     Click    who-17
     Should Not Be Visible    who-scored
     OVCP Log Should Contain    → PLAY 1-60 goals/away-horn ONCE    timeout=3s
@@ -144,3 +146,24 @@ With Nobody Chosen It Is The Team's
     Should Not Be Visible    who-scored
     Sleep    3.5s
     Text Should Be    ovcp-np-title    Nothing playing
+
+A Double Click Is The Team's Song
+    [Documentation]    #695: the card comes under the finger, and the second press chose the player who happened to be there.
+    [Tags]    DC-138
+    ${ten}=    Evaluate    ",".join('{"number":%d,"clip":"goals/away-horn"}' % n for n in (1, 4, 7, 9, 12, 17, 21, 24, 55, 88))
+    FOR    ${lane}    IN    1-60    1-50
+        The Box Gets    AUTOMATION SET 1 PARAMS {"home":"${lane}","choose":5,"home_players":[${ten}]}
+        Go To    in-game
+        FOR    ${at}    IN    0.1    0.5    0.9
+            FOR    ${down}    IN    0.1    0.5    0.9
+                The Box Gets    LOADBG ${lane} goals/rock-the-rink
+                Wait Until Keyword Succeeds    5s    0.1s    Item Property Should Be    ovcp-pad-${lane}    st    cued
+                Click    ovcp-pad-${lane}    at=${at}    down=${down}
+                Click    ovcp-pad-${lane}    at=${at}    down=${down}
+                Should Not Be Visible    who-scored    timeout=0.5s
+                Text Should Be    ovcp-np-title    Rock The Rink
+                Click    ovcp-stopnow
+                Text Should Be    ovcp-np-title    Nothing playing
+            END
+        END
+    END

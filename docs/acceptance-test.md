@@ -1067,6 +1067,7 @@ game on OVR, as A36.
 5. Press **Home goal**, and **Stop now** while it asks. → The question is gone and nothing plays. Press **Home goal**, and **Announce** while it asks.
    → You are announcing. Press it again.
 6. Press F1 and type `17`. → Its song. Stop it. Press F1, `1` and Enter. → The other song. Stop it. Press F1 twice. → The team's song at once.
+   Stop it. Double-click **Home goal**, at its edges and in its middle. → The team's song each time, never a player's. Stop it each time.
    Do step 3 in OV DJ Web on a phone or tablet too. → The same question, with Announce and the stops free. With a Stream Deck: press **Home
    goal** on it. → 1 and 17 are on keys that were empty, the other shortcuts are where they were, and the goal's own key says **Team's song**.
 7. Open **Set list**. → Home goal has the songs it had; the players' songs are not there. Save the setup as a game type, and load it. →
