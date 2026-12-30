@@ -2,10 +2,18 @@
 # The kit's first start (#147): nobody has a keyboard or a screen on it. What there is to choose is in ovdj-kit.txt, on the part of the SD
 # card that every computer can read; the label is written beside it. A mistake in that file never leaves a kit that cannot be
 # reached: it is set up without it, and ovdj-kit-problem.txt says what was wrong.
+# No password stays where every computer reads it. One that the kit made is on the label, as nobody else may know it, until a screen has
+# paired: the next start takes it away (#667), with the word "later", which is all that this does then.
 set -uo pipefail
 READY=${OVDJ_READY:-/var/lib/ovdj-kit/ready}
 KIT=${OVDJ_KIT:-/usr/bin/ovdj-kit}
+SCREENS=${OVDJ_SCREENS:-/home/ovdj/.local/share/ovdj/ovcp-screens.json}
+CLEAN=$(dirname "$READY")/card-clean
 export LC_ALL=C.UTF-8
+
+if [ "${1:-}" = later ]; then
+    [ ! -e "$CLEAN" ] && grep -qs '"name"' "$SCREENS" || exit 0
+fi
 
 # the partition the computer starts from, which is FAT
 card() { lsblk -rno PATH,PARTTYPE | awk 'tolower($2) == "c12a7328-f81f-11d2-ba4b-00a0c93ec93b" || $2 ~ /^0x(6|c|ef)$/ { print $1; exit }'; }
@@ -34,12 +42,45 @@ as_text() {
     elif iconv -f UTF-8 -t UTF-8 "$file" >/dev/null 2>&1; then cat "$file"
     else iconv -c -f WINDOWS-1252 -t UTF-8 "$file"; fi
 }
+# FILE, with what comes on stdin instead. What it had is written over: a file that is only taken away can be found again on a card
+instead() {
+    cat >"$1.new" && sync "$1.new" || return
+    if [ -f "$1" ]; then
+        exec 4<>"$1"
+        mv "$1.new" "$1" && head -c "$(stat -Lc %s /dev/fd/4)" /dev/zero >&4
+        exec 4>&-
+    else mv "$1.new" "$1"; fi
+}
 text=
 if [ -s "$file" ]; then
     text=$(as_text 2>/dev/null | tr -d '\0' | sed '1s/^\xef\xbb\xbf//; 1s/^\xef\xbf\xbe//')
     [ "$text" = "$(tr -d '\0' <"$file")" ] || plain=
     # an old Mac's lines end in a carriage return alone
     [[ $text == *$'\n'* ]] || text=${text//$'\r'/$'\n'}
+fi
+
+# The passwords in ovdj-kit.txt: whatever they are made of (#539), and also where the line was not understood, such as "admin: …" or
+# "- admin = …": every line with the word, but for the other settings, the comments and one that is empty already.
+wipe() {
+    local wiped
+    wiped=$(sed -E -e '/^[[:space:]]*(country|name|updates)[[:space:]]*=/Ib' -e '/^[[:space:]]*(admin|password)[[:space:]]*=[[:space:]]*$/Ib' \
+        -e '/^[[:space:]]*#[[:space:]]*admin[[:space:]]*[=:]/Is/.*/admin =\r/' -e '/^[[:space:]]*#[[:space:]]*password[[:space:]]*[=:]/Is/.*/password =\r/' \
+        -e '/^[[:space:]]*#/b' -e '/admin/Is/.*/admin =\r/' -e '/password/Is/.*/password =\r/' <<<"$text")
+    [ "$wiped" != "$text" ] || return 0
+    {
+        [ -n "$plain" ] || printf '\xef\xbb\xbf'   # so that an old Notepad reads it as it is now
+        printf '%s\n' "$wiped"
+    } | instead "$file"
+}
+# the label without its password: $1 is there instead
+unlabel() { sed "s/^Password:.*/Password:  $1/"; }
+
+if [ "${1:-}" = later ]; then
+    [ -n "$(ls -A "$at")" ] || exit 1   # not the card
+    wipe && if [ -f "$at/ovdj-label.txt" ]; then
+        sed 's/\r$//' "$at/ovdj-label.txt" | unlabel "in OV DJ, Setup > Network" | sed 's/$/\r/' | instead "$at/ovdj-label.txt"
+    fi && sync && touch "$CLEAN" && echo "no password is left on the card"
+    exit
 fi
 
 # spaces around the =, capital letters in the word and an end of line as in Windows are all right
@@ -60,7 +101,9 @@ rm -f "$at/ovdj-kit-problem.txt"
 # the lines by their number only: a password may be in one
 odd=$(sed 's/\r$//' <<<"$text" | grep -niEv '^[[:space:]]*(#|$|(country|name|password|admin|updates)[[:space:]]*=)' | cut -d: -f1 | head -10 | paste -sd ' ')
 if [ -n "$odd" ]; then problem "Not understood in ovdj-kit.txt, and passed over: line ${odd// /, }. A line is a word, = and what you choose, such as: name = Arena"; fi
+chosen=$password
 if ! why=$("$KIT" setup "${args[@]}" 2>&1); then
+    chosen=
     echo "$why"
     problem "The kit could not be set up as ovdj-kit.txt says:" "$(tail -1 <<<"$why")"
     # with a name of its own, as the one that is kept may be what is wrong
@@ -68,7 +111,7 @@ if ! why=$("$KIT" setup "${args[@]}" 2>&1); then
 fi
 # what was said, but not the label with its password
 grep '^- ' <<<"$why"
-"$KIT" label | sed 's/$/\r/' >"$at/ovdj-label.txt"
+if [ -n "$chosen" ]; then "$KIT" label | unlabel "the one you chose"; else "$KIT" label; fi | sed 's/$/\r/' | instead "$at/ovdj-label.txt"
 # a kit takes releases only, unless the card says otherwise
 updates=$(said updates)
 if [ "${updates,,}" = nightly ]; then "$KIT" updates nightly || true; fi
@@ -82,15 +125,6 @@ if [ -n "$admin" ]; then
         echo "- the user admin can log in"
     fi
 fi
-# Whatever the password is made of (#539), and also where the line was not understood, such as "admin: …" or "- admin = …": every line with
-# the word, but for the other settings, the comments and one that is empty already.
-wiped=$(sed -E -e '/^[[:space:]]*(country|name|password|updates)[[:space:]]*=/Ib' -e '/^[[:space:]]*admin[[:space:]]*=[[:space:]]*$/Ib' \
-    -e '/^[[:space:]]*#[[:space:]]*admin[[:space:]]*[=:]/Is/.*/admin =\r/' -e '/^[[:space:]]*#/b' -e '/admin/Is/.*/admin =\r/' <<<"$text")
-if [ "$wiped" != "$text" ]; then
-    {
-        [ -n "$plain" ] || printf '\xef\xbb\xbf'   # so that an old Notepad reads it as it is now
-        printf '%s\n' "$wiped"
-    } >"$at/ovdj-kit.new" && sync "$at/ovdj-kit.new" && mv "$at/ovdj-kit.new" "$file"
-fi
+wipe
 sync
 mkdir -p "$(dirname "$READY")" && touch "$READY"

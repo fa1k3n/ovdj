@@ -1,0 +1,10 @@
+# Known vulnerabilities in the engine's and the tools' crates, by the list at rustsec.org (#665):  cargo deny check advisories
+# One that is found stops a release. If it cannot be used against OV DJ, say why here:
+#     { id = "RUSTSEC-2027-0001", reason = "Only when it reads XML from others, which nothing here does" },
+# The packages of the kit's image: packaging/kit/image/accepted.toml.
+[advisories]
+version = 2
+ignore = []
+# A crate that nobody looks after is no hole; it is told only for those we chose ourselves.
+unmaintained = "workspace"
+yanked = "warn"

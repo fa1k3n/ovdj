@@ -1746,6 +1746,9 @@ all songs off **Penalty**.
 5. Do it on a phone too. → In In-game the bar is the three buttons, and over Media and Setup also the song and its time left. Can you reach
    **Stop now** with your thumb, and do you ever press it when you meant **In-game**?
 6. Pair a screen that can only look (C2). → It has the bar, without buttons.
+7. Open the screen in a browser on a computer, play a song, and open **Media**. Press **Esc**. → The music fades out. Do the same in
+   **Setup**. → The same. Play a song, and in **In-game** press the score and then **Esc**. → The score editor closes, and the music plays
+   on. Press **Esc** again. → The music fades out.
 
 ### C11. The songs' own covers **[HW]**
 
@@ -2101,7 +2104,7 @@ Needs: a Raspberry Pi 4, a spare SD card, a USB sound card, a network cable, and
 
 ### G2. Play from a phone **[HW]**
 
-Covers: RP-217, SP-16
+Covers: RP-217, RP-226, SP-16
 Needs: G1. The Pi, its sound card and a phone. The box's display if there is one.
 
 1. Pull the power, wait 10 seconds and plug it in. → After about a minute the phone finds the network **OV DJ**.
@@ -2116,12 +2119,18 @@ Needs: G1. The Pi, its sound card and a phone. The box's display if there is one
 
 ### G3. Another Wi-Fi name and password **[HW]**
 
-Covers: RP-122, RW-33
-Needs: G2.
+Covers: RP-122, RP-226, RW-33
+Needs: G2, and if you can a phone that is older than 2019 or so, and one from after 2020.
 
 1. On the phone, open **Setup › Network**. → The kit's own name and password.
 2. Write a new name and password and press **Save**. → The screen says which network to join.
 3. Join it. → The screen comes back.
+4. Join it with the old phone and with the new one. → Both get in. `nmcli -f SSID,SECURITY device wifi list` on a computer with Linux near it
+   says **WPA2 WPA3** for the kit's network. Only WPA2: write it down, the radio cannot do WPA3.
+5. In **Setup › Network**, write the password `password1` and press **Save**. → It is refused, and the screen says that it is one of the first
+   that are guessed. The network is as it was.
+6. On a phone that has not paired, write a wrong PIN five times. → Pairing is closed, and the phone that is in gets a warning: 5 minutes. Pull the
+   power and plug it in: a new PIN is there at once.
 
 ### G4. The kit on the venue's Wi-Fi **[HW]**
 
@@ -2204,7 +2213,8 @@ It has only been tried in a virtual PC: never on a Pi.
 3. Join it, open <http://ovdj.local> and press **Home goal**. → A sample song in the loudspeaker.
 4. Run `ssh admin@ovdj.local`, and there `df -h /var`. → It is as large as the card.
 5. Pull the power and plug it in again. → It plays again. Write down how long it took.
-6. Put the card in the computer. → **ovdj-label.txt** has the name and the password, and the `admin` password is gone from ovdj-kit.txt.
+6. Put the card in the computer. → **ovdj-label.txt** has the name, and says that the password is the one you chose. Both passwords are gone from ovdj-kit.txt.
+7. `ssh admin@ovdj.local "sudo journalctl | grep -c 'pairing PIN'"`. → 0 (#667).
 
 ### G10. Update the kit from a USB stick **[HW] [2 PC]**
 

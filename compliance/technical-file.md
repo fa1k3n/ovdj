@@ -114,8 +114,8 @@ They need the supplier's RoHS statement (**Person**), and little else.
 | What a version was built from | The git tag of the release. See [Making a release](../docs/release.md) |
 | Firmware | The Pi's comes from Fedora's packages in the image. The HAT has none, but an identity chip |
 
-As of 2026-12-29 the version is 0.1.0 and nothing is released. **The version that a sold box has is written here before the declaration is signed.** A list of the parts of the
-software comes with #665.
+As of 2026-12-29 the version is 0.1.0 and nothing is released. **The version that a sold box has is written here before the declaration is signed.** Each release has a list
+of the parts of its software (SBOM), `ovdj-engine-….cdx.json` and `ovdj-kit-….cdx.json`.
 
 What affects the requirements: the Wi-Fi's country, bands and mode (`packaging/kit/ovdj-kit`), pairing, the firewall, the updates, and the fan and power loss (#670).
 
@@ -157,3 +157,4 @@ None yet. Two early measurements, neither of them with the box as it is describe
 |---|---|---|
 | 2026-12-29 | Heat, one hour under light load: Pi 4 in a printed case (PLA with carbon fibre), PoE HAT's fan, the holes for connectors open (#532) | At most 52 °C in the processor, no warning of low voltage. The finished box will be warmer |
 | 2026-12-29 | Does the box pass traffic between its own Wi-Fi and the cable? The image, with virtual cards ([cybersecurity.md](cybersecurity.md)) | No, as long as the firewall runs (#669) |
+| 2026-12-30 | Can a phone with WPA2 only, and one with WPA3 only, join the own Wi-Fi? The image in a virtual computer, with radios that Linux makes up (`test-wifi.sh`, #668) | Yes, both, and neither with a wrong password. Bluetooth cannot be started. The Pi's own radio is not tried |

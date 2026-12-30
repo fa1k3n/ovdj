@@ -46,6 +46,9 @@ pull request. **A kit takes updates only if its card was made after that.**
        gh workflow run nightly.yml --ref v1.0.1 -f release=true
        gh run list --workflow nightly.yml
 
+   **It stops if a vulnerability is known** in the engine's crates or in the packages of the kit's image, and then makes no card and no update: see
+   [A hole that is known](#a-hole-that-is-known).
+
 5. **Fetch** what it made (the number of the run is in the list):
 
        gh run download RUN -D release
@@ -64,7 +67,53 @@ pull request. **A kit takes updates only if its card was made after that.**
 
        gh release create v1.0.1 --draft --title "OV DJ 1.0.1" --notes "What is new" \
            release/rpms-*/*.rpm release/windows/dist/*.exe \
-           release/ovdj-kit-card-aarch64/*.raw.xz release/ovdj-kit-update-aarch64/*.ovdj-update
+           release/ovdj-kit-card-aarch64/*.raw.xz release/ovdj-kit-update-aarch64/*.ovdj-update release/sbom-*/*.cdx.json
+
+   The two `.cdx.json` files list what the release is made of (SBOMs). They must be there: the check of every night reads the kit's.
+   If more than a day has gone since step 4, look once more first, as below.
 
 A release's number has two or three parts. A nightly build has the number before it and the day, `1.0.1.20270215`: it is newer than 1.0.1 and
 older than 1.0.2, so a kit that followed nightly builds comes back to the releases with the next one.
+
+## A hole that is known
+
+What OV DJ is made of is compared with public lists (#665):
+
+| | Compared with | When | What is accepted, and why |
+|---|---|---|---|
+| The crates of `Cargo.lock` | [RustSec](https://rustsec.org), by `cargo deny` | a pull request that changes them, every build, every release | `deny.toml` |
+| The packages in the kit's image | Fedora's security updates, by `packaging/kit/image/parts.py` | every build, every release | `packaging/kit/image/accepted.toml` |
+| Both, in the newest release | the same | every night, also when nothing is new | the same two files |
+
+What is found in a release that is out becomes an issue by itself. By hand, on Fedora 45 with `cargo-deny`, `python3-rpm` and `gh`:
+
+    packaging/check-released.sh v1.0.1
+
+**It does not see everything:** a hole in a Fedora package that has no update yet, C code that is inside a crate (Lua, Opus), Qt in the installer for Windows, and our own mistakes. For those there
+are reports from others ([SECURITY.md](../SECURITY.md)) and the tests in `bench/hardening`.
+
+**When something is found:**
+
+1. **Can it be used against OV DJ?** Read the advisory. If you are not sure, the answer is yes.
+2. **Yes, or not sure:** mend it. A crate: `cargo update -p NAME`. A Fedora package: build again, as the image starts from Fedora's newest each time; if it is still
+   there the next day, add `dnf -y upgrade NAME` to `packaging/kit/image/Containerfile`. Then make a release.
+3. **No:** write why, in the file of the table above, through a pull request. In `accepted.toml` a reason also has a last day.
+
+**When somebody already uses it, or there is a serious incident,** time counts from when we know. For a product that is on the market, the EU's Cyber Resilience Act
+([(EU) 2024/2847](http://data.europa.eu/eli/reg/2024/2847/oj), Article 14, since 11 September 2026) asks its manufacturer for:
+
+| Within | What |
+|---|---|
+| 24 hours | An early warning |
+| 72 hours | What it is, which versions, and what a user can do |
+| 14 days after there is an update (an incident: one month after the 72 hours' report) | A final report |
+
+They go to [ENISA's Single Reporting Platform](https://www.enisa.europa.eu/topics/product-security/single-reporting-platform-srp), which passes them on. **Before the first box is sold:** the owner reads how it is
+reached and has what it takes to log in. Then:
+
+1. Write down when we knew, and how.
+2. Send the early warning. It may be short; do not wait for the mending.
+3. Tell the venues what to do until there is an update, such as taking the box off a network that others are on.
+4. Mend it, make a release, and tell the venues again. The box does not look for updates by itself.
+
+This is not legal advice; whether and when the Act counts for OV DJ is for a qualified person, as in [compliance](../compliance/README.md).

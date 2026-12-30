@@ -2,15 +2,16 @@
 //! a [`Pairing`], hands its JSON to the store when it changes, and gives it the time and random bytes.
 //!
 //! - A screen on the server's own machine (a loopback connection) is trusted and needs none of this.
-//! - The server has a 6-digit PIN that changes every [`PIN_MS`], shown in its log and to a trusted or paired
+//! - The server has a 6-digit PIN that changes every [`PIN_MS`], shown in its log (not on a kit) and to a trusted or paired
 //!   screen (`PAIR`). A PIN pairs one screen and is replaced at once; after [`TRIES`] wrong PINs pairing is
 //!   closed, for longer each time ([`Pairing::closes_for`]), so guessing takes years. They are counted over PINs that come and go:
 //!   else four for each would never close it (#668).
 //! - A screen that gives the PIN (`PAIR pin "name" [READONLY]`) is given a long random token, kept by the
-//!   screen and sent with `HELLO … TOKEN token` from then on. The tokens are kept with the name, whether the
-//!   screen may change things, and when it was paired and last seen.
+//!   screen and sent with `HELLO … TOKEN token` from then on. Kept are its SHA-256 (#667: whoever reads the file cannot
+//!   log in with it), the name, whether the screen may change things, and when it was paired and last seen.
 
 use serde::{Deserialize, Serialize};
+use sha2::{Digest, Sha256};
 
 /// How long a PIN lasts.
 pub const PIN_MS: u64 = 5 * 60_000;
@@ -46,7 +47,9 @@ impl Access {
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 pub struct Screen {
     pub name: String,
-    pub token: String,
+    /// Of its token, as [`kept`] makes it. Files from before #667 have the token itself.
+    #[serde(rename = "token")]
+    key: String,
     #[serde(default)]
     pub readonly: bool,
     /// It may read the play log, and what else needs it (#232): given by `ADMIN`, never by pairing.
@@ -117,11 +120,16 @@ impl Pairing {
     }
 
     /// The paired screens from their JSON; a file that cannot be read is an error, so it is not overwritten
-    /// unnoticed.
-    pub fn load(&mut self, json: &str) -> Result<(), String> {
+    /// unnoticed. True when it had tokens themselves (before #667), and is to be saved again.
+    pub fn load(&mut self, json: &str) -> Result<bool, String> {
         let f: File = serde_json::from_str(json).map_err(|e| format!("the paired screens cannot be read ({e})"))?;
         self.screens = f.screens;
-        Ok(())
+        let mut old = false;
+        for s in self.screens.iter_mut().filter(|s| !s.key.starts_with(HASHED)) {
+            s.key = kept(&s.key);
+            old = true;
+        }
+        Ok(old)
     }
 
     pub fn to_json(&self) -> String {
@@ -185,7 +193,7 @@ impl Pairing {
         (self.random)(&mut b);
         let token: String = b.iter().map(|x| format!("{x:02x}")).collect();
         self.screens.retain(|s| s.name != name);
-        self.screens.push(Screen { name: name.into(), token: token.clone(), readonly, admin: false, paired: wall, last_seen: wall });
+        self.screens.push(Screen { name: name.into(), key: kept(&token), readonly, admin: false, paired: wall, last_seen: wall });
         // A PIN pairs one screen.
         self.new_pin(now);
         self.wrong = 0;
@@ -200,7 +208,8 @@ impl Pairing {
 
     /// The screen this token belongs to.
     pub fn screen(&self, token: &str) -> Option<&Screen> {
-        self.screens.iter().find(|s| same(s.token.as_bytes(), token.as_bytes()))
+        let key = kept(token);
+        self.screens.iter().find(|s| same(s.key.as_bytes(), key.as_bytes()))
     }
 
     /// A screen said HELLO with its token.
@@ -226,6 +235,13 @@ impl Pairing {
         self.screens.retain(|s| s.name != name);
         self.screens.len() != n
     }
+}
+
+const HASHED: &str = "sha256:";
+
+/// What is kept of a token. It is 256 random bits, so a plain hash cannot be guessed back.
+fn kept(token: &str) -> String {
+    Sha256::digest(token).iter().fold(HASHED.to_string(), |s, b| s + &format!("{b:02x}"))
 }
 
 /// Equal, in a time that does not depend on where they differ.
@@ -281,6 +297,29 @@ mod tests {
         assert!(p.unpair("Tablet"));
         assert!(!p.unpair("Tablet"));
         assert!(p.screen(&t2).is_none());
+    }
+
+    /// Requirements: RP-30.
+    #[test]
+    fn the_file_has_no_token_and_one_from_before_still_lets_its_screen_in() {
+        let mut p = Pairing::fixed();
+        p.set_pin("123456", 0);
+        let t = p.pair("123456", "Tablet", false, 0, 0).unwrap();
+        let file = p.to_json();
+        assert!(!file.contains(&t));
+        // what the file has is no token
+        let key = p.screens()[0].key.clone();
+        assert!(file.contains(&key));
+        assert!(p.screen(&key).is_none() && p.screen(key.trim_start_matches(HASHED)).is_none());
+
+        let old = r#"{"version":1,"screens":[{"name":"Desk","token":"00aa11","admin":true},{"name":"Phone","token":"22bb33","readonly":true}]}"#;
+        assert_eq!(p.load(old), Ok(true));
+        assert!(p.screen("00aa11").is_some_and(|s| s.name == "Desk" && s.admin));
+        assert!(p.screen("22bb33").is_some_and(|s| s.name == "Phone" && s.readonly));
+        let new = p.to_json();
+        assert!(!new.contains("00aa11") && !new.contains("22bb33"));
+        assert_eq!(p.load(&new), Ok(false), "once");
+        assert!(p.screen("00aa11").is_some());
     }
 
     /// Requirements: RP-29.

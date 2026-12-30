@@ -53,7 +53,7 @@ The box has these network connections: **Wi-Fi**, its own network or the venue's
 - Between a phone and the box nothing more than the Wi-Fi protects what is sent. **On a venue's network, use one that guests are not on.**
 - Install updates when they come. OV DJ Desktop says so under **Setup › Server**. A USB stick with the update works too. The box takes only updates that we have signed.
 - We make security updates until [date]. After that, do not connect the box to other networks.
-- Found a security problem? Write to [address].
+- Found a security problem? Write to johan@falkenproduktion.se.
 
 **Before you lend, sell or give away the box:** delete what is personal on it. [How: not possible in one go yet, #666.]
 
