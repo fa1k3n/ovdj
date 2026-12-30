@@ -1746,6 +1746,9 @@ all songs off **Penalty**.
 5. Do it on a phone too. → In In-game the bar is the three buttons, and over Media and Setup also the song and its time left. Can you reach
    **Stop now** with your thumb, and do you ever press it when you meant **In-game**?
 6. Pair a screen that can only look (C2). → It has the bar, without buttons.
+7. Open the screen in a browser on a computer, play a song, and open **Media**. Press **Esc**. → The music fades out. Do the same in
+   **Setup**. → The same. Play a song, and in **In-game** press the score and then **Esc**. → The score editor closes, and the music plays
+   on. Press **Esc** again. → The music fades out.
 
 ### C11. The songs' own covers **[HW]**
 
