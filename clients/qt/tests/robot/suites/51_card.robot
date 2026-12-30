@@ -144,6 +144,11 @@ A Wrestler Has A Name, A Corner, A Sting And A Theme
     Type Into    person-song-search    make some
     Click    person-song-song-0
     Click    person-theme-change
+    # the stops work beside it (#706)
+    OVCP Send    PLAY 1-30
+    Should Be Visible    now-bar
+    Click    ovcp-stopnow
+    Should Not Be Visible    now-bar    timeout=1s
     Type Into    person-song-search    rock the
     Click    person-song-song-0
     Click    person-match-1

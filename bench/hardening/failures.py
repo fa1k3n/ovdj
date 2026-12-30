@@ -19,7 +19,7 @@ ROOT = pathlib.Path(__file__).resolve().parents[2]
 RUN = pathlib.Path(os.environ["XDG_RUNTIME_DIR"])
 FAILURES = []
 # known to fail: the issues, and what each line of the fault looks like. Whoever mends one takes it away here
-KNOWN = {"entered_late": ("#689", r"late: the scripts hear")}
+KNOWN = {}
 
 
 def fail(kind, bad):
@@ -225,6 +225,12 @@ def stick_stops_answering():
                 wait(10, lambda: failed("1-20", t))
                 if failed("1-20", t) is None:
                     bad.append("another song of the dead stick is pressed: after 10 s it has not failed")
+                # a horn, that is over before its disk has been waited for (#676)
+                t = time.monotonic()
+                go(c, "PLAY 1-30 USB/RINK/s2")
+                wait(10, lambda: failed("1-30", t) and told(t))
+                if failed("1-30", t) is None or not told(t):
+                    bad.append(f"a song of 5 s of the dead stick is pressed: {'it has not failed' if failed('1-30', t) is None else 'nobody is told'} (#676)")
                 go(c, "STOP 2-20 MIX 0")
                 wait(6)  # the wait for that one is forgotten
                 t = time.monotonic()

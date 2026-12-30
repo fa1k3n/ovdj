@@ -76,7 +76,9 @@ ok "a wrong setup is refused before anything changes"
 
 mkdir -p "$home/Music/goals" "$home/.config/ovdj"
 start() {
-    "$engine" --config "$home/.config/ovdj/default.toml" --media "$home/Music" --data "$T/data" --listen 127.0.0.1:5992 --ws 127.0.0.1:5993 >"$T/server" 2>&1 &
+    # beyond this computer, as on a kit, or there is no PIN at all; and with what the kit's package gives the service
+    env "$(sed -n 's/^Environment=//p' "$here/ovdj-engine-kit.conf")" \
+        "$engine" --config "$home/.config/ovdj/default.toml" --media "$home/Music" --data "$T/data" --listen 0.0.0.0:5992 --ws 127.0.0.1:5993 >"$T/server" 2>&1 &
     server=$!
 }
 # the server starts when the setup file is there, as systemd would start it
@@ -89,6 +91,7 @@ for c in "loginctl enable-linger ovdj" "systemctl --user enable ovdj-engine.serv
 same "$(tail -1 "$LOG")" "nmcli --wait 30 connection up OV DJ kit"
 says "default-sink-volume = 1.0" "$home/.config/wireplumber/wireplumber.conf.d/60-ovdj-kit.conf"
 [ -e "$T/root/etc/ovdj-kit/as-it-came" ] || bad "a new kit does not say that nobody has set it up"
+[ "$(grep -n "enable --now ovdj-kit-closed.service" "$LOG" | head -1 | cut -d: -f1)" -lt "$(grep -n "connection up OV DJ kit" "$LOG" | head -1 | cut -d: -f1)" ] || bad "its networks are not kept apart before its own starts (#669)"
 ok "a kit is set up, and its network comes last"
 
 same "$(grep -c ^audio: "$T/root/etc/group")" 1
@@ -102,6 +105,7 @@ same "$(tr '\n' '|' <"$avahi")" "[server]|use-ipv4=yes|[publish]|publish-a-on-ip
 for w in '"http"' '"mdns"' '"ssh"' '"5270"'; do says "$w" "$here/ovdj-cable.xml"; done
 ! grep -q '"dhcp"\|"dns"' "$here/ovdj-cable.xml" || bad "the kit gives out addresses on the venue's network"
 : >"$LOG"; kit start || bad "start"
+says "systemctl enable --now ovdj-kit-closed.service" "$LOG"
 ! grep -q 'set-default-zone\|avahi' "$LOG" || bad "the zone that somebody chose afterwards is taken away at the next start"
 ok "screens reach it by a cable, and ovdj.local is its IPv4 address"
 
@@ -154,7 +158,9 @@ ok "each kit makes a Wi-Fi password of its own at its first start"
 kit pin || bad "pin"
 grep -qE '^PIN: [0-9]{6} ' "$T/out" || bad "no PIN"
 cp "$T/out" "$T/pin"
-ok "the PIN for a new screen"
+says "this log does not" "$T/server"
+if grep -qF "$(sed -n 's/^PIN: \([0-9]*\).*/\1/p' "$T/pin")" "$T/server" || grep -q "pairing PIN" "$T/server"; then bad "the PIN is in the log"; fi
+ok "the PIN for a new screen, and not in the log"
 
 refused "pair it first" admin "Stand 3"
 [[ $(ovcp "PAIR $(sed -n 's/^PIN: \([0-9]*\).*/\1/p' "$T/pin") \"Stand 3\"") == *"201 PAIR OK"* ]] || bad "not paired"
@@ -268,7 +274,12 @@ new=$T/root/etc/ovdj-kit/as-it-came; reg=$T/root/etc/modprobe.d/ovdj-kit.conf
 asks state '' ''; says "country SE"; ! grep -q "^new" "$T/out" || bad "as it came"
 touch "$new"; asks state '' ''; says "new yes"
 asks own "" ""; [ -e "$new" ] || bad "its own network again is no choice"
-touch "$T/no-own"; asks "own NO" "Other" otherpass1; [ -e "$new" ] || bad "a change that failed is no choice"; says "regdom=SE" "$reg"; rm "$T/no-own"
+touch "$T/no-own"; asks "own NO" "Other" otherpass1; [ -e "$new" ] || bad "a change that failed is no choice"; says "regdom=SE" "$reg"
+# with no country before there is none after it either, and the radio is told so (#699)
+rm "$reg"; : >"$LOG"; asks "own NO" "Other" otherpass1; says "keeps OV DJ"; [ ! -e "$reg" ] || bad "a country stays after a change that failed"
+same "$(grep '^iw' "$LOG" | tail -1)" "iw reg set 00"; asks state '' ''; ! grep -q "^country" "$T/out" || bad "says a country"
+: >"$LOG"; asks own "Other" otherpass1; ! grep -q "^iw" "$LOG" || bad "the radio's country, and none was asked for"
+echo "options cfg80211 ieee80211_regdom=SE" >"$reg"; rm "$T/no-own"
 touch "$T/wrong-password"; asks "join SE" "Norrvik Arena" wrong1234; [ -e "$new" ] || bad "a wrong password is no choice"; rm "$T/wrong-password"
 : >"$LOG"; asks "own NO" "OV DJ" newpass99; says "done"; says "iw reg set NO" "$LOG"; same "$(cat "$reg")" "options cfg80211 ieee80211_regdom=NO"; [ ! -e "$new" ] || bad "still as it came"
 asks state '' ''; says "country NO"
@@ -334,7 +345,8 @@ printf '\357\273\277country = NO\r\nname =  Rink 2 \r\npassword = with = sign\r\
 first || bad "the first start"
 says "kit setup --country NO --name Rink 2 --password with = sign" "$LOG"
 [ -e "$T/ready" ] || bad "not marked as set up"
-says "secret-word" "$card/ovdj-label.txt"
+says "the one you chose" "$card/ovdj-label.txt"
+if grep -q 'secret-word\|with = sign' "$card/"*; then bad "the Wi-Fi's password is left on the card"; fi
 if grep -q secret-word "$T/out"; then bad "the password is in the journal"; fi
 [ ! -e "$card/ovdj-kit-problem.txt" ] || bad "a problem without one"
 printf 'country = SE\nname = Rink\npassword = short\n' >"$card/ovdj-kit.txt"
@@ -345,6 +357,22 @@ cp "$here/image/ovdj-kit.txt" "$card/"; first || bad "the first start with the c
 same "$(grep '^kit setup' "$LOG" | tail -1)" "kit setup --country SE --name OV DJ"
 ! grep -q '^kit updates' "$LOG" || bad "the card's own file asks for nightly builds"
 [ ! -e "$card/ovdj-kit-problem.txt" ] || bad "the old problem is still there"
+same "$(tr -d '\r' <"$card/ovdj-kit.txt")" "$(cat "$here/image/ovdj-kit.txt")"
+# one that the kit made is on the label until a screen has paired, and the next start takes it away (#667)
+later() { OVDJ_CARD=$card OVDJ_READY=$T/ready OVDJ_SCREENS=$T/screens.json "$here/image/files/usr/libexec/ovdj/ovdj-kit-first-start" later >"$T/out" 2>&1; }
+says "secret-word" "$card/ovdj-label.txt"
+echo '{"version":1,"screens":[]}' >"$T/screens.json"; later || bad "a start before a screen has paired"
+says "secret-word" "$card/ovdj-label.txt"
+# as an older version left it: a password in ovdj-kit.txt too
+printf 'name = Rink\r\npassword = hejhej123\r\n' >"$card/ovdj-kit.txt"
+echo '{"version":1,"screens":[{"name":"Tablet"}]}' >"$T/screens.json"; : >"$LOG"; later || bad "a start after a screen has paired"
+if grep -q 'secret-word\|hejhej123' "$card/"* "$T/out"; then bad "a password is left on the card"; fi
+says "Setup > Network" "$card/ovdj-label.txt"; says "Wi-Fi:     Rink" "$card/ovdj-label.txt"; says "name = Rink" "$card/ovdj-kit.txt"
+[ ! -s "$LOG" ] || bad "a later start sets the kit up again: $(cat "$LOG")"
+echo "password = mine" >"$card/ovdj-kit.txt"; later || bad "a start after that"
+says "mine" "$card/ovdj-kit.txt"   # once
+rm "$T/card-clean" "$T/screens.json"
+ok "no Wi-Fi password stays on the card"
 ! grep -q 'useradd.*admin' "$LOG" || bad "a user admin that nobody asked for"
 printf 'name = Rink\r\nadmin = look-after-it\r\nupdates = nightly\r\n' >"$card/ovdj-kit.txt"; first || bad "the first start with an admin"
 says "useradd --create-home --groups wheel" "$LOG"; says "systemctl enable --now sshd.service" "$LOG"
@@ -359,6 +387,7 @@ for how in UTF-8 WINDOWS-1252 UTF-16 UTF-16LE UTF-16BE; do
     says "kit setup --country NO --name Båset --password hejhej123" "$LOG"; says "useradd --create-home --groups wheel" "$LOG"
     [ ! -e "$card/ovdj-kit-problem.txt" ] || bad "a problem with $how"
     if tr -d '\0' <"$card/ovdj-kit.txt" | LC_ALL=C grep -q 'senord99'; then bad "the admin's password is left behind in $how"; fi
+    if tr -d '\0' <"$card/ovdj-kit.txt" | grep -q hejhej123; then bad "the Wi-Fi's password is left behind in $how"; fi
     says "Name = Båset" "$card/ovdj-kit.txt"
 done
 ok "the card's file is read as UTF-8, UTF-16 or from an older Windows, and the admin's password is wiped from each"

@@ -1257,6 +1257,8 @@ Needs: the standard game, songs on **Home goal** and **Break music**, and a soun
    Press **Stop music**. → It says that it fades out, and then the bar goes.
 8. Play only a sound effect. → The bar is there for as long as it is heard. Listen to a song in the headphones. → No bar.
 9. Open the Game sheet over In-game while music plays, half and whole. → The bar is under it, and can be pressed.
+   In **Automation & Alerts**, at a **Goal song at a goal**, write `17` and press **Choose a song…** while music plays. Press **Stop now**. →
+   Silence at the first press, and the list is still open. Press Esc. → It closes.
 10. Press **Edit** and **Add shortcut**, choose **Arm a transition**, **Crossfade** and **8 s**, and save. → A small square of its own beside the
     others. Drag it, make it **S**. → The S has its name too. Press **Done**, and press it. → It is lit, and the one with 4 s is not.
 11. Start a game type you made before this version. → Every shortcut is where it was. **Stop music** and **Stop now** are gone from In-game, and
@@ -1745,6 +1747,9 @@ all songs off **Penalty**.
 5. Do it on a phone too. → In In-game the bar is the three buttons, and over Media and Setup also the song and its time left. Can you reach
    **Stop now** with your thumb, and do you ever press it when you meant **In-game**?
 6. Pair a screen that can only look (C2). → It has the bar, without buttons.
+7. Open the screen in a browser on a computer, play a song, and open **Media**. Press **Esc**. → The music fades out. Do the same in
+   **Setup**. → The same. Play a song, and in **In-game** press the score and then **Esc**. → The score editor closes, and the music plays
+   on. Press **Esc** again. → The music fades out.
 
 ### C11. The songs' own covers **[HW]**
 
@@ -2203,7 +2208,9 @@ It has only been tried in a virtual PC: never on a Pi.
 3. Join it, open <http://ovdj.local> and press **Home goal**. → A sample song in the loudspeaker.
 4. Run `ssh admin@ovdj.local`, and there `df -h /var`. → It is as large as the card.
 5. Pull the power and plug it in again. → It plays again. Write down how long it took.
-6. Put the card in the computer. → **ovdj-label.txt** has the name and the password, and the `admin` password is gone from ovdj-kit.txt.
+6. Put the card in the computer. → **ovdj-label.txt** has the name, and says that the password is the one you chose. Both passwords are gone from ovdj-kit.txt.
+7. Put the card back and start the kit. Run `ssh admin@ovdj.local`, and there `sudo journalctl | grep -E "must pair|pairing PIN"`. → At least one line
+   with "screens on other computers must pair", and none with "pairing PIN" (#667).
 
 ### G10. Update the kit from a USB stick **[HW] [2 PC]**
 

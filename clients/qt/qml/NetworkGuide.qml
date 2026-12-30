@@ -3,7 +3,7 @@ import QtQuick.Controls.Basic
 import Ovdj.Core
 
 // A portable kit's first start (#641; design/ux/641-first-start.png): the country, and its own network with a name and a password, or the
-// venue's. Then what to join, as this computer loses it. KitNetwork says when it is open; Skip and Esc close it, and Setup › Network opens it again.
+// venue's. Then what to join, as this computer loses it. KitNetwork says when it is open; Skip and, with nothing to stop, Esc close it, and Setup › Network opens it again.
 Item {
     id: g
     objectName: "network-guide"
@@ -18,7 +18,7 @@ Item {
     }
     function side(v) { venue = v; if (v && !KitNetwork.list.length && KitNetwork.looks !== "looking") KitNetwork.look() }
     function go() { if (!send.enabled) return; if (venue) KitNetwork.join(nets.called, nets.password, nets.needs, country.at); else KitNetwork.own(name.text, pass.text, country.at) }
-    Keys.onEscapePressed: KitNetwork.skip()
+    Keys.onEscapePressed: OvcpViews.playing ? OvcpGame.stopMusic() : KitNetwork.skip() // Esc is Stop music first, as everywhere (#697)
     component Head: Txt { px: 15; font.weight: Font.DemiBold; color: Rink.strong }
     component Note: Txt { width: parent.width; wrapMode: Text.WordWrap; elide: Text.ElideNone; px: 14; color: Rink.mute }
     component Pick: Rectangle {

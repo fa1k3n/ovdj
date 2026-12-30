@@ -32,6 +32,7 @@ TOLD=$R/run/ovdj-network   # which network the kit is on, for the engine and the
 COUNTRY=$R/etc/modprobe.d/ovdj-kit.conf
 NEW=$R/etc/ovdj-kit/as-it-came   # nobody has chosen its network yet: a screen offers the guide (#641)
 BEFORE=$R/etc/ovdj-kit/zone-before   # the firewall's own default zone, before the kit
+NAMES=$R/etc/NetworkManager/dnsmasq-shared.d/ovdj-kit.conf
 AVAHI=$R/etc/avahi/avahi-daemon.conf
 UPDATE=${OVDJ_UPDATE:-/usr/libexec/ovdj/ovdj-update}
 
@@ -254,7 +255,7 @@ by_cable() {
 
 # At every start, before anything of the user's runs: a kit that was set up by an older version gets what that one forgot.
 start() {
-    if id -u $WHO >/dev/null 2>&1; then may_play; by_cable; fi
+    if id -u $WHO >/dev/null 2>&1; then may_play; by_cable; systemctl enable --now ovdj-kit-closed.service; fi
     if [ "$(own_now)" = waits ] && ! waits; then own_again waits; fi
 }
 
@@ -324,6 +325,9 @@ EOF
     say "the name ovdj.local"
     if systemctl -q is-active firewalld; then firewall-cmd -q --reload; say "the firewall lets screens in on the kit's networks"; fi
     by_cable
+    # before that network starts, which reads what this writes
+    systemctl enable --now ovdj-kit-closed.service
+    say "nothing passes between its own Wi-Fi and another network"
 
     # the web screen's Setup > Network asks here (ovdj-kit answer)
     systemctl enable --now ovdj-kit.socket ovdj-kit-network.service ovdj-panel.service
@@ -351,7 +355,12 @@ go_own() {
         [ $# -eq 0 ] || rm -f "$NEW"
         return
     fi
-    set_country "$before"
+    if [ -n "$before" ]; then
+        set_country "$before"
+    elif [ -f "$COUNTRY" ]; then
+        rm -f "$COUNTRY"   # there was none (#699); 00 is the radio's own word for that
+        iw reg set 00 || true
+    fi
     if [ $# -gt 0 ]; then
         network "$OWN" "OV DJ kit" "$name" "$password" own
         nmcli --wait 30 connection up "OV DJ kit" >/dev/null || true
@@ -481,10 +490,10 @@ load() {
 remove() {
     as_ovdj disable --now ovdj-engine.service || true
     as_ovdj disable ovdj.service || true   # a kit from before #254 started it by that name
-    systemctl disable --now ovdj-kit.socket ovdj-kit-network.service ovdj-panel.service || true
+    systemctl disable --now ovdj-kit.socket ovdj-kit-network.service ovdj-kit-closed.service ovdj-panel.service || true
     loginctl disable-linger $WHO || true
     for c in "OV DJ venue" "OV DJ kit"; do nmcli connection delete "$c" >/dev/null 2>&1 || true; done
-    rm -f "$VENUE" "$OWN" "$R/etc/sysctl.d/60-ovdj-kit.conf" "$COUNTRY" "$NEW"
+    rm -f "$VENUE" "$OWN" "$R/etc/sysctl.d/60-ovdj-kit.conf" "$COUNTRY" "$NEW" "$NAMES"
     if [ -f "$BEFORE" ]; then firewall-cmd -q --set-default-zone="$(cat "$BEFORE")" || true; rm -f "$BEFORE"; fi
     [ ! -f "$AVAHI" ] || sed -i '/^publish-a-on-ipv6=yes$/d; /^publish-aaaa-on-ipv4=no$/d' "$AVAHI"
     echo "The kit's network and start are gone. The computer is still called ovdj; the user $WHO, its songs and its games stay in /home/$WHO."

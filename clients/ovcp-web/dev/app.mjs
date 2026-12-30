@@ -228,6 +228,30 @@ try {
     await big.context().close(); await fetch(BASE + '/fake/kit');
   });
 
+  await check('RW-50 a song that starts while the guide is open can be stopped from there: Stop now, Stop music and Esc (#697)', async () => {
+    const ran = async () => (await (await fetch(BASE + '/fake/log')).json()).ran.length, since = async n => (await (await fetch(BASE + '/fake/log')).json()).ran.slice(n).join('\n');
+    const song = () => fetch(BASE + '/fake/play?lane=1-60&clip=goals/rock-the-rink&now=1');
+    for (const [name, w, h] of [['laptop', 1280, 800], ['phone', 390, 844], ['small-phone', 360, 640], ['phone-side', 844, 390]]) {
+      await fetch(BASE + '/fake/kit?new=1');
+      const page = await open(w, h);
+      await page.goto(`http://localhost:${PORT}/`); await page.waitForSelector('#guide', { state: 'visible' });
+      const quiet = () => page.waitForFunction(() => !document.body.classList.contains('heard'), null, { timeout: 9000 });
+      for (const [how, stop] of [['Stop now', () => page.click('#stopnow', { timeout: 2000 })], ['Stop music', () => page.click('#stop', { timeout: 2000 })], ['Esc', () => page.keyboard.press('Escape')],
+        ['Esc in a field', async () => { await page.focus('#gcountry'); await page.keyboard.press('Escape'); }]]) {
+        const n = await ran();
+        await song(); await page.waitForSelector('body.heard'); await page.waitForTimeout(100);
+        if (how === 'Stop now') await shot(page, 'guide-heard-' + name);
+        await stop(); await quiet();
+        assert.match(await since(n), /^STOP /m, `${name}: ${how}`);
+        assert.equal(await page.isVisible('#guide'), true, `${name}: ${how} leaves the guide open`);
+      }
+      // with nothing to stop, Esc is Skip
+      await page.keyboard.press('Escape'); await page.waitForSelector('#guide', { state: 'hidden' });
+      await page.context().close();
+    }
+    await fetch(BASE + '/fake/kit');
+  });
+
   await check('RW-44 a kit\'s update: what OV DJ Engine says of it, and a file sent from here', async () => {
     const page = await open(390, 844);
     await page.goto(BASE + '/'); await page.waitForSelector('#conn.ok'); await page.tap('#nav-setup');

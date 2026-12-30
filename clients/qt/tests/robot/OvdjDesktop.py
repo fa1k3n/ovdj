@@ -469,7 +469,7 @@ class OvdjDesktop:
     @keyword
     def stop_everything(self):
         """Stop the client, the other OVCP client and the servers; keep their logs in the output folder. Fails when the
-        client logged an error of its screens' own code (#312)."""
+        client logged an error of its screens' own code (#312), or a binding loop of In-game (#694)."""
         wrong = []
         self.stop_client()
         if getattr(self, "other", None):
@@ -488,7 +488,7 @@ class OvdjDesktop:
                     shutil.copy(f"{self.tmp}/{name}", out / f"{suite}-{name}")
             if os.path.exists(f"{self.tmp}/client.log"):
                 wrong = [x for x in Path(f"{self.tmp}/client.log").read_text(errors="replace").splitlines()
-                         if re.search(r"qml.*Error:", x)]
+                         if re.search(r"qml.*Error:|OvcpInGame.*Binding loop", x)]
             shutil.rmtree(self.tmp, ignore_errors=True)
             if getattr(self, "home", None):
                 shutil.rmtree(self.home, ignore_errors=True)
@@ -1029,12 +1029,20 @@ class OvdjDesktop:
     def other_client_sends(self, line):
         """Send an OVCP line as another client of the server (the web screen, a Stream Deck, Companion) would, and
         return its reply line."""
-        if not getattr(self, "other", None):
-            conn = socket.create_connection(("127.0.0.1", self.ovcp_port), timeout=5)
-            self.other = conn
-            self.other_replies = conn.makefile("r", encoding="utf-8", newline="\r\n")
-        self.other.sendall((str(line) + "\r\n").encode())
-        reply = self.other_replies.readline().strip()
+        for _ in range(2):
+            if not getattr(self, "other", None):
+                self.other = socket.create_connection(("127.0.0.1", self.ovcp_port), timeout=5)
+                self.other_replies = self.other.makefile("r", encoding="utf-8", newline="\r\n")
+            try:
+                self.other.sendall((str(line) + "\r\n").encode())
+                reply = self.other_replies.readline().strip()
+            except ConnectionError:
+                reply = ""
+            if reply:
+                break
+            # the server closes a client that has been silent for 15 s, and has not read this line: once more, on a new connection
+            self.other.close()
+            self.other = None
         # 201 has one line more, which would else be the next command's reply
         self.other_read = self.other_replies.readline().strip() if reply.split(" ")[0] == "201" else ""
         return reply

@@ -82,6 +82,8 @@ pub struct Fg {
     /// Its voice is of no use: the output went away while it was covered, or it still waited for its beat. It is started again, not
     /// resumed.
     pub lost: bool,
+    /// Nothing of it has been heard yet, as the disk it is on does not answer.
+    pub dead: bool,
     /// It came in on another song's beat (#220), at that song's tempo: up to here it does not play at its own.
     pub bent: u64,
     /// It came in with a crossfade so long (#419): what it covered comes back over as long, before its end.
@@ -1197,6 +1199,7 @@ impl Core {
             fading: false,
             stopped: false,
             lost: false,
+            dead: false,
             bent: 0,
             back: None,
         }
@@ -3438,7 +3441,11 @@ impl Core {
             })
             .collect();
         for (a, fade) in done {
-            self.finish(a, fade, now, &mut fx);
+            if self.at(a).and_then(|l| l.fg.as_ref()).is_some_and(|f| f.dead) {
+                fx.and(self.silent(a, now));
+            } else {
+                self.finish(a, fade, now, &mut fx);
+            }
         }
         let due: Vec<(Addr, bool)> = self
             .channels
@@ -3503,6 +3510,14 @@ impl Core {
             };
             f.pos = ms.min(f.length);
             f.since = now;
+            f.dead = false;
+        }
+    }
+
+    /// Lane `a`'s song waits for its disk. It is over when its time is: then it has failed, as nobody has heard it (#676).
+    pub fn waits_for_disk(&mut self, a: Addr) {
+        if let Some(f) = self.lane(a).ok().and_then(|l| l.fg.as_mut()) {
+            f.dead = true;
         }
     }
 
@@ -3540,8 +3555,12 @@ impl Core {
 
     /// As [`Core::failed`], when the disk that the song is on does not answer (#638): people hear why, once for several in a row.
     pub fn stalled(&mut self, a: Addr, now: u64) -> Fx {
+        self.settled(now, |c| Some(c.silent(a, now)))
+    }
+
+    fn silent(&mut self, a: Addr, now: u64) -> Fx {
         let clip = self.at(a).filter(|l| l.fails == 0).and_then(|l| Some(l.fg.as_ref()?.clip.clone()));
-        let mut fx = self.failed(a, now);
+        let mut fx = self.unplayed(a, now);
         if let Some(clip) = clip {
             let song = self.media.get(&clip).and_then(|i| i.title.clone()).unwrap_or(clip);
             fx.warnings.push(msg!("disk.no_answer", song = song));
@@ -5044,6 +5063,30 @@ mod tests {
         assert_eq!(said, ["a cannot be played: the disk or USB stick that it is on does not answer"]);
         assert!(c.stalled(at(20), 10_000).warnings.is_empty());
         assert_eq!(c.info(Some(at(20)), 10_000).unwrap()["foreground"]["clip"], "goals/a");
+    }
+
+    /// Requirements: RP-221 (#676): a horn is often shorter than the time that its disk is given.
+    #[test]
+    fn a_short_song_whose_disk_does_not_answer_fails_when_its_time_is_over() {
+        for (waits, heard, reason, told) in [(true, false, "FAILED", 1), (true, true, "FINISHED", 0), (false, false, "FINISHED", 0)] {
+            let mut c = core();
+            c.audio_timing = true;
+            c.media.insert("USB/RINK/horn".into(), ClipInfo { length: 4_000, title: Some("Horn".into()), ..Default::default() });
+            c.apply(&load("USB/RINK/horn", 60), 0).unwrap();
+            c.apply(&press(60), 0).unwrap();
+            if waits {
+                c.waits_for_disk(at(60));
+            }
+            // it answers after all
+            if heard {
+                c.heard(at(60), 1_000, None, 1_000);
+            }
+            assert!(c.tick(3_900).events.is_empty());
+            let fx = c.tick(9_000);
+            let end = fx.events.iter().find(|e| e.name == "END").expect("it has ended");
+            assert_eq!((&end.body["reason"], fx.warnings.len()), (&json!(reason), told), "{waits} {heard}");
+            assert!(c.playing().is_empty());
+        }
     }
 
     /// Requirements: RP-220 (#616): a lane that plays on by itself goes on with a song that is there.

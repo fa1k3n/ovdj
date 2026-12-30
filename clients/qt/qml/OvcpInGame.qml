@@ -238,7 +238,8 @@ Rectangle {
                 id: editor
                 active: GameTypes.editing
                 x: play.padL; y: np.y; z: 20; width: play.width - 2 * play.padL; height: play.height - y - play.padB
-                onLoaded: if (sheet.mode === "max") OvcpGame.setSheetMode("open") // else it is all behind the Game sheet
+                // else it is all behind the Game sheet; after `active` is worked out, which this changes something of (#694)
+                onLoaded: Qt.callLater(() => { if (editor.active && sheet.mode === "max") OvcpGame.setSheetMode("open") })
                 sourceComponent: Component { EditInGame { under: grid.y - np.y; cellW: grid.cellW; gap: grid.gap
                     onDialog: id => id ? shortcut.openEdit(id) : shortcut.openNew(); onGo: view => screen.go(view) } }
             }

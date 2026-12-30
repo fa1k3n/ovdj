@@ -45,6 +45,35 @@ Players And Their Songs Are Set In Automation
     Click    auto-set-home_players-4-remove
     Should Not Be Visible    auto-set-home_players-4-song
 
+The Stops Work While A Song Is Chosen
+    [Documentation]    #706: a press on them only closed the list, and the song played on.
+    [Tags]    DC-137    DC-164
+    Go To    automation
+    OVCP Send    PLAY 1-20
+    Should Be Visible    now-bar
+    Click    auto-set-home_players-17-change
+    Should Be Visible    player-song-search
+    Should Not Overlap    player-song-card    now-bar
+    Take Screenshot    stops-beside-songs
+    Click    ovcp-stopnow
+    OVCP Log Should Contain    → STOP 1-20 MIX 0    timeout=1s
+    Should Not Be Visible    now-bar
+    # the choice is not lost
+    Should Be Visible    player-song-search    timeout=0.1s
+    OVCP Send    PLAY 1-20
+    Should Be Visible    now-bar
+    # Esc closes the list, and the music plays on
+    Press Key    Escape
+    Should Not Be Visible    player-song-search
+    Should Be Visible    now-bar    timeout=0.1s
+    Click    auto-set-home_players-17-change
+    Should Be Visible    player-song-search
+    Click    ovcp-stop
+    Should Not Be Visible    now-bar    timeout=8s
+    # it goes with its page
+    Click    player-song-cancel
+    Should Not Be Visible    player-song-search
+
 The Goal Shortcut Asks Who Scored
     [Tags]    DC-138    RP-173
     Go To    in-game

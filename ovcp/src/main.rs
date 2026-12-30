@@ -415,7 +415,8 @@ async fn main() -> std::io::Result<()> {
     );
     if [&tcp, &wsl].iter().any(|l| l.local_addr().is_ok_and(|a| !a.ip().is_loopback())) {
         eprintln!(
-            "screens on other computers must pair: they ask for the PIN shown below (paired screens are in {})",
+            "screens on other computers must pair: they ask for the PIN {} (paired screens are in {})",
+            if ovcp::server::pin_in_log() { "shown below" } else { "that this computer and the paired screens show, and this log does not" },
             data.join(ovcp::disk::SCREENS_FILE).display()
         );
     }
@@ -734,6 +735,7 @@ async fn on_report(s: &Shared, r: ovcp::sound::Report) {
             eprintln!("sound: {lane}: {error}");
             s.act(|hub, now| hub.failed_take(lane, take, now)).await;
         }
+        Report::Waits { lane, take } => s.act(|hub, now| hub.waits_take(lane, take, now)).await,
         Report::Stalled { lane, take } => {
             eprintln!("sound: {lane}: {}", ovcp::sound::NO_ANSWER);
             s.act(|hub, now| hub.stalled_take(lane, take, now)).await;
