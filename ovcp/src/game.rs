@@ -69,6 +69,19 @@ pub struct Penalty {
     pub end: String,
 }
 
+/// A penalty or a foul as the site has it, by number and never by name (RP-50).
+#[derive(Clone, Copy, Debug)]
+pub(crate) struct Given<'a> {
+    /// The site's own where it has one; OVR's are made of the time and the place on the page, and move when one is entered late.
+    pub id: &'a str,
+    pub clock: &'a str,
+    pub team: &'a str,
+    /// None for a team's own.
+    pub number: Option<u32>,
+    /// None: a foul.
+    pub minutes: Option<u32>,
+}
+
 impl GameTime {
     /// The time left in the period, seconds: None before the game, after it, without a clock, in an overtime of
     /// unknown length, or when the clock is not within the period.
@@ -334,15 +347,21 @@ impl Game {
         Some((points, who.as_ref().map(|p| p.number)))
     }
 
-    /// A team's fouls, by who made them; oldest first.
-    pub(crate) fn fouls(&self, home: bool) -> Vec<Option<u32>> {
+    /// A team's penalties and fouls that the site has, by the game clock: one that is entered late is among the others (#689).
+    pub(crate) fn given(&self, home: bool) -> Vec<Given<'_>> {
         let Some(page) = &self.page else { return Vec::new() };
-        let team = if home { &page.home } else { &page.away };
-        let of = |e: &feed::Event| match &e.kind {
-            feed::Kind::Foul { player, .. } if team.as_ref().is_some_and(|t| t.code == e.team) => Some(player.as_ref().map(|p| p.number)),
-            _ => None,
-        };
-        page.events.iter().filter_map(of).collect()
+        let is = |t: &Option<feed::Team>, e: &feed::Event| t.as_ref().is_some_and(|t| t.code == e.team);
+        let of = |e: &&feed::Event| if home { is(&page.home, e) } else { is(&page.away, e) && !is(&page.home, e) };
+        let mut all = Vec::new();
+        for e in page.events.iter().filter(of) {
+            let (player, minutes) = match &e.kind {
+                feed::Kind::Penalty { player, minutes, .. } => (player, Some(*minutes)),
+                feed::Kind::Foul { player, .. } => (player, None),
+                _ => continue,
+            };
+            all.push(Given { id: &e.id, clock: &e.clock, team: &e.team, number: player.as_ref().map(|p| p.number), minutes });
+        }
+        all
     }
 
     /// Nothing is read of this game yet, or OVR has not answered for a while: the next page has more than what happens now.
