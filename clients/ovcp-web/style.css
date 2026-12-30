@@ -90,6 +90,11 @@ body.offline .stage,body.offline .score{opacity:.35;pointer-events:none;filter:g
 .scoreedit .er{display:grid;grid-template-columns:1fr 48px 48px 48px;align-items:center;gap:8px;font-weight:700;font-size:18px}
 .scoreedit .er b{text-align:center;font-size:26px}
 .scoreedit .pm{border:1px solid var(--line);border-radius:8px;height:44px;font-size:24px;text-align:center}
+.scoreedit .et{display:flex;gap:8px}
+.scoreedit .et input{flex:1;min-width:0;width:96px;height:44px;padding:0 10px;border:1px solid var(--line);border-radius:6px;background:transparent;color:inherit;font:inherit;font-size:20px;font-weight:700;font-variant-numeric:tabular-nums}
+.scoreedit .et .btn{height:44px;align-self:auto}
+.scoreedit p.bad,.scoreedit p[data-id=board]{width:0;min-width:100%} /* never wider for it: no button moves aside */
+.scoreedit p.bad{color:var(--danger)}
 .scoreedit .btn{border:1px solid var(--line);border-radius:6px;padding:6px 12px;align-self:flex-end}
 
 /* the corner menu, and pairing (shown only until a screen on another computer is paired) */

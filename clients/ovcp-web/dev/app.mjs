@@ -179,7 +179,7 @@ try {
     await page.context().close();
   });
 
-  await check('RW-49 a kit\'s first start: the guide comes by itself, and what is chosen is what the kit gets', async () => {
+  await check('RW-50 a kit\'s first start: the guide comes by itself, and what is chosen is what the kit gets', async () => {
     const LOCAL = `http://localhost:${PORT}`, sent = async () => (await (await fetch(BASE + '/fake/log')).text()).match(/NETWORK (OWN|JOIN).*/g).at(-1);
     await fetch(BASE + '/fake/kit?new=1');
     const page = await open(390, 844);

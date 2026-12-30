@@ -14,7 +14,7 @@ Start With A Kit That Is New
 
 *** Test Cases ***
 The Guide Comes By Itself, And Can Be Skipped
-    [Tags]    DC-184    RP-224
+    [Tags]    DC-185    RP-224
     Should Be Visible    network-guide    5s
     Text Should Be    guide-title    Set up OV DJ Engine
     Text Should Be    guide-country    Sweden
@@ -29,7 +29,7 @@ The Guide Comes By Itself, And Can Be Skipped
     Should Not Be Visible    network-guide
 
 A Wrong Password For The Venue's Is Said In The Guide
-    [Tags]    DC-184    RP-224
+    [Tags]    DC-185    RP-224
     Go To Setup    network
     Click    network-guide-open
     Click    guide-venue
@@ -45,7 +45,7 @@ A Wrong Password For The Venue's Is Said In The Guide
     Should Be Visible    guide-save
 
 Its Own Name And Password, And The Country
-    [Tags]    DC-184    RP-224
+    [Tags]    DC-185    RP-224
     Click    guide-own
     Click    guide-country
     Click    guide-country-CH
@@ -66,7 +66,7 @@ Its Own Name And Password, And The Country
     Text Should Be    network-country    Switzerland
 
 The Venue's, From Setup
-    [Tags]    DC-184    RP-224    RP-122
+    [Tags]    DC-185    RP-224    RP-122
     Click    network-venue
     Text Should Be    network-wifi-0    Norrvik Arena    10s
     Click    network-wifi-0
@@ -79,7 +79,7 @@ The Venue's, From Setup
 
 Not Over Music
     [Documentation]    The kit is made anew while a song plays: the guide waits until the music has stopped.
-    [Tags]    DC-184
+    [Tags]    DC-185
     Go To    in-game
     Other Client Sends    LANE SET 1-20 LOOP ON
     ${reply}=    Other Client Sends    PLAY 1-20 goals/rock-the-rink

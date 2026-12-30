@@ -139,6 +139,11 @@ QString armCommand(const QString &how, const QJsonObject &now);
 bool played(const QJsonObject &lane, const QString &clip);
 /// The game clock within its period: `clock` is the total time ("27:00" is 7:00 into the 2nd period).
 QString clockInPeriod(const QString &clock, const QJsonValue &period, const QJsonObject &format = {});
+/// How long the period is, in seconds (before the game the 1st one); -1 in an overtime of unknown length.
+int periodLength(const QJsonValue &period, const QJsonObject &format = {});
+/// The clock set by hand (#687): `typed` is the time within the period, "12:47" or "1247". The command has the total time, and
+/// begins the 1st period when none has; empty when it is no time, or one after the period's end.
+QString clockCommand(const QString &typed, const QJsonValue &period, const QJsonObject &format = {});
 /// How the game is played (#289), as the server says it; 3 × 20 with a server that does not.
 struct GameFormat {
     int periods = 3, length = 1200, intermission = 0;

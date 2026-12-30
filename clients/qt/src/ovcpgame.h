@@ -292,6 +292,8 @@ public:
     Q_INVOKABLE void scoreByHand();
     /// The game clock by hand goes, or stands still (#414).
     Q_INVOKABLE void runClock(bool on);
+    /// The game clock by hand is `typed` now, within the period (#687): false, and nothing sent, when it cannot be.
+    Q_INVOKABLE bool setClock(const QString &typed);
     Q_INVOKABLE void editScore(const QString &side, int delta);
     /// Plays slot pad n (F1–F8).
     Q_INVOKABLE void tapSlot(int n);

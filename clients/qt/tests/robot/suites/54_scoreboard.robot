@@ -52,6 +52,18 @@ A Period's End Starts The Intermission's Music And A Stop Does Not
     Other Client Sends    MATCH SET CLOCK 19:58
     The Lane Should Be    "pause/organ-loop"
 
+A Time Set By Hand Goes On From There
+    [Tags]    DC-184    RP-210
+    Go To    in-game
+    Click    ovcp-score
+    Should Be Visible    ovcp-clock-board
+    Type Into    ovcp-clock-time    10:00
+    Click    ovcp-clock-set
+    Text Should Contain    ovcp-clock    10:0
+    Take Screenshot    scoreboard-clock
+    Click    ovcp-score
+    Go To Setup    game
+
 By Hand The Input Is Not Heard
     [Tags]    DC-177    RP-210
     Click    feed-gametime-off

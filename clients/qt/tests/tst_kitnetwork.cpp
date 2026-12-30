@@ -1,4 +1,4 @@
-// A portable kit's Wi-Fi and the guide of its first start (#641, DC-184) against a fake engine, which goes away when its network changes.
+// A portable kit's Wi-Fi and the guide of its first start (#641, DC-185) against a fake engine, which goes away when its network changes.
 #include "kitnetwork.h"
 #include "ovcpclient.h"
 #include "settings.h"
