@@ -433,7 +433,7 @@ def network_lost(how, seconds, press=None):
                     desk.start()
                 # another computer's desk is paired first, with the PIN the engine has said
                 desk.do(op="click", name="ovcp-offline"), time.sleep(1), c.ask("PING")
-                pin = re.findall(r"pairing PIN for a new screen: (\d+)", e.log.read_text(errors="replace"))[-1]
+                pin = re.findall(r"pairing PIN for a new (?:screen|device): (\d+)", e.log.read_text(errors="replace"))[-1]
                 desk.do(op="type", name="pair-pin", text=pin), desk.do(op="click", name="pair-go"), time.sleep(1), c.ask("PING")
                 desk.do(op="click", name="ovcp-nav-in-game")
                 a = Ear(s, USB)

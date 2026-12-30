@@ -5,7 +5,7 @@
 # Every key may be left out (the defaults are shown); command-line options override this file. An unknown key or
 # a bad value stops the server at start, naming the line and the key.
 #
-# The lanes (names, AUTO, LOOP, what they hold) are not set here: they are the game type, which a screen loads,
+# The lanes (names, AUTO, LOOP, what they hold) are not set here: they are the game type, which a device loads,
 # and the server keeps them in its saved state.
 
 [paths]
@@ -22,7 +22,7 @@
 
 [ovcp]
 # The address TCP and WebSocket listen on; 0.0.0.0 lets the other computers in the rink in.
-# A screen on another computer must then be paired once: it asks for the PIN in the server's log.
+# Another device must then be paired once: it asks for the PIN in the server's log.
 address = "127.0.0.1"
 tcp_port = 5270
 # OVCP over WebSocket (path /ovcp), for browser screens.
@@ -33,10 +33,10 @@ origins = []
 # The channels: any number, each with its own lanes, master volume and duck. A lane is ch-layer (1-60 is
 # layer 60 on channel 1). Channels have no priority between them: priority is between the layers of a channel.
 # Channels on the same output are mixed. Without any [[channel]] the server has no channels and no lanes, opens
-# no sound device, and says so to every screen.
+# no sound device, and says so to every device.
 #
 #   id       1 and up, each once
-#   name     what the screens call it: a bus, the heading over its lanes. Lanes in the same bus take turns; buses play
+#   name     what the devices call it: a bus, the heading over its lanes. Lanes in the same bus take turns; buses play
 #            together. Left out: "Bus 1". A bus more is a [[channel]] more
 #   output   the sound output by name: "default" is the system's; `ovdj-engine --list-outputs` lists the others
 #            (put the id, the first word, here: it stays the same over reboots and re-plugging)
@@ -45,7 +45,7 @@ origins = []
 #                { name = "alsa_output.usb-Focusrite_Scarlett_2i2_USB-00.analog-stereo" },
 #                { name = "default", muted = true },
 #              ]
-#            A muted output stays open and plays silence; a screen can unmute it (MIXER 1 OUTPUT 2 MUTE OFF).
+#            A muted output stays open and plays silence; a device can unmute it (MIXER 1 OUTPUT 2 MUTE OFF).
 #            { network = "desks" } is an output too: the desks (OV DJ Desktop on other computers) that listen over the network
 #            hear what the arena does (Setup > Sound there). Spotify is never sent there: its rules do not allow it.
 #   mono     true: both sides of a song to one, for a PA that takes one cable (default false)
@@ -82,7 +82,7 @@ output = "default"
 # songs, makes and renames lanes, and makes game types. It cannot play or stop anything, and a lane that plays is not changed.
 # What it reads goes to whoever runs the model: song names, titles and artists, never Spotify's. See MCP in the engine's README.
 #   enabled    false: there is no MCP
-#   address    0.0.0.0 lets other computers in. A program there needs the token of a paired screen
+#   address    0.0.0.0 lets other computers in. A program there needs the token of a paired device
 #   port       http://ADDRESS:PORT/mcp
 #   gametypes  the folder of the game types. Left out: OV DJ in this user's documents, as OV DJ Desktop has it, when it is there; else
 #              gametypes in the engine's data folder
@@ -110,7 +110,7 @@ enabled = false
 # The match: what feeds the game time (what a scoreboard shows: score, period, clock, penalties) and the match data
 # (events, line-ups). Each takes one adapter, a table named by its type under the section; no table: no adapter.
 # Setting the score by hand always works and needs none. This is for the first start, before there is a saved
-# state; after that the server keeps what a screen switched to (Setup > Game time and match data, MATCH GAMETIME and
+# state; after that the server keeps what a device switched to (Setup > Game time and match data, MATCH GAMETIME and
 # MATCH MATCHDATA OVR|OFF). OVR needs the ovr feature. --ovr is both.
 #
 # [gametime.ovr]
@@ -123,7 +123,7 @@ enabled = false
 #
 # The arena's scoreboard on a GPIO of this computer: a contact that says whether the game clock runs, at once and without a
 # network. Measure the scoreboard's voltage before anything is connected, and keep it apart from this computer with an
-# optocoupler. This table is read at every start, as it says what is wired. The screens then have Scoreboard as a third choice;
+# optocoupler. This table is read at every start, as it says what is wired. The devices then have Scoreboard as a third choice;
 # with OVR chosen, OVR gives the time and the input only says whether the clock runs.
 #
 # [gametime.gpio]
@@ -135,7 +135,7 @@ enabled = false
 [ovr]
 # The district whose games are listed to choose from, its number on stats.swehockey.se: 15 is Stockholm.
 district = 15
-# The game to follow, its id on the site; else a screen picks one with MATCH GAME ID. --game
+# The game to follow, its id on the site; else a device picks one with MATCH GAME ID. --game
 # game = "1195846"
 
 # Profixio (www.profixio.com): handball, and the lower leagues of basketball.

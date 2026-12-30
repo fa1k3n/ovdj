@@ -419,12 +419,12 @@ QVariantMap KitUpdate::row() const {
                     {button("stop", tr("Stop"))}, "", part);
     if (m_work == Sending)
         return make("sending", m_version.isEmpty() ? tr("Sending the update to OV DJ Engine") : tr("Sending %1 to OV DJ Engine").arg(m_version),
-                    left() + " " + tr("The music plays as usual, and this screen has to stay on."), {button("stop", tr("Stop sending"))}, "", part);
+                    left() + " " + tr("The music plays as usual, and this device has to stay on."), {button("stop", tr("Stop sending"))}, "", part);
     if (m_work == Sent)
         return make("waiting", m_version.isEmpty() ? tr("The update is on OV DJ Engine, and waits") : tr("%1 is on OV DJ Engine, and waits").arg(m_version), waits);
 
     if (m_restarts.isValid() && (!here || state == "restarting") && m_restarts.secsTo(m_now()) < AwaySeconds)
-        return make("restarting", tr("OV DJ Engine is being updated"), tr("It starts again now. This screen finds it by itself, in about 2 minutes."), {}, "",
+        return make("restarting", tr("OV DJ Engine is being updated"), tr("It starts again now. This device finds it by itself, in about 2 minutes."), {}, "",
                     qMin(0.95, double(m_restarts.secsTo(m_now())) / RestartSeconds));
 
     // `why` is the kit's word, from its state or from the answer to what was sent here
@@ -466,7 +466,7 @@ QVariantMap KitUpdate::row() const {
     }
 
     if (here && state == "checking")
-        return make("checking", tr("OV DJ Engine is getting an update"), stick ? tr("From the USB stick. The music plays as usual.") : tr("Another screen sends it. The music plays as usual."));
+        return make("checking", tr("OV DJ Engine is getting an update"), stick ? tr("From the USB stick. The music plays as usual.") : tr("Another device sends it. The music plays as usual."));
     if (here && state == "waiting")
         return make("waiting", stick ? tr("The USB stick has OV DJ %1").arg(version) : tr("%1 is on OV DJ Engine, and waits").arg(version), waits, {button("later", tr("Not now"))});
     if (here && state == "installing")

@@ -7,9 +7,9 @@ They are here so that nobody has to find a decision again, or undoes it by mista
 |---|---|---|
 | [0001](0001-nothing-built-in.md) | Channels come from `default.toml`, and nothing is built in | accepted |
 | [0002](0002-channels-need-a-restart.md) | Channels are the venue's setup, and are not reloaded while the engine runs | accepted |
-| [0003](0003-game-types-belong-to-the-screen.md) | Lanes, playlists and game types are loaded by a screen | accepted |
+| [0003](0003-game-types-belong-to-the-screen.md) | Lanes, playlists and game types are loaded by a device | accepted |
 | [0004](0004-channels-have-no-priority.md) | A channel is a way out, with no priority between channels | accepted |
-| [0005](0005-standby-is-a-muted-output.md) | The standby is a muted output, and a screen switches to it | accepted |
+| [0005](0005-standby-is-a-muted-output.md) | The standby is a muted output, and a device switches to it | accepted |
 | [0006](0006-stream-deck-in-the-client.md) | The Stream Deck belongs to the client, not to the engine | accepted |
 | [0007](0007-lanes-are-layers.md) | OVCP is layered: a lane is a layer, and a higher one covers a lower one | accepted |
 | [0008](0008-no-commands-for-the-wrestling-card.md) | The card of a wrestling show gets no OVCP commands of its own | accepted |
@@ -18,11 +18,11 @@ They are here so that nobody has to find a decision again, or undoes it by mista
 | [0011](0011-releases-are-signed-by-hand.md) | The owner signs releases by hand, and CI signs nightly builds | accepted |
 | [0012](0012-box-meters-read-the-output.md) | The box's level meters read its sound output, not OVCP | accepted |
 | [0013](0013-spotify-is-not-for-games.md) | Spotify is not for games, and no business music service is built in | accepted |
-| [0014](0014-every-screen-pairs.md) | Every screen pairs, also on the box's own Wi-Fi | accepted |
+| [0014](0014-every-screen-pairs.md) | Every device pairs, also on the box's own Wi-Fi | accepted |
 
 ## Rules
 
-- **Read them before you change the architecture**, the protocol, or what belongs to the engine and what to a screen.
+- **Read them before you change the architecture**, the protocol, or what belongs to the engine and what to a device.
 - **An accepted decision is not changed by the way.** Write a new ADR that supersedes it, and let the owner accept it.
 - The owner accepts a decision, by merging the pull request that has it as `accepted`.
 - An ADR says why. How it works now is in [ovcp/README.md](../../ovcp/README.md) and [the architecture](../architecture/README.md), and what it must do

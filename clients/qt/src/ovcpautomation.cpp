@@ -144,7 +144,7 @@ void OvcpAutomation::ask(const QString &line, std::function<void(const OvcpMessa
     m_client->request(line, [this, done](const OvcpMessage &m) {
         if (!m.ok()) {
             const QString why = m.head.section(" ERROR ", 1).section(" FAILED ", -1);
-            emit refused(m.code == 503 ? tr("This screen may only look") : why.isEmpty() || why == m.head ? tr("Engine did not do it") : why);
+            emit refused(m.code == 503 ? tr("This device may only look") : why.isEmpty() || why == m.head ? tr("Engine did not do it") : why);
             emit changed(); // what was set is as it was
         } else if (done) {
             done(m);

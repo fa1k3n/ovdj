@@ -1,0 +1,201 @@
+#!/usr/bin/python3
+"""Tests what empties the kit (#666), with another root folder, a stand-in for the engine and stand-ins for the commands that change a system.
+packaging/kit/image/test-empty.sh does it on the image itself. Requirements: RP-227."""
+
+import json, os, pathlib, socketserver, subprocess, sys, tempfile, threading, unittest
+
+HERE = pathlib.Path(__file__).resolve().parent
+EMPTY = HERE / "image/files/usr/libexec/ovdj/ovdj-empty"
+TEMPLATE = HERE / "image/ovdj-kit.txt"
+SECRET = "hemligt-7"
+REPORT = {"name": "spelningar 2026-12-30.csv", "text": "Datum;Titel\r\n2026-12-30;Mål\r\n", "plays": 1}
+
+# whose places these are: see the list in #666
+PERSONAL = """var/home/ovdj/.local/share/ovdj/ovcp-screens.json var/home/ovdj/.local/share/ovdj/ovcp-play-log.txt var/home/ovdj/.local/share/ovdj/spotify/web-login.json
+    var/home/ovdj/.local/share/ovdj/sessions/a.ovcp.json var/home/ovdj/Music/a.mp3 var/home/admin/.bash_history var/roothome/.bash_history
+    etc/NetworkManager/system-connections/ovdj-own.nmconnection etc/NetworkManager/system-connections/ovdj-venue.nmconnection etc/NetworkManager/system-connections/other.nmconnection
+    var/lib/NetworkManager/internal-1-wlan0.lease var/log/journal/1/system.journal var/lib/ovdj-update/state.json var/lib/ovdj-update/images/1/a var/lib/ovdj-kit/ready
+    var/tmp/a var/lib/systemd/coredump/core.1 etc/shadow- etc/passwd- etc/ssh/ssh_host_ed25519_key etc/modprobe.d/ovdj-kit.conf""".split()
+STAY = ["etc/machine-id", "etc/fstab", "etc/ssh/sshd_config", "var/lib/other/a", "usr/bin/a"]
+
+
+class Engine(socketserver.ThreadingTCPServer):
+    allow_reuse_address = daemon_threads = True
+
+    class RequestHandlerClass(socketserver.StreamRequestHandler):
+        def handle(self):
+            for line in self.rfile:
+                word = line.decode().split()
+                if word[0] == "HELLO":
+                    self.wfile.write(b"201 HELLO OK\r\n{}\r\n101 STATE\r\n{}\r\n")
+                elif word[2:] == ["PLAYLOG", "EXPORT"]:
+                    self.wfile.write(f"RES {word[1]} 201 PLAYLOG OK\r\n{json.dumps(self.server.report)}\r\n".encode())
+
+
+class Empty(unittest.TestCase):
+    def setUp(self):
+        d = tempfile.TemporaryDirectory()
+        self.addCleanup(d.cleanup)
+        self.t = pathlib.Path(d.name)
+        self.root, self.bin, self.log, self.card = self.t / "root", self.t / "bin", self.t / "log", self.t / "card"
+        for p in (self.bin, self.card, self.root / "run", self.root / "var/lib"):
+            p.mkdir(parents=True)
+        self.log.write_text("")
+        for c in ("mount", "umount", "systemctl", "userdel", "fstrim", "lsblk", "findmnt", "ostree"):
+            self.fake(c, "")
+        self.env = os.environ | {"OVDJ_KIT_ROOT": str(self.root), "OVDJ_KIT_CARD": str(TEMPLATE), "OVDJ_CARD": str(self.card), "OVDJ_EMPTY_WAIT": "0",
+            "OVDJ_KIT_PORT": "1", "PATH": f"{self.bin}:{os.environ['PATH']}"}
+        self.told, self.mark = self.root / "run/ovdj-empty", self.root / "var/lib/ovdj-kit-empty"
+
+    def fake(self, name, does):
+        (self.bin / name).write_text(f'#!/bin/sh\necho "{name} $*" >>{self.log}\n{does}\n')
+        (self.bin / name).chmod(0o755)
+
+    def run_it(self, word):
+        return subprocess.run([sys.executable, EMPTY, word], env=self.env, capture_output=True, text=True)
+
+    def engine(self, report=REPORT):
+        e = Engine(("127.0.0.1", 0), Engine.RequestHandlerClass)
+        e.report = report
+        threading.Thread(target=e.serve_forever, daemon=True).start()
+        self.addCleanup(e.server_close)
+        self.addCleanup(e.shutdown)
+        self.env["OVDJ_KIT_PORT"] = str(e.server_address[1])
+
+    def stick(self, name="A"):
+        at = self.t / name
+        at.mkdir()
+        (self.root / "run/ovdj-usb").mkdir(exist_ok=True)
+        (self.root / f"run/ovdj-usb/sd{name}1").write_text(str(at))
+        return at
+
+    def full(self):
+        for name in PERSONAL + STAY:
+            p = self.root / name
+            p.parent.mkdir(parents=True, exist_ok=True)
+            p.write_text(SECRET)
+        (self.root / "etc/passwd").write_text("root:x:0:0:root:/root:/bin/bash\navahi:x:70:70::/:/sbin/nologin\novdj:x:1000:1000::/home/ovdj:/bin/bash\nadmin:x:1001:1001::/home/admin:/bin/bash\nnobody:x:65534:65534::/:/sbin/nologin\n")
+        (self.root / "var/home/ovdj/link").symlink_to(self.root / "usr/bin/a")
+        (self.card / "config.txt").write_text("dtparam=spi=on")
+        (self.card / "ovdj-label.txt").write_text(f"Password: {SECRET}")
+        (self.card / "ovdj-label.txt.new").write_text(SECRET)
+        (self.card / "ovdj-kit.txt").write_text(f"country = NO\nname = Rink\npassword = {SECRET}\nupdates = nightly\n")
+        (self.root / "etc/shadow").write_text(SECRET)
+        self.mark.write_text("")
+
+    def is_empty(self):
+        self.assertEqual([p for p in PERSONAL if (self.root / p).exists()], [])
+        self.assertEqual([p for p in STAY if (self.root / p).read_text() != SECRET], [])
+        self.assertEqual([p for p in self.card.iterdir() if SECRET in p.read_text()], [])
+        self.assertEqual((self.card / "ovdj-kit.txt").read_bytes(), TEMPLATE.read_bytes().replace(b"\n", b"\r\n"), "as on a new card")
+        self.assertEqual((self.card / "config.txt").read_text(), "dtparam=spi=on")
+        self.assertEqual({l.split()[1] for l in self.log.read_text().splitlines() if l.startswith("userdel")}, {"ovdj", "admin"})
+        self.assertFalse(self.mark.exists() or self.told.exists())
+
+    # --- begin
+
+    def test_the_play_log_is_on_the_stick_before_anything_is_deleted(self):
+        self.engine()
+        at = self.stick()
+        (at / REPORT["name"]).write_text("an older one")
+        self.assertEqual(self.run_it("begin").returncode, 0)
+        self.assertEqual((at / "spelningar 2026-12-30 2.csv").read_bytes().decode(), REPORT["text"])
+        self.assertEqual((at / REPORT["name"]).read_text(), "an older one")
+        self.assertEqual(self.log.read_text().splitlines(), [f"mount -o remount,rw {at}", f"mount -o remount,ro {at}", "systemctl --no-block reboot"])
+        self.assertTrue(self.mark.exists())
+        self.assertEqual(self.told.read_text(), "working\n")
+
+    def test_nothing_is_deleted_when_no_stick_takes_it(self):
+        self.engine()
+        self.stick()
+        self.fake("mount", "exit 1")
+        out = self.run_it("begin")
+        self.assertEqual((out.returncode, self.told.read_text(), self.mark.exists()), (1, "nolog\n", False), out)
+        self.assertNotIn("reboot", self.log.read_text())
+
+    def test_another_stick_takes_it(self):
+        self.engine()
+        first, second = self.stick("A"), self.stick("B")
+        self.fake("mount", f'case "$*" in *rw*{first}) exit 1 ;; esac')
+        self.assertEqual(self.run_it("begin").returncode, 0)
+        self.assertEqual([p.name for p in second.iterdir()], [REPORT["name"]])
+
+    def test_without_a_stick_or_with_nothing_played(self):
+        self.engine(REPORT | {"plays": 0})
+        self.assertEqual(self.run_it("begin").returncode, 0)
+        self.assertTrue(self.mark.exists())
+        self.mark.unlink()
+        at = self.stick()
+        self.assertEqual(self.run_it("begin").returncode, 0)
+        self.assertEqual((self.mark.exists(), list(at.iterdir())), (True, []))
+
+    def test_an_engine_that_does_not_run_leaves_the_log_as_it_is_kept(self):
+        at = self.stick()
+        kept = self.root / "home/ovdj/.local/share/ovdj/ovcp-play-log.txt"
+        kept.parent.mkdir(parents=True)
+        kept.write_text("a log")
+        self.assertEqual(self.run_it("begin").returncode, 0)
+        self.assertEqual((at / kept.name).read_text(), "a log")
+
+    # --- now
+
+    def test_everything_personal_is_gone_and_the_rest_stays(self):
+        self.full()
+        out = self.run_it("now")
+        self.assertEqual((out.returncode, "the kit is empty" in out.stdout), (0, True), out)
+        self.is_empty()
+
+    def test_what_is_deleted_is_written_over_first(self):
+        self.full()
+        # as userdel does it: another file in its place
+        self.fake("userdel", f"echo new >{self.root}/etc/shadow+; mv {self.root}/etc/shadow+ {self.root}/etc/shadow")
+        kept = {p: open(self.root / p, "rb") for p in PERSONAL + ["etc/shadow", "usr/bin/a"]} | {"label": open(self.card / "ovdj-label.txt", "rb")}
+        self.assertEqual(self.run_it("now").returncode, 0)
+        self.assertEqual([p for p, f in kept.items() if any(f.read())], ["var/home/ovdj/Music/a.mp3", "usr/bin/a"], "but for songs, and what a link leads to")
+        for f in kept.values():
+            f.close()
+
+    def test_a_power_cut_at_any_step_is_no_end(self):
+        code = EMPTY.read_text()
+        for cut in ("files()", "users()", "plain(at)", "os.sync()"):
+            with self.subTest(cut):
+                self.setUp()
+                self.full()
+                # the power goes after the first thing that this step deletes, or before the last
+                broken = code.replace("def delete(path):", "gone = []\ndef delete(path):\n    if gone: os._exit(9)\n    gone.append(1)", 1) if cut == "files()" else \
+                    code.replace(f"def {cut}:", f"def {cut}:\n    os._exit(9)", 1) if f"def {cut}:" in code else code.replace(f"    {cut}\n", "    os._exit(9)\n", 1)
+                self.assertNotEqual(broken, code)
+                half = self.t / "half"
+                half.write_text(broken)
+                self.assertEqual(subprocess.run([sys.executable, half, "now"], env=self.env, capture_output=True).returncode, 9)
+                self.assertTrue(self.mark.exists(), "the next start goes on")
+                self.log.write_text("")
+                self.assertEqual(self.run_it("now").returncode, 0)
+                self.is_empty()
+
+    def test_what_cannot_be_deleted_is_said_and_the_rest_is_deleted(self):
+        self.full()
+        self.fake("userdel", "echo no >&2; exit 1")
+        self.assertEqual(self.run_it("now").returncode, 0)
+        self.assertEqual(self.told.read_text(), "notall\n")
+        self.assertFalse((self.card / "ovdj-label.txt").exists() or (self.root / PERSONAL[0]).exists() or self.mark.exists())
+
+    def test_the_version_to_go_back_to_goes_and_the_one_that_runs_stays(self):
+        self.full()
+        del self.env["OVDJ_CARD"]
+        state = self.t / "status"
+        state.write_text("  default bbb.0 (staged)\n    origin: <unknown origin type>\n* default aaa.0\n    Version: 1\n    origin: <unknown origin type>\n  default 999.0 (rollback)\n    origin: <unknown origin type>\n")
+        # undeploy N takes the Nth away, as ostree does
+        self.fake("ostree", f"""case "$2" in status) cat {state} ;; undeploy)
+            awk -v n=$3 '/^[* ] [^ ]/ {{ i++ }} i - 1 != n' {state} >{state}.new && mv {state}.new {state} ;; esac""")
+        self.fake("findmnt", "echo /dev/vda3")
+        self.fake("lsblk", 'case "$*" in *PKNAME*) echo vda ;; *) printf "/dev/vda\\n/dev/vda1 21686148-6449-6e6f-744e-656564454649\\n/dev/vda2 c12a7328-f81f-11d2-ba4b-00a0c93ec93b\\n/dev/vda3 0fc63daf\\n" ;; esac')
+        self.fake("mount", 'case "$*" in *umask*) exit 1 ;; esac')  # no card here
+        out = self.run_it("now")
+        self.assertEqual([l for l in state.read_text().splitlines() if l[2:3] != " "], ["* default aaa.0"], out)
+        self.assertIn("mount -o umask=0077 /dev/vda2 ", self.log.read_text())
+        self.assertEqual(self.told.read_text(), "notall\n")
+
+
+if __name__ == "__main__":
+    unittest.main()

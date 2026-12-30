@@ -18,14 +18,14 @@ still works, with a line in the log. The server gives its files their new names 
   compared. `src/ovr.rs` (stats.swehockey.se), `src/profixio.rs` and `src/genius.rs` parse a site's pages into it, with
   `src/html.rs`. No I/O. `src/feed_fetch.rs` (feature `ovr`) fetches them.
 - `src/script.rs` and `tests/sessions/*.ovcp`: session files played with a fake clock and fake audio
-  (`>` send, `<` expect, `<= name` keep a line as `$name`, `@ +ms` time, `[name]` another screen, `rename`/`missing` for the media scanner,
+  (`>` send, `<` expect, `<= name` keep a line as `$name`, `@ +ms` time, `[name]` another device, `rename`/`missing` for the media scanner,
   `ovr page|lineup FILE` and `ovr fail` for the OVR fetcher, `restart` for a restart from the saved state,
-  `[name] remote` for a screen on another computer, `pin` and `<$ key` for pairing). Nothing is built in, so a
+  `[name] remote` for another device, `pin` and `<$ key` for pairing). Nothing is built in, so a
   file starts with its setup: `channel N` (a channel of the venue), `lane ch-layer "Name" [RESUME|AUTO|MIX|LOOP …]`
   (a lane there at the start, as `LANE ADD` takes it), or `setup standard` (channels 1 and 2 and the lanes of a
   normal match, the ones built in before #47); none is a server with no channels. The OVR pages in `tests/ovr/`
   have the site's structure with invented teams and people.
-- `src/watch.rs`: one more screen and an ear in every session file (#160). The screen goes by the events alone; after every
+- `src/watch.rs`: one more device and an ear in every session file (#160). The device goes by the events alone; after every
   line it, what the audio instructions make sound and the server's state must agree, and `restart` must keep the lanes.
   `tests/long_games.rs` plays whole games of made-up commands from two desks that way, the same ones every time; others with
   `GAMES=1500 SEED=1000 cargo test --release -p ovdj-engine --test long_games`. A failure is shown as the fewest lines that still fail.
@@ -41,7 +41,7 @@ still works, with a line in the log. The server gives its files their new names 
 - `src/mcp.rs` (feature `mcp`): [MCP](#mcp-planning-with-a-language-model-318), for a language model that helps with planning.
 - `src/handle.rs` (feature `server`): the way to the hub for every edge: its lock, the clock, and who gets which line.
 - `src/server.rs` (feature `server`): TCP (5270) and WebSocket (5271, `/ovcp`) on one hub; the WebSocket's Origin check.
-- `src/pair.rs`: pairing screens from other computers: the PIN, the tokens (see "Pairing" below).
+- `src/pair.rs`: pairing devices from other computers: the PIN, the tokens (see "Pairing" below).
 - `src/media.rs` (feature `media`, on with `server`): the media folder scanner, its cache and the watcher.
 - `src/config.rs` (feature `server`): `default.toml`, the venue (see below).
 - `src/notice.rs` (feature `notice`, on with `ovr`): tells an address when something goes wrong (see "Notices" below).
@@ -75,7 +75,7 @@ A browser screen can be served from the WebSocket port: `--web DIR` serves DIR's
 
     cargo run -p ovdj-engine --features ovr -- --ovr --web DIR --ws 0.0.0.0:5271
 
-A screen on another computer must then be paired once: the server prints a PIN in its log (see "Pairing").
+Another device must then be paired once: the server prints a PIN in its log (see "Pairing").
 
 The state and the sessions are kept in the data folder (`--data DIR`, default `$XDG_DATA_HOME/ovdj`).
 
@@ -93,15 +93,15 @@ Not built yet: LOCK/BEGIN/COMMIT/DISCARD/KILL (answered 501).
 ## Connections: heartbeat, acknowledgements, slow lookups
 
 - **Silence closes.** A connection that sends nothing for 15 s (not a line, not a WebSocket frame) is closed, so a
-  half-open socket (a phone gone off the Wi-Fi) does not linger as a screen that is "there". A screen sends
+  half-open socket (a phone gone off the Wi-Fi) does not linger as a device that is "there". A device sends
   `PING` every few seconds (the web screen every 2 s); by hand with `nc`, send a line now and then. Accepted
   sockets (TCP and WebSocket) also have TCP keepalive on (5 s idle, then every 2 s).
-  The rule is the same for every connection: the server's own machine, a paired screen, and one that has not
-  paired yet (`PING` is allowed before pairing, so a screen showing its pairing view stays connected).
-- **Acknowledgements.** Every command a screen sends should carry `REQ id`; its reply is `RES id …`. The reply to
-  each id is remembered for 60 s per screen (its `HELLO` name, else its connection), so a command resent with
+  The rule is the same for every connection: the server's own machine, a paired device, and one that has not
+  paired yet (`PING` is allowed before pairing, so a device showing its pairing view stays connected).
+- **Acknowledgements.** Every command a device sends should carry `REQ id`; its reply is `RES id …`. The reply to
+  each id is remembered for 60 s per device (its `HELLO` name, else its connection), so a command resent with
   the same id after a reconnect runs once and gets the first reply again (or gets it when it comes, while the
-  first one still waits for Spotify). A screen keeps its `HELLO` name over
+  first one still waits for Spotify). A device keeps its `HELLO` name over
   reconnects and reloads.
 - **Slow lookups.** A command that has to read another site (`MATCH GAMES`, when the day's list is older than
   60 s) is run beside the connection's later commands, with an 8 s limit: they are answered at once, and its
@@ -119,7 +119,7 @@ A refusal is a code, the command's name and `ERROR` (`FAILED` from 500 on), and 
 ```
 
 - The code is what a program goes by; the words are for people and may change. After `MESSAGES IDS` they are a message with an
-  ID, which a screen shows in its own language. A few refusals that no person meets have the code alone.
+  ID, which a device shows in its own language. A few refusals that no person meets have the code alone.
 - A command that is refused has changed nothing.
 - The reply is one line also when the command had a line break in it, and it has its `RES` number also when the line had an open quote.
 - `MIX` is 0 to 60 000 ms everywhere, as in a game type. In a name, a control character is a blank, and a character
@@ -132,13 +132,13 @@ A refusal is a code, the command's name and `ERROR` (`FAILED` from 500 on), and 
   in `PAUSE` for a song that `STOP … MIX` holds. `RESUME` has `"paused":true` when the song comes back paused, and
   `"alongside":true` when a press started it with others of its group (`WITH`).
 - `PAUSE` and `RESUME` say what they want: `PAUSE` of a paused lane and `RESUME` of a playing one answer `202`
-  and change nothing (no event). Two screens pressing Pause at once cannot cancel out, as a toggle would.
+  and change nothing (no event). Two devices pressing Pause at once cannot cancel out, as a toggle would.
 - **Stop music and Stop now** are one `STOP` per lane (a STOP takes one lane, see "The lane model"): `STOP
   ch-layer MIX 800` on every sounding or covered lane for Stop music, `MIX 0` for Stop now, the lowest layer
-  first. Screens offer both, the instant one set apart.
+  first. Devices offer both, the instant one set apart.
 - **STOP never starts anything.** It ends the lane's song and leaves the next one cued for the next press, also
   on an AUTO lane, so Stop music leaves silence. A song that ends with nothing after it leaves the lane empty.
-- **The score by hand:** `MATCH SET HOME n` / `AWAY n` (absolute, so two screens correcting at once agree), refused
+- **The score by hand:** `MATCH SET HOME n` / `AWAY n` (absolute, so two devices correcting at once agree), refused
   with `403` while OVR is connected (its data rules then).
 - **New game:** `SESSION RESTART`; `403` while a song plays (stop first).
 
@@ -196,7 +196,7 @@ time when it was there at the first scan; for a streaming track, when it was loo
 
     MEDIA EXPORT <venue>           → 201 MEDIA OK, then the songs the server holds as one JSON object (#177)
 
-The export is for a DJ who plans somewhere else, such as at home; the screen that asks saves it to a file.
+The export is for a DJ who plans somewhere else, such as at home; the device that asks saves it to a file.
 `{"format":"ovdj-songs","version":1,"venue","made","songs":[{"clip","title","artist","length","isrc","mark"}]}`: `made` is
 Unix seconds, `mark` the file's own mark (from its content, the same under another name), and `artist`, `isrc` and `mark`
 are left out when there is none. It has only what the files say: no Spotify track, and not the ones confirmed for files here.
@@ -218,9 +218,9 @@ A portable kit's update (#490); `501 UPDATE FAILED` on every other server:
 
 The states are `none`, `checking`, `ready`, `waiting`, `installing`, `restarting`, `updated`, `back` and `refused` (with `why`); each change is
 `101 UPDATE` with the same but `quiet`. The file is sent to the web port (`port`): `POST /update`, with `Authorization: Bearer TOKEN` from a
-screen that is paired. `200 {"ok":true}` when the kit has all of it, and installs it as after `UPDATE INSTALL`; else `{"error":"…"}`.
+device that is paired. `200 {"ok":true}` when the kit has all of it, and installs it as after `UPDATE INSTALL`; else `{"error":"…"}`.
 
-A portable kit's network (#147); `501 NETWORK FAILED` on every other server. For a screen with full access:
+A portable kit's network (#147); `501 NETWORK FAILED` on every other server. For a device with full access:
 
     NETWORK                        → 201 NETWORK OK, {"wifi":"own"|"venue","own","venue","password","address","country","new"}
     NETWORK SCAN                   → 201 NETWORK OK, [{"name","signal","needs":"nothing"|"password"|"login"}], the strongest first
@@ -230,7 +230,7 @@ A portable kit's network (#147); `501 NETWORK FAILED` on every other server. For
 The `202` comes about a second before the network changes. What came of it is `101 NETWORK {"wifi","own","venue","address","country","new","error"}` on
 `STATE`, and `network` in the state (null on a server that is no kit); neither has the password. `country` is
 the two letters that say which Wi-Fi channels may be used; without `COUNTRY` it stays. `new` is true while the kit has the network it made
-at its first start: nobody has chosen one, and a screen may offer to (#641). `ovdj-kit answer` does the
+at its first start: nobody has chosen one, and a device may offer to (#641). `ovdj-kit answer` does the
 work as root, on `/run/ovdj-kit.sock` (`ovcp/src/kit.rs`).
 
 A change comes as `101 VENUE {"venues":[…]}` on `STATE` (ask `MEDIA LIST` and `STREAMING TRACKS` again); the lists are under
@@ -255,13 +255,13 @@ left out otherwise.
 ## default.toml: the venue
 
 As in CasparCG, the server's setup describes the **venue**, and nothing is built in. The **game type** (the lanes
-and what is prepared in them) is not a server setting: a screen loads it (`GAMETYPE LOAD`, see "Game types"), and
+and what is prepared in them) is not a server setting: a device loads it (`GAMETYPE LOAD`, see "Game types"), and
 the server keeps it in its saved state.
 
 | | What | Where | How it changes |
 |---|---|---|---|
 | Venue | Channels and their outputs, ports, the media folder, OVR, the Spotify app | `default.toml` on the server | Edit the file and restart Engine |
-| Game type | Lanes, what they hold, AUTO/MIX/LOOP/RESUME | Loaded from a screen | OVCP commands while the server runs |
+| Game type | Lanes, what they hold, AUTO/MIX/LOOP/RESUME | Loaded from a device | OVCP commands while the server runs |
 
 - The server reads `$XDG_CONFIG_HOME/ovdj/default.toml` (`~/.config/ovdj/default.toml`) at startup;
   `--config FILE` reads another file instead (which must be there). There is no OVCP command to load a setup:
@@ -289,7 +289,7 @@ the server keeps it in its saved state.
   `default.example.toml` shows them all (channels 1 and 2 on the default output), and can be used as it is.
 
 The state in `SUBSCRIBE` and `INFO` has `"setup": {"file": "/home/op/.config/ovdj/default.toml", "message": null}`:
-the file the venue came from (null: none), and, when it set up no channels, a message for the screens to show
+the file the venue came from (null: none), and, when it set up no channels, a message for the devices to show
 instead of an empty page (`"No channels set up: add [[channel]] to … and restart Engine"`). `LANE ADD` on a
 channel the venue lacks is `401 LANE ERROR channel 3 is not in Engine's setup (default.toml)`.
 
@@ -301,14 +301,14 @@ channel the venue lacks is `401 LANE ERROR channel 3 is not in Engine's setup (d
 | `ovcp.tcp_port` | `5270` | OVCP over TCP. `--listen` |
 | `ovcp.ws_port` | `5271` | OVCP over WebSocket. `--ws` |
 | `ovcp.origins` | `[]` | Web pages (`"http://host:port"`) that may open the WebSocket besides the server's own pages and pages on its machine |
-| `[[channel]]` `id`, `name`, `output` or `outputs`, `mono` | none | The venue's channels, what the screens call them (`Channel 1`), their sound outputs (each with `name`, or `network = "desks"`, and `muted`) and mono (`false`). No channels: no lanes |
+| `[[channel]]` `id`, `name`, `output` or `outputs`, `mono` | none | The venue's channels, what the devices call them (`Channel 1`), their sound outputs (each with `name`, or `network = "desks"`, and `muted`) and mono (`false`). No channels: no lanes |
 | `[pfl]` `outputs`, `blend` | no table | The operator's headphones: their outputs, and how much of the arena is mixed in at the first start (`0.0`). No table: none |
 | `spotify.client_id` | none | The Spotify app the server plays through (not used yet). |
 | `[gametime.ovr]` | no table | OVR feeds the game time (score, period, clock, penalties) at the first start, before there is a saved state (feature `ovr`); later starts keep what `MATCH GAMETIME` set. `--ovr`: both |
 | `[gametime.gpio]` | no table | The arena's scoreboard on a GPIO of this computer (#533): `pin` (`27`, the GPIO's number), `running` (`"low"`: the level while the clock runs, or `"high"`), `debounce` (`20` ms), or `file`, a file with `1` while the clock runs, else `0`, in place of a pin. Read at every start, as it says what is wired; alone it also feeds the game time at the first start. The engine's user has to be in the group that may read the GPIOs (`gpio`) |
 | `[matchdata.ovr]` | no table | OVR feeds the match data (events, line-ups); `MATCH MATCHDATA` |
 | `ovr.district` | `15` | The district whose games `MATCH GAMES` lists, its number on the site; 15 is Stockholm |
-| `ovr.game` | none | The game to follow, its id on the site; else a screen sends `MATCH GAME ID`. `--game` |
+| `ovr.game` | none | The game to follow, its id on the site; else a device sends `MATCH GAME ID`. `--game` |
 | `[gametime.profixio]`, `[gametime.genius]`, `[matchdata.…]` | no table | As with `ovr`, from another site (#467); all tables name the same one |
 | `profixio.organisation` | `"SHF"` | The federation whose games are listed: `SHF` (handball) or `SBBF` (basketball) |
 | `profixio.club`, `profixio.venue` | none | Only this club's games, or this hall's: their numbers on the site |
@@ -381,7 +381,7 @@ output = "default"     # one output: the same as outputs = [{ name = "default" }
 - **Gaps** (#279). When the computer is late with the next samples the sound has a gap. The server notices it, for each of the
   computer's own outputs: a line in its log, and `"dropouts": n` for the output in `OUTPUT` and the state, how many since the start
   (left out while there is none). At most one is counted a second. If they come, make `[sound] buffer` larger.
-- **No automatic fallback.** The server never unmutes, mutes or moves an output by itself: a screen does (#60).
+- **No automatic fallback.** The server never unmutes, mutes or moves an output by itself: a device does (#60).
 - **Drift.** Each device has its own clock, so two outputs of a channel drift apart a little over a game (a few
   ms): fine for a standby, not meant for two speaker systems in step. A Bluetooth output is about 0.2 s behind a
   wired one.
@@ -396,12 +396,12 @@ Over OVCP (`MIXER` keeps its channel form):
                                     1 "Scarlett 2i2 USB" ok MUTE OFF
                                     2 "System default (Built-in Audio)" ok MUTE ON
     MIXER 1 OUTPUT 2 MUTE         → 201 MIXER OK, then ON or OFF
-    MIXER 1 OUTPUT 2 MUTE ON|OFF  → 202 MIXER OK, and OUTPUT to every screen when it changed
+    MIXER 1 OUTPUT 2 MUTE ON|OFF  → 202 MIXER OK, and OUTPUT to every device when it changed
     MIXER 1 TEST                  → 202 MIXER OK: a test tone (440 Hz, 1.5 s) on the channel's unmuted outputs
     MIXER 1 OUTPUT 2 TEST         → 202 MIXER OK: the tone on output 2 alone, muted or not
 
 Outputs count from 1 in the file's order; one that is not there is `403`. The test tone is `403` while a lane of
-the channel plays (a paused song is fine), so it cannot sound over a song. Read-only screens may list the outputs
+the channel plays (a paused song is fine), so it cannot sound over a song. Read-only devices may list the outputs
 and ask for a mute.
 
 **Bluetooth.** Ask the venue for an AUX or microphone input first: a cable is safer.
@@ -419,13 +419,13 @@ Anyone on the arena's Wi-Fi could otherwise play anything, delete sessions or st
 
 - **The server listens on 127.0.0.1 only** unless told otherwise (`--listen 0.0.0.0:5270`, `--ws 0.0.0.0:5271`, or
   `ovcp.address`). A connection from the server's own machine (loopback) is trusted and never asked anything.
-- **A screen on another computer pairs once.** The server makes a 6-digit PIN, new every 5 minutes and after each
-  pairing, and prints it in its log while it listens beyond loopback (not with `OVDJ_PIN_IN_LOG=no` in its environment, as on a kit); a trusted or paired screen shows it too
-  (the web screen's corner menu ⋯, "Pair another screen"; OV DJ Desktop's Setup › Server). The new screen shows "Pair this screen", the operator
-  types the PIN and a name, and the screen gets a token that it keeps (the web screen in `localStorage`) and
+- **Another device pairs once.** The server makes a 6-digit PIN, new every 5 minutes and after each
+  pairing, and prints it in its log while it listens beyond loopback (not with `OVDJ_PIN_IN_LOG=no` in its environment, as on a kit); a trusted or paired device shows it too
+  (the web screen's corner menu ⋯, "Pair another device"; OV DJ Desktop's Setup › Server). The new device shows "Pair this device", the operator
+  types the PIN and a name, and the device gets a token that it keeps (the web screen in `localStorage`) and
   sends with every HELLO after. Five wrong PINs close pairing until the next PIN is due (at most 5 minutes), so a
   PIN cannot be guessed.
-- **The tokens** are not kept, only the SHA-256 of each (#667), in `DATA/ovcp-screens.json` (mode 0600), with each screen's name, whether it is read
+- **The tokens** are not kept, only the SHA-256 of each (#667), in `DATA/ovcp-screens.json` (mode 0600), with each device's name, whether it is read
   only, and when it was paired and last seen; `PAIRED` lists them (never the tokens) and `UNPAIR` forgets one.
 - **The WebSocket checks the Origin** of a browser page: the server's own pages (`--web`, reached by an IP address
   or the machine's own name, `NAME` or `NAME.local`), pages on the server's machine (`localhost`, 127.x, ::1), and
@@ -434,7 +434,7 @@ Anyone on the arena's Wi-Fi could otherwise play anything, delete sessions or st
   needs `ovcp.origins` too. A client with no Origin (not a browser) is let through: pairing covers it. TCP has no
   Origin.
 
-A proxy on the server's machine (as `clients/ovcp-web/dev/fake.mjs --proxy`) makes every screen behind it local:
+A proxy on the server's machine (as `clients/ovcp-web/dev/fake.mjs --proxy`) makes every device behind it local:
 don't put one in front of a server that others can reach.
 
 ### What it sounds like (`SPECTRUM`)
@@ -517,34 +517,34 @@ among the music, about 40 ms later.
 
 | Command | Reply |
 |---|---|
-| `HELLO 0.1 name [TOKEN token]` | `201` and `{"server","protocol","access"}`, `access` being `full`, `readonly` or `none` (must pair), and `"admin":true` for an admin. A token not known, or another screen's: `503 HELLO FAILED` (pair again). On the server's machine a token is not needed and a wrong one is ignored. A screen that is not paired does not take the name (it cannot take a paired screen's place, nor its remembered replies) |
-| `PAIR` | `201` and `{"pin":"123456","seconds":240}`; `pin` is null while pairing is closed after wrong PINs (`seconds` until the next). For a trusted or paired screen with full access |
-| `PAIR pin "name" [READONLY]` | `201` and `{"name","token","readonly"}`: the screen is paired from now on (this connection too). `403 PAIR ERROR` for a wrong PIN or a name that is not 1–60 characters; `503 PAIR FAILED` while pairing is closed. A screen paired again under a name replaces the old one, whose connection closes |
-| `STATUS` | (#532) `201` and `{"screens":2,"asking":false,"playing":{"clip","title","artist","position","length"},"sound":true,"game":false}`, for a panel on the computer itself: how many screens follow the engine (`SUBSCRIBE`), `asking`, true while a screen that has not paired is connected and has said HELLO (#589: the box's display then shows the PIN), what plays (`clip` is what `THUMBNAIL` takes for its cover; null: nothing; of several, the lane that comes first), where it is and how long it is in ms (null: not known), `sound`, false when a channel has no output that works, and `game`, true while a game is under way, its intermissions too |
-| `CHECK` | (#401) `201` and `{"is","checks"}`: whether what a game needs is in order. Each check is `{"check","is","says"}`. `check` is `sound`, `songs`, `spotify`, `ovr`, `scoreboard` (only where it feeds the game time), `automations` or `engine`. `is` is `ok`, `warn` (the game works without it), `bad` (something will be silent), `off` (not used here, not counted) or `wait` (not known yet: ask again); the outer `is` is the worst of them. `says` is one or more sentences, each `{"text","text_id","text_values"}`. `sound` also has `outputs`, the arena's and then the headphones': `{"channel","output","bus","name","state","muted"}` (`network` as in `OUTPUT`; `bus` null for one without a name), each to be tried with `MIXER channel OUTPUT output TEST`. `songs` also has `songs`, `lanes` and `missing`: `{"lane","name","clip","of","silent","why"}` a song, `of` being how many the lane has, `silent` that none of them is left, and `why` `file` or `unmatched` (a venue's song with nothing to hear it by). It changes nothing and asks no device or service: the answer is what the engine knows now. What belongs to a desk is the desk's to check. Also for a screen that may only read |
-| `PAIRED` | `200`, a JSON line per screen: `{"name","readonly","paired","last_seen","connected"}` (Unix seconds), with `"admin":true` for an admin |
-| `UNPAIR "name"` | `202`: the token is forgotten and the screen's connections close; `404` for no such screen. A paired screen may always forget itself |
-| `ADMIN "name" ON\|OFF` | (#232) `202`: the paired screen is an admin, or no longer; every screen gets `ADMIN {"name","admin"}` on topic STATE. `404` for no such screen, `403` for one that may only read. Only from an admin |
+| `HELLO 0.1 name [TOKEN token]` | `201` and `{"server","protocol","access"}`, `access` being `full`, `readonly` or `none` (must pair), and `"admin":true` for an admin. A token not known, or another device's: `503 HELLO FAILED` (pair again). On the server's machine a token is not needed and a wrong one is ignored. A device that is not paired does not take the name (it cannot take a paired device's place, nor its remembered replies) |
+| `PAIR` | `201` and `{"pin":"123456","seconds":240}`; `pin` is null while pairing is closed after wrong PINs (`seconds` until the next). For a trusted or paired device with full access |
+| `PAIR pin "name" [READONLY]` | `201` and `{"name","token","readonly"}`: the device is paired from now on (this connection too). `403 PAIR ERROR` for a wrong PIN or a name that is not 1–60 characters; `503 PAIR FAILED` while pairing is closed. A device paired again under a name replaces the old one, whose connection closes |
+| `STATUS` | (#532) `201` and `{"screens":2,"asking":false,"playing":{"clip","title","artist","position","length"},"sound":true,"game":false}`, for a panel on the computer itself: how many devices follow the engine (`SUBSCRIBE`), `asking`, true while a device that has not paired is connected and has said HELLO (#589: the box's display then shows the PIN), what plays (`clip` is what `THUMBNAIL` takes for its cover; null: nothing; of several, the lane that comes first), where it is and how long it is in ms (null: not known), `sound`, false when a channel has no output that works, and `game`, true while a game is under way, its intermissions too |
+| `CHECK` | (#401) `201` and `{"is","checks"}`: whether what a game needs is in order. Each check is `{"check","is","says"}`. `check` is `sound`, `songs`, `spotify`, `ovr`, `scoreboard` (only where it feeds the game time), `automations` or `engine`. `is` is `ok`, `warn` (the game works without it), `bad` (something will be silent), `off` (not used here, not counted) or `wait` (not known yet: ask again); the outer `is` is the worst of them. `says` is one or more sentences, each `{"text","text_id","text_values"}`. `sound` also has `outputs`, the arena's and then the headphones': `{"channel","output","bus","name","state","muted"}` (`network` as in `OUTPUT`; `bus` null for one without a name), each to be tried with `MIXER channel OUTPUT output TEST`. `songs` also has `songs`, `lanes` and `missing`: `{"lane","name","clip","of","silent","why"}` a song, `of` being how many the lane has, `silent` that none of them is left, and `why` `file` or `unmatched` (a venue's song with nothing to hear it by). It changes nothing and asks no device or service: the answer is what the engine knows now. What belongs to a desk is the desk's to check. Also for a device that may only read |
+| `PAIRED` | `200`, a JSON line per device: `{"name","readonly","paired","last_seen","connected"}` (Unix seconds), with `"admin":true` for an admin |
+| `UNPAIR "name"` | `202`: the token is forgotten and the device's connections close; `404` for no such device. A paired device may always forget itself |
+| `ADMIN "name" ON\|OFF` | (#232) `202`: the paired device is an admin, or no longer; every device gets `ADMIN {"name","admin"}` on topic STATE. `404` for no such device, `403` for one that may only read. Only from an admin |
 
 **Nobody is let in by the network alone** (#589), a kit's own Wi-Fi included: every way in is listed in
 [decision 0014](../docs/decisions/0014-every-screen-pairs.md), with who may use it.
 
-**What a screen may send.** Not paired: `HELLO`, `PAIR pin name`, `PING`, `VERSION` and `BYE`; anything else is
+**What a device may send.** Not paired: `HELLO`, `PAIR pin name`, `PING`, `VERSION` and `BYE`; anything else is
 `503 <COMMAND> FAILED`. Read only (`READONLY`, for a scoreboard): also what changes nothing: `SUBSCRIBE`,
 `UNSUBSCRIBE`, `INFO`, `CLS`, `CINF`, `MEDIA LIST`, `MEDIA BEATS`, `MEDIA EXPORT`, `VENUE LIST`, the `LIST`s, `MIXER`/`START` without a value,
 `ENDPOINT` and `POINTS` without a value, `SESSION INFO|LIST`, `GAMETYPE CHECK|GET`, `MATCH INFO|LOG|ROSTER|GAMES`, `STREAMING` and `STREAMING <service>` (the status). Paired, or on the server's machine: everything but what needs an admin.
 
-**Admin (#232).** `PLAYLOG`, `SESSION PRIVATE` and `ADMIN` need an admin; for others they are `503 <COMMAND> FAILED`. A screen on
-the server's own machine is one, and makes others with `ADMIN`; pairing never does, and a screen paired again under an admin's
+**Admin (#232).** `PLAYLOG`, `SESSION PRIVATE` and `ADMIN` need an admin; for others they are `503 <COMMAND> FAILED`. A device on
+the server's own machine is one, and makes others with `ADMIN`; pairing never does, and a device paired again under an admin's
 name is none. On a kit `sudo ovdj-kit admin NAME` makes the first.
 
-**LOCK and the open question of a password.** The spec's `LOCK` (answered 501 here for now) is about screens that
-are already let in: one screen takes a channel so the others get `503` until it lets go, so two operators do not
+**LOCK and the open question of a password.** The spec's `LOCK` (answered 501 here for now) is about devices that
+are already let in: one device takes a channel so the others get `503` until it lets go, so two operators do not
 fight. Pairing is the step before that: whether a computer is let in at all. Both refuse with the same `503 …
-FAILED`, so a screen treats them alike ("not allowed now"). The spec's open question of "a password beyond LOCK"
+FAILED`, so a device treats them alike ("not allowed now"). The spec's open question of "a password beyond LOCK"
 is answered by pairing instead of a password: a PIN that is shown only on the server and changes, a token per
-screen that can be taken back one at a time (`UNPAIR`), and nothing for the operator to remember or type during a
-game. When LOCK is built, a read-only screen cannot take a lock.
+device that can be taken back one at a time (`UNPAIR`), and nothing for the operator to remember or type during a
+game. When LOCK is built, a read-only device cannot take a lock.
 
 ## Proposed additions to the spec
 
@@ -610,7 +610,7 @@ not measured yet, and a streaming service's, play as they are. The channel's sta
 `101 LOUDNESS` says again for each file.
 
 **The sound output.** The server says how each output of each channel is (#58, "Sound outputs" above), so every
-screen can warn the operator:
+device can warn the operator:
 
     101 OUTPUT
     {"seq":7,"rev":12,"channel":1,"output":"lost","error":"Scarlett 2i2 USB: The sound output stopped: …",
@@ -635,7 +635,7 @@ file does not silence Break music during a game: the next song starts with the l
 fades out). A cue whose file is missing is skipped the same way: it goes to Played (`WAITING`) without playing.
 A lane without LOOP skips to its end and then stops, as it would anyway. On a LOOP lane, after one full round of
 failures in a row (every entry failed or was skipped since the last song that played) the lane stops, song 1 is
-cued (what failed this round goes back in front, in order), and every screen is told in plain words through the
+cued (what failed this round goes back in front, in order), and every device is told in plain words through the
 usual warning:
 
     101 WARNING
@@ -645,7 +645,7 @@ A song that plays (it finishes, or is stopped or replaced) starts the count agai
 which tries a whole round again.
 
 **WebSocket framing.** A text message holds one or more complete lines (`\r\n` or `\n`). The server sends what
-one command or tick gives a screen as one message, so a `101` and its JSON always arrive together.
+one command or tick gives a device as one message, so a `101` and its JSON always arrive together.
 
 **Spotify.** `spotify:track:<id>` clips play in lanes like files (fades, duck, volume, curve and pause act on
 them the same way), through Spotify's web player in a browser the server starts, its sound tapped into the lane.
@@ -672,13 +672,13 @@ before, which is now `400`). Only Spotify is built; Apple Music and others can c
 `"service":"spotify"` on `STATE` when it changes, and is under `streaming` (by service) in the state of `SUBSCRIBE`
 and `INFO` (without an address), the same object as the event's. Every Spotify command but the status is
 `503 STREAMING FAILED` when the state is `off` (`STREAMING TRACKS` answers still). The server listens on 127.0.0.1:8898 for the browser coming back
-from the sign in, when that browser runs on the server's machine; else a screen catches it and passes it on with
+from the sign in, when that browser runs on the server's machine; else a device catches it and passes it on with
 `STREAMING SPOTIFY CODE`. Clips stay named by their service: `spotify:track:<id>`.
 
 A file's confirmed Spotify track is `"spotify"` in `CINF` and `MEDIA LIST`; a file without one simply has none. It is kept in
 `DATA/ovcp-spotify-matches.json` by the file's own mark (its content), so it holds when the file is renamed, and it is only
 the track's address. It stays on this computer: no session, game type or export has it. A song is looked up only
-when a screen asks; the library is never gone through.
+when a device asks; the library is never gone through.
 
 A Spotify track's length comes from Spotify the first time it is added to a lane or played (`LOADBG`,
 `PLAY`), so that reply waits for Spotify; then it is kept, as are the tracks `STREAMING LINK` gives (`CINF`
@@ -720,7 +720,7 @@ cue when nothing was cued), and a lane without `auto` gets what the lanes built 
 Break music 1-20 ON with MIX 2000, others OFF). A lane without `loop` (a file from before #46) gets LOOP the same way.
 
 **A damaged file** is kept aside as `ovcp-state.json.broken-TIME` and the backup used; with no usable backup the
-server starts with no lanes. Either way every screen is told:
+server starts with no lanes. Either way every device is told:
 
     101 WARNING
     {"seq":4,"rev":9,"message":"ovcp-state.json was damaged (…), kept as ovcp-state.json.broken-1766230000; started from the backup of the last save but one"}
@@ -742,7 +742,7 @@ the cue, entries 2, 3, … wait behind it in order. Playback commands take one l
 | `CLEAR ch-layer` | `202`: the lane's song ends (`END … CLEARED`, not to Played) and the cue goes; what waits stays, its first now the cue |
 | `CLEAR ch-layer n` | `202`: entry n goes (1 is the cue; the next moves up); a playing song is left alone. `403` for no entry n |
 | `CUE ch-layer n` | `202`. (#98) The n-th song of the lane's plan is the next one played, whether it waits or has played (see [The plan](#the-plan-98)). The plan keeps its order. `403` for no such song, and for the one playing or a song of the mix that plays |
-| `MOVE ch-layer from to [COUNT n] [TO ch-layer]` | `202`: `COUNT n` moves that many entries from `from` on as one, `TO` moves them to another lane (see [Mixes](#mixes-98)). Without them: the entry at position `from` moves to `to` in one step (1 is the cue: moving to 1 makes it the next one played, as NEXT/PREV did; moving the cue away moves the next one up). `LOADBG` when the cue changed and `WAITING` when what waits did, so every screen updates. `403` for a position out of range, `402` for one missing, `401` for a bare channel or no such lane. One command, so it cannot race with another screen or a song ending, as CLEAR and LOADBG AT could |
+| `MOVE ch-layer from to [COUNT n] [TO ch-layer]` | `202`: `COUNT n` moves that many entries from `from` on as one, `TO` moves them to another lane (see [Mixes](#mixes-98)). Without them: the entry at position `from` moves to `to` in one step (1 is the cue: moving to 1 makes it the next one played, as NEXT/PREV did; moving the cue away moves the next one up). `LOADBG` when the cue changed and `WAITING` when what waits did, so every device updates. `403` for a position out of range, `402` for one missing, `401` for a bare channel or no such lane. One command, so it cannot race with another device or a song ending, as CLEAR and LOADBG AT could |
 | `STOP ch-layer [MIX ms [shape]]` | On a lane set to `HOLD` the song is paused (below); else `202`: the song ends (`END … STOPPED`, with `"fade":ms` while it is heard yet, as every `END` of a song that fades out) and goes to Played. The cue stays, so the next press plays the next song, never the same one again. STOP never starts the next song, even on an AUTO lane. A covered lane that is stopped stays gone; a lane below comes back only when nothing else sounds. (#280) When nothing plays in the arena after it, everything that still fades out, on any lane, is silent within the same `MIX` (0 without it: at once), unless its own fade ends sooner; the `STOP` of a lane that is not on the first channel (a sound effect) does that only without a fade. When that is sooner than an `END` said, `101 HUSH {"fade":ms}` on `STATE`: everything that ended is silent in so long |
 | `PLAY ch-layer` | Plays the cue; the next waiting song becomes the cue (`LOADBG`, `WAITING`). With nothing after it the cue is simply gone, as a background is in CasparCG once it plays |
 | `PLAY ch-layer clip` | Plays that song now and leaves the cue alone |
@@ -751,8 +751,8 @@ the cue, entries 2, 3, … wait behind it in order. Playback commands take one l
 | `PLAY ch-layer PREVIEW PLAN n [SEEK ms] [MIX ms]` | (#98) The n-th song of the lane's plan and the `AUTO` ones after it, as a press would play them: their parts, cuts, crossfades, pauses and fade-outs. On an AUTO lane all of the plan follows over the lane's MIX, and with LOOP it comes round (#227); where a hand-over is set (THEN) it ends after the mix, as the other lane is not tried (#220). The lane is left as it was, as after the preview above. `SEEK` is a place in entry n's song, to hear a cut from a few seconds before it. It plays the list as it was at the command; `STOP` ends all of it. `403` for no such entry, and for a `SEEK` outside its part |
 | `PLAY ch-layer THEN ch-layer MIX ms\|BEAT [n]` | `202`. (#335) The lane hands over now, to that lane and in that way, whatever is set. Refused as the next, and `401` without the lane |
 | `PLAY ch-layer THEN` | `202`. (#220) The lane hands over now. `403` when its song does not play, is a preview, or no hand-over is set; `404` when the other lane has no song to play: then nothing changes |
-| `SHUFFLE ch-layer` | (#77) `202`: the songs waiting behind the cue get a new random order in one step (`WAITING` when it changed); the cue stays, as the operator sees it as the next one. A mix moves whole. Nothing for fewer than two waiting songs. One command, so it cannot race with another screen or a song ending, as a `MOVE` per song could |
-| `CALL ch-layer SEEK ms` | (#94, as in CasparCG) `202`: the song playing or paused on the lane goes on from there, and every screen gets `SEEK` (`{"layer","clip","position","length"}`). The lane's start point stays. From past the end point it plays to the end of the song, this once. `403` when nothing plays there (or it is covered), or at or past the song's end |
+| `SHUFFLE ch-layer` | (#77) `202`: the songs waiting behind the cue get a new random order in one step (`WAITING` when it changed); the cue stays, as the operator sees it as the next one. A mix moves whole. Nothing for fewer than two waiting songs. One command, so it cannot race with another device or a song ending, as a `MOVE` per song could |
+| `CALL ch-layer SEEK ms` | (#94, as in CasparCG) `202`: the song playing or paused on the lane goes on from there, and every device gets `SEEK` (`{"layer","clip","position","length"}`). The lane's start point stays. From past the end point it plays to the end of the song, this once. `403` when nothing plays there (or it is covered), or at or past the song's end |
 | `WAVEFORM clip [SEEK ms] [LENGTH ms]` | (#94) `201` and `{"clip","peaks":[…]}`: how loud the file is along its length, 600 even parts, 0 to 100 (the loudest is 100), to draw it. With `LENGTH`, 600 parts of that part of it, to place a cut by (#98): the same scale, and `"seek"` and `"length"` in the answer; 0 past the end. Worked out when first asked for, then kept until the file changes. `404` for no such clip and for Spotify, which gives no sound ahead of time |
 | `THUMBNAIL RETRIEVE clip` | (as in CasparCG) `201` and the song's cover in base64, a JPEG or a PNG as it is: the picture in the file, else a `.jpg` or `.png` beside it with the same name. `404` when there is none, and for Spotify, whose covers have an address (`art` in `CINF`) |
 | `LANE SET ch-layer AUTO ON\|OFF [MIX ms [shape]]` | `202`. OFF (the default): one press, one song. ON: back to back; when a song finishes, the cue starts by itself. `MIX 0` is gapless (it starts as the song ends), `MIX n` a crossfade (it starts n ms before the end, at most half the song, both fading over n). Only a song that finishes moves on: one that is stopped, cleared or replaced does not. One that fails is skipped (see "A song that cannot play") |
@@ -778,7 +778,7 @@ What waits and Played come as an event on topic STATE when they change (the cue 
 With one song in the lane that is the same thing: the song repeats (gapless with `MIX 0`, else crossfaded into
 itself). In a normal match (`setup standard` in the session files) Intermission (1-10) and Break music (1-20) are LOOP ON.
 
-**Stop music, bottom-up.** A screen that stops "everything" sends one `STOP` per sounding or covered lane, the
+**Stop music, bottom-up.** A device that stops "everything" sends one `STOP` per sounding or covered lane, the
 lowest layer first on each channel (`MIX 800` for Stop music, `MIX 0` for Stop now). Stopping the top lane first
 would leave nothing sounding on the channel, so a covered lane (the break music under a goal song) would resume
 for a moment before its own STOP arrived; bottom-up, it is gone first and nothing resumes.
@@ -821,7 +821,7 @@ LOADBG 1-60 goals/champions SEEK 38000 LENGTH 20000
   (`403` with both, or for a `DELAY` without `AUTO`). On an entry that is started by a press it changes nothing.
 - **`PAST a b`**, with `AUTO MIX ms` (#341): the crossfade lies over a cut. The song before was given `a` ms more than up to the
   cut, and this one begins `b` ms sooner: `a` + `b` is `MIX` when the lane keeps its length, and never more (`403`). It is in the
-  `LENGTH` and `SEEK` already and changes nothing that is heard; the server keeps it, so that a screen that takes the crossfade
+  `LENGTH` and `SEEK` already and changes nothing that is heard; the server keeps it, so that a device that takes the crossfade
   away can put the cut back.
 - **`FADE ms`**: how long it fades out before its end, where the music stops or a pause follows. It stays in `foreground`
   until it is silent, and `STOP`, `PAUSE` and `RESUME` act on it. Without it: 1 s at the end of a `LENGTH` or at an end
@@ -849,17 +849,17 @@ straight on. A song on Spotify starts by the clock, and two of them cannot sound
 | `LANE LIST [ch]` | `200`, a line per lane: `1-20 "Break music" RESUME ON AUTO ON MIX 2000 LOOP ON` (the name quoted when it needs it), then ` COLOR #a99cf0`, ` ICON pause`, ` SHUFFLE ON` and ` HOLD ON` when set |
 | `LANE ADD ch-layer "Name" [RESUME ON\|OFF] [AUTO ON\|OFF] [MIX ms [shape]\|BEAT …] [LOOP ON\|OFF] [SHUFFLE ON\|OFF] [HOLD ON\|OFF] [COLOR #rrggbb] [ICON i] [THEN …] [WITH …]` | `202`; `403` when the layer is taken (or 0), the name empty, or a colour or icon not allowed; `401` for no such channel (its text names the channel: not in the server's setup). RESUME, AUTO, LOOP, SHUFFLE, HOLD and PAD are OFF by default; MIX is 2000 with AUTO ON, else 0 |
 | `LANE REMOVE ch-layer` | `202`; `403` while the lane has a song playing, paused or covered, or is in the pause between two songs. A song that STOP holds (`HOLD`) ends. The cue, waiting songs and Played go with the lane, and what it covered comes back |
-| `LANE MOVE ch-layer ch-layer` | (#264) `202`: the lane to another place, on its channel or another, with its songs, points, level and PFL; the hand-overs and lists that name it follow. Every screen gets the whole state again (`101 STATE`). `403` as for `REMOVE`, and when the place is taken; `401` for no such channel |
+| `LANE MOVE ch-layer ch-layer` | (#264) `202`: the lane to another place, on its channel or another, with its songs, points, level and PFL; the hand-overs and lists that name it follow. Every device gets the whole state again (`101 STATE`). `403` as for `REMOVE`, and when the place is taken; `401` for no such channel |
 | `LANE SET ch-layer [NAME "x"] [RESUME ON\|OFF] [AUTO ON\|OFF] [MIX ms [shape]\|BEAT …] [LOOP ON\|OFF] [SHUFFLE ON\|OFF] [HOLD ON\|OFF] [COLOR #rrggbb\|NONE] [ICON i\|NONE] [THEN …\|OFF] [WITH …\|OFF]` | `202`, any of them |
 
-**The lane's look** (#49), the same on every screen and the Stream Deck: `COLOR` is `#rrggbb`; `ICON` is a built-in
+**The lane's look** (#49), the same on every device and the Stream Deck: `COLOR` is `#rrggbb`; `ICON` is a built-in
 name (`music`, `crowd`, `mic`, `puck`, `net`, `pause`, `whistle`, `bolt`, `burst`, `horn`, `drum`, `bell`, `loop`,
 `trophy`, `swap`, `flag`, `star`, `clock`) or SVG path data for a 24×24 box, quoted (`ICON "M4 4h16v16H4z"`: path
-command letters, digits, `.,+-` and spaces only, so never markup or script); `NONE` takes either off and the screen
+command letters, digits, `.,+-` and spaces only, so never markup or script); `NONE` takes either off and the device
 picks its own. In the
 lane's JSON `color` and `icon` are there when set (left out otherwise, as `missing` is).
 
-**Buses** (#264, #314): a channel is a group of lanes, with a name (`"name"` in its JSON); the screens call it a bus. Lanes in the same bus take
+**Buses** (#264, #314): a channel is a group of lanes, with a name (`"name"` in its JSON); the devices call it a bus. Lanes in the same bus take
 turns: a higher one covers a lower one, as above. Buses play together: a goal song on 1-60 and a horn on 2-20 both sound. A sound effect is a
 lane as any other, in a bus beside the music: one sound, with `LOOP ON`, so that the next press has it again. Game types,
 sessions and states from before have `"pad": true` on their sound effects: they come in as such lanes, on the same channel.
@@ -937,12 +937,12 @@ armed. One for the whole server. `CUT` at every start; it is not in sessions or 
 | Command | Reply |
 |---|---|
 | `TRANSITION` | `201 {"kind":"cut"}`, `{"kind":"crossfade","length":4000}` or `{"kind":"beat","beats":8,"length":4000,"lanes":["1-60"]}`: `lanes` are those whose next song would meet what plays now on the beat |
-| `TRANSITION ARM CUT\|CROSSFADE [ms]\|BEAT [n] [MIX ms]` | `202`. 4000 ms and 8 beats without a number; at most 60000 ms and 64 beats (`403`). A read-only screen reads and does not arm |
+| `TRANSITION ARM CUT\|CROSSFADE [ms]\|BEAT [n] [MIX ms]` | `202`. 4000 ms and 8 beats without a number; at most 60000 ms and 64 beats (`403`). A read-only device reads and does not arm |
 | `PLAY ch-layer [clip] … TRANSITION CUT\|CROSSFADE [ms]\|BEAT [n] [MIX ms]\|ARMED` | that play only, and last on the line. `403` with `MIX` or `PREVIEW` |
 
 `101 TRANSITION` has the same body, when it is another; `"transition"` is in the state (`INFO`, `SUBSCRIBE STATE`).
 
-- **Who uses what is armed:** `PLAY ch-layer` from a screen or a deck, the press. A `PLAY` with a song's name, a script's play, and
+- **Who uses what is armed:** `PLAY ch-layer` from a device or a deck, the press. A `PLAY` with a song's name, a script's play, and
   a `PLAY` with a `MIX` of its own do not: a goal song by OVR is not made soft by a crossfade that somebody armed.
 - **Only over a song that is heard on the same bus.** With nothing playing the new song starts at once.
 - `CUT` is a `PLAY` as it always was: the new song at once, what it covers out in 0.8 s.
@@ -956,7 +956,7 @@ armed. One for the whole server. `CUT` at every start; it is not in sessions or 
 
 ## Automation (#335)
 
-Lua scripts in the engine: they hear what happens and send commands, also with no screen connected. A **script** is a file; an
+Lua scripts in the engine: they hear what happens and send commands, also with no device connected. A **script** is a file; an
 **instance** is a script with its parameters filled in, on or off. The same script can be there many times. The instances belong
 to the show: a session, a game type (`"automation"`) and a restart keep them.
 
@@ -972,7 +972,7 @@ to the show: a session, a game type (`"automation"`) and a restart keep them.
 | `AUTOMATION RUN id` | `202`: a shortcut runs it now (#351), and it alone hears `run`. `403` when it is off, or its script has nothing for that: those that have say `"runs":true` in `AUTOMATION LIST` |
 | `AUTOMATION LOG [n]` | `200` and the last n (100) things they did, oldest first: `kind` is `sent`, `refused`, `said`, `error` or `alert` (an alert it told: `text` in English, and `words` when it has it by language) |
 
-`PARAMS` comes last. A read-only screen may only look. With `SUBSCRIBE STATE`: `101 AUTOMATION {"instances":[…]}` when one changes,
+`PARAMS` comes last. A read-only device may only look. With `SUBSCRIBE STATE`: `101 AUTOMATION {"instances":[…]}` when one changes,
 `101 AUTOMATIONLOG` for each line of the log, `101 AUTOMATIONSCRIPTS` when the scripts are others. The state has `automation` when
 there are instances.
 
@@ -984,7 +984,7 @@ there are instances.
 
 `by` is the instance, `text` one text or one by language, `left` in ms as of the message and not there when nothing is counted down
 to. An alert with the same `id` takes the place of the one before. `deck`: a deck's alert key flashes with it. `chime`: the engine
-plays a soft chime in the headphones when it is new, never in the arena; without headphones there is none. A screen that closes one
+plays a soft chime in the headphones when it is new, never in the arena; without headphones there is none. A device that closes one
 closes it for itself: there is no command, and the others keep it.
 
 **A script** gives a table:
@@ -1011,7 +1011,7 @@ return {
 A parameter's `type` is `lane`, `choice`, `seconds`, `number`, `text`, `toggle`, `time` (`"18:45"`) or `players`; beside it `label`, `default`,
 `of` and `labels` (choice), `min`, `max`, `optional`, `order`, and `when = {how = "beat"}`: shown only when another has that value.
 `players` (#402) are players of a team, each with a song: `[{"number":17,"clip":"goals/x"}]`, each number (0 to 99) once, with
-`side = "home"` or `"away"`. Nothing else of a player is taken: names are never saved, a screen shows them from `MATCH ROSTER`. The
+`side = "home"` or `"away"`. Nothing else of a player is taken: names are never saved, a device shows them from `MATCH ROSTER`. The
 songs follow files that are renamed.
 
 | `ovdj` | |
@@ -1024,7 +1024,7 @@ songs follow files that are renamed.
 | `handover(from, to, "crossfade", s)`, `handover(from, to, "beat", n)` | `PLAY from THEN to …` |
 | `announce(true)` | lowers every bus of the arena, as for an announcement; `false` brings them back |
 | `state()` | `lanes["1-20"]` (`bus`, `state`, `clip`, `title`, `position`, `length`, `left`, `next`), `score`, `period`, `overtime`, `clock`, `left`, `running`, `final`, `home`, `away`, `periods`, `intermission` (as the game's format has it), `penalties` (those running: `side`, `number`, `minutes`, `left`, `ends`); seconds. `wall` is the time of day in seconds, and `start` when the game followed begins, `"18:45"`, when OVR has it and it is today |
-| `alert({text=, ends=, id=, deck=, chime=})` | tells the operator and the announcer (see Alerts): `text` is words, or `{en = …, sv = …}`; `ends` a time, `"18:45"`, or a number of seconds, and the screens count down to it (without it 20 s, not counted). `deck = true`, `chime = true`. With an `id` of its own the same alert can be said again with other words or another time, and `alert({id = "x"})` takes it away. At most 5 at a time; they go when the script is off. (`until` is a word of Lua's own, so it is `ends`) |
+| `alert({text=, ends=, id=, deck=, chime=})` | tells the operator and the announcer (see Alerts): `text` is words, or `{en = …, sv = …}`; `ends` a time, `"18:45"`, or a number of seconds, and the devices count down to it (without it 20 s, not counted). `deck = true`, `chime = true`. With an `id` of its own the same alert can be said again with other words or another time, and `alert({id = "x"})` takes it away. At most 5 at a time; they go when the script is off. (`until` is a word of Lua's own, so it is `ends`) |
 | `log(…)` | a line in the log |
 
 | Event | `e` |
@@ -1034,7 +1034,7 @@ songs follow files that are renamed.
 | `song_ending` | `lane`, `clip`, `title`, `left` (s), `failed`. Told once for each song, 10 s before the lane's hand-over begins or 70 s before the end, whichever is earlier; and at the moment it fails. `ovdj.handover` from this lane is then **done when the song ends**, at the right moment, less the crossfade. The first instance to say so counts. When none does, the lane goes on as without a hand-over |
 | `song_end` | `lane`, `clip`, `title` and `why`: `finished`, `stopped`, `covered` (by another lane), `replaced` (by another song in its lane), or a failure |
 | `lane_start`, `lane_stop` | `lane`: it is heard from now on, or no longer |
-| `pressed` | `lane`: a screen or a deck pressed it (`PLAY lane`) |
+| `pressed` | `lane`: a device or a deck pressed it (`PLAY lane`) |
 | `transition_armed` | `kind`, `length` (s), `beats`: another transition than before is armed |
 | `goal` | `side` (`home`, `away`), `score`, `points` (1; in basketball 1 to 3), and `number`, who scored, when the site says it with the goal. Only from the site the game is followed on (OVR, Profixio, Genius Sports), once each; not those from before the game was followed |
 | `penalty` | `side`, `team`, `number`, `minutes`; as `goal`. A suspension in handball |
@@ -1049,7 +1049,7 @@ songs follow files that are renamed.
 | Script | |
 |---|---|
 | `hand-over` | when a song of `from` ends, `to` takes over: `how` `crossfade` (`length`, s) or `beat` (`beats`) |
-| `goal-song` | a goal from OVR plays the lane `home` or `away`; in that lane the song of the player who scored, when `home_players` or `away_players` has one that can be played. Not when that lane was played in the last `again` seconds (180): OVR is often later than the DJ. `choose` (1 to 15 s, 5) is for the screens: how long they ask who scored at a press of the lane before they play the team's song |
+| `goal-song` | a goal from OVR plays the lane `home` or `away`; in that lane the song of the player who scored, when `home_players` or `away_players` has one that can be played. Not when that lane was played in the last `again` seconds (180): OVR is often later than the DJ. `choose` (1 to 15 s, 5) is for the devices: how long they ask who scored at a press of the lane before they play the team's song |
 | `countdown` | alerts that count down to the entrance (from `ahead` s before it, 120) and to `start` (empty: OVR's). With the lane `warmup`, and only while it plays, `home` takes over from it `before` s ahead (120), in a crossfade of `fade` s; with `away` that one comes first and `home` `gap` s later. `quiet`: all fades out so that it is silent at the start. A press of another shortcut, or a stop, takes over |
 | `one-minute` | an alert `before` s (60) before the end of each period |
 | `penalty-ends` | an alert `before` s (10) before a penalty is over, with the player's number and side. Only from OVR |
@@ -1058,7 +1058,7 @@ songs follow files that are renamed.
 | `period-end` | when a period ends, `to` takes over from what plays on its bus, or starts: `wait`, `length` (s), and `last`: after the last period too |
 
 A script that is a lane's hand-over says which parameters it has for it: `handover = {from = "from", to = "to", how = "how",
-length = "length", beats = "beats"}`. The lane then has it as its `then`: the other lane is made ready at the press, and the screens
+length = "length", beats = "beats"}`. The lane then has it as its `then`: the other lane is made ready at the press, and the devices
 show it. Such an instance has `"handover":"1-60"`, the lane it counts for, in `AUTOMATION LIST`.
 
 - **What a script may send:** what plays, the levels, a lane's settings, the score and clock, and what reads those. Not sessions,
@@ -1079,7 +1079,7 @@ show it. Such an instance has `"handover":"1-60"`, the lane it counts for, in `A
 ## Game types (#49)
 
 A **game type** is the lanes of a game and what is prepared in them: a plain JSON file a club can keep, copy and
-share. A screen loads it (the web screen's Setup › Game type); the server's `default.toml` only describes the venue.
+share. A device loads it (the web screen's Setup › Game type); the server's `default.toml` only describes the venue.
 
     {"format": "rinkdj-game-type", "version": 1, "name": "Standard", "description": "…",
      "lanes": [{"lane": "1-20", "name": "Break music", "color": "#a99cf0", "icon": "pause",
@@ -1093,12 +1093,12 @@ with a start point (`seek`, ms) when not 0. `then` and `with` (#220) may only na
 | Command | Reply |
 |---|---|
 | `GAMETYPE CHECK {json}` | `201` and what loading would do, changing nothing: `{"name","description","added":[{"lane","name"}],"replaced":[{"lane","name","was"}],"removed":[{"lane","name"}],"missing":[{"lane","clip"}],"playing":["1-20"]}`. Refused as LOAD is for a bad file or a lacking channel |
-| `GAMETYPE LOAD {json}` | `201` and `{"name","lanes":7,"missing":[{"lane","clip"}]}`: every lane is replaced by the file's, all or nothing, and every screen gets the whole state (`101 STATE`), as after `SESSION LOAD`. It is a new game (#682), as `SESSION RESTART` has it: 0–0, period 0, no clock and no game followed; the teams set by hand stay. Only when there was no lane at all does the match stay as it is |
+| `GAMETYPE LOAD {json}` | `201` and `{"name","lanes":7,"missing":[{"lane","clip"}]}`: every lane is replaced by the file's, all or nothing, and every device gets the whole state (`101 STATE`), as after `SESSION LOAD`. It is a new game (#682), as `SESSION RESTART` has it: 0–0, period 0, no clock and no game followed; the teams set by hand stay. Only when there was no lane at all does the match stay as it is |
 | `GAMETYPE GET ["name"]` | `201` and the lanes as they are as a game type file (named after the session without a name), to save |
-| `GAMETYPE SPORT word\|NONE` | (#441) `201` and `{"sport":"handball"}`: the sport of the game as it is, for the picture behind a screen's game page. The screens get `101 GAMETYPE` with the same |
+| `GAMETYPE SPORT word\|NONE` | (#441) `201` and `{"sport":"handball"}`: the sport of the game as it is, for the picture behind a device's game page. The devices get `101 GAMETYPE` with the same |
 
 `"sport"` in the file (`"hockey"`) is the same: loading the file sets it, or takes it away when the file has none, and it is in the state
-(`"sport"`) and in a saved session. It is a word of small letters. The screens have pictures for `hockey`, `bandy`, `skating`,
+(`"sport"`) and in a saved session. It is a word of small letters. The devices have pictures for `hockey`, `bandy`, `skating`,
 `handball`, `basketball`, `wrestling` and `hall` (any other in a hall), and a plain background for the rest. A server from before
 #441 refuses a file with it.
 
@@ -1148,7 +1148,7 @@ The package ships game types in `/usr/share/ovdj/gametypes/` (the web screen's `
 `setup standard`, with colours and icons, and LOOP ON for every lane, so that none runs out of songs in a game, #428), and the examples `normal-match.json` and
 `f10-poolspel.json`, `wrestling.json`, a show of professional wrestling (#453), `handball.json` (#454) and
 `basketball.json` (#455). `index.json` can hold a game type's Swedish names (`"sv"`):
-a screen puts them in before it loads the file. A server with no lanes is set up by loading one; the web screen offers the standard one.
+a device puts them in before it loads the file. A server with no lanes is set up by loading one; the web screen offers the standard one.
 
 Each lane's state in `SUBSCRIBE` and `INFO` also says how long it is and how much is left (#135), in ms:
 
@@ -1156,7 +1156,7 @@ Each lane's state in `SUBSCRIBE` and `INFO` also says how long it is and how muc
 
 `total` is every song of the lane's plan with the part it plays, crossfades counted once and pauses added; SHUFFLE does not
 change it. `left` is from where the lane is now, or from its next press when it does not play (what is only previewed does not
-count), and `null` on a lane that loops. Like `position` it is as of the reply: a screen counts it down itself while the lane
+count), and `null` on a lane that loops. Like `position` it is as of the reply: a device counts it down itself while the lane
 plays, and reads it again after the lane's next event. `"about": true` is there when the length of one of its songs is not
 known yet; it counts as three minutes. A song whose file is gone is not counted. When the length of a streaming track on a
 lane becomes known, `101 MEDIA` names the track in `added`.
@@ -1188,7 +1188,7 @@ before the file does:
 and, when it changed, `101 ENDPOINT {"layer":"1-60","clip":"goals/glory","end":54000}` (`end` null for NONE).
 Each lane's state has `"ends": {"goals/glory": 54000}`. The song then ends there as if the file ended there:
 
-- `PLAY`'s `length` (and the foreground's) is the end point, so a screen counts down to it.
+- `PLAY`'s `length` (and the foreground's) is the end point, so a device counts down to it.
 - It fades out over the last second before it (`END … FINISHED` as the fade starts), so it never stops with a click.
   An AUTO lane going on to its next song crossfades over its `MIX` instead, and with `MIX 0` cuts there.
 - On an AUTO lane the next song starts before it, crossfading over the lane's MIX (at least that second); LOOP
@@ -1201,7 +1201,7 @@ End points are kept as start points are: saved state, sessions (`SESSION NEW` cl
 types (`{"clip": "goals/glory", "seek": 24000, "end": 54000}`; an end point past the song's length on this server is
 left out when loaded).
 
-A song's own **in and out points** (#122) belong to the song, not to a lane: the screens set them in Media, and a
+A song's own **in and out points** (#122) belong to the song, not to a lane: the devices set them in Media, and a
 song added to any lane takes them.
 
     POINTS clip                          → 201 POINTS OK, then {"in":5000,"out":40000} (null for none)
@@ -1209,7 +1209,7 @@ song added to any lane takes them.
     POINTS clip [IN ms|NONE] [OUT ms|NONE] → 202 POINTS OK; 403 when the in point is not before the out point, or
                                             either is past the song's end; 404 for no such clip
 
-and, when they changed, `101 POINTS {"clip":"goals/glory","in":5000,"out":40000}` to every screen. The state in
+and, when they changed, `101 POINTS {"clip":"goals/glory","in":5000,"out":40000}` to every device. The state in
 `SUBSCRIBE` and `INFO` has them all as `"points": {"goals/glory": {"in": 5000, "out": 40000}}`. An in point at 0 or an
 out point at the song's end is none.
 
@@ -1290,7 +1290,7 @@ with its `.bak`.
 
 Names match without regard to case, spaces or punctuation (`final 3` loads `Final 3`).
 
-After LOAD and NEW every screen gets the whole state again (as in SUBSCRIBE, without `seq`, `rev`, `session`
+After LOAD and NEW every device gets the whole state again (as in SUBSCRIBE, without `seq`, `rev`, `session`
 and `warning`), and `MATCHINFO` on topic MATCH:
 
     101 STATE
@@ -1306,7 +1306,7 @@ When either changes:
 ## The play log
 
 (#232) Every song the arena hears in a live session is logged, background music too, for the club's reports to STIM, SAMI and
-IFPI. Nothing chooses which plays are told: every play is in the log, and every play is in the export. No screen shows anything of
+IFPI. Nothing chooses which plays are told: every play is in the log, and every play is in the export. No device shows anything of
 it but an admin's. Not logged: what is only in the headphones, the microphone, and private sessions (`SESSION PRIVATE ON`).
 
 `DATA/ovcp-play-log.txt` is only added to, one entry a line: the SHA-256 of the entry's JSON, a space, the JSON.
@@ -1366,13 +1366,13 @@ versions before it (2025-11-25 and earlier).
 
 **What it cannot do.** There is no tool that plays, stops, announces, mixes, removes a lane, or loads a game type or a session, and
 the engine refuses those commands from MCP whatever is asked. A lane that plays, is paused or is covered is not changed.
-Otherwise the tools send the commands a screen sends, with the same refusals, and every screen shows the change at once. A change has no undo.
+Otherwise the tools send the commands a device sends, with the same refusals, and every device shows the change at once. A change has no undo.
 
 **What a model gets to know.** Song names, titles and artists from the music folder, the lanes and the game types. They go to whoever runs
 the model. Of Spotify it gets nothing: a Spotify song on a lane is `(a Spotify song)`, and none can be found or added.
 
 **From another computer.** Set `address = "0.0.0.0"` in `[mcp]` (or one address of the engine's) and open the port in the firewall. The program must then show the token of a
-[paired screen](#pairing) with every request. Make one for it on the engine's computer:
+[paired device](#pairing) with every request. Make one for it on the engine's computer:
 
 ```
 (echo PAIR; sleep 1) | nc 127.0.0.1 5270                       # shows the PIN
@@ -1399,7 +1399,7 @@ Commands (all on topic MATCH):
 | Command | Reply |
 |---|---|
 | `MATCH INFO` | `201` and the match state (below) |
-| `MATCH SET [SCORE h a] [HOME h] [AWAY a] [PERIOD p] [CLOCK mm:ss] [RUN ON\|OFF] [HOMENAME "x"] [HOMECODE x] [AWAYNAME "x"] [AWAYCODE x]` | `202`, whatever feeds the match. While an adapter feeds the game time a change holds until its next report. The team names by hand: see "Teams by hand". `RUN ON` starts the clock by hand (#414): it goes on by itself to the period's end, and stands then. A stop keeps the part of a second that has gone, `RUN ON` while it goes changes nothing, and a clock past the period's end is brought back to it. After a restart of the server it goes on with the time that passed added, or stands at the period's end when that has passed, and a `WARNING` says which (#459). `MATCHINFO` has `running` when it starts, stops and ends, and a screen counts on from `clock` in between. After that `PERIOD p` puts it at the start of that period, standing |
+| `MATCH SET [SCORE h a] [HOME h] [AWAY a] [PERIOD p] [CLOCK mm:ss] [RUN ON\|OFF] [HOMENAME "x"] [HOMECODE x] [AWAYNAME "x"] [AWAYCODE x]` | `202`, whatever feeds the match. While an adapter feeds the game time a change holds until its next report. The team names by hand: see "Teams by hand". `RUN ON` starts the clock by hand (#414): it goes on by itself to the period's end, and stands then. A stop keeps the part of a second that has gone, `RUN ON` while it goes changes nothing, and a clock past the period's end is brought back to it. After a restart of the server it goes on with the time that passed added, or stands at the period's end when that has passed, and a `WARNING` says which (#459). `MATCHINFO` has `running` when it starts, stops and ends, and a device counts on from `clock` in between. After that `PERIOD p` puts it at the start of that period, standing |
 | `MATCH FORMAT` | (#289) `201` and `{"format":{…},"formats":[…]}`: how this game is played, and every format there is. The server's own are named by their shape (#620), with the breaks of the Swedish rules: `3×20`, `3×15`, `2×20`, `2×15`, and for pool play `3×8`, `2×12`, `2×8`, `1×16`, `1×15`. Two more keys, only in a format that has them: `"first_intermission"` when the first break is another than those after it (3×15: `04:00`, then `15:00`), and `"running_clock":true` when nothing stops the clock (pool play); it is there to be shown, and starts or stops nothing |
 | `MATCH FORMAT USE "name"` | `202`: this game is played so. `404` for no such format. An `x` or `×`, with or without spaces, is the same: `3x20`. The names of before #620 (`Seniors`, `F14`, `Youth`) are still taken |
 | `MATCH FORMAT SAVE "name" PERIODS n LENGTH mm:ss [INTERMISSION mm:ss] [OVERTIME NONE\|OPEN\|mm:ss] [SHOOTOUT ON\|OFF]` | `202`: the venue's own, made or changed, and used for this game. 1 to 4 periods. `403` for one of the server's own names or a time out of range |
@@ -1422,7 +1422,7 @@ Events:
   when players are added.
 - `MATCHINFO`: see below, when one of its fields changes, by hand or from OVR.
 - `MATCHGAME`: another game is followed (`MATCH GAME id`, `MATCH GAME OFF`, a session loaded with another game).
-  The body is the whole match state (as `MATCH INFO`, below) for the new game: a screen drops everything it had
+  The body is the whole match state (as `MATCH INFO`, below) for the new game: a device drops everything it had
   of the old game (its events, teams, score, clock, penalties, read marks) and takes this. Nothing of the old game
   stays on the server either: its events, line-up, teams, score, period, clock and penalties go, and so do the
   values set by hand with `MATCH SET` (the new game starts 0–0, period 0, no clock, until OVR reports or they are
@@ -1432,7 +1432,7 @@ Events:
   failed fetches in a row.
 
 `SUBSCRIBE` and `INFO` (without an address) include the `MATCH INFO` object as `match`. The read-out text, in
-Swedish or English, is built by the screen from these fields, not by the server.
+Swedish or English, is built by the device from these fields, not by the server.
 
 **Poll rate.** The events page every 10 s, the line-up at the start and every 3 minutes until the game starts.
 The site sends `cache-control: public,max-age=15`, and in a test on 2026-12-20 a change showed up about 10 s
@@ -1490,15 +1490,15 @@ other values set by hand.
 
 Not in the spec doc yet; built so a browser screen can follow a game with OVCP alone.
 
-**Read marks**, shared by every screen, in memory only like the names:
+**Read marks**, shared by every device, in memory only like the names:
 
     MATCH READ <event id>     → 202 MATCH OK; 404 MATCH ERROR for an id not in the game
     MATCH UNREAD <event id>   → 202 MATCH OK
 
 Every MATCH event object (the `MATCH` event, `MATCH LOG`, the state's `events`) has `"read"` (false when new)
 and `"changed"`. READ and UNREAD send the event again as `101 MATCH` with the new `read` (same id, the rest as
-before) to every screen subscribed to MATCH. A correction of a read event keeps `"read":true` and has
-`"changed":true` (the screen shows "ASSIST ADDED"/"CHANGED"); the next READ clears `changed`, as does UNREAD.
+before) to every device subscribed to MATCH. A correction of a read event keeps `"read":true` and has
+`"changed":true` (the device shows "ASSIST ADDED"/"CHANGED"); the next READ clears `changed`, as does UNREAD.
 A correction of an unread event stays unread. A removed event has `read` as it was and `changed` false. The marks
 are kept per game id: when another game is followed they are put aside, and following that game again brings back
 its own marks (and `changed`) on its events still there, never another game's (event ids repeat between games). A
@@ -1516,8 +1516,8 @@ an events page are listed (the others cannot be followed). The list shows a resu
 time has passed, `later` before. `501 MATCH FAILED` without the `ovr` feature; `500 MATCH FAILED` when the site
 could not be read; `403` for a date that is not one.
 
-**The OVR connection (#40)** is the server's, not a screen's: every screen follows it. It is on while OVR feeds the game time
-or the match data, and a screen shows its Game sheet while OVR feeds the match data. `MATCH GAME <id>` chooses the game and
+**The OVR connection (#40)** is the server's, not a device's: every device follows it. It is on while OVR feeds the game time
+or the match data, and a device shows its Game sheet while OVR feeds the match data. `MATCH GAME <id>` chooses the game and
 `MATCH GAME OFF` chooses none (and drops the game's data). With OVR feeding neither, polling stops (a page still on its way
 is dropped), OVR is no longer connected, and the game chosen and what was read of it stay; on again, polling goes on from there.
 `OVR` and the state carry
@@ -1548,7 +1548,7 @@ runs, and what they set is kept in the saved state. A file from before the secti
   counts. Its first start is the 1st period. A start when the period has been over for a minute is the next one, or the overtime
   when the format has one; a period counts as over with 5 s left, as the two clocks may differ a little. `MATCH SET` puts the clock
   or the period right, and it goes on from there while the arena's runs. The score is by hand. With `OVR` the time is OVR's, and the
-  input only says whether the clock runs, to the screens and to the scripts. `OFF`: the input is not heard, as when the wire is broken.
+  input only says whether the clock runs, to the devices and to the scripts. `OFF`: the input is not heard, as when the wire is broken.
   `scoreboard` in `MATCHINFO` is null without an input, else `{"running":true|false|null}` (null: it cannot be read).
   When it stops with 1 s left by the engine's count the period is over, and with up to 5 s left when it has stood for a minute: the two
   counts can differ a little (#552).
@@ -1559,7 +1559,7 @@ runs, and what they set is kept in the saved state. A file from before the secti
   and is corrected by hand in the same way.
 - `gametime` and `matchdata` say each section's `adapter` (`ovr`, or `gpio` for the game time; null: none) and its `state` (null without an adapter): `ok`, `waiting`
   (nothing read of this game yet) or `stale` (3 failed reads in a row: what was read last stays).
-- `matchdata.score` is the score of the record, and `mismatch` is true when the game time has another one. A screen
+- `matchdata.score` is the score of the record, and `mismatch` is true when the game time has another one. A device
   shows both then. A goal is on the score table some 20 s before OVR has it, and a mistake on either side stays.
 - Following another game leaves a score that is not OVR's: the wrong game followed, and changed for the right one, does
   not touch the scoreboard.
@@ -1583,7 +1583,7 @@ length. `overtime` beside it is the length alone, as reported, else the format's
 `built_in`; `101 MATCHFORMATS` brings the list again when it changed. The format is kept with the game, as the teams by hand are; an event's own
 `period` is OVR's: 4 for overtime and 5 for the shots, whatever the format. `home`/`away` are null until a page is read. `penalties` are the penalties that have
 started and whose `end` (the event's span, as OVR shortens it after a power-play goal) is after `clock`; none
-after the game. `number` is null for a team penalty, `side` null when the team code is neither team. The screen
+after the game. `number` is null for a team penalty, `side` null when the team code is neither team. The device
 counts down from `end`. `MATCH SET CLOCK` sets the total game time.
 
 **The match state** (`MATCH INFO`, `match` in `SUBSCRIBE`/`INFO`) is MATCHINFO's fields and OVR's, and

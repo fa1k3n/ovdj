@@ -22,7 +22,7 @@ These rows describe the old engine's sessions. #23 retired the engine; the OVCP 
 | SE-13 | A session name shall be 1 to 60 characters. Saving under the name of another saved session shall ask before it overwrites that session. Replaced by RP-36 and DC-40. | S | T | Retired |
 | SE-14 | Each session shall be stored as one JSON file in `~/.local/share/ovdj/sessions`, so that sessions can be backed up and copied between machines. Replaced by RP-36. | S | I | Retired |
 | SE-15 | A session saved by an earlier version of the engine shall still load; what was added later gets its default. Replaced by RP-34. | S | A | Retired |
-| SE-16 | Text that people type on any screen, such as session and team names, shall be shown as text and never read as markup. | M | T | Implemented |
+| SE-16 | Text that people type on any device, such as session and team names, shall be shown as text and never read as markup. | M | T | Implemented |
 | SE-17 | After a restart or a crash of the engine, and when a session is loaded to continue, nothing shall play by itself: the track that was playing shall wait, paused at where it was, until the user presses Play. While a track plays, the engine shall save where it is at least every 5 seconds. Replaced by RP-33. | M | T | Retired |
 
 Verification so far:

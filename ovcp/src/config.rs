@@ -371,7 +371,7 @@ impl Config {
         let mut c: Config = toml::from_str(text).map_err(|e| e.to_string().trim_end().to_string())?;
         let line = |at: usize| text[..at.min(text.len())].matches('\n').count() + 1;
         if c.ovcp.address.parse::<std::net::IpAddr>().is_err() {
-            let at = "127.0.0.1 for this computer only, or 0.0.0.0 to let screens on others in";
+            let at = "127.0.0.1 for this computer only, or 0.0.0.0 to let other devices in";
             return Err(format!("key `address` under [ovcp], {:?}: {at}", c.ovcp.address));
         }
         if let Some(u) =

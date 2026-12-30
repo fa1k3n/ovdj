@@ -1,6 +1,6 @@
 # OV DJ Desktop desktop client (Qt)
 
-The Qt 6 desktop app of OV DJ Desktop, a screen of the OVCP server `ovdj-engine` ([ovcp/README.md](../../ovcp/README.md)): In-game, Set list, Media, Mixer, Automation, Sessions, Game type and Setup, in a Dark and a Light look. It talks OVCP over TCP. Requirements: [requirements/02-dc-desktop-client.md](../../requirements/02-dc-desktop-client.md).
+The Qt 6 desktop app of OV DJ Desktop, a device of the OVCP server `ovdj-engine` ([ovcp/README.md](../../ovcp/README.md)): In-game, Set list, Media, Mixer, Automation, Sessions, Game type and Setup, in a Dark and a Light look. It talks OVCP over TCP. Requirements: [requirements/02-dc-desktop-client.md](../../requirements/02-dc-desktop-client.md).
 
 ## Build and run (Fedora)
 

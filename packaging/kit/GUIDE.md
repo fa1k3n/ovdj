@@ -8,7 +8,7 @@ A small box that plays the music at a hockey game. You run it from a phone, a ta
 2. **Power:** plug the kit in and wait about a minute.
 3. **Wi-Fi:** on your phone, join the network **OV DJ**. The password is on the box's display, or on the label. The phone may say
    that the network has no internet: stay on it.
-4. **Screen:** open **http://ovdj.local**. If it does not open, open **http://10.42.0.1**. It asks for a PIN, once
+4. **Phone, tablet or computer:** open **http://ovdj.local**. If it does not open, open **http://10.42.0.1**. It asks for a PIN, once
    for each phone: the display shows it. Without a display, see below.
    The first time, a guide asks for your country, and a name and a password of your own for the Wi-Fi, or the venue's Wi-Fi. Join the new network
    with the phone, and go back to the page. **Skip** does it later: Setup › Network, **Guide**.
@@ -18,7 +18,7 @@ The songs on it are samples, made for the kit and free to use anywhere.
 
 ## The box's display and lamp
 
-A box with a display says there what to open on the phone, and, until a phone is connected, the Wi-Fi's password. While a song plays it shows the song, its cover, how long is left, how many screens are
+A box with a display says there what to open on the phone, and, until a phone is connected, the Wi-Fi's password. While a song plays it shows the song, its cover, how long is left, how many devices are
 connected, and how loud the left and right sides are. With nothing on, it is darker after 10 minutes, and after 20 only the logo drifts over it: that
 spares the display. Any song wakes it, and so does the button, which then asks before it shuts down.
 
@@ -36,16 +36,30 @@ the licences of your arena. Spotify does not play on the kit.
 
 ## The list of what was played
 
-The kit keeps a list of every song it played, for reports to STIM and SAMI. A paired screen reads it once it is an admin:
-`sudo ovdj-kit admin NAME`, with the name the screen was paired under.
+The kit keeps a list of every song it played, for reports to STIM and SAMI. A paired device reads it once it is an admin:
+`sudo ovdj-kit admin NAME`, with the name the device was paired under.
+
+## Before somebody else gets the box
+
+Lent out, sold or sent for repair: delete everything that is yours. This is for a box made from the card image, with a display and a button.
+
+1. **To keep the list of what was played,** put a USB stick in the box now. The list is saved on it, and nothing else.
+2. Switch the box off. **Hold the button on the front, and switch on.** Keep holding until the display asks **Delete it all?** That takes up to half a minute.
+3. Let go. Then **hold the button for 5 seconds**, until it says **Deleting …** Changed your mind? Press the button once, or wait a minute: nothing is deleted.
+4. Wait some minutes. Do not switch off the power. When the display says **Ready**, the box is as new, with a new Wi-Fi password.
+
+Your songs, shortcuts, sessions, paired devices, Spotify login, Wi-Fi passwords, the list of what was played, and the user `admin` are gone, and cannot be had back. The version of OV DJ stays.
+If it says **Not deleted**, the list did not go on the stick: try another one. If it says **Not all deleted**, write the SD card anew.
+
+Without a display and a button: `sudo ovdj-kit empty`, or write the SD card anew. Passwords and logs are written over before they are deleted, but whoever has the right tools can sometimes find old files on an SD card. If that matters, keep the card and put in a new one.
 
 ## When something is wrong
 
 | | |
 |---|---|
 | No sound | Is the USB sound card in, and the mixer up? `sudo ovdj-kit sound` lists the outputs, and `sudo ovdj-kit sound NAME` picks one. |
-| The screen asks for a PIN | Every new screen does, once. The box's display shows the PIN while the screen asks. If a song plays, a screen that is in shows it: ⋯ › Pair another screen. So does `sudo ovdj-kit pin`. After five wrong ones, wait 5 minutes. |
-| Somebody has the Wi-Fi's password who should not | Change it: Setup › Network. Forget a screen you do not know: `UNPAIR` in OV DJ Desktop's OVCP terminal. |
+| The device asks for a PIN | Every new device does, once. The box's display shows the PIN while the device asks. If a song plays, a device that is in shows it: ⋯ › Pair another device. So does `sudo ovdj-kit pin`. After five wrong ones, wait 5 minutes. |
+| Somebody has the Wi-Fi's password who should not | Change it: Setup › Network. Forget a device you do not know: `UNPAIR` in OV DJ Desktop's OVCP terminal. |
 | The page does not open | Is the phone still on the OV DJ network, and not on mobile data? Try http://10.42.0.1. |
 | The sound cracks or has gaps | `sudo ovdj-kit load` plays for some minutes and says whether this computer keeps up, and what is wrong when it does not: too much to do, too hot, a weak power supply, or a sound card that comes and goes. |
 | Anything else | Pull the plug, wait ten seconds and plug it in again. The shortcuts and songs stay. |
@@ -70,7 +84,7 @@ There is no ready image to download yet; it is made with `packaging/kit/image` (
    Left empty, the kit makes a password. Remember one you choose: the kit wipes it from the card. A password after `admin =` lets you log in to the kit: `ssh admin@ovdj.local`.
 3. Put the card in the Pi and plug it in. The first start takes some minutes.
 4. For the label: put the card in the computer again, and open **ovdj-label.txt**. A password that the kit made is there until
-   the first start after a screen has paired; then it is in Setup › Network. If something in ovdj-kit.txt was wrong,
+   the first start after a device has paired; then it is in Setup › Network. If something in ovdj-kit.txt was wrong,
    **ovdj-kit-problem.txt** says what, and the kit made a network called OV DJ instead.
 
 The kit's system is Fedora IoT. A new version is laid beside the one that runs, and if OV DJ does not start in it the
@@ -81,7 +95,7 @@ kit. It waits until nothing plays and no game is on, and then starts again by it
 goes on at the next start. Only updates signed by OV DJ are taken. There are none to download yet.
 
 **Music from a USB stick** (a kit made from the card image): put the stick in the kit. Its songs are in the desk's library while it is in, under `USB` and the
-stick's name; with thousands of songs the first time takes some minutes. FAT32, exFAT and NTFS sticks work, and nothing is ever written to them. Pull it out,
+stick's name; with thousands of songs the first time takes some minutes. FAT32, exFAT and NTFS sticks work, and nothing is written to them, but for the list of what was played when you empty the kit. Pull it out,
 and what plays from it stops, a warning says so, and its songs are missing until the stick is back. For a game it is safer to have the songs on the kit itself.
 
 **From OV DJ Desktop:** Setup › Server, the panel OV DJ Engine, says when there is a newer version, and sends it.
@@ -135,7 +149,7 @@ shut down and still has power, a press starts it again.
 `sudo ovdj-kit setup` can be run again at any time, for instance with `--name` or `--password`. It keeps the songs and the
 shortcuts.
 
-**On the venue's network instead:** open the screen at http://ovdj.local, then Setup › Network › The venue's, and pick the
+**On the venue's network instead:** open OV DJ Web at http://ovdj.local, then Setup › Network › The venue's, and pick the
 network. Join it with the phone too. The kit makes its own network again if it cannot join, or where that network is not
 there. Its own network's name and password are changed on the same page. On the kit itself: `sudo ovdj-kit wifi join "Name of
 the network"` and `sudo ovdj-kit wifi own`.

@@ -61,11 +61,11 @@ What the software does is in [cybersecurity.md](cybersecurity.md). In short:
 
 | | What can happen | What is done | Left | State |
 |---|---|---|---|---|
-| C1 | Somebody in the hall takes over the music | Every screen pairs with a PIN, on every network | 2B | **Gap** on a network that is not the box's own: #664 |
+| C1 | Somebody in the hall takes over the music | Every device pairs with a PIN, on every network | 2B | **Gap** on a network that is not the box's own: #664 |
 | C2 | A false update | Signed updates; the release key is kept offline | 2A | Supports |
 | C3 | A known hole is used | Updates. Known holes are looked for before each release, and every night after it | 2B | Supports. **Person:** somebody has to act on what is found, and tell the venues |
 | C4 | The box is used to attack others | The firewall lets in four services. Nothing is passed on between its networks, by the firewall and by a rule of the box's own. No password from the factory | 2B | Supports. Tested every night (#669) |
-| C5 | Names, logins and passwords get out with a lost, sold or lent box | The card is behind the front. Of a screen's token only a hash is kept, and no Wi-Fi password on the part of the card that any computer reads once a screen has paired | 2B | **Gap:** #666 |
+| C5 | Names, logins and passwords get out with a lost, sold or lent box | The card is behind the front. Of a device's token only a hash is kept, and no Wi-Fi password on the part of the card that any computer reads once a device has paired | 2B | **Gap:** #666 |
 
 ## Power loss
 

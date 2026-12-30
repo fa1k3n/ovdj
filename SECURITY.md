@@ -25,7 +25,7 @@ There is no reward in money.
 
 The newest release, and the builds of every night. An older release is mended by updating to the newest.
 
-Known already: what OV DJ sends between a screen and the engine is not encrypted, so use a network that guests are not on
+Known already: what OV DJ sends between a device and the engine is not encrypted, so use a network that guests are not on
 ([#664](https://github.com/fa1k3n/ovdj/issues/664)).
 
 ## How we look for holes ourselves
