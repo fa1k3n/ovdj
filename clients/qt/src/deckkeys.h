@@ -122,6 +122,7 @@ struct State {
         bool more = false; // it does something else too
         QString sub = {};    // what is under the name, for one without a lane; "Automation" when it says nothing
         bool gray = false; // nothing to press now
+        QString big = {};  // a number to choose, large, with `sub` under it
     };
     QHash<QString, Pad> own;
     const Lane *laneOf(const QString &id) const { return lane(own.contains(id) ? own[id].lane : id); }

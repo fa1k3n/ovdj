@@ -356,6 +356,19 @@ select.txt{max-width:320px}
 .checkbody li.look{min-height:70px;box-shadow:inset 5px 0 0 var(--tone);padding-left:20px}.checkbody li.off,.checkbody li.unknown{opacity:.8}
 .checkbody h3{font-size:12px;color:var(--mute);margin-top:16px}.checkbody p{color:var(--mute);font-size:14px;line-height:1.35;margin-top:14px}
 .check .primary{flex:none;height:52px;display:flex;align-items:center;justify-content:center;gap:9px}
+/* who scored? (#688) */
+.who{position:fixed;transform:translate(-50%,-50%);width:830px;z-index:17;display:flex;flex-direction:column;gap:16px;padding:16px 20px 20px;border:2px solid var(--line);border-radius:14px;background:var(--menu);box-shadow:0 12px 40px rgba(0,0,0,.5)}
+.whotop{flex:none;display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:10px 16px}.whotop b{font-size:24px;white-space:pre-wrap}
+.who button{position:relative;overflow:hidden;border:1.5px solid var(--line);border-radius:10px;background:var(--panel);color:var(--text);font:inherit;text-align:left;cursor:pointer}
+.who #whoteam{min-height:48px;padding:0 18px;border-color:var(--acc);font-size:17px;font-weight:600;display:flex;align-items:center;gap:10px}
+#whoteam span,#whoteam small{position:relative}#whoteam small{color:var(--mute);font-size:15px}
+#wholeft{position:absolute;inset:0;background:var(--acc);opacity:.28;transform-origin:left}
+@keyframes wholeft{to{transform:scaleX(0)}}
+.whoall{min-height:0;overflow-y:auto;touch-action:pan-y;display:grid;grid-template-columns:repeat(auto-fill,minmax(140px,1fr));gap:10px}
+.whoall button{height:84px;padding:6px 12px}.whoall b{display:block;font-size:32px;line-height:1.2}.whoall span{display:block;color:var(--mute);font-size:15px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.whoall .dim{opacity:.3}
+@media (pointer:coarse){#whoteam small{display:none}}
+@media (max-width:599px){.who{padding:12px;gap:12px}.whotop b{font-size:20px}.whoall{grid-template-columns:repeat(auto-fill,minmax(100px,1fr))}.whoall button{height:68px}.whoall b{font-size:26px}}
 .drawer{position:fixed;right:0;top:70px;bottom:var(--foot);width:430px;z-index:15;background:var(--menu);border-left:1px solid var(--line);box-shadow:-10px 0 30px rgba(0,0,0,.4);
   padding:16px;display:flex;flex-direction:column;gap:10px}
 .dhead{display:flex;justify-content:space-between;align-items:center}.dhead b{font-size:20px}

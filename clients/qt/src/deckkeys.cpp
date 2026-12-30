@@ -544,6 +544,7 @@ QList<Face> faces(const View &v) {
                 f = face(own.name, own.icon, "acc");
                 f.sub = own.sub.isEmpty() ? own.name.isEmpty() ? QString() : Words::tr("Automation") : own.sub;
                 f.gray = own.gray;
+                f.big = own.big;
             }
             if (!own.name.isEmpty())
                 f.label = own.name;

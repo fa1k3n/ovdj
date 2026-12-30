@@ -6325,6 +6325,10 @@
         <translation>%1 av %2</translation>
     </message>
     <message>
+        <source>Team's song</source>
+        <translation>Lagets låt</translation>
+    </message>
+    <message>
         <source>Error %1</source>
         <translation>Fel %1</translation>
     </message>
@@ -6650,6 +6654,10 @@
     <message>
         <source>The team's song</source>
         <translation>Lagets låt</translation>
+    </message>
+    <message>
+        <source>Enter</source>
+        <translation>Retur</translation>
     </message>
 </context>
 <context>

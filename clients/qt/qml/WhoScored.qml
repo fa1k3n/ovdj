@@ -3,7 +3,7 @@ import QtQuick.Controls.Basic
 import Ovdj.Core
 
 // Who scored? (#402): a goal shortcut was pressed and players have songs of their own. A press on a number, or the number on the keys,
-// plays that player's song; with nothing chosen within a second it is the team's.
+// plays that player's song; with nothing chosen in time (the automation says how long, 5 s; #688) it is the team's, and at once with Enter.
 Item {
     id: ask
     objectName: "who-scored"
@@ -79,12 +79,13 @@ Item {
             objectName: "who-team"; tabs: false // the numbers and Return are typed
             anchors.right: parent.right; anchors.rightMargin: 21; y: 13
             property string text: qsTr("The team's song")
-            width: teamText.implicitWidth + 36; height: 44; radius: 9
+            width: teamText.implicitWidth + enter.implicitWidth + 46; height: 44; radius: 9
             onTapped: OvcpGame.scorer(-1)
             Rectangle { anchors.fill: parent; radius: 9; color: OvcpLook.panel; border.width: 1.5; border.color: OvcpLook.acc; clip: true
                 // the time that is left
                 Rectangle { id: left; height: parent.height; radius: 9; color: OvcpLook.acc; opacity: .28 } }
-            Text { id: teamText; anchors.centerIn: parent; text: team.text; color: OvcpLook.text; font.family: OvcpLook.font; font.pixelSize: 17; font.weight: Font.DemiBold }
+            Text { id: teamText; x: 18; anchors.verticalCenter: parent.verticalCenter; text: team.text; color: OvcpLook.text; font.family: OvcpLook.font; font.pixelSize: 17; font.weight: Font.DemiBold }
+            Text { id: enter; objectName: "who-enter"; anchors.right: parent.right; anchors.rightMargin: 18; anchors.baseline: teamText.baseline; text: qsTr("Enter"); color: OvcpLook.mute; font.family: OvcpLook.font; font.pixelSize: 15 }
             NumberAnimation { id: runs; target: left; property: "width"; from: team.width; to: 0; duration: ask.a.wait || 0 }
             Connections { target: OvcpGame; function onAskingChanged() { if (OvcpGame.asking.addr) runs.restart(); else runs.stop() } }
         }

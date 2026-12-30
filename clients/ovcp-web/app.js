@@ -281,6 +281,29 @@ function howOver(transition, channels, addr, st) {
   return kind === 'beat' && (transition.lanes || []).includes(addr) ? 'beat' : 'crossfade';
 }
 
+/**
+ * Who scored? (#402, #688): what a press of lane `addr` asks first, or null when it plays at once. It asks when it is a team's goal lane
+ * in a goal song that is on, players of the team have songs, and no site tells who scored. {wait: ms until it is the team's song by
+ * itself, side, players: [{number, clip}], by number}.
+ */
+function whoScored(automation, match, ovr, addr) {
+  const f = feedOf(match, ovr, 'matchdata');
+  if (SITES[f.adapter] && f.state !== 'stale' && f.state !== 'waiting') return null;
+  for (const i of automation || []) {
+    if (i.script !== 'goal-song' || !i.on) continue;
+    const p = i.params || {}, side = ['home', 'away'].find(s => p[s] === addr && (p[s + '_players'] || []).length);
+    if (side) return { wait: 1000 * Math.min(15, Math.max(1, +(p.choose ?? 5) || 5)), side, players: [...p[side + '_players']].sort((a, b) => a.number - b.number) };
+  }
+  return null;
+}
+/** What is typed of a number: the player it can only be (`done`), the one it is so far, and null for a number that nobody has. */
+function whoTyped(players, typed) {
+  const all = players.filter(p => String(p.number).startsWith(typed));
+  if (!all.length) return null;
+  const one = all.find(p => String(p.number) === typed);
+  return { number: one ? one.number : -1, done: !!one && all.length === 1 };
+}
+
 /** What a tap on a pad sends: a playing pad stops (fading as Stop music does); any other starts or resumes. */
 function padCommand(state, addr) {
   return state === 'playing' ? `STOP ${addr} MIX 800` : `PLAY ${addr}`;
@@ -530,7 +553,7 @@ function coverLayer(url) {
 }
 
 if (typeof module !== 'undefined') {
-  module.exports = { gameOn, beforeGame, feedOf, feedText, split, quote, Framer, anyDucked, announceCommands, stopCommands, padCommand, newGameCommand, resendsItself, stopNowCommands, networkNow,
+  module.exports = { whoScored, whoTyped, gameOn, beforeGame, feedOf, feedText, split, quote, Framer, anyDucked, announceCommands, stopCommands, padCommand, newGameCommand, resendsItself, stopNowCommands, networkNow,
     tr, languageOf, setLanguage, told, toldRefusal, stoppableLanes, stopOrder, groupsOf, nextUp, nextEffectAddr, gameTypePreview, gameTypeFile, gameTypeWords, gameTypeIn, refusalReason, laneSound, addToLane, removeFromLane, cueOnLane, padLayout, sheetDefaultHeight, personName, readoutOrder,
     lineupState, startOf, waveBars, setupNote, laneTime, laneRuns, standbyPlan, teamsCommand, formatLabel, formatBreak, handsOver, handOverOf, coverLayer, howOver, ARMS };
 }
@@ -590,6 +613,7 @@ function main() {
     roster: null,          // MATCH ROSTER, or null before OVR has the line-up
     rosterAt: 0,           // when the line-up was read last
     play: null,            // does the game go on (gameOn)
+    automation: [],        // the automations, for the goal songs of the players (#688)
     check: null,           // what CHECK answered (#401), or null: not asked, or an engine without it
   };
   let sheet = null;
@@ -846,7 +870,7 @@ function main() {
       clearTimeout(t);
       if (key && ND.get(key)?.id === id) { ND.delete(key); render(); }
       if (r.code === 503) { toast(access === 'readonly' ? tr('This screen is view only') : tr('Not allowed: this screen is not paired')); return r; }
-      if (!r.ok) toast(r.code === 404 && cmd.startsWith('PLAY') ? tr(cueGone(cmd) ? '{what}: its song is not in the music folder' : '{what}: nothing cued', { what }) : `${what || cmd}: ${refusalReason(r) || `${r.code} ${r.text}`}`);
+      if (!r.ok) toast(r.code === 404 && cmd.startsWith('PLAY') ? tr(/ ONCE$/.test(cmd) || cueGone(cmd) ? '{what}: its song is not in the music folder' : '{what}: nothing cued', { what }) : `${what || cmd}: ${refusalReason(r) || `${r.code} ${r.text}`}`);
       return r;
     } catch (e) { clearTimeout(t); late(); return null; }
   }
@@ -965,6 +989,7 @@ function main() {
       }
     }
     if (st.transition) S.transition = st.transition;
+    if ('automation' in st) S.automation = st.automation || [];
     if (st.match) applyMatch(st.match, true);
     if ('session' in st) {   // the whole state
       S.session = st.session;
@@ -1055,7 +1080,8 @@ function main() {
         if (b.over) shut.delete(b.id); else S.alerts.push({ ...b, at: Date.now() });
         drawAlerts();
         return;
-      case 'AUTOMATION': case 'AUTOMATIONLOG': case 'AUTOMATIONSCRIPTS': return;   // nothing of them is shown here
+      case 'AUTOMATION': S.automation = b.instances || []; return;
+      case 'AUTOMATIONLOG': case 'AUTOMATIONSCRIPTS': return;   // nothing of them is shown here
       case 'MEDIA': forgetCovers(b.added || []); loadClips(); loadTracks(); refresh(); return;
       case 'OUTPUT': {
         const ch = S.channels[b.channel];
@@ -1408,7 +1434,8 @@ function main() {
     // land, its reply was lost, or another screen acted), so the mark goes.
     for (const x of all) {
       const nd = ND.get(`pad:${x.addr}`);
-      if (nd && nd.cmd !== padCommand(laneView(x).st, x.addr)) ND.delete(`pad:${x.addr}`);
+      const does = padCommand(laneView(x).st, x.addr);
+      if (nd && nd.cmd !== does && !nd.cmd.startsWith(does + ' ')) ND.delete(`pad:${x.addr}`);
     }
   }
 
@@ -1855,12 +1882,79 @@ function main() {
   // ---------- presses ----------
   document.addEventListener('click', e => {
     const pad = e.target.closest('[data-play]');
+    if (who && !e.target.closest('#who')) {
+      const again = pad && pad.dataset.play === who.addr;
+      if (again) { scorer(-1); return; }
+      if (!e.target.closest('#ann, #duck, .slider, .arms')) dropWho();   // something else is wanted; to talk meanwhile is not
+    }
     if (pad) {
+      if (askWho(pad)) return;
       act(padCommand(pad.dataset.st, pad.dataset.play), `${pad.querySelector('b').textContent}`, pad.dataset.key).then(r => { if (r && !r.ok) flash(pad); });
       return;
     }
     if (local.edit && !e.target.closest('#scoreedit, #score')) { local.edit = null; render(); }
   });
+  // Who scored? (#688), as on the desk: a press on a number, or the number typed, is that player's song; nobody in time, Enter, or a
+  // second press of the shortcut is the team's. It lies over the shortcuts, and Announce, the bar and the stops stay free.
+  let who = null, whoTimer = null;
+  function askWho(pad) {
+    const addr = pad.dataset.play, ask = access !== 'readonly' && ['cued', 'empty'].includes(pad.dataset.st) && whoScored(S.automation, S.match, S.ovr, addr);
+    if (!ask) return false;
+    who = { ...ask, addr, name: pad.querySelector('b').textContent, key: pad.dataset.key, typed: '', number: -1 };
+    const line = (S.roster && S.roster[who.side] && S.roster[who.side].players) || [];
+    const says = p => { const n = line.find(x => x.number === p.number); return (n && [n.first, n.last].filter(Boolean).join(' ')) || title(p.clip); };
+    $('whohead').textContent = tr('{name}: who scored?', who);
+    $('whoall').innerHTML = who.players.map(p => `<button data-who="${p.number}"><b>${p.number}</b><span>${esc(says(p))}</span></button>`).join('');
+    $('who').hidden = false;
+    placeWho();
+    runWho(who.wait);
+    return true;
+  }
+  /** In the middle of the shortcuts, and no larger than they are. */
+  function placeWho() {
+    if (!who) return;
+    const r = $('padcol').getBoundingClientRect(), a = $('ann').getBoundingClientRect(), el = $('who');
+    const right = a.left >= r.left + r.width / 2 && a.top < r.top + r.height / 2 ? Math.min(r.right, a.left - 8) : r.right;   // Announce is beside them
+    const foot = innerHeight - $('now').offsetHeight - 8, bottom = Math.max(r.top + 200, Math.min(r.bottom, foot, a.left < right && a.top > r.top + 200 ? a.top - 8 : foot));
+    Object.assign(el.style, { left: `${(r.left + right) / 2}px`, top: `${(r.top + bottom) / 2}px`, maxWidth: `${right - r.left}px`, maxHeight: `${bottom - r.top}px` });
+  }
+  addEventListener('resize', placeWho);
+  function runWho(ms) {
+    clearTimeout(whoTimer);
+    whoTimer = setTimeout(() => scorer(who.number), ms);
+    const bar = $('wholeft');
+    bar.style.animation = 'none'; void bar.offsetWidth; bar.style.animation = `wholeft ${ms}ms linear forwards`;
+  }
+  function dropWho() { clearTimeout(whoTimer); who = null; $('who').hidden = true; }
+  async function scorer(number) {
+    const w = who, p = w && w.players.find(x => x.number === number);
+    if (!w) return;
+    dropWho();
+    const [c, l] = w.addr.split('-'), lane = S.channels[c]?.layers?.[l], team = `PLAY ${w.addr}`;
+    if (!lane || lane.started || lane.foreground && !lane.foreground.paused) return;   // started meanwhile from another screen
+    const r = await act(p ? `${team} ${quote(p.clip)} ONCE` : team, w.name, w.key);
+    if (p && r && [403, 404].includes(r.code)) act(team, w.name, w.key);   // a song that is gone: the team's
+  }
+  function typeWho(typed) {
+    const t = typed ? whoTyped(who.players, typed) : { number: -1 };
+    if (!t) return;
+    if (t.done) return scorer(t.number);
+    who.typed = typed; who.number = t.number;
+    $('whohead').textContent = tr('{name}: who scored?', who) + (typed ? '  ' + typed : '');
+    for (const b of $('whoall').children) b.classList.toggle('dim', !b.dataset.who.startsWith(typed));
+    runWho(Math.max(who.wait, 3000));
+  }
+  $('who').onclick = e => { const b = e.target.closest('[data-who]'); if (b) scorer(+b.dataset.who); };
+  $('whoall').addEventListener('scroll', () => { if (who) runWho(Math.max(who.wait, 3000)); }, { passive: true });
+  addEventListener('keydown', e => {
+    if (!who || e.ctrlKey || e.metaKey || e.altKey || /^(INPUT|TEXTAREA|SELECT)$/.test(e.target.tagName)) return;
+    if (/^[0-9]$/.test(e.key)) typeWho(who.typed + e.key);
+    else if (e.key === 'Enter') scorer(who.number);
+    else if (e.key === 'Backspace') typeWho(who.typed.slice(0, -1));
+    else if (e.key === 'Escape') dropWho();
+    else return;
+    e.preventDefault(); e.stopImmediatePropagation();
+  }, true);
   const flash = el => { el.classList.remove('flash'); void el.offsetWidth; el.classList.add('flash'); };
   // Every channel (one command each, each with its own mark on the one button).
   const markOf = (key, c) => `${key}#${c.split(' ')[1]}`;

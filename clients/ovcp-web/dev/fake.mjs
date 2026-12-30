@@ -76,6 +76,7 @@ const started = {};   // "1-60" → ms when its position was 0
 let session = { name: 'Saturday', modified: false };
 let alerts = [];   // what the scripts tell (/fake/alert)
 let wrong = {};    // what CHECK finds (/fake/check)
+let automation = [];   // the automations (/fake/goalsongs)
 let noChannels = null, noLanes = null;   // the channels while /fake/nochannels has them gone
 
 const P = (number, first, last) => ({ number, first, last });
@@ -176,7 +177,7 @@ function snapshot() {
   return ch;
 }
 function state(c) {
-  return { seq: c.seq, rev, sport, transition, channels: snapshot(), match: { ...match, ...sections(), events }, session, ...(alerts.length ? { alerts } : {}), network: kit && { ...kit, password: undefined }, update };
+  return { seq: c.seq, rev, sport, transition, channels: snapshot(), match: { ...match, ...sections(), events }, session, ...(alerts.length ? { alerts } : {}), automation, network: kit && { ...kit, password: undefined }, update };
 }
 // The channel as a whole, as ovcp/src/core.rs outputs_json: ok while an unmuted output is ok, else the worst unmuted
 // state (lost, missing, off) with its error named, or muted when every output is.
@@ -771,6 +772,14 @@ const server = http.createServer((req, res) => {
         break;
       }
       case '/fake/check': wrong = q; event('SESSION', session); break;
+      // /fake/goalsongs?home=17,1&choose=5: home players with a goal song of their own (#688); without home= none
+      case '/fake/goalsongs': {
+        const songs = ['sfx/air-horn', 'goals/unstoppable'];
+        automation = !q.home ? [] : [{ id: 1, script: 'goal-song', on: true, params: { home: '1-60', ...(q.choose ? { choose: +q.choose } : {}), home_players: q.home.split(',').map((n, i) => ({ number: +n, clip: q.gone ? 'goals/gone' : songs[i % 2] })) } }];
+        Object.assign(channels[1].layers[60], { background: { clip: 'goals/rock-the-rink', seek: 0 }, waiting: Array.from({ length: 8 }, () => ({ clip: 'goals/glory-days', seek: 0 })), played: [] });   // enough of the team's
+        event('AUTOMATION', { instances: automation }, 'STATE');
+        break;
+      }
       case '/fake/follow': follow(q.game); break;   // ?game=ID, as if chosen
       case '/fake/ovr':
         if ('on' in q) { setOvr(q.on !== 'false'); break; }

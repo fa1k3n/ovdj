@@ -501,7 +501,8 @@ bool OvcpGame::announces(const QString &id) const {
 
 // ---------- who scored? (#402) ----------
 
-static constexpr int AskMs = 1000, AnswerMs = 3000;
+/// The time to choose, s, when the automation does not say (#688), and the least there is once somebody types, ms.
+static constexpr int AskS = 5, AnswerMs = 3000;
 
 bool OvcpGame::askScorer(const QString &addr) {
     const bool again = m_asking.value("addr").toString() == addr;
@@ -516,6 +517,7 @@ bool OvcpGame::askScorer(const QString &addr) {
     if ((is.st != "cued" && is.st != "empty") || (feed.site() && feed.state != "stale" && feed.state != "waiting"))
         return false;
     QVariantList players;
+    int wait = 0;
     for (const QJsonValue &v : m_client->state().value("automation").toArray()) {
         const QJsonObject i = v.toObject(), p = i.value("params").toObject();
         if (i.value("script").toString() != "goal-song" || !i.value("on").toBool())
@@ -529,16 +531,18 @@ bool OvcpGame::askScorer(const QString &addr) {
                 players << QVariantMap{{"number", n}, {"clip", clip}, {"name", playerName(side, n)}, {"title", titleOf(clip)}};
             }
         }
-        if (!players.isEmpty())
+        if (!players.isEmpty()) {
+            wait = qRound(1000 * std::clamp(p.value("choose").toDouble(AskS), 1., 15.));
             break;
+        }
     }
     if (players.isEmpty())
         return false;
     std::sort(players.begin(), players.end(), [](const QVariant &a, const QVariant &b) { return a.toMap().value("number").toInt() < b.toMap().value("number").toInt(); });
     const auto [icon, color] = lookOf(lane(addr));
-    m_asking = {{"addr", addr}, {"name", lane(addr).value("name").toString()}, {"color", color}, {"icon", icon}, {"wait", AskMs}, {"players", players}};
+    m_asking = {{"addr", addr}, {"name", lane(addr).value("name").toString()}, {"color", color}, {"icon", icon}, {"wait", wait}, {"players", players}};
     m_askNumber = -1;
-    m_askTimer.start(AskMs);
+    m_askTimer.start(wait);
     emit askingChanged();
     return true;
 }
@@ -547,8 +551,9 @@ void OvcpGame::holdAsking(int number) {
     if (m_asking.isEmpty())
         return;
     m_askNumber = number;
-    m_askTimer.start(AnswerMs);
-    m_asking["wait"] = AnswerMs;
+    const int wait = std::max(m_asking.value("wait").toInt(), AnswerMs);
+    m_askTimer.start(wait);
+    m_asking["wait"] = wait;
     emit askingChanged();
 }
 

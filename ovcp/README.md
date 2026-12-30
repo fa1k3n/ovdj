@@ -1047,7 +1047,7 @@ songs follow files that are renamed.
 | Script | |
 |---|---|
 | `hand-over` | when a song of `from` ends, `to` takes over: `how` `crossfade` (`length`, s) or `beat` (`beats`) |
-| `goal-song` | a goal from OVR plays the lane `home` or `away`; in that lane the song of the player who scored, when `home_players` or `away_players` has one that can be played. Not when that lane was played in the last `again` seconds (180): OVR is often later than the DJ |
+| `goal-song` | a goal from OVR plays the lane `home` or `away`; in that lane the song of the player who scored, when `home_players` or `away_players` has one that can be played. Not when that lane was played in the last `again` seconds (180): OVR is often later than the DJ. `choose` (1 to 15 s, 5) is for the screens: how long they ask who scored at a press of the lane before they play the team's song |
 | `countdown` | alerts that count down to the entrance (from `ahead` s before it, 120) and to `start` (empty: OVR's). With the lane `warmup`, and only while it plays, `home` takes over from it `before` s ahead (120), in a crossfade of `fade` s; with `away` that one comes first and `home` `gap` s later. `quiet`: all fades out so that it is silent at the start. A press of another shortcut, or a stop, takes over |
 | `one-minute` | an alert `before` s (60) before the end of each period |
 | `penalty-ends` | an alert `before` s (10) before a penalty is over, with the player's number and side. Only from OVR |

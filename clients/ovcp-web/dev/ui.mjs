@@ -1169,6 +1169,85 @@ try {
     assert.deepEqual([errors, await sent()], [[], before]);
     await c4.close();
   });
+
+  await check('RW-49 who scored? the player is chosen in time, or it is the team\'s song (#688)', async () => {
+    const wide = await browser.newContext({ viewport: { width: 1440, height: 900 }, timezoneId: TZ });
+    const small = await browser.newContext({ viewport: { width: 390, height: 844 }, timezoneId: TZ, hasTouch: true, isMobile: true, locale: 'sv-SE' });
+    const w = await wide.newPage(), p = await small.newPage(), errors = [];
+    for (const x of [w, p]) { x.on('pageerror', e => errors.push(String(e))); await x.goto(BASE + '/'); await x.waitForSelector('#conn.ok'); }
+    const pic = async (x, n) => { if (SHOTS) await x.screenshot({ path: path.join(SHOTS, n + '.png') }); };
+    const plays = async () => (await log()).ran.map(r => r.cmd || r).filter(c => c.startsWith('PLAY 1-60'));
+    const heard = async clip => { await w.waitForSelector('[data-play="1-60"].playing'); assert.equal((await plays()).at(-1), clip); await w.click('#stopnow'); for (const x of [w, p]) await x.waitForSelector('[data-play="1-60"][data-st="cued"]'); };
+    if (await w.$('[data-play="1-60"].playing')) await w.click('#stopnow');
+    await hook('/fake/ovr?on=false');
+    await hook('/fake/goalsongs?home=17,1,9,24&choose=2');
+    await w.waitForSelector('[data-play="1-60"][data-st="cued"]');
+    await sleep(300);
+    const before = (await plays()).length;
+    // a number, and nothing is heard before it
+    await w.click('[data-play="1-60"]');
+    await w.waitForSelector('#who:not([hidden])');
+    assert.equal(await w.textContent('#whohead'), 'Home goal: who scored?');
+    assert.deepEqual(await w.$$eval('#whoall b', l => l.map(b => b.textContent)), ['1', '9', '17', '24']);
+    await sleep(1200);
+    assert.equal((await plays()).length, before);
+    assert.ok(await w.isVisible('#who'), 'a second is too little');
+    const free = await w.evaluate(() => ['ann', 'now'].map(id => document.getElementById(id).getBoundingClientRect()).every(r => { const c = document.getElementById('who').getBoundingClientRect(); return c.right <= r.left || c.left >= r.right || c.bottom <= r.top || c.top >= r.bottom; }));
+    assert.ok(free, 'Announce and the bar are not covered');
+    await pic(w, 'who-scored');
+    await w.evaluate(() => document.body.classList.add('light')); await pic(w, 'who-scored-light'); await w.evaluate(() => document.body.classList.remove('light'));
+    await w.click('[data-who="17"]');
+    assert.ok(await w.isHidden('#who'));
+    await heard('PLAY 1-60 sfx/air-horn ONCE');
+    // typed: 1 waits for a 7, and Enter is the 1
+    await w.click('[data-play="1-60"]');
+    await w.keyboard.press('1');
+    assert.ok(await w.isVisible('#who'));
+    await w.keyboard.press('Enter');
+    await heard('PLAY 1-60 goals/unstoppable ONCE');
+    // Enter alone, the button, or a second press: the team's at once; and nobody in time
+    for (const how of [() => w.keyboard.press('Enter'), () => w.click('#whoteam'), () => w.dispatchEvent('[data-play="1-60"]', 'click'), () => sleep(2100)]) {
+      await w.click('[data-play="1-60"]');
+      await w.waitForSelector('#who:not([hidden])');
+      await how();
+      await heard('PLAY 1-60');
+    }
+    // Esc, or a stop: nothing
+    const n = (await plays()).length;
+    await w.click('[data-play="1-60"]'); await w.keyboard.press('Escape');
+    assert.ok(await w.isHidden('#who'));
+    await w.click('[data-play="1-60"]'); await w.dispatchEvent('[data-play^="2-"][data-st="cued"]', 'click');   // it may lie under the question
+    assert.ok(await w.isHidden('#who'));
+    await w.waitForSelector('[data-play^="2-"].playing'); await w.click('#stopnow');
+    await sleep(2300);
+    assert.equal((await plays()).length, n);
+    // a phone, in Swedish: fingers find it, and Announce and the bar stay free
+    await hook('/fake/goalsongs?home=17,1,9,24');
+    await sleep(300);
+    await p.tap('[data-play="1-60"]');
+    await p.waitForSelector('#who:not([hidden])');
+    assert.match(await p.textContent('#whohead'), /vem gjorde målet\?$/);
+    await pic(p, 'who-scored-phone');
+    const box = await p.evaluate(() => { const c = document.getElementById('who').getBoundingClientRect(), a = document.getElementById('ann').getBoundingClientRect();
+      return { in: c.left >= 0 && c.right <= innerWidth && c.bottom <= innerHeight, ann: !a.height || c.right <= a.left || c.left >= a.right || c.bottom <= a.top || c.top >= a.bottom, low: [...document.querySelectorAll('#who button')].filter(b => b.getBoundingClientRect().height < 44).length }; });
+    assert.deepEqual(box, { in: true, ann: true, low: 0 });
+    await p.tap('[data-who="24"]');
+    await heard('PLAY 1-60 goals/unstoppable ONCE');
+    // a song that is gone: the team's
+    await hook('/fake/goalsongs?home=17&gone=1');
+    await sleep(300);
+    await w.click('[data-play="1-60"]'); await w.click('[data-who="17"]');
+    await heard('PLAY 1-60');
+    // a site that tells who scored: no question
+    await hook('/fake/ovr?on=true'); await hook('/fake/ovr?connected=true');
+    await sleep(300);
+    await w.click('[data-play="1-60"]');
+    assert.ok(await w.isHidden('#who'));
+    await heard('PLAY 1-60');
+    await hook('/fake/goalsongs');
+    assert.deepEqual(errors, []);
+    await small.close(); await wide.close();
+  });
 } finally {
   await browser.close();
   fake.kill();

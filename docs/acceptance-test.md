@@ -1052,7 +1052,7 @@ Needs: the standard game, songs on **Home goal** and **Break music**, and no han
 
 ### A49. A goal song for each player
 
-Covers: DC-137, DC-138, RP-173, RP-174
+Covers: DC-137, DC-138, RP-173, RP-174, RW-49, SD-38
 Needs: the standard game with songs on **Home goal**, and two more songs in **Media**, one with in and out points. For steps 8 and 9 a
 game on OVR, as A36.
 
@@ -1061,10 +1061,14 @@ game on OVR, as A36.
    and the other song. → Two lines, with number and song.
 3. Go to **In-game** and press **Home goal**. → "Home goal: who scored?" with 1 and 17. Press **17**. → That song plays, from its in point
    to its out point. Press **Stop music**.
-4. Press **Home goal** and wait. → After a second the team's song plays. Stop it.
+4. Press **Home goal** and wait. → After 5 seconds the team's song plays, and nothing before that. Stop it. Press **Home goal** and then
+   **The team's song**, or Enter. → It plays at once. Stop it. In **Automation & Alerts**, open the goal song and set **Time to choose who
+   scored** to 10 s. Press **Home goal**. → Now there are 10 seconds. Press **17**, and stop it.
 5. Press **Home goal**, and **Stop now** while it asks. → The question is gone and nothing plays. Press **Home goal**, and **Announce** while it asks.
    → You are announcing. Press it again.
 6. Press F1 and type `17`. → Its song. Stop it. Press F1, `1` and Enter. → The other song. Stop it. Press F1 twice. → The team's song at once.
+   Do step 3 in OV DJ Web on a phone or tablet too. → The same question, with Announce and the stops free. With a Stream Deck: press **Home
+   goal** on it. → 1 and 17 are on keys that were empty, the other shortcuts are where they were, and the goal's own key says **Team's song**.
 7. Open **Set list**. → Home goal has the songs it had; the players' songs are not there. Save the setup as a game type, and load it. →
    The list in **Automation & Alerts** is as it was.
 8. With OVR on and a game chosen: → The list has the names of the players that are in the line-up. Press **Home goal** in **In-game**. →

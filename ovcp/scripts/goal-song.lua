@@ -2,8 +2,8 @@
 return {
   name = { en = "Goal song at a goal", sv = "Mållåt vid mål" },
   about = {
-    en = "When OVR reports a goal, the lane of the team that scored starts. A player can have a song of their own, which plays there instead. Without OVR, a press of the goal shortcut asks who scored. OVR can be late: a lane that has just been played is not played again.",
-    sv = "När OVR rapporterar ett mål startar spåret för laget som gjorde det. En spelare kan ha en egen låt, som då spelas där i stället. Utan OVR frågar målgenvägen vem som gjorde målet. OVR kan vara sent: ett spår som nyss har spelats spelas inte igen.",
+    en = "When OVR reports a goal, the lane of the team that scored starts. A player can have a song of their own, which plays there instead. Without OVR, a press of the goal shortcut asks who scored, and plays the team's song when nobody is chosen in time. OVR can be late: a lane that has just been played is not played again.",
+    sv = "När OVR rapporterar ett mål startar spåret för laget som gjorde det. En spelare kan ha en egen låt, som då spelas där i stället. Utan OVR frågar målgenvägen vem som gjorde målet, och spelar lagets låt när ingen väljs i tid. OVR kan vara sent: ett spår som nyss har spelats spelas inte igen.",
   },
   line = { en = "Home: {home}, away: {away}", sv = "Hemma: {home}, borta: {away}" },
   params = {
@@ -20,6 +20,11 @@ return {
     again = {
       type = "seconds", max = 1200, default = 180,
       label = { en = "Not if it was played in the last", sv = "Inte om det har spelats de senaste" }, order = 5,
+    },
+    -- for the screens, which ask (#688)
+    choose = {
+      type = "seconds", min = 1, max = 15, default = 5,
+      label = { en = "Time to choose who scored", sv = "Tid att välja vem som gjorde målet" }, order = 6,
     },
   },
   run = function(p)

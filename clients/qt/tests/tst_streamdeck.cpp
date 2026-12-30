@@ -233,6 +233,47 @@ private slots:
         game->setCard({});
     }
 
+    /// SD-38: who scored? (#688) The players are on the keys without a shortcut, and no shortcut moves.
+    void whoScoredOnTheDeck() {
+        deck->setEnabled(true);
+        QTRY_VERIFY(dev && face(1).label == "Away goal");
+        fake->push("AUTOMATION", R"({"instances":[{"id":1,"script":"goal-song","on":true,"params":{"away":"1-50","away_players":[{"number":17,"clip":"sfx/air-horn"},{"number":1,"clip":"goals/rock-the-rink"}]}}]})");
+        QTRY_VERIFY(!client->state()["automation"].toArray().isEmpty());
+        const auto tap = [&](int k) { dev->press(k, true); dev->press(k, false); };
+        const QList<Deck::Face> before = deck->faces();
+        const auto on = [&](const QString &number) {
+            for (int k = 0; k < deck->faces().size(); ++k)
+                if (face(k).big == number)
+                    return k;
+            return -1;
+        };
+        tap(1);
+        QTRY_COMPARE(face(1).label, "Team's song");
+        QVERIFY(on("1") > 2 && on("17") > on("1"));
+        QCOMPARE(face(on("17")).sub, "Air Horn");
+        QVERIFY(face(on("17")).label.isEmpty() && face(on("17")).press);
+        for (int k = 0; k < before.size(); ++k)
+            if (k != 1 && before[k].press)
+                QCOMPARE(face(k).label, before[k].label);
+        QVERIFY(!fake->commands().contains("PLAY 1-50"));
+        tap(on("17"));
+        QVERIFY(gotCommand("PLAY 1-50 sfx/air-horn ONCE"));
+        QCOMPARE(on("17"), -1);
+        QCOMPARE(face(1).label, "Away goal");
+        // the goal's own key again: the team's, at once
+        tap(1);
+        QTRY_COMPARE(face(1).label, "Team's song");
+        tap(1);
+        QVERIFY(gotCommand("PLAY 1-50"));
+        // another shortcut is what is wanted
+        tap(1);
+        QTRY_COMPARE(face(1).label, "Team's song");
+        tap(2);
+        QVERIFY(gotCommand("PLAY 2-20"));
+        QVERIFY(game->asking().isEmpty());
+        QCOMPARE(fake->commands().count("PLAY 1-50"), 1);
+    }
+
     /// DC-145: what is shown of the beats.
     void theBeatIsCalm() {
         QCOMPARE(Pulse::shown({100, 600, 1100, 1600}), (QList<int>{100, 600, 1100, 1600}));

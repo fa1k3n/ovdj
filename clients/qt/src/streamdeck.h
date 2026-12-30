@@ -140,6 +140,8 @@ private:
     bool isSomeone(const QString &id) const;
     bool choosing() const;
     bool m_someone = false;
+    /// The key of a player to choose while it is asked who scored (#688): "who-17".
+    static inline const QString Who = "who-";
     Deck::View view(const Deck::State &st) const;
     void tick();
     /// The deck that comes now is greeted: the setting is on, and it was not here a moment ago.
