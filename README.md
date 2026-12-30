@@ -44,9 +44,9 @@ it has them in every lane it is added to, and there each place can still be cut 
 
 ## How it fits together
 
-![Screens talk OVCP to one OV DJ Engine, which plays the music folder and Spotify to the arena](assets/architecture.svg)
+![Devices talk OVCP to one OV DJ Engine, which plays the music folder and Spotify to the arena](assets/architecture.svg)
 
-OV DJ Engine plays the music and knows the game. The screens only show it and send commands, so a computer, a phone and a
+OV DJ Engine plays the music and knows the game. The devices only show it and send commands, so a computer, a phone and a
 Stream Deck can be used at the same time. They all speak the OV DJ Control Protocol (OVCP), a text protocol in the
 manner of CasparCG's: over TCP, or in a WebSocket for the web screen, as a browser cannot open a TCP connection.
 The commands are the same in both. See [ovcp/README.md](ovcp/README.md).
@@ -124,9 +124,9 @@ pairs once more, as Safari keeps its data apart.
 
 Then open http://localhost:5271/. Its venue (`packaging/ovdj-engine-start`): with `~/.config/ovdj/default.toml`
 (copy and edit `/usr/share/ovdj/default.toml`) everything comes from that file, such as the channels, the media
-folder and `address = "0.0.0.0"` for screens on other computers; without it the shipped one (channels 1 and 2), the
+folder and `address = "0.0.0.0"` for other devices; without it the shipped one (channels 1 and 2), the
 music folder of your desktop (`~/Music`, or what your language calls it), only this computer can connect (ports 5270 and 5271), and OVR feeds the game time and the match data at the
-first start; after that it stays as Setup › Game time and match data left it (saved in the state). Nothing is built in: the lanes come from a game type a screen loads, and are kept in the saved state. A one-off option:
+first start; after that it stays as Setup › Game time and match data left it (saved in the state). Nothing is built in: the lanes come from a game type a device loads, and are kept in the saved state. A one-off option:
 `systemctl --user edit ovdj-engine`, then `ExecStart=` and `ExecStart=/usr/libexec/ovdj/ovdj-engine-start --game ID`.
 
 After a crash the engine starts again by itself. With a mistake in `default.toml` it does not start, and does not try again: the
@@ -156,7 +156,7 @@ OV DJ Engine on private networks (TCP 5270 and 5271).
 
 OV DJ Engine is an icon in the tray, and starts with Windows if you want. Its menu opens the web screen (http://localhost:5271/), the
 setup, the log (with the PIN for pairing), and restarts or quits it. It plays the Music folder to the default sound output. To
-change that, or to let screens on other computers in (`address = "0.0.0.0"`), pick Change the setup…, save, then Restart.
+change that, or to let other devices in (`address = "0.0.0.0"`), pick Change the setup…, save, then Restart.
 
 Spotify plays through Edge, or Chrome when there is no Edge, without a window; it needs Windows 10 version 2004 or later. In Windows'
 volume mixer that browser is turned down to 0 while OV DJ Engine runs, which is as it should be: OV DJ Engine makes it loud again in its own mix,

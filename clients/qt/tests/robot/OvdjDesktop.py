@@ -203,7 +203,7 @@ class OvdjDesktop:
     def the_servers_pin(self):
         """The PIN last printed in the server's log."""
         def check():
-            pins = re.findall(r"pairing PIN for a new screen: (\d+)", Path(f"{self.tmp}/ovcp.log").read_text())
+            pins = re.findall(r"pairing PIN for a new device: (\d+)", Path(f"{self.tmp}/ovcp.log").read_text())
             return (bool(pins), pins[-1] if pins else "none yet")
         return self._wait("The PIN in the server's log", check, "5s")
 

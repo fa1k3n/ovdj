@@ -76,7 +76,7 @@ void OvcpViews::send(const QString &cmd, const QString &what, Then then) {
 
 void OvcpViews::refusal(const OvcpMessage &m, const QString &what) {
     if (m.code == 503)
-        emit toast(tr("This screen may not do that (pair it with Engine)"));
+        emit toast(tr("This device may not do that (pair it with Engine)"));
     else if (!m.ok())
         emit toast(QString("%1: %2").arg(what, reason(m)));
 }
@@ -388,7 +388,7 @@ void OvcpViews::readGames() {
     send("MATCH GAMES", tr("Games"), [this](const OvcpMessage &m) {
         if (!m.ok()) {
             m_gamesNote = m.code == 501 ? tr("Engine reads no game list (it is built without %1).").arg(ovr().value("name").toString())
-                        : m.code == 503 ? tr("This screen may not do that (pair it with Engine)")
+                        : m.code == 503 ? tr("This device may not do that (pair it with Engine)")
                                         : tr("No game list: %1").arg(reason(m));
             m_gameRows = {};
         } else {

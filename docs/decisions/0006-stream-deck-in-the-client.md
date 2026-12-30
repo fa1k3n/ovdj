@@ -6,7 +6,7 @@
 
 ## Context
 
-The first engine drove the Stream Deck itself. But the deck sits at the operator's desk, which may be another computer than the one with the sound, and it is one more screen: it shows the game and sends commands.
+The first engine drove the Stream Deck itself. But the deck sits at the operator's desk, which may be another computer than the one with the sound, and it is one more device: it shows the game and sends commands.
 
 ## Decision
 

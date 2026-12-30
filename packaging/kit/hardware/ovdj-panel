@@ -81,15 +81,15 @@ SWEDISH = {
     "Cannot find {}": "Hittar inte {}",
     "Joining {}": "Ansluter till {}",
     "On {}": "På {}",
-    "1 screen": "1 skärm",
-    "{} screens": "{} skärmar",
+    "1 device": "1 enhet",
+    "{} devices": "{} enheter",
     "A new version is waiting": "En ny version väntar",
     "Password for the Wi-Fi": "Lösenord till Wi-Fi",
-    "PIN for the new screen": "PIN till den nya skärmen",
+    "PIN for the new device": "PIN till den nya enheten",
     "Wrong PIN": "Fel PIN",
     "Five times: wait 5 minutes": "Fem gånger: vänta 5 minuter",
     "Delete it all?": "Radera allt?",
-    "Songs, play log, Wi-Fi, screens": "Låtar, spellogg, Wi-Fi, skärmar",
+    "Songs, play log, Wi-Fi, devices": "Låtar, spellogg, Wi-Fi, enheter",
     "Yes: hold the button for 5 s": "Ja: håll knappen i 5 s",
     "To keep the play log, put in": "Vill du spara spelloggen?",
     "a USB stick first": "Sätt i ett USB-minne först",
@@ -161,13 +161,13 @@ def says(now, sv=False, turn=0):
     if engine.get("asking") and now.get("pin") is not None and (alone or not song):
         if not now["pin"]:
             return notice("bad", w("Wrong PIN"), w("Five times: wait 5 minutes")), "on"
-        return {"kind": "ready", "word": "PIN", "big": now["pin"][:3] + " " + now["pin"][3:], "foot": w("PIN for the new screen")}, "on"
+        return {"kind": "ready", "word": "PIN", "big": now["pin"][:3] + " " + now["pin"][3:], "foot": w("PIN for the new device")}, "on"
     if song:
         n = engine.get("screens") or 0
         length = song.get("length")
         return {"kind": "song", "title": " ".join(song["title"].split()), "artist": " ".join((song.get("artist") or "").split()), "at": (song.get("position") or 0) / 1000,
             "length": length / 1000 if length else None, "clip": song.get("clip"),
-            "foot": "ovdj.local   ·   " + (w("1 screen") if n == 1 else w("{} screens").format(n))}, "on"
+            "foot": "ovdj.local   ·   " + (w("1 device") if n == 1 else w("{} devices").format(n))}, "on"
     if alone and now.get("wifi") and turn % 4 >= 2:
         return {"kind": "ready", "word": now["wifi"][0], "big": now["wifi"][1], "foot": w("Password for the Wi-Fi")}, "on"
     # the venue's network that it was to be on (#657)
@@ -211,7 +211,7 @@ def empties(held, stick, sv=False, turn=0):
     if held is not None and held >= 0.5:
         rows = w("Keep holding: {}").format(max(1, math.ceil(SURE - held))), w("Let go, and nothing is deleted")
     else:
-        rows = [(w("Songs, play log, Wi-Fi, screens"), w("Yes: hold the button for 5 s")),
+        rows = [(w("Songs, play log, Wi-Fi, devices"), w("Yes: hold the button for 5 s")),
             (w("The play log is saved first,"), w("on the USB stick")) if stick else (w("To keep the play log, put in"), w("a USB stick first")),
             (w("No: press it once, or wait"), w("Nothing is deleted then"))][turn % 3]
     return notice("bad", w("Delete it all?"), *rows), "blink"

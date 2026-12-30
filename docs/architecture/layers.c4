@@ -30,11 +30,11 @@ model {
       }
     }
     trial = layer 'Session files' {
-      description 'For the tests: a screen, a clock and edges that are not real'
+      description 'For the tests: a device, a clock and edges that are not real'
       metadata {
         on 'hub'
         also 'scripts rules'
-        why 'It stands in for the edges in the tests: it makes a hub without them, and looks into the state to find what no screen was told'
+        why 'It stands in for the edges in the tests: it makes a hub without them, and looks into the state to find what no device was told'
       }
       script = module 'script.rs' {
         metadata {
@@ -161,7 +161,7 @@ model {
       }
     }
     hub = layer 'Hub' {
-      description 'Between lines and rules: the one way in for every screen, script and edge. ports.rs has what it asks of those above it, as traits of its own'
+      description 'Between lines and rules: the one way in for every device, script and edge. ports.rs has what it asks of those above it, as traits of its own'
       metadata {
         on 'rules'
       }
@@ -395,7 +395,7 @@ model {
       }
     }
     surfaces = layer 'Controllers and own sound' {
-      description 'Stream Deck, DJ controller, jog wheel, headphones and microphone: other screens of the same views'
+      description 'Stream Deck, DJ controller, jog wheel, headphones and microphone: other devices of the same views'
       metadata {
         on 'views_'
         also 'devices'

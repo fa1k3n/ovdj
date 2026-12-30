@@ -6,7 +6,7 @@
 
 ## Context
 
-A goal interrupts the break music, which must come back where it was. Some moments matter more than others, and the order must be the same on every screen. CasparCG solves the same for pictures, with numbered layers on a channel.
+A goal interrupts the break music, which must come back where it was. Some moments matter more than others, and the order must be the same on every device. CasparCG solves the same for pictures, with numbered layers on a channel.
 
 ## Decision
 
@@ -19,7 +19,7 @@ A goal interrupts the break music, which must come back where it was. Some momen
 
 - A press of a lower lane also counts: it ends the higher ones, as somebody chose it now.
 - A lane can start others with it (`LANE SET … WITH`, #220). They then sound together. That is set on the lane, not in the command.
-- Who wins is seen in the number, and is the same for every screen. No screen has rules of its own about it.
+- Who wins is seen in the number, and is the same for every device. No device has rules of its own about it.
 - "Stop music" is one `STOP` for each lane, from the lowest up, so that no covered lane comes back in between. The clients do that.
 - The protocol was called RCP until December 2026 (#307), and `docs/protocol.md` described an older engine and is gone. **The protocol is described in [ovcp/README.md](../../ovcp/README.md).**
 - Not to be confused with the layers of the *code* (#560), which are in [the architecture](../architecture/README.md#the-layers).

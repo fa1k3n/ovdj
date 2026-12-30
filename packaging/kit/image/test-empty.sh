@@ -79,6 +79,6 @@ first
 [[ $(psk) =~ ^[a-z2-9]{10}$ ]] && [ "$(psk)" != "$old" ] || bad "no new Wi-Fi password: $(psk)"
 [ -e /etc/ovdj-kit/as-it-came ] || bad "it does not say that it is new"
 grep -q "$(psk)" /tmp/card/ovdj-label.txt || bad "no label"
-[[ $(ovcp PAIRED) != *name* ]] || bad "a screen is paired: $(ovcp PAIRED)"
+[[ $(ovcp PAIRED) != *name* ]] || bad "a device is paired: $(ovcp PAIRED)"
 [ -e /home/ovdj/Music/goals ] || bad "no sample songs"
 echo "ok it is as new, with a Wi-Fi password of its own"
