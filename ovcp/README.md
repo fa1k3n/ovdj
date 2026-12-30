@@ -420,12 +420,12 @@ Anyone on the arena's Wi-Fi could otherwise play anything, delete sessions or st
 - **The server listens on 127.0.0.1 only** unless told otherwise (`--listen 0.0.0.0:5270`, `--ws 0.0.0.0:5271`, or
   `ovcp.address`). A connection from the server's own machine (loopback) is trusted and never asked anything.
 - **A screen on another computer pairs once.** The server makes a 6-digit PIN, new every 5 minutes and after each
-  pairing, and prints it in its log while it listens beyond loopback; a trusted or paired screen shows it too
+  pairing, and prints it in its log while it listens beyond loopback (not with `OVDJ_PIN_IN_LOG=no` in its environment, as on a kit); a trusted or paired screen shows it too
   (the web screen's corner menu ⋯, "Pair another screen"; OV DJ Desktop's Setup › Server). The new screen shows "Pair this screen", the operator
   types the PIN and a name, and the screen gets a token that it keeps (the web screen in `localStorage`) and
   sends with every HELLO after. Five wrong PINs close pairing until the next PIN is due (at most 5 minutes), so a
   PIN cannot be guessed.
-- **The tokens** are kept in `DATA/ovcp-screens.json` (mode 0600), with each screen's name, whether it is read
+- **The tokens** are not kept, only the SHA-256 of each (#667), in `DATA/ovcp-screens.json` (mode 0600), with each screen's name, whether it is read
   only, and when it was paired and last seen; `PAIRED` lists them (never the tokens) and `UNPAIR` forgets one.
 - **The WebSocket checks the Origin** of a browser page: the server's own pages (`--web`, reached by an IP address
   or the machine's own name, `NAME` or `NAME.local`), pages on the server's machine (`localhost`, 127.x, ::1), and

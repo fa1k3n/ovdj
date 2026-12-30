@@ -186,6 +186,23 @@ jobs:
         if: ${{ !cancelled() }}
         run: cargo test --locked -p ovdj-spotify --all-features -- --ignored --nocapture edge_
 
+  # Known vulnerabilities in the crates (#665), only where the crates change: one that is found tomorrow stops no other work. Every
+  # night they are all looked through again (nightly.yml).
+  crates:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    container: registry.fedoraproject.org/fedora:45
+    steps:
+      - name: Tools
+        run: dnf -y -q install git cargo cargo-deny
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 2
+      - name: Known vulnerabilities
+        run: |
+          git config --global --add safe.directory "$GITHUB_WORKSPACE"
+          if git diff --quiet HEAD^1 HEAD -- Cargo.lock deny.toml .github/workflows/ci.yml; then echo "The crates are as they were"; else cargo deny --locked --workspace check advisories; fi
+
   lint:
     runs-on: ubuntu-latest
     timeout-minutes: 20
@@ -197,6 +214,8 @@ jobs:
       - uses: actions/checkout@v4
       - name: What latency is compared with (#274)
         run: python3 bench/latency/test_measure.py
+      - name: The list of the kit's packages, and the check of it (#665)
+        run: python3 packaging/kit/image/test_parts.py
       - name: rustfmt
         run: cargo fmt --all --check
       - uses: actions/cache/restore@v4

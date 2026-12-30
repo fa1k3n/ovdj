@@ -1746,6 +1746,9 @@ all songs off **Penalty**.
 5. Do it on a phone too. → In In-game the bar is the three buttons, and over Media and Setup also the song and its time left. Can you reach
    **Stop now** with your thumb, and do you ever press it when you meant **In-game**?
 6. Pair a screen that can only look (C2). → It has the bar, without buttons.
+7. Open the screen in a browser on a computer, play a song, and open **Media**. Press **Esc**. → The music fades out. Do the same in
+   **Setup**. → The same. Play a song, and in **In-game** press the score and then **Esc**. → The score editor closes, and the music plays
+   on. Press **Esc** again. → The music fades out.
 
 ### C11. The songs' own covers **[HW]**
 
@@ -2204,7 +2207,8 @@ It has only been tried in a virtual PC: never on a Pi.
 3. Join it, open <http://ovdj.local> and press **Home goal**. → A sample song in the loudspeaker.
 4. Run `ssh admin@ovdj.local`, and there `df -h /var`. → It is as large as the card.
 5. Pull the power and plug it in again. → It plays again. Write down how long it took.
-6. Put the card in the computer. → **ovdj-label.txt** has the name and the password, and the `admin` password is gone from ovdj-kit.txt.
+6. Put the card in the computer. → **ovdj-label.txt** has the name, and says that the password is the one you chose. Both passwords are gone from ovdj-kit.txt.
+7. `ssh admin@ovdj.local "sudo journalctl | grep -c 'pairing PIN'"`. → 0 (#667).
 
 ### G10. Update the kit from a USB stick **[HW] [2 PC]**
 

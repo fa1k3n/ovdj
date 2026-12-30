@@ -114,8 +114,8 @@ They need the supplier's RoHS statement (**Person**), and little else.
 | What a version was built from | The git tag of the release. See [Making a release](../docs/release.md) |
 | Firmware | The Pi's comes from Fedora's packages in the image. The HAT has none, but an identity chip |
 
-As of 2026-12-29 the version is 0.1.0 and nothing is released. **The version that a sold box has is written here before the declaration is signed.** A list of the parts of the
-software comes with #665.
+As of 2026-12-29 the version is 0.1.0 and nothing is released. **The version that a sold box has is written here before the declaration is signed.** Each release has a list
+of the parts of its software (SBOM), `ovdj-engine-….cdx.json` and `ovdj-kit-….cdx.json`.
 
 What affects the requirements: the Wi-Fi's country, bands and mode (`packaging/kit/ovdj-kit`), pairing, the firewall, the updates, and the fan and power loss (#670).
 

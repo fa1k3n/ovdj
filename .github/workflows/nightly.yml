@@ -48,9 +48,66 @@ jobs:
             echo build=true >> "$GITHUB_OUTPUT"
           fi
 
-  rpm:
+  # What the engine is made of (an SBOM), and whether a hole is known in any of it (#665). A release stops here, a nightly build does not.
+  crates:
     needs: changed
     if: needs.changed.outputs.build == 'true'
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    container: registry.fedoraproject.org/fedora:45
+    steps:
+      - name: Tools
+        run: dnf -y -q install git cargo cargo-deny cargo-cyclonedx
+      - uses: actions/checkout@v4
+      - name: The engine's crates, on Linux and Windows
+        run: |
+          features=$(sed -n 's/^%global engine_features *//p' packaging/ovdj.spec)
+          cargo cyclonedx -q --manifest-path ovcp/Cargo.toml -f json --spec-version 1.6 --no-default-features -F "$features" --target all --override-filename sbom
+          mkdir sbom && mv ovcp/sbom.json "sbom/ovdj-engine-${{ needs.changed.outputs.version }}.cdx.json"
+          grep -q '"purl": "pkg:cargo/tokio@' sbom/*.cdx.json
+      - uses: actions/upload-artifact@v4
+        with:
+          name: sbom-engine
+          path: sbom
+      - name: Known vulnerabilities
+        run: cargo deny --locked --workspace check advisories
+
+  # The newest release is in use at the venues: is a hole known in it since? Every night, also without new commits. What is found
+  # becomes an issue (docs/release.md, "A hole that is known").
+  released:
+    if: github.event_name == 'schedule'
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    container: registry.fedoraproject.org/fedora:45
+    permissions:
+      contents: read
+      issues: write
+    env:
+      GH_TOKEN: ${{ github.token }}
+      GH_REPO: ${{ github.repository }}
+    steps:
+      - name: Tools
+        run: dnf -y -q install git cargo cargo-deny python3 python3-rpm gh
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+      - name: Known vulnerabilities in the newest release
+        shell: bash
+        run: |
+          git config --global --add safe.directory "$GITHUB_WORKSPACE"
+          tag=$(gh release list --exclude-drafts --exclude-pre-releases --limit 1 --json tagName -q '.[].tagName')
+          [ -n "$tag" ] || { echo "Nothing is released yet"; exit 0; }
+          packaging/check-released.sh "$tag" 2>&1 | tee found.txt && exit 0
+          title="A known vulnerability in $tag, or it could not be checked"
+          if [ -z "$(gh issue list --state open --search "\"$title\" in:title" --json number -q '.[].number')" ]; then
+            { echo "Found by the check of every night. What to do: docs/release.md, \"A hole that is known\"."; echo; echo '```'; tail -c 50000 found.txt; echo '```'; } |
+              gh issue create --title "$title" --label security --milestone 1.0 --body-file -
+          fi
+          exit 1
+
+  rpm:
+    needs: [changed, crates]
+    if: ${{ !cancelled() && needs.changed.outputs.build == 'true' && (needs.crates.result == 'success' || !inputs.release) }}
     strategy:
       fail-fast: false
       matrix:
@@ -99,6 +156,7 @@ jobs:
   # nobody has started a Raspberry Pi with it yet (acceptance test G9).
   card:
     needs: [changed, rpm]
+    if: ${{ !cancelled() && needs.rpm.result == 'success' }}
     runs-on: ubuntu-24.04-arm
     timeout-minutes: 30
     steps:
@@ -114,6 +172,22 @@ jobs:
         run: sudo packaging/kit/image/test-sound.sh localhost/ovdj-kit
       - name: Screens reach it by the cable and by Wi-Fi (#653), and nothing passes between the two (#669)
         run: sudo packaging/kit/image/test-network.sh localhost/ovdj-kit
+      - name: Its packages (an SBOM, #665)
+        run: |
+          mkdir sbom && sudo podman run --rm -i localhost/ovdj-kit python3 - list < packaging/kit/image/parts.py > "sbom/ovdj-kit-${{ needs.changed.outputs.kit }}-aarch64.cdx.json"
+      - uses: actions/upload-artifact@v4
+        with:
+          name: sbom-kit
+          path: sbom
+      # A release stops here, before there is a card or an update. A nightly build goes on, with the fault shown.
+      - name: Known vulnerabilities
+        id: holes
+        continue-on-error: ${{ !inputs.release }}
+        run: |
+          podman run --rm -v "$PWD:/src:ro" -w /src registry.fedoraproject.org/fedora:45 \
+            sh -c 'dnf -y -q install python3 python3-rpm >/dev/null && packaging/kit/image/parts.py check sbom/*.cdx.json'
+      - if: steps.holes.outcome == 'failure'
+        run: echo "::warning::The kit's image has a known vulnerability, or could not be checked. It would stop a release"
       - name: The SD card
         run: sudo packaging/kit/image/make-card.sh localhost/ovdj-kit "$PWD/ovdj-kit-aarch64.raw"
       - run: sudo xz -T0 -3 ovdj-kit-aarch64.raw && ls -l ovdj-kit-aarch64.raw.xz
@@ -155,15 +229,15 @@ jobs:
           retention-days: 7
 
   windows:
-    needs: changed
-    if: needs.changed.outputs.build == 'true'
+    needs: [changed, crates]
+    if: ${{ !cancelled() && needs.changed.outputs.build == 'true' && (needs.crates.result == 'success' || !inputs.release) }}
     uses: ./.github/workflows/windows.yml
     with:
       version: ${{ needs.changed.outputs.version }}
 
   publish:
     needs: [rpm, windows]
-    if: github.ref == 'refs/heads/main' && !inputs.release
+    if: ${{ !cancelled() && needs.rpm.result == 'success' && needs.windows.result == 'success' && github.ref == 'refs/heads/main' && !inputs.release }}
     runs-on: ubuntu-latest
     timeout-minutes: 20
     steps:
@@ -176,6 +250,10 @@ jobs:
         with:
           name: windows
           path: windows
+      - uses: actions/download-artifact@v4
+        with:
+          name: sbom-engine
+          path: sbom
       - name: The "nightly" pre-release
         env:
           GH_TOKEN: ${{ github.token }}
@@ -191,4 +269,4 @@ jobs:
               --notes "Built every night from main, when it has changed."
           fi
           gh release edit nightly -R "$R" --notes "Built $(date -u '+%Y-%m-%d %H:%M') UTC from ${GITHUB_SHA:0:7}. Install with: sudo dnf install ./ovdj-*.fc45.x86_64.rpm (or fc44): OV DJ Desktop and OV DJ Engine, or one of the two. A box on a Raspberry Pi (64-bit Fedora): sudo dnf install ./ovdj-engine-*.fc45.aarch64.rpm (or fc44); a portable kit: also ./ovdj-kit-*.fc45.noarch.rpm. On Windows 10 or 11: ovdj-…-windows-x64.exe; it is not signed, so SmartScreen warns: More info, then Run anyway."
-          gh release upload nightly rpms/*.rpm windows/dist/*.exe -R "$R" --clobber
+          gh release upload nightly rpms/*.rpm windows/dist/*.exe sbom/*.cdx.json -R "$R" --clobber
