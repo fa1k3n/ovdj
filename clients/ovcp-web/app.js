@@ -2352,6 +2352,12 @@ function main() {
     $('guide').scrollTop = 0; requestAnimationFrame(() => $('gtitle').focus());
   }
   $('guideopen').onclick = openGuide;
+  // Esc is Stop music, also in a field; with nothing to stop it is Skip (#697)
+  addEventListener('keydown', e => {
+    if (e.key !== 'Escape' || !guide || !$('pairview').hidden) return;
+    e.preventDefault();
+    if (document.body.classList.contains('heard')) $('stop').click(); else if (!$('gskip').hidden) $('gskip').click();
+  });
   $('gskip').onclick = () => { if ((S.network || {}).new) localStorage.setItem(SKIPPED, '1'); closeGuide(); };
   $('gback').onclick = () => guideTo(guide.step - 1);
   $('gshow').onclick = () => { const p = $('gpass'), show = p.type === 'password'; p.type = show ? 'text' : 'password'; $('gshow').textContent = show ? tr('Hide') : tr('Show'); };

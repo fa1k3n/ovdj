@@ -505,6 +505,8 @@ select.txt{max-width:320px}
 
 /* the first start's guide (#641): the whole of a phone, a card in the middle of a larger screen */
 .guide:not([hidden]){position:fixed;inset:0;z-index:35;display:flex;background:var(--bg);overflow:auto}
+/* it ends above what is heard: Stop now always works (#697) */
+.heard .guide{bottom:var(--foot)}
 .guide form{flex:1;min-height:100%;height:max-content;display:flex;flex-direction:column;padding:calc(14px + env(safe-area-inset-top)) 18px calc(18px + env(safe-area-inset-bottom))}
 .gstep{display:flex;justify-content:space-between;align-items:center;min-height:44px;font-size:15px;color:var(--mute)}.gstep .btnx{border-color:transparent;padding:0 6px;color:var(--text)}
 .gbar{display:flex;gap:6px;margin:4px 0 20px}.gbar i{flex:1;height:4px;border-radius:2px;background:var(--line)}.gbar i.on{background:var(--acc)}
