@@ -198,6 +198,8 @@ try {
     await title('Name and password'); assert.equal(await page.inputValue('#gname'), 'OV DJ');
     await page.fill('#gname', 'Norrvik Music'); await page.fill('#gpass', 'short'); await page.tap('#gnext');
     await page.waitForFunction(() => /8 to 63/.test(document.getElementById('gerr').textContent));
+    await page.fill('#gpass', 'password1'); await page.tap('#gnext');
+    await page.waitForFunction(() => /^One of the first passwords that are guessed/.test(document.getElementById('gerr').textContent)); await shot(page, 'guide-common');
     await page.fill('#gpass', 'goal-horn-27'); await page.tap('#gback'); await page.tap('#gnext');
     assert.equal(await page.inputValue('#gpass'), 'goal-horn-27', 'kept over Back'); await shot(page, 'guide-3own');
     assert.ok(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth && document.getElementById('guide').scrollWidth <= innerWidth), 'it fits a phone');

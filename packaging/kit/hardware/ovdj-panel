@@ -87,7 +87,7 @@ SWEDISH = {
     "Password for the Wi-Fi": "Lösenord till Wi-Fi",
     "PIN for the new device": "PIN till den nya enheten",
     "Wrong PIN": "Fel PIN",
-    "Five times: wait 5 minutes": "Fem gånger: vänta 5 minuter",
+    "Too many: wait {} min": "För många: vänta {} min",
     "Delete it all?": "Radera allt?",
     "Songs, play log, Wi-Fi, devices": "Låtar, spellogg, Wi-Fi, enheter",
     "Yes: hold the button for 5 s": "Ja: håll knappen i 5 s",
@@ -136,7 +136,7 @@ def notice(mark, head, *rows):
 def says(now, sv=False, turn=0):
     """The page and the lamp for how things are: `now` has `engine` (its STATUS, or None), `waited` (s without an answer), `update` (a word),
     `card` (whether there is a USB sound card), `addresses`, `wifi` (the box's own: its name and password, or None) and `pin` (what to type on a screen that
-    asks to be let in; "" when it has to wait)."""
+    asks to be let in; the minutes, a number, when it has to wait)."""
     w = lambda t: words(t, sv)
     name, engine, update = "OV DJ Engine", now["engine"], now["update"]
     if now.get("empty") == "working":
@@ -159,8 +159,8 @@ def says(now, sv=False, turn=0):
     # another screen to ask, and the Wi-Fi in turn with Ready until there is a screen
     song, alone = engine.get("playing"), not engine.get("screens")
     if engine.get("asking") and now.get("pin") is not None and (alone or not song):
-        if not now["pin"]:
-            return notice("bad", w("Wrong PIN"), w("Five times: wait 5 minutes")), "on"
+        if isinstance(now["pin"], int):
+            return notice("bad", w("Wrong PIN"), w("Too many: wait {} min").format(now["pin"])), "on"
         return {"kind": "ready", "word": "PIN", "big": now["pin"][:3] + " " + now["pin"][3:], "foot": w("PIN for the new device")}, "on"
     if song:
         n = engine.get("screens") or 0
@@ -250,9 +250,9 @@ class Engine:
         return (v["own"], v["password"]) if v.get("wifi") == "own" and v.get("own") and v.get("password") else None
 
     def pin(self):
-        """The PIN for a new screen; "" when there is none for a while, after wrong ones."""
+        """The PIN for a new screen; how many minutes it takes when there is none, after wrong ones."""
         v = self.ask(2, "PAIR")
-        return (v["pin"] or "") if v and "pin" in v else None
+        return (v["pin"] or -(-v.get("seconds", 0) // 60)) if v and "pin" in v else None
 
     def cover(self, clip):
         """The picture of a song as its file has it, or None."""

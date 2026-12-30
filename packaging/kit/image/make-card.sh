@@ -35,10 +35,12 @@ cat >>"$work/card/config.txt" <<'EOF'
 [pi4]
 dtparam=spi=on
 dtoverlay=act-led,gpio=17
+# no Bluetooth: the box has no use for it (#668)
+dtoverlay=disable-bt
 [all]
 EOF
 sed 's/$/\r/' "$here/ovdj-kit.txt" >"$work/card/ovdj-kit.txt"
-for f in overlays/act-led.dtbo start4.elf fixup4.dat bcm2711-rpi-4-b.dtb config.txt rpi-u-boot.bin EFI/BOOT ovdj-kit.txt; do
+for f in overlays/act-led.dtbo overlays/disable-bt.dtbo start4.elf fixup4.dat bcm2711-rpi-4-b.dtb config.txt rpi-u-boot.bin EFI/BOOT ovdj-kit.txt; do
     [ -e "$work/card/$f" ] || { echo "make-card: no $f on the card" >&2; exit 1; }
 done
 umount "$work/card"
