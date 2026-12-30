@@ -2984,7 +2984,7 @@ mod tests {
         out.lines.windows(2).filter_map(body).collect()
     }
 
-    /// Requirements: RP-228.
+    /// Requirements: RP-229.
     #[test]
     fn health_goes_by_name_to_who_has_full_access() {
         let (mut h, id) = hub();
@@ -3017,7 +3017,7 @@ mod tests {
         assert_eq!(lines(&h.line(far, "SUBSCRIBE HEALTH", 25_000)), ["503 SUBSCRIBE FAILED"]);
     }
 
-    /// Requirements: RP-228.
+    /// Requirements: RP-229.
     #[test]
     fn health_has_the_outputs_the_dropouts_and_the_press() {
         let (mut h, id) = hub();

@@ -548,7 +548,7 @@ async fn a_screen_from_another_computer_must_pair_and_a_foreign_page_is_refused(
 }
 
 /// How long it is to a device and back is measured on both ways in, and forgotten when it goes; the computer's own have none.
-/// Requirements: RP-228.
+/// Requirements: RP-229.
 #[tokio::test]
 async fn the_way_to_each_device_is_measured() {
     let shared = Shared::new(Hub::new(ovcp::script::standard(), Automation::boxed()), Arc::new(|_: &Audio| {}));

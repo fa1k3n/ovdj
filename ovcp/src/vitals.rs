@@ -323,7 +323,7 @@ mod tests {
         dir
     }
 
-    /// Requirements: RP-228.
+    /// Requirements: RP-229.
     #[test]
     fn a_pi_a_laptop_and_a_computer_that_says_nothing() {
         let pi = sys(&[("rpi_volt", &[("in0_lcrit_alarm", "1")]), ("cpu_thermal", &[("temp1_input", "72400")])]);
@@ -338,7 +338,7 @@ mod tests {
         assert_eq!((heat(none.path()), weak(none.path()), fan(none.path())), (None, None, None));
     }
 
-    /// Requirements: RP-228.
+    /// Requirements: RP-229.
     #[test]
     fn the_worst_of_a_step_is_told() {
         let pi = sys(&[("rpi_volt", &[("in0_lcrit_alarm", "1")]), ("cpu_thermal", &[("temp1_input", "75000")])]);
@@ -355,7 +355,7 @@ mod tests {
         assert_eq!((look.all(&[]).temp, look.weak), (Some(60.0), None));
     }
 
-    /// Requirements: RP-228.
+    /// Requirements: RP-229.
     #[test]
     fn the_wifi_cards_and_who_is_heard_on_them() {
         let dev = "phy#0\n\tUnnamed/non-netdev interface\n\t\twdev 0x2\n\t\ttype P2P-device\n\tInterface wlan0\n\t\tifindex 3\n\t\tssid OV DJ\n\t\ttype AP\n\tInterface wlan1\n\t\ttype managed\n";
