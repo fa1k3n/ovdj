@@ -1779,7 +1779,9 @@ def clock_set_in_the_warm_up():
                           "AUTOMATION ADD countdown PARAMS " + json.dumps({"start": time.strftime("%H:%M", time.localtime(start)), "warmup": "1-10", "home": "1-20", "before": 60, "ahead": 30, "fade": 0, "quiet": False}), "PLAY 1-10"):
                     if not (r := c.ask(l)).ok:
                         raise Broken("setup", f"{l}: {r.head}")
-                time.sleep(15)
+                for _ in range(15):   # a screen that asks nothing for 15 s is closed
+                    time.sleep(1)
+                    c.ask("PING")
                 put(by)
                 while (now := time.time() + by) < start + 5:
                     if (c.ask("INFO 1-20").json()["foreground"] or {}).get("clip"):
