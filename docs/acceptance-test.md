@@ -2272,7 +2272,7 @@ Needs: the box of #532, with a card as in G9 and an `admin` password in **ovdj-k
    wait a second, and press again. → It shuts down.
 9. Start it, start the 1st period and stop its clock, with nothing playing, and press the button once. → **Match pågår**, and it does not shut down. Run
    `sudo systemctl --user -M ovdj@ restart ovdj-engine`, and press again when the display has the address. → The same (#582).
-10. Hold the button down while you switch the power on, and for a minute more. → It starts, and stays on.
+10. Hold the button down while you switch the power on, and for two minutes more. → The display asks **Radera allt?**, and after a minute it goes on to **Klar** by itself. It stays on, and nothing is deleted.
 11. Play a song, and cut the power in the middle of it. Switch on again. → It starts as usual, with the shortcuts, the score and the list of what was played.
 12. Switch the power off for some minutes, and start the box without a network. Start the 1st period and stop its clock. Join the venue's Wi-Fi, as in G4, and
     run `date` until the time is right. Press the button once. → **Match pågår**, and it does not shut down (#585). Write down how wrong the time was before.
@@ -2365,6 +2365,24 @@ written down as an issue, before the box goes to a venue.
 
 **At a real game** (last)
 20. One whole game with the box as the only player. → **Pass**: no silence that was not meant, no restart, and the numbers of steps 5, 7, 15 and 17 hold.
+
+### G15. Empty the box **[HW] [2 PC]**
+
+Covers: RP-227
+Needs: the box as in G12, with a song of your own, a paired phone, a saved session and something played, and an `admin` password. **It deletes everything on the box.** It has only been tried in a virtual PC.
+
+1. Write down the Wi-Fi's password. Switch the box off. Hold the button, and switch on. → Within half a minute the display asks **Radera allt?** Write down how long it took.
+2. Let go, wait a few seconds, and press the button once. → It goes on to **Klar**. The song, the phone and the session are still there.
+3. Do step 1 again, let go, hold the button for 2 seconds and let go. → The same: nothing is deleted.
+4. Put a USB stick in, and do step 1 again. → One of the texts says that the play log is saved first, on the stick.
+5. Let go, and hold the button until it says **Raderar …** → It starts again by itself, and within some minutes it says **Klar**, with another Wi-Fi password. Write down how long it took.
+6. Put the stick in a computer. → It has a file with what was played, and what was on the stick before is still there.
+7. Join the new Wi-Fi with the phone, and open <http://ovdj.local>. → It asks for the PIN, and then the guide for a new box comes. Your song, your session and the shortcuts are gone, and the sample songs are there.
+8. Run `ssh admin@ovdj.local` with the old password. → It does not let you in.
+9. Switch the box off, and put its card in a computer. Open **ovdj-kit.txt** and **ovdj-label.txt**. → Nothing of your old names and passwords. The label has the new password.
+10. With something played again, do step 4 with a stick that is write-protected or full, and step 5. → **Inte raderat**, and everything is still there.
+
+---
 
 ## Part H. OV DJ Desktop and OV DJ Engine on Windows
 
@@ -2675,6 +2693,7 @@ Write **OK**, **Fail** or **Skipped**, and a few words.
 | G12 | The box: display, lamp, sound card and Wi-Fi | The box [HW] | |
 | G13 | Update the kit from OV DJ Desktop | Pi, laptop, phone [HW] [2 PC] | |
 | G14 | The v1 box, built and tested | the built box, PA, scoreboard, multimeter [HW] | |
+| G15 | Empty the box | the box, phone, USB stick [HW] [2 PC] | |
 | H1 | Install | Engine computer, Windows PC [HW] [2 PC] | |
 | H2 | Use it with Engine | Engine computer, Windows PC [HW] [2 PC] | |
 | H3 | The Stream Deck on Windows | Engine computer, Windows PC, deck [HW] [2 PC] | |
