@@ -1,6 +1,6 @@
 #!/usr/bin/python3
 """Tests the display, the lamp and the button of the kit's box (#532) with files for the hardware and a stand-in for the engine.
-Requirements: RP-208, RP-209, RP-213, RP-214, RP-215, RP-217, RP-225."""
+Requirements: RP-208, RP-209, RP-213, RP-214, RP-215, RP-217, RP-227."""
 
 import base64, importlib.util, importlib.machinery, io, json, os, pathlib, signal, socketserver, struct, subprocess, sys, tempfile, threading, time, unittest
 

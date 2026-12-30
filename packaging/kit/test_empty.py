@@ -1,6 +1,6 @@
 #!/usr/bin/python3
 """Tests what empties the kit (#666), with another root folder, a stand-in for the engine and stand-ins for the commands that change a system.
-packaging/kit/image/test-empty.sh does it on the image itself. Requirements: RP-225."""
+packaging/kit/image/test-empty.sh does it on the image itself. Requirements: RP-227."""
 
 import json, os, pathlib, socketserver, subprocess, sys, tempfile, threading, unittest
 
