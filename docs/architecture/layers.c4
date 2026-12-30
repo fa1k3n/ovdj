@@ -82,6 +82,11 @@ model {
           path 'ovcp/src/feed_fetch.rs'
         }
       }
+      vitals = module 'vitals.rs' {
+        metadata {
+          path 'ovcp/src/vitals.rs'
+        }
+      }
       scoreboard = module 'scoreboard.rs' {
         metadata {
           path 'ovcp/src/scoreboard.rs'
@@ -204,6 +209,11 @@ model {
       venues = module 'venues.rs' {
         metadata {
           path 'ovcp/src/venues.rs'
+        }
+      }
+      health = module 'health.rs' {
+        metadata {
+          path 'ovcp/src/health.rs'
         }
       }
       check = module 'check.rs' {

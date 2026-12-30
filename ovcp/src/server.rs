@@ -33,6 +33,7 @@ use tokio::net::TcpListener;
 
 use crate::door::Id;
 use crate::handle::{Rx, Shared, Waiting};
+use crate::vitals::{Delay, Line};
 
 /// How long a connection may stay silent (not a line, not a frame) before it is closed.
 pub const IDLE: Duration = Duration::from_secs(15);
@@ -50,14 +51,19 @@ const MESSAGE: usize = 4 << 20;
 const LINE_BEFORE: usize = 64 << 10;
 /// How many are connected now, from where.
 #[derive(Default)]
-struct Guests(std::sync::Mutex<HashMap<IpAddr, usize>>);
+struct Guests {
+    here: std::sync::Mutex<HashMap<IpAddr, usize>>,
+    /// How long it is to each connection and back (#737).
+    delays: std::sync::Mutex<HashMap<SocketAddr, Arc<Delay>>>,
+}
 
 /// One connection's place; it is free again when this is dropped.
-struct Place(Arc<Guests>, IpAddr);
+struct Place(Arc<Guests>, SocketAddr, Arc<Delay>);
 
 impl Guests {
-    fn enter(self: &Arc<Self>, ip: IpAddr, trusted: fn(IpAddr) -> bool) -> Option<Place> {
-        let mut here = self.0.lock().unwrap_or_else(|p| p.into_inner());
+    fn enter(self: &Arc<Self>, peer: SocketAddr, trusted: fn(IpAddr) -> bool) -> Option<Place> {
+        let ip = peer.ip();
+        let mut here = self.here.lock().unwrap_or_else(|p| p.into_inner());
         let own = trusted(ip);
         let like: usize = here.iter().filter(|(i, _)| trusted(**i) == own).map(|(_, n)| n).sum();
         let n = here.entry(ip).or_default();
@@ -68,17 +74,24 @@ impl Guests {
             return None;
         }
         *n += 1;
-        Some(Place(self.clone(), ip))
+        let delay = Arc::<Delay>::default();
+        self.delays.lock().unwrap_or_else(|p| p.into_inner()).insert(peer, delay.clone());
+        Some(Place(self.clone(), peer, delay))
+    }
+
+    fn delay(&self, peer: &SocketAddr) -> Option<f32> {
+        self.delays.lock().unwrap_or_else(|p| p.into_inner()).get(peer)?.ms()
     }
 }
 
 impl Drop for Place {
     fn drop(&mut self) {
-        let mut here = self.0.0.lock().unwrap_or_else(|p| p.into_inner());
-        if let Some(n) = here.get_mut(&self.1) {
+        self.0.delays.lock().unwrap_or_else(|p| p.into_inner()).remove(&self.1);
+        let (mut here, ip) = (self.0.here.lock().unwrap_or_else(|p| p.into_inner()), self.1.ip());
+        if let Some(n) = here.get_mut(&ip) {
             *n -= 1;
             if *n == 0 {
-                here.remove(&self.1);
+                here.remove(&ip);
             }
         }
     }
@@ -109,10 +122,10 @@ impl axum::serve::Listener for Door {
     async fn accept(&mut self) -> (Guest, SocketAddr) {
         loop {
             match self.port.accept().await {
-                Ok((sock, peer)) => match self.guests.enter(peer.ip(), self.trusted) {
+                Ok((sock, peer)) => match self.guests.enter(peer, self.trusted) {
                     Some(place) => {
                         keepalive(&sock);
-                        return (Guest { sock, _place: place }, peer);
+                        return (Guest { sock, place }, peer);
                     }
                     None => self.say(format_args!("{peer}: too many connections; closed")),
                 },
@@ -133,12 +146,16 @@ impl axum::serve::Listener for Door {
 /// A connection and its place.
 struct Guest {
     sock: tokio::net::TcpStream,
-    _place: Place,
+    place: Place,
 }
 
 impl AsyncRead for Guest {
     fn poll_read(mut self: Pin<&mut Self>, cx: &mut Context<'_>, buf: &mut ReadBuf<'_>) -> Poll<std::io::Result<()>> {
-        Pin::new(&mut self.sock).poll_read(cx, buf)
+        let r = Pin::new(&mut self.sock).poll_read(cx, buf);
+        if r.is_ready() {
+            self.place.2.look(&self.sock);
+        }
+        r
     }
 }
 
@@ -206,6 +223,9 @@ pub struct Net {
     trusted: fn(IpAddr) -> bool,
     /// How long a connection may stay silent before it is closed.
     idle: Duration,
+    guests: Arc<Guests>,
+    /// Where each connection to the hub comes from.
+    lines: Arc<std::sync::Mutex<HashMap<Id, SocketAddr>>>,
 }
 
 impl Net {
@@ -220,6 +240,8 @@ impl Net {
             mic: Arc::default(),
             trusted: local,
             idle: IDLE,
+            guests: Arc::default(),
+            lines: Arc::default(),
         }
     }
 
@@ -279,7 +301,21 @@ impl Net {
 
     async fn connect(&self, peer: SocketAddr) -> (Id, Rx, Arc<Waiting>) {
         let own = (self.trusted)(peer.ip());
-        self.to.connect(|hub| hub.connect_from(own)).await
+        let new = self.to.connect(|hub| hub.connect_from(own)).await;
+        self.lines.lock().unwrap_or_else(|p| p.into_inner()).insert(new.0, peer);
+        new
+    }
+
+    async fn disconnect(&self, id: Id) {
+        self.lines.lock().unwrap_or_else(|p| p.into_inner()).remove(&id);
+        self.to.disconnect(id).await;
+    }
+
+    /// The connections from other computers, for [`crate::vitals::attach`].
+    pub fn reached(&self) -> Vec<Line> {
+        let lines = self.lines.lock().unwrap_or_else(|p| p.into_inner());
+        let others = lines.iter().filter(|(_, peer)| !(self.trusted)(peer.ip()));
+        others.map(|(id, peer)| Line { id: *id, ip: peer.ip().to_canonical(), delay: self.guests.delay(peer) }).collect()
     }
 
     /// The longest line this one may send now.
@@ -362,7 +398,7 @@ pub async fn serve_with(s: Net, tcp: TcpListener, ws: TcpListener, web: Option<P
         app = app.fallback_service(tower_http::services::ServeDir::new(dir));
     }
     let app = app.with_state(s.clone()).merge(more).into_make_service_with_connect_info::<SocketAddr>();
-    let guests = Arc::<Guests>::default();
+    let guests = s.guests.clone();
     let door = |port| Door { port, guests: guests.clone(), trusted: s.trusted, said: None };
     let (mut tcp, ws) = (door(tcp), axum::serve::ListenerExt::tap_io(door(ws), |_| {}));
     tokio::spawn(async move {
@@ -374,8 +410,7 @@ pub async fn serve_with(s: Net, tcp: TcpListener, ws: TcpListener, web: Option<P
         let (guest, peer) = axum::serve::Listener::accept(&mut tcp).await;
         let s = s.clone();
         tokio::spawn(async move {
-            let Guest { sock, _place } = guest;
-            let (rd, mut wr) = sock.into_split();
+            let (rd, mut wr) = tokio::io::split(guest);
             let (id, mut rx, waiting) = s.connect(peer).await;
             eprintln!("#{id} {peer} connected (TCP)");
             let w = waiting.clone();
@@ -393,7 +428,7 @@ pub async fn serve_with(s: Net, tcp: TcpListener, ws: TcpListener, web: Option<P
                 _ = listen(&s, id, rd, &waiting) => {}
                 _ = waiting.over.notified() => {}
             }
-            s.to.disconnect(id).await;
+            s.disconnect(id).await;
             writer.abort();
             eprintln!("#{id} disconnected");
         });
@@ -549,7 +584,7 @@ async fn websocket(s: Net, sock: WebSocket, peer: SocketAddr) {
         // also while it waits for the screen to take a message
         _ = waiting.over.notified() => {}
     }
-    s.to.disconnect(id).await;
+    s.disconnect(id).await;
     eprintln!("#{id} disconnected");
 }
 

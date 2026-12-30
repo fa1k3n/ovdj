@@ -550,6 +550,45 @@ async fn a_screen_from_another_computer_must_pair_and_a_foreign_page_is_refused(
     assert_eq!(forged.next().await, "503 HELLO FAILED");
 }
 
+/// How long it is to a device and back is measured on both ways in, and forgotten when it goes; the computer's own have none.
+/// Requirements: RP-229.
+#[tokio::test]
+async fn the_way_to_each_device_is_measured() {
+    let shared = Shared::new(Hub::new(ovcp::script::standard(), Automation::boxed()), Arc::new(|_: &Audio| {}));
+    let net = Net::new(shared.clone()).with_trusted(|ip| ip == IpAddr::V4(Ipv4Addr::LOCALHOST));
+    let tcp = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
+    let ws = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
+    let (tcp_at, ws_at) = (tcp.local_addr().unwrap(), ws.local_addr().unwrap());
+    let here = net.clone();
+    ovcp::vitals::attach(&shared, std::env::temp_dir(), move || here.reached());
+    tokio::spawn(serve(net.clone(), tcp, ws, None));
+
+    let mut desk = TcpScreen::over(from_elsewhere(tcp_at).await);
+    let mut tablet = WsScreen::from_elsewhere(ws_at, None).await.unwrap();
+    desk.send("PING\r\n").await;
+    desk.next().await;
+    tablet.send("PING").await;
+    tablet.next().await;
+    let mut bench = TcpScreen::new(tcp_at).await;
+    bench.send("HELLO 0.1 bench\r\nSUBSCRIBE HEALTH\r\n").await;
+    while bench.next().await != "101 HEALTH" {}
+    let first: serde_json::Value = serde_json::from_str(&bench.next().await).unwrap();
+    assert!(first["hour"]["memory"][0].as_f64().is_some_and(|m| m > 0.0), "{first}");
+    let reached = net.reached();
+    assert_eq!(reached.len(), 2, "the bench is on the computer itself");
+    if cfg!(target_os = "linux") {
+        assert!(reached.iter().all(|l| l.delay.is_some_and(|d| d > 0.0 && d < 1_000.0)));
+    }
+    drop((desk, tablet));
+    for _ in 0..100 {
+        if net.reached().is_empty() {
+            return;
+        }
+        tokio::time::sleep(Duration::from_millis(50)).await;
+    }
+    panic!("who has gone is still there");
+}
+
 /// A server on free ports, closing connections silent for `idle`.
 async fn start(hub: Hub, idle: Duration) -> (SocketAddr, SocketAddr) {
     // 127.0.0.1 is the server's own machine, 127.0.0.2 another computer (as in the pairing test).

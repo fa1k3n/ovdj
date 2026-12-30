@@ -38,6 +38,8 @@ pub enum Topic {
     Match,
     /// What the channels sound like, 25 times a second: only for who asks for it by name.
     Spectrum,
+    /// How the computer, the sound and the network are, every 10 s (#737): only by name too, and only with full access.
+    Health,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -775,7 +777,8 @@ pub enum Command {
     /// `PLAYLOG …` (#232).
     PlayLog(PlayLogOp),
     Subscribe(Vec<Topic>),
-    Unsubscribe,
+    /// From these; none: from all.
+    Unsubscribe(Vec<Topic>),
     Ping(Option<String>),
     /// `MESSAGES IDS|TEXT` (#259): refusals with the message's ID and values, for a screen that says them in its own language, or in words.
     Messages(bool),
@@ -879,7 +882,7 @@ impl Command {
         self.before_pairing()
             || match self {
                 Command::Subscribe(_)
-                | Command::Unsubscribe
+                | Command::Unsubscribe(_)
                 | Command::Info(_)
                 | Command::Cls(_)
                 | Command::MediaList
@@ -1505,22 +1508,13 @@ fn command(name: &str, p: &[String]) -> Result<Command, Refusal> {
         }
         "PLAYLOG" => Command::PlayLog(playlog_op(p)?),
         "SUBSCRIBE" => {
-            let mut t = Vec::new();
-            for w in p {
-                t.push(match w.to_ascii_uppercase().as_str() {
-                    "STATE" => Topic::State,
-                    "TIME" => Topic::Time,
-                    "MATCH" => Topic::Match,
-                    "SPECTRUM" => Topic::Spectrum,
-                    _ => return Err(Refusal::Bad),
-                });
-            }
+            let mut t = topics(p)?;
             if t.is_empty() {
                 t = vec![Topic::State, Topic::Time, Topic::Match];
             }
             Command::Subscribe(t)
         }
-        "UNSUBSCRIBE" => Command::Unsubscribe,
+        "UNSUBSCRIBE" => Command::Unsubscribe(topics(p)?),
         "PING" => Command::Ping(p.first().cloned()),
         "MESSAGES" => {
             none_after(1)?;
@@ -1879,6 +1873,18 @@ fn streaming_op(p: &[String]) -> Result<StreamingOp, Refusal> {
 /// A sponsor's name: one line of 1 to 60 characters. `*` is all of them.
 pub fn sponsor(name: &str) -> bool {
     !name.trim().is_empty() && name != "*" && name.chars().count() <= 60 && !name.chars().any(char::is_control)
+}
+
+fn topics(p: &[String]) -> Result<Vec<Topic>, Refusal> {
+    let topic = |w: &String| match w.to_ascii_uppercase().as_str() {
+        "STATE" => Ok(Topic::State),
+        "TIME" => Ok(Topic::Time),
+        "MATCH" => Ok(Topic::Match),
+        "SPECTRUM" => Ok(Topic::Spectrum),
+        "HEALTH" => Ok(Topic::Health),
+        _ => Err(Refusal::Bad),
+    };
+    p.iter().map(topic).collect()
 }
 
 fn playlog_op(p: &[String]) -> Result<PlayLogOp, Refusal> {

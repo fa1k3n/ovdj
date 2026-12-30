@@ -2311,7 +2311,7 @@ Needs: G9, a laptop with OV DJ Desktop, and a published release newer than what 
 
 ### G14. The v1 box, built and tested **[HW]**
 
-Covers: RP-199, RP-207, RP-208, RP-209, RP-210, RP-213, RP-214, RP-220, RP-222, RP-224, RP-225, RW-50, DC-185
+Covers: RP-199, RP-207, RP-208, RP-209, RP-210, RP-213, RP-214, RP-220, RP-222, RP-224, RP-225, RP-229, RW-50, DC-185
 The box as built (#147, #532), before any v2 idea. The owner froze v1 on 2026-12-28: Raspberry Pi 4 (4 GB), the PETG-CF case with the steel plate,
 the Noctua 40 mm fan, the Sound Blaster Play! 3 to the RCA jacks, the 3.12" SSD1322 display, the green lamp, the front button, the lit power rocker, the scoreboard
 input (PC817), the MT7612U Wi-Fi with its antenna, the front USB socket, LAN. Each step is **pass** or **fail**; write down the numbers. A fail is fixed, or
@@ -2342,6 +2342,8 @@ written down as an issue, before the box goes to a venue.
    write down `cat /sys/class/thermal/thermal_zone0/temp` (thousandths of a degree), and at the end `journalctl -kb -g undervoltage`. → **Pass**: below
    75 °C all the time, no `Undervoltage detected!`, and the
    fan can be heard only from close by.
+   - **What Engine says of it** (#737): at the end of the hour, in the OVCP terminal, write `SUBSCRIBE HEALTH`. → **Pass**: within 10 s an answer with `temp` (within 2 °C of
+     what you wrote down last), `cpu` and `"power":"ok"`, and your phone among `devices` with `"by":"wifi"` and a `signal`.
 8. **The case itself** after step 7: feel the lid above the Pi, and measure it if you can. → **Pass**: warm, not hot; below 45 °C.
 
 **Sound**
