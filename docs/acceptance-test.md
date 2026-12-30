@@ -2693,6 +2693,7 @@ Write **OK**, **Fail** or **Skipped**, and a few words.
 | D7 | Plan with a language model | Engine computer, laptop, Claude Code [HW] [2 PC] | |
 | D8 | Engine fails, and the desk plays | two computers, a phone [HW] | |
 | D9 | A message to your phone when something goes wrong | the Engine computer, a phone with ntfy, USB sound card [HW] | |
+| D10 | How Engine is | a computer, USB sound card [HW], best after a game | |
 | E1 | The right loudspeakers | arena [HW] | |
 | E2 | The level in the arena | arena [HW] | |
 | E3 | Your voice in the arena | arena, microphone [HW] | |
