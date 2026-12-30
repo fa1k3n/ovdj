@@ -65,7 +65,7 @@ What the software does is in [cybersecurity.md](cybersecurity.md). In short:
 | C2 | A false update | Signed updates; the release key is kept offline | 2A | Supports |
 | C3 | A known hole is used | Updates. Known holes are looked for before each release, and every night after it | 2B | Supports. **Person:** somebody has to act on what is found, and tell the venues |
 | C4 | The box is used to attack others | The firewall lets in four services and passes nothing on. No password from the factory | 2B | Supports. A test is missing: #669 |
-| C5 | Names, logins and passwords get out with a lost, sold or lent box | The card is behind the front | 2B | **Gap:** #666, #667 |
+| C5 | Names, logins and passwords get out with a lost, sold or lent box | The card is behind the front. Of a screen's token only a hash is kept, and no Wi-Fi password on the part of the card that any computer reads once a screen has paired | 2B | **Gap:** #666 |
 
 ## Power loss
 

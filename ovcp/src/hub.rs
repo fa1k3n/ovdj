@@ -418,8 +418,20 @@ impl Hub {
             self.warn(msg!("playlog.problem", why = e));
         }
         // A damaged file: nobody is paired, and the operator is told.
-        if let Err(e) = self.store.screens().and_then(|json| json.map(|j| self.pairing.load(&j)).unwrap_or(Ok(()))) {
-            self.warn(msg!("pairing.unreadable", why = e));
+        match self.store.screens().and_then(|json| json.map(|j| self.pairing.load(&j)).unwrap_or(Ok(false))) {
+            // Twice, as the file before is kept as a backup: the tokens are to be in neither (#667).
+            Ok(true) => {
+                for _ in 0..2 {
+                    if let Err(e) = self.store.put_screens(self.pairing.to_json()) {
+                        self.warn(msg!("save.failed", why = e));
+                        break;
+                    }
+                }
+            }
+            Ok(false) => {}
+            Err(e) => {
+                self.warn(msg!("pairing.unreadable", why = e));
+            }
         }
         // The streaming tracks learned before (#42). Losing them costs only lookups again: no warning for the
         // operator, a line in the log.
