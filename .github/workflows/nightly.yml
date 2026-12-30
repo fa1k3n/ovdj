@@ -183,11 +183,15 @@ jobs:
       - name: Known vulnerabilities
         id: holes
         continue-on-error: ${{ !inputs.release }}
+        shell: bash   # with pipefail
         run: |
-          podman run --rm -v "$PWD:/src:ro" -w /src registry.fedoraproject.org/fedora:45 \
-            sh -c 'dnf -y -q install python3 python3-rpm >/dev/null && packaging/kit/image/parts.py check sbom/*.cdx.json'
+          # with sudo, as the steps before: podman without it is refused after them
+          sudo podman run --rm -v "$PWD:/src:ro" -w /src registry.fedoraproject.org/fedora:45 \
+            sh -c 'dnf -y -q install python3 python3-rpm >/dev/null && packaging/kit/image/parts.py check sbom/*.cdx.json' | tee holes.txt
       - if: steps.holes.outcome == 'failure'
-        run: echo "::warning::The kit's image has a known vulnerability, or could not be checked. It would stop a release"
+        run: |
+          if grep -q 'security updates missing' holes.txt; then echo "::warning::The kit's image has a known vulnerability. It would stop a release"
+          else echo "::warning::The kit's image could not be checked for known vulnerabilities. It would stop a release"; fi
       - name: The SD card
         run: sudo packaging/kit/image/make-card.sh localhost/ovdj-kit "$PWD/ovdj-kit-aarch64.raw"
       - run: sudo xz -T0 -3 ovdj-kit-aarch64.raw && ls -l ovdj-kit-aarch64.raw.xz
