@@ -2214,7 +2214,8 @@ It has only been tried in a virtual PC: never on a Pi.
 4. Run `ssh admin@ovdj.local`, and there `df -h /var`. → It is as large as the card.
 5. Pull the power and plug it in again. → It plays again. Write down how long it took.
 6. Put the card in the computer. → **ovdj-label.txt** has the name, and says that the password is the one you chose. Both passwords are gone from ovdj-kit.txt.
-7. `ssh admin@ovdj.local "sudo journalctl | grep -c 'pairing PIN'"`. → 0 (#667).
+7. Put the card back and start the kit. Run `ssh admin@ovdj.local`, and there `sudo journalctl | grep -E "must pair|pairing PIN"`. → At least one line
+   with "screens on other computers must pair", and none with "pairing PIN" (#667).
 
 ### G10. Update the kit from a USB stick **[HW] [2 PC]**
 

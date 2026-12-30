@@ -151,10 +151,11 @@ the first start, SE if nothing else is said. **Person:** whether the carton need
 
 ## Test reports
 
-None yet. Two early measurements, neither of them with the box as it is described here:
+None yet. Four early measurements, none of them with the box as it is described here:
 
 | Date | What | Result |
 |---|---|---|
 | 2026-12-29 | Heat, one hour under light load: Pi 4 in a printed case (PLA with carbon fibre), PoE HAT's fan, the holes for connectors open (#532) | At most 52 °C in the processor, no warning of low voltage. The finished box will be warmer |
 | 2026-12-29 | Does the box pass traffic between its own Wi-Fi and the cable? The image, with virtual cards ([cybersecurity.md](cybersecurity.md)) | No, as long as the firewall runs (#669) |
+| 2026-12-30 | The same, with NetworkManager's real shared network and the rule of the box's own (#669) | No, also with the firewall stopped. Without that rule a computer on the own Wi-Fi reached the cable when the firewall was stopped |
 | 2026-12-30 | Can a phone with WPA2 only, and one with WPA3 only, join the own Wi-Fi? The image in a virtual computer, with radios that Linux makes up (`test-wifi.sh`, #668) | Yes, both, and neither with a wrong password. Bluetooth cannot be started. The Pi's own radio is not tried |
