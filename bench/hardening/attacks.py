@@ -518,7 +518,7 @@ def outsider():
                     "MIXER 1-20 PFL ON", "MIXER PFL BLEND 1", "TRANSITION ARM BEAT", "SESSION SAVE", "SESSION NEW", "SESSION RESTART", "SESSION DELETE mine", "SESSION PRIVATE ON", "PLAYLOG", "ADMIN x ON", "PAIR", "PAIRED",
                     "UNPAIR other", "LANE SHUFFLE 1-20", "SHUFFLE 1-20", "MATCH READ x", "MATCH GAMETIME OVR", "MATCH OVR ON", "MATCH FORMAT", "MATCH FORMAT USE Handball", "MATCH GAMES", "AUTOMATION RUN 1", "AUTOMATION SET 1 OFF",
                     "AUTOMATION LOG", "AUTOMATION SCRIPT alert", "STREAMING SPOTIFY LOGIN", "STREAMING SPOTIFY LOGOUT", "STREAMING LINK https://open.spotify.com/track/1uLU6hMCjMI75M1A2tKUQC", "NETWORK", "NETWORK SCAN",
-                    'NETWORK JOIN "x" "y"', "PLAY PFL goals/a", "CLEAR PFL", "GAMETYPE LOAD {}", "VENUE USE V", "VENUE REMOVE V", "LEVELS goals/a NONE", "GAIN goals/a 3", "play 1-20", " PLAY 1-20", "UPDATE", "RESTART"]
+                    'NETWORK JOIN "x" "y"', "OUTPUTLEVEL MIC", "PLAY PFL goals/a", "CLEAR PFL", "GAMETYPE LOAD {}", "VENUE USE V", "VENUE REMOVE V", "LEVELS goals/a NONE", "GAIN goals/a 3", "play 1-20", " PLAY 1-20", "UPDATE", "RESTART"]
             return hand + [at_once(d.choice([plays, changes, files, fuzz.evening])(d)) for _ in range(3000)]
 
         def tries(who, s, may):

@@ -63,6 +63,7 @@
   "refused.no_format": "det finns inget matchformat som heter {name}",
   "refused.no_hand_over": "{lane} är inte inställt på att lämna över till ett annat spår",
   "refused.no_kit": "Engine körs på en vanlig dator, så nätverket ändras inte här",
+  "refused.no_kit_level": "Engine körs på en vanlig dator, så utnivån är datorns egen volym",
   "refused.no_kit_update": "Engine körs på en vanlig dator, så den uppdateras inte härifrån",
   "refused.no_update": "det finns ingen uppdatering som är klar att installera",
   "refused.no_lane": "det finns inget spår {lane}",

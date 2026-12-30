@@ -19,6 +19,7 @@
 // /fake/roster?away=none (a line-up not published yet), /fake/pregame?mins=8 (the game starts in 8 min, 0–0),
 // /fake/update?state=waiting&version=1.1[&by=stick][&why=…] (a kit's update, #490: Setup › OV DJ Engine; POST /update takes a file),
 // /fake/check?songs=missing|silent&ovr=none&spotify=out (what CHECK finds wrong, #401; without them all is in order),
+// /fake/level?is=mic|fails=1 (a box's output level, #736, changed by another; or the card does not take it),
 // /fake/kit[?venue=NAME[&joining=1]][?new=1] (new: nobody has set it up, #641; a portable kit's network, #147, on its own or on the venue's: Setup › Network; the password venue1234 lets it join), /fake/timeout (a new event), /fake/storm?ms=50&for=10000&keep=1-20 (redraws every 50 ms).
 // As the real server, the reply to a REQ id is remembered for 60 s per HELLO name: a resend runs once.
 // The players are invented.
@@ -37,7 +38,7 @@ const PROXY = opt('--proxy', null);
 const PAIRING = args.includes('--pair');
 const TCP = opt('--tcp', null);
 const PIN = '123456';
-let kit = null, update = null;
+let kit = null, update = null, level = 'line-10', levelFails = false;
 const tokens = new Map();   // token → {name, readonly}
 const TYPES = { '.html': 'text/html; charset=utf-8', '.js': 'text/javascript', '.css': 'text/css', '.png': 'image/png', '.svg': 'image/svg+xml', '.jpg': 'image/jpeg', '.ttf': 'font/ttf', '.json': 'application/json', '.webmanifest': 'application/manifest+json' };
 
@@ -177,7 +178,7 @@ function snapshot() {
   return ch;
 }
 function state(c) {
-  return { seq: c.seq, rev, sport, transition, channels: snapshot(), match: { ...match, ...sections(), events }, session, ...(alerts.length ? { alerts } : {}), automation, network: kit && { ...kit, password: undefined }, update };
+  return { seq: c.seq, rev, sport, transition, channels: snapshot(), match: { ...match, ...sections(), events }, session, ...(alerts.length ? { alerts } : {}), automation, outputlevel: kit && { level }, network: kit && { ...kit, password: undefined }, update };
 }
 // The channel as a whole, as ovcp/src/core.rs outputs_json: ok while an unmuted output is ok, else the worst unmuted
 // state (lost, missing, off) with its error named, or muted when every output is.
@@ -388,6 +389,13 @@ function run(c, p) {
       if (!update) return ['501 UPDATE FAILED'];
       if (p[1]) setTimeout(() => setUpdate({ state: p[1].toUpperCase() === 'LATER' ? 'ready' : 'waiting', version: update.version }), 50);
       return p[1] ? [ok(202)] : [ok(201), JSON.stringify(update)];
+    }
+    case 'OUTPUTLEVEL': {
+      if (!kit) return ['501 OUTPUTLEVEL FAILED'];
+      if (!p[1]) return [ok(201), JSON.stringify({ level })];
+      if (levelFails) return ['500 OUTPUTLEVEL FAILED'];
+      level = p[1].toLowerCase(); setTimeout(() => event('OUTPUTLEVEL', { level }), 20);
+      return [ok(202)];
     }
     case 'NETWORK': {
       if (!kit) return ['501 NETWORK FAILED'];
@@ -818,6 +826,7 @@ const server = http.createServer((req, res) => {
       }
       case '/fake/warn': event('WARNING', { message: q.say, ...(q.id ? { id: q.id, values: JSON.parse(q.values || '{}') } : {}) }); break;
       case '/fake/update': setUpdate(q); break;
+      case '/fake/level': { if (q.fails !== undefined) levelFails = q.fails === '1'; if (q.is) { level = q.is; event('OUTPUTLEVEL', { level }); } break; }
       case '/fake/kit': { const venue = q.venue || null; kit = { wifi: venue ? 'venue' : 'own', own: 'OV DJ', venue, password: 'abcd2345ef', address: !venue ? '10.42.0.1' : q.joining ? null : '192.168.7.31', country: 'SE', new: !!q.new, error: null }; break; }
       case '/fake/goal': {
         const e = { id: '3405-goal-NOR', type: 'goal', period: 2, clock: '34:05', team: 'NOR', read: false,

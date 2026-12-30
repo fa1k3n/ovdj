@@ -497,6 +497,11 @@ model {
           path 'clients/qt/src/gamecheck'
         }
       }
+      kitlevel = module 'kitlevel' {
+        metadata {
+          path 'clients/qt/src/kitlevel'
+        }
+      }
       kitnetwork = module 'kitnetwork' {
         metadata {
           path 'clients/qt/src/kitnetwork'

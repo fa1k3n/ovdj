@@ -39,6 +39,20 @@ the licences of your arena. Spotify does not play on the kit.
 The kit keeps a list of every song it played, for reports to STIM and SAMI. A paired device reads it once it is an admin:
 `sudo ovdj-kit admin NAME`, with the name the device was paired under.
 
+## How loud it is
+
+Say what the box is plugged into: **Setup › Sound › Output level**, on a phone or in OV DJ Desktop. Without a device: `sudo ovdj-kit level`, and one of the words below. Finer than that is the
+arena mixer's gain, and the faders in OV DJ. The choice stays when the box is switched off or updated.
+
+| Output level | For | A normal song, at the RCA jacks |
+|---|---|---|
+| Headphones (`headphones`) | Earbuds in the box itself | 0.0125 V |
+| Mic (−40) (`mic`) | A mixer with microphone inputs only. **Turn its phantom power (48 V) off**, or use a DI | 0.010 V |
+| Line (−10) (`line-10`), until you choose | Most small mixers and amplifiers | 0.316 V, or the card's most |
+| Line (+4) (`line+4`) | A professional mixer. The loudest there is | the card's most, about 0.155 V |
+
+The volts are calculated and not measured yet, for a Sound Blaster Play! 3. By them the card reaches neither line level, so both lines are as loud as each other: turn up the mixer's gain.
+
 ## Before somebody else gets the box
 
 Lent out, sold or sent for repair: delete everything that is yours. This is for a box made from the card image, with a display and a button.
@@ -57,7 +71,7 @@ Without a display and a button: `sudo ovdj-kit empty`, or write the SD card anew
 
 | | |
 |---|---|
-| No sound | Is the USB sound card in, and the mixer up? `sudo ovdj-kit sound` lists the outputs, and `sudo ovdj-kit sound NAME` picks one. |
+| No sound, or too low | Is the USB sound card in, and the mixer up? Is the Output level right (above)? `sudo ovdj-kit sound` lists the outputs, and `sudo ovdj-kit sound NAME` picks one. |
 | The device asks for a PIN | Every new device does, once. The box's display shows the PIN while the device asks. If a song plays, a device that is in shows it: ⋯ › Pair another device. So does `sudo ovdj-kit pin`. After five wrong ones, wait 5 minutes. |
 | Somebody has the Wi-Fi's password who should not | Change it: Setup › Network. Forget a device you do not know: `UNPAIR` in OV DJ Desktop's OVCP terminal. |
 | The page does not open | Is the phone still on the OV DJ network, and not on mobile data? Try http://10.42.0.1. |

@@ -132,7 +132,7 @@ class Panel(unittest.TestCase):
             yield from (panel.says(READY | {"empty": word}, sv)[0] for word in ("working", "nolog", "notall"))
 
     def test_every_text_fits_in_both_languages_also_a_dot_aside(self):
-        for page in self.every():
+        for page in [*self.every(), *(panel.tells(l, sv) for l in panel.LEVEL_NAMES for sv in (False, True))]:
             for picture in (None, bytes([15]) * 46 * 46):
                 rows = painted(page, picture=picture)
                 self.assertFalse(any(rows[63]) or any(r[255] for r in rows), page)
@@ -356,7 +356,7 @@ class Whole(unittest.TestCase):
         self.env = os.environ | {"OVDJ_PANEL_WHO": "", "OVDJ_PANEL_SPI_DEVICES": str(self.t / "spi"), "OVDJ_PANEL_BUTTON": str(self.button), "OVDJ_PANEL_POWEROFF": f"touch {self.t}/down",
             "OVDJ_PANEL_EMPTIES": f"touch {self.t}/emptied", "OVDJ_PANEL_EARLY": "1e12", "OVDJ_EMPTY_STATE": str(self.t / "empty"), "OVDJ_USB_RUN": str(self.t / "usb"),
             "OVDJ_PANEL_SPI": str(self.bus), "OVDJ_PANEL_GPIO": str(self.t / "none"), "OVDJ_PANEL_LAMPS": str(self.t / "leds"), "PATH": f"{self.fakes}:{os.environ['PATH']}",
-            "OVDJ_PANEL_CARDS": str(self.t / "cards"), "OVDJ_UPDATE_STATE": str(self.t / "update"), "OVDJ_NETWORK_STATE": str(self.t / "network"), "OVDJ_KIT_COUNTRY": str(self.t / "country"), "OVDJ_KIT_PORT": str(self.engine.server_address[1])}
+            "OVDJ_PANEL_CARDS": str(self.t / "cards"), "OVDJ_UPDATE_STATE": str(self.t / "update"), "OVDJ_NETWORK_STATE": str(self.t / "network"), "OVDJ_LEVEL_STATE": str(self.t / "level"), "OVDJ_KIT_COUNTRY": str(self.t / "country"), "OVDJ_KIT_PORT": str(self.engine.server_address[1])}
 
     def fake(self, name, does):
         (self.fakes / name).write_text(f"#!/bin/sh\n{does}\n")
@@ -630,6 +630,24 @@ while True:
         self.shows(no=("ovdj.local",), within=1)
         (self.t / "network").write_text("wifi own\nvenue Läktaren 2\naddress 10.42.0.1\n")
         self.shows("Ready", within=3)
+
+    def test_a_new_output_level_is_shown_for_a_moment(self):
+        self.start()
+        self.shows("Ready", no=("Output level",))
+        (self.t / "level").write_text("headphones\n")
+        self.shows("Headphones", "Output level", within=3)
+        self.shows("Ready", no=("Output level",), within=8)
+        self.engine.status = {"screens": 1, "playing": {"title": "Mål", "artist": None}, "sound": True}
+        self.shows("Mål")
+        (self.t / "level").write_text("line-10\n")
+        self.shows("Line (-10)", "Output level", within=3)
+        self.shows("Mål", within=8)
+        # what is wrong is not covered
+        (self.t / "cards").write_text("--- no soundcards ---\n")
+        self.shows("No sound")
+        (self.t / "level").write_text("mic\n")
+        time.sleep(2)
+        self.shows("No sound", no=("Output level",))
 
     def test_a_song_wakes_it(self):
         self.env |= {"OVDJ_PANEL_DIM": "1", "OVDJ_PANEL_SAVE": "2"}

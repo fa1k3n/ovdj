@@ -294,7 +294,7 @@ async fn a_kit_says_when_the_venues_network_is_gone_and_no_screen_that_comes_bac
         }
     });
     let shared = Shared::new(Hub::new(ovcp::script::standard(), Automation::boxed()), Arc::new(|_: &Audio| {}));
-    ovcp::kit::attach_with(&shared, at, dir.path().join("update"), told.clone()).await;
+    ovcp::kit::attach_with(&shared, at, dir.path().join("update"), told.clone(), dir.path().join("level")).await;
     let tcp = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
     let ws = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
     let tcp_at = tcp.local_addr().unwrap();
@@ -325,6 +325,57 @@ async fn a_kit_says_when_the_venues_network_is_gone_and_no_screen_that_comes_bac
     }
     assert_eq!(errors[0], ("own".into(), "the network Norrvik Arena is gone, so Engine makes its own".into()));
     assert_eq!(errors[1], ("venue".into(), serde_json::Value::Null), "it is there again");
+}
+
+/// How loud a box's sound card is: asked of the kit, told to every screen, also when it was changed on the box itself; and nowhere but on a box.
+/// Requirements: RP-LEVEL.
+#[cfg(unix)]
+#[tokio::test]
+async fn a_boxs_output_level_is_chosen_from_a_screen_and_every_screen_hears_it() {
+    use tokio::io::{AsyncBufReadExt, AsyncWriteExt};
+    let dir = tempfile::tempdir().unwrap();
+    let (at, level) = (dir.path().join("kit.sock"), dir.path().join("level"));
+    let kit = tokio::net::UnixListener::bind(&at).unwrap();
+    let kept = level.clone();
+    tokio::spawn(async move {
+        loop {
+            let (sock, _) = kit.accept().await.unwrap();
+            let (rd, mut wr) = sock.into_split();
+            let word = tokio::io::BufReader::new(rd).lines().next_line().await.unwrap().unwrap();
+            let say = match word.strip_prefix("level ") {
+                Some("line+4") => "no PipeWire is not there\n",
+                Some(l) => {
+                    std::fs::write(&kept, format!("{l}\n")).unwrap();
+                    "ok\n"
+                }
+                None => "ok\n",
+            };
+            wr.write_all(say.as_bytes()).await.unwrap();
+        }
+    });
+    let shared = Shared::new(Hub::new(ovcp::script::standard(), Automation::boxed()), Arc::new(|_: &Audio| {}));
+    ovcp::kit::attach_with(&shared, at, dir.path().join("update"), dir.path().join("network"), level.clone()).await;
+    let tcp = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
+    let ws = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
+    let tcp_at = tcp.local_addr().unwrap();
+    tokio::spawn(serve(Net::new(shared), tcp, ws, None));
+
+    let (mut a, mut b) = (TcpScreen::new(tcp_at).await, TcpScreen::new(tcp_at).await);
+    b.send("HELLO 0.1 b\r\nSUBSCRIBE STATE\r\n").await;
+    while !b.next().await.contains(r#""outputlevel":{"level":"line-10"}"#) {}
+    a.send("OUTPUTLEVEL\r\nOUTPUTLEVEL HEADPHONES\r\nOUTPUTLEVEL LINE+4\r\nOUTPUTLEVEL FULL\r\n").await;
+    assert_eq!((a.next().await, a.next().await), ("201 OUTPUTLEVEL OK".into(), r#"{"level":"line-10"}"#.into()));
+    // each is answered when it is done, a wrong one at once
+    let mut said = [a.next().await, a.next().await, a.next().await];
+    said.sort();
+    assert_eq!(said[0], "202 OUTPUTLEVEL OK");
+    assert!(said[1].starts_with("403 OUTPUTLEVEL ERROR"), "{said:?}");
+    assert_eq!(said[2], "500 OUTPUTLEVEL FAILED");
+    while b.next().await != "101 OUTPUTLEVEL" {}
+    assert!(b.next().await.contains(r#""level":"headphones""#));
+    std::fs::write(&level, "mic\n").unwrap();
+    while b.next().await != "101 OUTPUTLEVEL" {}
+    assert!(b.next().await.contains(r#""level":"mic""#), "changed on the box itself");
 }
 
 /// Requirements: RP-122.
@@ -362,7 +413,7 @@ async fn a_kit_tells_of_its_update_and_installs_it_when_asked() {
     });
     std::fs::write(&told, r#"{"state":"ready","version":"1.1","from":"1.0","running":"1.0"}"#).unwrap();
     let shared = Shared::new(Hub::new(ovcp::script::standard(), Automation::boxed()), Arc::new(|_: &Audio| {}));
-    ovcp::kit::attach_with(&shared, at, told.clone(), dir.join("network")).await;
+    ovcp::kit::attach_with(&shared, at, told.clone(), dir.join("network"), dir.join("level")).await;
     let tcp = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
     let ws = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
     let tcp_at = tcp.local_addr().unwrap();
@@ -459,7 +510,7 @@ async fn an_update_is_sent_to_a_kit_a_piece_at_a_time() {
     };
     let own = "127.0.0.1";
     assert_eq!(post(own, "", 3, b"abc".to_vec()).await, r#"501 {"error":"no kit"}"#);
-    ovcp::kit::attach_with(&shared, at, dir.path().join("told.json"), dir.path().join("network")).await;
+    ovcp::kit::attach_with(&shared, at, dir.path().join("told.json"), dir.path().join("network"), dir.path().join("level")).await;
     assert_eq!(post("127.0.0.2", "", 3, b"abc".to_vec()).await, r#"403 {"error":"not paired"}"#);
     assert_eq!(post("127.0.0.2", "Authorization: Bearer nonsense\r\n", 3, b"abc".to_vec()).await, r#"403 {"error":"not paired"}"#);
     assert_eq!(post(own, "Origin: https://example.com\r\n", 3, b"abc".to_vec()).await, r#"403 {"error":"origin"}"#);

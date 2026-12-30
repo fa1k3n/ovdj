@@ -100,6 +100,7 @@
       <button data-page="ovr">Game time and match data</button>
       <button data-page="presets">Sound effects</button>
       <button data-page="screen">Screen</button>
+      <button data-page="sound" id="soundtab" hidden>Sound</button>
       <button data-page="network" id="nettab" hidden>Network</button>
       <button data-page="engine" id="enginetab" hidden>OV DJ Engine</button>
     </div>
@@ -162,6 +163,14 @@
           <div class="srow"><div class="lbl"><b>Add a sound effect</b><span>A name and a sound from the media folder.</span></div>
             <input class="txt" id="pname" maxlength="60" placeholder="Goal horn"><select class="txt" id="pclip"></select><button class="btnx" id="padd">Add</button></div>
           <div class="srow" id="pdefaults"><div class="lbl"><b>Start from the sfx folder</b><span id="pdefaultstxt"></span></div><button class="btnx" id="pfromsfx">Add them</button></div>
+        </div>
+      </section>
+      <section class="page" data-page="sound" hidden>
+        <div class="sp-h">Sound</div>
+        <div class="sp-s">What Engine is plugged into.</div>
+        <div class="card setcard">
+          <div class="srow"><div class="lbl"><b>Output level</b><span id="levelsays"></span></div><select class="txt" id="level" aria-label="Output level"></select></div>
+          <div class="srow" id="levelask" hidden><div class="lbl"><b>Louder: take the earbuds off first</b><span id="levelfrom"></span></div><button class="btnx" id="levelno">Cancel</button><button class="btnx go" id="levelyes"></button></div>
         </div>
       </section>
       <section class="page" data-page="network" hidden>

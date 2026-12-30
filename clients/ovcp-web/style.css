@@ -301,7 +301,7 @@ body.looks .now button{display:none}
 .pages{min-width:0;max-width:1080px}
 .sp-h{font-size:26px;font-weight:700;margin-bottom:4px}.sp-s{color:var(--mute);font-size:15.5px;margin-bottom:18px}
 .setcard{padding:6px 22px;margin-bottom:16px;position:relative}
-.srow{display:flex;align-items:center;gap:20px;padding:16px 0;border-bottom:1px solid var(--line)}.srow:last-child{border-bottom:0}
+.srow{display:flex;align-items:center;gap:20px;padding:16px 0;border-bottom:1px solid var(--line)}.srow:last-child,.srow:has(+.srow[hidden]:last-child){border-bottom:0}
 .srow .lbl{flex:1;min-width:0}.srow .lbl b{font-size:18px;font-weight:600;display:block}.srow .lbl span{color:var(--mute);font-size:15px}
 .srow.big .lbl b{font-size:22px;font-weight:700}
 .srow.sub{padding-left:26px}

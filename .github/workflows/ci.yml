@@ -69,6 +69,7 @@ jobs:
         if: matrix.arch == 'aarch64'
         run: |
           python3 packaging/kit/test_load.py
+          python3 packaging/kit/test_level.py
           dnf -y -q install pulseaudio pulseaudio-utils alsa-plugins-pulseaudio
           # the home folder that GitHub gives is not root's own, and pulseaudio does not start with that
           export HOME=/root XDG_RUNTIME_DIR=/run/ovdj-ci; mkdir -m 700 "$XDG_RUNTIME_DIR"

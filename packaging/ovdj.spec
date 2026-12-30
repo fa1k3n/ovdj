@@ -168,6 +168,7 @@ QT_QPA_PLATFORM=offscreen ctest -L unit --output-on-failure
 %else
 packaging/kit/test.sh target/release/ovdj-engine kit
 python3 packaging/kit/test_load.py
+python3 packaging/kit/test_level.py
 %endif
 
 %install
@@ -199,6 +200,8 @@ desktop-file-validate %{buildroot}%{_datadir}/applications/ovdj-desktop.desktop
 mkdir -p %{buildroot}%{_datadir}/ovdj/kit
 cp -r kit/. %{buildroot}%{_datadir}/ovdj/kit/
 install -m755 packaging/kit/load.py %{buildroot}%{_datadir}/ovdj/kit/load.py
+install -m755 packaging/kit/level.py %{buildroot}%{_datadir}/ovdj/kit/level.py
+install -m644 packaging/kit/levels %{buildroot}%{_datadir}/ovdj/kit/levels
 install -Dm755 packaging/kit/ovdj-kit %{buildroot}%{_bindir}/ovdj-kit
 install -Dm644 -t %{buildroot}%{_prefix}/lib/firewalld/zones packaging/kit/ovdj.xml packaging/kit/ovdj-cable.xml
 install -Dm644 -t %{buildroot}%{_unitdir} packaging/kit/ovdj-kit.socket packaging/kit/ovdj-kit@.service packaging/kit/ovdj-kit-network.service packaging/kit/ovdj-kit-closed.service packaging/kit/hardware/ovdj-panel.service

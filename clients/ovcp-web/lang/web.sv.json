@@ -466,5 +466,19 @@
  "Ice hockey": "Ishockey",
  "It is a new game: the score, the clock and the game followed are cleared.": "Det blir en ny match: ställningen, klockan och matchen som följs försvinner.",
  "Handball, basketball": "Handboll, basket",
- "The events and the line-ups. With them the Game sheet shows on In-game.": "Händelserna och laguppställningarna. Med dem visas matchprotokollet i Match."
+ "The events and the line-ups. With them the Game sheet shows on In-game.": "Händelserna och laguppställningarna. Med dem visas matchprotokollet i Match.",
+  "Headphones": "Hörlurar",
+  "What Engine is plugged into.": "Det som Engine är inkopplad i.",
+  "Output level": "Utnivå",
+  "Louder: take the earbuds off first": "Starkare: ta av hörlurarna först",
+  "Low, for earbuds and headphones in Engine itself.": "Låg, för hörlurar direkt i Engine.",
+  "Mic (−40)": "Mik (−40)",
+  "Line (−10)": "Linje (−10)",
+  "Line (+4)": "Linje (+4)",
+  "For a mixer with microphone inputs only. Turn its phantom power (48 V) off, or use a DI.": "För ett mixerbord med bara mikrofoningångar. Stäng av dess fantommatning (48 V), eller använd en DI.",
+  "For most small mixers and amplifiers.": "För de flesta små mixerbord och förstärkare.",
+  "For a professional mixer. The loudest there is.": "För ett professionellt mixerbord. Det starkaste som finns.",
+  "From {from} to {to}.": "Från {from} till {to}.",
+  "Change to {to}": "Byt till {to}",
+  "The output level was not changed. Try again in a moment.": "Utnivån ändrades inte. Försök igen om en stund."
 }
