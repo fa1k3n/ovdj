@@ -8,13 +8,13 @@ The Qt 6 desktop app of OV DJ Desktop, a device of the OVCP server `ovdj-engine`
 sudo dnf install cmake ninja-build gcc-c++ qt6-qtbase-devel qt6-qtdeclarative-devel hidapi-devel cargo alsa-lib-devel
 cmake -S clients/qt -B clients/qt/build -G Ninja
 cmake --build clients/qt/build
-clients/qt/build/ovdj-desktop                       # the OVCP server at 127.0.0.1:5270, or as set in Setup › Server
+clients/qt/build/ovdj-desktop                       # the OVCP server at 127.0.0.1:5270, or as set in Setup › OV DJ Engine
 clients/qt/build/ovdj-desktop --ovcp nuc.local:5270  # another OVCP server, for this run only
 ```
 
 The first time it opens, a tour of seven steps goes over the app and sets it up for basic use (#295, `qml/Tour.qml`; the mark is the key `tour-seen`). Setup › Look › Show the tour again starts it later.
 
-Settings (skin, cover art, the server's address, the controllers) are kept in `~/.config/ovdj-desktop/desktop.ini`. The OVCP server's address is the key `ovcp` there (default `127.0.0.1:5270`), set in Setup › Server, and `ovcp-name` the name the client says HELLO with (default `desktop-<hostname>`). A server on another computer asks for its PIN once (#208); the token it gives is kept in `~/.config/ovdj-desktop/paired.json`.
+Settings (skin, cover art, the server's address, the controllers) are kept in `~/.config/ovdj-desktop/desktop.ini`. The OVCP server's address is the key `ovcp` there (default `127.0.0.1:5270`), set in Setup › OV DJ Engine, and `ovcp-name` the name the client says HELLO with (default `desktop-<hostname>`). A server on another computer asks for its PIN once (#208); the token it gives is kept in `~/.config/ovdj-desktop/paired.json`.
 
 ### Controllers (#435)
 

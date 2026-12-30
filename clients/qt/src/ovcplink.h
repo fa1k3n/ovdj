@@ -23,6 +23,8 @@ class OvcpLink : public QObject {
     Q_PROPERTY(QString access READ access NOTIFY accessChanged)
     Q_PROPERTY(bool paired READ paired NOTIFY accessChanged)
     Q_PROPERTY(QString pairError READ pairError NOTIFY accessChanged)
+    Q_PROPERTY(bool pairClosed READ pairClosed NOTIFY pairClosedChanged)
+    Q_PROPERTY(QString before READ before NOTIFY accessChanged)
     Q_PROPERTY(QVariantMap pin READ pin NOTIFY pinChanged)
     Q_PROPERTY(int tracksRev READ tracksRev NOTIFY tracksChanged)
 
@@ -37,6 +39,8 @@ public:
     QString access() const;
     bool paired() const;
     QString pairError() const;
+    bool pairClosed() const;
+    QString before() const;
     QVariantMap pin() const;
     int tracksRev() const;
     Q_INVOKABLE void pair(const QString &pin);
@@ -62,6 +66,10 @@ signals:
     void addressChanged();
     void connectedChanged();
     void accessChanged();
+    void pairRefused();
+    void pairClosedChanged();
+    /// Its own: a page asks for the PIN's dialog again (#732).
+    void pinWanted();
     void pinChanged();
     void tracksChanged();
     void spectrum(int channel, const QList<int> &bands);

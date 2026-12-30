@@ -283,7 +283,7 @@ Rectangle {
         anchors.horizontalCenter: parent.horizontalCenter; y: 84; z: 20
         width: dt.implicitWidth + 56; height: dt.implicitHeight + 28; radius: 8; color: "#e8dcb3"
         Text { id: dt; anchors.centerIn: parent; text: down.text; color: "#2e2717"; font.family: OvcpLook.font; font.pixelSize: 18; font.weight: Font.Bold }
-        Hit { space: false; enabled: down.stranger; onClicked: { AppSettings.setupTab = "server"; screen.go("settings") } }
+        Hit { space: false; enabled: down.stranger; onClicked: Ovcp.pinWanted() }
     }
     // The sound output: red while it is lost (with the standby's button, #60), calm while on standby (with the
     // button to switch back once the main output is back).
