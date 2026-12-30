@@ -63,7 +63,7 @@ common() {
     local is
     [ -x "$(command -v cracklib-check)" ] || return 1
     is=$(LC_ALL=C cracklib-check <<<"$1") || return 1
-    [ -n "$is" ] && [[ $is != *": OK" ]]
+    [ -n "$is" ] && [[ $is != *": OK" && $is != *": error loading dictionary" ]]
 }
 
 check_country() { [[ $1 =~ ^[A-Z]{2}$ ]] || die "a country is two letters, such as SE"; }

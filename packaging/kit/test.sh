@@ -290,7 +290,10 @@ ok "as it came until its network is chosen, and the country with it"
 # the first passwords that are guessed are not for its own network; the venue's is what it is (#668)
 asks own "Rink" password1; same "$(cat "$T/out")" "no common"; same "$(nm "$own" ssid)" "OV DJ"
 asks join "Norrvik Arena" password1; says "done"; asks own "" ""; says "done"
-ok "a password that everybody guesses first is refused"
+echo 'read -r p; echo "$p: error loading dictionary"' >"$T/bin/cracklib-check.none"; sed -i '1s/^/#!\/bin\/sh\n/' "$T/bin/cracklib-check.none"; chmod +x "$T/bin/cracklib-check.none"
+mv "$T/bin/cracklib-check" "$T/bin/cracklib-check.on"; mv "$T/bin/cracklib-check.none" "$T/bin/cracklib-check"
+asks own "OV DJ" newpass99; says "done"; mv "$T/bin/cracklib-check.on" "$T/bin/cracklib-check"
+ok "a password that everybody guesses first is refused, and none is without the list of them"
 for wrong in "own|a;b|12345678" "own|Name|short" "join|Name|short" "join||12345678" "reboot||"; do
     IFS='|' read -r a b c <<<"$wrong"; asks "$a" "$b" "$c"; [[ $(cat "$T/out") == "no "* ]] || bad "taken: $wrong"
 done
