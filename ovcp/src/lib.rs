@@ -9,7 +9,7 @@
 //! - Edges, outside this library's core: [`server`] (TCP and WebSocket, feature `server`), [`sound`] (the audio
 //!   engine; rodio with feature `sound`), the media scanner ([`media`], feature `media`), the OVR fetcher
 //!   ([`feed_fetch`], feature `ovr`; [`ovr`] is its pure parser), and Spotify ([`spotify_edge`], feature `spotify`;
-//!   the hub's side is its jobs). Each can be replaced by a fake, as [`script`] and the sound tests do.
+//!   the hub's side is its jobs), and what the computer says of itself (`vitals`, feature `server`; [`health`] is its pure half). Each can be replaced by a fake, as [`script`] and the sound tests do.
 
 pub mod audio;
 pub mod automation;
@@ -30,6 +30,7 @@ pub mod genius;
 pub mod grid;
 #[cfg(feature = "server")]
 pub mod handle;
+pub mod health;
 pub mod html;
 pub mod hub;
 pub mod instance;
@@ -66,6 +67,8 @@ pub mod state;
 #[cfg(all(feature = "server", feature = "sound"))]
 pub mod tempo;
 pub mod venues;
+#[cfg(feature = "server")]
+pub mod vitals;
 pub mod watch;
 #[cfg(all(feature = "server", feature = "sound"))]
 pub mod wave;

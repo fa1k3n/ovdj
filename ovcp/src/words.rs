@@ -560,3 +560,41 @@ pub enum PlayLogOp {
     Sponsors(Wanted),
     Verify(Option<String>),
 }
+
+/// What the computer says of itself, once a step ([`crate::health`]). None: it cannot say, or not now.
+#[derive(Clone, Debug, Default, PartialEq)]
+pub struct Vitals {
+    /// Its processor, °C: the highest since the last time.
+    pub temp: Option<f32>,
+    /// From where that is hot, and from where it slows down.
+    pub limits: Option<[f32; 2]>,
+    /// Turns a minute.
+    pub fan: Option<f32>,
+    /// Its power was too weak at some time since the last time.
+    pub weak: Option<bool>,
+    /// Percent of the whole computer: all of it, this program, Spotify's player, the sound server.
+    pub cpu: Option<f32>,
+    pub cpu_engine: Option<f32>,
+    pub cpu_spotify: Option<f32>,
+    pub cpu_sound: Option<f32>,
+    /// Percent in use, and how much there is.
+    pub memory: Option<f32>,
+    pub memory_mb: Option<u64>,
+    /// Free and all, where the state is kept.
+    pub disk_mb: Option<(u64, u64)>,
+    /// Its own to the Wi-Fi that it has joined, dBm.
+    pub signal: Option<f32>,
+    /// The connections, by their number.
+    pub reached: Vec<(u64, Reached)>,
+}
+
+/// How a device reaches the computer.
+#[derive(Clone, Debug, Default, PartialEq)]
+pub struct Reached {
+    /// `wifi`: the computer's own; `cable`: its network cable. None: by a network of somebody else's.
+    pub by: Option<&'static str>,
+    /// dBm, on the computer's own Wi-Fi.
+    pub signal: Option<f32>,
+    /// To the device and back, ms.
+    pub delay: Option<f32>,
+}

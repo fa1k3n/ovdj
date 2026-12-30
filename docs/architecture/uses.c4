@@ -228,6 +228,7 @@ model {
   engineCode.edges.server -[uses]-> engineCode.edges.desks
   engineCode.edges.server -[uses]-> engineCode.edges.kit
   engineCode.edges.server -[uses]-> engineCode.edges.mic
+  engineCode.edges.server -[uses]-> engineCode.edges.vitals
   engineCode.edges.server -[uses]-> engineCode.libs.link_
   engineCode.edges.server -[uses]-> engineCode.libs.names
   engineCode.edges.server -[uses]-> engineCode.way.door
@@ -254,6 +255,8 @@ model {
   engineCode.edges.spotify_edge -[uses]-> engineCode.way.handle
   engineCode.edges.tempo -[uses]-> engineCode.shared.grid
   engineCode.edges.tempo -[uses]-> engineCode.shared.spectrum
+  engineCode.edges.vitals -[uses]-> engineCode.shared.words
+  engineCode.edges.vitals -[uses]-> engineCode.way.handle
   engineCode.edges.wave -[uses]-> engineCode.edges.media
   engineCode.edges.wave -[uses]-> engineCode.way.door
   engineCode.edges.wave -[uses]-> engineCode.way.handle
@@ -266,6 +269,7 @@ model {
   engineCode.hub.hub -[uses]-> engineCode.rules.core
   engineCode.hub.hub -[uses]-> engineCode.rules.game
   engineCode.hub.hub -[uses]-> engineCode.rules.gametype
+  engineCode.hub.hub -[uses]-> engineCode.rules.health
   engineCode.hub.hub -[uses]-> engineCode.rules.pair
   engineCode.hub.hub -[uses]-> engineCode.rules.playlog
   engineCode.hub.hub -[uses]-> engineCode.rules.state
@@ -309,6 +313,10 @@ model {
   engineCode.rules.gametype -[uses]-> engineCode.shared.instance
   engineCode.rules.gametype -[uses]-> engineCode.shared.line_
   engineCode.rules.gametype -[uses]-> engineCode.shared.words
+  engineCode.rules.health -[uses]-> engineCode.libs.names
+  engineCode.rules.health -[uses]-> engineCode.rules.core
+  engineCode.rules.health -[uses]-> engineCode.shared.line_
+  engineCode.rules.health -[uses]-> engineCode.shared.words
   engineCode.rules.playlog -[uses]-> engineCode.rules.core
   engineCode.rules.playlog -[uses]-> engineCode.shared.line_
   engineCode.rules.playlog -[uses]-> engineCode.shared.words
@@ -360,6 +368,7 @@ model {
   engineCode.start.main -[uses]-> engineCode.edges.sound
   engineCode.start.main -[uses]-> engineCode.edges.speakers
   engineCode.start.main -[uses]-> engineCode.edges.spotify_edge
+  engineCode.start.main -[uses]-> engineCode.edges.vitals
   engineCode.start.main -[uses]-> engineCode.edges.wave
   engineCode.start.main -[allowed]-> engineCode.hub.hub
   engineCode.start.main -[uses]-> engineCode.libs.names

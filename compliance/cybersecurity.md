@@ -24,6 +24,7 @@ What the marks mean is in [README.md](README.md).
 | The Spotify login, with the account's name | `spotify/web-login.json`, readable by the engine's user only |
 | The `admin` password | Only if one was chosen; kept as the system's hash |
 | Players' names | In memory only, for the game followed. Never on disk or in a log (RP-50) |
+| How the box has been the last hours (`HEALTH`), with the paired devices' names and signal | In memory only, and only for a device with full access. Never on disk or in a log (RP-229) |
 | The play log, sessions, songs | The engine's data. Songs, teams and times |
 | The settings of the network, the firewall and the updates; the public keys | The system, which is read-only, and `/etc` |
 

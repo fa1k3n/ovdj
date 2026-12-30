@@ -41,6 +41,8 @@ still works, with a line in the log. The server gives its files their new names 
 - `src/mcp.rs` (feature `mcp`): [MCP](#mcp-planning-with-a-language-model-318), for a language model that helps with planning.
 - `src/handle.rs` (feature `server`): the way to the hub for every edge: its lock, the clock, and who gets which line.
 - `src/server.rs` (feature `server`): TCP (5270) and WebSocket (5271, `/ovcp`) on one hub; the WebSocket's Origin check.
+- `src/health.rs`: how the computer, the sound, the network and the game are, now and for a while back (see `HEALTH` below); pure. `src/vitals.rs`
+  (feature `server`) asks the computer itself, once in 10 s.
 - `src/pair.rs`: pairing devices from other computers: the PIN, the tokens (see "Pairing" below).
 - `src/media.rs` (feature `media`, on with `server`): the media folder scanner, its cache and the watcher.
 - `src/config.rs` (feature `server`): `default.toml`, the venue (see below).
@@ -459,6 +461,47 @@ With the bands come how loud the channel is (#109): `"lufs"`, its short-term lou
 K-weighting, ungated) to a tenth of a LUFS, and `"peak"`, the largest sample of the last 40 ms in dBFS. Both are null
 while nothing that is measured sounds: silence (below −70 LUFS), or Spotify, whose sound is never measured (its rules).
 The sides are measured as their mean, as for a song whose two sides are the same.
+
+### How Engine is (`HEALTH`, #737)
+
+`SUBSCRIBE HEALTH` (only by name, and only with full access, else `503`: it names the devices) sends `101 HEALTH` with all there is, and
+then one every 10 s with what is new. `UNSUBSCRIBE HEALTH` ends it and leaves the other topics; `UNSUBSCRIBE` alone ends them all. Everything is
+in memory only: it is gone when Engine stops, nothing goes to the disk or a log, and nothing is sent to anybody else.
+
+The first one, shortened:
+
+    {"seq":3,"at":3600000,"limits":{"temp":[70,80],"site":[60]},
+     "now":{"is":"warn","says":[{"text":"Hot: 72 °C","text_id":"health.hot","text_values":{"temp":72},"do":"Give Engine more air. …","do_id":"health.hot.do","do_values":{"limit":80}}],
+            "memory_mb":3792,"disk_mb":[21000,29000],"power":"ok","outputs":[{"channel":1,"name":"Play! 3","state":"ok"}],
+            "wifi":{"is":"own","name":"OV DJ 4F2A"},"site":"profixio","devices":[{"name":"Tablet","by":"wifi","signal":-58,"delay":6.2}]},
+     "hour":{"every":10000,"temp":[55.1,…],"cpu":[…]},"game":{"every":60000,"temp":[…]},
+     "marks":[{"at":3105000,"for":41000,"what":"output","name":"Play! 3"}]}
+
+- **Times** (`at`) are ms since Engine started. `at` is that of the last point; the points before it are `every` ms apart. A mark's `for` is null while it goes on.
+- **`hour`** is the last hour, a point each 10 s. **`game`** is this game by the minute, the last 4 hours of it at the most; it begins when a new game does (`SESSION NEW`,
+  `RESTART`, `LOAD`, another game type or `MATCH GAME`). A minute has the highest temperature, delay and age, all its dropouts, and the mean of the rest.
+- **What comes every 10 s** has `at`, `now` and `limits` as above, `point` (the new point, only what is known: `{"temp":55.1,"cpu":12.3,"dropouts":0}`) and `marks`, those that are
+  new or have ended since the last. The game's list is made by the device from the points, or asked for with `SUBSCRIBE HEALTH` again, which sends it all.
+- A key that this computer cannot measure is not there; a value that was not known at that time is null.
+
+| Key | What it is |
+|---|---|
+| `temp` | The processor, °C, the highest in the step |
+| `fan` | Turns a minute; not on a kit, whose fan has no such wire |
+| `cpu`, `cpu_engine`, `cpu_spotify`, `cpu_sound` | Percent of the whole computer: all of it, Engine, Spotify's player, the system's sound |
+| `memory` | Percent in use |
+| `dropouts` | How many in the step, all outputs together |
+| `press` | ms from a device's command to the first sound of its song, the longest in the step. Files only: Spotify's sound comes when Spotify sends it |
+| `signal` | dBm, Engine's own to the venue's Wi-Fi |
+| `site` | s since the site of the live data last answered, while a game is followed |
+
+`now.is` is `ok`, `warn` or `bad`, and `says` everything that is wrong, the worst first, each with what to `do`. A warning: the processor at the first of its limits, power that was too weak
+or dropouts in the last minute, an output that does not answer, under 10 % left of the memory or the disk, live data older than 60 s. Bad: the second limit, a channel
+of the arena with no output that answers, under 2 % left. The limits are a Raspberry Pi's; another computer's come from its own sensor, and without them
+the temperature is only drawn. `what` of a mark is `output`, `network` (the venue's is gone, on a kit), `power` or `slow` (too hot).
+
+A device's `by` is `wifi` (the computer's own) or `cable`, and null through a network of somebody else's; `signal` is how well Engine hears it, dBm, and `delay` the way
+there and back, ms, as the system measures it. On Windows there is no temperature, power, signal or delay.
 
 ### The headphones (PFL, #215)
 

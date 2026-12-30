@@ -10,7 +10,7 @@ use crate::feed;
 use crate::grid::Grid;
 use crate::hub::Hub;
 use crate::line::Addr;
-use crate::words::{Hearing, MediaChange, Source};
+use crate::words::{Hearing, MediaChange, Source, Vitals};
 
 pub use crate::hub::{Done, Follows, Id, Job, JobOp, LogFile, LogStore, Out, SessionFile, State, Store, slug, spotify_json};
 pub use crate::ports::{Entry, Host, Led, Refused, Scripts};
@@ -192,6 +192,10 @@ impl Turn<'_> {
 
     pub fn spectrum(&mut self, channel: u32, h: Hearing) -> Out {
         self.0.spectrum(channel, h)
+    }
+
+    pub fn vitals(&mut self, v: &Vitals, now: u64) -> Out {
+        self.0.vitals(v, now)
     }
 
     pub fn no_ahead(&mut self, lane: Addr, take: u64, now: u64) -> Out {
