@@ -724,6 +724,7 @@ function main() {
     ws = null;
     if (sock) { sock.onopen = sock.onmessage = sock.onclose = null; try { sock.close(); } catch (e) { /* gone */ } }
     S.up = false;
+    health = null; healthAsked = false; healthWhy = '';
     for (const p of pending.values()) p.rej(new Error('disconnected'));
     pending.clear();
     render();
@@ -1061,6 +1062,7 @@ function main() {
 
   function onEvent(name, b) {
     b = told(b);
+    if (name === 'HEALTH') return onHealth(b);
     if (!NOT_CHECKED.has(name)) checkSoon();
     if (name === 'PLAY' || name === 'RESUME') S.from[b.layer] = Date.now() + (b.in || 0);   // the lanes are read again below
     if (name === 'PLAY' || name === 'RESUME' || name === 'END') {
@@ -2400,7 +2402,7 @@ function main() {
   function drawSetup() {
     $('nettab').hidden = !S.network || access !== 'full';
     if ($('nettab').hidden && local.page === 'network') local.page = 'gametype';
-    $('enginetab').hidden = !S.update || access !== 'full';
+    $('enginetab').hidden = access !== 'full';   // its health is every Engine's, its updates a kit's
     if ($('enginetab').hidden && local.page === 'engine' && !sending) local.page = 'gametype';
     for (const b of $('subnav').children) b.classList.toggle('on', b.dataset.page === local.page);
     for (const p of document.querySelectorAll('.page')) p.hidden = p.dataset.page !== local.page;
@@ -2472,7 +2474,59 @@ function main() {
       default: return { title: tr('The update could not be installed'), text: tr('OV DJ Engine goes on with {version}, as before.', { version: now }) };
     }
   }
+  // ---------- how it is (#737) ----------
+  // Asked for when the page is opened, and then heard for as long as the connection lasts. Nothing of it is kept here.
+  let health = null, healthFor = 'hour', healthAsked = false, healthWhy = '', healthView = null;
+  const healthClock = ms => new Date(ms).toLocaleTimeString('sv-SE', { hour: '2-digit', minute: '2-digit' });
+  function askHealth() {
+    if (healthAsked || !S.up || access !== 'full') return;
+    healthAsked = true;
+    send('SUBSCRIBE HEALTH').then(r => {
+      healthWhy = r.code === 201 ? '' : r.code === 503 ? tr('Only a device with full access can see how Engine is.') : tr('This Engine is too old to say how it is. Update it.');
+      if (healthWhy) drawHealth();
+    }).catch(() => { healthAsked = false; });
+  }
+  function onHealth(b) {
+    health = HealthOf.take(health, b, Date.now());
+    if (healthFor === 'game' && HealthOf.old(health) && local.page === 'engine') healthAsked = false;
+    if (local.page === 'engine' && !$('setup').hidden) drawHealth();
+  }
+  function drawHealth() {
+    askHealth();
+    for (const b of $('healthfor').children) b.classList.toggle('on', b.dataset.for === healthFor);
+    const why = healthWhy || (health ? '' : tr('Asking Engine …'));
+    $('healthwhy').hidden = !why; $('healthwhy').textContent = why;
+    $('healthfor').hidden = !!why; $('healthtop').hidden = $('healthbody').hidden = !!why;
+    if (why) return;
+    healthView = HealthOf.view(health, { game: healthFor === 'game', tr, site: s => SITES[s] || s, clock: healthClock });
+    // the graphs as wide as a card is, in as many columns as there is room for
+    const wide = $('health').clientWidth, n = Math.max(1, Math.min(3, Math.floor((wide + 12) / 312))), w = Math.floor((wide - 12 * (n - 1)) / n) - 31;
+    $('healthbody').style.setProperty('--cols', n);
+    const head = HealthOf.top(healthView);
+    if ($('healthtop').dataset.k !== head) { $('healthtop').innerHTML = head; $('healthtop').dataset.k = head; }   // read out only when it is another
+    const body = HealthOf.html(healthView, w, tr);
+    if ($('healthbody').dataset.k !== body) { $('healthbody').innerHTML = body; $('healthbody').dataset.k = body; }
+  }
+  $('healthfor').onclick = e => {
+    const b = e.target.closest('[data-for]');
+    if (!b || b.dataset.for === healthFor) return;
+    healthFor = b.dataset.for; healthAsked = false;   // when the game began is only in all of it
+    drawHealth();
+  };
+  $('healthbody').onpointermove = $('healthbody').onpointerdown = e => {
+    const el = e.target.closest('.hgraph');
+    for (const p of $('healthbody').querySelectorAll('.point')) if (!el || !el.contains(p)) p.innerHTML = '';
+    if (!el || !healthView) return;
+    const g = healthView.graphs.find(g => g.is === el.dataset.graph), s = el.firstElementChild, w = +s.getAttribute('width');
+    s.querySelector('.point').innerHTML = HealthOf.said(g, healthView, w, HealthOf.nearest(g, healthView, w, e.clientX - s.getBoundingClientRect().left), healthClock);
+  };
+  // a finger that is lifted leaves its answer there
+  $('healthbody').onpointerleave = e => { if (e.pointerType === 'mouse') for (const p of $('healthbody').querySelectorAll('.point')) p.innerHTML = ''; };
+  addEventListener('resize', () => { if (health && local.page === 'engine' && !$('setup').hidden) drawHealth(); });
+
   function drawEngine() {
+    $('engupdate').hidden = !S.update && !sending;
+    drawHealth();
     const s = engineSays(S.update || {});
     $('engtitle').textContent = s.title; $('engtitle').className = s.tone || '';
     $('engtext').textContent = s.text;

@@ -190,11 +190,17 @@
       </section>
       <section class="page" data-page="engine" hidden>
         <div class="sp-h">OV DJ Engine</div>
-        <div class="sp-s">Its version, and its updates.</div>
-        <div class="card setcard">
+        <div class="sp-s">How it is, its version and its updates.</div>
+        <div class="card setcard" id="engupdate">
           <div class="srow big"><div class="lbl"><b id="engtitle"></b><span id="engtext"></span><div class="engbar" id="engbar" hidden><i></i></div></div>
             <input type="file" id="engfile" accept=".ovdj-update" hidden>
             <button class="btnx" id="engfiles">Choose a file…</button><button class="btnx" id="engstop">Stop sending</button><button class="btnx" id="englater">Not now</button><button class="btnx" id="engok">Close</button><button class="btnx go" id="enginstall">Install</button></div>
+        </div>
+        <div class="health" id="health">
+          <div class="hbar"><h2>Health</h2><div class="seg" id="healthfor"><button data-for="hour" class="on">Last hour</button><button data-for="game">This game</button></div></div>
+          <div class="sp-s" id="healthwhy" hidden></div>
+          <div id="healthtop" role="status"></div>
+          <div id="healthbody"></div>
         </div>
       </section>
       <section class="page" data-page="screen" hidden>
@@ -298,7 +304,7 @@
   s.onload = () => load(files.slice(1));
   s.onerror = () => { s.remove(); setTimeout(load, 1000, files); };
   document.body.append(s);
-})(['names.js', 'app.js']);
+})(['names.js', 'health.js', 'app.js']);
 </script>
 </body>
 </html>

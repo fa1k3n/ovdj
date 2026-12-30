@@ -19,7 +19,7 @@
 // /fake/roster?away=none (a line-up not published yet), /fake/pregame?mins=8 (the game starts in 8 min, 0–0),
 // /fake/update?state=waiting&version=1.1[&by=stick][&why=…] (a kit's update, #490: Setup › OV DJ Engine; POST /update takes a file),
 // /fake/check?songs=missing|silent&ovr=none&spotify=out (what CHECK finds wrong, #401; without them all is in order),
-// /fake/kit[?venue=NAME[&joining=1]][?new=1] (new: nobody has set it up, #641; a portable kit's network, #147, on its own or on the venue's: Setup › Network; the password venue1234 lets it join), /fake/timeout (a new event), /fake/storm?ms=50&for=10000&keep=1-20 (redraws every 50 ms).
+// /fake/health?how=hot (how the engine is, #737: also laptop, old; &point=1: what comes 10 s later), /fake/kit[?venue=NAME[&joining=1]][?new=1] (new: nobody has set it up, #641; a portable kit's network, #147, on its own or on the venue's: Setup › Network; the password venue1234 lets it join), /fake/timeout (a new event), /fake/storm?ms=50&for=10000&keep=1-20 (redraws every 50 ms).
 // As the real server, the reply to a REQ id is remembered for 60 s per HELLO name: a resend runs once.
 // The players are invented.
 import http from 'node:http';
@@ -193,6 +193,25 @@ function outputEvent(c) {
   const ch = channels[c];
   ch.output = outputSum(ch);
   event('OUTPUT', { channel: +c, output: ch.output.state, error: ch.output.error, outputs: ch.outputs });
+}
+// How the engine is (#737), made up: an hour of a warm box, or of a laptop that can say little.
+let health = madeUp('fine');
+function madeUp(how) {
+  let seed = 7;
+  const rnd = () => (seed = (seed * 16807) % 2147483647) / 2147483647 - .5, walk = (f, n = 1, N = 360) => Array.from({ length: N }, (_, i) => Math.round((f(i / (N - 1)) + rnd() * n) * 10) / 10);
+  const at = 7200000, hot = how === 'hot', box = how !== 'laptop', says = (text, id, values, act, dov = {}) => ({ text, text_id: id, text_values: values, ...(act ? { do: act, do_id: id + '.do', do_values: dov } : {}) });
+  const lists = N => {
+    const spotify = walk(t => t < .3 ? 1 : 17, 1.6, N), engine = walk(() => 6.5, 1.4, N), temp = walk(t => (hot ? 58 : 48) + 9 * Math.sin(t * 2.2) + (hot ? 6.2 * Math.max(0, t - .72) / .28 : 0), 1.2, N);
+    temp[N - 1] = hot ? 72 : 55;
+    return { cpu: spotify.map((x, i) => Math.round((x + engine[i] + 8) * 10) / 10), cpu_engine: engine, cpu_spotify: spotify, cpu_sound: walk(() => 3, .8, N), memory: walk(t => 38 + (t > .3 ? 14 : 0) + 3 * t, .6, N),
+      dropouts: Array.from({ length: N }, (_, i) => hot && i === N - 2 ? 2 : 0), press: Array.from({ length: N }, (_, i) => i % 9 ? null : 46), ...(box ? { temp, site: walk(t => 12 + (t > .44 && t < .475 ? 62 * Math.sin((t - .44) / .035 * 3.14) : 0), 7, N).map(x => Math.max(3, x)) } : {}) };
+  };
+  return { at, limits: box ? { temp: [70, 80], site: [60] } : {}, hour: { every: 10000, ...lists(360) }, game: { every: 60000, ...lists(48) },
+    marks: box ? [{ at: at - 1600000, for: 40000, what: 'output', name: 'Play! 3' }] : [],
+    now: { is: hot ? 'warn' : 'ok', says: hot ? [says('Hot: 72 °C', 'health.hot', { temp: 72 }, 'Give Engine more air. At 80 °C it slows down.', { limit: 80 }), says('2 dropouts in the last minute', 'health.dropouts', { n: 2 })] : [says('Everything is fine', 'health.ok', {})],
+      memory_mb: 3792, disk_mb: [21000, 29000], outputs: [{ channel: 1, name: 'Play! 3', state: 'ok' }, { channel: 'PFL', name: 'USB', state: 'ok' }],
+      devices: [{ name: 'Desk laptop', by: 'cable', signal: null, delay: 3.6 }, { name: 'Phone', by: 'wifi', signal: -78, delay: 47.6 }],
+      ...(box ? { power: 'ok', wifi: { is: 'own', name: 'Norrvik Music' }, site: 'profixio' } : {}) } };
 }
 function event(name, body, topic = 'STATE') {
   rev++;
@@ -406,7 +425,13 @@ function run(c, p) {
       for (const [t, v] of tokens) if (v.name === p[1]) tokens.delete(t);
       return [ok(202)];
     }
-    case 'SUBSCRIBE': for (const t of (p.length > 1 ? p.slice(1) : ['STATE', 'TIME', 'MATCH'])) c.topics.add(t.toUpperCase()); return [ok(201), JSON.stringify(state(c))];
+    case 'SUBSCRIBE':
+      if (p.some(t => t.toUpperCase() === 'HEALTH')) {
+        if (!health) return ['400 SUBSCRIBE ERROR'];   // an older engine
+        setTimeout(() => { if (clients.has(c)) c.send(`101 HEALTH\r\n${JSON.stringify({ seq: ++c.seq, ...health })}\r\n`); }, 5);
+      }
+      for (const t of (p.length > 1 ? p.slice(1) : ['STATE', 'TIME', 'MATCH'])) c.topics.add(t.toUpperCase());
+      return [ok(201), JSON.stringify(state(c))];
     case 'MESSAGES': c.ids = (p[1] || '').toUpperCase() === 'IDS'; return [ok(202)];
     case 'INFO': return [ok(201), JSON.stringify({ channels: snapshot(), match: { ...match, ...sections(), events } })];
     case 'CHECK': return [ok(201), JSON.stringify(check())];
@@ -819,6 +844,14 @@ const server = http.createServer((req, res) => {
       case '/fake/warn': event('WARNING', { message: q.say, ...(q.id ? { id: q.id, values: JSON.parse(q.values || '{}') } : {}) }); break;
       case '/fake/update': setUpdate(q); break;
       case '/fake/kit': { const venue = q.venue || null; kit = { wifi: venue ? 'venue' : 'own', own: 'OV DJ', venue, password: 'abcd2345ef', address: !venue ? '10.42.0.1' : q.joining ? null : '192.168.7.31', country: 'SE', new: !!q.new, error: null }; break; }
+      case '/fake/health': {   // ?how=hot, laptop or old (an engine that has never heard of it); &point=1: ten seconds more of it
+        if (q.point) {
+          const { hour, game, marks, ...rest } = health;
+          rest.at = health.at += 10000;
+          event('HEALTH', { ...rest, point: { temp: 81, cpu: 40, dropouts: 0 }, marks: [] }, 'HEALTH');
+        } else health = q.how === 'old' ? null : madeUp(q.how || 'fine');
+        break;
+      }
       case '/fake/goal': {
         const e = { id: '3405-goal-NOR', type: 'goal', period: 2, clock: '34:05', team: 'NOR', read: false,
           details: { score: [3, 1], situation: 'EQ', scorer: P(14, 'Måns', 'Exempelsson'), assists: [] } };
