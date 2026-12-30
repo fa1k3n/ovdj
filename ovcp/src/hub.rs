@@ -2334,6 +2334,14 @@ impl Hub {
         out
     }
 
+    /// The song of start `take` waits for its disk.
+    pub fn waits_take(&mut self, lane: Addr, take: u64, now: u64) -> Out {
+        if self.takes.get(&lane) == Some(&take) {
+            self.core.waits_for_disk(lane);
+        }
+        self.tick(now)
+    }
+
     /// Audio instructions out, each lane's starts counted (see [`Hub::position`]).
     fn audio(&mut self, audio: Vec<Audio>, out: &mut Out) {
         for a in &audio {

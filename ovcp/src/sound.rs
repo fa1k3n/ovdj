@@ -293,6 +293,8 @@ pub enum Report {
     Failed { lane: Addr, take: u64, error: String },
     /// It cannot, as the disk it is on does not answer: the core ends it too, and tells people.
     Stalled { lane: Addr, take: u64 },
+    /// The disk it is on does not answer yet, and it is waited for, [`NO_SOUND`] at most: a song that is over before that has not been heard (#676).
+    Waits { lane: Addr, take: u64 },
     /// The Spotify song asked for with [`Audio::Ready`] sounds: it can be started.
     Sounds { lane: Addr, clip: String },
     /// It cannot be played.
@@ -614,6 +616,8 @@ struct Slow {
     fade_in: u64,
     since: u64,
     paused: bool,
+    /// [`Report::Waits`] was sent.
+    told: bool,
 }
 
 #[derive(Default)]
@@ -816,7 +820,12 @@ impl<D: Device> Sound<D> {
                 l.now = Some(p);
             }
             Ok(None) => {} // no output now; the hub replays it when the output is back
-            Err(e) if e == NO_ANSWER && now.saturating_sub(s.since) < NO_SOUND => l.slow = Some(s),
+            Err(e) if e == NO_ANSWER && now.saturating_sub(s.since) < NO_SOUND => {
+                if !s.told {
+                    reports.push(Report::Waits { lane, take: l.take });
+                }
+                l.slow = Some(Slow { told: true, ..s });
+            }
             Err(e) => reports.push(failed(lane, l.take, &s.clip, &e)),
         }
     }
@@ -946,7 +955,7 @@ impl<D: Device> Sound<D> {
                     Ok(None) => {}
                     // Then not on the beat, but it plays.
                     Err(e) if e.ends_with(NO_ANSWER) => {
-                        l.slow = Some(Slow { clip: clip.clone(), from: meet.from, fade_in: meet.fade, since: now, paused: false })
+                        l.slow = Some(Slow { clip: clip.clone(), from: meet.from, fade_in: meet.fade, since: now, paused: false, told: false })
                     }
                     Err(error) => reports.push(Report::Failed { lane: *lane, take: l.take, error }),
                 }
@@ -1001,7 +1010,7 @@ impl<D: Device> Sound<D> {
                 }
                 self.open_file(
                     *lane,
-                    Slow { clip: clip.clone(), from: *from, fade_in: full(*fade_in), since: now, paused: false },
+                    Slow { clip: clip.clone(), from: *from, fade_in: full(*fade_in), since: now, paused: false, told: false },
                     now,
                     &mut reports,
                 );
@@ -2045,8 +2054,8 @@ mod tests {
         let stuck = s.locate.path("goals/a").unwrap();
         s.device.stuck = vec![stuck];
         let playing = |s: &Sound<FakeDevice>, l: u32| s.lanes[&at(l)].now.as_ref().map(|p| p.clip.clone());
-        assert!(s.apply(&start(60, "goals/a", 0), 0).is_empty());
-        assert!(s.apply(&start(20, "goals/b", 0), 10).is_empty());
+        assert_eq!(s.apply(&start(60, "goals/a", 0), 0), [Report::Waits { lane: at(60), take: 1 }]);
+        assert!(s.apply(&start(20, "goals/b", 0), 10).is_empty(), "said once");
         assert_eq!((playing(&s, 60), playing(&s, 20).as_deref()), (None, Some("goals/b")));
         // it answers within the time: it plays
         assert!(s.step(4_000).is_empty());
