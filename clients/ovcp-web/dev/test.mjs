@@ -31,7 +31,7 @@ assert.equal(networkCommand('JOIN', 'Guest', '', ''), 'NETWORK JOIN Guest');
 {
   const H = createRequire(import.meta.url)('../health.js'), T0 = Date.UTC(2026, 11, 30, 20, 5), clock = ms => new Date(ms).toISOString().slice(11, 16);
   const fill = (s, v = {}) => s.replace(/\{(\w+)\}/g, (all, k) => k in v ? v[k] : all), view = (m, game = false) => H.view(m, { game, tr: fill, site: s => ({ profixio: 'Profixio' })[s], clock });
-  const now = (more = {}) => ({ is: 'ok', says: [{ text: 'Everything is fine' }], memory_mb: 3792, disk_mb: [21400, 29000], power: 'ok', outputs: [{ channel: 1, name: 'Play! 3', state: 'ok' }, { channel: 'PFL', name: 'USB', state: 'ok' }],
+  const now = (more = {}) => ({ is: 'ok', says: [{ text: 'Everything is fine' }], memory_mb: 3792, disk_mb: [21400, 29000], power: 'ok', outputs: [{ channel: 1, name: 'Play! 3', state: 'ok' }, { channel: 2, name: 'Play! 3', state: 'ok' }, { channel: 'PFL', name: 'USB', state: 'ok' }],
     devices: [{ name: 'Desk', by: 'cable', signal: null, delay: .6 }, { name: 'Phone', by: 'wifi', signal: -78, delay: 48.2 }], ...more });
   assert.equal(H.take(null, { at: 1, now: now(), point: {} }, T0), null, 'what is new says nothing without what was');
   let m = H.take(null, { at: 7200000, limits: { temp: [70, 80], site: [60] }, now: now({ wifi: { is: 'own', name: 'OV DJ' }, site: 'profixio' }), marks: [{ at: 5000000, for: 40000, what: 'output', name: 'Play! 3' }],
@@ -57,6 +57,9 @@ assert.equal(networkCommand('JOIN', 'Guest', '', ''), 'NETWORK JOIN Guest');
   for (let i = 1; i < 400; i++) m = H.take(m, { at: 7220000 + i * 10000, limits: {}, now: now(), point: { temp: 60 } }, T0);
   v = view(m);
   assert.deepEqual([graph('temp').points.length, graph('dropouts').points.length, H.old(m)], [360, 60, true]);
+  // two channels on one sound card are one row (#744)
+  m.now.outputs[1].state = 'lost';
+  assert.deepEqual(view(m).outputs.map(o => [o.name, o.value]), [['Play! 3', 'Lost'], ['Headphones', 'Ready']]);
   // names are text, never markup
   m.now.devices[0].name = '<img src=x>';
   assert.ok(!H.html(view(m), 300, fill).includes('<img'));

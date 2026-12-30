@@ -94,6 +94,8 @@ const HealthOf = (() => {
 
     v.outputs = (now.outputs || []).map(o => ({ name: o.channel === 'PFL' ? tr('Headphones') : o.name, gaps: gaps('output', o.name), wrong: o.state === 'lost' || o.state === 'missing',
       value: o.state === 'ok' ? tr('Ready') : o.state === 'lost' ? tr('Lost') : o.state === 'missing' ? tr('Not found') : tr('No sound') }));
+    // Music and Effects on the same sound card are one row (#744), as wrong as the worse of them
+    v.outputs = v.outputs.filter((o, i, all) => all.findIndex(x => x.name === o.name && x.wrong === (all.some(y => y.name === o.name && y.wrong))) === i);
     const lost = lastMark('output');
     v.outputNote = !lost ? '' : known(lost.for) ? tr('{name} was lost {at}, back after {n} s', { name: lost.name, at: at(lost.at), n: n(lost.for / 1000) }) : tr('{name} has been lost since {at}', { name: lost.name, at: at(lost.at) });
     v.devices = (now.devices || []).map(d => {
