@@ -212,8 +212,8 @@ private slots:
     /// Requirements: DC-138. A goal shortcut asks who scored, when players have songs and OVR does not tell.
     void aGoalShortcutAsksWhoScored() {
         const auto count = [&](const QString &c) { return fake->commands().count(c); };
-        const auto list = [&](bool on) {
-            fake->push("AUTOMATION", QString(R"({"instances":[{"id":1,"script":"goal-song","on":%1,"params":{"away":"1-50","away_players":[{"number":17,"clip":"sfx/air horn"},{"number":1,"clip":"goals/rock-the-rink"}]}}]})").arg(on ? "true" : "false"));
+        const auto list = [&](bool on, const QString &choose = R"("choose":1,)") {
+            fake->push("AUTOMATION", QString(R"({"instances":[{"id":1,"script":"goal-song","on":%1,"params":{%2"away":"1-50","away_players":[{"number":17,"clip":"sfx/air horn"},{"number":1,"clip":"goals/rock-the-rink"}]}}]})").arg(on ? "true" : "false", choose));
             return QTest::qWaitFor([&] { return !client->state()["automation"].toArray().isEmpty() && client->state()["automation"].toArray().first().toObject()["on"].toBool() == on; }, 2000);
         };
         QVERIFY(list(true));
@@ -226,11 +226,12 @@ private slots:
         QCOMPARE(who.size(), 2);
         QCOMPARE(who[0].toMap()["number"].toInt(), 1); // in the order of their numbers
         QCOMPARE(who[1].toMap()["title"].toString(), "Air Horn");
+        QCOMPARE(game->asking()["wait"].toInt(), 1000);
         // the player's song, once
         game->scorer(17);
         QVERIFY(game->asking().isEmpty());
         QVERIFY(gotCommand("PLAY 1-50 \"sfx/air horn\" ONCE"));
-        // nobody is chosen: the team's, after a second
+        // nobody is chosen: the team's, after as long as the automation says (#688)
         game->tapPad("1-50");
         QCOMPARE(game->asking()["addr"].toString(), "1-50");
         QTest::qWait(500);
@@ -255,6 +256,18 @@ private slots:
         QVERIFY(game->asking().isEmpty());
         QTest::qWait(1200);
         QCOMPARE(count("PLAY 1-50"), 2);
+        // 5 s when it does not say, never less for typing, and no more than there may be
+        const auto waits = [&](const QString &choose) {
+            fake->push("AUTOMATION", R"({"instances":[]})");
+            if (!QTest::qWaitFor([&] { return client->state()["automation"].toArray().isEmpty(); }, 2000) || !list(true, choose) || !game->askScorer("1-50"))
+                return -1;
+            game->holdAsking(1);
+            return game->asking()["wait"].toInt();
+        };
+        QCOMPARE(waits(""), 5000);
+        game->dropAsking();
+        QCOMPARE(waits(R"("choose":60,)"), 15000);
+        game->dropAsking();
         // switched off, it asks nothing
         QVERIFY(list(false));
         QVERIFY(!game->askScorer("1-50"));

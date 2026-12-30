@@ -31,6 +31,8 @@ Players And Their Songs Are Set In Automation
     Go To    automation
     Click    script-goal-song-add
     Click    auto-set-home-1-60
+    # how long it is asked who scored (#688)
+    Item Property Should Be    auto-set-choose    text    5 s
     Click    auto-make
     Text Should Be    auto-1-name    Goal song at a goal
     A Player Gets The Song    17    away horn
@@ -83,7 +85,7 @@ What Is Live Works Under The Question
     Should Be Visible    now-bar
     Click    ovcp-pad-1-60
     Should Be Visible    who-scored
-    # with a 1 it waits for a 7, for 3 s and not 1: time enough for what follows on a busy computer
+    # with a 1 it waits for a 7, and from the beginning again: time enough for what follows on a busy computer
     Press Key    1
     FOR    ${name}    IN    ovcp-announce    ovcp-stop    ovcp-stopnow
         Should Not Overlap    who-card    ${name}
@@ -106,9 +108,32 @@ What Is Live Works Under The Question
 
 With Nobody Chosen It Is The Team's
     [Tags]    DC-138
+    Go To    automation
+    Click    auto-1
+    Click    auto-set-choose-less
+    Item Property Should Be    auto-set-choose    text    4 s
+    Click    auto-set-choose-less
+    OVCP Log Should Contain    "choose":3
+    Go To    in-game
     Press Key    F1
     Should Be Visible    who-scored
-    Should Not Be Visible    who-scored    timeout=3s
+    # a second was too little (#688)
+    Sleep    1.5s
+    Should Be Visible    who-scored    timeout=0.1s
+    Text Should Be    ovcp-np-title    Nothing playing
+    Should Not Be Visible    who-scored    timeout=5s
+    Text Should Be    ovcp-np-title    Rock The Rink
+    Click    ovcp-stop
+    Text Should Be    ovcp-np-title    Nothing playing
+    # Enter: at once
+    The Box Gets    LOADBG 1-60 goals/rock-the-rink
+    Go To    planning
+    Should Be Visible    plan-1-60-0
+    Go To    in-game
+    Press Key    F1
+    Should Be Visible    who-scored
+    Press Key    Return
+    Should Not Be Visible    who-scored    timeout=1s
     Text Should Be    ovcp-np-title    Rock The Rink
     Click    ovcp-stop
     Text Should Be    ovcp-np-title    Nothing playing
@@ -117,5 +142,5 @@ With Nobody Chosen It Is The Team's
     Should Be Visible    who-scored
     Press Key    Escape
     Should Not Be Visible    who-scored
-    Sleep    1.5s
+    Sleep    3.5s
     Text Should Be    ovcp-np-title    Nothing playing

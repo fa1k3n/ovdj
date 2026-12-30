@@ -29,6 +29,7 @@ StreamDeck::StreamDeck(OvcpLink *link, OvcpGame *game, Control *settings, QObjec
         emit changed();
         draw();
     });
+    connect(m_game, &OvcpGame::askingChanged, this, &StreamDeck::draw);
     connect(m_settings, &Control::skinChanged, this, &StreamDeck::draw);
     connect(m_settings, &Control::announceChanged, this, &StreamDeck::draw);
     connect(m_settings, &Control::keysChanged, this, [this] {
@@ -194,6 +195,23 @@ Deck::State StreamDeck::state() const {
         if (s.id != s.lane() || s.actions.size() > 1 || !s.name.isEmpty() || !s.icon.isEmpty() || !s.color.isEmpty())
             st.own[s.id] = {s.lane(), s.name.isEmpty() && s.lane().isEmpty() ? m_game->automationName(s.actions.value(0).arg) : s.name,
                             s.icon.isEmpty() && s.lane().isEmpty() ? Shortcuts::iconOf({"run", {}}) : s.icon, s.color, s.actions.size() > 1};
+    }
+    // who scored? (#688): every shortcut stays where it is, and the players are on the keys that have none, as many as there are. A
+    // second press of the goal's own key is the team's song, and it says so
+    if (const QVariantMap ask = m_game->asking(); !ask.isEmpty()) {
+        for (const QString &id : std::as_const(shown))
+            if (const Deck::Lane *l = st.laneOf(id); l && l->addr() == ask.value("addr").toString()) {
+                if (!st.own.contains(id))
+                    st.own[id] = {id, {}, {}, {}};
+                st.own[id].name = tr("Team's song");
+                st.own[id].more = false;
+            }
+        for (const QVariant &v : ask.value("players").toList()) {
+            const QVariantMap p = v.toMap();
+            const QString number = p.value("number").toString(), name = p.value("name").toString();
+            shown << Who + number;
+            st.own[shown.last()] = {{}, {}, {}, {}, false, name.isEmpty() ? p.value("title").toString() : name, false, number};
+        }
     }
     st.shown = shown;
     return positions(st);
@@ -474,6 +492,9 @@ void StreamDeck::key(int key, bool down) {
         if (chosen && pad != "someone")
             m_game->tapPad(pad);
         m_someone = !chosen;
+    } else if (pad.startsWith(Who)) {
+        if (down)
+            m_game->scorer(pad.mid(Who.size()).toInt());
     } else if (st.own.contains(pad)) {
         // with all it does, as on the screen: one that announces acts when it is let go of, as it can be held
         if (m_game->announces(pad)) {

@@ -1314,7 +1314,7 @@
         <translation>Wi-Fi</translation>
     </message>
     <message>
-        <source>%1 makes its own network, or joins the venue&apos;s.</source>
+        <source>%1 makes its own network, or joins the venue's.</source>
         <translation>%1 gör ett eget nät, eller ansluter till arenans.</translation>
     </message>
     <message>
@@ -1322,7 +1322,7 @@
         <translation>Eget</translation>
     </message>
     <message>
-        <source>The venue&apos;s</source>
+        <source>The venue's</source>
         <translation>Arenans</translation>
     </message>
     <message>
@@ -6632,6 +6632,10 @@
         <translation>%1 av %2</translation>
     </message>
     <message>
+        <source>Team's song</source>
+        <translation>Lagets låt</translation>
+    </message>
+    <message>
         <source>Error %1</source>
         <translation>Fel %1</translation>
     </message>
@@ -6957,6 +6961,10 @@
     <message>
         <source>The team's song</source>
         <translation>Lagets låt</translation>
+    </message>
+    <message>
+        <source>Enter</source>
+        <translation>Retur</translation>
     </message>
 </context>
 <context>
@@ -7345,15 +7353,15 @@
         <translation>Eget nät</translation>
     </message>
     <message>
-        <source>Works in every arena. Phones and computers join %1&apos;s Wi-Fi.</source>
+        <source>Works in every arena. Phones and computers join %1's Wi-Fi.</source>
         <translation>Fungerar i alla arenor. Telefoner och datorer ansluter till Wi-Fi från %1.</translation>
     </message>
     <message>
-        <source>The venue&apos;s network</source>
+        <source>The venue's network</source>
         <translation>Arenans nät</translation>
     </message>
     <message>
-        <source>Phones keep their internet. You need the name and the password of the arena&apos;s Wi-Fi.</source>
+        <source>Phones keep their internet. You need the name and the password of the arena's Wi-Fi.</source>
         <translation>Telefonerna behåller internet. Du behöver namnet och lösenordet till arenans Wi-Fi.</translation>
     </message>
     <message>
@@ -7377,7 +7385,7 @@
         <translation>När du sparar kopplas alla telefoner och datorer från: de får ansluta till det nya nätet.</translation>
     </message>
     <message>
-        <source>Now join the venue&apos;s Wi-Fi</source>
+        <source>Now join the venue's Wi-Fi</source>
         <translation>Anslut nu till arenans Wi-Fi</translation>
     </message>
     <message>
@@ -7393,7 +7401,7 @@
         <translation>Den här datorn tappar %1, eftersom dess Wi-Fi är nytt.</translation>
     </message>
     <message>
-        <source>Join %1 in this computer&apos;s Wi-Fi settings.</source>
+        <source>Join %1 in this computer's Wi-Fi settings.</source>
         <translation>Anslut till %1 i datorns Wi-Fi-inställningar.</translation>
     </message>
     <message>
@@ -7459,7 +7467,7 @@
         <translation>Ett annat nät …</translation>
     </message>
     <message>
-        <source>The network&apos;s name, exactly as it is written</source>
+        <source>The network's name, exactly as it is written</source>
         <translation>Nätets namn, exakt som det skrivs</translation>
     </message>
     <message>

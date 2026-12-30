@@ -3,7 +3,7 @@ import { createRequire } from 'node:module';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import { texts } from './words.mjs';
-const { wrongOwn, networkCommand, gameOn, beforeGame, feedOf, feedText, split, quote, Framer, anyDucked, announceCommands, stopCommands, padCommand, newGameCommand, resendsItself, stopNowCommands,
+const { whoScored, whoTyped, wrongOwn, networkCommand, gameOn, beforeGame, feedOf, feedText, split, quote, Framer, anyDucked, announceCommands, stopCommands, padCommand, newGameCommand, resendsItself, stopNowCommands,
   stoppableLanes, stopOrder, groupsOf, nextUp, nextEffectAddr, gameTypePreview, gameTypeFile, gameTypeWords, gameTypeIn, refusalReason, laneSound, addToLane, removeFromLane, cueOnLane, padLayout, sheetDefaultHeight, personName, readoutOrder,
   lineupState, startOf, waveBars, setupNote, laneTime, laneRuns, standbyPlan, teamsCommand, clockCommand, formatLabel, formatBreak, handsOver, handOverOf, coverLayer, howOver, ARMS,
   tr, languageOf, setLanguage, told, toldRefusal } = createRequire(import.meta.url)('../app.js');
@@ -27,6 +27,20 @@ assert.deepEqual([wrongOwn('Rink', 'goal-horn-27'), wrongOwn('', 'goal-horn-27')
   ['', 'name', 'name', 'name', 'password', 'password']);
 assert.equal(networkCommand('OWN', 'Norrvik Music', 'goal-horn-27', 'SE'), 'NETWORK OWN "Norrvik Music" goal-horn-27 COUNTRY SE');
 assert.equal(networkCommand('JOIN', 'Guest', '', ''), 'NETWORK JOIN Guest');
+// RW-51: who scored? (#688)
+const list = [{ number: 17, clip: 'a' }, { number: 1, clip: 'b' }, { number: 9, clip: 'c' }];
+const goal = (params, more = {}) => [{ script: 'hand-over', on: true }, { script: 'goal-song', on: true, params: { home: '1-60', home_players: list, ...params }, ...more }];
+const asked = whoScored(goal({}), {}, {}, '1-60');
+assert.deepEqual([asked.wait, asked.side, asked.players.map(p => p.number)], [5000, 'home', [1, 9, 17]]);
+assert.deepEqual([12, 0, 99].map(choose => whoScored(goal({ choose }), {}, {}, '1-60').wait).map(w => w >= 1000 && w <= 15000), [true, true, true]);
+assert.equal(whoScored(goal({ choose: 12 }), {}, {}, '1-60').wait, 12000);
+assert.equal(whoScored(goal({}), {}, {}, '1-50'), null, 'another shortcut');
+assert.equal(whoScored(goal({}, { on: false }), {}, {}, '1-60'), null, 'off');
+assert.equal(whoScored(goal({ home_players: [] }), {}, {}, '1-60'), null, 'nobody has a song');
+assert.equal(whoScored(undefined, {}, {}, '1-60'), null);
+const from = (adapter, state) => !!whoScored(goal({}), { matchdata: { adapter, state } }, {}, '1-60');
+assert.deepEqual([from('ovr', 'ok'), from('genius', 'ok'), from('ovr', 'stale'), from('ovr', 'waiting'), from(null, null)], [false, false, true, true, true], 'a site that answers tells who');
+assert.deepEqual([whoTyped(list, '1'), whoTyped(list, '17'), whoTyped(list, '9'), whoTyped(list, '2')], [{ number: 1, done: false }, { number: 17, done: true }, { number: 9, done: true }, null]);
 
 // RW-29: what feeds the game time and the match data (#191), said by the server or, by an older one, not.
 // RW-36: only an address that is one goes into the page's style.
