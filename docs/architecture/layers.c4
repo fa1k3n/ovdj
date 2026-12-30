@@ -497,6 +497,11 @@ model {
           path 'clients/qt/src/gamecheck'
         }
       }
+      kitnetwork = module 'kitnetwork' {
+        metadata {
+          path 'clients/qt/src/kitnetwork'
+        }
+      }
       kitupdate = module 'kitupdate' {
         metadata {
           path 'clients/qt/src/kitupdate'

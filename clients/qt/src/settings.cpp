@@ -14,7 +14,7 @@
 #include <QJsonObject>
 
 static const QStringList SongViews{"list", "covers", "grid"}, SongSorts{"artist", "name", "length", "tempo", "added"};
-static const QStringList SetupTabs{"server", "sound", "game", "venues", "controllers", "spotify", "look", "admin"};
+static const QStringList SetupTabs{"server", "network", "sound", "game", "venues", "controllers", "spotify", "look", "admin"};
 
 Settings::Settings(QObject *parent)
     : QObject(parent), m_store(QSettings::IniFormat, QSettings::UserScope, "ovdj-desktop", "desktop") {

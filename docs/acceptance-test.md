@@ -1052,7 +1052,7 @@ Needs: the standard game, songs on **Home goal** and **Break music**, and no han
 
 ### A49. A goal song for each player
 
-Covers: DC-137, DC-138, RP-173, RP-174, RW-50, SD-38
+Covers: DC-137, DC-138, RP-173, RP-174, RW-51, SD-38
 Needs: the standard game with songs on **Home goal**, and two more songs in **Media**, one with in and out points. For steps 8 and 9 a
 game on OVR, as A36.
 
@@ -1145,8 +1145,9 @@ Needs: the standard game, no game followed on OVR, a phone that is paired, and h
    gone on as if Engine had never been away, and the bar at the top says to check it against the arena's.
 6. Press the score, write 18:50 and press **Set the clock**. → Ten seconds later: "1 minute left of the 1st period: announce it", and it counts down. Press
    **Stop the clock**. → The time is gone from the banner. Press **Start the clock**. → It is back.
-7. Add **The intermission ends** with the intermission 1 minute and 30 s before. Set the clock to 20:00. → The clock stands. 30 s later: "The
-   intermission is soon over". Press **Next period**. → The banner goes.
+7. Add **The intermission ends** with the intermission 1 minute and 30 s before. On the phone, press the score, write 2500 and press
+   **Set the clock**. → It says to write a time from 0:00 to 20:00, and the clock goes on as before. Write 2000 and press it again. → 20:00 on
+   both screens, and the clock stands. 30 s later: "The intermission is soon over". Press **Next period** in **In-game**. → The banner goes.
 8. Follow a game on OVR that is played and add **A penalty ends**. → About 10 s before a player is back: "Player back: #17 home", with the right number and
    side, and no name. It can be some seconds wrong, as OVR is late.
 9. Remove the automations.
@@ -2105,10 +2106,11 @@ Needs: G1. The Pi, its sound card and a phone. The box's display if there is one
 2. Join it with the password: the display shows it in turn with **Ready**, and it is the one on the label. Open <http://ovdj.local>. If that
    fails: <http://10.42.0.1>. Write down which one worked. → The web screen asks for a **PIN**, and the display shows it within some seconds.
    Without a display: `sudo ovdj-kit pin`. Type it. → You are in, and the password is gone from the display.
+   A guide asks for the country and the kit's network (#641): press **Skip**. G3 changes the network, and G14 tests the guide.
 3. Press **Home goal**. → A sample song in the loudspeaker. **Stop music** fades it.
 4. Run `sudo ovdj-kit sound` on the Pi. → The outputs. Choose another with `sudo ovdj-kit sound NAME`, for example HDMI. Then go back.
 5. Copy a song of your own to `/home/ovdj/Music`. → It is in **Media** after a few seconds.
-6. Connect OV DJ Desktop on a laptop on the same Wi-Fi to `ovdj.local`. → It asks for the PIN, and the display shows it. Pair. **Setup › Spotify** asks to fetch Widevine first (G11).
+6. Connect OV DJ Desktop on a laptop on the same Wi-Fi to `ovdj.local`. → It asks for the PIN, and the display shows it. Pair. The guide opens here too: press **Skip**. **Setup › Spotify** asks to fetch Widevine first (G11).
 
 ### G3. Another Wi-Fi name and password **[HW]**
 
@@ -2128,8 +2130,8 @@ Needs: G3, opened as `http://ovdj.local`, a Wi-Fi you know, and for step 3 OV DJ
 2. Choose yours, write a **wrong** password and press **Join**. → Within about a minute the kit's own network is back, and the screen says what went
    wrong.
 3. Do it again with the right password. Join the same network with the phone. → <http://ovdj.local> opens, and does not ask for a PIN again. **Setup › Network** says
-   **On** your network and the address, and so do OV DJ Desktop's **Setup › Server** when it is connected to `ovdj.local` and, in turn with the address, the
-   display. Connect the desk to the laptop's own Engine. → **Setup › Server** says nothing about a network.
+   **On** your network and the address, and so does OV DJ Desktop's **Setup › Network** when it is connected to `ovdj.local` and, in turn with the address, the
+   display. Connect the desk to the laptop's own Engine. → **Setup** has no tab **Network**.
 4. Open it on another phone. → That one must give a PIN: the display shows it, or `sudo ovdj-kit pin`.
 5. Switch your Wi-Fi's router off and on again, with nobody touching the kit. → When the router is back, so is the kit, on the same network.
 6. Switch the router off for five minutes. → After about two minutes the kit makes its own network. The display says **Hittar inte** and the network's name, in turn with
@@ -2248,7 +2250,7 @@ Needs: the box of #532, with a card as in G9 and an `admin` password in **ovdj-k
    sides, and easy to read from where you stand?
 2. Run `ssh admin@ovdj.local`, and there `sudo /usr/libexec/ovdj/ovdj-panel check`. → **ok** on every line. If not, it says what to look at. If the display and
    the lamp are both missing, run `ls /proc/device-tree/leds` and send what it says: Fedora may have started with another device tree than the Pi's.
-3. Open <http://ovdj.local> on a phone, and press **Home goal**. → Loud and clear from LINE OUT, on a new card where only the `admin` line in **ovdj-kit.txt** was changed (#652). The display has the song and who made it, **1 skärm**, a bar that grows as it
+3. Open <http://ovdj.local> on a phone, press **Skip** if a guide asks for the kit's network, and press **Home goal**. → Loud and clear from LINE OUT, on a new card where only the `admin` line in **ovdj-kit.txt** was changed (#652). The display has the song and who made it, **1 skärm**, a bar that grows as it
    plays, and two meters, **L** and **R**, that follow the music with no delay you can see.
 4. Copy a song with a cover and a long title to the kit, and play it. → The cover is on the left, and the title moves to its end and begins again, evenly. Listen for a
    minute, also while the title moves. → No gaps in the sound. Play a song with one side silent. → Only the other meter moves.
@@ -2291,7 +2293,7 @@ Needs: G9, a laptop with OV DJ Desktop, and a published release newer than what 
 
 ### G14. The v1 box, built and tested **[HW]**
 
-Covers: RP-199, RP-207, RP-208, RP-209, RP-210, RP-213, RP-214, RP-220, RP-222
+Covers: RP-199, RP-207, RP-208, RP-209, RP-210, RP-213, RP-214, RP-220, RP-222, RP-224, RW-50, DC-185
 The box as built (#147, #532), before any v2 idea. The owner froze v1 on 2026-12-28: Raspberry Pi 4 (4 GB), the PETG-CF case with the steel plate,
 the Noctua 40 mm fan, the Sound Blaster Play! 3 to the RCA jacks, the 3.12" SSD1322 display, the green lamp, the front button, the lit power rocker, the scoreboard
 input (PC817), the MT7612U Wi-Fi with its antenna, the front USB socket, LAN. Each step is **pass** or **fail**; write down the numbers. A fail is fixed, or
@@ -2311,6 +2313,10 @@ written down as an issue, before the box goes to a venue.
 **First start**
 5. **Boot time.** Switch on and time it. → **Pass**: the display moves within 15 s, and says **Ready** with the address within 90 s.
    Then open the address on a phone and press **Home goal**, with nothing else done to the box since it was switched on. → **Pass**: the song is heard from the RCA output (#652).
+   A guide opened on the phone when it connected: press **Skip** for now. The laptop asks too, when OV DJ Desktop connects on the box's Wi-Fi: skip it there as well.
+   - **The first start's guide** (#641), when nothing plays: on the phone, **Setup › Network**, **Guide**, **Open**. Choose the country, **Its own network**, and a name and a password of
+     your own. → **Pass**: the phone says which network to join, and within a minute the box's display shows the new name and password. Join it with the phone and go back to the page: it goes on by
+     itself, and **Setup › Network** has the new name. Join it with the laptop: OV DJ Desktop finds the box, and does not ask again. Switch the box off and on. → **Pass**: the same network comes back, and no screen asks.
 6. **The display, the lamp and the button**: G12, steps 1–3 and 7–8. → **Pass**: as written there.
 
 **Heat** (the case is PETG-CF; PETG softens at about 80 °C)

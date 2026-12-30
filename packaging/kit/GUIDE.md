@@ -10,6 +10,8 @@ A small box that plays the music at a hockey game. You run it from a phone, a ta
    that the network has no internet: stay on it.
 4. **Screen:** open **http://ovdj.local**. If it does not open, open **http://10.42.0.1**. It asks for a PIN, once
    for each phone: the display shows it. Without a display, see below.
+   The first time, a guide asks for your country, and a name and a password of your own for the Wi-Fi, or the venue's Wi-Fi. Join the new network
+   with the phone, and go back to the page. **Skip** does it later: Setup › Network, **Guide**.
 5. **Play:** press **Home goal**. Press **Stop music** to fade it out.
 
 The songs on it are samples, made for the kit and free to use anywhere.

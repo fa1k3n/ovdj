@@ -19,7 +19,7 @@
 // /fake/roster?away=none (a line-up not published yet), /fake/pregame?mins=8 (the game starts in 8 min, 0–0),
 // /fake/update?state=waiting&version=1.1[&by=stick][&why=…] (a kit's update, #490: Setup › OV DJ Engine; POST /update takes a file),
 // /fake/check?songs=missing|silent&ovr=none&spotify=out (what CHECK finds wrong, #401; without them all is in order),
-// /fake/kit[?venue=NAME[&joining=1]] (a portable kit's network, #147, on its own or on the venue's: Setup › Network; the password venue1234 lets it join), /fake/timeout (a new event), /fake/storm?ms=50&for=10000&keep=1-20 (redraws every 50 ms).
+// /fake/kit[?venue=NAME[&joining=1]][?new=1] (new: nobody has set it up, #641; a portable kit's network, #147, on its own or on the venue's: Setup › Network; the password venue1234 lets it join), /fake/timeout (a new event), /fake/storm?ms=50&for=10000&keep=1-20 (redraws every 50 ms).
 // As the real server, the reply to a REQ id is remembered for 60 s per HELLO name: a resend runs once.
 // The players are invented.
 import http from 'node:http';
@@ -394,9 +394,10 @@ function run(c, p) {
       const op = (p[1] || '').toUpperCase();
       if (!op) return [ok(201), JSON.stringify(kit)];
       if (op === 'SCAN') return [ok(201), JSON.stringify([{ name: 'Norrvik Arena', signal: 88, needs: 'password' }, { name: 'Norrvik Guest', signal: 71, needs: 'nothing' }, { name: 'Staff', signal: 50, needs: 'login' }, { name: 'Kiosk', signal: 22, needs: 'password' }])];
-      const wrong = op === 'JOIN' && p[3] && p[3] !== 'venue1234';
-      if (op === 'OWN') Object.assign(kit, { wifi: 'own', venue: null, address: '10.42.0.1', error: null }, p[2] ? { own: p[2], password: p[3] } : {});
-      else if (!wrong) Object.assign(kit, { wifi: 'venue', venue: p[2], address: '192.168.7.31', error: null });
+      const wrong = op === 'JOIN' && p[3] && p[3] !== 'COUNTRY' && p[3] !== 'venue1234';
+      if (op === 'OWN') Object.assign(kit, { wifi: 'own', venue: null, address: '10.42.0.1', error: null }, p[2] && p[2] !== 'COUNTRY' ? { own: p[2], password: p[3], new: false } : {});
+      else if (!wrong) Object.assign(kit, { wifi: 'venue', venue: p[2], address: '192.168.7.31', new: false, error: null });
+      const at = p.indexOf('COUNTRY', 3); if (at > 0) kit.country = p[at + 1];
       if (wrong) kit.error = `the kit could not join ${p[2]}, and makes its own network again`;
       setTimeout(() => { refuseUntil = Date.now() + 2500; for (const c of clients) c.sock.destroy(); }, 300);
       return [ok(202)];
@@ -817,7 +818,7 @@ const server = http.createServer((req, res) => {
       }
       case '/fake/warn': event('WARNING', { message: q.say, ...(q.id ? { id: q.id, values: JSON.parse(q.values || '{}') } : {}) }); break;
       case '/fake/update': setUpdate(q); break;
-      case '/fake/kit': { const venue = q.venue || null; kit = { wifi: venue ? 'venue' : 'own', own: 'OV DJ', venue, password: 'abcd2345ef', address: !venue ? '10.42.0.1' : q.joining ? null : '192.168.7.31', error: null }; break; }
+      case '/fake/kit': { const venue = q.venue || null; kit = { wifi: venue ? 'venue' : 'own', own: 'OV DJ', venue, password: 'abcd2345ef', address: !venue ? '10.42.0.1' : q.joining ? null : '192.168.7.31', country: 'SE', new: !!q.new, error: null }; break; }
       case '/fake/goal': {
         const e = { id: '3405-goal-NOR', type: 'goal', period: 2, clock: '34:05', team: 'NOR', read: false,
           details: { score: [3, 1], situation: 'EQ', scorer: P(14, 'Måns', 'Exempelsson'), assists: [] } };

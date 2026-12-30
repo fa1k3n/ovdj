@@ -121,6 +121,10 @@ public:
     QVariantMap kitUpdate() const { return m_store.value("kit-update").toMap(); }
     void setKitUpdate(const QVariantMap &m) { m_store.setValue("kit-update", m); }
 
+    /// The guide of a kit's first start was skipped here (#641).
+    bool kitGuideSkipped() const { return m_store.value("kit-guide-skipped").toBool(); }
+    void setKitGuideSkipped(bool on) { on ? m_store.setValue("kit-guide-skipped", true) : m_store.remove("kit-guide-skipped"); }
+
     QStringList localBreaks() const { return m_store.value("local-breaks").toStringList(); }
     void setLocalBreaks(const QStringList &files);
     QString localGoal() const { return m_store.value("local-goal").toString(); }

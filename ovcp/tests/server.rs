@@ -192,7 +192,7 @@ async fn a_kit_changes_its_network_and_its_own_wifi_lets_nobody_in() {
             let q = q.join("|");
             heard.lock().unwrap().push(q.clone());
             let say = match q.as_str() {
-                "state||" => "ok\nwifi own\nown OV DJ\npassword abcd2345\naddress 10.42.0.1\n",
+                "state||" => "ok\nwifi own\nown OV DJ\npassword abcd2345\naddress 10.42.0.1\ncountry SE\nnew yes\n",
                 "scan||" => "ok\n80:WPA2:Norrvik Arena\n\n",
                 "join|Norrvik Arena|wrong1234" => "ok\nno the kit could not join Norrvik Arena\n",
                 _ => "no the network is being changed already\n",
@@ -231,13 +231,16 @@ async fn a_kit_changes_its_network_and_its_own_wifi_lets_nobody_in() {
     phone.send("NETWORK\r\n").await;
     assert_eq!(phone.next().await, "201 NETWORK OK");
     let n: serde_json::Value = serde_json::from_str(&phone.next().await).unwrap();
-    assert_eq!(n, serde_json::json!({"wifi": "own", "own": "OV DJ", "venue": null, "password": "abcd2345", "address": "10.42.0.1"}));
+    assert_eq!(
+        n,
+        serde_json::json!({"wifi": "own", "own": "OV DJ", "venue": null, "password": "abcd2345", "address": "10.42.0.1", "country": "SE", "new": true})
+    );
     phone.send("SUBSCRIBE STATE\r\n").await;
     assert_eq!(phone.next().await, "201 SUBSCRIBE OK");
     let state: serde_json::Value = serde_json::from_str(&phone.next().await).unwrap();
     assert_eq!(
         state["network"],
-        serde_json::json!({"wifi": "own", "own": "OV DJ", "venue": null, "address": "10.42.0.1", "error": null}),
+        serde_json::json!({"wifi": "own", "own": "OV DJ", "venue": null, "address": "10.42.0.1", "country": "SE", "new": true, "error": null}),
         "no password"
     );
     phone.send("NETWORK SCAN\r\n").await;
@@ -253,6 +256,9 @@ async fn a_kit_changes_its_network_and_its_own_wifi_lets_nobody_in() {
     assert_eq!(is, [Some("venue"), Some("Norrvik Arena"), None, None]);
     assert_eq!(phone.next().await, "101 NETWORK");
     assert!(phone.next().await.contains(r#""error":"the kit could not join Norrvik Arena""#));
+    phone.send("NETWORK OWN COUNTRY no\r\n").await;
+    assert_eq!(phone.next().await, "503 NETWORK FAILED");
+    assert_eq!(asked.lock().unwrap().last().unwrap(), "own NO||", "the country goes with it (#641)");
     phone.send("NETWORK OWN\r\n").await;
     assert_eq!(phone.next().await, "503 NETWORK FAILED");
     assert_eq!(asked.lock().unwrap().last().unwrap(), "own||");

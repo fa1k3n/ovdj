@@ -97,6 +97,8 @@ public:
     Q_INVOKABLE void hidePin();
     void start();
     void stop();
+    /// Not connected: another try at once, and not when the one that is under way has given up.
+    void tryNow();
 
     /// Sends one line with a new REQ id (or its own `REQ id`); the reply goes to `done`. The id, or empty when not
     /// connected (nothing is sent then).

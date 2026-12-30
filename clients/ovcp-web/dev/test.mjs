@@ -3,7 +3,7 @@ import { createRequire } from 'node:module';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import { texts } from './words.mjs';
-const { whoScored, whoTyped, gameOn, beforeGame, feedOf, feedText, split, quote, Framer, anyDucked, announceCommands, stopCommands, padCommand, newGameCommand, resendsItself, stopNowCommands,
+const { whoScored, whoTyped, wrongOwn, networkCommand, gameOn, beforeGame, feedOf, feedText, split, quote, Framer, anyDucked, announceCommands, stopCommands, padCommand, newGameCommand, resendsItself, stopNowCommands,
   stoppableLanes, stopOrder, groupsOf, nextUp, nextEffectAddr, gameTypePreview, gameTypeFile, gameTypeWords, gameTypeIn, refusalReason, laneSound, addToLane, removeFromLane, cueOnLane, padLayout, sheetDefaultHeight, personName, readoutOrder,
   lineupState, startOf, waveBars, setupNote, laneTime, laneRuns, standbyPlan, teamsCommand, clockCommand, formatLabel, formatBreak, handsOver, handOverOf, coverLayer, howOver, ARMS,
   tr, languageOf, setLanguage, told, toldRefusal } = createRequire(import.meta.url)('../app.js');
@@ -22,7 +22,12 @@ assert.deepEqual(nextUp({ background: { clip: 'a' }, waiting: [{ clip: 'b', miss
 assert.deepEqual(nextUp({ background: { clip: 'a', missing: true }, waiting: [{ clip: 'b' }] }), { clip: 'b', label: 'Skips 1 missing', gone: true });
 assert.deepEqual(nextUp({ background: { clip: 'a', missing: true } }), { clip: 'a', label: 'Missing', gone: true });
 
-// RW-50: who scored? (#688)
+// RW-50: a kit's network (#641)
+assert.deepEqual([wrongOwn('Rink', 'goal-horn-27'), wrongOwn('', 'goal-horn-27'), wrongOwn('å'.repeat(17), 'goal-horn-27'), wrongOwn('a;b', 'goal-horn-27'), wrongOwn('Rink', 'short'), wrongOwn('Rink', 'lösenord1')].map(w => w.split(' ')[1] || ''),
+  ['', 'name', 'name', 'name', 'password', 'password']);
+assert.equal(networkCommand('OWN', 'Norrvik Music', 'goal-horn-27', 'SE'), 'NETWORK OWN "Norrvik Music" goal-horn-27 COUNTRY SE');
+assert.equal(networkCommand('JOIN', 'Guest', '', ''), 'NETWORK JOIN Guest');
+// RW-51: who scored? (#688)
 const list = [{ number: 17, clip: 'a' }, { number: 1, clip: 'b' }, { number: 9, clip: 'c' }];
 const goal = (params, more = {}) => [{ script: 'hand-over', on: true }, { script: 'goal-song', on: true, params: { home: '1-60', home_players: list, ...params }, ...more }];
 const asked = whoScored(goal({}), {}, {}, '1-60');
