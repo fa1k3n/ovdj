@@ -12,6 +12,20 @@ Start With A Kit That Is New
     Make A Kit    1.0    as_it_came=${True}
     Start OV DJ Desktop
 
+Open The Guide Over In-game
+    [Documentation]    It comes by itself: Skip is forgotten when the kit is set up, and then the kit is new again.
+    The Kit Is Set Up
+    Sleep    3s
+    The Kit Is New Again
+    Should Be Visible    network-guide    10s
+
+The Keys Work
+    Should Not Be Visible    network-guide    15s
+    Press Key    F1
+    Text Should Not Contain    ovcp-np-title    Nothing playing    5s
+    Press Key    Escape
+    Text Should Be    ovcp-np-title    Nothing playing    10s
+
 *** Test Cases ***
 The Guide Comes By Itself, And Can Be Skipped
     [Tags]    DC-185    RP-224
@@ -89,3 +103,31 @@ Not Over Music
     Should Not Be Visible    network-guide
     Other Client Sends    STOP 1-20
     Should Be Visible    network-guide    10s
+
+The Keys Work Again When The Guide Has Closed
+    [Documentation]    #698: closed by Skip, by Esc and by itself. F1 plays the first shortcut, and Esc stops it.
+    [Tags]    DC-185    DC-24
+    Other Client Sends    LANE SET 1-60 LOOP ON
+    Other Client Sends    LOADBG 1-60 goals/rock-the-rink REPLACE
+    Click    guide-skip
+    The Keys Work
+    Open The Guide Over In-game
+    Press Key    Escape
+    The Keys Work
+    Open The Guide Over In-game
+    Type Into    guide-password    goal-horn-28
+    Click    guide-save
+    Text Should Be    guide-join    Now join the new Wi-Fi
+    The Keys Work
+
+Esc Stops A Song That Starts While The Guide Is Open
+    [Tags]    DC-185
+    Open The Guide Over In-game
+    ${reply}=    Other Client Sends    PLAY 1-20 goals/rock-the-rink
+    Should Start With    ${reply}    202
+    Text Should Not Contain    ovcp-np-title    Nothing playing
+    Press Key    Escape
+    Text Should Be    ovcp-np-title    Nothing playing    10s
+    Should Be Visible    network-guide
+    Press Key    Escape
+    Should Not Be Visible    network-guide

@@ -114,6 +114,9 @@ Window {
     onActiveFocusItemChanged: if (active && (!activeFocusItem || activeFocusItem === contentItem)) Qt.callLater(keysBack)
     function keysBack() {
         if (!active || activeFocusItem && activeFocusItem !== contentItem) return
+        keysHome()
+    }
+    function keysHome() {
         if (whoScored.visible) whoScored.forceActiveFocus()
         else if (view === "in-game" && ovcpScreen.item) ovcpScreen.item.forceActiveFocus()
         else root.forceActiveFocus()
@@ -315,7 +318,12 @@ Window {
     }
     // The guide of a portable kit's first start (#641). It comes by itself, but never over music, a game, the splash or the tour.
     Binding { target: KitNetwork; property: "may"; value: win.opened && !tour.active && !tourStart.running && !OvcpViews.playing && !GameCheck.playing && !win.leaving }
-    NetworkGuide { anchors.fill: parent; z: 100; visible: KitNetwork.guide !== "" && !tour.active }
+    NetworkGuide {
+        id: guide
+        anchors.fill: parent; z: 100; visible: KitNetwork.guide !== "" && !tour.active
+        // closed, whichever way: F1–F8, Space and Esc are the page's again (#698)
+        onVisibleChanged: if (!visible) Qt.callLater(() => { if (!guide.visible && !tour.active) win.keysHome() })
+    }
     // The first-time tour (#295), once: when the server is read, or after 3 s without one. Not at all in a run where a lane
     // played then, so that it never comes up in the middle of a game.
     Timer {
