@@ -110,27 +110,12 @@ Item {
         }
     }
 
-    Popup {
+    SongPick {
         id: pick
         property string what
         function ask(w) { what = w; open() }
-        parent: Overlay.overlay
-        anchors.centerIn: parent
-        width: parent ? Math.min(620, parent.width - 80) : 620; height: parent ? Math.min(620, parent.height - 80) : 620
-        padding: 18; modal: true; focus: true
-        background: Rectangle { radius: 12; color: OvcpLook.menu; border.width: 1; border.color: OvcpLook.line }
-        contentItem: Item {
-            Txt { objectName: "person-song-title"; width: parent.width - cancel.width - 10; height: 34; px: 18; font.weight: Font.Bold; color: Rink.strong; text: pick.what === "sting" ? qsTr("Sting, before the theme") : qsTr("Theme") }
-            Btn { id: cancel; objectName: "person-song-cancel"; anchors.right: parent.right; height: 34; size: 13; text: qsTr("Cancel"); onClicked: pick.close() }
-            Loader {
-                anchors.fill: parent; anchors.topMargin: 46; active: pick.visible
-                sourceComponent: Component {
-                    SongList {
-                        name: "person-song"
-                        hand: MouseArea { cursorShape: Qt.PointingHandCursor; onClicked: { d.set(pick.what === "sting" ? { sting: parent.song.clip } : { theme: parent.song.clip }); pick.close() } }
-                    }
-                }
-            }
-        }
+        name: "person-song"; here: d.visible
+        title: what === "sting" ? qsTr("Sting, before the theme") : qsTr("Theme")
+        onPicked: clip => d.set(what === "sting" ? { sting: clip } : { theme: clip })
     }
 }

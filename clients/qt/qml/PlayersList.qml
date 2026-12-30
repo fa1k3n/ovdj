@@ -42,29 +42,12 @@ Column {
         Txt { objectName: v.named + "-new-name"; height: 34; px: 13; color: Rink.mute; text: number.text === "" ? "" : (OvcpGame.sheet, OvcpGame.playerName(v.side, parseInt(number.text))) }
     }
 
-    Popup {
+    SongPick {
         id: pick
         property int who: -1
         function ask(n) { who = n; open() }
-        parent: Overlay.overlay
-        anchors.centerIn: parent
-        width: parent ? Math.min(620, parent.width - 80) : 620; height: parent ? Math.min(620, parent.height - 80) : 620
-        padding: 18; modal: true; focus: true
-        background: Rectangle { radius: 12; color: OvcpLook.menu; border.width: 1; border.color: OvcpLook.line }
-        contentItem: Item {
-            Txt { id: title; objectName: "player-song-title"; width: parent.width - cancel.width - 10; height: 34; px: 18; font.weight: Font.Bold; color: Rink.strong
-                  text: { const n = OvcpGame.playerName(v.side, pick.who); return n ? qsTr("Goal song for %1 %2").arg(pick.who).arg(n) : qsTr("Goal song for number %1").arg(pick.who) } }
-            Btn { id: cancel; objectName: "player-song-cancel"; anchors.right: parent.right; height: 34; size: 13; text: qsTr("Cancel"); onClicked: pick.close() }
-            Loader {
-                anchors.fill: parent; anchors.topMargin: 46; active: pick.visible
-                sourceComponent: Component {
-                    SongList {
-                        name: "player-song"
-                        hand: MouseArea { cursorShape: Qt.PointingHandCursor
-                                          onClicked: { Automations.setPlayer(v.key, pick.who, parent.song.clip); number.text = ""; pick.close() } }
-                    }
-                }
-            }
-        }
+        name: "player-song"; here: v.visible
+        title: { const n = OvcpGame.playerName(v.side, who); return n ? qsTr("Goal song for %1 %2").arg(who).arg(n) : qsTr("Goal song for number %1").arg(who) }
+        onPicked: clip => { Automations.setPlayer(v.key, who, clip); number.text = "" }
     }
 }

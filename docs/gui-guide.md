@@ -129,7 +129,8 @@ sees them.
 - **Nothing covers a live control.** What comes by itself (a notice, a warning, an alert) stands where no control is, or lets
   presses through. What asks something during a game goes away by itself and has a sensible answer when nobody gives one.
 - **Stop now always works** while something is heard, whatever is open and also while In-game is being edited, and it can never be
-  removed. Stopping never depends on the bar: Esc is Stop music, and the Stream Deck keeps its Stop keys.
+  removed. Stopping never depends on the bar: Esc is Stop music, and the Stream Deck keeps its Stop keys. In the desk, what opens over
+  a page lies under the bar, as `SongPick.qml` does. A modal `Popup` is not used: it takes the first press outside itself (#706).
 - **What takes something away asks once more,** on the same button: it turns red and says "Click again". It goes back after 4 s. For
   what can be undone with Ctrl+Z, do not ask.
 - **While music plays, what would stop it is refused** or asks once more, and says so: "Stop the music first". It never stops the

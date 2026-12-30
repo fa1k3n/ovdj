@@ -1256,6 +1256,8 @@ Needs: the standard game, songs on **Home goal** and **Break music**, and a soun
    Press **Stop music**. → It says that it fades out, and then the bar goes.
 8. Play only a sound effect. → The bar is there for as long as it is heard. Listen to a song in the headphones. → No bar.
 9. Open the Game sheet over In-game while music plays, half and whole. → The bar is under it, and can be pressed.
+   In **Automation & Alerts**, at a **Goal song at a goal**, write `17` and press **Choose a song…** while music plays. Press **Stop now**. →
+   Silence at the first press, and the list is still open. Press Esc. → It closes.
 10. Press **Edit** and **Add shortcut**, choose **Arm a transition**, **Crossfade** and **8 s**, and save. → A small square of its own beside the
     others. Drag it, make it **S**. → The S has its name too. Press **Done**, and press it. → It is lit, and the one with 4 s is not.
 11. Start a game type you made before this version. → Every shortcut is where it was. **Stop music** and **Stop now** are gone from In-game, and
