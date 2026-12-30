@@ -136,11 +136,34 @@ def safe(folder):
 
 # --- at the next start
 
+def each(does, things):
+    """One that fails stops none of the others (#738); what is left is said when all have been tried."""
+    wrong = []
+    for thing in things:
+        try:
+            does(thing)
+        except (OSError, subprocess.SubprocessError) as e:
+            wrong.append(str(getattr(e, "stderr", None) or e).strip())
+    if wrong:
+        raise OSError("; ".join(wrong))
+
+
 def delete(path):
+    """All that can be deleted of it. What went by itself meanwhile is deleted too."""
+    wrong = []
+
+    def left(_, at, e):
+        if not isinstance(e, FileNotFoundError):
+            wrong.append(f"{at}: {e.strerror or e}")
     if os.path.isdir(path) and not os.path.islink(path):
-        shutil.rmtree(path)
+        shutil.rmtree(path, onexc=left)
     else:
-        os.unlink(path)
+        try:
+            os.unlink(path)
+        except OSError as e:
+            left(None, path, e)
+    if wrong:
+        raise OSError("; ".join(wrong))
 
 
 def blank(path):
@@ -167,31 +190,51 @@ def zeros(f, size):
 
 
 def files():
-    all_of = [e.path for d in FOLDERS if os.path.isdir(ROOT + d) for e in os.scandir(ROOT + d)] + [p for t in THINGS for p in glob.glob(ROOT + t)]
+    all_of, unread = [], []
+    for d in FOLDERS:
+        try:
+            all_of += [e.path for e in os.scandir(ROOT + d)]
+        except FileNotFoundError:
+            pass
+        except OSError as e:
+            unread.append(str(e))
+    all_of += [p for t in THINGS for p in glob.glob(ROOT + t)]
     for p in all_of:
         blank(p)
     os.sync()  # a file that is deleted before that is never written
-    for p in all_of:
-        delete(p)
+    try:
+        each(delete, all_of)
+    except OSError as e:
+        unread.append(str(e))
+    if unread:
+        raise OSError("; ".join(unread))
 
 
 def users():
     """Whoever may log in, with their passwords; the setup makes the user ovdj again."""
+    wrong = []
     with open(ROOT + "/etc/passwd") as f, open(ROOT + "/etc/shadow", "r+b") as old:
-        for name, _, uid, *_ in (line.split(":") for line in f if line.count(":") == 6):
-            if 1000 <= int(uid) < 60000:
-                run("userdel", name)
+        people = [name for name, _, uid, *_ in (line.split(":") for line in f if line.count(":") == 6) if 1000 <= int(uid) < 60000]
+        try:
+            each(lambda name: run("userdel", name), people)
+        except OSError as e:
+            wrong.append(str(e))
         # it is another file now, and the old one is there for as long as it is open here
         if os.fstat(old.fileno()).st_nlink == 0:
             zeros(old, os.fstat(old.fileno()).st_size)
             old.flush()
             os.fsync(old.fileno())
     # what they were before the last change
-    for f in ("passwd", "shadow", "group", "gshadow", "subuid", "subgid"):
-        if os.path.exists(old := f"{ROOT}/etc/{f}-"):
-            blank(old)
-            os.sync()
-            os.unlink(old)
+    before = [old for f in ("passwd", "shadow", "group", "gshadow", "subuid", "subgid") if os.path.exists(old := f"{ROOT}/etc/{f}-")]
+    for old in before:
+        blank(old)
+    os.sync()
+    try:
+        each(delete, before)
+    except OSError as e:
+        wrong.append(str(e))
+    if wrong:
+        raise OSError("; ".join(wrong))
 
 
 def versions():
@@ -247,10 +290,17 @@ def fill(at):
 
 def plain(at):
     # and what a power cut left of them, half written
-    for path in (p for name in ("ovdj-label.txt*", "ovdj-kit*.txt*", "ovdj-kit.new") for p in pathlib.Path(at).glob(name)):
-        blank(str(path))
-        os.sync()
-        path.unlink()
+    old = [str(p) for name in ("ovdj-label.txt*", "ovdj-kit*.txt*", "ovdj-kit.new") for p in pathlib.Path(at).glob(name)]
+    for p in old:
+        blank(p)
+    os.sync()
+    try:
+        each(delete, old)
+    finally:
+        as_new(at)
+
+
+def as_new(at):
     with open(TEMPLATE, encoding="utf-8") as f:
         text = f.read()
     with open(os.path.join(at, "ovdj-kit.txt"), "w", encoding="utf-8", newline="\r\n") as f:
