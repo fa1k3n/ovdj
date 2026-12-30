@@ -25,7 +25,7 @@ Amber in the pictures: the loop can feed itself, and nothing in the code stops i
 
 | | What goes round | What stops it |
 |---|---|---|
-| 1 | [A press, and what the screens show of it](img/loopPress.png) | No screen sends a command because of an event |
+| 1 | [A press, and what the screens show of it](img/loopPress.png) | No device sends a command because of an event |
 | 2 | [A key, and its light](img/loopSurfaces.png) | A light is no press |
 | 3 | [The web screen reads the lanes again](img/loopWebReads.png) | INFO changes nothing. It makes the others dearer: a read of the state for each event and phone |
 | 4 | [A song ends, and the next one starts](img/loopSongs.png) | On purpose. A lane whose songs all fail gives up after one round |
@@ -55,7 +55,7 @@ dashed. A lower layer that has something to tell a higher one does it through an
   automation reads a stopwatch, to end a script that takes too long.) The session files of the tests stand beside the edges.
 - **[OV DJ Desktop](img/layersDesktop.png):** Start · Pages (QML) · Controllers and own sound · Views · Connection. The drivers of the
   controllers are beside the views and know keys and bytes only; Shared is under all. The Stream Deck, the DJ controller and the jog wheel are
-  screens of the same views as the pages. Pages and controllers have the connection as one of the views, `ovcplink`, which only
+  devices of the same views as the pages. Pages and controllers have the connection as one of the views, `ovcplink`, which only
   passes on. Only the hidden terminal sends a line from QML, by the log's view.
 
 Allowed besides, for the owner to see: the start, which makes and joins the parts (both programs); the trial of the engine and the test port of the

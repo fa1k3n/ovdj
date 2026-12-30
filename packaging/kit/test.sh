@@ -160,7 +160,7 @@ grep -qE '^PIN: [0-9]{6} ' "$T/out" || bad "no PIN"
 cp "$T/out" "$T/pin"
 says "this log does not" "$T/server"
 if grep -qF "$(sed -n 's/^PIN: \([0-9]*\).*/\1/p' "$T/pin")" "$T/server" || grep -q "pairing PIN" "$T/server"; then bad "the PIN is in the log"; fi
-ok "the PIN for a new screen, and not in the log"
+ok "the PIN for a new device, and not in the log"
 
 refused "pair it first" admin "Stand 3"
 [[ $(ovcp "PAIR $(sed -n 's/^PIN: \([0-9]*\).*/\1/p' "$T/pin") \"Stand 3\"") == *"201 PAIR OK"* ]] || bad "not paired"
@@ -169,7 +169,7 @@ kit admin "Stand 3" || bad "admin"
 kit admin "Stand 3" off || bad "admin off"
 [[ $(ovcp PAIRED) != *'"admin":true'* ]] || bad "still an admin"
 refused "without quotes" admin 'a" ON'
-ok "a paired screen is made an admin, and is one no longer"
+ok "a paired device is made an admin, and is one no longer"
 
 password=$(nm "$own" psk)
 kit setup --name "Vår läktare" || bad "setup again"
@@ -409,6 +409,16 @@ says "line 3, 4" "$card/ovdj-kit-problem.txt"; says "kit setup --country SE --na
 if grep -q hemligt99 "$card/"* "$T/out"; then bad "the password of a line that was not understood is left"; fi
 says "namn = Arena" "$card/ovdj-kit.txt"; says "# a note" "$card/ovdj-kit.txt"
 ok "a line that is not understood is told of by its number"
+
+# to empty it (#666): only a kit from the card image, and only with the word
+refused "not made from OV DJ's SD card" empty
+printf '#!/bin/sh\n' >"$T/ovdj-empty"; chmod +x "$T/ovdj-empty"; export OVDJ_EMPTY=$T/ovdj-empty; : >"$LOG"
+refused "nothing is deleted" empty </dev/null
+refused "nothing is deleted" empty <<<yes
+! grep -q ovdj-empty "$LOG" || bad "it is emptied without the word"
+kit empty <<<EMPTY || bad "empty"
+says "systemctl start --no-block ovdj-empty.service" "$LOG"
+ok "a kit is emptied by whoever writes EMPTY, and not by mistake"
 
 # greenboot's question at every start: does the engine answer?
 health() { OVDJ_READY=$T/ready OVDJ_KIT_PORT=$1 OVDJ_CHECK_SECONDS=2 "$here/image/files/usr/lib/greenboot/check/required.d/50_ovdj_engine.sh" >"$T/out" 2>&1; }

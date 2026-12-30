@@ -2,7 +2,7 @@
 //! `enabled = true`.
 //!
 //! It is served over HTTP (MCP's Streamable HTTP) on an address and port of its own, at `/mcp`. A program on the server's own
-//! machine is let in as any screen there is. One on another computer shows the token of a paired screen
+//! machine is let in as any screen there is. One on another computer shows the token of a paired device
 //! (`Authorization: Bearer …`), also on a kit's open network: a model is not to come in because it is near.
 //!
 //! The tools have no rules of their own about lanes and songs: each sends the lines a screen would send ([`Visit`]), has the
@@ -94,7 +94,7 @@ async fn let_in(State(s): State<Net>, ConnectInfo(peer): ConnectInfo<std::net::S
         _ if s.trusts(peer.ip()) => Who::Here,
         Some(t) if s.paired(&t).await => Who::Paired(t),
         _ => {
-            let why = "Not paired: send the token of a paired screen as Authorization: Bearer (see MCP in the engine's README).\n";
+            let why = "Not paired: send the token of a paired device as Authorization: Bearer (see MCP in the engine's README).\n";
             return (StatusCode::UNAUTHORIZED, [(header::WWW_AUTHENTICATE, "Bearer")], why).into_response();
         }
     };

@@ -18,10 +18,10 @@ The display of the OV DJ box shows two level meters. The engine's `SPECTRUM` is 
 
 - The meters show what is heard, Spotify included.
 - **That differs from SP-15**, which says that Spotify's sound is never measured, because of Spotify's rule against analysing its content. The
-  requirement is about what the engine sends to the screens, and In-game hides its own meter during a Spotify song. The owner has not yet said
+  requirement is about what the engine sends to the devices, and In-game hides its own meter during a Spotify song. The owner has not yet said
   whether the box is an exception.
 - The display's service needs access to the box's PipeWire, and shows no meters without it.
-- Screens on other computers cannot get these levels. They have `SPECTRUM`.
+- Other devices cannot get these levels. They have `SPECTRUM`.
 - **As of 2026-12-28:** decided and approved as a picture, not on `main` yet.
 
 ## Where it is in the code

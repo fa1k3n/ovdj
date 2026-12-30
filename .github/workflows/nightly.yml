@@ -172,6 +172,8 @@ jobs:
         run: sudo packaging/kit/image/test-sound.sh localhost/ovdj-kit
       - name: Screens reach it by the cable and by Wi-Fi (#653), and nothing passes between the two (#669)
         run: sudo packaging/kit/image/test-network.sh localhost/ovdj-kit
+      - name: Nothing of whoever had it is left when it is emptied (#666)
+        run: sudo packaging/kit/image/test-empty.sh localhost/ovdj-kit
       - name: Its packages (an SBOM, #665)
         run: |
           mkdir sbom && sudo podman run --rm -i localhost/ovdj-kit python3 - list < packaging/kit/image/parts.py > "sbom/ovdj-kit-${{ needs.changed.outputs.kit }}-aarch64.cdx.json"

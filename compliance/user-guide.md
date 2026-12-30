@@ -41,8 +41,8 @@ The box has these network connections: **Wi-Fi**, its own network or the venue's
 
 | Service | For | Who gets in |
 |---|---|---|
-| Web page, TCP 80 | OV DJ Web on a phone, sound to a desk, updates | Everybody gets the page; it does nothing until the screen has given the PIN |
-| OVCP, TCP 5270 | OV DJ Desktop | Screens that have given the PIN |
+| Web page, TCP 80 | OV DJ Web on a phone, sound to a desk, updates | Everybody gets the page; it does nothing until the device has given the PIN |
+| OVCP, TCP 5270 | OV DJ Desktop | Devices that have given the PIN |
 | mDNS, UDP 5353 | The name `ovdj.local` | Everybody on the network |
 | DHCP and DNS, UDP 67 and 53, TCP 53 | Addresses to phones, on the box's own Wi-Fi only | Everybody on it |
 | SSH, TCP 22 | For whoever looks after the box | Off. On only if somebody chose a password for `admin` before the first start |
@@ -55,7 +55,14 @@ The box has these network connections: **Wi-Fi**, its own network or the venue's
 - We make security updates until [date]. After that, do not connect the box to other networks.
 - Found a security problem? Write to johan@falkenproduktion.se.
 
-**Before you lend, sell or give away the box:** delete what is personal on it. [How: not possible in one go yet, #666.]
+**Before you lend, sell or give away the box,** or send it for repair, delete what is personal on it: songs, sessions, paired devices, Wi-Fi passwords, the Spotify login and the list of what was played.
+
+1. To keep the list of what was played, put a USB stick in the box first. It is saved there.
+2. Switch the box off. Hold the button on the front, and switch on **POWER**. Keep holding until the display asks **Delete it all?**
+3. Let go, and then hold the button for 5 seconds. To stop, press it once instead, or wait a minute.
+4. Wait some minutes, until the display says **Ready**. The box is as new, with a new Wi-Fi password.
+
+If the display says **Not all deleted**, or if what was on the box is very sensitive, do not pass on its SD card. [How to get a new card: **Person**.]
 
 ## Care and the coin cell
 

@@ -1,5 +1,5 @@
 // OV DJ Desktop and OV DJ Web (#429), from the code on main at d0df450: each component names its files under `paths`. No
-// screen has a state of its own of what plays: it shows what the engine says, and a press is a command.
+// device has a state of its own of what plays: it shows what the engine says, and a press is a command.
 
 model {
 

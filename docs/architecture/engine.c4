@@ -8,11 +8,11 @@ model {
     style {
       color primary
     }
-    description 'Music for games on ice: one engine plays and knows the game, and any number of screens show it and press'
+    description 'Music for games on ice: one engine plays and knows the game, and any number of devices show it and press'
 
     engine = container 'OV DJ Engine' {
       technology 'Rust, one program, ovdj-engine; tokio, axum, rodio, mlua'
-      description 'Plays the music, keeps the lanes, knows the game. All else is a screen of it, and every change goes through its hub, one at a time'
+      description 'Plays the music, keeps the lanes, knows the game. All else is a device of it, and every change goes through its hub, one at a time'
 
       start = component 'Start and setup' {
         description 'Reads default.toml, puts the parts together and hands each one\'s news to the hub; tells the hub to save when it is stopped'
@@ -37,7 +37,7 @@ model {
 
       hub = component 'Hub' {
         #pure
-        description 'Between lines and rules: answers in OVCP, remembers replies to REQ for 60 s, tells the subscribed screens every event, hands the state to the store, and tells the automation what happened'
+        description 'Between lines and rules: answers in OVCP, remembers replies to REQ for 60 s, tells the subscribed devices every event, hands the state to the store, and tells the automation what happened'
         metadata {
           paths ['ovcp/src/hub.rs', 'ovcp/src/ports.rs', 'ovcp/src/why.rs']
         }
@@ -86,7 +86,7 @@ model {
       }
 
       state = component 'Saved state' {
-        description 'The state after every change, the sessions, the paired screens, each written whole with a backup'
+        description 'The state after every change, the sessions, the paired devices, each written whole with a backup'
         metadata {
           paths ['ovcp/src/state.rs', 'ovcp/src/disk.rs', 'store/src/lib.rs']
         }
@@ -101,7 +101,7 @@ model {
 
       pairing = component 'Pairing' {
         #pure
-        description 'Which screens on other computers may do something: a PIN of 6 digits, then a token'
+        description 'Which other devices may do something: a PIN of 6 digits, then a token'
         metadata {
           paths ['ovcp/src/pair.rs']
         }
@@ -184,7 +184,7 @@ model {
 
       names = component 'Names and messages' {
         #pure
-        description 'The names people see, and what the engine tells people, with an ID so that a screen says it in its own language'
+        description 'The names people see, and what the engine tells people, with an ID so that a device says it in its own language'
         metadata {
           paths ['names/src/']
         }
@@ -258,7 +258,7 @@ model {
       spotify -> hub 'tells its status, answers and failures to'
       server -> spotify 'hands jobs (login, links, searches), and the player page\'s socket, to'
 
-      mcp -> hub 'sends the lines of a screen to'
+      mcp -> hub 'sends the lines of a device to'
       hub -> mcp 'gives back replies to'
       mcp -[shares]-> server 'knows who may ask by'
       mcp -[shares]-> way 'reaches the hub through'
@@ -329,7 +329,7 @@ model {
 
     data = record 'The data folder' {
       technology 'JSON and text files, ~/.local/share/ovdj'
-      description 'The state, the sessions, the paired screens, the media index, the play log, Spotify\'s login'
+      description 'The state, the sessions, the paired devices, the media index, the play log, Spotify\'s login'
     }
 
     setup = record 'default.toml and the scripts' {
