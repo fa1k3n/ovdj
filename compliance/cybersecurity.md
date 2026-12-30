@@ -46,7 +46,7 @@ What the marks mean is in [README.md](README.md).
 | **6.7, 6.8** Monitoring, traffic control | For network equipment | Not one, see above | Not applicable, with #669 |
 | **6.9.1, 6.9.2** Keys | At least 112 bits; made well | Tokens: 256 bits from the system's random numbers. Ed25519: about 128 bits. The Wi-Fi password: about 49 bits, the reason has to be argued | **Person** and #668 |
 | **6.9.3** Keys from the factory | Not the same in every box | None secret. The two update keys on the box are public halves | Supports |
-| **6.10.1** Known holes | No known hole that can be used | Fedora's packages as they are on the day of the build. **Nobody checks** the crates or the 611 packages against known holes | **Gap:** #665 |
+| **6.10.1** Known holes | No known hole that can be used | Fedora's packages as they are on the day of the build. The crates and the image's packages are compared with RustSec and Fedora's security updates; what is found stops a release without a written reason ([how](../docs/release.md#a-hole-that-is-known)) | Supports. A hole that has no update yet is not seen. **Person:** judges what is found |
 | **6.10.2** Exposed services | Only what is needed, from the factory | The four in the table below. MCP is off, SSH does not run | Supports. Tested by `test-network.sh` in the nightly build |
 | **6.10.3** Turning services off | What is optional can be turned off | SSH, MCP and the scoreboard's input are off until asked for | Supports. **Person:** are mDNS and OVCP for OV DJ Desktop "optional"? They cannot be turned off |
 | **6.10.4** Told to the user | The guide lists networks and services | In the [user guide](user-guide.md#networks-and-services) | Supports, once the guide goes with the box |
@@ -68,12 +68,12 @@ Privacy law (GDPR) is another matter: what is told to people whose names are in 
 
 ## Changes to the software
 
-Filed as issues, without a milestone. None of them is needed to give out OV DJ as a program; they are for the box.
+All in 1.0, by the owner on 2026-12-30. None of them is needed to give out OV DJ as a program; they are for the box.
 
 | | Issue | Clauses | Before a box is sold? |
 |---|---|---|---|
 | 1 | #664 Encrypt OVCP and the web screen | 6.5 | Yes |
-| 2 | #665 SECURITY.md, SBOM, a check for known holes | 6.10.1 | Yes. Reporting under the Cyber Resilience Act applies already |
+| 2 | #665 SECURITY.md, SBOM, a check for known holes | 6.10.1 | Built. **Person:** access to the platform for reports |
 | 3 | #666 Empty a box | 6.7 in part 2 | Yes |
 | 4 | #667 Fewer secrets in plain text | 6.4 | Yes, or a written reason |
 | 5 | #668 Stronger Wi-Fi and PIN, Bluetooth off | 6.2.5, 6.2.6, 6.9, 6.10.5, 6.11 | Yes, or a written reason |

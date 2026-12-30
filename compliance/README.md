@@ -81,7 +81,7 @@ All of these are for the owner, some with a qualified person.
 | 1 | The decisions above | The owner |
 | 2 | `ovdj-hat-spec.md`, the HAT's schematic and layout, the DXF files and the CAD model into the repository | The owner |
 | 3 | The papers of the suppliers that are marked missing in the [parts list](technical-file.md#parts) | The owner |
-| 4 | The software issues: #664 to #669 for security, #670 for the HAT | Software |
+| 4 | The software issues: #664 and #666 to #669 for security, #670 for the HAT | Software |
 | 5 | The heat test and the rest of [G14](../docs/acceptance-test.md) on a box as built, and the power in off mode | The owner, with a box |
 | 6 | Freeze the parts list | The owner |
 | 7 | EMC, radio and safety tests at a lab, first a short pre-scan | A lab |
