@@ -13,6 +13,7 @@ ovdj-kit admin NAME      let a paired device read the play log (admin NAME off: 
 ovdj-kit updates [release|nightly]
                          which updates the kit takes: the releases, or also the builds of every night; without a word: which now
 ovdj-kit label           what to write on the kit: the network, its password and the address
+ovdj-kit empty           delete everything that is yours, songs and all, before somebody else gets the kit; it is as new then
 ovdj-kit remove          take the settings away again. The user ovdj, its songs and its games stay'
 set -euo pipefail
 umask 022
@@ -35,6 +36,7 @@ BEFORE=$R/etc/ovdj-kit/zone-before   # the firewall's own default zone, before t
 NAMES=$R/etc/NetworkManager/dnsmasq-shared.d/ovdj-kit.conf
 AVAHI=$R/etc/avahi/avahi-daemon.conf
 UPDATE=${OVDJ_UPDATE:-/usr/libexec/ovdj/ovdj-update}
+EMPTY=${OVDJ_EMPTY:-/usr/libexec/ovdj/ovdj-empty}
 
 die() { echo "ovdj-kit: $*" >&2; exit 1; }
 say() { echo "- $*"; }
@@ -478,6 +480,18 @@ updates() {
     esac
 }
 
+# As with the button (#666): held while the power comes on, and then for 5 seconds when the display asks.
+empty() {
+    local word=''
+    [ -x "$EMPTY" ] || die "this kit was not made from OV DJ's SD card: ovdj-kit remove, and delete the user $WHO"
+    echo "Everything goes: the songs, the shortcuts and sessions, the play log, the paired devices, Spotify's login, the Wi-Fi's names and
+passwords, the log, and whoever may log in, admin too. With a USB stick in the kit, the play log is saved on it first."
+    read -r -p "Write EMPTY to delete it all: " word || true
+    [ "$word" = EMPTY ] || die "nothing is deleted"
+    systemctl start --no-block ovdj-empty.service
+    echo "The kit starts again as a new one, with a new Wi-Fi password: on its display, or in ovdj-label.txt on its card."
+}
+
 # The kit's own engine is left alone: load.py starts another, with its own folders.
 load() {
     local output
@@ -502,7 +516,7 @@ remove() {
 cmd=${1:-}
 [ $# -eq 0 ] || shift
 case $cmd in
-    setup | wifi | sound | load | updates | pin | admin | label | remove | answer | start | watch) ;;
+    setup | wifi | sound | load | updates | pin | admin | label | empty | remove | answer | start | watch) ;;
     -h | --help | help) echo "$usage"; exit ;;
     *) die "$usage" ;;
 esac

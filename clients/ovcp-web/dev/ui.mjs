@@ -1267,6 +1267,17 @@ try {
       await how();
       await heard('PLAY 1-60');
     }
+    // a double-click, wherever on the shortcut: the card has come under it, and it is the team's all the same (#695)
+    const pad = await (await w.$('[data-play="1-60"]')).boundingBox();
+    for (const x of [.1, .5, .9]) for (const y of [.1, .5, .9]) {
+      await hook('/fake/goalsongs?home=17,1,9,24&choose=2');
+      await w.waitForSelector('[data-play="1-60"][data-st="cued"]');
+      const n = (await plays()).length;
+      for (const wait of [150, 0]) { await w.mouse.click(pad.x + pad.width * x, pad.y + pad.height * y); await sleep(wait); }
+      assert.ok(await w.isHidden('#who'), `${x} ${y}`);
+      await heard('PLAY 1-60');
+      assert.equal((await plays()).length, n + 1);
+    }
     // Esc, or a stop: nothing
     const n = (await plays()).length;
     await w.click('[data-play="1-60"]'); await w.keyboard.press('Escape');

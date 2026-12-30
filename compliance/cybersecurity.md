@@ -51,7 +51,7 @@ What the marks mean is in [README.md](README.md).
 | **6.10.3** Turning services off | What is optional can be turned off | SSH, MCP and the scoreboard's input are off until asked for | Supports. **Person:** are mDNS and OVCP for OV DJ Desktop "optional"? They cannot be turned off |
 | **6.10.4** Told to the user | The guide lists networks and services | In the [user guide](user-guide.md#networks-and-services) | Supports, once the guide goes with the box |
 | **6.10.5** Unneeded sockets | None | Those of the Pi that are not used are inside the case | **Gap:** Bluetooth is not turned off, though the image has no software for it (#668). **Person:** the front USB socket also takes a keyboard |
-| **6.10.6** Input | What comes in is checked | OVCP is checked line by line and tested with made-up and broken commands (`fuzz.py`). An update's file is not believed before its signature. Sticks are only read; scripts reach nothing but `ovdj` (RP-160) | Supports. **Test:** damaged music files and damaged file systems on a stick |
+| **6.10.6** Input | What comes in is checked | OVCP is checked line by line and tested with made-up and broken commands (`fuzz.py`). An update's file is not believed before its signature. Sticks are only read, but for the play log when the box is emptied; scripts reach nothing but `ovdj` (RP-160) | Supports. **Test:** damaged music files and damaged file systems on a stick |
 | **6.11** Cryptography | Best practice | Ed25519, SHA-256, WPA2 with AES, rustls for TLS | Supports. WPA3: #668 |
 
 ## What EN 18031-2 adds
@@ -61,7 +61,7 @@ Its clauses on access, updates, storage and so on are like those above, for pers
 | Clause | What it asks, in short | What the box does | State |
 |---|---|---|---|
 | **6.6** Logging, LGM-1 to -4 | What happens to personal data and its protection is logged, stays over a restart, with the time | The system's log is kept on the card (`Storage=persistent` in the image). It has connections, pairings, wrong pages, devices that are forgotten | Supports in part. No PIN is in it (#667). **Person:** which events are enough, and how long the log is kept. The time is right only with a network or the HAT's clock (#670) |
-| **6.7** Deletion, DLM-1 | The user can delete personal data and secrets | A device: `UNPAIR`. Spotify: log out. A venue's Wi-Fi: choose the own network. **Not all of it at once**, and nothing deletes the play log | **Gap:** #666 |
+| **6.7** Deletion, DLM-1 | The user can delete personal data and secrets | All of it at once, with the button on the box ([how](user-guide.md#networks-and-services)), and the play log can be saved first. A test on the image looks for each secret in every file afterwards (`test-empty.sh`). One at a time: a device with `UNPAIR`, Spotify by logging out, a venue's Wi-Fi by choosing the own network | Supports. **Test:** on a real box (G15). **Person:** passwords, tokens and logs are written over before they are deleted, and the card is told what is free (`fstrim`), but older copies of a file may stay in the card itself: is that enough, as the card is not encrypted? |
 | **6.8** Telling the user, UNM-1 and -2 | The user hears of changes that affect privacy, and what they mean | The notes of each release | **Person:** write it into the routine for releases, and decide how it reaches a venue |
 
 Privacy law (GDPR) is another matter: what is told to people whose names are in the box. **Person.**
@@ -74,7 +74,7 @@ All in 1.0, by the owner on 2026-12-30. None of them is needed to give out OV DJ
 |---|---|---|---|
 | 1 | #664 Encrypt OVCP and the web screen | 6.5 | Yes |
 | 2 | #665 SECURITY.md, SBOM, a check for known holes | 6.10.1 | Built. **Person:** access to the platform for reports |
-| 3 | #666 Empty a box | 6.7 in part 2 | Yes |
+| 3 | #666 Empty a box | 6.7 in part 2 | Built. **Test:** on a real box |
 | 4 | #667 Fewer secrets in plain text | 6.4 | Built. **Person:** the card itself is not encrypted |
 | 5 | #668 Stronger Wi-Fi and PIN, Bluetooth off | 6.2.5, 6.2.6, 6.9, 6.10.5, 6.11 | Yes, or a written reason |
 | 6 | #669 A test that nothing is passed on | 6.7, 6.8 | Yes. Done |

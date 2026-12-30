@@ -1,0 +1,8 @@
+[Unit]
+Description=The OV DJ kit is to be emptied
+# somebody at the box asks for it while it starts: the engine has the play log, and a USB stick is found first
+After=multi-user.target
+
+[Service]
+Type=oneshot
+ExecStart=/usr/libexec/ovdj/ovdj-empty begin
