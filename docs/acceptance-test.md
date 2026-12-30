@@ -2102,10 +2102,11 @@ Needs: G1. The Pi, its sound card and a phone. The box's display if there is one
 2. Join it with the password: the display shows it in turn with **Ready**, and it is the one on the label. Open <http://ovdj.local>. If that
    fails: <http://10.42.0.1>. Write down which one worked. → The web screen asks for a **PIN**, and the display shows it within some seconds.
    Without a display: `sudo ovdj-kit pin`. Type it. → You are in, and the password is gone from the display.
+   A guide asks for the country and the kit's network (#641): press **Skip**. G3 changes the network, and G14 tests the guide.
 3. Press **Home goal**. → A sample song in the loudspeaker. **Stop music** fades it.
 4. Run `sudo ovdj-kit sound` on the Pi. → The outputs. Choose another with `sudo ovdj-kit sound NAME`, for example HDMI. Then go back.
 5. Copy a song of your own to `/home/ovdj/Music`. → It is in **Media** after a few seconds.
-6. Connect OV DJ Desktop on a laptop on the same Wi-Fi to `ovdj.local`. → It asks for the PIN, and the display shows it. Pair. **Setup › Spotify** asks to fetch Widevine first (G11).
+6. Connect OV DJ Desktop on a laptop on the same Wi-Fi to `ovdj.local`. → It asks for the PIN, and the display shows it. Pair. The guide opens here too: press **Skip**. **Setup › Spotify** asks to fetch Widevine first (G11).
 
 ### G3. Another Wi-Fi name and password **[HW]**
 
@@ -2245,7 +2246,7 @@ Needs: the box of #532, with a card as in G9 and an `admin` password in **ovdj-k
    sides, and easy to read from where you stand?
 2. Run `ssh admin@ovdj.local`, and there `sudo /usr/libexec/ovdj/ovdj-panel check`. → **ok** on every line. If not, it says what to look at. If the display and
    the lamp are both missing, run `ls /proc/device-tree/leds` and send what it says: Fedora may have started with another device tree than the Pi's.
-3. Open <http://ovdj.local> on a phone, and press **Home goal**. → Loud and clear from LINE OUT, on a new card where only the `admin` line in **ovdj-kit.txt** was changed (#652). The display has the song and who made it, **1 skärm**, a bar that grows as it
+3. Open <http://ovdj.local> on a phone, press **Skip** if a guide asks for the kit's network, and press **Home goal**. → Loud and clear from LINE OUT, on a new card where only the `admin` line in **ovdj-kit.txt** was changed (#652). The display has the song and who made it, **1 skärm**, a bar that grows as it
    plays, and two meters, **L** and **R**, that follow the music with no delay you can see.
 4. Copy a song with a cover and a long title to the kit, and play it. → The cover is on the left, and the title moves to its end and begins again, evenly. Listen for a
    minute, also while the title moves. → No gaps in the sound. Play a song with one side silent. → Only the other meter moves.
