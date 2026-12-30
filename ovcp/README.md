@@ -224,7 +224,8 @@ A portable kit's network (#147); `501 NETWORK FAILED` on every other server. For
 
     NETWORK                        → 201 NETWORK OK, {"wifi":"own"|"venue","own","venue","password","address","country","new"}
     NETWORK SCAN                   → 201 NETWORK OK, [{"name","signal","needs":"nothing"|"password"|"login"}], the strongest first
-    NETWORK OWN ["name" "password"] [COUNTRY SE] → 202; 503 while it is being changed already. The kit makes its own network
+    NETWORK OWN ["name" "password"] [COUNTRY SE] → 202; 503 while it is being changed already. The kit makes its own network;
+                                     403 and why for a password that is among the first to be guessed (#668)
     NETWORK JOIN "name" ["password"] [COUNTRY SE] → 202, as above. It joins that network; if it cannot, its own comes back
 
 The `202` comes about a second before the network changes. What came of it is `101 NETWORK {"wifi","own","venue","address","country","new","error"}` on
@@ -423,8 +424,9 @@ Anyone on the arena's Wi-Fi could otherwise play anything, delete sessions or st
   pairing, and prints it in its log while it listens beyond loopback; a trusted or paired screen shows it too
   (the web screen's corner menu ⋯, "Pair another screen"; OV DJ Desktop's Setup › Server). The new screen shows "Pair this screen", the operator
   types the PIN and a name, and the screen gets a token that it keeps (the web screen in `localStorage`) and
-  sends with every HELLO after. Five wrong PINs close pairing until the next PIN is due (at most 5 minutes), so a
-  PIN cannot be guessed.
+  sends with every HELLO after. Five wrong PINs close pairing for 5 minutes, the
+  next five for 10, and so on up to an hour, so a PIN cannot be guessed; the paired screens get a `WARNING` each time. The wrong ones are
+  counted over PINs that come and go, until a screen pairs or a day has passed without one (#668).
 - **The tokens** are kept in `DATA/ovcp-screens.json` (mode 0600), with each screen's name, whether it is read
   only, and when it was paired and last seen; `PAIRED` lists them (never the tokens) and `UNPAIR` forgets one.
 - **The WebSocket checks the Origin** of a browser page: the server's own pages (`--web`, reached by an IP address

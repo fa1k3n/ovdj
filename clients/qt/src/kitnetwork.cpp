@@ -3,6 +3,7 @@
 #include "names.h"
 #include "ovcpclient.h"
 #include "ovcpline.h"
+#include "ovcprules.h"
 #include "settings.h"
 
 #include <QHostAddress>
@@ -197,7 +198,8 @@ void KitNetwork::move(const QString &line, const QString &name, const QString &p
                                        if (m_guide == "ask")
                                            m_guide = "join";
                                    } else {
-                                       m_wrong = tr("The network was not changed. Try again in a moment.");
+                                       const QString why = m.code == 403 ? OvcpRules::refusalReason(m.head) : QString();
+                                       m_wrong = why.isEmpty() ? tr("The network was not changed. Try again in a moment.") : why.at(0).toUpper() + why.mid(1) + ".";
                                    }
                                    emit changed();
                                }).isEmpty();

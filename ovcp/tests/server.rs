@@ -194,6 +194,7 @@ async fn a_kit_changes_its_network_and_its_own_wifi_lets_nobody_in() {
             let say = match q.as_str() {
                 "state||" => "ok\nwifi own\nown OV DJ\npassword abcd2345\naddress 10.42.0.1\ncountry SE\nnew yes\n",
                 "scan||" => "ok\n80:WPA2:Norrvik Arena\n\n",
+                "own|Rink|password1" => "no common\n",
                 "join|Norrvik Arena|wrong1234" => "ok\nno the kit could not join Norrvik Arena\n",
                 _ => "no the network is being changed already\n",
             };
@@ -256,6 +257,8 @@ async fn a_kit_changes_its_network_and_its_own_wifi_lets_nobody_in() {
     assert_eq!(is, [Some("venue"), Some("Norrvik Arena"), None, None]);
     assert_eq!(phone.next().await, "101 NETWORK");
     assert!(phone.next().await.contains(r#""error":"the kit could not join Norrvik Arena""#));
+    phone.send("NETWORK OWN Rink password1\r\n").await;
+    assert_eq!(phone.next().await, "403 NETWORK ERROR one of the first passwords that are guessed: choose another", "RP-226");
     phone.send("NETWORK OWN COUNTRY no\r\n").await;
     assert_eq!(phone.next().await, "503 NETWORK FAILED");
     assert_eq!(asked.lock().unwrap().last().unwrap(), "own NO||", "the country goes with it (#641)");

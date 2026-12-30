@@ -1,4 +1,4 @@
-# Requirements: RP-29, RP-30
+# Requirements: RP-29, RP-30, RP-226
 # Pairing (#5): a screen from another computer does nothing until it is paired; one on the server's own machine
 # (every screen in the other session files) is trusted.
 setup standard
@@ -121,7 +121,11 @@ pin 222222
 < 201 HELLO OK
 < {"server":"OV DJ 0.1","protocol":"0.1","access":"full","admin":true}
 
-# Five wrong PINs close pairing until the next PIN is due (5 minutes), even for the right PIN.
+# Five wrong PINs close pairing for 5 minutes, even for the right PIN, and the screens that are in hear of it.
+[screen]
+> SUBSCRIBE STATE
+< 201 SUBSCRIBE OK
+< ...
 [guesser] remote
 pin 333333
 > PAIR 000001 g
@@ -137,6 +141,10 @@ pin 333333
 > PAIR 333333 g
 < 503 PAIR FAILED
 [screen]
+< 101 WARNING
+<~ {"message":"Too many wrong PINs from a screen that has not paired: no new screen gets in for 5 min"}
+> UNSUBSCRIBE STATE
+< 202 UNSUBSCRIBE OK
 > PAIR
 < 201 PAIR OK
 < {"pin":null,"seconds":300}

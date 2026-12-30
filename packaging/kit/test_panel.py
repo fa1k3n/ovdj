@@ -124,7 +124,7 @@ class Panel(unittest.TestCase):
         new = READY["engine"] | {"screens": 0}
         for sv in (False, True):
             yield from (panel.says(READY | change | {"addresses": ["192.168.100.200"]}, sv, turn)[0] for turn in (0, 1, 2) for change in ({}, {"engine": busy},
-                {"engine": new, "wifi": ("OV DJ", "mmmmmmwwww")}, {"engine": new | {"asking": True}, "pin": "000000"}, {"engine": new | {"asking": True}, "pin": ""},
+                {"engine": new, "wifi": ("OV DJ", "mmmmm-wwwww-mmmmm")}, {"engine": new | {"asking": True}, "pin": "000000"}, {"engine": new | {"asking": True}, "pin": 60},
                 {"update": "waiting"}, {"update": "installing"}, {"engine": None}, {"engine": None, "waited": 500}, {"card": False}, {"engine": {"sound": False}}))
             yield from (panel.says(READY | {"addresses": []}, sv)[0], panel.asks(busy, sv)[0], panel.asks({"game": True}, sv)[0], panel.asks(None, sv)[0], panel.shuts(sv)[0],
                 panel.ended("reboot", sv)[0], panel.ended("poweroff", sv)[0])
@@ -158,9 +158,9 @@ class Panel(unittest.TestCase):
 
     def test_whoever_has_only_the_box_sees_how_to_get_in(self):
         """RP-217: the Wi-Fi until there is a screen, and the PIN when one asks for it."""
-        new = READY | {"engine": READY["engine"] | {"screens": 0}, "wifi": ("OV DJ", "k7mqp3xw9d")}
+        new = READY | {"engine": READY["engine"] | {"screens": 0}, "wifi": ("OV DJ", "wkmfr-tbqzd-hnxya")}
         turns = lambda how: [texts(panel.says(how, turn=t)[0]) for t in range(4)]
-        self.assertEqual(turns(new), [["Ready", "10.42.0.1"]] * 2 + [["OV DJ", "k7mqp3xw9d", "Password for the Wi-Fi"]] * 2)
+        self.assertEqual(turns(new), [["Ready", "10.42.0.1"]] * 2 + [["OV DJ", "wkmfr-tbqzd-hnxya", "Password for the Wi-Fi"]] * 2)
         self.assertEqual(turns(READY | {"wifi": new["wifi"]}), [["Ready", "10.42.0.1"]] * 4, "a screen is there: the password is nobody else's")
         self.assertEqual(turns(new | {"wifi": None})[2], ["Ready", "10.42.0.1"], "on the venue's network")
         song = {"playing": {"title": "Mål", "artist": None}}
@@ -168,7 +168,7 @@ class Panel(unittest.TestCase):
         self.assertEqual(texts(asks()), ["PIN", "048 213", "PIN for the new screen"])
         self.assertEqual(asks(**song)["kind"], "song", "the screen there is can show it")
         self.assertEqual(asks(screens=0, **song)["big"], "048 213")
-        self.assertIn("Wrong PIN", texts(panel.says(new | {"engine": new["engine"] | {"asking": True}, "pin": ""})[0]))
+        self.assertIn("Too many: wait 20 min", texts(panel.says(new | {"engine": new["engine"] | {"asking": True}, "pin": 20})[0]))
 
     def test_a_long_password_is_whole_and_a_long_name_is_cut(self):
         page = {"kind": "ready", "word": "The Ice Hall of Northern Testby 1", "big": "Correct-Horse_Battery 7&", "foot": "x"}
@@ -539,11 +539,11 @@ while True:
 
     def test_a_screen_that_asks_wakes_it_and_gets_its_pin(self):
         self.env |= {"OVDJ_PANEL_DIM": "1", "OVDJ_PANEL_SAVE": "2"}
-        self.engine.network = {"wifi": "own", "own": "OV DJ", "password": "k7mqp3xw9d"}
+        self.engine.network = {"wifi": "own", "own": "OV DJ", "password": "wkmfr-tbqzd-hnxya"}
         self.engine.status = READY["engine"] | {"screens": 0}
         self.start()
         time.sleep(4)
-        self.shows(no=("ovdj.local", "k7mqp3xw9d"), within=2)
+        self.shows(no=("ovdj.local", "wkmfr-tbqzd-hnxya"), within=2)
         self.engine.status = READY["engine"] | {"screens": 0, "asking": True}
         self.assertEqual(max(map(max, self.shows("048 213", "PIN for the new screen", within=3))), 15)
         self.engine.pin = None
@@ -552,10 +552,10 @@ while True:
         self.shows("Ready", "ovdj.local", within=3)
 
     def test_the_wifi_is_shown_until_there_is_a_screen(self):
-        self.engine.network = {"wifi": "own", "own": "OV DJ", "password": "k7mqp3xw9d"}
+        self.engine.network = {"wifi": "own", "own": "OV DJ", "password": "wkmfr-tbqzd-hnxya"}
         self.engine.status = READY["engine"] | {"screens": 0}
         self.start()
-        self.shows("k7mqp3xw9d", "Password for the Wi-Fi", within=20)
+        self.shows("wkmfr-tbqzd-hnxya", "Password for the Wi-Fi", within=20)
 
     def test_the_venues_network_that_is_gone_wakes_it(self):
         self.env |= {"OVDJ_PANEL_DIM": "1", "OVDJ_PANEL_SAVE": "2"}

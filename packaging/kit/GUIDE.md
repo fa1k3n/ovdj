@@ -44,7 +44,7 @@ The kit keeps a list of every song it played, for reports to STIM and SAMI. A pa
 | | |
 |---|---|
 | No sound | Is the USB sound card in, and the mixer up? `sudo ovdj-kit sound` lists the outputs, and `sudo ovdj-kit sound NAME` picks one. |
-| The screen asks for a PIN | Every new screen does, once. The box's display shows the PIN while the screen asks. If a song plays, a screen that is in shows it: ⋯ › Pair another screen. So does `sudo ovdj-kit pin`. After five wrong ones, wait 5 minutes. |
+| The screen asks for a PIN | Every new screen does, once. The box's display shows the PIN while the screen asks. If a song plays, a screen that is in shows it: ⋯ › Pair another screen. So does `sudo ovdj-kit pin`. After five wrong ones, wait 5 minutes; after five more, 10, and so on up to an hour. The display and the screens that are in say so. Pull the plug and plug it in again to start over. |
 | Somebody has the Wi-Fi's password who should not | Change it: Setup › Network. Forget a screen you do not know: `UNPAIR` in OV DJ Desktop's OVCP terminal. |
 | The page does not open | Is the phone still on the OV DJ network, and not on mobile data? Try http://10.42.0.1. |
 | The sound cracks or has gaps | `sudo ovdj-kit load` plays for some minutes and says whether this computer keeps up, and what is wrong when it does not: too much to do, too hot, a weak power supply, or a sound card that comes and goes. |

@@ -20,7 +20,7 @@ use crate::line::{
     self, Addr, AutomationOp, Command, GameTypeOp, LaneOp, NetworkOp, PairWith, Refusal, ServiceOp, SessionOp, StreamingOp, Then, Topic, UpdateOp,
     Uses, VenueOp,
 };
-use crate::pair::{Access, Pairing};
+use crate::pair::{Access, PairError, Pairing};
 use crate::playlog::{self, Clock, PlayLog, PlayLogOp, Stamp};
 use crate::ports::{self, Host, Led, Scripts};
 use crate::state::{self, MemStore, SavedMatch};
@@ -120,6 +120,8 @@ pub enum Done {
     /// The reply's code: 403 (not a Spotify link, or not the login's address), 404 (nothing found), 503 (Spotify
     /// cannot be reached, or is not logged in, or no Spotify app is set up).
     Refused(u16),
+    /// The same, and why.
+    Because(u16, Message),
 }
 
 /// Reads the play log for a [`JobOp::PlayLog`]; takes a while for a log of years, so off the hub.
@@ -1075,6 +1077,10 @@ impl Hub {
                     }
                     Err(e) => {
                         eprintln!("pairing refused: {}", if e.code() == 503 { "closed after wrong PINs" } else { "a wrong PIN or name" });
+                        // It has just closed: whoever is in hears that somebody guesses (#668).
+                        if let (PairError::Wrong, (None, left)) = (e, self.pairing.pin(now)) {
+                            self.warn_into(msg!("pairing.closed", minutes = left.div_ceil(60_000)), out);
+                        }
                         vec![format!("{} {name} {}", e.code(), if e.code() >= 500 { "FAILED" } else { "ERROR" })]
                     }
                 }
@@ -2236,6 +2242,7 @@ impl Hub {
             // Nothing to answer: the length is known now (or the track stays unknown, and PLAY says 404).
             (JobOp::Learn(_), _) => Vec::new(),
             (_, Done::Refused(code)) => refused(code),
+            (_, Done::Because(code, why)) => vec![self.refused(job.client, code, name, why)],
             (JobOp::Length { clip, then }, Done::Tracks(_)) if self.core.media.contains_key(&clip) => match self.core.apply(&then, now) {
                 Ok((r, f)) => {
                     fx = f;

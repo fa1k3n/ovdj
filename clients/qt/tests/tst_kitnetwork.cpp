@@ -164,6 +164,15 @@ private slots:
         QVERIFY(net->to().isEmpty());
         QCOMPARE(toast.size(), 1);
     }
+    /// Requirements: RP-226.
+    void aPasswordThatIsGuessedFirst() {
+        start();
+        net->openGuide();
+        kit->refuse = "403 NETWORK ERROR one of the first passwords that are guessed: choose another";
+        net->own("Norrvik Music", "password1", "SE");
+        QTRY_COMPARE(net->wrong(), "One of the first passwords that are guessed: choose another.");
+        QCOMPARE(net->guide(), "ask");
+    }
     void theVenuesAndAWrongPassword() {
         start();
         net->openGuide();
