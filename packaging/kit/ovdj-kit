@@ -351,7 +351,12 @@ go_own() {
         [ $# -eq 0 ] || rm -f "$NEW"
         return
     fi
-    set_country "$before"
+    if [ -n "$before" ]; then
+        set_country "$before"
+    elif [ -f "$COUNTRY" ]; then
+        rm -f "$COUNTRY"   # there was none (#699); 00 is the radio's own word for that
+        iw reg set 00 || true
+    fi
     if [ $# -gt 0 ]; then
         network "$OWN" "OV DJ kit" "$name" "$password" own
         nmcli --wait 30 connection up "OV DJ kit" >/dev/null || true
