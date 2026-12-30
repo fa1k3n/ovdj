@@ -343,7 +343,7 @@ mod tests {
         h.now["says"].as_array().unwrap().iter().map(|s| s["text"].as_str().unwrap().to_string()).collect()
     }
 
-    /// Requirements: RP-228.
+    /// Requirements: RP-229.
     #[test]
     fn the_hour_the_game_and_the_minutes_of_it() {
         let (core, mut h) = (Core::new(), Health::default());
@@ -368,7 +368,7 @@ mod tests {
         assert_eq!(h.news()["point"], json!({"temp": 50.0, "cpu": 12.0, "dropouts": 0.0}));
     }
 
-    /// Requirements: RP-228.
+    /// Requirements: RP-229.
     #[test]
     fn the_line_on_top_has_the_worst_first_and_what_to_do() {
         let (core, mut h) = (Core::new(), Health::default());
@@ -395,7 +395,7 @@ mod tests {
         assert_eq!(says(&h)[0], "Almost no space left on the disk: 100 MB");
     }
 
-    /// Requirements: RP-228.
+    /// Requirements: RP-229.
     #[test]
     fn what_was_wrong_for_a_while_is_marked() {
         let (core, mut h) = (Core::new(), Health::default());
@@ -415,7 +415,7 @@ mod tests {
         assert_eq!(h.whole()["marks"], json!([]), "long ago");
     }
 
-    /// Requirements: RP-228.
+    /// Requirements: RP-229.
     #[test]
     fn live_data_that_does_not_come_is_late() {
         let (core, mut h) = (Core::new(), Health::default());

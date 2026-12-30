@@ -13,7 +13,7 @@ Start On A Pi
 
 *** Test Cases ***
 Everything Is Fine
-    [Tags]    DC-187    RP-228
+    [Tags]    DC-187    RP-229
     Should Be Visible    server-url
     Should Not Be Visible    health-title
     Click    engine-health
@@ -29,7 +29,7 @@ Everything Is Fine
     Take Screenshot    health
 
 It Gets Hot, And The Power Is Weak
-    [Tags]    DC-187    RP-228
+    [Tags]    DC-187    RP-229
     The Computer Is A Pi    temp=72400    weak=1
     Text Should Be    health-title    Hot: 72 °C · The power is too weak    25s
     Text Should Contain    health-text    more air

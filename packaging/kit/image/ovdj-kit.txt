@@ -3,8 +3,8 @@
 country = SE
 # The network's name.
 name = OV DJ
-# Its password, 8 to 63 characters. It is wiped from this file at the first start. Left empty, the kit makes one, and writes it in
-# ovdj-label.txt here, until the first start after a phone or a computer has been let in.
+# Its password, 8 to 63 characters, and not one that everybody guesses first, such as 12345678. It is wiped from this file at the first
+# start. Left empty, the kit makes one, and writes it in ovdj-label.txt here, until the first start after a phone or a computer has been let in.
 password =
 # For whoever looks after the kit: a password here, 8 characters or more, makes a user called admin, who can log in with
 # a keyboard and a screen, or with ssh admin@ovdj.local. It is wiped from this file at the first start. Left empty, nobody can log in.
