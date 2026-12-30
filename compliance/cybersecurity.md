@@ -19,8 +19,8 @@ What the marks mean is in [README.md](README.md).
 
 | | Where on the box |
 |---|---|
-| The Wi-Fi passwords, its own and the venue's | NetworkManager's files, readable by root only; the own one also on the card's open part (#667) and on the display until a screen is connected |
-| The tokens of paired screens, and the names that people gave them | `ovcp-screens.json`, readable by the engine's user only |
+| The Wi-Fi passwords, its own and the venue's | NetworkManager's files, readable by root only; the own one also on the display until a screen is connected, and on the card's open part until a screen has paired, if the box made it (see 6.4) |
+| The paired screens: the names that people gave them, and the SHA-256 of each token, never the token | `ovcp-screens.json`, readable by the engine's user only |
 | The Spotify login, with the account's name | `spotify/web-login.json`, readable by the engine's user only |
 | The `admin` password | Only if one was chosen; kept as the system's hash |
 | Players' names | In memory only, for the game followed. Never on disk or in a log (RP-50) |
@@ -40,7 +40,7 @@ What the marks mean is in [README.md](README.md).
 | **6.3.1** Updates | The software can be updated | The whole system, engine and all, with one file | Supports |
 | **6.3.2** Secure updates | Only what is whole and genuine is installed | Signed with Ed25519, checked before anything is unpacked; the release key is never at GitHub ([decision 0011](../docs/decisions/0011-releases-are-signed-by-hand.md)). Older versions are refused. Goes back if the engine does not answer | Supports. **Test:** on a real box (G10). The start itself is not verified (no secure boot): whoever has the card can change it |
 | **6.3.3** Automated updates | Without a person at the box, or with a person's yes | Sent from OV DJ Desktop with a person's yes; it then waits for a quiet moment by itself | Supports. The box does not itself say that there is a new version |
-| **6.4** Secure storage, SSM-1 to -3 | Secrets on the box are kept whole and secret | Files for their own user only, SELinux, a read-only system. The card is not encrypted | **Gap:** #667. **Person:** four screws as physical protection |
+| **6.4** Secure storage, SSM-1 to -3 | Secrets on the box are kept whole and secret | Files for their own user only, SELinux, a read-only system. Of a screen's token only the SHA-256 is kept. A password that somebody writes on the card before the first start is wiped at that start. One that the box makes is in `ovdj-label.txt`, on the part of the card that any computer reads, **until the first start after a screen has paired**: the box cannot tell if it has a display, and without one that is the only way to learn it (#667). The card is not encrypted, so the Wi-Fi passwords and the Spotify login can be read by whoever takes it out | Supports in part. **Person:** four screws as physical protection of the card |
 | **6.5** Secure communication, SCM-1 to -4 | What is protected is sent so that nobody reads, changes or repeats it | On the own Wi-Fi: WPA2 with AES. Out to the internet: TLS. **Between a screen and the box: plain text** | **Gap, the largest one:** #664. On a venue's network somebody else there could take a token |
 | **6.6** Resilience, RLM-1 | It stands up to being flooded, and comes back | Limits for lines, silent and slow connections; the engine starts again after a crash. `bench/hardening` tries it: 1200 connections, connections that never read, a full disk | Supports. **Test:** the web server's port and the whole box under a flood, on a real Pi |
 | **6.7, 6.8** Monitoring, traffic control | For network equipment | Not one, see above | Not applicable, with #669 |
@@ -60,7 +60,7 @@ Its clauses on access, updates, storage and so on are like those above, for pers
 
 | Clause | What it asks, in short | What the box does | State |
 |---|---|---|---|
-| **6.6** Logging, LGM-1 to -4 | What happens to personal data and its protection is logged, stays over a restart, with the time | The system's log is kept on the card (`Storage=persistent` in the image). It has connections, pairings, wrong pages, screens that are forgotten | Supports in part. **Gap:** PINs are in it (#667). **Person:** which events are enough, and how long the log is kept. The time is right only with a network or the HAT's clock (#670) |
+| **6.6** Logging, LGM-1 to -4 | What happens to personal data and its protection is logged, stays over a restart, with the time | The system's log is kept on the card (`Storage=persistent` in the image). It has connections, pairings, wrong pages, screens that are forgotten | Supports in part. No PIN is in it (#667). **Person:** which events are enough, and how long the log is kept. The time is right only with a network or the HAT's clock (#670) |
 | **6.7** Deletion, DLM-1 | The user can delete personal data and secrets | A screen: `UNPAIR`. Spotify: log out. A venue's Wi-Fi: choose the own network. **Not all of it at once**, and nothing deletes the play log | **Gap:** #666 |
 | **6.8** Telling the user, UNM-1 and -2 | The user hears of changes that affect privacy, and what they mean | The notes of each release | **Person:** write it into the routine for releases, and decide how it reaches a venue |
 
@@ -75,7 +75,7 @@ Filed as issues, without a milestone. None of them is needed to give out OV DJ a
 | 1 | #664 Encrypt OVCP and the web screen | 6.5 | Yes |
 | 2 | #665 SECURITY.md, SBOM, a check for known holes | 6.10.1 | Yes. Reporting under the Cyber Resilience Act applies already |
 | 3 | #666 Empty a box | 6.7 in part 2 | Yes |
-| 4 | #667 Fewer secrets in plain text | 6.4 | Yes, or a written reason |
+| 4 | #667 Fewer secrets in plain text | 6.4 | Built. **Person:** the card itself is not encrypted |
 | 5 | #668 Stronger Wi-Fi and PIN, Bluetooth off | 6.2.5, 6.2.6, 6.9, 6.10.5, 6.11 | Yes, or a written reason |
 | 6 | #669 A test that nothing is passed on | 6.7, 6.8 | Yes. It is small |
 
