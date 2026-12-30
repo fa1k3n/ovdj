@@ -268,7 +268,12 @@ new=$T/root/etc/ovdj-kit/as-it-came; reg=$T/root/etc/modprobe.d/ovdj-kit.conf
 asks state '' ''; says "country SE"; ! grep -q "^new" "$T/out" || bad "as it came"
 touch "$new"; asks state '' ''; says "new yes"
 asks own "" ""; [ -e "$new" ] || bad "its own network again is no choice"
-touch "$T/no-own"; asks "own NO" "Other" otherpass1; [ -e "$new" ] || bad "a change that failed is no choice"; says "regdom=SE" "$reg"; rm "$T/no-own"
+touch "$T/no-own"; asks "own NO" "Other" otherpass1; [ -e "$new" ] || bad "a change that failed is no choice"; says "regdom=SE" "$reg"
+# with no country before there is none after it either, and the radio is told so (#699)
+rm "$reg"; : >"$LOG"; asks "own NO" "Other" otherpass1; says "keeps OV DJ"; [ ! -e "$reg" ] || bad "a country stays after a change that failed"
+same "$(grep '^iw' "$LOG" | tail -1)" "iw reg set 00"; asks state '' ''; ! grep -q "^country" "$T/out" || bad "says a country"
+: >"$LOG"; asks own "Other" otherpass1; ! grep -q "^iw" "$LOG" || bad "the radio's country, and none was asked for"
+echo "options cfg80211 ieee80211_regdom=SE" >"$reg"; rm "$T/no-own"
 touch "$T/wrong-password"; asks "join SE" "Norrvik Arena" wrong1234; [ -e "$new" ] || bad "a wrong password is no choice"; rm "$T/wrong-password"
 : >"$LOG"; asks "own NO" "OV DJ" newpass99; says "done"; says "iw reg set NO" "$LOG"; same "$(cat "$reg")" "options cfg80211 ieee80211_regdom=NO"; [ ! -e "$new" ] || bad "still as it came"
 asks state '' ''; says "country NO"
