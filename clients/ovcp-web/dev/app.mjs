@@ -201,6 +201,10 @@ try {
     await page.fill('#gpass', 'password1'); await page.tap('#gnext');
     await page.waitForFunction(() => /^One of the first passwords that are guessed/.test(document.getElementById('gerr').textContent)); await shot(page, 'guide-common');
     await page.fill('#gpass', 'goal-horn-27'); await page.tap('#gback'); await page.tap('#gnext');
+    // Back pressed again before the page has been drawn, as on a phone that is stuck: no further than the first step (#718)
+    await page.evaluate(() => { for (let i = 0; i < 4; i++) document.getElementById('gback').click(); });
+    await page.waitForFunction(() => document.getElementById('gstep').textContent === 'Step 1 of 3');
+    await page.tap('#gnext'); await page.tap('#gnext');
     assert.equal(await page.inputValue('#gpass'), 'goal-horn-27', 'kept over Back'); await shot(page, 'guide-3own');
     assert.ok(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth && document.getElementById('guide').scrollWidth <= innerWidth), 'it fits a phone');
     await page.tap('#gnext'); await title('Now join the new Wi-Fi');

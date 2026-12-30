@@ -2381,7 +2381,8 @@ function main() {
     if (document.body.classList.contains('heard')) $('stop').click(); else if (!$('gskip').hidden) $('gskip').click();
   });
   $('gskip').onclick = () => { if ((S.network || {}).new) localStorage.setItem(SKIPPED, '1'); closeGuide(); };
-  $('gback').onclick = () => guideTo(guide.step - 1);
+  // it is hidden at the first step and the last, but only when that has been drawn (#718)
+  $('gback').onclick = () => { if (guide && guide.step > 1 && guide.step < 4) guideTo(guide.step - 1); };
   $('gshow').onclick = () => { const p = $('gpass'), show = p.type === 'password'; p.type = show ? 'text' : 'password'; $('gshow').textContent = show ? tr('Hide') : tr('Show'); };
   $('gpick').onclick = e => { const b = e.target.closest('[data-side]'); if (b) { guide.side = b.dataset.side; render(); } };
   $('gform').onsubmit = async e => {
