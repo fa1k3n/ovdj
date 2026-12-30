@@ -328,10 +328,10 @@ void OvcpClient::pair(const QString &pin) {
     const QString id = request("PAIR " + p + " " + OvcpLine::quote(m_name), [this, refused](const OvcpMessage &m) {
         if (m.code == 503) {
             m_pairClosed.start();
-            refused(tr("Too many wrong PINs. Try again in 5 minutes. After more wrong ones it takes longer, at most an hour."));
+            refused(tr("Too many wrong PINs. Pairing is closed for a while, at most an hour: a device that is in shows how long."));
             emit pairClosedChanged();
         } else if (!m.ok())
-            refused(tr("Wrong PIN. Look again: it changes every 5 minutes."));
+            refused(tr("Wrong PIN. Look again: it changes every 5 minutes and after each pairing."));
     });
     if (id.isEmpty())
         refused(tr("Not connected."));
