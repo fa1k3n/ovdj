@@ -18,7 +18,7 @@ from screen import lanes
 
 EXE = os.environ.get("OVDJ_DESKTOP", str(ROOT / "clients/qt/build/ovdj-desktop"))
 NEVER = re.compile(r"server-url|btn-connect|spotify|browse|btn-ovr|admin-save|^game-|quit|splash-server|feed-")
-FIELDS = re.compile(r"search|name$|short$|-title|length|break$|over$|from$|to$|field|days|note$")
+FIELDS = re.compile(r"search|name$|short$|-title|length|break$|over$|from$|to$|field|days|note$|clock-time$")
 KEYS = ["Space", "Escape", "Return", "Delete", "Tab", "Backspace", "Up", "Down", "Left", "Right", *[f"F{i}" for i in range(1, 13)], *"0123456789abcdefghijklmnopqrstuvwxyz,.+-/?"]
 PAGES = ["in-game", "planning", "tracks", "mixer", "automation", "sessions", "settings"]
 # what Qt says when the screen's own code is wrong
@@ -72,7 +72,7 @@ class Desk:
     def do(self, **op):
         if op["op"] == "type" and op.get("name") == "shortcut-name":
             self.named.add(str(op["text"]).strip().lower())
-        self.hides |= op["op"] != "find" and bool(re.match(r"gt-(show|arrange)|arrange|gt-load|gametype-", str(op.get("name", ""))))
+        self.hides |= op["op"] != "find" and bool(re.match(r"gt-(show|arrange|file-\d+-start)|arrange|gt-load|gametype-", str(op.get("name", ""))))
         try:
             self.io.write(json.dumps(op) + "\n")
             self.io.flush()

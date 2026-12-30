@@ -19,7 +19,7 @@ ROOT = pathlib.Path(__file__).resolve().parents[2]
 RUN = pathlib.Path(os.environ["XDG_RUNTIME_DIR"])
 FAILURES = []
 # known to fail: the issues, and what each line of the fault looks like. Whoever mends one takes it away here
-KNOWN = {}
+KNOWN = {"entered_late": ("#689", r"late: the scripts hear")}
 
 
 def fail(kind, bad):
@@ -748,6 +748,41 @@ def restart_while_a_game_site_answers_badly():
     for site, game, name, pages, nothing in (("GENIUS", "8000001", "genius-live-1.json", lambda _: (200, schedule), "pbp"), ("PROFIXIO", "7000001", "profixio-live.json", lambda _: (200, match), "events")):
         bad += followed(site, game, recorded(name), pages, odd | {"no events": (200, recorded(name, **{nothing: []}))}, restart=True)
     fail("restart in a game", bad)
+
+
+@failure
+def entered_late():
+    """The table enters a foul or a suspension after one with a later game time: the scripts hear of the new one, and of whom it is on (#689). The foul was entered so in the recorded game."""
+    schedule, match, bad = recorded("genius-schedule.html"), recorded("profixio-match.html"), []
+    for site, game, name, pages, events, key, id_, want in (
+            ("GENIUS", "8000001", "genius-live-2.json", lambda _: (200, schedule), "pbp", "actionNumber", 186, "foul away 9"),
+            ("PROFIXIO", "7000001", "profixio-live.json", lambda _: (200, match), "events", "id", 1004, "penalty home 8")):
+        e = Engine(f"f-late-{site.lower()}")
+        (e.dir / "scripts/hear.lua").write_text("return { name='hear', params={}, run=function(p) for _, n in ipairs({'penalty','foul'}) do "
+                                                "ovdj.on(n, function(e) ovdj.log('hears ' .. n .. ' ' .. tostring(e.side) .. ' ' .. tostring(e.number)) end) end end }")
+        all_ = json.loads(recorded(name))[events]
+        s = Sites(e, RUNS / f"f-late-{site.lower()}-net", (200, recorded(name, **{events: [x for x in all_ if x[key] != id_]})), pages)
+        try:
+            with e:
+                c = Client(e, "desk")
+                for l in (f"MATCH GAMETIME {site}", f"MATCH MATCHDATA {site}", "AUTOMATION ADD hear ON", f"MATCH GAME {game}"):
+                    if not c.ask(l).ok:
+                        raise Broken("setup", l)
+                for answer in None, recorded(name):
+                    if answer:
+                        s.answer = (200, answer)
+                    until, end = s.read + 2, time.monotonic() + 60
+                    while s.read < until and time.monotonic() < end:
+                        c.ask("PING"), time.sleep(.2)
+                    time.sleep(1)
+                heard = [t[6:] for t in (json.loads(l)["text"] for l in c.ask("AUTOMATION LOG").body) if t.startswith("hears ")]
+                if s.read < 4:
+                    raise Broken("setup", f"{site}: the game is not read")
+                if heard != [want]:
+                    bad.append(f"{site}, {want!r} is entered late: the scripts hear {heard}")
+        finally:
+            s.stop()
+    fail("entered late", bad)
 
 
 @failure
