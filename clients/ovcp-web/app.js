@@ -801,7 +801,7 @@ function main() {
         localStorage.setItem('rinkdj.pairing', JSON.stringify(paired));
         err.textContent = '';
         await start();
-      } else if (r.code === 503) err.textContent = tr('Too many wrong PINs. Wait for the next PIN on the {product} computer (at most 5 minutes).', NAMES);
+      } else if (r.code === 503) err.textContent = tr('Too many wrong PINs. Pairing is closed for a while, at most an hour: a device that is in shows how long.', NAMES);
       else err.textContent = tr('Wrong PIN. It changes every 5 minutes and after each pairing: check the {product} computer.', NAMES);
     } catch (x) { err.textContent = tr('Not connected to {product}. Trying again…', NAMES); }
     $('pairgo').disabled = false;
@@ -2273,6 +2273,7 @@ function main() {
     const r = await act(cmd, tr('The network'), null, 12000);
     net.busy = false;
     const goes = !!r && r.ok;
+    net.why = r && r.code === 403 ? refusalReason(r) : '';
     if (goes) { moving = to; S.network = { ...S.network, error: null }; }
     render();
     return goes;
@@ -2390,6 +2391,7 @@ function main() {
     if (g.wrong) return render();
     Object.assign(g, { to: name, pass, moved: false });
     if (await move(networkCommand(own ? 'OWN' : 'JOIN', name, pass, $('gcountry').value), name) && guide === g) guideTo(4);
+    else if (net.why && guide === g) { g.wrong = net.why[0].toUpperCase() + net.why.slice(1); render(); }
   };
 
   function drawSetup() {
