@@ -1298,8 +1298,80 @@
 <context>
     <name>EngineNetwork</name>
     <message>
-        <source>Network</source>
-        <translation>Nätverk</translation>
+        <source>Engine moves to the Wi-Fi %1</source>
+        <translation>Engine flyttar till Wi-Fi-nätet %1</translation>
+    </message>
+    <message>
+        <source>Engine is not found</source>
+        <translation>Engine hittas inte</translation>
+    </message>
+    <message>
+        <source>Join that network on this computer too.</source>
+        <translation>Anslut den här datorn till det nätet också.</translation>
+    </message>
+    <message>
+        <source>Wi-Fi</source>
+        <translation>Wi-Fi</translation>
+    </message>
+    <message>
+        <source>%1 makes its own network, or joins the venue&apos;s.</source>
+        <translation>%1 gör ett eget nät, eller ansluter till arenans.</translation>
+    </message>
+    <message>
+        <source>Its own</source>
+        <translation>Eget</translation>
+    </message>
+    <message>
+        <source>The venue&apos;s</source>
+        <translation>Arenans</translation>
+    </message>
+    <message>
+        <source>Country</source>
+        <translation>Land</translation>
+    </message>
+    <message>
+        <source>Says which channels may be used.</source>
+        <translation>Avgör vilka kanaler som får användas.</translation>
+    </message>
+    <message>
+        <source>Name</source>
+        <translation>Namn</translation>
+    </message>
+    <message>
+        <source>Password</source>
+        <translation>Lösenord</translation>
+    </message>
+    <message>
+        <source>Guide</source>
+        <translation>Guide</translation>
+    </message>
+    <message>
+        <source>Set it up step by step, as at the first start.</source>
+        <translation>Ställ in steg för steg, som vid första starten.</translation>
+    </message>
+    <message>
+        <source>Open</source>
+        <translation>Öppna</translation>
+    </message>
+    <message>
+        <source>Join</source>
+        <translation>Anslut</translation>
+    </message>
+    <message>
+        <source>Use its own</source>
+        <translation>Använd det egna</translation>
+    </message>
+    <message>
+        <source>Save</source>
+        <translation>Spara</translation>
+    </message>
+    <message>
+        <source>If it does not work within a minute, the network %1 comes back.</source>
+        <translation>Om det inte fungerar inom en minut kommer nätet %1 tillbaka.</translation>
+    </message>
+    <message>
+        <source>Saving disconnects every phone and computer: they join the new network.</source>
+        <translation>När du sparar kopplas alla telefoner och datorer från: de får ansluta till det nya nätet.</translation>
     </message>
 </context>
 <context>
@@ -2017,6 +2089,213 @@
     <message>
         <source>A ShuttlePRO is plugged in but cannot be opened (is the udev rule installed?)</source>
         <translation>En ShuttlePRO är inkopplad men kan inte öppnas (är udev-regeln installerad?)</translation>
+    </message>
+</context>
+<context>
+    <name>KitNetwork</name>
+    <message>
+        <source>Austria</source>
+        <translation>Österrike</translation>
+    </message>
+    <message>
+        <source>Australia</source>
+        <translation>Australien</translation>
+    </message>
+    <message>
+        <source>Belgium</source>
+        <translation>Belgien</translation>
+    </message>
+    <message>
+        <source>Bulgaria</source>
+        <translation>Bulgarien</translation>
+    </message>
+    <message>
+        <source>Canada</source>
+        <translation>Kanada</translation>
+    </message>
+    <message>
+        <source>Switzerland</source>
+        <translation>Schweiz</translation>
+    </message>
+    <message>
+        <source>Cyprus</source>
+        <translation>Cypern</translation>
+    </message>
+    <message>
+        <source>Czechia</source>
+        <translation>Tjeckien</translation>
+    </message>
+    <message>
+        <source>Germany</source>
+        <translation>Tyskland</translation>
+    </message>
+    <message>
+        <source>Denmark</source>
+        <translation>Danmark</translation>
+    </message>
+    <message>
+        <source>Estonia</source>
+        <translation>Estland</translation>
+    </message>
+    <message>
+        <source>Spain</source>
+        <translation>Spanien</translation>
+    </message>
+    <message>
+        <source>Finland</source>
+        <translation>Finland</translation>
+    </message>
+    <message>
+        <source>France</source>
+        <translation>Frankrike</translation>
+    </message>
+    <message>
+        <source>United Kingdom</source>
+        <translation>Storbritannien</translation>
+    </message>
+    <message>
+        <source>Greece</source>
+        <translation>Grekland</translation>
+    </message>
+    <message>
+        <source>Croatia</source>
+        <translation>Kroatien</translation>
+    </message>
+    <message>
+        <source>Hungary</source>
+        <translation>Ungern</translation>
+    </message>
+    <message>
+        <source>Ireland</source>
+        <translation>Irland</translation>
+    </message>
+    <message>
+        <source>Iceland</source>
+        <translation>Island</translation>
+    </message>
+    <message>
+        <source>Italy</source>
+        <translation>Italien</translation>
+    </message>
+    <message>
+        <source>Liechtenstein</source>
+        <translation>Liechtenstein</translation>
+    </message>
+    <message>
+        <source>Lithuania</source>
+        <translation>Litauen</translation>
+    </message>
+    <message>
+        <source>Luxembourg</source>
+        <translation>Luxemburg</translation>
+    </message>
+    <message>
+        <source>Latvia</source>
+        <translation>Lettland</translation>
+    </message>
+    <message>
+        <source>Malta</source>
+        <translation>Malta</translation>
+    </message>
+    <message>
+        <source>Netherlands</source>
+        <translation>Nederländerna</translation>
+    </message>
+    <message>
+        <source>Norway</source>
+        <translation>Norge</translation>
+    </message>
+    <message>
+        <source>New Zealand</source>
+        <translation>Nya Zeeland</translation>
+    </message>
+    <message>
+        <source>Poland</source>
+        <translation>Polen</translation>
+    </message>
+    <message>
+        <source>Portugal</source>
+        <translation>Portugal</translation>
+    </message>
+    <message>
+        <source>Romania</source>
+        <translation>Rumänien</translation>
+    </message>
+    <message>
+        <source>Sweden</source>
+        <translation>Sverige</translation>
+    </message>
+    <message>
+        <source>Slovenia</source>
+        <translation>Slovenien</translation>
+    </message>
+    <message>
+        <source>Slovakia</source>
+        <translation>Slovakien</translation>
+    </message>
+    <message>
+        <source>Ukraine</source>
+        <translation>Ukraina</translation>
+    </message>
+    <message>
+        <source>United States</source>
+        <translation>USA</translation>
+    </message>
+    <message>
+        <source>✓ Engine is on it</source>
+        <translation>✓ Engine är på det</translation>
+    </message>
+    <message>
+        <source>Needs a user name: not possible</source>
+        <translation>Kräver användarnamn: går inte</translation>
+    </message>
+    <message>
+        <source>Password needed</source>
+        <translation>Kräver lösenord</translation>
+    </message>
+    <message>
+        <source>Open</source>
+        <translation>Öppet</translation>
+    </message>
+    <message>
+        <source>Strong</source>
+        <translation>Stark</translation>
+    </message>
+    <message>
+        <source>Fair</source>
+        <translation>Medel</translation>
+    </message>
+    <message>
+        <source>Weak</source>
+        <translation>Svag</translation>
+    </message>
+    <message>
+        <source>%1 is set up</source>
+        <translation>%1 är klar att använda</translation>
+    </message>
+    <message>
+        <source>A name has 1 to 32 characters, and no ;</source>
+        <translation>Ett namn har 1 till 32 tecken och inget ;</translation>
+    </message>
+    <message>
+        <source>A password has 8 to 63 plain letters, digits and signs</source>
+        <translation>Ett lösenord har 8 till 63 vanliga bokstäver, siffror och tecken</translation>
+    </message>
+    <message>
+        <source>Write the name of the network</source>
+        <translation>Skriv nätets namn</translation>
+    </message>
+    <message>
+        <source>A Wi-Fi password has at least 8 characters</source>
+        <translation>Ett wifi-lösenord har minst 8 tecken</translation>
+    </message>
+    <message>
+        <source>The network was not changed. Try again in a moment.</source>
+        <translation>Nätet ändrades inte. Försök igen om en stund.</translation>
+    </message>
+    <message>
+        <source>%1 does not answer</source>
+        <translation>%1 svarar inte</translation>
     </message>
 </context>
 <context>
@@ -4234,6 +4513,10 @@
 </context>
 <context>
     <name>OvcpSettingsView</name>
+    <message>
+        <source>Network</source>
+        <translation>Nätverk</translation>
+    </message>
     <message>
         <source>Server</source>
         <translation>Server</translation>
@@ -7037,6 +7320,155 @@
     <message>
         <source>My game type</source>
         <translation>Min matchtyp</translation>
+    </message>
+</context>
+<context>
+    <name>NetworkGuide</name>
+    <message>
+        <source>Set up %1</source>
+        <translation>Ställ in %1</translation>
+    </message>
+    <message>
+        <source>It takes a minute. You can do it later in Setup › Network.</source>
+        <translation>Det tar en minut. Du kan göra det senare i Ställ in › Nätverk.</translation>
+    </message>
+    <message>
+        <source>Country</source>
+        <translation>Land</translation>
+    </message>
+    <message>
+        <source>The law of the country says which Wi-Fi channels may be used.</source>
+        <translation>Landets lag avgör vilka Wi-Fi-kanaler som får användas.</translation>
+    </message>
+    <message>
+        <source>Its own network</source>
+        <translation>Eget nät</translation>
+    </message>
+    <message>
+        <source>Works in every arena. Phones and computers join %1&apos;s Wi-Fi.</source>
+        <translation>Fungerar i alla arenor. Telefoner och datorer ansluter till Wi-Fi från %1.</translation>
+    </message>
+    <message>
+        <source>The venue&apos;s network</source>
+        <translation>Arenans nät</translation>
+    </message>
+    <message>
+        <source>Phones keep their internet. You need the name and the password of the arena&apos;s Wi-Fi.</source>
+        <translation>Telefonerna behåller internet. Du behöver namnet och lösenordet till arenans Wi-Fi.</translation>
+    </message>
+    <message>
+        <source>Name</source>
+        <translation>Namn</translation>
+    </message>
+    <message>
+        <source>Password</source>
+        <translation>Lösenord</translation>
+    </message>
+    <message>
+        <source>At least 8 characters</source>
+        <translation>Minst 8 tecken</translation>
+    </message>
+    <message>
+        <source>If it does not work within a minute, the network %1 comes back.</source>
+        <translation>Om det inte fungerar inom en minut kommer nätet %1 tillbaka.</translation>
+    </message>
+    <message>
+        <source>Saving disconnects every phone and computer: they join the new network.</source>
+        <translation>När du sparar kopplas alla telefoner och datorer från: de får ansluta till det nya nätet.</translation>
+    </message>
+    <message>
+        <source>Now join the venue&apos;s Wi-Fi</source>
+        <translation>Anslut nu till arenans Wi-Fi</translation>
+    </message>
+    <message>
+        <source>Now join the new Wi-Fi</source>
+        <translation>Anslut nu till det nya nätet</translation>
+    </message>
+    <message>
+        <source>%1 moves there now. If it cannot within a minute, the network %2 comes back.</source>
+        <translation>%1 flyttar dit nu. Om det inte går inom en minut kommer nätet %2 tillbaka.</translation>
+    </message>
+    <message>
+        <source>This computer loses %1, as its Wi-Fi is new.</source>
+        <translation>Den här datorn tappar %1, eftersom dess Wi-Fi är nytt.</translation>
+    </message>
+    <message>
+        <source>Join %1 in this computer&apos;s Wi-Fi settings.</source>
+        <translation>Anslut till %1 i datorns Wi-Fi-inställningar.</translation>
+    </message>
+    <message>
+        <source>Come back here. %1 goes on by itself.</source>
+        <translation>Kom tillbaka hit. %1 fortsätter av sig själv.</translation>
+    </message>
+    <message>
+        <source>Skip</source>
+        <translation>Hoppa över</translation>
+    </message>
+    <message>
+        <source>Close</source>
+        <translation>Stäng</translation>
+    </message>
+    <message>
+        <source>Look again</source>
+        <translation>Leta igen</translation>
+    </message>
+    <message>
+        <source>Join</source>
+        <translation>Anslut</translation>
+    </message>
+    <message>
+        <source>Save</source>
+        <translation>Spara</translation>
+    </message>
+</context>
+<context>
+    <name>PassField</name>
+    <message>
+        <source>Hide</source>
+        <translation>Dölj</translation>
+    </message>
+    <message>
+        <source>Show</source>
+        <translation>Visa</translation>
+    </message>
+</context>
+<context>
+    <name>WifiList</name>
+    <message>
+        <source>To let Engine join another network, connect to ovdj.local first, in Setup › Server. The address it has now will not work there.</source>
+        <translation>För att Engine ska kunna ansluta till ett annat nät: anslut först till ovdj.local, i Ställ in › Server. Adressen den har nu fungerar inte där.</translation>
+    </message>
+    <message>
+        <source>Looking for networks…</source>
+        <translation>Letar efter nät …</translation>
+    </message>
+    <message>
+        <source>Engine could not look for networks now. Write the name instead.</source>
+        <translation>Engine kunde inte leta efter nät nu. Skriv namnet i stället.</translation>
+    </message>
+    <message>
+        <source>Write its name</source>
+        <translation>Skriv namnet</translation>
+    </message>
+    <message>
+        <source>Look again</source>
+        <translation>Leta igen</translation>
+    </message>
+    <message>
+        <source>Another network…</source>
+        <translation>Ett annat nät …</translation>
+    </message>
+    <message>
+        <source>The network&apos;s name, exactly as it is written</source>
+        <translation>Nätets namn, exakt som det skrivs</translation>
+    </message>
+    <message>
+        <source>Password for %1</source>
+        <translation>Lösenord till %1</translation>
+    </message>
+    <message>
+        <source>Password, if it has one</source>
+        <translation>Lösenord, om det har ett</translation>
     </message>
 </context>
 </TS>

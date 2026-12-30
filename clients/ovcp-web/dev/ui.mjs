@@ -38,6 +38,8 @@ try {
   await page.waitForSelector('#conn.ok');
   const shot = async n => { if (SHOTS) await page.screenshot({ path: path.join(SHOTS, n + '.png') }); };
 
+  /** What Setup says, but for the country's row: its channels are the Wi-Fi's (#641). */
+  const setupText = async page => (await page.textContent('#setup')).replace((await page.textContent('#countryrow .lbl')), '');
   await check('RW-36 a file\'s own cover, a Spotify song\'s with its title, and a made-up one', async () => {
     const styleOf = l => page.getAttribute(`[data-play="${l}"] .cover`, 'style');
     await page.waitForFunction(() => /^background:url\("data:image\/(jpeg|png);base64,/.test(document.querySelector('[data-play="1-60"] .cover').getAttribute('style')));
@@ -340,7 +342,7 @@ try {
     // the fake logs the parameters as split (quotes gone): the names arrived whole
     assert.equal((await log()).ran.filter(c => c.startsWith('MATCH SET HOMENAME')).pop(), 'MATCH SET HOMENAME Testby HC HOMECODE TBY AWAYNAME Provstads IF');
     await page.waitForFunction(() => document.getElementById('tawayc').value === 'PRO');
-    assert.doesNotMatch(await page.textContent('#setup'), /\b[12]-\d0\b|channel|layer/i, 'RW-01: no lanes or channels on show');
+    assert.doesNotMatch(await setupText(page), /\b[12]-\d0\b|channel|layer/i, 'RW-01: no lanes or channels on show');
     await shot('setup-teams');
     await page.click('#nav-game');
   });
@@ -739,7 +741,7 @@ try {
     await page.click('#presetlist [data-premove="2-110"]');
     await page.waitForSelector('#presetlist [data-psound="2-110"]', { state: 'detached' });
     assert.equal((await log()).ran.filter(c => c.startsWith('LANE')).at(-1), 'LANE REMOVE 2-110');
-    assert.doesNotMatch(await page.textContent('#setup'), /\b[12]-\d0\b|channel|layer/i, 'RW-01: no lanes or channels on show');
+    assert.doesNotMatch(await setupText(page), /\b[12]-\d0\b|channel|layer/i, 'RW-01: no lanes or channels on show');
   });
 
   await check('RW-03 Setup › Screen: Solarized light, kept on this screen', async () => {
@@ -902,7 +904,7 @@ try {
     // a new game (#682): nothing of the last one's score, period and clock
     await page.waitForFunction(() => /Not started.*––:––/s.test(document.querySelector('#score .clk').textContent));
     assert.deepEqual(await page.$$eval('#score .n', l => l.map(n => n.textContent)), ['0', '0']);
-    assert.doesNotMatch(await page.textContent('#setup'), /\b[12]-\d0\b|channel|layer|GAMETYPE/i, 'RW-01: no lanes, channels or OVCP words on show');
+    assert.doesNotMatch(await setupText(page), /\b[12]-\d0\b|channel|layer|GAMETYPE/i, 'RW-01: no lanes, channels or OVCP words on show');
     // Save this setup: the server's GAMETYPE GET, kept as a file.
     await page.fill('#gtname', 'Pool day');
     const [dl] = await Promise.all([page.waitForEvent('download'), page.click('#gtsave')]);

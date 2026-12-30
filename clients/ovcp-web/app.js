@@ -206,6 +206,17 @@ function stoppableLanes(channels) {
   return out;
 }
 
+/** Why the kit cannot make a network with this name and password; '' when it can. */
+function wrongOwn(name, pass) {
+  if (!name || new TextEncoder().encode(name).length > 32 || /[;\x00-\x1f]/.test(name)) return tr('A name has 1 to 32 characters, and no ;');
+  return plainPass(pass) ? '' : tr('A password has 8 to 63 plain letters, digits and signs');
+}
+const plainPass = p => /^[ -~]{8,63}$/.test(p);
+/** The command that changes a kit's network, and its country with it (#641): '' leaves that as it is. */
+const networkCommand = (op, name, pass, country) => `NETWORK ${op} ${quote(name)}${pass ? ' ' + quote(pass) : ''}${country ? ' COUNTRY ' + country : ''}`;
+// the countries to choose from; the one a kit has is there too, whatever it is
+const COUNTRIES = 'AT AU BE BG CA CH CY CZ DE DK EE ES FI FR GB GR HR HU IE IS IT LI LT LU LV MT NL NO NZ PL PT RO SE SI SK UA US'.split(' ');
+
 /** Which network a kit is on (#655): a line in large, and where it is reached. Without an address it is on its way there. */
 function networkNow(n) {
   const at = n.address ? tr('At {address} (ovdj.local)', n) : '';
@@ -547,7 +558,7 @@ function coverLayer(url) {
 }
 
 if (typeof module !== 'undefined') {
-  module.exports = { gameOn, beforeGame, feedOf, feedText, split, quote, Framer, anyDucked, announceCommands, stopCommands, padCommand, newGameCommand, resendsItself, stopNowCommands, networkNow,
+  module.exports = { wrongOwn, networkCommand, gameOn, beforeGame, feedOf, feedText, split, quote, Framer, anyDucked, announceCommands, stopCommands, padCommand, newGameCommand, resendsItself, stopNowCommands, networkNow,
     tr, languageOf, setLanguage, told, toldRefusal, stoppableLanes, stopOrder, groupsOf, nextUp, nextEffectAddr, gameTypePreview, gameTypeFile, gameTypeWords, gameTypeIn, refusalReason, laneSound, addToLane, removeFromLane, cueOnLane, padLayout, sheetDefaultHeight, personName, readoutOrder,
     lineupState, startOf, waveBars, setupNote, laneTime, laneRuns, standbyPlan, teamsCommand, clockCommand, formatLabel, formatBreak, handsOver, handOverOf, coverLayer, howOver, ARMS };
 }
@@ -1055,7 +1066,7 @@ function main() {
         return;
       }
       case 'MATCHINFO': applyMatch(b, false); if (local.edit && !editing) local.edit = scoreDraft(); render(); return;
-      case 'NETWORK': S.network = { wifi: b.wifi, own: b.own, venue: b.venue, address: b.address, error: b.error }; if (b.error) toast(sentence(b.error)); render(); return;
+      case 'NETWORK': S.network = { wifi: b.wifi, own: b.own, venue: b.venue, address: b.address, country: b.country, new: b.new, error: b.error }; if (b.error) toast(sentence(b.error)); render(); return;
       // a large file refused at its beginning can lose the answer (#554): then this says why
       case 'UPDATE': S.update = b; if (b.state === 'refused' && notSent === 'send') notSent = ''; render(); return;
       case 'MATCHFORMATS': S.match.formats = b.formats; render(); return;
@@ -1331,6 +1342,7 @@ function main() {
     if (!$('drawer').hidden) drawDrawer();
     layout();
     tick();
+    drawGuide();
     const nd = [...ND.keys()];
     for (const el of document.querySelectorAll('[data-key]')) {
       const k = el.dataset.key;
@@ -2076,6 +2088,7 @@ function main() {
 
   async function openNetwork() {
     Object.assign(net, { mode: null, list: null, failed: false, pick: null, busy: false });
+    drawCountries($('country'));
     $('ownpass').type = 'password'; $('ownshow').textContent = tr('Show');
     $('joinpass').value = ''; $('joinname').value = '';
     render();
@@ -2083,7 +2096,8 @@ function main() {
     if (!r || !r.ok) return;
     const n = told(JSON.parse(r.line));
     $('ownname').value = n.own || ''; $('ownpass').value = n.password || '';
-    S.network = { ...S.network, wifi: n.wifi, own: n.own, venue: n.venue, address: n.address };
+    S.network = { ...S.network, wifi: n.wifi, own: n.own, venue: n.venue, address: n.address, country: n.country, new: n.new };
+    $('country').value = n.country || '';
     if (n.wifi === 'venue') scanNetworks();
     render();
   }
@@ -2093,6 +2107,19 @@ function main() {
     net.failed = !r || !r.ok;
     net.list = net.failed ? [] : JSON.parse(r.line);
     render();
+  }
+  function drawCountries(el) {
+    const has = (S.network || {}).country, names = new Intl.DisplayNames([LANG], { type: 'region' });
+    const all = [...new Set([...COUNTRIES, ...(has ? [has] : [])])].map(c => [c, names.of(c)]).sort((a, b) => a[1].localeCompare(b[1], LANG));
+    el.innerHTML = (has ? '' : '<option value="">–</option>') + all.map(([c, name]) => `<option value="${c}">${esc(name)}</option>`).join('');
+    el.value = has || '';
+  }
+  /** The networks in reach, to choose from. The one the kit is on comes first. */
+  function netRows(n) {
+    const now = n.wifi === 'venue' && n.address ? n.venue : null;
+    const rows = (net.list || []).slice().sort((a, b) => (b.name === now) - (a.name === now)).map(w => `<button type="button" data-wifi="${esc(w.name)}" class="${net.pick === w.name ? 'cur' : ''}${w.name === now ? ' joined' : ''}" ${w.needs === 'login' ? 'disabled' : ''}><b>${esc(w.name)}</b><span>${w.name === now ? '✓ ' + tr('Engine is on it') : w.needs === 'login' ? tr('Needs a user name: not possible') : w.needs === 'password' ? tr('Password needed') : tr('Open')}</span><span>${w.signal >= 60 ? tr('Strong') : w.signal >= 35 ? tr('Fair') : tr('Weak')}</span></button>`);
+    return (net.list ? '' : `<div class="msg2">${tr('Looking for networks…')}</div>`) + (net.failed ? `<div class="msg2">${tr('Engine could not look for networks now. Write the name instead.')}</div>` : '') + rows.join('')
+      + (net.list ? `<button type="button" data-wifi="" class="${net.pick === '' ? 'cur' : ''}"><b>${tr('Another network…')}</b><span>${tr('Write its name')}</span></button><button type="button" data-again><b>${tr('Look again')}</b></button>` : '');
   }
   function drawNetwork() {
     const n = S.network || {}, mode = net.mode || n.wifi;
@@ -2104,11 +2131,8 @@ function main() {
     $('ownsave').textContent = n.wifi === 'own' ? tr('Save') : tr('Use its own');
     $('ownnote').textContent = n.wifi === 'own' ? tr('Changing these disconnects every screen: join the new network again.') : tr('Engine leaves "{name}", and every screen joins its own network instead.', { name: n.venue });
     $('ownsave').disabled = $('join').disabled = net.busy;
-    const now = n.wifi === 'venue' && n.address ? n.venue : null;
-    // the one it is on comes first
-    const rows = (net.list || []).slice().sort((a, b) => (b.name === now) - (a.name === now)).map(w => `<button type="button" data-wifi="${esc(w.name)}" class="${net.pick === w.name ? 'cur' : ''}${w.name === now ? ' joined' : ''}" ${w.needs === 'login' ? 'disabled' : ''}><b>${esc(w.name)}</b><span>${w.name === now ? '✓ ' + tr('Engine is on it') : w.needs === 'login' ? tr('Needs a user name: not possible') : w.needs === 'password' ? tr('Password needed') : tr('Open')}</span><span>${w.signal >= 60 ? tr('Strong') : w.signal >= 35 ? tr('Fair') : tr('Weak')}</span></button>`);
-    morph($('nets'), (net.list ? '' : `<div class="msg2">${tr('Looking for networks…')}</div>`) + (net.failed ? `<div class="msg2">${tr('Engine could not look for networks now. Write the name instead.')}</div>` : '') + rows.join('')
-      + (net.list ? `<button type="button" data-wifi="" class="${net.pick === '' ? 'cur' : ''}"><b>${tr('Another network…')}</b><span>${tr('Write its name')}</span></button><button type="button" id="netagain"><b>${tr('Look again')}</b></button>` : ''));
+    $('countryrow').hidden = n.country === undefined;   // an older Engine
+    morph($('nets'), netRows(n));
     const w = (net.list || []).find(x => x.name === net.pick);
     $('netother').hidden = net.pick !== '';
     $('joinrow').hidden = net.pick === null || byAddress;
@@ -2125,37 +2149,131 @@ function main() {
     if (net.mode === 'venue' && !net.list) scanNetworks();
     render();
   });
-  $('nets').addEventListener('click', e => {
-    if (e.target.closest('#netagain')) return void scanNetworks();
+  for (const id of ['nets', 'gnets']) $(id).addEventListener('click', e => {
+    if (e.target.closest('[data-again]')) return void scanNetworks();
     const b = e.target.closest('[data-wifi]');
     if (!b || b.disabled) return;
-    net.pick = b.dataset.wifi; $('joinpass').value = '';
+    net.pick = b.dataset.wifi; $('joinpass').value = $('gvpass').value = '';
     render();
   });
   $('ownshow').onclick = () => { const p = $('ownpass'), show = p.type === 'password'; p.type = show ? 'text' : 'password'; $('ownshow').textContent = show ? tr('Hide') : tr('Show'); };
-  const plain = p => /^[ -~]{8,63}$/.test(p);
   /** Send a change of network. The box answers before it moves; then this screen loses it. */
   async function move(cmd, to) {
     net.busy = true; render();
     const r = await act(cmd, tr('The network'), null, 12000);
     net.busy = false;
-    if (r && r.ok) { moving = to; S.network = { ...S.network, error: null }; }
+    const goes = !!r && r.ok;
+    if (goes) { moving = to; S.network = { ...S.network, error: null }; }
     render();
+    return goes;
   }
   $('netown').onsubmit = e => {
     e.preventDefault();
     const name = $('ownname').value.trim(), pass = $('ownpass').value;
-    if (!name || new TextEncoder().encode(name).length > 32 || name.includes(';')) return toast(tr('A name has 1 to 32 characters, and no ;'));
-    if (!plain(pass)) return toast(tr('A password has 8 to 63 plain letters, digits and signs'));
-    move(`NETWORK OWN ${quote(name)} ${quote(pass)}`, name);
+    const wrong = wrongOwn(name, pass);
+    if (wrong) return toast(wrong);
+    move(networkCommand('OWN', name, pass, $('country').value), name);
   };
   $('netvenue').onsubmit = async e => {
     e.preventDefault();
     const w = (net.list || []).find(x => x.name === net.pick), name = w ? w.name : $('joinname').value.trim(), pass = w && w.needs === 'nothing' ? '' : $('joinpass').value;
     if (net.pick === null || byAddress) return;
     if (!name) return toast(tr('Write the name of the network'));
-    if (pass ? !plain(pass) : w && w.needs === 'password') return toast(tr('A Wi-Fi password has at least 8 characters'));
-    move(`NETWORK JOIN ${quote(name)}${pass ? ' ' + quote(pass) : ''}`, name);
+    if (pass ? !plainPass(pass) : w && w.needs === 'password') return toast(tr('A Wi-Fi password has at least 8 characters'));
+    move(networkCommand('JOIN', name, pass, $('country').value), name);
+  };
+
+  // ---------- a kit's first start (#641): country, its own network or the venue's, its name and password ----------
+  // null: not open. `step` 1 to 3, and 4 when it is on its way; `to` and `pass` what to join then; `moved` once Engine has left
+  let guide = null;
+  const SKIPPED = 'rinkdj.guideSkipped';
+  function openGuide() {
+    const n = S.network;
+    guide = { step: 1, side: 'own', to: '', pass: '', moved: false, wrong: '' };
+    Object.assign(net, { list: null, failed: false, pick: null, busy: false });
+    drawCountries($('gcountry'));
+    $('gname').value = n.own || ''; $('gpass').value = $('gother').value = $('gvpass').value = '';
+    $('gpass').type = 'text'; $('gshow').textContent = tr('Hide');
+    render();
+  }
+  function closeGuide() { guide = null; render(); }
+  /** It opens by itself on a screen that may change the network, while nobody has chosen it: never over music or a game, as saving it disconnects everybody. */
+  function guideComes() {
+    const n = S.network;
+    if (!S.up || !S.stated || !n) return;
+    if (!n.new) return void localStorage.removeItem(SKIPPED);   // the next kit that is new asks again
+    if (!guide && access === 'full' && $('pairview').hidden && quiet && !(S.play && S.play.on) && !local.edit && !localStorage.getItem(SKIPPED)) openGuide();
+  }
+  /** After Save: Engine is found again on the network that was chosen, or it could not change. */
+  function guideEnds() {
+    const n = S.network || {};
+    if (!guide || guide.step !== 4) return;
+    if (!S.up || !n.address) guide.moved = true;
+    else if (guide.moved && n.error) Object.assign(guide, { step: 3, moved: false, wrong: sentence(n.error) });
+    else if (guide.moved && guide.to === (guide.side === 'own' ? n.own : n.venue) && n.wifi === guide.side) { guide = null; toast(tr('{engine} is set up', NAMES)); }
+  }
+  function drawGuide() {
+    guideEnds(); guideComes();
+    $('guide').hidden = !guide;
+    if (!guide) return;
+    const g = guide, own = g.side === 'own', at = g.step === 3 ? `3${g.side}` : String(g.step), n = S.network || {};
+    for (const e of document.querySelectorAll('#guide [data-step]')) e.hidden = e.dataset.step !== at;
+    $('gstep').textContent = g.step === 4 ? tr('Done') : tr('Step {n} of 3', { n: g.step });
+    $('gskip').hidden = $('gback').hidden = g.step === 4; if (g.step === 1) $('gback').hidden = true;
+    [...$('gbar').children].forEach((b, i) => b.classList.toggle('on', i < g.step));
+    const [title, text] = {
+      1: () => [tr('Set up {engine}', NAMES), tr('It takes a minute. You can do it later in Setup › Network.')],
+      2: () => [tr('Which Wi-Fi?'), tr('How phones, tablets and computers reach {engine}.', NAMES)],
+      '3own': () => [tr('Name and password'), tr('What everybody who plays music here will use.')],
+      '3venue': () => [tr('The venue\'s Wi-Fi'), tr('If it does not work within a minute, the network "{name}" comes back.', { name: n.own || '' })],
+      4: () => own ? [tr('Now join the new Wi-Fi'), tr('This screen loses {engine}, as its Wi-Fi is new.', NAMES)]
+        : [tr('Now join the venue\'s Wi-Fi'), tr('{engine} moves there now. If it cannot within a minute, the network "{name}" comes back.', { name: n.own || '', ...NAMES })],
+    }[at]();
+    $('gtitle').textContent = title; $('gtext').textContent = text;
+    $('gerr').hidden = !g.wrong; $('gerr').textContent = g.wrong;
+    for (const b of $('gpick').children) { b.classList.toggle('on', b.dataset.side === g.side); b.setAttribute('aria-checked', b.dataset.side === g.side); }
+    $('gownnote').textContent = tr('Works in every arena. Phones and computers join {engine}\'s Wi-Fi.', NAMES);
+    if (at === '3venue') {
+      morph($('gnets'), netRows(n));
+      const w = (net.list || []).find(x => x.name === net.pick);
+      $('gjoin').hidden = !byAddress && (net.pick === null || !!w && w.needs === 'nothing');
+      $('gotherrow').hidden = net.pick !== '' || byAddress; $('gvrow').hidden = byAddress;
+      $('gvlbl').textContent = w ? tr('Password for {name}', w) : tr('Password, if it has one');
+      if (byAddress) {   // the address it has now will not work there
+        $('gerr').hidden = false;
+        $('gerr').innerHTML = tr('To let Engine join another network, open this screen at {address} first. The address it has now will not work there.', { address: '<a href="http://ovdj.local">http://ovdj.local</a>' });
+        $('gjoin').hidden = $('gnets').hidden = true;
+      }
+    }
+    $('gnewname').textContent = g.to; $('gnewpass').textContent = g.pass; $('gnewrow').hidden = !own;
+    $('gjoinit').innerHTML = tr('Open Wi-Fi in the phone\'s settings and choose {name}.', { name: `<b>${esc(g.to)}</b>` });
+    $('gback4').textContent = tr('Come back here. {product} goes on by itself.', NAMES);
+    $('gnext').textContent = g.step === 4 ? tr('Look again') : g.step < 3 ? tr('Next') : own ? tr('Save') : tr('Join');
+    $('gnext').disabled = net.busy || at === '3venue' && (byAddress || net.pick === null) || g.step < 4 && !S.up;
+  }
+  function guideTo(step) {
+    Object.assign(guide, { step, wrong: '' });
+    if (step === 3 && guide.side === 'venue' && !net.list && !byAddress) scanNetworks();
+    render();
+    $('guide').scrollTop = 0; requestAnimationFrame(() => $('gtitle').focus());
+  }
+  $('guideopen').onclick = openGuide;
+  $('gskip').onclick = () => { if ((S.network || {}).new) localStorage.setItem(SKIPPED, '1'); closeGuide(); };
+  $('gback').onclick = () => guideTo(guide.step - 1);
+  $('gshow').onclick = () => { const p = $('gpass'), show = p.type === 'password'; p.type = show ? 'text' : 'password'; $('gshow').textContent = show ? tr('Hide') : tr('Show'); };
+  $('gpick').onclick = e => { const b = e.target.closest('[data-side]'); if (b) { guide.side = b.dataset.side; render(); } };
+  $('gform').onsubmit = async e => {
+    e.preventDefault();
+    const g = guide;
+    if (!g || $('gnext').disabled) return;
+    if (g.step < 3) return guideTo(g.step + 1);
+    if (g.step === 4) return $('lookagain').click();
+    const own = g.side === 'own', w = (net.list || []).find(x => x.name === net.pick);
+    const name = own ? $('gname').value.trim() : w ? w.name : $('gother').value.trim(), pass = own ? $('gpass').value : w && w.needs === 'nothing' ? '' : $('gvpass').value;
+    g.wrong = own ? wrongOwn(name, pass) : !name ? tr('Write the name of the network') : (pass ? !plainPass(pass) : w && w.needs === 'password') ? tr('A Wi-Fi password has at least 8 characters') : '';
+    if (g.wrong) return render();
+    Object.assign(g, { to: name, pass, moved: false });
+    if (await move(networkCommand(own ? 'OWN' : 'JOIN', name, pass, $('gcountry').value), name) && guide === g) guideTo(4);
   };
 
   function drawSetup() {

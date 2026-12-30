@@ -1,0 +1,60 @@
+<!doctype html><meta charset="utf-8"><title>#641</title>
+<style>
+@font-face{font-family:Barlow;src:url(../../clients/ovcp-web/fonts/Barlow-Regular.ttf);font-weight:400}
+@font-face{font-family:Barlow;src:url(../../clients/ovcp-web/fonts/Barlow-Medium.ttf);font-weight:500}
+@font-face{font-family:Barlow;src:url(../../clients/ovcp-web/fonts/Barlow-SemiBold.ttf);font-weight:600}
+@font-face{font-family:Barlow;src:url(../../clients/ovcp-web/fonts/Barlow-Bold.ttf);font-weight:700}
+*{box-sizing:border-box;margin:0}
+body{font:500 15px Barlow;color:var(--text);width:1800px;background:var(--bg)}
+.look{--bg:#0a171c;--panel:#12262e;--panel2:#173a40;--line:#2a4a53;--text:#eef3f4;--mute:#9ab0b5;--acc:#5fe0d4;--on:#0c2a2c;--navon:#17414a;--field:rgba(0,0,0,.18);--shade:rgba(4,12,15,.6);--behind:#0f2229;background:var(--bg);color:var(--text);padding:26px 30px 30px}
+.look.light{--bg:#eee8d5;--panel:#fdf6e3;--panel2:#eee8d5;--line:#d3cbb0;--text:#073642;--mute:#586e75;--acc:#0f665f;--on:#fdf6e3;--navon:#dcebe5;--field:#fffaf0;--shade:rgba(7,54,66,.35);--behind:#f6efdb}
+h2{font-size:17px;margin:0 0 14px;color:var(--mute);font-weight:600}
+.row{display:flex;gap:26px;align-items:flex-start}
+.cap{font-size:14px;color:var(--mute);margin-bottom:7px;height:36px;display:flex;align-items:flex-end}
+.phone{width:390px;height:700px;border:1.5px solid var(--line);border-radius:20px;background:var(--bg);padding:20px 18px 18px;display:flex;flex-direction:column}
+.step{font-size:14px;color:var(--mute);display:flex;justify-content:space-between;align-items:center;min-height:44px}
+.bar{display:flex;gap:6px;margin:4px 0 20px}.bar i{flex:1;height:4px;border-radius:2px;background:var(--line)}.bar i.on{background:var(--acc)}
+h1{font-size:25px;font-weight:700;margin-bottom:6px;line-height:1.15}
+p{color:var(--mute);line-height:1.38}
+.card{background:var(--panel);border:1.5px solid var(--line);border-radius:13px;padding:14px 16px;margin-top:16px}
+label{display:block;font-size:16px;font-weight:600;margin:0 0 6px}.hint{font-size:14px;color:var(--mute);margin-top:6px}
+.txt{display:flex;align-items:center;justify-content:space-between;background:var(--field);border:1.5px solid var(--line);border-radius:9px;min-height:44px;padding:8px 12px;font-size:16px}
+.gap{height:16px}
+.pick{display:flex;gap:12px;padding:14px 16px;border:1.5px solid var(--line);border-radius:13px;background:var(--panel);margin-top:12px}
+.pick.on{border-color:var(--acc);background:var(--navon)}
+.dot{flex:0 0 20px;height:20px;border-radius:50%;border:2px solid var(--mute);margin-top:2px}.on .dot{border:6px solid var(--acc)}
+.pick b{display:block;font-size:17px;font-weight:600;margin-bottom:2px}.pick span{font-size:14.5px;color:var(--mute);line-height:1.35;display:block}
+.foot{margin-top:auto;display:flex;gap:10px;justify-content:space-between}
+.b{border:1.5px solid var(--line);border-radius:9px;min-height:44px;padding:0 20px;font-weight:600;display:flex;align-items:center;background:var(--panel2);font-size:16px}
+.b.go{background:var(--acc);color:var(--on);border-color:var(--acc);font-weight:700}.b.link{background:none;border-color:transparent;padding:0 6px;font-size:15px;color:var(--text)}
+.big{font-size:27px;font-weight:700;letter-spacing:.3px;margin:2px 0 12px}.small{font-size:14px;color:var(--mute)}
+ol{padding-left:20px;margin-top:16px;line-height:1.4}li{margin-bottom:9px}
+.nets div{display:flex;gap:12px;align-items:center;min-height:44px;padding:0 10px;border-radius:8px}.nets b{flex:1;font-weight:600}.nets span{font-size:13px;color:var(--mute)}.nets .cur{background:var(--navon)}
+.desk{width:1010px;height:640px;border:1.5px solid var(--line);border-radius:10px;position:relative;overflow:hidden;background:var(--behind);display:flex}
+.nav{width:92px;border-right:1.5px solid var(--line);padding-top:84px;text-align:center;font-size:14px;color:var(--mute)}.nav div{padding:15px 0}.nav .on{background:var(--navon);color:var(--text);margin:0 8px;border-radius:9px}
+.shade{position:absolute;inset:0;background:var(--shade);display:flex;align-items:center;justify-content:center}
+.dlg{width:600px;background:var(--bg);border:1.5px solid var(--line);border-radius:14px;padding:18px 26px 22px}
+.dlg .foot{margin-top:22px}.dlg .b{min-height:36px}
+.pg{flex:1;padding:22px 26px}.tabs{display:flex;gap:6px;margin-bottom:18px;font-size:14.5px}.tabs span{padding:8px 13px;border-radius:8px;color:var(--mute)}.tabs .on{background:var(--navon);color:var(--text)}
+.srow{display:flex;align-items:center;gap:20px;padding:13px 0;border-bottom:1px solid var(--line)}.srow:last-child{border:0}.srow>div:first-child{flex:1}.srow b{font-size:17px;font-weight:600;display:block}.srow .txt{width:270px;min-height:38px}
+.seg{display:flex;border:1.5px solid var(--line);border-radius:9px;padding:3px}.seg span{padding:7px 14px;border-radius:6px;font-weight:600}.seg .on{background:var(--acc);color:var(--on)}
+</style>
+<script>
+const bar=n=>`<div class="bar">${[1,2,3].map(i=>`<i class="${i<=n?'on':''}"></i>`).join('')}</div>`;
+const top_=(n,t)=>`<div class="step"><span>Step ${n} of 3</span><span class="b link">${t}</span></div>${bar(n)}`;
+const country=`<label>Country</label><div class="txt"><span>Sweden</span><span>▾</span></div><div class="hint">The law of the country says which Wi-Fi channels may be used.</div>`;
+const own=`<div class="pick on"><div class="dot"></div><div><b>Its own network</b><span>Works in every arena. Phones and computers join OV DJ Engine’s Wi-Fi.</span></div></div>`;
+const venue=`<div class="pick"><div class="dot"></div><div><b>The venue’s network</b><span>Phones keep their internet. You need the name and the password of the arena’s Wi-Fi.</span></div></div>`;
+const f=(a,b)=>`<div class="foot">${a?`<span class="b">${a}</span>`:'<span></span>'}<span class="b go">${b}</span></div>`;
+const ph=(c,h)=>`<div><div class="cap">${c}</div><div class="phone">${h}</div></div>`;
+const draw=l=>`<div class="look ${l}"><h2>OV DJ Web on a phone: opens by itself the first time, while OV DJ Engine still has the password it came with</h2><div class="row">
+${ph('1. The country',top_(1,'Skip')+`<h1>Set up OV DJ Engine</h1><p>It takes a minute. You can do it later in Setup › Network.</p><div class="card">${country}</div>`+f('','Next'))}
+${ph('2. Its own network, or the venue’s',top_(2,'Skip')+`<h1>Which Wi-Fi?</h1><p>How phones, tablets and computers reach OV DJ Engine.</p>${own}${venue}`+f('Back','Next'))}
+${ph('3a. Its own: a name and a password',top_(3,'Skip')+`<h1>Name and password</h1><p>What everybody who plays music here will use.</p><div class="card"><label>Name</label><div class="txt">Norrvik Music</div><div class="gap"></div><label>Password</label><div class="txt"><span>goal-horn-27</span><span class="small">Hide</span></div><div class="hint">At least 8 letters, digits or signs.</div></div>`+f('Back','Save'))}
+${ph('3b. The venue’s: which, and its password',top_(3,'Skip')+`<h1>The venue’s Wi-Fi</h1><p>If it does not work within a minute, the network “OV DJ” comes back.</p><div class="card nets" style="padding:6px"><div class="cur"><b>Norrvik Arena</b><span>Password needed</span><span>Strong</span></div><div><b>Norrvik Guest</b><span>Open</span><span>Strong</span></div><div><b>Another network…</b><span>Write its name</span></div><div><b>Look again</b></div></div><div class="card"><label>Password for Norrvik Arena</label><div class="txt">•••••••••</div></div>`+f('Back','Join'))}
+</div><div style="height:26px"></div><div class="row">
+${ph('4. After Save. The display on OV DJ Engine shows the same name and password',`<div class="step"><span>Done</span></div>${bar(3)}<h1>Now join the new Wi-Fi</h1><p>This phone has lost OV DJ Engine, as its Wi-Fi has a new name.</p><div class="card"><div class="small">Name</div><div class="big">Norrvik Music</div><div class="small">Password</div><div class="big" style="margin-bottom:0">goal-horn-27</div></div><ol><li>Open Wi-Fi in the phone’s settings and choose <b>Norrvik Music</b>.</li><li>Come back here. OV DJ goes on by itself.</li></ol>`+f('','Look again'))}
+<div><div class="cap">OV DJ Desktop: the same guide, in one box</div><div class="desk"><div class="nav"><div>In-game</div><div>Set list</div><div>Media</div><div>Mixer</div><div>Setup</div></div><div class="shade"><div class="dlg"><h1>Set up OV DJ Engine</h1><p>It takes a minute. You can do it later in Setup › Network.</p><div style="height:16px"></div><div style="display:flex;gap:16px"><div style="flex:1">${country}</div></div><div style="display:flex;gap:12px">${own.replace('class="pick on"','class="pick on" style="flex:1"')}${venue.replace('class="pick"','class="pick" style="flex:1"')}</div><div style="height:16px"></div><div style="display:flex;gap:16px"><div style="flex:1"><label>Name</label><div class="txt">Norrvik Music</div></div><div style="flex:1"><label>Password</label><div class="txt"><span>goal-horn-27</span><span class="small">Hide</span></div></div></div><div class="hint">Saving disconnects every phone and computer: they join the new network.</div><div class="foot"><span class="b">Skip</span><span class="b go">Save</span></div></div></div></div></div>
+</div><div style="height:26px"></div><div class="row"><div><div class="cap">OV DJ Desktop: Setup › Network is new there. OV DJ Web has the page already, and gets the rows Country and Guide</div><div class="desk" style="height:500px;width:1010px"><div class="nav"><div>In-game</div><div>Set list</div><div>Media</div><div>Mixer</div><div class="on">Setup</div></div><div class="pg"><div class="tabs"><span>Venues</span><span>Look</span><span>Sound</span><span>Controllers</span><span>Server</span><span class="on">Network</span></div><div class="card" style="margin-top:0;padding:2px 20px"><div class="srow"><div><b>Wi-Fi</b><p>OV DJ Engine makes its own network, or joins the venue’s.</p></div><div class="seg"><span class="on">Its own</span><span>The venue’s</span></div></div><div class="srow"><div><b>Country</b><p>Says which channels may be used.</p></div><div class="txt"><span>Sweden</span><span>▾</span></div></div><div class="srow"><div><b>Name</b></div><div class="txt">Norrvik Music</div></div><div class="srow"><div><b>Password</b></div><div class="txt"><span>••••••••••••</span><span class="small">Show</span></div></div><div class="srow"><div><b>Guide</b><p>Set it up step by step, as at the first start.</p></div><span class="b" style="min-height:36px">Open</span><span class="b go" style="min-height:36px">Save</span></div></div></div></div></div></div></div>`;
+document.write(draw('')+draw('light'));
+</script>

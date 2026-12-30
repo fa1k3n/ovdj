@@ -2125,8 +2125,8 @@ Needs: G3, opened as `http://ovdj.local`, a Wi-Fi you know, and for step 3 OV DJ
 2. Choose yours, write a **wrong** password and press **Join**. → Within about a minute the kit's own network is back, and the screen says what went
    wrong.
 3. Do it again with the right password. Join the same network with the phone. → <http://ovdj.local> opens, and does not ask for a PIN again. **Setup › Network** says
-   **On** your network and the address, and so do OV DJ Desktop's **Setup › Server** when it is connected to `ovdj.local` and, in turn with the address, the
-   display. Connect the desk to the laptop's own Engine. → **Setup › Server** says nothing about a network.
+   **On** your network and the address, and so does OV DJ Desktop's **Setup › Network** when it is connected to `ovdj.local` and, in turn with the address, the
+   display. Connect the desk to the laptop's own Engine. → **Setup** has no tab **Network**.
 4. Open it on another phone. → That one must give a PIN: the display shows it, or `sudo ovdj-kit pin`.
 5. Switch your Wi-Fi's router off and on again, with nobody touching the kit. → When the router is back, so is the kit, on the same network.
 6. Switch the router off for five minutes. → After about two minutes the kit makes its own network. The display says **Hittar inte** and the network's name, in turn with
@@ -2288,7 +2288,7 @@ Needs: G9, a laptop with OV DJ Desktop, and a published release newer than what 
 
 ### G14. The v1 box, built and tested **[HW]**
 
-Covers: RP-199, RP-207, RP-208, RP-209, RP-210, RP-213, RP-214, RP-220, RP-222
+Covers: RP-199, RP-207, RP-208, RP-209, RP-210, RP-213, RP-214, RP-220, RP-222, RP-224, RW-50, DC-185
 The box as built (#147, #532), before any v2 idea. The owner froze v1 on 2026-12-28: Raspberry Pi 4 (4 GB), the PETG-CF case with the steel plate,
 the Noctua 40 mm fan, the Sound Blaster Play! 3 to the RCA jacks, the 3.12" SSD1322 display, the green lamp, the front button, the lit power rocker, the scoreboard
 input (PC817), the MT7612U Wi-Fi with its antenna, the front USB socket, LAN. Each step is **pass** or **fail**; write down the numbers. A fail is fixed, or
@@ -2308,6 +2308,10 @@ written down as an issue, before the box goes to a venue.
 **First start**
 5. **Boot time.** Switch on and time it. → **Pass**: the display moves within 15 s, and says **Ready** with the address within 90 s.
    Then open the address on a phone and press **Home goal**, with nothing else done to the box since it was switched on. → **Pass**: the song is heard from the RCA output (#652).
+   A guide opened on the phone when it connected: press **Skip** for now. The laptop asks too, when OV DJ Desktop connects on the box's Wi-Fi: skip it there as well.
+   - **The first start's guide** (#641), when nothing plays: on the phone, **Setup › Network**, **Guide**, **Open**. Choose the country, **Its own network**, and a name and a password of
+     your own. → **Pass**: the phone says which network to join, and within a minute the box's display shows the new name and password. Join it with the phone and go back to the page: it goes on by
+     itself, and **Setup › Network** has the new name. Join it with the laptop: OV DJ Desktop finds the box, and does not ask again. Switch the box off and on. → **Pass**: the same network comes back, and no screen asks.
 6. **The display, the lamp and the button**: G12, steps 1–3 and 7–8. → **Pass**: as written there.
 
 **Heat** (the case is PETG-CF; PETG softens at about 80 °C)

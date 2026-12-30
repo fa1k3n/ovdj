@@ -88,6 +88,7 @@ says "the sample game is loaded"; says "http://ovdj.local"
 for c in "loginctl enable-linger ovdj" "systemctl --user enable ovdj-engine.service" "hostnamectl set-hostname ovdj" "usermod -aG audio ovdj" "iw reg set SE" "usermod -aG gpio ovdj" "systemctl enable --now ovdj-kit.socket ovdj-kit-network.service ovdj-panel.service"; do says "$c" "$LOG"; done
 same "$(tail -1 "$LOG")" "nmcli --wait 30 connection up OV DJ kit"
 says "default-sink-volume = 1.0" "$home/.config/wireplumber/wireplumber.conf.d/60-ovdj-kit.conf"
+[ -e "$T/root/etc/ovdj-kit/as-it-came" ] || bad "a new kit does not say that nobody has set it up"
 ok "a kit is set up, and its network comes last"
 
 same "$(grep -c ^audio: "$T/root/etc/group")" 1
@@ -260,6 +261,21 @@ touch "$T/on-venue"; asks state '' ''; says "wifi venue"; says "venue Norrvik Ar
 asks own "OV DJ" newpass99; says "done"; same "$(nm "$own" psk)" newpass99; same "$(nm "$own" ssid)" "OV DJ"; [ ! -e "$venue" ] || bad "still on the venue's network"
 touch "$T/no-own"; asks own "Other" otherpass1; says "keeps OV DJ"; same "$(nm "$own" ssid)" "OV DJ"; same "$(nm "$own" psk)" newpass99; rm "$T/no-own"
 asks own "" ""; says "done"; same "$(nm "$own" psk)" newpass99
+
+# as it came until somebody chooses its network, and the country goes with that (#641)
+new=$T/root/etc/ovdj-kit/as-it-came; reg=$T/root/etc/modprobe.d/ovdj-kit.conf
+[ ! -e "$new" ] || bad "a kit with a password of somebody's own is as it came"
+asks state '' ''; says "country SE"; ! grep -q "^new" "$T/out" || bad "as it came"
+touch "$new"; asks state '' ''; says "new yes"
+asks own "" ""; [ -e "$new" ] || bad "its own network again is no choice"
+touch "$T/no-own"; asks "own NO" "Other" otherpass1; [ -e "$new" ] || bad "a change that failed is no choice"; says "regdom=SE" "$reg"; rm "$T/no-own"
+touch "$T/wrong-password"; asks "join SE" "Norrvik Arena" wrong1234; [ -e "$new" ] || bad "a wrong password is no choice"; rm "$T/wrong-password"
+: >"$LOG"; asks "own NO" "OV DJ" newpass99; says "done"; says "iw reg set NO" "$LOG"; same "$(cat "$reg")" "options cfg80211 ieee80211_regdom=NO"; [ ! -e "$new" ] || bad "still as it came"
+asks state '' ''; says "country NO"
+touch "$new"; asks "join SE" "Norrvik Arena" arena1234; says "done"; says "regdom=SE" "$reg"; [ ! -e "$new" ] || bad "still as it came on the venue's"
+for wrong in Sweden se 'S;'; do asks "own $wrong" "OV DJ" newpass99; [[ $(cat "$T/out") == "no "* ]] || bad "taken as a country: $wrong"; done
+asks own "" ""; says "done"
+ok "as it came until its network is chosen, and the country with it"
 for wrong in "own|a;b|12345678" "own|Name|short" "join|Name|short" "join||12345678" "reboot||"; do
     IFS='|' read -r a b c <<<"$wrong"; asks "$a" "$b" "$c"; [[ $(cat "$T/out") == "no "* ]] || bad "taken: $wrong"
 done

@@ -64,7 +64,7 @@ pub async fn attach_with(s: &Shared, at: PathBuf, update: PathBuf, network: Path
 }
 
 fn unknown() -> Value {
-    json!({"wifi": "own", "own": null, "venue": null, "address": null, "error": null})
+    json!({"wifi": "own", "own": null, "venue": null, "address": null, "country": null, "new": false, "error": null})
 }
 
 /// Without the password: every screen gets it.
@@ -172,21 +172,22 @@ async fn run(s: &Shared, at: &Path, job: Job) {
         // who, for whoever wonders afterwards; never the password
         _ => (),
     }
-    eprintln!("the kit's network: a screen asks for {}", if let NetworkOp::Join(n, _) = op { n.as_str() } else { "the kit's own" });
-    let (word, name, password) = match op {
+    eprintln!("the kit's network: a screen asks for {}", if let NetworkOp::Join(n, ..) = op { n.as_str() } else { "the kit's own" });
+    let (word, name, password, country) = match op {
         NetworkOp::Info | NetworkOp::Scan => return,
-        NetworkOp::Own(None) => ("own", "", ""),
-        NetworkOp::Own(Some((n, p))) => ("own", n.as_str(), p.as_str()),
-        NetworkOp::Join(n, p) => ("join", n.as_str(), p.as_deref().unwrap_or("")),
+        NetworkOp::Own(None, c) => ("own", "", "", c),
+        NetworkOp::Own(Some((n, p)), c) => ("own", n.as_str(), p.as_str(), c),
+        NetworkOp::Join(n, p, c) => ("join", n.as_str(), p.as_deref().unwrap_or(""), c),
     };
+    let word = country.as_ref().map_or_else(|| word.to_string(), |c| format!("{word} {c}"));
     // It is answered before the network changes, as the screen may be gone after.
-    match ask(at, word, name, password).await {
+    match ask(at, &word, name, password).await {
         Err(e) => {
             let done = failed(e);
             s.act(|hub, now| hub.spotify_done(job, done, now)).await;
         }
         Ok(mut rest) => {
-            let to = if let JobOp::Network(NetworkOp::Join(n, _)) = &job.op { Some(n.clone()) } else { None };
+            let to = if let JobOp::Network(NetworkOp::Join(n, ..)) = &job.op { Some(n.clone()) } else { None };
             s.act(|hub, now| hub.spotify_done(job, Done::Ok, now)).await;
             s.act(|hub, now| hub.network_to(to.as_deref(), now)).await;
             let end = tokio::time::timeout(CHANGE, rest.next_line()).await;
@@ -269,15 +270,16 @@ fn said(line: std::io::Result<Option<String>>) -> Result<(), String> {
     }
 }
 
-/// `{"wifi":"own"|"venue","own","venue","password","address"}`: the kit says a word and its value on each line.
+/// `{"wifi":"own"|"venue","own","venue","password","address","country","new"}`: the kit says a word and its value on each line. `new` is true
+/// while nobody has chosen its network (#641).
 async fn state(at: &Path) -> Result<Value, String> {
     let mut lines = ask(at, "state", "", "").await?;
-    let mut v = json!({"wifi": "own", "own": null, "venue": null, "password": null, "address": null});
+    let mut v = json!({"wifi": "own", "own": null, "venue": null, "password": null, "address": null, "country": null, "new": false});
     while let Ok(Some(l)) = lines.next_line().await {
         if let Some((k, is)) = l.split_once(' ')
             && v.get(k).is_some()
         {
-            v[k] = is.into();
+            v[k] = if k == "new" { true.into() } else { is.into() };
         }
     }
     Ok(v)
