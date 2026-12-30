@@ -495,17 +495,34 @@ int nextPeriod(const QJsonValue &period, const GameFormat &f) {
     return period.isString() || next > f.periods + (f.overtime ? 1 : 0) ? 0 : next;
 }
 
+/// Where the period begins on the total clock, in seconds.
+static int periodStart(const QJsonValue &period, const GameFormat &f) {
+    return period.toString() == "OT" ? f.periods * f.length : std::max(0, period.toInt() - 1) * f.length;
+}
+
 QString clockInPeriod(const QString &clock, const QJsonValue &period, const QJsonObject &format) {
     const GameFormat f = gameFormat(format);
     const int c = seconds(clock);
     if (c < 0)
         return clock.isEmpty() ? QString("––:––") : clock;
-    int start = 0;
-    if (period.toString() == "OT")
-        start = f.periods * f.length;
-    else if (period.isDouble() && period.toInt() > 1)
-        start = (period.toInt() - 1) * f.length;
+    const int start = periodStart(period, f);
     return mmss(qint64(c - (c >= start ? start : 0)) * 1000);
+}
+
+int periodLength(const QJsonValue &period, const QJsonObject &format) {
+    const GameFormat f = gameFormat(format);
+    return period.toString() != "OT" ? f.length : f.overtime > 0 ? f.overtime : -1;
+}
+
+QString clockCommand(const QString &typed, const QJsonValue &period, const QJsonObject &format) {
+    static const QRegularExpression re(R"(^(\d{1,2})[:.]?([0-5]\d)$)");
+    const auto m = re.match(typed.trimmed());
+    const int c = m.captured(1).toInt() * 60 + m.captured(2).toInt(), length = periodLength(period, format);
+    if (!m.hasMatch() || (length >= 0 && c > length))
+        return {};
+    const int total = periodStart(period, gameFormat(format)) + c;
+    const bool begun = period.isString() || period.toInt() > 0;
+    return QString("MATCH SET %1CLOCK %2:%3").arg(begun ? "" : "PERIOD 1 ").arg(total / 60, 2, 10, QChar('0')).arg(total % 60, 2, 10, QChar('0'));
 }
 
 static bool has(const QString &n, const char *re) { return QRegularExpression(re).match(n).hasMatch(); }

@@ -203,6 +203,36 @@ The Clock By Hand Tells Of The Last Minute
     Should Not Be Visible    ovcp-alerts
     Click    ovcp-score
 
+The Clock Is Set By Hand Within The Period
+    [Tags]    DC-184
+    The Box Gets    MATCH SET PERIOD 2 CLOCK 32:47
+    Go To    in-game
+    Click    ovcp-score
+    Text Should Be    ovcp-clock-time    12:47
+    # what is being written stays when something else of the game changes
+    Type Into    ovcp-clock-time    18:20
+    Click    ovcp-score-home-plus
+    Text Should Be    ovcp-score-home    1
+    Text Should Be    ovcp-clock-time    18:20
+    Take Screenshot    clock-set
+    Click    ovcp-clock-set
+    Text Should Be    ovcp-clock    18:20
+    # past the period's end: it says so, and the clock is as it was
+    Type Into    ovcp-clock-time    20:01
+    Press Key    Return    item=ovcp-clock-time
+    Text Should Be    ovcp-clock-wrong    Write minutes and seconds within the period: 0:00 to 20:00.
+    Take Screenshot    clock-wrong
+    Text Should Be    ovcp-clock    18:20
+    Type Into    ovcp-clock-time    1247
+    Should Not Be Visible    ovcp-clock-wrong
+    Press Key    Return    item=ovcp-clock-time
+    Text Should Be    ovcp-clock    12:47
+    # and the keys are the page's again: Esc closes the editor
+    Should Be Visible    ovcp-score-editor
+    Press Key    Escape
+    Should Not Be Visible    ovcp-score-editor
+    The Box Gets    MATCH SET HOME 0
+
 The Countdown Steps Back When Somebody Takes Over
     [Tags]    DC-144    RP-178
     Go To    in-game

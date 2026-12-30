@@ -232,7 +232,7 @@ try {
     assert.equal(await page.textContent('#score .src'), 'OVR');
     await page.click('#score');
     await page.waitForSelector('#scoreedit .pm');
-    assert.match(await page.textContent('#scoreedit'), /comes from OVR: a change here holds until its next report/);
+    assert.match(await page.textContent('#scoreedit'), /score and the clock come from OVR: a change here holds until its next report/);
     await page.click('#scoreedit [data-edit="home:1"]');
     await homeIs('3');
     await page.waitForSelector('#score .rec');
@@ -259,6 +259,38 @@ try {
     await page.waitForFunction(() => document.querySelectorAll('#score .n')[1].textContent === '0');
     const sets = (await log()).ran.filter(c => /^MATCH (SET|GAMETIME)/.test(c));
     assert.deepEqual(sets, ['MATCH SET HOME 3', 'MATCH GAMETIME OFF', 'MATCH SET HOME 3', 'MATCH SET AWAY 0']);
+    await page.click('#scoreedit [data-edit=close]');
+  });
+
+  await check('RW-49 the clock is set by hand, within the period, and what is being written stays', async () => {
+    const says = () => page.textContent('#score .clk > span'), last = async () => (await log()).ran.filter(c => c.startsWith('MATCH SET')).pop();
+    await page.click('#score');
+    await page.waitForFunction(() => document.querySelector('#clocktime').value === '12:47');
+    // half-written when the score changes: it stays, and is sent when it is pressed
+    await page.fill('#clocktime', '18:50');
+    await page.click('#scoreedit [data-edit="home:1"]');
+    await page.waitForFunction(() => document.querySelector('#scoreedit .er b').textContent === '4');
+    await page.click('#scoreedit [data-edit="home:-1"]');
+    await page.waitForFunction(() => document.querySelector('#score .n').textContent === '3');
+    assert.equal(await page.inputValue('#clocktime'), '18:50');
+    await shot('clock-set');
+    await page.click('#scoreedit [data-edit=settime]');
+    await page.waitForFunction(() => document.querySelector('#score .clk > span').textContent === '18:50');
+    assert.equal(await last(), 'MATCH SET CLOCK 38:50');
+    // past the period's end: it says so, and nothing is sent
+    await page.fill('#clocktime', '20:01');
+    await page.press('#clocktime', 'Enter');
+    assert.match(await page.textContent('#scoreedit .bad'), /within the period: 0:00 to 20:00/);
+    await shot('clock-wrong');
+    assert.equal(await last(), 'MATCH SET CLOCK 38:50');
+    await page.fill('#clocktime', '1247');
+    await page.waitForSelector('#scoreedit .bad', { state: 'detached' });
+    await page.press('#clocktime', 'Enter');
+    await page.waitForFunction(() => document.querySelector('#score .clk > span').textContent === '12:47');
+    assert.equal(await last(), 'MATCH SET CLOCK 32:47');
+    assert.equal(await says(), '12:47');
+    // a finger's size
+    for (const s of ['#clocktime', '#scoreedit [data-edit=settime]']) assert.ok((await (await page.$(s)).boundingBox()).height >= 44, s);
     await page.click('#scoreedit [data-edit=close]');
   });
 
@@ -1170,7 +1202,7 @@ try {
     await c4.close();
   });
 
-  await check('RW-49 who scored? the player is chosen in time, or it is the team\'s song (#688)', async () => {
+  await check('RW-50 who scored? the player is chosen in time, or it is the team\'s song (#688)', async () => {
     const wide = await browser.newContext({ viewport: { width: 1440, height: 900 }, timezoneId: TZ });
     const small = await browser.newContext({ viewport: { width: 390, height: 844 }, timezoneId: TZ, hasTouch: true, isMobile: true, locale: 'sv-SE' });
     const w = await wide.newPage(), p = await small.newPage(), errors = [];

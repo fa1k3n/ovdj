@@ -1103,6 +1103,13 @@ void OvcpGame::scoreByHand() {
 
 void OvcpGame::runClock(bool on) { act(QString("MATCH SET RUN ") + (on ? "ON" : "OFF"), tr("The clock"), "clock"); }
 
+bool OvcpGame::setClock(const QString &typed) {
+    const QString cmd = clockCommand(typed, m_match.value("period"), m_match.value("format").toObject());
+    if (!cmd.isEmpty())
+        act(cmd, tr("The clock"), "clock:set");
+    return !cmd.isEmpty();
+}
+
 void OvcpGame::editScore(const QString &side, int delta) {
     if (m_edit.isEmpty() || (side != "home" && side != "away"))
         return;
@@ -1951,12 +1958,16 @@ void OvcpGame::buildScore() {
     // by the site the game is on, whatever gives its time (#649); by the sport when no site feeds anything
     const bool followed = feed.site() || feedOf(m, m_ovr, "matchdata").site();
     const bool hockey = followed ? site() == "ovr" : m_sport != "handball" && m_sport != "basketball";
+    const int length = periodLength(per, m.value("format").toObject());
     m_score = {{"home", h},
                {"away", a},
                {"homeCode", home},
                {"awayCode", away},
                {"top", pre ? (hockey ? tr("Puck drop") : tr("Start")) : perTxt},
                {"clock", pre ? hhmm(st) : clockInPeriod(clock, per, m.value("format").toObject())},
+               // for the editor (#687): the clock alone, and the last that can be set
+               {"time", clock.isEmpty() ? QString() : clockInPeriod(clock, per, m.value("format").toObject())},
+               {"length", length < 0 ? QString() : mmss(qint64(length) * 1000)},
                {"pre", pre},
                {"running", m.value("running").toBool()},
                {"penHome", pens[0]},
@@ -1965,6 +1976,7 @@ void OvcpGame::buildScore() {
                {"ppHome", hockey && pens[0].size() < pens[1].size()},
                {"ppAway", hockey && pens[1].size() < pens[0].size()},
                {"ovr", feed.site()},
+               {"board", feed.scoreboard()},
                {"source", feedText(feed)},
                {"warn", feed.site() && feed.state != "ok"},
                {"record", record}};

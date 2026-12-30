@@ -6,6 +6,7 @@ import Ovdj.Core
 Rectangle {
     id: editor
     objectName: "ovcp-score-editor"
+    signal done() // the keys go back to the page
     visible: Object.keys(OvcpGame.edit).length > 0
     width: 280; height: edCol.implicitHeight + 24; radius: 10
     color: OvcpLook.menu; border.color: OvcpLook.line
@@ -13,7 +14,7 @@ Rectangle {
         id: edCol
         x: 16; y: 12; width: parent.width - 32; spacing: 10
         Text { visible: !!OvcpGame.score.ovr; width: parent.width; wrapMode: Text.WordWrap; color: OvcpLook.mute; font.family: OvcpLook.font; font.pixelSize: 15
-               text: qsTr("The score comes from %1: a change here holds until its next report.").arg(OvcpViews.ovr.name) }
+               text: qsTr("The score and the clock come from %1: a change here holds until its next report.").arg(OvcpViews.ovr.name) }
         Rectangle {
             objectName: "ovcp-score-byhand"
             visible: !!OvcpGame.score.ovr
@@ -53,6 +54,37 @@ Rectangle {
             Text { anchors.centerIn: parent; text: parent.text; color: OvcpLook.text; font.family: OvcpLook.font; font.pixelSize: 15 }
             Hit { space: false; onClicked: OvcpViews.periodNext() }
         }
+        // the time as the score shows it, within the period (#687): only a press or Return sets it, so it can be ready before the time is
+        Row {
+            spacing: 8
+            Field {
+                id: time
+                objectName: "ovcp-clock-time"
+                property bool wrong: false
+                property bool mine: false // written in: it stays so until it is set or the editor closed
+                width: 96; height: 44; maximumLength: 5
+                font.pixelSize: 20; font.weight: Font.Bold; font.features: { "tnum": 1 }
+                placeholderText: qsTr("mm:ss"); Accessible.name: qsTr("The clock")
+                inputMethodHints: Qt.ImhPreferNumbers
+                Binding on text { when: !time.activeFocus && !time.mine; value: OvcpGame.score.time || ""; restoreMode: Binding.RestoreNone }
+                onActiveFocusChanged: if (activeFocus && !mine) selectAll()
+                onVisibleChanged: if (!visible) mine = wrong = false
+                onTextEdited: { mine = true; wrong = false }
+                onAccepted: set()
+                function set() { wrong = !OvcpGame.setClock(text); if (!wrong) { mine = false; editor.done() } }
+            }
+            Rectangle {
+                objectName: "ovcp-clock-set"
+                property string text: qsTr("Set the clock")
+                width: 144; height: 44; radius: 6; color: "transparent"; border.color: OvcpLook.line
+                Text { anchors.centerIn: parent; text: parent.text; color: OvcpLook.text; font.family: OvcpLook.font; font.pixelSize: 15 }
+                Hit { space: false; activeFocusOnTab: false; onClicked: time.set() }
+            }
+        }
+        Text { objectName: "ovcp-clock-wrong"; visible: time.wrong; width: parent.width; wrapMode: Text.WordWrap; color: OvcpLook.danger; font.family: OvcpLook.font; font.pixelSize: 15
+               text: OvcpGame.score.length ? qsTr("Write minutes and seconds within the period: 0:00 to %1.").arg(OvcpGame.score.length) : qsTr("Write minutes and seconds, like 2:30.") }
+        Text { objectName: "ovcp-clock-board"; visible: !!OvcpGame.score.board; width: parent.width; wrapMode: Text.WordWrap; color: OvcpLook.mute; font.family: OvcpLook.font; font.pixelSize: 15
+               text: qsTr("The scoreboard starts and stops the clock. A time set here goes on from there.") }
         // without OVR nobody else says how the time goes: the alerts of the period go by this
         Rectangle {
             objectName: "ovcp-clock-run"

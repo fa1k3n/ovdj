@@ -4030,12 +4030,36 @@
 <context>
     <name>OvcpScoreEditor</name>
     <message>
-        <source>The score comes from %1: a change here holds until its next report.</source>
-        <translation>Ställningen kommer från %1: en ändring här gäller tills nästa rapport.</translation>
+        <source>The score and the clock come from %1: a change here holds until its next report.</source>
+        <translation>Ställningen och klockan kommer från %1: en ändring här gäller tills nästa rapport.</translation>
     </message>
     <message>
         <source>Keep it by hand</source>
         <translation>Sköt den för hand</translation>
+    </message>
+    <message>
+        <source>mm:ss</source>
+        <translation>mm:ss</translation>
+    </message>
+    <message>
+        <source>The clock</source>
+        <translation>Klockan</translation>
+    </message>
+    <message>
+        <source>Set the clock</source>
+        <translation>Ställ klockan</translation>
+    </message>
+    <message>
+        <source>Write minutes and seconds within the period: 0:00 to %1.</source>
+        <translation>Skriv minuter och sekunder inom perioden: 0:00 till %1.</translation>
+    </message>
+    <message>
+        <source>Write minutes and seconds, like 2:30.</source>
+        <translation>Skriv minuter och sekunder, som 2:30.</translation>
+    </message>
+    <message>
+        <source>The scoreboard starts and stops the clock. A time set here goes on from there.</source>
+        <translation>Matchklockan startar och stoppar klockan. En tid som ställs här går vidare därifrån.</translation>
     </message>
     <message>
         <source>Stop the clock</source>

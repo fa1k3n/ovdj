@@ -5,7 +5,7 @@ import fs from 'node:fs';
 import { texts } from './words.mjs';
 const { whoScored, whoTyped, gameOn, beforeGame, feedOf, feedText, split, quote, Framer, anyDucked, announceCommands, stopCommands, padCommand, newGameCommand, resendsItself, stopNowCommands,
   stoppableLanes, stopOrder, groupsOf, nextUp, nextEffectAddr, gameTypePreview, gameTypeFile, gameTypeWords, gameTypeIn, refusalReason, laneSound, addToLane, removeFromLane, cueOnLane, padLayout, sheetDefaultHeight, personName, readoutOrder,
-  lineupState, startOf, waveBars, setupNote, laneTime, laneRuns, standbyPlan, teamsCommand, formatLabel, formatBreak, handsOver, handOverOf, coverLayer, howOver, ARMS,
+  lineupState, startOf, waveBars, setupNote, laneTime, laneRuns, standbyPlan, teamsCommand, clockCommand, formatLabel, formatBreak, handsOver, handOverOf, coverLayer, howOver, ARMS,
   tr, languageOf, setLanguage, told, toldRefusal } = createRequire(import.meta.url)('../app.js');
 
 // The name is changed in names.js alone (#254), but for the files that others read as they are: they say the same.
@@ -22,7 +22,7 @@ assert.deepEqual(nextUp({ background: { clip: 'a' }, waiting: [{ clip: 'b', miss
 assert.deepEqual(nextUp({ background: { clip: 'a', missing: true }, waiting: [{ clip: 'b' }] }), { clip: 'b', label: 'Skips 1 missing', gone: true });
 assert.deepEqual(nextUp({ background: { clip: 'a', missing: true } }), { clip: 'a', label: 'Missing', gone: true });
 
-// RW-49: who scored? (#688)
+// RW-50: who scored? (#688)
 const list = [{ number: 17, clip: 'a' }, { number: 1, clip: 'b' }, { number: 9, clip: 'c' }];
 const goal = (params, more = {}) => [{ script: 'hand-over', on: true }, { script: 'goal-song', on: true, params: { home: '1-60', home_players: list, ...params }, ...more }];
 const asked = whoScored(goal({}), {}, {}, '1-60');
@@ -273,6 +273,14 @@ assert.deepEqual([format('2×20', 2, '20:00', '04:00'), format('3×15', 3, '15:0
   format('1×15', 1, '15:00', '00:00', { running_clock: true }), format('U12', 2, '15:00', '02:30')].map(formatBreak),
 ['4 min break', 'First break 4 min, then 15 min', '2 min break, running clock', 'No break, running clock', '2:30 min break']);
 assert.equal(teamsCommand('', '', 'Norrby', 'nor'), 'MATCH SET HOMENAME "" AWAYNAME Norrby AWAYCODE NOR');
+// RW-49: the clock by hand (#687), written within the period and sent as the total time
+{
+  const handball = { periods: 2, length: '30:00', overtime: 'none' }, cup = { periods: 2, length: '20:00', overtime: '05:00' };
+  for (const [typed, period, format, cmd] of [['28:55', 1, handball, 'CLOCK 28:55'], ['8:55', 2, handball, 'CLOCK 38:55'], ['855', 2, handball, 'CLOCK 38:55'],
+    [' 30.00 ', 2, handball, 'CLOCK 60:00'], ['30:01', 1, handball, null], ['5:00', 0, handball, 'PERIOD 1 CLOCK 05:00'], ['5:00', null, undefined, 'PERIOD 1 CLOCK 05:00'],
+    ['19:55', 2, undefined, 'CLOCK 39:55'], ['1:10', 'OT', cup, 'CLOCK 41:10'], ['5:01', 'OT', cup, null], ['25:00', 'OT', { ...cup, overtime: 'open' }, 'CLOCK 65:00'],
+    ['1:75', 1, cup, null], ['12', 1, cup, null], ['', 1, cup, null], ['x', 1, cup, null]]) assert.equal(clockCommand(typed, period, format), cmd && `MATCH SET ${cmd}`, `${typed} in ${period}`);
+}
 // RW-28: how long a lane is and what is left (#135), as the server says it.
 const timed = (time, more) => ({ foreground: null, suspended: null, background: { clip: 'b' }, waiting: [{ clip: 'c' }], played: [{ clip: 'a' }], time, ...more });
 assert.equal(laneTime(timed({ total: 340000, left: 135000 })), '3 songs · 5:40 · 2:15 left');
