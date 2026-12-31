@@ -353,6 +353,19 @@ try {
       await page.waitForFunction(() => document.querySelector('[data-for="game"]').classList.contains('on') && document.querySelector('[data-card="temp"] .hhead b').textContent === '72 °C');
       await page.context().close();
     }
+    // chosen again, and the window changes before the page is drawn (#780)
+    {
+      const page = await open(390, 844);
+      await page.goto(BASE + '/'); await page.waitForSelector('#conn.ok'); await page.tap('#nav-setup'); await page.tap('#enginetab');
+      await page.waitForSelector('.hgraph svg'); await page.tap('#subnav [data-page="gametype"]'); await page.waitForSelector('#health', { state: 'hidden' });
+      const widths = () => [...document.querySelectorAll('.hgraph svg')].map(s => +s.getAttribute('width'));
+      const at = await page.evaluate(`(() => { document.getElementById('enginetab').click(); const hidden = !document.getElementById('health').clientWidth; dispatchEvent(new Event('resize')); return { hidden, widths: (${widths})() }; })()`);
+      assert.equal(at.hidden, true, 'not drawn yet');
+      assert.ok(at.widths.length && at.widths.every(w => w > 0), `widths ${at.widths}`);
+      await page.waitForSelector('.hgraph svg', { state: 'visible' });
+      assert.ok((await page.evaluate(widths)).every(w => w > 200));
+      await page.context().close();
+    }
     // an older Engine says so, and a laptop shows only what it can
     await fake('how=old');
     const page = await open(390, 844);
