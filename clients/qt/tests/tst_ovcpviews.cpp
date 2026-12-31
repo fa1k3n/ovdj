@@ -1143,7 +1143,7 @@ private slots:
         QVERIFY(QTest::qWaitFor([&] { return types->preview().value("kind") == "preview"; }, 2000));
         types->confirm();
         QVERIFY(QTest::qWaitFor([&] { return types->preview().value("kind") == "done"; }, 2000));
-        QTest::qWait(600); // settled
+        QVERIFY(QTest::qWaitFor([&] { return !types->settling(); }, 10000));
         // it has a lane yet: shown all the same
         QCOMPARE(views->groups().size(), 2);
         QJsonObject two = fake->channels["2"].toObject();
@@ -1182,7 +1182,7 @@ private slots:
         QVERIFY(QTest::qWaitFor([&] { return types->preview().value("kind") == "preview"; }, 2000));
         types->confirm();
         QVERIFY(QTest::qWaitFor([&] { return types->preview().value("kind") == "done"; }, 2000));
-        QTest::qWait(600); // settled
+        QVERIFY(QTest::qWaitFor([&] { return !types->settling(); }, 10000));
         const Shortcuts::List came = game->shortcutList();
         QVERIFY(Shortcuts::valid(came) && !types->dirty());
 
@@ -1249,7 +1249,7 @@ private slots:
         QVERIFY(QTest::qWaitFor([&] { return types->preview().value("kind") == "preview"; }, 2000));
         types->confirm();
         QVERIFY(QTest::qWaitFor([&] { return types->preview().value("kind") == "done"; }, 2000));
-        QTest::qWait(600);
+        QVERIFY(QTest::qWaitFor([&] { return !types->settling(); }, 10000));
         const Shortcuts::List l = game->shortcutList();
         QVERIFY(Shortcuts::valid(l) && !types->dirty());
         const auto is = std::find_if(l.begin(), l.end(), [](const auto &s) { return s.id == "1-20"; });
@@ -1280,7 +1280,7 @@ private slots:
             QCOMPARE(types->preview().value("deck").toBool(), said);
             types->confirm();
             QVERIFY(QTest::qWaitFor([&] { return types->preview().value("kind") == "done"; }, 2000));
-            QTest::qWait(600);
+            QVERIFY(QTest::qWaitFor([&] { return !types->settling(); }, 10000));
             QVERIFY(!types->dirty());
         };
         load(with, true); // the preview says that the keys change
