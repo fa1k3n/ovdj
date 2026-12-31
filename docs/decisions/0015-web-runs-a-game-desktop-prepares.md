@@ -2,7 +2,7 @@
 
 - **Status:** accepted
 - **Date:** 2026-12-31
-- **Related issues:** #759, #803, #733, #737, #765, #766, #767, #768
+- **Related issues:** #759, #803, #822, #733, #737, #765, #766, #767, #768
 
 ## Context
 
@@ -30,7 +30,7 @@ From a check of both apps, page by page, on 2026-12-31.
 
 | What only OV DJ Desktop has | Instead, in OV DJ Web |
 |---|---|
-| Set list: timeline, the card, undo, a lane's settings | **Planning** has its Covers alone: songs are put on the shortcuts, moved and taken away (an exception, see below). Media adds a song last in a lane, and takes one away |
+| Set list: timeline, the card, undo, a lane's settings | **Planning** has its Covers alone: songs are put on the shortcuts, moved and taken away, and a shortcut plays on by itself, in any order (shuffle) or over again (repeat); what Stop does and PFL are Desktop's (an exception, see below). Media adds a song last in a lane, and takes one away |
 | Media: search by style and tempo, In and Out, level points, sponsors | A list with a filter |
 | Sessions; venues and plans for home; making a game format | New game, loading and saving a game type, choosing among the formats there are |
 | Automations and their settings | They run in Engine all the same, and their alerts are shown. One cannot be turned off |
@@ -46,7 +46,8 @@ From a check of both apps, page by page, on 2026-12-31.
 
 OV DJ Web keeps the few things it has for preparation (Media, sound effects, game types). They are not a reason to add the rest.
 
-**An exception** (the owner, 2026-12-31, [#803](https://github.com/fa1k3n/ovdj/issues/803)): songs may be arranged on the shortcuts in OV DJ Web, as covers. It is an
+**An exception** (the owner, 2026-12-31, [#803](https://github.com/fa1k3n/ovdj/issues/803)): songs may be arranged on the shortcuts in OV DJ Web, as covers, and how each shortcut plays is set there
+([#822](https://github.com/fa1k3n/ovdj/issues/822)). It is an
 easy way in for a parent with a tablet or a phone. Songs are not edited there (cuts, level points, covers), and the timeline and the rest of the
 preparation stay in OV DJ Desktop.
 

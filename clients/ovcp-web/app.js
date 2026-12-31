@@ -1461,6 +1461,9 @@ function main() {
     bell: '<path d="M6 16V11a6 6 0 0 1 12 0v5l1.5 2h-15Z"/><path d="M10 20.5a2 2 0 0 0 4 0"/>',
     loop: '<path d="M20 11a8 8 0 0 0-14.3-4.6L4 8M4 4v4h4M4 13a8 8 0 0 0 14.3 4.6L20 16M20 20v-4h-4"/>',
     trophy: '<path d="M8 4h8v5a4 4 0 0 1-8 0V4ZM8 6H5a3 3 0 0 0 3 4M16 6h3a3 3 0 0 1-3 4M12 13v4M8.5 20h7M10 17h4"/>',
+    // how a shortcut plays (#822), as on the desk: by itself, and in any order
+    goeson: '<path d="M4 6l8 6-8 6zM12 6l8 6-8 6z"/>',
+    shuffle: '<path d="M3 7h4l10 10h4M3 17h4l3-3M14 10l3-3h4M18 4l3 3-3 3M18 14l3 3-3 3"/>',
     swap: '<path d="M4 8h14l-3-3M20 16H6l3 3"/>',
     flag: '<path d="M5 21V4M5 4h11l-2 4 2 4H5"/>',
     star: '<path d="m12 3 2.7 5.6 6.1.9-4.4 4.3 1 6.1L12 17l-5.4 2.9 1-6.1-4.4-4.3 6.1-.9Z"/>',
@@ -3187,6 +3190,18 @@ function main() {
     const addr = el.closest('[data-lane]').dataset.lane, mix = +el.dataset.mix, m = (drawnMixes[addr] || [])[mix];
     return m && m.st !== 'p' ? { addr, mix, clips: m.songs.map(s => s.clip), name: m.songs.map(s => title(s.clip)).join(' → ') } : null;
   }
+  // How a shortcut plays (#822): the first row of the desk's switches (LaneModes.qml), in its words. [the lane's field and flag, icon, on, off]
+  const MODES = () => [['auto', 'goeson', tr('Plays on by itself'), tr('Each song waits for a press')],
+    ['shuffle', 'shuffle', tr('Shuffle is on: its songs come in any order'), tr('Shuffle: its songs in any order')],
+    ['loop', 'loop', tr('Repeat is on: after the last song, the first'), tr('Repeat: after the last song, the first')]];
+  const modesHtml = lane => `<span class="pl-modes">${MODES().map(([flag, icon, on, off]) => `<button data-mode="${flag}" class="${lane[flag] ? 'on' : ''}" aria-pressed="${!!lane[flag]}" aria-label="${esc(lane[flag] ? on : off)}" title="${esc(lane[flag] ? on : off)}">${svg(icon, 22)}</button>`).join('')}</span>`;
+  /** A finger sees no tooltip: what it did is said. */
+  function setMode(addr, flag) {
+    const x = lanes().find(l => l.addr === addr), mode = MODES().find(m => m[0] === flag);
+    if (!x || !mode) return;
+    const on = !x.lane[flag], says = on ? mode[2] : flag === 'auto' ? mode[3] : flag === 'shuffle' ? tr('Shuffle is off') : tr('Repeat is off');
+    act(`LANE SET ${addr} ${flag.toUpperCase()} ${on ? 'ON' : 'OFF'}`, tr('Shortcut')).then(r => { if (r && r.ok) toast(`${laneName(addr)}: ${says}`); });
+  }
   function drawPlan() {
     if (hand && hand.on) return;   // nothing moves under the finger: drawn when it lets go
     if (picked && !isThere(picked)) picked = null;
@@ -3197,7 +3212,7 @@ function main() {
       picked.addr ? `<button class="btnx" data-take>${tr('Take away')}</button>` : ''}<button class="btnx" data-unpick>${tr('Cancel')}</button>`
       : `<span class="pl-says"><small class="far">${tr('Drag a song to a shortcut, or tap it and then the shortcut. One frame is one press, the coloured one is next.')}</small><small class="near">${
         planTab === 'lanes' ? tr('Tap a cover to move it or take it away. The coloured one is next.') : tr('Tap a song, and then the shortcut to put it on.')}</small></span>`;
-    const key = JSON.stringify([coverRev, picked, planTab, all.map(x => [x.addr, x.lane.name, x.lane.icon, x.lane.color, x.lane.foreground && x.lane.foreground.paused, laneMixes(x.lane)])]);
+    const key = JSON.stringify([coverRev, picked, planTab, all.map(x => [x.addr, x.lane.name, x.lane.icon, x.lane.color, x.lane.foreground && x.lane.foreground.paused, !!x.lane.auto, !!x.lane.shuffle, !!x.lane.loop, laneMixes(x.lane)])]);
     if (planKey !== key) {
       planKey = key;
       morph($('planbar'), head);
@@ -3208,7 +3223,7 @@ function main() {
           const mixes = drawnMixes[x.addr], n = mixes.reduce((k, m) => k + m.songs.length, 0), [icon, color] = lookOf(x.lane), name = esc(x.lane.name || tr('Shortcut')), seen = {};
           const here = !!picked && picked.addr === x.addr;
           const top = picked && !here ? `<button class="pl-head go" data-putin="${x.addr}">${esc(tr(picked.addr ? 'Move to {name}' : 'Add to {name}', { name: x.lane.name || tr('Shortcut') }))}</button>`
-            : `<div class="pl-head">${svg(icon, 22)}<b>${name}</b><small>${n === 1 ? tr('1 song') : tr('{n} songs', { n })}</small></div>`;
+            : `<div class="pl-head">${svg(icon, 22)}<b>${name}</b><small>${n === 1 ? tr('1 song') : tr('{n} songs', { n })}</small>${modesHtml(x.lane)}</div>`;
           return `<section class="pl-lane" data-key="pl-${x.addr}" data-lane="${x.addr}" style="--c:${esc(color)}">${top}<div class="pl-strip">${mixes.map((m, i) => {
             const clips = m.songs.map(s => s.clip), id = clips.join('>'), says = m.songs.map(s => title(s.clip)).join(' → ');
             seen[id] = (seen[id] || 0) + 1;
@@ -3249,6 +3264,7 @@ function main() {
     if ((b = at('#plantabs [data-tab]'))) planTab = b.dataset.tab;
     else if (at('[data-unpick]')) picked = null;
     else if (at('[data-take]')) { const w = picked; picked = null; if (w) takeAway(w); }
+    else if ((b = at('[data-mode]'))) { setMode(b.closest('[data-lane]').dataset.lane, b.dataset.mode); return; }
     else if ((b = at('[data-putin]'))) { const w = picked; picked = null; if (w) putOn(w, b.dataset.putin, Infinity); }
     else if ((b = at('[data-song],[data-mix]'))) {
       const w = planWhat(b), same = w && picked && picked.addr === w.addr && picked.mix === w.mix && picked.clips[0] === w.clips[0];
