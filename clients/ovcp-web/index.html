@@ -41,6 +41,7 @@
 
 <nav class="nav" id="nav">
   <button class="on" id="nav-game" data-icon="ingame">In-game</button>
+  <button id="nav-plan" data-icon="covers" hidden>Planning</button>
   <button id="nav-songs" data-icon="tracks">Media</button>
   <button id="nav-setup" data-icon="setup">Setup</button>
   <div class="foot">Arena sound<br><span id="soundstate" class="mute">–</span><br><span id="lat"></span></div>
@@ -91,6 +92,15 @@
       <div class="pane" id="pane-lu" hidden></div>
     </div>
   </section>
+
+  <!-- Planning (#803): the songs of every shortcut as covers, and the library to take them from -->
+  <div class="plan" id="plan" hidden>
+    <div class="seg" id="plantabs"><button data-tab="lanes">Shortcuts</button><button data-tab="songs">Library</button></div>
+    <aside class="pl-lib card"><div class="pl-find"><b>Library</b><input class="txt" id="planfilter" placeholder="Filter" autocomplete="off"></div><div class="pl-songs" id="plansongs"></div></aside>
+    <div class="pl-main"><div class="pl-bar" id="planbar"></div><div class="pl-lanes" id="planlanes"></div>
+      <div class="pl-bin" id="planbin" hidden><b>Take away</b><small>The song stays in the library</small></div></div>
+    <div class="pl-mark" id="planmark" hidden></div><div class="pl-held" id="planheld" hidden></div>
+  </div>
 
   <!-- Setup: everything that is set before a game -->
   <div class="setup" id="setup" hidden>

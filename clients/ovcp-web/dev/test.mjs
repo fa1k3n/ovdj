@@ -4,7 +4,7 @@ import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import { texts } from './words.mjs';
 const { whoScored, whoTyped, wrongOwn, networkCommand, gameOn, beforeGame, feedOf, feedText, split, quote, Framer, anyDucked, announceCommands, stopCommands, padCommand, newGameCommand, resendsItself, stopNowCommands,
-  stoppableLanes, stopOrder, groupsOf, nextUp, nextEffectAddr, gameTypePreview, gameTypeFile, gameTypeWords, gameTypeIn, refusalReason, laneSound, addToLane, removeFromLane, cueOnLane, padLayout, sheetDefaultHeight, personName, readoutOrder,
+  stoppableLanes, stopOrder, groupsOf, nextUp, nextEffectAddr, gameTypePreview, gameTypeFile, gameTypeWords, gameTypeIn, refusalReason, laneSound, addToLane, removeFromLane, cueOnLane, laneMixes, planAdd, planMove, planTake, padLayout, sheetDefaultHeight, personName, readoutOrder,
   lineupState, startOf, waveBars, setupNote, laneTime, laneRuns, standbyPlan, teamsCommand, clockCommand, nextPeriod, nextPeriodText, formatLabel, formatBreak, handsOver, handOverOf, coverLayer, howOver, ARMS, spotifySays, accountOf,
   tr, languageOf, setLanguage, told, toldRefusal } = createRequire(import.meta.url)('../app.js');
 
@@ -22,6 +22,28 @@ assert.deepEqual(nextUp({ background: { clip: 'a' }, waiting: [{ clip: 'b', miss
 assert.deepEqual(nextUp({ background: { clip: 'a', missing: true }, waiting: [{ clip: 'b' }] }), { clip: 'b', label: 'Skips 1 missing', gone: true });
 assert.deepEqual(nextUp({ background: { clip: 'a', missing: true } }), { clip: 'a', label: 'Missing', gone: true });
 
+// RW-58: a lane's plan in frames, and the commands of Planning (#803), as OV DJ Desktop's tst_ovcpviews.cpp and tst_ovcprules.cpp have them
+{
+  const e = (clip, more) => ({ clip, ...more }), auto = { auto: true, mix: 2000 };
+  const lane = { played: [e('b', auto), e('a')], foreground: null, background: e('c'), waiting: [e('d', auto), e('e')] };
+  const mixes = laneMixes(lane), says = l => laneMixes(l).map(m => m.st + m.songs.map(s => s.clip).join('')).join(' ');
+  assert.equal(says(lane), 'xab ncd we');
+  assert.equal(planMove('1-60', mixes, 1, '1-60', mixes, 3), 'MOVE 1-60 PLAN 3 4 COUNT 2');
+  assert.equal(planMove('1-60', mixes, 0, '1-60', mixes, 3), 'MOVE 1-60 PLAN 1 4 COUNT 2');
+  assert.equal(planMove('1-60', mixes, 2, '1-60', mixes, 0), 'MOVE 1-60 PLAN 5 1');
+  assert.deepEqual([planMove('1-60', mixes, 1, '1-60', mixes, 1), planMove('1-60', mixes, 1, '1-60', mixes, 2), planMove('1-60', mixes, 9, '1-20', [], 0)], [null, null, null], 'where it is');
+  assert.equal(planMove('1-60', mixes, 1, '1-20', mixes, Infinity), 'MOVE 1-60 PLAN 3 6 COUNT 2 TO 1-20');
+  assert.equal(planMove('1-60', mixes, 2, '1-20', [], 0), 'MOVE 1-60 PLAN 5 1 TO 1-20');
+  assert.deepEqual([planTake('1-60', mixes, 1), planTake('1-60', mixes, 2)], ['CLEAR 1-60 PLAN 3 COUNT 2', 'CLEAR 1-60 PLAN 5']);
+  assert.deepEqual([planAdd('goals/my song', '1-60', mixes, 0), planAdd('a', '1-60', mixes, 2), planAdd('a', '1-60', [], Infinity)], ['LOADBG 1-60 "goals/my song" PLAN 1', 'LOADBG 1-60 a PLAN 5', 'LOADBG 1-60 a PLAN 1']);
+  // what plays is not touched; what is left of its mix comes first, and the one after it is next
+  const on = { ...lane, played: [], foreground: e('a'), background: e('b', auto), waiting: [e('c'), e('d')] };
+  assert.equal(says(on), 'pab nc wd');
+  assert.deepEqual([planTake('1-60', laneMixes(on), 0), planMove('1-60', laneMixes(on), 0, '1-20', [], 0)], [null, null]);
+  // by their places when it plays in another order; a preview, or one played once, is no song of the lane
+  assert.equal(says({ played: [e('b', { place: 2 })], background: e('c', { place: 3 }), waiting: [e('a', { place: 1 })] }), 'wa xb nc');
+  assert.equal(says({ ...on, foreground: e('z', { once: true }), suspended: null, background: e('c'), waiting: [] }), 'nc');
+}
 // RW-50: a kit's network (#641)
 assert.deepEqual([wrongOwn('Rink', 'goal-horn-27'), wrongOwn('', 'goal-horn-27'), wrongOwn('å'.repeat(17), 'goal-horn-27'), wrongOwn('a;b', 'goal-horn-27'), wrongOwn('Rink', 'short'), wrongOwn('Rink', 'lösenord1')].map(w => w.split(' ')[1] || ''),
   ['', 'name', 'name', 'name', 'password', 'password']);

@@ -295,6 +295,15 @@ function setFeeds(f) {
 }
 const setOvr = on => setFeeds(on ? { gametime: 'ovr', matchdata: 'ovr' } : { gametime: null, matchdata: null });   // of both, for /fake/ovr?on=
 
+/** A lane's songs in the order of its plan (RP-102), and that order put back: what comes after the one that plays or was played is next. */
+const planOf = ln => [...[...ln.played].reverse().map(e => ({ e, st: 'x' })), ...[ln.foreground || ln.suspended].filter(Boolean).map(e => ({ e, st: 'p' })), ...[ln.background, ...ln.waiting].filter(Boolean).map(e => ({ e, st: 'w' }))];
+function setPlan(a, ln, all) {
+  const now = all.findIndex(s => s.st === 'p'), last = now >= 0 ? now : all.map(s => s.st).lastIndexOf('x');
+  const e = s => s.e;
+  ln.played = all.slice(0, now >= 0 ? now : last + 1).map(e).reverse();
+  [ln.background = null, ...ln.waiting] = all.slice(last + 1).map(e);
+  setTimeout(() => { event('LOADBG', ln.background ? { layer: a, ...ln.background, hot: true } : { layer: a, clip: null }); event('WAITING', { layer: a, waiting: ln.waiting, played: ln.played }); });
+}
 function endLane(a, reason, fade = 0) {
   const [c, l] = a.split('-'); const ln = channels[c].layers[l];
   if (!ln.foreground) return;
@@ -554,13 +563,36 @@ function run(c, p) {
       const a = p[1] || ''; const [ch, l] = a.split('-'); const ln = channels[ch]?.layers[l];
       if (!ln) return ['401 LOADBG ERROR'];
       if (!(p[2] in clips)) return ['404 LOADBG ERROR'];
+      if (/^PLAN$/i.test(p[3] || '')) {   // LOADBG lane clip PLAN n (RP-102)
+        const all = planOf(ln);
+        if (!(+p[4] >= 1 && +p[4] <= all.length + 1)) return ['403 LOADBG ERROR'];
+        all.splice(+p[4] - 1, 0, { e: { clip: p[2], seek: 0 }, st: 'w' }); setPlan(a, ln, all);
+        return [ok(202)];
+      }
       if (!ln.background || /^REPLACE$/i.test(p[3] || '')) { ln.background = { clip: p[2], seek: 0 }; setTimeout(() => event('LOADBG', { layer: a, clip: p[2], seek: 0, hot: true })); }
       else { ln.waiting.push({ clip: p[2], seek: 0 }); setTimeout(() => event('WAITING', { layer: a, waiting: ln.waiting, played: ln.played })); }
+      return [ok(202)];
+    }
+    case 'MOVE': {   // MOVE lane PLAN from to [COUNT k] [TO lane]; `to` is counted without what is moved
+      const at = a => { const [ch, l] = String(a).split('-'); return channels[ch]?.layers[l]; };
+      const k = +p[p.indexOf('COUNT') + 1] && p.includes('COUNT') ? +p[p.indexOf('COUNT') + 1] : 1, b = p.includes('TO') ? p[p.indexOf('TO') + 1] : p[1], ln = at(p[1]), to = at(b);
+      if (!ln || !to || p[2] !== 'PLAN') return ['401 MOVE ERROR'];
+      const all = planOf(ln), go = all.splice(+p[3] - 1, k), dest = to === ln ? all : planOf(to);
+      if (go.length !== k || go.some(s => s.st === 'p') || !(+p[4] >= 1 && +p[4] <= dest.length + 1)) return ['403 MOVE ERROR'];
+      dest.splice(+p[4] - 1, 0, ...(to === ln ? go : go.map(s => ({ ...s, st: 'w' }))));
+      if (to !== ln) setPlan(p[1], ln, all);
+      setPlan(b, to, dest);
       return [ok(202)];
     }
     case 'CLEAR': {
       // CLEAR lane n: entry n goes (1 is the cue, the next moves up).
       const a = p[1] || ''; const [ch, l] = a.split('-'); const ln = channels[ch]?.layers[l]; if (!ln) return ['401 CLEAR ERROR'];
+      if (/^PLAN$/i.test(p[2] || '')) {   // CLEAR lane PLAN n [COUNT k]
+        const all = planOf(ln), k = +p[5] || 1, go = all.slice(+p[3] - 1, +p[3] - 1 + k);
+        if (go.length !== k || go.some(s => s.st === 'p')) return ['403 CLEAR ERROR'];
+        all.splice(+p[3] - 1, k); setPlan(a, ln, all);
+        return [ok(202)];
+      }
       const list = [ln.background, ...ln.waiting].filter(Boolean); const n = +p[2];
       if (!(n >= 1 && n <= list.length)) return ['403 CLEAR ERROR'];
       list.splice(n - 1, 1); ln.background = list.shift() || null; ln.waiting = list;
