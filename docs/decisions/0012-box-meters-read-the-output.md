@@ -22,8 +22,7 @@ The display of the OV DJ box shows two level meters. The engine's `SPECTRUM` is 
   whether the box is an exception.
 - The display's service needs access to the box's PipeWire, and shows no meters without it.
 - Other devices cannot get these levels. They have `SPECTRUM`.
-- **As of 2026-12-28:** decided and approved as a picture, not on `main` yet.
 
 ## Where it is in the code
 
-To come with #532, in `packaging/kit/hardware/`. See also SP-15 in [requirements/03-sp-spotify.md](../../requirements/03-sp-spotify.md).
+`packaging/kit/hardware/ovdj-panel` (`Levels`). See also SP-15 in [requirements/03-sp-spotify.md](../../requirements/03-sp-spotify.md).
