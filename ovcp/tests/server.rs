@@ -1426,8 +1426,9 @@ async fn on_a_venues_network_no_token_pin_or_update_can_be_read() {
     let update = "THE-UPDATE-FILE".repeat(100);
     let post =
         format!("POST /update HTTP/1.1\r\nHost: ovdj.local\r\nAuthorization: Bearer {token}\r\nContent-Length: {}\r\n\r\n{update}", update.len());
-    let said = tell(&mut web, &post, "}").await;
-    assert!(said.contains("no kit"), "let in, though this is no kit: {said}");
+    // Windows is never a box, and has no such path: there only that it cannot be read on the way
+    let said = tell(&mut web, &post, if cfg!(unix) { "}" } else { "\r\n\r\n" }).await;
+    assert!(!cfg!(unix) || said.contains("no kit"), "let in, though this is no kit: {said}");
 
     // a phone: the page, and its WebSocket
     let mut page = encrypted(TcpStream::connect(recorded.way((VENUE, b.secure.1).into()).await).await.unwrap()).await;
