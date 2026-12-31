@@ -23,7 +23,7 @@
 // /fake/check?songs=missing|silent&ovr=none&spotify=out (what CHECK finds wrong, #401; without them all is in order),
 // /fake/health?how=hot (how the engine is, #737: also laptop, old; &point=1: what comes 10 s later),
 // /fake/level?is=mic|fails=1 (a box's output level, #736, changed by another; or the card does not take it),
-// /fake/kit[?venue=NAME[&joining=1]][?new=1] (new: nobody has set it up, #641; a portable kit's network, #147, on its own or on the venue's: Setup › Network; the password venue1234 lets it join), /fake/timeout (a new event), /fake/storm?ms=50&for=10000&keep=1-20 (redraws every 50 ms).
+// /fake/kit[?venue=NAME[&joining=1]][?new=1] (new: nobody has set it up, #641; a portable kit's network, #147, on its own or on the venue's: Setup › Network; the password venue1234 lets it join), /fake/pause?lane=1-60, /fake/timeout (a new event), /fake/storm?ms=50&for=10000&keep=1-20 (redraws every 50 ms), /fake/fader?ms=10&for=5000 (a controller's fader is moved, #809).
 // As the real server, the reply to a REQ id is remembered for 60 s per HELLO name: a resend runs once.
 // The players are invented.
 import http from 'node:http';
@@ -961,6 +961,7 @@ const server = http.createServer((req, res) => {
         setTimeout(() => { if (q.at) started[q.lane] = Date.now() - +q.at; }, 5);
         break;
       }
+      case '/fake/pause': run({ topics: new Set(), seq: 0, send() {} }, ['PAUSE', q.lane]); break;
       case '/fake/timeout': {
         const n = events.filter(x => x.type === 'timeout').length;
         const e = { id: `35${String(n).padStart(2, '0')}-timeout-HAM`, type: 'timeout', period: 2, clock: `35:${String(n).padStart(2, '0')}`, team: 'HAM', read: false, details: {} };
@@ -987,6 +988,12 @@ const server = http.createServer((req, res) => {
           event('STATE', { channels: snapshot(), match: { ...match, ...sections(), events } });
           for (const [a, t] of Object.entries(started)) event('TIME', { layer: a, position: Date.now() - t }, 'TIME');
         }, +q.ms || 50);
+        break;
+      }
+      case '/fake/fader': {
+        clearInterval(storm);
+        const until = Date.now() + (+q.for || 5000);
+        storm = setInterval(() => { if (Date.now() > until) clearInterval(storm); else event('MIXER', { channel: 1, layer: 50, property: 'VOLUME', level: Math.random() }); }, +q.ms || 10);
         break;
       }
       case '/fake/assist': {
