@@ -92,6 +92,10 @@ impl Turn<'_> {
         self.0.network_to(venue, now)
     }
 
+    pub fn output_level(&mut self, level: crate::line::OutputLevel, now: u64) -> Out {
+        self.0.output_level(level, now)
+    }
+
     pub fn update(&mut self, update: Value, now: u64) -> Out {
         self.0.update(update, now)
     }

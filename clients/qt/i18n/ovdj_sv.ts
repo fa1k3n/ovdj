@@ -2092,6 +2092,72 @@
     </message>
 </context>
 <context>
+    <name>KitLevel</name>
+    <message>
+        <source>The output level was not changed. Try again in a moment.</source>
+        <translation>Utnivån ändrades inte. Försök igen om en stund.</translation>
+    </message>
+</context>
+<context>
+    <name>OutputLevel</name>
+    <message>
+        <source>Headphones</source>
+        <translation>Hörlurar</translation>
+    </message>
+    <message>
+        <source>Low, for earbuds and headphones in Engine itself.</source>
+        <translation>Låg, för hörlurar direkt i Engine.</translation>
+    </message>
+    <message>
+        <source>Mic (−40)</source>
+        <translation>Mik (−40)</translation>
+    </message>
+    <message>
+        <source>For a mixer with microphone inputs only. Turn its phantom power (48 V) off, or use a DI.</source>
+        <translation>För ett mixerbord med bara mikrofoningångar. Stäng av dess fantommatning (48 V), eller använd en DI.</translation>
+    </message>
+    <message>
+        <source>Line (−10)</source>
+        <translation>Linje (−10)</translation>
+    </message>
+    <message>
+        <source>For most small mixers and amplifiers.</source>
+        <translation>För de flesta små mixerbord och förstärkare.</translation>
+    </message>
+    <message>
+        <source>Line (+4)</source>
+        <translation>Linje (+4)</translation>
+    </message>
+    <message>
+        <source>For a professional mixer. The loudest there is.</source>
+        <translation>För ett professionellt mixerbord. Det starkaste som finns.</translation>
+    </message>
+    <message>
+        <source>Output level</source>
+        <translation>Utnivå</translation>
+    </message>
+    <message>
+        <source>What Engine is plugged into.</source>
+        <translation>Det som Engine är inkopplad i.</translation>
+    </message>
+    <message>
+        <source>Louder: take the earbuds off first</source>
+        <translation>Starkare: ta av hörlurarna först</translation>
+    </message>
+    <message>
+        <source>From %1 to %2.</source>
+        <translation>Från %1 till %2.</translation>
+    </message>
+    <message>
+        <source>Cancel</source>
+        <translation>Avbryt</translation>
+    </message>
+    <message>
+        <source>Change to %1</source>
+        <translation>Byt till %1</translation>
+    </message>
+</context>
+<context>
     <name>KitNetwork</name>
     <message>
         <source>Austria</source>

@@ -180,6 +180,54 @@ class Empty(unittest.TestCase):
         self.assertEqual(self.told.read_text(), "notall\n")
         self.assertFalse((self.card / "ovdj-label.txt").exists() or (self.root / PERSONAL[0]).exists() or self.mark.exists())
 
+    def now_with(self, faults):
+        """Runs it with another os.unlink: root may delete everything, and CI is root."""
+        prelude = "import errno, os\nreal = os.unlink\ndef unlink(path, *a, **k):\n    name = os.path.basename(path)\n" + faults + "    real(path, *a, **k)\nos.unlink = os.remove = unlink\n"
+        half = self.t / "faulty"
+        half.write_text(prelude + EMPTY.read_text())
+        out = subprocess.run([sys.executable, half, "now"], env=self.env, capture_output=True, text=True)
+        self.assertEqual(out.returncode, 0, out)
+        return out
+
+    def test_one_file_that_cannot_be_deleted_stops_nothing_else(self):
+        # first, in the middle and last of what goes, and on the card
+        for stuck in ("var/home/ovdj/Music/stuck", "var/log/stuck", "var/log/journal/1/stuck", "etc/ssh/ssh_host_stuck", "etc/passwd-", "ovdj-kit-stuck.txt"):
+            with self.subTest(stuck):
+                self.setUp()
+                self.full()
+                at = (self.card if stuck.startswith("ovdj") else self.root) / stuck
+                at.write_text(SECRET)
+                out = self.now_with(f"    if name == {os.path.basename(stuck)!r}: raise OSError(errno.EBUSY, os.strerror(errno.EBUSY), path)\n")
+                self.assertFalse(any(at.read_bytes()) and "Music" not in stuck, "it is written over")
+                self.assertEqual([p for p in PERSONAL if p != stuck and (self.root / p).exists()], [], "with ready gone, it sets itself up")
+                self.assertEqual((self.card / "ovdj-kit.txt").read_bytes(), TEMPLATE.read_bytes().replace(b"\n", b"\r\n"))
+                self.assertFalse((self.card / "ovdj-label.txt").exists() or self.mark.exists())
+                self.assertEqual(self.told.read_text(), "notall\n")
+                self.assertIn(os.path.basename(stuck), out.stdout, "the log says which")
+
+    def test_a_file_that_goes_by_itself_is_deleted(self):
+        self.full()
+        for name in ("var/log/goes", "var/log/journal/1/goes"):
+            (self.root / name).write_text(SECRET)
+        self.now_with("    if name == 'goes': real(path, *a, **k)\n")
+        self.is_empty()
+
+    def test_a_folder_that_cannot_be_read_stops_nothing_else(self):
+        self.full()
+        half = self.t / "faulty"
+        half.write_text("import os\nreal = os.scandir\ndef scandir(path='.'):\n    if str(path).endswith('/var/log'): raise OSError(5, 'Input/output error', path)\n    return real(path)\nos.scandir = scandir\n" + EMPTY.read_text())
+        subprocess.run([sys.executable, half, "now"], env=self.env, capture_output=True, check=True)
+        self.assertEqual([p for p in PERSONAL if (self.root / p).exists()], ["var/log/journal/1/system.journal"])
+        self.assertEqual(self.told.read_text(), "notall\n")
+
+    def test_one_user_that_cannot_be_deleted_stops_nothing_else(self):
+        self.full()
+        self.fake("userdel", '[ "$1" != ovdj ] || { echo busy >&2; exit 8; }')
+        self.assertIn("busy", self.run_it("now").stdout)
+        self.assertIn("userdel admin", self.log.read_text())
+        self.assertEqual([p for p in PERSONAL if (self.root / p).exists()], [])
+        self.assertEqual(self.told.read_text(), "notall\n")
+
     def test_the_version_to_go_back_to_goes_and_the_one_that_runs_stays(self):
         self.full()
         del self.env["OVDJ_CARD"]

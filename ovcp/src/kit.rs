@@ -17,7 +17,7 @@ use tokio::net::unix::OwnedReadHalf;
 
 use crate::door::{Done, Job, JobOp};
 use crate::handle::Shared;
-use crate::line::{NetworkOp, UpdateOp};
+use crate::line::{NetworkOp, OutputLevel, UpdateOp};
 
 /// Where the kit answers; `OVDJ_KIT_SOCKET` is another place (the tests).
 pub const SOCKET: &str = "/run/ovdj-kit.sock";
@@ -25,6 +25,9 @@ pub const SOCKET: &str = "/run/ovdj-kit.sock";
 const UPDATE: &str = "/run/ovdj-update.json";
 /// What the kit says of its network when that changes by itself (#657), written anew each time; `OVDJ_NETWORK_STATE` is another place.
 const NETWORK: &str = "/run/ovdj-network";
+/// How loud the box's sound card is (#736): one word, kept there by `ovdj-kit`, and not there until somebody chose; `OVDJ_LEVEL_STATE` is
+/// another place.
+const LEVEL: &str = "/etc/ovdj-kit/level";
 const LOOK: Duration = Duration::from_secs(2);
 /// The longest the kit may look for networks.
 const SCAN: Duration = Duration::from_secs(20);
@@ -39,11 +42,12 @@ pub fn socket() -> PathBuf {
 pub async fn attach(s: &Shared, at: PathBuf) {
     let update = std::env::var_os("OVDJ_UPDATE_STATE").map_or_else(|| UPDATE.into(), PathBuf::from);
     let network = std::env::var_os("OVDJ_NETWORK_STATE").map_or_else(|| NETWORK.into(), PathBuf::from);
-    attach_with(s, at, update, network).await;
+    let level = std::env::var_os("OVDJ_LEVEL_STATE").map_or_else(|| LEVEL.into(), PathBuf::from);
+    attach_with(s, at, update, network, level).await;
 }
 
-/// The same, with the places where the kit tells of its update and of its network.
-pub async fn attach_with(s: &Shared, at: PathBuf, update: PathBuf, network: PathBuf) {
+/// The same, with the places where the kit tells of its update, of its network and of its output level.
+pub async fn attach_with(s: &Shared, at: PathBuf, update: PathBuf, network: PathBuf, level: PathBuf) {
     if !at.exists() {
         return;
     }
@@ -56,6 +60,9 @@ pub async fn attach_with(s: &Shared, at: PathBuf, update: PathBuf, network: Path
         tokio::spawn(async move { moves(&s, &at, &network).await });
     }
     tokio::spawn(updates(s.clone(), update));
+    let on = level_at(&level).await;
+    s.act(|hub, now| hub.output_level(on, now)).await;
+    tokio::spawn(levels(s.clone(), level));
     let shared = s.clone();
     s.set_network(Arc::new(move |job| {
         let (s, at) = (shared.clone(), at.clone());
@@ -137,7 +144,37 @@ async fn updates(s: Shared, from: PathBuf) {
     }
 }
 
+/// What the box's output level is; Line (-10) until somebody chose.
+async fn level_at(from: &Path) -> OutputLevel {
+    let text = tokio::fs::read_to_string(from).await.unwrap_or_default();
+    OutputLevel::of(text.trim()).unwrap_or(OutputLevel::Line10)
+}
+
+/// It may be changed on the box itself too (`ovdj-kit level`).
+async fn levels(s: Shared, from: PathBuf) {
+    loop {
+        tokio::time::sleep(LOOK).await;
+        let on = level_at(&from).await;
+        s.act(|hub, now| hub.output_level(on, now)).await;
+    }
+}
+
 async fn run(s: &Shared, at: &Path, job: Job) {
+    if let JobOp::OutputLevel(level) = job.op {
+        let done = match ask(at, &format!("level {}", level.word()), "", "").await {
+            Ok(_) => Done::Ok,
+            Err(e) => {
+                eprintln!("the kit's output level: {e}");
+                Done::Refused(500)
+            }
+        };
+        let news = done == Done::Ok;
+        s.act(|hub, now| hub.spotify_done(job, done, now)).await;
+        if news {
+            s.act(|hub, now| hub.output_level(level, now)).await;
+        }
+        return;
+    }
     if let JobOp::Update(op) = job.op {
         let done = ask(at, if op == UpdateOp::Later { "update-later" } else { "update-install" }, "", "").await.map_or_else(
             |e| {

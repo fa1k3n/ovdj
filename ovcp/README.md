@@ -230,7 +230,16 @@ A portable kit's network (#147); `501 NETWORK FAILED` on every other server. For
                                      403 and why for a password that is among the first to be guessed (#668)
     NETWORK JOIN "name" ["password"] [COUNTRY SE] → 202, as above. It joins that network; if it cannot, its own comes back
 
-The `202` comes about a second before the network changes. What came of it is `101 NETWORK {"wifi","own","venue","address","country","new","error"}` on
+How loud a box's sound card is (#736); `501 OUTPUTLEVEL FAILED` on every other server. For a device with full access:
+
+    OUTPUTLEVEL                    → 201 OUTPUTLEVEL OK, {"level"}
+    OUTPUTLEVEL HEADPHONES|MIC|LINE-10|LINE+4 → 202 when the sound card has it, after a fade of a second; 500 when it did not take it
+
+`level` is the word in small letters. A change is `101 OUTPUTLEVEL {"level"}` on `STATE`, also when it was made on the box itself
+(`ovdj-kit level`), and `outputlevel` in the state is `{"level"}`, null on a server that is no box. How many volts each gives is the box's
+own to know (`packaging/kit/levels`).
+
+About `NETWORK`: the `202` comes about a second before the network changes. What came of it is `101 NETWORK {"wifi","own","venue","address","country","new","error"}` on
 `STATE`, and `network` in the state (null on a server that is no kit); neither has the password. `country` is
 the two letters that say which Wi-Fi channels may be used; without `COUNTRY` it stays. `new` is true while the kit has the network it made
 at its first start: nobody has chosen one, and a device may offer to (#641). `ovdj-kit answer` does the
@@ -487,7 +496,8 @@ The first one, shortened:
 | `site` | s since the site of the live data last answered, while a game is followed |
 
 `now.is` is `ok`, `warn` or `bad`, and `says` everything that is wrong, the worst first, each with what to `do`. A warning: the processor at the first of its limits, power that was too weak
-or dropouts in the last minute, an output that does not answer, under 10 % left of the memory or the disk, live data older than 60 s. Bad: the second limit, a channel
+or dropouts in the last minute, an output that does not answer (once, though more than one channel plays on it), a disk with Engine's own files that has not answered for 30 s, a computer that has said
+nothing for 10 s (then only what Engine knows by itself is told), under 10 % left of the memory or the disk, live data older than 60 s. Bad: the second limit, a channel
 of the arena with no output that answers, under 2 % left. The limits are a Raspberry Pi's; another computer's come from its own sensor, and without them
 the temperature is only drawn. `what` of a mark is `output`, `network` (the venue's is gone, on a kit), `power` or `slow` (too hot).
 

@@ -2324,7 +2324,7 @@ Needs: G9, a laptop with OV DJ Desktop, and a published release newer than what 
 
 ### G14. The v1 box, built and tested **[HW]**
 
-Covers: RP-199, RP-207, RP-208, RP-209, RP-210, RP-213, RP-214, RP-220, RP-222, RP-224, RP-225, RP-229, RW-50, DC-185
+Covers: RP-199, RP-207, RP-208, RP-209, RP-210, RP-213, RP-214, RP-220, RP-222, RP-224, RP-225, RP-229, RP-230, RW-50, RW-52, DC-185, DC-186
 The box as built (#147, #532), before any v2 idea. The owner froze v1 on 2026-12-28: Raspberry Pi 4 (4 GB), the PETG-CF case with the steel plate,
 the Noctua 40 mm fan, the Sound Blaster Play! 3 to the RCA jacks, the 3.12" SSD1322 display, the green lamp, the front button, the lit power rocker, the scoreboard
 input (PC817), the MT7612U Wi-Fi with its antenna, the front USB socket, LAN. Each step is **pass** or **fail**; write down the numbers. A fail is fixed, or
@@ -2357,14 +2357,26 @@ written down as an issue, before the box goes to a venue.
    fan can be heard only from close by.
    - **What Engine says of it** (#737): at the end of the hour, in the OVCP terminal, write `SUBSCRIBE HEALTH`. → **Pass**: within 10 s an answer with `temp` (within 2 °C of
      what you wrote down last), `cpu` and `"power":"ok"`, and your phone among `devices` with `"by":"wifi"` and a `signal`.
+   Then `ps -eLo cls,rtprio,comm | grep data-loop` on the box. → **Pass**: `FF` and a number on at least two lines: the sound goes before everything else (#731).
+   Listen to some crossfades of **Break music** while a phone connects. A glitch? Write down the time, and what `journalctl -b | grep sound:` says then.
 8. **The case itself** after step 7: feel the lid above the Pi, and measure it if you can. → **Pass**: warm, not hot; below 45 °C.
 
 **Sound**
 9. **Noise.** Connect the RCA output to the PA or a mixer, nothing playing, the channel at the level used in a game. → **Pass**: no hum or hiss heard from
    the loudspeakers at a metre. If there is hum, try a ground loop isolator, and write down whether it helped.
-10. **Level and channels.** Play a song. → **Pass**: left is left and right is right, the level is the same as from the laptop at the same setting, and the
+10. **Level and channels.** Play a song. → **Pass**: left is left and right is right, at **Line (+4)** the level is about that of the laptop at full volume, and the
     display's L and R meters move with it.
 11. **Pull the USB sound card** while a song plays. → **Pass**: G12 step 5.
+
+**The Output level** (#736). Needs a multimeter that measures AC volts at 1 kHz (cheap ones are right only up to 400 Hz: the manual says). The RCA cable goes
+nowhere but to its probes, no music plays, and nobody has earbuds in.
+- 10a. **Measure the card.** In **Setup › Sound** choose **Line (+4)**. Then run `sudo ovdj-kit level tone` on the box (20 seconds), and write down the volts of the left and the right jack.
+  → **Pass**: the two are the same within 10 %. This number is `card` in `packaging/kit/levels`, where 0.155 is only calculated: it goes there, and in the table in `packaging/kit/GUIDE.md`.
+- 10b. **The other choices**, when the box has the measured number (`/usr/share/ovdj/kit/levels`, after the next update): the tone at **Line (−10)**, **Mic (−40)** and **Headphones**.
+  → **Pass**: 0.316 V, 0.010 V and 0.0125 V, each within 25 %; or for Line (−10) the same as Line (+4), if the card has no more to give. Write all four in the table.
+- 10c. **Earbuds.** Choose **Headphones**, and play a song with the earbuds beside your ears first. → **Pass**: a comfortable level. If not, write down which way: `headphones` in `levels` gets another number.
+- 10d. **It holds.** With **Headphones** chosen, switch the box off and on, and pull the sound card out and put it back. → **Pass**: the same level each time, and never a loud moment. The box's
+  display shows the choice for some seconds when it is changed, and **Setup › Sound** has the same on the phone and the laptop.
 
 **Music from a USB stick** (#616)
 12. **Three sticks**, one each with FAT32, exFAT and NTFS, with some songs; one song and one stick have å, ä or ö in their names. Put them in the front socket, one at a time. →

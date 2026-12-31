@@ -1010,6 +1010,8 @@ struct TankIn {
     ended: bool,
     /// Nobody plays it any more.
     left: bool,
+    /// Since when it is dry; whoever reads the song tells of it, as an output's thread must not wait for the log.
+    dry: Option<Instant>,
 }
 
 impl Ahead {
@@ -1031,6 +1033,7 @@ impl Ahead {
             t = self.tank.more.wait_timeout_while(t, self.patience, |t| t.has.is_empty() && !t.ended).unwrap_or_else(|p| p.into_inner()).0;
             if t.has.is_empty() && !t.ended {
                 self.dry = Some((0, 0));
+                t.dry = Some(Instant::now());
             }
         }
         if let Some((given, behind)) = &mut self.dry {
@@ -1115,8 +1118,9 @@ impl Source for Ahead {
 }
 
 impl Tank {
-    /// Reads `src` to its end, always `most` samples ahead, until nobody plays it. `ready` is called once, when there are `first` or it is over.
-    fn read(&self, mut src: impl Iterator<Item = Sample>, first: usize, most: usize, ready: impl FnOnce()) {
+    /// Reads `src` to its end, always `most` samples ahead, until nobody plays it. `ready` is called once, when there are `first` or it is over;
+    /// `late` each time that more came after it had run dry, with how long that took.
+    fn read(&self, mut src: impl Iterator<Item = Sample>, first: usize, most: usize, ready: impl FnOnce(), late: impl Fn(Duration)) {
         const PIECE: usize = 2_048;
         let mut ready = Some(ready);
         loop {
@@ -1124,9 +1128,10 @@ impl Tank {
             let mut t = lock(&self.inner);
             t.has.extend(&piece);
             t.ended = piece.len() < PIECE;
-            let (ended, has) = (t.ended, t.has.len());
+            let (ended, has, dry) = (t.ended, t.has.len(), t.dry.take());
             self.more.notify_one();
             drop(t);
+            dry.into_iter().for_each(|t| late(t.elapsed()));
             if ended || has >= first {
                 ready.take().into_iter().for_each(|f| f());
             }
@@ -1209,7 +1214,8 @@ fn open_at(path: &Path, from: impl Fn(&dyn Source) -> Duration + Send + 'static)
         }
         let ahead = Ahead::new(dec.channels(), dec.sample_rate(), fault.clone(), PATIENCE);
         let (tank, first, most) = (ahead.tank.clone(), ahead.samples(FIRST), ahead.samples(AHEAD));
-        tank.read(dec, first, most, move || drop(tx.send(Ok(Opened { dec: ahead, length, fault }))));
+        let late = |t: Duration| eprintln!("sound: {}: its file came too late, so it was silent for {} ms", path.display(), t.as_millis());
+        tank.read(dec, first, most, move || drop(tx.send(Ok(Opened { dec: ahead, length, fault }))), late);
     };
     if let Err(e) = std::thread::Builder::new().name("song".into()).spawn(read) {
         let _ = failed.send(Err(file_problem(&e)));
@@ -2572,8 +2578,28 @@ mod tests {
         let (tx, rx) = mpsc::channel::<Vec<Sample>>();
         let a = Ahead::new(ChannelCount::new(2).unwrap(), SampleRate::new(8_000).unwrap(), Arc::default(), Duration::from_millis(patience));
         let (tank, first, most) = (a.tank.clone(), a.samples(FIRST), a.samples(AHEAD));
-        std::thread::spawn(move || tank.read(rx.into_iter().flatten(), first, most, || {}));
+        std::thread::spawn(move || tank.read(rx.into_iter().flatten(), first, most, || {}, |_| {}));
         (a, tx)
+    }
+
+    /// Requirements: RP-221 (#731). Nothing else tells of such a silence: the output itself had no gap.
+    #[test]
+    fn a_song_that_ran_dry_is_told_of_once_when_it_goes_on() {
+        let (tx, rx) = mpsc::channel::<Vec<Sample>>();
+        let (said, says) = mpsc::channel();
+        let mut a = Ahead::new(ChannelCount::new(2).unwrap(), SampleRate::new(8_000).unwrap(), Arc::default(), Duration::ZERO);
+        let (tank, first, most) = (a.tank.clone(), a.samples(FIRST), a.samples(AHEAD));
+        std::thread::spawn(move || tank.read(rx.into_iter().flatten(), first, most, || {}, move |t| said.send(t).unwrap()));
+        tx.send(rising(0, 4_096)).unwrap();
+        read(&a, 8_192);
+        assert_eq!(a.by_ref().take(8_192).count(), 8_192);
+        assert!(says.try_recv().is_err(), "it came in time");
+        assert_eq!(a.by_ref().take(1_000).count(), 1_000);
+        std::thread::sleep(Duration::from_millis(50));
+        tx.send(rising(4_096, 4_096 + 8_192)).unwrap();
+        read(&a, 16_384);
+        assert!(says.recv_timeout(Duration::from_secs(20)).unwrap() >= Duration::from_millis(50));
+        assert!(says.try_recv().is_err(), "once");
     }
 
     /// Waits until `n` samples are read ahead.

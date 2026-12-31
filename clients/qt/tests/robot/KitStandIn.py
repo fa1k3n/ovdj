@@ -54,6 +54,16 @@ esac
 """
 
 
+# The box's user, whose sound it is (#736): what is run as that one is only written down, and fails when it is told to
+RUNUSER = """#!/bin/sh
+echo "$*" >>"$KIT_AT/sound.log"
+[ ! -e "$KIT_AT/no-sound" ]
+"""
+ID = """#!/bin/sh
+[ "$*" = "-u ovdj" ] && echo 1001 || exec /usr/bin/id "$@"
+"""
+
+
 @library(scope="SUITE", auto_keywords=False)
 class KitStandIn:
     def __init__(self):
@@ -69,7 +79,7 @@ class KitStandIn:
         self.t = Path(tempfile.mkdtemp(prefix="ovdj-kit-robot-"))
         for d in ("keys", "bin", "oci/blobs", "root/run", "root/etc/NetworkManager/system-connections"):
             (self.t / d).mkdir(parents=True)
-        for name, text in (("systemctl", SYSTEMCTL), ("bootc", "#!/bin/sh\n"), ("nmcli", NMCLI), ("iw", "#!/bin/sh\n"), ("openssl", OPENSSL)):
+        for name, text in (("systemctl", SYSTEMCTL), ("bootc", "#!/bin/sh\n"), ("nmcli", NMCLI), ("iw", "#!/bin/sh\n"), ("runuser", RUNUSER), ("id", ID), ("openssl", OPENSSL)):
             (self.t / "bin" / name).write_text(text)
             (self.t / "bin" / name).chmod(0o755)
         (self.t / "root/etc/NetworkManager/system-connections/ovdj-own.nmconnection").write_text("[wifi]\nssid=OV DJ\n\n[wifi-security]\npsk=abcdefgh23\n")
@@ -80,9 +90,9 @@ class KitStandIn:
             (self.t / "root/etc/ovdj-kit/as-it-came").touch()
         (self.t / "active").write_text("OV DJ kit:activated\n")
         (self.t / "version").write_text(version + "\n")
-        ours = {"OVDJ_NETWORK_STATE": self.t / "root/run/ovdj-network", "OVDJ_KIT_SOCKET": self.t / "sock", "OVDJ_UPDATE_STATE": self.t / "told", "XDG_DATA_HOME": self.t / "data"}
+        ours = {"OVDJ_LEVEL_STATE": self.t / "root/etc/ovdj-kit/level", "OVDJ_NETWORK_STATE": self.t / "root/run/ovdj-network", "OVDJ_KIT_SOCKET": self.t / "sock", "OVDJ_UPDATE_STATE": self.t / "told", "XDG_DATA_HOME": self.t / "data"}
         os.environ |= {k: str(v) for k, v in ours.items()}
-        self.env = os.environ | {"KIT_AT": str(self.t), "OVDJ_KIT_ROOT": str(self.t / "root"), "OVDJ_UPDATE": str(UPDATE), "OVDJ_UPDATE_DIR": str(self.t / "var"),
+        self.env = os.environ | {"KIT_AT": str(self.t), "OVDJ_KIT_ROOT": str(self.t / "root"), "OVDJ_KIT_SHARE": str(KIT), "OVDJ_UPDATE": str(UPDATE), "OVDJ_UPDATE_DIR": str(self.t / "var"),
             "OVDJ_UPDATE_KEYS": str(self.t / "keys"), "OVDJ_KIT_VERSION": str(self.t / "version"), "OVDJ_UPDATE_STEP": "0.3", "PATH": f"{self.t}/bin:{os.environ['PATH']}"}
         for key in ("right", "wrong"):
             (self.t / key).write_text(key)
@@ -167,6 +177,18 @@ class KitStandIn:
         (self.t / "root/run/ovdj-network").write_text("new\n")
 
     @keyword
+    def the_sound_card_should_have_been_told(self, level, times=1):
+        """`times`: how many changes there have been in all."""
+        volume = self._run(KIT / "level.py", "volume", level).stdout.strip()
+        told = [l.split()[-1] for l in (self.t / "sound.log").read_text().splitlines() if "level.py set" in l] if (self.t / "sound.log").exists() else []
+        if len(told) != int(times) or told[-1] != volume:
+            raise AssertionError(f"The card was told {told}, not {times} times and last {volume}")
+
+    @keyword
+    def the_sound_card_takes_nothing(self):
+        (self.t / "no-sound").touch()
+
+    @keyword
     def the_venues_network_is_gone(self):
         """As `ovdj-kit watch` does it after two minutes."""
         (self.t / "active").write_text("OV DJ kit:activated\n")
@@ -205,5 +227,5 @@ class KitStandIn:
             self.web.shutdown()
         if self.t and (self.t / "pid").exists():
             subprocess.run([str(self.t / "bin/systemctl"), "stop"], env=self.env)
-        for k in ("OVDJ_KIT_SOCKET", "OVDJ_NETWORK_STATE", "OVDJ_UPDATE_STATE", "XDG_DATA_HOME", "OVDJ_RELEASES"):
+        for k in ("OVDJ_KIT_SOCKET", "OVDJ_LEVEL_STATE", "OVDJ_NETWORK_STATE", "OVDJ_UPDATE_STATE", "XDG_DATA_HOME", "OVDJ_RELEASES"):
             os.environ.pop(k, None)

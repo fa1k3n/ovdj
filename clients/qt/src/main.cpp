@@ -14,6 +14,7 @@
 #include "ovcpcard.h"
 #include "ovcpgametypes.h"
 #include "ovcpvenues.h"
+#include "kitlevel.h"
 #include "kitnetwork.h"
 #include "kitupdate.h"
 #include "ovcpadmin.h"
@@ -41,6 +42,10 @@
 #include <QStandardPaths>
 
 int main(int argc, char **argv) {
+    // Qt collects garbage in one go, not in steps: with steps, properties of objects in use were rarely gone (#755).
+    // It is read when the first QML engine is made. One go takes about 10 ms
+    if (!qEnvironmentVariableIsSet("QV4_GC_TIMELIMIT"))
+        qputenv("QV4_GC_TIMELIMIT", "0");
     QGuiApplication app(argc, argv);
     app.setOrganizationName("ovdj-desktop");
     app.setApplicationName("desktop");
@@ -128,6 +133,8 @@ int main(int argc, char **argv) {
     // a kit's updates (#490). A test never asks GitHub: it says where to look
     KitUpdate kitUpdate(&ovcp, &settings, qEnvironmentVariable("OVDJ_RELEASES", cli.isSet(autoOpt) || cli.isSet(checkOpt) ? "" : KitUpdate::Releases));
     QObject::connect(&kitUpdate, &KitUpdate::openLink, &util, &Util::openUrl);
+    KitLevel kitLevel(&ovcp); // how loud its sound card is (#736)
+    QObject::connect(&kitLevel, &KitLevel::toast, &ovcpViews, &OvcpViews::toast);
     KitNetwork kitNetwork(&ovcp, &settings); // and its Wi-Fi (#641)
     QObject::connect(&kitNetwork, &KitNetwork::toast, &ovcpViews, &OvcpViews::toast);
     OvcpAutomation automations(&ovcp);
@@ -187,6 +194,7 @@ int main(int argc, char **argv) {
     qmlRegisterSingletonInstance("Ovdj.Core", 1, 0, "Admin", &admin);
     qmlRegisterSingletonInstance("Ovdj.Core", 1, 0, "KitUpdate", &kitUpdate);
     qmlRegisterSingletonInstance("Ovdj.Core", 1, 0, "KitNetwork", &kitNetwork);
+    qmlRegisterSingletonInstance("Ovdj.Core", 1, 0, "KitLevel", &kitLevel);
     qmlRegisterSingletonInstance("Ovdj.Core", 1, 0, "Automations", &automations);
     qmlRegisterSingletonInstance("Ovdj.Core", 1, 0, "Pulse", &pulse);
     qmlRegisterSingletonInstance("Ovdj.Core", 1, 0, "GameCheck", &gameCheck);
