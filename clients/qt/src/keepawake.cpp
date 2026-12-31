@@ -15,6 +15,7 @@
 #include <QDBusObjectPath>
 #include <QDBusPendingCallWatcher>
 #include <QDBusPendingReply>
+#include <QDBusServiceWatcher>
 #endif
 
 namespace {
@@ -45,13 +46,31 @@ public:
 #else
 /// `org.freedesktop.ScreenSaver`, which GNOME and KDE have: it keeps the display on, and the computer from going to sleep by itself.
 /// Where nobody answers to it, the desktop portal. Both let go when the app's connection to the bus ends.
+/// What was held is lost with the service that held it, and is asked for again.
 class SystemLock : public AwakeLock {
 public:
+    SystemLock() {
+        m_watch.setConnection(QDBusConnection::sessionBus());
+        m_watch.setWatchedServices({Saver, Portal});
+        m_watch.setWatchMode(QDBusServiceWatcher::WatchForOwnerChange);
+        connect(&m_watch, &QDBusServiceWatcher::serviceOwnerChanged, this, [this](const QString &name, const QString &was) {
+            if (!was.isEmpty()) {
+                if (name == QLatin1String(Saver))
+                    m_cookie.reset();
+                else
+                    m_request.clear();
+            }
+            m_again = m_asking;
+            if (m_wanted)
+                take();
+        });
+    }
     void take() override {
         m_wanted = true;
         if (m_asking || m_cookie || !m_request.isEmpty())
             return;
         m_asking = true;
+        m_again = false;
         QDBusMessage m = QDBusMessage::createMethodCall(Saver, "/org/freedesktop/ScreenSaver", Saver, "Inhibit");
         m << Names::desktop() << QStringLiteral("Music or a game");
         call(m, [this](const QDBusMessage &r) {
@@ -98,11 +117,14 @@ private:
         if (!m_wanted)
             letGo(); // not wanted any more when the answer came
         emit answered(held);
+        if (!held && m_wanted && m_again)
+            take(); // a service came while it was asked
     }
 
+    QDBusServiceWatcher m_watch;
     std::optional<uint> m_cookie;
     QString m_request;
-    bool m_wanted = false, m_asking = false;
+    bool m_wanted = false, m_asking = false, m_again = false;
 };
 #endif
 
