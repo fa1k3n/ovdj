@@ -515,14 +515,17 @@ mod tests {
         let tap = LoopbackTap::open(pcm.clone(), &dir).unwrap();
         let mut edge = spawn(Kind::Chromium, &find(Kind::Chromium).unwrap(), &profile, PAGE, false, &[]).unwrap();
         tap.watch_pid(edge.id());
-        // never louder than it plays, from its first sound on
-        let heard: Vec<f32> = (0..20).map(|_| loudest(&pcm)).collect();
+        // never louder than it plays, from its first sound on. For 20 s, and on until the tone has been there for 5: Edge may be slow to start
+        let mut heard: Vec<f32> = Vec::new();
+        while heard.len() < 20 || heard.len() < 60 && heard[heard.len() - 5..].iter().any(|t| *t <= 0.45) {
+            heard.push(loudest(&pcm));
+        }
         tap.close();
         let _ = edge.wait();
         let _ = std::fs::remove_dir_all(dir);
         println!("{heard:?}");
         assert!(heard.iter().all(|t| *t < 0.55), "{heard:?}");
-        assert!(heard[15..].iter().all(|t| *t > 0.45), "{heard:?}");
+        assert!(heard[heard.len() - 5..].iter().all(|t| *t > 0.45), "{heard:?}");
     }
 
     /// Requirements: SP-19.
