@@ -16,24 +16,29 @@ FocusScope {
     property string said: ""
     property bool sent: false // a PIN on its way is not sent twice: a wrong one counts
     property Item had: null
-    readonly property bool ready: pin.text.length === 6 && !Ovcp.pairClosed && !sent
+    /// Engine's password instead of a PIN (#763; design/ux/763-password-lease.png): only where a box has one.
+    property bool wants: false
+    readonly property bool secret: wants && Ovcp.takesPassword
+    readonly property bool shut: Ovcp.pairClosed && !secret // it is the PIN that is closed
+    readonly property bool ready: (secret ? pass.text.length > 0 : pin.text.length === 6 && !Ovcp.pairClosed) && !sent
     /// The keys are for whoever had them, or for the page.
     signal closed(Item had)
     visible: may && Ovcp.access === "none" && !away
     onVisibleChanged: {
-        sent = false; said = ""
+        sent = false; said = ""; wants = false; pass.text = ""; pass.shown = false
         if (visible) { had = Window.activeFocusItem; pin.text = ""; Qt.callLater(take) } // when all of it is there
         else { const h = had; had = null; closed(h) }
     }
-    function take() { if (!visible) return; if (Ovcp.pairClosed) cancel.forceActiveFocus(); else pin.forceActiveFocus() }
-    function go() { if (!ready) return; sent = true; said = ""; Ovcp.pair(pin.text) }
+    function take() { if (!visible) return; if (secret) pass.forceActiveFocus(); else if (Ovcp.pairClosed) cancel.forceActiveFocus(); else pin.forceActiveFocus() }
+    function go() { if (!ready) return; sent = true; said = ""; if (secret) Ovcp.pairByPassword(pass.text); else Ovcp.pair(pin.text) }
+    function other() { wants = !wants; said = ""; sent = false; Qt.callLater(take) }
     function close() { if (back) AppSettings.ovcpAddress = Ovcp.before; else away = true }
     Connections {
         target: Ovcp
         function onPinWanted() { d.away = false }
         function onAddressChanged() { d.away = false }
         function onAccessChanged() { if (Ovcp.access === "full" || Ovcp.access === "readonly") d.away = false }
-        function onPairRefused() { d.sent = false; pin.text = ""; d.said = Ovcp.pairError }
+        function onPairRefused() { d.sent = false; pin.text = ""; pass.text = ""; d.said = Ovcp.pairError; d.take() }
         function onPairClosedChanged() { if (!Ovcp.pairClosed) d.said = ""; d.take() }
     }
     Keys.onEscapePressed: close()
@@ -58,11 +63,13 @@ FocusScope {
             id: all
             x: 26; y: 22; width: parent.width - 52
             Txt { objectName: "pair-title"; width: parent.width; px: 24; font.weight: Font.Bold; color: Rink.strong; text: qsTr("Pair with %1").arg(Ovcp.address.replace(/:5270$/, "")) }
-            Said { topPadding: 4; color: Rink.mute; text: qsTr("%1 does not know this computer yet. This is done once.").arg(Names.engine) }
+            Said { topPadding: 4; color: Rink.mute; text: d.secret ? qsTr("With the Engine password this computer stays paired.")
+                             : Ovcp.lends ? qsTr("%1 does not know this computer yet.").arg(Names.engine) : qsTr("%1 does not know this computer yet. This is done once.").arg(Names.engine) }
             Item { width: 1; height: 16 }
             Field {
                 id: pin
                 objectName: "pair-pin"
+                visible: !d.secret
                 width: parent.width; height: 64
                 enabled: !Ovcp.pairClosed; opacity: enabled ? 1 : .45
                 horizontalAlignment: TextInput.AlignHCenter
@@ -73,7 +80,7 @@ FocusScope {
                 // as it is pasted, with a space in it too
                 onTextChanged: { const six = text.replace(/\D/g, "").slice(0, 6); if (six !== text) text = six; else if (six) d.said = "" }
                 onAccepted: d.go()
-                KeyNavigation.tab: cancel; KeyNavigation.backtab: send
+                KeyNavigation.tab: way.visible ? way : cancel; KeyNavigation.backtab: send
                 background: Rectangle {
                     readonly property bool bad: d.said !== "" && !Ovcp.pairClosed
                     color: Rink.panel2; radius: Rink.radius
@@ -81,24 +88,38 @@ FocusScope {
                     Rectangle { anchors.fill: parent; anchors.margins: -4; radius: parent.radius + 4; color: "transparent"; border.width: 2; border.color: Rink.acc; visible: pin.activeFocus }
                 }
             }
-            Said { objectName: "pair-error"; visible: text !== ""; topPadding: 10; font.weight: Font.DemiBold; color: Ovcp.pairClosed ? Rink.warn : Rink.danger
-                   text: Ovcp.pairClosed ? Ovcp.pairError : d.said }
-            Txt { topPadding: 12; bottomPadding: 4; font.weight: Font.DemiBold; color: Rink.strong; text: qsTr("Where is the PIN?") }
+            Txt { visible: d.secret; bottomPadding: 8; font.weight: Font.DemiBold; color: Rink.strong; text: qsTr("Engine password") }
+            PassField { id: pass; objectName: "pair-password"; visible: d.secret; width: parent.width; height: 48; font.pixelSize: 18; maximumLength: 128
+                        Accessible.name: qsTr("Engine password"); onTextChanged: if (text) d.said = ""; onAccepted: d.go()
+                        KeyNavigation.tab: way; KeyNavigation.backtab: send }
+            Said { objectName: "pair-error"; visible: text !== ""; topPadding: 10; font.weight: Font.DemiBold; color: d.shut ? Rink.warn : Rink.danger
+                   text: d.shut ? Ovcp.pairError : d.said }
+            Said { visible: d.secret; topPadding: 10; color: Rink.mute; text: qsTr("It is the one that was chosen for %1, and not the Wi-Fi's.").arg(Names.engine) }
+            Txt { visible: !d.secret; topPadding: 12; bottomPadding: 4; font.weight: Font.DemiBold; color: Rink.strong; text: qsTr("Where is the PIN?") }
             Column {
                 objectName: "pair-where"
+                visible: !d.secret
                 width: parent.width; spacing: 3
                 Place { text: qsTr("On %1's own display, if it has one").arg(Names.engine) }
                 Place { text: qsTr("On a device that is in: %1, or in %2 %3").arg("<b>" + qsTr("⋯ › Pair another device") + "</b>").arg(Names.desktop)
                               .arg("<b>" + qsTr("Setup › %1 › Pair another device").arg(Names.engine) + "</b>") }
                 Place { text: qsTr("On the computer with %1: %2").arg(Names.engine).arg("<b>sudo ovdj-kit pin</b>") }
             }
-            Item { width: 1; height: 20 }
+            Said { objectName: "pair-lent"; visible: Ovcp.lends && !d.secret; topPadding: 12; color: Rink.mute; text: qsTr("With a PIN this computer is let in for 6 hours, until somebody keeps it.") }
+            Txt { id: way; objectName: "pair-way"; visible: Ovcp.takesPassword; height: 44; verticalAlignment: Text.AlignVCenter; px: 15; font.weight: Font.DemiBold; font.underline: activeFocus; color: Rink.acc
+                  text: d.secret ? qsTr("Use a PIN instead") : qsTr("Use the password instead")
+                  activeFocusOnTab: true; Accessible.role: Accessible.Button; Accessible.name: text
+                  Keys.onReturnPressed: d.other()
+                  Keys.onSpacePressed: d.other()
+                  KeyNavigation.tab: cancel; KeyNavigation.backtab: d.secret ? pass : pin
+                  Hit { onClicked: d.other() } }
+            Item { width: 1; height: way.visible ? 6 : 20 }
             Item {
                 width: parent.width; height: 44
                 Btn { id: cancel; objectName: "pair-cancel"; width: Math.max(96, implicitWidth); height: 44; size: 15; text: qsTr("Cancel"); onClicked: d.close()
-                      KeyNavigation.tab: send; KeyNavigation.backtab: pin }
+                      KeyNavigation.tab: send; KeyNavigation.backtab: way.visible ? way : pin }
                 Btn { id: send; objectName: "pair-go"; anchors.right: parent.right; width: Math.max(96, implicitWidth); height: 44; size: 15; kind: "acc"; text: qsTr("Pair"); enabled: d.ready; onClicked: d.go()
-                      KeyNavigation.tab: pin; KeyNavigation.backtab: cancel }
+                      KeyNavigation.tab: d.secret ? pass : pin; KeyNavigation.backtab: cancel }
             }
         }
     }

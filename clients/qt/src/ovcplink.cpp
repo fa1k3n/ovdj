@@ -21,6 +21,8 @@ QString OvcpLink::access() const { return m_client->access(); }
 bool OvcpLink::paired() const { return m_client->paired(); }
 QString OvcpLink::pairError() const { return m_client->pairError(); }
 bool OvcpLink::pairClosed() const { return m_client->pairClosed(); }
+bool OvcpLink::lends() const { return m_client->lends(); }
+bool OvcpLink::takesPassword() const { return m_client->takesPassword(); }
 QString OvcpLink::before() const { return m_client->before(); }
 QVariantMap OvcpLink::pin() const { return m_client->pin(); }
 int OvcpLink::tracksRev() const { return m_client->tracksRev(); }
@@ -32,6 +34,7 @@ bool OvcpLink::stranger() const { return m_client->stranger(); }
 void OvcpLink::acceptStranger() { m_client->acceptStranger(); }
 QString OvcpLink::trackArt(const QString &clip) const { return m_client->trackArt(clip); }
 void OvcpLink::pair(const QString &pin) { m_client->pair(pin); }
+void OvcpLink::pairByPassword(const QString &password) { m_client->pairByPassword(password); }
 void OvcpLink::unpair() { m_client->unpair(); }
 void OvcpLink::askPin() { m_client->askPin(); }
 void OvcpLink::hidePin() { m_client->hidePin(); }

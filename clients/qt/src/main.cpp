@@ -20,6 +20,7 @@
 #include "letin.h"
 #include "kitupdate.h"
 #include "ovcpadmin.h"
+#include "paireddevices.h"
 #include "ovcpautomation.h"
 #include "ovcpviews.h"
 #include "keyedmodel.h"
@@ -131,7 +132,9 @@ int main(int argc, char **argv) {
     QObject::connect(&card, &OvcpCard::toast, &ovcpViews, &OvcpViews::toast);
     OvcpVenues venues(&ovcp);
     OvcpAdmin admin(&ovcp);
+    PairedDevices paired(&ovcp); // who is let in, and the password (#763, #770)
     LetIn letIn(&ovcp); // another device, with QR codes (#764)
+    QObject::connect(&paired, &PairedDevices::toast, &ovcpViews, &OvcpViews::toast);
     QObject::connect(&admin, &OvcpAdmin::refused, &ovcpViews, &OvcpViews::toast);
     // a kit's updates (#490). A test never asks GitHub: it says where to look
     KitUpdate kitUpdate(&ovcp, &settings, qEnvironmentVariable("OVDJ_RELEASES", cli.isSet(autoOpt) || cli.isSet(checkOpt) ? "" : KitUpdate::Releases));
@@ -197,6 +200,7 @@ int main(int argc, char **argv) {
     qmlRegisterSingletonInstance("Ovdj.Core", 1, 0, "Venues", &venues);
     qmlRegisterSingletonInstance("Ovdj.Core", 1, 0, "Admin", &admin);
     qmlRegisterSingletonInstance("Ovdj.Core", 1, 0, "LetIn", &letIn);
+    qmlRegisterSingletonInstance("Ovdj.Core", 1, 0, "Paired", &paired);
     qmlRegisterSingletonInstance("Ovdj.Core", 1, 0, "KitUpdate", &kitUpdate);
     qmlRegisterSingletonInstance("Ovdj.Core", 1, 0, "KitNetwork", &kitNetwork);
     qmlRegisterSingletonInstance("Ovdj.Core", 1, 0, "EngineHealth", &engineHealth);

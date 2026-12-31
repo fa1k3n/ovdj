@@ -1274,7 +1274,7 @@ impl Hub {
                 Ok(()) => {
                     eprintln!("the device {screen:?} is {}", if on { "kept" } else { "let in for 6 hours" });
                     self.save_screens(out);
-                    fx.ev("KEEP", json!({"name": screen, "left": (!on).then_some(pair::LEASE_S)}));
+                    fx.ev("KEEP", json!({"name": screen, "left": (!on).then_some(self.pairing.lease())}));
                     vec![ok(202)]
                 }
                 Err(403) => vec![self.refused(id, 403, name, msg!("refused.admin_is_kept"))],
@@ -1316,6 +1316,9 @@ impl Hub {
                                 if self.pairing.is_by_way() {
                                     v["left"] = s.left.into();
                                     v["way"] = json!(s.way);
+                                    if let Some(ms) = self.pairing.away(&s.name, now).filter(|_| v["connected"] == false) {
+                                        v["away"] = (ms / 1000).into();
+                                    }
                                 }
                                 v.to_string()
                             })
@@ -5063,6 +5066,17 @@ mod tests {
         assert_eq!(h.pairing.screens().len(), 1);
         h.line(watch, "UNPAIR Laptop", six + pair::AWAY_MS);
         assert!(h.pairing.screens().is_empty());
+    }
+
+    /// Requirements: RP-237, SP-23.
+    #[test]
+    fn a_device_that_is_let_in_for_a_time_has_no_login_to_keep() {
+        let (mut h, laptop, _) = boxed();
+        h.network = json!({"wifi": "own"});
+        lend(&mut h, "ready", Some("Laptop"), false);
+        assert!(lines(&h.line(laptop, "STREAMING SPOTIFY KEEP ON", 0))[0].starts_with("403 STREAMING ERROR this device is let in for 6 hours"));
+        h.line(laptop, "KEEP Laptop ON", 0);
+        assert!(matches!(&ops(h.line(laptop, "STREAMING SPOTIFY KEEP ON", 0))[..], [JobOp::Keep(Some((who, _)), true)] if who == "Laptop"));
     }
 
     /// Requirements: RP-238.

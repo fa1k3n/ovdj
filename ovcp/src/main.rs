@@ -227,6 +227,9 @@ async fn main() -> std::io::Result<()> {
         })
     });
     let pairing = ovcp::pair::Pairing::new(Box::new(|b: &mut [u8]| getrandom::fill(b).expect("random bytes from the system")));
+    // the tests cannot wait for hours: for how many seconds a box lets a device in, and after how many away it is forgotten
+    let lease = std::env::var("OVDJ_LEASE").ok().and_then(|v| v.split_once(',').and_then(|(l, a)| Some((l.parse().ok()?, a.parse().ok()?))));
+    let pairing = if let Some((lease, away)) = lease { pairing.lent_for(lease, away) } else { pairing };
     let mut hub = Hub::new(core, ovcp::automation::Automation::boxed()).with_pairing(if secure.is_some() { pairing.by_way() } else { pairing });
     hub = hub.born(std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).map_or(0, |d| d.as_secs()));
     // The computer's own clock each time, as a kit without a network may be given the right time late.

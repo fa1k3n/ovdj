@@ -528,6 +528,11 @@ model {
           path 'clients/qt/src/ovcpadmin'
         }
       }
+      paireddevices = module 'paireddevices' {
+        metadata {
+          path 'clients/qt/src/paireddevices'
+        }
+      }
       letin = module 'letin' {
         metadata {
           path 'clients/qt/src/letin'

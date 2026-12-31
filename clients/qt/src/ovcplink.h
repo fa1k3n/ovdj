@@ -24,6 +24,9 @@ class OvcpLink : public QObject {
     Q_PROPERTY(bool paired READ paired NOTIFY accessChanged)
     Q_PROPERTY(QString pairError READ pairError NOTIFY accessChanged)
     Q_PROPERTY(bool pairClosed READ pairClosed NOTIFY pairClosedChanged)
+    /// A PIN lets this computer in for a time only, and there is a password to pair with instead (#763, #770).
+    Q_PROPERTY(bool lends READ lends NOTIFY accessChanged)
+    Q_PROPERTY(bool takesPassword READ takesPassword NOTIFY accessChanged)
     /// What answers has another key than the Engine this computer paired with (#664).
     Q_PROPERTY(bool stranger READ stranger NOTIFY strangerChanged)
     Q_PROPERTY(QString before READ before NOTIFY accessChanged)
@@ -42,12 +45,15 @@ public:
     bool paired() const;
     QString pairError() const;
     bool pairClosed() const;
+    bool lends() const;
+    bool takesPassword() const;
     bool stranger() const;
     Q_INVOKABLE void acceptStranger();
     QString before() const;
     QVariantMap pin() const;
     int tracksRev() const;
     Q_INVOKABLE void pair(const QString &pin);
+    Q_INVOKABLE void pairByPassword(const QString &password);
     Q_INVOKABLE void unpair();
     Q_INVOKABLE void askPin();
     Q_INVOKABLE void hidePin();

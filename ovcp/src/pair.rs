@@ -210,6 +210,9 @@ pub struct Pairing {
     links: Vec<Link>,
     random: Random,
     by_way: bool,
+    /// [`LEASE_S`] and [`AWAY_MS`], but for a test that cannot wait.
+    lease: u64,
+    away: u64,
 }
 
 impl Pairing {
@@ -228,6 +231,8 @@ impl Pairing {
             links: Vec::new(),
             random,
             by_way: false,
+            lease: LEASE_S,
+            away: AWAY_MS,
         }
     }
 
@@ -236,6 +241,17 @@ impl Pairing {
     pub fn by_way(mut self) -> Pairing {
         self.by_way = true;
         self
+    }
+
+    /// Let screens in for so long, in seconds, and forget them after so long away.
+    pub fn lent_for(mut self, lease: u64, away: u64) -> Pairing {
+        (self.lease, self.away) = (lease, away * 1000);
+        self
+    }
+
+    /// How long a screen is let in for, in seconds.
+    pub fn lease(&self) -> u64 {
+        self.lease
     }
 
     pub fn is_by_way(&self) -> bool {
@@ -361,7 +377,7 @@ impl Pairing {
             secure,
             by,
             way: Some(how),
-            left: (self.by_way && how != Way::Password).then_some(LEASE_S),
+            left: (self.by_way && how != Way::Password).then_some(self.lease),
             until: None,
         });
         token
@@ -426,15 +442,15 @@ impl Pairing {
                 *left = (*left).min(s.until.get_or_insert(t + *left).saturating_sub(t));
             }
         }
-        let seen = &self.here;
+        let (seen, away) = (&self.here, self.away);
         self.screens.retain(|s| {
             let secure = s.secure == Some(true);
             let over = s.left == Some(0)
                 && !here.contains(&(s.name.as_str(), secure))
                 && match seen.get(&(s.name.clone(), secure)) {
-                    Some(last) => now >= last + AWAY_MS,
+                    Some(last) => now >= last + away,
                     // not here since the start: it was over while the box was off, or it had that long to come
-                    None => now >= AWAY_MS || real.zip(s.until).is_some_and(|(t, u)| t >= u + AWAY_MS / 1000),
+                    None => now >= away || real.zip(s.until).is_some_and(|(t, u)| t >= u + away / 1000),
                 };
             if over {
                 out.over.push(s.name.clone());
@@ -451,6 +467,11 @@ impl Pairing {
         out
     }
 
+    /// How long ago this screen was last connected, ms; None: not since the start.
+    pub fn away(&self, name: &str, now: u64) -> Option<u64> {
+        [false, true].iter().filter_map(|w| self.here.get(&(name.to_string(), *w))).max().map(|last| now.saturating_sub(*last))
+    }
+
     /// Keep a screen, or let it in for a time from now: 404 when none has that name, 403 for an admin, who is always kept.
     pub fn keep(&mut self, name: &str, on: bool) -> Result<(), u16> {
         let its = || self.screens.iter().filter(|s| s.name == name);
@@ -461,7 +482,7 @@ impl Pairing {
             return Err(403);
         }
         for s in self.screens.iter_mut().filter(|s| s.name == name) {
-            (s.left, s.until) = ((!on && self.by_way).then_some(LEASE_S), None);
+            (s.left, s.until) = ((!on && self.by_way).then_some(self.lease), None);
         }
         Ok(())
     }
