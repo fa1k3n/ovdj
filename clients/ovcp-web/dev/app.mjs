@@ -296,10 +296,11 @@ try {
   await check('RW-44 a kit\'s update: what OV DJ Engine says of it, and a file sent from here', async () => {
     const page = await open(390, 844);
     await page.goto(BASE + '/'); await page.waitForSelector('#conn.ok'); await page.tap('#nav-setup');
-    assert.equal(await page.isVisible('#enginetab'), false, 'only a kit has it');
     const say = q => fetch(BASE + '/fake/update?' + q), title = async t => page.waitForFunction(t => document.getElementById('engtitle').textContent === t, t);
     const buttons = () => page.evaluate(() => [...document.querySelectorAll('[data-page=engine] .btnx')].filter(b => !b.hidden).map(b => b.id));
-    await say('state=none'); await page.waitForSelector('#enginetab', { state: 'visible' }); await page.tap('#enginetab');
+    await page.tap('#enginetab'); await page.waitForSelector('#healthtop b');
+    assert.equal(await page.isVisible('#engupdate'), false, 'only a kit has it');
+    await say('state=none'); await page.waitForSelector('#engupdate', { state: 'visible' });
     await title('OV DJ 1.0'); assert.deepEqual(await buttons(), ['engfiles']);
     await shot(page, 'engine-none');
     await say('state=waiting&version=1.1&by=stick'); await title('The USB stick has OV DJ 1.1');
@@ -325,6 +326,44 @@ try {
     await file('c.ovdj-update', 'good' + 'x'.repeat(5000)); await title('1.1 is on OV DJ Engine, and waits');
     assert.ok((await (await fetch(BASE + '/fake/log')).text()).includes('sent 5004'));
     await page.context().close();
+  });
+
+  await check('RW-53 how OV DJ Engine is, for the last hour and this game', async () => {
+    const fake = q => fetch(BASE + '/fake/health?' + q);
+    await fake('how=hot');
+    for (const [w, h, name] of [[390, 844, 'phone'], [1180, 820, 'tablet']]) {
+      const page = await open(w, h);
+      const asked = async () => (await (await fetch(BASE + '/fake/log')).json()).received.filter(r => r.cmd === 'SUBSCRIBE HEALTH').length, before = await asked();
+      await page.goto(BASE + '/'); await page.waitForSelector('#conn.ok'); await page.tap('#nav-setup');
+      assert.equal(await asked(), before, 'not before the page is opened');
+      await page.tap('#enginetab');
+      await page.waitForFunction(() => document.querySelector('#healthtop b')?.textContent === 'Hot: 72 °C · 2 dropouts in the last minute');
+      const value = is => page.textContent(`[data-card="${is}"] .hhead b`);
+      assert.deepEqual([await value('temp'), await value('site'), await value('devices')], ['72 °C', (await value('site')), '2']);
+      assert.ok(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth && [...document.querySelectorAll('.hcard')].every(c => c.scrollWidth <= c.clientWidth)), 'it fits');
+      assert.ok(await page.evaluate(() => [...document.querySelectorAll('#healthfor button')].every(b => b.getBoundingClientRect().height >= 44)));
+      await shot(page, `health-${name}`);
+      // a finger on the graph: what it was, and when
+      await page.tap('[data-graph="cpu"]', { position: { x: 150, y: 60 } });
+      assert.match(await page.textContent('[data-graph="cpu"] .point'), /^\d\d:\d\d · \d+ %$/);
+      // ten seconds later
+      await fake('point=1');
+      await page.waitForFunction(() => document.querySelector('[data-card="temp"] .hhead b').textContent === '81 °C');
+      await page.tap('[data-for="game"]');
+      await page.waitForFunction(() => document.querySelector('[data-for="game"]').classList.contains('on') && document.querySelector('[data-card="temp"] .hhead b').textContent === '72 °C');
+      await page.context().close();
+    }
+    // an older Engine says so, and a laptop shows only what it can
+    await fake('how=old');
+    const page = await open(390, 844);
+    await page.goto(BASE + '/'); await page.waitForSelector('#conn.ok'); await page.tap('#nav-setup'); await page.tap('#enginetab');
+    await page.waitForFunction(() => /too old/.test(document.getElementById('healthwhy').textContent));
+    assert.equal(await page.isVisible('#healthbody'), false);
+    await fake('how=laptop'); await page.reload(); await page.waitForSelector('#conn.ok'); await page.tap('#nav-setup'); await page.tap('#enginetab');
+    await page.waitForSelector('[data-card="cpu"]');
+    assert.deepEqual(await page.$$eval('.hcard', l => l.map(c => c.dataset.card)), ['cpu', 'uses', 'dropouts', 'press', 'outputs', 'devices']);
+    await page.context().close();
+    await fake('how=fine');
   });
 
   await check('RW-32 without HTTPS it says once that the screen may turn itself off', async () => {
