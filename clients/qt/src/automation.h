@@ -14,7 +14,7 @@
 //   {"op":"dialog","name":N,"save":F}  a file dialog: whether it is open, its title and file; with save it saves as F
 //   {"op":"names","prefix":P}          the visible items whose objectName starts with P
 //   {"op":"state"}                     whether the client is connected to the OVCP server; its OVCP connection
-//                                      and the latest 200 messages the OVCP terminal shows
+//                                      and the latest 200 messages the OVCP terminal shows; whether the display is kept on
 //   {"op":"settings"}                  skin, covers, ovcp
 //   {"op":"controllers"}               those added in Setup, as they are kept and as the page has them; with "plug":{kind, serial,
 //                                      name, model} one in memory is plugged in, with "pull":{kind, serial} it is pulled out
@@ -38,6 +38,8 @@
 #include <QPointer>
 #include <QTcpServer>
 
+#include <functional>
+
 class QQuickItem;
 class QQuickWindow;
 class Settings;
@@ -56,6 +58,8 @@ public:
     OvcpClient *ovcp = nullptr;
     OvcpLogView *ovcpLog = nullptr;
     Controls *controls = nullptr;
+    /// Whether the display is kept on (#767).
+    std::function<bool()> awake;
 
     QJsonObject handle(const QJsonObject &request);
 

@@ -49,6 +49,10 @@ impl Turn<'_> {
         self.0.lanes_in_use()
     }
 
+    pub fn awake(&self, now: u64) -> bool {
+        self.0.awake(now)
+    }
+
     pub fn line(&mut self, id: Id, text: &str, now: u64) -> Out {
         self.0.line(id, text, now)
     }

@@ -41,6 +41,7 @@ still works, with a line in the log. The server gives its files their new names 
 - `src/mcp.rs` (feature `mcp`): [MCP](#mcp-planning-with-a-language-model-318), for a language model that helps with planning.
 - `src/handle.rs` (feature `server`): the way to the hub for every edge: its lock, the clock, and who gets which line.
 - `src/server.rs` (feature `server`): TCP (5270) and WebSocket (5271, `/ovcp`) on one hub; the WebSocket's Origin check.
+- `src/awake.rs`: keeps the computer from going to sleep while a song plays or a game is on (#767).
 - `src/health.rs`: how the computer, the sound, the network and the game are, now and for a while back (see `HEALTH` below); pure. `src/vitals.rs`
   (feature `server`) asks the computer itself, once in 10 s.
 - `src/pair.rs`: pairing devices from other computers: the PIN, the tokens (see "Pairing" below).

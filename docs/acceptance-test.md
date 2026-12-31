@@ -1360,6 +1360,21 @@ Needs: the internet, a few songs in the music folder, a phone that is paired, an
 11. Look at the phone, under **Setup › Game time and match data** and on **In-game**. → The same site, game, score and Game sheet.
 12. Press **By hand** and **Off**, then **OVR**, and start from **Hockey**. → The score is yours again.
 
+### A64. The display stays on in a game **[HW]**
+
+Covers: DC-193, RP-237
+Needs: a laptop, Linux or Windows, on its battery and then on its charger. In the system's settings, set the display to go dark after 1 minute, with
+a lock, and sleep to the shortest there is. Write down what they were.
+
+1. Start Engine and OV DJ Desktop, and do nothing for 2 minutes. → The display goes dark as it is set. Wake it.
+2. Press a shortcut with a long song, and do not touch the laptop for as long as sleep is set to, and a minute more. → The display stays on, and
+   nothing asks for a password.
+3. Press **Stop music**, set the clock and start it (**In-game**, the score), and wait 2 minutes. → The display stays on.
+4. Quit OV DJ Desktop while the clock runs, and wait 2 minutes. → The display goes dark.
+5. Start a long song from a phone, with OV DJ Desktop closed, and leave the laptop. → The display goes dark, and the song plays to its end.
+6. Close the laptop's lid. → It does as the system is set; OV DJ does not change that. Is that what you want in the arena?
+7. Put the system's settings back.
+
 ## Part B. The desk with the Stream Deck
 
 You sit at the laptop with a Stream Deck beside you. Close every other program that uses the deck.
@@ -2772,6 +2787,7 @@ Write **OK**, **Fail** or **Skipped**, and a few words.
 | A61 | The arena's scoreboard | the kit in the arena [HW]; or a file, at home | |
 | A62 | The check before a game | laptop; a sound card and a Stream Deck if there are [HW] | |
 | A63 | Follow a handball or a basketball game | laptop, a day with games | |
+| A64 | The display stays on in a game | laptop [HW] | |
 | B1 | Plug it in, pull it out | laptop, deck [HW] | |
 | B2 | Play from the deck | laptop, deck [HW] | |
 | B3 | The Announce key | laptop, deck [HW] | |

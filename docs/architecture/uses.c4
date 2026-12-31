@@ -65,6 +65,7 @@ model {
   desktopCode.start.main -[allowed]-> desktopCode.views_.covers
   desktopCode.start.main -[allowed]-> desktopCode.views_.enginehealth
   desktopCode.start.main -[allowed]-> desktopCode.views_.gamecheck
+  desktopCode.start.main -[allowed]-> desktopCode.views_.keepawake
   desktopCode.start.main -[allowed]-> desktopCode.views_.keyedmodel
   desktopCode.start.main -[allowed]-> desktopCode.views_.kitlevel
   desktopCode.start.main -[allowed]-> desktopCode.views_.kitnetwork
@@ -151,6 +152,8 @@ model {
   desktopCode.views_.enginehealth -[uses]-> desktopCode.views_.ovcprules
   desktopCode.views_.gamecheck -[uses]-> desktopCode.connection.ovcpclient
   desktopCode.views_.gamecheck -[uses]-> desktopCode.shared.names
+  desktopCode.views_.keepawake -[uses]-> desktopCode.connection.ovcpclient
+  desktopCode.views_.keepawake -[uses]-> desktopCode.shared.names
   desktopCode.views_.kitlevel -[uses]-> desktopCode.connection.ovcpclient
   desktopCode.views_.kitnetwork -[uses]-> desktopCode.connection.ovcpclient
   desktopCode.views_.kitnetwork -[uses]-> desktopCode.shared.names
@@ -200,6 +203,8 @@ model {
   desktopCode.views_.pulse -[uses]-> desktopCode.shared.settings
   desktopCode.views_.pulse -[uses]-> desktopCode.shared.util
   desktopCode.views_.pulse -[uses]-> desktopCode.views_.ovcpgame
+  engineCode.edges.awake -[uses]-> engineCode.libs.names
+  engineCode.edges.awake -[uses]-> engineCode.way.handle
   engineCode.edges.desks -[uses]-> engineCode.edges.sound
   engineCode.edges.disk -[uses]-> engineCode.libs.store
   engineCode.edges.disk -[uses]-> engineCode.shared.instance
@@ -375,6 +380,7 @@ model {
   engineCode.start.config -[uses]-> engineCode.shared.feed
   engineCode.start.config -[uses]-> engineCode.shared.line_
   engineCode.start.config -[uses]-> engineCode.shared.words
+  engineCode.start.main -[uses]-> engineCode.edges.awake
   engineCode.start.main -[uses]-> engineCode.edges.desks
   engineCode.start.main -[uses]-> engineCode.edges.disk
   engineCode.start.main -[uses]-> engineCode.edges.feed_fetch

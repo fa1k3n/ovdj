@@ -13,6 +13,8 @@
 
 pub mod audio;
 pub mod automation;
+#[cfg(feature = "server")]
+pub mod awake;
 pub mod check;
 #[cfg(feature = "server")]
 pub mod config;

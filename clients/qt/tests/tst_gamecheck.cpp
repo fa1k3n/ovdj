@@ -165,6 +165,17 @@ private slots:
         QCOMPARE(check->note().section(". ", 1), "The game works without it.");
     }
 
+    /// Requirements: DC-193.
+    void aComputerThatMayGoToSleepIsSaid() {
+        up();
+        QTRY_COMPARE(check->is(), "ok");
+        QVERIFY(of(check->fine(), "awake").isEmpty()); // else there is nothing to say of it
+        desk.sleeps = true;
+        check->retell();
+        QCOMPARE(ids(check->trouble()), QStringList{"awake"});
+        QCOMPARE(check->brief(), "The computer may go to sleep");
+    }
+
     /// Requirements: DC-179.
     void whatOnlyTheEngineKnowsIsNotGuessed() {
         up();

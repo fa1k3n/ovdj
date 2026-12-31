@@ -176,7 +176,7 @@ QJsonObject Automation::handle(const QJsonObject &req) {
     if (op == "names")
         return {{"ok", true}, {"names", QJsonArray::fromStringList(names(req.value("prefix").toString()))}};
     if (op == "state") {
-        QJsonObject r{{"ok", true}, {"connected", ovcp && ovcp->connected()}};
+        QJsonObject r{{"ok", true}, {"connected", ovcp && ovcp->connected()}, {"awake", awake && awake()}};
         r["opened"] = util ? util->lastOpened() : QString();
         if (ovcp)
             r["ovcp"] = QJsonObject{{"connected", ovcp->connected()}, {"address", ovcp->address()}, {"name", ovcp->name()},

@@ -1754,6 +1754,18 @@
         <translation>Ingen mikrofon</translation>
     </message>
     <message>
+        <source>This computer</source>
+        <translation>Den här datorn</translation>
+    </message>
+    <message>
+        <source>It may go dark or to sleep in the middle of the game: the system does not let %1 keep it awake. Turn off the screen lock and sleep in the system's settings.</source>
+        <translation>Den kan slockna eller gå i viloläge mitt i matchen: systemet låter inte %1 hålla den vaken. Stäng av skärmlåset och viloläget i systemets inställningar.</translation>
+    </message>
+    <message>
+        <source>The computer may go to sleep</source>
+        <translation>Datorn kan gå i viloläge</translation>
+    </message>
+    <message>
         <source>It does not know this computer yet: pair it in Setup.</source>
         <translation>Den känner inte den här datorn än: para ihop dem i Ställ in.</translation>
     </message>
