@@ -409,6 +409,11 @@ mod tests {
             let (began, mut n) = (Instant::now(), 0u32);
             while began.elapsed() < Duration::from_secs(60) {
                 let room = size - client.GetCurrentPadding().unwrap();
+                if room == 0 {
+                    // Windows gives no memory for nothing, and a slice may not be made of that
+                    std::thread::sleep(Duration::from_millis(5));
+                    continue;
+                }
                 let s = std::slice::from_raw_parts_mut(to.GetBuffer(room).unwrap() as *mut f32, room as usize * 2);
                 for f in s.as_chunks_mut::<2>().0 {
                     f.fill((n as f32 * 441.0 * std::f32::consts::TAU / RATE as f32).sin() * 0.5);
