@@ -2556,7 +2556,9 @@ function main() {
     if (why) return;
     healthView = HealthOf.view(health, { game: healthFor === 'game', tr, site: s => SITES[s] || s, clock: healthClock });
     // the graphs as wide as a card is, in as many columns as there is room for
-    const wide = $('health').clientWidth, n = Math.max(1, Math.min(3, Math.floor((wide + 12) / 312))), w = Math.floor((wide - 12 * (n - 1)) / n) - 31;
+    const wide = $('health').clientWidth;
+    if (!wide) return;   // chosen, but not shown before the next draw (#780)
+    const n = Math.max(1, Math.min(3, Math.floor((wide + 12) / 312))), w = Math.floor((wide - 12 * (n - 1)) / n) - 31;
     $('healthbody').style.setProperty('--cols', n);
     const head = HealthOf.top(healthView);
     if ($('healthtop').dataset.k !== head) { $('healthtop').innerHTML = head; $('healthtop').dataset.k = head; }   // read out only when it is another

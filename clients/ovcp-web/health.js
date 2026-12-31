@@ -10,7 +10,7 @@ const HealthOf = (() => {
 
   /** What is kept, after one more `101 HEALTH`: `m` is what was, null the first time; `ours`: this device's time, ms. */
   function take(m, b, ours) {
-    const next = { at: b.at, ours, now: b.now, limits: b.limits || {}, delays: {}, since: 0 };
+    const next = { at: b.at, ours, now: b.now, limits: b.limits || {}, delays: Object.create(null), since: 0 };   // by name, and a device may be called anything (#779)
     if (b.hour) Object.assign(next, { hour: b.hour, game: b.game || {}, marks: b.marks || [] });
     else {
       if (!m) return null;
