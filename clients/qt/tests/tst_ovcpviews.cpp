@@ -916,7 +916,7 @@ private slots:
 
     // whose account it is, and whose login (#733)
     void aSpotifyLoginIsItsDevices() {
-        const auto told = [&](const char *more) { fake->push(QByteArray("101 STREAMING\r\n{\"seq\":90,\"service\":\"spotify\",") + more + "}\r\n"); };
+        const auto told = [&](const QString &more) { push("STREAMING", R"({"seq":90,"service":"spotify",)" + more + "}"); };
         QCOMPARE(views->spotifyAccount(), QString());
         told(R"("state":"ready","user":"Robin","device":null,"keep":null)");
         QTRY_COMPARE(views->spotifyAccount(), QString("Robin's account"));

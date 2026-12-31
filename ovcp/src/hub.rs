@@ -2204,7 +2204,7 @@ impl Hub {
             self.send(Fx { events: vec![Event { name: "STREAMING", topic: Topic::State, body }], ..Fx::default() }, &mut out);
             // kept for a device that was forgotten while the engine did not see it, or with a damaged list
             if let Some(d) = self.spotify["device"].as_str().filter(|d| self.pairing.screens().iter().all(|s| s.name != *d)) {
-                self.forget_login(&d.to_string(), &mut out);
+                self.forget_login(d, &mut out);
             }
             self.open_login(&mut out);
         }

@@ -74,6 +74,9 @@ private slots:
         const QRegularExpression never("\\b(the|this|a) box\\b|\\blåd(a|an|or|orna|ans)\\b", QRegularExpression::CaseInsensitiveOption | QRegularExpression::UseUnicodePropertiesOption),
             server("\\bserver", QRegularExpression::CaseInsensitiveOption);
         const QStringList address{"Server", "Server %1"};
+        // Setup › Spotify says "box" in English, in the words that the owner approved: there it is the thing that is lent out (#733)
+        const QStringList lent{"Keep me logged in on this box",
+                               "Off: you are logged out when the box restarts, after 6 hours without a Spotify song, and when this device has been away for 4 hours."};
         const auto places = [](const QString &s) {
             QStringList l;
             for (auto i = QRegularExpression("%\\d").globalMatch(s); i.hasNext();)
@@ -91,7 +94,7 @@ private slots:
                 QVERIFY2(!unfinished && !text.isEmpty(), qPrintable("no Swedish for: " + source));
                 QVERIFY2(places(text) == places(source), qPrintable("other values in: " + text));
                 for (const QString &s : {source, text}) {
-                    QVERIFY2(!s.contains(never), qPrintable("call it OV DJ Engine: " + s));
+                    QVERIFY2(!s.contains(never) || lent.contains(s), qPrintable("call it OV DJ Engine: " + s));
                     QVERIFY2(!s.contains(server) || address.contains(source), qPrintable("call it OV DJ Engine: " + s));
                 }
                 ++n;
