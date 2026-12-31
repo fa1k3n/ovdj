@@ -2162,7 +2162,7 @@ Needs: G2, and if you can a phone that is older than 2019 or so, and one from af
 
 ### G4. The kit on the venue's Wi-Fi **[HW]**
 
-Covers: RP-122, RP-223, RP-232, RW-33, RW-55, DC-183, DC-188
+Covers: RP-122, RP-223, RP-232, RW-33, RW-55, DC-183, DC-188, KT-28, SEC-34, SEC-38, SEC-39
 Needs: G3, opened as `http://ovdj.local`, a Wi-Fi you know, and for step 3 OV DJ Desktop on a laptop on that Wi-Fi.
 
 1. In **Setup › Network**, press **The venue's**. → The networks near you.
@@ -2413,7 +2413,7 @@ nowhere but to its probes, no music plays, and nobody has earbuds in.
 15. **Wi-Fi range.** With a phone on the box's own Wi-Fi, walk away through the hall. → **Pass**: the phone's screen still answers within a second at 20 m with
     the box at the boards. Write down where it stopped.
 16. **LAN.** With a cable to the venue's network, and the box's own Wi-Fi as it is. Open <http://ovdj.local>, and then `http://` and the box's address on the cable, on a computer or phone on that
-    network. → **Pass**: both open, and a device that is new there is asked for the PIN on the box's display. The desk on the same network finds the box and plays it. The other
+    network. → **Pass**: both open a page that leads to the encrypted one, as in G4 step 3 (#664). Go on there. → **Pass**: OV DJ Web opens, and a device that is new there is asked for the PIN on the box's display. The desk on the same network finds the box and plays it. The other
     computers there still get their addresses from the venue's router.
     - **Nothing passes through** (#669): join the venue's Wi-Fi with the phone, switch its mobile data off, and open a page that is only on that network, such as the router's own at its address.
       It has to open, or this shows nothing. Join the box's Wi-Fi instead, and open the same address anew. → **Pass**: it does not open, and <http://ovdj.local> does.
@@ -2431,8 +2431,8 @@ nowhere but to its probes, no music plays, and nobody has earbuds in.
 
 ### G15. Empty the box **[HW] [2 PC]**
 
-Covers: RP-227, KT-48, KT-49, SEC-59
-Needs: the box as in G12, with a song of your own, a paired phone, a saved session and something played, and an `admin` password. **It deletes everything on the box.** It has only been tried in a virtual PC.
+Covers: RP-227, DC-189, KT-48, KT-49, SEC-35, SEC-36, SEC-59
+Needs: the box as in G12, with a song of your own, a paired phone, OV DJ Desktop on a laptop that is paired with it too, a saved session and something played, and an `admin` password. **It deletes everything on the box.** It has only been tried in a virtual PC.
 
 1. Write down the Wi-Fi's password. Switch the box off. Hold the button, and switch on. → Within half a minute the display asks **Radera allt?** Write down how long it took.
 2. Let go, wait a few seconds, and press the button once. → It goes on to **Klar**. The song, the phone and the session are still there.
@@ -2441,6 +2441,7 @@ Needs: the box as in G12, with a song of your own, a paired phone, a saved sessi
 5. Let go, and hold the button until it says **Raderar …** → It starts again by itself, and within some minutes it says **Klar**, with another Wi-Fi password. Write down how long it took.
 6. Put the stick in a computer. → It has a file with what was played, and what was on the stick before is still there.
 7. Join the new Wi-Fi with the phone, and open <http://ovdj.local>. → It asks for the PIN, and then the guide for a new box comes. Your song, your session and the shortcuts are gone, and the sample songs are there.
+   Join it with the laptop too, and open OV DJ Desktop. → **Is this the same OV DJ Engine?**: the box has another key now (#664). Press **Pair again**. → It asks for the PIN, and with it the desk is in.
 8. Run `ssh admin@ovdj.local` with the old password. → It does not let you in.
 9. Switch the box off, and put its card in a computer. Open **ovdj-kit.txt** and **ovdj-label.txt**. → Nothing of your old names and passwords. The label has the new password.
 10. With something played again, do step 4 with a stick that is write-protected or full, and step 5. → **Inte raderat**, and everything is still there.
@@ -2645,6 +2646,7 @@ The rows KT and SEC ([the box](../requirements/07-kt-box.sdoc), [its security](.
 | SEC-10, SEC-28 | Each device has a secret of its own, and the box does not keep it | Not seen on any screen. Automatic. |
 | SEC-15 | Nobody can log in to the box's system without a password chosen before | Automatic. |
 | SEC-24 | An update older than what the box runs is refused | Automatic. |
+| SEC-37 | What somebody recorded on the network and sends again does nothing | Needs a program that listens on the network. Automatic. |
 | SEC-40, SEC-47 | Many, bad and made-up connections, commands and files | Automatic: programs that misbehave, made for the test. |
 | SEC-44 | Only the ports that are needed are open | Automatic, on a virtual box. |
 | SEC-57 | Health is given only to a paired device with full access, and is never written down | Automatic. D10 step 6 is the nearest by hand. |
@@ -2652,7 +2654,7 @@ The rows KT and SEC ([the box](../requirements/07-kt-box.sdoc), [its security](.
 | SEC-61 | One device, Spotify or a venue's network can be forgotten alone | Automatic. C1 step 7, A32 and G4 step 9 show the parts by hand. |
 | SEC-25, SEC-49, SEC-50, SEC-51, SEC-52, SEC-53, SEC-56 | The release key, the list of parts, known holes, where to report one, the attacks of our own, and no players' names on the card | Nothing to press: checked by reading, or by a program at each build or every night. |
 | KT-36, KT-37, KT-38, KT-39, KT-40, KT-41, KT-42, KT-43, KT-50, KT-51, KT-52 | The display's pages, Shut down, news of an update, and Spotify set up from a device | Drafts: not built yet. |
-| SEC-8, SEC-16, SEC-17, SEC-18, SEC-19, SEC-20, SEC-21, SEC-22, SEC-31, SEC-32, SEC-34, SEC-35, SEC-36, SEC-37, SEC-38, SEC-39, SEC-65 | Forgetting a lost phone, the Engine password, the QR code, six hours for a phone, a kept Spotify login, encryption on a venue's network, and news of a security update | Drafts: not built yet. |
+| SEC-8, SEC-16, SEC-17, SEC-18, SEC-19, SEC-20, SEC-21, SEC-22, SEC-31, SEC-32, SEC-65 | Forgetting a lost phone, the Engine password, the QR code, six hours for a phone, a kept Spotify login, and news of a security update | Drafts: not built yet. |
 | SEC-41, SEC-48 | A flooded network, and damaged songs and sticks, on a real box | Drafts: tests that are still to be made. |
 | SEC-30, SEC-46, SEC-58, SEC-62, SEC-63, SEC-64, SEC-66, SEC-67, SEC-68 | The card behind the lid, the guide, how long the log is kept, and what is promised about updates and reports | Drafts, for the owner to decide or to read. Nothing to press. |
 
