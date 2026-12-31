@@ -2131,7 +2131,7 @@ Needs: G1. The Pi, its sound card and a phone. The box's display if there is one
 3. Press **Home goal**. → A sample song in the loudspeaker. **Stop music** fades it.
 4. Run `sudo ovdj-kit sound` on the Pi. → The outputs. Choose another with `sudo ovdj-kit sound NAME`, for example HDMI. Then go back.
 5. Copy a song of your own to `/home/ovdj/Music`. → It is in **Media** after a few seconds.
-6. Connect OV DJ Desktop on a laptop on the same Wi-Fi to `ovdj.local`. → It asks for the PIN, and the display shows it. Pair. The guide opens here too: press **Skip**. **Setup › Spotify** asks to fetch Widevine first (G11).
+6. Connect OV DJ Desktop on a laptop on the same Wi-Fi to `ovdj.local`. → It asks for the PIN (after the update that brought #664 also a device that was paired before), and the display shows it. Pair. The guide opens here too: press **Skip**. **Setup › Spotify** asks to fetch Widevine first (G11).
 
 ### G3. Another Wi-Fi name and password **[HW]**
 
@@ -2150,23 +2150,26 @@ Needs: G2, and if you can a phone that is older than 2019 or so, and one from af
 
 ### G4. The kit on the venue's Wi-Fi **[HW]**
 
-Covers: RP-122, RP-223, RW-33, DC-183
+Covers: RP-122, RP-223, RP-232, RW-33, RW-54, DC-183, DC-188
 Needs: G3, opened as `http://ovdj.local`, a Wi-Fi you know, and for step 3 OV DJ Desktop on a laptop on that Wi-Fi.
 
 1. In **Setup › Network**, press **The venue's**. → The networks near you.
 2. Choose yours, write a **wrong** password and press **Join**. → Within about a minute the kit's own network is back, and the screen says what went
    wrong.
-3. Do it again with the right password. Join the same network with the phone. → <http://ovdj.local> opens, and does not ask for a PIN again. **Setup › Network** says
+3. Do it again with the right password. Join the same network with the phone, and open <http://ovdj.local>. → A page says that everything is sent
+   encrypted here, and leads to <https://ovdj.local>. The browser warns: choose to see more, and to go on. It asks for the PIN: the display shows it, or
+   `sudo ovdj-kit pin`. **On an iPhone, write down whether it gets in**, and what it says if not (#664). Open the page anew. → No PIN. **Setup › Network** says
    **On** your network and the address, and so does OV DJ Desktop's **Setup › Network** when it is connected to `ovdj.local` and, in turn with the address, the
    display. Connect the desk to the laptop's own Engine. → **Setup** has no tab **Network**.
-4. Open it on another phone. → That one must give a PIN: the display shows it, or `sudo ovdj-kit pin`.
+   OV DJ Desktop that was paired on the kit's own network gets in without a PIN.
+4. Open it on another phone. → That one must give a PIN too.
 5. Switch your Wi-Fi's router off and on again, with nobody touching the kit. → When the router is back, so is the kit, on the same network.
 6. Switch the router off for five minutes. → After about two minutes the kit makes its own network. The display says **Hittar inte** and the network's name, in turn with
    **Klar**; so does a device that joins the kit's own network. When the router is back the kit stays on its own network, until you choose yours again or start the kit anew.
 7. Leave the phone asleep for ten minutes on your network, and wake it. → The kit is still there, on the same network.
 8. In **Setup › Network**, press **Its own** and **Use its own**, and pull the kit's power out about two seconds later. Put it in again. → Within two
    minutes the kit has a network: its own, or yours if it had not begun to change.
-9. If it is on yours, press **Its own** and **Use its own** again to go back.
+9. If it is on yours, press **Its own** and **Use its own** again to go back. Join it with the phone, and open <http://ovdj.local>. → No PIN.
 
 ### G5. Take the kit away **[HW]**
 

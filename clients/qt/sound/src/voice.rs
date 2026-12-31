@@ -79,7 +79,8 @@ impl Voice {
                 channel: 0,
             }),
         });
-        let (t, host, token, key, name, input) = (s.clone(), host.to_string(), token.to_string(), key.to_string(), name.to_string(), input.to_string());
+        let (t, host, token, key, name, input) =
+            (s.clone(), host.to_string(), token.to_string(), key.to_string(), name.to_string(), input.to_string());
         let r = std::thread::Builder::new().name("voice".into()).spawn(move || run(&t, &host, port, (&token, &key), &name, &input));
         if let Err(e) = r {
             lock(&s.state).error = e.to_string();
@@ -494,14 +495,14 @@ mod tests {
         // SAFETY: no other test here reads the environment
         unsafe { std::env::set_var("OVDJ_SOUND", "null") };
         let l = std::net::TcpListener::bind("127.0.0.1:0").unwrap();
-        let v = Voice::start("127.0.0.1", l.local_addr().unwrap().port(), "t", "desk", "");
+        let v = Voice::start("127.0.0.1", l.local_addr().unwrap().port(), "t", "", "desk", "");
         let mut ws = tungstenite::accept(l.accept().unwrap().0).unwrap();
-        ws.get_ref().tcp().set_read_timeout(Some(Duration::from_secs(5))).unwrap();
+        ws.get_ref().set_read_timeout(Some(Duration::from_secs(5))).unwrap();
         assert!(ws.read().unwrap().to_string().contains(r#""voice":true"#));
         ws.send(Message::text(r#"{"ok":true}"#)).unwrap();
         v.hold(true, 0.3, 2);
         // each time: it asks, and then its packets come one after another
-        let talks = |ws: &mut WebSocket<Way>| {
+        let talks = |ws: &mut WebSocket<std::net::TcpStream>| {
             loop {
                 if let Message::Text(t) = ws.read().unwrap() {
                     let t: serde_json::Value = serde_json::from_str(t.as_str()).unwrap();

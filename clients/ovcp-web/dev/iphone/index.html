@@ -1,0 +1,35 @@
+<!DOCTYPE html>
+<html lang="en">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>OV DJ: does this phone take it?</title>
+<style>
+  body { margin: 0; padding: 24px; font: 18px/1.5 system-ui, sans-serif; background: #0a171c; color: #dfe9ec }
+  #says { font-size: 40px; font-weight: 700; margin: 24px 0 }
+  .yes { color: #4fd37a } .no { color: #ff8f7d }
+  button { font: inherit; padding: 12px 20px; border-radius: 10px; border: 1px solid #4a6a72; background: #15303a; color: inherit }
+  small { color: #8fa6ad; overflow-wrap: anywhere }
+</style>
+<h1>Does this phone take it?</h1>
+<div id="says">…</div>
+<p id="more"></p>
+<button onclick="location.reload()">Again</button>
+<p><small id="who"></small></p>
+<script>
+// The page of try.sh (#664): Engine's certificate is its own. The phone has taken the page with it, after its warning. Does it take OVCP too?
+const says = (c, t, m) => { const e = document.getElementById('says'); e.className = c; e.textContent = t; document.getElementById('more').textContent = m; };
+document.getElementById('who').textContent = navigator.userAgent;
+if (location.protocol !== 'https:') says('no', 'Not encrypted', 'Open the address that begins with https.');
+else {
+  const from = performance.now(), after = () => Math.round(performance.now() - from) + ' ms';
+  let done = false;
+  const end = (...a) => { if (!done) { done = true; says(...a); } };
+  says('', 'Trying…', '');
+  const ws = new WebSocket(`wss://${location.host}/ovcp`);
+  ws.onopen = () => ws.send('REQ t1 HELLO 0.1 "phone test"\r\n');
+  ws.onmessage = e => /^RES t1 201/.test(e.data) ? end('yes', 'Yes', `Engine answered after ${after()}.`) : end('no', 'No', `Engine answered something else: ${e.data}`);
+  ws.onclose = e => end('no', 'No', `The phone closed the connection after ${after()} (${e.code}).`);
+  setTimeout(() => end('no', 'No', 'Nothing came in 15 seconds.'), 15000);
+}
+</script>
+</html>

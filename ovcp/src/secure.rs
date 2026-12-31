@@ -105,7 +105,8 @@ impl Identity {
                 None
             }
         };
-        let mut all: Vec<String> = ["ovdj.local".to_string()].into_iter().chain(names.iter().cloned()).chain(own.map(|o| o.address.to_string())).collect();
+        let mut all: Vec<String> =
+            ["ovdj.local".to_string()].into_iter().chain(names.iter().cloned()).chain(own.map(|o| o.address.to_string())).collect();
         all.sort();
         all.dedup();
         let good = |k: &Kept| k.names == all && k.from <= now && now + BEFORE * DAY < k.until;
@@ -175,11 +176,19 @@ fn hex(bytes: &[u8]) -> String {
 /// How long a device may take to agree on the encryption.
 pub(crate) const HANDSHAKE: Duration = Duration::from_secs(10);
 
+/// The host name of `host[:port]` (an IPv6 address keeps its brackets).
+pub(crate) fn hostname(authority: &str) -> &str {
+    if authority.starts_with('[') {
+        return authority.split_inclusive(']').next().unwrap_or(authority);
+    }
+    authority.rsplit_once(':').map_or(authority, |(h, _)| h)
+}
+
 /// What a browser gets that comes without encryption where it is needed. It says so and leads there; it asks for nothing. In the browser's
 /// language, as OV DJ Web has nothing to say here yet.
 pub(crate) fn only_encrypted(host: Option<&str>, names: &[String], port: u16, language: Option<&str>) -> String {
     // only a name of this computer's, as the page has it in a link
-    let name = host.map(|h| crate::server::hostname(h).to_ascii_lowercase()).filter(|h| names.contains(h) || h.parse::<Ipv4Addr>().is_ok());
+    let name = host.map(|h| hostname(h).to_ascii_lowercase()).filter(|h| names.contains(h) || h.parse::<Ipv4Addr>().is_ok());
     let name = name.unwrap_or_else(|| "ovdj.local".into());
     let at = if port == 443 { format!("https://{name}/") } else { format!("https://{name}:{port}/") };
     let sv = language.is_some_and(|l| l.split(',').next().is_some_and(|l| l.trim().to_ascii_lowercase().starts_with("sv")));
@@ -189,7 +198,9 @@ pub(crate) fn only_encrypted(host: Option<&str>, names: &[String], port: u16, la
             "sv",
             "Öppna OV DJ krypterat",
             format!("{e} är på ett nät som är någon annans. Därför skickas allt krypterat här."),
-            format!("Webbläsaren varnar första gången, för att {e} har gjort sitt certifikat själv. Välj att visa mer, och att gå vidare till sidan."),
+            format!(
+                "Webbläsaren varnar första gången, för att {e} har gjort sitt certifikat själv. Välj att visa mer, och att gå vidare till sidan."
+            ),
             "Öppna",
             format!("Går det inte: låt {e} göra sitt eget wifi, anslut telefonen till det och öppna http://ovdj.local där."),
         )
@@ -224,7 +235,13 @@ mod tests {
         let s: Setup = "tcp=0.0.0.0:5273,web=0.0.0.0:443,plain=10.42.0.1/24".parse().unwrap();
         assert_eq!((s.tcp.port(), s.web.port()), (5273, 443));
         assert_eq!(s.plain, Some(Own { address: Ipv4Addr::new(10, 42, 0, 1), bits: 24 }));
-        for bad in ["", "tcp=0.0.0.0:5273", "tcp=x,web=0.0.0.0:443", "tcp=0.0.0.0:1,web=0.0.0.0:2,plain=10.42.0.1", "tcp=0.0.0.0:1,web=0.0.0.0:2,plain=10.42.0.1/0"] {
+        for bad in [
+            "",
+            "tcp=0.0.0.0:5273",
+            "tcp=x,web=0.0.0.0:443",
+            "tcp=0.0.0.0:1,web=0.0.0.0:2,plain=10.42.0.1",
+            "tcp=0.0.0.0:1,web=0.0.0.0:2,plain=10.42.0.1/0",
+        ] {
             assert!(bad.parse::<Setup>().is_err(), "{bad}");
         }
     }

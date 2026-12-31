@@ -25,8 +25,11 @@ had it. With it anyone in range could stop the music, change the Wi-Fi or send t
 
 | Way in | What | Who may use it |
 |---|---|---|
-| TCP 5270 | OVCP | Paired, and the box itself. Not paired: only `HELLO`, `PAIR` with a PIN, `PING`, `VERSION` and `BYE` |
-| TCP 80, `/ovcp`, and `/rcp` of old | OVCP over WebSocket | The same; and not from another web page |
+| TCP 5273 | OVCP, encrypted (0016) | As TCP 5270. On a network that is not the box's own this and 443 are the only ways to do anything |
+| TCP 443 | What TCP 80 has, encrypted | As TCP 80 |
+| TCP 5270 | OVCP | On the box's own Wi-Fi, and the box itself; elsewhere closed. Paired, and the box itself. Not paired: only `HELLO`, `PAIR` with a PIN, `PING`, `VERSION` and `BYE` |
+| TCP 80, on another network | A page that leads to 443 | Everybody: it has nothing else, and asks for nothing |
+| TCP 80 on the box's own Wi-Fi, `/ovcp`, and `/rcp` of old | OVCP over WebSocket | The same; and not from another web page |
 | TCP 80, `/sound` | The arena's sound to a desk, and its microphone | Paired with full rights, and the box itself |
 | TCP 80, `POST /update` | An update file | Paired with full rights. The box also refuses a file that is not signed with a key it trusts |
 | TCP 80, `/spotify/player` | Spotify's player page | The page is for everybody and does nothing by itself; its connection, `/spotify/player/ws`, needs a key that only the engine gives |
@@ -46,8 +49,8 @@ for a paired device's token too.
 - **After the update, phones that a box let in before are asked for the PIN once.** `open_network` in their setup file is read and does nothing.
 - **A box without a display** needs `sudo ovdj-kit pin`, by `ssh` or with a keyboard, for its first device; so its card needs a password for
   `admin`. After that a paired device shows the PIN.
-- OVCP and the web screen are not encrypted. On the box's own Wi-Fi the network's WPA2 covers them from those who do not have its password; whoever
-  has it could listen, and take a token. Encrypting them is not part of this decision.
+- On the box's own Wi-Fi OVCP and the web screen are not encrypted. The network's WPA3 or WPA2 covers them from those who do not have its password.
+  On every other network they are, since [0016](0016-encrypted-on-a-venues-network.md).
 
 ## Where it is in the code
 

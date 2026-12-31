@@ -78,10 +78,21 @@ struct Known {
 }
 
 impl ServerCertVerifier for Known {
-    fn verify_server_cert(&self, c: &CertificateDer<'_>, _: &[CertificateDer<'_>], _: &ServerName<'_>, _: &[u8], _: UnixTime) -> Result<ServerCertVerified, Error> {
+    fn verify_server_cert(
+        &self,
+        c: &CertificateDer<'_>,
+        _: &[CertificateDer<'_>],
+        _: &ServerName<'_>,
+        _: &[u8],
+        _: UnixTime,
+    ) -> Result<ServerCertVerified, Error> {
         let key = ParsedCertificate::try_from(c)?.subject_public_key_info();
         let key: String = Sha256::digest(key.as_ref()).iter().map(|b| format!("{b:02x}")).collect();
-        if key == self.key { Ok(ServerCertVerified::assertion()) } else { Err(Error::General("another key than the Engine this computer paired with".into())) }
+        if key == self.key {
+            Ok(ServerCertVerified::assertion())
+        } else {
+            Err(Error::General("another key than the Engine this computer paired with".into()))
+        }
     }
     // that it has the key, and not only the certificate
     fn verify_tls12_signature(&self, m: &[u8], c: &CertificateDer<'_>, d: &DigitallySignedStruct) -> Result<HandshakeSignatureValid, Error> {
@@ -92,5 +103,45 @@ impl ServerCertVerifier for Known {
     }
     fn supported_verify_schemes(&self) -> Vec<SignatureScheme> {
         self.provider.signature_verification_algorithms.supported_schemes()
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use rustls::pki_types::PrivateKeyDer;
+    use rustls::pki_types::pem::PemObject;
+    use rustls::{ServerConfig, ServerConnection};
+    use std::net::TcpListener;
+
+    // of clients/qt/tests/boxkeys.h, made for these tests only
+    const CERTIFICATE: &str = "-----BEGIN CERTIFICATE-----\nMIIBWzCCAQCgAwIBAgIBATAKBggqhkjOPQQDAjAQMQ4wDAYDVQQDDAVPViBESjAg\nFw0yNjEyMzEwNjM3MjJaGA8yMTI2MTIwNzA2MzcyMlowEDEOMAwGA1UEAwwFT1Yg\nREowWTATBgcqhkjOPQIBBggqhkjOPQMBBwNCAATugr4aXUC037aSu8d0R4GmnXZ0\n4EFEQoeOS6Ob5WOq5tglACKk9riqtnBKS10Fzpo2mMt85kbFrh1gBbrthtjoo0kw\nRzAdBgNVHQ4EFgQUVDVWk+dmCaHMmbFthOvvqGrCVWAwDwYDVR0TAQH/BAUwAwEB\n/zAVBgNVHREEDjAMggpvdmRqLmxvY2FsMAoGCCqGSM49BAMCA0kAMEYCIQDX7qGI\nUb1BTCx5B7qQ9Y5qYSbch0NoZOMoSWyM51XeMgIhAMN6diL7vWO7wQT6xvr/T5US\nO+bloXN2nJtLjFFNtFUO\n-----END CERTIFICATE-----";
+    const KEY: &str = "-----BEGIN PRIVATE KEY-----\nMIGHAgEAMBMGByqGSM49AgEGCCqGSM49AwEHBG0wawIBAQQg3fz9GflqbB5cHhbw\n8W4hyS3XGjlbe9JQM1pEsdU9vpChRANCAATugr4aXUC037aSu8d0R4GmnXZ04EFE\nQoeOS6Ob5WOq5tglACKk9riqtnBKS10Fzpo2mMt85kbFrh1gBbrthtjo\n-----END PRIVATE KEY-----";
+    const IS: &str = "ff462ff6a38883a4a56826f922b82300d11f4071837a96c17e406a9b9fadbe05";
+
+    /// Requirements: DC-188.
+    #[test]
+    fn the_sound_goes_encrypted_and_only_to_the_box_with_the_key() {
+        let l = TcpListener::bind("127.0.0.1:0").unwrap();
+        let at = l.local_addr().unwrap();
+        let server = std::thread::spawn(move || {
+            #[allow(deprecated)]
+            let provider = Arc::new(rustls::crypto::ring::default_provider());
+            let config = ServerConfig::builder_with_provider(provider).with_safe_default_protocol_versions().unwrap().with_no_client_auth();
+            let certificate = CertificateDer::from_pem_slice(CERTIFICATE.as_bytes()).unwrap();
+            let config = Arc::new(config.with_single_cert(vec![certificate], PrivateKeyDer::from_pem_slice(KEY.as_bytes()).unwrap()).unwrap());
+            // what each of the two connections said
+            [(); 2].map(|()| {
+                let mut s = StreamOwned::new(ServerConnection::new(config.clone()).unwrap(), l.accept().unwrap().0);
+                let mut said = [0u8; 5];
+                s.read_exact(&mut said).ok().map(|()| said)
+            })
+        });
+        let mut w = way(TcpStream::connect(at).unwrap(), IS).unwrap();
+        w.write_all(b"token").unwrap();
+        w.flush().unwrap();
+        let other = way(TcpStream::connect(at).unwrap(), &IS.replace('f', "0"));
+        assert!(other.err().is_some_and(|e| e.contains("another key")));
+        assert_eq!(server.join().unwrap(), [Some(*b"token"), None]);
     }
 }

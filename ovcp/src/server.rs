@@ -35,7 +35,7 @@ use tokio_rustls::server::TlsStream;
 
 use crate::door::Id;
 use crate::handle::{Rx, Shared, Waiting};
-use crate::secure::{Identity, Own, only_encrypted};
+use crate::secure::{Identity, Own, hostname, only_encrypted};
 use crate::vitals::{Delay, Line};
 
 /// How long a connection may stay silent (not a line, not a frame) before it is closed.
@@ -173,13 +173,16 @@ impl axum::serve::Listener for Door {
     }
 }
 
+/// Whoever has agreed on the encryption, and from where.
+type Agreed = (Guest, Peer);
+
 /// A door behind which everything is encrypted. Each agrees on that beside the others, so one that is slow holds nobody up.
 struct SecureDoor {
     door: Door,
     identity: Identity,
     /// The web's: a browser that comes without encryption is let in as [`Way::Shut`], to be told where to go.
     web: bool,
-    ready: (tokio::sync::mpsc::Sender<(Guest, Peer)>, tokio::sync::mpsc::Receiver<(Guest, Peer)>),
+    ready: (tokio::sync::mpsc::Sender<Agreed>, tokio::sync::mpsc::Receiver<Agreed>),
 }
 
 impl SecureDoor {
@@ -541,7 +544,12 @@ pub async fn serve_secure(
                 let field = |h| req.headers().get(h).and_then(|v| v.to_str().ok());
                 let says = only_encrypted(field(header::HOST), &names, page, field(header::ACCEPT_LANGUAGE));
                 let code = if req.uri().path() == "/" { StatusCode::OK } else { StatusCode::FORBIDDEN };
-                let head = [(header::CONTENT_TYPE.as_str(), "text/html; charset=utf-8"), ("cache-control", "no-store"), ("connection", "close"), (ONLY_ENCRYPTED, "yes")];
+                let head = [
+                    (header::CONTENT_TYPE.as_str(), "text/html; charset=utf-8"),
+                    ("cache-control", "no-store"),
+                    ("connection", "close"),
+                    (ONLY_ENCRYPTED, "yes"),
+                ];
                 (code, head, says).into_response()
             }
         }));
@@ -740,14 +748,6 @@ pub(crate) fn host_ok(host: Option<&str>, names: &[String]) -> bool {
     let Some(host) = host else { return false };
     let name = hostname(host).to_ascii_lowercase();
     name == "localhost" || name.trim_start_matches('[').trim_end_matches(']').parse::<IpAddr>().is_ok() || names.contains(&name)
-}
-
-/// The host name of `host[:port]` (an IPv6 address keeps its brackets).
-pub(crate) fn hostname(authority: &str) -> &str {
-    if authority.starts_with('[') {
-        return authority.split_inclusive(']').next().unwrap_or(authority);
-    }
-    authority.rsplit_once(':').map_or(authority, |(h, _)| h)
 }
 
 /// One screen over WebSocket: what the hub has for it goes out as one text message per turn.

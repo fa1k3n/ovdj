@@ -1066,6 +1066,7 @@ impl Hub {
                 self.clients.get_mut(&id).expect("client").asks = true;
                 let c = &self.clients[&id];
                 let secure = self.secure_ports;
+                let encrypted = c.secure;
                 // the sound goes the same way as the commands
                 let sound = self.sound_port.map(|p| secure.filter(|_| c.secure).map_or(p, |(_, web)| web));
                 let hello = |access: Access, admin: bool| {
@@ -1085,7 +1086,7 @@ impl Hub {
                     // A paired screen: its token, under its own name.
                     Some(Some((paired, readonly, admin))) if paired == who => {
                         let wall = self.wall(now);
-                        self.pairing.seen(&paired, wall);
+                        self.pairing.seen(&paired, encrypted, wall);
                         self.save_screens(out);
                         let c = self.clients.get_mut(&id).expect("client");
                         c.screen = Some(paired);
@@ -1128,8 +1129,10 @@ impl Hub {
                     Ok(token) => {
                         eprintln!("paired the device {screen:?}{}", if readonly { " (read only)" } else { "" });
                         self.save_screens(out);
-                        // A screen paired again under this name: its old token is gone, and so is its connection.
-                        for (i, c) in self.clients.iter_mut() {
+                        // A screen paired again under this name: its old token is gone, and so is its connection. On a box one that
+                        // paired over the other kind of way keeps both (#664).
+                        let by_way = self.pairing.is_by_way();
+                        for (i, c) in self.clients.iter_mut().filter(|(_, c)| !by_way || c.secure == secure) {
                             if c.screen.as_deref() == Some(&screen) && !c.trusted {
                                 c.admin = false;
                             }
@@ -1144,6 +1147,7 @@ impl Hub {
                         let c = self.clients.get_mut(&id).expect("client");
                         c.screen = Some(screen.clone());
                         if !c.trusted {
+                            c.admin = false;
                             c.access = if readonly { Access::ReadOnly } else { Access::Full };
                         }
                         vec![ok(201), json!({"name": screen, "token": token, "readonly": readonly}).to_string()]
@@ -1164,7 +1168,7 @@ impl Hub {
                     name,
                     Reply::List(
                         self.pairing
-                            .screens()
+                            .listed()
                             .iter()
                             .map(|s| {
                                 let mut v = json!({"name": s.name, "readonly": s.readonly, "paired": s.paired, "last_seen": s.last_seen, "connected": connected.contains(s.name.as_str())});
@@ -1184,7 +1188,7 @@ impl Hub {
                 eprintln!("the device {screen:?} is {} admin", if on { "an" } else { "no longer an" });
                 self.save_screens(out);
                 for c in self.clients.values_mut().filter(|c| c.screen.as_deref() == Some(&screen)) {
-                    c.admin = on || c.trusted;
+                    c.admin = on && c.access != Access::ReadOnly || c.trusted;
                 }
                 // Every screen hears it, and the one it is about knows its name.
                 fx.ev("ADMIN", json!({"name": screen, "admin": on}));

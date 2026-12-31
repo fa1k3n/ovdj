@@ -41,8 +41,8 @@ The box has these network connections: **Wi-Fi**, its own network or the venue's
 
 | Service | For | Who gets in |
 |---|---|---|
-| Web page, TCP 80 | OV DJ Web on a phone, sound to a desk, updates | Everybody gets the page; it does nothing until the device has given the PIN |
-| OVCP, TCP 5270 | OV DJ Desktop | Devices that have given the PIN |
+| Web page, TCP 443 encrypted, and TCP 80 | OV DJ Web on a phone, sound to a desk, updates | Everybody gets the page; it does nothing until the device has given the PIN. On a network that is not the box's own, port 80 only leads to 443 |
+| OVCP, TCP 5273 encrypted, and TCP 5270 | OV DJ Desktop | Devices that have given the PIN. TCP 5270 on the box's own Wi-Fi only |
 | mDNS, UDP 5353 | The name `ovdj.local` | Everybody on the network |
 | DHCP and DNS, UDP 67 and 53, TCP 53 | Addresses to phones, on the box's own Wi-Fi only | Everybody on it |
 | SSH, TCP 22 | For whoever looks after the box | Off. On only if somebody chose a password for `admin` before the first start |
@@ -50,7 +50,8 @@ The box has these network connections: **Wi-Fi**, its own network or the venue's
 **Keep it safe**
 - Change the Wi-Fi's password if somebody has it who should not: **Setup › Network**. Choose a long one that is used nowhere else.
 - A phone that has been paired is lost? Let the box forget it: `UNPAIR` in OV DJ Desktop's OVCP terminal.
-- Between a phone and the box nothing more than the Wi-Fi protects what is sent. **On a venue's network, use one that guests are not on.**
+- On a venue's network everything between a phone and the box is encrypted. The browser warns the first time, as the box made its certificate itself: open `https://ovdj.local`, choose to see more, and go on to the page. Do it only when you know that the box is on that network.
+- OV DJ Desktop asks if the box has another key than before. Pair again if you have emptied the box, else press **Cancel**.
 - Install updates when they come. OV DJ Desktop says so under **Setup › OV DJ Engine**. A USB stick with the update works too. The box takes only updates that we have signed.
 - We make security updates until [date]. After that, do not connect the box to other networks.
 - Found a security problem? Write to johan@falkenproduktion.se.

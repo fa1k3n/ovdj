@@ -431,6 +431,11 @@ Anyone on the arena's Wi-Fi could otherwise play anything, delete sessions or st
 
 - **The server listens on 127.0.0.1 only** unless told otherwise (`--listen 0.0.0.0:5270`, `--ws 0.0.0.0:5271`, or
   `ovcp.address`). A connection from the server's own machine (loopback) is trusted and never asked anything.
+- **A box takes only encrypted connections on a network that is not its own** (#664, [decision 0016](../docs/decisions/0016-encrypted-on-a-venues-network.md)).
+  `OVDJ_SECURE=tcp=0.0.0.0:5273,web=0.0.0.0:443,plain=10.42.0.1/24` in the environment turns it on: OVCP over TLS on the first port, all that the
+  web port has over TLS on the second, and plain text only from this computer and from devices on the network `plain`, which come to that address.
+  The certificate is the engine's own, in `ovcp-secure.json`; a client remembers the key in it (SHA-256 of the public key). A token
+  is good only for the kind of way, encrypted or not, that it was given on. Without `OVDJ_SECURE` nothing of this is there.
 - **Another device pairs once.** The server makes a 6-digit PIN, new every 5 minutes and after each
   pairing, and prints it in its log while it listens beyond loopback (not with `OVDJ_PIN_IN_LOG=no` in its environment, as on a kit); a trusted or paired device shows it too
   (the web screen's corner menu ⋯, "Pair another device"; OV DJ Desktop's Setup › OV DJ Engine). The new device shows "Pair this device", the operator
@@ -537,7 +542,7 @@ As on a mixing desk: PFL ("pre-fade listen") is a bus of its own, beside the cha
 
 With `--sound` the web port also has `/sound`, a WebSocket of its own: a command never waits behind sound. It carries what
 `{ network = "desks" }` plays (the headphones, or a channel of the arena) to desks, and a desk's microphone to the arena, each on a connection of its own. `HELLO`'s reply says on which
-port (`"sound":5271`). A desk sends one text message, `{"token":"…"}`, its token from pairing, with full rights (on the server's
+port (`"sound":5271`; over an encrypted connection to a box, its encrypted port). A desk sends one text message, `{"token":"…"}`, its token from pairing, with full rights (on the server's
 own machine none is needed), and gets `{"ok":true}`, or `{"error":"not paired"}` and the end. Sound
 is in binary messages: a kind (1 byte), a number (4 bytes, the low one first), and what it carries.
 
@@ -572,7 +577,7 @@ among the music, about 40 ms later.
 
 | Command | Reply |
 |---|---|
-| `HELLO 0.1 name [TOKEN token]` | `201` and `{"server","protocol","access"}`, `access` being `full`, `readonly` or `none` (must pair), and `"admin":true` for an admin. A token not known, or another device's: `503 HELLO FAILED` (pair again). On the server's machine a token is not needed and a wrong one is ignored. A device that is not paired does not take the name (it cannot take a paired device's place, nor its remembered replies) |
+| `HELLO 0.1 name [TOKEN token]` | `201` and `{"server","protocol","access"}`, `access` being `full`, `readonly` or `none` (must pair), and `"admin":true` for an admin. From a box also `"secure":{"ovcp":5273,"web":443}`, its encrypted ports (#664). A token not known, or another device's: `503 HELLO FAILED` (pair again). On the server's machine a token is not needed and a wrong one is ignored. A device that is not paired does not take the name (it cannot take a paired device's place, nor its remembered replies) |
 | `PAIR` | `201` and `{"pin":"123456","seconds":240}`; `pin` is null while pairing is closed after wrong PINs (`seconds` until the next). For a trusted or paired device with full access |
 | `PAIR pin "name" [READONLY]` | `201` and `{"name","token","readonly"}`: the device is paired from now on (this connection too). `403 PAIR ERROR` for a wrong PIN or a name that is not 1–60 characters; `503 PAIR FAILED` while pairing is closed. A device paired again under a name replaces the old one, whose connection closes |
 | `STATUS` | (#532) `201` and `{"screens":2,"asking":false,"playing":{"clip","title","artist","position","length"},"sound":true,"game":false}`, for a panel on the computer itself: how many devices follow the engine (`SUBSCRIBE`), `asking`, true while a device that has not paired is connected and has said HELLO (#589: the box's display then shows the PIN), what plays (`clip` is what `THUMBNAIL` takes for its cover; null: nothing; of several, the lane that comes first), where it is and how long it is in ms (null: not known), `sound`, false when a channel has no output that works, and `game`, true while a game is under way, its intermissions too |

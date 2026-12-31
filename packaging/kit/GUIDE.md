@@ -37,7 +37,7 @@ the licences of your arena. Spotify does not play on the kit.
 ## The list of what was played
 
 The kit keeps a list of every song it played, for reports to STIM and SAMI. A paired device reads it once it is an admin:
-`sudo ovdj-kit admin NAME`, with the name the device was paired under.
+`sudo ovdj-kit admin NAME`, with the name the device was paired under. (If the phone is used on the venue's network too, pair it there first.)
 
 ## How loud it is
 
@@ -164,6 +164,8 @@ shut down and still has power, a press starts it again.
 shortcuts.
 
 **On the venue's network instead:** open OV DJ Web at http://ovdj.local, then Setup › Network › The venue's, and pick the
-network. Join it with the phone too. The kit makes its own network again if it cannot join, or where that network is not
+network. Join it with the phone too, and open **https://ovdj.local**: others are on that network, so there everything is encrypted.
+The browser warns the first time, because the kit made its certificate itself: choose to see more, and to go on to the page. Then it asks for
+the PIN, once for each phone on that network. If an iPhone shows the page but does not connect, use the kit's own network. The kit makes its own network again if it cannot join, or where that network is not
 there. Its own network's name and password are changed on the same page. On the kit itself: `sudo ovdj-kit wifi join "Name of
 the network"` and `sudo ovdj-kit wifi own`.

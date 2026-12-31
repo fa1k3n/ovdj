@@ -10,7 +10,8 @@
 //!   screen and sent with `HELLO … TOKEN token` from then on. Kept are its SHA-256 (#667: whoever reads the file cannot
 //!   log in with it), the name, whether the screen may change things, and when it was paired and last seen.
 //! - On a box, where some ways in are encrypted and others not (#664), a token is good only for the kind of way it was given on
-//!   ([`Pairing::by_way`]): one that went in plain text on the box's own Wi-Fi opens nothing on somebody else's network.
+//!   ([`Pairing::by_way`]): one that went in plain text on the box's own Wi-Fi opens nothing on somebody else's network. A screen that is used
+//!   on both has a token for each, under one name; it is listed once, and forgotten as one.
 
 use serde::{Deserialize, Serialize};
 use sha2::{Digest, Sha256};
@@ -118,6 +119,10 @@ impl Pairing {
         self
     }
 
+    pub fn is_by_way(&self) -> bool {
+        self.by_way
+    }
+
     /// Random bytes that repeat from run to run: for tests and session files, never for a server.
     pub fn fixed() -> Pairing {
         let mut n: u64 = 0x9e37_79b9_7f4a_7c15;
@@ -213,8 +218,9 @@ impl Pairing {
         let mut b = [0u8; 32];
         (self.random)(&mut b);
         let token: String = b.iter().map(|x| format!("{x:02x}")).collect();
-        self.screens.retain(|s| s.name != name);
-        self.screens.push(Screen { name: name.into(), key: kept(&token), readonly, admin: false, paired: wall, last_seen: wall, secure: self.by_way.then_some(secure) });
+        let way = self.by_way.then_some(secure);
+        self.screens.retain(|s| s.name != name || s.secure != way);
+        self.screens.push(Screen { name: name.into(), key: kept(&token), readonly, admin: false, paired: wall, last_seen: wall, secure: way });
         // A PIN pairs one screen.
         self.new_pin(now);
         self.wrong = 0;
@@ -234,20 +240,42 @@ impl Pairing {
     }
 
     /// A screen said HELLO with its token.
-    pub fn seen(&mut self, name: &str, wall: u64) {
-        if let Some(s) = self.screens.iter_mut().find(|s| s.name == name) {
+    pub fn seen(&mut self, name: &str, secure: bool, wall: u64) {
+        let way = self.by_way.then_some(secure);
+        if let Some(s) = self.screens.iter_mut().find(|s| s.name == name && s.secure == way) {
             s.last_seen = wall;
         }
     }
 
     /// Make a screen an admin, or no longer: 404 when none has that name, 403 for one that may only read.
     pub fn admin(&mut self, name: &str, on: bool) -> Result<(), u16> {
-        let s = self.screens.iter_mut().find(|s| s.name == name).ok_or(404u16)?;
-        if on && s.readonly {
-            return Err(403);
+        let mut r = Err(404);
+        for s in self.screens.iter_mut().filter(|s| s.name == name) {
+            if on && s.readonly {
+                r = r.or(Err(403));
+            } else {
+                s.admin = on;
+                r = Ok(());
+            }
         }
-        s.admin = on;
-        Ok(())
+        r
+    }
+
+    /// The screens, each once: one that has paired on both kinds of way may do what it may on either, and was seen when it was last.
+    pub fn listed(&self) -> Vec<Screen> {
+        let mut all: Vec<Screen> = Vec::new();
+        for s in &self.screens {
+            match all.iter_mut().find(|a| a.name == s.name) {
+                None => all.push(s.clone()),
+                Some(a) => {
+                    a.readonly &= s.readonly;
+                    a.admin |= s.admin;
+                    a.paired = a.paired.max(s.paired);
+                    a.last_seen = a.last_seen.max(s.last_seen);
+                }
+            }
+        }
+        all
     }
 
     /// Forget a screen: false when none has that name.
@@ -313,7 +341,7 @@ mod tests {
         assert_eq!(p.screens().len(), 1);
         assert!(p.screen(&t, false).is_none());
         assert!(p.screen(&t2, false).unwrap().readonly);
-        p.seen("Tablet", 42);
+        p.seen("Tablet", false, 42);
         assert_eq!(p.screens()[0].last_seen, 42);
         assert!(p.unpair("Tablet"));
         assert!(!p.unpair("Tablet"));
@@ -359,6 +387,31 @@ mod tests {
         assert_eq!(p.load(&json), Ok(false));
         assert!(p.screen(&tokens[0], false).is_some() && p.screen(&tokens[0], true).is_none());
         assert!(p.screen(&tokens[1], true).is_some() && p.screen(&tokens[1], false).is_none());
+    }
+
+    /// Requirements: RP-232.
+    #[test]
+    fn a_phone_that_is_used_on_both_networks_pairs_once_on_each() {
+        let mut p = Pairing::fixed().by_way();
+        let pair = |p: &mut Pairing, readonly, secure, wall| {
+            let pin = p.pin(0).0.unwrap();
+            p.pair(&pin, "Phone", readonly, secure, 0, wall).unwrap()
+        };
+        let own = pair(&mut p, false, false, 1);
+        p.admin("Phone", true).unwrap();
+        let venue = pair(&mut p, true, true, 2);
+        assert!(p.screen(&own, false).is_some_and(|s| s.admin), "the first stays as it was");
+        assert!(p.screen(&venue, true).is_some_and(|s| s.readonly && !s.admin), "and gives the other no rights");
+        p.seen("Phone", false, 9);
+        let all = p.listed();
+        assert_eq!(all.len(), 1);
+        assert_eq!((all[0].readonly, all[0].admin, all[0].paired, all[0].last_seen), (false, true, 2, 9));
+        // again on the same kind of way: the one before is gone, there only
+        let again = pair(&mut p, false, true, 3);
+        assert!(p.screen(&venue, true).is_none() && p.screen(&again, true).is_some() && p.screen(&own, false).is_some());
+        // it is one device to whoever takes it away
+        assert!(p.unpair("Phone"));
+        assert!(p.screens().is_empty());
     }
 
     /// Requirements: RP-29.

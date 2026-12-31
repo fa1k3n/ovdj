@@ -275,7 +275,14 @@ pub type PsVoice = voice::Voice;
 /// # Safety
 /// Each text is null or a C string.
 #[unsafe(no_mangle)]
-pub unsafe extern "C" fn ps_voice(host: *const c_char, port: u16, token: *const c_char, key: *const c_char, name: *const c_char, input: *const c_char) -> *mut PsVoice {
+pub unsafe extern "C" fn ps_voice(
+    host: *const c_char,
+    port: u16,
+    token: *const c_char,
+    key: *const c_char,
+    name: *const c_char,
+    input: *const c_char,
+) -> *mut PsVoice {
     let (host, token, key, name, input) = unsafe { (take(host), take(token), take(key), take(name), take(input)) };
     Box::into_raw(Box::new(voice::Voice::start(&host, port, &token, &key, &name, &input)))
 }

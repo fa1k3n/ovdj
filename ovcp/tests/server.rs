@@ -1413,7 +1413,10 @@ async fn on_a_venues_network_no_token_pin_or_update_can_be_read() {
     // OV DJ Desktop
     let mut desk = encrypted(TcpStream::connect(recorded.way((VENUE, b.secure.0).into()).await).await.unwrap()).await;
     let hello = tell(&mut desk, "HELLO 0.1 desk\r\n", "}").await;
-    assert!(hello.contains(r#""access":"none""#) && hello.contains(&format!(r#""secure":{{"ovcp":{},"web":{}}}"#, b.secure.0, b.secure.1)), "{hello}");
+    assert!(
+        hello.contains(r#""access":"none""#) && hello.contains(&format!(r#""secure":{{"ovcp":{},"web":{}}}"#, b.secure.0, b.secure.1)),
+        "{hello}"
+    );
     let first = b.pin().await;
     let token = token_in(&tell(&mut desk, &format!("PAIR {first} \"Desk\"\r\n"), "\"token\"").await);
     let hello = tell(&mut desk, &format!("HELLO 0.1 Desk TOKEN {token}\r\n"), "}").await;
@@ -1421,7 +1424,8 @@ async fn on_a_venues_network_no_token_pin_or_update_can_be_read() {
     // its update
     let mut web = encrypted(TcpStream::connect(recorded.way((VENUE, b.secure.1).into()).await).await.unwrap()).await;
     let update = "THE-UPDATE-FILE".repeat(100);
-    let post = format!("POST /update HTTP/1.1\r\nHost: ovdj.local\r\nAuthorization: Bearer {token}\r\nContent-Length: {}\r\n\r\n{update}", update.len());
+    let post =
+        format!("POST /update HTTP/1.1\r\nHost: ovdj.local\r\nAuthorization: Bearer {token}\r\nContent-Length: {}\r\n\r\n{update}", update.len());
     let said = tell(&mut web, &post, "}").await;
     assert!(said.contains("no kit"), "let in, though this is no kit: {said}");
 
