@@ -2448,7 +2448,7 @@ Needs: the box as in G12, with a song of your own, a paired phone, OV DJ Desktop
 
 ### G16. Spotify on a box that is lent out **[HW] [2 PC]**
 
-Covers: DC-190, RW-56, SP-12, SP-21, SP-22, SP-23, SP-24, SP-25
+Covers: DC-190, RW-56, SP-12, SP-21, SP-22, SP-23, SP-24, SP-25, KT-50, KT-51, KT-52, SEC-32
 Needs: the box on a network with the internet, a phone and a laptop that are paired with it, Spotify Premium, and your Spotify app's Client ID. No laptop is needed for steps 1 to 5.
 Do this at home: Spotify is for private listening.
 
@@ -2646,15 +2646,16 @@ The rows KT and SEC ([the box](../requirements/07-kt-box.sdoc), [its security](.
 | SEC-10, SEC-28 | Each device has a secret of its own, and the box does not keep it | Not seen on any screen. Automatic. |
 | SEC-15 | Nobody can log in to the box's system without a password chosen before | Automatic. |
 | SEC-24 | An update older than what the box runs is refused | Automatic. |
+| SEC-31 | A Spotify login that is kept on the box is encrypted | Cannot be seen without reading the card. Automatic. G16 step 6 (it opens when its phone is back) is the nearest by hand. |
 | SEC-37 | What somebody recorded on the network and sends again does nothing | Needs a program that listens on the network. Automatic. |
 | SEC-40, SEC-47 | Many, bad and made-up connections, commands and files | Automatic: programs that misbehave, made for the test. |
 | SEC-44 | Only the ports that are needed are open | Automatic, on a virtual box. |
 | SEC-57 | Health is given only to a paired device with full access, and is never written down | Automatic. D10 step 6 is the nearest by hand. |
 | SEC-60 | Secrets are written over before they are deleted | Cannot be seen without reading the card's raw data. Automatic. G15 step 9 is the nearest by hand. |
-| SEC-61 | One device, Spotify or a venue's network can be forgotten alone | Automatic. C1 step 7, A32 and G4 step 9 show the parts by hand. |
+| SEC-61 | One device, Spotify or a venue's network can be forgotten alone | Automatic. C1 step 7, G16 step 7 and G4 step 9 show the parts by hand. |
 | SEC-25, SEC-49, SEC-50, SEC-51, SEC-52, SEC-53, SEC-56 | The release key, the list of parts, known holes, where to report one, the attacks of our own, and no players' names on the card | Nothing to press: checked by reading, or by a program at each build or every night. |
-| KT-36, KT-37, KT-38, KT-39, KT-40, KT-41, KT-42, KT-43, KT-50, KT-51, KT-52 | The display's pages, Shut down, news of an update, and Spotify set up from a device | Drafts: not built yet. |
-| SEC-8, SEC-16, SEC-17, SEC-18, SEC-19, SEC-20, SEC-21, SEC-22, SEC-31, SEC-32, SEC-65 | Forgetting a lost phone, the Engine password, the QR code, six hours for a phone, a kept Spotify login, and news of a security update | Drafts: not built yet. |
+| KT-36, KT-37, KT-38, KT-39, KT-40, KT-41, KT-42, KT-43 | The display's pages, Shut down from a device, and news of an update | Drafts: not built yet. |
+| SEC-8, SEC-16, SEC-17, SEC-18, SEC-19, SEC-20, SEC-21, SEC-22, SEC-65 | Forgetting a lost phone, the Engine password, the QR code, six hours for a phone, and news of a security update | Drafts: not built yet. |
 | SEC-41, SEC-48 | A flooded network, and damaged songs and sticks, on a real box | Drafts: tests that are still to be made. |
 | SEC-30, SEC-46, SEC-58, SEC-62, SEC-63, SEC-64, SEC-66, SEC-67, SEC-68 | The card behind the lid, the guide, how long the log is kept, and what is promised about updates and reports | Drafts, for the owner to decide or to read. Nothing to press. |
 
