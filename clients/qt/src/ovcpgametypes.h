@@ -62,6 +62,8 @@ public:
     QString name() const { return m_name; }
     QString file() const;
     bool dirty() const { return m_dirty; }
+    /// What was loaded still comes in: what changes now is part of it.
+    bool settling() const { return m_settle.isActive(); }
     QString nowText() const;
     QVariantMap preview() const { return m_preview; }
     bool busy() const { return m_busy; }
