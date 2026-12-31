@@ -1959,6 +1959,18 @@ Needs: Engine running; best after a game or an hour of music.
 5. Press **This game**. → The same from when the game began. Load a game type for another sport. → Within a minute it begins anew.
 6. Open the page on a device that may only look. → It says that only a device with full access can see it.
 
+### D11. How Engine is, on a phone
+
+Covers: RW-53, RP-229
+Needs: Engine running, and a paired phone.
+
+1. On the phone, open **Setup** › **OV DJ Engine**. → Within 10 s: **Health** has one line on top, **Everything is fine** or what is wrong and what to do, and under it the graphs of the
+   last hour, one under the other. Nothing is cut off at the side.
+2. Touch the graph **Processor**. → What it was there, and when.
+3. Press **Home goal** on In-game, go back, and wait 10 s. → **From a press to sound** has a new dot, and its time in ms.
+4. Press **This game**. → The same from when the game began.
+5. Turn the phone on its side. → The graphs are as wide as there is room for.
+
 ---
 
 ## Part E. In the arena
@@ -2713,6 +2725,7 @@ Write **OK**, **Fail** or **Skipped**, and a few words.
 | D8 | Engine fails, and the desk plays | two computers, a phone [HW] | |
 | D9 | A message to your phone when something goes wrong | the Engine computer, a phone with ntfy, USB sound card [HW] | |
 | D10 | How Engine is | a computer, USB sound card [HW], best after a game | |
+| D11 | How Engine is, on a phone | a computer, a phone | |
 | E1 | The right loudspeakers | arena [HW] | |
 | E2 | The level in the arena | arena [HW] | |
 | E3 | Your voice in the arena | arena, microphone [HW] | |

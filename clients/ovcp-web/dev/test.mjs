@@ -27,6 +27,50 @@ assert.deepEqual([wrongOwn('Rink', 'goal-horn-27'), wrongOwn('', 'goal-horn-27')
   ['', 'name', 'name', 'name', 'password', 'password']);
 assert.equal(networkCommand('OWN', 'Norrvik Music', 'goal-horn-27', 'SE'), 'NETWORK OWN "Norrvik Music" goal-horn-27 COUNTRY SE');
 assert.equal(networkCommand('JOIN', 'Guest', '', ''), 'NETWORK JOIN Guest');
+// RW-53: how Engine is (#737), as OV DJ Desktop's tst_enginehealth.cpp has it
+{
+  const H = createRequire(import.meta.url)('../health.js'), T0 = Date.UTC(2026, 11, 30, 20, 5), clock = ms => new Date(ms).toISOString().slice(11, 16);
+  const fill = (s, v = {}) => s.replace(/\{(\w+)\}/g, (all, k) => k in v ? v[k] : all), view = (m, game = false) => H.view(m, { game, tr: fill, site: s => ({ profixio: 'Profixio' })[s], clock });
+  const now = (more = {}) => ({ is: 'ok', says: [{ text: 'Everything is fine' }], memory_mb: 3792, disk_mb: [21400, 29000], power: 'ok', outputs: [{ channel: 1, name: 'Play! 3', state: 'ok' }, { channel: 2, name: 'Play! 3', state: 'ok' }, { channel: 'PFL', name: 'USB', state: 'ok' }],
+    devices: [{ name: 'Desk', by: 'cable', signal: null, delay: .6 }, { name: 'Phone', by: 'wifi', signal: -78, delay: 48.2 }], ...more });
+  assert.equal(H.take(null, { at: 1, now: now(), point: {} }, T0), null, 'what is new says nothing without what was');
+  let m = H.take(null, { at: 7200000, limits: { temp: [70, 80], site: [60] }, now: now({ wifi: { is: 'own', name: 'OV DJ' }, site: 'profixio' }), marks: [{ at: 5000000, for: 40000, what: 'output', name: 'Play! 3' }],
+    hour: { every: 10000, temp: [54.8, 55.2], cpu: [20, 31], cpu_engine: [7, 7], memory: [50, 55], dropouts: [0, 0], site: [3, 11] }, game: { every: 60000, temp: [50, 51, 52], dropouts: [0, 1, 0] } }, T0);
+  let v = view(m);
+  const graph = is => v.graphs.find(g => g.is === is), use = is => v.uses.find(u => u.is === is);
+  assert.deepEqual([v.top.title, v.top.text], ['Everything is fine', '55 °C, no dropouts in the last hour, 2 devices, the live data is 11 s old']);
+  assert.deepEqual(v.times, ['19:05', '19:20', '19:35', '19:50', '20:05']);
+  assert.deepEqual([graph('temp').value, graph('temp').ticks, graph('temp').limits[1].text, graph('site').unit, graph('press').empty], ['55', [40, 60, 90], 'Slows down, 80 °C', 's · Profixio', 'No song started by a press in the last hour']);
+  assert.deepEqual([use('memory').unit, use('disk').name, use('disk').value, use('power').value, use('fan'), use('cpu_spotify')], ['% of 4 GB', 'Card', '21', 'Good', undefined, undefined]);
+  assert.deepEqual([v.outputNote, v.outputs[1].name, v.outputs[0].gaps.length], ['Play! 3 was lost 19:28, back after 40 s', 'Headphones', 1]);
+  assert.deepEqual([v.devices.map(d => d.text), v.devices[1].value, v.wifi.rows[1].value], [['Cable', 'Wi-Fi · weak'], '49', '1']);
+  v = view(m, true);
+  assert.deepEqual([graph('temp').points.length, v.times[0], graph('dropouts').points], [3, '19:55', [0, 1, 0]], 'ten minutes at the least');
+  // what is new is added, with the marks that end, and no longer than an hour
+  m = H.take(m, { at: 7210000, limits: {}, now: now({ is: 'warn', says: [{ text: 'Hot: 72 °C', do: 'Give Engine more air.' }, { text: '2 dropouts in the last minute' }] }), point: { temp: 72.4, press: 46, dropouts: 2 }, marks: [{ at: 7205000, for: null, what: 'output', name: 'Play! 3' }] }, T0);
+  v = view(m);
+  assert.deepEqual([v.top.title, v.top.text, graph('press').points, graph('dropouts').value], ['Hot: 72 °C · 2 dropouts in the last minute', 'Give Engine more air.', [null, null, 46], '2']);
+  assert.match(v.outputNote, /has been lost since/);
+  assert.equal(m.hour.site.at(-1), null, 'not known now');
+  m = H.take(m, { at: 7220000, limits: {}, now: now(), point: { temp: 60 }, marks: [{ at: 7205000, for: 9000, what: 'output', name: 'Play! 3' }] }, T0);
+  assert.deepEqual([m.marks.length, view(m).outputNote.endsWith('back after 9 s'), H.old(m)], [2, true, false]);
+  for (let i = 1; i < 400; i++) m = H.take(m, { at: 7220000 + i * 10000, limits: {}, now: now(), point: { temp: 60 } }, T0);
+  v = view(m);
+  assert.deepEqual([graph('temp').points.length, graph('dropouts').points.length, H.old(m)], [360, 60, true]);
+  // two channels on one sound card are one row (#744)
+  m.now.outputs[1].state = 'lost';
+  assert.deepEqual(view(m).outputs.map(o => [o.name, o.value]), [['Play! 3', 'Lost'], ['Headphones', 'Ready']]);
+  // names are text, never markup
+  m.now.devices[0].name = '<img src=x>';
+  assert.ok(!H.html(view(m), 300, fill).includes('<img'));
+  const g = graph('temp');
+  assert.deepEqual([H.nearest(g, v, 300, 292), H.nearest(g, v, 300, -500)], [359, -1]);
+  assert.match(H.said(g, v, 300, 359, clock), /20:05 · 60 °C/);
+  // a laptop on a venue's Wi-Fi
+  v = view(H.take(null, { at: 7200000, limits: {}, now: { is: 'ok', says: [{ text: 'Everything is fine' }], disk_mb: [100000, 500000], outputs: [], devices: [], wifi: { is: 'venue', name: 'Arena' } }, hour: { every: 10000, cpu: [12], dropouts: [0], signal: [-55] }, game: { every: 60000 },
+    marks: [{ at: 6500000, for: 50000, what: 'network', name: 'Arena' }] }, T0));
+  assert.deepEqual([graph('temp'), graph('site'), use('disk').name, use('power'), v.wifi.rows[0].unit, v.wifi.rows[1].value, v.wifi.note], [undefined, undefined, 'Disk', undefined, 'drop', 'Good', 'Last dropped 19:53, back after 50 s']);
+}
 // RW-51: who scored? (#688)
 const list = [{ number: 17, clip: 'a' }, { number: 1, clip: 'b' }, { number: 9, clip: 'c' }];
 const goal = (params, more = {}) => [{ script: 'hand-over', on: true }, { script: 'goal-song', on: true, params: { home: '1-60', home_players: list, ...params }, ...more }];
