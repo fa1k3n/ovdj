@@ -45,6 +45,7 @@ model {
   desktopCode.pages.qml -[uses]-> desktopCode.views_.ovcplog
   desktopCode.pages.qml -[uses]-> desktopCode.views_.ovcpvenues
   desktopCode.pages.qml -[uses]-> desktopCode.views_.ovcpviews
+  desktopCode.pages.qml -[uses]-> desktopCode.views_.paireddevices
   desktopCode.pages.qml -[uses]-> desktopCode.views_.pulse
   desktopCode.shared.settings -[uses]-> desktopCode.shared.deckmodels
   desktopCode.shared.settings -[uses]-> desktopCode.shared.language
@@ -80,6 +81,7 @@ model {
   desktopCode.start.main -[allowed]-> desktopCode.views_.ovcplog
   desktopCode.start.main -[allowed]-> desktopCode.views_.ovcpvenues
   desktopCode.start.main -[allowed]-> desktopCode.views_.ovcpviews
+  desktopCode.start.main -[allowed]-> desktopCode.views_.paireddevices
   desktopCode.start.main -[allowed]-> desktopCode.views_.pulse
   desktopCode.surfaces.announcer -[uses]-> desktopCode.surfaces.control
   desktopCode.surfaces.announcer -[uses]-> desktopCode.views_.ovcpgame
@@ -195,6 +197,10 @@ model {
   desktopCode.views_.ovcpviews -[uses]-> desktopCode.shared.ovcpline
   desktopCode.views_.ovcpviews -[uses]-> desktopCode.views_.ovcpgame
   desktopCode.views_.ovcpviews -[uses]-> desktopCode.views_.ovcprules
+  desktopCode.views_.paireddevices -[uses]-> desktopCode.connection.ovcpclient
+  desktopCode.views_.paireddevices -[uses]-> desktopCode.shared.names
+  desktopCode.views_.paireddevices -[uses]-> desktopCode.shared.ovcpline
+  desktopCode.views_.paireddevices -[uses]-> desktopCode.views_.ovcprules
   desktopCode.views_.pulse -[uses]-> desktopCode.connection.ovcpclient
   desktopCode.views_.pulse -[uses]-> desktopCode.shared.ovcpline
   desktopCode.views_.pulse -[uses]-> desktopCode.shared.settings

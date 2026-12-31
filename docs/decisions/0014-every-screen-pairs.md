@@ -23,7 +23,7 @@ had it. With it anyone in range could stop the music, change the Wi-Fi or send t
 
 ### Every way in, on the box
 
-"Paired" is a device that has given the PIN, or come by a pairing link that a paired device made (#764), and sends its token. "The box itself" is a program on it.
+"Paired" is a device that has given the PIN, come by a pairing link that a paired device made (#764), or, OV DJ Desktop on a box, given the Engine password (#763; [0016](0016-how-a-device-gets-in.md)), and sends its token. "The box itself" is a program on it.
 
 | Way in | What | Who may use it |
 |---|---|---|

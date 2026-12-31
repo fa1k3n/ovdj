@@ -2,7 +2,7 @@
 
 - **Status:** accepted
 - **Date:** 2026-12-31
-- **Related issues:** #664, #763, #764, #770; #589, #648
+- **Related issues:** #664, #763, #764, #768, #770; #589, #648
 
 This is the one record of how a device gets in to a box, as a whole. [0014](0014-every-screen-pairs.md) still holds: every device pairs, on every
 network, and it has the list of every way in.
@@ -10,9 +10,9 @@ network, and it has the list of every way in.
 | Part | Issue | State on 2026-12-31 |
 |---|---|---|
 | What is sent on a venue's network is encrypted | #664 | Built |
-| OV DJ Desktop may pair by an Engine password | #763 | Decided by the owner; its OVCP words wait for the owner's yes on the issue |
-| A device that is in lets a phone in by a QR code | #764 | The same |
-| A device paired by PIN or QR code is forgotten after 6 hours | #770 | The same |
+| OV DJ Desktop may pair by an Engine password | #763 | Built |
+| A device that is in lets a phone in by a QR code | #764 | Built |
+| A device paired by PIN or QR code is forgotten after 6 hours | #770 | Built |
 
 ## Context
 
@@ -39,10 +39,14 @@ The owner's, of 2026-12-31, on the four issues.
 | **Engine password** | Yes | **No** | Until it is forgotten |
 
 - **The password is for OV DJ Desktop only** (#763). It is taken only on OV DJ Desktop's own connection, the encrypted port 5273, and never on the web
-  screen's. It is set in the guide of the first start or in Setup › OV DJ Engine, and goes when the box is emptied. Five wrong tries mean a wait.
+  screen's. It is set in OV DJ Desktop, in the guide of the first start or in Setup › OV DJ Engine, and goes when the box is emptied. Five wrong
+  tries close the password for a while, and not the PIN. To change or remove it forgets nobody.
 - **A QR code is a PIN that nobody has to type** (#764): for one phone, and for 5 minutes at most.
 - **A PIN or a QR code lets a device in for 6 hours** (#770), with no setting for it. A device with full access can keep one for good, and undo that.
-  A device is never thrown out while it is in use: it is forgotten when it disconnects.
+  A device is never thrown out while it is in use: it is forgotten when it has been away for 15 minutes, so that a phone in a pocket is not.
+- **A device that is kept keeps others**, and so does any with full access while none is kept: a visitor's phone cannot make itself stay.
+- **While the box is off without internet the 6 hours stand still**, as it does not know how long it was off.
+- **Both apps list the devices** (#768), each with its time and how it came, and forget any of them.
 
 ### What is sent
 
@@ -76,4 +80,6 @@ The owner's, of 2026-12-31, on the four issues.
 
 `ovcp/src/secure.rs`, `ovcp/src/server.rs` (`SecureDoor`), `ovcp/src/pair.rs` (`by_way`), `packaging/kit/ovdj-engine-kit.conf`, `ovdj.xml` and
 `ovdj-cable.xml`; `clients/qt/src/ovcpclient.cpp` (`onEncrypted`), `clients/qt/sound/src/secure.rs`; `clients/ovcp-web/app.js` (`why`);
-requirements RP-232, DC-188, DC-189 and RW-55. That is #664; the other three add theirs here when they are built.
+requirements RP-232, DC-188, DC-189 and RW-55. That is #664. The 6 hours and the password (#763, #768, #770): `ovcp/src/pair.rs`,
+`ovcp/src/password.rs`, `clients/qt/src/paireddevices.cpp`, `clients/ovcp-web/app.js` (`readDevices`); RP-238, RP-239, DC-194, DC-195 and RW-62.
+QR codes (#764): RP-233, RP-234, DC-191 and RW-57.

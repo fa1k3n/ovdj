@@ -18,8 +18,8 @@ use crate::grid::Grid;
 use crate::health::{self, Health};
 use crate::instance::Saved;
 use crate::line::{
-    self, Addr, AutomationOp, Command, GameTypeOp, LaneOp, NetworkOp, OutputLevel, PairWith, PasswordOp, Refusal, Secret, ServiceOp, SessionOp, StreamingOp, Then, Topic,
-    UpdateOp, Uses, VenueOp,
+    self, Addr, AutomationOp, Command, GameTypeOp, LaneOp, NetworkOp, OutputLevel, PairWith, PasswordOp, Refusal, Secret, ServiceOp, SessionOp,
+    StreamingOp, Then, Topic, UpdateOp, Uses, VenueOp,
 };
 use crate::loan;
 use crate::pair::{self, Access, PairError, Pairing};
@@ -5019,12 +5019,12 @@ mod tests {
         let id = h.connect_by(false, true, true);
         let pin = h.pin(0).0.unwrap();
         let out = h.line(id, &format!("PAIR {pin} Laptop"), 0);
-        let v = serde_json::from_str(&lines(&out)[1]).unwrap();
+        let v = serde_json::from_str(lines(&out)[1]).unwrap();
         (h, id, v)
     }
 
     fn json_of(out: &Out) -> Value {
-        serde_json::from_str(&lines(out)[1]).unwrap()
+        serde_json::from_str(lines(out)[1]).unwrap()
     }
 
     /// The hub asks for the slow work, and here it is done.
@@ -5033,7 +5033,7 @@ mod tests {
         lines(&h.spotify_done(out.jobs.remove(0), done, 0)).into_iter().map(String::from).collect()
     }
 
-    /// Requirements: RP-237.
+    /// Requirements: RP-238.
     #[test]
     fn a_device_is_told_what_is_left_and_is_forgotten_when_it_is_over() {
         let (mut h, laptop, paired) = boxed();
@@ -5068,7 +5068,7 @@ mod tests {
         assert!(h.pairing.screens().is_empty());
     }
 
-    /// Requirements: RP-237, SP-23.
+    /// Requirements: RP-238, SP-23.
     #[test]
     fn a_device_that_is_let_in_for_a_time_has_no_login_to_keep() {
         let (mut h, laptop, _) = boxed();
@@ -5079,7 +5079,7 @@ mod tests {
         assert!(matches!(&ops(h.line(laptop, "STREAMING SPOTIFY KEEP ON", 0))[..], [JobOp::Keep(Some((who, _)), true)] if who == "Laptop"));
     }
 
-    /// Requirements: RP-238.
+    /// Requirements: RP-239.
     #[test]
     fn a_desktop_pairs_with_the_password_on_its_own_port_and_a_browser_never() {
         let (mut h, laptop, _) = boxed();
@@ -5122,14 +5122,17 @@ mod tests {
         let mut jobs: Vec<Job> = (0..5).flat_map(|_| h.line(bad, "PAIR PASSWORD wrong Bad", 0).jobs).collect();
         assert_eq!(jobs.len(), 5);
         assert_eq!(lines(&h.line(bad, "PAIR PASSWORD wrong Bad", 0)), ["503 PAIR FAILED"]);
-        let warned: usize = jobs.drain(..).map(|j| h.spotify_done(j, Done::Refused(403), 0).lines.iter().filter(|(i, l)| *i == laptop && l == "101 WARNING").count()).sum();
+        let warned: usize = jobs
+            .drain(..)
+            .map(|j| h.spotify_done(j, Done::Refused(403), 0).lines.iter().filter(|(i, l)| *i == laptop && l == "101 WARNING").count())
+            .sum();
         assert_eq!(warned, 1);
         assert!(h.pin(0).0.is_some(), "a PIN still lets one in");
         assert_eq!(lines(&h.line(new, "PASSWORD NONE", 0))[0], "202 PASSWORD OK");
         assert_eq!(lines(&h.line(bad, "PAIR PASSWORD puck-4-night Bad", 1 << 40)), ["503 PAIR FAILED"]);
     }
 
-    /// Requirements: RP-237, RP-238.
+    /// Requirements: RP-238, RP-239.
     #[test]
     fn on_an_ordinary_computer_there_is_no_password_and_nobody_is_let_in_for_a_time() {
         let mut h = Hub::new(crate::script::standard(), crate::automation::Automation::boxed());

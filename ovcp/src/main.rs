@@ -237,7 +237,12 @@ async fn main() -> std::io::Result<()> {
     hub = hub.with_clock(Box::new(move |_| {
         let t = chrono::Local::now();
         let up = up_ms().unwrap_or(up + started.elapsed().as_millis() as u64);
-        ovcp::playlog::Stamp { ms: t.timestamp_millis().max(0) as u64, up, sure: clock_is_right(), text: t.format("%Y-%m-%dT%H:%M:%S%.3f%:z").to_string() }
+        ovcp::playlog::Stamp {
+            ms: t.timestamp_millis().max(0) as u64,
+            up,
+            sure: clock_is_right(),
+            text: t.format("%Y-%m-%dT%H:%M:%S%.3f%:z").to_string(),
+        }
     }));
     hub = hub.with_store(Box::new(store));
     hub.setup_file = config_file.map(|f| f.display().to_string());

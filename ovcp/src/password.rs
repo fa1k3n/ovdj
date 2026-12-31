@@ -81,7 +81,7 @@ fn refuses(said: &str) -> bool {
 mod tests {
     use super::*;
 
-    /// Requirements: RP-238.
+    /// Requirements: RP-239.
     #[test]
     fn a_password_is_kept_as_a_salted_hash_and_only_the_same_one_is_right() {
         // of "password", "salt" and 2 rounds, as published for PBKDF2-HMAC-SHA256
@@ -94,7 +94,7 @@ mod tests {
         }
     }
 
-    /// Requirements: RP-238.
+    /// Requirements: RP-239.
     #[test]
     fn what_the_word_list_says_is_understood() {
         assert!(refuses("password: it is based on a dictionary word") && refuses("a: OK: it is too short"));

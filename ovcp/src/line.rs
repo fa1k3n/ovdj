@@ -868,7 +868,9 @@ impl Command {
     /// What a screen that is not paired may send (and a screen on the server's own machine always may):
     /// saying who it is, pairing, and the framing.
     pub fn before_pairing(&self) -> bool {
-        matches!(self, Command::Hello { .. }
+        matches!(
+            self,
+            Command::Hello { .. }
                 | Command::Pair(Some(_))
                 | Command::PairPassword(..)
                 | Command::Ping(_)

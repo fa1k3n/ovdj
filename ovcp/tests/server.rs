@@ -1643,7 +1643,7 @@ async fn a_link_lets_one_phone_in_and_the_wifi_has_a_code_too() {
 
 /// The engine's password lets OV DJ Desktop in over its own encrypted port, and nobody else; on the way it cannot be read, and what is kept of it
 /// is not the password.
-/// Requirements: RP-238.
+/// Requirements: RP-239.
 #[tokio::test]
 async fn the_password_lets_a_desktop_in_by_its_own_port_alone() {
     let b = a_box().await;

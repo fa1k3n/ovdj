@@ -1,4 +1,4 @@
-// Who is let in, and Engine's password, in Setup (#763, #768, #770; DC-193, DC-194) against a fake engine.
+// Who is let in, and Engine's password, in Setup (#763, #768, #770; DC-194, DC-195) against a fake engine.
 #include "ovcpclient.h"
 #include "paireddevices.h"
 
@@ -84,7 +84,7 @@ private slots:
         delete engine;
     }
 
-    // Requirements: DC-193
+    // Requirements: DC-194
     void each_device_says_how_it_came_and_for_how_long() {
         start(true);
         QVERIFY(!engine->lines.contains("PAIRED")); // nobody looks
@@ -103,7 +103,7 @@ private slots:
         QTRY_COMPARE(shown(), want.mid(1));
     }
 
-    // Requirements: DC-193
+    // Requirements: DC-194
     void keep_and_forget_are_sent_and_a_refusal_is_said() {
         start(true);
         paired->setOpen(true);
@@ -121,7 +121,7 @@ private slots:
         QVERIFY(said[0][0].toString().contains("nly a device that is kept may do that"));
     }
 
-    // Requirements: DC-193
+    // Requirements: DC-194
     void an_ordinary_computer_has_a_list_with_forget_alone() {
         start(false);
         engine->devices = {R"({"name":"Tablet","readonly":false,"connected":true})"};
@@ -129,7 +129,7 @@ private slots:
         QTRY_COMPARE(shown(), QStringList{"Tablet|Connected|Paired||"});
     }
 
-    // Requirements: DC-194
+    // Requirements: DC-195
     void the_password_is_set_and_never_shown_in_the_terminal() {
         start(true);
         QStringList sent;

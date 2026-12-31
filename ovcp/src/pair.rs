@@ -295,7 +295,8 @@ impl Pairing {
     }
 
     pub fn to_json(&self) -> String {
-        serde_json::to_string_pretty(&File { version: 1, screens: self.screens.clone(), password: self.password.clone() }).expect("the screens as JSON")
+        serde_json::to_string_pretty(&File { version: 1, screens: self.screens.clone(), password: self.password.clone() })
+            .expect("the screens as JSON")
     }
 
     pub fn screens(&self) -> &[Screen] {
@@ -867,7 +868,7 @@ mod tests {
 
     const SIX: u64 = LEASE_S * 1000;
 
-    /// Requirements: RP-237.
+    /// Requirements: RP-238.
     #[test]
     fn a_pin_and_a_link_let_a_screen_in_for_six_hours_on_a_box_only() {
         let mut p = Pairing::fixed().by_way();
@@ -886,7 +887,7 @@ mod tests {
         assert!(p.lend(&[], Some(1), 100 * SIX).over.is_empty() && p.screens()[0].left.is_none());
     }
 
-    /// Requirements: RP-237.
+    /// Requirements: RP-238.
     #[test]
     fn a_screen_in_use_is_never_put_out_and_one_that_goes_dark_has_a_quarter() {
         let mut p = Pairing::fixed().by_way();
@@ -902,7 +903,7 @@ mod tests {
         assert_eq!(p.lend(&[("Phone", false)], None, 2 * SIX + 2 * AWAY_MS).over, ["Phone"]);
     }
 
-    /// Requirements: RP-237.
+    /// Requirements: RP-238.
     #[test]
     fn while_the_box_is_off_time_counts_only_where_the_clock_is_known() {
         const DAY: u64 = 24 * 3600;
@@ -914,7 +915,7 @@ mod tests {
         // no clock at all: two hours are gone, and a week in a bag is nothing
         let mut p = Pairing::fixed().by_way();
         lent(&mut p, "Phone", 0);
-        p.lend(&[], None, 2 * 3600_000);
+        p.lend(&[], None, 2 * 3_600_000);
         let json = p.to_json();
         let mut p = again(&json);
         p.lend(&[], None, 1000);
@@ -933,7 +934,7 @@ mod tests {
         assert!(p.lend(&[], Some(1_800_000_000 + DAY + 1), 2000).over.is_empty(), "and has its quarter");
     }
 
-    /// Requirements: RP-237.
+    /// Requirements: RP-238.
     #[test]
     fn what_is_left_is_saved_now_and_then_and_never_for_those_who_are_kept() {
         let mut p = Pairing::fixed().by_way();
@@ -946,7 +947,7 @@ mod tests {
         assert_eq!(saves(&mut p), 0);
     }
 
-    /// Requirements: RP-237.
+    /// Requirements: RP-238.
     #[test]
     fn only_a_screen_that_is_kept_keeps_others_unless_none_is() {
         let mut p = Pairing::fixed().by_way();
@@ -955,7 +956,9 @@ mod tests {
         lent(&mut p, "Laptop", 0);
         assert!(p.may_keep(Some("Phone"), true) && p.may_keep(None, true));
         p.keep("Laptop", true).unwrap();
-        assert!(p.may_keep(Some("Laptop"), true) && !p.may_keep(Some("Phone"), true) && !p.may_keep(Some("Laptop"), false) && !p.may_keep(None, true));
+        assert!(
+            p.may_keep(Some("Laptop"), true) && !p.may_keep(Some("Phone"), true) && !p.may_keep(Some("Laptop"), false) && !p.may_keep(None, true)
+        );
         p.keep("Laptop", false).unwrap();
         assert_eq!(p.left("Laptop", true), Some(LEASE_S));
         p.admin("Laptop", true).unwrap();
@@ -969,7 +972,7 @@ mod tests {
         assert!(p.may_keep(Some("Phone"), true));
     }
 
-    /// Requirements: RP-237.
+    /// Requirements: RP-238.
     #[test]
     fn a_kept_name_that_pairs_anew_or_on_the_other_network_is_let_in_for_a_time() {
         let mut p = Pairing::fixed().by_way();
@@ -990,7 +993,7 @@ mod tests {
         Hashed { rounds: 1, salt: "00".into(), hash: s.into() }
     }
 
-    /// Requirements: RP-238.
+    /// Requirements: RP-239.
     #[test]
     fn the_password_pairs_and_keeps_and_is_closed_after_wrong_ones_for_itself() {
         let mut p = Pairing::fixed().by_way();

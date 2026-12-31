@@ -1627,8 +1627,8 @@ Engine runs on the laptop. Phone and laptop are on the same Wi-Fi. Find the lapt
 
 ### C1. Open it and pair **[HW]**
 
-Covers: DC-93, DC-191, RP-28, RP-29, RP-30, RP-233, RP-235, RW-57, SEC-7, SEC-9, SEC-18, SEC-19
-Needs: a phone or a tablet, and the standard game. For steps 8 to 11 a box and one more phone.
+Covers: DC-93, DC-191, RP-28, RP-29, RP-30, RP-233, RP-235, RW-57, SEC-7, SEC-9, SEC-18, SEC-19, RW-62, SEC-8, SEC-21
+Needs: a phone or a tablet, and the standard game. For steps 8 to 12 a box and one more phone.
 
 1. On the phone, open `http://LAPTOP-ADDRESS:5271/`. → **Pair this device**. It shows and does nothing before that.
 2. Write `000000` and press **Pair**. → It says that the PIN is wrong.
@@ -1643,6 +1643,8 @@ Needs: a phone or a tablet, and the standard game. For steps 8 to 11 a box and o
    which phone is in. Do it with an iPhone and with an Android phone.
 10. Read the same code with another phone (a photo of it will do). → It is asked for the PIN, and told that the code has been used.
 11. On a paired phone, press **⋯** and **Pair another device**, tick **View only**, and let another phone read it. → It is in, and only looks.
+12. On the phone, press **⋯** and **Paired devices**. → The laptop, the phones and what each came with: **Kept**, or how long is left of 6 hours. Press the cog of the other phone and
+    **Keep this device**. → **Kept**. If it says that only a device that is kept may do that, keep it on the laptop, in **Setup › OV DJ Engine**. Then **Forget…** under its cog. → It asks first; then that phone asks for a PIN at once.
 
 ### C2. A device that can only look **[HW]**
 
@@ -2161,7 +2163,7 @@ Needs: a Raspberry Pi 4, a spare SD card, a USB sound card, a network cable, and
 
 ### G2. Play from a phone **[HW]**
 
-Covers: RP-217, RP-226, RP-234, SP-16, KT-27, KT-39, SEC-1, SEC-18
+Covers: RP-217, RP-226, RP-234, SP-16, KT-27, KT-39, SEC-1, SEC-18, RP-238, RP-239, DC-194, DC-195, SEC-16, SEC-20
 Needs: G1. The Pi, its sound card and a phone. The box's display if there is one.
 
 1. Pull the power, wait 10 seconds and plug it in. → After about a minute the phone finds the network **OV DJ**.
@@ -2175,6 +2177,10 @@ Needs: G1. The Pi, its sound card and a phone. The box's display if there is one
 6. Connect OV DJ Desktop on a laptop on the same Wi-Fi to `ovdj.local`. → It asks for the PIN (after the update that brought #664 also a device that was paired before), and the display shows it. Pair. The guide opens here too: press **Skip**. **Setup › Spotify** asks to fetch Widevine first (G11).
 7. With a display: press the button on the front once, point another phone's camera at the code on the display, from 5 to 10 cm, and open the link. → It is in, with no PIN, and the display says which
    phone it is (#764). Do it with an iPhone and with an Android phone, and send a photo of the display. A phone that cannot read it can type the PIN beside it.
+8. On the laptop, in **Setup › OV DJ Engine**, choose an **Engine password**: first `password1`. → It is refused. Then one of your own. → **Set**. Take another computer with OV DJ Desktop, connect it to
+   `ovdj.local`, press **Use the password instead** and write it. → It is in without a PIN, and in the list as **Kept**. Connect it to the box on the venue's network too, after G4: the password works there.
+9. Write a wrong password six times on that computer. → It is closed for a while, and **Use a PIN instead** works.
+10. Let a phone in with a PIN and use it past 6 hours, or leave it in the list with its page open. → It is not thrown out: **Until it disconnects**. Close the page and wait 20 minutes. → It is gone from the list, and asks for a PIN.
 
 ### G3. Another Wi-Fi name and password **[HW]**
 

@@ -8,7 +8,7 @@ Test Teardown     Screenshot If Failed
 
 *** Test Cases ***
 With A PIN This Computer Is Let In For Six Hours
-    [Tags]    DC-193
+    [Tags]    DC-194
     Restart OVCP Server As A Box
     ${there}=    OVCP Address
     Go To Setup    server
@@ -23,7 +23,7 @@ With A PIN This Computer Is Let In For Six Hours
     Text Should Contain    device-0    This computer | 6 h 0 min left | Paired by PIN
 
 A Phone Is Kept And Forgotten Under Its Cog
-    [Tags]    DC-193
+    [Tags]    DC-194
     A Phone Pairs
     Text Should Contain    device-1    Phone | Connected | 6 h 0 min left
     Under The Cog    1    device-keep
@@ -50,7 +50,7 @@ A Phone Is Kept And Forgotten Under Its Cog
     Should Not Be Visible    device-1
 
 The Password Is Chosen In Setup
-    [Tags]    DC-194
+    [Tags]    DC-195
     Text Should Contain    password-state    None.
     Click    password-change
     Type Into    password-new    short
@@ -64,7 +64,7 @@ The Password Is Chosen In Setup
     OVCP Log Should Not Contain    ${PASSWORD}
 
 A Computer Pairs With It And Is Kept
-    [Tags]    DC-194
+    [Tags]    DC-195
     Under The Cog    0    device-forget
     Click    forget-yes
     Should Be Visible    pair-dialog
@@ -87,7 +87,7 @@ A Computer Pairs With It And Is Kept
     Should Not Contain    ${kept}    ${PASSWORD}
 
 After Wrong Ones Only The Password Is Closed
-    [Tags]    DC-194
+    [Tags]    DC-195
     Under The Cog    0    device-forget
     Click    forget-yes
     Should Be Visible    pair-dialog
@@ -104,7 +104,7 @@ After Wrong Ones Only The Password Is Closed
     Pair This Computer
 
 When The Time Is Over It Is Forgotten, But Not While It Is Here
-    [Tags]    DC-193
+    [Tags]    DC-194
     Under The Cog    0    device-forget
     Click    forget-yes
     Should Be Visible    pair-dialog
