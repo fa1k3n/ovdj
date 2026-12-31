@@ -50,8 +50,8 @@ def pressed_beside_a_file_window(pid, ask):
     from ctypes import wintypes
     user = ctypes.windll.user32
     user.SetProcessDPIAware()
-    user.GetWindow.restype = user.WindowFromPoint.restype = user.GetAncestor.restype = wintypes.HWND
-    user.GetWindow.argtypes = user.GetAncestor.argtypes = [wintypes.HWND, wintypes.UINT]
+    user.WindowFromPoint.restype = user.GetAncestor.restype = wintypes.HWND
+    user.GetAncestor.argtypes = [wintypes.HWND, wintypes.UINT]
     user.WindowFromPoint.argtypes = [wintypes.POINT]
     each = ctypes.WINFUNCTYPE(wintypes.BOOL, wintypes.HWND, wintypes.LPARAM)
 
@@ -75,19 +75,22 @@ def pressed_beside_a_file_window(pid, ask):
     ask("click", name="gt-browse")
     until("the system's window to choose a file", lambda: windows(True))
     time.sleep(1)
-    main, at, _ = windows(False)[0]
+    main = windows(False)[0][0]
     file, over, _ = windows(True)[0]
-    print("the desk", (at.left, at.top, at.right, at.bottom), "the file window", (over.left, over.top, over.right, over.bottom))
+    print("the file window", (over.left, over.top, over.right, over.bottom))
     assert user.IsWindowEnabled(main), "the desk is closed for presses while a file is chosen"
-    # a real press on the desk, on the first of a row of places that the file window does not cover
-    free = [(x, y) for y in range(at.bottom - 12, at.top + 60, -40) for x in range(at.left + 12, at.right - 12, 40)
-            if user.GetAncestor(user.WindowFromPoint(wintypes.POINT(x, y)), 2) == main.value]
-    assert free, "the file window covers all of the desk"
-    user.SetForegroundWindow(file)
-    user.SetCursorPos(*free[0])
+    # a real press on a button of the desk that the file window does not cover
+    assert not ask("find", name="mixer-buses").get("visible"), "the Mixer is open already"
+    r = ask("place", name="ovcp-nav-mixer")
+    place = wintypes.POINT(int(r["x"] + r["w"] / 2), int(r["y"] + r["h"] / 2))
+    user.ClientToScreen(main, ctypes.byref(place))
+    assert user.GetAncestor(user.WindowFromPoint(place), 2) == main.value, "something covers the button"
+    user.SetCursorPos(place.x, place.y)
+    time.sleep(0.2)
     user.mouse_event(2, 0, 0, 0, 0)
+    time.sleep(0.1)
     user.mouse_event(4, 0, 0, 0, 0)
-    until("the desk has the press", lambda: user.GetForegroundWindow() == main.value, 5)
+    until("the press reaches the desk", lambda: ask("find", name="mixer-buses").get("visible"), 5)
     assert windows(True), "the file window went away"
     x, y = (over.left + over.right) // 2, (over.top + over.bottom) // 2
     assert user.GetAncestor(user.WindowFromPoint(wintypes.POINT(x, y)), 2) == file.value, "the file window is behind the desk"
@@ -131,12 +134,12 @@ try:
         ask("shot", path=str(out / f"{view}.png"))
         assert (out / f"{view}.png").stat().st_size > 20_000, f"an empty picture: {view}"
     print("ok its views draw")
+    pressed_beside_a_file_window(desk.pid, ask)
     ask("click", name="ovcp-nav-sessions")  # its game types: made the first time
     time.sleep(1)
     ask("click", name="gt-file-0-start")
     time.sleep(1)
     ask("shot", path=str(out / "load.png"))
-    pressed_beside_a_file_window(desk.pid, ask)
     lines.write('{"op":"quit"}\n')
     lines.flush()
     assert desk.wait(20) == 0, desk.returncode
