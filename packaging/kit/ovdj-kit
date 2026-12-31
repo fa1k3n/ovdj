@@ -37,7 +37,7 @@ COUNTRY=$R/etc/modprobe.d/ovdj-kit.conf
 NEW=$R/etc/ovdj-kit/as-it-came   # nobody has chosen its network yet: a screen offers the guide (#641)
 BEFORE=$R/etc/ovdj-kit/zone-before   # the firewall's own default zone, before the kit
 LEVEL=$R/etc/ovdj-kit/level   # which output level somebody chose (#736); the engine and the display read it too
-HEARD=$R/etc/ovdj-kit/headphones   # its setup has had the headphones once (#773)
+HEARD=$R/etc/ovdj-kit/headphones-once   # its setup has had the headphones once (#773). Not "headphones": that one was also written when it had not (#790)
 WIREPLUMBER=$R/etc/wireplumber/wireplumber.conf.d/70-ovdj-level.conf
 NAMES=$R/etc/NetworkManager/dnsmasq-shared.d/ovdj-kit.conf
 AVAHI=$R/etc/avahi/avahi-daemon.conf
@@ -266,7 +266,7 @@ may_play() {
 # rid of it; and never beside headphones or desks that somebody has set up. As that user: it is their folder.
 headphones() {
     [ -f "$CONFIG" ] && [ ! -f "$HEARD" ] || return 0
-    if ! grep -qE '^[^#]*(pfl|network *=|headphones)' "$CONFIG"; then
+    if ! grep -qE '^([^#]*[^#_[:alnum:]])?(pfl|network|headphones)([^_[:alnum:]]|$)' "$CONFIG"; then
         runuser -u $WHO -- sed -i '$a\
 \
 # the headphones: what is listened to before the arena hears it goes to OV DJ Desktop on the laptop\

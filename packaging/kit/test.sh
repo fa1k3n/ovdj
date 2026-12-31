@@ -314,7 +314,7 @@ done
 ok "the server's questions: the state, a scan, and each change with what came of it"
 
 # the headphones are the desks' (#773)
-setup=$home/.config/ovdj/default.toml; heard=$T/root/etc/ovdj-kit/headphones
+setup=$home/.config/ovdj/default.toml; heard=$T/root/etc/ovdj-kit/headphones-once
 desks() { python3 - "$1" <<'P'
 import sys, tomllib
 print(tomllib.load(open(sys.argv[1], "rb")).get("pfl", {}).get("outputs"))
@@ -328,6 +328,9 @@ sed -i '/^\[pfl\]/,$d' "$setup"; kit start || bad "start"; same "$(desks "$setup
 printf '%s' "$(sed '/^# the headphones/,$d' "$T/setup")" >"$setup"; echo ' # mine' >>"$setup"; cp "$setup" "$T/was"; rm "$heard"; kit start || bad "start"
 same "$(desks "$setup")" "[{'network': 'desks'}]"
 same "$(head -n "$(wc -l <"$T/was")" "$setup")" "$(cat "$T/was")"
+# the setup itself wrote this line until #589: it is not about headphones
+{ sed '/^# the headphones/,$d' "$T/setup" | sed '/^\[ovcp\]/a open_network = "10.42.0.1/24"'; } >"$setup"; says "open_network" "$setup"; rm "$heard"; touch "$T/root/etc/ovdj-kit/headphones"; kit start || bad "start"
+same "$(desks "$setup")" "[{'network': 'desks'}]"
 cp "$setup" "$T/once"; kit start || bad "start"; cmp "$setup" "$T/once"
 # headphones, or desks, of somebody's own stay as they are
 for theirs in '[pfl]\noutputs = [{ name = "jack" }]' '[[channel]]\nid = 3\noutputs = [{ network = "desks" }]'; do
