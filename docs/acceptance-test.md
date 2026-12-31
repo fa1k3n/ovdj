@@ -2338,7 +2338,7 @@ Needs: G9, a laptop with OV DJ Desktop, and a published release newer than what 
 
 ### G14. The v1 box, built and tested **[HW]**
 
-Covers: RP-199, RP-207, RP-208, RP-209, RP-210, RP-213, RP-214, RP-220, RP-222, RP-224, RP-225, RP-229, RP-230, RW-50, RW-52, DC-185, DC-186, DC-187
+Covers: RP-199, RP-207, RP-208, RP-209, RP-210, RP-213, RP-214, RP-220, RP-222, RP-224, RP-225, RP-229, RP-230, RP-231, RW-50, RW-52, DC-185, DC-186, DC-187
 The box as built (#147, #532), before any v2 idea. The owner froze v1 on 2026-12-28: Raspberry Pi 4 (4 GB), the PETG-CF case with the steel plate,
 the Noctua 40 mm fan, the Sound Blaster Play! 3 to the RCA jacks, the 3.12" SSD1322 display, the green lamp, the front button, the lit power rocker, the scoreboard
 input (PC817), the MT7612U Wi-Fi with its antenna, the front USB socket, LAN. Each step is **pass** or **fail**; write down the numbers. A fail is fixed, or
@@ -2391,6 +2391,13 @@ nowhere but to its probes, no music plays, and nobody has earbuds in.
 - 10c. **Earbuds.** Choose **Headphones**, and play a song with the earbuds beside your ears first. → **Pass**: a comfortable level. If not, write down which way: `headphones` in `levels` gets another number.
 - 10d. **It holds.** With **Headphones** chosen, switch the box off and on, and pull the sound card out and put it back. → **Pass**: the same level each time, and never a loud moment. The box's
   display shows the choice for some seconds when it is changed, and **Setup › Sound** has the same on the phone and the laptop.
+
+**The headphones** (#773). Needs headphones in the laptop, and OV DJ Desktop paired with the box. Nothing is written in the box's `default.toml` first.
+- 11a. **They are there.** On the laptop, in **Setup › Sound › Headphones**, switch on **On this computer** and choose the headphones. → **Pass**: it says **Ready**, and **PFL** on a lane is no longer gray.
+- 11b. **PFL.** Play a song on a lane with its volume at zero, and press the lane's **PFL**. → **Pass**: you hear it in the laptop's headphones, and nothing in the hall. Turn the volume up: the hall hears it too.
+- 11c. **The sound check.** Open it, and press the test sound **In my headphones**. → **Pass**: the tone is in the headphones, and not in the hall.
+- 11d. **Five minutes each way**: 11b with the laptop on the box's own Wi-Fi, and then with box and laptop on the venue's. → **Pass**: smooth both times, with no cracks. Write down the distance.
+- 11e. **A box from before this**, after its update: 11a again, with nothing else done to it. → **Pass**: as in 11a.
 
 **Music from a USB stick** (#616)
 12. **Three sticks**, one each with FAT32, exFAT and NTFS, with some songs; one song and one stick have å, ä or ö in their names. Put them in the front socket, one at a time. →
