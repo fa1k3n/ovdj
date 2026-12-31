@@ -1797,7 +1797,7 @@ Needs: the standard game with songs, the clock not started, and nothing playing.
 
 ### C14. Plan the songs on a tablet and a phone **[HW]**
 
-Covers: RW-58, RW-59
+Covers: RW-58, RW-61
 Needs: C1 with full access, the standard game with songs, and the desk's **Set list** open under **Covers** beside it.
 
 1. Press **Planning** on a tablet. → The library at the left, and each shortcut with its songs as covers, as on the desk.

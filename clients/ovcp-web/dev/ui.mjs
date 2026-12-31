@@ -1447,7 +1447,7 @@ try {
     await last(++n, `CLEAR 1-50 PLAN ${was.length + 1}`);
     await has(p, '1-50', was);
 
-    // RW-59 how a shortcut plays (#822): by itself, in any order, over again, with the commands of the desk, said since a finger sees no tooltip
+    // RW-61 how a shortcut plays (#822): by itself, in any order, over again, with the commands of the desk, said since a finger sees no tooltip
     const modes = async () => (await log()).ran.filter(c => /^LANE SET /.test(c)), mode = (g, a, f) => g.locator(`[data-lane="${a}"] [data-mode=${f}]`), before = (await modes()).length;
     const lit = (g, a, f, on) => g.waitForFunction(([a, f, on]) => document.querySelector(`[data-lane="${a}"] [data-mode=${f}]`).getAttribute('aria-pressed') === String(on), [a, f, on]);
     assert.deepEqual(await w.$$eval('[data-lane="1-20"] [data-mode]', l => l.map(b => [b.dataset.mode, b.getAttribute('aria-pressed'), b.title])),
