@@ -226,13 +226,15 @@ STATEMENT: Five wrong Engine passwords mean a wait, as with the PIN. Each try an
 
 [REQUIREMENT]
 UID: SEC-18
-STATUS: Draft
+STATUS: Implemented
 PRIORITY: S
 VERIFICATION: T, D
 CLAUSE: EN 18031-1 6.1; EN 18031-1 6.2.1
 ISSUES: #764
 TITLE: A QR code lets one phone in
 STATEMENT: A device with full access, or the box's display, can show a QR code that pairs one phone, once, within 5 minutes. The phone is told whose device let it in. The code decides the rights, not the phone.
+CARRIED_OUT_BY: RP-233, RP-234
+VERIFIED_BY: ovcp/src/pair.rs; ovcp/tests/server.rs (a_link_lets_one_phone_in_and_the_wifi_has_a_code_too); packaging/kit/test_panel.py; C1 step 9; G2 step 7
 RELATIONS:
 - TYPE: Child
   VALUE: KT-39
@@ -247,7 +249,7 @@ ISSUES: #764
 TITLE: The QR code cannot be guessed
 STATEMENT: The code in a pairing link has 16 random characters and is in no log. Wrong codes do not close pairing for others.
 CARRIED_OUT_BY: RP-233
-VERIFIED_BY: ovcp/src/pair.rs; ovcp/tests/server.rs (a_link_lets_one_phone_in, a_pairing_link_opened_in_plain_text_on_a_venues_network_is_good_no_more)
+VERIFIED_BY: ovcp/src/pair.rs; ovcp/tests/server.rs (a_link_lets_one_phone_in_and_the_wifi_has_a_code_too, a_pairing_link_opened_in_plain_text_on_a_venues_network_is_good_no_more)
 
 [REQUIREMENT]
 UID: SEC-20

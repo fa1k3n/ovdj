@@ -33,7 +33,7 @@ You need: a stereo RCA cable to your mixer, and a phone, tablet or computer.
 7. On the phone, join the Wi-Fi that the display shows, with its password. Open the address on the display. The box shows a PIN: type it on the phone, once.
 8. Play a song, and turn the mixer up slowly.
 
-**To switch off:** press the button on the front. When the display says that you may, switch off **POWER**. If music plays or a game is on, it asks for a second press.
+**To switch off:** hold the button on the front for 3 seconds, and press it once when the display asks. When the display says that you may, switch off **POWER**.
 
 ## Networks and services
 

@@ -21,9 +21,10 @@ LetIn::LetIn(OvcpClient *client, QObject *parent) : QObject(parent), m_client(cl
     connect(client, &OvcpClient::event, this, [this](const QString &name, const QJsonObject &body) {
         if (!m_open)
             return;
-        if (name == "NETWORK") // the code's address is another
+        if (name == "NETWORK") { // the code's address is another
+            askWifi();
             askLink();
-        else if (name == "PAIRED" && !m_link.isEmpty() && m_came.isEmpty() && body.value("by").toString() == m_link.value("by").toString()) {
+        } else if (name == "PAIRED" && !m_link.isEmpty() && m_came.isEmpty() && body.value("by").toString() == m_link.value("by").toString()) {
             m_came = body.value("name").toString();
             m_again.stop();
             m_link.clear();
@@ -44,6 +45,7 @@ void LetIn::show() {
     m_open = true;
     m_came.clear();
     m_client->askPin();
+    askWifi();
     askLink();
     emit changed();
 }
@@ -52,6 +54,7 @@ void LetIn::hide() {
     ++m_asked;
     m_again.stop();
     m_open = m_readonly = false;
+    m_wifi.clear();
     m_link.clear();
     m_came.clear();
     m_client->hidePin();
@@ -66,6 +69,16 @@ void LetIn::setReadonly(bool on) {
     emit changed();
     if (m_open && m_came.isEmpty())
         askLink();
+}
+
+void LetIn::askWifi() {
+    m_client->request("NETWORK", [this](const OvcpMessage &m) {
+        if (!m_open)
+            return;
+        const QJsonObject n = m.ok() ? m.json() : QJsonObject();
+        m_wifi = n.isEmpty() ? QVariantMap() : QVariantMap{{"qr", rows(n.value("qr"))}, {"name", n.value("own").toString()}, {"venue", n.value("wifi") == "venue" ? n.value("venue").toString() : QString()}};
+        emit changed();
+    });
 }
 
 void LetIn::askLink() {

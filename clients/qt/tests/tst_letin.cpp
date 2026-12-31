@@ -1,4 +1,4 @@
-// Another device is let in from Setup (#764, DC-191) against a fake engine: the code, a new one in time, who came, and an engine without.
+// Another device is let in from Setup (#764, DC-191) against a fake engine: the two codes, a new one in time, who came, and an engine without.
 #include "letin.h"
 #include "ovcpclient.h"
 
@@ -13,7 +13,7 @@ public:
     QTcpServer server;
     QPointer<QTcpSocket> sock;
     QStringList lines;
-    bool box = true;
+    bool box = true, venue = false;
     int seconds = 300, links = 0;
 
     FakeBox() {
@@ -33,6 +33,8 @@ public:
                         out = "201 PAIR OK\r\n{\"pin\":\"482913\",\"seconds\":300}";
                     else if (cmd.startsWith("PAIR LINK"))
                         out = box ? QString("201 PAIR OK\r\n{\"code\":\"X\",\"seconds\":%1,\"qr\":[\"1%2\",\"01\"]}").arg(seconds).arg(++links % 2) : "501 PAIR FAILED";
+                    else if (cmd == "NETWORK")
+                        out = !box ? "501 NETWORK FAILED" : venue ? "201 NETWORK OK\r\n{\"wifi\":\"venue\",\"own\":\"OV DJ\",\"venue\":\"Norrvik\",\"qr\":null}" : "201 NETWORK OK\r\n{\"wifi\":\"own\",\"own\":\"OV DJ\",\"venue\":\"Norrvik\",\"qr\":[\"11\",\"10\"]}";
                     else if (name == "CLS" || name == "SESSION" || name == "STREAMING" || name == "MEDIA")
                         out = "200 " + name + " OK\r\n";
                     sock->write(("RES " + line.section(' ', 1, 1) + " " + out + "\r\n").toUtf8());
@@ -76,11 +78,14 @@ private slots:
     }
 
     /// Requirements: DC-191.
-    void theCodeIsAskedForWhenItIsShown() {
+    void theCodesAreAskedForWhenTheyAreShown() {
         QVERIFY(!box->lines.contains("PAIR LINK"));
         let->show();
         QTRY_COMPARE(code(), "11");
         QCOMPARE(get("link").toMap().value("minutes").toInt(), 5);
+        QTRY_COMPARE(get("wifi").toMap().value("qr").toStringList(), QStringList({"11", "10"}));
+        QCOMPARE(get("wifi").toMap().value("name").toString(), "OV DJ");
+        QCOMPARE(get("wifi").toMap().value("venue").toString(), "");
         QTRY_COMPARE(client->pin().value("pin").toString(), "482913");
         let->setProperty("readonly", true);
         QTRY_COMPARE(code(), "10");
@@ -108,11 +113,14 @@ private slots:
         QVERIFY(box->lines.count("PAIR") >= 2);
     }
 
-    void onAnotherNetworkTheAddressMayBeAnother() {
+    void onAVenuesNetworkThereIsNoCodeForIt() {
         let->show();
         QTRY_COMPARE(code(), "11");
+        box->venue = true;
         box->push("NETWORK\r\n{\"wifi\":\"venue\",\"own\":\"OV DJ\",\"venue\":\"Norrvik\"}");
-        QTRY_COMPARE(code(), "10");
+        QTRY_COMPARE(get("wifi").toMap().value("venue").toString(), "Norrvik");
+        QVERIFY(get("wifi").toMap().value("qr").toStringList().isEmpty());
+        QTRY_COMPARE(code(), "10"); // its address may be another
     }
 
     void anEngineThatIsNoBoxHasOnlyThePin() {
@@ -121,7 +129,7 @@ private slots:
         QTRY_COMPARE(client->pin().value("pin").toString(), "482913");
         QTRY_VERIFY(box->lines.contains("PAIR LINK"));
         QTest::qWait(100);
-        QVERIFY(get("open").toBool() && get("link").toMap().isEmpty());
+        QVERIFY(get("open").toBool() && get("link").toMap().isEmpty() && get("wifi").toMap().isEmpty());
     }
 };
 

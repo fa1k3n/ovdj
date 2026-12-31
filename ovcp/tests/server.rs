@@ -234,7 +234,7 @@ async fn a_kit_changes_its_network_and_its_own_wifi_lets_nobody_in() {
     let n: serde_json::Value = serde_json::from_str(&phone.next().await).unwrap();
     assert_eq!(
         n,
-        serde_json::json!({"wifi": "own", "own": "OV DJ", "venue": null, "password": "abcd2345", "address": "10.42.0.1", "country": "SE", "new": true})
+        serde_json::json!({"wifi": "own", "own": "OV DJ", "venue": null, "password": "abcd2345", "address": "10.42.0.1", "country": "SE", "new": true, "qr": ovcp::qr::rows("WIFI:T:WPA;S:OV DJ;P:abcd2345;;")})
     );
     phone.send("SUBSCRIBE STATE\r\n").await;
     assert_eq!(phone.next().await, "201 SUBSCRIBE OK");
@@ -1547,7 +1547,7 @@ async fn what_was_recorded_and_is_sent_again_does_nothing() {
 /// Requirements: RP-233.
 #[cfg(unix)]
 #[tokio::test]
-async fn a_link_lets_one_phone_in() {
+async fn a_link_lets_one_phone_in_and_the_wifi_has_a_code_too() {
     use tokio::io::{AsyncBufReadExt, AsyncReadExt, AsyncWriteExt};
     let dir = tempfile::tempdir().unwrap();
     let at = dir.path().join("kit.sock");
@@ -1631,4 +1631,12 @@ async fn a_link_lets_one_phone_in() {
     second.send(&format!("MESSAGES TEXT\r\nPAIR {code} Android\r\n")).await;
     second.next().await;
     assert!(second.next().await.starts_with("403 PAIR ERROR the QR code has been used"));
+
+    laptop.send("NETWORK\r\n").await;
+    while laptop.next().await != "201 NETWORK OK" {}
+    assert!(json(laptop.next().await)["qr"].as_array().unwrap().len() >= 25);
+    venue.store(true, std::sync::atomic::Ordering::Relaxed);
+    laptop.send("NETWORK\r\n").await;
+    while laptop.next().await != "201 NETWORK OK" {}
+    assert!(json(laptop.next().await)["qr"].is_null(), "the venue's Wi-Fi is not the box's to give away");
 }

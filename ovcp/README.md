@@ -240,7 +240,8 @@ How loud a box's sound card is (#736); `501 OUTPUTLEVEL FAILED` on every other s
 own to know (`packaging/kit/levels`).
 
 About `NETWORK`: the `202` comes about a second before the network changes. What came of it is `101 NETWORK {"wifi","own","venue","address","country","new","error"}` on
-`STATE`, and `network` in the state (null on a server that is no kit); neither has the password. `country` is
+`STATE`, and `network` in the state (null on a server that is no kit); neither has the password. `NETWORK` alone answers with the password, and with `qr` (#764), a QR code (as `PAIR LINK` has it) by which a phone
+joins the kit's own Wi-Fi: null on a venue's network. `country` is
 the two letters that say which Wi-Fi channels may be used; without `COUNTRY` it stays. `new` is true while the kit has the network it made
 at its first start: nobody has chosen one, and a device may offer to (#641). `ovdj-kit answer` does the
 work as root, on `/run/ovdj-kit.sock` (`ovcp/src/kit.rs`).

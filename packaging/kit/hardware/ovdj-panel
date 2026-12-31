@@ -11,11 +11,12 @@ The display is 3.12", 256 x 64 dots in 16 greys: an SSD1322 on 4-wire SPI (SPI 0
 Pi's own activity lamp, moved to GPIO17 by config.txt. Either may be missing: it is looked for again, and the other goes on.
 The letters and the logo are drawn beforehand (panel.art, made by draw-art.py), so that it starts early and needs nothing but Python.
 
-The button is between GPIO3 and ground, and shuts the computer down: at once when nothing is lost by it, and at a second press while music plays
-or a game is on. Not while an update is laid down. When the computer is off, the Pi itself starts at a press, as it is GPIO3.
+The button is between GPIO3 and ground. A press turns to the next page: what is on, a QR code that lets a phone in, and how the box is (#764); after a
+minute at the most it is back. Held for 3 seconds it asks whether to shut the computer down, and a press then is a yes. Not while an update is laid
+down. When the computer is off, the Pi itself starts at a press, as it is GPIO3.
 Held while the power comes on, it asks whether to delete everything (#666), and does when it is let go and then held for 5 seconds."""
 
-import array, base64, errno, fcntl, functools, glob, gzip, json, math, os, pwd, queue, shlex, shutil, socket, stat, struct, subprocess, sys, threading, time, traceback
+import array, base64, errno, fcntl, functools, glob, gzip, json, math, os, pwd, queue, re, shlex, shutil, socket, stat, struct, subprocess, sys, threading, time, traceback
 
 # a stand-in for the display, in the tests: a file that gets all that is sent, each time as 0 (a command) or 1 (data), the length, the bytes
 SPI = os.environ.get("OVDJ_PANEL_SPI", "/dev/spidev0.0")
@@ -44,11 +45,12 @@ PATIENCE = 120
 TURN = 4  # s: the last row shows one thing at a time
 CHANGED = 4  # s: so long a new output level is shown
 RECENT = 60  # s: so long what the engine said last holds for a press of the button, when it does not answer
-ASK = 4  # s: so long a second press is waited for, as on the screens
-TAP = float(os.environ.get("OVDJ_PANEL_TAP", 0.5))  # s: a second press this soon came with the first
+ASK = 4  # s: so long a press is waited for that says yes, as on the screens
+PAIR, STATUS = (float(s) for s in os.environ.get("OVDJ_PANEL_PAGES", "60,30").split(","))  # s: so long a page that was turned to stays (#764)
+CAME = 4  # s: so long it says who has just been let in
 
 # to delete everything (#666)
-HELD = 3  # s from when this program starts: so long the button is held before it asks
+HELD = 3  # s: so long the button is held before it asks, whether to shut down or, held from when this program starts, to delete everything
 EARLY = float(os.environ.get("OVDJ_PANEL_EARLY", 120))  # s from when the computer started: later it never asks
 SURE = 5  # s: so long it is held for a yes
 UNSURE = 60  # s without a touch: a no
@@ -77,10 +79,10 @@ SWEDISH = {
     "Press the button to start again": "Tryck på knappen för att starta",
     "Shutting down …": "Stänger av …",
     "Shut down?": "Stänga av?",
-    "Press again within 4 seconds": "Tryck igen inom 4 sekunder",
+    "Yes: press within 4 seconds": "Ja: tryck inom 4 sekunder",
     "Music plays": "Musik spelas",
     "A game is on": "Match pågår",
-    "Press again to shut down": "Tryck igen för att stänga av",
+    "Press to shut down": "Tryck för att stänga av",
     "Restarting …": "Startar om …",
     "Output level": "Utnivå",
     "Headphones": "Hörlurar",
@@ -96,8 +98,22 @@ SWEDISH = {
     "A new version is waiting": "En ny version väntar",
     "Password for the Wi-Fi": "Lösenord till Wi-Fi",
     "PIN for the new device": "PIN till den nya enheten",
-    "Wrong PIN": "Fel PIN",
-    "Too many: wait {} min": "För många: vänta {} min",
+    "Pair a phone": "Parkoppla en mobil",
+    "Scan, or type the PIN": "Skanna, eller skriv PIN",
+    "wait {} min": "vänta {} min",
+    "Too many wrong PINs": "För många felaktiga PIN",
+    "{} is in": "{} är inne",
+    "Press for the next one": "Tryck för nästa",
+    "Temperature": "Temperatur",
+    "{} °C, good": "{} °C, bra",
+    "{} °C, too hot": "{} °C, för varmt",
+    "Sound card": "Ljudkort",
+    "Works": "Fungerar",
+    "Missing": "Saknas",
+    "Cable": "Kabel",
+    "None": "Inget",
+    "{}, its own": "{}, eget",
+    "{}, lost": "{}, borta",
     "Delete it all?": "Radera allt?",
     "Songs, play log, Wi-Fi, devices": "Låtar, spellogg, Wi-Fi, enheter",
     "Yes: hold the button for 5 s": "Ja: håll knappen i 5 s",
@@ -137,7 +153,11 @@ def words(text, sv):
 #   {"kind": "ready", "word", "foot"}                                        the address to open
 #   {"kind": "ready", "word", "big", "foot"}                                 the Wi-Fi's password in its place, or a PIN (#589)
 #   {"kind": "song", "title", "artist", "at", "length" (s or None), "clip", "foot"}
-#   {"kind": "big", "head", "rows", "mark"}                                  what has to be read from a distance; mark: off, ok, bad or wait
+#   {"kind": "pair", "word", "big", "foot", "qr"}                            a QR code that lets a phone in, and the PIN (#764)
+#   {"kind": "status", "rows": (what, how it is, its name, bars or None), "foot"}   a page that the button turns to; the name is cut when it is long
+#   {"kind": "big", "head", "rows", "mark"}                                  what has to be read from a distance; mark: off, ok, bad or wait. With
+#                                                                            "name", for the {} of the head, it is cut when it is long
+# A song and Ready have `links`, how the computer is connected (connections).
 
 def notice(mark, head, *rows):
     return {"kind": "big", "mark": mark, "head": head, "rows": rows}
@@ -146,7 +166,8 @@ def notice(mark, head, *rows):
 def says(now, sv=False, turn=0):
     """The page and the lamp for how things are: `now` has `engine` (its STATUS, or None), `waited` (s without an answer), `update` (a word),
     `card` (whether there is a USB sound card), `addresses`, `wifi` (the box's own: its name and password, or None) and `pin` (what to type on a screen that
-    asks to be let in; the minutes, a number, when it has to wait)."""
+    asks to be let in; the minutes, a number, when it has to wait), `code` (the QR code that lets a phone in), `turned` (the page that the button turned to: pair,
+    status or None), `links` (how it is connected) and `heat` (the temperature, and from where on it is too hot)."""
     w = lambda t: words(t, sv)
     name, engine, update = "OV DJ Engine", now["engine"], now["update"]
     if now.get("empty") == "working":
@@ -161,6 +182,10 @@ def says(now, sv=False, turn=0):
         if now["waited"] < PATIENCE:
             return {"kind": "start", "word": w("Starting …")}, "blink"
         return notice("bad", w("Not running"), name, w("Switch the power off and on")), "fault"
+    if now.get("turned") == "status":
+        return status(now, sv), "on"
+    if now.get("turned") == "pair" and (page := pairs(now, sv)):
+        return page, "on"
     if not now["card"]:
         return notice("bad", w("No sound"), w("The USB sound card is missing"), "ovdj.local"), "fault"
     if engine.get("sound") is False:
@@ -168,18 +193,17 @@ def says(now, sv=False, turn=0):
     # whoever has only this box to go by, sees here how to get in (#589): the PIN when a screen asks for one, but not over the music while there is
     # another screen to ask, and the Wi-Fi in turn with Ready until there is a screen
     song, alone = engine.get("playing"), not engine.get("screens")
+    links = now.get("links") or []
     if engine.get("asking") and now.get("pin") is not None and (alone or not song):
-        if isinstance(now["pin"], int):
-            return notice("bad", w("Wrong PIN"), w("Too many: wait {} min").format(now["pin"])), "on"
-        return {"kind": "ready", "word": "PIN", "big": now["pin"][:3] + " " + now["pin"][3:], "foot": w("PIN for the new device")}, "on"
+        return pairs(now, sv), "on"
     if song:
         n = engine.get("screens") or 0
         length = song.get("length")
         return {"kind": "song", "title": " ".join(song["title"].split()), "artist": " ".join((song.get("artist") or "").split()), "at": (song.get("position") or 0) / 1000,
             "length": length / 1000 if length else None, "clip": song.get("clip"),
-            "foot": "ovdj.local   ·   " + (w("1 device") if n == 1 else w("{} devices").format(n))}, "on"
+            "foot": "ovdj.local   ·   " + devices(n, sv), "links": links}, "on"
     if alone and now.get("wifi") and turn % 4 >= 2:
-        return {"kind": "ready", "word": now["wifi"][0], "big": now["wifi"][1], "foot": w("Password for the Wi-Fi")}, "on"
+        return {"kind": "ready", "word": now["wifi"][0], "big": now["wifi"][1], "foot": w("Password for the Wi-Fi"), "links": links}, "on"
     # the venue's network that it was to be on (#657)
     network = now.get("network") or {}
     foot, venue = list(now["addresses"]), network.get("venue")
@@ -190,7 +214,43 @@ def says(now, sv=False, turn=0):
     foot = foot or [w("no network")]
     if update in ("ready", "waiting"):
         foot.append(w("A new version is waiting"))
-    return {"kind": "ready", "word": w("Ready"), "foot": foot[turn % len(foot)]}, "on"
+    return {"kind": "ready", "word": w("Ready"), "foot": foot[turn % len(foot)], "links": links}, "on"
+
+
+def devices(n, sv):
+    return words("1 device", sv) if n == 1 else words("{} devices", sv).format(n)
+
+
+def pairs(now, sv=False):
+    """The QR code that lets a phone in, and the PIN for a computer or a phone without a camera. After too many wrong PINs the code is good still."""
+    w, code, pin = lambda t: words(t, sv), now.get("code"), now.get("pin")
+    if pin is None:
+        return None
+    waits = isinstance(pin, int)
+    return {"kind": "pair", "word": w("Pair a phone"), "big": w("wait {} min").format(pin) if waits else pin[:3] + " " + pin[3:],
+        "foot": w("Too many wrong PINs" if waits else "Scan, or type the PIN" if code else "PIN for the new device"), "qr": code or []}
+
+
+def status(now, sv=False):
+    w, engine, links = lambda t: words(t, sv), now["engine"], now.get("links") or []
+    heat, hot = now.get("heat") or (None, None)
+    warm = "–" if heat is None else (w("{} °C, too hot" if heat >= hot else "{} °C, good") if hot else "{} °C").format(round(heat))
+    on, wifi = now.get("network") or {}, next((l for l in links if l["kind"] in ("venue", "own")), None)
+    if wifi is None:
+        wifi = "{}", w("None"), None
+    elif wifi["kind"] == "own":
+        wifi = w("{}, its own"), (now.get("wifi") or ("OV DJ",))[0], None
+    else:
+        gone = wifi["lost"] and on.get("wifi") == "own"
+        wifi = w("{}, lost") if gone else "{} …" if wifi["lost"] else "{}", on.get("venue") or "Wi-Fi", 0 if wifi["lost"] else wifi["bars"]
+    out = next((l["kind"] for l in links if l["internet"]), None)
+    sound = "Missing" if not now["card"] else "No sound" if engine.get("sound") is False else "Works"
+    return {"kind": "status", "rows": ((w("Temperature"), warm, "", None), ("Wi-Fi", *wifi), ("Internet", "Wi-Fi" if out == "venue" else w("Cable" if out else "None"), "", None),
+        (w("Sound card"), w(sound), "", None)), "foot": devices(engine.get("screens") or 0, sv)}
+
+
+def came(name, sv=False):
+    return notice("ok", words("{} is in", sv), words("Press for the next one", sv)) | {"name": name}
 
 
 def tells(level, sv=False):
@@ -204,20 +264,21 @@ def ended(why, sv=False):
     return notice("ok", words("Safe to switch off", sv), *(["Nu kan du bryta strömmen"] if sv else []), words("Press the button to start again", sv)), "off"
 
 
-def pressed(engine, update, asked, asleep=False):
-    """What a press of the button does: `shut` down, `ask` for a second press, or `no`. `asked`: it is the second. `asleep`: only the screen saver
-    was seen, and somebody may just want to wake it."""
+def pressed(update, asked, asleep, shown):
+    """What a press of the button does: `shut` down, when it was `asked` whether to; only wake the display (None), when somebody saw no more than the
+    screen saver; else turn to the next page after the one that is `shown`: pair, status or main. `no` in the middle of an update."""
     if update in ("installing", "restarting"):
         return "no"
-    lost = engine and (engine.get("playing") or engine.get("game"))
-    return "ask" if (lost or asleep) and not asked else "shut"
+    if asked:
+        return "shut"
+    return None if asleep else {"pair": "status", "status": "main"}.get(shown, "pair")
 
 
 def asks(engine, sv=False):
     engine = engine or {}
     if not (engine.get("playing") or engine.get("game")):
-        return notice("off", words("Shut down?", sv), words("Press again within 4 seconds", sv)), "blink"
-    return notice("off", words("Music plays" if engine.get("playing") else "A game is on", sv), words("Press again to shut down", sv)), "blink"
+        return notice("off", words("Shut down?", sv), words("Yes: press within 4 seconds", sv)), "blink"
+    return notice("off", words("Music plays" if engine.get("playing") else "A game is on", sv), words("Press to shut down", sv)), "blink"
 
 
 def empties(held, stick, sv=False, turn=0):
@@ -244,6 +305,7 @@ class Engine:
     def __init__(self):
         self.sock = self.lines = None
         self.last, self.heard = None, time.monotonic()
+        self.used()
 
     def status(self, patience=3):
         now = self.ask(patience)
@@ -269,6 +331,44 @@ class Engine:
         v = self.ask(2, "PAIR")
         return (v["pin"] or -(-v.get("seconds", 0) // 60)) if v and "pin" in v else None
 
+    def code(self):
+        """The QR code of a link that lets one phone in (#764), for as long as it is good: a new one when it has been used (`used`), or the engine
+        has started again. None: this engine has none."""
+        if time.monotonic() >= self.good:
+            v = self.ask(2, "PAIR LINK")
+            self.link, self.good = (v or {}).get("qr"), time.monotonic() + max(5, (v or {}).get("seconds", 0) - 5)
+        return self.link
+
+    def used(self):
+        self.link, self.good = None, 0
+
+    def paired(self):
+        """The devices that came by the PIN or by the display's code, each with when; None when there is no answer."""
+        out = {}
+        try:
+            self.say(2, "PAIRED")
+            while line := self.lines.readline():
+                if line.startswith("200 PAIRED"):
+                    while (line := self.lines.readline()).strip():
+                        v = json.loads(line)
+                        if not v.get("by"):
+                            out[v["name"]] = v.get("paired")
+                    return out
+                if line[:1] in "45":
+                    return None
+        except (OSError, ValueError, KeyError):
+            pass
+        self.close()
+        return None
+
+    def heat(self):
+        """The temperature last measured, and from where on it is too hot, as Health has them (#737); None for what is not known."""
+        v = self.ask(2, "SUBSCRIBE HEALTH", "101 HEALTH")
+        if v:
+            self.ask(2, "UNSUBSCRIBE HEALTH", "202 UNSUBSCRIBE", False)  # else it would count as a device
+        known = [t for t in ((v or {}).get("hour") or {}).get("temp") or [] if t is not None]
+        return known[-1] if known else None, (((v or {}).get("limits") or {}).get("temp") or [None])[0]
+
     def cover(self, clip):
         """The picture of a song as its file has it, or None."""
         quoted = clip.replace("\\", "\\\\").replace('"', '\\"')
@@ -286,17 +386,24 @@ class Engine:
         self.close()
         return None
 
-    def ask(self, patience, what="STATUS"):
+    def say(self, patience, what):
+        if self.sock is None:
+            self.sock = socket.create_connection(("127.0.0.1", PORT), patience)
+            self.lines = self.sock.makefile("r", encoding="utf-8", newline="\n")
+            self.sock.sendall(b"HELLO 0.1 ovdj-panel\r\n")
+        self.sock.settimeout(patience)
+        self.sock.sendall(what.encode() + b"\r\n")
+
+    def ask(self, patience, what="STATUS", answer=None, more=True):
+        """What stands on the line after the answer; {} for one without, and for a word that the engine does not know."""
+        answer = answer or "201 " + what.split()[0]
         try:
-            if self.sock is None:
-                self.sock = socket.create_connection(("127.0.0.1", PORT), patience)
-                self.lines = self.sock.makefile("r", encoding="utf-8", newline="\n")
-                self.sock.sendall(b"HELLO 0.1 ovdj-panel\r\n")
-            self.sock.settimeout(patience)
-            self.sock.sendall(what.encode() + b"\r\n")
+            self.say(patience, what)
             until = time.monotonic() + patience
             while time.monotonic() < until and (line := self.lines.readline()):
-                if line.startswith("201 " + what):
+                if line.startswith(answer):
+                    if not more:
+                        break
                     v = json.loads(self.lines.readline())
                     if isinstance(v, dict):
                         return v
@@ -314,6 +421,7 @@ class Engine:
         if self.sock:
             self.sock.close()
         self.sock = self.lines = None
+        self.used()  # an engine that has started again does not know it
 
 
 def update():
@@ -351,6 +459,54 @@ def network():
             return dict(line.rstrip("\n").split(" ", 1) for line in f if " " in line)
     except (OSError, ValueError):
         return {}
+
+
+def said(*command):
+    try:
+        return subprocess.run(command, capture_output=True, text=True, timeout=5, env=os.environ | {"LC_ALL": "C"}).stdout
+    except (OSError, ValueError, subprocess.SubprocessError):
+        return ""
+
+
+def bars(dbm):
+    """Of four, for how well a Wi-Fi is heard."""
+    return next((n for n, least in ((4, -55), (3, -65), (2, -75)) if dbm >= least), 1)
+
+
+def connections(on):
+    """How this computer is connected, `on` being what the kit says of its Wi-Fi (network): a cable, the venue's Wi-Fi and the box's own, each with
+    `bars`, whether it carries the `internet`, and whether it is `lost`. The internet goes by the way out that the computer itself takes; whether it gets
+    through is known only where NetworkManager is set to ask."""
+    # a colon in a name is written \\:
+    cards = [re.split(r"(?<!\\):", l) for l in said("nmcli", "-t", "-f", "DEVICE,TYPE,STATE,IP4-CONNECTIVITY", "device").splitlines()]
+    up = {c[0]: (c[1], c[3]) for c in cards if len(c) == 4 and c[2].startswith("connected")}
+    try:
+        ways = sorted((r.get("metric", 0), r["dev"]) for r in json.loads(said("ip", "-j", "-4", "route", "show", "default") or "[]") if "dev" in r)
+    except (ValueError, KeyError, TypeError):
+        ways = []
+    out = next((dev for _, dev in ways if up.get(dev, ("", "none"))[1] not in ("none", "portal", "limited")), None)
+    all_of = []
+    if cable := [dev for dev, (kind, _) in up.items() if kind == "ethernet"]:
+        all_of.append({"kind": "cable", "bars": None, "internet": out in cable, "lost": False})
+    radio, venue = [dev for dev, (kind, _) in up.items() if kind == "wifi"], on.get("wifi") == "venue" and on.get("address")
+    if on.get("venue"):
+        heard = re.search(r"signal: *(-\d+)", said("iw", "dev", radio[0], "link")) if venue and radio else None
+        all_of.append({"kind": "venue", "bars": bars(int(heard[1])) if heard else 1 if venue else 0, "internet": bool(venue) and out in radio, "lost": not venue})
+    if on.get("wifi") == "own":
+        all_of.append({"kind": "own", "bars": None, "internet": False, "lost": False})
+    return all_of
+
+
+class Links:
+    """The same, looked at beside all else."""
+
+    def __init__(self):
+        self.now = []
+
+    def follow(self):
+        while True:
+            self.now = connections(network())
+            time.sleep(5)
 
 
 def usb_card():
@@ -657,6 +813,42 @@ def mark(name):
     return WIDTH, HEIGHT, bytes(c.dots)
 
 
+# a dot each: small things that a font does not have
+SIGNS = {"cable": ("...#####...", "...#...#...", "...#...#...", ".#########.", ".#.#.#.#.#.", ".#.#.#.#.#.", ".#.......#.", ".#.......#.", ".#########."),
+    "own": (".#.......#.", "#..#...#..#", "#.#..#..#.#", "#.#.###.#.#", "#.#..#..#.#", "#..#.#.#..#", ".#...#...#.", ".....#.....", "...#####..."),
+    "globe": ("...###...", ".##.#.##.", ".#..#..#.", "#########", "#..#.#..#", "#########", ".#..#..#.", ".##.#.##.", "...###...")}
+
+
+def sign(c, name, x, y, grey):
+    for row, line in enumerate(SIGNS[name]):
+        for col, dot in enumerate(line):
+            if dot == "#":
+                c.box(x + col, y + row, x + col + 1, y + row + 1, grey)
+
+
+def strength(c, n, x, y, grey):
+    """Bars for a Wi-Fi's signal."""
+    for i, high in enumerate((3, 5, 7, 9)):
+        c.box(x + i * 3, y + 9 - high, x + i * 3 + 2, y + 9, grey if i < n else 3)
+
+
+def linked(c, links, right):
+    """How the computer is connected, at the right end of the last row; where that begins."""
+    for link in reversed(links):
+        x = right - (22 if link["internet"] else 11)
+        if link["kind"] == "venue":
+            strength(c, 4 if link["lost"] else link["bars"], x, 51, 6 if link["lost"] else 11)
+        else:
+            sign(c, link["kind"], x, 51, 11)
+        if link["lost"]:
+            for i in range(11):
+                c.box(x + i, 60 - i, x + i + 1, 61 - i, 15)
+        if link["internet"]:
+            sign(c, "globe", x + 13, 51, 15)
+        right = x - 9
+    return right
+
+
 def paint(art, page, t, levels=((0, 0), (0, 0)), picture=None, before=None):
     """The page as a Canvas, `t` seconds after it came. `before`: the start page that this one, Ready, takes over from, and how long that had turned."""
     c, kind, n = Canvas(art), page["kind"], int(t / PICTURE + 0.01)
@@ -668,6 +860,29 @@ def paint(art, page, t, levels=((0, 0), (0, 0)), picture=None, before=None):
             c.text(76, 54, page["word"], "Medium15", 9)
             # comes in from the left
             c.box(76 + int(seen * 180), 0, WIDTH, HEIGHT, 0)
+    elif kind == "pair":
+        # dark on light, two dots a module: some cameras do not read it the other way round. The last row is free, as the picture moves a dot
+        if page["qr"]:
+            c.box(0, 0, 64, 63, 15)
+        else:  # an engine without links
+            c.put(0, 2, art.film("logo", 33))
+        edge = (64 - 2 * len(page["qr"])) // 2
+        for y, row in enumerate(page["qr"]):
+            for x, dot in enumerate(row):
+                if dot == "1":
+                    c.box(edge + 2 * x, edge + 2 * y, edge + 2 * x + 2, edge + 2 * y + 2, 0)
+        for base, text, font, grey in ((21, page["word"], "SemiBold19", 15), (45, page["big"], "SemiBold25", 15), (60, page["foot"], "Medium12", 8)):
+            c.text(74, base, text, font, grey)
+    elif kind == "status":
+        wide = art.wide("Medium13", page["foot"])
+        for i, (what, how, name, signal) in enumerate(page["rows"]):
+            x, base = 92, (13, 28, 43, 59)[i]  # from the top of a ° to the end of a g on the last row
+            c.text(0, base, what, "Medium13", 8)
+            if signal is not None:
+                strength(c, signal, x, base - 9, 15)
+                x += 16
+            c.text(x, base, how.format(art.cut("Medium15", name, WIDTH - 2 - x - art.wide("Medium15", how.replace("{}", "")))) if name else how, "Medium15")
+        c.text(WIDTH - 1, 59, page["foot"], "Medium13", 8, right=True)
     elif kind == "ready":
         turned, grey = 33, 1.0
         if before:
@@ -682,7 +897,8 @@ def paint(art, page, t, levels=((0, 0), (0, 0)), picture=None, before=None):
         big, room = page.get("big", "ovdj.local"), WIDTH - 2 - 74
         # a password of one's own may be long; it is never cut, as it would be wrong then
         size = next((f for f in ("SemiBold25", "SemiBold19", "Medium15", "Medium12") if art.wide(f, big) <= room), "Medium11")
-        for base, text, font, light in ((21, art.cut("SemiBold19", page["word"], room), "SemiBold19", 15), (45, big, size, 15), (60, art.cut("Medium12", page["foot"], room), "Medium12", 8)):
+        ends = linked(c, page.get("links") or (), WIDTH - 2) if grey == 1 else WIDTH - 2
+        for base, text, font, light in ((21, art.cut("SemiBold19", page["word"], room), "SemiBold19", 15), (45, big, size, 15), (60, art.cut("Medium12", page["foot"], ends - 74), "Medium12", 8)):
             c.text(74, base, text, font, round(light * grey))
     elif kind == "song":
         left, right, length = 0, 220, page["length"]
@@ -700,6 +916,7 @@ def paint(art, page, t, levels=((0, 0), (0, 0)), picture=None, before=None):
             c.box(left, 40, left + round((right - left) * at / length), 44, 15)
         c.text(left, 32, art.cut("Medium13", page["artist"], room), "Medium13", 10)
         c.text(0, 60, page["foot"], "Medium12", 7)
+        linked(c, page.get("links") or (), 220)
         for x, v, peak, name in zip((228, 244), *levels, "LR"):
             for i in range(12):
                 lit, top = v * 12 > i, 46 - i * 4
@@ -711,8 +928,11 @@ def paint(art, page, t, levels=((0, 0), (0, 0)), picture=None, before=None):
             c.put(-2, 6, art.film("record", n))
         else:
             c.put(0, 0, mark(page["mark"]))
-        size = next((s for s in range(28, 24, -1) if art.wide(f"SemiBold{s}", page["head"]) <= WIDTH - 1 - 62), 24)
-        c.text(62, 27, page["head"], f"SemiBold{size}")
+        room, head = WIDTH - 1 - 62, page["head"].format(page["name"]) if "name" in page else page["head"]
+        size = next((s for s in range(28, 24, -1) if art.wide(f"SemiBold{s}", head) <= room), 24)
+        if "name" in page:
+            head = page["head"].format(art.cut(f"SemiBold{size}", page["name"], room - art.wide(f"SemiBold{size}", page["head"].replace("{}", ""))))
+        c.text(62, 27, head, f"SemiBold{size}")
         for i, row in enumerate(page["rows"]):
             c.text(62, 44 + i * 15, row, "Medium14", 11)
     return c
@@ -734,7 +954,7 @@ class Show:
 
     def same(self, page):
         """Whether it goes on, and only its numbers have changed."""
-        what = lambda p: p and (p["kind"], p.get("clip"), p.get("title"), p.get("artist"), p.get("head"))
+        what = lambda p: p and (p["kind"], p.get("clip"), p.get("title"), p.get("artist"), p.get("head"), p.get("name"))
         return what(page) == what(self.page)
 
     def next(self, page, t, idle=0, told=0, levels=((0, 0), (0, 0)), picture=None):
@@ -900,20 +1120,25 @@ class Steady:
 
 
 class Hold:
-    """How long the button has been held, and whether since this program started."""
+    """How long the button has been held, and whether since this program started. `done`: the hold that something has come of already."""
 
     def __init__(self):
-        self.since, self.up, self.first = None, 0, True
+        self.since, self.up, self.first, self.done = None, 0, True, None
 
     def see(self, down, t):
+        """Whether it has just been held for so long that it asks whether to shut down."""
         if down:
             self.up = 0
             if self.since is None:
                 self.since = t
+            if not self.first and self.since != self.done and t - self.since >= HELD:
+                self.done = self.since
+                return True
         else:
             self.up += 1
             if self.up >= 3:  # it bounces
                 self.since, self.first = None, False
+        return False
 
     def long(self, t):
         since = self.since
@@ -948,7 +1173,7 @@ class Line:
 
 
 def watch(presses, hold):
-    """The time of each press into `presses`, and how long it is held into `hold`, for ever. On its own, as the display and the engine may keep the rest waiting."""
+    """Each press into `presses`, as (time, whether it is a long one, which comes after its short one), and how long it is held into `hold`, for ever. On its own, as the display and the engine may keep the rest waiting."""
     told = None
     while True:
         line = None
@@ -958,9 +1183,11 @@ def watch(presses, hold):
             told = None
             while True:
                 down = line.held()
-                hold.see(down, time.monotonic())
+                long = hold.see(down, time.monotonic())
                 if steady.press(down):
-                    presses.put(time.monotonic())
+                    presses.put((time.monotonic(), False))
+                if long:
+                    presses.put((time.monotonic(), True))
                 time.sleep(0.02)
         except OSError as e:
             if str(e) != told:
@@ -1009,7 +1236,8 @@ class Part:
 class Mind:
     """What there is to say, and what a press does: on its own, as the engine may keep it waiting, and the picture has to go on."""
 
-    def __init__(self, covers):
+    def __init__(self, covers, links):
+        self.links = links
         self.engine, self.covers, self.presses, self.hold = Engine(), covers, queue.SimpleQueue(), Hold()
         self.awake = time.monotonic()
         self.now = {"kind": "start", "word": words("Starting …", swedish())}, "blink", self.awake  # the page, the lamp, and when that was so
@@ -1052,13 +1280,17 @@ class Mind:
 
     def on(self):
         engine, known, looked, before, wifi, asked_wifi = self.engine, [], -99, None, None, -99
-        asked, question, down = -ASK, None, None  # when a second press was asked for, and how; when the computer was told to shut down
+        asked, question, down = -ASK, None, None  # when it was asked whether to shut down, and how; when the computer was told to
+        turned, back = None, 0  # the page that the button turned to, and until when
+        there, new_one, new_at = None, None, -CAME  # who had paired when the pairing page came; who came by it, and when
+        heat, felt = None, -99
         level, level_at = output_level(), -CHANGED
-        next_look = 0
+        next_look, was_on = 0, network()
         while True:
             now = time.monotonic()
-            if self.hold.first and (self.hold.long(now) or 0) >= HELD:
-                self.hold.first = False
+            since = self.hold.since if self.hold.since != self.hold.done else None
+            if self.hold.first and since is not None and now - since >= HELD:
+                self.hold.done = since
                 if time.clock_gettime(time.CLOCK_BOOTTIME) < EARLY and not emptying() and update() not in ("installing", "restarting"):
                     if self.whether_to_empty() and does(EMPTIES, "deletes everything"):
                         begun = time.monotonic()
@@ -1067,22 +1299,29 @@ class Mind:
                             time.sleep(0.2)
                     while not self.presses.empty():
                         self.presses.get()  # they were answers
+                    self.hold.done = self.hold.since
                     next_look = 0
                     continue
-            until = min([next_look] + ([asked + ASK] if question else []))
+            until = min([next_look] + ([asked + ASK] if question else []) + ([since + HELD] if since is not None and self.hold.first else []))
             try:
-                at = self.presses.get(timeout=max(0, until - now))
+                at, long = self.presses.get(timeout=max(0, until - now))
             except queue.Empty:
-                at = None
-            if at is not None:
-                asleep, now = self.idle() >= SAVE, engine.for_a_press()
-                # one that came with the first is a double tap, by somebody who has not read the question
-                what = "no" if down or emptying() == "working" else pressed(now, update(), TAP <= at - asked < ASK, asleep or question)
-                self.awake = time.monotonic()
-                if what == "ask":
-                    question = asks(now, swedish())
+                at, long = None, False
+            if long:
+                if not down and emptying() != "working" and update() not in ("installing", "restarting"):
+                    question, turned = asks(engine.for_a_press(), swedish()), None
                     self.says(*question)
-                    asked = time.monotonic()
+                    asked = self.awake = time.monotonic()
+                continue
+            if question and at is not None and at <= asked:
+                continue  # by somebody who has not read the question
+            if at is not None:
+                asleep = self.now[0]["kind"] == "ready" and self.idle() >= SAVE
+                what = "no" if down or emptying() == "working" else pressed(update(), question, asleep, self.now[0]["kind"])
+                self.awake = time.monotonic()
+                if what in ("pair", "status", "main"):
+                    turned, back = what if what != "main" else None, time.monotonic() + (PAIR if what == "pair" else STATUS)
+                    new_at, next_look = -CAME, 0
                 elif what == "shut":
                     self.says(*shuts(swedish()))
                     down = time.monotonic() if does(POWEROFF, "shutting down") else None
@@ -1105,13 +1344,36 @@ class Mind:
             idle = now is not None and not now.get("screens") and not now.get("playing")
             if idle and time.monotonic() - asked_wifi >= 60:
                 wifi, asked_wifi = engine.wifi(), time.monotonic()
-            pin, on = engine.pin() if now and now.get("asking") else None, network()
-            how = {"engine": now, "waited": waited, "update": update(), "card": usb_card(), "addresses": known, "network": on, "wifi": wifi, "pin": pin, "empty": emptying()}
+            on = network()
+            if on != was_on:
+                was_on = on
+                engine.used()  # the link is another where everything is encrypted
+            if there is not None and (paired := engine.paired()) is not None:
+                if fresh := [n for n, at in paired.items() if there.get(n, "") != at]:
+                    new_one, new_at, turned, there = fresh[-1], time.monotonic(), None, None
+                    engine.used()
+            if turned and time.monotonic() >= back:
+                turned = None
+            if turned == "status":
+                if time.monotonic() - felt >= 10:
+                    heat, felt = engine.heat(), time.monotonic()
+                if wifi is None and on.get("wifi") == "own":
+                    wifi = engine.wifi()
+            pair = now is not None and (turned == "pair" or now.get("asking"))
+            pin, code = (engine.pin(), engine.code()) if pair else (None, None)
+            how = {"engine": now, "waited": waited, "update": update(), "card": usb_card(), "addresses": known, "network": on, "wifi": wifi, "pin": pin, "empty": emptying(),
+                "code": code, "turned": turned, "links": self.links.now, "heat": heat}
             page, light = says(how, sv, int(time.monotonic() / TURN))
+            if page["kind"] != "pair":
+                there = None
+            elif there is None:
+                there = engine.paired()
+            if time.monotonic() - new_at < CAME and page["kind"] in ("song", "ready", "pair"):
+                page = came(new_one, sv)
             if (now_at := output_level()) != level:
                 level, level_at, self.awake = now_at, time.monotonic(), time.monotonic()
             # over a song and Ready, never over a fault, an update or a PIN
-            if time.monotonic() - level_at < CHANGED and (page["kind"] == "song" or page["kind"] == "ready" and pin is None):
+            if time.monotonic() - level_at < CHANGED and page["kind"] in ("song", "ready"):
                 page = tells(level, sv)
             if (clip := page.get("clip")) and clip not in self.covers.made:
                 self.covers.make(clip, engine.cover(clip))
@@ -1124,10 +1386,10 @@ class Mind:
 
 
 def run():
-    show, levels, covers = Show(Art(ART)), Levels(), Covers()
-    mind = Mind(covers)
+    show, levels, covers, links = Show(Art(ART)), Levels(), Covers(), Links()
+    mind = Mind(covers, links)
     display, lamp = Part(Display, "display"), Part(Lamp, "lamp")
-    for each, args in ((watch, (mind.presses, mind.hold)), (mind.think, ()), (levels.follow, ())):
+    for each, args in ((watch, (mind.presses, mind.hold)), (mind.think, ()), (links.follow, ()), (levels.follow, ())):
         threading.Thread(target=each, args=args, daemon=True).start()
     drawn = 0
     while True:
@@ -1198,10 +1460,17 @@ def check():
 def draw(path):
     art, busy = Art(ART), {"title": "Knock Me Off My Feet", "artist": "Åke Öström", "position": 81_000, "length": 217_000}
     base = {"engine": {"screens": 2, "playing": None, "sound": True}, "waited": 0, "update": None, "card": True, "addresses": ["10.42.0.1"]}
+    # no code that works, only one that looks like it
+    code = ["".join("01"[x * y * 7 % 3 == 0] for x in range(25)) for y in range(25)]
+    link = lambda kind, bars=None, internet=False, lost=False: {"kind": kind, "bars": bars, "internet": internet, "lost": lost}
+    linked = [([link("own")], {"wifi": "own"}, 52), ([link("cable", internet=True), link("venue", 3)], {"wifi": "venue", "venue": "Norrvik Ishall", "address": "192.168.7.31"}, 71),
+        ([link("venue", 0, lost=True), link("own")], {"wifi": "own", "venue": "Norrvik Ishall"}, None)]
     engine, plays = base["engine"], base["engine"] | {"playing": busy}
     all_of = [({"engine": None}, 0), ({}, 0), ({"engine": plays}, 0), ({"update": "waiting"}, 1), ({"update": "installing"}, 0), ({"card": False}, 0),
         ({"engine": engine | {"sound": False}}, 0), ({"engine": None, "waited": 999}, 0),
-        ({"engine": engine | {"screens": 0}, "wifi": ("OV DJ", "k7mqp3xw9d")}, 2), ({"engine": engine | {"asking": True}, "pin": "048213"}, 0)]
+        ({"engine": engine | {"screens": 0}, "wifi": ("OV DJ", "k7mqp3xw9d")}, 2), ({"engine": engine | {"asking": True}, "pin": "048213"}, 0),
+        *(({"engine": plays, "turned": "pair", "code": code, "pin": pin}, 0) for pin in ("048213", 20)),
+        *(({"engine": plays, "links": links, "network": on, "wifi": ("OV DJ", ""), "heat": (heat, 70), "turned": turned}, 0) for links, on, heat in linked for turned in (None, "status"))]
     with open(path, "wb") as f:
         for sv in (False, True):
             for page in [says(base | more, sv, turn)[0] for more, turn in all_of] + [asks(plays, sv)[0], asks(engine | {"game": True}, sv)[0], asks(engine, sv)[0], shuts(sv)[0],

@@ -1621,7 +1621,7 @@ Engine runs on the laptop. Phone and laptop are on the same Wi-Fi. Find the lapt
 
 ### C1. Open it and pair **[HW]**
 
-Covers: DC-93, DC-191, RP-28, RP-29, RP-30, RP-233, RW-57, SEC-7, SEC-9, SEC-19
+Covers: DC-93, DC-191, RP-28, RP-29, RP-30, RP-233, RP-235, RW-57, SEC-7, SEC-9, SEC-18, SEC-19
 Needs: a phone or a tablet, and the standard game.
 
 1. On the phone, open `http://LAPTOP-ADDRESS:5271/`. → **Pair this device**. It shows and does nothing before that.
@@ -1631,9 +1631,9 @@ Needs: a phone or a tablet, and the standard game.
 5. Close the page and open it again. Restart Engine. → No PIN is asked for.
 6. On the phone, press **⋯** and **Pair another device**. → A new PIN: the first one is used up.
 7. Press **⋯** and **Forget this device**. → It asks for a PIN again. Pair it.
-8. With a box: the laptop and a phone that has never been there are on the box's Wi-Fi. On the laptop, press **Pair another device** in
-   **Setup › OV DJ Engine**. → A QR code beside the PIN.
-9. Point the phone's camera at the code and open the link. → The screen opens, with no PIN, and says whose device let it in. The laptop says
+8. With a box on its own Wi-Fi, and a phone that has never been there: on the laptop, press **Pair another device** in **Setup › OV DJ Engine**. →
+   Two QR codes beside the PIN. Point the phone's camera at the first one. → It joins the Wi-Fi, with nothing to type.
+9. Point the camera at the second code and open the link. → The screen opens, with no PIN, and says whose device let it in. The laptop says
    which phone is in. Do it with an iPhone and with an Android phone.
 10. Read the same code with another phone (a photo of it will do). → It is asked for the PIN, and told that the code has been used.
 11. On a paired phone, press **⋯** and **Pair another device**, tick **View only**, and let another phone read it. → It is in, and only looks.
@@ -2152,7 +2152,7 @@ Needs: a Raspberry Pi 4, a spare SD card, a USB sound card, a network cable, and
 
 ### G2. Play from a phone **[HW]**
 
-Covers: RP-217, RP-226, SP-16, KT-27, SEC-1
+Covers: RP-217, RP-226, RP-234, SP-16, KT-27, KT-39, SEC-1, SEC-18
 Needs: G1. The Pi, its sound card and a phone. The box's display if there is one.
 
 1. Pull the power, wait 10 seconds and plug it in. → After about a minute the phone finds the network **OV DJ**.
@@ -2164,6 +2164,8 @@ Needs: G1. The Pi, its sound card and a phone. The box's display if there is one
 4. Run `sudo ovdj-kit sound` on the Pi. → The outputs. Choose another with `sudo ovdj-kit sound NAME`, for example HDMI. Then go back.
 5. Copy a song of your own to `/home/ovdj/Music`. → It is in **Media** after a few seconds.
 6. Connect OV DJ Desktop on a laptop on the same Wi-Fi to `ovdj.local`. → It asks for the PIN (after the update that brought #664 also a device that was paired before), and the display shows it. Pair. The guide opens here too: press **Skip**. **Setup › Spotify** asks to fetch Widevine first (G11).
+7. With a display: press the button on the front once, point another phone's camera at the code on the display, from 5 to 10 cm, and open the link. → It is in, with no PIN, and the display says which
+   phone it is (#764). Do it with an iPhone and with an Android phone, and send a photo of the display. A phone that cannot read it can type the PIN beside it.
 
 ### G3. Another Wi-Fi name and password **[HW]**
 
@@ -2310,7 +2312,7 @@ Client ID, to write in **Setup › Spotify**. For private listening, not at a ga
 
 ### G12. The box: display, lamp, sound card and Wi-Fi **[HW]**
 
-Covers: RP-207, RP-208, RP-209, RP-213, RP-214, RP-215, RP-218, KT-4, KT-6, KT-7, KT-8, KT-9, KT-10, KT-13
+Covers: RP-207, RP-208, RP-209, RP-213, RP-214, RP-215, RP-218, RP-234, KT-4, KT-6, KT-7, KT-8, KT-9, KT-10, KT-13, KT-37, KT-38, KT-39, KT-40, KT-41, KT-42
 Needs: the box of #532, with a card as in G9 and an `admin` password in **ovdj-kit.txt**. None of this has been tried on a real Pi.
 
 1. Plug the power in. → The green lamp blinks, and on the display the logo turns, with **OV DJ** and **Startar …** Within some minutes the lamp is steady, and the display goes over,
@@ -2326,20 +2328,25 @@ Needs: the box of #532, with a card as in G9 and an `admin` password in **ovdj-k
    Within a second OV DJ Desktop says that the sound output is lost, and where the sound goes meanwhile (#604). Put it back. → The song is back in LINE OUT within
    some seconds, the warning is gone, and the lamp is steady.
 6. Run `nmcli device` on the box. → One Wi-Fi is connected, and the other one is **unmanaged**. Walk away with the phone, and write down how far it holds.
-7. With nothing playing and no game on, press the button on the front. → **Stänger av …** at once, and then **Avstängd. Nu kan du bryta strömmen** with the lamp off.
+7. With nothing playing and no game on, press the button on the front, some times, with a few seconds between. → **Parkoppla en mobil** with a QR code, then **Temperatur** and more, then **Klar** again: it never
+   shuts down (#764). Press once and wait. → After a minute it is back at **Klar**. Then hold the button for 3 seconds. → **Stänga av? Ja: tryck inom 4 sekunder.** Let go, and press it once. → **Stänger av …**, and then **Avstängd. Nu kan du bryta strömmen** with the lamp off.
    Write down how long it took, and whether the text is still there a minute later. Press the button. → It starts, with the shortcuts, the score and the list of what was played.
-8. Switch the power off and on once. Play a song and press the button. → **Musik spelas. Tryck igen för att stänga av**, and the song plays on. Wait 4 seconds. → The display is as before. Press,
-   wait a second, and press again. → It shuts down.
-9. Start it, start the 1st period and stop its clock, with nothing playing, and press the button once. → **Match pågår**, and it does not shut down. Run
-   `sudo systemctl --user -M ovdj@ restart ovdj-engine`, and press again when the display has the address. → The same (#582).
+8. Switch the power off and on once. Play a song and hold the button for 3 seconds. → **Musik spelas. Tryck för att stänga av**, and the song plays on. Wait 4 seconds. → The display is as before. Hold it
+   again, let go, and press once. → It shuts down.
+9. Start it, start the 1st period and stop its clock, with nothing playing, press the button once, and then hold it for 3 seconds. → The next page at the press, and **Match pågår** at the hold. It does not shut down. Run
+   `sudo systemctl --user -M ovdj@ restart ovdj-engine`, and hold it again when the display has the address. → The same (#582).
 10. Hold the button down while you switch the power on, and for two minutes more. → The display asks **Radera allt?**, and after a minute it goes on to **Klar** by itself. It stays on, and nothing is deleted.
 11. Play a song, and cut the power in the middle of it. Switch on again. → It starts as usual, with the shortcuts, the score and the list of what was played.
 12. Switch the power off for some minutes, and start the box without a network. Start the 1st period and stop its clock. Join the venue's Wi-Fi, as in G4, and
-    run `date` until the time is right. Press the button once. → **Match pågår**, and it does not shut down (#585). Write down how wrong the time was before.
+    run `date` until the time is right. Hold the button for 3 seconds. → **Match pågår**, and it does not shut down (#585). Write down how wrong the time was before.
 13. Put an update on a stick, as in G10. → While it is laid down the lamp blinks, and the display says **Uppdaterar … Stäng inte av strömmen**. Press the button
-    then. → Nothing happens.
+    then, and hold it. → Nothing happens.
 14. Leave it with nothing playing and no game on. → After 10 minutes the display is darker, and after 20 only the logo is there, and drifts. Press the button once. →
-    **Stänga av? Tryck igen inom 4 sekunder**, and after 4 seconds **Klar**. It does not shut down. Leave it for 20 minutes more, and play a song. → The song is on the display at once.
+    **Klar**, and nothing else. Leave it for 20 minutes more, and play a song. → The song is on the display at once.
+15. Press the button once, and let a phone read the code. → The display says that the phone is in, and is back where it was after 4 seconds. Press again. → Another code: the first one no longer works.
+16. The signs at the bottom right (#764). On its own Wi-Fi, a mast. Put a cable to the venue's network in. → Within some seconds a plug, with a globe when that network has internet. Join the venue's Wi-Fi, as in
+    G4, and walk away with the box. → The bars go down. Can you tell the signs apart from where you stand? Press the button twice. → **Temperatur**, **Wi-Fi**, **Internet** and **Ljudkort** say how it is, and the number of devices is right.
+    Compare the temperature with **Setup › OV DJ Engine › Health**. → The same.
 
 ### G13. Update the kit from OV DJ Desktop **[HW] [2 PC]**
 
@@ -2444,7 +2451,7 @@ nowhere but to its probes, no music plays, and nobody has earbuds in.
 
 **Power**
 18. **Cut the power** during a song, and at the rocker during an intermission. → **Pass**: G12 step 11, and the SD card is still good after five such cuts.
-19. **Ten starts and stops** with the front button. → **Pass**: all ten shut down to **Safe to switch off** and start again with the button.
+19. **Ten starts and stops** with the front button (hold it for 3 seconds, and press once). → **Pass**: all ten shut down to **Safe to switch off** and start again with the button.
 
 **At a real game** (last)
 20. One whole game with the box as the only player. → **Pass**: no silence that was not meant, no restart, and the numbers of steps 5, 7, 15 and 17 hold.
