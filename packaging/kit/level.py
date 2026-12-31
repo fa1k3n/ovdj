@@ -9,6 +9,8 @@ import array, json, math, os, subprocess, sys, time
 
 LEVELS = os.path.join(os.path.dirname(os.path.realpath(__file__)), "levels")
 FADE, STEPS = 1.0, 20  # s, and how many steps
+PATIENCE = 5.0  # s, until a setting has to be there
+RESTORE, LATER = "device.restore-routes", "device.routes.default-sink-volume"
 QUIET = 0.001  # -60 dB: a fade from nothing begins here
 RATE = 48000
 
@@ -44,16 +46,80 @@ def run(*command):
     return subprocess.run(command, check=True, capture_output=True, text=True, timeout=5).stdout
 
 
-def give(to):
-    # first the cards that come later, so that none is louder than what was chosen. Its own memory of each card's volume would be
-    run("wpctl", "settings", "device.restore-routes", "false")
-    run("wpctl", "settings", "device.routes.default-sink-volume", f"{to:.6f}")
-    there = cards(json.loads(run("pw-dump", "--no-colors")))
-    fades = [(n, steps(at, to)) for n, at in there if abs(at - to) > 1e-4]
-    for i in range(STEPS if fades else 0):
-        for n, way in fades:
-            run("wpctl", "set-volume", str(n), f"{way[i] ** (1 / 3):.4f}")  # it takes the cube root, as a slider does
+def state():
+    """The cards as in cards(), and WirePlumber's settings as they are."""
+    dump = json.loads(run("pw-dump", "--no-colors"))
+    return cards(dump), {m["key"]: m.get("value") for o in dump if (o.get("props") or {}).get("metadata.name") == "sm-settings" for m in o.get("metadata") or []}
+
+
+def same(is_now, value):
+    if type(value) is bool or type(is_now) not in (int, float):
+        return is_now is value
+    return abs(is_now - value) < 1e-5
+
+
+def keep(settings):
+    """Set them, until they are so: on a busy computer wpctl may say that it has, and has not (#757)."""
+    end = time.monotonic() + PATIENCE
+    while True:
+        now = state()[1]
+        wrong = {k: v for k, v in settings.items() if not same(now.get(k), v)}
+        if not wrong:
+            return
+        if time.monotonic() > end:
+            raise OSError("WirePlumber does not take " + ", ".join(wrong))
+        for k, v in wrong.items():
+            try:
+                run("wpctl", "settings", k, str(v).lower() if type(v) is bool else f"{v:.6f}")
+            except subprocess.CalledProcessError:
+                time.sleep(0.1)  # it did not find it yet
+
+
+def turn(n, to):
+    """False: the card has been pulled."""
+    for last in (False, False, True):
+        try:
+            run("wpctl", "set-volume", str(n), f"{to ** (1 / 3):.4f}")  # it takes the cube root, as a slider does
+            return True
+        except subprocess.CalledProcessError:
+            if n not in dict(state()[0]):
+                return False
+            if last:
+                raise
+
+
+def fade(there, to):
+    fades = {n: steps(at, to) for n, at in there if abs(at - to) > 1e-3 * to}
+    for i in range(STEPS):
+        fades = {n: way for n, way in fades.items() if turn(n, way[i])}
+        if not fades:
+            return
         time.sleep(FADE / STEPS)
+
+
+def give(to):
+    there, before = state()
+    # WirePlumber's own memory of each card's volume would be stronger than what was chosen
+    later = {RESTORE: False, LATER: to}
+    old = {k: before[k] for k in later if k in before}
+    # a card that comes in the middle of this is never louder than what was, or what is chosen
+    first = to <= before.get(LATER, 1.0)
+    try:
+        if first:
+            keep(later)
+        fade(there, to)
+        if not first:
+            keep(later)
+        fade(state()[0], to)  # and one that came meanwhile
+    except (OSError, ValueError, subprocess.SubprocessError):
+        # it is refused: all is as it was (#758)
+        for n, at in there:
+            try:
+                turn(n, at)
+            except (OSError, ValueError, subprocess.SubprocessError):
+                pass  # the others all the same
+        keep(old)
+        raise
 
 
 def tone(seconds=20):

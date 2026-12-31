@@ -9,8 +9,27 @@ sys.path.insert(0, str(HERE))
 import level
 
 
-def sink(n, name, *volumes):
-    return {"id": n, "type": "PipeWire:Interface:Node", "info": {"props": {"media.class": "Audio/Sink", "node.name": name}, "params": {"Props": [{"channelVolumes": list(volumes)}, {}]}}}
+# In the place of wpctl and pw-dump. `lost`: so many settings are said to be taken and are not. `pulled`, `stuck`: after so many turns the
+# first card is gone, or refuses.
+PIPEWIRE = """import json, os, sys
+at = os.environ["T"] + "/state"
+s = json.load(open(at)); a = sys.argv[1:]; bad = 0
+if sys.argv[0].endswith("pw-dump"):
+    sink = lambda n, name, v: {"id": n, "type": "PipeWire:Interface:Node", "info": {"props": {"media.class": "Audio/Sink", "node.name": name}, "params": {"Props": [{"channelVolumes": [v, v]}, {}]}}}
+    print(json.dumps([sink(int(n), "alsa_output.usb-Creative.analog-stereo", v) for n, v in s["cards"].items()] + [sink(31, "alsa_output.platform-hdmi", 1.0), {"id": 1, "type": "PipeWire:Interface:Core"},
+        {"id": 33, "type": "PipeWire:Interface:Metadata", "props": {"metadata.name": "sm-settings"}, "metadata": [{"key": "device.restore-routes", "value": s["restore"]}, {"key": "device.routes.default-sink-volume", "value": s["later"]}]}]))
+else:
+    s["log"].append(" ".join(a))
+    if a[0] == "settings":
+        if s["lost"]: s["lost"] -= 1
+        else: s["later" if "sink-volume" in a[1] else "restore"] = json.loads(a[2])
+    else:
+        s["turns"] += 1
+        if s["turns"] == s.get("pulled"): s["cards"].pop("30")
+        if a[1] not in s["cards"] or (a[1] == "30" and s["turns"] >= s.get("stuck", 10**9)): bad = 3; print(f"Object '{a[1]}' not found", file=sys.stderr)
+        else: s["cards"][a[1]] = float(a[2]) ** 3
+json.dump(s, open(at, "w")); sys.exit(bad)
+"""
 
 
 class Level(unittest.TestCase):
@@ -37,24 +56,59 @@ class Level(unittest.TestCase):
             self.assertEqual((len(way), way[-1]), (level.STEPS, to))
             self.assertEqual(way, sorted(way, reverse=at > to))
 
-    def test_only_usb_cards_are_turned_and_the_later_ones_first(self):
+    def give(self, to, now=1.0, later=0.5, **faults):
+        """level.py with a made-up PipeWire: two USB cards at `now`. Its exit code, what it did, and how it all is after."""
         with tempfile.TemporaryDirectory() as t:
             t = pathlib.Path(t)
-            (t / "dump").write_text(json.dumps([sink(30, "alsa_output.usb-Creative.analog-stereo", 1.0, 1.0), sink(31, "alsa_output.platform-hdmi", 1.0), {"id": 1, "type": "PipeWire:Interface:Core"}]))
-            for name, more in (("wpctl", ""), ("pw-dump", 'cat "$T/dump"')):
-                (t / name).write_text(f'#!/bin/sh\necho "{name} $*" >>"$T/log"\n{more}\n')
+            (t / "state").write_text(json.dumps({"cards": {"30": now, "32": now}, "later": later, "restore": True, "log": [], "turns": 0, "lost": 0} | faults))
+            for name in ("wpctl", "pw-dump"):
+                (t / name).write_text(f"#!{sys.executable}\n" + PIPEWIRE)
                 (t / name).chmod(0o755)
-            subprocess.run([sys.executable, HERE / "level.py", "set", "0.064"], check=True, env=os.environ | {"T": str(t), "PATH": f"{t}:{os.environ['PATH']}"})
-            log = (t / "log").read_text().splitlines()
-        self.assertEqual(log[:2], ["wpctl settings device.restore-routes false", "wpctl settings device.routes.default-sink-volume 0.064000"])
-        turned = [l.split() for l in log if "set-volume" in l]
-        self.assertEqual({l[2] for l in turned}, {"30"})
-        self.assertEqual(turned[-1][3], "0.4000")
+            r = subprocess.run([sys.executable, HERE / "level.py", "set", str(to)], capture_output=True, text=True, env=os.environ | {"T": str(t), "PATH": f"{t}:{os.environ['PATH']}"})
+            return r, json.loads((t / "state").read_text())
+
+    def test_only_usb_cards_are_turned_and_the_later_ones_first(self):
+        r, s = self.give(0.064)
+        self.assertEqual(r.returncode, 0, r.stderr)
+        self.assertEqual(s["log"][:2], ["settings device.restore-routes false", "settings device.routes.default-sink-volume 0.064000"])
+        self.assertEqual({l.split()[1] for l in s["log"] if "set-volume" in l}, {"30", "32"})
+        self.assertEqual(s["log"][-1], "set-volume 32 0.4000")
+        self.assertEqual((s["later"], s["restore"]), (0.064, False))
+
+    def test_when_it_gets_louder_the_later_ones_are_last(self):
+        r, s = self.give(1.0, now=0.08, later=0.08)
+        self.assertEqual((r.returncode, s["later"]), (0, 1.0), r.stderr)
+        self.assertIn("settings", s["log"][-1])
+
+    def test_a_setting_that_is_lost_is_set_again(self):
+        r, s = self.give(0.064, lost=3)
+        self.assertEqual((r.returncode, s["later"], s["restore"]), (0, 0.064, False), r.stderr)
+
+    def test_a_setting_that_is_never_taken_is_refused_and_all_is_as_it_was(self):
+        r, s = self.give(1.0, now=0.08, later=0.08, lost=10**6)
+        self.assertNotEqual(r.returncode, 0)
+        self.assertIn("does not take", r.stderr)
+        self.assertEqual((s["later"], s["restore"]), (0.08, True))
+        for v in s["cards"].values():
+            self.assertAlmostEqual(v, 0.08, delta=0.001)
+
+    def test_a_card_that_is_pulled_in_the_fade_is_passed_over(self):
+        for to, was in ((1.0, 0.08), (0.08, 1.0)):
+            r, s = self.give(to, now=was, later=was, pulled=14)
+            self.assertEqual((r.returncode, list(s["cards"]), s["later"]), (0, ["32"], to), r.stderr)
+            self.assertAlmostEqual(s["cards"]["32"], to, delta=0.001)
+
+    def test_a_card_that_refuses_puts_all_back(self):
+        for to, was in ((1.0, 0.08), (0.08, 1.0)):
+            r, s = self.give(to, now=was, later=was, stuck=14)
+            self.assertNotEqual(r.returncode, 0)
+            self.assertEqual((s["later"], s["restore"]), (was, True))
+            self.assertAlmostEqual(s["cards"]["32"], was, delta=0.001)
 
     def test_without_pipewire_it_fails_and_says_so(self):
         r = subprocess.run([sys.executable, HERE / "level.py", "set", "1"], env={"PATH": "/nowhere"}, capture_output=True, text=True)
         self.assertNotEqual(r.returncode, 0)
-        self.assertIn("wpctl", r.stderr)
+        self.assertIn("pw-dump", r.stderr)
 
 
 if __name__ == "__main__":
