@@ -53,7 +53,11 @@ pub const UNPLAYABLE: &str = "could not be played: Spotify refused to stream it"
 
 /// What a login kept on a box is encrypted with (#733): made from the token of the device that logged in.
 #[derive(Clone, PartialEq, Eq)]
-pub struct Key(pub [u8; 32]);
+pub struct Key {
+    pub secret: [u8; 32],
+    /// Which token it was made from, as the box knows it (its hash): a device may have more than one, and nothing can be opened with this.
+    pub token: String,
+}
 
 /// Never the key itself: jobs are printed.
 impl std::fmt::Debug for Key {

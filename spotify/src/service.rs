@@ -89,10 +89,21 @@ struct Pending {
     device: Option<String>,
 }
 
+/// Why a login is not kept on a box.
+#[derive(Debug, PartialEq)]
+pub enum NotKept {
+    /// Only the device that logged in decides, and only while it is logged in.
+    NotYours,
+    /// It cannot be written, such as on a full card.
+    Failed(String),
+}
+
 /// On a box: whose login it is (#733).
 #[derive(Default)]
 struct Loan {
     device: Option<String>,
+    /// Which of the device's tokens it was made with ([`Key::token`]): it ends with that one, and not with another.
+    token: Option<String>,
     /// It is kept, encrypted with this.
     key: Option<Key>,
     /// It is kept from before the restart, and waits for its device: only that one has the key.
@@ -340,13 +351,13 @@ impl Spotify {
         if self.opts.lent {
             // one from before a box forgot them
             let _ = std::fs::remove_file(self.dir.join("web-login.json"));
-            let device = login::sealed_for(&self.dir);
+            let (device, token) = login::sealed_for(&self.dir).unzip();
             if device.is_none() {
                 login::forget(&self.dir);
                 self.wipe();
             }
             let text = device.as_ref().map(|d| msg!("spotify.kept", device = d.clone()));
-            *self.loan.lock().unwrap() = Loan { locked: device.is_some(), device, key: None };
+            *self.loan.lock().unwrap() = Loan { locked: device.is_some(), device, token, key: None };
             match self.status().state {
                 "out" => self.set("out", None, text, None),
                 _ => self.tell(),
@@ -388,11 +399,20 @@ impl Spotify {
         self.turn.fetch_add(1, Ordering::SeqCst) + 1
     }
 
-    /// On a box: `device` is connected, and `key` is made from its token. A login of its that was kept is used again.
+    /// On a box: `device` is connected, and `key` is made from its token. A login of its that was kept is used again. One that was kept with
+    /// another of its tokens, for another kind of network, goes on waiting for that.
     pub fn here(self: &Arc<Self>, device: &str, key: Key) {
         {
             let mut l = self.loan.lock().unwrap();
             if !l.locked || l.device.as_deref() != Some(device) || self.status().state != "out" {
+                return;
+            }
+            if l.token.as_ref() != Some(&key.token) {
+                drop(l);
+                let why = msg!("spotify.kept_elsewhere", device = device);
+                if self.status().text.as_ref() != Some(&why) {
+                    self.set("out", None, Some(why), None);
+                }
                 return;
             }
             l.locked = false;
@@ -410,36 +430,38 @@ impl Spotify {
         }
     }
 
-    /// On a box: a device is forgotten, or paired anew under its name. Its login goes with it.
-    pub fn device_gone(self: &Arc<Self>, device: &str) {
-        if self.loan.lock().unwrap().device.as_deref() == Some(device) {
+    /// On a box: a device is forgotten, or paired anew under its name, and has only `tokens` left. A login made with another goes with it.
+    pub fn device_gone(self: &Arc<Self>, device: &str, tokens: &[String]) {
+        let gone = {
+            let l = self.loan.lock().unwrap();
+            l.device.as_deref() == Some(device) && l.token.as_ref().is_none_or(|t| !tokens.contains(t))
+        };
+        if gone {
             self.logout(Some(msg!("spotify.left_forgotten", device = device)));
         }
     }
 
-    /// On a box: keep the login over a restart, encrypted with `key`; only for the device that logged in. None: keep it no longer.
-    pub async fn keep(self: &Arc<Self>, device: Option<&str>, key: Option<Key>) -> Result<(), String> {
-        let Some(key) = key else {
-            let locked = {
-                let mut l = self.loan.lock().unwrap();
-                l.key = None;
-                l.locked
-            };
+    /// On a box: keep the login over a restart, encrypted with the key of `device`, or no longer. Only for the device that logged in.
+    pub async fn keep(self: &Arc<Self>, device: Option<(&str, &Key)>, on: bool) -> Result<(), NotKept> {
+        let mine = |l: &Loan| l.device.is_some() && l.device.as_deref() == device.map(|d| d.0);
+        let (yours, locked) = {
+            let l = self.loan.lock().unwrap();
+            (mine(&l), l.locked)
+        };
+        let Some((_, key)) = device.filter(|_| yours) else { return Err(NotKept::NotYours) };
+        if !on {
             if locked {
                 self.logout(None);
             } else {
+                self.loan.lock().unwrap().key = None;
                 login::forget(&self.dir);
                 self.tell();
             }
             return Ok(());
-        };
-        let now = || {
-            let l = self.loan.lock().unwrap();
-            !l.locked && l.device.is_some() && l.device.as_deref() == device
-        };
-        let not_yours = || Err("only the device that logged in can keep the login".to_string());
-        if !now() {
-            return not_yours();
+        }
+        // it is kept already, and waits
+        if locked {
+            return Ok(());
         }
         // held until the file is written, so that a log out in between deletes it
         #[cfg(feature = "browser")]
@@ -450,11 +472,19 @@ impl Spotify {
         let saved = None;
         let made_up = || Saved { client_id: "simulated".into(), refresh: "simulated".into(), user: self.status().user };
         let saved = if self.sim { (self.status().state == "ready").then(made_up) } else { saved };
-        let Some(saved) = saved.filter(|_| now()) else { return not_yours() };
-        self.loan.lock().unwrap().key = Some(key);
+        let Some(saved) = saved else { return Err(NotKept::NotYours) };
+        let before = {
+            let mut l = self.loan.lock().unwrap();
+            if !mine(&l) {
+                return Err(NotKept::NotYours);
+            }
+            (l.key.replace(key.clone()), l.token.replace(key.token.clone()))
+        };
         if let Err(e) = self.store(&saved) {
-            self.loan.lock().unwrap().key = None;
-            return Err(format!("cannot keep the login: {e}"));
+            let mut l = self.loan.lock().unwrap();
+            // one that was kept before still is: a file that cannot be written leaves the old one
+            (l.key, l.token) = before;
+            return Err(NotKept::Failed(e.to_string()));
         }
         self.tell();
         Ok(())
@@ -516,7 +546,7 @@ impl Spotify {
 
     /// Begin a login: returns Spotify's sign-in page, and catches the browser on 127.0.0.1:8898 if it is on this machine (SP-03).
     /// On a box it is `device`'s, and whoever was logged in is logged out.
-    pub fn login(self: &Arc<Self>, device: Option<&str>) -> Result<String, String> {
+    pub fn login(self: &Arc<Self>, device: Option<(&str, &Key)>) -> Result<String, String> {
         let st = self.status();
         if ["off", "module", "fetching"].contains(&st.state) {
             return Err(st
@@ -535,12 +565,12 @@ impl Spotify {
             .add_scopes(scopes.iter().map(|s| Scope::new(s.to_string())))
             .set_pkce_challenge(challenge)
             .url();
-        let device = device.map(String::from).filter(|_| self.opts.lent);
+        let (device, token) = device.filter(|_| self.opts.lent).map(|(d, k)| (d.to_string(), k.token.clone())).unzip();
         if self.opts.lent && self.status().state != "login" {
             self.logout(None);
         }
         if self.opts.lent {
-            *self.loan.lock().unwrap() = Loan { device: device.clone(), key: None, locked: false };
+            *self.loan.lock().unwrap() = Loan { device: device.clone(), token, key: None, locked: false };
         }
         *self.pending.lock().unwrap() = Some(Pending { csrf: csrf.secret().clone(), verifier: verifier.secret().clone(), client_id, device });
         self.set("login", None, None, Some(url.to_string()));
@@ -1540,8 +1570,13 @@ mod tests {
         s
     }
 
+    /// Made of a device's token number `n`.
+    fn key(n: u8) -> Key {
+        Key { secret: [n; 32], token: format!("token {n}") }
+    }
+
     fn log_in(s: &Arc<Spotify>, device: &str) {
-        let url = s.login(Some(device)).unwrap();
+        let url = s.login(Some((device, &key(1)))).unwrap();
         let state = url.split("state=").nth(1).unwrap().split('&').next().unwrap();
         let back = format!("http://127.0.0.1:8898/login?code=c&state={state}");
         assert!(s.code(&back, Some("Hall phone")).unwrap_err().contains("Another device") && s.code(&back, None).is_err());
@@ -1559,8 +1594,9 @@ mod tests {
         let s = on_a_box(&dir);
         assert!(!dir.join("web-login.json").exists());
         assert_eq!((s.status().device, s.status().keep), (None, Some(false)));
-        let (key, other) = (Key([1; 32]), Key([2; 32]));
-        assert!(s.keep(Some("Bench tablet"), Some(key.clone())).await.is_err(), "there is no login");
+        let (key, other) = (key(1), key(2));
+        let tablet = Some(("Bench tablet", &key));
+        assert_eq!(s.keep(tablet, true).await, Err(NotKept::NotYours), "there is no login");
         std::fs::create_dir_all(dir.join("player-profile/Default")).unwrap();
         log_in(&s, "Bench tablet");
         assert!(!dir.join("player-profile").exists());
@@ -1574,8 +1610,8 @@ mod tests {
         assert_eq!((s2.status().state, s2.status().device), ("out", None));
 
         // kept by its device alone, and back only with it
-        assert!(s.keep(Some("Hall phone"), Some(other.clone())).await.is_err());
-        s.keep(Some("Bench tablet"), Some(key.clone())).await.unwrap();
+        assert_eq!(s.keep(Some(("Hall phone", &other)), true).await, Err(NotKept::NotYours));
+        s.keep(tablet, true).await.unwrap();
         assert_eq!((s.status().keep, files()), (Some(true), vec!["kept-login.json".to_string()]));
         let s = on_a_box(&dir);
         let st = s.status();
@@ -1587,25 +1623,50 @@ mod tests {
         assert_eq!((s.status().state, s.status().user.as_deref(), s.status().keep), ("ready", Some("Test User"), Some(true)));
 
         // kept no longer: still logged in, and the file is gone
-        s.keep(None, None).await.unwrap();
+        for not_its in [None, Some(("Hall phone", &other))] {
+            assert_eq!(s.keep(not_its, false).await, Err(NotKept::NotYours));
+        }
+        assert_eq!((s.status().keep, files()), (Some(true), vec!["kept-login.json".to_string()]));
+        s.keep(tablet, false).await.unwrap();
         assert_eq!((s.status().state, s.status().keep, files()), ("ready", Some(false), Vec::new()));
 
         // forgotten: only its own device's
-        s.keep(Some("Bench tablet"), Some(key.clone())).await.unwrap();
-        s.device_gone("Hall phone");
+        s.keep(tablet, true).await.unwrap();
+        s.device_gone("Hall phone", &[]);
         assert_eq!(s.status().state, "ready");
-        s.device_gone("Bench tablet");
+        // it paired once more, on another kind of network: the token that it logged in with is still good
+        s.device_gone("Bench tablet", &[other.token.clone(), key.token.clone()]);
+        assert_eq!(s.status().state, "ready");
+        s.device_gone("Bench tablet", std::slice::from_ref(&other.token));
         let st = s.status();
         assert_eq!((st.state, st.device, st.keep, files()), ("out", None, Some(false), Vec::new()));
         assert_eq!(st.text.unwrap().id(), Some("spotify.left_forgotten"));
 
-        // a kept one that waits: a key that is not the one ends it, and a new login takes its place
-        for wrong in [true, false] {
+        // a kept one that waits: it goes on waiting when its device comes with another token, and is still its device's
+        log_in(&s, "Bench tablet");
+        s.keep(tablet, true).await.unwrap();
+        let s3 = on_a_box(&dir);
+        s3.here("Bench tablet", other.clone());
+        let st = s3.status();
+        assert_eq!((st.state, st.device.as_deref(), st.keep, files().len()), ("out", Some("Bench tablet"), Some(true), 1));
+        assert_eq!(st.text.unwrap().id(), Some("spotify.kept_elsewhere"));
+        assert_eq!(s3.keep(Some(("Hall phone", &other)), false).await, Err(NotKept::NotYours), "nor may another end it so");
+        s3.here("Bench tablet", key.clone());
+        assert_eq!((s3.status().state, s3.status().text), ("ready", None));
+        // a full card says so, and what is logged in stays
+        s3.keep(tablet, false).await.unwrap();
+        std::fs::create_dir(dir.join("kept-login.json")).unwrap();
+        assert!(matches!(s3.keep(tablet, true).await, Err(NotKept::Failed(_))));
+        assert_eq!((s3.status().state, s3.status().keep), ("ready", Some(false)));
+        std::fs::remove_dir(dir.join("kept-login.json")).unwrap();
+
+        // a damaged one ends, and a new login takes its place
+        for damaged in [true, false] {
             log_in(&s, "Bench tablet");
-            s.keep(Some("Bench tablet"), Some(key.clone())).await.unwrap();
+            s.keep(tablet, true).await.unwrap();
             let s = on_a_box(&dir);
-            if wrong {
-                s.here("Bench tablet", other.clone());
+            if damaged {
+                s.here("Bench tablet", Key { secret: [9; 32], ..key.clone() });
                 assert_eq!((s.status().state, s.status().device), ("out", None));
             } else {
                 log_in(&s, "Lobby laptop");

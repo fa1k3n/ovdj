@@ -229,6 +229,11 @@ impl Pairing {
         Ok(())
     }
 
+    /// The tokens that a screen of this name has, as they are kept here.
+    pub fn tokens(&self, name: &str) -> Vec<String> {
+        self.screens.iter().filter(|s| s.name == name).map(|s| s.key.clone()).collect()
+    }
+
     /// Forget a screen: false when none has that name.
     pub fn unpair(&mut self, name: &str) -> bool {
         let n = self.screens.len();
@@ -246,7 +251,7 @@ fn kept(token: &str) -> String {
 
 /// What a Spotify login that this device keeps here is encrypted with (#733). It cannot be made from what is kept of the token.
 pub fn login_key(token: &str) -> spotify::Key {
-    spotify::Key(Sha256::new().chain_update("ovdj spotify login\n").chain_update(token).finalize().into())
+    spotify::Key { secret: Sha256::new().chain_update("ovdj spotify login\n").chain_update(token).finalize().into(), token: kept(token) }
 }
 
 /// Equal, in a time that does not depend on where they differ.

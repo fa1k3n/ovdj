@@ -10,7 +10,7 @@ use axum::extract::{Query, State};
 use axum::response::{Html, IntoResponse, Response};
 use axum::routing::get;
 use ovdj_names::msg;
-use spotify::{Failure, Kind, Spotify};
+use spotify::{Failure, Kind, NotKept, Spotify};
 use tokio::sync::mpsc;
 
 use crate::door::{Done, Job, JobOp, spotify_json};
@@ -77,7 +77,7 @@ pub async fn run(sp: &Arc<Spotify>, op: &JobOp) -> Done {
         JobOp::Waveform(..) | JobOp::Thumbnail(_) | JobOp::Network(_) | JobOp::Update(_) | JobOp::OutputLevel(_) | JobOp::PlayLog(..) => {
             Done::Refused(501)
         } // the server's own (`crate::wave`)
-        JobOp::Login(device) => match sp.login(device.as_deref()) {
+        JobOp::Login(device) => match sp.login(device.as_ref().map(|(d, k)| (d.as_str(), k))) {
             Ok(url) => Done::Url(url),
             Err(e) => refused(503, e),
         },
@@ -97,19 +97,20 @@ pub async fn run(sp: &Arc<Spotify>, op: &JobOp) -> Done {
             Ok(()) => Done::Ok,
             Err(e) => refused(500, e),
         },
-        JobOp::Keep(device, key) => match sp.keep(device.as_deref(), key.clone()).await {
+        JobOp::Keep(device, on) => match sp.keep(device.as_ref().map(|(d, k)| (d.as_str(), k)), *on).await {
             Ok(()) => Done::Ok,
-            Err(e) => {
-                eprintln!("spotify: {e}");
-                Done::Because(403, msg!("refused.spotify_device"))
+            Err(NotKept::NotYours) => Done::Because(403, msg!("refused.spotify_device")),
+            Err(NotKept::Failed(e)) => {
+                eprintln!("spotify: cannot keep the login: {e}");
+                Done::Because(500, msg!("refused.spotify_not_kept"))
             }
         },
         JobOp::Here(device, key) => {
             sp.here(device, key.clone());
             Done::Ok
         }
-        JobOp::Gone(device) => {
-            sp.device_gone(device);
+        JobOp::Gone(device, tokens) => {
+            sp.device_gone(device, tokens);
             Done::Ok
         }
         JobOp::Over(why) => {

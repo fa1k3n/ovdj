@@ -1,0 +1,603 @@
+[DOCUMENT]
+TITLE: KT: the box
+OPTIONS:
+  MARKUP: Text
+
+[GRAMMAR]
+IMPORT_FROM_FILE: ovdj.sgra
+
+[TEXT]
+STATEMENT: >>>
+The OV DJ box: a Raspberry Pi 4 in a case, with OV DJ Engine on it, that plays a venue's music. What it is and does as a whole. The rows in CARRIED_OUT_BY say in detail what the software does.
+
+How to read and change this: README.md in this folder.
+<<<
+
+[[SECTION]]
+TITLE: The hardware of v1
+
+[REQUIREMENT]
+UID: KT-1
+STATUS: Draft
+PRIORITY: M
+VERIFICATION: I
+ISSUES: #532
+TITLE: The computer
+STATEMENT: The box is a Raspberry Pi 4 with 4 GB of memory in a closed case. Its system and its data are on one microSD card.
+VERIFIED_BY: G14 step 3
+
+[REQUIREMENT]
+UID: KT-2
+STATUS: Draft
+PRIORITY: S
+VERIFICATION: D
+ISSUES: #532
+TITLE: The case can be put together
+STATEMENT: Every part goes in without force, and nothing has to be cut or filed. With the guide it is assembled in under 30 minutes.
+VERIFIED_BY: G14 step 3
+
+[REQUIREMENT]
+UID: KT-3
+STATUS: Draft
+PRIORITY: S
+VERIFICATION: D
+ISSUES: #532
+TITLE: It stands still
+STATEMENT: On a table the box does not rock, and the cables at its back do not tip it.
+VERIFIED_BY: G14 step 4
+
+[REQUIREMENT]
+UID: KT-4
+STATUS: Implemented
+PRIORITY: M
+VERIFICATION: T, D
+ISSUES: #532, #604, #652
+TITLE: The USB sound card is the output
+STATEMENT: The sound goes out through the USB sound card, a Sound Blaster Play! 3 in v1, whenever it is there. When it is gone the Pi's own output is used, and the display and the devices say what is missing. When it is back, so is the sound, with nothing done by hand.
+CARRIED_OUT_BY: RP-72, RP-209
+VERIFIED_BY: packaging/kit/test.sh; bench/hardening/failures.py (output_lost_named); G12 step 5; G14 step 11
+
+[REQUIREMENT]
+UID: KT-5
+STATUS: Draft
+PRIORITY: M
+VERIFICATION: D
+ISSUES: #532
+TITLE: Two clean line outputs
+STATEMENT: The sound comes out of two RCA jacks at the back, left as left and right as right. With nothing playing, no hum or hiss is heard a metre from the loudspeakers at the level that is used in a game.
+VERIFIED_BY: G14 step 9; G14 step 10
+
+[REQUIREMENT]
+UID: KT-6
+STATUS: Implemented
+PRIORITY: M
+VERIFICATION: T, D
+ISSUES: #532
+TITLE: The display says what a person at the box needs
+STATEMENT: The display on the front (3.12 inches, 256 x 64 dots) can be read without another device: the address to open, what plays and how far it is, how many devices are connected, that it updates and must not be switched off, and what is wrong with the sound. In Swedish when the box's country is Sweden, else in English.
+CARRIED_OUT_BY: RP-207, RP-208
+VERIFIED_BY: packaging/kit/test_panel.py; G12 step 1; G12 step 3; G12 step 4
+
+[REQUIREMENT]
+UID: KT-7
+STATUS: Implemented
+PRIORITY: S
+VERIFICATION: T, D
+ISSUES: #532
+DECISION: 0012
+TITLE: The display's level meters
+STATEMENT: While a song is shown the display has a meter for the left side and one for the right, read from the output that the box plays on.
+CARRIED_OUT_BY: RP-214
+VERIFIED_BY: packaging/kit/test_panel.py; G12 step 3; G12 step 4
+
+[REQUIREMENT]
+UID: KT-8
+STATUS: Implemented
+PRIORITY: S
+VERIFICATION: T, D
+ISSUES: #532
+TITLE: The display is spared
+STATEMENT: With nothing playing and no game on, the display is darker after 10 minutes, and after 20 only the logo drifts over it. A song, a game, a fault, an update or the button wakes it.
+CARRIED_OUT_BY: RP-215
+VERIFIED_BY: packaging/kit/test_panel.py; G12 step 14
+
+[REQUIREMENT]
+UID: KT-9
+STATUS: Implemented
+PRIORITY: M
+VERIFICATION: T, D
+ISSUES: #532
+TITLE: The lamp
+STATEMENT: The green lamp on the front blinks while the box starts or updates, is steady when it is ready, and gives two short flashes at a time when it cannot play. The box plays without the lamp, and without the display.
+CARRIED_OUT_BY: RP-208
+VERIFIED_BY: packaging/kit/test_panel.py; G12 step 1; G12 step 5
+
+[REQUIREMENT]
+UID: KT-10
+STATUS: Implemented
+PRIORITY: M
+VERIFICATION: T, D
+ISSUES: #532, #582
+TITLE: The button shuts down in order
+STATEMENT: A press on the front button shuts the box down in order, and the display says when the power may be cut. While music plays or a game is on, it takes a second press within 4 seconds. While an update is laid down the button does nothing. When the box is off, a press starts it.
+CARRIED_OUT_BY: RP-213
+VERIFIED_BY: packaging/kit/test_panel.py; bench/hardening/attacks.py (front_button); G12 step 7; G12 step 8; G12 step 9
+COMMENT: KT-42 takes the place of the first press when it is built.
+
+[REQUIREMENT]
+UID: KT-11
+STATUS: Draft
+PRIORITY: M
+VERIFICATION: I, T
+ISSUES: #532
+TITLE: The power switch
+STATEMENT: The switch at the back cuts the 5 V to everything, and its light is on only when the power is. 5 V never reaches a GPIO pin. Somebody who knows electronics has looked at the power and the scoreboard's input before boards are ordered.
+VERIFIED_BY: G14 step 2
+
+[REQUIREMENT]
+UID: KT-12
+STATUS: Draft
+PRIORITY: M
+VERIFICATION: T
+ISSUES: #532
+TITLE: The power supply is enough
+STATEMENT: With the power supply that goes with the box there is no warning of low voltage in an hour of music.
+VERIFIED_BY: G14 step 7
+
+[REQUIREMENT]
+UID: KT-13
+STATUS: Implemented
+PRIORITY: M
+VERIFICATION: T, D
+ISSUES: #532, #591, #662
+TITLE: The power may go at any moment
+STATEMENT: When the power is cut, also in a song, the box starts again with its shortcuts, the score, the list of what was played and a network, and the card is whole.
+CARRIED_OUT_BY: RP-32, RP-204, RP-223
+VERIFIED_BY: bench/hardening/failures.py (power_cut_in_play, power_cut_in_update, power_cut_in_a_change_of_network); G12 step 11; G14 step 18
+
+[REQUIREMENT]
+UID: KT-14
+STATUS: Draft
+PRIORITY: M
+VERIFICATION: D
+ISSUES: #532
+TITLE: It starts and stops every time
+STATEMENT: Ten times in a row the button shuts the box down until the display says that it is safe to switch off, and starts it again.
+VERIFIED_BY: G14 step 19
+
+[REQUIREMENT]
+UID: KT-15
+STATUS: Draft
+PRIORITY: M
+VERIFICATION: T
+ISSUES: #532
+TITLE: How long a start takes
+STATEMENT: From when the power comes, the display moves within 15 seconds, and says that the box is ready, with the address, within 90 seconds.
+VERIFIED_BY: G14 step 5
+
+[REQUIREMENT]
+UID: KT-16
+STATUS: Draft
+PRIORITY: M
+VERIFICATION: T
+ISSUES: #532
+TITLE: Heat inside
+STATEMENT: In an hour of music with the lid on, at room temperature and with a phone connected, the processor stays below 75 °C.
+VERIFIED_BY: G14 step 7
+COMMENT: Tried without a fan in another case (PLA) on 2026-12-30: at most 67 °C. The v1 case has not been tried.
+
+[REQUIREMENT]
+UID: KT-17
+STATUS: Draft
+PRIORITY: M
+VERIFICATION: T
+ISSUES: #532
+TITLE: Heat outside
+STATEMENT: After that hour the case is below 45 °C where it is warmest.
+VERIFIED_BY: G14 step 8
+
+[REQUIREMENT]
+UID: KT-18
+STATUS: Draft
+PRIORITY: S
+VERIFICATION: D
+ISSUES: #532
+TITLE: The fan is quiet
+STATEMENT: The fan is heard only from close by.
+VERIFIED_BY: G14 step 7
+
+[REQUIREMENT]
+UID: KT-19
+STATUS: Implemented
+PRIORITY: S
+VERIFICATION: T, D
+ISSUES: #146, #731
+TITLE: The computer keeps up
+STATEMENT: One command on the box says whether its computer keeps up with a game: gaps in the sound, the time to an answer, heat and power, with what is wrong said in words.
+CARRIED_OUT_BY: RP-152, RP-199
+VERIFIED_BY: packaging/kit/test_load.py; G8 step 1
+
+[REQUIREMENT]
+UID: KT-20
+STATUS: Draft
+PRIORITY: M
+VERIFICATION: T
+ISSUES: #532, #533
+TITLE: The scoreboard's input
+STATEMENT: The scoreboard is connected through an optocoupler, with the resistor for that scoreboard's voltage (5, 12 or 24 V), so that 5 to 15 mA goes through it.
+VERIFIED_BY: G14 step 1
+
+[REQUIREMENT]
+UID: KT-21
+STATUS: Implemented
+PRIORITY: S
+VERIFICATION: T, D
+ISSUES: #533, #552
+TITLE: The game clock follows the scoreboard
+STATEMENT: When the scoreboard is connected, OV DJ's clock starts and stops with it, within half a second. It never starts or stops by itself.
+CARRIED_OUT_BY: RP-210, DC-177
+VERIFIED_BY: bench/hardening/attacks.py (scoreboard); clients/qt/tests/robot/suites/54_scoreboard.robot; G14 step 17
+
+[REQUIREMENT]
+UID: KT-22
+STATUS: Implemented
+PRIORITY: M
+VERIFICATION: T, D
+ISSUES: #616, #635
+TITLE: Music from a USB stick
+STATEMENT: A stick with FAT32, exFAT or NTFS in the front socket has its songs in the library by itself. When it is pulled out, what plays from it stops, and the devices are told. Nothing on the stick is changed.
+CARRIED_OUT_BY: RP-220
+VERIFIED_BY: packaging/kit/test_usb.py; clients/qt/tests/robot/suites/56_usb_stick.robot; G14 step 12; G14 step 13; G14 step 14
+
+[REQUIREMENT]
+UID: KT-23
+STATUS: Draft
+PRIORITY: M
+VERIFICATION: D
+ISSUES: #532
+TITLE: A whole game
+STATEMENT: The box is the only player at a whole game, with no silence that was not meant, and no restart.
+VERIFIED_BY: G14 step 20
+
+[[/SECTION]]
+
+[[SECTION]]
+TITLE: The card image and the first start
+
+[REQUIREMENT]
+UID: KT-24
+STATUS: Implemented
+PRIORITY: M
+VERIFICATION: T, D
+ISSUES: #147, #490
+TITLE: The system is one card image
+STATEMENT: The box's whole system, with OV DJ in it, is one file that is written to a card. At the first start it takes all of the card and sets itself up, with nobody logged in.
+CARRIED_OUT_BY: RP-121, RP-193
+VERIFIED_BY: packaging/kit/test.sh; G9 step 1; G9 step 2; G9 step 4
+
+[REQUIREMENT]
+UID: KT-25
+STATUS: Implemented
+PRIORITY: S
+VERIFICATION: T, D
+ISSUES: #147, #521, #523
+TITLE: It can be prepared on the card
+STATEMENT: Whoever prepares a box can write its country, its network's name and password, and a password for an administrator in a text file on the card, on any computer. What is wrong in the file is said there, and the box starts all the same.
+CARRIED_OUT_BY: RP-194
+VERIFIED_BY: packaging/kit/test.sh; bench/hardening/attacks.py (kit_first_start); G9 step 1; G9 step 6; G9 step 9
+
+[REQUIREMENT]
+UID: KT-26
+STATUS: Implemented
+PRIORITY: M
+VERIFICATION: T, D
+ISSUES: #641
+TITLE: A guide at the first start
+STATEMENT: The first device with full access that connects to a new box is led through the country, the name and password of the network, and the choice between the box's own network and the venue's. It can be skipped, and opened again.
+CARRIED_OUT_BY: RP-224, DC-185, RW-50
+VERIFIED_BY: packaging/kit/test.sh; clients/qt/tests/robot/suites/58_engine_network.robot; clients/ovcp-web/dev/app.mjs; G14 step 5
+
+[[/SECTION]]
+
+[[SECTION]]
+TITLE: Networks
+
+[REQUIREMENT]
+UID: KT-27
+STATUS: Implemented
+PRIORITY: M
+VERIFICATION: T, D
+ISSUES: #147, #657, #662, #663
+TITLE: Its own Wi-Fi
+STATEMENT: A box needs no network of the venue's: it makes its own, and is at ovdj.local there. When a venue's network that it was on is gone, it makes its own again and says why.
+CARRIED_OUT_BY: RP-121, RP-223
+VERIFIED_BY: packaging/kit/test.sh; bench/hardening/failures.py (power_cut_in_a_change_of_network); G2 step 1; G4 step 6
+
+[REQUIREMENT]
+UID: KT-28
+STATUS: Implemented
+PRIORITY: M
+VERIFICATION: T, D
+ISSUES: #147, #655
+TITLE: The network is changed from a device
+STATEMENT: The box joins a venue's Wi-Fi, or goes back to its own, from OV DJ Desktop and OV DJ Web, and says at which address it is. If it cannot join, its own network comes back. A box on a venue's network stays there until somebody chooses another, or that network is gone.
+CARRIED_OUT_BY: RP-122, RP-223, DC-183, RW-33
+VERIFIED_BY: ovcp/tests/server.rs; packaging/kit/test.sh; clients/qt/tests/robot/suites/58_engine_network.robot; G4 step 2; G4 step 3; G4 step 5
+
+[REQUIREMENT]
+UID: KT-29
+STATUS: Implemented
+PRIORITY: M
+VERIFICATION: T, D
+ISSUES: #653, #656
+TITLE: A network cable
+STATEMENT: Devices reach the box by a network cable as they do by Wi-Fi, with nothing to set up. The box gives out no addresses there.
+CARRIED_OUT_BY: RP-222
+VERIFIED_BY: packaging/kit/test.sh; packaging/kit/image/test-network.sh; G14 step 16
+
+[REQUIREMENT]
+UID: KT-30
+STATUS: Draft
+PRIORITY: S
+VERIFICATION: T
+ISSUES: #532
+TITLE: How far the Wi-Fi reaches
+STATEMENT: On the box's own Wi-Fi a phone gets its answer within a second at 20 metres, in the hall, with the box at the boards.
+VERIFIED_BY: G14 step 15
+
+[[/SECTION]]
+
+[[SECTION]]
+TITLE: Updates
+
+[REQUIREMENT]
+UID: KT-31
+STATUS: Implemented
+PRIORITY: M
+VERIFICATION: T, D
+ISSUES: #490
+TITLE: One file updates everything
+STATEMENT: An update is one file with the box's whole system. The songs, the shortcuts, the devices and the network are as before after it.
+CARRIED_OUT_BY: RP-195, RP-196
+VERIFIED_BY: packaging/kit/test_update.py; G10 step 3
+
+[REQUIREMENT]
+UID: KT-32
+STATUS: Implemented
+PRIORITY: M
+VERIFICATION: T, D
+ISSUES: #490, #554
+TITLE: From a device or a USB stick
+STATEMENT: An update is sent from OV DJ Desktop or OV DJ Web, or put in with a USB stick. Nobody has to log in to the box.
+CARRIED_OUT_BY: RP-198, RP-205, DC-175, DC-176, RW-44
+VERIFIED_BY: packaging/kit/test_update.py; ovcp/tests/server.rs (an_update_is_sent_to_a_kit_a_piece_at_a_time); clients/qt/tests/robot/suites/53_engine_update.robot; G10 step 2; G13 step 2
+
+[REQUIREMENT]
+UID: KT-33
+STATUS: Implemented
+PRIORITY: M
+VERIFICATION: T, D
+ISSUES: #490, #515
+TITLE: Never in the music or a game
+STATEMENT: The box waits with an update while anything plays, while a game is on with its intermissions, and close to the start of the game that is followed. The devices see that it waits.
+CARRIED_OUT_BY: RP-197
+VERIFIED_BY: packaging/kit/test_update.py; bench/hardening/attacks.py (updater); G10 step 2; G10 step 6; G10 step 7
+
+[REQUIREMENT]
+UID: KT-34
+STATUS: Implemented
+PRIORITY: M
+VERIFICATION: T, D
+ISSUES: #490
+TITLE: Back to the version before
+STATEMENT: When OV DJ Engine does not answer after an update, the box goes back to the version before by itself, and says so.
+CARRIED_OUT_BY: RP-195, RP-197
+VERIFIED_BY: packaging/kit/test.sh
+
+[REQUIREMENT]
+UID: KT-35
+STATUS: Implemented
+PRIORITY: M
+VERIFICATION: T, D
+ISSUES: #516, #609
+TITLE: An update that was stopped goes on
+STATEMENT: An update that a power cut stopped goes on by itself at the next start, and cannot make the box start again for ever.
+CARRIED_OUT_BY: RP-204
+VERIFIED_BY: packaging/kit/test_update.py; bench/hardening/failures.py (power_cut_in_update); G10 step 5; G10 step 8
+
+[REQUIREMENT]
+UID: KT-36
+STATUS: Draft
+PRIORITY: C
+VERIFICATION: T
+ISSUES: #490
+TITLE: The box tells of a new version
+STATEMENT: When the box has internet it finds out itself that there is a newer release, and says so on the devices. It installs nothing without a yes.
+COMMENT: Today OV DJ Desktop looks, and OV DJ Web does not. #490 names it as the third way; it was not built.
+
+[[/SECTION]]
+
+[[SECTION]]
+TITLE: The display's pages and the button
+
+[REQUIREMENT]
+UID: KT-37
+STATUS: Draft
+PRIORITY: S
+VERIFICATION: T, D
+ISSUES: #764
+TITLE: The button turns the pages
+STATEMENT: A short press goes to the display's next page, in a loop: Main, Pair, Status. A short press never begins a shutdown. When the display has gone dark, the first press only wakes it.
+
+[REQUIREMENT]
+UID: KT-38
+STATUS: Draft
+PRIORITY: S
+VERIFICATION: T, D
+ISSUES: #764
+TITLE: Back to Main by itself
+STATEMENT: Without a press the display goes back to Main: from Pair after 60 seconds, from Status after 30.
+
+[REQUIREMENT]
+UID: KT-39
+STATUS: Draft
+PRIORITY: S
+VERIFICATION: T, D
+ISSUES: #764, #770
+TITLE: The page Pair
+STATEMENT: The page Pair has a QR code and the PIN, large. A phone that reads the code is paired, with nothing to type. A phone with iOS and one with Android read it from 5 to 10 cm.
+
+[REQUIREMENT]
+UID: KT-40
+STATUS: Draft
+PRIORITY: S
+VERIFICATION: T, D
+ISSUES: #764, #737
+TITLE: The page Status
+STATEMENT: The page Status has the temperature, the network with its signal as bars, which connection carries the internet, how many devices are connected, and the sound card, by the same numbers as Health.
+
+[REQUIREMENT]
+UID: KT-41
+STATUS: Draft
+PRIORITY: S
+VERIFICATION: T, D
+ISSUES: #764
+TITLE: How the box is connected, on Main
+STATEMENT: Main has a small sign for each connection: the cable, the venue's Wi-Fi with its signal, and the box's own Wi-Fi. One that is lost is struck through, and the one that carries the internet is marked.
+
+[REQUIREMENT]
+UID: KT-42
+STATUS: Draft
+PRIORITY: S
+VERIFICATION: T, D
+ISSUES: #764, #532
+TITLE: Shut down is a hold
+STATEMENT: The button held for 3 seconds makes the display ask, always, and one press within 4 seconds then shuts the box down. Without it nothing happens.
+COMMENT: Takes the place of the first press in KT-10.
+
+[REQUIREMENT]
+UID: KT-43
+STATUS: Draft
+PRIORITY: S
+VERIFICATION: T
+ISSUES: #532
+TITLE: Shut down from a device
+STATEMENT: The box can be shut down in order from Setup in OV DJ Desktop and OV DJ Web. It asks once more, and is refused while music plays.
+COMMENT: The picture of 2026-12-27 on #532 has no answer yet.
+
+[[/SECTION]]
+
+[[SECTION]]
+TITLE: Sound
+
+[REQUIREMENT]
+UID: KT-44
+STATUS: Implemented
+PRIORITY: M
+VERIFICATION: T, D
+ISSUES: #736
+TITLE: The output level is a choice
+STATEMENT: How loud the box plays is chosen after what it is plugged into: Headphones, Mic (−40), Line (−10) or Line (+4). Line (−10) until somebody chooses. The choice holds over a restart, an update and another sound card, and all devices and the display show it. A change is a fade, never a jump.
+CARRIED_OUT_BY: RP-230, DC-186, RW-52
+VERIFIED_BY: packaging/kit/test.sh; packaging/kit/test_level.py; ovcp/tests/server.rs; clients/qt/tests/robot/suites/58_engine_network.robot; clients/ovcp-web/dev/app.mjs; G14 step 10d
+
+[REQUIREMENT]
+UID: KT-45
+STATUS: Draft
+PRIORITY: M
+VERIFICATION: T
+ISSUES: #736
+TITLE: The levels are measured
+STATEMENT: A tone as loud as a normal song gives 0.316 V at Line (−10), 0.010 V at Mic (−40) and 0.0125 V at Headphones, each within 25 %, or the sound card's most. Left and right are the same within 10 %. The guide has the measured numbers.
+VERIFIED_BY: G14 step 10a; G14 step 10b
+COMMENT: The numbers of today are calculated for the Play! 3.
+
+[REQUIREMENT]
+UID: KT-46
+STATUS: Implemented
+PRIORITY: M
+VERIFICATION: T, D
+ISSUES: #773, #790
+TITLE: The headphones are the desks'
+STATEMENT: What is listened to before the arena hears it is heard in the headphones of the laptop with OV DJ Desktop, over the network, and not in the arena. A box has this from its first start.
+CARRIED_OUT_BY: RP-128, RP-231
+VERIFIED_BY: packaging/kit/test.sh; G14 step 11a; G14 step 11b; G14 step 11d
+COMMENT: A box that was set up before 2026-12-29 does not get it by itself (#790).
+
+[[/SECTION]]
+
+[[SECTION]]
+TITLE: How the box is
+
+[REQUIREMENT]
+UID: KT-47
+STATUS: Implemented
+PRIORITY: M
+VERIFICATION: T, D
+ISSUES: #737
+TITLE: Health
+STATEMENT: OV DJ Desktop and OV DJ Web show how the box is, with graphs: temperature, power, processor, memory and card; gaps in the sound; the devices and their connection; how old the live data is. One line on top says what is wrong and what to do.
+CARRIED_OUT_BY: RP-229, DC-187, RW-53
+VERIFIED_BY: ovcp/tests/server.rs (the_way_to_each_device_is_measured); G14 step 7
+
+[[/SECTION]]
+
+[[SECTION]]
+TITLE: Before somebody else gets the box
+
+[REQUIREMENT]
+UID: KT-48
+STATUS: Implemented
+PRIORITY: M
+VERIFICATION: T, D
+ISSUES: #666
+TITLE: Emptied with the button
+STATEMENT: A person without a computer can make the box as new with the front button. The display asks, and only a second hold of 5 seconds is a yes, so nobody does it by mistake. A power cut meanwhile is no end: the next start goes on.
+CARRIED_OUT_BY: RP-227
+VERIFIED_BY: packaging/kit/test_empty.py; packaging/kit/image/test-empty.sh; packaging/kit/test_panel.py; G15 step 1; G15 step 2; G15 step 3; G15 step 5
+
+[REQUIREMENT]
+UID: KT-49
+STATUS: Implemented
+PRIORITY: S
+VERIFICATION: T, D
+ISSUES: #666
+TITLE: The list of what was played is saved first
+STATEMENT: With a USB stick in the box, the list of what was played is saved on it before the box is emptied. If that fails, nothing is deleted.
+CARRIED_OUT_BY: RP-227
+VERIFIED_BY: packaging/kit/test_empty.py; packaging/kit/image/test-empty.sh; G15 step 4; G15 step 6; G15 step 10
+
+[[/SECTION]]
+
+[[SECTION]]
+TITLE: Spotify
+
+[REQUIREMENT]
+UID: KT-50
+STATUS: Draft
+PRIORITY: S
+VERIFICATION: T, D
+ISSUES: #733
+DECISION: 0013
+TITLE: Spotify is set up from a device
+STATEMENT: In Setup, Spotify, in OV DJ Desktop and OV DJ Web, a person gives their own Client ID and logs in, without logging in to the box. For private listening, as everywhere.
+
+[REQUIREMENT]
+UID: KT-51
+STATUS: Draft
+PRIORITY: S
+VERIFICATION: T
+ISSUES: #733
+TITLE: Whose account it is
+STATEMENT: Every device shows whose Spotify account is used: in Setup, and beside each Spotify song.
+
+[REQUIREMENT]
+UID: KT-52
+STATUS: Draft
+PRIORITY: S
+VERIFICATION: T
+ISSUES: #733
+TITLE: Any device can log Spotify out
+STATEMENT: Every device with full access can log Spotify out, not only the one that logged in.
+
+[[/SECTION]]

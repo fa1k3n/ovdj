@@ -31,8 +31,9 @@ impl std::fmt::Debug for Saved {
 
 #[derive(Serialize, Deserialize)]
 struct Sealed {
-    /// The device that can open it.
+    /// The device that can open it, and with which of its tokens ([`Key::token`]).
     device: String,
+    token: String,
     nonce: Vec<u8>,
     login: Vec<u8>,
 }
@@ -66,7 +67,7 @@ pub fn forget(dir: &Path) {
 }
 
 fn cipher(key: &Key) -> LessSafeKey {
-    LessSafeKey::new(UnboundKey::new(&CHACHA20_POLY1305, &key.0).expect("32 bytes"))
+    LessSafeKey::new(UnboundKey::new(&CHACHA20_POLY1305, &key.secret).expect("32 bytes"))
 }
 
 pub fn seal(dir: &Path, device: &str, key: &Key, s: &Saved) -> std::io::Result<()> {
@@ -75,21 +76,21 @@ pub fn seal(dir: &Path, device: &str, key: &Key, s: &Saved) -> std::io::Result<(
     SystemRandom::new().fill(&mut nonce).map_err(odd)?;
     let mut login = serde_json::to_vec(s)?;
     cipher(key).seal_in_place_append_tag(Nonce::assume_unique_for_key(nonce), Aad::from(device), &mut login).map_err(odd)?;
-    write(dir, SEALED, &serde_json::to_string(&Sealed { device: device.into(), nonce: nonce.into(), login })?)
+    write(dir, SEALED, &serde_json::to_string(&Sealed { device: device.into(), token: key.token.clone(), nonce: nonce.into(), login })?)
 }
 
 fn sealed(dir: &Path) -> Option<Sealed> {
     serde_json::from_str(&std::fs::read_to_string(dir.join(SEALED)).ok()?).ok()
 }
 
-/// The device whose login is kept here.
-pub fn sealed_for(dir: &Path) -> Option<String> {
-    sealed(dir).map(|s| s.device)
+/// The device whose login is kept here, and the token of its that it was kept with.
+pub fn sealed_for(dir: &Path) -> Option<(String, String)> {
+    sealed(dir).map(|s| (s.device, s.token))
 }
 
 /// None: the key is not the one, or the file is damaged.
 pub fn unseal(dir: &Path, key: &Key) -> Option<Saved> {
-    let Sealed { device, nonce, mut login } = sealed(dir)?;
+    let Sealed { device, nonce, mut login, .. } = sealed(dir)?;
     let nonce = Nonce::try_assume_unique_for_key(&nonce).ok()?;
     let open = cipher(key).open_in_place(nonce, Aad::from(device.as_str()), &mut login).ok()?;
     serde_json::from_slice(open).ok()
@@ -109,11 +110,12 @@ mod tests {
         forget(&dir);
         assert_eq!(load(&dir), None);
 
-        let (key, other) = (Key([7; 32]), Key([8; 32]));
+        let key = |n: u8| Key { secret: [n; 32], token: format!("token {n}") };
+        let (key, other) = (key(7), key(8));
         seal(&dir, "Bench tablet", &key, &s).unwrap();
         let text = std::fs::read_to_string(dir.join(SEALED)).unwrap();
         assert!(!text.contains("secret") && !text.contains("Robin"), "{text}");
-        assert_eq!(sealed_for(&dir).as_deref(), Some("Bench tablet"));
+        assert_eq!(sealed_for(&dir), Some(("Bench tablet".into(), "token 7".into())));
         assert_eq!(unseal(&dir, &key), Some(s.clone()));
         assert_eq!(unseal(&dir, &other), None, "another device's key");
         // the same login is never the same file

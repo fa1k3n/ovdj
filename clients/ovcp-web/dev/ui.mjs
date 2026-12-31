@@ -317,6 +317,26 @@ try {
     await page.click('#scoreedit [data-edit=close]');
   });
 
+  await check('RW-54 the next period is a press where the score is, and there is none after the last (#766)', async () => {
+    const sent = async () => (await log()).ran.filter(c => c.startsWith('MATCH SET PERIOD')), button = '#scoreedit [data-edit=period]';
+    const says = t => page.waitForFunction(t => document.querySelector('#score').textContent.includes(t), t);
+    await page.click('#score');
+    await page.waitForSelector(button, { state: 'visible' });
+    assert.equal(await page.textContent(button), 'Next period');
+    assert.ok((await (await page.$(button)).boundingBox()).height >= 44);
+    await shot('period-next');
+    await page.dblclick(button);   // a double tap passes over no period
+    await says('Period 3'); await page.waitForTimeout(700);
+    assert.deepEqual(await sent(), ['MATCH SET PERIOD 3']);
+    assert.equal(await page.textContent('#score .clk > span'), '0:00');
+    assert.equal(await page.textContent(button), 'Overtime');
+    await page.click(button); await says('Overtime');
+    await page.waitForSelector(button, { state: 'detached' });
+    assert.deepEqual(await sent(), ['MATCH SET PERIOD 3', 'MATCH SET PERIOD 4']);
+    await page.click('#scoreedit [data-edit=close]');
+    await hook('/fake/clock?period=2&clock=32:47'); await says('Period 2');
+  });
+
   await check('RW-29 a score by hand that is not the one of the match data: both show', async () => {
     assert.equal(await page.textContent('#score .rec'), 'OVR has 2–1');
     await shot('score-mismatch');
@@ -581,6 +601,10 @@ try {
     await shot('sheet-badge');
     await page.click('#tabs [data-tab=events]'); await sleep(80);
     await page.waitForSelector('#badge', { state: 'hidden' });
+    // each part of a row is inside its row, and beside the one before (#784)
+    const out = await page.$$eval('#rows .row', rows => rows.filter(row => { const r = row.getBoundingClientRect(); let from = r.left - 1;
+      return [...row.children].some(c => { const b = c.getBoundingClientRect(), wrong = b.left < from || b.right > r.right + 1 || b.top < r.top - 1 || b.bottom > r.bottom + 1; from = b.right - 1; return wrong; }); }).length);
+    assert.equal(out, 0, 'rows with a part outside');
     const last = await page.$eval('#rows', el => { const r = el.lastElementChild.getBoundingClientRect(), b = el.getBoundingClientRect(); return r.bottom <= b.bottom + 1; });
     assert.ok(last, 'the newest row is in view');
   });

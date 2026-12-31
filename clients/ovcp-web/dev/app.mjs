@@ -390,7 +390,7 @@ try {
     await page.context().close();
   });
 
-  await check('RW-54 Spotify on a box: set up, logged in from a phone, kept by its own device alone, and out from any (#733)', async () => {
+  await check('RW-56 Spotify on a box: set up, logged in from a phone, kept by its own device alone, and out from any (#733)', async () => {
     const sent = async () => [...(await (await fetch(BASE + '/fake/log')).text()).matchAll(/"cmd":"(STREAMING SPOTIFY (?:[^"\\]|\\.)+)"/g)].map(m => m[1].replace(/\"/g, '"'));
     const hook = p => fetch(BASE + p), id = '4f1c0a7be2d94c58a3067d1be95f20ca';
     const paired = async (name, ...size) => {

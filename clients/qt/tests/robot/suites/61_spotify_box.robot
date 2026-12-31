@@ -11,7 +11,7 @@ Test Teardown     Screenshot If Failed
 
 *** Test Cases ***
 The Login Is This Device's, And It Is Asked Whether To Keep It
-    [Tags]    SP-22    DC-188
+    [Tags]    SP-22    DC-190
     Text Should Contain    spotify-status    Not logged in
     Should Not Be Visible    spotify-keep
     Log In Here
@@ -23,14 +23,16 @@ The Login Is This Device's, And It Is Asked Whether To Keep It
 Another Device Cannot Keep It, But Can Log Out
     [Tags]    SP-22
     A Tablet Pairs
-    ${reply}=    Other Client Sends    STREAMING SPOTIFY KEEP ON
-    Should Start With    ${reply}    403
+    FOR    ${on}    IN    ON    OFF
+        ${reply}=    Other Client Sends    STREAMING SPOTIFY KEEP ${on}
+        Should Start With    ${reply}    403
+    END
     ${reply}=    Other Client Sends    STREAMING SPOTIFY LOGOUT
     Should Start With    ${reply}    202
     Text Should Contain    spotify-status    Not logged in
 
 Another Device's Login Says Whose It Is
-    [Tags]    SP-22    DC-188
+    [Tags]    SP-22    DC-190
     A Tablet Pairs
     ${page}=    Other Client Reads    STREAMING SPOTIFY LOGIN
     Text Should Contain    spotify-status    Bench tablet is logging in to Spotify
@@ -114,7 +116,7 @@ A Device That Is Forgotten Takes Its Login With It
     Take Screenshot    spotify-box-forgotten
 
 The Client ID Is Written In Setup
-    [Tags]    SP-12    DC-188
+    [Tags]    SP-12    DC-190
     Should Be Disabled    spotify-app-save
     Type Into    spotify-app    not a client id
     Should Be Disabled    spotify-app-save

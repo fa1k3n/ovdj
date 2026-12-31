@@ -1131,7 +1131,7 @@ Needs: the standard game; on **Home goal** a song with a clear beat from **Media
 
 ### A53. Alerts
 
-Covers: DC-144, DC-148, DC-149, RP-181, RP-182, RP-183, RP-184, RP-192, RW-42, DC-184, RW-49
+Covers: DC-144, DC-148, DC-149, RP-181, RP-182, RP-183, RP-184, RP-192, RW-42, DC-184, RW-49, RW-54
 Needs: the standard game, no game followed on OVR, a phone that is paired, and headphones set up (A28). For step 8 a game on OVR.
 
 1. In **Automation & Alerts**, press **Choose** at **An alert of your own**. Write "Raffle: read the numbers", a time 3 minutes from now, and that
@@ -1147,7 +1147,8 @@ Needs: the standard game, no game followed on OVR, a phone that is paired, and h
    **Stop the clock**. → The time is gone from the banner. Press **Start the clock**. → It is back.
 7. Add **The intermission ends** with the intermission 1 minute and 30 s before. On the phone, press the score, write 2500 and press
    **Set the clock**. → It says to write a time from 0:00 to 20:00, and the clock goes on as before. Write 2000 and press it again. → 20:00 on
-   both screens, and the clock stands. 30 s later: "The intermission is soon over". Press **Next period** in **In-game**. → The banner goes.
+   both screens, and the clock stands. 30 s later: "The intermission is soon over". Press **Next period** on the phone. → The banner goes, and the score
+   says the next period on both screens.
 8. Follow a game on OVR that is played and add **A penalty ends**. → About 10 s before a player is back: "Player back: #17 home", with the right number and
    side, and no name. It can be some seconds wrong, as OVR is late.
 9. Remove the automations.
@@ -2131,7 +2132,7 @@ Needs: a Raspberry Pi 4, a spare SD card, a USB sound card, a network cable, and
 
 ### G2. Play from a phone **[HW]**
 
-Covers: RP-217, RP-226, SP-16
+Covers: RP-217, RP-226, SP-16, KT-27, SEC-1
 Needs: G1. The Pi, its sound card and a phone. The box's display if there is one.
 
 1. Pull the power, wait 10 seconds and plug it in. → After about a minute the phone finds the network **OV DJ**.
@@ -2146,7 +2147,7 @@ Needs: G1. The Pi, its sound card and a phone. The box's display if there is one
 
 ### G3. Another Wi-Fi name and password **[HW]**
 
-Covers: RP-122, RP-226, RW-33
+Covers: RP-122, RP-226, RW-33, SEC-12, SEC-13, SEC-14, SEC-33
 Needs: G2, and if you can a phone that is older than 2019 or so, and one from after 2020.
 
 1. On the phone, open **Setup › Network**. → The kit's own name and password.
@@ -2216,7 +2217,7 @@ Needs: G2, step 6. Do this before G5. It has never been tried on a Pi.
 
 ### G8. Does the Pi keep up? **[HW]**
 
-Covers: RP-199
+Covers: RP-199, KT-19
 Needs: G1. Nothing else plays on the Pi. Do this before G5. It takes about 5 minutes, and you hear songs all the time.
 
 1. Run `sudo ovdj-kit load` on the Pi, with the USB sound card. → It names each part, and you hear clean music with no cracks and no gaps, also in
@@ -2231,7 +2232,7 @@ Needs: G1. Nothing else plays on the Pi. Do this before G5. It takes about 5 min
 
 ### G9. The kit from its card image **[HW] [2 PC]**
 
-Covers: RP-193, RP-194, RP-195, RP-226
+Covers: RP-193, RP-194, RP-195, RP-226, KT-24, KT-25, SEC-11, SEC-12, SEC-29, SEC-45, SEC-54, SEC-55
 Needs: a Raspberry Pi 4, a spare SD card, a USB sound card, and the card image (packaging/kit/GUIDE.md, "From the ready card image").
 It has only been tried in a virtual PC: never on a Pi.
 
@@ -2250,7 +2251,7 @@ It has only been tried in a virtual PC: never on a Pi.
 
 ### G10. Update the kit from a USB stick **[HW] [2 PC]**
 
-Covers: DC-176, RP-195, RP-196, RP-197, RP-198, RP-203, RP-204
+Covers: DC-176, RP-195, RP-196, RP-197, RP-198, RP-203, RP-204, KT-31, KT-32, KT-33, KT-35, SEC-26
 Needs: G9, and a signed update newer than what the kit runs. There is none until the release key is made, and the kit's card has to be made after that ([release.md](release.md)). It has only been tried in a virtual PC.
 
 1. Copy the update, a file that ends with `.ovdj-update`, to a USB stick.
@@ -2286,7 +2287,7 @@ Client ID, to write in **Setup › Spotify**. For private listening, not at a ga
 
 ### G12. The box: display, lamp, sound card and Wi-Fi **[HW]**
 
-Covers: RP-207, RP-208, RP-209, RP-213, RP-214, RP-215, RP-218
+Covers: RP-207, RP-208, RP-209, RP-213, RP-214, RP-215, RP-218, KT-4, KT-6, KT-7, KT-8, KT-9, KT-10, KT-13
 Needs: the box of #532, with a card as in G9 and an `admin` password in **ovdj-kit.txt**. None of this has been tried on a real Pi.
 
 1. Plug the power in. → The green lamp blinks, and on the display the logo turns, with **OV DJ** and **Startar …** Within some minutes the lamp is steady, and the display goes over,
@@ -2319,7 +2320,7 @@ Needs: the box of #532, with a card as in G9 and an `admin` password in **ovdj-k
 
 ### G13. Update the kit from OV DJ Desktop **[HW] [2 PC]**
 
-Covers: DC-175, DC-176, RP-205, RW-44
+Covers: DC-175, DC-176, RP-205, RW-44, KT-32
 Needs: G9, a laptop with OV DJ Desktop, and a published release newer than what the kit runs. There is none before 1.0.1.
 
 1. On the laptop, on a network with internet: connect to the kit once (Setup › Network on the kit joins that network). Open **Setup** › **OV DJ Engine**. →
@@ -2337,7 +2338,7 @@ Needs: G9, a laptop with OV DJ Desktop, and a published release newer than what 
 
 ### G14. The v1 box, built and tested **[HW]**
 
-Covers: RP-199, RP-207, RP-208, RP-209, RP-210, RP-213, RP-214, RP-220, RP-222, RP-224, RP-225, RP-229, RP-230, RP-231, RW-50, RW-52, DC-185, DC-186, DC-187
+Covers: RP-199, RP-207, RP-208, RP-209, RP-210, RP-213, RP-214, RP-220, RP-222, RP-224, RP-225, RP-229, RP-230, RP-231, RW-50, RW-52, DC-185, DC-186, DC-187, KT-1, KT-2, KT-3, KT-4, KT-5, KT-11, KT-12, KT-13, KT-14, KT-15, KT-16, KT-17, KT-18, KT-20, KT-21, KT-22, KT-23, KT-26, KT-29, KT-30, KT-44, KT-45, KT-46, KT-47, SEC-43
 The box as built (#147, #532), before any v2 idea. The owner froze v1 on 2026-12-28: Raspberry Pi 4 (4 GB), the PETG-CF case with the steel plate,
 the Noctua 40 mm fan, the Sound Blaster Play! 3 to the RCA jacks, the 3.12" SSD1322 display, the green lamp, the front button, the lit power rocker, the scoreboard
 input (PC817), the MT7612U Wi-Fi with its antenna, the front USB socket, LAN. Each step is **pass** or **fail**; write down the numbers. A fail is fixed, or
@@ -2427,7 +2428,7 @@ nowhere but to its probes, no music plays, and nobody has earbuds in.
 
 ### G15. Empty the box **[HW] [2 PC]**
 
-Covers: RP-227
+Covers: RP-227, KT-48, KT-49, SEC-59
 Needs: the box as in G12, with a song of your own, a paired phone, a saved session and something played, and an `admin` password. **It deletes everything on the box.** It has only been tried in a virtual PC.
 
 1. Write down the Wi-Fi's password. Switch the box off. Hold the button, and switch on. → Within half a minute the display asks **Radera allt?** Write down how long it took.
@@ -2443,7 +2444,7 @@ Needs: the box as in G12, with a song of your own, a paired phone, a saved sessi
 
 ### G16. Spotify on a box that is lent out **[HW] [2 PC]**
 
-Covers: DC-188, RW-54, SP-12, SP-21, SP-22, SP-23, SP-24, SP-25
+Covers: DC-190, RW-56, SP-12, SP-21, SP-22, SP-23, SP-24, SP-25
 Needs: the box on a network with the internet, a phone and a laptop that are paired with it, Spotify Premium, and your Spotify app's Client ID. No laptop is needed for steps 1 to 5.
 Do this at home: Spotify is for private listening.
 

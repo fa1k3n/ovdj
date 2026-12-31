@@ -470,7 +470,7 @@ fn sim_job(hub: &mut Hub, job: &Job, now: u64, room: &mut Room) -> Done {
             Done::Ok
         }
         // the session files know no box
-        JobOp::App(_) | JobOp::Keep(..) | JobOp::Here(..) | JobOp::Gone(_) | JobOp::Over(_) => Done::Ok,
+        JobOp::App(_) | JobOp::Keep(..) | JobOp::Here(..) | JobOp::Gone(..) | JobOp::Over(_) => Done::Ok,
         JobOp::Link(l) => tracks(l),
         JobOp::Find(want) => Done::Found(spotify::sim_find(want)),
         // a made-up one: the scripts have no files
