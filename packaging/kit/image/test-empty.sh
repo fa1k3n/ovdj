@@ -76,7 +76,7 @@ cmp <(tr -d '\r' </tmp/card/ovdj-kit.txt) /tmp/new.txt || bad "ovdj-kit.txt is n
 echo "ok nothing of $(wc -l <<<"$before") files is left"
 
 first
-[[ $(psk) =~ ^[a-z2-9]{10}$ ]] && [ "$(psk)" != "$old" ] || bad "no new Wi-Fi password: $(psk)"
+[[ $(psk) =~ ^[a-z]{5}(-[a-z]{5}){2}$ ]] && [ "$(psk)" != "$old" ] || bad "no new Wi-Fi password: $(psk)"
 [ -e /etc/ovdj-kit/as-it-came ] || bad "it does not say that it is new"
 grep -q "$(psk)" /tmp/card/ovdj-label.txt || bad "no label"
 [[ $(ovcp PAIRED) != *name* ]] || bad "a device is paired: $(ovcp PAIRED)"
