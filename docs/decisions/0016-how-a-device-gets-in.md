@@ -76,4 +76,4 @@ The owner's, of 2026-12-31, on the four issues.
 
 `ovcp/src/secure.rs`, `ovcp/src/server.rs` (`SecureDoor`), `ovcp/src/pair.rs` (`by_way`), `packaging/kit/ovdj-engine-kit.conf`, `ovdj.xml` and
 `ovdj-cable.xml`; `clients/qt/src/ovcpclient.cpp` (`onEncrypted`), `clients/qt/sound/src/secure.rs`; `clients/ovcp-web/app.js` (`why`);
-requirements RP-232, DC-188, DC-189 and RW-54. That is #664; the other three add theirs here when they are built.
+requirements RP-232, DC-188, DC-189 and RW-55. That is #664; the other three add theirs here when they are built.

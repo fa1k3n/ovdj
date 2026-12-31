@@ -317,6 +317,26 @@ try {
     await page.click('#scoreedit [data-edit=close]');
   });
 
+  await check('RW-54 the next period is a press where the score is, and there is none after the last (#766)', async () => {
+    const sent = async () => (await log()).ran.filter(c => c.startsWith('MATCH SET PERIOD')), button = '#scoreedit [data-edit=period]';
+    const says = t => page.waitForFunction(t => document.querySelector('#score').textContent.includes(t), t);
+    await page.click('#score');
+    await page.waitForSelector(button, { state: 'visible' });
+    assert.equal(await page.textContent(button), 'Next period');
+    assert.ok((await (await page.$(button)).boundingBox()).height >= 44);
+    await shot('period-next');
+    await page.dblclick(button);   // a double tap passes over no period
+    await says('Period 3'); await page.waitForTimeout(700);
+    assert.deepEqual(await sent(), ['MATCH SET PERIOD 3']);
+    assert.equal(await page.textContent('#score .clk > span'), '0:00');
+    assert.equal(await page.textContent(button), 'Overtime');
+    await page.click(button); await says('Overtime');
+    await page.waitForSelector(button, { state: 'detached' });
+    assert.deepEqual(await sent(), ['MATCH SET PERIOD 3', 'MATCH SET PERIOD 4']);
+    await page.click('#scoreedit [data-edit=close]');
+    await hook('/fake/clock?period=2&clock=32:47'); await says('Period 2');
+  });
+
   await check('RW-29 a score by hand that is not the one of the match data: both show', async () => {
     assert.equal(await page.textContent('#score .rec'), 'OVR has 2–1');
     await shot('score-mismatch');

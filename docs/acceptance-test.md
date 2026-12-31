@@ -1132,7 +1132,7 @@ Needs: the standard game; on **Home goal** a song with a clear beat from **Media
 
 ### A53. Alerts
 
-Covers: DC-144, DC-148, DC-149, RP-181, RP-182, RP-183, RP-184, RP-192, RW-42, DC-184, RW-49
+Covers: DC-144, DC-148, DC-149, RP-181, RP-182, RP-183, RP-184, RP-192, RW-42, DC-184, RW-49, RW-54
 Needs: the standard game, no game followed on OVR, a phone that is paired, and headphones set up (A28). For step 8 a game on OVR.
 
 1. In **Automation & Alerts**, press **Choose** at **An alert of your own**. Write "Raffle: read the numbers", a time 3 minutes from now, and that
@@ -1148,7 +1148,8 @@ Needs: the standard game, no game followed on OVR, a phone that is paired, and h
    **Stop the clock**. → The time is gone from the banner. Press **Start the clock**. → It is back.
 7. Add **The intermission ends** with the intermission 1 minute and 30 s before. On the phone, press the score, write 2500 and press
    **Set the clock**. → It says to write a time from 0:00 to 20:00, and the clock goes on as before. Write 2000 and press it again. → 20:00 on
-   both screens, and the clock stands. 30 s later: "The intermission is soon over". Press **Next period** in **In-game**. → The banner goes.
+   both screens, and the clock stands. 30 s later: "The intermission is soon over". Press **Next period** on the phone. → The banner goes, and the score
+   says the next period on both screens.
 8. Follow a game on OVR that is played and add **A penalty ends**. → About 10 s before a player is back: "Player back: #17 home", with the right number and
    side, and no name. It can be some seconds wrong, as OVR is late.
 9. Remove the automations.
@@ -2162,7 +2163,7 @@ Needs: G2, and if you can a phone that is older than 2019 or so, and one from af
 
 ### G4. The kit on the venue's Wi-Fi **[HW]**
 
-Covers: RP-122, RP-223, RP-232, RW-33, RW-54, DC-183, DC-188
+Covers: RP-122, RP-223, RP-232, RW-33, RW-55, DC-183, DC-188
 Needs: G3, opened as `http://ovdj.local`, a Wi-Fi you know, and for step 3 OV DJ Desktop on a laptop on that Wi-Fi.
 
 1. In **Setup › Network**, press **The venue's**. → The networks near you.

@@ -110,7 +110,7 @@ try {
     });
   }
 
-  await check('RW-54 on a network that is not a box\'s own the screen goes to the encrypted page, and says so when the browser takes only that', async () => {
+  await check('RW-55 on a network that is not a box\'s own the screen goes to the encrypted page, and says so when the browser takes only that', async () => {
     let page = await open(390, 844);
     await page.goto(BASE + '/'); await page.waitForSelector('#conn.ok');
     await fetch(BASE + '/fake/encrypted');

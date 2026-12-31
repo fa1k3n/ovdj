@@ -21,6 +21,9 @@ They are here so that nobody has to find a decision again, or undoes it by mista
 | [0014](0014-every-screen-pairs.md) | Every device pairs, also on the box's own Wi-Fi | accepted |
 | [0015](0015-web-runs-a-game-desktop-prepares.md) | OV DJ Web runs a game and sets up a box; OV DJ Desktop also prepares | accepted |
 | [0016](0016-how-a-device-gets-in.md) | How a device gets in to a box: encrypted, by PIN, QR code or password, and for how long | accepted |
+| [0017](0017-spotify-on-a-box.md) | Spotify plays on a box, and the login belongs to the device that made it | accepted |
+| [0018](0018-output-level-is-a-choice.md) | The box's output level is a choice, not a slider | accepted |
+| [0019](0019-health-stays-on-the-box.md) | The box's health stays on the box, and its headphones are the network to the desks | accepted |
 
 ## Rules
 

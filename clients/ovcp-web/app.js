@@ -169,6 +169,17 @@ function clockCommand(typed, period, format) {
   return `MATCH SET ${period ? '' : 'PERIOD 1 '}CLOCK ${two(Math.floor(t / 60))}:${two(t % 60)}`;
 }
 
+/** The period after `period`, as the desk's nextPeriod() has it (#766): one more than the format has is the overtime; null when there is none. */
+function nextPeriod(period, format) {
+  const f = format || { periods: 3, overtime: 'open' }, next = (period || 0) + 1;
+  return period === 'OT' || next > f.periods + (f.overtime === 'none' ? 0 : 1) ? null : next;
+}
+/** What the button to it says, by the sport; '' when there is none. */
+function nextPeriodText(period, format, sport) {
+  const next = nextPeriod(period, format);
+  return !next ? '' : next > (format ? format.periods : 3) ? tr('Overtime') : sport === 'handball' ? tr('Next half') : sport === 'basketball' ? tr('Next quarter') : tr('Next period');
+}
+
 /** What a game format's button says: "2×20", and a name that is not its shape has the shape after it (#620). */
 function formatLabel(f) {
   const shape = `${f.periods}×${parseInt(f.length, 10)}`;
@@ -583,7 +594,7 @@ function coverLayer(url) {
 if (typeof module !== 'undefined') {
   module.exports = { whoScored, whoTyped, wrongOwn, networkCommand, gameOn, beforeGame, feedOf, feedText, split, quote, Framer, anyDucked, announceCommands, stopCommands, padCommand, newGameCommand, resendsItself, stopNowCommands, networkNow,
     tr, languageOf, setLanguage, told, toldRefusal, stoppableLanes, stopOrder, groupsOf, nextUp, nextEffectAddr, gameTypePreview, gameTypeFile, gameTypeWords, gameTypeIn, refusalReason, laneSound, addToLane, removeFromLane, cueOnLane, padLayout, sheetDefaultHeight, personName, readoutOrder,
-    lineupState, startOf, waveBars, setupNote, laneTime, laneRuns, standbyPlan, teamsCommand, clockCommand, formatLabel, formatBreak, handsOver, handOverOf, coverLayer, howOver, ARMS };
+    lineupState, startOf, waveBars, setupNote, laneTime, laneRuns, standbyPlan, teamsCommand, clockCommand, nextPeriod, nextPeriodText, formatLabel, formatBreak, handsOver, handOverOf, coverLayer, howOver, ARMS };
 }
 if (typeof document === 'undefined') { /* loaded by the unit test */ } else begin();
 
@@ -1731,6 +1742,7 @@ function main() {
 
   // ---------- the score by hand (always; while OVR feeds it, until its next report, #191) ----------
   let editing = 0;   // corrections sent and not answered yet
+  let periodSent = false, periodAt = 0;
   const scoreDraft = () => { const [h, a] = scoreOf(S.match); return { home: h ?? 0, away: a ?? 0 }; };
   function drawEdit() {
     const el = $('scoreedit');
@@ -1740,11 +1752,12 @@ function main() {
     const m = S.match, row = side => `<div class="er"><span>${esc(teamCode(m[side]) || tr(side.toUpperCase()))}</span>
       <button class="pm" data-edit="${side}:-1" data-key="score:${side}:-">−</button><b>${local.edit[side]}</b><button class="pm" data-edit="${side}:1" data-key="score:${side}:+">+</button></div>`;
     const most = periodLength(m.period, m.format), len = most === null ? '' : `${Math.floor(most / 60)}:${String(most % 60).padStart(2, '0')}`;
+    const nextText = nextPeriodText(m.period, m.format, S.sport), next = nextText ? `<button class="btn next" data-id="period" data-edit="period">${nextText}</button>` : '';
     const time = `<div class="et" data-id="settime"><input id="clocktime" data-id="clocktime" inputmode="numeric" autocomplete="off" maxlength="5" placeholder="${tr('mm:ss')}" aria-label="${tr('The clock')}"><button class="btn" data-edit="settime">${tr('Set the clock')}</button></div>`
       + (timeWrong ? `<p class="bad" data-id="wrong">${len ? tr('Write minutes and seconds within the period: 0:00 to {time}.', { time: len }) : tr('Write minutes and seconds, like 2:30.')}</p>` : '')
       + (from === 'gpio' ? `<p data-id="board">${tr('The scoreboard starts and stops the clock. A time set here goes on from there.')}</p>` : '');
     // in place: what is being written stays
-    morph(el, `${byOvr ? `<p>${tr('The score and the clock come from {site}: a change here holds until its next report.', { site: SITES[from] })}<br><button class="btn" data-edit="byhand">${tr('Keep it by hand')}</button></p>` : ''}${row('home')}${row('away')}${time}${byOvr ? '' : `<button class="btn" data-edit="clock">${tr(m.running ? 'Stop the clock' : 'Start the clock')}</button>`}<button class="btn" data-edit="close">${tr('Done')}</button>`);
+    morph(el, `${byOvr ? `<p>${tr('The score and the clock come from {site}: a change here holds until its next report.', { site: SITES[from] })}<br><button class="btn" data-edit="byhand">${tr('Keep it by hand')}</button></p>` : ''}${row('home')}${row('away')}${next}${time}${byOvr ? '' : `<button class="btn" data-edit="clock">${tr(m.running ? 'Stop the clock' : 'Start the clock')}</button>`}<button class="btn" data-edit="close">${tr('Done')}</button>`);
     drawTime();
   }
 
@@ -2098,6 +2111,13 @@ function main() {
     if (b.dataset.edit === 'close') { local.edit = null; render(); return; }
     if (b.dataset.edit === 'byhand') { await act('MATCH GAMETIME OFF', tr('Score by hand')); if (local.edit) { local.edit = scoreDraft(); render(); } return; }
     if (b.dataset.edit === 'settime') { await setClock(); return; }
+    if (b.dataset.edit === 'period') {   // a second tap at once is the same one: no period is passed over
+      const next = nextPeriod(S.match.period, S.match.format);
+      if (!next || periodSent || Date.now() - periodAt < 600) return;
+      periodSent = true;
+      await act(`MATCH SET PERIOD ${next}`, tr('Period')).finally(() => { periodSent = false; periodAt = Date.now(); });
+      return;
+    }
     if (b.dataset.edit === 'clock') { await act(`MATCH SET RUN ${S.match.running ? 'OFF' : 'ON'}`, tr('The clock')); return; }
     const [side, d] = b.dataset.edit.split(':');
     const n = Math.max(0, local.edit[side] + +d);
