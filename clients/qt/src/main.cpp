@@ -42,6 +42,10 @@
 #include <QStandardPaths>
 
 int main(int argc, char **argv) {
+    // Qt collects garbage in one go, not in steps: with steps, properties of objects in use were rarely gone (#755).
+    // It is read when the first QML engine is made. One go takes about 10 ms
+    if (!qEnvironmentVariableIsSet("QV4_GC_TIMELIMIT"))
+        qputenv("QV4_GC_TIMELIMIT", "0");
     QGuiApplication app(argc, argv);
     app.setOrganizationName("ovdj-desktop");
     app.setApplicationName("desktop");
