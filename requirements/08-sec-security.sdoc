@@ -453,13 +453,16 @@ RELATIONS:
 
 [REQUIREMENT]
 UID: SEC-34
-STATUS: Draft
+STATUS: Implemented
 PRIORITY: M
 VERIFICATION: T, D
 CLAUSE: EN 18031-1 6.5; CRA Annex I, part I (2)(e)
 ISSUES: #664
+DECISION: 0016
 TITLE: Encrypted on a venue's network
 STATEMENT: On a network that is not the box's own, no secret, PIN, password or update is sent in plain text between a device and the box, nor the sound to a desk. What is not encrypted is refused there.
+CARRIED_OUT_BY: RP-232, DC-188, RW-55
+VERIFIED_BY: ovcp/tests/server.rs (on_a_venues_network_no_token_pin_or_update_can_be_read); ovcp/tests/server.rs (in_plain_text_a_venues_network_gets_only_the_way_to_the_other_page); clients/qt/sound/src/secure.rs (the_sound_goes_encrypted_and_only_to_the_box_with_the_key); clients/qt/tests/tst_kitupdate.cpp (aBoxGetsItEncryptedAndOnlyWithItsKey); packaging/kit/image/test-network.sh; G4 step 3
 RELATIONS:
 - TYPE: Child
   VALUE: KT-28
@@ -470,53 +473,68 @@ RELATIONS:
 
 [REQUIREMENT]
 UID: SEC-35
-STATUS: Draft
+STATUS: Implemented
 PRIORITY: M
 VERIFICATION: T
 CLAUSE: EN 18031-1 6.5; EN 18031-1 6.9.3
 ISSUES: #664
+DECISION: 0016
 TITLE: The box's own key
 STATEMENT: The box makes its key and certificate itself at the first start. The key never leaves it, and emptying the box removes it.
+CARRIED_OUT_BY: RP-232
+VERIFIED_BY: ovcp/src/secure.rs (the_key_stays_when_the_certificate_is_made_anew); packaging/kit/test.sh; packaging/kit/test_empty.py; G15 step 7
 
 [REQUIREMENT]
 UID: SEC-36
-STATUS: Draft
+STATUS: Implemented
 PRIORITY: M
 VERIFICATION: T
 CLAUSE: EN 18031-1 6.5
 ISSUES: #664
+DECISION: 0016
 TITLE: OV DJ Desktop knows the box again
 STATEMENT: OV DJ Desktop remembers the box's key from when it paired. It sends nothing to a box with another key before a person has said what to do, and never goes back to plain text with a box.
+CARRIED_OUT_BY: DC-188, DC-189
+VERIFIED_BY: clients/qt/tests/tst_ovcpclient.cpp (aBoxGetsNoPinOrTokenInPlainText); clients/qt/tests/tst_ovcpclient.cpp (withAnotherKeyNothingIsSent); clients/qt/tests/robot/suites/61_encrypted.robot; G15 step 7
 
 [REQUIREMENT]
 UID: SEC-37
-STATUS: Draft
+STATUS: Implemented
 PRIORITY: M
 VERIFICATION: T
 CLAUSE: EN 18031-1 6.5
 ISSUES: #664
+DECISION: 0016
 TITLE: What was recorded does nothing
 STATEMENT: Traffic that somebody records and sends again changes nothing on the box.
+CARRIED_OUT_BY: RP-232
+VERIFIED_BY: ovcp/tests/server.rs (what_was_recorded_and_is_sent_again_does_nothing)
 
 [REQUIREMENT]
 UID: SEC-38
-STATUS: Draft
+STATUS: Implemented
 PRIORITY: M
 VERIFICATION: T
 CLAUSE: EN 18031-1 6.5
 ISSUES: #664
+DECISION: 0016
 TITLE: A secret is good for one kind of way
 STATEMENT: A device's secret that was given on the box's own Wi-Fi in plain text opens nothing on a venue's network. After the update that brings this, every device pairs once more.
+CARRIED_OUT_BY: RP-232
+VERIFIED_BY: ovcp/src/pair.rs (a_token_is_good_only_for_the_kind_of_way_it_was_given_on); ovcp/tests/server.rs (on_a_venues_network_no_token_pin_or_update_can_be_read); G4 step 3
 
 [REQUIREMENT]
 UID: SEC-39
-STATUS: Draft
+STATUS: Implemented
 PRIORITY: S
 VERIFICATION: T, D
 CLAUSE: EN 18031-1 6.5; EN 18031-1 6.10.4
 ISSUES: #664
+DECISION: 0016
 TITLE: A phone on a venue's network
 STATEMENT: A phone's browser warns once of the box's certificate, and the guide says why and what to do. Where the browser then refuses all the same, OV DJ Web says that the box's own Wi-Fi is the way.
+CARRIED_OUT_BY: RW-55
+VERIFIED_BY: clients/ovcp-web/dev/app.mjs; G4 step 3
 COMMENT: Not tried yet on an iPhone. The warning protects against who listens, not against who poses as the box.
 
 [[/SECTION]]
