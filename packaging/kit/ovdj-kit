@@ -37,6 +37,7 @@ COUNTRY=$R/etc/modprobe.d/ovdj-kit.conf
 NEW=$R/etc/ovdj-kit/as-it-came   # nobody has chosen its network yet: a screen offers the guide (#641)
 BEFORE=$R/etc/ovdj-kit/zone-before   # the firewall's own default zone, before the kit
 LEVEL=$R/etc/ovdj-kit/level   # which output level somebody chose (#736); the engine and the display read it too
+HEARD=$R/etc/ovdj-kit/headphones   # its setup has had the headphones once (#773)
 WIREPLUMBER=$R/etc/wireplumber/wireplumber.conf.d/70-ovdj-level.conf
 NAMES=$R/etc/NetworkManager/dnsmasq-shared.d/ovdj-kit.conf
 AVAHI=$R/etc/avahi/avahi-daemon.conf
@@ -263,6 +264,22 @@ may_play() {
     fi
 }
 
+# The kit has no jack for headphones: what is listened to goes to the desks (#773), also on a kit from before that. Once, so that who takes it out is
+# rid of it; and never beside headphones or desks that somebody has set up. As that user: it is their folder.
+headphones() {
+    [ -f "$CONFIG" ] && [ ! -f "$HEARD" ] || return 0
+    if ! grep -qE '^[^#]*(pfl|network *=|headphones)' "$CONFIG"; then
+        runuser -u $WHO -- sed -i '$a\
+\
+# the headphones: what is listened to before the arena hears it goes to OV DJ Desktop on the laptop\
+[pfl]\
+outputs = [{ network = "desks" }]' "$CONFIG" || { say "the headphones could not be set up"; return 0; }
+        sync "$CONFIG"
+        say "the headphones are those of OV DJ Desktop"
+    fi
+    mkdir -p "$(dirname "$HEARD")"; touch "$HEARD"
+}
+
 # Screens reach the kit by a cable too (#653). As the default zone, so that it holds for whatever a wired connection is called. Once: who
 # chooses another zone afterwards keeps it.
 by_cable() {
@@ -283,7 +300,7 @@ by_cable() {
 # At every start, before anything of the user's runs: a kit that was set up by an older version gets what that one forgot.
 start() {
     # first: whatever else fails here, the sound does not come back louder than what was chosen
-    if id -u $WHO >/dev/null 2>&1; then level_kept "$(level_now)" || say "the output level could not be set"; may_play; by_cable; systemctl enable --now ovdj-kit-closed.service; fi
+    if id -u $WHO >/dev/null 2>&1; then level_kept "$(level_now)" || say "the output level could not be set"; may_play; headphones; by_cable; systemctl enable --now ovdj-kit-closed.service; fi
     if [ "$(own_now)" = waits ] && ! waits; then own_again waits; fi
     # before #664 the venue's network was let in as its own. Engine itself says no to plain text there, also until it is joined anew
     if [ -f "$VENUE" ] && grep -qx zone=ovdj "$VENUE"; then network "$VENUE" "OV DJ venue" "$(kept "$VENUE" ssid)" "$(kept "$VENUE" psk)" venue; fi
@@ -347,8 +364,13 @@ output = "default"
 id = 2
 name = "Effects"
 output = "default"
+
+# the headphones: what is listened to before the arena hears it goes to OV DJ Desktop on the laptop
+[pfl]
+outputs = [{ network = "desks" }]
 EOF
     fi
+    headphones
     mkdir -p "$HOME_OF/.config/wireplumber/wireplumber.conf.d"
     cp "$SHARE/wireplumber.conf" "$HOME_OF/.config/wireplumber/wireplumber.conf.d/60-ovdj-kit.conf"
     level_kept "$(level_now)" || die "the output levels cannot be read"
@@ -589,7 +611,7 @@ remove() {
     systemctl disable --now ovdj-kit.socket ovdj-kit-network.service ovdj-kit-closed.service ovdj-panel.service || true
     loginctl disable-linger $WHO || true
     for c in "OV DJ venue" "OV DJ kit"; do nmcli connection delete "$c" >/dev/null 2>&1 || true; done
-    rm -f "$VENUE" "$OWN" "$R/etc/sysctl.d/60-ovdj-kit.conf" "$COUNTRY" "$NEW" "$NAMES" "$LEVEL" "$WIREPLUMBER"
+    rm -f "$VENUE" "$OWN" "$R/etc/sysctl.d/60-ovdj-kit.conf" "$COUNTRY" "$NEW" "$NAMES" "$LEVEL" "$HEARD" "$WIREPLUMBER"
     if [ -f "$BEFORE" ]; then firewall-cmd -q --set-default-zone="$(cat "$BEFORE")" || true; rm -f "$BEFORE"; fi
     [ ! -f "$AVAHI" ] || sed -i '/^publish-a-on-ipv6=yes$/d; /^publish-aaaa-on-ipv4=no$/d' "$AVAHI"
     echo "The kit's network and start are gone. The computer is still called ovdj; the user $WHO, its songs and its games stay in /home/$WHO."

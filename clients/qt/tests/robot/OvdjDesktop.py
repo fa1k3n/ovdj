@@ -2,6 +2,7 @@
 client driven through its automation port (DC-15), another OVCP client on the same server (DC-14), the client's
 OVCP terminal (DC-16 to DC-20), and the Stream Deck the client drives, a fake one in memory (SD-11 to SD-14, SD-24, SD-25)."""
 
+import functools
 import json
 import os
 import random
@@ -47,9 +48,11 @@ def _free_port():
     raise AssertionError(f"No free port from {_PORTS[0]} to {_PORTS[1] - 1}")
 
 
+@functools.cache
 def _midday():
     """A time zone where it is now 12:xx: a game "in 8 minutes" is on the same day, also when the tests run near midnight (#753).
-    As in the web screen's dev/ui.mjs. Etc/GMT-N is UTC+N."""
+    As in the web screen's dev/ui.mjs. Etc/GMT-N is UTC+N.
+    Chosen once: the server and the desk have the same one, also when a full hour passes between their starts (#781)."""
     off = (12 - time.gmtime().tm_hour + 36) % 24 - 12
     return f"Etc/GMT{'-' if off > 0 else '+'}{abs(off)}"
 

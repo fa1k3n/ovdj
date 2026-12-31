@@ -332,6 +332,30 @@ done
 ! grep -q open_network "$home/.config/ovdj/default.toml" || bad "the kit's own Wi-Fi lets screens in without a PIN"
 ok "the server's questions: the state, a scan, and each change with what came of it"
 
+# the headphones are the desks' (#773)
+setup=$home/.config/ovdj/default.toml; heard=$T/root/etc/ovdj-kit/headphones
+desks() { python3 - "$1" <<'P'
+import sys, tomllib
+print(tomllib.load(open(sys.argv[1], "rb")).get("pfl", {}).get("outputs"))
+P
+}
+same "$(desks "$setup")" "[{'network': 'desks'}]"; [ -e "$heard" ] || bad "a new kit does not know that it has had them"
+cp "$setup" "$T/setup"
+# whoever takes them out is rid of them
+sed -i '/^\[pfl\]/,$d' "$setup"; kit start || bad "start"; same "$(desks "$setup")" None
+# a kit from an older version, also with a setup that somebody has changed: only this comes
+printf '%s' "$(sed '/^# the headphones/,$d' "$T/setup")" >"$setup"; echo ' # mine' >>"$setup"; cp "$setup" "$T/was"; rm "$heard"; kit start || bad "start"
+same "$(desks "$setup")" "[{'network': 'desks'}]"
+same "$(head -n "$(wc -l <"$T/was")" "$setup")" "$(cat "$T/was")"
+cp "$setup" "$T/once"; kit start || bad "start"; cmp "$setup" "$T/once"
+# headphones, or desks, of somebody's own stay as they are
+for theirs in '[pfl]\noutputs = [{ name = "jack" }]' '[[channel]]\nid = 3\noutputs = [{ network = "desks" }]'; do
+    { sed '/^# the headphones/,$d' "$T/setup"; echo -e "$theirs"; } >"$setup"; cp "$setup" "$T/was"; rm "$heard"
+    kit start || bad "start"; cmp "$setup" "$T/was"
+done
+cp "$T/setup" "$setup"
+ok "what is listened to goes to the desks, on a kit from an older version too, and never over a choice of somebody's own"
+
 kit sound; says "USB card"
 refused "no output" sound nothing
 kit sound alsa_output.usb-card.analog-stereo || bad "sound"
