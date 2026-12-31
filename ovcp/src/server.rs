@@ -9,6 +9,7 @@
 //!
 //! A connection that sends nothing for [`IDLE`] (15 s) is closed, so a half-open socket (a phone gone off the
 //! Wi-Fi) does not linger; screens send `PING` every few seconds. Accepted sockets also have TCP keepalive on.
+//! On a box ([`crate::secure`]) there are two more ports, encrypted, and plain text is taken only from the box itself and on its own Wi-Fi.
 //! No connection takes more than its share (#358 to #360): there is a most to how many there are, how long a line is, and how much waits
 //! for one that does not read ([`crate::handle`]). One that goes over is closed; the others and the music go on.
 
@@ -29,10 +30,12 @@ use axum::routing::get;
 #[cfg(unix)]
 use axum::routing::post;
 use tokio::io::{AsyncBufRead, AsyncBufReadExt, AsyncRead, AsyncReadExt, AsyncWrite, AsyncWriteExt, BufReader, ReadBuf};
-use tokio::net::TcpListener;
+use tokio::net::{TcpListener, TcpStream};
+use tokio_rustls::server::TlsStream;
 
 use crate::door::Id;
 use crate::handle::{Rx, Shared, Waiting};
+use crate::secure::{Identity, Own, only_encrypted};
 use crate::vitals::{Delay, Line};
 
 /// How long a connection may stay silent (not a line, not a frame) before it is closed.
@@ -97,11 +100,36 @@ impl Drop for Place {
     }
 }
 
+/// Where a connection comes from, and how.
+#[derive(Clone, Copy, Debug)]
+pub struct Peer {
+    addr: SocketAddr,
+    way: Way,
+}
+
+#[derive(Clone, Copy, Debug, PartialEq)]
+enum Way {
+    /// In plain text, where that is allowed.
+    Plain,
+    /// Encrypted.
+    Secure,
+    /// In plain text where it is not: it is told so, and nothing else.
+    Shut,
+}
+
+impl std::fmt::Display for Peer {
+    fn fmt(&self, f: &mut std::fmt::Formatter) -> std::fmt::Result {
+        self.addr.fmt(f)
+    }
+}
+
 /// A port's door: it lets in as many as there is room for, and never gives up.
 struct Door {
     port: TcpListener,
     guests: Arc<Guests>,
     trusted: fn(IpAddr) -> bool,
+    /// Plain text is taken from this computer, and on this network alone. None: from everywhere.
+    only: Option<Option<Own>>,
     /// When the log last told of one turned away, or of an error: at most one line in 10 s.
     said: Option<Instant>,
 }
@@ -117,15 +145,17 @@ impl Door {
 
 impl axum::serve::Listener for Door {
     type Io = Guest;
-    type Addr = SocketAddr;
+    type Addr = Peer;
 
-    async fn accept(&mut self) -> (Guest, SocketAddr) {
+    async fn accept(&mut self) -> (Guest, Peer) {
         loop {
             match self.port.accept().await {
                 Ok((sock, peer)) => match self.guests.enter(peer, self.trusted) {
                     Some(place) => {
                         keepalive(&sock);
-                        return (Guest { sock, place }, peer);
+                        let own = |net: Own| sock.local_addr().is_ok_and(|l| net.has(l.ip(), peer.ip()));
+                        let open = (self.trusted)(peer.ip()) || self.only.is_none_or(|net| net.is_some_and(own));
+                        return (Guest { sock: Sock::Plain(sock), place }, Peer { addr: peer, way: if open { Way::Plain } else { Way::Shut } });
                     }
                     None => self.say(format_args!("{peer}: too many connections; closed")),
                 },
@@ -138,22 +168,95 @@ impl axum::serve::Listener for Door {
         }
     }
 
-    fn local_addr(&self) -> std::io::Result<SocketAddr> {
-        self.port.local_addr()
+    fn local_addr(&self) -> std::io::Result<Peer> {
+        Ok(Peer { addr: self.port.local_addr()?, way: Way::Plain })
+    }
+}
+
+/// A door behind which everything is encrypted. Each agrees on that beside the others, so one that is slow holds nobody up.
+struct SecureDoor {
+    door: Door,
+    identity: Identity,
+    /// The web's: a browser that comes without encryption is let in as [`Way::Shut`], to be told where to go.
+    web: bool,
+    ready: (tokio::sync::mpsc::Sender<(Guest, Peer)>, tokio::sync::mpsc::Receiver<(Guest, Peer)>),
+}
+
+impl SecureDoor {
+    fn new(door: Door, identity: Identity, web: bool) -> SecureDoor {
+        SecureDoor { door, identity, web, ready: tokio::sync::mpsc::channel(16) }
+    }
+}
+
+impl axum::serve::Listener for SecureDoor {
+    type Io = Guest;
+    type Addr = Peer;
+
+    async fn accept(&mut self) -> (Guest, Peer) {
+        loop {
+            let (guest, peer) = tokio::select! {
+                Some(done) = self.ready.1.recv() => return done,
+                new = self.door.accept() => new,
+            };
+            let (tls, web, ready) = (self.identity.acceptor.clone(), self.web, self.ready.0.clone());
+            tokio::spawn(async move {
+                let agreed = tokio::time::timeout(crate::secure::HANDSHAKE, async {
+                    let Guest { sock: Sock::Plain(sock), place } = guest else { return None };
+                    let mut first = [0];
+                    // 22: how TLS begins
+                    if web && sock.peek(&mut first).await.ok()? == 1 && first[0] != 22 {
+                        return Some((Guest { sock: Sock::Plain(sock), place }, Peer { way: Way::Shut, ..peer }));
+                    }
+                    let sock = Sock::Secure(Box::new(tls.accept(sock).await.ok()?));
+                    Some((Guest { sock, place }, Peer { way: Way::Secure, ..peer }))
+                });
+                if let Ok(Some(done)) = agreed.await {
+                    let _ = ready.send(done).await;
+                }
+            });
+        }
+    }
+
+    fn local_addr(&self) -> std::io::Result<Peer> {
+        axum::serve::Listener::local_addr(&self.door)
     }
 }
 
 /// A connection and its place.
 struct Guest {
-    sock: tokio::net::TcpStream,
+    sock: Sock,
     place: Place,
+}
+
+enum Sock {
+    Plain(TcpStream),
+    Secure(Box<TlsStream<TcpStream>>),
+}
+
+impl Sock {
+    fn tcp(&self) -> &TcpStream {
+        match self {
+            Sock::Plain(s) => s,
+            Sock::Secure(s) => s.get_ref().0,
+        }
+    }
+}
+
+/// The same call on either.
+macro_rules! either {
+    ($me:expr, $s:ident => $do:expr) => {
+        match &mut $me.sock {
+            Sock::Plain($s) => $do,
+            Sock::Secure($s) => $do,
+        }
+    };
 }
 
 impl AsyncRead for Guest {
     fn poll_read(mut self: Pin<&mut Self>, cx: &mut Context<'_>, buf: &mut ReadBuf<'_>) -> Poll<std::io::Result<()>> {
-        let r = Pin::new(&mut self.sock).poll_read(cx, buf);
+        let r = either!(self, s => Pin::new(s).poll_read(cx, buf));
         if r.is_ready() {
-            self.place.2.look(&self.sock);
+            self.place.2.look(self.sock.tcp());
         }
         r
     }
@@ -161,19 +264,22 @@ impl AsyncRead for Guest {
 
 impl AsyncWrite for Guest {
     fn poll_write(mut self: Pin<&mut Self>, cx: &mut Context<'_>, buf: &[u8]) -> Poll<std::io::Result<usize>> {
-        Pin::new(&mut self.sock).poll_write(cx, buf)
+        either!(self, s => Pin::new(s).poll_write(cx, buf))
     }
     fn poll_write_vectored(mut self: Pin<&mut Self>, cx: &mut Context<'_>, bufs: &[std::io::IoSlice<'_>]) -> Poll<std::io::Result<usize>> {
-        Pin::new(&mut self.sock).poll_write_vectored(cx, bufs)
+        either!(self, s => Pin::new(s).poll_write_vectored(cx, bufs))
     }
     fn is_write_vectored(&self) -> bool {
-        self.sock.is_write_vectored()
+        match &self.sock {
+            Sock::Plain(s) => s.is_write_vectored(),
+            Sock::Secure(s) => s.is_write_vectored(),
+        }
     }
     fn poll_flush(mut self: Pin<&mut Self>, cx: &mut Context<'_>) -> Poll<std::io::Result<()>> {
-        Pin::new(&mut self.sock).poll_flush(cx)
+        either!(self, s => Pin::new(s).poll_flush(cx))
     }
     fn poll_shutdown(mut self: Pin<&mut Self>, cx: &mut Context<'_>) -> Poll<std::io::Result<()>> {
-        Pin::new(&mut self.sock).poll_shutdown(cx)
+        either!(self, s => Pin::new(s).poll_shutdown(cx))
     }
 }
 
@@ -226,6 +332,8 @@ pub struct Net {
     guests: Arc<Guests>,
     /// Where each connection to the hub comes from.
     lines: Arc<std::sync::Mutex<HashMap<Id, SocketAddr>>>,
+    /// The box's own key, and its own network, where plain text is taken. None: this is no box, and all is in plain text.
+    secure: Option<(Identity, Option<Own>)>,
 }
 
 impl Net {
@@ -242,6 +350,7 @@ impl Net {
             idle: IDLE,
             guests: Arc::default(),
             lines: Arc::default(),
+            secure: None,
         }
     }
 
@@ -263,6 +372,12 @@ impl Net {
     /// another computer).
     pub fn with_trusted(mut self, trusted: fn(IpAddr) -> bool) -> Net {
         self.trusted = trusted;
+        self
+    }
+
+    /// Encrypt (#664): with this key on ports of their own ([`serve_secure`]), and plain text only from this computer and on `plain`.
+    pub fn with_secure(mut self, identity: Identity, plain: Option<Own>) -> Net {
+        self.secure = Some((identity, plain));
         self
     }
 
@@ -288,21 +403,21 @@ impl Net {
         &self.names
     }
 
-    /// Is this a paired screen's token (#318)?
+    /// Is this a paired screen's token (#318)? On a box no token is taken there, as MCP is in plain text.
     #[cfg(feature = "mcp")]
     pub(crate) async fn paired(&self, token: &str) -> bool {
-        self.to.paired(token).await.is_some()
+        self.secure.is_none() && self.to.paired(token, false).await.is_some()
     }
 
     /// May this one do everything (still): on this machine, or with the token of a screen paired for it?
-    async fn may(&self, peer: SocketAddr, token: &str) -> bool {
-        (self.trusted)(peer.ip()) || self.to.paired(token).await.is_some_and(|(_, readonly)| !readonly)
+    async fn may(&self, peer: Peer, token: &str) -> bool {
+        (self.trusted)(peer.addr.ip()) || self.to.paired(token, peer.way == Way::Secure).await.is_some_and(|(_, readonly)| !readonly)
     }
 
-    async fn connect(&self, peer: SocketAddr) -> (Id, Rx, Arc<Waiting>) {
-        let own = (self.trusted)(peer.ip());
-        let new = self.to.connect(|hub| hub.connect_from(own)).await;
-        self.lines.lock().unwrap_or_else(|p| p.into_inner()).insert(new.0, peer);
+    async fn connect(&self, peer: Peer) -> (Id, Rx, Arc<Waiting>) {
+        let own = (self.trusted)(peer.addr.ip());
+        let new = self.to.connect(|hub| hub.connect_by(own, peer.way == Way::Secure)).await;
+        self.lines.lock().unwrap_or_else(|p| p.into_inner()).insert(new.0, peer.addr);
         new
     }
 
@@ -350,6 +465,18 @@ pub async fn serve(s: Net, tcp: TcpListener, ws: TcpListener, web: Option<PathBu
 
 /// As [`serve`], with more routes on the WebSocket's port (Spotify's player page).
 pub async fn serve_with(s: Net, tcp: TcpListener, ws: TcpListener, web: Option<PathBuf>, more: Router) -> std::io::Result<()> {
+    serve_secure(s, tcp, ws, None, web, more).await
+}
+
+/// As [`serve_with`], and encrypted on two more ports, OVCP's and the web's, with the key from [`Net::with_secure`].
+pub async fn serve_secure(
+    s: Net,
+    tcp: TcpListener,
+    ws: TcpListener,
+    secure: Option<(TcpListener, TcpListener)>,
+    web: Option<PathBuf>,
+    more: Router,
+) -> std::io::Result<()> {
     // Screens from other computers can connect: the operator needs the PIN, so it goes to the log as it changes. Not where there are
     // other ways to see it, as on a kit (#667): a log is kept, and more people read it.
     let in_log = pin_in_log();
@@ -397,9 +524,46 @@ pub async fn serve_with(s: Net, tcp: TcpListener, ws: TcpListener, web: Option<P
     if let Some(dir) = web {
         app = app.fallback_service(tower_http::services::ServeDir::new(dir));
     }
-    let app = app.with_state(s.clone()).merge(more).into_make_service_with_connect_info::<SocketAddr>();
+    let mut app = app.with_state(s.clone()).merge(more);
     let guests = s.guests.clone();
-    let door = |port| Door { port, guests: guests.clone(), trusted: s.trusted, said: None };
+    let only = s.secure.as_ref().map(|(_, own)| *own);
+    let door = |port| Door { port, guests: guests.clone(), trusted: s.trusted, only, said: None };
+    let ports = secure.as_ref().and_then(|(t, w)| Some((t.local_addr().ok()?.port(), w.local_addr().ok()?.port())));
+    if s.secure.is_some() {
+        // before every way in: in plain text where that is not taken, there is only a page that says so
+        let (names, page) = (s.names.clone(), ports.map_or(443, |(_, web)| web));
+        app = app.layer(axum::middleware::from_fn(move |peer: ConnectInfo<Peer>, req: axum::extract::Request, next: axum::middleware::Next| {
+            let names = names.clone();
+            async move {
+                if peer.0.way != Way::Shut {
+                    return next.run(req).await;
+                }
+                let field = |h| req.headers().get(h).and_then(|v| v.to_str().ok());
+                let says = only_encrypted(field(header::HOST), &names, page, field(header::ACCEPT_LANGUAGE));
+                let code = if req.uri().path() == "/" { StatusCode::OK } else { StatusCode::FORBIDDEN };
+                let head = [(header::CONTENT_TYPE.as_str(), "text/html; charset=utf-8"), ("cache-control", "no-store"), ("connection", "close"), (ONLY_ENCRYPTED, "yes")];
+                (code, head, says).into_response()
+            }
+        }));
+    }
+    if let (Some((identity, _)), Some((ovcp, page)), Some((tcp, web))) = (s.secure.clone(), ports, secure) {
+        s.to.secure_at(ovcp, page).await;
+        let app = app.clone().into_make_service_with_connect_info::<Peer>();
+        let web = axum::serve::ListenerExt::tap_io(SecureDoor::new(door(web), identity.clone(), true), |_| {});
+        tokio::spawn(async move {
+            if let Err(e) = axum::serve(web, app).await {
+                eprintln!("the encrypted web port: {e}");
+            }
+        });
+        let (s, mut tcp) = (s.clone(), SecureDoor::new(door(tcp), identity, false));
+        tokio::spawn(async move {
+            loop {
+                let (guest, peer) = axum::serve::Listener::accept(&mut tcp).await;
+                tokio::spawn(line_by_line(s.clone(), guest, peer));
+            }
+        });
+    }
+    let app = app.into_make_service_with_connect_info::<Peer>();
     let (mut tcp, ws) = (door(tcp), axum::serve::ListenerExt::tap_io(door(ws), |_| {}));
     tokio::spawn(async move {
         if let Err(e) = axum::serve(ws, app).await {
@@ -408,31 +572,42 @@ pub async fn serve_with(s: Net, tcp: TcpListener, ws: TcpListener, web: Option<P
     });
     loop {
         let (guest, peer) = axum::serve::Listener::accept(&mut tcp).await;
-        let s = s.clone();
-        tokio::spawn(async move {
-            let (rd, mut wr) = tokio::io::split(guest);
-            let (id, mut rx, waiting) = s.connect(peer).await;
-            eprintln!("#{id} {peer} connected (TCP)");
-            let w = waiting.clone();
-            let writer = tokio::spawn(async move {
-                while let Some(Some(text)) = rx.recv().await {
-                    if wr.write_all(text.as_bytes()).await.is_err() {
-                        break;
-                    }
-                    w.sent(Waiting::size(&text));
-                }
-                // Closed by the hub (BYE, takeover): the reader ends when the socket does.
-                let _ = wr.shutdown().await;
-            });
-            tokio::select! {
-                _ = listen(&s, id, rd, &waiting) => {}
-                _ = waiting.over.notified() => {}
-            }
-            s.disconnect(id).await;
-            writer.abort();
-            eprintln!("#{id} disconnected");
-        });
+        if peer.way == Way::Shut {
+            // before a word is read
+            tcp.say(format_args!("{peer}: not encrypted, and not on the box's own network; closed"));
+            continue;
+        }
+        tokio::spawn(line_by_line(s.clone(), guest, peer));
     }
+}
+
+/// The header by which OV DJ Web knows the page that is there instead of it.
+const ONLY_ENCRYPTED: &str = "x-ovdj-only-encrypted";
+
+/// One screen over TCP, encrypted or not.
+async fn line_by_line(s: Net, guest: Guest, peer: Peer) {
+    let (rd, mut wr) = tokio::io::split(guest);
+    let (id, mut rx, waiting) = s.connect(peer).await;
+    eprintln!("#{id} {peer} connected (TCP{})", if peer.way == Way::Secure { ", encrypted" } else { "" });
+    let w = waiting.clone();
+    let writer = tokio::spawn(async move {
+        while let Some(Some(text)) = rx.recv().await {
+            // what is written may wait in the encryption until it is flushed
+            if wr.write_all(text.as_bytes()).await.is_err() || wr.flush().await.is_err() {
+                break;
+            }
+            w.sent(Waiting::size(&text));
+        }
+        // Closed by the hub (BYE, takeover): the reader ends when the socket does.
+        let _ = wr.shutdown().await;
+    });
+    tokio::select! {
+        _ = listen(&s, id, rd, &waiting) => {}
+        _ = waiting.over.notified() => {}
+    }
+    s.disconnect(id).await;
+    writer.abort();
+    eprintln!("#{id} disconnected");
 }
 
 /// A TCP connection's lines, until it ends, is silent, or sends one that is too long.
@@ -476,13 +651,13 @@ async fn listen(s: &Net, id: Id, rd: impl AsyncRead + Unpin, waiting: &Waiting) 
     }
 }
 
-async fn upgrade(ws: WebSocketUpgrade, ConnectInfo(peer): ConnectInfo<SocketAddr>, headers: HeaderMap, State(s): State<Net>) -> Response {
+async fn upgrade(ws: WebSocketUpgrade, ConnectInfo(peer): ConnectInfo<Peer>, headers: HeaderMap, State(s): State<Net>) -> Response {
     let field = |h| headers.get(h).and_then(|v| v.to_str().ok());
     if !origin_ok(field(header::ORIGIN), field(header::HOST), &s.origins, &s.names) {
         eprintln!("{peer}: WebSocket refused for the web page {:?} (not this server's; see ovcp.origins)", field(header::ORIGIN).unwrap_or(""));
         return (StatusCode::FORBIDDEN, format!("This page may not control {}.\n", ovdj_names::PRODUCT)).into_response();
     }
-    let most = if (s.trusted)(peer.ip()) { LINE } else { MESSAGE };
+    let most = if (s.trusted)(peer.addr.ip()) { LINE } else { MESSAGE };
     ws.max_message_size(most).on_upgrade(move |sock| websocket(s, sock, peer))
 }
 
@@ -490,7 +665,7 @@ async fn upgrade(ws: WebSocketUpgrade, ConnectInfo(peer): ConnectInfo<SocketAddr
 /// nothing on the kit itself. It is on its way to the kit as it comes, and never whole in memory. The answer is `{"ok":true}`
 /// when the kit has taken it, and it waits there until nothing plays; or `{"error":"…"}`, a word that the screens have the text for.
 #[cfg(unix)]
-async fn update(ConnectInfo(peer): ConnectInfo<SocketAddr>, headers: HeaderMap, State(s): State<Net>, mut body: axum::body::Body) -> Response {
+async fn update(ConnectInfo(peer): ConnectInfo<Peer>, headers: HeaderMap, State(s): State<Net>, mut body: axum::body::Body) -> Response {
     let field = |h| headers.get(h).and_then(|v| v.to_str().ok());
     let answer = |code: StatusCode, v: serde_json::Value| (code, [(header::CONTENT_TYPE, "application/json")], v.to_string()).into_response();
     let no = |code, why: &str| answer(code, serde_json::json!({"error": why}));
@@ -517,7 +692,7 @@ async fn update(ConnectInfo(peer): ConnectInfo<SocketAddr>, headers: HeaderMap, 
 }
 
 /// `/rcp`, the path before the protocol's new name (#307): screens and scripts made for it work as before.
-async fn upgrade_old(ws: WebSocketUpgrade, peer: ConnectInfo<SocketAddr>, headers: HeaderMap, s: State<Net>) -> Response {
+async fn upgrade_old(ws: WebSocketUpgrade, peer: ConnectInfo<Peer>, headers: HeaderMap, s: State<Net>) -> Response {
     eprintln!("{}: uses the old path /rcp; it is /ovcp now", peer.0);
     upgrade(ws, peer, headers, s).await
 }
@@ -528,7 +703,7 @@ fn local(ip: IpAddr) -> bool {
 }
 
 /// The names this machine goes by: its host name, and the same with `.local` (mDNS).
-fn host_names() -> Vec<String> {
+pub fn host_names() -> Vec<String> {
     let h = std::env::var("COMPUTERNAME").ok().filter(|_| cfg!(windows)).unwrap_or_else(|| {
         std::fs::read_to_string("/proc/sys/kernel/hostname").or_else(|_| std::fs::read_to_string("/etc/hostname")).unwrap_or_default()
     });
@@ -568,7 +743,7 @@ pub(crate) fn host_ok(host: Option<&str>, names: &[String]) -> bool {
 }
 
 /// The host name of `host[:port]` (an IPv6 address keeps its brackets).
-fn hostname(authority: &str) -> &str {
+pub(crate) fn hostname(authority: &str) -> &str {
     if authority.starts_with('[') {
         return authority.split_inclusive(']').next().unwrap_or(authority);
     }
@@ -576,7 +751,7 @@ fn hostname(authority: &str) -> &str {
 }
 
 /// One screen over WebSocket: what the hub has for it goes out as one text message per turn.
-async fn websocket(s: Net, sock: WebSocket, peer: SocketAddr) {
+async fn websocket(s: Net, sock: WebSocket, peer: Peer) {
     let (id, rx, waiting) = s.connect(peer).await;
     eprintln!("#{id} {peer} connected (WebSocket)");
     tokio::select! {
@@ -644,7 +819,7 @@ mod sound {
     /// Talking without a sound for this long, and it is over: the music must not stay low for a desk that has crashed.
     const MUTE: Duration = Duration::from_millis(300);
 
-    pub async fn upgrade(ws: WebSocketUpgrade, ConnectInfo(peer): ConnectInfo<SocketAddr>, headers: HeaderMap, State(s): State<Net>) -> Response {
+    pub async fn upgrade(ws: WebSocketUpgrade, ConnectInfo(peer): ConnectInfo<Peer>, headers: HeaderMap, State(s): State<Net>) -> Response {
         let field = |h| headers.get(h).and_then(|v| v.to_str().ok());
         if !origin_ok(field(header::ORIGIN), field(header::HOST), &s.origins, &s.names) {
             return (StatusCode::FORBIDDEN, format!("This page may not listen to {}.\n", ovdj_names::PRODUCT)).into_response();
@@ -652,7 +827,7 @@ mod sound {
         ws.max_message_size(16 * 1024).on_upgrade(move |sock| desk(s, sock, peer))
     }
 
-    async fn desk(s: Net, mut sock: WebSocket, peer: SocketAddr) {
+    async fn desk(s: Net, mut sock: WebSocket, peer: Peer) {
         let Some(desks) = s.desks.clone() else { return };
         let first = tokio::time::timeout(GONE, sock.recv()).await;
         let Ok(Some(Ok(Message::Text(t)))) = &first else { return };
@@ -667,7 +842,7 @@ mod sound {
             return;
         }
         if first["voice"] == true {
-            let paired = s.to.paired(&token).await.map(|(name, _)| name);
+            let paired = s.to.paired(&token, peer.way == Way::Secure).await.map(|(name, _)| name);
             let who = paired.or(first["name"].as_str().map(String::from)).unwrap_or_else(|| "A desk".into());
             return voice(s, sock, peer, &token, &who).await;
         }
@@ -719,7 +894,7 @@ mod sound {
     /// music is down, and what it sends from then on ([`kind::VOICE`]) is heard. Or `{"talk":false,"by":"…"}`: someone else talks.
     /// Every packet is answered with how long until it is heard ([`kind::HEARD`]). `{"talk":false}` ends it, and so does a desk
     /// that is gone, forgotten, or silent for 300 ms (then it is told `{"talk":false}`): the music comes back.
-    pub async fn voice(s: Net, mut sock: WebSocket, peer: SocketAddr, token: &str, who: &str) {
+    pub async fn voice(s: Net, mut sock: WebSocket, peer: Peer, token: &str, who: &str) {
         s.mic.want();
         let Ok(mut dec) = opusic_c::Decoder::new(opusic_c::Channels::Mono, opusic_c::SampleRate::Hz48000) else { return };
         let mut pcm = [0f32; 5760];

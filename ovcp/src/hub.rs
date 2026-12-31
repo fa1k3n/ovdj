@@ -147,6 +147,8 @@ struct Client {
     access: Access,
     /// On the server's own machine: it needs no pairing, and is an admin whatever is said of its name.
     trusted: bool,
+    /// Its connection is encrypted (#664).
+    secure: bool,
     /// It may read the play log, and what else needs it (#232): the server's own machine, and a screen made one.
     admin: bool,
     /// It has said HELLO without being paired: somebody stands there and wants to be let in.
@@ -337,6 +339,8 @@ pub struct Hub {
     told_alerts: BTreeMap<String, (u64, Value)>,
     /// The port where sound goes to and from the desks (`/sound`, #90), when it does: HELLO tells it.
     pub sound_port: Option<u16>,
+    /// The ports for encrypted connections, OVCP's and the web's: only on a box (#664).
+    pub secure_ports: Option<(u16, u16)>,
     /// The web port, where a kit's update is sent (`POST /update`, #490).
     web_port: Option<u16>,
     health: Health,
@@ -399,6 +403,7 @@ impl Hub {
             told_automation: json!([]),
             told_alerts: BTreeMap::new(),
             sound_port: None,
+            secure_ports: None,
             web_port: None,
             health: Health::default(),
             pressed: HashMap::new(),
@@ -762,6 +767,11 @@ impl Hub {
 
     /// A screen from another computer (not `trusted`) may do nothing until it is paired.
     pub fn connect_from(&mut self, trusted: bool) -> Id {
+        self.connect_by(trusted, false)
+    }
+
+    /// The same, over an encrypted connection or not: a token may be good for one of them alone.
+    pub fn connect_by(&mut self, trusted: bool, secure: bool) -> Id {
         let id = self.next;
         self.next += 1;
         let access = if trusted { Access::Full } else { Access::None };
@@ -771,6 +781,7 @@ impl Hub {
                 name: None,
                 access,
                 trusted,
+                secure,
                 admin: trusted,
                 asks: false,
                 screen: None,
@@ -787,7 +798,7 @@ impl Hub {
     /// the screen's place, as HELLO would. None: no screen has that token.
     #[cfg(feature = "mcp")]
     pub fn connect_paired(&mut self, token: &str) -> Option<Id> {
-        let (name, readonly) = self.pairing.screen(token).map(|s| (s.name.clone(), s.readonly))?;
+        let (name, readonly) = self.pairing.screen(token, false).map(|s| (s.name.clone(), s.readonly))?;
         let id = self.connect_from(false);
         let c = self.clients.get_mut(&id)?;
         c.access = if readonly { Access::ReadOnly } else { Access::Full };
@@ -1054,7 +1065,9 @@ impl Hub {
                 }
                 self.clients.get_mut(&id).expect("client").asks = true;
                 let c = &self.clients[&id];
-                let sound = self.sound_port;
+                let secure = self.secure_ports;
+                // the sound goes the same way as the commands
+                let sound = self.sound_port.map(|p| secure.filter(|_| c.secure).map_or(p, |(_, web)| web));
                 let hello = |access: Access, admin: bool| {
                     let mut v = json!({"server": crate::SERVER, "protocol": crate::PROTOCOL, "access": access.as_str()});
                     if admin {
@@ -1063,9 +1076,12 @@ impl Hub {
                     if let Some(p) = sound {
                         v["sound"] = p.into();
                     }
+                    if let Some((ovcp, web)) = secure {
+                        v["secure"] = json!({"ovcp": ovcp, "web": web});
+                    }
                     vec![ok(201), v.to_string()]
                 };
-                match token.as_deref().map(|t| self.pairing.screen(t).map(|s| (s.name.clone(), s.readonly, s.admin))) {
+                match token.as_deref().map(|t| self.pairing.screen(t, c.secure).map(|s| (s.name.clone(), s.readonly, s.admin))) {
                     // A paired screen: its token, under its own name.
                     Some(Some((paired, readonly, admin))) if paired == who => {
                         let wall = self.wall(now);
@@ -1107,8 +1123,8 @@ impl Hub {
                 (None, left) => vec![ok(201), json!({"pin": null, "seconds": left.div_ceil(1000)}).to_string()],
             },
             Command::Pair(Some(PairWith { pin, name: screen, readonly })) => {
-                let wall = self.wall(now);
-                match self.pairing.pair(&pin, &screen, readonly, now, wall) {
+                let (wall, secure) = (self.wall(now), self.clients.get(&id).is_some_and(|c| c.secure));
+                match self.pairing.pair(&pin, &screen, readonly, secure, now, wall) {
                     Ok(token) => {
                         eprintln!("paired the device {screen:?}{}", if readonly { " (read only)" } else { "" });
                         self.save_screens(out);
@@ -1616,9 +1632,9 @@ impl Hub {
         self.pairing.pin(now)
     }
 
-    /// The paired screen with this token: its name, and whether it may only look.
-    pub fn paired(&self, token: &str) -> Option<(&str, bool)> {
-        self.pairing.screen(token).map(|s| (s.name.as_str(), s.readonly))
+    /// The paired screen with this token, on such a connection: its name, and whether it may only look.
+    pub fn paired(&self, token: &str, secure: bool) -> Option<(&str, bool)> {
+        self.pairing.screen(token, secure).map(|s| (s.name.as_str(), s.readonly))
     }
 
     fn events(&mut self, events: Vec<Event>) -> Out {

@@ -81,7 +81,8 @@ ok "a wrong setup is refused before anything changes"
 mkdir -p "$home/Music/goals" "$home/.config/ovdj"
 start() {
     # beyond this computer, as on a kit, or there is no PIN at all; and with what the kit's package gives the service
-    env "$(sed -n 's/^Environment=//p' "$here/ovdj-engine-kit.conf")" \
+    # (its encrypted ports are other ones here)
+    env $(sed -n 's/^Environment=//p' "$here/ovdj-engine-kit.conf" | sed 's/:5273/:5997/; s/:443/:5998/') \
         "$engine" --config "$home/.config/ovdj/default.toml" --media "$home/Music" --data "$T/data" --listen 0.0.0.0:5992 --ws 127.0.0.1:5993 >"$T/server" 2>&1 &
     server=$!
 }
@@ -107,7 +108,9 @@ ok "its user may use the sound card, and PipeWire lets the Engine in"
 says "firewall-cmd -q --set-default-zone=ovdj-cable" "$LOG"
 same "$(cat "$T/root/etc/ovdj-kit/zone-before")" public
 same "$(tr '\n' '|' <"$avahi")" "[server]|use-ipv4=yes|[publish]|publish-a-on-ipv6=yes|publish-aaaa-on-ipv4=no|publish-hinfo=no|[reflector]|"
-for w in '"http"' '"mdns"' '"ssh"' '"5270"'; do says "$w" "$here/ovdj-cable.xml"; done
+for w in '"https"' '"mdns"' '"ssh"' '"5273"' 'port="80" protocol="tcp" to-port="443"'; do says "$w" "$here/ovdj-cable.xml"; done
+! grep -q '"http"\|"5270"' "$here/ovdj-cable.xml" || bad "the venue's network is let in without encryption (#664)"
+for w in '"http"' '"https"' '"5270"' '"5273"'; do says "$w" "$here/ovdj.xml"; done
 ! grep -q '"dhcp"\|"dns"' "$here/ovdj-cable.xml" || bad "the kit gives out addresses on the venue's network"
 : >"$LOG"; kit start || bad "start"
 says "systemctl enable --now ovdj-kit-closed.service" "$LOG"
@@ -174,6 +177,18 @@ says "this log does not" "$T/server"
 if grep -qF "$(sed -n 's/^PIN: \([0-9]*\).*/\1/p' "$T/pin")" "$T/server" || grep -q "pairing PIN" "$T/server"; then bad "the PIN is in the log"; fi
 ok "the PIN for a new device, and not in the log"
 
+# encrypted (#664), with a key of its own, which nobody else reads
+says "encrypted on 0.0.0.0:5997 (TCP) and https://0.0.0.0:5998" "$T/server"
+same "$(stat -c %a "$T/data/ovcp-secure.json")" 600
+python3 - <<'P' || bad "it is not encrypted"
+import socket, ssl
+c = ssl.create_default_context(); c.check_hostname = False; c.verify_mode = ssl.CERT_NONE
+for port, ask, has in (5997, b"HELLO 0.1 desk\r\n", b"201 HELLO OK"), (5998, b"GET /nothing HTTP/1.1\r\nHost: ovdj.local\r\n\r\n", b"HTTP/1.1 404"):
+    s = c.wrap_socket(socket.create_connection(("127.0.0.1", port), 5), server_hostname="ovdj.local"); s.sendall(ask)
+    assert s.recv(999).startswith(has), port
+P
+ok "encrypted ways in, with a key of its own"
+
 refused "pair it first" admin "Stand 3"
 [[ $(ovcp "PAIR $(sed -n 's/^PIN: \([0-9]*\).*/\1/p' "$T/pin") \"Stand 3\"") == *"201 PAIR OK"* ]] || bad "not paired"
 kit admin "Stand 3" || bad "admin"
@@ -195,6 +210,10 @@ ok "set up again: the shortcuts, the songs and the password stay"
 
 echo 'arena1234' | kit wifi join "Norrvik Arena" || bad "join"
 same "$(nm "$venue" ssid)" "Norrvik Arena"; same "$(stat -c %a "$venue")" 600; same "$(nm "$venue" autoconnect-priority)" 10
+# plain text goes on its own network alone (#664), also on a kit that was on the venue's before that
+same "$(nm "$venue" zone)" ovdj-cable
+sed -i 's/^zone=.*/zone=ovdj/' "$venue"; kit start || bad "start"
+same "$(nm "$venue" zone)" ovdj-cable; same "$(nm "$venue" ssid)" "Norrvik Arena"; same "$(nm "$own" zone)" ovdj
 kit setup || bad "setup on the venue's network"
 [ "$(tail -1 "$LOG")" != "nmcli --wait 30 connection up OV DJ kit" ] || bad "setup threw the kit off the venue's network"
 kit wifi own || bad "own"; [ ! -e "$venue" ] || bad "the venue's network is still there"

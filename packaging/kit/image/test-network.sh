@@ -1,6 +1,6 @@
 #!/bin/bash
 # The kit's image, started, with its own firewall and engine (#653): does a computer on the venue's network reach the web screen and OVCP,
-# by the cable and by Wi-Fi, and nothing else? And does anything pass between the two (#669)? The cable and the Wi-Fi are each a pair of virtual
+# by the cable and by Wi-Fi, and nothing else? Is all encrypted on the venue's (#664)? And does anything pass between the two (#669)? The cable and the Wi-Fi are each a pair of virtual
 # cards, with a computer at the far end that is a network namespace. The kit's own network is NetworkManager's, from the kit's own file.
 #   packaging/kit/image/test-network.sh IMAGE   (as root)
 set -euo pipefail
@@ -48,10 +48,54 @@ at venue ip route add 10.42.0.0/24 via 192.168.91.1
 # FROM ADDRESS PORT
 opens() { at "$1" timeout 5 bash -c "exec 3<>/dev/tcp/$2/$3" 2>/dev/null; }
 wrong=0
-for port in 80 5270; do
+for port in 80 443 5273; do
     if opens venue 192.168.91.1 $port; then echo "ok port $port by cable"; else echo "FAILED: port $port is shut by cable" >&2; wrong=1; fi
+done
+for port in 80 443 5270 5273; do
     if opens phone 10.42.0.1 $port; then echo "ok port $port by Wi-Fi"; else echo "FAILED: port $port is shut by Wi-Fi" >&2; wrong=1; fi
 done
+
+# On the venue's network all is encrypted (#664): plain OVCP is shut, and the plain page only leads to the other. Whoever is there knows the way to
+# the kit's own address too, and gets no further by it.
+for to in 192.168.91.1 10.42.0.1; do
+    if opens venue $to 5270; then echo "FAILED: plain OVCP is open by cable, at $to" >&2; wrong=1; else echo "ok no plain OVCP by cable, at $to"; fi
+    said=$(at venue curl -s -m 5 -D - "http://$to/" || true)
+    if grep -qi '^x-ovdj-only-encrypted' <<<"$said" && ! grep -q app.js <<<"$said"; then echo "ok the plain page by cable, at $to, only leads to the other"
+    else echo "FAILED: the plain page by cable, at $to: ${said:0:200}" >&2; wrong=1; fi
+done
+if at phone curl -s -m 5 http://10.42.0.1/ | grep -q app.js; then echo "ok the page by Wi-Fi, as before"; else echo "FAILED: no page by Wi-Fi" >&2; wrong=1; fi
+if ! at venue curl -sk -m 5 https://192.168.91.1/ | grep -q app.js; then echo "FAILED: no encrypted page by cable" >&2; wrong=1; fi
+# A device pairs there, and sends an update, while somebody on the network records all of it; and once on the kit's own Wi-Fi, where the record has it
+cat >/tmp/pairs.py <<'P'
+import json, socket, ssl, subprocess, sys, threading, time
+card, host, encrypted = sys.argv[1], sys.argv[2], sys.argv[3] == "yes"
+pin = sys.stdin.readline().strip()
+record, over = [], threading.Event()
+def listen():
+    s = socket.socket(socket.AF_PACKET, socket.SOCK_RAW, socket.ntohs(3)); s.bind((card, 0)); s.settimeout(0.2)
+    while not over.is_set():
+        try: record.append(s.recv(65535))
+        except OSError: pass
+t = threading.Thread(target=listen); t.start(); time.sleep(0.5)
+def way(plain, tls):
+    s = socket.create_connection((host, tls if encrypted else plain), 5)
+    if not encrypted: return s
+    c = ssl.create_default_context(); c.check_hostname = False; c.verify_mode = ssl.CERT_NONE
+    return c.wrap_socket(s, server_hostname="ovdj.local")
+s = way(5270, 5273); f = s.makefile("rwb")
+f.write(b"PAIR %s \"Desk\"\r\n" % pin.encode()); f.flush()
+said = f.readline(); assert b"201 PAIR OK" in said, said
+token = json.loads(f.readline())["token"]
+s = way(80, 443); body = b"THE-UPDATE-FILE" * 50
+s.sendall(b"POST /update HTTP/1.1\r\nHost: ovdj.local\r\nAuthorization: Bearer %s\r\nContent-Length: %d\r\n\r\n%s" % (token.encode(), len(body), body))
+answer = s.recv(9999); assert b"not paired" not in answer, answer
+time.sleep(0.5); over.set(); t.join()
+all = b"".join(record); assert len(all) > 2000, "nothing was recorded"
+print(*[w for w, x in (("PIN", pin.encode()), ("token", token.encode()), ("update", b"THE-UPDATE-FILE")) if x in all])
+P
+pairs() { ovdj-kit pin | sed -n 's/^PIN: \([0-9]*\).*/\1/p' | at "$1" python3 /tmp/pairs.py "$2" "$3" "$4"; }
+if read=$(pairs venue cable-far 192.168.91.1 yes) && [ -z "$read" ]; then echo "ok whoever records the venue's network reads no PIN, token or update"; else echo "FAILED: by cable they read: $read" >&2; wrong=1; fi
+[ "$(pairs phone wifi-far 10.42.0.1 no)" = "PIN token update" ] || { echo "FAILED: the record of the kit's own Wi-Fi does not have them, so this shows nothing" >&2; wrong=1; }
 # nobody but the kit's own network asks it for names, and nothing else that listens is let in
 python3 -c 'import http.server; http.server.test(port=8099, bind="0.0.0.0")' >/dev/null 2>&1 &
 sleep 1
