@@ -264,11 +264,14 @@ def card():
     with tempfile.TemporaryDirectory(dir=ROOT + "/run") as at:
         run("mount", "-o", "umask=0077", part[0], at)
         try:
-            plain(at)
-            fill(at)
-            subprocess.run(["fstrim", at], capture_output=True)
+            # a setup file that cannot be deleted does not keep the free space from being written over (#762)
+            each(lambda does: does(at), (plain, fill, trim))
         finally:
             run("umount", at)
+
+
+def trim(at):
+    subprocess.run(["fstrim", at], capture_output=True)
 
 
 def fill(at):
