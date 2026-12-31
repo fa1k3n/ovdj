@@ -525,6 +525,8 @@ pub async fn serve_secure(
         s.to.act(|hub, now| hub.web_port(a.port(), now)).await;
     }
     if let Some(dir) = web {
+        // a pairing link (#764); it is in capitals in a QR code
+        app = app.route("/p/{code}", get(pairing_link)).route("/P/{code}", get(pairing_link));
         app = app.fallback_service(tower_http::services::ServeDir::new(dir));
     }
     let mut app = app.with_state(s.clone()).merge(more);
@@ -667,6 +669,13 @@ async fn upgrade(ws: WebSocketUpgrade, ConnectInfo(peer): ConnectInfo<Peer>, hea
     }
     let most = if (s.trusted)(peer.addr.ip()) { LINE } else { MESSAGE };
     ws.max_message_size(most).on_upgrade(move |sock| websocket(s, sock, peer))
+}
+
+/// A pairing link: the web screen, with the code where a browser sends it no further. Whether the code is good is said when the page uses it,
+/// so that a phone's preview of the link does not use it up.
+async fn pairing_link(axum::extract::Path(code): axum::extract::Path<String>) -> Response {
+    let to = if crate::line::is_code(&code) { format!("/#pair={}", code.to_ascii_uppercase()) } else { "/".into() };
+    (StatusCode::SEE_OTHER, [(header::LOCATION, to.as_str()), (header::CACHE_CONTROL, "no-store")]).into_response()
 }
 
 /// `POST /update` (#490): the file that updates a kit, from a screen that may do everything: `Authorization: Bearer` and its token, or

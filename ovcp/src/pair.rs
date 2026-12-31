@@ -9,6 +9,9 @@
 //! - A screen that gives the PIN (`PAIR pin "name" [READONLY]`) is given a long random token, kept by the
 //!   screen and sent with `HELLO … TOKEN token` from then on. Kept are its SHA-256 (#667: whoever reads the file cannot
 //!   log in with it), the name, whether the screen may change things, and when it was paired and last seen.
+//! - A link (#764, `PAIR LINK`) pairs one screen without a PIN: its code is given in the PIN's place. It is too long to guess, so a wrong one
+//!   is not counted, and it works also while wrong PINs have closed pairing. It is gone after [`PIN_MS`], when it is used, when its maker
+//!   makes another or is forgotten, and at a restart. It never takes another screen's name.
 //! - On a box, where some ways in are encrypted and others not (#664), a token is good only for the kind of way it was given on
 //!   ([`Pairing::by_way`]): one that went in plain text on the box's own Wi-Fi opens nothing on somebody else's network. A screen that is used
 //!   on both has a token for each, under one name; it is listed once, and forgotten as one.
@@ -16,7 +19,9 @@
 use serde::{Deserialize, Serialize};
 use sha2::{Digest, Sha256};
 
-/// How long a PIN lasts.
+use crate::line::CODE;
+
+/// How long a PIN lasts, and a link's code.
 pub const PIN_MS: u64 = 5 * 60_000;
 /// Wrong PINs before pairing closes.
 pub const TRIES: u32 = 5;
@@ -66,7 +71,31 @@ pub struct Screen {
     /// Its token was given over an encrypted connection. None: by an engine that made no difference.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     secure: Option<bool>,
+    /// The screen whose link let it in (#764). None: a PIN, or the box's own display.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub by: Option<String>,
 }
+
+/// A link that nobody has used yet.
+struct Link {
+    code: String,
+    until: u64,
+    /// The screen that made it; None: one on the server's own machine.
+    by: Option<String>,
+    readonly: bool,
+}
+
+/// What a link's code gave.
+#[derive(Debug, PartialEq)]
+pub struct ByLink {
+    pub name: String,
+    pub token: String,
+    pub readonly: bool,
+    pub by: Option<String>,
+}
+
+/// The letters and digits of a code: 32 that are not taken for one another.
+const LETTERS: &[u8; 32] = b"0123456789ABCDEFGHJKMNPQRSTVWXYZ";
 
 #[derive(Debug, Default, Serialize, Deserialize)]
 struct File {
@@ -103,13 +132,14 @@ pub struct Pairing {
     /// Wrong PINs since a screen paired, and when the last one came.
     wrong: u32,
     last_wrong: u64,
+    links: Vec<Link>,
     random: Random,
     by_way: bool,
 }
 
 impl Pairing {
     pub fn new(random: Random) -> Pairing {
-        Pairing { screens: Vec::new(), pin: None, until: 0, wrong: 0, last_wrong: 0, random, by_way: false }
+        Pairing { screens: Vec::new(), pin: None, until: 0, wrong: 0, last_wrong: 0, links: Vec::new(), random, by_way: false }
     }
 
     /// A token is good only for the kind of way it was given on, encrypted or not. Screens from before that are forgotten: what was sent in
@@ -212,19 +242,56 @@ impl Pairing {
             }
             return Err(PairError::Wrong);
         }
-        if !(1..=60).contains(&name.chars().count()) || name.chars().any(char::is_control) {
+        if !name_ok(name) {
             return Err(PairError::Wrong);
         }
-        let mut b = [0u8; 32];
-        (self.random)(&mut b);
-        let token: String = b.iter().map(|x| format!("{x:02x}")).collect();
         let way = self.by_way.then_some(secure);
         self.screens.retain(|s| s.name != name || s.secure != way);
-        self.screens.push(Screen { name: name.into(), key: kept(&token), readonly, admin: false, paired: wall, last_seen: wall, secure: way });
+        self.links.retain(|l| l.by.as_deref() != Some(name));
+        let token = self.add(name, readonly, None, secure, wall);
         // A PIN pairs one screen.
         self.new_pin(now);
         self.wrong = 0;
         Ok(token)
+    }
+
+    /// A screen more, and its token.
+    fn add(&mut self, name: &str, readonly: bool, by: Option<String>, secure: bool, wall: u64) -> String {
+        let mut b = [0u8; 32];
+        (self.random)(&mut b);
+        let token: String = b.iter().map(|x| format!("{x:02x}")).collect();
+        let secure = self.by_way.then_some(secure);
+        self.screens.push(Screen { name: name.into(), key: kept(&token), readonly, admin: false, paired: wall, last_seen: wall, secure, by });
+        token
+    }
+
+    /// The code of a new link, instead of the one that this screen made before.
+    pub fn link(&mut self, by: Option<&str>, readonly: bool, now: u64) -> String {
+        self.links.retain(|l| l.by.as_deref() != by && now < l.until);
+        let mut b = [0u8; CODE];
+        (self.random)(&mut b);
+        let code: String = b.iter().map(|x| LETTERS[usize::from(x % 32)] as char).collect();
+        self.links.push(Link { code: code.clone(), until: now + PIN_MS, by: by.map(Into::into), readonly });
+        code
+    }
+
+    /// Pair a screen with a link's code. A name that another has gets a number.
+    pub fn pair_by_link(&mut self, code: &str, name: &str, secure: bool, now: u64, wall: u64) -> Result<ByLink, PairError> {
+        self.links.retain(|l| now < l.until);
+        let code = code.to_ascii_uppercase();
+        let at = self.links.iter().position(|l| same(l.code.as_bytes(), code.as_bytes())).ok_or(PairError::Wrong)?;
+        if !name_ok(name) {
+            return Err(PairError::Wrong);
+        }
+        let Link { by, readonly, .. } = self.links.remove(at);
+        let taken = |n: &str| self.screens.iter().any(|s| s.name.to_lowercase() == n.to_lowercase());
+        let numbered = |i: u32| {
+            let end = format!(" {i}");
+            name.chars().take(LONGEST_NAME - end.len()).chain(end.chars()).collect::<String>()
+        };
+        let name = if taken(name) { (2..).map(numbered).find(|n| !taken(n)).expect("a number that is free") } else { name.to_string() };
+        let token = self.add(&name, readonly, by.clone(), secure, wall);
+        Ok(ByLink { name, token, readonly, by })
     }
 
     /// How long the wrong PINs so far close pairing: 5 minutes, then twice as long each time, at most an hour.
@@ -270,7 +337,9 @@ impl Pairing {
                 Some(a) => {
                     a.readonly &= s.readonly;
                     a.admin |= s.admin;
-                    a.paired = a.paired.max(s.paired);
+                    if s.paired >= a.paired {
+                        (a.paired, a.by) = (s.paired, s.by.clone());
+                    }
                     a.last_seen = a.last_seen.max(s.last_seen);
                 }
             }
@@ -287,8 +356,15 @@ impl Pairing {
     pub fn unpair(&mut self, name: &str) -> bool {
         let n = self.screens.len();
         self.screens.retain(|s| s.name != name);
+        self.links.retain(|l| l.by.as_deref() != Some(name));
         self.screens.len() != n
     }
+}
+
+const LONGEST_NAME: usize = 60;
+
+fn name_ok(name: &str) -> bool {
+    (1..=LONGEST_NAME).contains(&name.chars().count()) && !name.chars().any(char::is_control)
 }
 
 const HASHED: &str = "sha256:";
@@ -484,5 +560,57 @@ mod tests {
         assert_eq!(p.pair("123456", "", false, false, 0, 0), Err(PairError::Wrong));
         assert_eq!(p.pair("123456", &"x".repeat(61), false, false, 0, 0), Err(PairError::Wrong));
         assert!(p.pair("123456", "Läktaren", false, false, 0, 0).is_ok());
+    }
+
+    /// Requirements: RP-233.
+    #[test]
+    fn a_link_pairs_one_screen_and_says_whose_it_was() {
+        let mut p = Pairing::fixed();
+        let code = p.link(Some("Laptop"), false, 0);
+        assert!(crate::line::is_code(&code) && code.bytes().all(|b| LETTERS.contains(&b)), "{code}");
+        let a = p.pair_by_link(&code.to_lowercase(), "iPhone", false, 1, 7).unwrap();
+        assert_eq!((a.name.as_str(), a.readonly, a.by.as_deref()), ("iPhone", false, Some("Laptop")));
+        assert_eq!(p.screen(&a.token, false).unwrap().by.as_deref(), Some("Laptop"));
+        assert_eq!(p.pair_by_link(&code, "iPhone", false, 2, 7), Err(PairError::Wrong), "one screen");
+        // the name of another is never taken, and the code says whether it may only read
+        let code = p.link(None, true, 3);
+        let b = p.pair_by_link(&code, "iphone", false, 4, 7).unwrap();
+        assert_eq!((b.name.as_str(), b.readonly, b.by), ("iphone 2", true, None));
+        assert!(p.screen(&a.token, false).is_some());
+        let long = "x".repeat(60);
+        for want in [long.clone(), "x".repeat(58) + " 2"] {
+            let code = p.link(None, false, 5);
+            assert_eq!(p.pair_by_link(&code, &long, false, 5, 7).unwrap().name, want);
+        }
+    }
+
+    /// Requirements: RP-233.
+    #[test]
+    fn a_link_is_gone_when_it_is_old_or_its_maker_makes_another_or_is_forgotten() {
+        let mut p = Pairing::fixed();
+        let old = p.link(Some("Laptop"), false, 0);
+        assert_eq!(p.pair_by_link(&old, "x", false, PIN_MS, 0), Err(PairError::Wrong));
+        let (first, other) = (p.link(Some("Laptop"), false, 0), p.link(Some("Tablet"), false, 0));
+        let second = p.link(Some("Laptop"), false, 1);
+        assert_eq!(p.pair_by_link(&first, "x", false, 2, 0), Err(PairError::Wrong));
+        assert!(p.pair_by_link(&other, "x", false, 2, 0).is_ok(), "another's stays");
+        p.unpair("Laptop");
+        assert_eq!(p.pair_by_link(&second, "x", false, 2, 0), Err(PairError::Wrong));
+    }
+
+    /// Requirements: RP-233.
+    #[test]
+    fn a_wrong_code_closes_nothing_and_a_right_one_works_while_pairing_is_closed() {
+        let mut p = Pairing::fixed();
+        for _ in 0..3 * TRIES {
+            assert_eq!(p.pair_by_link("K7QM2XWD9RTB4HNC", "x", false, 0, 0), Err(PairError::Wrong));
+        }
+        assert!(p.pin(0).0.is_some());
+        guess(&mut p, TRIES, 0);
+        assert!(p.pin(0).0.is_none());
+        let code = p.link(None, false, 0);
+        assert_eq!(p.pair_by_link(&code, "", false, 0, 0), Err(PairError::Wrong));
+        assert!(p.pair_by_link(&code, "x", false, 0, 0).is_ok(), "a bad name did not use it up");
+        assert!(p.pin(0).0.is_none(), "it opens nothing for those who guess PINs");
     }
 }

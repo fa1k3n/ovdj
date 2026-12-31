@@ -1509,3 +1509,94 @@ async fn what_was_recorded_and_is_sent_again_does_nothing() {
     }
     assert_eq!(*b.plays.lock().unwrap(), 1);
 }
+
+/// A pairing link (#764) on a box: a paired device makes it, its address sends a phone to the page with the code after `#`, and the code lets
+/// one phone in, without a PIN. The Wi-Fi's code comes with the password, and is as secret.
+/// Requirements: RP-233.
+#[cfg(unix)]
+#[tokio::test]
+async fn a_link_lets_one_phone_in() {
+    use tokio::io::{AsyncBufReadExt, AsyncReadExt, AsyncWriteExt};
+    let dir = tempfile::tempdir().unwrap();
+    let at = dir.path().join("kit.sock");
+    let kit = tokio::net::UnixListener::bind(&at).unwrap();
+    let venue = Arc::new(std::sync::atomic::AtomicBool::new(false));
+    let on_venue = venue.clone();
+    tokio::spawn(async move {
+        loop {
+            let (sock, _) = kit.accept().await.unwrap();
+            let (rd, mut wr) = sock.into_split();
+            let mut l = tokio::io::BufReader::new(rd).lines();
+            for _ in 0..3 {
+                l.next_line().await.unwrap();
+            }
+            let wifi = if on_venue.load(std::sync::atomic::Ordering::Relaxed) { "venue\nvenue Norrvik Arena" } else { "own" };
+            let say = format!("ok\nwifi {wifi}\nown OV DJ\npassword abcd2345\naddress 10.42.0.1\n");
+            let _ = wr.write_all(say.as_bytes()).await;
+            drop(wr);
+            let _ = l.into_inner().read(&mut [0]).await;
+        }
+    });
+    let web = dir.path().join("web");
+    std::fs::create_dir(&web).unwrap();
+    std::fs::write(web.join("index.html"), "the page").unwrap();
+    let mut hub = Hub::new(ovcp::script::standard(), Automation::boxed());
+    let pin = hub.pairing.pin(0).0.unwrap();
+    let shared = Shared::new(hub, Arc::new(|_: &Audio| {}));
+    let net = Net::new(shared.clone()).with_trusted(|_| false);
+    ovcp::kit::attach_with(&shared, at, dir.path().join("u"), dir.path().join("n"), dir.path().join("l")).await;
+    let tcp = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
+    let ws = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
+    let (tcp_at, ws_at) = (tcp.local_addr().unwrap(), ws.local_addr().unwrap());
+    tokio::spawn(serve(net, tcp, ws, Some(web)));
+    let json = |s: String| serde_json::from_str::<serde_json::Value>(&s).unwrap();
+
+    let mut laptop = TcpScreen::over(from_elsewhere(tcp_at).await);
+    laptop.send(&format!("PAIR {pin} Laptop\r\nSUBSCRIBE STATE\r\nPAIR LINK\r\n")).await;
+    assert_eq!(laptop.next().await, "201 PAIR OK");
+    laptop.next().await;
+    assert_eq!(laptop.next().await, "201 SUBSCRIBE OK");
+    assert!(json(laptop.next().await)["network"].get("qr").is_none(), "the state never has it");
+    let link = loop {
+        // the kit may say which network it is on in between
+        match laptop.next().await.as_str() {
+            "201 PAIR OK" => break json(laptop.next().await),
+            _ => _ = laptop.next().await,
+        }
+    };
+    let code = link["code"].as_str().unwrap().to_string();
+    assert_eq!(link["url"], format!("HTTP://OVDJ.LOCAL/P/{code}"));
+    assert_eq!((&link["seconds"], &link["readonly"]), (&300.into(), &false.into()));
+    assert_eq!(link["qr"].as_array().unwrap().len(), 25);
+
+    // what the phone's camera opens
+    let get = |path: String| async move {
+        let mut sock = from_elsewhere(ws_at).await;
+        sock.write_all(format!("GET {path} HTTP/1.1\r\nHost: {ws_at}\r\nConnection: close\r\n\r\n").as_bytes()).await.unwrap();
+        let mut said = String::new();
+        timeout(WAIT, sock.read_to_string(&mut said)).await.unwrap().unwrap();
+        said
+    };
+    for path in [format!("/P/{code}"), format!("/p/{}", code.to_lowercase())] {
+        let said = get(path).await;
+        assert!(said.starts_with("HTTP/1.1 303") && said.contains(&format!("location: /#pair={code}\r\n")) && said.contains("no-store"), "{said}");
+    }
+    assert!(get("/p/https:%2F%2Fexample.org".into()).await.contains("location: /\r\n"), "it leads nowhere else");
+
+    let mut phone = TcpScreen::over(from_elsewhere(tcp_at).await);
+    phone.send(&format!("PAIR LINK\r\nPAIR {code} iPhone\r\nMATCH INFO\r\n")).await;
+    assert!(phone.next().await.starts_with("503 PAIR"), "one that is not in makes no links");
+    assert_eq!(phone.next().await, "201 PAIR OK");
+    let said = json(phone.next().await);
+    assert_eq!((&said["name"], &said["readonly"], &said["by"]), (&"iPhone".into(), &false.into(), &"Laptop".into()));
+    assert_eq!(phone.next().await, "201 MATCH OK");
+    while laptop.next().await != "101 PAIRED" {}
+    let heard = json(laptop.next().await);
+    assert_eq!((&heard["name"], &heard["by"]), (&"iPhone".into(), &"Laptop".into()));
+    assert!(heard.get("token").is_none());
+
+    let mut second = TcpScreen::over(from_elsewhere(tcp_at).await);
+    second.send(&format!("MESSAGES TEXT\r\nPAIR {code} Android\r\n")).await;
+    second.next().await;
+    assert!(second.next().await.starts_with("403 PAIR ERROR the QR code has been used"));
+}

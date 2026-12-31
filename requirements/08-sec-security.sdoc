@@ -239,13 +239,15 @@ RELATIONS:
 
 [REQUIREMENT]
 UID: SEC-19
-STATUS: Draft
+STATUS: Implemented
 PRIORITY: M
 VERIFICATION: T, A
 CLAUSE: EN 18031-1 6.2.6; EN 18031-1 6.9.1
 ISSUES: #764
 TITLE: The QR code cannot be guessed
 STATEMENT: The code in a pairing link has 16 random characters and is in no log. Wrong codes do not close pairing for others.
+CARRIED_OUT_BY: RP-233
+VERIFIED_BY: ovcp/src/pair.rs; ovcp/tests/server.rs (a_link_lets_one_phone_in)
 
 [REQUIREMENT]
 UID: SEC-20

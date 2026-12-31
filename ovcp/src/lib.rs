@@ -53,6 +53,7 @@ pub mod pair;
 pub mod playlog;
 pub mod ports;
 pub mod profixio;
+pub mod qr;
 #[cfg(feature = "server")]
 pub mod scoreboard;
 pub mod script;

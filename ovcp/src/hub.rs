@@ -1165,6 +1165,31 @@ impl Hub {
                 // Closed after wrong PINs: when the next one comes.
                 (None, left) => vec![ok(201), json!({"pin": null, "seconds": left.div_ceil(1000)}).to_string()],
             },
+            Command::PairLink(_) if self.network.is_null() => vec![format!("501 {name} FAILED")],
+            Command::PairLink(readonly) => {
+                let by = self.clients.get(&id).and_then(|c| c.screen.clone());
+                let code = self.pairing.link(by.as_deref(), readonly, now);
+                // Phones come by Wi-Fi: the box's own, in plain text, or the venue's, where everything is encrypted (#664). In capitals the
+                // picture is smaller, and an address means the same.
+                let how = if self.network["wifi"] == "venue" && self.secure_ports.is_some() { "HTTPS" } else { "HTTP" };
+                let url = format!("{how}://OVDJ.LOCAL/P/{code}");
+                let qr = crate::qr::rows(&url);
+                let v = json!({"code": code, "url": url, "seconds": pair::PIN_MS / 1000, "readonly": readonly, "qr": qr});
+                vec![ok(201), v.to_string()]
+            }
+            Command::Pair(Some(PairWith { pin: code, name: screen, .. })) if line::is_code(&code) => {
+                let (wall, secure) = (self.wall(now), self.clients.get(&id).is_some_and(|c| c.secure));
+                let Ok(p) = self.pairing.pair_by_link(&code, &screen, secure, now, wall) else {
+                    eprintln!("pairing refused: a link that is used, too old or none, or a wrong name");
+                    return vec![format!("403 {name} ERROR")];
+                };
+                let from = p.by.as_ref().map_or("the box's display".into(), |b| format!("{b:?}"));
+                eprintln!("paired the device {:?}{} by a link from {from}", p.name, if p.readonly { " (read only)" } else { "" });
+                self.save_screens(out);
+                self.let_in_as(id, &p.name, &p.token, p.readonly);
+                fx.ev("PAIRED", json!({"name": p.name, "readonly": p.readonly, "by": p.by}));
+                vec![ok(201), json!({"name": p.name, "token": p.token, "readonly": p.readonly, "by": p.by}).to_string()]
+            }
             Command::Pair(Some(PairWith { pin, name: screen, readonly })) => {
                 let (wall, secure) = (self.wall(now), self.clients.get(&id).is_some_and(|c| c.secure));
                 match self.pairing.pair(&pin, &screen, readonly, secure, now, wall) {
@@ -1186,14 +1211,9 @@ impl Hub {
                                 }
                             }
                         }
-                        let c = self.clients.get_mut(&id).expect("client");
-                        c.screen = Some(screen.clone());
-                        c.key = Some(pair::login_key(&token));
-                        if !c.trusted {
-                            c.admin = false;
-                            c.access = if readonly { Access::ReadOnly } else { Access::Full };
-                        }
+                        self.let_in_as(id, &screen, &token, readonly);
                         self.forget_login(&screen, out);
+                        fx.ev("PAIRED", json!({"name": screen, "readonly": readonly, "by": null}));
                         vec![ok(201), json!({"name": screen, "token": token, "readonly": readonly}).to_string()]
                     }
                     Err(e) => {
@@ -1218,6 +1238,9 @@ impl Hub {
                                 let mut v = json!({"name": s.name, "readonly": s.readonly, "paired": s.paired, "last_seen": s.last_seen, "connected": connected.contains(s.name.as_str())});
                                 if s.admin {
                                     v["admin"] = true.into();
+                                }
+                                if let Some(by) = &s.by {
+                                    v["by"] = by.as_str().into();
                                 }
                                 v.to_string()
                             })
@@ -1674,6 +1697,17 @@ impl Hub {
     /// The lanes in use now ([`Core::playing`]).
     pub fn lanes_in_use(&self) -> Vec<Addr> {
         self.core.playing()
+    }
+
+    /// This connection is this screen's from now on.
+    fn let_in_as(&mut self, id: Id, screen: &str, token: &str, readonly: bool) {
+        let c = self.clients.get_mut(&id).expect("client");
+        c.screen = Some(screen.into());
+        c.key = Some(pair::login_key(token));
+        if !c.trusted {
+            c.admin = false;
+            c.access = if readonly { Access::ReadOnly } else { Access::Full };
+        }
     }
 
     /// The PIN for a new device, and how long it is good for ([`Pairing::pin`]).

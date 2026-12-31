@@ -53,6 +53,8 @@ notify = { version = "9", optional = true }
 # the automation (#335): Lua itself is built from the crate's source
 mlua = { version = "0.12.3", default-features = false, features = ["lua54", "send", "vendored"] }
 sha2 = "0.10"
+# the QR codes that pair a phone and join the box's Wi-Fi (#764); it has no dependencies
+qrcodegen = "1.8"
 toml = { version = "1", optional = true }
 reqwest = { version = "0.12", default-features = false, features = ["rustls-tls-native-roots"], optional = true }
 rmcp = { version = "3.17", default-features = false, features = ["base64", "macros", "server", "transport-streamable-http-server"], optional = true }
