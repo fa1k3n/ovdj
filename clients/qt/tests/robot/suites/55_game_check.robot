@@ -137,4 +137,9 @@ A Computer That May Go To Sleep Is Said
     Click    check-card-look
     Text Should Contain    check-awake    Turn off the screen lock and sleep
     Take Screenshot    check-awake
+    Go To Setup    look
+    Click    skin-light
+    Go To    in-game
+    Click    check-card-look
+    Take Screenshot    check-awake-light
     [Teardown]    Remove Environment Variable    OVDJ_AWAKE
