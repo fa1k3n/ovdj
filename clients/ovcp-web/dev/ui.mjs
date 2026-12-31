@@ -1447,10 +1447,31 @@ try {
     await last(++n, `CLEAR 1-50 PLAN ${was.length + 1}`);
     await has(p, '1-50', was);
 
+    // RW-59 how a shortcut plays (#822): by itself, in any order, over again, with the commands of the desk, said since a finger sees no tooltip
+    const modes = async () => (await log()).ran.filter(c => /^LANE SET /.test(c)), mode = (g, a, f) => g.locator(`[data-lane="${a}"] [data-mode=${f}]`), before = (await modes()).length;
+    const lit = (g, a, f, on) => g.waitForFunction(([a, f, on]) => document.querySelector(`[data-lane="${a}"] [data-mode=${f}]`).getAttribute('aria-pressed') === String(on), [a, f, on]);
+    assert.deepEqual(await w.$$eval('[data-lane="1-20"] [data-mode]', l => l.map(b => [b.dataset.mode, b.getAttribute('aria-pressed'), b.title])),
+      [['auto', 'true', 'Plays on by itself'], ['shuffle', 'false', 'Shuffle: its songs in any order'], ['loop', 'false', 'Repeat: after the last song, the first']]);
+    await mode(p, '1-20', 'shuffle').tap(); await lit(p, '1-20', 'shuffle', true); await lit(w, '1-20', 'shuffle', true);
+    await p.waitForFunction(() => /Break music: Shuffle is on: its songs come in any order/.test(document.body.textContent));
+    await mode(p, '1-20', 'loop').tap(); await lit(p, '1-20', 'loop', true);
+    await mode(p, '1-60', 'auto').tap(); await lit(p, '1-60', 'auto', true);
+    await sleep(200); await shoot('modes'); assert.ok(await fits(p));
+    for (const g of [w, t, p]) assert.deepEqual(await g.$$eval('.pl-modes button', l => l.map(b => b.getBoundingClientRect()).filter(r => r.width < 43.5 || r.height < 43.5).length), 0);
+    assert.ok(await w.$$eval('.pl-head', l => l.every(h => h.scrollHeight <= h.clientHeight + 1 && h.scrollWidth <= h.clientWidth + 1)), 'nothing is cut off');
+    if (SHOTS) { await w.screenshot({ path: path.join(SHOTS, 'planning-modes.png') }); await t.screenshot({ path: path.join(SHOTS, 'planning-modes-tablet.png') }); }
+    await mode(w, '1-20', 'shuffle').click(); await lit(w, '1-20', 'shuffle', false);
+    await mode(w, '1-20', 'loop').click(); await lit(w, '1-20', 'loop', false);
+    await mode(w, '1-60', 'auto').click(); await lit(w, '1-60', 'auto', false);
+    assert.deepEqual((await modes()).slice(before), ['LANE SET 1-20 SHUFFLE ON', 'LANE SET 1-20 LOOP ON', 'LANE SET 1-60 AUTO ON', 'LANE SET 1-20 SHUFFLE OFF', 'LANE SET 1-20 LOOP OFF', 'LANE SET 1-60 AUTO OFF']);
+    assert.equal(await w.isVisible('[data-putin]'), false, 'nothing is picked by it');
+
     // Swedish and light
     const s = await open(1024, 768, true, 'sv-SE');
     assert.equal((await s.textContent('#nav-plan')).trim(), 'Planering');
     await s.evaluate(() => localStorage.setItem('rinkdj.skin', 'light')); await s.reload(); await s.waitForSelector('#conn.ok'); await s.tap('#nav-plan'); await s.waitForSelector('.pl-lane');
+    assert.equal(await s.locator('[data-lane="1-20"] [data-mode=shuffle]').getAttribute('title'), 'Blanda: låtarna i valfri ordning');
+    if (SHOTS) { await sleep(300); await s.screenshot({ path: path.join(SHOTS, 'planning-modes-light-sv.png') }); }
     await s.tap('[data-song]'); await s.waitForSelector('[data-putin]'); assert.match(await s.textContent('[data-putin]'), /^Lägg till i /);
     await sleep(300); if (SHOTS) await s.screenshot({ path: path.join(SHOTS, 'planning-light-sv.png') });
     // only with full access

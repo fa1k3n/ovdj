@@ -1797,7 +1797,7 @@ Needs: the standard game with songs, the clock not started, and nothing playing.
 
 ### C14. Plan the songs on a tablet and a phone **[HW]**
 
-Covers: RW-58
+Covers: RW-58, RW-59
 Needs: C1 with full access, the standard game with songs, and the desk's **Set list** open under **Covers** beside it.
 
 1. Press **Planning** on a tablet. → The library at the left, and each shortcut with its songs as covers, as on the desk.
@@ -1808,6 +1808,8 @@ Needs: C1 with full access, the standard game with songs, and the desk's **Set l
 5. Press **Planning** on a phone, then **Library**, a song, and **Add to Home goal**. → It is last on **Home goal**.
 6. Tap it there, and press **Take away**. → It is gone.
 7. Play **Home goal** and tap the song that plays. → It cannot be moved. **Stop music** and **Stop now** are at the bottom.
+8. On the phone, press the three switches of **Break music** one after the other. → Each says what it does now: plays on by itself, shuffle,
+   repeat. The desk shows the same. Turn shuffle and repeat on and play **Break music** to its end. → After its last song comes one more.
 
 
 ## Part D. Two computers: Engine and the desk

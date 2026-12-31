@@ -634,6 +634,13 @@ function run(c, p) {
         setTimeout(() => event('LANE', { layer: a, removed: true }));
         return [ok(202)];
       }
+      // how it plays (#822): LANE SET ch-layer AUTO|SHUFFLE|LOOP ON|OFF
+      if (op === 'SET' && /^(AUTO|SHUFFLE|LOOP)$/i.test(p[3] || '') && /^(ON|OFF)$/i.test(p[4] || '')) {
+        const ln = channels[ch].layers[l]; if (!ln) return ['404 LANE ERROR'];
+        ln[p[3].toLowerCase()] = p[4].toUpperCase() === 'ON';
+        setTimeout(() => event('LANE', { layer: a, name: ln.name, auto: !!ln.auto, shuffle: !!ln.shuffle, loop: !!ln.loop }));
+        return [ok(202)];
+      }
       return ['400 ERROR', p.join(' ')];
     }
     case 'GAMETYPE': return gameType(c, (p[1] || '').toUpperCase(), p[2]);
