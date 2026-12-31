@@ -225,6 +225,60 @@ private slots:
         QTRY_VERIFY(check->playing()); // OVR tells the time of the last event only
     }
 
+    /// Requirements: DC-192 (#823): closed, until there is something new to look at, or another game or session.
+    void theCardIsClosedUntilSomethingNew() {
+        const auto songs = [](const QString &is, const QStringList &clips) {
+            QStringList m;
+            for (const QString &c : clips)
+                m << "{\"clip\":\"" + c + "\"}";
+            return line("songs", is, "songs", ",\"missing\":[" + m.join(',') + "]");
+        };
+        const QString spotify = line("spotify", "warn", "out");
+        const auto again = [&](const QStringList &lines) {
+            fake->check = answer(lines);
+            const int before = fake->asked();
+            check->again();
+            QTRY_COMPARE(fake->asked(), before + 1);
+            QTest::qWait(50);
+        };
+        up();
+        QTRY_COMPARE(check->is(), "ok");
+        QVERIFY(!check->closed());
+        check->close();
+        again({line("engine", "ok", "x")});
+        QVERIFY(check->closed()); // nothing new
+        again({songs("warn", {"a"}), spotify});
+        QVERIFY(!check->closed());
+        check->close();
+        again({songs("warn", {"a"}), spotify});
+        QVERIFY(check->closed());
+        again({songs("warn", {"a", "b"}), spotify});
+        QVERIFY(!check->closed()); // another song
+        check->close();
+        again({songs("bad", {"a", "b"}), spotify});
+        QVERIFY(!check->closed()); // it is worse now
+        check->close();
+        again({spotify});
+        QVERIFY(check->closed()); // some of it was mended
+        again({songs("bad", {"a", "b"}), spotify});
+        QVERIFY(!check->closed()); // and is back
+        // this desk's own part
+        check->close();
+        desk.controls = {QVariantMap{{"kind", "deck"}, {"on", true}, {"there", false}}};
+        check->retell();
+        QVERIFY(!check->closed());
+        // another game or session; a session that is only changed is none
+        check->close();
+        fake->push("101 SESSION\r\n{\"name\":\"Derby\",\"modified\":true}\r\n");
+        QTest::qWait(50);
+        QVERIFY(check->closed());
+        fake->push("101 STATE\r\n{\"channels\":{},\"match\":{}}\r\n");
+        QTRY_VERIFY(!check->closed());
+        check->close();
+        fake->push("101 MATCHGAME\r\n{\"game\":\"2\"}\r\n");
+        QTRY_VERIFY(!check->closed());
+    }
+
     /// Requirements: DC-180.
     void aTestSoundOnOneOutput() {
         up();

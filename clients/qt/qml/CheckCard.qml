@@ -2,7 +2,8 @@ import QtQuick
 import Ovdj.Core
 
 // "Am I ready?" on In-game (#401), beside "Nothing playing" before the game: what to look at, or one green line. It is not there while
-// anything plays, nor once the game goes on.
+// anything plays, nor once the game goes on. Its × closes it (#823) until
+// another game or session, or until there is something new to look at.
 Rectangle {
     id: card
     signal go(string view)
@@ -31,5 +32,15 @@ Rectangle {
         anchors.right: parent.right; anchors.rightMargin: 14; height: parent.height; spacing: 8
         Press { objectName: "check-card-test"; visible: card.ready; text: qsTr("Test sound"); onTapped: { GameCheck.open = "sound"; card.go("check") } }
         Press { objectName: "check-card-look"; main: !card.ready; text: card.ready ? qsTr("See") : qsTr("Look"); onTapped: { GameCheck.open = ""; card.go("check") } }
+        OvcpPress {
+            id: shut
+            objectName: "check-card-close"
+            width: 44; height: 44; radius: 10; anchors.verticalCenter: parent.verticalCenter
+            Accessible.role: Accessible.Button; Accessible.name: qsTr("Close"); Accessible.onPressAction: tapped()
+            OvcpIcon { anchors.centerIn: parent; size: 16; stroke: 2.4; name: "M6 6l12 12M18 6L6 18"; color: over.hovered ? OvcpLook.text : OvcpLook.mute }
+            HoverHandler { id: over }
+            HoverTip { shown: over.hovered && !shut.pressed; text: qsTr("Close") }
+            onTapped: GameCheck.close()
+        }
     }
 }

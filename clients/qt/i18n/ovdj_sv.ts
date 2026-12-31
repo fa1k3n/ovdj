@@ -573,6 +573,10 @@
         <source>Look</source>
         <translation>Titta</translation>
     </message>
+    <message>
+        <source>Close</source>
+        <translation>Stäng</translation>
+    </message>
 </context>
 <context>
     <name>CheckDialog</name>

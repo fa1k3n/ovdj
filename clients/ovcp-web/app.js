@@ -668,13 +668,35 @@ function beforeGame(check, up) {
   return { is: check ? (check.is === 'off' ? 'ok' : check.is) : 'wait', trouble: [...of('bad'), ...of('warn')], fine: [...of('ok'), ...of('wait'), ...of('off')] };
 }
 
+/**
+ * What there is to look at in an answer to CHECK, one key for each, as clients/qt gamecheck.cpp: the line, that it is bad, each song that is
+ * not found and each output that does not answer. A closed line on In-game comes back when there is one that was not there (#823).
+ */
+function troubleKeys(check) {
+  const keys = new Set();
+  for (const c of (check && check.checks) || []) {
+    if (c.is !== 'warn' && c.is !== 'bad') continue;
+    keys.add(c.check);
+    if (c.is === 'bad') keys.add(c.check + '!');
+    for (const m of c.missing || []) keys.add(`${c.check} ${m.clip}`);
+    for (const o of c.outputs || []) if (o.state !== 'ok') keys.add(`${c.check} ${o.channel}-${o.output}`);
+  }
+  return keys;
+}
+/** The closed line after this answer: null when it is there again, else what is still known. */
+function stillClosed(closed, check) {
+  if (!closed || !check || check.is === 'wait') return closed;
+  const now = troubleKeys(check);
+  return [...now].every(k => closed.has(k)) ? now : null;
+}
+
 /** A cover's address as the first layer of a `background:`; nothing when it is not an address that may stand there. */
 function coverLayer(url) {
   return /^(https:\/\/[\w.\-/%?=&~:+,]+|data:image\/(jpeg|png);base64,[\w+/=]+)$/.test(url || '') ? `url("${url}") center/cover,` : '';
 }
 
 if (typeof module !== 'undefined') {
-  module.exports = { kindOf, qrSvg, whoScored, whoTyped, wrongOwn, networkCommand, gameOn, beforeGame, feedOf, feedText, split, quote, Framer, anyDucked, announceCommands, stopCommands, padCommand, newGameCommand, resendsItself, stopNowCommands, networkNow,
+  module.exports = { kindOf, qrSvg, whoScored, whoTyped, wrongOwn, networkCommand, gameOn, beforeGame, troubleKeys, stillClosed, feedOf, feedText, split, quote, Framer, anyDucked, announceCommands, stopCommands, padCommand, newGameCommand, resendsItself, stopNowCommands, networkNow,
     tr, languageOf, setLanguage, told, toldRefusal, stoppableLanes, stopOrder, groupsOf, nextUp, nextEffectAddr, gameTypePreview, gameTypeFile, gameTypeWords, gameTypeIn, refusalReason, laneSound, addToLane, removeFromLane, cueOnLane, laneMixes, planAdd, planMove, planTake, padLayout, sheetDefaultHeight, personName, readoutOrder,
     lineupState, startOf, waveBars, setupNote, laneTime, laneRuns, standbyPlan, teamsCommand, clockCommand, nextPeriod, nextPeriodText, formatLabel, formatBreak, handsOver, handOverOf, coverLayer, howOver, ARMS, spotifySays, accountOf };
 }
@@ -1187,6 +1209,7 @@ function main() {
    */
   const NOT_CHECKED = new Set(['TIME', 'MATCH', 'MATCHINFO', 'ALERT', 'AUTOMATIONLOG', 'TRANSITION', 'WARNING', 'NETWORK', 'UPDATE', 'OUTPUTLEVEL', 'HUSH', 'PAIRED']);
   let checkTimer = null, checkOld = true;
+  let checkShut = null;   // the line is closed (#823): what there was to look at then. Until another game or session, or something new
   function checkSoon() {
     checkOld = true;
     if (!checkTimer) checkTimer = setTimeout(() => { checkTimer = null; if (S.up && checkSeen()) readCheck(); }, 500);
@@ -1196,6 +1219,7 @@ function main() {
     try {
       const r = await send('CHECK');
       S.check = r.code === 201 && r.line ? { ...told(JSON.parse(r.line)), at: Date.now() } : null;
+      checkShut = stillClosed(checkShut, S.check);
       render();
     } catch (e) { checkOld = true; }   // the next connection
   }
@@ -1343,9 +1367,9 @@ function main() {
       case 'MATCHFORMATS': S.match.formats = b.formats; render(); return;
       case 'GAMETYPE': S.sport = b.sport || ''; render(); return;
       case 'SESSION': S.session = { name: b.name, modified: b.modified }; return;
-      case 'STATE': S.duck = {}; applyState(b); render(); return;   // after a new game or a session loaded
+      case 'STATE': S.duck = {}; checkShut = null; applyState(b); render(); return;   // after a new game or a session loaded
       // Another game is followed: drop the old one, take the new one's whole state.
-      case 'MATCHGAME': resetMatch(); applyMatch(b, true); renderOvr(true); render(); return;
+      case 'MATCHGAME': checkShut = null; resetMatch(); applyMatch(b, true); renderOvr(true); render(); return;
       case 'OVR': for (const k of ['on', 'source', 'game', 'polling', 'connected', 'last_update']) if (k in b) S.ovr[k] = b[k]; gameChanged(); render(); return;
       case 'WARNING': warn(b.message); return;
       case 'TRANSITION': S.transition = b; render(); return;   // another is armed, or other shortcuts would meet the beat (#419)
@@ -1803,7 +1827,7 @@ function main() {
     if (S.up && checkOld && !checkTimer && checkSeen()) readCheck();
     const n = now.trouble.length;
     const title = !S.up ? tr('{engine} does not answer', NAMES) : n === 1 ? tr('1 thing to look at') : n ? tr('{n} things to look at', { n }) : now.is === 'ok' ? tr('Ready for the game') : tr('Checking …');
-    const card = $('ready'), shown = S.up && !!S.check && now.is !== 'wait' && quiet && !(S.play && S.play.on) && $('alerts').hidden && !setupNote(S.channels);
+    const card = $('ready'), shown = S.up && !!S.check && !checkShut && now.is !== 'wait' && quiet && !(S.play && S.play.on) && $('alerts').hidden && !setupNote(S.channels);
     card.hidden = !shown;
     document.body.classList.toggle('asks', shown);
     const narrow = innerWidth < 600;   // there the words have no room for more
@@ -1812,7 +1836,7 @@ function main() {
     checkWas = key;
     if (shown) {
       card.className = 'ready ' + now.is;
-      card.innerHTML = `${svg('is-' + now.is, 26)}<span><b>${esc(n && !narrow ? tr('Before the game: {title}', { title }) : title)}</b>${n ? `<small>${esc(now.trouble.map(c => names[c.check] || c.check).join(' · '))}</small>` : ''}</span><u>${tr(n ? 'Look' : 'See')}</u>`;
+      $('readylook').innerHTML = `${svg('is-' + now.is, 26)}<span><b>${esc(n && !narrow ? tr('Before the game: {title}', { title }) : title)}</b>${n ? `<small>${esc(now.trouble.map(c => names[c.check] || c.check).join(' · '))}</small>` : ''}</span><u>${tr(n ? 'Look' : 'See')}</u>`;
     }
     if (!page) return;
     const says = c => esc(c.says ? c.says.map(s => s.text).join(' ') : '–');
@@ -1829,9 +1853,10 @@ function main() {
     checkWas = '';
     if (on) { closeDrawer(); checkOld = true; }
     render();
-    (on ? $('checkclose') : $('ready')).focus({ preventScroll: true });
+    (on ? $('checkclose') : $('readylook')).focus({ preventScroll: true });
   }
-  $('ready').onclick = () => openCheck(true);
+  $('readylook').onclick = () => openCheck(true);
+  $('readyshut').onclick = () => { checkShut = troubleKeys(S.check); render(); };
   $('checkclose').onclick = () => openCheck(false);
   $('checkagain').onclick = () => { readCheck(); };
   // Esc closes what is open, and with nothing open it is Stop music, on every page (#709); not while something is written, and not while the
