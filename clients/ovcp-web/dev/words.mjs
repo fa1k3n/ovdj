@@ -29,7 +29,7 @@ function ofPage(html) {
 }
 /** Names, signs and numbers are the same in every language. */
 const same = t => !/[A-Za-z]{2}/.test(t) || ['OVR', 'Profixio', 'Genius Sports', 'Basketligan', 'http://ovdj.local', 'PIN', 'OK', 'NEXT:', 'Wi-Fi'].includes(t);
-export const texts = () => [...new Set([...ofCode(file('app.js')), ...ofPage(file('index.html'))])].filter(t => !same(t));
+export const texts = () => [...new Set([...ofCode(file('app.js')), ...ofCode(file('health.js')), ...ofPage(file('index.html'))])].filter(t => !same(t));
 
 if (process.argv[1] === fileURLToPath(import.meta.url)) {
   const words = fs.existsSync(new URL(`../lang/web.${process.argv[2]}.json`, import.meta.url)) ? JSON.parse(file(`lang/web.${process.argv[2]}.json`)) : {};
