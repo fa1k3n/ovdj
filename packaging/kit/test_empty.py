@@ -205,6 +205,32 @@ class Empty(unittest.TestCase):
                 self.assertEqual(self.told.read_text(), "notall\n")
                 self.assertIn(os.path.basename(stuck), out.stdout, "the log says which")
 
+    def test_a_setup_file_that_cannot_be_deleted_does_not_keep_the_free_space(self):
+        """What was written there before the first start may be anywhere in it (#762). With the card itself, and a disk that is soon full."""
+        for stuck in ("ovdj-label.txt", ""):
+            with self.subTest(stuck):
+                self.setUp()
+                self.full()
+                del self.env["OVDJ_CARD"]
+                self.fake("findmnt", "echo /dev/vda3")
+                self.fake("lsblk", 'case "$*" in *PKNAME*) echo vda ;; *) echo "/dev/vda2 c12a7328-f81f-11d2-ba4b-00a0c93ec93b" ;; esac')
+                self.fake("ostree", 'echo "* default aaa.0"')
+                # the files come and go with the card
+                self.fake("mount", f'case "$*" in *umask*) cp -a {self.card}/. "$4" ;; esac')
+                self.fake("umount", f'rm -r {self.card}; cp -a "$1" {self.card}; rm -r "$1"/*')
+                code = EMPTY.read_text()
+                full = code.replace("            while f.write(bytes(1 << 20)):\n                pass\n", "            print('zeros on the card', flush=True)\n            raise OSError(errno.ENOSPC, 'full')\n")
+                self.assertNotEqual(full, code)
+                half = self.t / "faulty"
+                half.write_text(f"import errno, os\nreal = os.unlink\ndef unlink(path, *a, **k):\n    if os.path.basename(path) == {stuck!r}: raise OSError(errno.EBUSY, 'busy', path)\n    real(path, *a, **k)\nos.unlink = os.remove = unlink\n" + full)
+                out = subprocess.run([sys.executable, half, "now"], env=self.env, capture_output=True, text=True)
+                self.assertEqual(out.returncode, 0, out)
+                self.assertIn("zeros on the card", out.stdout)
+                self.assertEqual(len([l for l in self.log.read_text().splitlines() if l.startswith("fstrim ") and "/var" not in l.replace(str(self.root / "run"), "")]), 1, "the card is told what is free")
+                self.assertEqual(self.told.read_text() if self.told.exists() else "", "notall\n" if stuck else "")
+                self.assertEqual("ovdj-label.txt: busy" in out.stdout, bool(stuck), out.stdout)
+                self.assertEqual((self.card / "ovdj-kit.txt").read_bytes(), TEMPLATE.read_bytes().replace(b"\n", b"\r\n"))
+
     def test_a_file_that_goes_by_itself_is_deleted(self):
         self.full()
         for name in ("var/log/goes", "var/log/journal/1/goes"):
