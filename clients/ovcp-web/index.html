@@ -34,6 +34,7 @@
       <div class="menu" id="menu" hidden>
         <button id="pairother">Pair another device</button>
         <div class="pinout" id="pinout" hidden></div>
+        <button id="devices">Paired devices</button>
         <button id="forget">Forget this device</button>
         <label class="langs"><span>Language</span><select id="langs"></select></label>
       </div></span>
@@ -328,6 +329,18 @@
     <label class="letro" id="letrorow"><input type="checkbox" id="letro"> View only</label>
     <div class="gfoot"><button type="button" class="btnx" id="letclose">Close</button><button class="btnx go" id="letnext"></button></div>
   </form>
+</div>
+
+<div class="guide let" id="devs" role="dialog" aria-labelledby="devstitle" hidden>
+  <div class="devsin">
+    <div class="lethead"><h1 id="devstitle" tabindex="-1">Paired devices</h1><button type="button" class="btnx" id="devsx" aria-label="Close">✕</button></div>
+    <div id="devlist"></div>
+    <p id="devsays" class="devsays"></p>
+  </div>
+  <div class="devask" id="devask" role="alertdialog" aria-labelledby="devasktitle" hidden><div>
+    <b id="devasktitle"></b><p id="devasksays"></p>
+    <button type="button" class="btnx" id="devno">Cancel</button><button type="button" class="btnx danger" id="devyes">Forget</button>
+  </div></div>
 </div>
 
 <div class="pairview" id="pairview" hidden>

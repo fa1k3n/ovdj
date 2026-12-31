@@ -886,7 +886,7 @@ function main() {
     const v = $('pairview');
     if (v.hidden) {
       v.hidden = false;
-      $('pairsays').textContent = tr('{engine} does not know this device yet. This is done once.', NAMES);
+      $('pairsays').textContent = tr('{engine} does not know this device yet.', NAMES);
       // our own words alone, so they may be markup
       $('pairwhere').innerHTML = [tr('On {engine}\'s own display, if it has one', NAMES),
         tr('On a device that is in: {web}, or in {desktop} {setup}', { ...NAMES, web: `<b>${tr('⋯ › Pair another device')}</b>`, setup: `<b>${tr('Setup › {engine} › Pair another device', NAMES)}</b>` }),
@@ -916,15 +916,18 @@ function main() {
       if (r.code === 201) {
         const p = JSON.parse(r.line);
         letIn(p);
-        $('letbytxt').textContent = [tr('Paired as {name}.', p), p.by ? tr('{by} let this device in.', p) : ''].join(' ').trim();
-        $('letby').hidden = false;
-        setTimeout(() => { $('letby').hidden = true; }, 15000);
+        sayLetIn(p);
         return await start();
       }
       why = tr('The QR code has been used, or is more than 5 minutes old. Ask for a new one, or use the PIN.');
     } catch (x) { linkCode = code; }   // it was not used: again when it is connected
     showPair();
     $('pairerr').textContent = why;
+  }
+  function sayLetIn(p) {
+    $('letbytxt').textContent = [tr('Paired as {name}.', p), p.by ? tr('{by} let this device in.', p) : '', p.left ? tr('It is let in for {h} hours, until somebody keeps it: ⋯ › Paired devices.', { h: Math.round(p.left / 3600) }) : ''].filter(Boolean).join(' ');
+    $('letby').hidden = false;
+    setTimeout(() => { $('letby').hidden = true; }, 15000);
   }
   addEventListener('hashchange', takeLink);
   takeLink();
@@ -947,6 +950,7 @@ function main() {
       if (r.code === 201) {
         const p = JSON.parse(r.line);
         letIn(p);
+        if (p.left) sayLetIn(p);
         err.textContent = '';
         await start();
       } else if (r.code === 503) err.textContent = tr('Too many wrong PINs. Pairing is closed for a while, at most an hour: a device that is in shows how long.');
@@ -980,7 +984,7 @@ function main() {
     m.hidden = !m.hidden;
     $('pinout').hidden = true;
     $('forget').hidden = !paired;
-    $('pairother').hidden = access !== 'full';
+    $('pairother').hidden = $('devices').hidden = access !== 'full';
   };
   // the browser's own first, and then each in its own name, so that who chose the wrong one finds back (#434)
   const chosen = localStorage.getItem('rinkdj.lang'), own = LANGS[languageOf(null, navigator.languages)];
@@ -1083,6 +1087,95 @@ function main() {
     other.came = b.name; other.at = 'pair';
     drawOther();
   }
+  // ---------- who is let in (#768, #770): each with a cog, for Keep this device and Forget ----------
+  const COG = '<svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="3"/><path d="M10.5 3.500h3l.5 2.400 1.800.700 2-1.300 2.100 2.100-1.300 2 .7 1.800 2.400.500v3l-2.400.500-.7 1.800 1.300 2-2.100 2.100-2-1.300-1.800.700-.5 2.400h-3l-.5-2.400-1.800-.7-2 1.300-2.100-2.100 1.300-2-.7-1.800-2.400-.5v-3l2.400-.5.7-1.800-1.300-2 2.100-2.100 2 1.300 1.800-.7z"/></svg>';
+  // null: not open. `list` as Engine gave it, `menu` the device whose cog is open, `asks` the one that is to be forgotten
+  let devs = null, devTimer = null;
+  const isMe = d => !!paired && d.name === paired.name;
+  async function readDevices() {
+    clearTimeout(devTimer);
+    const o = devs;
+    if (!o) return;
+    const r = S.up ? await send('PAIRED').catch(() => null) : null;
+    if (devs !== o) return;
+    if (r && r.ok) {
+      o.list = r.list.map(l => JSON.parse(l)).sort((a, b) => isMe(b) - isMe(a) || a.name.localeCompare(b.name));
+      if (o.menu && !o.list.some(d => d.name === o.menu)) o.menu = '';
+      if (o.asks && !o.list.some(d => d.name === o.asks)) o.asks = '';
+    }
+    drawDevices();
+    clearTimeout(devTimer);
+    // at the latest in a minute, and when the time of one of them is over
+    devTimer = setTimeout(readDevices, 1000 * Math.min(S.up ? 60 : 2, ...(o.list || []).filter(d => d.left > 0).map(d => d.left + 1)));
+  }
+  function deviceSays(d) {
+    const lends = 'left' in d, over = lends && d.left !== null && d.left <= 0, min = Math.ceil((d.left || 0) / 60);
+    const left = !lends ? '' : d.left === null ? tr('Kept') : over ? tr('Until it disconnects') : min >= 60 ? tr('{h} h {n} min left', { h: Math.floor(min / 60), n: min % 60 }) : tr('{n} min left', { n: min });
+    const how = over ? tr('Its 6 hours are over') : d.way === 'password' ? tr('Paired by password') : d.way === 'pin' ? tr('Paired by PIN')
+      : d.way === 'code' ? d.by ? tr('Paired by QR code, from {by}', d) : tr('Paired by QR code') : '';
+    const where = isMe(d) ? tr('This device') : d.connected ? '' : d.away >= 0 ? tr('Last here {n} min ago', { n: Math.ceil(d.away / 60) }) : tr('Not connected');
+    return [[where, left].filter(Boolean).join(' · '), [how, d.readonly ? tr('to look only') : '', d.admin ? tr('admin') : ''].filter(Boolean).join(', ')];
+  }
+  function drawDevices() {
+    const o = devs;
+    $('devs').hidden = !o;
+    if (!o) return;
+    morph($('devlist'), (o.list || []).map(d => {
+      const open = o.menu === d.name, may = 'left' in d && d.way !== 'password' && !d.admin;
+      return `<div class="dev${d.connected ? ' in' : ''}"><div><b>${esc(d.name)}</b>${deviceSays(d).filter(Boolean).map(t => `<span>${esc(t)}</span>`).join('')}</div>`
+        + `<button type="button" class="devcog" data-cog="${esc(d.name)}" aria-haspopup="menu" aria-expanded="${open}" aria-label="${esc(tr('Settings of {name}', d))}">${COG}</button>`
+        + (open ? `<div class="devmenu" role="menu">${may ? `<button type="button" role="menuitem" data-keep="${d.left === null ? 'OFF' : 'ON'}">${d.left === null ? tr('Do not keep') : tr('Keep this device')}</button>` : ''}<button type="button" role="menuitem" data-forget="1">${tr('Forget…')}</button></div>` : '') + '</div>';
+    }).join(''));
+    $('devsays').textContent = !o.list ? tr('Asking {product}…', NAMES) : o.list.some(d => 'left' in d) ? tr('A device let in by a PIN or a QR code is forgotten after 6 hours, but never while it is in use.') : '';
+    const was = $('devask').hidden;
+    $('devask').hidden = !o.asks;
+    if (!o.asks) return;
+    $('devasktitle').textContent = tr('Forget {name}?', { name: o.asks });
+    $('devasksays').textContent = tr('It is out at once. To come back it needs a PIN or a QR code.');
+    if (was) $('devno').focus({ preventScroll: true });
+  }
+  function openDevices() {
+    $('menu').hidden = true;
+    devs = { list: null, menu: '', asks: '' };
+    drawDevices(); $('devstitle').focus({ preventScroll: true });
+    readDevices();
+  }
+  function closeDevices() { devs = null; clearTimeout(devTimer); drawDevices(); $('menubtn').focus({ preventScroll: true }); }
+  async function orderDevice(cmd) {
+    const r = await send(cmd).catch(() => null);
+    if (!r) toast(tr('Not connected.'));
+    else if (!r.ok) toast(refusalReason(r).replace(/^./, c => c.toUpperCase()) || tr('{engine} did not do it.', NAMES));
+    readDevices();
+  }
+  $('devices').onclick = openDevices;
+  $('devsx').onclick = closeDevices;
+  $('devs').onclick = e => {
+    if (!devs) return;
+    const cog = e.target.closest('[data-cog]'), keep = e.target.closest('[data-keep]'), who = devs.menu;
+    if (keep) orderDevice(`KEEP ${quote(who)} ${keep.dataset.keep}`);
+    else if (e.target.closest('[data-forget]')) devs.asks = who;
+    devs.menu = cog && cog.dataset.cog !== who ? cog.dataset.cog : '';
+    drawDevices();
+    const first = devs.menu && $('devlist').querySelector('.devmenu button');
+    if (first) first.focus({ preventScroll: true });
+  };
+  $('devno').onclick = e => { e.stopPropagation(); devs.asks = ''; drawDevices(); };
+  $('devyes').onclick = e => {
+    e.stopPropagation();
+    const who = devs.asks;
+    devs.asks = '';
+    if (paired && who === paired.name) return forgetMe();
+    drawDevices(); orderDevice(`UNPAIR ${quote(who)}`);
+  };
+  // as over the QR codes: Esc is Stop music first
+  addEventListener('keydown', e => {
+    if (e.key !== 'Escape' || !devs || !$('pairview').hidden) return;
+    e.preventDefault();
+    if (document.body.classList.contains('heard')) $('stop').click();
+    else if (devs.asks) { devs.asks = ''; drawDevices(); }
+    else if (devs.menu) { devs.menu = ''; drawDevices(); }
+    else closeDevices();
+  });
   $('pairother').onclick = async () => {
     if (S.network) { $('menu').hidden = true; return openOther(); }
     const out = $('pinout');
@@ -1097,12 +1190,13 @@ function main() {
           : tr('Pairing is closed after wrong PINs. A new PIN in {n} min.', { n: mins });
     } catch (x) { out.textContent = tr('Not connected.'); }
   };
-  $('forget').onclick = async () => {
+  $('forget').onclick = forgetMe;
+  async function forgetMe() {
     if (!paired) return;
     try { await send(`UNPAIR ${quote(paired.name)}`); } catch (x) { /* forgotten here anyway */ }
     forgetLocally();
     location.reload();
-  };
+  }
   document.addEventListener('click', e => { if (!e.target.closest('.corner')) $('menu').hidden = true; });
 
   /** Send a command with a REQ id (a new one, or `id` again for a resend); resolves with the reply (ok or not),
@@ -1185,7 +1279,7 @@ function main() {
    * The check before a game (#401): the engine's `CHECK`, read while its card or its page is seen, at once and then at most
    * every half second while things change. Not seen, it is read when it is.
    */
-  const NOT_CHECKED = new Set(['TIME', 'MATCH', 'MATCHINFO', 'ALERT', 'AUTOMATIONLOG', 'TRANSITION', 'WARNING', 'NETWORK', 'UPDATE', 'OUTPUTLEVEL', 'HUSH', 'PAIRED']);
+  const NOT_CHECKED = new Set(['TIME', 'MATCH', 'MATCHINFO', 'ALERT', 'AUTOMATIONLOG', 'TRANSITION', 'WARNING', 'NETWORK', 'UPDATE', 'OUTPUTLEVEL', 'HUSH', 'PAIRED', 'UNPAIRED', 'KEEP', 'ADMIN', 'PASSWORD']);
   let checkTimer = null, checkOld = true;
   function checkSoon() {
     checkOld = true;
@@ -1335,7 +1429,9 @@ function main() {
       }
       case 'MATCHINFO': applyMatch(b, false); if (local.edit && !editing) local.edit = scoreDraft(); render(); return;
       case 'NETWORK': S.network = { wifi: b.wifi, own: b.own, venue: b.venue, address: b.address, country: b.country, new: b.new, error: b.error }; if (b.error) toast(sentence(b.error)); render(); if (other) { other.link = null; askWifi().then(() => { drawOther(); askOther(); }); } return;
-      case 'PAIRED': onPaired(b); return;
+      case 'PAIRED': onPaired(b); readDevices(); return;
+      case 'UNPAIRED': case 'KEEP': case 'ADMIN': readDevices(); return;
+      case 'PASSWORD': return;
       // a large file refused at its beginning can lose the answer (#554): then this says why
       case 'OUTPUTLEVEL': if (b.level !== 'headphones') louder = null; S.level = b.level; render(); return;   // the news of one's own choice comes after its reply
       case 'STREAMING': if (b.service === 'spotify') S.spotify = b; render(); return;
