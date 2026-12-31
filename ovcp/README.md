@@ -431,7 +431,7 @@ Anyone on the arena's Wi-Fi could otherwise play anything, delete sessions or st
 
 - **The server listens on 127.0.0.1 only** unless told otherwise (`--listen 0.0.0.0:5270`, `--ws 0.0.0.0:5271`, or
   `ovcp.address`). A connection from the server's own machine (loopback) is trusted and never asked anything.
-- **A box takes only encrypted connections on a network that is not its own** (#664, [decision 0016](../docs/decisions/0016-encrypted-on-a-venues-network.md)).
+- **A box takes only encrypted connections on a network that is not its own** (#664, [decision 0016](../docs/decisions/0016-how-a-device-gets-in.md)).
   `OVDJ_SECURE=tcp=0.0.0.0:5273,web=0.0.0.0:443,plain=10.42.0.1/24` in the environment turns it on: OVCP over TLS on the first port, all that the
   web port has over TLS on the second, and plain text only from this computer and from devices on the network `plain`, which come to that address.
   The certificate is the engine's own, in `ovcp-secure.json`; a client remembers the key in it (SHA-256 of the public key). A token

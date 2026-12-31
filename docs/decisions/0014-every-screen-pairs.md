@@ -4,6 +4,8 @@
 - **Date:** 2026-12-28
 - **Related issues:** #589, #584, #147, #532
 
+**[0016](0016-how-a-device-gets-in.md) goes on from here:** the ways to pair, for how long, and what is encrypted.
+
 ## Context
 
 The OV DJ box makes its own Wi-Fi, so that a phone can run it with nothing else around. Until now whoever was on that Wi-Fi was let in without a
@@ -50,7 +52,7 @@ for a paired device's token too.
 - **A box without a display** needs `sudo ovdj-kit pin`, by `ssh` or with a keyboard, for its first device; so its card needs a password for
   `admin`. After that a paired device shows the PIN.
 - On the box's own Wi-Fi OVCP and the web screen are not encrypted. The network's WPA3 or WPA2 covers them from those who do not have its password.
-  On every other network they are, since [0016](0016-encrypted-on-a-venues-network.md).
+  On every other network they are, since [0016](0016-how-a-device-gets-in.md).
 
 ## Where it is in the code
 

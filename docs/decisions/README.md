@@ -20,7 +20,7 @@ They are here so that nobody has to find a decision again, or undoes it by mista
 | [0013](0013-spotify-is-not-for-games.md) | Spotify is not for games, and no business music service is built in | accepted |
 | [0014](0014-every-screen-pairs.md) | Every device pairs, also on the box's own Wi-Fi | accepted |
 | [0015](0015-web-runs-a-game-desktop-prepares.md) | OV DJ Web runs a game and sets up a box; OV DJ Desktop also prepares | accepted |
-| [0016](0016-encrypted-on-a-venues-network.md) | On a venue's network a box is spoken to encrypted, with a certificate of its own | accepted |
+| [0016](0016-how-a-device-gets-in.md) | How a device gets in to a box: encrypted, by PIN, QR code or password, and for how long | accepted |
 
 ## Rules
 

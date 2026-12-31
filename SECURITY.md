@@ -26,7 +26,7 @@ There is no reward in money.
 The newest release, and the builds of every night. An older release is mended by updating to the newest.
 
 Known already: OV DJ Engine on a computer of your own, set to let other devices in, does not encrypt what is sent between them, so use a network that
-guests are not on. The box does, on every network but its own Wi-Fi ([decision 0016](docs/decisions/0016-encrypted-on-a-venues-network.md)). A
+guests are not on. The box does, on every network but its own Wi-Fi ([decision 0016](docs/decisions/0016-how-a-device-gets-in.md)). A
 browser warns about the box's certificate, as the box made it itself.
 
 ## How we look for holes ourselves
