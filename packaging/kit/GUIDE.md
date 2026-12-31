@@ -53,6 +53,11 @@ arena mixer's gain, and the faders in OV DJ. The choice stays when the box is sw
 
 The volts are calculated and not measured yet, for a Sound Blaster Play! 3. By them the card reaches neither line level, so both lines are as loud as each other: turn up the mixer's gain.
 
+## Listen before the arena hears it
+
+The headphones are those of the laptop with OV DJ Desktop, over the network; the box has no jack for them. On the laptop, once: **Setup › Sound › Headphones**, switch on
+**On this computer**, and choose where the headphones are. Then the headphones button at the top, and **PFL** on a lane, are heard there and not in the arena.
+
 ## Before somebody else gets the box
 
 Lent out, sold or sent for repair: delete everything that is yours. This is for a box made from the card image, with a display and a button.
