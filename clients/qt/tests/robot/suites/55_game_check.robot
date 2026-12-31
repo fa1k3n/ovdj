@@ -103,6 +103,28 @@ While Music Plays There Is No Card
     Press Key    Escape
     Should Be Visible    check-card    timeout=8s
 
+Closed Until Something New Or A New Game
+    [Tags]    DC-192
+    Fake    /fake/check
+    Go To    in-game
+    Text Should Be    check-card-title    Ready for the game
+    Click    check-card-close
+    Should Not Be Visible    check-card
+    Should Be Visible    ovcp-ingame
+    Take Screenshot    check-closed
+    # it stays so on the way back from another page
+    Go To    mixer
+    Go To    in-game
+    Should Not Be Visible    check-card
+    Fake    /fake/check?songs=missing
+    Should Be Visible    check-card    timeout=4s
+    Text Should Be    check-card-title    Before the game: 1 thing to look at
+    Click    check-card-close
+    Should Not Be Visible    check-card
+    Fake    /fake/check?songs=silent&ovr=none
+    Should Be Visible    check-card    timeout=4s
+    Fake    /fake/check
+
 In The Light Look
     [Tags]    DC-179
     Fake    /fake/check?songs=silent&ovr=none

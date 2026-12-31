@@ -1228,6 +1228,24 @@ try {
     await pic(p, 'check-gone-phone');
     await p.waitForFunction(() => document.querySelector('#checkbody .head.ok'));
     await w.waitForSelector('#ready.ok');
+    // RW-60 closed with its ×, on this device alone, until there is something new to look at or another game (#823)
+    const shut = w.locator('#readyshut'), size = await shut.boundingBox(), gone = () => w.waitForSelector('#ready', { state: 'hidden' });
+    assert.ok(size.width >= 44 && size.height >= 44, 'a finger finds it');
+    assert.equal(await p.getAttribute('#readyshut', 'aria-label'), 'Stäng');
+    const still = await w.locator('#pads').boundingBox();
+    await shut.click(); await gone();
+    assert.deepEqual(await w.locator('#pads').boundingBox(), still, 'no shortcut moved');
+    assert.equal(await w.isVisible('#check'), false, 'it does not open the page');
+    await pic(w, 'check-closed');
+    await hook('/fake/check'); await sleep(900); await gone();   // looked at again, and nothing is new
+    await hook('/fake/check?spotify=out'); await w.waitForSelector('#ready.warn');
+    await shut.click(); await gone();
+    await hook('/fake/check?spotify=out'); await sleep(900); await gone();
+    await hook('/fake/check?spotify=out&songs=missing'); await w.waitForSelector('#ready.warn');
+    await shut.click(); await gone();
+    await hook('/fake/check'); await sleep(900); await gone();
+    await w.evaluate(() => new Promise((ok, no) => { const s = new WebSocket(location.origin.replace('http', 'ws') + '/ovcp'); s.onerror = no; s.onopen = () => { s.send('REQ x1 HELLO 0.1 other\r\n'); s.send('REQ x2 SESSION RESTART\r\n'); setTimeout(() => { s.close(); ok(); }, 300); }; }));
+    await w.waitForSelector('#ready.ok');   // a new game
     // the game goes on
     await hook('/fake/clock?period=1&clock=00:10');
     await w.waitForSelector('#ready', { state: 'hidden' });

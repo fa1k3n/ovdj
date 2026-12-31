@@ -30,6 +30,9 @@ GameCheck::GameCheck(OvcpClient *client, QObject *parent) : QObject(parent), m_c
         // a session or a game type came: that is always looked at; the rest while somebody sees it
         if (m_watched || name == "SESSION")
             soon();
+        // a new game, a session or a game type loaded, or another game followed
+        if (name == "STATE" || name == "MATCHGAME")
+            reopen();
         if (name == "MATCHINFO")
             follow(false);
     });
@@ -172,6 +175,44 @@ void GameCheck::retell() {
     m_is = !bad.isEmpty() ? "bad" : !warn.isEmpty() ? "warn" : wait || !known ? "wait" : "ok";
     m_trouble = bad + warn;
     m_fine = ok + rest;
+    // what is not known yet, or not without the engine, is nothing new
+    if (m_closed && m_known && m_client->connected() && !stranger && m_is != "wait") {
+        const QSet<QString> now = troubles();
+        m_closed = m_seen.contains(now);
+        m_seen = now;
+    }
+    emit changed();
+}
+
+/// What there is to look at, one key for each: the line, that it is bad, each song that is not found and each output that does not
+/// answer. OV DJ Web has the same (troubleKeys in clients/ovcp-web/app.js).
+QSet<QString> GameCheck::troubles() const {
+    QSet<QString> keys;
+    for (const QVariant &r : m_trouble) {
+        const QString id = r.toMap().value("id").toString();
+        keys << id;
+        if (r.toMap().value("is") == "bad")
+            keys << id + "!";
+        const QJsonObject c = line(id);
+        for (const QJsonValue &m : c.value("missing").toArray())
+            keys << id + " " + m.toObject().value("clip").toString();
+        for (const QJsonValue &o : c.value("outputs").toArray())
+            if (o.toObject().value("state") != "ok")
+                keys << id + " " + o.toObject().value("channel").toVariant().toString() + "-" + QString::number(o.toObject().value("output").toInt());
+    }
+    return keys;
+}
+
+void GameCheck::close() {
+    m_closed = true;
+    m_seen = troubles();
+    emit changed();
+}
+
+void GameCheck::reopen() {
+    if (!m_closed)
+        return;
+    m_closed = false;
     emit changed();
 }
 

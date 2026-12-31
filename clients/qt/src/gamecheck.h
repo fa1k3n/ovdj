@@ -7,6 +7,7 @@
 #include <QJsonObject>
 #include <QObject>
 #include <QTimer>
+#include <QSet>
 #include <QVariantList>
 
 #include <functional>
@@ -34,6 +35,8 @@ class GameCheck : public QObject {
     Q_PROPERTY(QVariantList headphones READ headphones NOTIFY changed)
     /// The output that sounds now (its key), after a press.
     Q_PROPERTY(QString testing READ testing NOTIFY testingChanged)
+    /// The card on In-game was closed (#823): until another game or session, or something new to look at.
+    Q_PROPERTY(bool closed READ closed NOTIFY changed)
     /// The game goes on: its clock was seen to move. One left standing yesterday does not count.
     Q_PROPERTY(bool playing READ playing NOTIFY changed)
     /// Somebody looks at it: it follows what changes.
@@ -66,12 +69,15 @@ public:
     QVariantList arena() const { return outputs(false); }
     QVariantList headphones() const { return outputs(true); }
     QString testing() const { return m_testing; }
+    bool closed() const { return m_closed; }
     bool playing() const { return m_playing; }
     bool watched() const { return m_watched; }
     void setWatched(bool on);
 
     /// Asks the engine again, now.
     Q_INVOKABLE void again();
+    /// Closes the card on In-game.
+    Q_INVOKABLE void close();
     /// A short tone on this output (a key of `arena` or `headphones`).
     Q_INVOKABLE void test(const QString &key);
 
@@ -89,6 +95,8 @@ signals:
 private:
     void soon();
     void follow(bool first);
+    void reopen();
+    QSet<QString> troubles() const;
     void answered(const OvcpMessage &m);
     QVariantList deskRows() const;
     QVariantList outputs(bool headphones) const;
@@ -102,5 +110,6 @@ private:
     QVariantList m_trouble, m_fine;
     QString m_is = "wait", m_testing, m_open;
     QString m_clock; // the game's, as it was last
-    bool m_known = false, m_watched = false, m_playing = false;
+    bool m_known = false, m_watched = false, m_playing = false, m_closed = false;
+    QSet<QString> m_seen; // what there was to look at when it was closed, and still is
 };
