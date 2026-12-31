@@ -1820,6 +1820,7 @@ dependencies = [
  "toml",
  "tower-http",
  "tracing-subscriber",
+ "windows-sys 0.61.2",
 ]
 
 [[package]]

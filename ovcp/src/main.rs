@@ -340,6 +340,7 @@ async fn main() -> std::io::Result<()> {
     }
     #[cfg(unix)]
     ovcp::kit::attach(&shared, ovcp::kit::socket()).await;
+    ovcp::awake::attach(&shared);
     #[cfg_attr(not(feature = "sound"), allow(unused_variables))]
     let (changed, changed_rx) = std::sync::mpsc::channel::<()>();
     #[cfg(feature = "sound")]

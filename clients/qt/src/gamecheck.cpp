@@ -135,6 +135,8 @@ QVariantList GameCheck::deskRows() const {
         rows << row("mic", mic, "wait", tr("Not known yet"), {});
     else
         rows << row("mic", mic, "warn", (desk.micError.isEmpty() ? tr("It does not answer.") : desk.micError) + " " + tr("Announce lowers the music without it."), tr("No microphone"));
+    if (desk.sleeps)
+        rows << row("awake", tr("This computer"), "warn", tr("It may go dark or to sleep in the middle of the game: the system does not let %1 keep it awake. Turn off the screen lock and sleep in the system's settings.").arg(Names::desktop()), tr("The computer may go to sleep"));
     return rows;
 }
 

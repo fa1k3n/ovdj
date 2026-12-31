@@ -2,6 +2,7 @@
 Documentation     The check before a game (#401): the card on In-game, the page with what to look at, the songs that are not found, a
 ...               test sound, and an Engine that is gone. Against the web screen's fake server (clients/ovcp-web/dev/fake.mjs --tcp).
 Resource          ../resources/common.resource
+Library           OperatingSystem
 Suite Setup       Start Before A Game
 Suite Teardown    Stop OV DJ Desktop
 Test Teardown     Screenshot If Failed
@@ -90,11 +91,14 @@ A Test Sound Only At A Press
     Should Not Be Visible    check-sound-title
 
 While Music Plays There Is No Card
-    [Tags]    DC-179    DC-180
+    [Tags]    DC-179    DC-180    DC-193
     Go To    in-game
     Should Be Visible    check-card
+    Display Should Be Kept On    ${False}
     Click    ovcp-pad-1-60
     Should Not Be Visible    check-card
+    # a song that is started while the app is there (#767)
+    Display Should Be Kept On
     Should Be Visible    ovcp-meter
     Press Key    Escape
     Should Be Visible    check-card    timeout=8s
@@ -144,3 +148,20 @@ Without Engine Nothing Is Guessed
     Text Should Be    check-songs    –
     Text Should Contain    check-engine    Is it on
     Take Screenshot    check-gone
+
+A Computer That May Go To Sleep Is Said
+    [Tags]    DC-193
+    Stop OV DJ Desktop
+    Set Environment Variable    OVDJ_AWAKE    refused
+    Start Before A Game
+    Text Should Be    check-card-title    Before the game: 1 thing to look at
+    Text Should Be    check-card-brief    The computer may go to sleep
+    Click    check-card-look
+    Text Should Contain    check-awake    Turn off the screen lock and sleep
+    Take Screenshot    check-awake
+    Go To Setup    look
+    Click    skin-light
+    Go To    in-game
+    Click    check-card-look
+    Take Screenshot    check-awake-light
+    [Teardown]    Remove Environment Variable    OVDJ_AWAKE

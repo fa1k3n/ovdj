@@ -23,6 +23,8 @@ QStringList announceCommands(const QJsonObject &channels, int pct);
 QStringList duckCommands(const QJsonObject &channels, int pct, bool on);
 /// The lanes that sound or are covered (also paused), as "ch-layer", the lowest layer first on each channel.
 QStringList stoppableLanes(const QJsonObject &channels);
+/// A song is heard on one of them now: not one on pause.
+bool sounds(const QJsonObject &channels);
 /// Stop music: each of them fades out, the lowest layer first (a covered lane goes before the one above it).
 QStringList stopCommands(const QJsonObject &channels);
 /// Stop now: each of them cut at once.

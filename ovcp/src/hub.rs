@@ -2566,6 +2566,11 @@ impl Hub {
         !self.game.time.final_ && (self.game.runs() == Some(true) || self.game.under_way() || moved())
     }
 
+    /// Whether the computer has to stay awake (#767): a song plays, or a game is on.
+    pub fn awake(&self, now: u64) -> bool {
+        !self.core.running(now).is_empty() || self.game_on(now)
+    }
+
     /// Whether the box may be taken down for an update (#490): nothing plays, no game is on, and none is about to start.
     fn quiet(&self, now: u64) -> bool {
         const SOON: f64 = 30.0 * 60.0;
@@ -4342,6 +4347,23 @@ mod tests {
         const SIX: u64 = 1_798_480_800_000;
         let clock = move |now| Stamp { up: now, ..Stamp::utc((SIX + now).saturating_add_signed(set.load(std::sync::atomic::Ordering::Relaxed))) };
         (h.with_clock(Box::new(clock)), id, by)
+    }
+
+    /// Requirements: RP-237.
+    #[test]
+    fn the_computer_stays_awake_for_a_song_and_for_a_game() {
+        let (mut h, id) = hub();
+        assert!(!h.awake(0));
+        h.line(id, "PLAY 1-60 goals/a", 10);
+        assert!(h.awake(20));
+        // one left on pause overnight does not
+        h.line(id, "PAUSE 1-60", 1_000);
+        assert!(!h.awake(2_000));
+        h.line(id, "MATCH SET PERIOD 1 CLOCK 5:00 RUN ON", 3_000);
+        assert!(h.awake(4_000));
+        h.line(id, "MATCH SET RUN OFF", 5_000);
+        assert!(h.awake(20 * 60_000), "an intermission");
+        assert!(!h.awake(5_000 + BREAK));
     }
 
     /// The kit has no battery clock, and gets the time in the middle of a game (#585). Requirements: RP-218.

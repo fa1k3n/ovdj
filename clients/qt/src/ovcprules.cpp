@@ -38,6 +38,16 @@ QStringList duckCommands(const QJsonObject &channels, int pct, bool on) {
     return out;
 }
 
+bool sounds(const QJsonObject &channels) {
+    for (const QJsonValue &ch : channels)
+        for (const QJsonValue &lane : ch.toObject().value("layers").toObject()) {
+            const QJsonValue fg = lane.toObject().value("foreground");
+            if (fg.isObject() && !fg.toObject().value("paused").toBool())
+                return true;
+        }
+    return false;
+}
+
 QStringList stoppableLanes(const QJsonObject &channels) {
     QStringList out;
     for (const QString &c : numericKeys(channels)) {

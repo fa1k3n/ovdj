@@ -480,6 +480,8 @@ class OvdjDesktop:
         env.setdefault("OVDJ_DECK_DEVICE", "fake")
         env.setdefault("OVDJ_MIDI_DEVICE", "fake")
         env.setdefault("OVDJ_SHUTTLE_DEVICE", "fake")
+        # the display of this computer is left alone
+        env.setdefault("OVDJ_AWAKE", "fake")
         # the headphones on this computer: played by the clock, never on a real output
         env.setdefault("OVDJ_SOUND", "null")
         log = open(f"{self.tmp}/client.log", "a")
@@ -854,6 +856,12 @@ class OvdjDesktop:
     @keyword
     def visible_names(self, prefix):
         return self._call("names", prefix=prefix)["names"]
+
+    @keyword
+    def display_should_be_kept_on(self, on=True, timeout="8s"):
+        """Whether the app holds the display (#767): it looks every 5 s."""
+        want = str(on).lower() == "true"
+        self._wait(f"the display is {'not ' if want else ''}kept on", lambda: (self._call("state")["awake"] == want, None), timeout)
 
     @keyword
     def client_setting_should_be(self, key, expected, timeout="3s"):

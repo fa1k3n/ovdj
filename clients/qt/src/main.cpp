@@ -31,6 +31,7 @@
 #include "controls.h"
 #include "covers.h"
 #include "gamecheck.h"
+#include "keepawake.h"
 #include "names.h"
 #include "util.h"
 
@@ -176,7 +177,11 @@ int main(int argc, char **argv) {
     controls.setGameTypes(&gameTypes);
     // the check before a game (#401): the engine's part, and this desk's
     GameCheck gameCheck(&ovcp);
-    gameCheck.setDesk([&] { return GameCheck::Desk{controls.list(), settings.micOn() && deskSound.voiceOffered() ? deskSound.voiceState() : QString(), deskSound.voiceError(), OvcpRules::siteName(ovcpGame.site())}; });
+    // the display stays on while music plays or a game is on (#767)
+    KeepAwake keepAwake(&ovcp, AwakeLock::ofTheSystem());
+    keepAwake.setSounds([&] { return !localPlay.plays().isEmpty() || (ovcp.connected() && OvcpRules::sounds(ovcpGame.channels())); });
+    QObject::connect(&keepAwake, &KeepAwake::changed, &gameCheck, &GameCheck::retell);
+    gameCheck.setDesk([&] { return GameCheck::Desk{controls.list(), settings.micOn() && deskSound.voiceOffered() ? deskSound.voiceState() : QString(), deskSound.voiceError(), OvcpRules::siteName(ovcpGame.site()), keepAwake.refused()}; });
     QObject::connect(&controls, &Controls::changed, &gameCheck, &GameCheck::retell);
     QObject::connect(&deskSound, &DeskSound::changed, &gameCheck, &GameCheck::retell);
     QObject::connect(&settings, &Settings::micChanged, &gameCheck, &GameCheck::retell);
@@ -252,6 +257,7 @@ int main(int argc, char **argv) {
         automation->ovcp = &ovcp;
         automation->ovcpLog = &ovcpView;
         automation->controls = &controls;
+        automation->awake = [&] { return keepAwake.holds(); };
         if (!ok || !automation->listen(port)) {
             qCritical("--automation: cannot listen on 127.0.0.1:%s", qPrintable(cli.value(autoOpt)));
             return 2;
@@ -261,6 +267,7 @@ int main(int argc, char **argv) {
 
     ovcp.start();
     controls.start();
+    keepAwake.begin();
     if (cli.isSet(termOpt))
         QMetaObject::invokeMethod(window, "toggleTerminal");
     return app.exec();

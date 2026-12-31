@@ -97,6 +97,11 @@ model {
           path 'ovcp/src/vitals.rs'
         }
       }
+      awake = module 'awake.rs' {
+        metadata {
+          path 'ovcp/src/awake.rs'
+        }
+      }
       scoreboard = module 'scoreboard.rs' {
         metadata {
           path 'ovcp/src/scoreboard.rs'
@@ -541,6 +546,11 @@ model {
       gamecheck = module 'gamecheck' {
         metadata {
           path 'clients/qt/src/gamecheck'
+        }
+      }
+      keepawake = module 'keepawake' {
+        metadata {
+          path 'clients/qt/src/keepawake'
         }
       }
       kitlevel = module 'kitlevel' {

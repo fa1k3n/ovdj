@@ -50,6 +50,7 @@ public:
         QVariantList controls;
         QString mic, micError;
         QString site; // the name of the site that the game is on
+        bool sleeps = false; // the system does not let the app keep it awake (#767)
     };
     /// How long what changes is gathered before it asks again, and how long a test sound is.
     static constexpr int SoonMs = 500, ToneMs = 1500;

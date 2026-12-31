@@ -52,6 +52,7 @@ qt_add_library(ovdj_desktop_core STATIC
     src/enginehealth.h src/enginehealth.cpp
     src/kitlevel.h src/kitlevel.cpp
     src/gamecheck.h src/gamecheck.cpp
+    src/keepawake.h src/keepawake.cpp
     src/ovcpautomation.h src/ovcpautomation.cpp
     src/ovcpart.h src/ovcpart.cpp src/covers.h src/covers.cpp
     src/pulse.h src/pulse.cpp
@@ -100,6 +101,10 @@ target_link_libraries(ovdj_desktop_core PRIVATE ovdj_desktop_sound)
 # a DJ controller over MIDI (#273): ALSA is linked for the sound already
 if(WIN32)
     target_link_libraries(ovdj_desktop_core PRIVATE winmm)
+else()
+    # the display stays on in a game (#767)
+    find_package(Qt6 6.8 REQUIRED COMPONENTS DBus)
+    target_link_libraries(ovdj_desktop_core PRIVATE Qt6::DBus)
 endif()
 # Qt6::Test: the automation port sends keys with modifiers through QTest, so shortcuts see them (DC-15, DC-17)
 target_link_libraries(ovdj_desktop_core PUBLIC Qt6::Core Qt6::Gui Qt6::Network Qt6::Qml Qt6::Quick Qt6::Test PRIVATE ${HIDAPI_LIB})
