@@ -538,6 +538,28 @@ try {
     await page.context().close(); await other.context().close();
   });
 
+  await check('RW-59 what another device does is shown at once also while a fader is moved', async () => {
+    const page = await open(1180, 820);
+    await page.goto(BASE + '/'); await page.waitForSelector('#conn.ok');
+    await fetch(BASE + '/fake/play?lane=1-60&clip=goals/rock-the-rink&now=1');
+    await page.waitForFunction(() => document.getElementById('nplane').textContent && !/Paused/.test(document.getElementById('nplane').textContent));
+    // the time on the page itself, from the news to what is shown
+    const took = await page.evaluate(async () => {
+      const el = document.getElementById('nplane');
+      await fetch('/fake/fader?for=4000'); await new Promise(r => setTimeout(r, 300));
+      const asks = async () => (await (await fetch('/fake/log')).json()).received.filter(c => c.cmd === 'INFO').length;
+      const before = await asks(), t0 = performance.now();
+      await fetch('/fake/pause?lane=1-60');
+      while (!/Paused/.test(el.textContent) && performance.now() - t0 < 6000) await new Promise(r => setTimeout(r, 10));
+      const ms = performance.now() - t0;
+      await new Promise(r => setTimeout(r, 1000 - Math.min(ms, 1000)));
+      return { ms, asked: await asks() - before };
+    });
+    assert.ok(took.ms < 1000, `shown after ${Math.round(took.ms)} ms`);
+    assert.ok(took.asked <= 7, `it is not read for each event: ${took.asked} in a second`);
+    await page.context().close();
+  });
+
   await check('RW-32 the box is not found: it says so, looks again on a press, and is back', async () => {
     const page = await open(1180, 820);
     await page.goto(BASE + '/'); await page.waitForSelector('#conn.ok');

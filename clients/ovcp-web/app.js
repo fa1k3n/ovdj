@@ -787,6 +787,8 @@ function main() {
   // dropped, "Offline — reconnecting" shows, and the screen connects again, says HELLO and SUBSCRIBEs again.
   const AWAY_MS = 10000, PING_MS = 2000, SILENT_MS = 4000, OPEN_MS = 4000, LATE_MS = 3000;
   let ws = null, backoff = 500, reqN = 0, refreshTimer = null, heard = 0, opened = 0, wasUp = false, retry = null, lost = Date.now();
+  const READ_MS = 200;
+  let unread = null, reading = false;   // since when there is news that the lanes were not read after, and whether they are read now
   let gone = Date.now();   // since when the box is not there (#404); 0 while it is
   let moving = null;   // the Wi-Fi the box was sent to from here, until it is found again
   let refused = 0;      // how often the page was reached and OVCP was not, over https (#664): from the third time on it is the browser
@@ -1353,7 +1355,7 @@ function main() {
         drawAlerts();
         return;
       case 'AUTOMATION': S.automation = b.instances || []; return;
-      case 'AUTOMATIONLOG': case 'AUTOMATIONSCRIPTS': return;   // nothing of them is shown here
+      case 'AUTOMATIONLOG': case 'AUTOMATIONSCRIPTS': case 'LOUDNESS': return;   // nothing of them is shown here
       case 'MEDIA': forgetCovers(b.added || []); loadClips(); loadTracks(); refresh(); return;
       case 'OUTPUT': {
         const ch = S.channels[b.channel];
@@ -1371,15 +1373,25 @@ function main() {
     }
   }
 
-  /** Many events come at once (an END, a LOADBG, a WAITING): read the state once after them. */
+  /**
+   * Many events come at once (an END, a LOADBG, a WAITING): read the state once after them. They may also never stop coming, as while a
+   * controller's fader is moved (#809): then it is read READ_MS after the first of them, and one reading at a time.
+   */
   function refresh() {
+    const now = performance.now();
+    if (unread === null) unread = now;
     clearTimeout(refreshTimer);
-    refreshTimer = setTimeout(async () => {
-      try {
-        const r = await send('INFO');
-        if (r.ok && r.line) { const st = told(JSON.parse(r.line)); applyState({ channels: st.channels }); render(); }
-      } catch (e) { /* reconnect reads it all */ }
-    }, 40);
+    refreshTimer = setTimeout(readLanes, Math.max(0, Math.min(40, unread + READ_MS - now)));
+  }
+  async function readLanes() {
+    if (reading) return;   // what has come since is read after it
+    unread = null; reading = true;
+    try {
+      const r = await send('INFO');
+      if (r.ok && r.line) { const st = told(JSON.parse(r.line)); applyState({ channels: st.channels }); render(); }
+    } catch (e) { /* reconnect reads it all */ }
+    reading = false;
+    if (unread !== null) refresh();
   }
 
   // ---------- helpers ----------
