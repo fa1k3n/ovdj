@@ -1276,7 +1276,7 @@ class Box:
             "OVDJ_PANEL_POWEROFF": f"touch {self.w / 'down'}", "OVDJ_UPDATE_STATE": str(self.w / "update"), "OVDJ_KIT_COUNTRY": str(self.w / "country"), "OVDJ_KIT_PORT": str(e.tcp)}
         self.proc = subprocess.Popen([sys.executable, self.kit / "hardware/ovdj-panel"], env=env, stdout=subprocess.DEVNULL)
 
-    SAID = "Ready", "Starting …", "Not running", "No sound", "Music plays", "A game is on", "Shut down?", "Press again", "Shutting down …", "Updating …"
+    SAID = "Ready", "Starting …", "Not running", "No sound", "Music plays", "A game is on", "Shut down?", "Press to shut down", "Yes: press within", "Shutting down …", "Updating …"
 
     def rows(self):
         if self.glass:
@@ -1291,11 +1291,12 @@ class Box:
                 time.sleep(.05)
         return ""
 
-    def shows(self, text, wait=10):
+    def asks(self, wait=10):
+        """Until the display asks whether to shut down."""
         end = time.monotonic() + wait
-        while text not in self.rows():
+        while not any(x in self.rows() for x in ("Press to shut down", "Yes: press within")):
             if time.monotonic() > end:
-                raise Broken("panel", f"the display never says {text!r}: {self.rows()}")
+                raise Broken("panel", f"the display never asks whether to shut down: {self.rows()}")
             time.sleep(.1)
 
     def fine(self, wait=10):
@@ -1307,11 +1308,11 @@ class Box:
             self.glass and self.glass.feed(self.w / "spi")
             time.sleep(.1)
 
-    def press(self):
-        for held in "10":
+    def press(self, long=.15):
+        for held, wait in ("1", long), ("0", .15):
             (self.w / "new").write_text(held)
             (self.w / "new").rename(self.w / "button")
-            time.sleep(.15)
+            time.sleep(wait)
 
     def down(self, wait=5):
         """Whether the box is shut down, now or soon."""
@@ -1328,7 +1329,8 @@ class Box:
 
 @attack
 def front_button():
-    """One press of the button on the kit's box never ends a game or a song, however the engine is just then (#582); a second does, and one is enough when nothing is on."""
+    """Short presses of the button on the kit's box, however many, never shut it down, and neither does a hold that nobody says yes to (#764);
+    a hold and then a press does, however the engine is just then (#582), but not in an update."""
     game, stopped, music, bad = ["MATCH SET PERIOD 2 CLOCK 25:00 RUN ON"], ["MATCH SET PERIOD 2 CLOCK 25:00 RUN OFF"], ["LANE SET 1-10 LOOP ON", 'PLAY 1-10 "beat/a"'], []
 
     def again(sig, wait):
@@ -1353,22 +1355,22 @@ def front_button():
         (box.w / "update").write_text('{"state":"restarting"}')
 
     nothing = lambda e, box: None
-    ways = [  # what is on, what happens to the engine, whether one press shuts the box down, and two
-        ("nothing is on", [], nothing, True, None),
-        ("nothing is on, after a crash", [], again(signal.SIGKILL, 3), True, None),
-        ("music", music, nothing, False, True),
-        ("a game", game, nothing, False, True),
-        ("a game whose clock is stopped", stopped, nothing, False, True),
-        ("a game and music, pressed at once after a restart", game + music, again(signal.SIGTERM, 0), False, True),
-        ("a game and music, pressed at once after a crash", game + music, again(signal.SIGKILL, 0), False, True),
-        ("a game and music, 3 s after a crash", game + music, again(signal.SIGKILL, 3), False, True),
-        ("a game whose clock is stopped, 5 s after a restart", stopped, again(signal.SIGTERM, 5), False, True),
-        ("a game whose clock is stopped, after two crashes", stopped, twice, False, True),
-        ("a game, and the engine is gone", game, gone, False, True),
-        ("a game, and the engine hangs", game, frozen, False, True),
-        ("an update is laid down", [], updating, False, False),
+    ways = [  # what is on, what happens to the engine, and whether a hold and a press shut the box down
+        ("nothing is on", [], nothing, True),
+        ("nothing is on, after a crash", [], again(signal.SIGKILL, 3), True),
+        ("music", music, nothing, True),
+        ("a game", game, nothing, True),
+        ("a game whose clock is stopped", stopped, nothing, True),
+        ("a game and music, pressed at once after a restart", game + music, again(signal.SIGTERM, 0), True),
+        ("a game and music, pressed at once after a crash", game + music, again(signal.SIGKILL, 0), True),
+        ("a game and music, 3 s after a crash", game + music, again(signal.SIGKILL, 3), True),
+        ("a game whose clock is stopped, 5 s after a restart", stopped, again(signal.SIGTERM, 5), True),
+        ("a game whose clock is stopped, after two crashes", stopped, twice, True),
+        ("a game, and the engine is gone", game, gone, True),
+        ("a game, and the engine hangs", game, frozen, True),
+        ("an update is laid down", [], updating, False),
     ]
-    for what, lines, then, one, two in ways:
+    for what, lines, then, ends in ways:
         with Engine("a-button") as e:
             c = ready(e)
             for l in lines:
@@ -1379,19 +1381,22 @@ def front_button():
                 box.fine()
                 time.sleep(2.2)  # the panel asks the engine every 2 s
                 then(e, box)
+                for _ in range(3):
+                    box.press()
+                if box.down(1.5):
+                    bad.append(f"{what}: short presses shut it down")
+                    continue
+                box.press(3.5)
+                if box.down(6):  # and the question has gone
+                    bad.append(f"{what}: a hold that nobody says yes to shuts it down")
+                    continue
+                box.press(3.5)
+                if ends:
+                    box.asks()
+                time.sleep(.6)
                 box.press()
-                got = box.down()
-                if got != one:
-                    bad.append(f"{what}: one press {'shuts it down' if got else 'does nothing'}: {box.rows()}")
-                elif two is not None and not got:
-                    time.sleep(4)  # the question has gone
-                    box.press()
-                    if two:
-                        box.shows("Press again")
-                    time.sleep(.6)
-                    box.press()
-                    if box.down() != two:
-                        bad.append(f"{what}: two presses {'do nothing' if two else 'shut it down'}: {box.rows()}")
+                if box.down() != ends:
+                    bad.append(f"{what}: a hold and a press {'do nothing' if ends else 'shut it down'}: {box.rows()}")
             finally:
                 with contextlib.suppress(OSError):
                     os.kill(e.proc.pid, signal.SIGCONT)
