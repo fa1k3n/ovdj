@@ -244,6 +244,11 @@ fn kept(token: &str) -> String {
     Sha256::digest(token).iter().fold(HASHED.to_string(), |s, b| s + &format!("{b:02x}"))
 }
 
+/// What a Spotify login that this device keeps here is encrypted with (#733). It cannot be made from what is kept of the token.
+pub fn login_key(token: &str) -> spotify::Key {
+    spotify::Key(Sha256::new().chain_update("ovdj spotify login\n").chain_update(token).finalize().into())
+}
+
 /// Equal, in a time that does not depend on where they differ.
 fn same(a: &[u8], b: &[u8]) -> bool {
     a.len() == b.len() && a.iter().zip(b).fold(0u8, |d, (x, y)| d | (x ^ y)) == 0

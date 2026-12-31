@@ -428,7 +428,17 @@ fn deliver(out: Out, hub: &mut Hub, now: u64, room: &mut Room) {
 }
 
 fn sim_status(state: &'static str, user: Option<&str>, url: Option<String>) -> spotify::Status {
-    spotify::Status { state, user: user.map(String::from), text: None, url, redirect: spotify::REDIRECT, sim: true }
+    spotify::Status {
+        state,
+        user: user.map(String::from),
+        text: None,
+        url,
+        redirect: spotify::REDIRECT,
+        sim: true,
+        app: None,
+        device: None,
+        keep: None,
+    }
 }
 
 /// A Spotify job, simulated.
@@ -443,12 +453,12 @@ fn sim_job(hub: &mut Hub, job: &Job, now: u64, room: &mut Room) -> Done {
         Some(l) => Done::Tracks(spotify::sim_tracks(&l)),
     };
     match &job.op {
-        JobOp::Login => {
+        JobOp::Login(_) => {
             let url = format!("{}?client_id=sim&state=sim", spotify::AUTH);
             status(hub, sim_status("login", None, Some(url.clone())));
             Done::Url(url)
         }
-        JobOp::Code(u) => match spotify::code_from_redirect(u) {
+        JobOp::Code(u, _) => match spotify::code_from_redirect(u) {
             Ok((_, state)) if state == "sim" => {
                 status(hub, sim_status("ready", Some("Test User"), None));
                 Done::Ok
@@ -459,6 +469,8 @@ fn sim_job(hub: &mut Hub, job: &Job, now: u64, room: &mut Room) -> Done {
             status(hub, sim_status("out", None, None));
             Done::Ok
         }
+        // the session files know no box
+        JobOp::App(_) | JobOp::Keep(..) | JobOp::Here(..) | JobOp::Gone(_) | JobOp::Over(_) => Done::Ok,
         JobOp::Link(l) => tracks(l),
         JobOp::Find(want) => Done::Found(spotify::sim_find(want)),
         // a made-up one: the scripts have no files

@@ -206,6 +206,28 @@ function stoppableLanes(channels) {
   return out;
 }
 
+/**
+ * Setup › Spotify (#733): what it says for Engine's status `s` on the device `me` (its paired name). On a portable box (`keep` is there) a login
+ * is the device's that made it.
+ */
+function spotifySays(s, me) {
+  const box = s.keep !== undefined && s.keep !== null, mine = !box || (!!me && s.device === me);
+  const sim = s.sim ? ' ' + tr('(simulated)') : '', st = s.state;
+  const can = !['off', 'module', 'fetching'].includes(st);
+  const holds = (['ready', 'connecting', 'error'].includes(st) && (!box || !!s.device)) || !!s.keep;
+  const now = {
+    ready: tr('Spotify: {user}\'s account', { user: s.user || '?' }) + sim,
+    login: (mine ? tr('Sign in on Spotify\'s page') : tr('{device} is logging in to Spotify', s)) + sim,
+    connecting: tr('Connecting to Spotify …') + sim, error: tr('Spotify failed') + sim, module: tr('Spotify needs Widevine'),
+    fetching: tr('Fetching Widevine from Google …'), off: tr('No Spotify'), out: tr('Not logged in') + sim,
+  }[st] || '';
+  const more = st === 'ready' ? (!box || !s.device ? '' : mine ? tr('This device\'s Spotify') : tr('Logged in from {device}', s))
+    : st === 'login' ? (mine ? tr('It opened in a new tab.') : '') : s.text || (st === 'out' ? tr('Engine plays Spotify itself and needs Spotify Premium.') : '');
+  return { box, mine, can, holds, now, more, signs: st === 'login' && mine, login: can && !['ready', 'connecting'].includes(st) && !(st === 'login' && mine) };
+}
+/** Whose account plays a song of Spotify's; '' for another song, and while nobody is logged in. */
+const accountOf = (clip, s) => String(clip || '').startsWith('spotify:') && s && s.state === 'ready' && s.user ? tr('{user}\'s account', s) : '';
+
 /** Why the kit cannot make a network with this name and password; '' when it can. */
 function wrongOwn(name, pass) {
   if (!name || new TextEncoder().encode(name).length > 32 || /[;\x00-\x1f]/.test(name)) return tr('A name has 1 to 32 characters, and no ;');
@@ -583,7 +605,7 @@ function coverLayer(url) {
 if (typeof module !== 'undefined') {
   module.exports = { whoScored, whoTyped, wrongOwn, networkCommand, gameOn, beforeGame, feedOf, feedText, split, quote, Framer, anyDucked, announceCommands, stopCommands, padCommand, newGameCommand, resendsItself, stopNowCommands, networkNow,
     tr, languageOf, setLanguage, told, toldRefusal, stoppableLanes, stopOrder, groupsOf, nextUp, nextEffectAddr, gameTypePreview, gameTypeFile, gameTypeWords, gameTypeIn, refusalReason, laneSound, addToLane, removeFromLane, cueOnLane, padLayout, sheetDefaultHeight, personName, readoutOrder,
-    lineupState, startOf, waveBars, setupNote, laneTime, laneRuns, standbyPlan, teamsCommand, clockCommand, formatLabel, formatBreak, handsOver, handOverOf, coverLayer, howOver, ARMS };
+    lineupState, startOf, waveBars, setupNote, laneTime, laneRuns, standbyPlan, teamsCommand, clockCommand, formatLabel, formatBreak, handsOver, handOverOf, coverLayer, howOver, ARMS, spotifySays, accountOf };
 }
 if (typeof document === 'undefined') { /* loaded by the unit test */ } else begin();
 
@@ -1006,6 +1028,7 @@ function main() {
   function applyState(st) {
     if ('network' in st) S.network = st.network;
     if ('update' in st) S.update = st.update;
+    if (st.streaming) S.spotify = st.streaming.spotify || null;
     if ('outputlevel' in st) S.level = st.outputlevel && st.outputlevel.level;
     if ('sport' in st || 'points' in st) S.sport = st.sport || '';   // the whole state: without a sport, there is none (#441)
     if (st.channels) {
@@ -1102,6 +1125,7 @@ function main() {
       case 'NETWORK': S.network = { wifi: b.wifi, own: b.own, venue: b.venue, address: b.address, country: b.country, new: b.new, error: b.error }; if (b.error) toast(sentence(b.error)); render(); return;
       // a large file refused at its beginning can lose the answer (#554): then this says why
       case 'OUTPUTLEVEL': if (b.level !== 'headphones') louder = null; S.level = b.level; render(); return;   // the news of one's own choice comes after its reply
+      case 'STREAMING': if (b.service === 'spotify') S.spotify = b; render(); return;
       case 'UPDATE': S.update = b; if (b.state === 'refused' && notSent === 'send') notSent = ''; render(); return;
       case 'MATCHFORMATS': S.match.formats = b.formats; render(); return;
       case 'GAMETYPE': S.sport = b.sport || ''; render(); return;
@@ -1456,8 +1480,9 @@ function main() {
     const goesBy = how ? `<span class="how" data-how="${how}" title="${how === 'beat' ? tr('Comes in on the beat') : tr('Comes in with a crossfade')}">${svg('arm-' + how, 20)}</span>` : '';
     const [ic, col] = lookOf(x.lane);
     const label = next && !v.gone ? `<span class="st nx">${tr('NEXT')}</span>` : v.st === 'playing' || v.st === 'suspended' ? `<span class="st pl" data-left="${x.addr}" data-lbl="${v.label.toUpperCase()}" data-bare>${v.label.toUpperCase()}</span>` : v.st === 'cued' || v.st === 'coming' ? `<span class="st ${v.gone ? 'gone' : ''}">${v.label.toUpperCase()}</span>` : '';
+    const who = accountOf(v.clip, S.spotify);   // whose account plays it (#733)
     const cover = v.clip ? `<span class="cover pa ${v.st === 'cued' && played(x.lane, v.clip) ? 'played' : ''}" style="${esc(art(v.clip))}"></span>` : '';
-    return `<button class="card pad ${wide ? 'wide' : ''} ${v.st}" data-play="${x.addr}" data-st="${real.st}" data-key="pad:${x.addr}" title="${real.st === 'playing' ? tr('Tap to stop') : ''}">
+    return `<button class="card pad ${wide ? 'wide' : ''} ${v.st}" data-play="${x.addr}" data-st="${real.st}" data-key="pad:${x.addr}" title="${esc([real.st === 'playing' ? tr('Tap to stop') : '', who && 'Spotify · ' + who].filter(Boolean).join('\n'))}">
       <span class="fill"></span><span class="ptop"><span class="ic" style="color:${col}">${svg(ic, 30)}</span>${label}${goesBy}${cover}</span>
       <b>${esc(name)}</b><span class="tr">${esc(v.clip ? title(v.clip) : tr('Nothing cued'))}</span>${goes}</button>`;
   }
@@ -2198,6 +2223,63 @@ function main() {
     if (local.page === 'network') openNetwork();
   });
 
+  // ---------- Setup › Spotify (#733) ----------
+  let shownApp = null;   // the Client ID that the field was filled with
+  function drawSpotify() {
+    const s = S.spotify || {}, x = spotifySays(s, paired && paired.name), had = s.app || '';
+    if (shownApp !== had) { shownApp = had; $('spid').value = had; }
+    const typed = $('spid').value.trim();
+    $('spwho').classList.toggle('lit', s.state === 'ready');
+    $('spnow').textContent = x.now; $('spmore').textContent = x.more;
+    $('splogout').hidden = !x.holds;
+    $('spkeeprow').hidden = !(x.box && x.mine && x.holds);
+    $('spkeep').checked = !!s.keep;
+    $('spkeepwhy').textContent = s.keep ? tr('You stay logged in until you log out or this device is forgotten. After a restart Spotify is back when this device connects.')
+      : tr('Off: you are logged out when the box restarts, after 6 hours without a Spotify song, and when this device has been away for 4 hours.');
+    $('spothers').hidden = !(x.box && !x.mine && s.state === 'ready');
+    $('spotherstxt').textContent = tr('{device} decides whether it stays logged in. Anyone with full access can log out.', { device: s.device || '' });
+    $('spsign').hidden = !x.signs;
+    if (!x.signs) $('spcode').value = '';
+    $('spcode').placeholder = (s.redirect || '') + '?code=…';
+    if (x.signs && /^https:\/\//.test(s.url || '')) $('spagain').href = s.url;
+    $('sppastewhy').textContent = tr('After you have signed in, the page does not load. That is right. Copy its address, which starts with {start}.', { start: s.redirect || '' });
+    $('spdone').disabled = !$('spcode').value.trim();
+    $('sprules').hidden = !x.can && s.state !== 'module';
+    const rules = s.state === 'ready' || x.signs ? [] : [tr('Spotify allows personal, non-commercial use. It is not licensed for playing in public, such as in an arena.'),
+      tr('Its rules do not let an app mix or overlap its songs with other sound. {product}\'s crossfades and sound effects do that.', NAMES),
+      tr('Its rules do not let an app analyse its songs. {product}\'s picture of the sound may count as that.', NAMES),
+      tr('Spotify can shut off an app or an account that breaks its rules, also in the middle of a game.')];
+    morph($('spall'), rules.map(r => `<li>${esc(r)}</li>`).join(''));
+    $('spapp').hidden = !x.can || x.signs;
+    // our own words and the engine's address, so the link may be put in
+    $('spappwhy').innerHTML = x.holds && typed !== had ? tr('Another Client ID logs out whoever is logged in.')
+      : esc(tr('Make an app at developer.spotify.com, give it the redirect URI {uri}, and copy its Client ID here.', { uri: s.redirect || '' }) + (x.box ? ' ' + tr('Once for each box.') : '')).replace('developer.spotify.com', '<a href="https://developer.spotify.com/dashboard" target="_blank" rel="noopener">$&</a>');
+    $('spsave').textContent = had ? tr('Change') : tr('Save');
+    $('spsave').disabled = !/^[0-9A-Za-z]{32}$/.test(typed) || typed === had;
+    $('splogin').hidden = !x.login; $('splogin').disabled = !had && !s.sim;
+    $('spfetch').hidden = s.state !== 'module';
+  }
+  $('spid').oninput = $('spcode').oninput = () => render();
+  $('spkeep').onchange = async () => { await act(`STREAMING SPOTIFY KEEP ${$('spkeep').checked ? 'ON' : 'OFF'}`, 'Spotify'); render(); };
+  $('splogout').onclick = () => act('STREAMING SPOTIFY LOGOUT', tr('Log out'));
+  $('spfetch').onclick = () => act('STREAMING SPOTIFY FETCH', 'Spotify');
+  $('spidform').onsubmit = e => { e.preventDefault(); if (!$('spsave').disabled) act(`STREAMING SPOTIFY APP ${quote($('spid').value.trim())}`, tr('Client ID')); };
+  $('spcodeform').onsubmit = async e => {
+    e.preventDefault();
+    if ($('spdone').disabled) return;
+    const r = await send(`STREAMING SPOTIFY CODE ${quote($('spcode').value.trim())}`).catch(() => null);
+    if (!r || !r.ok) toast(r && r.code === 403 ? tr('That is not the address of this login: log in again') : tr('{what}: not delivered', { what: 'Spotify' }));
+  };
+  $('splogin').onclick = async () => {
+    // at once, while it is still the press that opens it: later a phone's browser blocks it
+    const tab = window.open('', '_blank');
+    const r = await send('STREAMING SPOTIFY LOGIN').catch(() => null);
+    const url = r && r.ok ? String(r.line || '').trim() : '';
+    if (/^https:\/\//.test(url)) { if (tab) { tab.opener = null; tab.location.href = url; } return; }
+    if (tab) tab.close();
+    toast(tr('Spotify: the login could not begin'));
+  };
+
   // ---------- how loud a box's sound card is (#736): what it is plugged into ----------
   const LEVELS = () => [
     ['headphones', tr('Headphones'), tr('Low, for earbuds and headphones in Engine itself.')],
@@ -2442,6 +2524,8 @@ function main() {
     if ($('nettab').hidden && local.page === 'network') local.page = 'gametype';
     $('soundtab').hidden = !S.level || access !== 'full';
     if ($('soundtab').hidden && local.page === 'sound') local.page = 'gametype';
+    $('spotifytab').hidden = !S.spotify || access !== 'full';
+    if ($('spotifytab').hidden && local.page === 'spotify') local.page = 'gametype';
     $('enginetab').hidden = access !== 'full';   // its health is every Engine's, its updates a kit's
     if ($('enginetab').hidden && local.page === 'engine' && !sending) local.page = 'gametype';
     for (const b of $('subnav').children) b.classList.toggle('on', b.dataset.page === local.page);
@@ -2478,6 +2562,7 @@ function main() {
     if (local.page === 'sound') drawLevel();
     if (local.page === 'network') drawNetwork();
     if (local.page === 'engine') drawEngine();
+    if (local.page === 'spotify') drawSpotify();
   }
 
   // ---------- a kit's update (#490) ----------
@@ -2865,13 +2950,14 @@ function main() {
     if (sel.dataset.k !== opts) { sel.innerHTML = opts; sel.dataset.k = opts; }
     const x = all.find(y => y.addr === local.lane);
     const items = [];
+    const named = clip => { const who = accountOf(clip, S.spotify); return esc(title(clip)) + (who ? ` <small>${esc(who)}</small>` : ''); };
     if (x) {
       const l = x.lane;
-      if (l.foreground) items.push(`<li><span class="n">${l.foreground.paused ? tr('Paused') : tr('Playing')}</span><span>${esc(title(l.foreground.clip))}</span></li>`);
-      if (l.suspended) items.push(`<li><span class="n">${tr('Covered')}</span><span>${esc(title(l.suspended.clip))}</span></li>`);
+      if (l.foreground) items.push(`<li><span class="n">${l.foreground.paused ? tr('Paused') : tr('Playing')}</span><span>${named(l.foreground.clip)}</span></li>`);
+      if (l.suspended) items.push(`<li><span class="n">${tr('Covered')}</span><span>${named(l.suspended.clip)}</span></li>`);
       // Entry 1 is the cue, 2… wait behind it (removeFromLane takes entry n off).
-      if (l.background && l.background.clip) items.push(`<li><span class="n">${tr('Cued')}</span><span>${esc(title(l.background.clip))}</span><button data-rm="1">${tr('Remove')}</button></li>`);
-      (l.waiting || []).forEach((q, i) => items.push(`<li><span class="n">${i + 1}</span><span title="${esc(q.clip)}">${esc(title(q.clip))}</span><button data-rm="${i + 2}">${tr('Remove')}</button></li>`));
+      if (l.background && l.background.clip) items.push(`<li><span class="n">${tr('Cued')}</span><span>${named(l.background.clip)}</span><button data-rm="1">${tr('Remove')}</button></li>`);
+      (l.waiting || []).forEach((q, i) => items.push(`<li><span class="n">${i + 1}</span><span title="${esc(q.clip)}">${named(q.clip)}</span><button data-rm="${i + 2}">${tr('Remove')}</button></li>`));
     }
     drawLaneTime();
     $('dqueue').innerHTML = items.join('') || `<li class="none">${tr('Nothing cued or coming up.')}</li>`;

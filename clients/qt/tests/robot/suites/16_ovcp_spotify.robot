@@ -28,7 +28,7 @@ Logging In With The Address The Browser Ended Up At
     Take Screenshot    spotify-rules
     Click    spotify-login
     OVCP Log Should Contain    → STREAMING SPOTIFY LOGIN
-    Text Should Contain    spotify-status    Sign in to Spotify
+    Text Should Contain    spotify-status    Sign in on Spotify's page
     ${page}=    Wait Until Keyword Succeeds    3s    0.1s    Opened Page
     Should Start With    ${page}    https://accounts.spotify.com/authorize?
     Should Be Visible    spotify-paste
@@ -39,10 +39,13 @@ Logging In With The Address The Browser Ended Up At
     ${state}=    State Of    ${page}
     Type Into    spotify-paste    http://127.0.0.1:8898/login?code=abc&state=${state}
     Click    spotify-paste-done
-    Text Should Be    spotify-status    Logged in as Test User (simulated)
+    Text Should Be    spotify-status    Spotify: Test User's account (simulated)
     Should Not Be Visible    spotify-paste
     Should Be Visible    spotify-logout
     Text Should Be    status-spotify    Spotify
+    # not a portable box: the login is everybody's here, and nothing asks whether to keep it (#733)
+    Should Not Be Visible    spotify-keep
+    Should Not Be Visible    spotify-more
     Take Screenshot    spotify-logged-in
 
 Logging Out
@@ -54,13 +57,13 @@ Logging Out
 Logging In When The Browser Comes Back On This Computer
     [Tags]    SP-03
     Click    spotify-login
-    Text Should Contain    spotify-status    Sign in to Spotify
+    Text Should Contain    spotify-status    Sign in on Spotify's page
     ${page}=    Wait Until Keyword Succeeds    3s    0.1s    Opened Page
     ${state}=    State Of    ${page}
     # what the browser does after the sign in: the app (or a server on this computer) catches it on 127.0.0.1:8898
     ${reply}=    Evaluate    urllib.request.urlopen("http://127.0.0.1:8898/login?code=abc&state=${state}", timeout=5).read().decode()    modules=urllib.request
     Should Contain    ${reply}    close this page
-    Text Should Be    spotify-status    Logged in as Test User (simulated)
+    Text Should Be    spotify-status    Spotify: Test User's account (simulated)
 
 A Spotify Link Finds Its Track In Media, Which Adds It To A Lane
     [Tags]    SP-06    SP-13
@@ -84,6 +87,8 @@ A Spotify Song Is Marked In The Editor And In The Lanes
     Go To    tracks
     Item Property Should Be    edit-from    spotify    true
     Text Should Contain    edit-facts    Spotify (simulated)
+    # and whose account plays it (#733)
+    Text Should Contain    edit-facts    Test User's account
     Go To    planning
     Should Be Visible    plan-spotify
     Click    plan-view-timeline

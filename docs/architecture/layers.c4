@@ -232,6 +232,12 @@ model {
           path 'ovcp/src/pair.rs'
         }
       }
+      loan = module 'loan.rs' {
+        metadata {
+          path 'ovcp/src/loan.rs'
+        }
+        description 'How long a box keeps a Spotify login'
+      }
       state = module 'state.rs' {
         metadata {
           path 'ovcp/src/state.rs'

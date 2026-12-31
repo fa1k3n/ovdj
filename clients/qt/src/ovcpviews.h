@@ -57,8 +57,12 @@ class OvcpViews : public QObject {
     Q_PROPERTY(QVariantList games READ games NOTIFY gamesChanged)
     /// What the game list says instead of games: reading, none today, or why there is no list; empty with games.
     Q_PROPERTY(QString gamesNote READ gamesNote NOTIFY gamesChanged)
-    /// Spotify's status as the server has it: {state, user, text, url, redirect, sim}; state empty when unknown.
+    /// Spotify's status as the server has it: {state, user, text, url, redirect, sim, app, device, keep}; state empty when unknown.
     Q_PROPERTY(QVariantMap spotify READ spotify NOTIFY changed)
+    /// Whose account plays Spotify's songs, in words; empty while nobody is logged in.
+    Q_PROPERTY(QString spotifyAccount READ spotifyAccount NOTIFY changed)
+    /// The login, or the one that is begun, is this device's (#733); on any computer but a portable box it is everybody's.
+    Q_PROPERTY(bool spotifyMine READ spotifyMine NOTIFY changed)
     /// Each song's own level (#92), dB, by clip; a song not here is at 0 dB.
     Q_PROPERTY(QVariantMap gains READ gains NOTIFY changed)
     Q_PROPERTY(QVariantMap levels READ levels NOTIFY changed)
@@ -103,6 +107,8 @@ public:
     QVariantList games() const { return m_games; }
     QString gamesNote() const { return m_gamesNote; }
     QVariantMap spotify() const;
+    QString spotifyAccount() const;
+    bool spotifyMine() const;
     QVariantMap points() const;
     QVariantMap gains() const;
     QVariantMap sponsors() const;
@@ -282,6 +288,10 @@ public:
     Q_INVOKABLE void spotifyFetch();
     Q_INVOKABLE void spotifyCode(const QString &url);
     Q_INVOKABLE void spotifyLogout();
+    /// On a box: keep the login over a restart, or not.
+    Q_INVOKABLE void spotifyKeep(bool on);
+    /// The Client ID of the owner's Spotify app.
+    Q_INVOKABLE void spotifyApp(const QString &id);
 
     // ---- the header's score bar ----
     Q_INVOKABLE void changeScore(const QString &side, int delta);

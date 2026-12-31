@@ -1,27 +1,20 @@
-//! Spotify's Web API, with the owner's own developer app (SP-03, SP-06, SP-07, SP-11): the login is kept as a
-//! refresh token, access tokens are refreshed without a client secret (PKCE), and links are looked up here.
+//! Spotify's Web API, with the owner's own developer app (SP-03, SP-06, SP-07, SP-11): the login is a refresh
+//! token ([`Saved`]), access tokens are refreshed without a client secret (PKCE), and links are looked up here.
 
-use std::path::Path;
 use std::time::{Duration, Instant};
 
-use serde::{Deserialize, Serialize};
 use serde_json::Value;
 
 use crate::{Found, Kind, Link, MAX_TRACKS, TOKEN, Track, Wanted, likeliest};
 
 /// What the web player needs: playing, and reading the account's name.
 pub const SCOPES: &[&str] = &["streaming", "user-read-email", "user-read-private", "user-read-playback-state", "user-modify-playback-state"];
+/// How [`refresh`] fails when there is no way to Spotify now, and when the login is no longer one.
+pub const AWAY: &str = "Cannot reach Spotify";
+pub const EXPIRED: &str = "The Spotify login has expired. Log in again.";
 const API: &str = "https://api.spotify.com/v1";
-const FILE: &str = "web-login.json";
 
-/// The login, kept in DATA/spotify/web-login.json (readable by the owner only).
-#[derive(Serialize, Deserialize, Clone, Debug, PartialEq)]
-pub struct Saved {
-    pub client_id: String,
-    pub refresh: String,
-    #[serde(default)]
-    pub user: Option<String>,
-}
+pub use crate::login::Saved;
 
 pub struct Token {
     pub access: String,
@@ -35,27 +28,6 @@ impl Token {
     }
 }
 
-pub fn load(dir: &Path) -> Option<Saved> {
-    serde_json::from_str(&std::fs::read_to_string(dir.join(FILE)).ok()?).ok()
-}
-
-pub fn save(dir: &Path, s: &Saved) -> std::io::Result<()> {
-    std::fs::create_dir_all(dir)?;
-    let path = dir.join(FILE);
-    std::fs::write(&path, serde_json::to_string_pretty(s)?)?;
-    #[cfg(unix)]
-    {
-        use std::os::unix::fs::PermissionsExt;
-        std::fs::set_permissions(dir, std::fs::Permissions::from_mode(0o700))?;
-        std::fs::set_permissions(&path, std::fs::Permissions::from_mode(0o600))?;
-    }
-    Ok(())
-}
-
-pub fn forget(dir: &Path) {
-    let _ = std::fs::remove_file(dir.join(FILE));
-}
-
 pub fn http() -> reqwest::Client {
     reqwest::Client::builder().timeout(Duration::from_secs(15)).build().expect("http client")
 }
@@ -67,12 +39,12 @@ pub async fn refresh(http: &reqwest::Client, saved: &mut Saved) -> Result<Token,
         .form(&[("grant_type", "refresh_token"), ("refresh_token", saved.refresh.as_str()), ("client_id", saved.client_id.as_str())])
         .send()
         .await
-        .map_err(|e| format!("Cannot reach Spotify: {e}"))?;
+        .map_err(|e| format!("{AWAY}: {e}"))?;
     let ok = r.status().is_success();
     let v: Value = r.json().await.map_err(|e| format!("Spotify sent something unexpected: {e}"))?;
     if !ok {
         return Err(match v["error"].as_str() {
-            Some("invalid_grant") => "The Spotify login has expired. Log in again.".into(),
+            Some("invalid_grant") => EXPIRED.into(),
             _ => format!("Spotify did not renew the login: {}", v["error_description"].as_str().or(v["error"].as_str()).unwrap_or("unknown error")),
         });
     }
@@ -293,7 +265,7 @@ mod tests {
     }
 
     #[test]
-    fn tokens_and_the_saved_login() {
+    fn tokens_from_spotify() {
         let mut s = Saved { client_id: "c".into(), refresh: "r1".into(), user: None };
         let tok = token_from(&json!({"access_token": "a", "expires_in": 3600}), &mut s).unwrap();
         assert!(tok.fresh());
@@ -301,12 +273,5 @@ mod tests {
         token_from(&json!({"access_token": "a", "expires_in": 30, "refresh_token": "r2"}), &mut s).map(|t| assert!(!t.fresh())).unwrap();
         assert_eq!(s.refresh, "r2");
         assert!(token_from(&json!({}), &mut s).is_err());
-
-        let dir = std::env::temp_dir().join(format!("ovdj-test-weblogin-{}", std::process::id()));
-        save(&dir, &s).unwrap();
-        assert_eq!(load(&dir), Some(s));
-        forget(&dir);
-        assert_eq!(load(&dir), None);
-        let _ = std::fs::remove_dir_all(dir);
     }
 }

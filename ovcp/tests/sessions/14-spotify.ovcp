@@ -6,13 +6,13 @@ media goals/rock-the-rink 198000
 >> SUBSCRIBE STATE
 > STREAMING
 < 201 STREAMING OK
-< {"spotify":{"service":"spotify","state":"out","user":null,"text":null,"url":null,"redirect":"http://127.0.0.1:8898/login","sim":true}}
+< {"spotify":{"service":"spotify","state":"out","user":null,"text":null,"url":null,"redirect":"http://127.0.0.1:8898/login","sim":true,"app":null,"device":null,"keep":null}}
 > STREAMING SPOTIFY
 < 201 STREAMING OK
-< {"service":"spotify","state":"out","user":null,"text":null,"url":null,"redirect":"http://127.0.0.1:8898/login","sim":true}
+< {"service":"spotify","state":"out","user":null,"text":null,"url":null,"redirect":"http://127.0.0.1:8898/login","sim":true,"app":null,"device":null,"keep":null}
 > REQ l1 STREAMING SPOTIFY LOGIN
 < 101 STREAMING
-< {"service":"spotify","state":"login","user":null,"text":null,"url":"https://accounts.spotify.com/authorize?client_id=sim&state=sim","redirect":"http://127.0.0.1:8898/login","sim":true}
+< {"service":"spotify","state":"login","user":null,"text":null,"url":"https://accounts.spotify.com/authorize?client_id=sim&state=sim","redirect":"http://127.0.0.1:8898/login","sim":true,"app":null,"device":null,"keep":null}
 < RES l1 201 STREAMING OK
 < https://accounts.spotify.com/authorize?client_id=sim&state=sim
 # A resend gets the same reply, and does not log in again.
@@ -23,7 +23,7 @@ media goals/rock-the-rink 198000
 < 403 STREAMING ERROR
 > STREAMING SPOTIFY CODE http://127.0.0.1:8898/login?code=c&state=sim
 < 101 STREAMING
-< {"service":"spotify","state":"ready","user":"Test User","text":null,"url":null,"redirect":"http://127.0.0.1:8898/login","sim":true}
+< {"service":"spotify","state":"ready","user":"Test User","text":null,"url":null,"redirect":"http://127.0.0.1:8898/login","sim":true,"app":null,"device":null,"keep":null}
 < 202 STREAMING OK
 > STREAMING LINK https://open.spotify.com/album/4uLU6hMCjMI75M1A2tKUQC?si=x
 < 201 STREAMING OK
@@ -90,5 +90,5 @@ spotify fail spotify:track:7ouMYWpwJ422jRcDASZB7P
 < {"message":"Spotify could not play Sim 7ouMYW 1: there is no internet, or the song is not available here.","id":"spotify.failed","values":{"song":"Sim 7ouMYW 1"}}
 > STREAMING SPOTIFY LOGOUT
 < 101 STREAMING
-< {"service":"spotify","state":"out","user":null,"text":null,"url":null,"redirect":"http://127.0.0.1:8898/login","sim":true}
+< {"service":"spotify","state":"out","user":null,"text":null,"url":null,"redirect":"http://127.0.0.1:8898/login","sim":true,"app":null,"device":null,"keep":null}
 < 202 STREAMING OK

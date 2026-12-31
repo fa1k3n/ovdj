@@ -715,11 +715,10 @@ Covers: DC-41, RP-52, RP-79, SP-03, SP-04, SP-05, SP-12, SP-14
 Needs: Spotify Premium, Firefox, and your own app at developer.spotify.com with the address `http://127.0.0.1:8898/login`.
 Spotify is for private listening, so do these tests at home.
 
-1. If Engine does not know your app: stop it and run `ovdj-engine --spotify-client-id YOUR-ID` once. Press **Ctrl+C** and start the
-   service again.
-2. In **Setup › Spotify**, log out if you are logged in. → A box says what Spotify's rules allow, with a link.
+1. In **Setup › Spotify**, log out if you are logged in. → A box says what Spotify's rules allow, with a link.
+2. Look at **Client ID of your Spotify app**. If it is empty, copy yours there and press **Save**. → Before that, **I understand, log in** cannot be pressed.
 3. Press **I understand, log in**. → Spotify's own page opens in the browser. Log in. → The page says that you can close it. Setup says
-   "Logged in as …".
+   "Spotify: … 's account", with your name, and nothing about a box.
 4. Look at the bottom line and the web screen. → Both know that Spotify is on.
 5. Restart Engine. → Still logged in.
 6. Run `ls -l ~/.local/share/ovdj/spotify`. → Only you can read `web-login.json` (`-rw-------`).
@@ -2273,17 +2272,17 @@ Needs: G9, and a signed update newer than what the kit runs. There is none until
 
 Covers: SP-11, SP-16, SP-18
 Needs: a Pi on the internet, with OV DJ Engine and Chromium (`sudo dnf install chromium pulseaudio-utils`), Spotify Premium, and your Spotify app's
-Client ID given once: `ovdj-engine --spotify-client-id ID` as the user that runs it. For private listening, not at a game.
+Client ID, to write in **Setup › Spotify**. For private listening, not at a game.
 
 1. Take the Pi off the internet. In OV DJ Desktop open **Setup › Spotify** and press **I understand, fetch it from Google**. → It says that Widevine could not be
    fetched. Local songs play as before.
 2. Put it back on the internet and press again. → "Fetching …", and after some seconds "Not logged in".
-3. Log in. → "Logged in as" and your name, within a minute.
+3. Write the Client ID and log in. → "Spotify: … 's account" with your name, within a minute.
 4. Put a Spotify song on a shortcut and play it. → It is heard through the same loudspeaker as the other songs. Write down how long it took to start.
 5. Fade it with **Stop music**, play it again, and hold **Announce** over it. → Both work as with a song of your own.
 6. Play a local song while Spotify is ready, for 10 minutes, with a phone and the desk connected. → No gap in the sound. Write down what `top` says of
    chromium and ovdj-engine, and what `free -m` says is available.
-7. Restart the Pi. → Spotify is ready again by itself, without fetching.
+7. Restart the Pi. → Spotify does not ask to fetch again. As a kit it has forgotten the login (G16); installed by hand it is ready by itself.
 
 ### G12. The box: display, lamp, sound card and Wi-Fi **[HW]**
 
@@ -2434,6 +2433,24 @@ Needs: the box as in G12, with a song of your own, a paired phone, a saved sessi
 8. Run `ssh admin@ovdj.local` with the old password. → It does not let you in.
 9. Switch the box off, and put its card in a computer. Open **ovdj-kit.txt** and **ovdj-label.txt**. → Nothing of your old names and passwords. The label has the new password.
 10. With something played again, do step 4 with a stick that is write-protected or full, and step 5. → **Inte raderat**, and everything is still there.
+
+### G16. Spotify on a box that is lent out **[HW] [2 PC]**
+
+Covers: DC-188, RW-54, SP-12, SP-21, SP-22, SP-23, SP-24, SP-25
+Needs: the box on a network with the internet, a phone and a laptop that are paired with it, Spotify Premium, and your Spotify app's Client ID. No laptop is needed for steps 1 to 5.
+Do this at home: Spotify is for private listening.
+
+1. On the phone open OV DJ Web, **Setup › Spotify**. Fetch Widevine if it asks, write the Client ID, and press **Save**. → **I understand, log in** can be pressed.
+2. Press it. → Spotify's page opens in a new tab. Sign in. → A page that does not load. Copy its address, go back, paste it and press **Done**. → "Spotify: … 's account"
+   with your name, and "This device's Spotify".
+3. Look at **Setup › Spotify** on the laptop. → "Logged in from" and the phone's name. There is no tick box, but **Log out**.
+4. Put a Spotify song on a shortcut. Look at it in Media on the laptop, and hold the mouse over the shortcut. → Your name beside it, both times.
+5. Switch the box off and on. → "Not logged in".
+6. Log in on the phone again, and tick **Keep me logged in on this box**. Close OV DJ Web on the phone, and switch the box off and on. → The laptop says that the phone's login waits for it.
+   Open OV DJ Web on the phone. → Spotify is ready by itself within a minute.
+7. Press **Log out** on the laptop. Switch the box off and on, and open OV DJ Web on the phone. → "Not logged in".
+8. Log in on the phone without the tick, and leave the box on overnight with the phone away. → In the morning **Setup › Spotify** says why it logged out.
+9. Log in on the phone with the tick. In the laptop's OVCP terminal write `UNPAIR` and the phone's name. → "Logged out: … is no longer paired."
 
 ---
 
@@ -2749,6 +2766,7 @@ Write **OK**, **Fail** or **Skipped**, and a few words.
 | G13 | Update the kit from OV DJ Desktop | Pi, laptop, phone [HW] [2 PC] | |
 | G14 | The v1 box, built and tested | the built box, PA, scoreboard, multimeter [HW] | |
 | G15 | Empty the box | the box, phone, USB stick [HW] [2 PC] | |
+| G16 | Spotify on a box that is lent out | the box, phone, laptop, Spotify Premium [HW] [2 PC] | |
 | H1 | Install | Engine computer, Windows PC [HW] [2 PC] | |
 | H2 | Use it with Engine | Engine computer, Windows PC [HW] [2 PC] | |
 | H3 | The Stream Deck on Windows | Engine computer, Windows PC, deck [HW] [2 PC] | |

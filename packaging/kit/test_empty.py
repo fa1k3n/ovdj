@@ -11,7 +11,7 @@ SECRET = "hemligt-7"
 REPORT = {"name": "spelningar 2026-12-30.csv", "text": "Datum;Titel\r\n2026-12-30;Mål\r\n", "plays": 1}
 
 # whose places these are: see the list in #666
-PERSONAL = """var/home/ovdj/.local/share/ovdj/ovcp-screens.json var/home/ovdj/.local/share/ovdj/ovcp-play-log.txt var/home/ovdj/.local/share/ovdj/spotify/web-login.json
+PERSONAL = """var/home/ovdj/.local/share/ovdj/ovcp-screens.json var/home/ovdj/.local/share/ovdj/ovcp-play-log.txt var/home/ovdj/.local/share/ovdj/spotify/web-login.json var/home/ovdj/.local/share/ovdj/spotify/kept-login.json
     var/home/ovdj/.local/share/ovdj/sessions/a.ovcp.json var/home/ovdj/Music/a.mp3 var/home/admin/.bash_history var/roothome/.bash_history
     etc/NetworkManager/system-connections/ovdj-own.nmconnection etc/NetworkManager/system-connections/ovdj-venue.nmconnection etc/NetworkManager/system-connections/other.nmconnection
     var/lib/NetworkManager/internal-1-wlan0.lease var/log/journal/1/system.journal var/lib/ovdj-update/state.json var/lib/ovdj-update/images/1/a var/lib/ovdj-kit/ready

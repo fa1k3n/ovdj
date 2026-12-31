@@ -32,7 +32,19 @@ spares the display. Any song wakes it, and so does the button, which then asks b
 
 Copy your songs to the folder `/home/ovdj/Music` on the kit, in folders of your own if you like. They show in Media within
 a few seconds; add them to a shortcut there. MP3, FLAC, WAV, Ogg, Opus and M4A play. Playing music for an audience needs
-the licences of your arena. Spotify does not play on the kit.
+the licences of your arena.
+
+## Spotify
+
+Spotify is for private listening. Use your own files at games. It needs Spotify Premium and an app of your own at
+developer.spotify.com, with the redirect URI `http://127.0.0.1:8898/login`.
+
+1. Open **Setup › Spotify** in OV DJ Web or OV DJ Desktop. If it asks for Widevine, fetch it: that is Google's, and needs the internet.
+2. Write the Client ID of your app. This is done once for each box.
+3. Press **I understand, log in**, and sign in on Spotify's page. That page then does not load: copy its address and paste it in Setup.
+
+The login is your device's. You are logged out when the box restarts, after 6 hours without a Spotify song, and when your device
+has been away for 4 hours. If the box is your own, tick **Keep me logged in on this box**. Before you lend it: **Log out**.
 
 ## The list of what was played
 

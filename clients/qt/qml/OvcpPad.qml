@@ -35,6 +35,9 @@ OvcpPress {
     readonly property bool small: (Window.window ? Window.window.height : 800) < 800
     onPressedChanged: OvcpGame.hold(sid, pressed)
     onTapped: OvcpGame.press(sid)
+    HoverHandler { id: near }
+    // a song of Spotify's: whose account plays it (#733)
+    HoverTip { objectName: "ovcp-pad-account"; shown: near.hovered && !pad.pressed && pad.song.startsWith("spotify:") && OvcpViews.spotifyAccount !== ""; text: "Spotify · " + OvcpViews.spotifyAccount }
 
     // the art runs out to the pad's edge and goes out softly under the words: to the left on a wide pad, else downwards
     readonly property bool across: width > height * 1.05

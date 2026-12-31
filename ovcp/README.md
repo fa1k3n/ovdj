@@ -84,7 +84,7 @@ The state and the sessions are kept in the data folder (`--data DIR`, default `$
 With Spotify (feature `spotify`; the login is kept in DATA/spotify, DATA being
 `~/.local/share/ovdj`, `--data` or the config's data path):
 
-    cargo run -p ovdj-engine --features spotify -- --sound --media DIR --spotify-client-id ID   # once; then without the ID
+    cargo run -p ovdj-engine --features spotify -- --sound --media DIR --spotify-client-id ID   # once; or write it in Setup › Spotify
     cargo run -p ovdj-engine --features spotify -- --spotify-sim                                 # simulated, no sound
 
 Don't run two ovdj-engine with Spotify on one computer: they would share the login folder, the player's browser
@@ -710,12 +710,14 @@ before, which is now `400`). Only Spotify is built; Apple Music and others can c
 
 | Command | Reply |
 |---|---|
-| `STREAMING` | `201` and every service's status by its name: `{"spotify":{"service","state","user","text","url","redirect","sim"}}` |
-| `STREAMING SPOTIFY` | `201` and Spotify's status, `{"service":"spotify","state","user","text","url","redirect","sim"}` |
-| `STREAMING SPOTIFY LOGIN` | `201` and the sign-in page's address; the status goes to `login` with it in `url`. `503` when no Spotify app is set up (`--spotify-client-id`) |
-| `STREAMING SPOTIFY CODE <redirect-url>` | `202` once Spotify is asked (the status then goes `connecting`, `ready` or `error`); `403` for an address that is not the login's (another login's, cancelled, or no code) |
+| `STREAMING` | `201` and every service's status by its name: `{"spotify":{"service","state","user","text","url","redirect","sim","app","device","keep"}}` |
+| `STREAMING SPOTIFY` | `201` and Spotify's status, `{"service":"spotify","state","user","text","url","redirect","sim","app","device","keep"}` (#733): `app` is the Client ID of the Spotify app or null, `device` the paired device that logged in, or is logging in, on a portable box, and `keep` whether that login is kept: null when this is no box |
+| `STREAMING SPOTIFY LOGIN` | `201` and the sign-in page's address; the status goes to `login` with it in `url`. `503` when no Spotify app is set up (`APP`). On a box `403` for a connection that is no paired device; there it logs out whoever was logged in |
+| `STREAMING SPOTIFY CODE <redirect-url>` | `202` once Spotify is asked (the status then goes `connecting`, `ready` or `error`); `403` for an address that is not the login's (another login's, cancelled, or no code), and on a box from another device than the one that began it |
 | `STREAMING SPOTIFY FETCH` | (#511) `202`: Widevine, which the browser here lacks, is fetched from Google; the status goes to `fetching`, then `out`, or back to `module` with what went wrong. `501` where nothing has to be fetched |
-| `STREAMING SPOTIFY LOGOUT` | `202`; the login is forgotten |
+| `STREAMING SPOTIFY LOGOUT` | `202`; the login is forgotten, also a kept one that waits for its device. A Spotify song that plays ends `FAILED` |
+| `STREAMING SPOTIFY APP <client-id>` | (#733) `202`: the Client ID of the owner's Spotify app, kept in DATA/spotify. Another one than before logs out. `403` when it is not 32 letters and digits |
+| `STREAMING SPOTIFY KEEP ON\|OFF` | (#733) `202`: the login is kept on this portable box, or not. `403` from another device than the login's, `501` when this is no box (the login is kept anyway) |
 | `STREAMING LINK <url\|uri>` | The service comes from the link (only Spotify's for now). `201` and `[{"clip","title","artist","length","art"}]` for a track, an album or a playlist (`art`: the album cover's address, left out when there is none, #82) (200 tracks at most); `403` a link of no service here, `404` nothing found, `503` not logged in or Spotify not reached |
 | `STREAMING TRACKS` | `200` and every streaming track the server knows, one `{"clip","title","artist","length","art"}` a line, by title (#42; `art` as for `LINK`); also with Spotify off or logged out. Files are not listed (`CLS` has them) |
 | `STREAMING FIND clip` | (#176) Which Spotify track is this file? `201` and at most 10 suggestions, the likeliest first, `[{"clip","title","artist","length","art","by","longer"}]`: `by` is `isrc` (the recording's code in the file's tag) or `name` (artist and title), `longer` how many ms the track is longer than the file (below 0: shorter). `[]` when Spotify has nothing like it. `404` no such file, `503` not logged in or Spotify not reached. Nothing is kept: it only suggests |
@@ -729,6 +731,12 @@ and `INFO` (without an address), the same object as the event's. Every Spotify c
 `503 STREAMING FAILED` when the state is `off` (`STREAMING TRACKS` answers still). The server listens on 127.0.0.1:8898 for the browser coming back
 from the sign in, when that browser runs on the server's machine; else a device catches it and passes it on with
 `STREAMING SPOTIFY CODE`. Clips stay named by their service: `spotify:track:<id>`.
+
+**On a portable box** (#733), which is lent out, a login belongs to the paired device that made it. It is only in memory, so a restart forgets it, and it ends
+after 6 hours without a Spotify song, when its device has been away for 4 hours (not while a Spotify song plays), and when that device is forgotten (`UNPAIR`);
+`text` then says why. With `KEEP ON` those hours do not count, and it is written to `DATA/spotify/kept-login.json`, encrypted with a key made of the device's token.
+The box has only the token's SHA-256, so it can open it only when the device connects again: until then the status is `out`, with `device` and `keep` set. The box does not
+listen on 127.0.0.1:8898, and does not write the account's name in its log. The tests make the hours short with `OVDJ_SPOTIFY_LOAN=IDLE,AWAY`, in seconds.
 
 A file's confirmed Spotify track is `"spotify"` in `CINF` and `MEDIA LIST`; a file without one simply has none. It is kept in
 `DATA/ovcp-spotify-matches.json` by the file's own mark (its content), so it holds when the file is renamed, and it is only

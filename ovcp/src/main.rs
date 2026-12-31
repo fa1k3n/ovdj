@@ -261,6 +261,13 @@ async fn main() -> std::io::Result<()> {
             }
         }
     }
+    // the tests cannot wait for hours: seconds without a Spotify song, and without its device
+    if let Some((idle, away)) =
+        std::env::var("OVDJ_SPOTIFY_LOAN").ok().and_then(|v| v.split_once(',').map(|(i, a)| (i.parse::<u64>(), a.parse::<u64>())))
+        && let (Ok(idle), Ok(away)) = (idle, away)
+    {
+        hub = hub.with_loan(idle * 1000, away * 1000);
+    }
     if let Some(g) = game {
         let Ok(Command::Match(op @ MatchOp::Game(_))) = ovcp::line::parse(&format!("MATCH GAME {g}")).cmd else { exit_help() };
         hub.game.apply(&op).expect("a game id");
@@ -577,6 +584,7 @@ fn start_spotify(o: &Sp, data: Option<PathBuf>, ws: &str) -> Player {
     let host = if addr.ip().is_unspecified() { std::net::IpAddr::from([127, 0, 0, 1]) } else { addr.ip() };
     let opts = spotify::Options {
         sim: o.sim,
+        lent: on_a_box(),
         client_id: o.client_id.clone().or_else(|| spotify::saved_client_id(&dir)),
         page: Some(format!("http://{}", std::net::SocketAddr::new(host, addr.port()))),
         window: o.window,
@@ -592,6 +600,15 @@ fn start_spotify(o: &Sp, data: Option<PathBuf>, ws: &str) -> Player {
     sp.start();
     eprintln!("spotify: {}{}", sp.status().state, if o.sim { " (simulated)" } else { "" });
     Some((sp, rx))
+}
+
+/// A portable box, which is lent out (#733).
+#[cfg(feature = "spotify")]
+fn on_a_box() -> bool {
+    #[cfg(unix)]
+    return ovcp::kit::socket().exists();
+    #[cfg(not(unix))]
+    false
 }
 
 #[cfg(not(feature = "spotify"))]

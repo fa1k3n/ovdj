@@ -2381,65 +2381,6 @@
     </message>
 </context>
 <context>
-    <name>OutputLevel</name>
-    <message>
-        <source>Headphones</source>
-        <translation>Hörlurar</translation>
-    </message>
-    <message>
-        <source>Low, for earbuds and headphones in Engine itself.</source>
-        <translation>Låg, för hörlurar direkt i Engine.</translation>
-    </message>
-    <message>
-        <source>Mic (−40)</source>
-        <translation>Mik (−40)</translation>
-    </message>
-    <message>
-        <source>For a mixer with microphone inputs only. Turn its phantom power (48 V) off, or use a DI.</source>
-        <translation>För ett mixerbord med bara mikrofoningångar. Stäng av dess fantommatning (48 V), eller använd en DI.</translation>
-    </message>
-    <message>
-        <source>Line (−10)</source>
-        <translation>Linje (−10)</translation>
-    </message>
-    <message>
-        <source>For most small mixers and amplifiers.</source>
-        <translation>För de flesta små mixerbord och förstärkare.</translation>
-    </message>
-    <message>
-        <source>Line (+4)</source>
-        <translation>Linje (+4)</translation>
-    </message>
-    <message>
-        <source>For a professional mixer. The loudest there is.</source>
-        <translation>För ett professionellt mixerbord. Det starkaste som finns.</translation>
-    </message>
-    <message>
-        <source>Output level</source>
-        <translation>Utnivå</translation>
-    </message>
-    <message>
-        <source>What Engine is plugged into.</source>
-        <translation>Det som Engine är inkopplad i.</translation>
-    </message>
-    <message>
-        <source>Louder: take the earbuds off first</source>
-        <translation>Starkare: ta av hörlurarna först</translation>
-    </message>
-    <message>
-        <source>From %1 to %2.</source>
-        <translation>Från %1 till %2.</translation>
-    </message>
-    <message>
-        <source>Cancel</source>
-        <translation>Avbryt</translation>
-    </message>
-    <message>
-        <source>Change to %1</source>
-        <translation>Byt till %1</translation>
-    </message>
-</context>
-<context>
     <name>KitNetwork</name>
     <message>
         <source>Austria</source>
@@ -3471,6 +3412,65 @@
     <message>
         <source>Stop now</source>
         <translation>Stoppa nu</translation>
+    </message>
+</context>
+<context>
+    <name>OutputLevel</name>
+    <message>
+        <source>Headphones</source>
+        <translation>Hörlurar</translation>
+    </message>
+    <message>
+        <source>Low, for earbuds and headphones in Engine itself.</source>
+        <translation>Låg, för hörlurar direkt i Engine.</translation>
+    </message>
+    <message>
+        <source>Mic (−40)</source>
+        <translation>Mik (−40)</translation>
+    </message>
+    <message>
+        <source>For a mixer with microphone inputs only. Turn its phantom power (48 V) off, or use a DI.</source>
+        <translation>För ett mixerbord med bara mikrofoningångar. Stäng av dess fantommatning (48 V), eller använd en DI.</translation>
+    </message>
+    <message>
+        <source>Line (−10)</source>
+        <translation>Linje (−10)</translation>
+    </message>
+    <message>
+        <source>For most small mixers and amplifiers.</source>
+        <translation>För de flesta små mixerbord och förstärkare.</translation>
+    </message>
+    <message>
+        <source>Line (+4)</source>
+        <translation>Linje (+4)</translation>
+    </message>
+    <message>
+        <source>For a professional mixer. The loudest there is.</source>
+        <translation>För ett professionellt mixerbord. Det starkaste som finns.</translation>
+    </message>
+    <message>
+        <source>Output level</source>
+        <translation>Utnivå</translation>
+    </message>
+    <message>
+        <source>What Engine is plugged into.</source>
+        <translation>Det som Engine är inkopplad i.</translation>
+    </message>
+    <message>
+        <source>Louder: take the earbuds off first</source>
+        <translation>Starkare: ta av hörlurarna först</translation>
+    </message>
+    <message>
+        <source>From %1 to %2.</source>
+        <translation>Från %1 till %2.</translation>
+    </message>
+    <message>
+        <source>Cancel</source>
+        <translation>Avbryt</translation>
+    </message>
+    <message>
+        <source>Change to %1</source>
+        <translation>Byt till %1</translation>
     </message>
 </context>
 <context>
@@ -5229,14 +5229,6 @@
         <translation>Välj några pauslåtar och en mållåt på den här datorn. När Engine har varit borta i några sekunder erbjuder appen att spela dem med den här datorns eget ljud. För att arenan ska höra dem måste datorn vara kopplad till högtalarna.</translation>
     </message>
     <message>
-        <source>Fetching Widevine from Google …</source>
-        <translation>Hämtar Widevine från Google …</translation>
-    </message>
-    <message>
-        <source>I understand, fetch it from Google</source>
-        <translation>Jag förstår, hämta det från Google</translation>
-    </message>
-    <message>
         <source>As the computer (%1)</source>
         <translation>Som datorn (%1)</translation>
     </message>
@@ -5395,82 +5387,6 @@
     <message>
         <source>If the sound output stops and a standby output is ready (set in default.toml where Engine runs), In-game asks first or switches to the standby at once. Switching back is always yours, with one button. A Bluetooth standby is about 0.2 s behind a wired output, so the music jumps a little when switching.</source>
         <translation>Om ljudutgången slutar fungera och en reserv är redo (ställs in i default.toml där Engine körs) frågar Match först, eller byter genast till reserven. Att byta tillbaka gör du alltid själv, med en knapp. En reserv på Bluetooth är ungefär 0,2 s efter en med kabel, så musiken hoppar lite vid bytet.</translation>
-    </message>
-    <message>
-        <source>(simulated)</source>
-        <translation>(simulerad)</translation>
-    </message>
-    <message>
-        <source>Logged in as %1</source>
-        <translation>Inloggad som %1</translation>
-    </message>
-    <message>
-        <source>Sign in to Spotify in the browser that opened.</source>
-        <translation>Logga in på Spotify i webbläsaren som öppnades.</translation>
-    </message>
-    <message>
-        <source>Connecting to Spotify …</source>
-        <translation>Ansluter till Spotify …</translation>
-    </message>
-    <message>
-        <source>Spotify failed</source>
-        <translation>Spotify-fel</translation>
-    </message>
-    <message>
-        <source>Engine is built without Spotify</source>
-        <translation>Engine är byggd utan Spotify</translation>
-    </message>
-    <message>
-        <source>Not logged in. Engine plays Spotify itself and needs Spotify Premium.</source>
-        <translation>Inte inloggad. Engine spelar Spotify själv och behöver Spotify Premium.</translation>
-    </message>
-    <message>
-        <source>Engine does not say how Spotify is</source>
-        <translation>Engine säger inte hur det är med Spotify</translation>
-    </message>
-    <message>
-        <source>Spotify is for private listening. Use your own files at games.</source>
-        <translation>Spotify är för privat lyssning. Använd dina egna filer på matcher.</translation>
-    </message>
-    <message>
-        <source>Spotify allows personal, non-commercial use. It is not licensed for playing in public, such as in an arena.</source>
-        <translation>Spotify är till för personlig, icke-kommersiell användning. Det finns ingen licens för att spela offentligt, till exempel i en arena.</translation>
-    </message>
-    <message>
-        <source>Its rules do not let an app mix or overlap its songs with other sound. %1's crossfades and sound effects do that.</source>
-        <translation>Reglerna låter inte en app mixa eller lägga dess låtar över annat ljud. %1s övertoningar och ljudeffekter gör det.</translation>
-    </message>
-    <message>
-        <source>Its rules do not let an app analyse its songs. %1's picture of the sound may count as that.</source>
-        <translation>Reglerna låter inte en app analysera dess låtar. %1s bild av ljudet kan räknas som det.</translation>
-    </message>
-    <message>
-        <source>Spotify can shut off an app or an account that breaks its rules, also in the middle of a game.</source>
-        <translation>Spotify kan stänga av en app eller ett konto som bryter mot reglerna, också mitt i en match.</translation>
-    </message>
-    <message>
-        <source>Spotify's own rules (developer.spotify.com/policy)</source>
-        <translation>Spotifys egna regler (developer.spotify.com/policy)</translation>
-    </message>
-    <message>
-        <source>Open the sign-in page again</source>
-        <translation>Öppna inloggningssidan igen</translation>
-    </message>
-    <message>
-        <source>I understand, log in</source>
-        <translation>Jag förstår, logga in</translation>
-    </message>
-    <message>
-        <source>Log out</source>
-        <translation>Logga ut</translation>
-    </message>
-    <message>
-        <source>When the browser runs on another computer than both %2 and Engine, it ends up at a page that does not load. Copy its address (it starts with %1) and paste it here.</source>
-        <translation>När webbläsaren finns på en annan dator än både %2 och Engine hamnar den på en sida som inte laddas. Kopiera dess adress (den börjar med %1) och klistra in den här.</translation>
-    </message>
-    <message>
-        <source>Done</source>
-        <translation>Klar</translation>
     </message>
     <message>
         <source>Dark</source>
@@ -6181,6 +6097,10 @@
     <message>
         <source>Engine is built without %1</source>
         <translation>Engine är byggd utan %1</translation>
+    </message>
+    <message>
+        <source>%1's account</source>
+        <translation>%1s konto</translation>
     </message>
     <message>
         <source>Trim</source>
@@ -7111,6 +7031,169 @@
     <message>
         <source>%1 is finishing the Spotify login. You can close this page and go back to %1.</source>
         <translation>%1 gör klart inloggningen på Spotify. Du kan stänga sidan och gå tillbaka till %1.</translation>
+    </message>
+</context>
+<context>
+    <name>SpotifyPanel</name>
+    <message>
+        <source>(simulated)</source>
+        <translation>(simulerad)</translation>
+    </message>
+    <message>
+        <source>Spotify: %1's account</source>
+        <translation>Spotify: %1s konto</translation>
+    </message>
+    <message>
+        <source>Sign in on Spotify's page</source>
+        <translation>Logga in på Spotifys sida</translation>
+    </message>
+    <message>
+        <source>%1 is logging in to Spotify</source>
+        <translation>%1 loggar in på Spotify</translation>
+    </message>
+    <message>
+        <source>Connecting to Spotify …</source>
+        <translation>Ansluter till Spotify …</translation>
+    </message>
+    <message>
+        <source>Spotify failed</source>
+        <translation>Spotify-fel</translation>
+    </message>
+    <message>
+        <source>Spotify needs Widevine</source>
+        <translation>Spotify behöver Widevine</translation>
+    </message>
+    <message>
+        <source>Fetching Widevine from Google …</source>
+        <translation>Hämtar Widevine från Google …</translation>
+    </message>
+    <message>
+        <source>No Spotify</source>
+        <translation>Ingen Spotify</translation>
+    </message>
+    <message>
+        <source>Not logged in</source>
+        <translation>Inte inloggad</translation>
+    </message>
+    <message>
+        <source>Engine does not say how Spotify is</source>
+        <translation>Engine säger inte hur det är med Spotify</translation>
+    </message>
+    <message>
+        <source>Not connected to Engine</source>
+        <translation>Inte ansluten till Engine</translation>
+    </message>
+    <message>
+        <source>This device's Spotify</source>
+        <translation>Den här enhetens Spotify</translation>
+    </message>
+    <message>
+        <source>Logged in from %1</source>
+        <translation>Inloggad från %1</translation>
+    </message>
+    <message>
+        <source>It opened in the browser.</source>
+        <translation>Den öppnades i webbläsaren.</translation>
+    </message>
+    <message>
+        <source>Engine is built without Spotify</source>
+        <translation>Engine är byggd utan Spotify</translation>
+    </message>
+    <message>
+        <source>Engine plays Spotify itself and needs Spotify Premium.</source>
+        <translation>Engine spelar Spotify själv och behöver Spotify Premium.</translation>
+    </message>
+    <message>
+        <source>Log out</source>
+        <translation>Logga ut</translation>
+    </message>
+    <message>
+        <source>Keep me logged in on this box</source>
+        <translation>Håll mig inloggad här</translation>
+    </message>
+    <message>
+        <source>You stay logged in until you log out or this device is forgotten. After a restart Spotify is back when this device connects.</source>
+        <translation>Du är inloggad tills du loggar ut eller den här enheten glöms. Efter en omstart är Spotify tillbaka när den här enheten ansluter.</translation>
+    </message>
+    <message>
+        <source>Off: you are logged out when the box restarts, after 6 hours without a Spotify song, and when this device has been away for 4 hours.</source>
+        <translation>Av: du loggas ut när Engine startar om, efter 6 timmar utan en Spotify-låt, och när den här enheten har varit borta i 4 timmar.</translation>
+    </message>
+    <message>
+        <source>%1 decides whether it stays logged in. Anyone with full access can log out.</source>
+        <translation>%1 bestämmer om inloggningen ska vara kvar. Alla med full åtkomst kan logga ut.</translation>
+    </message>
+    <message>
+        <source>Spotify is for private listening. Use your own files at games.</source>
+        <translation>Spotify är för privat lyssning. Använd dina egna filer på matcher.</translation>
+    </message>
+    <message>
+        <source>Spotify allows personal, non-commercial use. It is not licensed for playing in public, such as in an arena.</source>
+        <translation>Spotify är till för personlig, icke-kommersiell användning. Det finns ingen licens för att spela offentligt, till exempel i en arena.</translation>
+    </message>
+    <message>
+        <source>Its rules do not let an app mix or overlap its songs with other sound. %1's crossfades and sound effects do that.</source>
+        <translation>Reglerna låter inte en app mixa eller lägga dess låtar över annat ljud. %1s övertoningar och ljudeffekter gör det.</translation>
+    </message>
+    <message>
+        <source>Its rules do not let an app analyse its songs. %1's picture of the sound may count as that.</source>
+        <translation>Reglerna låter inte en app analysera dess låtar. %1s bild av ljudet kan räknas som det.</translation>
+    </message>
+    <message>
+        <source>Spotify can shut off an app or an account that breaks its rules, also in the middle of a game.</source>
+        <translation>Spotify kan stänga av en app eller ett konto som bryter mot reglerna, också mitt i en match.</translation>
+    </message>
+    <message>
+        <source>Spotify's own rules (developer.spotify.com/policy)</source>
+        <translation>Spotifys egna regler (developer.spotify.com/policy)</translation>
+    </message>
+    <message>
+        <source>I understand, fetch it from Google</source>
+        <translation>Jag förstår, hämta det från Google</translation>
+    </message>
+    <message>
+        <source>Client ID of your Spotify app</source>
+        <translation>Client ID för din Spotify-app</translation>
+    </message>
+    <message>
+        <source>32 letters and digits</source>
+        <translation>32 bokstäver och siffror</translation>
+    </message>
+    <message>
+        <source>Change</source>
+        <translation>Ändra</translation>
+    </message>
+    <message>
+        <source>Save</source>
+        <translation>Spara</translation>
+    </message>
+    <message>
+        <source>Another Client ID logs out whoever is logged in.</source>
+        <translation>Ett annat Client ID loggar ut den som är inloggad.</translation>
+    </message>
+    <message>
+        <source>Make an app at developer.spotify.com, give it the redirect URI %1, and copy its Client ID here.</source>
+        <translation>Gör en app på developer.spotify.com, ge den redirect URI %1 och kopiera dess Client ID hit.</translation>
+    </message>
+    <message>
+        <source>Once for each box.</source>
+        <translation>En gång för varje Engine.</translation>
+    </message>
+    <message>
+        <source>Open the sign-in page again</source>
+        <translation>Öppna inloggningssidan igen</translation>
+    </message>
+    <message>
+        <source>I understand, log in</source>
+        <translation>Jag förstår, logga in</translation>
+    </message>
+    <message>
+        <source>When the browser runs on another computer than both %2 and Engine, it ends up at a page that does not load. Copy its address (it starts with %1) and paste it here.</source>
+        <translation>När webbläsaren finns på en annan dator än både %2 och Engine hamnar den på en sida som inte laddas. Kopiera dess adress (den börjar med %1) och klistra in den här.</translation>
+    </message>
+    <message>
+        <source>Done</source>
+        <translation>Klar</translation>
     </message>
 </context>
 <context>

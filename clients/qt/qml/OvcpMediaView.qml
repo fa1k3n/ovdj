@@ -473,7 +473,7 @@ Item {
                         width: parent.width; height: 17
                         SourceMark { id: from; objectName: "edit-from"; spotify: v.spotify; venue: !!v.song && v.song.venue; away: !!v.song && v.song.away; size: 14; anchors.verticalCenter: parent.verticalCenter }
                         Txt { objectName: "edit-facts"; anchors.left: from.right; anchors.leftMargin: 6; anchors.right: parent.right; height: parent.height; color: Rink.mute; px: 13; num: true
-                              text: (from.over || !v.song ? [from.text] : [v.song.check ? qsTr("check the points") : "", v.song.away ? qsTr("not at %1").arg(Venues.planned.venue || qsTr("the venue")) : "", v.song.more, v.song.style, v.song.tempo ? v.song.tempo + " BPM" : "", v.length ? Util.fmt1(v.length) : ""]).filter(x => x).join(" · ") }
+                              text: (from.over || !v.song ? [from.text] : [v.song.check ? qsTr("check the points") : "", v.song.away ? qsTr("not at %1").arg(Venues.planned.venue || qsTr("the venue")) : "", v.spotify ? OvcpViews.spotifyAccount : "", v.song.more, v.song.style, v.song.tempo ? v.song.tempo + " BPM" : "", v.length ? Util.fmt1(v.length) : ""]).filter(x => x).join(" · ") }
                     }
                 }
                 Row {

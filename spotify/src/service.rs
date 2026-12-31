@@ -12,7 +12,10 @@ use tokio::sync::{mpsc, watch};
 
 #[cfg(feature = "audio")]
 use crate::PcmSource;
-use crate::{AUTH, Link, Pcm, REDIRECT, Status, TOKEN, Track, UNPLAYABLE, code_from_redirect, is_demo, sim_tracks, sim_unavailable};
+use crate::login::{self, Saved};
+use crate::{
+    AUTH, Key, Link, Pcm, REDIRECT, Status, TOKEN, Track, UNPLAYABLE, code_from_redirect, is_client_id, is_demo, sim_tracks, sim_unavailable,
+};
 #[cfg(feature = "browser")]
 use crate::{browser, tap, webapi, widevine};
 
@@ -21,6 +24,8 @@ use crate::{browser, tap, webapi, widevine};
 pub struct Options {
     /// `--spotify-sim`: a simulation stands in for Spotify (SP-10).
     pub sim: bool,
+    /// This is a box, which is lent out (#733): a login belongs to the device that made it, and is gone after a restart unless kept.
+    pub lent: bool,
     /// The owner's Spotify app, for the web player.
     pub client_id: Option<String>,
     /// Where the browser finds the server, such as http://127.0.0.1:5271.
@@ -47,6 +52,7 @@ impl Options {
     pub fn new(sim: bool) -> Options {
         Options {
             sim,
+            lent: false,
             client_id: None,
             page: None,
             window: false,
@@ -57,7 +63,7 @@ impl Options {
     }
 }
 
-/// The client ID kept from `--spotify-client-id` (DATA/spotify/app.json).
+/// The client ID given in Setup or with `--spotify-client-id` (DATA/spotify/app.json).
 pub fn saved_client_id(dir: &std::path::Path) -> Option<String> {
     let v: serde_json::Value = serde_json::from_str(&std::fs::read_to_string(dir.join("app.json")).ok()?).ok()?;
     v["client_id"].as_str().map(String::from)
@@ -79,7 +85,23 @@ struct Pending {
     csrf: String,
     verifier: String,
     client_id: String,
+    /// On a box, the device that asked.
+    device: Option<String>,
 }
+
+/// On a box: whose login it is (#733).
+#[derive(Default)]
+struct Loan {
+    device: Option<String>,
+    /// It is kept, encrypted with this.
+    key: Option<Key>,
+    /// It is kept from before the restart, and waits for its device: only that one has the key.
+    locked: bool,
+}
+
+/// How long between two tries for Spotify, when a login kept from before cannot reach it: a box is often up before its network.
+#[cfg(feature = "browser")]
+const AGAIN: Duration = Duration::from_secs(10);
 
 /// How long the browser may run without the player page before it is started again. The page itself tries again
 /// every 2 s; a slow computer needs a while to start the browser.
@@ -127,6 +149,10 @@ pub struct Spotify {
     #[cfg_attr(not(feature = "browser"), allow(dead_code))]
     opts: Options,
     dir: PathBuf,
+    app: Mutex<Option<String>>,
+    loan: Mutex<Loan>,
+    /// Counts the logins begun and the log outs: what was begun before the last of them no longer counts.
+    turn: AtomicU64,
     /// Who is logged in, for the status.
     who: Mutex<Option<String>>,
     status: watch::Sender<Status>,
@@ -201,11 +227,16 @@ impl Spotify {
         if state == "out" && !sim && opts.module.as_ref().is_some_and(|m| m.version(&dir).is_none()) {
             (state, text) = ("module", Some(msg!("spotify.module", engine = ovdj_names::ENGINE)));
         }
-        let st = Status { state, user: None, text, url: None, redirect: REDIRECT, sim };
+        let app = opts.client_id.clone();
+        let keep = opts.lent.then_some(false);
+        let st = Status { state, user: None, text, url: None, redirect: REDIRECT, sim, app: app.clone(), device: None, keep };
         Arc::new(Spotify {
             sim,
             opts,
             dir,
+            app: Mutex::new(app),
+            loan: Mutex::default(),
+            turn: AtomicU64::new(0),
             who: Mutex::new(None),
             status: watch::channel(st).0,
             fails,
@@ -246,7 +277,9 @@ impl Spotify {
         self.status.subscribe()
     }
     fn set(&self, state: &'static str, user: Option<String>, text: Option<Message>, url: Option<String>) {
-        let s = Status { state, user, text, url, redirect: REDIRECT, sim: self.sim };
+        let (device, keep) = self.lent_to();
+        let app = self.app.lock().unwrap().clone();
+        let s = Status { state, user, text, url, redirect: REDIRECT, sim: self.sim, app, device, keep };
         self.status.send_if_modified(|old| {
             let changed = *old != s;
             *old = s;
@@ -254,8 +287,74 @@ impl Spotify {
         });
     }
 
-    /// Log in with the login kept from last time, if there is one.
+    /// The status is as it was, but for the app, the device and whether the login is kept.
+    fn tell(&self) {
+        let (device, keep) = self.lent_to();
+        let app = self.app.lock().unwrap().clone();
+        self.status.send_if_modified(|s| {
+            let changed = (&s.app, &s.device, s.keep) != (&app, &device, keep);
+            (s.app, s.device, s.keep) = (app, device, keep);
+            changed
+        });
+    }
+
+    fn lent_to(&self) -> (Option<String>, Option<bool>) {
+        let l = self.loan.lock().unwrap();
+        (l.device.clone(), self.opts.lent.then_some(l.key.is_some() || l.locked))
+    }
+
+    /// The login goes where this computer keeps it: on a box only when it is to be kept, and then encrypted.
+    fn store(&self, saved: &Saved) -> std::io::Result<()> {
+        if !self.opts.lent {
+            return login::save(&self.dir, saved);
+        }
+        let l = self.loan.lock().unwrap();
+        match (&l.device, &l.key) {
+            (Some(d), Some(k)) => login::seal(&self.dir, d, k, saved),
+            _ => Ok(()),
+        }
+    }
+
+    /// What Spotify left in the player's browser goes too, on a box. Its processes may take a moment to end.
+    fn wipe(self: &Arc<Self>) {
+        let profile = self.dir.join("player-profile");
+        let (mine, me) = (self.turn.load(Ordering::SeqCst), Arc::downgrade(self));
+        let gone = move || std::fs::remove_dir_all(&profile).is_ok() || !profile.exists();
+        if !self.opts.lent || gone() {
+            return;
+        }
+        self.rt.spawn(async move {
+            for _ in 0..20 {
+                tokio::time::sleep(Duration::from_millis(250)).await;
+                // a new login's player has it now, and began by deleting it
+                if me.upgrade().is_none_or(|s| s.turn.load(Ordering::SeqCst) != mine) || gone() {
+                    return;
+                }
+            }
+            tracing::warn!("spotify: the player's browser profile could not be deleted");
+        });
+    }
+
+    /// Use the login kept from last time, if there is one. On a box it waits for its device ([`Spotify::here`]).
     pub fn start(self: &Arc<Self>) {
+        if self.opts.lent {
+            // one from before a box forgot them
+            let _ = std::fs::remove_file(self.dir.join("web-login.json"));
+            let device = login::sealed_for(&self.dir);
+            if device.is_none() {
+                login::forget(&self.dir);
+                self.wipe();
+            }
+            let text = device.as_ref().map(|d| msg!("spotify.kept", device = d.clone()));
+            *self.loan.lock().unwrap() = Loan { locked: device.is_some(), device, key: None };
+            match self.status().state {
+                "out" => self.set("out", None, text, None),
+                _ => self.tell(),
+            }
+            if self.sim {
+                return;
+            }
+        }
         #[cfg(feature = "browser")]
         if !self.sim && self.opts.no_player.is_none() && !self.lacks_module() {
             if let Some(m) = self.opts.module.clone().filter(|m| m.old(&self.dir)) {
@@ -268,16 +367,112 @@ impl Spotify {
                     }
                 });
             }
-            if let Some(saved) = webapi::load(&self.dir) {
-                if self.opts.client_id.as_deref().is_some_and(|c| c != saved.client_id) {
+            if let Some(saved) = login::load(&self.dir).filter(|_| !self.opts.lent) {
+                if self.app.lock().unwrap().as_deref().is_some_and(|c| c != saved.client_id) {
                     tracing::info!("spotify: the kept login is for another Spotify app; log in again");
                     return;
                 }
-                let me = self.clone();
-                self.set("connecting", saved.user.clone(), None, None);
-                self.rt.spawn(async move { me.web_login(saved, None).await });
+                self.use_kept(saved);
             }
         }
+    }
+
+    #[cfg(feature = "browser")]
+    fn use_kept(self: &Arc<Self>, saved: Saved) {
+        let (me, turn) = (self.clone(), self.next_turn());
+        self.set("connecting", saved.user.clone(), None, None);
+        self.rt.spawn(async move { me.web_login(turn, saved, None).await });
+    }
+
+    fn next_turn(&self) -> u64 {
+        self.turn.fetch_add(1, Ordering::SeqCst) + 1
+    }
+
+    /// On a box: `device` is connected, and `key` is made from its token. A login of its that was kept is used again.
+    pub fn here(self: &Arc<Self>, device: &str, key: Key) {
+        {
+            let mut l = self.loan.lock().unwrap();
+            if !l.locked || l.device.as_deref() != Some(device) || self.status().state != "out" {
+                return;
+            }
+            l.locked = false;
+            l.key = Some(key.clone());
+        }
+        let app = self.app.lock().unwrap().clone();
+        match login::unseal(&self.dir, &key).filter(|s| self.sim || app.as_ref() == Some(&s.client_id)) {
+            Some(saved) if self.sim => self.set("ready", saved.user, None, None),
+            #[cfg(feature = "browser")]
+            Some(saved) => self.use_kept(saved),
+            _ => {
+                tracing::warn!("spotify: the kept login cannot be used any more; log in again");
+                self.logout(None);
+            }
+        }
+    }
+
+    /// On a box: a device is forgotten, or paired anew under its name. Its login goes with it.
+    pub fn device_gone(self: &Arc<Self>, device: &str) {
+        if self.loan.lock().unwrap().device.as_deref() == Some(device) {
+            self.logout(Some(msg!("spotify.left_forgotten", device = device)));
+        }
+    }
+
+    /// On a box: keep the login over a restart, encrypted with `key`; only for the device that logged in. None: keep it no longer.
+    pub async fn keep(self: &Arc<Self>, device: Option<&str>, key: Option<Key>) -> Result<(), String> {
+        let Some(key) = key else {
+            let locked = {
+                let mut l = self.loan.lock().unwrap();
+                l.key = None;
+                l.locked
+            };
+            if locked {
+                self.logout(None);
+            } else {
+                login::forget(&self.dir);
+                self.tell();
+            }
+            return Ok(());
+        };
+        let now = || {
+            let l = self.loan.lock().unwrap();
+            !l.locked && l.device.is_some() && l.device.as_deref() == device
+        };
+        let not_yours = || Err("only the device that logged in can keep the login".to_string());
+        if !now() {
+            return not_yours();
+        }
+        // held until the file is written, so that a log out in between deletes it
+        #[cfg(feature = "browser")]
+        let web = self.web.lock().await;
+        #[cfg(feature = "browser")]
+        let saved = web.as_ref().map(|(s, _)| s.clone());
+        #[cfg(not(feature = "browser"))]
+        let saved = None;
+        let made_up = || Saved { client_id: "simulated".into(), refresh: "simulated".into(), user: self.status().user };
+        let saved = if self.sim { (self.status().state == "ready").then(made_up) } else { saved };
+        let Some(saved) = saved.filter(|_| now()) else { return not_yours() };
+        self.loan.lock().unwrap().key = Some(key);
+        if let Err(e) = self.store(&saved) {
+            self.loan.lock().unwrap().key = None;
+            return Err(format!("cannot keep the login: {e}"));
+        }
+        self.tell();
+        Ok(())
+    }
+
+    /// Another Spotify app: whoever is logged in with the one before is logged out (SP-12).
+    pub fn set_app(self: &Arc<Self>, id: &str) -> Result<(), String> {
+        if !is_client_id(id) {
+            return Err("that is not a Client ID".into());
+        }
+        if self.app.lock().unwrap().as_deref() == Some(id) {
+            return Ok(());
+        }
+        save_client_id(&self.dir, id).map_err(|e| format!("cannot keep the Client ID: {e}"))?;
+        *self.app.lock().unwrap() = Some(id.to_string());
+        self.logout(None);
+        self.tell();
+        Ok(())
     }
 
     /// The browser here needs Widevine, and it has not been fetched (SP-18).
@@ -320,7 +515,8 @@ impl Spotify {
     }
 
     /// Begin a login: returns Spotify's sign-in page, and catches the browser on 127.0.0.1:8898 if it is on this machine (SP-03).
-    pub fn login(self: &Arc<Self>) -> Result<String, String> {
+    /// On a box it is `device`'s, and whoever was logged in is logged out.
+    pub fn login(self: &Arc<Self>, device: Option<&str>) -> Result<String, String> {
         let st = self.status();
         if ["off", "module", "fetching"].contains(&st.state) {
             return Err(st
@@ -339,9 +535,17 @@ impl Spotify {
             .add_scopes(scopes.iter().map(|s| Scope::new(s.to_string())))
             .set_pkce_challenge(challenge)
             .url();
-        *self.pending.lock().unwrap() = Some(Pending { csrf: csrf.secret().clone(), verifier: verifier.secret().clone(), client_id });
+        let device = device.map(String::from).filter(|_| self.opts.lent);
+        if self.opts.lent && self.status().state != "login" {
+            self.logout(None);
+        }
+        if self.opts.lent {
+            *self.loan.lock().unwrap() = Loan { device: device.clone(), key: None, locked: false };
+        }
+        *self.pending.lock().unwrap() = Some(Pending { csrf: csrf.secret().clone(), verifier: verifier.secret().clone(), client_id, device });
         self.set("login", None, None, Some(url.to_string()));
-        if !self.catching.swap(true, Ordering::SeqCst) {
+        // nobody has a browser on a box, and there the code comes from the device
+        if !self.opts.lent && !self.catching.swap(true, Ordering::SeqCst) {
             let me = self.clone();
             self.rt.spawn(async move {
                 me.clone().catch_redirect().await;
@@ -351,13 +555,16 @@ impl Spotify {
         Ok(url.to_string())
     }
 
-    /// Finish a login with where the browser ended up.
-    pub fn code(self: &Arc<Self>, pasted: &str) -> Result<(), String> {
+    /// Finish a login with where the browser ended up. On a box only `device`, which began it, can.
+    pub fn code(self: &Arc<Self>, pasted: &str, device: Option<&str>) -> Result<(), String> {
         let (code, state) = code_from_redirect(pasted)?;
         let p = {
             let mut pending = self.pending.lock().unwrap();
             match pending.as_ref() {
                 None => return Err("Press Log in first".into()),
+                Some(p) if self.opts.lent && (p.device.is_none() || p.device.as_deref() != device) => {
+                    return Err("Another device began this login. Press Log in here.".into());
+                }
                 Some(p) if p.csrf != state => return Err("That address is from an older login. Press Log in again.".into()),
                 _ => pending.take().expect("pending"),
             }
@@ -367,7 +574,7 @@ impl Spotify {
             return Ok(());
         }
         self.set("connecting", None, None, None);
-        let me = self.clone();
+        let (me, turn) = (self.clone(), self.next_turn());
         self.rt.spawn(async move {
             let client = BasicClient::new(ClientId::new(p.client_id.clone()))
                 .set_auth_uri(AuthUrl::new(AUTH.into()).expect("auth url"))
@@ -377,14 +584,21 @@ impl Spotify {
             let token =
                 client.exchange_code(AuthorizationCode::new(code)).set_pkce_verifier(PkceCodeVerifier::new(p.verifier)).request_async(&http).await;
             match token {
-                Ok(t) => me.logged_in(p.client_id, t).await,
+                Ok(t) => me.logged_in(turn, p.client_id, t).await,
+                Err(_) if me.turn.load(Ordering::SeqCst) != turn => {}
                 Err(e) => {
                     tracing::warn!("spotify: the login failed: {e}");
-                    me.set("error", None, Some(msg!("spotify.not_accepted")), None);
+                    me.no_login(msg!("spotify.not_accepted"));
                 }
             }
         });
         Ok(())
+    }
+
+    /// A login came to nothing: on a box no device has one.
+    fn no_login(&self, why: Message) {
+        *self.loan.lock().unwrap() = Loan::default();
+        self.set("error", None, Some(why), None);
     }
 
     /// The app to log in with, and what to ask for.
@@ -393,28 +607,28 @@ impl Spotify {
             return Ok(("simulated".into(), &["streaming"]));
         }
         #[cfg(feature = "browser")]
-        if let Some(id) = &self.opts.client_id {
+        if let Some(id) = &*self.app.lock().unwrap() {
             return Ok((id.clone(), webapi::SCOPES));
         }
         Err(format!(
-            "{PRODUCT} needs your own Spotify app to play Spotify. Create one at developer.spotify.com, add the redirect URI http://127.0.0.1:8898/login, and start ovdj-engine once with --spotify-client-id <its Client ID>."
+            "{PRODUCT} needs your own Spotify app to play Spotify. Create one at developer.spotify.com, add the redirect URI http://127.0.0.1:8898/login, and give its Client ID in Setup > Spotify."
         ))
     }
 
-    async fn logged_in(self: Arc<Self>, client_id: String, t: oauth2::basic::BasicTokenResponse) {
+    async fn logged_in(self: Arc<Self>, turn: u64, client_id: String, t: oauth2::basic::BasicTokenResponse) {
         let access = t.access_token().secret().clone();
         #[cfg(feature = "browser")]
         {
             let Some(refresh) = t.refresh_token().map(|r| r.secret().clone()) else {
-                self.set("error", None, Some(msg!("spotify.no_lasting_login")), None);
+                self.no_login(msg!("spotify.no_lasting_login"));
                 return;
             };
             let until = std::time::Instant::now() + t.expires_in().unwrap_or(Duration::from_secs(3600));
-            let saved = webapi::Saved { client_id, refresh, user: None };
-            self.web_login(saved, Some(webapi::Token { access, until })).await;
+            let saved = Saved { client_id, refresh, user: None };
+            self.web_login(turn, saved, Some(webapi::Token { access, until })).await;
         }
         #[cfg(not(feature = "browser"))]
-        let _ = (client_id, access);
+        let _ = (turn, client_id, access);
     }
 
     /// Wait on 127.0.0.1:8898 for the browser that comes back from the sign in, while a login is pending.
@@ -435,7 +649,7 @@ impl Spotify {
                 let _ = s.write_all(b"HTTP/1.1 404 Not Found\r\nContent-Length: 0\r\nConnection: close\r\n\r\n").await;
                 continue;
             }
-            let text = match self.code(&path) {
+            let text = match self.code(&path, None) {
                 Ok(()) => format!("You are logged in to Spotify. You can close this page and go back to {PRODUCT}."),
                 Err(e) => e,
             };
@@ -455,23 +669,45 @@ impl Spotify {
         }
     }
 
-    pub fn logout(&self) {
+    /// Forget the login, and say `why` when nobody asked for it here. A song of Spotify's that plays fails, so that its lane goes on.
+    pub fn logout(self: &Arc<Self>, why: Option<Message>) {
+        let turn = self.next_turn();
         *self.pending.lock().unwrap() = None;
+        *self.loan.lock().unwrap() = Loan::default();
+        *self.cued.lock().unwrap() = None;
+        let playing = self.playing.lock().unwrap().clone();
+        if let Some(uri) = playing.filter(|u| !is_demo(u)) {
+            self.fail(&uri, "ends: Spotify was logged out");
+        }
         self.stop();
         *self.who.lock().unwrap() = None;
+        login::forget(&self.dir);
+        let _ = std::fs::remove_file(self.dir.join("credentials.json"));
         #[cfg(feature = "browser")]
         {
             self.stop_player();
-            if let Ok(mut w) = self.web.try_lock() {
-                *w = None;
-            }
-            webapi::forget(&self.dir);
-            if ["module", "fetching"].contains(&self.status().state) {
-                return;
+            match self.web.try_lock() {
+                Ok(mut w) => *w = None,
+                // it is being renewed: whoever does that may keep it once more after this
+                Err(_) => {
+                    let me = Arc::downgrade(self);
+                    self.rt.spawn(async move {
+                        let Some(me) = me.upgrade() else { return };
+                        let mut w = me.web.lock().await;
+                        if me.turn.load(Ordering::SeqCst) == turn {
+                            *w = None;
+                            login::forget(&me.dir);
+                        }
+                    });
+                }
             }
         }
-        let _ = std::fs::remove_file(self.dir.join("credentials.json"));
-        self.set("out", None, None, None);
+        let _ = turn;
+        self.wipe();
+        if ["module", "fetching", "off"].contains(&self.status().state) {
+            return self.tell();
+        }
+        self.set("out", None, why, None);
     }
 
     fn fail(&self, path: &str, why: &str) {
@@ -730,31 +966,57 @@ impl Spotify {
 /// The web player (SP-11): its login, its browser, and talking to its page.
 #[cfg(feature = "browser")]
 impl Spotify {
-    /// Use a login (new, or kept from last time), then start the player.
-    async fn web_login(self: Arc<Self>, mut saved: webapi::Saved, token: Option<webapi::Token>) {
-        let token = match token {
-            Some(t) => t,
-            None => match webapi::refresh(&self.http, &mut saved).await {
-                Ok(t) => t,
+    /// Use a login (new, or kept from last time), then start the player. Not when it was logged out since, or another begun: `turn`.
+    async fn web_login(self: Arc<Self>, turn: u64, mut saved: Saved, mut token: Option<webapi::Token>) {
+        let over = || self.turn.load(Ordering::SeqCst) != turn;
+        let token = loop {
+            if let Some(t) = token.take() {
+                break t;
+            }
+            match webapi::refresh(&self.http, &mut saved).await {
+                Ok(t) => token = Some(t),
+                Err(_) if over() => return,
                 Err(e) => {
                     tracing::warn!("spotify: {e}");
-                    self.set("error", saved.user.clone(), Some(e.into()), None);
-                    return;
+                    if !e.starts_with(webapi::AWAY) {
+                        return self.lost(saved.user.clone(), e);
+                    }
+                    self.set("connecting", saved.user.clone(), Some(e.into()), None);
+                    tokio::time::sleep(AGAIN).await;
+                    if over() {
+                        return;
+                    }
                 }
-            },
+            }
         };
         if let Some(u) = webapi::user(&self.http, &token.access).await {
             saved.user = Some(u);
         }
-        if let Err(e) = webapi::save(&self.dir, &saved) {
+        let mut web = self.web.lock().await;
+        if over() {
+            return;
+        }
+        if let Err(e) = self.store(&saved) {
             tracing::warn!("spotify: cannot keep the login: {e}");
         }
-        tracing::info!("spotify: logged in as {}", saved.user.as_deref().unwrap_or("?"));
+        // a box's log outlives the login
+        let user = saved.user.as_deref().filter(|_| !self.opts.lent);
+        tracing::info!("spotify: logged in{}", user.map(|u| format!(" as {u}")).unwrap_or_default());
         *self.who.lock().unwrap() = saved.user.clone();
-        *self.web.lock().await = Some((saved, Some(token)));
+        *web = Some((saved, Some(token)));
+        drop(web);
         self.set("connecting", self.who(), Some(msg!("spotify.starting")), None);
         self.restarts.store(0, Ordering::SeqCst);
         self.start_player();
+    }
+
+    /// The login does not work any more. On a box it is gone then, and so is what was kept of it.
+    fn lost(self: &Arc<Self>, user: Option<String>, why: String) {
+        if self.opts.lent && why == webapi::EXPIRED {
+            self.logout(Some(why.into()));
+        } else {
+            self.set("error", user, Some(why.into()), None);
+        }
     }
 
     fn who(&self) -> Option<String> {
@@ -779,8 +1041,12 @@ impl Spotify {
         if let Some(t) = token.as_ref().filter(|t| t.fresh()) {
             return Ok(t.access.clone());
         }
+        let turn = self.turn.load(Ordering::SeqCst);
         let t = webapi::refresh(&self.http, saved).await?;
-        let _ = webapi::save(&self.dir, saved);
+        if self.who.lock().unwrap().is_none() && self.turn.load(Ordering::SeqCst) != turn {
+            return Err("Log in to Spotify first".into()); // logged out meanwhile
+        }
+        let _ = self.store(saved);
         let access = t.access.clone();
         *token = Some(t);
         Ok(access)
@@ -822,6 +1088,9 @@ impl Spotify {
         })?;
         let tap = tap::open(self.pcm.clone(), &self.dir).map_err(|e| msg!("spotify.no_sound", why = e))?;
         let profile = self.dir.join("player-profile");
+        if self.opts.lent {
+            let _ = std::fs::remove_dir_all(&profile);
+        }
         let started = browser::prepare(kind, &profile, self.opts.module.is_some().then(|| widevine::folder(&self.dir)).as_deref())
             .map_err(|e| msg!("spotify.no_profile", why = e.to_string()))
             .and_then(|_| {
@@ -1000,7 +1269,9 @@ impl Spotify {
                 }
                 Err(e) => {
                     tracing::warn!("spotify: {e}");
-                    self.set("error", self.who(), Some(e.into()), None);
+                    if self.who().is_some() {
+                        self.lost(self.who(), e);
+                    }
                 }
             },
             P::Loaded { uri, took } => {
@@ -1097,9 +1368,9 @@ mod tests {
         let dir = temp("spotify-app");
         let s = Spotify::new(dir.clone(), Options::new(false), tx.clone());
         if cfg!(feature = "browser") {
-            assert!(s.login().unwrap_err().contains("--spotify-client-id"));
+            assert!(s.login(None).unwrap_err().contains("Client ID in Setup"));
             let s = Spotify::new(dir.clone(), Options { client_id: Some("abc".into()), ..Options::new(false) }, tx);
-            let url = s.login().unwrap();
+            let url = s.login(None).unwrap();
             assert!(url.contains("client_id=abc") && url.contains("user-modify-playback-state"), "{url}");
             *s.pending.lock().unwrap() = None;
         }
@@ -1121,13 +1392,13 @@ mod tests {
         let dir = temp("spotify-arm");
         // a login kept from another computer is left alone: no player is started for it
         std::fs::create_dir_all(&dir).unwrap();
-        webapi::save(&dir, &webapi::Saved { client_id: "abc".into(), refresh: "r".into(), user: None }).unwrap();
+        login::save(&dir, &Saved { client_id: "abc".into(), refresh: "r".into(), user: None }).unwrap();
         let opts = |sim| Options { client_id: Some("abc".into()), no_player: Some(why.clone()), ..Options::new(sim) };
         let s = Spotify::new(dir.clone(), opts(false), tx.clone());
         s.start();
         assert_eq!((s.status().state, s.status().text.as_deref()), ("off", Some(&*why)));
         assert!(why.contains("Widevine") && why.contains("music folder"), "{why}");
-        assert_eq!(s.login().unwrap_err(), *why);
+        assert_eq!(s.login(None).unwrap_err(), *why);
         assert_eq!(s.lookup(&parse_link(&format!("spotify:track:{ID}")).unwrap()).await.unwrap_err(), *why);
         assert!(s.take(&format!("spotify:track:{ID}"), 0).unwrap_err().contains("the computer that runs Engine cannot play Spotify"));
         assert!(rx.try_recv().is_err());
@@ -1157,17 +1428,17 @@ mod tests {
         gone.start();
         assert_eq!(gone.status().state, "module");
         assert!(gone.status().text.unwrap().contains("Google"));
-        assert!(gone.login().unwrap_err().contains("Widevine"));
+        assert!(gone.login(None).unwrap_err().contains("Widevine"));
         gone.fetch_module().unwrap();
         until(&gone, "fetching").await;
-        gone.logout();
+        gone.logout(None);
         until(&gone, "module").await;
         // it is there: log in; and the next start has it
         let m = widevine::tests::service("1.0", true).await;
         let s = new(m.clone());
         s.fetch_module().unwrap();
         until(&s, "out").await;
-        assert!(s.login().unwrap().starts_with("https://accounts.spotify.com"));
+        assert!(s.login(None).unwrap().starts_with("https://accounts.spotify.com"));
         assert_eq!(new(m).status().state, "out");
         // a computer whose browser brings it has nothing to fetch
         assert!(Spotify::new(dir.clone(), Options::new(false), mpsc::unbounded_channel().0).fetch_module().is_err());
@@ -1250,17 +1521,132 @@ mod tests {
         let (tx, _rx) = mpsc::unbounded_channel();
         let s = Spotify::new(temp("spotify-sim"), Options::new(true), tx);
         assert_eq!(s.status().state, "out");
-        assert!(s.code("http://127.0.0.1:8898/login?code=c&state=x").unwrap_err().contains("Log in first"));
-        let url = s.login().unwrap();
+        assert!(s.code("http://127.0.0.1:8898/login?code=c&state=x", None).unwrap_err().contains("Log in first"));
+        let url = s.login(None).unwrap();
         assert!(url.starts_with(AUTH) && url.contains("code_challenge_method=S256") && url.contains("client_id="));
         assert_eq!(s.status().state, "login");
-        assert!(s.code("http://127.0.0.1:8898/login?code=c&state=wrong").unwrap_err().contains("older login"));
+        assert!(s.code("http://127.0.0.1:8898/login?code=c&state=wrong", None).unwrap_err().contains("older login"));
         let state = url.split("state=").nth(1).unwrap().split('&').next().unwrap();
-        s.code(&format!("http://127.0.0.1:8898/login?code=c&state={state}")).unwrap();
+        s.code(&format!("http://127.0.0.1:8898/login?code=c&state={state}"), None).unwrap();
         assert_eq!(s.status().state, "ready");
         assert_eq!(s.status().user.as_deref(), Some("Test User"));
-        s.logout();
+        s.logout(None);
         assert_eq!(s.status().state, "out");
+    }
+
+    fn on_a_box(dir: &std::path::Path) -> Arc<Spotify> {
+        let s = Spotify::new(dir.into(), Options { lent: true, ..Options::new(true) }, mpsc::unbounded_channel().0);
+        s.start();
+        s
+    }
+
+    fn log_in(s: &Arc<Spotify>, device: &str) {
+        let url = s.login(Some(device)).unwrap();
+        let state = url.split("state=").nth(1).unwrap().split('&').next().unwrap();
+        let back = format!("http://127.0.0.1:8898/login?code=c&state={state}");
+        assert!(s.code(&back, Some("Hall phone")).unwrap_err().contains("Another device") && s.code(&back, None).is_err());
+        s.code(&back, Some(device)).unwrap();
+        assert_eq!(s.status().state, "ready");
+    }
+
+    /// Requirements: SP-21, SP-22, SP-23.
+    #[tokio::test]
+    async fn a_box_forgets_a_login_unless_its_device_keeps_it() {
+        let dir = temp("spotify-box");
+        let _ = std::fs::remove_dir_all(&dir);
+        // what an older version kept there is no login any more
+        login::save(&dir, &Saved { client_id: "abc".into(), refresh: "r".into(), user: None }).unwrap();
+        let s = on_a_box(&dir);
+        assert!(!dir.join("web-login.json").exists());
+        assert_eq!((s.status().device, s.status().keep), (None, Some(false)));
+        let (key, other) = (Key([1; 32]), Key([2; 32]));
+        assert!(s.keep(Some("Bench tablet"), Some(key.clone())).await.is_err(), "there is no login");
+        std::fs::create_dir_all(dir.join("player-profile/Default")).unwrap();
+        log_in(&s, "Bench tablet");
+        assert!(!dir.join("player-profile").exists());
+        assert_eq!(s.status().device.as_deref(), Some("Bench tablet"));
+
+        // not kept: nothing of it is in the folder, and the next start knows of none
+        let files = || std::fs::read_dir(&dir).unwrap().map(|f| f.unwrap().file_name().into_string().unwrap()).collect::<Vec<_>>();
+        assert_eq!(files(), Vec::<String>::new());
+        let s2 = on_a_box(&dir);
+        s2.here("Bench tablet", key.clone());
+        assert_eq!((s2.status().state, s2.status().device), ("out", None));
+
+        // kept by its device alone, and back only with it
+        assert!(s.keep(Some("Hall phone"), Some(other.clone())).await.is_err());
+        s.keep(Some("Bench tablet"), Some(key.clone())).await.unwrap();
+        assert_eq!((s.status().keep, files()), (Some(true), vec!["kept-login.json".to_string()]));
+        let s = on_a_box(&dir);
+        let st = s.status();
+        assert_eq!((st.state, st.device.as_deref(), st.keep, st.user), ("out", Some("Bench tablet"), Some(true), None));
+        assert_eq!(st.text.unwrap().id(), Some("spotify.kept"));
+        s.here("Hall phone", other.clone());
+        assert_eq!(s.status().state, "out");
+        s.here("Bench tablet", key.clone());
+        assert_eq!((s.status().state, s.status().user.as_deref(), s.status().keep), ("ready", Some("Test User"), Some(true)));
+
+        // kept no longer: still logged in, and the file is gone
+        s.keep(None, None).await.unwrap();
+        assert_eq!((s.status().state, s.status().keep, files()), ("ready", Some(false), Vec::new()));
+
+        // forgotten: only its own device's
+        s.keep(Some("Bench tablet"), Some(key.clone())).await.unwrap();
+        s.device_gone("Hall phone");
+        assert_eq!(s.status().state, "ready");
+        s.device_gone("Bench tablet");
+        let st = s.status();
+        assert_eq!((st.state, st.device, st.keep, files()), ("out", None, Some(false), Vec::new()));
+        assert_eq!(st.text.unwrap().id(), Some("spotify.left_forgotten"));
+
+        // a kept one that waits: a key that is not the one ends it, and a new login takes its place
+        for wrong in [true, false] {
+            log_in(&s, "Bench tablet");
+            s.keep(Some("Bench tablet"), Some(key.clone())).await.unwrap();
+            let s = on_a_box(&dir);
+            if wrong {
+                s.here("Bench tablet", other.clone());
+                assert_eq!((s.status().state, s.status().device), ("out", None));
+            } else {
+                log_in(&s, "Lobby laptop");
+                assert_eq!((s.status().device.as_deref(), s.status().keep), (Some("Lobby laptop"), Some(false)));
+            }
+            assert_eq!(files(), Vec::<String>::new());
+        }
+        let _ = std::fs::remove_dir_all(dir);
+    }
+
+    /// Requirements: SP-12.
+    #[tokio::test]
+    async fn another_client_id_logs_out_and_is_kept() {
+        let dir = temp("spotify-client-id");
+        let (a, b) = ("4f1c0a7be2d94c58a3067d1be95f20ca", "0f1c0a7be2d94c58a3067d1be95f20cb");
+        let s = Spotify::new(dir.clone(), Options::new(true), mpsc::unbounded_channel().0);
+        for wrong in ["", "abc", "4f1c0a7be2d94c58a3067d1be95f20c!", "4f1c0a7be2d94c58a3067d1be95f20caa"] {
+            assert!(s.set_app(wrong).is_err(), "{wrong}");
+        }
+        s.set_app(a).unwrap();
+        assert_eq!((s.status().app.as_deref(), saved_client_id(&dir).as_deref()), (Some(a), Some(a)));
+        s.set("ready", Some("Robin".into()), None, None);
+        s.set_app(a).unwrap();
+        assert_eq!(s.status().state, "ready", "the same one changes nothing");
+        s.set_app(b).unwrap();
+        assert_eq!((s.status().state, s.status().app.as_deref()), ("out", Some(b)));
+        assert_eq!(s.status().keep, None, "this is no box");
+        let _ = std::fs::remove_dir_all(dir);
+    }
+
+    /// Requirements: SP-08.
+    #[tokio::test]
+    async fn a_song_that_plays_fails_when_spotify_is_logged_out() {
+        let (tx, mut rx) = mpsc::unbounded_channel();
+        let s = Spotify::new(temp("spotify-out"), Options::new(true), tx);
+        let uri = format!("spotify:track:{ID}");
+        s.take(&uri, 0).unwrap();
+        s.logout(None);
+        assert_eq!(rx.try_recv().unwrap().path, uri);
+        s.logout(None);
+        assert!(rx.try_recv().is_err());
     }
 
     #[tokio::test]

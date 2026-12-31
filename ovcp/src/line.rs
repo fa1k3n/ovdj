@@ -67,7 +67,7 @@ pub enum OutputOp {
 pub enum StreamingOp {
     /// `STREAMING`: every service's status.
     Status,
-    /// `STREAMING <service> [LOGIN | CODE <url> | LOGOUT]`: one service; its name in capitals.
+    /// `STREAMING <service> [LOGIN | CODE <url> | LOGOUT | APP <id> | KEEP ON|OFF | FETCH]`: one service; its name in capitals.
     Service(String, ServiceOp),
     /// `STREAMING LINK <url|uri>`: a track's, an album's or a playlist's tracks; the service comes from the link.
     Link(String),
@@ -90,6 +90,10 @@ pub enum ServiceOp {
     /// `CODE <redirect-url>`: finish it with where the browser ended up.
     Code(String),
     Logout,
+    /// `APP <client-id>`: the owner's own app there (#733).
+    App(String),
+    /// `KEEP ON|OFF`: on a box, whether the login lasts.
+    Keep(bool),
     /// Fetch what the service's player needs and may not be given out with OV DJ.
     Fetch,
 }
@@ -1857,7 +1861,7 @@ fn lane_op(p: &[String]) -> Result<LaneOp, Refusal> {
     })
 }
 
-/// `STREAMING [LINK url | TRACKS | FIND clip | MATCH clip link|NONE | <service> [LOGIN | CODE url | LOGOUT]]`. Any other word can name a service
+/// `STREAMING [LINK url | TRACKS | FIND clip | MATCH clip link|NONE | <service> [LOGIN | CODE url | LOGOUT | APP id | KEEP ON|OFF | FETCH]]`. Any other word can name a service
 /// here; the hub answers 404 for one it does not have.
 fn streaming_op(p: &[String]) -> Result<StreamingOp, Refusal> {
     let Some(first) = p.first() else { return Ok(StreamingOp::Status) };
@@ -1896,6 +1900,17 @@ fn streaming_op(p: &[String]) -> Result<StreamingOp, Refusal> {
         Some("CODE") => match rest {
             [_] => return Err(Refusal::Missing),
             [_, url] => ServiceOp::Code(url.clone()),
+            _ => return Err(Refusal::Bad),
+        },
+        Some("APP") => match rest {
+            [_] => return Err(Refusal::Missing),
+            [_, id] => ServiceOp::App(id.clone()),
+            _ => return Err(Refusal::Bad),
+        },
+        Some("KEEP") => match rest {
+            [_] => return Err(Refusal::Missing),
+            [_, on] if on.eq_ignore_ascii_case("ON") => ServiceOp::Keep(true),
+            [_, off] if off.eq_ignore_ascii_case("OFF") => ServiceOp::Keep(false),
             _ => return Err(Refusal::Bad),
         },
         Some(_) => return Err(Refusal::Bad),
