@@ -1,5 +1,5 @@
 *** Settings ***
-Documentation     Which network a portable kit is on (#655), with the kit's own program and a stand-in for NetworkManager: the desk says so before, while
+Documentation     Which network a portable kit is on (#655), and how loud its sound card is (#736, Setup › Sound), with the kit's own program and stand-ins for NetworkManager and the card: the desk says so before, while
 ...               and after it joins a venue's, and why when it is back on its own.
 Resource          ../resources/common.resource
 Library           ../KitStandIn.py
@@ -12,6 +12,11 @@ Start With A Kit
     Make A Kit    1.0
     Start OV DJ Desktop
     Go To Setup    network
+
+Choose Level
+    [Arguments]    ${level}
+    Click    output-level
+    Click    output-level-${level}
 
 *** Test Cases ***
 It Joins The Venue's, And Says Where It Is Reached
@@ -40,3 +45,45 @@ A Wrong Password Is Said
     Text Should Be    engine-network-title    Joining Norrvik Arena …
     Text Should Contain    engine-network-wrong    could not join Norrvik Arena    15s
     Text Should Be    engine-network-title    On its own network, OV DJ
+
+The Output Level Is Line Until Somebody Chooses
+    [Tags]    DC-186    RP-230
+    Go To Setup    sound
+    Text Should Be    output-level    Line (−10)
+    Text Should Contain    output-level-says    most small mixers
+    Take Screenshot    output-level
+    Click    output-level
+    Take Screenshot    output-level-list
+    Click    output-level-mic
+    Text Should Contain    output-level-says    phantom power (48 V) off    5s
+    Text Should Be    output-level    Mic (−40)
+    The Sound Card Should Have Been Told    mic    1
+
+Louder From The Headphones Asks First
+    [Tags]    DC-186
+    Choose Level    headphones
+    Text Should Contain    output-level-says    earbuds    5s
+    The Sound Card Should Have Been Told    headphones    2
+    Choose Level    line+4
+    Text Should Be    output-level-yes    Change to Line (+4)
+    Take Screenshot    output-level-louder
+    The Sound Card Should Have Been Told    headphones    2
+    Click    output-level-no
+    Should Not Be Visible    output-level-ask
+    Text Should Be    output-level    Headphones
+    Choose Level    line-10
+    Click    output-level-yes
+    Text Should Contain    output-level-says    most small mixers    5s
+    The Sound Card Should Have Been Told    line-10    3
+
+Another Device Changes It
+    [Tags]    DC-186    RP-230
+    Other Client Sends    OUTPUTLEVEL MIC
+    Text Should Be    output-level    Mic (−40)    5s
+
+A Card That Does Not Take It
+    [Tags]    DC-186    RP-230
+    The Sound Card Takes Nothing
+    Choose Level    line+4
+    Text Should Be    output-level    Mic (−40)    5s
+    Text Should Contain    output-level-says    phantom

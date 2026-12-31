@@ -47,6 +47,13 @@ def _free_port():
     raise AssertionError(f"No free port from {_PORTS[0]} to {_PORTS[1] - 1}")
 
 
+def _midday():
+    """A time zone where it is now 12:xx: a game "in 8 minutes" is on the same day, also when the tests run near midnight (#753).
+    As in the web screen's dev/ui.mjs. Etc/GMT-N is UTC+N."""
+    off = (12 - time.gmtime().tm_hour + 36) % 24 - 12
+    return f"Etc/GMT{'-' if off > 0 else '+'}{abs(off)}"
+
+
 def _seconds(t):
     if isinstance(t, (int, float)):
         return float(t)
@@ -58,6 +65,7 @@ def _seconds(t):
 class OvdjDesktop:
     def __init__(self):
         self.tmp = None
+        self.page_given = ""
         self.client = None
         self.auto_port = None
         self.conn = None
@@ -372,7 +380,7 @@ class OvdjDesktop:
         self.fake_http, self.ovcp_port = _free_port(), _free_port()
         log = open(f"{self.tmp}/fake.log", "a")
         self.fake_proc = subprocess.Popen(["node", str(ROOT / "clients/ovcp-web/dev/fake.mjs"), "--port", str(self.fake_http), "--tcp", str(self.ovcp_port)],
-                                     stdout=log, stderr=subprocess.STDOUT)
+                                     stdout=log, stderr=subprocess.STDOUT, env=dict(os.environ, TZ=_midday()))
         deadline = time.time() + 10
         while True:
             try:
@@ -454,6 +462,8 @@ class OvdjDesktop:
         log = open(f"{self.tmp}/client.log", "a")
         if not self.ovcp_port:
             raise AssertionError("Start the OVCP server (or the fake one) before the client")
+        if getattr(self, "fake_proc", None):
+            env["TZ"] = _midday()
         self.client = subprocess.Popen([exe, "--automation", str(self.auto_port), "--ovcp", f"{self.host}:{self.ovcp_port}", *[str(x) for x in extra]],
                                        stdout=log, stderr=subprocess.STDOUT, env=env)
         deadline = time.time() + 20
@@ -851,11 +861,15 @@ class OvdjDesktop:
     @keyword
     def client_opened_page(self, timeout="5s"):
         """The last web page the client would have opened in the browser (the client opens none under test). It waits for one:
-        a login's address comes from the server, later on a busy computer."""
+        a login's address comes from the server, later on a busy computer. The page that it gave last is not given again: that one is
+        of an earlier login (#729)."""
         def check():
             page = self._call("state")["opened"]
+            if page == self.page_given:
+                return False, f"still {page!r}"
             return bool(page), page
-        return self._wait("no page was opened", check, timeout)
+        self.page_given = self._wait("no other page was opened", check, timeout)
+        return self.page_given
 
     @keyword
     def take_screenshot(self, name="screenshot", item=""):

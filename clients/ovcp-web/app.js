@@ -950,7 +950,7 @@ function main() {
    * The check before a game (#401): the engine's `CHECK`, read while its card or its page is seen, at once and then at most
    * every half second while things change. Not seen, it is read when it is.
    */
-  const NOT_CHECKED = new Set(['TIME', 'MATCH', 'MATCHINFO', 'ALERT', 'AUTOMATIONLOG', 'TRANSITION', 'WARNING', 'NETWORK', 'UPDATE', 'HUSH']);
+  const NOT_CHECKED = new Set(['TIME', 'MATCH', 'MATCHINFO', 'ALERT', 'AUTOMATIONLOG', 'TRANSITION', 'WARNING', 'NETWORK', 'UPDATE', 'OUTPUTLEVEL', 'HUSH']);
   let checkTimer = null, checkOld = true;
   function checkSoon() {
     checkOld = true;
@@ -1005,6 +1005,7 @@ function main() {
   function applyState(st) {
     if ('network' in st) S.network = st.network;
     if ('update' in st) S.update = st.update;
+    if ('outputlevel' in st) S.level = st.outputlevel && st.outputlevel.level;
     if ('sport' in st || 'points' in st) S.sport = st.sport || '';   // the whole state: without a sport, there is none (#441)
     if (st.channels) {
       S.stated = true;
@@ -1098,6 +1099,7 @@ function main() {
       case 'MATCHINFO': applyMatch(b, false); if (local.edit && !editing) local.edit = scoreDraft(); render(); return;
       case 'NETWORK': S.network = { wifi: b.wifi, own: b.own, venue: b.venue, address: b.address, country: b.country, new: b.new, error: b.error }; if (b.error) toast(sentence(b.error)); render(); return;
       // a large file refused at its beginning can lose the answer (#554): then this says why
+      case 'OUTPUTLEVEL': if (b.level !== 'headphones') louder = null; S.level = b.level; render(); return;   // the news of one's own choice comes after its reply
       case 'UPDATE': S.update = b; if (b.state === 'refused' && notSent === 'send') notSent = ''; render(); return;
       case 'MATCHFORMATS': S.match.formats = b.formats; render(); return;
       case 'GAMETYPE': S.sport = b.sport || ''; render(); return;
@@ -2194,6 +2196,39 @@ function main() {
     if (local.page === 'network') openNetwork();
   });
 
+  // ---------- how loud a box's sound card is (#736): what it is plugged into ----------
+  const LEVELS = () => [
+    ['headphones', tr('Headphones'), tr('Low, for earbuds and headphones in Engine itself.')],
+    ['mic', tr('Mic (−40)'), tr('For a mixer with microphone inputs only. Turn its phantom power (48 V) off, or use a DI.')],
+    ['line-10', tr('Line (−10)'), tr('For most small mixers and amplifiers.')],
+    ['line+4', tr('Line (+4)'), tr('For a professional mixer. The loudest there is.')],
+  ];
+  let louder = null, levelBusy = false;   // the line level that is asked about, with earbuds perhaps in somebody's ears
+  function drawLevel() {
+    const all = LEVELS(), of = l => all.find(x => x[0] === l) || ['', '', ''], at = louder || S.level;
+    if ($('level').options.length !== all.length) $('level').innerHTML = all.map(([l, name]) => `<option value="${l}">${name}</option>`).join('');
+    $('level').value = at; $('level').disabled = levelBusy;
+    $('levelsays').textContent = of(at)[2];
+    $('levelask').hidden = !louder;
+    $('levelfrom').textContent = tr('From {from} to {to}.', { from: of(S.level)[1], to: of(louder)[1] });
+    $('levelyes').textContent = tr('Change to {to}', { to: of(louder)[1] });
+  }
+  async function setLevel(l) {
+    louder = null; levelBusy = true; render();
+    const r = await send('OUTPUTLEVEL ' + l.toUpperCase()).catch(() => null);
+    levelBusy = false;
+    if (r && r.ok) S.level = l; else toast(tr('The output level was not changed. Try again in a moment.'));
+    render();
+  }
+  $('level').onchange = () => {
+    const to = $('level').value;
+    if (to === S.level) { louder = null; return render(); }
+    if (S.level === 'headphones' && to.startsWith('line')) { louder = to; return render(); }
+    setLevel(to);
+  };
+  $('levelno').onclick = () => { louder = null; render(); };
+  $('levelyes').onclick = () => { if (louder) setLevel(louder); };
+
   // ---------- a kit's Wi-Fi (#147): the box makes its own network, or joins the venue's ----------
   const sentence = t => t ? t[0].toUpperCase() + t.slice(1) + '.' : '';
   // `mode` is the side looked at, before anything is changed; `list` the networks in reach (null: not asked, or being
@@ -2381,7 +2416,8 @@ function main() {
     if (document.body.classList.contains('heard')) $('stop').click(); else if (!$('gskip').hidden) $('gskip').click();
   });
   $('gskip').onclick = () => { if ((S.network || {}).new) localStorage.setItem(SKIPPED, '1'); closeGuide(); };
-  $('gback').onclick = () => guideTo(guide.step - 1);
+  // it is hidden at the first step and the last, but only when that has been drawn (#718)
+  $('gback').onclick = () => { if (guide && guide.step > 1 && guide.step < 4) guideTo(guide.step - 1); };
   $('gshow').onclick = () => { const p = $('gpass'), show = p.type === 'password'; p.type = show ? 'text' : 'password'; $('gshow').textContent = show ? tr('Hide') : tr('Show'); };
   $('gpick').onclick = e => { const b = e.target.closest('[data-side]'); if (b) { guide.side = b.dataset.side; render(); } };
   $('gform').onsubmit = async e => {
@@ -2402,6 +2438,8 @@ function main() {
   function drawSetup() {
     $('nettab').hidden = !S.network || access !== 'full';
     if ($('nettab').hidden && local.page === 'network') local.page = 'gametype';
+    $('soundtab').hidden = !S.level || access !== 'full';
+    if ($('soundtab').hidden && local.page === 'sound') local.page = 'gametype';
     $('enginetab').hidden = !S.update || access !== 'full';
     if ($('enginetab').hidden && local.page === 'engine' && !sending) local.page = 'gametype';
     for (const b of $('subnav').children) b.classList.toggle('on', b.dataset.page === local.page);
@@ -2435,6 +2473,7 @@ function main() {
     if (local.page === 'presets') drawPresetSetup();
     if (local.page === 'gametype') drawGameType();
     if (local.page === 'game') { drawTeams(); drawFormats(); }
+    if (local.page === 'sound') drawLevel();
     if (local.page === 'network') drawNetwork();
     if (local.page === 'engine') drawEngine();
   }

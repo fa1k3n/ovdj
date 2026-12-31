@@ -148,7 +148,12 @@ impl Shared {
         let mut out = f(&mut Turn::on(&mut hub), self.now());
         let own: Vec<Job> = out
             .jobs
-            .extract_if(.., |j| matches!(j.op, JobOp::Waveform(..) | JobOp::Thumbnail(_) | JobOp::Network(_) | JobOp::Update(_) | JobOp::PlayLog(..)))
+            .extract_if(.., |j| {
+                matches!(
+                    j.op,
+                    JobOp::Waveform(..) | JobOp::Thumbnail(_) | JobOp::Network(_) | JobOp::Update(_) | JobOp::OutputLevel(_) | JobOp::PlayLog(..)
+                )
+            })
             .collect();
         for j in own {
             if let JobOp::PlayLog(op, log) = &j.op {
@@ -160,7 +165,7 @@ impl Shared {
                 });
                 continue;
             }
-            let to = if matches!(j.op, JobOp::Network(_) | JobOp::Update(_)) { &self.network } else { &self.waves };
+            let to = if matches!(j.op, JobOp::Network(_) | JobOp::Update(_) | JobOp::OutputLevel(_)) { &self.network } else { &self.waves };
             match to.get() {
                 Some(f) => f(j),
                 None => {
