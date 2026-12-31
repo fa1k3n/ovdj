@@ -602,3 +602,17 @@ pub struct Reached {
     /// To the device and back, ms.
     pub delay: Option<f32>,
 }
+
+/// What is kept of the engine's password: a slow, salted hash (PBKDF2, SHA-256), in hex.
+#[derive(Clone, PartialEq, Serialize, Deserialize)]
+pub struct Hashed {
+    pub rounds: u32,
+    pub salt: String,
+    pub hash: String,
+}
+
+impl std::fmt::Debug for Hashed {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.write_str("Hashed")
+    }
+}

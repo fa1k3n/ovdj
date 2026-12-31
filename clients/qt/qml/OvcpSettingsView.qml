@@ -121,8 +121,9 @@ Item {
         // a portable kit's updates (#490)
         EngineUpdate { width: parent.width }
         // another device is let in, and this computer forgotten (#208); this one's PIN is asked for in PinDialog (#732)
-        // the last panel here: the whole code is seen, also on a small laptop
-        LetInPanel { width: parent.width; onHeightChanged: if (LetIn.open) Qt.callLater(() => flick.contentY = Math.max(0, flick.contentHeight - flick.height)) }
+        // the whole code is seen, also on a small laptop
+        LetInPanel { id: letIn; width: parent.width; open: v.here && v.visible && v.tab === "server" && v.part === "connection"; onHeightChanged: if (LetIn.open) Qt.callLater(() => flick.contentY = Math.max(0, letIn.mapToItem(flick.contentItem, 0, letIn.height).y + 14 - flick.height)) }
+        EnginePassword { width: parent.width }
         }
         }
         Tab { is: "network"

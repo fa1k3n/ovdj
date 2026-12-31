@@ -58,7 +58,7 @@ preparation stay in OV DJ Desktop.
 - Someone with only a box and a phone plays a game with what is on the box. A game of their own is prepared on a computer.
 - The gaps that the check found are defects in 1.0: no faders ([#765](https://github.com/fa1k3n/ovdj/issues/765)) and no next period
   ([#766](https://github.com/fa1k3n/ovdj/issues/766)) in OV DJ Web; OV DJ Desktop does not keep the computer awake
-  ([#767](https://github.com/fa1k3n/ovdj/issues/767)); neither app can forget another device ([#768](https://github.com/fa1k3n/ovdj/issues/768)).
+  ([#767](https://github.com/fa1k3n/ovdj/issues/767)); both apps can forget another device since [#768](https://github.com/fa1k3n/ovdj/issues/768).
   Health (#737) and the Spotify login (#733) had their issues already.
 
 ## Where it is in the code

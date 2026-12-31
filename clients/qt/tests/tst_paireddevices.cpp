@@ -1,0 +1,161 @@
+// Who is let in, and Engine's password, in Setup (#763, #768, #770; DC-194, DC-195) against a fake engine.
+#include "ovcpclient.h"
+#include "paireddevices.h"
+
+#include <QPointer>
+#include <QSignalSpy>
+#include <QTcpServer>
+#include <QTcpSocket>
+#include <QTest>
+
+class FakeEngine : public QObject {
+    Q_OBJECT
+public:
+    QTcpServer server;
+    QPointer<QTcpSocket> sock;
+    QStringList lines, devices;
+    bool box = true, set = false;
+    QString no; // the answer to the next KEEP or PASSWORD
+
+    FakeEngine() {
+        server.listen(QHostAddress::LocalHost);
+        connect(&server, &QTcpServer::newConnection, this, [this] {
+            sock = server.nextPendingConnection();
+            connect(sock, &QTcpSocket::readyRead, this, [this] {
+                while (sock && sock->canReadLine()) {
+                    const QString line = QString::fromUtf8(sock->readLine()).trimmed(), cmd = line.section(' ', 2), name = cmd.section(' ', 0, 0);
+                    lines << cmd;
+                    QString out = "202 " + name + " OK";
+                    if (name == "HELLO")
+                        out = "201 HELLO OK\r\n{\"access\":\"full\"}";
+                    else if (cmd == "SUBSCRIBE")
+                        out = "201 SUBSCRIBE OK\r\n{\"channels\":{}}";
+                    else if (cmd == "PASSWORD")
+                        out = box ? QString("201 PASSWORD OK\r\n{\"set\":%1}").arg(set ? "true" : "false") : "501 PASSWORD FAILED";
+                    else if (cmd == "PAIRED")
+                        out = "200 PAIRED OK\r\n" + devices.join("\r\n") + "\r\n";
+                    else if ((name == "KEEP" || name == "PASSWORD") && !no.isEmpty())
+                        out = no;
+                    else if (name == "CLS" || name == "SESSION" || name == "STREAMING" || name == "MEDIA")
+                        out = "200 " + name + " OK\r\n";
+                    sock->write(("RES " + line.section(' ', 1, 1) + " " + out + "\r\n").toUtf8());
+                }
+            });
+        });
+    }
+    ~FakeEngine() override {
+        if (sock) {
+            sock->disconnect(this);
+            sock->abort();
+        }
+    }
+    void push(const QByteArray &event) { sock->write("101 " + event + "\r\n"); }
+};
+
+class TestPairedDevices : public QObject {
+    Q_OBJECT
+    FakeEngine *engine = nullptr;
+    OvcpClient *client = nullptr;
+    PairedDevices *paired = nullptr;
+
+    void start(bool box) {
+        engine = new FakeEngine;
+        engine->box = box;
+        client = new OvcpClient;
+        paired = new PairedDevices(client);
+        client->setAddress(QString("127.0.0.1:%1").arg(engine->server.serverPort()));
+        client->start();
+        QTRY_VERIFY(engine->lines.contains("PASSWORD"));
+        QTRY_COMPARE(paired->lends(), box);
+    }
+    QStringList shown() const {
+        QStringList l;
+        for (const QVariant &v : paired->list()) {
+            const QVariantMap d = v.toMap();
+            l << QStringList{d["name"].toString(), d["where"].toString(), d["left"].toString(), d["how"].toString(), d["lends"].toBool() ? "cog" : ""}.join('|');
+        }
+        return l;
+    }
+
+private slots:
+    void cleanup() {
+        delete paired;
+        delete client;
+        delete engine;
+    }
+
+    // Requirements: DC-194
+    void each_device_says_how_it_came_and_for_how_long() {
+        start(true);
+        QVERIFY(!engine->lines.contains("PAIRED")); // nobody looks
+        engine->devices = {R"({"name":"iPhone 2","readonly":false,"connected":true,"left":0,"way":"pin"})",
+                           R"({"name":"Desk","readonly":false,"connected":true,"left":null,"way":"password"})",
+                           R"({"name":"iPhone","readonly":false,"connected":true,"left":15000,"way":"code","by":"Desk"})",
+                           R"({"name":"Board","readonly":true,"connected":false,"left":3840,"way":"pin","away":1190})",
+                           R"({"name":"Admin","readonly":false,"connected":false,"left":null,"way":"pin","admin":true})"};
+        paired->setOpen(true);
+        const QStringList want{"Admin|Not connected|Kept|Paired by PIN, admin|", "Board|Last here 20 min ago|1 h 4 min left|Paired by PIN, to look only|cog", "Desk|Connected|Kept|Paired by password|",
+                               "iPhone|Connected|4 h 10 min left|Paired by QR code, from Desk|cog", "iPhone 2|Connected|Until it disconnects|Its 6 hours are over|cog"};
+        QTRY_COMPARE(shown(), want);
+        // somebody comes or goes, or is kept
+        engine->devices.removeLast();
+        engine->push("UNPAIRED\r\n{\"name\":\"Admin\",\"why\":\"time\"}");
+        QTRY_COMPARE(shown(), want.mid(1));
+    }
+
+    // Requirements: DC-194
+    void keep_and_forget_are_sent_and_a_refusal_is_said() {
+        start(true);
+        paired->setOpen(true);
+        QSignalSpy said(paired, &PairedDevices::toast);
+        paired->keep("DJ's iPad", true);
+        paired->keep("Phone", false);
+        paired->forget("Phone");
+        QTRY_VERIFY(engine->lines.contains("UNPAIR \"Phone\"") || engine->lines.contains("UNPAIR Phone"));
+        QVERIFY(engine->lines.filter(QRegularExpression("^KEEP .*iPad.* ON$")).size() == 1);
+        QVERIFY(engine->lines.filter(QRegularExpression("^KEEP .*Phone.* OFF$")).size() == 1);
+        QCOMPARE(said.size(), 0);
+        engine->no = R"(403 KEEP ERROR {"id":"refused.not_kept","text":"only a device that is kept may do that","values":{}})";
+        paired->keep("Phone", true);
+        QTRY_COMPARE(said.size(), 1);
+        QVERIFY(said[0][0].toString().contains("nly a device that is kept may do that"));
+    }
+
+    // Requirements: DC-194
+    void an_ordinary_computer_has_a_list_with_forget_alone() {
+        start(false);
+        engine->devices = {R"({"name":"Tablet","readonly":false,"connected":true})"};
+        paired->setOpen(true);
+        QTRY_COMPARE(shown(), QStringList{"Tablet|Connected|Paired||"});
+    }
+
+    // Requirements: DC-195
+    void the_password_is_set_and_never_shown_in_the_terminal() {
+        start(true);
+        QStringList sent;
+        connect(client, &OvcpClient::sentLine, this, [&](const QString &l) { sent << l; });
+        QSignalSpy kept(paired, &PairedDevices::passwordKept);
+        paired->setPassword("short");
+        QVERIFY(!paired->wrong().isEmpty() && !paired->busy() && sent.isEmpty());
+        engine->no = R"(403 PASSWORD ERROR {"id":"refused.password_guessed","text":"one of the first passwords that are guessed: choose another","values":{}})";
+        paired->setPassword("password");
+        QTRY_VERIFY(paired->wrong().contains("choose another"));
+        engine->no.clear();
+        paired->setPassword("rink kiosk 88");
+        QTRY_COMPARE(kept.size(), 1);
+        QVERIFY(paired->hasPassword() && paired->wrong().isEmpty());
+        QVERIFY(engine->lines.contains("PASSWORD \"rink kiosk 88\""));
+        QVERIFY(sent.size() >= 2 && sent.filter("kiosk").isEmpty() && sent.filter("password").isEmpty());
+        // typed in the terminal, with what Engine takes between the words
+        for (const char *typed : {"PASSWORD  \"rink kiosk 88\"", "password\t\"rink kiosk 88\"", " PASSWORD \"rink kiosk 88\"", "PAIR  PASSWORD \"rink kiosk 88\" Desk"})
+            client->request(typed, nullptr);
+        QVERIFY(sent.filter("kiosk").isEmpty());
+        client->request("PASSWORD NONE", nullptr);
+        QVERIFY(sent.last().contains("PASSWORD NONE"));
+        engine->push("PASSWORD\r\n{\"set\":false}");
+        QTRY_VERIFY(!paired->hasPassword());
+    }
+};
+
+QTEST_GUILESS_MAIN(TestPairedDevices)
+#include "tst_paireddevices.moc"

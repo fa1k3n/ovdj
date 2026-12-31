@@ -18,8 +18,8 @@ use crate::grid::Grid;
 use crate::health::{self, Health};
 use crate::instance::Saved;
 use crate::line::{
-    self, Addr, AutomationOp, Command, GameTypeOp, LaneOp, NetworkOp, OutputLevel, PairWith, Refusal, ServiceOp, SessionOp, StreamingOp, Then, Topic,
-    UpdateOp, Uses, VenueOp,
+    self, Addr, AutomationOp, Command, GameTypeOp, LaneOp, NetworkOp, OutputLevel, PairWith, PasswordOp, Refusal, Secret, ServiceOp, SessionOp,
+    StreamingOp, Then, Topic, UpdateOp, Uses, VenueOp,
 };
 use crate::loan;
 use crate::pair::{self, Access, PairError, Pairing};
@@ -116,6 +116,18 @@ pub enum JobOp {
     OutputLevel(OutputLevel),
     /// What reads the play log (#232): off the hub, as a log of years takes a while to check.
     PlayLog(PlayLogOp, LogFile),
+    /// Is this the engine's password (#763)? For [`crate::handle::Shared::set_passwords`]: it takes a while, on purpose.
+    Password(Tried),
+    /// Another password, as it is to be kept.
+    NewPassword(Secret),
+}
+
+/// Somebody tries the password, to pair a screen of this name.
+#[derive(Clone, Debug, PartialEq)]
+pub struct Tried {
+    pub password: Secret,
+    pub against: pair::Hashed,
+    pub name: String,
 }
 
 /// What the Spotify edge gives back for a job.
@@ -127,6 +139,8 @@ pub enum Done {
     Tracks(Vec<spotify::Track>),
     /// What a kit says of its network.
     Json(Value),
+    /// What is kept of a password.
+    Hashed(pair::Hashed),
     /// The tracks a file may be, the likeliest first: only suggestions, so none is kept.
     Found(Vec<spotify::Found>),
     /// A file's waveform: evenly along it, 0 to 100.
@@ -163,6 +177,8 @@ struct Client {
     trusted: bool,
     /// Its connection is encrypted (#664).
     secure: bool,
+    /// By the port that only OV DJ Desktop uses: a browser has no way to it. The password is taken only there (#763).
+    desk: bool,
     /// It may read the play log, and what else needs it (#232): the server's own machine, and a screen made one.
     admin: bool,
     /// It has said HELLO without being paired: somebody stands there and wants to be let in.
@@ -360,6 +376,8 @@ pub struct Hub {
     pub secure_ports: Option<(u16, u16)>,
     /// Pairings refused, for the log (#802).
     refused: Seldom,
+    /// It is said that wrong passwords have closed that way in.
+    told_shut: bool,
     /// The web port, where a kit's update is sent (`POST /update`, #490).
     web_port: Option<u16>,
     health: Health,
@@ -425,6 +443,7 @@ impl Hub {
             sound_port: None,
             secure_ports: None,
             refused: Seldom::after(5),
+            told_shut: false,
             web_port: None,
             health: Health::default(),
             pressed: HashMap::new(),
@@ -794,11 +813,11 @@ impl Hub {
 
     /// A screen from another computer (not `trusted`) may do nothing until it is paired.
     pub fn connect_from(&mut self, trusted: bool) -> Id {
-        self.connect_by(trusted, false)
+        self.connect_by(trusted, false, false)
     }
 
     /// The same, over an encrypted connection or not: a token may be good for one of them alone.
-    pub fn connect_by(&mut self, trusted: bool, secure: bool) -> Id {
+    pub fn connect_by(&mut self, trusted: bool, secure: bool, desk: bool) -> Id {
         let id = self.next;
         self.next += 1;
         let access = if trusted { Access::Full } else { Access::None };
@@ -809,6 +828,7 @@ impl Hub {
                 access,
                 trusted,
                 secure,
+                desk,
                 admin: trusted,
                 asks: false,
                 screen: None,
@@ -1042,6 +1062,12 @@ impl Hub {
             Command::Streaming(StreamingOp::Service(_, ServiceOp::Login)) if self.on_a_box() && self.screen(id).is_none() => {
                 vec![self.refused(id, 403, name, msg!("refused.spotify_unpaired"))]
             }
+            // The login goes when its device is forgotten, so one that is let in for a time has nothing to keep (#770).
+            Command::Streaming(StreamingOp::Service(_, ServiceOp::Keep(true)))
+                if self.screen(id).is_some_and(|s| self.pairing.left(&s, self.clients[&id].secure).is_some()) =>
+            {
+                vec![self.refused(id, 403, name, msg!("refused.spotify_lent"))]
+            }
             Command::Streaming(op) => {
                 let mine = self.screen(id);
                 out.jobs.push(job(match op {
@@ -1110,6 +1136,8 @@ impl Hub {
                 let c = &self.clients[&id];
                 let secure = self.secure_ports;
                 let encrypted = c.secure;
+                let password = c.desk.then(|| self.pairing.has_password());
+                let left = self.pairing.is_by_way().then(|| token.is_some().then(|| self.pairing.left(&who, encrypted)).flatten());
                 // the sound goes the same way as the commands
                 let sound = self.sound_port.map(|p| secure.filter(|_| c.secure).map_or(p, |(_, web)| web));
                 let hello = |access: Access, admin: bool| {
@@ -1122,6 +1150,12 @@ impl Hub {
                     }
                     if let Some((ovcp, web)) = secure {
                         v["secure"] = json!({"ovcp": ovcp, "web": web});
+                    }
+                    if let Some(has) = password.filter(|_| access == Access::None) {
+                        v["password"] = has.into();
+                    }
+                    if let Some(left) = left.filter(|_| access != Access::None) {
+                        v["left"] = left.into();
                     }
                     vec![ok(201), v.to_string()]
                 };
@@ -1193,34 +1227,18 @@ impl Hub {
                 eprintln!("paired the device {:?}{} by a link from {from}", p.name, if p.readonly { " (read only)" } else { "" });
                 self.save_screens(out);
                 self.let_in_as(id, &p.name, &p.token, p.readonly);
-                fx.ev("PAIRED", json!({"name": p.name, "readonly": p.readonly, "by": p.by}));
-                vec![ok(201), json!({"name": p.name, "token": p.token, "readonly": p.readonly, "by": p.by}).to_string()]
+                let mut v = json!({"name": p.name, "readonly": p.readonly, "by": p.by});
+                self.put_left(&mut v, &p.name, secure);
+                fx.ev("PAIRED", v.clone());
+                v["token"] = p.token.into();
+                vec![ok(201), v.to_string()]
             }
             Command::Pair(Some(PairWith { pin, name: screen, readonly })) => {
                 let (wall, secure) = (self.wall(now), self.clients.get(&id).is_some_and(|c| c.secure));
                 match self.pairing.pair(&pin, &screen, readonly, secure, now, wall) {
                     Ok(token) => {
                         eprintln!("paired the device {screen:?}{}", if readonly { " (read only)" } else { "" });
-                        self.save_screens(out);
-                        // A screen paired again under this name: its old token is gone, and so is its connection. On a box one that
-                        // paired over the other kind of way keeps both (#664).
-                        let by_way = self.pairing.is_by_way();
-                        for (i, c) in self.clients.iter_mut().filter(|(_, c)| !by_way || c.secure == secure) {
-                            if c.screen.as_deref() == Some(&screen) && !c.trusted {
-                                c.admin = false;
-                            }
-                            if *i != id && c.screen.as_deref() == Some(&screen) {
-                                (c.screen, c.key) = (None, None);
-                                if !c.trusted {
-                                    c.access = Access::None;
-                                    out.close.push(*i);
-                                }
-                            }
-                        }
-                        self.let_in_as(id, &screen, &token, readonly);
-                        self.forget_login(&screen, out);
-                        fx.ev("PAIRED", json!({"name": screen, "readonly": readonly, "by": null}));
-                        vec![ok(201), json!({"name": screen, "token": token, "readonly": readonly}).to_string()]
+                        vec![ok(201), self.paired_anew(id, &screen, &token, readonly, fx, out)]
                     }
                     Err(e) => {
                         if self.refused.write(now) {
@@ -1233,6 +1251,51 @@ impl Hub {
                         vec![format!("{} {name} {}", e.code(), if e.code() >= 500 { "FAILED" } else { "ERROR" })]
                     }
                 }
+            }
+            Command::PairPassword(..) if !self.clients.get(&id).is_some_and(|c| c.desk) => vec![format!("501 {name} FAILED")],
+            Command::PairPassword(password, screen) => match self.pairing.try_password(&screen, now) {
+                Ok(against) => {
+                    out.jobs.push(job(JobOp::Password(Tried { password, against, name: screen })));
+                    Vec::new()
+                }
+                Err(e) => {
+                    if self.refused.write(now) {
+                        let why = if e.code() == 403 { "a wrong name" } else { "the password is closed after wrong ones, or there is none" };
+                        eprintln!("pairing refused: {why}");
+                    }
+                    vec![format!("{} {name} {}", e.code(), if e.code() >= 500 { "FAILED" } else { "ERROR" })]
+                }
+            },
+            // Only a box lets devices in for a time, and has a password.
+            Command::Keep(..) | Command::Password(_) if !self.pairing.is_by_way() => vec![format!("501 {name} FAILED")],
+            Command::Password(PasswordOp::Info) => vec![ok(201), json!({"set": self.pairing.has_password()}).to_string()],
+            Command::Keep(..) | Command::Password(_) if !self.may_keep(id) => vec![self.refused(id, 403, name, msg!("refused.not_kept"))],
+            Command::Keep(screen, on) => match self.pairing.keep(&screen, on) {
+                Ok(()) => {
+                    eprintln!("the device {screen:?} is {}", if on { "kept" } else { "let in for 6 hours" });
+                    self.save_screens(out);
+                    fx.ev("KEEP", json!({"name": screen, "left": (!on).then_some(self.pairing.lease())}));
+                    vec![ok(202)]
+                }
+                Err(403) => vec![self.refused(id, 403, name, msg!("refused.admin_is_kept"))],
+                Err(code) => vec![format!("{code} {name} ERROR")],
+            },
+            Command::Password(PasswordOp::Clear) => {
+                eprintln!("the engine has no password any more");
+                self.pairing.set_password(None);
+                self.save_screens(out);
+                fx.ev("PASSWORD", json!({"set": false}));
+                vec![ok(202)]
+            }
+            Command::Password(PasswordOp::Set(_)) if !self.clients.get(&id).is_some_and(|c| c.secure || c.trusted) => {
+                vec![self.refused(id, 403, name, msg!("refused.password_in_plain"))]
+            }
+            Command::Password(PasswordOp::Set(p)) if !(8..=128).contains(&p.0.chars().count()) || p.0.chars().any(char::is_control) => {
+                vec![self.refused(id, 403, name, msg!("refused.password_length"))]
+            }
+            Command::Password(PasswordOp::Set(p)) => {
+                out.jobs.push(job(JobOp::NewPassword(p)));
+                Vec::new()
             }
             Command::Paired => {
                 let connected: HashSet<&str> = self.clients.values().filter_map(|c| c.screen.as_deref()).collect();
@@ -1250,6 +1313,13 @@ impl Hub {
                                 if let Some(by) = &s.by {
                                     v["by"] = by.as_str().into();
                                 }
+                                if self.pairing.is_by_way() {
+                                    v["left"] = s.left.into();
+                                    v["way"] = json!(s.way);
+                                    if let Some(ms) = self.pairing.away(&s.name, now).filter(|_| v["connected"] == false) {
+                                        v["away"] = (ms / 1000).into();
+                                    }
+                                }
                                 v.to_string()
                             })
                             .collect(),
@@ -1264,6 +1334,9 @@ impl Hub {
                 self.save_screens(out);
                 for c in self.clients.values_mut().filter(|c| c.screen.as_deref() == Some(&screen)) {
                     c.admin = on && c.access != Access::ReadOnly || c.trusted;
+                }
+                if on && self.pairing.is_by_way() {
+                    fx.ev("KEEP", json!({"name": screen, "left": null})); // an admin is kept
                 }
                 // Every screen hears it, and the one it is about knows its name.
                 fx.ev("ADMIN", json!({"name": screen, "admin": on}));
@@ -1297,6 +1370,7 @@ impl Hub {
                         }
                     }
                 }
+                fx.events.push(unpaired(&screen, "forgotten"));
                 vec![ok(202)]
             }
             Command::Subscribe(topics) => {
@@ -1715,6 +1789,64 @@ impl Hub {
         if !c.trusted {
             c.admin = false;
             c.access = if readonly { Access::ReadOnly } else { Access::Full };
+        }
+    }
+
+    /// A screen has paired by a PIN or the password, and takes the place of the one that had its name: the reply's JSON.
+    fn paired_anew(&mut self, id: Id, screen: &str, token: &str, readonly: bool, fx: &mut Fx, out: &mut Out) -> String {
+        self.save_screens(out);
+        let secure = self.clients.get(&id).is_some_and(|c| c.secure);
+        // A screen paired again under this name: its old token is gone, and so is its connection. On a box one that
+        // paired over the other kind of way keeps both (#664).
+        let by_way = self.pairing.is_by_way();
+        for (i, c) in self.clients.iter_mut().filter(|(_, c)| !by_way || c.secure == secure) {
+            if c.screen.as_deref() == Some(screen) && !c.trusted {
+                c.admin = false;
+            }
+            if *i != id && c.screen.as_deref() == Some(screen) {
+                (c.screen, c.key) = (None, None);
+                if !c.trusted {
+                    c.access = Access::None;
+                    out.close.push(*i);
+                }
+            }
+        }
+        self.let_in_as(id, screen, token, readonly);
+        self.forget_login(screen, out);
+        let mut v = json!({"name": screen, "readonly": readonly, "by": null});
+        self.put_left(&mut v, screen, secure);
+        fx.ev("PAIRED", v.clone());
+        v.as_object_mut().expect("an object").remove("by");
+        v["token"] = token.into();
+        v.to_string()
+    }
+
+    /// On a box: for how long this screen is let in, in seconds, null when it is kept (#770).
+    fn put_left(&self, v: &mut Value, screen: &str, secure: bool) {
+        if self.pairing.is_by_way() {
+            v["left"] = self.pairing.left(screen, secure).into();
+        }
+    }
+
+    fn may_keep(&self, id: Id) -> bool {
+        self.clients.get(&id).is_some_and(|c| c.trusted || self.pairing.may_keep(c.screen.as_deref(), c.secure))
+    }
+
+    /// The time of those who are let in for a time goes on, and those whose time is over are forgotten (#770).
+    fn lend(&mut self, now: u64, out: &mut Out) {
+        if !self.pairing.is_by_way() {
+            return;
+        }
+        let clock = (self.clock)(now);
+        let here: Vec<(&str, bool)> = self.clients.values().filter_map(|c| Some((c.screen.as_deref()?, c.secure))).collect();
+        let lent = self.pairing.lend(&here, clock.sure.then_some(clock.ms / 1000), now);
+        if lent.save {
+            self.save_screens(out);
+        }
+        for screen in lent.over {
+            eprintln!("forgot the device {screen:?}: its 6 hours are over");
+            self.forget_login(&screen, out);
+            self.send(Fx { events: vec![unpaired(&screen, "time")], ..Fx::default() }, out);
         }
     }
 
@@ -2509,6 +2641,38 @@ impl Hub {
         let mut reply = match (job.op, done) {
             // Nothing to answer: the length is known now (or the track stays unknown, and PLAY says 404).
             (JobOp::Learn(_) | JobOp::Here(..) | JobOp::Gone(..) | JobOp::Over(_), _) => Vec::new(),
+            (JobOp::Password(t), Done::Ok) => {
+                // gone meanwhile: nobody is there to have the token
+                let secure = self.clients.get(&job.client).map(|c| c.secure);
+                match secure.ok_or(PairError::Wrong).and_then(|s| self.pairing.pair_by_password(&t.against, &t.name, s, self.wall(now))) {
+                    Ok(token) => {
+                        eprintln!("paired the device {:?} by the password", t.name);
+                        vec![format!("201 {name} OK"), self.paired_anew(job.client, &t.name, &token, false, &mut fx, &mut out)]
+                    }
+                    Err(e) => refused(e.code()),
+                }
+            }
+            (JobOp::Password(_), done) => {
+                if self.refused.write(now) {
+                    eprintln!("pairing refused: a wrong password");
+                }
+                // Tries that came at once are looked at in turn: it is said once.
+                let left = self.pairing.password_shut(now);
+                if left > 0 && !std::mem::replace(&mut self.told_shut, true) {
+                    self.warn_into(msg!("pairing.password_closed", minutes = left.div_ceil(60_000)), &mut out);
+                }
+                if left == 0 {
+                    self.told_shut = false;
+                }
+                vec![self.refused(job.client, if let Done::Refused(c) = done { c } else { 403 }, name, msg!("refused.password"))]
+            }
+            (JobOp::NewPassword(_), Done::Hashed(h)) => {
+                eprintln!("the engine has a new password");
+                self.pairing.set_password(Some(h));
+                self.save_screens(&mut out);
+                fx.ev("PASSWORD", json!({"set": true}));
+                vec![format!("202 {name} OK")]
+            }
             (_, Done::Refused(code)) => refused(code),
             (_, Done::Because(code, why)) => vec![self.refused(job.client, code, name, why)],
             (JobOp::Length { clip, then }, Done::Tracks(_)) if self.core.media.contains_key(&clip) => match self.core.apply(&then, now) {
@@ -2894,6 +3058,7 @@ impl Hub {
         let fx = self.core.tick(now);
         self.send(fx, &mut out);
         self.watch_login(now, &mut out);
+        self.lend(now, &mut out);
         // the clock by hand goes on (#414)
         match self.game.run(now) {
             crate::game::Ran::No => {}
@@ -2959,6 +3124,11 @@ fn may(c: &Client, cmd: &Command) -> bool {
         Access::ReadOnly => cmd.reads_only() || matches!(cmd, Command::Unpair(n) if c.screen.as_deref() == Some(n)),
         Access::None => cmd.before_pairing(),
     }
+}
+
+fn unpaired(screen: &str, why: &str) -> Event {
+    let body = Map::from_iter([("name".to_string(), json!(screen)), ("why".to_string(), json!(why))]);
+    Event { name: "UNPAIRED", topic: Topic::State, body }
 }
 
 /// The Spotify clip a command would cue or start, if any.
@@ -4067,6 +4237,7 @@ mod tests {
         let mut h = h.with_clock(Box::new(|now| Stamp {
             ms: now,
             up: now,
+            sure: true,
             text: format!("2026-12-{}T09:58:30.500+01:00", if now < 1_000 { 20 } else { 21 }),
         }));
         (h.game.gametime, h.game.matchdata) = crate::game::OVR;
@@ -4315,6 +4486,7 @@ mod tests {
         let mut h = h.with_clock(Box::new(|now| Stamp {
             ms: now,
             up: now,
+            sure: true,
             text: format!("2026-12-20T{}:00.000+01:00", ["09:30", "09:40", "10:20", "10:40"][now as usize]),
         }));
         (h.game.gametime, h.game.matchdata) = crate::game::OVR;
@@ -4861,5 +5033,137 @@ mod tests {
         assert_eq!(heard(Source::Profixio, &[&was, &hand]), Vec::<String>::new(), "put right is not new");
         was.events.remove(at(&hand, 8));
         assert_eq!(heard(Source::Profixio, &[&was, &hand]), ["penalty home 8"]);
+    }
+
+    /// A box, with a device that a PIN let in over the encrypted port of OV DJ Desktop, and what it was answered.
+    fn boxed() -> (Hub, Id, Value) {
+        let mut h = Hub::new(crate::script::standard(), crate::automation::Automation::boxed()).with_pairing(Pairing::fixed().by_way());
+        let id = h.connect_by(false, true, true);
+        let pin = h.pin(0).0.unwrap();
+        let out = h.line(id, &format!("PAIR {pin} Laptop"), 0);
+        let v = serde_json::from_str(lines(&out)[1]).unwrap();
+        (h, id, v)
+    }
+
+    fn json_of(out: &Out) -> Value {
+        serde_json::from_str(lines(out)[1]).unwrap()
+    }
+
+    /// The hub asks for the slow work, and here it is done.
+    fn worked(h: &mut Hub, mut out: Out, done: Done) -> Vec<String> {
+        assert!(lines(&out).is_empty() && out.jobs.len() == 1, "{:?}", lines(&out));
+        lines(&h.spotify_done(out.jobs.remove(0), done, 0)).into_iter().map(String::from).collect()
+    }
+
+    /// Requirements: RP-238.
+    #[test]
+    fn a_device_is_told_what_is_left_and_is_forgotten_when_it_is_over() {
+        let (mut h, laptop, paired) = boxed();
+        assert_eq!(paired["left"], 21_600);
+        let watch = h.connect();
+        h.line(watch, "SUBSCRIBE STATE", 0);
+        let out = h.line(laptop, "KEEP Laptop ON", 0);
+        assert_eq!(lines(&out)[..2], ["202 KEEP OK", "101 KEEP"]);
+        assert!(lines(&out)[2].contains(r#""name":"Laptop","left":null"#));
+        let hello = format!("HELLO 0.1 Laptop TOKEN {}", paired["token"].as_str().unwrap());
+        let v = json_of(&h.line(laptop, &hello, 0));
+        assert!(v.get("left").is_some_and(Value::is_null), "{v}");
+        // a phone, that may not keep itself
+        let phone = h.connect_by(false, false, false);
+        let pin = h.pin(0).0.unwrap();
+        h.line(phone, &format!("PAIR {pin} Phone"), 0);
+        assert!(lines(&h.line(phone, "KEEP Phone ON", 0))[0].starts_with("403 KEEP ERROR only a device that is kept"));
+        assert_eq!(lines(&h.line(laptop, "KEEP Nobody ON", 0))[0], "404 KEEP ERROR no device called Nobody is paired");
+        assert!(lines(&h.line(laptop, "STREAMING SPOTIFY KEEP ON", 0))[0].starts_with("50"), "no Spotify in this test");
+        let six = pair::LEASE_S * 1000;
+        let out = h.line(watch, "PAIRED", six);
+        let all: Vec<Value> = lines(&out).iter().filter_map(|l| serde_json::from_str(l).ok()).collect();
+        assert_eq!((&all[0]["left"], &all[0]["way"]), (&Value::Null, &json!("pin")));
+        assert_eq!((&all[1]["left"], &all[1]["connected"]), (&json!(0), &json!(true)), "in use it stays");
+        h.disconnect(phone);
+        let out = h.tick(six + pair::AWAY_MS);
+        let told: Vec<_> = out.lines.iter().filter(|(i, _)| *i == watch).map(|(_, l)| l.as_str()).collect();
+        assert_eq!(told[0], "101 UNPAIRED");
+        assert!(told[1].contains(r#""name":"Phone","why":"time""#), "{told:?}");
+        assert_eq!(h.pairing.screens().len(), 1);
+        h.line(watch, "UNPAIR Laptop", six + pair::AWAY_MS);
+        assert!(h.pairing.screens().is_empty());
+    }
+
+    /// Requirements: RP-238, SP-23.
+    #[test]
+    fn a_device_that_is_let_in_for_a_time_has_no_login_to_keep() {
+        let (mut h, laptop, _) = boxed();
+        h.network = json!({"wifi": "own"});
+        lend(&mut h, "ready", Some("Laptop"), false);
+        assert!(lines(&h.line(laptop, "STREAMING SPOTIFY KEEP ON", 0))[0].starts_with("403 STREAMING ERROR this device is let in for 6 hours"));
+        h.line(laptop, "KEEP Laptop ON", 0);
+        assert!(matches!(&ops(h.line(laptop, "STREAMING SPOTIFY KEEP ON", 0))[..], [JobOp::Keep(Some((who, _)), true)] if who == "Laptop"));
+    }
+
+    /// Requirements: RP-239.
+    #[test]
+    fn a_desktop_pairs_with_the_password_on_its_own_port_and_a_browser_never() {
+        let (mut h, laptop, _) = boxed();
+        let hello = |h: &mut Hub, desk| {
+            let id = h.connect_by(false, true, desk);
+            (id, json_of(&h.line(id, "HELLO 0.1 New", 0)))
+        };
+        assert_eq!(hello(&mut h, true).1["password"], false);
+        assert_eq!(lines(&h.line(laptop, "PASSWORD", 0)), ["201 PASSWORD OK", r#"{"set":false}"#]);
+        for (l, says) in [("PASSWORD short", "403 PASSWORD ERROR a password has 8"), ("PASSWORD", "201")] {
+            assert!(lines(&h.line(laptop, l, 0))[0].starts_with(says), "{l}");
+        }
+        let kept = pair::Hashed { rounds: 1, salt: "00".into(), hash: "11".into() };
+        let out = h.line(laptop, "PASSWORD puck-4-night", 0);
+        assert!(!format!("{:?}", out.jobs).contains("puck"), "never in a log");
+        assert_eq!(worked(&mut h, out, Done::Hashed(kept))[0], "202 PASSWORD OK");
+        // in plain text it is not chosen, though this one is let in
+        let near = h.connect_by(false, false, false);
+        let pin = h.pin(0).0.unwrap();
+        h.line(near, &format!("PAIR {pin} Near"), 0);
+        assert!(lines(&h.line(near, "PASSWORD puck-4-night", 0))[0].starts_with("403 PASSWORD ERROR a password is chosen only over"));
+
+        let (web, v) = hello(&mut h, false);
+        assert!(v.get("password").is_none());
+        assert!(lines(&h.line(web, "PAIR PASSWORD puck-4-night Web", 0))[0].starts_with("501 PAIR FAILED the password is only for"));
+        let (new, v) = hello(&mut h, true);
+        assert_eq!(v["password"], true);
+        let out = h.line(new, "PAIR PASSWORD wrong New", 0);
+        assert_eq!(worked(&mut h, out, Done::Refused(403)), ["403 PAIR ERROR wrong password"]);
+        assert!(!h.let_in(new));
+        let out = h.line(new, "PAIR PASSWORD puck-4-night New", 0);
+        let v: Value = serde_json::from_str(&worked(&mut h, out, Done::Ok)[1]).unwrap();
+        assert!(v["left"].is_null() && v["token"].as_str().is_some_and(|t| t.len() == 64) && h.let_in(new), "{v}");
+        // that one is kept, and now the first may do it no more
+        assert!(lines(&h.line(laptop, "PASSWORD NONE", 0))[0].starts_with("403 PASSWORD ERROR only a device that is kept"));
+
+        // five wrong ones: closed, and whoever is in is told once
+        h.line(laptop, "SUBSCRIBE STATE", 0);
+        let (bad, _) = hello(&mut h, true);
+        let mut jobs: Vec<Job> = (0..5).flat_map(|_| h.line(bad, "PAIR PASSWORD wrong Bad", 0).jobs).collect();
+        assert_eq!(jobs.len(), 5);
+        assert_eq!(lines(&h.line(bad, "PAIR PASSWORD wrong Bad", 0)), ["503 PAIR FAILED"]);
+        let warned: usize = jobs
+            .drain(..)
+            .map(|j| h.spotify_done(j, Done::Refused(403), 0).lines.iter().filter(|(i, l)| *i == laptop && l == "101 WARNING").count())
+            .sum();
+        assert_eq!(warned, 1);
+        assert!(h.pin(0).0.is_some(), "a PIN still lets one in");
+        assert_eq!(lines(&h.line(new, "PASSWORD NONE", 0))[0], "202 PASSWORD OK");
+        assert_eq!(lines(&h.line(bad, "PAIR PASSWORD puck-4-night Bad", 1 << 40)), ["503 PAIR FAILED"]);
+    }
+
+    /// Requirements: RP-238, RP-239.
+    #[test]
+    fn on_an_ordinary_computer_there_is_no_password_and_nobody_is_let_in_for_a_time() {
+        let mut h = Hub::new(crate::script::standard(), crate::automation::Automation::boxed());
+        let id = h.connect();
+        for l in ["KEEP x ON", "PASSWORD", "PASSWORD NONE", "PASSWORD puck-4-night"] {
+            assert!(lines(&h.line(id, l, 0))[0].starts_with("501 "), "{l}");
+        }
+        let out = h.pin(0).0.unwrap();
+        let v = json_of(&h.line(id, &format!("PAIR {out} Tablet"), 0));
+        assert!(v.get("left").is_none(), "{v}");
     }
 }

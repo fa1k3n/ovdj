@@ -1640,3 +1640,35 @@ async fn a_link_lets_one_phone_in_and_the_wifi_has_a_code_too() {
     while laptop.next().await != "201 NETWORK OK" {}
     assert!(json(laptop.next().await)["qr"].is_null(), "the venue's Wi-Fi is not the box's to give away");
 }
+
+/// The engine's password lets OV DJ Desktop in over its own encrypted port, and nobody else; on the way it cannot be read, and what is kept of it
+/// is not the password.
+/// Requirements: RP-239.
+#[tokio::test]
+async fn the_password_lets_a_desktop_in_by_its_own_port_alone() {
+    let b = a_box().await;
+    let recorded = Recorded::default();
+    let mut here = TcpStream::connect((VENUE, b.plain.0)).await.unwrap();
+    assert!(tell(&mut here, "PASSWORD \"rink kiosk 88\"\r\n", "\n").await.contains("202 PASSWORD OK"));
+    let kept = std::fs::read_dir(b._data.path()).unwrap().filter_map(|f| std::fs::read(f.unwrap().path()).ok());
+    assert!(kept.into_iter().all(|f| !f.windows(5).any(|w| w == b"kiosk")));
+
+    let mut desk = encrypted(TcpStream::connect(recorded.way((VENUE, b.secure.0).into()).await).await.unwrap()).await;
+    assert!(tell(&mut desk, "HELLO 0.1 Desk\r\n", "}").await.contains(r#""password":true"#));
+    assert!(tell(&mut desk, "PAIR PASSWORD \"rink kiosk 89\" Desk\r\n", "\n").await.contains("403 PAIR ERROR"));
+    let said = tell(&mut desk, "PAIR PASSWORD \"rink kiosk 88\" Desk\r\n", "\"token\"").await;
+    assert!(said.contains(r#""left":null"#), "kept: {said}");
+    assert!(tell(&mut desk, "INFO\r\n", "\n").await.contains("201 INFO OK"));
+    assert!(!recorded.has("kiosk"));
+
+    // the page's encrypted port, and plain text on the box's own Wi-Fi
+    let sock = encrypted(from_elsewhere((VENUE, b.secure.1).into()).await).await;
+    let mut req = "wss://127.0.0.1/ovcp".into_client_request().unwrap();
+    req.headers_mut().insert("origin", "https://127.0.0.1".parse().unwrap());
+    let (mut page, _) = tokio_tungstenite::client_async(req, sock).await.unwrap();
+    page.send(Message::Text("PAIR PASSWORD \"rink kiosk 88\" Phone".into())).await.unwrap();
+    let said = timeout(WAIT, page.next()).await.unwrap().unwrap().unwrap().into_text().unwrap();
+    assert!(said.starts_with("501 PAIR FAILED"), "{said}");
+    let mut near = from_elsewhere((OWN, b.plain.0).into()).await;
+    assert!(tell(&mut near, "PAIR PASSWORD \"rink kiosk 88\" Old\r\n", "\n").await.contains("501 PAIR FAILED"));
+}
