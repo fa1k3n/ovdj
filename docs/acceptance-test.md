@@ -276,7 +276,7 @@ Needs: the standard game, sounds in `sfx/`.
 
 ### A7. Announce, Stop music and Stop now
 
-Covers: DC-24, RP-05, RP-18, RP-148
+Covers: DC-24, DC-164, RP-05, RP-18, RP-148
 Needs: the standard game. The microphone is off in **Setup › Sound**.
 
 1. Play **Break music** and press **Announce**. → The music goes down. The button turns red and says **Announcing**, and how to get
@@ -289,6 +289,8 @@ Needs: the standard game. The microphone is off in **Setup › Sound**.
 6. In **Set list**, right-click **Home goal** and press **Edit lane…**, choose **Break music** and **8 s** under **Goes over to**, and press **Save**. Play **Home goal**, let
    it come to its end (A15 makes that short), and press **Stop now** while both sound. → Both are silent at once, and no shortcut says **PLAYING**.
 7. Do it again with **Stop music**. → Both are silent within about a second. Choose **Nothing** under **Goes over to**, and save.
+8. Play **Break music**. In **Sessions**, press **Open a file…**, and with that window open press **Stop now** in the bar at the bottom. →
+   Silence at once, and the window to choose a file is still there. Close it.
 
 ### A8. The landscape and the level meter
 
@@ -2497,6 +2499,7 @@ Needs: H1 and D1.
 3. In **Sessions**, press **Save this setup as one…** and give it a name. → The file is in `Documents\OV DJ`.
 4. Plug in a USB stick and open **Setup › Venues**. → The stick has a button.
 5. Press **F11**. → Full screen without a frame.
+6. Do step 8 of A7. → As there. The window is Windows' own, with your disks and folders at its left, and it stays on top of OV DJ Desktop.
 
 ### H3. The Stream Deck on Windows **[HW] [2 PC]**
 
