@@ -3,6 +3,7 @@
 - **Status:** accepted
 - **Date:** 2026-12-26
 - **Related issues:** #511, #144
+- **Added to by:** [0017](0017-spotify-on-a-box.md), for a box
 
 ## Context
 
