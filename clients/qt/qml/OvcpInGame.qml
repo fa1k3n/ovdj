@@ -166,8 +166,8 @@ Rectangle {
             CheckCard {
                 id: check
                 objectName: "check-card"
-                visible: GameCheck.known && GameCheck.is !== "wait" && !np.n.has && !GameCheck.playing && !told.count && !GameTypes.editing && !screen.offline && OvcpGame.setupNote === ""
-                anchors.right: np.right; y: np.y + (np.height - height) / 2 - 6; width: Math.min(ready ? 520 : 786, np.width - 330)
+                visible: GameCheck.known && GameCheck.is !== "wait" && !GameCheck.closed && !np.n.has && !GameCheck.playing && !told.count && !GameTypes.editing && !screen.offline && OvcpGame.setupNote === ""
+                anchors.right: np.right; y: np.y + (np.height - height) / 2 - 6; width: Math.min(ready ? 572 : 838, np.width - 330)
                 onGo: view => screen.go(view)
             }
 

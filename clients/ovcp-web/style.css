@@ -367,8 +367,9 @@ select.txt{max-width:320px}
 
 /* Tracks drawer */
 /* the check before a game (#401): one line in the wave's place, and its page */
-.ready{position:absolute;left:0;right:0;bottom:0;height:46px;display:flex;align-items:center;gap:12px;padding:0 14px;border-radius:10px;background:var(--menu);border:1.5px solid var(--tone);max-width:760px}
-.ready svg{flex:none;color:var(--tone)}.ready span{min-width:0;flex:1;display:flex;align-items:baseline;gap:12px}
+.ready{position:absolute;left:0;right:0;bottom:0;height:48px;display:flex;align-items:stretch;border-radius:10px;background:var(--menu);border:1.5px solid var(--tone);max-width:760px}
+#readylook{flex:1;min-width:0;display:flex;align-items:center;gap:12px;padding:0 8px 0 14px}#readyshut{flex:none;width:48px;display:grid;place-items:center;border-left:1px solid var(--line);color:var(--mute)}
+.ready svg{flex:none}#readylook svg{color:var(--tone)}.ready span{min-width:0;flex:1;display:flex;align-items:baseline;gap:12px}
 .ready b{font-size:17px;white-space:nowrap}.ready small{font-size:15px;color:var(--mute);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 .ready u{text-decoration:none;font-weight:700;font-size:16px;color:var(--acc)}
 .asks .wave{visibility:hidden}
@@ -544,7 +545,7 @@ select.txt{max-width:320px}
   .msg{padding:0 18px}.msg b,.msg.miss b{font-size:19px}.msg p{font-size:14px}
   .srow{flex-wrap:wrap;gap:12px}.srow .lbl{flex:1 1 100%}.srow.spwho,.srow.spkeep{flex-wrap:nowrap}.spwho .lbl,.spkeep .lbl{flex:1}.setcard{padding:4px 16px}.srow>.txt,.srow>.seg,.srow>select{flex:1;max-width:none}.seg button{flex:1;text-align:center}.sp-h{font-size:22px}
   .gamelist{margin-left:0}.scoreedit{top:56px;width:calc(100vw - 24px)}
-  .ready{top:0;height:auto;padding:0 10px;gap:9px}.ready span{flex-direction:column;gap:1px}.ready b,.ready small{max-width:100%;overflow:hidden;text-overflow:ellipsis}.ready b{font-size:15.5px}.ready small{font-size:13px}
+  .ready{top:0;height:auto}#readylook{padding:0 8px 0 10px;gap:9px}.ready span{flex-direction:column;gap:1px}.ready b,.ready small{max-width:100%;overflow:hidden;text-overflow:ellipsis}.ready b{font-size:15.5px}.ready small{font-size:13px}
   /* the whole screen, but for the bar while music is heard: what stops it is never covered */
   .check{inset:0;width:auto;border:0;z-index:22;padding:calc(16px + env(safe-area-inset-top)) 16px calc(20px + env(safe-area-inset-bottom))}.heard .check{bottom:var(--foot)}
   .drawer{top:58px}.paircard{width:calc(100vw - 24px);padding:22px 20px}

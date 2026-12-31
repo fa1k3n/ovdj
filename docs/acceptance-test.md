@@ -1311,7 +1311,7 @@ voltage of the scoreboard's jack before anything is connected.** Without the har
 
 ### A62. The check before a game
 
-Covers: DC-179, DC-180, RP-212
+Covers: DC-179, DC-180, DC-192, RP-212
 Needs: the standard game, with songs, and the clock not started. A loudspeaker on the output. A Stream Deck if there is one.
 
 1. Start Engine and the desk, and look at **In-game**. → Beside **Nothing playing** is a green line, **Ready for the game**, or a red or
@@ -1330,7 +1330,9 @@ Needs: the standard game, with songs, and the clock not started. A loudspeaker o
 9. Press a shortcut on **In-game**. → The card goes when music starts. Press **Stop music**. → It is back. Start the game's clock and stop the
    music. → It is gone for the rest of the game.
 10. Stop Engine while the page is open. → It says that OV DJ Engine does not answer, and does not guess the rest. Start it. → All is back.
-11. Would you trust the green line an hour before a game? Is anything missing on the page?
+11. Press **×** on the card. → It is gone. Pull the Stream Deck's cable, or take a song out of the music folder. → The card is back, as that is
+    new. Close it again, and start a **New game**. → It is back.
+12. Would you trust the green line an hour before a game? Is anything missing on the page?
 
 ### A63. Follow a handball or a basketball game
 
@@ -1784,7 +1786,7 @@ Needs: C1, and a phone whose language is Swedish.
 
 ### C13. The check before a game on the screen **[HW]**
 
-Covers: RW-47, RP-212
+Covers: RW-47, RW-60, RP-212
 Needs: the standard game with songs, the clock not started, and nothing playing.
 
 1. Open the screen on a phone. → At the top is **Ready for the game** in green, or how many things there are to look at. Is it the same as on
@@ -1793,7 +1795,8 @@ Needs: the standard game with songs, the clock not started, and nothing playing.
 3. On the computer with the music, move the only song of a shortcut out of the music folder. → Within some seconds **Songs** is red on the phone.
    Move it back. → It is in order again. Nothing was pressed.
 4. With the page open, start music at the desk. → **Pause**, **Stop music** and **Stop now** are there, and can be pressed.
-5. Press **Close** and stop the music. → The line is back. Start the game's clock. → It is gone.
+5. Press **Close** and stop the music. → The line is back. Press its **×**. → It is gone on the phone, and still on the desk. Start a **New game**.
+   → It is back. Start the game's clock. → It is gone.
 
 ### C14. Plan the songs on a tablet and a phone **[HW]**
 

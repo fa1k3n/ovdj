@@ -3,7 +3,7 @@ import { createRequire } from 'node:module';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import { texts } from './words.mjs';
-const { kindOf, qrSvg, whoScored, whoTyped, wrongOwn, networkCommand, gameOn, beforeGame, feedOf, feedText, split, quote, Framer, anyDucked, announceCommands, stopCommands, padCommand, newGameCommand, resendsItself, stopNowCommands,
+const { kindOf, qrSvg, whoScored, whoTyped, wrongOwn, networkCommand, gameOn, beforeGame, troubleKeys, stillClosed, feedOf, feedText, split, quote, Framer, anyDucked, announceCommands, stopCommands, padCommand, newGameCommand, resendsItself, stopNowCommands,
   stoppableLanes, stopOrder, groupsOf, nextUp, nextEffectAddr, gameTypePreview, gameTypeFile, gameTypeWords, gameTypeIn, refusalReason, laneSound, addToLane, removeFromLane, cueOnLane, laneMixes, planAdd, planMove, planTake, padLayout, sheetDefaultHeight, personName, readoutOrder,
   lineupState, startOf, waveBars, setupNote, laneTime, laneRuns, standbyPlan, teamsCommand, clockCommand, nextPeriod, nextPeriodText, formatLabel, formatBreak, handsOver, handOverOf, coverLayer, howOver, ARMS, spotifySays, accountOf,
   tr, languageOf, setLanguage, told, toldRefusal } = createRequire(import.meta.url)('../app.js');
@@ -445,5 +445,16 @@ const found = { is: 'bad', checks: [{ check: 'sound', is: 'ok' }, { check: 'ovr'
 const names = l => l.map(c => c.check).join(' ');
 assert.deepEqual([names(beforeGame(found, true).trouble), names(beforeGame(found, true).fine)], ['songs spotify', 'sound engine ovr']);
 assert.equal(beforeGame(null, true).is, 'wait');
+// RW-60: the closed line comes back for something new alone (#823)
+{
+  const say = (...checks) => ({ is: checks.some(c => c.is === 'bad') ? 'bad' : checks.some(c => c.is === 'wait') ? 'wait' : checks.length ? 'warn' : 'ok', checks });
+  const songs = (is, ...clips) => ({ check: 'songs', is, missing: clips.map(clip => ({ clip })) }), sp = { check: 'spotify', is: 'warn' };
+  const shut = troubleKeys(say(songs('warn', 'a'), sp)), stays = c => !!stillClosed(shut, c);
+  assert.deepEqual([stays(say(songs('warn', 'a'), sp)), stays(say(sp)), stays(say()), stays(null)], [true, true, true, true]);
+  assert.deepEqual([stays(say(songs('warn', 'a', 'b'), sp)), stays(say(songs('bad', 'a'))), stays(say({ check: 'ovr', is: 'warn' }))], [false, false, false]);
+  assert.equal(stillClosed(stillClosed(shut, say(sp)), say(songs('warn', 'a'), sp)), null, 'gone and back again is new');
+  assert.equal(stillClosed(shut, { is: 'wait', checks: [] }), shut, 'nothing is known yet');
+  assert.ok(stillClosed(troubleKeys(say()), say()), 'the green one stays closed too');
+}
 assert.deepEqual([beforeGame(found, false).is, beforeGame(found, false).fine.every(c => c.is === 'unknown')], ['bad', true], 'nothing is guessed without the engine');
 console.log('ovcp-web: parser, framing, stop, announce, pad taps, operator rules, groups, pad layout, line-ups, standby output, teams, languages ok');
