@@ -1,4 +1,5 @@
 // A portable kit's updates (#490, DC-175, DC-176) against a fake engine, whose web port takes what is sent, and a fake GitHub.
+#include "boxkeys.h"
 #include "kitupdate.h"
 #include "ovcpclient.h"
 #include "settings.h"
@@ -10,6 +11,7 @@
 #include <QRegularExpression>
 #include <QSignalSpy>
 #include <QStandardPaths>
+#include <QSslServer>
 #include <QTcpServer>
 #include <QTcpSocket>
 #include <QTemporaryDir>
@@ -23,25 +25,34 @@ public:
     QPointer<QTcpSocket> sock;
     QStringList lines;
     QString access = "full", update, network;
+    /// A box's encrypted port (#664), and what HELLO says of it.
+    QSslServer secure;
+    QString says664;
 
     FakeKit() {
         server.listen(QHostAddress::LocalHost);
-        connect(&server, &QTcpServer::newConnection, this, [this] {
-            sock = server.nextPendingConnection();
-            connect(sock, &QTcpSocket::readyRead, this, [this] {
+        take(&server);
+        take(&secure);
+    }
+    void take(QTcpServer *from) {
+        connect(from, &QTcpServer::pendingConnectionAvailable, this, [this, from] {
+            sock = from->nextPendingConnection();
+            const auto read = [this] {
                 while (sock && sock->canReadLine()) {
                     const QString line = QString::fromUtf8(sock->readLine()).trimmed(), cmd = line.section(' ', 2), name = cmd.section(' ', 0, 0);
                     lines << cmd;
                     QString out = "202 " + name + " OK";
                     if (name == "HELLO")
-                        out = QString("201 HELLO OK\r\n{\"access\":\"%1\"}").arg(access);
+                        out = QString("201 HELLO OK\r\n{\"access\":\"%1\"%2}").arg(access, says664);
                     else if (cmd == "SUBSCRIBE")
                         out = "201 SUBSCRIBE OK\r\n{\"channels\":{}" + (update.isEmpty() ? "" : ",\"update\":" + update) + (network.isEmpty() ? "" : ",\"network\":" + network) + "}";
                     else if (name == "CLS" || name == "SESSION" || name == "STREAMING" || name == "MEDIA")
                         out = "200 " + name + " OK\r\n";
                     sock->write(("RES " + line.section(' ', 1, 1) + " " + out + "\r\n").toUtf8());
                 }
-            });
+            };
+            connect(sock, &QTcpSocket::readyRead, this, read);
+            read(); // what came with the end of the handshake
         });
     }
     ~FakeKit() override { gone(); }
@@ -66,17 +77,25 @@ public:
     QTcpServer server;
     QMap<QString, QByteArray> answers;
     QStringList heads;
+    /// Those of `heads` that came encrypted.
+    QStringList encrypted;
     QByteArray body;
     int closed = 0;
 
+    QSslServer secure;
+
     FakeWeb() {
         server.listen(QHostAddress::LocalHost);
-        connect(&server, &QTcpServer::newConnection, this, [this] {
-            auto *s = server.nextPendingConnection();
+        take(&server);
+        take(&secure);
+    }
+    void take(QTcpServer *from) {
+        connect(from, &QTcpServer::pendingConnectionAvailable, this, [this, from] {
+            auto *s = from->nextPendingConnection();
             auto *in = new QByteArray;
             connect(s, &QObject::destroyed, this, [in] { delete in; });
             connect(s, &QTcpSocket::disconnected, this, [this] { ++closed; });
-            connect(s, &QTcpSocket::readyRead, this, [this, s, in] {
+            const auto read = [this, s, in] {
                 *in += s->readAll();
                 const auto end = in->indexOf("\r\n\r\n");
                 if (end < 0)
@@ -84,14 +103,19 @@ public:
                 const QString head = QString::fromUtf8(in->first(end));
                 static const QRegularExpression size("content-length: (\\d+)", QRegularExpression::CaseInsensitiveOption);
                 body = in->mid(end + 4);
-                if (heads.isEmpty() || heads.last() != head)
+                if (heads.isEmpty() || heads.last() != head) {
                     heads << head;
+                    if (qobject_cast<QSslSocket *>(s))
+                        encrypted << head;
+                }
                 const QString path = head.section(' ', 1, 1);
                 if (body.size() < size.match(head).captured(1).toLongLong() || !answers.contains(path))
                     return;
                 s->write(answers[path]);
                 s->disconnectFromHost();
-            });
+            };
+            connect(s, &QTcpSocket::readyRead, this, read);
+            read();
         });
     }
     static QByteArray http(const QByteArray &body, const char *code = "200 OK") { return QByteArray("HTTP/1.1 ") + code + "\r\nConnection: close\r\nContent-Length: " + QByteArray::number(body.size()) + "\r\n\r\n" + body; }
@@ -436,6 +460,31 @@ private slots:
         QVERIFY(QDir(KitUpdate::folder()).entryList(QDir::Files).isEmpty()); // removed as soon as the answer is here, on Windows too
         up->press("ok");
         QCOMPARE(state(), "ready");
+    }
+    void aBoxGetsItEncryptedAndOnlyWithItsKey() { // #664
+        kit->update = told("ready");
+        release("1.1");
+        kit->secure.setSslConfiguration(boxOf(One, OneKey));
+        web->secure.setSslConfiguration(boxOf(Renewed, OneKey));
+        QVERIFY(kit->secure.listen(QHostAddress::LocalHost));
+        QVERIFY(web->secure.listen(QHostAddress::LocalHost));
+        kit->says664 = QString(",\"secure\":{\"ovcp\":%1,\"web\":%2}").arg(kit->secure.serverPort()).arg(web->secure.serverPort());
+        client->setElsewhere();
+        start();
+        QTRY_VERIFY(!client->key().isEmpty());
+        QTRY_COMPARE(title(), "OV DJ 1.1 is ready for OV DJ Engine");
+        // somebody else's port: not a word to it
+        web->secure.setSslConfiguration(boxOf(Other, OtherKey));
+        up->press("install");
+        QTRY_COMPARE_WITH_TIMEOUT(title(), "The update was not sent", 15000);
+        const auto sent = [this] { return web->heads.filter("/update"); };
+        QCOMPARE(sent(), QStringList());
+        // and its own
+        web->secure.setSslConfiguration(boxOf(Renewed, OneKey));
+        up->press("install");
+        QTRY_COMPARE(sent().size(), 1);
+        QCOMPARE(web->encrypted, sent());
+        QTRY_COMPARE(web->body, file);
     }
     void aFileChosenByHand() {
         kit->update = told("none");

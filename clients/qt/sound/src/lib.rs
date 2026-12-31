@@ -6,6 +6,7 @@
 //! `ovcp/src/server.rs`), the other the sound card. Between them is a [`Buffer`]. Each tries again by itself. The other way, the speaker's voice: [`voice`].
 
 pub mod player;
+mod secure;
 pub mod voice;
 
 use std::ffi::{CStr, CString, c_char};
@@ -15,6 +16,7 @@ use std::sync::{Arc, Mutex, MutexGuard};
 use std::time::{Duration, Instant};
 
 use player::{Player, PsPlayer};
+use secure::Way;
 
 use opusic_c::{Channels, Decoder, SampleRate};
 use ovdj_link::buffer::Buffer;
@@ -68,13 +70,13 @@ pub struct Listen {
 pub type PsListen = Listen;
 
 impl Listen {
-    pub fn start(host: &str, port: u16, token: &str, output: &str) -> Listen {
+    pub fn start(host: &str, port: u16, token: &str, key: &str, output: &str) -> Listen {
         let s: Arc<Shared> = Arc::default();
-        let (net, card, host, token, output) = (s.clone(), s.clone(), host.to_string(), token.to_string(), output.to_string());
+        let (net, card, host, token, key, output) = (s.clone(), s.clone(), host.to_string(), token.to_string(), key.to_string(), output.to_string());
         let threads = [
             std::thread::Builder::new().name("listen".into()).spawn(move || {
                 while !net.over() {
-                    let e = connection(&net, &host, port, &token).err().unwrap_or_default();
+                    let e = connection(&net, &host, port, &token, &key).err().unwrap_or_default();
                     let mut st = lock(&net.state);
                     st.on = false;
                     st.net = e;
@@ -178,8 +180,8 @@ fn on(s: &Arc<Shared>, output: &str) -> Result<(), String> {
     Ok(())
 }
 
-/// A connection to the server's `/sound`, with the first message sent.
-fn connect(host: &str, port: u16, first: &serde_json::Value) -> Result<WebSocket<TcpStream>, String> {
+/// A connection to the server's `/sound`, with the first message sent. With `key`, a box's, it is encrypted, and only with that key.
+fn connect(host: &str, port: u16, key: &str, first: &serde_json::Value) -> Result<WebSocket<Way>, String> {
     let text = |e: std::io::Error| e.to_string();
     let mut tcp = Err("the server's name is not known here".to_string());
     for at in (host, port).to_socket_addrs().map_err(text)? {
@@ -193,14 +195,16 @@ fn connect(host: &str, port: u16, first: &serde_json::Value) -> Result<WebSocket
     tcp.set_write_timeout(Some(WAIT)).map_err(text)?;
     tcp.set_nodelay(true).map_err(text)?;
     let name = if host.contains(':') { format!("[{host}]") } else { host.to_string() };
-    let (mut ws, _) = tungstenite::client(format!("ws://{name}:{port}/sound"), tcp).map_err(|e| e.to_string())?;
+    let way = if key.is_empty() { Way::Plain(tcp) } else { secure::way(tcp, key)? };
+    let scheme = if key.is_empty() { "ws" } else { "wss" };
+    let (mut ws, _) = tungstenite::client(format!("{scheme}://{name}:{port}/sound"), way).map_err(|e| e.to_string())?;
     ws.send(Message::text(first.to_string())).map_err(|e| e.to_string())?;
     Ok(ws)
 }
 
 /// One connection for the headphones, from beginning to end.
-fn connection(s: &Shared, host: &str, port: u16, token: &str) -> Result<(), String> {
-    let mut ws = connect(host, port, &serde_json::json!({ "token": token }))?;
+fn connection(s: &Shared, host: &str, port: u16, token: &str, key: &str) -> Result<(), String> {
+    let mut ws = connect(host, port, key, &serde_json::json!({ "token": token }))?;
     let mut dec = Decoder::new(Channels::Stereo, SampleRate::Hz48000).map_err(|e| format!("Opus: {e:?}"))?;
     let mut pcm = vec![0f32; FRAME];
     let mut next = None::<u32>;
@@ -271,9 +275,9 @@ pub type PsVoice = voice::Voice;
 /// # Safety
 /// Each text is null or a C string.
 #[unsafe(no_mangle)]
-pub unsafe extern "C" fn ps_voice(host: *const c_char, port: u16, token: *const c_char, name: *const c_char, input: *const c_char) -> *mut PsVoice {
-    let (host, token, name, input) = unsafe { (take(host), take(token), take(name), take(input)) };
-    Box::into_raw(Box::new(voice::Voice::start(&host, port, &token, &name, &input)))
+pub unsafe extern "C" fn ps_voice(host: *const c_char, port: u16, token: *const c_char, key: *const c_char, name: *const c_char, input: *const c_char) -> *mut PsVoice {
+    let (host, token, key, name, input) = unsafe { (take(host), take(token), take(key), take(name), take(input)) };
+    Box::into_raw(Box::new(voice::Voice::start(&host, port, &token, &key, &name, &input)))
 }
 
 /// # Safety
@@ -322,9 +326,9 @@ pub unsafe extern "C" fn ps_voice_stop(v: *mut PsVoice) {
 /// # Safety
 /// Each text is null or a C string.
 #[unsafe(no_mangle)]
-pub unsafe extern "C" fn ps_listen(host: *const c_char, port: u16, token: *const c_char, output: *const c_char) -> *mut PsListen {
-    let (host, token, output) = unsafe { (take(host), take(token), take(output)) };
-    Box::into_raw(Box::new(Listen::start(&host, port, &token, &output)))
+pub unsafe extern "C" fn ps_listen(host: *const c_char, port: u16, token: *const c_char, key: *const c_char, output: *const c_char) -> *mut PsListen {
+    let (host, token, key, output) = unsafe { (take(host), take(token), take(key), take(output)) };
+    Box::into_raw(Box::new(Listen::start(&host, port, &token, &key, &output)))
 }
 
 /// # Safety

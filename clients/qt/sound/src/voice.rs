@@ -5,7 +5,6 @@
 //! what the card gives, sent at once.
 
 use std::collections::VecDeque;
-use std::net::TcpStream;
 use std::sync::atomic::{AtomicBool, AtomicU32, Ordering};
 use std::sync::{Arc, Mutex, mpsc};
 use std::time::{Duration, Instant};
@@ -15,6 +14,7 @@ use ovdj_link::card::Running;
 use ovdj_link::{RATE, card, kind, message, parse};
 use tungstenite::{Message, WebSocket};
 
+use crate::secure::Way;
 use crate::{connect, lock, null};
 
 /// A piece, samples: 10 ms.
@@ -60,7 +60,7 @@ pub struct Voice {
 }
 
 impl Voice {
-    pub fn start(host: &str, port: u16, token: &str, name: &str, input: &str) -> Voice {
+    pub fn start(host: &str, port: u16, token: &str, key: &str, name: &str, input: &str) -> Voice {
         let s = Arc::new(Shared {
             over: AtomicBool::new(false),
             hold: AtomicBool::new(false),
@@ -79,8 +79,8 @@ impl Voice {
                 channel: 0,
             }),
         });
-        let (t, host, token, name, input) = (s.clone(), host.to_string(), token.to_string(), name.to_string(), input.to_string());
-        let r = std::thread::Builder::new().name("voice".into()).spawn(move || run(&t, &host, port, &token, &name, &input));
+        let (t, host, token, key, name, input) = (s.clone(), host.to_string(), token.to_string(), key.to_string(), name.to_string(), input.to_string());
+        let r = std::thread::Builder::new().name("voice".into()).spawn(move || run(&t, &host, port, (&token, &key), &name, &input));
         if let Err(e) = r {
             lock(&s.state).error = e.to_string();
         }
@@ -250,10 +250,10 @@ impl Open {
     }
 }
 
-fn run(s: &Shared, host: &str, port: u16, token: &str, name: &str, input: &str) {
+fn run(s: &Shared, host: &str, port: u16, let_in: (&str, &str), name: &str, input: &str) {
     let mut mic = None;
     while !s.over.load(Ordering::Relaxed) {
-        let r = connection(s, host, port, token, name, input, &mut mic);
+        let r = connection(s, host, port, let_in, name, input, &mut mic);
         let mut st = lock(&s.state);
         st.delay = None;
         if st.is != "refused" {
@@ -296,12 +296,12 @@ fn tried(s: &Shared, input: &str, mic: &mut Option<Open>) -> Result<(), String> 
     r
 }
 
-fn send(ws: &mut WebSocket<TcpStream>, m: Message) -> Result<(), String> {
+fn send(ws: &mut WebSocket<Way>, m: Message) -> Result<(), String> {
     ws.send(m).map_err(|e| e.to_string())
 }
 
 /// A message that has come, or none now.
-fn read(ws: &mut WebSocket<TcpStream>) -> Result<Option<Message>, String> {
+fn read(ws: &mut WebSocket<Way>) -> Result<Option<Message>, String> {
     match ws.read() {
         Ok(m) => Ok(Some(m)),
         Err(tungstenite::Error::Io(e)) if matches!(e.kind(), std::io::ErrorKind::WouldBlock | std::io::ErrorKind::TimedOut) => Ok(None),
@@ -309,13 +309,13 @@ fn read(ws: &mut WebSocket<TcpStream>) -> Result<Option<Message>, String> {
     }
 }
 
-fn connection(s: &Shared, host: &str, port: u16, token: &str, name: &str, input: &str, mic: &mut Option<Open>) -> Result<(), String> {
-    let mut ws = connect(host, port, &serde_json::json!({"token": token, "name": name, "voice": true}))?;
+fn connection(s: &Shared, host: &str, port: u16, (token, key): (&str, &str), name: &str, input: &str, mic: &mut Option<Open>) -> Result<(), String> {
+    let mut ws = connect(host, port, key, &serde_json::json!({"token": token, "name": name, "voice": true}))?;
     let mut enc = Encoder::new(Channels::Mono, SampleRate::Hz48000, Application::LowDelay).map_err(|e| format!("Opus: {e:?}"))?;
     enc.set_bitrate(Bitrate::Value(64_000)).map_err(|e| format!("Opus: {e:?}"))?;
     let codec = enc.get_look_ahead().unwrap_or(0) as f32 * 1000.0 / RATE as f32;
     let ms = |d: u64| Some(Duration::from_millis(d));
-    ws.get_ref().set_read_timeout(ms(1)).map_err(|e| e.to_string())?;
+    ws.get_ref().tcp().set_read_timeout(ms(1)).map_err(|e| e.to_string())?;
     let mut opus = vec![0u8; 1500];
     // when each of the last packets went
     let mut sent = [None::<Instant>; 256];
@@ -496,12 +496,12 @@ mod tests {
         let l = std::net::TcpListener::bind("127.0.0.1:0").unwrap();
         let v = Voice::start("127.0.0.1", l.local_addr().unwrap().port(), "t", "desk", "");
         let mut ws = tungstenite::accept(l.accept().unwrap().0).unwrap();
-        ws.get_ref().set_read_timeout(Some(Duration::from_secs(5))).unwrap();
+        ws.get_ref().tcp().set_read_timeout(Some(Duration::from_secs(5))).unwrap();
         assert!(ws.read().unwrap().to_string().contains(r#""voice":true"#));
         ws.send(Message::text(r#"{"ok":true}"#)).unwrap();
         v.hold(true, 0.3, 2);
         // each time: it asks, and then its packets come one after another
-        let talks = |ws: &mut WebSocket<TcpStream>| {
+        let talks = |ws: &mut WebSocket<Way>| {
             loop {
                 if let Message::Text(t) = ws.read().unwrap() {
                     let t: serde_json::Value = serde_json::from_str(t.as_str()).unwrap();

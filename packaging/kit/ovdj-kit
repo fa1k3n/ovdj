@@ -495,7 +495,7 @@ wifi() {
             if [ -t 0 ]; then read -r -s -p "Password for $name (none: Enter): " password; echo; else IFS= read -r password || true; fi
             [ -z "$password" ] || check_password "$password"
             go_join '' "$name" "$password"
-            echo "The kit is on $name. Open http://ovdj.local on a phone on the same network." ;;
+            echo "The kit is on $name. Open https://ovdj.local on a phone on the same network." ;;
         *) die "$usage" ;;
     esac
 }

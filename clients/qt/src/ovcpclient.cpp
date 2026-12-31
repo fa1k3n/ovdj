@@ -3,7 +3,9 @@
 #include "ovcpline.h"
 
 #include <utility>
+#include <QCryptographicHash>
 #include <QElapsedTimer>
+#include <QHostAddress>
 #include <QDateTime>
 #include <QDir>
 #include <QFile>
@@ -16,6 +18,7 @@
 #include <QRandomGenerator>
 #include <QRegularExpression>
 #include <QSaveFile>
+#include <QSslCertificate>
 #include <algorithm>
 #ifdef Q_OS_WIN
 #ifndef NOMINMAX
@@ -25,6 +28,11 @@
 #else
 #include <sys/socket.h>
 #endif
+
+/// Where a box takes encrypted connections (#664), beside 5270.
+static constexpr quint16 SecurePort = 5273;
+/// How long one may take to agree on the encryption: where it may be that there is none, and where there is.
+static constexpr int AgreeMs = 2500, SureMs = 10000;
 
 /// A keepalive is not anybody's press: it is never late.
 static constexpr qint64 NoPress = -1;
@@ -88,13 +96,24 @@ OvcpClient::OvcpClient(QObject *parent) : QObject(parent), m_name(defaultName())
     m_clock.start();
     setLate(m_lateMs);
     connect(&m_check, &QTimer::timeout, this, &OvcpClient::checkSent);
-    connect(&m_socket, &QTcpSocket::connected, this, &OvcpClient::onConnected);
-    connect(&m_socket, &QTcpSocket::disconnected, this, &OvcpClient::onLost);
-    connect(&m_socket, &QTcpSocket::errorOccurred, this, [this] {
+    connect(&m_socket, &QSslSocket::connected, this, [this] {
+        if (!m_secure)
+            onConnected();
+    });
+    // no issuer stands behind a box's own certificate: onEncrypted() looks at its key, before anything is sent
+    connect(&m_socket, &QSslSocket::sslErrors, this, [this] { m_socket.ignoreSslErrors(); });
+    connect(&m_socket, &QSslSocket::encrypted, this, &OvcpClient::onEncrypted);
+    connect(&m_socket, &QSslSocket::disconnected, this, &OvcpClient::onLost);
+    connect(&m_socket, &QSslSocket::errorOccurred, this, [this] {
         if (m_socket.state() != QAbstractSocket::ConnectedState)
             onLost();
     });
-    connect(&m_socket, &QTcpSocket::readyRead, this, &OvcpClient::onReadyRead);
+    connect(&m_socket, &QSslSocket::readyRead, this, &OvcpClient::onReadyRead);
+    m_agree.setSingleShot(true);
+    connect(&m_agree, &QTimer::timeout, this, [this] {
+        m_socket.abort();
+        onLost();
+    });
     m_more.setSingleShot(true);
     connect(&m_more, &QTimer::timeout, this, &OvcpClient::onReadyRead);
 }
@@ -142,6 +161,8 @@ void OvcpClient::setAddress(const QString &address) {
     m_address = a;
     m_host = host;
     m_port = port;
+    m_second = false;
+    setStranger(false);
     emit addressChanged();
     if (m_running) {
         m_socket.abort();
@@ -182,7 +203,98 @@ void OvcpClient::open() {
     if (!m_running || m_socket.state() != QAbstractSocket::UnconnectedState)
         return;
     m_framer.reset();
-    m_socket.connectToHost(m_host, m_port);
+    bool sure = false;
+    const quint16 port = securePort(&sure);
+    // what this computer was let in with in plain text is an engine that is no box, or a box from before #664, which can be updated from here
+    const bool plainFirst = m_plainBefore == m_address || (paired() && !known().contains("key"));
+    m_secure = port && (sure || plainFirst == m_second);
+    if (!m_secure) {
+        m_socket.connectToHost(m_host, m_port);
+        return;
+    }
+    m_agree.start(sure ? SureMs : AgreeMs);
+    m_socket.connectToHostEncrypted(m_host, port);
+}
+
+quint16 OvcpClient::securePort(bool *sure) const {
+    const QHostAddress at(m_host);
+    *sure = false;
+    if (!m_elsewhere && (at.isLoopback() || m_host == "localhost"))
+        return 0; // on this computer nobody listens in
+    const auto remembered = quint16(known().value("secure").toInt()), said = m_said.value(m_address);
+    *sure = remembered || said || m_port == SecurePort;
+    return remembered ? remembered : said ? said : m_port == DefaultPort || m_port == SecurePort ? SecurePort : 0;
+}
+
+QString OvcpClient::keyOf(const QByteArray &der) {
+    // Certificate { tbsCertificate { [0] version, serial, signature, issuer, validity, subject, subjectPublicKeyInfo, … } … }
+    qsizetype at = 0;
+    /// The next part from `at`: where its content begins, and it ends; false when it is not whole.
+    const auto part = [&](qsizetype *begin, qsizetype *end) {
+        if (at + 2 > der.size())
+            return false;
+        qsizetype i = at + 1, n = quint8(der[i++]);
+        if (n & 0x80) {
+            int more = int(n & 0x7f);
+            if (more < 1 || more > 4 || i + more > der.size())
+                return false;
+            for (n = 0; more--;)
+                n = n << 8 | quint8(der[i++]);
+        }
+        *begin = i;
+        *end = i + n;
+        return *end <= der.size();
+    };
+    qsizetype begin, end;
+    for (int into = 0; into < 2; ++into) {
+        if (!part(&begin, &end))
+            return {};
+        at = begin;
+    }
+    if (at < der.size() && quint8(der[at]) == 0xa0) {
+        if (!part(&begin, &end))
+            return {};
+        at = end;
+    }
+    for (int past = 0; past < 5; ++past) {
+        if (!part(&begin, &end))
+            return {};
+        at = end;
+    }
+    if (!part(&begin, &end))
+        return {};
+    return QString::fromLatin1(QCryptographicHash::hash(der.sliced(at, end - at), QCryptographicHash::Sha256).toHex());
+}
+
+void OvcpClient::onEncrypted() {
+    m_key = keyOf(m_socket.peerCertificate().toDer());
+    const QString mine = known().value("key").toString();
+    if (m_key.isEmpty() || (!mine.isEmpty() && mine != m_key)) {
+        emit notice(tr("%1 has another key than the Engine this computer paired with: nothing is sent").arg(m_address));
+        setStranger(true);
+        m_socket.abort();
+        onLost();
+        return;
+    }
+    setStranger(false);
+    onConnected();
+}
+
+void OvcpClient::setStranger(bool on) {
+    if (std::exchange(m_stranger, on) != on)
+        emit strangerChanged();
+}
+
+void OvcpClient::acceptStranger() {
+    if (!m_stranger)
+        return;
+    // still never in plain text
+    m_said[m_address] = quint16(known().value("secure").toInt(SecurePort));
+    m_pairings.remove(m_address);
+    keepPairings();
+    setStranger(false);
+    emit accessChanged();
+    tryNow();
 }
 
 void OvcpClient::setKeepalive(int everyMs, int deadMs) {
@@ -246,6 +358,10 @@ void OvcpClient::giveUp(int silentMs) {
 
 void OvcpClient::onConnected() {
     m_backoff = 500;
+    m_agree.stop();
+    m_second = false;
+    m_plainBefore = m_secure ? QString() : m_address;
+    m_secureWeb = 0;
     m_connected = true;
     m_pingReq.clear();
     m_ping.start();
@@ -257,8 +373,9 @@ void OvcpClient::onConnected() {
 
 /// Says who this is, with the token this server gave; then begins, unless the PIN is asked for first.
 void OvcpClient::hello() {
-    const QJsonObject p = m_pairings.value(m_address).toObject();
-    const QString token = p.value("token").toString();
+    const QJsonObject p = known();
+    // one that was given in plain text is not for an encrypted connection, nor the other way
+    const QString token = p.contains("key") == m_secure ? p.value("token").toString() : QString();
     request("HELLO " + Protocol + " " + OvcpLine::quote(token.isEmpty() ? m_name : p.value("name").toString()) + (token.isEmpty() ? QString() : " TOKEN " + token),
             [this, token](const OvcpMessage &m) {
                 if (m.code == 503 && !token.isEmpty()) {
@@ -266,6 +383,18 @@ void OvcpClient::hello() {
                     setPairing({}, {});
                     hello();
                     return;
+                }
+                const QJsonObject secure = m.ok() ? m.json().value("secure").toObject() : QJsonObject();
+                m_secureWeb = quint16(secure.value("web").toInt());
+                if (const auto port = quint16(secure.value("ovcp").toInt()); port && !m_secure) {
+                    m_said[m_address] = port;
+                    if (bool sure; securePort(&sure)) {
+                        // a box: nothing more in plain text, least of all the PIN
+                        m_socket.abort();
+                        onLost();
+                        tryNow();
+                        return;
+                    }
                 }
                 const QString a = m.ok() ? m.json().value("access").toString() : QString();
                 m_soundPort = quint16(m.ok() ? m.json().value("sound").toInt() : 0);
@@ -302,17 +431,30 @@ void OvcpClient::setPairingFile(const QString &path) {
 }
 
 void OvcpClient::setPairing(const QString &name, const QString &token) {
-    if (token.isEmpty())
+    QJsonObject p;
+    if (!token.isEmpty())
+        p = {{"name", name}, {"token", token}};
+    if (m_secure && m_connected) {
+        // also when the box has forgotten this computer: it is the same box
+        p["key"] = m_key;
+        bool sure;
+        p["secure"] = securePort(&sure);
+    }
+    if (p.isEmpty())
         m_pairings.remove(m_address);
     else
-        m_pairings[m_address] = QJsonObject{{"name", name}, {"token", token}};
+        m_pairings[m_address] = p;
+    keepPairings();
+    emit accessChanged();
+}
+
+void OvcpClient::keepPairings() {
     if (!m_pairFile.isEmpty()) {
         QDir().mkpath(QFileInfo(m_pairFile).path());
         QSaveFile f(m_pairFile);
         if (!f.open(QIODevice::WriteOnly) || !f.setPermissions(QFile::ReadOwner | QFile::WriteOwner) || f.write(QJsonDocument(m_pairings).toJson()) < 0 || !f.commit())
             emit notice(tr("the pairing could not be kept: %1").arg(f.errorString()));
     }
-    emit accessChanged();
 }
 
 void OvcpClient::pair(const QString &pin) {
@@ -348,7 +490,7 @@ void OvcpClient::openPairing() {
 void OvcpClient::unpair() {
     if (!paired())
         return;
-    const QString name = m_pairings.value(m_address).toObject().value("name").toString();
+    const QString name = pairedName();
     request("UNPAIR " + OvcpLine::quote(name));
     m_socket.flush();
     setPairing({}, {});
@@ -399,12 +541,14 @@ void OvcpClient::askState() {
 }
 
 void OvcpClient::onLost() {
+    m_agree.stop();
     m_ping.stop();
     m_check.stop();
     m_onTheWay.clear();
     m_pingReq.clear();
     m_pending.clear();
     m_framer.reset();
+    const bool was = m_connected;
     if (m_connected) {
         m_connected = false;
         emit notice(tr("lost the connection to %1").arg(m_address));
@@ -416,6 +560,14 @@ void OvcpClient::onLost() {
         emit connectedChanged();
     }
     if (m_running && !m_retry.isActive()) {
+        bool sure = false;
+        if (!was && securePort(&sure) && !sure) {
+            m_second = !m_second;
+            if (m_second) { // the other way at once
+                m_retry.start(0);
+                return;
+            }
+        }
         m_retry.start(m_backoff);
         m_backoff = std::min(m_backoff * 2, 5000);
     }

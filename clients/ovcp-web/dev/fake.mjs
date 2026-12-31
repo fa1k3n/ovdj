@@ -14,6 +14,7 @@
 // /fake/ovr?on=false (OVR feeds nothing, as MATCH GAMETIME OFF and MATCH MATCHDATA OFF from another screen; on=true: both),
 // /fake/ovr?report=true (OVR's next report: its own score again, unless the score is kept by hand),
 // /fake/silence?ms= (a pulled cable: connections stay open but nothing is answered or sent, new ones hang; ms=0 ends it),
+// /fake/encrypted (a box on the venue's network, #664: plain http has only the page that leads to https; ?back=1 ends it),
 // /fake/hold?cmd=PLAY (commands starting so run but their reply is lost; cmd= ends it),
 // /fake/lag?ms=1500 (replies and events reach the screens that much later, as over a slow network; ms=0 ends it), /fake/log (JSON: the commands received and run),
 // /fake/roster?away=none (a line-up not published yet), /fake/pregame?mins=8 (the game starts in 8 min, 0–0),
@@ -78,6 +79,7 @@ let session = { name: 'Saturday', modified: false };
 let alerts = [];   // what the scripts tell (/fake/alert)
 let wrong = {};    // what CHECK finds (/fake/check)
 let automation = [];   // the automations (/fake/goalsongs)
+let encrypted = false;   // plain http has only the way to https (/fake/encrypted)
 let noChannels = null, noLanes = null;   // the channels while /fake/nochannels has them gone
 
 const P = (number, first, last) => ({ number, first, last });
@@ -742,6 +744,8 @@ const server = http.createServer((req, res) => {
     });
     return;
   }
+  // a box on a network that is not its own (#664), after /fake/encrypted
+  if (encrypted && u.pathname === '/') { res.setHeader('x-ovdj-only-encrypted', 'yes'); return res.end('<title>Open OV DJ encrypted</title>'); }
   if (u.pathname.startsWith('/fake/')) {
     // /fake/picture?clip=goals/glory-days: that file has a cover from now on, and MEDIA says it changed.
     if (u.pathname === '/fake/picture') { pictures.add(u.searchParams.get('clip')); event('MEDIA', { added: [u.searchParams.get('clip')], removed: [], renamed: [] }, 'STATE'); return res.end('ok'); }
@@ -749,6 +753,7 @@ const server = http.createServer((req, res) => {
     switch (u.pathname) {
       case '/fake/silence': silentUntil = Date.now() + (+q.ms || 0); break;
       case '/fake/hold': hold = (q.cmd || '').toUpperCase(); break;
+      case '/fake/encrypted': encrypted = !q.back; refuseUntil = encrypted ? Infinity : 0; if (encrypted) for (const c of clients) c.sock.destroy(); break;
       case '/fake/lag': lagMs = +q.ms || 0; break;
       case '/fake/log': res.end(JSON.stringify({ received, ran, lastStop, score: match.score, session })); return;
       case '/fake/drop': refuseUntil = Date.now() + (+q.ms || 0); for (const c of clients) c.sock.destroy(); break;

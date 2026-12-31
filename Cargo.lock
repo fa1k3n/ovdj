@@ -1773,7 +1773,9 @@ dependencies = [
  "opusic-c",
  "ovdj-link",
  "rodio",
+ "rustls",
  "serde_json",
+ "sha2",
  "tungstenite",
 ]
 
