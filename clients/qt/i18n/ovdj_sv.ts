@@ -3100,16 +3100,16 @@
         <translation>Para ihop en enhet till</translation>
     </message>
     <message>
-        <source>Hide the code</source>
-        <translation>Göm koden</translation>
-    </message>
-    <message>
         <source>Done</source>
         <translation>Klar</translation>
     </message>
     <message>
         <source>Hide the PIN</source>
         <translation>Göm PIN-koden</translation>
+    </message>
+    <message>
+        <source>Hide the codes</source>
+        <translation>Göm koderna</translation>
     </message>
     <message>
         <source>Forget this computer</source>
@@ -3124,10 +3124,6 @@
         <translation>Släpp in en till</translation>
     </message>
     <message>
-        <source>Scan this with the phone's camera</source>
-        <translation>Skanna den här med telefonens kamera</translation>
-    </message>
-    <message>
         <source>Good for %1 min, and for one device.</source>
         <translation>Gäller i %1 min, och för en enhet.</translation>
     </message>
@@ -3136,8 +3132,24 @@
         <translation>Gjord av %1.</translation>
     </message>
     <message>
-        <source>The phone has to be on the Wi-Fi %1 first.</source>
-        <translation>Telefonen måste först vara på wifi-nätet %1.</translation>
+        <source>1. Join the Wi-Fi</source>
+        <translation>1. Anslut till wifi</translation>
+    </message>
+    <message>
+        <source>With the phone's camera. The Wi-Fi is %1.</source>
+        <translation>Med telefonens kamera. Wifi-nätet heter %1.</translation>
+    </message>
+    <message>
+        <source>2. Let it in</source>
+        <translation>2. Släpp in den</translation>
+    </message>
+    <message>
+        <source>Let it in</source>
+        <translation>Släpp in den</translation>
+    </message>
+    <message>
+        <source>The phone has to be on the Wi-Fi %1 first: Engine never gives away its password.</source>
+        <translation>Telefonen måste först vara på wifi-nätet %1: Engine lämnar aldrig ut dess lösenord.</translation>
     </message>
     <message>
         <source>View only</source>

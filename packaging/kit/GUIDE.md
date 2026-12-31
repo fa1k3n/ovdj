@@ -20,7 +20,7 @@ The songs on it are samples, made for the kit and free to use anywhere.
 
 A box with a display says there what to open on the phone, and, until a phone is connected, the Wi-Fi's password. While a song plays it shows the song, its cover, how long is left, how many devices are
 connected, and how loud the left and right sides are. With nothing on, it is darker after 10 minutes, and after 20 only the logo drifts over it: that
-spares the display. Any song wakes it, and so does the button, which then asks before it shuts down.
+spares the display. Any song wakes it, and so does the button.
 
 | Lamp | |
 |---|---|
@@ -162,8 +162,10 @@ Do not put `dtoverlay=gpio-shutdown` in `config.txt`: the kit reads the button i
 `sudo /usr/libexec/ovdj/ovdj-panel check` says which parts the Pi finds; whether the display works is only seen on it. Connect nothing else to GPIO3: when it goes
 to ground the kit shuts down. The USB Wi-Fi (MT7612U) is used instead of the Pi's own whenever it is there.
 
-**To switch it off:** press the button. The display says that it shuts down, and then that you can switch off; now use the power switch. While music
-plays or a game is on, or when only the logo is on the display, it asks for a second press within 4 seconds. While the kit updates, the button does nothing. When the kit is
+**The button turns the pages:** press it for a QR code that lets a phone in, press again for how the box is (temperature, Wi-Fi, internet, sound card), and again to go back. It goes back by itself after a minute.
+The signs at the bottom right say how the box is connected: a plug for a cable, bars for the venue's Wi-Fi, a mast for its own. A globe is beside the one that the internet goes by, and one that is lost is struck through.
+
+**To switch it off:** hold the button for 3 seconds. The display asks; press once within 4 seconds for yes. It says that it shuts down, and then that you can switch off; now use the power switch. While the kit updates, the button does nothing. When the kit is
 shut down and still has power, a press starts it again.
 
 ### On a Fedora of your own

@@ -945,11 +945,20 @@ function main() {
   // them, with `until`; `came` the name of the device that has used the link
   let other = null;
   const lasts = v => ({ ...v, until: Date.now() + v.seconds * 1000 });
-  function openOther() {
-    other = { at: 'pair', link: null, pin: null, readonly: false, came: '', asks: false };
+  async function openOther() {
+    const o = other = { at: '', wifi: null, link: null, pin: null, readonly: false, came: '', asks: false };
     $('letro').checked = false;
+    await askWifi();
+    if (other !== o) return;
+    o.at = o.wifi ? 'wifi' : 'pair';
     drawOther(); $('lettitle').focus({ preventScroll: true });
     askOther();
+  }
+  async function askWifi() {
+    const o = other, r = await send('NETWORK').catch(() => null);
+    if (other !== o || !r || r.code !== 201) return;
+    o.wifi = JSON.parse(r.line).qr || null;
+    if (!o.wifi && o.at === 'wifi') o.at = 'pair';
   }
   /** What the page now shown has to have, new when the old one has run out. */
   async function askOther() {
@@ -980,8 +989,9 @@ function main() {
     $('let').hidden = !o;
     if (!o) return;
     for (const b of $('letat').children) { b.classList.toggle('on', b.dataset.let === o.at); b.setAttribute('aria-pressed', b.dataset.let === o.at); }
-    $('letat').children[0].hidden = !!o.old;
-    const came = o.at === 'pair' && o.came, qr = came ? null : o.at === 'pair' && o.link ? o.link.qr : null, n = S.network || {};
+    $('letat').children[0].hidden = !o.wifi; $('letat').children[1].hidden = !!o.old;
+    $('letat').children[1].textContent = o.wifi ? tr('2 Pair') : tr('Pair');
+    const came = o.at === 'pair' && o.came, qr = came ? null : o.at === 'wifi' ? o.wifi : o.at === 'pair' && o.link ? o.link.qr : null, n = S.network || {};
     $('letqr').hidden = !qr;
     if (qr) morph($('letqr'), qrSvg(qr));
     $('letin').hidden = !came;
@@ -989,14 +999,14 @@ function main() {
     const pin = o.at === 'pin' ? o.pin : null, mins = v => Math.max(1, Math.ceil((v.until - Date.now()) / 60000));
     $('letpin').hidden = !(pin && pin.pin); $('letpin').textContent = pin && pin.pin || '';
     $('letlead').textContent = qr ? tr('Point the new phone\'s camera here') : pin && pin.pin ? tr('Type this PIN on the new device') : '';
-    $('letsays').textContent = came ? ''
+    $('letsays').textContent = came ? '' : o.at === 'wifi' ? tr('It joins the Wi-Fi {name}. If it says that there is no internet, stay on it.', { name: n.own || '' })
       : pin ? pin.pin ? tr('Good for {n} min, and for one device.', { n: mins(pin) }) : tr('Pairing is closed after wrong PINs. A new PIN in {n} min.', { n: mins(pin) })
-        : o.at === 'pair' && o.link ? [tr('Good for {n} min, and for one device.', { n: mins(o.link) }), paired ? tr('Made by {name}.', paired) : '', tr('The phone has to be on the Wi-Fi {name} first.', { name: (n.wifi === 'venue' ? n.venue : n.own) || '' })].filter(Boolean).join(' ')
+        : o.at === 'pair' && o.link ? [tr('Good for {n} min, and for one device.', { n: mins(o.link) }), paired ? tr('Made by {name}.', paired) : '', o.wifi ? '' : tr('The phone has to be on the Wi-Fi {name} first: {engine} never gives away its password.', { name: n.venue || '', ...NAMES })].filter(Boolean).join(' ')
           : tr('Asking {product}…', NAMES);
     $('letrorow').hidden = o.at !== 'pair' || !!came;
     $('letclose').hidden = !came;
-    $('letnext').hidden = !came;
-    $('letnext').textContent = tr('Let in one more');
+    $('letnext').hidden = !(came || o.at === 'wifi');
+    $('letnext').textContent = came ? tr('Let in one more') : tr('Next');
   }
   function closeOther() { other = null; drawOther(); $('menubtn').focus({ preventScroll: true }); }
   $('letx').onclick = $('letclose').onclick = closeOther;
@@ -1005,7 +1015,8 @@ function main() {
   $('letform').onsubmit = e => {
     e.preventDefault();
     if (!other || $('letnext').hidden) return;
-    Object.assign(other, { came: '', link: null });
+    if (other.at === 'wifi') other.at = 'pair';
+    else Object.assign(other, { came: '', link: null, at: other.wifi ? 'wifi' : 'pair' });   // the next phone needs the Wi-Fi too
     drawOther(); askOther();
   };
   // Esc is Stop music, over this too (#697); with nothing to stop it closes
@@ -1271,7 +1282,7 @@ function main() {
         return;
       }
       case 'MATCHINFO': applyMatch(b, false); if (local.edit && !editing) local.edit = scoreDraft(); render(); return;
-      case 'NETWORK': S.network = { wifi: b.wifi, own: b.own, venue: b.venue, address: b.address, country: b.country, new: b.new, error: b.error }; if (b.error) toast(sentence(b.error)); render(); if (other) { other.link = null; drawOther(); askOther(); } return;
+      case 'NETWORK': S.network = { wifi: b.wifi, own: b.own, venue: b.venue, address: b.address, country: b.country, new: b.new, error: b.error }; if (b.error) toast(sentence(b.error)); render(); if (other) { other.link = null; askWifi().then(() => { drawOther(); askOther(); }); } return;
       case 'PAIRED': onPaired(b); return;
       // a large file refused at its beginning can lose the answer (#554): then this says why
       case 'OUTPUTLEVEL': if (b.level !== 'headphones') louder = null; S.level = b.level; render(); return;   // the news of one's own choice comes after its reply

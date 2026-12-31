@@ -200,18 +200,23 @@ try {
     await page.context().close();
   });
 
-  await check('RW-57 another device is let in with a QR code: the phone that reads it is in, and the one that showed it says so', async () => {
+  await check('RW-57 another device is let in with a QR code: the Wi-Fi first, then the link; the phone that reads it is in, and the one that showed it says so', async () => {
     const page = await open(390, 844), log = async () => (await (await fetch(BASE + '/fake/log')).json()).received.map(r => r.cmd);
     await fetch(BASE + '/fake/kit');
     await page.goto(BASE + '/'); await page.waitForSelector('#conn.ok');
     await page.tap('#menubtn'); await page.tap('#pairother');
     await page.waitForSelector('#letqr svg');
+    assert.match(await page.textContent('#letsays'), /joins the Wi-Fi OV DJ/);
     const fits = async what => {
       assert.ok(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth && document.getElementById('let').scrollHeight <= innerHeight), `${what} fits a phone`);
       const small = await page.evaluate(() => [...document.querySelectorAll('#let button, #let label')].filter(e => e.offsetParent && e.getBoundingClientRect().height < 44).map(e => e.id || e.textContent));
       assert.deepEqual(small, [], what);
     };
-    assert.match(await page.textContent('#letsays'), /Good for 5 min.*on the Wi-Fi OV DJ first/);
+    await fits('the Wi-Fi'); await shot(page, 'let-wifi');
+    const wifi = await page.innerHTML('#letqr');
+    await page.tap('#letnext');
+    await page.waitForFunction(() => /Good for 5 min/.test(document.getElementById('letsays').textContent));
+    assert.notEqual(await page.innerHTML('#letqr'), wifi);
     await fits('the link'); await shot(page, 'let-pair');
     await page.tap('#letrorow');
     await page.waitForFunction(async () => (await (await fetch('/fake/log')).json()).received.some(r => r.cmd === 'PAIR LINK READONLY'));
@@ -250,9 +255,10 @@ try {
     await shot(late, 'let-late');
     await fetch(BASE + '/fake/pairing');
 
-    // on the venue's network it says that one's name; and over a song Esc is still Stop music
+    // on the venue's network there is no code for the Wi-Fi; and over a song Esc is still Stop music
     await fetch(BASE + '/fake/kit?venue=Kiosk'); await page.reload(); await page.waitForSelector('#conn.ok');
     await page.tap('#menubtn'); await page.tap('#pairother'); await page.waitForSelector('#letqr svg');
+    assert.equal(await page.isVisible('[data-let=wifi]'), false);
     assert.match(await page.textContent('#letsays'), /has to be on the Wi-Fi Kiosk first/);
     await fits('on the venue\'s'); await shot(page, 'let-venue');
     await page.keyboard.press('Escape'); assert.equal(await page.isVisible('#let'), false);

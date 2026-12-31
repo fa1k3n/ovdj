@@ -214,6 +214,7 @@ model {
   engineCode.edges.feed_fetch -[uses]-> engineCode.way.handle
   engineCode.edges.kit -[uses]-> engineCode.libs.names
   engineCode.edges.kit -[uses]-> engineCode.shared.line_
+  engineCode.edges.kit -[uses]-> engineCode.shared.qr
   engineCode.edges.kit -[uses]-> engineCode.way.door
   engineCode.edges.kit -[uses]-> engineCode.way.handle
   engineCode.edges.loudness -[uses]-> engineCode.edges.media

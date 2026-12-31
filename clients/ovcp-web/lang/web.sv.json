@@ -592,12 +592,15 @@
  "Paired as {name}.": "Parkopplad som {name}.",
  "{by} let this device in.": "{by} släppte in den här enheten.",
  "The QR code has been used, or is more than 5 minutes old. Ask for a new one, or use the PIN.": "QR-koden är redan använd, eller äldre än 5 minuter. Be om en ny, eller använd PIN-koden.",
+ "1 Wi-Fi": "1 Wi-Fi",
+ "2 Pair": "2 Parkoppla",
  "{name} is in": "{name} är inne",
  "It may only look.": "Den får bara titta.",
  "It may do everything that this device may.": "Den får göra allt som den här enheten får.",
  "Point the new phone's camera here": "Rikta den nya telefonens kamera hit",
+ "It joins the Wi-Fi {name}. If it says that there is no internet, stay on it.": "Den går med i wifi-nätet {name}. Säger den att det inte finns något internet: stanna kvar.",
  "Made by {name}.": "Gjord av {name}.",
- "The phone has to be on the Wi-Fi {name} first.": "Telefonen måste först vara på wifi-nätet {name}.",
+ "The phone has to be on the Wi-Fi {name} first: {engine} never gives away its password.": "Telefonen måste först vara på wifi-nätet {name}: {engine} lämnar aldrig ut dess lösenord.",
  "Let in one more": "Släpp in en till",
  "View only": "Bara titta"
 }

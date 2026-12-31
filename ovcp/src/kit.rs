@@ -74,6 +74,15 @@ fn unknown() -> Value {
     json!({"wifi": "own", "own": null, "venue": null, "address": null, "country": null, "new": false, "error": null})
 }
 
+/// With the QR code by which a phone joins the box's own Wi-Fi (#764), while it makes one. It has the password in it, so it goes only to whoever
+/// gets that too: never into the state.
+fn with_code(mut v: Value) -> Value {
+    let own = (v["wifi"] == "own").then(|| v["own"].as_str().zip(v["password"].as_str())).flatten();
+    let code = own.and_then(|(name, password)| crate::qr::rows(&crate::qr::wifi(name, password)));
+    v["qr"] = json!(code);
+    v
+}
+
 /// Without the password: every screen gets it.
 fn open(mut v: Value) -> Value {
     v.as_object_mut().expect("an object").remove("password");
@@ -198,7 +207,7 @@ async fn run(s: &Shared, at: &Path, job: Job) {
                 let v = told(v.clone());
                 s.act(|hub, now| hub.network(v, now)).await;
             }
-            let done = now_on.map_or_else(failed, Done::Json);
+            let done = now_on.map_or_else(failed, |v| Done::Json(with_code(v)));
             return s.act(|hub, now| hub.spotify_done(job, done, now)).await;
         }
         NetworkOp::Scan => {
