@@ -96,6 +96,7 @@ body.offline .stage,body.offline .score{opacity:.35;pointer-events:none;filter:g
 .scoreedit p.bad,.scoreedit p[data-id=board]{width:0;min-width:100%} /* never wider for it: no button moves aside */
 .scoreedit p.bad{color:var(--danger)}
 .scoreedit .btn{border:1px solid var(--line);border-radius:6px;padding:6px 12px;align-self:flex-end}
+.scoreedit .btn.next{align-self:flex-start;min-width:110px;height:44px}
 
 /* the corner menu, and pairing (shown only until a screen on another computer is paired) */
 .corner{position:relative}

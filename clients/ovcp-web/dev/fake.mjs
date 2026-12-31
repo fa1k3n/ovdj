@@ -610,6 +610,13 @@ function run(c, p) {
             if (k === 'clock' && !/^\d+:[0-5]\d$/.test(p[i + 1])) return ['403 MATCH ERROR'];
             match[k === 'run' ? 'running' : k] = k === 'period' ? +p[i + 1] : k === 'run' ? p[i + 1].toUpperCase() === 'ON' : p[i + 1];
           }
+          // a period alone begins at its start, and its clock stands (#766)
+          if (/ PERIOD /i.test(` ${p.join(' ')} `) && !p.some(x => /^CLOCK$/i.test(x))) {
+            const [min] = match.format.length.split(':');
+            if (match.period > match.format.periods) match.period = 'OT';
+            match.clock = `${String((match.period === 'OT' ? match.format.periods : match.period - 1) * +min).padStart(2, '0')}:00`;
+            match.running = false;
+          }
           setTimeout(() => event('MATCHINFO', { period: match.period, clock: match.clock, running: match.running ?? null }, 'MATCH'));
           return [ok(202)];
         }

@@ -5,7 +5,7 @@ import fs from 'node:fs';
 import { texts } from './words.mjs';
 const { whoScored, whoTyped, wrongOwn, networkCommand, gameOn, beforeGame, feedOf, feedText, split, quote, Framer, anyDucked, announceCommands, stopCommands, padCommand, newGameCommand, resendsItself, stopNowCommands,
   stoppableLanes, stopOrder, groupsOf, nextUp, nextEffectAddr, gameTypePreview, gameTypeFile, gameTypeWords, gameTypeIn, refusalReason, laneSound, addToLane, removeFromLane, cueOnLane, padLayout, sheetDefaultHeight, personName, readoutOrder,
-  lineupState, startOf, waveBars, setupNote, laneTime, laneRuns, standbyPlan, teamsCommand, clockCommand, formatLabel, formatBreak, handsOver, handOverOf, coverLayer, howOver, ARMS,
+  lineupState, startOf, waveBars, setupNote, laneTime, laneRuns, standbyPlan, teamsCommand, clockCommand, nextPeriod, nextPeriodText, formatLabel, formatBreak, handsOver, handOverOf, coverLayer, howOver, ARMS,
   tr, languageOf, setLanguage, told, toldRefusal } = createRequire(import.meta.url)('../app.js');
 
 // The name is changed in names.js alone (#254), but for the files that others read as they are: they say the same.
@@ -329,6 +329,14 @@ assert.equal(teamsCommand('', '', 'Norrby', 'nor'), 'MATCH SET HOMENAME "" AWAYN
     [' 30.00 ', 2, handball, 'CLOCK 60:00'], ['30:01', 1, handball, null], ['5:00', 0, handball, 'PERIOD 1 CLOCK 05:00'], ['5:00', null, undefined, 'PERIOD 1 CLOCK 05:00'],
     ['19:55', 2, undefined, 'CLOCK 39:55'], ['1:10', 'OT', cup, 'CLOCK 41:10'], ['5:01', 'OT', cup, null], ['25:00', 'OT', { ...cup, overtime: 'open' }, 'CLOCK 65:00'],
     ['1:75', 1, cup, null], ['12', 1, cup, null], ['', 1, cup, null], ['x', 1, cup, null]]) assert.equal(clockCommand(typed, period, format), cmd && `MATCH SET ${cmd}`, `${typed} in ${period}`);
+}
+// RW-54: the next period (#766), as the desk's nextPeriod() has it
+{
+  const handball = { periods: 2, length: '30:00', overtime: 'none' }, basket = { periods: 4, length: '10:00', overtime: '05:00' };
+  for (const [period, format, sport, n, text] of [[null, undefined, 'hockey', 1, 'Next period'], [0, undefined, 'hockey', 1, 'Next period'], [2, undefined, 'hockey', 3, 'Next period'],
+    [3, undefined, 'hockey', 4, 'Overtime'], ['OT', undefined, 'hockey', null, ''], [1, handball, 'handball', 2, 'Next half'], [2, handball, 'handball', null, ''],
+    [3, basket, 'basketball', 4, 'Next quarter'], [4, basket, 'basketball', 5, 'Overtime'], [4, { ...basket, overtime: 'open' }, 'basketball', 5, 'Overtime']])
+    assert.deepEqual([nextPeriod(period, format), nextPeriodText(period, format, sport)], [n, text], `${period} in ${sport}`);
 }
 // RW-28: how long a lane is and what is left (#135), as the server says it.
 const timed = (time, more) => ({ foreground: null, suspended: null, background: { clip: 'b' }, waiting: [{ clip: 'c' }], played: [{ clip: 'a' }], time, ...more });
