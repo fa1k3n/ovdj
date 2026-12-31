@@ -25,6 +25,7 @@ use crate::loan;
 use crate::pair::{self, Access, PairError, Pairing};
 use crate::playlog::{self, Clock, PlayLog, PlayLogOp, Stamp};
 use crate::ports::{self, Host, Led, Scripts};
+use crate::seldom::Seldom;
 use crate::state::{self, MemStore, SavedMatch};
 use crate::venues::{self, Venues};
 use crate::why;
@@ -357,6 +358,8 @@ pub struct Hub {
     pub sound_port: Option<u16>,
     /// The ports for encrypted connections, OVCP's and the web's: only on a box (#664).
     pub secure_ports: Option<(u16, u16)>,
+    /// Pairings refused, for the log (#802).
+    refused: Seldom,
     /// The web port, where a kit's update is sent (`POST /update`, #490).
     web_port: Option<u16>,
     health: Health,
@@ -421,6 +424,7 @@ impl Hub {
             told_alerts: BTreeMap::new(),
             sound_port: None,
             secure_ports: None,
+            refused: Seldom::after(5),
             web_port: None,
             health: Health::default(),
             pressed: HashMap::new(),
@@ -1180,7 +1184,9 @@ impl Hub {
             Command::Pair(Some(PairWith { pin: code, name: screen, .. })) if line::is_code(&code) => {
                 let (wall, secure) = (self.wall(now), self.clients.get(&id).is_some_and(|c| c.secure));
                 let Ok(p) = self.pairing.pair_by_link(&code, &screen, secure, now, wall) else {
-                    eprintln!("pairing refused: a link that is used, too old or none, or a wrong name");
+                    if self.refused.write(now) {
+                        eprintln!("pairing refused: a link that is used, too old or none, or a wrong name");
+                    }
                     return vec![format!("403 {name} ERROR")];
                 };
                 let from = p.by.as_ref().map_or("the box's display".into(), |b| format!("{b:?}"));
@@ -1217,7 +1223,9 @@ impl Hub {
                         vec![ok(201), json!({"name": screen, "token": token, "readonly": readonly}).to_string()]
                     }
                     Err(e) => {
-                        eprintln!("pairing refused: {}", if e.code() == 503 { "closed after wrong PINs" } else { "a wrong PIN or name" });
+                        if self.refused.write(now) {
+                            eprintln!("pairing refused: {}", if e.code() == 503 { "closed after wrong PINs" } else { "a wrong PIN or name" });
+                        }
                         // It has just closed: whoever is in hears that somebody guesses (#668).
                         if let (PairError::Wrong, (None, left)) = (e, self.pairing.pin(now)) {
                             self.warn_into(msg!("pairing.closed", minutes = left.div_ceil(60_000)), out);
@@ -2870,6 +2878,9 @@ impl Hub {
     pub fn tick(&mut self, now: u64) -> Out {
         let mut out = Out::default();
         self.at = now;
+        if let Some(n) = self.refused.more(now) {
+            eprintln!("pairing refused {n} more times in the last minute");
+        }
         if self.watch_clock(now) {
             // at once: the engine may be killed before a screen says anything
             self.persist(&mut out);

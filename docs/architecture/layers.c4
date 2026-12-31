@@ -310,6 +310,11 @@ model {
           path 'ovcp/src/instance.rs'
         }
       }
+      seldom = module 'seldom.rs' {
+        metadata {
+          path 'ovcp/src/seldom.rs'
+        }
+      }
       qr = module 'qr.rs' {
         metadata {
           path 'ovcp/src/qr.rs'

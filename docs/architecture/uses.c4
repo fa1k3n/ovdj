@@ -243,6 +243,7 @@ model {
   engineCode.edges.server -[uses]-> engineCode.libs.link_
   engineCode.edges.server -[uses]-> engineCode.libs.names
   engineCode.edges.server -[uses]-> engineCode.shared.line_
+  engineCode.edges.server -[uses]-> engineCode.shared.seldom
   engineCode.edges.server -[uses]-> engineCode.way.door
   engineCode.edges.server -[uses]-> engineCode.way.handle
   engineCode.edges.sound -[uses]-> engineCode.libs.names
@@ -294,6 +295,7 @@ model {
   engineCode.hub.hub -[uses]-> engineCode.shared.lib
   engineCode.hub.hub -[uses]-> engineCode.shared.line_
   engineCode.hub.hub -[uses]-> engineCode.shared.qr
+  engineCode.hub.hub -[uses]-> engineCode.shared.seldom
   engineCode.hub.hub -[uses]-> engineCode.shared.words
   engineCode.hub.ports -[uses]-> engineCode.libs.names
   engineCode.hub.ports -[uses]-> engineCode.shared.instance
