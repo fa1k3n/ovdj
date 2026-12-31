@@ -75,6 +75,7 @@ class OvdjDesktop:
         self.ovcp = None
         self.ovcp_port = None
         self.host = "127.0.0.1"
+        self.secure = None  # a box's encrypted ports
         self.headphones = False
         self.scoreboard = False
         self.sys = None
@@ -213,6 +214,24 @@ class OvdjDesktop:
         self.start_ovcp_server(*extra)
 
     @keyword
+    def what_is_kept_of_the_pairing(self):
+        return (Path(self.tmp) / "config/ovdj-desktop/paired.json").read_text()
+
+    @keyword
+    def restart_ovcp_server_as_a_box(self, own="yes", new_key="no"):
+        """The server again, with the encrypted ports of a box (#664), on this computer's address on the network. `own`: a client here is
+        on the box's own network, where plain text will do too; else on somebody else's. `new_key`: it was wiped."""
+        if self.host.startswith("127."):
+            self.restart_ovcp_server_as_another_computer()
+        self.stop_ovcp_server()
+        if new_key == "yes":
+            for f in Path(f"{self.tmp}/ovcp-data").glob("ovcp-secure.json*"):  # its copy too
+                f.unlink()
+        self.secure = self.secure or (_free_port(), _free_port())
+        at = self.host if own == "yes" else "10.42.0.1"
+        self.start_ovcp_server(env={"OVDJ_SECURE": "tcp=%s:%d,web=%s:%d,plain=%s/32" % (self.host, self.secure[0], self.host, self.secure[1], at)})
+
+    @keyword
     def another_address_of_the_server(self):
         """HOST:PORT that leads to the suite's server, for a client that has never been there: to it, another server."""
         def carry(a, b):
@@ -266,7 +285,7 @@ class OvdjDesktop:
         new.rename(f"{self.tmp}/scoreboard")
 
     @keyword
-    def start_ovcp_server(self, *extra):
+    def start_ovcp_server(self, *extra, env=None):
         """Start ovdj-engine (fake audio, its demo clips) on a free port, with its own data folder and a
         default.toml with channels 1 and 2; `extra` are more options, such as --spotify-sim (which needs the
         server built with the feature spotify). The first start adds the lanes of a normal match, as a screen
@@ -297,7 +316,7 @@ class OvdjDesktop:
         args = [exe, "--config", config, "--listen", f"{self.host}:{self.ovcp_port}", "--ws", f"127.0.0.1:{_free_port()}",
                 "--data", f"{self.tmp}/ovcp-data", "--scripts", f"{self.tmp}/scripts", *[str(x) for x in extra]]
         log = open(f"{self.tmp}/ovcp.log", "a")
-        self.ovcp = subprocess.Popen(args, stdout=log, stderr=subprocess.STDOUT, env=dict(os.environ, **({"OVDJ_SYS": self.sys} if self.sys else {})))
+        self.ovcp = subprocess.Popen(args, stdout=log, stderr=subprocess.STDOUT, env=dict(os.environ, **({"OVDJ_SYS": self.sys} if self.sys else {}), **(env or {})))
         deadline = time.time() + 15
         while time.time() < deadline:
             if self.ovcp.poll() is not None:

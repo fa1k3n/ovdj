@@ -362,9 +362,6 @@ impl Spotify {
                 "out" => self.set("out", None, text, None),
                 _ => self.tell(),
             }
-            if self.sim {
-                return;
-            }
         }
         #[cfg(feature = "browser")]
         if !self.sim && self.opts.no_player.is_none() && !self.lacks_module() {

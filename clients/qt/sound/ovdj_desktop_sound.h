@@ -10,7 +10,8 @@ typedef struct PsListen PsListen;
 char *ps_outputs(void);
 /// Listens to the server at `host`:`port`, with the token of the pairing ("" on its own machine), on `output` ("" : the
 /// system's default). It connects again by itself. End it with ps_listen_stop.
-PsListen *ps_listen(const char *host, unsigned short port, const char *token, const char *output);
+/// `key`, a box's (OvcpClient::key): the connection is encrypted, and only with that key. Empty: in plain text.
+PsListen *ps_listen(const char *host, unsigned short port, const char *token, const char *key, const char *output);
 /// {"state":"connecting"|"on"|"refused","error":"…","level":0.0–1.0 (the last tenth of a second's peak),"waits":ms in the buffer}
 char *ps_listen_status(const PsListen *l);
 void ps_listen_stop(PsListen *l);
@@ -20,7 +21,7 @@ char *ps_inputs(void);
 typedef struct PsVoice PsVoice;
 /// Ready to talk to the arena (#158) from the microphone `input` ("" : the system's default); `name` is this desk's, for a
 /// server on this machine. The microphone is opened only while ps_voice_hold or ps_voice_try says so.
-PsVoice *ps_voice(const char *host, unsigned short port, const char *token, const char *name, const char *input);
+PsVoice *ps_voice(const char *host, unsigned short port, const char *token, const char *key, const char *name, const char *input);
 /// How much the microphone is raised, and the level below which nothing is sent, dB.
 void ps_voice_set(const PsVoice *v, float gain, float gate);
 /// Talk while `down`: the music goes to `duck` (0 to 1), the voice to `channel` (0: the first).

@@ -1621,7 +1621,7 @@ Engine runs on the laptop. Phone and laptop are on the same Wi-Fi. Find the lapt
 
 ### C1. Open it and pair **[HW]**
 
-Covers: DC-93, RP-28, RP-29, RP-30
+Covers: DC-93, RP-28, RP-29, RP-30, SEC-7, SEC-9
 Needs: a phone or a tablet, and the standard game.
 
 1. On the phone, open `http://LAPTOP-ADDRESS:5271/`. → **Pair this device**. It shows and does nothing before that.
@@ -2143,7 +2143,7 @@ Needs: G1. The Pi, its sound card and a phone. The box's display if there is one
 3. Press **Home goal**. → A sample song in the loudspeaker. **Stop music** fades it.
 4. Run `sudo ovdj-kit sound` on the Pi. → The outputs. Choose another with `sudo ovdj-kit sound NAME`, for example HDMI. Then go back.
 5. Copy a song of your own to `/home/ovdj/Music`. → It is in **Media** after a few seconds.
-6. Connect OV DJ Desktop on a laptop on the same Wi-Fi to `ovdj.local`. → It asks for the PIN, and the display shows it. Pair. The guide opens here too: press **Skip**. **Setup › Spotify** asks to fetch Widevine first (G11).
+6. Connect OV DJ Desktop on a laptop on the same Wi-Fi to `ovdj.local`. → It asks for the PIN (after the update that brought #664 also a device that was paired before), and the display shows it. Pair. The guide opens here too: press **Skip**. **Setup › Spotify** asks to fetch Widevine first (G11).
 
 ### G3. Another Wi-Fi name and password **[HW]**
 
@@ -2162,23 +2162,26 @@ Needs: G2, and if you can a phone that is older than 2019 or so, and one from af
 
 ### G4. The kit on the venue's Wi-Fi **[HW]**
 
-Covers: RP-122, RP-223, RW-33, DC-183
+Covers: RP-122, RP-223, RP-232, RW-33, RW-55, DC-183, DC-188
 Needs: G3, opened as `http://ovdj.local`, a Wi-Fi you know, and for step 3 OV DJ Desktop on a laptop on that Wi-Fi.
 
 1. In **Setup › Network**, press **The venue's**. → The networks near you.
 2. Choose yours, write a **wrong** password and press **Join**. → Within about a minute the kit's own network is back, and the screen says what went
    wrong.
-3. Do it again with the right password. Join the same network with the phone. → <http://ovdj.local> opens, and does not ask for a PIN again. **Setup › Network** says
+3. Do it again with the right password. Join the same network with the phone, and open <http://ovdj.local>. → A page says that everything is sent
+   encrypted here, and leads to <https://ovdj.local>. The browser warns: choose to see more, and to go on. It asks for the PIN: the display shows it, or
+   `sudo ovdj-kit pin`. **On an iPhone, write down whether it gets in**, and what it says if not (#664). Open the page anew. → No PIN. **Setup › Network** says
    **On** your network and the address, and so does OV DJ Desktop's **Setup › Network** when it is connected to `ovdj.local` and, in turn with the address, the
    display. Connect the desk to the laptop's own Engine. → **Setup** has no tab **Network**.
-4. Open it on another phone. → That one must give a PIN: the display shows it, or `sudo ovdj-kit pin`.
+   OV DJ Desktop that was paired on the kit's own network gets in without a PIN.
+4. Open it on another phone. → That one must give a PIN too.
 5. Switch your Wi-Fi's router off and on again, with nobody touching the kit. → When the router is back, so is the kit, on the same network.
 6. Switch the router off for five minutes. → After about two minutes the kit makes its own network. The display says **Hittar inte** and the network's name, in turn with
    **Klar**; so does a device that joins the kit's own network. When the router is back the kit stays on its own network, until you choose yours again or start the kit anew.
 7. Leave the phone asleep for ten minutes on your network, and wake it. → The kit is still there, on the same network.
 8. In **Setup › Network**, press **Its own** and **Use its own**, and pull the kit's power out about two seconds later. Put it in again. → Within two
    minutes the kit has a network: its own, or yours if it had not begun to change.
-9. If it is on yours, press **Its own** and **Use its own** again to go back.
+9. If it is on yours, press **Its own** and **Use its own** again to go back. Join it with the phone, and open <http://ovdj.local>. → No PIN.
 
 ### G5. Take the kit away **[HW]**
 
@@ -2232,7 +2235,7 @@ Needs: G1. Nothing else plays on the Pi. Do this before G5. It takes about 5 min
 
 ### G9. The kit from its card image **[HW] [2 PC]**
 
-Covers: RP-193, RP-194, RP-195, RP-226, KT-24, KT-25, SEC-11, SEC-12, SEC-29, SEC-45, SEC-54, SEC-55
+Covers: RP-193, RP-194, RP-195, RP-226, KT-24, KT-25, SEC-11, SEC-12, SEC-29, SEC-42, SEC-45, SEC-54, SEC-55
 Needs: a Raspberry Pi 4, a spare SD card, a USB sound card, and the card image (packaging/kit/GUIDE.md, "From the ready card image").
 It has only been tried in a virtual PC: never on a Pi.
 
@@ -2251,7 +2254,7 @@ It has only been tried in a virtual PC: never on a Pi.
 
 ### G10. Update the kit from a USB stick **[HW] [2 PC]**
 
-Covers: DC-176, RP-195, RP-196, RP-197, RP-198, RP-203, RP-204, KT-31, KT-32, KT-33, KT-35, SEC-26
+Covers: DC-176, RP-195, RP-196, RP-197, RP-198, RP-203, RP-204, KT-31, KT-32, KT-33, KT-35, SEC-23, SEC-26, SEC-27
 Needs: G9, and a signed update newer than what the kit runs. There is none until the release key is made, and the kit's card has to be made after that ([release.md](release.md)). It has only been tried in a virtual PC.
 
 1. Copy the update, a file that ends with `.ovdj-update`, to a USB stick.
@@ -2628,6 +2631,30 @@ Every requirement that no test above covers, and why.
 | RP-168 | A crossfade keeps where its cut was, over a restart, in sessions and in game types | Automatic. A14 step 7 shows, without a restart, that the cut comes back where it was. |
 | RP-169, RP-170 | Too many connections, too long lines, one that does not read, and lines that are not UTF-8 | Automatic: programs that misbehave, made for the test. |
 | RP-221 | A disk that stops answering silences no other song | Needs a stick that is worn out in the right way. Automatic, also with real sound. G14 step 13 (a stick that is pulled out) is the nearest by hand. |
+
+### The box and its security
+
+The rows KT and SEC ([the box](../requirements/07-kt-box.sdoc), [its security](../requirements/08-sec-security.sdoc)) that no test above covers.
+
+| Requirement | What | Why not by hand |
+|---|---|---|
+| KT-34 | The box goes back to the version before when an update does not work | Needs an update that is broken on purpose. Automatic. |
+| SEC-2 | Three levels of rights | Automatic. C2 (a device that only looks) and G6 (what an administrator gets) are the nearest by hand. |
+| SEC-3, SEC-6 | Foreign web pages, and what a script cannot reach | Need a hostile page and hostile scripts. Automatic. |
+| SEC-4, SEC-5 | Who sees the Wi-Fi's password, and who hears the box's sound | Automatic: a program asks for what it may not have. |
+| SEC-10, SEC-28 | Each device has a secret of its own, and the box does not keep it | Not seen on any screen. Automatic. |
+| SEC-15 | Nobody can log in to the box's system without a password chosen before | Automatic. |
+| SEC-24 | An update older than what the box runs is refused | Automatic. |
+| SEC-40, SEC-47 | Many, bad and made-up connections, commands and files | Automatic: programs that misbehave, made for the test. |
+| SEC-44 | Only the ports that are needed are open | Automatic, on a virtual box. |
+| SEC-57 | Health is given only to a paired device with full access, and is never written down | Automatic. D10 step 6 is the nearest by hand. |
+| SEC-60 | Secrets are written over before they are deleted | Cannot be seen without reading the card's raw data. Automatic. G15 step 9 is the nearest by hand. |
+| SEC-61 | One device, Spotify or a venue's network can be forgotten alone | Automatic. C1 step 7, A32 and G4 step 9 show the parts by hand. |
+| SEC-25, SEC-49, SEC-50, SEC-51, SEC-52, SEC-53, SEC-56 | The release key, the list of parts, known holes, where to report one, the attacks of our own, and no players' names on the card | Nothing to press: checked by reading, or by a program at each build or every night. |
+| KT-36, KT-37, KT-38, KT-39, KT-40, KT-41, KT-42, KT-43, KT-50, KT-51, KT-52 | The display's pages, Shut down, news of an update, and Spotify set up from a device | Drafts: not built yet. |
+| SEC-8, SEC-16, SEC-17, SEC-18, SEC-19, SEC-20, SEC-21, SEC-22, SEC-31, SEC-32, SEC-34, SEC-35, SEC-36, SEC-37, SEC-38, SEC-39, SEC-65 | Forgetting a lost phone, the Engine password, the QR code, six hours for a phone, a kept Spotify login, encryption on a venue's network, and news of a security update | Drafts: not built yet. |
+| SEC-41, SEC-48 | A flooded network, and damaged songs and sticks, on a real box | Drafts: tests that are still to be made. |
+| SEC-30, SEC-46, SEC-58, SEC-62, SEC-63, SEC-64, SEC-66, SEC-67, SEC-68 | The card behind the lid, the guide, how long the log is kept, and what is promised about updates and reports | Drafts, for the owner to decide or to read. Nothing to press. |
 
 ### Retired
 

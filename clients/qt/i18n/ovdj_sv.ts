@@ -3157,6 +3157,10 @@
 <context>
     <name>Main</name>
     <message>
+        <source>%1 at %2 is not the one this computer paired with. Press here.</source>
+        <translation>%1 på %2 är inte den som den här datorn parades med. Tryck här.</translation>
+    </message>
+    <message>
         <source>In and Out are set in Media</source>
         <translation>In och Ut sätts i Media</translation>
     </message>
@@ -3694,6 +3698,10 @@
 </context>
 <context>
     <name>OvcpClient</name>
+    <message>
+        <source>%1 has another key than the Engine this computer paired with: nothing is sent</source>
+        <translation>%1 har en annan nyckel än den Engine som den här datorn parades med: ingenting skickas</translation>
+    </message>
     <message>
         <source>no reply from %1 for %2 s: connecting again</source>
         <translation>inget svar från %1 på %2 s: ansluter igen</translation>
@@ -4960,6 +4968,10 @@
 </context>
 <context>
     <name>OvcpSettingsView</name>
+    <message>
+        <source>%1 is not the one this computer paired with</source>
+        <translation>%1 är inte den som den här datorn parades med</translation>
+    </message>
     <message>
         <source>Network</source>
         <translation>Nätverk</translation>
@@ -7958,6 +7970,33 @@
     <message>
         <source>My game type</source>
         <translation>Min matchtyp</translation>
+    </message>
+</context>
+<context>
+    <name>StrangerDialog</name>
+    <message>
+        <source>Is this the same %1?</source>
+        <translation>Är det här samma %1?</translation>
+    </message>
+    <message>
+        <source>What answers at %1 has another key than the %2 this computer was paired with.</source>
+        <translation>Det som svarar på %1 har en annan nyckel än den %2 som den här datorn parades med.</translation>
+    </message>
+    <message>
+        <source>That is right if it was wiped, or if it is another one at the same address. Then pair again.</source>
+        <translation>Det stämmer om den har tömts, eller om det är en annan på samma adress. Para i så fall igen.</translation>
+    </message>
+    <message>
+        <source>If nobody did that, somebody on the network may be posing as it. Nothing has been sent to it.</source>
+        <translation>Har ingen gjort det kan någon på nätet utge sig för att vara den. Ingenting har skickats dit.</translation>
+    </message>
+    <message>
+        <source>Pair again</source>
+        <translation>Para igen</translation>
+    </message>
+    <message>
+        <source>Cancel</source>
+        <translation>Avbryt</translation>
     </message>
 </context>
 </TS>

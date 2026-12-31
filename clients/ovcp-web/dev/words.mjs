@@ -28,7 +28,7 @@ function ofPage(html) {
   return [...[...body.matchAll(/>([^<>]+)</g)].map(m => plain(m[1])), ...[...body.matchAll(/ (?:title|placeholder|aria-label)="([^"]+)"/g)].map(m => plain(m[1]))];
 }
 /** Names, signs and numbers are the same in every language. */
-const same = t => !/[A-Za-z]{2}/.test(t) || ['OVR', 'Profixio', 'Genius Sports', 'Basketligan', 'http://ovdj.local', 'PIN', 'OK', 'NEXT:', 'Wi-Fi'].includes(t);
+const same = t => !/[A-Za-z]{2}/.test(t) || ['OVR', 'Profixio', 'Genius Sports', 'Basketligan', 'http://ovdj.local', 'https://ovdj.local', 'PIN', 'OK', 'NEXT:', 'Wi-Fi'].includes(t);
 export const texts = () => [...new Set([...ofCode(file('app.js')), ...ofCode(file('health.js')), ...ofPage(file('index.html'))])].filter(t => !same(t));
 
 if (process.argv[1] === fileURLToPath(import.meta.url)) {

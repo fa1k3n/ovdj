@@ -52,6 +52,11 @@ model {
       metadata {
         on 'way'
       }
+      secure = module 'secure.rs' {
+        metadata {
+          path 'ovcp/src/secure.rs'
+        }
+      }
       server = module 'server.rs' {
         metadata {
           path 'ovcp/src/server.rs'

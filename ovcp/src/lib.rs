@@ -57,6 +57,8 @@ pub mod profixio;
 pub mod scoreboard;
 pub mod script;
 #[cfg(feature = "server")]
+pub mod secure;
+#[cfg(feature = "server")]
 pub mod server;
 pub mod sound;
 #[cfg(feature = "sound")]

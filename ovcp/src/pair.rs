@@ -9,6 +9,9 @@
 //! - A screen that gives the PIN (`PAIR pin "name" [READONLY]`) is given a long random token, kept by the
 //!   screen and sent with `HELLO … TOKEN token` from then on. Kept are its SHA-256 (#667: whoever reads the file cannot
 //!   log in with it), the name, whether the screen may change things, and when it was paired and last seen.
+//! - On a box, where some ways in are encrypted and others not (#664), a token is good only for the kind of way it was given on
+//!   ([`Pairing::by_way`]): one that went in plain text on the box's own Wi-Fi opens nothing on somebody else's network. A screen that is used
+//!   on both has a token for each, under one name; it is listed once, and forgotten as one.
 
 use serde::{Deserialize, Serialize};
 use sha2::{Digest, Sha256};
@@ -60,6 +63,9 @@ pub struct Screen {
     pub paired: u64,
     #[serde(default)]
     pub last_seen: u64,
+    /// Its token was given over an encrypted connection. None: by an engine that made no difference.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    secure: Option<bool>,
 }
 
 #[derive(Debug, Default, Serialize, Deserialize)]
@@ -98,11 +104,23 @@ pub struct Pairing {
     wrong: u32,
     last_wrong: u64,
     random: Random,
+    by_way: bool,
 }
 
 impl Pairing {
     pub fn new(random: Random) -> Pairing {
-        Pairing { screens: Vec::new(), pin: None, until: 0, wrong: 0, last_wrong: 0, random }
+        Pairing { screens: Vec::new(), pin: None, until: 0, wrong: 0, last_wrong: 0, random, by_way: false }
+    }
+
+    /// A token is good only for the kind of way it was given on, encrypted or not. Screens from before that are forgotten: what was sent in
+    /// plain text on somebody else's network may have been heard.
+    pub fn by_way(mut self) -> Pairing {
+        self.by_way = true;
+        self
+    }
+
+    pub fn is_by_way(&self) -> bool {
+        self.by_way
     }
 
     /// Random bytes that repeat from run to run: for tests and session files, never for a server.
@@ -120,7 +138,7 @@ impl Pairing {
     }
 
     /// The paired screens from their JSON; a file that cannot be read is an error, so it is not overwritten
-    /// unnoticed. True when it had tokens themselves (before #667), and is to be saved again.
+    /// unnoticed. True when it had what is not to be kept (tokens themselves, from before #667), and is to be saved again.
     pub fn load(&mut self, json: &str) -> Result<bool, String> {
         let f: File = serde_json::from_str(json).map_err(|e| format!("the paired devices cannot be read ({e})"))?;
         self.screens = f.screens;
@@ -128,6 +146,14 @@ impl Pairing {
         for s in self.screens.iter_mut().filter(|s| !s.key.starts_with(HASHED)) {
             s.key = kept(&s.key);
             old = true;
+        }
+        if self.by_way {
+            let n = self.screens.len();
+            self.screens.retain(|s| s.secure.is_some());
+            if self.screens.len() != n {
+                eprintln!("{} devices from before the encryption are forgotten: they pair once more", n - self.screens.len());
+                old = true;
+            }
         }
         Ok(old)
     }
@@ -170,8 +196,8 @@ impl Pairing {
         self.wrong = 0;
     }
 
-    /// Pair a screen: its token. A screen of the same name paired before is replaced (a tablet paired again).
-    pub fn pair(&mut self, pin: &str, name: &str, readonly: bool, now: u64, wall: u64) -> Result<String, PairError> {
+    /// Pair a screen, over an encrypted connection or not: its token. A screen of the same name paired before is replaced (a tablet paired again).
+    pub fn pair(&mut self, pin: &str, name: &str, readonly: bool, secure: bool, now: u64, wall: u64) -> Result<String, PairError> {
         let (current, _) = self.pin(now);
         let Some(current) = current else { return Err(PairError::Closed) };
         if !same(pin.as_bytes(), current.as_bytes()) {
@@ -192,8 +218,9 @@ impl Pairing {
         let mut b = [0u8; 32];
         (self.random)(&mut b);
         let token: String = b.iter().map(|x| format!("{x:02x}")).collect();
-        self.screens.retain(|s| s.name != name);
-        self.screens.push(Screen { name: name.into(), key: kept(&token), readonly, admin: false, paired: wall, last_seen: wall });
+        let way = self.by_way.then_some(secure);
+        self.screens.retain(|s| s.name != name || s.secure != way);
+        self.screens.push(Screen { name: name.into(), key: kept(&token), readonly, admin: false, paired: wall, last_seen: wall, secure: way });
         // A PIN pairs one screen.
         self.new_pin(now);
         self.wrong = 0;
@@ -206,27 +233,49 @@ impl Pairing {
         (PIN_MS << times).min(LONGEST_MS)
     }
 
-    /// The screen this token belongs to.
-    pub fn screen(&self, token: &str) -> Option<&Screen> {
+    /// The screen this token belongs to, when it comes over such a connection.
+    pub fn screen(&self, token: &str, secure: bool) -> Option<&Screen> {
         let key = kept(token);
-        self.screens.iter().find(|s| same(s.key.as_bytes(), key.as_bytes()))
+        self.screens.iter().find(|s| same(s.key.as_bytes(), key.as_bytes()) && (!self.by_way || s.secure == Some(secure)))
     }
 
     /// A screen said HELLO with its token.
-    pub fn seen(&mut self, name: &str, wall: u64) {
-        if let Some(s) = self.screens.iter_mut().find(|s| s.name == name) {
+    pub fn seen(&mut self, name: &str, secure: bool, wall: u64) {
+        let way = self.by_way.then_some(secure);
+        if let Some(s) = self.screens.iter_mut().find(|s| s.name == name && s.secure == way) {
             s.last_seen = wall;
         }
     }
 
     /// Make a screen an admin, or no longer: 404 when none has that name, 403 for one that may only read.
     pub fn admin(&mut self, name: &str, on: bool) -> Result<(), u16> {
-        let s = self.screens.iter_mut().find(|s| s.name == name).ok_or(404u16)?;
-        if on && s.readonly {
-            return Err(403);
+        let mut r = Err(404);
+        for s in self.screens.iter_mut().filter(|s| s.name == name) {
+            if on && s.readonly {
+                r = r.or(Err(403));
+            } else {
+                s.admin = on;
+                r = Ok(());
+            }
         }
-        s.admin = on;
-        Ok(())
+        r
+    }
+
+    /// The screens, each once: one that has paired on both kinds of way may do what it may on either, and was seen when it was last.
+    pub fn listed(&self) -> Vec<Screen> {
+        let mut all: Vec<Screen> = Vec::new();
+        for s in &self.screens {
+            match all.iter_mut().find(|a| a.name == s.name) {
+                None => all.push(s.clone()),
+                Some(a) => {
+                    a.readonly &= s.readonly;
+                    a.admin |= s.admin;
+                    a.paired = a.paired.max(s.paired);
+                    a.last_seen = a.last_seen.max(s.last_seen);
+                }
+            }
+        }
+        all
     }
 
     /// The tokens that a screen of this name has, as they are kept here.
@@ -283,12 +332,12 @@ mod tests {
     fn a_pin_pairs_one_screen_and_its_token_is_kept() {
         let mut p = Pairing::fixed();
         p.set_pin("123456", 0);
-        let t = p.pair("123456", "Tablet", false, 1_000, 1_766_000_000).unwrap();
+        let t = p.pair("123456", "Tablet", false, false, 1_000, 1_766_000_000).unwrap();
         assert_eq!(t.len(), 64);
-        assert_eq!(p.screen(&t).unwrap().name, "Tablet");
-        assert!(p.screen("nope").is_none());
+        assert_eq!(p.screen(&t, false).unwrap().name, "Tablet");
+        assert!(p.screen("nope", false).is_none());
         assert_ne!(p.pin(2_000).0.as_deref(), Some("123456"), "a new PIN after a pairing");
-        assert_eq!(p.pair("123456", "Other", false, 2_000, 0), Err(PairError::Wrong));
+        assert_eq!(p.pair("123456", "Other", false, false, 2_000, 0), Err(PairError::Wrong));
 
         // Kept and read back.
         let mut q = Pairing::fixed();
@@ -298,15 +347,15 @@ mod tests {
 
         // Paired again under the same name: one screen, the new token.
         let pin = p.pin(3_000).0.unwrap();
-        let t2 = p.pair(&pin, "Tablet", true, 3_000, 0).unwrap();
+        let t2 = p.pair(&pin, "Tablet", true, false, 3_000, 0).unwrap();
         assert_eq!(p.screens().len(), 1);
-        assert!(p.screen(&t).is_none());
-        assert!(p.screen(&t2).unwrap().readonly);
-        p.seen("Tablet", 42);
+        assert!(p.screen(&t, false).is_none());
+        assert!(p.screen(&t2, false).unwrap().readonly);
+        p.seen("Tablet", false, 42);
         assert_eq!(p.screens()[0].last_seen, 42);
         assert!(p.unpair("Tablet"));
         assert!(!p.unpair("Tablet"));
-        assert!(p.screen(&t2).is_none());
+        assert!(p.screen(&t2, false).is_none());
     }
 
     /// Requirements: RP-30.
@@ -314,22 +363,65 @@ mod tests {
     fn the_file_has_no_token_and_one_from_before_still_lets_its_screen_in() {
         let mut p = Pairing::fixed();
         p.set_pin("123456", 0);
-        let t = p.pair("123456", "Tablet", false, 0, 0).unwrap();
+        let t = p.pair("123456", "Tablet", false, false, 0, 0).unwrap();
         let file = p.to_json();
         assert!(!file.contains(&t));
         // what the file has is no token
         let key = p.screens()[0].key.clone();
         assert!(file.contains(&key));
-        assert!(p.screen(&key).is_none() && p.screen(key.trim_start_matches(HASHED)).is_none());
+        assert!(p.screen(&key, false).is_none() && p.screen(key.trim_start_matches(HASHED), false).is_none());
 
         let old = r#"{"version":1,"screens":[{"name":"Desk","token":"00aa11","admin":true},{"name":"Phone","token":"22bb33","readonly":true}]}"#;
         assert_eq!(p.load(old), Ok(true));
-        assert!(p.screen("00aa11").is_some_and(|s| s.name == "Desk" && s.admin));
-        assert!(p.screen("22bb33").is_some_and(|s| s.name == "Phone" && s.readonly));
+        assert!(p.screen("00aa11", false).is_some_and(|s| s.name == "Desk" && s.admin));
+        assert!(p.screen("22bb33", false).is_some_and(|s| s.name == "Phone" && s.readonly));
         let new = p.to_json();
         assert!(!new.contains("00aa11") && !new.contains("22bb33"));
         assert_eq!(p.load(&new), Ok(false), "once");
-        assert!(p.screen("00aa11").is_some());
+        assert!(p.screen("00aa11", false).is_some());
+    }
+
+    /// Requirements: RP-232.
+    #[test]
+    fn a_token_is_good_only_for_the_kind_of_way_it_was_given_on() {
+        let mut p = Pairing::fixed().by_way();
+        let old = r#"{"version":1,"screens":[{"name":"Desk","token":"00aa11","admin":true}]}"#;
+        assert_eq!(p.load(old), Ok(true), "to be saved without it");
+        assert!(p.screens().is_empty(), "every device pairs once more");
+        let mut tokens = Vec::new();
+        for (name, secure) in [("Phone", false), ("Desk", true)] {
+            let pin = p.pin(0).0.unwrap();
+            tokens.push(p.pair(&pin, name, false, secure, 0, 0).unwrap());
+        }
+        let json = p.to_json();
+        assert_eq!(p.load(&json), Ok(false));
+        assert!(p.screen(&tokens[0], false).is_some() && p.screen(&tokens[0], true).is_none());
+        assert!(p.screen(&tokens[1], true).is_some() && p.screen(&tokens[1], false).is_none());
+    }
+
+    /// Requirements: RP-232.
+    #[test]
+    fn a_phone_that_is_used_on_both_networks_pairs_once_on_each() {
+        let mut p = Pairing::fixed().by_way();
+        let pair = |p: &mut Pairing, readonly, secure, wall| {
+            let pin = p.pin(0).0.unwrap();
+            p.pair(&pin, "Phone", readonly, secure, 0, wall).unwrap()
+        };
+        let own = pair(&mut p, false, false, 1);
+        p.admin("Phone", true).unwrap();
+        let venue = pair(&mut p, true, true, 2);
+        assert!(p.screen(&own, false).is_some_and(|s| s.admin), "the first stays as it was");
+        assert!(p.screen(&venue, true).is_some_and(|s| s.readonly && !s.admin), "and gives the other no rights");
+        p.seen("Phone", false, 9);
+        let all = p.listed();
+        assert_eq!(all.len(), 1);
+        assert_eq!((all[0].readonly, all[0].admin, all[0].paired, all[0].last_seen), (false, true, 2, 9));
+        // again on the same kind of way: the one before is gone, there only
+        let again = pair(&mut p, false, true, 3);
+        assert!(p.screen(&venue, true).is_none() && p.screen(&again, true).is_some() && p.screen(&own, false).is_some());
+        // it is one device to whoever takes it away
+        assert!(p.unpair("Phone"));
+        assert!(p.screens().is_empty());
     }
 
     /// Requirements: RP-29.
@@ -338,18 +430,18 @@ mod tests {
         let mut p = Pairing::fixed();
         p.set_pin("123456", 0);
         for _ in 0..TRIES {
-            assert_eq!(p.pair("000000", "x", false, 10, 0), Err(PairError::Wrong));
+            assert_eq!(p.pair("000000", "x", false, false, 10, 0), Err(PairError::Wrong));
         }
-        assert_eq!(p.pair("123456", "x", false, 20, 0), Err(PairError::Closed), "even the right PIN");
+        assert_eq!(p.pair("123456", "x", false, false, 20, 0), Err(PairError::Closed), "even the right PIN");
         assert_eq!(p.pin(20), (None, PIN_MS - 10));
         let (pin, _) = p.pin(PIN_MS + 10);
-        assert!(p.pair(&pin.unwrap(), "x", false, PIN_MS + 10, 0).is_ok());
+        assert!(p.pair(&pin.unwrap(), "x", false, false, PIN_MS + 10, 0).is_ok());
     }
 
     /// `n` wrong PINs at `now`.
     fn guess(p: &mut Pairing, n: u32, now: u64) {
         for _ in 0..n {
-            assert_eq!(p.pair("wrong", "x", false, now, 0), Err(PairError::Wrong));
+            assert_eq!(p.pair("wrong", "x", false, false, now, 0), Err(PairError::Wrong));
         }
     }
 
@@ -366,7 +458,7 @@ mod tests {
         }
         // a screen that pairs, or a day without a wrong one: from the start again
         let pin = p.pin(now).0.unwrap();
-        assert!(p.pair(&pin, "x", false, now, 0).is_ok());
+        assert!(p.pair(&pin, "x", false, false, now, 0).is_ok());
         for wait in [0, FORGET_MS] {
             now += wait;
             guess(&mut p, TRIES, now);
@@ -389,8 +481,8 @@ mod tests {
     fn a_name_is_one_to_sixty_characters() {
         let mut p = Pairing::fixed();
         p.set_pin("123456", 0);
-        assert_eq!(p.pair("123456", "", false, 0, 0), Err(PairError::Wrong));
-        assert_eq!(p.pair("123456", &"x".repeat(61), false, 0, 0), Err(PairError::Wrong));
-        assert!(p.pair("123456", "Läktaren", false, 0, 0).is_ok());
+        assert_eq!(p.pair("123456", "", false, false, 0, 0), Err(PairError::Wrong));
+        assert_eq!(p.pair("123456", &"x".repeat(61), false, false, 0, 0), Err(PairError::Wrong));
+        assert!(p.pair("123456", "Läktaren", false, false, 0, 0).is_ok());
     }
 }

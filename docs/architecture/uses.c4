@@ -229,9 +229,12 @@ model {
   engineCode.edges.notice -[uses]-> engineCode.libs.names
   engineCode.edges.notice -[uses]-> engineCode.way.handle
   engineCode.edges.scoreboard -[uses]-> engineCode.way.handle
+  engineCode.edges.secure -[uses]-> engineCode.libs.names
+  engineCode.edges.secure -[uses]-> engineCode.libs.store
   engineCode.edges.server -[uses]-> engineCode.edges.desks
   engineCode.edges.server -[uses]-> engineCode.edges.kit
   engineCode.edges.server -[uses]-> engineCode.edges.mic
+  engineCode.edges.server -[uses]-> engineCode.edges.secure
   engineCode.edges.server -[uses]-> engineCode.edges.vitals
   engineCode.edges.server -[uses]-> engineCode.libs.link_
   engineCode.edges.server -[uses]-> engineCode.libs.names
@@ -372,6 +375,7 @@ model {
   engineCode.start.main -[uses]-> engineCode.edges.mic
   engineCode.start.main -[uses]-> engineCode.edges.notice
   engineCode.start.main -[uses]-> engineCode.edges.scoreboard
+  engineCode.start.main -[uses]-> engineCode.edges.secure
   engineCode.start.main -[uses]-> engineCode.edges.server
   engineCode.start.main -[uses]-> engineCode.edges.sound
   engineCode.start.main -[uses]-> engineCode.edges.speakers

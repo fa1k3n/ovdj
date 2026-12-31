@@ -11,7 +11,7 @@ fn main() {
         return;
     };
     let word = |i: usize| more.get(i).map_or("", String::as_str);
-    let v = ovdj_desktop_sound::voice::Voice::start(host, port.parse().expect("a port"), word(1), "terminal", word(0));
+    let v = ovdj_desktop_sound::voice::Voice::start(host, port.parse().expect("a port"), word(1), "", "terminal", word(0));
     std::thread::sleep(Duration::from_millis(500));
     v.hold(true, 0.2, 0);
     for _ in 0..secs.parse::<u64>().expect("seconds") * 2 {

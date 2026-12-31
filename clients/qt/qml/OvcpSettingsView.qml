@@ -112,7 +112,7 @@ Item {
                               url.text = Ovcp.address
                           } } }
                 Txt { objectName: "server-status"; px: 13; color: Ovcp.connected && Ovcp.access !== "none" ? Rink.ok : Rink.warn
-                      text: Ovcp.connected ? (Ovcp.access === "none" ? qsTr("Reached %1, which does not know this computer yet") : Ovcp.access === "readonly" ? qsTr("Connected to %1, to look only") : qsTr("Connected to %1")).arg(Ovcp.address) : qsTr("Connecting to %1 …").arg(Ovcp.address) }
+                      text: Ovcp.connected ? (Ovcp.access === "none" ? qsTr("Reached %1, which does not know this computer yet") : Ovcp.access === "readonly" ? qsTr("Connected to %1, to look only") : qsTr("Connected to %1")).arg(Ovcp.address) : Ovcp.stranger ? qsTr("%1 is not the one this computer paired with").arg(Ovcp.address) : qsTr("Connecting to %1 …").arg(Ovcp.address) }
                 Btn { objectName: "pair-enter"; visible: Ovcp.access === "none"; height: 40; text: qsTr("Enter the PIN…"); onClicked: Ovcp.pinWanted() }
                 Txt { width: parent.width; wrapMode: Text.WordWrap; elide: Text.ElideNone; px: 12; color: Rink.mute
                       text: qsTr("The computer that plays the music. A host name such as nuc.local is enough; the port 5270 is added.") }

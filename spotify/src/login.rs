@@ -51,6 +51,8 @@ fn write(dir: &Path, file: &str, text: &str) -> std::io::Result<()> {
     Ok(())
 }
 
+// only the player in a browser logs in with it
+#[cfg(any(feature = "browser", test))]
 pub fn load(dir: &Path) -> Option<Saved> {
     serde_json::from_str(&std::fs::read_to_string(dir.join(FILE)).ok()?).ok()
 }

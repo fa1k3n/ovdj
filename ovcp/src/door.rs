@@ -28,8 +28,8 @@ impl Turn<'_> {
         self.0.connect()
     }
 
-    pub fn connect_from(&mut self, trusted: bool) -> Id {
-        self.0.connect_from(trusted)
+    pub fn connect_by(&mut self, trusted: bool, secure: bool) -> Id {
+        self.0.connect_by(trusted, secure)
     }
 
     #[cfg(feature = "mcp")]

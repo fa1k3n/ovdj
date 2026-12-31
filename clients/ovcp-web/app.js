@@ -729,6 +729,7 @@ function main() {
   let ws = null, backoff = 500, reqN = 0, refreshTimer = null, heard = 0, opened = 0, wasUp = false, retry = null, lost = Date.now();
   let gone = Date.now();   // since when the box is not there (#404); 0 while it is
   let moving = null;   // the Wi-Fi the box was sent to from here, until it is found again
+  let refused = 0;      // how often the page was reached and OVCP was not, over https (#664): from the third time on it is the browser
   const pending = new Map();
   const ND = new Map();       // button key → {id, cmd, at}: a press whose reply did not come
   const resend = [];          // {id, cmd, at}: idempotent commands to send again after a reconnect
@@ -744,7 +745,7 @@ function main() {
     framer.buf = ''; framer.want = null;
     opened = Date.now(); heard = 0;
     sock.onopen = () => {
-      heard = Date.now();
+      heard = Date.now(); refused = 0;
       start();
     };
     sock.onmessage = e => { if (sock === ws) { heard = Date.now(); framer.feed(e.data); } };
@@ -764,6 +765,16 @@ function main() {
     if (!lost) lost = Date.now();
     if (!gone) gone = lost;
     if (!retry) { retry = setTimeout(connect, backoff); backoff = Math.min(backoff * 2, 4000); }
+    why();
+  }
+
+  /** A box talks only encrypted on a network that is not its own (#664). Then http has a page that leads to https. And a browser may take the
+   * page there, after its warning, and still refuse OVCP. */
+  async function why() {
+    let r;
+    try { r = await fetch('/', { cache: 'no-store' }); } catch (e) { return; }   // it is just not there
+    if (r.headers.get('x-ovdj-only-encrypted')) location.reload();
+    else if (location.protocol === 'https:' && r.ok && !S.up && !wasUp && !pairing) { refused++; render(); }
   }
 
   setInterval(() => {
@@ -1383,9 +1394,9 @@ function main() {
     document.body.dataset.sport = S.sport || '';
     // not found for a while: say what to look at, and look again on a press (#148)
     const since = mmss(gone ? Date.now() - gone : 0);
-    const away = !S.up && !pairing && lost > 0 && (moving !== null || Date.now() - lost > AWAY_MS);
+    const away = !S.up && !pairing && lost > 0 && (moving !== null || refused > 2 || Date.now() - lost > AWAY_MS);
     $('away').hidden = !away;
-    $('awaytxt').textContent = moving ? tr('{engine} moves to the Wi-Fi "{name}". Join that network here too, then look again.', { name: moving, ...NAMES }) : tr('{engine} has not been found for {time}. Is it on, and is this device on its network?', { time: since, ...NAMES });
+    $('awaytxt').textContent = refused > 2 ? tr('This browser does not let {web} reach {engine} on this network. Let {engine} make its own Wi-Fi, join that here, and open {address} there.', { address: 'http://ovdj.local', ...NAMES }) : moving ? tr('{engine} moves to the Wi-Fi "{name}". Join that network here too, then look again.', { name: moving, ...NAMES }) : tr('{engine} has not been found for {time}. Is it on, and is this device on its network?', { time: since, ...NAMES });
     $('down').hidden = S.up || pairing || away;
     document.body.classList.toggle('offline', !S.up);
     $('down').textContent = wasUp ? tr('Offline — reconnecting… {engine} has been gone for {time}. The screen shows what it last knew.', { time: since, ...NAMES }) : tr('Connecting to {product}… The screen shows what it last knew.', NAMES);
@@ -2338,6 +2349,7 @@ function main() {
   // `mode` is the side looked at, before anything is changed; `list` the networks in reach (null: not asked, or being
   // asked for), `pick` the one chosen ('' is one written by hand)
   const net = { mode: null, list: null, failed: false, pick: null, busy: false };
+  const HERE = `${location.protocol}//ovdj.local`;
   const byAddress = /^[\d.]+$|^\[/.test(location.hostname);
 
   async function openNetwork() {
@@ -2392,9 +2404,12 @@ function main() {
     $('joinrow').hidden = net.pick === null || byAddress;
     $('joinpass').hidden = !!w && w.needs === 'nothing';
     $('joinlbl').textContent = !w ? tr('Password, if it has one') : w.needs === 'nothing' ? w.name : tr('Password for {name}', w);
-    $('joinnote').innerHTML = byAddress ? tr('To let Engine join another network, open OV DJ Web at {address} first. The address it has now will not work there.', { address: '<a href="http://ovdj.local">http://ovdj.local</a>' })
+    $('joinnote').innerHTML = byAddress ? tr('To let Engine join another network, open OV DJ Web at {address} first. The address it has now will not work there.', { address: `<a href="${HERE}">${HERE}</a>` })
       : tr('This device loses Engine while it moves. If Engine cannot join within a minute, its own network "{name}" comes back.', { name: esc(n.own || '') });
-    $('openor').textContent = n.wifi === 'own' ? tr('or, if that does not open, {address}', { address: `http://${n.address}` }) : tr('while the phone is on the same network') + (n.address ? ', ' + tr('or at {address}', { address: `http://${n.address}` }) : '');
+    // on a network that is not its own it is encrypted (#664)
+    const as = n.wifi === 'venue' ? 'https://' : 'http://';
+    $('openat').href = $('openat').textContent = as + 'ovdj.local';
+    $('openor').textContent = n.wifi === 'own' ? tr('or, if that does not open, {address}', { address: as + n.address }) : tr('while the phone is on the same network') + (n.address ? ', ' + tr('or at {address}', { address: as + n.address }) : '');
   }
   $('netmode').addEventListener('click', e => {
     const b = e.target.closest('[data-net]');
@@ -2496,7 +2511,7 @@ function main() {
       $('gvlbl').textContent = w ? tr('Password for {name}', w) : tr('Password, if it has one');
       if (byAddress) {   // the address it has now will not work there
         $('gerr').hidden = false;
-        $('gerr').innerHTML = tr('To let Engine join another network, open OV DJ Web at {address} first. The address it has now will not work there.', { address: '<a href="http://ovdj.local">http://ovdj.local</a>' });
+        $('gerr').innerHTML = tr('To let Engine join another network, open OV DJ Web at {address} first. The address it has now will not work there.', { address: `<a href="${HERE}">${HERE}</a>` });
         $('gjoin').hidden = $('gnets').hidden = true;
       }
     }

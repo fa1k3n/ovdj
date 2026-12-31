@@ -22,9 +22,9 @@ model {
       }
 
       server = component 'Network edges' {
-        description 'OVCP over TCP (5270) and WebSocket (5271, /ovcp), the web files, /sound for the desks. Ticks the hub every 50 ms'
+        description 'OVCP over TCP (5270) and WebSocket (5271, /ovcp), on a box also over TLS (5273, 443), the web files, /sound for the desks. Ticks the hub every 50 ms'
         metadata {
-          paths ['ovcp/src/server.rs']
+          paths ['ovcp/src/server.rs', 'ovcp/src/secure.rs']
         }
       }
 
