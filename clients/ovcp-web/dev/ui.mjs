@@ -581,6 +581,10 @@ try {
     await shot('sheet-badge');
     await page.click('#tabs [data-tab=events]'); await sleep(80);
     await page.waitForSelector('#badge', { state: 'hidden' });
+    // each part of a row is inside its row, and beside the one before (#784)
+    const out = await page.$$eval('#rows .row', rows => rows.filter(row => { const r = row.getBoundingClientRect(); let from = r.left - 1;
+      return [...row.children].some(c => { const b = c.getBoundingClientRect(), wrong = b.left < from || b.right > r.right + 1 || b.top < r.top - 1 || b.bottom > r.bottom + 1; from = b.right - 1; return wrong; }); }).length);
+    assert.equal(out, 0, 'rows with a part outside');
     const last = await page.$eval('#rows', el => { const r = el.lastElementChild.getBoundingClientRect(), b = el.getBoundingClientRect(); return r.bottom <= b.bottom + 1; });
     assert.ok(last, 'the newest row is in view');
   });
