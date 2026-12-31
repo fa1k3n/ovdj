@@ -73,7 +73,7 @@ private slots:
         // what plays the music is OV DJ Engine, in every language (#528); "server" only where its address is written
         const QRegularExpression never("\\b(the|this|a) box\\b|\\blåd(a|an|or|orna|ans)\\b", QRegularExpression::CaseInsensitiveOption | QRegularExpression::UseUnicodePropertiesOption),
             server("\\bserver", QRegularExpression::CaseInsensitiveOption);
-        const QStringList address{"Server", "Server %1", "Not a server address: a host, or host:port"};
+        const QStringList address{"Server", "Server %1"};
         const auto places = [](const QString &s) {
             QStringList l;
             for (auto i = QRegularExpression("%\\d").globalMatch(s); i.hasNext();)
