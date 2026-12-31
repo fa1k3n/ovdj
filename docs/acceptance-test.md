@@ -1488,9 +1488,9 @@ Needs: B1.
 
 ### B11. A DJ controller **[HW]**
 
-Covers: DC-111, DC-112, DC-113, DC-114, DC-115, DC-116, DC-121, DC-174
+Covers: DC-111, DC-112, DC-113, DC-114, DC-115, DC-116, DC-121, DC-174, RW-59
 Needs: a DJ controller with a USB cable, the standard game with songs on **Home goal** and **Break music**, and the headphones of A30 for
-step 6. No other DJ program runs. Nobody has tried a real controller yet, so write down its make and model, and what does not work. If you
+step 6, and a paired phone for step 14. No other DJ program runs. Nobody has tried a real controller yet, so write down its make and model, and what does not work. If you
 can, do steps 1 to 5 on Windows too.
 
 1. Plug it in and open **Setup › Controllers**. → It is shown by its name under **Add a controller** within some seconds. Press **Add**. →
@@ -1517,6 +1517,8 @@ can, do steps 1 to 5 on Windows too.
 12. Pull out the cable while music plays. → The music goes on, and Setup says "Not plugged in". Put it back. → It works again, and
     the lights are right.
 13. Switch the controller off in the list. → Its lights go out, and its buttons do nothing.
+14. Switch it on again, and open **In-game** on the phone. Play the break music. Move its fader up and down without a stop, and with the other hand press **Pause** on
+    the desk, and then **Resume**. → The phone shows each within half a second, while the fader still moves.
 
 ### B12. A Contour ShuttlePRO v2 **[HW]**
 
@@ -2778,7 +2780,7 @@ Write **OK**, **Fail** or **Skipped**, and a few words.
 | B8 | Bitfocus Companion | laptop, Companion [HW] | |
 | B9 | The transitions on the deck | laptop, deck [HW] | |
 | B10 | The keys go with the game type | laptop, deck [HW] | |
-| B11 | A DJ controller | laptop, a DJ controller, headphones [HW] | |
+| B11 | A DJ controller | laptop, a DJ controller, headphones, phone [HW] | |
 | B12 | A Contour ShuttlePRO v2 | laptop, ShuttlePRO, headphones [HW] | |
 | B13 | The deck's greeting | laptop, Stream Deck [HW] | |
 | B14 | The deck moves with the music | laptop, Stream Deck [HW] | |
