@@ -405,7 +405,7 @@ RELATIONS:
 
 [REQUIREMENT]
 UID: SEC-31
-STATUS: Draft
+STATUS: Implemented
 PRIORITY: M
 VERIFICATION: T
 CLAUSE: EN 18031-1 6.4; EN 18031-1 6.9.1
@@ -413,20 +413,24 @@ ISSUES: #733, #667
 DECISION: 0017
 TITLE: A kept Spotify login is encrypted
 STATEMENT: A Spotify login that is kept is on the card only encrypted, with a key made from the secret of the device that logged in, which the box does not have. One that is not kept is never written to the card.
+CARRIED_OUT_BY: SP-21, SP-23
+VERIFIED_BY: spotify/src/login.rs (a_login_is_kept_plain_at_home_and_sealed_on_a_box); ovcp/src/hub.rs (a_kept_login_opens_with_its_device_and_goes_with_it); spotify/src/service.rs (a_box_forgets_a_login_unless_its_device_keeps_it)
 RELATIONS:
 - TYPE: Child
   VALUE: KT-50
 
 [REQUIREMENT]
 UID: SEC-32
-STATUS: Draft
+STATUS: Implemented
 PRIORITY: M
 VERIFICATION: T
 CLAUSE: EN 18031-1 6.4; EN 18031-2 6.7
 ISSUES: #733, #770
 DECISION: 0017
 TITLE: A Spotify login does not outlive its owner
-STATEMENT: On a box a Spotify login goes at a restart, after 6 hours without a Spotify song, and when the device that logged in has been away for 4 hours, though never in the middle of a Spotify song. That device alone can choose to keep it. When the device is forgotten the login always goes.
+STATEMENT: On a box a Spotify login goes at a restart, after 6 hours without a Spotify song, and when the device that logged in has been away for 4 hours, though never in the middle of a Spotify song. That device alone can choose to keep it. When the device is forgotten, or pairs again so that its secret is replaced, the login always goes.
+CARRIED_OUT_BY: SP-21, SP-22, SP-23, SP-24, SP-25
+VERIFIED_BY: spotify/src/service.rs (a_box_forgets_a_login_unless_its_device_keeps_it); ovcp/src/hub.rs (a_login_on_a_box_is_its_devices); ovcp/src/hub.rs (a_login_that_is_not_kept_ends_after_some_hours); ovcp/src/loan.rs; clients/qt/tests/robot/suites/62_spotify_box.robot; G16 step 5; G16 step 8; G16 step 9
 RELATIONS:
 - TYPE: Child
   VALUE: KT-50
