@@ -441,6 +441,46 @@ select.txt{max-width:320px}
 .btnx.go{background:var(--acc);color:var(--onacc);border-color:var(--acc)}
 .banner.nosetup .btnx{margin-left:14px;border-color:#2e2717;color:#2e2717;padding:5px 12px;font-size:15px}
 
+/* ---------- Planning (#803): the shortcuts' songs as covers, the library at the left ---------- */
+.plan{flex:1;min-height:0;display:grid;grid-template-columns:clamp(236px,26%,330px) minmax(0,1fr);gap:14px;padding:14px 18px 12px}
+.plan .near,.plan #plantabs{display:none}
+.pl-lib{display:flex;flex-direction:column;min-height:0;overflow:hidden}
+.pl-find{display:flex;align-items:center;gap:12px;padding:12px 12px 10px}.pl-find b{font-size:18px}.pl-find .txt{flex:1;width:0}
+.pl-songs{flex:1;min-height:0;overflow-y:auto;touch-action:pan-y;display:grid;grid-template-columns:repeat(auto-fill,minmax(92px,1fr));gap:10px;align-content:start;padding:4px 12px 12px}
+.pl-song{display:flex;flex-direction:column;border-radius:10px;padding:5px;cursor:grab;touch-action:pan-y;min-width:0}
+.pl-song i{display:block;width:100%;aspect-ratio:1;border-radius:8px}
+.pl-song b{font-size:13.5px;line-height:1.2;margin-top:5px;font-weight:600;overflow:hidden;display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow-wrap:anywhere}
+.pl-song small{color:var(--mute);font-size:12.5px;font-variant-numeric:tabular-nums}
+.pl-song *,.pl-fr *{pointer-events:none}
+.pl-song.sel,.pl-fr.sel{background:var(--navon);box-shadow:0 0 0 2.5px var(--acc)}
+@media (hover:hover){.pl-song:hover,.pl-fr:not(.st-p):hover{background:var(--panel2)}}
+.pl-main{position:relative;display:flex;flex-direction:column;min-height:0;min-width:0;gap:10px}
+.pl-bar{flex:none;height:52px;display:flex;align-items:center;gap:12px}
+.pl-says{flex:1;min-width:0}.pl-says b{display:block;font-size:17px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}.pl-says small{color:var(--mute);font-size:14px}
+.pl-bar .btnx{flex:none;min-height:44px}
+.pl-cov{display:block;position:relative;height:64px;flex:none}.pl-cov i{position:absolute;top:0;width:64px;height:64px;border-radius:8px;box-shadow:0 0 0 2px var(--bg)}
+.pl-cov.one,.pl-cov.one i{width:46px;height:46px}
+.pl-lanes{flex:1;min-height:0;overflow-y:auto;padding:0 2px 8px}
+.pl-lanes h3{font-size:14px;color:var(--mute);margin:12px 0 6px}.pl-lanes h3:first-child{margin-top:0}
+.pl-lane{display:grid;grid-template-columns:156px minmax(0,1fr);height:118px;margin-bottom:8px;border-radius:12px;background:var(--panel);border:1.5px solid var(--line);overflow:hidden;position:relative}
+.pl-lane::before{content:"";position:absolute;left:0;top:10px;bottom:10px;width:4px;border-radius:2px;background:var(--c)}
+.pl-lane.aim{border-color:var(--c);background:color-mix(in srgb,var(--c) 16%,var(--menu))}
+.pl-head{display:grid;grid-template-columns:auto minmax(0,1fr);gap:2px 9px;align-content:center;padding:0 8px 0 15px;border-right:1px solid var(--line)}
+.pl-head svg{color:var(--c)}.pl-head b{font-size:17px;line-height:1.15;overflow:hidden;display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical}
+.pl-head small{grid-column:1/3;color:var(--mute);font-size:13px}
+.pl-head.go{display:block;margin:8px 7px 8px 11px;padding:4px 8px;border:0;border-radius:9px;background:var(--acc);color:var(--onacc);font-weight:700;font-size:16px;line-height:1.2;text-align:center;overflow:hidden;overflow-wrap:anywhere}
+.pl-strip{display:flex;align-items:center;gap:9px;padding:0 10px;overflow-x:auto;overflow-y:hidden;scrollbar-width:thin}
+.pl-fr{flex:none;display:block;padding:6px 6px 3px;border-radius:10px;border:2px solid transparent;cursor:grab}
+.pl-fr .pl-name{display:block;width:0;min-width:calc(100% + 8px);margin-inline:-4px;height:29px;font-size:12px;line-height:1.2;margin-top:4px;text-align:center;overflow:hidden;overflow-wrap:anywhere;hyphens:auto}
+.pl-fr.st-n,.pl-fr.st-p{border-color:var(--c)}.pl-fr.st-p{background:color-mix(in srgb,var(--c) 28%,var(--menu));cursor:default}
+.pl-fr em{position:absolute;left:50%;top:50px;transform:translateX(-50%);z-index:60;font-style:normal;font-size:10.5px;font-weight:700;text-transform:uppercase;padding:1px 6px;border-radius:5px;background:var(--text);color:var(--bg)}
+.pl-fr em.miss{background:var(--yellow);color:#2a2216}.pl-fr.lifted{opacity:.3}
+.pl-none{color:var(--mute);padding:4px}
+.pl-bin{position:absolute;left:50%;bottom:10px;transform:translateX(-50%);z-index:12;width:min(340px,90%);height:72px;border-radius:14px;border:2px dashed var(--danger);background:var(--menu);display:grid;place-content:center;text-align:center;box-shadow:0 6px 24px rgba(0,0,0,.45)}
+.pl-bin b{font-size:18px}.pl-bin small{color:var(--mute);font-size:13px}.pl-bin.aim{background:#8a2420;color:#fff;border-style:solid}.pl-bin.aim small{color:#fff}
+.pl-mark{position:fixed;width:4px;border-radius:2px;background:var(--acc);z-index:13;pointer-events:none}
+.pl-held{position:fixed;left:0;top:0;z-index:40;pointer-events:none;padding:5px;border-radius:12px;background:var(--menu);border:2px solid var(--acc);opacity:.94}
+
 /* An iPad on its side, 1024 to 1279 px wide (#148): the same screen with narrower controls */
 @media (max-width:1279px){
   .brand{width:auto}.brand>div,.today{display:none}
@@ -509,6 +549,16 @@ select.txt{max-width:320px}
   .check{inset:0;width:auto;border:0;z-index:22;padding:calc(16px + env(safe-area-inset-top)) 16px calc(20px + env(safe-area-inset-bottom))}.heard .check{bottom:var(--foot)}
   .drawer{top:58px}.paircard{width:calc(100vw - 24px);padding:22px 20px}
   .banner,#away,#awake{top:66px}.banner.sound,.banner.standby{padding:8px 12px;gap:10px;font-size:14px}.banner.sound .btnx{font-size:15px;padding:8px 12px}
+}
+/* Planning on a phone: the library or the shortcuts, and a tap on each */
+@media (max-width:599px){
+  .plan{display:flex;flex-direction:column;gap:8px;padding:10px 10px 0}.plan .far{display:none}.plan .near{display:inline}.plan #plantabs{display:flex;flex:none}.plan #plantabs button{flex:1;text-align:center;min-height:44px}
+  .plan[data-tab=lanes] .pl-lib,.plan[data-tab=songs] .pl-main{display:none}
+  .pl-lib,.pl-main{flex:1}.pl-songs{grid-template-columns:repeat(3,minmax(0,1fr))}
+  .pl-lane{grid-template-columns:minmax(0,1fr);grid-template-rows:44px 114px;height:auto}
+  .pl-head{grid-template-columns:auto minmax(0,1fr) auto;align-items:center;border-right:0;border-bottom:1px solid var(--line)}.pl-head b{-webkit-line-clamp:1}.pl-head small{grid-column:auto}
+  .pl-head.go{margin:0;border-radius:0}.pl-bar{gap:9px}.pl-says small{font-size:13.5px;line-height:1.25;display:block}.pl-says b{font-size:15.5px}
+  .nav button{min-width:0;flex:0 1 96px}
 }
 @media (max-width:389px){.tab,.tab.on{padding:0 6px;font-size:12px}.now button{font-size:13.5px;gap:5px}}
 /* a phone on its side: too low for the Game sheet beside the shortcuts */

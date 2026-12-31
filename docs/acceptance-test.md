@@ -1793,6 +1793,20 @@ Needs: the standard game with songs, the clock not started, and nothing playing.
 4. With the page open, start music at the desk. → **Pause**, **Stop music** and **Stop now** are there, and can be pressed.
 5. Press **Close** and stop the music. → The line is back. Start the game's clock. → It is gone.
 
+### C14. Plan the songs on a tablet and a phone **[HW]**
+
+Covers: RW-58
+Needs: C1 with full access, the standard game with songs, and the desk's **Set list** open under **Covers** beside it.
+
+1. Press **Planning** on a tablet. → The library at the left, and each shortcut with its songs as covers, as on the desk.
+2. Draw a cover sideways out of the library to **Home goal**. → A line says where it lands. Let go. → It is there, and on the desk.
+3. Rest a finger on that cover until it lifts, and draw it to **Break music**. → It has moved, on the desk too. Draw a finger quickly over the
+   covers instead. → They scroll, and nothing moves.
+4. Rest on it again, and draw it down to **Take away**. → It is gone from the shortcut, and still in the library.
+5. Press **Planning** on a phone, then **Library**, a song, and **Add to Home goal**. → It is last on **Home goal**.
+6. Tap it there, and press **Take away**. → It is gone.
+7. Play **Home goal** and tap the song that plays. → It cannot be moved. **Stop music** and **Stop now** are at the bottom.
+
 
 ## Part D. Two computers: Engine and the desk
 
@@ -2780,6 +2794,7 @@ Write **OK**, **Fail** or **Skipped**, and a few words.
 | C11 | The songs' own covers | laptop, phone or tablet, Spotify [HW] | |
 | C12 | The screen in Swedish | laptop, phone in Swedish [HW] | |
 | C13 | The check before a game on the screen | phone or tablet [HW] | |
+| C14 | Plan the songs on a tablet and a phone | tablet and phone [HW] | |
 | D1 | Pair the desk with Engine | Engine computer, laptop [HW] [2 PC] | |
 | D2 | The headphones on the laptop | Engine computer, laptop, headphones [HW] [2 PC] | |
 | D3 | Talk to the arena | Engine computer, laptop, microphone [HW] [2 PC] | |

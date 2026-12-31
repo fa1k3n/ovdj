@@ -484,6 +484,56 @@ function removeFromLane(lane, n) { return `CLEAR ${lane} ${n}`; }
 /** Make a song the lane's cue in place of the one there (a sound effect's sound). */
 function cueOnLane(lane, clip) { return `LOADBG ${lane} ${quote(clip)} REPLACE`; }
 
+// ---------- Planning (#803): a lane's songs in the order of its plan, as the desk has them (clients/qt ovcprules.cpp) ----------
+/**
+ * The songs of a lane in the order of its plan: Played oldest first (`st` x), the one that plays, is paused or covered (p), the cue (n),
+ * what waits (w). `entry`: its place for the next presses, 0 for a played or playing one.
+ */
+function laneSongs(lane) {
+  const all = [];
+  const add = (e, st, entry) => all.push({ clip: e.clip, st, entry, missing: !!e.missing, joined: !!e.auto, at: e.place ?? -1 });
+  for (const e of [...(lane.played || [])].reverse()) add(e, 'x', 0);
+  // a preview, and one that is played once, is no song of the lane: the one it covers is
+  const fg = lane.foreground, now = !fg || fg.preview || fg.once ? lane.suspended : fg;
+  if (now && now.clip) add(now, 'p', 0);
+  let entry = 1;
+  if (lane.background && lane.background.clip) add(lane.background, 'n', entry++);
+  for (const e of lane.waiting || []) add(e, 'w', entry++);
+  // one without a place among others that have one comes after the one before it
+  if (all.some(s => s.at >= 0)) all.forEach((s, i) => { if (s.at < 0) s.at = i ? all[i - 1].at : 0; });
+  return all.sort((a, b) => a.at - b.at);
+}
+/** What each press of a lane plays: a song, and those that follow it by themselves. `first`: how many songs of the plan are before it. */
+function laneMixes(lane) {
+  const out = [], rank = st => 'xwnp'.indexOf(st);
+  laneSongs(lane).forEach((s, i) => {
+    if (!s.joined || !i) out.push({ st: s.st, first: i, songs: [], entry: 0, count: 0 });
+    const m = out[out.length - 1];
+    m.songs.push(s);
+    if (rank(s.st) > rank(m.st)) m.st = s.st;
+    if (s.entry && (!m.count++ || s.entry < m.entry)) m.entry = s.entry;
+  });
+  // what is left of the mix that plays comes first, so the next press plays the one after it
+  const rest = out.reduce((n, m) => m.st === 'p' ? m.count : n, 0);
+  if (rest) for (const m of out) if (m.st !== 'p' && m.count && m.entry === rest + 1) m.st = 'n';
+  return out;
+}
+const planPlace = (mixes, before) => 1 + (mixes[before] ? mixes[before].first : mixes.reduce((n, m) => n + m.songs.length, 0));
+const planCount = m => m.songs.length > 1 ? ` COUNT ${m.songs.length}` : '';
+/** Put a song on a lane before its frame `before` (one past the last: at the end). */
+function planAdd(clip, to, mixes, before) { return `LOADBG ${to} ${quote(clip)} PLAN ${planPlace(mixes, before)}`; }
+/** Move frame `i` of a lane before frame `before` of lane `to`; null when it is there already, or plays. */
+function planMove(from, mixes, i, to, toMixes, before) {
+  const m = mixes[i];
+  if (!m || m.st === 'p') return null;
+  let at = planPlace(toMixes, before);
+  if (from === to && at > m.first + 1) at -= m.songs.length;   // the places are counted without what is moved
+  if (from === to && at === m.first + 1) return null;
+  return `MOVE ${from} PLAN ${m.first + 1} ${at}${planCount(m)}${from === to ? '' : ' TO ' + to}`;
+}
+/** Take frame `i` off a lane; null when it plays. */
+function planTake(from, mixes, i) { const m = mixes[i]; return m && m.st !== 'p' ? `CLEAR ${from} PLAN ${m.first + 1}${planCount(m)}` : null; }
+
 /**
  * The pads get 44 (what a finger hits) to 245 px a row, on a phone at least 84; when that does not fit they scroll. `h`: the column's height,
  * `rows`: how many rows of pads. Gives the grid's height, and whether the pads are low: icon and name on a line.
@@ -625,7 +675,7 @@ function coverLayer(url) {
 
 if (typeof module !== 'undefined') {
   module.exports = { kindOf, qrSvg, whoScored, whoTyped, wrongOwn, networkCommand, gameOn, beforeGame, feedOf, feedText, split, quote, Framer, anyDucked, announceCommands, stopCommands, padCommand, newGameCommand, resendsItself, stopNowCommands, networkNow,
-    tr, languageOf, setLanguage, told, toldRefusal, stoppableLanes, stopOrder, groupsOf, nextUp, nextEffectAddr, gameTypePreview, gameTypeFile, gameTypeWords, gameTypeIn, refusalReason, laneSound, addToLane, removeFromLane, cueOnLane, padLayout, sheetDefaultHeight, personName, readoutOrder,
+    tr, languageOf, setLanguage, told, toldRefusal, stoppableLanes, stopOrder, groupsOf, nextUp, nextEffectAddr, gameTypePreview, gameTypeFile, gameTypeWords, gameTypeIn, refusalReason, laneSound, addToLane, removeFromLane, cueOnLane, laneMixes, planAdd, planMove, planTake, padLayout, sheetDefaultHeight, personName, readoutOrder,
     lineupState, startOf, waveBars, setupNote, laneTime, laneRuns, standbyPlan, teamsCommand, clockCommand, nextPeriod, nextPeriodText, formatLabel, formatBreak, handsOver, handOverOf, coverLayer, howOver, ARMS, spotifySays, accountOf };
 }
 if (typeof document === 'undefined') { /* loaded by the unit test */ } else begin();
@@ -693,7 +743,7 @@ function main() {
     sheet: sheet && ['open', 'collapsed', 'max'].includes(sheet.mode) ? sheet : { mode: innerWidth < 600 ? 'collapsed' : 'open', h: null },   // the Game sheet's size
     tab: localStorage.getItem('rinkdj.sheetTab') || 'events',
     badge: 0,              // events that came while the Events tab was not shown
-    view: 'game',          // game or setup
+    view: 'game',          // game, plan or setup
     page: 'gametype',      // the Setup page shown
     skin: localStorage.getItem('rinkdj.skin') || 'dark',
     duck: +(localStorage.getItem('rinkdj.duck') || 20),
@@ -1385,6 +1435,7 @@ function main() {
   const ICONS = {
     ingame: '<circle cx="9" cy="8" r="3.2"/><path d="M3.5 19c.6-3.2 2.8-5 5.5-5s4.9 1.8 5.5 5"/><circle cx="16.5" cy="9" r="2.6"/><path d="M16 14c2.4 0 4 1.5 4.5 4.3"/>',
     tracks: '<path d="M9 18V6l11-2v12"/><circle cx="6.5" cy="18" r="2.5"/><circle cx="17.5" cy="16" r="2.5"/>',
+    covers: '<rect x="3" y="4" width="8" height="7" rx="1.5"/><rect x="13" y="4" width="8" height="7" rx="1.5"/><rect x="3" y="13" width="8" height="7" rx="1.5"/><path d="M17 13.5v6M14 16.5h6"/>',
     setup: '<path d="M4 7h9M17 7h3M4 17h3M11 17h9"/><circle cx="15" cy="7" r="2"/><circle cx="9" cy="17" r="2"/>',
     mic: '<rect x="9" y="3" width="6" height="11" rx="3"/><path d="M5.5 11a6.5 6.5 0 0 0 13 0M12 17.5V21"/>',
     puck: '<ellipse cx="12" cy="9" rx="7" ry="3"/><path d="M5 9v4c0 1.7 3.1 3 7 3s7-1.3 7-3V9"/><path d="M14 4l6-1"/>',
@@ -1542,10 +1593,14 @@ function main() {
     const conn = $('conn');
     conn.textContent = S.up ? tr('Connected') : wasUp ? tr('Offline') : tr('Connecting…');
     conn.className = 'conn' + (S.up ? ' ok' : '');
-    const setup = local.view === 'setup';
-    $('play').hidden = setup; $('setup').hidden = !setup;
+    // Planning changes what is on the shortcuts: only with full access (#803)
+    $('nav-plan').hidden = access !== 'full';
+    if (local.view === 'plan' && access !== 'full') local.view = 'game';
+    const setup = local.view === 'setup', planning = local.view === 'plan';
+    $('play').hidden = setup || planning; $('setup').hidden = !setup; $('plan').hidden = !planning;
     if (setup) requestAnimationFrame(bannerRoom);
-    $('nav-game').classList.toggle('on', !setup && $('drawer').hidden);
+    $('nav-game').classList.toggle('on', local.view === 'game' && $('drawer').hidden);
+    $('nav-plan').classList.toggle('on', planning && $('drawer').hidden);
     $('nav-setup').classList.toggle('on', setup && $('drawer').hidden);
     drawSound();
     const note = S.up && S.stated ? setupNote(S.channels) : null;
@@ -1559,6 +1614,7 @@ function main() {
     drawEdit();
     drawSheet();
     if (setup) drawSetup();
+    if (planning) drawPlan();
     if (!$('drawer').hidden) drawDrawer();
     layout();
     tick();
@@ -1668,7 +1724,7 @@ function main() {
 
   /** The pads' height (see padLayout). */
   function layout() {
-    if (local.view === 'setup') return;
+    if (local.view !== 'game') return;
     const col = $('padcol'), n = lanes().length;
     const rows = Math.max(1, Math.ceil((n + 1) / padsAcross()));
     const L = padLayout(col.clientHeight, rows, innerWidth < 600);
@@ -1725,7 +1781,7 @@ function main() {
    */
   const siteName = () => SITES[siteOf(S.match, S.ovr)];
   const CHECK_NAMES = () => ({ sound: tr('Sound'), songs: tr('Songs'), spotify: tr('Spotify'), ovr: siteName(), scoreboard: tr('Scoreboard'), automations: tr('Automations'), engine: NAMES.engine });
-  const checkSeen = () => !$('check').hidden || (local.view !== 'setup' && $('drawer').hidden && quiet && !(S.play && S.play.on));
+  const checkSeen = () => !$('check').hidden || (local.view === 'game' && $('drawer').hidden && quiet && !(S.play && S.play.on));
   let checkWas = '';
   function drawCheck() {
     const page = !$('check').hidden, now = beforeGame(S.check, S.up), names = CHECK_NAMES();
@@ -1770,6 +1826,7 @@ function main() {
     if (!$('check').hidden) openCheck(false);
     else if (!$('menu').hidden) $('menu').hidden = true;
     else if (local.edit) { local.edit = null; render(); }
+    else if (hand || picked) { letGo(); picked = null; render(); }
     else if (!e.repeat && access !== 'readonly' && !e.target.matches('input:not([type=range]):not([type=checkbox]),textarea,select') && document.body.classList.contains('heard')) $('stop').click();
   });
 
@@ -1881,7 +1938,7 @@ function main() {
     const x = top || coming || fades;
     // a stop that was not delivered stays to be pressed again
     const marked = [...ND.keys()].some(k => /^(pause|stop|stopnow)(#|$)/.test(k));
-    const over = local.view === 'setup' || !$('drawer').hidden;
+    const over = local.view !== 'game' || !$('drawer').hidden;
     document.body.classList.toggle('over', over);
     document.body.classList.toggle('looks', access === 'readonly');
     $('now').classList.toggle('quiet', !x && !marked);
@@ -1976,7 +2033,7 @@ function main() {
   }
   function drawSheet() {
     const dock = $('dock');
-    const show = sheetOn() && local.view !== 'setup';
+    const show = sheetOn() && local.view === 'game';
     dock.hidden = !show;
     if (!show) return;
     const mode = local.sheet.mode;
@@ -2382,6 +2439,7 @@ function main() {
   });
 
   // ---------- views: In-game, Media (a drawer), Setup ----------
+  $('nav-plan').onclick = () => { closeDrawer(); $('check').hidden = true; local.view = 'plan'; loadClips(); render(); };
   const closeDrawer = () => { $('drawer').hidden = true; $('nav-songs').classList.remove('on'); };
   $('nav-game').onclick = () => { closeDrawer(); $('check').hidden = true; local.view = 'game'; render(); };
   $('nav-setup').onclick = () => { closeDrawer(); $('check').hidden = true; local.view = 'setup'; loadClips(); render(); };
@@ -3097,6 +3155,177 @@ function main() {
     setTimeout(() => URL.revokeObjectURL(a.href), 10000);
     toast(tr('Saved as {file}', { file: a.download }));
   };
+
+  // ---------- Planning (#803): the shortcuts' songs as covers, as the desk's Set list under Covers ----------
+  // A frame is what one press plays. A song is put on a shortcut, and a frame moved, by dragging it, or by a tap on it and one on the shortcut.
+  const COVER = 64, STEP = 41;
+  const LIFT_MS = 280;       // a finger rests so long on a cover before it follows: sooner it scrolls
+  let planTab = 'lanes', planShown = 60, planFind = '';
+  let picked = null;         // tapped: {addr, mix, clips, name}; addr '' is the library's
+  let hand = null;           // under the finger: {what, x, y, on (dragged), addr, before, bin}
+  let droppedAt = 0, planKey = '', songsKey = '', drawnMixes = {};
+  const mixesAt = addr => { const x = lanes().find(l => l.addr === addr); return x ? laneMixes(x.lane) : []; };
+  const mixesKey = mixes => mixes.map(m => m.st + m.songs.map(s => s.clip).join('>')).join('|');
+  const laneName = addr => (lanes().find(l => l.addr === addr) || { lane: {} }).lane.name || tr('Shortcut');
+  /** Is what is picked or dragged still where it was, and not playing? */
+  const isThere = w => { if (!w.addr) return w.clips[0] in S.clipLen; const m = mixesAt(w.addr)[w.mix]; return !!m && m.st !== 'p' && m.songs.map(s => s.clip).join('>') === w.clips.join('>'); };
+  const coversHtml = clips => { const step = clips.length > 4 ? COVER * .36 : STEP; return `<span class="pl-cov" style="width:${COVER + (clips.length - 1) * step}px">${clips.map((c, i) => `<i style="left:${i * step}px;z-index:${50 - i};${esc(art(c))}"></i>`).join('')}</span>`; };
+  function planWhat(el) {
+    if (el.dataset.song) return { addr: '', mix: -1, clips: [el.dataset.song], name: title(el.dataset.song) };
+    const addr = el.closest('[data-lane]').dataset.lane, mix = +el.dataset.mix, m = (drawnMixes[addr] || [])[mix];
+    return m && m.st !== 'p' ? { addr, mix, clips: m.songs.map(s => s.clip), name: m.songs.map(s => title(s.clip)).join(' → ') } : null;
+  }
+  function drawPlan() {
+    if (hand && hand.on) return;   // nothing moves under the finger: drawn when it lets go
+    if (picked && !isThere(picked)) picked = null;
+    $('plan').dataset.tab = planTab;
+    for (const b of $('plantabs').children) b.classList.toggle('on', b.dataset.tab === planTab);
+    const all = lanes();
+    const head = picked ? `<span class="pl-cov one"><i style="${esc(art(picked.clips[0]))}"></i></span><span class="pl-says"><b>${esc(picked.name)}</b><small>${tr('Now tap a shortcut')}</small></span>${
+      picked.addr ? `<button class="btnx" data-take>${tr('Take away')}</button>` : ''}<button class="btnx" data-unpick>${tr('Cancel')}</button>`
+      : `<span class="pl-says"><small class="far">${tr('Drag a song to a shortcut, or tap it and then the shortcut. One frame is one press, the coloured one is next.')}</small><small class="near">${
+        planTab === 'lanes' ? tr('Tap a cover to move it or take it away. The coloured one is next.') : tr('Tap a song, and then the shortcut to put it on.')}</small></span>`;
+    const key = JSON.stringify([coverRev, picked, planTab, all.map(x => [x.addr, x.lane.name, x.lane.icon, x.lane.color, x.lane.foreground && x.lane.foreground.paused, laneMixes(x.lane)])]);
+    if (planKey !== key) {
+      planKey = key;
+      morph($('planbar'), head);
+      drawnMixes = Object.fromEntries(all.map(x => [x.addr, laneMixes(x.lane)]));
+      morph($('planlanes'), groupsOf(S.channels).map(g => {
+        const of = all.filter(x => x.ch === g.ch);
+        return !of.length ? '' : `<h3 data-key="pl-g${g.ch}">${esc(g.name)}</h3>` + of.map(x => {
+          const mixes = drawnMixes[x.addr], n = mixes.reduce((k, m) => k + m.songs.length, 0), [icon, color] = lookOf(x.lane), name = esc(x.lane.name || tr('Shortcut')), seen = {};
+          const here = !!picked && picked.addr === x.addr;
+          const top = picked && !here ? `<button class="pl-head go" data-putin="${x.addr}">${esc(tr(picked.addr ? 'Move to {name}' : 'Add to {name}', { name: x.lane.name || tr('Shortcut') }))}</button>`
+            : `<div class="pl-head">${svg(icon, 22)}<b>${name}</b><small>${n === 1 ? tr('1 song') : tr('{n} songs', { n })}</small></div>`;
+          return `<section class="pl-lane" data-key="pl-${x.addr}" data-lane="${x.addr}" style="--c:${esc(color)}">${top}<div class="pl-strip">${mixes.map((m, i) => {
+            const clips = m.songs.map(s => s.clip), id = clips.join('>'), says = m.songs.map(s => title(s.clip)).join(' → ');
+            seen[id] = (seen[id] || 0) + 1;
+            const sign = m.st === 'p' ? (x.lane.foreground && x.lane.foreground.paused ? tr('Paused') : x.lane.foreground ? tr('Playing') : tr('Covered')) : m.songs.some(s => s.missing) ? tr('Missing') : '';
+            return `<button class="pl-fr st-${m.st}${here && picked.mix === i ? ' sel' : ''}" data-key="pl-${esc(id)}#${seen[id]}" data-mix="${i}" title="${esc(says)}"${here && picked.mix === i ? ' aria-pressed="true"' : ''}>${coversHtml(clips)}<span class="pl-name">${esc(says)}</span>${sign ? `<em class="${m.st === 'p' ? '' : 'miss'}">${sign}</em>` : ''}</button>`;
+          }).join('') || `<span class="pl-none"><span class="far">${tr('Drag a song here')}</span><span class="near">${tr('No songs')}</span></span>`}</div></section>`;
+        }).join('');
+      }).join('') || `<p class="pl-none">${tr('No shortcuts set up yet')}</p>`);
+    }
+    drawSongs();
+  }
+  /** The library beside it: so many as fit first, and more as it is scrolled, since each has a cover to ask for. */
+  function drawSongs() {
+    const found = S.clips.filter(c => !planFind || `${c.clip} ${title(c.clip)}`.toLowerCase().includes(planFind));
+    const chosen = picked && !picked.addr ? picked.clips[0] : '';
+    const key = JSON.stringify([coverRev, planShown, planFind, chosen, S.clips.length, found.slice(0, planShown)]);
+    // on a phone it is not in sight until it is opened, and asks for no covers
+    if (songsKey === key || !$('plansongs').offsetParent) return;
+    songsKey = key;
+    morph($('plansongs'), found.slice(0, planShown).map(({ clip, length }) => `<button class="pl-song${chosen === clip ? ' sel' : ''}" data-key="pl-s ${esc(clip)}" data-song="${esc(clip)}" title="${esc(clip)}"><i style="${esc(art(clip))}"></i><b>${esc(title(clip))}</b><small>${mmss(length)}</small></button>`).join('')
+      || `<p class="pl-none">${tr('No songs')}</p>`);
+  }
+  /** Put what is picked or dragged on a shortcut, before its frame `before`. */
+  function putOn(w, to, before) {
+    const now = mixesAt(to);
+    if (!isThere(w) || mixesKey(now) !== mixesKey(drawnMixes[to] || [])) { toast(tr('The shortcuts have just changed. Try again.')); return; }
+    const cmd = w.addr ? planMove(w.addr, mixesAt(w.addr), w.mix, to, now, before) : planAdd(w.clips[0], to, now, before);
+    if (cmd) act(cmd, w.addr ? tr('Move') : tr('Add')).then(r => { if (r && r.ok) toast(tr('{song}: now on {name}', { song: w.name, name: laneName(to) })); });
+  }
+  function takeAway(w) {
+    if (!isThere(w)) { toast(tr('The shortcuts have just changed. Try again.')); return; }
+    act(planTake(w.addr, mixesAt(w.addr), w.mix), tr('Take away')).then(r => { if (r && r.ok) toast(tr('{song}: taken off {name}', { song: w.name, name: laneName(w.addr) })); });
+  }
+  $('plan').addEventListener('click', e => {
+    if (Date.now() - droppedAt < 400) return;   // the end of a drag is no tap
+    const at = q => e.target.closest(q);
+    let b;
+    if ((b = at('#plantabs [data-tab]'))) planTab = b.dataset.tab;
+    else if (at('[data-unpick]')) picked = null;
+    else if (at('[data-take]')) { const w = picked; picked = null; if (w) takeAway(w); }
+    else if ((b = at('[data-putin]'))) { const w = picked; picked = null; if (w) putOn(w, b.dataset.putin, Infinity); }
+    else if ((b = at('[data-song],[data-mix]'))) {
+      const w = planWhat(b), same = w && picked && picked.addr === w.addr && picked.mix === w.mix && picked.clips[0] === w.clips[0];
+      if (!w) toast(tr('It is playing: stop it first'));
+      picked = same ? null : w;
+      if (picked && !picked.addr) planTab = 'lanes';   // on a phone: the shortcuts, to choose among
+    } else if (picked && (b = at('[data-lane]')) && b.dataset.lane !== picked.addr) { const w = picked; picked = null; putOn(w, b.dataset.lane, Infinity); }
+    else return;
+    render();
+  });
+  $('plan').addEventListener('keydown', e => {
+    const f = e.key === 'Delete' && e.target.closest('[data-mix]'), w = f && planWhat(f);
+    if (w) { picked = null; takeAway(w); render(); }
+  });
+  $('planfilter').oninput = e => { planFind = e.target.value.trim().toLowerCase(); planShown = 60; $('plansongs').scrollTop = 0; drawSongs(); };
+  $('plansongs').addEventListener('scroll', e => { const l = e.target; if (l.scrollTop + l.clientHeight > l.scrollHeight - 300 && planShown < S.clips.length) { planShown += 60; drawSongs(); } }, { passive: true });
+  function letGo() {
+    if (!hand) return;
+    clearTimeout(hand.timer);
+    hand = null;
+    $('planheld').hidden = true; $('planbin').hidden = true; $('planmark').hidden = true;
+    for (const l of document.querySelectorAll('.pl-lane.aim,.pl-bin.aim,.pl-fr.lifted')) l.classList.remove('aim', 'lifted');
+    render();
+  }
+  function liftUp() {
+    clearTimeout(hand.timer);
+    if (!isThere(hand.what)) return letGo();
+    hand.on = true; picked = null;
+    hand.el.classList.add('lifted');
+    $('planheld').innerHTML = coversHtml(hand.what.clips); $('planheld').hidden = false;
+    $('planbin').hidden = !hand.what.addr;
+    requestAnimationFrame(carry);
+  }
+  /** Each frame of a drag: near an edge the shortcuts scroll, and then where it would land. */
+  function carry() {
+    if (!hand || !hand.on) return;
+    const pull = (at, from, to) => at < from + 50 ? -Math.min(1, (from + 50 - at) / 50) : at > to - 50 ? Math.min(1, (at - to + 50) / 50) : 0;
+    const box = $('planlanes'), r = box.getBoundingClientRect(), { x, y } = hand;
+    $('planheld').style.transform = `translate(${x + 8}px,${y - (hand.touch ? COVER + 16 : -8)}px)`;
+    const under = document.elementFromPoint(x, y);
+    const lane = under && under.closest('.pl-lane'), bin = !!(hand.what.addr && under && under.closest('#planbin'));
+    if (x > r.left && !bin) box.scrollTop += 10 * pull(y, r.top, r.bottom);
+    for (const l of document.querySelectorAll('.pl-lane.aim')) if (l !== lane) l.classList.remove('aim');
+    $('planbin').classList.toggle('aim', bin);
+    hand.bin = bin; hand.addr = lane ? lane.dataset.lane : null;
+    if (lane) {
+      lane.classList.add('aim');
+      const strip = lane.querySelector('.pl-strip'), s = strip.getBoundingClientRect(), frames = [...strip.querySelectorAll('[data-mix]')];
+      if (x > s.left) strip.scrollLeft += 10 * pull(x, s.left, s.right);
+      const i = frames.findIndex(f => { const b = f.getBoundingClientRect(); return x <= b.left + b.width / 2; });
+      hand.before = i < 0 ? frames.length : i;
+      const f = frames[hand.before], b = (f || frames[frames.length - 1] || strip).getBoundingClientRect(), mark = $('planmark');
+      const at = f ? b.left - 6 : frames.length ? b.right + 3 : s.left + 6;
+      mark.hidden = at < s.left - 4 || at > s.right;
+      mark.style.cssText = `left:${at}px;top:${s.top + 6}px;height:${s.height - 12}px`;
+    } else $('planmark').hidden = true;
+    requestAnimationFrame(carry);
+  }
+  $('plan').addEventListener('pointerdown', e => {
+    const el = e.target.closest('[data-song],[data-mix]');
+    if (!e.isPrimary) return;
+    letGo();   // one whose end was never told
+    if (!el || e.button > 0) return;
+    const what = planWhat(el);
+    if (!what) return;
+    hand = { what, el, id: e.pointerId, x0: e.clientX, y0: e.clientY, x: e.clientX, y: e.clientY, touch: e.pointerType !== 'mouse', on: false, addr: null, bin: false };
+    if (hand.touch) hand.timer = setTimeout(() => { if (hand && !hand.on) liftUp(); }, LIFT_MS);
+  });
+  addEventListener('pointermove', e => {
+    if (!hand || e.pointerId !== hand.id) return;
+    hand.x = e.clientX; hand.y = e.clientY;
+    if (hand.on) return;
+    const dx = Math.abs(hand.x - hand.x0), dy = Math.abs(hand.y - hand.y0);
+    if (!hand.touch) { if (dx + dy > 6) liftUp(); }
+    else if (!hand.what.addr && dx > 10 && dx > dy) liftUp();   // out of the library at once: that list goes up and down only
+    else if (dx + dy > 12) letGo();   // it scrolls
+  });
+  addEventListener('pointerup', e => {
+    if (!hand || e.pointerId !== hand.id) return;
+    const { on, what, addr, before, bin } = hand;
+    if (on) droppedAt = Date.now();
+    letGo();
+    if (!on) return;
+    if (bin) takeAway(what); else if (addr) putOn(what, addr, before);
+  });
+  addEventListener('pointercancel', e => { if (hand && e.pointerId === hand.id) letGo(); });
+  addEventListener('blur', () => letGo());
+  $('plan').addEventListener('touchmove', e => { if (hand && hand.on && e.cancelable) e.preventDefault(); }, { passive: false });
+  $('plan').addEventListener('contextmenu', e => { if (hand) e.preventDefault(); });
 
   // ---------- Media drawer ----------
   $('nav-songs').onclick = async () => {
