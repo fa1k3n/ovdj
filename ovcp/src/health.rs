@@ -209,6 +209,12 @@ impl Health {
             1 => all.push((Is::Warn, msg!("health.dropout"), Some(msg!("health.dropouts.do")))),
             n => all.push((Is::Warn, msg!("health.dropouts", n = n), Some(msg!("health.dropouts.do")))),
         }
+        if v.disk_silent {
+            all.push((Is::Warn, msg!("health.disk.silent"), Some(msg!("health.disk.silent.do"))));
+        }
+        if v.silent {
+            all.push((Is::Warn, msg!("health.silent"), Some(msg!("health.silent.do"))));
+        }
         let full = |free: f32| if free < 2.0 { Some(Is::Bad) } else { (free < 10.0).then_some(Is::Warn) };
         if let Some(is) = v.memory.and_then(|m| full(100.0 - m)) {
             all.push((is, msg!("health.memory"), Some(msg!("health.memory.do"))));
@@ -312,9 +318,9 @@ fn outputs(core: &Core) -> Value {
     all.collect()
 }
 
-/// The outputs that do not answer: bad when a channel of the arena has no other.
+/// The outputs that do not answer: bad when a channel of the arena has no other. Each once, though more than one channel plays on it (#744).
 fn lost(core: &Core) -> Vec<(Is, String)> {
-    let mut out = Vec::new();
+    let mut out: Vec<(Is, String)> = Vec::new();
     // the tests and a rehearsal have no device to find
     if !core.audio_timing {
         return out;
@@ -323,7 +329,11 @@ fn lost(core: &Core) -> Vec<(Is, String)> {
         let own = || ch.outputs.iter().filter(|o| !o.network);
         let silent = *c != PFL && !own().any(|o| matches!(o.state.as_str(), "ok" | "off"));
         for o in own().filter(|o| matches!(o.state.as_str(), "lost" | "missing")) {
-            out.push((if silent { Is::Bad } else { Is::Warn }, o.name.clone()));
+            let is = if silent { Is::Bad } else { Is::Warn };
+            match out.iter_mut().find(|(_, name)| *name == o.name) {
+                Some(had) => had.0 = had.0.max(is),
+                None => out.push((is, o.name.clone())),
+            }
         }
     }
     out
@@ -393,6 +403,18 @@ mod tests {
         h.step(&Vitals { memory: Some(91.0), disk_mb: Some((100, 29_000)), ..pi(55.0) }, seen(&core), 10 * STEP);
         assert_eq!(h.now["is"], "bad");
         assert_eq!(says(&h)[0], "Almost no space left on the disk: 100 MB");
+    }
+
+    /// Requirements: RP-229.
+    #[test]
+    fn a_computer_that_does_not_answer_is_not_fine() {
+        let (core, mut h) = (Core::new(), Health::default());
+        h.step(&Vitals { disk_silent: true, ..pi(55.0) }, seen(&core), 0);
+        assert_eq!((h.now["is"].as_str(), says(&h)), (Some("warn"), vec!["The disk does not answer".to_string()]));
+        h.step(&Vitals { silent: true, ..Vitals::default() }, seen(&core), STEP);
+        assert_eq!((h.now["is"].as_str(), says(&h)), (Some("warn"), vec!["The computer does not say how it is".to_string()]));
+        h.step(&pi(55.0), seen(&core), 2 * STEP);
+        assert_eq!(h.now["is"], "ok");
     }
 
     /// Requirements: RP-229.

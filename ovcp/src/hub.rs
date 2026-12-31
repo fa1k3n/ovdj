@@ -3077,12 +3077,22 @@ mod tests {
         h.output_of(1, 1, "ok", None, None, 25_000);
         let t = told(&h.vitals(&Vitals::default(), 30_000));
         assert_eq!((&t["marks"][0]["for"], &t["point"].get("press")), (&json!(13_000), &None));
+        // two channels on one sound card: it is said once (#744), and as bad as the worse of the two
+        h.output_of(1, 1, "ok", None, Some("Play! 3"), 30_100);
+        h.output_of(2, 1, "ok", None, Some("Play! 3"), 30_100);
+        h.output_of(2, 1, "lost", None, None, 30_200);
+        h.output_of(1, 1, "lost", None, None, 30_200);
+        let t = told(&h.vitals(&Vitals::default(), 30_300));
+        let of_output: Vec<&Value> = t["now"]["says"].as_array().unwrap().iter().filter(|s| s["do_id"] == "health.output.do").collect();
+        assert_eq!((of_output.len(), &of_output[0]["text"]), (1, &json!("No sound: Play! 3 does not answer")));
+        h.output_of(1, 1, "ok", None, None, 30_400);
+        h.output_of(2, 1, "ok", None, None, 30_400);
         // a new game begins its own list, and the hour stays
         h.line(id, "STOP 1-60", 31_000);
         assert!(lines(&h.line(id, "SESSION RESTART", 31_000))[0].starts_with("202"));
         h.vitals(&Vitals::default(), 40_000);
         let t = told(&h.line(id, "SUBSCRIBE HEALTH", 41_000));
-        assert_eq!((t["game"]["dropouts"].as_array().unwrap().len(), t["hour"]["dropouts"].as_array().unwrap().len()), (1, 4));
+        assert_eq!((t["game"]["dropouts"].as_array().unwrap().len(), t["hour"]["dropouts"].as_array().unwrap().len()), (1, 5));
         assert_eq!(t["game"]["dropouts"], json!([0.0]));
     }
 

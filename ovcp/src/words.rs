@@ -582,6 +582,10 @@ pub struct Vitals {
     pub memory_mb: Option<u64>,
     /// Free and all, where the state is kept.
     pub disk_mb: Option<(u64, u64)>,
+    /// That disk does not answer.
+    pub disk_silent: bool,
+    /// Nothing at all has come from it in time: nothing else is known.
+    pub silent: bool,
     /// Its own to the Wi-Fi that it has joined, dBm.
     pub signal: Option<f32>,
     /// The connections, by their number.

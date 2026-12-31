@@ -496,7 +496,8 @@ The first one, shortened:
 | `site` | s since the site of the live data last answered, while a game is followed |
 
 `now.is` is `ok`, `warn` or `bad`, and `says` everything that is wrong, the worst first, each with what to `do`. A warning: the processor at the first of its limits, power that was too weak
-or dropouts in the last minute, an output that does not answer, under 10 % left of the memory or the disk, live data older than 60 s. Bad: the second limit, a channel
+or dropouts in the last minute, an output that does not answer (once, though more than one channel plays on it), a disk with Engine's own files that has not answered for 30 s, a computer that has said
+nothing for 10 s (then only what Engine knows by itself is told), under 10 % left of the memory or the disk, live data older than 60 s. Bad: the second limit, a channel
 of the arena with no output that answers, under 2 % left. The limits are a Raspberry Pi's; another computer's come from its own sensor, and without them
 the temperature is only drawn. `what` of a mark is `output`, `network` (the venue's is gone, on a kit), `power` or `slow` (too hot).
 
