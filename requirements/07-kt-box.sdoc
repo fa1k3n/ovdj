@@ -496,6 +496,7 @@ STATUS: Implemented
 PRIORITY: M
 VERIFICATION: T, D
 ISSUES: #736
+DECISION: 0018
 TITLE: The output level is a choice
 STATEMENT: How loud the box plays is chosen after what it is plugged into: Headphones, Mic (−40), Line (−10) or Line (+4). Line (−10) until somebody chooses. The choice holds over a restart, an update and another sound card, and all devices and the display show it. A change is a fade, never a jump.
 CARRIED_OUT_BY: RP-230, DC-186, RW-52
@@ -507,6 +508,7 @@ STATUS: Draft
 PRIORITY: M
 VERIFICATION: T
 ISSUES: #736
+DECISION: 0018
 TITLE: The levels are measured
 STATEMENT: A tone as loud as a normal song gives 0.316 V at Line (−10), 0.010 V at Mic (−40) and 0.0125 V at Headphones, each within 25 %, or the sound card's most. Left and right are the same within 10 %. The guide has the measured numbers.
 VERIFIED_BY: G14 step 10a; G14 step 10b
@@ -518,11 +520,11 @@ STATUS: Implemented
 PRIORITY: M
 VERIFICATION: T, D
 ISSUES: #773, #790
+DECISION: 0019
 TITLE: The headphones are the desks'
-STATEMENT: What is listened to before the arena hears it is heard in the headphones of the laptop with OV DJ Desktop, over the network, and not in the arena. A box has this from its first start.
+STATEMENT: What is listened to before the arena hears it is heard in the headphones of the laptop with OV DJ Desktop, over the network, and not in the arena. A box has this from its first start, and one that was set up before 2026-12-29 from its first start after an update.
 CARRIED_OUT_BY: RP-128, RP-231
 VERIFIED_BY: packaging/kit/test.sh; G14 step 11a; G14 step 11b; G14 step 11d
-COMMENT: A box that was set up before 2026-12-29 does not get it by itself (#790).
 
 [[/SECTION]]
 
@@ -535,6 +537,7 @@ STATUS: Implemented
 PRIORITY: M
 VERIFICATION: T, D
 ISSUES: #737
+DECISION: 0019
 TITLE: Health
 STATEMENT: OV DJ Desktop and OV DJ Web show how the box is, with graphs: temperature, power, processor, memory and card; gaps in the sound; the devices and their connection; how old the live data is. One line on top says what is wrong and what to do.
 CARRIED_OUT_BY: RP-229, DC-187, RW-53
@@ -578,7 +581,7 @@ STATUS: Draft
 PRIORITY: S
 VERIFICATION: T, D
 ISSUES: #733
-DECISION: 0013
+DECISION: 0013, 0017
 TITLE: Spotify is set up from a device
 STATEMENT: In Setup, Spotify, in OV DJ Desktop and OV DJ Web, a person gives their own Client ID and logs in, without logging in to the box. For private listening, as everywhere.
 
@@ -588,6 +591,7 @@ STATUS: Draft
 PRIORITY: S
 VERIFICATION: T
 ISSUES: #733
+DECISION: 0017
 TITLE: Whose account it is
 STATEMENT: Every device shows whose Spotify account is used: in Setup, and beside each Spotify song.
 
@@ -597,6 +601,7 @@ STATUS: Draft
 PRIORITY: S
 VERIFICATION: T
 ISSUES: #733
+DECISION: 0017
 TITLE: Any device can log Spotify out
 STATEMENT: Every device with full access can log Spotify out, not only the one that logged in.
 
