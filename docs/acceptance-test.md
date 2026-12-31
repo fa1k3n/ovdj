@@ -1622,7 +1622,7 @@ Engine runs on the laptop. Phone and laptop are on the same Wi-Fi. Find the lapt
 ### C1. Open it and pair **[HW]**
 
 Covers: DC-93, DC-191, RP-28, RP-29, RP-30, RP-233, RP-235, RW-57, SEC-7, SEC-9, SEC-18, SEC-19
-Needs: a phone or a tablet, and the standard game.
+Needs: a phone or a tablet, and the standard game. For steps 8 to 11 a box and one more phone.
 
 1. On the phone, open `http://LAPTOP-ADDRESS:5271/`. → **Pair this device**. It shows and does nothing before that.
 2. Write `000000` and press **Pair**. → It says that the PIN is wrong.
@@ -2659,6 +2659,7 @@ Every requirement that no test above covers, and why.
 | RP-168 | A crossfade keeps where its cut was, over a restart, in sessions and in game types | Automatic. A14 step 7 shows, without a restart, that the cut comes back where it was. |
 | RP-169, RP-170 | Too many connections, too long lines, one that does not read, and lines that are not UTF-8 | Automatic: programs that misbehave, made for the test. |
 | RP-221 | A disk that stops answering silences no other song | Needs a stick that is worn out in the right way. Automatic, also with real sound. G14 step 13 (a stick that is pulled out) is the nearest by hand. |
+| RP-236 | Whoever has not paired cannot fill Engine's log | Needs a program that guesses PINs, or connects, without end. Automatic. |
 
 ### The box and its security
 
@@ -2681,8 +2682,8 @@ The rows KT and SEC ([the box](../requirements/07-kt-box.sdoc), [its security](.
 | SEC-60 | Secrets are written over before they are deleted | Cannot be seen without reading the card's raw data. Automatic. G15 step 9 is the nearest by hand. |
 | SEC-61 | One device, Spotify or a venue's network can be forgotten alone | Automatic. C1 step 7, G16 step 7 and G4 step 9 show the parts by hand. |
 | SEC-25, SEC-49, SEC-50, SEC-51, SEC-52, SEC-53, SEC-56 | The release key, the list of parts, known holes, where to report one, the attacks of our own, and no players' names on the card | Nothing to press: checked by reading, or by a program at each build or every night. |
-| KT-36, KT-37, KT-38, KT-39, KT-40, KT-41, KT-42, KT-43 | The display's pages, Shut down from a device, and news of an update | Drafts: not built yet. |
-| SEC-8, SEC-16, SEC-17, SEC-18, SEC-19, SEC-20, SEC-21, SEC-22, SEC-65 | Forgetting a lost phone, the Engine password, the QR code, six hours for a phone, and news of a security update | Drafts: not built yet. |
+| KT-36, KT-43 | News of an update on every device, and Shut down from a device | Drafts: not built yet. |
+| SEC-8, SEC-16, SEC-17, SEC-20, SEC-21, SEC-22, SEC-65 | Forgetting a lost phone, the Engine password, six hours for a phone, and news of a security update | Drafts: not built yet. |
 | SEC-41, SEC-48 | A flooded network, and damaged songs and sticks, on a real box | Drafts: tests that are still to be made. |
 | SEC-30, SEC-46, SEC-58, SEC-62, SEC-63, SEC-64, SEC-66, SEC-67, SEC-68 | The card behind the lid, the guide, how long the log is kept, and what is promised about updates and reports | Drafts, for the owner to decide or to read. Nothing to press. |
 
@@ -2781,7 +2782,7 @@ Write **OK**, **Fail** or **Skipped**, and a few words.
 | B15 | The Alerts key | laptop, Stream Deck [HW] | |
 | B16 | Several controllers | laptop, two or more controllers [HW] | |
 | B17 | A mixing surface | laptop, a USB MIDI mixer [HW] | |
-| C1 | Open it and pair | laptop, phone or tablet [HW] | |
+| C1 | Open it and pair | laptop, phone or tablet; a box and two phones for steps 8–11 [HW] | |
 | C2 | A device that can only look | laptop, phone or tablet [HW] | |
 | C3 | Play a game from the screen | laptop, phone or tablet [HW] | |
 | C4 | Songs from the phone | laptop, phone or tablet [HW] | |
