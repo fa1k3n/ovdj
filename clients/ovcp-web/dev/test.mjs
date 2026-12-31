@@ -78,6 +78,11 @@ assert.equal(networkCommand('JOIN', 'Guest', '', ''), 'NETWORK JOIN Guest');
   const g = graph('temp');
   assert.deepEqual([H.nearest(g, v, 300, 292), H.nearest(g, v, 300, -500)], [359, -1]);
   assert.match(H.said(g, v, 300, 359, clock), /20:05 · 60 °C/);
+  // a device may be called anything, also what JavaScript has on every object (#779)
+  const odd = ['constructor', 'toString', '__proto__'], calls = delay => now({ devices: odd.map(name => ({ name, by: 'cable', signal: null, delay })) });
+  let o = H.take(null, { at: 1, now: calls(3), hour: { every: 10000 } }, T0);
+  o = H.take(o, { at: 10001, now: calls(5), point: {} }, T0);
+  assert.deepEqual(view(o).devices.map(d => [d.name, d.value, d.points.slice(-2)]), odd.map(name => [name, '5', [3, 5]]));
   // a laptop on a venue's Wi-Fi
   v = view(H.take(null, { at: 7200000, limits: {}, now: { is: 'ok', says: [{ text: 'Everything is fine' }], disk_mb: [100000, 500000], outputs: [], devices: [], wifi: { is: 'venue', name: 'Arena' } }, hour: { every: 10000, cpu: [12], dropouts: [0], signal: [-55] }, game: { every: 60000 },
     marks: [{ at: 6500000, for: 50000, what: 'network', name: 'Arena' }] }, T0));
