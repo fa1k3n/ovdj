@@ -58,6 +58,7 @@ def _seconds(t):
 class OvdjDesktop:
     def __init__(self):
         self.tmp = None
+        self.page_given = ""
         self.client = None
         self.auto_port = None
         self.conn = None
@@ -835,11 +836,15 @@ class OvdjDesktop:
     @keyword
     def client_opened_page(self, timeout="5s"):
         """The last web page the client would have opened in the browser (the client opens none under test). It waits for one:
-        a login's address comes from the server, later on a busy computer."""
+        a login's address comes from the server, later on a busy computer. The page that it gave last is not given again: that one is
+        of an earlier login (#729)."""
         def check():
             page = self._call("state")["opened"]
+            if page == self.page_given:
+                return False, f"still {page!r}"
             return bool(page), page
-        return self._wait("no page was opened", check, timeout)
+        self.page_given = self._wait("no other page was opened", check, timeout)
+        return self.page_given
 
     @keyword
     def take_screenshot(self, name="screenshot", item=""):
