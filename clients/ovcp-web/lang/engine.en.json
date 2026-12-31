@@ -65,6 +65,7 @@
   "refused.no_format": "there is no game format called {name}",
   "refused.no_hand_over": "{lane} is not set to hand over to another lane",
   "refused.no_kit": "Engine does not run on a portable kit, so the network is not changed here",
+  "refused.no_kit_level": "Engine does not run on a portable kit, so the output level is the computer's own volume",
   "refused.no_kit_update": "Engine does not run on a portable kit, so it is not updated from here",
   "refused.no_update": "there is no update ready to install",
   "refused.no_lane": "there is no lane {lane}",

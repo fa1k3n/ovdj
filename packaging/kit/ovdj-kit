@@ -7,6 +7,9 @@ ovdj-kit wifi own        the kit makes its own network
 ovdj-kit wifi join NAME  it joins this network instead; the password is asked for (or read from a pipe).
                          If that fails, its own network comes back
 ovdj-kit sound [OUTPUT]  the sound outputs there are; with one of them: play there
+ovdj-kit level [headphones|mic|line-10|line+4]
+                         how loud the sound card is, after what it is plugged into; without a word: which now
+ovdj-kit level tone      a tone for a multimeter (acceptance test G14). Not into your ears
 ovdj-kit load            how hard this computer works while OV DJ plays: some minutes of songs, on the output chosen
 ovdj-kit pin             the PIN that lets a new device in
 ovdj-kit admin NAME      let a paired device read the play log (admin NAME off: no longer)
@@ -33,6 +36,8 @@ TOLD=$R/run/ovdj-network   # which network the kit is on, for the engine and the
 COUNTRY=$R/etc/modprobe.d/ovdj-kit.conf
 NEW=$R/etc/ovdj-kit/as-it-came   # nobody has chosen its network yet: a screen offers the guide (#641)
 BEFORE=$R/etc/ovdj-kit/zone-before   # the firewall's own default zone, before the kit
+LEVEL=$R/etc/ovdj-kit/level   # which output level somebody chose (#736); the engine and the display read it too
+WIREPLUMBER=$R/etc/wireplumber/wireplumber.conf.d/70-ovdj-level.conf
 NAMES=$R/etc/NetworkManager/dnsmasq-shared.d/ovdj-kit.conf
 AVAHI=$R/etc/avahi/avahi-daemon.conf
 UPDATE=${OVDJ_UPDATE:-/usr/libexec/ovdj/ovdj-update}
@@ -40,6 +45,8 @@ EMPTY=${OVDJ_EMPTY:-/usr/libexec/ovdj/ovdj-empty}
 
 die() { echo "ovdj-kit: $*" >&2; exit 1; }
 say() { echo "- $*"; }
+# a program of the sound's, as the user whose sound it is
+in_sound() { runuser -u $WHO -- env XDG_RUNTIME_DIR="/run/user/$(id -u $WHO)" "$@"; }
 # To the user's own service manager, once it is up. Not systemctl -M ovdj@: that makes a login of its own, which fails while the
 # computer is still starting, and a kit's first start is then.
 as_ovdj() {
@@ -269,7 +276,8 @@ by_cable() {
 
 # At every start, before anything of the user's runs: a kit that was set up by an older version gets what that one forgot.
 start() {
-    if id -u $WHO >/dev/null 2>&1; then may_play; by_cable; systemctl enable --now ovdj-kit-closed.service; fi
+    # first: whatever else fails here, the sound does not come back louder than what was chosen
+    if id -u $WHO >/dev/null 2>&1; then level_kept "$(level_now)" || say "the output level could not be set"; may_play; by_cable; systemctl enable --now ovdj-kit-closed.service; fi
     if [ "$(own_now)" = waits ] && ! waits; then own_again waits; fi
 }
 
@@ -335,6 +343,7 @@ EOF
     fi
     mkdir -p "$HOME_OF/.config/wireplumber/wireplumber.conf.d"
     cp "$SHARE/wireplumber.conf" "$HOME_OF/.config/wireplumber/wireplumber.conf.d/60-ovdj-kit.conf"
+    level_kept "$(level_now)" || die "the output levels cannot be read"
     may_play
     chown -R $WHO: "$HOME_OF/Music" "$HOME_OF/.config"
 
@@ -409,7 +418,7 @@ go_join() {
     die "the kit could not join $1, and makes its own network again"
 }
 
-# The server's question on the socket (ovcp/src/kit.rs): a word, a name and a password, a line each; after the word own or join may stand a country. What the commands
+# The server's question on the socket (ovcp/src/kit.rs): a word, a name and a password, a line each; after the word own or join may stand a country, and after level the level. What the commands
 # here say goes to the journal, and only the answer to the server.
 answer() {
     local word='' country='' name='' password='' list
@@ -444,6 +453,10 @@ answer() {
             elif [ -n "$name" ]; then go_own "$country" "$name" "$password"
             else go_own "$country"; fi
             tell done ;;
+        level)
+            case $country in headphones | mic | line-10 | line+4) ;; *) die "not an output level: $country" ;; esac
+            go_level "$country"
+            tell ok ;;
         update-install)
             systemctl start --no-block ovdj-update-install.service || die "the update cannot be installed"
             tell ok ;;
@@ -479,10 +492,48 @@ wifi() {
     esac
 }
 
+level_now() {
+    local l=''
+    [ ! -f "$LEVEL" ] || l=$(cat "$LEVEL")
+    case $l in headphones | mic | line-10 | line+4) echo "$l" ;; *) echo line-10 ;; esac
+}
+# For every start of the sound, and for a card that is put in later: at $1, whatever that card had before. PipeWire must not run for this
+level_kept() {
+    local volume mine="$HOME_OF/.config/wireplumber/wireplumber.conf.d/60-ovdj-kit.conf"
+    # the user's own files win over that one, and an older version wrote full volume there. As that user: it is their folder
+    if grep -qs default-sink-volume "$mine"; then runuser -u $WHO -- sed -i /default-sink-volume/d "$mine" || return 1; fi
+    volume=$(python3 "$SHARE/level.py" volume "$1") || return 1
+    mkdir -p "$(dirname "$WIREPLUMBER")" || return 1
+    printf '# Written by ovdj-kit at every start (#736): Output level %s\nwireplumber.settings = {\n  device.restore-routes = false\n  device.routes.default-sink-volume = %s\n}\n' \
+        "$1" "$volume" >"$WIREPLUMBER.new" && mv "$WIREPLUMBER.new" "$WIREPLUMBER"
+}
+# The sound card first: what it did not take is not what the screens show
+go_level() {
+    local volume
+    exec 8>"$R/run/ovdj-level.lock"
+    flock -w 10 8 || die "the output level is being changed already"
+    volume=$(python3 "$SHARE/level.py" volume "$1") || die "the output levels cannot be read"
+    in_sound python3 "$SHARE/level.py" set "$volume" >&2 || die "the sound card did not take it"
+    level_kept "$1" || die "the output level cannot be kept"
+    mkdir -p "$(dirname "$LEVEL")"
+    echo "$1" >"$LEVEL.new"; sync "$LEVEL.new"; mv "$LEVEL.new" "$LEVEL"
+}
+
+level() {
+    [ $# -le 1 ] || die "$usage"
+    case ${1:-} in
+        '') level_now ;;
+        tone)
+            echo "20 seconds of 1 kHz at -18 dBFS, at the output level $(level_now)"
+            in_sound python3 "$SHARE/level.py" tone ;;
+        headphones | mic | line-10 | line+4) go_level "$1"; echo "The output level is $1" ;;
+        *) die "$usage" ;;
+    esac
+}
+
 sound() {
-    local list id
-    id=$(id -u $WHO)
-    list=$(runuser -u $WHO -- env XDG_RUNTIME_DIR="/run/user/$id" ovdj-engine --list-outputs)
+    local list
+    list=$(in_sound ovdj-engine --list-outputs)
     if [ $# -eq 0 ]; then echo "$list"; return; fi
     [[ $1 != *[\"\\\|\&]* ]] || die "not an output's name: $1"
     [ "$1" = default ] || grep -qF -- "$1" <<<"$list" || die "no output $1. There are:
@@ -530,7 +581,7 @@ remove() {
     systemctl disable --now ovdj-kit.socket ovdj-kit-network.service ovdj-kit-closed.service ovdj-panel.service || true
     loginctl disable-linger $WHO || true
     for c in "OV DJ venue" "OV DJ kit"; do nmcli connection delete "$c" >/dev/null 2>&1 || true; done
-    rm -f "$VENUE" "$OWN" "$R/etc/sysctl.d/60-ovdj-kit.conf" "$COUNTRY" "$NEW" "$NAMES"
+    rm -f "$VENUE" "$OWN" "$R/etc/sysctl.d/60-ovdj-kit.conf" "$COUNTRY" "$NEW" "$NAMES" "$LEVEL" "$WIREPLUMBER"
     if [ -f "$BEFORE" ]; then firewall-cmd -q --set-default-zone="$(cat "$BEFORE")" || true; rm -f "$BEFORE"; fi
     [ ! -f "$AVAHI" ] || sed -i '/^publish-a-on-ipv6=yes$/d; /^publish-aaaa-on-ipv4=no$/d' "$AVAHI"
     echo "The kit's network and start are gone. The computer is still called ovdj; the user $WHO, its songs and its games stay in /home/$WHO."
@@ -539,7 +590,7 @@ remove() {
 cmd=${1:-}
 [ $# -eq 0 ] || shift
 case $cmd in
-    setup | wifi | sound | load | updates | pin | admin | label | empty | remove | answer | start | watch) ;;
+    setup | wifi | sound | level | load | updates | pin | admin | label | empty | remove | answer | start | watch) ;;
     -h | --help | help) echo "$usage"; exit ;;
     *) die "$usage" ;;
 esac

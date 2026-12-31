@@ -18,8 +18,8 @@ use crate::grid::Grid;
 use crate::health::{self, Health};
 use crate::instance::Saved;
 use crate::line::{
-    self, Addr, AutomationOp, Command, GameTypeOp, LaneOp, NetworkOp, PairWith, Refusal, ServiceOp, SessionOp, StreamingOp, Then, Topic, UpdateOp,
-    Uses, VenueOp,
+    self, Addr, AutomationOp, Command, GameTypeOp, LaneOp, NetworkOp, OutputLevel, PairWith, Refusal, ServiceOp, SessionOp, StreamingOp, Then, Topic,
+    UpdateOp, Uses, VenueOp,
 };
 use crate::pair::{Access, PairError, Pairing};
 use crate::playlog::{self, Clock, PlayLog, PlayLogOp, Stamp};
@@ -99,6 +99,8 @@ pub enum JobOp {
     Network(NetworkOp),
     /// Install a kit's update, or not now (#490), by the same way.
     Update(UpdateOp),
+    /// How loud a box's sound card is (#736), by the same way.
+    OutputLevel(OutputLevel),
     /// What reads the play log (#232): off the hub, as a log of years takes a while to check.
     PlayLog(PlayLogOp, LogFile),
 }
@@ -271,6 +273,8 @@ pub struct Hub {
     network: Value,
     /// A kit's update (#490), as `ovdj-update` tells it: null when this is no kit.
     update: Value,
+    /// How loud a box's sound card is (#736); None when this is no box.
+    output_level: Option<OutputLevel>,
     /// The game's period and clock at the last tick, and when they last moved, ms on the wall clock: a game is on (`quiet`).
     game_clock: Option<(u32, Option<String>)>,
     game_moved: Option<u64>,
@@ -355,6 +359,7 @@ impl Hub {
             spotify: spotify_json(&spotify::Status::off("Engine plays no Spotify")),
             network: Value::Null,
             update: Value::Null,
+            output_level: None,
             game_clock: None,
             game_moved: None,
             ahead: None,
@@ -723,6 +728,7 @@ impl Hub {
         state.insert("setup".into(), self.setup_json());
         state.insert("network".into(), self.network.clone());
         state.insert("update".into(), self.update.clone());
+        state.insert("outputlevel".into(), self.output_level.map_or(Value::Null, |l| json!({"level": l.word()})));
         // left out when there is none
         if !self.automation.is_empty() {
             state.insert("automation".into(), self.automation.json());
@@ -1021,6 +1027,14 @@ impl Hub {
             }
             Command::Status => vec![ok(201), self.status(now).to_string()],
             Command::Check => vec![ok(201), crate::check::check(&self.core, &self.spotify, &self.game, &self.automation.json()).to_string()],
+            Command::OutputLevel(op) => match (self.output_level, op) {
+                (None, _) => vec![format!("501 {name} FAILED")],
+                (Some(l), None) => vec![format!("201 {name} OK"), json!({"level": l.word()}).to_string()],
+                (Some(_), Some(to)) => {
+                    out.jobs.push(job(JobOp::OutputLevel(to)));
+                    Vec::new()
+                }
+            },
             // Only a kit's network is the server's to change.
             Command::Network(_) if self.network.is_null() => vec![format!("501 {name} FAILED")],
             Command::Network(op) => {
@@ -2190,6 +2204,17 @@ impl Hub {
         out
     }
 
+    /// How loud a box's sound card is now (#736); every screen hears what is new.
+    pub fn output_level(&mut self, level: OutputLevel, now: u64) -> Out {
+        let mut out = self.tick(now);
+        if self.output_level != Some(level) {
+            self.output_level = Some(level);
+            let Value::Object(body) = json!({"level": level.word()}) else { return out };
+            self.send(Fx { events: vec![Event { name: "OUTPUTLEVEL", topic: Topic::State, body }], ..Fx::default() }, &mut out);
+        }
+        out
+    }
+
     /// Where an update may be sent, once the port is open.
     pub fn web_port(&mut self, port: u16, now: u64) -> Out {
         self.web_port = Some(port);
@@ -2334,7 +2359,9 @@ impl Hub {
                 vec![format!("201 {name} OK"), Value::Array(list).to_string()]
             }
             (JobOp::Network(_) | JobOp::PlayLog(..), Done::Json(v)) => vec![format!("201 {name} OK"), v.to_string()],
-            (JobOp::Code(_) | JobOp::Logout | JobOp::Module | JobOp::Network(_) | JobOp::Update(_), Done::Ok) => vec![format!("202 {name} OK")],
+            (JobOp::Code(_) | JobOp::Logout | JobOp::Module | JobOp::Network(_) | JobOp::Update(_) | JobOp::OutputLevel(_), Done::Ok) => {
+                vec![format!("202 {name} OK")]
+            }
             _ => refused(500),
         };
         let waited = self.waiting.iter().position(|w| w.asked == job.client && Some(&w.req) == job.req.as_ref());
@@ -2908,6 +2935,7 @@ mod tests {
             ("VENUE USE nix", "404 VENUE ERROR there is no list from a venue called nix"),
             ("NETWORK", "501 NETWORK FAILED Engine does not run on a portable kit, so the network is not changed here"),
             ("UPDATE", "501 UPDATE FAILED Engine does not run on a portable kit, so it is not updated from here"),
+            ("OUTPUTLEVEL MIC", "501 OUTPUTLEVEL FAILED Engine does not run on a portable kit, so the output level is the computer's own volume"),
             ("HELLO 9 x", "403 HELLO ERROR Engine speaks version 0.1 of the protocol"),
         ];
         let mut wrong = Vec::new();
@@ -4185,6 +4213,7 @@ mod tests {
             "ADMIN x ON",
             "PLAYLOG",
             "NETWORK",
+            "OUTPUTLEVEL MIC",
             "BYE",
             "HELLO 0.1 x",
             "SUBSCRIBE",

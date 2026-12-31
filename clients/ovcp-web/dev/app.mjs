@@ -116,6 +116,7 @@ try {
     await page.goto(LOCAL + '/'); await page.waitForSelector('#conn.ok');
     await page.tap('#nav-setup');
     assert.equal(await page.isVisible('#nettab'), false, 'only a kit has it');
+    assert.equal(await page.isVisible('#soundtab'), false, 'only a kit has it (RW-52)');
     await fetch(BASE + '/fake/kit'); await page.reload(); await page.waitForSelector('#conn.ok');
     const tab = async () => { await page.tap('#nav-setup'); await page.tap('#nettab'); };
     await tab();
@@ -176,6 +177,40 @@ try {
     assert.equal(await page.isVisible('#join'), false);
     assert.match(await page.textContent('#joinnote'), /ovdj\.local/);
     await shot(page, 'net-number');
+    await page.context().close();
+  });
+
+  await check('RW-52 a box\'s output level: chosen after what it is plugged into, louder from the headphones asks first, and only a box has it', async () => {
+    const page = await open(390, 844), sent = async () => [...(await (await fetch(BASE + '/fake/log')).text()).matchAll(/"cmd":"(OUTPUTLEVEL [^"]+)"/g)].map(m => m[1]);
+    await page.goto(BASE + '/'); await page.waitForSelector('#conn.ok');
+    await page.tap('#nav-setup'); await page.tap('#soundtab'); await page.waitForSelector('#level option', { state: 'attached' });
+    const now = () => page.evaluate(() => { const s = document.getElementById('level'); return s.selectedOptions[0].textContent; });
+    // chosen, and told by the engine: the text beside it is that of what is on
+    const SAYS = { Headphones: 'Low,', 'Mic (−40)': 'For a mixer with mic', 'Line (−10)': 'For most', 'Line (+4)': 'For a prof' };
+    const is = t => page.waitForFunction(([x, says]) => { const s = document.getElementById('level'); return s.selectedOptions[0].textContent === x && !s.disabled && document.getElementById('levelask').hidden && document.getElementById('levelsays').textContent.startsWith(says); }, [t, SAYS[t]]);
+    assert.deepEqual(await page.$$eval('#level option', o => o.map(x => x.textContent)), ['Headphones', 'Mic (−40)', 'Line (−10)', 'Line (+4)']);
+    assert.equal(await now(), 'Line (−10)');
+    await shot(page, 'level');
+    await page.selectOption('#level', 'mic'); await is('Mic (−40)');
+    assert.match(await page.textContent('#levelsays'), /phantom power \(48 V\) off/);
+    await shot(page, 'level-mic');
+    await page.selectOption('#level', 'headphones'); await is('Headphones');
+    assert.deepEqual(await sent(), ['OUTPUTLEVEL MIC', 'OUTPUTLEVEL HEADPHONES'], 'down is done at once');
+    // up from the headphones
+    await page.selectOption('#level', 'line+4'); await page.waitForSelector('#levelask', { state: 'visible' });
+    assert.equal((await sent()).length, 2, 'nothing before the yes');
+    assert.equal(await page.textContent('#levelyes'), 'Change to Line (+4)');
+    await shot(page, 'level-louder');
+    assert.ok(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth), 'it fits a phone');
+    await page.tap('#levelno'); await is('Headphones');
+    await page.selectOption('#level', 'line-10'); await page.tap('#levelyes'); await is('Line (−10)');
+    assert.equal((await sent()).at(-1), 'OUTPUTLEVEL LINE-10');
+    assert.equal(await page.isVisible('#levelask'), false);
+    // changed by another; and a card that does not take it
+    await fetch(BASE + '/fake/level?is=mic'); await is('Mic (−40)');
+    await fetch(BASE + '/fake/level?fails=1'); await page.selectOption('#level', 'line+4');
+    await page.waitForFunction(() => /output level was not changed/.test(document.body.textContent)); await is('Mic (−40)');
+    await fetch(BASE + '/fake/level?fails=0&is=line-10');
     await page.context().close();
   });
 

@@ -242,6 +242,7 @@ Item {
         }
         }
         Tab { is: "sound"
+        OutputLevel { width: parent.width; visible: KitLevel.on }
         // the songs made equally loud (DC-63)
         Panel {
             width: parent.width; height: loudCol.height + 60

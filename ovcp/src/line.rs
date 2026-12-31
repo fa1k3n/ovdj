@@ -320,6 +320,33 @@ impl std::fmt::Debug for NetworkOp {
     }
 }
 
+/// How loud a box's sound card is (#736), after what it is plugged into: the nominal levels as gear prints them.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub enum OutputLevel {
+    Headphones,
+    Mic,
+    Line10,
+    Line4,
+}
+
+impl OutputLevel {
+    pub const ALL: [OutputLevel; 4] = [OutputLevel::Headphones, OutputLevel::Mic, OutputLevel::Line10, OutputLevel::Line4];
+
+    /// Its word in the state, for `ovdj-kit` and in the box's own file; in a command it may be in capitals.
+    pub fn word(self) -> &'static str {
+        match self {
+            OutputLevel::Headphones => "headphones",
+            OutputLevel::Mic => "mic",
+            OutputLevel::Line10 => "line-10",
+            OutputLevel::Line4 => "line+4",
+        }
+    }
+
+    pub fn of(word: &str) -> Option<OutputLevel> {
+        OutputLevel::ALL.into_iter().find(|l| l.word().eq_ignore_ascii_case(word))
+    }
+}
+
 /// A Wi-Fi network's name as `ovdj-kit` takes it: 1 to 32 bytes, no control characters and no `;`.
 fn wifi_name(s: &str) -> Result<String, Refusal> {
     let ok = (1..=32).contains(&s.len()) && !s.chars().any(|c| c.is_control() || c == ';');
@@ -750,6 +777,8 @@ pub enum Command {
     Network(NetworkOp),
     /// `UPDATE`: a kit's own update (#490).
     Update(UpdateOp),
+    /// `OUTPUTLEVEL [HEADPHONES|MIC|LINE-10|LINE+4]` (#736): how loud a box's sound card is.
+    OutputLevel(Option<OutputLevel>),
     /// `STATUS` (#532): what a panel on the computer itself shows.
     Status,
     /// `CHECK` (#401): whether what the game needs is in order.
@@ -1648,6 +1677,11 @@ fn command(name: &str, p: &[String]) -> Result<Command, Refusal> {
             (Some("LATER"), 1) => UpdateOp::Later,
             _ => return Err(Refusal::Bad),
         }),
+        "OUTPUTLEVEL" => Command::OutputLevel(match p {
+            [] => None,
+            [l] => Some(OutputLevel::of(l).ok_or(Refusal::Bad)?),
+            _ => return Err(Refusal::Bad),
+        }),
         "STATUS" if !p.is_empty() => return Err(Refusal::Bad),
         "STATUS" => Command::Status,
         "CHECK" if !p.is_empty() => return Err(Refusal::Bad),
@@ -2307,6 +2341,8 @@ mod tests {
             "NETWORK SCAN",
             "NETWORK OWN",
             "NETWORK JOIN Arena",
+            "OUTPUTLEVEL",
+            "OUTPUTLEVEL MIC",
             "UPDATE INSTALL",
             "VENUE USE NONE",
             "VENUE REMOVE Rink",
@@ -2650,6 +2686,20 @@ mod tests {
         assert_eq!(parse("MATCH GAMES 2026-12-20").cmd, Ok(Command::Match(MatchOp::Games(Some("2026-12-20".into())))));
         for bad in ["MATCH GAMES 2026-13-01", "MATCH GAMES 20261220", "MATCH GAMES ../x", "MATCH GAMES 2026-12-20 x"] {
             assert_eq!(parse(bad).cmd, Err(Refusal::Bad), "{bad}");
+        }
+    }
+
+    /// Requirements: RP-230.
+    #[test]
+    fn a_boxs_output_level_is_one_of_four() {
+        let of = |l: &str| parse(l).cmd;
+        assert_eq!(of("OUTPUTLEVEL"), Ok(Command::OutputLevel(None)));
+        for l in OutputLevel::ALL {
+            assert_eq!(of(&format!("outputlevel {}", l.word())), Ok(Command::OutputLevel(Some(l))));
+            assert_eq!(of(&format!("OUTPUTLEVEL {}", l.word().to_uppercase())), Ok(Command::OutputLevel(Some(l))));
+        }
+        for bad in ["OUTPUTLEVEL FULL", "OUTPUTLEVEL LINE", "OUTPUTLEVEL 0.5", "OUTPUTLEVEL MIC MIC"] {
+            assert_eq!(of(bad), Err(Refusal::Bad), "{bad}");
         }
     }
 

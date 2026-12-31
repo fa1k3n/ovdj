@@ -1,0 +1,13 @@
+# What the kit's Output level gives (#736), in V RMS at the RCA jacks. Nominal levels, as gear prints them: that of a song at -18 LUFS, which
+# is a 1 kHz tone at -18 dBFS in both channels (sudo ovdj-kit level tone).
+#
+# The highest that the card gives of that tone, at full volume. CALCULATED, NOT MEASURED YET: acceptance test G14 measures it on the
+# Sound Blaster Play! 3, and the number read then takes the place of this one. A choice above it gives what the card can.
+card        0.155
+
+# earbuds: chosen low, then judged by ear in G14
+headphones  0.0125
+# -40, -10 and +4 as printed on gear: -40 dBV, -10 dBV, +4 dBu
+mic         0.010
+line-10     0.316
+line+4      1.228

@@ -22,7 +22,7 @@ done
 echo '[ "$1" != --get-default-zone ] || echo public' >>"$T/bin/firewall-cmd"
 mkdir -p "$T/root/etc/avahi"; avahi=$T/root/etc/avahi/avahi-daemon.conf
 printf '[server]\nuse-ipv4=yes\n[publish]\npublish-hinfo=no\n#publish-aaaa-on-ipv4=yes\n#publish-a-on-ipv6=no\n[reflector]\n' >"$avahi"
-echo 'echo "alsa_output.usb-card.analog-stereo  USB card"' >>"$T/bin/runuser"
+echo 'case "$*" in "-u ovdj -- sed "*) shift 3; exec "$@" ;; esac; echo "alsa_output.usb-card.analog-stereo  USB card"' >>"$T/bin/runuser"
 echo '[ "$1" = -u ] && [ "$2" = ovdj ] && { [ -e "$T/user" ] && echo 1001 || exit 1; exit; }; exec /usr/bin/id "$@"' >"$T/bin/id"
 echo 'touch "$T/user"' >>"$T/bin/useradd"
 # the service that brings the kit's own network back is on, unless $T/unwatched is there; enable turns it on
@@ -55,6 +55,7 @@ sed -i '1{/^#!/!s/^/#!\/bin\/sh\n/}' "$T/bin/id" "$T/bin/nmcli" "$T/bin/cracklib
 chmod +x "$T/bin/"*
 
 [ -e "$share/wireplumber.conf" ] || cp "$here/hardware/wireplumber.conf" "$share/"
+cp "$here/level.py" "$here/levels" "$share/"
 
 n=0
 ok() { n=$((n + 1)); echo "ok $*"; }
@@ -91,7 +92,8 @@ server=$(cat "$T/pid")
 says "the sample game is loaded"; says "http://ovdj.local"
 for c in "loginctl enable-linger ovdj" "systemctl --user enable ovdj-engine.service" "hostnamectl set-hostname ovdj" "usermod -aG audio ovdj" "iw reg set SE" "usermod -aG gpio ovdj" "systemctl enable --now ovdj-kit.socket ovdj-kit-network.service ovdj-panel.service"; do says "$c" "$LOG"; done
 same "$(tail -1 "$LOG")" "nmcli --wait 30 connection up OV DJ kit"
-says "default-sink-volume = 1.0" "$home/.config/wireplumber/wireplumber.conf.d/60-ovdj-kit.conf"
+mine=$home/.config/wireplumber/wireplumber.conf.d/60-ovdj-kit.conf
+says "priority.session = 3000" "$mine"; ! grep -q "default-sink-volume =" "$mine" || bad "the user's own file wins over the output level"
 [ -e "$T/root/etc/ovdj-kit/as-it-came" ] || bad "a new kit does not say that nobody has set it up"
 [ "$(grep -n "enable --now ovdj-kit-closed.service" "$LOG" | head -1 | cut -d: -f1)" -lt "$(grep -n "connection up OV DJ kit" "$LOG" | head -1 | cut -d: -f1)" ] || bad "its networks are not kept apart before its own starts (#669)"
 ok "a kit is set up, and its network comes last"
@@ -309,6 +311,30 @@ kit sound alsa_output.usb-card.analog-stereo || bad "sound"
 same "$(grep -c 'output = "alsa_output.usb-card.analog-stereo"' "$home/.config/ovdj/default.toml")" 2
 ok "the sound output is chosen"
 
+# how loud the sound card is (#736)
+level=$T/root/etc/ovdj-kit/level; wp=$T/root/etc/wireplumber/wireplumber.conf.d/70-ovdj-level.conf
+[ ! -e "$level" ] || bad "a level that nobody chose"
+kit level; same "$(cat "$T/out")" line-10
+says "default-sink-volume = $(python3 "$here/level.py" volume line-10)" "$wp"; says "restore-routes = false" "$wp"
+: >"$LOG"; asks "level headphones" '' ''; same "$(cat "$T/out")" ok
+low=$(python3 "$here/level.py" volume headphones)
+says "level.py set $low" "$LOG"; same "$(cat "$level")" headphones; says "default-sink-volume = $low" "$wp"
+# it holds at the next start, with the numbers that this version has
+rm "$wp"; kit start || bad "start"; says "default-sink-volume = $low" "$wp"
+# an older version wrote full volume where it wins
+printf 'wireplumber.settings = {\n  device.routes.default-sink-volume = 1.0\n}\n' >>"$mine"; kit start || bad "start"
+! grep -q default-sink-volume "$mine" || bad "full volume at the next start"; says "priority.session = 3000" "$mine"
+for wrong in full "" "mic x" "line"; do asks "level $wrong" '' ''; [[ $(cat "$T/out") == "no "* ]] || bad "taken as a level: $wrong"; done
+same "$(cat "$level")" headphones
+# a card that does not take it: nobody is told that it did
+cp "$T/bin/runuser" "$T/runuser"; printf '#!/bin/sh\nexit 1\n' >"$T/bin/runuser"
+asks "level line+4" '' ''; [[ $(cat "$T/out") == "no "* ]] || bad "a level that the card did not take"
+same "$(cat "$level")" headphones; says "default-sink-volume = $low" "$wp"; cp "$T/runuser" "$T/bin/runuser"
+kit level line+4 || bad "level"; same "$(cat "$level")" line+4
+refused "ovdj-kit level" level full
+: >"$LOG"; kit level tone || bad "tone"; says "level.py tone" "$LOG"
+ok "the output level is chosen, holds at the next start, and is not said to be what it is not"
+
 kit load --seconds 5 || bad "load"
 says "load.py --songs $share/music --output alsa_output.usb-card.analog-stereo --seconds 5" "$LOG"
 ok "the load is measured on the kit's output"
@@ -334,7 +360,7 @@ asks update-later '' ''; same "$(cat "$T/out")" ok; same "$(tail -2 "$LOG" | cut
 ok "an update from a screen, and not now"
 
 kit remove || bad "remove"
-[ ! -e "$own" ] && [ ! -e "$T/root/etc/sysctl.d/60-ovdj-kit.conf" ] && [ -e "$home/Music/goals/red-light.flac" ] || bad "remove"
+[ ! -e "$own" ] && [ ! -e "$T/root/etc/sysctl.d/60-ovdj-kit.conf" ] && [ -e "$home/Music/goals/red-light.flac" ] && [ ! -e "$wp" ] || bad "remove"
 same "$(tail -1 "$LOG")" "firewall-cmd -q --set-default-zone=public"; ! grep -q "publish-a" "$avahi" || bad "avahi's file"
 ok "removed again, and the songs stay"
 

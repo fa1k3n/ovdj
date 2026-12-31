@@ -23,7 +23,7 @@ LOG = "/home/ovdj/.local/share/ovdj/ovcp-play-log.txt"
 FOLDERS = ["/var/home", "/var/roothome", "/var/log", "/var/tmp", "/var/cache", "/var/spool/cron", "/var/spool/at", "/var/lib/systemd/coredump", "/var/lib/systemd/linger",
     "/var/lib/NetworkManager", "/etc/NetworkManager/system-connections", "/var/lib/bluetooth", "/var/lib/dnsmasq", "/var/lib/private", "/var/lib/containers"]
 # These go themselves. "ready" goes with its folder: without it the kit sets itself up
-THINGS = ["/var/lib/ovdj-update", "/var/lib/ovdj-kit", "/etc/ovdj-kit/as-it-came", "/etc/modprobe.d/ovdj-kit.conf", "/etc/ssh/ssh_host_*", "/etc/systemd/system/multi-user.target.wants/sshd.service",
+THINGS = ["/var/lib/ovdj-update", "/var/lib/ovdj-kit", "/etc/ovdj-kit/as-it-came", "/etc/ovdj-kit/level", "/etc/modprobe.d/ovdj-kit.conf", "/etc/ssh/ssh_host_*", "/etc/systemd/system/multi-user.target.wants/sshd.service",
     "/etc/systemd/system/sockets.target.wants/ovdj-kit.socket",
     "/var/lib/sudo", "/var/db/sudo", "/var/lib/lastlog", "/var/lib/wtmpdb", "/var/lib/systemd/timers"]
 

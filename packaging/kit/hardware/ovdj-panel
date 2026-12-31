@@ -27,6 +27,7 @@ WHO = os.environ.get("OVDJ_PANEL_WHO", "ovdj")  # whoever OV DJ Engine runs as, 
 CARDS = os.environ.get("OVDJ_PANEL_CARDS", "/proc/asound/cards")
 UPDATE = os.environ.get("OVDJ_UPDATE_STATE", "/run/ovdj-update.json")
 NETWORK = os.environ.get("OVDJ_NETWORK_STATE", "/run/ovdj-network")
+LEVEL = os.environ.get("OVDJ_LEVEL_STATE", "/etc/ovdj-kit/level")
 EMPTY = os.environ.get("OVDJ_EMPTY_STATE", "/run/ovdj-empty")
 STICKS = os.environ.get("OVDJ_USB_RUN", "/run/ovdj-usb")
 COUNTRY = os.environ.get("OVDJ_KIT_COUNTRY", "/etc/modprobe.d/ovdj-kit.conf")
@@ -41,6 +42,7 @@ WIDTH, HEIGHT = 256, 64
 # the engine may take this long to start before it counts as a fault
 PATIENCE = 120
 TURN = 4  # s: the last row shows one thing at a time
+CHANGED = 4  # s: so long a new output level is shown
 RECENT = 60  # s: so long what the engine said last holds for a press of the button, when it does not answer
 ASK = 4  # s: so long a second press is waited for, as on the screens
 TAP = float(os.environ.get("OVDJ_PANEL_TAP", 0.5))  # s: a second press this soon came with the first
@@ -56,6 +58,9 @@ SAVE = float(os.environ.get("OVDJ_PANEL_SAVE", 1200))  # s: only the logo, drift
 SHIFT = 180  # s: the picture moves a dot, so that the same ones are not always lit
 PICTURE = 0.04  # s: 25 a second, for what moves
 COVER = 46  # dots, both ways
+
+# with a hyphen: the display has no minus in this size
+LEVEL_NAMES = {"headphones": "Headphones", "mic": "Mic (-40)", "line-10": "Line (-10)", "line+4": "Line (+4)"}
 
 SWEDISH = {
     "Ready": "Klar",
@@ -77,6 +82,11 @@ SWEDISH = {
     "A game is on": "Match pågår",
     "Press again to shut down": "Tryck igen för att stänga av",
     "Restarting …": "Startar om …",
+    "Output level": "Utnivå",
+    "Headphones": "Hörlurar",
+    "Mic (-40)": "Mik (-40)",
+    "Line (-10)": "Linje (-10)",
+    "Line (+4)": "Linje (+4)",
     "no network": "inget nätverk",
     "Cannot find {}": "Hittar inte {}",
     "Joining {}": "Ansluter till {}",
@@ -181,6 +191,11 @@ def says(now, sv=False, turn=0):
     if update in ("ready", "waiting"):
         foot.append(w("A new version is waiting"))
     return {"kind": "ready", "word": w("Ready"), "foot": foot[turn % len(foot)]}, "on"
+
+
+def tells(level, sv=False):
+    """For a moment after the output level changed."""
+    return {"kind": "ready", "word": words(LEVEL_NAMES[level], sv), "foot": words("Output level", sv)}
 
 
 def ended(why, sv=False):
@@ -317,6 +332,16 @@ def emptying():
             return None if word == "nolog" and time.time() - os.fstat(f.fileno()).st_mtime > 120 else word
     except OSError:
         return None
+
+
+def output_level():
+    """How loud the sound card is (#736), as somebody chose it; Line (−10) until then."""
+    try:
+        with open(LEVEL, encoding="utf-8") as f:
+            word = f.read().strip()
+    except (OSError, ValueError):
+        word = ""
+    return word if word in LEVEL_NAMES else "line-10"
 
 
 def network():
@@ -1028,6 +1053,7 @@ class Mind:
     def on(self):
         engine, known, looked, before, wifi, asked_wifi = self.engine, [], -99, None, None, -99
         asked, question, down = -ASK, None, None  # when a second press was asked for, and how; when the computer was told to shut down
+        level, level_at = output_level(), -CHANGED
         next_look = 0
         while True:
             now = time.monotonic()
@@ -1082,6 +1108,11 @@ class Mind:
             pin, on = engine.pin() if now and now.get("asking") else None, network()
             how = {"engine": now, "waited": waited, "update": update(), "card": usb_card(), "addresses": known, "network": on, "wifi": wifi, "pin": pin, "empty": emptying()}
             page, light = says(how, sv, int(time.monotonic() / TURN))
+            if (now_at := output_level()) != level:
+                level, level_at, self.awake = now_at, time.monotonic(), time.monotonic()
+            # over a song and Ready, never over a fault, an update or a PIN
+            if time.monotonic() - level_at < CHANGED and (page["kind"] == "song" or page["kind"] == "ready" and pin is None):
+                page = tells(level, sv)
             if (clip := page.get("clip")) and clip not in self.covers.made:
                 self.covers.make(clip, engine.cover(clip))
             # a song, a game, a fault, an update, another address or a screen that asks to be let in wakes it

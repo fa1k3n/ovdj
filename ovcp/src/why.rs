@@ -205,6 +205,7 @@ pub fn refused(core: &Core, cmd: &Command, code: u16) -> Option<Message> {
             Command::NotBuilt => Some(msg!("refused.not_built")),
             Command::Network(_) => Some(msg!("refused.no_kit")),
             Command::Update(_) => Some(msg!("refused.no_kit_update")),
+            Command::OutputLevel(_) => Some(msg!("refused.no_kit_level")),
             _ => None,
         },
         503 => match cmd {
