@@ -1,5 +1,4 @@
 import QtQuick
-import QtQuick.Dialogs
 import Ovdj.Core
 
 // Setup › OV DJ Engine, only with a portable kit (#490): what its update is doing, and what can be done with it. KitUpdate has the words.
@@ -32,8 +31,8 @@ Panel {
             Btn { required property int index
                   readonly property var b: p.r.buttons[index] || ({ is: "", text: "" })
                   objectName: "engine-update-" + b.is; height: 32; text: b.text; kind: b.main ? "acc" : ""
-                  onClicked: b.is === "file" ? files.open() : KitUpdate.press(b.is) }
+                  onClicked: b.is === "file" ? files.choose() : KitUpdate.press(b.is) }
         }
     }
-    FileDialog { id: files; title: qsTr("An update for OV DJ Engine"); nameFilters: [qsTr("Updates (*.ovdj-update)")]; onAccepted: KitUpdate.send(selectedFile) }
+    FileWindow { id: files; title: qsTr("An update for OV DJ Engine"); nameFilters: [qsTr("Updates (*.ovdj-update)")]; onAccepted: KitUpdate.send(selectedFile) }
 }

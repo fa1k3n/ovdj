@@ -146,7 +146,7 @@ qt_add_qml_module(ovdj-desktop
         qml/CheckView.qml qml/CheckCard.qml qml/CheckMark.qml qml/CheckDialog.qml qml/CheckSongs.qml qml/CheckSound.qml
         qml/Tour.qml qml/tour.js
         qml/SongWave.qml qml/Wave.qml qml/Slide.qml qml/LookTool.qml qml/ValueField.qml qml/Grip.qml qml/LaneHead.qml qml/LaneRemove.qml qml/LaneDialog.qml qml/LaneMenu.qml
-        qml/SongList.qml qml/SongPick.qml qml/SongFilter.qml qml/RangeSlide.qml qml/SourceMark.qml qml/SpotifyPanel.qml qml/VenueSong.qml qml/OvcpEar.qml)
+        qml/FileWindow.qml qml/SongList.qml qml/SongPick.qml qml/SongFilter.qml qml/RangeSlide.qml qml/SourceMark.qml qml/SpotifyPanel.qml qml/VenueSong.qml qml/OvcpEar.qml)
 qt_add_resources(ovdj-desktop "assets" PREFIX "/" BASE ../.. FILES ../../assets/ovdj-64.png ../../assets/ovdj-256.png)
 # The OVCP In-game screen's font (Barlow, SIL OFL) and the arena picture: the web screen's (clients/ovcp-web, CREDITS.md)
 qt_add_resources(ovdj-desktop "ovcplook" PREFIX "/ovcp" BASE ../ovcp-web FILES ../ovcp-web/bg/hockey.jpg ../ovcp-web/bg/bandy.jpg ../ovcp-web/bg/skating.jpg

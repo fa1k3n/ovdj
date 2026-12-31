@@ -43,15 +43,15 @@ Column {
     Panel {
         width: parent.width; height: does.height + 60
         title: qsTr("What each control does")
-        FileDialog { id: loadDlg; title: qsTr("Load a layout"); nameFilters: [qsTr("Layouts (*.json)")]; onAccepted: c.dev.load(selectedFile) }
-        FileDialog { id: saveDlg; title: qsTr("Save the layout"); fileMode: FileDialog.SaveFile; defaultSuffix: "json"; nameFilters: [qsTr("Layouts (*.json)")]; onAccepted: c.dev.save(selectedFile) }
+        FileWindow { id: loadDlg; title: qsTr("Load a layout"); nameFilters: [qsTr("Layouts (*.json)")]; onAccepted: c.dev.load(selectedFile) }
+        FileWindow { id: saveDlg; title: qsTr("Save the layout"); fileMode: FileDialog.SaveFile; defaultSuffix: "json"; nameFilters: [qsTr("Layouts (*.json)")]; onAccepted: c.dev.save(selectedFile) }
         Column {
             id: does
             width: parent.width; spacing: 6
             Row {
                 spacing: 8
-                Btn { objectName: "ctl-load"; height: 34; text: qsTr("Load a layout…"); onClicked: loadDlg.open() }
-                Btn { objectName: "ctl-save"; height: 34; text: qsTr("Save the layout…"); onClicked: { saveDlg.selectedFile = Util.fileUrl(GameTypes.folder + "/controller.json"); saveDlg.open() } }
+                Btn { objectName: "ctl-load"; height: 34; text: qsTr("Load a layout…"); onClicked: loadDlg.choose() }
+                Btn { objectName: "ctl-save"; height: 34; text: qsTr("Save the layout…"); onClicked: { saveDlg.selectedFile = Util.fileUrl(GameTypes.folder + "/controller.json"); saveDlg.choose() } }
             }
             Row {
                 visible: c.dev.ready; spacing: 8

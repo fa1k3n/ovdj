@@ -167,17 +167,18 @@ Item {
                               enabled: Ovcp.connected && venueName.text.trim() !== ""
                               onClicked: { venueCol.done = ""; Venues.save(venueName.text, modelData.path) } } }
                     Btn { objectName: "venue-save-as"; text: qsTr("Save somewhere else…"); enabled: Ovcp.connected && venueName.text.trim() !== ""
-                          onClicked: { venueCol.done = ""; saveDlg.selectedFile = Util.fileUrl(GameTypes.folder + "/" + Venues.fileName(venueName.text)); saveDlg.open() } } }
+                          onClicked: { venueCol.done = ""; saveDlg.venue = venueName.text; saveDlg.selectedFile = Util.fileUrl(GameTypes.folder + "/" + Venues.fileName(venueName.text)); saveDlg.choose() } } }
                 Txt { objectName: "venue-note"; width: parent.width; wrapMode: Text.WordWrap; elide: Text.ElideNone; px: 13; color: venueCol.done ? Rink.ok : Rink.mute
                       text: venueCol.done || (Venues.sticks.length ? "" : qsTr("Plug in a USB stick and it shows here.")); visible: text !== "" }
             }
-            FileDialog {
+            FileWindow {
                 id: saveDlg
                 title: qsTr("Save the list of songs")
                 fileMode: FileDialog.SaveFile
                 defaultSuffix: "json"
                 nameFilters: [qsTr("Song lists (*.json)")]
-                onAccepted: Venues.save(venueName.text, selectedFile)
+                property string venue
+                onAccepted: Venues.save(venue, selectedFile)
             }
         }
         // the venues planned for: their lists, read at home (#178)
@@ -219,9 +220,9 @@ Item {
                               required property int index
                               objectName: "venue-read-" + index; kind: "acc"; text: qsTr("Read %1").arg(modelData.name); enabled: Ovcp.connected
                               onClicked: Venues.read(modelData.path) } }
-                    Btn { objectName: "venue-read-other"; text: qsTr("Read another file…"); enabled: Ovcp.connected; onClicked: { readDlg.currentFolder = Util.fileUrl(GameTypes.folder); readDlg.open() } } }
+                    Btn { objectName: "venue-read-other"; text: qsTr("Read another file…"); enabled: Ovcp.connected; onClicked: { readDlg.currentFolder = Util.fileUrl(GameTypes.folder); readDlg.choose() } } }
             }
-            FileDialog {
+            FileWindow {
                 id: readDlg
                 title: qsTr("Read a venue's list of songs")
                 nameFilters: [qsTr("Song lists (*.json)")]
@@ -443,14 +444,14 @@ Item {
                               text: (modelData.missing ? qsTr("%1 (not there)").arg(modelData.name) : modelData.name) + "  ✕"
                               kind: modelData.missing ? "red" : ""
                               onClicked: LocalPlay.removeBreak(index) } }
-                    Btn { objectName: "local-add"; height: 32; text: qsTr("Add songs…"); onClicked: breakDlg.open() } }
+                    Btn { objectName: "local-add"; height: 32; text: qsTr("Add songs…"); onClicked: breakDlg.choose() } }
                 Flow { width: parent.width; spacing: 8
                     Txt { text: qsTr("Goal song"); width: 100; height: 32; verticalAlignment: Text.AlignVCenter }
                     Btn { objectName: "local-goal-song"; visible: !!LocalPlay.goal.name; height: 32
                           text: (LocalPlay.goal.missing ? qsTr("%1 (not there)").arg(LocalPlay.goal.name) : LocalPlay.goal.name || "") + "  ✕"
                           kind: LocalPlay.goal.missing ? "red" : ""
                           onClicked: LocalPlay.setGoal("") }
-                    Btn { objectName: "local-goal-choose"; height: 32; text: qsTr("Choose…"); onClicked: goalDlg.open() } }
+                    Btn { objectName: "local-goal-choose"; height: 32; text: qsTr("Choose…"); onClicked: goalDlg.choose() } }
                 Flow { width: parent.width; spacing: 8; visible: LocalPlay.breaks.length > 0 || !!LocalPlay.goal.name
                     Txt { text: qsTr("Played on"); width: 100; height: 32; verticalAlignment: Text.AlignVCenter }
                     Repeater {
@@ -464,8 +465,8 @@ Item {
                 Txt { objectName: "local-error"; visible: LocalPlay.error !== ""; width: parent.width; wrapMode: Text.WordWrap; elide: Text.ElideNone; px: 13; color: Rink.danger; text: LocalPlay.error }
             }
             readonly property var kinds: [qsTr("Songs (%1)").arg("*.mp3 *.flac *.ogg *.oga *.wav *.m4a *.MP3 *.FLAC *.WAV *.M4A")]
-            FileDialog { id: breakDlg; title: qsTr("Songs for the breaks"); fileMode: FileDialog.OpenFiles; nameFilters: local.kinds; onAccepted: LocalPlay.addBreaks(selectedFiles) }
-            FileDialog { id: goalDlg; title: qsTr("The goal song"); nameFilters: local.kinds; onAccepted: LocalPlay.setGoal(selectedFile) }
+            FileWindow { id: breakDlg; title: qsTr("Songs for the breaks"); fileMode: FileDialog.OpenFiles; nameFilters: local.kinds; onAccepted: LocalPlay.addBreaks(selectedFiles) }
+            FileWindow { id: goalDlg; title: qsTr("The goal song"); nameFilters: local.kinds; onAccepted: LocalPlay.setGoal(selectedFile) }
         }
         Panel {
             width: parent.width; height: lostCol.height + 60
