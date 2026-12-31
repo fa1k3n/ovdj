@@ -196,8 +196,8 @@ pub(crate) fn hostname(authority: &str) -> &str {
 }
 
 /// What a browser gets that comes without encryption where it is needed. It says so and leads there; it asks for nothing. In the browser's
-/// language, as OV DJ Web has nothing to say here yet.
-pub(crate) fn only_encrypted(host: Option<&str>, names: &[String], port: u16, language: Option<&str>) -> String {
+/// language, as OV DJ Web has nothing to say here yet. `spoiled`: it came by a pairing link, whose code is good no more (#764).
+pub(crate) fn only_encrypted(host: Option<&str>, names: &[String], port: u16, language: Option<&str>, spoiled: bool) -> String {
     // only a name of this computer's, as the page has it in a link
     let name = host.map(|h| hostname(h).to_ascii_lowercase()).filter(|h| names.contains(h) || h.parse::<Ipv4Addr>().is_ok());
     let name = name.unwrap_or_else(|| "ovdj.local".into());
@@ -225,12 +225,21 @@ pub(crate) fn only_encrypted(host: Option<&str>, names: &[String], port: u16, la
             format!("If that does not work: let {e} make its own Wi-Fi, join that with the phone, and open http://ovdj.local there."),
         )
     };
+    let link = match (spoiled, sv) {
+        (false, _) => String::new(),
+        (true, true) => {
+            format!("<p><b>QR-koden gäller inte längre</b>, för att telefonen inte var på {e}s eget wifi. Anslut till det, och be om en ny kod.</p>")
+        }
+        (true, false) => {
+            format!("<p><b>The QR code no longer works</b>, as the phone was not on {e}'s own Wi-Fi. Join that, and ask for a new code.</p>")
+        }
+    };
     format!(
         "<!DOCTYPE html>\n<html lang=\"{lang}\"><meta charset=\"utf-8\"><meta name=\"viewport\" content=\"width=device-width\"><title>{title}</title>\n\
          <style>body{{background:#14181d;color:#c9d1d9;font:18px/1.5 system-ui,sans-serif;max-width:30em;margin:12vh auto;padding:0 24px}}\
          h1{{font-size:26px;color:#fff}}a{{display:inline-block;margin:12px 0;padding:14px 28px;border-radius:10px;background:#3d6a8f;color:#fff;\
          text-decoration:none;font-weight:600}}p.own{{color:#8b949e}}</style>\n\
-         <h1>{title}</h1><p>{why}</p><p>{warns}</p><p><a href=\"{at}\">{open} {at}</a></p><p class=\"own\">{own}</p></html>\n"
+         <h1>{title}</h1>{link}<p>{why}</p><p>{warns}</p><p><a href=\"{at}\">{open} {at}</a></p><p class=\"own\">{own}</p></html>\n"
     )
 }
 
@@ -295,7 +304,7 @@ mod tests {
     #[test]
     fn the_page_without_encryption_leads_to_this_computer_only() {
         let names = vec!["ovdj.local".to_string(), "ovdj".to_string()];
-        let page = |host, port, lang| only_encrypted(host, &names, port, lang);
+        let page = |host, port, lang| only_encrypted(host, &names, port, lang, false);
         assert!(page(Some("ovdj.local"), 443, None).contains("href=\"https://ovdj.local/\""));
         assert!(page(Some("192.168.1.9:80"), 8443, None).contains("href=\"https://192.168.1.9:8443/\""));
         for bad in ["evil.example", "\"><script>", ""] {
@@ -303,6 +312,10 @@ mod tests {
         }
         assert!(page(None, 443, Some("sv-SE,sv;q=0.9,en;q=0.8")).contains("krypterat"));
         assert!(page(None, 443, Some("en-GB,sv;q=0.5")).contains("encrypted"));
+        assert!(!page(None, 443, None).contains("QR"));
+        for (lang, says) in [("en", "The QR code no longer works"), ("sv", "QR-koden gäller inte längre")] {
+            assert!(only_encrypted(None, &names, 443, Some(lang), true).contains(says));
+        }
     }
 
     /// A full card, a damaged file or an odd name stops no music.

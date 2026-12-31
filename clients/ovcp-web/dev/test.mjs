@@ -3,7 +3,7 @@ import { createRequire } from 'node:module';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import { texts } from './words.mjs';
-const { whoScored, whoTyped, wrongOwn, networkCommand, gameOn, beforeGame, feedOf, feedText, split, quote, Framer, anyDucked, announceCommands, stopCommands, padCommand, newGameCommand, resendsItself, stopNowCommands,
+const { kindOf, qrSvg, whoScored, whoTyped, wrongOwn, networkCommand, gameOn, beforeGame, feedOf, feedText, split, quote, Framer, anyDucked, announceCommands, stopCommands, padCommand, newGameCommand, resendsItself, stopNowCommands,
   stoppableLanes, stopOrder, groupsOf, nextUp, nextEffectAddr, gameTypePreview, gameTypeFile, gameTypeWords, gameTypeIn, refusalReason, laneSound, addToLane, removeFromLane, cueOnLane, padLayout, sheetDefaultHeight, personName, readoutOrder,
   lineupState, startOf, waveBars, setupNote, laneTime, laneRuns, standbyPlan, teamsCommand, clockCommand, nextPeriod, nextPeriodText, formatLabel, formatBreak, handsOver, handOverOf, coverLayer, howOver, ARMS, spotifySays, accountOf,
   tr, languageOf, setLanguage, told, toldRefusal } = createRequire(import.meta.url)('../app.js');
@@ -22,6 +22,10 @@ assert.deepEqual(nextUp({ background: { clip: 'a' }, waiting: [{ clip: 'b', miss
 assert.deepEqual(nextUp({ background: { clip: 'a', missing: true }, waiting: [{ clip: 'b' }] }), { clip: 'b', label: 'Skips 1 missing', gone: true });
 assert.deepEqual(nextUp({ background: { clip: 'a', missing: true } }), { clip: 'a', label: 'Missing', gone: true });
 
+// RW-57: what a phone that comes by a QR code is called, and the code drawn (#764)
+assert.deepEqual([['Mozilla/5.0 (iPhone; CPU iPhone OS 19_2 like Mac OS X)', 5], ['Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7)', 5], ['Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7)', 0], ['Mozilla/5.0 (Linux; Android 16; K)', 5],
+  ['Mozilla/5.0 (Windows NT 10.0; Win64; x64)', 0], ['curl', 0]].map(a => kindOf(...a)), ['iPhone', 'iPad', 'Mac', 'Android', 'Windows', 'Device']);
+assert.match(qrSvg(['110', '001']), /viewBox="0 0 10 10".*d="M4 4h2v1h-2zM6 5h1v1h-1z"/);
 // RW-50: a kit's network (#641)
 assert.deepEqual([wrongOwn('Rink', 'goal-horn-27'), wrongOwn('', 'goal-horn-27'), wrongOwn('å'.repeat(17), 'goal-horn-27'), wrongOwn('a;b', 'goal-horn-27'), wrongOwn('Rink', 'short'), wrongOwn('Rink', 'lösenord1')].map(w => w.split(' ')[1] || ''),
   ['', 'name', 'name', 'name', 'password', 'password']);

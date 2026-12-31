@@ -525,6 +525,8 @@ pub async fn serve_secure(
         s.to.act(|hub, now| hub.web_port(a.port(), now)).await;
     }
     if let Some(dir) = web {
+        // a pairing link (#764); it is in capitals in a QR code
+        app = app.route("/p/{code}", get(pairing_link)).route("/P/{code}", get(pairing_link));
         app = app.fallback_service(tower_http::services::ServeDir::new(dir));
     }
     let mut app = app.with_state(s.clone()).merge(more);
@@ -534,15 +536,22 @@ pub async fn serve_secure(
     let ports = secure.as_ref().and_then(|(t, w)| Some((t.local_addr().ok()?.port(), w.local_addr().ok()?.port())));
     if s.secure.is_some() {
         // before every way in: in plain text where that is not taken, there is only a page that says so
-        let (names, page) = (s.names.clone(), ports.map_or(443, |(_, web)| web));
+        let (names, page, shared) = (s.names.clone(), ports.map_or(443, |(_, web)| web), s.clone());
         app = app.layer(axum::middleware::from_fn(move |peer: ConnectInfo<Peer>, req: axum::extract::Request, next: axum::middleware::Next| {
-            let names = names.clone();
+            let (names, s) = (names.clone(), shared.clone());
             async move {
                 if peer.0.way != Way::Shut {
                     return next.run(req).await;
                 }
+                // a pairing link that a phone opened on the wrong network: whoever listens there has its code now (#764)
+                let path = req.uri().path();
+                let code = path.get(..3).filter(|p| p.eq_ignore_ascii_case("/p/")).map(|_| path[3..].to_string()).filter(|c| crate::line::is_code(c));
+                let spoiled = code.is_some();
+                if let Some(code) = code {
+                    s.to.act(move |hub, _| hub.spoil_link(&code)).await;
+                }
                 let field = |h| req.headers().get(h).and_then(|v| v.to_str().ok());
-                let says = only_encrypted(field(header::HOST), &names, page, field(header::ACCEPT_LANGUAGE));
+                let says = only_encrypted(field(header::HOST), &names, page, field(header::ACCEPT_LANGUAGE), spoiled);
                 let code = if req.uri().path() == "/" { StatusCode::OK } else { StatusCode::FORBIDDEN };
                 let head = [
                     (header::CONTENT_TYPE.as_str(), "text/html; charset=utf-8"),
@@ -667,6 +676,13 @@ async fn upgrade(ws: WebSocketUpgrade, ConnectInfo(peer): ConnectInfo<Peer>, hea
     }
     let most = if (s.trusted)(peer.addr.ip()) { LINE } else { MESSAGE };
     ws.max_message_size(most).on_upgrade(move |sock| websocket(s, sock, peer))
+}
+
+/// A pairing link: the web screen, with the code where a browser sends it no further. Whether the code is good is said when the page uses it,
+/// so that a phone's preview of the link does not use it up.
+async fn pairing_link(axum::extract::Path(code): axum::extract::Path<String>) -> Response {
+    let to = if crate::line::is_code(&code) { format!("/#pair={}", code.to_ascii_uppercase()) } else { "/".into() };
+    (StatusCode::SEE_OTHER, [(header::LOCATION, to.as_str()), (header::CACHE_CONTROL, "no-store")]).into_response()
 }
 
 /// `POST /update` (#490): the file that updates a kit, from a screen that may do everything: `Authorization: Bearer` and its token, or

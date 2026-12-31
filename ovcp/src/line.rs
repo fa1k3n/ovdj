@@ -801,6 +801,8 @@ pub enum Command {
     },
     /// `PAIR`: the PIN to pair another screen with. `PAIR pin "name" [READONLY]`: pair this screen.
     Pair(Option<PairWith>),
+    /// `PAIR LINK [READONLY]` (#764): a link that pairs one more screen, which may then only read.
+    PairLink(bool),
     /// `PAIRED`: the paired screens.
     Paired,
     /// `UNPAIR "name"`: forget a paired screen.
@@ -823,7 +825,15 @@ pub enum Command {
     NotBuilt,
 }
 
-/// `PAIR pin "name" [READONLY]`.
+/// How many letters and digits the code of a pairing link has: 80 bits.
+pub const CODE: usize = 16;
+
+/// Whether this stands in a PIN's place as the code of a pairing link.
+pub fn is_code(s: &str) -> bool {
+    s.len() == CODE && s.bytes().all(|b| b.is_ascii_alphanumeric())
+}
+
+/// `PAIR pin "name" [READONLY]`, and `PAIR code ["name"]` with the code of a link.
 #[derive(Clone, Debug, PartialEq)]
 pub struct PairWith {
     pub pin: String,
@@ -1517,6 +1527,12 @@ fn command(name: &str, p: &[String]) -> Result<Command, Refusal> {
         }
         "PAIR" => match p {
             [] => Command::Pair(None),
+            [k] if k.eq_ignore_ascii_case("LINK") => Command::PairLink(false),
+            [k, r] if k.eq_ignore_ascii_case("LINK") && r.eq_ignore_ascii_case("READONLY") => Command::PairLink(true),
+            [k, ..] if k.eq_ignore_ascii_case("LINK") => return Err(Refusal::Bad),
+            // a link's code says itself what the screen may do, and needs no name
+            [code] if is_code(code) => Command::Pair(Some(PairWith { pin: code.clone(), name: "Device".into(), readonly: false })),
+            [code, _, _, ..] if is_code(code) => return Err(Refusal::Bad),
             [_] => return Err(Refusal::Missing),
             [pin, name, rest @ ..] => {
                 let readonly = match rest {
@@ -2313,6 +2329,13 @@ mod tests {
         assert_eq!(parse(r#"pair 123456 "Score board" readonly"#).cmd, with(true));
         assert_eq!(parse("PAIR 123456").cmd, Err(Refusal::Missing));
         assert_eq!(parse("PAIR 123456 a WRITE").cmd, Err(Refusal::Bad));
+        assert_eq!(parse("PAIR link").cmd, Ok(Command::PairLink(false)));
+        assert_eq!(parse("PAIR LINK readonly").cmd, Ok(Command::PairLink(true)));
+        assert_eq!(parse("PAIR LINK x").cmd, Err(Refusal::Bad));
+        let code = |name: &str| Ok(Command::Pair(Some(PairWith { pin: "K7QM2XWD9RTB4HNC".into(), name: name.into(), readonly: false })));
+        assert_eq!(parse("PAIR K7QM2XWD9RTB4HNC").cmd, code("Device"));
+        assert_eq!(parse("PAIR K7QM2XWD9RTB4HNC iPhone").cmd, code("iPhone"));
+        assert_eq!(parse("PAIR K7QM2XWD9RTB4HNC iPhone READONLY").cmd, Err(Refusal::Bad), "the code says that");
         assert_eq!(parse("PAIRED").cmd, Ok(Command::Paired));
         assert_eq!(parse(r#"UNPAIR "Score board""#).cmd, Ok(Command::Unpair("Score board".into())));
         assert_eq!(parse("UNPAIR").cmd, Err(Refusal::Missing));
@@ -2364,6 +2387,7 @@ mod tests {
             "VENUE IMPORT {}",
             "STREAMING MATCH goals/a NONE",
             "PAIR",
+            "PAIR LINK",
             "PAIRED",
             "UNPAIR x",
             "PLAY 1-60",

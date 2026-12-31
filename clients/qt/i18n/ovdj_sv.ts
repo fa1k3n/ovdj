@@ -3090,6 +3090,85 @@
     </message>
 </context>
 <context>
+    <name>LetInPanel</name>
+    <message>
+        <source>Paired computers</source>
+        <translation>Ihopparade datorer</translation>
+    </message>
+    <message>
+        <source>Pair another device</source>
+        <translation>Para ihop en enhet till</translation>
+    </message>
+    <message>
+        <source>Hide the code</source>
+        <translation>Göm koden</translation>
+    </message>
+    <message>
+        <source>Done</source>
+        <translation>Klar</translation>
+    </message>
+    <message>
+        <source>Hide the PIN</source>
+        <translation>Göm PIN-koden</translation>
+    </message>
+    <message>
+        <source>Forget this computer</source>
+        <translation>Glöm den här datorn</translation>
+    </message>
+    <message>
+        <source>%1 is in</source>
+        <translation>%1 är inne</translation>
+    </message>
+    <message>
+        <source>Let in one more</source>
+        <translation>Släpp in en till</translation>
+    </message>
+    <message>
+        <source>Scan this with the phone's camera</source>
+        <translation>Skanna den här med telefonens kamera</translation>
+    </message>
+    <message>
+        <source>Good for %1 min, and for one device.</source>
+        <translation>Gäller i %1 min, och för en enhet.</translation>
+    </message>
+    <message>
+        <source>Made by %1.</source>
+        <translation>Gjord av %1.</translation>
+    </message>
+    <message>
+        <source>The phone has to be on the Wi-Fi %1 first.</source>
+        <translation>Telefonen måste först vara på wifi-nätet %1.</translation>
+    </message>
+    <message>
+        <source>View only</source>
+        <translation>Bara titta</translation>
+    </message>
+    <message>
+        <source>Or type this PIN on it</source>
+        <translation>Eller skriv den här PIN-koden på den</translation>
+    </message>
+    <message>
+        <source>Pairing is closed after wrong PINs. A new PIN in %1 min.</source>
+        <translation>Ihopparning är stängd efter fel PIN-koder. Ny PIN-kod om %1 min.</translation>
+    </message>
+    <message>
+        <source>For a computer, or a phone without a camera.</source>
+        <translation>För en dator, eller en telefon utan kamera.</translation>
+    </message>
+    <message>
+        <source>Type it on the new device within %1 min. It is good for one device.</source>
+        <translation>Skriv den på den nya enheten inom %1 min. Den gäller för en enhet.</translation>
+    </message>
+    <message>
+        <source>Whoever is let in may do everything that this computer may, unless it is view only.</source>
+        <translation>Den som släpps in får göra allt som den här datorn får, om den inte bara får titta.</translation>
+    </message>
+    <message>
+        <source>A computer, tablet or phone other than the one that runs Engine is let in once it has given the PIN.</source>
+        <translation>En annan dator, surfplatta eller telefon än den som kör Engine släpps in när den har gett PIN-koden.</translation>
+    </message>
+</context>
+<context>
     <name>LevelMeter</name>
     <message>
         <source>aim %1</source>
@@ -5033,30 +5112,6 @@
         <translation>Datorn som spelar musiken. Ett datornamn som nuc.local räcker; porten 5270 läggs till.</translation>
     </message>
     <message>
-        <source>Paired computers</source>
-        <translation>Ihopparade datorer</translation>
-    </message>
-    <message>
-        <source>Hide the PIN</source>
-        <translation>Göm PIN-koden</translation>
-    </message>
-    <message>
-        <source>Pair another device</source>
-        <translation>Para ihop en enhet till</translation>
-    </message>
-    <message>
-        <source>Forget this computer</source>
-        <translation>Glöm den här datorn</translation>
-    </message>
-    <message>
-        <source>Type it on the new device within %1 min. It is good for one device.</source>
-        <translation>Skriv den på den nya enheten inom %1 min. Den gäller för en enhet.</translation>
-    </message>
-    <message>
-        <source>Pairing is closed after wrong PINs. A new PIN in %1 min.</source>
-        <translation>Ihopparning är stängd efter fel PIN-koder. Ny PIN-kod om %1 min.</translation>
-    </message>
-    <message>
         <source>At the venue: songs for planning at home</source>
         <translation>I arenan: låtar att planera med hemma</translation>
     </message>
@@ -5271,10 +5326,6 @@
     <message>
         <source>Not an address: a name, or name:port</source>
         <translation>Ingen adress: ett namn, eller namn:port</translation>
-    </message>
-    <message>
-        <source>A computer, tablet or phone other than the one that runs Engine is let in once it has given the PIN.</source>
-        <translation>En annan dator, surfplatta eller telefon än den som kör Engine släpps in när den har gett PIN-koden.</translation>
     </message>
     <message>
         <source>Only what passes the mark is sent. The arena does not hear this.</source>
@@ -7209,6 +7260,33 @@
     </message>
 </context>
 <context>
+    <name>StrangerDialog</name>
+    <message>
+        <source>Is this the same %1?</source>
+        <translation>Är det här samma %1?</translation>
+    </message>
+    <message>
+        <source>What answers at %1 has another key than the %2 this computer was paired with.</source>
+        <translation>Det som svarar på %1 har en annan nyckel än den %2 som den här datorn parades med.</translation>
+    </message>
+    <message>
+        <source>That is right if it was wiped, or if it is another one at the same address. Then pair again.</source>
+        <translation>Det stämmer om den har tömts, eller om det är en annan på samma adress. Para i så fall igen.</translation>
+    </message>
+    <message>
+        <source>If nobody did that, somebody on the network may be posing as it. Nothing has been sent to it.</source>
+        <translation>Har ingen gjort det kan någon på nätet utge sig för att vara den. Ingenting har skickats dit.</translation>
+    </message>
+    <message>
+        <source>Pair again</source>
+        <translation>Para igen</translation>
+    </message>
+    <message>
+        <source>Cancel</source>
+        <translation>Avbryt</translation>
+    </message>
+</context>
+<context>
     <name>StreamDeck</name>
     <message>
         <source>Back</source>
@@ -7970,33 +8048,6 @@
     <message>
         <source>My game type</source>
         <translation>Min matchtyp</translation>
-    </message>
-</context>
-<context>
-    <name>StrangerDialog</name>
-    <message>
-        <source>Is this the same %1?</source>
-        <translation>Är det här samma %1?</translation>
-    </message>
-    <message>
-        <source>What answers at %1 has another key than the %2 this computer was paired with.</source>
-        <translation>Det som svarar på %1 har en annan nyckel än den %2 som den här datorn parades med.</translation>
-    </message>
-    <message>
-        <source>That is right if it was wiped, or if it is another one at the same address. Then pair again.</source>
-        <translation>Det stämmer om den har tömts, eller om det är en annan på samma adress. Para i så fall igen.</translation>
-    </message>
-    <message>
-        <source>If nobody did that, somebody on the network may be posing as it. Nothing has been sent to it.</source>
-        <translation>Har ingen gjort det kan någon på nätet utge sig för att vara den. Ingenting har skickats dit.</translation>
-    </message>
-    <message>
-        <source>Pair again</source>
-        <translation>Para igen</translation>
-    </message>
-    <message>
-        <source>Cancel</source>
-        <translation>Avbryt</translation>
     </message>
 </context>
 </TS>

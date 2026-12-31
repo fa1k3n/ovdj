@@ -23,13 +23,13 @@ had it. With it anyone in range could stop the music, change the Wi-Fi or send t
 
 ### Every way in, on the box
 
-"Paired" is a device that has given the PIN and sends its token. "The box itself" is a program on it.
+"Paired" is a device that has given the PIN, or come by a pairing link that a paired device made (#764), and sends its token. "The box itself" is a program on it.
 
 | Way in | What | Who may use it |
 |---|---|---|
 | TCP 5273 | OVCP, encrypted (0016) | As TCP 5270. On a network that is not the box's own this and 443 are the only ways to do anything |
 | TCP 443 | What TCP 80 has, encrypted | As TCP 80 |
-| TCP 5270 | OVCP | On the box's own Wi-Fi, and the box itself; elsewhere closed. Paired, and the box itself. Not paired: only `HELLO`, `PAIR` with a PIN, `PING`, `VERSION` and `BYE` |
+| TCP 5270 | OVCP | On the box's own Wi-Fi, and the box itself; elsewhere closed. Paired, and the box itself. Not paired: only `HELLO`, `PAIR` with a PIN or the code of a pairing link (#764), `PING`, `VERSION` and `BYE` |
 | TCP 80, on another network | A page that leads to 443 | Everybody: it has nothing else, and asks for nothing |
 | TCP 80 on the box's own Wi-Fi, `/ovcp`, and `/rcp` of old | OVCP over WebSocket | The same; and not from another web page |
 | TCP 80, `/sound` | The arena's sound to a desk, and its microphone | Paired with full rights, and the box itself |

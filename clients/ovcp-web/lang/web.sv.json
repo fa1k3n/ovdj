@@ -587,5 +587,17 @@
  "Client ID of your Spotify app": "Client ID för din Spotify-app",
  "I understand, log in": "Jag förstår, logga in",
  "I understand, fetch it from Google": "Jag förstår, hämta det från Google",
- "32 letters and digits": "32 bokstäver och siffror"
+ "32 letters and digits": "32 bokstäver och siffror",
+ "QR code": "QR-kod",
+ "Paired as {name}.": "Parkopplad som {name}.",
+ "{by} let this device in.": "{by} släppte in den här enheten.",
+ "The QR code has been used, or is more than 5 minutes old. Ask for a new one, or use the PIN.": "QR-koden är redan använd, eller äldre än 5 minuter. Be om en ny, eller använd PIN-koden.",
+ "{name} is in": "{name} är inne",
+ "It may only look.": "Den får bara titta.",
+ "It may do everything that this device may.": "Den får göra allt som den här enheten får.",
+ "Point the new phone's camera here": "Rikta den nya telefonens kamera hit",
+ "Made by {name}.": "Gjord av {name}.",
+ "The phone has to be on the Wi-Fi {name} first.": "Telefonen måste först vara på wifi-nätet {name}.",
+ "Let in one more": "Släpp in en till",
+ "View only": "Bara titta"
 }

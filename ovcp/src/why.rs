@@ -197,7 +197,13 @@ pub fn refused(core: &Core, cmd: &Command, code: u16) -> Option<Message> {
             Command::Streaming(StreamingOp::Link(_)) => Some(msg!("refused.link")),
             Command::Streaming(StreamingOp::Match(..)) => Some(msg!("refused.no_mark")),
             Command::Update(_) => Some(msg!("refused.no_update")),
-            Command::Pair(Some(p)) => Some(if name_ok(&p.name).is_none() { msg!("refused.name") } else { msg!("refused.pin") }),
+            Command::Pair(Some(p)) => Some(if name_ok(&p.name).is_none() {
+                msg!("refused.name")
+            } else if crate::line::is_code(&p.pin) {
+                msg!("refused.code")
+            } else {
+                msg!("refused.pin")
+            }),
             Command::Hello { .. } => Some(msg!("refused.version", version = crate::PROTOCOL)),
             _ => None,
         },
@@ -206,6 +212,7 @@ pub fn refused(core: &Core, cmd: &Command, code: u16) -> Option<Message> {
             Command::Network(_) => Some(msg!("refused.no_kit")),
             Command::Update(_) => Some(msg!("refused.no_kit_update")),
             Command::OutputLevel(_) => Some(msg!("refused.no_kit_level")),
+            Command::PairLink(_) => Some(msg!("refused.no_kit_link")),
             Command::Streaming(StreamingOp::Service(_, ServiceOp::Keep(_))) => Some(msg!("refused.no_kit_login")),
             _ => None,
         },

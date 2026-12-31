@@ -120,28 +120,9 @@ Item {
         }
         // a portable kit's updates (#490)
         EngineUpdate { width: parent.width }
-        // another device is let in with a PIN, and this computer forgotten (#208); this one's PIN is asked for in PinDialog (#732)
-        Panel {
-            objectName: "pair-panel"
-            visible: Ovcp.access === "full" || Ovcp.access === "readonly"
-            width: parent.width; height: pairCol.height + 60
-            title: qsTr("Paired computers")
-            accent: Rink.blue
-            Column {
-                id: pairCol
-                width: parent.width; spacing: 10
-                Row { spacing: 8
-                    Btn { objectName: "pair-show"; visible: Ovcp.access === "full"; height: 32; text: Ovcp.pin.minutes ? qsTr("Hide the PIN") : qsTr("Pair another device")
-                          onClicked: Ovcp.pin.minutes ? Ovcp.hidePin() : Ovcp.askPin() }
-                    Btn { objectName: "pair-forget"; visible: Ovcp.paired; height: 32; text: qsTr("Forget this computer"); onClicked: Ovcp.unpair() } }
-                Txt { objectName: "pair-shown"; visible: !!Ovcp.pin.pin; px: 30; num: true; font.weight: Font.Bold; color: Rink.strong; text: Ovcp.pin.pin || "" }
-                Txt { visible: !!Ovcp.pin.minutes; px: 13; color: Rink.ink; elide: Text.ElideNone
-                      text: Ovcp.pin.pin ? qsTr("Type it on the new device within %1 min. It is good for one device.").arg(Ovcp.pin.minutes)
-                                        : qsTr("Pairing is closed after wrong PINs. A new PIN in %1 min.").arg(Ovcp.pin.minutes) }
-                Txt { width: parent.width; wrapMode: Text.WordWrap; elide: Text.ElideNone; px: 12; color: Rink.mute
-                      text: qsTr("A computer, tablet or phone other than the one that runs Engine is let in once it has given the PIN.") }
-            }
-        }
+        // another device is let in, and this computer forgotten (#208); this one's PIN is asked for in PinDialog (#732)
+        // the last panel here: the whole code is seen, also on a small laptop
+        LetInPanel { width: parent.width; onHeightChanged: if (LetIn.open) Qt.callLater(() => flick.contentY = Math.max(0, flick.contentHeight - flick.height)) }
         }
         }
         Tab { is: "network"
