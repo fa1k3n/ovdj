@@ -1010,8 +1010,11 @@ struct TankIn {
     ended: bool,
     /// Nobody plays it any more.
     left: bool,
-    /// Since when it is dry; whoever reads the song tells of it, as an output's thread must not wait for the log.
-    dry: Option<Instant>,
+    /// It ran dry, and is silent.
+    dry: bool,
+    /// The samples of a silence that is over, and whether the song went on after it. Whoever reads the song tells of it, as an output's
+    /// thread must not wait for the log.
+    silence: Option<(u64, bool)>,
 }
 
 impl Ahead {
@@ -1033,7 +1036,7 @@ impl Ahead {
             t = self.tank.more.wait_timeout_while(t, self.patience, |t| t.has.is_empty() && !t.ended).unwrap_or_else(|p| p.into_inner()).0;
             if t.has.is_empty() && !t.ended {
                 self.dry = Some((0, 0));
-                t.dry = Some(Instant::now());
+                t.dry = true;
             }
         }
         if let Some((given, behind)) = &mut self.dry {
@@ -1043,11 +1046,13 @@ impl Ahead {
             self.tank.room.notify_one();
             if *behind > 0 || t.has.len() < first {
                 if t.ended && t.has.is_empty() {
+                    t.over(*given, false);
                     return false;
                 }
                 if !t.ended {
                     if *given >= most {
                         self.fault.silent.store(true, Ordering::Relaxed);
+                        t.over(*given, false);
                         t.left = true;
                         return false;
                     }
@@ -1060,6 +1065,7 @@ impl Ahead {
                     return true;
                 }
             }
+            t.over(*given, true);
             self.dry = None;
             self.rise.0 = self.rise.1;
         }
@@ -1072,7 +1078,11 @@ impl Ahead {
 
 impl Drop for Ahead {
     fn drop(&mut self) {
-        lock(&self.tank.inner).left = true;
+        let mut t = lock(&self.tank.inner);
+        if let Some((given, _)) = self.dry {
+            t.over(given, false);
+        }
+        t.left = true;
         self.tank.room.notify_one();
     }
 }
@@ -1117,10 +1127,19 @@ impl Source for Ahead {
     }
 }
 
+impl TankIn {
+    /// The silence is over: the song goes on, or it does not.
+    fn over(&mut self, given: u64, on: bool) {
+        if std::mem::take(&mut self.dry) {
+            self.silence = Some((given, on));
+        }
+    }
+}
+
 impl Tank {
     /// Reads `src` to its end, always `most` samples ahead, until nobody plays it. `ready` is called once, when there are `first` or it is over;
-    /// `late` each time that more came after it had run dry, with how long that took.
-    fn read(&self, mut src: impl Iterator<Item = Sample>, first: usize, most: usize, ready: impl FnOnce(), late: impl Fn(Duration)) {
+    /// `late` after each silence because it had run dry, with how many samples were silent, and whether the song went on.
+    fn read(&self, mut src: impl Iterator<Item = Sample>, first: usize, most: usize, ready: impl FnOnce(), late: impl Fn(u64, bool)) {
         const PIECE: usize = 2_048;
         let mut ready = Some(ready);
         loop {
@@ -1128,15 +1147,19 @@ impl Tank {
             let mut t = lock(&self.inner);
             t.has.extend(&piece);
             t.ended = piece.len() < PIECE;
-            let (ended, has, dry) = (t.ended, t.has.len(), t.dry.take());
+            let (ended, has) = (t.ended, t.has.len());
             self.more.notify_one();
             drop(t);
-            dry.into_iter().for_each(|t| late(t.elapsed()));
             if ended || has >= first {
                 ready.take().into_iter().for_each(|f| f());
             }
-            let t = self.room.wait_while(lock(&self.inner), |t| t.has.len() >= most && !t.ended && !t.left).unwrap_or_else(|p| p.into_inner());
-            if ended || t.left {
+            // when all is read, it is still told of a silence that is not over
+            let wait = |t: &mut TankIn| !t.left && t.silence.is_none() && if t.ended { t.dry } else { t.has.len() >= most };
+            let mut t = self.room.wait_while(lock(&self.inner), wait).unwrap_or_else(|p| p.into_inner());
+            let (silence, left) = (t.silence.take(), t.left);
+            drop(t);
+            silence.into_iter().for_each(|(n, on)| late(n, on));
+            if ended || left {
                 return;
             }
         }
@@ -1214,7 +1237,11 @@ fn open_at(path: &Path, from: impl Fn(&dyn Source) -> Duration + Send + 'static)
         }
         let ahead = Ahead::new(dec.channels(), dec.sample_rate(), fault.clone(), PATIENCE);
         let (tank, first, most) = (ahead.tank.clone(), ahead.samples(FIRST), ahead.samples(AHEAD));
-        let late = |t: Duration| eprintln!("sound: {}: its file came too late, so it was silent for {} ms", path.display(), t.as_millis());
+        let a_second = u64::from(ahead.rate.get()) * u64::from(ahead.channels.get());
+        let late = |silent: u64, on: bool| {
+            let then = if on { "" } else { ", until it ended or was stopped" };
+            eprintln!("sound: {}: its file came too late, so it was silent for {} ms{then}", path.display(), silent * 1000 / a_second);
+        };
         tank.read(dec, first, most, move || drop(tx.send(Ok(Opened { dec: ahead, length, fault }))), late);
     };
     if let Err(e) = std::thread::Builder::new().name("song".into()).spawn(read) {
@@ -2578,28 +2605,66 @@ mod tests {
         let (tx, rx) = mpsc::channel::<Vec<Sample>>();
         let a = Ahead::new(ChannelCount::new(2).unwrap(), SampleRate::new(8_000).unwrap(), Arc::default(), Duration::from_millis(patience));
         let (tank, first, most) = (a.tank.clone(), a.samples(FIRST), a.samples(AHEAD));
-        std::thread::spawn(move || tank.read(rx.into_iter().flatten(), first, most, || {}, |_| {}));
+        std::thread::spawn(move || tank.read(rx.into_iter().flatten(), first, most, || {}, |_, _| {}));
         (a, tx)
     }
 
-    /// Requirements: RP-221 (#731). Nothing else tells of such a silence: the output itself had no gap.
+    /// As [`fed`], and what is told of its silences.
+    fn told_of() -> (Ahead, mpsc::Sender<Vec<Sample>>, mpsc::Receiver<(u64, bool)>) {
+        let ((tx, rx), (said, says)) = (mpsc::channel::<Vec<Sample>>(), mpsc::channel());
+        let a = Ahead::new(ChannelCount::new(2).unwrap(), SampleRate::new(8_000).unwrap(), Arc::default(), Duration::ZERO);
+        let (tank, first, most) = (a.tank.clone(), a.samples(FIRST), a.samples(AHEAD));
+        std::thread::spawn(move || tank.read(rx.into_iter().flatten(), first, most, || {}, move |n, on| said.send((n, on)).unwrap()));
+        (a, tx, says)
+    }
+
+    /// Requirements: RP-221 (#731, #761). Nothing else tells of such a silence: the output itself had no gap.
     #[test]
     fn a_song_that_ran_dry_is_told_of_once_when_it_goes_on() {
-        let (tx, rx) = mpsc::channel::<Vec<Sample>>();
-        let (said, says) = mpsc::channel();
-        let mut a = Ahead::new(ChannelCount::new(2).unwrap(), SampleRate::new(8_000).unwrap(), Arc::default(), Duration::ZERO);
-        let (tank, first, most) = (a.tank.clone(), a.samples(FIRST), a.samples(AHEAD));
-        std::thread::spawn(move || tank.read(rx.into_iter().flatten(), first, most, || {}, move |t| said.send(t).unwrap()));
+        const LONG: Duration = Duration::from_secs(20);
+        let (mut a, tx, says) = told_of();
         tx.send(rising(0, 4_096)).unwrap();
         read(&a, 8_192);
         assert_eq!(a.by_ref().take(8_192).count(), 8_192);
         assert!(says.try_recv().is_err(), "it came in time");
-        assert_eq!(a.by_ref().take(1_000).count(), 1_000);
-        std::thread::sleep(Duration::from_millis(50));
-        tx.send(rising(4_096, 4_096 + 8_192)).unwrap();
-        read(&a, 16_384);
-        assert!(says.recv_timeout(Duration::from_secs(20)).unwrap() >= Duration::from_millis(50));
-        assert!(says.try_recv().is_err(), "once");
+        // half a second; then some comes, but less than it is behind: it is silent still
+        let silent = |a: &mut Ahead, n: usize| a.by_ref().take(n).count();
+        assert_eq!(silent(&mut a, 8_192), 8_192);
+        tx.send(rising(4_096, 4_096 + 2_048)).unwrap();
+        read(&a, 4_096);
+        assert_eq!(silent(&mut a, 4_096), 4_096);
+        assert!(says.recv_timeout(Duration::from_millis(100)).is_err(), "it is not over");
+        // the last of the song, which is all read before the silence is over
+        tx.send(rising(6_144, 6_144 + 16_384)).unwrap();
+        drop(tx);
+        while !lock(&a.tank.inner).ended {
+            std::thread::sleep(Duration::from_millis(1));
+        }
+        assert_eq!(a.by_ref().take(100).count(), 100);
+        assert_eq!(says.recv_timeout(LONG).unwrap(), (8_192 + 4_096, true), "all that was silent");
+        drop(a);
+        assert!(says.recv_timeout(LONG).is_err(), "once");
+    }
+
+    /// Requirements: RP-221 (#761).
+    #[test]
+    fn a_song_that_never_comes_back_is_told_of_too() {
+        const LONG: Duration = Duration::from_secs(20);
+        for stopped in [true, false] {
+            let (mut a, tx, says) = told_of();
+            tx.send(rising(0, 1_024)).unwrap();
+            read(&a, 2_048);
+            let silent = if stopped {
+                a.by_ref().take(2_048 + 4_096).count() - 2_048 // and somebody stops it
+            } else {
+                a.by_ref().count() - 2_048
+            };
+            drop(a);
+            // the disk answers at last
+            let _ = tx.send(rising(1_024, 4_096));
+            assert_eq!(says.recv_timeout(LONG).unwrap(), (silent as u64, false), "stopped {stopped}");
+            assert!(says.recv_timeout(LONG).is_err(), "once");
+        }
     }
 
     /// Waits until `n` samples are read ahead.
