@@ -25,6 +25,7 @@ printf '[server]\nuse-ipv4=yes\n[publish]\npublish-hinfo=no\n#publish-aaaa-on-ip
 echo 'case "$*" in "-u ovdj -- sed "*) shift 3; exec "$@" ;; esac; echo "alsa_output.usb-card.analog-stereo  USB card"' >>"$T/bin/runuser"
 echo '[ "$1" = -u ] && [ "$2" = ovdj ] && { [ -e "$T/user" ] && echo 1001 || exit 1; exit; }; exec /usr/bin/id "$@"' >"$T/bin/id"
 echo 'touch "$T/user"' >>"$T/bin/useradd"
+printf '#!/bin/sh\n[ "$1 $2" != "group $(cat "$T/no-group" 2>/dev/null)" ] && echo "$2:x:63:"\n' >"$T/bin/getent"
 # the service that brings the kit's own network back is on, unless $T/unwatched is there; enable turns it on
 echo 'case "$*" in "-q is-enabled ovdj-kit-network.service") [ ! -e "$T/unwatched" ] ;; "enable --now ovdj-kit-network.service") rm -f "$T/unwatched" ;; esac' >>"$T/bin/systemctl"
 cat >"$T/bin/nmcli" <<'N'
@@ -90,7 +91,7 @@ start() {
 kit setup --country se || bad "setup"
 server=$(cat "$T/pid")
 says "the sample game is loaded"; says "http://ovdj.local"
-for c in "loginctl enable-linger ovdj" "systemctl --user enable ovdj-engine.service" "hostnamectl set-hostname ovdj" "usermod -aG audio ovdj" "iw reg set SE" "usermod -aG gpio ovdj" "systemctl enable --now ovdj-kit.socket ovdj-kit-network.service ovdj-panel.service"; do says "$c" "$LOG"; done
+for c in "loginctl enable-linger ovdj" "systemctl --user enable ovdj-engine.service" "hostnamectl set-hostname ovdj" "usermod -aG audio ovdj" "usermod -aG pipewire ovdj" "iw reg set SE" "usermod -aG gpio ovdj" "systemctl enable --now ovdj-kit.socket ovdj-kit-network.service ovdj-panel.service"; do says "$c" "$LOG"; done
 same "$(tail -1 "$LOG")" "nmcli --wait 30 connection up OV DJ kit"
 mine=$home/.config/wireplumber/wireplumber.conf.d/60-ovdj-kit.conf
 says "priority.session = 3000" "$mine"; ! grep -q "default-sink-volume =" "$mine" || bad "the user's own file wins over the output level"
@@ -118,8 +119,15 @@ ok "screens reach it by a cable, and ovdj.local is its IPv4 address"
 kit start || bad "start"
 same "$(grep -c ^audio: "$T/root/etc/group")" 1
 says "usermod -aG audio ovdj" "$LOG"
+says "usermod -aG pipewire ovdj" "$LOG"
 same "$(stat -c '%s %a' "$home/.config/pulse/cookie")" "256 600"
 ok "a kit from an older version may use the sound card from its next start"
+: >"$T/root/etc/group"; echo pipewire >"$T/no-group"; : >"$LOG"
+kit start || bad "start without a group"
+says "there is no group pipewire here"
+says "usermod -aG audio ovdj" "$LOG"; ! grep -q "aG pipewire" "$LOG" || bad "a group that is not there"
+rm "$T/no-group"
+ok "a system without PipeWire's group does not stop the kit's start"
 
 same "$(stat -c %a "$own")" 600
 same "$(nm "$own" ssid)" "OV DJ"; same "$(nm "$own" mode)" ap; same "$(nm "$own" zone)" ovdj

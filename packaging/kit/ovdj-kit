@@ -243,12 +243,16 @@ admin() {
     esac
 }
 
-# The user may use the sound card (#644, #652). Nobody logs in at a kit, so it is not given to the one at the screen. Not a line "m ovdj audio"
-# for sysusers: that makes the user too, without a home, before the setup does.
+# The user may use the sound card (#644, #652), and PipeWire may go before everything else, so that the sound has no gap when there is much to do
+# (#731): rtkit, which else allows that, says no to a user who is not logged in. Nobody logs in at a kit, so neither is given to the one at the
+# screen. Not a line "m ovdj audio" for sysusers: that makes the user too, without a home, before the setup does.
 may_play() {
-    # on the image system the group is in /usr/lib/group only: usermod does nothing there then, and says that all is well
-    grep -q ^audio: "$R/etc/group" || getent group audio >>"$R/etc/group"
-    usermod -aG audio $WHO
+    local group
+    for group in audio pipewire; do
+        # on the image system the group is in /usr/lib/group only: usermod does nothing there then, and says that all is well
+        grep -q "^$group:" "$R/etc/group" || getent group $group >>"$R/etc/group" || { say "there is no group $group here: the sound may have gaps, or be gone"; continue; }
+        usermod -aG $group $WHO
+    done
     # PipeWire answers nobody without one, and Engine makes none, as a desktop's programs do
     if [ ! -s "$HOME_OF/.config/pulse/cookie" ]; then
         mkdir -p "$HOME_OF/.config/pulse"
