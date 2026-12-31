@@ -14,6 +14,7 @@
 #include "ovcpcard.h"
 #include "ovcpgametypes.h"
 #include "ovcpvenues.h"
+#include "enginehealth.h"
 #include "kitlevel.h"
 #include "kitnetwork.h"
 #include "kitupdate.h"
@@ -137,6 +138,7 @@ int main(int argc, char **argv) {
     QObject::connect(&kitLevel, &KitLevel::toast, &ovcpViews, &OvcpViews::toast);
     KitNetwork kitNetwork(&ovcp, &settings); // and its Wi-Fi (#641)
     QObject::connect(&kitNetwork, &KitNetwork::toast, &ovcpViews, &OvcpViews::toast);
+    EngineHealth engineHealth(&ovcp); // and how it is (#737)
     OvcpAutomation automations(&ovcp);
     ovcpGame.setAutomations([&automations](int id) {
         for (const QVariant &v : automations.instances())
@@ -194,6 +196,7 @@ int main(int argc, char **argv) {
     qmlRegisterSingletonInstance("Ovdj.Core", 1, 0, "Admin", &admin);
     qmlRegisterSingletonInstance("Ovdj.Core", 1, 0, "KitUpdate", &kitUpdate);
     qmlRegisterSingletonInstance("Ovdj.Core", 1, 0, "KitNetwork", &kitNetwork);
+    qmlRegisterSingletonInstance("Ovdj.Core", 1, 0, "EngineHealth", &engineHealth);
     qmlRegisterSingletonInstance("Ovdj.Core", 1, 0, "KitLevel", &kitLevel);
     qmlRegisterSingletonInstance("Ovdj.Core", 1, 0, "Automations", &automations);
     qmlRegisterSingletonInstance("Ovdj.Core", 1, 0, "Pulse", &pulse);
