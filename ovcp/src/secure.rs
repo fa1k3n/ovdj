@@ -95,33 +95,47 @@ pub struct Identity {
 
 impl Identity {
     /// The one in `data`, made at the first start. A certificate that has soon run out, or is for other names, is made anew with the same key.
+    /// What cannot be read is made anew, and what cannot be written is used all the same: a full card or a damaged file must not stop the music.
     pub fn open(data: &Path, names: &[String], own: Option<Own>, now: u64) -> Result<Identity, String> {
         let file = data.join(FILE);
         let kept = match ovdj_store::load::<Kept>(&file) {
             ovdj_store::Loaded::Ok(k) | ovdj_store::Loaded::Recovered(k, _) => Some(k),
             ovdj_store::Loaded::Missing => None,
             ovdj_store::Loaded::Broken(why) => {
-                eprintln!("the box's key cannot be read ({why}): a new one, and OV DJ Desktop asks whether it is the same box");
+                eprintln!("the box's key cannot be read ({why})");
                 None
             }
         };
-        let mut all: Vec<String> =
-            ["ovdj.local".to_string()].into_iter().chain(names.iter().cloned()).chain(own.map(|o| o.address.to_string())).collect();
+        // a name that a certificate cannot have is left out
+        let fits = |n: &String| n.parse::<IpAddr>().is_ok() || rcgen::string::Ia5String::try_from(n.as_str()).is_ok();
+        let mut all: Vec<String> = ["ovdj.local".to_string()]
+            .into_iter()
+            .chain(names.iter().filter(|n| fits(n)).cloned())
+            .chain(own.map(|o| o.address.to_string()))
+            .collect();
         all.sort();
         all.dedup();
-        let good = |k: &Kept| k.names == all && k.from <= now && now + BEFORE * DAY < k.until;
-        let kept = match kept {
-            Some(k) if good(&k) => k,
-            old => {
-                let k = make(old.map(|k| k.key), all, now).map_err(|e| format!("the box's certificate: {e}"))?;
-                let json = serde_json::to_vec_pretty(&k).expect("a certificate as JSON");
-                ovdj_store::write_private(&file, &json).map_err(|e| format!("cannot save {}: {e}", file.display()))?;
-                eprintln!("a new certificate of the box's own, for {}", k.names.join(", "));
-                k
+        if let Some(k) = kept.as_ref().filter(|k| k.names == all && k.from <= now && now + BEFORE * DAY < k.until) {
+            match Identity::of(k) {
+                Ok(it) => return Ok(it),
+                Err(e) => eprintln!("{e}"),
             }
-        };
-        let text = |e: rcgen::Error| format!("the box's key: {e}");
-        let key = KeyPair::from_pem(&kept.key).map_err(text)?;
+        }
+        let before = kept.and_then(|k| KeyPair::from_pem(&k.key).ok());
+        if before.is_none() {
+            eprintln!("a new key of the box's own: an OV DJ Desktop that was paired before asks whether it is the same box");
+        }
+        let k = make(before, all, now).map_err(|e| format!("the box's certificate: {e}"))?;
+        eprintln!("a new certificate of the box's own, for {}", k.names.join(", "));
+        let json = serde_json::to_vec_pretty(&k).expect("a certificate as JSON");
+        if let Err(e) = ovdj_store::write_private(&file, &json) {
+            eprintln!("cannot save {}: {e}. It is used until OV DJ Engine stops, and made again at the next start", file.display());
+        }
+        Identity::of(&k)
+    }
+
+    fn of(kept: &Kept) -> Result<Identity, String> {
+        let key = KeyPair::from_pem(&kept.key).map_err(|e| format!("the box's key: {e}"))?;
         let certificate = pem(&kept.certificate).ok_or("the box's certificate cannot be read")?;
         let private = PrivateKeyDer::Pkcs8(PrivatePkcs8KeyDer::from(key.serialize_der()));
         // TLS 1.2 and 1.3, and no early data, which could be sent again by whoever recorded it
@@ -137,11 +151,8 @@ impl Identity {
     }
 }
 
-fn make(key: Option<String>, names: Vec<String>, now: u64) -> Result<Kept, rcgen::Error> {
-    let key = match key.as_deref().map(KeyPair::from_pem) {
-        Some(Ok(k)) => k,
-        _ => KeyPair::generate()?,
-    };
+fn make(key: Option<KeyPair>, names: Vec<String>, now: u64) -> Result<Kept, rcgen::Error> {
+    let key = key.map_or_else(KeyPair::generate, Ok)?;
     let mut p = CertificateParams::default();
     p.distinguished_name.push(DnType::CommonName, "OV DJ");
     for n in &names {
@@ -292,5 +303,38 @@ mod tests {
         }
         assert!(page(None, 443, Some("sv-SE,sv;q=0.9,en;q=0.8")).contains("krypterat"));
         assert!(page(None, 443, Some("en-GB,sv;q=0.5")).contains("encrypted"));
+    }
+
+    /// A full card, a damaged file or an odd name stops no music.
+    /// Requirements: RP-232.
+    #[test]
+    fn a_key_that_cannot_be_kept_or_read_still_lets_the_engine_start() {
+        let now = 1_800_000_000;
+        // nowhere to write, for root too: the folder is a file
+        let dir = tempfile::tempdir().unwrap();
+        let no_folder = dir.path().join("full");
+        std::fs::write(&no_folder, "").unwrap();
+        assert!(Identity::open(&no_folder, &["ovdj".into()], None, now).is_ok());
+        assert!(Identity::open(dir.path(), &["\u{e5}kes".into(), "ovdj".into()], None, now).is_ok());
+
+        let file = dir.path().join(FILE);
+        let first = Identity::open(dir.path(), &[], None, now).unwrap().key;
+        let whole: serde_json::Value = serde_json::from_slice(&std::fs::read(&file).unwrap()).unwrap();
+        let other: serde_json::Value = {
+            let d = tempfile::tempdir().unwrap();
+            Identity::open(d.path(), &[], None, now).unwrap();
+            serde_json::from_slice(&std::fs::read(d.path().join(FILE)).unwrap()).unwrap()
+        };
+        let with = |field: &str, v: serde_json::Value| {
+            let mut k = whole.clone();
+            k[field] = v;
+            std::fs::write(&file, k.to_string()).unwrap();
+            let is = Identity::open(dir.path(), &[], None, now).unwrap().key;
+            assert_eq!(Identity::open(dir.path(), &[], None, now).unwrap().key, is, "and it is kept");
+            is
+        };
+        assert_eq!(with("certificate", "nothing".into()), first, "the key was whole: Desktop knows the box still");
+        assert_eq!(with("certificate", other["certificate"].clone()), first, "one of another key");
+        assert_ne!(with("key", "nothing".into()), first);
     }
 }

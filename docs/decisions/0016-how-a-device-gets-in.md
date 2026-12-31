@@ -68,6 +68,8 @@ The owner's, of 2026-12-31, on the four issues.
 - An MCP client or another program on another computer reaches a box encrypted, or not at all.
 - If the own address or port of the box is changed by hand, `OVDJ_SECURE` has to follow. If it cannot be read, the engine does not start; if the
   encrypted ports are taken, the music goes on and other networks are shut out.
+- **A full card or a damaged key file does not stop the music.** What cannot be read is made anew. What cannot be written is used until the engine
+  stops, and made again at the next start; OV DJ Desktop then asks whether it is the same box.
 - Whether an iPhone takes the connection is not known until the owner has tried it (`clients/ovcp-web/dev/iphone/try.sh`).
 
 ## Where it is in the code
