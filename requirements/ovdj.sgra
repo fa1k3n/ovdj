@@ -1,0 +1,60 @@
+[GRAMMAR]
+ELEMENTS:
+- TAG: TEXT
+  FIELDS:
+  - TITLE: UID
+    TYPE: String
+    REQUIRED: False
+  - TITLE: STATEMENT
+    TYPE: String
+    REQUIRED: True
+- TAG: SECTION
+  PROPERTIES:
+    IS_COMPOSITE: True
+  FIELDS:
+  - TITLE: TITLE
+    TYPE: String
+    REQUIRED: True
+- TAG: REQUIREMENT
+  PROPERTIES:
+    VIEW_STYLE: Table
+  FIELDS:
+  - TITLE: UID
+    TYPE: String
+    REQUIRED: True
+  - TITLE: STATUS
+    TYPE: SingleChoice(Draft, Approved, Implemented, Verified, Deprecated)
+    REQUIRED: True
+  - TITLE: PRIORITY
+    TYPE: SingleChoice(M, S, C)
+    REQUIRED: True
+  - TITLE: VERIFICATION
+    TYPE: MultipleChoice(T, I, D, A)
+    REQUIRED: True
+  - TITLE: CLAUSE
+    TYPE: String
+    REQUIRED: False
+  - TITLE: ISSUES
+    TYPE: String
+    REQUIRED: True
+  - TITLE: DECISION
+    TYPE: String
+    REQUIRED: False
+  - TITLE: TITLE
+    TYPE: String
+    REQUIRED: True
+  - TITLE: STATEMENT
+    TYPE: String
+    REQUIRED: True
+  - TITLE: CARRIED_OUT_BY
+    TYPE: String
+    REQUIRED: False
+  - TITLE: VERIFIED_BY
+    TYPE: String
+    REQUIRED: False
+  - TITLE: COMMENT
+    TYPE: String
+    REQUIRED: False
+  RELATIONS:
+  - TYPE: Parent
+  - TYPE: Child

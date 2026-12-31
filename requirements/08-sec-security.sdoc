@@ -1,0 +1,919 @@
+[DOCUMENT]
+TITLE: SEC: security of the box
+OPTIONS:
+  MARKUP: Text
+
+[GRAMMAR]
+IMPORT_FROM_FILE: ovdj.sgra
+
+[TEXT]
+STATEMENT: >>>
+What protects the box, what is on it and the people who use it, in the order of EN 18031-1. CLAUSE names what a row helps to meet: a clause of EN 18031-1 or EN 18031-2, or a place in the Cyber Resilience Act, (EU) 2024/2847 (CRA). The standard's text is under copyright and is not quoted. compliance/cybersecurity.md goes through the clauses one by one.
+
+This supports an assessment. It does not say that the box meets the standard or the Act.
+
+How to read and change this: README.md in this folder.
+<<<
+
+[[SECTION]]
+TITLE: Access control
+
+[REQUIREMENT]
+UID: SEC-1
+STATUS: Implemented
+PRIORITY: M
+VERIFICATION: T, D
+CLAUSE: EN 18031-1 6.1; EN 18031-1 6.2.1
+ISSUES: #589, #584
+DECISION: 0014
+TITLE: Whoever has not paired gets nothing
+STATEMENT: A device that has not paired is refused on every way in to the box, on the box's own Wi-Fi too: commands, the web screen's connection, sound, the microphone and the sending of an update. Being on a network opens nothing.
+CARRIED_OUT_BY: RP-29, RP-217
+VERIFIED_BY: ovcp/tests/server.rs (whoever_has_not_paired_is_refused_on_every_way_in); bench/hardening/attacks.py (outsider); G2 step 2
+
+[REQUIREMENT]
+UID: SEC-2
+STATUS: Implemented
+PRIORITY: M
+VERIFICATION: T
+CLAUSE: EN 18031-1 6.1
+ISSUES: #589, #232
+DECISION: 0014
+TITLE: Three levels of rights
+STATEMENT: A paired device either only looks, or may do everything. Only an administrator, who is made one on the box itself, reads the list of what was played.
+CARRIED_OUT_BY: RP-29, RP-142
+VERIFIED_BY: ovcp/tests/server.rs; packaging/kit/test.sh
+
+[REQUIREMENT]
+UID: SEC-3
+STATUS: Implemented
+PRIORITY: M
+VERIFICATION: T
+CLAUSE: EN 18031-1 6.1
+ISSUES: #589
+TITLE: Pages from elsewhere are refused
+STATEMENT: A web page from another place, opened in a paired phone or computer, cannot command the box.
+CARRIED_OUT_BY: RP-31
+VERIFIED_BY: ovcp/tests/server.rs (a_screen_from_another_computer_must_pair_and_a_foreign_page_is_refused)
+
+[REQUIREMENT]
+UID: SEC-4
+STATUS: Implemented
+PRIORITY: M
+VERIFICATION: T
+CLAUSE: EN 18031-1 6.1
+ISSUES: #147
+TITLE: Who sees the network's password
+STATEMENT: The password of the box's own Wi-Fi is given only to a device with full access, and shown on the box's display until a device is connected.
+CARRIED_OUT_BY: RP-122, RP-217
+VERIFIED_BY: ovcp/tests/server.rs; packaging/kit/test.sh; packaging/kit/test_panel.py
+
+[REQUIREMENT]
+UID: SEC-5
+STATUS: Implemented
+PRIORITY: M
+VERIFICATION: T
+CLAUSE: EN 18031-1 6.1
+ISSUES: #90, #158
+TITLE: Sound only for paired desks
+STATEMENT: Only a paired desk with full access hears the box's sound over the network, or talks to the arena. One that is forgotten loses it within 2 seconds.
+CARRIED_OUT_BY: RP-129, RP-130
+VERIFIED_BY: ovcp/tests/server.rs (a_paired_desk_listens_and_talks_and_its_neighbour_does_not); bench/hardening/attacks.py (voice)
+
+[REQUIREMENT]
+UID: SEC-6
+STATUS: Implemented
+PRIORITY: M
+VERIFICATION: T
+CLAUSE: EN 18031-1 6.1; EN 18031-1 6.10.6
+ISSUES: #339
+TITLE: Scripts reach only the show
+STATEMENT: An automation's script reaches no file, program or network, and cannot pair a device or change the setup. Scripts are changed only on the box itself.
+CARRIED_OUT_BY: RP-160, RP-162
+VERIFIED_BY: bench/hardening/attacks.py (wicked_scripts)
+
+[REQUIREMENT]
+UID: SEC-7
+STATUS: Implemented
+PRIORITY: M
+VERIFICATION: T
+CLAUSE: EN 18031-1 6.1; EN 18031-1 6.2.4
+ISSUES: #589
+TITLE: A forgotten device is out at once
+STATEMENT: When a paired device is forgotten, its connections close and it has to pair again.
+CARRIED_OUT_BY: RP-30
+VERIFIED_BY: ovcp/tests/sessions/16-pairing.ovcp
+
+[REQUIREMENT]
+UID: SEC-8
+STATUS: Draft
+PRIORITY: M
+VERIFICATION: T
+CLAUSE: EN 18031-1 6.1; EN 18031-1 6.2.4
+ISSUES: #768
+TITLE: A lost phone can be forgotten from the apps
+STATEMENT: OV DJ Desktop and OV DJ Web list the paired devices, with name, rights and when each was last there, and a device with full access can forget any of them.
+
+[[/SECTION]]
+
+[[SECTION]]
+TITLE: Authentication
+
+[REQUIREMENT]
+UID: SEC-9
+STATUS: Implemented
+PRIORITY: M
+VERIFICATION: T
+CLAUSE: EN 18031-1 6.2.1; EN 18031-1 6.2.5
+ISSUES: #589
+DECISION: 0014
+TITLE: The PIN
+STATEMENT: A device pairs with a PIN of 6 digits, which is new every 5 minutes and after each pairing. It is shown only on the box and on devices that are in.
+CARRIED_OUT_BY: RP-29, RP-217
+VERIFIED_BY: ovcp/tests/sessions/16-pairing.ovcp; ovcp/src/pair.rs (the_pin_has_six_digits_and_changes_when_due)
+
+[REQUIREMENT]
+UID: SEC-10
+STATUS: Implemented
+PRIORITY: M
+VERIFICATION: T
+CLAUSE: EN 18031-1 6.2.1; EN 18031-1 6.9.1; EN 18031-1 6.9.2
+ISSUES: #589
+TITLE: A secret for each device
+STATEMENT: Each paired device has a secret of its own, 256 random bits, and shows it at each connection. Nobody can take a paired device's name.
+CARRIED_OUT_BY: RP-29
+VERIFIED_BY: ovcp/src/pair.rs (a_pin_pairs_one_screen_and_its_token_is_kept)
+
+[REQUIREMENT]
+UID: SEC-11
+STATUS: Implemented
+PRIORITY: M
+VERIFICATION: T, D
+CLAUSE: EN 18031-1 6.2.5; EN 18031-1 6.9.2; EN 18031-1 6.9.3
+ISSUES: #589, #668
+TITLE: No password that is shared
+STATEMENT: Each box makes a Wi-Fi password of its own at its first start: 15 random letters, about 68 bits. No two boxes have the same, and none is known from the factory.
+CARRIED_OUT_BY: RP-217, RP-226
+VERIFIED_BY: packaging/kit/test.sh; G9 step 9
+
+[REQUIREMENT]
+UID: SEC-12
+STATUS: Implemented
+PRIORITY: M
+VERIFICATION: T
+CLAUSE: EN 18031-1 6.2.5
+ISSUES: #668
+TITLE: Never without a password
+STATEMENT: The box's own Wi-Fi and the pairing cannot be used without a password, and nobody can choose to have none. A password that is among the first to be guessed is refused, with a word why.
+CARRIED_OUT_BY: RP-226
+VERIFIED_BY: packaging/kit/test.sh; bench/hardening/attacks.py (kit_network); G3 step 5; G9 step 9
+
+[REQUIREMENT]
+UID: SEC-13
+STATUS: Implemented
+PRIORITY: M
+VERIFICATION: T, D
+CLAUSE: EN 18031-1 6.2.6
+ISSUES: #668
+TITLE: Guessing is slowed down
+STATEMENT: Five wrong PINs close pairing for 5 minutes, the next five for 10, and so on up to an hour. The devices that are in are told each time.
+CARRIED_OUT_BY: RP-226
+VERIFIED_BY: ovcp/src/pair.rs (each_time_wrong_pins_close_pairing_it_is_for_longer); G3 step 6
+
+[REQUIREMENT]
+UID: SEC-14
+STATUS: Implemented
+PRIORITY: M
+VERIFICATION: T, D
+CLAUSE: EN 18031-1 6.2.4
+ISSUES: #147
+TITLE: Passwords can be changed
+STATEMENT: The Wi-Fi's name and password are changed from a device with full access.
+CARRIED_OUT_BY: RP-122, DC-185, RW-33
+VERIFIED_BY: ovcp/tests/server.rs; packaging/kit/test.sh; G3 step 2
+
+[REQUIREMENT]
+UID: SEC-15
+STATUS: Implemented
+PRIORITY: M
+VERIFICATION: T
+CLAUSE: EN 18031-1 6.2.1; EN 18031-1 6.10.3
+ISSUES: #147, #667
+TITLE: No login that nobody asked for
+STATEMENT: Nobody can log in to the box's system over the network unless a password for that was chosen before the first start. The system's root user cannot at all.
+CARRIED_OUT_BY: RP-194
+VERIFIED_BY: packaging/kit/test.sh
+
+[REQUIREMENT]
+UID: SEC-16
+STATUS: Draft
+PRIORITY: M
+VERIFICATION: T, D
+CLAUSE: EN 18031-1 6.2.1; EN 18031-1 6.2.5; EN 18031-1 6.5
+ISSUES: #763, #664
+TITLE: The Engine password
+STATEMENT: OV DJ Desktop can pair with a password that is set at the first start or in Setup, without anybody at the box, and then stays paired. The password is taken only on Desktop's encrypted connection, never from a web page. Emptying the box clears it.
+
+[REQUIREMENT]
+UID: SEC-17
+STATUS: Draft
+PRIORITY: M
+VERIFICATION: T
+CLAUSE: EN 18031-1 6.2.6; EN 18031-2 6.6
+ISSUES: #763
+TITLE: Guessing the Engine password
+STATEMENT: Five wrong Engine passwords mean a wait, as with the PIN. Each try and each pairing is in the log, without the password.
+
+[REQUIREMENT]
+UID: SEC-18
+STATUS: Draft
+PRIORITY: S
+VERIFICATION: T, D
+CLAUSE: EN 18031-1 6.1; EN 18031-1 6.2.1
+ISSUES: #764
+TITLE: A QR code lets one phone in
+STATEMENT: A device with full access, or the box's display, can show a QR code that pairs one phone, once, within 5 minutes. The phone is told whose device let it in. The code decides the rights, not the phone.
+RELATIONS:
+- TYPE: Child
+  VALUE: KT-39
+
+[REQUIREMENT]
+UID: SEC-19
+STATUS: Draft
+PRIORITY: M
+VERIFICATION: T, A
+CLAUSE: EN 18031-1 6.2.6; EN 18031-1 6.9.1
+ISSUES: #764
+TITLE: The QR code cannot be guessed
+STATEMENT: The code in a pairing link has 16 random characters and is in no log. Wrong codes do not close pairing for others.
+
+[REQUIREMENT]
+UID: SEC-20
+STATUS: Draft
+PRIORITY: M
+VERIFICATION: T
+CLAUSE: EN 18031-1 6.1
+ISSUES: #770
+TITLE: Six hours for a phone
+STATEMENT: A device that was paired by PIN or QR code is forgotten after 6 hours, with no setting for it. It is never thrown out while it is in use: it goes when it disconnects.
+
+[REQUIREMENT]
+UID: SEC-21
+STATUS: Draft
+PRIORITY: S
+VERIFICATION: T
+CLAUSE: EN 18031-1 6.1
+ISSUES: #770
+TITLE: A device can be kept
+STATEMENT: A device with full access can keep another one for good, and undo it. The list of devices shows how long each has left, or that it is kept.
+
+[REQUIREMENT]
+UID: SEC-22
+STATUS: Draft
+PRIORITY: S
+VERIFICATION: T
+CLAUSE: EN 18031-1 6.1
+ISSUES: #770
+TITLE: Devices from before the six hours
+STATEMENT: A device that was paired before the six hours came is given six hours too.
+COMMENT: A proposal: #770 leaves it to the owner whether they are kept instead. After #664 all of them pair once more anyway.
+
+[[/SECTION]]
+
+[[SECTION]]
+TITLE: Updates
+
+[REQUIREMENT]
+UID: SEC-23
+STATUS: Implemented
+PRIORITY: M
+VERIFICATION: T
+CLAUSE: EN 18031-1 6.3.2; EN 18031-1 6.11; CRA Annex I, part I (2)(f)
+ISSUES: #490, #517
+TITLE: Only OV DJ's updates
+STATEMENT: The box installs only an update that is whole and signed with OV DJ's key. It is checked before anything of it is unpacked, and one that is refused changes nothing.
+CARRIED_OUT_BY: RP-196
+VERIFIED_BY: packaging/kit/test_update.py; bench/hardening/attacks.py (update_refused)
+RELATIONS:
+- TYPE: Child
+  VALUE: KT-31
+- TYPE: Child
+  VALUE: KT-32
+
+[REQUIREMENT]
+UID: SEC-24
+STATUS: Implemented
+PRIORITY: M
+VERIFICATION: T
+CLAUSE: EN 18031-1 6.3.2
+ISSUES: #490
+TITLE: No way back to an older hole
+STATEMENT: The box refuses an update that is older than what it runs, unless a person asks for an older one.
+CARRIED_OUT_BY: RP-196
+VERIFIED_BY: packaging/kit/test_update.py
+
+[REQUIREMENT]
+UID: SEC-25
+STATUS: Implemented
+PRIORITY: M
+VERIFICATION: I
+CLAUSE: EN 18031-1 6.3.2; EN 18031-1 6.9.3
+ISSUES: #490
+DECISION: 0011
+TITLE: The release key stays with the owner
+STATEMENT: Releases are signed by hand with a key that GitHub never has. Builds of every night have a key of their own, and are never taken for a release.
+CARRIED_OUT_BY: RP-203
+VERIFIED_BY: packaging/kit/test_update.py; docs/release.md
+
+[REQUIREMENT]
+UID: SEC-26
+STATUS: Implemented
+PRIORITY: M
+VERIFICATION: T
+CLAUSE: EN 18031-1 6.3.2; EN 18031-1 6.10.3
+ISSUES: #490
+TITLE: Test builds only when asked for
+STATEMENT: A box takes releases only, until somebody sets it to follow the builds of every night.
+CARRIED_OUT_BY: RP-203
+VERIFIED_BY: packaging/kit/test_update.py; packaging/kit/test.sh; G10 step 9
+
+[REQUIREMENT]
+UID: SEC-27
+STATUS: Implemented
+PRIORITY: M
+VERIFICATION: T, D
+CLAUSE: EN 18031-1 6.3.1; EN 18031-1 6.3.3; CRA Annex I, part I (2)(c)
+ISSUES: #490
+TITLE: An update needs a person's yes, and little else
+STATEMENT: Whoever is allowed to can update the box with one press or a USB stick. The box waits for a quiet moment by itself, and goes back to the version before if the new one does not work.
+CARRIED_OUT_BY: RP-195, RP-197, RP-198, RP-205
+VERIFIED_BY: packaging/kit/test_update.py; packaging/kit/test.sh
+RELATIONS:
+- TYPE: Child
+  VALUE: KT-32
+- TYPE: Child
+  VALUE: KT-33
+- TYPE: Child
+  VALUE: KT-34
+- TYPE: Child
+  VALUE: KT-35
+- TYPE: Child
+  VALUE: KT-36
+
+[[/SECTION]]
+
+[[SECTION]]
+TITLE: Secure storage
+
+[REQUIREMENT]
+UID: SEC-28
+STATUS: Implemented
+PRIORITY: M
+VERIFICATION: T
+CLAUSE: EN 18031-1 6.4; CRA Annex I, part I (2)(e)
+ISSUES: #667
+TITLE: A device's secret is not on the box
+STATEMENT: The box keeps a hash of each paired device's secret and never the secret, so its files let nobody in.
+CARRIED_OUT_BY: RP-30
+VERIFIED_BY: ovcp/src/pair.rs (the_file_has_no_token_and_one_from_before_still_lets_its_screen_in)
+
+[REQUIREMENT]
+UID: SEC-29
+STATUS: Implemented
+PRIORITY: M
+VERIFICATION: T, D
+CLAUSE: EN 18031-1 6.4
+ISSUES: #667, #523
+TITLE: Passwords are wiped from the card
+STATEMENT: A password that somebody writes in the card's text file is wiped at the first start. One that the box made is on its label file until the first start after a device has paired, and not after.
+CARRIED_OUT_BY: RP-194
+VERIFIED_BY: packaging/kit/test.sh; bench/hardening/attacks.py (kit_first_start); G9 step 6
+
+[REQUIREMENT]
+UID: SEC-30
+STATUS: Draft
+PRIORITY: M
+VERIFICATION: I, A
+CLAUSE: EN 18031-1 6.4
+ISSUES: #648, #667
+TITLE: The card is behind the lid
+STATEMENT: The SD card, which is not encrypted, can be reached only by opening the case with a tool. That is taken as its protection.
+COMMENT: For a person to judge, as compliance/cybersecurity.md says: whoever takes out the card can read the Wi-Fi passwords on it.
+RELATIONS:
+- TYPE: Child
+  VALUE: KT-1
+
+[REQUIREMENT]
+UID: SEC-31
+STATUS: Draft
+PRIORITY: M
+VERIFICATION: T
+CLAUSE: EN 18031-1 6.4; EN 18031-1 6.9.1
+ISSUES: #733, #667
+TITLE: A kept Spotify login is encrypted
+STATEMENT: A Spotify login that is kept is on the card only encrypted, with a key made from the secret of the device that logged in, which the box does not have. One that is not kept is never written to the card.
+RELATIONS:
+- TYPE: Child
+  VALUE: KT-50
+
+[REQUIREMENT]
+UID: SEC-32
+STATUS: Draft
+PRIORITY: M
+VERIFICATION: T
+CLAUSE: EN 18031-1 6.4; EN 18031-2 6.7
+ISSUES: #733, #770
+TITLE: A Spotify login does not outlive its owner
+STATEMENT: On a box a Spotify login goes at a restart, after 6 hours without a Spotify song, and when the device that logged in has been away for 4 hours, though never in the middle of a Spotify song. That device alone can choose to keep it. When the device is forgotten the login always goes.
+RELATIONS:
+- TYPE: Child
+  VALUE: KT-50
+- TYPE: Child
+  VALUE: KT-52
+
+[[/SECTION]]
+
+[[SECTION]]
+TITLE: Secure communication
+
+[REQUIREMENT]
+UID: SEC-33
+STATUS: Implemented
+PRIORITY: M
+VERIFICATION: T, D
+CLAUSE: EN 18031-1 6.5; EN 18031-1 6.11
+ISSUES: #668
+TITLE: The air is encrypted
+STATEMENT: The box's own Wi-Fi has WPA2 with AES, and WPA3 beside it where the radio can.
+CARRIED_OUT_BY: RP-121, RP-226
+VERIFIED_BY: packaging/kit/test.sh; packaging/kit/image/test-wifi.sh; G3 step 4
+RELATIONS:
+- TYPE: Child
+  VALUE: KT-27
+
+[REQUIREMENT]
+UID: SEC-34
+STATUS: Draft
+PRIORITY: M
+VERIFICATION: T, D
+CLAUSE: EN 18031-1 6.5; CRA Annex I, part I (2)(e)
+ISSUES: #664
+TITLE: Encrypted on a venue's network
+STATEMENT: On a network that is not the box's own, no secret, PIN, password or update is sent in plain text between a device and the box, nor the sound to a desk. What is not encrypted is refused there.
+RELATIONS:
+- TYPE: Child
+  VALUE: KT-28
+- TYPE: Child
+  VALUE: KT-29
+- TYPE: Child
+  VALUE: KT-46
+
+[REQUIREMENT]
+UID: SEC-35
+STATUS: Draft
+PRIORITY: M
+VERIFICATION: T
+CLAUSE: EN 18031-1 6.5; EN 18031-1 6.9.3
+ISSUES: #664
+TITLE: The box's own key
+STATEMENT: The box makes its key and certificate itself at the first start. The key never leaves it, and emptying the box removes it.
+
+[REQUIREMENT]
+UID: SEC-36
+STATUS: Draft
+PRIORITY: M
+VERIFICATION: T
+CLAUSE: EN 18031-1 6.5
+ISSUES: #664
+TITLE: OV DJ Desktop knows the box again
+STATEMENT: OV DJ Desktop remembers the box's key from when it paired. It sends nothing to a box with another key before a person has said what to do, and never goes back to plain text with a box.
+
+[REQUIREMENT]
+UID: SEC-37
+STATUS: Draft
+PRIORITY: M
+VERIFICATION: T
+CLAUSE: EN 18031-1 6.5
+ISSUES: #664
+TITLE: What was recorded does nothing
+STATEMENT: Traffic that somebody records and sends again changes nothing on the box.
+
+[REQUIREMENT]
+UID: SEC-38
+STATUS: Draft
+PRIORITY: M
+VERIFICATION: T
+CLAUSE: EN 18031-1 6.5
+ISSUES: #664
+TITLE: A secret is good for one kind of way
+STATEMENT: A device's secret that was given on the box's own Wi-Fi in plain text opens nothing on a venue's network. After the update that brings this, every device pairs once more.
+
+[REQUIREMENT]
+UID: SEC-39
+STATUS: Draft
+PRIORITY: S
+VERIFICATION: T, D
+CLAUSE: EN 18031-1 6.5; EN 18031-1 6.10.4
+ISSUES: #664
+TITLE: A phone on a venue's network
+STATEMENT: A phone's browser warns once of the box's certificate, and the guide says why and what to do. Where the browser then refuses all the same, OV DJ Web says that the box's own Wi-Fi is the way.
+COMMENT: Not tried yet on an iPhone. The warning protects against who listens, not against who poses as the box.
+
+[[/SECTION]]
+
+[[SECTION]]
+TITLE: Resilience
+
+[REQUIREMENT]
+UID: SEC-40
+STATUS: Implemented
+PRIORITY: M
+VERIFICATION: T
+CLAUSE: EN 18031-1 6.6; CRA Annex I, part I (2)(h)
+ISSUES: #352
+TITLE: Many and bad connections
+STATEMENT: The box plays on when devices send without end, never read, stay silent or connect in great numbers. There are limits for all of them.
+CARRIED_OUT_BY: RP-26
+VERIFIED_BY: ovcp/tests/server.rs (a_silent_connection_is_closed_and_a_pinging_one_stays); bench/hardening/attacks.py (many_connections, endless_line, deaf, web_port)
+
+[REQUIREMENT]
+UID: SEC-41
+STATUS: Draft
+PRIORITY: M
+VERIFICATION: T
+CLAUSE: EN 18031-1 6.6
+ISSUES: #648
+TITLE: The same on a real box
+STATEMENT: The music goes on without a gap while the network ports of a real box are flooded from its own Wi-Fi.
+COMMENT: compliance/cybersecurity.md has it as a test to do. There is no step for it in the acceptance test yet.
+
+[REQUIREMENT]
+UID: SEC-42
+STATUS: Implemented
+PRIORITY: M
+VERIFICATION: T, D
+CLAUSE: EN 18031-1 6.6
+ISSUES: #591, #662
+TITLE: It comes back by itself
+STATEMENT: After a crash OV DJ Engine starts again by itself, with what it had. After a power cut at any moment the box has a network at its next start.
+CARRIED_OUT_BY: RP-32, RP-35, RP-223
+VERIFIED_BY: ovcp/tests/restart.rs; bench/hardening/attacks.py (broken_state_files, full_disk); bench/hardening/failures.py (power_cut_in_play, power_cut_in_a_change_of_network)
+RELATIONS:
+- TYPE: Child
+  VALUE: KT-13
+- TYPE: Child
+  VALUE: KT-27
+
+[[/SECTION]]
+
+[[SECTION]]
+TITLE: Networks, services and what comes in
+
+[REQUIREMENT]
+UID: SEC-43
+STATUS: Implemented
+PRIORITY: M
+VERIFICATION: T, D
+CLAUSE: EN 18031-1 6.7; EN 18031-1 6.8; CRA Annex I, part I (2)(i)
+ISSUES: #669
+TITLE: Nothing passes through the box
+STATEMENT: The box passes no traffic between its own Wi-Fi and a venue's network, in either direction, also when the firewall is stopped.
+CARRIED_OUT_BY: RP-225
+VERIFIED_BY: packaging/kit/image/test-network.sh; G14 step 16
+RELATIONS:
+- TYPE: Child
+  VALUE: KT-27
+- TYPE: Child
+  VALUE: KT-29
+
+[REQUIREMENT]
+UID: SEC-44
+STATUS: Implemented
+PRIORITY: M
+VERIFICATION: T
+CLAUSE: EN 18031-1 6.10.2; CRA Annex I, part I (2)(j)
+ISSUES: #653, #656
+TITLE: Only the ports that are needed
+STATEMENT: The firewall lets in only what the box is for: the web screen, OV DJ's commands and its name, and addresses on its own Wi-Fi. SSH answers only if somebody asked for it.
+CARRIED_OUT_BY: RP-222
+VERIFIED_BY: packaging/kit/image/test-network.sh; packaging/kit/test.sh
+RELATIONS:
+- TYPE: Child
+  VALUE: KT-27
+- TYPE: Child
+  VALUE: KT-29
+
+[REQUIREMENT]
+UID: SEC-45
+STATUS: Implemented
+PRIORITY: M
+VERIFICATION: T, D
+CLAUSE: EN 18031-1 6.10.3; EN 18031-1 6.10.5
+ISSUES: #668, #533
+TITLE: What is not used is off
+STATEMENT: Bluetooth is off. SSH, the MCP server and the scoreboard's input are off until somebody asks for them.
+CARRIED_OUT_BY: RP-156, RP-194, RP-210, RP-226
+VERIFIED_BY: packaging/kit/test.sh; packaging/kit/image/test-wifi.sh; G9 step 8
+
+[REQUIREMENT]
+UID: SEC-46
+STATUS: Draft
+PRIORITY: M
+VERIFICATION: I
+CLAUSE: EN 18031-1 6.10.4
+ISSUES: #648
+TITLE: The guide lists networks and services
+STATEMENT: The guide that goes with the box lists its networks and each service, what it is for and who gets in, and says how to keep the box safe.
+VERIFIED_BY: compliance/user-guide.md
+COMMENT: Written as a draft; it does not go with a box yet.
+
+[REQUIREMENT]
+UID: SEC-47
+STATUS: Implemented
+PRIORITY: M
+VERIFICATION: T
+CLAUSE: EN 18031-1 6.10.6
+ISSUES: #352, #517
+TITLE: What comes in is not trusted
+STATEMENT: Commands, files and answers from game sites that are broken, endless or made up do not stop the music or change what they should not.
+CARRIED_OUT_BY: RP-35, RP-160, RP-196
+VERIFIED_BY: bench/hardening/fuzz.py; bench/hardening/attacks.py (broken_utf8, open_quote, line_breaks, broken_game_types); bench/hardening/failures.py (game_sites_answer_badly)
+
+[REQUIREMENT]
+UID: SEC-48
+STATUS: Draft
+PRIORITY: M
+VERIFICATION: T
+CLAUSE: EN 18031-1 6.10.6
+ISSUES: #648
+TITLE: Damaged songs and sticks
+STATEMENT: A damaged or made-up music file, and a USB stick with a damaged file system, do not stop the box or what plays.
+COMMENT: compliance/cybersecurity.md has it as a test to do.
+RELATIONS:
+- TYPE: Child
+  VALUE: KT-22
+
+[[/SECTION]]
+
+[[SECTION]]
+TITLE: Known holes
+
+[REQUIREMENT]
+UID: SEC-49
+STATUS: Implemented
+PRIORITY: M
+VERIFICATION: T
+CLAUSE: EN 18031-1 6.10.1; CRA Annex I, part II (1)
+ISSUES: #665
+TITLE: A list of the parts
+STATEMENT: Each release and each build of the night has a list of its parts (an SBOM, in CycloneDX), of OV DJ Engine's crates and of the box's packages.
+VERIFIED_BY: packaging/kit/image/test_parts.py; .github/workflows/nightly.yml
+
+[REQUIREMENT]
+UID: SEC-50
+STATUS: Implemented
+PRIORITY: M
+VERIFICATION: T
+CLAUSE: EN 18031-1 6.10.1; CRA Annex I, part I (2)(a)
+ISSUES: #665, #727
+TITLE: No release with a known hole
+STATEMENT: The parts are compared with public lists of vulnerabilities. One that is known stops a release, unless a reason why it does not matter is written in the repository.
+VERIFIED_BY: packaging/kit/image/test_parts.py; .github/workflows/nightly.yml; deny.toml; packaging/kit/image/accepted.toml
+
+[REQUIREMENT]
+UID: SEC-51
+STATUS: Implemented
+PRIORITY: M
+VERIFICATION: T
+CLAUSE: EN 18031-1 6.10.1; CRA Annex I, part II (2)
+ISSUES: #665
+TITLE: The newest release is watched
+STATEMENT: The newest release is compared with the same lists every night, and what is found becomes an issue by itself.
+VERIFIED_BY: packaging/check-released.sh; .github/workflows/nightly.yml
+
+[REQUIREMENT]
+UID: SEC-52
+STATUS: Implemented
+PRIORITY: M
+VERIFICATION: I
+CLAUSE: EN 18031-1 6.10.1; CRA Annex I, part II (5) and (6)
+ISSUES: #665
+TITLE: Somewhere to report a hole
+STATEMENT: The repository says where to report a vulnerability, and what the reporter can expect: an answer from a person within 3 working days.
+VERIFIED_BY: SECURITY.md
+
+[REQUIREMENT]
+UID: SEC-53
+STATUS: Implemented
+PRIORITY: M
+VERIFICATION: I
+CLAUSE: EN 18031-1 6.10.6; CRA Annex I, part II (3)
+ISSUES: #352, #591
+TITLE: The security is tested again and again
+STATEMENT: Every way in is attacked by tests of our own, and what breaks becomes an issue.
+VERIFIED_BY: bench/hardening/README.md
+
+[[/SECTION]]
+
+[[SECTION]]
+TITLE: Logging
+
+[REQUIREMENT]
+UID: SEC-54
+STATUS: Implemented
+PRIORITY: M
+VERIFICATION: I, D
+CLAUSE: EN 18031-2 6.6; CRA Annex I, part I (2)(l)
+ISSUES: #648
+TITLE: What happened is in the log
+STATEMENT: Connections, pairings, wrong pages and devices that are forgotten are in the box's log, which stays over a restart.
+VERIFIED_BY: compliance/cybersecurity.md; G9 step 7
+COMMENT: Which events are enough is for a person to judge.
+
+[REQUIREMENT]
+UID: SEC-55
+STATUS: Implemented
+PRIORITY: M
+VERIFICATION: T, D
+CLAUSE: EN 18031-1 6.4; EN 18031-2 6.6
+ISSUES: #667
+TITLE: No secret in the log
+STATEMENT: No PIN, Wi-Fi password or device's secret is in the log.
+CARRIED_OUT_BY: RP-122, RP-217
+VERIFIED_BY: packaging/kit/test.sh; bench/hardening/attacks.py (secrets); G9 step 7
+
+[REQUIREMENT]
+UID: SEC-56
+STATUS: Implemented
+PRIORITY: M
+VERIFICATION: I
+CLAUSE: EN 18031-2 6.6; CRA Annex I, part I (2)(g)
+ISSUES: #50, #467
+TITLE: No players' names on the card
+STATEMENT: Players' names are in memory only, for the game that is followed. They are never on the card or in a log.
+CARRIED_OUT_BY: RP-50
+VERIFIED_BY: ovcp/src/state.rs
+
+[REQUIREMENT]
+UID: SEC-57
+STATUS: Implemented
+PRIORITY: M
+VERIFICATION: T
+CLAUSE: EN 18031-1 6.1; CRA Annex I, part I (2)(g)
+ISSUES: #737
+TITLE: The box's health stays on the box
+STATEMENT: How the box has been is kept in memory for some hours, and never written to the card or a log. Only a paired device with full access gets it, and nobody else is sent it.
+CARRIED_OUT_BY: RP-229
+VERIFIED_BY: ovcp/src/hub.rs (health_goes_by_name_to_who_has_full_access)
+RELATIONS:
+- TYPE: Child
+  VALUE: KT-47
+
+[REQUIREMENT]
+UID: SEC-58
+STATUS: Draft
+PRIORITY: S
+VERIFICATION: I
+CLAUSE: EN 18031-2 6.6
+ISSUES: #648
+TITLE: How long the log is kept
+STATEMENT: The log is deleted after 90 days, or before that when it has reached a set size.
+COMMENT: A proposal: the number is the owner's. Today the system's own limit on size holds, and none on time.
+
+[[/SECTION]]
+
+[[SECTION]]
+TITLE: Deletion
+
+[REQUIREMENT]
+UID: SEC-59
+STATUS: Implemented
+PRIORITY: M
+VERIFICATION: T, D
+CLAUSE: EN 18031-2 6.7; CRA Annex I, part I (2)(b) and (m)
+ISSUES: #666
+TITLE: Everything personal can be deleted
+STATEMENT: The user can delete all that is personal or secret at once, at the box and without a computer: songs, sessions, paired devices, the Spotify login, the play log, the Wi-Fi's names and passwords, the logs and the users. None of it is in the box's files afterwards.
+CARRIED_OUT_BY: RP-227
+VERIFIED_BY: packaging/kit/test_empty.py; packaging/kit/image/test-empty.sh; G15 step 7; G15 step 8; G15 step 9
+RELATIONS:
+- TYPE: Child
+  VALUE: KT-48
+- TYPE: Child
+  VALUE: KT-49
+
+[REQUIREMENT]
+UID: SEC-60
+STATUS: Implemented
+PRIORITY: S
+VERIFICATION: T
+CLAUSE: EN 18031-2 6.7
+ISSUES: #666, #762
+TITLE: Secrets are written over
+STATEMENT: Passwords, secrets and logs are written over before they are deleted, and the card is told what is free.
+CARRIED_OUT_BY: RP-227
+VERIFIED_BY: packaging/kit/test_empty.py; packaging/kit/image/test-empty.sh
+COMMENT: Older copies may stay in the card itself. #762 is a case where the free space is not written over.
+
+[REQUIREMENT]
+UID: SEC-61
+STATUS: Implemented
+PRIORITY: S
+VERIFICATION: T
+CLAUSE: EN 18031-2 6.7
+ISSUES: #589, #147
+TITLE: One thing can be deleted
+STATEMENT: One paired device can be forgotten, Spotify logged out, and a venue's network forgotten by choosing the box's own, without emptying the box.
+CARRIED_OUT_BY: RP-30, RP-122
+VERIFIED_BY: ovcp/tests/sessions/16-pairing.ovcp; packaging/kit/test.sh
+
+[[/SECTION]]
+
+[[SECTION]]
+TITLE: The maker's duties
+
+[REQUIREMENT]
+UID: SEC-62
+STATUS: Draft
+PRIORITY: M
+VERIFICATION: I
+CLAUSE: EN 18031-1 6.3.1; CRA Annex I, part II (2) and (8)
+ISSUES: #648
+TITLE: Free security updates
+STATEMENT: Security updates are free for the whole support period, come without delay, and are not held back for new functions.
+COMMENT: Proposed in compliance/technical-file.md. The owner decides.
+RELATIONS:
+- TYPE: Child
+  VALUE: KT-31
+
+[REQUIREMENT]
+UID: SEC-63
+STATUS: Draft
+PRIORITY: M
+VERIFICATION: I
+CLAUSE: EN 18031-1 6.3.1; CRA Article 13(8)
+ISSUES: #648
+TITLE: At least five years
+STATEMENT: The support period is at least five years from the last box that is sold.
+COMMENT: Proposed in compliance/technical-file.md. Fedora supports a version for about 13 months, so the box's system moves to a new Fedora about once a year.
+
+[REQUIREMENT]
+UID: SEC-64
+STATUS: Draft
+PRIORITY: M
+VERIFICATION: I
+CLAUSE: EN 18031-1 6.10.4; CRA Article 13(19) and Annex II (7)
+ISSUES: #648
+TITLE: The last day is told
+STATEMENT: The guide, and the place where the box is sold, say until when there are security updates, with month and year.
+
+[REQUIREMENT]
+UID: SEC-65
+STATUS: Draft
+PRIORITY: M
+VERIFICATION: T
+CLAUSE: EN 18031-1 6.3.3; CRA Annex I, part I (2)(c) and part II (8)
+ISSUES: #648, #490
+TITLE: The user hears of an update
+STATEMENT: Whoever uses a box is told on a device when there is a security update, also with a phone alone.
+COMMENT: Today OV DJ Desktop tells. KT-36 would do it for a phone.
+RELATIONS:
+- TYPE: Child
+  VALUE: KT-36
+
+[REQUIREMENT]
+UID: SEC-66
+STATUS: Draft
+PRIORITY: M
+VERIFICATION: I
+CLAUSE: CRA Annex I, part II (4)
+ISSUES: #665
+TITLE: What was mended is told
+STATEMENT: When a security update is out, it is published what was wrong, how serious it was and what to do.
+VERIFIED_BY: SECURITY.md
+COMMENT: SECURITY.md promises it. Nothing has been released yet.
+
+[REQUIREMENT]
+UID: SEC-67
+STATUS: Draft
+PRIORITY: M
+VERIFICATION: I
+CLAUSE: EN 18031-2 6.8
+ISSUES: #648
+TITLE: Changes to privacy are told
+STATEMENT: The notes of each release say what has changed in what the box keeps about people or sends, and what that means.
+COMMENT: Not in docs/release.md yet.
+
+[REQUIREMENT]
+UID: SEC-68
+STATUS: Draft
+PRIORITY: M
+VERIFICATION: I
+CLAUSE: CRA Article 14
+ISSUES: #665, #648
+TITLE: Holes that are used are reported in time
+STATEMENT: When a hole in the box is used by somebody, or there is a serious incident, the EU's platform gets an early warning within 24 hours and a report within 72 hours. The last report comes within 14 days after there is an update, or for an incident within a month of the 72 hours' report.
+VERIFIED_BY: docs/release.md
+COMMENT: The routine is written. The owner's way in to the platform is left, and is needed before the first box is sold.
+
+[[/SECTION]]

@@ -244,6 +244,31 @@ jobs:
             target
           key: lint-${{ hashFiles('**/Cargo.lock') }}-${{ github.sha }}
 
+  # The requirements that are written in StrictDoc (#791): their form, what they point at, and the ReqIF file and the pages made from them.
+  requirements:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.13"
+      - name: What the rows point at is there, and every KT and SEC that is named is a row
+        run: python3 requirements/test_check.py && python3 requirements/check.py
+      - name: StrictDoc
+        run: pip install -q -r requirements/strictdoc.txt
+      - name: ReqIF and HTML
+        run: |
+          strictdoc export requirements --formats html,reqif-sdoc --output-dir build/requirements
+          test -s build/requirements/reqif/output.reqif && mv build/requirements/reqif/output.reqif build/requirements/ovdj-requirements.reqif
+      - uses: actions/upload-artifact@v4
+        with:
+          name: requirements
+          path: |
+            build/requirements/html
+            build/requirements/ovdj-requirements.reqif
+          if-no-files-found: error
+
   # Code behind a feature can break while the default build still works: the Spotify crate with each of its features
   # on its own, and OVCP with Spotify alone.
   features:
