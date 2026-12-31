@@ -296,9 +296,9 @@ ISSUES: #770
 DECISION: 0016
 TITLE: Devices from before the six hours
 STATEMENT: A device that was paired before the six hours came is kept until somebody forgets it or takes that back.
-COMMENT: The owner chose so on #763, 2026-12-31. After #664 all of them pair once more anyway.
 CARRIED_OUT_BY: RP-238
 VERIFIED_BY: ovcp/src/pair.rs
+COMMENT: The owner chose so on #763, 2026-12-31. After #664 all of them pair once more anyway.
 
 [[/SECTION]]
 
