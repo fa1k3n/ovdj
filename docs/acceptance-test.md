@@ -2345,6 +2345,8 @@ written down as an issue, before the box goes to a venue.
    fan can be heard only from close by.
    - **What Engine says of it** (#737): at the end of the hour, in the OVCP terminal, write `SUBSCRIBE HEALTH`. → **Pass**: within 10 s an answer with `temp` (within 2 °C of
      what you wrote down last), `cpu` and `"power":"ok"`, and your phone among `devices` with `"by":"wifi"` and a `signal`.
+   Then `ps -eLo cls,rtprio,comm | grep data-loop` on the box. → **Pass**: `FF` and a number on at least two lines: the sound goes before everything else (#731).
+   Listen to some crossfades of **Break music** while a phone connects. A glitch? Write down the time, and what `journalctl -b | grep sound:` says then.
 8. **The case itself** after step 7: feel the lid above the Pi, and measure it if you can. → **Pass**: warm, not hot; below 45 °C.
 
 **Sound**
