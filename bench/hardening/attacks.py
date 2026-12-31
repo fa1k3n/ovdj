@@ -1085,7 +1085,9 @@ case "$*" in
 esac
 ''')
     (w / "bin/sleep").write_text("#!/bin/sh\n")
-    for x in ("nmcli", "sleep"):
+    # it refuses the first passwords that are guessed (#668), which packaging/kit/test.sh tries: here each has to be written
+    (w / "bin/cracklib-check").write_text("#!/bin/sh\nread -r word\necho \"$word: OK\"\n")
+    for x in ("nmcli", "sleep", "cracklib-check"):
         (w / "bin" / x).chmod(0o755)
     nm = w / "root/etc/NetworkManager/system-connections"
     nm.mkdir(parents=True)
