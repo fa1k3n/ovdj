@@ -102,6 +102,7 @@
       <button data-page="screen">Screen</button>
       <button data-page="sound" id="soundtab" hidden>Sound</button>
       <button data-page="network" id="nettab" hidden>Network</button>
+      <button data-page="spotify" id="spotifytab" hidden>Spotify</button>
       <button data-page="engine" id="enginetab" hidden>OV DJ Engine</button>
     </div>
     <div class="pages">
@@ -196,6 +197,24 @@
         </div>
         <div class="card setcard"><div class="srow"><div class="lbl"><b>Guide</b><span>Set it up step by step, as at the first start.</span></div><button class="btnx" id="guideopen">Open</button></div></div>
         <div class="card setcard"><div class="srow"><div class="lbl openat"><b>Open OV DJ Web at</b><a id="openat" href="http://ovdj.local">http://ovdj.local</a><span id="openor"></span></div></div></div>
+      </section>
+      <section class="page" data-page="spotify" hidden>
+        <div class="sp-h">Spotify</div>
+        <div class="card setcard">
+          <div class="srow big spwho" id="spwho"><i></i><div class="lbl"><b id="spnow"></b><span id="spmore"></span></div><button class="btnx" id="splogout">Log out</button></div>
+          <label class="srow spkeep" id="spkeeprow" hidden><input type="checkbox" id="spkeep"><span class="lbl"><b>Keep me logged in on this box</b><span id="spkeepwhy"></span></span></label>
+          <div class="srow" id="spothers" hidden><div class="lbl"><span id="spotherstxt"></span></div></div>
+          <div class="srow spcol" id="spsign" hidden><a class="btnx" id="spagain" target="_blank" rel="noopener">Open the sign-in page again</a>
+            <div class="lbl"><b>Then paste the address here</b><span id="sppastewhy"></span></div>
+            <form class="spfld" id="spcodeform"><input class="txt" id="spcode" autocomplete="off" autocapitalize="off" aria-label="Then paste the address here"><button class="btnx" id="spdone">Done</button></form></div>
+        </div>
+        <div class="card setcard sprules" id="sprules"><b>Spotify is for private listening. Use your own files at games.</b><ul id="spall"></ul><a href="https://developer.spotify.com/policy" target="_blank" rel="noopener">Spotify's own rules (developer.spotify.com/policy)</a></div>
+        <div class="card setcard" id="spapp">
+          <div class="srow spcol"><div class="lbl"><b>Client ID of your Spotify app</b><span id="spappwhy"></span></div>
+            <form class="spfld" id="spidform"><input class="txt" id="spid" maxlength="64" autocomplete="off" autocapitalize="off" spellcheck="false" aria-label="Client ID of your Spotify app" placeholder="32 letters and digits"><button class="btnx" id="spsave"></button></form></div>
+        </div>
+        <button class="btnx go splogin" id="splogin">I understand, log in</button>
+        <button class="btnx go splogin" id="spfetch" hidden>I understand, fetch it from Google</button>
       </section>
       <section class="page" data-page="engine" hidden>
         <div class="sp-h">OV DJ Engine</div>

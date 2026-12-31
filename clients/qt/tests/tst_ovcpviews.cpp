@@ -914,6 +914,23 @@ private slots:
         QVERIFY(gotCommand("SESSION DELETE \"Final 3\""));
     }
 
+    // whose account it is, and whose login (#733)
+    void aSpotifyLoginIsItsDevices() {
+        const auto told = [&](const QString &more) { push("STREAMING", R"({"seq":90,"service":"spotify",)" + more + "}"); };
+        QCOMPARE(views->spotifyAccount(), QString());
+        told(R"("state":"ready","user":"Robin","device":null,"keep":null)");
+        QTRY_COMPARE(views->spotifyAccount(), QString("Robin's account"));
+        QVERIFY(views->spotifyMine()); // no box: everybody's
+        told(R"("state":"ready","user":"Robin","device":"Bench tablet","keep":false)");
+        QTRY_VERIFY(!views->spotifyMine());
+        told(R"("state":"out","user":null,"device":null,"keep":false)");
+        QTRY_COMPARE(views->spotifyAccount(), QString());
+        views->spotifyKeep(true);
+        QVERIFY(gotCommand("STREAMING SPOTIFY KEEP ON"));
+        views->spotifyApp(" 4f1c0a7be2d94c58a3067d1be95f20ca ");
+        QVERIFY(gotCommand("STREAMING SPOTIFY APP 4f1c0a7be2d94c58a3067d1be95f20ca"));
+    }
+
     void spotifyAndScore() {
         QSignalSpy open(views, &OvcpViews::openLogin);
         views->spotifyLogin();

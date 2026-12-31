@@ -19,6 +19,7 @@
 // /fake/lag?ms=1500 (replies and events reach the screens that much later, as over a slow network; ms=0 ends it), /fake/log (JSON: the commands received and run),
 // /fake/roster?away=none (a line-up not published yet), /fake/pregame?mins=8 (the game starts in 8 min, 0–0),
 // /fake/update?state=waiting&version=1.1[&by=stick][&why=…] (a kit's update, #490: Setup › OV DJ Engine; POST /update takes a file),
+// /fake/spotify?box=1[&state=out][&device=NAME][&keep=1][&app=ID][&user=][&text=] (Setup › Spotify, #733: a status of its own; none=1: an engine without it),
 // /fake/check?songs=missing|silent&ovr=none&spotify=out (what CHECK finds wrong, #401; without them all is in order),
 // /fake/health?how=hot (how the engine is, #737: also laptop, old; &point=1: what comes 10 s later),
 // /fake/level?is=mic|fails=1 (a box's output level, #736, changed by another; or the card does not take it),
@@ -180,8 +181,10 @@ function snapshot() {
   }
   return ch;
 }
+let spotify = null;   // Setup › Spotify (#733)
+const setSpotify = more => { Object.assign(spotify, more); event('STREAMING', spotify); };
 function state(c) {
-  return { seq: c.seq, rev, sport, transition, channels: snapshot(), match: { ...match, ...sections(), events }, session, ...(alerts.length ? { alerts } : {}), automation, outputlevel: kit && { level }, network: kit && { ...kit, password: undefined }, update };
+  return { seq: c.seq, rev, sport, transition, channels: snapshot(), match: { ...match, ...sections(), events }, session, ...(alerts.length ? { alerts } : {}), automation, outputlevel: kit && { level }, network: kit && { ...kit, password: undefined }, update, ...(spotify ? { streaming: { spotify } } : {}) };
 }
 // The channel as a whole, as ovcp/src/core.rs outputs_json: ok while an unmuted output is ok, else the worst unmuted
 // state (lost, missing, off) with its error named, or muted when every output is.
@@ -395,7 +398,7 @@ function run(c, p) {
       if (i > 0) {
         const t = tokens.get(p[i + 1]);
         if (!t || t.name !== p[2]) return [`503 ${cmd} FAILED`];
-        c.access = t.readonly ? 'readonly' : 'full';
+        c.access = t.readonly ? 'readonly' : 'full'; c.name = t.name;
       }
       return [ok(201), JSON.stringify({ server: 'OV DJ 0.1 (fake)', protocol: '0.1', access: c.access })];
     }
@@ -472,7 +475,17 @@ function run(c, p) {
       setTimeout(() => tellNew({}));
       return [ok(202)];
     }
-    case 'STREAMING': return p[1]?.toUpperCase() === 'TRACKS' ? [ok(200), ...tracks.map(t => JSON.stringify(t)), ''] : ['501 STREAMING ERROR'];
+    case 'STREAMING': {
+      const op = (p[2] || '').toUpperCase(), box = spotify && spotify.keep !== null, to = more => setTimeout(() => setSpotify(more), 20);
+      if (p[1]?.toUpperCase() === 'TRACKS') return [ok(200), ...tracks.map(t => JSON.stringify(t)), ''];
+      if (!spotify) return ['501 STREAMING ERROR'];
+      if (op === 'LOGIN') { to({ state: 'login', url: 'https://accounts.spotify.com/authorize?client_id=made-up', device: box ? c.name : null, keep: box ? false : null, text: null }); return [ok(201), 'https://accounts.spotify.com/authorize?client_id=made-up']; }
+      if (op === 'CODE') { if (!/code=good/.test(p[3] || '')) return ['403 STREAMING ERROR another login']; to({ state: 'ready', user: 'Robin', url: null }); return [ok(202)]; }
+      if (op === 'LOGOUT') { to({ state: 'out', user: null, url: null, device: null, keep: box ? false : null, text: null }); return [ok(202)]; }
+      if (op === 'APP') { to({ state: 'out', user: null, url: null, device: null, keep: box ? false : null, app: p[3] }); return [ok(202)]; }
+      if (op === 'KEEP') { if (c.name !== spotify.device) return ['403 STREAMING ERROR another device\'s']; to({ keep: p[3].toUpperCase() === 'ON' }); return [ok(202)]; }
+      return ['501 STREAMING ERROR'];
+    }
     case 'THUMBNAIL': return pictures.has(p[2]) ? [ok(201), PICTURE] : ['404 THUMBNAIL ERROR'];
     case 'CLS': return [ok(200), ...Object.entries(clips).filter(([k]) => !k.startsWith('spotify:')).map(([k, v]) => `${k} ${v}`), ''];
     case 'PLAY': {
@@ -865,6 +878,12 @@ const server = http.createServer((req, res) => {
       }
       case '/fake/warn': event('WARNING', { message: q.say, ...(q.id ? { id: q.id, values: JSON.parse(q.values || '{}') } : {}) }); break;
       case '/fake/update': setUpdate(q); break;
+      case '/fake/spotify': {
+        const box = q.box === '1';
+        spotify = q.none ? null : { service: 'spotify', state: 'out', user: null, text: null, url: null, redirect: 'http://127.0.0.1:8898/login', app: null, device: null, keep: box ? false : null };
+        if (spotify) setSpotify({ ...(q.state && { state: q.state }), ...(q.user && { user: q.user }), ...(q.text && { text: q.text }), ...(q.app && { app: q.app }), ...(box && q.device && { device: q.device }), ...(box && { keep: q.keep === '1' }) });
+        break;
+      }
       case '/fake/level': { if (q.fails !== undefined) levelFails = q.fails === '1'; if (q.is) { level = q.is; event('OUTPUTLEVEL', { level }); } break; }
       case '/fake/kit': { const venue = q.venue || null; kit = { wifi: venue ? 'venue' : 'own', own: 'OV DJ', venue, password: 'abcd2345ef', address: !venue ? '10.42.0.1' : q.joining ? null : '192.168.7.31', country: 'SE', new: !!q.new, error: null }; break; }
       case '/fake/health': {   // ?how=hot, laptop or old (an engine that has never heard of it); &point=1: ten seconds more of it

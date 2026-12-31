@@ -538,6 +538,17 @@ QVariantMap OvcpViews::spotify() const {
     return m_client->state().value("streaming").toObject().value("spotify").toObject().toVariantMap();
 }
 
+QString OvcpViews::spotifyAccount() const {
+    const QVariantMap s = spotify();
+    const QString user = s.value("user").toString();
+    return s.value("state").toString() == "ready" && !user.isEmpty() ? tr("%1's account").arg(user) : QString();
+}
+
+bool OvcpViews::spotifyMine() const {
+    const QVariantMap s = spotify();
+    return !s.value("keep").isValid() || s.value("keep").isNull() || (m_client->paired() && s.value("device").toString() == m_client->pairedName());
+}
+
 bool OvcpViews::playing() const { return !stoppableLanes(m_game->channels()).isEmpty(); }
 
 QVariantMap OvcpViews::score() const {
@@ -1586,6 +1597,10 @@ void OvcpViews::spotifyCode(const QString &url) {
 void OvcpViews::spotifyFetch() { send("STREAMING SPOTIFY FETCH", "Spotify"); }
 
 void OvcpViews::spotifyLogout() { send("STREAMING SPOTIFY LOGOUT", "Spotify"); }
+
+void OvcpViews::spotifyKeep(bool on) { send(QString("STREAMING SPOTIFY KEEP ") + (on ? "ON" : "OFF"), "Spotify"); }
+
+void OvcpViews::spotifyApp(const QString &id) { send("STREAMING SPOTIFY APP " + OvcpLine::quote(id.trimmed()), "Spotify"); }
 
 // ---------- the score bar ----------
 

@@ -410,6 +410,69 @@ try {
     await page.context().close();
   });
 
+  await check('RW-56 Spotify on a box: set up, logged in from a phone, kept by its own device alone, and out from any (#733)', async () => {
+    const sent = async () => [...(await (await fetch(BASE + '/fake/log')).text()).matchAll(/"cmd":"(STREAMING SPOTIFY (?:[^"\\]|\\.)+)"/g)].map(m => m[1].replace(/\"/g, '"'));
+    const hook = p => fetch(BASE + p), id = '4f1c0a7be2d94c58a3067d1be95f20ca';
+    const paired = async (name, ...size) => {
+      const page = await open(...size);
+      await page.goto(BASE + '/'); await page.waitForSelector('#conn.ok');
+      assert.equal(await page.isVisible('#spotifytab'), false);
+      // a phone that has paired: with its token, as the pairing keeps it
+      await page.evaluate(async name => {
+        const ws = new WebSocket(location.origin.replace('http', 'ws') + '/ovcp');
+        const line = await new Promise(r => { let all = ''; ws.onopen = () => ws.send(`PAIR 123456 "${name}"\r\n`); ws.onmessage = e => { all += e.data; const m = /(\{.*\})\r\n/.exec(all); if (m) r(m[1]); }; });
+        ws.close();
+        localStorage.setItem('rinkdj.pairing', line);
+      }, name);
+      return page;
+    };
+    const page = await paired('Robin\'s phone', 390, 844), other = await paired('Desk', 1180, 820);
+    await hook('/fake/spotify?box=1');
+    for (const p of [page, other]) { await p.reload(); await p.waitForSelector('#conn.ok'); await p.tap('#nav-setup'); await p.tap('#spotifytab'); }
+    const says = (p, t) => p.waitForFunction(x => document.getElementById('spnow').textContent === x, t);
+    await says(page, 'Not logged in');
+    assert.ok(await page.isDisabled('#splogin'), 'not without a Client ID');
+    await page.fill('#spid', id.slice(1)); assert.ok(await page.isDisabled('#spsave'));
+    await shot(page, 'spotify-new');
+    await page.fill('#spid', id); await page.tap('#spsave');
+    await page.waitForFunction(() => !document.getElementById('splogin').disabled);
+    // the page opens by the press itself, or a phone would block it
+    await page.context().route('https://accounts.spotify.com/**', r => r.fulfill({ contentType: 'text/html', body: 'sign in' }));
+    const [tab] = await Promise.all([page.context().waitForEvent('page'), page.tap('#splogin')]);
+    await tab.waitForURL(/accounts\.spotify\.com/); await tab.close();
+    await says(page, "Sign in on Spotify's page"); await says(other, "Robin's phone is logging in to Spotify");
+    assert.ok(await page.isDisabled('#spdone'));
+    assert.equal(await other.isVisible('#spsign'), false);
+    await shot(page, 'spotify-login');
+    await page.fill('#spcode', 'http://127.0.0.1:8898/login?code=bad'); await page.tap('#spdone');
+    await page.waitForFunction(() => /not the address of this login/.test(document.body.textContent));
+    await page.fill('#spcode', 'http://127.0.0.1:8898/login?code=good&state=x'); await page.tap('#spdone');
+    await says(page, "Spotify: Robin's account"); await says(other, "Spotify: Robin's account");
+    assert.equal(await page.textContent('#spmore'), "This device's Spotify");
+    assert.equal(await other.textContent('#spmore'), "Logged in from Robin's phone");
+    assert.deepEqual([await page.isVisible('#spkeeprow'), await other.isVisible('#spkeeprow'), await other.isVisible('#spothers')], [true, false, true]);
+    await page.tap('#spkeeprow'); await page.waitForFunction(() => document.getElementById('spkeepwhy').textContent.startsWith('You stay'));
+    await page.waitForTimeout(3000);   // the toast goes
+    await shot(page, 'spotify-phone'); await shot(other, 'spotify-other');
+    for (const p of [page, other]) assert.ok(await p.evaluate(() => document.documentElement.scrollWidth <= innerWidth), 'it fits');
+    assert.deepEqual(await page.evaluate(() => [...document.querySelectorAll('[data-page=spotify].page button,#spkeeprow')].filter(e => e.offsetParent && e.getBoundingClientRect().height < 44).map(e => e.id)), [], 'for a finger');
+    // whose account plays it
+    await hook('/fake/play?lane=1-60&clip=spotify:track:fake1&now=1');
+    await page.tap('#nav-game'); await page.waitForSelector('[data-play="1-60"][title*="Spotify · Robin\'s account"]');
+    await page.tap('#nav-songs'); await page.waitForFunction(() => /Robin's account/.test(document.getElementById('dqueue').textContent));
+    await other.tap('#splogout'); await says(other, 'Not logged in');
+    await hook('/fake/spotify?box=1&app=' + id + '&text=Logged out: Bench tablet was away for 4 hours.');
+    await other.waitForFunction(() => document.getElementById('spmore').textContent === 'Logged out: Bench tablet was away for 4 hours.');
+    await shot(other, 'spotify-out');
+    assert.deepEqual((await sent()).map(c => c.split(' ').slice(2).join(' ')), [`APP ${id}`, 'LOGIN', 'CODE http://127.0.0.1:8898/login?code=bad', 'CODE http://127.0.0.1:8898/login?code=good&state=x', 'KEEP ON', 'LOGOUT']);
+    // not a box: no words of it
+    await hook('/fake/spotify?state=ready&user=Robin');
+    await says(other, "Spotify: Robin's account");
+    assert.deepEqual([await other.isVisible('#spkeeprow'), await other.isVisible('#spothers'), await other.textContent('#spmore')], [false, false, '']);
+    await hook('/fake/spotify?none=1');
+    await page.context().close(); await other.context().close();
+  });
+
   await check('RW-32 the box is not found: it says so, looks again on a press, and is back', async () => {
     const page = await open(1180, 820);
     await page.goto(BASE + '/'); await page.waitForSelector('#conn.ok');

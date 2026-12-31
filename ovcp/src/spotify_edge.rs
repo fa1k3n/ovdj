@@ -9,7 +9,8 @@ use axum::extract::ws::WebSocketUpgrade;
 use axum::extract::{Query, State};
 use axum::response::{Html, IntoResponse, Response};
 use axum::routing::get;
-use spotify::{Failure, Kind, Spotify};
+use ovdj_names::msg;
+use spotify::{Failure, Kind, NotKept, Spotify};
 use tokio::sync::mpsc;
 
 use crate::door::{Done, Job, JobOp, spotify_json};
@@ -76,11 +77,11 @@ pub async fn run(sp: &Arc<Spotify>, op: &JobOp) -> Done {
         JobOp::Waveform(..) | JobOp::Thumbnail(_) | JobOp::Network(_) | JobOp::Update(_) | JobOp::OutputLevel(_) | JobOp::PlayLog(..) => {
             Done::Refused(501)
         } // the server's own (`crate::wave`)
-        JobOp::Login => match sp.login() {
+        JobOp::Login(device) => match sp.login(device.as_ref().map(|(d, k)| (d.as_str(), k))) {
             Ok(url) => Done::Url(url),
             Err(e) => refused(503, e),
         },
-        JobOp::Code(u) => match sp.code(u) {
+        JobOp::Code(u, device) => match sp.code(u, device.as_deref()) {
             Ok(()) => Done::Ok,
             Err(e) => refused(403, e),
         },
@@ -89,7 +90,31 @@ pub async fn run(sp: &Arc<Spotify>, op: &JobOp) -> Done {
             Err(e) => refused(501, e),
         },
         JobOp::Logout => {
-            sp.logout();
+            sp.logout(None);
+            Done::Ok
+        }
+        JobOp::App(id) => match sp.set_app(id) {
+            Ok(()) => Done::Ok,
+            Err(e) => refused(500, e),
+        },
+        JobOp::Keep(device, on) => match sp.keep(device.as_ref().map(|(d, k)| (d.as_str(), k)), *on).await {
+            Ok(()) => Done::Ok,
+            Err(NotKept::NotYours) => Done::Because(403, msg!("refused.spotify_device")),
+            Err(NotKept::Failed(e)) => {
+                eprintln!("spotify: cannot keep the login: {e}");
+                Done::Because(500, msg!("refused.spotify_not_kept"))
+            }
+        },
+        JobOp::Here(device, key) => {
+            sp.here(device, key.clone());
+            Done::Ok
+        }
+        JobOp::Gone(device, tokens) => {
+            sp.device_gone(device, tokens);
+            Done::Ok
+        }
+        JobOp::Over(why) => {
+            sp.logout(Some(why.clone()));
             Done::Ok
         }
         JobOp::Find(want) => match sp.find(want).await {
@@ -150,9 +175,9 @@ mod tests {
         let (tx, _rx) = mpsc::unbounded_channel();
         let dir = std::env::temp_dir().join(format!("ovcp-spotify-sim-{}", std::process::id()));
         let sp = Spotify::new(dir, spotify::Options::new(true), tx);
-        let Done::Url(url) = run(&sp, &JobOp::Login).await else { panic!("a sign-in page") };
+        let Done::Url(url) = run(&sp, &JobOp::Login(None)).await else { panic!("a sign-in page") };
         let state = url.split("state=").nth(1).unwrap().split('&').next().unwrap();
-        assert_eq!(run(&sp, &JobOp::Code(format!("http://127.0.0.1:8898/login?code=c&state={state}"))).await, Done::Ok);
+        assert_eq!(run(&sp, &JobOp::Code(format!("http://127.0.0.1:8898/login?code=c&state={state}"), None)).await, Done::Ok);
         assert_eq!(sp.status().state, "ready");
         let id = "4uLU6hMCjMI75M1A2tKUQC";
         let Done::Tracks(t) = run(&sp, &JobOp::Link(format!("https://open.spotify.com/album/{id}"))).await else { panic!("tracks") };

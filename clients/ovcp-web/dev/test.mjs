@@ -5,7 +5,7 @@ import fs from 'node:fs';
 import { texts } from './words.mjs';
 const { whoScored, whoTyped, wrongOwn, networkCommand, gameOn, beforeGame, feedOf, feedText, split, quote, Framer, anyDucked, announceCommands, stopCommands, padCommand, newGameCommand, resendsItself, stopNowCommands,
   stoppableLanes, stopOrder, groupsOf, nextUp, nextEffectAddr, gameTypePreview, gameTypeFile, gameTypeWords, gameTypeIn, refusalReason, laneSound, addToLane, removeFromLane, cueOnLane, padLayout, sheetDefaultHeight, personName, readoutOrder,
-  lineupState, startOf, waveBars, setupNote, laneTime, laneRuns, standbyPlan, teamsCommand, clockCommand, nextPeriod, nextPeriodText, formatLabel, formatBreak, handsOver, handOverOf, coverLayer, howOver, ARMS,
+  lineupState, startOf, waveBars, setupNote, laneTime, laneRuns, standbyPlan, teamsCommand, clockCommand, nextPeriod, nextPeriodText, formatLabel, formatBreak, handsOver, handOverOf, coverLayer, howOver, ARMS, spotifySays, accountOf,
   tr, languageOf, setLanguage, told, toldRefusal } = createRequire(import.meta.url)('../app.js');
 
 // The name is changed in names.js alone (#254), but for the files that others read as they are: they say the same.
@@ -27,6 +27,18 @@ assert.deepEqual([wrongOwn('Rink', 'goal-horn-27'), wrongOwn('', 'goal-horn-27')
   ['', 'name', 'name', 'name', 'password', 'password']);
 assert.equal(networkCommand('OWN', 'Norrvik Music', 'goal-horn-27', 'SE'), 'NETWORK OWN "Norrvik Music" goal-horn-27 COUNTRY SE');
 assert.equal(networkCommand('JOIN', 'Guest', '', ''), 'NETWORK JOIN Guest');
+// RW-56: Setup › Spotify (#733)
+{
+  const box = { state: 'ready', user: 'Robin', device: 'Bench tablet', keep: false, app: 'x' }, says = (s, me) => { const x = spotifySays(s, me); return [x.now, x.more, x.mine, x.holds, x.login]; };
+  assert.deepEqual(says(box, 'Bench tablet'), ["Spotify: Robin's account", "This device's Spotify", true, true, false]);
+  assert.deepEqual(says(box, 'Desk'), ["Spotify: Robin's account", 'Logged in from Bench tablet', false, true, false]);
+  assert.equal(says(box, null)[2], false, 'not paired: nobody\'s');
+  assert.deepEqual(says({ ...box, keep: null, device: null }, null), ["Spotify: Robin's account", '', true, true, false], 'a laptop: everybody\'s');
+  assert.deepEqual(says({ state: 'out', device: null, keep: false, text: 'Logged out: Bench tablet was away for 4 hours.' }, 'Desk'), ['Not logged in', 'Logged out: Bench tablet was away for 4 hours.', false, false, true]);
+  assert.deepEqual(says({ state: 'out', device: 'Bench tablet', keep: true }, 'Bench tablet').slice(2), [true, true, true], 'kept, and waits');
+  assert.deepEqual(says({ state: 'login', device: 'Bench tablet', keep: false }, 'Desk'), ['Bench tablet is logging in to Spotify', '', false, false, true]);
+  assert.deepEqual([accountOf('spotify:track:1', box), accountOf('goals/a', box), accountOf('spotify:track:1', { state: 'out', user: null }), accountOf('spotify:track:1', null)], ["Robin's account", '', '', '']);
+}
 // RW-53: how Engine is (#737), as OV DJ Desktop's tst_enginehealth.cpp has it
 {
   const H = createRequire(import.meta.url)('../health.js'), T0 = Date.UTC(2026, 11, 30, 20, 5), clock = ms => new Date(ms).toISOString().slice(11, 16);
@@ -376,10 +388,12 @@ const engineEn = JSON.parse(text('clients/ovcp-web/lang/engine.en.json'));
 // apps show, Setup in OV DJ Desktop, the README and the decision itself. The site has them too: acceptance test A32
 const spotifyEn = engineEn['check.spotify.rules'], spotifySv = engineSv['check.spotify.rules'];
 assert.deepEqual([spotifyEn, spotifySv], ['Spotify is for private listening. Use your own files at games.', 'Spotify är för privat lyssning. Använd dina egna filer på matcher.']);
-assert.ok(text('clients/qt/qml/OvcpSettingsView.qml').includes(`qsTr("${spotifyEn}")`), 'Setup › Spotify in OV DJ Desktop');
+assert.ok(text('clients/qt/qml/SpotifyPanel.qml').includes(`qsTr("${spotifyEn}")`), 'Setup › Spotify in OV DJ Desktop');
 assert.ok(text('clients/qt/i18n/ovdj_sv.ts').includes(`<source>${spotifyEn}</source>\n        <translation>${spotifySv}</translation>`), 'and in Swedish');
 for (const f of ['README.md', 'docs/decisions/0013-spotify-is-not-for-games.md']) assert.ok(text(f).includes(spotifyEn), f);
-assert.deepEqual([...Object.keys(webSv), ...Object.values(webSv), ...Object.values(engineEn), ...Object.values(engineSv), text('clients/ovcp-web/app.webmanifest')]
+// Setup › Spotify says "box" in English, in the words that the owner approved: there it is the thing that is lent out (#733)
+const lent = ['Keep me logged in on this box', 'Once for each box.', 'Off: you are logged out when the box restarts, after 6 hours without a Spotify song, and when this device has been away for 4 hours.'];
+assert.deepEqual([...Object.keys(webSv).filter(t => !lent.includes(t)), ...Object.values(webSv), ...Object.values(engineEn), ...Object.values(engineSv), text('clients/ovcp-web/app.webmanifest')]
   .filter(t => /\b(box|server)|låd(a|or)/i.test(t)), [], 'call it OV DJ Engine');
 const ended = { message: 'Listening ended: no headphones', id: 'pfl.ended', values: { why: { id: 'pfl.none', values: {}, text: 'no headphones' } } };
 const refused = { ok: false, code: 403, text: '403 X'.slice(4) + ' ERROR {"id":"gametype.stop_music","values":{"lanes":"1-60"},"text":"stop the music first"}' };

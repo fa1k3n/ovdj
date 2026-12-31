@@ -198,7 +198,7 @@ class OvdjDesktop:
         self.headphones = "arena"
 
     @keyword
-    def restart_ovcp_server_as_another_computer(self):
+    def restart_ovcp_server_as_another_computer(self, *extra):
         """The server again, on this computer's own address on the network instead of 127.0.0.1: to it, a client that comes
         that way is on another computer, and must pair. Skips where there is no such address."""
         with socket.socket(socket.AF_INET, socket.SOCK_DGRAM) as s:
@@ -211,7 +211,7 @@ class OvdjDesktop:
             raise SkipExecution("This computer has no address on a network")
         self.stop_ovcp_server()
         self.host = host
-        self.start_ovcp_server()
+        self.start_ovcp_server(*extra)
 
     @keyword
     def what_is_kept_of_the_pairing(self):
@@ -1113,7 +1113,7 @@ class OvdjDesktop:
         return its reply line."""
         for _ in range(2):
             if not getattr(self, "other", None):
-                self.other = socket.create_connection(("127.0.0.1", self.ovcp_port), timeout=5)
+                self.other = socket.create_connection((self.host, self.ovcp_port), timeout=5)
                 self.other_replies = self.other.makefile("r", encoding="utf-8", newline="\r\n")
             try:
                 self.other.sendall((str(line) + "\r\n").encode())

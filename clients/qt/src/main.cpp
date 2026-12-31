@@ -148,7 +148,7 @@ int main(int argc, char **argv) {
     });
     QObject::connect(&automations, &OvcpAutomation::refused, &ovcpViews, &OvcpViews::toast);
     // the Spotify sign in through the OVCP server (SP-03): the browser's address goes to it
-    QObject::connect(&ovcpViews, &OvcpViews::changed, &catcher, [&] { catcher.setActive(ovcpViews.spotify().value("state").toString() == "login"); });
+    QObject::connect(&ovcpViews, &OvcpViews::changed, &catcher, [&] { catcher.setActive(ovcpViews.spotify().value("state").toString() == "login" && ovcpViews.spotifyMine()); });
     QObject::connect(&catcher, &SpotifyCatcher::redirected, &ovcpViews, [&](const QString &u) { ovcpViews.spotifyCode(u); });
     QObject::connect(&ovcpViews, &OvcpViews::openLogin, &util, [&](const QString &u) { util.openUrl(u); });
 

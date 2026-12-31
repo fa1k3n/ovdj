@@ -12,10 +12,6 @@ Item {
     readonly property var sp: OvcpViews.spotify
     property bool here: true // kept while another page is shown (#416)
     onHereChanged: if (!here) flick.contentY = 0
-    Connections {
-        target: OvcpViews
-        function onChanged() { if (v.sp.state !== "login") paste.text = "" }
-    }
     // the tabs, and what is wrong in each: a dot. What only the server knows is not guessed at while it is away.
     readonly property bool up: Ovcp.connected
     readonly property var tabs: [
@@ -512,75 +508,7 @@ Item {
         }
         }
         Tab { is: "spotify"
-        Panel {
-            width: parent.width; height: spCol.height + 60
-            title: qsTr("Spotify")
-            accent: Rink.ok
-            Column {
-                id: spCol
-                width: parent.width; spacing: 10
-                Txt { objectName: "spotify-status"; width: parent.width; wrapMode: Text.WordWrap; elide: Text.ElideNone; px: 14
-                      color: v.sp.state === "ready" ? Rink.ok : v.sp.state === "error" ? Rink.warn : Rink.ink
-                      // whether it can be logged in to at all: not before Widevine is there (SP-18)
-                      readonly property bool can: v.sp.state !== undefined && !["off", "module", "fetching"].includes(v.sp.state)
-                      id: spStatus
-                      text: {
-                          const sim = v.sp.sim ? " " + qsTr("(simulated)") : ""
-                          switch (v.sp.state) {
-                          case "ready": return qsTr("Logged in as %1").arg(v.sp.user || "?") + sim
-                          case "login": return qsTr("Sign in to Spotify in the browser that opened.") + sim
-                          case "connecting": return qsTr("Connecting to Spotify …") + sim
-                          case "error": return (v.sp.text || qsTr("Spotify failed")) + sim
-                          case "module": return v.sp.text
-                          case "fetching": return qsTr("Fetching Widevine from Google …")
-                          case "off": return v.sp.text || qsTr("Engine is built without Spotify")
-                          case "out": return qsTr("Not logged in. Engine plays Spotify itself and needs Spotify Premium.") + sim
-                          default: return Ovcp.connected ? qsTr("Engine does not say how Spotify is") : qsTr("Not connected to Engine")
-                          } } }
-                // what Spotify allows, said before it is turned on; one line of it stays (SP-14)
-                Rectangle {
-                    objectName: "spotify-rules"
-                    readonly property bool on: v.sp.state === "ready"
-                    property string text: head.text
-                    visible: spStatus.can || v.sp.state === "module"
-                    width: parent.width; height: rules.height + 24; radius: 8
-                    color: Rink.mix(Rink.warn, Rink.panel, .1); border.width: 1; border.color: Rink.mix(Rink.warn, Rink.panel, .5)
-                    Column {
-                        id: rules
-                        x: 14; y: 12; width: parent.width - 28; spacing: 6
-                        Txt { id: head; width: parent.width; wrapMode: Text.WordWrap; elide: Text.ElideNone; px: 14; font.weight: Font.Bold; color: Rink.strong
-                              text: qsTr("Spotify is for private listening. Use your own files at games.") }
-                        Repeater {
-                            model: parent.parent.on ? [] : [
-                                qsTr("Spotify allows personal, non-commercial use. It is not licensed for playing in public, such as in an arena."),
-                                qsTr("Its rules do not let an app mix or overlap its songs with other sound. %1's crossfades and sound effects do that.").arg(Names.product),
-                                qsTr("Its rules do not let an app analyse its songs. %1's picture of the sound may count as that.").arg(Names.product),
-                                qsTr("Spotify can shut off an app or an account that breaks its rules, also in the middle of a game.")]
-                            Txt { required property string modelData; width: parent.width; wrapMode: Text.WordWrap; elide: Text.ElideNone; maximumLineCount: 3; px: 13; color: Rink.ink; text: "•  " + modelData }
-                        }
-                        Txt { objectName: "spotify-rules-link"; text: qsTr("Spotify's own rules (developer.spotify.com/policy)"); px: 12; color: Rink.acc; font.underline: lk.containsMouse
-                              Hit { id: lk; onClicked: Util.openUrl("https://developer.spotify.com/policy") } }
-                    }
-                }
-                Btn { objectName: "spotify-fetch"; kind: "acc"; visible: v.sp.state === "module"; text: qsTr("I understand, fetch it from Google"); onClicked: OvcpViews.spotifyFetch() }
-                Row { spacing: 8
-                    visible: spStatus.can
-                    Btn { objectName: "spotify-login"; kind: "acc"; icon: "play"
-                          visible: v.sp.state !== "ready"
-                          text: v.sp.state === "login" ? qsTr("Open the sign-in page again") : qsTr("I understand, log in")
-                          onClicked: { if (v.sp.state === "login" && v.sp.url) Util.openUrl(v.sp.url); else OvcpViews.spotifyLogin() } }
-                    Btn { objectName: "spotify-logout"; visible: v.sp.state === "ready"; text: qsTr("Log out"); onClicked: OvcpViews.spotifyLogout() } }
-                Column {
-                    width: parent.width; spacing: 6
-                    visible: v.sp.state === "login"
-                    Txt { width: parent.width; wrapMode: Text.WordWrap; elide: Text.ElideNone; px: 12; color: Rink.mute
-                          text: qsTr("When the browser runs on another computer than both %2 and Engine, it ends up at a page that does not load. Copy its address (it starts with %1) and paste it here.").arg(v.sp.redirect || "http://127.0.0.1:8898/login").arg(Names.desktop) }
-                    Row { width: parent.width; spacing: 8
-                        Field { id: paste; objectName: "spotify-paste"; width: parent.width - pasteBtn.width - 8; placeholderText: (v.sp.redirect || "") + "?code=…"; onAccepted: pasteBtn.clicked() }
-                        Btn { id: pasteBtn; objectName: "spotify-paste-done"; height: 40; text: qsTr("Done"); enabled: paste.text.trim() !== ""
-                              onClicked: OvcpViews.spotifyCode(paste.text) } } }
-            }
-        }
+        SpotifyPanel { width: parent.width }
         }
         Tab { is: "look"
         Panel {

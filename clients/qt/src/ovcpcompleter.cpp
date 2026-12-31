@@ -19,7 +19,7 @@ const QList<QPair<QString, QString>> Commands = {
     {"START", "lane clip [ms]"}, {"ENDPOINT", "lane clip [ms|NONE]"}, {"GAIN", "clip [dB|NONE]"}, {"LEVELS", "clip [ms dB …|NONE]"}, {"SPONSOR", "clip [name|NONE]"}, {"SHUFFLE", "lane"}, {"CUE", "lane n"}, {"LANE", "LIST|ADD|REMOVE|MOVE|SET"}, {"MESSAGES", "IDS|TEXT"}, {"SESSION", "INFO|LIST|SAVE|LOAD|NEW|RESTART|DELETE"},
     {"MATCH", "INFO|SET|FORMAT|GAME|GAMETIME|MATCHDATA|OVR|LOG|ROSTER|READ|UNREAD|GAMES"}, {"CLS", "[prefix]"}, {"MEDIA", "LIST|BEATS clip|EXPORT venue"}, {"VENUE", "LIST|IMPORT json|USE name|NONE|REMOVE name"}, {"CINF", "clip"}, {"WAVEFORM", "clip"}, {"THUMBNAIL", "RETRIEVE clip"}, {"CALL", "lane SEEK ms"},
     {"INFO", "[channel|lane]"}, {"SUBSCRIBE", "[STATE] [TIME] [MATCH] [SPECTRUM] [HEALTH]"}, {"UNSUBSCRIBE", "[topic …]"}, {"PING", "[token]"},
-    {"STREAMING", "[SPOTIFY [LOGIN|CODE url|LOGOUT] | LINK url | FIND clip | MATCH clip url|NONE]"}, {"VERSION", ""}, {"HELLO", "0.1 name"}, {"BYE", ""},
+    {"STREAMING", "[SPOTIFY [LOGIN|CODE url|LOGOUT|APP id|KEEP ON|OFF] | LINK url | FIND clip | MATCH clip url|NONE]"}, {"VERSION", ""}, {"HELLO", "0.1 name"}, {"BYE", ""},
     {"AUTOMATION", "[SCRIPTS | SCRIPT id | LIST | ADD script [NAME x] [ON|OFF] [PARAMS json] | SET n … | REMOVE n | RUN n | LOG [n]]"},
     {"REQ", "id command"},
 };
@@ -266,7 +266,9 @@ Cands next(const QString &cmd, const QStringList &a, const OvcpCompleter::Source
         if (n == 0)
             return words({"SPOTIFY", "LINK", "FIND", "MATCH"});
         if (n == 1 && is(a[0], "SPOTIFY"))
-            return words({"LOGIN", "CODE", "LOGOUT"});
+            return words({"LOGIN", "CODE", "LOGOUT", "APP", "KEEP"});
+        if (n == 2 && is(a[1], "KEEP"))
+            return words({"ON", "OFF"});
         return {};
     }
     if (c == "MATCH") {

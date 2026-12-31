@@ -21,7 +21,8 @@ use crate::line::{
     self, Addr, AutomationOp, Command, GameTypeOp, LaneOp, NetworkOp, OutputLevel, PairWith, Refusal, ServiceOp, SessionOp, StreamingOp, Then, Topic,
     UpdateOp, Uses, VenueOp,
 };
-use crate::pair::{Access, PairError, Pairing};
+use crate::loan;
+use crate::pair::{self, Access, PairError, Pairing};
 use crate::playlog::{self, Clock, PlayLog, PlayLogOp, Stamp};
 use crate::ports::{self, Host, Led, Scripts};
 use crate::state::{self, MemStore, SavedMatch};
@@ -76,9 +77,20 @@ pub struct Job {
 
 #[derive(Clone, Debug, PartialEq)]
 pub enum JobOp {
-    Login,
-    Code(String),
+    /// On a box (#733), and so in the next: for this paired device, with the key made of its token.
+    Login(Option<(String, spotify::Key)>),
+    Code(String, Option<String>),
     Logout,
+    /// The Client ID of the owner's Spotify app.
+    App(String),
+    /// Keep the login over a restart, encrypted with its key, or no longer: only for the device that it belongs to.
+    Keep(Option<(String, spotify::Key)>, bool),
+    /// No reply: this device is connected, and its kept login can be opened.
+    Here(String, spotify::Key),
+    /// No reply: this device is not paired any more, or anew, and has only these tokens left.
+    Gone(String, Vec<String>),
+    /// No reply: nobody has used the login for long.
+    Over(Message),
     /// Fetch Widevine, on a computer whose browser does not bring it (#511).
     Module,
     Link(String),
@@ -135,7 +147,8 @@ pub fn read_log(op: &PlayLogOp, log: &LogFile) -> Done {
 /// Spotify's status as OVCP sends it (#39: a streaming service's, with `"service":"spotify"`): every field there,
 /// null when unknown.
 pub fn spotify_json(s: &spotify::Status) -> Value {
-    let mut v = json!({"service": "spotify", "state": s.state, "user": s.user, "text": null, "url": s.url, "redirect": s.redirect, "sim": s.sim});
+    let mut v = json!({"service": "spotify", "state": s.state, "user": s.user, "text": null, "url": s.url, "redirect": s.redirect, "sim": s.sim,
+        "app": s.app, "device": s.device, "keep": s.keep});
     if let (Some(t), Some(v)) = (&s.text, v.as_object_mut()) {
         t.put("text", v);
     }
@@ -155,6 +168,8 @@ struct Client {
     asks: bool,
     /// The paired screen it is, by its token.
     screen: Option<String>,
+    /// What opens the Spotify login that this screen keeps here, made from its token (#733).
+    key: Option<spotify::Key>,
     topics: HashSet<Topic>,
     seq: u64,
     /// Its refusals carry the message's ID (RP-147).
@@ -271,6 +286,7 @@ pub struct Hub {
     last_time: u64,
     /// Spotify's status, as the Spotify edge last said; `off` without one.
     spotify: Value,
+    loan: loan::Watch,
     /// The network of a portable kit (#147), without its password; null on every other server.
     network: Value,
     /// A kit's update (#490), as `ovdj-update` tells it: null when this is no kit.
@@ -361,6 +377,7 @@ impl Hub {
             waiting: Vec::new(),
             last_time: 0,
             spotify: spotify_json(&spotify::Status::off("Engine plays no Spotify")),
+            loan: loan::Watch::default(),
             network: Value::Null,
             update: Value::Null,
             output_level: None,
@@ -415,6 +432,12 @@ impl Hub {
     /// What the time was, seconds since 1970, when `now` was 0: for when a track was first seen (#134).
     pub fn born(mut self, unix: u64) -> Hub {
         self.born = unix;
+        self
+    }
+
+    /// Other times than hours for a box's Spotify login, ms (the tests).
+    pub fn with_loan(mut self, idle: u64, away: u64) -> Hub {
+        self.loan = loan::Watch::within(idle, away);
         self
     }
 
@@ -785,6 +808,7 @@ impl Hub {
                 admin: trusted,
                 asks: false,
                 screen: None,
+                key: None,
                 topics: HashSet::new(),
                 seq: 0,
                 ids: false,
@@ -1005,10 +1029,25 @@ impl Hub {
                 Err(code) => vec![format!("{code} {name} ERROR")],
             },
             Command::Streaming(_) if !spotify_on => vec![format!("503 {name} FAILED")],
+            Command::Streaming(StreamingOp::Service(_, ServiceOp::App(app))) if !spotify::is_client_id(&app) => {
+                vec![self.refused(id, 403, name, msg!("refused.client_id"))]
+            }
+            // Only a box is lent out.
+            Command::Streaming(StreamingOp::Service(_, ServiceOp::Keep(_))) if !self.on_a_box() => vec![format!("501 {name} FAILED")],
+            // A login there belongs to a paired device; the box itself has nobody.
+            Command::Streaming(StreamingOp::Service(_, ServiceOp::Login)) if self.on_a_box() && self.screen(id).is_none() => {
+                vec![self.refused(id, 403, name, msg!("refused.spotify_unpaired"))]
+            }
             Command::Streaming(op) => {
+                let mine = self.screen(id);
                 out.jobs.push(job(match op {
-                    StreamingOp::Service(_, ServiceOp::Login) => JobOp::Login,
-                    StreamingOp::Service(_, ServiceOp::Code(u)) => JobOp::Code(u),
+                    StreamingOp::Service(_, ServiceOp::Login) => JobOp::Login(self.device(id)),
+                    StreamingOp::Service(_, ServiceOp::Code(u)) => JobOp::Code(u, mine),
+                    StreamingOp::Service(_, ServiceOp::App(client)) => JobOp::App(client),
+                    StreamingOp::Service(_, ServiceOp::Keep(on)) => match self.device(id) {
+                        None => return vec![self.refused(id, 403, name, msg!("refused.spotify_device"))],
+                        device => JobOp::Keep(device, on),
+                    },
                     StreamingOp::Service(_, ServiceOp::Logout) => JobOp::Logout,
                     StreamingOp::Service(_, ServiceOp::Fetch) => JobOp::Module,
                     StreamingOp::Link(l) => JobOp::Link(l),
@@ -1090,6 +1129,7 @@ impl Hub {
                         self.save_screens(out);
                         let c = self.clients.get_mut(&id).expect("client");
                         c.screen = Some(paired);
+                        c.key = token.as_deref().map(pair::login_key);
                         c.admin |= admin;
                         if !c.trusted {
                             c.access = if readonly { Access::ReadOnly } else { Access::Full };
@@ -1116,7 +1156,9 @@ impl Hub {
                 }
                 let c = self.clients.get_mut(&id).expect("client");
                 c.name = Some(who);
-                hello(c.access, c.admin)
+                let reply = hello(c.access, c.admin);
+                self.open_login(out);
+                reply
             }
             Command::Pair(None) => match self.pairing.pin(now) {
                 (Some(pin), left) => vec![ok(201), json!({"pin": pin, "seconds": left.div_ceil(1000)}).to_string()],
@@ -1137,7 +1179,7 @@ impl Hub {
                                 c.admin = false;
                             }
                             if *i != id && c.screen.as_deref() == Some(&screen) {
-                                c.screen = None;
+                                (c.screen, c.key) = (None, None);
                                 if !c.trusted {
                                     c.access = Access::None;
                                     out.close.push(*i);
@@ -1146,10 +1188,12 @@ impl Hub {
                         }
                         let c = self.clients.get_mut(&id).expect("client");
                         c.screen = Some(screen.clone());
+                        c.key = Some(pair::login_key(&token));
                         if !c.trusted {
                             c.admin = false;
                             c.access = if readonly { Access::ReadOnly } else { Access::Full };
                         }
+                        self.forget_login(&screen, out);
                         vec![ok(201), json!({"name": screen, "token": token, "readonly": readonly}).to_string()]
                     }
                     Err(e) => {
@@ -1205,6 +1249,7 @@ impl Hub {
                 }
                 eprintln!("forgot the device {screen:?}");
                 self.save_screens(out);
+                self.forget_login(&screen, out);
                 // Its connections end; from another computer it must pair again.
                 for (i, c) in &self.clients {
                     if c.screen.as_deref() == Some(&screen) && !c.trusted {
@@ -1213,7 +1258,7 @@ impl Hub {
                 }
                 for c in self.clients.values_mut() {
                     if c.screen.as_deref() == Some(&screen) {
-                        c.screen = None;
+                        (c.screen, c.key) = (None, None);
                         c.admin = c.trusted;
                         // Nothing more from it, even what it sends before the connection is gone.
                         if !c.trusted {
@@ -2176,8 +2221,76 @@ impl Hub {
             self.spotify = status.clone();
             let Value::Object(body) = status else { return out };
             self.send(Fx { events: vec![Event { name: "STREAMING", topic: Topic::State, body }], ..Fx::default() }, &mut out);
+            // kept for a device that was forgotten while the engine did not see it, or with a damaged list
+            if let Some(d) = self.spotify["device"].as_str().filter(|d| self.pairing.screens().iter().all(|s| s.name != *d)) {
+                self.forget_login(d, &mut out);
+            }
+            self.open_login(&mut out);
         }
         out
+    }
+
+    /// A portable box: only there the network is the engine's to change.
+    fn on_a_box(&self) -> bool {
+        !self.network.is_null()
+    }
+
+    fn screen(&self, id: Id) -> Option<String> {
+        self.clients.get(&id)?.screen.clone()
+    }
+
+    /// The paired device of this connection, and what is made of its token.
+    fn device(&self, id: Id) -> Option<(String, spotify::Key)> {
+        let c = self.clients.get(&id)?;
+        c.screen.clone().zip(c.key.clone())
+    }
+
+    /// Work for the Spotify edge that nobody asked for, so nobody is answered.
+    fn of_itself(op: JobOp) -> Job {
+        Job { client: 0, req: None, name: "STREAMING".into(), op }
+    }
+
+    /// A device is not paired any more, or anew: on a box the Spotify login that it made with a token now gone goes too (#733).
+    fn forget_login(&self, device: &str, out: &mut Out) {
+        if self.on_a_box() && self.spotify["state"] != "off" {
+            out.jobs.push(Hub::of_itself(JobOp::Gone(device.into(), self.pairing.tokens(device))));
+        }
+    }
+
+    /// A login kept over a restart waits for its device, the only one that has the key.
+    fn open_login(&self, out: &mut Out) {
+        if self.spotify["state"] != "out" || self.spotify["keep"] != true {
+            return;
+        }
+        // it may be connected more than once, with different tokens
+        let its = |c: &&Client| c.screen.is_some() && c.screen.as_deref() == self.spotify["device"].as_str();
+        for (device, key) in self.clients.values().filter(its).filter_map(|c| c.screen.clone().zip(c.key.clone())) {
+            out.jobs.push(Hub::of_itself(JobOp::Here(device, key)));
+        }
+    }
+
+    /// A box's login that is not to be kept goes after some hours without its songs, or without its device.
+    fn watch_login(&mut self, now: u64, out: &mut Out) {
+        if !self.on_a_box() {
+            return;
+        }
+        let there = ["connecting", "ready", "error"].iter().any(|s| self.spotify["state"] == *s) && self.spotify["keep"] == false;
+        let device = self.spotify["device"].as_str().filter(|_| there);
+        let ours = |a: Addr| self.core.at(a).and_then(|l| l.fg.as_ref()).is_some_and(|f| self.core.streams_here(&f.clip));
+        let w = loan::Now {
+            device,
+            here: device.is_some() && self.clients.values().any(|c| c.screen.as_deref() == device),
+            sounds: device.is_some() && self.core.running(now).into_iter().any(|(a, _)| ours(a)),
+            on: device.is_some() && self.core.playing().into_iter().any(ours),
+        };
+        let whose = device.unwrap_or_default().to_string();
+        let why = match self.loan.look(w, now) {
+            None => return,
+            Some(loan::Over::Idle) => msg!("spotify.left_idle", hours = loan::IDLE_H),
+            Some(loan::Over::Away) => msg!("spotify.left_away", device = whose, hours = loan::AWAY_H),
+        };
+        eprintln!("spotify: {why}");
+        out.jobs.push(Hub::of_itself(JobOp::Over(why)));
     }
 
     /// The network a kit is on (#147), told to every screen when it is news. Never its password.
@@ -2340,7 +2453,7 @@ impl Hub {
         let picture = matches!(job.op, JobOp::Thumbnail(_) | JobOp::PlayLog(..));
         let mut reply = match (job.op, done) {
             // Nothing to answer: the length is known now (or the track stays unknown, and PLAY says 404).
-            (JobOp::Learn(_), _) => Vec::new(),
+            (JobOp::Learn(_) | JobOp::Here(..) | JobOp::Gone(..) | JobOp::Over(_), _) => Vec::new(),
             (_, Done::Refused(code)) => refused(code),
             (_, Done::Because(code, why)) => vec![self.refused(job.client, code, name, why)],
             (JobOp::Length { clip, then }, Done::Tracks(_)) if self.core.media.contains_key(&clip) => match self.core.apply(&then, now) {
@@ -2359,7 +2472,7 @@ impl Hub {
                 vec![format!("201 {name} OK"), v.to_string()]
             }
             (JobOp::Thumbnail(_), Done::Picture(p)) => vec![format!("201 {name} OK"), p],
-            (JobOp::Login, Done::Url(u)) => vec![format!("201 {name} OK"), u],
+            (JobOp::Login(_), Done::Url(u)) => vec![format!("201 {name} OK"), u],
             (JobOp::Link(_), Done::Tracks(ts)) => {
                 let list: Vec<Value> = ts.iter().map(|t| track_json(&t.uri, Some(&t.title), Some(&t.artist), t.ms, t.art.as_deref())).collect();
                 vec![format!("201 {name} OK"), Value::Array(list).to_string()]
@@ -2379,9 +2492,8 @@ impl Hub {
                 vec![format!("201 {name} OK"), Value::Array(list).to_string()]
             }
             (JobOp::Network(_) | JobOp::PlayLog(..), Done::Json(v)) => vec![format!("201 {name} OK"), v.to_string()],
-            (JobOp::Code(_) | JobOp::Logout | JobOp::Module | JobOp::Network(_) | JobOp::Update(_) | JobOp::OutputLevel(_), Done::Ok) => {
-                vec![format!("202 {name} OK")]
-            }
+            (JobOp::Code(..) | JobOp::Logout | JobOp::App(_) | JobOp::Keep(..) | JobOp::Module, Done::Ok)
+            | (JobOp::Network(_) | JobOp::Update(_) | JobOp::OutputLevel(_), Done::Ok) => vec![format!("202 {name} OK")],
             _ => refused(500),
         };
         let waited = self.waiting.iter().position(|w| w.asked == job.client && Some(&w.req) == job.req.as_ref());
@@ -2723,6 +2835,7 @@ impl Hub {
         self.ask(|_| false, false, &mut out);
         let fx = self.core.tick(now);
         self.send(fx, &mut out);
+        self.watch_login(now, &mut out);
         // the clock by hand goes on (#414)
         match self.game.run(now) {
             crate::game::Ran::No => {}
@@ -4224,6 +4337,132 @@ mod tests {
         assert_eq!(logged(&h)[n..], [""; 0]);
         h.tick(60_000);
         assert_eq!(logged(&h)[n..], ["it is 00:01"]);
+    }
+
+    /// A box with its Spotify logged out, and a device paired with it.
+    fn box_with_a_device() -> (Hub, Id, String) {
+        let (mut h, _) = hub();
+        h.network(json!({"wifi": "own"}), 0);
+        lend(&mut h, "out", None, false);
+        let (id, token) = pair_on(&mut h, "Bench tablet");
+        (h, id, token)
+    }
+
+    fn pair_on(h: &mut Hub, name: &str) -> (Id, String) {
+        let id = h.connect_from(false);
+        let pin = h.pin(0).0.unwrap();
+        let out = h.line(id, &format!("PAIR {pin} \"{name}\""), 0);
+        let token = serde_json::from_str::<Value>(lines(&out)[1]).unwrap()["token"].as_str().unwrap().to_string();
+        h.line(id, &format!("HELLO {} \"{name}\" TOKEN {token}", crate::PROTOCOL), 0);
+        (id, token)
+    }
+
+    fn lend(h: &mut Hub, state: &'static str, device: Option<&str>, keep: bool) -> Vec<JobOp> {
+        let mut s = spotify::Status::off("");
+        (s.state, s.device, s.keep, s.text) = (state, device.map(String::from), Some(keep), None);
+        let at = h.at;
+        ops(h.spotify_status(spotify_json(&s), at))
+    }
+
+    fn ops(out: Out) -> Vec<JobOp> {
+        out.jobs.into_iter().map(|j| j.op).collect()
+    }
+
+    /// Requirements: SP-12, SP-22, SP-23.
+    #[test]
+    fn a_login_on_a_box_is_its_devices() {
+        let (mut h, tablet, token) = box_with_a_device();
+        let local = h.connect();
+        let key = pair::login_key(&token);
+        let name = || Some("Bench tablet".to_string());
+        assert_eq!(ops(h.line(tablet, "STREAMING SPOTIFY LOGIN", 0)), [JobOp::Login(Some(("Bench tablet".into(), key.clone())))]);
+        assert_eq!(ops(h.line(tablet, "STREAMING SPOTIFY CODE x", 0)), [JobOp::Code("x".into(), name())]);
+        assert_eq!(ops(h.line(tablet, "STREAMING SPOTIFY KEEP ON", 0)), [JobOp::Keep(Some(("Bench tablet".into(), key.clone())), true)]);
+        assert_eq!(ops(h.line(tablet, "STREAMING SPOTIFY KEEP off", 0)), [JobOp::Keep(Some(("Bench tablet".into(), key.clone())), false)]);
+        assert!(!format!("{key:?}").contains(&token[..8]));
+        // the box itself is nobody's device
+        for l in ["STREAMING SPOTIFY LOGIN", "STREAMING SPOTIFY KEEP ON", "STREAMING SPOTIFY KEEP OFF"] {
+            let out = h.line(local, l, 0);
+            assert!(lines(&out)[0].starts_with("403 STREAMING ERROR ") && out.jobs.is_empty(), "{:?}", lines(&out));
+        }
+        let app = "4f1c0a7be2d94c58a3067d1be95f20ca";
+        assert_eq!(ops(h.line(local, &format!("STREAMING SPOTIFY APP {app}"), 0)), [JobOp::App(app.into())]);
+        assert!(lines(&h.line(local, "STREAMING SPOTIFY APP nonsense", 0))[0].starts_with("403 STREAMING ERROR that is not a Client ID"));
+        for (l, code) in [("APP", "402"), ("APP a b", "403"), ("KEEP", "402"), ("KEEP maybe", "403")] {
+            assert!(lines(&h.line(local, &format!("STREAMING SPOTIFY {l}"), 0))[0].starts_with(code), "{l}");
+        }
+        // a device that may only look
+        let looks = h.connect_from(false);
+        let pin = h.pin(0).0.unwrap();
+        h.line(looks, &format!("PAIR {pin} Board READONLY"), 0);
+        for l in ["LOGIN", "LOGOUT", "KEEP OFF", "APP x"] {
+            assert_eq!(lines(&h.line(looks, &format!("STREAMING SPOTIFY {l}"), 0)), ["503 STREAMING FAILED"], "{l}");
+        }
+        // no box: nothing to keep, and the login is nobody's
+        let (mut h, id) = hub();
+        spotify_ready(&mut h);
+        assert!(lines(&h.line(id, "STREAMING SPOTIFY KEEP ON", 0))[0].starts_with("501 STREAMING FAILED Engine does not run on a portable kit"));
+        assert_eq!(ops(h.line(id, "STREAMING SPOTIFY LOGIN", 0)), [JobOp::Login(None)]);
+    }
+
+    /// Requirements: SP-23, SP-25.
+    #[test]
+    fn a_kept_login_opens_with_its_device_and_goes_with_it() {
+        let (mut h, tablet, token) = box_with_a_device();
+        let (phone, _) = pair_on(&mut h, "Hall phone");
+        let here = [JobOp::Here("Bench tablet".into(), pair::login_key(&token))];
+        assert_eq!(lend(&mut h, "out", Some("Bench tablet"), true), here, "it is connected already");
+        h.disconnect(tablet);
+        lend(&mut h, "connecting", Some("Bench tablet"), true);
+        assert_eq!(lend(&mut h, "out", Some("Bench tablet"), true), []);
+        let back = h.connect_from(false);
+        assert_eq!(ops(h.line(back, &format!("HELLO {} \"Bench tablet\" TOKEN {token}", crate::PROTOCOL), 0)), here);
+        lend(&mut h, "ready", Some("Bench tablet"), true);
+        // forgotten, or paired anew under its name
+        assert_eq!(ops(h.line(phone, "UNPAIR \"Hall phone\"", 0)), [JobOp::Gone("Hall phone".into(), vec![])], "the edge knows whose it is");
+        let pin = h.pin(0).0.unwrap();
+        let new = h.connect_from(false);
+        let out = h.line(new, &format!("PAIR {pin} \"Bench tablet\""), 0);
+        // the token it has now, and not the one before
+        let has = h.pairing.tokens("Bench tablet");
+        assert!(has.len() == 1 && has[0] != pair::login_key(&token).token);
+        assert_eq!(ops(out), [JobOp::Gone("Bench tablet".into(), has)]);
+        // kept for one that is not paired at all
+        assert_eq!(lend(&mut h, "out", Some("Lobby laptop"), true), [JobOp::Gone("Lobby laptop".into(), vec![])]);
+        // nobody is answered for these
+        let job = Hub::of_itself(JobOp::Gone("x".into(), vec![]));
+        assert!(h.spotify_done(job, Done::Ok, 0).lines.is_empty());
+    }
+
+    /// Requirements: SP-24, SP-25.
+    #[test]
+    fn a_login_that_is_not_kept_ends_after_some_hours() {
+        const H: u64 = 3_600_000;
+        let ids = |jobs: Vec<JobOp>| {
+            jobs.into_iter().map(|j| if let JobOp::Over(m) = j { m.id().unwrap().to_string() } else { format!("{j:?}") }).collect::<Vec<_>>()
+        };
+        let (mut h, tablet, _) = box_with_a_device();
+        lend(&mut h, "ready", Some("Bench tablet"), false);
+        h.tick(0);
+        assert_eq!(ids(ops(h.tick(6 * H - 1))), [""; 0]);
+        assert_eq!(ids(ops(h.tick(6 * H))), ["spotify.left_idle"]);
+        // its device is away, and a song of Spotify's plays: it plays to its end
+        lend(&mut h, "out", None, false);
+        h.tick(6 * H);
+        lend(&mut h, "ready", Some("Bench tablet"), false);
+        h.tick(6 * H);
+        h.disconnect(tablet);
+        let local = h.connect();
+        let clip = "spotify:track:4uLU6hMCjMI75M1A2tKUQC";
+        h.core.media.insert(clip.into(), ClipInfo { length: 5 * H, ..Default::default() });
+        h.line(local, &format!("PLAY 1-20 {clip}"), 7 * H);
+        assert_eq!(ids(ops(h.tick(11 * H))), [""; 0]);
+        h.line(local, "STOP 1-20 MIX 0", 11 * H + 1);
+        assert_eq!(ids(ops(h.tick(11 * H + 2))), ["spotify.left_away"]);
+        // kept: for as long as it takes
+        lend(&mut h, "ready", Some("Bench tablet"), true);
+        h.tick(12 * H);
+        assert_eq!(ids(ops(h.tick(1000 * H))), [""; 0]);
     }
 
     /// Requirements: RP-160.

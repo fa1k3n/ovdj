@@ -48,6 +48,7 @@ ovcp 'SESSION SAVE "Session-6"' >/dev/null
 ovcp 'PLAY 1-60' >/dev/null; sleep 2; ovcp 'STOP 1-60' >/dev/null; sleep 2
 mkdir -p /home/ovdj/.local/share/ovdj/spotify /var/log/journal/1 /var/lib/NetworkManager /var/lib/ovdj-update
 echo '{"token":"hemligt-spotify-7"}' >/home/ovdj/.local/share/ovdj/spotify/web-login.json
+echo '{"sealed":"hemligt-spotify-8"}' >/home/ovdj/.local/share/ovdj/spotify/kept-login.json
 cat /tmp/first >/var/log/journal/1/system.journal; echo "PIN $pin hemligt-log-8" >>/var/log/journal/1/system.journal
 echo hemligt-lease-9 >/var/lib/NetworkManager/a.lease
 hash=$(sed -n 's/^admin:\([^:]*\):.*/\1/p' /etc/shadow)
@@ -61,7 +62,7 @@ left() {   # the files with any of it, or with its name
     find /etc /var /tmp/card -name '*Session-6*' -o -name '*session-6*' -o -name '*Egen-song-4*' -o -name 'ovcp-*'
 }
 before=$(left | sort -u)
-for f in ovcp-screens.json ovdj-own ovdj-venue web-login.json Egen-song-4 session-6 /etc/shadow ovdj-label.txt system.journal; do
+for f in ovcp-screens.json ovdj-own ovdj-venue web-login.json kept-login.json Egen-song-4 session-6 /etc/shadow ovdj-label.txt system.journal; do
     grep -q -- "$f" <<<"$before" || bad "this test tells nothing: no $f in $before"
 done
 old=$(psk)

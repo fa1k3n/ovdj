@@ -22,7 +22,7 @@ It Says When It Cannot Be Fetched And Can Be Asked Again
     [Tags]    SP-16    SP-18
     Click    spotify-fetch
     OVCP Log Should Contain    → STREAMING SPOTIFY FETCH
-    Text Should Contain    spotify-status    could not be fetched from Google
+    Text Should Contain    spotify-more    could not be fetched from Google
     Should Be Visible    spotify-fetch
     Take Screenshot    spotify-module-away
 

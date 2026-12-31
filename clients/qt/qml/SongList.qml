@@ -194,7 +194,7 @@ Item {
             readonly property bool plays: v.sounding.includes(s.clip)
             readonly property var p: OvcpViews.points[s.clip]
             readonly property string part: p ? Util.fmt1(p.in) + " – " + (p.out > 0 ? Util.fmt1(p.out) : qsTr("end")) : ""
-            readonly property string facts: [s.check ? qsTr("check the points") : "", s.away ? qsTr("not at %1").arg(Venues.planned.venue || qsTr("the venue")) : "", s.more, s.style, s.tempo ? s.tempo + " BPM" : ""].filter(x => x).join(" · ") || "–"
+            readonly property string facts: [s.check ? qsTr("check the points") : "", s.away ? qsTr("not at %1").arg(Venues.planned.venue || qsTr("the venue")) : "", s.spotify ? OvcpViews.spotifyAccount : "", s.more, s.style, s.tempo ? s.tempo + " BPM" : ""].filter(x => x).join(" · ") || "–"
             objectName: v.name + "-song-" + index
             property string text: s.title
             width: grid.cellWidth; height: grid.cellHeight; radius: Rink.radius / 2
@@ -225,7 +225,7 @@ Item {
                 Item {
                     From { x: 8; anchors.verticalCenter: parent.verticalCenter }
                     Txt { id: nm; x: 29; height: parent.height; width: Math.min(implicitWidth, (tempo.x - 35) * (cell.s.artist ? .68 : 1)); text: cell.s.name; px: 13; font.weight: Font.Medium; color: Rink.strong }
-                    Txt { anchors.left: nm.right; anchors.leftMargin: 7; anchors.right: bars.visible ? bars.left : tempo.left; anchors.rightMargin: 6; height: parent.height; text: cell.s.artist; px: 12; color: Rink.mute }
+                    Txt { anchors.left: nm.right; anchors.leftMargin: 7; anchors.right: bars.visible ? bars.left : tempo.left; anchors.rightMargin: 6; height: parent.height; text: [cell.s.artist, cell.s.spotify ? OvcpViews.spotifyAccount : ""].filter(x => x).join(" · "); px: 12; color: Rink.mute }
                     Plays { id: bars; anchors.right: tempo.left; anchors.rightMargin: 2; anchors.verticalCenter: parent.verticalCenter }
                     Txt { id: tempo; anchors.right: parent.right; anchors.rightMargin: 48; width: 26; height: parent.height; horizontalAlignment: Text.AlignRight; text: cell.s.tempo || "–"; num: true; px: 12; color: Rink.mute }
                     Length { anchors.right: parent.right; anchors.rightMargin: 8 }

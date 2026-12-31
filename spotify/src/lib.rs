@@ -27,6 +27,8 @@ pub mod browser;
 #[cfg(feature = "browser")]
 pub mod level;
 #[cfg(feature = "service")]
+mod login;
+#[cfg(feature = "service")]
 mod service;
 #[cfg(feature = "browser")]
 pub mod tap;
@@ -48,6 +50,26 @@ pub const MAX_TRACKS: usize = 200;
 pub const RATE: usize = 44_100;
 /// Shown when Spotify will not stream a track, for example when it refuses the audio key.
 pub const UNPLAYABLE: &str = "could not be played: Spotify refused to stream it";
+
+/// What a login kept on a box is encrypted with (#733): made from the token of the device that logged in.
+#[derive(Clone, PartialEq, Eq)]
+pub struct Key {
+    pub secret: [u8; 32],
+    /// Which token it was made from, as the box knows it (its hash): a device may have more than one, and nothing can be opened with this.
+    pub token: String,
+}
+
+/// Never the key itself: jobs are printed.
+impl std::fmt::Debug for Key {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.write_str("Key(…)")
+    }
+}
+
+/// Is this a Spotify app's Client ID, as far as can be seen: 32 letters and digits?
+pub fn is_client_id(s: &str) -> bool {
+    s.len() == 32 && s.bytes().all(|b| b.is_ascii_alphanumeric())
+}
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Kind {
@@ -262,6 +284,12 @@ pub struct Status {
     /// Where the browser ends up, for the controllers that catch it themselves.
     pub redirect: &'static str,
     pub sim: bool,
+    /// The Client ID of the owner's Spotify app; no secret.
+    pub app: Option<String>,
+    /// On a box (#733): the paired device whose login it is, or that is logging in.
+    pub device: Option<String>,
+    /// On a box: whether that login is kept. None elsewhere.
+    pub keep: Option<bool>,
 }
 
 fn as_text<S: serde::Serializer>(m: &Option<Message>, s: S) -> Result<S::Ok, S::Error> {
@@ -270,7 +298,7 @@ fn as_text<S: serde::Serializer>(m: &Option<Message>, s: S) -> Result<S::Ok, S::
 
 impl Status {
     pub fn off(text: &str) -> Status {
-        Status { state: "off", user: None, text: Some(text.into()), url: None, redirect: REDIRECT, sim: false }
+        Status { state: "off", user: None, text: Some(text.into()), url: None, redirect: REDIRECT, sim: false, app: None, device: None, keep: None }
     }
 }
 

@@ -6,7 +6,7 @@
 use ovdj_names::{Message, msg};
 
 use crate::core::{Core, Run, streams};
-use crate::line::{Addr, Command, GAIN_MAX, GAIN_MIN, LaneOp, MatchOp, OutputOp, PFL, SessionOp, StreamingOp, VenueOp, name_ok};
+use crate::line::{Addr, Command, GAIN_MAX, GAIN_MIN, LaneOp, MatchOp, OutputOp, PFL, ServiceOp, SessionOp, StreamingOp, VenueOp, name_ok};
 use crate::words::MAX_MIX;
 
 /// The lanes a command names.
@@ -206,6 +206,7 @@ pub fn refused(core: &Core, cmd: &Command, code: u16) -> Option<Message> {
             Command::Network(_) => Some(msg!("refused.no_kit")),
             Command::Update(_) => Some(msg!("refused.no_kit_update")),
             Command::OutputLevel(_) => Some(msg!("refused.no_kit_level")),
+            Command::Streaming(StreamingOp::Service(_, ServiceOp::Keep(_))) => Some(msg!("refused.no_kit_login")),
             _ => None,
         },
         503 => match cmd {

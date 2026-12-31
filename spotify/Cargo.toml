@@ -11,7 +11,7 @@ name = "spotify"
 [features]
 # Without features: links, the redirect, the status, the simulation's tracks and the PCM buffer (no I/O).
 # The service: logging in (PKCE), the status as it changes, and the simulation (--spotify-sim).
-service = ["dep:tokio", "dep:oauth2", "dep:reqwest", "dep:tracing", "dep:serde_json"]
+service = ["dep:tokio", "dep:oauth2", "dep:reqwest", "dep:tracing", "dep:serde_json", "dep:ring", "dep:ovdj-store"]
 # Spotify's samples as a rodio source.
 audio = ["dep:rodio"]
 # Spotify's web player in a browser this program starts, its sound tapped (needs Spotify Premium, the owner's
@@ -23,10 +23,13 @@ workspace = true
 
 [dependencies]
 ovdj-names = { path = "../names" }
+ovdj-store = { path = "../store", optional = true }
 axum = { version = "0.8", default-features = false, features = ["ws"], optional = true }
 futures-util = { version = "0.3", optional = true }
 oauth2 = { version = "5", default-features = false, features = ["reqwest"], optional = true }
 reqwest = { version = "0.12", default-features = false, features = ["rustls-tls-native-roots", "json"], optional = true }
+# the kept login on a box is encrypted (#733); rustls has it already
+ring = { version = "0.17", optional = true }
 rodio = { version = "0.23", optional = true }
 serde = { version = "1", features = ["derive"] }
 serde_json = { version = "1", optional = true }

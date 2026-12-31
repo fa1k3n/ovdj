@@ -26,7 +26,7 @@ Log In To Spotify
     ${state}=    Evaluate    re.search("state=([^&]+)", $page).group(1)    modules=re
     Type Into    spotify-paste    http://127.0.0.1:8898/login?code=abc&state=${state}
     Click    spotify-paste-done
-    Text Should Contain    spotify-status    Logged in
+    Text Should Contain    spotify-status    Spotify: Test User
 
 Plan
     [Arguments]    ${search}    ${pick}    ${from}
