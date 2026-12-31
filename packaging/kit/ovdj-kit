@@ -97,7 +97,8 @@ network() {
     tmp=$(mktemp "$NM/.ovdj.XXXXXX")   # 0600: it holds the password
     {
         echo "# written by ovdj-kit"
-        printf '[connection]\nid=%s\ntype=wifi\nzone=ovdj\n' "$2"
+        # plain text only on its own (#664)
+        printf '[connection]\nid=%s\ntype=wifi\nzone=%s\n' "$2" "$(if [ "$5" = venue ]; then echo ovdj-cable; else echo ovdj; fi)"
         # the venue's network is tried first; where it is not, the kit makes its own
         # (watch, below). NetworkManager itself would take the kit's own when it misses the venue's once, and never go back (#657)
         if [ "$5" = venue ]; then printf 'autoconnect-priority=10\nautoconnect-retries=0\n'
@@ -174,6 +175,7 @@ watch() {
 
 label() {
     [ -f "$OWN" ] || die "not set up yet: ovdj-kit setup"
+    # on the label, so for its own Wi-Fi: on a venue's network it is https
     printf 'Wi-Fi:     %s\nPassword:  %s\nOpen:      http://ovdj.local   (or http://%s)\n' "$(kept "$OWN" ssid)" "$(kept "$OWN" psk)" "$ADDRESS"
 }
 
@@ -300,6 +302,8 @@ start() {
     # first: whatever else fails here, the sound does not come back louder than what was chosen
     if id -u $WHO >/dev/null 2>&1; then level_kept "$(level_now)" || say "the output level could not be set"; may_play; headphones; by_cable; systemctl enable --now ovdj-kit-closed.service; fi
     if [ "$(own_now)" = waits ] && ! waits; then own_again waits; fi
+    # before #664 the venue's network was let in as its own. Engine itself says no to plain text there, also until it is joined anew
+    if [ -f "$VENUE" ] && grep -qx zone=ovdj "$VENUE"; then network "$VENUE" "OV DJ venue" "$(kept "$VENUE" ssid)" "$(kept "$VENUE" psk)" venue; fi
 }
 
 # A password for the label and the display, such as wkmfr-tbqzd-hnxya: 15 letters, 67 bits (#668). No digits, as a phone has them on another
@@ -513,7 +517,7 @@ wifi() {
             if [ -t 0 ]; then read -r -s -p "Password for $name (none: Enter): " password; echo; else IFS= read -r password || true; fi
             [ -z "$password" ] || check_password "$password"
             go_join '' "$name" "$password"
-            echo "The kit is on $name. Open http://ovdj.local on a phone on the same network." ;;
+            echo "The kit is on $name. Open https://ovdj.local on a phone on the same network." ;;
         *) die "$usage" ;;
     esac
 }

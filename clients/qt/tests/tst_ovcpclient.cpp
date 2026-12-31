@@ -1,5 +1,6 @@
 // OvcpClient against a fake OVCP server: the line splitter, the framing, REQ matching, the state cache and
 // reconnecting (DC-16).
+#include "boxkeys.h"
 #include "ovcpclient.h"
 #include "ovcprules.h"
 #include "ovcpline.h"
@@ -8,6 +9,8 @@
 #include <QJsonDocument>
 #include <QRegularExpression>
 #include <QSignalSpy>
+#include <QSslCertificate>
+#include <QSslServer>
 #include <QTcpServer>
 #include <QTcpSocket>
 #include <QTemporaryDir>
@@ -15,13 +18,20 @@
 
 static const char *State = R"({"seq":0,"rev":3,"channels":{"1":{"mastervolume":1.0,"duck":1.0,"curve":"SQUARE","layers":{"20":{"name":"Break music","resume":true},"60":{"name":"Home goal","resume":false}}},"2":{"layers":{"10":{"name":"Crowd SFX","resume":false}}}},"match":{"score":{"home":0,"away":0},"events":[{"id":"0724-goal-TBY","type":"goal"}]},"session":{"name":null,"modified":false},"warning":null})";
 
+/// How SHA-256 of OneKey's public half begins, as openssl says it.
+static const char *OneIs = "ff462ff6";
+
 /// Answers as ovdj-engine does, with what a test sets; `hold` keeps replies back until release().
 class FakeOvcp : public QObject {
     Q_OBJECT
 public:
     QTcpServer server;
+    /// A box's encrypted port, after box().
+    QSslServer secure;
     QList<QTcpSocket *> sockets;
     QStringList lines;
+    /// Those of `lines` that came encrypted.
+    QStringList encrypted;
     QStringList clips{"goals/rock-the-rink 95000", "\"pause/warm up\" 240000"};
     QStringList sessions{R"({"name":"Final 3","saved":1})"};
     /// STREAMING TRACKS: one JSON a line.
@@ -35,14 +45,20 @@ public:
     QList<QPair<QTcpSocket *, QByteArray>> held;
 
     FakeOvcp() {
-        connect(&server, &QTcpServer::newConnection, this, [this] {
-            while (QTcpSocket *s = server.nextPendingConnection()) {
+        take(&server);
+        take(&secure);
+    }
+    void take(QTcpServer *from) {
+        connect(from, &QTcpServer::pendingConnectionAvailable, this, [this, from] {
+            while (QTcpSocket *s = from->nextPendingConnection()) {
                 sockets << s;
                 connect(s, &QTcpSocket::disconnected, this, [this, s] { sockets.removeAll(s); s->deleteLater(); });
-                connect(s, &QTcpSocket::readyRead, this, [this, s] {
+                const auto read = [this, s] {
                     while (s->canReadLine())
                         answer(s, QString::fromUtf8(s->readLine()).trimmed());
-                });
+                };
+                connect(s, &QTcpSocket::readyRead, this, read);
+                read(); // what came with the end of the handshake
             }
         });
     }
@@ -56,6 +72,12 @@ public:
             delete s;
         }
         server.close();
+        secure.close();
+    }
+    /// It is a box, with this certificate, and says where it takes encrypted connections.
+    bool box(const char *certificate, const char *key, const QHostAddress &at = QHostAddress::LocalHost, quint16 port = 0) {
+        secure.setSslConfiguration(boxOf(certificate, key));
+        return secure.isListening() || secure.listen(at, port);
     }
     bool listen(quint16 port = 0) { return server.listen(QHostAddress::LocalHost, port); }
     QString address() const { return QString("127.0.0.1:%1").arg(server.serverPort()); }
@@ -73,6 +95,9 @@ public:
     }
     void answer(QTcpSocket *s, const QString &line) {
         lines << line;
+        if (qobject_cast<QSslSocket *>(s))
+            encrypted << line;
+        const QString says = secure.isListening() ? QString(",\"secure\":{\"ovcp\":%1,\"web\":443}").arg(secure.serverPort()) : QString();
         const QStringList w = line.split(' ');
         const QString res = w.value(0) == "REQ" ? "RES " + w.value(1) + " " : QString();
         const QString cmd = w.value(0) == "REQ" ? w.mid(2).join(' ') : line;
@@ -83,7 +108,7 @@ public:
                 out = res + "503 HELLO FAILED\r\n";
             else {
                 in = known;
-                out = res + "201 HELLO OK\r\n{\"server\":\"OV DJ 0.1\",\"access\":\"" + (known ? "full" : "none") + "\"}\r\n";
+                out = res + "201 HELLO OK\r\n{\"server\":\"OV DJ 0.1\",\"access\":\"" + (known ? "full" : "none") + "\"" + says + "}\r\n";
             }
         } else if (cmd == "PAIR " + pin + " desktop-test") {
             in = true;
@@ -133,6 +158,19 @@ class TestOvcpClient : public QObject {
 
     void ready() {
         QVERIFY(QTest::qWaitFor([&] { return client->connected() && !client->state().isEmpty() && !client->clips().isEmpty() && !client->sessions().isEmpty(); }, 3000));
+    }
+
+    /// `client` anew, for a box that is not on this computer.
+    void toABox(const QString &address, const QString &file = {}) {
+        delete client;
+        client = new OvcpClient;
+        client->setLate(30000);
+        client->setName("desktop-test");
+        client->setElsewhere();
+        if (!file.isEmpty())
+            client->setPairingFile(file);
+        client->setAddress(address);
+        client->start();
     }
 
 private slots:
@@ -563,6 +601,124 @@ private slots:
         QVERIFY(QTest::qWaitFor([&] { return client->connected() && !other.lines.isEmpty(); }, 5000));
         client->setAddress("not an address:x");
         QCOMPARE(client->address(), other.address());
+    }
+
+    // --- a box is spoken to encrypted, and only with the key it had (#664) ---
+
+    void aCertificatesKeyIsTheSameWhenItIsRenewed() {
+        const auto key = [](const char *pem) { return OvcpClient::keyOf(QSslCertificate(QByteArray(pem)).toDer()); };
+        QCOMPARE(key(One).size(), 64);
+        QCOMPARE(key(Renewed), key(One));
+        QVERIFY(key(Other) != key(One));
+        QVERIFY(key(One).startsWith(OneIs));
+        const QByteArray der = QSslCertificate(QByteArray(One)).toDer();
+        for (qsizetype n = 0; n < 200; ++n) // cut short: no key, and no crash
+            QCOMPARE(OvcpClient::keyOf(der.first(n)), QString());
+    }
+
+    void aBoxGetsNoPinOrTokenInPlainText() {
+        QTemporaryDir dir;
+        const QString file = dir.filePath("paired.json");
+        fake->pin = "123456";
+        QVERIFY(fake->box(One, OneKey));
+        fake->lines.clear();
+        toABox(fake->address(), file);
+        // it says in its HELLO that it is a box: Desktop turns to the encrypted port before it asks for the PIN
+        QTRY_COMPARE(client->access(), QString("none"));
+        QVERIFY(client->key().startsWith(OneIs));
+        client->pair("123456");
+        QTRY_COMPARE(client->access(), QString("full"));
+        QCOMPARE(client->token(), QString("s3cret"));
+        QVERIFY(fake->encrypted.join('\n').contains("PAIR 123456"));
+        QStringList plain = fake->lines;
+        for (const QString &l : std::as_const(fake->encrypted))
+            plain.removeOne(l);
+        QCOMPARE(plain.size(), 1); // the first HELLO
+        QVERIFY(!plain.first().contains("TOKEN"));
+
+        // the next time it is encrypted from the first word, also with a certificate made anew
+        QVERIFY(fake->box(Renewed, OneKey));
+        fake->lines.clear();
+        fake->encrypted.clear();
+        toABox(fake->address(), file);
+        QTRY_COMPARE(client->access(), QString("full"));
+        QCOMPARE(fake->lines, fake->encrypted);
+        QVERIFY(!client->stranger());
+    }
+
+    void withAnotherKeyNothingIsSent() {
+        QTemporaryDir dir;
+        const QString file = dir.filePath("paired.json");
+        fake->pin = "123456";
+        QVERIFY(fake->box(One, OneKey));
+        toABox(fake->address(), file);
+        QTRY_COMPARE(client->access(), QString("none"));
+        client->pair("123456");
+        QTRY_COMPARE(client->access(), QString("full"));
+
+        QVERIFY(fake->box(Other, OtherKey));
+        delete client;
+        client = nullptr;
+        fake->lines.clear();
+        toABox(fake->address(), file);
+        QTRY_VERIFY(client->stranger());
+        QTest::qWait(1200); // it tries again, and still says nothing, nor in plain text
+        QVERIFY(client->stranger());
+        QVERIFY(!client->connected());
+        QCOMPARE(fake->lines, QStringList());
+
+        // it was wiped: pair again, encrypted
+        fake->token.clear();
+        fake->encrypted.clear();
+        client->acceptStranger();
+        QVERIFY(!client->stranger());
+        QTRY_COMPARE(client->access(), QString("none"));
+        QVERIFY(!client->key().startsWith(OneIs));
+        client->pair("123456");
+        QTRY_COMPARE(client->access(), QString("full"));
+        QCOMPARE(fake->lines, fake->encrypted);
+    }
+
+    void aBoxThatForgotThisComputerIsStillTheSame() {
+        fake->pin = "123456";
+        QVERIFY(fake->box(One, OneKey));
+        toABox(fake->address());
+        QTRY_COMPARE(client->access(), QString("none"));
+        client->pair("123456");
+        QTRY_COMPARE(client->access(), QString("full"));
+        fake->token = "another";
+        fake->in = false;
+        client->setAddress("127.0.0.1:1");
+        client->setAddress(fake->address());
+        QTRY_COMPARE(client->access(), QString("none"));
+        QVERIFY(!client->paired());
+        // the key is remembered still
+        QVERIFY(fake->box(Other, OtherKey));
+        client->setAddress("127.0.0.1:1");
+        client->setAddress(fake->address());
+        QTRY_VERIFY(client->stranger());
+    }
+
+    void triesTheEncryptedPortFirst() {
+        const QHostAddress there("127.0.0.77");
+        FakeOvcp box;
+        box.pin = "123456";
+        if (!box.server.listen(there, 5270) || !box.box(One, OneKey, there, 5273))
+            QSKIP("127.0.0.77 is taken");
+        toABox("127.0.0.77");
+        QTRY_COMPARE(client->access(), QString("none"));
+        QCOMPARE(box.lines, box.encrypted);
+    }
+
+    void anEngineThatIsNoBoxIsSpokenToAsBefore() {
+        const QHostAddress there("127.0.0.78");
+        FakeOvcp pc;
+        if (!pc.server.listen(there, 5270))
+            QSKIP("127.0.0.78 is taken");
+        toABox("127.0.0.78");
+        QTRY_VERIFY(client->connected());
+        QTRY_VERIFY(!client->state().isEmpty());
+        QCOMPARE(client->key(), QString());
     }
 };
 

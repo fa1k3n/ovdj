@@ -1,0 +1,79 @@
+# 0016: How a device gets in to a box: encrypted, by PIN, QR code or password, and for how long
+
+- **Status:** accepted
+- **Date:** 2026-12-31
+- **Related issues:** #664, #763, #764, #770; #589, #648
+
+This is the one record of how a device gets in to a box, as a whole. [0014](0014-every-screen-pairs.md) still holds: every device pairs, on every
+network, and it has the list of every way in.
+
+| Part | Issue | State on 2026-12-31 |
+|---|---|---|
+| What is sent on a venue's network is encrypted | #664 | Built |
+| OV DJ Desktop may pair by an Engine password | #763 | Decided by the owner; its OVCP words wait for the owner's yes on the issue |
+| A device that is in lets a phone in by a QR code | #764 | The same |
+| A device paired by PIN or QR code is forgotten after 6 hours | #770 | The same |
+
+## Context
+
+A box can be on the venue's network, by Wi-Fi or by cable, where others are too. Until now everything between a device and the box went there in
+plain text: whoever could listen could take a paired device's token, or the PIN, and then run the music. The Cyber Resilience Act and EN 18031 ask
+that what is protected is not sent so.
+
+An encrypted web page needs a certificate. One that every browser trusts has to be for a name on the internet, and has to be renewed over the
+internet every few months. A box may stand for a season without internet, and `ovdj.local` is no name on the internet.
+
+There was also one way in only, the PIN, and it was for good. The DJ's own laptop had to be paired by somebody who stood at the box. A volunteer's phone,
+there for one game, stayed paired until somebody thought of taking it away.
+
+## Decision
+
+The owner's, of 2026-12-31, on the four issues.
+
+### Who gets in, how, and for how long
+
+| | OV DJ Desktop | Phone or tablet (OV DJ Web) | How long |
+|---|---|---|---|
+| **PIN**, read at the box or on a device that is in | Yes | Yes | 6 hours |
+| **QR code**, on a device that is in, or on the box's display | No | Yes, one phone for each code | 6 hours |
+| **Engine password** | Yes | **No** | Until it is forgotten |
+
+- **The password is for OV DJ Desktop only** (#763). It is taken only on OV DJ Desktop's own connection, the encrypted port 5273, and never on the web
+  screen's. It is set in the guide of the first start or in Setup › OV DJ Engine, and goes when the box is emptied. Five wrong tries mean a wait.
+- **A QR code is a PIN that nobody has to type** (#764): for one phone, and for 5 minutes at most.
+- **A PIN or a QR code lets a device in for 6 hours** (#770), with no setting for it. A device with full access can keep one for good, and undo that.
+  A device is never thrown out while it is in use: it is forgotten when it disconnects.
+
+### What is sent
+
+- **On every network that is not its own, a box takes only encrypted connections.** OVCP is on TCP 5273, the web screen with its OVCP, sound and
+  update upload on 443. Port 80 has only a page that says where to go; it asks for nothing.
+- **On its own Wi-Fi plain text will do still.** WPA3 or WPA2 encrypts the air there, only the box's own devices are on it, and a phone is in at the
+  first try without a warning. The encrypted ports are open there too, and OV DJ Desktop uses them.
+- **The box makes its certificate itself**, with a key that is made on it and never leaves it. The certificate is made anew when it is soon too
+  old; the key stays until the box is emptied.
+- **OV DJ Desktop remembers the key** from when it paired, and sends nothing to what has another one. A person says whether the box was wiped.
+- **A browser cannot remember it so.** It warns the first time, and the person goes past the warning. That protects against whoever listens. It does
+  not protect the first visit from somebody who poses as the box.
+- **An iPhone that refuses the connection** after the warning is used on the box's own Wi-Fi, and OV DJ Web says so.
+- **A token is good only for the kind of way it was given on.** One that went in plain text on the own Wi-Fi opens nothing on the venue's network.
+- **Every device pairs once more after the update,** as its token may have been heard.
+- **Only a box does this** (`OVDJ_SECURE` in its service). OV DJ Engine on a computer listens to that computer alone until somebody chooses otherwise.
+
+## Consequences
+
+- A phone that is used both on the box's own Wi-Fi and at the venue gives the PIN once on each: to a browser they are two sites.
+- Admins, who may read the list of what was played, are made again after the update.
+- An older OV DJ Desktop reaches a box with this only on the box's own Wi-Fi.
+- An MCP client or another program on another computer reaches a box encrypted, or not at all.
+- If the own address or port of the box is changed by hand, `OVDJ_SECURE` has to follow. If it cannot be read, the engine does not start; if the
+  encrypted ports are taken, the music goes on and other networks are shut out.
+- **A full card or a damaged key file does not stop the music.** What cannot be read is made anew. What cannot be written is used until the engine
+  stops, and made again at the next start; OV DJ Desktop then asks whether it is the same box.
+- Whether an iPhone takes the connection is not known until the owner has tried it (`clients/ovcp-web/dev/iphone/try.sh`).
+
+## Where it is in the code
+
+`ovcp/src/secure.rs`, `ovcp/src/server.rs` (`SecureDoor`), `ovcp/src/pair.rs` (`by_way`), `packaging/kit/ovdj-engine-kit.conf`, `ovdj.xml` and
+`ovdj-cable.xml`; `clients/qt/src/ovcpclient.cpp` (`onEncrypted`), `clients/qt/sound/src/secure.rs`; `clients/ovcp-web/app.js` (`why`);
+requirements RP-232, DC-188, DC-189 and RW-55. That is #664; the other three add theirs here when they are built.

@@ -222,8 +222,8 @@ impl Shared {
     }
 
     /// The name and rights of the screen that this token is of.
-    pub(crate) async fn paired(&self, token: &str) -> Option<(String, bool)> {
-        self.hub.lock().await.paired(token).map(|(name, readonly)| (name.to_string(), readonly))
+    pub(crate) async fn paired(&self, token: &str, secure: bool) -> Option<(String, bool)> {
+        self.hub.lock().await.paired(token, secure).map(|(name, readonly)| (name.to_string(), readonly))
     }
 
     /// Whether this connection may do more than pair.
@@ -234,6 +234,11 @@ impl Shared {
     /// Sound goes to and from the desks at this port.
     pub(crate) async fn sound_at(&self, port: u16) {
         self.hub.lock().await.sound_port = Some(port);
+    }
+
+    /// Devices may come encrypted, at these ports.
+    pub(crate) async fn secure_at(&self, ovcp: u16, web: u16) {
+        self.hub.lock().await.secure_ports = Some((ovcp, web));
     }
 
     /// A new connection, `as_what` the hub takes it for.

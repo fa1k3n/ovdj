@@ -65,11 +65,11 @@ void DeskSound::stop() {
 /// Starts, stops or changes what is listened to, as things are now.
 void DeskSound::follow() {
     const bool on = offered() && m_settings->listenHere() && m_link->access() == "full";
-    const QString what = on ? QString("%1\n%2\n%3\n%4").arg(m_link->host()).arg(m_link->soundPort()).arg(m_link->token(), m_settings->listenOutput()) : QString();
+    const QString what = on ? QString("%1\n%2\n%3\n%4").arg(m_link->host()).arg(m_link->soundPort()).arg(m_link->token() + m_link->key(), m_settings->listenOutput()) : QString();
     if (what != m_what) {
         stop();
         if (on) {
-            m_listen = ps_listen(m_link->host().toUtf8(), m_link->soundPort(), m_link->token().toUtf8(), m_settings->listenOutput().toUtf8());
+            m_listen = ps_listen(m_link->host().toUtf8(), m_link->soundPort(), m_link->token().toUtf8(), m_link->key().toUtf8(), m_settings->listenOutput().toUtf8());
             m_what = what;
             m_state = "connecting";
             m_timer.start();
@@ -128,7 +128,7 @@ bool DeskSound::ready() const { return m_voiceState == "ready" || m_voiceState =
 /// Starts, stops or changes the voice's connection, as things are now. The microphone itself is opened only when it is held.
 void DeskSound::followVoice() {
     const bool offered = m_link->soundPort(), on = offered && m_settings->micOn() && m_link->access() == "full";
-    const QString what = on ? QString("%1\n%2\n%3\n%4").arg(m_link->host()).arg(m_link->soundPort()).arg(m_link->token(), m_settings->micInput()) : QString();
+    const QString what = on ? QString("%1\n%2\n%3\n%4").arg(m_link->host()).arg(m_link->soundPort()).arg(m_link->token() + m_link->key(), m_settings->micInput()) : QString();
     if (what != m_voiceWhat) {
         ps_voice_stop(std::exchange(m_voice, nullptr));
         m_voiceTimer.stop();
@@ -141,7 +141,7 @@ void DeskSound::followVoice() {
         if (m_held && m_link->connected())
             fallBack(true);
         if (on) {
-            m_voice = ps_voice(m_link->host().toUtf8(), m_link->soundPort(), m_link->token().toUtf8(), m_link->name().toUtf8(), m_settings->micInput().toUtf8());
+            m_voice = ps_voice(m_link->host().toUtf8(), m_link->soundPort(), m_link->token().toUtf8(), m_link->key().toUtf8(), m_link->name().toUtf8(), m_settings->micInput().toUtf8());
             m_voiceTimer.start();
         }
         emit micLevelChanged();

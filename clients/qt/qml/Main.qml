@@ -214,8 +214,9 @@ Window {
                 color: Rink.mix(Rink.danger, Rink.panel, 0.25)
                 Txt { objectName: "offline-text"; anchors.centerIn: parent; color: Rink.strong; px: 14
                       text: offline.stranger ? qsTr("%1 at %2 does not know this computer yet. Press here to enter the PIN.").arg(Names.engine).arg(Ovcp.address)
+                                             : Ovcp.stranger ? qsTr("%1 at %2 is not the one this computer paired with. Press here.").arg(Names.engine).arg(Ovcp.address)
                                              : qsTr("Connecting to %1 at %2 …").arg(Names.engine).arg(Ovcp.address) }
-                Hit { enabled: offline.stranger; onClicked: Ovcp.pinWanted() }
+                Hit { enabled: offline.stranger || Ovcp.stranger; onClicked: Ovcp.pinWanted() }
             }
             // No sound comes out, though the server runs: every screen must show it (#1).
             Rectangle {
@@ -331,6 +332,15 @@ Window {
         anchors.fill: parent; z: tour.active ? 210 : 100; may: win.opened
         onClosed: had => Qt.callLater(() => {
             if (pinDialog.visible) return
+            if (had && had.visible) had.forceActiveFocus(); else if (tour.item) tour.item.forceActiveFocus(); else win.keysHome()
+        })
+    }
+    // Another key than the Engine this computer paired with (#664)
+    StrangerDialog {
+        id: strangerDialog
+        anchors.fill: parent; z: pinDialog.z; may: win.opened
+        onClosed: had => Qt.callLater(() => {
+            if (strangerDialog.visible || pinDialog.visible) return
             if (had && had.visible) had.forceActiveFocus(); else if (tour.item) tour.item.forceActiveFocus(); else win.keysHome()
         })
     }

@@ -8,6 +8,7 @@ OvcpLink::OvcpLink(OvcpClient *client, QObject *parent) : QObject(parent), m_cli
     connect(client, &OvcpClient::pairRefused, this, &OvcpLink::pairRefused);
     connect(client, &OvcpClient::pairClosedChanged, this, &OvcpLink::pairClosedChanged);
     connect(client, &OvcpClient::pinChanged, this, &OvcpLink::pinChanged);
+    connect(client, &OvcpClient::strangerChanged, this, &OvcpLink::strangerChanged);
     connect(client, &OvcpClient::tracksChanged, this, &OvcpLink::tracksChanged);
     connect(client, &OvcpClient::spectrum, this, &OvcpLink::spectrum);
     connect(client, &OvcpClient::loudness, this, &OvcpLink::loudness);
@@ -26,6 +27,9 @@ int OvcpLink::tracksRev() const { return m_client->tracksRev(); }
 QString OvcpLink::host() const { return m_client->host(); }
 quint16 OvcpLink::soundPort() const { return m_client->soundPort(); }
 QString OvcpLink::token() const { return m_client->token(); }
+QString OvcpLink::key() const { return m_client->key(); }
+bool OvcpLink::stranger() const { return m_client->stranger(); }
+void OvcpLink::acceptStranger() { m_client->acceptStranger(); }
 QString OvcpLink::trackArt(const QString &clip) const { return m_client->trackArt(clip); }
 void OvcpLink::pair(const QString &pin) { m_client->pair(pin); }
 void OvcpLink::unpair() { m_client->unpair(); }

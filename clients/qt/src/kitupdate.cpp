@@ -11,6 +11,8 @@
 #include <QLocale>
 #include <QNetworkReply>
 #include <QRegularExpression>
+#include <QSslCertificate>
+#include <QSslConfiguration>
 #include <QStandardPaths>
 #include <QVersionNumber>
 
@@ -238,9 +240,10 @@ void KitUpdate::sendFile(const QString &path, const QString &version) {
         return emit changed();
     }
     QUrl to;
-    to.setScheme("http");
+    const quint16 secure = m_client->secureWebPort();
+    to.setScheme(secure ? "https" : "http");
     to.setHost(m_client->host());
-    to.setPort(engine().value("port").toInt(80));
+    to.setPort(secure ? secure : engine().value("port").toInt(80));
     to.setPath("/update");
     QNetworkRequest q(to);
     q.setHeader(QNetworkRequest::UserAgentHeader, "OV DJ");
@@ -252,6 +255,14 @@ void KitUpdate::sendFile(const QString &path, const QString &version) {
     m_total = file->size();
     m_clock.start();
     QNetworkReply *r = m_reply = m_net.post(q, file); // read from the disk as it goes
+    if (secure) {
+        // the box's own certificate: its key is looked at before anything is sent (this comes first)
+        r->ignoreSslErrors();
+        connect(r, &QNetworkReply::encrypted, this, [r, key = m_client->key()] {
+            if (OvcpClient::keyOf(r->sslConfiguration().peerCertificate().toDer()) != key)
+                r->abort();
+        });
+    }
     file->setParent(r); // also after a stop it is read for a moment
     connect(r, &QNetworkReply::uploadProgress, this, [this](qint64 n, qint64) {
         m_done = qMax(m_done, n);
@@ -267,7 +278,7 @@ void KitUpdate::sent(QNetworkReply *r) {
         return; // stopped here
     if (auto *file = r->findChild<QFile *>())
         file->close(); // Windows removes no file that is open
-    const QJsonObject o = QJsonDocument::fromJson(r->readAll()).object();
+    const QJsonObject o = QJsonDocument::fromJson(r->isOpen() ? r->readAll() : QByteArray()).object();
     if (o.value("ok").toBool()) {
         m_wait.start(10000); // until the engine says that it waits
         return work(Sent);

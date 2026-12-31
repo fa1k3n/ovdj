@@ -24,6 +24,8 @@ class OvcpLink : public QObject {
     Q_PROPERTY(bool paired READ paired NOTIFY accessChanged)
     Q_PROPERTY(QString pairError READ pairError NOTIFY accessChanged)
     Q_PROPERTY(bool pairClosed READ pairClosed NOTIFY pairClosedChanged)
+    /// What answers has another key than the Engine this computer paired with (#664).
+    Q_PROPERTY(bool stranger READ stranger NOTIFY strangerChanged)
     Q_PROPERTY(QString before READ before NOTIFY accessChanged)
     Q_PROPERTY(QVariantMap pin READ pin NOTIFY pinChanged)
     Q_PROPERTY(int tracksRev READ tracksRev NOTIFY tracksChanged)
@@ -40,6 +42,8 @@ public:
     bool paired() const;
     QString pairError() const;
     bool pairClosed() const;
+    bool stranger() const;
+    Q_INVOKABLE void acceptStranger();
     QString before() const;
     QVariantMap pin() const;
     int tracksRev() const;
@@ -53,6 +57,8 @@ public:
     QString host() const;
     quint16 soundPort() const;
     QString token() const;
+    /// The box's key, which a connection of one's own there checks (#664); empty: it is in plain text.
+    QString key() const;
     /// The streaming tracks whose title is known: clip and title.
     QList<std::pair<QString, QString>> titles() const;
     /// Asks for what the channels sound like, `spectrum` and `loudness`.
@@ -71,6 +77,7 @@ signals:
     /// Its own: a page asks for the PIN's dialog again (#732).
     void pinWanted();
     void pinChanged();
+    void strangerChanged();
     void tracksChanged();
     void spectrum(int channel, const QList<int> &bands);
     void loudness(int channel, double lufs, double peak);

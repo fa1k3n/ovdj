@@ -110,6 +110,23 @@ try {
     });
   }
 
+  await check('RW-55 on a network that is not a box\'s own the screen goes to the encrypted page, and says so when the browser takes only that', async () => {
+    let page = await open(390, 844);
+    await page.goto(BASE + '/'); await page.waitForSelector('#conn.ok');
+    await fetch(BASE + '/fake/encrypted');
+    await page.waitForFunction(() => document.title === 'Open OV DJ encrypted', null, { timeout: 9000 });
+    await fetch(BASE + '/fake/encrypted?back=1');
+    await page.context().close();
+    // over https the page comes, and OVCP does not: as an iPhone may do it with a certificate of the box's own
+    page = await open(390, 844);
+    await page.route('https://ovdj.local/**', async r => { const u = new URL(r.request().url()); await r.fulfill({ response: await page.request.get(BASE + u.pathname + u.search) }); });
+    await page.goto('https://ovdj.local/');
+    await page.waitForFunction(() => /does not let OV DJ Web reach OV DJ Engine/.test(document.getElementById('awaytxt').textContent), null, { timeout: 15000 });
+    assert.equal(await page.isVisible('#away'), true);
+    assert.ok(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth), 'it fits a phone');
+    await shot(page, 'net-refused');
+    await page.context().close();
+  });
   await check('RW-33 a kit\'s Wi-Fi: its own name and password, a wrong password for the venue\'s, and the right one', async () => {
     const LOCAL = `http://localhost:${PORT}`;
     let page = await open(390, 844);
@@ -125,6 +142,7 @@ try {
     assert.equal(await page.getAttribute('#ownpass', 'type'), 'password');
     const now = async () => (await page.waitForFunction(() => document.getElementById('netnow').textContent)) && (await page.textContent('#netnow')) + ' | ' + (await page.textContent('#netat'));
     assert.equal(await now(), 'On its own network, OV DJ | At 10.42.0.1 (ovdj.local)');
+    assert.equal(await page.getAttribute('#openat', 'href'), 'http://ovdj.local');
     await page.tap('#ownshow'); assert.equal(await page.getAttribute('#ownpass', 'type'), 'text');
     await shot(page, 'net-own');
     await page.fill('#ownpass', 'short'); await page.tap('#ownsave');
@@ -150,6 +168,8 @@ try {
     await page.waitForSelector('#conn.ok', { timeout: 9000 });
     await page.waitForFunction(() => /same network/.test(document.getElementById('openor').textContent) && document.getElementById('neterr').hidden);
     assert.equal(await now(), 'On Hidden "one" | At 192.168.7.31 (ovdj.local)');
+    assert.equal(await page.textContent('#openat'), 'https://ovdj.local');   // encrypted there (#664)
+    assert.match(await page.textContent('#openor'), /https:\/\/192\.168\.7\.31/);
     assert.match(await page.getAttribute('#neton', 'class'), /\bok\b/);
     await fetch(BASE + '/fake/kit?venue=Kiosk&joining=1'); await page.reload(); await page.waitForSelector('#conn.ok'); await tab();
     assert.match(await now(), /^Joining Kiosk … \| It may take a minute\. If it cannot, its own network "OV DJ" comes back\.$/);

@@ -7,6 +7,8 @@
 // onto it: it shows sentLine and received, and sends through request.
 // The server closes a connection that is silent for 15 s: a keepalive PING goes every 5 s, and a connection whose
 // PING has no reply within 10 s is taken as dead (dropped, connected again, HELLO and SUBSCRIBE again).
+// A box is spoken to encrypted (#664): on port 5273, or where its HELLO says. Its certificate is its own, so its key is remembered with the
+// pairing: with another key nothing is sent, and a box with a key is never spoken to in plain text. The server on this computer is.
 
 #include "ovcpline.h"
 #include "util.h"
@@ -18,7 +20,7 @@
 #include <QJsonObject>
 #include <QObject>
 #include <QStringList>
-#include <QTcpSocket>
+#include <QSslSocket>
 #include <QTimer>
 #include <QVariantMap>
 #include <functional>
@@ -51,6 +53,8 @@ class OvcpClient : public QObject {
     Q_PROPERTY(QString pairError READ pairError NOTIFY accessChanged)
     /// The server takes no PIN for a while, after too many wrong ones. It does not say how long: 5 minutes here, then it may be tried.
     Q_PROPERTY(bool pairClosed READ pairClosed NOTIFY pairClosedChanged)
+    /// What answers at `address` has another key than the box that this computer was paired with: nothing is sent to it.
+    Q_PROPERTY(bool stranger READ stranger NOTIFY strangerChanged)
     /// The address of the last server that let this computer in since the start; empty: none has.
     Q_PROPERTY(QString before READ before NOTIFY accessChanged)
     /// The PIN for another screen, as asked for with askPin(): {pin, minutes}; an empty pin: closed for those minutes.
@@ -81,11 +85,22 @@ public:
     QString access() const { return m_access; }
     bool admin() const { return m_admin; }
     /// The name it was paired under with the server at `address`; empty: it is not.
-    QString pairedName() const { return m_pairings.value(m_address).toObject().value("name").toString(); }
+    QString pairedName() const { return known().value("name").toString(); }
     /// Where the server sends sound to desks (/sound, #90), 0: it does not. With the host of the address.
     quint16 soundPort() const { return m_soundPort; }
     QString host() const { return m_host; }
-    bool paired() const { return m_pairings.contains(m_address); }
+    bool paired() const { return !known().value("token").toString().isEmpty(); }
+    bool stranger() const { return m_stranger; }
+    /// It was wiped, or is another one: forget the key and pair anew.
+    Q_INVOKABLE void acceptStranger();
+    /// The box's key, SHA-256 as hex, when this connection is encrypted; else empty. What opens a connection of its own there checks it.
+    QString key() const { return m_secure && m_connected ? m_key : QString(); }
+    /// The box's encrypted web port, for /update; 0: this connection is in plain text.
+    quint16 secureWebPort() const { return key().isEmpty() ? 0 : m_secureWeb; }
+    /// As if the server were on another computer; for tests.
+    void setElsewhere() { m_elsewhere = true; }
+    /// The key in a certificate, as `key()` has it: of its SubjectPublicKeyInfo, so that a certificate made anew has the same one.
+    static QString keyOf(const QByteArray &certificate);
     QString pairError() const { return m_pairError; }
     /// How long no PIN is tried after too many wrong ones; for tests.
     void setPairWait(int ms) { m_pairClosed.setInterval(ms); }
@@ -93,8 +108,8 @@ public:
     QString before() const { return m_before; }
     QVariantMap pin() const { return m_pin; }
     /// The token for the server at `address`, empty without one; for what opens a connection of its own there.
-    QString token() const { return m_pairings.value(m_address).toObject().value("token").toString(); }
-    /// Where the tokens are kept: address → {name, token}, readable by this user only. Before start().
+    QString token() const { return known().value("token").toString(); }
+    /// Where the tokens are kept: address → {name, token, key, secure} (the last two for a box), readable by this user only. Before start().
     void setPairingFile(const QString &path);
     /// Pairs this computer with the PIN the server shows. Spaces in it do not matter.
     Q_INVOKABLE void pair(const QString &pin);
@@ -200,6 +215,7 @@ signals:
     void pairRefused();
     void pairClosedChanged();
     void pinChanged();
+    void strangerChanged();
     void stateChanged();
     void clipsChanged();
     void sessionsChanged();
@@ -222,6 +238,13 @@ signals:
 
 private:
     void open();
+    QJsonObject known() const { return m_pairings.value(m_address).toObject(); }
+    /// The port for an encrypted connection, 0: there is none to try. `sure`: there is, and plain text will not do.
+    quint16 securePort(bool *sure) const;
+    /// The connection is encrypted: whose is it?
+    void onEncrypted();
+    void setStranger(bool on);
+    void keepPairings();
     void onConnected();
     void hello();
     void openPairing();
@@ -251,7 +274,18 @@ private:
     void giveUp(int silentMs);
     QString send(const QString &line, Callback done, bool keepalive);
 
-    QTcpSocket m_socket;
+    QSslSocket m_socket;
+    /// This connection is encrypted, or being so; with this key, and the box's encrypted web port.
+    bool m_secure = false;
+    QString m_key;
+    quint16 m_secureWeb = 0;
+    /// Boxes that have said on which port they take encrypted connections.
+    QHash<QString, quint16> m_said;
+    /// Encrypted and plain are tried in turn until it is known which: this is the second of them, and what was right the last time.
+    bool m_second = false;
+    QString m_plainBefore;
+    QTimer m_agree;
+    bool m_stranger = false, m_elsewhere = false;
     QTimer m_retry;
     QTimer m_ping;
     int m_deadMs = 10000;

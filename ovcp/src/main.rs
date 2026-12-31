@@ -26,7 +26,8 @@ use ovcp::handle::{AudioOut, Shared};
 use ovcp::hub::{Hub, Out};
 use ovcp::line::{Command, MatchOp};
 use ovcp::media::{self, MediaIndex, News};
-use ovcp::server::{Net, serve_with};
+use ovcp::secure::{Identity, Setup};
+use ovcp::server::{Net, serve_secure};
 use ovcp::sound::Locate;
 use tokio::net::TcpListener;
 
@@ -202,8 +203,18 @@ async fn main() -> std::io::Result<()> {
         eprintln!("--data {}: {e}", data.display());
         std::process::exit(2)
     });
-    let mut hub = Hub::new(core, ovcp::automation::Automation::boxed())
-        .with_pairing(ovcp::pair::Pairing::new(Box::new(|b: &mut [u8]| getrandom::fill(b).expect("random bytes from the system"))));
+    // on a box what goes over somebody else's network is encrypted (#664)
+    let secure = std::env::var("OVDJ_SECURE").ok().map(|v| {
+        let now = std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).map_or(0, |d| d.as_secs());
+        let open = |setup: Setup| Ok((setup.clone(), Identity::open(&data, &ovcp::server::host_names(), setup.plain, now)?));
+        // never on without it: what was to be encrypted would go in plain text
+        v.parse().and_then(open).unwrap_or_else(|e: String| {
+            eprintln!("OVDJ_SECURE: {e}");
+            std::process::exit(2)
+        })
+    });
+    let pairing = ovcp::pair::Pairing::new(Box::new(|b: &mut [u8]| getrandom::fill(b).expect("random bytes from the system")));
+    let mut hub = Hub::new(core, ovcp::automation::Automation::boxed()).with_pairing(if secure.is_some() { pairing.by_way() } else { pairing });
     hub = hub.born(std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).map_or(0, |d| d.as_secs()));
     // The computer's own clock each time, as a kit without a network may be given the right time late.
     let (started, up) = (std::time::Instant::now(), up_ms().unwrap_or(0));
@@ -410,6 +421,21 @@ async fn main() -> std::io::Result<()> {
     let _ = tokio::time::timeout(READ_FIRST, is_read).await;
     let tcp = TcpListener::bind(&listen).await?;
     let wsl = TcpListener::bind(&ws).await?;
+    let (mut net, mut doors) = (net, None);
+    if let Some((setup, identity)) = secure {
+        // the music does not wait for them, and plain text is taken nowhere else without them either
+        match (TcpListener::bind(setup.tcp).await, TcpListener::bind(setup.web).await) {
+            (Ok(tcp), Ok(web)) => {
+                eprintln!("encrypted on {} (TCP) and https://{}; the key is {}", setup.tcp, setup.web, identity.key);
+                doors = Some((tcp, web));
+            }
+            (t, w) => {
+                let why = t.err().or(w.err()).expect("one of them");
+                eprintln!("nothing is encrypted, and other networks are shut out: {} or {} cannot be had: {why}", setup.tcp, setup.web);
+            }
+        }
+        net = net.with_secure(identity, setup.plain);
+    }
     // only now, as a server that finds its ports taken never ran
     let _mark = notices(&config.notice, &shared, &data);
     eprintln!(
@@ -429,7 +455,7 @@ async fn main() -> std::io::Result<()> {
     }
     serve_mcp(&config.mcp, &net, &data).await;
     let r = tokio::select! {
-        r = serve_with(net, tcp, wsl, web, more) => r,
+        r = serve_secure(net, tcp, wsl, doors, web, more) => r,
         _ = told_to_stop() => Ok(()),
         _ = stdin_closed(), if with_stdin => Ok(()),
     };

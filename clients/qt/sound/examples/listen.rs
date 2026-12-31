@@ -10,7 +10,7 @@ fn main() {
         return;
     };
     let word = |i: usize| more.get(i).map_or("", String::as_str);
-    let l = ovdj_desktop_sound::Listen::start(host, port.parse().expect("a port"), word(1), word(0));
+    let l = ovdj_desktop_sound::Listen::start(host, port.parse().expect("a port"), word(1), "", word(0));
     for _ in 0..secs.parse::<u64>().expect("seconds") {
         std::thread::sleep(Duration::from_secs(1));
         println!("{}", l.status());

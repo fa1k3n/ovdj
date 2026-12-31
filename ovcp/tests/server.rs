@@ -12,7 +12,7 @@ use ovcp::handle::Shared;
 use ovcp::hub::Hub;
 use ovcp::line::Addr;
 use ovcp::server::{Net, serve};
-use tokio::io::{AsyncBufReadExt, AsyncWriteExt, BufReader, Lines};
+use tokio::io::{AsyncBufReadExt, AsyncReadExt, AsyncWriteExt, BufReader, Lines};
 use tokio::net::TcpStream;
 use tokio::net::tcp::{OwnedReadHalf, OwnedWriteHalf};
 use tokio::time::timeout;
@@ -1234,4 +1234,278 @@ async fn a_line_that_is_not_utf_8_is_refused_and_the_connection_stays() {
     assert_eq!(s.next().await, "RES 7 400 ERROR");
     assert_eq!(s.next().await, "PLAY 1-60 m\u{fffd}l");
     assert_eq!(s.next().await, "201 PING OK");
+}
+
+// ---------- a box's encrypted ways in (#664) ----------
+
+/// What went over a network, both ways, as somebody there would record it; and what the device sent, alone.
+#[derive(Clone, Default)]
+struct Recorded(Arc<Mutex<(Vec<u8>, Vec<u8>)>>);
+
+impl Recorded {
+    fn has(&self, what: &str) -> bool {
+        self.0.lock().unwrap().0.windows(what.len()).any(|w| w == what.as_bytes())
+    }
+    fn sent(&self) -> Vec<u8> {
+        self.0.lock().unwrap().1.clone()
+    }
+    /// A way to `to` for one device, 127.0.0.2, where all is recorded.
+    async fn way(&self, to: SocketAddr) -> SocketAddr {
+        let l = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
+        let (at, me) = (l.local_addr().unwrap(), self.clone());
+        tokio::spawn(async move {
+            let (near, far) = (l.accept().await.unwrap().0, from_elsewhere(to).await);
+            let ((mut nr, mut nw), (mut fr, mut fw)) = (near.into_split(), far.into_split());
+            let other = me.clone();
+            tokio::spawn(async move {
+                let mut part = [0; 4096];
+                while let Ok(n @ 1..) = fr.read(&mut part).await {
+                    other.0.lock().unwrap().0.extend(&part[..n]);
+                    if nw.write_all(&part[..n]).await.is_err() {
+                        break;
+                    }
+                }
+                let _ = nw.shutdown().await;
+            });
+            let mut part = [0; 4096];
+            while let Ok(n @ 1..) = nr.read(&mut part).await {
+                {
+                    let mut r = me.0.lock().unwrap();
+                    r.0.extend(&part[..n]);
+                    r.1.extend(&part[..n]);
+                }
+                if fw.write_all(&part[..n]).await.is_err() {
+                    break;
+                }
+            }
+            let _ = fw.shutdown().await;
+        });
+        at
+    }
+}
+
+/// As a phone whose user goes on past the browser's warning: any certificate will do.
+#[derive(Debug)]
+struct Any(rustls::crypto::CryptoProvider);
+
+impl rustls::client::danger::ServerCertVerifier for Any {
+    fn verify_server_cert(
+        &self,
+        _: &rustls::pki_types::CertificateDer<'_>,
+        _: &[rustls::pki_types::CertificateDer<'_>],
+        _: &rustls::pki_types::ServerName<'_>,
+        _: &[u8],
+        _: rustls::pki_types::UnixTime,
+    ) -> Result<rustls::client::danger::ServerCertVerified, rustls::Error> {
+        Ok(rustls::client::danger::ServerCertVerified::assertion())
+    }
+    fn verify_tls12_signature(
+        &self,
+        m: &[u8],
+        c: &rustls::pki_types::CertificateDer<'_>,
+        d: &rustls::DigitallySignedStruct,
+    ) -> Result<rustls::client::danger::HandshakeSignatureValid, rustls::Error> {
+        rustls::crypto::verify_tls12_signature(m, c, d, &self.0.signature_verification_algorithms)
+    }
+    fn verify_tls13_signature(
+        &self,
+        m: &[u8],
+        c: &rustls::pki_types::CertificateDer<'_>,
+        d: &rustls::DigitallySignedStruct,
+    ) -> Result<rustls::client::danger::HandshakeSignatureValid, rustls::Error> {
+        rustls::crypto::verify_tls13_signature(m, c, d, &self.0.signature_verification_algorithms)
+    }
+    fn supported_verify_schemes(&self) -> Vec<rustls::SignatureScheme> {
+        self.0.signature_verification_algorithms.supported_schemes()
+    }
+}
+
+type Tls = tokio_rustls::client::TlsStream<TcpStream>;
+
+async fn encrypted(sock: TcpStream) -> Tls {
+    #[allow(deprecated)]
+    let provider = rustls::crypto::ring::default_provider();
+    let config = rustls::ClientConfig::builder_with_provider(Arc::new(provider.clone()))
+        .with_safe_default_protocol_versions()
+        .unwrap()
+        .dangerous()
+        .with_custom_certificate_verifier(Arc::new(Any(provider)))
+        .with_no_client_auth();
+    let name = rustls::pki_types::ServerName::try_from("ovdj.local").unwrap();
+    timeout(WAIT, tokio_rustls::TlsConnector::from(Arc::new(config)).connect(name, sock)).await.expect("in time").expect("encrypted")
+}
+
+/// Sends lines, and reads until one that `until` is in; or the end.
+async fn tell(s: &mut (impl tokio::io::AsyncRead + tokio::io::AsyncWrite + Unpin), lines: &str, until: &str) -> String {
+    s.write_all(lines.as_bytes()).await.unwrap();
+    s.flush().await.unwrap();
+    let (mut all, mut part) = (String::new(), [0; 4096]);
+    while !all.contains(until) {
+        match timeout(WAIT, s.read(&mut part)).await.expect("an answer in time") {
+            Ok(n @ 1..) => all.push_str(&String::from_utf8_lossy(&part[..n])),
+            _ => break,
+        }
+    }
+    all
+}
+
+fn token_in(said: &str) -> String {
+    said.split("\"token\":\"").nth(1).expect(said).split('"').next().unwrap().into()
+}
+
+struct Box_ {
+    /// OVCP and the web, in plain text and encrypted. On 127.0.0.1 it is on the venue's network, on 127.0.0.9 on its own Wi-Fi.
+    plain: (u16, u16),
+    secure: (u16, u16),
+    plays: Arc<Mutex<usize>>,
+    _data: tempfile::TempDir,
+}
+
+/// A box: 127.0.0.1 is itself, 127.0.0.2 a device.
+async fn a_box() -> Box_ {
+    let data = tempfile::tempdir().unwrap();
+    std::fs::write(data.path().join("index.html"), "OV DJ Web").unwrap();
+    let mut core = ovcp::script::standard();
+    core.media.insert("goals/a".into(), ClipInfo { length: 100_000, ..Default::default() });
+    let plays = Arc::new(Mutex::new(0));
+    let count = plays.clone();
+    let pairing = ovcp::pair::Pairing::fixed().by_way();
+    let shared = Shared::new(
+        Hub::new(core, Automation::boxed()).with_pairing(pairing),
+        Arc::new(move |a: &Audio| *count.lock().unwrap() += usize::from(format!("{a:?}").starts_with("Start"))),
+    );
+    let own = ovcp::secure::Own { address: Ipv4Addr::new(127, 0, 0, 9), bits: 8 };
+    let now = std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).unwrap().as_secs();
+    let identity = ovcp::secure::Identity::open(data.path(), &["ovdj".into()], Some(own), now).unwrap();
+    let net = Net::new(shared).with_trusted(|ip| ip == IpAddr::V4(Ipv4Addr::LOCALHOST)).with_secure(identity, Some(own));
+    let mut ports = Vec::new();
+    for _ in 0..4 {
+        ports.push(tokio::net::TcpListener::bind("0.0.0.0:0").await.unwrap());
+    }
+    let n: Vec<u16> = ports.iter().map(|p| p.local_addr().unwrap().port()).collect();
+    let mut p = ports.into_iter();
+    let mut next = || p.next().unwrap();
+    let (tcp, ws, secure) = (next(), next(), (next(), next()));
+    tokio::spawn(ovcp::server::serve_secure(net, tcp, ws, Some(secure), Some(data.path().into()), axum::Router::new()));
+    Box_ { plain: (n[0], n[1]), secure: (n[2], n[3]), plays, _data: data }
+}
+
+const VENUE: Ipv4Addr = Ipv4Addr::LOCALHOST;
+const OWN: Ipv4Addr = Ipv4Addr::new(127, 0, 0, 9);
+
+impl Box_ {
+    /// The PIN now, from the box itself.
+    async fn pin(&self) -> String {
+        let mut here = TcpStream::connect((VENUE, self.plain.0)).await.unwrap();
+        let said = tell(&mut here, "PAIR\r\n", "\"seconds\"").await;
+        said.split("\"pin\":\"").nth(1).expect(&said)[..6].into()
+    }
+}
+
+/// On a venue's network a token, a PIN and an update never go in plain text: all of it is recorded and looked through. On the box's own Wi-Fi
+/// the same record has them, so it would be seen.
+/// Requirements: RP-232.
+#[tokio::test]
+async fn on_a_venues_network_no_token_pin_or_update_can_be_read() {
+    let b = a_box().await;
+    let recorded = Recorded::default();
+
+    // OV DJ Desktop
+    let mut desk = encrypted(TcpStream::connect(recorded.way((VENUE, b.secure.0).into()).await).await.unwrap()).await;
+    let hello = tell(&mut desk, "HELLO 0.1 desk\r\n", "}").await;
+    assert!(
+        hello.contains(r#""access":"none""#) && hello.contains(&format!(r#""secure":{{"ovcp":{},"web":{}}}"#, b.secure.0, b.secure.1)),
+        "{hello}"
+    );
+    let first = b.pin().await;
+    let token = token_in(&tell(&mut desk, &format!("PAIR {first} \"Desk\"\r\n"), "\"token\"").await);
+    let hello = tell(&mut desk, &format!("HELLO 0.1 Desk TOKEN {token}\r\n"), "}").await;
+    assert!(hello.contains(r#""access":"full""#), "{hello}");
+    // its update
+    let mut web = encrypted(TcpStream::connect(recorded.way((VENUE, b.secure.1).into()).await).await.unwrap()).await;
+    let update = "THE-UPDATE-FILE".repeat(100);
+    let post =
+        format!("POST /update HTTP/1.1\r\nHost: ovdj.local\r\nAuthorization: Bearer {token}\r\nContent-Length: {}\r\n\r\n{update}", update.len());
+    // Windows is never a box, and has no such path: there only that it cannot be read on the way
+    let said = tell(&mut web, &post, if cfg!(unix) { "}" } else { "\r\n\r\n" }).await;
+    assert!(!cfg!(unix) || said.contains("no kit"), "let in, though this is no kit: {said}");
+
+    // a phone: the page, and its WebSocket
+    let mut page = encrypted(TcpStream::connect(recorded.way((VENUE, b.secure.1).into()).await).await.unwrap()).await;
+    assert!(tell(&mut page, "GET / HTTP/1.1\r\nHost: ovdj.local\r\n\r\n", "OV DJ Web").await.contains("200 OK"));
+    let sock = encrypted(TcpStream::connect(recorded.way((VENUE, b.secure.1).into()).await).await.unwrap()).await;
+    let mut req = "wss://127.0.0.1/ovcp".into_client_request().unwrap();
+    req.headers_mut().insert("origin", "https://127.0.0.1".parse().unwrap());
+    let (mut phone, _) = tokio_tungstenite::client_async(req, sock).await.unwrap();
+    let second = b.pin().await;
+    phone.send(Message::Text(format!("PAIR {second} \"Phone\"").into())).await.unwrap();
+    let said = timeout(WAIT, phone.next()).await.unwrap().unwrap().unwrap().into_text().unwrap();
+    let phones = token_in(&said);
+
+    for secret in [&first, &second, &token, &phones, "THE-UPDATE-FILE", "TOKEN", "PAIR", "ovcp"] {
+        assert!(!recorded.has(secret), "{secret} was sent in plain text");
+    }
+
+    // the same on its own Wi-Fi, in plain text: this test would see it
+    let (own, pin) = (Recorded::default(), b.pin().await);
+    let mut old = TcpStream::connect(own.way((OWN, b.plain.0).into()).await).await.unwrap();
+    let plain = token_in(&tell(&mut old, &format!("PAIR {pin} \"Old\"\r\n"), "\"token\"").await);
+    assert!(own.has(&pin) && own.has(&plain));
+
+    // a token opens only the kind of way it was given on
+    let mut desk = encrypted(from_elsewhere((VENUE, b.secure.0).into()).await).await;
+    assert!(tell(&mut desk, &format!("HELLO 0.1 Old TOKEN {plain}\r\n"), "\n").await.contains("503 HELLO FAILED"));
+    let mut near = from_elsewhere((OWN, b.plain.0).into()).await;
+    assert!(tell(&mut near, &format!("HELLO 0.1 Desk TOKEN {token}\r\n"), "\n").await.contains("503 HELLO FAILED"));
+    let mut near = from_elsewhere((OWN, b.plain.0).into()).await;
+    assert!(tell(&mut near, &format!("HELLO 0.1 Old TOKEN {plain}\r\n"), "}").await.contains(r#""access":"full""#));
+}
+
+/// Without encryption a venue's network gets nothing: OVCP is closed before a word, and the web has only a page that leads to the other one.
+/// Requirements: RP-232.
+#[tokio::test]
+async fn in_plain_text_a_venues_network_gets_only_the_way_to_the_other_page() {
+    let b = a_box().await;
+    let mut desk = from_elsewhere((VENUE, b.plain.0).into()).await;
+    let _ = desk.write_all(b"HELLO 0.1 desk\r\n").await;
+    let mut got = Vec::new();
+    let _ = timeout(WAIT, desk.read_to_end(&mut got)).await.expect("closed in time");
+    assert!(got.is_empty(), "{}", String::from_utf8_lossy(&got));
+    // the encrypted port says so too, to a browser that comes without
+    for port in [b.plain.1, b.secure.1] {
+        for (what, code) in [("GET /", "200"), ("GET /ovcp", "403"), ("GET /sound", "403"), ("POST /update", "403"), ("GET /index.html", "403")] {
+            let mut s = from_elsewhere((VENUE, port).into()).await;
+            let said = tell(&mut s, &format!("{what} HTTP/1.1\r\nHost: ovdj.local\r\nContent-Length: 0\r\n\r\n"), "</html>").await;
+            assert!(said.starts_with(&format!("HTTP/1.1 {code}")) && said.contains("x-ovdj-only-encrypted"), "{what} on {port}: {said}");
+            assert!(said.contains(&format!("https://ovdj.local:{}/", b.secure.1)) && !said.contains("OV DJ Web"), "{said}");
+        }
+    }
+    // its own Wi-Fi and the box itself, as before
+    for mut s in [from_elsewhere((OWN, b.plain.1).into()).await, TcpStream::connect((VENUE, b.plain.1)).await.unwrap()] {
+        assert!(tell(&mut s, "GET / HTTP/1.1\r\nHost: ovdj.local\r\n\r\n", "OV DJ Web").await.contains("200 OK"));
+    }
+}
+
+/// What was recorded is sent again, and nothing happens. And one that never agrees on the encryption holds nobody up.
+/// Requirements: RP-232.
+#[tokio::test]
+async fn what_was_recorded_and_is_sent_again_does_nothing() {
+    let b = a_box().await;
+    let at = SocketAddr::from((VENUE, b.secure.0));
+    let _slow = from_elsewhere(at).await;
+    let recorded = Recorded::default();
+    let mut desk = encrypted(TcpStream::connect(recorded.way(at).await).await.unwrap()).await;
+    let pin = b.pin().await;
+    tell(&mut desk, &format!("PAIR {pin} \"Desk\"\r\n"), "\"token\"").await;
+    assert!(tell(&mut desk, "PLAY 1-60 goals/a\r\n", "\n").await.contains("202 PLAY OK"));
+    assert_eq!(*b.plays.lock().unwrap(), 1);
+    drop(desk);
+    let again = recorded.sent();
+    assert!(again.len() > 300, "all of it was recorded");
+    for _ in 0..3 {
+        let mut s = from_elsewhere(at).await;
+        let _ = s.write_all(&again).await;
+        let _ = timeout(WAIT, s.read_to_end(&mut Vec::new())).await.expect("closed in time");
+    }
+    assert_eq!(*b.plays.lock().unwrap(), 1);
 }

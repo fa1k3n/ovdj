@@ -1,11 +1,13 @@
 <?xml version="1.0" encoding="utf-8"?>
-<!-- What the kit is on by a cable (#653), and every network that says no zone: screens reach OV DJ and find ovdj.local. It gives out no addresses there. -->
+<!-- The venue's network, by a cable (#653) or by its Wi-Fi, and every network that says no zone: screens reach OV DJ encrypted (#664) and find
+     ovdj.local. It gives out no addresses there. Port 80 leads to the encrypted port, which has only a page there that says where to go. -->
 <zone target="default">
-  <short>OV DJ kit, by cable</short>
-  <description>The venue's network, by a cable to an OV DJ kit: its web screen and OV DJ Desktop.</description>
-  <service name="http"/>
+  <short>OV DJ kit, the venue's network</short>
+  <description>The venue's network, by a cable or by Wi-Fi to an OV DJ kit: its web screen and OV DJ Desktop, encrypted.</description>
+  <service name="https"/>
   <service name="mdns"/>
   <service name="dhcpv6-client"/>
   <service name="ssh"/>
-  <port protocol="tcp" port="5270"/>
+  <port protocol="tcp" port="5273"/>
+  <forward-port port="80" protocol="tcp" to-port="443"/>
 </zone>
