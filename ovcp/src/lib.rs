@@ -59,6 +59,7 @@ pub mod scoreboard;
 pub mod script;
 #[cfg(feature = "server")]
 pub mod secure;
+mod seldom;
 #[cfg(feature = "server")]
 pub mod server;
 pub mod sound;

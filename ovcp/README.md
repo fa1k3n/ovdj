@@ -443,6 +443,7 @@ Anyone on the arena's Wi-Fi could otherwise play anything, delete sessions or st
   sends with every HELLO after. Five wrong PINs close pairing for 5 minutes, the
   next five for 10, and so on up to an hour, so a PIN cannot be guessed; the paired devices get a `WARNING` each time. The wrong ones are
   counted over PINs that come and go, until a device pairs or a day has passed without one (#668).
+  The log has the first few of them, and then one line a minute with how many more there were (#802).
 - **A phone pairs with a QR code** (#764), on a box: a paired device shows it, and it holds a link, `http://ovdj.local/p/<code>`, that lets one
   device in, once, within 5 minutes (`PAIR LINK`). The code is 16 random characters (80 bits), so it cannot be guessed, wrong ones do not close
   pairing, and it is in no log. The link leads to the web screen with the code after `#`, which a browser sends to nobody, and the page then
