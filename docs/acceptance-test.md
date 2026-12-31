@@ -2178,8 +2178,9 @@ Needs: a Raspberry Pi 4, a spare SD card, a USB sound card, a network cable, and
 
 ### G2. Play from a phone **[HW]**
 
-Covers: RP-217, RP-226, RP-234, SP-16, KT-27, KT-39, SEC-1, SEC-18, RP-238, RP-239, DC-194, DC-195, SEC-16, SEC-20
-Needs: G1. The Pi, its sound card and a phone. The box's display if there is one.
+Covers: RP-217, RP-226, RP-234, SP-16, KT-27, KT-39, SEC-1, SEC-18, RP-238, RP-239, DC-194, DC-195, SEC-16, SEC-17, SEC-20
+Needs: G1. The Pi, its sound card and a phone. The box's display if there is one. A laptop from step 6, and one more computer with OV DJ Desktop
+for steps 8 and 9.
 
 1. Pull the power, wait 10 seconds and plug it in. → After about a minute the phone finds the network **OV DJ**.
 2. Join it with the password: the display shows it in turn with **Ready**, and it is the one on the label. Open <http://ovdj.local>. If that
@@ -2714,7 +2715,8 @@ The rows KT and SEC ([the box](../requirements/07-kt-box.sdoc), [its security](.
 | SEC-61 | One device, Spotify or a venue's network can be forgotten alone | Automatic. C1 step 7, G16 step 7 and G4 step 9 show the parts by hand. |
 | SEC-25, SEC-49, SEC-50, SEC-51, SEC-52, SEC-53, SEC-56 | The release key, the list of parts, known holes, where to report one, the attacks of our own, and no players' names on the card | Nothing to press: checked by reading, or by a program at each build or every night. |
 | KT-36, KT-43 | News of an update on every device, and Shut down from a device | Drafts: not built yet. |
-| SEC-8, SEC-16, SEC-17, SEC-20, SEC-21, SEC-22, SEC-65 | Forgetting a lost phone, the Engine password, six hours for a phone, and news of a security update | Drafts: not built yet. |
+| SEC-22 | A device that was paired before the six hours came is kept | Automatic. It needs a box with an older version. |
+| SEC-65 | News of a security update | A draft: not built yet. |
 | SEC-41, SEC-48 | A flooded network, and damaged songs and sticks, on a real box | Drafts: tests that are still to be made. |
 | SEC-30, SEC-46, SEC-58, SEC-62, SEC-63, SEC-64, SEC-66, SEC-67, SEC-68 | The card behind the lid, the guide, how long the log is kept, and what is promised about updates and reports | Drafts, for the owner to decide or to read. Nothing to press. |
 
@@ -2814,7 +2816,7 @@ Write **OK**, **Fail** or **Skipped**, and a few words.
 | B15 | The Alerts key | laptop, Stream Deck [HW] | |
 | B16 | Several controllers | laptop, two or more controllers [HW] | |
 | B17 | A mixing surface | laptop, a USB MIDI mixer [HW] | |
-| C1 | Open it and pair | laptop, phone or tablet; a box and two phones for steps 8–11 [HW] | |
+| C1 | Open it and pair | laptop, phone or tablet; a box and two phones for steps 8–12 [HW] | |
 | C2 | A device that can only look | laptop, phone or tablet [HW] | |
 | C3 | Play a game from the screen | laptop, phone or tablet [HW] | |
 | C4 | Songs from the phone | laptop, phone or tablet [HW] | |
@@ -2851,7 +2853,7 @@ Write **OK**, **Fail** or **Skipped**, and a few words.
 | F4 | Save the plan to the stick | venue and home, stick [HW] [2 PC] | |
 | F5 | Back at the venue: load the plan | venue and home, stick [HW] [2 PC] | |
 | G1 | Make the kit | Pi, phone [HW] [2 PC] | |
-| G2 | Play from a phone | Pi, phone [HW] | |
+| G2 | Play from a phone | Pi, phone, laptop, one more computer [HW] | |
 | G3 | Another Wi-Fi name and password | Pi, phone [HW] | |
 | G4 | The kit on the venue's Wi-Fi | Pi, laptop, phone [HW] | |
 | G5 | Take the kit away | Pi [HW] | |
