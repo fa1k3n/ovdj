@@ -45,6 +45,57 @@ def silent(*cmd):
     subprocess.run([*map(str, cmd), "/VERYSILENT", "/SUPPRESSMSGBOXES", "/NORESTART"], check=True, timeout=300)
 
 
+def pressed_beside_a_file_window(pid, ask):
+    """The system's own window to choose a file is open, and the desk still takes a press of the mouse, as Stop now needs (#707)."""
+    from ctypes import wintypes
+    user = ctypes.windll.user32
+    user.SetProcessDPIAware()
+    user.GetWindow.restype = user.WindowFromPoint.restype = user.GetAncestor.restype = wintypes.HWND
+    user.GetWindow.argtypes = user.GetAncestor.argtypes = [wintypes.HWND, wintypes.UINT]
+    user.WindowFromPoint.argtypes = [wintypes.POINT]
+    each = ctypes.WINFUNCTYPE(wintypes.BOOL, wintypes.HWND, wintypes.LPARAM)
+
+    def windows(dialog):
+        found = []
+
+        def one(h, _):
+            h, p, name = wintypes.HWND(h), wintypes.DWORD(), ctypes.create_unicode_buffer(80)
+            user.GetWindowThreadProcessId(h, ctypes.byref(p))
+            user.GetClassNameW(h, name, 80)
+            if p.value == pid and user.IsWindowVisible(h) and (name.value == "#32770") == dialog:
+                r = wintypes.RECT()
+                user.GetWindowRect(h, ctypes.byref(r))
+                found.append((h, r, name.value))
+            return True
+        user.EnumWindows(each(one), 0)
+        return sorted(found, key=lambda f: (f[1].left - f[1].right) * (f[1].bottom - f[1].top))
+
+    ask("click", name="ovcp-nav-sessions")
+    time.sleep(1)
+    ask("click", name="gt-browse")
+    until("the system's window to choose a file", lambda: windows(True))
+    time.sleep(1)
+    main, at, _ = windows(False)[0]
+    file, over, _ = windows(True)[0]
+    print("the desk", (at.left, at.top, at.right, at.bottom), "the file window", (over.left, over.top, over.right, over.bottom))
+    assert user.IsWindowEnabled(main), "the desk is closed for presses while a file is chosen"
+    # a real press on the desk, on the first of a row of places that the file window does not cover
+    free = [(x, y) for y in range(at.bottom - 12, at.top + 60, -40) for x in range(at.left + 12, at.right - 12, 40)
+            if user.GetAncestor(user.WindowFromPoint(wintypes.POINT(x, y)), 2) == main.value]
+    assert free, "the file window covers all of the desk"
+    user.SetForegroundWindow(file)
+    user.SetCursorPos(*free[0])
+    user.mouse_event(2, 0, 0, 0, 0)
+    user.mouse_event(4, 0, 0, 0, 0)
+    until("the desk has the press", lambda: user.GetForegroundWindow() == main.value, 5)
+    assert windows(True), "the file window went away"
+    x, y = (over.left + over.right) // 2, (over.top + over.bottom) // 2
+    assert user.GetAncestor(user.WindowFromPoint(wintypes.POINT(x, y)), 2) == file.value, "the file window is behind the desk"
+    user.PostMessageW(file, 0x10, 0, 0)  # WM_CLOSE
+    until("the file window closes", lambda: not windows(True))
+    print("ok a press beside an open file window reaches the desk, and the file window stays on top")
+
+
 silent(installer, "/CURRENTUSER")
 for f in (app / "ovdj-desktop.exe", app / "vcruntime140.dll", app / "LICENSE.txt", start_menu, box / "ovdj-engine.exe", box / "ovdj-tray.exe", box / "web/index.html", autostart):
     assert f.exists(), f
@@ -85,6 +136,7 @@ try:
     ask("click", name="gt-file-0-start")
     time.sleep(1)
     ask("shot", path=str(out / "load.png"))
+    pressed_beside_a_file_window(desk.pid, ask)
     lines.write('{"op":"quit"}\n')
     lines.flush()
     assert desk.wait(20) == 0, desk.returncode

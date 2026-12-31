@@ -1,6 +1,5 @@
 import QtQuick
 import QtQuick.Controls.Basic
-import QtQuick.Dialogs
 import Ovdj.Core
 
 // The game types, in Sessions (#351; `design/ux/351b-12-sessions.png`): how a game begins, its lanes, shortcuts and automations. Those that
@@ -24,11 +23,11 @@ Panel {
     onHereChanged: { if (here) GameTypes.readPresets(); else { saving = ""; going = ""; taken = false } }
     Component.onCompleted: if (here) GameTypes.readPresets()
     Connections { target: GameTypes; function onSavedTo() { g.saving = ""; g.taken = false } }
-    FileDialog { id: openDlg; title: qsTr("Open a game type"); nameFilters: [qsTr("Game types (*.json)")]; onAccepted: GameTypes.loadFile(selectedFile) }
+    FileWindow { id: openDlg; title: qsTr("Open a game type"); nameFilters: [qsTr("Game types (*.json)")]; onAccepted: GameTypes.loadFile(selectedFile) }
 
     Row {
         z: 2; y: -28; anchors.right: parent.right; spacing: 8
-        Btn { objectName: "gt-browse"; height: 30; size: 13; text: qsTr("Open a file…"); onClicked: { openDlg.currentFolder = Util.fileUrl(GameTypes.folder); openDlg.open() } }
+        Btn { objectName: "gt-browse"; height: 30; size: 13; text: qsTr("Open a file…"); onClicked: { openDlg.currentFolder = Util.fileUrl(GameTypes.folder); openDlg.choose() } }
         Btn { objectName: "gt-save"; height: 30; size: 13; visible: GameTypes.file !== ""; enabled: GameTypes.dirty; text: qsTr("Save to %1").arg(GameTypes.name); onClicked: GameTypes.save() }
         Btn { objectName: "gt-saveas"; height: 30; size: 13; text: qsTr("Save this setup as one…"); enabled: OvcpViews.lanes.length > 0
               onClicked: g.saving === "new" ? g.saving = "" : g.openSave("new", GameTypes.file !== "" ? GameTypes.name : "") }

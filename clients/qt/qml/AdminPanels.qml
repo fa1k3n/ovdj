@@ -96,25 +96,27 @@ Column {
                 Btn { objectName: "admin-save-sponsor-text"; text: qsTr("Save it as text to print…"); enabled: !Admin.busy && ad.span !== ""; onClicked: saveDlg.ask("TEXT", true) } }
             Says { is: Admin.saved; name: "admin-saved" }
         }
-        FileDialog {
+        FileWindow {
             id: saveDlg
             objectName: "admin-save-dialog"
             property string form: "CSV"
             property bool forSponsor: false // not `sponsors`: an id of this page, and an id cannot be set (#431)
             property string whose
+            property var of: []
             function ask(format, sponsor) {
+                if (visible) return
                 form = format; forSponsor = !!sponsor; whose = ad.forOne || (Admin.sponsors.length === 1 ? Admin.sponsors[0].name : "")
                 const day = ad.what === "game" ? ad.at.day : ad.what === "days" ? qsTr("%1 to %2").arg(from.text).arg(to.text) : ""
                 selectedFile = Util.fileUrl(GameTypes.folder + "/" + (forSponsor ? Admin.sponsorFile(whose, day, format) : Admin.fileName(day, format)))
-                open()
+                of = [ad.what === "game" ? ad.at.game : 0, ad.what === "days" ? from.text : "", ad.what === "days" ? to.text : "", form]
+                choose()
             }
             title: forSponsor ? qsTr("Save the sponsor report") : qsTr("Save the songs that were played")
             fileMode: FileDialog.SaveFile
             defaultSuffix: form === "TEXT" ? "txt" : "csv"
             nameFilters: form === "TEXT" ? [qsTr("Text (*.txt)")] : [qsTr("Spreadsheets (*.csv)")]
             onAccepted: {
-                const of = [ad.what === "game" ? ad.at.game : 0, ad.what === "days" ? from.text : "", ad.what === "days" ? to.text : "", form, selectedFile]
-                forSponsor ? Admin.saveSponsor(whose, ...of) : Admin.save(...of)
+                forSponsor ? Admin.saveSponsor(whose, ...of, selectedFile) : Admin.save(...of, selectedFile)
             }
         }
     }

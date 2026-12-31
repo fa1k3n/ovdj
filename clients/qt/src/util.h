@@ -6,6 +6,8 @@
 #include <QUrl>
 #include <QVariant>
 
+class QWindow;
+
 class Util : public QObject {
     Q_OBJECT
     /// The last address openUrl was given (for tests).
@@ -21,6 +23,9 @@ public:
 
     /// Open a web page in the browser; with browser false (tests) only remember it.
     Q_INVOKABLE void openUrl(const QString &url);
+    /// On Windows, what a file window belongs to (#707): a window that is never shown and lies on the main one. Windows closes the owner
+    /// of a file window for presses, and only that one. Null elsewhere.
+    Q_INVOKABLE static QWindow *fileOwner();
     QString lastOpened() const { return m_lastOpened; }
     bool browser = true;
     bool splash = true;

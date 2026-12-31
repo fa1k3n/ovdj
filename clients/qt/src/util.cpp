@@ -11,19 +11,45 @@
 #include <QStyleHints>
 #if QT_VERSION >= QT_VERSION_CHECK(6, 12, 0)
 #include <QAccessibilityHints>
-#elif defined(Q_OS_WIN)
+#endif
+#ifdef Q_OS_WIN
 #include <qt_windows.h>
 #endif
 #include <QUrl>
+#include <QWindow>
 #include <algorithm>
 #include <cmath>
 #include <limits>
+#include <utility>
 
 void Util::openUrl(const QString &url) {
     m_lastOpened = url;
     emit opened();
     if (browser)
         QDesktopServices::openUrl(QUrl(url));
+}
+
+QWindow *Util::fileOwner() {
+#ifdef Q_OS_WIN
+    static QWindow *owner = nullptr;
+    QWindow *main = QGuiApplication::focusWindow();
+    if (!main)
+        for (QWindow *w : QGuiApplication::topLevelWindows())
+            if (w != owner && w->isVisible())
+                main = w;
+    if (!main)
+        return nullptr;
+    if (!owner) {
+        owner = new QWindow;
+        owner->setFlags(Qt::Tool | Qt::FramelessWindowHint);
+        connect(qGuiApp, &QCoreApplication::aboutToQuit, owner, [] { delete std::exchange(owner, nullptr); });
+    }
+    // Qt itself tells Windows of a parent only when the window is shown, and this one never is
+    SetWindowLongPtrW(reinterpret_cast<HWND>(owner->winId()), GWLP_HWNDPARENT, static_cast<LONG_PTR>(main->winId()));
+    return owner;
+#else
+    return nullptr;
+#endif
 }
 
 QString Util::fmt(double secs) {

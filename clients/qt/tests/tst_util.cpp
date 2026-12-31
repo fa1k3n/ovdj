@@ -6,6 +6,23 @@
 class TestUtil : public QObject {
     Q_OBJECT
 private slots:
+    // a plain FileDialog closes the desk for presses while it is open, Stop now too (#707): FileWindow.qml is used for all of them.
+    // Requirements: DC-164.
+    void everyFileWindowLeavesStopNowAlone() {
+        const QDir dir(QML_DIR);
+        const auto read = [&](const QString &name) { QFile f(dir.filePath(name)); return f.open(QIODevice::ReadOnly) ? QString::fromUtf8(f.readAll()) : QString(); };
+        static const QRegularExpression plain("\\b(FileDialog|FolderDialog|ColorDialog|FontDialog|MessageDialog)\\s*\\{");
+        static const QRegularExpression ours("\\bFileWindow\\s*\\{\\s*id:\\s*(\\w+)");
+        int found = 0;
+        for (const QString &name : dir.entryList({"*.qml"}, QDir::Files)) {
+            const QString text = read(name);
+            if (name != "FileWindow.qml")
+                QVERIFY2(!text.contains(plain), qPrintable(name));
+            for (auto it = ours.globalMatch(text); it.hasNext(); ++found)
+                QVERIFY2(!text.contains(it.next().captured(1) + ".open()"), qPrintable(name + ": open it with choose()"));
+        }
+        QCOMPARE(found, 9);
+    }
     void formatsTimes() {
         QCOMPARE(Util::fmt(0), "0:00");
         QCOMPARE(Util::fmt(75.4), "1:15");
