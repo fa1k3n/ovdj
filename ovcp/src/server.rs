@@ -536,15 +536,22 @@ pub async fn serve_secure(
     let ports = secure.as_ref().and_then(|(t, w)| Some((t.local_addr().ok()?.port(), w.local_addr().ok()?.port())));
     if s.secure.is_some() {
         // before every way in: in plain text where that is not taken, there is only a page that says so
-        let (names, page) = (s.names.clone(), ports.map_or(443, |(_, web)| web));
+        let (names, page, shared) = (s.names.clone(), ports.map_or(443, |(_, web)| web), s.clone());
         app = app.layer(axum::middleware::from_fn(move |peer: ConnectInfo<Peer>, req: axum::extract::Request, next: axum::middleware::Next| {
-            let names = names.clone();
+            let (names, s) = (names.clone(), shared.clone());
             async move {
                 if peer.0.way != Way::Shut {
                     return next.run(req).await;
                 }
+                // a pairing link that a phone opened on the wrong network: whoever listens there has its code now (#764)
+                let path = req.uri().path();
+                let code = path.get(..3).filter(|p| p.eq_ignore_ascii_case("/p/")).map(|_| path[3..].to_string()).filter(|c| crate::line::is_code(c));
+                let spoiled = code.is_some();
+                if let Some(code) = code {
+                    s.to.act(move |hub, _| hub.spoil_link(&code)).await;
+                }
                 let field = |h| req.headers().get(h).and_then(|v| v.to_str().ok());
-                let says = only_encrypted(field(header::HOST), &names, page, field(header::ACCEPT_LANGUAGE));
+                let says = only_encrypted(field(header::HOST), &names, page, field(header::ACCEPT_LANGUAGE), spoiled);
                 let code = if req.uri().path() == "/" { StatusCode::OK } else { StatusCode::FORBIDDEN };
                 let head = [
                     (header::CONTENT_TYPE.as_str(), "text/html; charset=utf-8"),

@@ -1358,6 +1358,7 @@ struct Box_ {
     plain: (u16, u16),
     secure: (u16, u16),
     plays: Arc<Mutex<usize>>,
+    shared: Shared,
     _data: tempfile::TempDir,
 }
 
@@ -1377,7 +1378,7 @@ async fn a_box() -> Box_ {
     let own = ovcp::secure::Own { address: Ipv4Addr::new(127, 0, 0, 9), bits: 8 };
     let now = std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).unwrap().as_secs();
     let identity = ovcp::secure::Identity::open(data.path(), &["ovdj".into()], Some(own), now).unwrap();
-    let net = Net::new(shared).with_trusted(|ip| ip == IpAddr::V4(Ipv4Addr::LOCALHOST)).with_secure(identity, Some(own));
+    let net = Net::new(shared.clone()).with_trusted(|ip| ip == IpAddr::V4(Ipv4Addr::LOCALHOST)).with_secure(identity, Some(own));
     let mut ports = Vec::new();
     for _ in 0..4 {
         ports.push(tokio::net::TcpListener::bind("0.0.0.0:0").await.unwrap());
@@ -1387,7 +1388,7 @@ async fn a_box() -> Box_ {
     let mut next = || p.next().unwrap();
     let (tcp, ws, secure) = (next(), next(), (next(), next()));
     tokio::spawn(ovcp::server::serve_secure(net, tcp, ws, Some(secure), Some(data.path().into()), axum::Router::new()));
-    Box_ { plain: (n[0], n[1]), secure: (n[2], n[3]), plays, _data: data }
+    Box_ { plain: (n[0], n[1]), secure: (n[2], n[3]), plays, shared, _data: data }
 }
 
 const VENUE: Ipv4Addr = Ipv4Addr::LOCALHOST;
@@ -1484,6 +1485,37 @@ async fn in_plain_text_a_venues_network_gets_only_the_way_to_the_other_page() {
     for mut s in [from_elsewhere((OWN, b.plain.1).into()).await, TcpStream::connect((VENUE, b.plain.1)).await.unwrap()] {
         assert!(tell(&mut s, "GET / HTTP/1.1\r\nHost: ovdj.local\r\n\r\n", "OV DJ Web").await.contains("200 OK"));
     }
+}
+
+/// A phone that is on the venue's network opens a pairing link that is in plain text (#764): whoever listens there has the code, so it lets
+/// nobody in any more, and the page says why. On the box's own Wi-Fi, and encrypted, it is as it was.
+/// Requirements: RP-233.
+#[tokio::test]
+async fn a_pairing_link_opened_in_plain_text_on_a_venues_network_is_good_no_more() {
+    let b = a_box().await;
+    b.shared.act(|hub, now| hub.network(serde_json::json!({"wifi": "own", "own": "OV DJ"}), now)).await;
+    let link = async || {
+        let mut here = TcpStream::connect((VENUE, b.plain.0)).await.unwrap();
+        let said = tell(&mut here, "PAIR LINK\r\n", "\"url\"").await;
+        said.split("\"code\":\"").nth(1).expect(&said)[..16].to_string()
+    };
+    for (at, port, spoiled) in [(VENUE, b.plain.1, true), (VENUE, b.secure.1, true), (OWN, b.plain.1, false)] {
+        for capitals in [true, false] {
+            let code = link().await;
+            let path = if capitals { format!("/P/{code}") } else { format!("/p/{}", code.to_lowercase()) };
+            let mut phone = from_elsewhere((at, port).into()).await;
+            let said = tell(&mut phone, &format!("GET {path} HTTP/1.1\r\nHost: ovdj.local\r\nConnection: close\r\n\r\n"), "</html>").await;
+            assert_eq!((said.contains("The QR code no longer works"), said.contains(&format!("/#pair={code}"))), (spoiled, !spoiled), "{said}");
+            let mut other = encrypted(from_elsewhere((VENUE, b.secure.0).into()).await).await;
+            let said = tell(&mut other, &format!("PAIR {code} \"Listener\"\r\n"), "\r\n").await;
+            assert!(said.starts_with(if spoiled { "403 PAIR ERROR" } else { "201 PAIR OK" }), "{path} on {at}:{port}: {said}");
+        }
+    }
+    let code = link().await;
+    let mut phone = from_elsewhere((VENUE, b.plain.1).into()).await;
+    tell(&mut phone, "GET /P/0000000000000000 HTTP/1.1\r\nHost: ovdj.local\r\n\r\n", "</html>").await;
+    let mut phone = encrypted(from_elsewhere((VENUE, b.secure.0).into()).await).await;
+    assert!(tell(&mut phone, &format!("PAIR {code} \"Phone\"\r\n"), "\r\n").await.starts_with("201"), "nobody spoils another's");
 }
 
 /// What was recorded is sent again, and nothing happens. And one that never agrees on the encryption holds nobody up.

@@ -11,7 +11,8 @@
 //!   log in with it), the name, whether the screen may change things, and when it was paired and last seen.
 //! - A link (#764, `PAIR LINK`) pairs one screen without a PIN: its code is given in the PIN's place. It is too long to guess, so a wrong one
 //!   is not counted, and it works also while wrong PINs have closed pairing. It is gone after [`PIN_MS`], when it is used, when its maker
-//!   makes another or is forgotten, and at a restart. It never takes another screen's name.
+//!   makes another or is forgotten, when it came in plain text over somebody
+//!   else's network, and at a restart. It never takes another screen's name.
 //! - On a box, where some ways in are encrypted and others not (#664), a token is good only for the kind of way it was given on
 //!   ([`Pairing::by_way`]): one that went in plain text on the box's own Wi-Fi opens nothing on somebody else's network. A screen that is used
 //!   on both has a token for each, under one name; it is listed once, and forgotten as one.
@@ -273,6 +274,13 @@ impl Pairing {
         let code: String = b.iter().map(|x| LETTERS[usize::from(x % 32)] as char).collect();
         self.links.push(Link { code: code.clone(), until: now + PIN_MS, by: by.map(Into::into), readonly });
         code
+    }
+
+    /// Somebody may have heard this link's code: it is good no more. Whether there was such a link.
+    pub fn spoil(&mut self, code: &str) -> bool {
+        let (code, n) = (code.to_ascii_uppercase(), self.links.len());
+        self.links.retain(|l| !same(l.code.as_bytes(), code.as_bytes()));
+        self.links.len() < n
     }
 
     /// Pair a screen with a link's code. A name that another has gets a number.

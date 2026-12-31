@@ -2382,6 +2382,14 @@ impl Hub {
         out
     }
 
+    /// A pairing link was opened in plain text on a network that is not the box's own, where anybody may listen (#764): it is good no more.
+    pub fn spoil_link(&mut self, code: &str) -> Out {
+        if self.pairing.spoil(code) {
+            eprintln!("a pairing link was opened without encryption on a network that is not the box's own: it is good no more");
+        }
+        Out::default()
+    }
+
     /// Where an update may be sent, once the port is open.
     pub fn web_port(&mut self, port: u16, now: u64) -> Out {
         self.web_port = Some(port);
