@@ -146,6 +146,12 @@ private slots:
         QVERIFY(paired->hasPassword() && paired->wrong().isEmpty());
         QVERIFY(engine->lines.contains("PASSWORD \"rink kiosk 88\""));
         QVERIFY(sent.size() >= 2 && sent.filter("kiosk").isEmpty() && sent.filter("password").isEmpty());
+        // typed in the terminal, with what Engine takes between the words
+        for (const char *typed : {"PASSWORD  \"rink kiosk 88\"", "password\t\"rink kiosk 88\"", " PASSWORD \"rink kiosk 88\"", "PAIR  PASSWORD \"rink kiosk 88\" Desk"})
+            client->request(typed, nullptr);
+        QVERIFY(sent.filter("kiosk").isEmpty());
+        client->request("PASSWORD NONE", nullptr);
+        QVERIFY(sent.last().contains("PASSWORD NONE"));
         engine->push("PASSWORD\r\n{\"set\":false}");
         QTRY_VERIFY(!paired->hasPassword());
     }
