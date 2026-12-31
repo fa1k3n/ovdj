@@ -1490,9 +1490,9 @@ Needs: B1.
 
 ### B11. A DJ controller **[HW]**
 
-Covers: DC-111, DC-112, DC-113, DC-114, DC-115, DC-116, DC-121, DC-174
+Covers: DC-111, DC-112, DC-113, DC-114, DC-115, DC-116, DC-121, DC-174, RW-59
 Needs: a DJ controller with a USB cable, the standard game with songs on **Home goal** and **Break music**, and the headphones of A30 for
-step 6. No other DJ program runs. Nobody has tried a real controller yet, so write down its make and model, and what does not work. If you
+step 6, and a paired phone for step 14. No other DJ program runs. Nobody has tried a real controller yet, so write down its make and model, and what does not work. If you
 can, do steps 1 to 5 on Windows too.
 
 1. Plug it in and open **Setup › Controllers**. → It is shown by its name under **Add a controller** within some seconds. Press **Add**. →
@@ -1519,6 +1519,8 @@ can, do steps 1 to 5 on Windows too.
 12. Pull out the cable while music plays. → The music goes on, and Setup says "Not plugged in". Put it back. → It works again, and
     the lights are right.
 13. Switch the controller off in the list. → Its lights go out, and its buttons do nothing.
+14. Switch it on again, and open **In-game** on the phone. Play the break music. Move its fader up and down without a stop, and with the other hand press **Pause** on
+    the desk, and then **Resume**. → The phone shows each within half a second, while the fader still moves.
 
 ### B12. A Contour ShuttlePRO v2 **[HW]**
 
@@ -1800,7 +1802,7 @@ Needs: the standard game with songs, the clock not started, and nothing playing.
 
 ### C14. Plan the songs on a tablet and a phone **[HW]**
 
-Covers: RW-58
+Covers: RW-58, RW-61
 Needs: C1 with full access, the standard game with songs, and the desk's **Set list** open under **Covers** beside it.
 
 1. Press **Planning** on a tablet. → The library at the left, and each shortcut with its songs as covers, as on the desk.
@@ -1811,6 +1813,8 @@ Needs: C1 with full access, the standard game with songs, and the desk's **Set l
 5. Press **Planning** on a phone, then **Library**, a song, and **Add to Home goal**. → It is last on **Home goal**.
 6. Tap it there, and press **Take away**. → It is gone.
 7. Play **Home goal** and tap the song that plays. → It cannot be moved. **Stop music** and **Stop now** are at the bottom.
+8. On the phone, press the three switches of **Break music** one after the other. → Each says what it does now: plays on by itself, shuffle,
+   repeat. The desk shows the same. Turn shuffle and repeat on and play **Break music** to its end. → After its last song comes one more.
 
 
 ## Part D. Two computers: Engine and the desk
@@ -2781,7 +2785,7 @@ Write **OK**, **Fail** or **Skipped**, and a few words.
 | B8 | Bitfocus Companion | laptop, Companion [HW] | |
 | B9 | The transitions on the deck | laptop, deck [HW] | |
 | B10 | The keys go with the game type | laptop, deck [HW] | |
-| B11 | A DJ controller | laptop, a DJ controller, headphones [HW] | |
+| B11 | A DJ controller | laptop, a DJ controller, headphones, phone [HW] | |
 | B12 | A Contour ShuttlePRO v2 | laptop, ShuttlePRO, headphones [HW] | |
 | B13 | The deck's greeting | laptop, Stream Deck [HW] | |
 | B14 | The deck moves with the music | laptop, Stream Deck [HW] | |
