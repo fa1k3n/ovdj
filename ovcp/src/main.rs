@@ -66,6 +66,19 @@ struct Sp {
     window: bool,
 }
 
+/// Whether the computer's clock follows the internet's: the kernel then knows how far off it may be, as `timedatectl` asks it. Where that
+/// cannot be asked it is taken to be right, as such a computer has a clock that runs while it is off.
+#[cfg(target_os = "linux")]
+fn clock_is_right() -> bool {
+    // SAFETY: all zeros is a timex that changes nothing, and it outlives the call.
+    let mut t: libc::timex = unsafe { std::mem::zeroed() };
+    unsafe { libc::adjtimex(&mut t) >= 0 && t.maxerror < 16_000_000 }
+}
+#[cfg(not(target_os = "linux"))]
+fn clock_is_right() -> bool {
+    true
+}
+
 /// How long a Linux computer has been on, ms, its sleep too. The engine's own clock ([`std::time::Instant`]) stands still there
 /// while the computer sleeps, and a sleep would look as if somebody set the clock.
 fn up_ms() -> Option<u64> {
@@ -221,7 +234,7 @@ async fn main() -> std::io::Result<()> {
     hub = hub.with_clock(Box::new(move |_| {
         let t = chrono::Local::now();
         let up = up_ms().unwrap_or(up + started.elapsed().as_millis() as u64);
-        ovcp::playlog::Stamp { ms: t.timestamp_millis().max(0) as u64, up, text: t.format("%Y-%m-%dT%H:%M:%S%.3f%:z").to_string() }
+        ovcp::playlog::Stamp { ms: t.timestamp_millis().max(0) as u64, up, sure: clock_is_right(), text: t.format("%Y-%m-%dT%H:%M:%S%.3f%:z").to_string() }
     }));
     hub = hub.with_store(Box::new(store));
     hub.setup_file = config_file.map(|f| f.display().to_string());

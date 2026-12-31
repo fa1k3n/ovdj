@@ -803,6 +803,12 @@ pub enum Command {
     Pair(Option<PairWith>),
     /// `PAIR LINK [READONLY]` (#764): a link that pairs one more screen, which may then only read.
     PairLink(bool),
+    /// `PAIR PASSWORD "password" "name"` (#763): pair this screen with the engine's password.
+    PairPassword(Secret, String),
+    /// `PASSWORD`, `PASSWORD "new"` or `PASSWORD NONE` (#763): whether there is one, another, or none.
+    Password(PasswordOp),
+    /// `KEEP "name" ON|OFF` (#770): a paired screen is kept, or let in for a time.
+    Keep(String, bool),
     /// `PAIRED`: the paired screens.
     Paired,
     /// `UNPAIR "name"`: forget a paired screen.
@@ -833,6 +839,23 @@ pub fn is_code(s: &str) -> bool {
     s.len() == CODE && s.bytes().all(|b| b.is_ascii_alphanumeric())
 }
 
+/// What is never written anywhere, a log least of all.
+#[derive(Clone, PartialEq, Eq)]
+pub struct Secret(pub String);
+
+impl std::fmt::Debug for Secret {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.write_str("Secret")
+    }
+}
+
+#[derive(Clone, Debug, PartialEq)]
+pub enum PasswordOp {
+    Info,
+    Set(Secret),
+    Clear,
+}
+
 /// `PAIR pin "name" [READONLY]`, and `PAIR code ["name"]` with the code of a link.
 #[derive(Clone, Debug, PartialEq)]
 pub struct PairWith {
@@ -845,7 +868,14 @@ impl Command {
     /// What a screen that is not paired may send (and a screen on the server's own machine always may):
     /// saying who it is, pairing, and the framing.
     pub fn before_pairing(&self) -> bool {
-        matches!(self, Command::Hello { .. } | Command::Pair(Some(_)) | Command::Ping(_) | Command::Messages(_) | Command::Version | Command::Bye)
+        matches!(self, Command::Hello { .. }
+                | Command::Pair(Some(_))
+                | Command::PairPassword(..)
+                | Command::Ping(_)
+                | Command::Messages(_)
+                | Command::Version
+                | Command::Bye
+        )
     }
 
     /// What only an admin screen may send (#232): what shows the play log, and a private session, which is not in it.
@@ -1530,6 +1560,8 @@ fn command(name: &str, p: &[String]) -> Result<Command, Refusal> {
             [k] if k.eq_ignore_ascii_case("LINK") => Command::PairLink(false),
             [k, r] if k.eq_ignore_ascii_case("LINK") && r.eq_ignore_ascii_case("READONLY") => Command::PairLink(true),
             [k, ..] if k.eq_ignore_ascii_case("LINK") => return Err(Refusal::Bad),
+            [k, password, name] if k.eq_ignore_ascii_case("PASSWORD") => Command::PairPassword(Secret(password.clone()), name.clone()),
+            [k, rest @ ..] if k.eq_ignore_ascii_case("PASSWORD") => return Err(if rest.len() < 2 { Refusal::Missing } else { Refusal::Bad }),
             // a link's code says itself what the screen may do, and needs no name
             [code] if is_code(code) => Command::Pair(Some(PairWith { pin: code.clone(), name: "Device".into(), readonly: false })),
             [code, _, _, ..] if is_code(code) => return Err(Refusal::Bad),
@@ -1543,6 +1575,18 @@ fn command(name: &str, p: &[String]) -> Result<Command, Refusal> {
                 Command::Pair(Some(PairWith { pin: pin.clone(), name: name.clone(), readonly }))
             }
         },
+        "PASSWORD" => {
+            none_after(1)?;
+            Command::Password(match p.first() {
+                None => PasswordOp::Info,
+                Some(k) if k.eq_ignore_ascii_case("NONE") => PasswordOp::Clear,
+                Some(new) => PasswordOp::Set(Secret(new.clone())),
+            })
+        }
+        "KEEP" => {
+            none_after(2)?;
+            Command::Keep(p.first().ok_or(Refusal::Missing)?.clone(), on_off(p.get(1).ok_or(Refusal::Missing)?)?)
+        }
         "PAIRED" => {
             none_after(0)?;
             Command::Paired
@@ -2336,6 +2380,16 @@ mod tests {
         assert_eq!(parse("PAIR K7QM2XWD9RTB4HNC").cmd, code("Device"));
         assert_eq!(parse("PAIR K7QM2XWD9RTB4HNC iPhone").cmd, code("iPhone"));
         assert_eq!(parse("PAIR K7QM2XWD9RTB4HNC iPhone READONLY").cmd, Err(Refusal::Bad), "the code says that");
+        assert_eq!(parse(r#"PAIR password "puck 4 night" Desk"#).cmd, Ok(Command::PairPassword(Secret("puck 4 night".into()), "Desk".into())));
+        assert_eq!(parse("PAIR PASSWORD x").cmd, Err(Refusal::Missing));
+        assert_eq!(parse("PAIR PASSWORD x y READONLY").cmd, Err(Refusal::Bad));
+        assert_eq!(parse("PASSWORD").cmd, Ok(Command::Password(PasswordOp::Info)));
+        assert_eq!(parse("PASSWORD none").cmd, Ok(Command::Password(PasswordOp::Clear)));
+        assert_eq!(parse("PASSWORD None-of-you").cmd, Ok(Command::Password(PasswordOp::Set(Secret("None-of-you".into())))));
+        assert!(!format!("{:?}", parse("PASSWORD None-of-you").cmd).contains("None-of-you"), "never in a log");
+        assert_eq!(parse("KEEP Phone on").cmd, Ok(Command::Keep("Phone".into(), true)));
+        assert_eq!(parse("KEEP Phone").cmd, Err(Refusal::Missing));
+        assert_eq!(parse("KEEP Phone maybe").cmd, Err(Refusal::Bad));
         assert_eq!(parse("PAIRED").cmd, Ok(Command::Paired));
         assert_eq!(parse(r#"UNPAIR "Score board""#).cmd, Ok(Command::Unpair("Score board".into())));
         assert_eq!(parse("UNPAIR").cmd, Err(Refusal::Missing));
@@ -2345,7 +2399,7 @@ mod tests {
     #[test]
     fn what_a_screen_may_send_before_pairing_and_read_only() {
         let cmd = |l: &str| parse(l).cmd.unwrap();
-        for l in ["HELLO 0.1 x", "PAIR 123456 x", "PING", "MESSAGES IDS", "VERSION", "BYE"] {
+        for l in ["HELLO 0.1 x", "PAIR 123456 x", "PAIR PASSWORD x y", "PING", "MESSAGES IDS", "VERSION", "BYE"] {
             assert!(cmd(l).before_pairing() && cmd(l).reads_only(), "{l}");
         }
         for l in [
@@ -2390,6 +2444,9 @@ mod tests {
             "PAIR LINK",
             "PAIRED",
             "UNPAIR x",
+            "KEEP x ON",
+            "PASSWORD",
+            "PASSWORD NONE",
             "PLAY 1-60",
             "MIXER 1 DUCK 0.2",
             "LOADBG 1-60 a",

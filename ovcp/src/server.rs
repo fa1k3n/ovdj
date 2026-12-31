@@ -389,6 +389,7 @@ impl Net {
 
     /// Encrypt (#664): with this key on ports of their own ([`serve_secure`]), and plain text only from this computer and on `plain`.
     pub fn with_secure(mut self, identity: Identity, plain: Option<Own>) -> Net {
+        crate::password::attach(&self.to);
         self.secure = Some((identity, plain));
         self
     }
@@ -426,9 +427,10 @@ impl Net {
         (self.trusted)(peer.addr.ip()) || self.to.paired(token, peer.way == Way::Secure).await.is_some_and(|(_, readonly)| !readonly)
     }
 
-    async fn connect(&self, peer: Peer) -> (Id, Rx, Arc<Waiting>) {
+    /// `tcp`: not from a browser, which has no way to that port when it is encrypted.
+    async fn connect(&self, peer: Peer, tcp: bool) -> (Id, Rx, Arc<Waiting>) {
         let own = (self.trusted)(peer.addr.ip());
-        let new = self.to.connect(|hub| hub.connect_by(own, peer.way == Way::Secure)).await;
+        let new = self.to.connect(|hub| hub.connect_by(own, peer.way == Way::Secure, tcp && peer.way == Way::Secure)).await;
         self.lines.lock().unwrap_or_else(|p| p.into_inner()).insert(new.0, peer.addr);
         new
     }
@@ -635,7 +637,7 @@ const ONLY_ENCRYPTED: &str = "x-ovdj-only-encrypted";
 /// One screen over TCP, encrypted or not.
 async fn line_by_line(s: Net, guest: Guest, peer: Peer) {
     let (rd, mut wr) = tokio::io::split(guest);
-    let (id, mut rx, waiting) = s.connect(peer).await;
+    let (id, mut rx, waiting) = s.connect(peer, true).await;
     s.say(peer.addr, format_args!("#{id} {peer} connected (TCP{})", if peer.way == Way::Secure { ", encrypted" } else { "" }));
     let w = waiting.clone();
     let writer = tokio::spawn(async move {
@@ -800,7 +802,7 @@ pub(crate) fn host_ok(host: Option<&str>, names: &[String]) -> bool {
 
 /// One screen over WebSocket: what the hub has for it goes out as one text message per turn.
 async fn websocket(s: Net, sock: WebSocket, peer: Peer) {
-    let (id, rx, waiting) = s.connect(peer).await;
+    let (id, rx, waiting) = s.connect(peer, false).await;
     s.say(peer.addr, format_args!("#{id} {peer} connected (WebSocket)"));
     tokio::select! {
         _ = talk(&s, id, peer, sock, rx, &waiting) => {}

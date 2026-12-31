@@ -16,11 +16,19 @@
 //! - On a box, where some ways in are encrypted and others not (#664), a token is good only for the kind of way it was given on
 //!   ([`Pairing::by_way`]): one that went in plain text on the box's own Wi-Fi opens nothing on somebody else's network. A screen that is used
 //!   on both has a token for each, under one name; it is listed once, and forgotten as one.
+//! - On a box a screen that came by a PIN or a link is let in for [`LEASE_S`] (#770), counted while the engine runs, and by the clock when that
+//!   is known to be right ([`Pairing::lend`]). It is never put out while it is connected, nor before it has been away for [`AWAY_MS`]. A
+//!   screen that is kept itself may keep it ([`Pairing::keep`]).
+//! - On a box OV DJ Desktop may pair with the engine's password instead (#763), and is kept. Wrong ones are counted for themselves and close
+//!   only that way in. Here is only what it is kept as; the slow work is for `password.rs`.
+
+use std::collections::HashMap;
 
 use serde::{Deserialize, Serialize};
 use sha2::{Digest, Sha256};
 
 use crate::line::CODE;
+pub use crate::words::Hashed;
 
 /// How long a PIN lasts, and a link's code.
 pub const PIN_MS: u64 = 5 * 60_000;
@@ -30,6 +38,12 @@ pub const TRIES: u32 = 5;
 const LONGEST_MS: u64 = 60 * 60_000;
 /// The wrong PINs are forgotten when a screen has paired, and after this long without one.
 const FORGET_MS: u64 = 24 * 60 * 60_000;
+/// How long a screen that came by a PIN or a link is let in on a box, in seconds (#770).
+pub const LEASE_S: u64 = 6 * 3600;
+/// When that is over it is forgotten after so long away: a phone whose screen goes dark is away too.
+pub const AWAY_MS: u64 = 15 * 60_000;
+/// What is left is saved this often: a plug that is pulled gives nobody more than this.
+const SAVE_MS: u64 = 5 * 60_000;
 
 /// What a screen may do.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -50,6 +64,47 @@ impl Access {
             Access::Full => "full",
         }
     }
+}
+
+/// How a screen was let in.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "lowercase")]
+pub enum Way {
+    Pin,
+    /// A link's code (#764).
+    Code,
+    /// The engine's password (#763).
+    Password,
+}
+
+/// Wrong tries at a secret: they close the way in, for longer each time.
+#[derive(Default)]
+struct Wrong {
+    n: u32,
+    last: u64,
+}
+
+impl Wrong {
+    /// One more; for how long it closes the way in, if it does.
+    fn add(&mut self, now: u64) -> Option<u64> {
+        if now >= self.last + FORGET_MS {
+            self.n = 0;
+        }
+        self.n = self.n.saturating_add(1);
+        self.last = now;
+        // 5 minutes, then twice as long each time, at most an hour
+        let times = (self.n / TRIES).saturating_sub(1).min(10);
+        self.n.is_multiple_of(TRIES).then_some((PIN_MS << times).min(LONGEST_MS))
+    }
+}
+
+/// What [`Pairing::lend`] found.
+#[derive(Debug, Default, PartialEq)]
+pub struct Lent {
+    /// The names of those whose time is over: they are forgotten.
+    pub over: Vec<String>,
+    /// It is time to save the screens.
+    pub save: bool,
 }
 
 /// A paired screen, as kept on disk.
@@ -75,6 +130,15 @@ pub struct Screen {
     /// The screen whose link let it in (#764). None: a PIN, or the box's own display.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub by: Option<String>,
+    /// None: by an engine that did not say.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub way: Option<Way>,
+    /// What is left of the time it is let in for, in seconds. None: it is kept.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub left: Option<u64>,
+    /// When that is over, Unix seconds, once a clock that is right has said what time it is.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    until: Option<u64>,
 }
 
 /// A link that nobody has used yet.
@@ -102,6 +166,8 @@ const LETTERS: &[u8; 32] = b"0123456789ABCDEFGHJKMNPQRSTVWXYZ";
 struct File {
     version: u32,
     screens: Vec<Screen>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    password: Option<Hashed>,
 }
 
 /// Random bytes: the operating system's in the server, a fixed sequence in tests.
@@ -130,9 +196,17 @@ pub struct Pairing {
     /// The PIN and until when (hub ms); None while closed.
     pin: Option<String>,
     until: u64,
-    /// Wrong PINs since a screen paired, and when the last one came.
-    wrong: u32,
-    last_wrong: u64,
+    /// Wrong PINs since a screen paired.
+    wrong: Wrong,
+    password: Option<Hashed>,
+    /// Tries at it, and until when they have closed it.
+    tries: Wrong,
+    shut: u64,
+    /// Until when (hub ms) the time that is left has been counted, and when that was saved.
+    counted: u64,
+    saved: u64,
+    /// When a screen was last connected, by its name and kind of way: only those that have been here since the start.
+    here: HashMap<(String, bool), u64>,
     links: Vec<Link>,
     random: Random,
     by_way: bool,
@@ -140,11 +214,25 @@ pub struct Pairing {
 
 impl Pairing {
     pub fn new(random: Random) -> Pairing {
-        Pairing { screens: Vec::new(), pin: None, until: 0, wrong: 0, last_wrong: 0, links: Vec::new(), random, by_way: false }
+        Pairing {
+            screens: Vec::new(),
+            pin: None,
+            until: 0,
+            wrong: Wrong::default(),
+            password: None,
+            tries: Wrong::default(),
+            shut: 0,
+            counted: 0,
+            saved: 0,
+            here: HashMap::new(),
+            links: Vec::new(),
+            random,
+            by_way: false,
+        }
     }
 
     /// A token is good only for the kind of way it was given on, encrypted or not. Screens from before that are forgotten: what was sent in
-    /// plain text on somebody else's network may have been heard.
+    /// plain text on somebody else's network may have been heard. It is a box then, and lets screens in for a time.
     pub fn by_way(mut self) -> Pairing {
         self.by_way = true;
         self
@@ -173,6 +261,7 @@ impl Pairing {
     pub fn load(&mut self, json: &str) -> Result<bool, String> {
         let f: File = serde_json::from_str(json).map_err(|e| format!("the paired devices cannot be read ({e})"))?;
         self.screens = f.screens;
+        self.password = f.password;
         let mut old = false;
         for s in self.screens.iter_mut().filter(|s| !s.key.starts_with(HASHED)) {
             s.key = kept(&s.key);
@@ -190,7 +279,7 @@ impl Pairing {
     }
 
     pub fn to_json(&self) -> String {
-        serde_json::to_string_pretty(&File { version: 1, screens: self.screens.clone() }).expect("the screens as JSON")
+        serde_json::to_string_pretty(&File { version: 1, screens: self.screens.clone(), password: self.password.clone() }).expect("the screens as JSON")
     }
 
     pub fn screens(&self) -> &[Screen] {
@@ -224,7 +313,7 @@ impl Pairing {
     pub fn set_pin(&mut self, pin: &str, now: u64) {
         self.pin = Some(pin.to_string());
         self.until = now + PIN_MS;
-        self.wrong = 0;
+        self.wrong.n = 0;
     }
 
     /// Pair a screen, over an encrypted connection or not: its token. A screen of the same name paired before is replaced (a tablet paired again).
@@ -232,38 +321,166 @@ impl Pairing {
         let (current, _) = self.pin(now);
         let Some(current) = current else { return Err(PairError::Closed) };
         if !same(pin.as_bytes(), current.as_bytes()) {
-            if now >= self.last_wrong + FORGET_MS {
-                self.wrong = 0;
-            }
-            self.wrong = self.wrong.saturating_add(1);
-            self.last_wrong = now;
-            if self.wrong.is_multiple_of(TRIES) {
+            if let Some(ms) = self.wrong.add(now) {
                 self.pin = None;
-                self.until = now + self.closes_for();
+                self.until = now + ms;
             }
             return Err(PairError::Wrong);
         }
         if !name_ok(name) {
             return Err(PairError::Wrong);
         }
-        let way = self.by_way.then_some(secure);
-        self.screens.retain(|s| s.name != name || s.secure != way);
-        self.links.retain(|l| l.by.as_deref() != Some(name));
-        let token = self.add(name, readonly, None, secure, wall);
+        let token = self.anew(name, readonly, Way::Pin, secure, wall);
         // A PIN pairs one screen.
         self.new_pin(now);
-        self.wrong = 0;
+        self.wrong.n = 0;
         Ok(token)
     }
 
+    /// A screen in the place of the one that had its name.
+    fn anew(&mut self, name: &str, readonly: bool, how: Way, secure: bool, wall: u64) -> String {
+        let way = self.by_way.then_some(secure);
+        self.screens.retain(|s| s.name != name || s.secure != way);
+        self.links.retain(|l| l.by.as_deref() != Some(name));
+        self.add(name, readonly, None, how, secure, wall)
+    }
+
     /// A screen more, and its token.
-    fn add(&mut self, name: &str, readonly: bool, by: Option<String>, secure: bool, wall: u64) -> String {
+    fn add(&mut self, name: &str, readonly: bool, by: Option<String>, how: Way, secure: bool, wall: u64) -> String {
         let mut b = [0u8; 32];
         (self.random)(&mut b);
         let token: String = b.iter().map(|x| format!("{x:02x}")).collect();
         let secure = self.by_way.then_some(secure);
-        self.screens.push(Screen { name: name.into(), key: kept(&token), readonly, admin: false, paired: wall, last_seen: wall, secure, by });
+        self.screens.push(Screen {
+            name: name.into(),
+            key: kept(&token),
+            readonly,
+            admin: false,
+            paired: wall,
+            last_seen: wall,
+            secure,
+            by,
+            way: Some(how),
+            left: (self.by_way && how != Way::Password).then_some(LEASE_S),
+            until: None,
+        });
         token
+    }
+
+    /// Whether the engine has a password.
+    pub fn has_password(&self) -> bool {
+        self.password.is_some()
+    }
+
+    /// Another password, or none. No screen is forgotten for it.
+    pub fn set_password(&mut self, to: Option<Hashed>) {
+        self.password = to;
+        (self.tries.n, self.shut) = (0, 0);
+    }
+
+    /// Somebody tries the password: what to compare it with. It is counted as wrong until [`Pairing::pair_by_password`] says otherwise, as many
+    /// may come at once while one is looked at.
+    pub fn try_password(&mut self, name: &str, now: u64) -> Result<Hashed, PairError> {
+        let Some(is) = self.password.clone().filter(|_| now >= self.shut) else { return Err(PairError::Closed) };
+        if !name_ok(name) {
+            return Err(PairError::Wrong);
+        }
+        if let Some(ms) = self.tries.add(now) {
+            self.shut = now + ms;
+        }
+        Ok(is)
+    }
+
+    /// How long the password is closed for, ms.
+    pub fn password_shut(&self, now: u64) -> u64 {
+        self.shut.saturating_sub(now)
+    }
+
+    /// The password was the one that is `against`: pair the screen, and keep it. Not when there is another password by now.
+    pub fn pair_by_password(&mut self, against: &Hashed, name: &str, secure: bool, wall: u64) -> Result<String, PairError> {
+        if self.password.as_ref() != Some(against) {
+            return Err(PairError::Wrong);
+        }
+        (self.tries.n, self.shut) = (0, 0);
+        Ok(self.anew(name, false, Way::Password, secure, wall))
+    }
+
+    /// Time goes on: what is left for those who are let in for a time (#770). `here` are the names of those that are connected, and by which
+    /// kind of way; `real` is the time, Unix seconds, when the clock is known to be right. A box has none while it is off, so only then what
+    /// passed meanwhile counts.
+    pub fn lend(&mut self, here: &[(&str, bool)], real: Option<u64>, now: u64) -> Lent {
+        let mut out = Lent::default();
+        let passed = now.saturating_sub(self.counted) / 1000;
+        if !self.by_way || passed == 0 {
+            return out;
+        }
+        self.counted += passed * 1000;
+        for (name, secure) in here {
+            self.here.insert((name.to_string(), *secure), now);
+        }
+        for s in &mut self.screens {
+            let Some(left) = s.left.as_mut() else { continue };
+            *left = left.saturating_sub(passed);
+            if let Some(t) = real {
+                out.save |= s.until.is_none();
+                *left = (*left).min(s.until.get_or_insert(t + *left).saturating_sub(t));
+            }
+        }
+        let seen = &self.here;
+        self.screens.retain(|s| {
+            let secure = s.secure == Some(true);
+            let over = s.left == Some(0)
+                && !here.contains(&(s.name.as_str(), secure))
+                && match seen.get(&(s.name.clone(), secure)) {
+                    Some(last) => now >= last + AWAY_MS,
+                    // not here since the start: it was over while the box was off, or it had that long to come
+                    None => now >= AWAY_MS || real.zip(s.until).is_some_and(|(t, u)| t >= u + AWAY_MS / 1000),
+                };
+            if over {
+                out.over.push(s.name.clone());
+            }
+            !over
+        });
+        let gone = |by: &Option<String>| by.as_ref().is_some_and(|b| out.over.contains(b) && !self.screens.iter().any(|s| s.name == *b));
+        self.links.retain(|l| !gone(&l.by));
+        let lent = self.screens.iter().any(|s| s.left.is_some());
+        out.save |= !out.over.is_empty() || lent && now >= self.saved + SAVE_MS;
+        if out.save {
+            self.saved = now;
+        }
+        out
+    }
+
+    /// Keep a screen, or let it in for a time from now: 404 when none has that name, 403 for an admin, who is always kept.
+    pub fn keep(&mut self, name: &str, on: bool) -> Result<(), u16> {
+        let its = || self.screens.iter().filter(|s| s.name == name);
+        if its().next().is_none() {
+            return Err(404);
+        }
+        if !on && its().any(|s| s.admin) {
+            return Err(403);
+        }
+        for s in self.screens.iter_mut().filter(|s| s.name == name) {
+            (s.left, s.until) = ((!on && self.by_way).then_some(LEASE_S), None);
+        }
+        Ok(())
+    }
+
+    /// Whether this screen may keep others, and set the password: one that is kept itself, or any while none is, as a box with nothing but
+    /// phones has nobody else. Else a phone that was let in for a time could keep itself.
+    pub fn may_keep(&self, name: Option<&str>, secure: bool) -> bool {
+        let keeps = |s: &Screen| s.left.is_none() && !s.readonly;
+        !self.screens.iter().any(keeps) || self.of(name, secure).is_some_and(keeps)
+    }
+
+    /// What is left for this screen; None: it is kept.
+    pub fn left(&self, name: &str, secure: bool) -> Option<u64> {
+        self.of(Some(name), secure)?.left
+    }
+
+    fn of(&self, name: Option<&str>, secure: bool) -> Option<&Screen> {
+        let way = self.by_way.then_some(secure);
+        self.screens.iter().find(|s| Some(s.name.as_str()) == name && s.secure == way)
     }
 
     /// The code of a new link, instead of the one that this screen made before.
@@ -298,14 +515,8 @@ impl Pairing {
             name.chars().take(LONGEST_NAME - end.len()).chain(end.chars()).collect::<String>()
         };
         let name = if taken(name) { (2..).map(numbered).find(|n| !taken(n)).expect("a number that is free") } else { name.to_string() };
-        let token = self.add(&name, readonly, by.clone(), secure, wall);
+        let token = self.add(&name, readonly, by.clone(), Way::Code, secure, wall);
         Ok(ByLink { name, token, readonly, by })
-    }
-
-    /// How long the wrong PINs so far close pairing: 5 minutes, then twice as long each time, at most an hour.
-    fn closes_for(&self) -> u64 {
-        let times = (self.wrong / TRIES).saturating_sub(1).min(10);
-        (PIN_MS << times).min(LONGEST_MS)
     }
 
     /// The screen this token belongs to, when it comes over such a connection.
@@ -322,7 +533,7 @@ impl Pairing {
         }
     }
 
-    /// Make a screen an admin, or no longer: 404 when none has that name, 403 for one that may only read.
+    /// Make a screen an admin, who is kept, or no longer: 404 when none has that name, 403 for one that may only read.
     pub fn admin(&mut self, name: &str, on: bool) -> Result<(), u16> {
         let mut r = Err(404);
         for s in self.screens.iter_mut().filter(|s| s.name == name) {
@@ -330,6 +541,9 @@ impl Pairing {
                 r = r.or(Err(403));
             } else {
                 s.admin = on;
+                if on {
+                    (s.left, s.until) = (None, None);
+                }
                 r = Ok(());
             }
         }
@@ -337,6 +551,7 @@ impl Pairing {
     }
 
     /// The screens, each once: one that has paired on both kinds of way may do what it may on either, and was seen when it was last.
+    /// Let in for a time on one of them, it is listed so: keeping it is then for both.
     pub fn listed(&self) -> Vec<Screen> {
         let mut all: Vec<Screen> = Vec::new();
         for s in &self.screens {
@@ -346,8 +561,9 @@ impl Pairing {
                     a.readonly &= s.readonly;
                     a.admin |= s.admin;
                     if s.paired >= a.paired {
-                        (a.paired, a.by) = (s.paired, s.by.clone());
+                        (a.paired, a.by, a.way) = (s.paired, s.by.clone(), s.way);
                     }
+                    a.left = a.left.into_iter().chain(s.left).min();
                     a.last_seen = a.last_seen.max(s.last_seen);
                 }
             }
@@ -371,7 +587,7 @@ impl Pairing {
 
 const LONGEST_NAME: usize = 60;
 
-fn name_ok(name: &str) -> bool {
+pub fn name_ok(name: &str) -> bool {
     (1..=LONGEST_NAME).contains(&name.chars().count()) && !name.chars().any(char::is_control)
 }
 
@@ -620,5 +836,173 @@ mod tests {
         assert_eq!(p.pair_by_link(&code, "", false, 0, 0), Err(PairError::Wrong));
         assert!(p.pair_by_link(&code, "x", false, 0, 0).is_ok(), "a bad name did not use it up");
         assert!(p.pin(0).0.is_none(), "it opens nothing for those who guess PINs");
+    }
+
+    /// A box, and a screen that a PIN lets in: over an encrypted connection.
+    fn lent(p: &mut Pairing, name: &str, now: u64) -> String {
+        let pin = p.pin(now).0.unwrap();
+        p.pair(&pin, name, false, true, now, 0).unwrap()
+    }
+
+    const SIX: u64 = LEASE_S * 1000;
+
+    /// Requirements: RP-237.
+    #[test]
+    fn a_pin_and_a_link_let_a_screen_in_for_six_hours_on_a_box_only() {
+        let mut p = Pairing::fixed().by_way();
+        let a = lent(&mut p, "Phone", 0);
+        let code = p.link(Some("Phone"), false, 0);
+        let b = p.pair_by_link(&code, "Tablet", false, 0, 0).unwrap().token;
+        assert_eq!((p.left("Phone", true), p.left("Tablet", false)), (Some(LEASE_S), Some(LEASE_S)));
+        assert_eq!(p.screens().iter().map(|s| s.way).collect::<Vec<_>>(), [Some(Way::Pin), Some(Way::Code)]);
+        assert!(p.lend(&[], None, SIX - 1000).over.is_empty() && p.screen(&a, true).is_some());
+        assert_eq!(p.lend(&[], None, SIX).over, ["Phone", "Tablet"]);
+        assert!(p.screen(&a, true).is_none() && p.screen(&b, false).is_none());
+
+        let mut p = Pairing::fixed();
+        let pin = p.pin(0).0.unwrap();
+        p.pair(&pin, "Phone", false, false, 0, 0).unwrap();
+        assert!(p.lend(&[], Some(1), 100 * SIX).over.is_empty() && p.screens()[0].left.is_none());
+    }
+
+    /// Requirements: RP-237.
+    #[test]
+    fn a_screen_in_use_is_never_put_out_and_one_that_goes_dark_has_a_quarter() {
+        let mut p = Pairing::fixed().by_way();
+        lent(&mut p, "Phone", 0);
+        let here: &[(&str, bool)] = &[("Phone", true)];
+        assert!(p.lend(here, None, 2 * SIX).over.is_empty());
+        assert_eq!(p.left("Phone", true), Some(0));
+        assert!(p.lend(&[], None, 2 * SIX + AWAY_MS - 1000).over.is_empty());
+        // back again: from the start
+        assert!(p.lend(here, None, 2 * SIX + AWAY_MS).over.is_empty());
+        assert!(p.lend(&[], None, 2 * SIX + 2 * AWAY_MS - 1000).over.is_empty());
+        // the same name by the other kind of way is another connection
+        assert_eq!(p.lend(&[("Phone", false)], None, 2 * SIX + 2 * AWAY_MS).over, ["Phone"]);
+    }
+
+    /// Requirements: RP-237.
+    #[test]
+    fn while_the_box_is_off_time_counts_only_where_the_clock_is_known() {
+        const DAY: u64 = 24 * 3600;
+        let again = |json: &str| {
+            let mut p = Pairing::fixed().by_way();
+            p.load(json).unwrap();
+            p
+        };
+        // no clock at all: two hours are gone, and a week in a bag is nothing
+        let mut p = Pairing::fixed().by_way();
+        lent(&mut p, "Phone", 0);
+        p.lend(&[], None, 2 * 3600_000);
+        let json = p.to_json();
+        let mut p = again(&json);
+        p.lend(&[], None, 1000);
+        assert_eq!(p.left("Phone", true), Some(LEASE_S - 2 * 3600 - 1));
+        // now it is right, for the first time: a clock that jumps takes nothing away
+        assert!(p.lend(&[], Some(1_800_000_000), 2000).save);
+        assert_eq!(p.left("Phone", true), Some(LEASE_S - 2 * 3600 - 2));
+        // the next day it is over at once, when the clock is right again and the phone is not there
+        let json = p.to_json();
+        let mut p = again(&json);
+        assert!(p.lend(&[], None, 1000).over.is_empty());
+        assert_eq!(p.lend(&[], Some(1_800_000_000 + DAY), 2000).over, ["Phone"]);
+        // in use it stays
+        let mut p = again(&json);
+        assert!(p.lend(&[("Phone", true)], Some(1_800_000_000 + DAY), 1000).over.is_empty());
+        assert!(p.lend(&[], Some(1_800_000_000 + DAY + 1), 2000).over.is_empty(), "and has its quarter");
+    }
+
+    /// Requirements: RP-237.
+    #[test]
+    fn what_is_left_is_saved_now_and_then_and_never_for_those_who_are_kept() {
+        let mut p = Pairing::fixed().by_way();
+        lent(&mut p, "Phone", 0);
+        let saves = |p: &mut Pairing| (1..=3600).filter(|s| p.lend(&[], None, s * 1000).save).count();
+        assert_eq!(saves(&mut p), 12);
+        let mut p = Pairing::fixed().by_way();
+        lent(&mut p, "Phone", 0);
+        p.keep("Phone", true).unwrap();
+        assert_eq!(saves(&mut p), 0);
+    }
+
+    /// Requirements: RP-237.
+    #[test]
+    fn only_a_screen_that_is_kept_keeps_others_unless_none_is() {
+        let mut p = Pairing::fixed().by_way();
+        assert_eq!(p.keep("Phone", true), Err(404));
+        lent(&mut p, "Phone", 0);
+        lent(&mut p, "Laptop", 0);
+        assert!(p.may_keep(Some("Phone"), true) && p.may_keep(None, true));
+        p.keep("Laptop", true).unwrap();
+        assert!(p.may_keep(Some("Laptop"), true) && !p.may_keep(Some("Phone"), true) && !p.may_keep(Some("Laptop"), false) && !p.may_keep(None, true));
+        p.keep("Laptop", false).unwrap();
+        assert_eq!(p.left("Laptop", true), Some(LEASE_S));
+        p.admin("Laptop", true).unwrap();
+        assert_eq!((p.left("Laptop", true), p.keep("Laptop", false)), (None, Err(403)), "an admin is kept");
+        // one that may only look keeps nobody
+        let mut p = Pairing::fixed().by_way();
+        let pin = p.pin(0).0.unwrap();
+        p.pair(&pin, "Board", true, true, 0, 0).unwrap();
+        p.keep("Board", true).unwrap();
+        lent(&mut p, "Phone", 0);
+        assert!(p.may_keep(Some("Phone"), true));
+    }
+
+    /// Requirements: RP-237.
+    #[test]
+    fn a_kept_name_that_pairs_anew_or_on_the_other_network_is_let_in_for_a_time() {
+        let mut p = Pairing::fixed().by_way();
+        lent(&mut p, "Phone", 0);
+        p.keep("Phone", true).unwrap();
+        let pin = p.pin(0).0.unwrap();
+        p.pair(&pin, "Phone", false, false, 0, 0).unwrap();
+        assert_eq!((p.left("Phone", true), p.left("Phone", false)), (None, Some(LEASE_S)));
+        assert_eq!(p.listed()[0].left, Some(LEASE_S));
+        assert_eq!(p.lend(&[], None, SIX).over, ["Phone"]);
+        assert_eq!((p.listed().len(), p.listed()[0].left), (1, None), "where it was kept it stays");
+        p.keep("Phone", true).unwrap();
+        lent(&mut p, "Phone", SIX);
+        assert_eq!(p.left("Phone", true), Some(LEASE_S), "whoever has a PIN and a kept name is not kept for it");
+    }
+
+    fn hashed(s: &str) -> Hashed {
+        Hashed { rounds: 1, salt: "00".into(), hash: s.into() }
+    }
+
+    /// Requirements: RP-238.
+    #[test]
+    fn the_password_pairs_and_keeps_and_is_closed_after_wrong_ones_for_itself() {
+        let mut p = Pairing::fixed().by_way();
+        assert_eq!(p.try_password("Laptop", 0), Err(PairError::Closed), "there is none");
+        p.set_password(Some(hashed("a")));
+        assert_eq!(p.try_password("", 0), Err(PairError::Wrong));
+        let is = p.try_password("Laptop", 0).unwrap();
+        let t = p.pair_by_password(&is, "Laptop", true, 7).unwrap();
+        assert!(p.screen(&t, true).is_some_and(|s| s.left.is_none() && s.way == Some(Way::Password) && !s.readonly));
+        let mut q = Pairing::fixed().by_way();
+        q.load(&p.to_json()).unwrap();
+        assert!(q.has_password() && q.screens() == p.screens());
+
+        let mut now = 0;
+        for minutes in [5, 10, 20, 40, 60, 60] {
+            for _ in 0..TRIES {
+                assert!(p.try_password("x", now).is_ok());
+            }
+            assert_eq!((p.try_password("x", now), p.password_shut(now)), (Err(PairError::Closed), minutes * 60_000));
+            now += minutes * 60_000;
+        }
+        assert!(p.pin(now).0.is_some(), "the PIN is as it was");
+        // the right one, looked at while others came: open again
+        let is = p.try_password("Laptop", now).unwrap();
+        for _ in 1..TRIES {
+            p.try_password("x", now).unwrap();
+        }
+        assert!(p.password_shut(now) > 0);
+        assert!(p.pair_by_password(&is, "Laptop", true, 7).is_ok() && p.password_shut(now) == 0);
+        // changed meanwhile
+        let is = p.try_password("Laptop", now).unwrap();
+        p.set_password(Some(hashed("b")));
+        assert_eq!(p.pair_by_password(&is, "Laptop", true, 7), Err(PairError::Wrong));
+        assert!(!p.screens().is_empty(), "nobody is forgotten for another password");
     }
 }

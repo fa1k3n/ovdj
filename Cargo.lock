@@ -1804,6 +1804,7 @@ dependencies = [
  "qrcodegen",
  "rcgen",
  "reqwest",
+ "ring",
  "rmcp",
  "rodio",
  "rustls",

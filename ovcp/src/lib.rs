@@ -50,6 +50,8 @@ pub mod mic;
 pub mod notice;
 pub mod ovr;
 pub mod pair;
+#[cfg(feature = "server")]
+pub mod password;
 pub mod playlog;
 pub mod ports;
 pub mod profixio;
