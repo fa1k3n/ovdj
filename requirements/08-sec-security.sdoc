@@ -410,6 +410,7 @@ PRIORITY: M
 VERIFICATION: T
 CLAUSE: EN 18031-1 6.4; EN 18031-1 6.9.1
 ISSUES: #733, #667
+DECISION: 0017
 TITLE: A kept Spotify login is encrypted
 STATEMENT: A Spotify login that is kept is on the card only encrypted, with a key made from the secret of the device that logged in, which the box does not have. One that is not kept is never written to the card.
 RELATIONS:
@@ -423,6 +424,7 @@ PRIORITY: M
 VERIFICATION: T
 CLAUSE: EN 18031-1 6.4; EN 18031-2 6.7
 ISSUES: #733, #770
+DECISION: 0017
 TITLE: A Spotify login does not outlive its owner
 STATEMENT: On a box a Spotify login goes at a restart, after 6 hours without a Spotify song, and when the device that logged in has been away for 4 hours, though never in the middle of a Spotify song. That device alone can choose to keep it. When the device is forgotten the login always goes.
 RELATIONS:
@@ -761,6 +763,7 @@ PRIORITY: M
 VERIFICATION: T
 CLAUSE: EN 18031-1 6.1; CRA Annex I, part I (2)(g)
 ISSUES: #737
+DECISION: 0019
 TITLE: The box's health stays on the box
 STATEMENT: How the box has been is kept in memory for some hours, and never written to the card or a log. Only a paired device with full access gets it, and nobody else is sent it.
 CARRIED_OUT_BY: RP-229
