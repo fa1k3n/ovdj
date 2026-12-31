@@ -38,7 +38,7 @@ const args = process.argv.slice(2);
 const opt = (k, d) => { const i = args.indexOf(k); return i >= 0 ? args[i + 1] : d; };
 const PORT = +opt('--port', 8080);
 const PROXY = opt('--proxy', null);
-const PAIRING = args.includes('--pair');
+let PAIRING = args.includes('--pair');   // or /fake/pairing?on=1: who comes from then on has to pair
 const TCP = opt('--tcp', null);
 const PIN = '123456';
 let kit = null, update = null, level = 'line-10', levelFails = false;
@@ -81,6 +81,9 @@ let session = { name: 'Saturday', modified: false };
 let alerts = [];   // what the scripts tell (/fake/alert)
 let wrong = {};    // what CHECK finds (/fake/check)
 let automation = [];   // the automations (/fake/goalsongs)
+// a real code (#764): the pairing link HTTP://OVDJ.LOCAL/P/K7QM2XWD9RTB4HNC
+const CODE = 'K7QM2XWD9RTB4HNC', QR_LINK = '1111111010001000001111111 1000001011001010001000001 1011101010011011101011101 1011101000001110101011101 1011101010110001101011101 1000001000100010001000001 1111111010101010101111111 0000000001000000100000000 1001111111110001110010111 0110110110010011000011100 0110111010011100001100001 0011000001100101101111010 1110111101011101111100010 1001010100100111111110100 1100101100111000101100100 1010010011110110110011011 1011011010001011111110111 0000000011011010100011000 1111111011111010101010111 1000001010110110100010000 1011101010111101111110001 1011101011111111101101011 1011101001011001100110011 1000001000111000100000010 1111111010100100001111111'.split(' ');
+let link = null;   // {by, readonly}: made, and not used yet
 let encrypted = false;   // plain http has only the way to https (/fake/encrypted)
 let noChannels = null, noLanes = null;   // the channels while /fake/nochannels has them gone
 
@@ -407,16 +410,30 @@ function run(c, p) {
       if (i > 0) {
         const t = tokens.get(p[i + 1]);
         if (!t || t.name !== p[2]) return [`503 ${cmd} FAILED`];
-        c.access = t.readonly ? 'readonly' : 'full'; c.name = t.name;
+        c.access = t.readonly ? 'readonly' : 'full'; c.name = c.screen = t.name;
       }
       return [ok(201), JSON.stringify({ server: 'OV DJ 0.1 (fake)', protocol: '0.1', access: c.access })];
     }
     case 'PAIR': {
       if (p.length === 1) return [ok(201), JSON.stringify({ pin: PIN, seconds: 300 })];
+      if (p[1].toUpperCase() === 'LINK') {
+        if (!kit) return ['501 PAIR FAILED'];
+        link = { by: c.screen || null, readonly: (p[2] || '').toUpperCase() === 'READONLY' };
+        return [ok(201), JSON.stringify({ code: CODE, url: `HTTP://OVDJ.LOCAL/P/${CODE}`, seconds: 300, readonly: link.readonly, qr: QR_LINK })];
+      }
+      if (p[1].length === 16) {
+        if (p[1] !== CODE || !link) return ['403 PAIR ERROR'];
+        const { by, readonly } = link, token = crypto.randomBytes(32).toString('hex'), taken = n => [...tokens.values()].some(t => t.name === n);
+        let name = p[2] || 'Device';
+        for (let i = 2; taken(name); i++) name = `${p[2]} ${i}`;
+        link = null; tokens.set(token, { name, readonly }); c.name = c.screen = name; c.access = readonly ? 'readonly' : 'full';
+        setTimeout(() => event('PAIRED', { name, readonly, by }), 20);
+        return [ok(201), JSON.stringify({ name, token, readonly, by })];
+      }
       if (p[1] !== PIN || !p[2]) return ['403 PAIR ERROR'];
       const token = crypto.randomBytes(32).toString('hex'), readonly = (p[3] || '').toUpperCase() === 'READONLY';
       tokens.set(token, { name: p[2], readonly });
-      c.access = readonly ? 'readonly' : 'full';
+      c.access = readonly ? 'readonly' : 'full'; c.name = c.screen = p[2];
       return [ok(201), JSON.stringify({ name: p[2], token, readonly })];
     }
     case 'UPDATE': {
@@ -822,6 +839,8 @@ const server = http.createServer((req, res) => {
     });
     return;
   }
+  const code = /^\/p\/([0-9a-z]{16})$/i.exec(u.pathname);
+  if (code) { res.writeHead(303, { location: `/#pair=${code[1].toUpperCase()}` }); return res.end(); }
   // a box on a network that is not its own (#664), after /fake/encrypted
   if (encrypted && u.pathname === '/') { res.setHeader('x-ovdj-only-encrypted', 'yes'); return res.end('<title>Open OV DJ encrypted</title>'); }
   if (u.pathname.startsWith('/fake/')) {
@@ -917,6 +936,7 @@ const server = http.createServer((req, res) => {
         break;
       }
       case '/fake/level': { if (q.fails !== undefined) levelFails = q.fails === '1'; if (q.is) { level = q.is; event('OUTPUTLEVEL', { level }); } break; }
+      case '/fake/pairing': PAIRING = !!q.on; break;
       case '/fake/kit': { const venue = q.venue || null; kit = { wifi: venue ? 'venue' : 'own', own: 'OV DJ', venue, password: 'abcd2345ef', address: !venue ? '10.42.0.1' : q.joining ? null : '192.168.7.31', country: 'SE', new: !!q.new, error: null }; break; }
       case '/fake/health': {   // ?how=hot, laptop or old (an engine that has never heard of it); &point=1: ten seconds more of it
         if (q.point) {

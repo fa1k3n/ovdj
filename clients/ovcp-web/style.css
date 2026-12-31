@@ -597,4 +597,15 @@ select.txt{max-width:320px}
 .gnew b{display:block;font-size:27px;font-weight:700;overflow-wrap:anywhere;margin:2px 0 12px;-webkit-user-select:text;user-select:text}.gnew span b{margin-bottom:0}
 .guide ol{padding-left:20px;margin-top:16px;line-height:1.4}.guide li{margin-bottom:9px}
 .gfoot{margin-top:auto;padding-top:22px;display:flex;justify-content:space-between}.gfoot .btnx{min-height:44px;padding:0 20px;font-size:16px}.gfoot .go{margin-left:auto}
+/* another device is let in with a QR code (#764) */
+#letbyok{margin-left:auto}
+.lethead{display:flex;justify-content:space-between;align-items:center;gap:12px}.lethead h1{margin:0}.lethead .btnx,.letat button{text-align:center}.lethead .btnx{flex:none;width:44px;height:44px;padding:0;font-size:18px}
+.letat{display:flex;gap:8px;margin:14px 0 16px}.letat button{flex:1;min-height:44px;border:1.5px solid var(--line);border-radius:9px;font-weight:600;color:var(--mute)}
+.letat button[hidden]{display:none}.letat .on{background:var(--navon);color:var(--text);border-color:var(--acc)}
+/* dark on white in every look: some cameras do not read it the other way round */
+.letqr svg{display:block;width:min(290px,100%);margin:0 auto;background:#fff;border-radius:10px}
+.guide .letlead{text-align:center;font-weight:600;margin-top:14px}.guide .letsays{text-align:center;font-size:14.5px;margin-top:8px}.guide .letlead:empty,.guide .letsays:empty{display:none}
+.letpin{display:block;text-align:center;font-size:44px;letter-spacing:.12em;font-variant-numeric:tabular-nums;color:var(--acc);margin-top:26px}
+.guide .letro{display:flex;align-items:center;gap:10px;min-height:44px;margin-top:8px;font-size:15px}.guide .letro[hidden]{display:none}.letro input{width:20px;height:20px;accent-color:var(--acc)}
+.letin{border:1.5px solid var(--ok);border-radius:11px;padding:14px;margin-top:14px;overflow-wrap:anywhere}.letin b{display:block;margin-bottom:6px}.letin span{color:var(--mute)}.letin[hidden],.letqr[hidden],.letpin[hidden]{display:none}
 @media (min-width:600px){.guide:not([hidden]){background:rgba(4,12,15,.72);padding:20px}.guide form{flex:0 0 480px;min-height:min(640px,100%);margin:auto;border:1.5px solid var(--line);border-radius:16px;background:var(--bg);padding:16px 26px 22px}}

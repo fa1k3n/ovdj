@@ -45,6 +45,7 @@ qt_add_library(ovdj_desktop_core STATIC
     src/shortcuts.h src/shortcuts.cpp
     src/ovcpvenues.h src/ovcpvenues.cpp
     src/ovcpadmin.h src/ovcpadmin.cpp
+    src/letin.h src/letin.cpp
     src/kitupdate.h src/kitupdate.cpp
     src/kitnetwork.h src/kitnetwork.cpp
     src/enginehealth.h src/enginehealth.cpp
@@ -140,7 +141,7 @@ qt_add_qml_module(ovdj-desktop
         qml/OvcpTerminal.qml
         qml/OvcpLook.qml qml/OvcpIcon.qml qml/ovcpicons.js qml/splashart.js qml/OvcpPress.qml qml/OvcpCover.qml qml/OvcpPad.qml
         qml/OvcpRing.qml qml/OvcpSheetRow.qml qml/OvcpSheet.qml qml/OvcpInGame.qml qml/OvcpButton.qml qml/NowBar.qml qml/SizeChoice.qml qml/EditInGame.qml qml/ShortcutDialog.qml
-        qml/OvcpFadeCover.qml qml/OvcpScoreTab.qml qml/OvcpBackdrop.qml qml/OvcpTopBar.qml qml/OvcpNav.qml qml/OvcpScoreEditor.qml qml/OvcpPlanningView.qml qml/OvcpTimeline.qml qml/LanePlayer.qml qml/Transport.qml qml/OvcpBin.qml qml/LaneBar.qml qml/PlayingMark.qml qml/Splash.qml qml/LaneMode.qml qml/LaneModes.qml qml/LanePfl.qml qml/HandOverSetup.qml qml/LaneThen.qml qml/JoinMark.qml qml/LocalPlayBar.qml qml/EngineUpdate.qml qml/Segments.qml qml/HealthPage.qml qml/HealthCard.qml qml/HealthGraph.qml qml/HealthRow.qml qml/EngineNetwork.qml qml/OutputLevel.qml qml/NetworkGuide.qml qml/WifiList.qml qml/PassField.qml qml/PinDialog.qml qml/StrangerDialog.qml qml/EngineUpdateNote.qml qml/HandOverPop.qml qml/Rows.qml qml/LaneGroups.qml qml/GroupHead.qml qml/BusButton.qml qml/HoverTip.qml qml/OvcpMixerView.qml qml/MixerStrip.qml qml/BusAdd.qml qml/OvcpMediaView.qml qml/OvcpSessionsView.qml
+        qml/OvcpFadeCover.qml qml/OvcpScoreTab.qml qml/OvcpBackdrop.qml qml/OvcpTopBar.qml qml/OvcpNav.qml qml/OvcpScoreEditor.qml qml/OvcpPlanningView.qml qml/OvcpTimeline.qml qml/LanePlayer.qml qml/Transport.qml qml/OvcpBin.qml qml/LaneBar.qml qml/PlayingMark.qml qml/Splash.qml qml/LaneMode.qml qml/LaneModes.qml qml/LanePfl.qml qml/HandOverSetup.qml qml/LaneThen.qml qml/JoinMark.qml qml/LocalPlayBar.qml qml/EngineUpdate.qml qml/Segments.qml qml/HealthPage.qml qml/HealthCard.qml qml/HealthGraph.qml qml/HealthRow.qml qml/EngineNetwork.qml qml/OutputLevel.qml qml/NetworkGuide.qml qml/WifiList.qml qml/PassField.qml qml/PinDialog.qml qml/LetInPanel.qml qml/QrCode.qml qml/StrangerDialog.qml qml/EngineUpdateNote.qml qml/HandOverPop.qml qml/Rows.qml qml/LaneGroups.qml qml/GroupHead.qml qml/BusButton.qml qml/HoverTip.qml qml/OvcpMixerView.qml qml/MixerStrip.qml qml/BusAdd.qml qml/OvcpMediaView.qml qml/OvcpSessionsView.qml
         qml/OvcpSettingsView.qml qml/AutomationView.qml qml/PlayersList.qml qml/WhoScored.qml qml/CardTab.qml qml/CardList.qml qml/CardElse.qml qml/CardFace.qml qml/CardView.qml qml/CardPerson.qml qml/AdminPanels.qml qml/ControllersTab.qml qml/DeckPanels.qml qml/ControllerPanels.qml qml/ShuttlePanels.qml qml/ShuttleScroll.qml qml/GameFormat.qml qml/GameTypesPanel.qml qml/GameTypePreview.qml qml/OvrGamePanel.qml qml/LaneChip.qml qml/DeckEditor.qml
         qml/CheckView.qml qml/CheckCard.qml qml/CheckMark.qml qml/CheckDialog.qml qml/CheckSongs.qml qml/CheckSound.qml
         qml/Tour.qml qml/tour.js

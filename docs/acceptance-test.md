@@ -1621,7 +1621,7 @@ Engine runs on the laptop. Phone and laptop are on the same Wi-Fi. Find the lapt
 
 ### C1. Open it and pair **[HW]**
 
-Covers: DC-93, RP-28, RP-29, RP-30, SEC-7, SEC-9
+Covers: DC-93, DC-191, RP-28, RP-29, RP-30, RP-233, RW-57, SEC-7, SEC-9, SEC-19
 Needs: a phone or a tablet, and the standard game.
 
 1. On the phone, open `http://LAPTOP-ADDRESS:5271/`. → **Pair this device**. It shows and does nothing before that.
@@ -1631,6 +1631,12 @@ Needs: a phone or a tablet, and the standard game.
 5. Close the page and open it again. Restart Engine. → No PIN is asked for.
 6. On the phone, press **⋯** and **Pair another device**. → A new PIN: the first one is used up.
 7. Press **⋯** and **Forget this device**. → It asks for a PIN again. Pair it.
+8. With a box: the laptop and a phone that has never been there are on the box's Wi-Fi. On the laptop, press **Pair another device** in
+   **Setup › OV DJ Engine**. → A QR code beside the PIN.
+9. Point the phone's camera at the code and open the link. → The screen opens, with no PIN, and says whose device let it in. The laptop says
+   which phone is in. Do it with an iPhone and with an Android phone.
+10. Read the same code with another phone (a photo of it will do). → It is asked for the PIN, and told that the code has been used.
+11. On a paired phone, press **⋯** and **Pair another device**, tick **View only**, and let another phone read it. → It is in, and only looks.
 
 ### C2. A device that can only look **[HW]**
 

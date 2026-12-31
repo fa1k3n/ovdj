@@ -200,6 +200,65 @@ try {
     await page.context().close();
   });
 
+  await check('RW-57 another device is let in with a QR code: the phone that reads it is in, and the one that showed it says so', async () => {
+    const page = await open(390, 844), log = async () => (await (await fetch(BASE + '/fake/log')).json()).received.map(r => r.cmd);
+    await fetch(BASE + '/fake/kit');
+    await page.goto(BASE + '/'); await page.waitForSelector('#conn.ok');
+    await page.tap('#menubtn'); await page.tap('#pairother');
+    await page.waitForSelector('#letqr svg');
+    const fits = async what => {
+      assert.ok(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth && document.getElementById('let').scrollHeight <= innerHeight), `${what} fits a phone`);
+      const small = await page.evaluate(() => [...document.querySelectorAll('#let button, #let label')].filter(e => e.offsetParent && e.getBoundingClientRect().height < 44).map(e => e.id || e.textContent));
+      assert.deepEqual(small, [], what);
+    };
+    assert.match(await page.textContent('#letsays'), /Good for 5 min.*on the Wi-Fi OV DJ first/);
+    await fits('the link'); await shot(page, 'let-pair');
+    await page.tap('#letrorow');
+    await page.waitForFunction(async () => (await (await fetch('/fake/log')).json()).received.some(r => r.cmd === 'PAIR LINK READONLY'));
+    await page.tap('#letrorow');
+    await page.waitForFunction(async () => (await (await fetch('/fake/log')).json()).received.filter(r => r.cmd === 'PAIR LINK').length === 2);
+    await page.waitForSelector('#letqr svg');
+    await page.tap('[data-let=pin]');
+    await page.waitForFunction(() => document.getElementById('letpin').textContent === '123456');
+    await fits('the PIN'); await shot(page, 'let-pin');
+    await page.tap('[data-let=pair]'); await page.waitForSelector('#letqr svg');
+
+    // the phone: the camera opens the link
+    const phone = await open(390, 844);
+    await fetch(BASE + '/fake/pairing?on=1');
+    await phone.goto(BASE + '/P/K7QM2XWD9RTB4HNC');
+    await phone.waitForSelector('#conn.ok');
+    assert.equal(new URL(phone.url()).hash + new URL(phone.url()).pathname, '/', 'the code is not in the address');
+    assert.equal(await phone.isVisible('#pairview'), false);
+    assert.match(await phone.textContent('#letbytxt'), /^Paired as \w+\./);
+    await shot(phone, 'let-phone');
+    const name = await phone.evaluate(() => JSON.parse(localStorage.getItem('rinkdj.pairing')).name);
+    await page.waitForSelector('#letin:not([hidden])');
+    assert.match(await page.textContent('#letin'), new RegExp(`^${name} is in`));
+    await fits('it is in'); await shot(page, 'let-in');
+    await page.tap('#letnext'); await page.waitForSelector('#letqr svg');
+    await page.tap('#letx'); assert.equal(await page.isVisible('#let'), false);
+
+    // read once more, it stays who it is; a phone with a used code is asked for the PIN, and told why
+    const pairs = async () => (await log()).filter(c => c.startsWith('PAIR K7')).length, before = await pairs();
+    await phone.goto(BASE + '/P/K7QM2XWD9RTB4HNC'); await phone.waitForSelector('#conn.ok');
+    assert.equal(await pairs(), before, 'the code is left for somebody else');
+    const late = await open(390, 844);
+    await late.goto(BASE + '/#pair=K7QM2XWD9RTB4HNX');
+    await late.waitForSelector('#pairview:not([hidden])');
+    await late.waitForFunction(() => /has been used/.test(document.getElementById('pairerr').textContent));
+    await shot(late, 'let-late');
+    await fetch(BASE + '/fake/pairing');
+
+    // on the venue's network it says that one's name; and over a song Esc is still Stop music
+    await fetch(BASE + '/fake/kit?venue=Kiosk'); await page.reload(); await page.waitForSelector('#conn.ok');
+    await page.tap('#menubtn'); await page.tap('#pairother'); await page.waitForSelector('#letqr svg');
+    assert.match(await page.textContent('#letsays'), /has to be on the Wi-Fi Kiosk first/);
+    await fits('on the venue\'s'); await shot(page, 'let-venue');
+    await page.keyboard.press('Escape'); assert.equal(await page.isVisible('#let'), false);
+    for (const p of [page, phone, late]) await p.context().close();
+  });
+
   await check('RW-52 a box\'s output level: chosen after what it is plugged into, louder from the headphones asks first, and only a box has it', async () => {
     const page = await open(390, 844), sent = async () => [...(await (await fetch(BASE + '/fake/log')).text()).matchAll(/"cmd":"(OUTPUTLEVEL [^"]+)"/g)].map(m => m[1]);
     await page.goto(BASE + '/'); await page.waitForSelector('#conn.ok');

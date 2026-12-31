@@ -310,6 +310,11 @@ model {
           path 'ovcp/src/instance.rs'
         }
       }
+      qr = module 'qr.rs' {
+        metadata {
+          path 'ovcp/src/qr.rs'
+        }
+      }
       words = module 'words.rs' {
         metadata {
           path 'ovcp/src/words.rs'
@@ -511,6 +516,11 @@ model {
       ovcpadmin = module 'ovcpadmin' {
         metadata {
           path 'clients/qt/src/ovcpadmin'
+        }
+      }
+      letin = module 'letin' {
+        metadata {
+          path 'clients/qt/src/letin'
         }
       }
       gamecheck = module 'gamecheck' {

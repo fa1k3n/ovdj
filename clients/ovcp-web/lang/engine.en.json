@@ -87,6 +87,8 @@
   "refused.outside_part": "that is outside the part of the song that plays",
   "refused.past_end": "that is past the end of the song, which is {length} long",
   "refused.pin": "the PIN is not right",
+  "refused.code": "the QR code has been used, or is more than 5 minutes old: ask for a new one",
+  "refused.no_kit_link": "Engine runs on an ordinary computer, so a device pairs with the PIN",
   "refused.place": "a lane cannot be at {place}",
   "refused.place_taken": "there is a lane at {place} already",
   "refused.points": "the in point must come before the out point",

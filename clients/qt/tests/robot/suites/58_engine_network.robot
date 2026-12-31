@@ -19,6 +19,23 @@ Choose Level
     Click    output-level-${level}
 
 *** Test Cases ***
+A Phone Is Let In With A QR Code
+    [Tags]    DC-191    RP-233
+    Go To Setup    server
+    Should Not Be Visible    pair-code
+    Click    pair-show
+    Should Be Visible    pair-code
+    Should Be Visible    pair-shown
+    OVCP Log Should Contain    PAIR LINK
+    Take Screenshot    pair-codes
+    Click    pair-readonly
+    OVCP Log Should Contain    PAIR LINK READONLY
+    Text Should Be    pair-show    Hide the code
+    Click    pair-show
+    Should Not Be Visible    pair-code
+    Should Not Be Visible    pair-shown
+    Go To Setup    network
+
 It Joins The Venue's, And Says Where It Is Reached
     [Tags]    DC-183    RP-122
     Text Should Be    engine-network-title    On its own network, OV DJ
