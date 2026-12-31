@@ -115,7 +115,9 @@ impl Identity {
             .collect();
         all.sort();
         all.dedup();
-        if let Some(k) = kept.as_ref().filter(|k| k.names == all && k.from <= now && now + BEFORE * DAY < k.until) {
+        // One that is not good yet is no reason: then it is the clock that is behind, as a box's is at each start until it has asked the
+        // internet, and a phone warns again of every new one (#834).
+        if let Some(k) = kept.as_ref().filter(|k| k.names == all && now + BEFORE * DAY < k.until) {
             match Identity::of(k) {
                 Ok(it) => return Ok(it),
                 Err(e) => eprintln!("{e}"),
@@ -291,13 +293,39 @@ mod tests {
         assert_eq!(open(&names, NOW + 700 * DAY), first, "soon run out");
         assert_ne!(read(), file);
         assert_eq!(open(&["rink".to_string()], NOW + 700 * DAY), first, "another name");
-        assert_eq!(open(&names, NOW - 400 * DAY), first, "a clock that was wrong");
         #[cfg(unix)]
         {
             use std::os::unix::fs::PermissionsExt;
             assert_eq!(std::fs::metadata(dir.path().join(FILE)).unwrap().permissions().mode() & 0o777, 0o600);
         }
         assert_ne!(Identity::open(tempfile::tempdir().unwrap().path(), &names, None, NOW).unwrap().key, first, "each box has its own");
+    }
+
+    /// A box has no clock that runs while it is off: until it has asked the internet it is at the day its system was built (#834).
+    /// Requirements: RP-232.
+    #[test]
+    fn a_clock_that_is_behind_changes_no_certificate() {
+        let names = vec!["ovdj".to_string()];
+        let dir = tempfile::tempdir().unwrap();
+        let open = |now| {
+            let key = Identity::open(dir.path(), &names, None, now).unwrap().key;
+            (key, std::fs::read_to_string(dir.path().join(FILE)).unwrap())
+        };
+        let first = open(NOW);
+        for back in [2, 56, 400, 5000] {
+            assert!(open(NOW - back * DAY) == first, "{back} days behind");
+        }
+        assert!(open(0) == first, "no time at all");
+        assert!(open(NOW + DAY) == first, "and right again");
+
+        // the first start is the one that is behind: the certificate is good by the right time too
+        let dir = tempfile::tempdir().unwrap();
+        let open = |now| {
+            Identity::open(dir.path(), &names, None, now).unwrap();
+            std::fs::read_to_string(dir.path().join(FILE)).unwrap()
+        };
+        let first = open(NOW - 56 * DAY);
+        assert!(open(NOW) == first && open(NOW - 56 * DAY) == first);
     }
 
     /// Requirements: RP-232.
