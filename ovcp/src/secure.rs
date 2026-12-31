@@ -218,7 +218,7 @@ mod tests {
 
     const NOW: u64 = 1_798_700_000;
 
-    /// Requirements: RP-231.
+    /// Requirements: RP-232.
     #[test]
     fn the_setup_is_read_and_a_wrong_one_is_told() {
         let s: Setup = "tcp=0.0.0.0:5273,web=0.0.0.0:443,plain=10.42.0.1/24".parse().unwrap();
@@ -229,7 +229,7 @@ mod tests {
         }
     }
 
-    /// Requirements: RP-231.
+    /// Requirements: RP-232.
     #[test]
     fn plain_text_is_for_the_boxs_own_network_alone() {
         let own = Own { address: Ipv4Addr::new(10, 42, 0, 1), bits: 24 };
@@ -240,7 +240,7 @@ mod tests {
         assert!(!has("192.168.1.9", "10.42.0.77") && !has("fe80::1", "fe80::2"));
     }
 
-    /// Requirements: RP-231.
+    /// Requirements: RP-232.
     #[test]
     fn the_key_stays_when_the_certificate_is_made_anew() {
         let dir = tempfile::tempdir().unwrap();
@@ -263,7 +263,7 @@ mod tests {
         assert_ne!(Identity::open(tempfile::tempdir().unwrap().path(), &names, None, NOW).unwrap().key, first, "each box has its own");
     }
 
-    /// Requirements: RP-231.
+    /// Requirements: RP-232.
     #[test]
     fn the_page_without_encryption_leads_to_this_computer_only() {
         let names = vec!["ovdj.local".to_string(), "ovdj".to_string()];

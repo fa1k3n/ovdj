@@ -29,6 +29,7 @@ model {
   desktopCode.pages.qml -[allowed]-> desktopCode.surfaces.desksound
   desktopCode.pages.qml -[allowed]-> desktopCode.surfaces.localplay
   desktopCode.pages.qml -[uses]-> desktopCode.views_.covers
+  desktopCode.pages.qml -[uses]-> desktopCode.views_.enginehealth
   desktopCode.pages.qml -[uses]-> desktopCode.views_.gamecheck
   desktopCode.pages.qml -[uses]-> desktopCode.views_.kitlevel
   desktopCode.pages.qml -[uses]-> desktopCode.views_.kitnetwork
@@ -61,6 +62,7 @@ model {
   desktopCode.start.main -[allowed]-> desktopCode.surfaces.localplay
   desktopCode.start.main -[allowed]-> desktopCode.testport.automation
   desktopCode.start.main -[allowed]-> desktopCode.views_.covers
+  desktopCode.start.main -[allowed]-> desktopCode.views_.enginehealth
   desktopCode.start.main -[allowed]-> desktopCode.views_.gamecheck
   desktopCode.start.main -[allowed]-> desktopCode.views_.keyedmodel
   desktopCode.start.main -[allowed]-> desktopCode.views_.kitlevel
@@ -143,6 +145,8 @@ model {
   desktopCode.testport.automation -[allowed]-> desktopCode.views_.ovcplog
   desktopCode.views_.covers -[uses]-> desktopCode.connection.ovcpclient
   desktopCode.views_.covers -[uses]-> desktopCode.shared.ovcpline
+  desktopCode.views_.enginehealth -[uses]-> desktopCode.connection.ovcpclient
+  desktopCode.views_.enginehealth -[uses]-> desktopCode.views_.ovcprules
   desktopCode.views_.gamecheck -[uses]-> desktopCode.connection.ovcpclient
   desktopCode.views_.gamecheck -[uses]-> desktopCode.shared.names
   desktopCode.views_.kitlevel -[uses]-> desktopCode.connection.ovcpclient

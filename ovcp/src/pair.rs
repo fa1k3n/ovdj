@@ -343,7 +343,7 @@ mod tests {
         assert!(p.screen("00aa11", false).is_some());
     }
 
-    /// Requirements: RP-231.
+    /// Requirements: RP-232.
     #[test]
     fn a_token_is_good_only_for_the_kind_of_way_it_was_given_on() {
         let mut p = Pairing::fixed().by_way();

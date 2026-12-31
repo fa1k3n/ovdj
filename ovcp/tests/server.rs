@@ -1404,7 +1404,7 @@ impl Box_ {
 
 /// On a venue's network a token, a PIN and an update never go in plain text: all of it is recorded and looked through. On the box's own Wi-Fi
 /// the same record has them, so it would be seen.
-/// Requirements: RP-231.
+/// Requirements: RP-232.
 #[tokio::test]
 async fn on_a_venues_network_no_token_pin_or_update_can_be_read() {
     let b = a_box().await;
@@ -1457,7 +1457,7 @@ async fn on_a_venues_network_no_token_pin_or_update_can_be_read() {
 }
 
 /// Without encryption a venue's network gets nothing: OVCP is closed before a word, and the web has only a page that leads to the other one.
-/// Requirements: RP-231.
+/// Requirements: RP-232.
 #[tokio::test]
 async fn in_plain_text_a_venues_network_gets_only_the_way_to_the_other_page() {
     let b = a_box().await;
@@ -1482,7 +1482,7 @@ async fn in_plain_text_a_venues_network_gets_only_the_way_to_the_other_page() {
 }
 
 /// What was recorded is sent again, and nothing happens. And one that never agrees on the encryption holds nobody up.
-/// Requirements: RP-231.
+/// Requirements: RP-232.
 #[tokio::test]
 async fn what_was_recorded_and_is_sent_again_does_nothing() {
     let b = a_box().await;

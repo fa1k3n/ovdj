@@ -32,6 +32,8 @@ Item {
         .concat(Admin.on ? [{ is: "admin", name: qsTr("Admin"), wrong: Admin.closed }] : [])
     readonly property string tab: AppSettings.setupTab === "admin" && !Admin.on || AppSettings.setupTab === "network" && !KitNetwork.on ? "server" : AppSettings.setupTab
     onTabChanged: flick.contentY = 0
+    property string part: "connection" // of OV DJ Engine's tab
+    onPartChanged: flick.contentY = 0
     function step(by) {
         const to = tabs[tabs.findIndex(t => t.is === tab) + by]
         if (to) { AppSettings.setupTab = to.is; names.itemAt(tabs.indexOf(to)).forceActiveFocus() }
@@ -83,12 +85,20 @@ Item {
     boundsBehavior: Flickable.StopAtBounds
     Column {
         id: col
-        width: Math.min(parent.width, 820)
+        width: Math.min(parent.width, v.tab === "server" && v.part === "health" ? 1260 : 820) // the graphs beside each other
         spacing: 14
         Tab { is: "server"
+        // how it is reached, and how it is (#737)
+        Item { width: parent.width; height: 40
+            Segments { named: "engine"; on: v.part; all: [{ is: "connection", name: qsTr("Connection") }, { is: "health", name: qsTr("Health") }]; onChosen: is => v.part = is }
+            Segments { named: "health-for"; visible: v.part === "health" && EngineHealth.there; x: Math.floor(parent.width - width); on: EngineHealth.game ? "game" : "hour"
+                       all: [{ is: "hour", name: qsTr("Last hour") }, { is: "game", name: qsTr("This game") }]; onChosen: is => EngineHealth.game = is === "game" }
+        }
+        HealthPage { visible: v.part === "health"; width: parent.width; open: v.here && v.visible && v.tab === "server" && v.part === "health" }
+        Column { visible: v.part === "connection"; width: parent.width; spacing: 14
         Panel {
             width: parent.width; height: serverCol.height + 60
-            title: qsTr("Server")
+            title: qsTr("Connection")
             accent: Rink.blue
             Column {
                 id: serverCol
@@ -98,7 +108,7 @@ Item {
                             Connections { target: Ovcp; function onAddressChanged() { url.text = Ovcp.address } } } // also back, after Cancel in the PIN's dialog
                     Btn { id: connectBtn; objectName: "btn-connect"; height: 40; kind: "acc"; text: qsTr("Connect")
                           onClicked: {
-                              if (!AppSettings.ovcpValid(url.text)) { OvcpViews.toast(qsTr("Not a server address: a host, or host:port")); return }
+                              if (!AppSettings.ovcpValid(url.text)) { OvcpViews.toast(qsTr("Not an address: a name, or name:port")); return }
                               const before = Ovcp.address
                               AppSettings.ovcpAddress = url.text
                               if (Ovcp.address === before) Ovcp.pinWanted()
@@ -135,6 +145,7 @@ Item {
                 Txt { width: parent.width; wrapMode: Text.WordWrap; elide: Text.ElideNone; px: 12; color: Rink.mute
                       text: qsTr("A computer, tablet or phone other than the one that runs Engine is let in once it has given the PIN.") }
             }
+        }
         }
         }
         Tab { is: "network"

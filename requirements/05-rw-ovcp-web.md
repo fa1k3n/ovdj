@@ -1,6 +1,6 @@
 # RW: OVCP web screen
 
-The browser screen (`clients/ovcp-web`) is a controller that speaks OVCP over a WebSocket to the OVCP server, which also serves its files. It draws only from the server's state and events. Its look is the one approved in issue #14 (`design/ux/14-*.png`, source `design/mockup-14/`).
+The browser screen (`clients/ovcp-web`) is a controller that speaks OVCP over a WebSocket to the OVCP server, which also serves its files. It draws only from the server's state and events. What it has to have, and what is left to OV DJ Desktop, is [decision 0015](../docs/decisions/0015-web-runs-a-game-desktop-prepares.md). Its look is the one approved in issue #14 (`design/ux/14-*.png`, source `design/mockup-14/`).
 How each requirement is checked: T is `node clients/ovcp-web/dev/test.mjs` (the rules, in node) or `node clients/ovcp-web/dev/ui.mjs` (the screen in a headless Chromium against the fake server `dev/fake.mjs`), both naming the requirement's ID; I is inspection of the screenshots (`dev/ui.mjs --shots DIR`) against the mockups.
 
 | ID | Requirement | Pri | Ver | Status |
