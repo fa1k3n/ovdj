@@ -577,32 +577,38 @@ TITLE: Spotify
 
 [REQUIREMENT]
 UID: KT-50
-STATUS: Draft
+STATUS: Implemented
 PRIORITY: S
 VERIFICATION: T, D
 ISSUES: #733
 DECISION: 0013, 0017
 TITLE: Spotify is set up from a device
 STATEMENT: In Setup, Spotify, in OV DJ Desktop and OV DJ Web, a person gives their own Client ID and logs in, without logging in to the box. For private listening, as everywhere.
+CARRIED_OUT_BY: SP-03, SP-12, DC-190, RW-56
+VERIFIED_BY: spotify/src/service.rs (another_client_id_logs_out_and_is_kept); clients/qt/tests/robot/suites/62_spotify_box.robot; clients/ovcp-web/dev/app.mjs; G16 step 1; G16 step 2
 
 [REQUIREMENT]
 UID: KT-51
-STATUS: Draft
+STATUS: Implemented
 PRIORITY: S
 VERIFICATION: T
 ISSUES: #733
 DECISION: 0017
 TITLE: Whose account it is
 STATEMENT: Every device shows whose Spotify account is used: in Setup, and beside each Spotify song.
+CARRIED_OUT_BY: SP-05, SP-22, DC-190, RW-56
+VERIFIED_BY: clients/qt/tests/robot/suites/62_spotify_box.robot; clients/ovcp-web/dev/app.mjs; G16 step 3; G16 step 4
 
 [REQUIREMENT]
 UID: KT-52
-STATUS: Draft
+STATUS: Implemented
 PRIORITY: S
 VERIFICATION: T
 ISSUES: #733
 DECISION: 0017
 TITLE: Any device can log Spotify out
 STATEMENT: Every device with full access can log Spotify out, not only the one that logged in.
+CARRIED_OUT_BY: SP-22, DC-190, RW-56
+VERIFIED_BY: clients/qt/tests/robot/suites/62_spotify_box.robot; G16 step 7
 
 [[/SECTION]]
