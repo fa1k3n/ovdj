@@ -38,3 +38,33 @@ fn a_wrong_setup_file_has_an_exit_code_of_its_own_that_the_service_does_not_try_
         }
     }
 }
+
+/// Wrong PINs, one after the other, are a few lines in the log and not one each: they would push out what is said of the game (#802).
+/// Requirements: RP-236.
+#[test]
+fn whoever_guesses_pins_does_not_fill_the_log() {
+    use std::io::{BufRead, BufReader, Write};
+    let dir = tempfile::tempdir().unwrap();
+    let (setup, log) = (dir.path().join("default.toml"), dir.path().join("log"));
+    std::fs::write(&setup, "").unwrap();
+    let port = std::net::TcpListener::bind("127.0.0.1:0").unwrap().local_addr().unwrap().port();
+    let mut c = Command::new(env!("CARGO_BIN_EXE_ovdj-engine"));
+    c.arg("--config").arg(&setup).arg("--data").arg(dir.path().join("data")).args(["--ws", "127.0.0.1:0", "--listen", &format!("127.0.0.1:{port}")]);
+    let mut engine = c.stderr(std::fs::File::create(&log).unwrap()).spawn().unwrap();
+    let came = (0..200).find_map(|_| {
+        std::thread::sleep(std::time::Duration::from_millis(50));
+        std::net::TcpStream::connect(("127.0.0.1", port)).ok()
+    });
+    let answers = came.map(|mut sock| {
+        let mut said = BufReader::new(sock.try_clone().unwrap()).lines();
+        let mut guess = |pin: &str| {
+            sock.write_all(format!("PAIR {pin} x\r\n").as_bytes()).unwrap();
+            said.next().unwrap().unwrap()
+        };
+        (0..300).map(|i| guess(["12345x", "0000000000000000"][i % 2])).filter(|a| a.starts_with("403") || a.starts_with("503")).count()
+    });
+    let _ = (engine.kill(), engine.wait());
+    let log = std::fs::read_to_string(&log).unwrap();
+    assert_eq!(answers, Some(300), "each is answered: {log}");
+    assert_eq!(log.lines().filter(|l| l.contains("pairing refused")).count(), 5, "{log}");
+}

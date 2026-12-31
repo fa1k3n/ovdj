@@ -81,8 +81,9 @@ let session = { name: 'Saturday', modified: false };
 let alerts = [];   // what the scripts tell (/fake/alert)
 let wrong = {};    // what CHECK finds (/fake/check)
 let automation = [];   // the automations (/fake/goalsongs)
-// a real code (#764): the pairing link HTTP://OVDJ.LOCAL/P/K7QM2XWD9RTB4HNC
+// real codes (#764): the pairing link HTTP://OVDJ.LOCAL/P/K7QM2XWD9RTB4HNC, and the kit's Wi-Fi OV DJ
 const CODE = 'K7QM2XWD9RTB4HNC', QR_LINK = '1111111010001000001111111 1000001011001010001000001 1011101010011011101011101 1011101000001110101011101 1011101010110001101011101 1000001000100010001000001 1111111010101010101111111 0000000001000000100000000 1001111111110001110010111 0110110110010011000011100 0110111010011100001100001 0011000001100101101111010 1110111101011101111100010 1001010100100111111110100 1100101100111000101100100 1010010011110110110011011 1011011010001011111110111 0000000011011010100011000 1111111011111010101010111 1000001010110110100010000 1011101010111101111110001 1011101011111111101101011 1011101001011001100110011 1000001000111000100000010 1111111010100100001111111'.split(' ');
+const QR_WIFI = '11111110001001001011001111111 10000010000101110000101000001 10111010011101001110001011101 10111010011011110011001011101 10111010010011101010001011101 10000010100101100101101000001 11111110101010101010101111111 00000000001100100111000000000 10010110111100011001110100000 11111000010110110100001101110 11001011110100000001101100110 00011100101000110001111001111 00100111011100001110011111011 01110101000000011110111000111 00001010011010000010110000111 11111100000111100100001110000 01000010100001111110010100101 00110001100100000010100000110 10011110111011000110111110111 00100100100101001111010100000 10001110101000110011111111111 00000000100101000111100011100 11111110010101100001101011010 10000010101101001000100010100 10111010000110101110111111101 10111010101110100110011101010 10111010000101000101000011101 10000010011011111111010100010 11111110101110000100100010110'.split(' ');
 let link = null;   // {by, readonly}: made, and not used yet
 let encrypted = false;   // plain http has only the way to https (/fake/encrypted)
 let noChannels = null, noLanes = null;   // the channels while /fake/nochannels has them gone
@@ -298,6 +299,15 @@ function setFeeds(f) {
 }
 const setOvr = on => setFeeds(on ? { gametime: 'ovr', matchdata: 'ovr' } : { gametime: null, matchdata: null });   // of both, for /fake/ovr?on=
 
+/** A lane's songs in the order of its plan (RP-102), and that order put back: what comes after the one that plays or was played is next. */
+const planOf = ln => [...[...ln.played].reverse().map(e => ({ e, st: 'x' })), ...[ln.foreground || ln.suspended].filter(Boolean).map(e => ({ e, st: 'p' })), ...[ln.background, ...ln.waiting].filter(Boolean).map(e => ({ e, st: 'w' }))];
+function setPlan(a, ln, all) {
+  const now = all.findIndex(s => s.st === 'p'), last = now >= 0 ? now : all.map(s => s.st).lastIndexOf('x');
+  const e = s => s.e;
+  ln.played = all.slice(0, now >= 0 ? now : last + 1).map(e).reverse();
+  [ln.background = null, ...ln.waiting] = all.slice(last + 1).map(e);
+  setTimeout(() => { event('LOADBG', ln.background ? { layer: a, ...ln.background, hot: true } : { layer: a, clip: null }); event('WAITING', { layer: a, waiting: ln.waiting, played: ln.played }); });
+}
 function endLane(a, reason, fade = 0) {
   const [c, l] = a.split('-'); const ln = channels[c].layers[l];
   if (!ln.foreground) return;
@@ -442,7 +452,7 @@ function run(c, p) {
     case 'NETWORK': {
       if (!kit) return ['501 NETWORK FAILED'];
       const op = (p[1] || '').toUpperCase();
-      if (!op) return [ok(201), JSON.stringify(kit)];
+      if (!op) return [ok(201), JSON.stringify({ ...kit, qr: kit.wifi === 'own' ? QR_WIFI : null })];
       if (op === 'SCAN') return [ok(201), JSON.stringify([{ name: 'Norrvik Arena', signal: 88, needs: 'password' }, { name: 'Norrvik Guest', signal: 71, needs: 'nothing' }, { name: 'Staff', signal: 50, needs: 'login' }, { name: 'Kiosk', signal: 22, needs: 'password' }])];
       if (op === 'OWN' && p[3] === 'password1') return ['403 NETWORK ERROR one of the first passwords that are guessed: choose another'];
       const wrong = op === 'JOIN' && p[3] && p[3] !== 'COUNTRY' && p[3] !== 'venue1234';
@@ -571,13 +581,36 @@ function run(c, p) {
       const a = p[1] || ''; const [ch, l] = a.split('-'); const ln = channels[ch]?.layers[l];
       if (!ln) return ['401 LOADBG ERROR'];
       if (!(p[2] in clips)) return ['404 LOADBG ERROR'];
+      if (/^PLAN$/i.test(p[3] || '')) {   // LOADBG lane clip PLAN n (RP-102)
+        const all = planOf(ln);
+        if (!(+p[4] >= 1 && +p[4] <= all.length + 1)) return ['403 LOADBG ERROR'];
+        all.splice(+p[4] - 1, 0, { e: { clip: p[2], seek: 0 }, st: 'w' }); setPlan(a, ln, all);
+        return [ok(202)];
+      }
       if (!ln.background || /^REPLACE$/i.test(p[3] || '')) { ln.background = { clip: p[2], seek: 0 }; setTimeout(() => event('LOADBG', { layer: a, clip: p[2], seek: 0, hot: true })); }
       else { ln.waiting.push({ clip: p[2], seek: 0 }); setTimeout(() => event('WAITING', { layer: a, waiting: ln.waiting, played: ln.played })); }
+      return [ok(202)];
+    }
+    case 'MOVE': {   // MOVE lane PLAN from to [COUNT k] [TO lane]; `to` is counted without what is moved
+      const at = a => { const [ch, l] = String(a).split('-'); return channels[ch]?.layers[l]; };
+      const k = +p[p.indexOf('COUNT') + 1] && p.includes('COUNT') ? +p[p.indexOf('COUNT') + 1] : 1, b = p.includes('TO') ? p[p.indexOf('TO') + 1] : p[1], ln = at(p[1]), to = at(b);
+      if (!ln || !to || p[2] !== 'PLAN') return ['401 MOVE ERROR'];
+      const all = planOf(ln), go = all.splice(+p[3] - 1, k), dest = to === ln ? all : planOf(to);
+      if (go.length !== k || go.some(s => s.st === 'p') || !(+p[4] >= 1 && +p[4] <= dest.length + 1)) return ['403 MOVE ERROR'];
+      dest.splice(+p[4] - 1, 0, ...(to === ln ? go : go.map(s => ({ ...s, st: 'w' }))));
+      if (to !== ln) setPlan(p[1], ln, all);
+      setPlan(b, to, dest);
       return [ok(202)];
     }
     case 'CLEAR': {
       // CLEAR lane n: entry n goes (1 is the cue, the next moves up).
       const a = p[1] || ''; const [ch, l] = a.split('-'); const ln = channels[ch]?.layers[l]; if (!ln) return ['401 CLEAR ERROR'];
+      if (/^PLAN$/i.test(p[2] || '')) {   // CLEAR lane PLAN n [COUNT k]
+        const all = planOf(ln), k = +p[5] || 1, go = all.slice(+p[3] - 1, +p[3] - 1 + k);
+        if (go.length !== k || go.some(s => s.st === 'p')) return ['403 CLEAR ERROR'];
+        all.splice(+p[3] - 1, k); setPlan(a, ln, all);
+        return [ok(202)];
+      }
       const list = [ln.background, ...ln.waiting].filter(Boolean); const n = +p[2];
       if (!(n >= 1 && n <= list.length)) return ['403 CLEAR ERROR'];
       list.splice(n - 1, 1); ln.background = list.shift() || null; ln.waiting = list;

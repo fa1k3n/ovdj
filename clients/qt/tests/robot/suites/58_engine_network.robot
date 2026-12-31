@@ -19,18 +19,19 @@ Choose Level
     Click    output-level-${level}
 
 *** Test Cases ***
-A Phone Is Let In With A QR Code
+A Phone Is Let In With Two Codes
     [Tags]    DC-191    RP-233
     Go To Setup    server
     Should Not Be Visible    pair-code
     Click    pair-show
-    Should Be Visible    pair-code
+    Should Be Visible    pair-code-drawn
+    Should Be Visible    pair-wifi-code-drawn
     Should Be Visible    pair-shown
     OVCP Log Should Contain    PAIR LINK
     Take Screenshot    pair-codes
     Click    pair-readonly
     OVCP Log Should Contain    PAIR LINK READONLY
-    Text Should Be    pair-show    Hide the code
+    Text Should Be    pair-show    Hide the codes
     Click    pair-show
     Should Not Be Visible    pair-code
     Should Not Be Visible    pair-shown
@@ -48,6 +49,14 @@ It Joins The Venue's, And Says Where It Is Reached
     Text Should Be    engine-network-text    At 192.168.7.31 (ovdj.local)
     Should Not Be Visible    engine-network-wrong
     Take Screenshot    network-venue
+    # nobody gets that network's password from Engine
+    Go To Setup    server
+    Click    pair-show
+    Should Be Visible    pair-code
+    Should Not Be Visible    pair-wifi-code
+    Take Screenshot    pair-codes-venue
+    Click    pair-show
+    Go To Setup    network
 
 It Is Gone, And The Desk Says Why
     [Tags]    DC-183    RP-223

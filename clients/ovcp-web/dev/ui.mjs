@@ -1338,6 +1338,131 @@ try {
     assert.deepEqual(errors, []);
     await small.close(); await wide.close();
   });
+
+  await check('RW-58 Planning: a song is put on a shortcut, moved and taken away, by mouse, on a tablet and on a phone (#803)', async () => {
+    await hook('/fake/ovr?on=false');
+    const errors = [], sent = async () => (await log()).ran.filter(c => /^(LOADBG|MOVE|CLEAR) /.test(c) && / PLAN /.test(c));
+    const last = async (n, cmd) => { for (let i = 0; i < 40 && (await sent()).length < n; i++) await sleep(50); const s = await sent(); assert.equal(s.length, n, s.join('\n')); assert.equal(s[n - 1], cmd); };
+    const open = async (w, h, touch, lang) => {
+      const c = await browser.newContext({ viewport: { width: w, height: h }, hasTouch: touch, isMobile: touch, timezoneId: TZ, locale: lang || 'en-GB' }), g = await c.newPage();
+      g.on('pageerror', e => errors.push(String(e)));
+      await g.goto(BASE + '/'); await g.waitForSelector('#conn.ok'); await g.waitForSelector('#nav-plan', { state: 'visible' });
+      await g.click('#nav-plan'); await g.waitForSelector('#planlanes .pl-lane');
+      return g;
+    };
+    const on = (g, a) => g.$$eval(`[data-lane="${a}"] [data-mix]`, fs => fs.map(f => f.title));
+    const has = (g, a, want) => g.waitForFunction(([a, want]) => JSON.stringify([...document.querySelectorAll(`[data-lane="${a}"] [data-mix]`)].map(f => f.title)) === want, [a, JSON.stringify(want)]);
+    const mid = async (g, q) => { const b = await (await g.$(q)).boundingBox(); return [b.x + b.width / 2, b.y + b.height / 2, b]; };
+    const fits = g => g.evaluate(() => document.documentElement.scrollWidth <= innerWidth && [...document.querySelectorAll('#plan button')].filter(b => b.offsetParent).every(b => b.getBoundingClientRect().height >= 43.5));
+    let n = (await sent()).length;
+
+    // the mouse: out of the library, between two shortcuts, and to the bin
+    const w = await open(1440, 900, false);
+    const drag = async (from, x, y) => { const [a, b] = await mid(w, from); await w.mouse.move(a, b); await w.mouse.down(); await w.mouse.move(a + 20, b + 5, { steps: 3 }); await w.mouse.move(x, y, { steps: 8 }); await sleep(120); };
+    const goal = await on(w, '1-60'), penalty = await on(w, '1-40');
+    assert.ok(goal.length >= 1);
+    await w.fill('#planfilter', 'organ'); await w.waitForFunction(() => document.querySelectorAll('[data-song]').length === 1);
+    let [x, y, b] = await mid(w, '[data-lane="1-60"] [data-mix="0"]');
+    await drag('[data-song]', b.x + 4, y);
+    assert.ok(await w.isVisible('#planmark') && await w.isVisible('#planheld') && await w.isHidden('#planbin'), 'it says where it lands');
+    if (SHOTS) await w.screenshot({ path: path.join(SHOTS, 'planning-drag.png') });
+    await w.mouse.up();
+    await last(++n, 'LOADBG 1-60 pause/organ-loop PLAN 1');
+    await has(w, '1-60', ['Organ Loop', ...goal]);
+    [x, y, b] = await mid(w, '[data-lane="1-40"] .pl-strip');
+    await drag('[data-lane="1-60"] [data-mix="0"]', b.x + b.width - 80, y);
+    assert.ok(await w.isVisible('#planbin'));
+    await w.mouse.up();
+    await last(++n, `MOVE 1-60 PLAN 1 ${penalty.length + 1} TO 1-40`);
+    await has(w, '1-40', [...penalty, 'Organ Loop']); await has(w, '1-60', goal);
+    const [, , from] = await mid(w, '#planlanes');
+    await drag(`[data-lane="1-40"] [data-mix="${penalty.length}"]`, from.x + from.width / 2, from.y + from.height - 40);
+    await w.mouse.up();
+    await last(++n, `CLEAR 1-40 PLAN ${penalty.length + 1}`);
+    await has(w, '1-40', penalty);
+    // let go beside everything, or Esc: nothing
+    await drag('[data-song]', 700, 20); await w.mouse.up();
+    [x, y] = await mid(w, '[data-lane="1-40"] .pl-strip');
+    await drag('[data-song]', x, y); await w.keyboard.press('Escape'); await w.mouse.up(); await sleep(200);
+    assert.equal((await sent()).length, n);
+    await w.fill('#planfilter', '');
+    await w.waitForFunction(() => document.querySelectorAll('[data-song]').length > 5);
+    // what plays stays where it is, and Stop now is in reach
+    await hook('/fake/play?lane=1-60&clip=goals/rock-the-rink&now=1');
+    await w.waitForSelector('[data-lane="1-60"] .st-p');
+    [x, y] = await mid(w, '[data-lane="1-40"] .pl-strip');
+    await drag('[data-lane="1-60"] .st-p', x, y); assert.ok(await w.isHidden('#planheld')); await w.mouse.up(); await sleep(200);
+    assert.equal((await sent()).length, n);
+    assert.ok(await w.isVisible('#stopnow'));
+    if (SHOTS) await w.screenshot({ path: path.join(SHOTS, 'planning-wide.png') });
+    await w.click('#stopnow'); await w.waitForSelector('#stopnow', { state: 'hidden' });
+
+    // a tablet: a finger draws a cover sideways out of the library, or rests on one of a shortcut; a quick one scrolls
+    const t = await open(1024, 768, true), cdp = await t.context().newCDPSession(t);
+    const finger = (type, x, y) => cdp.send('Input.dispatchTouchEvent', { type, touchPoints: type === 'touchEnd' ? [] : [{ x, y }] });
+    const slide = async (from, x, y, rest) => { const [a, b] = await mid(t, from); await finger('touchStart', a, b); if (rest) await sleep(rest); for (let i = 1; i <= 10; i++) { await finger('touchMove', a + (x - a) * i / 10, b + (y - b) * i / 10); await sleep(20); } await sleep(120); };
+    const pause = await on(t, '1-20'), was = await on(t, '1-50');
+    [x, y] = await mid(t, '[data-lane="1-50"] .pl-strip');
+    await t.fill('#planfilter', 'organ'); await t.waitForFunction(() => document.querySelectorAll('[data-song]').length === 1);
+    { const [a, b] = await mid(t, '[data-song]'); await finger('touchStart', a, b); for (let i = 1; i <= 5; i++) { await finger('touchMove', a + 10 * i, b); await sleep(15); } }
+    for (let i = 1; i <= 8; i++) { await finger('touchMove', 100 + (x + 150 - 100) * i / 8, y); await sleep(20); }
+    await sleep(120);
+    assert.ok(await t.isVisible('#planheld'));
+    if (SHOTS) await t.screenshot({ path: path.join(SHOTS, 'planning-tablet-drag.png') });
+    await finger('touchEnd');
+    await last(++n, `LOADBG 1-50 pause/organ-loop PLAN ${was.length + 1}`);
+    await has(t, '1-50', [...was, 'Organ Loop']);
+    [x, y] = await mid(t, '[data-lane="1-40"] .pl-strip');
+    await slide(`[data-lane="1-50"] [data-mix="${was.length}"]`, x, y); await finger('touchEnd'); await sleep(200);
+    assert.equal((await sent()).length, n, 'no rest: it scrolls');
+    [x, y, b] = await mid(t, '[data-lane="1-40"] .pl-strip');
+    await slide(`[data-lane="1-50"] [data-mix="${was.length}"]`, b.x + b.width - 60, y, 400); await finger('touchEnd');
+    await last(++n, `MOVE 1-50 PLAN ${was.length + 1} ${penalty.length + 1} TO 1-40`);
+    await has(t, '1-50', was);
+    assert.ok(await fits(t));
+    assert.deepEqual(await on(t, '1-20'), pause);
+
+    // a phone: a tap on the cover, and one on the shortcut
+    const p = await open(390, 844, true);
+    const shoot = async f => { if (SHOTS) await p.screenshot({ path: path.join(SHOTS, `planning-phone-${f}.png`) }); };
+    await sleep(200); await shoot('lanes');
+    assert.ok(await fits(p));
+    assert.equal(await p.isVisible('#plansongs'), false);
+    await p.tap('#plantabs [data-tab=songs]'); await p.waitForSelector('[data-song="pause/organ-loop"]'); assert.ok(await fits(p));
+    await sleep(200); await shoot('songs');
+    await p.tap('[data-song="pause/organ-loop"]');
+    await p.waitForSelector('[data-putin="1-60"]');
+    assert.equal(await p.textContent('[data-putin="1-60"]'), 'Add to Home goal');
+    assert.ok(await fits(p)); await shoot('put');
+    await p.tap('[data-putin="1-60"]');
+    const now = (await on(w, '1-60')).filter(s => s !== 'Organ Loop').length;
+    await last(++n, `LOADBG 1-60 pause/organ-loop PLAN ${now + 1}`);
+    await p.waitForSelector('[data-lane="1-60"] [title="Organ Loop"]');
+    await p.tap('[data-lane="1-60"] [title="Organ Loop"]');
+    assert.equal(await p.textContent('[data-putin="1-50"]'), 'Move to Away goal'); await shoot('picked');
+    await p.tap('[data-putin="1-50"]');
+    await last(++n, `MOVE 1-60 PLAN ${now + 1} ${was.length + 1} TO 1-50`);
+    await p.waitForSelector('[data-lane="1-50"] [title="Organ Loop"]');
+    await p.tap('[data-lane="1-50"] [title="Organ Loop"]'); await p.tap('[data-take]');
+    await last(++n, `CLEAR 1-50 PLAN ${was.length + 1}`);
+    await has(p, '1-50', was);
+
+    // Swedish and light
+    const s = await open(1024, 768, true, 'sv-SE');
+    assert.equal((await s.textContent('#nav-plan')).trim(), 'Planering');
+    await s.evaluate(() => localStorage.setItem('rinkdj.skin', 'light')); await s.reload(); await s.waitForSelector('#conn.ok'); await s.tap('#nav-plan'); await s.waitForSelector('.pl-lane');
+    await s.tap('[data-song]'); await s.waitForSelector('[data-putin]'); assert.match(await s.textContent('[data-putin]'), /^Lägg till i /);
+    await sleep(300); if (SHOTS) await s.screenshot({ path: path.join(SHOTS, 'planning-light-sv.png') });
+    // only with full access
+    const v = await ctx.newPage();
+    await v.addInitScript(() => { const W = WebSocket; window.WebSocket = class extends W { set onmessage(f) { super.onmessage = e => f({ data: typeof e.data === 'string' ? e.data.replace('"access":"full"', '"access":"readonly"') : e.data }); } }; });
+    await v.goto(BASE + '/'); await v.waitForSelector('#conn.ok');
+    if (await v.evaluate(() => document.body.classList.contains('looks'))) assert.equal(await v.isVisible('#nav-plan'), false);
+    else assert.fail('the page was not told that it only looks');
+    await v.close();
+    assert.deepEqual(errors, []);
+    for (const g of [w, t, p, s]) await g.context().close();
+  });
 } finally {
   await browser.close();
   fake.kill();

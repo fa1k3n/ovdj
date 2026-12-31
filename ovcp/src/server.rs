@@ -36,6 +36,7 @@ use tokio_rustls::server::TlsStream;
 use crate::door::Id;
 use crate::handle::{Rx, Shared, Waiting};
 use crate::secure::{Identity, Own, hostname, only_encrypted};
+use crate::seldom::Seldom;
 use crate::vitals::{Delay, Line};
 
 /// How long a connection may stay silent (not a line, not a frame) before it is closed.
@@ -46,6 +47,9 @@ pub const IDLE: Duration = Duration::from_secs(15);
 const CONNECTIONS: usize = 256;
 /// The most from one other computer. A browser has six and the WebSocket.
 const FROM_ONE: usize = 64;
+/// So many lines of the log are for devices on other computers that come and go, before they are only counted (#802): enough for all of a
+/// venue's to come back after a restart.
+const VISITS: u32 = 60;
 /// The longest line. A big venue's list of songs is a few MB.
 const LINE: usize = 16 << 20;
 /// The longest WebSocket message from another computer: it is kept until it is whole, before it is known who sends it.
@@ -335,6 +339,9 @@ pub struct Net {
     guests: Arc<Guests>,
     /// Where each connection to the hub comes from.
     lines: Arc<std::sync::Mutex<HashMap<Id, SocketAddr>>>,
+    /// What devices on other computers have the log say when they come and go, since when (#802).
+    visits: Arc<std::sync::Mutex<Seldom>>,
+    began: Instant,
     /// The box's own key, and its own network, where plain text is taken. None: this is no box, and all is in plain text.
     secure: Option<(Identity, Option<Own>)>,
 }
@@ -353,6 +360,8 @@ impl Net {
             idle: IDLE,
             guests: Arc::default(),
             lines: Arc::default(),
+            visits: Arc::new(std::sync::Mutex::new(Seldom::after(VISITS))),
+            began: Instant::now(),
             secure: None,
         }
     }
@@ -424,6 +433,21 @@ impl Net {
         new
     }
 
+    fn visits(&self) -> (std::sync::MutexGuard<'_, Seldom>, u64) {
+        (self.visits.lock().unwrap_or_else(|p| p.into_inner()), self.began.elapsed().as_millis() as u64)
+    }
+
+    /// Into the log, about a connection from `peer`: from another computer not all of it, as anybody can come and go.
+    fn say(&self, peer: SocketAddr, what: std::fmt::Arguments) {
+        let write = (self.trusted)(peer.ip()) || {
+            let (mut visits, now) = self.visits();
+            visits.write(now)
+        };
+        if write {
+            eprintln!("{what}");
+        }
+    }
+
     async fn disconnect(&self, id: Id) {
         self.lines.lock().unwrap_or_else(|p| p.into_inner()).remove(&id);
         self.to.disconnect(id).await;
@@ -442,9 +466,9 @@ impl Net {
     }
 
     /// Say that a line is too long, and close the connection when that is sent.
-    async fn too_long(&self, id: Id, line: &[u8]) {
+    async fn too_long(&self, id: Id, peer: Peer, line: &[u8]) {
         let start = String::from_utf8_lossy(&line[..line.len().min(60)]).into_owned();
-        eprintln!("#{id} sent a line that is too long: closed");
+        self.say(peer.addr, format_args!("#{id} sent a line that is too long: closed"));
         self.to
             .act(|hub, now| {
                 let mut out = hub.garbled(id, &start, now);
@@ -491,6 +515,13 @@ pub async fn serve_secure(
             let mut shown = None;
             loop {
                 every.tick().await;
+                let more = {
+                    let (mut visits, now) = s.visits();
+                    visits.more(now)
+                };
+                if let Some(n) = more {
+                    eprintln!("{n} more lines about devices that came and went in the last minute");
+                }
                 s.to.act(|hub, now| {
                     if remote {
                         let (pin, left) = hub.pin(now);
@@ -605,7 +636,7 @@ const ONLY_ENCRYPTED: &str = "x-ovdj-only-encrypted";
 async fn line_by_line(s: Net, guest: Guest, peer: Peer) {
     let (rd, mut wr) = tokio::io::split(guest);
     let (id, mut rx, waiting) = s.connect(peer).await;
-    eprintln!("#{id} {peer} connected (TCP{})", if peer.way == Way::Secure { ", encrypted" } else { "" });
+    s.say(peer.addr, format_args!("#{id} {peer} connected (TCP{})", if peer.way == Way::Secure { ", encrypted" } else { "" }));
     let w = waiting.clone();
     let writer = tokio::spawn(async move {
         while let Some(Some(text)) = rx.recv().await {
@@ -619,20 +650,20 @@ async fn line_by_line(s: Net, guest: Guest, peer: Peer) {
         let _ = wr.shutdown().await;
     });
     tokio::select! {
-        _ = listen(&s, id, rd, &waiting) => {}
+        _ = listen(&s, id, peer, rd, &waiting) => {}
         _ = waiting.over.notified() => {}
     }
     s.disconnect(id).await;
     writer.abort();
-    eprintln!("#{id} disconnected");
+    s.say(peer.addr, format_args!("#{id} disconnected"));
 }
 
 /// A TCP connection's lines, until it ends, is silent, or sends one that is too long.
-async fn listen(s: &Net, id: Id, rd: impl AsyncRead + Unpin, waiting: &Waiting) {
+async fn listen(s: &Net, id: Id, peer: Peer, rd: impl AsyncRead + Unpin, waiting: &Waiting) {
     let (mut rd, mut line, mut most) = (BufReader::new(rd), Vec::new(), LINE_BEFORE);
     loop {
         if !waiting.room(s.idle).await {
-            eprintln!("#{id} reads nothing of what is sent to it for {} s: closed", s.idle.as_secs());
+            s.say(peer.addr, format_args!("#{id} reads nothing of what is sent to it for {} s: closed", s.idle.as_secs()));
             return;
         }
         match tokio::time::timeout(s.idle, read_line(&mut rd, &mut line, most)).await {
@@ -652,7 +683,7 @@ async fn listen(s: &Net, id: Id, rd: impl AsyncRead + Unpin, waiting: &Waiting) 
                     most = may;
                     continue;
                 }
-                s.too_long(id, &line).await;
+                s.too_long(id, peer, &line).await;
                 drop(line);
                 // What it still sends is read and dropped for a while: closed on it, the connection would end before the answer is there.
                 let mut rest = [0; 8192];
@@ -661,7 +692,7 @@ async fn listen(s: &Net, id: Id, rd: impl AsyncRead + Unpin, waiting: &Waiting) 
             }
             Ok(_) => return,
             Err(_) => {
-                eprintln!("#{id} silent for {} s: closed", s.idle.as_secs());
+                s.say(peer.addr, format_args!("#{id} silent for {} s: closed", s.idle.as_secs()));
                 return;
             }
         }
@@ -671,7 +702,8 @@ async fn listen(s: &Net, id: Id, rd: impl AsyncRead + Unpin, waiting: &Waiting) 
 async fn upgrade(ws: WebSocketUpgrade, ConnectInfo(peer): ConnectInfo<Peer>, headers: HeaderMap, State(s): State<Net>) -> Response {
     let field = |h| headers.get(h).and_then(|v| v.to_str().ok());
     if !origin_ok(field(header::ORIGIN), field(header::HOST), &s.origins, &s.names) {
-        eprintln!("{peer}: WebSocket refused for the web page {:?} (not this server's; see ovcp.origins)", field(header::ORIGIN).unwrap_or(""));
+        let page = field(header::ORIGIN).unwrap_or("");
+        s.say(peer.addr, format_args!("{peer}: WebSocket refused for the web page {page:?} (not this server's; see ovcp.origins)"));
         return (StatusCode::FORBIDDEN, format!("This page may not control {}.\n", ovdj_names::PRODUCT)).into_response();
     }
     let most = if (s.trusted)(peer.addr.ip()) { LINE } else { MESSAGE };
@@ -717,7 +749,7 @@ async fn update(ConnectInfo(peer): ConnectInfo<Peer>, headers: HeaderMap, State(
 
 /// `/rcp`, the path before the protocol's new name (#307): screens and scripts made for it work as before.
 async fn upgrade_old(ws: WebSocketUpgrade, peer: ConnectInfo<Peer>, headers: HeaderMap, s: State<Net>) -> Response {
-    eprintln!("{}: uses the old path /rcp; it is /ovcp now", peer.0);
+    s.say(peer.0.addr, format_args!("{}: uses the old path /rcp; it is /ovcp now", peer.0));
     upgrade(ws, peer, headers, s).await
 }
 
@@ -769,31 +801,31 @@ pub(crate) fn host_ok(host: Option<&str>, names: &[String]) -> bool {
 /// One screen over WebSocket: what the hub has for it goes out as one text message per turn.
 async fn websocket(s: Net, sock: WebSocket, peer: Peer) {
     let (id, rx, waiting) = s.connect(peer).await;
-    eprintln!("#{id} {peer} connected (WebSocket)");
+    s.say(peer.addr, format_args!("#{id} {peer} connected (WebSocket)"));
     tokio::select! {
-        _ = talk(&s, id, sock, rx, &waiting) => {}
+        _ = talk(&s, id, peer, sock, rx, &waiting) => {}
         // also while it waits for the screen to take a message
         _ = waiting.over.notified() => {}
     }
     s.disconnect(id).await;
-    eprintln!("#{id} disconnected");
+    s.say(peer.addr, format_args!("#{id} disconnected"));
 }
 
-async fn talk(s: &Net, id: Id, mut sock: WebSocket, mut rx: Rx, waiting: &Waiting) {
+async fn talk(s: &Net, id: Id, peer: Peer, mut sock: WebSocket, mut rx: Rx, waiting: &Waiting) {
     let mut heard = tokio::time::Instant::now();
     loop {
         tokio::select! {
             m = sock.recv() => {
                 heard = tokio::time::Instant::now();
                 match m {
-                    Some(Ok(Message::Text(t))) if t.len() > LINE_BEFORE && t.len() > s.longest(id).await => s.too_long(id, t.as_bytes()).await,
+                    Some(Ok(Message::Text(t))) if t.len() > LINE_BEFORE && t.len() > s.longest(id).await => s.too_long(id, peer, t.as_bytes()).await,
                     Some(Ok(Message::Text(t))) => s.to.lines(id, t.as_str()).await,
                     Some(Ok(Message::Close(_))) | Some(Err(_)) | None => break,
                     Some(Ok(_)) => {} // ping, pong and binary: nothing for OVCP, but the screen is there
                 }
             }
             _ = tokio::time::sleep_until(heard + s.idle) => {
-                eprintln!("#{id} silent for {} s: closed", s.idle.as_secs());
+                s.say(peer.addr, format_args!("#{id} silent for {} s: closed", s.idle.as_secs()));
                 break;
             }
             l = rx.recv() => match l {

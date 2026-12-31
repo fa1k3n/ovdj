@@ -119,10 +119,9 @@ PRIORITY: M
 VERIFICATION: T, D
 ISSUES: #532, #582
 TITLE: The button shuts down in order
-STATEMENT: A press on the front button shuts the box down in order, and the display says when the power may be cut. While music plays or a game is on, it takes a second press within 4 seconds. While an update is laid down the button does nothing. When the box is off, a press starts it.
+STATEMENT: The front button shuts the box down in order (KT-42), and the display says when the power may be cut. While an update is laid down the button does nothing. When the box is off, a press starts it.
 CARRIED_OUT_BY: RP-213
 VERIFIED_BY: packaging/kit/test_panel.py; bench/hardening/attacks.py (front_button); G12 step 7; G12 step 8; G12 step 9
-COMMENT: KT-42 takes the place of the first press when it is built.
 
 [REQUIREMENT]
 UID: KT-11
@@ -422,58 +421,70 @@ TITLE: The display's pages and the button
 
 [REQUIREMENT]
 UID: KT-37
-STATUS: Draft
+STATUS: Implemented
 PRIORITY: S
 VERIFICATION: T, D
 ISSUES: #764
 TITLE: The button turns the pages
 STATEMENT: A short press goes to the display's next page, in a loop: Main, Pair, Status. A short press never begins a shutdown. When the display has gone dark, the first press only wakes it.
+CARRIED_OUT_BY: RP-234
+VERIFIED_BY: packaging/kit/test_panel.py; G12 step 7; G12 step 14
 
 [REQUIREMENT]
 UID: KT-38
-STATUS: Draft
+STATUS: Implemented
 PRIORITY: S
 VERIFICATION: T, D
 ISSUES: #764
 TITLE: Back to Main by itself
 STATEMENT: Without a press the display goes back to Main: from Pair after 60 seconds, from Status after 30.
+CARRIED_OUT_BY: RP-234
+VERIFIED_BY: packaging/kit/test_panel.py; G12 step 7
 
 [REQUIREMENT]
 UID: KT-39
-STATUS: Draft
+STATUS: Implemented
 PRIORITY: S
 VERIFICATION: T, D
 ISSUES: #764, #770
 TITLE: The page Pair
 STATEMENT: The page Pair has a QR code and the PIN, large. A phone that reads the code is paired, with nothing to type. A phone with iOS and one with Android read it from 5 to 10 cm.
+CARRIED_OUT_BY: RP-233, RP-234
+VERIFIED_BY: packaging/kit/test_panel.py; G2 step 7; G12 step 15
 
 [REQUIREMENT]
 UID: KT-40
-STATUS: Draft
+STATUS: Implemented
 PRIORITY: S
 VERIFICATION: T, D
 ISSUES: #764, #737
 TITLE: The page Status
 STATEMENT: The page Status has the temperature, the network with its signal as bars, which connection carries the internet, how many devices are connected, and the sound card, by the same numbers as Health.
+CARRIED_OUT_BY: RP-234
+VERIFIED_BY: packaging/kit/test_panel.py; G12 step 16
 
 [REQUIREMENT]
 UID: KT-41
-STATUS: Draft
+STATUS: Implemented
 PRIORITY: S
 VERIFICATION: T, D
 ISSUES: #764
 TITLE: How the box is connected, on Main
 STATEMENT: Main has a small sign for each connection: the cable, the venue's Wi-Fi with its signal, and the box's own Wi-Fi. One that is lost is struck through, and the one that carries the internet is marked.
+CARRIED_OUT_BY: RP-234
+VERIFIED_BY: packaging/kit/test_panel.py; G12 step 16
 
 [REQUIREMENT]
 UID: KT-42
-STATUS: Draft
+STATUS: Implemented
 PRIORITY: S
 VERIFICATION: T, D
 ISSUES: #764, #532
 TITLE: Shut down is a hold
 STATEMENT: The button held for 3 seconds makes the display ask, always, and one press within 4 seconds then shuts the box down. Without it nothing happens.
-COMMENT: Takes the place of the first press in KT-10.
+CARRIED_OUT_BY: RP-213
+VERIFIED_BY: packaging/kit/test_panel.py; G12 step 7; G12 step 8; G12 step 9
+COMMENT: Until #764 one press was enough when nothing played.
 
 [REQUIREMENT]
 UID: KT-43

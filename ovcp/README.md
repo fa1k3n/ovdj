@@ -240,7 +240,8 @@ How loud a box's sound card is (#736); `501 OUTPUTLEVEL FAILED` on every other s
 own to know (`packaging/kit/levels`).
 
 About `NETWORK`: the `202` comes about a second before the network changes. What came of it is `101 NETWORK {"wifi","own","venue","address","country","new","error"}` on
-`STATE`, and `network` in the state (null on a server that is no kit); neither has the password. `country` is
+`STATE`, and `network` in the state (null on a server that is no kit); neither has the password. `NETWORK` alone answers with the password, and with `qr` (#764), a QR code (as `PAIR LINK` has it) by which a phone
+joins the kit's own Wi-Fi: null on a venue's network. `country` is
 the two letters that say which Wi-Fi channels may be used; without `COUNTRY` it stays. `new` is true while the kit has the network it made
 at its first start: nobody has chosen one, and a device may offer to (#641). `ovdj-kit answer` does the
 work as root, on `/run/ovdj-kit.sock` (`ovcp/src/kit.rs`).
@@ -443,6 +444,7 @@ Anyone on the arena's Wi-Fi could otherwise play anything, delete sessions or st
   sends with every HELLO after. Five wrong PINs close pairing for 5 minutes, the
   next five for 10, and so on up to an hour, so a PIN cannot be guessed; the paired devices get a `WARNING` each time. The wrong ones are
   counted over PINs that come and go, until a device pairs or a day has passed without one (#668).
+  The log has the first few of them, and then one line a minute with how many more there were (#802).
 - **A phone pairs with a QR code** (#764), on a box: a paired device shows it, and it holds a link, `http://ovdj.local/p/<code>`, that lets one
   device in, once, within 5 minutes (`PAIR LINK`). The code is 16 random characters (80 bits), so it cannot be guessed, wrong ones do not close
   pairing, and it is in no log. The link leads to the web screen with the code after `#`, which a browser sends to nobody, and the page then

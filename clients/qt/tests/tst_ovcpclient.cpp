@@ -659,6 +659,7 @@ private slots:
         QVERIFY(fake->box(Other, OtherKey));
         delete client;
         client = nullptr;
+        QTRY_VERIFY(fake->sockets.isEmpty()); // what the paired one said last has been read
         fake->lines.clear();
         toABox(fake->address(), file);
         QTRY_VERIFY(client->stranger());

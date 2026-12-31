@@ -1,6 +1,6 @@
 #!/usr/bin/python3
 """Tests the display, the lamp and the button of the kit's box (#532) with files for the hardware and a stand-in for the engine.
-Requirements: RP-208, RP-209, RP-213, RP-214, RP-215, RP-217, RP-227."""
+Requirements: RP-208, RP-209, RP-213, RP-214, RP-215, RP-217, RP-227, RP-234."""
 
 import base64, importlib.util, importlib.machinery, io, json, os, pathlib, signal, socketserver, struct, subprocess, sys, tempfile, threading, time, unittest
 
@@ -13,6 +13,10 @@ loader.exec_module(panel)
 ART = panel.Art(panel.ART)
 
 READY = {"engine": {"screens": 2, "playing": None, "sound": True}, "waited": 0, "update": None, "card": True, "addresses": ["10.42.0.1"]}
+
+
+CODE = [f"{'1' * 7}0{i * 7919 % 131072:017b}" for i in range(25)]  # what Engine gives has 25 rows of 25
+LINK = lambda kind, bars=None, internet=False, lost=False: {"kind": kind, "bars": bars, "internet": internet, "lost": lost}
 
 
 class Glass:
@@ -84,6 +88,8 @@ def has(rows, text):
 
 
 def texts(page):
+    if page["kind"] == "status":
+        return [page["foot"], *(t for what, how, name, _ in page["rows"] for t in (what, how.format(name)))]
     return [t for k in ("word", "big", "foot", "title", "artist", "head") if (t := page.get(k))] + list(page.get("rows", ()))
 
 
@@ -96,7 +102,11 @@ class Engine(socketserver.ThreadingTCPServer):
     status = READY["engine"]
     cover, asked = None, []
     pin, network = "048213", None
+    paired, links, heat, said = [], 0, 52.4, []  # how many links it has made, and all that it was asked
     drops, wait = False, 0  # one that has been restarted, one that is slow
+
+    def handle_error(self, *_):
+        pass  # the panel gave up on a slow one
 
     class RequestHandlerClass(socketserver.StreamRequestHandler):
         def handle(self):
@@ -104,7 +114,17 @@ class Engine(socketserver.ThreadingTCPServer):
                 if self.server.drops:
                     return
                 time.sleep(self.server.wait)
-                if line.startswith(b"THUMBNAIL"):
+                self.server.said.append(line.decode().strip())
+                if line.startswith(b"PAIRED"):
+                    self.wfile.write(b"200 PAIRED OK\r\n" + b"".join(json.dumps(d).encode() + b"\r\n" for d in self.server.paired) + b"\r\n")
+                elif line.startswith(b"PAIR LINK"):
+                    self.server.links += 1
+                    self.wfile.write(b"201 PAIR OK\r\n" + json.dumps({"qr": CODE, "seconds": 300}).encode() + b"\r\n" if self.server.network else b"501 PAIR FAILED\r\n")
+                elif line.startswith(b"SUBSCRIBE HEALTH"):
+                    self.wfile.write(b"201 SUBSCRIBE OK\r\n{}\r\n101 HEALTH\r\n" + json.dumps({"limits": {"temp": [70, 80]}, "hour": {"temp": [40, self.server.heat, None]}}).encode() + b"\r\n")
+                elif line.startswith(b"UNSUBSCRIBE"):
+                    self.wfile.write(b"202 UNSUBSCRIBE OK\r\n")
+                elif line.startswith(b"THUMBNAIL"):
                     self.server.asked.append(line.decode().strip())
                     self.wfile.write(b"404 THUMBNAIL ERROR\r\n" if self.server.cover is None else b"201 THUMBNAIL OK\r\n" + base64.b64encode(self.server.cover) + b"\r\n")
                 elif line.startswith(b"PAIR"):
@@ -126,6 +146,13 @@ class Panel(unittest.TestCase):
             yield from (panel.says(READY | change | {"addresses": ["192.168.100.200"]}, sv, turn)[0] for turn in (0, 1, 2) for change in ({}, {"engine": busy},
                 {"engine": new, "wifi": ("OV DJ", "mmmmm-wwwww-mmmmm")}, {"engine": new | {"asking": True}, "pin": "000000"}, {"engine": new | {"asking": True}, "pin": 60},
                 {"update": "waiting"}, {"update": "installing"}, {"engine": None}, {"engine": None, "waited": 500}, {"card": False}, {"engine": {"sound": False}}))
+            yield from (panel.says(READY | {"turned": "pair", "code": CODE, "pin": pin}, sv)[0] for pin in ("000000", 60))
+            every = [LINK("cable", internet=True), LINK("venue", 4), LINK("own")]
+            for n, turned in ((1, None), (999, None), (999, "status")):
+                yield from (panel.says(READY | {"engine": e | {"screens": n}, "links": every, "turned": turned})[0] for e in (busy, new))
+            yield from (panel.says(READY | {"engine": busy, "links": links, "network": on, "heat": heat, "card": card, "wifi": ("M", ""), "turned": "status"}, sv)[0] for links, on, heat, card in (
+                (every[1:2], {"wifi": "venue", "venue": "Norrvik", "address": "x"}, (109.6, 70), False), ([LINK("venue", 0, lost=True)], {"wifi": "own", "venue": "Norrvik"}, (52, None), True),
+                ([LINK("own", internet=True)], {"wifi": "own"}, (52, 70), True), ([], {}, None, True)))
             yield from (panel.says(READY | {"addresses": []}, sv)[0], panel.asks(busy, sv)[0], panel.asks({"game": True}, sv)[0], panel.asks(None, sv)[0], panel.shuts(sv)[0],
                 panel.ended("reboot", sv)[0], panel.ended("poweroff", sv)[0])
             yield from (panel.empties(held, stick, sv, turn)[0] for held in (None, 1, 4.9) for stick in (False, True) for turn in (0, 1, 2))
@@ -167,10 +194,10 @@ class Panel(unittest.TestCase):
         self.assertEqual(turns(new | {"wifi": None})[2], ["Ready", "10.42.0.1"], "on the venue's network")
         song = {"playing": {"title": "Mål", "artist": None}}
         asks = lambda **more: panel.says(READY | {"engine": READY["engine"] | {"asking": True} | more, "pin": "048213"})[0]
-        self.assertEqual(texts(asks()), ["PIN", "048 213", "PIN for the new device"])
+        self.assertEqual(texts(asks()), ["Pair a phone", "048 213", "PIN for the new device"])
         self.assertEqual(asks(**song)["kind"], "song", "the screen there is can show it")
         self.assertEqual(asks(screens=0, **song)["big"], "048 213")
-        self.assertIn("Too many: wait 20 min", texts(panel.says(new | {"engine": new["engine"] | {"asking": True}, "pin": 20})[0]))
+        self.assertIn("wait 20 min", texts(panel.says(new | {"engine": new["engine"] | {"asking": True}, "pin": 20})[0]))
 
     def test_a_long_password_is_whole_and_a_long_name_is_cut(self):
         page = {"kind": "ready", "word": "The Ice Hall of Northern Testby 1", "big": "Correct-Horse_Battery 7&", "foot": "x"}
@@ -200,6 +227,70 @@ class Panel(unittest.TestCase):
         over = ART.wide("SemiBold18", page["title"]) - 220
         end = 2 + over / 30 + 0.5
         self.assertEqual([[has(painted(page, t), w) for w in ("Början av", "är bred")] for t in (0, 1.9, end, end + 2)], [[True, False], [True, False], [False, True], [True, False]])
+
+    def test_the_pairing_page(self):
+        """RP-234: dark on light, two dots a module, with a light edge; and the PIN for whoever cannot read it."""
+        page, lamp = panel.says(READY | {"turned": "pair", "code": CODE, "pin": "482913"})
+        self.assertEqual((texts(page), lamp), (["Pair a phone", "482 913", "Scan, or type the PIN"], "on"))
+        rows = painted(page)
+        for y, row in enumerate(CODE):
+            for x, dot in enumerate(row):
+                self.assertEqual({rows[7 + 2 * y + i][7 + 2 * x + j] for i in (0, 1) for j in (0, 1)}, {0 if dot == "1" else 15}, (x, y))
+        self.assertTrue(all(r[:64] == b"\x0f" * 64 for r in rows[:7] + rows[57:63]) and all(r[:7] + r[57:64] == b"\x0f" * 14 for r in rows[:63]))
+        song = READY["engine"] | {"playing": {"title": "Mål", "artist": None}}
+        says = lambda engine, **more: panel.says(READY | {"engine": engine, "code": CODE, "pin": "482913"} | more)[0]["kind"]
+        self.assertEqual(says(song, turned="pair"), "pair", "somebody asked for it")
+        self.assertEqual(says(song | {"asking": True}), "song", "the screen there is can show it")
+        self.assertEqual([says(READY["engine"] | {"asking": True}), says(song | {"asking": True, "screens": 0})], ["pair", "pair"])
+        self.assertEqual(texts(panel.says(READY | {"turned": "pair", "code": CODE, "pin": 20})[0]), ["Pair a phone", "wait 20 min", "Too many wrong PINs"])
+        self.assertEqual(says(song, turned="pair", update="installing"), "big", "the update is over it")
+        self.assertEqual(says(song, turned="pair", pin=None), "song", "an engine that does not answer")
+
+    def test_the_status_page(self):
+        status = lambda sv=False, **how: texts(panel.says(READY | {"turned": "status", "heat": (52.4, 70), "links": [LINK("own")], "network": {"wifi": "own"}, "wifi": ("OV DJ", "x")} | how, sv)[0])
+        self.assertEqual(status(), ["2 devices", "Temperature", "52 °C, good", "Wi-Fi", "OV DJ, its own", "Internet", "None", "Sound card", "Works"])
+        venue = dict(links=[LINK("cable", internet=True), LINK("venue", 3)], network={"wifi": "venue", "venue": "Norrvik {Ishall}", "address": "192.168.7.31"})
+        self.assertEqual(status(True, heat=(71, 70), card=False, **venue), ["2 enheter", "Temperatur", "71 °C, för varmt", "Wi-Fi", "Norrvik {Ishall}", "Internet", "Kabel", "Ljudkort", "Saknas"])
+        lost = dict(links=[LINK("venue", 0, lost=True), LINK("own")], network={"wifi": "own", "venue": "Norrvik"})
+        self.assertEqual(status(heat=(None, None), engine={"screens": 1, "sound": False}, **lost)[2:], ["–", "Wi-Fi", "Norrvik, lost", "Internet", "None", "Sound card", "No sound"])
+        page = panel.says(READY | {"turned": "status", **lost, "network": {"wifi": "own", "venue": "M" * 32}})[0]
+        self.assertTrue(has([r[108:] for r in painted(page)], ART.cut("Medium15", "M" * 32, 254 - 108 - ART.wide("Medium15", ", lost")) + ", lost"), "a long name is cut, and not what is said of it")
+
+    def test_how_it_is_connected(self):
+        song = READY["engine"] | {"playing": {"title": "Mål", "artist": None}}
+        end = lambda *links, engine=song: [r[130:221] if engine is song else r[140:] for r in painted(panel.says(READY | {"engine": engine, "links": links})[0])[51:61]]
+        lit = lambda rows: sum(d == 15 for r in rows for d in r)
+        self.assertFalse(any(map(any, end())))
+        for engine in (song, READY["engine"]):
+            own, cable, globe = (end(l, engine=engine) for l in (LINK("own"), LINK("cable"), LINK("cable", internet=True)))
+            self.assertTrue(any(map(any, own)) and own != cable)
+            self.assertEqual((lit(cable), lit(globe)), (0, sum(r.count("#") for r in panel.SIGNS["globe"])))
+            self.assertNotEqual(end(LINK("venue", 2), engine=engine), end(LINK("venue", 3), engine=engine))
+            self.assertEqual(lit(end(LINK("venue", 0, lost=True), engine=engine)), 10 if engine is song else 10, "struck through")
+
+    def test_what_the_computer_says_of_its_connections(self):
+        said = {}
+        was, panel.said = panel.said, lambda *command: said.get(command[0], "")
+        self.addCleanup(setattr, panel, "said", was)
+        way = lambda dev, metric: {"dst": "default", "dev": dev, "metric": metric}
+        venue = {"wifi": "venue", "venue": "Norrvik", "address": "192.168.7.31"}
+        said.update(nmcli="end0:ethernet:connected:full\nwlu1:wifi:connected:full\nlo:loopback:connected (externally):unknown\n", ip=json.dumps([way("wlu1", 600), way("end0", 100)]), iw="\tsignal: -58 dBm\n")
+        self.assertEqual(panel.connections(venue), [LINK("cable", internet=True), LINK("venue", 3)])
+        said["nmcli"] = said["nmcli"].replace("end0:ethernet:connected:full", "end0:ethernet:connected:limited")
+        self.assertEqual(panel.connections(venue), [LINK("cable"), LINK("venue", 3, internet=True)], "the cable leads nowhere")
+        said["ip"] = "[]"
+        self.assertEqual(panel.connections({"wifi": "own", "address": "10.42.0.1"}), [LINK("cable"), LINK("own")])
+        said["nmcli"] = "end0:ethernet:unavailable:none\n"
+        self.assertEqual(panel.connections({"wifi": "own", "venue": "Norrvik"}), [LINK("venue", 0, lost=True), LINK("own")])
+        self.assertEqual(panel.connections({"wifi": "venue", "venue": "Norrvik"}), [LINK("venue", 0, lost=True)])
+        said.clear()
+        self.assertEqual(panel.connections({}), [], "nothing answers")
+        self.assertEqual([panel.bars(d) for d in (-40, -55, -56, -65, -66, -75, -76, -90)], [4, 4, 3, 3, 2, 2, 1, 1])
+
+    def test_who_has_come_in_is_said_with_a_long_name_too(self):
+        self.assertTrue(has(painted(panel.came("iPhone 2")), "iPhone 2 is in"))
+        rows = painted(panel.came("W" * 60, True))
+        self.assertTrue(has(rows, " är inne") and not any(r[255] for r in rows))
 
     def test_the_meters(self):
         page = panel.says(READY | {"engine": READY["engine"] | {"playing": {"title": "a"}}})[0]
@@ -263,11 +354,10 @@ class Button(unittest.TestCase):
         self.assertFalse(any(s.press(True) for _ in range(500)))
 
     def test_what_a_press_does(self):
-        quiet, busy, game = {"playing": None, "game": False}, {"playing": {"title": "a"}}, {"playing": None, "game": True}
-        for engine, update, first, second in ((quiet, None, "shut", "shut"), (busy, None, "ask", "shut"), (game, None, "ask", "shut"), (busy, "installing", "no", "no"),
-                (quiet, "restarting", "no", "no"), (quiet, "waiting", "shut", "shut"), (None, None, "shut", "shut"), ({}, None, "shut", "shut")):
-            self.assertEqual((panel.pressed(engine, update, False), panel.pressed(engine, update, True)), (first, second), (engine, update))
-
+        does = lambda shown, update=None, asked=None, asleep=False: panel.pressed(update, asked, asleep, shown)
+        self.assertEqual([does(k) for k in ("ready", "song", "big", "pair", "status")], ["pair", "pair", "pair", "status", "main"])
+        self.assertIsNone(does("ready", asleep=True), "it only wakes the display")
+        self.assertEqual([does("big", asked=True, update=u) for u in (None, "waiting", "installing", "restarting")], ["shut", "shut", "no", "no"])
 
     def test_how_long_it_is_held(self):
         h = panel.Hold()
@@ -281,10 +371,15 @@ class Button(unittest.TestCase):
         h.see(1, 10)
         self.assertEqual((h.long(12), h.first), (2, False), "held, but not from the start")
 
-    def test_one_that_wakes_the_display_does_not_shut_down(self):
-        quiet = {"playing": None, "game": False}
-        self.assertEqual([panel.pressed(quiet, None, asked, True) for asked in (False, True)], ["ask", "shut"])
-        self.assertEqual(panel.asks(quiet)[0]["head"], "Shut down?")
+    def test_a_long_press_is_told_once(self):
+        h = panel.Hold()
+        self.assertFalse(any(h.see(1, t) for t in range(20)), "held from the start: that is another question")
+        for t in (20, 21, 22):
+            h.see(0, t)
+        self.assertEqual([h.see(1, t) for t in (30, 32, 33, 34, 50)], [False, False, True, False, False])
+        for t in (51, 52, 53):
+            h.see(0, t)
+        self.assertEqual([h.see(1, t) for t in (60, 63)], [False, True])
 
 
 class Sound(unittest.TestCase):
@@ -339,7 +434,9 @@ class Whole(unittest.TestCase):
         self.fakes.mkdir()
         self.fake("pw-dump", "echo [] ")
         self.fake("pw-cat", "sleep 60")
-        Engine.asked.clear()
+        Engine.asked.clear(), Engine.said.clear()
+        for name in ("nmcli", "ip", "iw"):
+            self.fake(name, "")
         self.lamp = self.t / "leds/ACT"
         self.lamp.mkdir(parents=True)
         self.bus = self.t / "spidev0.0"
@@ -385,14 +482,92 @@ class Whole(unittest.TestCase):
             new.rename(self.button)
             time.sleep(0.15)
 
-    def test_a_press_shuts_down_when_nothing_plays(self):
+    def hold_long(self):
+        """Until it asks; and it is let go."""
+        time.sleep(0.2)
+        self.hold(True)
+        time.sleep(panel.HELD + 0.6)
+        self.hold(False)
+
+    def test_a_hold_asks_and_a_press_then_shuts_down(self):
         self.start()
         self.shows("ovdj.local")
+        self.hold_long()
+        self.shows("Shut down?", "Yes: press within 4 seconds", within=2)
+        self.assertFalse((self.t / "down").exists())
+        # nobody does: all is as before, and a press turns the page
+        self.shows("ovdj.local", within=6)
         self.push()
-        self.shows("Shutting down …", "Do not switch off the power")
+        self.shows("Pair a phone", within=3)
+        self.assertFalse((self.t / "down").exists())
+        self.hold_long()
+        self.shows("Shut down?", within=2)
+        self.push()
+        self.shows("Shutting down …", "Do not switch off the power", within=2)
         self.assertTrue((self.t / "down").exists())
         time.sleep(2.5)
         self.shows("Shutting down …", within=1)
+
+    def test_a_press_before_the_question_is_on_the_display_is_no_yes(self):
+        self.start()
+        self.shows("ovdj.local")
+        self.engine.wait = 1.6  # it is waited for, twice, before there is a question
+        time.sleep(1)
+        self.hold_long()
+        self.push(0)
+        self.shows("Shut down?", within=8)
+        self.shows("ovdj.local", within=12)
+        self.assertFalse((self.t / "down").exists())
+
+    def test_a_press_turns_the_page_and_never_shuts_down(self):
+        self.env["OVDJ_PANEL_PAGES"] = "4,3"
+        self.engine.network = {"wifi": "own", "own": "OV DJ", "password": "wkmfr-tbqzd-hnxya"}
+        (self.t / "network").write_text("wifi own\naddress 10.42.0.1\n")
+        self.engine.status = READY["engine"] | {"playing": {"title": "Mål", "artist": None}, "game": True}
+        self.start()
+        self.shows("Mål")
+        self.push()
+        self.shows("Pair a phone", "048 213", within=2)
+        self.push()
+        self.shows("Temperature", "52 °C, good", "OV DJ, its own", "Works", "2 devices", within=3)
+        self.assertIn("UNSUBSCRIBE HEALTH", self.engine.said, "else it would count as a device")
+        self.push()
+        self.shows("Mål", within=2)
+        # back by itself
+        self.push()
+        self.shows("Pair a phone", within=2)
+        self.shows("Mål", within=6)
+        self.push(), self.push(0)  # a double tap
+        self.shows("Temperature", within=3)
+        self.shows("Mål", within=5)
+        self.assertEqual(self.engine.links, 1, "the same code, while it is good")
+        self.assertFalse((self.t / "down").exists())
+
+    def test_a_phone_that_uses_the_code_is_said_and_the_next_one_gets_another(self):
+        self.engine.network = {"wifi": "own", "own": "OV DJ", "password": "wkmfr-tbqzd-hnxya"}
+        old = {"name": "Laptop", "paired": 1}
+        self.engine.paired = [old]
+        self.start()
+        self.shows("ovdj.local")
+        self.push()
+        self.shows("Pair a phone", within=2)
+        time.sleep(1.5)
+        self.engine.paired = [old, {"name": "iPad", "paired": 5, "by": "Laptop"}]
+        time.sleep(1.5)
+        self.shows("Pair a phone", within=1)  # that one came by the laptop's code
+        self.engine.paired = [old, {"name": "iPhone", "paired": 9}]
+        self.shows("iPhone is in", "Press for the next one", within=3)
+        self.shows("Ready", within=6)
+        self.push()
+        self.shows("Pair a phone", within=2)
+        self.assertEqual(self.engine.links, 2)
+        # an engine that starts again has forgotten the code
+        self.engine.drops = True
+        time.sleep(1.5)
+        self.engine.drops = False
+        self.shows("Pair a phone", within=4)
+        time.sleep(1.5)
+        self.assertGreater(self.engine.links, 2)
 
     def hold(self, down):
         (self.t / "button.new").write_text("1" if down else "0")
@@ -444,35 +619,27 @@ class Whole(unittest.TestCase):
         time.sleep(4)
         self.shows("ovdj.local", within=1, no=("Delete it all?",))
 
-    def test_a_press_in_a_game_asks_for_a_second(self):
-        self.engine.status = READY["engine"] | {"playing": {"title": "Mål", "artist": None}, "game": True}
-        self.env["OVDJ_PANEL_TAP"] = "1.5"  # not 0.5: on a computer that is slow the two of a double tap come further apart
+    def test_one_that_is_stuck_asks_nothing(self):
+        self.env["OVDJ_PANEL_EARLY"] = "0"
+        self.hold(True)
         self.start()
         self.shows("ovdj.local")
-        self.push()
-        self.shows("Music plays", "Press again to shut down", within=2)
-        # nobody does: all is as before, and the next one is a first press again
-        self.shows("ovdj.local", within=5.5)
-        self.engine.status = READY["engine"] | {"game": True}
-        self.push(), self.push(0)  # a double tap, 0.3 s
-        self.shows("A game is on", within=2)
-        time.sleep(2)
-        self.assertFalse((self.t / "down").exists())
-        self.push()
-        self.shows("Shutting down …", within=2)
-        self.assertTrue((self.t / "down").exists())
+        end = time.monotonic() + 5
+        while time.monotonic() < end:
+            self.shows("ovdj.local", within=1, no=("Shut down?",))
+            time.sleep(0.2)
 
-    def test_a_press_when_the_engine_has_just_restarted_or_is_slow(self):
+    def test_a_hold_in_a_game_also_when_the_engine_has_just_restarted_or_is_slow(self):
         self.engine.status = READY["engine"] | {"game": True}
         self.start()
         self.shows("ovdj.local")
         self.engine.drops = True
-        self.push()
-        self.shows("A game is on", within=4)
+        self.hold_long()
+        self.shows("A game is on", "Press to shut down", within=4)
         self.engine.drops, self.engine.wait = False, 20
         time.sleep(4.5)
-        self.push()
-        self.shows("A game is on", within=6)
+        self.hold_long()
+        self.shows("A game is on", within=8)
         self.assertFalse((self.t / "down").exists())
 
     def test_a_press_while_it_updates_does_nothing(self):
@@ -480,7 +647,8 @@ class Whole(unittest.TestCase):
         self.start()
         self.shows("Updating …")
         self.push()
-        time.sleep(2.5)
+        self.hold_long()
+        time.sleep(1)
         self.shows("Updating …", within=1)
         self.assertFalse((self.t / "down").exists())
 
@@ -488,6 +656,8 @@ class Whole(unittest.TestCase):
         self.env["OVDJ_PANEL_POWEROFF"] = "false"
         p = self.start()
         self.shows("ovdj.local")
+        self.hold_long()
+        self.shows("Shut down?", within=2)
         self.push()
         self.shows("ovdj.local", within=5)
         self.assertIsNone(p.poll())
@@ -594,13 +764,9 @@ while True:
         time.sleep(2)
         self.shows(no=("ovdj.local", "Ready"), within=2)
         self.push()
-        self.shows("Shut down?", "Press again within 4 seconds", within=2)
-        self.assertFalse((self.t / "down").exists())
-        self.shows("Ready", within=6)
-        # it is awake now, and a press is a press
+        self.shows("Ready", within=2)
         self.push()
-        self.shows("Shutting down …", within=2)
-        self.assertTrue((self.t / "down").exists())
+        self.shows("Pair a phone", within=3)
 
     def test_a_screen_that_asks_wakes_it_and_gets_its_pin(self):
         self.env |= {"OVDJ_PANEL_DIM": "1", "OVDJ_PANEL_SAVE": "2"}
@@ -610,9 +776,9 @@ while True:
         time.sleep(4)
         self.shows(no=("ovdj.local", "wkmfr-tbqzd-hnxya"), within=2)
         self.engine.status = READY["engine"] | {"screens": 0, "asking": True}
-        self.assertEqual(max(map(max, self.shows("048 213", "PIN for the new device", within=3))), 15)
+        self.assertEqual(max(map(max, self.shows("048 213", "Pair a phone", within=3))), 15)
         self.engine.pin = None
-        self.shows("Wrong PIN", within=3)
+        self.shows("Too many wrong PINs", "wait 4 min", within=3)
         self.engine.status = READY["engine"] | {"screens": 1}
         self.shows("Ready", "ovdj.local", within=3)
 

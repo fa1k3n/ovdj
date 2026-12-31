@@ -19,7 +19,7 @@ spec.loader.exec_module(mockup)
 LATIN = [chr(c) for r in ((0x20, 0x7F), (0xA0, 0x180), (0x218, 0x21C), (0x2010, 0x2040)) for c in range(*r)] + ["€", "™", "♪"]
 PLAIN = [chr(c) for c in range(0x20, 0x7F)] + list("ÅÄÖåäö…")
 FONTS = [("SemiBold", n, PLAIN) for n in range(24, 29)] + [("SemiBold", 34, "OV DJ"), ("SemiBold", 25, PLAIN), ("SemiBold", 19, PLAIN), ("SemiBold", 18, LATIN),
-    ("Medium", 15, PLAIN), ("Medium", 14, PLAIN), ("Medium", 13, LATIN), ("Medium", 12, PLAIN + ["·"]), ("Medium", 11, "LR")]
+    ("Medium", 15, PLAIN + ["°", "–"]), ("Medium", 14, PLAIN), ("Medium", 13, LATIN), ("Medium", 12, PLAIN + ["·"]), ("Medium", 11, "LR")]
 TURN = 45  # pictures to a turn of the record: 1.8 s at 25 a second
 
 dots = bytearray()
