@@ -74,7 +74,7 @@ Column {
             // the one it goes over to is only made ready
             model: h.others.filter(l => !h.then || l.addr !== h.then.to)
             Btn { required property var modelData
-                  readonly property bool on: h.also.includes(modelData.addr)
+                  readonly property bool on: !!h.also && h.also.includes(modelData.addr) // gone before this is, when a dialog closes (#745)
                   objectName: h.named + "-with-" + modelData.addr; height: 30; size: 13; text: modelData.name; kind: on ? "acc" : ""
                   onClicked: h.setWith(modelData.addr, !on) }
         }
