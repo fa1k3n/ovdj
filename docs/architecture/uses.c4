@@ -34,6 +34,7 @@ model {
   desktopCode.pages.qml -[uses]-> desktopCode.views_.kitlevel
   desktopCode.pages.qml -[uses]-> desktopCode.views_.kitnetwork
   desktopCode.pages.qml -[uses]-> desktopCode.views_.kitupdate
+  desktopCode.pages.qml -[uses]-> desktopCode.views_.letin
   desktopCode.pages.qml -[uses]-> desktopCode.views_.ovcpadmin
   desktopCode.pages.qml -[uses]-> desktopCode.views_.ovcpautomation
   desktopCode.pages.qml -[uses]-> desktopCode.views_.ovcpcard
@@ -68,6 +69,7 @@ model {
   desktopCode.start.main -[allowed]-> desktopCode.views_.kitlevel
   desktopCode.start.main -[allowed]-> desktopCode.views_.kitnetwork
   desktopCode.start.main -[allowed]-> desktopCode.views_.kitupdate
+  desktopCode.start.main -[allowed]-> desktopCode.views_.letin
   desktopCode.start.main -[allowed]-> desktopCode.views_.ovcpadmin
   desktopCode.start.main -[allowed]-> desktopCode.views_.ovcpautomation
   desktopCode.start.main -[allowed]-> desktopCode.views_.ovcpcard
@@ -157,6 +159,8 @@ model {
   desktopCode.views_.kitnetwork -[uses]-> desktopCode.views_.ovcprules
   desktopCode.views_.kitupdate -[uses]-> desktopCode.connection.ovcpclient
   desktopCode.views_.kitupdate -[uses]-> desktopCode.shared.settings
+  desktopCode.views_.letin -[uses]-> desktopCode.connection.ovcpclient
+  desktopCode.views_.letin -[uses]-> desktopCode.shared.ovcpline
   desktopCode.views_.ovcpadmin -[uses]-> desktopCode.connection.ovcpclient
   desktopCode.views_.ovcpadmin -[uses]-> desktopCode.shared.ovcpline
   desktopCode.views_.ovcpautomation -[uses]-> desktopCode.connection.ovcpclient
@@ -238,6 +242,7 @@ model {
   engineCode.edges.server -[uses]-> engineCode.edges.vitals
   engineCode.edges.server -[uses]-> engineCode.libs.link_
   engineCode.edges.server -[uses]-> engineCode.libs.names
+  engineCode.edges.server -[uses]-> engineCode.shared.line_
   engineCode.edges.server -[uses]-> engineCode.way.door
   engineCode.edges.server -[uses]-> engineCode.way.handle
   engineCode.edges.sound -[uses]-> engineCode.libs.names
@@ -288,6 +293,7 @@ model {
   engineCode.hub.hub -[uses]-> engineCode.shared.instance
   engineCode.hub.hub -[uses]-> engineCode.shared.lib
   engineCode.hub.hub -[uses]-> engineCode.shared.line_
+  engineCode.hub.hub -[uses]-> engineCode.shared.qr
   engineCode.hub.hub -[uses]-> engineCode.shared.words
   engineCode.hub.ports -[uses]-> engineCode.libs.names
   engineCode.hub.ports -[uses]-> engineCode.shared.instance
@@ -328,6 +334,7 @@ model {
   engineCode.rules.health -[uses]-> engineCode.shared.line_
   engineCode.rules.health -[uses]-> engineCode.shared.words
   engineCode.rules.pair -[uses]-> engineCode.libs.spotify
+  engineCode.rules.pair -[uses]-> engineCode.shared.line_
   engineCode.rules.playlog -[uses]-> engineCode.rules.core
   engineCode.rules.playlog -[uses]-> engineCode.shared.line_
   engineCode.rules.playlog -[uses]-> engineCode.shared.words

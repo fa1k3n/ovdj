@@ -239,6 +239,16 @@ function spotifySays(s, me) {
 /** Whose account plays a song of Spotify's; '' for another song, and while nobody is logged in. */
 const accountOf = (clip, s) => String(clip || '').startsWith('spotify:') && s && s.state === 'ready' && s.user ? tr('{user}\'s account', s) : '';
 
+/** What a device that comes by a QR code is called (#764): its kind; Engine gives it a number when there is one of that name. */
+function kindOf(agent, touches) {
+  const kinds = [[/iPhone|iPod/, 'iPhone'], [/iPad/, 'iPad'], [/Android/, 'Android'], [/Windows/, 'Windows'], [/Macintosh/, touches > 1 ? 'iPad' : 'Mac'], [/Linux|CrOS/, 'Linux']];
+  return (kinds.find(([re]) => re.test(agent)) || [0, 'Device'])[1];
+}
+/** A QR code from Engine's rows of 0 and 1, with the light edge it must have. */
+function qrSvg(rows) {
+  const n = rows.length + 8, dark = rows.map((r, y) => [...r.matchAll(/1+/g)].map(m => `M${m.index + 4} ${y + 4}h${m[0].length}v1h-${m[0].length}z`).join('')).join('');
+  return `<svg viewBox="0 0 ${n} ${n}" shape-rendering="crispEdges" role="img" aria-label="${tr('QR code')}"><path fill="#fff" d="M0 0h${n}v${n}h-${n}z"/><path fill="#000" d="${dark}"/></svg>`;
+}
 /** Why the kit cannot make a network with this name and password; '' when it can. */
 function wrongOwn(name, pass) {
   if (!name || new TextEncoder().encode(name).length > 32 || /[;\x00-\x1f]/.test(name)) return tr('A name has 1 to 32 characters, and no ;');
@@ -614,7 +624,7 @@ function coverLayer(url) {
 }
 
 if (typeof module !== 'undefined') {
-  module.exports = { whoScored, whoTyped, wrongOwn, networkCommand, gameOn, beforeGame, feedOf, feedText, split, quote, Framer, anyDucked, announceCommands, stopCommands, padCommand, newGameCommand, resendsItself, stopNowCommands, networkNow,
+  module.exports = { kindOf, qrSvg, whoScored, whoTyped, wrongOwn, networkCommand, gameOn, beforeGame, feedOf, feedText, split, quote, Framer, anyDucked, announceCommands, stopCommands, padCommand, newGameCommand, resendsItself, stopNowCommands, networkNow,
     tr, languageOf, setLanguage, told, toldRefusal, stoppableLanes, stopOrder, groupsOf, nextUp, nextEffectAddr, gameTypePreview, gameTypeFile, gameTypeWords, gameTypeIn, refusalReason, laneSound, addToLane, removeFromLane, cueOnLane, padLayout, sheetDefaultHeight, personName, readoutOrder,
     lineupState, startOf, waveBars, setupNote, laneTime, laneRuns, standbyPlan, teamsCommand, clockCommand, nextPeriod, nextPeriodText, formatLabel, formatBreak, handsOver, handOverOf, coverLayer, howOver, ARMS, spotifySays, accountOf };
 }
@@ -795,10 +805,11 @@ function main() {
     try {
       const h = await send(`HELLO 0.1 ${quote(paired ? paired.name : NAME)}` + (paired ? ` TOKEN ${paired.token}` : ''));
       // The server forgot this screen (UNPAIR): pair again.
-      if (h.code === 503) { forgetLocally(); return showPair(); }
+      if (h.code === 503) { forgetLocally(); return linkCode ? pairByLink() : showPair(); }
       access = 'full';
       try { access = JSON.parse(h.line).access || 'full'; } catch (e) { /* an older server */ }
-      if (access === 'none') return showPair();
+      if (access === 'none') return linkCode ? pairByLink() : showPair();
+      linkCode = '';   // it is in already, and the code is left for somebody else
       $('pairview').hidden = true;
       const st = await send('SUBSCRIBE');
       S.duck = {};
@@ -834,6 +845,42 @@ function main() {
       $('pin').focus();
     }
   }
+  // ---------- a QR code that another device showed (#764): its link ends here, with the code after `#` ----------
+  let linkCode = '';
+  function takeLink() {
+    const m = /^#pair=([0-9a-z]{16})$/i.exec(location.hash);
+    if (!m) return;
+    linkCode = m[1];
+    history.replaceState(null, '', location.pathname + location.search);   // neither in the address nor in what is shared of it
+    if (!$('pairview').hidden) pairByLink();
+  }
+  /** Pair with it, once; without one that is good the PIN is asked for. */
+  async function pairByLink() {
+    const code = linkCode;
+    linkCode = '';
+    let why = tr('Not connected to {product}. Trying again…', NAMES);
+    try {
+      const r = await send(`PAIR ${code} ${quote(kindOf(navigator.userAgent, navigator.maxTouchPoints))}`);
+      if (r.code === 201) {
+        const p = JSON.parse(r.line);
+        letIn(p);
+        $('letbytxt').textContent = [tr('Paired as {name}.', p), p.by ? tr('{by} let this device in.', p) : ''].join(' ').trim();
+        $('letby').hidden = false;
+        setTimeout(() => { $('letby').hidden = true; }, 15000);
+        return await start();
+      }
+      why = tr('The QR code has been used, or is more than 5 minutes old. Ask for a new one, or use the PIN.');
+    } catch (x) { linkCode = code; }   // it was not used: again when it is connected
+    showPair();
+    $('pairerr').textContent = why;
+  }
+  addEventListener('hashchange', takeLink);
+  takeLink();
+  $('letbyok').onclick = () => { $('letby').hidden = true; };
+  function letIn(p) {
+    paired = { name: p.name, token: p.token };
+    localStorage.setItem('rinkdj.pairing', JSON.stringify(paired));
+  }
   function forgetLocally() { paired = null; localStorage.removeItem('rinkdj.pairing'); }
   $('pin').oninput = e => { e.target.value = e.target.value.replace(/\D/g, '').slice(0, 6); };
   $('pairform').onsubmit = async e => {
@@ -847,8 +894,7 @@ function main() {
       const r = await send(`PAIR ${pin} ${quote(name)}${$('pairro').checked ? ' READONLY' : ''}`);
       if (r.code === 201) {
         const p = JSON.parse(r.line);
-        paired = { name: p.name, token: p.token };
-        localStorage.setItem('rinkdj.pairing', JSON.stringify(paired));
+        letIn(p);
         err.textContent = '';
         await start();
       } else if (r.code === 503) err.textContent = tr('Too many wrong PINs. Pairing is closed for a while, at most an hour: a device that is in shows how long.');
@@ -894,7 +940,88 @@ function main() {
     else localStorage.removeItem('rinkdj.lang');
     location.reload();   // the music does not notice: the server plays it
   };
+  // ---------- another device is let in (#764): on a box with QR codes, one at a time as a camera that sees two may take the wrong one ----------
+  // null: not open. `at` is wifi, pair or pin; `wifi` the code of the box's own Wi-Fi (null: it is on the venue's); `link` and `pin` as Engine gave
+  // them, with `until`; `came` the name of the device that has used the link
+  let other = null;
+  const lasts = v => ({ ...v, until: Date.now() + v.seconds * 1000 });
+  function openOther() {
+    other = { at: 'pair', link: null, pin: null, readonly: false, came: '', asks: false };
+    $('letro').checked = false;
+    drawOther(); $('lettitle').focus({ preventScroll: true });
+    askOther();
+  }
+  /** What the page now shown has to have, new when the old one has run out. */
+  async function askOther() {
+    const o = other;
+    if (!o || o.asks || !S.up) return;
+    const due = v => !v || Date.now() >= v.until;
+    if (o.at === 'pair' && !o.came && due(o.link)) {
+      o.asks = true;
+      const readonly = o.readonly, r = await send(`PAIR LINK${readonly ? ' READONLY' : ''}`).catch(() => null);
+      o.asks = false;
+      if (other !== o) return;
+      if (r && r.code === 201) o.link = lasts(JSON.parse(r.line));
+      else if (r) { o.at = 'pin'; o.old = true; }   // an older Engine has no links
+      if (o.readonly !== readonly) o.link = null;   // ticked meanwhile
+      if (r && due(o.link)) return askOther();
+    } else if (o.at === 'pin' && due(o.pin)) {
+      o.asks = true;
+      const r = await send('PAIR').catch(() => null);
+      o.asks = false;
+      if (other !== o) return;
+      if (r && r.code === 201) o.pin = lasts(JSON.parse(r.line));
+    }
+    drawOther();
+  }
+  setInterval(askOther, 1000);
+  function drawOther() {
+    const o = other;
+    $('let').hidden = !o;
+    if (!o) return;
+    for (const b of $('letat').children) { b.classList.toggle('on', b.dataset.let === o.at); b.setAttribute('aria-pressed', b.dataset.let === o.at); }
+    $('letat').children[0].hidden = !!o.old;
+    const came = o.at === 'pair' && o.came, qr = came ? null : o.at === 'pair' && o.link ? o.link.qr : null, n = S.network || {};
+    $('letqr').hidden = !qr;
+    if (qr) morph($('letqr'), qrSvg(qr));
+    $('letin').hidden = !came;
+    if (came) $('letin').innerHTML = `<b>${esc(tr('{name} is in', { name: o.came }))}</b><span>${o.link && o.link.readonly ? tr('It may only look.') : tr('It may do everything that this device may.')}</span>`;
+    const pin = o.at === 'pin' ? o.pin : null, mins = v => Math.max(1, Math.ceil((v.until - Date.now()) / 60000));
+    $('letpin').hidden = !(pin && pin.pin); $('letpin').textContent = pin && pin.pin || '';
+    $('letlead').textContent = qr ? tr('Point the new phone\'s camera here') : pin && pin.pin ? tr('Type this PIN on the new device') : '';
+    $('letsays').textContent = came ? ''
+      : pin ? pin.pin ? tr('Good for {n} min, and for one device.', { n: mins(pin) }) : tr('Pairing is closed after wrong PINs. A new PIN in {n} min.', { n: mins(pin) })
+        : o.at === 'pair' && o.link ? [tr('Good for {n} min, and for one device.', { n: mins(o.link) }), paired ? tr('Made by {name}.', paired) : '', tr('The phone has to be on the Wi-Fi {name} first.', { name: (n.wifi === 'venue' ? n.venue : n.own) || '' })].filter(Boolean).join(' ')
+          : tr('Asking {product}…', NAMES);
+    $('letrorow').hidden = o.at !== 'pair' || !!came;
+    $('letclose').hidden = !came;
+    $('letnext').hidden = !came;
+    $('letnext').textContent = tr('Let in one more');
+  }
+  function closeOther() { other = null; drawOther(); $('menubtn').focus({ preventScroll: true }); }
+  $('letx').onclick = $('letclose').onclick = closeOther;
+  $('letat').onclick = e => { const b = e.target.closest('[data-let]'); if (b && other) { other.at = b.dataset.let; other.came = ''; drawOther(); askOther(); } };
+  $('letro').onchange = () => { if (!other) return; other.readonly = $('letro').checked; other.link = null; drawOther(); askOther(); };
+  $('letform').onsubmit = e => {
+    e.preventDefault();
+    if (!other || $('letnext').hidden) return;
+    Object.assign(other, { came: '', link: null });
+    drawOther(); askOther();
+  };
+  // Esc is Stop music, over this too (#697); with nothing to stop it closes
+  addEventListener('keydown', e => {
+    if (e.key !== 'Escape' || !other || !$('pairview').hidden) return;
+    e.preventDefault();
+    if (document.body.classList.contains('heard')) $('stop').click(); else closeOther();
+  });
+  /** A device has paired, with this one's link? */
+  function onPaired(b) {
+    if (!other || !other.link || other.came || (b.by || null) !== (paired ? paired.name : null) || !b.by && other.at !== 'pair') return;
+    other.came = b.name; other.at = 'pair';
+    drawOther();
+  }
   $('pairother').onclick = async () => {
+    if (S.network) { $('menu').hidden = true; return openOther(); }
     const out = $('pinout');
     out.hidden = false;
     out.textContent = tr('Asking {product}…', NAMES);
@@ -995,7 +1122,7 @@ function main() {
    * The check before a game (#401): the engine's `CHECK`, read while its card or its page is seen, at once and then at most
    * every half second while things change. Not seen, it is read when it is.
    */
-  const NOT_CHECKED = new Set(['TIME', 'MATCH', 'MATCHINFO', 'ALERT', 'AUTOMATIONLOG', 'TRANSITION', 'WARNING', 'NETWORK', 'UPDATE', 'OUTPUTLEVEL', 'HUSH']);
+  const NOT_CHECKED = new Set(['TIME', 'MATCH', 'MATCHINFO', 'ALERT', 'AUTOMATIONLOG', 'TRANSITION', 'WARNING', 'NETWORK', 'UPDATE', 'OUTPUTLEVEL', 'HUSH', 'PAIRED']);
   let checkTimer = null, checkOld = true;
   function checkSoon() {
     checkOld = true;
@@ -1144,7 +1271,8 @@ function main() {
         return;
       }
       case 'MATCHINFO': applyMatch(b, false); if (local.edit && !editing) local.edit = scoreDraft(); render(); return;
-      case 'NETWORK': S.network = { wifi: b.wifi, own: b.own, venue: b.venue, address: b.address, country: b.country, new: b.new, error: b.error }; if (b.error) toast(sentence(b.error)); render(); return;
+      case 'NETWORK': S.network = { wifi: b.wifi, own: b.own, venue: b.venue, address: b.address, country: b.country, new: b.new, error: b.error }; if (b.error) toast(sentence(b.error)); render(); if (other) { other.link = null; drawOther(); askOther(); } return;
+      case 'PAIRED': onPaired(b); return;
       // a large file refused at its beginning can lose the answer (#554): then this says why
       case 'OUTPUTLEVEL': if (b.level !== 'headphones') louder = null; S.level = b.level; render(); return;   // the news of one's own choice comes after its reply
       case 'STREAMING': if (b.service === 'spotify') S.spotify = b; render(); return;
@@ -1627,7 +1755,7 @@ function main() {
   // Esc closes what is open, and with nothing open it is Stop music, on every page (#709); not while something is written, and not while the
   // PIN or the kit's guide is shown. Who scored? takes its own.
   addEventListener('keydown', e => {
-    if (e.key !== 'Escape' || e.defaultPrevented || e.ctrlKey || e.metaKey || e.altKey || !$('pairview').hidden || !$('guide').hidden) return;
+    if (e.key !== 'Escape' || e.defaultPrevented || e.ctrlKey || e.metaKey || e.altKey || !$('pairview').hidden || !$('guide').hidden || !$('let').hidden) return;
     if (!$('check').hidden) openCheck(false);
     else if (!$('menu').hidden) $('menu').hidden = true;
     else if (local.edit) { local.edit = null; render(); }

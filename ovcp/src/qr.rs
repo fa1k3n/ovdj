@@ -1,0 +1,26 @@
+//! QR codes (#764), drawn here so that OV DJ Web, OV DJ Desktop and a box's display show the same one. No I/O.
+
+use qrcodegen::{QrCode, QrCodeEcc};
+
+/// The code as rows of 0 (light) and 1 (dark), without the light edge of 4 that it must be shown with. None: the text is too long for one.
+pub fn rows(text: &str) -> Option<Vec<String>> {
+    let qr = QrCode::encode_text(text, QrCodeEcc::Medium).ok()?;
+    Some((0..qr.size()).map(|y| (0..qr.size()).map(|x| if qr.get_module(x, y) { '1' } else { '0' }).collect()).collect())
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    /// Requirements: RP-233.
+    #[test]
+    fn a_pairing_link_is_25_modules_on_every_network_so_that_the_display_can_show_it() {
+        for link in ["HTTP://OVDJ.LOCAL/P/K7QM2XWD9RTB4HNC", "HTTPS://OVDJ.LOCAL/P/K7QM2XWD9RTB4HNC"] {
+            let q = rows(link).unwrap();
+            assert_eq!(q.len(), 25, "{link}");
+            assert!(q.iter().all(|r| r.len() == 25 && r.chars().all(|c| c == '0' || c == '1')));
+            assert!(q[0].starts_with("11111110") && q[0].ends_with("01111111") && q[24].starts_with("11111110"), "its three corners");
+        }
+        assert_eq!(rows(&"x".repeat(4000)), None);
+    }
+}

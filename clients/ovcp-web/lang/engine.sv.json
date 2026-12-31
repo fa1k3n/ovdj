@@ -87,6 +87,8 @@
   "refused.outside_part": "det är utanför den del av låten som spelas",
   "refused.past_end": "det är efter slutet på låten, som är {length} lång",
   "refused.pin": "PIN-koden stämmer inte",
+  "refused.code": "QR-koden är redan använd, eller äldre än 5 minuter: be om en ny",
+  "refused.no_kit_link": "Engine körs på en vanlig dator, så en enhet parkopplas med PIN-koden",
   "refused.place": "ett spår kan inte ligga på {place}",
   "refused.place_taken": "det finns redan ett spår på {place}",
   "refused.points": "in-punkten måste komma före ut-punkten",

@@ -1102,6 +1102,7 @@ mod tests {
             "MATCH SET HOME 1",
             "PLAYLOG",
             "PAIR",
+            "PAIR LINK",
             "UNPAIR x",
             "ADMIN x ON",
             "STREAMING TRACKS",

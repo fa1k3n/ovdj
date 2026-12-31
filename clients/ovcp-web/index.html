@@ -19,6 +19,7 @@
 <div id="down" class="banner down" hidden>Connecting to <span data-name="product"></span>… The screen shows what it last knew.</div>
 <div id="away" class="banner standby" hidden><span id="awaytxt"></span><button class="btnx" id="lookagain">Look again</button></div>
 <div id="awake" class="banner standby" hidden><span>This screen may turn itself off during a game. Set Auto-Lock to Never in the tablet's settings (Display).</span><button class="btnx" id="awakeok">OK</button></div>
+<div id="letby" class="banner standby" role="status" hidden><span id="letbytxt"></span><button class="btnx" id="letbyok">OK</button></div>
 <div id="sound" class="banner sound" hidden></div>
 <div id="nosetup" class="banner nosetup" hidden></div>
 
@@ -303,6 +304,19 @@
     <div data-step="4" class="card gnew"><small>Name</small><b id="gnewname"></b><span id="gnewrow"><small>Password</small><b id="gnewpass"></b></span></div>
     <ol data-step="4"><li id="gjoinit"></li><li id="gback4"></li></ol>
     <div class="gfoot"><button type="button" class="btnx" id="gback">Back</button><button class="btnx go" id="gnext"></button></div>
+  </form>
+</div>
+
+<div class="guide let" id="let" role="dialog" aria-labelledby="lettitle" hidden>
+  <form id="letform" autocomplete="off">
+    <div class="lethead"><h1 id="lettitle" tabindex="-1">Pair another device</h1><button type="button" class="btnx" id="letx" aria-label="Close">✕</button></div>
+    <div class="letat" id="letat"><button type="button" data-let="pair">QR code</button><button type="button" data-let="pin">PIN</button></div>
+    <div id="letin" class="letin" role="status" hidden></div>
+    <div id="letqr" class="letqr" hidden></div>
+    <b id="letpin" class="letpin" hidden></b>
+    <p id="letlead" class="letlead"></p><p id="letsays" class="letsays"></p>
+    <label class="letro" id="letrorow"><input type="checkbox" id="letro"> View only</label>
+    <div class="gfoot"><button type="button" class="btnx" id="letclose">Close</button><button class="btnx go" id="letnext"></button></div>
   </form>
 </div>
 

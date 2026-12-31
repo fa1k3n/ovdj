@@ -73,6 +73,10 @@ impl Turn<'_> {
         self.0.pin(now)
     }
 
+    pub fn spoil_link(&mut self, code: &str) -> Out {
+        self.0.spoil_link(code)
+    }
+
     pub fn web_port(&mut self, port: u16, now: u64) -> Out {
         self.0.web_port(port, now)
     }

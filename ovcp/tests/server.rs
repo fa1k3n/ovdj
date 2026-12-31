@@ -1358,6 +1358,7 @@ struct Box_ {
     plain: (u16, u16),
     secure: (u16, u16),
     plays: Arc<Mutex<usize>>,
+    shared: Shared,
     _data: tempfile::TempDir,
 }
 
@@ -1377,7 +1378,7 @@ async fn a_box() -> Box_ {
     let own = ovcp::secure::Own { address: Ipv4Addr::new(127, 0, 0, 9), bits: 8 };
     let now = std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).unwrap().as_secs();
     let identity = ovcp::secure::Identity::open(data.path(), &["ovdj".into()], Some(own), now).unwrap();
-    let net = Net::new(shared).with_trusted(|ip| ip == IpAddr::V4(Ipv4Addr::LOCALHOST)).with_secure(identity, Some(own));
+    let net = Net::new(shared.clone()).with_trusted(|ip| ip == IpAddr::V4(Ipv4Addr::LOCALHOST)).with_secure(identity, Some(own));
     let mut ports = Vec::new();
     for _ in 0..4 {
         ports.push(tokio::net::TcpListener::bind("0.0.0.0:0").await.unwrap());
@@ -1387,7 +1388,7 @@ async fn a_box() -> Box_ {
     let mut next = || p.next().unwrap();
     let (tcp, ws, secure) = (next(), next(), (next(), next()));
     tokio::spawn(ovcp::server::serve_secure(net, tcp, ws, Some(secure), Some(data.path().into()), axum::Router::new()));
-    Box_ { plain: (n[0], n[1]), secure: (n[2], n[3]), plays, _data: data }
+    Box_ { plain: (n[0], n[1]), secure: (n[2], n[3]), plays, shared, _data: data }
 }
 
 const VENUE: Ipv4Addr = Ipv4Addr::LOCALHOST;
@@ -1486,6 +1487,37 @@ async fn in_plain_text_a_venues_network_gets_only_the_way_to_the_other_page() {
     }
 }
 
+/// A phone that is on the venue's network opens a pairing link that is in plain text (#764): whoever listens there has the code, so it lets
+/// nobody in any more, and the page says why. On the box's own Wi-Fi, and encrypted, it is as it was.
+/// Requirements: RP-233.
+#[tokio::test]
+async fn a_pairing_link_opened_in_plain_text_on_a_venues_network_is_good_no_more() {
+    let b = a_box().await;
+    b.shared.act(|hub, now| hub.network(serde_json::json!({"wifi": "own", "own": "OV DJ"}), now)).await;
+    let link = async || {
+        let mut here = TcpStream::connect((VENUE, b.plain.0)).await.unwrap();
+        let said = tell(&mut here, "PAIR LINK\r\n", "\"url\"").await;
+        said.split("\"code\":\"").nth(1).expect(&said)[..16].to_string()
+    };
+    for (at, port, spoiled) in [(VENUE, b.plain.1, true), (VENUE, b.secure.1, true), (OWN, b.plain.1, false)] {
+        for capitals in [true, false] {
+            let code = link().await;
+            let path = if capitals { format!("/P/{code}") } else { format!("/p/{}", code.to_lowercase()) };
+            let mut phone = from_elsewhere((at, port).into()).await;
+            let said = tell(&mut phone, &format!("GET {path} HTTP/1.1\r\nHost: ovdj.local\r\nConnection: close\r\n\r\n"), "</html>").await;
+            assert_eq!((said.contains("The QR code no longer works"), said.contains(&format!("/#pair={code}"))), (spoiled, !spoiled), "{said}");
+            let mut other = encrypted(from_elsewhere((VENUE, b.secure.0).into()).await).await;
+            let said = tell(&mut other, &format!("PAIR {code} \"Listener\"\r\n"), "\r\n").await;
+            assert!(said.starts_with(if spoiled { "403 PAIR ERROR" } else { "201 PAIR OK" }), "{path} on {at}:{port}: {said}");
+        }
+    }
+    let code = link().await;
+    let mut phone = from_elsewhere((VENUE, b.plain.1).into()).await;
+    tell(&mut phone, "GET /P/0000000000000000 HTTP/1.1\r\nHost: ovdj.local\r\n\r\n", "</html>").await;
+    let mut phone = encrypted(from_elsewhere((VENUE, b.secure.0).into()).await).await;
+    assert!(tell(&mut phone, &format!("PAIR {code} \"Phone\"\r\n"), "\r\n").await.starts_with("201"), "nobody spoils another's");
+}
+
 /// What was recorded is sent again, and nothing happens. And one that never agrees on the encryption holds nobody up.
 /// Requirements: RP-232.
 #[tokio::test]
@@ -1508,4 +1540,95 @@ async fn what_was_recorded_and_is_sent_again_does_nothing() {
         let _ = timeout(WAIT, s.read_to_end(&mut Vec::new())).await.expect("closed in time");
     }
     assert_eq!(*b.plays.lock().unwrap(), 1);
+}
+
+/// A pairing link (#764) on a box: a paired device makes it, its address sends a phone to the page with the code after `#`, and the code lets
+/// one phone in, without a PIN. The Wi-Fi's code comes with the password, and is as secret.
+/// Requirements: RP-233.
+#[cfg(unix)]
+#[tokio::test]
+async fn a_link_lets_one_phone_in() {
+    use tokio::io::{AsyncBufReadExt, AsyncReadExt, AsyncWriteExt};
+    let dir = tempfile::tempdir().unwrap();
+    let at = dir.path().join("kit.sock");
+    let kit = tokio::net::UnixListener::bind(&at).unwrap();
+    let venue = Arc::new(std::sync::atomic::AtomicBool::new(false));
+    let on_venue = venue.clone();
+    tokio::spawn(async move {
+        loop {
+            let (sock, _) = kit.accept().await.unwrap();
+            let (rd, mut wr) = sock.into_split();
+            let mut l = tokio::io::BufReader::new(rd).lines();
+            for _ in 0..3 {
+                l.next_line().await.unwrap();
+            }
+            let wifi = if on_venue.load(std::sync::atomic::Ordering::Relaxed) { "venue\nvenue Norrvik Arena" } else { "own" };
+            let say = format!("ok\nwifi {wifi}\nown OV DJ\npassword abcd2345\naddress 10.42.0.1\n");
+            let _ = wr.write_all(say.as_bytes()).await;
+            drop(wr);
+            let _ = l.into_inner().read(&mut [0]).await;
+        }
+    });
+    let web = dir.path().join("web");
+    std::fs::create_dir(&web).unwrap();
+    std::fs::write(web.join("index.html"), "the page").unwrap();
+    let mut hub = Hub::new(ovcp::script::standard(), Automation::boxed());
+    let pin = hub.pairing.pin(0).0.unwrap();
+    let shared = Shared::new(hub, Arc::new(|_: &Audio| {}));
+    let net = Net::new(shared.clone()).with_trusted(|_| false);
+    ovcp::kit::attach_with(&shared, at, dir.path().join("u"), dir.path().join("n"), dir.path().join("l")).await;
+    let tcp = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
+    let ws = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
+    let (tcp_at, ws_at) = (tcp.local_addr().unwrap(), ws.local_addr().unwrap());
+    tokio::spawn(serve(net, tcp, ws, Some(web)));
+    let json = |s: String| serde_json::from_str::<serde_json::Value>(&s).unwrap();
+
+    let mut laptop = TcpScreen::over(from_elsewhere(tcp_at).await);
+    laptop.send(&format!("PAIR {pin} Laptop\r\nSUBSCRIBE STATE\r\nPAIR LINK\r\n")).await;
+    assert_eq!(laptop.next().await, "201 PAIR OK");
+    laptop.next().await;
+    assert_eq!(laptop.next().await, "201 SUBSCRIBE OK");
+    assert!(json(laptop.next().await)["network"].get("qr").is_none(), "the state never has it");
+    let link = loop {
+        // the kit may say which network it is on in between
+        match laptop.next().await.as_str() {
+            "201 PAIR OK" => break json(laptop.next().await),
+            _ => _ = laptop.next().await,
+        }
+    };
+    let code = link["code"].as_str().unwrap().to_string();
+    assert_eq!(link["url"], format!("HTTP://OVDJ.LOCAL/P/{code}"));
+    assert_eq!((&link["seconds"], &link["readonly"]), (&300.into(), &false.into()));
+    assert_eq!(link["qr"].as_array().unwrap().len(), 25);
+
+    // what the phone's camera opens
+    let get = |path: String| async move {
+        let mut sock = from_elsewhere(ws_at).await;
+        sock.write_all(format!("GET {path} HTTP/1.1\r\nHost: {ws_at}\r\nConnection: close\r\n\r\n").as_bytes()).await.unwrap();
+        let mut said = String::new();
+        timeout(WAIT, sock.read_to_string(&mut said)).await.unwrap().unwrap();
+        said
+    };
+    for path in [format!("/P/{code}"), format!("/p/{}", code.to_lowercase())] {
+        let said = get(path).await;
+        assert!(said.starts_with("HTTP/1.1 303") && said.contains(&format!("location: /#pair={code}\r\n")) && said.contains("no-store"), "{said}");
+    }
+    assert!(get("/p/https:%2F%2Fexample.org".into()).await.contains("location: /\r\n"), "it leads nowhere else");
+
+    let mut phone = TcpScreen::over(from_elsewhere(tcp_at).await);
+    phone.send(&format!("PAIR LINK\r\nPAIR {code} iPhone\r\nMATCH INFO\r\n")).await;
+    assert!(phone.next().await.starts_with("503 PAIR"), "one that is not in makes no links");
+    assert_eq!(phone.next().await, "201 PAIR OK");
+    let said = json(phone.next().await);
+    assert_eq!((&said["name"], &said["readonly"], &said["by"]), (&"iPhone".into(), &false.into(), &"Laptop".into()));
+    assert_eq!(phone.next().await, "201 MATCH OK");
+    while laptop.next().await != "101 PAIRED" {}
+    let heard = json(laptop.next().await);
+    assert_eq!((&heard["name"], &heard["by"]), (&"iPhone".into(), &"Laptop".into()));
+    assert!(heard.get("token").is_none());
+
+    let mut second = TcpScreen::over(from_elsewhere(tcp_at).await);
+    second.send(&format!("MESSAGES TEXT\r\nPAIR {code} Android\r\n")).await;
+    second.next().await;
+    assert!(second.next().await.starts_with("403 PAIR ERROR the QR code has been used"));
 }
