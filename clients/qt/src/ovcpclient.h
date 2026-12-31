@@ -53,6 +53,9 @@ class OvcpClient : public QObject {
     Q_PROPERTY(QString pairError READ pairError NOTIFY accessChanged)
     /// The server takes no PIN for a while, after too many wrong ones. It does not say how long: 5 minutes here, then it may be tried.
     Q_PROPERTY(bool pairClosed READ pairClosed NOTIFY pairClosedChanged)
+    /// A box, not paired with yet: a PIN lets this computer in for a time only (#770), and whether there is a password (#763).
+    Q_PROPERTY(bool lends READ lends NOTIFY accessChanged)
+    Q_PROPERTY(bool takesPassword READ takesPassword NOTIFY accessChanged)
     /// What answers at `address` has another key than the box that this computer was paired with: nothing is sent to it.
     Q_PROPERTY(bool stranger READ stranger NOTIFY strangerChanged)
     /// The address of the last server that let this computer in since the start; empty: none has.
@@ -105,6 +108,8 @@ public:
     /// How long no PIN is tried after too many wrong ones; for tests.
     void setPairWait(int ms) { m_pairClosed.setInterval(ms); }
     bool pairClosed() const { return m_pairClosed.isActive(); }
+    bool lends() const { return m_lends; }
+    bool takesPassword() const { return m_takesPassword; }
     QString before() const { return m_before; }
     QVariantMap pin() const { return m_pin; }
     /// The token for the server at `address`, empty without one; for what opens a connection of its own there.
@@ -113,6 +118,8 @@ public:
     void setPairingFile(const QString &path);
     /// Pairs this computer with the PIN the server shows. Spaces in it do not matter.
     Q_INVOKABLE void pair(const QString &pin);
+    /// The same with the engine's password: this computer keeps its token, never the password.
+    Q_INVOKABLE void pairByPassword(const QString &password);
     /// The server forgets this computer, and this computer its token.
     Q_INVOKABLE void unpair();
     /// The PIN for another screen, into `pin`; hidePin() puts it away.
@@ -306,6 +313,7 @@ private:
     QString m_address, m_host, m_name;
     QString m_access, m_pairError, m_before;
     QTimer m_pairClosed;
+    bool m_lends = false, m_takesPassword = false;
     bool m_admin = false;
     quint16 m_soundPort = 0;
     bool m_begun = false; // SUBSCRIBE is sent on this connection

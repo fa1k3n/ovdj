@@ -1023,7 +1023,7 @@
         <translation>Ansluten, men Engine är det inte</translation>
     </message>
     <message>
-        <source>Not found. Check that its cable is in, and that no other program uses it, such as Elgato's Stream Deck app or Companion.</source>
+        <source>Not found. Check that its cable is in, and that no other program uses it, such as Elgato&apos;s Stream Deck app or Companion.</source>
         <translation>Hittades inte. Kontrollera att kabeln sitter i, och att inget annat program använder den, till exempel Elgatos Stream Deck-app eller Companion.</translation>
     </message>
     <message>
@@ -1097,7 +1097,7 @@
 <context>
     <name>DeckPanels</name>
     <message>
-        <source>The keys' look</source>
+        <source>The keys&apos; look</source>
         <translation>Knapparnas utseende</translation>
     </message>
     <message>
@@ -1144,7 +1144,7 @@
 <context>
     <name>DeskSound</name>
     <message>
-        <source>This computer's own choice</source>
+        <source>This computer&apos;s own choice</source>
         <translation>Datorns eget val</translation>
     </message>
     <message>
@@ -1162,6 +1162,45 @@
     <message>
         <source>the connection was lost</source>
         <translation>förbindelsen bröts</translation>
+    </message>
+</context>
+<context>
+    <name>DeviceList</name>
+    <message>
+        <source>Settings of %1</source>
+        <translation>Inställningar för %1</translation>
+    </message>
+    <message>
+        <source>Do not keep</source>
+        <translation>Behåll inte</translation>
+    </message>
+    <message>
+        <source>Keep this device</source>
+        <translation>Behåll enheten</translation>
+    </message>
+    <message>
+        <source>Forget…</source>
+        <translation>Glöm…</translation>
+    </message>
+    <message>
+        <source>Forget %1?</source>
+        <translation>Glömma %1?</translation>
+    </message>
+    <message>
+        <source>This computer is out at once. To come back it has to be paired again.</source>
+        <translation>Den här datorn är ute direkt. För att komma tillbaka måste den parkopplas igen.</translation>
+    </message>
+    <message>
+        <source>It is out at once. To come back it has to be paired again.</source>
+        <translation>Den är ute direkt. För att komma tillbaka måste den parkopplas igen.</translation>
+    </message>
+    <message>
+        <source>Cancel</source>
+        <translation>Avbryt</translation>
+    </message>
+    <message>
+        <source>Forget</source>
+        <translation>Glöm</translation>
     </message>
 </context>
 <context>
@@ -1526,7 +1565,7 @@
         <translation>Senast borta %1, tillbaka efter %2 s</translation>
     </message>
     <message>
-        <source>The venue's Wi-Fi</source>
+        <source>The venue&apos;s Wi-Fi</source>
         <translation>Arenans Wi-Fi</translation>
     </message>
     <message>
@@ -1553,7 +1592,7 @@
         <translation>Wi-Fi</translation>
     </message>
     <message>
-        <source>%1 makes its own network, or joins the venue's.</source>
+        <source>%1 makes its own network, or joins the venue&apos;s.</source>
         <translation>%1 gör ett eget nät, eller ansluter till arenans.</translation>
     </message>
     <message>
@@ -1561,7 +1600,7 @@
         <translation>Eget</translation>
     </message>
     <message>
-        <source>The venue's</source>
+        <source>The venue&apos;s</source>
         <translation>Arenans</translation>
     </message>
     <message>
@@ -1611,6 +1650,49 @@
     <message>
         <source>Saving disconnects every phone and computer: they join the new network.</source>
         <translation>När du sparar kopplas alla telefoner och datorer från: de får ansluta till det nya nätet.</translation>
+    </message>
+</context>
+<context>
+    <name>EnginePassword</name>
+    <message>
+        <source>Engine password</source>
+        <translation>Engine-lösenord</translation>
+    </message>
+    <message>
+        <source>Set. Computers with %1 pair with it. Those that are paired stay so when it is changed.</source>
+        <translation>Valt. Datorer med %1 parkopplas med det. De som redan är parkopplade förblir det när det ändras.</translation>
+    </message>
+    <message>
+        <source>None. With one, your other computers with %1 pair without a PIN, and stay paired.</source>
+        <translation>Inget. Med ett lösenord parkopplas dina andra datorer med %1 utan PIN-kod, och förblir parkopplade.</translation>
+    </message>
+    <message>
+        <source>Change…</source>
+        <translation>Ändra…</translation>
+    </message>
+    <message>
+        <source>Choose one…</source>
+        <translation>Välj ett…</translation>
+    </message>
+    <message>
+        <source>Click again: remove</source>
+        <translation>Klicka igen: ta bort</translation>
+    </message>
+    <message>
+        <source>Remove</source>
+        <translation>Ta bort</translation>
+    </message>
+    <message>
+        <source>At least 8 characters</source>
+        <translation>Minst 8 tecken</translation>
+    </message>
+    <message>
+        <source>Save</source>
+        <translation>Spara</translation>
+    </message>
+    <message>
+        <source>Cancel</source>
+        <translation>Avbryt</translation>
     </message>
 </context>
 <context>
@@ -1834,7 +1916,7 @@
         <translation>1 av %1 låtar</translation>
     </message>
     <message>
-        <source>It is planned from another venue's list, and there is no song here to play for it.</source>
+        <source>It is planned from another venue&apos;s list, and there is no song here to play for it.</source>
         <translation>Den är planerad från en annan arenas lista, och här finns ingen låt att spela i stället.</translation>
     </message>
     <message>
@@ -1842,7 +1924,7 @@
         <translation>Filen finns inte i musikmappen: %1</translation>
     </message>
     <message>
-        <source>The desks' headphones</source>
+        <source>The desks&apos; headphones</source>
         <translation>Hörlurarna vid skärmarna</translation>
     </message>
     <message>
@@ -1960,7 +2042,7 @@
         <translation>Det blir en ny match: ställningen, klockan och matchen som följs försvinner.</translation>
     </message>
     <message>
-        <source>The Stream Deck's keys change too.</source>
+        <source>The Stream Deck&apos;s keys change too.</source>
         <translation>Stream Deckets knappar ändras också.</translation>
     </message>
     <message>
@@ -1980,11 +2062,11 @@
         <translation>%1 låtar finns</translation>
     </message>
     <message>
-        <source> not in this computer's music folder: they show as missing on their shortcuts.</source>
+        <source> not in this computer&apos;s music folder: they show as missing on their shortcuts.</source>
         <translation> inte i den här datorns musikmapp: genvägarna visar att de saknas.</translation>
     </message>
     <message>
-        <source> not in this computer's music folder: they will show as missing on their shortcuts.</source>
+        <source> not in this computer&apos;s music folder: they will show as missing on their shortcuts.</source>
         <translation> inte i den här datorns musikmapp: genvägarna kommer att visa att de saknas.</translation>
     </message>
     <message>
@@ -2083,7 +2165,7 @@
         <translation>Det finns redan en matchtyp med det namnet.</translation>
     </message>
     <message>
-        <source>The lanes, their songs, the shortcuts, the automations and the deck's keys. Saved in %1</source>
+        <source>The lanes, their songs, the shortcuts, the automations and the deck&apos;s keys. Saved in %1</source>
         <translation>Spåren, deras låtar, genvägarna, automationerna och deckets knappar. Sparas i %1</translation>
     </message>
     <message>
@@ -3140,7 +3222,11 @@
         <translation>1. Anslut till wifi</translation>
     </message>
     <message>
-        <source>With the phone's camera. The Wi-Fi is %1.</source>
+        <source>Paired devices</source>
+        <translation>Parkopplade enheter</translation>
+    </message>
+    <message>
+        <source>With the phone&apos;s camera. The Wi-Fi is %1.</source>
         <translation>Med telefonens kamera. Wifi-nätet heter %1.</translation>
     </message>
     <message>
@@ -3347,7 +3433,7 @@
 <context>
     <name>MixerStrip</name>
     <message>
-        <source>Spotify's sound is not measured: the meter stands still</source>
+        <source>Spotify&apos;s sound is not measured: the meter stands still</source>
         <translation>Spotifys ljud mäts inte: mätaren står stilla</translation>
     </message>
     <message>
@@ -3402,15 +3488,15 @@
         <translation>Eget nät</translation>
     </message>
     <message>
-        <source>Works in every arena. Phones and computers join %1's Wi-Fi.</source>
+        <source>Works in every arena. Phones and computers join %1&apos;s Wi-Fi.</source>
         <translation>Fungerar i alla arenor. Telefoner och datorer ansluter till Wi-Fi från %1.</translation>
     </message>
     <message>
-        <source>The venue's network</source>
+        <source>The venue&apos;s network</source>
         <translation>Arenans nät</translation>
     </message>
     <message>
-        <source>Phones keep their internet. You need the name and the password of the arena's Wi-Fi.</source>
+        <source>Phones keep their internet. You need the name and the password of the arena&apos;s Wi-Fi.</source>
         <translation>Telefonerna behåller internet. Du behöver namnet och lösenordet till arenans Wi-Fi.</translation>
     </message>
     <message>
@@ -3426,6 +3512,14 @@
         <translation>Minst 8 tecken</translation>
     </message>
     <message>
+        <source>Engine password</source>
+        <translation>Engine-lösenord</translation>
+    </message>
+    <message>
+        <source>For your other computers with %1: they pair with it, without a PIN. Leave it empty to do it later in Setup › %2.</source>
+        <translation>För dina andra datorer med %1: de parkopplas med det, utan PIN-kod. Lämna det tomt för att göra det senare i Ställ in › %2.</translation>
+    </message>
+    <message>
         <source>If it does not work within a minute, the network %1 comes back.</source>
         <translation>Om det inte fungerar inom en minut kommer nätet %1 tillbaka.</translation>
     </message>
@@ -3434,7 +3528,7 @@
         <translation>När du sparar kopplas alla telefoner och datorer från: de får ansluta till det nya nätet.</translation>
     </message>
     <message>
-        <source>Now join the venue's Wi-Fi</source>
+        <source>Now join the venue&apos;s Wi-Fi</source>
         <translation>Anslut nu till arenans Wi-Fi</translation>
     </message>
     <message>
@@ -3450,7 +3544,7 @@
         <translation>Den här datorn tappar %1, eftersom dess Wi-Fi är nytt.</translation>
     </message>
     <message>
-        <source>Join %1 in this computer's Wi-Fi settings.</source>
+        <source>Join %1 in this computer&apos;s Wi-Fi settings.</source>
         <translation>Anslut till %1 i datorns Wi-Fi-inställningar.</translation>
     </message>
     <message>
@@ -3671,7 +3765,7 @@
         <translation>Rapporten med den kontrollsumman stämmer ännu.</translation>
     </message>
     <message>
-        <source>Nothing was changed in the list's %1 entries.</source>
+        <source>Nothing was changed in the list&apos;s %1 entries.</source>
         <translation>Inget har ändrats i listans %1 rader.</translation>
     </message>
     <message>
@@ -3824,6 +3918,14 @@
     <message>
         <source>Not connected.</source>
         <translation>Inte ansluten.</translation>
+    </message>
+    <message>
+        <source>Too many wrong passwords. It is closed for a while, at most an hour. A PIN still works.</source>
+        <translation>För många fel lösenord. Det är stängt en stund, som mest en timme. En PIN-kod fungerar ändå.</translation>
+    </message>
+    <message>
+        <source>Wrong password.</source>
+        <translation>Fel lösenord.</translation>
     </message>
     <message>
         <source>lost the connection to %1</source>
@@ -4260,7 +4362,7 @@
         <translation>Speaker på</translation>
     </message>
     <message>
-        <source>Music at %1% while the deck's key is held</source>
+        <source>Music at %1% while the deck&apos;s key is held</source>
         <translation>Musiken på %1% medan deckets knapp hålls in</translation>
     </message>
     <message>
@@ -4576,11 +4678,11 @@
         <translation>Välj mellan två låtar, eller två ställen i en, i hörlurarna</translation>
     </message>
     <message>
-        <source>The song's height: or Shift and the wheel</source>
+        <source>The song&apos;s height: or Shift and the wheel</source>
         <translation>Låtens höjd: eller Shift och hjulet</translation>
     </message>
     <message>
-        <source>The song's height</source>
+        <source>The song&apos;s height</source>
         <translation>Låtens höjd</translation>
     </message>
     <message>
@@ -5144,7 +5246,7 @@
         <translation>Sparar en lista över låtarna som Engine har på ett USB-minne, så att en DJ kan planera en match hemma med dem. Själva låtarna kopieras inte, och inget från Spotify är med i listan.</translation>
     </message>
     <message>
-        <source>The venue's name</source>
+        <source>The venue&apos;s name</source>
         <translation>Arenans namn</translation>
     </message>
     <message>
@@ -5172,7 +5274,7 @@
         <translation>Arenor du planerar för</translation>
     </message>
     <message>
-        <source>Read the list a venue saved for you: its songs then show in Media and the Set list, and songs it does not have are marked. A new list takes the place of the venue's old one.</source>
+        <source>Read the list a venue saved for you: its songs then show in Media and the Set list, and songs it does not have are marked. A new list takes the place of the venue&apos;s old one.</source>
         <translation>Läs listan som en arena har sparat åt dig: dess låtar visas då i Media och Låtlista, och låtar som inte finns där är märkta. En ny lista ersätter arenans gamla.</translation>
     </message>
     <message>
@@ -5212,7 +5314,7 @@
         <translation>Läs en annan fil…</translation>
     </message>
     <message>
-        <source>Read a venue's list of songs</source>
+        <source>Read a venue&apos;s list of songs</source>
         <translation>Läs en arenas låtlista</translation>
     </message>
     <message>
@@ -5220,7 +5322,7 @@
         <translation>Lika starka låtar</translation>
     </message>
     <message>
-        <source>Loud songs are lowered and quiet ones raised, so that you need not touch the volume between them. It holds from the next song that starts. Only for your own files: Spotify's rules do not let its songs be measured.</source>
+        <source>Loud songs are lowered and quiet ones raised, so that you need not touch the volume between them. It holds from the next song that starts. Only for your own files: Spotify&apos;s rules do not let its songs be measured.</source>
         <translation>Starka låtar sänks och svaga höjs, så att du slipper röra volymen mellan dem. Det gäller från nästa låt som startar. Bara för dina egna filer: Spotifys regler tillåter inte att dess låtar mäts.</translation>
     </message>
     <message>
@@ -5308,7 +5410,7 @@
         <translation>Du hör det buss %1 spelar i arenan, ungefär en tiondels sekund efter.</translation>
     </message>
     <message>
-        <source>Choose a few break songs and a goal song on this computer. When Engine has been gone for a few seconds, this app offers to play them on this computer's own sound. For the arena to hear them, this computer must be connected to its loudspeakers.</source>
+        <source>Choose a few break songs and a goal song on this computer. When Engine has been gone for a few seconds, this app offers to play them on this computer&apos;s own sound. For the arena to hear them, this computer must be connected to its loudspeakers.</source>
         <translation>Välj några pauslåtar och en mållåt på den här datorn. När Engine har varit borta i några sekunder erbjuder appen att spela dem med den här datorns eget ljud. För att arenan ska höra dem måste datorn vara kopplad till högtalarna.</translation>
     </message>
     <message>
@@ -5488,7 +5590,7 @@
         <translation>Rör sig i takt</translation>
     </message>
     <message>
-        <source>The shortcut that plays and the level meter move softly with the song, here and on the Stream Deck. Not with Spotify's songs, whose beat is never measured.</source>
+        <source>The shortcut that plays and the level meter move softly with the song, here and on the Stream Deck. Not with Spotify&apos;s songs, whose beat is never measured.</source>
         <translation>Genvägen som spelar och nivåmätaren rör sig mjukt med låten, här och på Stream Deck. Inte med låtar från Spotify, vars takt aldrig mäts.</translation>
     </message>
     <message>
@@ -5625,7 +5727,7 @@
         <translation>Paus</translation>
     </message>
     <message>
-        <source>Lane height: or Shift and the wheel, or drag a lane's lower edge</source>
+        <source>Lane height: or Shift and the wheel, or drag a lane&apos;s lower edge</source>
         <translation>Spårens höjd: eller Shift och hjulet, eller dra i ett spårs nederkant</translation>
     </message>
     <message>
@@ -5784,7 +5886,7 @@
         <translation>BARA HÖRLURARNA</translation>
     </message>
     <message>
-        <source>The headphones' sound</source>
+        <source>The headphones&apos; sound</source>
         <translation>Hörlurarnas ljud</translation>
     </message>
     <message>
@@ -5867,7 +5969,7 @@
         <translation>Det går inte att läsa %1</translation>
     </message>
     <message>
-        <source>%1 is not a venue's list of songs</source>
+        <source>%1 is not a venue&apos;s list of songs</source>
         <translation>%1 är inte en arenas låtlista</translation>
     </message>
     <message>
@@ -5875,7 +5977,7 @@
         <translation>Engine kan inte använda listan</translation>
     </message>
     <message>
-        <source>That venue's list is gone</source>
+        <source>That venue&apos;s list is gone</source>
         <translation>Den arenans lista är borta</translation>
     </message>
     <message>
@@ -5899,11 +6001,11 @@
         <translation>Spotify har inget liknande. Du kan planera med låten ändå.</translation>
     </message>
     <message>
-        <source>Not a track of Spotify's</source>
+        <source>Not a track of Spotify&apos;s</source>
         <translation>Inte en låt på Spotify</translation>
     </message>
     <message>
-        <source>Type the venue's name first</source>
+        <source>Type the venue&apos;s name first</source>
         <translation>Skriv arenans namn först</translation>
     </message>
     <message>
@@ -5946,7 +6048,7 @@
         <translation>Match %1</translation>
     </message>
     <message>
-        <source>Reading today's games …</source>
+        <source>Reading today&apos;s games …</source>
         <translation>Läser dagens matcher …</translation>
     </message>
     <message>
@@ -6126,7 +6228,7 @@
         <translation>Ny match</translation>
     </message>
     <message>
-        <source>Game format: that name is one of Engine's own, or a time is out of range</source>
+        <source>Game format: that name is one of Engine&apos;s own, or a time is out of range</source>
         <translation>Matchformat: namnet är ett som redan finns i Engine, eller så är en tid för kort eller för lång</translation>
     </message>
     <message>
@@ -6158,11 +6260,11 @@
         <translation>Från %1</translation>
     </message>
     <message>
-        <source>the arena's clock runs</source>
+        <source>the arena&apos;s clock runs</source>
         <translation>arenans klocka går</translation>
     </message>
     <message>
-        <source>the arena's clock stands</source>
+        <source>the arena&apos;s clock stands</source>
         <translation>arenans klocka står</translation>
     </message>
     <message>
@@ -6178,7 +6280,7 @@
         <translation>Engine är byggd utan %1</translation>
     </message>
     <message>
-        <source>%1's account</source>
+        <source>%1&apos;s account</source>
         <translation>%1s konto</translation>
     </message>
     <message>
@@ -6466,6 +6568,89 @@
     </message>
 </context>
 <context>
+    <name>PairedDevices</name>
+    <message>
+        <source>%1 h %2 min left</source>
+        <translation>%1 h %2 min kvar</translation>
+    </message>
+    <message>
+        <source>%1 min left</source>
+        <translation>%1 min kvar</translation>
+    </message>
+    <message>
+        <source>Paired by password</source>
+        <translation>Parkopplad med lösenord</translation>
+    </message>
+    <message>
+        <source>Paired by QR code</source>
+        <translation>Parkopplad med QR-kod</translation>
+    </message>
+    <message>
+        <source>Paired by QR code, from %1</source>
+        <translation>Parkopplad med QR-kod, från %1</translation>
+    </message>
+    <message>
+        <source>Paired by PIN</source>
+        <translation>Parkopplad med PIN-kod</translation>
+    </message>
+    <message>
+        <source>Its 6 hours are over</source>
+        <translation>Dess 6 timmar är slut</translation>
+    </message>
+    <message>
+        <source>to look only</source>
+        <translation>får bara titta</translation>
+    </message>
+    <message>
+        <source>admin</source>
+        <translation>admin</translation>
+    </message>
+    <message>
+        <source>This computer</source>
+        <translation>Den här datorn</translation>
+    </message>
+    <message>
+        <source>Connected</source>
+        <translation>Ansluten</translation>
+    </message>
+    <message>
+        <source>Last here %1 min ago</source>
+        <translation>Här senast för %1 min sedan</translation>
+    </message>
+    <message>
+        <source>Not connected</source>
+        <translation>Inte ansluten</translation>
+    </message>
+    <message>
+        <source>Paired</source>
+        <translation>Parkopplad</translation>
+    </message>
+    <message>
+        <source>Kept</source>
+        <translation>Behålls</translation>
+    </message>
+    <message>
+        <source>Until it disconnects</source>
+        <translation>Tills den kopplar från</translation>
+    </message>
+    <message>
+        <source>%1 did not do it: %2</source>
+        <translation>%1 gjorde det inte: %2</translation>
+    </message>
+    <message>
+        <source>A password has at least 8 characters.</source>
+        <translation>Ett lösenord har minst 8 tecken.</translation>
+    </message>
+    <message>
+        <source>The password was not changed. Try again in a moment.</source>
+        <translation>Lösenordet ändrades inte. Försök igen om en stund.</translation>
+    </message>
+    <message>
+        <source>%1 does not answer</source>
+        <translation>%1 svarar inte</translation>
+    </message>
+</context>
+<context>
     <name>PassField</name>
     <message>
         <source>Hide</source>
@@ -6483,19 +6668,35 @@
         <translation>Para ihop med %1</translation>
     </message>
     <message>
+        <source>With the Engine password this computer stays paired.</source>
+        <translation>Med Engine-lösenordet förblir den här datorn parkopplad.</translation>
+    </message>
+    <message>
         <source>%1 does not know this computer yet. This is done once.</source>
         <translation>%1 känner inte den här datorn än. Det här görs en gång.</translation>
+    </message>
+    <message>
+        <source>%1 does not know this computer yet.</source>
+        <translation>%1 känner inte den här datorn än.</translation>
     </message>
     <message>
         <source>PIN, 6 digits</source>
         <translation>PIN-kod, 6 siffror</translation>
     </message>
     <message>
+        <source>Engine password</source>
+        <translation>Engine-lösenord</translation>
+    </message>
+    <message>
+        <source>It is the one that was chosen for %1, and not the Wi-Fi&apos;s.</source>
+        <translation>Det är det som valdes för %1, och inte wifi-nätets.</translation>
+    </message>
+    <message>
         <source>Where is the PIN?</source>
         <translation>Var finns PIN-koden?</translation>
     </message>
     <message>
-        <source>On %1's own display, if it has one</source>
+        <source>On %1&apos;s own display, if it has one</source>
         <translation>På den egna displayen på %1, om den har en</translation>
     </message>
     <message>
@@ -6515,6 +6716,18 @@
         <translation>På datorn med %1: %2</translation>
     </message>
     <message>
+        <source>With a PIN this computer is let in for 6 hours, until somebody keeps it.</source>
+        <translation>Med en PIN-kod släpps den här datorn in i 6 timmar, tills någon behåller den.</translation>
+    </message>
+    <message>
+        <source>Use a PIN instead</source>
+        <translation>Använd en PIN-kod i stället</translation>
+    </message>
+    <message>
+        <source>Use the password instead</source>
+        <translation>Använd lösenordet i stället</translation>
+    </message>
+    <message>
         <source>Cancel</source>
         <translation>Avbryt</translation>
     </message>
@@ -6526,7 +6739,7 @@
 <context>
     <name>PlayersList</name>
     <message>
-        <source>%1: not found, the team's plays</source>
+        <source>%1: not found, the team&apos;s plays</source>
         <translation>%1: finns inte, lagets låt spelas</translation>
     </message>
     <message>
@@ -6661,7 +6874,7 @@
         <translation>Storlek</translation>
     </message>
     <message>
-        <source>Announce lowers the music to the level set in Setup, and brings it back. With this computer's microphone on it is always held.</source>
+        <source>Announce lowers the music to the level set in Setup, and brings it back. With this computer&apos;s microphone on it is always held.</source>
         <translation>Speaker sänker musiken till nivån i Inställningar och höjer den igen. Med den här datorns mikrofon på hålls den alltid in.</translation>
     </message>
     <message>
@@ -6783,7 +6996,7 @@
         <translation>Hjulet och ringen</translation>
     </message>
     <message>
-        <source>The wheel steps through the song chosen in Media or in the Set list's Timeline, a tenth of a second a step. You hear it in the headphones, never in the arena.</source>
+        <source>The wheel steps through the song chosen in Media or in the Set list&apos;s Timeline, a tenth of a second a step. You hear it in the headphones, never in the arena.</source>
         <translation>Hjulet stegar genom låten som är vald i Media eller i Låtlistans Tidslinje, en tiondels sekund per steg. Du hör det i hörlurarna, aldrig i arenan.</translation>
     </message>
     <message>
@@ -6791,7 +7004,7 @@
         <translation>På ett spår som spelar i arenan är varje steg en sekund, och musiken går dit när hjulet står still.</translation>
     </message>
     <message>
-        <source>The ring winds the song, faster the further you turn it. Let go, and it stops there. Over the songs in Media and in the Set list's Covers it scrolls.</source>
+        <source>The ring winds the song, faster the further you turn it. Let go, and it stops there. Over the songs in Media and in the Set list&apos;s Covers it scrolls.</source>
         <translation>Ringen spolar låten, fortare ju längre du vrider den. Släpp den, så stannar låten där. Över låtarna i Media och i Låtlistans Omslag rullar den listan.</translation>
     </message>
     <message>
@@ -7101,7 +7314,7 @@
         <translation>Skapat av Johan Falkenström. Fri programvara under GNU GPL 3. ovdj.se</translation>
     </message>
     <message>
-        <source>Sharing is caring: pass it on to the next club's DJ.</source>
+        <source>Sharing is caring: pass it on to the next club&apos;s DJ.</source>
         <translation>Dela med dig: ge det vidare till nästa klubbs DJ.</translation>
     </message>
 </context>
@@ -7119,11 +7332,11 @@
         <translation>(simulerad)</translation>
     </message>
     <message>
-        <source>Spotify: %1's account</source>
+        <source>Spotify: %1&apos;s account</source>
         <translation>Spotify: %1s konto</translation>
     </message>
     <message>
-        <source>Sign in on Spotify's page</source>
+        <source>Sign in on Spotify&apos;s page</source>
         <translation>Logga in på Spotifys sida</translation>
     </message>
     <message>
@@ -7163,7 +7376,7 @@
         <translation>Inte ansluten till Engine</translation>
     </message>
     <message>
-        <source>This device's Spotify</source>
+        <source>This device&apos;s Spotify</source>
         <translation>Den här enhetens Spotify</translation>
     </message>
     <message>
@@ -7211,11 +7424,11 @@
         <translation>Spotify är till för personlig, icke-kommersiell användning. Det finns ingen licens för att spela offentligt, till exempel i en arena.</translation>
     </message>
     <message>
-        <source>Its rules do not let an app mix or overlap its songs with other sound. %1's crossfades and sound effects do that.</source>
+        <source>Its rules do not let an app mix or overlap its songs with other sound. %1&apos;s crossfades and sound effects do that.</source>
         <translation>Reglerna låter inte en app mixa eller lägga dess låtar över annat ljud. %1s övertoningar och ljudeffekter gör det.</translation>
     </message>
     <message>
-        <source>Its rules do not let an app analyse its songs. %1's picture of the sound may count as that.</source>
+        <source>Its rules do not let an app analyse its songs. %1&apos;s picture of the sound may count as that.</source>
         <translation>Reglerna låter inte en app analysera dess låtar. %1s bild av ljudet kan räknas som det.</translation>
     </message>
     <message>
@@ -7223,7 +7436,7 @@
         <translation>Spotify kan stänga av en app eller ett konto som bryter mot reglerna, också mitt i en match.</translation>
     </message>
     <message>
-        <source>Spotify's own rules (developer.spotify.com/policy)</source>
+        <source>Spotify&apos;s own rules (developer.spotify.com/policy)</source>
         <translation>Spotifys egna regler (developer.spotify.com/policy)</translation>
     </message>
     <message>
@@ -7329,7 +7542,7 @@
         <translation>%1 av %2</translation>
     </message>
     <message>
-        <source>Team's song</source>
+        <source>Team&apos;s song</source>
         <translation>Lagets låt</translation>
     </message>
     <message>
@@ -7427,7 +7640,7 @@
         <translation>%1 spelar musiken på era matcher. Den här korta rundturen gör det klart på några minuter.</translation>
     </message>
     <message>
-        <source>%1 can't find its music player. Start it, or write its address here.</source>
+        <source>%1 can&apos;t find its music player. Start it, or write its address here.</source>
         <translation>%1 hittar inte sin musikspelare. Starta den, eller skriv dess adress här.</translation>
     </message>
     <message>
@@ -7656,7 +7869,7 @@
         <translation>%1: vem gjorde målet?</translation>
     </message>
     <message>
-        <source>The team's song</source>
+        <source>The team&apos;s song</source>
         <translation>Lagets låt</translation>
     </message>
     <message>
@@ -7691,7 +7904,7 @@
         <translation>Ett annat nät …</translation>
     </message>
     <message>
-        <source>The network's name, exactly as it is written</source>
+        <source>The network&apos;s name, exactly as it is written</source>
         <translation>Nätets namn, exakt som det skrivs</translation>
     </message>
     <message>
@@ -7902,7 +8115,7 @@
         <translation>Spotify-låt</translation>
     </message>
     <message>
-        <source>A venue's song</source>
+        <source>A venue&apos;s song</source>
         <translation>En arenas låt</translation>
     </message>
     <message>

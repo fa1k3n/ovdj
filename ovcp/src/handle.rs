@@ -88,6 +88,7 @@ pub struct Shared {
     jobs: Arc<std::sync::OnceLock<JobOut>>,
     waves: Arc<std::sync::OnceLock<JobOut>>,
     network: Arc<std::sync::OnceLock<JobOut>>,
+    passwords: Arc<std::sync::OnceLock<JobOut>>,
     /// Where a kit is asked ([`crate::kit`]); none: this is no kit.
     pub(crate) kit: Arc<std::sync::OnceLock<Arc<std::path::Path>>>,
     notices: Arc<std::sync::OnceLock<NoticeOut>>,
@@ -104,6 +105,7 @@ impl Shared {
             jobs: Arc::default(),
             waves: Arc::default(),
             network: Arc::default(),
+            passwords: Arc::default(),
             kit: Arc::default(),
             notices: Arc::default(),
             lookup: Arc::default(),
@@ -124,6 +126,11 @@ impl Shared {
     /// Where a kit's `NETWORK` goes, once ([`crate::kit`]).
     pub fn set_network(&self, f: JobOut) {
         let _ = self.network.set(f);
+    }
+
+    /// Where the slow work on the engine's password goes, once ([`crate::password`]): only a box has one.
+    pub fn set_passwords(&self, f: JobOut) {
+        let _ = self.passwords.set(f);
     }
 
     /// Who is told when something goes wrong, once. Without it nobody is.
@@ -151,7 +158,14 @@ impl Shared {
             .extract_if(.., |j| {
                 matches!(
                     j.op,
-                    JobOp::Waveform(..) | JobOp::Thumbnail(_) | JobOp::Network(_) | JobOp::Update(_) | JobOp::OutputLevel(_) | JobOp::PlayLog(..)
+                    JobOp::Waveform(..)
+                        | JobOp::Thumbnail(_)
+                        | JobOp::Network(_)
+                        | JobOp::Update(_)
+                        | JobOp::OutputLevel(_)
+                        | JobOp::PlayLog(..)
+                        | JobOp::Password(_)
+                        | JobOp::NewPassword(_)
                 )
             })
             .collect();
@@ -165,7 +179,11 @@ impl Shared {
                 });
                 continue;
             }
-            let to = if matches!(j.op, JobOp::Network(_) | JobOp::Update(_) | JobOp::OutputLevel(_)) { &self.network } else { &self.waves };
+            let to = match j.op {
+                JobOp::Network(_) | JobOp::Update(_) | JobOp::OutputLevel(_) => &self.network,
+                JobOp::Password(_) | JobOp::NewPassword(_) => &self.passwords,
+                _ => &self.waves,
+            };
             match to.get() {
                 Some(f) => f(j),
                 None => {

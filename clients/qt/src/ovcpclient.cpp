@@ -397,6 +397,9 @@ void OvcpClient::hello() {
                     }
                 }
                 const QString a = m.ok() ? m.json().value("access").toString() : QString();
+                const QJsonValue password = m.ok() ? m.json().value("password") : QJsonValue();
+                m_lends = password.isBool();
+                m_takesPassword = password.toBool();
                 m_soundPort = quint16(m.ok() ? m.json().value("sound").toInt() : 0);
                 const bool admin = m.ok() && m.json().value("admin").toBool();
                 setAccess(a.isEmpty() ? "full" : a);
@@ -474,6 +477,24 @@ void OvcpClient::pair(const QString &pin) {
             emit pairClosedChanged();
         } else if (!m.ok())
             refused(tr("Wrong PIN. Look again: it changes every 5 minutes and after each pairing."));
+    });
+    if (id.isEmpty())
+        refused(tr("Not connected."));
+}
+
+void OvcpClient::pairByPassword(const QString &password) {
+    const auto refused = [this](const QString &why) {
+        setAccess(m_access, why);
+        emit pairRefused();
+    };
+    // that is a port of OV DJ Desktop's own, and never in plain text
+    if (!m_secure)
+        return refused(tr("Not connected."));
+    const QString id = request("PAIR PASSWORD " + OvcpLine::quote(password) + " " + OvcpLine::quote(m_name), [refused](const OvcpMessage &m) {
+        if (m.code == 503)
+            refused(tr("Too many wrong passwords. It is closed for a while, at most an hour. A PIN still works."));
+        else if (!m.ok())
+            refused(tr("Wrong password."));
     });
     if (id.isEmpty())
         refused(tr("Not connected."));
@@ -605,9 +626,9 @@ QString OvcpClient::send(const QString &line, Callback done, bool keepalive) {
     if (!keepalive && !m_check.isActive())
         m_check.start();
     // a venue's list is hundreds of kB: the terminal shows its beginning
-    static const QRegularExpression secret("^(HELLO .* TOKEN )\\S+$", QRegularExpression::CaseInsensitiveOption);
+    static const QRegularExpression secret("^(\\s*(?:REQ\\s+\\S+\\s+)?(?:HELLO\\s.*\\sTOKEN\\s+|PAIR\\s+PASSWORD\\s+|PASSWORD\\s+(?!NONE\\s*$)))\\S.*$", QRegularExpression::CaseInsensitiveOption);
     if (const auto h = secret.match(rest); h.hasMatch())
-        rest = h.captured(1) + "…"; // the token is for nobody to read
+        rest = h.captured(1) + "…"; // the token, and a password, are for nobody to read
     emit sentLine(rest.size() > 20000 ? rest.left(200) + QString(" … (%1 characters)").arg(rest.size()) : rest, req, keepalive);
     return req;
 }

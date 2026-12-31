@@ -35,6 +35,8 @@ pub struct Stamp {
     pub text: String,
     /// How long the computer has been on, ms, its sleep too: this goes on as before when somebody sets the clock (#585).
     pub up: u64,
+    /// The computer knows that `ms` is right: it asks the internet. A box has no clock of its own.
+    pub sure: bool,
 }
 
 impl Stamp {
@@ -49,7 +51,12 @@ impl Stamp {
         let mp = (5 * doy + 2) / 153;
         let (d, m) = (doy - (153 * mp + 2) / 5 + 1, if mp < 10 { mp + 3 } else { mp - 9 });
         let y = yoe + era * 400 + i64::from(m <= 2);
-        Stamp { ms, up: ms, text: format!("{y:04}-{m:02}-{d:02}T{:02}:{:02}:{:02}.{:03}+00:00", s / 3600, s / 60 % 60, s % 60, ms % 1000) }
+        Stamp {
+            ms,
+            up: ms,
+            sure: true,
+            text: format!("{y:04}-{m:02}-{d:02}T{:02}:{:02}:{:02}.{:03}+00:00", s / 3600, s / 60 % 60, s % 60, ms % 1000),
+        }
     }
 }
 

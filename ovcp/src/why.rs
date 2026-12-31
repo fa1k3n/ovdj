@@ -109,7 +109,7 @@ pub fn refused(core: &Core, cmd: &Command, code: u16) -> Option<Message> {
             Command::Session(SessionOp::Load { name, .. } | SessionOp::Delete(name)) => Some(msg!("refused.no_session", name = short(name))),
             Command::Match(MatchOp::UseFormat(name) | MatchOp::RemoveFormat(name)) => Some(msg!("refused.no_format", name = short(name))),
             Command::Venue(VenueOp::Use(Some(name)) | VenueOp::Remove(name)) => Some(msg!("refused.no_venue", name = short(name))),
-            Command::Unpair(name) | Command::Admin(name, _) => Some(msg!("refused.no_screen", name = short(name))),
+            Command::Unpair(name) | Command::Admin(name, _) | Command::Keep(name, _) => Some(msg!("refused.no_screen", name = short(name))),
             Command::Streaming(StreamingOp::Service(s, _)) => Some(msg!("refused.no_service", name = short(s))),
             cmd => song(cmd).map(|s| msg!("refused.no_song", song = short(s))),
         },
@@ -204,6 +204,7 @@ pub fn refused(core: &Core, cmd: &Command, code: u16) -> Option<Message> {
             } else {
                 msg!("refused.pin")
             }),
+            Command::PairPassword(_, name) if name_ok(name).is_none() => Some(msg!("refused.name")),
             Command::Hello { .. } => Some(msg!("refused.version", version = crate::PROTOCOL)),
             _ => None,
         },
@@ -213,6 +214,8 @@ pub fn refused(core: &Core, cmd: &Command, code: u16) -> Option<Message> {
             Command::Update(_) => Some(msg!("refused.no_kit_update")),
             Command::OutputLevel(_) => Some(msg!("refused.no_kit_level")),
             Command::PairLink(_) => Some(msg!("refused.no_kit_link")),
+            Command::Keep(..) | Command::Password(_) => Some(msg!("refused.no_kit_lease")),
+            Command::PairPassword(..) => Some(msg!("refused.password_way")),
             Command::Streaming(StreamingOp::Service(_, ServiceOp::Keep(_))) => Some(msg!("refused.no_kit_login")),
             _ => None,
         },

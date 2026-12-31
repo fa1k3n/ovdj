@@ -64,7 +64,7 @@ The PIN For Another Screen
 A Server That Has Forgotten It Asks Again
     [Tags]    DC-92
     Go To Setup    server
-    Click    pair-forget
+    Forget This Computer
     Should Be Visible    pair-pin
     Text Should Contain    server-status    does not know this computer yet
 
@@ -116,7 +116,7 @@ Cancel Goes Back To The Engine There Was Before
 
 After Too Many Wrong PINs The Field Is Closed
     [Tags]    DC-92
-    Click    pair-forget
+    Forget This Computer
     Should Be Visible    pair-dialog
     FOR    ${i}    IN RANGE    6
         Wait Until Keyword Succeeds    5s    0.1s    Text Should Be    pair-pin    ${EMPTY}
@@ -132,6 +132,11 @@ After Too Many Wrong PINs The Field Is Closed
     Should Not Be Visible    pair-dialog
 
 *** Keywords ***
+Forget This Computer
+    Click    device-0-cog
+    Click    device-forget
+    Click    forget-yes
+
 Keys Are In
     [Arguments]    ${name}
     ${has}=    Has The Keys    ${name}

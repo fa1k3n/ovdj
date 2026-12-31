@@ -52,6 +52,11 @@ model {
       metadata {
         on 'way'
       }
+      password = module 'password.rs' {
+        metadata {
+          path 'ovcp/src/password.rs'
+        }
+      }
       secure = module 'secure.rs' {
         metadata {
           path 'ovcp/src/secure.rs'
@@ -521,6 +526,11 @@ model {
       ovcpadmin = module 'ovcpadmin' {
         metadata {
           path 'clients/qt/src/ovcpadmin'
+        }
+      }
+      paireddevices = module 'paireddevices' {
+        metadata {
+          path 'clients/qt/src/paireddevices'
         }
       }
       letin = module 'letin' {

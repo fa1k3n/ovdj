@@ -601,6 +601,18 @@ select.txt{max-width:320px}
 .gnew b{display:block;font-size:27px;font-weight:700;overflow-wrap:anywhere;margin:2px 0 12px;-webkit-user-select:text;user-select:text}.gnew span b{margin-bottom:0}
 .guide ol{padding-left:20px;margin-top:16px;line-height:1.4}.guide li{margin-bottom:9px}
 .gfoot{margin-top:auto;padding-top:22px;display:flex;justify-content:space-between}.gfoot .btnx{min-height:44px;padding:0 20px;font-size:16px}.gfoot .go{margin-left:auto}
+/* who is let in, each with a cog (#768, #770) */
+.devsin{width:100%;max-width:472px;margin:0 auto;padding:max(18px,env(safe-area-inset-top)) 16px 0}.dev{position:relative;display:flex;align-items:center;gap:12px;padding:10px 12px 10px 14px;margin-top:9px;border:1px solid var(--line);border-radius:11px;background:var(--panel)}
+.dev>div:first-child{flex:1;min-width:0;line-height:1.35}.dev b{display:block;font-size:16px;overflow-wrap:anywhere}.dev b::before{content:"";display:inline-block;width:9px;height:9px;border-radius:50%;margin-right:8px;border:2px solid var(--mute)}
+.dev.in b::before{background:var(--ok);border-color:var(--ok)}.dev span{display:block;font-size:14.5px;color:var(--mute)}
+.devcog{flex:none;width:44px;height:44px;display:grid;place-items:center;border:1.5px solid var(--line);border-radius:9px;background:var(--panel2)}.devcog svg{width:22px;height:22px;fill:none;stroke:currentColor;stroke-width:1.7;stroke-linejoin:round}
+.devcog[aria-expanded=true]{border-color:var(--acc);color:var(--acc)}
+.devmenu{position:absolute;right:12px;top:calc(50% + 26px);z-index:5;min-width:200px;padding:6px;background:var(--menu);border:1px solid var(--line);border-radius:10px;box-shadow:0 10px 26px rgba(0,0,0,.4)}
+.devmenu button{display:block;width:100%;min-height:44px;padding:0 12px;text-align:left;border-radius:8px;font-size:16px;font-weight:600}.devmenu button:hover,.devmenu button:focus-visible{background:var(--navon)}
+.guide .devsays{margin-top:16px;font-size:14.5px;padding-bottom:110px}
+.devask{position:fixed;inset:0;z-index:6;display:grid;place-items:center;padding:20px;background:rgba(0,0,0,.6)}.devask[hidden]{display:none}
+.devask>div{width:100%;max-width:340px;padding:20px;background:var(--menu);border:1px solid var(--line);border-radius:14px}.devask b{font-size:19px;overflow-wrap:anywhere}.devask p{margin:8px 0 6px}
+.devask .btnx{display:block;width:100%;min-height:44px;margin-top:10px;font-size:16px;text-align:center}
 /* another device is let in with a QR code (#764) */
 #letbyok{margin-left:auto}
 .lethead{display:flex;justify-content:space-between;align-items:center;gap:12px}.lethead h1{margin:0}.lethead .btnx,.letat button{text-align:center}.lethead .btnx{flex:none;width:44px;height:44px;padding:0;font-size:18px}

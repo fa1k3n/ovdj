@@ -1,17 +1,19 @@
 import QtQuick
 import Ovdj.Core
 
-// Another device is let in: with two QR codes where Engine is a box (#764), and with the PIN; and this computer is forgotten (#208).
+// Who is let in, and another device: with two QR codes where Engine is a box (#764), and with the PIN; and this computer is forgotten (#208).
 Panel {
     id: p
     objectName: "pair-panel"
     visible: Ovcp.access === "full" || Ovcp.access === "readonly"
     height: col.height + 60
-    title: qsTr("Paired computers")
+    title: Ovcp.access === "full" ? qsTr("Paired devices") : qsTr("Paired computers")
     accent: Rink.blue
     readonly property bool codes: LetIn.open && !!LetIn.link.qr
     readonly property bool joins: codes && !!LetIn.wifi.qr && LetIn.wifi.qr.length > 0
+    property bool open: false
     onVisibleChanged: if (!visible && LetIn.open) LetIn.hide()
+    Binding { target: Paired; property: "open"; value: p.open && Ovcp.access === "full" }
 
     component Way: Column {
         property alias head: title.text
@@ -24,10 +26,12 @@ Panel {
     Column {
         id: col
         width: parent.width; spacing: 12
+        DeviceList { visible: Ovcp.access === "full" && Paired.list.length > 0; width: parent.width }
         Row { spacing: 8
             Btn { objectName: "pair-show"; visible: Ovcp.access === "full"; height: 32; text: !LetIn.open ? qsTr("Pair another device") : p.codes ? qsTr("Hide the codes") : LetIn.came ? qsTr("Done") : qsTr("Hide the PIN")
                   onClicked: LetIn.open ? LetIn.hide() : LetIn.show() }
-            Btn { objectName: "pair-forget"; visible: Ovcp.paired; height: 32; text: qsTr("Forget this computer"); onClicked: Ovcp.unpair() } }
+            Btn { objectName: "pair-forget"; visible: Ovcp.paired && Ovcp.access === "readonly"; // else it is in the list
+                  height: 32; text: qsTr("Forget this computer"); onClicked: Ovcp.unpair() } }
         Row {
             visible: LetIn.came !== ""
             spacing: 12

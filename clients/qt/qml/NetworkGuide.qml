@@ -12,12 +12,15 @@ Item {
     property bool venue: false
     onVisibleChanged: if (visible) {
         const n = KitNetwork.now // not `now`: that binding may not have been told yet
-        venue = false; country.at = n.country; name.text = n.own; pass.text = ""; pass.shown = true
+        venue = false; country.at = n.country; name.text = n.own; pass.text = ""; pass.shown = true; engine.text = ""; engine.shown = true; Paired.clearWrong()
         nets.clear(); page.contentY = 0
         country.forceActiveFocus()
     }
     function side(v) { venue = v; if (v && !KitNetwork.list.length && KitNetwork.looks !== "looking") KitNetwork.look() }
-    function go() { if (!send.enabled) return; if (venue) KitNetwork.join(nets.called, nets.password, nets.needs, country.at); else KitNetwork.own(name.text, pass.text, country.at) }
+    // Engine's password first (#763): when the network changes, this computer may lose it
+    function go() { if (!send.enabled) return; if (engine.text !== "") Paired.setPassword(engine.text); else move() }
+    Connections { target: Paired; enabled: g.visible && g.asks; function onPasswordKept() { engine.text = ""; g.move() } }
+    function move() { if (venue) KitNetwork.join(nets.called, nets.password, nets.needs, country.at); else KitNetwork.own(name.text, pass.text, country.at) }
     Keys.onEscapePressed: OvcpViews.playing ? OvcpGame.stopMusic() : KitNetwork.skip() // Esc is Stop music first, as everywhere (#697)
     component Head: Txt { px: 15; font.weight: Font.DemiBold; color: Rink.strong }
     component Note: Txt { width: parent.width; wrapMode: Text.WordWrap; elide: Text.ElideNone; px: 14; color: Rink.mute }
@@ -55,7 +58,7 @@ Item {
                 width: page.width; spacing: 8
                 Txt { objectName: "guide-title"; width: parent.width; px: 24; font.weight: Font.Bold; color: Rink.strong; text: qsTr("Set up %1").arg(Names.engine) }
                 Note { text: qsTr("It takes a minute. You can do it later in Setup › Network.") }
-                Txt { objectName: "guide-wrong"; visible: text !== ""; width: parent.width; wrapMode: Text.WordWrap; elide: Text.ElideNone; px: 15; font.weight: Font.DemiBold; color: Rink.warn; text: KitNetwork.wrong }
+                Txt { objectName: "guide-wrong"; visible: text !== ""; width: parent.width; wrapMode: Text.WordWrap; elide: Text.ElideNone; px: 15; font.weight: Font.DemiBold; color: Rink.warn; text: Paired.wrong || KitNetwork.wrong }
                 Head { topPadding: 6; text: qsTr("Country") }
                 Chooser { id: country; objectName: "guide-country"; width: parent.width; options: KitNetwork.countries; onChosen: c => at = c }
                 Note { text: qsTr("The law of the country says which Wi-Fi channels may be used.") }
@@ -75,6 +78,9 @@ Item {
                         Head { text: qsTr("Password") }
                         PassField { id: pass; objectName: "guide-password"; shown: true; width: parent.width; placeholderText: qsTr("At least 8 characters"); onAccepted: g.go() } } }
                 WifiList { id: nets; named: "guide-wifi"; visible: g.venue; width: parent.width; topPadding: 6; onAccepted: g.go() }
+                Head { visible: Paired.lends && !Paired.hasPassword; topPadding: 6; text: qsTr("Engine password") }
+                PassField { id: engine; objectName: "guide-engine-password"; onTextChanged: Paired.clearWrong(); visible: Paired.lends && !Paired.hasPassword; shown: true; width: parent.width; maximumLength: 128; placeholderText: qsTr("At least 8 characters"); onAccepted: g.go() }
+                Note { visible: engine.visible; text: qsTr("For your other computers with %1: they pair with it, without a PIN. Leave it empty to do it later in Setup › %2.").arg(Names.desktop).arg(Names.engine) }
                 Note { text: g.venue ? qsTr("If it does not work within a minute, the network %1 comes back.").arg(g.now.own) : qsTr("Saving disconnects every phone and computer: they join the new network.") }
             }
             Column {
@@ -97,7 +103,7 @@ Item {
         }
         Btn { objectName: "guide-skip"; x: 26; anchors.bottom: parent.bottom; anchors.bottomMargin: 22; text: g.asks ? qsTr("Skip") : qsTr("Close"); onClicked: KitNetwork.skip() }
         Btn { id: send; objectName: "guide-save"; anchors.right: parent.right; anchors.rightMargin: 26; anchors.bottom: parent.bottom; anchors.bottomMargin: 22; kind: "acc"
-              enabled: !g.asks || KitNetwork.up && !KitNetwork.busy && (!g.venue || nets.ready)
+              enabled: !g.asks || KitNetwork.up && !KitNetwork.busy && !Paired.busy && (!g.venue || nets.ready)
               text: !g.asks ? qsTr("Look again") : g.venue ? qsTr("Join") : qsTr("Save"); onClicked: g.asks ? g.go() : KitNetwork.again() }
     }
 }

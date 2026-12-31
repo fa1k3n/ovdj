@@ -66,6 +66,19 @@ struct Sp {
     window: bool,
 }
 
+/// Whether the computer's clock follows the internet's: the kernel then knows how far off it may be, as `timedatectl` asks it. Where that
+/// cannot be asked it is taken to be right, as such a computer has a clock that runs while it is off.
+#[cfg(target_os = "linux")]
+fn clock_is_right() -> bool {
+    // SAFETY: all zeros is a timex that changes nothing, and it outlives the call.
+    let mut t: libc::timex = unsafe { std::mem::zeroed() };
+    unsafe { libc::adjtimex(&mut t) >= 0 && t.maxerror < 16_000_000 }
+}
+#[cfg(not(target_os = "linux"))]
+fn clock_is_right() -> bool {
+    true
+}
+
 /// How long a Linux computer has been on, ms, its sleep too. The engine's own clock ([`std::time::Instant`]) stands still there
 /// while the computer sleeps, and a sleep would look as if somebody set the clock.
 fn up_ms() -> Option<u64> {
@@ -214,6 +227,9 @@ async fn main() -> std::io::Result<()> {
         })
     });
     let pairing = ovcp::pair::Pairing::new(Box::new(|b: &mut [u8]| getrandom::fill(b).expect("random bytes from the system")));
+    // the tests cannot wait for hours: for how many seconds a box lets a device in, and after how many away it is forgotten
+    let lease = std::env::var("OVDJ_LEASE").ok().and_then(|v| v.split_once(',').and_then(|(l, a)| Some((l.parse().ok()?, a.parse().ok()?))));
+    let pairing = if let Some((lease, away)) = lease { pairing.lent_for(lease, away) } else { pairing };
     let mut hub = Hub::new(core, ovcp::automation::Automation::boxed()).with_pairing(if secure.is_some() { pairing.by_way() } else { pairing });
     hub = hub.born(std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).map_or(0, |d| d.as_secs()));
     // The computer's own clock each time, as a kit without a network may be given the right time late.
@@ -221,7 +237,12 @@ async fn main() -> std::io::Result<()> {
     hub = hub.with_clock(Box::new(move |_| {
         let t = chrono::Local::now();
         let up = up_ms().unwrap_or(up + started.elapsed().as_millis() as u64);
-        ovcp::playlog::Stamp { ms: t.timestamp_millis().max(0) as u64, up, text: t.format("%Y-%m-%dT%H:%M:%S%.3f%:z").to_string() }
+        ovcp::playlog::Stamp {
+            ms: t.timestamp_millis().max(0) as u64,
+            up,
+            sure: clock_is_right(),
+            text: t.format("%Y-%m-%dT%H:%M:%S%.3f%:z").to_string(),
+        }
     }));
     hub = hub.with_store(Box::new(store));
     hub.setup_file = config_file.map(|f| f.display().to_string());

@@ -218,9 +218,10 @@ class OvdjDesktop:
         return (Path(self.tmp) / "config/ovdj-desktop/paired.json").read_text()
 
     @keyword
-    def restart_ovcp_server_as_a_box(self, own="yes", new_key="no"):
+    def restart_ovcp_server_as_a_box(self, own="yes", new_key="no", lease=""):
         """The server again, with the encrypted ports of a box (#664), on this computer's address on the network. `own`: a client here is
-        on the box's own network, where plain text will do too; else on somebody else's. `new_key`: it was wiped."""
+        on the box's own network, where plain text will do too; else on somebody else's. `new_key`: it was wiped. `lease`: for how many
+        seconds a device is let in, and after how many away it is forgotten: `5,2`."""
         if self.host.startswith("127."):
             self.restart_ovcp_server_as_another_computer()
         self.stop_ovcp_server()
@@ -229,7 +230,7 @@ class OvdjDesktop:
                 f.unlink()
         self.secure = self.secure or (_free_port(), _free_port())
         at = self.host if own == "yes" else "10.42.0.1"
-        self.start_ovcp_server(env={"OVDJ_SECURE": "tcp=%s:%d,web=%s:%d,plain=%s/32" % (self.host, self.secure[0], self.host, self.secure[1], at)})
+        self.start_ovcp_server(env={**({"OVDJ_LEASE": lease} if lease else {}), "OVDJ_SECURE": "tcp=%s:%d,web=%s:%d,plain=%s/32" % (self.host, self.secure[0], self.host, self.secure[1], at)})
 
     @keyword
     def another_address_of_the_server(self):

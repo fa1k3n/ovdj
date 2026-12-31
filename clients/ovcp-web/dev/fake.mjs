@@ -23,7 +23,7 @@
 // /fake/check?songs=missing|silent&ovr=none&spotify=out (what CHECK finds wrong, #401; without them all is in order),
 // /fake/health?how=hot (how the engine is, #737: also laptop, old; &point=1: what comes 10 s later),
 // /fake/level?is=mic|fails=1 (a box's output level, #736, changed by another; or the card does not take it),
-// /fake/kit[?venue=NAME[&joining=1]][?new=1] (new: nobody has set it up, #641; a portable kit's network, #147, on its own or on the venue's: Setup › Network; the password venue1234 lets it join), /fake/pause?lane=1-60, /fake/timeout (a new event), /fake/storm?ms=50&for=10000&keep=1-20 (redraws every 50 ms), /fake/fader?ms=10&for=5000 (a controller's fader is moved, #809).
+// /fake/devices (four that are let in, #770), /fake/kit[?venue=NAME[&joining=1]][?new=1] (new: nobody has set it up, #641; a portable kit's network, #147, on its own or on the venue's: Setup › Network; the password venue1234 lets it join), /fake/pause?lane=1-60, /fake/timeout (a new event), /fake/storm?ms=50&for=10000&keep=1-20 (redraws every 50 ms), /fake/fader?ms=10&for=5000 (a controller's fader is moved, #809).
 // As the real server, the reply to a REQ id is remembered for 60 s per HELLO name: a resend runs once.
 // The players are invented.
 import http from 'node:http';
@@ -41,6 +41,7 @@ const PROXY = opt('--proxy', null);
 let PAIRING = args.includes('--pair');   // or /fake/pairing?on=1: who comes from then on has to pair
 const TCP = opt('--tcp', null);
 const PIN = '123456';
+let devices = [];   // others that are let in (/fake/devices, #770)
 let kit = null, update = null, level = 'line-10', levelFails = false;
 const tokens = new Map();   // token → {name, readonly}
 const TYPES = { '.html': 'text/html; charset=utf-8', '.js': 'text/javascript', '.css': 'text/css', '.png': 'image/png', '.svg': 'image/svg+xml', '.jpg': 'image/jpeg', '.ttf': 'font/ttf', '.json': 'application/json', '.webmanifest': 'application/manifest+json' };
@@ -463,8 +464,20 @@ function run(c, p) {
       setTimeout(() => { refuseUntil = Date.now() + 2500; for (const c of clients) c.sock.destroy(); }, 300);
       return [ok(202)];
     }
+    case 'PAIRED': return [ok(200), ...[...devices, ...[...tokens.values()].map(t => ({ ...t, connected: [...clients].some(o => o.name === t.name), ...(kit ? { left: t.left === undefined ? 21600 : t.left, way: t.way || 'pin' } : {}) }))].map(d => JSON.stringify(d)), ''];
+    case 'KEEP': {
+      if (!kit) return ['501 KEEP FAILED'];
+      const d = [...devices, ...tokens.values()].find(d => d.name === p[1]);
+      if (!d) return ['404 KEEP ERROR'];
+      if (p[1] === 'Hall phone') return ['403 KEEP ERROR only a device that is kept may do that'];
+      d.left = p[2].toUpperCase() === 'ON' ? null : 21600;
+      setTimeout(() => event('KEEP', { name: d.name, left: d.left }), 20);
+      return [ok(202)];
+    }
     case 'UNPAIR': {
       for (const [t, v] of tokens) if (v.name === p[1]) tokens.delete(t);
+      devices = devices.filter(d => d.name !== p[1]);
+      setTimeout(() => event('UNPAIRED', { name: p[1], why: 'forgotten' }), 20);
       return [ok(202)];
     }
     case 'SUBSCRIBE':
@@ -945,6 +958,8 @@ const server = http.createServer((req, res) => {
       }
       case '/fake/level': { if (q.fails !== undefined) levelFails = q.fails === '1'; if (q.is) { level = q.is; event('OUTPUTLEVEL', { level }); } break; }
       case '/fake/pairing': PAIRING = !!q.on; break;
+      case '/fake/devices': devices = [{ name: 'Bench laptop', readonly: false, connected: true, left: null, way: 'password' }, { name: 'Hall phone', readonly: false, connected: true, left: 0, way: 'pin' },
+        { name: 'iPhone', readonly: false, connected: true, left: 15000, way: 'code', by: 'Bench laptop' }, { name: 'Scoreboard tablet', readonly: true, connected: false, left: 3900, way: 'pin', away: 1190 }]; break;
       case '/fake/kit': { const venue = q.venue || null; kit = { wifi: venue ? 'venue' : 'own', own: 'OV DJ', venue, password: 'abcd2345ef', address: !venue ? '10.42.0.1' : q.joining ? null : '192.168.7.31', country: 'SE', new: !!q.new, error: null }; break; }
       case '/fake/health': {   // ?how=hot, laptop or old (an engine that has never heard of it); &point=1: ten seconds more of it
         if (q.point) {

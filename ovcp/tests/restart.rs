@@ -176,6 +176,7 @@ fn the_clock_by_hand_goes_on_over_a_restart() {
         let mut hub = Hub::new(ovcp::script::standard(), Automation::boxed()).with_clock(Box::new(move |now| Stamp {
             ms: wall + now,
             up: now,
+            sure: true,
             text: String::new(),
         }));
         hub = hub.with_store(Box::new(store));

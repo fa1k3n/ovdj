@@ -200,6 +200,47 @@ try {
     await page.context().close();
   });
 
+  await check('RW-62 who is let in, and for how long; each is kept or forgotten under its cog, and Forget asks first', async () => {
+    const page = await open(390, 844), got = async cmd => page.waitForFunction(async c => (await (await fetch('/fake/log')).json()).received.some(r => r.cmd === c), cmd);
+    await fetch(BASE + '/fake/kit'); await fetch(BASE + '/fake/devices');
+    await page.goto(BASE + '/'); await page.waitForSelector('#conn.ok');
+    await page.tap('#menubtn'); await page.tap('#devices');
+    await page.waitForFunction(() => document.querySelectorAll('.dev').length === 4);
+    const row = n => page.evaluate(n => [...document.querySelectorAll('.dev')].filter(d => d.querySelector('b').textContent === n).map(d => [...d.querySelectorAll('span')].map(s => s.textContent).join(' | '))[0], n);
+    assert.equal(await row('Bench laptop'), 'Kept | Paired by password');
+    assert.equal(await row('iPhone'), '4 h 10 min left | Paired by QR code, from Bench laptop');
+    assert.equal(await row('Hall phone'), 'Until it disconnects | Its 6 hours are over');
+    assert.equal(await row('Scoreboard tablet'), 'Last here 20 min ago · 1 h 5 min left | Paired by PIN, to look only');
+    assert.match(await page.textContent('#devsays'), /never while it is in use/);
+    const small = () => page.evaluate(() => [...document.querySelectorAll('#devs button')].filter(e => e.offsetParent && Math.min(e.offsetHeight, e.offsetWidth) < 44).map(e => e.id || e.textContent));
+    const cog = n => page.tap(`[data-cog="${n}"]`);
+    // one that came with the password is kept until it is forgotten
+    await cog('Bench laptop');
+    assert.deepEqual(await page.$$eval('.devmenu button', l => l.map(b => b.textContent)), ['Forget…']);
+    await cog('iPhone');
+    assert.deepEqual(await page.$$eval('.devmenu button', l => l.map(b => b.textContent)), ['Keep this device', 'Forget…']);
+    assert.deepEqual(await small(), []);
+    assert.ok(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth), 'it fits a phone');
+    await shot(page, 'devices');
+    await page.tap('[data-keep]'); await got('KEEP iPhone ON');
+    await page.waitForFunction(() => [...document.querySelectorAll('.dev')].some(d => /iPhone.*Kept/.test(d.textContent)));
+    await cog('Hall phone'); await page.tap('[data-keep]');
+    await page.waitForFunction(() => /only a device that is kept/i.test(document.getElementById('toast').textContent));
+    // the last one's menu is not under the edge
+    await cog('Scoreboard tablet');
+    await page.locator('[data-forget]').scrollIntoViewIfNeeded(); await page.tap('[data-forget]');
+    assert.equal(await page.textContent('#devasktitle'), 'Forget Scoreboard tablet?');
+    assert.deepEqual(await small(), []); await shot(page, 'device-forget');
+    await page.tap('#devno'); assert.equal(await page.$$eval('.dev', l => l.length), 4);
+    await cog('Scoreboard tablet'); await page.tap('[data-forget]'); await page.tap('#devyes');
+    await page.waitForFunction(() => document.querySelectorAll('.dev').length === 3);
+    // over a song Esc is Stop music; with nothing to stop it closes, the menu first
+    await cog('iPhone'); await page.keyboard.press('Escape');
+    assert.equal(await page.$$eval('.devmenu', l => l.length), 0); assert.equal(await page.isVisible('#devs'), true);
+    await page.keyboard.press('Escape'); assert.equal(await page.isVisible('#devs'), false);
+    await page.context().close();
+  });
+
   await check('RW-57 another device is let in with a QR code: the Wi-Fi first, then the link; the phone that reads it is in, and the one that showed it says so', async () => {
     const page = await open(390, 844), log = async () => (await (await fetch(BASE + '/fake/log')).json()).received.map(r => r.cmd);
     await fetch(BASE + '/fake/kit');
