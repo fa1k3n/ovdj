@@ -26,10 +26,10 @@ void OvcpLogView::send(const QString &line) { m_log->send(line); }
 OvcpLog::Entry OvcpLog::fromMessage(const OvcpMessage &m, const QDateTime &at) {
     // a picture is not to be read
     QStringList body = m.name == "THUMBNAIL" && m.ok() ? QStringList{QString("(a picture, %1 kB)").arg(m.body.value(0).size() * 3 / 4 / 1024)} : m.body;
-    // nor is a Wi-Fi password (#878)
-    static const QRegularExpression password(R"re(("password"\s*:\s*)"(?:[^"\\]|\\.)*")re");
+    // nor is a Wi-Fi password (#878), which is in the code to scan too
+    static const QRegularExpression password(R"re(("password"\s*:\s*)"(?:[^"\\]|\\.)*")re"), code(R"re(("qr"\s*:\s*)\[[^\]]*\])re");
     if (m.name == "NETWORK")
-        body.replaceInStrings(password, "\\1\"…\"");
+        body.replaceInStrings(password, "\\1\"…\"").replaceInStrings(code, "\\1\"…\"");
     Entry e{at, Ok, m.head, body, m.req.isEmpty() ? QString() : "RES " + m.req, false, m.keepalive};
     if (m.kind == OvcpMessage::Event) {
         e.kind = Event;
