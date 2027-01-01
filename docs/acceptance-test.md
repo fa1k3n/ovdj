@@ -219,7 +219,7 @@ Needs: the standard game.
    time. The time is only there, not on the shortcut.
 2. Press **Home goal** again. → It fades out in about a second. Its cover, its name and **PLAYING** stay until it is silent. Then the
    next goal song is shown. No shortcut says that it is cued.
-3. Press **F1**. → Home goal plays the next song. **F2** to **F7** are the other shortcuts in their order on the screen.
+3. Press **F1** and hold it down for two seconds. → Home goal plays the next song, and plays on. **F2** to **F7** are the other shortcuts in their order on the screen.
 4. Press **Space**. → It stops. **Space** again → the next goal song plays.
 5. Press **Pause** at the top. → The shortcut says **PAUSED**. Press **Resume**. → It goes on from the same place.
 6. Press **Esc**. → The music fades out.
@@ -2504,6 +2504,10 @@ nowhere but to its probes, no music plays, and nobody has earbuds in.
     computers there still get their addresses from the venue's router.
     - **Nothing passes through** (#669): join the venue's Wi-Fi with the phone, switch its mobile data off, and open a page that is only on that network, such as the router's own at its address.
       It has to open, or this shows nothing. Join the box's Wi-Fi instead, and open the same address anew. → **Pass**: it does not open, and <http://ovdj.local> does.
+    - **The box reaches no other device** (#918): log in on the box, with the router's address in place of `192.168.1.1`, and run
+      `for u in root ovdj; do sudo runuser -u $u -- timeout 5 bash -c 'exec 3<>/dev/tcp/192.168.1.1/80' && echo "$u: open"; done`. Open the same address in a browser on a computer on that network:
+      it has to show the router's page there, or this shows nothing. → **Pass**: no line says **open**. Then play a Spotify song on the box, if it is logged in, and run `chronyc tracking`.
+      → **Pass**: the song is heard, and **Leap status** is **Normal**.
     - **A restart without the internet** (#834): with the box on its own Wi-Fi and no cable in it, connect OV DJ Desktop, and open <https://ovdj.local> on a phone: go past the browser's
       warning once. Switch the box off for a minute and on again, twice. → **Pass**: Desktop connects by itself without a question, and the phone opens the page without a new warning.
     - **From the QR code to the controls** (#835): with the box on the venue's Wi-Fi, take an iPhone and an Android phone that are on it and have never been let in. Start a stopwatch when the

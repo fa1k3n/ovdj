@@ -117,6 +117,9 @@ Requires:       NetworkManager-wifi
 Requires:       dnsmasq
 # nothing passes between that Wi-Fi and another network
 Requires:       nftables
+# the users that ovdj-kit-out.nft names, and avahi's
+Requires:       chrony
+Requires:       systemd-resolved
 Requires:       avahi
 Requires:       iw
 # which passwords are guessed first
@@ -207,8 +210,9 @@ install -m755 packaging/kit/level.py %{buildroot}%{_datadir}/ovdj/kit/level.py
 install -m644 packaging/kit/levels %{buildroot}%{_datadir}/ovdj/kit/levels
 install -Dm755 packaging/kit/ovdj-kit %{buildroot}%{_bindir}/ovdj-kit
 install -Dm644 -t %{buildroot}%{_prefix}/lib/firewalld/zones packaging/kit/ovdj.xml packaging/kit/ovdj-cable.xml
-install -Dm644 -t %{buildroot}%{_unitdir} packaging/kit/ovdj-kit.socket packaging/kit/ovdj-kit@.service packaging/kit/ovdj-kit-network.service packaging/kit/ovdj-kit-closed.service packaging/kit/hardware/ovdj-panel.service
-install -m644 -t %{buildroot}%{_datadir}/ovdj/kit packaging/kit/ovdj-kit.nft packaging/kit/ovdj-kit-dnsmasq.conf
+install -Dm644 -t %{buildroot}%{_unitdir} packaging/kit/ovdj-kit.socket packaging/kit/ovdj-kit@.service packaging/kit/ovdj-kit-network.service packaging/kit/ovdj-kit-closed.service packaging/kit/ovdj-kit-near.service packaging/kit/hardware/ovdj-panel.service
+install -m644 -t %{buildroot}%{_datadir}/ovdj/kit packaging/kit/ovdj-kit.nft packaging/kit/ovdj-kit-out.nft packaging/kit/ovdj-kit-dnsmasq.conf
+install -Dm755 -t %{buildroot}%{_libexecdir}/ovdj packaging/kit/ovdj-kit-near
 install -Dm644 packaging/kit/ovdj-engine-kit.conf %{buildroot}%{_userunitdir}/ovdj-engine.service.d/60-ovdj-kit.conf
 install -Dm755 -t %{buildroot}%{_libexecdir}/ovdj packaging/kit/hardware/ovdj-panel packaging/kit/hardware/ovdj-kit-wifi
 install -Dm644 -t %{buildroot}%{_libexecdir}/ovdj packaging/kit/hardware/panel.art
@@ -230,9 +234,9 @@ install -Dm644 packaging/kit/hardware/wireplumber.conf %{buildroot}%{_datadir}/o
 %{_udevrulesdir}/60-ovdj-shuttlepro.rules
 %else
 # A kit that was set up by an older version: what brings its own network back when the venue's is gone is a service of its own now (#663), and so
-# is what keeps its networks apart (#669). The firewall reads its zones anew (#664)
+# is what keeps its networks apart (#669), whose rules are read anew when it runs already (#918). The firewall reads its zones anew (#664)
 %posttrans -n ovdj-kit
-if systemctl -q is-enabled ovdj-kit.socket 2>/dev/null; then systemctl enable --now ovdj-kit-closed.service; firewall-cmd -q --reload; systemctl enable ovdj-kit-network.service && systemctl restart ovdj-kit-network.service; fi || :
+if systemctl -q is-enabled ovdj-kit.socket 2>/dev/null; then systemctl enable ovdj-kit-closed.service; systemctl reload-or-restart ovdj-kit-closed.service; firewall-cmd -q --reload; systemctl enable ovdj-kit-network.service && systemctl restart ovdj-kit-network.service; fi || :
 
 %files -n ovdj-kit
 %license LICENSE OFL-Barlow.txt
@@ -242,12 +246,14 @@ if systemctl -q is-enabled ovdj-kit.socket 2>/dev/null; then systemctl enable --
 %{_unitdir}/ovdj-kit@.service
 %{_unitdir}/ovdj-kit-network.service
 %{_unitdir}/ovdj-kit-closed.service
+%{_unitdir}/ovdj-kit-near.service
 %{_unitdir}/ovdj-panel.service
 %dir %{_userunitdir}/ovdj-engine.service.d
 %{_userunitdir}/ovdj-engine.service.d/60-ovdj-kit.conf
 %{_libexecdir}/ovdj/panel.art
 %{_libexecdir}/ovdj/ovdj-panel
 %{_libexecdir}/ovdj/ovdj-kit-wifi
+%{_libexecdir}/ovdj/ovdj-kit-near
 %{_prefix}/lib/systemd/system-shutdown/ovdj-panel
 %{_udevrulesdir}/70-ovdj-kit.rules
 %{_sysusersdir}/ovdj-kit.conf
@@ -264,6 +270,7 @@ if systemctl -q is-enabled ovdj-kit.socket 2>/dev/null; then systemctl enable --
 %exclude %{_libexecdir}/ovdj/ovdj-panel
 %exclude %{_libexecdir}/ovdj/panel.art
 %exclude %{_libexecdir}/ovdj/ovdj-kit-wifi
+%exclude %{_libexecdir}/ovdj/ovdj-kit-near
 %endif
 %license LICENSE OFL-Barlow.txt LICENSE-signalsmith-stretch.txt LICENSE-signalsmith-linear.txt LICENSE-lua.txt
 %doc README.md README-ovcp.md ovcp/OVCP.md ovcp/docs

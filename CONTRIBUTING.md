@@ -14,6 +14,7 @@ For people and for AI sessions alike.
 
 | | |
 |---|---|
+| [docs/where-to-start.md](docs/where-to-start.md) | Common tasks, the files that each touches, and its tests |
 | [docs/decisions/](docs/decisions/README.md) | Why it is as it is |
 | [docs/architecture/](docs/architecture/README.md) | The parts, the layers and the loops |
 | [ovcp/OVCP.md](ovcp/OVCP.md) | OVCP, the protocol: every command and event, as it is on main |
