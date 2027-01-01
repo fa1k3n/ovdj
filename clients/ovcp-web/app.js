@@ -2845,6 +2845,9 @@ function main() {
   const net = { mode: null, list: null, failed: false, pick: null, busy: false };
   const HERE = `${location.protocol}//ovdj.local`;
   const byAddress = /^[\d.]+$|^\[/.test(location.hostname);
+  /** The page was opened by a number, which will not work on another network: what to open first. */
+  const byNumber = () => tr('To let Engine join another network, open OV DJ Web at {address} first. The address it has now will not work there.', { address: `<strong>${HERE}</strong>` })
+    + `<a class="btnx openhere" href="${HERE}">${tr('Open {address}', { address: 'ovdj.local' })}</a>`;
 
   async function openNetwork() {
     Object.assign(net, { mode: null, list: null, failed: false, pick: null, busy: false });
@@ -2898,8 +2901,9 @@ function main() {
     $('joinrow').hidden = net.pick === null || byAddress;
     $('joinpass').hidden = !!w && w.needs === 'nothing';
     $('joinlbl').textContent = !w ? tr('Password, if it has one') : w.needs === 'nothing' ? w.name : tr('Password for {name}', w);
-    $('joinnote').innerHTML = byAddress ? tr('To let Engine join another network, open OV DJ Web at {address} first. The address it has now will not work there.', { address: `<a href="${HERE}">${HERE}</a>` })
+    const note = byAddress ? byNumber()
       : tr('This device loses Engine while it moves. If Engine cannot join within a minute, its own network "{name}" comes back.', { name: esc(n.own || '') });
+    morph($('joinnote'), note);
     // on a network that is not its own it is encrypted (#664)
     const as = n.wifi === 'venue' ? 'https://' : 'http://';
     $('openat').href = $('openat').textContent = as + 'ovdj.local';
@@ -2994,7 +2998,9 @@ function main() {
         : [tr('Now join the venue\'s Wi-Fi'), tr('{engine} moves there now. If it cannot within a minute, the network "{name}" comes back.', { name: n.own || '', ...NAMES })],
     }[at]();
     $('gtitle').textContent = title; $('gtext').textContent = text;
-    $('gerr').hidden = !g.wrong; $('gerr').textContent = g.wrong;
+    // the page's own address is no good on another network: said at once (#914), and not only where there is nothing else to do
+    const number = byAddress && !g.wrong && (g.step === 1 || at === '3venue');
+    $('gerr').hidden = !g.wrong && !number; morph($('gerr'), number ? byNumber() : esc(g.wrong));
     for (const b of $('gpick').children) { b.classList.toggle('on', b.dataset.side === g.side); b.setAttribute('aria-checked', b.dataset.side === g.side); }
     $('gownnote').textContent = tr('Works in every arena. Phones and computers join {engine}\'s Wi-Fi.', NAMES);
     if (at === '3venue') {
@@ -3003,11 +3009,7 @@ function main() {
       $('gjoin').hidden = !byAddress && (net.pick === null || !!w && w.needs === 'nothing');
       $('gotherrow').hidden = net.pick !== '' || byAddress; $('gvrow').hidden = byAddress;
       $('gvlbl').textContent = w ? tr('Password for {name}', w) : tr('Password, if it has one');
-      if (byAddress) {   // the address it has now will not work there
-        $('gerr').hidden = false;
-        $('gerr').innerHTML = tr('To let Engine join another network, open OV DJ Web at {address} first. The address it has now will not work there.', { address: `<a href="${HERE}">${HERE}</a>` });
-        $('gjoin').hidden = $('gnets').hidden = true;
-      }
+      if (byAddress) $('gjoin').hidden = $('gnets').hidden = true;
     }
     $('gnewname').textContent = g.to; $('gnewpass').textContent = g.pass; $('gnewrow').hidden = !own;
     $('gjoinit').innerHTML = tr('Open Wi-Fi in the phone\'s settings and choose {name}.', { name: `<b>${esc(g.to)}</b>` });

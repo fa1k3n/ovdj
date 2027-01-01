@@ -1821,6 +1821,38 @@ try {
     await hook('/fake/stop?lane=1-40'); await hook('/fake/stop?lane=1-60');
     await p.context().close();
   });
+
+  await check('RW-03 every text can be read, 4.5 : 1 or more, in both looks (#905, #908, #914)', async () => {
+    const { hardToRead } = await import('./contrast.mjs'), bad = [];
+    await hook('/fake/kit?new=1'); await hook('/fake/devices');
+    await hook('/fake/play?lane=1-60&clip=goals/rock-the-rink&now=1');
+    for (const skin of ['light', 'dark']) {
+      const c = await browser.newContext({ viewport: { width: 1440, height: 4000 }, timezoneId: TZ }), g = await c.newPage();   // so high that nothing is below its edge
+      await g.addInitScript(s => { localStorage.setItem('rinkdj.skin', s); localStorage.setItem('rinkdj.guideSkipped', '1'); }, skin);
+      await g.goto(BASE + '/'); await g.waitForSelector('#conn.ok'); await g.waitForSelector('[data-key="pad:1-60"].playing');
+      assert.equal(await g.evaluate(() => document.body.classList.contains('light')), skin === 'light');
+      const look = async where => { await sleep(300); for (const b of await g.evaluate(hardToRead, 4.5)) bad.push(`${skin}, ${where}: ${b}`); };
+      await look('In-game');
+      await g.click('#nav-plan'); await look('Queue');
+      await g.click('#nav-songs'); await look('Media'); await g.click('#nav-songs');
+      await g.click('#nav-setup'); await g.waitForSelector('#nettab:not([hidden])'); await g.waitForSelector('#enginetab:not([hidden])');
+      const pages = await g.$$eval('#setup button[data-page]:not([hidden])', all => all.map(b => b.dataset.page));
+      for (const p of ['gametype', 'game', 'ovr', 'presets', 'screen', 'sound', 'network', 'engine']) assert.ok(pages.includes(p), `Setup has ${p}: ${pages}`);
+      for (const p of pages) { await g.click(`#setup button[data-page=${p}]`); await look('Setup, ' + p); }
+      await g.click('#setup button[data-page=game]'); await g.click('#newgame'); await g.waitForSelector('.newgame.armed'); await look('New game, pressed once');
+      // the guide: the page is open by its number, so it says where to go, as a button for a finger
+      await g.click('#setup button[data-page=network]'); await g.click('#netmode [data-net=venue]'); await g.waitForSelector('#joinnote .openhere', { state: 'visible' }); await look('Setup, network, the venue\'s'); await g.click('#guideopen');
+      const go = async () => { await g.waitForSelector('#gerr .openhere'); const a = await g.$eval('#gerr .openhere', e => [e.getAttribute('href'), e.getBoundingClientRect().height]); assert.match(a[0], /^http:\/\/ovdj\.local$/); assert.ok(a[1] >= 44, 'high enough'); };
+      await go(); await look('the guide, 1'); await g.click('#gnext');
+      await g.waitForSelector('#gerr', { state: 'hidden' }); await g.click('[data-side=venue]'); await look('the guide, 2'); await g.click('#gnext');
+      await go(); await look('the guide, 3'); await g.click('#gskip');
+      // on a tablet the list of devices has a card behind it
+      await g.setViewportSize({ width: 820, height: 1180 }); await g.click('.dots'); await look('the menu'); await g.click('#devices'); await g.waitForSelector('.dev'); await look('Paired devices');
+      assert.notEqual(await g.$eval('.devsin', e => getComputedStyle(e).backgroundColor), 'rgba(0, 0, 0, 0)');
+      await c.close();
+    }
+    assert.deepEqual(bad, []);
+  });
 } finally {
   await browser.close();
   fake.kill();
