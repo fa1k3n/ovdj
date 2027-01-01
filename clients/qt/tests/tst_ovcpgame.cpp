@@ -740,6 +740,53 @@ private slots:
         QVERIFY(game->edit().isEmpty());
     }
 
+    /// DC-23, DC-125, #874: an answer that is lost with the connection is not waited for: what the engine says counts again.
+    void anAnswerLostWithTheConnection() {
+        fake->push("OVR", R"({"on":false,"game":"1195846","polling":false,"connected":false})");
+        game->toggleScoreEditor();
+        fake->hold = QStringList{"MATCH SET", "MIXER"};
+        game->editScore("home", 1);
+        QVERIFY(gotCommand("MATCH SET HOME 3"));
+        game->setFader(1, 0.5);
+        QVERIFY(gotCommand("MIXER 1 MASTERVOLUME 0.50"));
+        const auto asked = fake->commands().count("MATCH GAMES");
+        for (QTcpSocket *s : std::exchange(fake->sockets, {}))
+            s->disconnectFromHost();
+        QTRY_VERIFY(!game->up());
+        QTRY_VERIFY_WITH_TIMEOUT(game->up(), 5000);
+        QTRY_COMPARE(fake->commands().count("MATCH GAMES"), asked + 1);
+        fake->hold.clear();
+        game->toggleScoreEditor();
+        if (game->edit().isEmpty())
+            game->toggleScoreEditor();
+        fake->push("MATCHINFO", R"({"seq":4,"score":{"home":7,"away":1}})");
+        QTRY_COMPARE(game->edit().value("home").toInt(), 7);
+        game->editScore("home", 1);
+        QVERIFY(gotCommand("MATCH SET HOME 8"));
+        fake->push("MIXER", R"({"seq":5,"channel":1,"property":"MASTERVOLUME","level":0.9})");
+        const auto level = [&] {
+            for (const QVariant &v : game->mixer().value("strips").toList())
+                if (v.toMap().value("ch").toInt() == 1)
+                    return v.toMap().value("level").toDouble();
+            return -1.0;
+        };
+        QTRY_COMPARE(level(), 0.9);
+    }
+
+    /// DC-138, #877: the goal song that is not delivered is marked on the shortcut that was pressed, also one made in the editor.
+    void aGoalSongNotDeliveredIsMarkedOnItsShortcut() {
+        fake->push("OVR", R"({"on":false,"game":"1195846","polling":false,"connected":false})");
+        fake->push("AUTOMATION", R"({"instances":[{"id":1,"script":"goal-song","on":true,"params":{"choose":5,"away":"1-50","away_players":[{"number":17,"clip":"sfx/air horn"}]}}]})");
+        QTRY_VERIFY(!client->state()["automation"].toArray().isEmpty());
+        QTRY_VERIFY(!game->sheet().value("show").toBool());
+        game->setShortcuts({Shortcuts::Shortcut{"s1", "Goal", "", "", 'M', {0, 0}, {{"play", "1-50"}}}});
+        fake->hold = QStringList{"PLAY"};
+        game->press("s1");
+        QVERIFY(!game->asking().isEmpty());
+        game->scorer(17);
+        QTRY_COMPARE_WITH_TIMEOUT(game->undelivered(), QStringList{"pad:s1"}, 5000);
+    }
+
     /// The engine has a show, and this app its card.
     void show(const QJsonObject &card) {
         fake->channels = QJsonDocument::fromJson(ShowChannels).object();

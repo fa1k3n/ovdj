@@ -320,6 +320,23 @@ private slots:
         QVERIFY(a != b);
     }
 
+    /// DC-92, #878: a Wi-Fi password is not in the terminal, whatever the network is called.
+    void aWifiPasswordIsNotShown() {
+        ready();
+        QSignalSpy sent(client, &OvcpClient::sentLine);
+        const QList<QStringList> lines = {{"NETWORK JOIN Arena \"rink-pass-1\"", "NETWORK JOIN Arena …"},
+                                          {"NETWORK JOIN \"The \\\"old\\\" rink\" rink-pass-1 COUNTRY SE", "NETWORK JOIN \"The \\\"old\\\" rink\" …"},
+                                          {"network own \"OV DJ 1\" COUNTRY-road", "network own \"OV DJ 1\" …"},
+                                          {"NETWORK JOIN \"Open Arena\" COUNTRY SE", "NETWORK JOIN \"Open Arena\" COUNTRY SE"},
+                                          {"NETWORK JOIN \"Open Arena\"", "NETWORK JOIN \"Open Arena\""},
+                                          {"NETWORK OWN", "NETWORK OWN"}, {"NETWORK", "NETWORK"}};
+        for (const QStringList &l : lines) {
+            client->request(l[0]);
+            QCOMPARE(sent.last().value(0).toString(), l[1]);
+        }
+        QTRY_VERIFY(fake->lines.join('\n').contains("NETWORK JOIN Arena \"rink-pass-1\"")); // Engine gets it
+    }
+
     void sendsAlineWithItsOwnTagAsIs() {
         ready();
         QSignalSpy sent(client, &OvcpClient::sentLine);

@@ -55,6 +55,9 @@ OvcpGame::OvcpGame(OvcpClient *client, QObject *parent)
     m_card = cardOf(QJsonDocument::fromJson(m_store.value("ingame/card").toString().toUtf8()).object());
     m_matchAt = nowMs();
     connect(client, &OvcpClient::connectedChanged, this, [this] {
+        // what was asked before is not answered any more: nothing waits for it, and what the engine says counts again (#874)
+        m_editing = m_faderAsked = m_earAsked = 0;
+        m_gamesFor.clear();
         if (!m_client->connected() && m_up) {
             m_up = false;
             rebuild();
@@ -182,7 +185,7 @@ void OvcpGame::tapPad(const QString &addr) {
 void OvcpGame::tapLane(const QString &addr, const QString &key) {
     if (listening())
         return hearPad(addr);
-    if (askScorer(addr))
+    if (askScorer(addr, key))
         return;
     // by the lane, not by what the pad shows: one that only fades out yet starts its next song (#266)
     act(padCommand(laneView(lane(addr)).st, addr), lane(addr).value("name").toString(tr("Shortcut")), key);
@@ -504,7 +507,7 @@ bool OvcpGame::announces(const QString &id) const {
 /// The time to choose, s, when the automation does not say (#688), and the least there is once somebody types, ms.
 static constexpr int AskS = 5, AnswerMs = 3000;
 
-bool OvcpGame::askScorer(const QString &addr) {
+bool OvcpGame::askScorer(const QString &addr, const QString &key) {
     const bool again = m_asking.value("addr").toString() == addr;
     if (again) {
         scorer(-1);
@@ -540,7 +543,7 @@ bool OvcpGame::askScorer(const QString &addr) {
         return false;
     std::sort(players.begin(), players.end(), [](const QVariant &a, const QVariant &b) { return a.toMap().value("number").toInt() < b.toMap().value("number").toInt(); });
     const auto [icon, color] = lookOf(lane(addr));
-    m_asking = {{"addr", addr}, {"name", lane(addr).value("name").toString()}, {"color", color}, {"icon", icon}, {"wait", wait}, {"players", players}};
+    m_asking = {{"addr", addr}, {"key", key.isEmpty() ? "pad:" + addr : key}, {"name", lane(addr).value("name").toString()}, {"color", color}, {"icon", icon}, {"wait", wait}, {"players", players}};
     m_askNumber = -1;
     m_askTimer.start(wait);
     emit askingChanged();
@@ -572,7 +575,7 @@ void OvcpGame::scorer(int number) {
     // it was started meanwhile, by OVR or from another screen
     if (addr.isEmpty() || laneView(lane(addr)).st == "playing")
         return;
-    const QString name = was.value("name").toString(), team = "PLAY " + addr, key = "pad:" + addr;
+    const QString name = was.value("name").toString(), team = "PLAY " + addr, key = was.value("key").toString();
     for (const QVariant &v : was.value("players").toList())
         if (const QVariantMap p = v.toMap(); p.value("number").toInt() == number)
             // a song that is gone is refused: then it is the team's
