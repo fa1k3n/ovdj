@@ -41,7 +41,7 @@ The View Offers The Scripts
     Text Should Contain    auto-note    Nothing runs by itself yet
     Text Should Be    script-hand-over-name    Hand over when a song ends
     Should Be Visible    script-goal-song-add
-    Should Be Visible    script-period-end-add
+    Should Be Visible    script-countdown-add
     Take Screenshot    automation-scripts
 
 A Hand-Over Is Set Up And The Next Lane Starts When The Song Ends

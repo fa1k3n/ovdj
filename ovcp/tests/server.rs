@@ -326,6 +326,75 @@ async fn a_kit_says_when_the_venues_network_is_gone_and_no_screen_that_comes_bac
     assert_eq!(errors[1], ("venue".into(), serde_json::Value::Null), "it is there again");
 }
 
+/// The kit is slow to say where it is, and is asked just before and while it joins: no screen hears that it is on its own network until the
+/// join has ended (#964), nor does the one who asks.
+/// Requirements: RP-122.
+#[cfg(unix)]
+#[tokio::test]
+async fn what_a_kit_said_before_a_join_is_not_told_while_it_joins() {
+    use tokio::io::{AsyncBufReadExt, AsyncWriteExt};
+    let dir = tempfile::tempdir().unwrap();
+    let at = dir.path().join("kit.sock");
+    let kit = tokio::net::UnixListener::bind(&at).unwrap();
+    let (asked, mut asks) = tokio::sync::mpsc::unbounded_channel();
+    tokio::spawn(async move {
+        loop {
+            let (sock, _) = kit.accept().await.unwrap();
+            let asked = asked.clone();
+            tokio::spawn(async move {
+                let (rd, mut wr) = sock.into_split();
+                let word = tokio::io::BufReader::new(rd).lines().next_line().await.unwrap().unwrap();
+                asked.send(word.clone()).unwrap();
+                if word == "join" {
+                    wr.write_all(b"ok\n").await.unwrap();
+                    tokio::time::sleep(std::time::Duration::from_millis(1500)).await;
+                    return wr.write_all(b"no the kit could not join Norrvik Arena\n").await.unwrap();
+                }
+                tokio::time::sleep(std::time::Duration::from_millis(400)).await;
+                wr.write_all(b"ok\nown OV DJ\npassword abcd2345\nwifi own\naddress 10.42.0.1\n").await.unwrap();
+            });
+        }
+    });
+    let shared = Shared::new(Hub::new(ovcp::script::standard(), Automation::boxed()), Arc::new(|_: &Audio| {}));
+    ovcp::kit::attach_with(&shared, at, dir.path().join("update"), dir.path().join("network"), dir.path().join("level")).await;
+    let tcp = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
+    let ws = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
+    let tcp_at = tcp.local_addr().unwrap();
+    tokio::spawn(serve(Net::new(shared), tcp, ws, None));
+
+    let (mut a, mut b) = (TcpScreen::new(tcp_at).await, TcpScreen::new(tcp_at).await);
+    b.send("HELLO 0.1 b\r\nSUBSCRIBE STATE\r\n").await;
+    while b.next().await != "101 NETWORK" {}
+    assert!(b.next().await.contains("10.42.0.1"), "where it is at the start");
+    while asks.try_recv().is_ok() {}
+    a.send("NETWORK\r\n").await;
+    assert_eq!(asks.recv().await.unwrap(), "state"); // on its way when the join begins
+    a.send("NETWORK JOIN \"Norrvik Arena\" wrong1234\r\nNETWORK\r\n").await;
+    let mut said = Vec::new();
+    while said.len() < 2 {
+        let l = a.next().await;
+        if l == "201 NETWORK OK" {
+            said.push(serde_json::from_str::<serde_json::Value>(&a.next().await).unwrap());
+        } else {
+            assert_eq!(l, "202 NETWORK OK");
+        }
+    }
+    for v in &said {
+        assert_eq!(
+            (&v["wifi"], &v["venue"], &v["address"], &v["qr"]),
+            (&"venue".into(), &"Norrvik Arena".into(), &serde_json::Value::Null, &serde_json::Value::Null)
+        );
+    }
+    let mut heard = Vec::new();
+    while heard.len() < 2 {
+        while b.next().await != "101 NETWORK" {}
+        let v: serde_json::Value = serde_json::from_str(&b.next().await).unwrap();
+        heard.push((v["wifi"].clone(), v["error"].as_str().unwrap_or("").to_string()));
+    }
+    assert_eq!(heard[0], ("venue".into(), String::new()), "on its way");
+    assert_eq!(heard[1], ("own".into(), "the kit could not join Norrvik Arena".into()), "and then why not, with nothing in between");
+}
+
 /// How loud a box's sound card is: asked of the kit, told to every screen, also when it was changed on the box itself; and nowhere but on a box.
 /// Requirements: RP-230.
 #[cfg(unix)]
