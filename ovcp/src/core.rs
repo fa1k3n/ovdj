@@ -7069,6 +7069,8 @@ mod tests {
         ] {
             assert_eq!(run(&mut c, &line, 0).map(|_| ()), Err(403), "{line}");
             assert_eq!(c.info(None, 0).unwrap(), was, "{line}: a refusal changes nothing");
+            let why = crate::why::refused(&c, &crate::line::parse(&line).cmd.unwrap(), 403).expect("a reason");
+            assert_eq!(why, ovdj_names::msg!("refused.spotify_player"), "{line}");
         }
         // a file moves there as ever, and between the arena's lanes Spotify does too
         run(&mut c, "MOVE 1-60 1 1 TO PFL", 0).unwrap();
