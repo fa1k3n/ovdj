@@ -1899,7 +1899,7 @@ Needs: D1, headphones in the laptop.
 
 ### D3. Talk to the arena **[HW] [2 PC]**
 
-Covers: DC-95, RP-130, RP-131, SD-28
+Covers: DC-95, DC-151, RP-130, RP-131, SD-28
 Needs: D1 and a microphone. Turn the Engine computer's loudspeakers down first, or sit in another room.
 
 1. Look at **Announce** in **In-game**. → **Announce**, as before. The microphone is off until you turn it on.
@@ -1911,7 +1911,9 @@ Needs: D1 and a microphone. Turn the Engine computer's loudspeakers down first, 
 6. Switch off the laptop's Wi-Fi while you talk. → The music comes back by itself within a second.
 7. With a Stream Deck: hold its **Announce** key and speak. → The same, also when the key is set to **On and off**.
 8. With a third computer or a second desk: talk from both. → The second one sees who is talking, and is not heard.
-9. Switch the microphone off. → **Announce** is a normal button again.
+9. Hold **Hold to talk** with the mouse and speak. While you hold it, press **F3**, and then let go of the mouse. → The song of **Penalty** starts. When you
+   let go, **Talking** is gone, nobody hears you any more, and the music is as loud as before (#873).
+10. Switch the microphone off. → **Announce** is a normal button again.
 
 ### D4. The network is bad **[HW] [2 PC]**
 
