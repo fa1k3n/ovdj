@@ -657,12 +657,12 @@ void OvcpViews::dropLinked(const QString &to, int before) {
     edit({to}, cmds, tr("Add"));
 }
 
-QString OvcpViews::linkRefused(const OvcpMessage &m, const QString &other) {
+QString OvcpViews::linkRefused(const OvcpMessage &m, const QString &other) const {
     if (m.refusal.startsWith("refused.spotify_")) { // a playlist that is not one's own, or a login from before they could be read (#922)
         const QString why = reason(m);
         return why.left(1).toUpper() + why.mid(1);
     }
-    return m.code == 503   ? tr("Spotify is off or not logged in (Setup › Spotify)")
+    return m.code == 503   ? spotify().value("state") == "ready" ? tr("Spotify does not answer now: try again") : tr("Spotify is off or not logged in (Setup › Spotify)")
            : m.code == 404 ? tr("Nothing found at that link")
            : m.code == 403 ? tr("Not a link of a service Engine knows")
                            : other.arg(reason(m));

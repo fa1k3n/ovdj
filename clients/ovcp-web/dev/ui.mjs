@@ -1398,8 +1398,16 @@ try {
       await g.fill('#planfilter', 'https://example.com/x'); await says(sv ? 'Det är ingen länk' : 'That is no link');
       await hook('/fake/spotify?state=out'); await sleep(100);
       await g.fill('#planfilter', LINK(4)); await says(sv ? 'Logga in på Spotify först' : 'Log in to Spotify first');
+      // the same link again: once it is logged in, when it is pasted once more, and with a key pressed right after it
+      await hook('/fake/spotify?state=ready&user=Robin'); await g.waitForSelector('.pl-all');
+      await g.fill('#planfilter', 'https://open.spotify.com/playlist/0000efghijklmnopqrstuv'); await says(sv ? 'Spotify ger bara' : 'Spotify only gives');
+      const looked = async () => (await log()).ran.filter(x => x.startsWith('STREAMING LINK') && x.includes('/0000efgh')).length, times = await looked();
+      await g.fill('#planfilter', 'https://open.spotify.com/playlist/0000efghijklmnopqrstuv');
+      for (let i = 0; i < 40 && await looked() === times; i++) await sleep(50);
+      assert.equal(await looked(), times + 1);
+      await g.evaluate(l => { const f = document.getElementById('planfilter'); for (const v of [l, l + ' ']) { f.value = v; f.dispatchEvent(new Event('input', { bubbles: true })); } }, LINK(4));
+      await says(sv ? 'Alla 4 låtar' : 'All 4 songs');
       await g.fill('#planfilter', 'organ'); await g.waitForFunction(() => document.querySelectorAll('[data-song]').length === 1);
-      await hook('/fake/spotify?state=ready&user=Robin');
       await hook('/fake/unlink?lane=1-40');
       assert.deepEqual(errors, []); await c.close();
     }

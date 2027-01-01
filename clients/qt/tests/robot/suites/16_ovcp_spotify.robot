@@ -122,6 +122,17 @@ A Playlist's Songs Go On A Lane In One Go
     Text Should Contain    tl-1-30-note    3 songs
     Click    plan-undo
     Text Should Contain    tl-1-30-note    Empty
+    # beside a mix, never into it
+    OVCP Send    LOADBG 1-30 goals/rock-the-rink
+    OVCP Send    LOADBG 1-30 goals/rock-the-rink AUTO
+    Text Should Contain    tl-1-30-0    →
+    Drag    plan-all    tl-1-30-0    at=0.6
+    OVCP Log Should Contain    → LOADBG 1-30 spotify:track:1uLU6hMCjMI75M1A2tKUQC PLAN 3
+    Text Should Contain    tl-1-30-note    4 mixes
+    Click    plan-undo
+    Should Not Be Visible    tl-1-30-1
+    Text Should Contain    tl-1-30-0    →
+    OVCP Send    CLEAR 1-30 PLAN 1 COUNT 2
     Click    plan-view-covers
     Type Into    plan-search    https://open.spotify.com/playlist/0000U6hMCjMI75M1A2tKUQ
     Text Should Contain    plan-tip    Spotify only gives the songs of your own playlists

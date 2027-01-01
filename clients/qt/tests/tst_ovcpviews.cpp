@@ -132,6 +132,8 @@ public:
                         "{\"name\":\"Final 3\",\"saved\":1766130000,\"game\":null,\"score\":{\"home\":0,\"away\":0}}\r\n\r\n";
         else if ((cmd.startsWith("SESSION SAVE \"Final 3\"") && !cmd.endsWith("OVERWRITE")) || cmd == "SESSION SAVE ..." || cmd == "SESSION SAVE Norrby")
             out = res + "403 SESSION ERROR\r\n";
+        else if (cmd.startsWith("STREAMING LINK") && cmd.contains("busy"))
+            out = res + "503 STREAMING FAILED\r\n";
         else if (cmd.startsWith("STREAMING LINK") && cmd.contains("theirs"))
             out = res + "404 STREAMING ERROR {\"id\":\"refused.spotify_not_yours\",\"text\":\"Spotify only gives the songs of your own playlists\"}\r\n";
         else if (cmd.startsWith("STREAMING LINK"))
@@ -584,6 +586,13 @@ private slots:
         views->lookUp("https://open.spotify.com/playlist/theirs");
         QTRY_COMPARE(views->linkSays(), "Spotify only gives the songs of your own playlists");
         QVERIFY(views->linked().isEmpty());
+        // not logged in, or logged in and Spotify does not answer
+        views->lookUp("https://open.spotify.com/playlist/busy");
+        QTRY_COMPARE(views->linkSays(), "Spotify is off or not logged in (Setup › Spotify)");
+        push("STREAMING", R"({"seq":9,"rev":2,"service":"spotify","state":"ready","user":"Robin","device":null,"keep":null})");
+        QTRY_COMPARE(views->spotify().value("state").toString(), "ready");
+        views->lookUp("https://open.spotify.com/playlist/busy");
+        QTRY_COMPARE(views->linkSays(), "Spotify does not answer now: try again");
         views->setSongFilter("used", "in");
         QVERIFY(listed().contains("breathe") && listed().contains("abc") && !listed().contains("horn"));
         views->setSongFilter("used", "out");

@@ -337,6 +337,7 @@ assert.deepEqual(planAddAll(['spotify:track:a', 'b c'], '1-50', [], Infinity), [
 assert.deepEqual(planAddAll(['a', 'b'], '1-50', [{ first: 0, songs: [1, 2] }, { first: 2, songs: [3] }], 1), ['LOADBG 1-50 a PLAN 3', 'LOADBG 1-50 b PLAN 4']);
 assert.equal(linkSays({ code: 404, text: 'STREAMING ERROR only yours', refusal: 'refused.spotify_not_yours' }, { state: 'ready' }), 'Only yours.');
 assert.equal(linkSays({ code: 503, text: 'STREAMING FAILED x' }, { state: 'out' }), 'Log in to Spotify first, in Setup › Spotify.');
+assert.equal(linkSays({ code: 503, text: 'STREAMING FAILED x' }, { state: 'ready' }), 'Spotify does not answer now. Try again.');
 assert.equal(linkSays({ code: 503, text: 'STREAMING FAILED x' }, { state: 'off' }), 'This OV DJ Engine has no Spotify.');
 // Remove in Media: the entry that was pressed, where it is now (#884)
 assert.deepEqual(comingUp({ background: { clip: 'a' }, waiting: [{ clip: 'b' }] }), ['a', 'b']);

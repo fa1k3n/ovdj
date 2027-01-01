@@ -559,8 +559,8 @@ Item {
                         let before = ms.length
                         for (let m = 0; m < ms.length; ++m) {
                             const g = geo[m]
-                            // among the songs of a mix: into it
-                            if (h.kind !== "mix" && ms[m].st !== "p" && ms[m].songs.length > 1 && x > g.x && x < g.x + g.w) {
+                            // among the songs of a mix: into it, but for a mix and all songs of a link
+                            if (h.kind !== "mix" && !h.all && ms[m].st !== "p" && ms[m].songs.length > 1 && x > g.x && x < g.x + g.w) {
                                 let k = 0, near = Math.abs(x - g.x)
                                 for (let i = 1; i <= ms[m].songs.length; ++i) {
                                     const d = Math.abs(x - g.x - (i < ms[m].songs.length ? g.songs[i].x : g.w))

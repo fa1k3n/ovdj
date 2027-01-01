@@ -541,7 +541,7 @@ const isLink = text => /^(https?:\/\/|spotify:)/i.test(text.trim());
 function linkSays(r, spotify) {
   const why = refusalReason(r);
   if (r.refusal && r.code !== 403) return why.charAt(0).toUpperCase() + why.slice(1) + '.';
-  return !spotify || spotify.state === 'off' ? tr('This OV DJ Engine has no Spotify.') : r.code === 503 ? tr('Log in to Spotify first, in Setup › Spotify.')
+  return !spotify || spotify.state === 'off' ? tr('This OV DJ Engine has no Spotify.') : r.code === 503 ? spotify.state === 'ready' ? tr('Spotify does not answer now. Try again.') : tr('Log in to Spotify first, in Setup › Spotify.')
     : r.code === 403 ? tr('That is no link to a song, an album or a playlist on Spotify.') : tr('Nothing found at that link.');
 }
 /** Move frame `i` of a lane before frame `before` of lane `to`; null when it is there already, or plays. */
@@ -1486,7 +1486,13 @@ function main() {
       case 'PASSWORD': return;
       // a large file refused at its beginning can lose the answer (#554): then this says why
       case 'OUTPUTLEVEL': if (b.level !== 'headphones') louder = null; S.level = b.level; render(); return;   // the news of one's own choice comes after its reply
-      case 'STREAMING': if (b.service === 'spotify') S.spotify = b; render(); return;
+      case 'STREAMING':
+        if (b.service === 'spotify') {
+          const ready = b.state === 'ready' && !(S.spotify && S.spotify.state === 'ready');
+          S.spotify = b;
+          if (ready && planLink && planLink.says) lookUp(planLink.url);   // it was refused for want of this login
+        }
+        render(); return;
       case 'UPDATE': S.update = b; if (b.state === 'refused' && notSent === 'send') notSent = ''; render(); return;
       case 'MATCHFORMATS': S.match.formats = b.formats; render(); return;
       case 'GAMETYPE': S.sport = b.sport || ''; render(); return;
@@ -3496,10 +3502,11 @@ function main() {
   let linkTimer = 0;
   /** The songs of a link, when no more is written for a moment. */
   function lookUp(url) {
+    if (planLink && planLink.url === url && (planLink.clips || planLink.asked)) return;   // it has its songs, or they are on their way
     clearTimeout(linkTimer);
-    if (planLink && planLink.url === url) return;
     const mine = planLink = { url };
     linkTimer = setTimeout(async () => {
+      mine.asked = true;
       try {
         const r = await send(`STREAMING LINK ${quote(url)}`);
         if (r.ok) {
@@ -3508,6 +3515,7 @@ function main() {
           mine.clips = of.map(t => t.clip);
         } else mine.says = linkSays(r, S.spotify);
       } catch (e) { mine.says = tr('{what}: not delivered', { what: tr('Link') }); }
+      mine.asked = false;
       if (planLink === mine) drawSongs();
     }, 350);
   }

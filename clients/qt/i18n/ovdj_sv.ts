@@ -6180,6 +6180,10 @@
         <translation>Spotify är av eller inte inloggat (Inställningar › Spotify)</translation>
     </message>
     <message>
+        <source>Spotify does not answer now: try again</source>
+        <translation>Spotify svarar inte nu: försök igen</translation>
+    </message>
+    <message>
         <source>Nothing found at that link</source>
         <translation>Inget hittades på länken</translation>
     </message>

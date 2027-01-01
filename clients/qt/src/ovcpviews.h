@@ -343,7 +343,7 @@ private:
     void refusal(const OvcpMessage &m, const QString &what);
     /// A refusal's reason in words, else its head.
     static QString reason(const OvcpMessage &m);
-    static QString linkRefused(const OvcpMessage &m, const QString &other);
+    QString linkRefused(const OvcpMessage &m, const QString &other) const;
     void build();
     QJsonObject lane(const QString &addr) const;
     /// `POINTS clip IN|OUT ms`, NONE at 0.
