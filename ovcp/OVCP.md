@@ -1,7 +1,8 @@
 # OVCP, the OV DJ Control Protocol
 
 How a device talks to OV DJ Engine: text lines over TCP or a WebSocket, in the style of CasparCG's AMCP. This is the one reference of version
-0.1 **as it is on main**: each command and each event once. What the engine is set up with and keeps is in [the engine's own pages](README.md).
+0.1 **as it is on main**: each command and each event once. What the engine is set up with and keeps is in pages of its own:
+[setup](docs/setup.md), [pairing](docs/pairing.md), [files](docs/files.md), [automation](docs/automation.md), [the match sites](docs/match-sites.md), [MCP](docs/mcp.md) and [sound over the network](docs/network-sound.md).
 
 **A change to OVCP changes this page in the same pull request. A proposal is an issue, and is never written here.**
 
@@ -92,7 +93,7 @@ TCP on port 5270, and a WebSocket on 5271 with the path `/ovcp`. On a box both a
 
 | Command | Reply |
 |---|---|
-| `HELLO 0.1 name [TOKEN token]` | `201` and `{"server","protocol","access"}`, `access` being `full`, `readonly` or `none` (must pair), and `"admin":true` for an admin. From a box also `"secure":{"ovcp":5273,"web":443}`, its encrypted ports (#664), on port 5273 to a device that is not paired `"password"`, whether there is one to pair with (#763), and to a paired one `"left"`, the seconds it is let in for (null: kept, #770). A token not known, or another device's: `503 HELLO FAILED` (pair again). On the server's machine a token is not needed and a wrong one is ignored. A device that is not paired does not take the name (it cannot take a paired device's place, nor its remembered replies) |
+| `HELLO 0.1 name [TOKEN token]` | `201` and `{"server","protocol","access"}`, `access` being `full`, `readonly` or `none` (must pair), and `"admin":true` for an admin. `"sound"` is the port of [sound over the network](docs/network-sound.md), when the engine has one. From a box also `"secure":{"ovcp":5273,"web":443}`, its encrypted ports (#664), on port 5273 to a device that is not paired `"password"`, whether there is one to pair with (#763), and to a paired one `"left"`, the seconds it is let in for (null: kept, #770). A token not known, or another device's: `503 HELLO FAILED` (pair again). On the server's machine a token is not needed and a wrong one is ignored. A device that is not paired does not take the name (it cannot take a paired device's place, nor its remembered replies) |
 | `SUBSCRIBE [topic …]` | `201` and [the state](#the-state), with `seq` and `rev`; the events of the topics come from now on, beside those that were asked for before. Without a topic: `STATE`, `TIME` and `MATCH` |
 | `UNSUBSCRIBE [topic …]` | `202`. Without a topic: all of them |
 | `INFO` | `201` and the whole state |
@@ -119,7 +120,7 @@ TCP on port 5270, and a WebSocket on 5271 with the path `/ovcp`. On a box both a
 | | May send |
 |---|---|
 | **Not paired** | `HELLO`, `PAIR` with a PIN, a link's code or the password, `PING`, `MESSAGES`, `VERSION`, `BYE` |
-| **Read only** (`READONLY`, such as a scoreboard) | Also what changes nothing: `SUBSCRIBE` (not `HEALTH`), `UNSUBSCRIBE`, `INFO`, `CLS`, `CINF`, `MEDIA`, `WAVEFORM`, `THUMBNAIL`, `STATUS`, `CHECK`, `TRANSITION`, `UPDATE`; `MIXER`, `START`, `ENDPOINT`, `POINTS`, `GAIN`, `LEVELS` and `SPONSOR` without a value; `LANE LIST`, `SESSION INFO\|LIST`, `VENUE LIST`, `GAMETYPE CHECK\|GET`, `MATCH INFO\|LOG\|ROSTER\|GAMES\|FORMAT`, `AUTOMATION` and its `SCRIPTS`, `SCRIPT`, `LIST` and `LOG`, `STREAMING`, `STREAMING TRACKS` and `STREAMING SPOTIFY`. And `UNPAIR` of itself |
+| **Read only** (`READONLY`, such as a scoreboard) | Also what changes nothing: `SUBSCRIBE` (not `HEALTH`), `UNSUBSCRIBE`, `INFO`, `CLS`, `CINF`, `MEDIA`, `WAVEFORM`, `THUMBNAIL`, `STATUS`, `CHECK`, `TRANSITION`, `UPDATE`; `MIXER`, `START`, `ENDPOINT`, `POINTS`, `GAIN`, `LEVELS` and `SPONSOR` without a value (not `MIXER … TEST`, which sounds); `LANE LIST`, `SESSION INFO\|LIST`, `VENUE LIST`, `GAMETYPE CHECK\|GET`, `MATCH INFO\|LOG\|ROSTER\|GAMES\|FORMAT`, `AUTOMATION` and its `SCRIPTS`, `SCRIPT`, `LIST` and `LOG`, `STREAMING`, `STREAMING TRACKS` and `STREAMING SPOTIFY`. And `UNPAIR` of itself |
 | **Paired**, or on the engine's own computer | Everything but the next row |
 | **Admin** | Also `PLAYLOG`, `SESSION PRIVATE` and `ADMIN`. The engine's own computer is one |
 
@@ -155,7 +156,7 @@ lane covers a lower one of its channel; channels play together.
 | `LANE LIST [ch]` | `200`, a line per lane: `1-20 "Break music" RESUME ON AUTO ON MIX 2000 LOOP ON` (the name quoted when it needs it), then ` COLOR #a99cf0`, ` ICON pause`, ` SHUFFLE ON`, ` HOLD ON`, ` THEN 1-10 MIX 4000` and ` WITH 1-40 2-10` when set. On the beat its `MIX` is `BEAT 8 MIX 2000` |
 | `LANE ADD ch-layer "Name" [RESUME ON\|OFF] [AUTO ON\|OFF] [MIX ms [shape]\|BEAT …] [LOOP ON\|OFF] [SHUFFLE ON\|OFF] [HOLD ON\|OFF] [COLOR #rrggbb] [ICON i] [THEN …] [WITH …]` | `202`; `403` when the layer is taken (or 0), the name empty, or a colour or icon not allowed; `401` for no such channel (its text names the channel: not in the server's setup). RESUME, AUTO, LOOP, SHUFFLE and HOLD are OFF by default; MIX is 2000 with AUTO ON, else 0 |
 | `LANE REMOVE ch-layer` | `202`; `403` while the lane has a song playing, paused or covered, or is in the pause between two songs. A song that STOP holds (`HOLD`) ends. The cue, waiting songs and Played go with the lane, and what it covered comes back |
-| `LANE MOVE ch-layer ch-layer` | (#264) `202`: the lane to another place, on its channel or another, with its songs, points, level and PFL; the hand-overs and lists that name it follow. Every device gets the whole state again (`101 STATE`). `403` as for `REMOVE`, and when the place is taken; `401` for no such channel |
+| `LANE MOVE ch-layer ch-layer` | (#264) `202`: the lane to another place, on its channel or another, with its songs, points, level and PFL; the hand-overs and lists that name it follow. Every device gets [`101 STATE`](#the-show-again-state). `403` as for `REMOVE`, and when the place is taken; `401` for no such channel |
 | `LANE SET ch-layer [NAME "x"] [RESUME ON\|OFF] [AUTO ON\|OFF] [MIX ms [shape]\|BEAT …] [LOOP ON\|OFF] [SHUFFLE ON\|OFF] [HOLD ON\|OFF] [COLOR #rrggbb\|NONE] [ICON i\|NONE] [THEN …\|OFF] [WITH …\|OFF]` | `202`, any of them. What each does is below |
 
 ### A lane's settings
@@ -212,8 +213,8 @@ lane becomes known, `101 MEDIA` names the track in `added`.
 | `PAUSE ch-layer` | `202`: the song stands still where it is. `403` when the lane has none. A lane that is paused already stays so, and nothing is told |
 | `RESUME ch-layer` | `202`: it goes on from there; a lane that plays already plays on. `403` when the lane has no song |
 | `STOP ch-layer [MIX ms [shape]]` | On a lane set to `HOLD` the song is paused (below); else `202`: the song ends (`END … STOPPED`, with `"fade":ms` while it is heard yet, as every `END` of a song that fades out) and goes to Played. The cue stays, so the next press plays the next song, never the same one again. STOP never starts the next song, even on an AUTO lane. A covered lane that is stopped stays gone; a lane below comes back only when nothing else sounds. (#280) When nothing plays in the arena after it, everything that still fades out, on any lane, is silent within the same `MIX` (0 without it: at once), unless its own fade ends sooner; the `STOP` of a lane that is not on the first channel (a sound effect) does that only without a fade. When that is sooner than an `END` said, `101 HUSH {"fade":ms}` on `STATE`: everything that ended is silent in so long |
-| `PLAY ch-layer` | Plays the cue; the next waiting song becomes the cue (`LOADBG`, `WAITING`). With nothing after it the cue is simply gone, as a background is in CasparCG once it plays |
-| `PLAY ch-layer clip` | Plays that song now and leaves the cue alone |
+| `PLAY ch-layer [MIX ms [shape]]` | `202`. The press: plays the cue, and the next waiting song becomes the cue (`LOADBG`, `WAITING`). With nothing after it the cue is simply gone, as a background is in CasparCG once it plays. A song of the lane that is paused or covered goes on instead (`RESUME`), and on a lane that plays already nothing happens. `MIX` is how long it takes to come in over what plays, and the [shape](#mixer-curves-and-shapes) `SMOOTH`, `LINEAR` or `CUT`, else the lane's; without `MIX` the [armed transition](#transitions) is used. `404` when there is no song to play, neither here nor on a lane it starts `WITH` it; `401` for no such lane; `403` for `SEEK` (the cue has its own start point) and a `MIX` over 60 000 |
+| `PLAY ch-layer clip [SEEK ms] [MIX ms [shape]]` | `202`. Plays that song now and leaves the cue alone. From the lane's start point for it, or from `SEEK`, which also becomes that start point ([start and end points](#start-and-end-points)). `MIX` as above; without it the song starts at once, whatever transition is armed. `404` for no such song, or one that cannot be heard here; `401` for no such lane; `403` for a `SEEK` at or past the song's end, or its end point on the lane |
 | `PLAY ch-layer clip ONCE [SEEK ms] [MIX ms]` | (#402) Plays the song as any other, from its own in point to its own out point (`POINTS`), or from `SEEK`, and leaves the lane as it was: it does not go to Played, LOOP does not take it up, and the lane's `START` and `ENDPOINT` for it neither count nor change. `"once": true` in `PLAY` and the lane's foreground |
 | `PLAY ch-layer clip [SEEK ms] [MIX ms] PREVIEW` | (#77) With `SEEK` it plays from there this once: the start point stays (#94). Plays the song now as `PLAY ch-layer clip` does (its start and end point on the lane, the lane's volume, covering as usual), but it leaves the lane as it was: it does not go to Played when it ends (any end), the cue and what waits stay, LOOP does not count it and an AUTO lane does not go on after it. A restart, a session and `GAMETYPE GET` leave it out. `PLAY` and the lane's `foreground` show `"preview": true`. For trying a song or its start and end point before the game (the desktop app's Tracks). `PLAY ch-layer PREVIEW` without `PLAN n` is `403` |
 | `PLAY ch-layer PREVIEW PLAN n [SEEK ms] [MIX ms]` | (#98) The n-th song of the lane's plan and the `AUTO` ones after it, as a press would play them: their parts, cuts, crossfades, pauses and fade-outs. On an AUTO lane all of the plan follows over the lane's MIX, and with LOOP it comes round (#227); where a hand-over is set (THEN) it ends after the mix, as the other lane is not tried (#220). The lane is left as it was, as after the preview above. `SEEK` is a place in entry n's song, to hear a cut from a few seconds before it. It plays the list as it was at the command; `STOP` ends all of it. `403` for no such entry, and for a `SEEK` outside its part |
@@ -633,7 +634,7 @@ Streaming services are reached with one command, `STREAMING`, the service named 
 | `STREAMING SPOTIFY FETCH` | (#511) `202`: Widevine, which the browser here lacks, is fetched from Google; the status goes to `fetching`, then `out`, or back to `module` with what went wrong. `501` where nothing has to be fetched |
 | `STREAMING SPOTIFY LOGOUT` | `202`; the login is forgotten, also a kept one that waits for its device. A Spotify song that plays ends `FAILED` |
 | `STREAMING SPOTIFY APP <client-id>` | (#733) `202`: the Client ID of the owner's Spotify app, kept in DATA/spotify. Another one than before logs out. `403` when it is not 32 letters and digits |
-| `STREAMING SPOTIFY KEEP ON\|OFF` | (#733) `202`: the login is kept on this portable box, or not. `403` from any other than the login's device, for `OFF` too, `500` when it cannot be written (a full card; the login lasts until a restart), `501` when this is no box (the login is kept anyway) |
+| `STREAMING SPOTIFY KEEP ON\|OFF` | (#733) `202`: the login is kept on this portable box, or not. `403` from any other than the login's device, for `OFF` too, and for `ON` from a device that is let in for a time and not kept (#770), also when the login is its own; `500` when it cannot be written (a full card; the login lasts until a restart), `501` when this is no box (the login is kept anyway) |
 | `STREAMING LINK <url\|uri>` | The service comes from the link (only Spotify's for now). `201` and `[{"clip","title","artist","length","art"}]` for a track, an album or a playlist (`art`: the album cover's address, left out when there is none, #82) (200 tracks at most); `403` a link of no service here, `404` nothing found, `503` not logged in or Spotify not reached |
 | `STREAMING TRACKS` | `200` and every streaming track the server knows, one `{"clip","title","artist","length","art"}` a line, by title (#42; `art` as for `LINK`); also with Spotify off or logged out. Files are not listed (`CLS` has them) |
 | `STREAMING FIND clip` | (#176) Which Spotify track is this file? `201` and at most 10 suggestions, the likeliest first, `[{"clip","title","artist","length","art","by","longer"}]`: `by` is `isrc` (the recording's code in the file's tag) or `name` (artist and title), `longer` how many ms the track is longer than the file (below 0: shorter). `[]` when Spotify has nothing like it. `404` no such file, `503` not logged in or Spotify not reached. Nothing is kept: it only suggests |
@@ -703,18 +704,25 @@ with its `.bak`.
 
 Names match without regard to case, spaces or punctuation (`final 3` loads `Final 3`).
 
-After LOAD and NEW every device gets the whole state again (as in SUBSCRIBE, without `seq`, `rev`, `session`
-and `warning`), and `MATCHINFO` on topic MATCH:
-
-    101 STATE
-    {"seq":8,"rev":20,"channels":{…},"match":{…}}
-
 The state has `"session": {"name": "Final 3", "modified": false}`: the session loaded or saved last (null for a
 new one), and whether the show differs from it. Starting a cued song is no change; its end is (it goes to Played).
 When either changes:
 
     101 SESSION
     {"seq":9,"rev":21,"name":"Final 3","modified":true}
+
+### The show again (`STATE`)
+
+After LOAD, NEW and RESTART every device gets the show again in one event, `STATE`, and `MATCHINFO` on topic MATCH. `STATE` also comes after
+`GAMETYPE LOAD` and `LANE MOVE`:
+
+    101 STATE
+    {"seq":8,"rev":20,"channels":{…},"match":{…}}
+
+It is not all of [the state](#the-state). It has `channels`, `master`, `pfl`, `talking`, `points`, `gains`, `levels`, `sponsors`, `venues`, `transition`, `sport`,
+`loudness`, `reading` and `match`: put these in place of what the device had, and one of them that is not there is gone. It does not have `session`, `warning`,
+`streaming`, `setup`, `network`, `update`, `outputlevel`, `automation` or `alerts`: **keep those as they were**. Their own events tell when they change (`SESSION` and
+`AUTOMATION` often come right after).
 
 ## Game types
 
@@ -733,7 +741,7 @@ with a start point (`seek`, ms) when not 0. `"pad": true`, from before buses, is
 | Command | Reply |
 |---|---|
 | `GAMETYPE CHECK {json}` | `201` and what loading would do, changing nothing: `{"name","description","added":[{"lane","name"}],"replaced":[{"lane","name","was"}],"removed":[{"lane","name"}],"missing":[{"lane","clip"}],"playing":["1-20"]}`. Refused as LOAD is for a bad file or a lacking channel |
-| `GAMETYPE LOAD {json}` | `201` and `{"name","lanes":7,"missing":[{"lane","clip"}]}`: every lane is replaced by the file's, all or nothing, and every device gets the whole state (`101 STATE`), as after `SESSION LOAD`. It is a new game (#682), as `SESSION RESTART` has it: 0–0, period 0, no clock and no game followed; the teams set by hand stay. Only when there was no lane at all does the match stay as it is |
+| `GAMETYPE LOAD {json}` | `201` and `{"name","lanes":7,"missing":[{"lane","clip"}]}`: every lane is replaced by the file's, all or nothing, and every device gets [`101 STATE`](#the-show-again-state), as after `SESSION LOAD`. It is a new game (#682), as `SESSION RESTART` has it: 0–0, period 0, no clock and no game followed; the teams set by hand stay. Only when there was no lane at all does the match stay as it is |
 | `GAMETYPE GET ["name"]` | `201` and the lanes as they are as a game type file (named after the session without a name), to save |
 | `GAMETYPE SPORT word\|NONE` | (#441) `201` and `{"sport":"handball"}`: the sport of the game as it is, for the picture behind a device's game page. The devices get `101 GAMETYPE` with the same |
 
@@ -885,9 +893,9 @@ time has passed, `later` before.
 feeding neither, polling stops (a page still on its way is dropped), and the game chosen and what was read of it stay; on again, polling goes on from there.
 `OVR` and the state carry
 
-    {"on":true|false,"game":"1195846"|null,"polling":true|false,"connected":true|false,"last_update":"2026-12-20 10:10:18"|null}
+    {"on":true|false,"source":"ovr"|"profixio"|"genius","game":"1195846"|null,"polling":true|false,"connected":true|false,"last_update":"2026-12-20 10:10:18"|null}
 
-`polling` is true when the connection is on, a game is chosen and the fetcher runs (feature `ovr`);
+`source` is the site. `polling` is true when the connection is on, a game is chosen and the fetcher runs (feature `ovr`);
 `last_update` is the site's "Last update" of the last page read. `OVR` is sent when one of them changes (so at
 every new "Last update").
 
@@ -1118,7 +1126,7 @@ An event is two lines: `101 NAME`, and its JSON. To the keys below come `"seq"`,
 | `KEEP` | `STATE` | `{"name","left"}`: a device is kept (null), or let in for so many seconds. [More](#pairing) |
 | `LANE` | `STATE` | `{"layer","name","resume","auto","mix","loop","volume"}` and what else is set; or `{"layer","removed":true}`. [More](#lanes) |
 | `LEVELS` | `STATE` | `{"clip","levels":[[12000,0.0],[15000,-8.0]]}`, empty for none. [More](#a-songs-own-level) |
-| `LOADBG` | `STATE` | `{"layer","clip","seek","length","hot"}` and what the song says of itself in a mix; the lane's cue is another. `clip` null: none. [More](#mixes) |
+| `LOADBG` | `STATE` | `{"layer","clip","seek","hot"}`, what the song says of itself in a mix (`"end"`, `"auto"`, `"mix"`, …), and `"missing"` or `"unmatched"` when it is so; the lane's cue is another. `{"layer","clip":null}`: none. [More](#mixes) |
 | `LOUDNESS` | `STATE` | `{"measured","of"}`: how far the measuring of the files is. [More](#mixer-curves-and-shapes) |
 | `MATCH` | `MATCH` | An event of the game is new, corrected, read or taken back. [More](#the-match) |
 | `MATCHFORMATS` | `MATCH` | `{"formats":[…]}`: the list changed. [More](#the-match) |
@@ -1142,7 +1150,7 @@ An event is two lines: `101 NAME`, and its JSON. To the keys below come `"seq"`,
 | `SPECTRUM` | `SPECTRUM` | `{"channel","bands","lufs","peak"}`, 25 times a second. [More](#what-it-sounds-like-spectrum) |
 | `SPONSOR` | `STATE` | `{"clip","sponsor"}`, null for none. [More](#songs) |
 | `START` | `STATE` | `{"layer","clip","seek"}`. [More](#start-and-end-points) |
-| `STATE` | `STATE` | The whole state again, after a session, a game type or a lane that moved. [More](#sessions) |
+| `STATE` | `STATE` | The lanes, the songs' own and the match again, after a session, a game type or a lane that moved. **Not the whole state:** what it leaves out stays as it was. [More](#the-show-again-state) |
 | `STREAMING` | `STATE` | Spotify's status changed. [More](#streaming-spotify) |
 | `SUSPEND` | `STATE` | `{"layer","clip","position"}`: a song is covered, and comes back. [More](#playing) |
 | `TALK` | `STATE` | `{"screen","channel"}`: a desk's microphone is on the air; `screen` null: it is over. [More](docs/network-sound.md#the-microphone) |
