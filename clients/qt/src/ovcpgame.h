@@ -236,6 +236,12 @@ public:
     /// A press of a shortcut: all it does, at the same moment. When the lane it shows plays, the press stops what it plays instead,
     /// and starts nothing.
     Q_INVOKABLE void press(const QString &id);
+    /// A press now is only the second half of a double tap (#902): the lane was started from this device less than a second ago, and
+    /// has not ended, paused or been covered since.
+    bool tappedTwice(const QString &addr) const;
+    static inline qint64 twiceMs = 1000; // 0 in tests that press faster than anybody
+    /// This command was sent from this device, or refused: a PLAY starts its lane.
+    void starting(const QString &cmd, bool refused = false);
     /// It goes down or up: true when that is what it does (Announce while held, or with a microphone), and `press` is then for the rest.
     Q_INVOKABLE bool hold(const QString &id, bool down);
     /// It is let go of without a press: what held it is gone, or the shortcut is.
@@ -473,6 +479,7 @@ private:
         QString id, cmd;
         qint64 at;
     };
+    QHash<QString, qint64> m_started; // the lanes started from here, until they stop: when
     QHash<QString, Nd> m_nd;   // a press whose reply did not come within 3 s
     QList<Nd> m_resend;        // read marks to send again after a reconnect
     QString musicChannel() const;

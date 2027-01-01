@@ -30,7 +30,7 @@ They are here so that nobody has to find a decision again, or undoes it by mista
 - **Read them before you change the architecture**, the protocol, or what belongs to the engine and what to a device.
 - **An accepted decision is not changed by the way.** Write a new ADR that supersedes it, and let the owner accept it.
 - The owner accepts a decision, by merging the pull request that has it as `accepted`.
-- An ADR says why. How it works now is in [ovcp/README.md](../../ovcp/README.md) and [the architecture](../architecture/README.md), and what it must do
+- An ADR says why. How it works now is in [the protocol](../../ovcp/OVCP.md), [the engine's pages](../../ovcp/README.md) and [the architecture](../architecture/README.md), and what it must do
   in [requirements/](../../requirements/README.md). When they disagree with an accepted ADR, one of them is wrong: ask.
 
 ## Numbers and names

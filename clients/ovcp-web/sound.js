@@ -1,4 +1,4 @@
-// What the arena hears, drawn in In-game (#844), from the topic SPECTRUM (ovcp/README.md): the landscape and the round level
+// What the arena hears, drawn in In-game (#844), from the topic SPECTRUM (ovcp/OVCP.md): the landscape and the round level
 // meter, as OV DJ Desktop's landscape.cpp and levelmeter.cpp have them. Pure but for the canvas: app.js asks for the topic,
 // says when it is, and where to draw.
 'use strict';

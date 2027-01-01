@@ -1,7 +1,7 @@
 //! What the screens show and what is heard, against what the server says (#160): for the session files and the long tests.
 //!
 //! A [`Watch`] is one more screen, connected from the start. It never asks again after `SUBSCRIBE`: it goes by the events
-//! alone, as `ovcp/README.md` says they are to be read. Three things an event only hints at, and it reads them again where a
+//! alone, as `ovcp/OVCP.md` says they are to be read. Three things an event only hints at, and it reads them again where a
 //! screen would send `INFO`: whether a `PLAY` took the lane's cue, the start point that a
 //! `SEEK` left, and how long the playing song is once its end point moved. Beside it an ear follows the audio instructions, as the sound edge
 //! would. [`Watch::check`] says where either differs from the hub's own state: a change that was told to nobody, a song
