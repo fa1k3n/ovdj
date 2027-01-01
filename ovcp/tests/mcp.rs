@@ -345,7 +345,7 @@ async fn another_computer_needs_a_paired_screens_token() {
     for (name, args) in [("add_lane", json!({"bus": 1, "name": "x"})), ("save_game_type", json!({"name": "x"}))] {
         let (head, body) = request("tools/call", json!({"name": name, "arguments": args}));
         let (_, v) = http(b.at, away, "10.0.0.5", &with(&reads, &head), &body).await;
-        assert!(v["result"]["content"][0]["text"].as_str().unwrap().contains("only read"), "{name}: {v}");
+        assert!(v["result"]["content"][0]["text"].as_str().unwrap().contains("only a DJ or an Admin"), "{name}: {v}");
     }
     assert!(!b.types().exists(), "nothing was written");
     let (head, body) = request("tools/call", json!({"name": "show_info", "arguments": {}}));

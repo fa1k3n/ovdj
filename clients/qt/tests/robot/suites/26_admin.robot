@@ -93,6 +93,11 @@ A Private Session Is Seen On The Tab
 Another Computer Sees It Only When It Is Made An Admin
     [Tags]    DC-100
     Restart OVCP Server As Another Computer
+    # the first that is let in is the Admin: here it is somebody else
+    ${pin}=    The Servers PIN
+    ${reply}=    Other Client Sends    PAIR ${pin} Phone
+    Should Start With    ${reply}    201
+    Wait Until Keyword Succeeds    5s    0.1s    There Is Another PIN    ${pin}
     ${there}=    OVCP Address
     Go To Setup    server
     Type Into    server-url    ${there}
@@ -103,3 +108,14 @@ Another Computer Sees It Only When It Is Made An Admin
     Click    pair-go
     Text Should Be    server-status    Connected to ${there}
     Should Not Be Visible    setup-tab-admin
+    ${me}=    OVCP Name
+    Other Client Sends    ROLE "${me}" ADMIN
+    Should Be Visible    setup-tab-admin
+    Other Client Sends    ROLE "${me}" DJ
+    Should Not Be Visible    setup-tab-admin
+
+*** Keywords ***
+There Is Another PIN
+    [Arguments]    ${old}
+    ${pin}=    The Servers PIN
+    Should Not Be Equal    ${pin}    ${old}

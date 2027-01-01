@@ -224,11 +224,7 @@ async fn a_kit_changes_its_network_and_its_own_wifi_lets_nobody_in() {
     phone.send(&format!("PAIR {pin} phone\r\n")).await;
     assert_eq!(phone.next().await, "201 PAIR OK");
     phone.next().await;
-    // A paired screen is not the server's own machine (RP-142).
-    phone.send("PLAYLOG VERIFY\r\nSESSION PRIVATE ON\r\nPLAYLOG\r\n").await;
-    assert_eq!(phone.next().await, "503 PLAYLOG FAILED");
-    assert_eq!(phone.next().await, "503 SESSION FAILED");
-    assert_eq!(phone.next().await, "503 PLAYLOG FAILED");
+    // The first is the Admin, whose the network is.
     phone.send("NETWORK\r\n").await;
     assert_eq!(phone.next().await, "201 NETWORK OK");
     let n: serde_json::Value = serde_json::from_str(&phone.next().await).unwrap();
@@ -517,11 +513,11 @@ async fn an_update_is_sent_to_a_kit_a_piece_at_a_time() {
     assert_eq!(post("127.0.0.2", "", 3, b"abc".to_vec()).await, r#"403 {"error":"not paired"}"#);
     assert_eq!(post("127.0.0.2", "Authorization: Bearer nonsense\r\n", 3, b"abc".to_vec()).await, r#"403 {"error":"not paired"}"#);
     assert_eq!(post(own, "Origin: https://example.com\r\n", 3, b"abc".to_vec()).await, r#"403 {"error":"origin"}"#);
-    // a screen that looks only, and one that may do everything
+    // one that looks only, an Admin, and a DJ
     let mut s = TcpScreen::new(tcp_at).await;
     let mut token = Vec::new();
-    for (name, only) in [("Board", " READONLY"), ("Desk", "")] {
-        s.send("PAIR\r\n").await;
+    for (name, only) in [("Board", " READONLY"), ("Desk", ""), ("Tablet", "")] {
+        s.send(if name == "Tablet" { "PAIR ROLE DJ\r\n" } else { "PAIR\r\n" }).await;
         assert_eq!(s.next().await, "201 PAIR OK");
         let pin = serde_json::from_str::<serde_json::Value>(&s.next().await).unwrap()["pin"].as_str().unwrap().to_string();
         s.send(&format!("PAIR {pin} \"{name}\"{only}\r\n")).await;
@@ -529,7 +525,9 @@ async fn an_update_is_sent_to_a_kit_a_piece_at_a_time() {
         token.push(serde_json::from_str::<serde_json::Value>(&s.next().await).unwrap()["token"].as_str().unwrap().to_string());
     }
     let bearer = |n: usize| format!("Authorization: Bearer {}\r\n", token[n]);
-    assert_eq!(post("127.0.0.2", &bearer(0), 3, b"abc".to_vec()).await, r#"403 {"error":"not paired"}"#);
+    for n in [0, 2] {
+        assert_eq!(post("127.0.0.2", &bearer(n), 3, b"abc".to_vec()).await, r#"403 {"error":"not paired"}"#);
+    }
     // all of it, and it is installed
     assert_eq!(post("127.0.0.2", &bearer(1), SIZE, vec![b'x'; SIZE]).await, r#"200 {"ok":true}"#);
     assert_eq!(asks.recv().await.unwrap(), format!("took {SIZE}"));
@@ -763,7 +761,8 @@ async fn a_paired_desk_listens_over_the_network() {
         let v: serde_json::Value = serde_json::from_str(&out.lines[1].1).unwrap();
         v["token"].as_str().unwrap().to_string()
     };
-    let (full, view) = (pair("laptop"), pair("board READONLY"));
+    // the second is a Volunteer
+    let (full, view, helps) = (pair("laptop"), pair("board READONLY"), pair("phone"));
     let desks: Arc<Desks> = Arc::default();
     let net = Net::new(Shared::new(hub, Arc::new(|_: &Audio| {})))
         .with_trusted(|ip| ip == IpAddr::V4(Ipv4Addr::LOCALHOST))
@@ -786,7 +785,7 @@ async fn a_paired_desk_listens_over_the_network() {
         let m = timeout(WAIT, sock.next()).await.unwrap().unwrap().unwrap();
         (sock, m.to_string())
     };
-    for bad in ["{}".to_string(), format!(r#"{{"token":"{view}"}}"#), r#"{"token":"nonsense"}"#.into()] {
+    for bad in ["{}".to_string(), format!(r#"{{"token":"{view}"}}"#), format!(r#"{{"token":"{helps}"}}"#), r#"{"token":"nonsense"}"#.into()] {
         assert_eq!(ask(bad).await.1, r#"{"error":"not paired"}"#);
     }
     assert!(!desks.any());
@@ -813,7 +812,7 @@ async fn a_paired_desk_listens_over_the_network() {
     assert!(!desks.any());
 }
 
-/// Requirements: RP-130, RP-131. A desk talks to the arena on `/sound`: only one that is paired with full rights, one at a time, and
+/// Requirements: RP-130, RP-131. A desk talks to the arena on `/sound`: only a Volunteer or more, one at a time, and
 /// the music comes back when it lets go, falls silent, is gone, or is forgotten.
 #[cfg(feature = "sound")]
 #[tokio::test]
@@ -827,6 +826,7 @@ async fn a_paired_desk_talks_to_the_arena() {
         let out = hub.line(me, &format!("PAIR {pin} {name}"), 0);
         serde_json::from_str::<serde_json::Value>(&out.lines[1].1).unwrap()["token"].as_str().unwrap().to_string()
     };
+    // the last is a Volunteer
     let (full, view, other) = (pair("laptop"), pair("board READONLY"), pair("tablet"));
     let mic: Arc<ovcp::mic::Mic> = Arc::default();
     let net = Net::new(Shared::new(hub, Arc::new(|_: &Audio| {})))
