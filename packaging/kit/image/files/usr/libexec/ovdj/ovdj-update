@@ -70,8 +70,9 @@ def write(path, value, mode):
 
 
 def save(**s):
+    """`no`: the versions that somebody said no to are kept whatever becomes of the rest, until they are asked for (#889)."""
     os.makedirs(HERE, 0o700, exist_ok=True)
-    write(STATE, s | {"at": int(time.time())}, 0o600)
+    write(STATE, {"no": load().get("no", [])} | s | {"at": int(time.time())}, 0o600)
     tell()
 
 
@@ -245,6 +246,10 @@ def take(source, back=False, unasked=False, by="screen"):
                 raise No("older")
             if unasked and version in was.get("failed", []):
                 raise No("failed-before")
+            # the stick that it came on is still in, or is in again: nobody has asked for it since (#889). It is only made ready again, for whoever
+            # asks, when nothing else is
+            if unasked and version in was.get("no", []) and was["state"] == "ready":
+                raise No("not-now")
             # the image is unpacked, and then laid beside the system: both have to fit
             os.makedirs(HERE, 0o700, exist_ok=True)
             if shutil.disk_usage(HERE).free < 3 * sum(size for _, size in files.values()):
@@ -269,8 +274,8 @@ def take(source, back=False, unasked=False, by="screen"):
             shutil.rmtree(IMAGES, ignore_errors=True)
             failed = was.get("failed", [])
             save(state="none", failed=failed) if stopped else save(state="refused", why=why, by=by, failed=failed)
-        elif stopped or (why == "failed-before" and was["state"] == "back"):
-            pass  # nothing new to say: the stick that did not work is still in
+        elif stopped or why == "not-now" or (why == "failed-before" and was["state"] == "back"):
+            pass  # nothing new to say: the stick that did not work, or that somebody said no to, is still in
         elif was["state"] not in ("ready", "waiting", "installing", "restarting"):
             save(**was | {"state": "refused", "why": why, "by": by})
         raise No(why) from None
@@ -323,6 +328,7 @@ def install():
     if s["state"] != "ready":
         raise No("nothing")
     keep = {k: s[k] for k in ("version", "channel", "from", "by", "failed", "again") if k in s}
+    keep["no"] = [v for v in s.get("no", []) if v != s["version"]]  # it is asked for now
 
     def followed():
         if keep["channel"] == "nightly" and not os.path.exists(NIGHTLY):
@@ -395,9 +401,11 @@ def stick(device):
             best = max(found)
             if best[0] == number(running()):
                 return
-            take(best[1], unasked=True, by="stick")
+            version = take(best[1], unasked=True, by="stick")
         finally:
             subprocess.run(["umount", at], check=True)
+    if version in load().get("no", []):
+        raise No("not-now")
     install()
 
 
@@ -473,7 +481,7 @@ def main(args):
                 if s["state"] != "ready":
                     raise No("nothing")
                 s.pop("go", None)
-                save(**s)
+                save(**s | {"no": sorted({*s.get("no", []), s["version"]})})
         case ["stick", device]:
             with alone(2):
                 stick(device)
