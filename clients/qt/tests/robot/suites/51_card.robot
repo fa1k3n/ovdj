@@ -55,6 +55,7 @@ One Who Has Come In Is Marked, And Next Match Stops Nothing
     Take Screenshot    card-next-match
     Click    ovcp-pad-entrance1
     Text Should Contain    ovcp-np-title    Warmup Mix
+    Sleep    1s    # sooner it is a double tap (#902)
     Click    ovcp-pad-entrance1
     Text Should Be    ovcp-np-title    Nothing playing
     Text Should Be    ovcp-pad-state-1-40    HAS COME IN

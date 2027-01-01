@@ -9,6 +9,7 @@
 #include "util.h"
 
 #include "ovcpclient.h"
+#include "ovcpgame.h"
 #include "ovcplog.h"
 #include "settings.h"
 
@@ -173,6 +174,10 @@ QJsonObject Automation::handle(const QJsonObject &req) {
     if (!m_window)
         return fail("no window");
 
+    if (op == "twice") { // how soon after the first a press of a shortcut is a double tap, ms
+        OvcpGame::twiceMs = req.value("ms").toInteger();
+        return {{"ok", true}};
+    }
     if (op == "names")
         return {{"ok", true}, {"names", QJsonArray::fromStringList(names(req.value("prefix").toString()))}};
     if (op == "state") {
