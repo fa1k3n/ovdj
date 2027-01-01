@@ -201,6 +201,7 @@
  "Password, if it has one": "Lösenord, om det har ett",
  "Password for {name}": "Lösenord för {name}",
  "This browser does not let {web} reach {engine} on this network. Let {engine} make its own Wi-Fi, join that here, and open {address} there.": "Den här webbläsaren släpper inte fram {web} till {engine} på det här nätet. Låt {engine} göra sitt eget wifi, anslut till det här och öppna {address} där.",
+  "Open {address}": "Öppna {address}",
  "To let Engine join another network, open OV DJ Web at {address} first. The address it has now will not work there.": "Öppna OV DJ Web på {address} först, så kan Engine ansluta till ett annat nät. Adressen den har nu fungerar inte där.",
  "This device loses Engine while it moves. If Engine cannot join within a minute, its own network \"{name}\" comes back.": "Enheten tappar Engine medan den byter. Om den inte kommer in inom en minut är dess eget nät \"{name}\" tillbaka.",
  "or, if that does not open, {address}": "eller, om det inte öppnas, {address}",
