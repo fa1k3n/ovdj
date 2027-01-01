@@ -18,6 +18,7 @@ TEMPLATE = os.environ.get("OVDJ_KIT_CARD", "/usr/share/ovdj/kit/ovdj-kit.txt")
 PORT = int(os.environ.get("OVDJ_KIT_PORT", "5270"))
 WAIT = float(os.environ.get("OVDJ_EMPTY_WAIT", "60"))  # s for the engine to answer
 LOG = "/home/ovdj/.local/share/ovdj/ovcp-play-log.txt"
+MOST = 100_000_000  # bytes of it, a million songs: more is no play log, and would fill the memory
 
 # All that is in these goes, the folders stay. Homes: songs, sessions, tokens, the Spotify login, the play log
 FOLDERS = ["/var/home", "/var/roothome", "/var/log", "/var/tmp", "/var/cache", "/var/spool/cron", "/var/spool/at", "/var/lib/systemd/coredump", "/var/lib/systemd/linger",
@@ -74,7 +75,9 @@ def played():
         if not os.path.lexists(raw):
             return None
         # as that user: it is their folder, and this must not read by a link there what only root may (#973)
-        text = subprocess.run(["runuser", "-u", "ovdj", "--", "cat", raw], check=True, capture_output=True, timeout=60).stdout
+        text = subprocess.run(["runuser", "-u", "ovdj", "--", "head", "-c", str(MOST + 1), raw], check=True, capture_output=True, timeout=60).stdout
+        if len(text) > MOST:
+            raise OSError("the play log has no end")
         return (os.path.basename(raw), text) if text else None
 
 

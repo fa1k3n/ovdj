@@ -151,7 +151,16 @@ class Empty(unittest.TestCase):
         kept.write_text("a log")
         self.assertEqual(self.run_it("begin").returncode, 0)
         self.assertEqual((at / kept.name).read_text(), "a log")
-        self.assertIn(f"runuser -u ovdj -- cat {kept}", self.log.read_text(), "as that user: there may be a link to what only root may read")
+        self.assertIn(f"runuser -u ovdj -- head -c 100000001 {kept}", self.log.read_text(), "as that user: there may be a link to what only root may read")
+
+    def test_a_log_without_an_end_is_not_saved(self):
+        at = self.stick()
+        kept = self.root / "home/ovdj/.local/share/ovdj/ovcp-play-log.txt"
+        kept.parent.mkdir(parents=True)
+        kept.symlink_to("/dev/zero")
+        out = subprocess.run(["bash", "-c", f"ulimit -v 2000000; exec {sys.executable} {EMPTY} begin"], env=self.env, capture_output=True, text=True)
+        self.assertEqual((out.returncode, self.told.read_text(), self.mark.exists(), os.listdir(at)), (1, "nolog\n", False, ["a song"]), out)
+        self.assertIn("has no end", out.stdout)
 
     def test_a_stick_that_cannot_be_unmounted_keeps_its_files(self):
         self.engine()
