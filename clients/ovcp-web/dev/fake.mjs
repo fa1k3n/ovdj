@@ -20,7 +20,7 @@
 // /fake/roster?away=none (a line-up not published yet), /fake/pregame?mins=8 (the game starts in 8 min, 0–0),
 // /fake/update?state=waiting&version=1.1[&by=stick][&why=…] (a kit's update, #490: Setup › OV DJ Engine; POST /update takes a file),
 // /fake/spotify?box=1[&state=out][&device=NAME][&keep=1][&app=ID][&user=][&text=] (Setup › Spotify, #733: a status of its own; none=1: an engine without it),
-// /fake/check?songs=missing|silent&ovr=none&spotify=out (what CHECK finds wrong, #401; without them all is in order),
+// /fake/check?songs=missing|silent|empty&ovr=none&spotify=out (what CHECK finds wrong, #401; without them all is in order),
 // /fake/health?how=hot (how the engine is, #737: also laptop, old; &point=1: what comes 10 s later),
 // /fake/level?is=mic|fails=1 (a box's output level, #736, changed by another; or the card does not take it),
 // /fake/devices (four that are let in, #770), /fake/kit[?venue=NAME[&joining=1]][?new=1] (new: nobody has set it up, #641; a portable kit's network, #147, on its own or on the venue's: Setup › Network; the password venue1234 lets it join), /fake/pause?lane=1-60, /fake/timeout (a new event), /fake/storm?ms=50&for=10000&keep=1-20 (redraws every 50 ms), /fake/fader?ms=10&for=5000 (a controller's fader is moved, #809).
@@ -159,8 +159,9 @@ function check() {
   const line = (check, is, says, more) => ({ check, is, says: [].concat(says), ...more });
   const checks = [
     silent.length ? line('sound', 'bad', silent.map(ch => said('check.sound.none', { bus: ch.name })), { outputs }) : line('sound', 'ok', said('check.sound.ok', { n: heard }), { outputs }),
-    line('songs', !missing.length ? 'ok' : wrong.songs === 'silent' ? 'bad' : 'warn', !missing.length ? said('check.songs.ok', { n: 46, lanes: 6 })
-      : [missing.length === 1 ? said('check.songs.missing_one', { of: 46 }) : said('check.songs.missing', { n: missing.length, of: 46 })].concat(wrong.songs === 'silent' ? said('check.songs.silent', { lanes: 'Penalty' }) : []), { songs: 46, lanes: 6, missing }),
+    wrong.songs === 'empty' ? line('songs', 'warn', said('check.songs.empty', { n: 2, lanes: 'Away goal, Penalty' }), { songs: 46, lanes: 4, missing, empty: [{ lane: '1-50', name: 'Away goal' }, { lane: '1-40', name: 'Penalty' }] })
+      : line('songs', !missing.length ? 'ok' : wrong.songs === 'silent' ? 'bad' : 'warn', !missing.length ? said('check.songs.ok', { n: 46, lanes: 6 })
+      : [missing.length === 1 ? said('check.songs.missing_one', { of: 46 }) : said('check.songs.missing', { n: missing.length, of: 46 })].concat(wrong.songs === 'silent' ? said('check.songs.silent', { lanes: 'Penalty' }) : []), { songs: 46, lanes: 6, missing, empty: [] }),
     wrong.spotify === 'out' ? line('spotify', 'warn', [said('check.spotify.out'), said('check.spotify.songs', { n: 4 })]) : line('spotify', 'ok', said('check.spotify.ok')),
     !on ? line('ovr', 'off', said('check.ovr.off')) : wrong.ovr === 'none' ? line('ovr', 'warn', said('check.ovr.no_game')) : line('ovr', 'ok', match.home && match.away ? said('check.ovr.ok', { home: match.home.name, away: match.away.name }) : said('check.ovr.found')),
     line('automations', 'ok', said('check.automations.ok', { n: 2 })), line('engine', 'ok', said('check.engine', { version: '0.1.0' }))];

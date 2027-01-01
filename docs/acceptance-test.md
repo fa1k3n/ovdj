@@ -1321,10 +1321,11 @@ voltage of the scoreboard's jack before anything is connected.** Without the har
 ### A62. The check before a game
 
 Covers: DC-179, DC-180, DC-192, RP-212
-Needs: the standard game, with songs, and the clock not started. A loudspeaker on the output. A Stream Deck if there is one.
+Needs: the standard game, with songs on every shortcut but two, and the clock not started. A loudspeaker on the output. A Stream Deck if there is one.
 
 1. Start Engine and the desk, and look at **In-game**. → Beside **Nothing playing** is a green line, **Ready for the game**, or a red or
-   yellow card that says what to look at. Is it true?
+   yellow card that says what to look at. Is it true? **Songs** names the two shortcuts that have no song (#906). Put a song on each. → It is in
+   order, and says how many songs there are on how many shortcuts.
 2. Press **See** or **Look**. → A page with what to look at first, what to do about each, and under it what is in order. What you do not
    use is gray, and is not counted.
 3. Move a file that is the only song of a shortcut out of the music folder. → Within some seconds **Songs** is red and names the shortcut.

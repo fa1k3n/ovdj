@@ -691,7 +691,7 @@ function beforeGame(check, up) {
 
 /**
  * What there is to look at in an answer to CHECK, one key for each, as clients/qt gamecheck.cpp: the line, that it is bad, each song that is
- * not found and each output that does not answer. A closed line on In-game comes back when there is one that was not there (#823).
+ * not found, each shortcut without a song and each output that does not answer. A closed line on In-game comes back when there is one that was not there (#823).
  */
 function troubleKeys(check) {
   const keys = new Set();
@@ -700,6 +700,7 @@ function troubleKeys(check) {
     keys.add(c.check);
     if (c.is === 'bad') keys.add(c.check + '!');
     for (const m of c.missing || []) keys.add(`${c.check} ${m.clip}`);
+    for (const e of c.empty || []) keys.add(`${c.check} empty ${e.lane}`);
     for (const o of c.outputs || []) if (o.state !== 'ok') keys.add(`${c.check} ${o.channel}-${o.output}`);
   }
   return keys;

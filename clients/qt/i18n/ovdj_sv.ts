@@ -1720,6 +1720,14 @@
         <translation>Inga låtar än</translation>
     </message>
     <message>
+        <source>1 shortcut has no song</source>
+        <translation>1 genväg har ingen låt</translation>
+    </message>
+    <message>
+        <source>%1 shortcuts have no song</source>
+        <translation>%1 genvägar har ingen låt</translation>
+    </message>
+    <message>
         <source>1 song is not found</source>
         <translation>1 låt hittas inte</translation>
     </message>
