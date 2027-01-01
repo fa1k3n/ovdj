@@ -67,11 +67,14 @@ try {
 
   await page.click('#menubtn');
   await page.click('#pairother');
-  await page.waitForFunction(() => /\d{6}/.test(document.getElementById('pinout').textContent));
-  check(true, 'the corner menu shows the PIN for another screen');
+  await page.waitForFunction(() => /\d{6}/.test(document.getElementById('letpin').textContent));
+  check(true, 'the corner menu shows the PIN for another device');
   await page.screenshot({ path: `${OUT}/ovcp-web-pair-menu.png` });
 
+  await page.click('#letx');
+  await page.click('#menubtn');
   await page.click('#forget');
+  await page.click('#devyes');
   await page.waitForSelector('#pairview:not([hidden])', { timeout: 5000 });
   check(await page.evaluate(() => localStorage.getItem('rinkdj.pairing')) === null, '"Forget this device": pair again');
 } finally {

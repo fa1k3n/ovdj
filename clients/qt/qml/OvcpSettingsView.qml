@@ -26,10 +26,14 @@ Item {
         { is: "look", name: qsTr("Look"), wrong: false }])
         // only on an admin's screen, and no other says that there is one (#232); the dot: a private session
         .concat(Admin.on ? [{ is: "admin", name: qsTr("Admin"), wrong: Admin.closed }] : [])
-    readonly property string tab: AppSettings.setupTab === "admin" && !Admin.on || AppSettings.setupTab === "network" && !KitNetwork.on ? "server" : AppSettings.setupTab
+        // and what the role may not do is not shown (#846): a Volunteer has the microphone, and a Viewer no sound
+        .filter(t => !Ovcp.limited || t.is === "server" || t.is === "look" || Ovcp.role !== "viewer" && (t.is === "sound" || t.is === "controllers"))
+    readonly property string tab: tabs.some(t => t.is === AppSettings.setupTab) ? AppSettings.setupTab : "server"
     onTabChanged: flick.contentY = 0
     property string part: "connection" // of OV DJ Engine's tab
     onPartChanged: flick.contentY = 0
+    readonly property bool limited: Ovcp.limited
+    onLimitedChanged: if (limited) part = "connection"
     function step(by) {
         const to = tabs[tabs.findIndex(t => t.is === tab) + by]
         if (to) { AppSettings.setupTab = to.is; names.itemAt(tabs.indexOf(to)).forceActiveFocus() }
@@ -85,7 +89,7 @@ Item {
         spacing: 14
         Tab { is: "server"
         // how it is reached, and how it is (#737)
-        Item { width: parent.width; height: 40
+        Item { visible: !Ovcp.limited; width: parent.width; height: 40
             Segments { named: "engine"; on: v.part; all: [{ is: "connection", name: qsTr("Connection") }, { is: "health", name: qsTr("Health") }]; onChosen: is => v.part = is }
             Segments { named: "health-for"; visible: v.part === "health" && EngineHealth.there; x: Math.floor(parent.width - width); on: EngineHealth.game ? "game" : "hour"
                        all: [{ is: "hour", name: qsTr("Last hour") }, { is: "game", name: qsTr("This game") }]; onChosen: is => EngineHealth.game = is === "game" }
@@ -123,7 +127,7 @@ Item {
         // another device is let in, and this computer forgotten (#208); this one's PIN is asked for in PinDialog (#732)
         // the whole code is seen, also on a small laptop
         LetInPanel { id: letIn; width: parent.width; open: v.here && v.visible && v.tab === "server" && v.part === "connection"; onHeightChanged: if (LetIn.open) Qt.callLater(() => flick.contentY = Math.max(0, letIn.mapToItem(flick.contentItem, 0, letIn.height).y + 14 - flick.height)) }
-        EnginePassword { width: parent.width }
+        EnginePassword { width: parent.width; visible: Ovcp.admin && Paired.lends }
         }
         }
         Tab { is: "network"
@@ -185,6 +189,7 @@ Item {
         // the venues planned for: their lists, read at home (#178)
         Panel {
             objectName: "venues-panel"
+            visible: Ovcp.admin || !Ovcp.connected
             width: parent.width; height: venuesCol.height + 60
             title: qsTr("Venues you plan for")
             accent: Rink.acc
@@ -235,6 +240,7 @@ Item {
         OutputLevel { width: parent.width; visible: KitLevel.on }
         // the songs made equally loud (DC-63)
         Panel {
+            visible: !Ovcp.limited
             width: parent.width; height: loudCol.height + 60
             title: qsTr("Equally loud songs")
             accent: Rink.acc
@@ -380,6 +386,7 @@ Item {
         }
         // the operator's own output (#90): set up on the server
         Panel {
+            visible: !Ovcp.limited
             width: parent.width; height: earCol.height + 60
             title: qsTr("Headphones")
             accent: Rink.acc
@@ -427,6 +434,7 @@ Item {
         Panel {
             id: local
             objectName: "local-panel"
+            visible: !Ovcp.limited
             width: parent.width; height: localCol.height + 60
             title: qsTr("If %1 is gone").arg(Names.engine)
             accent: Rink.acc
@@ -470,6 +478,7 @@ Item {
             FileWindow { id: goalDlg; title: qsTr("The goal song"); nameFilters: local.kinds; onAccepted: LocalPlay.setGoal(selectedFile) }
         }
         Panel {
+            visible: !Ovcp.limited
             width: parent.width; height: lostCol.height + 60
             title: qsTr("If the sound is lost")
             accent: Rink.acc

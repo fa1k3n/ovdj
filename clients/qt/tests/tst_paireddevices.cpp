@@ -27,7 +27,7 @@ public:
                     lines << cmd;
                     QString out = "202 " + name + " OK";
                     if (name == "HELLO")
-                        out = "201 HELLO OK\r\n{\"access\":\"full\"}";
+                        out = "201 HELLO OK\r\n{\"access\":\"full\",\"role\":\"admin\"}";
                     else if (cmd == "SUBSCRIBE")
                         out = "201 SUBSCRIBE OK\r\n{\"channels\":{}}";
                     else if (cmd == "PASSWORD")
@@ -72,7 +72,7 @@ class TestPairedDevices : public QObject {
         QStringList l;
         for (const QVariant &v : paired->list()) {
             const QVariantMap d = v.toMap();
-            l << QStringList{d["name"].toString(), d["where"].toString(), d["left"].toString(), d["how"].toString(), d["lends"].toBool() ? "cog" : ""}.join('|');
+            l << QStringList{d["name"].toString(), d["where"].toString(), d["roleName"].toString(), d["left"].toString(), d["how"].toString(), d["lends"].toBool() ? "cog" : ""}.join('|');
         }
         return l;
     }
@@ -88,19 +88,19 @@ private slots:
     void each_device_says_how_it_came_and_for_how_long() {
         start(true);
         QVERIFY(!engine->lines.contains("PAIRED")); // nobody looks
-        engine->devices = {R"({"name":"iPhone 2","readonly":false,"connected":true,"left":0,"way":"pin"})",
-                           R"({"name":"Desk","readonly":false,"connected":true,"left":null,"way":"password"})",
-                           R"({"name":"iPhone","readonly":false,"connected":true,"left":15000,"way":"code","by":"Desk"})",
-                           R"({"name":"Board","readonly":true,"connected":false,"left":3840,"way":"pin","away":1190})",
-                           R"({"name":"Admin","readonly":false,"connected":false,"left":null,"way":"pin","admin":true})"};
+        engine->devices = {R"({"name":"iPhone 2","role":"volunteer","connected":true,"left":0,"way":"pin"})",
+                           R"({"name":"Desk","role":"admin","connected":true,"left":null,"way":"password"})",
+                           R"({"name":"iPhone","role":"volunteer","connected":true,"left":15000,"way":"code","by":"Desk"})",
+                           R"({"name":"Board","role":"viewer","connected":false,"left":3840,"way":"pin","away":1190})",
+                           R"({"name":"Booth","role":"dj","connected":false,"left":null,"way":"pin"})"};
         paired->setOpen(true);
-        const QStringList want{"Admin|Not connected|Kept|Paired by PIN, admin|", "Board|Last here 20 min ago|1 h 4 min left|Paired by PIN, to look only|cog", "Desk|Connected|Kept|Paired by password|",
-                               "iPhone|Connected|4 h 10 min left|Paired by QR code, from Desk|cog", "iPhone 2|Connected|Until it disconnects|Its 6 hours are over|cog"};
+        const QStringList want{"Board|Last here 20 min ago|Viewer|1 h 4 min left|PIN|cog", "Booth|Not connected|DJ|Stays|PIN|", "Desk|Connected|Admin|Stays|Engine password|",
+                               "iPhone|Connected|Volunteer|4 h 10 min left|QR code, from Desk|cog", "iPhone 2|Connected|Volunteer|Until it disconnects|Its 6 hours are over|cog"};
         QTRY_COMPARE(shown(), want);
         // somebody comes or goes, or is kept
         engine->devices.removeLast();
-        engine->push("UNPAIRED\r\n{\"name\":\"Admin\",\"why\":\"time\"}");
-        QTRY_COMPARE(shown(), want.mid(1));
+        engine->push("UNPAIRED\r\n{\"name\":\"Booth\",\"why\":\"time\"}");
+        QTRY_COMPARE(shown(), QStringList({want[0], want[2], want[3], want[4]}));
     }
 
     // Requirements: DC-194
@@ -115,18 +115,32 @@ private slots:
         QVERIFY(engine->lines.filter(QRegularExpression("^KEEP .*iPad.* ON$")).size() == 1);
         QVERIFY(engine->lines.filter(QRegularExpression("^KEEP .*Phone.* OFF$")).size() == 1);
         QCOMPARE(said.size(), 0);
-        engine->no = R"(403 KEEP ERROR {"id":"refused.not_kept","text":"only a device that is kept may do that","values":{}})";
+        engine->no = R"(403 KEEP ERROR {"id":"refused.admin_is_kept","text":"a DJ and an Admin always stay","values":{}})";
         paired->keep("Phone", true);
         QTRY_COMPARE(said.size(), 1);
-        QVERIFY(said[0][0].toString().contains("nly a device that is kept may do that"));
+        QVERIFY(said[0][0].toString().contains(" DJ and an Admin always stay"));
+    }
+
+    // Requirements: DC-196
+    void another_role_is_sent_and_heard() {
+        start(true);
+        QCOMPARE(paired->roles().size(), 4);
+        engine->devices = {R"({"name":"iPhone","role":"volunteer","connected":true,"left":60,"way":"pin"})"};
+        paired->setOpen(true);
+        QTRY_COMPARE(shown(), QStringList{"iPhone|Connected|Volunteer|1 min left|PIN|cog"});
+        paired->setRole("iPhone", "dj");
+        QTRY_VERIFY(engine->lines.filter(QRegularExpression("^ROLE \"?iPhone\"? DJ$")).size() == 1);
+        engine->devices = {R"({"name":"iPhone","role":"dj","connected":true,"left":null,"way":"pin"})"};
+        engine->push("ROLE\r\n{\"name\":\"iPhone\",\"role\":\"dj\"}");
+        QTRY_COMPARE(shown(), QStringList{"iPhone|Connected|DJ|Stays|PIN|"});
     }
 
     // Requirements: DC-194
     void an_ordinary_computer_has_a_list_with_forget_alone() {
         start(false);
-        engine->devices = {R"({"name":"Tablet","readonly":false,"connected":true})"};
+        engine->devices = {R"({"name":"Tablet","role":"dj","connected":true})"};
         paired->setOpen(true);
-        QTRY_COMPARE(shown(), QStringList{"Tablet|Connected|Paired||"});
+        QTRY_COMPARE(shown(), QStringList{"Tablet|Connected|DJ|Stays||"});
     }
 
     // Requirements: DC-195
