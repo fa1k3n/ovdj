@@ -4,7 +4,7 @@ import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import { texts } from './words.mjs';
 const { kindOf, qrSvg, whoScored, whoTyped, wrongOwn, networkCommand, gameOn, beforeGame, troubleKeys, stillClosed, feedOf, feedText, split, quote, Framer, anyDucked, announceCommands, stopCommands, padCommand, newGameCommand, resendsItself, stopNowCommands,
-  stoppableLanes, stopOrder, groupsOf, nextUp, nextEffectAddr, gameTypePreview, gameTypeFile, gameTypeWords, gameTypeIn, refusalReason, laneSound, addToLane, removeFromLane, cueOnLane, laneMixes, planAdd, planMove, planTake, padLayout, sheetDefaultHeight, personName, readoutOrder,
+  stoppableLanes, stopOrder, groupsOf, nextUp, nextEffectAddr, gameTypePreview, gameTypeFile, gameTypeWords, gameTypeIn, refusalReason, laneSound, addToLane, removeFromLane, comingUp, entryNow, cueOnLane, laneMixes, planAdd, planMove, planTake, padLayout, sheetDefaultHeight, personName, readoutOrder,
   lineupState, startOf, waveBars, setupNote, laneTime, laneRuns, standbyPlan, teamsCommand, clockCommand, nextPeriod, nextPeriodText, formatLabel, formatBreak, handsOver, handOverOf, coverLayer, howOver, ARMS, spotifySays, accountOf,
   tr, languageOf, setLanguage, told, toldRefusal } = createRequire(import.meta.url)('../app.js');
 
@@ -341,6 +341,13 @@ assert.deepEqual([99, 100, 124, 125].map(h => padLayout(h, 1)).map(l => l.low ? 
 assert.deepEqual([102, 103, 131, 132].map(h => padLayout(h, 1, false, 27, 17)).map(l => l.low ? 'low' : l.mid ? 'mid' : 'whole'), ['low', 'mid', 'mid', 'whole']);
 assert.equal(padLayout(10, 1, false, 27, 17).height, 49);
 assert.equal(padLayout(10, 1, true, 27, 17).height, 94);
+// Remove in Media: the entry that was pressed, where it is now (#884)
+assert.deepEqual(comingUp({ background: { clip: 'a' }, waiting: [{ clip: 'b' }] }), ['a', 'b']);
+assert.deepEqual(comingUp({ background: null }), []);
+for (const [was, now, n, is, why] of [['abc', 'abc', 2, 2, 'nothing changed'], ['abc', 'bc', 3, 2, 'the first has started'], ['abc', 'bc', 1, 0, 'it has started itself'],
+  ['abc', 'abcb', 2, 2, 'the same song was added'], ['abcb', 'bcb', 2, 1, 'the first of two'], ['abcb', 'bcb', 4, 3, 'the last of two'], ['abc', 'bcd', 3, 2, 'started, and one added'],
+  ['abc', 'cab', 3, 1, 'put in another order'], ['abcb', 'bacb', 2, 0, 'another order, and nobody can tell which'], ['abc', 'x', 2, 0, 'gone']])
+  assert.equal(entryNow([...was], [...now], n), is, why);
 // RW-10: the Game sheet's default: 5 event rows, 4 under 800 px.
 assert.equal(sheetDefaultHeight(832), 300);
 assert.equal(sheetDefaultHeight(816), 254);

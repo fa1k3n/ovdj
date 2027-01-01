@@ -509,7 +509,7 @@ select.txt{max-width:320px}
   .brand{width:auto}.brand>div,.today{display:none}
   .play{grid-template-columns:minmax(0,1fr) 250px;padding:14px 16px 10px}
   .score .clk{min-width:120px;padding:0 14px}
-  .ann b{font-size:27px}.ann span{font-size:13px;white-space:nowrap}
+  .ann b{font-size:27px}.ann span{font-size:13px;white-space:nowrap}.ann.on span{white-space:normal;line-height:1.2}
   .slider .l{font-size:14px}
   .strip{padding:0 12px}.ctl .dname,.ctl .sep,.ctl .ovrl{display:none}
   .row{grid-template-columns:76px 128px 62px minmax(0,1fr);font-size:18px;padding-left:32px}
