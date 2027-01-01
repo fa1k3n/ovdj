@@ -1543,6 +1543,19 @@ try {
     await until(async () => (await now()).at(-1) === 'UNSUBSCRIBE SPECTRUM', 'Setup: not asked for');
     await t.click('#nav-game');
     await until(async () => (await now()).length === 3, 'and again in In-game');
+    // a tab that is hidden gets no animation frames (the headless browser hides none: held back here)
+    await t.evaluate(() => {
+      const was = window.requestAnimationFrame, kept = []; let hidden = true;
+      Object.defineProperty(document, 'hidden', { configurable: true, get: () => hidden });
+      window.requestAnimationFrame = f => kept.push(f);
+      window.showAgain = () => { hidden = false; window.requestAnimationFrame = was; kept.forEach(f => was.call(window, f)); document.dispatchEvent(new Event('visibilitychange')); };
+      document.dispatchEvent(new Event('visibilitychange'));
+    });
+    await until(async () => (await now()).length === 4, 'hidden: not asked for');
+    assert.equal((await now()).at(-1), 'UNSUBSCRIBE SPECTRUM');
+    await t.evaluate(() => window.showAgain());
+    await until(async () => (await now()).length === 5, 'and again when it is back');
+    await until(async () => await inked(t, 'landscape') > 2000, 'and drawn again');
     // Spotify: the words, and no picture
     await hook('/fake/play?lane=1-40&clip=spotify:track:fake1&now=1');
     await t.waitForSelector('#unmeasured:not([hidden])');

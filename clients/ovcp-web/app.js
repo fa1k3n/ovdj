@@ -2112,7 +2112,8 @@ function main() {
     if (!b) return;
     local.landscape = b.dataset.sound; localStorage.setItem('rinkdj.landscape', local.landscape); render();
   });
-  for (const [on, what] of [[document, 'visibilitychange'], [still, 'change']]) on.addEventListener(what, render);
+  document.addEventListener('visibilitychange', drawHeard);   // at once: a hidden page gets no frame to draw in
+  still.addEventListener('change', render);
   new ResizeObserver(() => { if (!$('loud').hidden) paintSound(); }).observe($('np'));
   if (document.fonts) document.fonts.ready.then(render);   // the number is drawn in Barlow once it is there
 
