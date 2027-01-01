@@ -25,12 +25,12 @@ The steps are for the version this file came with: every change to OV DJ changes
 | The laptop with Fedora | parts A to F |
 | A second computer with Fedora (the Engine computer) | parts D and F, and C2 if you have no box |
 | A Stream Deck (the XL is the one tried so far) | part B |
-| A phone, and a tablet if you have one | parts C, D and G |
+| A phone, and a tablet if you have one | A65, parts C, D and G |
 | Wired headphones, and a USB sound card or a USB headset | A28 to A31, parts D and E |
 | A microphone (the laptop's own will do) | part D and E3 |
 | A USB stick, FAT or exFAT, with a name | part F |
 | Loudspeakers and an amplifier in the arena | part E |
-| A Raspberry Pi 4, its power supply and a **spare** SD card (or the box) | part G, C1 steps 8 to 12, and C2 |
+| A Raspberry Pi 4, its power supply and a **spare** SD card (or the box) | part G, C1 steps 8 to 12, C2 and E6 |
 | A computer with Windows 10 or 11 | part H |
 | Spotify Premium and Firefox on the Engine computer | A32 to A35, F3 (H11 too, which needs no Firefox) |
 
@@ -1739,7 +1739,7 @@ Needs: C1.
 Covers: RW-17, RW-22, RW-27, RW-39
 Needs: C1.
 
-1. Open **Setup › Game type**. → The shortcuts now, and three game types. Press **Load…** at **F10 poolspel**. → A preview with what comes, what
+1. Open **Setup › Game type**. → The shortcuts now, and the seven game types of A20 step 3. Press **Load…** at **F10 poolspel**. → A preview with what comes, what
    goes and what is missing. Press **Cancel**.
 2. Press **Save file**. → The phone gets a file. Press **Choose a file…** and take it. → The same preview. Cancel it.
 3. Open **Setup › Game**. Write two teams and press **Use these teams**. → The desk has them. Press **2×20** under **Game
