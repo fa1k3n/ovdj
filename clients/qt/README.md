@@ -69,7 +69,7 @@ before. The keys are worked out from the server's state only, never from the dec
 
 | Key | Sends |
 |---|---|
-| A lane pad | `PLAY ch-layer`; when it plays, `STOP ch-layer MIX 800`. Shows the lane's name, and Cued (with the song), the time left (lit), Covered, Paused or Nothing cued (gray) |
+| A lane pad | `PLAY ch-layer`; when it plays, `STOP ch-layer MIX 800`. Shows the lane's name, and its song, the time left (lit), Paused or Nothing cued (gray) |
 | Stop music | `STOP ch-layer MIX 800` for every sounding or covered lane, the lowest layer first on each channel |
 | Stop now | The same with `MIX 0`; set apart at the end of the row |
 | Pause / Resume | `PAUSE` or `RESUME` of the top lane that plays (never a toggle) |

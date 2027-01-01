@@ -327,7 +327,7 @@ LaneView laneView(const QJsonObject &lane) {
         return fg.value("paused").toBool() ? LaneView{"suspended", fg.value("clip").toString(), Words::tr("Paused")}
                                            : LaneView{"playing", fg.value("clip").toString(), Words::tr("Playing")};
     if (!sus.isEmpty())
-        return {"suspended", sus.value("clip").toString(), Words::tr("Covered")};
+        return {"suspended", sus.value("clip").toString(), QString()}; // no word: a dim dashed edge (#837)
     // A Spotify song on its way (#418): what plays plays on until it sounds.
     if (const QString c = lane.value("coming").toString(); !c.isEmpty())
         return {"coming", c, Words::tr("Loading …")};
@@ -341,7 +341,7 @@ LaneView laneView(const QJsonObject &lane) {
     while (gone < next.size() && next[gone].toObject().value("missing").toBool())
         ++gone;
     const bool none = gone == next.size();
-    return {"cued", next[none ? 0 : gone].toObject().value("clip").toString(), none ? Words::tr("Missing") : gone ? Words::tr("Skips %1 missing").arg(gone) : Words::tr("Cued"), gone > 0};
+    return {"cued", next[none ? 0 : gone].toObject().value("clip").toString(), none ? Words::tr("Missing") : gone ? Words::tr("Skips %1 missing").arg(gone) : QString(), gone > 0};
 }
 
 static QJsonObject laneAt(const QJsonObject &channels, const QString &addr) {

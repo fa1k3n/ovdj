@@ -91,9 +91,9 @@ sees them.
 |---|---|---|---|
 | Playing | PLAYING | A whole edge, filled as far as the song has come | Orange |
 | Paused | PAUSED | A dashed edge | Orange |
-| Ready | CUED | None | Teal |
+| Ready | None (#837): its song is there | None | None |
 | Comes back or takes over after this one | NEXT | A dashed edge when it is covered | Violet |
-| Covered by another, and not next | COVERED | A dashed edge | Orange |
+| Covered by another, and not next | None (#837) | A dashed edge, dim | Gray |
 | Nothing to play | Nothing cued | The name is dimmed | Gray |
 | The file is gone | MISSING, or "SKIPS 1 MISSING" | In Set list also over the cover | Yellow |
 | Armed (#419) | The tooltip | The whole button is lit | White; dark in the Light look |

@@ -112,6 +112,12 @@ try {
     // The break music plays (from the Pause check); a goal song covers it.
     await hook('/fake/play?lane=1-60');
     await page.waitForSelector('[data-key="pad:1-60"].playing');
+    // #837: only the one that plays has a word
+    await page.waitForSelector('[data-key="pad:1-20"].covered');
+    assert.deepEqual(await page.$$eval('#pads .pad .st', all => all.map(e => e.textContent)), ['PLAYING']);
+    const edge = l => page.$eval(`[data-key="pad:${l}"]`, e => { const s = getComputedStyle(e); return s.borderTopStyle + ' ' + s.borderTopColor; });
+    assert.match(await edge('1-20'), /^dashed/);
+    await shot('covered');
     const n0 = (await log()).ran.length;
     await page.click('#stop');
     await page.waitForSelector('#pz', { state: 'hidden' });
@@ -133,7 +139,7 @@ try {
     await hook('/fake/then?lane=1-60&to=1-20&match=ON');
     await page.waitForSelector('[data-key="pad:1-60"] .then');
     await hook('/fake/play?lane=1-60&clip=goals/glory-days');
-    await page.waitForFunction(() => document.querySelector('[data-key="pad:1-20"] .st').textContent === 'NEXT');
+    await page.waitForFunction(() => document.querySelector('[data-key="pad:1-20"] .st')?.textContent === 'NEXT');
     assert.equal(await page.getAttribute('[data-key="pad:1-60"] .then', 'title'), 'To Break music, on the beat');
     await shot('hand-over');
     await hook('/fake/then?lane=1-60&to=1-20&match=TEMPO');

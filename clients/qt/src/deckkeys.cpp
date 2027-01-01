@@ -416,12 +416,12 @@ static Face padFace(const State &st, const Lane &l) {
         f.sub = Words::tr("Paused");
         break;
     case LaneState::Covered:
-        f.sub = Words::tr("Covered");
+    case LaneState::Cued: {
+        // only its song (#837), past those whose files are gone (#217)
+        const OvcpRules::LaneView v = OvcpRules::laneView(l.json);
+        f.sub = (v.label.isEmpty() ? QString() : v.label + " · ") + st.title(v.clip);
         break;
-    case LaneState::Cued:
-        // past the songs whose files are gone (#217)
-        f.sub = OvcpRules::laneView(l.json).label + " · " + st.title(OvcpRules::laneView(l.json).clip);
-        break;
+    }
     case LaneState::Empty:
         f.sub = Words::tr("Nothing cued");
         break;

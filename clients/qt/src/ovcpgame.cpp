@@ -40,7 +40,7 @@ static QString hhmm(qint64 ms) { return QDateTime::fromMSecsSinceEpoch(ms).toStr
 
 OvcpGame::OvcpGame(OvcpClient *client, QObject *parent)
     : QObject(parent), m_client(client), m_store(QSettings::IniFormat, QSettings::UserScope, "ovdj-desktop", "desktop"),
-      m_pads("key", {"sid", "kind", "arg", "more", "col", "row", "across", "down", "addr", "name", "st", "label", "gone", "song", "title", "played", "icon", "color", "then", "thenIcon", "thenColor", "beat", "next", "how", "been", "person"}),
+      m_pads("key", {"sid", "kind", "arg", "more", "col", "row", "across", "down", "addr", "name", "st", "label", "gone", "song", "title", "played", "icon", "color", "then", "thenIcon", "thenColor", "beat", "next", "covered", "how", "been", "person"}),
       m_buttons("key", {"sid", "kind", "arg", "more", "col", "row", "across", "down", "name", "icon", "color", "small", "below", "lit"}),
       m_events("key", {"eid", "clock", "type", "team", "who", "more", "tag", "change", "read", "next"}),
       m_lineup("key", {"kind", "label", "number", "name", "pos", "read", "next", "col"}) {
@@ -465,7 +465,7 @@ void OvcpGame::buildCard() {
             v = {"playing", out, tr("Playing")};
         const QString clip = v.st == "cued" && !songs.isEmpty() ? songs.last() : v.clip;
         return QVariantMap{{"addr", addr}, {"name", l.value("name").toString()}, {"color", lookOf(l).second}, {"icon", lookOf(l).first}, {"clip", clip}, {"title", clip.isEmpty() ? tr("No song yet") : titleOf(clip)},
-                           {"sting", songs.size() > 1 ? songs.first() : QString()}, {"st", v.st}, {"gone", v.gone}, {"label", v.st == "cued" && !v.gone ? QString() : v.label.toUpper()}, {"came", came.contains(addr)},
+                           {"sting", songs.size() > 1 ? songs.first() : QString()}, {"st", v.st}, {"gone", v.gone}, {"label", v.label.toUpper()}, {"came", came.contains(addr)},
                            {"match", in[addr].isEmpty() ? QString() : tr("Match %1").arg(in[addr].contains(now) ? now : in[addr].first().toInt())}, {"matches", in[addr]}};
     };
     QVariantList all, list;
@@ -1778,8 +1778,6 @@ QString OvcpGame::howOver(const QString &addr) const {
 void OvcpGame::buildPads() {
     QVariantList pads;
     const QList<LaneAt> all = shortcuts();
-    // Space plays a cued song only when nothing sounds or is paused: that of the lane it stopped last
-    const bool free = std::none_of(all.begin(), all.end(), [](const LaneAt &x) { return x.lane.value("foreground").isObject(); });
     const HandOver now = handsOver(m_channels);
     QVariantList buttons;
     const auto placed = [](QVariantMap row, const Shortcuts::Shortcut &is) {
@@ -1822,7 +1820,7 @@ void OvcpGame::buildPads() {
                 continue;
             }
             QVariantMap run = row;
-            const QVariantMap none{{"addr", ""}, {"st", "run"}, {"then", ""}, {"thenIcon", ""}, {"thenColor", ""}, {"beat", false}, {"next", false}, {"label", tr("Automation").toUpper()}, {"gone", false}, {"song", ""}, {"title", automationName(a.arg)}, {"played", false}, {"how", ""}, {"been", false}, {"person", false}};
+            const QVariantMap none{{"addr", ""}, {"st", "run"}, {"then", ""}, {"thenIcon", ""}, {"thenColor", ""}, {"beat", false}, {"next", false}, {"covered", false}, {"label", tr("Automation").toUpper()}, {"gone", false}, {"song", ""}, {"title", automationName(a.arg)}, {"played", false}, {"how", ""}, {"been", false}, {"person", false}};
             run.insert(none);
             if (is.name.isEmpty())
                 run["name"] = automationName(a.arg);
@@ -1837,8 +1835,6 @@ void OvcpGame::buildPads() {
         if (x.lane.isEmpty())
             continue; // its lane is gone: the list is mended soon
         LaneView v = laneView(x.lane);
-        if (v.st == "cued" && !v.gone && !(free && x.addr == m_spaceLane))
-            v.label.clear(); // on every shortcut the word tells nothing (#238)
         // an entrance says whether it has been; and shows the theme, not the sting before it
         const bool person = onCard(x.addr);
         if (person && v.st == "cued" && !v.gone) {
@@ -1856,7 +1852,7 @@ void OvcpGame::buildPads() {
         // the lane the song that plays goes over to: made ready, not heard yet
         const bool next = now.can && now.to == x.addr && shown.st != "playing";
         pads << placed({{"key", "pad:" + is.id}, {"kind", "play"}, {"arg", first}, {"more", more}, {"how", howOver(x.addr)}, {"addr", x.addr}, {"name", is.name.isEmpty() ? x.lane.value("name").toString(tr("Pad")) : is.name}, {"st", shown.st},
-                            {"then", over.name}, {"thenIcon", over.icon}, {"thenColor", over.color}, {"beat", over.onBeat}, {"next", next}, {"label", (next && !shown.gone ? tr("Next") : shown.label).toUpper()}, {"gone", shown.gone}, {"song", shown.clip}, {"title", shown.clip.isEmpty() ? tr("Nothing cued") : titleOf(shown.clip)},
+                            {"then", over.name}, {"thenIcon", over.icon}, {"thenColor", over.color}, {"beat", over.onBeat}, {"next", next}, {"covered", shown.st == "suspended" && x.lane.value("foreground").toObject().isEmpty()}, {"label", (next && !shown.gone ? tr("Next") : shown.label).toUpper()}, {"gone", shown.gone}, {"song", shown.clip}, {"title", shown.clip.isEmpty() ? tr("Nothing cued") : titleOf(shown.clip)},
                             {"been", person && shown.st == "cued" && came.contains(x.addr)}, {"person", person}, {"played", !person && shown.st == "cued" && played(x.lane, shown.clip)}, {"icon", icon}, {"color", color}}, is);
         // a pad marked "not delivered" whose tap would now send something else: its state changed, the mark goes
         if (m_nd.contains("pad:" + is.id) && m_nd["pad:" + is.id].cmd != padCommand(v.st, x.addr)) {
