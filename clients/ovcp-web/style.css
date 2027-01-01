@@ -103,6 +103,7 @@ body.offline .stage,body.offline .score{opacity:.35;pointer-events:none;filter:g
 .dots{font-size:22px;line-height:1;padding:2px 8px;border-radius:8px;color:var(--mute)}.dots:hover{background:var(--panel2);color:var(--text)}
 .menu{position:absolute;right:0;top:36px;z-index:30;min-width:280px;background:var(--menu);border:1px solid var(--line);border-radius:10px;padding:6px;
   box-shadow:0 10px 30px rgba(0,0,0,.5);display:flex;flex-direction:column}
+.menu #myrole{display:block;padding:8px 12px;font-size:14px;color:var(--mute)}.menu #myrole[hidden]{display:none}#forget{border-top:1px solid var(--line);border-radius:0 0 8px 8px;width:100%;text-align:left}
 .menu .langs{display:flex;flex-direction:column;gap:6px;border-top:1px solid var(--line);margin-top:6px;padding:10px 12px 8px;font-size:14px}
 .menu .langs select{width:100%;min-height:44px;font-size:16px;background:var(--panel);color:var(--text);border:1px solid var(--line);border-radius:8px;padding:6px 8px}
 .menu button{padding:10px 12px;border-radius:8px;color:var(--text);font-size:14px}.menu button:hover{background:var(--panel2)}
@@ -241,6 +242,8 @@ body.light .pad.empty b{color:var(--mute)}
 /* Stop now cuts at once: set apart from the fade */
 .now #stopnow{background:#8a2420;border:2px solid var(--danger);color:#fff}
 body.looks .now button{display:none}
+/* what a Volunteer may not do (#846) */
+body.limited #pz,body.limited #stopnow,body.limited #arms,body.limited [data-loadstd]{display:none}
 @media (max-height:739px){body{--now:52px}.now button{height:44px}.now .cover{width:38px;height:38px}.np .cover{width:76px;height:76px}.np .wave{height:42px}}
 /* a press whose reply did not come within 3 s */
 .undelivered{box-shadow:0 0 0 3px var(--danger) inset!important}
@@ -460,7 +463,7 @@ select.txt{max-width:320px}
 .btnx.go{background:var(--acc);color:var(--onacc);border-color:var(--acc)}
 .banner.nosetup .btnx{margin-left:14px;border-color:#2e2717;color:#2e2717;padding:5px 12px;font-size:15px}
 
-/* ---------- Planning (#803): the shortcuts' songs as covers, the library at the left ---------- */
+/* ---------- Queue (#803): the shortcuts' songs as covers, the library at the left ---------- */
 .plan{flex:1;min-height:0;display:grid;grid-template-columns:clamp(236px,26%,330px) minmax(0,1fr);gap:14px;padding:14px 18px 12px}
 .plan .near,.plan #plantabs{display:none}
 .pl-lib{display:flex;flex-direction:column;min-height:0;overflow:hidden}
@@ -578,7 +581,7 @@ select.txt{max-width:320px}
   .drawer{top:58px}.paircard{width:calc(100vw - 24px);padding:22px 20px}
   .banner,#away,#awake{top:66px}.banner.sound,.banner.standby{padding:8px 12px;gap:10px;font-size:14px}.banner.sound .btnx{font-size:15px;padding:8px 12px}
 }
-/* Planning on a phone: the library or the shortcuts, and a tap on each */
+/* Queue on a phone: the library or the shortcuts, and a tap on each */
 @media (max-width:599px){
   .plan{display:flex;flex-direction:column;gap:8px;padding:10px 10px 0}.plan .far{display:none}.plan .near{display:inline}.plan #plantabs{display:flex;flex:none}.plan #plantabs button{flex:1;text-align:center;min-height:44px}
   .plan[data-tab=lanes] .pl-lib,.plan[data-tab=songs] .pl-main{display:none}
@@ -638,20 +641,22 @@ select.txt{max-width:320px}
 .devcog{flex:none;width:44px;height:44px;display:grid;place-items:center;border:1.5px solid var(--line);border-radius:9px;background:var(--panel2)}.devcog svg{width:22px;height:22px;fill:none;stroke:currentColor;stroke-width:1.7;stroke-linejoin:round}
 .devcog[aria-expanded=true]{border-color:var(--acc);color:var(--acc)}
 .devmenu{position:absolute;right:12px;top:calc(50% + 26px);z-index:5;min-width:200px;padding:6px;background:var(--menu);border:1px solid var(--line);border-radius:10px;box-shadow:0 10px 26px rgba(0,0,0,.4)}
+.devmenu small{display:block;padding:8px 12px 4px;font-size:14px;font-weight:600;color:var(--mute)}.devmenu hr{border:0;border-top:1px solid var(--line);margin:6px 4px}
+.devmenu [aria-checked=true]{background:var(--navon)}.devmenu [aria-checked=true]::after{content:"✓";float:right;margin-left:14px}
 .devmenu button{display:block;width:100%;min-height:44px;padding:0 12px;text-align:left;border-radius:8px;font-size:16px;font-weight:600}.devmenu button:hover,.devmenu button:focus-visible{background:var(--navon)}
 .guide .devsays{margin-top:16px;font-size:14.5px;padding-bottom:110px}
-.devask{position:fixed;inset:0;z-index:6;display:grid;place-items:center;padding:20px;background:rgba(0,0,0,.6)}.devask[hidden]{display:none}
+.devask{position:fixed;inset:0;z-index:95;display:grid;place-items:center;padding:20px;background:rgba(0,0,0,.6)}.devask[hidden]{display:none}
 .devask>div{width:100%;max-width:340px;padding:20px;background:var(--menu);border:1px solid var(--line);border-radius:14px}.devask b{font-size:19px;overflow-wrap:anywhere}.devask p{margin:8px 0 6px}
 .devask .btnx{display:block;width:100%;min-height:44px;margin-top:10px;font-size:16px;text-align:center}
 /* another device is let in with a QR code (#764) */
 #letbyok{margin-left:auto}
 .lethead{display:flex;justify-content:space-between;align-items:center;gap:12px}.lethead h1{margin:0}.lethead .btnx,.letat button{text-align:center}.lethead .btnx{flex:none;width:44px;height:44px;padding:0;font-size:18px}
 .letat{display:flex;gap:8px;margin:14px 0 16px}.letat button{flex:1;min-height:44px;border:1.5px solid var(--line);border-radius:9px;font-weight:600;color:var(--mute)}
-.letat button[hidden]{display:none}.letat .on{background:var(--navon);color:var(--text);border-color:var(--acc)}
+.letat[hidden],.letat button[hidden]{display:none}.letat .on{background:var(--navon);color:var(--text);border-color:var(--acc)}
 /* dark on white in every look: some cameras do not read it the other way round */
 .letqr svg{display:block;width:min(290px,100%);margin:0 auto;background:#fff;border-radius:10px}
 .guide .letlead{text-align:center;font-weight:600;margin-top:14px}.guide .letsays{text-align:center;font-size:14.5px;margin-top:8px}.guide .letlead:empty,.guide .letsays:empty{display:none}
 .letpin{display:block;text-align:center;font-size:44px;letter-spacing:.12em;font-variant-numeric:tabular-nums;color:var(--acc);margin-top:26px}
-.guide .letro{display:flex;align-items:center;gap:10px;min-height:44px;margin-top:8px;font-size:15px}.guide .letro[hidden]{display:none}.letro input{width:20px;height:20px;accent-color:var(--acc)}
+#letrole{margin:14px 0}#letroles{margin:8px 0}
 .letin{border:1.5px solid var(--ok);border-radius:11px;padding:14px;margin-top:14px;overflow-wrap:anywhere}.letin b{display:block;margin-bottom:6px}.letin span{color:var(--mute)}.letin[hidden],.letqr[hidden],.letpin[hidden]{display:none}
 @media (min-width:600px){.guide:not([hidden]){background:rgba(4,12,15,.72);padding:20px}.guide form{flex:0 0 480px;min-height:min(640px,100%);margin:auto;border:1.5px solid var(--line);border-radius:16px;background:var(--bg);padding:16px 26px 22px}}

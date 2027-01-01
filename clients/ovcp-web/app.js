@@ -495,7 +495,7 @@ function entryNow(was, now, n) {
 /** Make a song the lane's cue in place of the one there (a sound effect's sound). */
 function cueOnLane(lane, clip) { return `LOADBG ${lane} ${quote(clip)} REPLACE`; }
 
-// ---------- Planning (#803): a lane's songs in the order of its plan, as the desk has them (clients/qt ovcprules.cpp) ----------
+// ---------- Queue (#803): a lane's songs in the order of its plan, as the desk has them (clients/qt ovcprules.cpp) ----------
 /**
  * The songs of a lane in the order of its plan: Played oldest first (`st` x), the one that plays, is paused or covered (p), the cue (n),
  * what waits (w). `entry`: its place for the next presses, 0 for a played or playing one.
@@ -814,6 +814,19 @@ function main() {
   let paired = null;
   try { paired = JSON.parse(localStorage.getItem('rinkdj.pairing') || 'null'); } catch (e) { /* none */ }
   let access = null;   // full, readonly or none, as HELLO said
+  // what it may (#846): viewer, volunteer, dj or admin, as HELLO said. An Engine from before the roles let who had full access do all but see the
+  // list of what was played; and `PAIR ROLE` would be a wrong PIN there, so it is sent only to one that `knowsRoles`
+  let role = '', knowsRoles = false;
+  const ROLES = ['viewer', 'volunteer', 'dj', 'admin'];
+  const may = least => ROLES.indexOf(role) >= ROLES.indexOf(least);
+  /** A Volunteer or a Viewer: what it may not do is not shown. As it was last, while Engine is away. */
+  const limited = () => role !== '' && !may('dj');
+  const roleName = r => ({ admin: tr('Admin'), dj: tr('DJ'), volunteer: tr('Volunteer'), viewer: tr('Viewer') })[r] || '';
+  function setRights(h) {
+    access = h.access || 'full';
+    knowsRoles = !!h.role;
+    role = access === 'none' ? '' : h.role || (access === 'readonly' ? 'viewer' : 'admin');
+  }
   let pairing = false; // the pairing view is up: the connection is fine, the screen just may not act yet
 
   // ---------- connection ----------
@@ -893,8 +906,9 @@ function main() {
       const h = await send(`HELLO 0.1 ${quote(paired ? paired.name : NAME)}` + (paired ? ` TOKEN ${paired.token}` : ''));
       // The server forgot this screen (UNPAIR): pair again.
       if (h.code === 503) { forgetLocally(); return linkCode ? pairByLink() : showPair(); }
-      access = 'full';
-      try { access = JSON.parse(h.line).access || 'full'; } catch (e) { /* an older server */ }
+      let said = {};
+      try { said = JSON.parse(h.line); } catch (e) { /* an older server */ }
+      setRights(said);
       if (access === 'none') return linkCode ? pairByLink() : showPair();
       linkCode = '';   // it is in already, and the code is left for somebody else
       $('pairview').hidden = true;
@@ -903,7 +917,7 @@ function main() {
       // The state as the server has it now, nothing kept from before: the game may have changed meanwhile.
       resetMatch();
       if (st.line) applyState(told(JSON.parse(st.line)));
-      if (LANG !== 'en') send('MESSAGES IDS').catch(() => {});   // refusals with their message's ID; an older server refuses, and goes on in words
+      send('MESSAGES IDS').catch(() => {});   // refusals with their message's ID, which says what kind it is (#846); an older server refuses, and goes on in words
       await loadLog();
       loadRoster(); loadGames(); loadClips(); loadTracks();
       pairing = false;
@@ -912,6 +926,18 @@ function main() {
       render();
       for (const r of resend.splice(0)) if (Date.now() - r.at < REMEMBER_MS) send(r.cmd, r.id).catch(() => {});
     } catch (e) { console.warn('OVCP: start failed', e); drop(); }
+  }
+
+  /** This device has another role now. Engine says which, as on its own computer it is an Admin whatever its name is. */
+  async function roleAgain() {
+    const was = role, r = await send(`HELLO 0.1 ${quote(paired.name)} TOKEN ${paired.token}`).catch(() => null);
+    if (!r || r.code !== 201) return;
+    setRights(JSON.parse(r.line));
+    if (!may('admin')) { if (other) closeOther(); if (devs) closeDevices(); }
+    if (!may('dj')) { health = null; healthAsked = false; }
+    $('menu').hidden = true;
+    if (role !== was) toast(tr('This device is {role} now', { role: roleName(role) }));
+    render();
   }
 
   // ---------- pairing (setup: shown only on a screen the server does not know yet) ----------
@@ -1017,9 +1043,10 @@ function main() {
   $('menubtn').onclick = () => {
     const m = $('menu');
     m.hidden = !m.hidden;
-    $('pinout').hidden = true;
     $('forget').hidden = !paired;
-    $('pairother').hidden = $('devices').hidden = access !== 'full';
+    $('pairother').hidden = $('devices').hidden = !may('admin');
+    $('myrole').textContent = tr('This device: {role}', { role: roleName(role) });
+    $('myrole').hidden = !role;
   };
   // the browser's own first, and then each in its own name, so that who chose the wrong one finds back (#434)
   const chosen = localStorage.getItem('rinkdj.lang'), own = LANGS[languageOf(null, navigator.languages)];
@@ -1035,13 +1062,15 @@ function main() {
   // null: not open. `at` is wifi, pair or pin; `wifi` the code of the box's own Wi-Fi (null: it is on the venue's); `link` and `pin` as Engine gave
   // them, with `until`; `came` the name of the device that has used the link
   let other = null;
+  const roleSays = (r, lends) => [r === 'admin' ? '' : r === 'dj' ? tr('Everything in a game, and its songs and game types. Not the network, updates or devices.')
+    : r === 'volunteer' ? tr('Play shortcuts, change the score and the clock, and speak.') : tr('See the game and what plays, and change nothing.'), lends && r !== 'dj' ? tr('Let in for 6 hours.') : ''].filter(Boolean).join(' ');
   const lasts = v => ({ ...v, until: Date.now() + v.seconds * 1000 });
   async function openOther() {
-    const o = other = { at: '', wifi: null, link: null, pin: null, readonly: false, came: '', asks: false };
-    $('letro').checked = false;
-    await askWifi();
+    const o = other = { at: '', wifi: null, link: null, pin: null, role: 'volunteer', came: '', asks: false };
+    if (S.network) await askWifi();
     if (other !== o) return;
-    o.at = o.wifi ? 'wifi' : 'pair';
+    o.at = o.wifi ? 'wifi' : S.network ? 'pair' : 'pin';   // an ordinary computer has no QR codes
+    o.old = !S.network;
     drawOther(); $('lettitle').focus({ preventScroll: true });
     askOther();
   }
@@ -1058,19 +1087,20 @@ function main() {
     const due = v => !v || Date.now() >= v.until;
     if (o.at === 'pair' && !o.came && due(o.link)) {
       o.asks = true;
-      const readonly = o.readonly, r = await send(`PAIR LINK${readonly ? ' READONLY' : ''}`).catch(() => null);
+      const was = o.role, r = await send(knowsRoles ? `PAIR LINK ROLE ${was.toUpperCase()}` : 'PAIR LINK').catch(() => null);
       o.asks = false;
       if (other !== o) return;
       if (r && r.code === 201) o.link = lasts(JSON.parse(r.line));
       else if (r) { o.at = 'pin'; o.old = true; }   // an older Engine has no links
-      if (o.readonly !== readonly) o.link = null;   // ticked meanwhile
+      if (o.role !== was) o.link = null;   // another was chosen meanwhile
       if (r && due(o.link)) return askOther();
-    } else if (o.at === 'pin' && due(o.pin)) {
+    } else if (o.at === 'pin' && !o.came && due(o.pin)) {
       o.asks = true;
-      const r = await send('PAIR').catch(() => null);
+      const was = o.role, r = await send(knowsRoles ? `PAIR ROLE ${was.toUpperCase()}` : 'PAIR').catch(() => null);
       o.asks = false;
       if (other !== o) return;
-      if (r && r.code === 201) o.pin = lasts(JSON.parse(r.line));
+      if (r && r.code === 201) o.pin = o.role === was ? lasts(JSON.parse(r.line)) : null;
+      if (r && due(o.pin)) return askOther();
     }
     drawOther();
   }
@@ -1080,14 +1110,15 @@ function main() {
     $('let').hidden = !o;
     if (!o) return;
     for (const b of $('letat').children) { b.classList.toggle('on', b.dataset.let === o.at); b.setAttribute('aria-pressed', b.dataset.let === o.at); }
+    $('letat').hidden = !!o.old;
     $('letat').children[0].hidden = !o.wifi; $('letat').children[1].hidden = !!o.old;
     $('letat').children[1].textContent = o.wifi ? tr('2 Pair') : tr('Pair');
-    const came = o.at === 'pair' && o.came, qr = came ? null : o.at === 'wifi' ? o.wifi : o.at === 'pair' && o.link ? o.link.qr : null, n = S.network || {};
+    const came = o.at !== 'wifi' && o.came, qr = came ? null : o.at === 'wifi' ? o.wifi : o.at === 'pair' && o.link ? o.link.qr : null, n = S.network || {};
     $('letqr').hidden = !qr;
     if (qr) morph($('letqr'), qrSvg(qr));
     $('letin').hidden = !came;
-    if (came) $('letin').innerHTML = `<b>${esc(tr('{name} is in', { name: o.came }))}</b><span>${o.link && o.link.readonly ? tr('It may only look.') : tr('It may do everything that this device may.')}</span>`;
-    const pin = o.at === 'pin' ? o.pin : null, mins = v => Math.max(1, Math.ceil((v.until - Date.now()) / 60000));
+    if (came) $('letin').innerHTML = `<b>${esc(tr('{name} is in', { name: o.came }))}</b><span>${esc([roleName(o.is), o.is && roleSays(o.is, false)].filter(Boolean).join('. '))}</span>`;
+    const pin = o.at === 'pin' && !came ? o.pin : null, mins = v => Math.max(1, Math.ceil((v.until - Date.now()) / 60000));
     $('letpin').hidden = !(pin && pin.pin); $('letpin').textContent = pin && pin.pin || '';
     $('letlead').textContent = qr ? tr('Point the new phone\'s camera here') : pin && pin.pin ? tr('Type this PIN on the new device') : '';
     const link = o.at === 'pair' && !came && o.link ? o.link : null;
@@ -1097,7 +1128,9 @@ function main() {
         : o.at === 'pair' && o.link ? [tr('Good for {n} min, and for one device.', { n: mins(o.link) }), paired ? tr('Made by {name}.', paired) : '', o.wifi ? '' : tr('The phone has to be on the Wi-Fi {name} first: {engine} never gives away its password.', { name: n.venue || '', ...NAMES }),
           /^https:/i.test(o.link.url || '') ? tr('It warns the first time, because {engine} made its certificate itself: choose to see more, and to go on.', NAMES) : ''].filter(Boolean).join(' ')
           : tr('Asking {product}…', NAMES);
-    $('letrorow').hidden = o.at !== 'pair' || !!came;
+    $('letrole').hidden = !knowsRoles || o.at === 'wifi' || !!came;
+    for (const b of $('letroles').children) { b.classList.toggle('on', b.dataset.role === o.role); b.setAttribute('aria-pressed', b.dataset.role === o.role); }
+    $('letrolesays').textContent = roleSays(o.role, !!S.network);
     $('letclose').hidden = !came;
     $('letnext').hidden = !(came || o.at === 'wifi');
     $('letnext').textContent = came ? tr('Let in one more') : tr('Next');
@@ -1105,12 +1138,13 @@ function main() {
   function closeOther() { other = null; drawOther(); $('menubtn').focus({ preventScroll: true }); }
   $('letx').onclick = $('letclose').onclick = closeOther;
   $('letat').onclick = e => { const b = e.target.closest('[data-let]'); if (b && other) { other.at = b.dataset.let; other.came = ''; drawOther(); askOther(); } };
-  $('letro').onchange = () => { if (!other) return; other.readonly = $('letro').checked; other.link = null; drawOther(); askOther(); };
+  // both the code and the PIN carry it, so those that are shown are for the role that was chosen before
+  $('letroles').onclick = e => { const b = e.target.closest('[data-role]'); if (!b || !other || other.role === b.dataset.role) return; other.role = b.dataset.role; other.link = other.pin = null; drawOther(); askOther(); };
   $('letform').onsubmit = e => {
     e.preventDefault();
     if (!other || $('letnext').hidden) return;
     if (other.at === 'wifi') other.at = 'pair';
-    else Object.assign(other, { came: '', link: null, at: other.wifi ? 'wifi' : 'pair' });   // the next phone needs the Wi-Fi too
+    else Object.assign(other, { came: '', link: null, pin: null, at: other.wifi ? 'wifi' : other.old ? 'pin' : 'pair' });   // the next phone needs the Wi-Fi too
     drawOther(); askOther();
   };
   // Esc is Fade out, over this too (#697); with nothing to stop it closes
@@ -1121,14 +1155,14 @@ function main() {
   });
   /** A device has paired, with this one's link? */
   function onPaired(b) {
-    if (!other || !other.link || other.came || (b.by || null) !== (paired ? paired.name : null) || !b.by && other.at !== 'pair') return;
-    other.came = b.name; other.at = 'pair';
+    if (!other || !other.link && !other.pin || other.came || (b.by || null) !== (paired ? paired.name : null) || !b.by && other.at === 'wifi') return;
+    other.came = b.name; other.is = b.role || (b.readonly ? 'viewer' : ''); if (!other.old) other.at = 'pair';
     drawOther();
   }
-  // ---------- who is let in (#768, #770): each with a cog, for Keep this device and Forget ----------
+  // ---------- who is let in (#768, #770): each with its role (#846) and a cog, for another role, Keep this device and Forget ----------
   const COG = '<svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="3"/><path d="M10.5 3.500h3l.5 2.400 1.800.700 2-1.300 2.100 2.100-1.300 2 .7 1.800 2.400.500v3l-2.400.500-.7 1.800 1.300 2-2.100 2.100-2-1.300-1.800.700-.5 2.400h-3l-.5-2.400-1.800-.7-2 1.300-2.100-2.100 1.300-2-.7-1.800-2.400-.5v-3l2.400-.5.7-1.800-1.300-2 2.100-2.100 2 1.300 1.800-.7z"/></svg>';
   // null: not open. `list` as Engine gave it, `menu` the device whose cog is open, `asks` the one that is to be forgotten
-  let devs = null, devTimer = null;
+  let devs = null, devTimer = null, asksMe = false;
   const isMe = d => !!paired && d.name === paired.name;
   async function readDevices() {
     clearTimeout(devTimer);
@@ -1146,29 +1180,36 @@ function main() {
     // at the latest in a minute, and when the time of one of them is over
     devTimer = setTimeout(readDevices, 1000 * Math.min(S.up ? 60 : 2, ...(o.list || []).filter(d => d.left > 0).map(d => d.left + 1)));
   }
+  const roleOf = d => d.role || (d.admin ? 'admin' : d.readonly ? 'viewer' : 'dj');
+  // not let in for a time: an ordinary computer's all, and the password's, a DJ and an Admin
+  const stays = d => !('left' in d) || d.way === 'password' || d.left === null && ['admin', 'dj'].includes(roleOf(d));
   function deviceSays(d) {
     const lends = 'left' in d, over = lends && d.left !== null && d.left <= 0, min = Math.ceil((d.left || 0) / 60);
-    const left = !lends ? '' : d.left === null ? tr('Kept') : over ? tr('Until it disconnects') : min >= 60 ? tr('{h} h {n} min left', { h: Math.floor(min / 60), n: min % 60 }) : tr('{n} min left', { n: min });
-    const how = over ? tr('Its 6 hours are over') : d.way === 'password' ? tr('Paired by password') : d.way === 'pin' ? tr('Paired by PIN')
-      : d.way === 'code' ? d.by ? tr('Paired by QR code, from {by}', d) : tr('Paired by QR code') : '';
+    const left = stays(d) ? tr('Stays') : d.left === null ? tr('Kept') : over ? tr('Until it disconnects') : min >= 60 ? tr('{h} h {n} min left', { h: Math.floor(min / 60), n: min % 60 }) : tr('{n} min left', { n: min });
+    const how = over ? tr('Its 6 hours are over') : d.way === 'password' ? tr('Engine password') : d.way === 'pin' ? tr('PIN')
+      : d.way === 'code' ? d.by ? tr('QR code, from {by}', d) : tr('QR code') : '';
     const where = isMe(d) ? tr('This device') : d.connected ? '' : d.away >= 0 ? tr('Last here {n} min ago', { n: Math.ceil(d.away / 60) }) : tr('Not connected');
-    return [[where, left].filter(Boolean).join(' · '), [how, d.readonly ? tr('to look only') : '', d.admin ? tr('admin') : ''].filter(Boolean).join(', ')];
+    return [[roleName(roleOf(d)), left].join(' · '), [where, how].filter(Boolean).join(' · ')];
   }
   function drawDevices() {
     const o = devs;
     $('devs').hidden = !o;
     if (!o) return;
     morph($('devlist'), (o.list || []).map(d => {
-      const open = o.menu === d.name, may = 'left' in d && d.way !== 'password' && !d.admin;
+      const open = o.menu === d.name, may = !stays(d), is = roleOf(d);
       return `<div class="dev${d.connected ? ' in' : ''}"><div><b>${esc(d.name)}</b>${deviceSays(d).filter(Boolean).map(t => `<span>${esc(t)}</span>`).join('')}</div>`
         + `<button type="button" class="devcog" data-cog="${esc(d.name)}" aria-haspopup="menu" aria-expanded="${open}" aria-label="${esc(tr('Settings of {name}', d))}">${COG}</button>`
-        + (open ? `<div class="devmenu" role="menu">${may ? `<button type="button" role="menuitem" data-keep="${d.left === null ? 'OFF' : 'ON'}">${d.left === null ? tr('Do not keep') : tr('Keep this device')}</button>` : ''}<button type="button" role="menuitem" data-forget="1">${tr('Forget…')}</button></div>` : '') + '</div>';
+        + (open ? `<div class="devmenu" role="menu">${knowsRoles ? `<small>${tr('Role')}</small>${[...ROLES].reverse().map(r => `<button type="button" role="menuitemradio" aria-checked="${r === is}" data-torole="${r}">${roleName(r)}</button>`).join('')}<hr>` : ''}${may ? `<button type="button" role="menuitem" data-keep="${d.left === null ? 'OFF' : 'ON'}">${d.left === null ? tr('Do not keep') : tr('Keep this device')}</button>` : ''}<button type="button" role="menuitem" data-forget="1">${tr('Forget…')}</button></div>` : '') + '</div>';
     }).join(''));
-    $('devsays').textContent = !o.list ? tr('Asking {product}…', NAMES) : o.list.some(d => 'left' in d) ? tr('A device let in by a PIN or a QR code is forgotten after 6 hours, but never while it is in use.') : '';
-    const was = $('devask').hidden;
-    $('devask').hidden = !o.asks;
-    if (!o.asks) return;
-    $('devasktitle').textContent = tr('Forget {name}?', { name: o.asks });
+    $('devsays').textContent = !o.list ? tr('Asking {product}…', NAMES) : o.list.some(d => 'left' in d) ? tr('A Volunteer or a Viewer is forgotten after 6 hours, but never while it is in use.') : '';
+    drawAsk();
+  }
+  /** Forget a device? Asked from the list and from the menu (#901). */
+  function drawAsk() {
+    const who = asksMe ? paired && paired.name : devs && devs.asks, was = $('devask').hidden;
+    $('devask').hidden = !who;
+    if (!who) return;
+    $('devasktitle').textContent = asksMe ? tr('Forget this device?') : tr('Forget {name}?', { name: who });
     $('devasksays').textContent = tr('It is out at once. To come back it needs a PIN or a QR code.');
     if (was) $('devno').focus({ preventScroll: true });
   }
@@ -1189,49 +1230,42 @@ function main() {
   $('devsx').onclick = closeDevices;
   $('devs').onclick = e => {
     if (!devs) return;
-    const cog = e.target.closest('[data-cog]'), keep = e.target.closest('[data-keep]'), who = devs.menu;
+    const cog = e.target.closest('[data-cog]'), keep = e.target.closest('[data-keep]'), to = e.target.closest('[data-torole]'), who = devs.menu;
+    if (to && to.getAttribute('aria-checked') !== 'true') orderDevice(`ROLE ${quote(who)} ${to.dataset.torole.toUpperCase()}`);
     if (keep) orderDevice(`KEEP ${quote(who)} ${keep.dataset.keep}`);
     else if (e.target.closest('[data-forget]')) devs.asks = who;
     devs.menu = cog && cog.dataset.cog !== who ? cog.dataset.cog : '';
     drawDevices();
-    const first = devs.menu && $('devlist').querySelector('.devmenu button');
+    const first = devs.menu && $('devlist').querySelector('.devmenu [aria-checked=true], .devmenu button');
     if (first) first.focus({ preventScroll: true });
   };
-  $('devno').onclick = e => { e.stopPropagation(); devs.asks = ''; drawDevices(); };
+  const noAsk = () => { asksMe = false; if (devs) devs.asks = ''; drawDevices(); drawAsk(); };
+  $('devno').onclick = e => { e.stopPropagation(); noAsk(); };
   $('devyes').onclick = e => {
     e.stopPropagation();
+    if (asksMe) { asksMe = false; drawAsk(); return forgetMe(); }
     const who = devs.asks;
     devs.asks = '';
+    drawAsk();
     if (paired && who === paired.name) return forgetMe();
     drawDevices(); orderDevice(`UNPAIR ${quote(who)}`);
   };
   // as over the QR codes: Esc is Fade out first
   addEventListener('keydown', e => {
-    if (e.key !== 'Escape' || !devs || !$('pairview').hidden) return;
+    if (e.key !== 'Escape' || !devs && !asksMe || !$('pairview').hidden) return;
     e.preventDefault();
     if (document.body.classList.contains('heard')) $('stop').click();
-    else if (devs.asks) { devs.asks = ''; drawDevices(); }
+    else if (asksMe || devs.asks) noAsk();
     else if (devs.menu) { devs.menu = ''; drawDevices(); }
     else closeDevices();
   });
-  $('pairother').onclick = async () => {
-    if (S.network) { $('menu').hidden = true; return openOther(); }
-    const out = $('pinout');
-    out.hidden = false;
-    out.textContent = tr('Asking {product}…', NAMES);
-    try {
-      const r = await send('PAIR');
-      const p = r.code === 201 ? JSON.parse(r.line) : null;
-      const mins = p ? Math.max(1, Math.ceil(p.seconds / 60)) : 0;
-      out.innerHTML = !p ? tr('Only a paired device can show the PIN.')
-        : p.pin ? `${tr('Type this PIN on the new device')}<b>${esc(p.pin)}</b>${tr('Good for {n} min, and for one device.', { n: mins })}`
-          : tr('Pairing is closed after wrong PINs. A new PIN in {n} min.', { n: mins });
-    } catch (x) { out.textContent = tr('Not connected.'); }
-  };
-  $('forget').onclick = forgetMe;
+  $('pairother').onclick = () => { $('menu').hidden = true; openOther(); };
+  $('forget').onclick = () => { $('menu').hidden = true; asksMe = true; drawAsk(); };
   async function forgetMe() {
     if (!paired) return;
-    try { await send(`UNPAIR ${quote(paired.name)}`); } catch (x) { /* forgotten here anyway */ }
+    const r = await send(`UNPAIR ${quote(paired.name)}`).catch(() => null);   // not connected: forgotten here anyway
+    // the only Admin stays one (#846): without its token it would come back as less
+    if (r && r.code === 403) { drawDevices(); return toast(refusalReason(r).replace(/^./, c => c.toUpperCase())); }
     forgetLocally();
     location.reload();
   }
@@ -1269,7 +1303,8 @@ function main() {
       const r = await send(cmd, id);
       clearTimeout(t);
       if (key && ND.get(key)?.id === id) { ND.delete(key); render(); }
-      if (r.code === 503) { toast(access === 'readonly' ? tr('This device is view only') : tr('Not allowed: this device is not paired')); return r; }
+      if (r.code === 503) { toast(tr('Not allowed: this device is not paired')); return r; }
+      if (/^refused\.(role\.|not_a_volunteers)/.test(r.refusal || '')) { toast(refusalReason(r).replace(/^./, c => c.toUpperCase())); return r; }
       if (!r.ok) toast(r.code === 404 && cmd.startsWith('PLAY') ? tr(/ ONCE$/.test(cmd) || cueGone(cmd) ? '{what}: its song is not in the music folder' : '{what}: nothing cued', { what }) : `${what || cmd}: ${refusalReason(r) || `${r.code} ${r.text}`}`);
       return r;
     } catch (e) { clearTimeout(t); late(); return null; }
@@ -1317,7 +1352,7 @@ function main() {
    * The check before a game (#401): the engine's `CHECK`, read while its card or its page is seen, at once and then at most
    * every half second while things change. Not seen, it is read when it is.
    */
-  const NOT_CHECKED = new Set(['TIME', 'MATCH', 'MATCHINFO', 'ALERT', 'AUTOMATIONLOG', 'TRANSITION', 'WARNING', 'NETWORK', 'UPDATE', 'OUTPUTLEVEL', 'HUSH', 'PAIRED', 'UNPAIRED', 'KEEP', 'ADMIN', 'PASSWORD']);
+  const NOT_CHECKED = new Set(['TIME', 'MATCH', 'MATCHINFO', 'ALERT', 'AUTOMATIONLOG', 'TRANSITION', 'WARNING', 'NETWORK', 'UPDATE', 'OUTPUTLEVEL', 'HUSH', 'PAIRED', 'UNPAIRED', 'KEEP', 'ROLE', 'ADMIN', 'PASSWORD']);
   let checkTimer = null, checkOld = true;
   let checkShut = null;   // the line is closed (#823): what there was to look at then. Until another game or session, or something new
   function checkSoon() {
@@ -1471,6 +1506,7 @@ function main() {
       case 'MATCHINFO': applyMatch(b, false); if (local.edit && !editing) local.edit = scoreDraft(); render(); return;
       case 'NETWORK': S.network = { wifi: b.wifi, own: b.own, venue: b.venue, address: b.address, country: b.country, new: b.new, error: b.error }; if (b.error) toast(sentence(b.error)); render(); if (other) { other.link = null; askWifi().then(() => { drawOther(); askOther(); }); } return;
       case 'PAIRED': onPaired(b); readDevices(); return;
+      case 'ROLE': if (paired && b.name === paired.name) roleAgain(); readDevices(); return;
       case 'UNPAIRED': case 'KEEP': case 'ADMIN': readDevices(); return;
       case 'PASSWORD': return;
       // a large file refused at its beginning can lose the answer (#554): then this says why
@@ -1745,14 +1781,16 @@ function main() {
     const conn = $('conn');
     conn.textContent = S.up ? tr('Connected') : wasUp ? tr('Offline') : tr('Connecting…');
     conn.className = 'conn' + (S.up ? ' ok' : '');
-    // Planning changes what is on the shortcuts: only with full access (#803)
-    $('nav-plan').hidden = access !== 'full';
-    if (local.view === 'plan' && access !== 'full') local.view = 'game';
-    const setup = local.view === 'setup', planning = local.view === 'plan';
-    $('play').hidden = setup || planning; $('setup').hidden = !setup; $('plan').hidden = !planning;
+    // what the role may not do is not shown (#846); Queue changes what is on the shortcuts (#803)
+    document.body.classList.toggle('limited', limited());
+    $('nav-plan').hidden = !may('dj'); $('nav-songs').hidden = limited();
+    if (local.view === 'plan' && !may('dj')) local.view = 'game';
+    if (limited() && !$('drawer').hidden) closeDrawer();
+    const setup = local.view === 'setup', queue = local.view === 'plan';
+    $('play').hidden = setup || queue; $('setup').hidden = !setup; $('plan').hidden = !queue;
     if (setup) requestAnimationFrame(bannerRoom);
     $('nav-game').classList.toggle('on', local.view === 'game' && $('drawer').hidden);
-    $('nav-plan').classList.toggle('on', planning && $('drawer').hidden);
+    $('nav-plan').classList.toggle('on', queue && $('drawer').hidden);
     $('nav-setup').classList.toggle('on', setup && $('drawer').hidden);
     drawSound();
     const note = S.up && S.stated ? setupNote(S.channels) : null;
@@ -1767,7 +1805,7 @@ function main() {
     drawSheet();
     drawHeard();
     if (setup) drawSetup();
-    if (planning) drawPlan();
+    if (queue) drawPlan();
     if (!$('drawer').hidden) drawDrawer();
     layout();
     tick();
@@ -1935,7 +1973,7 @@ function main() {
    */
   const siteName = () => SITES[siteOf(S.match, S.ovr)];
   const CHECK_NAMES = () => ({ sound: tr('Sound'), songs: tr('Songs'), spotify: tr('Spotify'), ovr: siteName(), scoreboard: tr('Scoreboard'), automations: tr('Automations'), engine: NAMES.engine });
-  const checkSeen = () => !$('check').hidden || (local.view === 'game' && $('drawer').hidden && quiet && !(S.play && S.play.on));
+  const checkSeen = () => !limited() && (!$('check').hidden || (local.view === 'game' && $('drawer').hidden && quiet && !(S.play && S.play.on)));
   let checkWas = '';
   function drawCheck() {
     const page = !$('check').hidden, now = beforeGame(S.check, S.up), names = CHECK_NAMES();
@@ -1982,7 +2020,7 @@ function main() {
     else if (!$('menu').hidden) $('menu').hidden = true;
     else if (local.edit) { local.edit = null; render(); }
     else if (hand || picked) { letGo(); picked = null; render(); }
-    else if (!e.repeat && access !== 'readonly' && !e.target.matches('input:not([type=range]):not([type=checkbox]),textarea,select') && document.body.classList.contains('heard')) $('stop').click();
+    else if (!e.repeat && role !== 'viewer' && !e.target.matches('input:not([type=range]):not([type=checkbox]),textarea,select') && document.body.classList.contains('heard')) $('stop').click();
   });
 
   let timeNow = '';   // the clock as the score shows it, for the editor
@@ -2184,7 +2222,7 @@ function main() {
     const marked = [...ND.keys()].some(k => /^(pause|stop|stopnow)(#|$)/.test(k));
     const over = local.view !== 'game' || !$('drawer').hidden;
     document.body.classList.toggle('over', over);
-    document.body.classList.toggle('looks', access === 'readonly');
+    document.body.classList.toggle('looks', role === 'viewer');
     $('now').classList.toggle('quiet', !x && !marked);
     quiet = !x;
     document.body.classList.toggle('heard', !!x || marked);
@@ -2457,7 +2495,7 @@ function main() {
   // second press of the shortcut is the team's. It lies over the shortcuts, and Announce, the bar and the stops stay free.
   let who = null, whoTimer = null;
   function askWho(pad) {
-    const addr = pad.dataset.play, ask = access !== 'readonly' && ['cued', 'empty'].includes(pad.dataset.st) && whoScored(S.automation, S.match, S.ovr, addr);
+    const addr = pad.dataset.play, ask = role !== 'viewer' && ['cued', 'empty'].includes(pad.dataset.st) && whoScored(S.automation, S.match, S.ovr, addr);
     if (!ask) return false;
     who = { ...ask, addr, at: performance.now(), name: pad.querySelector('b').textContent, key: pad.dataset.key, typed: '', number: -1 };
     const line = (S.roster && S.roster[who.side] && S.roster[who.side].players) || [];
@@ -2709,7 +2747,7 @@ function main() {
     $('spkeepwhy').textContent = s.keep ? tr('You stay logged in until you log out or this device is forgotten. After a restart Spotify is back when this device connects.')
       : tr('Off: you are logged out when the box restarts, after 6 hours without a Spotify song, and when this device has been away for 4 hours.');
     $('spothers').hidden = !(x.box && !x.mine && s.state === 'ready');
-    $('spotherstxt').textContent = tr('{device} decides whether it stays logged in. Anyone with full access can log out.', { device: s.device || '' });
+    $('spotherstxt').textContent = tr('{device} decides whether it stays logged in. Any DJ or Admin can log out.', { device: s.device || '' });
     $('spsign').hidden = !x.signs;
     if (!x.signs) $('spcode').value = '';
     $('spcode').placeholder = (s.redirect || '') + '?code=…';
@@ -2913,7 +2951,7 @@ function main() {
     const n = S.network;
     if (!S.up || !S.stated || !n) return;
     if (!n.new) return void localStorage.removeItem(SKIPPED);   // the next kit that is new asks again
-    if (!guide && access === 'full' && $('pairview').hidden && quiet && !(S.play && S.play.on) && !local.edit && !localStorage.getItem(SKIPPED)) openGuide();
+    if (!guide && may('admin') && $('pairview').hidden && quiet && !(S.play && S.play.on) && !local.edit && !localStorage.getItem(SKIPPED)) openGuide();
   }
   /** After Save: Engine is found again on the network that was chosen, or it could not change. */
   function guideEnds() {
@@ -2996,15 +3034,17 @@ function main() {
   };
 
   function drawSetup() {
-    $('nettab').hidden = !S.network || access !== 'full';
+    $('nettab').hidden = !S.network || !may('admin');
     if ($('nettab').hidden && local.page === 'network') local.page = 'gametype';
-    $('soundtab').hidden = !S.level || access !== 'full';
+    $('soundtab').hidden = !S.level || !may('dj');
     if ($('soundtab').hidden && local.page === 'sound') local.page = 'gametype';
-    $('spotifytab').hidden = !S.spotify || access !== 'full';
+    $('spotifytab').hidden = !S.spotify || !may('dj');
     if ($('spotifytab').hidden && local.page === 'spotify') local.page = 'gametype';
-    $('enginetab').hidden = access !== 'full';   // its health is every Engine's, its updates a kit's
+    $('enginetab').hidden = !may('dj');   // its health is every Engine's, its updates a kit's
     if ($('enginetab').hidden && local.page === 'engine' && !sending) local.page = 'gametype';
-    for (const b of $('subnav').children) b.classList.toggle('on', b.dataset.page === local.page);
+    const few = limited();
+    if (few) local.page = 'screen';
+    for (const b of $('subnav').children) { if (few || !b.id) b.hidden = few && b.dataset.page !== 'screen'; b.classList.toggle('on', b.dataset.page === local.page); }
     for (const p of document.querySelectorAll('.page')) p.hidden = p.dataset.page !== local.page;
     // The site that the game is on (#467), what feeds the game time and the match data, and the game.
     const site = shownSite(), name = SITES[site];
@@ -3081,10 +3121,10 @@ function main() {
   let health = null, healthFor = 'hour', healthAsked = false, healthWhy = '', healthView = null;
   const healthClock = ms => new Date(ms).toLocaleTimeString('sv-SE', { hour: '2-digit', minute: '2-digit' });
   function askHealth() {
-    if (healthAsked || !S.up || access !== 'full') return;
+    if (healthAsked || !S.up || !may('dj')) return;
     healthAsked = true;
     send('SUBSCRIBE HEALTH').then(r => {
-      healthWhy = r.code === 201 ? '' : r.code === 503 ? tr('Only a device with full access can see how Engine is.') : tr('This Engine is too old to say how it is. Update it.');
+      healthWhy = r.code === 201 ? '' : r.code === 503 || r.code === 403 ? tr('Only a DJ or an Admin can see how Engine is.') : tr('This Engine is too old to say how it is. Update it.');
       if (healthWhy) drawHealth();
     }).catch(() => { healthAsked = false; });
   }
@@ -3400,7 +3440,7 @@ function main() {
     toast(tr('Saved as {file}', { file: a.download }));
   };
 
-  // ---------- Planning (#803): the shortcuts' songs as covers, as the desk's Set list under Covers ----------
+  // ---------- Queue (#803): the shortcuts' songs as covers, as the desk's Set list under Covers ----------
   // A frame is what one press plays. A song is put on a shortcut, and a frame moved, by dragging it, or by a tap on it and one on the shortcut.
   const COVER = 64, STEP = 41;
   const LIFT_MS = 280;       // a finger rests so long on a cover before it follows: sooner it scrolls

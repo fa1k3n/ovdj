@@ -401,9 +401,7 @@ void OvcpClient::hello() {
                 m_lends = password.isBool();
                 m_takesPassword = password.toBool();
                 m_soundPort = quint16(m.ok() ? m.json().value("sound").toInt() : 0);
-                const bool admin = m.ok() && m.json().value("admin").toBool();
-                setAccess(a.isEmpty() ? "full" : a);
-                setAdmin(admin);
+                setRights(a.isEmpty() ? "full" : a, m.ok() ? m.json() : QJsonObject());
                 if (m_access != "none")
                     begin();
             });
@@ -419,6 +417,25 @@ void OvcpClient::setAccess(const QString &access, const QString &error) {
     if (access != "none")
         openPairing();
     emit accessChanged();
+}
+
+void OvcpClient::setRights(const QString &access, const QJsonObject &said) {
+    QString role = said.value("role").toString();
+    if (role.isEmpty()) // a server from before the roles: full access was for everything but the list of what was played
+        role = access == "full" ? "admin" : access == "readonly" ? "viewer" : "";
+    const bool admin = said.value("admin").toBool() || (said.contains("role") && role == "admin");
+    const bool same = access == m_access && m_pairError.isEmpty(), other = role != m_role || admin != m_admin;
+    m_role = role;
+    m_hasRoles = said.contains("role");
+    m_admin = admin;
+    setAccess(access);
+    if (same && other)
+        emit accessChanged();
+}
+
+bool OvcpClient::may(const QString &least) const {
+    static const QStringList all{"viewer", "volunteer", "dj", "admin"};
+    return all.indexOf(m_role) >= all.indexOf(least);
 }
 
 void OvcpClient::setAdmin(bool on) {
@@ -508,25 +525,31 @@ void OvcpClient::openPairing() {
     emit pairClosedChanged();
 }
 
-void OvcpClient::unpair() {
+void OvcpClient::unpair(const Callback &refused) {
     if (!paired())
         return;
-    const QString name = pairedName();
-    request("UNPAIR " + OvcpLine::quote(name));
-    m_socket.flush();
-    setPairing({}, {});
+    const QString id = request("UNPAIR " + OvcpLine::quote(pairedName()), [this, refused](const OvcpMessage &m) {
+        if (m.code != 403)
+            return setPairing({}, {});
+        // the only Admin stays one (#846): without its token it would come back as less
+        if (refused)
+            refused(m);
+    });
+    if (id.isEmpty())
+        setPairing({}, {});
 }
 
-void OvcpClient::askPin() {
-    request("PAIR", [this](const OvcpMessage &m) {
-        if (!m.ok())
-            return;
+void OvcpClient::askPin(const QString &role) {
+    request(m_hasRoles && !role.isEmpty() ? "PAIR ROLE " + role.toUpper() : QString("PAIR"), [this, n = ++m_pinAsked](const OvcpMessage &m) {
+        if (!m.ok() || n != m_pinAsked)
+            return; // or it is for another role now
         m_pin = {{"pin", m.json().value("pin").toString()}, {"minutes", (m.json().value("seconds").toInt() + 59) / 60}};
         emit pinChanged();
     });
 }
 
 void OvcpClient::hidePin() {
+    ++m_pinAsked;
     m_pin.clear();
     emit pinChanged();
 }
@@ -574,8 +597,7 @@ void OvcpClient::onLost() {
         m_connected = false;
         emit notice(tr("lost the connection to %1").arg(m_address));
         m_soundPort = 0;
-        setAdmin(false);
-        setAccess({});
+        setRights({}, {});
         if (!m_pin.isEmpty())
             hidePin();
         emit connectedChanged();
@@ -671,8 +693,7 @@ void OvcpClient::handle(OvcpMessage m) {
         setPairing(shown.value("name").toString(), token);
         shown["token"] = "…";
         m.body = {QString::fromUtf8(QJsonDocument(shown).toJson(QJsonDocument::Compact))};
-        setAccess(shown.value("readonly").toBool() ? "readonly" : "full");
-        setAdmin(false); // pairing never makes an admin
+        setRights(shown.value("readonly").toBool() ? "readonly" : "full", shown);
         begin();
     }
     emit received(m);
@@ -755,6 +776,9 @@ void OvcpClient::applyEvent(const QString &name, QJsonObject body) {
     } else if (name == "SESSION") {
         m_state["session"] = body;
         refreshSessions();
+    } else if (name == "ROLE" && !pairedName().isEmpty() && body.value("name") == pairedName()) {
+        // On the server's own machine it is an Admin whatever is said of its name: the server knows.
+        hello();
     } else if (name == "ADMIN" && !pairedName().isEmpty() && body.value("name") == pairedName()) {
         // On the server's own machine it is one whatever is said of its name: the server knows.
         request("PLAYLOG", [this](const OvcpMessage &m) { setAdmin(m.ok()); });
