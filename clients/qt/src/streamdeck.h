@@ -192,8 +192,8 @@ private:
     /// How often each of them was pressed: what comes back from a press before the last is not shown.
     QHash<int, int> m_presses;
     QString m_lastError;
-    /// The Announce key is down and holds the music low.
     QHash<int, QString> m_holds; // the shortcuts that announce, by the key that holds them
+    /// The Announce key is down and holds the music low.
     bool m_announcing = false;
     /// … and what is said into the microphone goes to the arena.
     bool m_talks = false;

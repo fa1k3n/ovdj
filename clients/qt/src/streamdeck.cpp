@@ -460,14 +460,14 @@ void StreamDeck::key(int key, bool down) {
     if (down)
         greetEnd(); // it never delays a key
     const int at = onGrid(key);
-    if (!m_device || at < 0)
-        return;
-    // it goes up for the shortcut that was pressed, whatever the key has by now (#876)
+    // it goes up for the shortcut that was pressed, whatever the key has by now, also outside the grid (#876)
     if (const QString held = down ? QString() : m_holds.take(key); !held.isEmpty()) {
         m_game->hold(held, false);
         m_game->press(held);
         return draw();
     }
+    if (!m_device || at < 0)
+        return;
     const Deck::State st = state();
     const Deck::View v = view(st);
     // the release goes by how the press was taken, whatever the setting says by then

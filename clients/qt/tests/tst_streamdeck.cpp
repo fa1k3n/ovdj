@@ -692,6 +692,14 @@ private slots:
         dev->press(1, false);
         QCOMPARE(mic.held, QList<bool>({true, false}));
         QVERIFY(gotCommand("PLAY 1-50"));
+        // the grid is made smaller, and the key is outside it
+        game->setShortcuts(with("1-50"));
+        mic.held.clear();
+        dev->press(1, true);
+        QCOMPARE(mic.held, QList<bool>({true}));
+        deck->setSize(1, 1);
+        dev->press(1, false);
+        QCOMPARE(mic.held, QList<bool>({true, false}));
         game->setTalker(nullptr);
         game->setShortcuts(was);
     }
