@@ -418,6 +418,11 @@ try {
     await page.click('#nav-setup'); await page.click('[data-format="2×20"]'); await page.click('#nav-game');
     await hook('/fake/clock?period=OT&clock=41:10');
     await says('1:10'); await says('Overtime');
+    // a site whose periods are shorter than the format's says where this one begins (#870)
+    await hook('/fake/clock?period=2&clock=18:00&from=15:00&length=15:00');
+    await says('3:00');
+    await hook('/fake/clock?period=2&clock=21:00&from=15:00&length=15:00');
+    await says('6:00');
     await page.click('#nav-setup'); await page.click('[data-format="3×20"]'); await page.click('#nav-game');
     await hook('/fake/clock?period=0');
     await says('Not started');

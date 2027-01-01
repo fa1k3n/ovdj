@@ -4922,7 +4922,7 @@ mod tests {
             again.game.poller = true;
             again.restore(serde_json::from_str(&json).unwrap());
             let is = again.game.json();
-            for key in ["score", "period", "clock", "left", "final", "home", "away", "timeouts"] {
+            for key in ["score", "period", "clock", "left", "span", "final", "home", "away", "timeouts"] {
                 assert_eq!(is[key], was[key], "{key} of {site:?}");
             }
             assert_eq!((&is["connected"], &is["gametime"]["state"], &is["events"]), (&json!(false), &json!("stale"), &json!([])));

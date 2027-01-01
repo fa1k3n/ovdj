@@ -280,7 +280,7 @@ function sections() {
   return { gametime: { adapter: feeds.gametime, state: state(feeds.gametime) }, matchdata: { adapter: feeds.matchdata, state: state(feeds.matchdata), score },
     mismatch: !!score && (home !== match.score[0] || away !== match.score[1]) };
 }
-const matchInfo = () => event('MATCHINFO', { score: match.score, period: match.period, clock: match.clock, final: match.final, home: match.home, away: match.away, penalties: match.penalties }, 'MATCH');
+const matchInfo = () => event('MATCHINFO', { score: match.score, period: match.period, clock: match.clock, span: match.span || null, final: match.final, home: match.home, away: match.away, penalties: match.penalties }, 'MATCH');
 // MATCH GAMETIME, MATCH MATCHDATA, MATCH OVR ON|OFF: with OVR nowhere polling stops and OVR is no longer connected, the game
 // stays chosen; with it somewhere the game chosen is "read" again a moment later.
 function setFeeds(f) {
@@ -959,8 +959,8 @@ const server = http.createServer((req, res) => {
         if (q.match) event('BEATS', { layer: q.lane, match: q.match });
         break;
       }
-      // /fake/clock?period=2&clock=32:47: the game time (OT for overtime); no clock= takes it away
-      case '/fake/clock': match.period = q.period === 'OT' ? 'OT' : +q.period || 0; match.clock = q.clock || null; matchInfo(); break;
+      // /fake/clock?period=2&clock=32:47: the game time (OT for overtime); no clock= takes it away. from=25:00&length=25:00: the period as the site has it
+      case '/fake/clock': match.period = q.period === 'OT' ? 'OT' : +q.period || 0; match.clock = q.clock || null; match.span = q.from ? { from: q.from, length: q.length } : null; matchInfo(); break;
       // /fake/alert?id=a&text=…[&sv=…][&left=ms][&over=1]: what a script tells (#414)
       case '/fake/alert': {
         alerts = alerts.filter(a => a.id !== q.id);

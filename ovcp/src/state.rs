@@ -246,6 +246,8 @@ pub struct SavedTime {
     pub overtime: Option<u32>,
     #[serde(default)]
     pub timeouts: (u32, u32),
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub span: Option<(u32, u32)>,
 }
 
 impl SavedSaid {
@@ -258,6 +260,7 @@ impl SavedSaid {
             final_: t.final_,
             overtime: t.overtime,
             timeouts: t.timeouts,
+            span: t.span,
         });
         let is = SavedSaid { home: s.home.as_ref().map(SavedTeam::from), away: s.away.as_ref().map(SavedTeam::from), time };
         (is != SavedSaid::default()).then_some(is)
@@ -271,6 +274,7 @@ impl SavedSaid {
             final_: t.final_,
             overtime: t.overtime,
             timeouts: t.timeouts,
+            span: t.span,
             ..GameTime::default()
         });
         LastSaid { time, home: self.home.as_ref().map(SavedTeam::team), away: self.away.as_ref().map(SavedTeam::team) }

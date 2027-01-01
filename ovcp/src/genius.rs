@@ -143,6 +143,7 @@ pub fn parse_game(json: &str) -> Option<(Page, Roster)> {
         period: Some(begun),
         regular: times.regular,
         clock: clock.map(mmss),
+        span: (begun > 0).then(|| times.span(begun)),
         final_: over,
         home: team(names.0, &code.0),
         away: team(names.1, &code.1),
@@ -318,6 +319,7 @@ mod tests {
         (v["period"], v["periodType"], v["clock"]) = (1.into(), "OVERTIME".into(), "04:00".into());
         let (page, _) = parse_game(&v.to_string()).unwrap();
         assert_eq!((page.period, page.clock.as_deref(), page.final_), (Some(5), Some("41:00"), false));
+        assert_eq!(page.span, Some((2400, 300)), "as the site has it (#870)");
     }
 
     /// Requirements: RP-216.

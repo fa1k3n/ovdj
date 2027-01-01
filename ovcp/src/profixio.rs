@@ -236,6 +236,7 @@ pub fn parse_game(json: &str, of: &Match, now: u64) -> Option<(Page, Roster)> {
         period: Some(begun),
         regular,
         clock: clock.map(mmss),
+        span: (begun > 0).then(|| (times.start(begun), times.length(begun))),
         final_,
         start: of.start.clone(),
         events,
@@ -368,7 +369,7 @@ mod tests {
     #[test]
     fn before_the_start_there_is_no_period() {
         let page = live(|v| v["events"].as_array_mut().unwrap().retain(|e| e["setsCurrentPlayer"] == true), 0);
-        assert_eq!((page.period, page.clock, page.events.len()), (Some(0), None, 0));
+        assert_eq!((page.period, page.clock, page.span, page.events.len()), (Some(0), None, None, 0));
     }
 
     /// Requirements: RP-216.
@@ -409,6 +410,7 @@ mod tests {
             {"id":4,"sortOrder":4,"goals":1,"teamId":102,"period":3,"timeInPeriod":"1.05","currentScore":{"home":20,"away":21}}]}"#;
         let (page, roster) = parse_game(extra, &parse_match(MATCH).unwrap(), 0).unwrap();
         assert_eq!((page.period, page.regular, page.clock.as_deref()), (Some(3), 2, Some("61:05")));
+        assert_eq!(page.span, Some((3600, 300)), "the overtime, as the site has it (#870)");
         assert!(roster.teams.is_empty());
     }
 
