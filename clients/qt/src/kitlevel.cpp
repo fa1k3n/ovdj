@@ -11,7 +11,7 @@ KitLevel::KitLevel(OvcpClient *client, QObject *parent) : QObject(parent), m_cli
     connect(client, &OvcpClient::accessChanged, this, &KitLevel::changed);
 }
 
-bool KitLevel::on() const { return !level().isEmpty() && m_client->connected() && m_client->access() == "full"; }
+bool KitLevel::on() const { return !level().isEmpty() && m_client->connected() && m_client->may("dj"); }
 QString KitLevel::level() const { return m_client->state().value("outputlevel").toObject().value("level").toString(); }
 
 void KitLevel::set(const QString &level) {

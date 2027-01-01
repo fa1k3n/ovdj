@@ -13,10 +13,12 @@ class PairedDevices : public QObject {
     Q_OBJECT
     /// Somebody looks: the list is asked for, and again at least each minute, as the time goes.
     Q_PROPERTY(bool open MEMBER m_open WRITE setOpen NOTIFY changed)
-    /// {name, me, connected, where, left, how, lends (its time can be changed), kept}, this computer first and then by name.
+    /// {name, me, connected, where, role, roleName, left, how, lends (its time can be changed), kept}, this computer first and then by name.
     Q_PROPERTY(QVariantList list READ list NOTIFY changed)
     /// Engine is a box that lets devices in for a time, and may have a password.
     Q_PROPERTY(bool lends READ lends NOTIFY changed)
+    /// The roles that a device can be given (#846): [{is, name}]; none with an Engine from before them.
+    Q_PROPERTY(QVariantList roles READ roles NOTIFY changed)
     Q_PROPERTY(bool hasPassword READ hasPassword NOTIFY changed)
     /// Why the last password was not taken.
     Q_PROPERTY(QString wrong READ wrong NOTIFY changed)
@@ -28,11 +30,13 @@ public:
     void setOpen(bool on);
     QVariantList list() const { return m_list; }
     bool lends() const { return m_lends; }
+    QVariantList roles() const;
     bool hasPassword() const { return m_password; }
     QString wrong() const { return m_wrong; }
     bool busy() const { return m_busy; }
 
     Q_INVOKABLE void keep(const QString &name, bool on);
+    Q_INVOKABLE void setRole(const QString &name, const QString &role);
     Q_INVOKABLE void forget(const QString &name);
     /// `passwordKept` says that it is done, and `wrong` why it is not.
     Q_INVOKABLE void setPassword(const QString &password);
@@ -52,6 +56,7 @@ private:
     void askPassword();
     void clear();
     void order(const QString &line);
+    void refused(const OvcpMessage &m);
 
     OvcpClient *m_client;
     QTimer m_again;

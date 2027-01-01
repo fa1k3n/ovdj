@@ -18,6 +18,7 @@ use tokio::sync::{Mutex, Notify, mpsc};
 use crate::audio::Audio;
 use crate::door::Turn;
 use crate::hub::{Done, Hub, Id, Job, JobOp, Out};
+use crate::line::Role;
 
 /// The longest a lookup on another site may hold a command (`MATCH GAMES`).
 pub const LOOKUP: Duration = Duration::from_secs(8);
@@ -240,8 +241,8 @@ impl Shared {
     }
 
     /// The name and rights of the screen that this token is of.
-    pub(crate) async fn paired(&self, token: &str, secure: bool) -> Option<(String, bool)> {
-        self.hub.lock().await.paired(token, secure).map(|(name, readonly)| (name.to_string(), readonly))
+    pub(crate) async fn paired(&self, token: &str, secure: bool) -> Option<(String, Role)> {
+        self.hub.lock().await.paired(token, secure).map(|(name, role)| (name.to_string(), role))
     }
 
     /// Whether this connection may do more than pair.

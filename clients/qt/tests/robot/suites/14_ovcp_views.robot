@@ -1518,6 +1518,35 @@ A Lane That Plays On By Itself Does So From The Set List Too
     OVCP Log Should Contain    → LANE SET 1-40 AUTO OFF
     OVCP Send    LANE SET 1-40 LOOP OFF
 
+A Value Is For The Song It Was Typed For
+    [Documentation]    #882: another song clicked before Return got it.
+    [Tags]    DC-66    DC-64
+    Go To    tracks
+    Type Into    media-search    ${EMPTY}
+    Click    media-song-0
+    ${first}=    Get Text    edit-title
+    Type Into    media-db    -2
+    Click    media-song-1
+    Text Should Be    media-level    0 dB
+    Item Property Should Be    media-db    text    0 dB
+    Type Into    media-length    2
+    Click    media-song-0
+    Text Should Be    edit-title    ${first}
+    Text Should Be    media-level    −2.0 dB
+    Click    media-song-1
+    Text Should Be    media-level    0 dB
+    Item Property Should Be    media-length    text    2.0 s
+    # Esc leaves it
+    Type Into    media-db    3
+    Press Key    Escape
+    Item Property Should Be    media-db    text    0 dB
+    # as they were, for those that follow
+    Type Into    media-length    ${EMPTY}
+    Click    media-song-0
+    Type Into    media-db    ${EMPTY}
+    Press Key    Return
+    Text Should Be    media-level    0 dB
+
 A Song Has Its Own Level
     [Tags]    DC-66    DC-76    RP-108
     Go To    tracks
