@@ -576,8 +576,8 @@
         <translation>%1 låtar hittas inte</translation>
     </message>
     <message>
-        <source>They are skipped in the game. A shortcut with no other song is silent.</source>
-        <translation>De hoppas över i matchen. En genväg utan annan låt är tyst.</translation>
+        <source>They are skipped. A shortcut with no other song is silent.</source>
+        <translation>De hoppas över. En genväg utan annan låt är tyst.</translation>
     </message>
     <message>
         <source>Show in Set list</source>
@@ -1824,8 +1824,8 @@
         <translation>Den här datorn</translation>
     </message>
     <message>
-        <source>It may go dark or to sleep in the middle of the game: the system does not let %1 keep it awake. Turn off the screen lock and sleep in the system's settings.</source>
-        <translation>Den kan slockna eller gå i viloläge mitt i matchen: systemet låter inte %1 hålla den vaken. Stäng av skärmlåset och viloläget i systemets inställningar.</translation>
+        <source>It may go dark or to sleep while you play: the system does not let %1 keep it awake. Turn off the screen lock and sleep in the system's settings.</source>
+        <translation>Den kan slockna eller gå i viloläge medan du spelar: systemet låter inte %1 hålla den vaken. Stäng av skärmlåset och viloläget i systemets inställningar.</translation>
     </message>
     <message>
         <source>The computer may go to sleep</source>
@@ -1868,12 +1868,12 @@
         <translation>Redo</translation>
     </message>
     <message>
-        <source>The music plays without it.</source>
-        <translation>Musiken spelar utan den.</translation>
+        <source>You can do without it.</source>
+        <translation>Det går bra utan den.</translation>
     </message>
     <message>
-        <source>The music plays without them.</source>
-        <translation>Musiken spelar utan dem.</translation>
+        <source>You can do without them.</source>
+        <translation>Det går bra utan dem.</translation>
     </message>
     <message>
         <source>Something will be silent until it is mended.</source>
