@@ -36,6 +36,7 @@ qt_add_library(ovdj_desktop_core STATIC
     src/ovcpcompleter.h src/ovcpcompleter.cpp
     src/ovcprules.h src/ovcprules.cpp
     src/keyedmodel.h src/keyedmodel.cpp
+    src/heldkeys.h src/heldkeys.cpp
     src/ovcpgame.h src/ovcpgame.cpp
     src/desksound.h src/desksound.cpp
     src/localplay.h src/localplay.cpp

@@ -219,7 +219,7 @@ Needs: the standard game.
    time. The time is only there, not on the shortcut.
 2. Press **Home goal** again. → It fades out in about a second. Its cover, its name and **PLAYING** stay until it is silent. Then the
    next goal song is shown. No shortcut says that it is cued.
-3. Press **F1**. → Home goal plays the next song. **F2** to **F7** are the other shortcuts in their order on the screen.
+3. Press **F1** and hold it down for two seconds. → Home goal plays the next song, and plays on. **F2** to **F7** are the other shortcuts in their order on the screen.
 4. Press **Space**. → It stops. **Space** again → the next goal song plays.
 5. Press **Pause** at the top. → The shortcut says **PAUSED**. Press **Resume**. → It goes on from the same place.
 6. Press **Esc**. → The music fades out.

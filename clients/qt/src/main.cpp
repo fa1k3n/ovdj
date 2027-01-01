@@ -31,6 +31,7 @@
 #include "controls.h"
 #include "covers.h"
 #include "gamecheck.h"
+#include "heldkeys.h"
 #include "keepawake.h"
 #include "names.h"
 #include "util.h"
@@ -51,6 +52,7 @@ int main(int argc, char **argv) {
     if (!qEnvironmentVariableIsSet("QV4_GC_TIMELIMIT"))
         qputenv("QV4_GC_TIMELIMIT", "0");
     QGuiApplication app(argc, argv);
+    app.installEventFilter(new HeldKeys(&app));
     app.setOrganizationName("ovdj-desktop");
     app.setApplicationName("desktop");
     app.setApplicationDisplayName(Names::desktop());

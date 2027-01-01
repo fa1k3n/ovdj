@@ -1101,6 +1101,8 @@ function main() {
     else Object.assign(other, { came: '', link: null, at: other.wifi ? 'wifi' : 'pair' });   // the next phone needs the Wi-Fi too
     drawOther(); askOther();
   };
+  // Enter held down is one press: the browser clicks the button again at each repeat, and a shortcut would start, stop, start… (#885)
+  addEventListener('keydown', e => { if (e.repeat && e.key === 'Enter' && e.target.closest('button')) e.preventDefault(); }, true);
   // Esc is Fade out, over this too (#697); with nothing to stop it closes
   addEventListener('keydown', e => {
     if (e.key !== 'Escape' || !other || !$('pairview').hidden) return;

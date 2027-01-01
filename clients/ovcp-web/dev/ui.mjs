@@ -835,6 +835,17 @@ try {
     await page.waitForSelector('#nosetup', { state: 'hidden' });
   });
 
+  await check('RW-20 Enter held down on a shortcut is one press (#885)', async () => {
+    const pad = '[data-key="pad:1-50"]', n = (await log()).ran.length;
+    await hook('/fake/play?lane=1-50&clip=goals/unstoppable');   // one more in the lane, for the checks after this
+    await page.waitForSelector(pad + '.playing');
+    await page.focus(pad);
+    for (let i = 0; i < 8; i++) { await page.keyboard.down('Enter'); await sleep(40); }   // the second and on are repeats
+    await page.keyboard.up('Enter');
+    await sleep(300);
+    assert.deepEqual((await log()).ran.slice(n).filter(c => /^(PLAY|STOP) /.test(c)), ['STOP 1-50 MIX 800']);
+  });
+
   await check('RW-20 no tap is lost while the screen redraws: 200 taps during a storm of state, TIME and MATCH events every 50 ms', async () => {
     await page.setViewportSize({ width: 1456, height: 816 });
     await page.click('#nav-game');
