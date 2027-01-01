@@ -1104,7 +1104,7 @@ return {
 }
 ```
 
-A parameter's `type` is `lane`, `choice`, `seconds`, `number`, `text`, `toggle`, `time` (`"18:45"`) or `players`; beside it `label`, `default`,
+A parameter's `type` is `lane`, `choice`, `seconds`, `number`, `text`, `toggle`, `time` (`"18:45"`; with `seconds = true` also `"23:59:50"`) or `players`; beside it `label`, `default`,
 `of` and `labels` (choice), `min`, `max`, `optional`, `order`, and `when = {how = "beat"}`: shown only when another has that value.
 `players` (#402) are players of a team, each with a song: `[{"number":17,"clip":"goals/x"}]`, each number (0 to 99) once, with
 `side = "home"` or `"away"`. Nothing else of a player is taken: names are never saved, a device shows them from `MATCH ROSTER`. The
@@ -1151,6 +1151,7 @@ songs follow files that are renamed.
 | `penalty-ends` | an alert `before` s (10) before a penalty is over, with the player's number and side. Only from OVR |
 | `intermission-ends` | an alert `before` s (120) before the intermission is over: from the period's end, as long as the game's format says or `length` |
 | `alert` | an alert with a text of your own, `before` s ahead of a time of the day or of a moment of a period. One to copy |
+| `lane-at` | plays `lane` at `time` (`"18:45"` or `"23:59:50"`), every day while it is on. Not when the lane plays already |
 | `period-end` | when a period ends, `to` takes over from what plays on its bus, or starts: `wait`, `length` (s), and `last`: after the last period too |
 
 A script that is a lane's hand-over says which parameters it has for it: `handover = {from = "from", to = "to", how = "how",
@@ -1251,7 +1252,7 @@ The package ships game types in `/usr/share/ovdj/gametypes/` (the web screen's `
 `index.json`): `standard.json`, the lanes of a normal match (the ones built in before #47 and the session files'
 `setup standard`, with colours and icons, and LOOP ON for every lane, so that none runs out of songs in a game, #428), and the examples `normal-match.json` and
 `f10-poolspel.json`, `wrestling.json`, a show of professional wrestling (#453), `handball.json` (#454) and
-`basketball.json` (#455). `index.json` can hold a game type's Swedish names (`"sv"`):
+`basketball.json` (#455), and `party.json`, an evening without a game (#921): no score and no clock, and a countdown at 23:59:50 that is off until it is turned on. `index.json` can hold a game type's Swedish names (`"sv"`):
 a device puts them in before it loads the file. A server with no lanes is set up by loading one; the web screen offers the standard one.
 
 Each lane's state in `SUBSCRIBE` and `INFO` also says how long it is and how much is left (#135), in ms:

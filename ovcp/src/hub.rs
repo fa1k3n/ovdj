@@ -4499,6 +4499,36 @@ mod tests {
         assert_eq!([left(131, 30), left(132, -120), left(290, -120)], [Some(19), None, Some(10)]);
     }
 
+    /// Requirements: RP-241 (#921).
+    #[test]
+    fn a_lane_is_played_at_a_time_to_the_second_and_again_when_the_clock_is_set() {
+        let (mut h, id, by) = hub_with_a_clock_to_set();
+        h.line(id, "LOADBG 1-60 goals/a", 0);
+        h.line(id, "AUTOMATION ADD lane-at PARAMS {\"lane\":\"1-60\",\"time\":\"18:02:50\"}", 0);
+        let mut at = 0;
+        // when it began, in seconds
+        let mut began = |h: &mut Hub, to: u64, set: i64| {
+            by.store(set * 1_000, std::sync::atomic::Ordering::Relaxed);
+            let all: Vec<u64> = (at * 1_000..to * 1_000)
+                .step_by(50)
+                .filter(|now| h.tick(*now).audio.iter().any(|a| matches!(a, Audio::Start { .. })))
+                .map(|now| now / 1_000)
+                .collect();
+            at = to;
+            all
+        };
+        assert_eq!(began(&mut h, 300, 0), [170], "once");
+        h.line(id, "STOP 1-60", 300_000);
+        h.line(id, "LOADBG 1-60 goals/a", 300_000);
+        // back to 18:02:00, and half a minute forward when it is nearly there
+        assert_eq!((began(&mut h, 310, -180), began(&mut h, 400, -150)), (vec![], vec![320]));
+        // it plays already
+        h.line(id, "AUTOMATION SET 1 PARAMS {\"lane\":\"1-60\",\"time\":\"18:05:00\"}", 400_000);
+        h.line(id, "PLAY 1-60 goals/a", 440_000);
+        assert_eq!(began(&mut h, 460, -150), Vec::<u64>::new());
+        assert!(errors(&h).iter().all(String::is_empty), "{:?}", errors(&h));
+    }
+
     /// Requirements: RP-197.
     #[test]
     fn a_box_is_not_updated_when_the_game_of_today_soon_starts() {
