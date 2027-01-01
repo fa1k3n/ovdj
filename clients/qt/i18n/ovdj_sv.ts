@@ -1844,7 +1844,7 @@
         <translation>Den här datorn</translation>
     </message>
     <message>
-        <source>It may go dark or to sleep in the middle of the game: the system does not let %1 keep it awake. Turn off the screen lock and sleep in the system's settings.</source>
+        <source>It may go dark or to sleep in the middle of the game: the system does not let %1 keep it awake. Turn off the screen lock and sleep in the system&apos;s settings.</source>
         <translation>Den kan slockna eller gå i viloläge mitt i matchen: systemet låter inte %1 hålla den vaken. Stäng av skärmlåset och viloläget i systemets inställningar.</translation>
     </message>
     <message>
@@ -4595,6 +4595,10 @@
 </context>
 <context>
     <name>OvcpInGame</name>
+    <message>
+        <source>Spotify&apos;s sound is not measured, under Spotify&apos;s rules.</source>
+        <translation>Spotifys ljud mäts inte, enligt Spotifys regler.</translation>
+    </message>
     <message>
         <source>Nothing playing</source>
         <translation>Inget spelas</translation>
@@ -7448,8 +7452,8 @@
         <translation>Reglerna låter inte en app mixa eller lägga dess låtar över annat ljud. %1s övertoningar och ljudeffekter gör det.</translation>
     </message>
     <message>
-        <source>Its rules do not let an app analyse its songs. %1&apos;s picture of the sound may count as that.</source>
-        <translation>Reglerna låter inte en app analysera dess låtar. %1s bild av ljudet kan räknas som det.</translation>
+        <source>Its rules do not let an app analyse its songs. %1 does not measure them: no landscape and no level meter.</source>
+        <translation>Reglerna låter inte en app analysera dess låtar. %1 mäter dem inte: inget landskap och ingen nivåmätare.</translation>
     </message>
     <message>
         <source>Spotify can shut off an app or an account that breaks its rules, also in the middle of a game.</source>

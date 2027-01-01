@@ -155,6 +155,22 @@ body.light .cover.idle{background:#e6dfc8}
 .alerts svg{flex:none;width:22px;height:22px}.alerts i{font-style:normal;font-size:26px;font-variant-numeric:tabular-nums}
 .alerts span{min-width:0;line-height:1.1;max-height:2.2em;overflow:hidden}.alerts u{text-decoration:none;font-size:17px}
 
+/* what the arena hears (#844), as OV DJ Desktop has it: the landscape behind the song, from the line under it up behind the bar,
+   and the round level meter at its right */
+.loud{flex:none;width:100px;height:100px;margin:-8px -6px -8px 0;display:flex;align-items:center;justify-content:center}
+.loud canvas{width:100%;height:100%;display:block}
+.loud{cursor:default}.unmeasured .loud{cursor:help}
+.why{color:var(--mute);font-size:14px;line-height:18px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.scape.unmeasured .wave,.still.unmeasured .wave{height:36px;margin-top:2px}   /* as high as without the reason: no shortcut moves */
+@media (max-height:739px){.loud{width:92px;height:92px}.scape.unmeasured .wave,.still.unmeasured .wave{height:28px}}
+.scape .np{position:relative;background:none;border-color:transparent}
+#landscape{position:absolute;left:102px;right:118px;bottom:0;height:calc(100% + 86px);width:calc(100% - 220px);pointer-events:none;transition:opacity .6s}
+#landscape.flat{opacity:.3}.unmeasured #landscape{opacity:0}
+.scape:not(.unmeasured) .wave{visibility:hidden}
+.scape .np .info,.scape .np .cover,.scape .np .loud{position:relative}
+@media (max-width:599px){.loud{width:70px;height:70px;margin:-5px -4px -5px 0}.why{font-size:12px;line-height:14px;white-space:normal}.scape.unmeasured .wave,.still.unmeasured .wave{height:14px;margin-top:0}.scape .np,.still .np{min-height:82px}#landscape{left:6px;width:calc(100% - 90px)}}
+.scape .np .t{text-shadow:0 0 3px var(--bg),0 0 3px var(--bg),0 0 8px var(--bg)}
+
 /* slot pads (capped height) and one row of sound-effect pads when there is room */
 .padcol{display:flex;flex-direction:column;gap:12px;min-height:0;overflow-y:auto}
 .pads{flex:none;display:grid;grid-template-columns:repeat(4,minmax(0,1fr));grid-auto-rows:minmax(0,1fr);gap:12px}
