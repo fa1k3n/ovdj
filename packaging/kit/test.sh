@@ -473,7 +473,7 @@ says "Setup > Network" "$card/ovdj-label.txt"; says "Wi-Fi:     Rink" "$card/ovd
 [ ! -s "$LOG" ] || bad "a later start sets the kit up again: $(cat "$LOG")"
 echo "password = mine" >"$card/ovdj-kit.txt"; later || bad "a start after that"
 says "mine" "$card/ovdj-kit.txt"   # once
-rm "$T/card-clean" "$T/screens.json"
+rm "$T/no-password-on-card" "$T/screens.json"
 ok "no Wi-Fi password stays on the card"
 ! grep -q 'useradd.*admin' "$LOG" || bad "a user admin that nobody asked for"
 printf 'name = Rink\r\nadmin = look-after-it\r\nupdates = nightly\r\n' >"$card/ovdj-kit.txt"; first || bad "the first start with an admin"
@@ -481,6 +481,42 @@ says "useradd --create-home --groups wheel" "$LOG"; says "systemctl enable --now
 if grep -q look-after-it "$card/ovdj-kit.txt" "$T/out"; then bad "the admin's password is left behind"; fi
 says "name = Rink" "$card/ovdj-kit.txt"; says "kit updates nightly" "$LOG"
 ok "the image's first start reads the card, and a mistake there is told and passed over"
+
+# which disk is the card: a USB stick with a FAT partition comes before it in the list (#888). Here a partition is a folder in $T/dev
+mkdir -p "$T/dev/sda1" "$T/dev/mmcblk0p2" "$T/plain"
+cat >"$T/plain/lsblk" <<'K'
+#!/bin/sh
+efi=c12a7328-f81f-11d2-ba4b-00a0c93ec93b
+case "$*" in
+    "-ndo PKNAME /dev/mmcblk0p4") echo mmcblk0 ;;
+    "-rno PATH,PARTTYPE") printf '/dev/sda\n/dev/sda1 0xc\n/dev/mmcblk0\n/dev/mmcblk0p2 %s\n/dev/mmcblk0p4 0fc63daf\n' $efi ;;
+    "-rno PATH,PARTTYPE /dev/mmcblk0") printf '/dev/mmcblk0\n/dev/mmcblk0p2 %s\n/dev/mmcblk0p4 0fc63daf\n' $efi ;;
+    *) exit 1 ;;
+esac
+K
+printf '#!/bin/sh\n[ "$*" = "-nvo SOURCE /sysroot" ] && echo /dev/mmcblk0p4\n' >"$T/plain/findmnt"
+printf '#!/bin/sh\n[ ! -e "$T/no-mount" ] && rmdir "$4" && ln -s "$T$3" "$4"\n' >"$T/plain/mount"
+printf '#!/bin/sh\n[ -L "$1" ] && rm "$1" && mkdir "$1"\n' >"$T/plain/umount"
+chmod +x "$T/plain/"*
+with_stick() { PATH=$T/plain:$PATH OVDJ_READY=$T/ready OVDJ_KIT=$T/fake-kit OVDJ_SCREENS=$T/screens.json "$here/image/files/usr/libexec/ovdj/ovdj-kit-first-start" "$@" >"$T/out" 2>&1; }
+stick=$T/dev/sda1 card=$T/dev/mmcblk0p2
+echo mine >"$stick/song.mp3"; printf 'name = Norrvik\nadmin = look-after-it\n' >"$card/ovdj-kit.txt"
+rm -f "$T/ready"; : >"$LOG"; with_stick || bad "the first start with a stick in"
+says "kit setup --country SE --name Norrvik" "$LOG"; says "useradd --create-home --groups wheel" "$LOG"
+says "secret-word" "$card/ovdj-label.txt"; if grep -q look-after-it "$card/"*; then bad "the admin's password is left on the card"; fi
+same "$(ls -A "$stick")" song.mp3
+# an older version looked on the stick, and said that the card was clean
+touch "$T/card-clean"; echo '{"version":1,"screens":[{"name":"Tablet"}]}' >"$T/screens.json"
+# a card that cannot be read, or without its files, is not said to be clean
+touch "$T/no-mount"; if with_stick later; then bad "clean without a look at the card"; fi; rm "$T/no-mount"
+mv "$card" "$card.full"; mkdir "$card"; if with_stick later; then bad "clean without a file to look at"; fi; rmdir "$card"; mv "$card.full" "$card"
+[ ! -e "$T/no-password-on-card" ] || bad "the card is marked as clean"
+with_stick later || bad "a start after a device has paired, with a stick in"
+if grep -q secret-word "$card/"*; then bad "the Wi-Fi's password is left on the card"; fi
+[ -e "$T/no-password-on-card" ] && [ ! -e "$T/card-clean" ] || bad "not marked as clean"
+same "$(ls -A "$stick")" song.mp3
+card=$T/card; rm "$T/no-password-on-card" "$T/screens.json"
+ok "the card is the one that the system runs from, and not a USB stick"
 
 # any program may have saved the file, and a phone writes a capital letter first (#521 to #523)
 for how in UTF-8 WINDOWS-1252 UTF-16 UTF-16LE UTF-16BE; do

@@ -2331,6 +2331,9 @@ It has only been tried in a virtual PC: never on a Pi.
 9. Write the image to the card anew, and write `password1` as the network's password in **ovdj-kit.txt**. Start the Pi with it. → The network is called
    **OV DJ**. Put the card in the computer: **ovdj-kit-problem.txt** says that the password is one of the first that are guessed, and **ovdj-label.txt**
    has another one, 15 letters in three groups. Join the network with it.
+10. Write the image to the card anew, and write only a name in **ovdj-kit.txt**. Put a USB stick with songs (FAT32) in the Pi, and start it. → The network has
+    your name. Join it with the password in **ovdj-label.txt** on the card, pair a phone, and start the Pi once more with the stick still in. Put the card and
+    then the stick in the computer. → **ovdj-label.txt** is on the card, without the password, and there is no such file on the stick (#888).
 
 ### G10. Update the kit from a USB stick **[HW] [2 PC]**
 

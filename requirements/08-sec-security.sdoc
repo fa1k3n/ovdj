@@ -418,11 +418,11 @@ STATUS: Implemented
 PRIORITY: M
 VERIFICATION: T, D
 CLAUSE: EN 18031-1 6.4
-ISSUES: #667, #523
+ISSUES: #667, #523, #888
 TITLE: Passwords are wiped from the card
 STATEMENT: A password that somebody writes in the card's text file is wiped at the first start. One that the box made is on its label file until the first start after a device has paired, and not after.
 CARRIED_OUT_BY: RP-194
-VERIFIED_BY: packaging/kit/test.sh; bench/hardening/attacks.py (kit_first_start); G9 step 6
+VERIFIED_BY: packaging/kit/test.sh; bench/hardening/attacks.py (kit_first_start); G9 steps 6, 10
 
 [REQUIREMENT]
 UID: SEC-30
