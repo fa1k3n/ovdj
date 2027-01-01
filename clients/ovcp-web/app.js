@@ -1147,6 +1147,12 @@ function main() {
     else Object.assign(other, { came: '', link: null, pin: null, at: other.wifi ? 'wifi' : other.old ? 'pin' : 'pair' });   // the next phone needs the Wi-Fi too
     drawOther(); askOther();
   };
+  // A key held down is one press (#885). The browser clicks the button again at each repeat of Enter, and a shortcut would start, stop,
+  // start…; and Who scored?, which the first press opened, would take the next for its answer, or a 1 held down for 11.
+  addEventListener('keydown', e => {
+    if (!e.repeat || !(e.key === 'Enter' && e.target.closest('button') || who && /^([0-9]|Enter)$/.test(e.key))) return;
+    e.preventDefault(); e.stopImmediatePropagation();
+  }, true);
   // Esc is Fade out, over this too (#697); with nothing to stop it closes
   addEventListener('keydown', e => {
     if (e.key !== 'Escape' || !other || !$('pairview').hidden) return;
