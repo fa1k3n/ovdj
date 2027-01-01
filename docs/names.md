@@ -33,7 +33,7 @@ ovdj.se. This is the list. Somebody who learned one of them, or helps by phone, 
 | **Media** | **Media** | The songs there are | Web, Desktop, manual |
 | **Library** | **Bibliotek** | In Web's Queue: the songs to take from | Web |
 | **Mixer** | **Mixer** | The levels of the lanes, the buses and the master | Desktop, manual |
-| **Automation & Alerts** | **Automation & larm** | What is done by itself (**automations / automationer**) and what it tells (**alerts / larm**) | Web, Desktop, manual |
+| **Automation & Alerts** | **Automation & larm** | What is done by itself (**automations / automationer**) and what it tells (**alerts / larm**) | Desktop, manual. Web has only **Automations / Automationer**, in the check before the game |
 | **Sessions** | **Sessioner** | What has been saved, and the game types to begin from. **A session / en session** is a saved game or evening | Desktop, manual |
 | **Setup** | **Inställningar** | The settings (#842) | Web, Desktop, display, manual |
 | **Game sheet** | **Matchprotokoll** | The events (**Händelser**), the line-ups and the officials (**Domare**) | Web, Desktop, manual, site |
@@ -127,14 +127,16 @@ In Setup: **Game / Match**, **Game time and match data / Matchtid och matchdata*
 
 ## Not the same yet
 
-Every text that the two apps' catalogues both have (473 at 9c033e1d, `{n}` and `%1` taken as alike) was compared, and the words above looked for in Web's, Desktop's and Engine's own.
+Every text that the two apps' catalogues both have (473 at 9c033e1d, `{n}` and `%1` taken as alike) was compared, and the words above looked for in Web's, Desktop's and Engine's own, and on the display.
 **Left out:** two that differ in punctuation alone, one that differs in an "och", and "None" (Ingen, Inga, Inget), which follows its noun. They are mended in
 [#916](https://github.com/fa1k3n/ovdj/issues/916). A row is taken away here when **every** place it names is mended. The last column is what it is to be.
 
 | | Web | Desktop | Is to be |
 |---|---|---|---|
 | Pairing, in Swedish | Parkoppla; but "Para ihop en enhet till" where the PIN page tells of Desktop's button. Engine's `pairing.unreadable`: "para ihop enheterna igen" | Para ihop, ihopparning; but "Parkopplade enheter" and "⋯ › Parkoppla en enhet till" | Parkoppla, in all of them at once |
-| Wrong PINs | efter felaktiga PIN-koder | efter fel PIN-koder | efter fel PIN-koder |
+| Wrong PINs | efter felaktiga PIN-koder | efter fel PIN-koder | efter fel PIN-koder. "För många felaktiga PIN-koder" is right, and so is the display's "För många felaktiga PIN" |
+| The display's word when a box is ready | Redo för matchen | Redo för matchen | Redo. The display (`ovdj-panel`) says Klar |
+| "Newest at the bottom", over the events | Nyast längst ner | Den nyaste längst ner | Nyast längst ner |
 | It answers ("Online") | På | Igång | Igång |
 | It does not ("Not connected") | Ingen kontakt; but "Inte ansluten" in the list of devices | Inte ansluten, also "till Engine" | Ingen kontakt, "med Engine". "Inte ansluten" is right for what has a cable, as the Stream Deck |
 | The page for how it looks | Screen / Skärm, in it Skin / Utseende | Look / Utseende | Look / Utseende |
@@ -166,6 +168,7 @@ Every text that the two apps' catalogues both have (473 at 9c033e1d, `{n}` and `
 | Nothing is cued | Ingen låt på tur | Ingen låt på tur | Ingen låt härnäst |
 | "Cued", "på tur", elsewhere | Cued / På tur; Cued and coming up / På tur och därefter | Låtarna på tur: …; låtarna som är på tur möts; den färgade är på tur | Next / Härnäst; Next and after it / Härnäst och därefter; Låtarna härnäst: …; låtarna härnäst möts; den färgade är härnäst |
 | A covered lane | In a sentence, Engine's `gametype.stop_music`, which both show: avbruten. As a word of its own, Covered / Avbruten: on a song's frame on Queue, and in the list of a shortcut's songs | övertäckt, in a sentence | In a sentence **täckt**. As a word of its own **Covered / Täckt**: in these two lists, unlike on a shortcut (#837), nothing else says why the song is there |
+| A shortcut without a name, in English | – | Pad / Genväg (`ovcpgame.cpp`) | Shortcut / Genväg |
 | The heading over the shortcuts after a game type | THE PADS AFTER / GENVÄGARNA EFTERÅT | The lanes after / Spåren efteråt | The shortcuts after / Genvägarna efteråt |
 | "box" in English, where the Swedish says Engine or here | "when the box restarts", "Once for each box.", "Keep me logged in on this box" | the same | "when Engine restarts", "Once for each Engine.", "Keep me logged in here" |
 | The address in the line at the bottom | – | Server … | Engine … |
