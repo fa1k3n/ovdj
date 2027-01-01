@@ -663,7 +663,7 @@
     </message>
     <message>
         <source>Open Setup</source>
-        <translation>Öppna Ställ in</translation>
+        <translation>Öppna Inställningar</translation>
     </message>
     <message>
         <source>Choose the game</source>
@@ -729,8 +729,8 @@
         <translation>Välj en låt i Media</translation>
     </message>
     <message>
-        <source>Stop music</source>
-        <translation>Stoppa musiken</translation>
+        <source>Fade out</source>
+        <translation>Tona ut</translation>
     </message>
     <message>
         <source>Stop now</source>
@@ -830,7 +830,7 @@
     </message>
     <message>
         <source>Deck %1 has no shortcut: choose one in Setup › Controllers</source>
-        <translation>Däck %1 har ingen genväg: välj en i Ställ in › Kontroller</translation>
+        <translation>Däck %1 har ingen genväg: välj en i Inställningar › Kontroller</translation>
     </message>
     <message>
         <source>This device may not do that (pair it with Engine)</source>
@@ -1210,8 +1210,8 @@
         <translation>Speaker</translation>
     </message>
     <message>
-        <source>Stop music</source>
-        <translation>Stoppa musiken</translation>
+        <source>Fade out</source>
+        <translation>Tona ut</translation>
     </message>
     <message>
         <source>Stop now</source>
@@ -1853,7 +1853,7 @@
     </message>
     <message>
         <source>It does not know this computer yet: pair it in Setup.</source>
-        <translation>Den känner inte den här datorn än: para ihop dem i Ställ in.</translation>
+        <translation>Den känner inte den här datorn än: para ihop dem i Inställningar.</translation>
     </message>
     <message>
         <source>No answer from %1. Is it on, and is this computer on the same network?</source>
@@ -3145,7 +3145,7 @@
     </message>
     <message>
         <source>PFL: nobody hears the headphones (Setup › Sound)</source>
-        <translation>PFL: ingen hör hörlurarna (Ställ in › Ljud)</translation>
+        <translation>PFL: ingen hör hörlurarna (Inställningar › Ljud)</translation>
     </message>
     <message>
         <source>PFL is on: this lane is in the headphones</source>
@@ -3438,16 +3438,16 @@
         <translation>Inget deck</translation>
     </message>
     <message>
-        <source>F1–F8 shortcuts · Space plays the song · Esc stop music</source>
-        <translation>F1–F8 genvägar · Mellanslag spelar låten · Esc stoppar musiken</translation>
+        <source>F1–F8 shortcuts · Space plays the song · Esc fades out</source>
+        <translation>F1–F8 genvägar · Mellanslag spelar låten · Esc tonar ut</translation>
     </message>
     <message>
-        <source>F1–F8 shortcuts · Space plays the lane · Esc stop music</source>
-        <translation>F1–F8 genvägar · Mellanslag spelar spåret · Esc stoppar musiken</translation>
+        <source>F1–F8 shortcuts · Space plays the lane · Esc fades out</source>
+        <translation>F1–F8 genvägar · Mellanslag spelar spåret · Esc tonar ut</translation>
     </message>
     <message>
-        <source>F1–F8 shortcuts · Space stop/play · Esc stop music</source>
-        <translation>F1–F8 genvägar · Mellanslag stoppa/spela · Esc stoppar musiken</translation>
+        <source>F1–F8 shortcuts · Space stop/play · Esc fades out</source>
+        <translation>F1–F8 genvägar · Mellanslag stoppa/spela · Esc tonar ut</translation>
     </message>
 </context>
 <context>
@@ -3466,7 +3466,7 @@
     </message>
     <message>
         <source>PFL: nobody hears the headphones (Setup › Sound)</source>
-        <translation>PFL: ingen hör hörlurarna (Ställ in › Ljud)</translation>
+        <translation>PFL: ingen hör hörlurarna (Inställningar › Ljud)</translation>
     </message>
     <message>
         <source>PFL is on: this bus is in the headphones</source>
@@ -3493,7 +3493,7 @@
     </message>
     <message>
         <source>It takes a minute. You can do it later in Setup › Network.</source>
-        <translation>Det tar en minut. Du kan göra det senare i Ställ in › Nätverk.</translation>
+        <translation>Det tar en minut. Du kan göra det senare i Inställningar › Nätverk.</translation>
     </message>
     <message>
         <source>Country</source>
@@ -3537,7 +3537,7 @@
     </message>
     <message>
         <source>For your other computers with %1: they pair with it, without a PIN. Leave it empty to do it later in Setup › %2.</source>
-        <translation>För dina andra datorer med %1: de parkopplas med det, utan PIN-kod. Lämna det tomt för att göra det senare i Ställ in › %2.</translation>
+        <translation>För dina andra datorer med %1: de parkopplas med det, utan PIN-kod. Lämna det tomt för att göra det senare i Inställningar › %2.</translation>
     </message>
     <message>
         <source>If it does not work within a minute, the network %1 comes back.</source>
@@ -3619,8 +3619,8 @@
         <translation>Pausa</translation>
     </message>
     <message>
-        <source>Stop music</source>
-        <translation>Stoppa musiken</translation>
+        <source>Fade out</source>
+        <translation>Tona ut</translation>
     </message>
     <message>
         <source>Stop now</source>
@@ -3862,8 +3862,8 @@
         <translation>Stoppa nu</translation>
     </message>
     <message>
-        <source>Stop music</source>
-        <translation>Stoppa musiken</translation>
+        <source>Fade out</source>
+        <translation>Tona ut</translation>
     </message>
     <message>
         <source>Cuts all sound at once</source>
@@ -4002,8 +4002,8 @@
         <translation>Speaker</translation>
     </message>
     <message>
-        <source>Stop music</source>
-        <translation>Stoppa musiken</translation>
+        <source>Fade out</source>
+        <translation>Tona ut</translation>
     </message>
     <message>
         <source>Transition</source>
@@ -4035,7 +4035,7 @@
     </message>
     <message>
         <source>Nobody would hear it: turn on the headphones on this computer in Setup › Sound</source>
-        <translation>Ingen skulle höra det: slå på hörlurarna på den här datorn i Ställ in › Ljud</translation>
+        <translation>Ingen skulle höra det: slå på hörlurarna på den här datorn i Inställningar › Ljud</translation>
     </message>
     <message>
         <source>Headphones: Spotify is busy in the arena, and plays one song at a time</source>
@@ -4063,7 +4063,7 @@
     </message>
     <message>
         <source>Nobody hears the headphones: see Setup › Sound</source>
-        <translation>Ingen hör hörlurarna: se Ställ in › Ljud</translation>
+        <translation>Ingen hör hörlurarna: se Inställningar › Ljud</translation>
     </message>
     <message>
         <source>Mark read</source>
@@ -4335,7 +4335,7 @@
     </message>
     <message>
         <source>Pick a game in Setup to follow its events.</source>
-        <translation>Välj en match i Ställ in för att följa dess händelser.</translation>
+        <translation>Välj en match i Inställningar för att följa dess händelser.</translation>
     </message>
     <message>
         <source>No events yet.</source>
@@ -4829,7 +4829,7 @@
     </message>
     <message>
         <source>Setup</source>
-        <translation>Ställ in</translation>
+        <translation>Inställningar</translation>
     </message>
     <message>
         <source>Arena sound</source>
@@ -5116,7 +5116,7 @@
     </message>
     <message>
         <source>For a game %1 does not report. A short form left empty is made from the name. A new game keeps the teams; following a game on %1 (Setup) takes its teams.</source>
-        <translation>För en match som inte finns på %1. En tom kortform görs av namnet. En ny match behåller lagen; att följa en match på %1 (Ställ in) tar dess lag.</translation>
+        <translation>För en match som inte finns på %1. En tom kortform görs av namnet. En ny match behåller lagen; att följa en match på %1 (Inställningar) tar dess lag.</translation>
     </message>
     <message>
         <source>Saved sessions · %1</source>
@@ -6010,7 +6010,7 @@
     </message>
     <message>
         <source>Spotify is off or not logged in (Setup › Spotify)</source>
-        <translation>Spotify är av eller inte inloggat (Ställ in › Spotify)</translation>
+        <translation>Spotify är av eller inte inloggat (Inställningar › Spotify)</translation>
     </message>
     <message>
         <source>Spotify could not be asked</source>
@@ -6173,7 +6173,7 @@
     </message>
     <message>
         <source>Spotify is off or not logged in (Setup › Spotify)</source>
-        <translation>Spotify är av eller inte inloggat (Ställ in › Spotify)</translation>
+        <translation>Spotify är av eller inte inloggat (Inställningar › Spotify)</translation>
     </message>
     <message>
         <source>Nothing found at that link</source>
@@ -6729,7 +6729,7 @@
     </message>
     <message>
         <source>Setup › %1 › Pair another device</source>
-        <translation>Ställ in › %1 › Para ihop en enhet till</translation>
+        <translation>Inställningar › %1 › Para ihop en enhet till</translation>
     </message>
     <message>
         <source>On the computer with %1: %2</source>
@@ -6814,8 +6814,8 @@
         <translation>Någon annan på matchkortet</translation>
     </message>
     <message>
-        <source>Stop music</source>
-        <translation>Stoppa musiken</translation>
+        <source>Fade out</source>
+        <translation>Tona ut</translation>
     </message>
     <message>
         <source>Stop now</source>
@@ -6957,8 +6957,8 @@
         <translation>Lämna över</translation>
     </message>
     <message>
-        <source>Stop music</source>
-        <translation>Stoppa musiken</translation>
+        <source>Fade out</source>
+        <translation>Tona ut</translation>
     </message>
     <message>
         <source>Shortcuts</source>
@@ -7002,7 +7002,7 @@
     </message>
     <message>
         <source>The wheel is heard in the headphones, and nobody has them on: see Setup › Sound</source>
-        <translation>Hjulet hörs i hörlurarna, och ingen har dem på: se Ställ in › Ljud</translation>
+        <translation>Hjulet hörs i hörlurarna, och ingen har dem på: se Inställningar › Ljud</translation>
     </message>
 </context>
 <context>
@@ -7617,7 +7617,7 @@
     </message>
     <message>
         <source>To finish it later: Setup › Look › Show the tour again.</source>
-        <translation>Gör klart den senare: Ställ in › Utseende › Visa rundturen igen.</translation>
+        <translation>Gör klart den senare: Inställningar › Utseende › Visa rundturen igen.</translation>
     </message>
     <message>
         <source>Close</source>
@@ -7768,8 +7768,8 @@
         <translation>Kvar att göra: %1.</translation>
     </message>
     <message>
-        <source>While something is heard, a bar at the bottom of every page has Pause, Stop music, which fades out, and Stop now, which is silent at once.</source>
-        <translation>Medan något hörs har en rad längst ner på varje sida Pausa, Stoppa musiken, som tonar ut, och Stoppa nu, som tystar direkt.</translation>
+        <source>While something is heard, a bar at the bottom of every page has Pause, Fade out, and Stop now, which is silent at once.</source>
+        <translation>Medan något hörs har en rad längst ner på varje sida Pausa, Tona ut och Stoppa nu, som tystar direkt.</translation>
     </message>
     <message>
         <source>Done</source>
@@ -7777,7 +7777,7 @@
     </message>
     <message>
         <source>More in Setup.</source>
-        <translation>Mer finns i Ställ in.</translation>
+        <translation>Mer finns i Inställningar.</translation>
     </message>
     <message>
         <source>There are no songs in the music folder yet, so these are still empty: %1.</source>
@@ -7789,7 +7789,7 @@
     </message>
     <message>
         <source>The tour closes while music plays. Setup › Look › Show the tour again.</source>
-        <translation>Rundturen stängs medan musik spelas. Ställ in › Utseende › Visa rundturen igen.</translation>
+        <translation>Rundturen stängs medan musik spelas. Inställningar › Utseende › Visa rundturen igen.</translation>
     </message>
     <message>
         <source>There is a game called %1 already. Write another name.</source>
@@ -7901,7 +7901,7 @@
     <name>WifiList</name>
     <message>
         <source>To let Engine join another network, connect to ovdj.local first, in Setup › %1. The address it has now will not work there.</source>
-        <translation>För att Engine ska kunna ansluta till ett annat nät: anslut först till ovdj.local, i Ställ in › %1. Adressen den har nu fungerar inte där.</translation>
+        <translation>För att Engine ska kunna ansluta till ett annat nät: anslut först till ovdj.local, i Inställningar › %1. Adressen den har nu fungerar inte där.</translation>
     </message>
     <message>
         <source>Looking for networks…</source>
@@ -7947,8 +7947,8 @@
         <translation>Genväg</translation>
     </message>
     <message>
-        <source>Stop music</source>
-        <translation>Stoppa musiken</translation>
+        <source>Fade out</source>
+        <translation>Tona ut</translation>
     </message>
     <message>
         <source>Stop now</source>
@@ -8001,10 +8001,6 @@
     <message>
         <source>Nothing cued</source>
         <translation>Ingen låt på tur</translation>
-    </message>
-    <message>
-        <source>Fade out</source>
-        <translation>Tona ut</translation>
     </message>
     <message>
         <source>No fade</source>

@@ -108,7 +108,7 @@ try {
     await other.context().close();
   });
 
-  await check('RW-18 Stop music fades, Stop now cuts: each sounding or covered lane, the lowest first', async () => {
+  await check('RW-18 Fade out fades, Stop now cuts: each sounding or covered lane, the lowest first', async () => {
     // The break music plays (from the Pause check); a goal song covers it.
     await hook('/fake/play?lane=1-60');
     await page.waitForSelector('[data-key="pad:1-60"].playing');
@@ -131,7 +131,7 @@ try {
     assert.deepEqual((await log()).ran.slice(n).filter(c => c.startsWith('STOP')), ['STOP 2-10 MIX 0'], 'per lane, no fade');
     const bg = await page.$eval('#stopnow', el => getComputedStyle(el).backgroundColor);
     const bg2 = await page.$eval('#stop', el => getComputedStyle(el).backgroundColor);
-    assert.notEqual(bg, bg2, 'Stop now looks different from Stop music');
+    assert.notEqual(bg, bg2, 'Stop now looks different from Fade out');
   });
 
   await check('RW-34 a hand-over that is set: the playing shortcut says where it goes, and the other NEXT', async () => {
@@ -159,7 +159,8 @@ try {
   await check('RW-45 a transition is armed here or elsewhere, stays, and each shortcut says how it would come in', async () => {
     const armed = () => page.$$eval('#arms .armed', l => l.map(e => e.dataset.arm + (e.getAttribute('aria-pressed') === 'true' ? '' : ' not said')));
     assert.deepEqual(await armed(), ['cut']);
-    assert.deepEqual(await page.$$eval('#arms button', l => l.map(e => e.getAttribute('aria-label'))), ['Cut', 'Crossfade, 4 s', 'On the beat, 8 beats']);
+    assert.deepEqual(await page.$$eval('#arms button', l => l.map(e => e.title)), ['Cut', 'Crossfade, 4 s', 'On the beat, 8 beats']);
+    assert.deepEqual(await page.$$eval('#arms button', l => l.map(e => e.textContent)), ['Cut', 'Fade', 'Beat'], 'a phone has no tooltip (#842)');
     await hook('/fake/play?lane=1-20&clip=pause/organ-loop&now=1&at=5000');
     await page.waitForSelector('[data-key="pad:1-20"].playing');
     assert.equal(await page.$$eval('.how', l => l.length), 0, 'a cut says nothing');
@@ -191,7 +192,7 @@ try {
     await page.waitForSelector('#pz', { state: 'hidden' });
   });
 
-  await check('RW-46 Esc closes what is open, and with nothing open it is Stop music, on every page (#709)', async () => {
+  await check('RW-46 Esc closes what is open, and with nothing open it is Fade out, on every page (#709)', async () => {
     const heard = () => page.waitForSelector('body.heard'), silent = () => page.waitForSelector('body:not(.heard)', { state: 'attached' });
     const stops = async () => (await log()).ran.filter(c => c.startsWith('STOP')).length;
     for (const nav of ['#nav-game', '#nav-songs', '#nav-setup']) {
@@ -879,7 +880,7 @@ try {
     await sleep(300);
     const ann = await count(n0, /^MIXER 1 DUCK /);
     if (ann !== 40) lost.push(`announce ${ann}/40`);
-    // Stop music: the storm starts Break music again after each.
+    // Fade out: the storm starts Break music again after each.
     n0 = (await log()).received.length;
     for (let i = 0; i < 40; i++) { await page.waitForSelector('[data-key="pad:1-20"].playing, [data-key="pad:1-20"].suspended'); await tap('#stop'); await sleep(150); }
     await sleep(300);
@@ -1100,7 +1101,7 @@ try {
     await sv.waitForSelector('#conn.ok');
     const said = q => sv.evaluate(q => document.querySelector(q).textContent, q);
     assert.equal(await said('#conn'), words.Connected);
-    assert.equal(await said('#stop b'), words['Stop music']);
+    assert.equal(await said('#stop b'), words['Fade out']);
     assert.match(await said('#ann'), new RegExp(words.Announce));
     assert.equal(await sv.evaluate(() => document.documentElement.lang), 'sv');
     if (SHOTS) await sv.screenshot({ path: path.join(SHOTS, 'swedish.png') });
@@ -1215,7 +1216,7 @@ try {
     await p.waitForFunction(() => !document.getElementById('now').classList.contains('quiet'));
     await w.waitForSelector('#ready', { state: 'hidden' });   // each page hears of it in its own time
     const over = await p.evaluate(() => { const r = document.getElementById('stop').getBoundingClientRect(); return !!document.elementFromPoint(r.left + r.width / 2, r.top + r.height / 2).closest('#stop'); });
-    assert.ok(over, 'Stop music can be pressed with the page open');
+    assert.ok(over, 'Fade out can be pressed with the page open');
     await pic(p, 'check-music-phone');
     await w.keyboard.press('Escape');
     assert.equal(await w.isVisible('#check'), false);
@@ -1507,6 +1508,66 @@ try {
     await v.close();
     assert.deepEqual(errors, []);
     for (const g of [w, t, p, s]) await g.context().close();
+  });
+
+  await check('RW-31 nothing lies over anything on a phone, in either language, with any team (#842)', async () => {
+    const hooked = async (w, h, locale) => {
+      const c = await browser.newContext({ viewport: { width: w, height: h }, isMobile: w < 600, hasTouch: true, locale, timezoneId: TZ }), p = await c.newPage();
+      await p.goto(BASE + '/'); await p.waitForSelector('#conn.ok'); await p.waitForSelector('#arm-crossfade.armed'); await p.waitForSelector('.pad .how');
+      return p;
+    };
+    await page.click('#nav-game');
+    await hook('/fake/play?lane=1-60');
+    await page.waitForSelector('[data-key="pad:1-60"].playing');
+    await page.click('#arm-crossfade');
+    for (const [w, h] of [[320, 568], [360, 740], [390, 844], [430, 932], [600, 900], [768, 1024], [1024, 768]]) for (const locale of ['sv-SE', 'en-GB']) {
+      const p = await hooked(w, h, locale);
+      for (const team of ['BORTA', 'WMWMWMWM']) {
+        // the worst a card can say: a song that is skipped, with how it goes over
+        const wrong = await p.evaluate(team => {
+          document.querySelectorAll('.score .t').forEach(e => { e.textContent = team; });
+          const pad = document.querySelector('.pad:has(.how)'), said = pad.querySelector('.st') || pad.querySelector('.ic').insertAdjacentElement('afterend', document.createElement('span'));
+          said.className = 'st gone'; said.textContent = 'HOPPAR ÖVER 1 SAKNAD';
+          const box = e => e.getBoundingClientRect(), out = [];
+          const over = (a, b) => { const x = box(a), y = box(b); return x.left < y.right - 1 && y.left < x.right - 1 && x.top < y.bottom - 1 && y.top < x.bottom - 1; };
+          const seen = q => [...document.querySelectorAll(q)].filter(e => e.offsetWidth);
+          for (const a of seen('.score .t,.score .n,.score .clk,.score .pen')) for (const b of seen('.brand img,.brand div,#conn,#menubtn')) if (over(a, b)) out.push(`${a.className} over ${b.id || 'the icon'}`);
+          for (const e of seen('.now button,.nav button,.arms button')) {
+            const r = document.createRange(); r.selectNodeContents(e); const t = r.getBoundingClientRect(), x = box(e), room = e.closest('.now') ? 6 : 0;
+            if (t.left < x.left + room || t.right > x.right - room) out.push(`${e.textContent.trim()} runs out`);
+          }
+          for (const e of seen('.pad')) {
+            const parts = [...e.querySelectorAll('.st,.how,.cover.pa,.ic,b,.tr')].filter(c => c.offsetWidth), x = box(e);
+            for (const c of parts) if (box(c).right > x.right - 4) out.push(`${c.className} at the edge of ${e.querySelector('b').textContent}`);
+            const [st, how, cover] = ['.st', '.how', '.cover.pa'].map(q => parts.find(c => c.matches(q)));
+            for (const [a, b] of [[st, how], [st, cover], [how, cover]]) if (a && b && over(a, b)) out.push(`${a.className} over ${b.className}`);
+          }
+          if (document.documentElement.scrollWidth > innerWidth) out.push('wider than the screen');
+          // the names that are always short enough are whole, also with two figures and the longest word for where the time comes from
+          document.querySelectorAll('.score .n').forEach(e => { e.textContent = '12'; });
+          const src = document.querySelector('.score .src'); if (src) src.textContent = 'För hand';
+          for (const names of [['HEMMA', 'BORTA'], ['MODO', 'LHF'], ['HOME', 'AWAY']]) {
+            [...document.querySelectorAll('.score .t')].forEach((e, i) => { e.textContent = names[i]; });
+            for (const e of document.querySelectorAll('.score .t')) if (e.scrollWidth > e.clientWidth) out.push(`${e.textContent} is cut`);
+          }
+          const top = box(document.querySelector('.top'));
+          for (const e of document.querySelectorAll('.score .clk small')) if (e.offsetWidth && (box(e).bottom > top.bottom || box(e).top < top.top)) out.push(`${e.textContent} outside the bar`);
+          const left = document.querySelector('.now .left');
+          if (left.offsetWidth && over(left, document.querySelector('.now button'))) out.push('the time left is under Pause');
+          for (const e of seen('.pad.playing .st')) if (e.scrollWidth > e.clientWidth) out.push(`${e.textContent} is cut`);
+          return out;
+        }, team);
+        assert.deepEqual(wrong, [], `${w} × ${h}, ${locale}, ${team}`);
+      }
+      if (locale === 'sv-SE') {
+        assert.equal((await p.textContent('#stop b')), 'Tona ut'); assert.equal((await p.textContent('#stopnow b')), 'Stoppa nu');
+        assert.equal((await p.textContent('#nav-setup')).trim(), 'Inställningar');
+        assert.deepEqual(await p.$$eval('#arms button', l => l.map(e => e.textContent)), ['Klipp', 'Tona', 'Beat']);
+        if (SHOTS && w === 390) await p.screenshot({ path: path.join(SHOTS, 'phone-worst.png') });
+      }
+      await p.context().close();
+    }
+    await page.click('#arm-cut'); await page.click('#stop');
   });
 } finally {
   await browser.close();

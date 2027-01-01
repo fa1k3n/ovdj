@@ -38,7 +38,7 @@ Adding The Stream Deck Shows The Server's Lanes On Its Keys
     # the lanes of a normal match, by channel, the highest layer first
     Deck Key Should Be    0    label    Home goal
     Deck Key Should Be    0    sub    Nothing cued
-    Deck Key Should Be    8    label    Stop music
+    Deck Key Should Be    8    label    Fade out
     # no keys for the score, the clock or a new game (SD-26)
     Deck Key Should Be    16    label    ${EMPTY}
     Take Screenshot    deck-settings
@@ -122,11 +122,11 @@ The Keys Are One Grid, Set In Setup
     Plug In Deck Model    mini
     Stream Deck Should Be    model    mini
     Text Should Be    control-status    Connected
-    # as large as the deck: three shortcuts, then Stop music, Announce, Stop now
+    # as large as the deck: three shortcuts, then Fade out, Announce, Stop now
     Text Should Be    deck-cols    3
     Text Should Be    deck-rows    2
     Deck Key Should Be    0    label    Home goal
-    Deck Key Should Be    3    label    Stop music
+    Deck Key Should Be    3    label    Fade out
     Deck Key Should Be    4    label    Announce
     Deck Key Should Be    5    label    Stop now
     Should Not Be Visible    deck-part
@@ -145,7 +145,7 @@ The Keys Are One Grid, Set In Setup
     Text Should Be    deck-cols    4
     Text Should Contain    deck-part    3 × 2 keys
     Text Should Be    deck-edit-3    ${EMPTY}
-    Deck Key Should Be    3    label    Stop music
+    Deck Key Should Be    3    label    Fade out
     Take Screenshot    deck-editor    item=deck-grid
     Deck Pictures    deck-mini
     Click    deck-size-auto

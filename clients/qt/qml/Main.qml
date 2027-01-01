@@ -309,7 +309,7 @@ Window {
             }
             Txt { anchors.right: parent.right; anchors.rightMargin: 20; height: parent.height; u: true; px: 12; color: Rink.mute
                   objectName: "footer-keys"
-                  text: win.view === "tracks" ? qsTr("F1–F8 shortcuts · Space plays the song · Esc stop music") : win.view === "planning" && !(page.item && page.item.byCard) ? qsTr("F1–F8 shortcuts · Space plays the lane · Esc stop music") : qsTr("F1–F8 shortcuts · Space stop/play · Esc stop music") }
+                  text: win.view === "tracks" ? qsTr("F1–F8 shortcuts · Space plays the song · Esc fades out") : win.view === "planning" && !(page.item && page.item.byCard) ? qsTr("F1–F8 shortcuts · Space plays the lane · Esc fades out") : qsTr("F1–F8 shortcuts · Space stop/play · Esc fades out") }
         }
 
         // an update for a kit (#490): never on In-game, nor over the Mixer's faders
