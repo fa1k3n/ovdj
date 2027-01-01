@@ -5,11 +5,12 @@ use std::time::{Duration, Instant};
 
 use serde_json::Value;
 
-use crate::{Found, Kind, Link, MAX_TRACKS, TOKEN, Track, Wanted, likeliest};
+use crate::{Found, Kind, Link, MAX_TRACKS, Track, Wanted, likeliest};
 
 /// What the web player needs: playing, and reading the account's name.
 pub const SCOPES: &[&str] = &["streaming", "user-read-email", "user-read-private", "user-read-playback-state", "user-modify-playback-state"];
-/// How [`refresh`] fails when there is no way to Spotify now, and when the login is no longer one.
+/// How [`refresh`] begins its failure when Spotify does not answer properly just now, which passes; and how it fails when the login is no
+/// longer one.
 pub const AWAY: &str = "Cannot reach Spotify";
 pub const EXPIRED: &str = "The Spotify login has expired. Log in again.";
 const API: &str = "https://api.spotify.com/v1";
@@ -33,16 +34,21 @@ pub fn http() -> reqwest::Client {
 }
 
 /// A new access token from the refresh token. Spotify may hand out a new refresh token too: it goes into `saved`.
-pub async fn refresh(http: &reqwest::Client, saved: &mut Saved) -> Result<Token, String> {
+pub async fn refresh(http: &reqwest::Client, url: &str, saved: &mut Saved) -> Result<Token, String> {
     let r = http
-        .post(TOKEN)
+        .post(url)
         .form(&[("grant_type", "refresh_token"), ("refresh_token", saved.refresh.as_str()), ("client_id", saved.client_id.as_str())])
         .send()
         .await
         .map_err(|e| format!("{AWAY}: {e}"))?;
-    let ok = r.status().is_success();
-    let v: Value = r.json().await.map_err(|e| format!("Spotify sent something unexpected: {e}"))?;
-    if !ok {
+    let status = r.status();
+    // Spotify's own trouble, or a page of something in between (#871): it says nothing of the login
+    let passing = || format!("{AWAY}: it answered {}", status.as_u16());
+    if status.is_server_error() || status.as_u16() == 429 {
+        return Err(passing());
+    }
+    let v: Value = r.json().await.map_err(|_| passing())?;
+    if !status.is_success() {
         return Err(match v["error"].as_str() {
             Some("invalid_grant") => EXPIRED.into(),
             _ => format!("Spotify did not renew the login: {}", v["error_description"].as_str().or(v["error"].as_str()).unwrap_or("unknown error")),
