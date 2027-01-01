@@ -608,6 +608,11 @@ model {
           path 'clients/qt/src/shortcuts'
         }
       }
+      heldkeys = module 'heldkeys' {
+        metadata {
+          path 'clients/qt/src/heldkeys'
+        }
+      }
       keyedmodel = module 'keyedmodel' {
         metadata {
           path 'clients/qt/src/keyedmodel'

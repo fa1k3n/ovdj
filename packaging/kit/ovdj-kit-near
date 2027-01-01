@@ -1,0 +1,13 @@
+#!/bin/bash
+# The networks that the kit is on, for ovdj-kit-out.nft (#918): a place may have public addresses for its own devices. It follows the routes, and
+# the cards that come and go. Not a script of NetworkManager's: SELinux lets none of those change the firewall.
+set -euo pipefail
+near() {
+    local all
+    all=$(ip -4 -o route show table main scope link | awk '$1 ~ /^[0-9]/ { print $1 }' | sort -u | paste -sd,)
+    { echo "flush set inet ovdj-kit-out near"; [ -z "$all" ] || echo "add element inet ovdj-kit-out near { $all }"; } | nft -f -
+}
+exec 3< <(exec ip -4 monitor route address link)
+near
+while read -r _ <&3; do near; done
+exit 1   # the monitor ended: systemd starts this again

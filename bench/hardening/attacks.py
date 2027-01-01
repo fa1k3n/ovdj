@@ -493,6 +493,51 @@ OUT = "10.9.9.1"
 
 
 @attack
+def silent_web():
+    """Four addresses take every place on the web port and on MCP's with half a request, and send no more (#864, #865). The places come free by themselves."""
+    if not apart("silent_web"):
+        return
+    from engine import free_port
+    for n in range(2, 7):
+        subprocess.run(["ip", "addr", "add", f"10.9.9.{n}/24", "dev", "d0"], check=True)
+    mcp = free_port()
+    with Engine("a-silent", f'[mcp]\nenabled = true\naddress = "0.0.0.0"\nport = {mcp}\n', listen="0.0.0.0") as e:
+        c = ready(e)
+
+        def half(n, port):
+            s = socket.create_connection((OUT, port), 5, (f"10.9.9.{n}", 0))
+            s.sendall(b"GET / HTTP/1.1\r\n")
+            return s
+
+        def another():
+            """Whether one more device is answered."""
+            try:
+                s = half(6, e.ws)
+                s.sendall(f"Host: {OUT}\r\n\r\n".encode())
+                s.settimeout(3)
+                return s.recv(100).startswith(b"HTTP/1.1")
+            except OSError:
+                return False
+
+        files = lambda: len(os.listdir(f"/proc/{e.proc.pid}/fd"))
+        before = files()
+        held = [half(n, port) for n in range(2, 6) for port in [e.ws] * 32 + [mcp] * 32]
+        # and far more on MCP's than there is room for
+        more = [half(6, mcp) for _ in range(900)]
+        time.sleep(1)
+        print(f"    {len(held) + len(more)} connections, {files() - before} files open; another device: {'answered' if another() else 'no room'}", flush=True)
+        if files() - before > 300:
+            raise Broken("files", f"{files() - before} files open for other computers")
+        for _ in range(9):
+            quick(c, "with every place taken")
+            time.sleep(2)
+        if not another():
+            raise Broken("places", "the places of silent connections do not come free")
+        print(f"    after 18 s: {files() - before} files open, another device is answered", flush=True)
+        quick(c, "after it")
+
+
+@attack
 def outsider():
     """A computer on the arena's network: not paired, read only, or paired and no admin. It gets and changes no more than it may."""
     if not apart("outsider"):

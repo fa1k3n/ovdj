@@ -1101,6 +1101,12 @@ void OvcpGame::standbyPress(const QString &which) {
         sendAll(p.lost.cmds, tr("Switch to standby"), "standby");
 }
 
+void OvcpGame::setShown(const QJsonObject &show) {
+    m_show = show;
+    if (!showsScore() && !showsClock())
+        m_edit.clear(); // nothing is left to set
+}
+
 void OvcpGame::toggleScoreEditor() {
     if (!m_edit.isEmpty())
         m_edit.clear();
@@ -1123,7 +1129,7 @@ void OvcpGame::scoreByHand() {
 void OvcpGame::runClock(bool on) { act(QString("MATCH SET RUN ") + (on ? "ON" : "OFF"), tr("The clock"), "clock"); }
 
 bool OvcpGame::setClock(const QString &typed) {
-    const QString cmd = clockCommand(typed, m_match.value("period"), m_match.value("format").toObject());
+    const QString cmd = clockCommand(typed, m_match.value("period"), m_match.value("format").toObject(), m_match.value("span").toObject());
     if (!cmd.isEmpty())
         act(cmd, tr("The clock"), "clock:set");
     return !cmd.isEmpty();
@@ -1206,8 +1212,10 @@ void OvcpGame::applyState(const QJsonObject &st) {
         m_measured = st.value("loudness").toObject();
     if (st.contains("points"))
         m_points = st.value("points").toObject();
-    if (st.contains("points")) // the whole state: without a sport, there is none
+    if (st.contains("points")) { // the whole state: without a sport, there is none
         m_sport = st.value("sport").toString();
+        setShown(st.value("show").toObject());
+    }
     if (st.contains("transition"))
         m_transition = st.value("transition").toObject();
     if (st.contains("gains"))
@@ -1425,6 +1433,7 @@ void OvcpGame::onEvent(const QString &name, const QJsonObject &b) {
     }
     if (name == "GAMETYPE") { // the sport was chosen (#441)
         m_sport = b.value("sport").toString();
+        setShown(b.value("show").toObject());
         rebuild(); // a card is shown in a show only
         return;
     }
@@ -1973,15 +1982,16 @@ void OvcpGame::buildScore() {
     // by the site the game is on, whatever gives its time (#649); by the sport when no site feeds anything
     const bool followed = feed.site() || feedOf(m, m_ovr, "matchdata").site();
     const bool hockey = followed ? site() == "ovr" : m_sport != "handball" && m_sport != "basketball";
-    const int length = periodLength(per, m.value("format").toObject());
+    const QJsonObject span = m.value("span").toObject();
+    const int length = periodLength(per, m.value("format").toObject(), span);
     m_score = {{"home", h},
                {"away", a},
                {"homeCode", home},
                {"awayCode", away},
                {"top", pre ? (hockey ? tr("Puck drop") : tr("Start")) : perTxt},
-               {"clock", pre ? hhmm(st) : clockInPeriod(clock, per, m.value("format").toObject())},
+               {"clock", pre ? hhmm(st) : clockInPeriod(clock, per, m.value("format").toObject(), span)},
                // for the editor (#687): the clock alone, and the last that can be set
-               {"time", clock.isEmpty() ? QString() : clockInPeriod(clock, per, m.value("format").toObject())},
+               {"time", clock.isEmpty() ? QString() : clockInPeriod(clock, per, m.value("format").toObject(), span)},
                {"length", length < 0 ? QString() : mmss(qint64(length) * 1000)},
                {"pre", pre},
                {"running", m.value("running").toBool()},
@@ -2067,7 +2077,7 @@ static QString player(const QJsonValue &v) {
 void OvcpGame::buildSheet() {
     const QString game = m_ovr.value("game").toString(), on = siteName(site());
     // Every screen shows the Game sheet while a site gives the match data (#40, #191, #467).
-    const bool show = feedOf(m_match, m_ovr, "matchdata").site();
+    const bool show = showsScore() && feedOf(m_match, m_ovr, "matchdata").site();
     const QString tab = m_mode == "collapsed" ? QString() : m_tab;
     if (tab == "events")
         m_badge = 0;

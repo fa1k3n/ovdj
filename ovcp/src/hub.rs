@@ -19,7 +19,7 @@ use crate::health::{self, Health};
 use crate::instance::Saved;
 use crate::line::{
     self, Addr, AutomationOp, Command, GameTypeOp, LaneOp, NetworkOp, OutputLevel, PairWith, PasswordOp, Refusal, Secret, ServiceOp, SessionOp,
-    StreamingOp, Then, Topic, UpdateOp, Uses, VenueOp,
+    ShowWhat, StreamingOp, Then, Topic, UpdateOp, Uses, VenueOp,
 };
 use crate::loan;
 use crate::pair::{self, PairError, Pairing, Role, Shut};
@@ -680,6 +680,7 @@ impl Hub {
                 score: self.game.time.score,
                 period: self.game.time.period,
                 clock: self.game.time.clock.clone(),
+                span: self.game.time.span,
                 ..SavedMatch::default()
             };
         } else {
@@ -1728,9 +1729,20 @@ impl Hub {
                 let said = json!({"sport": sport});
                 if self.core.sport != sport {
                     self.core.sport = sport;
-                    fx.events.push(Event { name: "GAMETYPE", topic: Topic::State, body: said.as_object().expect("an object").clone() });
+                    self.gametype_event(fx);
                 }
                 Ok(said)
+            }
+            GameTypeOp::Show(what, on) => {
+                let was = self.core.show;
+                match what {
+                    ShowWhat::Score => self.core.show.score = on,
+                    ShowWhat::Clock => self.core.show.clock = on,
+                }
+                if self.core.show != was {
+                    self.gametype_event(fx);
+                }
+                Ok(json!({"show": self.core.show}))
             }
             GameTypeOp::Check(json) => gametype::check(&self.core, &gametype::parse(&json).map_err(bad)?.follow(&self.core), spotify_on),
             GameTypeOp::Load(json) => {
@@ -1773,6 +1785,12 @@ impl Hub {
                 Ok(said)
             }
         }
+    }
+
+    /// The sport and what a game page shows were chosen.
+    fn gametype_event(&self, fx: &mut Fx) {
+        let Value::Object(body) = json!({"sport": self.core.sport, "show": self.core.show}) else { unreachable!() };
+        fx.events.push(Event { name: "GAMETYPE", topic: Topic::State, body });
     }
 
     /// Whether any lane is in use (see [`Core::playing`]).
@@ -5072,7 +5090,7 @@ mod tests {
             again.game.poller = true;
             again.restore(serde_json::from_str(&json).unwrap());
             let is = again.game.json();
-            for key in ["score", "period", "clock", "left", "final", "home", "away", "timeouts"] {
+            for key in ["score", "period", "clock", "left", "span", "final", "home", "away", "timeouts"] {
                 assert_eq!(is[key], was[key], "{key} of {site:?}");
             }
             assert_eq!((&is["connected"], &is["gametime"]["state"], &is["events"]), (&json!(false), &json!("stale"), &json!([])));
@@ -5080,8 +5098,30 @@ mod tests {
             let mut third = hub().0;
             third.restore(serde_json::from_str(&again.state_json()).unwrap());
             assert_eq!((&third.game.json()["score"], &third.game.json()["home"]), (&was["score"], &was["home"]));
-            again.feed_page(site, "1", page);
+            again.feed_page(site, "1", page.clone());
             assert_eq!((again.game.json()["connected"].clone(), again.game.json()["events"].clone()), (json!(true), was["events"].clone()));
+            // the site is turned off, and the clock goes on by hand: in the same period, after a restart and in another game too (#870)
+            for more in ["MATCH GAMETIME OFF", "MATCH GAME 2"] {
+                let me = again.connect();
+                again.line(me, more, 1);
+                let mut by_hand = hub().0;
+                by_hand.restore(serde_json::from_str(&again.state_json()).unwrap());
+                let me = by_hand.connect();
+                // one that is over would begin again, as it should by hand
+                if was["left"] != "00:00" {
+                    by_hand.line(me, "MATCH SET RUN ON", 1);
+                }
+                for g in [&again.game, &by_hand.game] {
+                    let is = g.json();
+                    assert_eq!((&is["clock"], &is["left"], &is["span"]), (&was["clock"], &was["left"], &was["span"]), "{site:?} after {more}");
+                }
+            }
+            let me = again.connect();
+            for l in ["MATCH GAME 1".to_string(), format!("MATCH GAMETIME {}", serde_json::to_value(site).unwrap().as_str().unwrap().to_uppercase())]
+            {
+                again.line(me, &l, 1);
+            }
+            again.feed_page(site, "1", page.clone());
             // set by hand since: that is what comes back; and another game has nothing of this one
             let me = again.connect();
             again.line(me, "MATCH SET HOME 99", 1);

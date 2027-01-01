@@ -101,6 +101,9 @@ Not built yet: LOCK/BEGIN/COMMIT/DISCARD/KILL (answered 501).
   sockets (TCP and WebSocket) also have TCP keepalive on (5 s idle, then every 2 s).
   The rule is the same for every connection: the server's own machine, a paired device, and one that has not
   paired yet (`PING` is allowed before pairing, so a device showing its pairing view stays connected).
+  On the web ports and MCP's the same 15 s hold for what is no WebSocket (#864, #865): a request has to be whole up to its body, the next one
+  has to begin, and something of the answer has to be taken. MCP's connections are counted with the others: 64 from one other computer, 256 from
+  all of them.
 - **Acknowledgements.** Every command a device sends should carry `REQ id`; its reply is `RES id …`. The reply to
   each id is remembered for 60 s per device (its `HELLO` name, else its connection), so a command resent with
   the same id after a reconnect runs once and gets the first reply again (or gets it when it comes, while the
@@ -342,6 +345,7 @@ arena = "The Ice Hall"
 With [ntfy](https://ntfy.sh) it comes to a phone: install its app and subscribe to the same name. Whoever knows the name can read what is
 sent there and send to it, so choose a long one; the server never writes it to its log. `format = "json"` is for a webhook: an object
 with `text`, `arena`, `what` (the message's ID) and `time`. `language` is `"en"` or `"sv"`.
+A portable kit opens no connection to other devices on its networks (#918), so there the address has to be on the internet.
 
 | What happened | `what` |
 |---|---|
@@ -1207,12 +1211,18 @@ with a start point (`seek`, ms) when not 0. `then` and `with` (#220) may only na
 | `GAMETYPE CHECK {json}` | `201` and what loading would do, changing nothing: `{"name","description","added":[{"lane","name"}],"replaced":[{"lane","name","was"}],"removed":[{"lane","name"}],"missing":[{"lane","clip"}],"playing":["1-20"]}`. Refused as LOAD is for a bad file or a lacking channel |
 | `GAMETYPE LOAD {json}` | `201` and `{"name","lanes":7,"missing":[{"lane","clip"}]}`: every lane is replaced by the file's, all or nothing, and every device gets the whole state (`101 STATE`), as after `SESSION LOAD`. It is a new game (#682), as `SESSION RESTART` has it: 0–0, period 0, no clock and no game followed; the teams set by hand stay. Only when there was no lane at all does the match stay as it is |
 | `GAMETYPE GET ["name"]` | `201` and the lanes as they are as a game type file (named after the session without a name), to save |
-| `GAMETYPE SPORT word\|NONE` | (#441) `201` and `{"sport":"handball"}`: the sport of the game as it is, for the picture behind a device's game page. The devices get `101 GAMETYPE` with the same |
+| `GAMETYPE SPORT word\|NONE` | (#441) `201` and `{"sport":"handball"}`: the sport of the game as it is, for the picture behind a device's game page. The devices get `101 GAMETYPE` with the same, and `show` |
+| `GAMETYPE SHOW SCORE\|CLOCK ON\|OFF` | (#920) `201` and `{"show":{"score":false,"clock":true}}`: what a device's game page shows of the match. The devices get `101 GAMETYPE` with `sport` and `show` when it changed |
 
 `"sport"` in the file (`"hockey"`) is the same: loading the file sets it, or takes it away when the file has none, and it is in the state
 (`"sport"`) and in a saved session. It is a word of small letters. The devices have pictures for `hockey`, `bandy`, `skating`,
 `handball`, `basketball`, `wrestling` and `hall` (any other in a hall), and a plain background for the rest. A server from before
 #441 refuses a file with it.
+
+`"show"` in the file (#920) is what the game page shows: `{"score":false,"clock":false}`. `score` is the teams, the score and the events (the Game sheet), `clock` the
+period and the game clock. What is left out is shown, and so is all of it in a file without `show`. It is in the state (`"show"`, left out when all is shown) and in
+a saved session. `CHECK` leaves out what nobody sees: without `score` the line of the game's site, unless the clock is shown and is the site's, and with neither the scoreboard's. A server from before #920
+refuses a file with it.
 
 `"game"` in the file (#454) is how the game is played, as in `MATCH FORMAT`: `{"name":"Handball","periods":2,"length":"30:00",
 "intermission":"10:00","overtime":"none","shootout":false}`. Loading the file sets it. A file without it leaves the format as it is, but
@@ -1680,7 +1690,7 @@ runs, and what they set is kept in the saved state. A file from before the secti
 
 **MATCHINFO** is
 
-    {"score":{"home":2,"away":1},"period":2,"clock":"33:10","left":"06:50","running":null,"overtime":null,"final":false,
+    {"score":{"home":2,"away":1},"period":2,"clock":"33:10","left":"06:50","running":null,"overtime":null,"span":null,"final":false,
      "timeouts":{"home":1,"away":0},
      "gametime":{"adapter":"ovr","state":"ok"},"matchdata":{"adapter":"ovr","state":"ok","score":{"home":2,"away":1}},"mismatch":false,"scoreboard":null,
      "home":{"name":"Testby HC","code":"TBY"},"away":{…},
@@ -1689,7 +1699,9 @@ runs, and what they set is kept in the saved state. A file from before the secti
 `clock` is the total game time (`27:00` is 7 minutes into the 2nd period), as the event clocks are: the site
 shows the time within the period over the score, and the periods before are added; it is never before the last
 event. It moves only when the site reports (or by hand), and is null after the game. `left` is the time left in the period (null when it is not known, as in an overtime of
-unknown length). `period` is 1 to the format's last, then `"OT"`; 0 before the game. `format` is how the game is played (#289):
+unknown length). `span` is where the period begins on the total clock and how long it is, `{"from":"25:00","length":"25:00"}`, when the
+site says so (Profixio and Genius Sports do), also when the clock goes on by hand from there: then `clock` and `left` go by it and not by the format, which may have longer periods
+(#870). Else it is null. `period` is 1 to the format's last, then `"OT"`; 0 before the game. `format` is how the game is played (#289):
 `{"name","periods","length","intermission","overtime","shootout"}`, `overtime` being `"none"`, `"open"` (there is one, its length is not known) or its
 length. `overtime` beside it is the length alone, as reported, else the format's. The match state has every format in `formats`, with
 `built_in`; `101 MATCHFORMATS` brings the list again when it changed. The format is kept with the game, as the teams by hand are; an event's own
