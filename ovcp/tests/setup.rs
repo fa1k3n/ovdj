@@ -33,8 +33,14 @@ fn a_wrong_setup_file_has_an_exit_code_of_its_own_that_the_service_does_not_try_
         ("[notice]\nurl = [\"https://ntfy.sh/secret\"]\n", "line 2, key `url`: "),
         ("[ovcp]\ntcp_port = \"https://ntfy.sh/secret\"\n", "line 2, key `tcp_port`: "),
         ("[notice]\nurl = \"\"\"https://ntfy.sh/secret\n\n", "the setup: "),
+        // nor without its https://, or in the place of another value
+        ("[notice]\nurl \"ntfy.sh/secret?a=b\"\n", "line 2: "),
+        ("[notice]\n\"ntfy.sh/secret\" = 1\n", "line 2: "),
+        ("[ovcp]\naddress = \"ntfy.sh/secret\"\n", "key `address`"),
+        ("[profixio]\norganisation = \"ntfy.sh/secret\"\n", "key `organisation`"),
+        ("[ovr]\ngame = \"ntfy.sh/secret\"\n", "line 2, key `game`"),
         // a game is a number (#867)
-        ("[paths]\n\n[ovr]\ngame = \"1195846 x\"\n", "line 4, key `game`, \"1195846 x\""),
+        ("[paths]\n\n[ovr]\ngame = \"1195846 x\"\n", "line 4, key `game`: "),
         ("[profixio]\ngame = \"\"\n", "line 2, key `game`"),
         ("[genius]\ngame = \"12;OFF\"\n", "line 2, key `game`"),
     ] {
@@ -42,6 +48,9 @@ fn a_wrong_setup_file_has_an_exit_code_of_its_own_that_the_service_does_not_try_
         assert_eq!(code, Some(78), "{setup}: {said}");
         assert!(said.contains(why) && !said.contains("secret"), "{setup}: {said}");
     }
+    // a blank around the game's number does no harm, as it did none before: the next fault is told
+    let (_, said) = starts_with("[ovr]\ngame = \" 1195846 \"\n[profixio]\norganisation = \"\"\n");
+    assert!(said.contains("organisation") && !said.contains("`game`"), "{said}");
     // what may be right at the next try is another fault
     let (code, said) = starts_with("[paths]\nmedia = \"/not/there/yet\"\n");
     assert_eq!(code, Some(2), "{said}");

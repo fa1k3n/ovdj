@@ -350,14 +350,15 @@ fn unreadable(text: &str, e: &toml::de::Error) -> String {
     let at = e.span().map_or(0, |s| s.start.min(text.len()));
     let (n, from) = (text[..at].matches('\n').count(), text[..at].rfind('\n').map_or(0, |i| i + 1));
     let row = text[from..].lines().next().unwrap_or_default().trim();
-    let secret = |w: &str| w.contains("//");
+    // a key or a table by its plain name only: anything else may be an address in the wrong place, with its https:// or without
+    let plain = |w: &str| !w.is_empty() && w.bytes().all(|b| b.is_ascii_alphanumeric() || b"-_.".contains(&b));
     let at = match row.split_once('=').map(|(k, _)| k.trim()) {
-        Some(k) if !k.is_empty() && !k.starts_with('#') && !secret(k) => format!(", key `{k}`"),
-        None if row.starts_with('[') && !secret(row) => format!(", {row}"),
+        Some(k) if plain(k) => format!(", key `{k}`"),
+        None if row.starts_with('[') && plain(row.trim_matches(['[', ']'])) => format!(", {row}"),
         _ => String::new(),
     };
     let why = e.message().lines().collect::<Vec<_>>().join(", ");
-    format!("line {}{at}: {}", n + 1, if secret(&why) { "this cannot be here" } else { &why })
+    format!("line {}{at}: {}", n + 1, if why.contains('/') { "this cannot be here" } else { &why })
 }
 
 impl Config {
@@ -410,7 +411,7 @@ impl Config {
         let mut c: Config = toml::from_str(text).map_err(|e| unreadable(text, &e))?;
         if c.ovcp.address.parse::<std::net::IpAddr>().is_err() {
             let at = "127.0.0.1 for this computer only, or 0.0.0.0 to let other devices in";
-            return Err(format!("key `address` under [ovcp], {:?}: {at}", c.ovcp.address));
+            return Err(format!("key `address` under [ovcp]: {at}"));
         }
         if let Some(u) =
             c.notice.url.as_ref().filter(|u| !["https://", "http://"].iter().any(|p| u.get_ref().len() > p.len() && u.get_ref().starts_with(p)))
@@ -427,13 +428,14 @@ impl Config {
         c.one_site()?;
         let games: Games = toml::from_str(text).map_err(|e| unreadable(text, &e))?;
         for g in [games.ovr, games.profixio, games.genius].into_iter().filter_map(|s| s.game) {
-            if !crate::line::is_game(g.get_ref()) && !g.get_ref().eq_ignore_ascii_case("OFF") {
-                return Err(format!("line {}, key `game`, {:?}: the game's number on the site, such as 1195846", line(g.span().start), g.get_ref()));
+            let id = g.get_ref().trim(); // `MATCH GAME` is read word by word
+            if !crate::line::is_game(id) && !id.eq_ignore_ascii_case("OFF") {
+                return Err(format!("line {}, key `game`: the game's number on the site, such as 1195846", line(g.span().start)));
             }
         }
         let good = |o: &str| (2..=12).contains(&o.len()) && o.bytes().all(|b| b.is_ascii_alphanumeric());
         if !good(&c.profixio.organisation) {
-            return Err(format!("key `organisation` under [profixio], {:?}: SHF for handball, SBBF for basketball", c.profixio.organisation));
+            return Err("key `organisation` under [profixio]: SHF for handball, SBBF for basketball".into());
         }
         let mut seen = std::collections::BTreeSet::new();
         if let Some(h) = c.channels.iter().find_map(|ch| ch.headphones.as_ref()) {
