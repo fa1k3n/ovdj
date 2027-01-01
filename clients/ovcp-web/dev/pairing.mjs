@@ -65,6 +65,51 @@ try {
   await up(page);
   check(await page.isHidden('#elsewhere'), 'the tab that has it is closed: the other goes on by itself');
 
+  // the pairing changes while a tab waits
+  const received = async what => (await (await fetch(`http://127.0.0.1:${PORT}/fake/log`)).json()).received.filter(r => r.cmd.startsWith(what)).length;
+  const asksPin = p => p.waitForSelector('#pairview:not([hidden])', { timeout: 8000 }), token = p => p.evaluate(() => (JSON.parse(localStorage.getItem('rinkdj.pairing')) || {}).token);
+  const forget = async p => { await p.click('#menubtn'); await p.click('#forget'); await p.click('#devyes'); };
+  const pair = async (p, name) => { await p.fill('#pin', '123456'); await p.fill('#pairname', name); await p.click('#pairgo'); await up(p); };
+  const other = await page.context().newPage();
+  await other.goto(`http://127.0.0.1:${PORT}/`);
+  await up(other); await waits(page);
+  for (const name of ['Bench tablet', 'Another name']) {
+    const was = await token(other);
+    await forget(other);
+    await asksPin(other); await asksPin(page);
+    await pair(other, name);
+    await waits(page);
+    const now = await token(other);
+    await page.click('#usehere');
+    await up(page); await waits(other);
+    await page.waitForTimeout(1500);
+    check(now && now !== was && await token(page) === now && await page.isHidden('#pairview'), `forgotten and paired again as ${name} in one tab: the other goes on with the new pairing`);
+    await other.click('#usehere');
+    await up(other); await waits(page);
+  }
+  // a tab that did not hear of it: the new pairing is neither lost nor taken for its own old one
+  await page.evaluate(() => { const g = Storage.prototype.getItem; window.back = () => { Storage.prototype.getItem = g; }; const old = localStorage.getItem('rinkdj.pairing'); Storage.prototype.getItem = function (k) { return k === 'rinkdj.pairing' ? old : g.call(this, k); }; });
+  await forget(other); await asksPin(other); await pair(other, 'Another name');
+  const kept = await token(other);
+  await page.evaluate(() => window.back && window.back());
+  await waits(page);
+  await page.click('#usehere');
+  await up(page); await waits(other);
+  check(await token(page) === kept, 'a tab with an old pairing goes on with the new one, and does not delete it');
+  // the clock was set back
+  await other.evaluate(() => { const now = Date.now; Date.now = () => now() - 3600e3; });
+  await other.click('#usehere');
+  await up(other); await waits(page);
+  await other.waitForTimeout(1500);
+  check(await other.isHidden('#elsewhere'), '"Use it here" takes it also when the clock has been set back');
+  // forgotten in the tab that waits: the engine is told, and no tab is let in
+  const u0 = await received('UNPAIR');
+  await forget(page);
+  await asksPin(page); await asksPin(other);
+  check(await received('UNPAIR') === u0 + 1 && await token(page) === undefined, 'forgotten in the tab that waits: the engine hears of it, and both tabs are out');
+  await other.close();
+  await pair(page, 'Bench tablet');
+
   await page.click('#menubtn');
   await page.click('#pairother');
   await page.waitForFunction(() => /\d{6}/.test(document.getElementById('letpin').textContent));

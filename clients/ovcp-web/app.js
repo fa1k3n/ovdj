@@ -808,36 +808,53 @@ function main() {
   if (!NAME) { NAME = 'web-' + Math.random().toString(36).slice(2, 8); localStorage.setItem('rinkdj.name', NAME); }
   async function claimName() {
     if (typeof BroadcastChannel === 'undefined') return;
-    const bc = new BroadcastChannel('rinkdj.names'), base = NAME, taken = new Set();
-    let mine = null;
+    const bc = new BroadcastChannel('rinkdj.names'), base = NAME, taken = new Set(), me = Math.random();
+    let mine = null, asking = null;
     bc.onmessage = e => {
       if (e.data.ask && e.data.ask === mine) bc.postMessage({ have: mine });
+      // two that were loaded at once ask for the same: one of them takes it
+      else if (e.data.ask && e.data.ask === asking) { if (me < e.data.me) bc.postMessage({ have: asking }); else taken.add(asking); }
       if (e.data.have) taken.add(e.data.have);
     };
     for (let i = 1; ; i++) {
       const n = i === 1 ? base : `${base}-${i}`;
-      bc.postMessage({ ask: n });
+      asking = n;
+      bc.postMessage({ ask: n, me });
       await new Promise(r => setTimeout(r, 150));
       if (!taken.has(n)) { mine = NAME = n; return; }
     }
   }
   // A screen on another computer is paired once: the server's token, under the name it was paired with.
-  let paired = null;
-  try { paired = JSON.parse(localStorage.getItem('rinkdj.pairing') || 'null'); } catch (e) { /* none */ }
+  const stored = () => { try { return JSON.parse(localStorage.getItem('rinkdj.pairing') || 'null'); } catch (e) { return null; } };
+  let paired = stored();
+  /** Another tab may have paired this browser anew: that pairing is this tab's too. True when it is another one than this tab had. */
+  function follow() {
+    const now = stored();
+    if (!now || paired && now.token === paired.token) return false;
+    paired = now;
+    return true;
+  }
   // A pairing is one name, and the engine keeps one connection of a name: two tabs of a paired browser would throw each other out
   // for as long as both are open (#881). The one that was opened or asked for last has it; the others say so and wait.
   const tabs = typeof BroadcastChannel === 'undefined' ? null : new BroadcastChannel('rinkdj.paired');
   let here = 0, elsewhere = 0;   // when this tab took the connection; when another one took it, 0 while it is this one's
   const tellTabs = what => { if (tabs && paired) tabs.postMessage({ name: paired.name, ...what }); };
-  function takeHere() { elsewhere = 0; here = Date.now() + Math.random(); tellTabs({ took: here }); }
+  // later than the other tab's, also when the clock has been set back
+  function takeHere() { here = Math.max(Date.now(), here + 1, elsewhere + 1) + Math.random(); elsewhere = 0; tellTabs({ took: here }); }
   if (tabs) tabs.onmessage = e => {
-    const { name, took, left } = e.data;
+    const { name, took, left, asks } = e.data;
+    follow();
     if (!paired || name !== paired.name) return;
-    if (took > here) { elsewhere = took; if (retry) { clearTimeout(retry); retry = null; } drop(); }
-    else if (took && !elsewhere) tellTabs({ took: here });
+    if (took > here) { elsewhere = took; pairing = false; $('pairview').hidden = true; if (retry) { clearTimeout(retry); retry = null; } drop(); }
+    else if ((took || asks) && !elsewhere) tellTabs({ took: here });
     else if (left && left === elsewhere) useHere();   // it was closed: this one goes on by itself
   };
-  function useHere() { takeHere(); backoff = 500; lost = Date.now(); if (!ws && !retry) connect(); render(); }
+  // another tab paired, or forgot it
+  addEventListener('storage', e => {
+    if (e.key !== null && e.key !== 'rinkdj.pairing') return;
+    if (!stored()) { if (elsewhere) location.reload(); } else if (follow()) tellTabs({ asks: true });
+  });
+  function useHere() { if (!stored()) return location.reload(); follow(); takeHere(); backoff = 500; lost = Date.now(); if (!ws && !retry) connect(); render(); }
   addEventListener('pagehide', () => { if (here && !elsewhere) tellTabs({ left: here }); });
   addEventListener('pageshow', e => { if (e.persisted && paired) useHere(); });
   $('usehere').onclick = useHere;
@@ -934,6 +951,7 @@ function main() {
     try {
       const h = await send(`HELLO 0.1 ${quote(paired ? paired.name : NAME)}` + (paired ? ` TOKEN ${paired.token}` : ''));
       // The server forgot this screen (UNPAIR): pair again.
+      if (h.code === 503 && follow()) { takeHere(); return drop(); }   // another tab has paired anew meanwhile
       if (h.code === 503) { forgetLocally(); return linkCode ? pairByLink() : showPair(); }
       let said = {};
       try { said = JSON.parse(h.line); } catch (e) { /* an older server */ }
@@ -1027,7 +1045,12 @@ function main() {
     localStorage.setItem('rinkdj.pairing', JSON.stringify(paired));
     takeHere();
   }
-  function forgetLocally() { paired = null; localStorage.removeItem('rinkdj.pairing'); }
+  /** Only this tab's own: what another tab has paired since stays. */
+  function forgetLocally() {
+    const now = stored();
+    if (now && paired && now.token === paired.token) localStorage.removeItem('rinkdj.pairing');
+    paired = null;
+  }
   $('pin').oninput = e => { e.target.value = e.target.value.replace(/\D/g, '').slice(0, 6); };
   $('pairform').onsubmit = async e => {
     e.preventDefault();
@@ -1298,6 +1321,8 @@ function main() {
   $('pairother').onclick = () => { $('menu').hidden = true; openOther(); };
   $('forget').onclick = () => { $('menu').hidden = true; asksMe = true; drawAsk(); };
   async function forgetMe() {
+    // the engine has to hear of it, and another tab has the connection
+    if (elsewhere) { useHere(); for (let i = 0; i < 50 && !S.up && !pairing; i++) await new Promise(r => setTimeout(r, 100)); }
     if (!paired) return;
     const r = await send(`UNPAIR ${quote(paired.name)}`).catch(() => null);   // not connected: forgotten here anyway
     // the only Admin stays one (#846): without its token it would come back as less
