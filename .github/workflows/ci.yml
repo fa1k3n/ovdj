@@ -81,7 +81,10 @@ jobs:
             target
             /github/home/.ccache
           key: smoke-desktop-${{ hashFiles('**/Cargo.lock') }}-${{ github.sha }}
-          restore-keys: smoke-desktop-${{ hashFiles('**/Cargo.lock') }}-
+          # the full run's has the same objects from ccache, and more
+          restore-keys: |
+            smoke-desktop-${{ hashFiles('**/Cargo.lock') }}-
+            desktop-${{ hashFiles('**/Cargo.lock') }}-
       - name: Web screen, its rules
         run: node clients/ovcp-web/dev/test.mjs
       - name: Desktop client
