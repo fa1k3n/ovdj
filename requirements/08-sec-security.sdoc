@@ -192,7 +192,7 @@ VERIFICATION: T, D
 CLAUSE: EN 18031-1 6.2.6
 ISSUES: #668
 TITLE: Guessing is slowed down
-STATEMENT: Five wrong PINs from one address close pairing for it for 5 minutes, the next five for 10, and so on up to an hour, and 20 from all together close it for everybody: one device cannot shut the others out. The devices that are in are told when it closes for everybody.
+STATEMENT: Five wrong PINs from one address close pairing for it for 5 minutes, the next five for 10, and so on up to an hour, and 20 from all together, at most five of them from one address, close it for everybody: one device cannot shut the others out. The devices that are in are told when it closes for everybody.
 CARRIED_OUT_BY: RP-226
 VERIFIED_BY: ovcp/src/pair.rs (each_time_wrong_pins_close_pairing_it_is_for_longer); G3 step 6
 

@@ -406,6 +406,7 @@ function tellNew(more) {
 }
 
 let pinRole = 'admin', oldEngine = false;   // the first one that pairs is the Admin
+let pinBy = null;
 /** The device has the role now, and whoever it is hears it. */
 function setRole(name, role) {
   for (const d of [...devices, ...tokens.values()]) if (d.name === name) { d.role = role; if (role === 'dj' || role === 'admin') d.left = null; }
@@ -435,7 +436,7 @@ function run(c, p) {
     case 'PAIR': {
       if (p.length === 1 || p[1].toUpperCase() === 'ROLE') {
         if (oldEngine && p.length > 1) return ['403 PAIR ERROR'];   // a wrong PIN
-        pinRole = (p[2] || 'volunteer').toLowerCase();
+        pinRole = (p[2] || 'volunteer').toLowerCase(); pinBy = c.screen || null;
         return [ok(201), JSON.stringify({ pin: PIN, seconds: 300, role: pinRole })];
       }
       if (p[1].toUpperCase() === 'LINK') {
@@ -456,7 +457,7 @@ function run(c, p) {
       const token = crypto.randomBytes(32).toString('hex'), role = (p[3] || '').toUpperCase() === 'READONLY' ? 'viewer' : pinRole;
       tokens.set(token, { name: p[2], role });
       is(role); c.name = c.screen = p[2];
-      setTimeout(() => event('PAIRED', { name: p[2], role, by: null }), 20);
+      setTimeout(() => event('PAIRED', { name: p[2], role, by: pinBy }), 20);
       return [ok(201), JSON.stringify({ name: p[2], token, role })];
     }
     case 'UPDATE': {

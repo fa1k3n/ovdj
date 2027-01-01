@@ -138,6 +138,8 @@ After Wrong Ones Only The Password Is Closed
 When The Time Is Over It Is Forgotten, But Not While It Is Here
     [Tags]    DC-194
     Click    pair-forget
+    Text Should Contain    forget-title    Forget ${ME}?
+    Click    forget-yes
     Should Be Visible    pair-dialog
     Restart OVCP Server As A Box    lease=3,3
     Should Be Visible    pair-dialog    timeout=15s

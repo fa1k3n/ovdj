@@ -115,10 +115,10 @@ private slots:
         QVERIFY(engine->lines.filter(QRegularExpression("^KEEP .*iPad.* ON$")).size() == 1);
         QVERIFY(engine->lines.filter(QRegularExpression("^KEEP .*Phone.* OFF$")).size() == 1);
         QCOMPARE(said.size(), 0);
-        engine->no = R"(403 KEEP ERROR {"id":"refused.admin_is_kept","text":"an Admin is always kept","values":{}})";
+        engine->no = R"(403 KEEP ERROR {"id":"refused.admin_is_kept","text":"a DJ and an Admin always stay","values":{}})";
         paired->keep("Phone", true);
         QTRY_COMPARE(said.size(), 1);
-        QVERIFY(said[0][0].toString().contains("n Admin is always kept"));
+        QVERIFY(said[0][0].toString().contains(" DJ and an Admin always stay"));
     }
 
     // Requirements: DC-196

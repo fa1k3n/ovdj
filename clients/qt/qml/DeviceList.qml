@@ -7,7 +7,7 @@ import Ovdj.Core
 Column {
     id: l
     property string asks: "" // the device that is to be forgotten
-    readonly property bool asksMe: asks !== "" && !!(Paired.list.find(d => d.me && d.name === asks))
+    readonly property bool asksMe: asks !== "" && asks === Ovcp.pairedName
     Repeater {
         model: Paired.list
         Item {

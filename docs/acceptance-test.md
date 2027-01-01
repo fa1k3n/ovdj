@@ -1828,12 +1828,12 @@ Needs: the standard game with songs, the clock not started, and nothing playing.
 Covers: RW-58, RW-61
 Needs: C1 with full access, the standard game with songs, and the desk's **Set list** open under **Covers** beside it.
 
-1. Press **Planning** on a tablet. → The library at the left, and each shortcut with its songs as covers, as on the desk.
+1. Press **Queue** on a tablet. → The library at the left, and each shortcut with its songs as covers, as on the desk.
 2. Draw a cover sideways out of the library to **Home goal**. → A line says where it lands. Let go. → It is there, and on the desk.
 3. Rest a finger on that cover until it lifts, and draw it to **Break music**. → It has moved, on the desk too. Draw a finger quickly over the
    covers instead. → They scroll, and nothing moves.
 4. Rest on it again, and draw it down to **Take away**. → It is gone from the shortcut, and still in the library.
-5. Press **Planning** on a phone, then **Library**, a song, and **Add to Home goal**. → It is last on **Home goal**.
+5. Press **Queue** on a phone, then **Library**, a song, and **Add to Home goal**. → It is last on **Home goal**.
 6. Tap it there, and press **Take away**. → It is gone.
 7. Play **Home goal** and tap the song that plays. → It cannot be moved. **Fade out** and **Stop now** are at the bottom.
 8. On the phone, press the three switches of **Break music** one after the other. → Each says what it does now: plays on by itself, shuffle,

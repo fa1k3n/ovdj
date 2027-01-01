@@ -131,6 +131,17 @@ private slots:
         QTRY_COMPARE(code(), "10");
     }
 
+    // Requirements: DC-196. Without a box there is the PIN alone, and it is used up as well.
+    void whoeverComesByThePinIsSaid() {
+        box->box = false;
+        let->show();
+        QTRY_VERIFY(!client->pin().isEmpty() && !box->lines.filter("PAIR LINK").isEmpty());
+        box->push("PAIRED\r\n{\"name\":\"iPad\",\"role\":\"dj\",\"by\":\"Laptop\"}");
+        box->push("PAIRED\r\n{\"name\":\"Phone\",\"role\":\"volunteer\",\"by\":null}");
+        QTRY_COMPARE(get("came").toString(), "Phone");
+        QVERIFY(client->pin().isEmpty());
+    }
+
     void aCodeThatRunsOutIsMadeAgain() {
         box->seconds = 6;
         let->show();

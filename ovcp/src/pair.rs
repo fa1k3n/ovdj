@@ -113,7 +113,9 @@ impl Gate {
             *until = now + ms;
             Shut::One(ms)
         });
-        let all = self.all.add(TRIES_OF_ALL, now).map(|ms| {
+        // no more of one address than close it to itself, or it would keep the others out
+        let counts = wrong.n <= TRIES;
+        let all = counts.then(|| self.all.add(TRIES_OF_ALL, now)).flatten().map(|ms| {
             self.until = now + ms;
             Shut::All(ms)
         });
@@ -481,7 +483,7 @@ impl Pairing {
         let (current, _) = self.pin(now);
         let Some(current) = current.filter(|_| self.wrong.shut(from, now) == 0) else { return Err(PairError::Closed) };
         let is = |p: &str| same(pin.as_bytes(), p.as_bytes());
-        let made = self.made.as_ref().filter(|l| now < l.until && is(&l.code)).and_then(|l| l.role);
+        let (made, by) = self.made.as_ref().filter(|l| now < l.until && is(&l.code)).map_or((None, None), |l| (l.role, l.by.clone()));
         let role = match (made, is(&current)) {
             (Some(role), _) => role,
             (None, true) => self.first(),
@@ -507,7 +509,7 @@ impl Pairing {
         let name = self.free_name(name);
         let role = if readonly { Role::Viewer } else { role };
         let token = self.add(&name, role, None, Way::Pin, secure, wall);
-        Ok(Paired { name, token, role, by: None })
+        Ok(Paired { name, token, role, by })
     }
 
     /// This name, with a number when another has it.
@@ -643,13 +645,13 @@ impl Pairing {
         [false, true].iter().filter_map(|w| self.here.get(&(name.to_string(), *w))).max().map(|last| now.saturating_sub(*last))
     }
 
-    /// Keep a screen, or let it in for a time from now: 404 when none has that name, 403 for an admin, who is always kept.
+    /// Keep a screen, or let it in for a time from now: 404 when none has that name, 403 for a DJ or an Admin, who stay anyway.
     pub fn keep(&mut self, name: &str, on: bool) -> Result<(), u16> {
         let its = || self.screens.iter().filter(|s| s.name == name);
         if its().next().is_none() {
             return Err(404);
         }
-        if !on && its().any(|s| s.role == Role::Admin) {
+        if !on && its().any(|s| s.role >= Role::Dj) {
             return Err(403);
         }
         for s in self.screens.iter_mut().filter(|s| s.name == name) {
@@ -912,6 +914,19 @@ mod tests {
         let role = p.pin_as(Role::Dj, None, PIN_MS).0.unwrap();
         assert_eq!(p.pair(&role, "x", false, "10.0.0.9", false, PIN_MS, 0), Err(PairError::Closed));
         assert!(p.pair(&pin, "x", false, "10.0.0.7", false, PIN_MS, 0).is_ok());
+    }
+
+    /// Requirements: RP-226.
+    #[test]
+    fn one_address_never_closes_it_to_the_others() {
+        let mut p = Pairing::fixed();
+        for i in 0..3_000u64 {
+            let (now, pin) = (i * 10_000, "none");
+            assert!(!matches!(p.pair(pin, "x", false, "10.42.0.9", true, now, 0), Err(PairError::Shuts(Shut::All(_)))), "{i}");
+        }
+        let now = 30_000_000;
+        let pin = p.pin(now).0.expect("open");
+        assert!(p.pair(&pin, "Phone", false, "10.42.0.10", true, now, 0).is_ok());
     }
 
     /// Requirements: RP-226.

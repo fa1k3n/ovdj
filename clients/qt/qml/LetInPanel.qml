@@ -28,12 +28,12 @@ Panel {
         width: parent.width; spacing: 12
         Txt { objectName: "my-role"; visible: !Ovcp.admin; width: parent.width; wrapMode: Text.WordWrap; elide: Text.ElideNone; px: 14; color: Rink.ink
               text: qsTr("Its role is %1. An Admin can change it.").arg(Ovcp.roleName) }
-        DeviceList { visible: Ovcp.admin && Paired.list.length > 0; width: parent.width }
+        DeviceList { id: devices; visible: Ovcp.admin && Paired.list.length > 0; width: parent.width }
         Row { spacing: 8
             Btn { objectName: "pair-show"; visible: Ovcp.admin; height: 32; text: !LetIn.open ? qsTr("Pair another device") : p.codes ? qsTr("Hide the codes") : LetIn.came ? qsTr("Done") : qsTr("Hide the PIN")
                   onClicked: LetIn.open ? LetIn.hide() : LetIn.show() }
             Btn { objectName: "pair-forget"; visible: Ovcp.paired && !Ovcp.admin; // else it is in the list
-                  height: 32; text: qsTr("Forget this computer"); onClicked: Ovcp.unpair() } }
+                  height: 32; text: qsTr("Forget this computer"); onClicked: devices.asks = Ovcp.pairedName } }
         Row {
             visible: LetIn.came !== ""
             spacing: 12

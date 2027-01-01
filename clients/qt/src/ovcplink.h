@@ -31,6 +31,7 @@ class OvcpLink : public QObject {
     /// A Volunteer or a Viewer: only In-game and a little of Setup is shown. As it was last, while Engine is away.
     Q_PROPERTY(bool limited READ limited NOTIFY accessChanged)
     Q_PROPERTY(bool paired READ paired NOTIFY accessChanged)
+    Q_PROPERTY(QString pairedName READ pairedName NOTIFY accessChanged)
     Q_PROPERTY(QString pairError READ pairError NOTIFY accessChanged)
     Q_PROPERTY(bool pairClosed READ pairClosed NOTIFY pairClosedChanged)
     /// A PIN lets this computer in for a time only, and there is a password to pair with instead (#763, #770).
@@ -58,6 +59,7 @@ public:
     bool limited() const { return m_limited; }
     bool may(const QString &least) const;
     bool paired() const;
+    QString pairedName() const;
     QString pairError() const;
     bool pairClosed() const;
     bool lends() const;

@@ -1185,7 +1185,7 @@ QString roleName(const QString &role) {
 }
 
 QString roleSays(const QString &role, bool lends) {
-    const QString what = role == "dj"          ? Words::tr("Everything in a game, and Planning, Media and game types. Not the network, updates or devices.")
+    const QString what = role == "dj"          ? Words::tr("Everything in a game, and its songs and game types. Not the network, updates or devices.")
                          : role == "volunteer" ? Words::tr("Play shortcuts, change the score and the clock, and speak.")
                                                : Words::tr("See the game and what plays, and change nothing.");
     return lends && role != "dj" ? what + " " + Words::tr("Let in for 6 hours.") : what;

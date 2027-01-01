@@ -349,6 +349,20 @@ try {
     await late.waitForSelector('#pairview:not([hidden])');
     await late.waitForFunction(() => /has been used/.test(document.getElementById('pairerr').textContent));
     await shot(late, 'let-late');
+
+    // the PIN that a paired Admin shows is used up too, and it says by whom
+    const pairs2 = (p, name) => p.evaluate(name => new Promise(r => {
+      const ws = new WebSocket(location.origin.replace('http', 'ws') + '/ovcp'); let all = '';
+      ws.onopen = () => ws.send(`PAIR 123456 "${name}"\r\n`); ws.onmessage = e => { all += e.data; const m = /(\{.*\})\r\n/.exec(all); if (m) { ws.close(); r(m[1]); } };
+    }), name);
+    await fetch(BASE + '/fake/pairing?on=1&role=admin');
+    await late.evaluate(t => localStorage.setItem('rinkdj.pairing', t), await pairs2(late, 'Office'));
+    await late.goto(BASE + '/'); await late.reload(); await late.waitForSelector('#conn.ok');
+    await late.tap('#menubtn'); await late.tap('#pairother'); await late.tap('[data-let=pin]');
+    await late.waitForFunction(() => document.getElementById('letpin').textContent === '123456');
+    await pairs2(late, 'Door tablet');
+    await late.waitForSelector('#letin:not([hidden])');
+    assert.match(await late.textContent('#letin'), /^Door tablet is in/);
     await fetch(BASE + '/fake/pairing');
 
     // on the venue's network there is no code for the Wi-Fi; and over a song Esc is still Fade out

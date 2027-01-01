@@ -383,6 +383,8 @@ pub struct Hub {
     told_shut: Option<(String, bool)>,
     /// The lanes that play what a Volunteer started.
     volunteers: HashSet<Addr>,
+    /// The press that waits for its song ([`crate::core::Coming`]) is a Volunteer's.
+    coming_is_a_volunteers: bool,
     /// The web port, where a kit's update is sent (`POST /update`, #490).
     web_port: Option<u16>,
     health: Health,
@@ -450,6 +452,7 @@ impl Hub {
             refused: Seldom::after(5),
             told_shut: None,
             volunteers: HashSet::new(),
+            coming_is_a_volunteers: false,
             web_port: None,
             health: Health::default(),
             pressed: HashMap::new(),
@@ -918,6 +921,7 @@ impl Hub {
         }
         let mut fx = Fx::default();
         let (told, health) = (out.audio.len(), matches!(&r.cmd, Ok(Command::Subscribe(t)) if t.contains(&Topic::Health)));
+        let (mut asked, mut was) = (None, None);
         let mut reply: Vec<String> = match r.cmd {
             Err(Refusal::Unknown) => vec!["400 ERROR".into(), r.text.clone()],
             Err(e) => {
@@ -930,16 +934,8 @@ impl Hub {
             }
             Ok(_) if refused.is_some() => refused.into_iter().collect(),
             Ok(cmd) => {
-                let plays = match &cmd {
-                    Command::Play { addr, .. } => Some(*addr),
-                    _ => None,
-                };
-                let reply = self.told(id, &r.req, &r.name, cmd, now, &mut fx, &mut out);
-                // a song of Spotify's may start later, without an answer yet
-                if let Some(lane) = plays.filter(|_| reply.first().is_none_or(|l| l.starts_with('2'))) {
-                    self.started_by(id, lane);
-                }
-                reply
+                (asked, was) = (Some(cmd.clone()), self.core.coming.clone());
+                self.told(id, &r.req, &r.name, cmd, now, &mut fx, &mut out)
             }
         };
         if reply.is_empty() {
@@ -949,6 +945,7 @@ impl Hub {
             }
             return out;
         }
+        let done = reply[0].starts_with('2');
         // What a command says of itself never makes a line more (#363).
         for l in reply.iter_mut().filter(|l| l.contains(char::is_control)) {
             *l = l.replace(char::is_control, " ");
@@ -960,9 +957,9 @@ impl Hub {
         }
         out.lines.extend(reply.into_iter().map(|l| (id, l)));
         self.send(fx, &mut out);
-        let started: Vec<Addr> =
-            out.audio[told..].iter().filter_map(|a| if let Audio::Start { lane, .. } = a { Some(*lane) } else { None }).collect();
-        started.into_iter().for_each(|lane| self.started_by(id, lane));
+        if let Some(cmd) = asked.filter(|_| done) {
+            self.started_by(id, &cmd, was, &out.audio[told..]);
+        }
         for a in &out.audio[told..] {
             if let Audio::Start { lane, clip, from, .. } = a
                 && !streams(clip)
@@ -985,15 +982,20 @@ impl Hub {
         let Err(needs) = may(c, cmd) else {
             return match cmd {
                 _ if c.role != Some(Role::Volunteer) => None,
-                // of a lane that is silent there is nothing to stop
-                Command::Stop { addr, .. } if self.core.playing().contains(addr) && !self.volunteers.contains(addr) => {
-                    Some(self.refused(id, 403, name, msg!("refused.not_a_volunteers")))
-                }
+                Command::Stop { addr, .. } if !self.a_volunteers(*addr) => Some(self.refused(id, 403, name, msg!("refused.not_a_volunteers"))),
                 Command::Play { addr, clip: Some(clip), .. } if !self.scorers(*addr, clip) => Some(self.refused(id, 403, name, needs_role(Role::Dj))),
                 _ => None,
             };
         };
         Some(if c.role.is_none() { format!("503 {name} FAILED") } else { self.refused(id, 403, name, needs_role(needs)) })
+    }
+
+    /// Whether a Volunteer may stop this lane: what plays there, waits there or is on its way was started by one, or there is nothing. The
+    /// headphones are never one's.
+    fn a_volunteers(&self, lane: Addr) -> bool {
+        lane.channel != line::PFL
+            && (!self.core.busy(lane) || self.volunteers.contains(&lane))
+            && (!self.core.on_its_way(lane) || self.coming_is_a_volunteers)
     }
 
     /// Whether this is the song of a player in a goal-song automation that is on, for this lane (#402).
@@ -1008,9 +1010,31 @@ impl Hub {
         })
     }
 
-    /// This screen started what plays in the lane: a Volunteer stops only what a Volunteer did.
-    fn started_by(&mut self, id: Id, lane: Addr) {
-        if self.clients.get(&id).is_some_and(|c| c.role == Some(Role::Volunteer)) {
+    /// Whose the songs are that a screen's command started: a Volunteer stops only what a Volunteer did. `was` is what was on its way
+    /// before it. A song that waits to sound (#418) is not the lane's yet: what it is to take the place of plays on.
+    fn started_by(&mut self, id: Id, cmd: &Command, was: Option<crate::core::Coming>, audio: &[Audio]) {
+        let volunteer = self.clients.get(&id).is_some_and(|c| c.role == Some(Role::Volunteer));
+        let pressed = if let Command::Play { addr, .. } = cmd { Some(*addr) } else { None };
+        if self.core.coming != was {
+            self.coming_is_a_volunteers = volunteer;
+        } else if pressed.is_some_and(|a| self.core.on_its_way(a)) {
+            self.coming_is_a_volunteers &= volunteer; // pressed again, by a DJ: the DJ's
+        }
+        // what comes back when a lane is stopped is whose it was
+        if matches!(cmd, Command::Stop { .. }) {
+            return;
+        }
+        for a in audio {
+            match a {
+                Audio::Start { lane, .. } => self.mark(*lane, volunteer),
+                Audio::Resume { lane, .. } if Some(*lane) == pressed => self.mark(*lane, volunteer),
+                _ => {}
+            }
+        }
+    }
+
+    fn mark(&mut self, lane: Addr, volunteer: bool) {
+        if volunteer {
             self.volunteers.insert(lane);
         } else {
             self.volunteers.remove(&lane);
@@ -1122,12 +1146,6 @@ impl Hub {
             // A login there belongs to a paired device; the box itself has nobody.
             Command::Streaming(StreamingOp::Service(_, ServiceOp::Login)) if self.on_a_box() && self.screen(id).is_none() => {
                 vec![self.refused(id, 403, name, msg!("refused.spotify_unpaired"))]
-            }
-            // The login goes when its device is forgotten, so one that is let in for a time has nothing to keep (#770).
-            Command::Streaming(StreamingOp::Service(_, ServiceOp::Keep(true)))
-                if self.screen(id).is_some_and(|s| self.pairing.left(&s, self.clients[&id].secure).is_some()) =>
-            {
-                vec![self.refused(id, 403, name, msg!("refused.spotify_lent"))]
             }
             Command::Streaming(op) => {
                 let mine = self.screen(id);
@@ -2782,13 +2800,17 @@ impl Hub {
             }
             (_, Done::Refused(code)) => refused(code),
             (_, Done::Because(code, why)) => vec![self.refused(job.client, code, name, why)],
-            (JobOp::Length { clip, then }, Done::Tracks(_)) if self.core.media.contains_key(&clip) => match self.core.apply(&then, now) {
-                Ok((r, f)) => {
-                    fx = f;
-                    reply_lines(name, r)
+            (JobOp::Length { clip, then }, Done::Tracks(_)) if self.core.media.contains_key(&clip) => {
+                let was = self.core.coming.clone();
+                match self.core.apply(&then, now) {
+                    Ok((r, f)) => {
+                        self.started_by(job.client, &then, was, &f.audio);
+                        fx = f;
+                        reply_lines(name, r)
+                    }
+                    Err(code) => refused(code),
                 }
-                Err(code) => refused(code),
-            },
+            }
             (JobOp::Length { .. }, _) => refused(404),
             (JobOp::Waveform(clip, part), Done::Peaks(p)) => {
                 let mut v = json!({"clip": clip, "peaks": p});
@@ -2853,8 +2875,13 @@ impl Hub {
     /// The Spotify song that a press waits for sounds, or cannot be played (#418).
     pub fn sounds(&mut self, lane: Addr, clip: &str, now: u64) -> Out {
         let mut out = self.tick(now);
+        let (volunteer, told) = (self.coming_is_a_volunteers, out.audio.len());
         let fx = self.core.sounds(lane, clip, now);
         self.send(fx, &mut out);
+        let comes = |a: &Audio| matches!(a, Audio::Start { lane: l, .. } | Audio::Resume { lane: l, .. } if *l == lane);
+        if out.audio[told..].iter().any(comes) {
+            self.mark(lane, volunteer);
+        }
         out
     }
 
@@ -3211,8 +3238,8 @@ impl Hub {
         self.tell_alerts(&mut out);
         self.last_time = now;
         if !self.volunteers.is_empty() {
-            let playing = self.core.playing();
-            self.volunteers.retain(|a| playing.contains(a));
+            let core = &self.core;
+            self.volunteers.retain(|a| core.busy(*a));
         }
         for m in self.replies.values_mut() {
             m.retain(|_, (_, at)| now.saturating_sub(*at) < REMEMBER_MS);
@@ -5206,7 +5233,7 @@ mod tests {
         let out = h.line(laptop, "KEEP Board ON", 0);
         assert_eq!(lines(&out)[..2], ["202 KEEP OK", "101 KEEP"]);
         assert!(lines(&out)[2].contains(r#""name":"Board","left":null"#));
-        assert_eq!(lines(&h.line(laptop, "KEEP Laptop OFF", 0))[0], "403 KEEP ERROR an admin is always kept");
+        assert_eq!(lines(&h.line(laptop, "KEEP Laptop OFF", 0))[0], "403 KEEP ERROR a DJ and an Admin always stay");
         assert_eq!(lines(&h.line(laptop, "KEEP Nobody ON", 0))[0], "404 KEEP ERROR no device called Nobody is paired");
         let six = pair::LEASE_S * 1000;
         let out = h.line(watch, "PAIRED", six);
@@ -5222,17 +5249,13 @@ mod tests {
         assert_eq!(h.pairing.screens().len(), 2);
     }
 
-    /// Requirements: RP-238, SP-23.
+    /// Requirements: RP-238, RP-240.
     #[test]
-    fn a_device_that_is_let_in_for_a_time_has_no_login_to_keep() {
-        let (mut h, _, _) = boxed();
-        h.network = json!({"wifi": "own"});
-        let desk = joins(&mut h, "Desk", Role::Dj);
-        h.pairing.keep("Desk", false).unwrap();
-        lend(&mut h, "ready", Some("Desk"), false);
-        assert!(lines(&h.line(desk, "STREAMING SPOTIFY KEEP ON", 0))[0].starts_with("403 STREAMING ERROR this device is let in for 6 hours"));
-        h.pairing.keep("Desk", true).unwrap();
-        assert!(matches!(&ops(h.line(desk, "STREAMING SPOTIFY KEEP ON", 0))[..], [JobOp::Keep(Some((who, _)), true)] if who == "Desk"));
+    fn a_dj_stays_as_an_admin_does() {
+        let (mut h, admin, _) = boxed();
+        joins(&mut h, "Dj", Role::Dj);
+        assert_eq!(lines(&h.line(admin, "KEEP Dj OFF", 0)), ["403 KEEP ERROR a DJ and an Admin always stay"]);
+        assert_eq!(h.pairing.left("Dj", false), None);
     }
 
     /// Requirements: RP-240.
@@ -5358,6 +5381,75 @@ mod tests {
         assert_eq!(lines(&h.line(one, own, 12)), ["403 PLAY ERROR only a DJ or an Admin may do that"]);
         assert_eq!(lines(&h.line(one, scorer, 12)), ["202 PLAY OK"]);
         assert_eq!(lines(&h.line(one, "STOP 1-60 MIX 0", 13)), ["202 STOP OK"]);
+    }
+
+    /// Requirements: RP-240, RP-106. A Spotify song takes the place of other music only when it sounds (#418).
+    #[test]
+    fn a_volunteer_may_stop_their_own_song_that_was_waited_for_and_not_the_djs() {
+        const SONG: &str = "spotify:track:4PTG3Z6ehGkBFwjybzWkR8";
+        const NO: [&str; 1] = ["403 STOP ERROR a Volunteer stops only what a Volunteer started"];
+        let (mut h, _, _) = boxed();
+        h.core.slow = Some(|_| true);
+        for c in ["goals/a", SONG] {
+            h.core.media.insert(c.into(), ClipInfo { length: 60_000, ..Default::default() });
+        }
+        let (dj, one) = (joins(&mut h, "Dj", Role::Dj), joins(&mut h, "One", Role::Volunteer));
+        let cue = format!("LOADBG 1-60 {SONG}");
+        let on_its_way = |h: &mut Hub, who: Id, t: u64| {
+            h.line(dj, "STOP 1-60 MIX 0", t);
+            h.line(dj, "PLAY 1-20 goals/a", t);
+            h.line(dj, &cue, t);
+            assert_eq!(lines(&h.line(who, "PLAY 1-60", t)), ["202 PLAY OK"]);
+            assert!(h.core.coming.is_some() && !h.core.busy(Addr { channel: 1, layer: Some(60) }));
+        };
+        // the Volunteer's, when it sounds at last, and while it is waited for
+        on_its_way(&mut h, one, 0);
+        h.tick(2_000);
+        h.sounds(Addr { channel: 1, layer: Some(60) }, SONG, 2_100);
+        h.tick(4_000);
+        assert_eq!(lines(&h.line(one, "STOP 1-60 MIX 0", 4_100)), ["202 STOP OK"]);
+        on_its_way(&mut h, one, 5_000);
+        h.tick(6_000);
+        assert_eq!(lines(&h.line(one, "STOP 1-60", 6_100)), ["202 STOP OK"]);
+        assert!(h.core.coming.is_none());
+        // the DJ's is called off by nobody else, and is not a Volunteer's for having pressed too
+        on_its_way(&mut h, dj, 10_000);
+        assert_eq!(lines(&h.line(one, "STOP 1-60", 10_100)), NO);
+        h.line(one, "PLAY 1-60", 10_200);
+        assert_eq!(lines(&h.line(one, "STOP 1-60", 10_300)), NO);
+        assert!(h.core.coming.is_some());
+        h.sounds(Addr { channel: 1, layer: Some(60) }, SONG, 10_400);
+        assert_eq!(lines(&h.line(one, "STOP 1-60", 10_500)), NO);
+        // one that the Volunteer pressed and the DJ too is the DJ's
+        on_its_way(&mut h, one, 20_000);
+        h.line(dj, "PLAY 1-60", 20_100);
+        assert_eq!(lines(&h.line(one, "STOP 1-60", 20_200)), NO);
+    }
+
+    /// Requirements: RP-240.
+    #[test]
+    fn a_volunteer_stops_no_song_that_is_held_and_nothing_in_the_headphones() {
+        const NO: [&str; 1] = ["403 STOP ERROR a Volunteer stops only what a Volunteer started"];
+        let (mut h, _, _) = boxed();
+        h.core.media.insert("goals/a".into(), ClipInfo { length: 60_000, ..Default::default() });
+        let (dj, one) = (joins(&mut h, "Dj", Role::Dj), joins(&mut h, "One", Role::Volunteer));
+        let lane = Addr { channel: 1, layer: Some(60) };
+        h.line(dj, "LANE SET 1-60 HOLD ON", 0);
+        h.line(dj, "PLAY 1-60 goals/a", 0);
+        h.line(dj, "STOP 1-60 MIX 0", 5_000);
+        h.tick(6_000);
+        assert!(h.core.held(lane));
+        assert_eq!(lines(&h.line(one, "STOP 1-60", 6_100)), NO);
+        assert!(h.core.held(lane), "its place is there still");
+        // nothing plays there, and it is not theirs all the same
+        assert_eq!(lines(&h.line(one, "STOP PFL", 6_200)), NO);
+        // what comes back when a Volunteer's song is stopped is the DJ's as before
+        h.line(dj, "PLAY 1-20 goals/a", 7_000);
+        h.line(one, "PLAY 1-60", 8_000);
+        assert_eq!(lines(&h.line(one, "STOP 1-60 MIX 0", 9_000)), ["202 STOP OK"]);
+        h.tick(10_000);
+        assert!(h.core.busy(Addr { channel: 1, layer: Some(20) }));
+        assert_eq!(lines(&h.line(one, "STOP 1-20", 10_100)), NO);
     }
 
     /// Requirements: RP-226.

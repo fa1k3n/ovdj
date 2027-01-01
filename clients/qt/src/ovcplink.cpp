@@ -33,6 +33,7 @@ bool OvcpLink::dj() const { return may("dj"); }
 bool OvcpLink::admin() const { return may("admin"); }
 bool OvcpLink::may(const QString &least) const { return m_client->may(least); }
 bool OvcpLink::paired() const { return m_client->paired(); }
+QString OvcpLink::pairedName() const { return m_client->pairedName(); }
 QString OvcpLink::pairError() const { return m_client->pairError(); }
 bool OvcpLink::pairClosed() const { return m_client->pairClosed(); }
 bool OvcpLink::lends() const { return m_client->lends(); }

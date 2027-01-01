@@ -495,7 +495,7 @@ function entryNow(was, now, n) {
 /** Make a song the lane's cue in place of the one there (a sound effect's sound). */
 function cueOnLane(lane, clip) { return `LOADBG ${lane} ${quote(clip)} REPLACE`; }
 
-// ---------- Planning (#803): a lane's songs in the order of its plan, as the desk has them (clients/qt ovcprules.cpp) ----------
+// ---------- Queue (#803): a lane's songs in the order of its plan, as the desk has them (clients/qt ovcprules.cpp) ----------
 /**
  * The songs of a lane in the order of its plan: Played oldest first (`st` x), the one that plays, is paused or covered (p), the cue (n),
  * what waits (w). `entry`: its place for the next presses, 0 for a played or playing one.
@@ -1062,7 +1062,7 @@ function main() {
   // null: not open. `at` is wifi, pair or pin; `wifi` the code of the box's own Wi-Fi (null: it is on the venue's); `link` and `pin` as Engine gave
   // them, with `until`; `came` the name of the device that has used the link
   let other = null;
-  const roleSays = (r, lends) => [r === 'admin' ? '' : r === 'dj' ? tr('Everything in a game, and Planning, Media and game types. Not the network, updates or devices.')
+  const roleSays = (r, lends) => [r === 'admin' ? '' : r === 'dj' ? tr('Everything in a game, and its songs and game types. Not the network, updates or devices.')
     : r === 'volunteer' ? tr('Play shortcuts, change the score and the clock, and speak.') : tr('See the game and what plays, and change nothing.'), lends && r !== 'dj' ? tr('Let in for 6 hours.') : ''].filter(Boolean).join(' ');
   const lasts = v => ({ ...v, until: Date.now() + v.seconds * 1000 });
   async function openOther() {
@@ -1781,16 +1781,16 @@ function main() {
     const conn = $('conn');
     conn.textContent = S.up ? tr('Connected') : wasUp ? tr('Offline') : tr('Connecting…');
     conn.className = 'conn' + (S.up ? ' ok' : '');
-    // what the role may not do is not shown (#846); Planning changes what is on the shortcuts (#803)
+    // what the role may not do is not shown (#846); Queue changes what is on the shortcuts (#803)
     document.body.classList.toggle('limited', limited());
     $('nav-plan').hidden = !may('dj'); $('nav-songs').hidden = limited();
     if (local.view === 'plan' && !may('dj')) local.view = 'game';
     if (limited() && !$('drawer').hidden) closeDrawer();
-    const setup = local.view === 'setup', planning = local.view === 'plan';
-    $('play').hidden = setup || planning; $('setup').hidden = !setup; $('plan').hidden = !planning;
+    const setup = local.view === 'setup', queue = local.view === 'plan';
+    $('play').hidden = setup || queue; $('setup').hidden = !setup; $('plan').hidden = !queue;
     if (setup) requestAnimationFrame(bannerRoom);
     $('nav-game').classList.toggle('on', local.view === 'game' && $('drawer').hidden);
-    $('nav-plan').classList.toggle('on', planning && $('drawer').hidden);
+    $('nav-plan').classList.toggle('on', queue && $('drawer').hidden);
     $('nav-setup').classList.toggle('on', setup && $('drawer').hidden);
     drawSound();
     const note = S.up && S.stated ? setupNote(S.channels) : null;
@@ -1805,7 +1805,7 @@ function main() {
     drawSheet();
     drawHeard();
     if (setup) drawSetup();
-    if (planning) drawPlan();
+    if (queue) drawPlan();
     if (!$('drawer').hidden) drawDrawer();
     layout();
     tick();
@@ -3440,7 +3440,7 @@ function main() {
     toast(tr('Saved as {file}', { file: a.download }));
   };
 
-  // ---------- Planning (#803): the shortcuts' songs as covers, as the desk's Set list under Covers ----------
+  // ---------- Queue (#803): the shortcuts' songs as covers, as the desk's Set list under Covers ----------
   // A frame is what one press plays. A song is put on a shortcut, and a frame moved, by dragging it, or by a tap on it and one on the shortcut.
   const COVER = 64, STEP = 41;
   const LIFT_MS = 280;       // a finger rests so long on a cover before it follows: sooner it scrolls

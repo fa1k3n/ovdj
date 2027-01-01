@@ -129,7 +129,13 @@ After Too Many Wrong PINs The Field Is Closed
     [Tags]    DC-92
     # there is an Admin, so the PIN in the log made this computer a Volunteer: it has no list, and a button of its own
     Text Should Contain    my-role    Its role is Volunteer
+    # it asks first
     Click    pair-forget
+    Should Be Visible    forget-title
+    Click    forget-no
+    Text Should Contain    my-role    Its role is Volunteer
+    Click    pair-forget
+    Click    forget-yes
     Should Be Visible    pair-dialog
     FOR    ${i}    IN RANGE    6
         Wait Until Keyword Succeeds    5s    0.1s    Text Should Be    pair-pin    ${EMPTY}

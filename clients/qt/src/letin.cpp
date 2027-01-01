@@ -25,7 +25,7 @@ LetIn::LetIn(OvcpClient *client, QObject *parent) : QObject(parent), m_client(cl
         if (name == "NETWORK") { // the code's address is another
             askWifi();
             askLink();
-        } else if (name == "PAIRED" && !m_link.isEmpty() && m_came.isEmpty() && body.value("by").toString() == m_link.value("by").toString()) {
+        } else if (name == "PAIRED" && (!m_link.isEmpty() || !m_client->pin().isEmpty()) && m_came.isEmpty() && body.value("by").toString() == m_client->pairedName()) {
             m_came = body.value("name").toString();
             m_again.stop();
             m_link.clear();
@@ -105,8 +105,7 @@ void LetIn::askLink() {
         m_link.clear();
         m_lends = m.ok();
         if (const int seconds = l.value("seconds").toInt()) {
-            m_link = {{"qr", rows(l.value("qr"))}, {"minutes", (seconds + 59) / 60}, {"by", m_client->pairedName()},
-                      {"warns", l.value("url").toString().startsWith("https:", Qt::CaseInsensitive)}};
+            m_link = {{"qr", rows(l.value("qr"))}, {"minutes", (seconds + 59) / 60}, {"warns", l.value("url").toString().startsWith("https:", Qt::CaseInsensitive)}};
             m_again.start(std::max(1, seconds - 5) * 1000);
         }
         emit changed();

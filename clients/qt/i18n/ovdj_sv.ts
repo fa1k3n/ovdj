@@ -8211,8 +8211,8 @@
         <translation>Tittare</translation>
     </message>
     <message>
-        <source>Everything in a game, and Planning, Media and game types. Not the network, updates or devices.</source>
-        <translation>Allt i en match, och Planering, Media och matchtyper. Inte nätverk, uppdateringar eller enheter.</translation>
+        <source>Everything in a game, and its songs and game types. Not the network, updates or devices.</source>
+        <translation>Allt i en match, och dess låtar och matchtyper. Inte nätverk, uppdateringar eller enheter.</translation>
     </message>
     <message>
         <source>Play shortcuts, change the score and the clock, and speak.</source>
