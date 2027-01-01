@@ -130,6 +130,13 @@ impl Default for Ovcp {
     }
 }
 
+impl Ovcp {
+    /// A port on the address, as a program listens there: an IPv6 address has brackets then (#867).
+    pub fn at(&self, port: u16) -> String {
+        self.address.parse().map_or_else(|_| format!("{}:{port}", self.address), |ip| std::net::SocketAddr::new(ip, port).to_string())
+    }
+}
+
 /// `[notice]`: who is told when something goes wrong (#404). Off unless there is a `url`.
 #[derive(Clone, Debug, Default, PartialEq, Deserialize)]
 #[serde(default, deny_unknown_fields)]
@@ -322,6 +329,37 @@ fn named(line: usize, who: &str, outputs: &[OutputSetup]) -> Result<(), String> 
     }
 }
 
+/// The games that the file names, and where: what the sites' own settings are made of knows nothing of a file.
+#[derive(Default, Deserialize)]
+#[serde(default)]
+struct Games {
+    ovr: GameAt,
+    profixio: GameAt,
+    genius: GameAt,
+}
+
+#[derive(Default, Deserialize)]
+#[serde(default)]
+struct GameAt {
+    game: Option<toml::Spanned<String>>,
+}
+
+/// Where the file cannot be read and why, as the faults below are said: the line, the key and the reader's words. Never the line itself, nor
+/// what is in it, as the reader has them: the address for notices is a secret (#868).
+fn unreadable(text: &str, e: &toml::de::Error) -> String {
+    let at = e.span().map_or(0, |s| s.start.min(text.len()));
+    let (n, from) = (text[..at].matches('\n').count(), text[..at].rfind('\n').map_or(0, |i| i + 1));
+    let row = text[from..].lines().next().unwrap_or_default().trim();
+    let secret = |w: &str| w.contains("//");
+    let at = match row.split_once('=').map(|(k, _)| k.trim()) {
+        Some(k) if !k.is_empty() && !k.starts_with('#') && !secret(k) => format!(", key `{k}`"),
+        None if row.starts_with('[') && !secret(row) => format!(", {row}"),
+        _ => String::new(),
+    };
+    let why = e.message().lines().collect::<Vec<_>>().join(", ");
+    format!("line {}{at}: {}", n + 1, if secret(&why) { "this cannot be here" } else { &why })
+}
+
 impl Config {
     /// What feeds the game time and the match data at the first start.
     pub fn adapters(&self) -> Adapters {
@@ -368,8 +406,8 @@ impl Config {
 
     /// The file's text to settings; an error names the line and the key.
     pub fn parse(text: &str) -> Result<Config, String> {
-        let mut c: Config = toml::from_str(text).map_err(|e| e.to_string().trim_end().to_string())?;
         let line = |at: usize| text[..at.min(text.len())].matches('\n').count() + 1;
+        let mut c: Config = toml::from_str(text).map_err(|e| unreadable(text, &e))?;
         if c.ovcp.address.parse::<std::net::IpAddr>().is_err() {
             let at = "127.0.0.1 for this computer only, or 0.0.0.0 to let other devices in";
             return Err(format!("key `address` under [ovcp], {:?}: {at}", c.ovcp.address));
@@ -387,6 +425,12 @@ impl Config {
             return Err(format!("line {}, key `url`: it is no address: {why}", line(u.span().start)));
         }
         c.one_site()?;
+        let games: Games = toml::from_str(text).map_err(|e| unreadable(text, &e))?;
+        for g in [games.ovr, games.profixio, games.genius].into_iter().filter_map(|s| s.game) {
+            if !crate::line::is_game(g.get_ref()) && !g.get_ref().eq_ignore_ascii_case("OFF") {
+                return Err(format!("line {}, key `game`, {:?}: the game's number on the site, such as 1195846", line(g.span().start), g.get_ref()));
+            }
+        }
         let good = |o: &str| (2..=12).contains(&o.len()) && o.bytes().all(|b| b.is_ascii_alphanumeric());
         if !good(&c.profixio.organisation) {
             return Err(format!("key `organisation` under [profixio], {:?}: SHF for handball, SBBF for basketball", c.profixio.organisation));
