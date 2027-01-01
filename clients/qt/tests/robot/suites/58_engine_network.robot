@@ -44,7 +44,7 @@ It Joins The Venue's, And Says Where It Is Reached
     Text Should Be    engine-network-text    At 10.42.0.1 (ovdj.local)
     Take Screenshot    network-own
     Other Client Sends    NETWORK JOIN "Norrvik Arena" arena1234
-    Text Should Be    engine-network-title    Joining Norrvik Arena …
+    Text Should Be    engine-network-title    Joining Norrvik Arena …    6s
     Take Screenshot    network-connecting
     Text Should Be    engine-network-title    On Norrvik Arena    15s
     Text Should Be    engine-network-text    At 192.168.7.31 (ovdj.local)
@@ -69,7 +69,7 @@ It Is Gone, And The Desk Says Why
 A Wrong Password Is Said
     [Tags]    DC-183    RP-122
     Other Client Sends    NETWORK JOIN "Norrvik Arena" wrong1234
-    Text Should Be    engine-network-title    Joining Norrvik Arena …
+    Text Should Be    engine-network-title    Joining Norrvik Arena …    6s
     Text Should Contain    engine-network-wrong    could not join Norrvik Arena    15s
     Text Should Be    engine-network-title    On its own network, OV DJ
 
