@@ -474,7 +474,7 @@ private:
     struct Nd {
         QString id, cmd;
         qint64 at;
-        StopShows shows = StopShows::Nothing; // of a stop: what its lane shows when it did arrive
+        OvcpRules::StopShows shows = OvcpRules::StopShows::Nothing; // of a stop: what its lane shows when it did arrive
     };
     QHash<QString, Nd> m_nd;   // a press whose reply did not come within 3 s
     QHash<QString, QString> m_lastPress; // each button's last press, by REQ id: an older one marks nothing
