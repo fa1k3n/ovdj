@@ -329,6 +329,8 @@ private slots:
                                           {"network own \"OV DJ 1\" COUNTRY-road", "network own \"OV DJ 1\" …"},
                                           {"NETWORK JOIN \"Open Arena\" COUNTRY SE", "NETWORK JOIN \"Open Arena\" COUNTRY SE"},
                                           {"NETWORK JOIN \"Open Arena\"", "NETWORK JOIN \"Open Arena\""},
+                                          {"NETWORK JOIN \"Arena rink-pass-1", "NETWORK JOIN …"}, {"NETWORK OWN \"OV DJ\"rink-pass-1", "NETWORK OWN …"},
+                                          {"NETWORK JOIN Are\"na rink-pass-1", "NETWORK JOIN …"},
                                           {"NETWORK OWN", "NETWORK OWN"}, {"NETWORK", "NETWORK"}};
         for (const QStringList &l : lines) {
             client->request(l[0]);

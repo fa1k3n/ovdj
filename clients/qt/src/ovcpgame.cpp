@@ -1886,7 +1886,8 @@ void OvcpGame::buildPads() {
                             {"then", over.name}, {"thenIcon", over.icon}, {"thenColor", over.color}, {"beat", over.onBeat}, {"next", next}, {"covered", shown.st == "suspended" && x.lane.value("foreground").toObject().isEmpty()}, {"label", (next && !shown.gone ? tr("Next") : shown.label).toUpper()}, {"gone", shown.gone}, {"song", shown.clip}, {"title", shown.clip.isEmpty() ? tr("Nothing cued") : titleOf(shown.clip)},
                             {"been", person && shown.st == "cued" && came.contains(x.addr)}, {"person", person}, {"played", !person && shown.st == "cued" && played(x.lane, shown.clip)}, {"icon", icon}, {"color", color}}, is);
         // a pad marked "not delivered" whose tap would now send something else: its state changed, the mark goes
-        if (m_nd.contains("pad:" + is.id) && m_nd["pad:" + is.id].cmd != padCommand(v.st, x.addr)) {
+        // a player's song is the shortcut's own command and more (#877): `PLAY 1-50 "sfx/horn" ONCE`
+        if (const QString does = padCommand(v.st, x.addr), was = m_nd.value("pad:" + is.id).cmd; !was.isEmpty() && was != does && !was.startsWith(does + " ")) {
             m_nd.remove("pad:" + is.id);
             emit undeliveredChanged();
         }

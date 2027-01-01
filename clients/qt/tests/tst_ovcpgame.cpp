@@ -842,6 +842,10 @@ private slots:
         QVERIFY(!game->asking().isEmpty());
         game->scorer(17);
         QTRY_COMPARE_WITH_TIMEOUT(game->undelivered(), QStringList{"pad:s1"}, 5000);
+        // and it stays when something happens on another lane
+        fake->push("LANE", R"({"seq":5,"layer":"2-20","name":"Goal horn 5"})");
+        QTest::qWait(600);
+        QCOMPARE(game->undelivered(), QStringList{"pad:s1"});
     }
 
     /// The engine has a show, and this app its card.
