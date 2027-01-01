@@ -3748,13 +3748,14 @@ function main() {
   for (const id of ['dqueue', 'dclips']) {
     for (const begin of ['pointerdown', 'keydown']) $(id).addEventListener(begin, e => {
       if (e.repeat || e.key && e.key !== ' ' || !e.target.closest('button')) return;
+      if (typeof press === 'number' && e.pointerId !== press) return;   // a finger or the mouse that is still down goes on being the press
       tooLong = false;
       press = e.key || e.pointerId;
       drawIn(5000, true);
     });
     $(id).addEventListener('click', e => {
       if (!tooLong) return;
-      tooLong = false;
+      if (press === null) tooLong = false;   // else the one that is still down has its click to come
       e.stopImmediatePropagation();
       toast(tr('Held down for too long: nothing was done.'));
     }, true);
@@ -3764,6 +3765,9 @@ function main() {
     press = null;
     if (heldDown) drawIn(50); else setTimeout(() => { if (press === null) tooLong = false; }, 500);   // the click comes first
   });
+
+  // the space bar let go of in another window is never told, and presses nothing: the next press counts
+  addEventListener('blur', () => { if (press !== ' ') return; press = null; tooLong = false; if (heldDown) drawIn(50); });
 
   /** Under the lane chosen in the drawer: how long it is and what is left (RW-28). */
   function drawLaneTime() {

@@ -1972,6 +1972,7 @@ try {
       if (touch === 'space') { await p.focus(sel); await p.keyboard.down(' '); }
       else if (touch) await cdp.send('Input.dispatchTouchEvent', { type: 'touchStart', touchPoints: [{ x, y }] }); else { await p.mouse.move(x, y); await p.mouse.down(); }
       await hook(meanwhile); await sleep(ms);
+      if (also === 'blur') { await p.evaluate(() => dispatchEvent(new Event('blur'))); return sleep(200); }   // and its end is not told
       if (also) { await p.keyboard.press(also); await sleep(200); }
       const by = await ran();
       if (touch === 'space') await p.keyboard.up(' ');
@@ -1993,6 +1994,19 @@ try {
       await p.waitForFunction(() => /too long/.test(document.querySelector('#toast.on')?.textContent), null, { timeout: 2000 }).catch(() => assert.fail(how + ': no message'));
       await p.click(rm(2)); await sleep(200);
       assert.deepEqual(await songs(), [B], how + ': the next press counts');
+    }
+    // the mouse is the press for as long as it is down: the space bar on the same button begins no other (#963)
+    {
+      const r = await hold(false, rm(2), '/fake/play?lane=1-40', 5500, 'Space');
+      assert.deepEqual([r.sent, await songs()], [[], [B, C]], 'the mouse, and the space bar meanwhile');
+    }
+    // the space bar is let go of in another window, so that its end is never told: the next press counts
+    {
+      await hold('space', rm(2), '/fake/play?lane=1-40', 5500, 'blur');
+      const was = (await ran()).length;
+      await p.focus(rm(2)); await p.keyboard.press('Enter'); await sleep(200);
+      assert.deepEqual((await ran()).slice(was), ['CLEAR 1-40 2'], 'Enter after the space bar was lost');
+      await p.evaluate(() => document.activeElement.blur()); await p.keyboard.up(' ');
     }
     {
       const r = await hold(false, rm(3), '/fake/play?lane=1-40', 300, 'Shift');
