@@ -132,11 +132,8 @@ impl GameTime {
         // The total game time: the site's clock within the period, or the last one kept, and never before the
         // last event.
         let last_event = page.events.last().map(|e| e.clock.clone());
-        let clock = page
-            .clock
-            .as_deref()
-            .map(|c| if page.span.is_some() { c.to_string() } else { f.total_clock(period, c) })
-            .or(was.and_then(|w| w.clock.clone()));
+        let clock =
+            page.clock.as_deref().map(|c| if page.total { c.to_string() } else { f.total_clock(period, c) }).or(was.and_then(|w| w.clock.clone()));
         let clock = match (clock, last_event) {
             (Some(c), Some(e)) => Some(if secs(&e) > secs(&c) { e } else { c }),
             (c, e) => c.or(e),
@@ -789,6 +786,7 @@ impl Game {
                 period: self.time.period,
                 clock: self.time.clock.take(),
                 running: self.time.running,
+                span: self.time.span,
                 ..GameTime::default()
             },
         };
@@ -1258,7 +1256,8 @@ mod tests {
         let mut g = from_ovr();
         g.format = handball.clone();
         g.game = Some("1".into());
-        let page = |clock: &str| Page { period: Some(2), regular: 2, clock: Some(clock.into()), span: Some((1500, 1500)), ..Page::default() };
+        let page =
+            |clock: &str| Page { period: Some(2), regular: 2, clock: Some(clock.into()), total: true, span: Some((1500, 1500)), ..Page::default() };
         let said = |g: &Game| (g.time.clock.clone().unwrap(), g.time.left(&g.format).map(mmss).unwrap());
         for (clock, left) in [("25:02", "24:58"), ("29:50", "20:10"), ("30:00", "20:00"), ("49:00", "01:00"), ("50:00", "00:00")] {
             g.page(Source::Ovr, "1", page(clock));

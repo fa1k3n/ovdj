@@ -1690,7 +1690,7 @@ runs, and what they set is kept in the saved state. A file from before the secti
 shows the time within the period over the score, and the periods before are added; it is never before the last
 event. It moves only when the site reports (or by hand), and is null after the game. `left` is the time left in the period (null when it is not known, as in an overtime of
 unknown length). `span` is where the period begins on the total clock and how long it is, `{"from":"25:00","length":"25:00"}`, when the
-site says so (Profixio and Genius Sports): then `clock` and `left` go by it and not by the format, which may have longer periods
+site says so (Profixio and Genius Sports do), also when the clock goes on by hand from there: then `clock` and `left` go by it and not by the format, which may have longer periods
 (#870). Else it is null. `period` is 1 to the format's last, then `"OT"`; 0 before the game. `format` is how the game is played (#289):
 `{"name","periods","length","intermission","overtime","shootout"}`, `overtime` being `"none"`, `"open"` (there is one, its length is not known) or its
 length. `overtime` beside it is the length alone, as reported, else the format's. The match state has every format in `formats`, with

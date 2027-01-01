@@ -142,6 +142,9 @@ pub struct SavedMatch {
     pub period: u32,
     #[serde(default)]
     pub clock: Option<String>,
+    /// The period as the site had it (#870), for a clock that goes on by hand; left out when it is the format's, as the teams are.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub span: Option<(u32, u32)>,
     /// The teams set by hand (#77); left out when none, so older files and their fingerprints stay as they were.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub home: Option<SavedTeam>,
@@ -632,7 +635,7 @@ pub fn apply_match(game: &mut Game, m: &SavedMatch) -> Vec<crate::core::Event> {
     let events = game.apply(&MatchOp::Game(m.game.clone().filter(|_| m.source == game.source))).map(|(_, e)| e).unwrap_or_default();
     // While OVR gives the game time, its data rules.
     if !game.by_site() || !game.connected {
-        game.time = GameTime { score: m.score, period: m.period, clock: m.clock.clone(), ..GameTime::default() };
+        game.time = GameTime { score: m.score, period: m.period, clock: m.clock.clone(), span: m.span, ..GameTime::default() };
         game.from = None;
     }
     // OVR's names come before those by hand while it feeds a section, so they can come back as they were.

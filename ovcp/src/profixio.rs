@@ -143,7 +143,8 @@ pub fn parse_game(json: &str, of: &Match, now: u64) -> Option<(Page, Roster)> {
     let final_ = v["state"] == "full_time" || on(&state["finished"]) || all.iter().any(|e| on(&e["stopsMatch"]));
 
     let minutes = |v: &Value| num(v).filter(|m| (1..=60).contains(m)).map(|m| m * 60);
-    let mut times = Times { lengths: BTreeMap::new(), usual: minutes(&state["periodLength"]).unwrap_or(1800) };
+    let usual = minutes(&state["periodLength"]);
+    let mut times = Times { lengths: BTreeMap::new(), usual: usual.unwrap_or(1800) };
     if let Some((was, now)) = minutes(&state["periodLengthPrevious"]).zip(num(&state["period"])).filter(|(_, p)| (2..=20).contains(p)) {
         times.lengths.extend((1..now).map(|p| (p, was)));
     }
@@ -236,7 +237,9 @@ pub fn parse_game(json: &str, of: &Match, now: u64) -> Option<(Page, Roster)> {
         period: Some(begun),
         regular,
         clock: clock.map(mmss),
-        span: (begun > 0).then(|| (times.start(begun), times.length(begun))),
+        total: true,
+        span: (begun > 0 && (usual.is_some() || (1..=begun).all(|p| times.lengths.contains_key(&p))))
+            .then(|| (times.start(begun), times.length(begun))),
         final_,
         start: of.start.clone(),
         events,
@@ -351,6 +354,15 @@ mod tests {
         assert_eq!((penalty.as_str(), *minutes, p.number, reason.as_str()), ("2 min", 2, 8, "Utvisning"));
         assert_eq!((from.as_deref(), to.as_deref()), (Some("02:41"), Some("04:41")));
         assert!(page.events.iter().any(|e| matches!(&e.kind, Kind::Goal { situation, points: 1, .. } if situation == "7M")));
+    }
+
+    /// Requirements: RP-216. How long the period is, when the site says it; else the format's holds (#870).
+    #[test]
+    fn a_length_that_the_site_does_not_say_is_not_made_up() {
+        let page = live(|_| {}, 0);
+        assert_eq!((page.total, page.span), (true, Some((0, 1800))));
+        let page = live(|v| drop(v["gamestate"].as_object_mut().unwrap().remove("periodLength")), 0);
+        assert_eq!((page.total, page.span, page.clock.as_deref()), (true, None, Some("18:10")));
     }
 
     /// Requirements: RP-216. The clock goes on between two events, and is not over before the table says so.

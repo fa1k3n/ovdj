@@ -680,6 +680,7 @@ impl Hub {
                 score: self.game.time.score,
                 period: self.game.time.period,
                 clock: self.game.time.clock.clone(),
+                span: self.game.time.span,
                 ..SavedMatch::default()
             };
         } else {
@@ -5080,8 +5081,30 @@ mod tests {
             let mut third = hub().0;
             third.restore(serde_json::from_str(&again.state_json()).unwrap());
             assert_eq!((&third.game.json()["score"], &third.game.json()["home"]), (&was["score"], &was["home"]));
-            again.feed_page(site, "1", page);
+            again.feed_page(site, "1", page.clone());
             assert_eq!((again.game.json()["connected"].clone(), again.game.json()["events"].clone()), (json!(true), was["events"].clone()));
+            // the site is turned off, and the clock goes on by hand: in the same period, after a restart and in another game too (#870)
+            for more in ["MATCH GAMETIME OFF", "MATCH GAME 2"] {
+                let me = again.connect();
+                again.line(me, more, 1);
+                let mut by_hand = hub().0;
+                by_hand.restore(serde_json::from_str(&again.state_json()).unwrap());
+                let me = by_hand.connect();
+                // one that is over would begin again, as it should by hand
+                if was["left"] != "00:00" {
+                    by_hand.line(me, "MATCH SET RUN ON", 1);
+                }
+                for g in [&again.game, &by_hand.game] {
+                    let is = g.json();
+                    assert_eq!((&is["clock"], &is["left"], &is["span"]), (&was["clock"], &was["left"], &was["span"]), "{site:?} after {more}");
+                }
+            }
+            let me = again.connect();
+            for l in ["MATCH GAME 1".to_string(), format!("MATCH GAMETIME {}", serde_json::to_value(site).unwrap().as_str().unwrap().to_uppercase())]
+            {
+                again.line(me, &l, 1);
+            }
+            again.feed_page(site, "1", page.clone());
             // set by hand since: that is what comes back; and another game has nothing of this one
             let me = again.connect();
             again.line(me, "MATCH SET HOME 99", 1);
