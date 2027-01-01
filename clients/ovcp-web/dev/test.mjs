@@ -5,7 +5,7 @@ import fs from 'node:fs';
 import { texts } from './words.mjs';
 const { tappedTwice, kindOf, qrSvg, whoScored, whoTyped, wrongOwn, networkCommand, gameOn, beforeGame, troubleKeys, stillClosed, feedOf, feedText, split, quote, Framer, anyDucked, announceCommands, stopCommands, padCommand, newGameCommand, resendsItself, stopNowCommands,
   stoppableLanes, stopOrder, groupsOf, nextUp, nextEffectAddr, gameTypePreview, gameTypeFile, gameTypeWords, gameTypeIn, refusalReason, laneSound, addToLane, removeFromLane, comingUp, entryNow, cueOnLane, laneMixes, planAdd, planMove, planTake, padLayout, sheetDefaultHeight, personName, readoutOrder,
-  lineupState, startOf, waveBars, setupNote, laneTime, laneRuns, standbyPlan, teamsCommand, clockCommand, nextPeriod, nextPeriodText, formatLabel, formatBreak, handsOver, handOverOf, coverLayer, howOver, ARMS, spotifySays, accountOf,
+  lineupState, startOf, waveBars, setupNote, laneTime, laneRuns, standbyPlan, soundGone, teamsCommand, clockCommand, nextPeriod, nextPeriodText, formatLabel, formatBreak, handsOver, handOverOf, coverLayer, howOver, ARMS, spotifySays, accountOf,
   tr, languageOf, setLanguage, told, toldRefusal } = createRequire(import.meta.url)('../app.js');
 
 // The name is changed in names.js alone (#254), but for the files that others read as they are: they say the same.
@@ -396,6 +396,15 @@ assert.ok(waveBars('goals/a', 50).every(h => h >= 18 && h <= 90));
   }
   // No standby at all.
   assert.equal(standbyPlan({ 1: { outputs: [O(1, SC, 'lost', false)] } }).lost.to, null);
+  // what is said of it (#915)
+  const bus = (state, name, error) => ({ output: { state, error }, outputs: [O(1, name, state, false), O(2, 'Other', 'lost', true)] });
+  assert.equal(soundGone({ 1: bus('ok', SC) }), null);
+  assert.equal(soundGone({ 1: bus('off', SC) }), null, 'switched off is not gone');
+  assert.deepEqual(soundGone({ 1: bus('lost', SC, 'unplugged'), 2: bus('lost', SC) }), { all: true, names: [SC], why: 'unplugged' }, 'a muted output is not named');
+  assert.deepEqual(soundGone({ 1: bus('ok', SC), 2: bus('missing', 'HDMI') }), { all: false, names: ['HDMI'], why: '' }, 'another bus is heard');
+  assert.deepEqual(soundGone({ 1: bus('lost', SC), 2: bus('missing', 'HDMI') }).names, [SC, 'HDMI']);
+  assert.deepEqual(soundGone({ 1: bus('missing', 'default') }).names, [], 'not a name to look for');
+  assert.deepEqual(soundGone({ 1: { output: { state: 'lost' } } }), { all: true, names: [], why: '' }, 'an old server');
   // On standby while the Scarlett is still lost: said, nothing to press.
   assert.deepEqual(standbyPlan(chs(['lost', true], ['ok', false])).standby, { main: SC, mainState: 'lost', on: PC, back: false, cmds: [] });
   // The Scarlett is back: nothing changes by itself, switching back is offered (unmute it, then mute the standby).

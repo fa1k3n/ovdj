@@ -1159,17 +1159,33 @@ try {
     for (const st of ['missing', 'lost']) {
       await hook(`/fake/output?output=2&state=${st}`);
       await hook('/fake/output?output=1&state=lost&error=unplugged');
-      await page.waitForFunction(() => /Sound output lost/.test(document.getElementById('sound').textContent));
+      await page.waitForFunction(() => /No sound in the arena/.test(document.getElementById('sound').textContent));
       assert.ok(!(await page.$('#sound [data-standby]')), `a ${st} standby: no button`);
-      assert.match(await sound(), /sound: Sound output lost — Scarlett 2i2 USB: unplugged/);
+      assert.match(await sound(), /sound: No sound in the arena\. Check the cable to Scarlett 2i2 USB\.\s*Look/);
+      assert.match(await page.getAttribute('#sound span', 'title'), /unplugged/, 'the computer\'s own words, for who asks');
       await hook('/fake/output?state=ok');
       await page.waitForSelector('#sound', { state: 'hidden' });
     }
     await hook('/fake/output?count=1');
     await hook('/fake/output?state=lost&error=unplugged');
-    await page.waitForFunction(() => /Sound output lost — unplugged/.test(document.getElementById('sound').textContent));
+    await page.waitForFunction(() => /Check the cable to Scarlett 2i2 USB/.test(document.getElementById('sound').textContent));
     assert.ok(!(await page.$('#sound [data-standby]')), 'no standby: no button');
     await shot('standby-none');
+    const was = page.viewportSize();
+    for (const [w, h] of [[390, 844], [1024, 768]]) {
+      await page.setViewportSize({ width: w, height: h }); await sleep(150);
+      const b = await page.evaluate(() => { const r = document.getElementById('sound').getBoundingClientRect(), k = document.querySelector('#sound [data-look]').getBoundingClientRect(); return { left: r.left, right: innerWidth - r.right, key: Math.min(k.width, k.height), out: k.right - r.right }; });
+      assert.ok(b.left >= 0 && b.right >= 0 && b.key >= 36 && b.out <= 0, `${w}: ${JSON.stringify(b)}`);
+      await shot(`no-sound-${w}`);
+    }
+    await page.setViewportSize(was);
+    // one message, and the check one tap away (#915)
+    assert.ok(await page.isHidden('#ready'), 'the line of the check does not say it too');
+    await page.click('#sound [data-look]');
+    await page.waitForSelector('#check', { state: 'visible' });
+    await page.waitForSelector('#sound [data-look]', { state: 'detached' });   // not offered where it leads
+    await page.click('#checkclose');
+    await page.waitForSelector('#sound [data-look]');
     await hook('/fake/output?count=2');
     await page.waitForSelector('#sound', { state: 'hidden' });
     assert.equal((await mutes()).length, 16, 'nothing was sent');

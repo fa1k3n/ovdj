@@ -202,9 +202,14 @@ The Game Sheet Follows The Server's OVR Connection
 The Sound Output Lost Shows Loudly
     [Tags]    DC-33
     Fake    /fake/output?state=lost&error=The+USB+card+was+pulled
-    Text Should Contain    ovcp-sound-banner    Sound output lost — Scarlett 2i2 USB: The USB card was pulled
+    # what to do, and not what the computer calls it; the check is one tap away, and does not say it too (#915)
+    Text Should Be    ovcp-sound-banner    No sound in the arena. Check the cable to Scarlett 2i2 USB.
+    Should Not Be Visible    check-card
     Text Should Be    ovcp-soundstate    Lost
     Take Screenshot    sound-lost
+    Click    ovcp-sound-button
+    Should Be Visible    check-title
+    Go To    in-game
     # the tab in Setup has a dot too (DC-85)
     Go To    settings
     Should Be Visible    setup-wrong-sound
@@ -230,9 +235,12 @@ The Standby Output Is Offered When The Sound Is Lost And Switching Back Is One B
     Sleep    0.8s
     ${mutes}=    Mutes
     Length Should Be    ${mutes}    4    the Scarlett coming back unmutes nothing by itself
+    # all in order lies under no banner (#915)
+    Should Not Be Visible    check-card
     Take Screenshot    standby-back
     Click    ovcp-sound-button
     Should Not Be Visible    ovcp-sound-banner
+    Should Be Visible    check-card
     ${mutes}=    Mutes
     Should Be Equal    ${mutes}[4:]    ${{["MIXER 1 OUTPUT 1 MUTE OFF", "MIXER 1 OUTPUT 2 MUTE ON", "MIXER 2 OUTPUT 1 MUTE OFF", "MIXER 2 OUTPUT 2 MUTE ON"]}}
     Text Should Be    ovcp-soundstate    Online
@@ -268,8 +276,8 @@ A Standby That Is Not Ok Is Not Offered
     Fake    /fake/output?count=2
     Fake    /fake/output?output=2&state=missing
     Fake    /fake/output?output=1&state=lost&error=unplugged
-    Text Should Be    ovcp-sound-banner    Sound output lost — Scarlett 2i2 USB: unplugged
-    Should Not Be Visible    ovcp-sound-button
+    Text Should Be    ovcp-sound-banner    No sound in the arena. Check the cable to Scarlett 2i2 USB.
+    Text Should Be    ovcp-sound-button    Look
     Fake    /fake/output?state=ok
     Should Not Be Visible    ovcp-sound-banner
 

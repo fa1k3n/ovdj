@@ -2287,8 +2287,7 @@ void OvcpGame::rebuild() {
         if (any.isEmpty())
             any = s;
         if ((s == "missing" || s == "lost") && bad.isEmpty())
-            bad = (s == "lost" ? tr("Sound output lost") : tr("No sound output found")) +
-                  (o.value("error").toString().isEmpty() ? " — " + tr("trying again") : " — " + o.value("error").toString()) + "|" + s;
+            bad = s;
     }
     // the speaker's voice (#158): who talks, this desk or another
     if (!m_talking.isEmpty() || m_holdsTalk)
@@ -2305,7 +2304,15 @@ void OvcpGame::rebuild() {
     // The standby output (#60): the lost banner offers it (or it is taken at once, as set); on standby a calm banner
     // says so and offers switching back once the main output is ok. Never back by itself.
     const StandbyPlan plan = standbyPlan(m_channels);
-    QString banner = !bad.isEmpty() ? bad.section('|', 0, 0) : QString(), button, press, kind = "lost";
+    const SoundGone gone = soundGone(m_channels);
+    QString banner, button, press, kind = "lost";
+    if (gone.any) { // what to do, and not the sound card's own words (#915)
+        banner = (gone.all ? tr("No sound in the arena.") : tr("Some of the sound in the arena is gone.")) + " " +
+                 (gone.names.isEmpty() ? tr("Check the cable to the speakers.")
+                                       : (gone.names.size() > 1 ? tr("Check the cables to %1.") : tr("Check the cable to %1.")).arg(gone.names.join(tr(" and "))));
+        button = tr("Look");
+        press = "look";
+    }
     if (plan.lost.any && !plan.lost.to.isEmpty()) {
         banner = (plan.lost.state == "lost" ? tr("Sound lost on %1 — switch to %2?") : tr("Sound not found: %1 — switch to %2?")).arg(plan.lost.from, plan.lost.to);
         button = tr("Switch to standby");
@@ -2339,7 +2346,8 @@ void OvcpGame::rebuild() {
                {"kind", kind},
                {"button", button},
                {"press", press},
-               {"state", !bad.isEmpty() ? (bad.endsWith("lost") ? tr("Lost") : tr("Missing")) : plan.standby.any ? tr("Standby") : any == "ok" ? tr("Online") : any == "off" ? tr("Off") : QString("–")},
+               {"why", press == "look" ? gone.why : QString()},
+               {"state", !bad.isEmpty() ? (bad == "lost" ? tr("Lost") : tr("Missing")) : plan.standby.any ? tr("Standby") : any == "ok" ? tr("Online") : any == "off" ? tr("Off") : QString("–")},
                {"bad", !bad.isEmpty()},
                {"standby", bad.isEmpty() && plan.standby.any},
                {"ok", bad.isEmpty() && !plan.standby.any && any == "ok"}};

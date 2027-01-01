@@ -350,4 +350,13 @@ struct StandbyPlan {
 };
 StandbyPlan standbyPlan(const QJsonObject &channels);
 
+/// The arena's sound that is gone (#915), as the web screen's soundGone: buses whose outputs that are to be heard are all lost or missing.
+struct SoundGone {
+    bool any = false;
+    bool all = false;    // no other bus is heard either
+    QStringList names;   // what to look at, each once; none for an output without a name
+    QString why;         // the computer's own words
+};
+SoundGone soundGone(const QJsonObject &channels);
+
 } // namespace OvcpRules

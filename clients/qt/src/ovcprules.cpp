@@ -1199,6 +1199,29 @@ QString roleSays(const QString &role, bool lends) {
     return lends && role != "dj" ? what + " " + Words::tr("Let in for 6 hours.") : what;
 }
 
+SoundGone soundGone(const QJsonObject &channels) {
+    const auto down = [](const QJsonObject &o) { return o.value("state") == "lost" || o.value("state") == "missing"; };
+    SoundGone g;
+    bool heard = false;
+    for (const QString &c : numericKeys(channels)) {
+        const QJsonObject ch = channels.value(c).toObject(), out = ch.value("output").toObject();
+        heard = heard || out.value("state") == "ok";
+        if (!down(out))
+            continue;
+        g.any = true;
+        if (g.why.isEmpty())
+            g.why = out.value("error").toString();
+        for (const QJsonValue &v : ch.value("outputs").toArray()) {
+            const QJsonObject o = v.toObject();
+            const QString name = o.value("name").toString();
+            if (!o.value("muted").toBool() && down(o) && !name.isEmpty() && name != "default" && !g.names.contains(name))
+                g.names << name;
+        }
+    }
+    g.all = g.any && !heard;
+    return g;
+}
+
 StandbyPlan standbyPlan(const QJsonObject &channels) {
     struct Lost {
         QJsonObject from, to;
