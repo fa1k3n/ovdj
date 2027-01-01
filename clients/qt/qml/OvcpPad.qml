@@ -152,7 +152,7 @@ OvcpPress {
         objectName: "ovcp-pad-then-" + pad.addr
         readonly property bool beside: pad.width > 380
         z: 10
-        visible: pad.playing && pad.then !== "" && (beside || !inside.low)
+        visible: pad.playing && pad.then !== "" && (beside || pad.height >= inside.full + height + 4)
         then: ({name: pad.then, onBeat: pad.beat, icon: pad.thenIcon, color: pad.thenColor}); most: beside ? 190 : pad.width - 60
         anchors.bottom: parent.bottom; anchors.bottomMargin: 8
         x: beside ? pad.width - width - 12 - (ear.visible ? ear.width + 6 : 0) : 10
@@ -167,8 +167,13 @@ OvcpPress {
         Rectangle { visible: !pad.across && pad.song !== "" && AppSettings.covers && !inside.low; anchors.centerIn: ic; width: 40; height: 40; radius: 11; color: OvcpLook.panel }
         // low and small: the state is on the song's line, so that the name is whole (#351)
         readonly property bool tight: low && pad.width < 300
-        readonly property bool low: pad.height < 84 // many shortcuts: the icon, the name over the song, and the state, on a line (#264)
-        OvcpIcon { id: ic; y: inside.low ? (inside.height - height) / 2 : 0; name: pad.icon; color: OvcpLook.tok(pad.color); size: inside.low ? 22 : 30 }
+        // what the icon over the name and the song needs, with the texts' size of Setup: nothing lies over a name (#907)
+        readonly property int nameSize: pad.small ? OvcpLook.padName - 2 : OvcpLook.padName
+        readonly property real full: (pad.small ? 20 : 23) + 30 + 2 + Math.ceil(nameLine.height) + 1 + Math.ceil(songLine.height)
+        FontMetrics { id: nameLine; font.family: OvcpLook.font; font.pixelSize: inside.nameSize; font.weight: Font.Bold }
+        FontMetrics { id: songLine; font.family: OvcpLook.font; font.pixelSize: OvcpLook.padTrack; font.weight: Font.Medium }
+        readonly property bool low: pad.height < full // many shortcuts: the icon, the name over the song, and the state, on a line (#264)
+        OvcpIcon { id: ic; objectName: "ovcp-pad-icon-" + pad.sid; y: inside.low ? (inside.height - height) / 2 : 0; name: pad.icon; color: OvcpLook.tok(pad.color); size: inside.low ? 22 : 30 }
         Text {
             objectName: "ovcp-pad-state-" + pad.addr
             id: state
@@ -193,7 +198,7 @@ OvcpPress {
                 width: parent.width; elide: Text.ElideRight; textFormat: Text.PlainText; style: Text.Outline; styleColor: Qt.alpha(OvcpLook.panel, .7)
                 text: pad.name
                 color: pad.st === "empty" ? OvcpLook.emptyName : OvcpLook.text
-                font.family: OvcpLook.font; font.pixelSize: inside.low ? OvcpLook.padName - 6 : pad.small ? OvcpLook.padName - 2 : OvcpLook.padName; font.weight: Font.Bold
+                font.family: OvcpLook.font; font.pixelSize: inside.low ? OvcpLook.padName - 6 : inside.nameSize; font.weight: Font.Bold
             }
             Text {
                 id: under

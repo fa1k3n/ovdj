@@ -16,6 +16,15 @@ Start OV DJ Desktop On OVCP
     Should Be Visible    ovcp-ingame
     Text Should Be    ovcp-conn    Connected
 
+Few Shortcuts Again
+    FOR    ${n}    IN RANGE    50    59
+        OVCP Send    LANE REMOVE 2-${n}
+    END
+    Resize Window    1366    768
+    Go To Setup    look
+    Click    padtext-medium
+    Go To    in-game
+
 *** Test Cases ***
 In-game Is The OVCP Screen
     [Tags]    DC-21    DC-22    DC-65
@@ -275,6 +284,30 @@ Pad Text Can Be Larger And Names Stay Whole
     Go To Setup    look
     Click    padtext-medium
     Go To    in-game
+
+Nothing Lies Over A Name However Low The Shortcuts Are
+    [Documentation]    #907: with 16 shortcuts the icon covered the tops of the names' first letters.
+    [Tags]    DC-23    DC-32
+    FOR    ${n}    IN RANGE    50    59
+        OVCP Send    LANE ADD 2-${n} "Greeting ${n}"
+    END
+    FOR    ${size}    IN    small    medium    large
+        Go To Setup    look
+        Click    padtext-${size}
+        Go To    in-game
+        FOR    ${high}    IN    1040    980    900    840    768    700    640
+            Resize Window    1440    ${high}
+            Sleep    0.1s
+            FOR    ${lane}    IN    1-60    1-50    1-10    2-50    2-58
+                Should Not Overlap    ovcp-pad-icon-${lane}    ovcp-pad-name-${lane}
+            END
+            ${pad}=    Get Property    ovcp-pad-2-50    height
+            Log    ${size}, ${high}: a shortcut is ${pad} high
+        END
+        Resize Window    1440    700
+        Take Screenshot    icons-${size}
+    END
+    [Teardown]    Run Keywords    Few Shortcuts Again    AND    Screenshot If Failed
 
 While The Server Is Away The Screen Says So And Comes Back
     [Tags]    DC-21    DC-33
