@@ -19,7 +19,7 @@ setup standard
 < 101 MATCHFORMATS
 < ...
 < 101 MATCHINFO
-<~ {"period":"OT","clock":"41:10","left":"03:50","overtime":"05:00","format":{"name":"U12 cup","periods":1,"length":"40:00","intermission":"00:00","overtime":"05:00","shootout":false}}
+<~ {"period":"OT","clock":"41:10","left":"03:50","overtime":"05:00","span":null,"format":{"name":"U12 cup","periods":1,"length":"40:00","intermission":"00:00","overtime":"05:00","shootout":false}}
 # The server's own are not changed, and there are no games of nine periods.
 > MATCH FORMAT SAVE 3x20 PERIODS 3 LENGTH 15:00
 < 403 MATCH ERROR
