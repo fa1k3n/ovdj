@@ -550,7 +550,7 @@ class OvdjDesktop:
     @keyword
     def stop_everything(self):
         """Stop the client, the other OVCP client and the servers; keep their logs in the output folder. Fails when the
-        client logged an error of its screens' own code (#312), or a binding loop of In-game (#694)."""
+        client logged an error of its screens' own code (#312), or any binding loop (#694, #974)."""
         wrong = []
         self.stop_client()
         if getattr(self, "other", None):
