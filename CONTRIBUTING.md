@@ -14,10 +14,37 @@ For people and for AI sessions alike.
 
 | | |
 |---|---|
+| [docs/where-to-start.md](docs/where-to-start.md) | Common tasks, the files that each touches, and its tests |
 | [docs/decisions/](docs/decisions/README.md) | Why it is as it is |
 | [docs/architecture/](docs/architecture/README.md) | The parts, the layers and the loops |
 | [ovcp/README.md](ovcp/README.md) | OVCP, the protocol, and OV DJ Engine |
 | [requirements/](requirements/README.md) | What OV DJ must do, and the tests that check it |
 | [docs/gui-guide.md](docs/gui-guide.md) | How the screens look and behave |
 | [docs/acceptance-test.md](docs/acceptance-test.md) | What is tried by hand |
-| [docs/where-to-start.md](docs/where-to-start.md) | Common tasks, the files that each touches, and its tests |
+
+## Check before you push
+
+The independent reviews of 2027-01-01 found about 50 faults, and most were one of these. Go through the list for what you changed. The
+independent reviewer uses it too.
+
+1. **A connection lost in the middle:** nothing goes on waiting for an answer that never comes, and Stop now pressed again stops what plays by
+   then ([#874](https://github.com/fa1k3n/ovdj/issues/874), [#880](https://github.com/fa1k3n/ovdj/issues/880)).
+2. **A press that is held, doubled or interrupted:** a key that repeats, a double tap, another button pressed meanwhile, a Stream Deck pulled out
+   ([#885](https://github.com/fa1k3n/ovdj/issues/885), [#873](https://github.com/fa1k3n/ovdj/issues/873)).
+3. **The right item:** a value typed for one song, or a press on one row, never lands on another when the choice or the list changes
+   ([#882](https://github.com/fa1k3n/ovdj/issues/882), [#884](https://github.com/fa1k3n/ovdj/issues/884)).
+4. **A rule holds everywhere:** a check or a change in one command is also in the others that do the same, in Engine and in both apps
+   ([#856](https://github.com/fa1k3n/ovdj/issues/856), [#859](https://github.com/fa1k3n/ovdj/issues/859)).
+5. **Who may do it is asked first,** before any answer is given, also one that is remembered ([#855](https://github.com/fa1k3n/ovdj/issues/855)).
+6. **No secret is shown:** not in the log, the OVCP terminal or an error that quotes its line
+   ([#868](https://github.com/fa1k3n/ovdj/issues/868), [#878](https://github.com/fa1k3n/ovdj/issues/878)).
+7. **Everything from outside has a limit:** size, number and time, for the network, a file and a Lua script
+   ([#863](https://github.com/fa1k3n/ovdj/issues/863), [#864](https://github.com/fa1k3n/ovdj/issues/864)).
+8. **A mistake in a setting never stops the music:** it is found at the start, and told with its line
+   ([#862](https://github.com/fa1k3n/ovdj/issues/862), [#867](https://github.com/fa1k3n/ovdj/issues/867)).
+9. **What fails gets going again:** a browser, a site or a login that goes away leaves nothing that waits for ever, and a restart keeps what was
+   chosen ([#871](https://github.com/fa1k3n/ovdj/issues/871), [#866](https://github.com/fa1k3n/ovdj/issues/866)).
+10. **The test fails without the change.** Take the change away and run it once
+    ([the review of #899](https://github.com/fa1k3n/ovdj/pull/899)).
+11. **Nothing new grows `ovcp/src/core.rs`, `ovcp/src/hub.rs` or `clients/ovcp-web/app.js`:** new code goes in a module of its own, until they are
+    split ([#933](https://github.com/fa1k3n/ovdj/issues/933)).
