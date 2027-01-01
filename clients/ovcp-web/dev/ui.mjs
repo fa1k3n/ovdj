@@ -1718,6 +1718,63 @@ try {
     await s.context().close();
     await hook('/fake/loud');
   });
+
+  await check('RW-20 a press in Media is not lost when something happens meanwhile, and Remove takes the song that was pressed (#884)', async () => {
+    const p = await (await browser.newContext({ viewport: { width: 1180, height: 820 }, hasTouch: true, timezoneId: TZ })).newPage(), cdp = await p.context().newCDPSession(p);
+    await p.goto(BASE + '/'); await p.waitForSelector('#conn.ok');
+    await p.click('#nav-songs');
+    await p.waitForSelector('#dclips [data-add]');
+    await p.selectOption('#dlane', '1-40');
+    const songs = () => p.$$eval('#dqueue [data-rm]', l => l.map(b => b.closest('li').children[1].title));
+    const ran = async () => (await log()).ran.filter(c => /^(LOADBG|CLEAR) /.test(c));
+    const A = 'goals/unstoppable', B = 'goals/rock-the-rink', C = 'goals/glory-days', add = `#dclips [data-add="${B}"]`, rm = n => `#dqueue [data-rm="${n}"]`;
+    /** Held down by the mouse or a finger while `meanwhile` happens; what was sent for it, and how far the row would have moved. */
+    const hold = async (touch, sel, meanwhile) => {
+      // the lane as it is at the start of each: a song plays, and three come up
+      await hook('/fake/play?lane=1-40&now=1&clip=' + C);
+      await hook('/fake/empty?lane=1-40');
+      await p.waitForFunction(() => !document.querySelector('#dqueue [data-rm]'));
+      for (const clip of [A, B, C]) await hook(`/fake/cue?lane=1-40&clip=${clip}`);
+      await p.waitForFunction(() => document.querySelectorAll('#dqueue [data-rm]').length === 3);
+      await sleep(150);
+      const r = await p.locator(sel).boundingBox(), x = r.x + r.width / 2, y = r.y + r.height / 2, n = (await ran()).length, rows = await p.$eval('#dqueue', e => e.offsetHeight);
+      if (touch === 'space') { await p.focus(sel); await p.keyboard.down(' '); }
+      else if (touch) await cdp.send('Input.dispatchTouchEvent', { type: 'touchStart', touchPoints: [{ x, y }] }); else { await p.mouse.move(x, y); await p.mouse.down(); }
+      await hook(meanwhile); await sleep(300);
+      const by = await ran();
+      if (touch === 'space') await p.keyboard.up(' ');
+      else if (touch) await cdp.send('Input.dispatchTouchEvent', { type: 'touchEnd', touchPoints: [] }); else await p.mouse.up();
+      await sleep(300);
+      return { sent: (await ran()).slice(by.length), moved: await p.$eval('#dqueue', e => e.offsetHeight) - rows, n };
+    };
+    // by the space bar: the button keeps the focus, and the song that stood there when it was pressed goes
+    {
+      const r = await hold('space', rm(3), '/fake/play?lane=1-40');
+      assert.deepEqual(r.sent, ['CLEAR 1-40 2'], 'the space bar: the next song starts, and the songs move up');
+      assert.deepEqual(await songs(), [B]);
+    }
+    for (const touch of [false, true]) {
+      const how = touch ? 'a finger' : 'the mouse';
+      let r = await hold(touch, add, '/fake/play?lane=1-60&clip=' + A);
+      assert.deepEqual(r.sent, ['LOADBG 1-40 ' + B], how + ': another lane starts');
+      r = await hold(touch, add, '/fake/stop?lane=1-40');
+      assert.deepEqual(r.sent, ['LOADBG 1-40 ' + B], how + ': the song of this lane is stopped, and its row goes');
+      r = await hold(touch, add, '/fake/cue?lane=1-40&clip=' + A);
+      assert.deepEqual(r.sent, ['LOADBG 1-40 ' + B], how + ': a song is added from another device');
+      assert.ok(r.moved > 50, 'drawn when it is let go of: ' + r.moved);
+      r = await hold(touch, rm(3), '/fake/play?lane=1-40');
+      assert.deepEqual(r.sent, ['CLEAR 1-40 2'], how + ': the next song starts, and the songs move up');
+      assert.deepEqual(await songs(), [B], 'the song that was pressed went');
+      r = await hold(touch, rm(1), '/fake/play?lane=1-40');
+      assert.deepEqual(r.sent, [], how + ': it has started itself');
+      assert.match(await p.textContent('body'), /The list has changed: nothing was removed/);
+      r = await hold(touch, rm(2), '/fake/cue?lane=1-40&clip=' + B);
+      assert.deepEqual(r.sent, ['CLEAR 1-40 2'], how + ': the same song is added at the end');
+      assert.deepEqual(await songs(), [A, C, B]);
+    }
+    await hook('/fake/stop?lane=1-40'); await hook('/fake/stop?lane=1-60');
+    await p.context().close();
+  });
 } finally {
   await browser.close();
   fake.kill();
