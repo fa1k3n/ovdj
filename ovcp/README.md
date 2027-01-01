@@ -1161,7 +1161,8 @@ show it. Such an instance has `"handover":"1-60"`, the lane it counts for, in `A
 - **What it cannot reach:** files, programs, the network, other scripts. There is no `io`, `os`, `require`, `load`, `pcall`,
   `setmetatable` or text patterns.
 - **Limits:** 200 000 steps, 1 s and 4 MB for each call, 200 commands in 10 s. What it hands over in one call
-  (`ovdj.alert`, and what the file says of itself) is at most 10 000 values and 256 kB of text. A script that goes over one, or fails, is off with
+  (`ovdj.alert`, and what the file says of itself) is at most 10 000 values and 256 kB of text together. A text has at
+  most 20 languages. A script that goes over one, or fails, is off with
   the reason in `error` and the log. The music goes on. Nor may scripts answer each other for ever (#448): when 20 commands of a script
   within a minute led to its next one, through what the engine told of them, it and those between are off, and each `error` names the
   others. What a person does, the clock, OVR and a song that ends by itself begin anew, and `ovdj.after` alone is no answer: a script
