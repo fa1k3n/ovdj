@@ -2,7 +2,7 @@
 # Windows, the kit's tests, ten minutes of games that try to break the engine (#352), known vulnerabilities, and some information that fails nothing.
 #
 # nightly.yml calls it every night, and builds nothing of a commit where it is red. A pull request gets it, without waiting for it, when it
-# changes what the smoke test sees least of (the list below), or has the label "full run". By hand: gh workflow run full.yml --ref BRANCH
+# changes what the smoke test sees least of (the list below), or has the label "full run" (full-label.yml starts it when the label is set). By hand: gh workflow run full.yml --ref BRANCH
 name: Full run
 on:
   workflow_call:
@@ -17,14 +17,13 @@ on:
         default: false
   workflow_dispatch:
   pull_request:
-    types: [opened, synchronize, reopened, labeled]
 
 permissions:
   contents: read
 
-# A newer push to a pull request stops the run of the one before it; a label that is none of this run's business stops nothing.
+# A newer push to a pull request stops the run of the one before it.
 concurrency:
-  group: full-${{ github.event.pull_request.number || github.run_id }}-${{ github.event.action == 'labeled' && github.event.label.name != 'full run' && github.run_id || 'run' }}
+  group: full-${{ github.event.pull_request.number || github.run_id }}
   cancel-in-progress: true
 
 env:
@@ -45,14 +44,12 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
           PR: ${{ github.event.pull_request.number }}
-          LABELLED: ${{ github.event.action == 'labeled' && github.event.label.name || '' }}
           ASKED: ${{ contains(github.event.pull_request.labels.*.name, 'full run') }}
         shell: bash
         run: |
-          # OVCP, who gets in, what is sent encrypted, the box, Windows, the crates, and how all this is run
-          parts='^(ovcp/src/(line|server|hub|door|pair|secure|password|kit)\.rs|ovcp/build\.rs|packaging/|Cargo\.lock$|deny\.toml$|\.github/workflows/)'
+          # OVCP, who gets in, what is sent encrypted, the box, Windows, the crates and their features, the rows that StrictDoc reads, and how all this is run
+          parts='^(ovcp/src/(line|server|hub|door|pair|secure|password|kit|mcp)\.rs|ovcp/build\.rs|packaging/|(.*/)?Cargo\.(lock|toml)$|requirements/.*\.sdoc$|deny\.toml$|\.github/workflows/)'
           if [ -z "$PR" ]; then run=true why="it is not for a pull request"
-          elif [ -n "$LABELLED" ] && [ "$LABELLED" != "full run" ]; then run=false why="another label was set"
           elif [ "$ASKED" = true ]; then run=true why="the label \"full run\" asks for it"
           else
             files=$(gh api --paginate "repos/$GITHUB_REPOSITORY/pulls/$PR/files" -q '.[] | .filename, (.previous_filename // empty)')
@@ -345,8 +342,9 @@ jobs:
         run: cargo build --release --locked -p ovdj-engine --features "$(sed -n 's/^%global engine_features *//p' packaging/ovdj.spec)"
       - name: Ten minutes of games
         run: bench/hardening/fuzz.py --seed "$(date -u +%Y%m%d)0000" --minutes 10 --jobs 3
+      # always: a known fault does not fail the run, and its steps are wanted too
       - name: What broke, with its steps
-        if: failure()
+        if: always()
         uses: actions/upload-artifact@v4
         with:
           name: hardening-faults
@@ -367,6 +365,7 @@ jobs:
     needs: wanted
     if: needs.wanted.outputs.run == 'true'
     runs-on: ubuntu-latest
+    continue-on-error: true   # the tools or the upload missing too: nothing here stops a night's build
     timeout-minutes: 45
     container: registry.fedoraproject.org/fedora:45
     steps:
