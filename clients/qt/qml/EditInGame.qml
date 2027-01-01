@@ -12,7 +12,7 @@ Item {
     signal dialog(string id)
     signal go(string view)
     readonly property var blocks: GameTypes.blocks
-    readonly property var says: ({ announce: qsTr("Announce"), stop: qsTr("Stop music"), stopnow: qsTr("Stop now"), entrance: qsTr("Entrance"), nextmatch: qsTr("Next match"), someone: qsTr("Someone else") })
+    readonly property var says: ({ announce: qsTr("Announce"), stop: qsTr("Fade out"), stopnow: qsTr("Stop now"), entrance: qsTr("Entrance"), nextmatch: qsTr("Next match"), someone: qsTr("Someone else") })
     function laneName(addr) { const l = OvcpViews.lanes.find(x => x.addr === addr); return l ? l.name : "" }
     function autoName(id) { const a = Automations.instances.find(x => String(x.id) === String(id)); return a ? a.title : qsTr("one that is gone") }
     function does(a) {

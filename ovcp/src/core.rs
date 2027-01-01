@@ -4655,7 +4655,7 @@ mod tests {
         let mut c = core();
         c.apply(&play("pause/p", 20), 0).unwrap();
         c.apply(&play("goals/a", 60), 1_000).unwrap();
-        // The screen's Stop music: each sounding or covered lane, lowest layer first.
+        // The screen's Fade out: each sounding or covered lane, lowest layer first.
         let (_, fx) = c.apply(&stop(20, 800), 2_000).unwrap();
         assert_eq!(
             names(&fx),
@@ -4913,7 +4913,7 @@ mod tests {
         c.apply(&load("goals/a", 20), 0).unwrap();
         c.apply(&load("goals/b", 20), 0).unwrap();
         c.apply(&press(20), 0).unwrap();
-        // A tap on the playing pad, or Stop music: the same STOP with MIX 800, on an AUTO lane.
+        // A tap on the playing pad, or Fade out: the same STOP with MIX 800, on an AUTO lane.
         let (_, fx) = c.apply(&stop(20, 800), 5_000).unwrap();
         assert_eq!(names(&fx), ["END", "WAITING"]);
         assert_eq!(fx.events[0].body["reason"], "STOPPED");
@@ -6415,7 +6415,7 @@ mod tests {
         for l in ["LANE SET 1-20 HOLD ON RESUME ON", "PLAY 1-20 p/0", "PLAY 1-60", "STOP 1-20 MIX 800", "STOP 1-60 MIX 800"] {
             say(&mut c, l).unwrap();
         }
-        assert_eq!(c.channels[&1].lanes[&20].fg.as_ref().unwrap().run, Run::Paused, "Stop music, with the goal over it: it stays silent");
+        assert_eq!(c.channels[&1].lanes[&20].fg.as_ref().unwrap().run, Run::Paused, "Fade out, with the goal over it: it stays silent");
         assert!(c.held(at(20)));
         let mut fx = Fx::default();
         c.end_held(&mut fx);

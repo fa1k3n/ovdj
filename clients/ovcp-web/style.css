@@ -69,13 +69,13 @@ body.offline .stage,body.offline .score{opacity:.35;pointer-events:none;filter:g
 .brand{display:flex;align-items:center;gap:14px;width:300px;flex:none}.brand img{width:48px;height:48px}
 .brand b{font-size:21px;font-weight:700;display:block;line-height:1.1}.brand small{color:var(--acc);font-size:14px}
 .score{position:absolute;left:50%;transform:translateX(-50%);display:flex;align-items:center;gap:16px;height:70px;cursor:pointer;white-space:nowrap}
-.score .t{font-size:19px;font-weight:600;letter-spacing:.02em}
+.score .t{font-size:19px;font-weight:600;letter-spacing:.02em;min-width:0;max-width:150px;overflow:hidden;text-overflow:ellipsis}
 .score .n{font-size:38px;font-weight:700;min-width:28px;text-align:center;font-variant-numeric:tabular-nums}
 .score .clk{border-left:1px solid var(--line);border-right:1px solid var(--line);padding:0 26px;text-align:center;line-height:1.05;min-width:150px}
 .score .clk small{display:block;color:var(--mute);font-size:13px;white-space:nowrap}
 .score .clk small.src{display:inline;font-size:12px}.score .clk small.late,.score .clk small.rec,.srow .lbl .feed.late{color:var(--yellow);font-weight:700}
 .srow .lbl .feed{color:var(--ok);font-weight:600;margin-top:4px}.lbl .feed:not([hidden]){display:block}
-.score .clk span{font-size:30px;font-weight:600;color:var(--acc);font-variant-numeric:tabular-nums}.score .clk span.pre{font-size:24px}
+.score .clk i{font-style:normal}.score .clk span{font-size:30px;font-weight:600;color:var(--acc);font-variant-numeric:tabular-nums}.score .clk span.pre{font-size:24px}
 .score .logo{width:44px;height:44px;flex:none}
 .side2{display:flex;gap:6px}
 .pen{font-size:12.5px;font-weight:700;letter-spacing:.06em;border-radius:6px;padding:4px 9px;white-space:nowrap;background:var(--pink);color:#2a1220;font-variant-numeric:tabular-nums}
@@ -127,6 +127,7 @@ body.offline .stage,body.offline .score{opacity:.35;pointer-events:none;filter:g
 .nav{border-right:1px solid var(--line);background:var(--navbg);display:flex;flex-direction:column;align-items:center;padding-top:14px;gap:6px;z-index:5}
 .nav button{width:72px;padding:10px 0 8px;border-radius:9px;display:flex;flex-direction:column;align-items:center;gap:6px;color:var(--navtext);font-size:14px}
 .nav button.on{background:var(--navon);color:var(--acc)}
+@media (min-width:600px){#nav-setup:lang(sv){font-size:12px}}   /* "Inställningar" is long (#842) */
 .nav .foot{margin-top:auto;text-align:center;font-size:13px;color:var(--mute);padding-bottom:16px;line-height:1.45}
 .nav .foot .ok{font-weight:600}
 
@@ -165,9 +166,9 @@ body.light .cover.idle{background:#e6dfc8}
 .pad .fill{position:absolute;left:0;top:0;bottom:0;width:0;background:rgba(240,160,80,.42)}
 .ptop{display:flex;align-items:flex-start;gap:10px;position:relative}
 .ptop .ic{flex:none}
-.ptop .st{font-size:12px;font-weight:700;letter-spacing:.08em;color:var(--acc);margin-top:5px;white-space:nowrap}
+.ptop .st{min-width:0;overflow:hidden;text-overflow:ellipsis;font-size:12px;font-weight:700;letter-spacing:.08em;color:var(--acc);margin-top:5px;white-space:nowrap}
 .ptop .st.pl{color:var(--home)}.ptop .st.gone{color:var(--yellow)}.ptop .st.pd{color:var(--mute)}
-.cover.pa{width:46px;height:46px;border-radius:8px;margin-left:auto;box-shadow:0 2px 8px rgba(0,0,0,.4),0 0 0 1px rgba(255,255,255,.08)}
+.cover.pa{flex:none;width:46px;height:46px;border-radius:8px;margin-left:auto;box-shadow:0 2px 8px rgba(0,0,0,.4),0 0 0 1px rgba(255,255,255,.08)}
 .cover.played{filter:grayscale(1) brightness(.75)}
 .pad b{font-size:var(--padname);font-weight:700;line-height:1.15;margin-top:auto;position:relative;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 .pad .tr{color:var(--mute);font-size:var(--padtrack);position:relative;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
@@ -186,7 +187,7 @@ body.light .pad.empty b{color:var(--mute)}
 @keyframes flash{0%,100%{box-shadow:none}30%{box-shadow:0 0 0 3px var(--danger) inset}}
 @media (max-height:799px){.pad{padding:10px 14px}.pad b{font-size:calc(var(--padname) - 2px)}.cover.pa{width:44px;height:44px}}
 
-/* the right column: Announce (never taller than the slot pads), the slider, Stop music, Stop now */
+/* the right column: Announce (never taller than the slot pads), the slider, Fade out, Stop now */
 .side{grid-row:1/3;grid-column:2;display:flex;flex-direction:column;gap:14px;min-height:0;container:side/size}
 .ann{flex:1;min-height:110px;border:2px solid var(--acc);background:var(--annbg);border-radius:14px;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:4px;
   box-shadow:0 0 0 1px rgba(95,224,212,.2),0 0 30px rgba(95,224,212,.12);text-align:center;padding:8px}
@@ -198,9 +199,10 @@ body.light .pad.empty b{color:var(--mute)}
 .pad .then{position:absolute;right:10px;bottom:10px;z-index:3;display:flex;align-items:center;gap:5px;max-width:45%;height:24px;padding:0 9px;border-radius:12px;background:color-mix(in srgb,var(--bg) 86%,transparent);color:var(--violet);font-size:13px;font-weight:600}
 .pad .then i{font-style:normal;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}.pad .st.nx{color:var(--violet)}
 .pad:not(.wide) .then i{display:none}
-/* how the next press goes over (#419): symbols alone, the armed one lit */
+/* how the next press goes over (#419): a symbol and a word (#842), the armed one lit */
 .arms{flex:none;display:flex;gap:14px;justify-content:center}
-.arms button{flex:none;width:74px;height:74px;border-radius:12px;border:1.5px solid var(--line);background:var(--panel);display:grid;place-items:center}
+.arms button{flex:none;width:74px;height:74px;border-radius:12px;border:1.5px solid var(--line);background:var(--panel);display:flex;flex-direction:column;align-items:center;justify-content:center;gap:3px;font-size:14px;font-weight:600;line-height:1}
+.arms svg{width:32px;height:32px}
 .arms button:hover{background:var(--panel2)}
 .arms button.armed{background:var(--armed);color:var(--onarmed);border-color:var(--armed);box-shadow:0 0 0 5px color-mix(in srgb,var(--armed) 22%,transparent)}
 .pad .how{flex:none;margin-left:auto;width:36px;height:28px;border-radius:7px;border:1.5px solid var(--text);display:grid;place-items:center;background:var(--bg);color:var(--text)}
@@ -503,7 +505,9 @@ select.txt{max-width:320px}
 }
 /* A tablet upright, and the phone (#148): Announce and the transitions in a row under the shortcuts, near the thumbs */
 @media (max-width:1023px){
-  .conn{font-size:0;gap:0}.right{gap:6px}.score{gap:9px}.score .clk{min-width:100px;padding:0 10px}.pen{padding:4px 6px}
+  .conn{font-size:0;gap:0}.right{gap:6px;flex:none}
+  /* the score has its own room between the icon and the connection's dot (#842): a long name is cut, and nothing lies over anything */
+  .top{gap:8px;padding:0 12px}.score{position:static;transform:none;flex:1;min-width:0;justify-content:center;gap:8px}.score>:not(.t){flex:none}.side2:empty{display:none}.score .clk{min-width:100px;padding:0 10px}.pen{padding:4px 6px}
   .play{grid-template-columns:minmax(0,1fr);grid-template-rows:auto minmax(0,1fr) auto}
   .pads{grid-template-columns:repeat(3,minmax(0,1fr))}
   .side{container:none;grid-row:3;grid-column:1;display:grid;grid-template-columns:minmax(0,1fr) auto;align-items:center;gap:12px 14px}
@@ -522,16 +526,21 @@ select.txt{max-width:320px}
 @media (max-width:599px){
   body{grid-template-columns:minmax(0,1fr);grid-template-rows:58px minmax(0,1fr) auto}
   .top{grid-column:1;padding:0 8px}.brand img{width:34px;height:34px}.right{gap:0}
-  .score{height:58px;gap:7px}.score .logo,.pen{display:none}.score .n{font-size:28px;min-width:18px}.score .t{font-size:16px}
+  .score{height:58px;gap:7px}.score .logo{display:none}.score .n{font-size:28px;min-width:18px}.score .t{font-size:16px}
   .score .clk{min-width:0;padding:0 9px}.score .clk span{font-size:22px}.score .clk span.pre{font-size:18px}.score .clk small{font-size:11px}
+  /* where the time comes from stands under it, so that the names have the width (#842); with another score from the site, that says it */
+  .score .clk{position:relative}.score .clk i,.score .clk:has(.rec) .src{display:none}.score .clk small:has(.src){padding-bottom:0}.score .clk small.src{position:absolute;left:-26px;right:-26px;top:100%;font-size:10px;line-height:1;overflow:hidden;text-overflow:ellipsis}.score .clk:has(.src):not(:has(.rec)){margin-bottom:11px}
   .nav{grid-row:3;flex-direction:row;justify-content:space-around;padding:5px 8px 7px;border:0;border-top:1px solid var(--line)}
-  .nav .foot{display:none}.nav button{width:96px;padding:6px 0;font-size:13px;gap:3px}
+  .nav .foot{display:none}.nav button{width:96px;padding:6px 0;font-size:clamp(11px,3.4vw,13px);gap:3px}
   .stage{grid-row:2}.play{padding:10px 10px 8px;gap:9px}
   .np{padding:8px 10px;gap:10px}.np .cover{width:48px;height:48px}.np .t{gap:8px}.np .t b{font-size:18px}.np .t .tm{font-size:15px}.np .t i{display:none}.wave{height:26px;margin-top:2px}
   .alerts:not([hidden]){top:0;height:auto}.alerts button{flex:1;font-size:15px;gap:9px;padding:0 10px}.alerts button+button,.alerts svg{display:none}.alerts i{font-size:21px}
   .padcol{overflow-y:auto;gap:9px;touch-action:pan-y}.pads{grid-template-columns:repeat(2,minmax(0,1fr));gap:9px}
   .pad{padding:6px 10px 7px;gap:0}.pad b{font-size:calc(var(--padname) - 6px);line-height:1.25}.pad .tr{font-size:calc(var(--padtrack) - 2px);line-height:1.25}.cover.pa{width:32px;height:32px}
-  .side{gap:8px}.arms{gap:8px}.arms button{width:56px;height:56px}.arms svg{width:28px;height:28px}
+  /* how a press goes over stands beside the name, so that the cover and a word have the top line (#842) */
+  .pad:has(.how) .ptop{position:static}.pad .how{position:absolute;right:10px;bottom:9px;width:32px;height:26px}.pad:has(.how) b,.pad:has(.how) .tr{padding-right:40px}.pad .how~.cover.pa{margin-left:auto}
+  .ptop .st.gone{white-space:normal;font-size:11px;letter-spacing:.03em;line-height:1.15;margin-top:3px}
+  .side{gap:8px}.arms{gap:8px}.arms button{width:56px;height:56px;font-size:12.5px;gap:2px}.arms svg{width:26px;height:26px}
   .ann{min-height:78px;padding:4px}.ann svg{width:26px;height:26px}.ann b{font-size:20px}.ann span{font-size:11.5px}
   .ann.on span{white-space:normal;line-height:1.2}
   /* In-game says the song at the top, so the bar is the three buttons; over Media and Setup it says the song too */
@@ -564,9 +573,14 @@ select.txt{max-width:320px}
   .pl-head.go{margin:0;border-radius:0}.pl-bar{gap:9px}.pl-says small{font-size:13.5px;line-height:1.25;display:block}.pl-says b{font-size:15.5px}
   .nav button{min-width:0;flex:0 1 96px}
 }
-@media (max-width:389px){.tab,.tab.on{padding:0 6px;font-size:12px}.now button{font-size:13.5px;gap:5px}}
+@media (min-width:600px) and (max-width:767px){.pad{padding-left:10px;padding-right:10px}.ptop{gap:6px}.cover.pa{width:32px;height:32px}.now{gap:8px;padding:0 12px}.now button{padding:0 12px}.now .words .cover{display:none}.tab,.tab.on{padding:0 9px}}
+@media (max-width:767px){.side2,.score .logo,.tab small{display:none}}   /* no room for the penalties beside the names, nor for the Game sheet's buttons beside the short forms */
+/* no room for both the icon and the names */
+@media (max-width:429px){.brand{display:none}}
+@media (max-width:389px){.score{gap:5px}.score .clk{padding:0 6px}.tab,.tab.on{padding:0 6px;font-size:12px}.now button{font-size:13.5px;gap:5px}}
+@media (max-width:349px){.score .t{font-size:13px;letter-spacing:0}.score .n{font-size:24px}.pad .ptop{gap:6px}.ptop .st{font-size:11px;letter-spacing:0}.ann span{white-space:normal;line-height:1.15}}
 /* a phone on its side: too low for the Game sheet beside the shortcuts */
-@media (max-height:499px){.dock:not(.max):not(.collapsed) .paper{display:none}.dock:not(.max){height:auto!important}.ann{min-height:64px}.ann svg{display:none}.padcol{overflow-y:auto}body,body.over{--now:52px}.now button{height:44px}.now .cover{width:36px;height:36px}.arms button{width:52px;height:52px}}
+@media (max-height:499px){.dock:not(.max):not(.collapsed) .paper{display:none}.dock:not(.max){height:auto!important}.ann{min-height:64px}.ann svg{display:none}.padcol{overflow-y:auto}body,body.over{--now:52px}.now button{height:44px}.now .cover{width:36px;height:36px}.arms button{width:52px;height:52px;font-size:12px;gap:1px}.arms svg{width:24px;height:24px}}
 /* fingers: at least 44 px, and 16 px text in fields, or Safari zooms in on them */
 @media (pointer:coarse){
   .menu button,.dots,.btnx,.seg button,.tab,.wb,.drawer .btn,.queue li button,.clips li button{min-height:44px}

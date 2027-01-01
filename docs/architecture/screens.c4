@@ -168,7 +168,7 @@ model {
       controllers -[shares]-> deck 'share the USB library with'
       deskSound -[shares]-> settings 'has the chosen output and microphone of'
       localPlay -[shares]-> settings 'has the chosen songs of'
-      localPlay -> inGame 'hears Stop music from'
+      localPlay -> inGame 'hears Fade out from'
       drawing -> settings 'sees whether the beat is shown in'
       extras -[shares]-> inGame 'have the rules of a file\'s name of'
       inGame -[shares]-> settings 'words its texts with'

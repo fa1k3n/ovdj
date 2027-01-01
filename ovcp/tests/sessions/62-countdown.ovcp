@@ -81,7 +81,7 @@ media sfx/horn 3000
 <~ {"id":"1-1125000-4","over":true}
 >> UNSUBSCRIBE
 
-# Stop music in the entrance: the home team's does not come by itself.
+# Fade out in the entrance: the home team's does not come by itself.
 >> AUTOMATION SET 1 PARAMS {"start":"00:30","before":60}
 >> LOADBG 1-20 pause/warm
 >> LOADBG 1-50 goals/away

@@ -134,6 +134,6 @@ On A Lane That Plays The Wheel Moves The Music Once, When It Rests
     ${seeks}=    OVCP Log Count    → CALL 1-60 SEEK
     Should Be Equal As Integers    ${seeks}    1
     OVCP Log Should Not Contain    → STOP 1-60
-    # Stop music
+    # Fade out
     Shuttle Button    13
     OVCP Log Should Contain    → STOP

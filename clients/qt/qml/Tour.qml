@@ -59,7 +59,7 @@ Item {
           go: empty.length && !noSongs ? qsTr("Fill the rest") : qsTr("Next"), act: () => { fill(); return true } },
         { view: "in-game", at: [first ? "ovcp-pad-" + first.addr : "ovcp-pads"], title: qsTr("During the game"),
           text: qsTr("Press a shortcut and its song plays. Press it again to stop. Space does the same for the one that plays.") + "\n\n"
-                + qsTr("While something is heard, a bar at the bottom of every page has Pause, Stop music, which fades out, and Stop now, which is silent at once."), go: qsTr("Next") },
+                + qsTr("While something is heard, a bar at the bottom of every page has Pause, Fade out, and Stop now, which is silent at once."), go: qsTr("Next") },
         { view: "planning", at: breaks ? ["plan-" + breaks.addr] : ["view-planning"], open: true, title: qsTr("The set list"),
           text: (filledSays ? filledSays + "\n\n" : "") + qsTr("Each shortcut has its songs in a row, in the order they play. Its switches say if it plays on by itself, takes songs at random, or starts over.")
                 + (breaks && breaks.auto ? " " + qsTr("Break music plays on by itself.") : ""),

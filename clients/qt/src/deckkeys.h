@@ -5,7 +5,7 @@
 // (clients/ovcp-web/app.js); the commands are OvcpRules'.
 //
 //  0  1  2  3  4  5  6  7    lane pads, by channel, the highest layer first
-//  8  9 10 11 12 13 14 15    Stop music, Pause/Resume, Announce | now playing: lane, title, time left | · | Stop now
+//  8  9 10 11 12 13 14 15    Fade out, Pause/Resume, Announce | now playing: lane, title, time left | · | Stop now
 // 16 … 31                    more lane pads
 //
 // That is the standard layout of 8 × 4 keys. The keys are a grid of columns and rows (#139), and what each does is set
@@ -198,7 +198,7 @@ enum Key {
 QStringList pads(const State &st, const Bindings &layout = {});
 /// A tap on a lane pad: a playing one stops (fading); any other plays. Empty for nothing to play.
 QString padCommand(const Lane &l);
-/// The lanes Stop music and Stop now act on, the lowest layer first on each channel.
+/// The lanes Fade out and Stop now act on, the lowest layer first on each channel.
 QStringList stoppable(const State &st);
 /// The lane that sounds on top: the first playing one, else the first paused one.
 const Lane *top(const State &st);
