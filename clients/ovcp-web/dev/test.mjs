@@ -424,6 +424,9 @@ assert.equal(teamsCommand('', '', 'Norrby', 'nor'), 'MATCH SET HOMENAME "" AWAYN
     [' 30.00 ', 2, handball, 'CLOCK 60:00'], ['30:01', 1, handball, null], ['5:00', 0, handball, 'PERIOD 1 CLOCK 05:00'], ['5:00', null, undefined, 'PERIOD 1 CLOCK 05:00'],
     ['19:55', 2, undefined, 'CLOCK 39:55'], ['1:10', 'OT', cup, 'CLOCK 41:10'], ['5:01', 'OT', cup, null], ['25:00', 'OT', { ...cup, overtime: 'open' }, 'CLOCK 65:00'],
     ['1:75', 1, cup, null], ['12', 1, cup, null], ['', 1, cup, null], ['x', 1, cup, null]]) assert.equal(clockCommand(typed, period, format), cmd && `MATCH SET ${cmd}`, `${typed} in ${period}`);
+  // the site's periods are shorter than the format's (#870)
+  const second = { from: '25:00', length: '25:00' };
+  assert.deepEqual(['3:00', '25:01'].map(t => clockCommand(t, 2, handball, second)), ['MATCH SET CLOCK 28:00', null]);
 }
 // RW-54: the next period (#766), as the desk's nextPeriod() has it
 {

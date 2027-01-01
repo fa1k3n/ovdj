@@ -143,7 +143,8 @@ pub fn parse_game(json: &str, of: &Match, now: u64) -> Option<(Page, Roster)> {
     let final_ = v["state"] == "full_time" || on(&state["finished"]) || all.iter().any(|e| on(&e["stopsMatch"]));
 
     let minutes = |v: &Value| num(v).filter(|m| (1..=60).contains(m)).map(|m| m * 60);
-    let mut times = Times { lengths: BTreeMap::new(), usual: minutes(&state["periodLength"]).unwrap_or(1800) };
+    let usual = minutes(&state["periodLength"]);
+    let mut times = Times { lengths: BTreeMap::new(), usual: usual.unwrap_or(1800) };
     if let Some((was, now)) = minutes(&state["periodLengthPrevious"]).zip(num(&state["period"])).filter(|(_, p)| (2..=20).contains(p)) {
         times.lengths.extend((1..now).map(|p| (p, was)));
     }
@@ -236,6 +237,9 @@ pub fn parse_game(json: &str, of: &Match, now: u64) -> Option<(Page, Roster)> {
         period: Some(begun),
         regular,
         clock: clock.map(mmss),
+        total: true,
+        span: (begun > 0 && (usual.is_some() || (1..=begun).all(|p| times.lengths.contains_key(&p))))
+            .then(|| (times.start(begun), times.length(begun))),
         final_,
         start: of.start.clone(),
         events,
@@ -352,6 +356,15 @@ mod tests {
         assert!(page.events.iter().any(|e| matches!(&e.kind, Kind::Goal { situation, points: 1, .. } if situation == "7M")));
     }
 
+    /// Requirements: RP-216. How long the period is, when the site says it; else the format's holds (#870).
+    #[test]
+    fn a_length_that_the_site_does_not_say_is_not_made_up() {
+        let page = live(|_| {}, 0);
+        assert_eq!((page.total, page.span), (true, Some((0, 1800))));
+        let page = live(|v| drop(v["gamestate"].as_object_mut().unwrap().remove("periodLength")), 0);
+        assert_eq!((page.total, page.span, page.clock.as_deref()), (true, None, Some("18:10")));
+    }
+
     /// Requirements: RP-216. The clock goes on between two events, and is not over before the table says so.
     #[test]
     fn the_clock_of_a_live_match() {
@@ -368,7 +381,7 @@ mod tests {
     #[test]
     fn before_the_start_there_is_no_period() {
         let page = live(|v| v["events"].as_array_mut().unwrap().retain(|e| e["setsCurrentPlayer"] == true), 0);
-        assert_eq!((page.period, page.clock, page.events.len()), (Some(0), None, 0));
+        assert_eq!((page.period, page.clock, page.span, page.events.len()), (Some(0), None, None, 0));
     }
 
     /// Requirements: RP-216.
@@ -409,6 +422,7 @@ mod tests {
             {"id":4,"sortOrder":4,"goals":1,"teamId":102,"period":3,"timeInPeriod":"1.05","currentScore":{"home":20,"away":21}}]}"#;
         let (page, roster) = parse_game(extra, &parse_match(MATCH).unwrap(), 0).unwrap();
         assert_eq!((page.period, page.regular, page.clock.as_deref()), (Some(3), 2, Some("61:05")));
+        assert_eq!(page.span, Some((3600, 300)), "the overtime, as the site has it (#870)");
         assert!(roster.teams.is_empty());
     }
 

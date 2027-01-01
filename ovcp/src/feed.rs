@@ -156,6 +156,10 @@ pub struct Page {
     /// How many periods come before overtime, as this site numbers them: a higher number is an overtime, and the shots after it.
     pub regular: u32,
     pub clock: Option<String>,
+    /// The clock runs over the whole game. Else it is within the period, as on OVR.
+    pub total: bool,
+    /// Where the period begins on the total clock and how long it is, seconds. None: the site does not say, and the format does.
+    pub span: Option<(u32, u32)>,
     pub final_: bool,
     /// When it begins, `2026-12-20 10:05` (the site's local time).
     pub start: Option<String>,
@@ -175,6 +179,8 @@ impl Default for Page {
             period: None,
             regular: 3,
             clock: None,
+            total: false,
+            span: None,
             final_: false,
             start: None,
             updated: None,
