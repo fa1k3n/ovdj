@@ -143,4 +143,4 @@ pin 123456
 < ...
 <
 > AUTOMATION REMOVE 1
-< 503 AUTOMATION FAILED
+< 403 AUTOMATION ERROR only a DJ or an Admin may do that

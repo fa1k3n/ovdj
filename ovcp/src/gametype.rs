@@ -1355,7 +1355,7 @@ mod tests {
         assert!(say(&mut h, &format!("GAMETYPE LOAD {bad}"))[0].contains("\"sport\" must be a word"));
     }
 
-    /// Requirements: RP-240.
+    /// Requirements: RP-243.
     #[test]
     fn what_a_game_page_shows_comes_with_the_game_type_and_the_session() {
         let disk = crate::state::MemStore::default();

@@ -27,10 +27,11 @@ A Phone Is Let In With Two Codes
     Should Be Visible    pair-code-drawn
     Should Be Visible    pair-wifi-code-drawn
     Should Be Visible    pair-shown
-    OVCP Log Should Contain    PAIR LINK
+    OVCP Log Should Contain    PAIR LINK ROLE VOLUNTEER
     Take Screenshot    pair-codes
-    Click    pair-readonly
-    OVCP Log Should Contain    PAIR LINK READONLY
+    Click    pair-role-viewer
+    OVCP Log Should Contain    PAIR LINK ROLE VIEWER
+    Text Should Contain    pair-role-says    change nothing
     Text Should Be    pair-show    Hide the codes
     Click    pair-show
     Should Not Be Visible    pair-code

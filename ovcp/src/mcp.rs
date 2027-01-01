@@ -190,7 +190,7 @@ fn refusal(head: &str) -> String {
         (_, w) if !w.is_empty() => w.to_string(),
         ("401", _) => "there is no such lane or bus".into(),
         ("404", _) => "there is no such song".into(),
-        ("503", _) => "this program may only read: it is paired as read only".into(),
+        ("503", _) => "this program is not paired".into(),
         _ => format!("the engine refused it ({code} {name})"),
     }
 }
@@ -971,7 +971,7 @@ impl Tools {
 impl Visit<'_, '_> {
     /// Files are written by the tools themselves, so one that may only read is refused here.
     fn may_change(&self) -> Result<(), String> {
-        if self.hub.allowed(self.id, "LANE ADD 1-10 x") { Ok(()) } else { Err(refusal("503 GAMETYPE FAILED")) }
+        if self.hub.allowed(self.id, "LANE ADD 1-10 x") { Ok(()) } else { Err(refusal("403 GAMETYPE ERROR only a DJ or an Admin may do that")) }
     }
 }
 
