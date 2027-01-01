@@ -35,6 +35,7 @@ use tokio_rustls::server::TlsStream;
 
 use crate::door::Id;
 use crate::handle::{Rx, Shared, Waiting};
+use crate::line::Role;
 use crate::secure::{Identity, Own, at_encrypted, hostname, only_encrypted};
 use crate::seldom::Seldom;
 use crate::vitals::{Delay, Line};
@@ -426,15 +427,15 @@ impl Net {
         self.secure.is_none() && self.to.paired(token, false).await.is_some()
     }
 
-    /// May this one do everything (still): on this machine, or with the token of a screen paired for it?
-    async fn may(&self, peer: Peer, token: &str) -> bool {
-        (self.trusted)(peer.addr.ip()) || self.to.paired(token, peer.way == Way::Secure).await.is_some_and(|(_, readonly)| !readonly)
+    /// Is this one (still) at least a `role`: on this machine, or with the token of a screen that is?
+    async fn may(&self, peer: Peer, token: &str, role: Role) -> bool {
+        (self.trusted)(peer.addr.ip()) || self.to.paired(token, peer.way == Way::Secure).await.is_some_and(|(_, is)| is >= role)
     }
 
     /// `tcp`: not from a browser, which has no way to that port when it is encrypted.
     async fn connect(&self, peer: Peer, tcp: bool) -> (Id, Rx, Arc<Waiting>) {
         let own = (self.trusted)(peer.addr.ip());
-        let new = self.to.connect(|hub| hub.connect_by(own, peer.way == Way::Secure, tcp && peer.way == Way::Secure)).await;
+        let new = self.to.connect(|hub| hub.connect_by(own, peer.way == Way::Secure, tcp && peer.way == Way::Secure, &home_of(peer.addr.ip()))).await;
         self.lines.lock().unwrap_or_else(|p| p.into_inner()).insert(new.0, peer.addr);
         new
     }
@@ -731,7 +732,7 @@ async fn pairing_link(axum::extract::Path(code): axum::extract::Path<String>) ->
     (StatusCode::SEE_OTHER, [(header::LOCATION, to.as_str()), (header::CACHE_CONTROL, "no-store")]).into_response()
 }
 
-/// `POST /update` (#490): the file that updates a kit, from a screen that may do everything: `Authorization: Bearer` and its token, or
+/// `POST /update` (#490): the file that updates a kit, from an Admin: `Authorization: Bearer` and its token, or
 /// nothing on the kit itself. It is on its way to the kit as it comes, and never whole in memory. The answer is `{"ok":true}`
 /// when the kit has taken it, and it waits there until nothing plays; or `{"error":"…"}`, a word that the screens have the text for.
 #[cfg(unix)]
@@ -742,7 +743,7 @@ async fn update(ConnectInfo(peer): ConnectInfo<Peer>, headers: HeaderMap, State(
     if !origin_ok(field(header::ORIGIN), field(header::HOST), &s.origins, &s.names) {
         return no(StatusCode::FORBIDDEN, "origin");
     }
-    if !s.may(peer, field(header::AUTHORIZATION).and_then(|t| t.strip_prefix("Bearer ")).unwrap_or_default()).await {
+    if !s.may(peer, field(header::AUTHORIZATION).and_then(|t| t.strip_prefix("Bearer ")).unwrap_or_default(), Role::Admin).await {
         return no(StatusCode::FORBIDDEN, "not paired");
     }
     let Some(kit) = s.to.kit.get().cloned() else { return no(StatusCode::NOT_IMPLEMENTED, "no kit") };
@@ -895,7 +896,9 @@ mod sound {
         let Ok(Some(Ok(Message::Text(t)))) = &first else { return };
         let first = serde_json::from_str::<Value>(t.as_str()).unwrap_or_default();
         let token = first["token"].as_str().unwrap_or_default().to_string();
-        if !s.may(peer, &token).await {
+        // talking is a Volunteer's too; what the headphones hear is the DJ's
+        let role = if first["voice"] == true { Role::Volunteer } else { Role::Dj };
+        if !s.may(peer, &token, role).await {
             let _ = sock.send(Message::Text(r#"{"error":"not paired"}"#.into())).await;
             let _ = sock.send(Message::Close(None)).await;
             return;
@@ -943,7 +946,7 @@ mod sound {
                     }
                 }
                 _ = every.tick() => {
-                    if heard.elapsed() > GONE || !s.may(peer, &token).await {
+                    if heard.elapsed() > GONE || !s.may(peer, &token, Role::Dj).await {
                         break;
                     }
                 }
@@ -1030,7 +1033,7 @@ mod sound {
                 }
                 _ = every.tick() => {
                     looks += 1;
-                    if heard.elapsed() > GONE || (looks.is_multiple_of(20) && !s.may(peer, token).await) {
+                    if heard.elapsed() > GONE || (looks.is_multiple_of(20) && !s.may(peer, token, Role::Volunteer).await) {
                         break;
                     }
                     (talks && spoke.elapsed() > MUTE).then(|| r#"{"talk":false}"#.to_string())
@@ -1049,6 +1052,17 @@ mod sound {
         }
         if talks {
             s.to.act(|hub, now| hub.talk_end(who, now)).await;
+        }
+    }
+}
+
+/// The address that wrong PINs are counted for: of IPv6 the network, as one device has all the addresses there.
+fn home_of(ip: IpAddr) -> String {
+    match ip.to_canonical() {
+        IpAddr::V4(a) => a.to_string(),
+        IpAddr::V6(a) => {
+            let [a, b, c, d, ..] = a.segments();
+            format!("{a:x}:{b:x}:{c:x}:{d:x}::/64")
         }
     }
 }

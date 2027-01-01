@@ -3,7 +3,7 @@ import QtQuick.Dialogs
 import Ovdj.Core
 
 // Setup › Admin (#232; design/ux/232-saved.png), only on an admin's screen: every song the arena heard, saved for the reports to STIM
-// and SAMI; whether that list was changed; a private session; and who else may see this.
+// and SAMI; whether that list was changed; and a private session.
 Column {
     id: ad
     property bool open: false
@@ -150,31 +150,5 @@ Column {
                    text: OvcpViews.playing ? qsTr("Stop the music to change it.") : qsTr("For a training or a party that is not to be reported. The list says that it was off, and when.") }
         }
     }
-    Panel {
-        objectName: "admin-screens"
-        width: parent.width; height: whoCol.height + 60
-        title: qsTr("Who may see this")
-        accent: Rink.acc
-        Column {
-            id: whoCol
-            width: parent.width; spacing: 8
-            Hint { text: qsTr("The computer that runs Engine always may. Other devices only when they are chosen here.") }
-            Txt { objectName: "admin-nobody"; visible: !Admin.screens.length; px: 14; text: qsTr("No other devices are paired") }
-            Repeater {
-                model: Admin.screens
-                Rectangle {
-                    id: who
-                    required property var modelData
-                    required property int index
-                    objectName: "admin-screen-" + index
-                    property string text: modelData.name
-                    width: whoCol.width; height: 40; radius: Rink.radius; color: Rink.panel2; border.width: 1; border.color: Rink.line
-                    Txt { x: 12; width: parent.width - may.width - 36; anchors.verticalCenter: parent.verticalCenter; px: 15; font.weight: Font.DemiBold; color: Rink.strong
-                          text: who.modelData.me ? qsTr("%1 (this computer)").arg(who.modelData.name) : who.modelData.name }
-                    Toggle { id: may; objectName: who.objectName + "-may"; anchors.right: parent.right; anchors.rightMargin: 12; anchors.verticalCenter: parent.verticalCenter
-                             on: who.modelData.admin; text: on ? qsTr("Admin") : qsTr("No"); onToggled: Admin.setAdmin(who.modelData.name, !who.modelData.admin) }
-                }
-            }
-        }
-    }
+    Hint { objectName: "admin-who"; text: qsTr("Only an Admin sees this tab. Who is one is set in Setup › OV DJ Engine, under Paired devices.") }
 }
