@@ -1791,6 +1791,8 @@ dependencies = [
  "futures-util",
  "getrandom 0.3.4",
  "gpiocdev",
+ "hyper",
+ "hyper-util",
  "libc",
  "lofty",
  "mlua",

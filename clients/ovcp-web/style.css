@@ -75,7 +75,7 @@ body.offline .stage,body.offline .score{opacity:.35;pointer-events:none;filter:g
 .score .clk small{display:block;color:var(--mute);font-size:13px;white-space:nowrap}
 .score .clk small.src{display:inline;font-size:12px}.score .clk small.late,.score .clk small.rec,.srow .lbl .feed.late{color:var(--yellow);font-weight:700}
 .srow .lbl .feed{color:var(--ok);font-weight:600;margin-top:4px}.lbl .feed:not([hidden]){display:block}
-.score .clk i{font-style:normal}.score .clk span{font-size:30px;font-weight:600;color:var(--acc);font-variant-numeric:tabular-nums}.score .clk span.pre{font-size:24px}
+.score.none{pointer-events:none}.score .clk i{font-style:normal}.score .clk span{font-size:30px;font-weight:600;color:var(--acc);font-variant-numeric:tabular-nums}.score .clk span.pre{font-size:24px}
 .score .logo{width:44px;height:44px;flex:none}
 .side2{display:flex;gap:6px}
 .pen{font-size:12.5px;font-weight:700;letter-spacing:.06em;border-radius:6px;padding:4px 9px;white-space:nowrap;background:var(--pink);color:#2a1220;font-variant-numeric:tabular-nums}

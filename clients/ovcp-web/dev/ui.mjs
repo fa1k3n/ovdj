@@ -837,6 +837,17 @@ try {
     await page.waitForSelector('#nosetup', { state: 'hidden' });
   });
 
+  await check('RW-20 Enter held down on a shortcut is one press (#885)', async () => {
+    const pad = '[data-key="pad:1-50"]', n = (await log()).ran.length;
+    await hook('/fake/play?lane=1-50&clip=goals/unstoppable');   // one more in the lane, for the checks after this
+    await page.waitForSelector(pad + '.playing');
+    await page.focus(pad);
+    for (let i = 0; i < 8; i++) { await page.keyboard.down('Enter'); await sleep(40); }   // the second and on are repeats
+    await page.keyboard.up('Enter');
+    await sleep(300);
+    assert.deepEqual((await log()).ran.slice(n).filter(c => /^(PLAY|STOP) /.test(c)), ['STOP 1-50 MIX 800']);
+  });
+
   await check('RW-20 no tap is lost while the screen redraws: 200 taps during a storm of state, TIME and MATCH events every 50 ms', async () => {
     await page.setViewportSize({ width: 1456, height: 816 });
     await page.click('#nav-game');
@@ -1178,6 +1189,52 @@ try {
     await c5.close();
   });
 
+  await check('RW-66 a preset says what In-game shows: no score and no clock at a party, or one of them (#920)', async () => {
+    await hook('/fake/check'); await hook('/fake/ovr?on=true'); await hook('/fake/ovr?connected=true');
+    for (const [name, o] of [['wide', { viewport: { width: 1024, height: 768 } }], ['phone', { viewport: { width: 390, height: 844 }, hasTouch: true, isMobile: true, locale: 'sv-SE' }]]) {
+      const c = await browser.newContext({ timezoneId: TZ, ...o }), p = await c.newPage();
+      p.on('pageerror', e => { console.error('page error', e); process.exitCode = 1; });
+      await hook('/fake/show');
+      await p.goto(BASE + '/'); await p.waitForSelector('#conn.ok'); await p.waitForSelector('#ready.ok'); await p.waitForSelector('#dock .strip');
+      const sees = () => p.evaluate(() => ({ teams: document.querySelectorAll('#score .t').length, clock: /\d:\d\d|––/.test(document.querySelector('#score')?.textContent || ''), sheet: !document.getElementById('dock').hidden }));
+      assert.deepEqual(await sees(), { teams: 2, clock: true, sheet: true }, name);
+      await p.click('#score'); await p.waitForSelector('#scoreedit:not([hidden])');
+      await hook('/fake/show?score=off&clock=off');
+      await p.waitForSelector('#dock', { state: 'hidden' });
+      assert.deepEqual(await sees(), { teams: 0, clock: false, sheet: false }, name);
+      assert.equal(await p.isHidden('#scoreedit'), true, 'the editor goes with it');
+      await p.waitForFunction(w => document.querySelector('#ready b').textContent === w, name === 'wide' ? 'Ready' : 'Redo');
+      if (SHOTS) { await p.screenshot({ path: path.join(SHOTS, `show-none-${name}.png`) }); await p.evaluate(() => document.body.classList.add('light')); await p.screenshot({ path: path.join(SHOTS, `show-none-${name}-light.png`) }); }
+      // it is so from the start too, and a press where the score was does nothing
+      await p.reload(); await p.waitForSelector('#conn.ok'); await p.waitForSelector('#ready.ok');
+      assert.deepEqual(await sees(), { teams: 0, clock: false, sheet: false }, name);
+      await p.$eval('#score', e => getComputedStyle(e).pointerEvents).then(v => assert.equal(v, 'none'));
+      await hook('/fake/check?songs=silent');
+      await p.waitForSelector('#ready.bad');
+      assert.equal(await p.textContent('#ready b'), name === 'wide' ? '1 thing to look at' : '1 sak att titta på');
+      await hook('/fake/check');
+      // the clock alone: its editor has no score, and the site's other score is not said
+      await hook('/fake/show'); await hook('/fake/score?home=8&away=8');
+      await p.waitForSelector('#score .rec');
+      await hook('/fake/show?score=off');
+      await p.waitForSelector('#score .t', { state: 'detached' });
+      assert.equal(await p.locator('#score .rec').count(), 0);
+      await hook('/fake/ovr?report=true');
+      assert.deepEqual(await sees(), { teams: 0, clock: true, sheet: false }, name);
+      await p.click('#score'); await p.waitForSelector('#clocktime');
+      assert.equal(await p.locator('#scoreedit .er').count(), 0);
+      if (SHOTS) await p.screenshot({ path: path.join(SHOTS, `show-clock-${name}.png`) });
+      // the score alone
+      await hook('/fake/show?clock=off');
+      await p.waitForSelector('#scoreedit .er');
+      assert.deepEqual(await sees(), { teams: 2, clock: false, sheet: true }, name);
+      assert.equal(await p.locator('#clocktime').count(), 0);
+      if (SHOTS) await p.screenshot({ path: path.join(SHOTS, `show-score-${name}.png`) });
+      await c.close();
+    }
+    await hook('/fake/show');
+  });
+
   await check('RW-47 the check before a game: its line on In-game, its page, and what follows by itself (#401)', async () => {
     await hook('/fake/check');
     const phone = await browser.newContext({ viewport: { width: 390, height: 844 }, timezoneId: TZ, hasTouch: true, isMobile: true, locale: 'sv-SE' });
@@ -1311,6 +1368,21 @@ try {
     assert.ok(await w.isVisible('#who'));
     await w.keyboard.press('Enter');
     await heard('PLAY 1-60 goals/unstoppable ONCE');
+    // a key held down is one press (#885): Enter on the shortcut asks and does not answer, and a 1 is not 11
+    const held = async key => { for (let i = 0; i < 6; i++) { await w.keyboard.down(key); await sleep(40); } await w.keyboard.up(key); };
+    await hook('/fake/goalsongs?home=17,11,1&choose=2');
+    await sleep(300);
+    const quiet = (await plays()).length;
+    await w.focus('[data-play="1-60"]');
+    await held('Enter');
+    assert.ok(await w.isVisible('#who'), 'Enter held down opens it, and does not answer');
+    await held('1');
+    assert.ok(await w.isVisible('#who'), 'a 1 held down waits for a 7 or a 1');
+    await w.keyboard.press('Escape');
+    assert.ok(await w.isHidden('#who'));
+    assert.equal((await plays()).length, quiet);
+    await hook('/fake/goalsongs?home=17,1,9,24&choose=2');
+    await sleep(300);
     // Enter alone, the button, or a second press: the team's at once; and nobody in time
     for (const how of [() => w.keyboard.press('Enter'), () => w.click('#whoteam'), () => w.dispatchEvent('[data-play="1-60"]', 'click'), () => sleep(2100)]) {
       await w.click('[data-play="1-60"]');

@@ -43,6 +43,13 @@ void GameCheck::setDesk(std::function<Desk()> desk) {
     retell();
 }
 
+void GameCheck::setGame(bool on) {
+    if (on == m_game)
+        return;
+    m_game = on;
+    emit changed();
+}
+
 void GameCheck::setWatched(bool on) {
     if (on == m_watched)
         return;
@@ -136,7 +143,7 @@ QVariantList GameCheck::deskRows() const {
     else
         rows << row("mic", mic, "warn", (desk.micError.isEmpty() ? tr("It does not answer.") : desk.micError) + " " + tr("Announce lowers the music without it."), tr("No microphone"));
     if (desk.sleeps)
-        rows << row("awake", tr("This computer"), "warn", tr("It may go dark or to sleep in the middle of the game: the system does not let %1 keep it awake. Turn off the screen lock and sleep in the system's settings.").arg(Names::desktop()), tr("The computer may go to sleep"));
+        rows << row("awake", tr("This computer"), "warn", tr("It may go dark or to sleep while you play: the system does not let %1 keep it awake. Turn off the screen lock and sleep in the system's settings.").arg(Names::desktop()), tr("The computer may go to sleep"));
     return rows;
 }
 
@@ -220,7 +227,7 @@ QString GameCheck::title() const {
     if (!m_client->connected())
         return tr("%1 does not answer").arg(Names::engine());
     const qsizetype n = m_trouble.size();
-    return n == 1 ? tr("1 thing to look at") : n ? tr("%1 things to look at").arg(n) : m_is == "wait" ? tr("Checking …") : tr("Ready for the game");
+    return n == 1 ? tr("1 thing to look at") : n ? tr("%1 things to look at").arg(n) : m_is == "wait" ? tr("Checking …") : m_game ? tr("Ready for the game") : tr("Ready");
 }
 
 QString GameCheck::note() const {
@@ -230,6 +237,14 @@ QString GameCheck::note() const {
     for (const QVariant &r : m_trouble)
         bad += r.toMap().value("is") == "bad";
     const qsizetype n = m_trouble.size(), rest = n - bad;
+    if (!m_game) {
+        const QString means = n == 0      ? (m_is == "wait" ? QString() : tr("Everything that is set up here answers."))
+                              : bad == 0  ? (n == 1 ? tr("You can do without it.") : tr("You can do without them."))
+                              : rest == 0 ? (n == 1 ? tr("Something will be silent until it is mended.") : tr("Something will be silent until they are mended."))
+                              : bad == 1  ? tr("The first one leaves something silent; you can do without the rest.")
+                                          : tr("The first %1 leave something silent; you can do without the rest.").arg(bad);
+        return (m_at.isEmpty() ? means : tr("Checked at %1.").arg(m_at) + " " + means).trimmed();
+    }
     const QString means = n == 0    ? (m_is == "wait" ? QString() : tr("Everything that is set up here answers."))
                           : bad == 0 ? (n == 1 ? tr("The game works without it.") : tr("The game works without them."))
                           : rest == 0 ? (n == 1 ? tr("It matters for the game.") : tr("They matter for the game."))
