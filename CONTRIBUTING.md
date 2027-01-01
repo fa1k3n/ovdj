@@ -20,6 +20,7 @@ For people and for AI sessions alike.
 | [ovcp/README.md](ovcp/README.md) | OVCP, the protocol, and OV DJ Engine |
 | [requirements/](requirements/README.md) | What OV DJ must do, and the tests that check it |
 | [docs/gui-guide.md](docs/gui-guide.md) | How the screens look and behave |
+| [docs/names.md](docs/names.md) | What everything is called, in English and Swedish. A new name is put there in the same pull request |
 | [docs/acceptance-test.md](docs/acceptance-test.md) | What is tried by hand |
 
 ## Check before you push

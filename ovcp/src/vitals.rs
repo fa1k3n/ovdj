@@ -77,6 +77,20 @@ fn there_and_back(_: &tokio::net::TcpStream) -> Option<u64> {
     None
 }
 
+/// How many bytes sent on a connection its other end has not taken yet. None: the system does not say.
+#[cfg(target_os = "linux")]
+pub(crate) fn on_its_way(sock: &tokio::net::TcpStream) -> Option<u64> {
+    use std::os::fd::AsRawFd;
+    let mut n: libc::c_int = 0;
+    // SAFETY: the system writes one int, and the socket is open as long as it is borrowed.
+    let r = unsafe { libc::ioctl(sock.as_raw_fd(), libc::TIOCOUTQ, &raw mut n) };
+    (r == 0).then(|| n.max(0) as u64)
+}
+#[cfg(not(target_os = "linux"))]
+pub(crate) fn on_its_way(_: &tokio::net::TcpStream) -> Option<u64> {
+    None
+}
+
 /// Look at the computer from now on. `data`: where the state is kept, whose disk is the one that counts.
 ///
 /// A disk or a program may never answer. So it is looked at on a thread of its own, which the end of the program does not wait for

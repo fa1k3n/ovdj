@@ -101,6 +101,9 @@ Not built yet: LOCK/BEGIN/COMMIT/DISCARD/KILL (answered 501).
   sockets (TCP and WebSocket) also have TCP keepalive on (5 s idle, then every 2 s).
   The rule is the same for every connection: the server's own machine, a paired device, and one that has not
   paired yet (`PING` is allowed before pairing, so a device showing its pairing view stays connected).
+  On the web ports and MCP's the same 15 s hold for what is no WebSocket (#864, #865): a request has to be whole up to its body, the next one
+  has to begin, and something of the answer has to be taken. MCP's connections are counted with the others: 64 from one other computer, 256 from
+  all of them.
 - **Acknowledgements.** Every command a device sends should carry `REQ id`; its reply is `RES id …`. The reply to
   each id is remembered for 60 s per device (its `HELLO` name, else its connection), so a command resent with
   the same id after a reconnect runs once and gets the first reply again (or gets it when it comes, while the

@@ -76,7 +76,7 @@ room for the bar (#419):
 - A symbol means one thing in the whole app, and a thing has one symbol. They all come from one set: lines of one width on 24 × 24.
   Desktop, Web and the deck draw the same ones.
 - Words are short and plain: "Stop now", not "Terminate playback". The same thing has the same name on every page, on the deck and
-  in the documents.
+  in the documents: [the list of names](names.md).
 - A button says what it does ("Load", "Save as…"), not "OK" or "Yes". "…" means that something is asked first.
 - Every text can be translated, and Swedish is often longer: leave a third more room.
 
