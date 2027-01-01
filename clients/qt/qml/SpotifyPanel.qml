@@ -99,7 +99,7 @@ Panel {
                     model: v.st === "ready" || v.here ? [] : [
                         qsTr("Spotify allows personal, non-commercial use. It is not licensed for playing in public, such as in an arena."),
                         qsTr("Its rules do not let an app mix or overlap its songs with other sound. %1's crossfades and sound effects do that.").arg(Names.product),
-                        qsTr("Its rules do not let an app analyse its songs. %1's picture of the sound may count as that.").arg(Names.product),
+                        qsTr("Its rules do not let an app analyse its songs. %1 does not measure them: no landscape and no level meter.").arg(Names.product),
                         qsTr("Spotify can shut off an app or an account that breaks its rules, also in the middle of a game.")]
                     Words { required property string modelData; maximumLineCount: 3; color: Rink.ink; text: "•  " + modelData }
                 }

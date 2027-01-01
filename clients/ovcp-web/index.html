@@ -32,18 +32,18 @@
     <span id="conn" class="conn">Connecting</span>
     <span class="corner"><button class="dots" id="menubtn" aria-label="Screen menu">⋯</button>
       <div class="menu" id="menu" hidden>
+        <small id="myrole" hidden></small>
         <button id="pairother">Pair another device</button>
-        <div class="pinout" id="pinout" hidden></div>
         <button id="devices">Paired devices</button>
-        <button id="forget">Forget this device</button>
         <label class="langs"><span>Language</span><select id="langs"></select></label>
+        <button id="forget">Forget this device…</button>
       </div></span>
   </div>
 </header>
 
 <nav class="nav" id="nav">
   <button class="on" id="nav-game" data-icon="ingame">In-game</button>
-  <button id="nav-plan" data-icon="covers" hidden>Planning</button>
+  <button id="nav-plan" data-icon="covers" hidden>Queue</button>
   <button id="nav-songs" data-icon="tracks">Media</button>
   <button id="nav-setup" data-icon="setup">Setup</button>
   <div class="foot">Arena sound<br><span id="soundstate" class="mute">–</span><br><span id="lat"></span></div>
@@ -51,13 +51,15 @@
 
 <main class="stage" id="stage">
   <div class="play" id="play">
-    <section class="card np" id="np"><div class="cover idle" id="npcover"></div>
+    <section class="card np" id="np"><canvas id="landscape" aria-hidden="true" hidden></canvas><div class="cover idle" id="npcover"></div>
       <div class="info">
         <div class="t"><b id="nptitle" class="idle">Nothing playing</b><i id="nplane"></i><span class="tm" id="nptm"></span></div>
         <div class="wave" id="wave"></div>
+        <div class="why" id="unmeasured" hidden>Spotify's sound is not measured, under Spotify's rules.</div>
         <div class="alerts" id="alerts" role="status" hidden></div>
         <div class="ready" id="ready" hidden><button id="readylook"></button><button id="readyshut" title="Close" aria-label="Close"><svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" aria-hidden="true"><path d="M6 6l12 12M18 6L6 18"/></svg></button></div>
-      </div></section>
+      </div>
+      <button class="loud" id="loud" tabindex="-1" hidden><canvas id="meter" role="img" aria-label="How loud the arena is"></canvas></button></section>
     <div class="padcol" id="padcol">
       <section class="pads" id="pads"></section>
     </div>
@@ -95,7 +97,7 @@
     </div>
   </section>
 
-  <!-- Planning (#803): the songs of every shortcut as covers, and the library to take them from -->
+  <!-- Queue (#803, #919): the songs of every shortcut as covers, and the library to take them from -->
   <div class="plan" id="plan" hidden>
     <div class="seg" id="plantabs"><button data-tab="lanes">Shortcuts</button><button data-tab="songs">Library</button></div>
     <aside class="pl-lib card"><div class="pl-find"><b>Library</b><input class="txt" id="planfilter" placeholder="Filter" autocomplete="off"></div><div class="pl-songs" id="plansongs"></div></aside>
@@ -251,6 +253,8 @@
             <div class="seg" id="skin"><button data-skin="dark">Dark</button><button data-skin="light">Solarized light</button></div></div>
           <div class="srow"><div class="lbl"><b>Shortcut text</b><span>The size of the names and songs on the shortcuts.</span></div>
             <div class="seg" id="padtext"><button data-padtext="small">Small</button><button data-padtext="medium">Medium</button><button data-padtext="large">Large</button></div></div>
+          <div class="srow"><div class="lbl"><b>Landscape and level meter</b><span>What the arena hears, moving behind the song in In-game, and how loud it is. It uses more battery. If this device is set to reduce motion, only the meter is shown.</span></div>
+            <div class="seg" id="soundset"><button data-sound="on">On</button><button data-sound="off">Off</button></div></div>
           <div class="srow"><div class="lbl"><b>When the sound is lost</b><span>If the sound output stops (a pulled cable, a card that died) and a standby output is ready, this device can ask first or switch to the standby at once. Switching back is always yours, with one button.
             <small class="help">The standby is set in default.toml, where Engine runs. A Bluetooth standby is about 0.2 s behind a wired output, so the music jumps a little when switching.</small></span></div>
             <div class="seg" id="standbyset"><button data-standby="ask">Ask</button><button data-standby="auto">Switch at once</button></div></div>
@@ -322,11 +326,11 @@
   <form id="letform" autocomplete="off">
     <div class="lethead"><h1 id="lettitle" tabindex="-1">Pair another device</h1><button type="button" class="btnx" id="letx" aria-label="Close">✕</button></div>
     <div class="letat" id="letat"><button type="button" data-let="wifi">1 Wi-Fi</button><button type="button" data-let="pair">2 Pair</button><button type="button" data-let="pin">PIN</button></div>
+    <div id="letrole" hidden><b>It may</b><div class="letat" id="letroles"><button type="button" data-role="dj">DJ</button><button type="button" data-role="volunteer">Volunteer</button><button type="button" data-role="viewer">Viewer</button></div><p id="letrolesays" class="letsays"></p></div>
     <div id="letin" class="letin" role="status" hidden></div>
     <div id="letqr" class="letqr" hidden></div>
     <b id="letpin" class="letpin" hidden></b>
     <p id="letlead" class="letlead"></p><p id="letname" class="letsays"></p><p id="letsays" class="letsays"></p>
-    <label class="letro" id="letrorow"><input type="checkbox" id="letro"> View only</label>
     <div class="gfoot"><button type="button" class="btnx" id="letclose">Close</button><button class="btnx go" id="letnext"></button></div>
   </form>
 </div>
@@ -337,11 +341,12 @@
     <div id="devlist"></div>
     <p id="devsays" class="devsays"></p>
   </div>
-  <div class="devask" id="devask" role="alertdialog" aria-labelledby="devasktitle" hidden><div>
-    <b id="devasktitle"></b><p id="devasksays"></p>
-    <button type="button" class="btnx" id="devno">Cancel</button><button type="button" class="btnx danger" id="devyes">Forget</button>
-  </div></div>
 </div>
+
+<div class="devask" id="devask" role="alertdialog" aria-labelledby="devasktitle" hidden><div>
+  <b id="devasktitle"></b><p id="devasksays"></p>
+  <button type="button" class="btnx" id="devno">Cancel</button><button type="button" class="btnx danger" id="devyes">Forget</button>
+</div></div>
 
 <div class="pairview" id="pairview" hidden>
   <form class="card paircard" id="pairform" autocomplete="off">
@@ -369,7 +374,7 @@
   s.onload = () => load(files.slice(1));
   s.onerror = () => { s.remove(); setTimeout(load, 1000, files); };
   document.body.append(s);
-})(['names.js', 'health.js', 'app.js']);
+})(['names.js', 'health.js', 'sound.js', 'app.js']);
 </script>
 </body>
 </html>

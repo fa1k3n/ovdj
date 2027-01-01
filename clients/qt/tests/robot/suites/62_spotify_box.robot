@@ -159,6 +159,9 @@ Restart The Box
     Text Should Be    ovcp-conn    Connected    timeout=15s
 
 A Tablet Pairs
+    # its name is free again, else it would be "Bench tablet 2"
+    Other Client Sends    PING
+    OVCP Send    UNPAIR "Bench tablet"
     # a new PIN is printed a moment after a pairing
     Wait Until Keyword Succeeds    5s    0.3s    A Tablet Sends The PIN
 
@@ -166,6 +169,13 @@ A Tablet Sends The PIN
     ${pin}=    The Servers PIN
     ${reply}=    Other Client Sends    PAIR ${pin} "Bench tablet"
     Should Start With    ${reply}    201
+    # Spotify is a DJ's (#846)
+    OVCP Send    ROLE "Bench tablet" DJ
+    Wait Until Keyword Succeeds    5s    0.1s    The Tablet Is A DJ
+
+The Tablet Is A DJ
+    ${hello}=    Other Client Reads    HELLO 0.1 "Bench tablet"
+    Should Contain    ${hello}    "role":"dj"
 
 Log In Here
     Click    spotify-login

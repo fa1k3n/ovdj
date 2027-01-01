@@ -237,6 +237,17 @@ quint32 hash(const QString &s) {
     return h;
 }
 
+QList<int> waveBars(const QString &clip, int n) {
+    quint32 seed = hash(clip) % 233280;
+    QList<int> bars;
+    for (int i = 0; i < n; ++i) {
+        seed = (seed * 9301 + 49297) % 233280;
+        const double wave = std::sin(i / 6.0);
+        bars << 18 + int(std::floor(seed / 233280.0 * 72 * (.55 + .45 * wave * wave) + .5));
+    }
+    return bars;
+}
+
 qint64 Mix::position(qint64 inSong) const {
     if (now >= parts.size())
         return 0;
@@ -1158,6 +1169,26 @@ QString refusalReason(const QString &head) {
     s.remove(QRegularExpression("^\\d+ "));
     s.remove(QRegularExpression("^\\S+ (ERROR|FAILED) ?"));
     return s;
+}
+
+QString mayNot(const OvcpMessage &m) {
+    if (m.code == 503)
+        return Words::tr("This device may not do that (pair it with Engine)");
+    if (m.code != 403 || !(m.refusal.startsWith("refused.role.") || m.refusal == "refused.not_a_volunteers"))
+        return {};
+    const QString why = refusalReason(m.head);
+    return why.left(1).toUpper() + why.mid(1);
+}
+
+QString roleName(const QString &role) {
+    return role == "admin" ? Words::tr("Admin") : role == "dj" ? Words::tr("DJ") : role == "volunteer" ? Words::tr("Volunteer") : role == "viewer" ? Words::tr("Viewer") : QString();
+}
+
+QString roleSays(const QString &role, bool lends) {
+    const QString what = role == "dj"          ? Words::tr("Everything in a game, and its songs and game types. Not the network, updates or devices.")
+                         : role == "volunteer" ? Words::tr("Play shortcuts, change the score and the clock, and speak.")
+                                               : Words::tr("See the game and what plays, and change nothing.");
+    return lends && role != "dj" ? what + " " + Words::tr("Let in for 6 hours.") : what;
 }
 
 StandbyPlan standbyPlan(const QJsonObject &channels) {

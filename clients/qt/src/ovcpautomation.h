@@ -25,7 +25,8 @@ class OvcpAutomation : public QObject {
     Q_PROPERTY(QVariantList scripts READ scripts NOTIFY changed)
     /// What else they did, the latest first: {time, title, text, bad}.
     Q_PROPERTY(QVariantList log READ log NOTIFY changed)
-    /// The one whose settings are shown, or the new one being filled in (id 0); empty: none. {id, script, title, own (its own name),
+    /// The one whose settings are shown, or the new one being filled in (id 0); empty: none. {id, whose (for
+    /// type(), set() and rename(): a value typed for it goes to it, also when another has been chosen since, #883), script, title, own (its own name),
     /// on, error, ready (nothing is missing), fields: [{key, type, label, value, text, given, optional, side, of: [{value, label}], but}]}.
     Q_PROPERTY(QVariantMap chosen READ chosen NOTIFY changed)
     /// The script that is read: {id, file, shipped, text}; empty: none.
@@ -63,16 +64,16 @@ public:
     Q_INVOKABLE void add();
     /// Nothing is chosen, begun or read.
     Q_INVOKABLE void drop();
-    /// A setting of the chosen one, at once; null: as the script has it.
-    Q_INVOKABLE void set(const QString &key, const QVariant &value);
+    /// A setting of the chosen one, or of `whose`, at once; null: as the script has it. One that is gone by then gets nothing.
+    Q_INVOKABLE void set(const QString &key, const QVariant &value, const QString &whose = {});
     /// What was typed for a number; what is no number is left out.
-    Q_INVOKABLE void type(const QString &key, const QString &text);
+    Q_INVOKABLE void type(const QString &key, const QString &text, const QString &whose = {});
     /// A player's song in a list of players (#402): that number's, in the place of the one it had. No name: those are never saved.
     Q_INVOKABLE void setPlayer(const QString &key, int number, const QString &clip);
     Q_INVOKABLE void removePlayer(const QString &key, int number);
     /// One step more or less.
     Q_INVOKABLE void step(const QString &key, int by);
-    Q_INVOKABLE void rename(const QString &name);
+    Q_INVOKABLE void rename(const QString &name, const QString &whose = {});
     Q_INVOKABLE void setOn(int id, bool on);
     Q_INVOKABLE void remove(int id);
     Q_INVOKABLE void read(const QString &script);
@@ -93,7 +94,6 @@ private:
     void clear();
     void readAlerts();
     QVariantList lines(bool alerts) const;
-    void send(const QJsonObject &params);
     QJsonObject instance(int id) const;
     QJsonObject script(const QString &id) const;
     QString title(const QJsonObject &instance) const;
@@ -101,7 +101,14 @@ private:
     /// A setting as it reads: a lane's name, a choice's words, "4 s".
     QString shown(const QJsonObject &param, const QJsonValue &value) const;
     QJsonValue value(const QJsonObject &param) const;
-    QJsonObject param(const QString &key) const;
+    QJsonObject param(const QString &key) const { return param(key, chosenScript()); }
+    QJsonObject param(const QString &key, const QString &script) const;
+    /// One that has a value typed for it: its number, or 0 for the new one being filled in, and its script; no script: it is gone.
+    struct One {
+        int id;
+        QString script;
+    };
+    One one(const QString &whose) const;
     /// The parameters of the chosen one, as they are given.
     QJsonObject given() const;
     QString chosenScript() const;

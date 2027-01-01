@@ -66,7 +66,7 @@ Rectangle {
         Rectangle { x: -nav.width; width: screen.width; height: parent.height + 30
                     gradient: Gradient { GradientStop { position: 0; color: OvcpLook.bar } GradientStop { position: .6; color: OvcpLook.bar } GradientStop { position: 1; color: "transparent" } } }
         SoundLandscape { objectName: "ovcp-landscape"; source: Ovcp; light: OvcpLook.light
-                         opacity: moving ? 1 : .3; Behavior on opacity { NumberAnimation { duration: 600 } }
+                         opacity: np.unmeasured ? 0 : moving ? 1 : .3; Behavior on opacity { NumberAnimation { duration: 600 } }
                          x: play.padL + np.height; width: np.width - np.height - meter.width - 14; height: parent.height }
     }
 
@@ -93,6 +93,9 @@ Rectangle {
                 x: play.padL; y: play.padT; width: play.width - 2 * play.padL; height: 108
                 color: "transparent"
                 readonly property var n: OvcpGame.now
+                // Spotify's sound is never measured (SP-15): the song's made-up waveform in the landscape's place, and why (#844)
+                readonly property bool unmeasured: !!n.has && (n.clip || "").startsWith("spotify:")
+                readonly property string why: qsTr("Spotify's sound is not measured, under Spotify's rules.")
                 OvcpFadeCover {
                     id: npCover
                     objectName: "ovcp-np-cover"
@@ -102,15 +105,17 @@ Rectangle {
                     song: np.n.has ? np.n.clip : ""
                     Rectangle { anchors.fill: parent; radius: 10; visible: !np.n.has; color: OvcpLook.light ? "#e6dfc8" : Qt.rgba(26 / 255, 49 / 255, 56 / 255, .8) }
                 }
-                // how loud the arena is (#109): not for Spotify, whose sound is never measured
+                // how loud the arena is (#109)
                 LevelMeter {
                     id: meter
                     objectName: "ovcp-meter"
-                    source: Ovcp; channel: OvcpGame.music; light: OvcpLook.light
+                    source: Ovcp; channel: np.unmeasured ? -1 : OvcpGame.music; light: OvcpLook.light
                     target: OvcpGame.loudnessOn ? OvcpGame.loudness : 0
                     width: 118; height: 118; anchors.right: parent.right; anchors.verticalCenter: npCover.verticalCenter
-                    visible: !check.visible && !(np.n.has && (np.n.clip || "").match(/^(spotify|venue):/))
+                    visible: !check.visible && !(np.n.has && (np.n.clip || "").startsWith("venue:"))
                     scale: !screen.visible ? 1 : 1 + .035 * (Pulse.frame, Pulse.at(np.n.addr || "")) // on the beat (#406)
+                    Hit { id: overMeter; space: false; enabled: np.unmeasured; onClicked: toast.show(np.why) }
+                    HoverTip { objectName: "ovcp-meter-why"; shown: np.unmeasured && overMeter.containsMouse; text: np.why; x: meter.width - width }
                 }
                 Item {
                     anchors.left: npCover.right; anchors.leftMargin: npCover.visible ? 18 : 0; anchors.right: meter.left; anchors.rightMargin: 14
@@ -124,6 +129,26 @@ Rectangle {
                         Text { id: npLane; objectName: "ovcp-np-lane"; style: Text.Outline; styleColor: OvcpLook.bg; text: np.n.lane || ""; textFormat: Text.PlainText; color: OvcpLook.home; font.family: OvcpLook.font; font.pixelSize: 16
                                font.weight: Font.DemiBold; anchors.baseline: npTitle.baseline }
                     }
+                    Row {
+                        id: bars
+                        objectName: "ovcp-bars"
+                        readonly property int count: Math.max(20, Math.floor(parent.width / 13))
+                        readonly property var high: np.unmeasured ? OvcpGame.waveBars(np.n.clip, count) : []
+                        visible: np.unmeasured && !told.visible
+                        y: 34; width: parent.width; height: 32; spacing: 3
+                        Repeater {
+                            model: bars.high
+                            Rectangle {
+                                required property int index
+                                required property int modelData
+                                anchors.verticalCenter: parent.verticalCenter
+                                width: (bars.width + bars.spacing) / bars.high.length - bars.spacing; height: bars.height * modelData / 100; radius: 2
+                                color: (index + .5) / bars.high.length < (np.n.fraction || 0) ? OvcpLook.home : OvcpLook.light ? "#c9c3ad" : "#5e7b82"
+                            }
+                        }
+                    }
+                    Text { objectName: "ovcp-unmeasured"; visible: bars.visible; y: 69; width: parent.width; text: np.why; elide: Text.ElideRight
+                           color: OvcpLook.mute; font.family: OvcpLook.font; font.pixelSize: 14 }
                     // what the scripts tell (#414): it covers no text and no key; a press closes it here, and it goes by itself
                     Row {
                         id: told
@@ -166,7 +191,7 @@ Rectangle {
             CheckCard {
                 id: check
                 objectName: "check-card"
-                visible: GameCheck.known && GameCheck.is !== "wait" && !GameCheck.closed && !np.n.has && !GameCheck.playing && !told.count && !GameTypes.editing && !screen.offline && OvcpGame.setupNote === ""
+                visible: !Ovcp.limited && GameCheck.known && GameCheck.is !== "wait" && !GameCheck.closed && !np.n.has && !GameCheck.playing && !told.count && !GameTypes.editing && !screen.offline && OvcpGame.setupNote === ""
                 anchors.right: np.right; y: np.y + (np.height - height) / 2 - 6; width: Math.min(ready ? 572 : 838, np.width - 330)
                 onGo: view => screen.go(view)
             }
@@ -177,6 +202,7 @@ Rectangle {
                 objectName: "ovcp-pads"
                 x: play.padL; y: np.y + np.height + 10
                 width: play.width - 2 * play.padL; height: play.height - y - play.padB
+                enabled: Ovcp.role !== "viewer" // it only looks (#846)
                 readonly property int gap: screen.small ? 12 : 14
                 readonly property real cellW: (width - 5 * gap) / 6
                 readonly property real cellH: (height - (OvcpGame.gridRows - 1) * gap) / OvcpGame.gridRows
@@ -197,6 +223,7 @@ Rectangle {
                 Repeater {
                     model: OvcpGame.buttons
                     OvcpButton {
+                        visible: !Ovcp.limited || ["announce", "stop", "run"].includes(kind) // the others are a DJ's
                         // a quarter of a low row is too small to hit: the free one under it is its too (#419)
                         readonly property bool tall: small && below && grid.cellH < 110
                         most: tall ? 60 : 1000
@@ -220,7 +247,7 @@ Rectangle {
                                anchors.horizontalCenter: parent.horizontalCenter }
                         OvcpPress {
                             objectName: "ovcp-loadstd"
-                            visible: OvcpGame.empty
+                            visible: OvcpGame.empty && !Ovcp.limited
                             key: "loadstd"; radius: 10
                             width: std.implicitWidth + 40; height: 44
                             anchors.horizontalCenter: parent.horizontalCenter
