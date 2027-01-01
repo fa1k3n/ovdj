@@ -226,6 +226,8 @@ public:
 
     // ---- presses ----
     Q_INVOKABLE void tapPad(const QString &addr);
+    /// The made-up waveform of a song that is not measured, `n` heights in percent (#844).
+    Q_INVOKABLE QList<int> waveBars(const QString &clip, int n) const { return OvcpRules::waveBars(clip, n); }
     /// A press of a shortcut: all it does, at the same moment. When the lane it shows plays, the press stops what it plays instead,
     /// and starts nothing.
     Q_INVOKABLE void press(const QString &id);
