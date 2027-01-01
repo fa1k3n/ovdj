@@ -225,6 +225,8 @@ pub struct Game {
     pub time: GameTime,
     /// The game time was last set by hand: no report has come since.
     pub time_set: bool,
+    /// The period or the clock was, and not only the score: the format then says where the period is.
+    clock_set: bool,
     /// The scoreboard's input, when one is wired.
     pub board: Option<Board>,
     /// How this game is played (#289), and the venue's own formats beside those built in.
@@ -340,19 +342,21 @@ impl Game {
             return Vec::new();
         }
         let (link, before) = (self.link(), self.shown());
+        let over = self.time.is_over(&self.format);
         let was = std::mem::replace(&mut self.format, f);
         if self.time.period > was.periods {
             self.time.period = self.time.period - was.periods + self.format.periods;
         }
         // the site's period stays for as long as the game time is the site's, also while it does not answer (#959)
-        if self.time_set || !self.by_site() {
+        if self.clock_set || !self.by_site() {
             self.time.span = None;
         }
         if let Some(page) = &self.page {
             self.site_time = Some(GameTime::from_page(page, None, &self.format));
         }
-        // a clock that was past the end of a period made too short by mistake is within it again, and the arena's goes
-        if self.gametime == Some(TimeAdapter::Gpio) {
+        // a clock that was past the end of a period made too short by mistake is within it again, and the arena's goes; one that was
+        // stopped by hand stands
+        if over && self.gametime == Some(TimeAdapter::Gpio) {
             self.as_the_board();
         }
         self.take_site(&link, &before, !self.time_set, false)
@@ -604,6 +608,7 @@ impl Game {
                 self.hand = (home, away);
                 self.hand_set = (self.hand_set.0 || names.0, self.hand_set.1 || names.1);
                 self.time_set |= time;
+                self.clock_set |= s.period.is_some() || s.clock.is_some();
                 let gone = self.gone();
                 // a new period or another time while the scoreboard runs: it goes on from there
                 let goes = self.gametime == Some(TimeAdapter::Gpio) && self.board.is_some_and(|b| b.running == Some(true));
@@ -752,7 +757,7 @@ impl Game {
             if let Some(t) = self.site_time.as_ref().filter(|_| time && self.gametime.and_then(TimeAdapter::source).is_some()) {
                 self.time = t.clone();
                 self.from = None;
-                self.time_set = false;
+                (self.time_set, self.clock_set) = (false, false);
             }
             if data && self.matchdata.is_some() {
                 out.extend(self.take_record());
@@ -802,6 +807,7 @@ impl Game {
         };
         self.from = self.from.take().filter(|_| !self.by_site());
         self.time_set &= !self.by_site();
+        self.clock_set &= self.time_set;
         self.hand = (None, None);
         self.hand_set = (false, false);
         let mut events = vec![ev("MATCHGAME", self.json())];
@@ -1311,6 +1317,8 @@ mod tests {
             g.failed(Source::Ovr, "1");
         }
         assert!(!g.connected);
+        // the score put right meanwhile says nothing of the clock
+        g.apply(&MatchOp::Set(MatchSet { home: Some(3), ..Default::default() })).unwrap();
         g.play_as(other.clone());
         assert_eq!((left(&g), g.time.span), (Some("22:00".into()), Some((1500, 1500))), "the site's, though it does not answer");
         // by hand: the same format is no news, and another one takes over
@@ -1340,6 +1348,10 @@ mod tests {
         assert_eq!(at(&mut g, 1030, true), (1, "17:00".into(), Some(false)));
         g.play_as(long);
         assert_eq!(at(&mut g, 1040, None), (1, "17:10".into(), Some(true)));
+        // one that was stopped by hand stands, whatever the format
+        g.apply(&MatchOp::Set(MatchSet { clock: Some("01:00".into()), run: Some(false), ..Default::default() })).unwrap();
+        g.play_as(Format::built_in()[1].clone());
+        assert_eq!(at(&mut g, 1050, None), (1, "01:00".into(), Some(false)));
     }
 
     /// Requirements: RP-210.
