@@ -99,6 +99,30 @@ try {
     await page.click('#nav-setup'); await page.waitForSelector('#subnav', { state: 'visible' }); assert.ok(await page.isHidden('#subnext')); await page.click('#nav-game'); await page.waitForSelector('#setup', { state: 'hidden' });
   });
 
+  await check('RW-02 a shortcut with a very long name: the song and its time are in the card, and Paused is said (#893)', async () => {
+    const name = 'Publikens egen önskelåt innan nedsläpp i tredje perioden';
+    await hook(`/fake/lane?at=1-72&name=${encodeURIComponent(name)}`);
+    await hook('/fake/play?lane=1-72&clip=goals/rock-the-rink');
+    await page.waitForFunction(n => document.getElementById('nplane').textContent === n, name);
+    const card = () => page.evaluate(() => {
+      const box = id => document.getElementById(id).getBoundingClientRect(), np = box('np'), t = box('nptitle'), l = box('nplane'), m = box('nptm');
+      return { title: t.width, lane: l.width, over: Math.max(t.right - l.left, l.right - m.left), out: m.right - np.right, said: document.getElementById('nplane').scrollWidth - l.width };
+    });
+    for (const how of ['playing', 'paused']) {
+      if (how === 'paused') { await hook('/fake/pause?lane=1-72'); await page.waitForFunction(() => /Paused$/.test(document.getElementById('nplane').textContent)); }
+      for (const [w, h] of [[700, 900], [768, 1024], [820, 1180], [1024, 768], [1440, 900]]) {
+        await page.setViewportSize({ width: w, height: h }); await sleep(150);
+        const c = await card(), said = `${how}, ${w}×${h}: ${JSON.stringify(c)}`;
+        assert.ok(c.title >= 60 && c.lane >= 60, said);
+        assert.ok(c.over <= 0 && c.out <= 0 && c.said <= 1, said);
+        await shot(`long-name-${how}-${w}`);
+      }
+    }
+    await page.setViewportSize({ width: 1440, height: 900 });
+    await hook('/fake/stop?lane=1-72'); await hook('/fake/lane?at=1-72');
+    await page.waitForFunction(() => document.getElementById('nplane').textContent === '');
+  });
+
   await check('RW-18 a second tab of the same browser takes another name', async () => {
     const p2 = await ctx.newPage();
     await p2.goto(BASE + '/');

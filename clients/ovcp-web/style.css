@@ -145,7 +145,7 @@ body.light .cover.idle{background:#e6dfc8}
 .np .info{flex:1;min-width:0;position:relative}
 .np .t{display:flex;align-items:baseline;gap:12px;min-width:0}
 .np .t b{font-size:25px;font-weight:700;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;min-width:0}.np .t b.idle{color:var(--mute);font-weight:500}
-.np .t i{font-style:normal;color:var(--home);font-weight:600;font-size:16px;white-space:nowrap}
+.np .t i{flex:none;display:flex;max-width:40%;font-style:normal;color:var(--home);font-weight:600;font-size:16px;white-space:pre}.np .t i span{overflow:hidden;text-overflow:ellipsis;min-width:0}
 .np .t .tm{margin-left:auto;font-size:20px;font-weight:600;font-variant-numeric:tabular-nums;white-space:nowrap}
 .wave{display:flex;align-items:center;gap:3px;height:50px;margin-top:6px;position:relative}
 .wave i{flex:1;border-radius:2px;background:var(--wave);min-width:2px}.wave i.p{background:var(--home)}
