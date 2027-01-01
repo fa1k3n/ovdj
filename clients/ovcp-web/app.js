@@ -2740,6 +2740,7 @@ function main() {
   const closeDrawer = () => { $('drawer').hidden = true; $('nav-songs').classList.remove('on'); };
   $('nav-game').onclick = () => { closeDrawer(); $('check').hidden = true; local.view = 'game'; render(); };
   $('nav-setup').onclick = () => { closeDrawer(); $('check').hidden = true; local.view = 'setup'; loadClips(); render(); };
+  const subMore = showsMore($('subnav'), $('subprev'), $('subnext'));   // more.js
   $('subnav').addEventListener('click', e => {
     const b = e.target.closest('[data-page]');
     if (!b) return;
@@ -3062,6 +3063,7 @@ function main() {
     const few = limited();
     if (few) local.page = 'screen';
     for (const b of $('subnav').children) { if (few || !b.id) b.hidden = few && b.dataset.page !== 'screen'; b.classList.toggle('on', b.dataset.page === local.page); }
+    subMore();
     for (const p of document.querySelectorAll('.page')) p.hidden = p.dataset.page !== local.page;
     // The site that the game is on (#467), what feeds the game time and the match data, and the game.
     const site = shownSite(), name = SITES[site];
@@ -3262,7 +3264,7 @@ function main() {
     try { S.games = JSON.parse(r.line); } catch (e) { S.games = []; }
     if (!S.games.length) { gl.innerHTML = `<div class="msg2">${tr('No games today.')}</div>`; return; }
     gl.innerHTML = S.games.map(g => `<button data-game="${esc(g.id)}" class="${g.id === S.ovr.game ? 'cur' : ''}"><span>${esc(g.time)}</span>
-      <span>${esc(g.home)} – ${esc(g.away)}<small>${esc(g.league)} · ${esc(g.arena)}</small></span><span class="st ${g.status === 'live' ? 'live' : ''}">${esc(g.status)}</span></button>`).join('');
+      <span>${esc(g.home)} – ${esc(g.away)}<small>${esc(g.league)} · ${esc(g.arena)}</small></span><span class="st ${g.status === 'live' ? 'live' : ''}">${{ live: tr('live'), final: tr('final'), later: tr('later') }[g.status] || esc(g.status)}</span></button>`).join('');
   }
   $('gamelist').addEventListener('click', e => {
     const b = e.target.closest('[data-game]');
