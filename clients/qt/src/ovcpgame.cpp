@@ -1128,6 +1128,12 @@ void OvcpGame::standbyPress(const QString &which) {
         sendAll(p.lost.cmds, tr("Switch to standby"), "standby");
 }
 
+void OvcpGame::setShown(const QJsonObject &show) {
+    m_show = show;
+    if (!showsScore() && !showsClock())
+        m_edit.clear(); // nothing is left to set
+}
+
 void OvcpGame::toggleScoreEditor() {
     if (!m_edit.isEmpty())
         m_edit.clear();
@@ -1233,8 +1239,10 @@ void OvcpGame::applyState(const QJsonObject &st) {
         m_measured = st.value("loudness").toObject();
     if (st.contains("points"))
         m_points = st.value("points").toObject();
-    if (st.contains("points")) // the whole state: without a sport, there is none
+    if (st.contains("points")) { // the whole state: without a sport, there is none
         m_sport = st.value("sport").toString();
+        setShown(st.value("show").toObject());
+    }
     if (st.contains("transition"))
         m_transition = st.value("transition").toObject();
     if (st.contains("gains"))
@@ -1454,6 +1462,7 @@ void OvcpGame::onEvent(const QString &name, const QJsonObject &b) {
     }
     if (name == "GAMETYPE") { // the sport was chosen (#441)
         m_sport = b.value("sport").toString();
+        setShown(b.value("show").toObject());
         rebuild(); // a card is shown in a show only
         return;
     }
@@ -2096,7 +2105,7 @@ static QString player(const QJsonValue &v) {
 void OvcpGame::buildSheet() {
     const QString game = m_ovr.value("game").toString(), on = siteName(site());
     // Every screen shows the Game sheet while a site gives the match data (#40, #191, #467).
-    const bool show = feedOf(m_match, m_ovr, "matchdata").site();
+    const bool show = showsScore() && feedOf(m_match, m_ovr, "matchdata").site();
     const QString tab = m_mode == "collapsed" ? QString() : m_tab;
     if (tab == "events")
         m_badge = 0;

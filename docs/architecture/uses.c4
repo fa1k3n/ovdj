@@ -66,6 +66,7 @@ model {
   desktopCode.start.main -[allowed]-> desktopCode.views_.covers
   desktopCode.start.main -[allowed]-> desktopCode.views_.enginehealth
   desktopCode.start.main -[allowed]-> desktopCode.views_.gamecheck
+  desktopCode.start.main -[allowed]-> desktopCode.views_.heldkeys
   desktopCode.start.main -[allowed]-> desktopCode.views_.keepawake
   desktopCode.start.main -[allowed]-> desktopCode.views_.keyedmodel
   desktopCode.start.main -[allowed]-> desktopCode.views_.kitlevel

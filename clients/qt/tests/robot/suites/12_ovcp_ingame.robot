@@ -166,6 +166,28 @@ F1 To F8 Play The Pads And Esc Stops The Music
     Press Key    Escape    item=ovcp-ingame
     OVCP Log Should Contain    → STOP 1-30 MIX 800
 
+A Key That Is Held Down Is One Press
+    [Tags]    DC-24
+    # #885: each repeat was a press, and the goal song started, stopped, started…
+    Text Should Be    ovcp-np-title    Nothing playing    timeout=5s
+    OVCP Send    LOADBG 1-30 goals/away-horn
+    Text Should Be    ovcp-pad-song-1-30    Away Horn
+    Hold Key    F4    repeats=12    item=ovcp-ingame
+    Text Should Contain    ovcp-pad-state-1-30    PLAYING
+    Sleep    1s
+    Text Should Contain    ovcp-pad-state-1-30    PLAYING
+    Hold Key    Space    repeats=12    item=ovcp-ingame
+    Text Should Be    ovcp-np-title    Nothing playing    timeout=5s
+    Sleep    1s
+    Text Should Be    ovcp-np-title    Nothing playing
+    # in a field Space is a letter, and repeats
+    Go To    tracks
+    Type Into    media-search    a
+    Hold Key    Space    repeats=3    item=media-search
+    Text Should Be    media-search    a${SPACE*4}
+    Type Into    media-search    ${EMPTY}
+    Go To    in-game
+
 Esc Closes The Score Editor And Leaves The Music Alone
     [Tags]    DC-24
     # #216: what is open over the screen goes first, and only the next Esc is for the music
