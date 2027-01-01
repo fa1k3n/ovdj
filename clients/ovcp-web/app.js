@@ -481,10 +481,21 @@ function laneSound(lane) {
 function addToLane(lane, clip) { return `LOADBG ${lane} ${quote(clip)}`; }
 /** Take entry n off a lane: 1 is the cue, 2… wait behind it. */
 function removeFromLane(lane, n) { return `CLEAR ${lane} ${n}`; }
+/** What is cued on a lane and waits there, in the order of its entries: 1 is the cue. */
+function comingUp(lane) { return [lane.background, ...(lane.waiting || [])].filter(e => e && e.clip).map(e => e.clip); }
+/**
+ * Where entry `n` of the list that was drawn (`was`, songs) is now (#884): songs have gone from the front, or come at the end. After any
+ * other change it is found only if its song is there once. 0: it is gone, or nobody can tell.
+ */
+function entryNow(was, now, n) {
+  for (let gone = 0; gone < was.length; gone++) if (was.slice(gone).every((c, i) => c === now[i])) return Math.max(0, n - gone);
+  const at = now.indexOf(was[n - 1]);
+  return at === now.lastIndexOf(was[n - 1]) ? at + 1 : 0;
+}
 /** Make a song the lane's cue in place of the one there (a sound effect's sound). */
 function cueOnLane(lane, clip) { return `LOADBG ${lane} ${quote(clip)} REPLACE`; }
 
-// ---------- Planning (#803): a lane's songs in the order of its plan, as the desk has them (clients/qt ovcprules.cpp) ----------
+// ---------- Queue (#803): a lane's songs in the order of its plan, as the desk has them (clients/qt ovcprules.cpp) ----------
 /**
  * The songs of a lane in the order of its plan: Played oldest first (`st` x), the one that plays, is paused or covered (p), the cue (n),
  * what waits (w). `entry`: its place for the next presses, 0 for a played or playing one.
@@ -697,7 +708,7 @@ function coverLayer(url) {
 
 if (typeof module !== 'undefined') {
   module.exports = { kindOf, qrSvg, whoScored, whoTyped, wrongOwn, networkCommand, gameOn, beforeGame, troubleKeys, stillClosed, feedOf, feedText, split, quote, Framer, anyDucked, announceCommands, stopCommands, padCommand, newGameCommand, resendsItself, stopNowCommands, networkNow,
-    tr, languageOf, setLanguage, told, toldRefusal, stoppableLanes, stopOrder, groupsOf, nextUp, nextEffectAddr, gameTypePreview, gameTypeFile, gameTypeWords, gameTypeIn, refusalReason, laneSound, addToLane, removeFromLane, cueOnLane, laneMixes, planAdd, planMove, planTake, padLayout, sheetDefaultHeight, personName, readoutOrder,
+    tr, languageOf, setLanguage, told, toldRefusal, stoppableLanes, stopOrder, groupsOf, nextUp, nextEffectAddr, gameTypePreview, gameTypeFile, gameTypeWords, gameTypeIn, refusalReason, laneSound, addToLane, removeFromLane, comingUp, entryNow, cueOnLane, laneMixes, planAdd, planMove, planTake, padLayout, sheetDefaultHeight, personName, readoutOrder,
     lineupState, startOf, waveBars, setupNote, laneTime, laneRuns, standbyPlan, teamsCommand, clockCommand, nextPeriod, nextPeriodText, formatLabel, formatBreak, handsOver, handOverOf, coverLayer, howOver, ARMS, spotifySays, accountOf };
 }
 if (typeof document === 'undefined') { /* loaded by the unit test */ } else begin();
@@ -1734,14 +1745,14 @@ function main() {
     const conn = $('conn');
     conn.textContent = S.up ? tr('Connected') : wasUp ? tr('Offline') : tr('Connecting…');
     conn.className = 'conn' + (S.up ? ' ok' : '');
-    // Planning changes what is on the shortcuts: only with full access (#803)
+    // Queue changes what is on the shortcuts: only with full access (#803)
     $('nav-plan').hidden = access !== 'full';
     if (local.view === 'plan' && access !== 'full') local.view = 'game';
-    const setup = local.view === 'setup', planning = local.view === 'plan';
-    $('play').hidden = setup || planning; $('setup').hidden = !setup; $('plan').hidden = !planning;
+    const setup = local.view === 'setup', queue = local.view === 'plan';
+    $('play').hidden = setup || queue; $('setup').hidden = !setup; $('plan').hidden = !queue;
     if (setup) requestAnimationFrame(bannerRoom);
     $('nav-game').classList.toggle('on', local.view === 'game' && $('drawer').hidden);
-    $('nav-plan').classList.toggle('on', planning && $('drawer').hidden);
+    $('nav-plan').classList.toggle('on', queue && $('drawer').hidden);
     $('nav-setup').classList.toggle('on', setup && $('drawer').hidden);
     drawSound();
     const note = S.up && S.stated ? setupNote(S.channels) : null;
@@ -1756,7 +1767,7 @@ function main() {
     drawSheet();
     drawHeard();
     if (setup) drawSetup();
-    if (planning) drawPlan();
+    if (queue) drawPlan();
     if (!$('drawer').hidden) drawDrawer();
     layout();
     tick();
@@ -3389,7 +3400,7 @@ function main() {
     toast(tr('Saved as {file}', { file: a.download }));
   };
 
-  // ---------- Planning (#803): the shortcuts' songs as covers, as the desk's Set list under Covers ----------
+  // ---------- Queue (#803): the shortcuts' songs as covers, as the desk's Set list under Covers ----------
   // A frame is what one press plays. A song is put on a shortcut, and a frame moved, by dragging it, or by a tap on it and one on the shortcut.
   const COVER = 64, STEP = 41;
   const LIFT_MS = 280;       // a finger rests so long on a cover before it follows: sooner it scrolls
@@ -3585,7 +3596,19 @@ function main() {
   $('dlane').onchange = e => { local.lane = e.target.value; localStorage.setItem('rinkdj.songLane', local.lane); drawDrawer(); };
   $('dfilter').oninput = e => { local.filter = e.target.value.toLowerCase(); drawDrawer(); };
   $('dclips').addEventListener('click', e => { const b = e.target.closest('[data-add]'); if (b) act(addToLane(local.lane, b.dataset.add), tr('Add')); });
-  $('dqueue').addEventListener('click', e => { const b = e.target.closest('[data-rm]'); if (b) act(removeFromLane(local.lane, b.dataset.rm), tr('Remove')); });
+  $('dqueue').addEventListener('click', e => {
+    const b = e.target.closest('[data-rm]'), x = b && lanes().find(y => y.addr === local.lane);
+    if (!x) return;
+    const n = entryNow(drawnUp, comingUp(x.lane), +b.dataset.rm);   // the lane may have gone on since it was drawn
+    if (n) act(removeFromLane(local.lane, n), tr('Remove')); else toast(tr('The list has changed: nothing was removed.'));
+  });
+  // While a button in the lists is held down nothing is drawn there: rows that come or go would move it from under the finger, and the
+  // press would be lost (#884). What has changed meanwhile is drawn after the click.
+  let drawnUp = [], heldDown = 0;
+  const drawIn = ms => { clearTimeout(heldDown); heldDown = setTimeout(() => { heldDown = 0; if (!$('drawer').hidden) drawDrawer(); }, ms); };
+  // by the space bar too, which presses when it is let go of; should the end never be told, after 5 s
+  for (const id of ['dqueue', 'dclips']) for (const begin of ['pointerdown', 'keydown']) $(id).addEventListener(begin, e => { if (e.target.closest('button') && (!e.key || e.key === ' ')) drawIn(5000); });
+  for (const end of ['pointerup', 'pointercancel', 'keyup']) addEventListener(end, () => { if (heldDown) drawIn(50); });
 
   /** Under the lane chosen in the drawer: how long it is and what is left (RW-28). */
   function drawLaneTime() {
@@ -3594,6 +3617,7 @@ function main() {
     $('dtime').textContent = x ? laneTime(x.lane, laneRuns(x.lane) ? Date.now() - S.readAt : 0) : '';
   }
   function drawDrawer() {
+    if (heldDown) return;
     const all = lanes();
     if (!all.find(x => x.addr === local.lane) && all.length) local.lane = all[0].addr;
     const sel = $('dlane');
@@ -3606,14 +3630,16 @@ function main() {
       const l = x.lane;
       if (l.foreground) items.push(`<li><span class="n">${l.foreground.paused ? tr('Paused') : tr('Playing')}</span><span>${named(l.foreground.clip)}</span></li>`);
       if (l.suspended) items.push(`<li><span class="n">${tr('Covered')}</span><span>${named(l.suspended.clip)}</span></li>`);
-      // Entry 1 is the cue, 2… wait behind it (removeFromLane takes entry n off).
-      if (l.background && l.background.clip) items.push(`<li><span class="n">${tr('Cued')}</span><span>${named(l.background.clip)}</span><button data-rm="1">${tr('Remove')}</button></li>`);
-      (l.waiting || []).forEach((q, i) => items.push(`<li><span class="n">${i + 1}</span><span title="${esc(q.clip)}">${named(q.clip)}</span><button data-rm="${i + 2}">${tr('Remove')}</button></li>`));
+      const cued = !!(l.background && l.background.clip);
+      drawnUp = comingUp(l);
+      drawnUp.forEach((clip, i) => items.push(`<li><span class="n">${cued ? i || tr('Cued') : i + 1}</span><span title="${esc(clip)}">${named(clip)}</span><button data-rm="${i + 1}">${tr('Remove')}</button></li>`));
     }
     drawLaneTime();
-    $('dqueue').innerHTML = items.join('') || `<li class="none">${tr('Nothing cued or coming up.')}</li>`;
-    $('dclips').innerHTML = S.clips.filter(c => !local.filter || c.clip.toLowerCase().includes(local.filter))
-      .map(c => `<li><span title="${esc(c.clip)}">${esc(title(c.clip))} <small>${esc(c.clip)}</small></span><small>${mmss(c.length)}</small><button data-add="${esc(c.clip)}">+ ${tr('Add')}</button></li>`).join('');
+    // in place, and only when something has changed
+    const put = (id, html) => { const key = local.lane + html; if (drawDrawer[id] !== key) { morph($(id), html); drawDrawer[id] = key; } };
+    put('dqueue', items.join('') || `<li class="none">${tr('Nothing cued or coming up.')}</li>`);
+    put('dclips', S.clips.filter(c => !local.filter || c.clip.toLowerCase().includes(local.filter))
+      .map(c => `<li><span title="${esc(c.clip)}">${esc(title(c.clip))} <small>${esc(c.clip)}</small></span><small>${mmss(c.length)}</small><button data-add="${esc(c.clip)}">+ ${tr('Add')}</button></li>`).join(''));
   }
 
   setInterval(() => { if (S.up) tick(); else drawSheetHead(); }, 250);

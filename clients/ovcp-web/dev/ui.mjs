@@ -1366,7 +1366,7 @@ try {
     await small.close(); await wide.close();
   });
 
-  await check('RW-58 Planning: a song is put on a shortcut, moved and taken away, by mouse, on a tablet and on a phone (#803)', async () => {
+  await check('RW-58 Queue: a song is put on a shortcut, moved and taken away, by mouse, on a tablet and on a phone (#803)', async () => {
     await hook('/fake/ovr?on=false');
     const errors = [], sent = async () => (await log()).ran.filter(c => /^(LOADBG|MOVE|CLEAR) /.test(c) && / PLAN /.test(c));
     const last = async (n, cmd) => { for (let i = 0; i < 40 && (await sent()).length < n; i++) await sleep(50); const s = await sent(); assert.equal(s.length, n, s.join('\n')); assert.equal(s[n - 1], cmd); };
@@ -1392,7 +1392,7 @@ try {
     let [x, y, b] = await mid(w, '[data-lane="1-60"] [data-mix="0"]');
     await drag('[data-song]', b.x + 4, y);
     assert.ok(await w.isVisible('#planmark') && await w.isVisible('#planheld') && await w.isHidden('#planbin'), 'it says where it lands');
-    if (SHOTS) await w.screenshot({ path: path.join(SHOTS, 'planning-drag.png') });
+    if (SHOTS) await w.screenshot({ path: path.join(SHOTS, 'queue-drag.png') });
     await w.mouse.up();
     await last(++n, 'LOADBG 1-60 pause/organ-loop PLAN 1');
     await has(w, '1-60', ['Organ Loop', ...goal]);
@@ -1421,7 +1421,7 @@ try {
     await drag('[data-lane="1-60"] .st-p', x, y); assert.ok(await w.isHidden('#planheld')); await w.mouse.up(); await sleep(200);
     assert.equal((await sent()).length, n);
     assert.ok(await w.isVisible('#stopnow'));
-    if (SHOTS) await w.screenshot({ path: path.join(SHOTS, 'planning-wide.png') });
+    if (SHOTS) await w.screenshot({ path: path.join(SHOTS, 'queue-wide.png') });
     await w.click('#stopnow'); await w.waitForSelector('#stopnow', { state: 'hidden' });
 
     // a tablet: a finger draws a cover sideways out of the library, or rests on one of a shortcut; a quick one scrolls
@@ -1435,7 +1435,7 @@ try {
     for (let i = 1; i <= 8; i++) { await finger('touchMove', 100 + (x + 150 - 100) * i / 8, y); await sleep(20); }
     await sleep(120);
     assert.ok(await t.isVisible('#planheld'));
-    if (SHOTS) await t.screenshot({ path: path.join(SHOTS, 'planning-tablet-drag.png') });
+    if (SHOTS) await t.screenshot({ path: path.join(SHOTS, 'queue-tablet-drag.png') });
     await finger('touchEnd');
     await last(++n, `LOADBG 1-50 pause/organ-loop PLAN ${was.length + 1}`);
     await has(t, '1-50', [...was, 'Organ Loop']);
@@ -1451,7 +1451,7 @@ try {
 
     // a phone: a tap on the cover, and one on the shortcut
     const p = await open(390, 844, true);
-    const shoot = async f => { if (SHOTS) await p.screenshot({ path: path.join(SHOTS, `planning-phone-${f}.png`) }); };
+    const shoot = async f => { if (SHOTS) await p.screenshot({ path: path.join(SHOTS, `queue-phone-${f}.png`) }); };
     await sleep(200); await shoot('lanes');
     assert.ok(await fits(p));
     assert.equal(await p.isVisible('#plansongs'), false);
@@ -1486,7 +1486,7 @@ try {
     await sleep(200); await shoot('modes'); assert.ok(await fits(p));
     for (const g of [w, t, p]) assert.deepEqual(await g.$$eval('.pl-modes button', l => l.map(b => b.getBoundingClientRect()).filter(r => r.width < 43.5 || r.height < 43.5).length), 0);
     assert.ok(await w.$$eval('.pl-head', l => l.every(h => h.scrollHeight <= h.clientHeight + 1 && h.scrollWidth <= h.clientWidth + 1)), 'nothing is cut off');
-    if (SHOTS) { await w.screenshot({ path: path.join(SHOTS, 'planning-modes.png') }); await t.screenshot({ path: path.join(SHOTS, 'planning-modes-tablet.png') }); }
+    if (SHOTS) { await w.screenshot({ path: path.join(SHOTS, 'queue-modes.png') }); await t.screenshot({ path: path.join(SHOTS, 'queue-modes-tablet.png') }); }
     await mode(w, '1-20', 'shuffle').click(); await lit(w, '1-20', 'shuffle', false);
     await mode(w, '1-20', 'loop').click(); await lit(w, '1-20', 'loop', false);
     await mode(w, '1-60', 'auto').click(); await lit(w, '1-60', 'auto', false);
@@ -1495,12 +1495,12 @@ try {
 
     // Swedish and light
     const s = await open(1024, 768, true, 'sv-SE');
-    assert.equal((await s.textContent('#nav-plan')).trim(), 'Planering');
+    assert.equal((await s.textContent('#nav-plan')).trim(), 'Kö');
     await s.evaluate(() => localStorage.setItem('rinkdj.skin', 'light')); await s.reload(); await s.waitForSelector('#conn.ok'); await s.tap('#nav-plan'); await s.waitForSelector('.pl-lane');
     assert.equal(await s.locator('[data-lane="1-20"] [data-mode=shuffle]').getAttribute('title'), 'Blanda: låtarna i valfri ordning');
-    if (SHOTS) { await sleep(300); await s.screenshot({ path: path.join(SHOTS, 'planning-modes-light-sv.png') }); }
+    if (SHOTS) { await sleep(300); await s.screenshot({ path: path.join(SHOTS, 'queue-modes-light-sv.png') }); }
     await s.tap('[data-song]'); await s.waitForSelector('[data-putin]'); assert.match(await s.textContent('[data-putin]'), /^Lägg till i /);
-    await sleep(300); if (SHOTS) await s.screenshot({ path: path.join(SHOTS, 'planning-light-sv.png') });
+    await sleep(300); if (SHOTS) await s.screenshot({ path: path.join(SHOTS, 'queue-light-sv.png') });
     // only with full access
     const v = await ctx.newPage();
     await v.addInitScript(() => { const W = WebSocket; window.WebSocket = class extends W { set onmessage(f) { super.onmessage = e => f({ data: typeof e.data === 'string' ? e.data.replace('"access":"full"', '"access":"readonly"') : e.data }); } }; });
@@ -1591,8 +1591,8 @@ try {
     await until(async () => await inked(t, 'landscape') > 2000, 'the landscape is drawn');
     assert.deepEqual(await now(), ['SUBSCRIBE SPECTRUM'], 'asked for once');
     assert.equal(await shown(t, '#meter'), true); assert.equal(await shown(t, '#unmeasured'), false);
-    const red = await t.evaluate(() => { const c = document.getElementById('meter'), d = c.getContext('2d').getImageData(0, 0, c.width, c.height).data; let n = 0; for (let i = 0; i < d.length; i += 4) n += d[i + 3] > 200 && d[i] > 200 && d[i + 1] < 120; return n; });
-    assert.ok(red > 20, 'a peak of −2 dBFS is red: ' + red);
+    const red = () => t.evaluate(() => { const c = document.getElementById('meter'), d = c.getContext('2d').getImageData(0, 0, c.width, c.height).data; let n = 0; for (let i = 0; i < d.length; i += 4) n += d[i + 3] > 200 && d[i] > 200 && d[i + 1] < 120; return n; });
+    await until(async () => await red() > 20, 'a peak of −2 dBFS is red');   // not in its first picture
     // it moves, and keeps its pace: 25 pictures a second
     const pace = await t.evaluate(() => new Promise(done => { const g = CanvasRenderingContext2D.prototype, was = g.putImageData; let n = 0; g.putImageData = function (...a) { n++; return was.apply(this, a); }; setTimeout(() => { g.putImageData = was; done(n / 2); }, 2000); }));
     assert.ok(pace > 15 && pace <= 27, 'pictures a second: ' + pace);
@@ -1691,6 +1691,63 @@ try {
     await s.waitForSelector('#landscape.flat');
     await s.context().close();
     await hook('/fake/loud');
+  });
+
+  await check('RW-20 a press in Media is not lost when something happens meanwhile, and Remove takes the song that was pressed (#884)', async () => {
+    const p = await (await browser.newContext({ viewport: { width: 1180, height: 820 }, hasTouch: true, timezoneId: TZ })).newPage(), cdp = await p.context().newCDPSession(p);
+    await p.goto(BASE + '/'); await p.waitForSelector('#conn.ok');
+    await p.click('#nav-songs');
+    await p.waitForSelector('#dclips [data-add]');
+    await p.selectOption('#dlane', '1-40');
+    const songs = () => p.$$eval('#dqueue [data-rm]', l => l.map(b => b.closest('li').children[1].title));
+    const ran = async () => (await log()).ran.filter(c => /^(LOADBG|CLEAR) /.test(c));
+    const A = 'goals/unstoppable', B = 'goals/rock-the-rink', C = 'goals/glory-days', add = `#dclips [data-add="${B}"]`, rm = n => `#dqueue [data-rm="${n}"]`;
+    /** Held down by the mouse or a finger while `meanwhile` happens; what was sent for it, and how far the row would have moved. */
+    const hold = async (touch, sel, meanwhile) => {
+      // the lane as it is at the start of each: a song plays, and three come up
+      await hook('/fake/play?lane=1-40&now=1&clip=' + C);
+      await hook('/fake/empty?lane=1-40');
+      await p.waitForFunction(() => !document.querySelector('#dqueue [data-rm]'));
+      for (const clip of [A, B, C]) await hook(`/fake/cue?lane=1-40&clip=${clip}`);
+      await p.waitForFunction(() => document.querySelectorAll('#dqueue [data-rm]').length === 3);
+      await sleep(150);
+      const r = await p.locator(sel).boundingBox(), x = r.x + r.width / 2, y = r.y + r.height / 2, n = (await ran()).length, rows = await p.$eval('#dqueue', e => e.offsetHeight);
+      if (touch === 'space') { await p.focus(sel); await p.keyboard.down(' '); }
+      else if (touch) await cdp.send('Input.dispatchTouchEvent', { type: 'touchStart', touchPoints: [{ x, y }] }); else { await p.mouse.move(x, y); await p.mouse.down(); }
+      await hook(meanwhile); await sleep(300);
+      const by = await ran();
+      if (touch === 'space') await p.keyboard.up(' ');
+      else if (touch) await cdp.send('Input.dispatchTouchEvent', { type: 'touchEnd', touchPoints: [] }); else await p.mouse.up();
+      await sleep(300);
+      return { sent: (await ran()).slice(by.length), moved: await p.$eval('#dqueue', e => e.offsetHeight) - rows, n };
+    };
+    // by the space bar: the button keeps the focus, and the song that stood there when it was pressed goes
+    {
+      const r = await hold('space', rm(3), '/fake/play?lane=1-40');
+      assert.deepEqual(r.sent, ['CLEAR 1-40 2'], 'the space bar: the next song starts, and the songs move up');
+      assert.deepEqual(await songs(), [B]);
+    }
+    for (const touch of [false, true]) {
+      const how = touch ? 'a finger' : 'the mouse';
+      let r = await hold(touch, add, '/fake/play?lane=1-60&clip=' + A);
+      assert.deepEqual(r.sent, ['LOADBG 1-40 ' + B], how + ': another lane starts');
+      r = await hold(touch, add, '/fake/stop?lane=1-40');
+      assert.deepEqual(r.sent, ['LOADBG 1-40 ' + B], how + ': the song of this lane is stopped, and its row goes');
+      r = await hold(touch, add, '/fake/cue?lane=1-40&clip=' + A);
+      assert.deepEqual(r.sent, ['LOADBG 1-40 ' + B], how + ': a song is added from another device');
+      assert.ok(r.moved > 50, 'drawn when it is let go of: ' + r.moved);
+      r = await hold(touch, rm(3), '/fake/play?lane=1-40');
+      assert.deepEqual(r.sent, ['CLEAR 1-40 2'], how + ': the next song starts, and the songs move up');
+      assert.deepEqual(await songs(), [B], 'the song that was pressed went');
+      r = await hold(touch, rm(1), '/fake/play?lane=1-40');
+      assert.deepEqual(r.sent, [], how + ': it has started itself');
+      assert.match(await p.textContent('body'), /The list has changed: nothing was removed/);
+      r = await hold(touch, rm(2), '/fake/cue?lane=1-40&clip=' + B);
+      assert.deepEqual(r.sent, ['CLEAR 1-40 2'], how + ': the same song is added at the end');
+      assert.deepEqual(await songs(), [A, C, B]);
+    }
+    await hook('/fake/stop?lane=1-40'); await hook('/fake/stop?lane=1-60');
+    await p.context().close();
   });
 } finally {
   await browser.close();
