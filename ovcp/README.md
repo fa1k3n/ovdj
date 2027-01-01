@@ -559,7 +559,8 @@ As on a mixing desk: PFL ("pre-fade listen") is a bus of its own, beside the cha
 - **Refused with the reason** when there is no `[pfl]`, or nobody can hear it (every output muted or away, no desk listening):
   `403 PLAY ERROR nobody hears the headphones: …`. Nothing goes to the arena instead. When that happens while something is
   listened to, it ends, with a `WARNING`; the arena is not touched.
-- A Spotify song plays there only while the arena has none, and ends when the arena starts one. It is never sent to a desk.
+- A Spotify song plays there only while the arena has none, and ends when the arena starts one. None waits there: `LOADBG` and
+  `MOVE … TO PFL`, with `PLAN` too, are `403` for one. It is never sent to a desk.
 - The state in `SUBSCRIBE` and `INFO` has `"pfl":{"mastervolume":1.0,"blend":0.0,"lanes":["1-20"],"channels":[1],"player":{…},"output":{…},"outputs":[…]}`,
   the player as a lane's JSON; `INFO PFL` gives it alone. No `[pfl]`: no key. No session or game type holds any of it, and
   `SPECTRUM` (the loudness meter) is the arena's.

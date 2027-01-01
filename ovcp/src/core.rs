@@ -947,6 +947,12 @@ impl Core {
         self.arena().any(|(_, ch)| ch.lanes.values().any(|l| l.fg.as_ref().is_some_and(|f| streams(&f.clip))))
     }
 
+    /// May these songs wait on lane `a`? Spotify's player holds the arena's next song ready, and two of its songs never mix: none of
+    /// them waits in the headphones, whichever command puts it there (#856).
+    fn can_wait<'a>(&self, a: Addr, clips: impl IntoIterator<Item = &'a String>) -> Result<(), u16> {
+        if !self.in_arena(a.channel) && clips.into_iter().any(|c| streams(c)) { Err(403) } else { Ok(()) }
+    }
+
     /// A Spotify song is about to sound in the arena: one in the headphones gives way at once.
     fn free_spotify(&mut self, a: Addr, clip: &str, fx: &mut Fx) {
         let Some(h) = self.player().filter(|_| a.channel != PFL && streams(clip)) else { return };
@@ -1484,9 +1490,7 @@ impl Core {
             Command::LoadBg { addr, clip, seek, mix, at, replace, piece } => {
                 let len = self.lane(*addr)?.entries();
                 self.known(clip)?;
-                if streams(clip) && !self.in_arena(addr.channel) {
-                    return Err(403); // Spotify's player holds the arena's next song ready, and two of its songs never mix
-                }
+                self.can_wait(*addr, [clip])?;
                 // AT n: 1 to one past the end (to add); with REPLACE an entry that is there.
                 let last = if *replace { len.max(1) } else { len + 1 };
                 if at.is_some_and(|n| n < 1 || n > last) {
@@ -1771,6 +1775,7 @@ impl Core {
             Command::PlanLoad { addr, clip, seek, mix, n, replace, piece } => {
                 self.lane(*addr)?;
                 self.known(clip)?;
+                self.can_wait(*addr, [clip])?;
                 // Before the song's start point is set by it: a refusal changes nothing (#364).
                 let plan = self.plan(*addr)?;
                 let last = plan.len() + usize::from(!*replace);
@@ -1810,7 +1815,8 @@ impl Core {
                 let moved = self.movable(*addr, &plan, *from, *count)?;
                 if let Some(into) = into.filter(|i| i != addr) {
                     let len = self.plan(into)?.len();
-                    if *to < 1 || *to > len + 1 {
+                    let songs: Vec<String> = moved.iter().filter_map(|p| self.planned(*addr, *p).map(|c| c.clip.clone())).collect();
+                    if *to < 1 || *to > len + 1 || self.can_wait(into, &songs).is_err() {
                         self.lane(*addr)?.tidy();
                         return Err(403);
                     }
@@ -1878,6 +1884,7 @@ impl Core {
                 }
                 let mut moved: Vec<Cue> = list.drain(from - 1..from - 1 + count).collect();
                 if into != *addr {
+                    self.can_wait(into, moved.iter().map(|c| &c.clip))?;
                     self.put_list(*addr, list, false, &mut fx);
                     list = self.list(into)?;
                     // A song that ends early on its lane does so on the other too.
@@ -3154,11 +3161,15 @@ impl Core {
         }
     }
 
-    /// Can a press start lane `a`: 404 without a song, or when the files of all its songs are gone.
+    /// Can a press start lane `a`: 404 without a song, or when the files of all its songs are gone; 403 in the headphones when it
+    /// would take Spotify's player from the arena (#856).
     fn startable(&mut self, a: Addr) -> Result<(), u16> {
         if self.lane(a)?.fg.is_none() {
             let clip = self.next_up(a).ok_or(404u16)?;
             self.clip(&clip)?;
+            if streams(&clip) && !self.in_arena(a.channel) && self.arena_has_spotify() {
+                return Err(403);
+            }
         }
         Ok(())
     }
@@ -7035,6 +7046,41 @@ mod tests {
                 .map(|_| ()),
             Err(403)
         );
+    }
+
+    /// Requirements: RP-126. None waits in the headphones, whichever command would put it there, and a press of them leaves the arena
+    /// its song (#856).
+    #[test]
+    fn no_command_cues_spotify_in_the_headphones() {
+        let mut c = spotify_core();
+        c.add_pfl(0.0);
+        for line in [&format!("PLAY 1-20 {SA}"), "LOADBG 1-60 goals/a", &format!("LOADBG 1-60 {SB}"), "LOADBG PFL goals/b"] {
+            run(&mut c, line, 0).unwrap();
+        }
+        let was = c.info(None, 0).unwrap();
+        for line in [
+            format!("LOADBG PFL {SB}"),
+            format!("LOADBG PFL {SB} PLAN 1"),
+            format!("LOADBG PFL {SB} PLAN 1 REPLACE"),
+            "MOVE 1-60 2 1 TO PFL".into(),
+            "MOVE 1-60 1 1 COUNT 2 TO PFL".into(),
+            "MOVE 1-60 PLAN 2 1 TO PFL".into(),
+            "MOVE 1-60 PLAN 1 1 COUNT 2 TO PFL".into(),
+        ] {
+            assert_eq!(run(&mut c, &line, 0).map(|_| ()), Err(403), "{line}");
+            assert_eq!(c.info(None, 0).unwrap(), was, "{line}: a refusal changes nothing");
+        }
+        // a file moves there as ever, and between the arena's lanes Spotify does too
+        run(&mut c, "MOVE 1-60 1 1 TO PFL", 0).unwrap();
+        run(&mut c, "MOVE 1-60 PLAN 1 1 TO 1-20", 0).unwrap();
+        // whatever is cued there, the press is refused while the arena has the player, and plays when it has not
+        let lane = c.lane(Addr::PLAYER).unwrap();
+        lane.bg.as_mut().unwrap().clip = SB.into();
+        assert_eq!(run(&mut c, "PLAY PFL", 1_000).map(|_| ()), Err(403));
+        assert_eq!(c.running(1_000), [(at(20), 1_000)]);
+        run(&mut c, "CLEAR 1-20", 2_000).unwrap();
+        run(&mut c, "PLAY PFL", 2_000).unwrap();
+        assert_eq!(c.running(2_000), [(Addr::PLAYER, 0)]);
     }
 
     /// Break music in 1-20, and a Spotify song next in 1-60, for a player that says when a song sounds.
