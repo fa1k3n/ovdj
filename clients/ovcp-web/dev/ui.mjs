@@ -105,8 +105,8 @@ try {
     await hook('/fake/play?lane=1-72&clip=goals/rock-the-rink');
     await page.waitForFunction(n => document.getElementById('nplane').textContent === n, name);
     const card = () => page.evaluate(() => {
-      const box = id => document.getElementById(id).getBoundingClientRect(), np = box('np'), t = box('nptitle'), l = box('nplane'), m = box('nptm');
-      return { title: t.width, lane: l.width, over: Math.max(t.right - l.left, l.right - m.left), out: m.right - np.right, said: document.getElementById('nplane').scrollWidth - l.width };
+      const box = id => document.getElementById(id).getBoundingClientRect(), row = document.querySelector('#np .info').getBoundingClientRect(), t = box('nptitle'), l = box('nplane'), m = box('nptm');
+      return { title: t.width, lane: l.width, over: Math.max(t.right - l.left, l.right - m.left), out: m.right - row.right, said: document.getElementById('nplane').scrollWidth - l.width };
     });
     for (const how of ['playing', 'paused']) {
       if (how === 'paused') { await hook('/fake/pause?lane=1-72'); await page.waitForFunction(() => /Paused$/.test(document.getElementById('nplane').textContent)); }
