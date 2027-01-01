@@ -576,8 +576,8 @@
         <translation>%1 låtar hittas inte</translation>
     </message>
     <message>
-        <source>They are skipped in the game. A shortcut with no other song is silent.</source>
-        <translation>De hoppas över i matchen. En genväg utan annan låt är tyst.</translation>
+        <source>They are skipped. A shortcut with no other song is silent.</source>
+        <translation>De hoppas över. En genväg utan annan låt är tyst.</translation>
     </message>
     <message>
         <source>Show in Set list</source>
@@ -1824,8 +1824,8 @@
         <translation>Den här datorn</translation>
     </message>
     <message>
-        <source>It may go dark or to sleep in the middle of the game: the system does not let %1 keep it awake. Turn off the screen lock and sleep in the system's settings.</source>
-        <translation>Den kan slockna eller gå i viloläge mitt i matchen: systemet låter inte %1 hålla den vaken. Stäng av skärmlåset och viloläget i systemets inställningar.</translation>
+        <source>It may go dark or to sleep while you play: the system does not let %1 keep it awake. Turn off the screen lock and sleep in the system's settings.</source>
+        <translation>Den kan slockna eller gå i viloläge medan du spelar: systemet låter inte %1 hålla den vaken. Stäng av skärmlåset och viloläget i systemets inställningar.</translation>
     </message>
     <message>
         <source>The computer may go to sleep</source>
@@ -1862,6 +1862,34 @@
     <message>
         <source>Ready for the game</source>
         <translation>Redo för matchen</translation>
+    </message>
+    <message>
+        <source>Ready</source>
+        <translation>Redo</translation>
+    </message>
+    <message>
+        <source>You can do without it.</source>
+        <translation>Det går bra utan den.</translation>
+    </message>
+    <message>
+        <source>You can do without them.</source>
+        <translation>Det går bra utan dem.</translation>
+    </message>
+    <message>
+        <source>Something will be silent until it is mended.</source>
+        <translation>Något blir tyst tills det är åtgärdat.</translation>
+    </message>
+    <message>
+        <source>Something will be silent until they are mended.</source>
+        <translation>Något blir tyst tills de är åtgärdade.</translation>
+    </message>
+    <message>
+        <source>The first one leaves something silent; you can do without the rest.</source>
+        <translation>Den första gör att något blir tyst; du klarar dig utan resten.</translation>
+    </message>
+    <message>
+        <source>The first %1 leave something silent; you can do without the rest.</source>
+        <translation>De första %1 gör att något blir tyst; du klarar dig utan resten.</translation>
     </message>
     <message>
         <source>Nothing can play until it does. This page looks again by itself.</source>
@@ -2199,6 +2227,18 @@
     <message>
         <source>The picture behind In-game, on every device.</source>
         <translation>Bilden bakom Match, på alla enheter.</translation>
+    </message>
+    <message>
+        <source>Score</source>
+        <translation>Ställning</translation>
+    </message>
+    <message>
+        <source>Game clock</source>
+        <translation>Matchklocka</translation>
+    </message>
+    <message>
+        <source>In-game on every device. Off when there is no game, as at a party.</source>
+        <translation>Match, på alla enheter. Av när det inte är någon match, som på en fest.</translation>
     </message>
     <message>
         <source>Planned for %1: its computer plays its own files, with the points and levels set here.</source>
@@ -4515,6 +4555,14 @@
     <message>
         <source>Sport</source>
         <translation>Sport</translation>
+    </message>
+    <message>
+        <source>Score</source>
+        <translation>Ställning</translation>
+    </message>
+    <message>
+        <source>Game clock</source>
+        <translation>Matchklocka</translation>
     </message>
     <message>
         <source>There is no room in In-game: make another shortcut smaller first</source>

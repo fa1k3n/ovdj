@@ -22,6 +22,7 @@ use crate::game::{Adapters, DataAdapter, Format, Game, GameTime, LastSaid, OVR, 
 use crate::instance::Saved;
 use crate::line::{Addr, MatchOp, MixerProp, PFL, Piece};
 use crate::playlog::LogFile;
+use crate::words::Shown;
 
 /// The format of the files; a file says which one it has.
 pub const VERSION: u32 = 1;
@@ -192,6 +193,9 @@ pub struct Show {
     /// The sport (#441); left out when none, for the same reason.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub sport: Option<String>,
+    /// What a game page shows (#920); left out when all of it, for the same reason.
+    #[serde(default, skip_serializing_if = "Shown::all")]
+    pub show: Shown,
 }
 
 /// The headphones: how much of the arena is in them, and how loud they are.
@@ -471,6 +475,7 @@ pub fn show(core: &Core, m: &SavedMatch) -> Show {
         match_: m.clone(),
         automation: Vec::new(),
         sport: core.sport.clone(),
+        show: core.show,
     }
 }
 
@@ -507,6 +512,7 @@ pub fn channels_missing(core: &Core, show: &Show) -> Vec<u32> {
 pub fn apply_show(core: &mut Core, show: &Show) -> Vec<Audio> {
     core.hot = None;
     core.sport = show.sport.clone().filter(|s| crate::words::is_sport(s));
+    core.show = show.show;
     for (c, lanes) in &show.lanes {
         let Some(ch) = core.channels.get_mut(c).filter(|_| *c != PFL) else { continue };
         ch.lanes = lanes

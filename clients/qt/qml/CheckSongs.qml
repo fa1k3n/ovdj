@@ -8,7 +8,7 @@ CheckDialog {
     signal shows(string lane)
     named: "check-songs"
     title: GameCheck.missing.length === 1 ? qsTr("1 song is not found") : qsTr("%1 songs are not found").arg(GameCheck.missing.length)
-    says: qsTr("They are skipped in the game. A shortcut with no other song is silent.")
+    says: qsTr("They are skipped. A shortcut with no other song is silent.")
     Repeater {
         model: GameCheck.missing
         Rectangle {

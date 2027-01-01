@@ -676,6 +676,9 @@ function gameOn(was, match, first) {
   return { on: match.running === true || (!zero && (old.on || (!first && clock !== old.clock))), clock };
 }
 
+/** What In-game shows of the match, by the game type (#920): all of it when nothing is said. */
+function shownOf(show) { return { score: !show || show.score !== false, clock: !show || show.clock !== false }; }
+
 /** The lines of `CHECK` as they are shown (#401): `trouble`, the worst first, then `fine`, and what is not used here last. */
 function beforeGame(check, up) {
   if (!up) {
@@ -756,6 +759,7 @@ function main() {
   const S = {
     up: false,
     channels: {},          // channel → {duck, layers: {n: lane}, output}
+    show: shownOf(),       // what In-game shows of the match (#920)
     match: {},             // MATCH INFO object, merged with MATCHINFO events
     transition: { kind: 'cut' },   // the one that is armed (#419)
     alerts: [],            // what the scripts tell, each with when it was heard of
@@ -1154,6 +1158,12 @@ function main() {
     else Object.assign(other, { came: '', link: null, pin: null, at: other.wifi ? 'wifi' : other.old ? 'pin' : 'pair' });   // the next phone needs the Wi-Fi too
     drawOther(); askOther();
   };
+  // A key held down is one press (#885). The browser clicks the button again at each repeat of Enter, and a shortcut would start, stop,
+  // start…; and Who scored?, which the first press opened, would take the next for its answer, or a 1 held down for 11.
+  addEventListener('keydown', e => {
+    if (!e.repeat || !(e.key === 'Enter' && e.target.closest('button') || who && /^([0-9]|Enter)$/.test(e.key))) return;
+    e.preventDefault(); e.stopImmediatePropagation();
+  }, true);
   // Esc is Fade out, over this too (#697); with nothing to stop it closes
   addEventListener('keydown', e => {
     if (e.key !== 'Escape' || !other || !$('pairview').hidden) return;
@@ -1418,7 +1428,7 @@ function main() {
     if ('update' in st) S.update = st.update;
     if (st.streaming) S.spotify = st.streaming.spotify || null;
     if ('outputlevel' in st) S.level = st.outputlevel && st.outputlevel.level;
-    if ('sport' in st || 'points' in st) S.sport = st.sport || '';   // the whole state: without a sport, there is none (#441)
+    if ('sport' in st || 'points' in st) { S.sport = st.sport || ''; S.show = shownOf(st.show); }   // the whole state: without a sport, there is none (#441)
     if (st.channels) {
       S.stated = true;
       S.channels = st.channels;
@@ -1521,7 +1531,7 @@ function main() {
       case 'STREAMING': if (b.service === 'spotify') S.spotify = b; render(); return;
       case 'UPDATE': S.update = b; if (b.state === 'refused' && notSent === 'send') notSent = ''; render(); return;
       case 'MATCHFORMATS': S.match.formats = b.formats; render(); return;
-      case 'GAMETYPE': S.sport = b.sport || ''; render(); return;
+      case 'GAMETYPE': S.sport = b.sport || ''; S.show = shownOf(b.show); render(); return;
       case 'SESSION': S.session = { name: b.name, modified: b.modified }; return;
       case 'STATE': S.duck = {}; checkShut = null; applyState(b); render(); return;   // after a new game or a session loaded
       // Another game is followed: drop the old one, take the new one's whole state.
@@ -1986,17 +1996,19 @@ function main() {
     const page = !$('check').hidden, now = beforeGame(S.check, S.up), names = CHECK_NAMES();
     if (S.up && checkOld && !checkTimer && checkSeen()) readCheck();
     const n = now.trouble.length;
-    const title = !S.up ? tr('{engine} does not answer', NAMES) : n === 1 ? tr('1 thing to look at') : n ? tr('{n} things to look at', { n }) : now.is === 'ok' ? tr('Ready for the game') : tr('Checking …');
+    const title = !S.up ? tr('{engine} does not answer', NAMES) : n === 1 ? tr('1 thing to look at') : n ? tr('{n} things to look at', { n }) : now.is === 'ok' ? tr(S.show.score ? 'Ready for the game' : 'Ready') : tr('Checking …');
+    const head = tr(S.show.score ? 'Before the game' : 'Is all in order?');
+    if ($('checkhead').textContent !== head) $('checkhead').textContent = head;
     const card = $('ready'), shown = S.up && !!S.check && !checkShut && now.is !== 'wait' && quiet && !(S.play && S.play.on) && $('alerts').hidden && !setupNote(S.channels);
     card.hidden = !shown;
     document.body.classList.toggle('asks', shown);
     const narrow = innerWidth < 600;   // there the words have no room for more
-    const key = [LANG, narrow, page, shown, S.up, title, S.check ? S.check.at : 0].join('|');
+    const key = [LANG, S.show.score, narrow, page, shown, S.up, title, S.check ? S.check.at : 0].join('|');
     if (key === checkWas) return;   // the tick comes here too
     checkWas = key;
     if (shown) {
       card.className = 'ready ' + now.is;
-      $('readylook').innerHTML = `${svg('is-' + now.is, 26)}<span><b>${esc(n && !narrow ? tr('Before the game: {title}', { title }) : title)}</b>${n ? `<small>${esc(now.trouble.map(c => names[c.check] || c.check).join(' · '))}</small>` : ''}</span><u>${tr(n ? 'Look' : 'See')}</u>`;
+      $('readylook').innerHTML = `${svg('is-' + now.is, 26)}<span><b>${esc(n && !narrow && S.show.score ? tr('Before the game: {title}', { title }) : title)}</b>${n ? `<small>${esc(now.trouble.map(c => names[c.check] || c.check).join(' · '))}</small>` : ''}</span><u>${tr(n ? 'Look' : 'See')}</u>`;
     }
     if (!page) return;
     const says = c => esc(c.says ? c.says.map(s => s.text).join(' ') : '–');
@@ -2052,7 +2064,7 @@ function main() {
     const feed = feedOf(m, S.ovr, 'gametime');
     const src = `<small class="src${feed.adapter !== 'off' && feed.state !== 'ok' ? ' late' : ''}">${feedText(feed)}</small>`;
     const rec = m.mismatch && m.matchdata && m.matchdata.score;
-    const other = rec ? `<small class="rec">${tr('{site} has {score}', { site: SITES[m.matchdata.adapter] || 'OVR', score: `${rec.home}–${rec.away}` })}</small>` : '';
+    const other = rec && S.show.score ? `<small class="rec">${tr('{site} has {score}', { site: SITES[m.matchdata.adapter] || 'OVR', score: `${rec.home}–${rec.away}` })}</small>` : '';
     const st = gameStart();
     const pre = !m.final && !per && !m.clock && st != null;
     const perTxt = m.final ? tr('Final') : per === 'OT' ? tr('Overtime') : per ? periodWord(S.sport, per) : tr('Not started');
@@ -2073,9 +2085,11 @@ function main() {
     const hockey = followed ? siteOf(m, S.ovr) === 'ovr' : !['handball', 'basketball'].includes(S.sport);
     const pp = side => (hockey && pens[side].length < pens[side === 'home' ? 'away' : 'home'].length) ? `<span class="pen pp">${tr('POWER PLAY')}</span>` : '';
     const clk = pre ? `<small>${hockey ? tr('Puck drop') : tr('Start')}</small><span class="pre">${hhmm(st)}</span>${other}` : `<small>${perTxt}<i> · </i>${src}</small><span>${esc(clock)}</span>${other}`;
-    const html = `<div class="side2 l">${pp('home')}${pens.home.join('')}</div>
+    const { score, clock: timed } = S.show;
+    $('score').classList.toggle('none', !score && !timed);
+    const html = !score ? timed ? `<div class="clk">${clk}</div>` : '' : `<div class="side2 l">${pp('home')}${pens.home.join('')}</div>
       <span class="t">${esc(home)}</span>${crest(home, false)}<span class="n">${h ?? 0}</span>
-      <div class="clk">${clk}</div>
+      <div class="clk">${timed ? clk : `<span>–</span>${other}`}</div>
       <span class="n">${a ?? 0}</span>${crest(away, true)}<span class="t">${esc(away)}</span>
       <div class="side2">${pens.away.join('')}${pp('away')}</div>`;
     if (html !== lastScore) { morph($('score'), html); lastScore = html; }   // only when it changed, so a tap is not lost
@@ -2254,7 +2268,8 @@ function main() {
   let periodSent = false, periodAt = 0;
   const scoreDraft = () => { const [h, a] = scoreOf(S.match); return { home: h ?? 0, away: a ?? 0 }; };
   function drawEdit() {
-    const el = $('scoreedit');
+    const el = $('scoreedit'), { score, clock: timed } = S.show;
+    if (!score && !timed) local.edit = null;   // nothing is left to set (#920)
     el.hidden = !local.edit;
     if (!local.edit) { timeDraft = null; timeWrong = false; return; }
     const from = feedOf(S.match, S.ovr, 'gametime').adapter, byOvr = !!SITES[from];
@@ -2266,7 +2281,7 @@ function main() {
       + (timeWrong ? `<p class="bad" data-id="wrong">${len ? tr('Write minutes and seconds within the period: 0:00 to {time}.', { time: len }) : tr('Write minutes and seconds, like 2:30.')}</p>` : '')
       + (from === 'gpio' ? `<p data-id="board">${tr('The scoreboard starts and stops the clock. A time set here goes on from there.')}</p>` : '');
     // in place: what is being written stays
-    morph(el, `${byOvr ? `<p>${tr('The score and the clock come from {site}: a change here holds until its next report.', { site: SITES[from] })}<br><button class="btn" data-edit="byhand">${tr('Keep it by hand')}</button></p>` : ''}${row('home')}${row('away')}${next}${time}${byOvr ? '' : `<button class="btn" data-edit="clock">${tr(m.running ? 'Stop the clock' : 'Start the clock')}</button>`}<button class="btn" data-edit="close">${tr('Done')}</button>`);
+    morph(el, `${byOvr ? `<p>${tr('The score and the clock come from {site}: a change here holds until its next report.', { site: SITES[from] })}<br><button class="btn" data-edit="byhand">${tr('Keep it by hand')}</button></p>` : ''}${score ? row('home') + row('away') : ''}${timed ? next + time : ''}${byOvr || !timed ? '' : `<button class="btn" data-edit="clock">${tr(m.running ? 'Stop the clock' : 'Start the clock')}</button>`}<button class="btn" data-edit="close">${tr('Done')}</button>`);
     drawTime();
   }
 
@@ -2314,7 +2329,7 @@ function main() {
 
   // ---------- the Game sheet ----------
   /** Is the Game sheet shown: every screen follows the server, which has the match data from a site or not (#40, #191, #467). */
-  const sheetOn = () => !!SITES[feedOf(S.match, S.ovr, 'matchdata').adapter];
+  const sheetOn = () => S.show.score && !!SITES[feedOf(S.match, S.ovr, 'matchdata').adapter];
   function sheetHeight() {
     const max = Math.max(170, $('stage').clientHeight - 230);
     return Math.max(170, Math.min(max, local.sheet.h || sheetDefaultHeight(innerHeight)));

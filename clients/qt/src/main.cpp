@@ -31,6 +31,7 @@
 #include "controls.h"
 #include "covers.h"
 #include "gamecheck.h"
+#include "heldkeys.h"
 #include "keepawake.h"
 #include "names.h"
 #include "util.h"
@@ -51,6 +52,7 @@ int main(int argc, char **argv) {
     if (!qEnvironmentVariableIsSet("QV4_GC_TIMELIMIT"))
         qputenv("QV4_GC_TIMELIMIT", "0");
     QGuiApplication app(argc, argv);
+    app.installEventFilter(new HeldKeys(&app));
     app.setOrganizationName("ovdj-desktop");
     app.setApplicationName("desktop");
     app.setApplicationDisplayName(Names::desktop());
@@ -185,6 +187,7 @@ int main(int argc, char **argv) {
     QObject::connect(&controls, &Controls::changed, &gameCheck, &GameCheck::retell);
     QObject::connect(&deskSound, &DeskSound::changed, &gameCheck, &GameCheck::retell);
     QObject::connect(&settings, &Settings::micChanged, &gameCheck, &GameCheck::retell);
+    QObject::connect(&ovcpGame, &OvcpGame::changed, &gameCheck, [&] { gameCheck.setGame(ovcpGame.showsScore()); });
     // Settings › Server: another OVCP server
     QObject::connect(&settings, &Settings::ovcpAddressChanged, &ovcp, [&] { ovcp.setAddress(settings.ovcpAddress()); });
 
