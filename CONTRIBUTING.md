@@ -20,3 +20,16 @@ For people and for AI sessions alike.
 | [requirements/](requirements/README.md) | What OV DJ must do, and the tests that check it |
 | [docs/gui-guide.md](docs/gui-guide.md) | How the screens look and behave |
 | [docs/acceptance-test.md](docs/acceptance-test.md) | What is tried by hand |
+
+## What CI tests
+
+| | When | What |
+|---|---|---|
+| **The smoke test** (`.github/workflows/ci.yml`) | every push to a pull request, and main. A pull request waits for it: under 5 minutes | rustfmt and clippy, the Rust tests with all features, OV DJ Web in a browser, that OV DJ Desktop starts with every page, shellcheck, what the requirements point at |
+| **The full run** (`full.yml`) | every night, before anything is built. On a pull request that changes OVCP, who gets in, the box, the crates or CI itself, or has the label **full run**; it does not wait for it | the smoke test, and: aarch64, each feature alone, Desktop's unit tests and Robot suites, Windows, the kit, ten minutes of `bench/hardening/fuzz.py`, known vulnerabilities, the requirements' pages. As information: coverage, qmllint, types in the web screen |
+| **The nightly build** (`nightly.yml`) | every night with new commits | the full run first. Where that is red nothing is built, and an issue says so |
+
+**So a fault that the smoke test does not see can reach main,** and the night finds it. Run what your change touches before you push, such as the Robot suites of the page you changed, or ask for the full run:
+
+    gh pr edit NUMBER --add-label "full run"
+    gh workflow run full.yml --ref BRANCH
