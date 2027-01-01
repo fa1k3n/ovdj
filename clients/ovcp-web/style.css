@@ -75,7 +75,7 @@ body.offline .stage,body.offline .score{opacity:.35;pointer-events:none;filter:g
 .score .clk small{display:block;color:var(--mute);font-size:13px;white-space:nowrap}
 .score .clk small.src{display:inline;font-size:12px}.score .clk small.late,.score .clk small.rec,.srow .lbl .feed.late{color:var(--yellow);font-weight:700}
 .srow .lbl .feed{color:var(--ok);font-weight:600;margin-top:4px}.lbl .feed:not([hidden]){display:block}
-.score .clk span{font-size:30px;font-weight:600;color:var(--acc);font-variant-numeric:tabular-nums}.score .clk span.pre{font-size:24px}
+.score .clk i{font-style:normal}.score .clk span{font-size:30px;font-weight:600;color:var(--acc);font-variant-numeric:tabular-nums}.score .clk span.pre{font-size:24px}
 .score .logo{width:44px;height:44px;flex:none}
 .side2{display:flex;gap:6px}
 .pen{font-size:12.5px;font-weight:700;letter-spacing:.06em;border-radius:6px;padding:4px 9px;white-space:nowrap;background:var(--pink);color:#2a1220;font-variant-numeric:tabular-nums}
@@ -528,6 +528,8 @@ select.txt{max-width:320px}
   .top{grid-column:1;padding:0 8px}.brand img{width:34px;height:34px}.right{gap:0}
   .score{height:58px;gap:7px}.score .logo{display:none}.score .n{font-size:28px;min-width:18px}.score .t{font-size:16px}
   .score .clk{min-width:0;padding:0 9px}.score .clk span{font-size:22px}.score .clk span.pre{font-size:18px}.score .clk small{font-size:11px}
+  /* where the time comes from stands under it, so that the names have the width (#842); with another score from the site, that says it */
+  .score .clk{position:relative}.score .clk i,.score .clk:has(.rec) .src{display:none}.score .clk small:has(.src){padding-bottom:0}.score .clk small.src{position:absolute;left:-26px;right:-26px;top:100%;font-size:10px;line-height:1;overflow:hidden;text-overflow:ellipsis}.score .clk:has(.src):not(:has(.rec)){margin-bottom:11px}
   .nav{grid-row:3;flex-direction:row;justify-content:space-around;padding:5px 8px 7px;border:0;border-top:1px solid var(--line)}
   .nav .foot{display:none}.nav button{width:96px;padding:6px 0;font-size:clamp(11px,3.4vw,13px);gap:3px}
   .stage{grid-row:2}.play{padding:10px 10px 8px;gap:9px}
@@ -571,10 +573,12 @@ select.txt{max-width:320px}
   .pl-head.go{margin:0;border-radius:0}.pl-bar{gap:9px}.pl-says small{font-size:13.5px;line-height:1.25;display:block}.pl-says b{font-size:15.5px}
   .nav button{min-width:0;flex:0 1 96px}
 }
-@media (min-width:600px) and (max-width:767px){.tab,.tab.on{padding:0 9px}}
-@media (max-width:767px){.side2,.tab small{display:none}}   /* no room for the penalties beside the names, nor for the Game sheet's buttons beside the short forms */
+@media (min-width:600px) and (max-width:767px){.pad{padding-left:10px;padding-right:10px}.ptop{gap:6px}.cover.pa{width:32px;height:32px}.now{gap:8px;padding:0 12px}.now button{padding:0 12px}.now .words .cover{display:none}.tab,.tab.on{padding:0 9px}}
+@media (max-width:767px){.side2,.score .logo,.tab small{display:none}}   /* no room for the penalties beside the names, nor for the Game sheet's buttons beside the short forms */
+/* no room for both the icon and the names */
+@media (max-width:429px){.brand{display:none}}
 @media (max-width:389px){.score{gap:5px}.score .clk{padding:0 6px}.tab,.tab.on{padding:0 6px;font-size:12px}.now button{font-size:13.5px;gap:5px}}
-@media (max-width:349px){.brand{display:none}.ann span{white-space:normal;line-height:1.15}}
+@media (max-width:349px){.score .t{font-size:13px;letter-spacing:0}.score .n{font-size:24px}.pad .ptop{gap:6px}.ptop .st{font-size:11px;letter-spacing:0}.ann span{white-space:normal;line-height:1.15}}
 /* a phone on its side: too low for the Game sheet beside the shortcuts */
 @media (max-height:499px){.dock:not(.max):not(.collapsed) .paper{display:none}.dock:not(.max){height:auto!important}.ann{min-height:64px}.ann svg{display:none}.padcol{overflow-y:auto}body,body.over{--now:52px}.now button{height:44px}.now .cover{width:36px;height:36px}.arms button{width:52px;height:52px;font-size:12px;gap:1px}.arms svg{width:24px;height:24px}}
 /* fingers: at least 44 px, and 16 px text in fields, or Safari zooms in on them */

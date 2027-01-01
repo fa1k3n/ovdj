@@ -2014,7 +2014,7 @@ function main() {
     const followed = [feed, feedOf(m, S.ovr, 'matchdata')].some(f => f.adapter in SITES);
     const hockey = followed ? siteOf(m, S.ovr) === 'ovr' : !['handball', 'basketball'].includes(S.sport);
     const pp = side => (hockey && pens[side].length < pens[side === 'home' ? 'away' : 'home'].length) ? `<span class="pen pp">${tr('POWER PLAY')}</span>` : '';
-    const clk = pre ? `<small>${hockey ? tr('Puck drop') : tr('Start')}</small><span class="pre">${hhmm(st)}</span>${other}` : `<small>${perTxt} · ${src}</small><span>${esc(clock)}</span>${other}`;
+    const clk = pre ? `<small>${hockey ? tr('Puck drop') : tr('Start')}</small><span class="pre">${hhmm(st)}</span>${other}` : `<small>${perTxt}<i> · </i>${src}</small><span>${esc(clock)}</span>${other}`;
     const html = `<div class="side2 l">${pp('home')}${pens.home.join('')}</div>
       <span class="t">${esc(home)}</span>${crest(home, false)}<span class="n">${h ?? 0}</span>
       <div class="clk">${clk}</div>

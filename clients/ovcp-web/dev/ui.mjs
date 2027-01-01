@@ -1543,6 +1543,18 @@ try {
             for (const [a, b] of [[st, how], [st, cover], [how, cover]]) if (a && b && over(a, b)) out.push(`${a.className} over ${b.className}`);
           }
           if (document.documentElement.scrollWidth > innerWidth) out.push('wider than the screen');
+          // the names that are always short enough are whole, also with two figures and the longest word for where the time comes from
+          document.querySelectorAll('.score .n').forEach(e => { e.textContent = '12'; });
+          const src = document.querySelector('.score .src'); if (src) src.textContent = 'För hand';
+          for (const names of [['HEMMA', 'BORTA'], ['MODO', 'LHF'], ['HOME', 'AWAY']]) {
+            [...document.querySelectorAll('.score .t')].forEach((e, i) => { e.textContent = names[i]; });
+            for (const e of document.querySelectorAll('.score .t')) if (e.scrollWidth > e.clientWidth) out.push(`${e.textContent} is cut`);
+          }
+          const top = box(document.querySelector('.top'));
+          for (const e of document.querySelectorAll('.score .clk small')) if (e.offsetWidth && (box(e).bottom > top.bottom || box(e).top < top.top)) out.push(`${e.textContent} outside the bar`);
+          const left = document.querySelector('.now .left');
+          if (left.offsetWidth && over(left, document.querySelector('.now button'))) out.push('the time left is under Pause');
+          for (const e of seen('.pad.playing .st')) if (e.scrollWidth > e.clientWidth) out.push(`${e.textContent} is cut`);
           return out;
         }, team);
         assert.deepEqual(wrong, [], `${w} × ${h}, ${locale}, ${team}`);
