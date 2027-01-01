@@ -28,7 +28,7 @@ ovdj.se. This is the list. Somebody who learned one of them, or helps by phone, 
 | English | Svenska | What it is | Where |
 |---|---|---|---|
 | **In-game** | **Match** | The page that is used while the event is on | Web, Desktop, manual |
-| **Queue †** | **Kö †** | In Web: the songs of every shortcut, in order. Called Planning / Planering before (#832, #919). With every game type, not only at a party | Web |
+| **Queue** | **Kö** | In Web: the songs of every shortcut, in order. Called Planning / Planering before (#832, #919). With every game type, not only at a party | Web |
 | **Set list** | **Låtlista** | In Desktop: the same songs, with the timeline, to prepare them. It keeps its name (#832) | Desktop, manual, site |
 | **Media** | **Media** | The songs there are | Web, Desktop, manual |
 | **Library** | **Bibliotek** | In Web's Queue: the songs to take from | Web |
@@ -92,7 +92,7 @@ In Setup: **Game / Match**, **Game time and match data / Matchtid och matchdata*
 | **PIN** | **PIN-kod** | The six digits. On the display, which is narrow, **PIN** | Web, Desktop, display, manual, site |
 | **Keep, Kept** | **Behåll, Behålls** | A device stays let in, and is not forgotten after 6 hours | Web, Desktop |
 | **Forget** | **Glöm** | A device has to pair again | Web, Desktop, manual |
-| **Admin, DJ, Volunteer, Viewer, Guest †** | **Admin, DJ, Volontär, Tittare, Gäst †** | Who may do what (#846) | not built yet; **Admin** is in Desktop |
+| **Admin, DJ, Volunteer, Viewer, Guest †** | **Admin, DJ, Volontär, Tittare, Gäst †** | What a device may do (#846). Guest is not built yet (#927) | Web, Desktop |
 | **What was played** | **Vad som har spelats** | The list of every song the arena heard. On the display **play log / spellogg**, in the manual **Musikrapporten / the music report** | Desktop, display, manual |
 | **Private session** | **Privat** | What is played is not written down | Desktop, manual |
 
@@ -155,7 +155,7 @@ Every text that the two apps' catalogues both have (473 at 9c033e1d, `{n}` and `
 | At once | direkt | genast | direkt |
 | The button that ends a guide or a choice | Klart | Klar | Klar |
 | The field that finds a song | Filter / Sök | Search / Sök | Search / Sök. Desktop's button **Filter** is another thing, and right |
-| A song on Spotify | Spotify track / Spotifylåt | Spotify track / Spotify-låt | Spotify song / Spotify-låt |
+| A song on Spotify | Spotify track / Spotifylåt. In Engine's English: `refused.link`, `refused.no_mark` | Spotify track / Spotify-låt. In English also "Here you hear the Spotify track you picked." and "Not a track of Spotify's" | Spotify song / Spotify-låt. The Swedish of the sentences is right |
 | No song started by a press | the Swedish leaves out "in the last hour" and "in this game" | has them | with them |
 | An output is lost | är borta | försvann | är borta, while it is. "Försvann" is right for what is over: "Ljudet försvann på A – bytte till B", and "försvann 20:14, tillbaka efter 3 s" |
 | An output is not found | hittas inte; "Ljudet hittas inte: …" | hittades inte; "Ljudutgången saknas: …" | hittas inte; "Ljudutgången hittas inte: …" |
@@ -165,7 +165,7 @@ Every text that the two apps' catalogues both have (473 at 9c033e1d, `{n}` and `
 | "…" in Swedish | after a space: Ladda … | without: Ändra…, and both ways | after a space |
 | Nothing is cued | Ingen låt på tur | Ingen låt på tur | Ingen låt härnäst |
 | "Cued", "på tur", elsewhere | Cued / På tur; Cued and coming up / På tur och därefter | Låtarna på tur: …; låtarna som är på tur möts; den färgade är på tur | Next / Härnäst; Next and after it / Härnäst och därefter; Låtarna härnäst: …; låtarna härnäst möts; den färgade är härnäst |
-| A covered lane, in a sentence | Engine's `gametype.stop_music`, which both show: avbruten | övertäckt | täckt |
+| A covered lane | In a sentence, Engine's `gametype.stop_music`, which both show: avbruten. As a word of its own, Covered / Avbruten: on a song's frame on Queue, and in the list of a shortcut's songs | övertäckt, in a sentence | In a sentence **täckt**. As a word of its own **Covered / Täckt**: in these two lists, unlike on a shortcut (#837), nothing else says why the song is there |
 | The heading over the shortcuts after a game type | THE PADS AFTER / GENVÄGARNA EFTERÅT | The lanes after / Spåren efteråt | The shortcuts after / Genvägarna efteråt |
 | "box" in English, where the Swedish says Engine or here | "when the box restarts", "Once for each box.", "Keep me logged in on this box" | the same | "when Engine restarts", "Once for each Engine.", "Keep me logged in here" |
 | The address in the line at the bottom | – | Server … | Engine … |
