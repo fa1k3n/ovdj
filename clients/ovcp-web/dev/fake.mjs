@@ -1007,6 +1007,9 @@ const server = http.createServer((req, res) => {
         break;
       }
       case '/fake/cue': run({ topics: new Set(), seq: 0, send() {} }, ['LOADBG', q.lane, q.clip]); break;
+      // nothing is cued or waits on the lane any more
+      case '/fake/empty': { const [c, l] = q.lane.split('-'), ln = channels[c].layers[l]; for (let n = ln.waiting.length + !!ln.background; n > 0; n--) run({ topics: new Set(), seq: 0, send() {} }, ['CLEAR', q.lane, '1']); break; }
+      case '/fake/stop': run({ topics: new Set(), seq: 0, send() {} }, ['STOP', q.lane]); break;
       case '/fake/pause': case '/fake/resume': run({ topics: new Set(), seq: 0, send() {} }, [u.pathname.slice(6).toUpperCase(), q.lane]); break;
       case '/fake/timeout': {
         const n = events.filter(x => x.type === 'timeout').length;
