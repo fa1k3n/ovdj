@@ -57,7 +57,7 @@ void KitUpdate::daily() {
 QString KitUpdate::folder() { return QStandardPaths::writableLocation(QStandardPaths::AppLocalDataLocation) + "/updates"; }
 
 QJsonObject KitUpdate::engine() const { return m_client->state().value("update").toObject(); }
-bool KitUpdate::kitHere() const { return m_client->connected() && m_client->access() == "full" && !engine().isEmpty(); }
+bool KitUpdate::kitHere() const { return m_client->connected() && m_client->may("admin") && !engine().isEmpty(); }
 QString KitUpdate::key(const QJsonObject &u) const { return QString("%1 %2 %3").arg(u.value("state").toString(), u.value("version").toString()).arg(u.value("at").toInteger()); }
 
 void KitUpdate::keep(const QString &key, const QVariant &v) {

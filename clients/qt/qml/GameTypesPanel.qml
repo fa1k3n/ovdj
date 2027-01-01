@@ -60,6 +60,12 @@ Panel {
                                             ["basketball", qsTr("Basketball")], ["wrestling", qsTr("Professional wrestling")], ["hall", qsTr("Another hall sport")]] }
                         Txt { width: parent.width - sportHead.width - sportBox.width - 20; height: 40; wrapMode: Text.WordWrap; elide: Text.ElideNone; px: 12; color: Rink.mute; verticalAlignment: Text.AlignVCenter
                               text: qsTr("The picture behind In-game, on every device.") } }
+                    // what In-game shows of the match (#920)
+                    Row { width: parent.width; spacing: 18; visible: g.saving === "new"
+                        Toggle { id: scoreOn; objectName: "gt-show-score"; height: 40; text: qsTr("Score"); on: OvcpGame.showsScore; onToggled: GameTypes.setShown("score", !on) }
+                        Toggle { id: clockOn; objectName: "gt-show-clock"; height: 40; text: qsTr("Game clock"); on: OvcpGame.showsClock; onToggled: GameTypes.setShown("clock", !on) }
+                        Txt { width: parent.width - scoreOn.width - clockOn.width - 36; height: 40; wrapMode: Text.WordWrap; elide: Text.ElideNone; px: 12; color: Rink.mute; verticalAlignment: Text.AlignVCenter
+                              text: qsTr("In-game on every device. Off when there is no game, as at a party.") } }
                     // to another computer: the venue's, or from it
                     Flow { width: parent.width; spacing: 8; visible: g.saving === "new" && Venues.sticks.length > 0
                         Repeater { model: Venues.sticks

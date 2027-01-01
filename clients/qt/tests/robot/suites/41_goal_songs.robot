@@ -108,6 +108,19 @@ The Number Can Be Typed
     Click    ovcp-stop
     Text Should Be    ovcp-np-title    Nothing playing
 
+A Key Held Down Asks And Does Not Answer
+    [Documentation]    #885: the next repeat of F1 was the second press, which plays the team's song; and a 1 became 11.
+    [Tags]    DC-24    DC-138
+    The Box Gets    AUTOMATION SET 1 PARAMS {"home_players":[{"number":17,"clip":"goals/away-horn"},{"number":11,"clip":"goals/away-horn"},{"number":1,"clip":"pause/organ-loop"}]}
+    Hold Key    F1    repeats=8
+    Should Be Visible    who-scored
+    Hold Key    1    repeats=4
+    Should Be Visible    who-scored    timeout=0.1s
+    Press Key    Escape
+    Should Not Be Visible    who-scored
+    Text Should Be    ovcp-np-title    Nothing playing
+    The Box Gets    AUTOMATION SET 1 PARAMS {"home_players":[{"number":17,"clip":"goals/away-horn"},{"number":1,"clip":"pause/organ-loop"}]}
+
 What Is Live Works Under The Question
     [Documentation]    #422: Stop now, Fade out, Announce and the shortcuts are neither covered nor dead while it is asked who scored.
     ...                The stops are in the bar, which is there while something is heard (#419).

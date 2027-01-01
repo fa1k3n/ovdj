@@ -14,6 +14,9 @@ Item {
     readonly property var reading: Automations.reading
     readonly property string shows: reading.id ? "script" : one.script ? "one" : adding || !Automations.instances.length ? "scripts" : ""
 
+    // whose a field's value is, and its key: on two lines, as a script's name may have spaces
+    function oneOf(whose) { return whose.slice(0, whose.indexOf("\n")) }
+
     component Note: Txt { width: parent.width; wrapMode: Text.WordWrap; elide: Text.ElideNone; px: 13; color: Rink.mute }
 
     Panel {
@@ -115,11 +118,10 @@ Item {
                     Column {
                         visible: !!v.one.id; width: parent.width; spacing: 5
                         Txt { px: 13; color: Rink.mute; text: qsTr("Name") }
-                        Field { id: nameField; objectName: "auto-name"; width: Math.min(360, parent.width); implicitHeight: 34; font.pixelSize: 15; maximumLength: 60; placeholderText: v.one.plain || ""
-                                Binding on text { when: !nameField.activeFocus; value: v.one.own || ""; restoreMode: Binding.RestoreNone }
-                                onAccepted: v.forceActiveFocus()
-                                onActiveFocusChanged: if (!activeFocus) Automations.rename(text)
-                                Keys.onEscapePressed: { text = v.one.own || ""; v.forceActiveFocus() } }
+                        TypedField { objectName: "auto-name"; width: Math.min(360, parent.width); implicitHeight: 34; font.pixelSize: 15; maximumLength: 60; placeholderText: v.one.plain || ""
+                                value: v.one.own || ""; whose: v.one.whose || ""
+                                onTyped: (text, whose) => Automations.rename(text, whose)
+                                onDone: v.forceActiveFocus() }
                     }
                     Repeater {
                         // the rows stay while a value changes, so that a field keeps the keys
@@ -129,6 +131,9 @@ Item {
                             required property int index
                             readonly property var is: (v.one.fields || [])[index] || ({ of: [] })
                             readonly property string named: "auto-set-" + is.key
+                            // the row stays when another automation is chosen, and may be another setting then
+                            readonly property string whose: (v.one.whose || "") + "\n" + (is.key || "")
+                            function keyOf(whose) { return whose.slice(whose.indexOf("\n") + 1) }
                             width: fields.width; spacing: 5
                             Txt { px: 13; color: Rink.mute; visible: f.is.type !== "toggle"; text: f.is.label || "" }
                             Flow {
@@ -154,11 +159,11 @@ Item {
                                 visible: f.is.type === "seconds" || f.is.type === "number"; spacing: 6
                                 Btn { objectName: f.named + "-less"; width: 34; height: 32; size: 16; text: "−"; onClicked: Automations.step(f.is.key, -1) }
                                 ValueField { name: f.named; wide: 84; label: ""; anchors.verticalCenter: parent.verticalCenter; value: f.is.text || ""
-                                             onTyped: t => Automations.type(f.is.key, t); onStepped: by => Automations.step(f.is.key, by); onDone: v.forceActiveFocus() }
+                                             whose: f.whose; onTyped: (t, whose) => Automations.type(f.keyOf(whose), t, v.oneOf(whose)); onStepped: by => Automations.step(f.is.key, by); onDone: v.forceActiveFocus() }
                                 Btn { objectName: f.named + "-more"; width: 34; height: 32; size: 16; text: "+"; onClicked: Automations.step(f.is.key, 1) }
                             }
                             ValueField { visible: f.is.type === "text" || f.is.type === "time"; name: f.named + "-text"; label: ""; wide: f.is.type === "time" ? 84 : Math.min(360, f.width); value: f.is.text || ""
-                                         onTyped: t => Automations.set(f.is.key, t === "" ? null : t); onDone: v.forceActiveFocus() }
+                                         whose: f.whose; onTyped: (t, whose) => Automations.set(f.keyOf(whose), t === "" ? null : t, v.oneOf(whose)); onDone: v.forceActiveFocus() }
                             PlayersList { visible: f.is.type === "players"; width: parent.width; key: f.is.key || ""; named: f.named; side: f.is.side || ""; players: f.is.type === "players" && f.is.value ? f.is.value : [] }
                             Toggle { objectName: f.named + "-toggle"; visible: f.is.type === "toggle"; on: f.is.value === true; text: f.is.label || ""; onToggled: Automations.set(f.is.key, !on) }
                         }
@@ -171,7 +176,8 @@ Item {
                 visible: v.shows === "one" && !v.one.id; anchors.bottom: parent.bottom; anchors.right: parent.right; spacing: 8
                 Txt { anchors.verticalCenter: parent.verticalCenter; visible: !v.one.ready; px: 13; color: Rink.mute; text: qsTr("Choose what is missing first") }
                 Btn { objectName: "auto-cancel"; height: 34; size: 13; text: qsTr("Cancel"); onClicked: Automations.drop() }
-                Btn { objectName: "auto-make"; height: 34; size: 13; kind: "acc"; enabled: !!v.one.ready; text: qsTr("Add it"); onClicked: { v.adding = false; Automations.add() } }
+                // what is typed and not taken yet belongs to it
+                Btn { objectName: "auto-make"; height: 34; size: 13; kind: "acc"; enabled: !!v.one.ready; text: qsTr("Add it"); onClicked: { v.forceActiveFocus(); v.adding = false; Automations.add() } }
             }
         }
 

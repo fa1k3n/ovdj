@@ -26,7 +26,7 @@ assert.deepEqual(nextUp({ background: { clip: 'a', missing: true } }), { clip: '
 assert.deepEqual([['Mozilla/5.0 (iPhone; CPU iPhone OS 19_2 like Mac OS X)', 5], ['Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7)', 5], ['Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7)', 0], ['Mozilla/5.0 (Linux; Android 16; K)', 5],
   ['Mozilla/5.0 (Windows NT 10.0; Win64; x64)', 0], ['curl', 0]].map(a => kindOf(...a)), ['iPhone', 'iPad', 'Mac', 'Android', 'Windows', 'Device']);
 assert.match(qrSvg(['110', '001']), /viewBox="0 0 10 10".*d="M4 4h2v1h-2zM6 5h1v1h-1z"/);
-// RW-58: a lane's plan in frames, and the commands of Planning (#803), as OV DJ Desktop's tst_ovcpviews.cpp and tst_ovcprules.cpp have them
+// RW-58: a lane's plan in frames, and the commands of Queue (#803), as OV DJ Desktop's tst_ovcpviews.cpp and tst_ovcprules.cpp have them
 {
   const e = (clip, more) => ({ clip, ...more }), auto = { auto: true, mix: 2000 };
   const lane = { played: [e('b', auto), e('a')], foreground: null, background: e('c'), waiting: [e('d', auto), e('e')] };
@@ -421,6 +421,9 @@ assert.equal(teamsCommand('', '', 'Norrby', 'nor'), 'MATCH SET HOMENAME "" AWAYN
     [' 30.00 ', 2, handball, 'CLOCK 60:00'], ['30:01', 1, handball, null], ['5:00', 0, handball, 'PERIOD 1 CLOCK 05:00'], ['5:00', null, undefined, 'PERIOD 1 CLOCK 05:00'],
     ['19:55', 2, undefined, 'CLOCK 39:55'], ['1:10', 'OT', cup, 'CLOCK 41:10'], ['5:01', 'OT', cup, null], ['25:00', 'OT', { ...cup, overtime: 'open' }, 'CLOCK 65:00'],
     ['1:75', 1, cup, null], ['12', 1, cup, null], ['', 1, cup, null], ['x', 1, cup, null]]) assert.equal(clockCommand(typed, period, format), cmd && `MATCH SET ${cmd}`, `${typed} in ${period}`);
+  // the site's periods are shorter than the format's (#870)
+  const second = { from: '25:00', length: '25:00' };
+  assert.deepEqual(['3:00', '25:01'].map(t => clockCommand(t, 2, handball, second)), ['MATCH SET CLOCK 28:00', null]);
 }
 // RW-54: the next period (#766), as the desk's nextPeriod() has it
 {

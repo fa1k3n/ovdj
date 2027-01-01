@@ -26,7 +26,7 @@ PairedDevices::PairedDevices(OvcpClient *client, QObject *parent) : QObject(pare
         if (name == "PASSWORD") {
             m_password = body.value("set").toBool();
             emit changed();
-        } else if (name == "PAIRED" || name == "UNPAIRED" || name == "KEEP" || name == "ADMIN") {
+        } else if (name == "PAIRED" || name == "UNPAIRED" || name == "KEEP" || name == "ROLE" || name == "ADMIN") {
             ask();
         }
     });
@@ -57,7 +57,7 @@ QString PairedDevices::leftOf(qint64 seconds) {
 }
 
 void PairedDevices::ask() {
-    if (!m_open || m_client->access() != "full")
+    if (!m_open || !m_client->may("admin"))
         return;
     m_client->request("PAIRED", [this](const OvcpMessage &m) {
         if (!m.ok())
@@ -73,26 +73,24 @@ void PairedDevices::ask() {
             const qint64 left = d.value("left").toInteger(), away = d.value("away").toInteger(-1);
             if (lends && !kept && left > 0)
                 next = std::min(next, left + 1);
-            QString how = way == "password" ? tr("Paired by password")
-                          : way == "code"   ? by.isEmpty() ? tr("Paired by QR code") : tr("Paired by QR code, from %1").arg(by)
-                          : way == "pin"    ? tr("Paired by PIN")
+            const QString role = d.contains("role") ? d.value("role").toString() : d.value("admin").toBool() ? "admin" : d.value("readonly").toBool() ? "viewer" : "dj";
+            QString how = way == "password" ? tr("Engine password")
+                          : way == "code"   ? by.isEmpty() ? tr("QR code") : tr("QR code, from %1").arg(by)
+                          : way == "pin"    ? tr("PIN")
                                             : QString();
             if (lends && !kept && left <= 0)
                 how = tr("Its 6 hours are over");
-            QStringList also;
-            if (!how.isEmpty())
-                also << how;
-            if (d.value("readonly").toBool())
-                also << tr("to look only");
-            if (d.value("admin").toBool())
-                also << tr("admin");
+            // these are not let in for a time
+            const bool stays = !lends || way == "password" || (kept && (role == "admin" || role == "dj"));
             all << QVariantMap{{"name", name},
                                {"me", me},
                                {"connected", on},
                                {"where", me ? tr("This computer") : on ? tr("Connected") : away >= 0 ? tr("Last here %1 min ago").arg((away + 59) / 60) : tr("Not connected")},
-                               {"left", !lends ? tr("Paired") : kept ? tr("Kept") : left > 0 ? leftOf(left) : tr("Until it disconnects")},
-                               {"how", also.join(", ")},
-                               {"lends", lends && way != "password" && !d.value("admin").toBool()},
+                               {"role", role},
+                               {"roleName", OvcpRules::roleName(role)},
+                               {"left", stays ? tr("Stays") : kept ? tr("Kept") : left > 0 ? leftOf(left) : tr("Until it disconnects")},
+                               {"how", how},
+                               {"lends", lends && !stays},
                                {"kept", kept}};
         }
         std::ranges::stable_sort(all, [](const QVariant &a, const QVariant &b) {
@@ -107,7 +105,7 @@ void PairedDevices::ask() {
 }
 
 void PairedDevices::askPassword() {
-    if (m_client->access() != "full")
+    if (!m_client->may("admin"))
         return;
     m_client->request("PASSWORD", [this](const OvcpMessage &m) {
         m_lends = m.ok(); // 501: no box, and 400: an older engine
@@ -117,19 +115,29 @@ void PairedDevices::askPassword() {
 }
 
 void PairedDevices::order(const QString &line) {
-    m_client->request(line, [this](const OvcpMessage &m) {
-        if (m.ok())
-            return ask();
-        const QString why = OvcpRules::refusalReason(m.head);
-        emit toast(why.isEmpty() ? tr("%1 did not do it: %2").arg(Names::engine(), m.head) : why.at(0).toUpper() + why.mid(1));
-    });
+    m_client->request(line, [this](const OvcpMessage &m) { m.ok() ? ask() : refused(m); });
+}
+
+void PairedDevices::refused(const OvcpMessage &m) {
+    const QString why = OvcpRules::refusalReason(m.head);
+    emit toast(why.isEmpty() ? tr("%1 did not do it: %2").arg(Names::engine(), m.head) : why.at(0).toUpper() + why.mid(1));
 }
 
 void PairedDevices::keep(const QString &name, bool on) { order("KEEP " + OvcpLine::quote(name) + (on ? " ON" : " OFF")); }
 
+void PairedDevices::setRole(const QString &name, const QString &role) { order("ROLE " + OvcpLine::quote(name) + " " + role.toUpper()); }
+
+QVariantList PairedDevices::roles() const {
+    QVariantList all;
+    if (m_client->hasRoles())
+        for (const QString r : {"admin", "dj", "volunteer", "viewer"})
+            all << QVariantMap{{"is", r}, {"name", OvcpRules::roleName(r)}};
+    return all;
+}
+
 void PairedDevices::forget(const QString &name) {
     if (name == m_client->pairedName())
-        m_client->unpair();
+        m_client->unpair([this](const OvcpMessage &m) { refused(m); });
     else
         order("UNPAIR " + OvcpLine::quote(name));
 }

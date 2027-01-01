@@ -74,6 +74,31 @@ try {
     assert.deepEqual(hellos, [`HELLO 0.1 ${name}`, `HELLO 0.1 ${name}`]);
   });
 
+  await check('RW-20 on a phone: the page is as wide as the screen, and Setup shows that it has more pages (#911, #913)', async () => {
+    for (const width of [600, 390, 320]) {
+      const c = await browser.newContext({ viewport: { width, height: 844 }, timezoneId: TZ, hasTouch: true, isMobile: true, locale: 'sv-SE' }), g = await c.newPage();
+      await g.goto(BASE + '/'); await g.waitForSelector('#conn.ok'); await g.waitForSelector('#tabs');
+      // the red badge with the number of new events took the row of tabs past the screen, and the notices with it
+      const wide = () => g.evaluate(() => { const b = document.getElementById('badge'); b.hidden = false; b.textContent = '12'; return [document.documentElement.scrollWidth, innerWidth, Math.round(document.querySelector('#strip .ctl').getBoundingClientRect().right)]; });
+      const [page, screen, right] = await wide();
+      assert.deepEqual([page, screen], [width, width]); assert.ok(right <= width, 'the size buttons');
+      await g.tap('#nav-setup');
+      const shows = id => g.waitForSelector(id, { state: 'visible', timeout: 5000 }), gone = id => g.waitForSelector(id, { state: 'hidden', timeout: 5000 });
+      await shows('#subnext'); await gone('#subprev');
+      for (let i = 0; i < 12 && await g.isVisible('#subnext'); i++) { await g.tap('#subnext'); await sleep(500); }
+      await gone('#subnext'); await shows('#subprev');
+      const last = await g.$$eval('#subnav button:not([hidden])', all => { const r = all.at(-1).getBoundingClientRect(); return r.right; });
+      assert.ok(last <= width, 'the last page is in sight');
+      // each game of today says how it is in the page's language (#949)
+      await g.evaluate(() => document.querySelector('#subnav [data-page=ovr]').click()); await g.evaluate(() => document.getElementById('gamebtn').click());
+      await g.waitForSelector('#gamelist .st'); const is = await g.$$eval('#gamelist .st', all => all.map(e => e.textContent));
+      assert.ok(is.includes('slut') && is.every(w => ['slut', 'pågår', 'senare'].includes(w)), String(is));
+      await c.close();
+    }
+    // nothing to show where all of them fit
+    await page.click('#nav-setup'); await page.waitForSelector('#subnav', { state: 'visible' }); assert.ok(await page.isHidden('#subnext')); await page.click('#nav-game'); await page.waitForSelector('#setup', { state: 'hidden' });
+  });
+
   await check('RW-18 a second tab of the same browser takes another name', async () => {
     const p2 = await ctx.newPage();
     await p2.goto(BASE + '/');
@@ -418,6 +443,11 @@ try {
     await page.click('#nav-setup'); await page.click('[data-format="2×20"]'); await page.click('#nav-game');
     await hook('/fake/clock?period=OT&clock=41:10');
     await says('1:10'); await says('Overtime');
+    // a site whose periods are shorter than the format's says where this one begins (#870)
+    await hook('/fake/clock?period=2&clock=18:00&from=15:00&length=15:00');
+    await says('3:00');
+    await hook('/fake/clock?period=2&clock=21:00&from=15:00&length=15:00');
+    await says('6:00');
     await page.click('#nav-setup'); await page.click('[data-format="3×20"]'); await page.click('#nav-game');
     await hook('/fake/clock?period=0');
     await says('Not started');
@@ -852,6 +882,17 @@ try {
     await page.waitForSelector('#nosetup', { state: 'hidden' });
   });
 
+  await check('RW-20 Enter held down on a shortcut is one press (#885)', async () => {
+    const pad = '[data-key="pad:1-50"]', n = (await log()).ran.length;
+    await hook('/fake/play?lane=1-50&clip=goals/unstoppable');   // one more in the lane, for the checks after this
+    await page.waitForSelector(pad + '.playing');
+    await page.focus(pad);
+    for (let i = 0; i < 8; i++) { await page.keyboard.down('Enter'); await sleep(40); }   // the second and on are repeats
+    await page.keyboard.up('Enter');
+    await sleep(300);
+    assert.deepEqual((await log()).ran.slice(n).filter(c => /^(PLAY|STOP) /.test(c)), ['STOP 1-50 MIX 800']);
+  });
+
   await check('RW-20 no tap is lost while the screen redraws: 200 taps during a storm of state, TIME and MATCH events every 50 ms', async () => {
     await page.setViewportSize({ width: 1456, height: 816 });
     await page.click('#nav-game');
@@ -1154,7 +1195,7 @@ try {
     const c3 = await browser.newContext({ viewport: { width: 1440, height: 900 }, timezoneId: TZ, locale: 'sv-SE' });
     const p = await c3.newPage(), lost = {};
     p.on('pageerror', e => { console.error('page error', e); process.exitCode = 1; });
-    const blink = ['names.js', 'health.js', 'sound.js', 'app.js', 'style.css', 'lang/web.sv.json', 'lang/engine.sv.json'];
+    const blink = ['names.js', 'health.js', 'sound.js', 'more.js', 'app.js', 'style.css', 'lang/web.sv.json', 'lang/engine.sv.json'];
     for (const f of blink) await p.route('**/' + f, r => { lost[f] = (lost[f] || 0) + 1; return lost[f] <= 2 ? r.abort('internetdisconnected') : r.continue(); });
     await p.goto(BASE + '/');
     await p.waitForSelector('#conn.ok', { timeout: 15000 });
@@ -1191,6 +1232,52 @@ try {
     await page.waitForSelector('#alerts', { state: 'hidden' });
     await hook('/fake/alert?id=b&over=1');
     await c5.close();
+  });
+
+  await check('RW-66 a preset says what In-game shows: no score and no clock at a party, or one of them (#920)', async () => {
+    await hook('/fake/check'); await hook('/fake/ovr?on=true'); await hook('/fake/ovr?connected=true');
+    for (const [name, o] of [['wide', { viewport: { width: 1024, height: 768 } }], ['phone', { viewport: { width: 390, height: 844 }, hasTouch: true, isMobile: true, locale: 'sv-SE' }]]) {
+      const c = await browser.newContext({ timezoneId: TZ, ...o }), p = await c.newPage();
+      p.on('pageerror', e => { console.error('page error', e); process.exitCode = 1; });
+      await hook('/fake/show');
+      await p.goto(BASE + '/'); await p.waitForSelector('#conn.ok'); await p.waitForSelector('#ready.ok'); await p.waitForSelector('#dock .strip');
+      const sees = () => p.evaluate(() => ({ teams: document.querySelectorAll('#score .t').length, clock: /\d:\d\d|––/.test(document.querySelector('#score')?.textContent || ''), sheet: !document.getElementById('dock').hidden }));
+      assert.deepEqual(await sees(), { teams: 2, clock: true, sheet: true }, name);
+      await p.click('#score'); await p.waitForSelector('#scoreedit:not([hidden])');
+      await hook('/fake/show?score=off&clock=off');
+      await p.waitForSelector('#dock', { state: 'hidden' });
+      assert.deepEqual(await sees(), { teams: 0, clock: false, sheet: false }, name);
+      assert.equal(await p.isHidden('#scoreedit'), true, 'the editor goes with it');
+      await p.waitForFunction(w => document.querySelector('#ready b').textContent === w, name === 'wide' ? 'Ready' : 'Redo');
+      if (SHOTS) { await p.screenshot({ path: path.join(SHOTS, `show-none-${name}.png`) }); await p.evaluate(() => document.body.classList.add('light')); await p.screenshot({ path: path.join(SHOTS, `show-none-${name}-light.png`) }); }
+      // it is so from the start too, and a press where the score was does nothing
+      await p.reload(); await p.waitForSelector('#conn.ok'); await p.waitForSelector('#ready.ok');
+      assert.deepEqual(await sees(), { teams: 0, clock: false, sheet: false }, name);
+      await p.$eval('#score', e => getComputedStyle(e).pointerEvents).then(v => assert.equal(v, 'none'));
+      await hook('/fake/check?songs=silent');
+      await p.waitForSelector('#ready.bad');
+      assert.equal(await p.textContent('#ready b'), name === 'wide' ? '1 thing to look at' : '1 sak att titta på');
+      await hook('/fake/check');
+      // the clock alone: its editor has no score, and the site's other score is not said
+      await hook('/fake/show'); await hook('/fake/score?home=8&away=8');
+      await p.waitForSelector('#score .rec');
+      await hook('/fake/show?score=off');
+      await p.waitForSelector('#score .t', { state: 'detached' });
+      assert.equal(await p.locator('#score .rec').count(), 0);
+      await hook('/fake/ovr?report=true');
+      assert.deepEqual(await sees(), { teams: 0, clock: true, sheet: false }, name);
+      await p.click('#score'); await p.waitForSelector('#clocktime');
+      assert.equal(await p.locator('#scoreedit .er').count(), 0);
+      if (SHOTS) await p.screenshot({ path: path.join(SHOTS, `show-clock-${name}.png`) });
+      // the score alone
+      await hook('/fake/show?clock=off');
+      await p.waitForSelector('#scoreedit .er');
+      assert.deepEqual(await sees(), { teams: 2, clock: false, sheet: true }, name);
+      assert.equal(await p.locator('#clocktime').count(), 0);
+      if (SHOTS) await p.screenshot({ path: path.join(SHOTS, `show-score-${name}.png`) });
+      await c.close();
+    }
+    await hook('/fake/show');
   });
 
   await check('RW-47 the check before a game: its line on In-game, its page, and what follows by itself (#401)', async () => {
@@ -1326,6 +1413,21 @@ try {
     assert.ok(await w.isVisible('#who'));
     await w.keyboard.press('Enter');
     await heard('PLAY 1-60 goals/unstoppable ONCE');
+    // a key held down is one press (#885): Enter on the shortcut asks and does not answer, and a 1 is not 11
+    const held = async key => { for (let i = 0; i < 6; i++) { await w.keyboard.down(key); await sleep(40); } await w.keyboard.up(key); };
+    await hook('/fake/goalsongs?home=17,11,1&choose=2');
+    await sleep(300);
+    const quiet = (await plays()).length;
+    await w.focus('[data-play="1-60"]');
+    await held('Enter');
+    assert.ok(await w.isVisible('#who'), 'Enter held down opens it, and does not answer');
+    await held('1');
+    assert.ok(await w.isVisible('#who'), 'a 1 held down waits for a 7 or a 1');
+    await w.keyboard.press('Escape');
+    assert.ok(await w.isHidden('#who'));
+    assert.equal((await plays()).length, quiet);
+    await hook('/fake/goalsongs?home=17,1,9,24&choose=2');
+    await sleep(300);
     // Enter alone, the button, or a second press: the team's at once; and nobody in time
     for (const how of [() => w.keyboard.press('Enter'), () => w.click('#whoteam'), () => w.dispatchEvent('[data-play="1-60"]', 'click'), () => sleep(2100)]) {
       await w.click('[data-play="1-60"]');
@@ -1381,7 +1483,7 @@ try {
     await small.close(); await wide.close();
   });
 
-  await check('RW-58 Planning: a song is put on a shortcut, moved and taken away, by mouse, on a tablet and on a phone (#803)', async () => {
+  await check('RW-58 Queue: a song is put on a shortcut, moved and taken away, by mouse, on a tablet and on a phone (#803)', async () => {
     await hook('/fake/ovr?on=false');
     const errors = [], sent = async () => (await log()).ran.filter(c => /^(LOADBG|MOVE|CLEAR) /.test(c) && / PLAN /.test(c));
     const last = async (n, cmd) => { for (let i = 0; i < 40 && (await sent()).length < n; i++) await sleep(50); const s = await sent(); assert.equal(s.length, n, s.join('\n')); assert.equal(s[n - 1], cmd); };
@@ -1407,7 +1509,7 @@ try {
     let [x, y, b] = await mid(w, '[data-lane="1-60"] [data-mix="0"]');
     await drag('[data-song]', b.x + 4, y);
     assert.ok(await w.isVisible('#planmark') && await w.isVisible('#planheld') && await w.isHidden('#planbin'), 'it says where it lands');
-    if (SHOTS) await w.screenshot({ path: path.join(SHOTS, 'planning-drag.png') });
+    if (SHOTS) await w.screenshot({ path: path.join(SHOTS, 'queue-drag.png') });
     await w.mouse.up();
     await last(++n, 'LOADBG 1-60 pause/organ-loop PLAN 1');
     await has(w, '1-60', ['Organ Loop', ...goal]);
@@ -1436,7 +1538,7 @@ try {
     await drag('[data-lane="1-60"] .st-p', x, y); assert.ok(await w.isHidden('#planheld')); await w.mouse.up(); await sleep(200);
     assert.equal((await sent()).length, n);
     assert.ok(await w.isVisible('#stopnow'));
-    if (SHOTS) await w.screenshot({ path: path.join(SHOTS, 'planning-wide.png') });
+    if (SHOTS) await w.screenshot({ path: path.join(SHOTS, 'queue-wide.png') });
     await w.click('#stopnow'); await w.waitForSelector('#stopnow', { state: 'hidden' });
 
     // a tablet: a finger draws a cover sideways out of the library, or rests on one of a shortcut; a quick one scrolls
@@ -1450,7 +1552,7 @@ try {
     for (let i = 1; i <= 8; i++) { await finger('touchMove', 100 + (x + 150 - 100) * i / 8, y); await sleep(20); }
     await sleep(120);
     assert.ok(await t.isVisible('#planheld'));
-    if (SHOTS) await t.screenshot({ path: path.join(SHOTS, 'planning-tablet-drag.png') });
+    if (SHOTS) await t.screenshot({ path: path.join(SHOTS, 'queue-tablet-drag.png') });
     await finger('touchEnd');
     await last(++n, `LOADBG 1-50 pause/organ-loop PLAN ${was.length + 1}`);
     await has(t, '1-50', [...was, 'Organ Loop']);
@@ -1466,7 +1568,7 @@ try {
 
     // a phone: a tap on the cover, and one on the shortcut
     const p = await open(390, 844, true);
-    const shoot = async f => { if (SHOTS) await p.screenshot({ path: path.join(SHOTS, `planning-phone-${f}.png`) }); };
+    const shoot = async f => { if (SHOTS) await p.screenshot({ path: path.join(SHOTS, `queue-phone-${f}.png`) }); };
     await sleep(200); await shoot('lanes');
     assert.ok(await fits(p));
     assert.equal(await p.isVisible('#plansongs'), false);
@@ -1501,7 +1603,7 @@ try {
     await sleep(200); await shoot('modes'); assert.ok(await fits(p));
     for (const g of [w, t, p]) assert.deepEqual(await g.$$eval('.pl-modes button', l => l.map(b => b.getBoundingClientRect()).filter(r => r.width < 43.5 || r.height < 43.5).length), 0);
     assert.ok(await w.$$eval('.pl-head', l => l.every(h => h.scrollHeight <= h.clientHeight + 1 && h.scrollWidth <= h.clientWidth + 1)), 'nothing is cut off');
-    if (SHOTS) { await w.screenshot({ path: path.join(SHOTS, 'planning-modes.png') }); await t.screenshot({ path: path.join(SHOTS, 'planning-modes-tablet.png') }); }
+    if (SHOTS) { await w.screenshot({ path: path.join(SHOTS, 'queue-modes.png') }); await t.screenshot({ path: path.join(SHOTS, 'queue-modes-tablet.png') }); }
     await mode(w, '1-20', 'shuffle').click(); await lit(w, '1-20', 'shuffle', false);
     await mode(w, '1-20', 'loop').click(); await lit(w, '1-20', 'loop', false);
     await mode(w, '1-60', 'auto').click(); await lit(w, '1-60', 'auto', false);
@@ -1510,15 +1612,15 @@ try {
 
     // Swedish and light
     const s = await open(1024, 768, true, 'sv-SE');
-    assert.equal((await s.textContent('#nav-plan')).trim(), 'Planering');
+    assert.equal((await s.textContent('#nav-plan')).trim(), 'Kö');
     await s.evaluate(() => localStorage.setItem('rinkdj.skin', 'light')); await s.reload(); await s.waitForSelector('#conn.ok'); await s.tap('#nav-plan'); await s.waitForSelector('.pl-lane');
     assert.equal(await s.locator('[data-lane="1-20"] [data-mode=shuffle]').getAttribute('title'), 'Blanda: låtarna i valfri ordning');
-    if (SHOTS) { await sleep(300); await s.screenshot({ path: path.join(SHOTS, 'planning-modes-light-sv.png') }); }
+    if (SHOTS) { await sleep(300); await s.screenshot({ path: path.join(SHOTS, 'queue-modes-light-sv.png') }); }
     await s.tap('[data-song]'); await s.waitForSelector('[data-putin]'); assert.match(await s.textContent('[data-putin]'), /^Lägg till i /);
-    await sleep(300); if (SHOTS) await s.screenshot({ path: path.join(SHOTS, 'planning-light-sv.png') });
+    await sleep(300); if (SHOTS) await s.screenshot({ path: path.join(SHOTS, 'queue-light-sv.png') });
     // only with full access
     const v = await ctx.newPage();
-    await v.addInitScript(() => { const W = WebSocket; window.WebSocket = class extends W { set onmessage(f) { super.onmessage = e => f({ data: typeof e.data === 'string' ? e.data.replace('"access":"full"', '"access":"readonly"') : e.data }); } }; });
+    await v.addInitScript(() => { const W = WebSocket; window.WebSocket = class extends W { set onmessage(f) { super.onmessage = e => f({ data: typeof e.data === 'string' ? e.data.replace('"access":"full"', '"access":"readonly"').replace('"role":"admin"', '"role":"viewer"') : e.data }); } }; });
     await v.goto(BASE + '/'); await v.waitForSelector('#conn.ok');
     if (await v.evaluate(() => document.body.classList.contains('looks'))) assert.equal(await v.isVisible('#nav-plan'), false);
     else assert.fail('the page was not told that it only looks');
@@ -1782,7 +1884,7 @@ try {
     const ran = async () => (await log()).ran.filter(c => /^(LOADBG|CLEAR) /.test(c));
     const A = 'goals/unstoppable', B = 'goals/rock-the-rink', C = 'goals/glory-days', add = `#dclips [data-add="${B}"]`, rm = n => `#dqueue [data-rm="${n}"]`;
     /** Held down by the mouse or a finger while `meanwhile` happens; what was sent for it, and how far the row would have moved. */
-    const hold = async (touch, sel, meanwhile) => {
+    const hold = async (touch, sel, meanwhile, ms = 300) => {
       // the lane as it is at the start of each: a song plays, and three come up
       await hook('/fake/play?lane=1-40&now=1&clip=' + C);
       await hook('/fake/empty?lane=1-40');
@@ -1793,7 +1895,7 @@ try {
       const r = await p.locator(sel).boundingBox(), x = r.x + r.width / 2, y = r.y + r.height / 2, n = (await ran()).length, rows = await p.$eval('#dqueue', e => e.offsetHeight);
       if (touch === 'space') { await p.focus(sel); await p.keyboard.down(' '); }
       else if (touch) await cdp.send('Input.dispatchTouchEvent', { type: 'touchStart', touchPoints: [{ x, y }] }); else { await p.mouse.move(x, y); await p.mouse.down(); }
-      await hook(meanwhile); await sleep(300);
+      await hook(meanwhile); await sleep(ms);
       const by = await ran();
       if (touch === 'space') await p.keyboard.up(' ');
       else if (touch) await cdp.send('Input.dispatchTouchEvent', { type: 'touchEnd', touchPoints: [] }); else await p.mouse.up();
@@ -1805,6 +1907,14 @@ try {
       const r = await hold('space', rm(3), '/fake/play?lane=1-40');
       assert.deepEqual(r.sent, ['CLEAR 1-40 2'], 'the space bar: the next song starts, and the songs move up');
       assert.deepEqual(await songs(), [B]);
+    }
+    // for more than 5 s: the list is drawn again under it, with another song there, and the press counts no more (#941)
+    for (const [touch, how] of [[false, 'the mouse'], [true, 'a finger'], ['space', 'the space bar']]) {
+      const r = await hold(touch, rm(2), '/fake/play?lane=1-40', 5500);
+      assert.deepEqual([r.sent, await songs()], [[], [B, C]], how + ': held for too long');
+      if (touch !== true) await p.waitForFunction(() => document.getElementById('toast').textContent.includes('too long'));
+      await p.click(rm(2)); await sleep(200);
+      assert.deepEqual(await songs(), [B], how + ': the next press counts');
     }
     for (const touch of [false, true]) {
       const how = touch ? 'a finger' : 'the mouse';
@@ -1827,6 +1937,38 @@ try {
     }
     await hook('/fake/stop?lane=1-40'); await hook('/fake/stop?lane=1-60');
     await p.context().close();
+  });
+
+  await check('RW-03 every text can be read, 4.5 : 1 or more, in both looks (#905, #908, #914)', async () => {
+    const { hardToRead } = await import('./contrast.mjs'), bad = [];
+    await hook('/fake/kit?new=1'); await hook('/fake/devices');
+    await hook('/fake/play?lane=1-60&clip=goals/rock-the-rink&now=1');
+    for (const skin of ['light', 'dark']) {
+      const c = await browser.newContext({ viewport: { width: 1440, height: 4000 }, timezoneId: TZ }), g = await c.newPage();   // so high that nothing is below its edge
+      await g.addInitScript(s => { localStorage.setItem('rinkdj.skin', s); localStorage.setItem('rinkdj.guideSkipped', '1'); }, skin);
+      await g.goto(BASE + '/'); await g.waitForSelector('#conn.ok'); await g.waitForSelector('[data-key="pad:1-60"].playing');
+      assert.equal(await g.evaluate(() => document.body.classList.contains('light')), skin === 'light');
+      const look = async where => { await sleep(300); for (const b of await g.evaluate(hardToRead, 4.5)) bad.push(`${skin}, ${where}: ${b}`); };
+      await look('In-game');
+      await g.click('#nav-plan'); await look('Queue');
+      await g.click('#nav-songs'); await look('Media'); await g.click('#nav-songs');
+      await g.click('#nav-setup'); await g.waitForSelector('#nettab:not([hidden])'); await g.waitForSelector('#enginetab:not([hidden])');
+      const pages = await g.$$eval('#setup button[data-page]:not([hidden])', all => all.map(b => b.dataset.page));
+      for (const p of ['gametype', 'game', 'ovr', 'presets', 'screen', 'sound', 'network', 'engine']) assert.ok(pages.includes(p), `Setup has ${p}: ${pages}`);
+      for (const p of pages) { await g.click(`#setup button[data-page=${p}]`); await look('Setup, ' + p); }
+      await g.click('#setup button[data-page=game]'); await g.click('#newgame'); await g.waitForSelector('.newgame.armed'); await look('New game, pressed once');
+      // the guide: the page is open by its number, so it says where to go, as a button for a finger
+      await g.click('#setup button[data-page=network]'); await g.click('#netmode [data-net=venue]'); await g.waitForSelector('#joinnote .openhere', { state: 'visible' }); await look('Setup, network, the venue\'s'); await g.click('#guideopen');
+      const go = async () => { await g.waitForSelector('#gerr .openhere'); const a = await g.$eval('#gerr .openhere', e => [e.getAttribute('href'), e.getBoundingClientRect().height]); assert.match(a[0], /^http:\/\/ovdj\.local$/); assert.ok(a[1] >= 44, 'high enough'); };
+      await go(); await look('the guide, 1'); await g.click('#gnext');
+      await g.waitForSelector('#gerr', { state: 'hidden' }); await g.click('[data-side=venue]'); await look('the guide, 2'); await g.click('#gnext');
+      await go(); await look('the guide, 3'); await g.click('#gskip');
+      // on a tablet the list of devices has a card behind it
+      await g.setViewportSize({ width: 820, height: 1180 }); await g.click('.dots'); await look('the menu'); await g.click('#devices'); await g.waitForSelector('.dev'); await look('Paired devices');
+      assert.notEqual(await g.$eval('.devsin', e => getComputedStyle(e).backgroundColor), 'rgba(0, 0, 0, 0)');
+      await c.close();
+    }
+    assert.deepEqual(bad, []);
   });
 } finally {
   await browser.close();

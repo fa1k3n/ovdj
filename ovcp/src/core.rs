@@ -31,6 +31,7 @@ use serde_json::{Map, Value, json};
 use crate::grid::{self, Apart, Meet};
 use crate::line::{Addr, Command, How, LaneOp, MixerProp, OutputOp, PFL, Piece, Then, Topic, Transition, Uses};
 use crate::venues::{self, There, Venues};
+use crate::words::Shown;
 
 pub use crate::audio::{Ahead, Audio};
 pub use crate::words::{
@@ -72,6 +73,8 @@ pub struct Fg {
     pub once: bool,
     /// The song's end point on the lane, when it stops before the file's end: `length` is then the end point.
     pub end: Option<u64>,
+    /// An end of its own that the lane knows nothing of, as it was played: with ONCE, or in the headphones. `CALL … SEEK` keeps it (#857).
+    pub own_end: Option<u64>,
     /// The entry it was cued as; None when it was played by name.
     pub cue: Option<Cue>,
     /// Its `FADE` runs: it plays on, softer, until its end.
@@ -590,6 +593,20 @@ pub struct Coming {
     until: u64,
 }
 
+impl Coming {
+    fn stopped_by(&self, a: Addr) -> bool {
+        a == self.lane || Some(a) == starts(&self.cmd)
+    }
+}
+
+/// The lane that a command starts.
+fn starts(c: &Command) -> Option<Addr> {
+    match c {
+        Command::Play { addr, preview: false, .. } | Command::Resume(addr) | Command::HandOver(addr, _) => Some(*addr),
+        _ => None,
+    }
+}
+
 #[derive(Clone)]
 pub struct Core {
     pub channels: BTreeMap<u32, Channel>,
@@ -614,6 +631,8 @@ pub struct Core {
     pub uncovered: BTreeSet<String>,
     /// The sport that the game type loaded names (#441), for the picture behind a screen's game page.
     pub sport: Option<String>,
+    /// What it lets a screen's game page show of the match (#920).
+    pub show: Shown,
     /// How the next press goes over from what plays (#419): `CUT` at every start.
     pub transition: Transition,
     /// With `BEAT` armed: the lanes whose press would meet what plays on the beat, as last told, and when that was looked at.
@@ -739,6 +758,7 @@ impl Core {
             check: BTreeSet::new(),
             uncovered: BTreeSet::new(),
             sport: None,
+            show: Shown::default(),
             transition: Transition::Cut,
             meets: Vec::new(),
             looked: 0,
@@ -1024,6 +1044,16 @@ impl Core {
         lanes.filter(|(a, l)| l.due.is_some() || l.fg.is_some() && !self.held(*a)).map(|(a, _)| a).collect()
     }
 
+    /// Whether a lane has a song, a held one too, or is between two.
+    pub(crate) fn busy(&self, a: Addr) -> bool {
+        self.at(a).is_some_and(|l| l.fg.is_some() || l.due.is_some())
+    }
+
+    /// Whether a song is on its way that a STOP of this lane would call off ([`Coming`]).
+    pub(crate) fn on_its_way(&self, a: Addr) -> bool {
+        self.coming.as_ref().is_some_and(|c| c.stopped_by(a))
+    }
+
     /// Ends every held song: the lanes are about to be others, or to start again.
     pub(crate) fn end_held(&mut self, fx: &mut Fx) {
         let all: Vec<Addr> = self.channels.iter().flat_map(|(c, ch)| ch.lanes.keys().map(|n| Addr { channel: *c, layer: Some(*n) })).collect();
@@ -1195,6 +1225,7 @@ impl Core {
             preview,
             once: false,
             end,
+            own_end: None,
             cue: None,
             fading: false,
             stopped: false,
@@ -1218,10 +1249,6 @@ impl Core {
 
     /// Does a command: its reply, and what the screens and the sound edge hear of it.
     pub fn apply(&mut self, cmd: &Command, now: u64) -> Result<(Reply, Fx), u16> {
-        let starts = |c: &Command| match c {
-            Command::Play { addr, preview: false, .. } | Command::Resume(addr) | Command::HandOver(addr, _) => Some(*addr),
-            _ => None,
-        };
         let was = self.coming.clone();
         let mut called_off = None;
         if let (Some(a), Some(c)) = (starts(cmd), &self.coming) {
@@ -1234,7 +1261,7 @@ impl Core {
             }
         }
         let stops = |c: &Coming| match cmd {
-            Command::Stop { addr, .. } | Command::Pause(addr) => *addr == c.lane || Some(*addr) == starts(&c.cmd),
+            Command::Stop { addr, .. } | Command::Pause(addr) => c.stopped_by(*addr),
             Command::Clear(addr, None) => *addr == c.lane,
             _ => false,
         };
@@ -1501,7 +1528,7 @@ impl Core {
                     }
                     let mut fg = self.fg(*addr, clip.clone(), info.length, from, false, false);
                     fg.end = own.end.filter(|e| *e > from && *e < info.length);
-                    (fg.length, fg.once) = (fg.end.unwrap_or(info.length), true);
+                    (fg.length, fg.once, fg.own_end) = (fg.end.unwrap_or(info.length), true, fg.end);
                     self.play_fg(*addr, fg, mix.unwrap_or(0), now, &mut fx);
                     self.make_ready(*addr, &mut fx);
                     return Ok((Reply::Ok, fx));
@@ -1566,7 +1593,7 @@ impl Core {
                 self.lend(volume, target, &mut fx);
                 let mut fg = self.fg(h, clip.clone(), info.length, start, false, true);
                 fg.end = end.filter(|e| *e > start && *e < info.length);
-                fg.length = fg.end.unwrap_or(info.length);
+                (fg.length, fg.own_end) = (fg.end.unwrap_or(info.length), fg.end);
                 self.start(h, fg, 0, false, now, &mut fx);
                 Reply::Ok
             }
@@ -1654,8 +1681,8 @@ impl Core {
                 let lane = self.lane(*addr)?;
                 let fg = lane.fg.as_mut().expect("fg");
                 // From past the end point it plays to the end of the song, this once.
-                let own = fg.cue.as_ref().and_then(|c| Some(c.seek + c.piece.length?));
-                let end = own.or(lane.ends.get(&clip).copied()).filter(|e| *e < file && e > ms);
+                let own = fg.own_end.or(fg.cue.as_ref().and_then(|c| Some(c.seek + c.piece.length?)));
+                let end = own.or(lane.ends.get(&clip).copied().filter(|_| !fg.once)).filter(|e| *e < file && e > ms);
                 (fg.pos, fg.from, fg.since, fg.out, fg.fading, fg.lost) = (*ms, *ms, now, 0, false, false);
                 (fg.end, fg.length) = (end, end.unwrap_or(file));
                 let paused = fg.run == Run::Paused;
@@ -1753,7 +1780,8 @@ impl Core {
                     return Err(403);
                 }
                 let was = self.lane(*addr)?.starts.get(clip).copied();
-                let cue = self.entry(*addr, clip, *seek, *mix, *piece)?;
+                let (seek, piece) = self.with_points(clip, *seek, *piece, *replace);
+                let cue = self.entry(*addr, clip, seek, *mix, piece)?;
                 if *replace {
                     let place = plan[*n - 1].0;
                     let cue = Cue { place: Some(place), ..cue };
@@ -4329,11 +4357,12 @@ impl Core {
     /// The index follows the folder, and the screens of the lanes with those songs hear of it; `first`: also of those not there.
     fn take_in(&mut self, ch: &MediaChange, first: bool, fx: &mut Fx) {
         let mut touched = BTreeSet::new();
-        for (old, new) in &ch.renamed {
-            self.rename_clip(old, new);
-            fx.audio.push(Audio::Rename { clip: old.clone(), to: new.clone() });
-            touched.insert(new.clone());
+        for (old, new) in one_by_one(&ch.renamed) {
+            self.rename_clip(&old, &new);
+            fx.audio.push(Audio::Rename { clip: old, to: new });
         }
+        self.renamed.retain(|old, _| !old.ends_with(ASIDE));
+        touched.extend(ch.renamed.iter().map(|(_, new)| new.clone()));
         for (clip, info) in &ch.added {
             self.renamed.remove(clip); // a file has that name now
             let new = self.media.insert(clip.clone(), info.clone()).is_none();
@@ -4372,25 +4401,17 @@ impl Core {
         self.renamed.values_mut().filter(|n| *n == old).for_each(|n| *n = new.into());
         self.renamed.insert(old.into(), new.into());
         self.renamed.remove(new);
-        if let Some(g) = self.gains.remove(old) {
-            self.gains.insert(new.into(), g);
-        }
-        if let Some(l) = self.levels.remove(old) {
-            self.levels.insert(new.into(), l);
-        }
+        // What was kept under the new name was for a song that is gone: it is not this one's (#860).
+        hand_over(&mut self.gains, old, new);
+        hand_over(&mut self.levels, old, new);
+        hand_over(&mut self.points, old, new);
+        hand_over(&mut self.sponsors, old, new);
+        self.check.remove(new);
         if self.check.remove(old) {
             self.check.insert(new.into());
         }
-        if self.missing.remove(old) {
-            self.missing.remove(new);
-        }
-        // The song's in and out points go with it.
-        if let Some(p) = self.points.remove(old) {
-            self.points.insert(new.into(), p);
-        }
-        if let Some(s) = self.sponsors.remove(old) {
-            self.sponsors.insert(new.into(), s);
-        }
+        self.missing.remove(old);
+        self.missing.remove(new);
         let follow = |clip: &mut String| {
             if clip == old {
                 *clip = new.into();
@@ -4404,12 +4425,8 @@ impl Core {
                 follow(&mut q.clip);
             }
             // The start point goes with the song.
-            if let Some(ms) = l.starts.remove(old) {
-                l.starts.insert(new.into(), ms);
-            }
-            if let Some(ms) = l.ends.remove(old) {
-                l.ends.insert(new.into(), ms);
-            }
+            hand_over(&mut l.starts, old, new);
+            hand_over(&mut l.ends, old, new);
         }
     }
 
@@ -4460,6 +4477,9 @@ impl Core {
                     v["transition"] = self.transition_json();
                     if let Some(s) = &self.sport {
                         v["sport"] = s.clone().into();
+                    }
+                    if !self.show.all() {
+                        v["show"] = json!(self.show);
                     }
                     if let Some((n, of)) = self.measured {
                         v["loudness"] = json!({"measured": n, "of": of});
@@ -4537,6 +4557,44 @@ fn put_error(e: &Option<Message>, to: &mut Value) {
 /// A channel in an event: its number, or the headphones' name.
 fn number(channel: u32) -> Value {
     if channel == PFL { "PFL".into() } else { channel.into() }
+}
+
+/// What a name ends with while its song is put aside: no file's does.
+const ASIDE: char = '\0';
+
+/// Renames that are all at once, such as songs that are numbered anew (1 is now 2, and 2 is 3), in an order that they can be done in: each
+/// to a name that is free by then. Names that go round are broken up with one that is put aside (#860).
+fn one_by_one(renames: &[(String, String)]) -> Vec<(String, String)> {
+    let mut by_new: BTreeMap<&str, &str> = renames.iter().map(|(old, new)| (new.as_str(), old.as_str())).collect();
+    let olds: BTreeSet<&str> = renames.iter().map(|(old, _)| old.as_str()).collect();
+    let mut out = Vec::with_capacity(renames.len());
+    // From each name that is free, back through those that become free by it: the last of a chain first.
+    for (_, free) in renames.iter().filter(|(_, new)| !olds.contains(new.as_str())) {
+        let mut to = free.as_str();
+        while let Some(old) = by_new.remove(to) {
+            out.push((old.to_string(), to.to_string()));
+            to = old;
+        }
+    }
+    // What is left goes round.
+    while let Some((&first, _)) = by_new.first_key_value() {
+        let aside = format!("{first}{ASIDE}");
+        out.push((first.to_string(), aside.clone()));
+        let mut to = first;
+        while let Some(old) = by_new.remove(to) {
+            out.push((if old == first { aside.clone() } else { old.to_string() }, to.to_string()));
+            to = old;
+        }
+    }
+    out
+}
+
+/// What is kept for `old` is `new`'s now, and nothing else is.
+fn hand_over<T>(of: &mut BTreeMap<String, T>, old: &str, new: &str) {
+    match of.remove(old) {
+        Some(v) => of.insert(new.into(), v),
+        None => of.remove(new),
+    };
 }
 
 fn media_event(ch: &MediaChange, fx: &mut Fx) {
@@ -6100,6 +6158,114 @@ mod tests {
         assert_eq!(heard, ["goals/b"], "the rest of the mix, and nothing after it");
         assert!(c.channels[&1].lanes[&20].trial.is_empty());
         assert_eq!(c.info(Some(at(20)), 60_000).unwrap(), before, "the lane is as it was");
+    }
+
+    /// Requirements: RP-173. A skip keeps the end that the song was played with, not the lane's (#857).
+    #[test]
+    fn a_skip_keeps_the_songs_own_end() {
+        let length = |fx: &Fx| fx.events.iter().find(|e| e.name == "SEEK").unwrap().body["length"].clone();
+        let mut c = audio_core();
+        run(&mut c, "POINTS goals/a IN 5000 OUT 40000", 0).unwrap();
+        for lanes in ["NONE", "50000"] {
+            run(&mut c, &format!("ENDPOINT 1-60 goals/a {lanes}"), 0).unwrap();
+            run(&mut c, "PLAY 1-60 goals/a ONCE", 0).unwrap();
+            assert_eq!(length(&run(&mut c, "CALL 1-60 SEEK 10000", 1_000).unwrap()), 40_000, "{lanes}");
+            // from past it, to the end of the song this once, and then it is there again
+            let file = c.media["goals/a"].length;
+            assert_eq!(length(&run(&mut c, "CALL 1-60 SEEK 60000", 2_000).unwrap()), file, "{lanes}");
+            assert_eq!(length(&run(&mut c, "CALL 1-60 SEEK 20000", 3_000).unwrap()), 40_000, "{lanes}");
+        }
+    }
+
+    /// Requirements: RP-106. A song put in at a place in the plan takes its own points too (#858), but not in the place of another.
+    #[test]
+    fn a_song_put_in_the_plan_takes_its_own_points() {
+        let mut c = core();
+        run(&mut c, "POINTS goals/a IN 5000 OUT 40000", 0).unwrap();
+        run(&mut c, "LOADBG 1-50 goals/a PLAN 1", 0).unwrap();
+        run(&mut c, "LOADBG 1-50 goals/a PLAN 2 SEEK 7000", 0).unwrap();
+        let of = |c: &Core| {
+            let l = &c.channels[&1].lanes[&50];
+            l.bg.iter().chain(&l.waiting).map(|c| (c.seek, c.piece.length)).collect::<Vec<_>>()
+        };
+        assert_eq!(of(&c)[0], (5_000, Some(35_000)));
+        assert_eq!(of(&c)[1], (7_000, None));
+        // put back whole, as an undo does: with where it starts on the lane
+        run(&mut c, "CLEAR 1-50 PLAN 1 COUNT 2", 0).unwrap();
+        run(&mut c, "LOADBG 1-50 goals/a PLAN 1 SEEK 0", 0).unwrap();
+        assert_eq!(of(&c), [(0, None)]);
+    }
+
+    /// Requirements: RP-41. Songs that are numbered anew, or that swap names: each lane, point and level goes with its song (#860).
+    #[test]
+    fn songs_that_take_each_others_names_keep_what_is_theirs() {
+        let pair = |a: &str, b: &str| (a.to_string(), b.to_string());
+        for renamed in [
+            vec![pair("m/1", "m/2"), pair("m/2", "m/3")],
+            vec![pair("m/1", "m/2"), pair("m/2", "m/1")],
+            vec![pair("m/1", "m/2"), pair("m/2", "m/3"), pair("m/3", "m/1")],
+        ] {
+            let mut c = core();
+            let was = ["m/1", "m/2", "m/3"];
+            for (n, song) in was.iter().enumerate().filter(|(_, s)| renamed.iter().any(|(old, _)| old == *s)) {
+                c.media.insert(song.to_string(), ClipInfo { length: 60_000 + n as u64, ..Default::default() });
+                let lane = 50 + n as u32;
+                run(&mut c, &format!("LANE ADD 1-{lane} x"), 0).ok();
+                run(&mut c, &format!("LOADBG 1-{lane} {song}"), 0).unwrap();
+                run(&mut c, &format!("GAIN {song} -{}", n + 1), 0).unwrap();
+            }
+            let added = renamed.iter().map(|(old, new)| (new.clone(), c.media[old].clone())).collect();
+            let fx = c.media_changed(&MediaChange { renamed: renamed.clone(), added, ..Default::default() });
+            for (old, new) in &renamed {
+                let n = was.iter().position(|s| s == old).unwrap();
+                assert_eq!(c.channels[&1].lanes[&(50 + n as u32)].bg.as_ref().unwrap().clip, *new, "{renamed:?}");
+                assert_eq!(c.media[new].length, 60_000 + n as u64, "{renamed:?}");
+                assert_eq!(c.gains[new], -(n as f64 + 1.0), "{renamed:?}");
+            }
+            assert_eq!(c.gains.len(), renamed.len());
+            // the screens hear of it as it is, and nothing is left of a name put aside
+            assert!(!fx.events.iter().any(|e| Value::Object(e.body.clone()).to_string().contains("u0000")), "{renamed:?}");
+            assert!(!c.renamed.iter().any(|(a, b)| a.contains(ASIDE) || b.contains(ASIDE)));
+        }
+    }
+
+    /// Requirements: RP-41. A song is taken out and the rest are numbered down: what was for it is for no other (#860).
+    #[test]
+    fn a_song_that_takes_the_name_of_one_that_is_gone_takes_nothing_else() {
+        let mut c = core();
+        for n in 1..=4 {
+            c.media.insert(format!("m/{n}"), ClipInfo { length: 60_000, ..Default::default() });
+        }
+        for l in ["GAIN m/2 -5", "SPONSOR m/2 Bank", "POINTS m/2 IN 5000", "LEVELS m/2 0 -3", "GAIN m/4 -2"] {
+            run(&mut c, l, 0).unwrap();
+        }
+        let l = c.channels.get_mut(&1).unwrap().lanes.get_mut(&50).unwrap();
+        l.starts.insert("m/2".into(), 7_000);
+        l.ends.insert("m/2".into(), 9_000);
+        let pair = |a: &str, b: &str| (a.to_string(), b.to_string());
+        let added = vec![("m/2".to_string(), c.media["m/3"].clone()), ("m/3".to_string(), c.media["m/4"].clone())];
+        c.media_changed(&MediaChange { renamed: vec![pair("m/3", "m/2"), pair("m/4", "m/3")], added, ..Default::default() });
+        assert_eq!(c.gains, BTreeMap::from([("m/3".to_string(), -2.0)]));
+        assert!(c.sponsors.is_empty() && c.points.is_empty() && c.levels.is_empty());
+        let l = &c.channels[&1].lanes[&50];
+        assert!(l.starts.is_empty() && l.ends.is_empty());
+    }
+
+    /// Requirements: RP-41. Each name is free when it is taken, and a long row of songs takes no time.
+    #[test]
+    fn renames_are_done_in_an_order_that_works() {
+        let all = |n: usize, to: &dyn Fn(usize) -> usize| (0..n).map(|i| (i.to_string(), to(i).to_string())).collect::<Vec<_>>();
+        for (n, to) in
+            [(20_000, &(|i: usize| i + 1) as &dyn Fn(usize) -> usize), (20_000, &|i: usize| (i + 1) % 20_000), (6, &|i: usize| i ^ 1), (1, &|_| 7)]
+        {
+            let renames = all(n, to);
+            let mut at: BTreeMap<String, String> = renames.iter().map(|(old, _)| (old.clone(), old.clone())).collect();
+            for (old, new) in one_by_one(&renames) {
+                let song = at.remove(&old).unwrap();
+                assert!(at.insert(new, song).is_none());
+            }
+            assert_eq!(at, renames.into_iter().map(|(old, new)| (new, old)).collect());
+        }
     }
 
     /// Requirements: RP-173.

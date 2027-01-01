@@ -517,31 +517,35 @@ int nextPeriod(const QJsonValue &period, const GameFormat &f) {
 }
 
 /// Where the period begins on the total clock, in seconds.
-static int periodStart(const QJsonValue &period, const GameFormat &f) {
+static int periodStart(const QJsonValue &period, const GameFormat &f, const QJsonObject &span) {
+    if (const int from = seconds(span.value("from").toString()); from >= 0)
+        return from;
     return period.toString() == "OT" ? f.periods * f.length : std::max(0, period.toInt() - 1) * f.length;
 }
 
-QString clockInPeriod(const QString &clock, const QJsonValue &period, const QJsonObject &format) {
+QString clockInPeriod(const QString &clock, const QJsonValue &period, const QJsonObject &format, const QJsonObject &span) {
     const GameFormat f = gameFormat(format);
     const int c = seconds(clock);
     if (c < 0)
         return clock.isEmpty() ? QString("––:––") : clock;
-    const int start = periodStart(period, f);
+    const int start = periodStart(period, f, span);
     return mmss(qint64(c - (c >= start ? start : 0)) * 1000);
 }
 
-int periodLength(const QJsonValue &period, const QJsonObject &format) {
+int periodLength(const QJsonValue &period, const QJsonObject &format, const QJsonObject &span) {
+    if (const int length = seconds(span.value("length").toString()); length >= 0)
+        return length;
     const GameFormat f = gameFormat(format);
     return period.toString() != "OT" ? f.length : f.overtime > 0 ? f.overtime : -1;
 }
 
-QString clockCommand(const QString &typed, const QJsonValue &period, const QJsonObject &format) {
+QString clockCommand(const QString &typed, const QJsonValue &period, const QJsonObject &format, const QJsonObject &span) {
     static const QRegularExpression re(R"(^(\d{1,2})[:.]?([0-5]\d)$)");
     const auto m = re.match(typed.trimmed());
-    const int c = m.captured(1).toInt() * 60 + m.captured(2).toInt(), length = periodLength(period, format);
+    const int c = m.captured(1).toInt() * 60 + m.captured(2).toInt(), length = periodLength(period, format, span);
     if (!m.hasMatch() || (length >= 0 && c > length))
         return {};
-    const int total = periodStart(period, gameFormat(format)) + c;
+    const int total = periodStart(period, gameFormat(format), span) + c;
     const bool begun = period.isString() || period.toInt() > 0;
     return QString("MATCH SET %1CLOCK %2:%3").arg(begun ? "" : "PERIOD 1 ").arg(total / 60, 2, 10, QChar('0')).arg(total % 60, 2, 10, QChar('0'));
 }
@@ -750,10 +754,14 @@ QList<LaneMix> laneMixes(const QList<LaneSong> &songs) {
     return out;
 }
 
-QString loadAgain(const QString &addr, const QJsonObject &e, int at) {
+qint64 startOn(const QJsonObject &lane, const QString &clip) { return lane.value("starts").toObject().value(clip).toInteger(); }
+
+QString loadAgain(const QString &addr, const QJsonObject &e, int at, std::optional<qint64> start) {
     QString c = "LOADBG " + addr + " " + OvcpLine::quote(e.value("clip").toString());
     if (e.contains("end"))
         c += QString(" SEEK %1 LENGTH %2").arg(e.value("seek").toInteger()).arg(e.value("end").toInteger() - e.value("seek").toInteger());
+    else if (start)
+        c += QString(" SEEK %1").arg(*start);
     if (e.value("auto").toBool()) {
         c += " AUTO";
         if (const qint64 ms = e.value("delay").toInteger())
@@ -889,7 +897,7 @@ std::optional<QStringList> plansTo(const QMap<QString, QJsonObject> &now, const 
                 const QJsonObject e = to[l.key()].at(j).toObject();
                 id = (*l)[j] = int(songs.size());
                 songs << Song{songKey(e), e.value("clip").toString(), false, false, true, l.key(), 0};
-                cmd = loadAgain(l.key(), e, int(after()) + 1);
+                cmd = loadAgain(l.key(), e, int(after()) + 1, startOn(now.value(l.key()), e.value("clip").toString()));
             } else {
                 QList<int> &its = have[songs[id].lane];
                 const qsizetype was = its.indexOf(id);
@@ -1169,6 +1177,26 @@ QString refusalReason(const QString &head) {
     s.remove(QRegularExpression("^\\d+ "));
     s.remove(QRegularExpression("^\\S+ (ERROR|FAILED) ?"));
     return s;
+}
+
+QString mayNot(const OvcpMessage &m) {
+    if (m.code == 503)
+        return Words::tr("This device may not do that (pair it with Engine)");
+    if (m.code != 403 || !(m.refusal.startsWith("refused.role.") || m.refusal == "refused.not_a_volunteers"))
+        return {};
+    const QString why = refusalReason(m.head);
+    return why.left(1).toUpper() + why.mid(1);
+}
+
+QString roleName(const QString &role) {
+    return role == "admin" ? Words::tr("Admin") : role == "dj" ? Words::tr("DJ") : role == "volunteer" ? Words::tr("Volunteer") : role == "viewer" ? Words::tr("Viewer") : QString();
+}
+
+QString roleSays(const QString &role, bool lends) {
+    const QString what = role == "dj"          ? Words::tr("Everything in a game, and its songs and game types. Not the network, updates or devices.")
+                         : role == "volunteer" ? Words::tr("Play shortcuts, change the score and the clock, and speak.")
+                                               : Words::tr("See the game and what plays, and change nothing.");
+    return lends && role != "dj" ? what + " " + Words::tr("Let in for 6 hours.") : what;
 }
 
 StandbyPlan standbyPlan(const QJsonObject &channels) {

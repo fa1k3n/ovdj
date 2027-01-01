@@ -37,12 +37,25 @@ STATUS: Implemented
 PRIORITY: M
 VERIFICATION: T
 CLAUSE: EN 18031-1 6.1
-ISSUES: #589, #232
+ISSUES: #589, #232, #846, #924
 DECISION: 0014
-TITLE: Three levels of rights
-STATEMENT: A paired device either only looks, or may do everything. Only an administrator, who is made one on the box itself, reads the list of what was played.
-CARRIED_OUT_BY: RP-29, RP-142
-VERIFIED_BY: ovcp/tests/server.rs; packaging/kit/test.sh
+TITLE: Four roles
+STATEMENT: Each paired device is Admin, DJ, Volunteer or Viewer, and the box refuses what its role may not do, whatever the app shows. Only an Admin lets devices in, keeps and forgets them, sets the password, the network and updates, and reads the list of what was played.
+CARRIED_OUT_BY: RP-240, RP-142, DC-196, RW-64
+VERIFIED_BY: ovcp/src/line.rs; ovcp/src/hub.rs; ovcp/tests/server.rs; packaging/kit/test.sh; C2 step 3
+
+[REQUIREMENT]
+UID: SEC-69
+STATUS: Implemented
+PRIORITY: M
+VERIFICATION: T
+CLAUSE: EN 18031-1 6.1; EN 18031-1 6.2.4
+ISSUES: #846, #924
+DECISION: 0016
+TITLE: There is always an Admin
+STATEMENT: The first device that pairs with a box is its Admin. The only Admin cannot be forgotten or given another role from any device, so nobody can leave the box without one, or make a visitor the next. On the box itself it can be changed.
+CARRIED_OUT_BY: RP-240
+VERIFIED_BY: ovcp/src/hub.rs (there_is_an_admin_left_whatever_they_do_to_each_other); clients/qt/tests/robot/suites/22_pairing.robot
 
 [REQUIREMENT]
 UID: SEC-3
@@ -64,7 +77,7 @@ VERIFICATION: T
 CLAUSE: EN 18031-1 6.1
 ISSUES: #147
 TITLE: Who sees the network's password
-STATEMENT: The password of the box's own Wi-Fi is given only to a device with full access, and shown on the box's display until a device is connected.
+STATEMENT: The password of the box's own Wi-Fi is given only to an Admin's device, and shown on the box's display until a device is connected.
 CARRIED_OUT_BY: RP-122, RP-217
 VERIFIED_BY: ovcp/tests/server.rs; packaging/kit/test.sh; packaging/kit/test_panel.py
 
@@ -76,7 +89,7 @@ VERIFICATION: T
 CLAUSE: EN 18031-1 6.1
 ISSUES: #90, #158
 TITLE: Sound only for paired desks
-STATEMENT: Only a paired desk with full access hears the box's sound over the network, or talks to the arena. One that is forgotten loses it within 2 seconds.
+STATEMENT: Only a paired DJ or Admin hears the box's sound over the network, and only they or a Volunteer talk to the arena. One that is forgotten loses it within 2 seconds.
 CARRIED_OUT_BY: RP-129, RP-130
 VERIFIED_BY: ovcp/tests/server.rs (a_paired_desk_listens_and_talks_and_its_neighbour_does_not); bench/hardening/attacks.py (voice)
 
@@ -113,7 +126,7 @@ CLAUSE: EN 18031-1 6.1; EN 18031-1 6.2.4
 ISSUES: #768
 DECISION: 0016
 TITLE: A lost phone can be forgotten from the apps
-STATEMENT: OV DJ Desktop and OV DJ Web list the paired devices, with name, rights and when each was last there, and a device with full access can forget any of them.
+STATEMENT: OV DJ Desktop and OV DJ Web list the paired devices, with name, role and when each was last there, and an Admin can forget any of them.
 CARRIED_OUT_BY: DC-194, RW-62
 VERIFIED_BY: clients/qt/tests/tst_paireddevices.cpp; clients/qt/tests/robot/suites/63_devices.robot; clients/ovcp-web/dev/app.mjs; C1 step 12
 
@@ -131,7 +144,7 @@ CLAUSE: EN 18031-1 6.2.1; EN 18031-1 6.2.5
 ISSUES: #589
 DECISION: 0014
 TITLE: The PIN
-STATEMENT: A device pairs with a PIN of 6 digits, which is new every 5 minutes and after each pairing. It is shown only on the box and on devices that are in.
+STATEMENT: A device pairs with a PIN of 6 digits, which is new every 5 minutes and after each pairing. It is shown only on the box and on an Admin's device.
 CARRIED_OUT_BY: RP-29, RP-217
 VERIFIED_BY: ovcp/tests/sessions/16-pairing.ovcp; ovcp/src/pair.rs (the_pin_has_six_digits_and_changes_when_due)
 
@@ -143,7 +156,7 @@ VERIFICATION: T
 CLAUSE: EN 18031-1 6.2.1; EN 18031-1 6.9.1; EN 18031-1 6.9.2
 ISSUES: #589
 TITLE: A secret for each device
-STATEMENT: Each paired device has a secret of its own, 256 random bits, and shows it at each connection. Nobody can take a paired device's name.
+STATEMENT: Each paired device has a secret of its own, 256 random bits, and shows it at each connection. Nobody can take a paired device's name, a paired device neither.
 CARRIED_OUT_BY: RP-29
 VERIFIED_BY: ovcp/src/pair.rs (a_pin_pairs_one_screen_and_its_token_is_kept)
 
@@ -179,7 +192,7 @@ VERIFICATION: T, D
 CLAUSE: EN 18031-1 6.2.6
 ISSUES: #668
 TITLE: Guessing is slowed down
-STATEMENT: Five wrong PINs close pairing for 5 minutes, the next five for 10, and so on up to an hour. The devices that are in are told each time.
+STATEMENT: Five wrong PINs from one address close pairing for it for 5 minutes, the next five for 10, and so on up to an hour, and 20 from all together, at most five of them from one address, close it for everybody: one device cannot shut the others out. The devices that are in are told when it closes for everybody.
 CARRIED_OUT_BY: RP-226
 VERIFIED_BY: ovcp/src/pair.rs (each_time_wrong_pins_close_pairing_it_is_for_longer); G3 step 6
 
@@ -191,7 +204,7 @@ VERIFICATION: T, D
 CLAUSE: EN 18031-1 6.2.4
 ISSUES: #147
 TITLE: Passwords can be changed
-STATEMENT: The Wi-Fi's name and password are changed from a device with full access.
+STATEMENT: The Wi-Fi's name and password are changed from an Admin's device.
 CARRIED_OUT_BY: RP-122, DC-185, RW-33
 VERIFIED_BY: ovcp/tests/server.rs; packaging/kit/test.sh; G3 step 2
 
@@ -216,7 +229,7 @@ CLAUSE: EN 18031-1 6.2.1; EN 18031-1 6.2.5; EN 18031-1 6.5
 ISSUES: #763, #664
 DECISION: 0016
 TITLE: The Engine password
-STATEMENT: OV DJ Desktop can pair with a password that is set at the first start or in Setup, without anybody at the box, and then stays paired. The password is taken only on Desktop's encrypted connection, never from a web page. Emptying the box clears it.
+STATEMENT: OV DJ Desktop can pair with a password that is set at the first start or in Setup, without anybody at the box, and is then an Admin until it is forgotten. The password is taken only on Desktop's encrypted connection, never from a web page. Emptying the box clears it.
 CARRIED_OUT_BY: RP-239, DC-195
 VERIFIED_BY: ovcp/tests/server.rs (the_password_lets_a_desktop_in_by_its_own_port_alone); clients/qt/tests/robot/suites/63_devices.robot; G2 step 8
 
@@ -229,7 +242,7 @@ CLAUSE: EN 18031-1 6.2.6; EN 18031-2 6.6
 ISSUES: #763
 DECISION: 0016
 TITLE: Guessing the Engine password
-STATEMENT: Five wrong Engine passwords mean a wait, as with the PIN. Each try and each pairing is in the log, without the password.
+STATEMENT: Five wrong Engine passwords from one address mean a wait, and 20 from all together, as with the PIN. Each try and each pairing is in the log, without the password.
 CARRIED_OUT_BY: RP-239
 VERIFIED_BY: ovcp/src/pair.rs (the_password_pairs_and_keeps_and_is_closed_after_wrong_ones_for_itself)
 
@@ -241,8 +254,8 @@ VERIFICATION: T, D
 CLAUSE: EN 18031-1 6.1; EN 18031-1 6.2.1
 ISSUES: #764
 TITLE: A QR code lets one phone in
-STATEMENT: A device with full access, or the box's display, can show a QR code that pairs one phone, once, within 5 minutes. The phone is told whose device let it in. The code decides the rights, not the phone.
-CARRIED_OUT_BY: RP-233, RP-234
+STATEMENT: An Admin's device, or the box's display, can show a QR code that pairs one phone, once, within 5 minutes. The phone is told whose device let it in. The code decides the role, not the phone, and no code makes an Admin once there is one.
+CARRIED_OUT_BY: RP-233, RP-234, RP-240
 VERIFIED_BY: ovcp/src/pair.rs; ovcp/tests/server.rs (a_link_lets_one_phone_in_and_the_wifi_has_a_code_too); packaging/kit/test_panel.py; C1 step 9; G2 step 7
 RELATIONS:
 - TYPE: Child
@@ -269,7 +282,7 @@ CLAUSE: EN 18031-1 6.1
 ISSUES: #770
 DECISION: 0016
 TITLE: Six hours for a phone
-STATEMENT: A device that was paired by PIN or QR code is forgotten after 6 hours, with no setting for it. It is never thrown out while it is in use: it goes when it has been away for 15 minutes.
+STATEMENT: A Volunteer's or a Viewer's device is forgotten after 6 hours, with no setting for it. It is never thrown out while it is in use: it goes when it has been away for 15 minutes.
 CARRIED_OUT_BY: RP-238
 VERIFIED_BY: ovcp/src/pair.rs (a_pin_and_a_link_let_a_screen_in_for_six_hours_on_a_box_only, a_screen_in_use_is_never_put_out_and_one_that_goes_dark_has_a_quarter); G2 step 10
 
@@ -279,12 +292,12 @@ STATUS: Implemented
 PRIORITY: S
 VERIFICATION: T
 CLAUSE: EN 18031-1 6.1
-ISSUES: #770
+ISSUES: #770, #830
 DECISION: 0016
 TITLE: A device can be kept
-STATEMENT: A device that is kept can keep another one for good, and undo it; while none is kept, any with full access can. The list of devices shows how long each has left, or that it is kept.
+STATEMENT: An Admin can keep a device for good, and undo it. A visitor's phone cannot make itself stay. The list of devices shows how long each has left, or that it stays.
 CARRIED_OUT_BY: RP-238, DC-194, RW-62
-VERIFIED_BY: ovcp/src/pair.rs (only_a_screen_that_is_kept_keeps_others_unless_none_is); clients/qt/tests/robot/suites/63_devices.robot; C1 step 12
+VERIFIED_BY: ovcp/src/hub.rs; clients/qt/tests/robot/suites/63_devices.robot; C1 step 12
 
 [REQUIREMENT]
 UID: SEC-22
@@ -295,8 +308,8 @@ CLAUSE: EN 18031-1 6.1
 ISSUES: #770
 DECISION: 0016
 TITLE: Devices from before the six hours
-STATEMENT: A device that was paired before the six hours came is kept until somebody forgets it or takes that back.
-CARRIED_OUT_BY: RP-238
+STATEMENT: A device that was paired before the six hours came is kept until somebody forgets it or makes it a Volunteer or a Viewer, and has the role that lets it do what it could.
+CARRIED_OUT_BY: RP-238, RP-240
 VERIFIED_BY: ovcp/src/pair.rs
 COMMENT: The owner chose so on #763, 2026-12-31. After #664 all of them pair once more anyway.
 
@@ -631,6 +644,18 @@ RELATIONS:
   VALUE: KT-27
 - TYPE: Child
   VALUE: KT-29
+
+[REQUIREMENT]
+UID: SEC-70
+STATUS: Implemented
+PRIORITY: M
+VERIFICATION: T, D
+CLAUSE: EN 18031-1 6.10; CRA Annex I, part I (2)(i)
+ISSUES: #918, #847
+TITLE: The box reaches into no network
+STATEMENT: The box opens no connection to another device on a network that it is on, whichever program asks and also when the firewall is stopped. It answers those that connect to it, and the internet is open by IPv4. Of what is near, only names, time, addresses and ovdj.local are let out, each only for the program whose work it is.
+VERIFIED_BY: packaging/kit/image/test-network.sh; G14 step 16
+COMMENT: By IPv6 nothing new is opened at all, as a device at home has an address there like one on the internet. Somebody who is root on the box can take the rule away. A router's page on its public address is the internet to the box.
 
 [REQUIREMENT]
 UID: SEC-44
