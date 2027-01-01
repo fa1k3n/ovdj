@@ -2831,7 +2831,7 @@ function main() {
   const HERE = `${location.protocol}//ovdj.local`;
   const byAddress = /^[\d.]+$|^\[/.test(location.hostname);
   /** The page was opened by a number, which will not work on another network: what to open first. */
-  const byNumber = () => tr('To let Engine join another network, open OV DJ Web at {address} first. The address it has now will not work there.', { address: `<b>${HERE}</b>` })
+  const byNumber = () => tr('To let Engine join another network, open OV DJ Web at {address} first. The address it has now will not work there.', { address: `<strong>${HERE}</strong>` })
     + `<a class="btnx openhere" href="${HERE}">${tr('Open {address}', { address: 'ovdj.local' })}</a>`;
 
   async function openNetwork() {

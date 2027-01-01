@@ -345,7 +345,7 @@ select.txt{max-width:320px}
 .seg.sites small{display:block;font-weight:400;font-size:12px;color:var(--mute)}.seg.sites .on small{color:inherit}
 /* as many as there are formats (#620): in rows, and a name is not broken */
 #formats{flex-wrap:wrap;max-width:560px}#formats button{white-space:nowrap}
-.newgame.armed{background:var(--danger);color:#fff;border-color:var(--danger)}
+.newgame.armed{background:#ad1c17;color:#fff;border-color:var(--danger)}.newgame.armed small{opacity:1}
 .newgame small{display:block;font-size:12px;font-weight:500;opacity:.85}
 .prow .ic{flex:none}
 .prow .lbl b{font-size:17px}
