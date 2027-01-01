@@ -203,6 +203,7 @@ shortcuts.
 network. Join it with the phone too, and read the QR code of **Pair another device** on a device that is in, or open **ovdj.local**: others are on that
 network, so the phone goes on by itself to an encrypted page at the kit's address there.
 The browser warns the first time, because the kit made its certificate itself: choose to see more, and to go on to the page. Then it asks for
-the PIN, once for each phone on that network. If an iPhone shows the page but does not connect, use the kit's own network. The kit makes its own network again if it cannot join, or where that network is not
+the PIN, once for each phone on that network. If an iPhone shows the page but does not connect, use the kit's own network.
+The kit opens no connection to other devices on that network, and it reaches the internet by IPv4 only: where there is nothing but IPv6, Spotify and the game sites do not work. The kit makes its own network again if it cannot join, or where that network is not
 there. Its own network's name and password are changed on the same page. On the kit itself: `sudo ovdj-kit wifi join "Name of
 the network"` and `sudo ovdj-kit wifi own`.
