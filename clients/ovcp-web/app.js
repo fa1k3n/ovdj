@@ -536,13 +536,18 @@ function planTake(from, mixes, i) { const m = mixes[i]; return m && m.st !== 'p'
 
 /**
  * The pads get 44 (what a finger hits) to 245 px a row, on a phone at least 84; when that does not fit they scroll. `h`: the column's height,
- * `rows`: how many rows of pads. Gives the grid's height, and whether the pads are low: icon and name on a line.
+ * `rows`: how many rows of pads, `name` and `song`: the text sizes, as Setup › Screen has them. Gives the grid's height, and how the pads
+ * are drawn: low (icon and name on a line), mid (a smaller cover), or whole. Both lines of text always have their room (#852): the sums are
+ * those of style.css, the text with its line height and what stands over, under and between.
  */
 const PAD_PHONE = 84, PAD_MIN = 44, PAD_MAX = 245, PAD_GAP = 12, PAD_LOW = 100, LOW_GAP = 8;
-function padLayout(h, rows, phone = false) {
+function padLayout(h, rows, phone = false, name = 23, song = 15) {
   const of = (row, gap = PAD_GAP) => rows * row + (rows - 1) * gap;
-  const height = Math.max(phone ? of(PAD_PHONE) : of(PAD_MIN, LOW_GAP), Math.min(of(PAD_MAX), h));
-  return { height, low: !phone && height < of(PAD_LOW) }; // low ones are closer together, too
+  const text = Math.ceil(1.15 * name + 1.25 * song);
+  const least = phone ? of(Math.max(PAD_PHONE, Math.ceil(49 + 1.25 * (name + song - 8)))) : of(Math.max(PAD_MIN, text - 4), LOW_GAP);
+  const height = Math.max(least, Math.min(of(PAD_MAX), h));
+  const low = !phone && height < of(Math.max(PAD_LOW, 50 + text)); // low ones are closer together, too
+  return { height, low, mid: !phone && !low && height < of(79 + text) };
 }
 
 // ---------- the Game sheet ----------
@@ -1866,11 +1871,14 @@ function main() {
     if (local.view !== 'game') return;
     const col = $('padcol'), n = lanes().length;
     const rows = Math.max(1, Math.ceil((n + 1) / padsAcross()));
-    const L = padLayout(col.clientHeight, rows, innerWidth < 600);
+    const root = getComputedStyle(document.documentElement), size = v => parseFloat(root.getPropertyValue(v));
+    // a phone on its side has no height for the tall ones
+    const L = padLayout(col.clientHeight, rows, innerWidth < 600 && innerHeight >= 500, size('--padname'), size('--padtrack'));
     const pads = $('pads');
     pads.style.gridTemplateRows = `repeat(${rows},minmax(0,1fr))`;
     pads.style.height = L.height + 'px';
     pads.classList.toggle('low', L.low);
+    pads.classList.toggle('mid', L.mid);
     // Announce is never taller than the pads; the transitions and the slider sit right under it.
     $('ann').style.maxHeight = Math.max(110, Math.min(col.clientHeight, L.height)) + 'px';
   }

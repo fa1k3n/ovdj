@@ -186,6 +186,8 @@ body.light .pad.empty b{color:var(--mute)}
 .pads.low .then{position:static;grid-column:3;grid-row:2;justify-self:end;max-width:140px;height:20px}.pads.low .pad:has(.then) .st{grid-row:1;justify-self:end}
 @keyframes flash{0%,100%{box-shadow:none}30%{box-shadow:0 0 0 3px var(--danger) inset}}
 @media (max-height:799px){.pad{padding:10px 14px}.pad b{font-size:calc(var(--padname) - 2px)}.cover.pa{width:44px;height:44px}}
+/* between low and whole (#852): a smaller cover, so that the name and the song have their room */
+.pads.mid .pad{padding-top:8px;padding-bottom:8px;gap:0}.pads.mid .cover.pa{width:28px;height:28px}
 
 /* the right column: Announce (never taller than the slot pads), the slider, Fade out, Stop now */
 .side{grid-row:1/3;grid-column:2;display:flex;flex-direction:column;gap:14px;min-height:0;container:side/size}
@@ -581,6 +583,24 @@ select.txt{max-width:320px}
 @media (max-width:349px){.score .t{font-size:13px;letter-spacing:0}.score .n{font-size:24px}.pad .ptop{gap:6px}.ptop .st{font-size:11px;letter-spacing:0}.ann span{white-space:normal;line-height:1.15}}
 /* a phone on its side: too low for the Game sheet beside the shortcuts */
 @media (max-height:499px){.dock:not(.max):not(.collapsed) .paper{display:none}.dock:not(.max){height:auto!important}.ann{min-height:64px}.ann svg{display:none}.padcol{overflow-y:auto}body,body.over{--now:52px}.now button{height:44px}.now .cover{width:36px;height:36px}.arms button{width:52px;height:52px;font-size:12px;gap:1px}.arms svg{width:24px;height:24px}}
+/* A phone on its side (#879): the shortcuts to the left, Announce over the transitions to the right, all above the bar. The bar says the song, so
+   its card is there only for what it alone says: a script's alert, and Ready for the game */
+@media (max-height:499px){
+  body{grid-template-rows:52px minmax(0,1fr)}.brand img{width:34px;height:34px}.score{height:52px}
+  .nav{padding-top:6px;gap:2px;overflow-y:auto}.nav .foot{display:none}
+  .play{grid-template-columns:minmax(0,1fr) 176px;grid-template-rows:auto minmax(0,1fr);gap:8px 12px;padding:8px 12px 6px}
+  .np{display:none}.np:has(.alerts:not([hidden])),.np:has(.ready:not([hidden])){display:flex;grid-column:1;grid-row:1;padding:0;height:48px;border:0}
+  .np>.cover,.np .t,.np .wave{display:none}.np .info{align-self:stretch}.alerts:not([hidden]),.ready{top:0;bottom:0;height:auto}
+  .padcol{grid-column:1;grid-row:2}.side{container:none;grid-column:2;grid-row:1/3;display:flex;flex-direction:column;align-items:stretch;gap:8px}
+  .ann{flex:1;min-height:52px;padding:4px 8px}.ann b{font-size:21px}.ann span{font-size:12.5px;line-height:1.15}.arms{gap:8px}.slider,.grip{display:none}
+  .pads.low .how{position:static;width:30px;height:24px}.pads.low .pad:has(.how) b,.pads.low .pad:has(.how) .tr{padding-right:0}
+}
+@media (max-height:499px) and (max-width:767px){.pads{grid-template-columns:repeat(2,minmax(0,1fr))}}
+/* narrower still: the menu is at the bottom, on one line, and the bar is only its buttons */
+@media (max-height:499px) and (max-width:599px){
+  body{grid-template-rows:52px minmax(0,1fr) auto;--nav:44px;--now:50px}.nav{padding:0 6px;overflow:visible}.nav button{flex-direction:row;justify-content:center;width:auto;flex:1;height:44px;padding:0;gap:6px}.nav svg{width:18px;height:18px}
+  .play{grid-template-columns:minmax(0,1fr) 164px;padding:6px 8px 4px;gap:6px 8px}.arms{gap:4px}.ann{min-height:44px;padding:2px 6px}
+}
 /* fingers: at least 44 px, and 16 px text in fields, or Safari zooms in on them */
 @media (pointer:coarse){
   .menu button,.dots,.btnx,.seg button,.tab,.wb,.drawer .btn,.queue li button,.clips li button{min-height:44px}
