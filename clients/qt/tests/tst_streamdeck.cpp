@@ -653,6 +653,49 @@ private slots:
         game->setTalker(nullptr);
     }
 
+    /// SD-20, SD-28, #876: the same for a shortcut that plays and announces, and it is the one pressed that is let go of.
+    void aShortcutThatAnnouncesIsLetGoOf() {
+        struct Mic : OvcpGame::Talker {
+            QList<bool> held;
+            bool ready() const override { return true; }
+            void hold(bool down) override { held << down; }
+        } mic;
+        const Shortcuts::List was = game->shortcutList();
+        const auto with = [&](const QString &id) {
+            Shortcuts::List l = was;
+            for (Shortcuts::Shortcut &s : l)
+                if (s.id == id)
+                    s.actions << Shortcuts::Action{"announce", "hold"};
+            return l;
+        };
+        game->setShortcuts(with("1-50"));
+        game->setTalker(&mic);
+        deck->setEnabled(true);
+        dev->press(1, true);
+        QCOMPARE(mic.held, QList<bool>({true}));
+        QVERIFY(!fake->commands().contains("PLAY 1-50")); // when it is let go of
+        dev->plug(false);
+        QCOMPARE(mic.held, QList<bool>({true, false}));
+        dev->plug(true);
+        mic.held.clear();
+        dev->press(1, true);
+        deck->setEnabled(false);
+        QCOMPARE(mic.held, QList<bool>({true, false}));
+        QVERIFY(!fake->commands().contains("PLAY 1-50")); // a deck that is gone plays nothing
+        // another shortcut is on the key by then
+        deck->setEnabled(true);
+        mic.held.clear();
+        dev->press(1, true);
+        Shortcuts::List moved = with("1-50");
+        std::swap(moved[0].at, moved[1].at);
+        game->setShortcuts(moved);
+        dev->press(1, false);
+        QCOMPARE(mic.held, QList<bool>({true, false}));
+        QVERIFY(gotCommand("PLAY 1-50"));
+        game->setTalker(nullptr);
+        game->setShortcuts(was);
+    }
+
     /// SD-20: at quit the last command leaves before the connection closes.
     void announceHeldAtQuit() {
         settings->setAnnounce("hold");

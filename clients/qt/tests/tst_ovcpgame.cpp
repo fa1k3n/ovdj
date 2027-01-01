@@ -340,6 +340,63 @@ private slots:
         game->setTalker(nullptr);
     }
 
+    /// DC-95, DC-151, #873: another shortcut pressed while Announce is held does not keep it on the air.
+    void announceIsLetGoOfAfterAnotherPress() {
+        struct Mic : OvcpGame::Talker {
+            bool is = true;
+            QList<bool> held;
+            bool ready() const override { return is; }
+            void hold(bool down) override { held << down; }
+        } mic;
+        const Shortcuts::List was = game->shortcutList();
+        Shortcuts::List l = was;
+        l << Shortcuts::Shortcut{"s1", "Second", "", "", 'S', {0, 20}, {{"announce", "hold"}}};
+        game->setShortcuts(l);
+        game->setTalker(&mic);
+        QVERIFY(game->hold("announce", true));
+        game->tapSlot(1);
+        QVERIFY(gotCommand("PLAY 1-50"));
+        QVERIFY(game->hold("announce", false));
+        QCOMPARE(mic.held, QList<bool>({true, false}));
+        QVERIFY(!game->hold("announce", false)); // once
+        // two at once: the last one ends it, in either order
+        for (const auto &[first, last] : {std::pair("announce", "s1"), std::pair("s1", "announce")}) {
+            mic.held.clear();
+            game->hold("announce", true);
+            game->hold("s1", true);
+            game->hold(first, false);
+            game->press(first);
+            QCOMPARE(mic.held, QList<bool>({true}));
+            game->hold(last, false);
+            game->press(last);
+            QCOMPARE(mic.held, QList<bool>({true, false}));
+        }
+        // the shortcut is taken away while it is held
+        mic.held.clear();
+        game->hold("s1", true);
+        game->setShortcuts(was);
+        QCOMPARE(mic.held, QList<bool>({true, false}));
+        // the deck's own key talks already: it is that key's to end
+        mic.held.clear();
+        QVERIFY(game->talk(true));
+        game->hold("announce", true);
+        game->hold("announce", false);
+        game->press("announce");
+        QCOMPARE(mic.held, QList<bool>({true}));
+        game->talk(false);
+        QVERIFY(!fake->commands().join('\n').contains("DUCK"));
+        // without a microphone the music comes back
+        game->setTalker(nullptr);
+        game->setShortcuts(l);
+        QVERIFY(game->hold("s1", true));
+        QVERIFY(gotCommand("MIXER 1 DUCK 0.20 300"));
+        game->tapSlot(1);
+        QVERIFY(game->hold("s1", false));
+        QVERIFY(gotCommand("MIXER 1 DUCK 1.0 800"));
+        game->press("s1");
+        game->setShortcuts(was);
+    }
+
     // Requirements: DC-164. A song that has just begun is stopped too, also before the lanes are read again.
     void stopNowKnowsOfASongThatHasJustBegun() {
         const auto c = connect(client, &OvcpClient::event, this, [this](const QString &name) {
