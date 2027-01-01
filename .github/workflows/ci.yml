@@ -2,7 +2,7 @@
 # desk starting with every page, shellcheck and the requirements. All the rest is in full.yml: every night, before anything is built of it, and
 # on a pull request that asks for it.
 #
-# What is compiled is kept between runs: main saves it, and every run starts from main's latest. A run that changes
+# What is compiled is kept between runs: main saves it, and every run starts from main's latest. A run by hand saves it for its own branch. A run that changes
 # only a few files compiles only those.
 name: CI
 on:
@@ -50,7 +50,7 @@ jobs:
       - name: Tests
         run: cargo test --locked --workspace --all-features
       - uses: actions/cache/save@v4
-        if: github.ref == 'refs/heads/main' && github.event_name == 'push'
+        if: github.event_name == 'push' || github.event_name == 'workflow_dispatch'
         with:
           path: |
             ~/.cargo/registry
@@ -94,7 +94,7 @@ jobs:
       - name: The desk starts, with every page, and has its texts in every language
         run: ctest --test-dir clients/qt/build --output-on-failure --no-tests=error -R '^(desk-starts|language)$'
       - uses: actions/cache/save@v4
-        if: github.ref == 'refs/heads/main' && github.event_name == 'push'
+        if: github.event_name == 'push' || github.event_name == 'workflow_dispatch'
         with:
           path: |
             ~/.cargo/registry
@@ -185,7 +185,7 @@ jobs:
           cargo clippy -p ovdj-engine --all-targets --locked --features server,sound,spotify,ovr,mcp -- -D warnings
           cargo clippy -p ovdj-spotify --all-targets --locked --all-features -- -D warnings
       - uses: actions/cache/save@v4
-        if: github.ref == 'refs/heads/main' && github.event_name == 'push'
+        if: github.event_name == 'push' || github.event_name == 'workflow_dispatch'
         with:
           path: |
             ~/.cargo/registry
