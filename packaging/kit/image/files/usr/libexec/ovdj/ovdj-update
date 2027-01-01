@@ -246,8 +246,9 @@ def take(source, back=False, unasked=False, by="screen"):
                 raise No("older")
             if unasked and version in was.get("failed", []):
                 raise No("failed-before")
-            # the stick that it came on is still in, or is in again: nobody has asked for it since (#889)
-            if unasked and version in was.get("no", []):
+            # the stick that it came on is still in, or is in again: nobody has asked for it since (#889). It is only made ready again, for whoever
+            # asks, when nothing else is
+            if unasked and version in was.get("no", []) and was["state"] == "ready":
                 raise No("not-now")
             # the image is unpacked, and then laid beside the system: both have to fit
             os.makedirs(HERE, 0o700, exist_ok=True)
@@ -400,9 +401,11 @@ def stick(device):
             best = max(found)
             if best[0] == number(running()):
                 return
-            take(best[1], unasked=True, by="stick")
+            version = take(best[1], unasked=True, by="stick")
         finally:
             subprocess.run(["umount", at], check=True)
+    if version in load().get("no", []):
+        raise No("not-now")
     install()
 
 
