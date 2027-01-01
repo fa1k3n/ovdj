@@ -36,6 +36,7 @@ qt_add_library(ovdj_desktop_core STATIC
     src/ovcpcompleter.h src/ovcpcompleter.cpp
     src/ovcprules.h src/ovcprules.cpp
     src/keyedmodel.h src/keyedmodel.cpp
+    src/heldkeys.h src/heldkeys.cpp
     src/ovcpgame.h src/ovcpgame.cpp
     src/desksound.h src/desksound.cpp
     src/localplay.h src/localplay.cpp
@@ -143,7 +144,7 @@ qt_add_qml_module(ovdj-desktop
     VERSION 1.0
     QML_FILES
         qml/Main.qml qml/Rink.qml qml/Txt.qml qml/Btn.qml qml/Icon.qml qml/Panel.qml
-        qml/Hit.qml qml/Toggle.qml qml/Chooser.qml qml/Field.qml qml/Toast.qml
+        qml/Hit.qml qml/Toggle.qml qml/Chooser.qml qml/Field.qml qml/TypedField.qml qml/Toast.qml
         qml/OvcpTerminal.qml
         qml/OvcpLook.qml qml/OvcpIcon.qml qml/ovcpicons.js qml/splashart.js qml/OvcpPress.qml qml/OvcpCover.qml qml/OvcpPad.qml
         qml/OvcpRing.qml qml/OvcpSheetRow.qml qml/OvcpSheet.qml qml/OvcpInGame.qml qml/OvcpButton.qml qml/NowBar.qml qml/SizeChoice.qml qml/EditInGame.qml qml/ShortcutDialog.qml

@@ -8,7 +8,8 @@
 //! machine, or the origins listed in `ovcp.origins`, so another web page open on a tablet cannot drive it.
 //!
 //! A connection that sends nothing for [`IDLE`] (15 s) is closed, so a half-open socket (a phone gone off the
-//! Wi-Fi) does not linger; screens send `PING` every few seconds. Accepted sockets also have TCP keepalive on.
+//! Wi-Fi) does not linger; screens send `PING` every few seconds. So is one on the web port that does not finish its request, sends no other
+//! after it, or takes nothing of its answer (#864). Accepted sockets also have TCP keepalive on.
 //! On a box ([`crate::secure`]) there are two more ports, encrypted, and plain text is taken only from the box itself and on its own Wi-Fi.
 //! No connection takes more than its share (#358 to #360): there is a most to how many there are, how long a line is, and how much waits
 //! for one that does not read ([`crate::handle`]). One that goes over is closed; the others and the music go on.
@@ -29,12 +30,15 @@ use axum::response::{IntoResponse, Response};
 use axum::routing::get;
 #[cfg(unix)]
 use axum::routing::post;
+use hyper_util::rt::{TokioIo, TokioTimer};
+use hyper_util::service::TowerToHyperService;
 use tokio::io::{AsyncBufRead, AsyncBufReadExt, AsyncRead, AsyncReadExt, AsyncWrite, AsyncWriteExt, BufReader, ReadBuf};
 use tokio::net::{TcpListener, TcpStream};
 use tokio_rustls::server::TlsStream;
 
 use crate::door::Id;
 use crate::handle::{Rx, Shared, Waiting};
+use crate::line::Role;
 use crate::secure::{Identity, Own, at_encrypted, hostname, only_encrypted};
 use crate::seldom::Seldom;
 use crate::vitals::{Delay, Line};
@@ -42,7 +46,7 @@ use crate::vitals::{Delay, Line};
 /// How long a connection may stay silent (not a line, not a frame) before it is closed.
 pub const IDLE: Duration = Duration::from_secs(15);
 
-/// The most connections at once, on both ports together: as many from the server's own machine, and as many from all others. Below the
+/// The most connections at once, on all ports together, MCP's too: as many from the server's own machine, and as many from all others. Below the
 /// 1024 open files a system gives a service, so that there are always some left for the songs.
 const CONNECTIONS: usize = 256;
 /// The most from one other computer. A browser has six and the WebSocket.
@@ -123,6 +127,13 @@ enum Way {
     Shut,
 }
 
+impl Peer {
+    #[cfg(feature = "mcp")]
+    pub(crate) fn ip(&self) -> IpAddr {
+        self.addr.ip()
+    }
+}
+
 impl std::fmt::Display for Peer {
     fn fmt(&self, f: &mut std::fmt::Formatter) -> std::fmt::Result {
         self.addr.fmt(f)
@@ -138,6 +149,8 @@ struct Door {
     only: Option<Option<Own>>,
     /// When the log last told of one turned away, or of an error: at most one line in 10 s.
     said: Option<Instant>,
+    /// How long one that takes nothing of what is sent to it is kept.
+    idle: Duration,
 }
 
 impl Door {
@@ -163,7 +176,7 @@ impl axum::serve::Listener for Door {
                         let own = |net: Own| here.is_some_and(|l| net.has(l, peer.ip()));
                         let open = (self.trusted)(peer.ip()) || self.only.is_none_or(|net| net.is_some_and(own));
                         let way = if open { Way::Plain } else { Way::Shut };
-                        return (Guest { sock: Sock::Plain(sock), place }, Peer { addr: peer, way, here });
+                        return (Guest { sock: Sock::Plain(sock), place, idle: self.idle, full: None }, Peer { addr: peer, way, here });
                     }
                     None => self.say(format_args!("{peer}: too many connections; closed")),
                 },
@@ -212,14 +225,14 @@ impl axum::serve::Listener for SecureDoor {
             let (tls, web, ready) = (self.identity.acceptor.clone(), self.web, self.ready.0.clone());
             tokio::spawn(async move {
                 let agreed = tokio::time::timeout(crate::secure::HANDSHAKE, async {
-                    let Guest { sock: Sock::Plain(sock), place } = guest else { return None };
+                    let Guest { sock: Sock::Plain(sock), place, idle, full } = guest else { return None };
                     let mut first = [0];
                     // 22: how TLS begins
                     if web && sock.peek(&mut first).await.ok()? == 1 && first[0] != 22 {
-                        return Some((Guest { sock: Sock::Plain(sock), place }, Peer { way: Way::Shut, ..peer }));
+                        return Some((Guest { sock: Sock::Plain(sock), place, idle, full }, Peer { way: Way::Shut, ..peer }));
                     }
                     let sock = Sock::Secure(Box::new(tls.accept(sock).await.ok()?));
-                    Some((Guest { sock, place }, Peer { way: Way::Secure, ..peer }))
+                    Some((Guest { sock, place, idle, full }, Peer { way: Way::Secure, ..peer }))
                 });
                 if let Ok(Some(done)) = agreed.await {
                     let _ = ready.send(done).await;
@@ -237,6 +250,43 @@ impl axum::serve::Listener for SecureDoor {
 struct Guest {
     sock: Sock,
     place: Place,
+    idle: Duration,
+    full: Option<Full>,
+}
+
+/// There is no room for more of what is sent to it.
+struct Full {
+    /// Until when it may take nothing.
+    until: Pin<Box<tokio::time::Sleep>>,
+    /// How much was on its way, and had not come there, when that began.
+    left: Option<u64>,
+    /// So many times more it may, where the system does not say how much is left.
+    more: u8,
+}
+
+impl Guest {
+    /// What came of sending: an error once nothing has been taken for [`Guest::idle`], or else it would keep its place for ever (#864).
+    /// There is room again only when much of what waits has gone, which can take longer than that on a weak Wi-Fi. So one that has
+    /// taken something meanwhile goes on.
+    fn taken<T>(&mut self, cx: &mut Context<'_>, r: Poll<std::io::Result<T>>) -> Poll<std::io::Result<T>> {
+        if r.is_ready() {
+            self.full = None;
+            return r;
+        }
+        let (idle, left) = (self.idle, || crate::vitals::on_its_way(self.sock.tcp()));
+        let full = self.full.get_or_insert_with(|| Full { until: Box::pin(tokio::time::sleep(idle)), left: left(), more: 3 });
+        while full.until.as_mut().poll(cx).is_ready() {
+            let now = left();
+            match (full.left, now) {
+                (Some(was), Some(is)) if is < was => {}
+                (_, None) if full.more > 0 => full.more -= 1,
+                _ => return Poll::Ready(Err(std::io::ErrorKind::TimedOut.into())),
+            }
+            full.left = now;
+            full.until.as_mut().reset(tokio::time::Instant::now() + idle);
+        }
+        Poll::Pending
+    }
 }
 
 enum Sock {
@@ -275,10 +325,12 @@ impl AsyncRead for Guest {
 
 impl AsyncWrite for Guest {
     fn poll_write(mut self: Pin<&mut Self>, cx: &mut Context<'_>, buf: &[u8]) -> Poll<std::io::Result<usize>> {
-        either!(self, s => Pin::new(s).poll_write(cx, buf))
+        let r = either!(self, s => Pin::new(s).poll_write(cx, buf));
+        self.taken(cx, r)
     }
     fn poll_write_vectored(mut self: Pin<&mut Self>, cx: &mut Context<'_>, bufs: &[std::io::IoSlice<'_>]) -> Poll<std::io::Result<usize>> {
-        either!(self, s => Pin::new(s).poll_write_vectored(cx, bufs))
+        let r = either!(self, s => Pin::new(s).poll_write_vectored(cx, bufs));
+        self.taken(cx, r)
     }
     fn is_write_vectored(&self) -> bool {
         match &self.sock {
@@ -287,10 +339,12 @@ impl AsyncWrite for Guest {
         }
     }
     fn poll_flush(mut self: Pin<&mut Self>, cx: &mut Context<'_>) -> Poll<std::io::Result<()>> {
-        either!(self, s => Pin::new(s).poll_flush(cx))
+        let r = either!(self, s => Pin::new(s).poll_flush(cx));
+        self.taken(cx, r)
     }
     fn poll_shutdown(mut self: Pin<&mut Self>, cx: &mut Context<'_>) -> Poll<std::io::Result<()>> {
-        either!(self, s => Pin::new(s).poll_shutdown(cx))
+        let r = either!(self, s => Pin::new(s).poll_shutdown(cx));
+        self.taken(cx, r)
     }
 }
 
@@ -426,15 +480,15 @@ impl Net {
         self.secure.is_none() && self.to.paired(token, false).await.is_some()
     }
 
-    /// May this one do everything (still): on this machine, or with the token of a screen paired for it?
-    async fn may(&self, peer: Peer, token: &str) -> bool {
-        (self.trusted)(peer.addr.ip()) || self.to.paired(token, peer.way == Way::Secure).await.is_some_and(|(_, readonly)| !readonly)
+    /// Is this one (still) at least a `role`: on this machine, or with the token of a screen that is?
+    async fn may(&self, peer: Peer, token: &str, role: Role) -> bool {
+        (self.trusted)(peer.addr.ip()) || self.to.paired(token, peer.way == Way::Secure).await.is_some_and(|(_, is)| is >= role)
     }
 
     /// `tcp`: not from a browser, which has no way to that port when it is encrypted.
     async fn connect(&self, peer: Peer, tcp: bool) -> (Id, Rx, Arc<Waiting>) {
         let own = (self.trusted)(peer.addr.ip());
-        let new = self.to.connect(|hub| hub.connect_by(own, peer.way == Way::Secure, tcp && peer.way == Way::Secure)).await;
+        let new = self.to.connect(|hub| hub.connect_by(own, peer.way == Way::Secure, tcp && peer.way == Way::Secure, &home_of(peer.addr.ip()))).await;
         self.lines.lock().unwrap_or_else(|p| p.into_inner()).insert(new.0, peer.addr);
         new
     }
@@ -569,7 +623,7 @@ pub async fn serve_secure(
     let mut app = app.with_state(s.clone()).merge(more);
     let guests = s.guests.clone();
     let only = s.secure.as_ref().map(|(_, own)| *own);
-    let door = |port| Door { port, guests: guests.clone(), trusted: s.trusted, only, said: None };
+    let door = |port| Door { port, guests: guests.clone(), trusted: s.trusted, only, said: None, idle: s.idle };
     let ports = secure.as_ref().and_then(|(t, w)| Some((t.local_addr().ok()?.port(), w.local_addr().ok()?.port())));
     if s.secure.is_some() {
         // before every way in: in plain text where that is not taken, there is only a page that says so
@@ -610,13 +664,7 @@ pub async fn serve_secure(
     }
     if let (Some((identity, _)), Some((ovcp, page)), Some((tcp, web))) = (s.secure.clone(), ports, secure) {
         s.to.secure_at(ovcp, page).await;
-        let app = app.clone().into_make_service_with_connect_info::<Peer>();
-        let web = axum::serve::ListenerExt::tap_io(SecureDoor::new(door(web), identity.clone(), true), |_| {});
-        tokio::spawn(async move {
-            if let Err(e) = axum::serve(web, app).await {
-                eprintln!("the encrypted web port: {e}");
-            }
-        });
+        tokio::spawn(pages(SecureDoor::new(door(web), identity.clone(), true), app.clone(), s.idle));
         let (s, mut tcp) = (s.clone(), SecureDoor::new(door(tcp), identity, false));
         tokio::spawn(async move {
             loop {
@@ -625,13 +673,8 @@ pub async fn serve_secure(
             }
         });
     }
-    let app = app.into_make_service_with_connect_info::<Peer>();
-    let (mut tcp, ws) = (door(tcp), axum::serve::ListenerExt::tap_io(door(ws), |_| {}));
-    tokio::spawn(async move {
-        if let Err(e) = axum::serve(ws, app).await {
-            eprintln!("websocket: {e}");
-        }
-    });
+    let mut tcp = door(tcp);
+    tokio::spawn(pages(door(ws), app, s.idle));
     loop {
         let (guest, peer) = axum::serve::Listener::accept(&mut tcp).await;
         if peer.way == Way::Shut {
@@ -641,6 +684,32 @@ pub async fn serve_secure(
         }
         tokio::spawn(line_by_line(s.clone(), guest, peer));
     }
+}
+
+/// Serve `app` to all who come in by `door`, each until it ends. Not with `axum::serve`, which waits for ever: here a request has to be whole
+/// up to its body within `idle`, and the next one has to come as soon after it (#864). A WebSocket is no request any more, and has its own limit.
+async fn pages(mut door: impl axum::serve::Listener<Io = Guest, Addr = Peer>, app: Router, idle: Duration) {
+    loop {
+        let (guest, peer) = door.accept().await;
+        let app = TowerToHyperService::new(app.clone());
+        let each = hyper::service::service_fn(move |mut req: hyper::Request<hyper::body::Incoming>| {
+            req.extensions_mut().insert(ConnectInfo(peer));
+            hyper::service::Service::call(&app, req)
+        });
+        tokio::spawn(async move {
+            let mut http = hyper::server::conn::http1::Builder::new();
+            http.timer(TokioTimer::new()).header_read_timeout(idle);
+            // one that ends in the middle, or is silent for too long, is no trouble to tell of
+            let _ = http.serve_connection(TokioIo::new(guest), each).with_upgrades().await;
+        });
+    }
+}
+
+/// Serve `app` on a port of its own, in plain text, with the same limits as the others: its connections are counted with theirs (#865).
+#[cfg(feature = "mcp")]
+pub(crate) async fn beside(s: &Net, port: TcpListener, app: Router) {
+    let door = Door { port, guests: s.guests.clone(), trusted: s.trusted, only: None, said: None, idle: s.idle };
+    pages(door, app, s.idle).await
 }
 
 /// The header by which OV DJ Web knows the page that is there instead of it.
@@ -731,7 +800,7 @@ async fn pairing_link(axum::extract::Path(code): axum::extract::Path<String>) ->
     (StatusCode::SEE_OTHER, [(header::LOCATION, to.as_str()), (header::CACHE_CONTROL, "no-store")]).into_response()
 }
 
-/// `POST /update` (#490): the file that updates a kit, from a screen that may do everything: `Authorization: Bearer` and its token, or
+/// `POST /update` (#490): the file that updates a kit, from an Admin: `Authorization: Bearer` and its token, or
 /// nothing on the kit itself. It is on its way to the kit as it comes, and never whole in memory. The answer is `{"ok":true}`
 /// when the kit has taken it, and it waits there until nothing plays; or `{"error":"…"}`, a word that the screens have the text for.
 #[cfg(unix)]
@@ -742,7 +811,7 @@ async fn update(ConnectInfo(peer): ConnectInfo<Peer>, headers: HeaderMap, State(
     if !origin_ok(field(header::ORIGIN), field(header::HOST), &s.origins, &s.names) {
         return no(StatusCode::FORBIDDEN, "origin");
     }
-    if !s.may(peer, field(header::AUTHORIZATION).and_then(|t| t.strip_prefix("Bearer ")).unwrap_or_default()).await {
+    if !s.may(peer, field(header::AUTHORIZATION).and_then(|t| t.strip_prefix("Bearer ")).unwrap_or_default(), Role::Admin).await {
         return no(StatusCode::FORBIDDEN, "not paired");
     }
     let Some(kit) = s.to.kit.get().cloned() else { return no(StatusCode::NOT_IMPLEMENTED, "no kit") };
@@ -895,7 +964,9 @@ mod sound {
         let Ok(Some(Ok(Message::Text(t)))) = &first else { return };
         let first = serde_json::from_str::<Value>(t.as_str()).unwrap_or_default();
         let token = first["token"].as_str().unwrap_or_default().to_string();
-        if !s.may(peer, &token).await {
+        // talking is a Volunteer's too; what the headphones hear is the DJ's
+        let role = if first["voice"] == true { Role::Volunteer } else { Role::Dj };
+        if !s.may(peer, &token, role).await {
             let _ = sock.send(Message::Text(r#"{"error":"not paired"}"#.into())).await;
             let _ = sock.send(Message::Close(None)).await;
             return;
@@ -943,7 +1014,7 @@ mod sound {
                     }
                 }
                 _ = every.tick() => {
-                    if heard.elapsed() > GONE || !s.may(peer, &token).await {
+                    if heard.elapsed() > GONE || !s.may(peer, &token, Role::Dj).await {
                         break;
                     }
                 }
@@ -1030,7 +1101,7 @@ mod sound {
                 }
                 _ = every.tick() => {
                     looks += 1;
-                    if heard.elapsed() > GONE || (looks.is_multiple_of(20) && !s.may(peer, token).await) {
+                    if heard.elapsed() > GONE || (looks.is_multiple_of(20) && !s.may(peer, token, Role::Volunteer).await) {
                         break;
                     }
                     (talks && spoke.elapsed() > MUTE).then(|| r#"{"talk":false}"#.to_string())
@@ -1049,6 +1120,17 @@ mod sound {
         }
         if talks {
             s.to.act(|hub, now| hub.talk_end(who, now)).await;
+        }
+    }
+}
+
+/// The address that wrong PINs are counted for: of IPv6 the network, as one device has all the addresses there.
+fn home_of(ip: IpAddr) -> String {
+    match ip.to_canonical() {
+        IpAddr::V4(a) => a.to_string(),
+        IpAddr::V6(a) => {
+            let [a, b, c, d, ..] = a.segments();
+            format!("{a:x}:{b:x}:{c:x}:{d:x}::/64")
         }
     }
 }

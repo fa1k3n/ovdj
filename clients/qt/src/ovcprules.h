@@ -3,6 +3,8 @@
 // screen's (clients/ovcp-web/app.js, requirements/05-rw-ovcp-web.md). `channels` is the state's channel map
 // ({"1": {"duck": 1.0, "layers": {"60": lane}}}), a lane as SUBSCRIBE and INFO give it.
 
+#include "ovcpline.h"
+
 #include <functional>
 #include <optional>
 #include <QDateTime>
@@ -322,6 +324,12 @@ GameTypePreview gameTypePreview(const QJsonObject &file, const QJsonObject &plan
 QString gameTypeFile(const QString &name);
 /// The reason in a refusal ("403 GAMETYPE ERROR lane 1-20 …" → "lane 1-20 …"), in words for the operator.
 QString refusalReason(const QString &head);
+/// Why this device may not do it at all: it is not paired, or its role is too low (#846). Empty: it was refused for another reason.
+QString mayNot(const OvcpMessage &m);
+/// "admin" → "Admin"
+QString roleName(const QString &role);
+/// What a device with the role may do, and for how long it is let in by a PIN or a QR code; `lends`: Engine lets in for a time (#770).
+QString roleSays(const QString &role, bool lends);
 
 /// The sound outputs: a channel's standby (#60), as the web screen's standbyPlan. A channel's `outputs` is
 /// [{output, name, state, muted, error}]; the first is its main output, the others standbys.

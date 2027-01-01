@@ -152,8 +152,8 @@ void OvcpGame::act(const QString &cmd, const QString &what, const QString &key, 
             m_nd.remove(key);
             emit undeliveredChanged();
         }
-        if (m.code == 503)
-            emit toast(tr("This device may not do that (pair it with Engine)"));
+        if (const QString no = mayNot(m); !no.isEmpty())
+            emit toast(no);
         else if (!m.ok()) {
             const QStringList at = press.cmd.section(' ', 1, 1).split('-');
             const QJsonObject cue = m_channels.value(at.value(0)).toObject()["layers"].toObject()[at.value(1)].toObject()["background"].toObject();
@@ -773,8 +773,7 @@ void OvcpGame::hearAll(const QStringList &cmds, const QString &from) {
             if (m.ok() || std::exchange(*told, true))
                 return;
             const QString why = refusalReason(m.head);
-            emit toast(m.code == 503                                       ? tr("This device may not do that (pair it with Engine)")
-                       : m.code == 403 && clip.startsWith("spotify:")      ? tr("Headphones: Spotify is busy in the arena, and plays one song at a time")
+            emit toast(!mayNot(m).isEmpty() ? mayNot(m) : m.code == 403 && clip.startsWith("spotify:")      ? tr("Headphones: Spotify is busy in the arena, and plays one song at a time")
                        : m.code == 404                                     ? tr("Headphones: that song is not in the music folder")
                                                                            : tr("Headphones: %1").arg(why.isEmpty() ? m.head : why));
         });
@@ -822,7 +821,7 @@ void OvcpGame::sendFaders() {
         ++m_faderAsked;
         const QString id = m_client->request(c, [this, ch, to](const OvcpMessage &m) {
             if (!m.ok())
-                emit toast(m.code == 503 ? tr("This device may not do that (pair it with Engine)") : tr("Mixer: %1").arg(m.head));
+                emit toast(!mayNot(m).isEmpty() ? mayNot(m) : tr("Mixer: %1").arg(m.head));
             else if (ch)
                 setChannel(QString::number(ch), "mastervolume", to);
             else
@@ -842,7 +841,7 @@ void OvcpGame::setMute(int ch, bool on) {
     sent << c;
     m_client->request(c, [this](const OvcpMessage &m) {
         if (!m.ok())
-            emit toast(m.code == 503 ? tr("This device may not do that (pair it with Engine)") : tr("Mixer: %1").arg(m.head));
+            emit toast(!mayNot(m).isEmpty() ? mayNot(m) : tr("Mixer: %1").arg(m.head));
     });
 }
 
@@ -873,7 +872,7 @@ void OvcpGame::sendEar() {
         ++m_earAsked;
         const QString id = m_client->request(c, [this](const OvcpMessage &m) {
             if (!m.ok())
-                emit toast(m.code == 503 ? tr("This device may not do that (pair it with Engine)") : tr("Headphones: %1").arg(m.head));
+                emit toast(!mayNot(m).isEmpty() ? mayNot(m) : tr("Headphones: %1").arg(m.head));
             if (--m_earAsked == 0 && m_earLeft.isEmpty())
                 refresh(); // the server's own values from here
         });
@@ -1107,6 +1106,12 @@ void OvcpGame::standbyPress(const QString &which) {
         sendAll(p.lost.cmds, tr("Switch to standby"), "standby");
 }
 
+void OvcpGame::setShown(const QJsonObject &show) {
+    m_show = show;
+    if (!showsScore() && !showsClock())
+        m_edit.clear(); // nothing is left to set
+}
+
 void OvcpGame::toggleScoreEditor() {
     if (!m_edit.isEmpty())
         m_edit.clear();
@@ -1212,8 +1217,10 @@ void OvcpGame::applyState(const QJsonObject &st) {
         m_measured = st.value("loudness").toObject();
     if (st.contains("points"))
         m_points = st.value("points").toObject();
-    if (st.contains("points")) // the whole state: without a sport, there is none
+    if (st.contains("points")) { // the whole state: without a sport, there is none
         m_sport = st.value("sport").toString();
+        setShown(st.value("show").toObject());
+    }
     if (st.contains("transition"))
         m_transition = st.value("transition").toObject();
     if (st.contains("gains"))
@@ -1431,6 +1438,7 @@ void OvcpGame::onEvent(const QString &name, const QJsonObject &b) {
     }
     if (name == "GAMETYPE") { // the sport was chosen (#441)
         m_sport = b.value("sport").toString();
+        setShown(b.value("show").toObject());
         rebuild(); // a card is shown in a show only
         return;
     }
@@ -2073,7 +2081,7 @@ static QString player(const QJsonValue &v) {
 void OvcpGame::buildSheet() {
     const QString game = m_ovr.value("game").toString(), on = siteName(site());
     // Every screen shows the Game sheet while a site gives the match data (#40, #191, #467).
-    const bool show = feedOf(m_match, m_ovr, "matchdata").site();
+    const bool show = showsScore() && feedOf(m_match, m_ovr, "matchdata").site();
     const QString tab = m_mode == "collapsed" ? QString() : m_tab;
     if (tab == "events")
         m_badge = 0;

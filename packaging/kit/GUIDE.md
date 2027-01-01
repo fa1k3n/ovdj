@@ -48,8 +48,25 @@ has been away for 4 hours. If the box is your own, tick **Keep me logged in on t
 
 ## The list of what was played
 
-The kit keeps a list of every song it played, for reports to STIM and SAMI. A paired device reads it once it is an admin:
-`sudo ovdj-kit admin NAME`, with the name the device was paired under. (If the phone is used on the venue's network too, pair it there first.)
+The kit keeps a list of every song it played, for reports to STIM and SAMI. An Admin reads it in OV DJ Desktop, under **Setup › Admin**.
+
+## Who may do what
+
+The first device that pairs with the box is its **Admin**. When an Admin presses **Pair another device** they choose what the new one may do,
+and change it later in the list of paired devices:
+
+| | May | Stays |
+|---|---|---|
+| **Admin** | Everything, also the network, updates, and who is let in | Until forgotten |
+| **DJ** | Everything in a game, songs, sessions and shortcuts | Until forgotten |
+| **Volunteer** | Play shortcuts, change the score and the clock, and speak | 6 hours, unless an Admin keeps it |
+| **Viewer** | Look | 6 hours, unless an Admin keeps it |
+
+The PIN and the code on the box's own display let in a Volunteer, once there is an Admin. A Volunteer stops only what a Volunteer
+started. But a shortcut that they press can take the place of the DJ's song, and that one they can stop.
+
+If no Admin is at hand, make one on the box: `sudo ovdj-kit admin NAME`, with the name the device was paired under, and `sudo ovdj-kit admin NAME off`
+to make it a DJ. (If the phone is used on the venue's network too, pair it there first.)
 
 ## How loud it is
 
@@ -186,6 +203,7 @@ shortcuts.
 network. Join it with the phone too, and read the QR code of **Pair another device** on a device that is in, or open **ovdj.local**: others are on that
 network, so the phone goes on by itself to an encrypted page at the kit's address there.
 The browser warns the first time, because the kit made its certificate itself: choose to see more, and to go on to the page. Then it asks for
-the PIN, once for each phone on that network. If an iPhone shows the page but does not connect, use the kit's own network. The kit makes its own network again if it cannot join, or where that network is not
+the PIN, once for each phone on that network. If an iPhone shows the page but does not connect, use the kit's own network.
+The kit opens no connection to other devices on that network, and it reaches the internet by IPv4 only: where there is nothing but IPv6, Spotify and the game sites do not work. The kit makes its own network again if it cannot join, or where that network is not
 there. Its own network's name and password are changed on the same page. On the kit itself: `sudo ovdj-kit wifi join "Name of
 the network"` and `sudo ovdj-kit wifi own`.

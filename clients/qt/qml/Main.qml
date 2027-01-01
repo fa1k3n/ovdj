@@ -19,7 +19,8 @@ Window {
     title: Names.desktop + (sessionName ? " · " + sessionName + (dirty ? " •" : "") : "")
 
     property string view: "in-game"
-    function go(v) { view = v; root.forceActiveFocus() }
+    function go(v) { view = Ovcp.limited && v !== "in-game" && v !== "settings" ? "in-game" : v; root.forceActiveFocus() }
+    Connections { target: Ovcp; function onAccessChanged() { if (Ovcp.limited && win.view !== "in-game" && win.view !== "settings") win.go("in-game") } }
     // a DJ controller's knob and load buttons work in Media, which opens first: nothing is added that was not seen (#273)
     Connections {
         target: Controls
@@ -58,7 +59,7 @@ Window {
     }
     Component.onCompleted: if (opened) showAsSet()
     Connections { target: AppSettings; function onFullScreenChanged() { if (win.opened) win.showAsSet() } }
-    Shortcut { sequence: "F11"; context: Qt.ApplicationShortcut; onActivated: AppSettings.fullScreen = !AppSettings.fullScreen }
+    Shortcut { sequence: "F11"; context: Qt.ApplicationShortcut; autoRepeat: false; onActivated: AppSettings.fullScreen = !AppSettings.fullScreen }
 
     // The hidden OVCP terminal (DC-17): Ctrl+Shift+T or --ovcp-terminal opens it in a window of its own; nothing on
     // the operator screens shows or hints at it.
@@ -68,7 +69,7 @@ Window {
         t.visible = !t.visible
         if (t.visible) { t.raise(); t.requestActivate() }
     }
-    Shortcut { sequence: "Ctrl+Shift+T"; context: Qt.ApplicationShortcut; onActivated: win.toggleTerminal() }
+    Shortcut { sequence: "Ctrl+Shift+T"; context: Qt.ApplicationShortcut; autoRepeat: false; onActivated: win.toggleTerminal() }
     // closing the main window ends the app, also with the terminal open
     onClosing: { terminal.active = false; mixerOut = false }
     Loader { id: terminal; active: false; sourceComponent: Component { OvcpTerminal { } } }

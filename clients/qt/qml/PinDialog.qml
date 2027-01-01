@@ -105,7 +105,7 @@ FocusScope {
                               .arg("<b>" + qsTr("Setup › %1 › Pair another device").arg(Names.engine) + "</b>") }
                 Place { text: qsTr("On the computer with %1: %2").arg(Names.engine).arg("<b>sudo ovdj-kit pin</b>") }
             }
-            Said { objectName: "pair-lent"; visible: Ovcp.lends && !d.secret; topPadding: 12; color: Rink.mute; text: qsTr("With a PIN this computer is let in for 6 hours, until somebody keeps it.") }
+            Said { objectName: "pair-lent"; visible: Ovcp.lends && !d.secret; topPadding: 12; color: Rink.mute; text: qsTr("What this computer may do goes with the PIN. A Volunteer or a Viewer is let in for 6 hours.") }
             Txt { id: way; objectName: "pair-way"; visible: Ovcp.takesPassword; height: 44; verticalAlignment: Text.AlignVCenter; px: 15; font.weight: Font.DemiBold; font.underline: activeFocus; color: Rink.acc
                   text: d.secret ? qsTr("Use a PIN instead") : qsTr("Use the password instead")
                   activeFocusOnTab: true; Accessible.role: Accessible.Button; Accessible.name: text

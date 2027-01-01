@@ -1166,6 +1166,26 @@ QString refusalReason(const QString &head) {
     return s;
 }
 
+QString mayNot(const OvcpMessage &m) {
+    if (m.code == 503)
+        return Words::tr("This device may not do that (pair it with Engine)");
+    if (m.code != 403 || !(m.refusal.startsWith("refused.role.") || m.refusal == "refused.not_a_volunteers"))
+        return {};
+    const QString why = refusalReason(m.head);
+    return why.left(1).toUpper() + why.mid(1);
+}
+
+QString roleName(const QString &role) {
+    return role == "admin" ? Words::tr("Admin") : role == "dj" ? Words::tr("DJ") : role == "volunteer" ? Words::tr("Volunteer") : role == "viewer" ? Words::tr("Viewer") : QString();
+}
+
+QString roleSays(const QString &role, bool lends) {
+    const QString what = role == "dj"          ? Words::tr("Everything in a game, and its songs and game types. Not the network, updates or devices.")
+                         : role == "volunteer" ? Words::tr("Play shortcuts, change the score and the clock, and speak.")
+                                               : Words::tr("See the game and what plays, and change nothing.");
+    return lends && role != "dj" ? what + " " + Words::tr("Let in for 6 hours.") : what;
+}
+
 StandbyPlan standbyPlan(const QJsonObject &channels) {
     struct Lost {
         QJsonObject from, to;

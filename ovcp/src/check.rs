@@ -65,8 +65,14 @@ impl Line {
 
 /// The reply to `CHECK`: the lines, and how it is as a whole.
 pub fn check(core: &Core, spotify: &Value, game: &Game, automations: &Value) -> Value {
-    let mut lines = vec![sound(core), songs(core), service(core, spotify), ovr(game)];
-    lines.extend(scoreboard(game));
+    let mut lines = vec![sound(core), songs(core), service(core, spotify)];
+    // what nobody sees is not looked at (#920); the site's time is seen where the clock is
+    if core.show.score || core.show.clock && game.by_site() {
+        lines.push(ovr(game));
+    }
+    if core.show.score || core.show.clock {
+        lines.extend(scoreboard(game));
+    }
     lines.push(scripts(automations));
     lines.push(Line::new("engine", Is::Ok, msg!("check.engine", version = env!("CARGO_PKG_VERSION"))));
     let is = lines.iter().map(|l| l.is).max().unwrap_or(Is::Ok);

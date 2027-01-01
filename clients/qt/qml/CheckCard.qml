@@ -24,7 +24,7 @@ Rectangle {
     Column {
         anchors.left: mark.right; anchors.leftMargin: 14; anchors.right: keys.left; anchors.rightMargin: 14; anchors.verticalCenter: parent.verticalCenter; spacing: 3
         Text { objectName: "check-card-title"; width: parent.width; elide: Text.ElideRight; textFormat: Text.PlainText; color: OvcpLook.text; font.family: OvcpLook.font; font.pixelSize: card.ready ? 17 : 19; font.weight: Font.Bold
-               text: card.ready ? GameCheck.title : qsTr("Before the game: %1").arg(GameCheck.title) }
+               text: card.ready || !GameCheck.game ? GameCheck.title : qsTr("Before the game: %1").arg(GameCheck.title) }
         Text { objectName: "check-card-brief"; visible: !card.ready; width: parent.width; elide: Text.ElideRight; textFormat: Text.PlainText; color: OvcpLook.text; font.family: OvcpLook.font; font.pixelSize: 15; text: GameCheck.brief }
     }
     Row {

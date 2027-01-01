@@ -24,7 +24,7 @@ Rectangle {
             Hit { space: false; onClicked: OvcpGame.scoreByHand() }
         }
         Repeater {
-            model: ["home", "away"]
+            model: OvcpGame.showsScore ? ["home", "away"] : []
             Row {
                 required property string modelData
                 spacing: 8
@@ -49,13 +49,14 @@ Rectangle {
         Rectangle {
             objectName: "ovcp-period-next"
             property string text: OvcpViews.nextPeriod // of this game's format (#289)
-            visible: text !== ""
+            visible: OvcpGame.showsClock && text !== ""
             width: 110; height: 30; radius: 6; color: "transparent"; border.color: OvcpLook.line
             Text { anchors.centerIn: parent; text: parent.text; color: OvcpLook.text; font.family: OvcpLook.font; font.pixelSize: 15 }
             Hit { space: false; onClicked: OvcpViews.periodNext() }
         }
         // the time as the score shows it, within the period (#687): only a press or Return sets it, so it can be ready before the time is
         Row {
+            visible: OvcpGame.showsClock
             spacing: 8
             Field {
                 id: time
@@ -81,16 +82,16 @@ Rectangle {
                 Hit { space: false; activeFocusOnTab: false; onClicked: time.set() }
             }
         }
-        Text { objectName: "ovcp-clock-wrong"; visible: time.wrong; width: parent.width; wrapMode: Text.WordWrap; color: OvcpLook.danger; font.family: OvcpLook.font; font.pixelSize: 15
+        Text { objectName: "ovcp-clock-wrong"; visible: OvcpGame.showsClock && time.wrong; width: parent.width; wrapMode: Text.WordWrap; color: OvcpLook.danger; font.family: OvcpLook.font; font.pixelSize: 15
                text: OvcpGame.score.length ? qsTr("Write minutes and seconds within the period: 0:00 to %1.").arg(OvcpGame.score.length) : qsTr("Write minutes and seconds, like 2:30.") }
-        Text { objectName: "ovcp-clock-board"; visible: !!OvcpGame.score.board; width: parent.width; wrapMode: Text.WordWrap; color: OvcpLook.mute; font.family: OvcpLook.font; font.pixelSize: 15
+        Text { objectName: "ovcp-clock-board"; visible: OvcpGame.showsClock && !!OvcpGame.score.board; width: parent.width; wrapMode: Text.WordWrap; color: OvcpLook.mute; font.family: OvcpLook.font; font.pixelSize: 15
                text: qsTr("The scoreboard starts and stops the clock. A time set here goes on from there.") }
         // without OVR nobody else says how the time goes: the alerts of the period go by this
         Rectangle {
             objectName: "ovcp-clock-run"
             readonly property bool on: !!OvcpGame.score.running
             property string text: on ? qsTr("Stop the clock") : qsTr("Start the clock")
-            visible: !OvcpGame.score.ovr
+            visible: OvcpGame.showsClock && !OvcpGame.score.ovr
             width: 130; height: 30; radius: 6; color: "transparent"; border.color: on ? OvcpLook.home : OvcpLook.line
             Text { anchors.centerIn: parent; text: parent.text; color: OvcpLook.text; font.family: OvcpLook.font; font.pixelSize: 15 }
             Hit { space: false; onClicked: OvcpGame.runClock(!parent.on) }

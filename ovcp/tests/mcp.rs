@@ -345,7 +345,7 @@ async fn another_computer_needs_a_paired_screens_token() {
     for (name, args) in [("add_lane", json!({"bus": 1, "name": "x"})), ("save_game_type", json!({"name": "x"}))] {
         let (head, body) = request("tools/call", json!({"name": name, "arguments": args}));
         let (_, v) = http(b.at, away, "10.0.0.5", &with(&reads, &head), &body).await;
-        assert!(v["result"]["content"][0]["text"].as_str().unwrap().contains("only read"), "{name}: {v}");
+        assert!(v["result"]["content"][0]["text"].as_str().unwrap().contains("only a DJ or an Admin"), "{name}: {v}");
     }
     assert!(!b.types().exists(), "nothing was written");
     let (head, body) = request("tools/call", json!({"name": "show_info", "arguments": {}}));
@@ -353,6 +353,42 @@ async fn another_computer_needs_a_paired_screens_token() {
 
     b.screen("UNPAIR Planner").await;
     assert_eq!(http(b.at, away, "10.0.0.5", &with(&full, &head), &body).await.0, 401, "forgotten at once");
+}
+
+/// #865. Requirements: RP-156, RP-169.
+#[tokio::test]
+async fn its_connections_are_counted_and_a_silent_one_is_closed() {
+    let hub = Hub::new(ovcp::script::standard(), ovcp::automation::Automation::boxed());
+    let net = Net::new(Shared::new(hub, Arc::new(|_: &Audio| {})));
+    let net = net.with_trusted(|ip| ip == Ipv4Addr::LOCALHOST).with_idle(std::time::Duration::from_millis(600));
+    let (l, tcp, ws) = (
+        TcpListener::bind("127.0.0.1:0").await.unwrap(),
+        TcpListener::bind("127.0.0.1:0").await.unwrap(),
+        TcpListener::bind("127.0.0.1:0").await.unwrap(),
+    );
+    let (at, web) = (l.local_addr().unwrap(), ws.local_addr().unwrap());
+    let dir = tempfile::tempdir().unwrap();
+    tokio::spawn(ovcp::mcp::serve(net.clone(), l, dir.path().join("types")));
+    tokio::spawn(ovcp::server::serve(net, tcp, ws, None));
+    // whether the engine closes it within `ms`
+    let closed = async |c: &mut tokio::net::TcpStream, ms: u64| {
+        tokio::time::timeout(std::time::Duration::from_millis(ms), c.read(&mut [0; 64])).await.is_ok_and(|r| r.map_or(true, |n| n == 0))
+    };
+    let from = async |at: SocketAddr| {
+        let sock = TcpSocket::new_v4().unwrap();
+        sock.bind(SocketAddr::from(([127, 0, 0, 2], 0))).unwrap();
+        sock.connect(at).await.unwrap()
+    };
+    // one other computer has 64, on all the ports together
+    let mut all = Vec::new();
+    for n in 0..64 {
+        all.push(from(if n < 60 { at } else { web }).await);
+    }
+    assert!(closed(&mut from(at).await, 200).await, "one too many");
+    for c in &mut all {
+        assert!(closed(c, 5000).await, "a silent one stays");
+    }
+    assert!(!closed(&mut from(at).await, 200).await, "there is room again");
 }
 
 /// Requirements: RP-156.

@@ -792,6 +792,11 @@ class OvdjDesktop:
         self._call("key", **args)
 
     @keyword
+    def hold_key(self, key, repeats=10, item=""):
+        """The key held down: one press, and then as many repeats as the system would send."""
+        self._call("key", key=key, repeats=int(repeats), **({"name": item} if item else {}))
+
+    @keyword
     def type_into(self, name, text):
         self._wait(f"Cannot type into {name}", lambda: (self._call("type", name=name, text=text) is not None, None), 5)
 

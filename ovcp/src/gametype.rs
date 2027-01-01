@@ -34,7 +34,7 @@ use crate::instance::{MAX_INSTANCES, Saved};
 use crate::line::{Addr, GAIN_MAX, GAIN_MIN, Piece, Then, parse_addr};
 use crate::state::{SavedCue, SavedLane, Show};
 use crate::venues;
-use crate::words::{ICONS, MAX_MIX, color, icon, is_sport};
+use crate::words::{ICONS, MAX_MIX, Shown, color, icon, is_sport};
 
 /// What the file says it is.
 pub const FORMAT: &str = "rinkdj-game-type";
@@ -60,6 +60,8 @@ pub struct GameType {
     pub automation: Vec<Saved>,
     /// The sport it is for (#441).
     pub sport: Option<String>,
+    /// What a game page shows of the match (#920).
+    pub show: Shown,
     /// How a game of it is played (#454): its periods, their length and what comes after.
     pub game: Option<crate::game::Format>,
 }
@@ -148,7 +150,7 @@ fn read(text: &str) -> Result<GameType, String> {
         return Err(format!("not a game type file: \"format\" must be \"{FORMAT}\""));
     }
     for k in o.keys() {
-        if !["format", "version", "name", "description", "lanes", "venue", "songs", "automation", "sport", "game"].contains(&k.as_str()) {
+        if !["format", "version", "name", "description", "lanes", "venue", "songs", "automation", "sport", "show", "game"].contains(&k.as_str()) {
             return Err(format!("unknown field {}", shown(k)));
         }
     }
@@ -204,11 +206,15 @@ fn read(text: &str) -> Result<GameType, String> {
         None | Some(Value::Null) => None,
         Some(v) => Some(v.as_str().filter(|s| is_sport(s)).ok_or("\"sport\" must be a word of small letters, like \"hockey\"")?.to_string()),
     };
+    let show = match o.get("show") {
+        None | Some(Value::Null) => Shown::default(),
+        Some(v) => serde_json::from_value(v.clone()).map_err(|_| "\"show\" may have \"score\" and \"clock\", true or false")?,
+    };
     let game = match o.get("game") {
         None | Some(Value::Null) => None,
         Some(v) => Some(serde_json::from_value(v.clone()).map_err(|_| format!("\"game\" is not a game format as {PRODUCT} writes it"))?),
     };
-    Ok(GameType { name, description, lanes: out, venue, songs, automation, sport, game })
+    Ok(GameType { name, description, lanes: out, venue, songs, automation, sport, show, game })
 }
 
 fn song(v: &Value) -> Option<(String, GtSong)> {
@@ -482,6 +488,9 @@ pub fn to_json(gt: &GameType) -> Value {
     if let Some(sport) = &gt.sport {
         v.insert("sport".into(), sport.clone().into());
     }
+    if !gt.show.all() {
+        v.insert("show".into(), json!(gt.show));
+    }
     if let Some(game) = &gt.game {
         v.insert("game".into(), game.clone().into());
     }
@@ -557,6 +566,7 @@ pub fn from_core(core: &Core, name: &str) -> GameType {
         songs,
         automation: Vec::new(),
         sport: core.sport.clone(),
+        show: core.show,
         game: None,
     }
 }
@@ -788,7 +798,7 @@ pub fn load(core: &mut Core, gt: &GameType, spotify_on: bool) -> Result<Loaded, 
     let missing = missing_json(core, gt, &plan.lanes, spotify_on);
     let said = plan_json(gt, &plan);
     let mut learn = Vec::new();
-    let mut show = Show { sport: gt.sport.clone(), ..Show::default() };
+    let mut show = Show { sport: gt.sport.clone(), show: gt.show, ..Show::default() };
     // Every channel of the venue: one the file has no lanes on is left with none.
     for (c, _) in core.arena() {
         show.lanes.insert(*c, BTreeMap::new());
@@ -1343,6 +1353,67 @@ mod tests {
         }
         let bad = to_json(&parse(&kept.to_string()).unwrap()).to_string().replace("handball", "Hand Ball");
         assert!(say(&mut h, &format!("GAMETYPE LOAD {bad}"))[0].contains("\"sport\" must be a word"));
+    }
+
+    /// Requirements: RP-243.
+    #[test]
+    fn what_a_game_page_shows_comes_with_the_game_type_and_the_session() {
+        let disk = crate::state::MemStore::default();
+        let mut h = hub().with_store(Box::new(disk.clone()));
+        let id = h.connect();
+        let show = |h: &Hub| h.core.info(None, 0).unwrap()["show"].clone();
+        let say = |h: &mut Hub, line: &str| lines(&h.line(id, line, 0)).iter().map(|l| l.to_string()).collect::<Vec<_>>();
+        let checked = |h: &mut Hub| {
+            let v: Value = serde_json::from_str(&say(h, "CHECK")[1]).unwrap();
+            v["checks"].as_array().unwrap().iter().map(|c| c["check"].as_str().unwrap().to_string()).collect::<Vec<_>>()
+        };
+        h.game.board = Some(Default::default());
+        (h.game.gametime, h.game.matchdata) = (Some(crate::game::TimeAdapter::Gpio), Some(crate::game::DataAdapter::Ovr));
+        say(&mut h, "LANE ADD 1-10 Party");
+        assert!(show(&h).is_null(), "all of it is as before");
+        let whole: Value = serde_json::from_str(&say(&mut h, "GAMETYPE GET mine")[1]).unwrap();
+        assert!(whole.get("show").is_none(), "an Engine from before takes it");
+        assert!(checked(&mut h).contains(&"ovr".into()) && checked(&mut h).contains(&"scoreboard".into()));
+        assert_eq!(say(&mut h, "GAMETYPE SHOW SCORE OFF")[1], r#"{"show":{"score":false,"clock":true}}"#);
+        assert!(!checked(&mut h).contains(&"ovr".into()) && checked(&mut h).contains(&"scoreboard".into()), "the clock may be the board's");
+        h.game.gametime = Some(crate::game::TimeAdapter::Ovr);
+        assert!(checked(&mut h).contains(&"ovr".into()), "the clock that is shown is the site's");
+        say(&mut h, "gametype show clock off");
+        assert!(!checked(&mut h).contains(&"scoreboard".into()) && !checked(&mut h).contains(&"ovr".into()));
+        let none = json!({"score": false, "clock": false});
+        assert_eq!(show(&h), none);
+        assert!(say(&mut h, "SESSION SAVE s")[0].starts_with("20"));
+        let party: Value = serde_json::from_str(&say(&mut h, "GAMETYPE GET party")[1]).unwrap();
+        assert_eq!(party["show"], none);
+        assert!(say(&mut h, &format!("GAMETYPE LOAD {whole}"))[0].starts_with("201"));
+        assert!(show(&h).is_null(), "not what the one before it had");
+        assert!(say(&mut h, "SESSION LOAD s")[0].starts_with("20"));
+        assert_eq!(show(&h), none);
+        say(&mut h, "GAMETYPE SHOW SCORE ON");
+        assert!(say(&mut h, &format!("GAMETYPE LOAD {party}"))[0].starts_with("201"));
+        assert_eq!(show(&h), none);
+        // after a restart too
+        let mut again = hub();
+        again.restore(serde_json::from_str(&disk.state().unwrap()).unwrap());
+        assert_eq!(show(&again), none);
+        // one that is left out is shown
+        let mut one = party.clone();
+        one["show"] = json!({"score": false});
+        assert!(say(&mut h, &format!("GAMETYPE LOAD {one}"))[0].starts_with("201"));
+        assert_eq!(show(&h), json!({"score": false, "clock": true}));
+        for bad in [json!({"score": 0}), json!({"sheet": false}), json!(false)] {
+            one["show"] = bad;
+            assert!(say(&mut h, &format!("GAMETYPE LOAD {one}"))[0].contains("\"show\" may have"), "{one}");
+        }
+        for (line, code) in [
+            ("GAMETYPE SHOW", "402"),
+            ("GAMETYPE SHOW SCORE", "402"),
+            ("GAMETYPE SHOW SHEET ON", "403"),
+            ("GAMETYPE SHOW SCORE 1", "403"),
+            ("GAMETYPE SHOW SCORE ON x", "403"),
+        ] {
+            assert!(say(&mut h, line)[0].starts_with(code), "{line}: {:?}", say(&mut h, line));
+        }
     }
 
     /// Requirements: RP-189.

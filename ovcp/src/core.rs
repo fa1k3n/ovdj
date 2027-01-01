@@ -31,6 +31,7 @@ use serde_json::{Map, Value, json};
 use crate::grid::{self, Apart, Meet};
 use crate::line::{Addr, Command, How, LaneOp, MixerProp, OutputOp, PFL, Piece, Then, Topic, Transition, Uses};
 use crate::venues::{self, There, Venues};
+use crate::words::Shown;
 
 pub use crate::audio::{Ahead, Audio};
 pub use crate::words::{
@@ -590,6 +591,20 @@ pub struct Coming {
     until: u64,
 }
 
+impl Coming {
+    fn stopped_by(&self, a: Addr) -> bool {
+        a == self.lane || Some(a) == starts(&self.cmd)
+    }
+}
+
+/// The lane that a command starts.
+fn starts(c: &Command) -> Option<Addr> {
+    match c {
+        Command::Play { addr, preview: false, .. } | Command::Resume(addr) | Command::HandOver(addr, _) => Some(*addr),
+        _ => None,
+    }
+}
+
 #[derive(Clone)]
 pub struct Core {
     pub channels: BTreeMap<u32, Channel>,
@@ -614,6 +629,8 @@ pub struct Core {
     pub uncovered: BTreeSet<String>,
     /// The sport that the game type loaded names (#441), for the picture behind a screen's game page.
     pub sport: Option<String>,
+    /// What it lets a screen's game page show of the match (#920).
+    pub show: Shown,
     /// How the next press goes over from what plays (#419): `CUT` at every start.
     pub transition: Transition,
     /// With `BEAT` armed: the lanes whose press would meet what plays on the beat, as last told, and when that was looked at.
@@ -739,6 +756,7 @@ impl Core {
             check: BTreeSet::new(),
             uncovered: BTreeSet::new(),
             sport: None,
+            show: Shown::default(),
             transition: Transition::Cut,
             meets: Vec::new(),
             looked: 0,
@@ -1024,6 +1042,16 @@ impl Core {
         lanes.filter(|(a, l)| l.due.is_some() || l.fg.is_some() && !self.held(*a)).map(|(a, _)| a).collect()
     }
 
+    /// Whether a lane has a song, a held one too, or is between two.
+    pub(crate) fn busy(&self, a: Addr) -> bool {
+        self.at(a).is_some_and(|l| l.fg.is_some() || l.due.is_some())
+    }
+
+    /// Whether a song is on its way that a STOP of this lane would call off ([`Coming`]).
+    pub(crate) fn on_its_way(&self, a: Addr) -> bool {
+        self.coming.as_ref().is_some_and(|c| c.stopped_by(a))
+    }
+
     /// Ends every held song: the lanes are about to be others, or to start again.
     pub(crate) fn end_held(&mut self, fx: &mut Fx) {
         let all: Vec<Addr> = self.channels.iter().flat_map(|(c, ch)| ch.lanes.keys().map(|n| Addr { channel: *c, layer: Some(*n) })).collect();
@@ -1218,10 +1246,6 @@ impl Core {
 
     /// Does a command: its reply, and what the screens and the sound edge hear of it.
     pub fn apply(&mut self, cmd: &Command, now: u64) -> Result<(Reply, Fx), u16> {
-        let starts = |c: &Command| match c {
-            Command::Play { addr, preview: false, .. } | Command::Resume(addr) | Command::HandOver(addr, _) => Some(*addr),
-            _ => None,
-        };
         let was = self.coming.clone();
         let mut called_off = None;
         if let (Some(a), Some(c)) = (starts(cmd), &self.coming) {
@@ -1234,7 +1258,7 @@ impl Core {
             }
         }
         let stops = |c: &Coming| match cmd {
-            Command::Stop { addr, .. } | Command::Pause(addr) => *addr == c.lane || Some(*addr) == starts(&c.cmd),
+            Command::Stop { addr, .. } | Command::Pause(addr) => c.stopped_by(*addr),
             Command::Clear(addr, None) => *addr == c.lane,
             _ => false,
         };
@@ -4460,6 +4484,9 @@ impl Core {
                     v["transition"] = self.transition_json();
                     if let Some(s) = &self.sport {
                         v["sport"] = s.clone().into();
+                    }
+                    if !self.show.all() {
+                        v["show"] = json!(self.show);
                     }
                     if let Some((n, of)) = self.measured {
                         v["loudness"] = json!({"measured": n, "of": of});

@@ -35,7 +35,7 @@ use tokio::net::TcpListener;
 use crate::door::{Id, Out, Turn};
 use crate::handle::Shared;
 use crate::line::{self, Addr, Command, GameTypeOp, LaneOp, quote};
-use crate::server::{Net, host_ok, origin_ok};
+use crate::server::{Net, Peer, beside, host_ok, origin_ok};
 use crate::words::{ICONS, color, streams};
 
 /// The most songs one call adds, and the most one answer lists.
@@ -63,15 +63,15 @@ enum Who {
 }
 
 /// Serve MCP on `at` until the process ends. `files` is the folder of the game types.
-pub async fn serve(s: Net, at: TcpListener, files: PathBuf) -> std::io::Result<()> {
+pub async fn serve(s: Net, at: TcpListener, files: PathBuf) {
     let files = Arc::new(files);
     let tools = s.to.clone();
     // Each request stands alone, for clients of the older versions of MCP too. The host is checked in `let_in`.
     let config = StreamableHttpServerConfig::default().with_legacy_session_mode(false).with_json_response(true).disable_allowed_hosts();
     let service =
         StreamableHttpService::new(move || Ok(Tools { s: tools.clone(), files: files.clone() }), Arc::new(LocalSessionManager::default()), config);
-    let app = Router::new().route_service("/mcp", service).layer(axum::middleware::from_fn_with_state(s, let_in));
-    axum::serve(at, app.into_make_service_with_connect_info::<std::net::SocketAddr>()).await
+    let app = Router::new().route_service("/mcp", service).layer(axum::middleware::from_fn_with_state(s.clone(), let_in));
+    beside(&s, at, app).await
 }
 
 /// Whether a request is for this computer and not from a strange web page (one open here must not reach it, whatever name it has for
@@ -84,7 +84,7 @@ fn asked(headers: &HeaderMap, s: &Net) -> (bool, Option<String>) {
     (ours, token.map(|(_, t)| t.trim().to_string()))
 }
 
-async fn let_in(State(s): State<Net>, ConnectInfo(peer): ConnectInfo<std::net::SocketAddr>, mut req: Request, next: Next) -> Response {
+async fn let_in(State(s): State<Net>, ConnectInfo(peer): ConnectInfo<Peer>, mut req: Request, next: Next) -> Response {
     let (ours, token) = asked(req.headers(), &s);
     if !ours {
         eprintln!("mcp: {peer} refused: a web page, or a name this computer does not have");
@@ -190,7 +190,7 @@ fn refusal(head: &str) -> String {
         (_, w) if !w.is_empty() => w.to_string(),
         ("401", _) => "there is no such lane or bus".into(),
         ("404", _) => "there is no such song".into(),
-        ("503", _) => "this program may only read: it is paired as read only".into(),
+        ("503", _) => "this program is not paired".into(),
         _ => format!("the engine refused it ({code} {name})"),
     }
 }
@@ -971,7 +971,7 @@ impl Tools {
 impl Visit<'_, '_> {
     /// Files are written by the tools themselves, so one that may only read is refused here.
     fn may_change(&self) -> Result<(), String> {
-        if self.hub.allowed(self.id, "LANE ADD 1-10 x") { Ok(()) } else { Err(refusal("503 GAMETYPE FAILED")) }
+        if self.hub.allowed(self.id, "LANE ADD 1-10 x") { Ok(()) } else { Err(refusal("403 GAMETYPE ERROR only a DJ or an Admin may do that")) }
     }
 }
 
