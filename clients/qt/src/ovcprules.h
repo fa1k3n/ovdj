@@ -230,7 +230,11 @@ struct LaneMix {
 };
 QList<LaneMix> laneMixes(const QList<LaneSong> &songs);
 /// LOADBG for a played entry, as it was: its part of the song and how it starts.
-QString loadAgain(const QString &addr, const QJsonObject &entry, int at);
+/// A song with no part of its own takes the in and out points it has in Tracks, unless `start` is given: then it is whole again, as it was (#858).
+/// That is where the song starts on the lane now, so that it stays so.
+QString loadAgain(const QString &addr, const QJsonObject &entry, int at, std::optional<qint64> start = {});
+/// Where a song with no part of its own starts on the lane.
+qint64 startOn(const QJsonObject &lane, const QString &clip);
 /// The songs of a lane's plan as the server gives them: the n-th is at n - 1.
 QJsonArray planOf(const QJsonObject &lane);
 /// LOADBG that puts an edited song in the place of the `at`-th of the plan.

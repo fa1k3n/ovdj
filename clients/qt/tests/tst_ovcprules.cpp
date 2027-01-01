@@ -562,6 +562,10 @@ private slots:
         QCOMPARE(plansTo({{"1-60", lane}}, {{"1-60", planOf(J(R"({"waiting":[{"clip":"b"},{"clip":"a"},{"clip":"c"},{"clip":"d"}]})"))}}).value_or(QStringList("none")),
                  QStringList({"MOVE 1-60 PLAN 1 2"}));
         QVERIFY(!plansTo({{"1-60", lane}}, {{"1-60", planOf(J(R"({"waiting":[{"clip":"a"},{"clip":"c"},{"clip":"d"}]})"))}}));
+        // a song that was whole is whole again, and not cut to the points it has in Tracks (#858); where it starts on the lane is left as it is
+        const QJsonObject left = J(R"({"starts":{"b":3000},"background":{"clip":"c","seek":0}})");
+        QCOMPARE(plansTo({{"1-60", left}}, {{"1-60", planOf(J(R"({"waiting":[{"clip":"a","seek":0},{"clip":"b","seek":0},{"clip":"c","seek":0}]})"))}}).value_or(QStringList("none")),
+                 QStringList({"LOADBG 1-60 a SEEK 0 PLAN 1", "LOADBG 1-60 b SEEK 3000 PLAN 2"}));
     }
     // Requirements: DC-127. A cut between two parts that nothing was done to since is healed.
     void aLaneThatPlaysIsStuck() { // #316

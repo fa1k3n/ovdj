@@ -217,7 +217,9 @@ impl MediaIndex {
             }
         }
         self.reads = reads;
-        // A name that another song has now (#860): what it was may be there under another name, as when songs are numbered anew.
+        // A name that another song has now (#860): what it was may be there under another name, as when songs are numbered anew. With content
+        // that is new, the song was edited and the other file is a copy of it as it was, unless that took the name of a song in its turn.
+        let known: HashSet<&String> = old.values().map(|e| &e.hash).collect();
         let other = |c: &String, e: &Entry| now.get(c).is_some_and(|n| n.hash != e.hash);
         // Clips that are gone now, then those, then those gone before: a new file with the same content is one of them.
         let mut lost: Vec<(&String, &Entry)> = old.iter().filter(|(c, e)| !e.missing && !now.contains_key(*c)).collect();
@@ -234,7 +236,10 @@ impl MediaIndex {
                 Some(o) if !o.missing && o == e => {}
                 Some(o) if !o.missing && o.hash == e.hash => change.added.push((clip.clone(), e.info())),
                 _ => {
-                    let same = lost.iter().enumerate().position(|(i, (_, o))| !found_again[i] && o.hash == e.hash);
+                    let same = lost.iter().enumerate().position(|(i, (c, o))| {
+                        let edited = (gone..displaced).contains(&i) && !known.contains(&now[*c].hash) && !old.contains_key(clip);
+                        !found_again[i] && o.hash == e.hash && !edited
+                    });
                     if let Some(i) = same {
                         found_again[i] = true;
                         since.push((clip.clone(), lost[i].1.added));
@@ -668,6 +673,20 @@ mod tests {
         assert_eq!((ch.renamed.len(), names(&ch.added)), (0, vec!["goals/3"]));
         fs::copy(file("3"), file("4")).unwrap();
         assert!(ix.scan().renamed.is_empty());
+        // a copy kept aside, and the song edited: the song keeps its name
+        fs::remove_file(file("3")).unwrap();
+        ix.scan();
+        fs::copy(file("4"), file("4 original")).unwrap();
+        wav(&file("4"), 3_500, 8);
+        let ch = ix.scan();
+        assert_eq!((ch.renamed.len(), names(&ch.added)), (0, vec!["goals/4", "goals/4 original"]));
+        // a new song put first, and the rest numbered up
+        mv("4 original", "5");
+        ix.scan();
+        mv("5", "6");
+        mv("4", "5");
+        wav(&file("4"), 4_000, 9);
+        assert_eq!(ix.scan().renamed, [pair("4", "5"), pair("5", "6")]);
     }
 
     /// Requirements: RP-92.

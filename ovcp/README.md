@@ -182,7 +182,8 @@ Topic `STATE`. Sent when the media folder changed:
   file changed (ask `CINF` again); also streaming tracks whose cover (`"art"`) was found later (#82).
 - `removed`: clips whose file is gone; they are missing now.
 - `renamed`: everything that held the old name now holds the new one. They are all at once: songs numbered anew can give `1` → `2` and `2` → `3`,
-  and a name that another song has now is in `added` too, not in `removed` (#860).
+  and a name that another song has now is in `added` too, not in `removed` (#860). A song that was edited while a copy of it as it was is put
+  beside it keeps its name.
 
 After it, each lane holding a renamed, missing or returned clip sends `LOADBG` (its cue) and `WAITING` again.
 

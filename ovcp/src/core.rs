@@ -4377,25 +4377,17 @@ impl Core {
         self.renamed.values_mut().filter(|n| *n == old).for_each(|n| *n = new.into());
         self.renamed.insert(old.into(), new.into());
         self.renamed.remove(new);
-        if let Some(g) = self.gains.remove(old) {
-            self.gains.insert(new.into(), g);
-        }
-        if let Some(l) = self.levels.remove(old) {
-            self.levels.insert(new.into(), l);
-        }
+        // What was kept under the new name was for a song that is gone: it is not this one's (#860).
+        hand_over(&mut self.gains, old, new);
+        hand_over(&mut self.levels, old, new);
+        hand_over(&mut self.points, old, new);
+        hand_over(&mut self.sponsors, old, new);
+        self.check.remove(new);
         if self.check.remove(old) {
             self.check.insert(new.into());
         }
-        if self.missing.remove(old) {
-            self.missing.remove(new);
-        }
-        // The song's in and out points go with it.
-        if let Some(p) = self.points.remove(old) {
-            self.points.insert(new.into(), p);
-        }
-        if let Some(s) = self.sponsors.remove(old) {
-            self.sponsors.insert(new.into(), s);
-        }
+        self.missing.remove(old);
+        self.missing.remove(new);
         let follow = |clip: &mut String| {
             if clip == old {
                 *clip = new.into();
@@ -4409,12 +4401,8 @@ impl Core {
                 follow(&mut q.clip);
             }
             // The start point goes with the song.
-            if let Some(ms) = l.starts.remove(old) {
-                l.starts.insert(new.into(), ms);
-            }
-            if let Some(ms) = l.ends.remove(old) {
-                l.ends.insert(new.into(), ms);
-            }
+            hand_over(&mut l.starts, old, new);
+            hand_over(&mut l.ends, old, new);
         }
     }
 
@@ -4550,17 +4538,36 @@ const ASIDE: char = '\0';
 /// Renames that are all at once, such as songs that are numbered anew (1 is now 2, and 2 is 3), in an order that they can be done in: each
 /// to a name that is free by then. Names that go round are broken up with one that is put aside (#860).
 fn one_by_one(renames: &[(String, String)]) -> Vec<(String, String)> {
-    let (mut left, mut out) = (renames.to_vec(), Vec::with_capacity(renames.len()));
-    while !left.is_empty() {
-        let free = left.iter().position(|(_, new)| !left.iter().any(|(old, _)| old == new));
-        if let Some(i) = free {
-            out.push(left.remove(i));
-        } else {
-            let aside = format!("{}{ASIDE}", left[0].0);
-            out.push((std::mem::replace(&mut left[0].0, aside.clone()), aside));
+    let mut by_new: BTreeMap<&str, &str> = renames.iter().map(|(old, new)| (new.as_str(), old.as_str())).collect();
+    let olds: BTreeSet<&str> = renames.iter().map(|(old, _)| old.as_str()).collect();
+    let mut out = Vec::with_capacity(renames.len());
+    // From each name that is free, back through those that become free by it: the last of a chain first.
+    for (_, free) in renames.iter().filter(|(_, new)| !olds.contains(new.as_str())) {
+        let mut to = free.as_str();
+        while let Some(old) = by_new.remove(to) {
+            out.push((old.to_string(), to.to_string()));
+            to = old;
+        }
+    }
+    // What is left goes round.
+    while let Some((&first, _)) = by_new.first_key_value() {
+        let aside = format!("{first}{ASIDE}");
+        out.push((first.to_string(), aside.clone()));
+        let mut to = first;
+        while let Some(old) = by_new.remove(to) {
+            out.push((if old == first { aside.clone() } else { old.to_string() }, to.to_string()));
+            to = old;
         }
     }
     out
+}
+
+/// What is kept for `old` is `new`'s now, and nothing else is.
+fn hand_over<T>(of: &mut BTreeMap<String, T>, old: &str, new: &str) {
+    match of.remove(old) {
+        Some(v) => of.insert(new.into(), v),
+        None => of.remove(new),
+    };
 }
 
 fn media_event(ch: &MediaChange, fx: &mut Fx) {
@@ -6156,6 +6163,10 @@ mod tests {
         };
         assert_eq!(of(&c)[0], (5_000, Some(35_000)));
         assert_eq!(of(&c)[1], (7_000, None));
+        // put back whole, as an undo does: with where it starts on the lane
+        run(&mut c, "CLEAR 1-50 PLAN 1 COUNT 2", 0).unwrap();
+        run(&mut c, "LOADBG 1-50 goals/a PLAN 1 SEEK 0", 0).unwrap();
+        assert_eq!(of(&c), [(0, None)]);
     }
 
     /// Requirements: RP-41. Songs that are numbered anew, or that swap names: each lane, point and level goes with its song (#860).
@@ -6188,6 +6199,40 @@ mod tests {
             // the screens hear of it as it is, and nothing is left of a name put aside
             assert!(!fx.events.iter().any(|e| Value::Object(e.body.clone()).to_string().contains("u0000")), "{renamed:?}");
             assert!(!c.renamed.iter().any(|(a, b)| a.contains(ASIDE) || b.contains(ASIDE)));
+        }
+    }
+
+    /// Requirements: RP-41. A song is taken out and the rest are numbered down: what was for it is for no other (#860).
+    #[test]
+    fn a_song_that_takes_the_name_of_one_that_is_gone_takes_nothing_else() {
+        let mut c = core();
+        for n in 1..=4 {
+            c.media.insert(format!("m/{n}"), ClipInfo { length: 60_000, ..Default::default() });
+        }
+        for l in ["GAIN m/2 -5", "SPONSOR m/2 Bank", "POINTS m/2 IN 5000", "LEVELS m/2 0 -3", "STARTPOINT 1-50 m/2 7000", "ENDPOINT 1-50 m/2 9000", "GAIN m/4 -2"] {
+            run(&mut c, l, 0).unwrap();
+        }
+        let pair = |a: &str, b: &str| (a.to_string(), b.to_string());
+        let added = vec![("m/2".to_string(), c.media["m/3"].clone()), ("m/3".to_string(), c.media["m/4"].clone())];
+        c.media_changed(&MediaChange { renamed: vec![pair("m/3", "m/2"), pair("m/4", "m/3")], added, ..Default::default() });
+        assert_eq!(c.gains, BTreeMap::from([("m/3".to_string(), -2.0)]));
+        assert!(c.sponsors.is_empty() && c.points.is_empty() && c.levels.is_empty());
+        let l = &c.channels[&1].lanes[&50];
+        assert!(l.starts.is_empty() && l.ends.is_empty());
+    }
+
+    /// Requirements: RP-41. Each name is free when it is taken, and a long row of songs takes no time.
+    #[test]
+    fn renames_are_done_in_an_order_that_works() {
+        let all = |n: usize, to: &dyn Fn(usize) -> usize| (0..n).map(|i| (i.to_string(), to(i).to_string())).collect::<Vec<_>>();
+        for (n, to) in [(20_000, &(|i| i + 1) as &dyn Fn(usize) -> usize), (20_000, &|i| (i + 1) % 20_000), (6, &|i| i ^ 1), (1, &|_| 7)] {
+            let renames = all(n, to);
+            let mut at: BTreeMap<String, String> = renames.iter().map(|(old, _)| (old.clone(), old.clone())).collect();
+            for (old, new) in one_by_one(&renames) {
+                let song = at.remove(&old).unwrap();
+                assert!(at.insert(new, song).is_none());
+            }
+            assert_eq!(at, renames.into_iter().map(|(old, new)| (new, old)).collect());
         }
     }
 
