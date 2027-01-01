@@ -1,0 +1,39 @@
+# The kit reaches into no network that it is on (#918): if somebody takes it over, the router's page, the NAS, the printers and the cameras of the
+# place are not open to them from here. It answers whoever asks it, and the internet is open. Of what is near, only names, time, addresses and
+# ovdj.local are let out, each for the program whose work it is. It holds also when the firewall is stopped; only root can take it away.
+table inet ovdj-kit-out
+delete table inet ovdj-kit-out
+table inet ovdj-kit-out {
+    # the networks that the kit is on, whatever addresses they have: kept by ovdj-kit-near
+    set near {
+        type ipv4_addr
+        flags interval
+        auto-merge
+    }
+    # private addresses, also those of other networks in the same building
+    set private {
+        type ipv4_addr
+        flags interval
+        elements = { 0.0.0.0/8, 10.0.0.0/8, 100.64.0.0/10, 169.254.0.0/16, 172.16.0.0/12, 192.168.0.0/16, 224.0.0.0/3 }
+    }
+    chain output {
+        type filter hook output priority filter - 10; policy accept;
+        oif lo accept
+        ct state established,related accept
+        # what IP itself needs: who has an address, and who listens to a group
+        meta l4proto igmp accept
+        icmpv6 type { nd-router-solicit, nd-neighbor-solicit, nd-neighbor-advert, mld-listener-report, mld-listener-done, mld2-listener-report } accept
+        # an address from the router, and addresses for the phones on the kit's own Wi-Fi
+        meta skuid root udp sport 68 udp dport 67 accept
+        meta skuid root udp sport 546 udp dport 547 accept
+        udp sport 67 udp dport 68 accept
+        # names, ovdj.local and time
+        meta skuid "systemd-resolve" meta l4proto { tcp, udp } th dport { 53, 853 } accept
+        meta skuid "avahi" udp sport 5353 accept
+        meta skuid "chrony" udp dport 123 accept
+        # by IPv6 a device at home has an address as one on the internet: nobody can tell them apart
+        meta nfproto ipv6 reject with icmpx admin-prohibited
+        ip daddr @private reject with icmpx admin-prohibited
+        ip daddr @near reject with icmpx admin-prohibited
+    }
+}

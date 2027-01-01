@@ -342,6 +342,7 @@ arena = "The Ice Hall"
 With [ntfy](https://ntfy.sh) it comes to a phone: install its app and subscribe to the same name. Whoever knows the name can read what is
 sent there and send to it, so choose a long one; the server never writes it to its log. `format = "json"` is for a webhook: an object
 with `text`, `arena`, `what` (the message's ID) and `time`. `language` is `"en"` or `"sv"`.
+A portable kit opens no connection to other devices on its networks (#918), so there the address has to be on the internet.
 
 | What happened | `what` |
 |---|---|

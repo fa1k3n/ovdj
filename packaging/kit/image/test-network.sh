@@ -114,6 +114,7 @@ s.bind(("192.168.91.2", 53))
 while True:
     print(b"venue-only" in s.recvfrom(999)[0], flush=True)
 P
+names=$!
 sleep 1
 name() {   # a phone asks the kit for a name that only the venue's network could know
     at phone python3 -c 'import socket
@@ -152,4 +153,88 @@ systemctl start firewalld
 firewall-cmd -q --reload
 nft list table inet ovdj-kit >/dev/null 2>&1 || { echo "FAILED: the kit's own rule is not there when the firewall has started again" >&2; wrong=1; }
 shut "when the firewall has started again"
+
+# The kit reaches into no network that it is on (#918), whoever asks on it: the engine's user, or root. The venue has made-up devices, on a private
+# address, on a public one of the same network and by IPv6; and something that is on the internet, behind the venue's router.
+at venue ip addr add 203.0.113.2/24 dev cable-far; at venue ip -6 addr add 2001:db8:91::2/64 dev cable-far nodad
+at venue ip addr add 198.51.100.7/32 dev lo; at venue ip -6 addr add 2001:db8:99::7/128 dev lo nodad
+at phone ip -6 addr add fd00:42::77/64 dev wifi-far nodad
+nmcli connection modify cable ipv4.addresses 192.168.91.1/24,203.0.113.1/24 ipv6.method manual ipv6.addresses 2001:db8:91::1/64 ipv6.gateway 2001:db8:91::2
+nmcli --wait 30 connection up cable >/dev/null
+ip -6 addr add fd00:42::1/64 dev wifi nodad 2>/dev/null || true
+# the container has a way out of its own, which would be taken otherwise; and another name than a kit
+ip route replace 198.51.100.7 via 192.168.91.2
+busctl call org.freedesktop.Avahi / org.freedesktop.Avahi.Server SetHostName s ovdj
+cat >/tmp/devices.py <<'P'
+import selectors, socket, sys
+# every port that is named answers: TCP by opening, UDP by sending it back. A question for a name gets 198.51.100.7
+sel = selectors.DefaultSelector()
+for p in (22, 80, 443, 445, 554, 9100):
+    s = socket.create_server(("::", p), family=socket.AF_INET6, dualstack_ipv6=True); sel.register(s, selectors.EVENT_READ, "tcp")
+for p in (53, 123, 9999):
+    s = socket.socket(socket.AF_INET, socket.SOCK_DGRAM); s.setsockopt(socket.SOL_SOCKET, socket.SO_REUSEADDR, 1); s.setsockopt(socket.SOL_SOCKET, socket.SO_REUSEPORT, 1)
+    s.bind((sys.argv[1], p)); sel.register(s, selectors.EVENT_READ, p)
+while True:
+    for k, _ in sel.select():
+        if k.data == "tcp": k.fileobj.accept()[0].close(); continue
+        d, who = k.fileobj.recvfrom(2000)
+        if k.data == 53 and b"\0" in d[12:-4]:
+            end = d.index(b"\0", 12) + 5; a = d[end - 4:end - 2] == b"\0\1"
+            d = d[:2] + b"\x81\x80\0\1" + (b"\0\1" if a else b"\0\0") + b"\0\0\0\0" + d[12:end] + (b"\xc0\x0c\0\1\0\1\0\0\0\1\0\4" + socket.inet_aton("198.51.100.7") if a else b"")
+        k.fileobj.sendto(d, who)
+P
+pkill -P $names || true; kill $names 2>/dev/null || true
+at venue python3 /tmp/devices.py 192.168.91.2 >/tmp/devices.log 2>&1 &
+at phone python3 /tmp/devices.py 10.42.0.77 >>/tmp/devices.log 2>&1 &
+sleep 2
+# USER ADDRESS PORT
+tcp() { runuser -u "$1" -- timeout 4 bash -c "exec 3<>/dev/tcp/$2/$3" 2>/dev/null; }
+udp() { setpriv --reuid "$1" --clear-groups python3 -c 'import socket, sys
+s = socket.socket(socket.AF_INET, socket.SOCK_DGRAM); s.settimeout(2); s.sendto(b"x" * 48, (sys.argv[1], int(sys.argv[2]))); s.recv(99)' "$2" "$3" 2>/dev/null; }
+devices() {   # what the kit reaches, a word for each
+    local who p
+    for who in ovdj root; do
+        for p in 22 80 443 445 554 9100; do if tcp $who 192.168.91.2 $p; then echo "$who to $p;"; fi; done
+        for p in 203.0.113.2 2001:db8:91::2 2001:db8:99::7 10.42.0.77 fd00:42::77; do if tcp $who $p 443; then echo "$who to $p;"; fi; done
+        for p in 53 123 9999; do if udp $who 192.168.91.2 $p; then echo "$who to UDP $p;"; fi; done
+    done
+}
+found=$(devices)
+if [ -z "$found" ]; then echo "ok the kit reaches no device on the networks it is on"; else echo "FAILED: the kit reaches: "$found >&2; wrong=1; fi
+good() { if "${@:2}" >/tmp/good 2>&1; then echo "ok $1"; else echo "FAILED: not $1: $(tail -3 /tmp/good)" >&2; wrong=1; fi; }
+good "the internet, for the engine" tcp ovdj 198.51.100.7 443
+good "time from the venue's router" udp chrony 192.168.91.2 123
+# as on a real box: systemd-resolved asks, for whoever wants a name
+systemctl restart systemd-resolved; resolvectl dns cable 192.168.91.2; resolvectl domain cable '~.'
+good "names from the venue's router" bash -c 'for i in 1 2 3; do runuser -u ovdj -- resolvectl query -4 --cache=no example.com | grep 198.51.100.7 && exit; sleep 1; done; exit 1'
+good "ovdj.local, asked for on the venue's network" at venue python3 -c 'import socket, struct
+s = socket.socket(socket.AF_INET, socket.SOCK_DGRAM); s.settimeout(3); s.bind(("192.168.91.2", 0))
+s.setsockopt(socket.IPPROTO_IP, socket.IP_MULTICAST_IF, socket.inet_aton("192.168.91.2"))
+s.sendto(struct.pack("!6H", 1, 0, 1, 0, 0, 0) + b"\4ovdj\5local\0\0\1\0\1", ("224.0.0.251", 5353))
+d = s.recv(999); assert socket.inet_aton("192.168.91.1") in d or socket.inet_aton("203.0.113.1") in d, d'
+good "an address for a phone on the kit's own Wi-Fi" at phone python3 -c 'import os, socket, struct
+s = socket.socket(socket.AF_INET, socket.SOCK_DGRAM); s.settimeout(8); s.setsockopt(socket.SOL_SOCKET, socket.SO_BROADCAST, 1)
+s.setsockopt(socket.SOL_SOCKET, socket.SO_BINDTODEVICE, b"wifi-far"); s.bind(("", 68)); mac = b"\2\0\0\0\0\x55"
+s.sendto(struct.pack("!4B4s2H16s16s192x", 1, 1, 6, 0, b"abcd", 0, 0x8000, b"", mac) + b"\x63\x82\x53\x63\x35\1\1\xff", ("255.255.255.255", 67))
+d = s.recv(2000); assert d[0] == 2 and d[16:19] == bytes((10, 42, 0)), d'
+# an address from a router by cable, which the kit asks for again when half of its time is over: that question goes to the router alone
+card cable2 router 192.168.92.1
+at router dnsmasq --keep-in-foreground --conf-file=/dev/null --port=0 --interface=cable2-far --dhcp-range=192.168.92.50,192.168.92.60,2m --dhcp-leasefile=/tmp/leases --log-facility=/tmp/router --log-dhcp --user=root &
+sleep 1
+nmcli connection add type ethernet ifname cable2 con-name cable2 ipv4.method auto ipv6.method disabled >/dev/null
+good "an address from the venue's router" nmcli --wait 30 connection up cable2
+good "the same address again, when half of its time is over" bash -c 'for i in $(seq 90); do [ "$(grep -c DHCPACK /tmp/router)" -ge 2 ] && exit; sleep 1; done; cat /tmp/router; exit 1'
+if tcp root 192.168.92.1 53 || udp ovdj 192.168.92.1 67; then echo "FAILED: the kit reaches that router" >&2; wrong=1; fi
+# the firewall stopped, and the same; and this test would see it
+systemctl stop firewalld
+found=$(devices)
+if [ -z "$found" ]; then echo "ok nor with the firewall stopped"; else echo "FAILED: with the firewall stopped the kit reaches: "$found >&2; wrong=1; fi
+nft delete table inet ovdj-kit-out 2>/dev/null || true
+found=$(devices)
+for w in "ovdj to 445;" "root to 9100;" "ovdj to 203.0.113.2;" "ovdj to 2001:db8:91::2;" "ovdj to 10.42.0.77;" "ovdj to UDP 9999;"; do
+    [[ $found == *"$w"* ]] || { echo "FAILED: without the rule it is not \"$w\" either, so this shows nothing" >&2; wrong=1; }
+done
+lock
+systemctl start firewalld
+if ss -lunH | grep -q ':5355 '; then echo "FAILED: LLMNR listens, which nothing of ours uses" >&2; wrong=1; fi
 exit $wrong
