@@ -26,7 +26,7 @@ assert.deepEqual(nextUp({ background: { clip: 'a', missing: true } }), { clip: '
 assert.deepEqual([['Mozilla/5.0 (iPhone; CPU iPhone OS 19_2 like Mac OS X)', 5], ['Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7)', 5], ['Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7)', 0], ['Mozilla/5.0 (Linux; Android 16; K)', 5],
   ['Mozilla/5.0 (Windows NT 10.0; Win64; x64)', 0], ['curl', 0]].map(a => kindOf(...a)), ['iPhone', 'iPad', 'Mac', 'Android', 'Windows', 'Device']);
 assert.match(qrSvg(['110', '001']), /viewBox="0 0 10 10".*d="M4 4h2v1h-2zM6 5h1v1h-1z"/);
-// RW-58: a lane's plan in frames, and the commands of Planning (#803), as OV DJ Desktop's tst_ovcpviews.cpp and tst_ovcprules.cpp have them
+// RW-58: a lane's plan in frames, and the commands of Queue (#803), as OV DJ Desktop's tst_ovcpviews.cpp and tst_ovcprules.cpp have them
 {
   const e = (clip, more) => ({ clip, ...more }), auto = { auto: true, mix: 2000 };
   const lane = { played: [e('b', auto), e('a')], foreground: null, background: e('c'), waiting: [e('d', auto), e('e')] };

@@ -1366,7 +1366,7 @@ try {
     await small.close(); await wide.close();
   });
 
-  await check('RW-58 Planning: a song is put on a shortcut, moved and taken away, by mouse, on a tablet and on a phone (#803)', async () => {
+  await check('RW-58 Queue: a song is put on a shortcut, moved and taken away, by mouse, on a tablet and on a phone (#803)', async () => {
     await hook('/fake/ovr?on=false');
     const errors = [], sent = async () => (await log()).ran.filter(c => /^(LOADBG|MOVE|CLEAR) /.test(c) && / PLAN /.test(c));
     const last = async (n, cmd) => { for (let i = 0; i < 40 && (await sent()).length < n; i++) await sleep(50); const s = await sent(); assert.equal(s.length, n, s.join('\n')); assert.equal(s[n - 1], cmd); };
@@ -1392,7 +1392,7 @@ try {
     let [x, y, b] = await mid(w, '[data-lane="1-60"] [data-mix="0"]');
     await drag('[data-song]', b.x + 4, y);
     assert.ok(await w.isVisible('#planmark') && await w.isVisible('#planheld') && await w.isHidden('#planbin'), 'it says where it lands');
-    if (SHOTS) await w.screenshot({ path: path.join(SHOTS, 'planning-drag.png') });
+    if (SHOTS) await w.screenshot({ path: path.join(SHOTS, 'queue-drag.png') });
     await w.mouse.up();
     await last(++n, 'LOADBG 1-60 pause/organ-loop PLAN 1');
     await has(w, '1-60', ['Organ Loop', ...goal]);
@@ -1421,7 +1421,7 @@ try {
     await drag('[data-lane="1-60"] .st-p', x, y); assert.ok(await w.isHidden('#planheld')); await w.mouse.up(); await sleep(200);
     assert.equal((await sent()).length, n);
     assert.ok(await w.isVisible('#stopnow'));
-    if (SHOTS) await w.screenshot({ path: path.join(SHOTS, 'planning-wide.png') });
+    if (SHOTS) await w.screenshot({ path: path.join(SHOTS, 'queue-wide.png') });
     await w.click('#stopnow'); await w.waitForSelector('#stopnow', { state: 'hidden' });
 
     // a tablet: a finger draws a cover sideways out of the library, or rests on one of a shortcut; a quick one scrolls
@@ -1435,7 +1435,7 @@ try {
     for (let i = 1; i <= 8; i++) { await finger('touchMove', 100 + (x + 150 - 100) * i / 8, y); await sleep(20); }
     await sleep(120);
     assert.ok(await t.isVisible('#planheld'));
-    if (SHOTS) await t.screenshot({ path: path.join(SHOTS, 'planning-tablet-drag.png') });
+    if (SHOTS) await t.screenshot({ path: path.join(SHOTS, 'queue-tablet-drag.png') });
     await finger('touchEnd');
     await last(++n, `LOADBG 1-50 pause/organ-loop PLAN ${was.length + 1}`);
     await has(t, '1-50', [...was, 'Organ Loop']);
@@ -1451,7 +1451,7 @@ try {
 
     // a phone: a tap on the cover, and one on the shortcut
     const p = await open(390, 844, true);
-    const shoot = async f => { if (SHOTS) await p.screenshot({ path: path.join(SHOTS, `planning-phone-${f}.png`) }); };
+    const shoot = async f => { if (SHOTS) await p.screenshot({ path: path.join(SHOTS, `queue-phone-${f}.png`) }); };
     await sleep(200); await shoot('lanes');
     assert.ok(await fits(p));
     assert.equal(await p.isVisible('#plansongs'), false);
@@ -1486,7 +1486,7 @@ try {
     await sleep(200); await shoot('modes'); assert.ok(await fits(p));
     for (const g of [w, t, p]) assert.deepEqual(await g.$$eval('.pl-modes button', l => l.map(b => b.getBoundingClientRect()).filter(r => r.width < 43.5 || r.height < 43.5).length), 0);
     assert.ok(await w.$$eval('.pl-head', l => l.every(h => h.scrollHeight <= h.clientHeight + 1 && h.scrollWidth <= h.clientWidth + 1)), 'nothing is cut off');
-    if (SHOTS) { await w.screenshot({ path: path.join(SHOTS, 'planning-modes.png') }); await t.screenshot({ path: path.join(SHOTS, 'planning-modes-tablet.png') }); }
+    if (SHOTS) { await w.screenshot({ path: path.join(SHOTS, 'queue-modes.png') }); await t.screenshot({ path: path.join(SHOTS, 'queue-modes-tablet.png') }); }
     await mode(w, '1-20', 'shuffle').click(); await lit(w, '1-20', 'shuffle', false);
     await mode(w, '1-20', 'loop').click(); await lit(w, '1-20', 'loop', false);
     await mode(w, '1-60', 'auto').click(); await lit(w, '1-60', 'auto', false);
@@ -1495,12 +1495,12 @@ try {
 
     // Swedish and light
     const s = await open(1024, 768, true, 'sv-SE');
-    assert.equal((await s.textContent('#nav-plan')).trim(), 'Planering');
+    assert.equal((await s.textContent('#nav-plan')).trim(), 'Kö');
     await s.evaluate(() => localStorage.setItem('rinkdj.skin', 'light')); await s.reload(); await s.waitForSelector('#conn.ok'); await s.tap('#nav-plan'); await s.waitForSelector('.pl-lane');
     assert.equal(await s.locator('[data-lane="1-20"] [data-mode=shuffle]').getAttribute('title'), 'Blanda: låtarna i valfri ordning');
-    if (SHOTS) { await sleep(300); await s.screenshot({ path: path.join(SHOTS, 'planning-modes-light-sv.png') }); }
+    if (SHOTS) { await sleep(300); await s.screenshot({ path: path.join(SHOTS, 'queue-modes-light-sv.png') }); }
     await s.tap('[data-song]'); await s.waitForSelector('[data-putin]'); assert.match(await s.textContent('[data-putin]'), /^Lägg till i /);
-    await sleep(300); if (SHOTS) await s.screenshot({ path: path.join(SHOTS, 'planning-light-sv.png') });
+    await sleep(300); if (SHOTS) await s.screenshot({ path: path.join(SHOTS, 'queue-light-sv.png') });
     // only with full access
     const v = await ctx.newPage();
     await v.addInitScript(() => { const W = WebSocket; window.WebSocket = class extends W { set onmessage(f) { super.onmessage = e => f({ data: typeof e.data === 'string' ? e.data.replace('"access":"full"', '"access":"readonly"') : e.data }); } }; });
