@@ -121,7 +121,7 @@ private slots:
         QVERIFY(said[0][0].toString().contains("n Admin is always kept"));
     }
 
-    // Requirements: DC-NEWROLE
+    // Requirements: DC-196
     void another_role_is_sent_and_heard() {
         start(true);
         QCOMPARE(paired->roles().size(), 4);

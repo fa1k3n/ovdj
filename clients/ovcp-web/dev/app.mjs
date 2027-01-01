@@ -200,7 +200,7 @@ try {
     await page.context().close();
   });
 
-  await check('RW-62 RW-NEWROLE who is let in, as what and for how long; each is kept or forgotten under its cog, and Forget asks first', async () => {
+  await check('RW-62 RW-64 who is let in, as what and for how long; each is kept or forgotten under its cog, and Forget asks first', async () => {
     const page = await open(390, 844), got = async cmd => page.waitForFunction(async c => (await (await fetch('/fake/log')).json()).received.some(r => r.cmd === c), cmd);
     await fetch(BASE + '/fake/kit'); await fetch(BASE + '/fake/devices');
     await page.goto(BASE + '/'); await page.waitForSelector('#conn.ok');
@@ -246,7 +246,7 @@ try {
     await page.context().close();
   });
 
-  await check('RW-NEWROLE each role sees what it may do, and another role counts at once', async () => {
+  await check('RW-64 each role sees what it may do, and another role counts at once', async () => {
     const page = await open(1180, 820);
     await fetch(BASE + '/fake/kit'); await fetch(BASE + '/fake/level?is=line-10'); await fetch(BASE + '/fake/pairing?on=1&role=volunteer');
     await page.goto(BASE + '/'); await page.waitForSelector('#pairview:not([hidden])');
@@ -282,7 +282,7 @@ try {
     await fetch(BASE + '/fake/pairing'); await page.context().close();
   });
 
-  await check('RW-NEWROLE an Engine from before the roles is never sent a role, which is a wrong PIN there', async () => {
+  await check('RW-64 an Engine from before the roles is never sent a role, which is a wrong PIN there', async () => {
     const page = await open(390, 844), log = async () => (await (await fetch(BASE + '/fake/log')).json()).received.map(r => r.cmd);
     await fetch(BASE + '/fake/old?on=1'); await fetch(BASE + '/fake/kit'); await page.goto(BASE + '/'); await page.waitForSelector('#conn.ok');
     await page.tap('#menubtn'); await page.tap('#pairother'); await page.waitForSelector('#letqr svg'); await page.tap('[data-let=pin]');

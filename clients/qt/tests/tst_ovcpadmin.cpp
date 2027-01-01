@@ -133,7 +133,7 @@ private slots:
         QVERIFY(admin->games().isEmpty());
     }
 
-    /// Requirements: DC-100, DC-NEWROLE. What it may is asked for again when it has another role, as Engine alone knows.
+    /// Requirements: DC-100, DC-196. What it may is asked for again when it has another role, as Engine alone knows.
     void anotherRoleCountsAtOnce() {
         fake->admin = false;
         fake->role = "volunteer";

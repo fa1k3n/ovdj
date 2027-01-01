@@ -1,4 +1,4 @@
-# Requirements: RP-29, RP-30, RP-226, RP-NEWROLE
+# Requirements: RP-29, RP-30, RP-226, RP-240
 # Pairing (#5): a screen from another computer does nothing until it is paired; one on the server's own machine
 # (every screen in the other session files) is trusted.
 setup standard

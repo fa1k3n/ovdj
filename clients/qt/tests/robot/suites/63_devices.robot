@@ -8,7 +8,7 @@ Test Teardown     Screenshot If Failed
 
 *** Test Cases ***
 The First Computer Is The Admin And Stays
-    [Tags]    DC-194    DC-NEWROLE
+    [Tags]    DC-194    DC-196
     Restart OVCP Server As A Box
     ${there}=    OVCP Address
     Go To Setup    server
@@ -47,7 +47,7 @@ A Phone Is Kept And Forgotten Under Its Cog
     Should Not Be Visible    device-1
 
 Each Role Has Its Own Part Of The App
-    [Tags]    DC-NEWROLE
+    [Tags]    DC-196
     A Phone Pairs
     Text Should Contain    device-1    Phone | Connected | Volunteer
     Under The Cog    1    device-role-admin

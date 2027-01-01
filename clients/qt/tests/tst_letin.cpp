@@ -101,7 +101,7 @@ private slots:
         QVERIFY(!get("open").toBool() && get("role") == "volunteer" && code().isEmpty() && client->pin().isEmpty());
     }
 
-    // Requirements: DC-NEWROLE. `PAIR ROLE` is a wrong PIN to an engine from before the roles, which closes the way in after five.
+    // Requirements: DC-196. `PAIR ROLE` is a wrong PIN to an engine from before the roles, which closes the way in after five.
     void anOlderEngineIsNeverSentARole() {
         delete let;
         delete client;

@@ -29,8 +29,8 @@ use std::collections::HashMap;
 use serde::{Deserialize, Serialize};
 use sha2::{Digest, Sha256};
 
-pub use crate::line::Role;
 use crate::line::CODE;
+pub use crate::line::Role;
 pub use crate::words::Hashed;
 
 /// How long a PIN lasts, and a link's code.
@@ -224,18 +224,7 @@ impl From<Saved> for Screen {
         let role = s.role.unwrap_or(before);
         // one that could do everything stays
         let (left, until) = if role < Role::Dj { (s.left, s.until) } else { (None, None) };
-        Screen {
-            name: s.name,
-            key: s.key,
-            role,
-            paired: s.paired,
-            last_seen: s.last_seen,
-            secure: s.secure,
-            by: s.by,
-            way: s.way,
-            left,
-            until,
-        }
+        Screen { name: s.name, key: s.key, role, paired: s.paired, last_seen: s.last_seen, secure: s.secure, by: s.by, way: s.way, left, until }
     }
 }
 
@@ -895,9 +884,7 @@ mod tests {
     #[test]
     fn a_phone_from_before_that_is_used_on_both_networks_is_one_device() {
         let mut p = Pairing::fixed().by_way();
-        let of = |secure: bool, readonly: bool, seen: u32| {
-            json!({"name": "Phone", "token": format!("0{seen}"), "secure": secure, "readonly": readonly, "paired": seen, "last_seen": seen})
-        };
+        let of = |secure: bool, readonly: bool, seen: u32| json!({"name": "Phone", "token": format!("0{seen}"), "secure": secure, "readonly": readonly, "paired": seen, "last_seen": seen});
         p.load(&json!({"version": 1, "screens": [of(false, false, 9), of(true, true, 2)]}).to_string()).unwrap();
         let all = p.listed();
         assert_eq!((all.len(), all[0].role, all[0].paired, all[0].last_seen), (1, Role::Admin, 9, 9));
@@ -1114,7 +1101,7 @@ mod tests {
         assert_eq!(saves(&mut p), 0);
     }
 
-    /// Requirements: RP-238, RP-NEWROLE.
+    /// Requirements: RP-238, RP-240.
     #[test]
     fn an_admin_and_a_dj_are_kept_and_others_when_an_admin_says_so() {
         let mut p = Pairing::fixed().by_way();
@@ -1133,7 +1120,7 @@ mod tests {
         assert_eq!(p.set_role("Nobody", Role::Dj), Err(404));
     }
 
-    /// Requirements: RP-NEWROLE.
+    /// Requirements: RP-240.
     #[test]
     fn the_first_is_the_admin_and_after_that_the_boxs_own_codes_give_a_volunteer() {
         let mut p = Pairing::fixed().by_way();
@@ -1161,7 +1148,7 @@ mod tests {
         assert_eq!(p.pair(&pin, "E", false, "", true, 3 + PIN_MS, 0), Err(PairError::Wrong), "too old");
     }
 
-    /// Requirements: RP-NEWROLE.
+    /// Requirements: RP-240.
     #[test]
     fn the_last_admin_is_known() {
         let mut p = Pairing::fixed();
@@ -1176,7 +1163,7 @@ mod tests {
         assert!(p.last_admin("A") && !p.last_admin("B"));
     }
 
-    /// Requirements: RP-NEWROLE.
+    /// Requirements: RP-240.
     #[test]
     fn devices_from_before_the_roles_get_one() {
         let roles = |box_: bool, screens: Value| {
@@ -1205,7 +1192,7 @@ mod tests {
         assert_eq!(roles(false, json!([kept("B", 5), of("A", json!({"admin": true}))])), [(Dj, None), (Admin, None)]);
     }
 
-    /// Requirements: RP-NEWROLE, RP-188.
+    /// Requirements: RP-240, RP-188.
     #[test]
     fn an_older_engine_gives_nobody_more_than_this_one_did() {
         let mut p = Pairing::fixed();
@@ -1216,7 +1203,10 @@ mod tests {
         p.set_role("dj", Role::Dj).unwrap();
         let v: Value = serde_json::from_str(&p.to_json()).unwrap();
         // what such an engine reads
-        assert_eq!(v["screens"].as_array().unwrap().iter().map(|s| s["readonly"].as_bool()).collect::<Vec<_>>(), [Some(true), Some(true), Some(false)]);
+        assert_eq!(
+            v["screens"].as_array().unwrap().iter().map(|s| s["readonly"].as_bool()).collect::<Vec<_>>(),
+            [Some(true), Some(true), Some(false)]
+        );
         assert!(v["screens"][2].get("admin").is_none());
         // a role that only a newer one knows
         p.load(r#"{"version":1,"screens":[{"name":"Mika","token":"sha256:00","readonly":false,"role":"singer"}]}"#).unwrap();

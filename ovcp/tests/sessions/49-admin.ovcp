@@ -1,4 +1,4 @@
-# Requirements: RP-142, RP-NEWROLE
+# Requirements: RP-142, RP-240
 # An Admin reads the play log and decides what weakens it (#232), and who may do what (#846): the server's own machine, and the devices
 # that an Admin says.
 setup standard

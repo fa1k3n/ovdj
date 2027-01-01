@@ -200,7 +200,10 @@ pub fn run_in(text: &str, dir: Option<&Path>) -> Result<(), String> {
             }
             cur = name.to_string();
             if !room.screens.contains_key(&cur) {
-                room.screens.insert(cur.clone(), Screen { id: hub.connect_by(!remote, false, false, from.trim_start_matches(" remote").trim()), got: VecDeque::new(), remote });
+                room.screens.insert(
+                    cur.clone(),
+                    Screen { id: hub.connect_by(!remote, false, false, from.trim_start_matches(" remote").trim()), got: VecDeque::new(), remote },
+                );
             }
         } else if let Some(pin) = l.strip_prefix("pin ") {
             hub.pairing.set_pin(pin.trim(), now);

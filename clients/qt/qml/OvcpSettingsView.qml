@@ -89,8 +89,8 @@ Item {
         spacing: 14
         Tab { is: "server"
         // how it is reached, and how it is (#737)
-        Item { width: parent.width; height: 40
-            Segments { named: "engine"; visible: !Ovcp.limited; on: v.part; all: [{ is: "connection", name: qsTr("Connection") }, { is: "health", name: qsTr("Health") }]; onChosen: is => v.part = is }
+        Item { visible: !Ovcp.limited; width: parent.width; height: 40
+            Segments { named: "engine"; on: v.part; all: [{ is: "connection", name: qsTr("Connection") }, { is: "health", name: qsTr("Health") }]; onChosen: is => v.part = is }
             Segments { named: "health-for"; visible: v.part === "health" && EngineHealth.there; x: Math.floor(parent.width - width); on: EngineHealth.game ? "game" : "hour"
                        all: [{ is: "hour", name: qsTr("Last hour") }, { is: "game", name: qsTr("This game") }]; onChosen: is => EngineHealth.game = is === "game" }
         }

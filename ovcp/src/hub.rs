@@ -960,7 +960,8 @@ impl Hub {
         }
         out.lines.extend(reply.into_iter().map(|l| (id, l)));
         self.send(fx, &mut out);
-        let started: Vec<Addr> = out.audio[told..].iter().filter_map(|a| if let Audio::Start { lane, .. } = a { Some(*lane) } else { None }).collect();
+        let started: Vec<Addr> =
+            out.audio[told..].iter().filter_map(|a| if let Audio::Start { lane, .. } = a { Some(*lane) } else { None }).collect();
         started.into_iter().for_each(|lane| self.started_by(id, lane));
         for a in &out.audio[told..] {
             if let Audio::Start { lane, clip, from, .. } = a
@@ -999,7 +1000,10 @@ impl Hub {
     fn scorers(&self, lane: Addr, clip: &str) -> bool {
         let (lane, all) = (lane.to_string(), self.automation.json());
         all.as_array().into_iter().flatten().filter(|i| i["script"] == "goal-song" && i["on"] == true).any(|i| {
-            let of = |side: &str| i["params"][side] == lane.as_str() && i["params"][format!("{side}_players")].as_array().is_some_and(|all| all.iter().any(|p| p["clip"] == clip));
+            let of = |side: &str| {
+                i["params"][side] == lane.as_str()
+                    && i["params"][format!("{side}_players")].as_array().is_some_and(|all| all.iter().any(|p| p["clip"] == clip))
+            };
             of("home") || of("away")
         })
     }
@@ -2759,7 +2763,11 @@ impl Hub {
                 let told = self.told_shut.as_ref() == Some(&(from.clone(), to_all));
                 if left > 0 && !told {
                     let minutes = left.div_ceil(60_000);
-                    let why = if to_all { msg!("pairing.password_closed", minutes = minutes) } else { msg!("pairing.password_closed_to_one", minutes = minutes) };
+                    let why = if to_all {
+                        msg!("pairing.password_closed", minutes = minutes)
+                    } else {
+                        msg!("pairing.password_closed_to_one", minutes = minutes)
+                    };
                     self.warn_into(why, &mut out);
                 }
                 self.told_shut = (left > 0).then_some((from, to_all));
@@ -5227,7 +5235,7 @@ mod tests {
         assert!(matches!(&ops(h.line(desk, "STREAMING SPOTIFY KEEP ON", 0))[..], [JobOp::Keep(Some((who, _)), true)] if who == "Desk"));
     }
 
-    /// Requirements: RP-NEWROLE.
+    /// Requirements: RP-240.
     #[test]
     fn a_role_counts_at_once_and_what_was_answered_before_is_not_told_again() {
         let (mut h, admin, paired) = boxed();
@@ -5263,7 +5271,7 @@ mod tests {
         assert_eq!(lines(&h.line(admin, "ROLE Tablet DJ", 0)), ["404 ROLE ERROR no device called Tablet is paired"]);
     }
 
-    /// Requirements: RP-NEWROLE.
+    /// Requirements: RP-240.
     #[test]
     fn there_is_an_admin_left_whatever_they_do_to_each_other() {
         let (mut h, a, _) = boxed();
@@ -5295,7 +5303,7 @@ mod tests {
         assert_eq!(lines(&h.line(own, "UNPAIR B", 0))[0], "202 UNPAIR OK");
     }
 
-    /// Requirements: RP-29, RP-NEWROLE.
+    /// Requirements: RP-29, RP-240.
     #[test]
     fn a_paired_device_has_its_own_name_and_no_other() {
         let (mut h, admin, _) = boxed();
@@ -5315,7 +5323,7 @@ mod tests {
         assert!(lines(&h.line(own, "REQ 8 PAIR", 0))[1].contains(&pin));
     }
 
-    /// Requirements: RP-NEWROLE.
+    /// Requirements: RP-240.
     #[test]
     fn a_volunteer_stops_only_what_a_volunteer_started() {
         let (mut h, _, _) = boxed();
