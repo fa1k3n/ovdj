@@ -1703,7 +1703,7 @@ try {
     const ran = async () => (await log()).ran.filter(c => /^(LOADBG|CLEAR) /.test(c));
     const A = 'goals/unstoppable', B = 'goals/rock-the-rink', C = 'goals/glory-days', add = `#dclips [data-add="${B}"]`, rm = n => `#dqueue [data-rm="${n}"]`;
     /** Held down by the mouse or a finger while `meanwhile` happens; what was sent for it, and how far the row would have moved. */
-    const hold = async (touch, sel, meanwhile) => {
+    const hold = async (touch, sel, meanwhile, ms = 300) => {
       // the lane as it is at the start of each: a song plays, and three come up
       await hook('/fake/play?lane=1-40&now=1&clip=' + C);
       await hook('/fake/empty?lane=1-40');
@@ -1714,7 +1714,7 @@ try {
       const r = await p.locator(sel).boundingBox(), x = r.x + r.width / 2, y = r.y + r.height / 2, n = (await ran()).length, rows = await p.$eval('#dqueue', e => e.offsetHeight);
       if (touch === 'space') { await p.focus(sel); await p.keyboard.down(' '); }
       else if (touch) await cdp.send('Input.dispatchTouchEvent', { type: 'touchStart', touchPoints: [{ x, y }] }); else { await p.mouse.move(x, y); await p.mouse.down(); }
-      await hook(meanwhile); await sleep(300);
+      await hook(meanwhile); await sleep(ms);
       const by = await ran();
       if (touch === 'space') await p.keyboard.up(' ');
       else if (touch) await cdp.send('Input.dispatchTouchEvent', { type: 'touchEnd', touchPoints: [] }); else await p.mouse.up();
@@ -1726,6 +1726,14 @@ try {
       const r = await hold('space', rm(3), '/fake/play?lane=1-40');
       assert.deepEqual(r.sent, ['CLEAR 1-40 2'], 'the space bar: the next song starts, and the songs move up');
       assert.deepEqual(await songs(), [B]);
+    }
+    // for more than 5 s: the list is drawn again under it, with another song there, and the press counts no more (#941)
+    for (const [touch, how] of [[false, 'the mouse'], [true, 'a finger'], ['space', 'the space bar']]) {
+      const r = await hold(touch, rm(2), '/fake/play?lane=1-40', 5500);
+      assert.deepEqual([r.sent, await songs()], [[], [B, C]], how + ': held for too long');
+      if (touch !== true) await p.waitForFunction(() => document.getElementById('toast').textContent.includes('too long'));
+      await p.click(rm(2)); await sleep(200);
+      assert.deepEqual(await songs(), [B], how + ': the next press counts');
     }
     for (const touch of [false, true]) {
       const how = touch ? 'a finger' : 'the mouse';
