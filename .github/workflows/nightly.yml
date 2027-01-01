@@ -172,6 +172,8 @@ jobs:
         run: sudo packaging/kit/image/test-sound.sh localhost/ovdj-kit
       - name: Screens reach it by the cable and by Wi-Fi (#653), and nothing passes between the two (#669)
         run: sudo packaging/kit/image/test-network.sh localhost/ovdj-kit
+      - name: The music waits for no network when it starts (#833)
+        run: sudo packaging/kit/image/test-start.sh localhost/ovdj-kit
       - name: Nothing of whoever had it is left when it is emptied (#666)
         run: sudo packaging/kit/image/test-empty.sh localhost/ovdj-kit
       - name: Its packages (an SBOM, #665)

@@ -169,10 +169,11 @@ UID: KT-15
 STATUS: Draft
 PRIORITY: M
 VERIFICATION: T
-ISSUES: #532
+ISSUES: #532, #833
 TITLE: How long a start takes
-STATEMENT: From when the power comes, the display moves within 15 seconds, and says that the box is ready, with the address, within 90 seconds.
-VERIFIED_BY: G14 step 5
+STATEMENT: From when the power comes, the display shows something within 5 seconds, and a song can be played within 20 seconds. The music waits for no network.
+VERIFIED_BY: packaging/kit/image/test-start.sh; G14 step 5
+COMMENT: The owner's goal of 2027-01-01. Before it, the music could play about 27 seconds after the kernel had started, and the Pi's own start comes before that. The 5 seconds are not reached yet.
 
 [REQUIREMENT]
 UID: KT-16

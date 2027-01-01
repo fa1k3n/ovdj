@@ -297,10 +297,18 @@ by_cable() {
     fi
 }
 
-# At every start, before anything of the user's runs: a kit that was set up by an older version gets what that one forgot.
+# At every start: a kit that was set up by an older version gets what that one forgot. "sound" is what has to be there before anything of the user's
+# runs, and the music waits for it: nothing in it asks the network, the firewall or systemd. "network" is the rest, and nothing waits for that (#833).
 start() {
+    case ${1:-all} in all | sound | network) ;; *) die "$usage" ;; esac
     # first: whatever else fails here, the sound does not come back louder than what was chosen
-    if id -u $WHO >/dev/null 2>&1; then level_kept "$(level_now)" || say "the output level could not be set"; may_play; headphones; by_cable; systemctl enable --now ovdj-kit-closed.service; fi
+    if [ "${1:-all}" != network ] && id -u $WHO >/dev/null 2>&1; then level_kept "$(level_now)" || say "the output level could not be set"; may_play; headphones; fi
+    [ "${1:-all}" != sound ] || return 0
+    if id -u $WHO >/dev/null 2>&1; then
+        by_cable
+        # "enable" makes systemd read all its files anew
+        if systemctl -q is-enabled ovdj-kit-closed.service 2>/dev/null; then systemctl start ovdj-kit-closed.service; else systemctl enable --now ovdj-kit-closed.service; fi
+    fi
     if [ "$(own_now)" = waits ] && ! waits; then own_again waits; fi
     # before #664 the venue's network was let in as its own. Engine itself says no to plain text there, also until it is joined anew
     if [ -f "$VENUE" ] && grep -qx zone=ovdj "$VENUE"; then network "$VENUE" "OV DJ venue" "$(kept "$VENUE" ssid)" "$(kept "$VENUE" psk)" venue; fi

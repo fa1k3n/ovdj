@@ -2417,7 +2417,9 @@ written down as an issue, before the box goes to a venue.
 4. **The plate and the feet.** On a table, the box does not rock, and the cables at the back do not tip it. → **Pass**.
 
 **First start**
-5. **Boot time.** Switch on and time it. → **Pass**: the display moves within 15 s, and says **Ready** with the address within 90 s.
+5. **Boot time** (#833), with a stopwatch, at the box's **second** start: a first one sets it up, and one after an update is slower too. Pair OV DJ Desktop on a cable or a phone first, and switch the
+   box off. Start the watch with the rocker, and write down: when the display shows something, when it says **Ready**, and when the phone or Desktop is connected and **Home goal** is heard. Do it three
+   times. → **Pass**: a song within 20 s. The goal for the display is 5 s: write down what it is. If it took longer, save `systemd-analyze` and `journalctl -b -o short-monotonic` from the box with the numbers on #833.
    Then open the address on a phone and press **Home goal**, with nothing else done to the box since it was switched on. → **Pass**: the song is heard from the RCA output (#652).
    A guide opened on the phone when it connected: press **Skip** for now. The laptop asks too, when OV DJ Desktop connects on the box's Wi-Fi: skip it there as well.
    - **The first start's guide** (#641), when nothing plays: on the phone, **Setup › Network**, **Guide**, **Open**. Choose the country, **Its own network**, and a name and a password of

@@ -16,7 +16,18 @@ COPY packaging/kit/image/ovdj-kit.txt /usr/share/ovdj/kit/
 RUN rm /usr/lib/greenboot/check/required.d/01_repository_dns_check.sh /usr/lib/greenboot/check/wanted.d/01_update_platforms_check.sh \
  && systemctl disable sshd.service fdo-client-linuxapp.service rpm-ostree-countme.timer fwupd-refresh.timer ModemManager.service \
  && systemctl mask bootc-fetch-apply-updates.timer rpm-ostreed-automatic.timer \
- && systemctl enable ovdj-kit-grow.service ovdj-kit-start.service ovdj-kit-network.service ovdj-kit-closed.service ovdj-kit-first-start.service ovdj-update-state.service ovdj-panel.service ovdj-empty-now.service \
+ && systemctl enable ovdj-kit-grow.service ovdj-kit-start.service ovdj-kit-start-network.service ovdj-kit-network.service ovdj-kit-closed.service ovdj-kit-first-start.service ovdj-update-state.service ovdj-panel.service ovdj-empty-now.service \
  && echo "$VERSION" >/usr/share/ovdj/kit/version
+# From the power to the music in 20 s (#833). The music waits for no network: the user that plays may run before there is one, and greenboot asks
+# only the engine, which is on the box itself. And what other computers have, but no box, is not looked for at each start.
+RUN sed -i -E '/^After=/{s/ ?(network|nss-user-lookup)\.target//g; s/remote-fs/local-fs/}' /usr/lib/systemd/system/systemd-user-sessions.service \
+ && grep -qx 'After=local-fs.target home.mount' /usr/lib/systemd/system/systemd-user-sessions.service \
+ && rm /usr/lib/systemd/system/greenboot-healthcheck.service.d/10-network-online.conf \
+ && cd /usr/lib/systemd/system-generators \
+ && rm podman-system-generator systemd-clonesetup-generator systemd-cryptsetup-generator systemd-factory-reset-generator systemd-hibernate-resume-generator systemd-integritysetup-generator systemd-ssh-generator systemd-tpm2-generator systemd-veritysetup-generator \
+ && systemctl mask dm-event.socket lvm-devices-import.path lvm-devices-import.service lvm2-lvmpolld.socket lvm2-monitor.service
+# a smaller first system (dracut.conf.d/90-ovdj-kit.conf); dracut says "0" also when it left something out
+RUN cd /usr/lib/modules/* && rm initramfs.img && dracut -f --no-hostonly --reproducible --kver "${PWD##*/}" initramfs.img >/tmp/dracut 2>&1 || { cat /tmp/dracut; exit 1; } \
+ && lsinitrd -m initramfs.img | grep -x ostree && lsinitrd -m initramfs.img | grep -x bootc && chmod 644 initramfs.img && rm -rf /tmp/dracut /var/log/* /var/tmp/*
 LABEL org.opencontainers.image.title="OV DJ kit" org.opencontainers.image.version="${VERSION}" containers.bootc=1
 RUN bootc container lint

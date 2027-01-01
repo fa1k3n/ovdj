@@ -24,9 +24,21 @@ podman run --rm --security-opt label=disable -v "$work/fw:/fw" "$fedora" bash -e
 loop=$(losetup -fP --show "$out")
 udevadm settle
 esp=$(lsblk -rno PATH,PARTTYPE "$loop" | awk '$2 == "c12a7328-f81f-11d2-ba4b-00a0c93ec93b" { print $1 }')
+# GRUB's menu is not waited for (#833): it comes when Esc or F4 is held
+root=$(lsblk -rnbo SIZE,PATH "$loop" | grep "${loop}p" | sort -rn | awk '{ print $2; exit }')
+mount "$root" "$work/card"
+grub=$work/card/boot/grub2/grub.cfg
+sed -i 's/^set timeout_style=menu$/set timeout_style=hidden/; s/^set timeout=1$/set timeout=0/' "$grub"
+[ "$(grep -cxE 'set timeout_style=hidden|set timeout=0' "$grub")" = 2 ] || { echo "make-card: GRUB's file is not as it was" >&2; exit 1; }
+umount "$work/card"
+
 mount "$esp" "$work/card"
 cp -r "$work/fw/boot/efi/." "$work/card/"
 cp "$work/fw/usr/share/uboot/rpi_arm64/u-boot.bin" "$work/card/rpi-u-boot.bin"
+# U-Boot waits 2 s for a key (#833). One second, and not none: with 0 this U-Boot starts nothing at all, as its menu of what there is to start has the
+# same setting. Nor is its look for USB left out, which takes a while too: a kit on a USB disk would not start. Both tried on QEMU's raspi4b and raspi3b
+LC_ALL=C sed -i 's/\x00bootdelay=2\x00/\x00bootdelay=1\x00/' "$work/card/rpi-u-boot.bin"
+grep -qaP '\x00bootdelay=1\x00' "$work/card/rpi-u-boot.bin" || { echo "make-card: U-Boot is not as it was" >&2; exit 1; }
 # the box (#532): the display on SPI, and the Pi's activity lamp on the front
 cat >>"$work/card/config.txt" <<'EOF'
 
@@ -38,6 +50,10 @@ dtoverlay=act-led,gpio=17
 # no Bluetooth: the box has no use for it (#668)
 dtoverlay=disable-bt
 [all]
+# a quicker start (#833): no colours on a screen that nobody has, no wait, and full speed for the first 30 s
+disable_splash=1
+boot_delay=0
+initial_turbo=30
 EOF
 sed 's/$/\r/' "$here/ovdj-kit.txt" >"$work/card/ovdj-kit.txt"
 for f in overlays/act-led.dtbo overlays/disable-bt.dtbo start4.elf fixup4.dat bcm2711-rpi-4-b.dtb config.txt rpi-u-boot.bin EFI/BOOT ovdj-kit.txt; do
