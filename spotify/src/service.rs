@@ -1677,7 +1677,7 @@ mod tests {
         me.http = reqwest::Client::builder().no_proxy().resolve("api.spotify.com", "127.0.0.1:1".parse().unwrap()).build().unwrap();
         let log_in = |who: &str| {
             let saved = Saved { client_id: "abc".into(), refresh: "r".into(), user: Some(who.into()) };
-            let token = webapi::Token { access: format!("token of {who}"), until: Instant::now() + Duration::from_secs(3600) };
+            let token = webapi::Token { access: format!("token of {who}"), until: Instant::now() + Duration::from_secs(3600), playlists: true };
             s.clone().web_login(s.next_turn(), saved, Some(token))
         };
         log_in("Robin").await;
@@ -2177,7 +2177,7 @@ mod tests {
             let (mut s, _) = spotify();
             let me = Arc::get_mut(&mut s).unwrap();
             me.token_url = url;
-            let old = webapi::Token { access: "old".into(), until: Instant::now() };
+            let old = webapi::Token { access: "old".into(), until: Instant::now(), playlists: true };
             *me.web.get_mut() = Some((Saved { client_id: "abc".into(), refresh: "r".into(), user: None }, Some(old)));
             *me.who.lock().unwrap() = Some("Robin".into());
             me.next_turn();
