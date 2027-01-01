@@ -260,7 +260,8 @@ may_play() {
     done
     # PipeWire answers nobody without one, and Engine makes none, as a desktop's programs do
     if [ ! -s "$HOME_OF/.config/pulse/cookie" ]; then
-        theirs sh -c 'umask 077; mkdir -p "$1" && head -c 256 /dev/urandom >"$1/cookie"' sh "$HOME_OF/.config/pulse" || say "PipeWire may not let OV DJ Engine in: there may be no sound"
+        # a new file in its place: what is there may be a pipe, which would wait for ever (#891)
+        theirs sh -c 'umask 077; mkdir -p "$1" && new=$(mktemp "$1/.cookie.XXXXXX") && head -c 256 /dev/urandom >"$new" && mv -fT "$new" "$1/cookie"' sh "$HOME_OF/.config/pulse" || say "PipeWire may not let OV DJ Engine in: there may be no sound"
     fi
 }
 
@@ -542,7 +543,7 @@ level_now() {
 level_kept() {
     local volume mine="$HOME_OF/.config/wireplumber/wireplumber.conf.d/60-ovdj-kit.conf"
     # the user's own files win over that one, and an older version wrote full volume there. As that user: it is their folder
-    if grep -qs default-sink-volume "$mine"; then theirs sed -i /default-sink-volume/d "$mine" || return 1; fi
+    if [ -f "$mine" ] && grep -qs default-sink-volume "$mine"; then theirs sed -i /default-sink-volume/d "$mine" || return 1; fi
     volume=$(python3 "$SHARE/level.py" volume "$1") || return 1
     mkdir -p "$(dirname "$WIREPLUMBER")" || return 1
     printf '# Written by ovdj-kit at every start (#736): Output level %s\nwireplumber.settings = {\n  device.restore-routes = false\n  device.routes.default-sink-volume = %s\n}\n' \

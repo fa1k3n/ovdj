@@ -59,6 +59,17 @@ if /usr/libexec/ovdj/ovdj-usb add sda1 >>/tmp/out; then echo "FAILED: a stick is
 now() { (cd "$1" && find . -printf '%p %u %g %m %l\n' | grep -v '^\./group-\? ' | sort); }
 diff <(now /tmp/etc.was) <(now /etc) >&2 || { echo "FAILED: root wrote in /etc" >&2; exit 1; }
 rm /home/ovdj/.config /home/ovdj/Music/USB; mv /home/ovdj/was /home/ovdj/.config; rm /home/ovdj/.config/pulse/cookie
+# pipes in place of its files: nothing waits for somebody to write in them
+mkdir -p /home/ovdj/.config/wireplumber/wireplumber.conf.d
+for f in pulse/cookie wireplumber/wireplumber.conf.d/60-ovdj-kit.conf ovdj/default.toml; do
+    [ ! -e /home/ovdj/.config/$f ] || mv /home/ovdj/.config/$f /tmp/"${f##*/}"
+    as-ovdj mkfifo /home/ovdj/.config/$f
+done
+rm /etc/ovdj-kit/headphones-once
+timeout 60 ovdj-kit start >>/tmp/out || { echo "FAILED: the start waits for a pipe" >&2; exit 1; }
+may "after pipes in the place of its files"
+rm /home/ovdj/.config/wireplumber/wireplumber.conf.d/60-ovdj-kit.conf /home/ovdj/.config/ovdj/default.toml
+for f in wireplumber/wireplumber.conf.d/60-ovdj-kit.conf ovdj/default.toml; do [ ! -e /tmp/"${f##*/}" ] || cp -p /tmp/"${f##*/}" /home/ovdj/.config/$f; done
 # and a folder of root's, which an older version left, is no hindrance
 mkdir /home/ovdj/Music/USB
 /usr/libexec/ovdj/ovdj-usb add sda1 >>/tmp/out

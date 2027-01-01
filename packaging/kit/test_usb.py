@@ -15,7 +15,7 @@ class Sticks(unittest.TestCase):
         for d in "bin", "dev", "Music", "run":
             (self.t / d).mkdir()
         # what is mounted has something in it, or its folder is one that a power cut left
-        for name, does in {"mount": 'for at; do :; done; touch "$at/song.mp3"', "umount": 'rm "$2/song.mp3"', "lsblk": ":", "runuser": 'shift 3; exec "$@"'}.items():
+        for name, does in {"mount": 'for at; do :; done; touch "$at/song.mp3"', "umount": 'rm "$(cat "$OVDJ_USB_RUN/${3##*/}")/song.mp3"', "lsblk": ":", "runuser": 'shift 3; exec "$@"'}.items():
             (self.t / "bin" / name).write_text(f"#!/bin/sh\n{does}\n")
             (self.t / "bin" / name).chmod(0o755)
         self.env = os.environ | {"PATH": f"{self.t}/bin:{os.environ['PATH']}:/usr/sbin", "OVDJ_MUSIC": str(self.t / "Music"), "OVDJ_USB_RUN": str(self.t / "run"), "OVDJ_DEV": str(self.t / "dev")}
@@ -90,6 +90,18 @@ class Sticks(unittest.TestCase):
         self.assertEqual(self.folders(), [b"system"])
         self.usb("remove", "sda1")
         self.assertEqual(self.folders(), [])
+
+    def test_a_link_that_comes_while_it_is_laid(self):
+        """Somebody changes the folder for a link when it has been looked at, and before the mount (#891)."""
+        elsewhere = self.t / "etc"
+        elsewhere.mkdir()
+        self.stick("exfat", "system")
+        at = self.t / "Music/USB/system"
+        mount = self.t / "bin/mount"
+        mount.write_text(f'#!/bin/sh\nmv "{at}" "{at}.was"; ln -s "{elsewhere}" "{at}"\n' + mount.read_text())
+        self.usb("add", "sda1")
+        self.assertEqual(os.listdir(elsewhere), [])
+        self.assertEqual(os.listdir(f"{at}.was"), ["song.mp3"], "it is laid in the folder that was looked at")
 
     def test_one_without_a_name_and_two_with_the_same(self):
         self.assertRegex(self.named("exfat", ""), r"^[0-9A-F]{4}-[0-9A-F]{4}$")

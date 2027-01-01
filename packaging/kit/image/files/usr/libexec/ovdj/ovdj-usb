@@ -68,7 +68,8 @@ add)
     at=$MUSIC/USB/$name
     for n in 2 3 4 5 6 7 8 9; do [ ! -e "$at" ] || at="$MUSIC/USB/$name $n"; done
     theirs mkdir "$at" && straight "$at" || exit 1
-    if ! mount -t "${type:-$(of TYPE)}" -o "$options" "$dev" "$at"; then theirs rmdir "$at"; exit 1; fi
+    # From inside the folder, once it is seen where that is: who changes the way there meanwhile changes nothing
+    if ! (cd -P "$at" && [ "$PWD" = "$way${at#"$MUSIC"}" ] && mount -c -t "${type:-$(of TYPE)}" -o "$options" "$dev" .); then theirs rmdir "$at"; exit 1; fi
     printf %s "$at" >"$RUN/$part"
     look
     echo "$part: the songs of $name"
@@ -76,8 +77,8 @@ add)
 remove)
     [ -e "$RUN/$part" ] || exit 0
     at=$(cat "$RUN/$part")
-    # a song may still be read from it
-    if straight "$at"; then umount -l "$at"; else umount -l "$dev"; fi
+    # By the stick and not by the folder, where there may be a link now. Lazily: a song may still be read from it
+    umount -A -l "$dev"
     theirs rmdir "$at"; theirs rmdir "$MUSIC/USB" 2>/dev/null
     rm "$RUN/$part"
     look
