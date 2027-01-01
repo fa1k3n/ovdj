@@ -1822,12 +1822,12 @@ Needs: the standard game with songs, the clock not started, and nothing playing.
 Covers: RW-58, RW-61
 Needs: C1 with full access, the standard game with songs, and the desk's **Set list** open under **Covers** beside it.
 
-1. Press **Planning** on a tablet. → The library at the left, and each shortcut with its songs as covers, as on the desk.
+1. Press **Queue** on a tablet. → The library at the left, and each shortcut with its songs as covers, as on the desk.
 2. Draw a cover sideways out of the library to **Home goal**. → A line says where it lands. Let go. → It is there, and on the desk.
 3. Rest a finger on that cover until it lifts, and draw it to **Break music**. → It has moved, on the desk too. Draw a finger quickly over the
    covers instead. → They scroll, and nothing moves.
 4. Rest on it again, and draw it down to **Take away**. → It is gone from the shortcut, and still in the library.
-5. Press **Planning** on a phone, then **Library**, a song, and **Add to Home goal**. → It is last on **Home goal**.
+5. Press **Queue** on a phone, then **Library**, a song, and **Add to Home goal**. → It is last on **Home goal**.
 6. Tap it there, and press **Take away**. → It is gone.
 7. Play **Home goal** and tap the song that plays. → It cannot be moved. **Fade out** and **Stop now** are at the bottom.
 8. On the phone, press the three switches of **Break music** one after the other. → Each says what it does now: plays on by itself, shuffle,
@@ -1893,7 +1893,7 @@ Needs: D1, headphones in the laptop.
 
 ### D3. Talk to the arena **[HW] [2 PC]**
 
-Covers: DC-95, RP-130, RP-131, SD-28
+Covers: DC-95, DC-151, RP-130, RP-131, SD-28
 Needs: D1 and a microphone. Turn the Engine computer's loudspeakers down first, or sit in another room.
 
 1. Look at **Announce** in **In-game**. → **Announce**, as before. The microphone is off until you turn it on.
@@ -1905,7 +1905,9 @@ Needs: D1 and a microphone. Turn the Engine computer's loudspeakers down first, 
 6. Switch off the laptop's Wi-Fi while you talk. → The music comes back by itself within a second.
 7. With a Stream Deck: hold its **Announce** key and speak. → The same, also when the key is set to **On and off**.
 8. With a third computer or a second desk: talk from both. → The second one sees who is talking, and is not heard.
-9. Switch the microphone off. → **Announce** is a normal button again.
+9. Hold **Hold to talk** with the mouse and speak. While you hold it, press **F3**, and then let go of the mouse. → The song of **Penalty** starts. When you
+   let go, **Talking** is gone, nobody hears you any more, and the music is as loud as before (#873).
+10. Switch the microphone off. → **Announce** is a normal button again.
 
 ### D4. The network is bad **[HW] [2 PC]**
 
