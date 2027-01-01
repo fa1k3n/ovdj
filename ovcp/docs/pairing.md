@@ -18,7 +18,7 @@ Anyone on the arena's Wi-Fi could otherwise play anything, delete sessions or st
   types the PIN and a name, and the device gets a token that it keeps (the web screen in `localStorage`) and
   sends with every HELLO after. Five wrong PINs from one address close pairing for that address for 5 minutes, the
   next five for 10, and so on up to an hour, and 20 from all of them together close it for everybody (#924), of which one
-  address counts for five at most: a PIN cannot be guessed, and one device cannot shut the others out. The paired devices get a `WARNING` each time it closes for everybody. The wrong ones are
+  address counts for five at most: a PIN cannot be guessed, and one device cannot shut the others out. The paired devices get a `WARNING` each time it closes, for everybody or for one address. The wrong ones are
   counted over PINs that come and go, until a device pairs or a day has passed without one (#668).
   The log has the first few of them, and then one line a minute with how many more there were (#802).
 - **A phone pairs with a QR code** (#764), on a box: an Admin's device shows it, and it holds a link, `http://ovdj.local/p/<code>`, that lets one
@@ -30,7 +30,7 @@ Anyone on the arena's Wi-Fi could otherwise play anything, delete sessions or st
 - **A box lets a Volunteer or a Viewer in for 6 hours** (#770), and forgets it then, with nobody to remember it. Never while it is
   in use: when the 6 hours are over it is forgotten 15 minutes after it was last connected. While the box is off time counts only when the clock is
   known to be right, from the internet; else the hours stand still. An Admin lets one in for good with `KEEP`, and takes
-  that back. A DJ and an Admin stay until they are forgotten (#924). On an ordinary computer a device is let in for good, as ever.
+  that back. A DJ and an Admin stay until they are forgotten (#924), also one that is given a lower role later: its 6 hours begin with `KEEP … OFF`. On an ordinary computer a device is let in for good, as ever.
 - **OV DJ Desktop may pair with a password** (#763), on a box and only on its own encrypted port, 5273, never from a web page: that computer is an Admin, and stays until
   it is forgotten. The password is 8 to 128 characters and not one of the first that are guessed (`cracklib`). Only a salted hash of it is on the box (PBKDF2,
   600,000 rounds), and it is in no log. Wrong ones close it for a while, as with the PIN but counted for themselves: the PIN works on. Changing or
@@ -44,7 +44,7 @@ Anyone on the arena's Wi-Fi could otherwise play anything, delete sessions or st
   needs `ovcp.origins` too. A client with no Origin (not a browser) is let through: pairing covers it. TCP has no
   Origin.
 
-**There is always an Admin.** The first device that pairs is one, as is one that comes by the Engine password, and a device on Engine's own
+**There is an Admin from the first pairing on.** The first device that pairs with Engine's own PIN is one, unless it asks for `READONLY` (the next one is then), as is one that comes by the Engine password, and a device on Engine's own
 computer, whatever name it has. The only Admin cannot be forgotten or given another role, except on that computer (`sudo ovdj-kit admin NAME` on a kit).
 Devices from before the roles: an admin, and one that paired by the password, is an Admin; a read-only one is a Viewer; any other is a DJ and
 stays. If that leaves no Admin, it is the one of them that paired first. The file still says `readonly` for a Volunteer and a Viewer, so that an older
