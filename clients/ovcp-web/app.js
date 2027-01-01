@@ -2014,7 +2014,7 @@ function main() {
     const feed = feedOf(m, S.ovr, 'gametime');
     const src = `<small class="src${feed.adapter !== 'off' && feed.state !== 'ok' ? ' late' : ''}">${feedText(feed)}</small>`;
     const rec = m.mismatch && m.matchdata && m.matchdata.score;
-    const other = rec ? `<small class="rec">${tr('{site} has {score}', { site: SITES[m.matchdata.adapter] || 'OVR', score: `${rec.home}–${rec.away}` })}</small>` : '';
+    const other = rec && S.show.score ? `<small class="rec">${tr('{site} has {score}', { site: SITES[m.matchdata.adapter] || 'OVR', score: `${rec.home}–${rec.away}` })}</small>` : '';
     const st = gameStart();
     const pre = !m.final && !per && !m.clock && st != null;
     const perTxt = m.final ? tr('Final') : per === 'OT' ? tr('Overtime') : per ? periodWord(S.sport, per) : tr('Not started');

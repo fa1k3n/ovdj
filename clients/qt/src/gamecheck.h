@@ -41,8 +41,9 @@ class GameCheck : public QObject {
     Q_PROPERTY(bool playing READ playing NOTIFY changed)
     /// Somebody looks at it: it follows what changes.
     Q_PROPERTY(bool watched READ watched WRITE setWatched NOTIFY watchedChanged)
-    /// What is open over the page: "", "songs" or "sound".
+    /// The game page shows the score: the check is for a game (#920).
     Q_PROPERTY(bool game READ game NOTIFY changed)
+    /// What is open over the page: "", "songs" or "sound".
     Q_PROPERTY(QString open MEMBER m_open NOTIFY openChanged)
 
 public:

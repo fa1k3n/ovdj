@@ -1401,7 +1401,8 @@ mod tests {
     /// Requirements: RP-240.
     #[test]
     fn what_a_game_page_shows_comes_with_the_game_type_and_the_session() {
-        let mut h = hub();
+        let disk = crate::state::MemStore::default();
+        let mut h = hub().with_store(Box::new(disk.clone()));
         let id = h.connect();
         let show = |h: &Hub| h.core.info(None, 0).unwrap()["show"].clone();
         let say = |h: &mut Hub, line: &str| lines(&h.line(id, line, 0)).iter().map(|l| l.to_string()).collect::<Vec<_>>();
@@ -1418,8 +1419,10 @@ mod tests {
         assert!(checked(&mut h).contains(&"ovr".into()) && checked(&mut h).contains(&"scoreboard".into()));
         assert_eq!(say(&mut h, "GAMETYPE SHOW SCORE OFF")[1], r#"{"show":{"score":false,"clock":true}}"#);
         assert!(!checked(&mut h).contains(&"ovr".into()) && checked(&mut h).contains(&"scoreboard".into()), "the clock may be the board's");
+        h.game.gametime = Some(crate::game::TimeAdapter::Ovr);
+        assert!(checked(&mut h).contains(&"ovr".into()), "the clock that is shown is the site's");
         say(&mut h, "gametype show clock off");
-        assert!(!checked(&mut h).contains(&"scoreboard".into()));
+        assert!(!checked(&mut h).contains(&"scoreboard".into()) && !checked(&mut h).contains(&"ovr".into()));
         let none = json!({"score": false, "clock": false});
         assert_eq!(show(&h), none);
         assert!(say(&mut h, "SESSION SAVE s")[0].starts_with("20"));
@@ -1432,6 +1435,10 @@ mod tests {
         say(&mut h, "GAMETYPE SHOW SCORE ON");
         assert!(say(&mut h, &format!("GAMETYPE LOAD {party}"))[0].starts_with("201"));
         assert_eq!(show(&h), none);
+        // after a restart too
+        let mut again = hub();
+        again.restore(serde_json::from_str(&disk.state().unwrap()).unwrap());
+        assert_eq!(show(&again), none);
         // one that is left out is shown
         let mut one = party.clone();
         one["show"] = json!({"score": false});
