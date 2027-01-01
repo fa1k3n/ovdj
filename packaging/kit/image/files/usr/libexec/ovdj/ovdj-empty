@@ -8,7 +8,7 @@ So a power cut in the middle does no harm: the mark is still there, and the next
 play log cannot be saved on it. What it does is written where the display reads it: `working`, `nolog` (not saved: nothing is deleted) or
 `notall` (something is left: the kit's card has to be written anew)."""
 
-import errno, glob, json, os, pathlib, shutil, socket, stat, subprocess, sys, tempfile, time
+import contextlib, errno, glob, json, os, pathlib, shutil, socket, stat, subprocess, sys, tempfile, time
 
 ROOT = os.environ.get("OVDJ_KIT_ROOT", "")  # the tests: another root folder
 MARK = ROOT + "/var/lib/ovdj-kit-empty"
@@ -70,12 +70,33 @@ def played():
         return (os.path.basename(v["name"]), v["text"].encode()) if v["plays"] else None
     except (OSError, ValueError, KeyError) as e:
         print(f"the play log: {e}", flush=True)
-        raw = pathlib.Path(ROOT + LOG)
-        return (raw.name, raw.read_bytes()) if raw.exists() and raw.stat().st_size else None
+        raw = ROOT + LOG
+        if not os.path.lexists(raw):
+            return None
+        # as that user: it is their folder, and this must not read by a link there what only root may (#973)
+        text = subprocess.run(["runuser", "-u", "ovdj", "--", "cat", raw], check=True, capture_output=True, timeout=60).stdout
+        return (os.path.basename(raw), text) if text else None
 
 
-def save(name, text, at):
-    """On the stick, which is otherwise only read, beside what is there already."""
+def save(name, text, device):
+    """On the stick, which is otherwise only read, beside what is there already. Mounted once more, where only root may change anything: its songs
+    are in the folder of the engine's user, and the way there may lead to another place by now (#973)."""
+    kind = run("blkid", "-p", "-o", "value", "-s", "TYPE", device).strip()
+    at = tempfile.mkdtemp(dir=ROOT + "/run", prefix="ovdj-empty-")
+    try:
+        run("mount", "-t", {"ntfs": "ntfs3"}.get(kind, kind), "-o", "ro,nosuid,nodev,noexec", device, at)
+        try:
+            path = write(name, text, at)
+        finally:
+            subprocess.run(["umount", at], capture_output=True)
+    finally:
+        # only when it is empty: never what is on a stick that is still there
+        with contextlib.suppress(OSError):
+            os.rmdir(at)
+    print(f"the play log is saved: {path}", flush=True)
+
+
+def write(name, text, at):
     run("mount", "-o", "remount,rw", at)
     try:
         stem, ext = os.path.splitext(name)
@@ -98,18 +119,18 @@ def save(name, text, at):
     with open(path, "rb") as f:
         if f.read() != text:
             raise OSError("it is not as it was written")
-    print(f"the play log is saved: {path}", flush=True)
+    return os.path.basename(path)
 
 
 def begin():
     tell("working")
     try:
-        sticks = [pathlib.Path(p).read_text() for p in sorted(glob.glob(STICKS + "/*"))]
+        sticks = [ROOT + "/dev/" + os.path.basename(p) for p in sorted(glob.glob(STICKS + "/*"))]
         if sticks and (report := played()):
             why = []
-            for at in sticks:
+            for device in sticks:
                 try:
-                    save(*report, at)
+                    save(*report, device)
                     break
                 except (OSError, subprocess.SubprocessError) as e:
                     why.append(str(getattr(e, "stderr", None) or e).strip())
