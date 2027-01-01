@@ -1591,8 +1591,8 @@ try {
     await until(async () => await inked(t, 'landscape') > 2000, 'the landscape is drawn');
     assert.deepEqual(await now(), ['SUBSCRIBE SPECTRUM'], 'asked for once');
     assert.equal(await shown(t, '#meter'), true); assert.equal(await shown(t, '#unmeasured'), false);
-    const red = await t.evaluate(() => { const c = document.getElementById('meter'), d = c.getContext('2d').getImageData(0, 0, c.width, c.height).data; let n = 0; for (let i = 0; i < d.length; i += 4) n += d[i + 3] > 200 && d[i] > 200 && d[i + 1] < 120; return n; });
-    assert.ok(red > 20, 'a peak of −2 dBFS is red: ' + red);
+    const red = () => t.evaluate(() => { const c = document.getElementById('meter'), d = c.getContext('2d').getImageData(0, 0, c.width, c.height).data; let n = 0; for (let i = 0; i < d.length; i += 4) n += d[i + 3] > 200 && d[i] > 200 && d[i + 1] < 120; return n; });
+    await until(async () => await red() > 20, 'a peak of −2 dBFS is red');   // not in its first picture
     // it moves, and keeps its pace: 25 pictures a second
     const pace = await t.evaluate(() => new Promise(done => { const g = CanvasRenderingContext2D.prototype, was = g.putImageData; let n = 0; g.putImageData = function (...a) { n++; return was.apply(this, a); }; setTimeout(() => { g.putImageData = was; done(n / 2); }, 2000); }));
     assert.ok(pace > 15 && pace <= 27, 'pictures a second: ' + pace);
