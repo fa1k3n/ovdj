@@ -401,6 +401,9 @@ function whoTyped(players, typed) {
 function padCommand(state, addr) {
   return state === 'playing' ? `STOP ${addr} MIX 800` : `PLAY ${addr}`;
 }
+/** Is a press at `now` only the second half of a double tap (#902)? `at`: when the shortcut was started from this device, until it stops (by a clock that nobody sets). */
+const TWICE_MS = 1000;
+const tappedTwice = (at, now) => now - at < TWICE_MS;   // undefined: no
 /**
  * How long a lane is and what is left of it (#135), from the server's `time`: "4 songs · 5:40 · 2:15 left"; what is left is
  * said once it is less than all. A lane that loops says so instead; "≈" when a song's length is not known. `gone`: the ms
@@ -732,7 +735,7 @@ function coverLayer(url) {
 }
 
 if (typeof module !== 'undefined') {
-  module.exports = { kindOf, qrSvg, whoScored, whoTyped, wrongOwn, networkCommand, gameOn, beforeGame, troubleKeys, stillClosed, feedOf, feedText, split, quote, Framer, anyDucked, announceCommands, stopCommands, padCommand, newGameCommand, resendsItself, stopNowCommands, networkNow,
+  module.exports = { tappedTwice, kindOf, qrSvg, whoScored, whoTyped, wrongOwn, networkCommand, gameOn, beforeGame, troubleKeys, stillClosed, feedOf, feedText, split, quote, Framer, anyDucked, announceCommands, stopCommands, padCommand, newGameCommand, resendsItself, stopNowCommands, networkNow,
     tr, languageOf, setLanguage, told, toldRefusal, stoppableLanes, groupsOf, nextUp, nextEffectAddr, gameTypePreview, gameTypeFile, gameTypeWords, gameTypeIn, refusalReason, laneSound, addToLane, removeFromLane, comingUp, entryNow, cueOnLane, laneMixes, planAdd, planMove, planTake, padLayout, sheetDefaultHeight, personName, readoutOrder, sentAnew, stopLanded, stopShows, stopShown,
     lineupState, startOf, waveBars, setupNote, laneTime, laneRuns, standbyPlan, teamsCommand, clockCommand, nextPeriod, nextPeriodText, formatLabel, formatBreak, handsOver, handOverOf, coverLayer, howOver, ARMS, spotifySays, accountOf };
 }
@@ -1365,6 +1368,7 @@ function main() {
    * server's 60 s), so if the first did arrive it does not run twice. Not the stops, Pause and Announce (see sentAnew).
    * Music commands are never resent by themselves (see resendsItself).
    */
+  const started = {};   // the lanes started from here, until they stop: when (see tappedTwice)
   async function act(cmd, what, key, wait = LATE_MS) {
     const old = key && ND.get(key);
     const again = old && old.cmd === cmd && !sentAnew(cmd) && Date.now() - old.at < REMEMBER_MS;
@@ -1377,9 +1381,12 @@ function main() {
       if (resendsItself(cmd) && !resend.some(r => r.id === id)) resend.push({ id, cmd, at });
     };
     const t = setTimeout(late, wait);
+    const starts = (/^PLAY (\d+-\d+)(?!\d| THEN)/.exec(cmd) || [])[1];
+    if (starts) started[starts] = performance.now();
     try {
       const r = await send(cmd, id);
       clearTimeout(t);
+      if (starts && !r.ok) delete started[starts];
       if (key && ND.get(key)?.id === id) { ND.delete(key); render(); }
       if (r.code === 503) { toast(tr('Not allowed: this device is not paired')); return r; }
       if (/^refused\.(role\.|not_a_volunteers)/.test(r.refusal || '')) { toast(refusalReason(r).replace(/^./, c => c.toUpperCase())); return r; }
@@ -1554,6 +1561,7 @@ function main() {
       const [c, l] = String(b.layer).split('-'), lane = ((S.channels[c] || {}).layers || {})[l];
       if (lane) lane.started = name !== 'END';
     }
+    if (name === 'END' || name === 'PAUSE' || name === 'SUSPEND') delete started[b.layer];   // the next press stops nothing, so it counts
     if (name === 'END') {   // stopped, but heard until it has faded out: its shortcut shows it as long (#266)
       if (b.fade > 0) { S.leaving[b.layer] = { clip: b.clip, until: Date.now() + b.fade }; setTimeout(render, b.fade + 20); }
       else delete S.leaving[b.layer];
@@ -2574,7 +2582,7 @@ function main() {
       if (!e.target.closest('#ann, #duck, .slider, .arms')) dropWho();   // something else is wanted; to talk meanwhile is not
     }
     if (pad) {
-      if (askWho(pad)) return;
+      if (tappedTwice(started[pad.dataset.play], performance.now()) || askWho(pad)) return;
       act(padCommand(pad.dataset.st, pad.dataset.play), `${pad.querySelector('b').textContent}`, pad.dataset.key).then(r => { if (r && !r.ok) flash(pad); });
       return;
     }
@@ -3424,7 +3432,7 @@ function main() {
 
   // ---------- Setup › Game type (#49): load one (a preview, then confirm), save this setup as one ----------
   // The game types shipped with the screen (gametypes/index.json), read once.
-  const GT = { list: null, prev: null, busy: false };
+  const GT = { list: null, prev: null, busy: false, show: false };
   async function shippedGameTypes() {
     if (GT.list) return GT.list;
     try { GT.list = await (await fetch('gametypes/index.json')).json(); } catch (e) { GT.list = []; }
@@ -3465,19 +3473,25 @@ function main() {
       const [a, b, c, d] = html.split('\u0000');
       morph($('gtprev'), a); $('gtnowtxt').innerHTML = b; morph($('gtnow'), c); morph($('gtlist'), d);
     }
+    if (GT.show) { GT.show = false; $('gtprev').scrollIntoView({ block: 'start' }); }
     if (!$('gtname').value && document.activeElement !== $('gtname')) $('gtname').value = (S.session && S.session.name) || '';
+  }
+  /** Draw what Load says, and have it in sight: on a phone it is far above the list it was pressed in (#903). */
+  function showPreview() {
+    GT.show = true;
+    render();
   }
   /** The preview of a game type file's text: the server says what it would do (GAMETYPE CHECK), changing nothing. */
   async function previewGameType(text) {
     let gt;
-    try { gt = JSON.parse(text); } catch (e) { GT.prev = { error: tr('Not a game type file: {why}', { why: e.message }) }; render(); return; }
+    try { gt = JSON.parse(text); } catch (e) { GT.prev = { error: tr('Not a game type file: {why}', { why: e.message }) }; showPreview(); return; }
     // the desktop app's own part of its preset files (#88): never the server's
     if (gt && typeof gt === 'object') delete gt.client;
     const json = JSON.stringify(gt);
     const r = await act(`GAMETYPE CHECK ${json}`, tr('Game type'), null, 8000);
     if (!r) return;
     GT.prev = r.ok ? { ...gameTypePreview(gt, JSON.parse(r.line)), json } : { error: refusalReason(r) || `${r.code}` };
-    render();
+    showPreview();
   }
   /** Load it: every pad replaced, all or nothing. What the music folder lacks is listed. */
   async function loadGameType(json, name) {
@@ -3486,10 +3500,11 @@ function main() {
     try {
       const r = await act(`GAMETYPE LOAD ${json}`, tr('Load game type'), null, 8000);
       if (!r) return;
-      if (!r.ok) { GT.prev = { title: (name ? tr('{name} WAS NOT LOADED', { name }) : tr('THE GAME TYPE WAS NOT LOADED')).toUpperCase(), error: r.code === 403 && (r.refusal === 'gametype.stop_music' || /stop the music/.test(r.text)) ? tr('Stop the music first: a game type loads only while nothing plays.') : refusalReason(r) }; render(); return; }
+      if (!r.ok) { GT.prev = { title: (name ? tr('{name} WAS NOT LOADED', { name }) : tr('THE GAME TYPE WAS NOT LOADED')).toUpperCase(), error: r.code === 403 && (r.refusal === 'gametype.stop_music' || /stop the music/.test(r.text)) ? tr('Stop the music first: a game type loads only while nothing plays.') : refusalReason(r) }; showPreview(); return; }
       const done = JSON.parse(r.line);
       const missing = (done.missing || []).map(m => m.title || m.clip);
       GT.prev = { done: true, name: done.name, missing };
+      GT.show = true;
       toast(tr('{name} loaded', done));
       refresh();
     } finally { GT.busy = false; }

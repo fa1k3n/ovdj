@@ -279,10 +279,13 @@ Taps Are Never Lost While The Server Streams Events
     ${stops}=    Fake Commands    STOP 1-40
     ${n0}=    Evaluate    len($before) + len($stops)
     Fake    /fake/storm?ms=50&for=60000&keep=1-20
+    # faster than anybody: none of these is the second half of a double tap (#902)
+    A Double Tap Is    0
     FOR    ${i}    IN RANGE    200
         Click    ovcp-pad-1-40
     END
     Wait Until Keyword Succeeds    10s    0.2s    Pad Commands Should Be    ${n0 + 200}
+    A Double Tap Is    1000
     # the 3 s undo still works during the storm
     Click    ovcp-row-2830-timeout-NOR
     Press And Hold    ovcp-row-2830-timeout-NOR    3.4s

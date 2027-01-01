@@ -1,6 +1,6 @@
 # OV DJ Desktop desktop client (Qt)
 
-The Qt 6 desktop app of OV DJ Desktop, a device of the OVCP server `ovdj-engine` ([ovcp/README.md](../../ovcp/README.md)): In-game, Set list, Media, Mixer, Automation, Sessions, Game type and Setup, in a Dark and a Light look. It talks OVCP over TCP. Requirements: [requirements/02-dc-desktop-client.md](../../requirements/02-dc-desktop-client.md).
+The Qt 6 desktop app of OV DJ Desktop, a device of the OVCP server `ovdj-engine` ([OVCP](../../ovcp/OVCP.md)): In-game, Set list, Media, Mixer, Automation, Sessions, Game type and Setup, in a Dark and a Light look. It talks OVCP over TCP. Requirements: [requirements/02-dc-desktop-client.md](../../requirements/02-dc-desktop-client.md).
 
 ## Build and run (Fedora)
 
@@ -86,7 +86,7 @@ server every key is gray and does nothing, and the now-playing key says "Not con
 
 **Game types.** The Game type view has the pads of a game and the songs loaded on them, saved as presets such as
 "F14 - Brinken": files in `Documents/OV DJ`, to copy to another computer or share. A preset is a game type as the server
-reads it (`ovcp/README.md`), plus `client`, which is this app's alone and never sent to the server:
+reads it (`ovcp/OVCP.md`), plus `client`, which is this app's alone and never sent to the server:
 `{"pads": [{"lane": "1-60"}, {"lane": "1-25", "show": false}], "buses": [1, 2]}`, the pads' order on the screen, those not
 shown in In-game and on the Stream Deck, and the buses shown (all without `buses`).
 

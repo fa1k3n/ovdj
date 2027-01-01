@@ -3,7 +3,7 @@ import { createRequire } from 'node:module';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import { texts } from './words.mjs';
-const { kindOf, qrSvg, whoScored, whoTyped, wrongOwn, networkCommand, gameOn, beforeGame, troubleKeys, stillClosed, feedOf, feedText, split, quote, Framer, anyDucked, announceCommands, stopCommands, padCommand, newGameCommand, resendsItself, stopNowCommands,
+const { tappedTwice, kindOf, qrSvg, whoScored, whoTyped, wrongOwn, networkCommand, gameOn, beforeGame, troubleKeys, stillClosed, feedOf, feedText, split, quote, Framer, anyDucked, announceCommands, stopCommands, padCommand, newGameCommand, resendsItself, stopNowCommands,
   stoppableLanes, groupsOf, nextUp, nextEffectAddr, gameTypePreview, gameTypeFile, gameTypeWords, gameTypeIn, refusalReason, laneSound, addToLane, removeFromLane, comingUp, entryNow, cueOnLane, laneMixes, planAdd, planMove, planTake, padLayout, sheetDefaultHeight, personName, readoutOrder, sentAnew, stopLanded, stopShows, stopShown,
   lineupState, startOf, waveBars, setupNote, laneTime, laneRuns, standbyPlan, teamsCommand, clockCommand, nextPeriod, nextPeriodText, formatLabel, formatBreak, handsOver, handOverOf, coverLayer, howOver, ARMS, spotifySays, accountOf,
   tr, languageOf, setLanguage, told, toldRefusal } = createRequire(import.meta.url)('../app.js');
@@ -230,6 +230,8 @@ assert.equal(padCommand('playing', '2-10'), 'STOP 2-10 MIX 800');
 assert.equal(padCommand('playing', '1-60'), stopCommands(playing)[1], 'a tap stops as Fade out does');
 for (const st of ['suspended', 'cued', 'empty']) assert.equal(padCommand(st, '1-60'), 'PLAY 1-60');
 assert.equal(padCommand('cued', '2-10'), 'PLAY 2-10', 'RW-24 a sound effect is played as any other');
+// RW-20: the second half of a double tap (#902)
+assert.deepEqual([tappedTwice(undefined, 5), tappedTwice(0, 0), tappedTwice(0, 999), tappedTwice(0, 1000)], [false, true, true, false]);
 
 // RW-45: how a press would go over from what is heard, as OvcpGame::howOver on the desk.
 {

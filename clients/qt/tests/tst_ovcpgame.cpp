@@ -209,8 +209,31 @@ private slots:
         QVERIFY(gotCommand("PAUSE 1-60"));
     }
 
+    /// Requirements: DC-24. What makes the next press the second half of a double tap (#902), and what does not.
+    void aDoubleTapIsOnePress() {
+        QVERIFY(!game->tappedTwice("1-50"));
+        game->starting("PLAY 1-50 THEN"); // it hands over, and 1-5 has nothing to do with it
+        QVERIFY(!game->tappedTwice("1-50") && !game->tappedTwice("1-5"));
+        for (const QString stops : {"END", "PAUSE", "SUSPEND"}) {
+            game->starting("PLAY 1-50");
+            QVERIFY(game->tappedTwice("1-50") && !game->tappedTwice("1-5"));
+            fake->push(stops, R"({"seq":2,"layer":"1-50","clip":"goals/a"})");
+            QTRY_VERIFY_WITH_TIMEOUT(!game->tappedTwice("1-50"), 500);
+        }
+        game->starting("PLAY 1-50 sfx/horn ONCE");
+        QVERIFY(game->tappedTwice("1-50"));
+        game->starting("PLAY 1-50 sfx/horn ONCE", true); // refused
+        QVERIFY(!game->tappedTwice("1-50"));
+        game->starting("PLAY 1-50");
+        QTest::qWait(1050);
+        QVERIFY(!game->tappedTwice("1-50"));
+    }
+
     /// Requirements: DC-138. A goal shortcut asks who scored, when players have songs and OVR does not tell.
     void aGoalShortcutAsksWhoScored() {
+        // the songs of this test never end, and are pressed again at once (#902)
+        const auto was = std::exchange(OvcpGame::twiceMs, 0);
+        const auto back = qScopeGuard([&] { OvcpGame::twiceMs = was; });
         const auto count = [&](const QString &c) { return fake->commands().count(c); };
         const auto list = [&](bool on, const QString &choose = R"("choose":1,)") {
             fake->push("AUTOMATION", QString(R"({"instances":[{"id":1,"script":"goal-song","on":%1,"params":{%2"away":"1-50","away_players":[{"number":17,"clip":"sfx/air horn"},{"number":1,"clip":"goals/rock-the-rink"}]}}]})").arg(on ? "true" : "false", choose));

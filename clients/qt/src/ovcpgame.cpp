@@ -3,6 +3,7 @@
 #include "ovcpline.h"
 #include "ovcprules.h"
 
+#include <QElapsedTimer>
 #include <QDateTime>
 #include <QJsonArray>
 #include <QJsonDocument>
@@ -118,8 +119,28 @@ OvcpGame::OvcpGame(OvcpClient *client, QObject *parent)
 
 // ---------- presses ----------
 
+// not the time of day, which may be set while a song plays
+static qint64 steadyMs() {
+    static const QElapsedTimer since = [] { QElapsedTimer t; t.start(); return t; }();
+    return since.elapsed();
+}
+
+bool OvcpGame::tappedTwice(const QString &addr) const {
+    return m_started.contains(addr) && steadyMs() - m_started[addr] < twiceMs;
+}
+
+void OvcpGame::starting(const QString &cmd, bool refused) {
+    static const QRegularExpression plays("^PLAY (\\d+-\\d+)(?!\\d| THEN)");
+    const QString addr = plays.match(cmd).captured(1);
+    if (refused)
+        m_started.remove(addr);
+    else if (!addr.isEmpty())
+        m_started[addr] = steadyMs();
+}
+
 void OvcpGame::act(const QString &cmd, const QString &what, const QString &key, Then then) {
     sent << cmd;
+    starting(cmd);
     const qint64 t = nowMs();
     const bool again = m_nd.contains(key) && m_nd[key].cmd == cmd && !sentAnew(cmd) && t - m_nd[key].at < RememberMs;
     const Nd press{again ? m_nd[key].id : m_client->nextReq(), cmd, again ? m_nd[key].at : t,
@@ -147,6 +168,8 @@ void OvcpGame::act(const QString &cmd, const QString &what, const QString &key, 
     });
     late->start(LateMs);
     const QString id = m_client->request("REQ " + press.id + " " + cmd, [this, press, key, what, lateRef, then](const OvcpMessage &m) {
+        if (!m.ok())
+            starting(press.cmd, true);
         if (lateRef) {
             lateRef->stop();
             lateRef->deleteLater();
@@ -200,6 +223,8 @@ void OvcpGame::tapPad(const QString &addr) {
 void OvcpGame::tapLane(const QString &addr, const QString &key) {
     if (listening())
         return hearPad(addr);
+    if (tappedTwice(addr))
+        return;
     if (askScorer(addr))
         return;
     // by the lane, not by what the pad shows: one that only fades out yet starts its next song (#266)
@@ -219,6 +244,8 @@ void OvcpGame::press(const QString &id) {
     const QString first = s->lane();
     if (!first.isEmpty() && listening())
         return hearPad(first); // the arena hears nothing of it, whatever else it does
+    if (!first.isEmpty() && tappedTwice(first))
+        return m_letGo.clear();
     // the lane it shows plays: this press is a stop; or who scored is asked, and this is the answer
     const bool stops = !first.isEmpty() && laneView(lane(first)).st == "playing";
     const bool answers = !first.isEmpty() && m_asking.value("addr").toString() == first;
@@ -1421,6 +1448,8 @@ void OvcpGame::onEvent(const QString &name, const QJsonObject &b) {
         cardMoved(b.value("layer").toString(), {});
     if (name == "PLAY" || name == "RESUME") // the lanes are read again below
         m_from[b.value("layer").toString()] = nowMs() + b.value("in").toInteger();
+    if (name == "END" || name == "PAUSE" || name == "SUSPEND") // the next press stops nothing, so it counts
+        m_started.remove(b.value("layer").toString());
     if (name == "PLAY" || name == "RESUME" || name == "END") {
         // what stops it has to know of it now, and not when the lanes have been read (`stoppableLanes`); that reading takes this away
         const QString at = b.value("layer").toString(), c = at.section('-', 0, 0), l = at.section('-', 1, 1);
