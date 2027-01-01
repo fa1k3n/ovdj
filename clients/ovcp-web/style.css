@@ -560,7 +560,7 @@ select.txt{max-width:320px}
   /* the whole screen, but for the bar while music is heard: what stops it is never covered */
   .check{inset:0;width:auto;border:0;z-index:22;padding:calc(16px + env(safe-area-inset-top)) 16px calc(20px + env(safe-area-inset-bottom))}.heard .check{bottom:var(--foot)}
   .drawer{top:58px}.paircard{width:calc(100vw - 24px);padding:22px 20px}
-  .banner,#away,#awake{top:66px}.banner.sound,.banner.standby{padding:8px 12px;gap:10px;font-size:14px}.banner.sound .btnx{font-size:15px;padding:8px 12px}
+  .banner,#away,#awake,#elsewhere{top:66px}.banner.sound,.banner.standby{padding:8px 12px;gap:10px;font-size:14px}.banner.sound .btnx{font-size:15px;padding:8px 12px}
 }
 /* Planning on a phone: the library or the shortcuts, and a tap on each */
 @media (max-width:599px){
@@ -589,8 +589,8 @@ select.txt{max-width:320px}
   .txt,.drawer input,.drawer select{font-size:16px;min-height:44px}
   .slider input{height:44px;margin:-4px 0 -8px}
 }
-#away,#awake{top:84px;z-index:21}
-.banner.down:not([hidden])~#awake,#away:not([hidden])~#awake{display:none}
+#away,#awake,#elsewhere{top:84px;z-index:21}
+.banner.down:not([hidden])~#awake,#away:not([hidden])~#awake,#elsewhere:not([hidden])~#awake{display:none}
 /* below a banner, also when it is scrolled (#655) */
 .setup{margin-top:var(--banner,0px)}
 

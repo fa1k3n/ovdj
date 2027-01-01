@@ -44,6 +44,27 @@ try {
   await page.waitForFunction(() => document.getElementById('conn').textContent.includes('Connected'));
   check(await page.isHidden('#pairview'), 'still paired after a reload');
 
+  // a second tab (#881): one of them has the connection, and the other says so and lets it be
+  const hellos = async () => (await (await fetch(`http://127.0.0.1:${PORT}/fake/log`)).json()).received.filter(r => r.cmd.startsWith('HELLO')).length;
+  const up = p => p.waitForFunction(() => document.getElementById('conn').textContent.includes('Connected'), null, { timeout: 6000 });
+  const waits = p => p.waitForSelector('#elsewhere:not([hidden])', { timeout: 6000 });
+  const n0 = await hellos(), second = await page.context().newPage();
+  await second.goto(`http://127.0.0.1:${PORT}/`);
+  await up(second); await waits(page);
+  await page.waitForTimeout(6000);
+  check(await hellos() === n0 + 1, 'two tabs of a paired browser: the one opened last is connected, and stays so');
+  check(await page.isHidden('#down') && await page.isHidden('#away') && await second.isHidden('#elsewhere'), 'the other says where it is open, and not that Engine is gone');
+  await page.screenshot({ path: `${OUT}/ovcp-web-elsewhere.png` });
+  await page.click('#usehere');
+  await up(page); await waits(second);
+  await page.waitForTimeout(3000);
+  check(await hellos() === n0 + 2 && await page.isHidden('#elsewhere'), '"Use it here" takes it back, once');
+  await second.click('#usehere');
+  await up(second); await waits(page);
+  await second.close({ runBeforeUnload: false });
+  await up(page);
+  check(await page.isHidden('#elsewhere'), 'the tab that has it is closed: the other goes on by itself');
+
   await page.click('#menubtn');
   await page.click('#pairother');
   await page.waitForFunction(() => /\d{6}/.test(document.getElementById('pinout').textContent));

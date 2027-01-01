@@ -1640,7 +1640,7 @@ Engine runs on the laptop. Phone and laptop are on the same Wi-Fi. Find the lapt
 
 ### C1. Open it and pair **[HW]**
 
-Covers: DC-93, DC-191, RP-28, RP-29, RP-30, RP-233, RP-235, RW-57, SEC-7, SEC-9, SEC-18, SEC-19, RW-62, SEC-8, SEC-21
+Covers: DC-93, DC-191, RP-28, RP-29, RP-30, RP-233, RP-235, RW-18, RW-57, SEC-7, SEC-9, SEC-18, SEC-19, RW-62, SEC-8, SEC-21
 Needs: a phone or a tablet, and the standard game. For steps 8 to 12 a box and one more phone.
 
 1. On the phone, open `http://LAPTOP-ADDRESS:5271/`. → **Pair this device**. It shows and does nothing before that.
@@ -1658,6 +1658,8 @@ Needs: a phone or a tablet, and the standard game. For steps 8 to 12 a box and o
 11. On a paired phone, press **⋯** and **Pair another device**, tick **View only**, and let another phone read it. → It is in, and only looks.
 12. On the phone, press **⋯** and **Paired devices**. → The laptop, the phones and what each came with: **Kept**, or how long is left of 6 hours. Press the cog of the other phone and
     **Keep this device**. → **Kept**. If it says that only a device that is kept may do that, keep it on the laptop, in **Setup › OV DJ Engine**. Then **Forget…** under its cog. → It asks first; then that phone asks for a PIN at once.
+13. On a paired phone, open the same address in a second tab. → That one works. The first says that OV DJ Web is open in another tab, and neither goes on and off. Press **Use it here** in the
+    first. → It works, and the other one waits. Close the one that works. → The other goes on by itself.
 
 ### C2. A device that can only look **[HW]**
 

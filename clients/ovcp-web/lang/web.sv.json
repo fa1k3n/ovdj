@@ -274,6 +274,8 @@
  "Add": "Lägg till",
  "Nothing cued or coming up.": "Ingen låt på tur.",
  "Connecting to": "Ansluter till",
+ "is open in another tab of this browser, and that one is connected.": "är öppen i en annan flik i den här webbläsaren, och det är den som är ansluten.",
+ "Use it here": "Använd den här",
  "… The screen shows what it last knew.": "… Skärmen visar det den senast visste.",
  "This screen may turn itself off during a game. Set Auto-Lock to Never in the tablet's settings (Display).": "Skärmen kan släckas under matchen. Ställ Autolås på Aldrig i plattans inställningar (Skärm).",
  "Connecting": "Ansluter",

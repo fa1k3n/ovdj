@@ -801,6 +801,23 @@ function main() {
   // A screen on another computer is paired once: the server's token, under the name it was paired with.
   let paired = null;
   try { paired = JSON.parse(localStorage.getItem('rinkdj.pairing') || 'null'); } catch (e) { /* none */ }
+  // A pairing is one name, and the engine keeps one connection of a name: two tabs of a paired browser would throw each other out
+  // for as long as both are open (#881). The one that was opened or asked for last has it; the others say so and wait.
+  const tabs = typeof BroadcastChannel === 'undefined' ? null : new BroadcastChannel('rinkdj.paired');
+  let here = 0, elsewhere = 0;   // when this tab took the connection; when another one took it, 0 while it is this one's
+  const tellTabs = what => { if (tabs && paired) tabs.postMessage({ name: paired.name, ...what }); };
+  function takeHere() { elsewhere = 0; here = Date.now() + Math.random(); tellTabs({ took: here }); }
+  if (tabs) tabs.onmessage = e => {
+    const { name, took, left } = e.data;
+    if (!paired || name !== paired.name) return;
+    if (took > here) { elsewhere = took; if (retry) { clearTimeout(retry); retry = null; } drop(); }
+    else if (took && !elsewhere) tellTabs({ took: here });
+    else if (left && left === elsewhere) useHere();   // it was closed: this one goes on by itself
+  };
+  function useHere() { takeHere(); backoff = 500; lost = Date.now(); if (!ws && !retry) connect(); render(); }
+  addEventListener('pagehide', () => { if (here && !elsewhere) tellTabs({ left: here }); });
+  addEventListener('pageshow', e => { if (e.persisted && paired) useHere(); });
+  $('usehere').onclick = useHere;
   let access = null;   // full, readonly or none, as HELLO said
   let pairing = false; // the pairing view is up: the connection is fine, the screen just may not act yet
 
@@ -846,6 +863,7 @@ function main() {
     for (const p of pending.values()) p.rej(new Error('disconnected'));
     pending.clear();
     render();
+    if (elsewhere) return;   // another tab has it, until this one is asked for
     if (!lost) lost = Date.now();
     if (!gone) gone = lost;
     if (!retry) { retry = setTimeout(connect, backoff); backoff = Math.min(backoff * 2, 4000); }
@@ -958,6 +976,7 @@ function main() {
   function letIn(p) {
     paired = { name: p.name, token: p.token };
     localStorage.setItem('rinkdj.pairing', JSON.stringify(paired));
+    takeHere();
   }
   function forgetLocally() { paired = null; localStorage.removeItem('rinkdj.pairing'); }
   $('pin').oninput = e => { e.target.value = e.target.value.replace(/\D/g, '').slice(0, 6); };
@@ -1723,10 +1742,11 @@ function main() {
     document.body.dataset.sport = S.sport || '';
     // not found for a while: say what to look at, and look again on a press (#148)
     const since = mmss(gone ? Date.now() - gone : 0);
-    const away = !S.up && !pairing && lost > 0 && (moving !== null || refused > 2 || Date.now() - lost > AWAY_MS);
+    $('elsewhere').hidden = !elsewhere;
+    const away = !S.up && !elsewhere && !pairing && lost > 0 && (moving !== null || refused > 2 || Date.now() - lost > AWAY_MS);
     $('away').hidden = !away;
     $('awaytxt').textContent = refused > 2 ? tr('This browser does not let {web} reach {engine} on this network. Let {engine} make its own Wi-Fi, join that here, and open {address} there.', { address: 'http://ovdj.local', ...NAMES }) : moving ? tr('{engine} moves to the Wi-Fi "{name}". Join that network here too, then look again.', { name: moving, ...NAMES }) : tr('{engine} has not been found for {time}. Is it on, and is this device on its network?', { time: since, ...NAMES });
-    $('down').hidden = S.up || pairing || away;
+    $('down').hidden = S.up || elsewhere || pairing || away;
     document.body.classList.toggle('offline', !S.up);
     $('down').textContent = wasUp ? tr('Offline — reconnecting… {engine} has been gone for {time}. The screen shows what it last knew.', { time: since, ...NAMES }) : tr('Connecting to {product}… The screen shows what it last knew.', NAMES);
     const conn = $('conn');
@@ -3528,5 +3548,6 @@ function main() {
   // The line-up has no event: read it again every 30 s while a game is followed (the server re-reads OVR's page).
   setInterval(() => { if (S.up && sheetOn() && S.ovr.game) loadRoster(); }, 30000);
   render();
-  claimName().then(connect);
+  if (paired) takeHere();
+  claimName().then(() => { if (!elsewhere) connect(); });
 }
