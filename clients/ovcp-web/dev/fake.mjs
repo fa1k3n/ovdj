@@ -194,7 +194,7 @@ function snapshot() {
 let spotify = null;   // Setup › Spotify (#733)
 const setSpotify = more => { Object.assign(spotify, more); event('STREAMING', spotify); };
 function state(c) {
-  return { seq: c.seq, rev, sport, transition, channels: snapshot(), match: { ...match, ...sections(), events }, session, ...(alerts.length ? { alerts } : {}), automation, outputlevel: kit && { level }, network: kit && { ...kit, password: undefined }, update, ...(spotify ? { streaming: { spotify } } : {}) };
+  return { seq: c.seq, rev, sport, ...(show ? { show } : {}), transition, channels: snapshot(), match: { ...match, ...sections(), events }, session, ...(alerts.length ? { alerts } : {}), automation, outputlevel: kit && { level }, network: kit && { ...kit, password: undefined }, update, ...(spotify ? { streaming: { spotify } } : {}) };
 }
 // The channel as a whole, as ovcp/src/core.rs outputs_json: ok while an unmuted output is ok, else the worst unmuted
 // state (lost, missing, off) with its error named, or muted when every output is.
@@ -347,6 +347,7 @@ function readGameType(json) {
   return { g };
 }
 let sport = null; // #441
+let show = null;  // #920
 let transition = { kind: 'cut' }; // #419
 function gameType(c, op, rawJson) {
   if (op === 'GET') {
@@ -386,11 +387,12 @@ function gameType(c, op, rawJson) {
       ...(l.color ? { color: l.color.toLowerCase() } : {}), ...(l.icon ? { icon: l.icon } : {}), background: list[0] || null, waiting: list.slice(1) };
   }
   sport = g.sport ?? null;
+  show = g.show ?? null;
   if (had) {
     if (match.game) byGame[match.game] = { match: { ...match }, events };   // for /fake/follow
     newMatch();
   }
-  setTimeout(() => tellNew({ sport }));
+  setTimeout(() => tellNew({ sport, show }));
   return ['201 GAMETYPE OK', JSON.stringify({ name: g.name, lanes: g.lanes.length, missing })];
 }
 
@@ -961,6 +963,8 @@ const server = http.createServer((req, res) => {
         break;
       }
       case '/fake/loud': loud = q; break;
+      // /fake/show?score=off&clock=off: what In-game shows of the match (#920); without any, all of it
+      case '/fake/show': show = Object.keys(q).length ? { score: q.score !== 'off', clock: q.clock !== 'off' } : null; event('GAMETYPE', { sport, show: show || { score: true, clock: true } }); break;
       case '/fake/check': wrong = q; event('SESSION', session); break;
       // /fake/goalsongs?home=17,1&choose=5: home players with a goal song of their own (#688); without home= none
       case '/fake/goalsongs': {
@@ -985,6 +989,8 @@ const server = http.createServer((req, res) => {
         if (q.match) event('BEATS', { layer: q.lane, match: q.match });
         break;
       }
+      // /fake/score?home=3&away=1: by hand, whatever the site says
+      case '/fake/score': match.score = [+q.home, +q.away]; matchInfo(); break;
       // /fake/clock?period=2&clock=32:47: the game time (OT for overtime); no clock= takes it away
       case '/fake/clock': match.period = q.period === 'OT' ? 'OT' : +q.period || 0; match.clock = q.clock || null; matchInfo(); break;
       // /fake/alert?id=a&text=…[&sv=…][&left=ms][&over=1]: what a script tells (#414)

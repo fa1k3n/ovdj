@@ -187,6 +187,7 @@ int main(int argc, char **argv) {
     QObject::connect(&controls, &Controls::changed, &gameCheck, &GameCheck::retell);
     QObject::connect(&deskSound, &DeskSound::changed, &gameCheck, &GameCheck::retell);
     QObject::connect(&settings, &Settings::micChanged, &gameCheck, &GameCheck::retell);
+    QObject::connect(&ovcpGame, &OvcpGame::changed, &gameCheck, [&] { gameCheck.setGame(ovcpGame.showsScore()); });
     // Settings › Server: another OVCP server
     QObject::connect(&settings, &Settings::ovcpAddressChanged, &ovcp, [&] { ovcp.setAddress(settings.ovcpAddress()); });
 
