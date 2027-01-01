@@ -114,7 +114,7 @@ try {
     let page = await open(390, 844);
     await page.goto(BASE + '/'); await page.waitForSelector('#conn.ok');
     await fetch(BASE + '/fake/encrypted');
-    await page.waitForFunction(() => document.title === 'Open OV DJ encrypted', null, { timeout: 9000 });
+    await page.waitForFunction(() => document.title === 'The encrypted page', null, { timeout: 9000 });
     await fetch(BASE + '/fake/encrypted?back=1');
     await page.context().close();
     // over https the page comes, and OVCP does not: as an iPhone may do it with a certificate of the box's own
@@ -301,6 +301,8 @@ try {
     await page.tap('#menubtn'); await page.tap('#pairother'); await page.waitForSelector('#letqr svg');
     assert.equal(await page.isVisible('[data-let=wifi]'), false);
     assert.match(await page.textContent('#letsays'), /has to be on the Wi-Fi Kiosk first/);
+    assert.match(await page.textContent('#letsays'), /It warns the first time/);
+    assert.match(await page.textContent('#letname'), /ovdj\.local/);
     await fits('on the venue\'s'); await shot(page, 'let-venue');
     await page.keyboard.press('Escape'); assert.equal(await page.isVisible('#let'), false);
     for (const p of [page, phone, late]) await p.context().close();

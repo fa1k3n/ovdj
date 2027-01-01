@@ -2221,8 +2221,8 @@ Needs: G3, opened as `http://ovdj.local`, a Wi-Fi you know, and for step 3 OV DJ
 1. In **Setup › Network**, press **The venue's**. → The networks near you.
 2. Choose yours, write a **wrong** password and press **Join**. → Within about a minute the kit's own network is back, and the screen says what went
    wrong.
-3. Do it again with the right password. Join the same network with the phone, and open <http://ovdj.local>. → A page says that everything is sent
-   encrypted here, and leads to <https://ovdj.local>. The browser warns: choose to see more, and to go on. It asks for the PIN: the display shows it, or
+3. Do it again with the right password. Join the same network with the phone, and open <http://ovdj.local>. → It goes on by itself
+   to `https` at the box's address, with nothing to press (#835). The browser warns: choose to see more, and to go on. It asks for the PIN: the display shows it, or
    `sudo ovdj-kit pin`. **On an iPhone, write down whether it gets in**, and what it says if not (#664). Open the page anew. → No PIN. **Setup › Network** says
    **On** your network and the address, and so does OV DJ Desktop's **Setup › Network** when it is connected to `ovdj.local` and, in turn with the address, the
    display. Connect the desk to the laptop's own Engine. → **Setup** has no tab **Network**.
@@ -2471,10 +2471,13 @@ nowhere but to its probes, no music plays, and nobody has earbuds in.
 15. **Wi-Fi range.** With a phone on the box's own Wi-Fi, walk away through the hall. → **Pass**: the phone's screen still answers within a second at 20 m with
     the box at the boards. Write down where it stopped.
 16. **LAN.** With a cable to the venue's network, and the box's own Wi-Fi as it is. Open <http://ovdj.local>, and then `http://` and the box's address on the cable, on a computer or phone on that
-    network. → **Pass**: both open a page that leads to the encrypted one, as in G4 step 3 (#664). Go on there. → **Pass**: OV DJ Web opens, and a device that is new there is asked for the PIN on the box's display. The desk on the same network finds the box and plays it. The other
+    network. → **Pass**: both go on to the encrypted page by themselves, as in G4 step 3 (#664, #835). Go on past the warning. → **Pass**: OV DJ Web opens, and a device that is new there is asked for the PIN on the box's display. The desk on the same network finds the box and plays it. The other
     computers there still get their addresses from the venue's router.
     - **Nothing passes through** (#669): join the venue's Wi-Fi with the phone, switch its mobile data off, and open a page that is only on that network, such as the router's own at its address.
       It has to open, or this shows nothing. Join the box's Wi-Fi instead, and open the same address anew. → **Pass**: it does not open, and <http://ovdj.local> does.
+    - **From the QR code to the controls** (#835): with the box on the venue's Wi-Fi, take an iPhone and an Android phone that are on it and have never been let in. Start a stopwatch when the
+      camera sees the code on the laptop. → **Pass**: the link has the box's address, there is one warning, and the controls are there without opening the page anew; write down the seconds. Close the
+      page and read a new code. → **Pass**: no warning. Type `ovdj.local`. → **Pass**: the same page, still let in. Read the code on the box's own display too.
 
 **The scoreboard**
 17. **The signal.** Connect the scoreboard (after step 1). Start and stop the clock ten times. → **Pass**: OV DJ's clock follows every start and stop within half a

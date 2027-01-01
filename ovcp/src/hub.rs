@@ -1209,9 +1209,13 @@ impl Hub {
                 let code = self.pairing.link(by.as_deref(), readonly, now);
                 // Phones come by Wi-Fi: the box's own, in plain text, or the venue's, where everything is encrypted (#664). In capitals the
                 // picture is smaller, and an address means the same.
-                let how = if self.network["wifi"] == "venue" && self.secure_ports.is_some() { "HTTPS" } else { "HTTP" };
-                let url = format!("{how}://OVDJ.LOCAL/P/{code}");
-                let qr = crate::qr::rows(&url);
+                // On the venue's by its address there, as phones are slow to find the name (#835).
+                let venue = self.network["wifi"] == "venue";
+                let how = if venue && self.secure_ports.is_some() { "HTTPS" } else { "HTTP" };
+                let address =
+                    self.network["address"].as_str().filter(|a| venue && a.split('.').count() == 4 && a.split('.').all(|n| n.parse::<u8>().is_ok()));
+                let url = format!("{how}://{}/P/{code}", address.unwrap_or("OVDJ.LOCAL"));
+                let qr = crate::qr::link(&url);
                 let v = json!({"code": code, "url": url, "seconds": pair::PIN_MS / 1000, "readonly": readonly, "qr": qr});
                 vec![ok(201), v.to_string()]
             }
