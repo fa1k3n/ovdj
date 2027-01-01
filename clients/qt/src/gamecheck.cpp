@@ -143,7 +143,7 @@ QVariantList GameCheck::deskRows() const {
     else
         rows << row("mic", mic, "warn", (desk.micError.isEmpty() ? tr("It does not answer.") : desk.micError) + " " + tr("Announce lowers the music without it."), tr("No microphone"));
     if (desk.sleeps)
-        rows << row("awake", tr("This computer"), "warn", tr("It may go dark or to sleep in the middle of the game: the system does not let %1 keep it awake. Turn off the screen lock and sleep in the system's settings.").arg(Names::desktop()), tr("The computer may go to sleep"));
+        rows << row("awake", tr("This computer"), "warn", tr("It may go dark or to sleep while you play: the system does not let %1 keep it awake. Turn off the screen lock and sleep in the system's settings.").arg(Names::desktop()), tr("The computer may go to sleep"));
     return rows;
 }
 
@@ -239,7 +239,7 @@ QString GameCheck::note() const {
     const qsizetype n = m_trouble.size(), rest = n - bad;
     if (!m_game) {
         const QString means = n == 0      ? (m_is == "wait" ? QString() : tr("Everything that is set up here answers."))
-                              : bad == 0  ? (n == 1 ? tr("The music plays without it.") : tr("The music plays without them."))
+                              : bad == 0  ? (n == 1 ? tr("You can do without it.") : tr("You can do without them."))
                               : rest == 0 ? (n == 1 ? tr("Something will be silent until it is mended.") : tr("Something will be silent until they are mended."))
                               : bad == 1  ? tr("The first one leaves something silent; you can do without the rest.")
                                           : tr("The first %1 leave something silent; you can do without the rest.").arg(bad);
