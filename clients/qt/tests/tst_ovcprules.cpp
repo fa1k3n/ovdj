@@ -233,6 +233,7 @@ private slots:
         // the same numbers as the web screen, so a song looks the same there
         QCOMPARE(hash("goals/a"), 2315708579u);
         QCOMPARE(hash("Påhittad"), 3141277308u);
+        QCOMPARE(waveBars("spotify:track:x", 8), (QList<int>{27, 50, 47, 42, 46, 27, 30, 72}));
         QCOMPARE(title("goals/rock-the-rink"), "Rock The Rink");
         QCOMPARE(title("pause/breathe_instrumental.mp3"), "Breathe Instrumental");
         QCOMPARE(title("arena/Blur - Song 2.flac"), "Blur – Song 2");

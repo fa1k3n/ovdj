@@ -87,7 +87,7 @@ Engine with `--ovcp HOST[:PORT]` or in Setup › OV DJ Engine.
 
 - it is for personal, non-commercial use, and not licensed for playing in public, such as in an arena;
 - an app must not mix or overlap its songs with other sound, which OV DJ's crossfades and sound effects do;
-- an app must not analyse its songs, which OV DJ's picture of the sound may count as.
+- an app must not analyse its songs, so OV DJ does not measure them: no landscape and no level meter.
 
 Spotify can shut off an app or an account that breaks them. Use your own files at games, with the licences your arena
 needs for them. OV DJ Desktop is not made or approved by Spotify.

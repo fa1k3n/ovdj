@@ -597,7 +597,7 @@
  "After you have signed in, the page does not load. That is right. Copy its address, which starts with {start}.": "När du har loggat in laddas inte sidan. Det är som det ska. Kopiera dess adress, som börjar med {start}.",
  "Spotify allows personal, non-commercial use. It is not licensed for playing in public, such as in an arena.": "Spotify är till för personlig, icke-kommersiell användning. Det finns ingen licens för att spela offentligt, till exempel i en arena.",
  "Its rules do not let an app mix or overlap its songs with other sound. {product}'s crossfades and sound effects do that.": "Reglerna låter inte en app mixa eller lägga dess låtar över annat ljud. {product}s övertoningar och ljudeffekter gör det.",
- "Its rules do not let an app analyse its songs. {product}'s picture of the sound may count as that.": "Reglerna låter inte en app analysera dess låtar. {product}s bild av ljudet kan räknas som det.",
+ "Its rules do not let an app analyse its songs. {product} does not measure them: no landscape and no level meter.": "Reglerna låter inte en app analysera dess låtar. {product} mäter dem inte: inget landskap och ingen nivåmätare.",
  "Spotify can shut off an app or an account that breaks its rules, also in the middle of a game.": "Spotify kan stänga av en app eller ett konto som bryter mot reglerna, också mitt i en match.",
  "Another Client ID logs out whoever is logged in.": "Ett annat Client ID loggar ut den som är inloggad.",
  "Make an app at developer.spotify.com, give it the redirect URI {uri}, and copy its Client ID here.": "Gör en app på developer.spotify.com, ge den redirect URI {uri} och kopiera dess Client ID hit.",
@@ -657,5 +657,10 @@
  "It warns the first time, because {engine} made its certificate itself: choose to see more, and to go on.": "Den varnar första gången, för att {engine} har gjort sitt certifikat själv: välj att visa mer, och att gå vidare.",
  "The phone has to be on the Wi-Fi {name} first: {engine} never gives away its password.": "Telefonen måste först vara på wifi-nätet {name}: {engine} lämnar aldrig ut dess lösenord.",
  "Let in one more": "Släpp in en till",
- "View only": "Bara titta"
+ "View only": "Bara titta",
+ "aim {n}": "mål {n}",
+ "Spotify's sound is not measured, under Spotify's rules.": "Spotifys ljud mäts inte, enligt Spotifys regler.",
+ "Landscape and level meter": "Landskap och nivåmätare",
+ "What the arena hears, moving behind the song in In-game, and how loud it is. It uses more battery. If this device is set to reduce motion, only the meter is shown.": "Det som hörs i arenan, i rörelse bakom låten i Match, och hur starkt det är. Det drar mer batteri. Om enheten är inställd på minskad rörelse visas bara mätaren.",
+ "How loud the arena is": "Hur starkt det låter i arenan"
 }
