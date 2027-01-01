@@ -232,6 +232,17 @@ quint32 hash(const QString &s) {
     return h;
 }
 
+QList<int> waveBars(const QString &clip, int n) {
+    quint32 seed = hash(clip) % 233280;
+    QList<int> bars;
+    for (int i = 0; i < n; ++i) {
+        seed = (seed * 9301 + 49297) % 233280;
+        const double wave = std::sin(i / 6.0);
+        bars << 18 + int(std::floor(seed / 233280.0 * 72 * (.55 + .45 * wave * wave) + .5));
+    }
+    return bars;
+}
+
 qint64 Mix::position(qint64 inSong) const {
     if (now >= parts.size())
         return 0;

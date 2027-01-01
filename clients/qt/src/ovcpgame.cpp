@@ -230,7 +230,7 @@ void OvcpGame::press(const QString &id) {
         } else if (a.kind == "run") {
             act("AUTOMATION RUN " + a.arg, s->name.isEmpty() ? tr("Automation") : s->name, key);
         } else if (a.kind == "announce") {
-            if (m_held != id && !talkReady() && a.arg != "hold")
+            if (!m_held.contains(id) && m_letGo != id && !talkReady() && a.arg != "hold")
                 announcePress();
         } else if (a.kind == "nextmatch") {
             if (const int n = m_cardView.value("next").toMap().value("n").toInt())
@@ -245,18 +245,25 @@ void OvcpGame::press(const QString &id) {
             stopNow();
         }
     }
-    m_held.clear();
+    m_letGo.clear();
 }
 
 bool OvcpGame::hold(const QString &id, bool down) {
     if (!down) {
-        if (m_held != id)
+        if (!m_held.remove(id))
             return false;
-        // the press that comes with letting go is for the rest of what it does: `press` clears it
-        if (!talk(false))
-            duckHeld(false);
+        m_letGo = id;
+        // the last of them ends it
+        if (m_held.isEmpty()) {
+            const Holds was = std::exchange(m_holds, Holds::Nothing);
+            if (was == Holds::Talk)
+                talk(false);
+            else if (was == Holds::Duck)
+                duckHeld(false);
+        }
         return true;
     }
+    m_letGo.clear();
     const Shortcuts::List all = shownList();
     const Shortcuts::Shortcut *s = shortcut(all, id);
     if (!s)
@@ -264,18 +271,31 @@ bool OvcpGame::hold(const QString &id, bool down) {
     for (const Shortcuts::Action &a : s->actions) {
         if (a.kind != "announce" || (!talkReady() && a.arg != "hold"))
             continue;
-        if (!talk(true))
-            duckHeld(true);
-        m_held = id;
+        if (m_held.isEmpty()) {
+            // the deck's own key may talk already: then that key ends it
+            m_holds = talk(true) ? Holds::Talk : m_holdsTalk ? Holds::Nothing : Holds::Duck;
+            if (m_holds == Holds::Duck)
+                duckHeld(true);
+        }
+        m_held << id;
         return true;
     }
     return false;
+}
+
+void OvcpGame::drop(const QString &id) {
+    if (hold(id, false))
+        m_letGo.clear();
 }
 
 void OvcpGame::setShortcuts(const Shortcuts::List &list) {
     if (list == m_shortcuts)
         return;
     m_shortcuts = list;
+    // one that is gone is not let go of by anybody
+    for (const QString &id : m_held.values())
+        if (const Shortcuts::List now = shownList(); !shortcut(now, id))
+            drop(id);
     rebuild();
 }
 

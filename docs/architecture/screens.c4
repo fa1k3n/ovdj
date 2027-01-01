@@ -200,7 +200,7 @@ model {
       webPage = component 'Page' {
         description 'Draws the state, sends the presses, and pairs'
         metadata {
-          paths ['clients/ovcp-web/index.html', 'clients/ovcp-web/style.css', 'clients/ovcp-web/app.js', 'clients/ovcp-web/health.js', 'clients/ovcp-web/lang/']
+          paths ['clients/ovcp-web/index.html', 'clients/ovcp-web/style.css', 'clients/ovcp-web/app.js', 'clients/ovcp-web/health.js', 'clients/ovcp-web/sound.js', 'clients/ovcp-web/lang/']
         }
       }
 
