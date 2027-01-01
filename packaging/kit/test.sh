@@ -24,7 +24,7 @@ printf '#!/bin/sh\n[ "$1" = dev ] || echo "iw $*" >>"$LOG"\n' >"$T/bin/iw"
 echo '[ "$1" != --get-default-zone ] || echo public' >>"$T/bin/firewall-cmd"
 mkdir -p "$T/root/etc/avahi"; avahi=$T/root/etc/avahi/avahi-daemon.conf
 printf '[server]\nuse-ipv4=yes\n[publish]\npublish-hinfo=no\n#publish-aaaa-on-ipv4=yes\n#publish-a-on-ipv6=no\n[reflector]\n' >"$avahi"
-echo 'case "$*" in "-u ovdj -- sed "*) shift 3; exec "$@" ;; esac; echo "alsa_output.usb-card.analog-stereo  USB card"' >>"$T/bin/runuser"
+echo 'case "$1 $2 $3 $4" in "-u ovdj -- "sed | "-u ovdj -- "sh | "-u ovdj -- "mkdir | "-u ovdj -- "cp | "-u ovdj -- "tee) shift 3; exec "$@" ;; esac; echo "alsa_output.usb-card.analog-stereo  USB card"' >>"$T/bin/runuser"
 echo '[ "$1" = -u ] && [ "$2" = ovdj ] && { [ -e "$T/user" ] && echo 1001 || exit 1; exit; }; exec /usr/bin/id "$@"' >"$T/bin/id"
 echo 'touch "$T/user"' >>"$T/bin/useradd"
 printf '#!/bin/sh\n[ "$1 $2" != "group $(cat "$T/no-group" 2>/dev/null)" ] && echo "$2:x:63:"\n' >"$T/bin/getent"
