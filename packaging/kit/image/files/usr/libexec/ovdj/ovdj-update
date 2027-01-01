@@ -264,7 +264,7 @@ def take(source, back=False, unasked=False, by="screen"):
             os.makedirs(HERE, 0o700, exist_ok=True)
             if shutil.disk_usage(HERE).free < 3 * sum(size for _, size in files.values()):
                 raise No("space")
-            keep = {"version": version, "channel": head["channel"], "from": now, "by": by, "failed": was.get("failed", [])}
+            keep = {"version": version, "channel": head["channel"], "from": now, "by": by, "failed": was.get("failed", [])} | ({"key": own()} if head["channel"] == "own" else {})
             save(state="checking", **keep)
             shutil.rmtree(IMAGES, ignore_errors=True)
             contents(f, files, image(version))
@@ -337,7 +337,7 @@ def install():
     s = load()
     if s["state"] != "ready":
         raise No("nothing")
-    keep = {k: s[k] for k in ("version", "channel", "from", "by", "failed", "again") if k in s}
+    keep = {k: s[k] for k in ("version", "channel", "from", "by", "failed", "again", "key") if k in s}
     keep["no"] = [v for v in s.get("no", []) if v != s["version"]]  # it is asked for now
 
     def followed():
@@ -345,7 +345,7 @@ def install():
             shutil.rmtree(IMAGES, ignore_errors=True)
             save(state="refused", why="nightly", by=keep["by"], failed=keep["failed"])
             raise No("nightly")
-        if keep["channel"] == "own" and not os.path.exists(OWN):
+        if keep["channel"] == "own" and own() != keep["key"]:  # taken away, or another by now
             shutil.rmtree(IMAGES, ignore_errors=True)
             save(state="refused", why="signature", by=keep["by"], failed=keep["failed"])
             raise No("signature")

@@ -41,6 +41,8 @@ class Parts(unittest.TestCase):
         at = "https://kojipkgs.fedoraproject.org/packages/"
         self.assertEqual(parts.sources(parts.listed(rpms, "45", "1.0", datetime.datetime(2027, 1, 15))),
                          [at + "gtk+-two/1^a/1.fc45/src/gtk%2B-two-1%5Ea-1.fc45.src.rpm", at + "puck/5.0/1/src/puck-5.0-1.src.rpm", at + "skate/1.2/3.fc45/src/skate-1.2-3.fc45.src.rpm"])
+        starts = "What starts the computer, from Fedora: the package, its licence and its source (#991)\r\nuboot-images-armv8 2027.01-1.fc45: GPL-2.0-only: uboot-tools-2027.01-1.fc45.src.rpm\r\n"
+        self.assertEqual(parts.sources(parts.listed(rpms, "45", "1.0", datetime.datetime(2027, 1, 15)), starts)[-1], at + "uboot-tools/2027.01/1.fc45/src/uboot-tools-2027.01-1.fc45.src.rpm")
 
     def test_a_missing_update_is_found(self):
         self.assertEqual(self.found(advisory("F-1", "skate-1.2-4.fc45.src", "skate-1.2-4.fc45.x86_64", "skate-1.2-4.fc45.aarch64")), [("F-1", ["skate"])])

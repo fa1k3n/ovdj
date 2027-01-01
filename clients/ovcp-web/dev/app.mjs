@@ -501,7 +501,7 @@ try {
     await say('state=none'); await page.waitForSelector('#engupdate', { state: 'visible' });
     await title('OV DJ 1.0'); assert.deepEqual(await buttons(), ['engfiles']);
     await shot(page, 'engine-none');
-    // RW-66: where the source of this version is (#991)
+    // RW-67: where the source of this version is (#991)
     assert.ok(await page.isVisible('#freeunknown') && !await page.isVisible('#freesource') && await page.isVisible('#freeown'), 'it does not guess');
     await say('state=none&source=https://github.com/fa1k3n/ovdj/tree/v1.0.1'); await page.waitForSelector('#freesource:not([hidden])');
     assert.deepEqual(await page.$$eval('#free a', l => l.map(a => [a.href, a.textContent === a.href])), [['https://github.com/fa1k3n/ovdj/tree/v1.0.1', true], ['https://github.com/fa1k3n/ovdj/blob/v1.0.1/packaging/kit/YOUR-OWN.md', true]]);

@@ -8,14 +8,13 @@ CRATE is one of this repository's, such as ovdj-engine, with its FEATURES as car
 import json, pathlib, subprocess, sys
 
 NAMES = ("licen", "copying", "copyright", "notice", "unlicense")
+CODE = (".rs", ".py", ".c", ".h", ".cc", ".cpp", ".hpp", ".lua", ".toml", ".json", ".yml", ".yaml", ".sh", ".png", ".svg")
 
 
 def texts(folder):
-    """The files of a crate that are licences, in the crate's top folder or in LICENSES/"""
-    found = []
-    for at in (folder, *(d for d in folder.iterdir() if d.is_dir() and d.name.lower() in ("licenses", "licences", "license", "licence"))):
-        found += [f for f in at.iterdir() if f.is_file() and f.suffix not in (".rs", ".py") and f.name.lower().startswith(NAMES if at == folder else "")]
-    return [(f.name, t) for f in sorted(found) if (t := f.read_text(encoding="utf-8", errors="replace").strip())]
+    """The files of a crate that are licences, also of what it has brought in from others, deeper down"""
+    found = [f for f in folder.rglob("*") if f.is_file() and f.suffix.lower() not in CODE and (f.name.lower().startswith(NAMES) or f.parent.name.lower() in ("licenses", "licences", "license", "licence"))]
+    return [(str(f.relative_to(folder)), t) for f in sorted(found) if (t := f.read_text(encoding="utf-8", errors="replace").strip())]
 
 
 def crates(meta, name):

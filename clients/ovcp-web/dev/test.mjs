@@ -102,7 +102,7 @@ assert.equal(networkCommand('JOIN', 'Guest', '', ''), 'NETWORK JOIN Guest');
   m.tick(10000);
   assert.deepEqual([m.top, m.moving], [LOW, false]);
 }
-// RW-66: where the source is (#991)
+// RW-67: where the source is (#991)
 {
   const F = createRequire(import.meta.url)('../free.js'), own = 'packaging/kit/YOUR-OWN.md';
   assert.deepEqual(F.says(null), { box: false, source: F.ours, own: '' }, 'no box: the project');

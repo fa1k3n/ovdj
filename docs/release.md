@@ -67,7 +67,7 @@ pull request. **A kit takes updates only if its card was made after that.**
 
        gh release create v1.0.1 --draft --title "OV DJ 1.0.1" --notes "What is new" \
            release/rpms-*/*.rpm release/windows/dist/*.exe \
-           release/ovdj-kit-card-aarch64/*.raw.xz release/ovdj-kit-update-aarch64/*.ovdj-update release/sbom-*/*.cdx.json
+           release/ovdj-kit-card-aarch64/*.raw.xz release/ovdj-kit-card-aarch64/*-firmware.txt release/ovdj-kit-update-aarch64/*.ovdj-update release/sbom-*/*.cdx.json
 
    The two `.cdx.json` files list what the release is made of (SBOMs), with the licence of each part. They must be there: the check of every night reads the kit's.
    If more than a day has gone since step 4, look once more first, as below.
@@ -86,12 +86,13 @@ Whoever gets a box may ask for the source of all that is in it, for three years 
 | OV DJ | The tag, and the `.src.rpm` beside the release. Never delete the tag of a release that was sold | GitHub |
 | The crates | `Cargo.lock` at the tag, and crates.io | crates.io. To have a copy too: `cargo vendor` at the tag |
 | Fedora's packages, about 6 GB for each release | Fedora's build system has them, but has promised us nothing | **Us:** fetch them once for each release that boxes are sold with, and keep them on a disk |
-| What starts the Pi | The same. `ovdj-firmware.txt` on the card names the packages | The same |
+| What starts the Pi: its firmware, and U-Boot | The same. `ovdj-kit-aarch64-firmware.txt` beside the release names them, as `ovdj-firmware.txt` on the card does | The same |
 
 To fetch Fedora's:
 
     mkdir source-1.0.1 && cd source-1.0.1
-    ../packaging/kit/image/parts.py sources ../release/sbom-kit/ovdj-kit-1.0.1-aarch64.cdx.json | xargs -n1 curl -fLO --retry 3
+    ../packaging/kit/image/parts.py sources ../release/sbom-kit/ovdj-kit-1.0.1-aarch64.cdx.json \
+        ../release/ovdj-kit-card-aarch64/ovdj-kit-aarch64-firmware.txt | xargs -n1 curl -fLO --retry 3
 
 ## A hole that is known
 

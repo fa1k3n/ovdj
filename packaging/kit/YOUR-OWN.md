@@ -88,6 +88,8 @@ Then the box takes your updates as it takes ours, from a USB stick or from **Set
 
 `sudo ovdj-kit key` says which key the box takes beside ours, and `sudo ovdj-kit key off` takes it away. A box that is emptied forgets it.
 
+**Before you pass the box on:** emptying it does not take your own system away. Write our card anew, or install our update, and then empty it.
+
 ## What is different then
 
 - **Our updates still work** when their number is higher than yours, and they then take the place of your software. To stay on yours, do not install them.

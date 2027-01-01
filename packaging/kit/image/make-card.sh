@@ -63,4 +63,5 @@ for f in overlays/act-led.dtbo overlays/disable-bt.dtbo start4.elf fixup4.dat bc
     [ -e "$work/card/$f" ] || { echo "make-card: no $f on the card" >&2; exit 1; }
 done
 umount "$work/card"
-echo "made $out"
+cp "$work/fw/ovdj-firmware.txt" "${out%.raw}-firmware.txt"
+echo "made $out, and ${out%.raw}-firmware.txt: what starts a Raspberry Pi with it"

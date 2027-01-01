@@ -246,7 +246,9 @@ jobs:
       - uses: actions/upload-artifact@v4
         with:
           name: ovdj-kit-card-aarch64
-          path: ovdj-kit-aarch64.raw.xz
+          path: |
+            ovdj-kit-aarch64.raw.xz
+            ovdj-kit-aarch64-firmware.txt
           compression-level: 0
           retention-days: 7
       # A nightly build is signed here, with the nightly key, and only on main. A release leaves with no signature.

@@ -226,12 +226,18 @@ class Updates(unittest.TestCase):
         self.refused("signature", self.make(key="right", channel="own"))
         self.assertEqual(self.do("take", mine()).returncode, 0)
         self.assertEqual(self.do("take", self.make()).returncode, 0)
-        # one that waits is dropped when the key is taken away
-        self.assertEqual(self.do("take", mine()).returncode, 0)
-        self.assertEqual(self.do("own", "off").stdout, "none\n")
-        self.assertNotEqual(self.do("install").returncode, 0)
-        self.assertEqual((self.state()["state"], self.state()["why"], self.log()), ("refused", "signature", ""))
-        self.refused("signature", mine())
+        # one that waits is dropped when the key is taken away, or is another
+        subprocess.run(["openssl", "pkey", "-in", self.t / "night", "-pubout", "-out", self.t / "other.pub"], check=True)
+        for other in (self.t / "other.pub", "off"):
+            self.assertEqual(self.do("own", self.t / "wrong.pub").returncode, 0)
+            self.assertEqual(self.do("take", mine()).returncode, 0)
+            self.assertEqual(self.do("own", other).returncode, 0)
+            self.assertNotEqual(self.do("install").returncode, 0)
+            self.assertEqual((self.state()["state"], self.state()["why"], self.log()), ("refused", "signature", ""))
+            self.refused("signature", mine())
+        # and is installed with the key that it was signed with
+        self.assertEqual((self.do("own", self.t / "wrong.pub").returncode, self.do("take", mine()).returncode, self.do("install").returncode), (0, 0, 0))
+        self.assertIn("bootc switch", self.log())
 
     def test_it_tells_where_its_source_is(self):
         told = lambda: (self.do("state"), json.loads((self.t / "told").read_text()).get("source"))[1]

@@ -15,7 +15,7 @@ To take any update without a signature, after a warning, was also possible. Then
 
 - **A box may have one key of its owner's,** beside ours and never in their place: `sudo ovdj-kit key FILE`. It takes somebody who can log in to the box as an admin.
 - **The file says whose it is** (`channel own`), as for our two keys: the owner's key never makes a release or a nightly build.
-- **An update keeps the key, and a box that is emptied forgets it:** the next owner's box takes ours only.
+- **An update keeps the key, and a box that is emptied forgets it.** The system that runs stays, also when it is the owner's own: whoever passes such a box on puts OV DJ's card or update in first.
 - **Nothing is locked:** the SD card may always be written anew with any system, without a key, and we do not hinder or warn against it.
 - **Each system says where its own source is,** set when it is built, and the box shows it. One that was not told says that it does not know, and never points to ours.
 
