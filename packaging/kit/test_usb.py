@@ -15,7 +15,7 @@ class Sticks(unittest.TestCase):
         for d in "bin", "dev", "Music", "run":
             (self.t / d).mkdir()
         # what is mounted has something in it, or its folder is one that a power cut left
-        for name, does in {"mount": 'for at; do :; done; touch "$at/song.mp3"', "umount": 'rm "$2/song.mp3"', "lsblk": ":"}.items():
+        for name, does in {"mount": 'for at; do :; done; touch "$at/song.mp3"', "umount": 'rm "$2/song.mp3"', "lsblk": ":", "runuser": 'shift 3; exec "$@"'}.items():
             (self.t / "bin" / name).write_text(f"#!/bin/sh\n{does}\n")
             (self.t / "bin" / name).chmod(0o755)
         self.env = os.environ | {"PATH": f"{self.t}/bin:{os.environ['PATH']}:/usr/sbin", "OVDJ_MUSIC": str(self.t / "Music"), "OVDJ_USB_RUN": str(self.t / "run"), "OVDJ_DEV": str(self.t / "dev")}
@@ -67,6 +67,29 @@ class Sticks(unittest.TestCase):
         self.assertTrue(self.named("ntfs", "å" * 120).startswith("å" * 60))
         long = self.named("ntfs", "a" + "音" * 120)
         self.assertTrue(long.startswith("a" + "音" * 60) and 230 < len(long.encode()) <= 240, long)
+
+    def test_it_is_not_laid_where_a_link_leads(self):
+        """This is root, and the music folder is of a user that somebody may have got in as (#891)."""
+        elsewhere = self.t / "etc"
+        elsewhere.mkdir()
+        self.stick("exfat", "system")
+        add = lambda: subprocess.run([USB, "add", "sda1"], env=self.env, capture_output=True, text=True)
+        (self.t / "Music/USB").symlink_to(elsewhere)
+        self.assertNotEqual(add().returncode, 0)
+        (self.t / "Music/USB").unlink()
+        (self.t / "Music").rename(self.t / "was")
+        (self.t / "Music").symlink_to(elsewhere)
+        self.assertNotEqual(add().returncode, 0)
+        self.assertEqual(list(elsewhere.rglob("system*")), [])
+        # the way to the user's own folder may have one: on the kit's system /home is a link
+        (self.t / "Music").unlink()
+        (self.t / "was").rename(self.t / "Music")
+        (self.t / "home").symlink_to(self.t)
+        self.env["OVDJ_MUSIC"] = str(self.t / "home/Music")
+        self.usb("add", "sda1")
+        self.assertEqual(self.folders(), [b"system"])
+        self.usb("remove", "sda1")
+        self.assertEqual(self.folders(), [])
 
     def test_one_without_a_name_and_two_with_the_same(self):
         self.assertRegex(self.named("exfat", ""), r"^[0-9A-F]{4}-[0-9A-F]{4}$")
