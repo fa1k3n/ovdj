@@ -80,7 +80,8 @@ jobs:
             runner: ubuntu-latest
           - arch: aarch64
             runner: ubuntu-24.04-arm
-    name: rust (${{ matrix.arch }})
+    # Not a name that ci.yml has: a pull request waits for those, and would wait for this too
+    name: ${{ matrix.arch == 'x86_64' && 'rust, features by themselves (x86_64)' || 'rust (aarch64)' }}
     runs-on: ${{ matrix.runner }}
     timeout-minutes: 45
     container: registry.fedoraproject.org/fedora:45
@@ -140,6 +141,7 @@ jobs:
           key: rust-${{ matrix.arch }}-${{ hashFiles('**/Cargo.lock') }}-${{ github.sha }}
 
   desktop:
+    name: desktop, all tests
     needs: wanted
     if: needs.wanted.outputs.run == 'true'
     runs-on: ubuntu-latest

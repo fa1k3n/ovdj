@@ -2,7 +2,7 @@
 # desk starting with every page, shellcheck and the requirements. All the rest is in full.yml: every night, before anything is built of it, and
 # on a pull request that asks for it.
 #
-# What is compiled is kept between runs: main saves it, and every run starts from main's latest. A run by hand saves it for its own branch. A run that changes
+# What is compiled for the desk and for clippy is kept between runs: main saves it, and every run starts from main's latest. A run by hand saves it for its own branch. A run that changes
 # only a few files compiles only those.
 name: CI
 on:
@@ -26,6 +26,7 @@ env:
 
 jobs:
   # Every crate with all its features, in one build: nothing that is tested without them is left out. Without them it is tested in full.yml.
+  # Nothing is kept between runs: fetching it took as long as it saved (#851).
   rust:
     strategy:
       matrix:
@@ -41,24 +42,8 @@ jobs:
         run: >
           dnf -y -q install git tar zstd cargo rust gcc-c++ cmake alsa-lib-devel hidapi-devel pkgconf-pkg-config
       - uses: actions/checkout@v4
-      - uses: actions/cache/restore@v4
-        with:
-          path: |
-            ~/.cargo/registry
-            ~/.cargo/git
-            target
-          key: smoke-rust-${{ hashFiles('**/Cargo.lock') }}-${{ github.sha }}
-          restore-keys: smoke-rust-${{ hashFiles('**/Cargo.lock') }}-
       - name: Tests
         run: cargo test --locked --workspace --all-features
-      - uses: actions/cache/save@v4
-        if: github.event_name == 'push' || github.event_name == 'workflow_dispatch'
-        with:
-          path: |
-            ~/.cargo/registry
-            ~/.cargo/git
-            target
-          key: smoke-rust-${{ hashFiles('**/Cargo.lock') }}-${{ github.sha }}
 
   # The desk itself, and nothing but it: its unit tests and the Robot suites are in full.yml.
   desktop:
