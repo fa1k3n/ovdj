@@ -20,3 +20,4 @@ For people and for AI sessions alike.
 | [requirements/](requirements/README.md) | What OV DJ must do, and the tests that check it |
 | [docs/gui-guide.md](docs/gui-guide.md) | How the screens look and behave |
 | [docs/acceptance-test.md](docs/acceptance-test.md) | What is tried by hand |
+| [docs/where-to-start.md](docs/where-to-start.md) | Common tasks, the files that each touches, and its tests |
