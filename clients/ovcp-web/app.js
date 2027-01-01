@@ -2270,7 +2270,9 @@ function main() {
     const f = len ? Math.min(1, pos / len) : 0;
     $('nptitle').className = '';
     $('nptitle').textContent = title(fg.clip);
-    $('nplane').textContent = (top.lane.name || '') + (fg.paused ? ` · ${tr('Paused')}` : '');
+    // a long name gives way to the song and its time, and never takes Paused with it (#893)
+    const name = document.createElement('span'); name.textContent = top.lane.name || '';
+    $('nplane').replaceChildren(name, fg.paused ? ` · ${tr('Paused')}` : '');
     $('nptm').textContent = `${mmss(pos)} / ${mmss(len)}`;
     const bars = wave.querySelectorAll('i');
     bars.forEach((b, i) => b.classList.toggle('p', (i + 0.5) / bars.length < f));

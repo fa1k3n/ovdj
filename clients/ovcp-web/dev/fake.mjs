@@ -1038,6 +1038,7 @@ const server = http.createServer((req, res) => {
         setTimeout(() => { if (q.at) started[q.lane] = Date.now() - +q.at; }, 5);
         break;
       }
+      case '/fake/lane': run({ topics: new Set(), seq: 0, send() {} }, ['LANE', ...(q.name ? ['ADD', q.at, q.name] : ['REMOVE', q.at])]); break;   // ?at=1-72[&name=…]: added, or taken away
       case '/fake/cue': run({ topics: new Set(), seq: 0, send() {} }, ['LOADBG', q.lane, q.clip]); break;
       // nothing is cued or waits on the lane any more
       case '/fake/empty': { const [c, l] = q.lane.split('-'), ln = channels[c].layers[l]; for (let n = ln.waiting.length + !!ln.background; n > 0; n--) run({ topics: new Set(), seq: 0, send() {} }, ['CLEAR', q.lane, '1']); break; }
