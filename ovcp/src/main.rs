@@ -556,11 +556,7 @@ async fn serve_mcp(set: &ovcp::config::Mcp, net: &Net, data: &std::path::Path) {
             let shown = at.local_addr().map_or_else(|_| format!("{}:{}", set.address, set.port), |a| a.to_string());
             eprintln!("MCP on http://{shown}/mcp, for planning; the game types are in {}", files.display());
             let s = net.clone();
-            tokio::spawn(async move {
-                if let Err(e) = ovcp::mcp::serve(s, at, files).await {
-                    eprintln!("mcp: {e}");
-                }
-            });
+            tokio::spawn(ovcp::mcp::serve(s, at, files));
         }
         Err(e) => eprintln!("mcp: cannot listen on {}:{}: {e}", set.address, set.port),
     }

@@ -111,6 +111,9 @@ TCP on port 5270, and a WebSocket on 5271 with the path `/ovcp`. On a box both a
   sockets (TCP and WebSocket) also have TCP keepalive on (5 s idle, then every 2 s).
   The rule is the same for every connection: the server's own machine, a paired device, and one that has not
   paired yet (`PING` is allowed before pairing, so a device showing its pairing view stays connected).
+  On the web ports and MCP's the same 15 s hold for what is no WebSocket (#864, #865): a request has to be whole up to its body, the next one
+  has to begin, and something of the answer has to be taken. MCP's connections are counted with the others: 64 from one other computer, 256 from
+  all of them.
 
 **Topics.** `STATE` is what changes the show, `MATCH` the game, and `TIME` where each song is, once a second. [`SPECTRUM`](#what-it-sounds-like-spectrum) and
 [`HEALTH`](#how-engine-is-health) come only when they are asked for by name.
