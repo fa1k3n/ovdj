@@ -44,7 +44,7 @@
 
 <nav class="nav" id="nav">
   <button class="on" id="nav-game" data-icon="ingame">In-game</button>
-  <button id="nav-plan" data-icon="covers" hidden>Planning</button>
+  <button id="nav-plan" data-icon="covers" hidden>Queue</button>
   <button id="nav-songs" data-icon="tracks">Media</button>
   <button id="nav-setup" data-icon="setup">Setup</button>
   <div class="foot">Arena sound<br><span id="soundstate" class="mute">–</span><br><span id="lat"></span></div>
@@ -98,7 +98,7 @@
     </div>
   </section>
 
-  <!-- Planning (#803): the songs of every shortcut as covers, and the library to take them from -->
+  <!-- Queue (#803, #919): the songs of every shortcut as covers, and the library to take them from -->
   <div class="plan" id="plan" hidden>
     <div class="seg" id="plantabs"><button data-tab="lanes">Shortcuts</button><button data-tab="songs">Library</button></div>
     <aside class="pl-lib card"><div class="pl-find"><b>Library</b><input class="txt" id="planfilter" placeholder="Filter" autocomplete="off"></div><div class="pl-songs" id="plansongs"></div></aside>

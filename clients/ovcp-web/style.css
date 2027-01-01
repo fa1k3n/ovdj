@@ -460,7 +460,7 @@ select.txt{max-width:320px}
 .btnx.go{background:var(--acc);color:var(--onacc);border-color:var(--acc)}
 .banner.nosetup .btnx{margin-left:14px;border-color:#2e2717;color:#2e2717;padding:5px 12px;font-size:15px}
 
-/* ---------- Planning (#803): the shortcuts' songs as covers, the library at the left ---------- */
+/* ---------- Queue (#803): the shortcuts' songs as covers, the library at the left ---------- */
 .plan{flex:1;min-height:0;display:grid;grid-template-columns:clamp(236px,26%,330px) minmax(0,1fr);gap:14px;padding:14px 18px 12px}
 .plan .near,.plan #plantabs{display:none}
 .pl-lib{display:flex;flex-direction:column;min-height:0;overflow:hidden}
@@ -578,7 +578,7 @@ select.txt{max-width:320px}
   .drawer{top:58px}.paircard{width:calc(100vw - 24px);padding:22px 20px}
   .banner,#away,#awake,#elsewhere{top:66px}.banner.sound,.banner.standby{padding:8px 12px;gap:10px;font-size:14px}.banner.sound .btnx{font-size:15px;padding:8px 12px}
 }
-/* Planning on a phone: the library or the shortcuts, and a tap on each */
+/* Queue on a phone: the library or the shortcuts, and a tap on each */
 @media (max-width:599px){
   .plan{display:flex;flex-direction:column;gap:8px;padding:10px 10px 0}.plan .far{display:none}.plan .near{display:inline}.plan #plantabs{display:flex;flex:none}.plan #plantabs button{flex:1;text-align:center;min-height:44px}
   .plan[data-tab=lanes] .pl-lib,.plan[data-tab=songs] .pl-main{display:none}
