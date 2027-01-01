@@ -125,6 +125,7 @@ has no Swedish.
 | 5 | Where `sport()` and `m_sport` are asked for in `clients/qt/src/ovcpgame.cpp` and `ovcpviews.cpp` | The same in the desk |
 | 6 | `clients/ovcp-web/lang/web.sv.json`, `clients/qt/i18n/ovdj_sv.ts` | The Swedish of the new words |
 | 7 | `ovcp/src/game.rs`, `ovcp/scripts/` | Only if its events or its clock are others than there are: #476 changed both, and `hub.rs` |
+| 8 | The protocol's reference in [`ovcp/`](../ovcp/README.md), `GAMETYPE SPORT` | The list of the sports that the devices have a picture for |
 
 Engine itself takes any word for a sport (`GAMETYPE SPORT`), so nothing there fails when one of these is forgotten: look at both apps with the game type loaded.
 
