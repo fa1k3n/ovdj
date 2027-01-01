@@ -1021,6 +1021,10 @@ impl Hub {
         } else if pressed.is_some_and(|a| self.core.on_its_way(a)) {
             self.coming_is_a_volunteers &= volunteer; // pressed again, by a DJ: the DJ's
         }
+        // it plays already and nothing starts: a DJ who presses it has it from now on, a Volunteer does not
+        if let Some(lane) = pressed.filter(|_| !volunteer) {
+            self.mark(lane, false);
+        }
         // what comes back when a lane is stopped is whose it was
         if matches!(cmd, Command::Stop { .. }) {
             return;
@@ -5559,6 +5563,24 @@ mod tests {
         h.tick(10_000);
         assert!(h.core.busy(Addr { channel: 1, layer: Some(20) }));
         assert_eq!(lines(&h.line(one, "STOP 1-20", 10_100)), NO);
+    }
+
+    /// Requirements: RP-240.
+    #[test]
+    fn a_dj_who_presses_a_volunteers_song_that_plays_takes_it_over() {
+        let (mut h, _, _) = boxed();
+        h.core.media.insert("goals/a".into(), ClipInfo { length: 60_000, ..Default::default() });
+        let (dj, one) = (joins(&mut h, "Dj", Role::Dj), joins(&mut h, "One", Role::Volunteer));
+        h.core.media.insert("goals/b".into(), ClipInfo { length: 60_000, ..Default::default() });
+        for l in ["LANE SET 1-60 LOOP ON", "LOADBG 1-60 goals/a", "LOADBG 1-60 goals/b"] {
+            assert!(lines(&h.line(dj, l, 0))[0].starts_with("202"), "{l}");
+        }
+        assert_eq!(lines(&h.line(one, "PLAY 1-60", 100)), ["202 PLAY OK"]);
+        assert_eq!(lines(&h.line(dj, "PLAY 1-60", 1_000)), ["202 PLAY OK"]);
+        // a Volunteer's press of it after that gives it back to nobody
+        h.line(one, "PLAY 1-60", 1_500);
+        assert_eq!(lines(&h.line(one, "STOP 1-60", 2_000)), ["403 STOP ERROR a Volunteer stops only what a Volunteer started"]);
+        assert!(h.core.busy(Addr { channel: 1, layer: Some(60) }));
     }
 
     /// Requirements: RP-226.
