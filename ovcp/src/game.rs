@@ -1290,12 +1290,19 @@ mod tests {
     /// Requirements: RP-216. Another format while the site does not answer, and the same one again (#959).
     #[test]
     fn a_format_takes_the_sites_period_only_from_a_game_time_by_hand() {
-        let (halves, other) = (Format { name: "2×30".into(), periods: 2, length: 1800, ..Format::default() }, Format { name: "2×28".into(), periods: 2, length: 1680, ..Format::default() });
+        let (halves, other) = (
+            Format { name: "2×30".into(), periods: 2, length: 1800, ..Format::default() },
+            Format { name: "2×28".into(), periods: 2, length: 1680, ..Format::default() },
+        );
         let game = || {
             let mut g = from_ovr();
             g.format = halves.clone();
             g.game = Some("1".into());
-            g.page(Source::Ovr, "1", Page { period: Some(2), regular: 2, clock: Some("28:00".into()), total: true, span: Some((1500, 1500)), ..Page::default() });
+            g.page(
+                Source::Ovr,
+                "1",
+                Page { period: Some(2), regular: 2, clock: Some("28:00".into()), total: true, span: Some((1500, 1500)), ..Page::default() },
+            );
             g
         };
         let left = |g: &Game| g.time.left(&g.format).map(mmss);
