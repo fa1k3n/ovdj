@@ -2,7 +2,7 @@
 // How loud the arena is, round, beside the landscape in In-game (#109; design/ux/109-meter-*.png): the short-term loudness
 // in the middle, a decimal LUFS; a ring round it for the peaks, green, yellow from −18 dBFS and red from −6; a line on
 // the ring at the highest recent peak, held 1.5 s, then falling 8 dB a second. From the server's SPECTRUM (RP-107), for
-// one channel. Spotify's sound is never measured: the server sends nothing for it, and In-game hides the meter.
+// one channel. Spotify's sound is never measured: the server sends nothing for it, and the meter says –.
 
 #include <QHash>
 #include <QPointer>

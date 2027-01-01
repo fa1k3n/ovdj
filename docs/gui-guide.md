@@ -55,7 +55,7 @@ room for the bar (#419):
 |---|---|---|
 | Finger: In-game, OV DJ Web, any screen used by touch | 44 × 44 px | 8 px |
 | Mouse: the planning pages | 28 × 28 px | 6 px |
-| On a phone, a shortcut | 84 px high | 8 px |
+| On a phone held upright, a shortcut (on its side: 44 px at least) | 84 px high | 8 px |
 
 - **What counts is the area that takes the press,** not what is drawn. A small switch or symbol gets a larger area round it, and a
   switch's text is part of it.

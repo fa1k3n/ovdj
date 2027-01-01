@@ -45,6 +45,11 @@ const HAND_OVER: &str = "hand-over";
 const STEPS: u64 = 200_000;
 const TIME: Duration = Duration::from_secs(1);
 const MEMORY: usize = 4 * 1024 * 1024;
+/// What it hands over in one call is copied out of Lua, where none of the three counts it: at most so many values, and bytes of text (#863).
+const VALUES: usize = 10_000;
+const TEXT: usize = 256 * 1024;
+/// A text has at most so many languages.
+const LANGUAGES: usize = 20;
 /// How often the steps are looked at, and what a call of `ovdj` counts as.
 const EVERY: u32 = 100;
 const CALL: u64 = 500;
@@ -233,12 +238,14 @@ impl Script {
     }
 }
 
-/// A text for people: one, or one for each language, `{en = "…", sv = "…"}`.
+/// A text for people: one, or one for each language, `{en = "…", sv = "…"}`. Not for any number of them: it is kept in the log.
 fn words(v: Option<&Value>, most: usize) -> Option<Value> {
     let ok = |s: &str| !s.trim().is_empty() && s.chars().count() <= most;
     match v? {
         Value::String(s) if ok(s) => Some(s.as_str().into()),
-        Value::Object(o) if o.contains_key("en") && o.values().all(|v| v.as_str().is_some_and(ok)) => Some(o.clone().into()),
+        Value::Object(o) if o.contains_key("en") && o.len() <= LANGUAGES && o.iter().all(|(k, v)| k.len() <= 20 && v.as_str().is_some_and(ok)) => {
+            Some(o.clone().into())
+        }
         _ => None,
     }
 }
@@ -250,7 +257,17 @@ fn about(id: &str, text: &str) -> Result<About, String> {
     if !matches!(t.raw_get::<LuaValue>("run"), Ok(LuaValue::Function(_))) {
         return Err("it has no function run".into());
     }
-    let v = from_lua(&LuaValue::Table(t), 0);
+    // only what is read here: a script may have what it likes beside it
+    let mut v = Map::new();
+    let mut copy = Copy::new();
+    for k in ["name", "about", "line", "params", "handover"] {
+        match t.raw_get::<LuaValue>(k) {
+            Ok(LuaValue::Nil) | Err(_) => {}
+            Ok(x) => {
+                v.insert(k.into(), copy.copy(&x).map_err(|why| format!("{k}: {why}"))?);
+            }
+        }
+    }
     let mut out = Map::new();
     out.insert("name".into(), words(v.get("name"), 60).ok_or("it has no name (1 to 60 characters)")?);
     for (k, most) in [("about", 1000), ("line", 200)] {
@@ -370,23 +387,65 @@ fn tidy(n: f64) -> Value {
     if n.fract() == 0.0 && n.abs() < 1e15 { (n as i64).into() } else { json!(n) }
 }
 
-fn from_lua(v: &LuaValue, deep: usize) -> Value {
-    match v {
-        LuaValue::Boolean(b) => (*b).into(),
-        LuaValue::Integer(n) => (*n).into(),
-        LuaValue::Number(n) if n.is_finite() => tidy(*n),
-        LuaValue::String(s) => s.to_string_lossy().into(),
-        LuaValue::Table(t) if deep < 6 => {
-            let n = t.raw_len();
-            if n > 0 || t.is_empty() {
-                (1..=n.min(1000)).map(|i| t.raw_get::<LuaValue>(i).map_or(Value::Null, |v| from_lua(&v, deep + 1))).collect::<Vec<_>>().into()
-            } else {
-                let pairs = t.pairs::<LuaValue, LuaValue>().filter_map(Result::ok);
-                pairs.filter_map(|(k, v)| Some((k.as_string()?.to_string_lossy(), from_lua(&v, deep + 1)))).collect::<Map<_, _>>().into()
-            }
-        }
-        _ => Value::Null,
+/// Copies Lua's values to JSON, and what it may still copy in this call of the script: one table may be in another many times, which
+/// costs Lua next to nothing.
+struct Copy {
+    values: usize,
+    text: usize,
+}
+
+impl Copy {
+    fn new() -> Copy {
+        Copy { values: VALUES, text: TEXT }
     }
+
+    fn copy(&mut self, v: &LuaValue) -> Result<Value, String> {
+        self.of(v, 0)
+    }
+
+    fn of(&mut self, v: &LuaValue, deep: usize) -> Result<Value, String> {
+        self.values = self.values.checked_sub(1).ok_or(format!("a table of more than {VALUES} values"))?;
+        Ok(match v {
+            LuaValue::Boolean(b) => (*b).into(),
+            LuaValue::Integer(n) => (*n).into(),
+            LuaValue::Number(n) if n.is_finite() => tidy(*n),
+            LuaValue::String(s) => self.string(s)?.into(),
+            LuaValue::Table(t) if deep < 6 => {
+                let n = t.raw_len();
+                if n > 0 || t.is_empty() {
+                    (1..=n.min(1000)).map(|i| self.of(&t.raw_get(i).unwrap_or(LuaValue::Nil), deep + 1)).collect::<Result<Vec<_>, _>>()?.into()
+                } else {
+                    let mut out = Map::new();
+                    for (k, v) in t.pairs::<LuaValue, LuaValue>().filter_map(Result::ok) {
+                        let v = self.of(&v, deep + 1)?;
+                        if let Some(k) = k.as_string() {
+                            out.insert(self.string(k)?, v);
+                        }
+                    }
+                    out.into()
+                }
+            }
+            _ => Value::Null,
+        })
+    }
+
+    fn string(&mut self, s: &mlua::LuaString) -> Result<String, String> {
+        self.text = self.text.checked_sub(s.as_bytes().len()).ok_or(format!("more than {} kB of text", TEXT / 1024))?;
+        Ok(s.to_string_lossy())
+    }
+}
+
+/// The words of `ovdj.log` as one line, at most 500 characters: read no further than that, as a long text may be there many times.
+fn line_of(args: &[LuaValue]) -> mlua::Result<String> {
+    let (mut line, mut left) = (String::new(), 500);
+    for (i, v) in args.iter().enumerate() {
+        if left == 0 {
+            break;
+        }
+        let word = if i > 0 { format!(" {}", v.to_string()?) } else { v.to_string()? };
+        line.extend(word.chars().take(left).inspect(|_| left -= 1));
+    }
+    Ok(line)
 }
 
 fn to_lua(lua: &Lua, v: &Value) -> mlua::Result<LuaValue> {
@@ -595,6 +654,7 @@ struct Calls<'a> {
     alerts: &'a mut Vec<Alert>,
     alerted: &'a mut u64,
     did: Vec<Did>,
+    copy: Copy,
     now: u64,
     id: u32,
     how: Told,
@@ -675,8 +735,7 @@ impl Calls<'_> {
                 return Ok(MultiValue::new());
             }
             "log" => {
-                let words: Vec<String> = args.iter().map(|v| v.to_string()).collect::<mlua::Result<_>>()?;
-                self.did.push(Did::Said(words.join(" ").chars().take(500).collect()));
+                self.did.push(Did::Said(line_of(args)?));
                 return Ok(MultiValue::new());
             }
             "state" => {
@@ -686,7 +745,13 @@ impl Calls<'_> {
             // the operator and the announcer are told; the same `id` again is the same alert, and without a text it is gone
             "alert" => {
                 let bad = |what: &str| wrong(format!("ovdj.alert: {what}"));
-                let t = args.first().map(|t| from_lua(t, 0)).filter(Value::is_object).ok_or(bad("a table is needed, such as {text = \"…\"}"))?;
+                let t = args
+                    .first()
+                    .map(|t| self.copy.copy(t))
+                    .transpose()
+                    .map_err(|why| bad(&why))?
+                    .filter(Value::is_object)
+                    .ok_or(bad("a table is needed, such as {text = \"…\"}"))?;
                 if let Some(k) = t.as_object().and_then(|o| o.keys().find(|k| !["id", "text", "ends", "deck", "chime"].contains(&k.as_str()))) {
                     return Err(bad(&format!("there is no {k}")));
                 }
@@ -905,6 +970,7 @@ impl Running {
             alerts: &mut self.alerts,
             alerted: &mut self.alerted,
             did: Vec::new(),
+            copy: Copy::new(),
             now,
             id,
             how,
@@ -1661,6 +1727,50 @@ mod tests {
         }
         let many = with("for i = 1, 6 do ovdj.alert{text = \"x\"} end").0;
         assert!(error(&many).contains("at most 5"));
+    }
+
+    /// RP-161, #863: a table that is in another one many times is small in Lua, and its copy is not.
+    #[test]
+    fn what_a_script_hands_over_has_a_limit() {
+        let many = "local a, b, c = {}, {}, {} for i = 1, 1000 do a[i] = true end for i = 1, 1000 do b[i] = a end for i = 1, 1000 do c[i] = b end";
+        let long = "local s = string.rep('x', 100000) local c = {} for i = 1, 1000 do c[i] = s end";
+        let started = std::time::Instant::now();
+        for (big, why) in [(many, "more than 10000 values"), (long, "more than 256 kB of text")] {
+            for key in ["name", "params"] {
+                let said = about("x", &format!("{big} return {{name = 'x', run = function() end, {key} = c}}")).err().unwrap();
+                assert!(said.starts_with(key) && said.contains(why), "{said}");
+            }
+            // what is not read is not copied
+            assert!(about("x", &format!("{big} return {{name = 'x', run = function() end, more = c}}")).is_ok());
+            let (a, _) = with(&format!("{big} ovdj.alert({{id = 'a', text = c}})"));
+            assert!(error(&a).contains("ovdj.alert") && error(&a).contains(why), "{}", error(&a));
+        }
+        // all that is handed over in one call of the script counts together, and the next call begins anew
+        let told = |langs: u32| {
+            let t = format!("local t = {{en = 'x'}} for i = 1, {langs} do t['k' .. i] = string.rep('å', 100) end");
+            with(&format!("{t} ovdj.on('pressed', function() for i = 1, 200 do ovdj.alert({{id = 'a', text = t}}) end end)"))
+        };
+        let (mut a, mut f) = told(5);
+        for n in 1..4 {
+            pressed(&mut a, &mut f, n * 60_000);
+            assert_eq!(error(&a), "");
+        }
+        let (mut a, mut f) = told(10);
+        pressed(&mut a, &mut f, 60_000);
+        assert!(error(&a).contains("ovdj.alert: more than 256 kB of text"), "{}", error(&a));
+        // a text has a few languages, not thousands, and their names are short: it is kept in the log
+        for more in ["for i = 1, 20 do t['k' .. i] = 'x' end", "t[string.rep('k', 1000)] = 'x'"] {
+            let (a, _) = with(&format!("local t = {{en = 'x'}} {more} ovdj.alert({{id = 'a', text = t}})"));
+            assert!(error(&a).contains("text is 1 to 120 characters"), "{}", error(&a));
+        }
+        // the log reads no further than it keeps: only the first of these is asked for its words
+        let lua = Lua::new();
+        let code = "n = 0 local o = setmetatable({}, {__tostring = function() n = n + 1 return string.rep('å', 600) end}) return {o, o, o}";
+        let many: Vec<LuaValue> = lua.load(code).eval().unwrap();
+        assert_eq!(line_of(&many).unwrap(), "å".repeat(500));
+        assert_eq!(lua.globals().get::<i64>("n").unwrap(), 1);
+        assert_eq!(line_of(&[LuaValue::Integer(1), LuaValue::Boolean(true)]).unwrap(), "1 true");
+        assert!(started.elapsed() < Duration::from_secs(20), "{:?}", started.elapsed());
     }
 
     /// Requirements: RP-161.

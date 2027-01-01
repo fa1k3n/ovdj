@@ -103,6 +103,23 @@ While Music Plays There Is No Card
     Press Key    Escape
     Should Be Visible    check-card    timeout=8s
 
+The Meter Says What Engine Measures, And Nothing For Spotify
+    [Tags]    DC-59    DC-65    SP-15    RP-107
+    Fake    /fake/loud?lufs=-9&peak=-2
+    Fake    /fake/play?lane=1-20
+    Text Should Be    ovcp-meter    −9.0
+    Item Property Should Be    ovcp-landscape    moving    true
+    Should Not Be Visible    ovcp-unmeasured
+    Fake    /fake/play?lane=1-40&clip=spotify:track:fake1&now=1
+    Should Be Visible    ovcp-unmeasured
+    Text Should Be    ovcp-meter    –
+    Should Be Visible    ovcp-bars
+    Item Property Should Be    ovcp-landscape    opacity    0
+    Take Screenshot    spotify-bars
+    Fake    /fake/loud
+    Press Key    Escape
+    Should Be Visible    check-card    timeout=8s
+
 Closed Until Something New Or A New Game
     [Tags]    DC-192
     Fake    /fake/check

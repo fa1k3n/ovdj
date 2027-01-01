@@ -113,10 +113,7 @@ void StreamDeck::setEnabled(bool on) {
             m_greetTimer.stop();
             m_gone.start();
         }
-        // a deck unplugged never says its key went up
-        announceUp();
-        if (std::exchange(m_listening, false)) // the key is not there to be let go
-            m_game->holdListening(false);
+        letGo();
         emit changed();
         emit gridChanged();
     });
@@ -138,9 +135,7 @@ void StreamDeck::stop() {
     m_dark = false;
     if (!m_device)
         return;
-    announceUp();
-    if (std::exchange(m_listening, false)) // the key is not there to be let go
-        m_game->holdListening(false);
+    letGo();
     m_link->flush();
     // the keys go blank first, so the deck does not show a stale state
     const QImage blank = Deck::image(Deck::Face{}, m_settings->skin());
@@ -465,6 +460,12 @@ void StreamDeck::key(int key, bool down) {
     if (down)
         greetEnd(); // it never delays a key
     const int at = onGrid(key);
+    // it goes up for the shortcut that was pressed, whatever the key has by now, also outside the grid (#876)
+    if (const QString held = down ? QString() : m_holds.take(key); !held.isEmpty()) {
+        m_game->hold(held, false);
+        m_game->press(held);
+        return draw();
+    }
     if (!m_device || at < 0)
         return;
     const Deck::State st = state();
@@ -497,10 +498,9 @@ void StreamDeck::key(int key, bool down) {
             m_game->scorer(pad.mid(Who.size()).toInt());
     } else if (st.own.contains(pad)) {
         // with all it does, as on the screen: one that announces acts when it is let go of, as it can be held
-        if (m_game->announces(pad)) {
-            m_game->hold(pad, down);
-            if (!down)
-                m_game->press(pad);
+        if (down && m_game->announces(pad)) {
+            m_holds[key] = pad;
+            m_game->hold(pad, true);
         } else if (down) {
             m_game->press(pad);
         }
@@ -542,6 +542,14 @@ void StreamDeck::announceUp() {
     ++m_release;
     m_unanswered = 0;
     bringBack();
+}
+
+void StreamDeck::letGo() {
+    announceUp();
+    for (const QString &id : std::exchange(m_holds, {}))
+        m_game->drop(id);
+    if (std::exchange(m_listening, false))
+        m_game->holdListening(false);
 }
 
 void StreamDeck::bringBack() {

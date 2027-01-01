@@ -487,6 +487,7 @@ function run(c, p) {
       }
       for (const t of (p.length > 1 ? p.slice(1) : ['STATE', 'TIME', 'MATCH'])) c.topics.add(t.toUpperCase());
       return [ok(201), JSON.stringify(state(c))];
+    case 'UNSUBSCRIBE': if (p.length > 1) for (const t of p.slice(1)) c.topics.delete(t.toUpperCase()); else c.topics.clear(); return [ok(202)];
     case 'MESSAGES': c.ids = (p[1] || '').toUpperCase() === 'IDS'; return [ok(202)];
     case 'INFO': return [ok(201), JSON.stringify({ channels: snapshot(), match: { ...match, ...sections(), events } })];
     case 'CHECK': return [ok(201), JSON.stringify(check())];
@@ -801,6 +802,24 @@ setInterval(() => {
   }
 }, 1000);
 
+// SPECTRUM (RP-97, RP-107): what a file sounds like, made up; nothing for Spotify, and zeros once when a channel goes silent.
+// /fake/loud?lufs=-9&peak=-2: just that loud, until /fake/loud without them; &quiet=1: it comes no more.
+let loud = {};
+const sounded = new Set();
+setInterval(() => {
+  const to = [...clients].filter(c => c.topics.has('SPECTRUM'));
+  if (silent() || loud.quiet) return;
+  for (const ch of new Set([...Object.keys(channels), ...sounded])) {
+    const on = Object.entries(channels[ch]?.layers || {}).some(([l, x]) => x.foreground && !x.foreground.paused && !x.foreground.clip.startsWith('spotify:') && started[`${ch}-${l}`]);
+    if (!on && !sounded.delete(ch)) continue;
+    if (on) sounded.add(ch);
+    const t = Date.now() / 1000, beat = Math.exp(-5 * (t * 2 % 1)), hill = (k, at, wide) => Math.exp(-(((k - at) / wide) ** 2));
+    const bands = Array.from({ length: 56 }, (_, k) => !on ? 0 : Math.max(0, Math.min(99, Math.round((loud.lufs ? 40 : 22) + 62 * beat * hill(k, 9, 4) + 46 * hill(k, 24 + 5 * Math.sin(t * 1.3), 3) * (.6 + .4 * Math.sin(t * 7)) + 40 * hill(k, 39 + 3 * Math.sin(t * 2.1), 2) * (.5 + .5 * Math.sin(t * 11)) - k * .2))));
+    const body = { channel: +ch, bands, lufs: !on ? null : loud.lufs ? +loud.lufs : Math.round(-140 + 8 * Math.sin(t / 3)) / 10, peak: !on ? null : loud.peak ? +loud.peak : Math.round(-120 + 80 * beat) / 10 };
+    for (const c of to) { c.seq++; c.send(`101 SPECTRUM\r\n${JSON.stringify({ seq: c.seq, ...body })}\r\n`); }
+  }
+}, 40);
+
 // ---------- a minimal WebSocket (RFC 6455: text frames, close, ping) ----------
 function upgrade(req, sock) {
   const key = req.headers['sec-websocket-key'];
@@ -915,6 +934,7 @@ const server = http.createServer((req, res) => {
         event('MATCHINFO', { score: match.score, period: 0, clock: null, final: false, penalties: [], home: match.home, away: match.away }, 'MATCH');
         break;
       }
+      case '/fake/loud': loud = q; break;
       case '/fake/check': wrong = q; event('SESSION', session); break;
       // /fake/goalsongs?home=17,1&choose=5: home players with a goal song of their own (#688); without home= none
       case '/fake/goalsongs': {

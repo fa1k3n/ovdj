@@ -155,6 +155,7 @@ private:
     /// Announce set to `hold` (SD-20): down lowers the music; up, or the deck gone, brings it back.
     void announceDown();
     void announceUp();
+    void letGo(); // of everything that is held: its keys never say that they went up
     /// The Headphones key is down (#90), and a shortcut was pressed meanwhile.
     bool m_listening = false, m_listened = false;
     /// Sends the music back up, when that is still to do and the server is there.
@@ -191,6 +192,7 @@ private:
     /// How often each of them was pressed: what comes back from a press before the last is not shown.
     QHash<int, int> m_presses;
     QString m_lastError;
+    QHash<int, QString> m_holds; // the shortcuts that announce, by the key that holds them
     /// The Announce key is down and holds the music low.
     bool m_announcing = false;
     /// … and what is said into the microphone goes to the arena.
