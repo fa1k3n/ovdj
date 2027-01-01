@@ -188,15 +188,19 @@ pub fn run_in(text: &str, dir: Option<&Path>) -> Result<(), String> {
             None => Ok(()),
         };
         let sub = |line: &str| vars.iter().fold(line.to_string(), |l, (k, v)| l.replace(&format!("${k}"), v));
-        if let Some((name, remote)) =
-            l.strip_prefix('[').and_then(|x| x.strip_suffix(']').map(|n| (n, false)).or_else(|| x.strip_suffix("] remote").map(|n| (n, true))))
-        {
+        // `[name]`, `[name] remote` or `[name] remote 10.0.0.9`
+        if let Some((name, from)) = l.strip_prefix('[').and_then(|x| x.split_once(']')) {
+            let remote = match from.split_once("remote") {
+                None if from.is_empty() => false,
+                Some((" ", _)) => true,
+                _ => return Err(at("a screen is [name], or [name] remote".into())),
+            };
             if let Some(s) = room.screens.get(&cur) {
                 ensure_read(s)?;
             }
             cur = name.to_string();
             if !room.screens.contains_key(&cur) {
-                room.screens.insert(cur.clone(), Screen { id: hub.connect_from(!remote), got: VecDeque::new(), remote });
+                room.screens.insert(cur.clone(), Screen { id: hub.connect_by(!remote, false, false, from.trim_start_matches(" remote").trim()), got: VecDeque::new(), remote });
             }
         } else if let Some(pin) = l.strip_prefix("pin ") {
             hub.pairing.set_pin(pin.trim(), now);

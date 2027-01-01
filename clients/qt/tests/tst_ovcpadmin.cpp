@@ -1,5 +1,6 @@
 // The Admin part of Setup (#232, DC-100, DC-101) against a fake server: who is an admin, the list saved, the check, a private session.
 #include "ovcpadmin.h"
+#include "ovcplink.h"
 #include "ovcpclient.h"
 
 #include <QSignalSpy>
@@ -16,6 +17,7 @@ public:
     QPointer<QTcpSocket> sock;
     QStringList lines;
     bool admin = true;
+    QString role; // empty: an engine from before the roles (#846)
     QMap<QString, QString> says;
 
     FakeAdmin() {
@@ -41,7 +43,7 @@ public:
         const QString name = cmd.section(' ', 0, 0);
         QString out;
         if (name == "HELLO")
-            out = QString("201 HELLO OK\r\n{\"access\":\"full\"%1}").arg(admin ? ",\"admin\":true" : "");
+            out = QString("201 HELLO OK\r\n{\"access\":\"full\"%1}").arg((admin ? ",\"admin\":true" : "") + (role.isEmpty() ? QString() : ",\"role\":\"" + role + "\""));
         else if (cmd == "SUBSCRIBE")
             out = R"(201 SUBSCRIBE OK)" "\r\n" R"({"channels":{},"session":{"name":null,"modified":false}})";
         else if (says.contains(cmd))
@@ -99,10 +101,6 @@ private slots:
         QCOMPARE(g["shown"].toString(), "23 Dec 2026");
         QCOMPARE(g["songs"].toInt(), 58);
         QCOMPARE(t["teams"].toString(), "Training");
-        QTRY_COMPARE(admin->screens().size(), 2); // one that may only look cannot be an admin
-        QVERIFY(admin->screens()[0].toMap()["admin"].toBool());
-        admin->setAdmin("My \"phone\"", true);
-        QTRY_VERIFY(fake->lines.contains("ADMIN \"My \\\"phone\\\"\" ON"));
     }
 
     /// Requirements: DC-100.
@@ -133,6 +131,36 @@ private slots:
         fake->push("101 ADMIN\r\n{\"name\":\"Booth\",\"admin\":false}\r\n");
         QTRY_VERIFY(!admin->on());
         QVERIFY(admin->games().isEmpty());
+    }
+
+    /// Requirements: DC-100, DC-NEWROLE. What it may is asked for again when it has another role, as Engine alone knows.
+    void anotherRoleCountsAtOnce() {
+        fake->admin = false;
+        fake->role = "volunteer";
+        up();
+        OvcpLink link(client);
+        QVERIFY(link.limited() && !link.dj() && link.may("volunteer") && !admin->on());
+        QCOMPARE(link.roleName(), "Volunteer");
+        QTemporaryDir dir;
+        QFile f(dir.filePath("paired.json"));
+        QVERIFY(f.open(QIODevice::WriteOnly));
+        f.write(QString(R"({"%1":{"name":"Booth","token":"t"}})").arg(client->address()).toUtf8());
+        f.close();
+        client->setPairingFile(f.fileName());
+        fake->push("101 ROLE\r\n{\"name\":\"Laptop\",\"role\":\"admin\"}\r\n");
+        fake->role = "dj";
+        fake->push("101 ROLE\r\n{\"name\":\"Booth\",\"role\":\"dj\"}\r\n");
+        QTRY_COMPARE(client->role(), "dj");
+        QCOMPARE(fake->lines.filter("HELLO").size(), 2);
+        QVERIFY(link.dj() && !link.admin() && !link.limited() && !admin->on());
+        fake->admin = true;
+        fake->role = "admin";
+        fake->push("101 ROLE\r\n{\"name\":\"Booth\",\"role\":\"admin\"}\r\n");
+        QTRY_VERIFY(admin->on() && link.admin());
+        fake->admin = false;
+        fake->role = "viewer";
+        fake->push("101 ROLE\r\n{\"name\":\"Booth\",\"role\":\"viewer\"}\r\n");
+        QTRY_VERIFY(link.limited() && !admin->on());
     }
 
     /// Requirements: DC-101.

@@ -109,7 +109,7 @@ pub fn refused(core: &Core, cmd: &Command, code: u16) -> Option<Message> {
             Command::Session(SessionOp::Load { name, .. } | SessionOp::Delete(name)) => Some(msg!("refused.no_session", name = short(name))),
             Command::Match(MatchOp::UseFormat(name) | MatchOp::RemoveFormat(name)) => Some(msg!("refused.no_format", name = short(name))),
             Command::Venue(VenueOp::Use(Some(name)) | VenueOp::Remove(name)) => Some(msg!("refused.no_venue", name = short(name))),
-            Command::Unpair(name) | Command::Admin(name, _) | Command::Keep(name, _) => Some(msg!("refused.no_screen", name = short(name))),
+            Command::Unpair(name) | Command::Role(name, _) | Command::Admin(name, _) | Command::Keep(name, _) => Some(msg!("refused.no_screen", name = short(name))),
             Command::Streaming(StreamingOp::Service(s, _)) => Some(msg!("refused.no_service", name = short(s))),
             cmd => song(cmd).map(|s| msg!("refused.no_song", song = short(s))),
         },
@@ -197,7 +197,7 @@ pub fn refused(core: &Core, cmd: &Command, code: u16) -> Option<Message> {
             Command::Streaming(StreamingOp::Link(_)) => Some(msg!("refused.link")),
             Command::Streaming(StreamingOp::Match(..)) => Some(msg!("refused.no_mark")),
             Command::Update(_) => Some(msg!("refused.no_update")),
-            Command::Pair(Some(p)) => Some(if name_ok(&p.name).is_none() {
+            Command::Pair(p) => Some(if name_ok(&p.name).is_none() {
                 msg!("refused.name")
             } else if crate::line::is_code(&p.pin) {
                 msg!("refused.code")

@@ -13,7 +13,7 @@ public:
     QTcpServer server;
     QPointer<QTcpSocket> sock;
     QStringList lines;
-    bool box = true, venue = false;
+    bool box = true, venue = false, roles = true;
     int seconds = 300, links = 0;
 
     FakeBox() {
@@ -26,10 +26,10 @@ public:
                     lines << cmd;
                     QString out = "202 " + name + " OK";
                     if (name == "HELLO")
-                        out = "201 HELLO OK\r\n{\"access\":\"full\"}";
+                        out = "201 HELLO OK\r\n{\"access\":\"full\"" + QString(roles ? ",\"role\":\"admin\"" : "") + "}";
                     else if (cmd == "SUBSCRIBE")
                         out = "201 SUBSCRIBE OK\r\n{\"channels\":{}}";
-                    else if (cmd == "PAIR")
+                    else if (cmd == "PAIR" || (roles && cmd.startsWith("PAIR ROLE ")))
                         out = "201 PAIR OK\r\n{\"pin\":\"482913\",\"seconds\":300}";
                     else if (cmd.startsWith("PAIR LINK"))
                         out = box ? QString("201 PAIR OK\r\n{\"code\":\"X\",\"url\":\"%3/P/X\",\"seconds\":%1,\"qr\":[\"1%2\",\"01\"]}").arg(seconds).arg(++links % 2).arg(venue ? "HTTPS://192.168.7.31" : "HTTP://OVDJ.LOCAL") : "501 PAIR FAILED";
@@ -79,7 +79,7 @@ private slots:
 
     /// Requirements: DC-191.
     void theCodesAreAskedForWhenTheyAreShown() {
-        QVERIFY(!box->lines.contains("PAIR LINK"));
+        QVERIFY(box->lines.filter("PAIR").isEmpty());
         let->show();
         QTRY_COMPARE(code(), "11");
         QCOMPARE(get("link").toMap().value("minutes").toInt(), 5);
@@ -87,11 +87,36 @@ private slots:
         QCOMPARE(get("wifi").toMap().value("name").toString(), "OV DJ");
         QCOMPARE(get("wifi").toMap().value("venue").toString(), "");
         QTRY_COMPARE(client->pin().value("pin").toString(), "482913");
-        let->setProperty("readonly", true);
+        // the code and the PIN are for the role that is chosen (#846)
+        QVERIFY(box->lines.contains("PAIR LINK ROLE VOLUNTEER") && box->lines.contains("PAIR ROLE VOLUNTEER"));
+        QCOMPARE(let->roles().size(), 3);
+        QVERIFY(let->says().endsWith("Let in for 6 hours."));
+        let->setProperty("role", "dj");
+        QVERIFY(client->pin().isEmpty());
         QTRY_COMPARE(code(), "10");
-        QCOMPARE(box->lines.last(), "PAIR LINK READONLY");
+        QCOMPARE(box->lines.last(), "PAIR LINK ROLE DJ");
+        QVERIFY(box->lines.contains("PAIR ROLE DJ"));
+        QVERIFY(let->says().endsWith("devices."));
         let->hide();
-        QVERIFY(!get("open").toBool() && !get("readonly").toBool() && code().isEmpty() && client->pin().isEmpty());
+        QVERIFY(!get("open").toBool() && get("role") == "volunteer" && code().isEmpty() && client->pin().isEmpty());
+    }
+
+    // Requirements: DC-NEWROLE. `PAIR ROLE` is a wrong PIN to an engine from before the roles, which closes the way in after five.
+    void anOlderEngineIsNeverSentARole() {
+        delete let;
+        delete client;
+        box->roles = false;
+        box->lines.clear();
+        client = new OvcpClient;
+        client->setAddress(QString("127.0.0.1:%1").arg(box->server.serverPort()));
+        let = new LetIn(client);
+        client->start();
+        QTRY_VERIFY(client->connected() && client->may("admin"));
+        let->show();
+        QTRY_VERIFY(!code().isEmpty() && !client->pin().isEmpty());
+        QVERIFY(let->roles().isEmpty() && let->says().isEmpty());
+        QCOMPARE(box->lines.filter("PAIR").size(), 2);
+        QVERIFY(box->lines.contains("PAIR") && box->lines.contains("PAIR LINK"));
     }
 
     void whoeverComesIsSaidAndTheNextOneGetsAnotherCode() {
@@ -110,7 +135,7 @@ private slots:
         box->seconds = 6;
         let->show();
         QTRY_VERIFY_WITH_TIMEOUT(box->links >= 2, 5000);
-        QVERIFY(box->lines.count("PAIR") >= 2);
+        QVERIFY(box->lines.count("PAIR ROLE VOLUNTEER") >= 2);
     }
 
     void onAVenuesNetworkThereIsNoCodeForIt() {
@@ -128,7 +153,7 @@ private slots:
         box->box = false;
         let->show();
         QTRY_COMPARE(client->pin().value("pin").toString(), "482913");
-        QTRY_VERIFY(box->lines.contains("PAIR LINK"));
+        QTRY_VERIFY(!box->lines.filter("PAIR LINK").isEmpty());
         QTest::qWait(100);
         QVERIFY(get("open").toBool() && get("link").toMap().isEmpty() && get("wifi").toMap().isEmpty());
     }

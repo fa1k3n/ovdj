@@ -1503,7 +1503,7 @@ try {
     await sleep(300); if (SHOTS) await s.screenshot({ path: path.join(SHOTS, 'planning-light-sv.png') });
     // only with full access
     const v = await ctx.newPage();
-    await v.addInitScript(() => { const W = WebSocket; window.WebSocket = class extends W { set onmessage(f) { super.onmessage = e => f({ data: typeof e.data === 'string' ? e.data.replace('"access":"full"', '"access":"readonly"') : e.data }); } }; });
+    await v.addInitScript(() => { const W = WebSocket; window.WebSocket = class extends W { set onmessage(f) { super.onmessage = e => f({ data: typeof e.data === 'string' ? e.data.replace('"access":"full"', '"access":"readonly"').replace('"role":"admin"', '"role":"viewer"') : e.data }); } }; });
     await v.goto(BASE + '/'); await v.waitForSelector('#conn.ok');
     if (await v.evaluate(() => document.body.classList.contains('looks'))) assert.equal(await v.isVisible('#nav-plan'), false);
     else assert.fail('the page was not told that it only looks');

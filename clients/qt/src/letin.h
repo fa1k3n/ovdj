@@ -17,14 +17,20 @@ class LetIn : public QObject {
     /// {qr, minutes, by}: lets one phone in, by this computer's name for Engine ("" for the computer that Engine runs on). Empty: an Engine
     /// that is no box has none.
     Q_PROPERTY(QVariantMap link MEMBER m_link NOTIFY changed)
-    Q_PROPERTY(bool readonly MEMBER m_readonly WRITE setReadonly NOTIFY changed)
+    /// What whoever comes may do (#846): "dj", "volunteer" or "viewer". Both the code and the PIN carry it.
+    Q_PROPERTY(QString role MEMBER m_role WRITE setRole NOTIFY changed)
+    /// The roles to choose from: [{is, name}], and what the chosen one may.
+    Q_PROPERTY(QVariantList roles READ roles NOTIFY changed)
+    Q_PROPERTY(QString says READ says NOTIFY changed)
     /// Who came in by the code; the next one gets another.
     Q_PROPERTY(QString came MEMBER m_came NOTIFY changed)
 
 public:
     explicit LetIn(OvcpClient *client, QObject *parent = nullptr);
 
-    void setReadonly(bool on);
+    void setRole(const QString &role);
+    QVariantList roles() const;
+    QString says() const;
     /// Also for one more, when somebody has come.
     Q_INVOKABLE void show();
     Q_INVOKABLE void hide();
@@ -38,7 +44,8 @@ private:
 
     OvcpClient *m_client;
     QTimer m_again;
-    bool m_open = false, m_readonly = false;
+    bool m_open = false, m_lends = false; // it is a box, which lets in for a time
+    QString m_role = "volunteer";
     QVariantMap m_wifi, m_link;
     QString m_came;
     /// Which of the questions is the last one: an answer to another is too late.

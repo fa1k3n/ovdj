@@ -1,10 +1,19 @@
 #include "ovcplink.h"
 #include "ovcpclient.h"
+#include "ovcprules.h"
 
 OvcpLink::OvcpLink(OvcpClient *client, QObject *parent) : QObject(parent), m_client(client) {
     connect(client, &OvcpClient::addressChanged, this, &OvcpLink::addressChanged);
     connect(client, &OvcpClient::connectedChanged, this, &OvcpLink::connectedChanged);
-    connect(client, &OvcpClient::accessChanged, this, &OvcpLink::accessChanged);
+    const auto see = [this] {
+        if (!role().isEmpty() || access() == "none") // while it is away all stays as it was
+            m_limited = !role().isEmpty() && !dj();
+    };
+    see();
+    connect(client, &OvcpClient::accessChanged, this, [this, see] {
+        see();
+        emit accessChanged();
+    });
     connect(client, &OvcpClient::pairRefused, this, &OvcpLink::pairRefused);
     connect(client, &OvcpClient::pairClosedChanged, this, &OvcpLink::pairClosedChanged);
     connect(client, &OvcpClient::pinChanged, this, &OvcpLink::pinChanged);
@@ -18,6 +27,11 @@ QString OvcpLink::address() const { return m_client->address(); }
 QString OvcpLink::name() const { return m_client->name(); }
 bool OvcpLink::connected() const { return m_client->connected(); }
 QString OvcpLink::access() const { return m_client->access(); }
+QString OvcpLink::role() const { return m_client->role(); }
+QString OvcpLink::roleName() const { return OvcpRules::roleName(role()); }
+bool OvcpLink::dj() const { return may("dj"); }
+bool OvcpLink::admin() const { return may("admin"); }
+bool OvcpLink::may(const QString &least) const { return m_client->may(least); }
 bool OvcpLink::paired() const { return m_client->paired(); }
 QString OvcpLink::pairError() const { return m_client->pairError(); }
 bool OvcpLink::pairClosed() const { return m_client->pairClosed(); }

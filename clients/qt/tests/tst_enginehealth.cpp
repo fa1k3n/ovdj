@@ -100,7 +100,7 @@ private slots:
         s.e.health = "503 SUBSCRIBE FAILED";
         s.start();
         s.h.setOpen(true);
-        QTRY_VERIFY(s.h.why().contains("full access"));
+        QTRY_VERIFY(s.h.why().contains("Only a DJ or an Admin"));
     }
 
     void whatAKitSays() {

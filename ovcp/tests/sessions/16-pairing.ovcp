@@ -1,4 +1,4 @@
-# Requirements: RP-29, RP-30, RP-226
+# Requirements: RP-29, RP-30, RP-226, RP-NEWROLE
 # Pairing (#5): a screen from another computer does nothing until it is paired; one on the server's own machine
 # (every screen in the other session files) is trusted.
 setup standard
@@ -7,7 +7,7 @@ pin 123456
 # The server's own screen sees the PIN.
 > PAIR
 < 201 PAIR OK
-< {"pin":"123456","seconds":300}
+< {"pin":"123456","seconds":300,"role":"admin"}
 > PAIRED
 < 200 PAIRED OK
 <
@@ -40,7 +40,7 @@ pin 123456
 [screen]
 > HELLO 0.1 bench
 < 201 HELLO OK
-< {"server":"OV DJ 0.1","protocol":"0.1","access":"full","admin":true}
+< {"server":"OV DJ 0.1","protocol":"0.1","access":"full","role":"admin","admin":true}
 [intruder] remote
 > HELLO 0.1 bench
 < 201 HELLO OK
@@ -49,13 +49,13 @@ pin 123456
 [tablet]
 > PAIR 654321 "Tablet"
 < 403 PAIR ERROR
-# The right one: a token, and the screen may do everything.
+# The right one: a token. It is the first, so it is the Admin.
 > PAIR 123456 "Tablet"
 < 201 PAIR OK
 <$ token
 > HELLO 0.1 Tablet TOKEN $token
 < 201 HELLO OK
-< {"server":"OV DJ 0.1","protocol":"0.1","access":"full"}
+< {"server":"OV DJ 0.1","protocol":"0.1","access":"full","role":"admin","admin":true}
 > PLAY 1-60 goals/a
 < 202 PLAY OK
 # A PIN pairs one screen.
@@ -65,11 +65,11 @@ pin 123456
 pin 222222
 > PAIR 222222 "Scoreboard" READONLY
 < 201 PAIR OK
-<~ {"name":"Scoreboard","readonly":true}
+<~ {"name":"Scoreboard","readonly":true,"role":"viewer"}
 # Read only: it may follow the game, not change it; it may forget itself.
 > HELLO 0.1 Scoreboard
 < 201 HELLO OK
-< {"server":"OV DJ 0.1","protocol":"0.1","access":"readonly"}
+< {"server":"OV DJ 0.1","protocol":"0.1","access":"readonly","role":"viewer"}
 > SUBSCRIBE MATCH
 < 201 SUBSCRIBE OK
 < ...
@@ -81,20 +81,25 @@ pin 222222
 < goals/a 10000
 <
 > PLAY 1-60 goals/a
-< 503 PLAY FAILED
-> MATCH SET SCORE 1 0
-< 503 MATCH FAILED
+< 403 PLAY ERROR only a DJ or an Admin may do that
+> PLAY 1-60
+< 403 PLAY ERROR this device may only look
 > PAIR
-< 503 PAIR FAILED
+< 403 PAIR ERROR only an Admin may do that
 > UNPAIR Tablet
-< 503 UNPAIR FAILED
+< 403 UNPAIR ERROR only an Admin may do that
+# Nor does it take the name of another, paired or not (#855).
+> HELLO 0.1 Tablet
+< 503 HELLO FAILED
+> HELLO 0.1 bench
+< 503 HELLO FAILED
 
 # The server's screen sees who is paired (never their tokens), and forgets the tablet: its connection closes.
 [screen]
 > PAIRED
 < 200 PAIRED OK
-< {"name":"Tablet","readonly":false,"paired":0,"last_seen":0,"connected":true}
-< {"name":"Scoreboard","readonly":true,"paired":0,"last_seen":0,"connected":true}
+< {"name":"Tablet","readonly":false,"role":"admin","paired":0,"last_seen":0,"connected":true,"admin":true}
+< {"name":"Scoreboard","readonly":true,"role":"viewer","paired":0,"last_seen":0,"connected":true}
 <
 > UNPAIR Nobody
 < 404 UNPAIR ERROR
@@ -119,14 +124,14 @@ pin 222222
 [local]
 > HELLO 0.1 local TOKEN nonsense
 < 201 HELLO OK
-< {"server":"OV DJ 0.1","protocol":"0.1","access":"full","admin":true}
+< {"server":"OV DJ 0.1","protocol":"0.1","access":"full","role":"admin","admin":true}
 
-# Five wrong PINs close pairing for 5 minutes, even for the right PIN, and the screens that are in hear of it.
+# Five wrong PINs close pairing for 5 minutes to where they came from, even for the right PIN, and the screens that are in hear of it.
 [screen]
 > SUBSCRIBE STATE
 < 201 SUBSCRIBE OK
 < ...
-[guesser] remote
+[guesser] remote 10.42.0.9
 pin 333333
 > PAIR 000001 g
 < 403 PAIR ERROR
@@ -142,24 +147,35 @@ pin 333333
 < 503 PAIR FAILED
 [screen]
 < 101 WARNING
-<~ {"message":"Too many wrong PINs from a device that has not paired: no new device gets in for 5 min"}
+<~ {"message":"Too many wrong PINs from a device that has not paired: it cannot try again for 5 min. Others can pair as before"}
 > UNSUBSCRIBE STATE
 < 202 UNSUBSCRIBE OK
+[other] remote 10.42.0.7
+> PAIR 333333 "Other"
+< 201 PAIR OK
+<~ {"name":"Other","role":"admin"}
+# What the Admin says that the next one is. It is another PIN than the box's own, which gives a Volunteer now that there is an Admin.
+> PAIR ROLE DJ
+< 201 PAIR OK
+<$ pin
 > PAIR
 < 201 PAIR OK
-< {"pin":null,"seconds":300}
-@ +300000
+<~ {"role":"volunteer"}
+> PAIR ROLE ADMIN
+< 403 PAIR ERROR
+[desk] remote
+> PAIR $pin Desk
+< 201 PAIR OK
+<~ {"name":"Desk","role":"dj","readonly":false}
 pin 444444
-> PAIR
-< 201 PAIR OK
-< {"pin":"444444","seconds":300}
 
 # A paired screen stays paired after a restart.
 [phone] remote
-> PAIR 444444 Phone
+> PAIR 444444 desk
 < 201 PAIR OK
 <$ token
 restart
-> HELLO 0.1 Phone TOKEN $token
+# The name was another's: it has a number.
+> HELLO 0.1 "desk 2" TOKEN $token
 < 201 HELLO OK
-< {"server":"OV DJ 0.1","protocol":"0.1","access":"full"}
+< {"server":"OV DJ 0.1","protocol":"0.1","access":"full","role":"volunteer"}

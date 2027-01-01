@@ -55,15 +55,26 @@ The PIN For Another Screen
     [Tags]    DC-93
     Go To Setup    server
     Click    pair-show
-    ${pin}=    The Servers PIN
-    Text Should Be    pair-shown    ${pin}
+    # the PIN is for the role that is chosen, so it is not the one in the log
+    Text Should Contain    pair-role-says    Play shortcuts
+    ${pin}=    Get Property    pair-shown    text
     Take Screenshot    pair-another
+    ${reply}=    Other Client Sends    PAIR ${pin} Phone
+    Should Start With    ${reply}    201
+    Text Should Contain    device-1    Phone | Connected | Volunteer
     Click    pair-show
     Should Not Be Visible    pair-shown
 
 A Server That Has Forgotten It Asks Again
     [Tags]    DC-92
     Go To Setup    server
+    # not while it is the only Admin (#846)
+    Forget This Computer
+    Text Should Contain    toast    only Admin
+    Should Not Be Visible    pair-dialog
+    Click    device-1-cog
+    Click    device-role-admin
+    Text Should Contain    device-1    Phone | Connected | Admin
     Forget This Computer
     Should Be Visible    pair-pin
     Text Should Contain    server-status    does not know this computer yet
@@ -116,7 +127,9 @@ Cancel Goes Back To The Engine There Was Before
 
 After Too Many Wrong PINs The Field Is Closed
     [Tags]    DC-92
-    Forget This Computer
+    # there is an Admin, so the PIN in the log made this computer a Volunteer: it has no list, and a button of its own
+    Text Should Contain    my-role    Its role is Volunteer
+    Click    pair-forget
     Should Be Visible    pair-dialog
     FOR    ${i}    IN RANGE    6
         Wait Until Keyword Succeeds    5s    0.1s    Text Should Be    pair-pin    ${EMPTY}

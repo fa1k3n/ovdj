@@ -1,39 +1,42 @@
-# Requirements: RP-142
-# An admin reads the play log and decides what weakens it (#232): the server's own machine, and the screens it says.
+# Requirements: RP-142, RP-NEWROLE
+# An Admin reads the play log and decides what weakens it (#232), and who may do what (#846): the server's own machine, and the devices
+# that an Admin says.
 setup standard
 media goals/a 10000
-pin 123456
 > HELLO 0.1 desk
 < 201 HELLO OK
-< {"server":"OV DJ 0.1","protocol":"0.1","access":"full","admin":true}
+< {"server":"OV DJ 0.1","protocol":"0.1","access":"full","role":"admin","admin":true}
+> PAIR ROLE DJ
+< 201 PAIR OK
+<$ pin
 [tablet] remote
->> PAIR 123456 "Tablet"
+>> PAIR $pin "Tablet"
 > PLAY 1-60 goals/a
 < 202 PLAY OK
 > STOP 1-60
 < 202 STOP OK
-# Full rights play and change lanes; the log is not theirs to see.
+# A DJ plays and changes lanes; the log is not theirs to see.
 > LANE SET 1-60 AUTO ON
 < 202 LANE OK
 > PLAYLOG
-< 503 PLAYLOG FAILED
+< 403 PLAYLOG ERROR only an Admin may do that
 > SESSION PRIVATE ON
-< 503 SESSION FAILED
+< 403 SESSION ERROR only an Admin may do that
 > PLAYLOG EXPORT
-< 503 PLAYLOG FAILED
-> PLAYLOG VERIFY
-< 503 PLAYLOG FAILED
-> PLAYLOG GAMES
-< 503 PLAYLOG FAILED
+< 403 PLAYLOG ERROR only an Admin may do that
 > ADMIN "Tablet" ON
-< 503 ADMIN FAILED
+< 403 ADMIN ERROR only an Admin may do that
+> ROLE "Tablet" ADMIN
+< 403 ROLE ERROR only an Admin may do that
 >> SUBSCRIBE STATE
 [default]
-> ADMIN "Nobody" ON
-< 404 ADMIN ERROR
-> ADMIN "Tablet" ON
-< 202 ADMIN OK
+> ROLE "Nobody" ADMIN
+< 404 ROLE ERROR no device called Nobody is paired
+> ROLE "Tablet" ADMIN
+< 202 ROLE OK
 [tablet]
+< 101 ROLE
+<~ {"name":"Tablet","role":"admin"}
 < 101 ADMIN
 <~ {"name":"Tablet","admin":true}
 >> UNSUBSCRIBE
@@ -42,32 +45,38 @@ pin 123456
 <~ {"ok":true}
 > PAIRED
 < 200 PAIRED OK
-<~ {"name":"Tablet","admin":true}
+<~ {"name":"Tablet","role":"admin","admin":true}
 <
 > SESSION PRIVATE ON
 < 202 SESSION OK
+# The words from before the roles.
 [default]
 > ADMIN "Tablet" OFF
 < 202 ADMIN OK
 [tablet]
 > SESSION PRIVATE OFF
-< 503 SESSION FAILED
-# Paired again under an admin's name it is none.
+< 403 SESSION ERROR only an Admin may do that
+> MATCH SET HOME 1
+< 202 MATCH OK
 [default]
 >> ADMIN "Tablet" ON
+# A name that an Admin has gives nothing to who takes it: it has another.
 pin 222222
 [thief] remote
->> PAIR 222222 "Tablet"
+> PAIR 222222 "Tablet"
+< 201 PAIR OK
+<~ {"name":"Tablet 2","role":"volunteer"}
 > PLAYLOG VERIFY
-< 503 PLAYLOG FAILED
+< 403 PLAYLOG ERROR only an Admin may do that
+# The only Admin stays one, as long as it is another than the server's own machine that asks.
 [tablet]
-< (closed)
-# One that may only read cannot be an admin.
-pin 333333
-[board] remote
->> PAIR 333333 "Board" READONLY
-> PLAYLOG
-< 503 PLAYLOG FAILED
+> ROLE "Tablet" DJ
+< 403 ROLE ERROR this is the only Admin: make another device an Admin first
+> UNPAIR "Tablet"
+< 403 UNPAIR ERROR this is the only Admin: make another device an Admin first
 [default]
-> ADMIN "Board" ON
-< 403 ADMIN ERROR
+> ROLE "Tablet" VIEWER
+< 202 ROLE OK
+[tablet]
+> PLAY 1-60
+< 403 PLAY ERROR this device may only look

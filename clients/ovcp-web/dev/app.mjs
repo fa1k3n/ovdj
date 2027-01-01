@@ -200,32 +200,37 @@ try {
     await page.context().close();
   });
 
-  await check('RW-62 who is let in, and for how long; each is kept or forgotten under its cog, and Forget asks first', async () => {
+  await check('RW-62 RW-NEWROLE who is let in, as what and for how long; each is kept or forgotten under its cog, and Forget asks first', async () => {
     const page = await open(390, 844), got = async cmd => page.waitForFunction(async c => (await (await fetch('/fake/log')).json()).received.some(r => r.cmd === c), cmd);
     await fetch(BASE + '/fake/kit'); await fetch(BASE + '/fake/devices');
     await page.goto(BASE + '/'); await page.waitForSelector('#conn.ok');
     await page.tap('#menubtn'); await page.tap('#devices');
     await page.waitForFunction(() => document.querySelectorAll('.dev').length === 4);
     const row = n => page.evaluate(n => [...document.querySelectorAll('.dev')].filter(d => d.querySelector('b').textContent === n).map(d => [...d.querySelectorAll('span')].map(s => s.textContent).join(' | '))[0], n);
-    assert.equal(await row('Bench laptop'), 'Kept | Paired by password');
-    assert.equal(await row('iPhone'), '4 h 10 min left | Paired by QR code, from Bench laptop');
-    assert.equal(await row('Hall phone'), 'Until it disconnects | Its 6 hours are over');
-    assert.equal(await row('Scoreboard tablet'), 'Last here 20 min ago · 1 h 5 min left | Paired by PIN, to look only');
+    assert.equal(await row('Bench laptop'), 'Admin · Stays | Engine password');
+    assert.equal(await row('iPhone'), 'Volunteer · 4 h 10 min left | QR code, from Bench laptop');
+    assert.equal(await row('Hall phone'), 'Volunteer · Until it disconnects | Its 6 hours are over');
+    assert.equal(await row('Scoreboard tablet'), 'Viewer · 1 h 5 min left | Last here 20 min ago · PIN');
     assert.match(await page.textContent('#devsays'), /never while it is in use/);
     const small = () => page.evaluate(() => [...document.querySelectorAll('#devs button')].filter(e => e.offsetParent && Math.min(e.offsetHeight, e.offsetWidth) < 44).map(e => e.id || e.textContent));
-    const cog = n => page.tap(`[data-cog="${n}"]`);
+    const cog = async n => { if (await page.$('.devmenu')) await page.keyboard.press('Escape'); await page.tap(`[data-cog="${n}"]`); };   // an open menu lies over the next ones
+    const roles = ['Admin', 'DJ', 'Volunteer', 'Viewer'];
     // one that came with the password is kept until it is forgotten
     await cog('Bench laptop');
-    assert.deepEqual(await page.$$eval('.devmenu button', l => l.map(b => b.textContent)), ['Forget…']);
+    assert.deepEqual(await page.$$eval('.devmenu button', l => l.map(b => b.textContent)), [...roles, 'Forget…']);
     await cog('iPhone');
-    assert.deepEqual(await page.$$eval('.devmenu button', l => l.map(b => b.textContent)), ['Keep this device', 'Forget…']);
+    assert.deepEqual(await page.$$eval('.devmenu button', l => l.map(b => b.textContent)), [...roles, 'Keep this device', 'Forget…']);
+    assert.equal(await page.textContent('.devmenu [aria-checked=true]'), 'Volunteer');
     assert.deepEqual(await small(), []);
     assert.ok(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth), 'it fits a phone');
     await shot(page, 'devices');
     await page.tap('[data-keep]'); await got('KEEP iPhone ON');
     await page.waitForFunction(() => [...document.querySelectorAll('.dev')].some(d => /iPhone.*Kept/.test(d.textContent)));
-    await cog('Hall phone'); await page.tap('[data-keep]');
-    await page.waitForFunction(() => /only a device that is kept/i.test(document.getElementById('toast').textContent));
+    // another role counts at once; the last Admin stays one
+    await cog('Hall phone'); await page.tap('[data-torole=dj]'); await got('ROLE "Hall phone" DJ');
+    await page.waitForFunction(() => [...document.querySelectorAll('.dev')].some(d => /Hall phone.*DJ · Stays/.test(d.textContent)));
+    await cog('Bench laptop'); await page.tap('[data-torole=viewer]');
+    await page.waitForFunction(() => /^This is the only Admin/.test(document.getElementById('toast').textContent));
     // the last one's menu is not under the edge
     await cog('Scoreboard tablet');
     await page.locator('[data-forget]').scrollIntoViewIfNeeded(); await page.tap('[data-forget]');
@@ -239,6 +244,53 @@ try {
     assert.equal(await page.$$eval('.devmenu', l => l.length), 0); assert.equal(await page.isVisible('#devs'), true);
     await page.keyboard.press('Escape'); assert.equal(await page.isVisible('#devs'), false);
     await page.context().close();
+  });
+
+  await check('RW-NEWROLE each role sees what it may do, and another role counts at once', async () => {
+    const page = await open(1180, 820);
+    await fetch(BASE + '/fake/kit'); await fetch(BASE + '/fake/level?is=line-10'); await fetch(BASE + '/fake/pairing?on=1&role=volunteer');
+    await page.goto(BASE + '/'); await page.waitForSelector('#pairview:not([hidden])');
+    await page.fill('#pin', '123456'); await page.fill('#pairname', 'Gate phone'); await page.click('#pairgo');
+    await page.waitForSelector('#conn.ok');
+    const seen = async () => page.evaluate(() => ['nav-plan', 'nav-songs', 'pz', 'stop', 'stopnow', 'arms', 'pairother', 'devices', 'forget'].filter(i => getComputedStyle(document.getElementById(i)).display !== 'none' && !document.getElementById(i).hidden));
+    const tabs = async () => { await page.click('#nav-setup'); await page.waitForSelector('#setup:not([hidden])'); const l = await page.$$eval('#subnav button', l => l.filter(b => b.offsetParent).map(b => b.dataset.page)); await page.click('#nav-game'); await page.waitForSelector('#setup', { state: 'hidden' }); return l; };
+    await page.click('#menubtn');
+    assert.equal(await page.textContent('#myrole'), 'This device: Volunteer');
+    assert.deepEqual(await seen(), ['stop', 'forget']);
+    await shot(page, 'role-volunteer');
+    await page.click('#menubtn');
+    assert.deepEqual(await tabs(), ['screen']);
+    const to = async (is, name) => { await fetch(`${BASE}/fake/role?name=Gate%20phone&is=${is}`); await page.waitForFunction(n => document.getElementById('toast').textContent === `This device is ${n} now`, name); await page.click('#menubtn'); };
+    await to('dj', 'DJ');
+    assert.deepEqual(await seen(), ['nav-plan', 'nav-songs', 'pz', 'stop', 'stopnow', 'arms', 'forget']);
+    await page.click('#menubtn');
+    assert.deepEqual(await tabs(), ['gametype', 'game', 'ovr', 'presets', 'screen', 'sound', 'engine']);
+    await to('admin', 'Admin');
+    assert.deepEqual(await seen(), ['nav-plan', 'nav-songs', 'pz', 'stop', 'stopnow', 'arms', 'pairother', 'devices', 'forget']);
+    await page.click('#menubtn');
+    assert.deepEqual(await tabs(), ['gametype', 'game', 'ovr', 'presets', 'screen', 'sound', 'network', 'engine']);
+    await to('viewer', 'Viewer');
+    assert.deepEqual(await seen(), ['forget']);
+    // #901: it asks, and Cancel forgets nothing
+    await page.click('#forget');
+    assert.equal(await page.textContent('#devasktitle'), 'Forget this device?'); await shot(page, 'forget-this');
+    await page.click('#devno'); assert.equal(await page.isVisible('#devask'), false);
+    assert.ok(await page.evaluate(() => localStorage.getItem('rinkdj.pairing')));
+    await page.click('#menubtn'); await page.click('#forget'); await page.keyboard.press('Escape'); assert.equal(await page.isVisible('#devask'), false);
+    await page.click('#menubtn'); await page.click('#forget'); await page.click('#devyes');
+    await page.waitForSelector('#pairview:not([hidden])');
+    await fetch(BASE + '/fake/pairing'); await page.context().close();
+  });
+
+  await check('RW-NEWROLE an Engine from before the roles is never sent a role, which is a wrong PIN there', async () => {
+    const page = await open(390, 844), log = async () => (await (await fetch(BASE + '/fake/log')).json()).received.map(r => r.cmd);
+    await fetch(BASE + '/fake/old?on=1'); await fetch(BASE + '/fake/kit'); await page.goto(BASE + '/'); await page.waitForSelector('#conn.ok');
+    await page.tap('#menubtn'); await page.tap('#pairother'); await page.waitForSelector('#letqr svg'); await page.tap('[data-let=pin]');
+    await page.waitForFunction(() => document.getElementById('letpin').textContent === '123456');
+    assert.equal(await page.isVisible('#letrole'), false);
+    const asked = (await log()).filter(c => c.startsWith('PAIR')).slice(-1)[0];
+    assert.equal(asked, 'PAIR');
+    await fetch(BASE + '/fake/old'); await page.context().close();
   });
 
   await check('RW-57 another device is let in with a QR code: the Wi-Fi first, then the link; the phone that reads it is in, and the one that showed it says so', async () => {
@@ -259,13 +311,16 @@ try {
     await page.waitForFunction(() => /Good for 5 min/.test(document.getElementById('letsays').textContent));
     assert.notEqual(await page.innerHTML('#letqr'), wifi);
     await fits('the link'); await shot(page, 'let-pair');
-    await page.tap('#letrorow');
-    await page.waitForFunction(async () => (await (await fetch('/fake/log')).json()).received.some(r => r.cmd === 'PAIR LINK READONLY'));
-    await page.tap('#letrorow');
-    await page.waitForFunction(async () => (await (await fetch('/fake/log')).json()).received.filter(r => r.cmd === 'PAIR LINK').length === 2);
+    assert.match(await page.textContent('#letrolesays'), /^Play shortcuts.*6 hours\.$/);
+    await page.tap('[data-role=dj]');
+    await page.waitForFunction(async () => (await (await fetch('/fake/log')).json()).received.some(r => r.cmd === 'PAIR LINK ROLE DJ'));
+    assert.match(await page.textContent('#letrolesays'), /devices\.$/, 'a DJ stays');
+    await page.tap('[data-role=volunteer]');
+    await page.waitForFunction(async () => (await (await fetch('/fake/log')).json()).received.filter(r => r.cmd === 'PAIR LINK ROLE VOLUNTEER').length === 2);
     await page.waitForSelector('#letqr svg');
     await page.tap('[data-let=pin]');
     await page.waitForFunction(() => document.getElementById('letpin').textContent === '123456');
+    assert.ok((await log()).includes('PAIR ROLE VOLUNTEER'));
     await fits('the PIN'); await shot(page, 'let-pin');
     await page.tap('[data-let=pair]'); await page.waitForSelector('#letqr svg');
 
@@ -534,6 +589,7 @@ try {
       }, name);
       return page;
     };
+    await hook('/fake/pairing?role=dj');   // it is a DJ's (#846)
     const page = await paired('Robin\'s phone', 390, 844), other = await paired('Desk', 1180, 820);
     await hook('/fake/spotify?box=1');
     for (const p of [page, other]) { await p.reload(); await p.waitForSelector('#conn.ok'); await p.tap('#nav-setup'); await p.tap('#spotifytab'); }

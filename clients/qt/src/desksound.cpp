@@ -64,7 +64,7 @@ void DeskSound::stop() {
 
 /// Starts, stops or changes what is listened to, as things are now.
 void DeskSound::follow() {
-    const bool on = offered() && m_settings->listenHere() && m_link->access() == "full";
+    const bool on = offered() && m_settings->listenHere() && m_link->may("dj");
     const QString what = on ? QString("%1\n%2\n%3\n%4").arg(m_link->host()).arg(m_link->soundPort()).arg(m_link->token() + m_link->key(), m_settings->listenOutput()) : QString();
     if (what != m_what) {
         stop();
@@ -127,7 +127,7 @@ bool DeskSound::ready() const { return m_voiceState == "ready" || m_voiceState =
 
 /// Starts, stops or changes the voice's connection, as things are now. The microphone itself is opened only when it is held.
 void DeskSound::followVoice() {
-    const bool offered = m_link->soundPort(), on = offered && m_settings->micOn() && m_link->access() == "full";
+    const bool offered = m_link->soundPort(), on = offered && m_settings->micOn() && m_link->may("volunteer");
     const QString what = on ? QString("%1\n%2\n%3\n%4").arg(m_link->host()).arg(m_link->soundPort()).arg(m_link->token() + m_link->key(), m_settings->micInput()) : QString();
     if (what != m_voiceWhat) {
         ps_voice_stop(std::exchange(m_voice, nullptr));
