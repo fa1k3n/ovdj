@@ -5,7 +5,7 @@
 
 use std::future::poll_fn;
 use std::path::{Path, PathBuf};
-use std::sync::Arc;
+use std::sync::{Arc, Mutex};
 use std::time::Duration;
 
 use axum::body::{Body, HttpBody};
@@ -55,9 +55,10 @@ pub async fn attach_with(s: &Shared, at: PathBuf, update: PathBuf, network: Path
     s.act(|hub, now| hub.network(unknown(), now)).await;
     let at: Arc<Path> = at.into();
     let _ = s.kit.set(at.clone());
+    let way = Arc::new(Way::default());
     {
-        let (s, at) = (s.clone(), at.clone());
-        tokio::spawn(async move { moves(&s, &at, &network).await });
+        let (s, at, way) = (s.clone(), at.clone(), way.clone());
+        tokio::spawn(async move { moves(&s, &at, &network, &way).await });
     }
     tokio::spawn(updates(s.clone(), update));
     let on = level_at(&level).await;
@@ -65,9 +66,68 @@ pub async fn attach_with(s: &Shared, at: PathBuf, update: PathBuf, network: Path
     tokio::spawn(levels(s.clone(), level));
     let shared = s.clone();
     s.set_network(Arc::new(move |job| {
-        let (s, at) = (shared.clone(), at.clone());
-        tokio::spawn(async move { run(&s, &at, job).await });
+        let (s, at, way) = (shared.clone(), at.clone(), way.clone());
+        tokio::spawn(async move { run(&s, &at, &way, job).await });
     }));
+}
+
+/// A change of network that a screen asked for, while it is under way (#964). What the kit says of its network meanwhile, or said just
+/// before, is what it is leaving: it is not told as where it is.
+#[derive(Default)]
+struct Way(Mutex<Going>);
+
+#[derive(Default)]
+struct Going {
+    /// One more each time a change begins or ends.
+    turn: u64,
+    /// How many are under way, and where the last one goes: a venue's network, or its own.
+    under: u32,
+    to: Option<String>,
+}
+
+impl Way {
+    fn lock(&self) -> std::sync::MutexGuard<'_, Going> {
+        self.0.lock().unwrap_or_else(std::sync::PoisonError::into_inner)
+    }
+
+    fn begins(&self, to: Option<&str>) {
+        let mut g = self.lock();
+        *g = Going { turn: g.turn + 1, under: g.under + 1, to: to.map(String::from) };
+    }
+
+    /// No other is under way any more.
+    fn ends(&self) -> bool {
+        let mut g = self.lock();
+        g.turn += 1;
+        g.under = g.under.saturating_sub(1);
+        g.under == 0
+    }
+
+    fn turn(&self) -> u64 {
+        self.lock().turn
+    }
+
+    fn under(&self) -> bool {
+        self.lock().under > 0
+    }
+
+    /// An answer to what was asked at `turn` still holds.
+    fn holds(&self, turn: u64) -> bool {
+        let g = self.lock();
+        g.under == 0 && g.turn == turn
+    }
+
+    /// The kit's answer, for the one who asked: on its way, as every screen has been told.
+    fn seen(&self, mut v: Value) -> Value {
+        let g = self.lock();
+        if g.under > 0 {
+            v["wifi"] = if g.to.is_some() { "venue" } else { "own" }.into();
+            v["venue"] = json!(g.to);
+            v["address"] = Value::Null;
+            v["error"] = Value::Null;
+        }
+        v
+    }
 }
 
 fn unknown() -> Value {
@@ -106,23 +166,33 @@ fn told(v: Value) -> Value {
 }
 
 /// Now, and each time the kit's network changes without a screen having asked.
-async fn moves(s: &Shared, at: &Path, from: &Path) {
+async fn moves(s: &Shared, at: &Path, from: &Path, way: &Way) {
     let mut last = None;
     loop {
         let text = tokio::fs::read_to_string(from).await.unwrap_or_default();
-        if last.as_ref() != Some(&text) {
+        // looked at again after a change that is under way
+        if last.as_ref() != Some(&text) && !way.under() {
+            let (turn, mut holds) = (way.turn(), true);
             match state(at).await {
-                Ok(v) => s.act(|hub, now| hub.network(told(v), now)).await,
+                Ok(v) => {
+                    s.act(|hub, now| {
+                        holds = way.holds(turn);
+                        if holds { hub.network(told(v), now) } else { Out::default() }
+                    })
+                    .await
+                }
                 Err(e) => eprintln!("the kit's network: {e}"),
             }
-            last = Some(text);
+            if holds {
+                last = Some(text);
+            }
         }
         tokio::time::sleep(LOOK).await;
     }
 }
 
-/// The state to the hub, with what went wrong with the last change.
-async fn tell(s: &Shared, at: &Path, error: Option<Message>) {
+/// A change has ended: the state to the hub, with what went wrong. Not when another is under way, which tells at its own end.
+async fn tell(s: &Shared, at: &Path, way: &Way, error: Option<Message>) {
     match state(at).await {
         Ok(v) => {
             let mut v = open(v);
@@ -130,9 +200,12 @@ async fn tell(s: &Shared, at: &Path, error: Option<Message>) {
             if let (Some(e), Some(v)) = (error, v.as_object_mut()) {
                 e.put("error", v);
             }
-            s.act(|hub, now| hub.network(v, now)).await;
+            s.act(|hub, now| if way.ends() { hub.network(v, now) } else { Out::default() }).await;
         }
-        Err(e) => eprintln!("the kit's network: {e}"),
+        Err(e) => {
+            way.ends();
+            eprintln!("the kit's network: {e}");
+        }
     }
 }
 
@@ -168,7 +241,7 @@ async fn levels(s: Shared, from: PathBuf) {
     }
 }
 
-async fn run(s: &Shared, at: &Path, job: Job) {
+async fn run(s: &Shared, at: &Path, way: &Way, job: Job) {
     if let JobOp::OutputLevel(level) = job.op {
         let done = match ask(at, &format!("level {}", level.word()), "", "").await {
             Ok(_) => Done::Ok,
@@ -202,13 +275,23 @@ async fn run(s: &Shared, at: &Path, job: Job) {
     match op {
         NetworkOp::Info => {
             // The box may have started before its Wi-Fi: every screen hears what it is now.
-            let now_on = state(at).await;
+            let mut turn = way.turn();
+            let mut now_on = state(at).await;
+            // a change ended while it was asked: what it was before is not what it is
+            while now_on.is_ok() && !way.under() && way.turn() != turn {
+                turn = way.turn();
+                now_on = state(at).await;
+            }
             if let Ok(v) = &now_on {
                 let v = told(v.clone());
-                s.act(|hub, now| hub.network(v, now)).await;
+                s.act(|hub, now| if way.holds(turn) { hub.network(v, now) } else { Out::default() }).await;
             }
-            let done = now_on.map_or_else(failed, |v| Done::Json(with_code(v)));
-            return s.act(|hub, now| hub.spotify_done(job, done, now)).await;
+            return s
+                .act(|hub, now| {
+                    let done = now_on.map_or_else(failed, |v| Done::Json(with_code(way.seen(v))));
+                    hub.spotify_done(job, done, now)
+                })
+                .await;
         }
         NetworkOp::Scan => {
             let done = tokio::time::timeout(SCAN, scan(at)).await.unwrap_or_else(|_| Err("no answer to a scan".into()));
@@ -236,7 +319,11 @@ async fn run(s: &Shared, at: &Path, job: Job) {
         Ok(mut rest) => {
             let to = if let JobOp::Network(NetworkOp::Join(n, ..)) = &job.op { Some(n.clone()) } else { None };
             s.act(|hub, now| hub.spotify_done(job, Done::Ok, now)).await;
-            s.act(|hub, now| hub.network_to(to.as_deref(), now)).await;
+            s.act(|hub, now| {
+                way.begins(to.as_deref());
+                hub.network_to(to.as_deref(), now)
+            })
+            .await;
             let end = tokio::time::timeout(CHANGE, rest.next_line()).await;
             drop(rest);
             let error = match end {
@@ -244,7 +331,7 @@ async fn run(s: &Shared, at: &Path, job: Job) {
                 Ok(Ok(Some(l))) => Some(l.strip_prefix("no ").unwrap_or(&l).into()),
                 _ => Some(msg!("network.unchanged")),
             };
-            tell(s, at, error).await;
+            tell(s, at, way, error).await;
         }
     }
 }

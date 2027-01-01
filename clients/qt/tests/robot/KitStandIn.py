@@ -42,11 +42,11 @@ else:
 """
 
 
-# NetworkManager: which network is on is a word in a file. A join takes 6 s: Engine looks every 2 s, and a look may be slow (#964)
+# NetworkManager: which network is on is a word in a file, and a join takes a moment
 NMCLI = """#!/bin/sh
 case "$*" in
     *"show --active") cat "$KIT_AT/active" ;;
-    *"up OV DJ venue") sleep 6; grep -q "^psk=wrong" "$KIT_AT/root/etc/NetworkManager/system-connections/ovdj-venue.nmconnection" && exit 1; echo "OV DJ venue:activated" >"$KIT_AT/active" ;;
+    *"up OV DJ venue") sleep 3; grep -q "^psk=wrong" "$KIT_AT/root/etc/NetworkManager/system-connections/ovdj-venue.nmconnection" && exit 1; echo "OV DJ venue:activated" >"$KIT_AT/active" ;;
     *"up OV DJ kit") echo "OV DJ kit:activated" >"$KIT_AT/active" ;;
     *"wifi list --rescan yes") printf '88:WPA2:Norrvik Arena\\n50::Guest\\n' ;;
     *"IP4.ADDRESS connection show OV DJ venue") echo 192.168.7.31/24 ;;
