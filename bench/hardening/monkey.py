@@ -72,6 +72,8 @@ class Desk:
     def do(self, **op):
         if op["op"] == "type" and op.get("name") == "shortcut-name":
             self.named.add(str(op["text"]).strip().lower())
+        elif (op["op"] == "key" or op.get("name") == "shortcut-save") and (now := self.text("shortcut-name")):  # a key may have changed it since
+            self.named.add(now.strip().lower())
         self.hides |= op["op"] != "find" and bool(re.match(r"gt-(show|arrange|file-\d+-start)|arrange|gt-load|gametype-", str(op.get("name", ""))))
         try:
             self.io.write(json.dumps(op) + "\n")
@@ -358,10 +360,11 @@ def again(steps, name):
 def record(seed, steps, fault, known):
     f = RUNS / "faults" / (PREFIX + "-" + re.sub(r"[^A-Za-z0-9.]+", "-", fault.kind).strip("-")[:80] + ".json")
     with fuzz.LOCK:
-        if fault.kind in known or f.exists():
-            known[fault.kind] += 1
-            return
         known[fault.kind] += 1
+        if known[fault.kind] > 1:
+            return
+        if f.exists():  # from an earlier run, and this one may be another fault
+            f = f.with_name(f"{f.stem}-{seed}.json")
         f.parent.mkdir(parents=True, exist_ok=True)
         f.write_text(json.dumps({"kind": fault.kind, "seed": seed, "what": fault.what, "again": "not tried yet", "steps": steps}, indent=1, ensure_ascii=False))
     print(f"seed {seed}: {fault}"[:900], flush=True)
