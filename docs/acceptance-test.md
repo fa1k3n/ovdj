@@ -28,7 +28,7 @@ The steps are for the version this file came with: every change to OV DJ changes
 | A phone, and a tablet if you have one | A53, A56, A63 and A65, parts C, D and G |
 | Wired headphones, and a USB sound card or a USB headset | A28 to A31, parts D and E |
 | A microphone (the laptop's own will do) | part D and E3 |
-| A USB stick, FAT or exFAT, with a name | part F |
+| A USB stick, FAT or exFAT, with a name | part F, G9, G10, G12, G14 and G15 |
 | Loudspeakers and an amplifier in the arena | part E |
 | A Raspberry Pi 4, its power supply and a **spare** SD card (or the box) | part G, C1 steps 8 to 12, C2 and E6 |
 | A computer with Windows 10 or 11 | part H |
@@ -1711,7 +1711,7 @@ laptop is its only Admin. After D1: on the phone choose **Admin** for the laptop
 
 ### C3. Play a game from the screen **[HW]**
 
-Covers: DC-14, RP-25, RW-01, RW-02, RW-04, RW-05, RW-06, RW-18, RW-23, RW-24, RW-29, RW-37
+Covers: DC-14, RP-25, RW-01, RW-02, RW-04, RW-05, RW-06, RW-18, RW-20, RW-23, RW-24, RW-29, RW-37
 Needs: C1, and the sound effects of A6.
 
 1. Look at **In-game**. → The same shortcuts, colours, icons and covers as on the desk. No technical words.
@@ -2353,7 +2353,7 @@ Needs: G1. Nothing else plays on the Pi. Do this before G5. It takes about 5 min
 ### G9. The kit from its card image **[HW] [2 PC]**
 
 Covers: RP-193, RP-194, RP-195, RP-226, KT-24, KT-25, SEC-11, SEC-12, SEC-29, SEC-42, SEC-45, SEC-54, SEC-55
-Needs: a Raspberry Pi 4, a spare SD card, a USB sound card, and the card image (packaging/kit/GUIDE.md, "From the ready card image"). For step 10 a USB stick with songs.
+Needs: a Raspberry Pi 4, a spare SD card, a USB sound card, and the card image (packaging/kit/GUIDE.md, "From the ready card image"). A phone, too. For step 10 a USB stick with songs.
 It has only been tried in a virtual PC: never on a Pi.
 
 1. Write the image to the card. Put the card in again, and write a name, a password and an `admin` password in **ovdj-kit.txt**.
@@ -2413,7 +2413,8 @@ Client ID, to write in **Setup › Spotify**. For private listening, not at a ga
 ### G12. The box: display, lamp, sound card and Wi-Fi **[HW]**
 
 Covers: RP-207, RP-208, RP-209, RP-213, RP-214, RP-215, RP-218, RP-234, KT-4, KT-6, KT-7, KT-8, KT-9, KT-10, KT-13, KT-37, KT-38, KT-39, KT-40, KT-41, KT-42
-Needs: the box of #532, with a card as in G9 and an `admin` password in **ovdj-kit.txt**. A phone, and for step 18 one more and the venue's Wi-Fi. None of this has been tried on a real Pi.
+Needs: the box of #532, with a card as in G9 and an `admin` password in **ovdj-kit.txt**. A phone, and for step 18 one more. A laptop with OV DJ Desktop,
+the venue's Wi-Fi for steps 12, 16 and 18, a network cable for step 16, and for step 13 a USB stick with an update, as in G10. None of this has been tried on a real Pi.
 
 1. Plug the power in. → The green lamp blinks, and on the display the logo turns, with **OV DJ** and **Startar …** Within some minutes the lamp is steady, and the display goes over,
    without a jump, to **Klar**, **ovdj.local** and an address. Write down how long it was dark after the power came, and how long it all took. Does the record turn evenly? Is it the right way up, whole at both
@@ -2758,7 +2759,6 @@ Every requirement that no test above covers, and why.
 | SP-10 | Tests run without a Spotify account | Internal: it is about the tests. |
 | SD-10 | Key pictures and layout are tested without a deck | Internal: it is about the tests. |
 | SD-19 | Only safe path data is drawn as an icon | Needs a harmful file made on purpose. Automatic. |
-| RW-20 | 200 taps during a storm of updates are all sent | Too fast for a hand. Automatic. C3 and E5 are the nearest by hand. |
 | RW-40 | The web page comes up by itself when the network was away as it loaded | Automatic: the network must go in the short moment that the page loads. |
 | RP-08, RP-14, RP-15, RP-84, RP-85 | Details of the commands for a lane: clear, played songs, start and end points, shuffle | No screen shows them directly, or no screen uses them any more. Automatic. |
 | RP-20 | The curve of the volume | No screen has it. Automatic. |
@@ -2874,14 +2874,14 @@ Write **OK**, **Fail** or **Skipped**, and a few words.
 | A53 | Alerts | laptop, phone, headphones; a game on OVR for step 8 | |
 | A54 | Changing page | laptop | |
 | A55 | A wrestling show | laptop; a Stream Deck for step 11 | |
-| A56 | The background is the sport's | laptop | |
+| A56 | The background is the sport's | laptop, another device | |
 | A57 | By finger and by keys | laptop; a touch screen for steps 1 and 2 | |
 | A58 | Handball and basketball | laptop | |
 | A59 | How the next song comes in, and the bar | laptop, good headphones or loudspeakers | |
 | A60 | The card of a wrestling show | laptop; a touch screen if there is one | |
 | A61 | The arena's scoreboard | the kit in the arena [HW]; or a file, at home | |
 | A62 | The check before a game | laptop; a sound card and a Stream Deck if there are [HW] | |
-| A63 | Follow a handball or a basketball game | laptop, a day with games | |
+| A63 | Follow a handball or a basketball game | laptop, phone, a day with games | |
 | A64 | The display stays on in a game | laptop [HW] | |
 | A65 | A party, and a countdown to midnight | laptop, a phone | |
 | B1 | Plug it in, pull it out | laptop, deck [HW] | |
@@ -2949,7 +2949,7 @@ Write **OK**, **Fail** or **Skipped**, and a few words.
 | G9 | The kit from its card image | Pi, laptop, phone, USB stick [HW] [2 PC] | |
 | G10 | Update the kit from a USB stick | Pi, laptop [HW] [2 PC] | |
 | G11 | Spotify on the Pi | Pi, laptop, Spotify Premium [HW] [2 PC] | |
-| G12 | The box: display, lamp, sound card and Wi-Fi | The box, two phones [HW] | |
+| G12 | The box: display, lamp, sound card and Wi-Fi | The box, two phones, laptop, USB stick [HW] | |
 | G13 | Update the kit from OV DJ Desktop | Pi, laptop, phone [HW] [2 PC] | |
 | G14 | The v1 box, built and tested | the built box, PA, scoreboard, multimeter [HW] | |
 | G15 | Empty the box | the box, phone, USB stick [HW] [2 PC] | |
