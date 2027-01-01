@@ -754,10 +754,14 @@ QList<LaneMix> laneMixes(const QList<LaneSong> &songs) {
     return out;
 }
 
-QString loadAgain(const QString &addr, const QJsonObject &e, int at) {
+qint64 startOn(const QJsonObject &lane, const QString &clip) { return lane.value("starts").toObject().value(clip).toInteger(); }
+
+QString loadAgain(const QString &addr, const QJsonObject &e, int at, std::optional<qint64> start) {
     QString c = "LOADBG " + addr + " " + OvcpLine::quote(e.value("clip").toString());
     if (e.contains("end"))
         c += QString(" SEEK %1 LENGTH %2").arg(e.value("seek").toInteger()).arg(e.value("end").toInteger() - e.value("seek").toInteger());
+    else if (start)
+        c += QString(" SEEK %1").arg(*start);
     if (e.value("auto").toBool()) {
         c += " AUTO";
         if (const qint64 ms = e.value("delay").toInteger())
@@ -893,7 +897,7 @@ std::optional<QStringList> plansTo(const QMap<QString, QJsonObject> &now, const 
                 const QJsonObject e = to[l.key()].at(j).toObject();
                 id = (*l)[j] = int(songs.size());
                 songs << Song{songKey(e), e.value("clip").toString(), false, false, true, l.key(), 0};
-                cmd = loadAgain(l.key(), e, int(after()) + 1);
+                cmd = loadAgain(l.key(), e, int(after()) + 1, startOn(now.value(l.key()), e.value("clip").toString()));
             } else {
                 QList<int> &its = have[songs[id].lane];
                 const qsizetype was = its.indexOf(id);
