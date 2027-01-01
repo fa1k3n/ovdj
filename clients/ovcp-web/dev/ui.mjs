@@ -1193,7 +1193,7 @@ try {
       assert.deepEqual(await sees(), { teams: 0, clock: false, sheet: false }, name);
       assert.equal(await p.isHidden('#scoreedit'), true, 'the editor goes with it');
       await p.waitForFunction(w => document.querySelector('#ready b').textContent === w, name === 'wide' ? 'Ready' : 'Redo');
-      if (SHOTS) await p.screenshot({ path: path.join(SHOTS, `show-none-${name}.png`) });
+      if (SHOTS) { await p.screenshot({ path: path.join(SHOTS, `show-none-${name}.png`) }); await p.evaluate(() => document.body.classList.add('light')); await p.screenshot({ path: path.join(SHOTS, `show-none-${name}-light.png`) }); }
       // it is so from the start too, and a press where the score was does nothing
       await p.reload(); await p.waitForSelector('#conn.ok'); await p.waitForSelector('#ready.ok');
       assert.deepEqual(await sees(), { teams: 0, clock: false, sheet: false }, name);
