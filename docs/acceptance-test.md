@@ -25,7 +25,7 @@ The steps are for the version this file came with: every change to OV DJ changes
 | The laptop with Fedora | parts A to F |
 | A second computer with Fedora (the Engine computer) | parts D and F, and C2 if you have no box |
 | A Stream Deck (the XL is the one tried so far) | part B |
-| A phone, and a tablet if you have one | A65, parts C, D and G |
+| A phone, and a tablet if you have one | A53, A56, A63 and A65, parts C, D and G |
 | Wired headphones, and a USB sound card or a USB headset | A28 to A31, parts D and E |
 | A microphone (the laptop's own will do) | part D and E3 |
 | A USB stick, FAT or exFAT, with a name | part F |
@@ -224,6 +224,7 @@ Needs: the standard game.
 5. Press **Pause** at the top. → The shortcut says **PAUSED**. Press **Resume**. → It goes on from the same place.
 6. Press **Esc**. → The music fades out.
 7. Press **Home goal** past its last song. → Its first song is next again: a shortcut does not run out of songs.
+8. Double-click **Break music**. → It plays, and plays on (#902). Press it again after two seconds. → It fades out.
 
 ### A5. A goal covers the break music, which comes back
 
@@ -1724,6 +1725,7 @@ Needs: C1, and the sound effects of A6.
 7. Tap the score, press **+** and **Done**. → The desk has the new score.
 8. Start a song on the desk. → The phone shows it within a second.
 9. Two people press **Home goal** on the desk and the phone at about the same time. → One song starts, not two.
+10. Tap **Break music** twice, quickly. → It plays, and plays on (#902). Tap it again after two seconds. → It fades out.
 
 ### C4. Songs from the phone **[HW]**
 
@@ -2013,8 +2015,8 @@ Needs: Claude Code, or another program that speaks MCP, on the laptop and on the
 6. Ask it to make a game type for a youth game, with break music and a goal song. → It says where the file is, and the lanes on the desk stay
    as they are. Load the file on the desk. → The lanes and songs are there.
 7. Set `address = "0.0.0.0"` under `[mcp]`, restart, and add it on the laptop with the Engine computer's address. → It is refused.
-8. Make a token as the engine's README says, and add it with the token. In OV DJ Desktop on the Engine computer, choose **DJ** for it
-   under **Paired devices**. → It works. Forget it there. → It is refused again.
+8. Make a token as [mcp.md](../ovcp/docs/mcp.md) says under "From another computer", and add it with the token. → It works. In OV DJ Desktop on the Engine
+   computer, forget it under **Paired devices**. → It is refused again.
 9. Take `enabled = true` away and restart. → It is gone.
 
 ### D8. Engine fails, and the desk plays **[HW] [2 PC]**
@@ -2351,7 +2353,7 @@ Needs: G1. Nothing else plays on the Pi. Do this before G5. It takes about 5 min
 ### G9. The kit from its card image **[HW] [2 PC]**
 
 Covers: RP-193, RP-194, RP-195, RP-226, KT-24, KT-25, SEC-11, SEC-12, SEC-29, SEC-42, SEC-45, SEC-54, SEC-55
-Needs: a Raspberry Pi 4, a spare SD card, a USB sound card, and the card image (packaging/kit/GUIDE.md, "From the ready card image").
+Needs: a Raspberry Pi 4, a spare SD card, a USB sound card, and the card image (packaging/kit/GUIDE.md, "From the ready card image"). For step 10 a USB stick with songs.
 It has only been tried in a virtual PC: never on a Pi.
 
 1. Write the image to the card. Put the card in again, and write a name, a password and an `admin` password in **ovdj-kit.txt**.
@@ -2411,7 +2413,7 @@ Client ID, to write in **Setup › Spotify**. For private listening, not at a ga
 ### G12. The box: display, lamp, sound card and Wi-Fi **[HW]**
 
 Covers: RP-207, RP-208, RP-209, RP-213, RP-214, RP-215, RP-218, RP-234, KT-4, KT-6, KT-7, KT-8, KT-9, KT-10, KT-13, KT-37, KT-38, KT-39, KT-40, KT-41, KT-42
-Needs: the box of #532, with a card as in G9 and an `admin` password in **ovdj-kit.txt**. None of this has been tried on a real Pi.
+Needs: the box of #532, with a card as in G9 and an `admin` password in **ovdj-kit.txt**. A phone, and for step 18 one more and the venue's Wi-Fi. None of this has been tried on a real Pi.
 
 1. Plug the power in. → The green lamp blinks, and on the display the logo turns, with **OV DJ** and **Startar …** Within some minutes the lamp is steady, and the display goes over,
    without a jump, to **Klar**, **ovdj.local** and an address. Write down how long it was dark after the power came, and how long it all took. Does the record turn evenly? Is it the right way up, whole at both
@@ -2944,10 +2946,10 @@ Write **OK**, **Fail** or **Skipped**, and a few words.
 | G6 | The list of what was played, on the kit | Pi, laptop, phone [HW] [2 PC] | |
 | G7 | A hand-over on the beat, on the Pi | Pi, laptop [HW] [2 PC] | |
 | G8 | Does the Pi keep up? | Pi [HW] | |
-| G9 | The kit from its card image | Pi, laptop, phone [HW] [2 PC] | |
+| G9 | The kit from its card image | Pi, laptop, phone, USB stick [HW] [2 PC] | |
 | G10 | Update the kit from a USB stick | Pi, laptop [HW] [2 PC] | |
 | G11 | Spotify on the Pi | Pi, laptop, Spotify Premium [HW] [2 PC] | |
-| G12 | The box: display, lamp, sound card and Wi-Fi | The box [HW] | |
+| G12 | The box: display, lamp, sound card and Wi-Fi | The box, two phones [HW] | |
 | G13 | Update the kit from OV DJ Desktop | Pi, laptop, phone [HW] [2 PC] | |
 | G14 | The v1 box, built and tested | the built box, PA, scoreboard, multimeter [HW] | |
 | G15 | Empty the box | the box, phone, USB stick [HW] [2 PC] | |
