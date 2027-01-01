@@ -75,7 +75,7 @@ class Updates(unittest.TestCase):
         (self.t / "bin/systemctl").write_text(f'#!/bin/sh\necho "systemctl $*" >>"{self.t}/log"\n')
         for c in ("bootc", "systemctl"):
             (self.t / "bin" / c).chmod(0o755)
-        self.env = os.environ | {"OVDJ_UPDATE_DIR": str(self.t / "var"), "OVDJ_UPDATE_KEYS": str(self.t / "keys"), "OVDJ_UPDATE_STATE": str(self.t / "told"), "OVDJ_KIT_VERSION": str(self.t / "version"),
+        self.env = os.environ | {"OVDJ_UPDATE_DIR": str(self.t / "var"), "OVDJ_UPDATE_KEYS": str(self.t / "keys"), "OVDJ_UPDATE_OWN": str(self.t / "etc/own.pem"), "OVDJ_KIT_SOURCE": str(self.t / "source"), "OVDJ_UPDATE_STATE": str(self.t / "told"), "OVDJ_KIT_VERSION": str(self.t / "version"),
             "OVDJ_KIT_PORT": str(self.engine.server_address[1]), "OVDJ_UPDATE_STEP": "0.05", "PATH": f"{self.t}/bin:{os.environ['PATH']}"}
 
     def runs(self, version):
@@ -206,6 +206,39 @@ class Updates(unittest.TestCase):
             self.refused("signature", self.make(key="right", channel="nightly"))
         (self.t / "keys/release.pem").rename(self.t / "keys/other.pem")
         self.refused("signature", self.make())
+
+    def test_a_key_of_ones_own(self):
+        """Beside ours, not in its place, and for what says that it is of that key only (#991)."""
+        mine = lambda **m: self.make("1.0.5", "wrong", channel="own", **m)
+        subprocess.run(["openssl", "pkey", "-in", self.t / "wrong", "-pubout", "-out", self.t / "wrong.pub"], check=True)
+        subprocess.run(["openssl", "genpkey", "-algorithm", "ec", "-pkeyopt", "ec_paramgen_curve:P-256", "-out", self.t / "ec"], check=True, capture_output=True)
+        subprocess.run(["openssl", "pkey", "-in", self.t / "ec", "-pubout", "-out", self.t / "ec.pub"], check=True)
+        self.refused("signature", mine())
+        self.assertEqual(self.do("own").stdout, "none\n")
+        for file, why in (("wrong", "private half"), ("ec.pub", "Ed25519"), ("version", "Ed25519"), ("nothing", "No such file")):
+            r = self.do("own", self.t / file)
+            self.assertNotEqual(r.returncode, 0)
+            self.assertIn(why, r.stderr)
+        self.assertEqual(self.do("own").stdout, "none\n")
+        is_ = "".join((self.t / "wrong.pub").read_text().splitlines()[1:-1]) + "\n"
+        self.assertEqual((self.do("own", self.t / "wrong.pub").stdout, self.do("own").stdout), (is_, is_))
+        self.refused("signature", self.make(key="wrong"))
+        self.refused("signature", self.make(key="right", channel="own"))
+        self.assertEqual(self.do("take", mine()).returncode, 0)
+        self.assertEqual(self.do("take", self.make()).returncode, 0)
+        # one that waits is dropped when the key is taken away
+        self.assertEqual(self.do("take", mine()).returncode, 0)
+        self.assertEqual(self.do("own", "off").stdout, "none\n")
+        self.assertNotEqual(self.do("install").returncode, 0)
+        self.assertEqual((self.state()["state"], self.state()["why"], self.log()), ("refused", "signature", ""))
+        self.refused("signature", mine())
+
+    def test_it_tells_where_its_source_is(self):
+        told = lambda: (self.do("state"), json.loads((self.t / "told").read_text()).get("source"))[1]
+        self.assertIsNone(told())
+        for text, says in (("https://example.org/tree/v1.0\n", "https://example.org/tree/v1.0"), ("\n", None), ("javascript:alert(1)\n", None), ("https://a b\n", None), ("https://" + "a" * 300, None)):
+            (self.t / "source").write_text(text)
+            self.assertEqual(told(), says)
 
     def test_a_nightly_build_that_waits_is_dropped_when_they_are_no_longer_followed(self):
         self.do("follow", "nightly")

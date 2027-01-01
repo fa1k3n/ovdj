@@ -497,9 +497,16 @@ try {
     const buttons = () => page.evaluate(() => [...document.querySelectorAll('[data-page=engine] .btnx')].filter(b => !b.hidden).map(b => b.id));
     await page.tap('#enginetab'); await page.waitForSelector('#healthtop b');
     assert.equal(await page.isVisible('#engupdate'), false, 'only a kit has it');
+    assert.ok(await page.isVisible('#freesource') && !await page.isVisible('#freebox'), 'the source, and nothing of a box');
     await say('state=none'); await page.waitForSelector('#engupdate', { state: 'visible' });
     await title('OV DJ 1.0'); assert.deepEqual(await buttons(), ['engfiles']);
     await shot(page, 'engine-none');
+    // RW-66: where the source of this version is (#991)
+    assert.ok(await page.isVisible('#freeunknown') && !await page.isVisible('#freesource') && await page.isVisible('#freeown'), 'it does not guess');
+    await say('state=none&source=https://github.com/fa1k3n/ovdj/tree/v1.0.1'); await page.waitForSelector('#freesource:not([hidden])');
+    assert.deepEqual(await page.$$eval('#free a', l => l.map(a => [a.href, a.textContent === a.href])), [['https://github.com/fa1k3n/ovdj/tree/v1.0.1', true], ['https://github.com/fa1k3n/ovdj/blob/v1.0.1/packaging/kit/YOUR-OWN.md', true]]);
+    assert.ok(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth), 'the addresses fit a phone');
+    await page.locator('#free').scrollIntoViewIfNeeded(); await shot(page, 'engine-free');
     await say('state=waiting&version=1.1&by=stick'); await title('The USB stick has OV DJ 1.1');
     assert.ok(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth), 'it fits a phone');
     await page.tap('#englater'); await title('OV DJ 1.1 is ready for OV DJ Engine');

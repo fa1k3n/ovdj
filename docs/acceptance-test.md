@@ -2605,6 +2605,21 @@ Do this at home: Spotify is for private listening.
 8. Log in on the phone without the tick, and leave the box on overnight with the phone away. → In the morning **Setup › Spotify** says why it logged out.
 9. Log in on the phone with the tick. In the laptop's OVCP terminal write `UNPAIR` and the phone's name. → "Logged out: … is no longer paired."
 
+### G17. Your own software on the box **[HW] [2 PC]**
+
+Covers: RP-244, RW-67, KT-53, KT-54, KT-55, SEC-23
+Needs: the box from a card with a version number, a phone, an `admin` password, and a computer with a 64-bit ARM processor and Fedora 45 on which [Build your own](../packaging/kit/YOUR-OWN.md#build-your-own) has been done
+with a number higher than the box's. Only the checks of the key and of the signature have been tried, with made-up files.
+
+1. On the phone open **Setup › OV DJ Engine**, and go to **Free software** at the bottom. → The address of the source has the version that the page says at the top, or a commit for a nightly build. Open it with the internet on. → It is there.
+2. Sign an update with a key of your own as [the page](../packaging/kit/YOUR-OWN.md#or-sign-your-own-updates) says, but do not give the box the key. Send it from **Setup › OV DJ Engine**. → "That is not an update from OV DJ".
+3. Do its step 3, and send the file again. → It is installed like one of ours. Your songs and shortcuts are there, and **Free software** has the address that you built it with.
+4. Run `sudo ovdj-kit key` on the box. → It says your key: the update kept it.
+5. Write a card with `make-card.sh` from what you built, and start the box with it. → It starts as a new box.
+6. Run `ls /usr/share/licenses | wc -l` and `less /usr/share/licenses/ovdj-engine/LICENSES-crates.txt` on the box. → Some hundred folders, and a text with the licences' own words.
+   Put the card in a computer. → It has **ovdj-firmware.txt**, with U-Boot in it.
+7. Put the old card in, and empty the box as in G15. Log in and run `sudo ovdj-kit key`. → It takes OV DJ's own updates only.
+
 ---
 
 ## Part H. OV DJ Desktop and OV DJ Engine on Windows

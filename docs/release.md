@@ -69,11 +69,29 @@ pull request. **A kit takes updates only if its card was made after that.**
            release/rpms-*/*.rpm release/windows/dist/*.exe \
            release/ovdj-kit-card-aarch64/*.raw.xz release/ovdj-kit-update-aarch64/*.ovdj-update release/sbom-*/*.cdx.json
 
-   The two `.cdx.json` files list what the release is made of (SBOMs). They must be there: the check of every night reads the kit's.
+   The two `.cdx.json` files list what the release is made of (SBOMs), with the licence of each part. They must be there: the check of every night reads the kit's.
    If more than a day has gone since step 4, look once more first, as below.
+
+9. **Keep the source** of what is in the box's system: see [below](#the-source-of-a-release).
 
 A release's number has two or three parts. A nightly build has the number before it and the day, `1.0.1.20270215`: it is newer than 1.0.1 and
 older than 1.0.2, so a kit that followed nightly builds comes back to the releases with the next one.
+
+## The source of a release
+
+Whoever gets a box may ask for the source of all that is in it, for three years after it was sold and for as long as it is supported (GPL-3.0 section 6, GPL-2.0 section 3; [the offer](../packaging/kit/YOUR-OWN.md)).
+
+| Of | Where it is | Kept by |
+|---|---|---|
+| OV DJ | The tag, and the `.src.rpm` beside the release. Never delete the tag of a release that was sold | GitHub |
+| The crates | `Cargo.lock` at the tag, and crates.io | crates.io. To have a copy too: `cargo vendor` at the tag |
+| Fedora's packages, about 6 GB for each release | Fedora's build system has them, but has promised us nothing | **Us:** fetch them once for each release that boxes are sold with, and keep them on a disk |
+| What starts the Pi | The same. `ovdj-firmware.txt` on the card names the packages | The same |
+
+To fetch Fedora's:
+
+    mkdir source-1.0.1 && cd source-1.0.1
+    ../packaging/kit/image/parts.py sources ../release/sbom-kit/ovdj-kit-1.0.1-aarch64.cdx.json | xargs -n1 curl -fLO --retry 3
 
 ## A hole that is known
 

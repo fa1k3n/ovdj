@@ -36,6 +36,12 @@ class Parts(unittest.TestCase):
         self.assertEqual(self.has["puck-libs", "noarch"], [("4", "5.0^git1", "1.fc45")])
         self.assertEqual(len({c["bom-ref"] for c in self.bom["components"]}), 4)
 
+    def test_where_the_source_is(self):
+        rpms = [*RPMS[:2], RPMS[0], ["ovdj-kit", "0", "1.0", "1", "noarch", "GPL-3.0-only", "ovdj-1.0-1.src.rpm"], ["gtk+", "0", "1", "1", "noarch", "LGPL", "gtk+-two-1^a-1.fc45.src.rpm"], RPMS[4]]
+        at = "https://kojipkgs.fedoraproject.org/packages/"
+        self.assertEqual(parts.sources(parts.listed(rpms, "45", "1.0", datetime.datetime(2027, 1, 15))),
+                         [at + "gtk+-two/1^a/1.fc45/src/gtk%2B-two-1%5Ea-1.fc45.src.rpm", at + "puck/5.0/1/src/puck-5.0-1.src.rpm", at + "skate/1.2/3.fc45/src/skate-1.2-3.fc45.src.rpm"])
+
     def test_a_missing_update_is_found(self):
         self.assertEqual(self.found(advisory("F-1", "skate-1.2-4.fc45.src", "skate-1.2-4.fc45.x86_64", "skate-1.2-4.fc45.aarch64")), [("F-1", ["skate"])])
         self.assertEqual(self.found(advisory("F-2", "puck-libs-5:1.0-1.fc45.noarch")), [("F-2", ["puck-libs"])], "the epoch goes first")

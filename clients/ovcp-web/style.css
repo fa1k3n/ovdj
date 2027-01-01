@@ -385,7 +385,7 @@ select.txt{max-width:320px}
 .spfld{display:flex;gap:10px}.spfld .txt{flex:1;min-height:44px}.spfld .btnx{min-height:44px}.spfld .btnx:disabled,.splogin:disabled{opacity:.5}
 .sprules{padding:14px 22px;background:color-mix(in srgb,var(--yellow) 10%,var(--panel));border-color:color-mix(in srgb,var(--yellow) 50%,var(--panel))}.sprules>b{display:block}.sprules ul{margin:8px 0;padding-left:20px;font-size:15px}.sprules ul:empty{display:none}.sprules a{display:inline-block;padding:8px 0;font-size:14px}
 .splogin{min-height:48px;padding:0 20px;font-size:16px}
-.setcard a{color:var(--acc)}.openat a{display:block;width:max-content;font-size:18px;font-weight:600;padding:4px 0}
+.setcard a{color:var(--acc)}.free{margin-top:16px}.free a{display:block;padding:6px 0;font-size:15px;overflow-wrap:anywhere}.free a[hidden]{display:none}.openat a{display:block;width:max-content;font-size:18px;font-weight:600;padding:4px 0}
 .gamelist{margin:0 0 16px 26px;max-height:340px;overflow:auto;border-top:1px solid var(--line);padding-top:8px}
 .gamelist button{display:grid;grid-template-columns:60px 1fr 70px;gap:12px;width:100%;padding:9px 10px;border-radius:8px}
 .gamelist button:hover,.gamelist button.cur{background:var(--navon)}
