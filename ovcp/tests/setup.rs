@@ -22,10 +22,13 @@ fn a_wrong_setup_file_has_an_exit_code_of_its_own_that_the_service_does_not_try_
         ("[sound]\nbuffer = 10\n", "64 to 8192"),
         ("[ovcp]\naddress = \"arena\"\n", "0.0.0.0"),
         ("no toml", "the setup: "),
+        // found at the start, and not when the first notice is sent (#862)
+        ("[notice]\nurl = \"https://ntfy.sh:port/secret\"\n", "line 2, key `url`"),
+        ("[notice]\nurl = \"https://ntfy .sh/secret\"\n", "line 2, key `url`"),
     ] {
         let (code, said) = starts_with(setup);
         assert_eq!(code, Some(78), "{setup}: {said}");
-        assert!(said.contains(why), "{setup}: {said}");
+        assert!(said.contains(why) && !said.contains("secret"), "{setup}: {said}");
     }
     // what may be right at the next try is another fault
     let (code, said) = starts_with("[paths]\nmedia = \"/not/there/yet\"\n");
@@ -67,4 +70,43 @@ fn whoever_guesses_pins_does_not_fill_the_log() {
     let log = std::fs::read_to_string(&log).unwrap();
     assert_eq!(answers, Some(300), "each is answered: {log}");
     assert_eq!(log.lines().filter(|l| l.contains("pairing refused")).count(), 5, "{log}");
+}
+
+/// Requirements: RP-44. The game that `default.toml` names is for the first start: later it is the one that was chosen, or none (#866).
+#[cfg(unix)]
+#[test]
+fn after_a_restart_the_game_chosen_is_followed_and_not_the_files() {
+    use std::io::{BufRead, BufReader, Write};
+    let dir = tempfile::tempdir().unwrap();
+    let setup = dir.path().join("default.toml");
+    std::fs::write(&setup, "[ovr]\ngame = \"1111111\"\n").unwrap();
+    // which game is followed after a start with these, and then the line is sent and Engine stopped
+    let run = |args: &[&str], line: &str| {
+        let port = std::net::TcpListener::bind("127.0.0.1:0").unwrap().local_addr().unwrap().port();
+        let mut c = Command::new(env!("CARGO_BIN_EXE_ovdj-engine"));
+        c.arg("--config").arg(&setup).arg("--data").arg(dir.path().join("data")).args([
+            "--ws",
+            "127.0.0.1:0",
+            "--listen",
+            &format!("127.0.0.1:{port}"),
+        ]);
+        let mut engine = c.args(args).stderr(std::process::Stdio::null()).spawn().unwrap();
+        let came = (0..200).find_map(|_| {
+            std::thread::sleep(std::time::Duration::from_millis(50));
+            std::net::TcpStream::connect(("127.0.0.1", port)).ok()
+        });
+        let game = came.map(|mut sock| {
+            sock.write_all(format!("MATCH INFO\r\n{line}\r\n").as_bytes()).unwrap();
+            let said: Vec<String> = BufReader::new(sock.try_clone().unwrap()).lines().take(3).map(Result::unwrap).collect();
+            assert!(said[2].starts_with("202"), "{said:?}");
+            serde_json::from_str::<serde_json::Value>(&said[1]).unwrap()["game"].as_str().unwrap_or("none").to_string()
+        });
+        let _ = Command::new("kill").arg(engine.id().to_string()).status();
+        let _ = engine.wait();
+        game.expect("it starts")
+    };
+    assert_eq!(run(&[], "MATCH GAME 2222222"), "1111111");
+    assert_eq!(run(&[], "MATCH GAME OFF"), "2222222");
+    assert_eq!(run(&[], "MATCH GAME OFF"), "none");
+    assert_eq!(run(&["--game", "3333333"], "MATCH GAME OFF"), "3333333");
 }

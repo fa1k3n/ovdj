@@ -181,7 +181,8 @@ Topic `STATE`. Sent when the media folder changed:
 - `added`: clips new in `CLS` (new files, files back again, the new names of renamed files) and clips whose
   file changed (ask `CINF` again); also streaming tracks whose cover (`"art"`) was found later (#82).
 - `removed`: clips whose file is gone; they are missing now.
-- `renamed`: the old name has left `CLS`; everything that held it now holds the new name.
+- `renamed`: everything that held the old name now holds the new one. They are all at once: songs numbered anew can give `1` → `2` and `2` → `3`,
+  and a name that another song has now is in `added` too, not in `removed` (#860).
 
 After it, each lane holding a renamed, missing or returned clip sends `LOADBG` (its cue) and `WAITING` again.
 
@@ -322,7 +323,7 @@ channel the venue lacks is `401 LANE ERROR channel 3 is not in Engine's setup (d
 | `[gametime.gpio]` | no table | The arena's scoreboard on a GPIO of this computer (#533): `pin` (`27`, the GPIO's number), `running` (`"low"`: the level while the clock runs, or `"high"`), `debounce` (`20` ms), or `file`, a file with `1` while the clock runs, else `0`, in place of a pin. Read at every start, as it says what is wired; alone it also feeds the game time at the first start. The engine's user has to be in the group that may read the GPIOs (`gpio`) |
 | `[matchdata.ovr]` | no table | OVR feeds the match data (events, line-ups); `MATCH MATCHDATA` |
 | `ovr.district` | `15` | The district whose games `MATCH GAMES` lists, its number on the site; 15 is Stockholm |
-| `ovr.game` | none | The game to follow, its id on the site; else a device sends `MATCH GAME ID`. `--game` |
+| `ovr.game` | none | The game to follow at the first start, before there is a saved state, its id on the site; later starts keep what `MATCH GAME` chose. `--game`: at every start |
 | `[gametime.profixio]`, `[gametime.genius]`, `[matchdata.…]` | no table | As with `ovr`, from another site (#467); all tables name the same one |
 | `profixio.organisation` | `"SHF"` | The federation whose games are listed: `SHF` (handball) or `SBBF` (basketball) |
 | `profixio.club`, `profixio.venue` | none | Only this club's games, or this hall's: their numbers on the site |
@@ -886,7 +887,7 @@ change it; only edits do. A song's place in it is counted from 1, the ones that 
 | Command | What it does |
 |---|---|
 | `CUE ch-layer n` | the n-th is the next one played |
-| `LOADBG ch-layer clip … PLAN n` | puts a song in as the n-th; with `REPLACE`, in the place of the n-th |
+| `LOADBG ch-layer clip … PLAN n` | puts a song in as the n-th, with its own in and out points as when it is added last; with `REPLACE`, in the place of the n-th |
 | `MOVE ch-layer PLAN from to [COUNT n] [TO ch-layer]` | moves songs; `to` is counted without them |
 | `CLEAR ch-layer PLAN n [COUNT n]` | takes songs out |
 

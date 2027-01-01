@@ -379,6 +379,13 @@ impl Config {
         {
             return Err(format!("line {}, key `url`: an address that begins with https://", line(u.span().start)));
         }
+        // as the client reads it, so that it is not found out when the first notice is sent (#862); the address is a secret
+        #[cfg(feature = "notice")]
+        if let Some(u) = c.notice.url.as_ref()
+            && let Err(why) = reqwest::Url::parse(u.get_ref())
+        {
+            return Err(format!("line {}, key `url`: it is no address: {why}", line(u.span().start)));
+        }
         c.one_site()?;
         let good = |o: &str| (2..=12).contains(&o.len()) && o.bytes().all(|b| b.is_ascii_alphanumeric());
         if !good(&c.profixio.organisation) {

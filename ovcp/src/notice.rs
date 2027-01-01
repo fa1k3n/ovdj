@@ -59,7 +59,9 @@ pub fn start(set: To) -> NoticeOut {
         run.spawn(async move {
             for (i, wait) in TRIES.into_iter().enumerate() {
                 tokio::time::sleep(Duration::from_secs(wait)).await;
-                match post.try_clone().expect("a text").send().await.and_then(|r| r.error_for_status()) {
+                // none: the address is no address after all, and nothing would be sent
+                let Some(post) = post.try_clone() else { return eprintln!("a notice was not sent: `url` under [notice] is no address") };
+                match post.send().await.and_then(|r| r.error_for_status()) {
                     Ok(_) => return,
                     Err(e) => eprintln!("a notice was not taken ({} of {}): {}", i + 1, TRIES.len(), e.without_url()),
                 }

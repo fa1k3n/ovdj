@@ -1169,6 +1169,9 @@ impl<D: Device> Sound<D> {
                 if let Some(g) = self.gains.remove(clip) {
                     self.gains.insert(to.clone(), g);
                 }
+                if let Some(l) = self.levels.remove(clip) {
+                    self.levels.insert(to.clone(), l);
+                }
                 let follow = |c: &mut String| {
                     if c == clip {
                         c.clone_from(to);
@@ -2424,5 +2427,17 @@ mod tests {
         assert_eq!(gain(&s, 2, 1_100), "gain 0.10");
         s.apply(&Audio::Gain { clip: "slow".into(), db: None }, 2_000);
         assert_eq!((gain(&s, 1, 3_000), gain(&s, 2, 3_000)), ("gain 1.00".into(), "gain 1.00".into()));
+    }
+
+    /// RP-145, #859: and its level points, in the song that plays and in the next one.
+    #[test]
+    fn a_renamed_song_keeps_its_level_points() {
+        let mut s = sound();
+        s.apply(&Audio::Levels { clip: "loud".into(), points: vec![(0, -20.0)] }, 0);
+        s.apply(&start(60, "loud", 0), 0);
+        s.apply(&Audio::Rename { clip: "loud".into(), to: "slow".into() }, 100);
+        assert_eq!(gain(&s, 1, 1_000), "gain 0.10");
+        s.apply(&start(50, "slow", 0), 1_000);
+        assert_eq!(gain(&s, 2, 1_100), "gain 0.10");
     }
 }

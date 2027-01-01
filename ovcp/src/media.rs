@@ -217,9 +217,13 @@ impl MediaIndex {
             }
         }
         self.reads = reads;
-        // Clips that are gone now, then those gone before: a new file with the same content is one of them.
+        // A name that another song has now (#860): what it was may be there under another name, as when songs are numbered anew.
+        let other = |c: &String, e: &Entry| now.get(c).is_some_and(|n| n.hash != e.hash);
+        // Clips that are gone now, then those, then those gone before: a new file with the same content is one of them.
         let mut lost: Vec<(&String, &Entry)> = old.iter().filter(|(c, e)| !e.missing && !now.contains_key(*c)).collect();
         let gone = lost.len();
+        lost.extend(old.iter().filter(|(c, e)| !e.missing && other(c, e)));
+        let displaced = lost.len();
         lost.extend(old.iter().filter(|(c, e)| e.missing && !now.contains_key(*c)));
         let mut found_again = vec![false; lost.len()];
         let mut change = MediaChange::default();
@@ -228,7 +232,7 @@ impl MediaIndex {
         for (clip, e) in &now {
             match old.get(clip) {
                 Some(o) if !o.missing && o == e => {}
-                Some(o) if !o.missing => change.added.push((clip.clone(), e.info())),
+                Some(o) if !o.missing && o.hash == e.hash => change.added.push((clip.clone(), e.info())),
                 _ => {
                     let same = lost.iter().enumerate().position(|(i, (_, o))| !found_again[i] && o.hash == e.hash);
                     if let Some(i) = same {
@@ -241,7 +245,7 @@ impl MediaIndex {
             }
         }
         for (i, (clip, e)) in lost.iter().enumerate() {
-            if !found_again[i] {
+            if !found_again[i] && !(gone..displaced).contains(&i) {
                 if i < gone {
                     change.removed.push((*clip).clone());
                 }
@@ -628,6 +632,42 @@ mod tests {
         let ch = ix.scan();
         assert!(ch.renamed.is_empty());
         assert_eq!(names(&ch.added), ["pause/organ"]);
+    }
+
+    /// Requirements: RP-41. Numbered anew, swapped, or put over another: a name that is used again is not the song it was (#860).
+    #[test]
+    fn a_name_that_is_used_again_is_another_song() {
+        let dir = tempfile::tempdir().unwrap();
+        let root = dir.path().join("media");
+        let file = |n: &str| root.join(format!("goals/{n}.wav"));
+        let mv = |a: &str, b: &str| fs::rename(file(a), file(b)).unwrap();
+        let pair = |a: &str, b: &str| (format!("goals/{a}"), format!("goals/{b}"));
+        wav(&file("1"), 1_000, 1);
+        wav(&file("2"), 2_000, 2);
+        let mut ix = MediaIndex::open(&root, None);
+        ix.scan();
+        mv("2", "3");
+        mv("1", "2");
+        let ch = ix.scan();
+        assert_eq!(ch.renamed, [pair("1", "2"), pair("2", "3")]);
+        assert_eq!(names(&ch.added), ["goals/2", "goals/3"]);
+        assert!(ch.removed.is_empty(), "{:?}", ch.removed);
+        assert_eq!((ix.missing().count(), ix.clips()["goals/2"].length), (0, 1_000));
+        // a swap
+        mv("2", "x");
+        mv("3", "2");
+        mv("x", "3");
+        assert_eq!(ix.scan().renamed, [pair("3", "2"), pair("2", "3")]);
+        // over another, which is nowhere then
+        mv("2", "3");
+        let ch = ix.scan();
+        assert_eq!((ch.renamed, ch.removed, ix.missing().count()), (vec![pair("2", "3")], vec![], 0));
+        // the same song with other content, and a copy of one that stays
+        wav(&file("3"), 3_000, 7);
+        let ch = ix.scan();
+        assert_eq!((ch.renamed.len(), names(&ch.added)), (0, vec!["goals/3"]));
+        fs::copy(file("3"), file("4")).unwrap();
+        assert!(ix.scan().renamed.is_empty());
     }
 
     /// Requirements: RP-92.

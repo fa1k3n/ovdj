@@ -138,7 +138,6 @@ async fn main() -> std::io::Result<()> {
     let ws = ws.unwrap_or_else(|| format!("{}:{}", config.ovcp.address, config.ovcp.ws_port));
     let adapters = if ovr { ovcp::game::OVR } else { config.adapters() };
     let site = if ovr { ovcp::game::Source::Ovr } else { config.source() };
-    let game = game.or(config.game());
     if sound && !cfg!(feature = "sound") {
         eprintln!("--sound: this ovdj-engine is built without the `sound` feature");
         std::process::exit(2);
@@ -261,6 +260,10 @@ async fn main() -> std::io::Result<()> {
     (hub.game.gametime, hub.game.matchdata) = adapters;
     hub.game.start_on(site);
     hub.game.board = config.gametime.gpio.as_ref().map(|_| Default::default());
+    // So does the game: after a restart it is the one chosen since, or none (#866). On the command line it always counts.
+    if let (ovdj_store::Loaded::Missing | ovdj_store::Loaded::Broken(_), None, Some(g)) = (&loaded, &game, config.game()) {
+        follow_game(&mut hub, &g);
+    }
     match loaded {
         ovdj_store::Loaded::Ok(st) => {
             eprintln!("state from {}", data.join(ovcp::disk::STATE_FILE).display());
@@ -301,8 +304,7 @@ async fn main() -> std::io::Result<()> {
         hub = hub.with_loan(idle * 1000, away * 1000);
     }
     if let Some(g) = game {
-        let Ok(Command::Match(op @ MatchOp::Game(_))) = ovcp::line::parse(&format!("MATCH GAME {g}")).cmd else { exit_help() };
-        hub.game.apply(&op).expect("a game id");
+        follow_game(&mut hub, &g);
     }
 
     let locate: Box<dyn Locate> = match &index {
@@ -866,6 +868,12 @@ fn wired(c: &ovcp::config::Gpio) -> ovcp::scoreboard::Input {
 /// `default.toml` is wrong (`EX_CONFIG` of sysexits.h): to start again changes nothing, so `ovdj-engine.service` does not (#451).
 /// Every other fault may be over at the next try, and the engine is to come back in a game.
 const WRONG_SETUP: i32 = 78;
+
+/// The game to follow, as `--game` or `default.toml` says.
+fn follow_game(hub: &mut Hub, game: &str) {
+    let Ok(Command::Match(op @ MatchOp::Game(_))) = ovcp::line::parse(&format!("MATCH GAME {game}")).cmd else { exit_help() };
+    hub.game.apply(&op).expect("a game id");
+}
 
 fn exit_help() -> ! {
     eprintln!("{}", HELP.replace("%PROTOCOL%", ovdj_names::PROTOCOL));
