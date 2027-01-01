@@ -1,10 +1,10 @@
 //! What a channel sounds like now, for the screens to draw (`SUBSCRIBE SPECTRUM`): the level of [`BANDS`] bands from
 //! 45 Hz to 9 kHz, [`EVERY`] ms apart, from the samples on their way to the outputs. It is after the volumes and the
-//! fades, so a crossfade and ANNOUNCE show, and the same for a file and for Spotify.
+//! fades, so a crossfade and ANNOUNCE show.
 //!
 //! With the bands goes how loud the channel is (#109): short-term loudness (the last 3 s, ITU-R BS.1770's K-weighting,
 //! ungated) in LUFS, and the peak of the last look in dBFS. Spotify's sound is never measured (its rules): a voice
-//! of Spotify is left out of both.
+//! of Spotify is left out of the bands, the loudness and the peak (#844).
 
 use std::f32::consts::PI;
 
@@ -76,7 +76,7 @@ pub fn lufs(energy: f32) -> Option<f32> {
 /// The sound of one voice, mono: the audio thread writes it in lumps, and [`Ear::next`] reads it evenly.
 pub struct Ear {
     rate: u32,
-    /// Its loudness and peaks are measured: not for Spotify.
+    /// It is listened to at all: not for Spotify.
     pub measured: bool,
     k: [Biquad; 2],
     /// The new samples of the last look.
@@ -108,6 +108,9 @@ impl Ear {
 
     /// Whole frames of `channels` samples.
     pub fn write(&mut self, frames: &[f32], channels: usize) {
+        if !self.measured {
+            return;
+        }
         let len = self.ring.len() as u64;
         for f in frames.chunks_exact(channels.max(1)) {
             self.ring[(self.written % len) as usize] = f.iter().sum::<f32>() / f.len() as f32;
@@ -134,38 +137,35 @@ impl Ear {
 }
 
 /// The power in each band at the ear's next look. An output asks for sound in lumps, so a look with nothing new gives the
-/// last again; after a few, the voice is paused or over.
+/// last again; after a few, the voice is paused or over. Of Spotify it gives nothing.
 pub fn listen(ear: &std::sync::Mutex<Ear>) -> Look {
-    let (samples, rate, measured) = {
+    let (samples, rate) = {
         let mut e = ear.lock().unwrap_or_else(|p| p.into_inner());
+        if !e.measured {
+            return Look { power: [0.0; BANDS], energy: None, peak: None };
+        }
         match e.advance() {
-            Some(s) => (s, e.rate, e.measured),
+            Some(s) => (s, e.rate),
             None => {
                 e.idle += 1;
                 let power = if e.idle > 4 { [0.0; BANDS] } else { e.last };
                 // nothing new: silence for the loudness
-                let none = e.measured.then_some(0.0);
-                return Look { power, energy: none, peak: none };
+                return Look { power, energy: Some(0.0), peak: Some(0.0) };
             }
         }
     };
     let p = power(&samples, rate);
     let mut e = ear.lock().unwrap_or_else(|p| p.into_inner());
     (e.idle, e.last) = (0, p);
-    let (mut energy, mut peak) = (None, None);
-    if measured {
-        let new = &samples[N - e.fresh..];
-        let (mut sum, mut top) = (0.0f64, 0.0f32);
-        for x in new {
-            let w = e.k[0].run(*x as f64);
-            let y = e.k[1].run(w);
-            sum += y * y;
-            top = top.max(x.abs());
-        }
-        energy = Some((sum / new.len().max(1) as f64) as f32);
-        peak = Some(top);
+    let new = &samples[N - e.fresh..];
+    let (mut sum, mut top) = (0.0f64, 0.0f32);
+    for x in new {
+        let w = e.k[0].run(*x as f64);
+        let y = e.k[1].run(w);
+        sum += y * y;
+        top = top.max(x.abs());
     }
-    Look { power: p, energy, peak }
+    Look { power: p, energy: Some((sum / new.len().max(1) as f64) as f32), peak: Some(top) }
 }
 
 /// The power in each band of `N` samples.
@@ -305,6 +305,6 @@ mod tests {
         ear.lock().unwrap().write(&tone(1_000.0, 0.5, 48_000, 9_600), 2);
         let look = listen(&ear);
         assert_eq!((look.energy, look.peak), (None, None));
-        assert!(peak(&look.power).1 > 0, "it is drawn still");
+        assert_eq!(look.power, [0.0; BANDS], "and not drawn either (#844)");
     }
 }
