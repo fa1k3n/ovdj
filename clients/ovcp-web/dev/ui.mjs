@@ -130,8 +130,10 @@ try {
       }
     }
     await page.setViewportSize({ width: 1440, height: 900 });
-    await hook('/fake/stop?lane=1-72'); await hook('/fake/lane?at=1-72');
+    await hook('/fake/stop?lane=1-72');
     await page.waitForFunction(() => document.getElementById('nplane').textContent === '');
+    await hook('/fake/lane?at=1-72');   // not before it has stopped: a lane that plays is not removed
+    await page.waitForSelector('[data-play="1-72"]', { state: 'detached' });
   });
 
   await check('RW-18 a second tab of the same browser takes another name', async () => {
