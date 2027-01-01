@@ -10,7 +10,7 @@ name = "ovcp"
 
 [features]
 # The network edges (ovdj-engine): TCP for trying OVCP by hand from a terminal, and WebSocket; default.toml (the venue).
-server = ["dep:tokio", "dep:axum", "dep:gpiocdev", "dep:socket2", "dep:toml", "dep:tower-http", "dep:getrandom", "dep:chrono", "dep:libc", "dep:sysinfo", "dep:rustls", "dep:tokio-rustls", "dep:rcgen", "dep:ring", "dep:windows-sys", "media"]
+server = ["dep:tokio", "dep:axum", "dep:hyper", "dep:hyper-util", "dep:gpiocdev", "dep:socket2", "dep:toml", "dep:tower-http", "dep:getrandom", "dep:chrono", "dep:libc", "dep:sysinfo", "dep:rustls", "dep:tokio-rustls", "dep:rcgen", "dep:ring", "dep:windows-sys", "media"]
 # Real sound through rodio (ovdj-engine --sound), on the sound server's outputs through cpal's PulseAudio host (pure
 # Rust, no system library: it lists PipeWire's and PulseAudio's sinks, Bluetooth included). Without it the sound edge only has fakes.
 sound = ["dep:rodio", "dep:cpal", "dep:ebur128", "dep:opusic-c", "dep:ovdj-link", "dep:ovdj-stretch"]
@@ -32,6 +32,9 @@ workspace = true
 [dependencies]
 base64 = { version = "0.22", optional = true }
 axum = { version = "0.8", default-features = false, features = ["ws", "http1", "tokio"], optional = true }
+# those that axum itself stands on: its own server has no limit for a connection that is silent (#864)
+hyper = { version = "1", default-features = false, features = ["http1", "server"], optional = true }
+hyper-util = { version = "0.1", default-features = false, features = ["service", "tokio"], optional = true }
 chrono = { version = "0.4", default-features = false, features = ["clock"], optional = true }
 getrandom = { version = "0.3", optional = true }
 ovdj-spotify = { path = "../spotify" }

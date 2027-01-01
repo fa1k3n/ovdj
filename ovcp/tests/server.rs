@@ -1140,6 +1140,78 @@ async fn too_many_connections_are_turned_away_and_the_others_go_on() {
     assert!(WsScreen::from_elsewhere(ws_at, None).await.is_ok());
 }
 
+/// How much comes before the engine closes this one; None: it is open still.
+async fn rest(c: &mut TcpStream) -> Option<usize> {
+    timeout(WAIT, async {
+        let (mut all, mut b) = (0, vec![0; 64 << 10]);
+        while let Ok(n @ 1..) = c.read(&mut b).await {
+            all += n;
+        }
+        all
+    })
+    .await
+    .ok()
+}
+
+/// #864. Requirements: RP-26, RP-169.
+#[tokio::test]
+async fn the_web_port_closes_what_is_silent_and_gives_the_place_to_another() {
+    let (_, at) = start(Hub::new(ovcp::script::standard(), Automation::boxed()), Duration::from_millis(600)).await;
+    // nothing at all, half a request, one that comes a letter at a time, and one that asked once and is silent after the answer
+    let mut all = Vec::new();
+    for n in 0..64 {
+        let mut c = from_elsewhere(at).await;
+        let sends: &[u8] = [&b""[..], b"GET / HTTP/1.1\r\n", b"G", b"GET /nothing HTTP/1.1\r\nHost: x\r\n\r\n"][n % 4];
+        c.write_all(sends).await.unwrap();
+        all.push(c);
+    }
+    assert!(WsScreen::from_elsewhere(at, None).await.is_err(), "no room");
+    let (mut slow, began) = (all.remove(2), tokio::time::Instant::now());
+    let drip = tokio::spawn(async move {
+        while slow.write_all(b"E").await.is_ok() && began.elapsed() < WAIT {
+            tokio::time::sleep(Duration::from_millis(50)).await;
+        }
+        began.elapsed()
+    });
+    for (n, c) in all.iter_mut().enumerate() {
+        assert!(rest(c).await.is_some(), "{n} is open still");
+    }
+    assert!(drip.await.unwrap() < WAIT, "a letter at a time is no request");
+    assert!(WsScreen::from_elsewhere(at, None).await.is_ok(), "there is room again");
+}
+
+/// #864. Requirements: RP-169.
+#[tokio::test]
+async fn a_file_that_nobody_takes_is_not_kept_waiting_and_a_slow_one_gets_it_all() {
+    const SIZE: usize = 24 << 20;
+    let dir = tempfile::tempdir().unwrap();
+    std::fs::write(dir.path().join("big"), vec![b'x'; SIZE]).unwrap();
+    let idle = Duration::from_millis(600);
+    let net = Net::new(Shared::new(Hub::new(ovcp::script::standard(), Automation::boxed()), Arc::new(|_: &Audio| {}))).with_idle(idle);
+    let (tcp, ws) = (tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap(), tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap());
+    let at = ws.local_addr().unwrap();
+    tokio::spawn(serve(net, tcp, ws, Some(dir.path().to_path_buf())));
+    let ask = async || {
+        let mut c = TcpStream::connect(at).await.unwrap();
+        c.write_all(b"GET /big HTTP/1.1\r\nHost: 127.0.0.1\r\n\r\n").await.unwrap();
+        c
+    };
+    let (mut none, mut slow) = (ask().await, ask().await);
+    // longer than the limit in all, and never silent for so long
+    let (mut got, mut b, began) = (0, vec![0; 2 << 20], tokio::time::Instant::now());
+    while got < SIZE {
+        let n = timeout(WAIT, slow.read(&mut b)).await.unwrap().unwrap();
+        assert!(n > 0, "closed after {got} bytes");
+        got += n;
+        if began.elapsed() < idle * 3 {
+            tokio::time::sleep(idle / 4).await;
+        }
+    }
+    assert!(began.elapsed() > idle * 2);
+    let n = rest(&mut none).await.expect("open still");
+    assert!(n < SIZE, "it was all sent to one that took nothing");
+}
+
 /// #359. Requirements: RP-169.
 #[tokio::test]
 async fn a_line_that_is_too_long_is_refused_and_its_connection_closed() {
