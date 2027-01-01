@@ -23,14 +23,14 @@ The steps are for the version this file came with: every change to OV DJ changes
 | Thing | For |
 |---|---|
 | The laptop with Fedora | parts A to F |
-| A second computer with Fedora (the Engine computer) | parts D and F |
+| A second computer with Fedora (the Engine computer) | parts D and F, and C2 if you have no box |
 | A Stream Deck (the XL is the one tried so far) | part B |
-| A phone, and a tablet if you have one | parts C and G |
+| A phone, and a tablet if you have one | parts C, D and G |
 | Wired headphones, and a USB sound card or a USB headset | A28 to A31, parts D and E |
 | A microphone (the laptop's own will do) | part D and E3 |
 | A USB stick, FAT or exFAT, with a name | part F |
 | Loudspeakers and an amplifier in the arena | part E |
-| A Raspberry Pi 4, its power supply and a **spare** SD card | part G |
+| A Raspberry Pi 4, its power supply and a **spare** SD card (or the box) | part G, C1 steps 8 to 12, and C2 |
 | A computer with Windows 10 or 11 | part H |
 | Spotify Premium and Firefox on the Engine computer | A32 to A35, F3 (H11 too, which needs no Firefox) |
 
@@ -219,7 +219,7 @@ Needs: the standard game.
    time. The time is only there, not on the shortcut.
 2. Press **Home goal** again. → It fades out in about a second. Its cover, its name and **PLAYING** stay until it is silent. Then the
    next goal song is shown. No shortcut says that it is cued.
-3. Press **F1**. → Home goal plays the next song. **F2** to **F7** are the other shortcuts in their order on the screen.
+3. Press **F1** and hold it down for two seconds. → Home goal plays the next song, and plays on. **F2** to **F7** are the other shortcuts in their order on the screen.
 4. Press **Space**. → It stops. **Space** again → the next goal song plays.
 5. Press **Pause** at the top. → The shortcut says **PAUSED**. Press **Resume**. → It goes on from the same place.
 6. Press **Esc**. → The music fades out.
@@ -514,7 +514,7 @@ Needs: the standard game.
    lane**. → It says **In-game** at its right, and has a shortcut there. Drag two songs to it and switch on the first switch under its name
    (plays on by itself). → It plays both songs after each other, and one fades into the other. Open its dialog, choose **Next at full at
    once** and save. Play it again. → The second song starts at full level while the first fades out. Choose **Smooth** to go back.
-3. Open **Sessions**. → The game types are at the bottom right. **Hockey**, **Normal match**, **F10 poolspel**, **Professional wrestling**, **Handball** and **Basketball** come with the program. There is no
+3. Open **Sessions**. → The game types are at the bottom right. **Hockey**, **Normal match**, **F10 poolspel**, **Professional wrestling**, **Handball**, **Basketball** and **Party** come with the program. There is no
    Game type in the menu at the left any more.
 4. Press **Save this setup as one…** and write `Hockey`. → It cannot be saved: that one stays as it is. Write `UAT type` and press **Save**. → It is
    in the list, "Yours · in use". The file is in `Documents/OV DJ`.
@@ -1201,7 +1201,7 @@ Best done with someone who runs shows: write down what they look for and do not 
 
 ### A56. The background is the sport's
 
-Covers: DC-158, RW-43, RP-188
+Covers: DC-158, DC-198, RW-43, RW-66, RP-188, RP-243
 Needs: the standard game, and OV DJ Web open on another device.
 
 1. In **Sessions**, start from **Hockey**. → Behind **In-game** is the hockey rink, as before.
@@ -1211,6 +1211,8 @@ Needs: the standard game, and OV DJ Web open on another device.
 4. Choose **None**. → The background is plain.
 5. Choose **Handball**, name it and save it. Start from **Hockey**, and then from the one you saved. → The handball court is back.
 6. In **Setup › Look**, choose **Light**, and look at **In-game** again. → The same court, light.
+7. In **Sessions**, press **Save this setup as one…** and turn **Score** and **Game clock** off. → Neither the teams, the score, the clock nor the
+   Game sheet are there, on the laptop and in OV DJ Web. With no music, the line says **Ready**. Turn them on again. → All is back.
 
 ### A57. By finger and by keys
 
@@ -1313,6 +1315,8 @@ voltage of the scoreboard's jack before anything is connected.** Without the har
    intermission is counted down on the scoreboard?
 7. Pull the cable out while the clock runs. → The desk's clock stops. Press **By hand**, and go on with the clock in **In-game**.
 8. With a game on OVR, choose **OVR**. → The time is OVR's, and the line says whether the arena's clock runs.
+9. Press **Scoreboard** again. In **Setup › Game** choose 3×20, and set the clock to 17:00 in the 1st period while the arena's stands. Choose 3×15, wait a
+   minute and start the arena's clock. → The 2nd period begins, and the 1st does not begin again (#845).
 
 ### A62. The check before a game
 
@@ -1366,6 +1370,8 @@ Needs: the internet, a few songs in the music folder, a phone that is paired, an
     it was one, and `FOUL`.
 11. Look at the phone, under **Setup › Game time and match data** and on **In-game**. → The same site, game, score and Game sheet.
 12. Press **By hand** and **Off**, then **OVR**, and start from **Hockey**. → The score is yours again.
+13. Follow a handball game with shorter halves than 2×30, such as a youth game of 2×25, with **Handball** as it comes. → In the 2nd half the clock begins at
+    0:00 and goes on as the site's does, on the desk and on the phone. **One minute left of a period**, if it is on, comes a minute before the end (#870).
 
 ### A64. The display stays on in a game **[HW]**
 
@@ -1381,6 +1387,21 @@ a lock, and sleep to the shortest there is. Write down what they were.
 5. Start a long song from a phone, with OV DJ Desktop closed, and leave the laptop. → The display goes dark, and the song plays to its end.
 6. Close the laptop's lid. → It does as the system is set; OV DJ does not change that. Is that what you want in the arena?
 7. Put the system's settings back.
+
+### A65. A party, and a countdown to midnight
+
+Covers: DC-198, RW-66, RP-243, RP-241
+Needs: some songs in the music folder, one with a countdown of 10 seconds if you have it, and OV DJ Web open on a phone.
+
+1. In **Sessions**, start from **Party**. → **In-game** has **Afterglow**, **Mingle**, **Groove**, **Sing-along**, **Party**, **Peak** and **Countdown**, on
+   a plain background, on the phone too. There is no score, no clock and no Game sheet.
+2. Give **Mingle** and **Party** some songs, and **Countdown** one. Press **Mingle** and then **Party**. → Party covers Mingle. Stop Party. → Mingle
+   comes back. Is it right for a party that each song ends before the next one begins?
+3. Open **Automation & Alerts**. → **Play a lane at a time** is there, for **Countdown** at 23:59:50, and off.
+4. Set the time to two minutes from now, with seconds (such as 20:15:30), turn it on and press **Mingle**. → At that second **Countdown** covers
+   Mingle, which comes back after it. Set the time to two minutes from now again. → It comes once more, from its start.
+5. Write 25:00 as the time. → It is refused, and the time from before is kept.
+6. Start from **Hockey**. → The score and the clock are back.
 
 ## Part B. The desk with the Stream Deck
 
@@ -1657,20 +1678,23 @@ Needs: a phone or a tablet, and the standard game. For steps 8 to 12 a box and o
 5. Close the page and open it again. Restart Engine. → No PIN is asked for.
 6. On the laptop, press **Pair another device** again. → A new PIN: the first one is used up. Under the phone's cog choose **Admin**. On the phone, press **⋯**
    and **Pair another device**. → It shows a PIN too.
-7. On the phone, press **⋯** and **Forget this device…**. → It asks first, and then for a PIN. Pair it, and make it **Admin** again for step 11.
-8. With a box on its own Wi-Fi, and a phone that has never been there: on the laptop, press **Pair another device** in **Setup › OV DJ Engine**. →
+7. On the phone, press **⋯** and **Forget this device…**. → It asks first, and then says that this is the only Admin. Choose **DJ** for it on the laptop, and do it
+   again. → It asks for a PIN. Pair it, and make it **Admin** on the laptop: the tests after this one need it.
+8. With a box on its own Wi-Fi, where the laptop is an Admin, and a phone that has never been there: on the laptop, press **Pair another device** in **Setup › OV DJ Engine**. →
    Two QR codes beside the PIN. Point the phone's camera at the first one. → It joins the Wi-Fi, with nothing to type.
 9. Point the camera at the second code and open the link. → The screen opens, with no PIN, and says whose device let it in. The laptop says
    which phone is in. Do it with an iPhone and with an Android phone.
 10. Read the same code with another phone (a photo of it will do). → It is asked for the PIN, and told that the code has been used.
-11. On that phone, press **⋯** and **Pair another device**, choose **Viewer**, and let another phone read it. → It is in, and only looks.
-12. On the phone, press **⋯** and **Paired devices**. → The laptop, the phones, the role of each, and **Stays** or how long is left of 6 hours. Press the cog of the other phone and
+11. Pair that phone with the PIN, and make it **Admin** on the laptop. On it, press **⋯** and **Pair another device**, choose **Viewer**. On the phone of step 9, press **⋯** and
+    **Forget this device…**, and let it read the new code. → It is in, and only looks.
+12. On the phone that is Admin, press **⋯** and **Paired devices**. → The laptop, the phones, the role of each, and **Stays** or how long is left of 6 hours. Press the cog of the other phone and
     **Keep this device**. → **Kept**. Then **Forget…** under its cog. → It asks first; then that phone asks for a PIN at once.
 
-### C2. What each role may do **[HW]**
+### C2. What each role may do **[HW] [2 PC]**
 
 Covers: RP-29, RP-240, DC-196, RW-64, SEC-2, SEC-69
-Needs: C1, with the laptop as an Admin and the standard game.
+Needs: C1, and the standard game. An Engine that is not on the laptop: a box, or the Engine computer of D1. The laptop and the phone are paired with it, and the
+laptop is its only Admin. After D1: on the phone choose **Admin** for the laptop, and then on the laptop **DJ** for the phone.
 
 1. On the phone, press **⋯** and **Forget this device…**. → It asks first. Forget it.
 2. On the laptop, press **Pair another device** and choose **Viewer**. Pair the phone. Play a song on the laptop. → The phone shows it, and has no
@@ -1786,7 +1810,7 @@ all songs off **Penalty**.
    **Fade out**. → It goes when the song has faded out, and nothing on the page moves.
 5. Do it on a phone too. → In In-game the bar is the three buttons, and over Media and Setup also the song and its time left. Can you reach
    **Stop now** with your thumb, and do you ever press it when you meant **In-game**?
-6. Pair a device that can only look (C2). → It has the bar, without buttons.
+6. Make a device a **Viewer** (C2). → It has the bar, without buttons.
 7. Open the screen in a browser on a computer, play a song, and open **Media**. Press **Esc**. → The music fades out. Do the same in
    **Setup**. → The same. Play a song, and in **In-game** press the score and then **Esc**. → The score editor closes, and the music plays
    on. Press **Esc** again. → The music fades out.
@@ -1831,7 +1855,7 @@ Needs: the standard game with songs, the clock not started, and nothing playing.
 ### C14. Plan the songs on a tablet and a phone **[HW]**
 
 Covers: RW-58, RW-61
-Needs: C1 with full access, the standard game with songs, and the desk's **Set list** open under **Covers** beside it.
+Needs: C1, with the tablet and the phone as DJ or Admin, the standard game with songs, and the desk's **Set list** open under **Covers** beside it.
 
 1. Press **Queue** on a tablet. → The library at the left, and each shortcut with its songs as covers, as on the desk.
 2. Draw a cover sideways out of the library to **Home goal**. → A line says where it lands. Let go. → It is there, and on the desk.
@@ -1872,7 +1896,7 @@ outputs = [{ network = "desks" }]
 ### D1. Pair the desk with Engine **[HW] [2 PC]**
 
 Covers: DC-92, DC-93, RP-29, RP-30
-Needs: two computers.
+Needs: two computers and a phone. No device is paired with the Engine computer: if one is, forget it in OV DJ Desktop on that computer, under **Paired devices**.
 
 1. On the laptop, write the Engine computer's address in **Setup › OV DJ Engine** and press **Connect**. → A dialog asks for the PIN, and
    says where it is. Press **Cancel**. → You are back with the Engine you had. Press **Connect** with the address once more.
@@ -1881,8 +1905,10 @@ Needs: two computers.
 4. Load the standard game on the Engine computer, and press **Home goal** on the laptop. → The music comes from Engine.
 5. Quit and start OV DJ Desktop. → Connected, without a PIN.
 6. Run `ls -l ~/.config/ovdj-desktop/paired.json`. → Only you can read it.
-7. Press **Forget this computer** in **Setup › OV DJ Engine**. → The dialog asks for the PIN again. Press **Esc**: every page says that this computer
-   is not known. Press that notice, and pair it.
+7. In **Setup › OV DJ Engine**, under **Paired devices**, press the cog of **This computer** and **Forget…**, and then **Forget**. → It says that this is the only Admin. Pair
+   the phone with Engine (C1), make it **Admin** under its cog on the laptop, and forget **This computer** again in the same way. → The dialog asks for the PIN. Press **Esc**: every page says that this computer
+   is not known. Press that notice, and pair it with the PIN of step 2. → It is a **Volunteer**: only In-game and a little of Setup. On the phone, under
+   **⋯ › Paired devices**, choose **DJ** for it. → Everything is back but the tab **Admin**. The tests after this one need it so.
 
 ### D2. The headphones on the laptop **[HW] [2 PC]**
 
@@ -1937,13 +1963,13 @@ Needs: D1.
 Covers: DC-100, RP-142
 Needs: D1. OV DJ Desktop is also installed on the Engine computer, or you use the OVCP terminal of an OV DJ Desktop that runs there.
 
-1. Look in **Setup** on the laptop. → There is no tab **Admin**. In the laptop's OVCP terminal, write `PLAYLOG`. → 403. (If it has the tab, it was the first that paired: do step 5 first.)
+1. Look in **Setup** on the laptop. → There is no tab **Admin**. In the laptop's OVCP terminal, write `PLAYLOG`. → 403. (If it has the tab, it is an Admin: do step 5 first.)
 2. In OV DJ Desktop on the Engine computer, open **Setup › OV DJ Engine**. → **Paired devices** has the laptop, with its role.
 3. Choose **Admin** under its cog. → The laptop gets the tab **Admin** at once, with the same games.
 4. On the laptop, save a game as a spreadsheet. → The file is on the laptop.
 5. Choose **DJ** there. → The tab goes away on the laptop.
 6. Choose **Admin** again, and make another device Admin too. Forget the laptop, and pair it again with the PIN. → It has no tab **Admin**: there is
-   an Admin, so no PIN gives it.
+   an Admin, so no PIN gives it. Choose **DJ** for it again, for the tests after this one.
 7. Open the web screen on a phone. → Nothing there is about the list of played songs.
 
 ### D6. Hear the arena on the laptop **[HW] [2 PC]**
@@ -1985,7 +2011,8 @@ Needs: Claude Code, or another program that speaks MCP, on the laptop and on the
 6. Ask it to make a game type for a youth game, with break music and a goal song. → It says where the file is, and the lanes on the desk stay
    as they are. Load the file on the desk. → The lanes and songs are there.
 7. Set `address = "0.0.0.0"` under `[mcp]`, restart, and add it on the laptop with the Engine computer's address. → It is refused.
-8. Make a token as the engine's README says, and add it with the token. → It works. `UNPAIR` it. → It is refused again.
+8. Make a token as the engine's README says, and add it with the token. In OV DJ Desktop on the Engine computer, choose **DJ** for it
+   under **Paired devices**. → It works. Forget it there. → It is refused again.
 9. Take `enabled = true` away and restart. → It is gone.
 
 ### D8. Engine fails, and the desk plays **[HW] [2 PC]**
@@ -2035,7 +2062,7 @@ Needs: Engine running; best after a game or an hour of music.
 ### D11. How Engine is, on a phone
 
 Covers: RW-53, RP-229
-Needs: Engine running, and a paired phone.
+Needs: Engine running, and a paired phone that is DJ or Admin.
 
 1. On the phone, open **Setup** › **OV DJ Engine**. → Within 10 s: **Health** has one line on top, **Everything is fine** or what is wrong and what to do, and under it the graphs of the
    last hour, one under the other. Nothing is cut off at the side.
@@ -2191,6 +2218,10 @@ Needs: F4.
 This has never been tried on a real Pi. Use a **spare** SD card, so that what the Pi does today is safe. The whole guide is
 [packaging/kit/GUIDE.md](../packaging/kit/GUIDE.md).
 
+The first device that pairs with a box is its **Admin**. One that comes later with the PIN or the code of the box's display is a **Volunteer**, and has
+little of Setup. Where a test uses more, choose **DJ** or **Admin** for it on the Admin's device, under **Paired devices**. If no Admin is at hand:
+`sudo ovdj-kit admin "NAME"` on the box.
+
 ### G1. Make the kit **[HW] [2 PC]**
 
 Covers: RP-121
@@ -2217,7 +2248,8 @@ for steps 8 and 9.
 3. Press **Home goal**. → A sample song in the loudspeaker. **Fade out** fades it.
 4. Run `sudo ovdj-kit sound` on the Pi. → The outputs. Choose another with `sudo ovdj-kit sound NAME`, for example HDMI. Then go back.
 5. Copy a song of your own to `/home/ovdj/Music`. → It is in **Media** after a few seconds.
-6. Connect OV DJ Desktop on a laptop on the same Wi-Fi to `ovdj.local`. → It asks for the PIN (after the update that brought #664 also a device that was paired before), and the display shows it. Pair. The guide opens here too: press **Skip**. **Setup › Spotify** asks to fetch Widevine first (G11).
+6. Connect OV DJ Desktop on a laptop on the same Wi-Fi to `ovdj.local`. → It asks for the PIN (after the update that brought #664 also a device that was paired before), and the display shows it. Pair. → It is a **Volunteer**.
+   On the phone, under **⋯ › Paired devices**, choose **Admin** for it. → The guide opens here too: press **Skip**. **Setup › Spotify** asks to fetch Widevine first (G11).
 7. With a display: press the button on the front once, point another phone's camera at the code on the display, from 5 to 10 cm, and open the link. → It is in, with no PIN, and the display says which
    phone it is (#764). Do it with an iPhone and with an Android phone, and send a photo of the display. A phone that cannot read it can type the PIN beside it.
 8. On the laptop, in **Setup › OV DJ Engine**, choose an **Engine password**: first `password1`. → It is refused. Then one of your own. → **Set**. Take another computer with OV DJ Desktop, connect it to
@@ -2250,7 +2282,8 @@ Needs: G3, opened as `http://ovdj.local`, a Wi-Fi you know, and for step 3 OV DJ
    wrong.
 3. Do it again with the right password. Join the same network with the phone, and open <http://ovdj.local>. → It goes on by itself
    to `https` at the box's address, with nothing to press (#835). The browser warns: choose to see more, and to go on. It asks for the PIN: the display shows it, or
-   `sudo ovdj-kit pin`. **On an iPhone, write down whether it gets in**, and what it says if not (#664). Open the page anew. → No PIN. **Setup › Network** says
+   `sudo ovdj-kit pin`. **On an iPhone, write down whether it gets in**, and what it says if not (#664). Open the page anew. → No PIN.
+   The phone is a new device here, a **Volunteer**: choose **Admin** for it in OV DJ Desktop. → Its **Setup › Network** says
    **On** your network and the address, and so does OV DJ Desktop's **Setup › Network** when it is connected to `ovdj.local` and, in turn with the address, the
    display. Connect the desk to the laptop's own Engine. → **Setup** has no tab **Network**.
    OV DJ Desktop that was paired on the kit's own network gets in without a PIN.
@@ -2274,15 +2307,15 @@ Needs: G1.
 ### G6. The list of what was played, on the kit **[HW] [2 PC]**
 
 Covers: RP-142
-Needs: G4, on the venue's Wi-Fi, and OV DJ Desktop on a laptop on the same Wi-Fi. Do this before G5.
+Needs: G4, on the venue's Wi-Fi, OV DJ Desktop on a laptop on the same Wi-Fi, and a phone that is Admin. Do this before G5.
 
-1. In OV DJ Desktop, connect to `ovdj.local`. Get the PIN with `sudo ovdj-kit pin` on the Pi, and pair. → **Connected**. If it was the
-   first, it is the Admin: then run step 5 first. Else there is no tab **Admin** in **Setup**.
-2. In the OVCP terminal, write `PAIRED`. → The names of the paired devices, with the laptop's.
+1. In OV DJ Desktop, connect to `ovdj.local`. If it asks, get the PIN with `sudo ovdj-kit pin` on the Pi, and pair. → **Connected**. On the phone, under
+   **⋯ › Paired devices**, choose **DJ** for the laptop. → There is no tab **Admin** in **Setup**.
+2. Look at the list on the phone. → The names of the paired devices, with the laptop's.
 3. On the Pi, run `sudo ovdj-kit admin "NAME"` with that name. → "… is an admin now". The tab **Admin** comes at once.
 4. Play a song, stop it, and press **Check** there. → Nothing was changed.
 5. Run `sudo ovdj-kit admin "NAME" off`. → The tab goes away.
-6. Run it with a name that is not there. → It says that no paired device has that name.
+6. Run it with a name that is not there. → It says that no paired device has that name. Do step 3 again: the tests after this one need the laptop as Admin.
 
 ### G7. A hand-over on the beat, on the Pi **[HW] [2 PC]**
 
@@ -2331,6 +2364,9 @@ It has only been tried in a virtual PC: never on a Pi.
 9. Write the image to the card anew, and write `password1` as the network's password in **ovdj-kit.txt**. Start the Pi with it. → The network is called
    **OV DJ**. Put the card in the computer: **ovdj-kit-problem.txt** says that the password is one of the first that are guessed, and **ovdj-label.txt**
    has another one, 15 letters in three groups. Join the network with it.
+10. Write the image to the card anew, and write only a name in **ovdj-kit.txt**. Put a USB stick with songs (FAT32) in the Pi, and start it. → The network has
+    your name. Join it with the password in **ovdj-label.txt** on the card, pair a phone, and start the Pi once more with the stick still in. Put the card and
+    then the stick in the computer. → **ovdj-label.txt** is on the card, without the password, and there is no such file on the stick (#888).
 
 ### G10. Update the kit from a USB stick **[HW] [2 PC]**
 
@@ -2351,6 +2387,8 @@ Needs: G9, and a signed update newer than what the kit runs. There is none until
 9. Put a nightly update (`ovdj-kit-…-aarch64.ovdj-update` from a run of **Nightly RPMs** on GitHub) on the stick. → Nothing happens, for 5 minutes.
 10. In OV DJ Desktop, over the kit's Wi-Fi, open **Setup › OV DJ Engine**, press **Choose a file…** and choose the same nightly file. → After some seconds it says
     that it is a nightly build, and not that the connection was lost (#554).
+11. With a newer update on a stick: play a song, put the stick in, and press **Not now** in **Setup › OV DJ Engine** when it says that it waits. Leave the stick in,
+    pull the power, start the kit, and play nothing for 10 minutes. → It does not start again. Press **Install** there. → Within some minutes it does, with the new version (#889).
 
 ### G11. Spotify on the Pi **[HW] [2 PC]**
 
@@ -2405,6 +2443,10 @@ Needs: the box of #532, with a card as in G9 and an `admin` password in **ovdj-k
 16. The signs at the bottom right (#764). On its own Wi-Fi, a mast. Put a cable to the venue's network in. → Within some seconds a plug, with a globe when that network has internet. Join the venue's Wi-Fi, as in
     G4, and walk away with the box. → The bars go down. Can you tell the signs apart from where you stand? Press the button twice. → **Temperatur**, **Wi-Fi**, **Internet** and **Ljudkort** say how it is, and the number of devices is right.
     Compare the temperature with **Setup › OV DJ Engine › Health**. → The same.
+17. On its own Wi-Fi, change the network's name in **Setup › Network** on a phone, join the new one and open OV DJ Web. Press the button twice. → **Wi-Fi** has the new name (#890).
+18. Press the button until **Parkoppla en mobil** is shown, and let the phone join the box to the venue's Wi-Fi (G4). Within about 6 seconds of the change there is
+    a logo instead of the code, for some seconds. If the page has gone back to the first one meanwhile, press again. Read the code, once it is there again, with another phone on that
+    network. → It is let in (#840). Do it three times.
 
 ### G13. Update the kit from OV DJ Desktop **[HW] [2 PC]**
 
@@ -2426,7 +2468,7 @@ Needs: G9, a laptop with OV DJ Desktop, and a published release newer than what 
 
 ### G14. The v1 box, built and tested **[HW]**
 
-Covers: RP-199, RP-207, RP-208, RP-209, RP-210, RP-213, RP-214, RP-220, RP-222, RP-224, RP-225, RP-229, RP-230, RP-231, RW-50, RW-52, DC-185, DC-186, DC-187, KT-1, KT-2, KT-3, KT-4, KT-5, KT-11, KT-12, KT-13, KT-14, KT-15, KT-16, KT-17, KT-18, KT-20, KT-21, KT-22, KT-23, KT-26, KT-29, KT-30, KT-44, KT-45, KT-46, KT-47, SEC-43
+Covers: RP-199, RP-207, RP-208, RP-209, RP-210, RP-213, RP-214, RP-220, RP-222, RP-224, RP-225, RP-229, RP-230, RP-231, RW-50, RW-52, DC-185, DC-186, DC-187, KT-1, KT-2, KT-3, KT-4, KT-5, KT-11, KT-12, KT-13, KT-14, KT-15, KT-16, KT-17, KT-18, KT-20, KT-21, KT-22, KT-23, KT-26, KT-29, KT-30, KT-44, KT-45, KT-46, KT-47, SEC-43, SEC-70
 The box as built (#147, #532), before any v2 idea. The owner froze v1 on 2026-12-28: Raspberry Pi 4 (4 GB), the PETG-CF case with the steel plate,
 the Noctua 40 mm fan, the Sound Blaster Play! 3 to the RCA jacks, the 3.12" SSD1322 display, the green lamp, the front button, the lit power rocker, the scoreboard
 input (PC817), the MT7612U Wi-Fi with its antenna, the front USB socket, LAN. Each step is **pass** or **fail**; write down the numbers. A fail is fixed, or
@@ -2504,6 +2546,10 @@ nowhere but to its probes, no music plays, and nobody has earbuds in.
     computers there still get their addresses from the venue's router.
     - **Nothing passes through** (#669): join the venue's Wi-Fi with the phone, switch its mobile data off, and open a page that is only on that network, such as the router's own at its address.
       It has to open, or this shows nothing. Join the box's Wi-Fi instead, and open the same address anew. → **Pass**: it does not open, and <http://ovdj.local> does.
+    - **The box reaches no other device** (#918): log in on the box, with the router's address in place of `192.168.1.1`, and run
+      `for u in root ovdj; do sudo runuser -u $u -- timeout 5 bash -c 'exec 3<>/dev/tcp/192.168.1.1/80' && echo "$u: open"; done`. Open the same address in a browser on a computer on that network:
+      it has to show the router's page there, or this shows nothing. → **Pass**: no line says **open**. Then play a Spotify song on the box, if it is logged in, and run `chronyc tracking`.
+      → **Pass**: the song is heard, and **Leap status** is **Normal**.
     - **A restart without the internet** (#834): with the box on its own Wi-Fi and no cable in it, connect OV DJ Desktop, and open <https://ovdj.local> on a phone: go past the browser's
       warning once. Switch the box off for a minute and on again, twice. → **Pass**: Desktop connects by itself without a question, and the phone opens the page without a new warning.
     - **From the QR code to the controls** (#835): with the box on the venue's Wi-Fi, take an iPhone and an Android phone that are on it and have never been let in. Start a stopwatch when the
@@ -2578,7 +2624,8 @@ Needs: Windows 10 or 11, and `ovdj-…-windows-x64.exe` (1.2).
 Covers: DC-90, DC-92
 Needs: H1 and D1.
 
-1. In **Setup › OV DJ Engine**, write the Engine computer's address and pair with the PIN. → **Connected**.
+1. In **Setup › OV DJ Engine**, write the Engine computer's address and pair with the PIN. → **Connected**. If it is a **Volunteer**, choose
+   **DJ** for it on an Admin's device.
 2. Do A4, A7 and A10 in short: play, announce, and move a song in the Set list. → As on Fedora.
 3. In **Sessions**, press **Save this setup as one…** and give it a name. → The file is in `Documents\OV DJ`.
 4. Plug in a USB stick and open **Setup › Venues**. → The stick has a button.
@@ -2743,7 +2790,7 @@ The rows KT and SEC ([the box](../requirements/07-kt-box.sdoc), [its security](.
 | SEC-37 | What somebody recorded on the network and sends again does nothing | Needs a program that listens on the network. Automatic. |
 | SEC-40, SEC-47 | Many, bad and made-up connections, commands and files | Automatic: programs that misbehave, made for the test. |
 | SEC-44 | Only the ports that are needed are open | Automatic, on a virtual box. |
-| SEC-57 | Health is given only to a paired device with full access, and is never written down | Automatic. D10 step 6 is the nearest by hand. |
+| SEC-57 | Health is given only to a paired DJ or Admin, and is never written down | Automatic. D10 step 6 is the nearest by hand. |
 | SEC-60 | Secrets are written over before they are deleted | Cannot be seen without reading the card's raw data. Automatic. G15 step 9 is the nearest by hand. |
 | SEC-61 | One device, Spotify or a venue's network can be forgotten alone | Automatic. C1 step 7, G16 step 7 and G4 step 9 show the parts by hand. |
 | SEC-25, SEC-49, SEC-50, SEC-51, SEC-52, SEC-53, SEC-56 | The release key, the list of parts, known holes, where to report one, the attacks of our own, and no players' names on the card | Nothing to press: checked by reading, or by a program at each build or every night. |
@@ -2832,6 +2879,7 @@ Write **OK**, **Fail** or **Skipped**, and a few words.
 | A62 | The check before a game | laptop; a sound card and a Stream Deck if there are [HW] | |
 | A63 | Follow a handball or a basketball game | laptop, a day with games | |
 | A64 | The display stays on in a game | laptop [HW] | |
+| A65 | A party, and a countdown to midnight | laptop, a phone | |
 | B1 | Plug it in, pull it out | laptop, deck [HW] | |
 | B2 | Play from the deck | laptop, deck [HW] | |
 | B3 | The Announce key | laptop, deck [HW] | |
@@ -2850,7 +2898,7 @@ Write **OK**, **Fail** or **Skipped**, and a few words.
 | B16 | Several controllers | laptop, two or more controllers [HW] | |
 | B17 | A mixing surface | laptop, a USB MIDI mixer [HW] | |
 | C1 | Open it and pair | laptop, phone or tablet; a box and two phones for steps 8–12 [HW] | |
-| C2 | What each role may do | laptop, phone or tablet [HW] | |
+| C2 | What each role may do | laptop, phone or tablet; a box or the Engine computer [HW] [2 PC] | |
 | C3 | Play a game from the screen | laptop, phone or tablet [HW] | |
 | C4 | Songs from the phone | laptop, phone or tablet [HW] | |
 | C5 | Setup on the screen: game type, new game and teams | laptop, phone or tablet [HW] | |
@@ -2864,7 +2912,7 @@ Write **OK**, **Fail** or **Skipped**, and a few words.
 | C13 | The check before a game on the screen | phone or tablet [HW] | |
 | C14 | Plan the songs on a tablet and a phone | tablet and phone [HW] | |
 | C15 | The landscape and the level meter on a tablet | iPad and phone, Spotify [HW] | |
-| D1 | Pair the desk with Engine | Engine computer, laptop [HW] [2 PC] | |
+| D1 | Pair the desk with Engine | Engine computer, laptop, phone [HW] [2 PC] | |
 | D2 | The headphones on the laptop | Engine computer, laptop, headphones [HW] [2 PC] | |
 | D3 | Talk to the arena | Engine computer, laptop, microphone [HW] [2 PC] | |
 | D4 | The network is bad | Engine computer, laptop [HW] [2 PC] | |
@@ -2891,7 +2939,7 @@ Write **OK**, **Fail** or **Skipped**, and a few words.
 | G3 | Another Wi-Fi name and password | Pi, phone [HW] | |
 | G4 | The kit on the venue's Wi-Fi | Pi, laptop, phone [HW] | |
 | G5 | Take the kit away | Pi [HW] | |
-| G6 | The list of what was played, on the kit | Pi, laptop [HW] [2 PC] | |
+| G6 | The list of what was played, on the kit | Pi, laptop, phone [HW] [2 PC] | |
 | G7 | A hand-over on the beat, on the Pi | Pi, laptop [HW] [2 PC] | |
 | G8 | Does the Pi keep up? | Pi [HW] | |
 | G9 | The kit from its card image | Pi, laptop, phone [HW] [2 PC] | |

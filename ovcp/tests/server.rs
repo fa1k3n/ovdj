@@ -326,6 +326,75 @@ async fn a_kit_says_when_the_venues_network_is_gone_and_no_screen_that_comes_bac
     assert_eq!(errors[1], ("venue".into(), serde_json::Value::Null), "it is there again");
 }
 
+/// The kit is slow to say where it is, and is asked just before and while it joins: no screen hears that it is on its own network until the
+/// join has ended (#964), nor does the one who asks.
+/// Requirements: RP-122.
+#[cfg(unix)]
+#[tokio::test]
+async fn what_a_kit_said_before_a_join_is_not_told_while_it_joins() {
+    use tokio::io::{AsyncBufReadExt, AsyncWriteExt};
+    let dir = tempfile::tempdir().unwrap();
+    let at = dir.path().join("kit.sock");
+    let kit = tokio::net::UnixListener::bind(&at).unwrap();
+    let (asked, mut asks) = tokio::sync::mpsc::unbounded_channel();
+    tokio::spawn(async move {
+        loop {
+            let (sock, _) = kit.accept().await.unwrap();
+            let asked = asked.clone();
+            tokio::spawn(async move {
+                let (rd, mut wr) = sock.into_split();
+                let word = tokio::io::BufReader::new(rd).lines().next_line().await.unwrap().unwrap();
+                asked.send(word.clone()).unwrap();
+                if word == "join" {
+                    wr.write_all(b"ok\n").await.unwrap();
+                    tokio::time::sleep(std::time::Duration::from_millis(1500)).await;
+                    return wr.write_all(b"no the kit could not join Norrvik Arena\n").await.unwrap();
+                }
+                tokio::time::sleep(std::time::Duration::from_millis(400)).await;
+                wr.write_all(b"ok\nown OV DJ\npassword abcd2345\nwifi own\naddress 10.42.0.1\n").await.unwrap();
+            });
+        }
+    });
+    let shared = Shared::new(Hub::new(ovcp::script::standard(), Automation::boxed()), Arc::new(|_: &Audio| {}));
+    ovcp::kit::attach_with(&shared, at, dir.path().join("update"), dir.path().join("network"), dir.path().join("level")).await;
+    let tcp = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
+    let ws = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
+    let tcp_at = tcp.local_addr().unwrap();
+    tokio::spawn(serve(Net::new(shared), tcp, ws, None));
+
+    let (mut a, mut b) = (TcpScreen::new(tcp_at).await, TcpScreen::new(tcp_at).await);
+    b.send("HELLO 0.1 b\r\nSUBSCRIBE STATE\r\n").await;
+    while b.next().await != "101 NETWORK" {}
+    assert!(b.next().await.contains("10.42.0.1"), "where it is at the start");
+    while asks.try_recv().is_ok() {}
+    a.send("NETWORK\r\n").await;
+    assert_eq!(asks.recv().await.unwrap(), "state"); // on its way when the join begins
+    a.send("NETWORK JOIN \"Norrvik Arena\" wrong1234\r\nNETWORK\r\n").await;
+    let mut said = Vec::new();
+    while said.len() < 2 {
+        let l = a.next().await;
+        if l == "201 NETWORK OK" {
+            said.push(serde_json::from_str::<serde_json::Value>(&a.next().await).unwrap());
+        } else {
+            assert_eq!(l, "202 NETWORK OK");
+        }
+    }
+    for v in &said {
+        assert_eq!(
+            (&v["wifi"], &v["venue"], &v["address"], &v["qr"]),
+            (&"venue".into(), &"Norrvik Arena".into(), &serde_json::Value::Null, &serde_json::Value::Null)
+        );
+    }
+    let mut heard = Vec::new();
+    while heard.len() < 2 {
+        while b.next().await != "101 NETWORK" {}
+        let v: serde_json::Value = serde_json::from_str(&b.next().await).unwrap();
+        heard.push((v["wifi"].clone(), v["error"].as_str().unwrap_or("").to_string()));
+    }
+    assert_eq!(heard[0], ("venue".into(), String::new()), "on its way");
+    assert_eq!(heard[1], ("own".into(), "the kit could not join Norrvik Arena".into()), "and then why not, with nothing in between");
+}
+
 /// How loud a box's sound card is: asked of the kit, told to every screen, also when it was changed on the box itself; and nowhere but on a box.
 /// Requirements: RP-230.
 #[cfg(unix)]
@@ -1114,7 +1183,7 @@ async fn too_many_connections_are_turned_away_and_the_others_go_on() {
         assert_eq!(s.next().await, "PONG");
     };
     ping(&mut desk).await;
-    // One other computer has 64, on both ports together.
+    // One other computer has 64, on all ports together.
     let mut far = Vec::new();
     for n in 0..64 {
         far.push(TcpScreen::over(from_elsewhere(if n % 2 == 0 { tcp_at } else { ws_at }).await));
@@ -1138,6 +1207,82 @@ async fn too_many_connections_are_turned_away_and_the_others_go_on() {
     ping(&mut TcpScreen::new(tcp_at).await).await;
     ping(&mut TcpScreen::over(from_elsewhere(tcp_at).await)).await;
     assert!(WsScreen::from_elsewhere(ws_at, None).await.is_ok());
+}
+
+/// How much comes before the engine closes this one; None: it is open still.
+async fn rest(c: &mut TcpStream) -> Option<usize> {
+    timeout(WAIT, async {
+        let (mut all, mut b) = (0, vec![0; 64 << 10]);
+        while let Ok(n @ 1..) = c.read(&mut b).await {
+            all += n;
+        }
+        all
+    })
+    .await
+    .ok()
+}
+
+/// #864. Requirements: RP-26, RP-169.
+#[tokio::test]
+async fn the_web_port_closes_what_is_silent_and_gives_the_place_to_another() {
+    let (_, at) = start(Hub::new(ovcp::script::standard(), Automation::boxed()), Duration::from_millis(600)).await;
+    // nothing at all, half a request, one that comes a letter at a time, and one that asked once and is silent after the answer
+    let mut all = Vec::new();
+    for n in 0..64 {
+        let mut c = from_elsewhere(at).await;
+        let sends: &[u8] = [&b""[..], b"GET / HTTP/1.1\r\n", b"G", b"GET /nothing HTTP/1.1\r\nHost: x\r\n\r\n"][n % 4];
+        c.write_all(sends).await.unwrap();
+        all.push(c);
+    }
+    assert!(WsScreen::from_elsewhere(at, None).await.is_err(), "no room");
+    let (mut slow, began) = (all.remove(2), tokio::time::Instant::now());
+    let drip = tokio::spawn(async move {
+        while slow.write_all(b"E").await.is_ok() && began.elapsed() < WAIT {
+            tokio::time::sleep(Duration::from_millis(50)).await;
+        }
+        began.elapsed()
+    });
+    for (n, c) in all.iter_mut().enumerate() {
+        assert!(rest(c).await.is_some(), "{n} is open still");
+    }
+    assert!(drip.await.unwrap() < WAIT, "a letter at a time is no request");
+    assert!(WsScreen::from_elsewhere(at, None).await.is_ok(), "there is room again");
+}
+
+/// #864. Requirements: RP-169.
+#[tokio::test]
+async fn a_file_that_nobody_takes_is_not_kept_waiting_and_a_slow_one_gets_it_all() {
+    const SIZE: usize = 24 << 20;
+    let dir = tempfile::tempdir().unwrap();
+    std::fs::write(dir.path().join("big"), vec![b'x'; SIZE]).unwrap();
+    let idle = Duration::from_millis(600);
+    let net = Net::new(Shared::new(Hub::new(ovcp::script::standard(), Automation::boxed()), Arc::new(|_: &Audio| {}))).with_idle(idle);
+    let (tcp, ws) = (tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap(), tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap());
+    let at = ws.local_addr().unwrap();
+    tokio::spawn(serve(net, tcp, ws, Some(dir.path().to_path_buf())));
+    let ask = async || {
+        // little room of its own, so that what is not read waits at the engine
+        let sock = tokio::net::TcpSocket::new_v4().unwrap();
+        sock.set_recv_buffer_size(16 << 10).unwrap();
+        let mut c = sock.connect(at).await.unwrap();
+        c.write_all(b"GET /big HTTP/1.1\r\nHost: 127.0.0.1\r\n\r\n").await.unwrap();
+        c
+    };
+    let (mut none, mut slow) = (ask().await, ask().await);
+    // A little at a time for longer than the limit, as on a weak Wi-Fi: so little that there is no room for more at the engine all that
+    // while. Then the rest.
+    let (mut got, mut b, began) = (0, vec![0; 64 << 10], tokio::time::Instant::now());
+    while got < SIZE {
+        let n = timeout(WAIT, slow.read(&mut b)).await.unwrap().unwrap();
+        assert!(n > 0, "closed after {got} bytes");
+        got += n;
+        if began.elapsed() < idle * 4 {
+            tokio::time::sleep(idle / 10).await;
+        }
+    }
+    assert!(began.elapsed() > idle * 3);
+    let n = rest(&mut none).await.expect("open still");
+    assert!(n < SIZE, "it was all sent to one that took nothing");
 }
 
 /// #359. Requirements: RP-169.
@@ -1364,6 +1509,11 @@ struct Box_ {
 
 /// A box: 127.0.0.1 is itself, 127.0.0.2 a device.
 async fn a_box() -> Box_ {
+    a_box_that_waits(ovcp::server::IDLE).await
+}
+
+/// One that closes connections silent for `idle`.
+async fn a_box_that_waits(idle: Duration) -> Box_ {
     let data = tempfile::tempdir().unwrap();
     std::fs::write(data.path().join("index.html"), "OV DJ Web").unwrap();
     let mut core = ovcp::script::standard();
@@ -1378,7 +1528,7 @@ async fn a_box() -> Box_ {
     let own = ovcp::secure::Own { address: Ipv4Addr::new(127, 0, 0, 9), bits: 8 };
     let now = std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).unwrap().as_secs();
     let identity = ovcp::secure::Identity::open(data.path(), &["ovdj".into()], Some(own), now).unwrap();
-    let net = Net::new(shared.clone()).with_trusted(|ip| ip == IpAddr::V4(Ipv4Addr::LOCALHOST)).with_secure(identity, Some(own));
+    let net = Net::new(shared.clone()).with_trusted(|ip| ip == IpAddr::V4(Ipv4Addr::LOCALHOST)).with_secure(identity, Some(own)).with_idle(idle);
     let mut ports = Vec::new();
     for _ in 0..4 {
         ports.push(tokio::net::TcpListener::bind("0.0.0.0:0").await.unwrap());
@@ -1400,6 +1550,27 @@ impl Box_ {
         let mut here = TcpStream::connect((VENUE, self.plain.0)).await.unwrap();
         let said = tell(&mut here, "PAIR\r\n", "\"seconds\"").await;
         said.split("\"pin\":\"").nth(1).expect(&said)[..6].into()
+    }
+}
+
+/// #864. Requirements: RP-26.
+#[tokio::test]
+async fn the_encrypted_web_port_closes_what_is_silent_too() {
+    let b = a_box_that_waits(Duration::from_millis(600)).await;
+    let at = SocketAddr::from((VENUE, b.secure.1));
+    let mut all = Vec::new();
+    for sends in [&b""[..], b"GET / HTTP/1.1\r\n", b"GET / HTTP/1.1\r\nHost: 127.0.0.1\r\n\r\n"] {
+        let mut c = encrypted(from_elsewhere(at).await).await;
+        c.write_all(sends).await.unwrap();
+        c.flush().await.unwrap();
+        all.push((c, sends.ends_with(b"\r\n\r\n")));
+    }
+    for (mut c, whole) in all {
+        let (mut said, mut b) = (Vec::new(), [0; 4096]);
+        while let Ok(n @ 1..) = timeout(WAIT, c.read(&mut b)).await.expect("open still") {
+            said.extend_from_slice(&b[..n]);
+        }
+        assert_eq!(String::from_utf8_lossy(&said).ends_with("OV DJ Web"), whole);
     }
 }
 

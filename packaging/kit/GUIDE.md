@@ -140,7 +140,7 @@ kit goes back to the one before by itself.
 
 **To update it from a USB stick** (a kit made from the card image): copy the update, a file that ends with `.ovdj-update`, to a stick and put it in the
 kit. It waits until nothing plays and no game is on, and then starts again by itself; that takes some minutes. If the power goes meanwhile, it
-goes on at the next start. Only updates signed by OV DJ are taken. There are none to download yet.
+goes on at the next start. After **Not now** on a device it is installed only when somebody presses **Install** there, also with the stick left in. Only updates signed by OV DJ are taken. There are none to download yet.
 
 **Music from a USB stick** (a kit made from the card image): put the stick in the kit. Its songs are in the desk's library while it is in, under `USB` and the
 stick's name; with thousands of songs the first time takes some minutes. FAT32, exFAT and NTFS sticks work, and nothing is written to them, but for the list of what was played when you empty the kit. Pull it out,
@@ -203,6 +203,7 @@ shortcuts.
 network. Join it with the phone too, and read the QR code of **Pair another device** on a device that is in, or open **ovdj.local**: others are on that
 network, so the phone goes on by itself to an encrypted page at the kit's address there.
 The browser warns the first time, because the kit made its certificate itself: choose to see more, and to go on to the page. Then it asks for
-the PIN, once for each phone on that network. If an iPhone shows the page but does not connect, use the kit's own network. The kit makes its own network again if it cannot join, or where that network is not
+the PIN, once for each phone on that network. If an iPhone shows the page but does not connect, use the kit's own network.
+The kit opens no connection to other devices on that network, and it reaches the internet by IPv4 only: where there is nothing but IPv6, Spotify and the game sites do not work. The kit makes its own network again if it cannot join, or where that network is not
 there. Its own network's name and password are changed on the same page. On the kit itself: `sudo ovdj-kit wifi join "Name of
 the network"` and `sudo ovdj-kit wifi own`.

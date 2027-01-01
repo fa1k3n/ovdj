@@ -418,11 +418,11 @@ STATUS: Implemented
 PRIORITY: M
 VERIFICATION: T, D
 CLAUSE: EN 18031-1 6.4
-ISSUES: #667, #523
+ISSUES: #667, #523, #888
 TITLE: Passwords are wiped from the card
 STATEMENT: A password that somebody writes in the card's text file is wiped at the first start. One that the box made is on its label file until the first start after a device has paired, and not after.
 CARRIED_OUT_BY: RP-194
-VERIFIED_BY: packaging/kit/test.sh; bench/hardening/attacks.py (kit_first_start); G9 step 6
+VERIFIED_BY: packaging/kit/test.sh; bench/hardening/attacks.py (kit_first_start); G9 step 6; G9 step 10
 
 [REQUIREMENT]
 UID: SEC-30
@@ -644,6 +644,18 @@ RELATIONS:
   VALUE: KT-27
 - TYPE: Child
   VALUE: KT-29
+
+[REQUIREMENT]
+UID: SEC-70
+STATUS: Implemented
+PRIORITY: M
+VERIFICATION: T, D
+CLAUSE: EN 18031-1 6.10; CRA Annex I, part I (2)(i)
+ISSUES: #918, #847
+TITLE: The box reaches into no network
+STATEMENT: The box opens no connection to another device on a network that it is on, whichever program asks and also when the firewall is stopped. It answers those that connect to it, and the internet is open by IPv4. Of what is near, only names, time, addresses and ovdj.local are let out, each only for the program whose work it is.
+VERIFIED_BY: packaging/kit/image/test-network.sh; G14 step 16
+COMMENT: By IPv6 nothing new is opened at all, as a device at home has an address there like one on the internet. Somebody who is root on the box can take the rule away. A router's page on its public address is the internet to the box.
 
 [REQUIREMENT]
 UID: SEC-44

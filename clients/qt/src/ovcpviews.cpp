@@ -1014,7 +1014,7 @@ void OvcpViews::setEntrance(const QString &addr, const QString &sting, const QSt
     if (n)
         cmds << QString("CLEAR %1 PLAN 1 COUNT %2").arg(addr).arg(n);
     for (int i = 0; i < now.size(); ++i)
-        cmds << loadAgain(addr, now[i], i + 1);
+        cmds << loadAgain(addr, now[i], i + 1, now[i].contains("seek") ? std::optional(startOn(lane(addr), now[i].value("clip").toString())) : std::nullopt); // one that was there stays as it was
     edit({addr}, cmds, tr("Entrance"));
 }
 

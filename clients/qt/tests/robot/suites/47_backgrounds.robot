@@ -32,10 +32,10 @@ One's Own Game Type Chooses Its Sport
     Take Screenshot    sport-choice
     Type Into    gt-saveas-name    Our hall
     Click    gt-saveas-ok
-    Text Should Be    gt-file-6    Our hall
+    Text Should Be    gt-file-7    Our hall
     Start From    0    Hockey
     Text Should Be    ingame-background    hockey
-    Start From    6    Our hall
+    Start From    7    Our hall
     Text Should Be    ingame-background    handball
     # the same court in Light (#417)
     Go To Setup    look
@@ -54,6 +54,57 @@ Without A Sport It Is Plain
     # one that this app does not know
     OVCP Send    GAMETYPE SPORT curling
     Text Should Be    ingame-background    plain
+
+A Party Shows No Score And No Clock
+    [Documentation]    Chosen where a preset of one's own is saved (#920), and kept in it.
+    [Tags]    DC-198    RP-243
+    Start From    0    Hockey
+    Should Be Visible    ovcp-score
+    Should Be Visible    ovcp-period
+    Go To    sessions
+    Click    gt-saveas
+    Item Property Should Be    gt-show-score    on    true
+    Click    gt-show-score
+    Item Property Should Be    gt-show-score    on    false
+    Take Screenshot    show-switches
+    Go To    in-game
+    # the clock alone, and its editor
+    Should Be Visible    ovcp-period
+    Should Not Be Visible    ovcp-score-home
+    Click    ovcp-score
+    Should Be Visible    ovcp-clock-time
+    Should Not Be Visible    ovcp-score-home-plus
+    Take Screenshot    show-clock
+    Go To    sessions
+    Click    gt-saveas
+    Click    gt-show-clock
+    Item Property Should Be    gt-show-clock    on    false
+    Type Into    gt-saveas-name    Our party
+    Click    gt-saveas-ok
+    Go To    in-game
+    Should Not Be Visible    ovcp-score
+    Should Not Be Visible    ovcp-score-editor
+    Take Screenshot    show-none
+    Go To Setup    look
+    Click    skin-light
+    Go To    in-game
+    Take Screenshot    show-none-light
+    Go To    sessions
+    Click    gt-saveas
+    Item Property Should Be    gt-show-score    on    false
+    Take Screenshot    show-switches-light
+    Go To Setup    look
+    Click    skin-dark
+    Go To    in-game
+    # the score alone
+    OVCP Send    GAMETYPE SHOW SCORE ON
+    Should Be Visible    ovcp-score-home
+    Should Not Be Visible    ovcp-period
+    Take Screenshot    show-score
+    Start From    0    Hockey
+    Should Be Visible    ovcp-period
+    Start From    8    Our party
+    Should Not Be Visible    ovcp-score
 
 *** Keywords ***
 Start From

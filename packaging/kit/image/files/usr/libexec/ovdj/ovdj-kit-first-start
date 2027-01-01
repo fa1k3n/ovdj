@@ -8,15 +8,21 @@ set -uo pipefail
 READY=${OVDJ_READY:-/var/lib/ovdj-kit/ready}
 KIT=${OVDJ_KIT:-/usr/bin/ovdj-kit}
 SCREENS=${OVDJ_SCREENS:-/home/ovdj/.local/share/ovdj/ovcp-screens.json}
-CLEAN=$(dirname "$READY")/card-clean
+# card-clean, which older versions made, may be wrong: with a USB stick in, they looked there (#888)
+OLD=$(dirname "$READY")/card-clean
+CLEAN=$(dirname "$READY")/no-password-on-card
 export LC_ALL=C.UTF-8
 
 if [ "${1:-}" = later ]; then
     [ ! -e "$CLEAN" ] && grep -qs '"name"' "$SCREENS" || exit 0
 fi
 
-# the partition the computer starts from, which is FAT
-card() { lsblk -rno PATH,PARTTYPE | awk 'tolower($2) == "c12a7328-f81f-11d2-ba4b-00a0c93ec93b" || $2 ~ /^0x(6|c|ef)$/ { print $1; exit }'; }
+# the partition the computer starts from, which is FAT: on the disk that the system runs from, as a USB stick may have one too (#888)
+card() {
+    local disk
+    disk=$(lsblk -ndo PKNAME "$(findmnt -nvo SOURCE /sysroot)") && [ -n "$disk" ] || return
+    lsblk -rno PATH,PARTTYPE "/dev/$disk" | awk 'tolower($2) == "c12a7328-f81f-11d2-ba4b-00a0c93ec93b" || $2 ~ /^0x(6|c|ef)$/ { print $1; exit }'
+}
 
 at=${OVDJ_CARD:-}
 if [ -z "$at" ]; then
@@ -76,10 +82,10 @@ wipe() {
 unlabel() { sed "s/^Password:.*/Password:  $1/"; }
 
 if [ "${1:-}" = later ]; then
-    [ -n "$(ls -A "$at")" ] || exit 1   # not the card
+    if [ ! -e "$file" ] && [ ! -e "$at/ovdj-label.txt" ]; then echo "neither ovdj-kit.txt nor ovdj-label.txt is on the card" >&2; exit 1; fi
     wipe && if [ -f "$at/ovdj-label.txt" ]; then
         sed 's/\r$//' "$at/ovdj-label.txt" | unlabel "in OV DJ, Setup > Network" | sed 's/$/\r/' | instead "$at/ovdj-label.txt"
-    fi && sync && touch "$CLEAN" && echo "no password is left on the card"
+    fi && sync && touch "$CLEAN" && rm -f "$OLD" && echo "no password is left on the card"
     exit
 fi
 

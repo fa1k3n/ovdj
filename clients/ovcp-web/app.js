@@ -152,20 +152,27 @@ function teamsCommand(home, homeCode, away, awayCode) {
     ` AWAYNAME ${quote(t(away))}${t(awayCode) ? ' AWAYCODE ' + quote(t(awayCode).toUpperCase()) : ''}`;
 }
 
-/** How long the period is, in seconds (before the game the 1st one); null in an overtime of unknown length. */
-function periodLength(period, format) {
+/**
+ * How long the period is, in seconds (before the game the 1st one); null in an overtime of unknown length. `span`, here and below:
+ * where the period begins and how long it is, when the site says so, whatever the format says (#870).
+ */
+function periodLength(period, format, span) {
   const s = t => { const m = /^(\d+):(\d\d)$/.exec(t || ''); return m ? +m[1] * 60 + +m[2] : null; };
-  return !format ? (period === 'OT' ? null : 1200) : s(period === 'OT' ? format.overtime : format.length);
+  return span ? s(span.length) : !format ? (period === 'OT' ? null : 1200) : s(period === 'OT' ? format.overtime : format.length);
+}
+/** Where the period begins on the total clock, in seconds. */
+function periodStart(period, format, span) {
+  if (span) return periodLength(1, { length: span.from });
+  return (period === 'OT' ? (format ? format.periods : 3) : Math.max(0, (period || 0) - 1)) * periodLength(1, format);
 }
 /**
  * The clock set by hand (#687): `typed` is the time within the period, "12:47" or "1247". The command has the total time, and
  * begins the 1st period when none has; null when it is no time, or one after the period's end.
  */
-function clockCommand(typed, period, format) {
-  const m = /^(\d{1,2})[:.]?([0-5]\d)$/.exec(String(typed || '').trim()), most = periodLength(period, format);
+function clockCommand(typed, period, format, span) {
+  const m = /^(\d{1,2})[:.]?([0-5]\d)$/.exec(String(typed || '').trim()), most = periodLength(period, format, span);
   if (!m || (most !== null && +m[1] * 60 + +m[2] > most)) return null;
-  const before = period === 'OT' ? (format ? format.periods : 3) : Math.max(0, (period || 0) - 1);
-  const t = before * periodLength(1, format) + +m[1] * 60 + +m[2], two = n => String(n).padStart(2, '0');
+  const t = periodStart(period, format, span) + +m[1] * 60 + +m[2], two = n => String(n).padStart(2, '0');
   return `MATCH SET ${period ? '' : 'PERIOD 1 '}CLOCK ${two(Math.floor(t / 60))}:${two(t % 60)}`;
 }
 
@@ -669,6 +676,9 @@ function gameOn(was, match, first) {
   return { on: match.running === true || (!zero && (old.on || (!first && clock !== old.clock))), clock };
 }
 
+/** What In-game shows of the match, by the game type (#920): all of it when nothing is said. */
+function shownOf(show) { return { score: !show || show.score !== false, clock: !show || show.clock !== false }; }
+
 /** The lines of `CHECK` as they are shown (#401): `trouble`, the worst first, then `fine`, and what is not used here last. */
 function beforeGame(check, up) {
   if (!up) {
@@ -749,6 +759,7 @@ function main() {
   const S = {
     up: false,
     channels: {},          // channel → {duck, layers: {n: lane}, output}
+    show: shownOf(),       // what In-game shows of the match (#920)
     match: {},             // MATCH INFO object, merged with MATCHINFO events
     transition: { kind: 'cut' },   // the one that is armed (#419)
     alerts: [],            // what the scripts tell, each with when it was heard of
@@ -1147,6 +1158,12 @@ function main() {
     else Object.assign(other, { came: '', link: null, pin: null, at: other.wifi ? 'wifi' : other.old ? 'pin' : 'pair' });   // the next phone needs the Wi-Fi too
     drawOther(); askOther();
   };
+  // A key held down is one press (#885). The browser clicks the button again at each repeat of Enter, and a shortcut would start, stop,
+  // start…; and Who scored?, which the first press opened, would take the next for its answer, or a 1 held down for 11.
+  addEventListener('keydown', e => {
+    if (!e.repeat || !(e.key === 'Enter' && e.target.closest('button') || who && /^([0-9]|Enter)$/.test(e.key))) return;
+    e.preventDefault(); e.stopImmediatePropagation();
+  }, true);
   // Esc is Fade out, over this too (#697); with nothing to stop it closes
   addEventListener('keydown', e => {
     if (e.key !== 'Escape' || !other || !$('pairview').hidden) return;
@@ -1411,7 +1428,7 @@ function main() {
     if ('update' in st) S.update = st.update;
     if (st.streaming) S.spotify = st.streaming.spotify || null;
     if ('outputlevel' in st) S.level = st.outputlevel && st.outputlevel.level;
-    if ('sport' in st || 'points' in st) S.sport = st.sport || '';   // the whole state: without a sport, there is none (#441)
+    if ('sport' in st || 'points' in st) { S.sport = st.sport || ''; S.show = shownOf(st.show); }   // the whole state: without a sport, there is none (#441)
     if (st.channels) {
       S.stated = true;
       S.channels = st.channels;
@@ -1514,7 +1531,7 @@ function main() {
       case 'STREAMING': if (b.service === 'spotify') S.spotify = b; render(); return;
       case 'UPDATE': S.update = b; if (b.state === 'refused' && notSent === 'send') notSent = ''; render(); return;
       case 'MATCHFORMATS': S.match.formats = b.formats; render(); return;
-      case 'GAMETYPE': S.sport = b.sport || ''; render(); return;
+      case 'GAMETYPE': S.sport = b.sport || ''; S.show = shownOf(b.show); render(); return;
       case 'SESSION': S.session = { name: b.name, modified: b.modified }; return;
       case 'STATE': S.duck = {}; checkShut = null; applyState(b); render(); return;   // after a new game or a session loaded
       // Another game is followed: drop the old one, take the new one's whole state.
@@ -1979,17 +1996,19 @@ function main() {
     const page = !$('check').hidden, now = beforeGame(S.check, S.up), names = CHECK_NAMES();
     if (S.up && checkOld && !checkTimer && checkSeen()) readCheck();
     const n = now.trouble.length;
-    const title = !S.up ? tr('{engine} does not answer', NAMES) : n === 1 ? tr('1 thing to look at') : n ? tr('{n} things to look at', { n }) : now.is === 'ok' ? tr('Ready for the game') : tr('Checking …');
+    const title = !S.up ? tr('{engine} does not answer', NAMES) : n === 1 ? tr('1 thing to look at') : n ? tr('{n} things to look at', { n }) : now.is === 'ok' ? tr(S.show.score ? 'Ready for the game' : 'Ready') : tr('Checking …');
+    const head = tr(S.show.score ? 'Before the game' : 'Is all in order?');
+    if ($('checkhead').textContent !== head) $('checkhead').textContent = head;
     const card = $('ready'), shown = S.up && !!S.check && !checkShut && now.is !== 'wait' && quiet && !(S.play && S.play.on) && $('alerts').hidden && !setupNote(S.channels);
     card.hidden = !shown;
     document.body.classList.toggle('asks', shown);
     const narrow = innerWidth < 600;   // there the words have no room for more
-    const key = [LANG, narrow, page, shown, S.up, title, S.check ? S.check.at : 0].join('|');
+    const key = [LANG, S.show.score, narrow, page, shown, S.up, title, S.check ? S.check.at : 0].join('|');
     if (key === checkWas) return;   // the tick comes here too
     checkWas = key;
     if (shown) {
       card.className = 'ready ' + now.is;
-      $('readylook').innerHTML = `${svg('is-' + now.is, 26)}<span><b>${esc(n && !narrow ? tr('Before the game: {title}', { title }) : title)}</b>${n ? `<small>${esc(now.trouble.map(c => names[c.check] || c.check).join(' · '))}</small>` : ''}</span><u>${tr(n ? 'Look' : 'See')}</u>`;
+      $('readylook').innerHTML = `${svg('is-' + now.is, 26)}<span><b>${esc(n && !narrow && S.show.score ? tr('Before the game: {title}', { title }) : title)}</b>${n ? `<small>${esc(now.trouble.map(c => names[c.check] || c.check).join(' · '))}</small>` : ''}</span><u>${tr(n ? 'Look' : 'See')}</u>`;
     }
     if (!page) return;
     const says = c => esc(c.says ? c.says.map(s => s.text).join(' ') : '–');
@@ -2036,8 +2055,7 @@ function main() {
       // a clock that is said to run goes on here, to the end of the period (#414)
       const left = secs(m.left), more = Math.floor((Date.now() - S.matchAt) / 1000);
       if (m.running === true) c += left === null ? more : Math.min(more, left);
-      const f = m.format || { periods: 3, length: '20:00' }, len = secs(f.length);
-      const start = per === 'OT' ? f.periods * len : (typeof per === 'number' && per > 1 ? (per - 1) * len : 0);
+      const start = periodStart(per, m.format, m.span);
       clock = mmss((c - (c >= start ? start : 0)) * 1000);
     }
     timeNow = c === null ? '' : clock;
@@ -2046,7 +2064,7 @@ function main() {
     const feed = feedOf(m, S.ovr, 'gametime');
     const src = `<small class="src${feed.adapter !== 'off' && feed.state !== 'ok' ? ' late' : ''}">${feedText(feed)}</small>`;
     const rec = m.mismatch && m.matchdata && m.matchdata.score;
-    const other = rec ? `<small class="rec">${tr('{site} has {score}', { site: SITES[m.matchdata.adapter] || 'OVR', score: `${rec.home}–${rec.away}` })}</small>` : '';
+    const other = rec && S.show.score ? `<small class="rec">${tr('{site} has {score}', { site: SITES[m.matchdata.adapter] || 'OVR', score: `${rec.home}–${rec.away}` })}</small>` : '';
     const st = gameStart();
     const pre = !m.final && !per && !m.clock && st != null;
     const perTxt = m.final ? tr('Final') : per === 'OT' ? tr('Overtime') : per ? periodWord(S.sport, per) : tr('Not started');
@@ -2067,9 +2085,11 @@ function main() {
     const hockey = followed ? siteOf(m, S.ovr) === 'ovr' : !['handball', 'basketball'].includes(S.sport);
     const pp = side => (hockey && pens[side].length < pens[side === 'home' ? 'away' : 'home'].length) ? `<span class="pen pp">${tr('POWER PLAY')}</span>` : '';
     const clk = pre ? `<small>${hockey ? tr('Puck drop') : tr('Start')}</small><span class="pre">${hhmm(st)}</span>${other}` : `<small>${perTxt}<i> · </i>${src}</small><span>${esc(clock)}</span>${other}`;
-    const html = `<div class="side2 l">${pp('home')}${pens.home.join('')}</div>
+    const { score, clock: timed } = S.show;
+    $('score').classList.toggle('none', !score && !timed);
+    const html = !score ? timed ? `<div class="clk">${clk}</div>` : '' : `<div class="side2 l">${pp('home')}${pens.home.join('')}</div>
       <span class="t">${esc(home)}</span>${crest(home, false)}<span class="n">${h ?? 0}</span>
-      <div class="clk">${clk}</div>
+      <div class="clk">${timed ? clk : `<span>–</span>${other}`}</div>
       <span class="n">${a ?? 0}</span>${crest(away, true)}<span class="t">${esc(away)}</span>
       <div class="side2">${pens.away.join('')}${pp('away')}</div>`;
     if (html !== lastScore) { morph($('score'), html); lastScore = html; }   // only when it changed, so a tap is not lost
@@ -2248,19 +2268,20 @@ function main() {
   let periodSent = false, periodAt = 0;
   const scoreDraft = () => { const [h, a] = scoreOf(S.match); return { home: h ?? 0, away: a ?? 0 }; };
   function drawEdit() {
-    const el = $('scoreedit');
+    const el = $('scoreedit'), { score, clock: timed } = S.show;
+    if (!score && !timed) local.edit = null;   // nothing is left to set (#920)
     el.hidden = !local.edit;
     if (!local.edit) { timeDraft = null; timeWrong = false; return; }
     const from = feedOf(S.match, S.ovr, 'gametime').adapter, byOvr = !!SITES[from];
     const m = S.match, row = side => `<div class="er"><span>${esc(teamCode(m[side]) || tr(side.toUpperCase()))}</span>
       <button class="pm" data-edit="${side}:-1" data-key="score:${side}:-">−</button><b>${local.edit[side]}</b><button class="pm" data-edit="${side}:1" data-key="score:${side}:+">+</button></div>`;
-    const most = periodLength(m.period, m.format), len = most === null ? '' : `${Math.floor(most / 60)}:${String(most % 60).padStart(2, '0')}`;
+    const most = periodLength(m.period, m.format, m.span), len = most === null ? '' : `${Math.floor(most / 60)}:${String(most % 60).padStart(2, '0')}`;
     const nextText = nextPeriodText(m.period, m.format, S.sport), next = nextText ? `<button class="btn next" data-id="period" data-edit="period">${nextText}</button>` : '';
     const time = `<div class="et" data-id="settime"><input id="clocktime" data-id="clocktime" inputmode="numeric" autocomplete="off" maxlength="5" placeholder="${tr('mm:ss')}" aria-label="${tr('The clock')}"><button class="btn" data-edit="settime">${tr('Set the clock')}</button></div>`
       + (timeWrong ? `<p class="bad" data-id="wrong">${len ? tr('Write minutes and seconds within the period: 0:00 to {time}.', { time: len }) : tr('Write minutes and seconds, like 2:30.')}</p>` : '')
       + (from === 'gpio' ? `<p data-id="board">${tr('The scoreboard starts and stops the clock. A time set here goes on from there.')}</p>` : '');
     // in place: what is being written stays
-    morph(el, `${byOvr ? `<p>${tr('The score and the clock come from {site}: a change here holds until its next report.', { site: SITES[from] })}<br><button class="btn" data-edit="byhand">${tr('Keep it by hand')}</button></p>` : ''}${row('home')}${row('away')}${next}${time}${byOvr ? '' : `<button class="btn" data-edit="clock">${tr(m.running ? 'Stop the clock' : 'Start the clock')}</button>`}<button class="btn" data-edit="close">${tr('Done')}</button>`);
+    morph(el, `${byOvr ? `<p>${tr('The score and the clock come from {site}: a change here holds until its next report.', { site: SITES[from] })}<br><button class="btn" data-edit="byhand">${tr('Keep it by hand')}</button></p>` : ''}${score ? row('home') + row('away') : ''}${timed ? next + time : ''}${byOvr || !timed ? '' : `<button class="btn" data-edit="clock">${tr(m.running ? 'Stop the clock' : 'Start the clock')}</button>`}<button class="btn" data-edit="close">${tr('Done')}</button>`);
     drawTime();
   }
 
@@ -2272,7 +2293,7 @@ function main() {
     if (timeDraft === null && document.activeElement !== t) t.value = timeNow;
   }
   async function setClock() {
-    const cmd = clockCommand($('clocktime').value, S.match.period, S.match.format);
+    const cmd = clockCommand($('clocktime').value, S.match.period, S.match.format, S.match.span);
     timeWrong = !cmd;
     if (cmd) { timeDraft = null; $('clocktime').blur(); }
     render();
@@ -2308,7 +2329,7 @@ function main() {
 
   // ---------- the Game sheet ----------
   /** Is the Game sheet shown: every screen follows the server, which has the match data from a site or not (#40, #191, #467). */
-  const sheetOn = () => !!SITES[feedOf(S.match, S.ovr, 'matchdata').adapter];
+  const sheetOn = () => S.show.score && !!SITES[feedOf(S.match, S.ovr, 'matchdata').adapter];
   function sheetHeight() {
     const max = Math.max(170, $('stage').clientHeight - 230);
     return Math.max(170, Math.min(max, local.sheet.h || sheetDefaultHeight(innerHeight)));
@@ -2725,6 +2746,7 @@ function main() {
   const closeDrawer = () => { $('drawer').hidden = true; $('nav-songs').classList.remove('on'); };
   $('nav-game').onclick = () => { closeDrawer(); $('check').hidden = true; local.view = 'game'; render(); };
   $('nav-setup').onclick = () => { closeDrawer(); $('check').hidden = true; local.view = 'setup'; loadClips(); render(); };
+  const subMore = showsMore($('subnav'), $('subprev'), $('subnext'));   // more.js
   $('subnav').addEventListener('click', e => {
     const b = e.target.closest('[data-page]');
     if (!b) return;
@@ -2830,6 +2852,9 @@ function main() {
   const net = { mode: null, list: null, failed: false, pick: null, busy: false };
   const HERE = `${location.protocol}//ovdj.local`;
   const byAddress = /^[\d.]+$|^\[/.test(location.hostname);
+  /** The page was opened by a number, which will not work on another network: what to open first. */
+  const byNumber = () => tr('To let Engine join another network, open OV DJ Web at {address} first. The address it has now will not work there.', { address: `<strong>${HERE}</strong>` })
+    + `<a class="btnx openhere" href="${HERE}">${tr('Open {address}', { address: 'ovdj.local' })}</a>`;
 
   async function openNetwork() {
     Object.assign(net, { mode: null, list: null, failed: false, pick: null, busy: false });
@@ -2883,8 +2908,9 @@ function main() {
     $('joinrow').hidden = net.pick === null || byAddress;
     $('joinpass').hidden = !!w && w.needs === 'nothing';
     $('joinlbl').textContent = !w ? tr('Password, if it has one') : w.needs === 'nothing' ? w.name : tr('Password for {name}', w);
-    $('joinnote').innerHTML = byAddress ? tr('To let Engine join another network, open OV DJ Web at {address} first. The address it has now will not work there.', { address: `<a href="${HERE}">${HERE}</a>` })
+    const note = byAddress ? byNumber()
       : tr('This device loses Engine while it moves. If Engine cannot join within a minute, its own network "{name}" comes back.', { name: esc(n.own || '') });
+    morph($('joinnote'), note);
     // on a network that is not its own it is encrypted (#664)
     const as = n.wifi === 'venue' ? 'https://' : 'http://';
     $('openat').href = $('openat').textContent = as + 'ovdj.local';
@@ -2979,7 +3005,9 @@ function main() {
         : [tr('Now join the venue\'s Wi-Fi'), tr('{engine} moves there now. If it cannot within a minute, the network "{name}" comes back.', { name: n.own || '', ...NAMES })],
     }[at]();
     $('gtitle').textContent = title; $('gtext').textContent = text;
-    $('gerr').hidden = !g.wrong; $('gerr').textContent = g.wrong;
+    // the page's own address is no good on another network: said at once (#914), and not only where there is nothing else to do
+    const number = byAddress && !g.wrong && (g.step === 1 || at === '3venue');
+    $('gerr').hidden = !g.wrong && !number; morph($('gerr'), number ? byNumber() : esc(g.wrong));
     for (const b of $('gpick').children) { b.classList.toggle('on', b.dataset.side === g.side); b.setAttribute('aria-checked', b.dataset.side === g.side); }
     $('gownnote').textContent = tr('Works in every arena. Phones and computers join {engine}\'s Wi-Fi.', NAMES);
     if (at === '3venue') {
@@ -2988,11 +3016,7 @@ function main() {
       $('gjoin').hidden = !byAddress && (net.pick === null || !!w && w.needs === 'nothing');
       $('gotherrow').hidden = net.pick !== '' || byAddress; $('gvrow').hidden = byAddress;
       $('gvlbl').textContent = w ? tr('Password for {name}', w) : tr('Password, if it has one');
-      if (byAddress) {   // the address it has now will not work there
-        $('gerr').hidden = false;
-        $('gerr').innerHTML = tr('To let Engine join another network, open OV DJ Web at {address} first. The address it has now will not work there.', { address: `<a href="${HERE}">${HERE}</a>` });
-        $('gjoin').hidden = $('gnets').hidden = true;
-      }
+      if (byAddress) $('gjoin').hidden = $('gnets').hidden = true;
     }
     $('gnewname').textContent = g.to; $('gnewpass').textContent = g.pass; $('gnewrow').hidden = !own;
     $('gjoinit').innerHTML = tr('Open Wi-Fi in the phone\'s settings and choose {name}.', { name: `<b>${esc(g.to)}</b>` });
@@ -3045,6 +3069,7 @@ function main() {
     const few = limited();
     if (few) local.page = 'screen';
     for (const b of $('subnav').children) { if (few || !b.id) b.hidden = few && b.dataset.page !== 'screen'; b.classList.toggle('on', b.dataset.page === local.page); }
+    subMore();
     for (const p of document.querySelectorAll('.page')) p.hidden = p.dataset.page !== local.page;
     // The site that the game is on (#467), what feeds the game time and the match data, and the game.
     const site = shownSite(), name = SITES[site];
@@ -3245,7 +3270,7 @@ function main() {
     try { S.games = JSON.parse(r.line); } catch (e) { S.games = []; }
     if (!S.games.length) { gl.innerHTML = `<div class="msg2">${tr('No games today.')}</div>`; return; }
     gl.innerHTML = S.games.map(g => `<button data-game="${esc(g.id)}" class="${g.id === S.ovr.game ? 'cur' : ''}"><span>${esc(g.time)}</span>
-      <span>${esc(g.home)} – ${esc(g.away)}<small>${esc(g.league)} · ${esc(g.arena)}</small></span><span class="st ${g.status === 'live' ? 'live' : ''}">${esc(g.status)}</span></button>`).join('');
+      <span>${esc(g.home)} – ${esc(g.away)}<small>${esc(g.league)} · ${esc(g.arena)}</small></span><span class="st ${g.status === 'live' ? 'live' : ''}">${{ live: tr('live'), final: tr('final'), later: tr('later') }[g.status] || esc(g.status)}</span></button>`).join('');
   }
   $('gamelist').addEventListener('click', e => {
     const b = e.target.closest('[data-game]');
@@ -3644,10 +3669,23 @@ function main() {
   });
   // While a button in the lists is held down nothing is drawn there: rows that come or go would move it from under the finger, and the
   // press would be lost (#884). What has changed meanwhile is drawn after the click.
-  let drawnUp = [], heldDown = 0;
-  const drawIn = ms => { clearTimeout(heldDown); heldDown = setTimeout(() => { heldDown = 0; if (!$('drawer').hidden) drawDrawer(); }, ms); };
-  // by the space bar too, which presses when it is let go of; should the end never be told, after 5 s
-  for (const id of ['dqueue', 'dclips']) for (const begin of ['pointerdown', 'keydown']) $(id).addEventListener(begin, e => { if (e.target.closest('button') && (!e.key || e.key === ' ')) drawIn(5000); });
+  let drawnUp = [], heldDown = 0, tooLong = false;
+  const drawIn = (ms, held) => { clearTimeout(heldDown); heldDown = setTimeout(() => { heldDown = 0; tooLong = !!held; if (!$('drawer').hidden) drawDrawer(); }, ms); };
+  // by the space bar too, which presses when it is let go of; should the end never be told, after 5 s. Another song may stand there then, so
+  // a press that lasts longer counts no more (#941).
+  for (const id of ['dqueue', 'dclips']) {
+    for (const begin of ['pointerdown', 'keydown']) $(id).addEventListener(begin, e => {
+      if (e.repeat) return;
+      tooLong = false;
+      if (e.target.closest('button') && (!e.key || e.key === ' ')) drawIn(5000, true);
+    });
+    $(id).addEventListener('click', e => {
+      if (!tooLong) return;
+      tooLong = false;
+      e.stopImmediatePropagation();
+      toast(tr('Held down for too long: nothing was done.'));
+    }, true);
+  }
   for (const end of ['pointerup', 'pointercancel', 'keyup']) addEventListener(end, () => { if (heldDown) drawIn(50); });
 
   /** Under the lane chosen in the drawer: how long it is and what is left (RW-28). */

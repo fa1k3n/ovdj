@@ -512,6 +512,8 @@ QString OvcpGameTypes::mark() const {
         all << QJsonObject{{"order", QJsonArray::fromStringList(use)}};
     if (!m_game->sport().isEmpty())
         all << QJsonObject{{"sport", m_game->sport()}};
+    if (!m_game->showsScore() || !m_game->showsClock())
+        all << QJsonObject{{"show", QJsonObject{{"score", m_game->showsScore()}, {"clock", m_game->showsClock()}}}};
     // the card, not how far the show has come (#453)
     if (const QJsonObject card = m_game->cardPlan(); !card.isEmpty())
         all << QJsonObject{{"card", card}};
@@ -902,6 +904,10 @@ void OvcpGameTypes::send(const QString &cmd, const QString &what, std::function<
 
 void OvcpGameTypes::setSport(const QString &sport) {
     send("GAMETYPE SPORT " + (sport.isEmpty() ? QString("NONE") : sport), tr("Sport"));
+}
+
+void OvcpGameTypes::setShown(const QString &what, bool on) {
+    send("GAMETYPE SHOW " + what.toUpper() + (on ? " ON" : " OFF"), what == "clock" ? tr("Game clock") : tr("Score"));
 }
 
 void OvcpGameTypes::setShow(const QString &addr, bool on) {

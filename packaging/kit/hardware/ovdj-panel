@@ -48,6 +48,7 @@ RECENT = 60  # s: so long what the engine said last holds for a press of the but
 ASK = 4  # s: so long a press is waited for that says yes, as on the screens
 PAIR, STATUS = (float(s) for s in os.environ.get("OVDJ_PANEL_PAGES", "60,30").split(","))  # s: so long a page that was turned to stays (#764)
 CAME = 4  # s: so long it says who has just been let in
+SETTLED = 4  # s: Engine looks at the box's network every other second, and when it starts, so it knows by then where the box is (#840)
 
 # to delete everything (#666)
 HELD = 3  # s: so long the button is held before it asks, whether to shut down or, held from when this program starts, to delete everything
@@ -1285,7 +1286,7 @@ class Mind:
         there, new_one, new_at = None, None, -CAME  # who had paired when the pairing page came; who came by it, and when
         heat, felt = None, -99
         level, level_at = output_level(), -CHANGED
-        next_look, was_on = 0, network()
+        next_look, was_on, sure, was_idle, gone = 0, network(), 0, False, True
         while True:
             now = time.monotonic()
             since = self.hold.since if self.hold.since != self.hold.done else None
@@ -1321,7 +1322,7 @@ class Mind:
                 self.awake = time.monotonic()
                 if what in ("pair", "status", "main"):
                     turned, back = what if what != "main" else None, time.monotonic() + (PAIR if what == "pair" else STATUS)
-                    new_at, next_look = -CAME, 0
+                    new_at, next_look, felt = -CAME, 0, -99
                 elif what == "shut":
                     self.says(*shuts(swedish()))
                     down = time.monotonic() if does(POWEROFF, "shutting down") else None
@@ -1341,12 +1342,17 @@ class Mind:
                 was, known, looked = known, addresses(), time.monotonic()
                 if was != known:
                     asked_wifi = -99
+            if gone and now is not None:
+                sure = time.monotonic() + SETTLED  # one that has just started does not know the network yet
+            gone = now is None
             idle = now is not None and not now.get("screens") and not now.get("playing")
-            if idle and time.monotonic() - asked_wifi >= 60:
+            # also when the last device goes: a new name for the Wi-Fi puts them all out (#890)
+            if idle and (not was_idle or time.monotonic() - asked_wifi >= 60):
                 wifi, asked_wifi = engine.wifi(), time.monotonic()
+            was_idle = idle
             on = network()
             if on != was_on:
-                was_on = on
+                was_on, sure, felt = on, time.monotonic() + SETTLED, -99
                 engine.used()  # the link is another where everything is encrypted
             if there is not None and (paired := engine.paired()) is not None:
                 if fresh := [n for n, at in paired.items() if there.get(n, "") != at]:
@@ -1357,10 +1363,11 @@ class Mind:
             if turned == "status":
                 if time.monotonic() - felt >= 10:
                     heat, felt = engine.heat(), time.monotonic()
-                if wifi is None and on.get("wifi") == "own":
-                    wifi = engine.wifi()
+                    if on.get("wifi") == "own":
+                        wifi = engine.wifi() or wifi  # it may have another name now (#890)
             pair = now is not None and (turned == "pair" or now.get("asking"))
-            pin, code = (engine.pin(), engine.code()) if pair else (None, None)
+            # no code before Engine is sure to know the network: it would lead to where the box was, for as long as it is good
+            pin, code = (engine.pin(), engine.code() if time.monotonic() >= sure else None) if pair else (None, None)
             how = {"engine": now, "waited": waited, "update": update(), "card": usb_card(), "addresses": known, "network": on, "wifi": wifi, "pin": pin, "empty": emptying(),
                 "code": code, "turned": turned, "links": self.links.now, "heat": heat}
             page, light = says(how, sv, int(time.monotonic() / TURN))

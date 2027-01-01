@@ -36,6 +36,7 @@ qt_add_library(ovdj_desktop_core STATIC
     src/ovcpcompleter.h src/ovcpcompleter.cpp
     src/ovcprules.h src/ovcprules.cpp
     src/keyedmodel.h src/keyedmodel.cpp
+    src/heldkeys.h src/heldkeys.cpp
     src/ovcpgame.h src/ovcpgame.cpp
     src/desksound.h src/desksound.cpp
     src/localplay.h src/localplay.cpp
@@ -114,7 +115,7 @@ qt_add_resources(ovdj_desktop_core "fonts" PREFIX "/fonts" BASE fonts FILES font
 qt_add_resources(ovdj_desktop_core "lang" PREFIX "/" BASE ../ovcp-web FILES ../ovcp-web/lang/engine.sv.json)
 # the game types shipped with the app (#49): the web screen's, one source for both
 qt_add_resources(ovdj_desktop_core "gametypes" PREFIX "/gametypes" BASE ../ovcp-web/gametypes FILES
-    ../ovcp-web/gametypes/index.json ../ovcp-web/gametypes/standard.json
+    ../ovcp-web/gametypes/index.json ../ovcp-web/gametypes/standard.json ../ovcp-web/gametypes/party.json
     ../ovcp-web/gametypes/normal-match.json ../ovcp-web/gametypes/f10-poolspel.json
     ../ovcp-web/gametypes/wrestling.json ../ovcp-web/gametypes/handball.json ../ovcp-web/gametypes/basketball.json)
 

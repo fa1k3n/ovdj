@@ -41,6 +41,8 @@ class GameCheck : public QObject {
     Q_PROPERTY(bool playing READ playing NOTIFY changed)
     /// Somebody looks at it: it follows what changes.
     Q_PROPERTY(bool watched READ watched WRITE setWatched NOTIFY watchedChanged)
+    /// The game page shows the score: the check is for a game (#920).
+    Q_PROPERTY(bool game READ game NOTIFY changed)
     /// What is open over the page: "", "songs" or "sound".
     Q_PROPERTY(QString open MEMBER m_open NOTIFY openChanged)
 
@@ -56,6 +58,9 @@ public:
     static constexpr int SoonMs = 500, ToneMs = 1500;
 
     explicit GameCheck(OvcpClient *client, QObject *parent = nullptr);
+    /// Is it a game, or a party where In-game shows no score (#920)? The words say so.
+    void setGame(bool on);
+    bool game() const { return m_game; }
     void setDesk(std::function<Desk()> desk);
 
     bool known() const { return m_known; }
@@ -103,6 +108,7 @@ private:
     QJsonObject line(const QString &check) const;
 
     OvcpClient *m_client;
+    bool m_game = true;
     std::function<Desk()> m_desk;
     QTimer m_soon, m_tone;
     QJsonArray m_checks;

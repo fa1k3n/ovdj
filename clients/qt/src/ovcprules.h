@@ -143,13 +143,14 @@ HandOver handsOver(const QJsonObject &channels);
 QString armCommand(const QString &how, const QJsonObject &now);
 /// Has the lane played this clip already (its cover is gray then)?
 bool played(const QJsonObject &lane, const QString &clip);
-/// The game clock within its period: `clock` is the total time ("27:00" is 7:00 into the 2nd period).
-QString clockInPeriod(const QString &clock, const QJsonValue &period, const QJsonObject &format = {});
+/// The game clock within its period: `clock` is the total time ("27:00" is 7:00 into the 2nd period). `span`, here and below: where the
+/// period begins and how long it is, when the site says so, whatever the format says (#870).
+QString clockInPeriod(const QString &clock, const QJsonValue &period, const QJsonObject &format = {}, const QJsonObject &span = {});
 /// How long the period is, in seconds (before the game the 1st one); -1 in an overtime of unknown length.
-int periodLength(const QJsonValue &period, const QJsonObject &format = {});
+int periodLength(const QJsonValue &period, const QJsonObject &format = {}, const QJsonObject &span = {});
 /// The clock set by hand (#687): `typed` is the time within the period, "12:47" or "1247". The command has the total time, and
 /// begins the 1st period when none has; empty when it is no time, or one after the period's end.
-QString clockCommand(const QString &typed, const QJsonValue &period, const QJsonObject &format = {});
+QString clockCommand(const QString &typed, const QJsonValue &period, const QJsonObject &format = {}, const QJsonObject &span = {});
 /// How the game is played (#289), as the server says it; 3 × 20 with a server that does not.
 struct GameFormat {
     int periods = 3, length = 1200, intermission = 0;
@@ -234,7 +235,11 @@ struct LaneMix {
 };
 QList<LaneMix> laneMixes(const QList<LaneSong> &songs);
 /// LOADBG for a played entry, as it was: its part of the song and how it starts.
-QString loadAgain(const QString &addr, const QJsonObject &entry, int at);
+/// A song with no part of its own takes the in and out points it has in Tracks, unless `start` is given: then it is whole again, as it was (#858).
+/// That is where the song starts on the lane now, so that it stays so.
+QString loadAgain(const QString &addr, const QJsonObject &entry, int at, std::optional<qint64> start = {});
+/// Where a song with no part of its own starts on the lane.
+qint64 startOn(const QJsonObject &lane, const QString &clip);
 /// The songs of a lane's plan as the server gives them: the n-th is at n - 1.
 QJsonArray planOf(const QJsonObject &lane);
 /// LOADBG that puts an edited song in the place of the `at`-th of the plan.

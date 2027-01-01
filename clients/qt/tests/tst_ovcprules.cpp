@@ -249,6 +249,13 @@ private slots:
         // the clock by hand (#687), written within the period and sent as the total time
         const QJsonObject handball{{"periods", 2}, {"length", "30:00"}, {"overtime", "none"}}, open{{"periods", 2}, {"length", "20:00"}, {"overtime", "open"}};
         QCOMPARE(clockCommand("28:55", 1, handball), "MATCH SET CLOCK 28:55");
+        // the site's periods are shorter than the format's (#870)
+        const QJsonObject second{{"from", "25:00"}, {"length", "25:00"}};
+        QCOMPARE(clockInPeriod("28:00", 2, handball, second), "3:00");
+        QCOMPARE(clockInPeriod("30:00", 2, handball, second), "5:00");
+        QCOMPARE(periodLength(2, handball, second), 1500);
+        QCOMPARE(clockCommand("3:00", 2, handball, second), "MATCH SET CLOCK 28:00");
+        QCOMPARE(clockCommand("25:01", 2, handball, second), "");
         QCOMPARE(clockCommand("8:55", 2, handball), "MATCH SET CLOCK 38:55");
         QCOMPARE(clockCommand("855", 2, handball), "MATCH SET CLOCK 38:55");
         QCOMPARE(clockCommand(" 30.00 ", 2, handball), "MATCH SET CLOCK 60:00");
@@ -563,6 +570,10 @@ private slots:
         QCOMPARE(plansTo({{"1-60", lane}}, {{"1-60", planOf(J(R"({"waiting":[{"clip":"b"},{"clip":"a"},{"clip":"c"},{"clip":"d"}]})"))}}).value_or(QStringList("none")),
                  QStringList({"MOVE 1-60 PLAN 1 2"}));
         QVERIFY(!plansTo({{"1-60", lane}}, {{"1-60", planOf(J(R"({"waiting":[{"clip":"a"},{"clip":"c"},{"clip":"d"}]})"))}}));
+        // a song that was whole is whole again, and not cut to the points it has in Tracks (#858); where it starts on the lane is left as it is
+        const QJsonObject left = J(R"({"starts":{"b":3000},"background":{"clip":"c","seek":0}})");
+        QCOMPARE(plansTo({{"1-60", left}}, {{"1-60", planOf(J(R"({"waiting":[{"clip":"a","seek":0},{"clip":"b","seek":0},{"clip":"c","seek":0}]})"))}}).value_or(QStringList("none")),
+                 QStringList({"LOADBG 1-60 a SEEK 0 PLAN 1", "LOADBG 1-60 b SEEK 3000 PLAN 2"}));
     }
     // Requirements: DC-127. A cut between two parts that nothing was done to since is healed.
     void aLaneThatPlaysIsStuck() { // #316
