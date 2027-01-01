@@ -171,7 +171,7 @@ import selectors, socket, sys
 sel = selectors.DefaultSelector()
 for p in (22, 80, 443, 445, 554, 9100):
     s = socket.create_server(("::", p), family=socket.AF_INET6, dualstack_ipv6=True); sel.register(s, selectors.EVENT_READ, "tcp")
-s = socket.create_server((sys.argv[1] if sys.argv[1] != "192.168.91.2" else "203.0.113.2", 7)); sel.register(s, selectors.EVENT_READ, "stays")
+s = socket.create_server(("203.0.113.2" if sys.argv[1] == "192.168.91.2" else sys.argv[1], 7)); sel.register(s, selectors.EVENT_READ, "stays")
 for p in (53, 123, 9999):
     s = socket.socket(socket.AF_INET, socket.SOCK_DGRAM); s.setsockopt(socket.SOL_SOCKET, socket.SO_REUSEADDR, 1); s.setsockopt(socket.SOL_SOCKET, socket.SO_REUSEPORT, 1)
     s.bind((sys.argv[1], p)); sel.register(s, selectors.EVENT_READ, p)
@@ -204,6 +204,7 @@ devices() {   # what the kit reaches, a word for each
         for p in 22 80 443 445 554 9100; do if tcp $who 192.168.91.2 $p; then echo "$who to $p;"; fi; done
         for p in 203.0.113.2 2001:db8:91::2 2001:db8:99::7 10.42.0.77 fd00:42::77; do if tcp $who $p 443; then echo "$who to $p;"; fi; done
         for p in 53 123 9999; do if udp $who 192.168.91.2 $p; then echo "$who to UDP $p;"; fi; done
+        if tcp $who 192.168.92.1 443; then echo "$who to the router;"; fi
     done
 }
 found=$(devices)
@@ -231,7 +232,8 @@ sleep 1
 nmcli connection add type ethernet ifname cable2 con-name cable2 ipv4.method auto ipv6.method disabled >/dev/null
 good "an address from the venue's router" nmcli --wait 30 connection up cable2
 good "the same address again, when half of its time is over" bash -c 'for i in $(seq 90); do [ "$(grep -c DHCPACK /tmp/router)" -ge 2 ] && exit; sleep 1; done; cat /tmp/router; exit 1'
-if tcp root 192.168.92.1 53 || udp ovdj 192.168.92.1 67; then echo "FAILED: the kit reaches that router" >&2; wrong=1; fi
+at router python3 /tmp/devices.py 192.168.92.1 >>/tmp/devices.log 2>&1 &
+sleep 1
 # What was opened before the kit knew of a network does not go on. And a new version of the rules is read while it runs, as dnf has it done
 good "a connection from before its network was known is cut" bash -c 'systemctl stop ovdj-kit-near; nft flush set inet ovdj-kit-out near
 python3 - <<P
@@ -254,7 +256,7 @@ found=$(devices)
 if [ -z "$found" ]; then echo "ok nor with the firewall stopped"; else echo "FAILED: with the firewall stopped the kit reaches: "$found >&2; wrong=1; fi
 nft delete table inet ovdj-kit-out 2>/dev/null || true
 found=$(devices)
-for w in "ovdj to 445;" "root to 9100;" "ovdj to 203.0.113.2;" "ovdj to 2001:db8:91::2;" "ovdj to 10.42.0.77;" "ovdj to UDP 9999;"; do
+for w in "ovdj to 445;" "root to 9100;" "ovdj to 203.0.113.2;" "ovdj to 2001:db8:91::2;" "ovdj to 10.42.0.77;" "ovdj to UDP 9999;" "ovdj to the router;" "root to the router;"; do
     [[ $found == *"$w"* ]] || { echo "FAILED: without the rule it is not \"$w\" either, so this shows nothing" >&2; wrong=1; }
 done
 lock
