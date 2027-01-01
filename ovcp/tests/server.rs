@@ -1114,7 +1114,7 @@ async fn too_many_connections_are_turned_away_and_the_others_go_on() {
         assert_eq!(s.next().await, "PONG");
     };
     ping(&mut desk).await;
-    // One other computer has 64, on both ports together.
+    // One other computer has 64, on all ports together.
     let mut far = Vec::new();
     for n in 0..64 {
         far.push(TcpScreen::over(from_elsewhere(if n % 2 == 0 { tcp_at } else { ws_at }).await));
@@ -1192,22 +1192,26 @@ async fn a_file_that_nobody_takes_is_not_kept_waiting_and_a_slow_one_gets_it_all
     let at = ws.local_addr().unwrap();
     tokio::spawn(serve(net, tcp, ws, Some(dir.path().to_path_buf())));
     let ask = async || {
-        let mut c = TcpStream::connect(at).await.unwrap();
+        // little room of its own, so that what is not read waits at the engine
+        let sock = tokio::net::TcpSocket::new_v4().unwrap();
+        sock.set_recv_buffer_size(16 << 10).unwrap();
+        let mut c = sock.connect(at).await.unwrap();
         c.write_all(b"GET /big HTTP/1.1\r\nHost: 127.0.0.1\r\n\r\n").await.unwrap();
         c
     };
     let (mut none, mut slow) = (ask().await, ask().await);
-    // longer than the limit in all, and never silent for so long
-    let (mut got, mut b, began) = (0, vec![0; 2 << 20], tokio::time::Instant::now());
+    // A little at a time for longer than the limit, as on a weak Wi-Fi: so little that there is no room for more at the engine all that
+    // while. Then the rest.
+    let (mut got, mut b, began) = (0, vec![0; 64 << 10], tokio::time::Instant::now());
     while got < SIZE {
         let n = timeout(WAIT, slow.read(&mut b)).await.unwrap().unwrap();
         assert!(n > 0, "closed after {got} bytes");
         got += n;
-        if began.elapsed() < idle * 3 {
-            tokio::time::sleep(idle / 4).await;
+        if began.elapsed() < idle * 4 {
+            tokio::time::sleep(idle / 10).await;
         }
     }
-    assert!(began.elapsed() > idle * 2);
+    assert!(began.elapsed() > idle * 3);
     let n = rest(&mut none).await.expect("open still");
     assert!(n < SIZE, "it was all sent to one that took nothing");
 }
@@ -1436,6 +1440,11 @@ struct Box_ {
 
 /// A box: 127.0.0.1 is itself, 127.0.0.2 a device.
 async fn a_box() -> Box_ {
+    a_box_that_waits(ovcp::server::IDLE).await
+}
+
+/// One that closes connections silent for `idle`.
+async fn a_box_that_waits(idle: Duration) -> Box_ {
     let data = tempfile::tempdir().unwrap();
     std::fs::write(data.path().join("index.html"), "OV DJ Web").unwrap();
     let mut core = ovcp::script::standard();
@@ -1450,7 +1459,7 @@ async fn a_box() -> Box_ {
     let own = ovcp::secure::Own { address: Ipv4Addr::new(127, 0, 0, 9), bits: 8 };
     let now = std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).unwrap().as_secs();
     let identity = ovcp::secure::Identity::open(data.path(), &["ovdj".into()], Some(own), now).unwrap();
-    let net = Net::new(shared.clone()).with_trusted(|ip| ip == IpAddr::V4(Ipv4Addr::LOCALHOST)).with_secure(identity, Some(own));
+    let net = Net::new(shared.clone()).with_trusted(|ip| ip == IpAddr::V4(Ipv4Addr::LOCALHOST)).with_secure(identity, Some(own)).with_idle(idle);
     let mut ports = Vec::new();
     for _ in 0..4 {
         ports.push(tokio::net::TcpListener::bind("0.0.0.0:0").await.unwrap());
@@ -1472,6 +1481,27 @@ impl Box_ {
         let mut here = TcpStream::connect((VENUE, self.plain.0)).await.unwrap();
         let said = tell(&mut here, "PAIR\r\n", "\"seconds\"").await;
         said.split("\"pin\":\"").nth(1).expect(&said)[..6].into()
+    }
+}
+
+/// #864. Requirements: RP-26.
+#[tokio::test]
+async fn the_encrypted_web_port_closes_what_is_silent_too() {
+    let b = a_box_that_waits(Duration::from_millis(600)).await;
+    let at = SocketAddr::from((VENUE, b.secure.1));
+    let mut all = Vec::new();
+    for sends in [&b""[..], b"GET / HTTP/1.1\r\n", b"GET / HTTP/1.1\r\nHost: 127.0.0.1\r\n\r\n"] {
+        let mut c = encrypted(from_elsewhere(at).await).await;
+        c.write_all(sends).await.unwrap();
+        c.flush().await.unwrap();
+        all.push((c, sends.ends_with(b"\r\n\r\n")));
+    }
+    for (mut c, whole) in all {
+        let (mut said, mut b) = (Vec::new(), [0; 4096]);
+        while let Ok(n @ 1..) = timeout(WAIT, c.read(&mut b)).await.expect("open still") {
+            said.extend_from_slice(&b[..n]);
+        }
+        assert_eq!(String::from_utf8_lossy(&said).ends_with("OV DJ Web"), whole);
     }
 }
 

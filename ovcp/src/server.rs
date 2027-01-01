@@ -46,7 +46,7 @@ use crate::vitals::{Delay, Line};
 /// How long a connection may stay silent (not a line, not a frame) before it is closed.
 pub const IDLE: Duration = Duration::from_secs(15);
 
-/// The most connections at once, on both ports together: as many from the server's own machine, and as many from all others. Below the
+/// The most connections at once, on all ports together, MCP's too: as many from the server's own machine, and as many from all others. Below the
 /// 1024 open files a system gives a service, so that there are always some left for the songs.
 const CONNECTIONS: usize = 256;
 /// The most from one other computer. A browser has six and the WebSocket.
@@ -251,20 +251,41 @@ struct Guest {
     sock: Sock,
     place: Place,
     idle: Duration,
-    /// Until when it may leave all that is sent to it: there is no room for more now.
-    full: Option<Pin<Box<tokio::time::Sleep>>>,
+    full: Option<Full>,
+}
+
+/// There is no room for more of what is sent to it.
+struct Full {
+    /// Until when it may take nothing.
+    until: Pin<Box<tokio::time::Sleep>>,
+    /// How much was on its way, and had not come there, when that began.
+    left: Option<u64>,
+    /// So many times more it may, where the system does not say how much is left.
+    more: u8,
 }
 
 impl Guest {
     /// What came of sending: an error once nothing has been taken for [`Guest::idle`], or else it would keep its place for ever (#864).
+    /// There is room again only when much of what waits has gone, which can take longer than that on a weak Wi-Fi. So one that has
+    /// taken something meanwhile goes on.
     fn taken<T>(&mut self, cx: &mut Context<'_>, r: Poll<std::io::Result<T>>) -> Poll<std::io::Result<T>> {
         if r.is_ready() {
             self.full = None;
             return r;
         }
-        let idle = self.idle;
-        let full = self.full.get_or_insert_with(|| Box::pin(tokio::time::sleep(idle)));
-        full.as_mut().poll(cx).map(|()| Err(std::io::ErrorKind::TimedOut.into()))
+        let (idle, left) = (self.idle, || crate::vitals::on_its_way(self.sock.tcp()));
+        let full = self.full.get_or_insert_with(|| Full { until: Box::pin(tokio::time::sleep(idle)), left: left(), more: 3 });
+        while full.until.as_mut().poll(cx).is_ready() {
+            let now = left();
+            match (full.left, now) {
+                (Some(was), Some(is)) if is < was => {}
+                (_, None) if full.more > 0 => full.more -= 1,
+                _ => return Poll::Ready(Err(std::io::ErrorKind::TimedOut.into())),
+            }
+            full.left = now;
+            full.until.as_mut().reset(tokio::time::Instant::now() + idle);
+        }
+        Poll::Pending
     }
 }
 
