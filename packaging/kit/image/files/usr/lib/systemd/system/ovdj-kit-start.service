@@ -7,6 +7,8 @@ Before=systemd-user-sessions.service
 [Service]
 Type=oneshot
 ExecStart=/usr/bin/ovdj-kit start sound
+# it reads in the user's folder, and the whole start waits for this: an update and the emptying too (#891)
+TimeoutStartSec=2min
 
 [Install]
 WantedBy=multi-user.target

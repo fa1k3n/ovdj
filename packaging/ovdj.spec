@@ -273,7 +273,7 @@ if systemctl -q is-enabled ovdj-kit.socket 2>/dev/null; then systemctl enable ov
 %exclude %{_libexecdir}/ovdj/ovdj-kit-near
 %endif
 %license LICENSE OFL-Barlow.txt LICENSE-signalsmith-stretch.txt LICENSE-signalsmith-linear.txt LICENSE-lua.txt
-%doc README.md README-ovcp.md
+%doc README.md README-ovcp.md ovcp/OVCP.md ovcp/docs
 %{_bindir}/ovdj-engine
 %{_libexecdir}/ovdj/
 %{_datadir}/ovdj/

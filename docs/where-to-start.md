@@ -29,10 +29,11 @@ As in [#403](https://github.com/fa1k3n/ovdj/issues/403) (`SPONSOR`) and [#419](h
 | 3 | `ovcp/src/state.rs` | If it is kept over a restart, in a session or in a game type (`gametype.rs`). A file from before has to load |
 | 4 | `ovcp/src/why.rs`, `clients/ovcp-web/lang/engine.en.json`, `engine.sv.json` | Why it is refused, in words |
 | 5 | `ovcp/src/watch.rs` | If the event changes what a device knows of the lanes: a device that goes by events alone has to end up with the same state |
-| 6 | The protocol's reference in [`ovcp/`](../ovcp/README.md) | In the same pull request |
+| 6 | The protocol's reference, [`ovcp/OVCP.md`](../ovcp/OVCP.md) | In the same pull request |
 | 7 | `clients/qt/src/ovcpcompleter.cpp` | The OVCP terminal's suggestions |
-| 8 | `ovcp/src/mcp.rs` | Only if a model is to have it ([MCP](../ovcp/README.md)): `planning()` says what it may send, and the tools are there |
+| 8 | `ovcp/src/mcp.rs` | Only if a model is to have it ([MCP](../ovcp/docs/mcp.md)): `planning()` says what it may send, and the tools are there |
 | 9 | `clients/ovcp-web/dev/fake.mjs` | The fake server, if OV DJ Web uses it |
+| 10 | `Secret` in `ovcp/src/line.rs`, and the pattern `secret` in `clients/qt/src/ovcpclient.cpp` | Only if it carries a password or a token: then Engine never prints it, and the OVCP terminal does not show it. No test fails when one is forgotten ([#878](https://github.com/fa1k3n/ovdj/issues/878)) |
 
 **A command that needs the disk, the network or root** is not done in the hub, which would stand still meanwhile. It goes on as a job, and is answered when that is done. As in
 [#741](https://github.com/fa1k3n/ovdj/pull/741) (the output level) and [#829](https://github.com/fa1k3n/ovdj/pull/829) (the password):
@@ -61,7 +62,7 @@ As in [#533](https://github.com/fa1k3n/ovdj/issues/533) (`[gametime.gpio]`). Ask
 | 1 | `ovcp/src/config.rs` | The key, its default and its check. A wrong value is told with its line, and stops Engine at the start, not in a game |
 | 2 | `ovcp/default.example.toml` | The key with what it does, as a comment. A test in `config.rs` reads this file |
 | 3 | `ovcp/src/main.rs` | To where it is used, and the option on the command line if there is one |
-| 4 | The table of keys in the engine's pages, [`ovcp/`](../ovcp/README.md) | In the same pull request |
+| 4 | The table of keys, [`ovcp/docs/setup.md`](../ovcp/docs/setup.md) | In the same pull request |
 | 5 | `packaging/kit/ovdj-kit` | Only if the box has another value: it writes the box's own file |
 
 **Tests:** the unit tests in `config.rs`, and `ovcp/tests/setup.rs`, which starts the program itself with a setup file. `cargo test --locked -p ovdj-engine --all-features`. The box: `packaging/kit/test.sh`.
@@ -112,7 +113,7 @@ has no Swedish.
 | 4 | `packaging/check-rpm.sh` | The package has to have it. `packaging/ovdj.spec` takes every file of the folder |
 | 5 | `ovcp/src/gametype.rs` | The tests there have a list of the shipped ones, and which of them are not hockey |
 | 6 | `clients/qt/tests/tst_ovcpviews.cpp`, `thePresetsOfTheFolder` | The same list as the desk shows it (`theirs`), and the places in `presets()[…]` after it, which move by one |
-| 7 | The list of game types in the engine's pages, [`ovcp/`](../ovcp/README.md), and in `packaging/ovdj.spec` | |
+| 7 | The list of game types in [`ovcp/OVCP.md`](../ovcp/OVCP.md#game-types), and in `packaging/ovdj.spec` | |
 
 **For a new sport** also these, as in [#476](https://github.com/fa1k3n/ovdj/pull/476) (handball and basketball, [#454](https://github.com/fa1k3n/ovdj/issues/454) and [#455](https://github.com/fa1k3n/ovdj/issues/455)):
 
@@ -125,7 +126,7 @@ has no Swedish.
 | 5 | Where `sport()` and `m_sport` are asked for in `clients/qt/src/ovcpgame.cpp` and `ovcpviews.cpp` | The same in the desk |
 | 6 | `clients/ovcp-web/lang/web.sv.json`, `clients/qt/i18n/ovdj_sv.ts` | The Swedish of the new words |
 | 7 | `ovcp/src/game.rs`, `ovcp/scripts/` | Only if its events or its clock are others than there are: #476 changed both, and `hub.rs` |
-| 8 | The protocol's reference in [`ovcp/`](../ovcp/README.md), `GAMETYPE SPORT` | The list of the sports that the devices have a picture for |
+| 8 | The protocol's reference, [`ovcp/OVCP.md`](../ovcp/OVCP.md), `GAMETYPE SPORT` | The list of the sports that the devices have a picture for |
 
 Engine itself takes any word for a sport (`GAMETYPE SPORT`), so nothing there fails when one of these is forgotten: look at both apps with the game type loaded.
 
@@ -139,7 +140,7 @@ As in [#405](https://github.com/fa1k3n/ovdj/issues/405) (the countdown).
 
 | | File | What |
 |---|---|---|
-| 1 | `ovcp/scripts/name.lua` | The script: its name and texts in English and Swedish, its parameters, `run`. How one is written is in the engine's pages, [`ovcp/`](../ovcp/README.md) |
+| 1 | `ovcp/scripts/name.lua` | The script: its name and texts in English and Swedish, its parameters, `run`. How one is written is in [`ovcp/docs/automation.md`](../ovcp/docs/automation.md) |
 | 2 | `ovcp/src/automation.rs` | In the list of shipped scripts at the top. Something new that a script can hear or ask for is here too, and fed from `hub.rs` (`happen`) |
 | 3 | `ovcp/src/line.rs`, `for_scripts` | Only if it sends a command that no script may send yet |
 | 4 | `ovcp/tests/sessions/57-automation.ovcp` | The number of scripts and a line for each shipped one: it fails without the new one |

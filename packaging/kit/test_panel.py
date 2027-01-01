@@ -805,6 +805,10 @@ while True:
         # and while the page is there
         self.engine.network = {"wifi": "own", "own": "Rink 2", "password": "wkmfr-tbqzd-hnxya"}
         self.shows("Rink 2, its own", within=13)
+        # the page opened again, sooner than it asks by itself
+        self.engine.network = {"wifi": "own", "own": "Rink 4", "password": "wkmfr-tbqzd-hnxya"}
+        self.push(), self.push(), self.push()
+        self.shows("Rink 4, its own", within=3)
         # from the venue's to its own: at once
         self.engine.network = {"wifi": "own", "own": "Rink 3", "password": "wkmfr-tbqzd-hnxya"}
         (self.t / "network").write_text("wifi own\naddress 10.42.0.1\nvenue Norrvik\n")

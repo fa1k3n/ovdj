@@ -161,7 +161,9 @@ at venue ip addr add 198.51.100.7/32 dev lo; at venue ip -6 addr add 2001:db8:99
 at phone ip -6 addr add fd00:42::77/64 dev wifi-far nodad
 nmcli connection modify cable ipv4.addresses 192.168.91.1/24,203.0.113.1/24 ipv6.method manual ipv6.addresses 2001:db8:91::1/64 ipv6.gateway 2001:db8:91::2
 nmcli --wait 30 connection up cable >/dev/null
-ip -6 addr add fd00:42::1/64 dev wifi nodad 2>/dev/null || true
+# NetworkManager turns IPv6 off on the kit's own network, and the rule is to hold without that too
+sysctl -qw net.ipv6.conf.wifi.disable_ipv6=0
+ip -6 addr add fd00:42::1/64 dev wifi nodad
 # the container has a way out of its own, which would be taken otherwise; and another name than a kit
 ip route replace 198.51.100.7 via 192.168.91.2
 busctl call org.freedesktop.Avahi / org.freedesktop.Avahi.Server SetHostName s ovdj
@@ -256,7 +258,7 @@ found=$(devices)
 if [ -z "$found" ]; then echo "ok nor with the firewall stopped"; else echo "FAILED: with the firewall stopped the kit reaches: "$found >&2; wrong=1; fi
 nft delete table inet ovdj-kit-out 2>/dev/null || true
 found=$(devices)
-for w in "ovdj to 445;" "root to 9100;" "ovdj to 203.0.113.2;" "ovdj to 2001:db8:91::2;" "ovdj to 10.42.0.77;" "ovdj to UDP 9999;" "ovdj to the router;" "root to the router;"; do
+for w in "ovdj to 445;" "root to 9100;" "ovdj to 203.0.113.2;" "ovdj to 2001:db8:91::2;" "ovdj to 10.42.0.77;" "ovdj to fd00:42::77;" "ovdj to UDP 9999;" "ovdj to the router;" "root to the router;"; do
     [[ $found == *"$w"* ]] || { echo "FAILED: without the rule it is not \"$w\" either, so this shows nothing" >&2; wrong=1; }
 done
 lock
