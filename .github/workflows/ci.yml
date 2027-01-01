@@ -87,7 +87,7 @@ jobs:
       - name: Desktop client
         run: |
           cmake -S clients/qt -B clients/qt/build -G Ninja -DCMAKE_CXX_COMPILER_LAUNCHER=ccache
-          cmake --build clients/qt/build --target ovdj-desktop
+          cmake --build clients/qt/build --target ovdj-desktop tst_language
       - name: The desk starts, with every page, and has its texts in every language
         run: ctest --test-dir clients/qt/build --output-on-failure --no-tests=error -R '^(desk-starts|language)$'
       - uses: actions/cache/save@v4

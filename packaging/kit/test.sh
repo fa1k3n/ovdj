@@ -247,7 +247,7 @@ grep -qx autoconnect=false "$own" || bad "NetworkManager takes the kit's own net
 grep -qx autoconnect-retries=0 "$venue" || bad "it gives up the venue's network"
 told=$T/root/run/ovdj-network; touch "$T/on-venue"; : >"$LOG"
 OVDJ_KIT_FIRST=2 OVDJ_KIT_GONE=2 OVDJ_KIT_LOOK=0.2 "$here/ovdj-kit" watch >"$T/watched" 2>&1 & watching=$!
-until_told() { local i; touch "$told"; for i in {1..60}; do [ "$(tr '\n' '|' 2>/dev/null <"$told" || true)" != "$1" ] || return 0; sleep 0.1; done; bad "it tells $(cat "$told"), and not $1"; }
+until_told() { touch "$told"; for _ in {1..60}; do [ "$(tr '\n' '|' 2>/dev/null <"$told" || true)" != "$1" ] || return 0; sleep 0.1; done; bad "it tells $(cat "$told"), and not $1"; }
 until_told "wifi venue|venue Norrvik Arena|address 192.168.7.31|"
 mv "$T/on-venue" "$T/on-nothing"; until_told "wifi venue|venue Norrvik Arena|"
 sleep 0.5; mv "$T/on-nothing" "$T/on-venue"; until_told "wifi venue|venue Norrvik Arena|address 192.168.7.31|"

@@ -1,5 +1,5 @@
 #!/bin/bash
-# shellcheck on every shell script here, whatever it is called (#851): what has a first line for a shell, or ends in .sh.
+# Runs shellcheck on every shell script here, whatever it is called (#851): what has a first line for a shell, or ends in .sh.
 # From the level "warning"; its notes are matters of taste. On Fedora: dnf install ShellCheck
 #   packaging/shellcheck.sh
 set -euo pipefail
