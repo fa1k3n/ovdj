@@ -979,14 +979,18 @@ impl Spotify {
     }
 
     /// Go on with take `n` (paused at `ms`): resumed when it still has the player, else loaded again at `ms`,
-    /// which gives a new take.
+    /// which gives a new take. When that fails it is a [`Failure`] too.
     pub fn resume_take(&self, n: u64, uri: &str, ms: u64) -> Result<u64, String> {
         #[cfg(feature = "browser")]
         let gone = !is_demo(uri) && self.line.lock().unwrap().gone;
         #[cfg(not(feature = "browser"))]
         let gone = false;
         if gone || !self.has(n) {
-            return self.take(uri, ms);
+            return self.take(uri, ms).inspect_err(|why| {
+                // the lane plays already, and waits for nothing more: it has to hear that nothing comes
+                self.stop_take(n);
+                let _ = self.fails.send(Failure { path: uri.to_string(), text: why.clone() });
+            });
         }
         self.pcm.clear();
         #[cfg(feature = "browser")]
@@ -1232,17 +1236,18 @@ impl Spotify {
 
     /// Send to the player page; false when it is not connected.
     fn to_page(&self, m: &browser::ToPage) -> bool {
-        {
-            let mut line = self.line.lock().unwrap();
-            match m {
-                browser::ToPage::Resume => line.sounding = true,
-                browser::ToPage::Load { play, .. } => (line.sounding, line.loading, line.gone) = (false, *play, false),
-                browser::ToPage::Pause => (line.sounding, line.loading) = (false, false),
-                _ => {}
-            }
-        }
+        // held while it is sent, as the page may answer at once
+        let mut line = self.line.lock().unwrap();
         let pages = self.pages.lock().unwrap();
-        pages.last().is_some_and(|tx| tx.send(serde_json::to_string(m).expect("json")).is_ok())
+        let sent = pages.last().is_some_and(|tx| tx.send(serde_json::to_string(m).expect("json")).is_ok());
+        match m {
+            browser::ToPage::Resume => line.sounding = true,
+            // one that reaches no page changes nothing of what the last one had
+            browser::ToPage::Load { play, .. } if sent => (line.sounding, line.loading, line.gone) = (false, *play, false),
+            browser::ToPage::Pause => (line.sounding, line.loading) = (false, false),
+            _ => {}
+        }
+        sent
     }
 
     /// Is this the key the server gave its own player page?
@@ -1388,7 +1393,10 @@ impl Spotify {
         if !why.starts_with(webapi::AWAY) {
             return self.lost(self.who(), why);
         }
-        self.set("connecting", self.who(), Some(why.into()), None);
+        // what the player says is wrong is so still, whatever becomes of the token
+        if self.status().state != "error" {
+            self.set("connecting", self.who(), Some(why.into()), None);
+        }
         let (me, turn) = (self.clone(), self.turn.load(Ordering::SeqCst));
         if self.renewing.swap(turn, Ordering::SeqCst) == turn {
             return;
@@ -1409,10 +1417,15 @@ impl Spotify {
                 Some(Ok(token)) => {
                     tracing::info!("spotify: the login is renewed");
                     me.to_page(&browser::ToPage::Token { token });
-                    // the player is registered still, and says so only once
-                    let there = me.device.lock().unwrap().is_some() && !me.line.lock().unwrap().lost;
-                    if there && me.status().state == "connecting" {
-                        me.set("ready", me.who(), None, None);
+                    let st = me.status();
+                    if st.state == "connecting" && st.text.is_some_and(|t| t.starts_with(webapi::AWAY)) {
+                        // a player that is registered says so only once
+                        let (there, lost) = (me.device.lock().unwrap().is_some(), me.line.lock().unwrap().lost);
+                        match (there, lost) {
+                            (true, false) => me.set("ready", me.who(), None, None),
+                            (true, true) => me.set("connecting", me.who(), Some(msg!("spotify.connection_lost")), None),
+                            _ => me.set("connecting", me.who(), Some(msg!("spotify.starting")), None),
+                        }
                     }
                 }
                 Some(Err(e)) => me.lost(me.who(), e),
@@ -2095,6 +2108,7 @@ mod tests {
             s.page_gone(&tx);
             secs(60).await;
             assert!(fails.try_recv().is_err());
+            assert!(s.take(B, 0).is_err(), "another song, which reaches no page, does not change that");
             let (tx, mut rx) = s.page_attach();
             s.page_said(ready).await;
             let again = s.resume_take(n, A, 30_000).unwrap();
@@ -2103,6 +2117,21 @@ mod tests {
             s.pause_take(again);
             assert_eq!(s.resume_take(again, A, 31_000).unwrap(), again, "the new page has it now");
             assert_eq!(told(&mut rx), [PAUSE, RESUME]);
+            // played on before there is a new page: it fails, and is loaded when it is asked for once more
+            s.pause_take(again);
+            s.page_gone(&tx);
+            secs(5).await;
+            assert!(s.resume_take(again, A, 32_000).is_err());
+            assert_eq!(fails.try_recv().unwrap().path, A);
+            let (tx, mut rx) = s.page_attach();
+            s.page_said(ready).await;
+            let n = s.resume_take(again, A, 32_000).unwrap();
+            assert_eq!(told(&mut rx), [load(A, 32_000, true)]);
+            s.page_said(&loaded).await;
+            assert!(s.has(n));
+            s.pcm().push_live(&[0.2, 0.2], 100);
+            secs(60).await;
+            assert!(fails.try_recv().is_err());
             // only the line to the page was away for a moment: the song is heard all the time
             s.page_gone(&tx);
             for _ in 0..2 {
@@ -2169,6 +2198,16 @@ mod tests {
             assert_eq!(s.status().state, "connecting");
             tokio::time::sleep(AGAIN * 10).await;
             assert_eq!((s.status().state, s.access().await.as_deref()), ("connecting", Ok("new")));
+            assert_eq!(s.status().text.unwrap().id(), Some("spotify.starting"), "Spotify is reached again");
+            // what the player said is wrong stays
+            let s = worn_out(renews(&[(503, "{}"), (200, TOKEN_ANSWER)]).await);
+            let (_tx, mut rx) = s.page_attach();
+            s.page_said(r#"{"ev":"ready","device":"d1"}"#).await;
+            s.page_said(r#"{"ev":"error","kind":"account","message":"Premium"}"#).await;
+            s.page_said(r#"{"ev":"token"}"#).await;
+            tokio::time::sleep(AGAIN * 10).await;
+            assert_eq!(told(&mut rx), [r#"{"op":"token","token":"new"}"#]);
+            assert_eq!((s.status().state, s.status().text.unwrap().id()), ("error", Some("spotify.account")));
         }
 
         /// Requirements: SP-04.
