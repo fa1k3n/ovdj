@@ -60,7 +60,7 @@ channel the venue lacks is `401 LANE ERROR channel 3 is not in Engine's setup (d
 | `[gametime.gpio]` | no table | The arena's scoreboard on a GPIO of this computer (#533): `pin` (`27`, the GPIO's number), `running` (`"low"`: the level while the clock runs, or `"high"`), `debounce` (`20` ms), or `file`, a file with `1` while the clock runs, else `0`, in place of a pin. Read at every start, as it says what is wired; alone it also feeds the game time at the first start. The engine's user has to be in the group that may read the GPIOs (`gpio`) |
 | `[matchdata.ovr]` | no table | OVR feeds the match data (events, line-ups); `MATCH MATCHDATA` |
 | `ovr.district` | `15` | The district whose games `MATCH GAMES` lists, its number on the site; 15 is Stockholm |
-| `ovr.game` | none | The game to follow, its id on the site; else a device sends `MATCH GAME ID`. `--game` |
+| `ovr.game` | none | The game to follow at the first start, before there is a saved state, its id on the site; later starts keep what `MATCH GAME` chose. `--game`: at every start |
 | `[gametime.profixio]`, `[gametime.genius]`, `[matchdata.…]` | no table | As with `ovr`, from another site (#467); all tables name the same one |
 | `profixio.organisation` | `"SHF"` | The federation whose games are listed: `SHF` (handball) or `SBBF` (basketball) |
 | `profixio.club`, `profixio.venue` | none | Only this club's games, or this hall's: their numbers on the site |

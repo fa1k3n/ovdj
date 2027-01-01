@@ -290,7 +290,7 @@ change it; only edits do. A song's place in it is counted from 1, the ones that 
 | Command | What it does |
 |---|---|
 | `CUE ch-layer n` | the n-th is the next one played |
-| `LOADBG ch-layer clip … PLAN n` | puts a song in as the n-th; with `REPLACE`, in the place of the n-th |
+| `LOADBG ch-layer clip … PLAN n` | puts a song in as the n-th, with its own in and out points as when it is added last; with `REPLACE`, in the place of the n-th |
 | `MOVE ch-layer PLAN from to [COUNT n] [TO ch-layer]` | moves songs; `to` is counted without them |
 | `CLEAR ch-layer PLAN n [COUNT n]` | takes songs out |
 
@@ -564,7 +564,9 @@ time when it was there at the first scan; for a streaming track, when it was loo
 
 - `added`: clips that are new, files that are back, the new names of renamed files, and clips of which something is new (ask `CINF` again).
 - `removed`: clips whose file is gone. A cue or waiting song with such a file has `"missing": true`.
-- `renamed`: the old name has left `CLS`; everything that held it now holds the new name.
+- `renamed`: everything that held the old name now holds the new one. They are all at once: songs numbered anew can give `1` → `2` and `2` → `3`,
+  and a name that another song has now is in `added` too, not in `removed` (#860). A song that was edited while a copy of it as it was is put
+  beside it keeps its name.
 
 After it, each lane that holds such a clip sends `LOADBG` and `WAITING` again. When a file's tempo has been measured: `TEMPO {"clip","tempo"}`.
 
@@ -946,7 +948,7 @@ every new "Last update").
 
 **MATCHINFO** is
 
-    {"score":{"home":2,"away":1},"period":2,"clock":"33:10","left":"06:50","running":null,"overtime":null,"final":false,
+    {"score":{"home":2,"away":1},"period":2,"clock":"33:10","left":"06:50","running":null,"overtime":null,"span":null,"final":false,
      "timeouts":{"home":1,"away":0},
      "gametime":{"adapter":"ovr","state":"ok"},"matchdata":{"adapter":"ovr","state":"ok","score":{"home":2,"away":1}},"mismatch":false,"scoreboard":null,
      "home":{"name":"Testby HC","code":"TBY"},"away":{…},
@@ -955,7 +957,9 @@ every new "Last update").
 `clock` is the total game time (`27:00` is 7 minutes into the 2nd period), as the event clocks are: the site
 shows the time within the period over the score, and the periods before are added; it is never before the last
 event. It moves only when the site reports (or by hand), and is null after the game. `left` is the time left in the period (null when it is not known, as in an overtime of
-unknown length). `period` is 1 to the format's last, then `"OT"`; 0 before the game. `format` is how the game is played (#289):
+unknown length). `span` is where the period begins on the total clock and how long it is, `{"from":"25:00","length":"25:00"}`, when the
+site says so (Profixio and Genius Sports do), also when the clock goes on by hand from there: then `clock` and `left` go by it and not by the format, which may have longer periods
+(#870). Else it is null. `period` is 1 to the format's last, then `"OT"`; 0 before the game. `format` is how the game is played (#289):
 `{"name","periods","length","intermission","overtime","shootout"}`, `overtime` being `"none"`, `"open"` (there is one, its length is not known) or its
 length. `overtime` beside it is the length alone, as reported, else the format's. The match state has every format in `formats`, with
 `built_in`; `101 MATCHFORMATS` brings the list again when it changed. The format is kept with the game, as the teams by hand are; an event's own

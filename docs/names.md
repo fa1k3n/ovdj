@@ -147,7 +147,6 @@ Every text that the two apps' catalogues both have (473 at 9c033e1d, `{n}` and `
 | The score | Ställningen | Ställning | Ställning |
 | The line-up is not out yet | har inte lämnat laguppställningen | har inte lagt ut laguppställningen | har inte lagt ut laguppställningen |
 | Events not read out yet | inte lästa | olästa | olästa |
-| A game in the list of games | later, live, final, in English (#949) | senare, pågår, slut | senare, pågår, slut. "Live" is the match data that comes in |
 | Teams set | Lagen är satta | Lagen är inställda | Lagen är inställda |
 | Use these teams | Använd lagen | Använd de här lagen | Använd de här lagen |
 | The size of the shortcuts' text | Genvägarnas text | Genvägstext | Genvägarnas text |
