@@ -15,7 +15,7 @@ use tokio::io::{AsyncBufReadExt, AsyncWriteExt, BufReader, Lines};
 use tokio::net::UnixStream;
 use tokio::net::unix::OwnedReadHalf;
 
-use crate::door::{Done, Job, JobOp};
+use crate::door::{Done, Job, JobOp, Out};
 use crate::handle::Shared;
 use crate::line::{NetworkOp, OutputLevel, UpdateOp};
 

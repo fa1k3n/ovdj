@@ -380,7 +380,10 @@ async fn what_a_kit_said_before_a_join_is_not_told_while_it_joins() {
         }
     }
     for v in &said {
-        assert_eq!((&v["wifi"], &v["venue"], &v["address"], &v["qr"]), (&"venue".into(), &"Norrvik Arena".into(), &serde_json::Value::Null, &serde_json::Value::Null));
+        assert_eq!(
+            (&v["wifi"], &v["venue"], &v["address"], &v["qr"]),
+            (&"venue".into(), &"Norrvik Arena".into(), &serde_json::Value::Null, &serde_json::Value::Null)
+        );
     }
     let mut heard = Vec::new();
     while heard.len() < 2 {
