@@ -286,7 +286,7 @@ private slots:
         // a lane's state on its pad
         QCOMPARE(laneView(J(R"({"foreground":{"clip":"a","paused":false}})")).st, "playing");
         QCOMPARE(laneView(J(R"({"foreground":{"clip":"a","paused":true}})")).label, "Paused");
-        QCOMPARE(laneView(J(R"({"suspended":{"clip":"a"}})")).label, "Covered");
+        QCOMPARE(laneView(J(R"({"suspended":{"clip":"a"}})")).label, ""); // its edge says it (#837)
         QCOMPARE(laneView(J(R"({"background":{"clip":"b"},"coming":"b"})")).label, "Loading …");
         QCOMPARE(laneView(J(R"({"background":{"clip":"b"}})")).clip, "b");
         QCOMPARE(laneView(J(R"({"waiting":[{"clip":"w"}]})")).st, "cued");

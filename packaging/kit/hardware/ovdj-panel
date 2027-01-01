@@ -99,7 +99,7 @@ SWEDISH = {
     "Password for the Wi-Fi": "Lösenord till Wi-Fi",
     "PIN for the new device": "PIN till den nya enheten",
     "Pair a phone": "Parkoppla en mobil",
-    "Scan, or type the PIN": "Skanna, eller skriv PIN",
+    "Scan, or PIN at ovdj.local": "Skanna, eller PIN på ovdj.local",
     "wait {} min": "vänta {} min",
     "Too many wrong PINs": "För många felaktiga PIN",
     "{} is in": "{} är inne",
@@ -228,7 +228,7 @@ def pairs(now, sv=False):
         return None
     waits = isinstance(pin, int)
     return {"kind": "pair", "word": w("Pair a phone"), "big": w("wait {} min").format(pin) if waits else pin[:3] + " " + pin[3:],
-        "foot": w("Too many wrong PINs" if waits else "Scan, or type the PIN" if code else "PIN for the new device"), "qr": code or []}
+        "foot": w("Too many wrong PINs" if waits else "Scan, or PIN at ovdj.local" if code else "PIN for the new device"), "qr": code or []}
 
 
 def status(now, sv=False):

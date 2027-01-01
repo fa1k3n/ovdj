@@ -429,7 +429,7 @@ function nextUp(lane) {
   const all = [lane.background, ...(lane.waiting || [])].filter(e => e && e.clip);
   if (!all.length) return null;
   const i = all.findIndex(e => !e.missing);
-  return { clip: all[i < 0 ? 0 : i].clip, label: i < 0 ? tr('Missing') : i ? tr('Skips {n} missing', { n: i }) : tr('Cued'), gone: i !== 0 };
+  return { clip: all[i < 0 ? 0 : i].clip, label: i < 0 ? tr('Missing') : i ? tr('Skips {n} missing', { n: i }) : '', gone: i !== 0 };
 }
 
 // ---------- game types (#49) ----------
@@ -852,12 +852,13 @@ function main() {
     why();
   }
 
-  /** A box talks only encrypted on a network that is not its own (#664). Then http has a page that leads to https. And a browser may take the
+  /** A box talks only encrypted on a network that is not its own (#664). Then http only leads on to https. And a browser may take the
    * page there, after its warning, and still refuse OVCP. */
   async function why() {
     let r;
-    try { r = await fetch('/', { cache: 'no-store' }); } catch (e) { return; }   // it is just not there
-    if (r.headers.get('x-ovdj-only-encrypted')) location.reload();
+    // to https is to somewhere else, where this page may not look: it goes there itself (#835)
+    try { r = await fetch('/', { cache: 'no-store', redirect: 'manual' }); } catch (e) { return; }   // it is just not there
+    if (r.type === 'opaqueredirect' || r.headers.get('x-ovdj-only-encrypted')) location.reload();
     else if (location.protocol === 'https:' && r.ok && !S.up && !wasUp && !pairing) { refused++; render(); }
   }
 
@@ -1077,9 +1078,12 @@ function main() {
     const pin = o.at === 'pin' ? o.pin : null, mins = v => Math.max(1, Math.ceil((v.until - Date.now()) / 60000));
     $('letpin').hidden = !(pin && pin.pin); $('letpin').textContent = pin && pin.pin || '';
     $('letlead').textContent = qr ? tr('Point the new phone\'s camera here') : pin && pin.pin ? tr('Type this PIN on the new device') : '';
+    const link = o.at === 'pair' && !came && o.link ? o.link : null;
+    $('letname').textContent = link ? tr('or open {address} on it and type the PIN', { address: 'ovdj.local' }) : '';
     $('letsays').textContent = came ? '' : o.at === 'wifi' ? tr('It joins the Wi-Fi {name}. If it says that there is no internet, stay on it.', { name: n.own || '' })
       : pin ? pin.pin ? tr('Good for {n} min, and for one device.', { n: mins(pin) }) : tr('Pairing is closed after wrong PINs. A new PIN in {n} min.', { n: mins(pin) })
-        : o.at === 'pair' && o.link ? [tr('Good for {n} min, and for one device.', { n: mins(o.link) }), paired ? tr('Made by {name}.', paired) : '', o.wifi ? '' : tr('The phone has to be on the Wi-Fi {name} first: {engine} never gives away its password.', { name: n.venue || '', ...NAMES })].filter(Boolean).join(' ')
+        : o.at === 'pair' && o.link ? [tr('Good for {n} min, and for one device.', { n: mins(o.link) }), paired ? tr('Made by {name}.', paired) : '', o.wifi ? '' : tr('The phone has to be on the Wi-Fi {name} first: {engine} never gives away its password.', { name: n.venue || '', ...NAMES }),
+          /^https:/i.test(o.link.url || '') ? tr('It warns the first time, because {engine} made its certificate itself: choose to see more, and to go on.', NAMES) : ''].filter(Boolean).join(' ')
           : tr('Asking {product}…', NAMES);
     $('letrorow').hidden = o.at !== 'pair' || !!came;
     $('letclose').hidden = !came;
@@ -1551,7 +1555,7 @@ function main() {
     const { lane } = x;
     if (lane.foreground && !lane.foreground.paused) return { st: 'playing', clip: lane.foreground.clip, label: tr('Playing') };
     if (lane.foreground && lane.foreground.paused) return { st: 'suspended', clip: lane.foreground.clip, label: tr('Paused') };
-    if (lane.suspended) return { st: 'suspended', clip: lane.suspended.clip, label: tr('Covered') };
+    if (lane.suspended) return { st: 'suspended', clip: lane.suspended.clip, label: '', covered: true };   // no word: its edge (#837)
     if (lane.coming) return { st: 'coming', clip: lane.coming, label: tr('Loading …') }; // a Spotify song, until it sounds (#418)
     const next = nextUp(lane);
     if (next) return { st: 'cued', ...next };
@@ -1831,10 +1835,10 @@ function main() {
     const how = howOver(S.transition, S.channels, x.addr, v.st);
     const goesBy = how ? `<span class="how" data-how="${how}" title="${how === 'beat' ? tr('Comes in on the beat') : tr('Comes in with a crossfade')}">${svg('arm-' + how, 20)}</span>` : '';
     const [ic, col] = lookOf(x.lane);
-    const label = next && !v.gone ? `<span class="st nx">${tr('NEXT')}</span>` : v.st === 'playing' || v.st === 'suspended' ? `<span class="st pl" data-left="${x.addr}" data-lbl="${v.label.toUpperCase()}" data-bare>${v.label.toUpperCase()}</span>` : v.st === 'cued' || v.st === 'coming' ? `<span class="st ${v.gone ? 'gone' : ''}">${v.label.toUpperCase()}</span>` : '';
+    const label = next && !v.gone ? `<span class="st nx">${tr('NEXT')}</span>` : !v.label ? '' : v.st === 'playing' || v.st === 'suspended' ? `<span class="st pl" data-left="${x.addr}" data-lbl="${v.label.toUpperCase()}" data-bare>${v.label.toUpperCase()}</span>` : `<span class="st ${v.gone ? 'gone' : ''}">${v.label.toUpperCase()}</span>`;
     const who = accountOf(v.clip, S.spotify);   // whose account plays it (#733)
     const cover = v.clip ? `<span class="cover pa ${v.st === 'cued' && played(x.lane, v.clip) ? 'played' : ''}" style="${esc(art(v.clip))}"></span>` : '';
-    return `<button class="card pad ${wide ? 'wide' : ''} ${v.st}" data-play="${x.addr}" data-st="${real.st}" data-key="pad:${x.addr}" title="${esc([real.st === 'playing' ? tr('Tap to stop') : '', who && 'Spotify · ' + who].filter(Boolean).join('\n'))}">
+    return `<button class="card pad ${wide ? 'wide' : ''} ${v.st}${v.covered ? ' covered' : ''}" data-play="${x.addr}" data-st="${real.st}" data-key="pad:${x.addr}" title="${esc([real.st === 'playing' ? tr('Tap to stop') : '', who && 'Spotify · ' + who].filter(Boolean).join('\n'))}">
       <span class="fill"></span><span class="ptop"><span class="ic" style="color:${col}">${svg(ic, 30)}</span>${label}${goesBy}${cover}</span>
       <b>${esc(name)}</b><span class="tr">${esc(v.clip ? title(v.clip) : tr('Nothing cued'))}</span>${goes}</button>`;
   }

@@ -197,13 +197,19 @@ pub(crate) fn hostname(authority: &str) -> &str {
     authority.rsplit_once(':').map_or(authority, |(h, _)| h)
 }
 
-/// What a browser gets that comes without encryption where it is needed. It says so and leads there; it asks for nothing. In the browser's
-/// language, as OV DJ Web has nothing to say here yet. `spoiled`: it came by a pairing link, whose code is good no more (#764).
-pub(crate) fn only_encrypted(host: Option<&str>, names: &[String], port: u16, language: Option<&str>, spoiled: bool) -> String {
-    // only a name of this computer's, as the page has it in a link
+/// Where the encrypted page is, for a browser that came to `here`: at that address. IPv6 has some that mean nothing in a link; then it is by
+/// the name that it asked for, if that is this computer's.
+pub(crate) fn at_encrypted(here: Option<IpAddr>, host: Option<&str>, names: &[String], port: u16) -> String {
+    let here = here.filter(IpAddr::is_ipv4).map(|h| h.to_string());
     let name = host.map(|h| hostname(h).to_ascii_lowercase()).filter(|h| names.contains(h) || h.parse::<Ipv4Addr>().is_ok());
-    let name = name.unwrap_or_else(|| "ovdj.local".into());
-    let at = if port == 443 { format!("https://{name}/") } else { format!("https://{name}:{port}/") };
+    let name = here.or(name).unwrap_or_else(|| "ovdj.local".into());
+    if port == 443 { format!("https://{name}/") } else { format!("https://{name}:{port}/") }
+}
+
+/// What a browser gets that asks for something without encryption where it is needed. It says so and leads to `at`, the encrypted page; it asks
+/// for nothing. In the browser's language, as OV DJ Web has nothing to say here yet. `spoiled`: it came by a pairing link, whose code is good
+/// no more (#764).
+pub(crate) fn only_encrypted(at: &str, language: Option<&str>, spoiled: bool) -> String {
     let sv = language.is_some_and(|l| l.split(',').next().is_some_and(|l| l.trim().to_ascii_lowercase().starts_with("sv")));
     let e = ovdj_names::ENGINE;
     let (lang, title, why, warns, open, own) = if sv {
@@ -332,17 +338,23 @@ mod tests {
     #[test]
     fn the_page_without_encryption_leads_to_this_computer_only() {
         let names = vec!["ovdj.local".to_string(), "ovdj".to_string()];
-        let page = |host, port, lang| only_encrypted(host, &names, port, lang, false);
-        assert!(page(Some("ovdj.local"), 443, None).contains("href=\"https://ovdj.local/\""));
-        assert!(page(Some("192.168.1.9:80"), 8443, None).contains("href=\"https://192.168.1.9:8443/\""));
-        for bad in ["evil.example", "\"><script>", ""] {
-            assert!(page(Some(bad), 443, None).contains("href=\"https://ovdj.local/\""), "{bad}");
+        let venue: IpAddr = "192.168.1.9".parse().unwrap();
+        for host in [Some("ovdj.local"), Some("evil.example"), None] {
+            assert_eq!(at_encrypted(Some(venue), host, &names, 443), "https://192.168.1.9/", "where it came to, whatever it asked for");
         }
-        assert!(page(None, 443, Some("sv-SE,sv;q=0.9,en;q=0.8")).contains("krypterat"));
-        assert!(page(None, 443, Some("en-GB,sv;q=0.5")).contains("encrypted"));
-        assert!(!page(None, 443, None).contains("QR"));
+        let v6 = |host| at_encrypted(Some("fe80::1".parse().unwrap()), host, &names, 443);
+        assert_eq!(v6(Some("ovdj")), "https://ovdj/");
+        assert_eq!(at_encrypted(None, Some("192.168.1.9:80"), &names, 8443), "https://192.168.1.9:8443/");
+        for bad in ["evil.example", "\"><script>", ""] {
+            assert_eq!(v6(Some(bad)), "https://ovdj.local/", "{bad}");
+        }
+        let page = |lang| only_encrypted("https://192.168.1.9/", lang, false);
+        assert!(page(None).contains("href=\"https://192.168.1.9/\""));
+        assert!(page(Some("sv-SE,sv;q=0.9,en;q=0.8")).contains("krypterat"));
+        assert!(page(Some("en-GB,sv;q=0.5")).contains("encrypted"));
+        assert!(!page(None).contains("QR"));
         for (lang, says) in [("en", "The QR code no longer works"), ("sv", "QR-koden gäller inte längre")] {
-            assert!(only_encrypted(None, &names, 443, Some(lang), true).contains(says));
+            assert!(only_encrypted("https://ovdj.local/", Some(lang), true).contains(says));
         }
     }
 

@@ -27,7 +27,7 @@ echo '[ "$1" = -u ] && [ "$2" = ovdj ] && { [ -e "$T/user" ] && echo 1001 || exi
 echo 'touch "$T/user"' >>"$T/bin/useradd"
 printf '#!/bin/sh\n[ "$1 $2" != "group $(cat "$T/no-group" 2>/dev/null)" ] && echo "$2:x:63:"\n' >"$T/bin/getent"
 # the service that brings the kit's own network back is on, unless $T/unwatched is there; enable turns it on
-echo 'case "$*" in "-q is-enabled ovdj-kit-network.service") [ ! -e "$T/unwatched" ] ;; "enable --now ovdj-kit-network.service") rm -f "$T/unwatched" ;; esac' >>"$T/bin/systemctl"
+echo 'case "$*" in "-q is-enabled ovdj-kit-network.service") [ ! -e "$T/unwatched" ] ;; "enable --now ovdj-kit-network.service") rm -f "$T/unwatched" ;; "-q is-enabled ovdj-kit-closed.service") [ ! -e "$T/not-closed" ] ;; esac' >>"$T/bin/systemctl"
 cat >"$T/bin/nmcli" <<'N'
 echo "nmcli $*" >>"$LOG"
 . "$T/power"
@@ -112,10 +112,20 @@ for w in '"https"' '"mdns"' '"ssh"' '"5273"' 'port="80" protocol="tcp" to-port="
 ! grep -q '"http"\|"5270"' "$here/ovdj-cable.xml" || bad "the venue's network is let in without encryption (#664)"
 for w in '"http"' '"https"' '"5270"' '"5273"'; do says "$w" "$here/ovdj.xml"; done
 ! grep -q '"dhcp"\|"dns"' "$here/ovdj-cable.xml" || bad "the kit gives out addresses on the venue's network"
-: >"$LOG"; kit start || bad "start"
+: >"$LOG"; touch "$T/not-closed"; kit start || bad "start"; rm "$T/not-closed"
 says "systemctl enable --now ovdj-kit-closed.service" "$LOG"
 ! grep -q 'set-default-zone\|avahi' "$LOG" || bad "the zone that somebody chose afterwards is taken away at the next start"
 ok "screens reach it by a cable, and ovdj.local is its IPv4 address"
+
+# the music waits for the sound's part at every start (#833): it asks nothing of the network, the firewall or systemd, which are not there yet
+rm -f "$T/root/etc/ovdj-kit/zone-before"; : >"$LOG"; kit start sound || bad "start sound"
+! grep -qE 'systemctl|firewall-cmd|nmcli|iw ' "$LOG" || bad "the music waits for: $(grep -E 'systemctl|firewall-cmd|nmcli|iw ' "$LOG")"
+says "usermod -aG audio ovdj" "$LOG"
+: >"$LOG"; kit start network || bad "start network"
+says "firewall-cmd -q --set-default-zone=ovdj-cable" "$LOG"; ! grep -q usermod "$LOG" || bad "the sound is set up twice"
+! grep -q "systemctl enable" "$LOG" || bad "systemd reads all its files anew at every start"
+refused "ovdj-kit wifi own" start quickly
+ok "at a start the sound waits for no network"
 
 # as a version before #645 left it
 : >"$T/root/etc/group"; rm -r "$home/.config/pulse"; : >"$LOG"

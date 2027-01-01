@@ -505,7 +505,7 @@ private slots:
         QCOMPARE(face(0).label, QString("Home goal"));
         QVERIFY(face(0).lit);
         QCOMPARE(face(0).sub, QString("1:52 left"));
-        QCOMPARE(face(1).sub, QString("Cued · Unstoppable"));
+        QCOMPARE(face(1).sub, QString("Unstoppable"));
         QCOMPARE(face(2).label, QString("Goal horn"));
         QCOMPARE(face(Deck::Announce).sub, QString("Hold · to 20%"));
         // a key whose face did not change is not sent again

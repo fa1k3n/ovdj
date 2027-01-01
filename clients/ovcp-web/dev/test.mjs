@@ -18,7 +18,7 @@ assert.ok(text('packaging/ovdj-desktop.desktop').includes(`\nName=${NAMES.deskto
 for (const [, n] of text('clients/ovcp-web/index.html').matchAll(/data-name="(\w+)"/g)) assert.ok(NAMES[n], n);
 // RW-04: what a press plays, past the songs whose files are gone (#217).
 assert.equal(nextUp({ background: null, waiting: [] }), null);
-assert.deepEqual(nextUp({ background: { clip: 'a' }, waiting: [{ clip: 'b', missing: true }] }), { clip: 'a', label: 'Cued', gone: false });
+assert.deepEqual(nextUp({ background: { clip: 'a' }, waiting: [{ clip: 'b', missing: true }] }), { clip: 'a', label: '', gone: false });
 assert.deepEqual(nextUp({ background: { clip: 'a', missing: true }, waiting: [{ clip: 'b' }] }), { clip: 'b', label: 'Skips 1 missing', gone: true });
 assert.deepEqual(nextUp({ background: { clip: 'a', missing: true } }), { clip: 'a', label: 'Missing', gone: true });
 

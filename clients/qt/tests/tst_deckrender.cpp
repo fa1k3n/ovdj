@@ -49,7 +49,7 @@ private slots:
     /// SD-04, SD-07, SD-10: a key that presses has its colour along the top; a lit one is filled with it; a gray one
     /// is gray.
     void keysRenderInTheirColours() {
-        const Face k = key("Home goal", "Cued", "goal", "home");
+        const Face k = key("Home goal", "Rock The Rink", "goal", "home");
         for (const QString &s : Skins) {
             const QImage img = image(k, s);
             QCOMPARE(img.size(), QSize(Size, Size));
@@ -96,7 +96,7 @@ private slots:
 
     /// SD-17: a lane's own colour is drawn as it is in every skin, with ink that reads on it when lit.
     void laneColoursAreDrawnAsTheyAre() {
-        const Face k = key("Home goal", "Cued", "horn", "#f0a050");
+        const Face k = key("Home goal", "Rock The Rink", "horn", "#f0a050");
         for (const QString &s : Skins) {
             const QImage img = image(k, s);
             QVERIFY2(near(img.pixelColor(48, 9), QColor("#f0a050")), qPrintable(s + ": the lane's colour on top"));

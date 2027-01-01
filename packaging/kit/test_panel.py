@@ -231,7 +231,7 @@ class Panel(unittest.TestCase):
     def test_the_pairing_page(self):
         """RP-234: dark on light, two dots a module, with a light edge; and the PIN for whoever cannot read it."""
         page, lamp = panel.says(READY | {"turned": "pair", "code": CODE, "pin": "482913"})
-        self.assertEqual((texts(page), lamp), (["Pair a phone", "482 913", "Scan, or type the PIN"], "on"))
+        self.assertEqual((texts(page), lamp), (["Pair a phone", "482 913", "Scan, or PIN at ovdj.local"], "on"))
         rows = painted(page)
         for y, row in enumerate(CODE):
             for x, dot in enumerate(row):

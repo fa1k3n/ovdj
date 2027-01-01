@@ -51,12 +51,13 @@ The owner's, of 2026-12-31, on the four issues.
 ### What is sent
 
 - **On every network that is not its own, a box takes only encrypted connections.** OVCP is on TCP 5273, the web screen with its OVCP, sound and
-  update upload on 443. Port 80 has only a page that says where to go; it asks for nothing.
+  update upload on 443. Port 80 only leads on to 443, at the box's address (#835); it asks for nothing.
 - **On its own Wi-Fi plain text will do still.** WPA3 or WPA2 encrypts the air there, only the box's own devices are on it, and a phone is in at the
   first try without a warning. The encrypted ports are open there too, and OV DJ Desktop uses them.
 - **The box makes its certificate itself**, with a key that is made on it and never leaves it. The certificate is made anew when it is soon too
   old, and never because the box's clock is behind (#834); the key stays until the box is emptied.
 - **OV DJ Desktop remembers the key** from when it paired, and sends nothing to what has another one. A person says whether the box was wiped.
+- **The certificate does not name the venue's address** (#835). That would not take the warning away, and a new address would bring it back.
 - **A browser cannot remember it so.** It warns the first time, and the person goes past the warning. That protects against whoever listens. It does
   not protect the first visit from somebody who poses as the box.
 - **An iPhone that refuses the connection** after the warning is used on the box's own Wi-Fi, and OV DJ Web says so.

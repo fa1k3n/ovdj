@@ -1,0 +1,14 @@
+[Unit]
+Description=What an older version of the OV DJ kit's setup forgot of its networks
+ConditionPathExists=/var/lib/ovdj-kit/ready
+# the zone of a cable is asked of the firewall while it runs
+After=firewalld.service dbus.socket NetworkManager.service
+
+[Service]
+Type=oneshot
+ExecStart=/usr/bin/ovdj-kit start network
+# a kit without its card's first part plays all the same
+ExecStart=-/usr/libexec/ovdj/ovdj-kit-first-start later
+
+[Install]
+WantedBy=multi-user.target

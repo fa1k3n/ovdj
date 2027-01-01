@@ -4,7 +4,16 @@ use qrcodegen::{QrCode, QrCodeEcc};
 
 /// The code as rows of 0 (light) and 1 (dark), without the light edge of 4 that it must be shown with. None: the text is too long for one.
 pub fn rows(text: &str) -> Option<Vec<String>> {
-    let qr = QrCode::encode_text(text, QrCodeEcc::Medium).ok()?;
+    drawn(text, QrCodeEcc::Medium)
+}
+
+/// The same as small as it can be, for the box's display: only what is left over in that size is for a code that is hard to read.
+pub fn link(text: &str) -> Option<Vec<String>> {
+    drawn(text, QrCodeEcc::Low)
+}
+
+fn drawn(text: &str, least: QrCodeEcc) -> Option<Vec<String>> {
+    let qr = QrCode::encode_text(text, least).ok()?;
     Some((0..qr.size()).map(|y| (0..qr.size()).map(|x| if qr.get_module(x, y) { '1' } else { '0' }).collect()).collect())
 }
 
@@ -29,9 +38,12 @@ mod tests {
     /// Requirements: RP-233.
     #[test]
     fn a_pairing_link_is_25_modules_on_every_network_so_that_the_display_can_show_it() {
-        for link in ["HTTP://OVDJ.LOCAL/P/K7QM2XWD9RTB4HNC", "HTTPS://OVDJ.LOCAL/P/K7QM2XWD9RTB4HNC"] {
-            let q = rows(link).unwrap();
-            assert_eq!(q.len(), 25, "{link}");
+        for url in
+            ["HTTP://OVDJ.LOCAL", "HTTPS://OVDJ.LOCAL", "HTTPS://10.0.0.4", "HTTPS://192.168.100.200"].map(|at| format!("{at}/P/K7QM2XWD9RTB4HNC"))
+        {
+            let q = link(&url).unwrap();
+            assert_eq!(q.len(), 25, "{url}");
+            assert!(url.contains("200") || rows(&url) == Some(q.clone()), "with room left it is as easy to read as the others: {url}");
             assert!(q.iter().all(|r| r.len() == 25 && r.chars().all(|c| c == '0' || c == '1')));
             assert!(q[0].starts_with("11111110") && q[0].ends_with("01111111") && q[24].starts_with("11111110"), "its three corners");
         }

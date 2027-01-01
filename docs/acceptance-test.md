@@ -218,9 +218,7 @@ Needs: the standard game.
 1. In **In-game**, press **Home goal**. → It plays at once and says **PLAYING**. At the top stand the song, "Home goal" and the
    time. The time is only there, not on the shortcut.
 2. Press **Home goal** again. → It fades out in about a second. Its cover, its name and **PLAYING** stay until it is silent. Then the
-   next goal song is shown, with
-   **CUED**: the shortcut that **Space** plays. Play and stop **Penalty**. → **CUED** is on Penalty, and on no other. Play and stop
-   **Home goal** again.
+   next goal song is shown. No shortcut says that it is cued.
 3. Press **F1**. → Home goal plays the next song. **F2** to **F7** are the other shortcuts in their order on the screen.
 4. Press **Space**. → It stops. **Space** again → the next goal song plays.
 5. Press **Pause** at the top. → The shortcut says **PAUSED**. Press **Resume**. → It goes on from the same place.
@@ -233,7 +231,7 @@ Covers: RP-02, RP-03, RP-05, RP-10, RP-19, RP-56, RP-57, RP-99, RP-171
 Needs: the standard game.
 
 1. Press **Break music**. Let it play for 10 seconds.
-2. Press **Home goal**. → The break music fades under the goal song. Break music says **COVERED**.
+2. Press **Home goal**. → The break music fades under the goal song. Break music has a dim, dashed edge and no word.
 3. Press **Home goal** to stop it. → The break music comes back where it was, not from the start.
 4. Press **Home goal**, then **Stop music**. → All goes silent. The break music does not come back.
 5. In **Media**, give two songs of Break music an end after about 15 seconds (A15, step 3), so that you need not wait.
@@ -1404,7 +1402,7 @@ Needs: B1. An XL shows all keys. A smaller deck shows fewer.
 2. Press **Home goal**. → You hear it at once. The key is lit and shows the time left.
 3. Look at **Now playing**, **Title** and **Time left** in the second row. → They fit **In-game**.
 4. Press it again. → It fades out.
-5. Play **Break music**, then a goal. → Break music says that it is covered.
+5. Play **Break music**, then a goal. → Break music shows its song again, and is not lit.
 6. Press a sound effect: they come after the music. → It sounds on top of the music, and the key looks and stops as the others.
 7. Press **Pause**, **Stop music** and **Stop now**. → The same as in the bar at the bottom of the desk. **Stop now** is not gray when nothing plays.
 8. In **In-game**, press **Edit**, remove a shortcut and press **Done**. In **Set list**, change a lane's colour. → The deck follows within a second.
@@ -1678,7 +1676,7 @@ Needs: C1, and the sound effects of A6.
 
 1. Look at **In-game**. → The same shortcuts, colours, icons and covers as on the desk. No technical words.
 2. Press **Home goal**. → It plays at once. The desk shows it within a second. Press again. → It fades out, and says **PLAYING** until it is silent.
-3. Play **Break music**, then a goal. → **COVERED**, and it comes back.
+3. Play **Break music**, then a goal. → Break music has a dim, dashed edge and no word, and it comes back.
 4. Press a sound effect: they come after the music. → It sounds on top of the music. If there are many shortcuts, they are lower, or you
    scroll to the last ones.
 5. Press **Announce**. → The music goes low. Press it again. Change the slider **Music during announcements** and try again.
@@ -2221,8 +2219,8 @@ Needs: G3, opened as `http://ovdj.local`, a Wi-Fi you know, and for step 3 OV DJ
 1. In **Setup › Network**, press **The venue's**. → The networks near you.
 2. Choose yours, write a **wrong** password and press **Join**. → Within about a minute the kit's own network is back, and the screen says what went
    wrong.
-3. Do it again with the right password. Join the same network with the phone, and open <http://ovdj.local>. → A page says that everything is sent
-   encrypted here, and leads to <https://ovdj.local>. The browser warns: choose to see more, and to go on. It asks for the PIN: the display shows it, or
+3. Do it again with the right password. Join the same network with the phone, and open <http://ovdj.local>. → It goes on by itself
+   to `https` at the box's address, with nothing to press (#835). The browser warns: choose to see more, and to go on. It asks for the PIN: the display shows it, or
    `sudo ovdj-kit pin`. **On an iPhone, write down whether it gets in**, and what it says if not (#664). Open the page anew. → No PIN. **Setup › Network** says
    **On** your network and the address, and so does OV DJ Desktop's **Setup › Network** when it is connected to `ovdj.local` and, in turn with the address, the
    display. Connect the desk to the laptop's own Engine. → **Setup** has no tab **Network**.
@@ -2417,7 +2415,9 @@ written down as an issue, before the box goes to a venue.
 4. **The plate and the feet.** On a table, the box does not rock, and the cables at the back do not tip it. → **Pass**.
 
 **First start**
-5. **Boot time.** Switch on and time it. → **Pass**: the display moves within 15 s, and says **Ready** with the address within 90 s.
+5. **Boot time** (#833), with a stopwatch, at the box's **second** start: a first one sets it up, and one after an update is slower too. Pair OV DJ Desktop on a cable or a phone first, and switch the
+   box off. Start the watch with the rocker, and write down: when the display shows something, when it says **Ready**, and when the phone or Desktop is connected and **Home goal** is heard. Do it three
+   times. → **Pass**: a song within 20 s. The goal for the display is 5 s: write down what it is. If it took longer, save `systemd-analyze` and `journalctl -b -o short-monotonic` from the box with the numbers on #833.
    Then open the address on a phone and press **Home goal**, with nothing else done to the box since it was switched on. → **Pass**: the song is heard from the RCA output (#652).
    A guide opened on the phone when it connected: press **Skip** for now. The laptop asks too, when OV DJ Desktop connects on the box's Wi-Fi: skip it there as well.
    - **The first start's guide** (#641), when nothing plays: on the phone, **Setup › Network**, **Guide**, **Open**. Choose the country, **Its own network**, and a name and a password of
@@ -2471,12 +2471,15 @@ nowhere but to its probes, no music plays, and nobody has earbuds in.
 15. **Wi-Fi range.** With a phone on the box's own Wi-Fi, walk away through the hall. → **Pass**: the phone's screen still answers within a second at 20 m with
     the box at the boards. Write down where it stopped.
 16. **LAN.** With a cable to the venue's network, and the box's own Wi-Fi as it is. Open <http://ovdj.local>, and then `http://` and the box's address on the cable, on a computer or phone on that
-    network. → **Pass**: both open a page that leads to the encrypted one, as in G4 step 3 (#664). Go on there. → **Pass**: OV DJ Web opens, and a device that is new there is asked for the PIN on the box's display. The desk on the same network finds the box and plays it. The other
+    network. → **Pass**: both go on to the encrypted page by themselves, as in G4 step 3 (#664, #835). Go on past the warning. → **Pass**: OV DJ Web opens, and a device that is new there is asked for the PIN on the box's display. The desk on the same network finds the box and plays it. The other
     computers there still get their addresses from the venue's router.
     - **Nothing passes through** (#669): join the venue's Wi-Fi with the phone, switch its mobile data off, and open a page that is only on that network, such as the router's own at its address.
       It has to open, or this shows nothing. Join the box's Wi-Fi instead, and open the same address anew. → **Pass**: it does not open, and <http://ovdj.local> does.
     - **A restart without the internet** (#834): with the box on its own Wi-Fi and no cable in it, connect OV DJ Desktop, and open <https://ovdj.local> on a phone: go past the browser's
       warning once. Switch the box off for a minute and on again, twice. → **Pass**: Desktop connects by itself without a question, and the phone opens the page without a new warning.
+    - **From the QR code to the controls** (#835): with the box on the venue's Wi-Fi, take an iPhone and an Android phone that are on it and have never been let in. Start a stopwatch when the
+      camera sees the code on the laptop. → **Pass**: the link has the box's address, there is one warning, and the controls are there without opening the page anew; write down the seconds. Close the
+      page and read a new code. → **Pass**: no warning. Type `ovdj.local`. → **Pass**: the same page, still let in. Read the code on the box's own display too.
 
 **The scoreboard**
 17. **The signal.** Connect the scoreboard (after step 1). Start and stop the clock ten times. → **Pass**: OV DJ's clock follows every start and stop within half a

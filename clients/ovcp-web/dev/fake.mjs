@@ -14,7 +14,7 @@
 // /fake/ovr?on=false (OVR feeds nothing, as MATCH GAMETIME OFF and MATCH MATCHDATA OFF from another screen; on=true: both),
 // /fake/ovr?report=true (OVR's next report: its own score again, unless the score is kept by hand),
 // /fake/silence?ms= (a pulled cable: connections stay open but nothing is answered or sent, new ones hang; ms=0 ends it),
-// /fake/encrypted (a box on the venue's network, #664: plain http has only the page that leads to https; ?back=1 ends it),
+// /fake/encrypted (a box on the venue's network, #664: plain http only leads on to https; ?back=1 ends it),
 // /fake/hold?cmd=PLAY (commands starting so run but their reply is lost; cmd= ends it),
 // /fake/lag?ms=1500 (replies and events reach the screens that much later, as over a slow network; ms=0 ends it), /fake/log (JSON: the commands received and run),
 // /fake/roster?away=none (a line-up not published yet), /fake/pregame?mins=8 (the game starts in 8 min, 0–0),
@@ -82,7 +82,7 @@ let session = { name: 'Saturday', modified: false };
 let alerts = [];   // what the scripts tell (/fake/alert)
 let wrong = {};    // what CHECK finds (/fake/check)
 let automation = [];   // the automations (/fake/goalsongs)
-// real codes (#764): the pairing link HTTP://OVDJ.LOCAL/P/K7QM2XWD9RTB4HNC, and the kit's Wi-Fi OV DJ
+// real codes (#764): the pairing link HTTP://OVDJ.LOCAL/P/K7QM2XWD9RTB4HNC (the same picture on a venue's network), and the kit's Wi-Fi OV DJ
 const CODE = 'K7QM2XWD9RTB4HNC', QR_LINK = '1111111010001000001111111 1000001011001010001000001 1011101010011011101011101 1011101000001110101011101 1011101010110001101011101 1000001000100010001000001 1111111010101010101111111 0000000001000000100000000 1001111111110001110010111 0110110110010011000011100 0110111010011100001100001 0011000001100101101111010 1110111101011101111100010 1001010100100111111110100 1100101100111000101100100 1010010011110110110011011 1011011010001011111110111 0000000011011010100011000 1111111011111010101010111 1000001010110110100010000 1011101010111101111110001 1011101011111111101101011 1011101001011001100110011 1000001000111000100000010 1111111010100100001111111'.split(' ');
 const QR_WIFI = '11111110001001001011001111111 10000010000101110000101000001 10111010011101001110001011101 10111010011011110011001011101 10111010010011101010001011101 10000010100101100101101000001 11111110101010101010101111111 00000000001100100111000000000 10010110111100011001110100000 11111000010110110100001101110 11001011110100000001101100110 00011100101000110001111001111 00100111011100001110011111011 01110101000000011110111000111 00001010011010000010110000111 11111100000111100100001110000 01000010100001111110010100101 00110001100100000010100000110 10011110111011000110111110111 00100100100101001111010100000 10001110101000110011111111111 00000000100101000111100011100 11111110010101100001101011010 10000010101101001000100010100 10111010000110101110111111101 10111010101110100110011101010 10111010000101000101000011101 10000010011011111111010100010 11111110101110000100100010110'.split(' ');
 let link = null;   // {by, readonly}: made, and not used yet
@@ -421,7 +421,7 @@ function run(c, p) {
       if (p[1].toUpperCase() === 'LINK') {
         if (!kit) return ['501 PAIR FAILED'];
         link = { by: c.screen || null, readonly: (p[2] || '').toUpperCase() === 'READONLY' };
-        return [ok(201), JSON.stringify({ code: CODE, url: `HTTP://OVDJ.LOCAL/P/${CODE}`, seconds: 300, readonly: link.readonly, qr: QR_LINK })];
+        return [ok(201), JSON.stringify({ code: CODE, url: `${kit.wifi === 'venue' ? 'HTTPS://' + kit.address : 'HTTP://OVDJ.LOCAL'}/P/${CODE}`, seconds: 300, readonly: link.readonly, qr: QR_LINK })];
       }
       if (p[1].length === 16) {
         if (p[1] !== CODE || !link) return ['403 PAIR ERROR'];
@@ -863,7 +863,8 @@ const server = http.createServer((req, res) => {
   const code = /^\/p\/([0-9a-z]{16})$/i.exec(u.pathname);
   if (code) { res.writeHead(303, { location: `/#pair=${code[1].toUpperCase()}` }); return res.end(); }
   // a box on a network that is not its own (#664), after /fake/encrypted
-  if (encrypted && u.pathname === '/') { res.setHeader('x-ovdj-only-encrypted', 'yes'); return res.end('<title>Open OV DJ encrypted</title>'); }
+  if (encrypted && u.pathname === '/') { res.writeHead(307, { 'x-ovdj-only-encrypted': 'yes', location: `http://localhost:${req.socket.localPort}/fake/https` }); return res.end(); }
+  if (u.pathname === '/fake/https') { res.setHeader('content-type', 'text/html'); return res.end('<title>The encrypted page</title>'); }
   if (u.pathname.startsWith('/fake/')) {
     // /fake/picture?clip=goals/glory-days: that file has a cover from now on, and MEDIA says it changed.
     if (u.pathname === '/fake/picture') { pictures.add(u.searchParams.get('clip')); event('MEDIA', { added: [u.searchParams.get('clip')], removed: [], renamed: [] }, 'STATE'); return res.end('ok'); }

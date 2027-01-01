@@ -154,7 +154,7 @@ private slots:
         QCOMPARE(p.mid(More, 2), QStringList({"2-10", ""}));
         const QList<Face> k = faces({&s});
         QCOMPARE(k[0].label, QString("Home goal"));
-        QCOMPARE(k[0].sub, QString("Cued · Rock The Rink"));
+        QCOMPARE(k[0].sub, QString("Rock The Rink"));
         QCOMPARE(k[0].icon, QString("goal"));
         QCOMPARE(k[0].color, QString("home"));
         QVERIFY2(k[1].gray && k[1].sub == "Nothing cued", "an empty lane is gray");
@@ -316,7 +316,7 @@ private slots:
         QList<Face> k = faces({&s});
         QVERIFY(k[0].lit);
         QCOMPARE(k[0].sub, QString("1:30 left"));
-        QCOMPARE(k[4].sub, QString("Covered"));
+        QCOMPARE(k[4].sub, QString("Organ"));
         QVERIFY(!k[4].lit);
         QCOMPARE(k[NowLane].label, QString("Home goal"));
         QCOMPARE(k[NowTitle].label, QString("Rock The Rink"));

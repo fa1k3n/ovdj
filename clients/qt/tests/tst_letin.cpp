@@ -32,7 +32,7 @@ public:
                     else if (cmd == "PAIR")
                         out = "201 PAIR OK\r\n{\"pin\":\"482913\",\"seconds\":300}";
                     else if (cmd.startsWith("PAIR LINK"))
-                        out = box ? QString("201 PAIR OK\r\n{\"code\":\"X\",\"seconds\":%1,\"qr\":[\"1%2\",\"01\"]}").arg(seconds).arg(++links % 2) : "501 PAIR FAILED";
+                        out = box ? QString("201 PAIR OK\r\n{\"code\":\"X\",\"url\":\"%3/P/X\",\"seconds\":%1,\"qr\":[\"1%2\",\"01\"]}").arg(seconds).arg(++links % 2).arg(venue ? "HTTPS://192.168.7.31" : "HTTP://OVDJ.LOCAL") : "501 PAIR FAILED";
                     else if (cmd == "NETWORK")
                         out = !box ? "501 NETWORK FAILED" : venue ? "201 NETWORK OK\r\n{\"wifi\":\"venue\",\"own\":\"OV DJ\",\"venue\":\"Norrvik\",\"qr\":null}" : "201 NETWORK OK\r\n{\"wifi\":\"own\",\"own\":\"OV DJ\",\"venue\":\"Norrvik\",\"qr\":[\"11\",\"10\"]}";
                     else if (name == "CLS" || name == "SESSION" || name == "STREAMING" || name == "MEDIA")
@@ -121,6 +121,7 @@ private slots:
         QTRY_COMPARE(get("wifi").toMap().value("venue").toString(), "Norrvik");
         QVERIFY(get("wifi").toMap().value("qr").toStringList().isEmpty());
         QTRY_COMPARE(code(), "10"); // its address may be another
+        QVERIFY2(get("link").toMap().value("warns").toBool(), "a browser warns on the venue's network (#835)");
     }
 
     void anEngineThatIsNoBoxHasOnlyThePin() {

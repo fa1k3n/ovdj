@@ -1474,11 +1474,18 @@ async fn in_plain_text_a_venues_network_gets_only_the_way_to_the_other_page() {
     assert!(got.is_empty(), "{}", String::from_utf8_lossy(&got));
     // the encrypted port says so too, to a browser that comes without
     for port in [b.plain.1, b.secure.1] {
-        for (what, code) in [("GET /", "200"), ("GET /ovcp", "403"), ("GET /sound", "403"), ("POST /update", "403"), ("GET /index.html", "403")] {
+        // at once, by the address it came to, and only for now: the name is good in plain text on the box's own Wi-Fi (#835)
+        for host in ["ovdj.local", "evil.example"] {
+            let mut s = from_elsewhere((VENUE, port).into()).await;
+            let said = tell(&mut s, &format!("GET /?x=1 HTTP/1.1\r\nHost: {host}\r\n\r\n"), "\r\n\r\n").await;
+            assert!(said.starts_with("HTTP/1.1 307") && said.contains("no-store") && said.contains("x-ovdj-only-encrypted"), "{said}");
+            assert!(said.contains(&format!("location: https://{VENUE}:{}/\r\n", b.secure.1)), "{said}");
+        }
+        for (what, code) in [("POST /", "403"), ("GET /ovcp", "403"), ("GET /sound", "403"), ("POST /update", "403"), ("GET /index.html", "403")] {
             let mut s = from_elsewhere((VENUE, port).into()).await;
             let said = tell(&mut s, &format!("{what} HTTP/1.1\r\nHost: ovdj.local\r\nContent-Length: 0\r\n\r\n"), "</html>").await;
             assert!(said.starts_with(&format!("HTTP/1.1 {code}")) && said.contains("x-ovdj-only-encrypted"), "{what} on {port}: {said}");
-            assert!(said.contains(&format!("https://ovdj.local:{}/", b.secure.1)) && !said.contains("OV DJ Web"), "{said}");
+            assert!(said.contains(&format!("https://{VENUE}:{}/", b.secure.1)) && !said.contains("OV DJ Web"), "{said}");
         }
     }
     // its own Wi-Fi and the box itself, as before
@@ -1516,6 +1523,24 @@ async fn a_pairing_link_opened_in_plain_text_on_a_venues_network_is_good_no_more
     tell(&mut phone, "GET /P/0000000000000000 HTTP/1.1\r\nHost: ovdj.local\r\n\r\n", "</html>").await;
     let mut phone = encrypted(from_elsewhere((VENUE, b.secure.0).into()).await).await;
     assert!(tell(&mut phone, &format!("PAIR {code} \"Phone\"\r\n"), "\r\n").await.starts_with("201"), "nobody spoils another's");
+}
+
+/// On the venue's Wi-Fi the QR code's link has the box's address there, as phones are slow to find a name (#835).
+/// Requirements: RP-233.
+#[tokio::test]
+async fn a_pairing_link_on_a_venues_network_has_the_boxs_address() {
+    let b = a_box().await;
+    for (wifi, address, at) in [
+        ("venue", Some("192.168.7.31"), "HTTPS://192.168.7.31"),
+        ("venue", None, "HTTPS://OVDJ.LOCAL"),
+        ("venue", Some("x/y"), "HTTPS://OVDJ.LOCAL"),
+        ("own", Some("10.42.0.1"), "HTTP://OVDJ.LOCAL"),
+    ] {
+        b.shared.act(move |hub, now| hub.network(serde_json::json!({"wifi": wifi, "address": address}), now)).await;
+        let mut here = TcpStream::connect((VENUE, b.plain.0)).await.unwrap();
+        let said = tell(&mut here, "PAIR LINK\r\n", "}").await;
+        assert!(said.contains(&format!("\"url\":\"{at}/P/")), "{said}");
+    }
 }
 
 /// What was recorded is sent again, and nothing happens. And one that never agrees on the encryption holds nobody up.
