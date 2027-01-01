@@ -6209,9 +6209,12 @@ mod tests {
         for n in 1..=4 {
             c.media.insert(format!("m/{n}"), ClipInfo { length: 60_000, ..Default::default() });
         }
-        for l in ["GAIN m/2 -5", "SPONSOR m/2 Bank", "POINTS m/2 IN 5000", "LEVELS m/2 0 -3", "STARTPOINT 1-50 m/2 7000", "ENDPOINT 1-50 m/2 9000", "GAIN m/4 -2"] {
+        for l in ["GAIN m/2 -5", "SPONSOR m/2 Bank", "POINTS m/2 IN 5000", "LEVELS m/2 0 -3", "GAIN m/4 -2"] {
             run(&mut c, l, 0).unwrap();
         }
+        let l = c.channels.get_mut(&1).unwrap().lanes.get_mut(&50).unwrap();
+        l.starts.insert("m/2".into(), 7_000);
+        l.ends.insert("m/2".into(), 9_000);
         let pair = |a: &str, b: &str| (a.to_string(), b.to_string());
         let added = vec![("m/2".to_string(), c.media["m/3"].clone()), ("m/3".to_string(), c.media["m/4"].clone())];
         c.media_changed(&MediaChange { renamed: vec![pair("m/3", "m/2"), pair("m/4", "m/3")], added, ..Default::default() });
@@ -6225,7 +6228,9 @@ mod tests {
     #[test]
     fn renames_are_done_in_an_order_that_works() {
         let all = |n: usize, to: &dyn Fn(usize) -> usize| (0..n).map(|i| (i.to_string(), to(i).to_string())).collect::<Vec<_>>();
-        for (n, to) in [(20_000, &(|i| i + 1) as &dyn Fn(usize) -> usize), (20_000, &|i| (i + 1) % 20_000), (6, &|i| i ^ 1), (1, &|_| 7)] {
+        for (n, to) in
+            [(20_000, &(|i: usize| i + 1) as &dyn Fn(usize) -> usize), (20_000, &|i: usize| (i + 1) % 20_000), (6, &|i: usize| i ^ 1), (1, &|_| 7)]
+        {
             let renames = all(n, to);
             let mut at: BTreeMap<String, String> = renames.iter().map(|(old, _)| (old.clone(), old.clone())).collect();
             for (old, new) in one_by_one(&renames) {

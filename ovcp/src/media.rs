@@ -674,19 +674,20 @@ mod tests {
         fs::copy(file("3"), file("4")).unwrap();
         assert!(ix.scan().renamed.is_empty());
         // a copy kept aside, and the song edited: the song keeps its name
-        fs::remove_file(file("3")).unwrap();
+        wav(&file("a"), 3_500, 11);
         ix.scan();
-        fs::copy(file("4"), file("4 original")).unwrap();
-        wav(&file("4"), 3_500, 8);
+        fs::copy(file("a"), file("a original")).unwrap();
+        wav(&file("a"), 3_600, 12);
         let ch = ix.scan();
-        assert_eq!((ch.renamed.len(), names(&ch.added)), (0, vec!["goals/4", "goals/4 original"]));
+        assert_eq!((ch.renamed.len(), names(&ch.added)), (0, vec!["goals/a", "goals/a original"]));
         // a new song put first, and the rest numbered up
-        mv("4 original", "5");
+        wav(&file("7"), 3_700, 13);
+        wav(&file("8"), 3_800, 14);
         ix.scan();
-        mv("5", "6");
-        mv("4", "5");
-        wav(&file("4"), 4_000, 9);
-        assert_eq!(ix.scan().renamed, [pair("4", "5"), pair("5", "6")]);
+        mv("8", "9");
+        mv("7", "8");
+        wav(&file("7"), 3_900, 15);
+        assert_eq!(ix.scan().renamed, [pair("7", "8"), pair("8", "9")]);
     }
 
     /// Requirements: RP-92.
