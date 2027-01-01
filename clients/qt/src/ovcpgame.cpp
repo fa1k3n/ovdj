@@ -3,6 +3,7 @@
 #include "ovcpline.h"
 #include "ovcprules.h"
 
+#include <QElapsedTimer>
 #include <QDateTime>
 #include <QJsonArray>
 #include <QJsonDocument>
@@ -118,17 +119,23 @@ OvcpGame::OvcpGame(OvcpClient *client, QObject *parent)
 
 // ---------- presses ----------
 
+// not the time of day, which may be set while a song plays
+static qint64 steadyMs() {
+    static const QElapsedTimer since = [] { QElapsedTimer t; t.start(); return t; }();
+    return since.elapsed();
+}
+
 bool OvcpGame::tappedTwice(const QString &addr) const {
-    return m_started.contains(addr) && nowMs() - m_started[addr] < twiceMs;
+    return m_started.contains(addr) && steadyMs() - m_started[addr] < twiceMs;
 }
 
 void OvcpGame::starting(const QString &cmd, bool refused) {
-    static const QRegularExpression plays("^PLAY (\\d+-\\d+)(?! THEN)");
+    static const QRegularExpression plays("^PLAY (\\d+-\\d+)(?!\\d| THEN)");
     const QString addr = plays.match(cmd).captured(1);
     if (refused)
         m_started.remove(addr);
     else if (!addr.isEmpty())
-        m_started[addr] = nowMs();
+        m_started[addr] = steadyMs();
 }
 
 void OvcpGame::act(const QString &cmd, const QString &what, const QString &key, Then then) {
@@ -1417,7 +1424,7 @@ void OvcpGame::onEvent(const QString &name, const QJsonObject &b) {
         cardMoved(b.value("layer").toString(), {});
     if (name == "PLAY" || name == "RESUME") // the lanes are read again below
         m_from[b.value("layer").toString()] = nowMs() + b.value("in").toInteger();
-    if (name == "END")
+    if (name == "END" || name == "PAUSE" || name == "SUSPEND") // the next press stops nothing, so it counts
         m_started.remove(b.value("layer").toString());
     if (name == "PLAY" || name == "RESUME" || name == "END") {
         // what stops it has to know of it now, and not when the lanes have been read (`stoppableLanes`); that reading takes this away

@@ -147,6 +147,7 @@ model {
   desktopCode.testport.automation -[allowed]-> desktopCode.surfaces.deckrender
   desktopCode.testport.automation -[allowed]-> desktopCode.surfaces.shuttle
   desktopCode.testport.automation -[allowed]-> desktopCode.surfaces.streamdeck
+  desktopCode.testport.automation -[allowed]-> desktopCode.views_.ovcpgame
   desktopCode.testport.automation -[allowed]-> desktopCode.views_.ovcplog
   desktopCode.views_.covers -[uses]-> desktopCode.connection.ovcpclient
   desktopCode.views_.covers -[uses]-> desktopCode.shared.ovcpline

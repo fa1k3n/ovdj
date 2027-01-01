@@ -868,7 +868,7 @@ try {
     // A slot pad, played and stopped by turns.
     n0 = (await log()).received.length;
     // each tap is a second after the one before it by the page's own clock: faster ones are double taps (#902)
-    await page.evaluate(() => { const real = window.realNow = Date.now; let later = 0; addEventListener('pointerdown', window.later = () => { later += 1000; }, true); Date.now = () => real.call(Date) + later; });
+    await page.evaluate(() => { let later = 0; addEventListener('pointerdown', window.later = () => { later += 1000; }, true); performance.now = () => Performance.prototype.now.call(performance) + later; });
     for (let i = 0; i < 60; i++) { await tap('[data-key="pad:1-50"]'); await sleep(80); }
     await sleep(300);
     const pads = await count(n0, /^(PLAY|STOP) 1-50\b/);
@@ -879,7 +879,7 @@ try {
     await sleep(300);
     const pre = await count(n0, /^(PLAY|STOP) 2-30\b/);
     if (pre !== 30) lost.push(`effect ${pre}/30`);
-    await page.evaluate(() => { Date.now = window.realNow; removeEventListener('pointerdown', window.later, true); });
+    await page.evaluate(() => { delete performance.now; removeEventListener('pointerdown', window.later, true); });
     // Announce: down and back up by turns, one command per channel.
     n0 = (await log()).received.length;
     for (let i = 0; i < 40; i++) { await tap('#ann'); await sleep(80); }
@@ -919,6 +919,7 @@ try {
       await g.tap(pad); await sleep(gap); await g.tap(pad);
       await g.waitForSelector(pad + '.playing'); await sleep(200);
       assert.deepEqual(await since(n), ['PLAY 1-50'], `${gap} ms`);
+      if (gap === 150) { await g.tap('#pz'); await g.waitForSelector(pad + '.suspended'); await g.tap(pad); for (let i = 0; i < 40 && (await since(n)).length < 2; i++) await sleep(50); assert.deepEqual(await since(n), ['PLAY 1-50', 'PLAY 1-50'], 'paused within the second: the next press counts'); }
       // Stop now is never too early, and a second later the shortcut stops it too
       if (gap) await g.tap('#stopnow'); else { await sleep(1000); await g.tap(pad); }
       await g.waitForSelector(pad + ':not(.playing)');

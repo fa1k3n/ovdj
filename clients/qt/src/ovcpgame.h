@@ -232,7 +232,7 @@ public:
     /// and starts nothing.
     Q_INVOKABLE void press(const QString &id);
     /// A press now is only the second half of a double tap (#902): the lane was started from this device less than a second ago, and
-    /// has not ended since.
+    /// has not ended, paused or been covered since.
     bool tappedTwice(const QString &addr) const;
     static inline qint64 twiceMs = 1000; // 0 in tests that press faster than anybody
     /// This command was sent from this device, or refused: a PLAY starts its lane.
@@ -474,7 +474,7 @@ private:
         QString id, cmd;
         qint64 at;
     };
-    QHash<QString, qint64> m_started; // the lanes started from here, until they end: when
+    QHash<QString, qint64> m_started; // the lanes started from here, until they stop: when
     QHash<QString, Nd> m_nd;   // a press whose reply did not come within 3 s
     QList<Nd> m_resend;        // read marks to send again after a reconnect
     QString musicChannel() const;

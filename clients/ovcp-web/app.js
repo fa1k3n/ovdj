@@ -379,7 +379,7 @@ function whoTyped(players, typed) {
 function padCommand(state, addr) {
   return state === 'playing' ? `STOP ${addr} MIX 800` : `PLAY ${addr}`;
 }
-/** Is a press at `now` only the second half of a double tap (#902)? `at`: when the shortcut was started from this device, until it ends. */
+/** Is a press at `now` only the second half of a double tap (#902)? `at`: when the shortcut was started from this device, until it stops (by a clock that nobody sets). */
 const TWICE_MS = 1000;
 const tappedTwice = (at, now) => now - at < TWICE_MS;   // undefined: no
 /**
@@ -1291,7 +1291,7 @@ function main() {
    * server's 60 s), so if the first did arrive it does not run twice. Music commands are never resent by
    * themselves (see resendsItself).
    */
-  const started = {};   // the lanes started from here, until they end: when (see tappedTwice)
+  const started = {};   // the lanes started from here, until they stop: when (see tappedTwice)
   async function act(cmd, what, key, wait = LATE_MS) {
     const old = key && ND.get(key);
     const again = old && old.cmd === cmd && Date.now() - old.at < REMEMBER_MS;
@@ -1303,8 +1303,8 @@ function main() {
       if (resendsItself(cmd) && !resend.some(r => r.id === id)) resend.push({ id, cmd, at });
     };
     const t = setTimeout(late, wait);
-    const starts = (/^PLAY (\d+-\d+)(?! THEN)/.exec(cmd) || [])[1];
-    if (starts) started[starts] = Date.now();
+    const starts = (/^PLAY (\d+-\d+)(?!\d| THEN)/.exec(cmd) || [])[1];
+    if (starts) started[starts] = performance.now();
     try {
       const r = await send(cmd, id);
       clearTimeout(t);
@@ -1483,8 +1483,8 @@ function main() {
       const [c, l] = String(b.layer).split('-'), lane = ((S.channels[c] || {}).layers || {})[l];
       if (lane) lane.started = name !== 'END';
     }
+    if (name === 'END' || name === 'PAUSE' || name === 'SUSPEND') delete started[b.layer];   // the next press stops nothing, so it counts
     if (name === 'END') {   // stopped, but heard until it has faded out: its shortcut shows it as long (#266)
-      delete started[b.layer];
       if (b.fade > 0) { S.leaving[b.layer] = { clip: b.clip, until: Date.now() + b.fade }; setTimeout(render, b.fade + 20); }
       else delete S.leaving[b.layer];
     }
@@ -2493,7 +2493,7 @@ function main() {
       if (!e.target.closest('#ann, #duck, .slider, .arms')) dropWho();   // something else is wanted; to talk meanwhile is not
     }
     if (pad) {
-      if (tappedTwice(started[pad.dataset.play], Date.now()) || askWho(pad)) return;
+      if (tappedTwice(started[pad.dataset.play], performance.now()) || askWho(pad)) return;
       act(padCommand(pad.dataset.st, pad.dataset.play), `${pad.querySelector('b').textContent}`, pad.dataset.key).then(r => { if (r && !r.ok) flash(pad); });
       return;
     }
