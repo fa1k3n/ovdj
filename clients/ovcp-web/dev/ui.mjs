@@ -75,7 +75,7 @@ try {
   });
 
   await check('RW-20 on a phone: the page is as wide as the screen, and Setup shows that it has more pages (#911, #913)', async () => {
-    for (const width of [390, 320]) {
+    for (const width of [600, 390, 320]) {
       const c = await browser.newContext({ viewport: { width, height: 844 }, timezoneId: TZ, hasTouch: true, isMobile: true, locale: 'sv-SE' }), g = await c.newPage();
       await g.goto(BASE + '/'); await g.waitForSelector('#conn.ok'); await g.waitForSelector('#tabs');
       // the red badge with the number of new events took the row of tabs past the screen, and the notices with it

@@ -577,7 +577,6 @@ select.txt{max-width:320px}
   .slider{display:none}
   /* never wider than the screen: a notice is placed by the page's width (#913) */
   .strip,.tabs{gap:3px}.tabs{min-width:0;overflow-x:auto;scrollbar-width:none;padding:1px 1px 0}.tab{flex:none;position:relative}.ctl{flex:none}
-  .tab .badge{position:absolute;top:1px;right:1px;min-width:17px;height:17px;padding:0 4px;font-size:11px}   /* on the corner: it takes no width */
   .strip{padding:0 6px}.strip .ctl .live,.tab small{display:none}.tab,.tab.on{padding:0 9px;font-size:13px}.grip{display:none}.ctl{padding:0 2px}.wb[data-size=open]{display:none}
   .row{grid-template-columns:52px 84px 42px minmax(0,1fr);font-size:14px;padding:0 8px 0 20px;--rowh:38px;height:38px}.row.next:before{left:5px;font-size:11px}
   .rows .row{height:auto;min-height:38px;padding-top:7px;padding-bottom:7px;line-height:1.3}.rows .row .who{white-space:normal}
@@ -603,6 +602,7 @@ select.txt{max-width:320px}
   .nav button{min-width:0;flex:0 1 96px}
 }
 @media (min-width:600px) and (max-width:767px){.pad{padding-left:10px;padding-right:10px}.ptop{gap:6px}.cover.pa{width:32px;height:32px}.now{gap:8px;padding:0 12px}.now button{padding:0 12px}.now .words .cover{display:none}.tab,.tab.on{padding:0 9px}}
+@media (max-width:767px){.tab{position:relative}.tab .badge{position:absolute;top:1px;right:1px;min-width:17px;height:17px;padding:0 4px;font-size:11px}}   /* on the corner: it takes no width (#913) */
 @media (max-width:767px){.side2,.score .logo,.tab small{display:none}}   /* no room for the penalties beside the names, nor for the Game sheet's buttons beside the short forms */
 /* no room for both the icon and the names */
 @media (max-width:429px){.brand{display:none}}
