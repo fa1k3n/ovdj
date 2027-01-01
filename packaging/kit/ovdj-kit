@@ -490,7 +490,7 @@ answer() {
             if [ "$word" = join ]; then go_join "$country" "$name" "$password"
             elif [ -n "$name" ]; then go_own "$country" "$name" "$password"
             else go_own "$country"; fi
-            tell done ;;
+            tell "done" ;;
         level)
             case $country in headphones | mic | line-10 | line+4) ;; *) die "not an output level: $country" ;; esac
             go_level "$country"
@@ -501,7 +501,7 @@ answer() {
         # the update itself follows, from the screen that sends it. The songs come first: it gets what is left of the computer
         update-take)
             tell ok
-            if list=$(nice -n 10 ionice -c 3 "$UPDATE" take - 2>&1 >/dev/null); then tell done
+            if list=$(nice -n 10 ionice -c 3 "$UPDATE" take - 2>&1 >/dev/null); then tell "done"
             else echo "$list"; tell "no ${list##*no: }"; fi ;;
         update-later)
             systemctl stop ovdj-update-install.service 'ovdj-update-stick@*.service'

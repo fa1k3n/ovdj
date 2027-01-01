@@ -84,6 +84,7 @@ mkdir -p "$home/Music/goals" "$home/.config/ovdj"
 start() {
     # beyond this computer, as on a kit, or there is no PIN at all; and with what the kit's package gives the service
     # (its encrypted ports are other ones here)
+    # shellcheck disable=SC2046   # several words, one for each setting
     env $(sed -n 's/^Environment=//p' "$here/ovdj-engine-kit.conf" | sed 's/:5273/:5997/; s/:443/:5998/') \
         "$engine" --config "$home/.config/ovdj/default.toml" --media "$home/Music" --data "$T/data" --listen 0.0.0.0:5992 --ws 127.0.0.1:5993 >"$T/server" 2>&1 &
     server=$!
@@ -249,13 +250,13 @@ grep -qx autoconnect-retries=0 "$venue" || bad "it gives up the venue's network"
 told=$T/root/run/ovdj-network; touch "$T/on-venue"; : >"$LOG"
 # 6 s: a busy computer takes seconds for the steps below, in which the network may not be taken for gone
 OVDJ_KIT_FIRST=6 OVDJ_KIT_GONE=6 OVDJ_KIT_LOOK=0.2 "$here/ovdj-kit" watch >"$T/watched" 2>&1 & watching=$!
-until_told() { local i; touch "$told"; for i in {1..60}; do [ "$(tr '\n' '|' 2>/dev/null <"$told" || true)" != "$1" ] || return 0; sleep 0.1; done; bad "it tells $(cat "$told"), and not $1"; }
+until_told() { touch "$told"; for _ in {1..60}; do [ "$(tr '\n' '|' 2>/dev/null <"$told" || true)" != "$1" ] || return 0; sleep 0.1; done; bad "it tells $(cat "$told"), and not $1"; }
 until_told "wifi venue|venue Norrvik Arena|address 192.168.7.31|"
 mv "$T/on-venue" "$T/on-nothing"; until_told "wifi venue|venue Norrvik Arena|"
 sleep 0.5; mv "$T/on-nothing" "$T/on-venue"; until_told "wifi venue|venue Norrvik Arena|address 192.168.7.31|"
 sleep 6.5; ! grep -q "up OV DJ kit" "$LOG" || bad "it left the venue's network, which came back at once"
 mv "$T/on-venue" "$T/on-nothing"
-for i in {1..200}; do if grep -q "up OV DJ kit" "$LOG"; then break; fi; sleep 0.1; done
+for _ in {1..200}; do if grep -q "up OV DJ kit" "$LOG"; then break; fi; sleep 0.1; done
 rm "$T/on-nothing"; until_told "wifi own|venue Norrvik Arena|address 10.42.0.1|"
 says "Norrvik Arena is gone" "$T/watched"
 kill $watching; wait $watching 2>/dev/null || true
@@ -286,7 +287,7 @@ change own; change join "Another Arena"
 # a kit that an older version left like that gets its network back
 sed -i s/^autoconnect-priority=0$/autoconnect=false/ "$own"; lost || bad "not a kit without a network"; : >"$LOG"
 OVDJ_KIT_LOOK=0.2 "$here/ovdj-kit" watch >"$T/watched" 2>&1 & watching=$!
-for i in {1..60}; do if grep -q "up OV DJ kit" "$LOG"; then break; fi; sleep 0.1; done
+for _ in {1..60}; do if grep -q "up OV DJ kit" "$LOG"; then break; fi; sleep 0.1; done
 kill $watching; wait $watching 2>/dev/null || true
 ! lost || bad "it stays without a network"; says "up OV DJ kit" "$LOG"
 ok "a network after a power cut at any step ($cuts), and for a kit that had none"
