@@ -140,16 +140,20 @@ Item {
     function abSwitch() { watch = ""; wheeled = false; OvcpViews.abSwitch() }
 
     // ---- the points: In after Out takes Out away, and Out before In takes In away
-    function setIn(sec) {
+    // of the song chosen, or of the one a value was typed for (#882)
+    function setIn(sec, clip = picked) {
+        const length = OvcpViews.songLength(clip), out = (OvcpViews.points[clip] || {}).out || 0
         sec = Math.max(0, length > 0 ? Math.min(length - .5, sec) : sec)
-        if (own.out > 0 && sec >= own.out) OvcpViews.setPoints(picked, sec, 0); else OvcpViews.setIn(picked, sec)
+        if (out > 0 && sec >= out) OvcpViews.setPoints(clip, sec, 0); else OvcpViews.setIn(clip, sec)
     }
-    function setOut(sec) {
+    function setOut(sec, clip = picked) {
+        const length = OvcpViews.songLength(clip)
         if (length > 0) sec = Math.min(length, sec)
         if (sec < .1) return
-        if (sec <= own.in) OvcpViews.setPoints(picked, 0, sec); else OvcpViews.setOut(picked, sec)
+        if (sec <= inOf(clip)) OvcpViews.setPoints(clip, 0, sec); else OvcpViews.setOut(clip, sec)
     }
-    function noOut() { OvcpViews.setOut(picked, length > 0 ? length : 0) }
+    function inOf(clip) { return (OvcpViews.points[clip] || {}).in || 0 }
+    function noOut(clip = picked) { OvcpViews.setOut(clip, OvcpViews.songLength(clip)) }
     function typed(text, then) { const s = Util.seconds(text); s < 0 ? OvcpViews.toast(qsTr("A time is written as 1:23.4 or 83.4")) : then(s) }
 
     // ---- onto a lane: what is chosen in the hand, and the lane under it
@@ -480,22 +484,22 @@ Item {
                     id: values
                     anchors.right: parent.right; anchors.verticalCenter: parent.verticalCenter; spacing: desk.tight ? 6 : 10
                     ValueField { name: "media-in"; label: qsTr("In"); value: Util.fmt1(wave.a); enabled: v.length > 0
-                                 onTyped: t => t === "" ? OvcpViews.setIn(v.picked, 0) : v.typed(t, v.setIn)
+                                 whose: v.picked; onTyped: (t, clip) => t === "" ? OvcpViews.setIn(clip, 0) : v.typed(t, s => v.setIn(s, clip))
                                  onStepped: n => v.setIn(v.own.in + n / 10); onDone: v.forceActiveFocus() }
                     ValueField { name: "media-out"; label: qsTr("Out"); value: Util.fmt1(wave.b); enabled: v.length > 0
-                                 onTyped: t => t === "" ? v.noOut() : v.typed(t, v.setOut)
+                                 whose: v.picked; onTyped: (t, clip) => t === "" ? v.noOut(clip) : v.typed(t, s => v.setOut(s, clip))
                                  onStepped: n => v.setOut(wave.b + n / 10); onDone: v.forceActiveFocus() }
                     ValueField { name: "media-length"; label: qsTr("Length"); enabled: v.length > 0
                                  readonly property real sec: Math.max(0, wave.b - wave.a)
                                  value: sec < 59.95 ? sec.toFixed(1) + " s" : Util.fmt1(sec)
-                                 onTyped: t => t === "" ? v.noOut() : v.typed(t, s => v.setOut(v.own.in + Math.max(.1, s)))
+                                 whose: v.picked; onTyped: (t, clip) => t === "" ? v.noOut(clip) : v.typed(t, s => v.setOut(v.inOf(clip) + Math.max(.1, s), clip))
                                  onStepped: n => v.setOut(wave.b + n / 10); onDone: v.forceActiveFocus() }
                     ValueField { name: "media-db"; label: qsTr("Level"); wide: 78; value: wave.fmtDb(wave.gainDb); enabled: !!v.song
-                                 onTyped: t => { const d = t === "" ? 0 : Util.decibels(t); isNaN(d) ? OvcpViews.toast(qsTr("A level is written as +3 or −2.5")) : OvcpViews.setGain(v.picked, d) }
+                                 whose: v.picked; onTyped: (t, clip) => { const d = t === "" ? 0 : Util.decibels(t); isNaN(d) ? OvcpViews.toast(qsTr("A level is written as +3 or −2.5")) : OvcpViews.setGain(clip, d) }
                                  onStepped: n => OvcpViews.nudgeGain(v.picked, n / 10); onDone: v.forceActiveFocus() }
                     // what the arena hears of it is in the sponsor's report, in Setup › Admin (#403)
                     ValueField { name: "media-sponsor"; label: qsTr("Sponsor"); wide: desk.tight ? 72 : 120; value: OvcpViews.sponsors[v.picked] || ""; enabled: !!v.song
-                                 onTyped: t => OvcpViews.setSponsor(v.picked, t); onDone: v.forceActiveFocus() }
+                                 whose: v.picked; onTyped: (t, clip) => OvcpViews.setSponsor(clip, t); onDone: v.forceActiveFocus() }
                 }
             }
 
