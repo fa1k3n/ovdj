@@ -15,7 +15,7 @@ Item {
     readonly property var colors: ["#f0a050", "#5fe0d4", "#e58bb7", "#f0c94a", "#a99cf0", "#4ad07a", "#f08a6a"]
     readonly property var runs: Automations.instances.filter(a => a.runs)
     readonly property var verbs: ({ play: [qsTr("Play a lane"), "music"], run: [qsTr("Run an automation"), "automation"], announce: [qsTr("Announce"), "mic"], entrance: [qsTr("An entrance of the match"), "crowd"], nextmatch: [qsTr("Next match"), "next"], someone: [qsTr("Someone else on the card"), "crowd"], arm: [qsTr("Arm a transition"), "tfade"],
-                                    stop: [qsTr("Stop music"), "stop"], stopnow: [qsTr("Stop now"), "cut"] })
+                                    stop: [qsTr("Fade out"), "stop"], stopnow: [qsTr("Stop now"), "cut"] })
     // the lane it shows gives it its name and look, as long as it has none of its own
     readonly property var first: { const a = now.actions.find(x => x.kind === "play"); return a ? OvcpViews.lanes.find(l => l.addr === a.arg) || null : null }
     readonly property var look: ({ name: name.text.trim() || (first ? first.name : now.actions.length ? now.actions[0].kind === "run" ? choiceName(now.actions[0]) : now.actions[0].kind === "arm" ? OvcpLook.transition(now.actions[0].arg) : verbs[now.actions[0].kind][0] : ""),

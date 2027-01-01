@@ -25,7 +25,7 @@ Rectangle {
                 Column {
                     anchors.centerIn: parent; spacing: 6
                     OvcpIcon { name: modelData[2]; size: 24; color: parent.parent.on ? OvcpLook.acc : OvcpLook.navtext; anchors.horizontalCenter: parent.horizontalCenter }
-                    Text { text: modelData[1]; color: parent.parent.on ? OvcpLook.acc : OvcpLook.navtext; font.family: OvcpLook.font; font.pixelSize: modelData[0] === "automation" ? 12 : 14; lineHeight: .9; wrapMode: Text.WordWrap
+                    Text { text: modelData[1]; color: parent.parent.on ? OvcpLook.acc : OvcpLook.navtext; font.family: OvcpLook.font; font.pixelSize: modelData[0] === "automation" || modelData[1].length > 11 ? 12 : 14; lineHeight: .9; wrapMode: Text.WordWrap
                            width: 70; horizontalAlignment: Text.AlignHCenter; anchors.horizontalCenter: parent.horizontalCenter }
                 }
                 // a bus is muted, or the master is down: seen from every page (#322)

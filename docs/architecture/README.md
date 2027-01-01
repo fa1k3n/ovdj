@@ -67,7 +67,7 @@ Its list `KNOWN` of breaks that wait for their issue is empty. What the test can
 
 | | What goes round or crosses | Breaks | Issue |
 |---|---|---|---|
-| 1 | Stop music, Stop now, Announce and Hand over, worked out in both clients | not seen by the test | #466 |
+| 1 | Fade out, Stop now, Announce and Hand over, worked out in both clients | not seen by the test | #466 |
 
 What the test does not see: a method called on a value that another module handed over, signals joined in `main.cpp`, and a
 rule written twice in two languages.

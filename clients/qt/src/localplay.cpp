@@ -42,7 +42,7 @@ LocalPlay::LocalPlay(OvcpLink *link, OvcpGame *game, Settings *settings, QObject
     };
     connect(link, &OvcpLink::connectedChanged, this, follow);
     connect(settings, &Settings::localChanged, this, &LocalPlay::changed);
-    // Stop music, from whatever has that button or key, is all the music
+    // Fade out, from whatever has that button or key, is all the music
     connect(game, &OvcpGame::stopPressed, this, &LocalPlay::stop);
     follow();
 }

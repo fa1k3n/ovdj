@@ -204,7 +204,7 @@ function resendsItself(cmd) {
 }
 
 /**
- * The lanes that sound or are covered, as `ch-layer`, the lowest layer first on each channel. Stop music and Stop
+ * The lanes that sound or are covered, as `ch-layer`, the lowest layer first on each channel. Fade out and Stop
  * now stop them one by one in this order: a covered lane is gone before the lane above it stops, so it never comes
  * back for a moment in between (a STOP takes one lane, as in CasparCG).
  */
@@ -301,7 +301,7 @@ function announceCommands(channels, pct) {
   const all = Object.keys(channels);
   return anyDucked(channels) ? all.map(c => `MIXER ${c} DUCK 1.0 800`) : all.map(c => `MIXER ${c} DUCK ${(pct / 100).toFixed(2)} 300`);
 }
-/** The commands for Stop music: fade out every channel. */
+/** The commands for Fade out: fade out every channel. */
 function stopCommands(channels) {
   return stoppableLanes(channels).map(a => `STOP ${a} MIX 800`);
 }
@@ -375,7 +375,7 @@ function whoTyped(players, typed) {
   return { number: one ? one.number : -1, done: !!one && all.length === 1 };
 }
 
-/** What a tap on a pad sends: a playing pad stops (fading as Stop music does); any other starts or resumes. */
+/** What a tap on a pad sends: a playing pad stops (fading as Fade out does); any other starts or resumes. */
 function padCommand(state, addr) {
   return state === 'playing' ? `STOP ${addr} MIX 800` : `PLAY ${addr}`;
 }
@@ -1101,7 +1101,7 @@ function main() {
     else Object.assign(other, { came: '', link: null, at: other.wifi ? 'wifi' : 'pair' });   // the next phone needs the Wi-Fi too
     drawOther(); askOther();
   };
-  // Esc is Stop music, over this too (#697); with nothing to stop it closes
+  // Esc is Fade out, over this too (#697); with nothing to stop it closes
   addEventListener('keydown', e => {
     if (e.key !== 'Escape' || !other || !$('pairview').hidden) return;
     e.preventDefault();
@@ -1193,7 +1193,7 @@ function main() {
     if (paired && who === paired.name) return forgetMe();
     drawDevices(); orderDevice(`UNPAIR ${quote(who)}`);
   };
-  // as over the QR codes: Esc is Stop music first
+  // as over the QR codes: Esc is Fade out first
   addEventListener('keydown', e => {
     if (e.key !== 'Escape' || !devs || !$('pairview').hidden) return;
     e.preventDefault();
@@ -1878,8 +1878,9 @@ function main() {
   /** Cut, Crossfade and On the beat (#419): the armed one is lit, the same on every screen. */
   function drawArms() {
     const says = { cut: tr('Cut'), crossfade: tr('Crossfade, 4 s'), beat: tr('On the beat, 8 beats') };
+    const word = { cut: tr('Cut'), crossfade: tr('Fade'), beat: tr('Beat') };   // a phone has no tooltip (#842)
     const is = S.transition.kind || 'cut';
-    const html = Object.keys(ARMS).map(k => `<button id="arm-${k}" data-arm="${k}" data-key="arm-${k}" class="${k === is ? 'armed' : ''}" aria-pressed="${k === is}" aria-label="${says[k]}" title="${says[k]}">${svg('arm-' + k, 36)}</button>`).join('');
+    const html = Object.keys(ARMS).map(k => `<button id="arm-${k}" data-arm="${k}" data-key="arm-${k}" class="${k === is ? 'armed' : ''}" aria-pressed="${k === is}" title="${says[k]}">${svg('arm-' + k, 36)}<span>${word[k]}</span></button>`).join('');
     if (drawArms.was !== html) { morph($('arms'), html); drawArms.was = html; }
     if (ND.has('arm-' + is)) ND.delete('arm-' + is);   // it did land
   }
@@ -1959,7 +1960,7 @@ function main() {
   $('readyshut').onclick = () => { checkShut = troubleKeys(S.check); render(); };
   $('checkclose').onclick = () => openCheck(false);
   $('checkagain').onclick = () => { readCheck(); };
-  // Esc closes what is open, and with nothing open it is Stop music, on every page (#709); not while something is written, and not while the
+  // Esc closes what is open, and with nothing open it is Fade out, on every page (#709); not while something is written, and not while the
   // PIN or the kit's guide is shown. Who scored? takes its own.
   addEventListener('keydown', e => {
     if (e.key !== 'Escape' || e.defaultPrevented || e.ctrlKey || e.metaKey || e.altKey || !$('pairview').hidden || !$('guide').hidden || !$('let').hidden) return;
@@ -2063,7 +2064,7 @@ function main() {
   }
 
   /**
-   * The bar at the bottom of every page (#419): what the arena hears, the time left, and Pause or Resume, Stop music and Stop
+   * The bar at the bottom of every page (#419): what the arena hears, the time left, and Pause or Resume, Fade out and Stop
    * now. There for as long as anything is heard or on its way, a fade and a paused song too: nothing else on this screen stops
    * it all. Its place is kept free, so nothing moves when it comes. Pause is never a toggle: the button sends what it says, so
    * two screens pressing at once agree. Drawn in place, so a press is not lost.
@@ -2426,7 +2427,7 @@ function main() {
   /** A press again sends a button's undelivered commands again too (same REQ id), even for lanes that stopped since. */
   const withUndelivered = (key, cmds) => stopOrder([...[...ND].filter(([k]) => k.startsWith(key + '#')).map(([, v]) => v.cmd), ...cmds]);
   $('arms').onclick = e => { const b = e.target.closest('[data-arm]'); if (b) act(ARMS[b.dataset.arm], b.title, b.dataset.key); };
-  $('stop').onclick = () => { for (const c of withUndelivered('stop', stopCommands(S.channels))) act(c, tr('Stop music'), markOf('stop', c)); };
+  $('stop').onclick = () => { for (const c of withUndelivered('stop', stopCommands(S.channels))) act(c, tr('Fade out'), markOf('stop', c)); };
   $('stopnow').onclick = () => { for (const c of withUndelivered('stopnow', stopNowCommands(S.channels))) act(c, tr('Stop now'), markOf('stopnow', c)); };
   $('pz').onclick = e => { const c = e.currentTarget.dataset.cmd; if (c) act(c, c.startsWith('PAUSE') ? tr('Pause') : tr('Resume'), 'pause'); };
   $('newgame').onclick = async () => {
@@ -2865,7 +2866,7 @@ function main() {
     $('guide').scrollTop = 0; requestAnimationFrame(() => $('gtitle').focus());
   }
   $('guideopen').onclick = openGuide;
-  // Esc is Stop music, also in a field; with nothing to stop it is Skip (#697)
+  // Esc is Fade out, also in a field; with nothing to stop it is Skip (#697)
   addEventListener('keydown', e => {
     if (e.key !== 'Escape' || !guide || !$('pairview').hidden) return;
     e.preventDefault();

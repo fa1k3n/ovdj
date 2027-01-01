@@ -109,7 +109,7 @@ The Number Can Be Typed
     Text Should Be    ovcp-np-title    Nothing playing
 
 What Is Live Works Under The Question
-    [Documentation]    #422: Stop now, Stop music, Announce and the shortcuts are neither covered nor dead while it is asked who scored.
+    [Documentation]    #422: Stop now, Fade out, Announce and the shortcuts are neither covered nor dead while it is asked who scored.
     ...                The stops are in the bar, which is there while something is heard (#419).
     [Tags]    DC-138    DC-164
     OVCP Send    PLAY 1-20
