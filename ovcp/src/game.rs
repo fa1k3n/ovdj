@@ -39,6 +39,9 @@ pub struct GameTime {
     pub running: Option<bool>,
     /// How long the overtime is, in seconds. OVR and by hand do not say.
     pub overtime: Option<u32>,
+    /// Where the period begins on the total clock and how long it is, seconds, when the site says so ([`Page::span`]): that holds,
+    /// whatever the format says (#870).
+    pub span: Option<(u32, u32)>,
     pub final_: bool,
     /// Each penalty given, running or not: [`GameTime::running_penalties`] are those of now.
     pub penalties: Vec<Penalty>,
@@ -86,17 +89,28 @@ impl GameTime {
     /// The time left in the period, seconds: None before the game, after it, without a clock, in an overtime of
     /// unknown length, or when the clock is not within the period.
     pub fn left(&self, f: &Format) -> Option<u32> {
-        if self.period == 0 {
-            return None;
-        }
-        let length = if self.period > f.periods { self.overtime(f)? } else { f.length };
-        length.checked_sub(secs(self.clock.as_deref()?).checked_sub(f.before(self.period))?)
+        let (end, clock) = (self.end(f)?, secs(self.clock.as_deref()?));
+        if clock < self.start(f) { None } else { end.checked_sub(clock) }
+    }
+
+    /// Where the period begins on the total clock, seconds.
+    fn start(&self, f: &Format) -> u32 {
+        self.span.map_or(f.before(self.period), |(from, _)| from)
+    }
+
+    /// The clock is at the period's end or past it, as when the format was changed for one with shorter periods (#845).
+    fn is_over(&self, f: &Format) -> bool {
+        self.end(f).zip(self.clock.as_deref()).is_some_and(|(end, c)| secs(c) >= end)
     }
 
     /// Where the period ends on the total clock, seconds; None before the game and in an overtime of unknown length.
     fn end(&self, f: &Format) -> Option<u32> {
-        let length = if self.period > f.periods { self.overtime(f)? } else { f.length };
-        (self.period > 0).then(|| f.before(self.period) + length)
+        let length = match self.span {
+            Some((_, length)) => length,
+            None if self.period > f.periods => self.overtime(f)?,
+            None => f.length,
+        };
+        (self.period > 0).then(|| self.start(f) + length)
     }
 
     /// How long the overtime is: as reported, else as the format has it.
@@ -118,7 +132,8 @@ impl GameTime {
         // The total game time: the site's clock within the period, or the last one kept, and never before the
         // last event.
         let last_event = page.events.last().map(|e| e.clock.clone());
-        let clock = page.clock.as_deref().map(|c| f.total_clock(period, c)).or(was.and_then(|w| w.clock.clone()));
+        let clock =
+            page.clock.as_deref().map(|c| if page.total { c.to_string() } else { f.total_clock(period, c) }).or(was.and_then(|w| w.clock.clone()));
         let clock = match (clock, last_event) {
             (Some(c), Some(e)) => Some(if secs(&e) > secs(&c) { e } else { c }),
             (c, e) => c.or(e),
@@ -153,6 +168,7 @@ impl GameTime {
             clock: clock.filter(|_| !page.final_),
             running: None,
             overtime: None,
+            span: page.span,
             final_: page.final_,
             penalties: penalties.collect(),
             timeouts: (timeouts("home"), timeouts("away")),
@@ -325,6 +341,7 @@ impl Game {
         if self.time.period > was.periods {
             self.time.period = self.time.period - was.periods + self.format.periods;
         }
+        self.time.span = None;
         if let Some(page) = &self.page {
             self.site_time = Some(GameTime::from_page(page, None, &self.format));
         }
@@ -494,7 +511,8 @@ impl Game {
         let record = self.record.as_ref().filter(|_| self.matchdata.is_some()).map(|r| r.score);
         json!({
             "score": score(t.score), "period": self.format.label(t.period), "clock": t.clock, "left": t.left(&self.format).map(mmss),
-            "running": t.running, "overtime": t.overtime(&self.format).map(mmss), "final": t.final_, "format": self.format,
+            "running": t.running, "overtime": t.overtime(&self.format).map(mmss),
+            "span": t.span.map(|(from, length)| json!({"from": mmss(from), "length": mmss(length)})), "final": t.final_, "format": self.format,
             "timeouts": score(t.timeouts), "penalties": penalties,
             "home": team(self.team(true)), "away": team(self.team(false)),
             "gametime": {"adapter": self.gametime, "state": self.time_state()},
@@ -583,7 +601,9 @@ impl Game {
                 let run = s.run.or((goes && set).then_some(true));
                 let t = &mut self.time;
                 t.score = (s.home.unwrap_or(t.score.0), s.away.unwrap_or(t.score.1));
-                t.period = s.period.unwrap_or(t.period);
+                if let Some(p) = s.period {
+                    (t.period, t.span) = (p, None);
+                }
                 if s.clock.is_some() {
                     t.clock = s.clock.clone();
                 } else if s.period.is_some() && t.running.is_some() {
@@ -598,9 +618,9 @@ impl Game {
                     if run {
                         t.period = t.period.max(1);
                         // no clock yet, or not one of this period, or one that has gone to its end: from its start
-                        let from = self.format.before(t.period);
-                        let over = |c: &str| s.clock.is_none() && t.end(&self.format).is_some_and(|end| secs(c) >= end);
-                        if t.clock.as_deref().is_none_or(|c| secs(c) < from || over(c)) {
+                        let from = t.start(&self.format);
+                        let over = || s.clock.is_none() && t.is_over(&self.format);
+                        if t.clock.as_deref().is_none_or(|c| secs(c) < from || over()) {
                             t.clock = Some(mmss(from));
                         }
                     }
@@ -766,6 +786,7 @@ impl Game {
                 period: self.time.period,
                 clock: self.time.clock.take(),
                 running: self.time.running,
+                span: self.time.span,
                 ..GameTime::default()
             },
         };
@@ -978,9 +999,7 @@ impl Game {
             Some(false) if self.time.running == Some(true) || self.time.running.is_none() && self.time.period > 0 && !self.time.final_ => {
                 self.set_run(None, false)
             }
-            Some(true) if self.time.running != Some(true) && self.time.period > 0 && self.time.left(&self.format) != Some(0) => {
-                self.set_run(None, true)
-            }
+            Some(true) if self.time.running != Some(true) && self.time.period > 0 && !self.time.is_over(&self.format) => self.set_run(None, true),
             _ => {}
         }
     }
@@ -989,15 +1008,15 @@ impl Game {
     fn play_starts(&mut self) {
         let f = &self.format;
         let period = self.time.period;
-        let left = self.time.left(f);
+        let over = self.time.is_over(f);
         if period == 0 {
             return self.set_run(Some(1), true);
         }
-        let over = left.is_some_and(|l| l <= NEARLY) && self.now.saturating_sub(self.ran.0) >= BETWEEN;
+        let ended = (over || self.time.left(f).is_some_and(|l| l <= NEARLY)) && self.now.saturating_sub(self.ran.0) >= BETWEEN;
         let more = period < f.periods || period == f.periods && f.overtime != Overtime::None;
-        if over && more {
+        if ended && more {
             self.set_run(Some(period + 1), true);
-        } else if left != Some(0) {
+        } else if !over {
             self.set_run(None, true);
         }
     }
@@ -1202,6 +1221,60 @@ mod tests {
         assert_eq!(g.scoreboard(None).len(), 1);
         assert_eq!((g.json()["gametime"]["state"].clone(), g.json()["scoreboard"].clone()), (json!("stale"), json!({"running": null})));
         assert_eq!(at(&mut g, 25, false), (1, "00:07".into(), Some(false)));
+    }
+
+    /// Requirements: RP-210. Past the period's end, as when the format was changed for one with shorter periods, the period is over (#845).
+    #[test]
+    fn a_clock_past_the_periods_end_is_a_period_that_is_over() {
+        let short = || Format::built_in()[1].clone();
+        let in_the = |period: u32| {
+            let mut g = on_the_board();
+            at(&mut g, 0, true);
+            g.apply(&MatchOp::Set(MatchSet { period: Some(period), ..Default::default() })).unwrap();
+            at(&mut g, 17 * 60, false);
+            g.play_as(short());
+            g
+        };
+        let mut g = in_the(1);
+        assert_eq!(at(&mut g, 1100, true), (2, "15:00".into(), Some(true)), "the next period, and never this one again");
+        let mut g = in_the(1);
+        assert_eq!(at(&mut g, 1030, true), (1, "17:00".into(), Some(false)), "as at the period's end: not within a minute");
+        // back after a restart while the arena's clock runs
+        let mut g = in_the(1);
+        g.board = Some(Board::default());
+        assert_eq!(at(&mut g, 1100, true), (1, "17:00".into(), Some(false)));
+        // and after the last one there is no next
+        let mut g = in_the(3);
+        g.format.overtime = Overtime::None;
+        assert_eq!(at(&mut g, 1100, true), (3, "57:00".into(), Some(false)));
+    }
+
+    /// Requirements: RP-216. The site says how long its periods are: a format with longer ones puts nothing before them (#870).
+    #[test]
+    fn a_sites_own_period_holds_whatever_the_format_says() {
+        let handball = Format { name: "2×30".into(), periods: 2, length: 1800, ..Format::default() };
+        let mut g = from_ovr();
+        g.format = handball.clone();
+        g.game = Some("1".into());
+        let page =
+            |clock: &str| Page { period: Some(2), regular: 2, clock: Some(clock.into()), total: true, span: Some((1500, 1500)), ..Page::default() };
+        let said = |g: &Game| (g.time.clock.clone().unwrap(), g.time.left(&g.format).map(mmss).unwrap());
+        for (clock, left) in [("25:02", "24:58"), ("29:50", "20:10"), ("30:00", "20:00"), ("49:00", "01:00"), ("50:00", "00:00")] {
+            g.page(Source::Ovr, "1", page(clock));
+            assert_eq!(said(&g), (clock.into(), left.into()));
+        }
+        assert_eq!(g.json()["span"], json!({"from": "25:00", "length": "25:00"}));
+        // another format changes nothing of it, and a clock by hand is within the site's period too
+        g.play_as(Format::default());
+        assert_eq!(said(&g).1, "00:00");
+        g.apply(&MatchOp::Set(MatchSet { clock: Some("40:00".into()), ..Default::default() })).unwrap();
+        assert_eq!(said(&g).1, "10:00");
+        // a period by hand is the format's
+        g.apply(&MatchOp::Set(MatchSet { period: Some(2), clock: Some("25:00".into()), ..Default::default() })).unwrap();
+        assert_eq!((g.json()["span"].clone(), said(&g).1), (Value::Null, "15:00".into()));
+        // OVR's clock is within the period, as before
+        g.page(Source::Ovr, "1", Page { period: Some(2), clock: Some("05:00".into()), ..Page::default() });
+        assert_eq!((said(&g), g.json()["span"].clone()), (("25:00".into(), "15:00".into()), Value::Null));
     }
 
     /// Requirements: RP-210.
