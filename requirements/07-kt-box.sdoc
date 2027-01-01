@@ -449,7 +449,7 @@ PRIORITY: S
 VERIFICATION: T, D
 ISSUES: #764, #770, #840
 TITLE: The page Pair
-STATEMENT: The page Pair has a QR code and the PIN, large. A phone that reads the code is paired, with nothing to type. The code leads to the box on the network that it is on now: for some seconds after a change there is none. A phone with iOS and one with Android read it from 5 to 10 cm.
+STATEMENT: The page Pair has a QR code and the PIN, large. A phone that reads the code is paired, with nothing to type. The code leads to the box on the network that it is on now: within 6 seconds of a change the old one is gone, and for some seconds there is none. A phone with iOS and one with Android read it from 5 to 10 cm.
 CARRIED_OUT_BY: RP-233, RP-234
 VERIFIED_BY: packaging/kit/test_panel.py; G2 step 7; G12 step 15; G12 step 18
 
