@@ -63,6 +63,7 @@ The Starting Five Walk On With A Song For Each Press
     OVCP Send    LOADBG 1-40 pause/warmup-mix
     Click    ovcp-pad-1-40
     Text Should Contain    ovcp-np-title    Rock The Rink
+    Sleep    1s    # sooner it is a double tap (#902)
     Click    ovcp-pad-1-40
     Text Should Be    ovcp-np-title    Nothing playing    timeout=5s
     Click    ovcp-pad-1-40

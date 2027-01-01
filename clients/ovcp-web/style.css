@@ -481,7 +481,7 @@ select.txt{max-width:320px}
 .pl-cov.one,.pl-cov.one i{width:46px;height:46px}
 .pl-lanes{flex:1;min-height:0;overflow-y:auto;padding:0 2px 8px}
 .pl-lanes h3{font-size:14px;color:var(--mute);margin:12px 0 6px}.pl-lanes h3:first-child{margin-top:0}
-.pl-lane{display:grid;grid-template-columns:172px minmax(0,1fr);height:118px;margin-bottom:8px;border-radius:12px;background:var(--panel);border:1.5px solid var(--line);overflow:hidden;position:relative}
+.pl-lane{display:grid;grid-template-columns:172px minmax(0,1fr);height:118px;margin-bottom:8px;border-radius:12px;background:var(--panel);border:1.5px solid var(--line);overflow:hidden;position:relative;isolation:isolate}
 .pl-lane::before{content:"";position:absolute;left:0;top:10px;bottom:10px;width:4px;border-radius:2px;background:var(--c)}
 .pl-lane.aim{border-color:var(--c);background:color-mix(in srgb,var(--c) 16%,var(--menu))}
 .pl-head{display:grid;grid-template-columns:auto minmax(0,1fr);gap:2px 9px;align-content:center;padding:0 8px 0 15px;border-right:1px solid var(--line)}

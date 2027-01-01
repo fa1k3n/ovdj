@@ -235,6 +235,8 @@ private slots:
 
     /// SD-38: who scored? (#688) The players are on the keys without a shortcut, and no shortcut moves.
     void whoScoredOnTheDeck() {
+        const auto was = std::exchange(OvcpGame::twiceMs, 0); // pressed again at once (#902)
+        const auto back = qScopeGuard([&] { OvcpGame::twiceMs = was; });
         deck->setEnabled(true);
         QTRY_VERIFY(dev && face(1).label == "Away goal");
         fake->push("AUTOMATION", R"({"instances":[{"id":1,"script":"goal-song","on":true,"params":{"away":"1-50","away_players":[{"number":17,"clip":"sfx/air-horn"},{"number":1,"clip":"goals/rock-the-rink"}]}}]})");

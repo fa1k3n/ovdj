@@ -211,6 +211,9 @@ private slots:
 
     /// Requirements: DC-138. A goal shortcut asks who scored, when players have songs and OVR does not tell.
     void aGoalShortcutAsksWhoScored() {
+        // the songs of this test never end, and are pressed again at once (#902)
+        const auto was = std::exchange(OvcpGame::twiceMs, 0);
+        const auto back = qScopeGuard([&] { OvcpGame::twiceMs = was; });
         const auto count = [&](const QString &c) { return fake->commands().count(c); };
         const auto list = [&](bool on, const QString &choose = R"("choose":1,)") {
             fake->push("AUTOMATION", QString(R"({"instances":[{"id":1,"script":"goal-song","on":%1,"params":{%2"away":"1-50","away_players":[{"number":17,"clip":"sfx/air horn"},{"number":1,"clip":"goals/rock-the-rink"}]}}]})").arg(on ? "true" : "false", choose));

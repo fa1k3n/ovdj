@@ -51,9 +51,34 @@ A Tap Plays A Pad And A Tap While It Plays Stops It
     Take Screenshot    paused
     OVCP Send    RESUME 1-60
     Text Should Be    ovcp-pad-state-1-60    PLAYING
+    Sleep    1s    # sooner it is a double tap (#902)
     Click    ovcp-pad-1-60
     OVCP Log Should Contain    → STOP 1-60 MIX 800
     Text Should Be    ovcp-np-title    Nothing playing    timeout=5s
+
+A Double Tap Starts The Song And Does Not Stop It Again
+    [Tags]    DC-24
+    # #902: by mouse and by key; Fade out is never too early
+    FOR    ${by}    IN    mouse    key
+        OVCP Send    LOADBG 1-60 goals/rock-the-rink
+        Text Should Be    ovcp-pad-song-1-60    Rock The Rink
+        ${before}=    OVCP Log
+        IF    $by == "mouse"
+            Click    ovcp-pad-1-60
+            Click    ovcp-pad-1-60
+            Text Should Be    ovcp-pad-state-1-60    PLAYING
+            Click    ovcp-pad-1-60
+        ELSE
+            Press Key    F1    item=ovcp-ingame
+            Press Key    F1    item=ovcp-ingame
+        END
+        Text Should Contain    ovcp-np-time    0:01 /
+        ${after}=    OVCP Log
+        Should Be Equal As Integers    ${{$after.count("→ PLAY 1-60") - $before.count("→ PLAY 1-60")}}    1
+        Should Be Equal As Integers    ${{$after.count("→ STOP 1-60")}}    ${{$before.count("→ STOP 1-60")}}
+        Press Key    Escape    item=ovcp-ingame
+        Text Should Be    ovcp-np-title    Nothing playing    timeout=5s
+    END
 
 A Mix Is Shown As One And Its Covers Crossfade
     [Tags]    DC-58    RP-96
@@ -169,6 +194,7 @@ Space Does What A Press Of The Playing Shortcut Does
     Click    ovcp-pad-1-60
     Text Should Be    ovcp-np-title    Rock The Rink
     # Stop goes to the next song: Space stops, and the next Space plays the next song
+    Sleep    1s    # sooner it is a double tap (#902)
     Press Key    Space    item=ovcp-ingame
     OVCP Log Should Contain    → STOP 1-60 MIX 800
     Text Should Be    ovcp-np-title    Nothing playing    timeout=5s
@@ -183,6 +209,7 @@ Space Does What A Press Of The Playing Shortcut Does
     OVCP Send    CLEAR 1-50
     # carries on where it stopped, set while it plays: Space pauses, and the next Space goes on with the same song
     OVCP Send    LANE SET 1-60 HOLD ON
+    Sleep    1s    # sooner it is a double tap (#902)
     Press Key    Space    item=ovcp-ingame
     Text Should Contain    ovcp-np-lane    Paused    timeout=5s
     Press Key    Space    item=ovcp-ingame
@@ -190,6 +217,7 @@ Space Does What A Press Of The Playing Shortcut Does
     Text Should Not Contain    ovcp-np-lane    Paused    timeout=5s
     # and turned off again while it plays: Space stops it
     OVCP Send    LANE SET 1-60 HOLD OFF
+    Sleep    1s    # sooner it is a double tap (#902)
     Press Key    Space    item=ovcp-ingame
     Text Should Be    ovcp-np-title    Nothing playing    timeout=5s
     OVCP Send    LANE SET 1-60 HOLD OFF

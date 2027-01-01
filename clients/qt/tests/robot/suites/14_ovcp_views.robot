@@ -648,6 +648,7 @@ The Lane That Starts Is Chosen In The Set List
     OVCP Log Should Contain    → PLAY 1-40
     Go To    planning
     Item Property Should Be    tl-1-40    chosen    true
+    Sleep    1s    # sooner it is a double tap (#902)
     Press Key    Space    item=timeline
     Text Should Be    tl-play    Play
     Item Property Should Be    tl-1-60    chosen    false
