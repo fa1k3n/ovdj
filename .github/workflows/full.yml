@@ -1,0 +1,413 @@
+# The full run (#851): the smoke test and all that it leaves out. The crates on aarch64 and with each feature alone, the desk's unit tests and Robot suites,
+# Windows, the kit's tests, ten minutes of games that try to break the engine (#352), known vulnerabilities, and some information that fails nothing.
+#
+# nightly.yml calls it every night, and builds nothing of a commit where it is red. A pull request gets it, without waiting for it, when it
+# changes what the smoke test sees least of (the list below), or has the label "full run" (full-label.yml starts it when the label is set). By hand: gh workflow run full.yml --ref BRANCH
+name: Full run
+on:
+  workflow_call:
+    inputs:
+      version:
+        description: The version of the installer for Windows; the desk's own when left out
+        type: string
+        default: ""
+      nightly:
+        description: nightly.yml looks for known vulnerabilities by itself
+        type: boolean
+        default: false
+  workflow_dispatch:
+  pull_request:
+
+permissions:
+  contents: read
+
+# A newer push to a pull request stops the run of the one before it.
+concurrency:
+  group: full-${{ github.event.pull_request.number || github.run_id }}
+  cancel-in-progress: true
+
+env:
+  CARGO_INCREMENTAL: 0
+  CARGO_TERM_COLOR: never
+
+jobs:
+  wanted:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      contents: read
+      pull-requests: read
+    outputs:
+      run: ${{ steps.why.outputs.run }}
+    steps:
+      - id: why
+        env:
+          GH_TOKEN: ${{ github.token }}
+          PR: ${{ github.event.pull_request.number }}
+          ASKED: ${{ contains(github.event.pull_request.labels.*.name, 'full run') }}
+        shell: bash
+        run: |
+          # OVCP, who gets in, what is sent encrypted, the box, Windows, the crates and their features, the rows that StrictDoc reads, and how all this is run
+          parts='^(ovcp/src/(line|server|hub|door|pair|secure|password|kit|mcp)\.rs|ovcp/build\.rs|packaging/|(.*/)?Cargo\.(lock|toml)$|requirements/.*\.sdoc$|deny\.toml$|\.github/workflows/)'
+          if [ -z "$PR" ]; then run=true why="it is not for a pull request"
+          elif [ "$ASKED" = true ]; then run=true why="the label \"full run\" asks for it"
+          else
+            files=$(gh api --paginate "repos/$GITHUB_REPOSITORY/pulls/$PR/files" -q '.[] | .filename, (.previous_filename // empty)')
+            found=$(grep -E "$parts" <<<"$files" | head -5 || true)
+            if [ -n "$found" ]; then run=true why="it changes $(paste -sd ' ' <<<"$found")"; else run=false why="it changes none of the parts that get it, and has no label \"full run\""; fi
+          fi
+          echo "run=$run" >>"$GITHUB_OUTPUT"
+          echo "Full run: $run, as $why" | tee -a "$GITHUB_STEP_SUMMARY"
+
+  # A pull request has it already, from ci.yml
+  smoke:
+    needs: wanted
+    if: needs.wanted.outputs.run == 'true' && github.event_name != 'pull_request'
+    uses: ./.github/workflows/ci.yml
+
+  # With the features that each crate has by itself, and on aarch64 all of it too, for a box on a Raspberry Pi (#146).
+  rust:
+    needs: wanted
+    if: needs.wanted.outputs.run == 'true'
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - arch: x86_64
+            runner: ubuntu-latest
+          - arch: aarch64
+            runner: ubuntu-24.04-arm
+    # Not a name that ci.yml has: a pull request waits for those, and would wait for this too
+    name: ${{ matrix.arch == 'x86_64' && 'rust, features by themselves (x86_64)' || 'rust (aarch64)' }}
+    runs-on: ${{ matrix.runner }}
+    timeout-minutes: 45
+    container: registry.fedoraproject.org/fedora:45
+    steps:
+      - name: Tools
+        run: >
+          dnf -y -q install git tar zstd cargo rust gcc-c++ cmake alsa-lib-devel hidapi-devel pkgconf-pkg-config
+      - uses: actions/checkout@v4
+      - uses: actions/cache/restore@v4
+        with:
+          path: |
+            ~/.cargo/registry
+            ~/.cargo/git
+            target
+          key: rust-${{ matrix.arch }}-${{ hashFiles('**/Cargo.lock') }}-${{ github.sha }}
+          restore-keys: rust-${{ matrix.arch }}-${{ hashFiles('**/Cargo.lock') }}-
+      - name: Tests
+        run: |
+          cargo test --locked --workspace
+          # on x86_64 the smoke test does this
+          if [ "${{ matrix.arch }}" = aarch64 ]; then cargo test --locked -p ovdj-engine --all-features; fi
+      # on x86_64 the desktop job builds the server
+      - name: The server as it is installed
+        if: matrix.arch == 'aarch64'
+        run: |
+          cargo build --release --locked -p ovdj-engine --features server,sound,media,ovr,spotify,mcp
+          packaging/check-start.sh target/release/ovdj-engine clients/ovcp-web
+      - name: The portable kit (#147)
+        if: matrix.arch == 'aarch64'
+        run: |
+          dnf -y -q install python3-numpy python3-pillow flac NetworkManager firewalld
+          packaging/kit/samples.py /tmp/kit
+          packaging/kit/test.sh target/release/ovdj-engine /tmp/kit
+          dnf -y -q install openssl dosfstools exfatprogs ntfsprogs
+          python3 packaging/kit/test_update.py
+          python3 packaging/kit/test_usb.py
+          python3 packaging/kit/test_empty.py
+      # Whether it plays on aarch64, with a sound server and nobody listening. How fast this machine is says nothing of a Pi, so
+      # "it does not keep up" (2) is no failure here.
+      - name: The load test (#146)
+        if: matrix.arch == 'aarch64'
+        run: |
+          python3 packaging/kit/test_load.py
+          python3 packaging/kit/test_level.py
+          dnf -y -q install pulseaudio pulseaudio-utils alsa-plugins-pulseaudio
+          # the home folder that GitHub gives is not root's own, and pulseaudio does not start with that
+          export HOME=/root XDG_RUNTIME_DIR=/run/ovdj-ci; mkdir -m 700 "$XDG_RUNTIME_DIR"
+          pulseaudio --daemonize --exit-idle-time=-1 -n -L module-native-protocol-unix -L "module-null-sink sink_name=first"
+          packaging/kit/load.py --engine target/release/ovdj-engine --songs /tmp/kit/music --web clients/ovcp-web --silent --seconds 10 --more 10 || [ $? = 2 ]
+      - uses: actions/cache/save@v4
+        if: github.ref == 'refs/heads/main'
+        with:
+          path: |
+            ~/.cargo/registry
+            ~/.cargo/git
+            target
+          key: rust-${{ matrix.arch }}-${{ hashFiles('**/Cargo.lock') }}-${{ github.sha }}
+
+  desktop:
+    name: desktop, all tests
+    needs: wanted
+    if: needs.wanted.outputs.run == 'true'
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    container: registry.fedoraproject.org/fedora:45
+    env:
+      CCACHE_DIR: /github/home/.ccache
+      CCACHE_MAXSIZE: 500M
+    steps:
+      - name: Tools
+        run: >
+          dnf -y -q install git tar zstd ccache cargo rust gcc-c++ cmake ninja-build alsa-lib-devel hidapi-devel pkgconf-pkg-config
+          qt6-qtbase-devel qt6-qtdeclarative-devel qt6-qttools-devel
+          python3 nodejs google-noto-sans-fonts google-noto-sans-mono-fonts dosfstools mtools
+      - uses: actions/checkout@v4
+      - uses: actions/cache/restore@v4
+        with:
+          path: |
+            ~/.cargo/registry
+            ~/.cargo/git
+            target
+            /github/home/.ccache
+          key: desktop-${{ hashFiles('**/Cargo.lock') }}-${{ github.sha }}
+          restore-keys: desktop-${{ hashFiles('**/Cargo.lock') }}-
+      - name: Server
+        run: cargo build --release --locked -p ovdj-engine --features server,spotify
+      - name: Desktop client
+        run: |
+          cmake -S clients/qt -B clients/qt/build -G Ninja -DCMAKE_CXX_COMPILER_LAUNCHER=ccache
+          cmake --build clients/qt/build
+          ccache --show-stats --verbose | grep -iE "hits|misses" | head -4 || true
+      - name: The desk starts, with every page, and has its texts in every language
+        run: ctest --test-dir clients/qt/build --output-on-failure -R '^(desk-starts|language)$'
+      - name: Unit and Robot tests
+        run: ctest --test-dir clients/qt/build --output-on-failure -j 4
+      # As information (#851): what qmllint says of the pages. Most of it is that it cannot know the types of what Main.qml gives them.
+      - name: qmllint
+        continue-on-error: true
+        run: |
+          /usr/lib64/qt6/bin/qmllint -I clients/qt/build clients/qt/qml/*.qml >qmllint.txt 2>&1 || true
+          { echo "### qmllint"; echo; echo "| | |"; echo "|---|---|"; grep -oE '\[[a-z.-]+\]$' qmllint.txt | sort | uniq -c | sort -rn | awk '{ print "| " $2 " | " $1 " |" }'; } >>"$GITHUB_STEP_SUMMARY"
+      - uses: actions/upload-artifact@v4
+        with:
+          name: qmllint
+          path: qmllint.txt
+          if-no-files-found: ignore
+      - name: Robot results
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: robot-results
+          path: clients/qt/build/tests/robot-results
+          if-no-files-found: ignore
+      - uses: actions/cache/save@v4
+        if: github.ref == 'refs/heads/main'
+        with:
+          path: |
+            ~/.cargo/registry
+            ~/.cargo/git
+            target
+            /github/home/.ccache
+          key: desktop-${{ hashFiles('**/Cargo.lock') }}-${{ github.sha }}
+
+  windows:
+    needs: wanted
+    if: needs.wanted.outputs.run == 'true'
+    uses: ./.github/workflows/windows.yml
+    with:
+      version: ${{ inputs.version }}
+
+  # Spotify's sound on Windows (#144), which needs a sound card and Edge. Apart from the job above, whose installer is
+  # published: here a virtual sound card's driver is installed from the internet.
+  windows-sound:
+    needs: wanted
+    if: needs.wanted.outputs.run == 'true'
+    runs-on: windows-latest
+    timeout-minutes: 30
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - name: A virtual sound card
+        uses: LABSN/sound-ci-helpers@19599c3a177e6420c061a473b5aa63d1bc73c925   # v1
+      - name: The player is heard by the server alone, and the user's volume comes back
+        shell: bash
+        run: |
+          cargo test --locked -p ovdj-spotify --all-features -- --nocapture 2>&1 | tee said.txt
+          ! grep "NOT TESTED" said.txt
+      - name: Edge plays what is protected, without a window, and is heard as loud as it plays
+        if: ${{ !cancelled() }}
+        run: cargo test --locked -p ovdj-spotify --all-features -- --ignored --nocapture edge_
+
+  # Known vulnerabilities in the crates (#665), at every full run (#851). A night's run leaves it to nightly.yml, which looks at them by itself: a
+  # hole that is found stops a release, but no nightly build, as that may be the one that mends it.
+  crates:
+    needs: wanted
+    if: needs.wanted.outputs.run == 'true' && !inputs.nightly
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    container: registry.fedoraproject.org/fedora:45
+    steps:
+      - name: Tools
+        run: dnf -y -q install git cargo cargo-deny
+      - uses: actions/checkout@v4
+      - name: Known vulnerabilities
+        run: cargo deny --locked --workspace check advisories
+
+  # The requirements that are written in StrictDoc (#791): their form, and the ReqIF file and the pages made from them.
+  requirements:
+    needs: wanted
+    if: needs.wanted.outputs.run == 'true'
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.13"
+      - name: StrictDoc
+        run: pip install -q -r requirements/strictdoc.txt
+      - name: ReqIF and HTML
+        run: |
+          strictdoc export requirements --formats html,reqif-sdoc --output-dir build/requirements
+          test -s build/requirements/reqif/output.reqif && mv build/requirements/reqif/output.reqif build/requirements/ovdj-requirements.reqif
+      - uses: actions/upload-artifact@v4
+        with:
+          name: requirements
+          path: |
+            build/requirements/html
+            build/requirements/ovdj-requirements.reqif
+          if-no-files-found: error
+
+  # Code behind a feature can break while the default build still works: the Spotify crate with each of its features
+  # on its own, and OVCP with Spotify alone.
+  features:
+    needs: wanted
+    if: needs.wanted.outputs.run == 'true'
+    strategy:
+      fail-fast: false
+      matrix:
+        build:
+          - -p ovdj-spotify --no-default-features
+          - -p ovdj-spotify --no-default-features --features service
+          - -p ovdj-spotify --no-default-features --features audio
+          - -p ovdj-spotify --no-default-features --features browser
+          - -p ovdj-engine --no-default-features --features spotify
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    container: registry.fedoraproject.org/fedora:45
+    steps:
+      - name: Tools
+        run: >
+          dnf -y -q install git tar zstd cargo rust clippy gcc-c++ cmake alsa-lib-devel pkgconf-pkg-config
+      - uses: actions/checkout@v4
+      - uses: actions/cache/restore@v4
+        with:
+          path: |
+            ~/.cargo/registry
+            ~/.cargo/git
+            target
+          key: features-${{ strategy.job-index }}-${{ hashFiles('**/Cargo.lock') }}-${{ github.sha }}
+          restore-keys: features-${{ strategy.job-index }}-${{ hashFiles('**/Cargo.lock') }}-
+      - name: Build and clippy (${{ matrix.build }})
+        run: |
+          cargo build --locked ${{ matrix.build }}
+          cargo clippy --all-targets --locked ${{ matrix.build }} -- -D warnings
+      - uses: actions/cache/save@v4
+        if: github.ref == 'refs/heads/main'
+        with:
+          path: |
+            ~/.cargo/registry
+            ~/.cargo/git
+            target
+          key: features-${{ strategy.job-index }}-${{ hashFiles('**/Cargo.lock') }}-${{ github.sha }}
+
+  # Games of made-up commands that try to break the engine (#352), each day from a seed of its own. Long runs are made elsewhere.
+  fuzz:
+    needs: wanted
+    if: needs.wanted.outputs.run == 'true'
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    container: registry.fedoraproject.org/fedora:45
+    env:
+      OVDJ_HARDENING: /tmp/hardening
+    steps:
+      - name: Tools
+        run: >
+          dnf -y -q install git tar zstd cargo rust gcc-c++ cmake alsa-lib-devel hidapi-devel pkgconf-pkg-config python3 procps-ng
+      - uses: actions/checkout@v4
+      - uses: actions/cache/restore@v4
+        with:
+          path: |
+            ~/.cargo/registry
+            ~/.cargo/git
+            target
+          key: fuzz-${{ hashFiles('**/Cargo.lock') }}-${{ github.sha }}
+          restore-keys: fuzz-${{ hashFiles('**/Cargo.lock') }}-
+      - name: The engine, as it is installed
+        run: cargo build --release --locked -p ovdj-engine --features "$(sed -n 's/^%global engine_features *//p' packaging/ovdj.spec)"
+      - name: Ten minutes of games
+        run: bench/hardening/fuzz.py --seed "$(date -u +%Y%m%d)0000" --minutes 10 --jobs 3
+      # always: a known fault does not fail the run, and its steps are wanted too
+      - name: What broke, with its steps
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: hardening-faults
+          path: /tmp/hardening/faults
+          if-no-files-found: ignore
+      - uses: actions/cache/save@v4
+        if: github.ref == 'refs/heads/main'
+        with:
+          path: |
+            ~/.cargo/registry
+            ~/.cargo/git
+            target
+          key: fuzz-${{ hashFiles('**/Cargo.lock') }}-${{ github.sha }}
+
+  # As information (#851), in the run's summary: how much of the Rust code the tests go through, and what a type check says of the web screen, which
+  # is plain JavaScript. Nothing here makes the run red.
+  information:
+    needs: wanted
+    if: needs.wanted.outputs.run == 'true'
+    runs-on: ubuntu-latest
+    continue-on-error: true   # the tools or the upload missing too: nothing here stops a night's build
+    timeout-minutes: 45
+    container: registry.fedoraproject.org/fedora:45
+    steps:
+      - name: Tools
+        run: >
+          dnf -y -q install git tar zstd cargo rust llvm gcc-c++ cmake alsa-lib-devel hidapi-devel pkgconf-pkg-config typescript
+      - uses: actions/checkout@v4
+      - name: Coverage
+        continue-on-error: true
+        shell: bash
+        env:
+          LLVM_COV: /usr/bin/llvm-cov
+          LLVM_PROFDATA: /usr/bin/llvm-profdata
+        run: |
+          cargo install -q --locked cargo-llvm-cov@0.9.4
+          ~/.cargo/bin/cargo-llvm-cov llvm-cov --locked --workspace --all-features --json --summary-only --output-path coverage.json
+          python3 - >>"$GITHUB_STEP_SUMMARY" <<'P'
+          import json, os
+          all = json.load(open("coverage.json"))["data"][0]
+          crates = {}
+          for f in all["files"]:
+              name = os.path.relpath(f["filename"]).split("/src/")[0]
+              has = crates.setdefault(name, [0, 0])
+              has[0] += f["summary"]["lines"]["covered"]
+              has[1] += f["summary"]["lines"]["count"]
+          print("### Coverage, lines of Rust\n\n| | |\n|---|---|")
+          for name, (covered, count) in sorted(crates.items()):
+              print(f"| {name} | {100 * covered / max(1, count):.0f} % of {count} |")
+          print(f"| **all** | **{all['totals']['lines']['percent']:.0f} %** |")
+          P
+      - name: Types in the web screen
+        continue-on-error: true
+        shell: bash
+        working-directory: clients/ovcp-web
+        run: |
+          tsc --noEmit --allowJs --checkJs --strict false --target es2022 --lib es2023,dom,dom.iterable --module esnext --moduleResolution bundler app.js names.js health.js >types.txt || true
+          { echo "### Types in the web screen"; echo; echo "$(grep -c 'error TS' types.txt || true) remarks, by kind:"; echo; echo '```'; grep -oE 'error TS[0-9]+: .{0,40}' types.txt | cut -c7-12 | sort | uniq -c | sort -rn | head; echo '```'; } >>"$GITHUB_STEP_SUMMARY"
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: information
+          path: |
+            coverage.json
+            clients/ovcp-web/types.txt
+          if-no-files-found: ignore

@@ -41,7 +41,7 @@ pull request. **A kit takes updates only if its card was made after that.**
        git switch main && git pull
        git tag v1.0.1 && git push origin v1.0.1
 
-4. **Build**, on the tag. It takes about an hour:
+4. **Build**, on the tag. All the tests are run first, and nothing is built if one fails. It takes about an hour and a half:
 
        gh workflow run nightly.yml --ref v1.0.1 -f release=true
        gh run list --workflow nightly.yml

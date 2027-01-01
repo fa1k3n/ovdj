@@ -16,7 +16,7 @@
 # Where the server keeps its own files: the saved state, the sessions, the media index cache.
 # Default: $XDG_DATA_HOME/ovdj, or ~/.local/share/ovdj.
 # data = "/var/lib/ovdj"
-# The venue's own automation scripts, Lua files (see "Automation" in the README). A changed file is read again by itself.
+# The venue's own automation scripts, Lua files (see ovcp/docs/automation.md). A changed file is read again by itself.
 # Default: scripts in this file's usual folder, ~/.config/ovdj/scripts.
 # scripts = "/srv/ovdj/scripts"
 

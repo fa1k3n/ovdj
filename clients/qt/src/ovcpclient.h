@@ -1,5 +1,5 @@
 #pragma once
-// The desktop app's one OVCP connection (DC-16): ovcp/README.md and ovcp/tests/sessions/*.ovcp are the protocol.
+// The desktop app's one OVCP connection (DC-16): ovcp/OVCP.md and ovcp/tests/sessions/*.ovcp are the protocol.
 // TCP to the OVCP server (5270 by default); HELLO 0.1 with this computer's name, SUBSCRIBE, and a cache of what the
 // server says: the state (lanes, match, session), the clips (CLS), the sessions (SESSION LIST) and the titles and
 // artists of streaming tracks (STREAMING TRACKS, STREAMING LINK and CINF replies, #42). Every line sent

@@ -21,4 +21,4 @@ A channel is a cable to the venue's sound system. It changes when somebody moves
 
 ## Where it is in the code
 
-`ovcp/src/config.rs`, `ovcp/src/main.rs`, and [Sound outputs](../../ovcp/README.md#sound-outputs-58).
+`ovcp/src/config.rs`, `ovcp/src/main.rs`, and [Sound outputs](../../ovcp/docs/setup.md#sound-outputs).

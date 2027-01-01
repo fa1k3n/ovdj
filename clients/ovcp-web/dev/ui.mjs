@@ -800,6 +800,7 @@ try {
     await page.waitForSelector(drums + '.playing');
     await page.waitForSelector(horn + '.cued');
     assert.ok(await page.$(goal + '.playing'), 'the music goes on');
+    await sleep(1000);   // sooner it is a double tap (#902)
     await page.click(drums);
     await page.waitForSelector(drums + '.cued');
     assert.equal((await log()).ran.filter(c => c.startsWith('STOP')).at(-1), 'STOP 2-30 MIX 800');
@@ -907,6 +908,8 @@ try {
     await page.click('#dock [data-size=collapsed]'); await sleep(120);
     // A slot pad, played and stopped by turns.
     n0 = (await log()).received.length;
+    // each tap is a second after the one before it by the page's own clock: faster ones are double taps (#902)
+    await page.evaluate(() => { let later = 0; addEventListener('pointerdown', window.later = () => { later += 1000; }, true); performance.now = () => Performance.prototype.now.call(performance) + later; });
     for (let i = 0; i < 60; i++) { await tap('[data-key="pad:1-50"]'); await sleep(80); }
     await sleep(300);
     const pads = await count(n0, /^(PLAY|STOP) 1-50\b/);
@@ -917,6 +920,7 @@ try {
     await sleep(300);
     const pre = await count(n0, /^(PLAY|STOP) 2-30\b/);
     if (pre !== 30) lost.push(`effect ${pre}/30`);
+    await page.evaluate(() => { delete performance.now; removeEventListener('pointerdown', window.later, true); });
     // Announce: down and back up by turns, one command per channel.
     n0 = (await log()).received.length;
     for (let i = 0; i < 40; i++) { await tap('#ann'); await sleep(80); }
@@ -944,6 +948,27 @@ try {
     assert.deepEqual(lost, [], 'taps lost');
     if (await page.$eval('#ann', el => el.classList.contains('on'))) await page.click('#ann');
     await page.click('#stopnow');
+  });
+
+  await check('#903 #904 on a phone: what Load says is in sight, and Media lies over all of Queue', async () => {
+    const c = await browser.newContext({ viewport: { width: 390, height: 844 }, timezoneId: TZ, hasTouch: true, isMobile: true, locale: 'sv-SE' }), g = await c.newPage();
+    await g.goto(BASE + '/'); await g.waitForSelector('#conn.ok');
+    await g.tap('#nav-setup'); await g.tap('[data-page=gametype]');
+    const last = g.locator('[data-gtload]').last();
+    await last.scrollIntoViewIfNeeded(); await last.tap();
+    await g.waitForSelector('#gtprev .prev');
+    const seen = () => g.$eval('#gtprev .gh', e => { const r = e.getBoundingClientRect(), on = document.elementFromPoint(r.x + 5, r.y + r.height / 2); return e.contains(on); });
+    for (let i = 0; i < 40 && !await seen(); i++) await sleep(50);
+    assert.ok(await seen(), 'the question');
+    if (SHOTS) await g.screenshot({ path: path.join(SHOTS, 'load-phone.png') });
+    await g.tap('#gtprev [data-gtcancel]');
+    await g.tap('#nav-plan'); await g.waitForSelector('#planlanes .pl-cov i');
+    await g.tap('#nav-songs'); await g.waitForSelector('#drawer:not([hidden])'); await sleep(300);
+    await g.addStyleTag({ content: '.pl-cov i,.pl-fr em{pointer-events:auto!important}' });   // else what lies on top is not found
+    const through = await g.$$eval('#planlanes .pl-cov i, #planlanes .pl-fr em', els => els.filter(e => { const r = e.getBoundingClientRect(), on = document.elementFromPoint(r.x + r.width / 2, r.y + r.height / 2); return on && e.closest('#plan').contains(on); }).length);
+    assert.equal(through, 0, 'covers through Media');
+    if (SHOTS) await g.screenshot({ path: path.join(SHOTS, 'media-phone.png') });
+    await c.close();
   });
 
   await check('RW-21 RW-22 a server with no pads offers the standard game type, which loads with one click', async () => {
@@ -1612,6 +1637,25 @@ try {
     await v.close();
     assert.deepEqual(errors, []);
     for (const g of [w, t, p, s]) await g.context().close();
+  });
+
+  await check('RW-20 a double tap on a shortcut starts its song, and does not stop it again (#902)', async () => {
+    const c = await browser.newContext({ viewport: { width: 390, height: 844 }, timezoneId: TZ, hasTouch: true, isMobile: true, locale: 'sv-SE' }), g = await c.newPage(), pad = '[data-key="pad:1-50"]';
+    const since = async n => (await log()).ran.slice(n).filter(x => /^(PLAY|STOP) /.test(x));
+    await g.goto(BASE + '/'); await g.waitForSelector('#conn.ok'); await g.waitForSelector(pad);
+    for (const gap of [0, 150, 600]) {
+      await hook('/fake/cue?lane=1-50&clip=goals/unstoppable'); await g.waitForSelector(pad + '.cued');
+      const n = (await log()).ran.length;
+      await g.tap(pad); await sleep(gap); await g.tap(pad);
+      await g.waitForSelector(pad + '.playing'); await sleep(200);
+      assert.deepEqual(await since(n), ['PLAY 1-50'], `${gap} ms`);
+      if (gap === 150) { await g.tap('#pz'); await g.waitForSelector(pad + '.suspended'); await g.tap(pad); for (let i = 0; i < 40 && (await since(n)).length < 2; i++) await sleep(50); assert.deepEqual(await since(n), ['PLAY 1-50', 'PLAY 1-50'], 'paused within the second: the next press counts'); }
+      // Stop now is never too early, and a second later the shortcut stops it too
+      if (gap) await g.tap('#stopnow'); else { await sleep(1000); await g.tap(pad); }
+      await g.waitForSelector(pad + ':not(.playing)');
+      assert.equal((await since(n)).at(-1), gap ? 'STOP 1-50 MIX 0' : 'STOP 1-50 MIX 800');
+    }
+    await c.close();
   });
 
   await check('RW-31 nothing lies over anything on a phone, in either language, with any team (#842)', async () => {

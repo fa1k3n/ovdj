@@ -25,4 +25,4 @@ A sound card can come loose in the middle of a game. The music must go on somewh
 
 ## Where it is in the code
 
-`standbyPlan` in `clients/ovcp-web/app.js` and in `clients/qt/src/ovcprules.cpp`, and [Sound outputs](../../ovcp/README.md#sound-outputs-58).
+`standbyPlan` in `clients/ovcp-web/app.js` and in `clients/qt/src/ovcprules.cpp`, and [Sound outputs](../../ovcp/docs/setup.md#sound-outputs).
