@@ -2420,8 +2420,9 @@ Needs: the box of #532, with a card as in G9 and an `admin` password in **ovdj-k
     G4, and walk away with the box. → The bars go down. Can you tell the signs apart from where you stand? Press the button twice. → **Temperatur**, **Wi-Fi**, **Internet** and **Ljudkort** say how it is, and the number of devices is right.
     Compare the temperature with **Setup › OV DJ Engine › Health**. → The same.
 17. On its own Wi-Fi, change the network's name in **Setup › Network** on a phone, join the new one and open OV DJ Web. Press the button twice. → **Wi-Fi** has the new name (#890).
-18. Press the button until **Parkoppla en mobil** is shown, and let the phone join the box to the venue's Wi-Fi (G4). When the box is there, read the code on the display with another
-    phone on that network. → It is let in. Within about 4 seconds of the change there is a logo instead of the code (#840). Do it three times.
+18. Press the button until **Parkoppla en mobil** is shown, and let the phone join the box to the venue's Wi-Fi (G4). Within about 6 seconds of the change there is
+    a logo instead of the code, for some seconds. If the page has gone back to the first one meanwhile, press again. Read the code, once it is there again, with another phone on that
+    network. → It is let in (#840). Do it three times.
 
 ### G13. Update the kit from OV DJ Desktop **[HW] [2 PC]**
 

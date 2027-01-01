@@ -549,6 +549,7 @@ class Whole(unittest.TestCase):
         self.engine.paired = [old]
         self.start()
         self.shows("ovdj.local")
+        time.sleep(panel.SETTLED)  # before that there is no code
         self.push()
         self.shows("Pair a phone", within=2)
         time.sleep(1.5)
@@ -566,7 +567,7 @@ class Whole(unittest.TestCase):
         time.sleep(1.5)
         self.engine.drops = False
         self.shows("Pair a phone", within=4)
-        time.sleep(1.5)
+        time.sleep(panel.SETTLED + 1.5)
         self.assertGreater(self.engine.links, 2)
 
     def hold(self, down):
@@ -804,6 +805,10 @@ while True:
         # and while the page is there
         self.engine.network = {"wifi": "own", "own": "Rink 2", "password": "wkmfr-tbqzd-hnxya"}
         self.shows("Rink 2, its own", within=13)
+        # from the venue's to its own: at once
+        self.engine.network = {"wifi": "own", "own": "Rink 3", "password": "wkmfr-tbqzd-hnxya"}
+        (self.t / "network").write_text("wifi own\naddress 10.42.0.1\nvenue Norrvik\n")
+        self.shows("Rink 3, its own", within=3)
 
     def test_ready_has_the_new_name_when_the_last_device_has_gone(self):
         self.engine.network = {"wifi": "own", "own": "OV DJ", "password": "wkmfr-tbqzd-hnxya"}
@@ -825,7 +830,7 @@ while True:
         self.shows("ovdj.local")
         self.push()
         self.shows("Pair a phone", "048 213", within=2)
-        time.sleep(1)
+        time.sleep(panel.SETTLED + 1)
         self.assertEqual(self.engine.links, 1)
         (self.t / "network").write_text("wifi venue\nvenue Norrvik\naddress 192.168.7.31\n")
         time.sleep(3)
@@ -833,7 +838,17 @@ while True:
         without = sum(d > 0 for r in self.shows("Pair a phone", "048 213", within=1) for d in r)
         time.sleep(3)
         self.assertEqual(self.engine.links, 2)
+        again = self.engine.links
         self.assertGreater(sum(d > 0 for r in self.shows("Pair a phone", "048 213", within=1) for d in r), without + 200, "the code is there again")
+        # an Engine that starts again does not know it yet either
+        self.engine.drops = True
+        self.shows(no=("Pair a phone",), within=10)
+        self.engine.drops = False
+        self.shows("Pair a phone", within=5)
+        time.sleep(1)
+        self.assertEqual(self.engine.links, again)
+        time.sleep(panel.SETTLED + 1)
+        self.assertEqual(self.engine.links, again + 1)
 
     def test_the_venues_network_that_is_gone_wakes_it(self):
         self.env |= {"OVDJ_PANEL_DIM": "1", "OVDJ_PANEL_SAVE": "2"}
