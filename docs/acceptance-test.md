@@ -1315,6 +1315,8 @@ voltage of the scoreboard's jack before anything is connected.** Without the har
    intermission is counted down on the scoreboard?
 7. Pull the cable out while the clock runs. → The desk's clock stops. Press **By hand**, and go on with the clock in **In-game**.
 8. With a game on OVR, choose **OVR**. → The time is OVR's, and the line says whether the arena's clock runs.
+9. Press **Scoreboard** again. In **Setup › Game** choose 3×20, and set the clock to 17:00 in the 1st period while the arena's stands. Choose 3×15, wait a
+   minute and start the arena's clock. → The 2nd period begins, and the 1st does not begin again (#845).
 
 ### A62. The check before a game
 
@@ -1368,6 +1370,8 @@ Needs: the internet, a few songs in the music folder, a phone that is paired, an
     it was one, and `FOUL`.
 11. Look at the phone, under **Setup › Game time and match data** and on **In-game**. → The same site, game, score and Game sheet.
 12. Press **By hand** and **Off**, then **OVR**, and start from **Hockey**. → The score is yours again.
+13. Follow a handball game with shorter halves than 2×30, such as a youth game of 2×25, with **Handball** as it comes. → In the 2nd half the clock begins at
+    0:00 and goes on as the site's does, on the desk and on the phone. **One minute left of a period**, if it is on, comes a minute before the end (#870).
 
 ### A64. The display stays on in a game **[HW]**
 
