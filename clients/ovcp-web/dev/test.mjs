@@ -502,6 +502,8 @@ assert.equal(beforeGame(null, true).is, 'wait');
   assert.deepEqual([stays(say(songs('warn', 'a'), sp)), stays(say(sp)), stays(say()), stays(null)], [true, true, true, true]);
   assert.deepEqual([stays(say(songs('warn', 'a', 'b'), sp)), stays(say(songs('bad', 'a'))), stays(say({ check: 'ovr', is: 'warn' }))], [false, false, false]);
   assert.equal(stillClosed(stillClosed(shut, say(sp)), say(songs('warn', 'a'), sp)), null, 'gone and back again is new');
+  const empty = (...lanes) => say({ check: 'songs', is: 'warn', missing: [], empty: lanes.map(lane => ({ lane })) });
+  assert.deepEqual([empty('1-40'), empty('1-40', '1-50')].map(c => !!stillClosed(troubleKeys(empty('1-40')), c)), [true, false], 'one more without a song is new (#906)');
   assert.equal(stillClosed(shut, { is: 'wait', checks: [] }), shut, 'nothing is known yet');
   assert.ok(stillClosed(troubleKeys(say()), say()), 'the green one stays closed too');
 }

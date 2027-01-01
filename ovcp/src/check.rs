@@ -171,13 +171,16 @@ fn songs(core: &Core) -> Line {
     if core.reading.is_some() {
         return Line::new("songs", Is::Wait, msg!("check.songs.reading"));
     }
-    let (mut all, mut lanes, mut missing, mut silent) = (0, 0, Vec::new(), Vec::new());
+    let (mut all, mut lanes, mut missing, mut silent, mut empty) = (0, 0, Vec::new(), Vec::new(), Vec::new());
     for (c, ch) in core.arena() {
         for (n, l) in &ch.lanes {
             let songs: Vec<&str> = plan(l).collect();
             let gone: Vec<(&str, &str)> = songs.iter().filter_map(|s| core.why_silent(s).map(|why| (*s, why))).collect();
             all += songs.len();
             lanes += usize::from(!songs.is_empty());
+            if songs.is_empty() {
+                empty.push((format!("{c}-{n}"), l.name.as_str()));
+            }
             let none = !songs.is_empty() && gone.len() == songs.len();
             if none {
                 silent.push(l.name.clone());
@@ -189,7 +192,10 @@ fn songs(core: &Core) -> Line {
     }
     let (is, first) = match missing.len() {
         _ if all == 0 => (Is::Warn, msg!("check.songs.none")),
+        0 if all == 1 => (Is::Ok, msg!("check.songs.ok_one")),
+        0 if lanes == 1 => (Is::Ok, msg!("check.songs.ok_lane", n = all)),
         0 => (Is::Ok, msg!("check.songs.ok", n = all, lanes = lanes)),
+        1 if all == 1 => (Is::Warn, msg!("check.songs.missing_only")),
         1 => (Is::Warn, msg!("check.songs.missing_one", of = all)),
         n => (Is::Warn, msg!("check.songs.missing", n = n, of = all)),
     };
@@ -198,7 +204,29 @@ fn songs(core: &Core) -> Line {
     if !silent.is_empty() {
         says.push(msg!("check.songs.silent", lanes = silent.join(", ")));
     }
-    let more = Map::from_iter([("songs".into(), all.into()), ("lanes".into(), lanes.into()), ("missing".into(), missing.into())]);
+    // one that is left empty, maybe on purpose: to look at (#906). With no songs at all that is said already
+    let is = if all > 0 && !empty.is_empty() {
+        let names = empty.iter().map(|(_, name)| *name).collect::<Vec<_>>().join(", ");
+        // that the others are found is not what to look at
+        if is == Is::Ok {
+            says.clear();
+        }
+        says.push(if empty.len() == 1 {
+            msg!("check.songs.empty_one", lanes = names)
+        } else {
+            msg!("check.songs.empty", n = empty.len(), lanes = names)
+        });
+        is.max(Is::Warn)
+    } else {
+        is
+    };
+    let empty: Vec<Value> = empty.iter().map(|(lane, name)| json!({"lane": lane, "name": name})).collect();
+    let more = Map::from_iter([
+        ("songs".into(), all.into()),
+        ("lanes".into(), lanes.into()),
+        ("missing".into(), missing.into()),
+        ("empty".into(), empty.into()),
+    ]);
     Line { what: "songs", is, says, more }
 }
 
@@ -374,6 +402,35 @@ mod tests {
         c.reading = Some((3, 10));
         assert_eq!(songs(&c).is, Is::Wait, "the folder is not read yet");
         assert_eq!(songs(&Core::with_channels([1])).is, Is::Warn, "nothing is planned");
+    }
+
+    /// Requirements: RP-212.
+    #[test]
+    fn a_shortcut_without_a_song_is_named_and_yellow() {
+        let mut c = show();
+        assert_eq!(of(&songs(&c)), ("ok", "1 song in 1 shortcut, found".into()));
+        does(&mut c, "LOADBG 1-60 goals/b");
+        assert_eq!(of(&songs(&c)), ("ok", "2 songs in 1 shortcut, all found".into()));
+        does(&mut c, "LANE ADD 2-20 Penalty");
+        let l = songs(&c);
+        assert_eq!(of(&l), ("warn", "1 shortcut has no song: Penalty.".into()));
+        assert_eq!(l.more["empty"], json!([{"lane": "2-20", "name": "Penalty"}]));
+        does(&mut c, "LANE ADD 1-50 Away");
+        assert_eq!(of(&songs(&c)), ("warn", "2 shortcuts have no song: Away, Penalty.".into()));
+        // what will be silent is still worse
+        c.media.remove("goals/a");
+        c.media.remove("goals/b");
+        assert_eq!(
+            of(&songs(&c)),
+            ("bad", "2 of 2 songs are not found. No song left to play in: Goal. 2 shortcuts have no song: Away, Penalty.".into())
+        );
+        for lane in ["1-50", "2-20"] {
+            does(&mut c, &format!("LOADBG {lane} spotify:track:4uLU6hMCjMI75M1A2tKUQC"));
+        }
+        assert_eq!(songs(&c).more["empty"], json!([]));
+        let mut c = show();
+        c.media.remove("goals/a");
+        assert_eq!(of(&songs(&c)), ("bad", "The only song is not found. No song left to play in: Goal.".into()));
     }
 
     /// Requirements: RP-212.

@@ -152,6 +152,21 @@ private slots:
         QCOMPARE(check->title(), "2 things to look at");
     }
 
+    /// Requirements: DC-179 (#906).
+    void aShortcutWithoutASongIsToLookAt() {
+        up();
+        const auto brief = [&](const QString &more) {
+            fake->check = answer({line("songs", "warn", "x", more)});
+            check->again();
+            QTest::qWait(50);
+            return check->trouble().value(0).toMap().value("brief").toString();
+        };
+        QCOMPARE(brief(R"(,"songs":9,"missing":[],"empty":[{"lane":"1-40","name":"Penalty"}])"), "1 shortcut has no song");
+        QCOMPARE(brief(R"(,"songs":9,"missing":[],"empty":[{"lane":"1-40"},{"lane":"1-50"}])"), "2 shortcuts have no song");
+        QCOMPARE(brief(R"(,"songs":0,"missing":[],"empty":[{"lane":"1-40"},{"lane":"1-50"}])"), "No songs yet");
+        QCOMPARE(brief(R"(,"songs":9,"missing":[{"clip":"a"}],"empty":[{"lane":"1-40"}])"), "1 song is not found");
+    }
+
     /// Requirements: DC-179.
     void theMicrophoneCountsWhenAnnounceUsesIt() {
         up();
@@ -273,6 +288,9 @@ private slots:
         check->close();
         again({songs("bad", {"a", "b"}), spotify});
         QVERIFY(!check->closed()); // it is worse now
+        check->close();
+        again({line("songs", "bad", "songs", R"(,"songs":9,"missing":[{"clip":"a"}],"empty":[{"lane":"1-40","name":"Penalty"}])"), spotify});
+        QVERIFY(!check->closed()); // a shortcut has no song any more (#906)
         check->close();
         again({spotify});
         QVERIFY(check->closed()); // some of it was mended

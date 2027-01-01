@@ -1388,6 +1388,12 @@ try {
     await hook('/fake/check?spotify=out'); await sleep(900); await gone();
     await hook('/fake/check?spotify=out&songs=missing'); await w.waitForSelector('#ready.warn');
     await shut.click(); await gone();
+    await hook('/fake/check?songs=empty'); await w.waitForSelector('#ready.warn');   // shortcuts without a song are named (#906)
+    await w.click('#readylook');
+    await w.waitForFunction(() => document.querySelector('[data-check="songs"]')?.textContent.includes('2 shortcuts have no song: Away goal, Penalty.'));
+    await pic(w, 'check-empty');
+    await w.click('#checkclose');
+    await shut.click(); await gone();
     await hook('/fake/check'); await sleep(900); await gone();
     await w.evaluate(() => new Promise((ok, no) => { const s = new WebSocket(location.origin.replace('http', 'ws') + '/ovcp'); s.onerror = no; s.onopen = () => { s.send('REQ x1 HELLO 0.1 other\r\n'); s.send('REQ x2 SESSION RESTART\r\n'); setTimeout(() => { s.close(); ok(); }, 300); }; }));
     await w.waitForSelector('#ready.ok');   // a new game
