@@ -2475,6 +2475,8 @@ nowhere but to its probes, no music plays, and nobody has earbuds in.
     computers there still get their addresses from the venue's router.
     - **Nothing passes through** (#669): join the venue's Wi-Fi with the phone, switch its mobile data off, and open a page that is only on that network, such as the router's own at its address.
       It has to open, or this shows nothing. Join the box's Wi-Fi instead, and open the same address anew. → **Pass**: it does not open, and <http://ovdj.local> does.
+    - **A restart without the internet** (#834): with the box on its own Wi-Fi and no cable in it, connect OV DJ Desktop, and open <https://ovdj.local> on a phone: go past the browser's
+      warning once. Switch the box off for a minute and on again, twice. → **Pass**: Desktop connects by itself without a question, and the phone opens the page without a new warning.
     - **From the QR code to the controls** (#835): with the box on the venue's Wi-Fi, take an iPhone and an Android phone that are on it and have never been let in. Start a stopwatch when the
       camera sees the code on the laptop. → **Pass**: the link has the box's address, there is one warning, and the controls are there without opening the page anew; write down the seconds. Close the
       page and read a new code. → **Pass**: no warning. Type `ovdj.local`. → **Pass**: the same page, still let in. Read the code on the box's own display too.
