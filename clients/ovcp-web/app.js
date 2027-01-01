@@ -481,14 +481,16 @@ function laneSound(lane) {
 function addToLane(lane, clip) { return `LOADBG ${lane} ${quote(clip)}`; }
 /** Take entry n off a lane: 1 is the cue, 2… wait behind it. */
 function removeFromLane(lane, n) { return `CLEAR ${lane} ${n}`; }
+/** What is cued on a lane and waits there, in the order of its entries: 1 is the cue. */
+function comingUp(lane) { return [lane.background, ...(lane.waiting || [])].filter(e => e && e.clip).map(e => e.clip); }
 /**
- * What is cued on a lane and waits there, entry 1 first, each with a key of its own: the song, and which one of it from the end. So it is
- * the same one when the songs before it have gone (#884).
+ * Where entry `n` of the list that was drawn (`was`, songs) is now (#884): songs have gone from the front, or come at the end. After any
+ * other change it is found only if its song is there once. 0: it is gone, or nobody can tell.
  */
-function comingUp(lane) {
-  const all = [lane.background, ...(lane.waiting || [])].filter(e => e && e.clip), seen = {};
-  return all.map((e, i) => ({ clip: e.clip, n: i + 1, cued: e === lane.background })).reverse()
-    .map(e => ({ ...e, key: `${e.clip}#${seen[e.clip] = (seen[e.clip] || 0) + 1}` })).reverse();
+function entryNow(was, now, n) {
+  for (let gone = 0; gone < was.length; gone++) if (was.slice(gone).every((c, i) => c === now[i])) return Math.max(0, n - gone);
+  const at = now.indexOf(was[n - 1]);
+  return at === now.lastIndexOf(was[n - 1]) ? at + 1 : 0;
 }
 /** Make a song the lane's cue in place of the one there (a sound effect's sound). */
 function cueOnLane(lane, clip) { return `LOADBG ${lane} ${quote(clip)} REPLACE`; }
@@ -706,7 +708,7 @@ function coverLayer(url) {
 
 if (typeof module !== 'undefined') {
   module.exports = { kindOf, qrSvg, whoScored, whoTyped, wrongOwn, networkCommand, gameOn, beforeGame, troubleKeys, stillClosed, feedOf, feedText, split, quote, Framer, anyDucked, announceCommands, stopCommands, padCommand, newGameCommand, resendsItself, stopNowCommands, networkNow,
-    tr, languageOf, setLanguage, told, toldRefusal, stoppableLanes, stopOrder, groupsOf, nextUp, nextEffectAddr, gameTypePreview, gameTypeFile, gameTypeWords, gameTypeIn, refusalReason, laneSound, addToLane, removeFromLane, comingUp, cueOnLane, laneMixes, planAdd, planMove, planTake, padLayout, sheetDefaultHeight, personName, readoutOrder,
+    tr, languageOf, setLanguage, told, toldRefusal, stoppableLanes, stopOrder, groupsOf, nextUp, nextEffectAddr, gameTypePreview, gameTypeFile, gameTypeWords, gameTypeIn, refusalReason, laneSound, addToLane, removeFromLane, comingUp, entryNow, cueOnLane, laneMixes, planAdd, planMove, planTake, padLayout, sheetDefaultHeight, personName, readoutOrder,
     lineupState, startOf, waveBars, setupNote, laneTime, laneRuns, standbyPlan, teamsCommand, clockCommand, nextPeriod, nextPeriodText, formatLabel, formatBreak, handsOver, handOverOf, coverLayer, howOver, ARMS, spotifySays, accountOf };
 }
 if (typeof document === 'undefined') { /* loaded by the unit test */ } else begin();
@@ -1702,9 +1704,8 @@ function main() {
     for (const a of n.attributes) if (el.getAttribute(a.name) !== a.value) el.setAttribute(a.name, a.value);
   }
   function morphChildren(parent, src) {
-    const keyed = new Map(), stay = new Set([...src.children].map(keyOf));
-    // what goes, goes first: then what stays is not moved, and a press of it under way is not lost (#884)
-    for (const c of [...parent.children]) { const k = keyOf(c); if (k && stay.has(k)) keyed.set(k, c); else if (k) c.remove(); }
+    const keyed = new Map();
+    for (const c of parent.children) { const k = keyOf(c); if (k) keyed.set(k, c); }
     let cur = parent.firstChild;
     for (const n of [...src.childNodes]) {
       const k = n.nodeType === 1 ? keyOf(n) : null;
@@ -3503,12 +3504,18 @@ function main() {
   $('dlane').onchange = e => { local.lane = e.target.value; localStorage.setItem('rinkdj.songLane', local.lane); drawDrawer(); };
   $('dfilter').oninput = e => { local.filter = e.target.value.toLowerCase(); drawDrawer(); };
   $('dclips').addEventListener('click', e => { const b = e.target.closest('[data-add]'); if (b) act(addToLane(local.lane, b.dataset.add), tr('Add')); });
-  // by the song, not by its place: that may have changed since it was drawn (#884)
   $('dqueue').addEventListener('click', e => {
     const b = e.target.closest('[data-rm]'), x = b && lanes().find(y => y.addr === local.lane);
-    const it = x && comingUp(x.lane).find(c => c.key === b.dataset.rm);
-    if (it) act(removeFromLane(local.lane, it.n), tr('Remove'));
+    if (!x) return;
+    const n = entryNow(drawnUp, comingUp(x.lane), +b.dataset.rm);   // the lane may have gone on since it was drawn
+    if (n) act(removeFromLane(local.lane, n), tr('Remove')); else toast(tr('The list has changed: nothing was removed.'));
   });
+  // While a button in the lists is held down nothing is drawn there: rows that come or go would move it from under the finger, and the
+  // press would be lost (#884). What has changed meanwhile is drawn after the click.
+  let drawnUp = [], heldDown = 0;
+  const drawIn = ms => { clearTimeout(heldDown); heldDown = setTimeout(() => { heldDown = 0; if (!$('drawer').hidden) drawDrawer(); }, ms); };
+  for (const id of ['dqueue', 'dclips']) $(id).addEventListener('pointerdown', e => { if (e.target.closest('button')) drawIn(5000); });   // should its end never be told
+  for (const end of ['pointerup', 'pointercancel']) addEventListener(end, () => { if (heldDown) drawIn(50); });
 
   /** Under the lane chosen in the drawer: how long it is and what is left (RW-28). */
   function drawLaneTime() {
@@ -3517,6 +3524,7 @@ function main() {
     $('dtime').textContent = x ? laneTime(x.lane, laneRuns(x.lane) ? Date.now() - S.readAt : 0) : '';
   }
   function drawDrawer() {
+    if (heldDown) return;
     const all = lanes();
     if (!all.find(x => x.addr === local.lane) && all.length) local.lane = all[0].addr;
     const sel = $('dlane');
@@ -3529,14 +3537,16 @@ function main() {
       const l = x.lane;
       if (l.foreground) items.push(`<li><span class="n">${l.foreground.paused ? tr('Paused') : tr('Playing')}</span><span>${named(l.foreground.clip)}</span></li>`);
       if (l.suspended) items.push(`<li><span class="n">${tr('Covered')}</span><span>${named(l.suspended.clip)}</span></li>`);
-      for (const q of comingUp(l)) items.push(`<li data-key="up:${esc(q.key)}"><span class="n">${q.cued ? tr('Cued') : q.n - 1}</span><span title="${esc(q.clip)}">${named(q.clip)}</span><button data-rm="${esc(q.key)}">${tr('Remove')}</button></li>`);
+      const cued = !!(l.background && l.background.clip);
+      drawnUp = comingUp(l);
+      drawnUp.forEach((clip, i) => items.push(`<li><span class="n">${cued ? i || tr('Cued') : i + 1}</span><span title="${esc(clip)}">${named(clip)}</span><button data-rm="${i + 1}">${tr('Remove')}</button></li>`));
     }
     drawLaneTime();
-    // in place, and only when something has changed: a press under way is not lost (#884)
+    // in place, and only when something has changed
     const put = (id, html) => { const key = local.lane + html; if (drawDrawer[id] !== key) { morph($(id), html); drawDrawer[id] = key; } };
     put('dqueue', items.join('') || `<li class="none">${tr('Nothing cued or coming up.')}</li>`);
     put('dclips', S.clips.filter(c => !local.filter || c.clip.toLowerCase().includes(local.filter))
-      .map(c => `<li data-key="song:${esc(c.clip)}"><span title="${esc(c.clip)}">${esc(title(c.clip))} <small>${esc(c.clip)}</small></span><small>${mmss(c.length)}</small><button data-add="${esc(c.clip)}">+ ${tr('Add')}</button></li>`).join(''));
+      .map(c => `<li><span title="${esc(c.clip)}">${esc(title(c.clip))} <small>${esc(c.clip)}</small></span><small>${mmss(c.length)}</small><button data-add="${esc(c.clip)}">+ ${tr('Add')}</button></li>`).join(''));
   }
 
   setInterval(() => { if (S.up) tick(); else drawSheetHead(); }, 250);

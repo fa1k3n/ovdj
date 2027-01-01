@@ -835,37 +835,6 @@ try {
     await page.waitForSelector('#nosetup', { state: 'hidden' });
   });
 
-  await check('RW-20 a press in Media is not lost when something happens meanwhile, and Remove takes the song that was pressed (#884)', async () => {
-    const p = await (await browser.newContext({ viewport: { width: 1180, height: 820 }, timezoneId: TZ })).newPage();
-    await p.goto(BASE + '/'); await p.waitForSelector('#conn.ok');
-    await p.click('#nav-songs');
-    await p.waitForSelector('#dclips [data-add]');
-    await p.selectOption('#dlane', '1-20');
-    const n = (await log()).ran.length, ran = async what => (await log()).ran.slice(n).filter(c => c.startsWith(what));
-    const hold = async (sel, meanwhile) => {
-      const b = await p.locator(sel).boundingBox();
-      await p.mouse.move(b.x + b.width / 2, b.y + b.height / 2); await p.mouse.down();
-      await meanwhile(); await sleep(400);
-      await p.mouse.up(); await sleep(200);
-    };
-    for (const clip of ['goals/unstoppable', 'goals/rock-the-rink']) await hook(`/fake/cue?lane=1-20&clip=${clip}`);
-    await p.waitForSelector('#dqueue [data-rm="goals/rock-the-rink#1"]');
-    await hold('#dclips [data-add="goals/rock-the-rink"]', () => hook('/fake/play?lane=1-60&clip=goals/unstoppable'));
-    assert.deepEqual(await ran('LOADBG 1-20'), ['LOADBG 1-20 goals/rock-the-rink'], 'added, though a goal came while it was pressed');
-    await p.waitForSelector('#dqueue [data-rm="goals/rock-the-rink#2"]');
-    // the lane's next song starts while Remove is held down: the songs move up
-    const upNow = () => p.$$eval('#dqueue [data-rm]', l => l.map(b => b.dataset.rm)), before = await upNow();
-    await hold('#dqueue [data-rm="goals/rock-the-rink#1"]', () => hook('/fake/play?lane=1-20'));
-    const left = await upNow(), took = (await ran('CLEAR')).length;
-    assert.ok(before.includes('goals/unstoppable#1') && left.includes('goals/unstoppable#1'), 'no other song is taken away: ' + left);
-    assert.ok(took <= 1 && left.length === before.length - 1 - took, `${took} taken: ${before} → ${left}`);
-    await p.click('#dqueue [data-rm="goals/unstoppable#1"]');
-    await p.waitForSelector('#dqueue [data-rm="goals/unstoppable#1"]', { state: 'detached' });
-    assert.ok((await upNow()).some(k => k.startsWith('goals/rock-the-rink')), 'the pressed song went, and not its neighbour');
-    await p.click('#stopnow', { force: true }).catch(() => {});
-    await p.context().close();
-  });
-
   await check('RW-20 no tap is lost while the screen redraws: 200 taps during a storm of state, TIME and MATCH events every 50 ms', async () => {
     await page.setViewportSize({ width: 1456, height: 816 });
     await page.click('#nav-game');
@@ -1599,6 +1568,54 @@ try {
       await p.context().close();
     }
     await page.click('#arm-cut'); await page.click('#stop');
+  });
+
+  await check('RW-20 a press in Media is not lost when something happens meanwhile, and Remove takes the song that was pressed (#884)', async () => {
+    const p = await (await browser.newContext({ viewport: { width: 1180, height: 820 }, hasTouch: true, timezoneId: TZ })).newPage(), cdp = await p.context().newCDPSession(p);
+    await p.goto(BASE + '/'); await p.waitForSelector('#conn.ok');
+    await p.click('#nav-songs');
+    await p.waitForSelector('#dclips [data-add]');
+    await p.selectOption('#dlane', '1-40');
+    const songs = () => p.$$eval('#dqueue [data-rm]', l => l.map(b => b.closest('li').children[1].title));
+    const ran = async () => (await log()).ran.filter(c => /^(LOADBG|CLEAR) /.test(c));
+    const A = 'goals/unstoppable', B = 'goals/rock-the-rink', C = 'goals/glory-days', add = `#dclips [data-add="${B}"]`, rm = n => `#dqueue [data-rm="${n}"]`;
+    /** Held down by the mouse or a finger while `meanwhile` happens; what was sent for it, and how far the row would have moved. */
+    const hold = async (touch, sel, meanwhile) => {
+      // the lane as it is at the start of each: a song plays, and three come up
+      await hook('/fake/play?lane=1-40&now=1&clip=' + C);
+      while ((await songs()).length) { const n = (await songs()).length; await p.click(rm(1)); await p.waitForFunction(n => document.querySelectorAll('#dqueue [data-rm]').length < n, n); }
+      for (const clip of [A, B, C]) await hook(`/fake/cue?lane=1-40&clip=${clip}`);
+      await p.waitForFunction(() => document.querySelectorAll('#dqueue [data-rm]').length === 3);
+      await sleep(150);
+      const r = await p.locator(sel).boundingBox(), x = r.x + r.width / 2, y = r.y + r.height / 2, n = (await ran()).length, rows = await p.$eval('#dqueue', e => e.offsetHeight);
+      if (touch) await cdp.send('Input.dispatchTouchEvent', { type: 'touchStart', touchPoints: [{ x, y }] }); else { await p.mouse.move(x, y); await p.mouse.down(); }
+      await hook(meanwhile); await sleep(300);
+      const by = await ran();
+      if (touch) await cdp.send('Input.dispatchTouchEvent', { type: 'touchEnd', touchPoints: [] }); else await p.mouse.up();
+      await sleep(300);
+      return { sent: (await ran()).slice(by.length), moved: await p.$eval('#dqueue', e => e.offsetHeight) - rows, n };
+    };
+    for (const touch of [false, true]) {
+      const how = touch ? 'a finger' : 'the mouse';
+      let r = await hold(touch, add, '/fake/play?lane=1-60&clip=' + A);
+      assert.deepEqual(r.sent, ['LOADBG 1-40 ' + B], how + ': another lane starts');
+      r = await hold(touch, add, '/fake/stop?lane=1-40');
+      assert.deepEqual(r.sent, ['LOADBG 1-40 ' + B], how + ': the song of this lane is stopped, and its row goes');
+      r = await hold(touch, add, '/fake/cue?lane=1-40&clip=' + A);
+      assert.deepEqual(r.sent, ['LOADBG 1-40 ' + B], how + ': a song is added from another device');
+      assert.ok(r.moved > 50, 'drawn when it is let go of: ' + r.moved);
+      r = await hold(touch, rm(3), '/fake/play?lane=1-40');
+      assert.deepEqual(r.sent, ['CLEAR 1-40 2'], how + ': the next song starts, and the songs move up');
+      assert.deepEqual(await songs(), [B], 'the song that was pressed went');
+      r = await hold(touch, rm(1), '/fake/play?lane=1-40');
+      assert.deepEqual(r.sent, [], how + ': it has started itself');
+      assert.match(await p.textContent('body'), /The list has changed: nothing was removed/);
+      r = await hold(touch, rm(2), '/fake/cue?lane=1-40&clip=' + B);
+      assert.deepEqual(r.sent, ['CLEAR 1-40 2'], how + ': the same song is added at the end');
+      assert.deepEqual(await songs(), [A, C, B]);
+    }
+    await hook('/fake/stop?lane=1-40'); await hook('/fake/stop?lane=1-60');
+    await p.context().close();
   });
 } finally {
   await browser.close();
