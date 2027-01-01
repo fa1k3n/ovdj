@@ -1234,7 +1234,16 @@ mod tests {
         let names: Vec<&str> = files.iter().map(|(n, _)| n.as_str()).collect();
         assert_eq!(
             names,
-            ["basketball.json", "f10-poolspel.json", "handball.json", "index.json", "normal-match.json", "party.json", "standard.json", "wrestling.json"]
+            [
+                "basketball.json",
+                "f10-poolspel.json",
+                "handball.json",
+                "index.json",
+                "normal-match.json",
+                "party.json",
+                "standard.json",
+                "wrestling.json"
+            ]
         );
         let index: Value = serde_json::from_str(&files.iter().find(|(n, _)| n == "index.json").unwrap().1).unwrap();
         for (file, text) in files.iter().filter(|(n, _)| n != "index.json") {
@@ -1295,7 +1304,12 @@ mod tests {
         let mut gt: Value = serde_json::from_str(&text).unwrap();
         gt["lanes"][1]["clips"] = json!(["pause/a"]);
         gt["lanes"][4]["clips"] = json!(["goals/a"]);
+        // after a basketball game: its four quarters are not left for the hockey game that comes next
+        let (_, basket) = shipped().into_iter().find(|(n, _)| n == "basketball.json").unwrap();
+        h.line(id, &format!("GAMETYPE LOAD {}", basket.replace('\n', " ")), 0);
+        assert_eq!(h.game.format.periods, 4);
         assert_eq!(lines(&h.line(id, &format!("GAMETYPE LOAD {gt}"), 0))[0], "201 GAMETYPE OK");
+        assert_eq!(h.game.format, crate::game::Format::default());
         assert_eq!((&h.core.show, &h.core.sport), (&Shown { score: false, clock: false }, &None));
         let lanes = &h.core.channels[&1].lanes;
         assert!(lanes.iter().all(|(n, l)| l.auto && (*n == 90) != (l.looping && l.shuffle && l.resume)));

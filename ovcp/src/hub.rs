@@ -1664,8 +1664,9 @@ impl Hub {
                 let before = self.core.sport.clone();
                 let first = self.core.channels.values().all(|c| c.lanes.is_empty());
                 let loaded = gametype::load(&mut self.core, &gt, spotify_on)?;
-                // Of another sport, without a format of its own: not that of the sport before.
-                let other = before.is_some() && gt.sport.is_some() && before != gt.sport;
+                // Of another sport, without a format of its own: not that of the sport before. Nor is one left behind by what is no game.
+                let no_game = !gt.show.score && !gt.show.clock;
+                let other = no_game || before.is_some() && gt.sport.is_some() && before != gt.sport;
                 let format = gt.game.clone().or_else(|| other.then(Format::default)).unwrap_or_else(|| self.game.format.clone());
                 if first {
                     // the lanes of an engine that had none: no game was played with others, and one may have been chosen (`--game`)

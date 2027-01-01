@@ -958,7 +958,7 @@ private slots:
                 out << v.toMap().value("name").toString();
             return out;
         };
-        const QStringList theirs{"Hockey", "Normal match", "F10 poolspel", "Professional wrestling", "Handball", "Basketball"};
+        const QStringList theirs{"Hockey", "Normal match", "F10 poolspel", "Professional wrestling", "Handball", "Basketball", "Party"};
         types->readPresets();
         QCOMPARE(names(), theirs);
         const QVariantMap hockey = types->presets()[0].toMap();
@@ -971,7 +971,7 @@ private slots:
         const QString mine = writeFile("Mine.json", R"({"format":"rinkdj-game-type","version":1,"name":"Mine","lanes":[{"lane":"1-20","name":"A"}],"automation":[{"script":"alert"}]})");
         types->readPresets();
         QCOMPARE(names(), theirs + QStringList{"Mine"});
-        QCOMPARE(types->presets()[6].toMap().value("automations").toInt(), 1);
+        QCOMPARE(types->presets()[7].toMap().value("automations").toInt(), 1);
         // theirs are never written over, renamed or deleted; a name taken is refused
         QVERIFY(types->comes(" hockey "));
         QVERIFY(!types->saveAs("Hockey", true));

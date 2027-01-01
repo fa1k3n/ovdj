@@ -133,7 +133,9 @@ impl Param {
             Kind::Number(from, to) => v.as_f64().is_some_and(|n| (*from..=*to).contains(&n)),
             Kind::Text => v.as_str().is_some_and(|s| s.chars().count() <= 500),
             Kind::Toggle => v.is_boolean(),
-            Kind::Time(seconds) => v.as_str().is_some_and(|s| time_of_day(s) || *seconds && s.rsplit_once(':').is_some_and(|(t, s)| time_of_day(t) && part(s, 60))),
+            Kind::Time(seconds) => {
+                v.as_str().is_some_and(|s| time_of_day(s) || *seconds && s.rsplit_once(':').is_some_and(|(t, s)| time_of_day(t) && part(s, 60)))
+            }
             Kind::Players => players(v).is_some(),
         }
     }
@@ -324,8 +326,9 @@ fn about(id: &str, text: &str) -> Result<About, String> {
 
 fn param(key: &str, p: &Value) -> Result<Param, String> {
     let o = p.as_object().ok_or("not a table")?;
-    if let Some(k) =
-        o.keys().find(|k| !["type", "label", "default", "of", "labels", "min", "max", "when", "order", "optional", "side", "seconds"].contains(&k.as_str()))
+    if let Some(k) = o
+        .keys()
+        .find(|k| !["type", "label", "default", "of", "labels", "min", "max", "when", "order", "optional", "side", "seconds"].contains(&k.as_str()))
     {
         return Err(format!("{k} is not known"));
     }
@@ -1857,9 +1860,15 @@ mod tests {
             assert_eq!(check(json!({"from": "1-20", "sharp": t})).is_ok(), ok, "{t}");
         }
         assert_eq!(check(json!({})), Err("from is not filled in".into()));
-        for (k, v) in
-            [("from", json!("PFL")), ("from", json!("1")), ("how", json!("cut")), ("length", json!(31)), ("at", json!("24:00")), ("at", json!("18:45:10")), ("at", json!(5))]
-        {
+        for (k, v) in [
+            ("from", json!("PFL")),
+            ("from", json!("1")),
+            ("how", json!("cut")),
+            ("length", json!(31)),
+            ("at", json!("24:00")),
+            ("at", json!("18:45:10")),
+            ("at", json!(5)),
+        ] {
             let mut p = json!({"from": "1-20"});
             p[k] = v;
             assert_eq!(check(p), Err(format!("{k} cannot have that value")));

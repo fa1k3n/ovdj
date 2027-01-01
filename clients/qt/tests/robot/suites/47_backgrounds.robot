@@ -32,10 +32,10 @@ One's Own Game Type Chooses Its Sport
     Take Screenshot    sport-choice
     Type Into    gt-saveas-name    Our hall
     Click    gt-saveas-ok
-    Text Should Be    gt-file-6    Our hall
+    Text Should Be    gt-file-7    Our hall
     Start From    0    Hockey
     Text Should Be    ingame-background    hockey
-    Start From    6    Our hall
+    Start From    7    Our hall
     Text Should Be    ingame-background    handball
     # the same court in Light (#417)
     Go To Setup    look
@@ -103,7 +103,7 @@ A Party Shows No Score And No Clock
     Take Screenshot    show-score
     Start From    0    Hockey
     Should Be Visible    ovcp-period
-    Start From    7    Our party
+    Start From    8    Our party
     Should Not Be Visible    ovcp-score
 
 *** Keywords ***
