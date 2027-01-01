@@ -24,7 +24,7 @@ As in [#403](https://github.com/fa1k3n/ovdj/issues/403) (`SPONSOR`) and [#419](h
 
 | | File | What |
 |---|---|---|
-| 1 | `ovcp/src/line.rs` | The line to a `Command`. **Who may send it** is here too: `before_pairing`, `reads_only`, `for_scripts`, `admin_only`. What is not named in them needs full access |
+| 1 | `ovcp/src/line.rs` | The line to a `Command`. **Who may send it** is here too: `needs` says the least role (Viewer, Volunteer, DJ, Admin), and a command that is not in it does not build; `for_scripts` says what a script may send |
 | 2 | `ovcp/src/core.rs`, or `hub.rs` | What it does. The core has what plays, and knows no network, disk or sound; the hub has sessions, pairing and who gets what. An event is `fx.ev("NAME", json!({…}))` |
 | 3 | `ovcp/src/state.rs` | If it is kept over a restart, in a session or in a game type (`gametype.rs`). A file from before has to load |
 | 4 | `ovcp/src/why.rs`, `clients/ovcp-web/lang/engine.en.json`, `engine.sv.json` | Why it is refused, in words |
@@ -118,7 +118,7 @@ has no Swedish.
 
 | | File | What |
 |---|---|---|
-| 1 | `clients/ovcp-web/bg/name.jpg`, and `body[data-sport=…]` in `clients/ovcp-web/style.css` | The picture behind In-game, in Web. It is drawn, not a photograph: in `design/backgrounds/index.html`, and `design/backgrounds/shoot.mjs` writes the file |
+| 1 | `clients/ovcp-web/bg/name.jpg`, and `body[data-sport=…]` in `clients/ovcp-web/style.css` | The picture behind In-game, in Web. It is drawn, not a photograph: in `design/backgrounds/index.html`, and `design/backgrounds/shoot.mjs` writes the file: give the sport its floor (`FLOOR`) in the first, and add it to the list in the second, or no file is written and nothing says so |
 | 2 | `clients/qt/CMakeLists.txt` (the pictures' list) and `drawn` in `clients/qt/qml/OvcpBackdrop.qml` | The same picture in the desk |
 | 3 | `clients/qt/qml/GameTypesPanel.qml`, `gt-sport` | The sport in the list to choose from |
 | 4 | `periodWord`, `nextPeriodText` and where `S.sport` is asked for in `clients/ovcp-web/app.js` | What a period is called, and what the match has: a half, a quarter, baskets, penalties |
@@ -141,9 +141,10 @@ As in [#405](https://github.com/fa1k3n/ovdj/issues/405) (the countdown).
 | 1 | `ovcp/scripts/name.lua` | The script: its name and texts in English and Swedish, its parameters, `run`. How one is written is in the engine's pages, [`ovcp/`](../ovcp/README.md) |
 | 2 | `ovcp/src/automation.rs` | In the list of shipped scripts at the top. Something new that a script can hear or ask for is here too, and fed from `hub.rs` (`happen`) |
 | 3 | `ovcp/src/line.rs`, `for_scripts` | Only if it sends a command that no script may send yet |
-| 4 | The list of shipped scripts in the engine's pages | |
-| 5 | `clients/qt/src/ovcpautomation.cpp`, `clients/qt/qml/AutomationView.qml` | Only for a new kind of parameter. The desk makes the form from the script |
-| 6 | `clients/ovcp-web/gametypes/*.json` | If a game type is to have it |
+| 4 | `ovcp/tests/sessions/57-automation.ovcp` | The number of scripts and a line for each shipped one: it fails without the new one |
+| 5 | The list of shipped scripts in the engine's pages | |
+| 6 | `clients/qt/src/ovcpautomation.cpp`, `clients/qt/qml/AutomationView.qml` | Only for a new kind of parameter. The desk makes the form from the script |
+| 7 | `clients/ovcp-web/gametypes/*.json` | If a game type is to have it |
 
 **Tests:** a session file with a fake clock, as `ovcp/tests/sessions/62-countdown.ovcp`; the unit tests in `automation.rs`; `clients/qt/tests/robot/suites/38_automation.robot` for the form in the desk. Try it also with the computer's clock set in the middle, a pause, and a restart.
 
