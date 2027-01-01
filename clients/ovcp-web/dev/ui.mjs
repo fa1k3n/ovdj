@@ -1189,6 +1189,52 @@ try {
     await c5.close();
   });
 
+  await check('RW-66 a preset says what In-game shows: no score and no clock at a party, or one of them (#920)', async () => {
+    await hook('/fake/check'); await hook('/fake/ovr?on=true'); await hook('/fake/ovr?connected=true');
+    for (const [name, o] of [['wide', { viewport: { width: 1024, height: 768 } }], ['phone', { viewport: { width: 390, height: 844 }, hasTouch: true, isMobile: true, locale: 'sv-SE' }]]) {
+      const c = await browser.newContext({ timezoneId: TZ, ...o }), p = await c.newPage();
+      p.on('pageerror', e => { console.error('page error', e); process.exitCode = 1; });
+      await hook('/fake/show');
+      await p.goto(BASE + '/'); await p.waitForSelector('#conn.ok'); await p.waitForSelector('#ready.ok'); await p.waitForSelector('#dock .strip');
+      const sees = () => p.evaluate(() => ({ teams: document.querySelectorAll('#score .t').length, clock: /\d:\d\d|––/.test(document.querySelector('#score')?.textContent || ''), sheet: !document.getElementById('dock').hidden }));
+      assert.deepEqual(await sees(), { teams: 2, clock: true, sheet: true }, name);
+      await p.click('#score'); await p.waitForSelector('#scoreedit:not([hidden])');
+      await hook('/fake/show?score=off&clock=off');
+      await p.waitForSelector('#dock', { state: 'hidden' });
+      assert.deepEqual(await sees(), { teams: 0, clock: false, sheet: false }, name);
+      assert.equal(await p.isHidden('#scoreedit'), true, 'the editor goes with it');
+      await p.waitForFunction(w => document.querySelector('#ready b').textContent === w, name === 'wide' ? 'Ready' : 'Redo');
+      if (SHOTS) { await p.screenshot({ path: path.join(SHOTS, `show-none-${name}.png`) }); await p.evaluate(() => document.body.classList.add('light')); await p.screenshot({ path: path.join(SHOTS, `show-none-${name}-light.png`) }); }
+      // it is so from the start too, and a press where the score was does nothing
+      await p.reload(); await p.waitForSelector('#conn.ok'); await p.waitForSelector('#ready.ok');
+      assert.deepEqual(await sees(), { teams: 0, clock: false, sheet: false }, name);
+      await p.$eval('#score', e => getComputedStyle(e).pointerEvents).then(v => assert.equal(v, 'none'));
+      await hook('/fake/check?songs=silent');
+      await p.waitForSelector('#ready.bad');
+      assert.equal(await p.textContent('#ready b'), name === 'wide' ? '1 thing to look at' : '1 sak att titta på');
+      await hook('/fake/check');
+      // the clock alone: its editor has no score, and the site's other score is not said
+      await hook('/fake/show'); await hook('/fake/score?home=8&away=8');
+      await p.waitForSelector('#score .rec');
+      await hook('/fake/show?score=off');
+      await p.waitForSelector('#score .t', { state: 'detached' });
+      assert.equal(await p.locator('#score .rec').count(), 0);
+      await hook('/fake/ovr?report=true');
+      assert.deepEqual(await sees(), { teams: 0, clock: true, sheet: false }, name);
+      await p.click('#score'); await p.waitForSelector('#clocktime');
+      assert.equal(await p.locator('#scoreedit .er').count(), 0);
+      if (SHOTS) await p.screenshot({ path: path.join(SHOTS, `show-clock-${name}.png`) });
+      // the score alone
+      await hook('/fake/show?clock=off');
+      await p.waitForSelector('#scoreedit .er');
+      assert.deepEqual(await sees(), { teams: 2, clock: false, sheet: true }, name);
+      assert.equal(await p.locator('#clocktime').count(), 0);
+      if (SHOTS) await p.screenshot({ path: path.join(SHOTS, `show-score-${name}.png`) });
+      await c.close();
+    }
+    await hook('/fake/show');
+  });
+
   await check('RW-47 the check before a game: its line on In-game, its page, and what follows by itself (#401)', async () => {
     await hook('/fake/check');
     const phone = await browser.newContext({ viewport: { width: 390, height: 844 }, timezoneId: TZ, hasTouch: true, isMobile: true, locale: 'sv-SE' });
