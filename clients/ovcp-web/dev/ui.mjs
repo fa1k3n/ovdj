@@ -33,6 +33,8 @@ try {
   const ctx = await browser.newContext({ viewport: { width: 1440, height: 900 }, timezoneId: TZ });
   const page = await ctx.newPage();
   await ctx.route('https://i.scdn.co/**', r => r.fulfill({ contentType: 'image/svg+xml', body: '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 4 4"><path fill="#9a6b4f" d="M0 0h4v4H0z"/><circle cx="2" cy="2" r="1.2" fill="#e8d9b5"/></svg>' }));
+  // nothing moves behind the songs before RW-63's check: drawn without a graphics card it takes the time others count on
+  await hook('/fake/loud?quiet=1');
   page.on('pageerror', e => { console.error('page error', e); process.exitCode = 1; });
   await page.goto(BASE + '/');
   await page.waitForSelector('#conn.ok');
@@ -1137,7 +1139,7 @@ try {
     const c3 = await browser.newContext({ viewport: { width: 1440, height: 900 }, timezoneId: TZ, locale: 'sv-SE' });
     const p = await c3.newPage(), lost = {};
     p.on('pageerror', e => { console.error('page error', e); process.exitCode = 1; });
-    const blink = ['names.js', 'health.js', 'app.js', 'style.css', 'lang/web.sv.json', 'lang/engine.sv.json'];
+    const blink = ['names.js', 'health.js', 'sound.js', 'app.js', 'style.css', 'lang/web.sv.json', 'lang/engine.sv.json'];
     for (const f of blink) await p.route('**/' + f, r => { lost[f] = (lost[f] || 0) + 1; return lost[f] <= 2 ? r.abort('internetdisconnected') : r.continue(); });
     await p.goto(BASE + '/');
     await p.waitForSelector('#conn.ok', { timeout: 15000 });
@@ -1568,6 +1570,184 @@ try {
       await p.context().close();
     }
     await page.click('#arm-cut'); await page.click('#stop');
+  });
+
+  await check('RW-63 the landscape and the level meter: on a tablet and a laptop, on a phone when it is chosen, and never for Spotify (#844)', async () => {
+    const open = async (width, height, more = {}) => {
+      const p = await (await browser.newContext({ viewport: { width, height }, deviceScaleFactor: 2, timezoneId: TZ, ...more })).newPage();
+      p.on('pageerror', e => { console.error('page error', e); process.exitCode = 1; });
+      await p.goto(BASE + '/'); await p.waitForSelector('#conn.ok');
+      return p;
+    };
+    const asked = async () => (await log()).received.map(r => r.cmd).filter(c => /SUBSCRIBE SPECTRUM/.test(c));
+    // how much is drawn on a canvas
+    const inked = (p, id) => p.evaluate(id => { const c = document.getElementById(id); if (!c.width) return 0; const d = c.getContext('2d').getImageData(0, 0, c.width, c.height).data; let n = 0; for (let i = 3; i < d.length; i += 4) n += d[i] > 40; return n; }, id);
+    const shown = (p, sel) => p.isVisible(sel), until = async (f, what) => { for (let i = 0; i < 300; i++) { if (await f()) return; await sleep(50); } assert.fail(what); };
+    await hook('/fake/loud?lufs=-9&peak=-2');
+    await hook('/fake/play?lane=1-20&at=30000');
+    const before = (await asked()).length, now = async () => (await asked()).slice(before);
+
+    const t = await open(820, 1180);
+    await until(async () => await inked(t, 'landscape') > 2000, 'the landscape is drawn');
+    assert.deepEqual(await now(), ['SUBSCRIBE SPECTRUM'], 'asked for once');
+    assert.equal(await shown(t, '#meter'), true); assert.equal(await shown(t, '#unmeasured'), false);
+    const red = () => t.evaluate(() => { const c = document.getElementById('meter'), d = c.getContext('2d').getImageData(0, 0, c.width, c.height).data; let n = 0; for (let i = 0; i < d.length; i += 4) n += d[i + 3] > 200 && d[i] > 200 && d[i + 1] < 120; return n; });
+    await until(async () => await red() > 20, 'a peak of −2 dBFS is red');   // not in its first picture
+    // it moves, and keeps its pace: 25 pictures a second
+    const pace = await t.evaluate(() => new Promise(done => { const g = CanvasRenderingContext2D.prototype, was = g.putImageData; let n = 0; g.putImageData = function (...a) { n++; return was.apply(this, a); }; setTimeout(() => { g.putImageData = was; done(n / 2); }, 2000); }));
+    assert.ok(pace > 15 && pace <= 27, 'pictures a second: ' + pace);
+    // the score is in front of it, and a press there is the score's
+    assert.equal(await t.evaluate(() => { const r = document.querySelector('.score .clk').getBoundingClientRect(); return !!document.elementFromPoint(r.x + r.width / 2, r.y + r.height / 2).closest('#score'); }), true);
+    if (SHOTS) await t.screenshot({ path: path.join(SHOTS, 'landscape-upright.png') });
+    // only while it is seen
+    await t.click('#nav-setup');
+    await until(async () => (await now()).at(-1) === 'UNSUBSCRIBE SPECTRUM', 'Setup: not asked for');
+    await t.click('#nav-game');
+    await until(async () => (await now()).length === 3, 'and again in In-game');
+    // a tab that is hidden gets no animation frames (the headless browser hides none: held back here)
+    await t.evaluate(() => {
+      const was = window.requestAnimationFrame, kept = []; let hidden = true;
+      Object.defineProperty(document, 'hidden', { configurable: true, get: () => hidden });
+      window.requestAnimationFrame = f => kept.push(f);
+      window.showAgain = () => { hidden = false; window.requestAnimationFrame = was; kept.forEach(f => was.call(window, f)); document.dispatchEvent(new Event('visibilitychange')); };
+      document.dispatchEvent(new Event('visibilitychange'));
+    });
+    await until(async () => (await now()).length === 4, 'hidden: not asked for');
+    assert.equal((await now()).at(-1), 'UNSUBSCRIBE SPECTRUM');
+    await t.evaluate(() => window.showAgain());
+    await until(async () => (await now()).length === 5, 'and again when it is back');
+    await until(async () => await inked(t, 'landscape') > 2000, 'and drawn again');
+    // Spotify: the words, and no picture
+    await hook('/fake/play?lane=1-40&clip=spotify:track:fake1&now=1');
+    await t.waitForSelector('#unmeasured:not([hidden])');
+    const why = 'Spotify\'s sound is not measured, under Spotify\'s rules.';
+    assert.equal(await t.textContent('#unmeasured'), why);
+    assert.equal(await t.getAttribute('#loud', 'title'), why);
+    await t.click('#loud');
+    await t.waitForFunction(w => document.getElementById('toast').textContent === w, why);
+    // the song's own made-up waveform, as far as it has come
+    assert.deepEqual(await t.evaluate(() => { const b = [...document.querySelectorAll('#wave i')].map(i => parseInt(i.style.height)); return b.join() === waveBars('spotify:track:fake1', b.length).join() && b.length >= 20; }), true);
+    await t.waitForFunction(() => getComputedStyle(document.getElementById('landscape')).opacity === '0');
+    assert.equal(await t.evaluate(() => getComputedStyle(document.getElementById('wave')).visibility), 'visible');
+    if (SHOTS) await t.screenshot({ path: path.join(SHOTS, 'landscape-spotify.png') });
+    await t.click('[data-play="1-40"]');
+    await t.waitForSelector('#unmeasured', { state: 'hidden' });
+    await hook('/fake/play?lane=1-20&at=30000');
+    // no shortcut moves when a Spotify song follows a file, at any size
+    await t.evaluate(() => localStorage.setItem('rinkdj.landscape', 'on')); await t.reload(); await t.waitForSelector('#conn.ok');
+    const high = {};
+    for (const clip of ['pause/breathe-instrumental', 'spotify:track:fake1']) {
+      await hook('/fake/play?lane=1-40&now=1&clip=' + clip);
+      await t.waitForFunction(is => document.getElementById('unmeasured').hidden !== is, clip.startsWith('spotify:'));
+      for (const [width, height] of [[820, 1180], [1180, 820], [1366, 650], [390, 844]]) {
+        await t.setViewportSize({ width, height }); await sleep(150);
+        (high[width] ||= []).push(await t.evaluate(() => document.getElementById('np').getBoundingClientRect().height));
+      }
+    }
+    for (const [w, [file, spotify]] of Object.entries(high)) assert.equal(file, spotify, 'the same height at ' + w);
+    await t.setViewportSize({ width: 820, height: 1180 });
+    await t.evaluate(() => localStorage.removeItem('rinkdj.landscape'));
+    await t.click('[data-play="1-40"]');
+    await t.waitForSelector('#unmeasured', { state: 'hidden' });
+    await hook('/fake/play?lane=1-20&at=30000');
+    await t.waitForSelector('#landscape:not(.flat)');
+    // the connection is lost and comes back: it goes flat, and moves again (other pages that are open ask again too)
+    await hook('/fake/drop?ms=3000');
+    await t.waitForSelector('#landscape.flat');
+    await t.waitForSelector('#conn.ok');
+    await t.waitForSelector('#landscape:not(.flat)');
+    await t.context().close();
+
+    // a phone: not before it is chosen, also on its side; kept on the device
+    const count = (await now()).length;
+    for (const [w, h] of [[844, 390], [390, 844]]) {
+      const p = await open(w, h);
+      await sleep(300);
+      assert.deepEqual([await shown(p, '#meter'), await shown(p, '#landscape'), (await now()).length], [false, false, count], w + ' × ' + h);
+      if (w < h) {
+        await p.click('#nav-setup'); await p.click('[data-page="screen"]:not(section)');
+        assert.equal(await p.getAttribute('#soundset .on', 'data-sound'), 'off');
+        await p.click('#soundset [data-sound="on"]');
+        if (SHOTS) await p.screenshot({ path: path.join(SHOTS, 'landscape-setting.png') });
+        await p.reload(); await p.waitForSelector('#conn.ok');
+        await until(async () => await inked(p, 'landscape') > 500, 'on the phone');
+        assert.ok(await p.evaluate(() => document.documentElement.scrollWidth <= innerWidth), 'nothing beside the screen');
+        if (SHOTS) await p.screenshot({ path: path.join(SHOTS, 'landscape-phone.png') });
+      }
+      await p.context().close();
+    }
+    // reduced motion: the meter alone; light, and on a laptop
+    const calm = await open(1440, 900, { reducedMotion: 'reduce' });
+    await until(async () => await inked(calm, 'meter') > 500, 'the meter is there');
+    assert.deepEqual([await shown(calm, '#landscape'), await calm.evaluate(() => getComputedStyle(document.getElementById('wave')).visibility)], [false, 'visible']);
+    await calm.context().close();
+    const s = await open(1180, 820, { locale: 'sv-SE' });
+    await s.evaluate(() => localStorage.setItem('rinkdj.skin', 'light')); await s.reload(); await s.waitForSelector('#conn.ok');
+    await until(async () => await inked(s, 'landscape') > 2000, 'light');
+    await sleep(1200);
+    if (SHOTS) await s.screenshot({ path: path.join(SHOTS, 'landscape-light-sv.png') });
+    // the engine says nothing more: it goes flat by itself
+    await hook('/fake/loud?quiet=1');
+    await s.waitForSelector('#landscape.flat');
+    await s.context().close();
+    await hook('/fake/loud');
+  });
+
+  await check('RW-20 a press in Media is not lost when something happens meanwhile, and Remove takes the song that was pressed (#884)', async () => {
+    const p = await (await browser.newContext({ viewport: { width: 1180, height: 820 }, hasTouch: true, timezoneId: TZ })).newPage(), cdp = await p.context().newCDPSession(p);
+    await p.goto(BASE + '/'); await p.waitForSelector('#conn.ok');
+    await p.click('#nav-songs');
+    await p.waitForSelector('#dclips [data-add]');
+    await p.selectOption('#dlane', '1-40');
+    const songs = () => p.$$eval('#dqueue [data-rm]', l => l.map(b => b.closest('li').children[1].title));
+    const ran = async () => (await log()).ran.filter(c => /^(LOADBG|CLEAR) /.test(c));
+    const A = 'goals/unstoppable', B = 'goals/rock-the-rink', C = 'goals/glory-days', add = `#dclips [data-add="${B}"]`, rm = n => `#dqueue [data-rm="${n}"]`;
+    /** Held down by the mouse or a finger while `meanwhile` happens; what was sent for it, and how far the row would have moved. */
+    const hold = async (touch, sel, meanwhile) => {
+      // the lane as it is at the start of each: a song plays, and three come up
+      await hook('/fake/play?lane=1-40&now=1&clip=' + C);
+      await hook('/fake/empty?lane=1-40');
+      await p.waitForFunction(() => !document.querySelector('#dqueue [data-rm]'));
+      for (const clip of [A, B, C]) await hook(`/fake/cue?lane=1-40&clip=${clip}`);
+      await p.waitForFunction(() => document.querySelectorAll('#dqueue [data-rm]').length === 3);
+      await sleep(150);
+      const r = await p.locator(sel).boundingBox(), x = r.x + r.width / 2, y = r.y + r.height / 2, n = (await ran()).length, rows = await p.$eval('#dqueue', e => e.offsetHeight);
+      if (touch === 'space') { await p.focus(sel); await p.keyboard.down(' '); }
+      else if (touch) await cdp.send('Input.dispatchTouchEvent', { type: 'touchStart', touchPoints: [{ x, y }] }); else { await p.mouse.move(x, y); await p.mouse.down(); }
+      await hook(meanwhile); await sleep(300);
+      const by = await ran();
+      if (touch === 'space') await p.keyboard.up(' ');
+      else if (touch) await cdp.send('Input.dispatchTouchEvent', { type: 'touchEnd', touchPoints: [] }); else await p.mouse.up();
+      await sleep(300);
+      return { sent: (await ran()).slice(by.length), moved: await p.$eval('#dqueue', e => e.offsetHeight) - rows, n };
+    };
+    // by the space bar: the button keeps the focus, and the song that stood there when it was pressed goes
+    {
+      const r = await hold('space', rm(3), '/fake/play?lane=1-40');
+      assert.deepEqual(r.sent, ['CLEAR 1-40 2'], 'the space bar: the next song starts, and the songs move up');
+      assert.deepEqual(await songs(), [B]);
+    }
+    for (const touch of [false, true]) {
+      const how = touch ? 'a finger' : 'the mouse';
+      let r = await hold(touch, add, '/fake/play?lane=1-60&clip=' + A);
+      assert.deepEqual(r.sent, ['LOADBG 1-40 ' + B], how + ': another lane starts');
+      r = await hold(touch, add, '/fake/stop?lane=1-40');
+      assert.deepEqual(r.sent, ['LOADBG 1-40 ' + B], how + ': the song of this lane is stopped, and its row goes');
+      r = await hold(touch, add, '/fake/cue?lane=1-40&clip=' + A);
+      assert.deepEqual(r.sent, ['LOADBG 1-40 ' + B], how + ': a song is added from another device');
+      assert.ok(r.moved > 50, 'drawn when it is let go of: ' + r.moved);
+      r = await hold(touch, rm(3), '/fake/play?lane=1-40');
+      assert.deepEqual(r.sent, ['CLEAR 1-40 2'], how + ': the next song starts, and the songs move up');
+      assert.deepEqual(await songs(), [B], 'the song that was pressed went');
+      r = await hold(touch, rm(1), '/fake/play?lane=1-40');
+      assert.deepEqual(r.sent, [], how + ': it has started itself');
+      assert.match(await p.textContent('body'), /The list has changed: nothing was removed/);
+      r = await hold(touch, rm(2), '/fake/cue?lane=1-40&clip=' + B);
+      assert.deepEqual(r.sent, ['CLEAR 1-40 2'], how + ': the same song is added at the end');
+      assert.deepEqual(await songs(), [A, C, B]);
+    }
+    await hook('/fake/stop?lane=1-40'); await hook('/fake/stop?lane=1-60');
+    await p.context().close();
   });
 } finally {
   await browser.close();

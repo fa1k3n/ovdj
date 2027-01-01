@@ -74,7 +74,7 @@ A Stream Deck plugged into the computer that runs OV DJ Desktop: the XL (32 keys
 - `tst_streamdeck`: the grid as large as the deck, larger and smaller than it, the layout from before taken over, lines sent in order, an error on the key (SD-24, SD-25). A change in the game does not make the editor's keys again.
 - Robot suite `11_stream_deck.robot`: the size, the editor and a commands key in Setup, with a fake deck (SD-24 to SD-26).
 - `tst_streamdeck` and Robot suite `21_headphones.robot`: a shortcut pressed while Headphones is held (SD-27).
-- `tst_streamdeck` (`announceTalks`) and Robot suite `24_microphone.robot`: Announce held to talk (SD-28).
+- `tst_streamdeck` (`announceTalks`, `aShortcutThatAnnouncesIsLetGoOf`) and Robot suite `24_microphone.robot`: Announce held to talk (SD-28).
 - `tst_deckkeys` (`theTransitionKeys`) and Robot suite `25_hand_over.robot`: the transition keys and the editor's list (SD-30, SD-36).
 - `tst_deckkeys` (`theAlertKey`): the Alerts key (SD-34).
 - Not tried on a real deck.

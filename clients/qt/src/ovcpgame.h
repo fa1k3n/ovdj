@@ -226,11 +226,15 @@ public:
 
     // ---- presses ----
     Q_INVOKABLE void tapPad(const QString &addr);
+    /// The made-up waveform of a song that is not measured, `n` heights in percent (#844).
+    Q_INVOKABLE QList<int> waveBars(const QString &clip, int n) const { return OvcpRules::waveBars(clip, n); }
     /// A press of a shortcut: all it does, at the same moment. When the lane it shows plays, the press stops what it plays instead,
     /// and starts nothing.
     Q_INVOKABLE void press(const QString &id);
     /// It goes down or up: true when that is what it does (Announce while held, or with a microphone), and `press` is then for the rest.
     Q_INVOKABLE bool hold(const QString &id, bool down);
+    /// It is let go of without a press: what held it is gone, or the shortcut is.
+    void drop(const QString &id);
     QVariantMap asking() const { return m_asking; }
     /// A press of this lane asks who scored first: it is a team's goal lane, players of the team have songs, and OVR does not tell. A
     /// second press meanwhile plays the team's song at once. False: the press is as any other.
@@ -413,7 +417,9 @@ private:
     KeyedModel m_pads, m_buttons, m_events, m_lineup;
     Shortcuts::List m_shortcuts;
     std::function<QString(int)> m_automations;
-    QString m_held; // the shortcut whose Announce is held
+    QSet<QString> m_held; // the shortcuts whose Announce is held, each until it is let go of (#873)
+    QString m_letGo;      // the one just let go of: the press that comes with it is for the rest of what it does
+    enum class Holds { Nothing, Talk, Duck } m_holds = Holds::Nothing; // what they began
 
     // from the server
     QJsonObject m_channels;

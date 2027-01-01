@@ -481,6 +481,17 @@ function laneSound(lane) {
 function addToLane(lane, clip) { return `LOADBG ${lane} ${quote(clip)}`; }
 /** Take entry n off a lane: 1 is the cue, 2… wait behind it. */
 function removeFromLane(lane, n) { return `CLEAR ${lane} ${n}`; }
+/** What is cued on a lane and waits there, in the order of its entries: 1 is the cue. */
+function comingUp(lane) { return [lane.background, ...(lane.waiting || [])].filter(e => e && e.clip).map(e => e.clip); }
+/**
+ * Where entry `n` of the list that was drawn (`was`, songs) is now (#884): songs have gone from the front, or come at the end. After any
+ * other change it is found only if its song is there once. 0: it is gone, or nobody can tell.
+ */
+function entryNow(was, now, n) {
+  for (let gone = 0; gone < was.length; gone++) if (was.slice(gone).every((c, i) => c === now[i])) return Math.max(0, n - gone);
+  const at = now.indexOf(was[n - 1]);
+  return at === now.lastIndexOf(was[n - 1]) ? at + 1 : 0;
+}
 /** Make a song the lane's cue in place of the one there (a sound effect's sound). */
 function cueOnLane(lane, clip) { return `LOADBG ${lane} ${quote(clip)} REPLACE`; }
 
@@ -697,7 +708,7 @@ function coverLayer(url) {
 
 if (typeof module !== 'undefined') {
   module.exports = { kindOf, qrSvg, whoScored, whoTyped, wrongOwn, networkCommand, gameOn, beforeGame, troubleKeys, stillClosed, feedOf, feedText, split, quote, Framer, anyDucked, announceCommands, stopCommands, padCommand, newGameCommand, resendsItself, stopNowCommands, networkNow,
-    tr, languageOf, setLanguage, told, toldRefusal, stoppableLanes, stopOrder, groupsOf, nextUp, nextEffectAddr, gameTypePreview, gameTypeFile, gameTypeWords, gameTypeIn, refusalReason, laneSound, addToLane, removeFromLane, cueOnLane, laneMixes, planAdd, planMove, planTake, padLayout, sheetDefaultHeight, personName, readoutOrder,
+    tr, languageOf, setLanguage, told, toldRefusal, stoppableLanes, stopOrder, groupsOf, nextUp, nextEffectAddr, gameTypePreview, gameTypeFile, gameTypeWords, gameTypeIn, refusalReason, laneSound, addToLane, removeFromLane, comingUp, entryNow, cueOnLane, laneMixes, planAdd, planMove, planTake, padLayout, sheetDefaultHeight, personName, readoutOrder,
     lineupState, startOf, waveBars, setupNote, laneTime, laneRuns, standbyPlan, teamsCommand, clockCommand, nextPeriod, nextPeriodText, formatLabel, formatBreak, handsOver, handOverOf, coverLayer, howOver, ARMS, spotifySays, accountOf };
 }
 if (typeof document === 'undefined') { /* loaded by the unit test */ } else begin();
@@ -772,6 +783,7 @@ function main() {
     lane: localStorage.getItem('rinkdj.songLane') || '1-60',
     standby: localStorage.getItem('rinkdj.standby') === 'auto' ? 'auto' : 'ask',   // #60: when the sound is lost, ask or switch at once
     filter: '',
+    landscape: localStorage.getItem('rinkdj.landscape'),   // on or off as chosen here; null: on from a tablet's size (#844)
     armed: 0,              // New game: when the first press was (a second within 4 s starts it)
     edit: null,            // the score being corrected: {home, away}, or null when the editor is closed
   };
@@ -842,7 +854,7 @@ function main() {
     ws = null;
     if (sock) { sock.onopen = sock.onmessage = sock.onclose = null; try { sock.close(); } catch (e) { /* gone */ } }
     S.up = false;
-    health = null; healthAsked = false; healthWhy = '';
+    health = null; healthAsked = false; healthWhy = ''; hearing = false;
     for (const p of pending.values()) p.rej(new Error('disconnected'));
     pending.clear();
     render();
@@ -1419,6 +1431,7 @@ function main() {
   }
 
   function onEvent(name, b) {
+    if (name === 'SPECTRUM') return onSpectrum(b);   // 25 times a second
     b = told(b);
     if (name === 'HEALTH') return onHealth(b);
     if (!NOT_CHECKED.has(name)) checkSoon();
@@ -1752,6 +1765,7 @@ function main() {
     drawArms();
     drawEdit();
     drawSheet();
+    drawHeard();
     if (setup) drawSetup();
     if (planning) drawPlan();
     if (!$('drawer').hidden) drawDrawer();
@@ -2027,6 +2041,94 @@ function main() {
   }
   let lastScore = '';
 
+  // ---------- what the arena hears (#844): the landscape behind the song, and the round level meter (sound.js) ----------
+  // Engine is asked for it only while it is seen. Spotify's sound is never measured (SP-15): the words stand there instead.
+  const scape = new SoundOf.Landscape(), meter = new SoundOf.Meter(), still = matchMedia('(prefers-reduced-motion:reduce)');
+  let hearing = false;      // SPECTRUM is asked for, on this connection
+  let soundFrame = 0, steppedAt = 0, meterAt = 0, ofSpotify = false, picture = null, pictureOf = '', stepped = 0;
+  const soundShown = () => local.landscape ? local.landscape === 'on' : innerWidth >= 740 && innerHeight >= 500;   // an iPad mini upright has 744; not a phone on its side
+  const musicChannel = () => { const g = groupsOf(S.channels)[0]; return g ? g.ch : 1; };
+  function drawHeard() {
+    const on = soundShown(), seen = on && S.up && local.view === 'game' && local.sheet.mode !== 'max' && !document.hidden;
+    document.body.classList.toggle('scape', on && !still.matches);
+    document.body.classList.toggle('still', on && still.matches);
+    $('unmeasured').hidden = !on || !ofSpotify;
+    $('loud').hidden = !on; $('landscape').hidden = !on || still.matches;
+    for (const b of $('soundset').children) b.classList.toggle('on', (b.dataset.sound === 'on') === on);
+    if (S.up && seen !== hearing) {
+      hearing = seen;
+      send(seen ? 'SUBSCRIBE SPECTRUM' : 'UNSUBSCRIBE SPECTRUM').catch(() => {});
+      if (!seen) { scape.clear(); meter.clear(); stepped++; }
+    }
+    if (on) paintSound();
+  }
+  function onSpectrum(b) {
+    if (!hearing) return;
+    scape.hear(b.channel, b.bands);
+    if (b.channel === musicChannel() && !ofSpotify) meter.hear(b.lufs, b.peak, performance.now());
+    if (!soundFrame) { steppedAt = performance.now(); soundFrame = requestAnimationFrame(soundStep); }
+  }
+  function soundStep(t) {
+    soundFrame = 0;
+    const steps = Math.min(3, Math.floor((t - steppedAt + 4) / SoundOf.EVERY));
+    if (steps > 0) {
+      steppedAt = Math.max(steppedAt + steps * SoundOf.EVERY, t - SoundOf.EVERY);
+      for (let i = 0; i < steps; i++) scape.step();
+      stepped++;
+      meter.tick(performance.now());
+      paintSound();
+    }
+    if (scape.moving || meter.moving) soundFrame = requestAnimationFrame(soundStep);
+  }
+  /** A canvas as large as it is shown, in the device's own pixels (2 to a point at the most). */
+  function fitted(el) {
+    const scale = Math.min(2, devicePixelRatio || 1), w = Math.round(el.clientWidth * scale), h = Math.round(el.clientHeight * scale);
+    if (el.width !== w || el.height !== h) { el.width = w; el.height = h; }
+    return w && h ? scale : 0;
+  }
+  function paintSound() {
+    const light = local.skin === 'light', land = $('landscape'), ring = $('meter');
+    if (!land.hidden) {
+      land.classList.toggle('flat', !scape.moving);
+      const scale = fitted(land);
+      const now = [stepped, land.width, land.height, light].join();
+      if (scale && now !== pictureOf) {
+        pictureOf = now;
+        const g = land.getContext('2d');
+        if (!picture || picture.width !== land.width || picture.height !== land.height) picture = g.createImageData(land.width, land.height);
+        scape.picture(picture.data, land.width, land.height, scale, light);
+        g.putImageData(picture, 0, 0);
+      }
+    }
+    // with reduced motion the meter says how loud it is twice a second
+    if (still.matches && meter.moving && performance.now() - meterAt < 500) return;
+    meterAt = performance.now();
+    const scale = fitted(ring);
+    if (!scale) return;
+    const g = ring.getContext('2d'), aim = (S.channels[musicChannel()] || {}).loudness;
+    g.setTransform(scale, 0, 0, scale, 0, 0);
+    meter.draw(g, ring.clientWidth, light, typeof aim === 'number' ? tr('aim {n}', { n: String(Math.round(aim)).replace('-', '−') }) : '');
+  }
+  function spotifyPlays(is) {
+    if (is === ofSpotify) return;
+    ofSpotify = is;
+    document.body.classList.toggle('unmeasured', is);
+    $('loud').title = is ? $('unmeasured').textContent : '';
+    if (is) meter.clear();
+    drawHeard();
+  }
+  // a finger sees no tooltip
+  $('loud').onclick = () => { if (ofSpotify) toast($('unmeasured').textContent); };
+  $('soundset').addEventListener('click', e => {
+    const b = e.target.closest('[data-sound]');
+    if (!b) return;
+    local.landscape = b.dataset.sound; localStorage.setItem('rinkdj.landscape', local.landscape); render();
+  });
+  document.addEventListener('visibilitychange', drawHeard);   // at once: a hidden page gets no frame to draw in
+  still.addEventListener('change', render);
+  new ResizeObserver(() => { if (!$('loud').hidden) paintSound(); }).observe($('np'));
+  if (document.fonts) document.fonts.ready.then(render);   // the number is drawn in Barlow once it is there
+
   /** Now playing: the top lane with a song playing or paused. Drawn in place. */
   let waveKey = '', coverKey = '';
   function drawNow() {
@@ -2034,6 +2136,7 @@ function main() {
     const top = all.find(x => x.lane.foreground && !x.lane.foreground.paused) || all.find(x => x.lane.foreground);
     const wave = $('wave');
     drawBar(all);
+    spotifyPlays(!!top && top.lane.foreground.clip.startsWith('spotify:'));
     const n = Math.max(20, Math.floor(wave.clientWidth / 13));
     const clip = top ? top.lane.foreground.clip : '';
     if (coverKey !== clip + coverRev) { coverKey = clip + coverRev; $('npcover').setAttribute('style', clip ? art(clip) : ''); }
@@ -2616,7 +2719,7 @@ function main() {
     $('sprules').hidden = !x.can && s.state !== 'module';
     const rules = s.state === 'ready' || x.signs ? [] : [tr('Spotify allows personal, non-commercial use. It is not licensed for playing in public, such as in an arena.'),
       tr('Its rules do not let an app mix or overlap its songs with other sound. {product}\'s crossfades and sound effects do that.', NAMES),
-      tr('Its rules do not let an app analyse its songs. {product}\'s picture of the sound may count as that.', NAMES),
+      tr('Its rules do not let an app analyse its songs. {product} does not measure them: no landscape and no level meter.', NAMES),
       tr('Spotify can shut off an app or an account that breaks its rules, also in the middle of a game.')];
     morph($('spall'), rules.map(r => `<li>${esc(r)}</li>`).join(''));
     $('spapp').hidden = !x.can || x.signs;
@@ -3493,7 +3596,19 @@ function main() {
   $('dlane').onchange = e => { local.lane = e.target.value; localStorage.setItem('rinkdj.songLane', local.lane); drawDrawer(); };
   $('dfilter').oninput = e => { local.filter = e.target.value.toLowerCase(); drawDrawer(); };
   $('dclips').addEventListener('click', e => { const b = e.target.closest('[data-add]'); if (b) act(addToLane(local.lane, b.dataset.add), tr('Add')); });
-  $('dqueue').addEventListener('click', e => { const b = e.target.closest('[data-rm]'); if (b) act(removeFromLane(local.lane, b.dataset.rm), tr('Remove')); });
+  $('dqueue').addEventListener('click', e => {
+    const b = e.target.closest('[data-rm]'), x = b && lanes().find(y => y.addr === local.lane);
+    if (!x) return;
+    const n = entryNow(drawnUp, comingUp(x.lane), +b.dataset.rm);   // the lane may have gone on since it was drawn
+    if (n) act(removeFromLane(local.lane, n), tr('Remove')); else toast(tr('The list has changed: nothing was removed.'));
+  });
+  // While a button in the lists is held down nothing is drawn there: rows that come or go would move it from under the finger, and the
+  // press would be lost (#884). What has changed meanwhile is drawn after the click.
+  let drawnUp = [], heldDown = 0;
+  const drawIn = ms => { clearTimeout(heldDown); heldDown = setTimeout(() => { heldDown = 0; if (!$('drawer').hidden) drawDrawer(); }, ms); };
+  // by the space bar too, which presses when it is let go of; should the end never be told, after 5 s
+  for (const id of ['dqueue', 'dclips']) for (const begin of ['pointerdown', 'keydown']) $(id).addEventListener(begin, e => { if (e.target.closest('button') && (!e.key || e.key === ' ')) drawIn(5000); });
+  for (const end of ['pointerup', 'pointercancel', 'keyup']) addEventListener(end, () => { if (heldDown) drawIn(50); });
 
   /** Under the lane chosen in the drawer: how long it is and what is left (RW-28). */
   function drawLaneTime() {
@@ -3502,6 +3617,7 @@ function main() {
     $('dtime').textContent = x ? laneTime(x.lane, laneRuns(x.lane) ? Date.now() - S.readAt : 0) : '';
   }
   function drawDrawer() {
+    if (heldDown) return;
     const all = lanes();
     if (!all.find(x => x.addr === local.lane) && all.length) local.lane = all[0].addr;
     const sel = $('dlane');
@@ -3514,14 +3630,16 @@ function main() {
       const l = x.lane;
       if (l.foreground) items.push(`<li><span class="n">${l.foreground.paused ? tr('Paused') : tr('Playing')}</span><span>${named(l.foreground.clip)}</span></li>`);
       if (l.suspended) items.push(`<li><span class="n">${tr('Covered')}</span><span>${named(l.suspended.clip)}</span></li>`);
-      // Entry 1 is the cue, 2… wait behind it (removeFromLane takes entry n off).
-      if (l.background && l.background.clip) items.push(`<li><span class="n">${tr('Cued')}</span><span>${named(l.background.clip)}</span><button data-rm="1">${tr('Remove')}</button></li>`);
-      (l.waiting || []).forEach((q, i) => items.push(`<li><span class="n">${i + 1}</span><span title="${esc(q.clip)}">${named(q.clip)}</span><button data-rm="${i + 2}">${tr('Remove')}</button></li>`));
+      const cued = !!(l.background && l.background.clip);
+      drawnUp = comingUp(l);
+      drawnUp.forEach((clip, i) => items.push(`<li><span class="n">${cued ? i || tr('Cued') : i + 1}</span><span title="${esc(clip)}">${named(clip)}</span><button data-rm="${i + 1}">${tr('Remove')}</button></li>`));
     }
     drawLaneTime();
-    $('dqueue').innerHTML = items.join('') || `<li class="none">${tr('Nothing cued or coming up.')}</li>`;
-    $('dclips').innerHTML = S.clips.filter(c => !local.filter || c.clip.toLowerCase().includes(local.filter))
-      .map(c => `<li><span title="${esc(c.clip)}">${esc(title(c.clip))} <small>${esc(c.clip)}</small></span><small>${mmss(c.length)}</small><button data-add="${esc(c.clip)}">+ ${tr('Add')}</button></li>`).join('');
+    // in place, and only when something has changed
+    const put = (id, html) => { const key = local.lane + html; if (drawDrawer[id] !== key) { morph($(id), html); drawDrawer[id] = key; } };
+    put('dqueue', items.join('') || `<li class="none">${tr('Nothing cued or coming up.')}</li>`);
+    put('dclips', S.clips.filter(c => !local.filter || c.clip.toLowerCase().includes(local.filter))
+      .map(c => `<li><span title="${esc(c.clip)}">${esc(title(c.clip))} <small>${esc(c.clip)}</small></span><small>${mmss(c.length)}</small><button data-add="${esc(c.clip)}">+ ${tr('Add')}</button></li>`).join(''));
   }
 
   setInterval(() => { if (S.up) tick(); else drawSheetHead(); }, 250);

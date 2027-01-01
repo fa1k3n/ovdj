@@ -4,7 +4,7 @@ import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import { texts } from './words.mjs';
 const { kindOf, qrSvg, whoScored, whoTyped, wrongOwn, networkCommand, gameOn, beforeGame, troubleKeys, stillClosed, feedOf, feedText, split, quote, Framer, anyDucked, announceCommands, stopCommands, padCommand, newGameCommand, resendsItself, stopNowCommands,
-  stoppableLanes, stopOrder, groupsOf, nextUp, nextEffectAddr, gameTypePreview, gameTypeFile, gameTypeWords, gameTypeIn, refusalReason, laneSound, addToLane, removeFromLane, cueOnLane, laneMixes, planAdd, planMove, planTake, padLayout, sheetDefaultHeight, personName, readoutOrder,
+  stoppableLanes, stopOrder, groupsOf, nextUp, nextEffectAddr, gameTypePreview, gameTypeFile, gameTypeWords, gameTypeIn, refusalReason, laneSound, addToLane, removeFromLane, comingUp, entryNow, cueOnLane, laneMixes, planAdd, planMove, planTake, padLayout, sheetDefaultHeight, personName, readoutOrder,
   lineupState, startOf, waveBars, setupNote, laneTime, laneRuns, standbyPlan, teamsCommand, clockCommand, nextPeriod, nextPeriodText, formatLabel, formatBreak, handsOver, handOverOf, coverLayer, howOver, ARMS, spotifySays, accountOf,
   tr, languageOf, setLanguage, told, toldRefusal } = createRequire(import.meta.url)('../app.js');
 
@@ -64,6 +64,43 @@ assert.equal(networkCommand('JOIN', 'Guest', '', ''), 'NETWORK JOIN Guest');
   assert.deepEqual(says({ state: 'out', device: 'Bench tablet', keep: true }, 'Bench tablet').slice(2), [true, true, true], 'kept, and waits');
   assert.deepEqual(says({ state: 'login', device: 'Bench tablet', keep: false }, 'Desk'), ['Bench tablet is logging in to Spotify', '', false, false, true]);
   assert.deepEqual([accountOf('spotify:track:1', box), accountOf('goals/a', box), accountOf('spotify:track:1', { state: 'out', user: null }), accountOf('spotify:track:1', null)], ["Robin's account", '', '', '']);
+}
+// RW-63: what the arena hears (#844), as OV DJ Desktop's tst_landscape.cpp has it
+{
+  const { Landscape, Meter, BANDS, LOW } = createRequire(import.meta.url)('../sound.js');
+  const tone = (band, v) => Array.from({ length: BANDS }, (_, i) => i === band ? v : 0), flat = v => Array(BANDS).fill(v);
+  const l = new Landscape();
+  l.hear(1, tone(10, 80)); l.hear(2, tone(20, 50));
+  assert.equal(l.step(), true);
+  assert.deepEqual([l.rows[0][10], l.rows[0][20]], [80, 50], 'the channels are one');
+  l.hear(1, tone(10, 30)); l.step();
+  assert.deepEqual([l.rows[0][10], l.rows[1][10], l.rows.length], [30, 80, 44], 'the newest is in front');
+  l.hear(1, [1, 2, 3]); l.step();
+  assert.equal(l.rows[0][10], 30, 'another number of bands: not ours');
+  let n = 0;
+  while (l.step() && ++n < 200);
+  assert.ok(n > 40 && n < 60 && !l.moving, 'flat when nothing comes: ' + n);
+  const reds = (v, light) => {
+    const s = new Landscape(), W = 300, H = 120, px = new Uint8ClampedArray(W * H * 4); let red = 0;
+    s.hear(1, flat(v)); s.step(); s.picture(px, W, H, 1, light);
+    for (let i = 0; i < px.length; i += 4) if (px[i + 3] > 100 && px[i] > 180 && px[i + 1] < 120) red++;
+    return red;
+  };
+  for (const light of [false, true]) { assert.ok(reds(95, light) > 100, 'loud is red'); assert.equal(reds(40, light), 0, 'soft is not'); }
+  const m = new Meter();
+  assert.equal(m.text, '–');
+  m.hear(-13.84, -4, 0);
+  assert.deepEqual([m.text, m.peak, m.top], ['−13.8', -4, -4]);
+  m.hear(-14, -20, 1000); m.tick(1000);
+  assert.deepEqual([m.peak, m.top], [-20, -4], 'the highest is held');
+  m.hear(-14, -20, 2500); m.tick(2500);
+  assert.equal(m.top, -12, 'a second after the hold: 8 dB lower');
+  m.hear(-14, -20, 3500); m.tick(3500);
+  assert.equal(m.top, -20, 'never under the peak now');
+  m.tick(3900);
+  assert.deepEqual([m.text, m.peak], ['–', LOW], 'not renewed: over');
+  m.tick(10000);
+  assert.deepEqual([m.top, m.moving], [LOW, false]);
 }
 // RW-53: how Engine is (#737), as OV DJ Desktop's tst_enginehealth.cpp has it
 {
@@ -294,6 +331,13 @@ assert.equal(addToLane('1-60', 'goals/a b'), 'LOADBG 1-60 "goals/a b"');
 assert.equal(removeFromLane('1-60', 2), 'CLEAR 1-60 2');
 assert.equal(cueOnLane('2-20', 'sfx/x'), 'LOADBG 2-20 sfx/x REPLACE');
 // RW-05: the pads get 44 to 245 px a row, on a phone at least 84; low ones are drawn on a line.
+// Remove in Media: the entry that was pressed, where it is now (#884)
+assert.deepEqual(comingUp({ background: { clip: 'a' }, waiting: [{ clip: 'b' }] }), ['a', 'b']);
+assert.deepEqual(comingUp({ background: null }), []);
+for (const [was, now, n, is, why] of [['abc', 'abc', 2, 2, 'nothing changed'], ['abc', 'bc', 3, 2, 'the first has started'], ['abc', 'bc', 1, 0, 'it has started itself'],
+  ['abc', 'abcb', 2, 2, 'the same song was added'], ['abcb', 'bcb', 2, 1, 'the first of two'], ['abcb', 'bcb', 4, 3, 'the last of two'], ['abc', 'bcd', 3, 2, 'started, and one added'],
+  ['abc', 'cab', 3, 1, 'put in another order'], ['abcb', 'bacb', 2, 0, 'another order, and nobody can tell which'], ['abc', 'x', 2, 0, 'gone']])
+  assert.equal(entryNow([...was], [...now], n), is, why);
 assert.deepEqual(padLayout(300, 2), { height: 300, low: false });
 assert.deepEqual(padLayout(1000, 2), { height: 2 * 245 + 12, low: false });
 assert.deepEqual(padLayout(300, 4), { height: 300, low: true });
