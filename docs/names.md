@@ -127,34 +127,47 @@ In Setup: **Game / Match**, **Game time and match data / Matchtid och matchdata*
 
 ## Not the same yet
 
-Found by comparing the two catalogues at df22918c, every text that both have, and by looking for the words above. Full sentences that differ in a comma are left out. They are mended in [#916](https://github.com/fa1k3n/ovdj/issues/916), and the row is taken away here then. The last column is the
-name above.
+Every text that the two apps' catalogues both have (473 at 9c033e1d, `{n}` and `%1` taken as alike) was compared, and the words above looked for in Web's, Desktop's and Engine's own.
+**Left out:** two that differ in punctuation alone, one that differs in an "och", and "None" (Ingen, Inga, Inget), which follows its noun. They are mended in
+[#916](https://github.com/fa1k3n/ovdj/issues/916). A row is taken away here when **every** place it names is mended. The last column is what it is to be.
 
 | | Web | Desktop | Is to be |
 |---|---|---|---|
-| The page Queue | Planning / Planering | – | Queue / Kö (#919, pull request #936) |
-| Pairing, in Swedish | Parkoppla | Para ihop, ihopparning | Parkoppla |
+| Pairing, in Swedish | Parkoppla; but "Para ihop en enhet till" where the PIN page tells of Desktop's button. Engine's `pairing.unreadable`: "para ihop enheterna igen" | Para ihop, ihopparning; but "Parkopplade enheter" and "⋯ › Parkoppla en enhet till" | Parkoppla, in all of them at once |
+| Wrong PINs | efter felaktiga PIN-koder | efter fel PIN-koder | efter fel PIN-koder |
 | It answers ("Online") | På | Igång | Igång |
-| It does not ("Not connected") | Ingen kontakt | Inte ansluten | Ingen kontakt |
+| It does not ("Not connected") | Ingen kontakt; but "Inte ansluten" in the list of devices | Inte ansluten, also "till Engine" | Ingen kontakt, "med Engine". "Inte ansluten" is right for what has a cable, as the Stream Deck |
 | The page for how it looks | Screen / Skärm, in it Skin / Utseende | Look / Utseende | Look / Utseende |
-| The light look | Solarized light / Solarized ljus | Light / Ljust | Light / Ljust |
+| The light look | Solarized light / Solarized ljus | Light / Ljust; but "Solarized Light / Solarized ljust" for the deck's look (`DeckPanels.qml`) | Light / Ljust |
 | Referee, Linesman | Domare, Linjeman | Huvuddomare, Linjedomare | Huvuddomare, Linjedomare |
 | A team penalty | Lagutvisning | Lagstraff | Lagstraff |
 | The bench | Bänken | Bänk | Bänken |
 | The score | Ställningen | Ställning | Ställning |
+| The line-up is not out yet | har inte lämnat laguppställningen | har inte lagt ut laguppställningen | har inte lagt ut laguppställningen |
+| Events not read out yet | inte lästa | olästa | olästa |
+| A game in the list of games | later, live, final, in English (#949) | senare, pågår, slut | senare, pågår, slut. "Live" is the match data that comes in |
+| Teams set | Lagen är satta | Lagen är inställda | Lagen är inställda |
+| Use these teams | Använd lagen | Använd de här lagen | Använd de här lagen |
 | The size of the shortcuts' text | Genvägarnas text | Genvägstext | Genvägarnas text |
 | Other officials | ANNAT | ÖVRIGT | ÖVRIGT |
 | No hand-over set | Ingen lämning | Ingen överlämning | Ingen överlämning |
 | While somebody speaks | när speakern talar | när speakern pratar | när speakern talar |
 | At once | direkt | genast | direkt |
+| The button that ends a guide or a choice | Klart | Klar | Klar |
+| The field that finds a song | Filter / Sök | Search / Sök | Search / Sök. Desktop's button **Filter** is another thing, and right |
 | A song on Spotify | Spotify track / Spotifylåt | Spotify track / Spotify-låt | Spotify song / Spotify-låt |
-| Teams set | Lagen är satta | Lagen är inställda | Lagen är inställda |
-| The output is lost | är borta | försvann | är borta |
+| No song started by a press | the Swedish leaves out "in the last hour" and "in this game" | has them | with them |
+| An output is lost | är borta | försvann | är borta, while it is. "Försvann" is right for what is over: "Ljudet försvann på A – bytte till B", and "försvann 20:14, tillbaka efter 3 s" |
+| An output is not found | hittas inte; "Ljudet hittas inte: …" | hittades inte; "Ljudutgången saknas: …" | hittas inte; "Ljudutgången hittas inte: …" |
+| Shortcuts that a game type takes away | FÖRSVINNER | Borta | Försvinner |
+| The password | Lösenord för … | Lösenord till … | Lösenord till … |
+| "%" in Swedish | 40 % | 40%, and both ways | 40 % |
 | "…" in Swedish | after a space: Ladda … | without: Ändra…, and both ways | after a space |
 | Nothing is cued | Ingen låt på tur | Ingen låt på tur | Ingen låt härnäst |
-| A covered lane, in a sentence | avbruten, täckt | övertäckt | täckt |
-| The heading over the shortcuts after a game type | THE PADS AFTER | The lanes after | THE SHORTCUTS AFTER |
-| Spotify's login on a box | "when the box restarts" | the same | "when Engine restarts", as the Swedish has it |
+| "Cued", "på tur", elsewhere | Cued / På tur; Cued and coming up / På tur och därefter | Låtarna på tur: …; låtarna som är på tur möts; den färgade är på tur | Next / Härnäst; Next and after it / Härnäst och därefter; Låtarna härnäst: …; låtarna härnäst möts; den färgade är härnäst |
+| A covered lane, in a sentence | Engine's `gametype.stop_music`, which both show: avbruten | övertäckt | täckt |
+| The heading over the shortcuts after a game type | THE PADS AFTER / GENVÄGARNA EFTERÅT | The lanes after / Spåren efteråt | The shortcuts after / Genvägarna efteråt |
+| "box" in English, where the Swedish says Engine or here | "when the box restarts", "Once for each box.", "Keep me logged in on this box" | the same | "when Engine restarts", "Once for each Engine.", "Keep me logged in here" |
 | The address in the line at the bottom | – | Server … | Engine … |
 | The desks' headphones, in Swedish | – | Hörlurarna vid skärmarna | Hörlurarna vid datorerna |
 
