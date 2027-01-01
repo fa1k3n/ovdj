@@ -112,6 +112,8 @@ A Key Held Down Asks And Does Not Answer
     [Documentation]    #885: the next repeat of F1 was the second press, which plays the team's song; and a 1 became 11.
     [Tags]    DC-24    DC-138
     The Box Gets    AUTOMATION SET 1 PARAMS {"home_players":[{"number":17,"clip":"goals/away-horn"},{"number":11,"clip":"goals/away-horn"},{"number":1,"clip":"pause/organ-loop"}]}
+    ${log}=    OVCP Log
+    ${played}=    Get Count    ${log}    → PLAY 1-60
     Hold Key    F1    repeats=8
     Should Be Visible    who-scored
     Hold Key    1    repeats=4
@@ -119,6 +121,9 @@ A Key Held Down Asks And Does Not Answer
     Press Key    Escape
     Should Not Be Visible    who-scored
     Text Should Be    ovcp-np-title    Nothing playing
+    # the repeats may end where they began: it was never played (#963)
+    ${log}=    OVCP Log
+    Should Contain X Times    ${log}    → PLAY 1-60    ${played}
     The Box Gets    AUTOMATION SET 1 PARAMS {"home_players":[{"number":17,"clip":"goals/away-horn"},{"number":1,"clip":"pause/organ-loop"}]}
 
 What Is Live Works Under The Question
