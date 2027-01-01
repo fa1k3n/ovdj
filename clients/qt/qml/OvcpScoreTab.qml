@@ -52,5 +52,5 @@ Rectangle {
         Repeater { model: tab.teams && tab.s.penAway || []; Pen { required property string modelData; text: modelData } }
         Pen { visible: tab.teams && !!tab.s.ppAway; pp: true; text: "PP" }
     }
-    Hit { space: false; onClicked: OvcpGame.toggleScoreEditor() }
+    Hit { space: false; enabled: Ovcp.role !== "viewer"; onClicked: OvcpGame.toggleScoreEditor() }
 }

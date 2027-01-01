@@ -129,8 +129,8 @@ QString EngineHealth::why() const {
         return tr("Not connected to Engine.");
     if (m_client->access() == "none")
         return tr("This computer must be paired first.");
-    if (m_why == "503")
-        return tr("Only a device with full access can see how Engine is.");
+    if (m_why == "503" || m_why == "403")
+        return tr("Only a DJ or an Admin can see how Engine is.");
     if (!m_why.isEmpty())
         return tr("This Engine is too old to say how it is. Update it.");
     return there() ? QString() : tr("Asking Engine …");

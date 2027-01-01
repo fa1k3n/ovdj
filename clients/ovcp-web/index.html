@@ -32,11 +32,11 @@
     <span id="conn" class="conn">Connecting</span>
     <span class="corner"><button class="dots" id="menubtn" aria-label="Screen menu">⋯</button>
       <div class="menu" id="menu" hidden>
+        <small id="myrole" hidden></small>
         <button id="pairother">Pair another device</button>
-        <div class="pinout" id="pinout" hidden></div>
         <button id="devices">Paired devices</button>
-        <button id="forget">Forget this device</button>
         <label class="langs"><span>Language</span><select id="langs"></select></label>
+        <button id="forget">Forget this device…</button>
       </div></span>
   </div>
 </header>
@@ -326,11 +326,11 @@
   <form id="letform" autocomplete="off">
     <div class="lethead"><h1 id="lettitle" tabindex="-1">Pair another device</h1><button type="button" class="btnx" id="letx" aria-label="Close">✕</button></div>
     <div class="letat" id="letat"><button type="button" data-let="wifi">1 Wi-Fi</button><button type="button" data-let="pair">2 Pair</button><button type="button" data-let="pin">PIN</button></div>
+    <div id="letrole" hidden><b>It may</b><div class="letat" id="letroles"><button type="button" data-role="dj">DJ</button><button type="button" data-role="volunteer">Volunteer</button><button type="button" data-role="viewer">Viewer</button></div><p id="letrolesays" class="letsays"></p></div>
     <div id="letin" class="letin" role="status" hidden></div>
     <div id="letqr" class="letqr" hidden></div>
     <b id="letpin" class="letpin" hidden></b>
     <p id="letlead" class="letlead"></p><p id="letname" class="letsays"></p><p id="letsays" class="letsays"></p>
-    <label class="letro" id="letrorow"><input type="checkbox" id="letro"> View only</label>
     <div class="gfoot"><button type="button" class="btnx" id="letclose">Close</button><button class="btnx go" id="letnext"></button></div>
   </form>
 </div>
@@ -341,11 +341,12 @@
     <div id="devlist"></div>
     <p id="devsays" class="devsays"></p>
   </div>
-  <div class="devask" id="devask" role="alertdialog" aria-labelledby="devasktitle" hidden><div>
-    <b id="devasktitle"></b><p id="devasksays"></p>
-    <button type="button" class="btnx" id="devno">Cancel</button><button type="button" class="btnx danger" id="devyes">Forget</button>
-  </div></div>
 </div>
+
+<div class="devask" id="devask" role="alertdialog" aria-labelledby="devasktitle" hidden><div>
+  <b id="devasktitle"></b><p id="devasksays"></p>
+  <button type="button" class="btnx" id="devno">Cancel</button><button type="button" class="btnx danger" id="devyes">Forget</button>
+</div></div>
 
 <div class="pairview" id="pairview" hidden>
   <form class="card paircard" id="pairform" autocomplete="off">

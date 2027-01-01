@@ -166,11 +166,13 @@ model {
   desktopCode.views_.kitupdate -[uses]-> desktopCode.shared.settings
   desktopCode.views_.letin -[uses]-> desktopCode.connection.ovcpclient
   desktopCode.views_.letin -[uses]-> desktopCode.shared.ovcpline
+  desktopCode.views_.letin -[uses]-> desktopCode.views_.ovcprules
   desktopCode.views_.ovcpadmin -[uses]-> desktopCode.connection.ovcpclient
   desktopCode.views_.ovcpadmin -[uses]-> desktopCode.shared.ovcpline
   desktopCode.views_.ovcpautomation -[uses]-> desktopCode.connection.ovcpclient
   desktopCode.views_.ovcpautomation -[uses]-> desktopCode.shared.language
   desktopCode.views_.ovcpautomation -[uses]-> desktopCode.shared.ovcpline
+  desktopCode.views_.ovcpautomation -[uses]-> desktopCode.views_.ovcprules
   desktopCode.views_.ovcpcard -[uses]-> desktopCode.connection.ovcpclient
   desktopCode.views_.ovcpcard -[uses]-> desktopCode.shared.ovcpline
   desktopCode.views_.ovcpcard -[uses]-> desktopCode.views_.ovcpgame
@@ -190,6 +192,7 @@ model {
   desktopCode.views_.ovcpgametypes -[uses]-> desktopCode.views_.shortcuts
   desktopCode.views_.ovcplink -[uses]-> desktopCode.connection.ovcpclient
   desktopCode.views_.ovcplink -[uses]-> desktopCode.shared.ovcpline
+  desktopCode.views_.ovcplink -[uses]-> desktopCode.views_.ovcprules
   desktopCode.views_.ovcplog -[uses]-> desktopCode.connection.ovcpclient
   desktopCode.views_.ovcprules -[uses]-> desktopCode.shared.ovcpline
   desktopCode.views_.ovcprules -[uses]-> desktopCode.shared.words
@@ -451,5 +454,6 @@ model {
   engineCode.way.handle -[uses]-> engineCode.hub.hub
   engineCode.way.handle -[uses]-> engineCode.libs.names
   engineCode.way.handle -[uses]-> engineCode.shared.audio
+  engineCode.way.handle -[uses]-> engineCode.shared.line_
   engineCode.way.handle -[uses]-> engineCode.way.door
 }

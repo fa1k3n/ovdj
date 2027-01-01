@@ -90,6 +90,32 @@ What Is Set Is Changed At Once
     Text Should Be    auto-1-name    Into the music
     Take Screenshot    automation-chosen
 
+A Name Is For The One It Was Typed For
+    [Documentation]    #883: another one clicked before Return got it, when the page was left.
+    [Tags]    DC-129
+    OVCP Send    AUTOMATION ADD hand-over PARAMS {"from":"1-20","to":"1-40"}
+    Should Be Visible    auto-2
+    ${second}=    Get Text    auto-2-name
+    Click    auto-1
+    Type Into    auto-name    Only the first
+    Click    auto-2
+    Text Should Be    auto-1-name    Only the first
+    Item Property Should Be    auto-name    text    ${EMPTY}
+    Type Into    auto-set-length    7
+    Click    auto-1
+    Item Property Should Be    auto-name    text    Only the first
+    Click    auto-2
+    Item Property Should Be    auto-set-length    text    7 s
+    Go To    planning
+    Go To    automation
+    Text Should Be    auto-2-name    ${second}
+    Click    auto-remove
+    Should Not Be Visible    auto-2
+    Click    auto-1
+    Type Into    auto-name    Into the music
+    Press Key    Return
+    Text Should Be    auto-1-name    Into the music
+
 The Chip In The Set List Opens It
     [Tags]    DC-130    DC-99
     Go To    planning
@@ -141,6 +167,24 @@ A Script Of The Venue's Own
     Take Screenshot    automation-error
     Click    auto-1
     Click    auto-remove
+
+What Is Typed For A New One Goes With It
+    [Documentation]    #883: also without Return before Add it; and a script's name may have spaces.
+    [Tags]    DC-129    DC-131
+    Go To    automation
+    Write Script    my raffle.lua    return { name = "Raffle", line = "{what} at {wait}", params = { what = { type = "text", label = "Say", order = 1 }, wait = { type = "number", label = "Wait", default = 3, min = 1, max = 20, order = 2 } }, run = function() end }
+    Text Should Be    script-my raffle-name    Raffle    timeout=8s
+    Click    script-my raffle-add
+    Type Into    auto-set-what-text    Tickets
+    Press Key    Return
+    Item Property Should Be    auto-set-what-text    text    Tickets
+    Type Into    auto-set-wait    7
+    Click    auto-make
+    Text Should Be    auto-1-says    Tickets at 7
+    Click    auto-1
+    Item Property Should Be    auto-set-wait    text    7
+    Click    auto-remove
+    Should Not Be Visible    auto-1
 
 A Script Is Read And Not Changed
     [Tags]    DC-131

@@ -294,8 +294,7 @@ void Shuttle::hear(const QString &clip, double sec, const QString &lane) {
         } else {
             self->m_flows.clear();
             if (!std::exchange(self->m_told, true))
-                emit self->toast(m.code == 503   ? tr("This device may not do that (pair it with Engine)")
-                                 : m.code == 404 ? tr("Headphones: that song is not in the music folder")
+                emit self->toast(!OvcpRules::mayNot(m).isEmpty() ? OvcpRules::mayNot(m) : m.code == 404 ? tr("Headphones: that song is not in the music folder")
                                                  : tr("Headphones: %1").arg(m.head));
         }
         if (const auto p = std::exchange(self->m_next, {}))

@@ -3,6 +3,8 @@
 
 use std::fmt;
 
+use serde::{Deserialize, Serialize};
+
 use crate::words::{self, Anchors, Curve, DataAdapter, Form, Format, Overtime, PlayLogOp, Shape, Source, TimeAdapter, Wanted, anchors, secs};
 
 /// `channel` or `channel-layer`, such as `1` or `1-60`.
@@ -31,6 +33,41 @@ impl fmt::Display for Addr {
     }
 }
 
+/// What a paired device may do (#846): each may do what those under it may. A device of no role has not paired.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord, Serialize, Deserialize)]
+#[serde(rename_all = "lowercase")]
+pub enum Role {
+    /// Also who is let in and as what, the network, updates, the venues and the list of what was played.
+    Admin = 3,
+    /// Everything of the show.
+    Dj = 2,
+    /// Plays the shortcuts as they are, stops what a Volunteer started, the score by hand, and talks.
+    Volunteer = 1,
+    /// Changes nothing. Last: a role from a newer engine, in the saved file, is read as this.
+    #[serde(other)]
+    Viewer = 0,
+}
+
+impl Role {
+    pub fn as_str(self) -> &'static str {
+        match self {
+            Role::Admin => "admin",
+            Role::Dj => "dj",
+            Role::Volunteer => "volunteer",
+            Role::Viewer => "viewer",
+        }
+    }
+
+    fn read(s: &str) -> Result<Role, Refusal> {
+        [Role::Admin, Role::Dj, Role::Volunteer, Role::Viewer].into_iter().find(|r| s.eq_ignore_ascii_case(r.as_str())).ok_or(Refusal::Bad)
+    }
+
+    /// What a PIN or a link may give: never Admin.
+    fn given(s: &str) -> Result<Role, Refusal> {
+        Role::read(s).and_then(|r| if r == Role::Admin { Err(Refusal::Bad) } else { Ok(r) })
+    }
+}
+
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
 pub enum Topic {
     State,
@@ -38,7 +75,7 @@ pub enum Topic {
     Match,
     /// What the channels sound like, 25 times a second: only for who asks for it by name.
     Spectrum,
-    /// How the computer, the sound and the network are, every 10 s (#737): only by name too, and only with full access.
+    /// How the computer, the sound and the network are, every 10 s (#737): only by name too, and only for a DJ.
     Health,
 }
 
@@ -807,10 +844,12 @@ pub enum Command {
         name: String,
         token: Option<String>,
     },
-    /// `PAIR`: the PIN to pair another screen with. `PAIR pin "name" [READONLY]`: pair this screen.
-    Pair(Option<PairWith>),
-    /// `PAIR LINK [READONLY]` (#764): a link that pairs one more screen, which may then only read.
-    PairLink(bool),
+    /// `PAIR pin "name" [READONLY]`: pair this screen.
+    Pair(PairWith),
+    /// `PAIR [ROLE DJ|VOLUNTEER|VIEWER]`: the PIN to pair another screen with, as what. None: as [`crate::pair::Pairing::first`] says.
+    PairPin(Option<Role>),
+    /// `PAIR LINK [ROLE …]` (#764): a link that pairs one more screen. `READONLY` is as `ROLE VIEWER`.
+    PairLink(Option<Role>),
     /// `PAIR PASSWORD "password" "name"` (#763): pair this screen with the engine's password.
     PairPassword(Secret, String),
     /// `PASSWORD`, `PASSWORD "new"` or `PASSWORD NONE` (#763): whether there is one, another, or none.
@@ -821,7 +860,9 @@ pub enum Command {
     Paired,
     /// `UNPAIR "name"`: forget a paired screen.
     Unpair(String),
-    /// `ADMIN "name" ON|OFF` (#232): a paired screen may read the play log, and what else weakens or shows it.
+    /// `ROLE "name" ADMIN|DJ|VOLUNTEER|VIEWER` (#846): what a paired screen may do from now on.
+    Role(String, Role),
+    /// `ADMIN "name" ON|OFF` (#232), from before the roles: as `ROLE … ADMIN`, and `ROLE … DJ` for one that is an Admin.
     Admin(String, bool),
     /// `PLAYLOG …` (#232).
     PlayLog(PlayLogOp),
@@ -873,24 +914,143 @@ pub struct PairWith {
 }
 
 impl Command {
-    /// What a screen that is not paired may send (and a screen on the server's own machine always may):
-    /// saying who it is, pairing, and the framing.
-    pub fn before_pairing(&self) -> bool {
-        matches!(
-            self,
+    /// The least that a screen has to be to send this (#846); None: it need not be paired. There is no rule for "all others", so a new
+    /// command has to say it here. What the hub adds: a screen may forget itself, and a Volunteer's `STOP` and `ONCE` have limits
+    /// ([`crate::hub::Hub`]).
+    pub fn needs(&self) -> Option<Role> {
+        use Role::*;
+        let reads = |it: bool| if it { Viewer } else { Dj };
+        Some(match self {
             Command::Hello { .. }
-                | Command::Pair(Some(_))
-                | Command::PairPassword(..)
-                | Command::Ping(_)
-                | Command::Messages(_)
-                | Command::Version
-                | Command::Bye
-        )
-    }
+            | Command::Pair(_)
+            | Command::PairPassword(..)
+            | Command::Ping(_)
+            | Command::Messages(_)
+            | Command::Version
+            | Command::Bye => return None,
 
-    /// What only an admin screen may send (#232): what shows the play log, and a private session, which is not in it.
-    pub fn admin_only(&self) -> bool {
-        matches!(self, Command::Admin(..) | Command::PlayLog(_) | Command::Session(SessionOp::Private(_)))
+            // ---------- who is let in, and what is the box's ----------
+            Command::PairPin(_)
+            | Command::PairLink(_)
+            | Command::Password(_)
+            | Command::Keep(..)
+            | Command::Paired
+            | Command::Unpair(_)
+            | Command::Role(..)
+            | Command::Admin(..)
+            | Command::PlayLog(_)
+            | Command::Network(_) => Admin,
+            Command::Update(op) => match op {
+                UpdateOp::Info => Viewer,
+                UpdateOp::Install | UpdateOp::Later => Admin,
+            },
+            Command::Venue(op) => match op {
+                VenueOp::List => Viewer,
+                VenueOp::Import(_) | VenueOp::Use(_) | VenueOp::Remove(_) => Admin,
+            },
+
+            // ---------- a game ----------
+            // The shortcut as it is set up, or with the song of who scored.
+            Command::Play { clip, seek, mix, preview, once, shape, transition, .. } => {
+                let as_it_is = seek.is_none() && mix.is_none() && !preview && shape.is_none() && transition.is_none();
+                if as_it_is && clip.is_some() == *once { Volunteer } else { Dj }
+            }
+            Command::Stop { .. } => Volunteer,
+            Command::Match(op) => match op {
+                MatchOp::Info | MatchOp::Log(_) | MatchOp::Roster | MatchOp::Games(_) | MatchOp::Formats => Viewer,
+                MatchOp::Read(..) => Volunteer,
+                MatchOp::Set(m) => {
+                    let named = m.home_name.is_some() || m.away_name.is_some() || m.home_code.is_some() || m.away_code.is_some();
+                    if named { Dj } else { Volunteer }
+                }
+                MatchOp::Game(_)
+                | MatchOp::GameTime(_)
+                | MatchOp::UseFormat(_)
+                | MatchOp::SaveFormat(_)
+                | MatchOp::RemoveFormat(_)
+                | MatchOp::MatchData(_) => Dj,
+            },
+            Command::Automation(op) => match op {
+                AutomationOp::Info | AutomationOp::Scripts | AutomationOp::Script(_) | AutomationOp::List | AutomationOp::Log(_) => Viewer,
+                AutomationOp::Run(_) => Volunteer,
+                AutomationOp::Add { .. } | AutomationOp::Set { .. } | AutomationOp::Remove(_) => Dj,
+            },
+            // Lower the music of a whole bus, to talk.
+            Command::Mixer { level: None, .. } => Viewer,
+            Command::Mixer { prop: MixerProp::Duck, addr, .. } if addr.layer.is_none() && addr.channel != PFL => Volunteer,
+            Command::Mixer { .. } => Dj,
+
+            // ---------- reads, or changes the show ----------
+            Command::Subscribe(topics) => reads(!topics.contains(&Topic::Health)), // it names the devices
+            Command::Unsubscribe(_)
+            | Command::Info(_)
+            | Command::Cls(_)
+            | Command::MediaList
+            | Command::MediaBeats(_)
+            | Command::MediaExport(_)
+            | Command::Cinf(_)
+            | Command::Waveform(..)
+            | Command::Thumbnail(_)
+            | Command::Status
+            | Command::Check => Viewer,
+            Command::Transition(to) => reads(to.is_none()),
+            Command::Master { level, .. } => reads(level.is_none()),
+            Command::MuteChannel { on, .. } => reads(on.is_none()),
+            Command::Pfl { on, .. } => reads(on.is_none()),
+            Command::Curve { curve, .. } => reads(curve.is_none()),
+            Command::Loudness { target, .. } => reads(target.is_none()),
+            Command::Gain { db, .. } => reads(db.is_none()),
+            Command::Levels { points, .. } => reads(points.is_none()),
+            Command::Output { op, .. } => match op {
+                OutputOp::List | OutputOp::Mute(None) => Viewer,
+                OutputOp::Mute(Some(_)) | OutputOp::Test => Dj,
+            },
+            Command::Start { ms, .. } => reads(ms.is_none()),
+            Command::EndPoint { ms, .. } => reads(ms.is_none()),
+            Command::Points { start, end, .. } => reads(start.is_none() && end.is_none()),
+            Command::Sponsor { name, .. } => reads(name.is_none()),
+            Command::Lane(op) => match op {
+                LaneOp::List(_) => Viewer,
+                LaneOp::Add { .. } | LaneOp::Remove(_) | LaneOp::Move(..) | LaneOp::Set { .. } => Dj,
+            },
+            Command::Session(op) => match op {
+                SessionOp::Info | SessionOp::List => Viewer,
+                // what is played is then not in the list of what was played
+                SessionOp::Private(_) => Admin,
+                SessionOp::Save { .. } | SessionOp::Restart | SessionOp::Load { .. } | SessionOp::New | SessionOp::Delete(_) => Dj,
+            },
+            Command::GameType(op) => match op {
+                GameTypeOp::Check(_) | GameTypeOp::Get(_) => Viewer,
+                GameTypeOp::Load(_) | GameTypeOp::Sport(_) | GameTypeOp::Show(..) => Dj,
+            },
+            Command::Streaming(op) => match op {
+                StreamingOp::Status | StreamingOp::Tracks | StreamingOp::Service(_, ServiceOp::Status) => Viewer,
+                StreamingOp::Service(
+                    _,
+                    ServiceOp::Login | ServiceOp::Code(_) | ServiceOp::Logout | ServiceOp::App(_) | ServiceOp::Keep(_) | ServiceOp::Fetch,
+                )
+                | StreamingOp::Link(_)
+                | StreamingOp::Find(_)
+                | StreamingOp::Match(..) => Dj,
+            },
+            Command::LoadBg { .. }
+            | Command::HandOver(..)
+            | Command::Try { .. }
+            | Command::Listen { .. }
+            | Command::Shuffle(_)
+            | Command::Checked(_)
+            | Command::Cue { .. }
+            | Command::PlanLoad { .. }
+            | Command::PlanMove { .. }
+            | Command::PlanClear { .. }
+            | Command::Pause(_)
+            | Command::Resume(_)
+            | Command::Seek { .. }
+            | Command::Clear(..)
+            | Command::Move { .. }
+            | Command::OutputLevel(_)
+            | Command::NotBuilt => Dj,
+        })
     }
 
     /// A command of the headphones, which has no use when there are none or nobody hears them. Muting an output of theirs,
@@ -958,49 +1118,6 @@ impl Command {
             Command::Sponsor { name, .. } => name.is_none(),
             _ => false,
         }
-    }
-
-    /// What a read-only screen (a scoreboard) may send: the above, and everything that changes nothing.
-    pub fn reads_only(&self) -> bool {
-        self.before_pairing()
-            || match self {
-                Command::Subscribe(_)
-                | Command::Unsubscribe(_)
-                | Command::Info(_)
-                | Command::Cls(_)
-                | Command::MediaList
-                | Command::MediaBeats(_)
-                | Command::MediaExport(_)
-                | Command::Cinf(_)
-                | Command::Waveform(..)
-                | Command::Thumbnail(_)
-                | Command::Transition(None)
-                | Command::Status
-                | Command::Check
-                | Command::Update(UpdateOp::Info) => true,
-                Command::Mixer { level, .. } | Command::Master { level, .. } => level.is_none(),
-                Command::MuteChannel { on, .. } => on.is_none(),
-                Command::Pfl { on, .. } => on.is_none(),
-                Command::Curve { curve, .. } => curve.is_none(),
-                Command::Loudness { target, .. } => target.is_none(),
-                Command::Gain { db, .. } => db.is_none(),
-                Command::Levels { points, .. } => points.is_none(),
-                Command::Output { op, .. } => matches!(op, OutputOp::List | OutputOp::Mute(None)),
-                Command::Start { ms, .. } => ms.is_none(),
-                Command::EndPoint { ms, .. } => ms.is_none(),
-                Command::Points { start, end, .. } => start.is_none() && end.is_none(),
-                Command::Sponsor { name, .. } => name.is_none(),
-                Command::Lane(op) => matches!(op, LaneOp::List(_)),
-                Command::Session(op) => matches!(op, SessionOp::Info | SessionOp::List),
-                Command::Venue(op) => matches!(op, VenueOp::List),
-                Command::GameType(op) => matches!(op, GameTypeOp::Check(_) | GameTypeOp::Get(_)),
-                Command::Automation(op) => {
-                    !matches!(op, AutomationOp::Add { .. } | AutomationOp::Set { .. } | AutomationOp::Remove(_) | AutomationOp::Run(_))
-                }
-                Command::Match(op) => matches!(op, MatchOp::Info | MatchOp::Log(_) | MatchOp::Roster | MatchOp::Games(_) | MatchOp::Formats),
-                Command::Streaming(op) => matches!(op, StreamingOp::Status | StreamingOp::Tracks | StreamingOp::Service(_, ServiceOp::Status)),
-                _ => false,
-            }
     }
 }
 
@@ -1566,14 +1683,17 @@ fn command(name: &str, p: &[String]) -> Result<Command, Refusal> {
             Command::Hello { version, name, token }
         }
         "PAIR" => match p {
-            [] => Command::Pair(None),
-            [k] if k.eq_ignore_ascii_case("LINK") => Command::PairLink(false),
-            [k, r] if k.eq_ignore_ascii_case("LINK") && r.eq_ignore_ascii_case("READONLY") => Command::PairLink(true),
+            [] => Command::PairPin(None),
+            [k, role] if k.eq_ignore_ascii_case("ROLE") => Command::PairPin(Some(Role::given(role)?)),
+            [k, rest @ ..] if k.eq_ignore_ascii_case("ROLE") => return Err(if rest.is_empty() { Refusal::Missing } else { Refusal::Bad }),
+            [k] if k.eq_ignore_ascii_case("LINK") => Command::PairLink(None),
+            [k, r] if k.eq_ignore_ascii_case("LINK") && r.eq_ignore_ascii_case("READONLY") => Command::PairLink(Some(Role::Viewer)),
+            [k, r, role] if k.eq_ignore_ascii_case("LINK") && r.eq_ignore_ascii_case("ROLE") => Command::PairLink(Some(Role::given(role)?)),
             [k, ..] if k.eq_ignore_ascii_case("LINK") => return Err(Refusal::Bad),
             [k, password, name] if k.eq_ignore_ascii_case("PASSWORD") => Command::PairPassword(Secret(password.clone()), name.clone()),
             [k, rest @ ..] if k.eq_ignore_ascii_case("PASSWORD") => return Err(if rest.len() < 2 { Refusal::Missing } else { Refusal::Bad }),
             // a link's code says itself what the screen may do, and needs no name
-            [code] if is_code(code) => Command::Pair(Some(PairWith { pin: code.clone(), name: "Device".into(), readonly: false })),
+            [code] if is_code(code) => Command::Pair(PairWith { pin: code.clone(), name: "Device".into(), readonly: false }),
             [code, _, _, ..] if is_code(code) => return Err(Refusal::Bad),
             [_] => return Err(Refusal::Missing),
             [pin, name, rest @ ..] => {
@@ -1582,7 +1702,7 @@ fn command(name: &str, p: &[String]) -> Result<Command, Refusal> {
                     [k] if k.eq_ignore_ascii_case("READONLY") => true,
                     _ => return Err(Refusal::Bad),
                 };
-                Command::Pair(Some(PairWith { pin: pin.clone(), name: name.clone(), readonly }))
+                Command::Pair(PairWith { pin: pin.clone(), name: name.clone(), readonly })
             }
         },
         "PASSWORD" => {
@@ -1604,6 +1724,10 @@ fn command(name: &str, p: &[String]) -> Result<Command, Refusal> {
         "UNPAIR" => {
             none_after(1)?;
             Command::Unpair(p.first().ok_or(Refusal::Missing)?.clone())
+        }
+        "ROLE" => {
+            none_after(2)?;
+            Command::Role(p.first().ok_or(Refusal::Missing)?.clone(), Role::read(p.get(1).ok_or(Refusal::Missing)?)?)
         }
         "ADMIN" => {
             none_after(2)?;
@@ -2362,7 +2486,7 @@ mod tests {
         assert_eq!(parse("GAIN spotify:track:x -7.5").cmd, Ok(Command::Gain { clip: "spotify:track:x".into(), db: Some(Some(-7.5)) }));
         assert_eq!(parse("GAIN goals/a none").cmd, Ok(Command::Gain { clip: "goals/a".into(), db: Some(None) }));
         assert_eq!(parse("GAIN goals/a").cmd, Ok(Command::Gain { clip: "goals/a".into(), db: None }));
-        assert!(parse("GAIN goals/a").cmd.unwrap().reads_only());
+        assert!(parse("GAIN goals/a").cmd.unwrap().needs() == Some(Role::Viewer));
         assert_eq!(parse("GAIN goals/a 11").cmd, Err(Refusal::Bad));
         assert_eq!(parse("GAIN goals/a -21").cmd, Err(Refusal::Bad));
         assert_eq!(parse("GAIN").cmd, Err(Refusal::Missing));
@@ -2393,16 +2517,16 @@ mod tests {
         );
         assert_eq!(parse("HELLO 0.1 tablet TOKEN").cmd, Err(Refusal::Missing));
         assert_eq!(parse("HELLO 0.1 tablet x").cmd, Err(Refusal::Bad));
-        assert_eq!(parse("PAIR").cmd, Ok(Command::Pair(None)));
-        let with = |readonly| Ok(Command::Pair(Some(PairWith { pin: "123456".into(), name: "Score board".into(), readonly })));
+        assert_eq!(parse("PAIR").cmd, Ok(Command::PairPin(None)));
+        let with = |readonly| Ok(Command::Pair(PairWith { pin: "123456".into(), name: "Score board".into(), readonly }));
         assert_eq!(parse(r#"PAIR 123456 "Score board""#).cmd, with(false));
         assert_eq!(parse(r#"pair 123456 "Score board" readonly"#).cmd, with(true));
         assert_eq!(parse("PAIR 123456").cmd, Err(Refusal::Missing));
         assert_eq!(parse("PAIR 123456 a WRITE").cmd, Err(Refusal::Bad));
-        assert_eq!(parse("PAIR link").cmd, Ok(Command::PairLink(false)));
-        assert_eq!(parse("PAIR LINK readonly").cmd, Ok(Command::PairLink(true)));
+        assert_eq!(parse("PAIR link").cmd, Ok(Command::PairLink(None)));
+        assert_eq!(parse("PAIR LINK readonly").cmd, Ok(Command::PairLink(Some(Role::Viewer))));
         assert_eq!(parse("PAIR LINK x").cmd, Err(Refusal::Bad));
-        let code = |name: &str| Ok(Command::Pair(Some(PairWith { pin: "K7QM2XWD9RTB4HNC".into(), name: name.into(), readonly: false })));
+        let code = |name: &str| Ok(Command::Pair(PairWith { pin: "K7QM2XWD9RTB4HNC".into(), name: name.into(), readonly: false }));
         assert_eq!(parse("PAIR K7QM2XWD9RTB4HNC").cmd, code("Device"));
         assert_eq!(parse("PAIR K7QM2XWD9RTB4HNC iPhone").cmd, code("iPhone"));
         assert_eq!(parse("PAIR K7QM2XWD9RTB4HNC iPhone READONLY").cmd, Err(Refusal::Bad), "the code says that");
@@ -2421,70 +2545,209 @@ mod tests {
         assert_eq!(parse("UNPAIR").cmd, Err(Refusal::Missing));
     }
 
-    /// Requirements: RP-29.
+    /// Requirements: RP-29, RP-240.
     #[test]
-    fn what_a_screen_may_send_before_pairing_and_read_only() {
-        let cmd = |l: &str| parse(l).cmd.unwrap();
-        for l in ["HELLO 0.1 x", "PAIR 123456 x", "PAIR PASSWORD x y", "PING", "MESSAGES IDS", "VERSION", "BYE"] {
-            assert!(cmd(l).before_pairing() && cmd(l).reads_only(), "{l}");
+    fn each_command_says_what_a_screen_has_to_be() {
+        use Role::*;
+        let table: [(Option<Role>, &[&str]); 5] = [
+            (None, &["HELLO 0.1 x", "PAIR 123456 x", "PAIR PASSWORD x y", "PAIR K7QM2XWD9RTB4HNC", "PING", "MESSAGES IDS", "VERSION", "BYE"]),
+            (
+                Some(Viewer),
+                &[
+                    "SUBSCRIBE",
+                    "UNSUBSCRIBE",
+                    "INFO",
+                    "INFO 1-60",
+                    "CLS",
+                    "MEDIA LIST",
+                    "MEDIA BEATS goals/a",
+                    "MEDIA EXPORT Rink",
+                    "CINF goals/a",
+                    "VENUE LIST",
+                    "MIXER 1 DUCK",
+                    "MIXER 1-60 VOLUME",
+                    "MIXER MASTER VOLUME",
+                    "MIXER 1 MUTE",
+                    "MIXER 1-60 PFL",
+                    "MIXER 1 CURVE",
+                    "MIXER 1 LOUDNESS",
+                    "MIXER 1 OUTPUT",
+                    "MIXER 1 OUTPUT 2 MUTE",
+                    "GAIN goals/a",
+                    "LEVELS goals/a",
+                    "POINTS goals/a",
+                    "SPONSOR goals/a",
+                    "START 1-60 a",
+                    "ENDPOINT 1-60 a",
+                    "MATCH INFO",
+                    "MATCH LOG",
+                    "MATCH ROSTER",
+                    "MATCH GAMES",
+                    "MATCH FORMAT",
+                    "SESSION INFO",
+                    "SESSION LIST",
+                    "LANE LIST",
+                    "GAMETYPE GET",
+                    "GAMETYPE CHECK {}",
+                    "WAVEFORM goals/a",
+                    "WAVEFORM goals/a SEEK 10000 LENGTH 5000",
+                    "THUMBNAIL RETRIEVE goals/a",
+                    "STREAMING",
+                    "STREAMING SPOTIFY",
+                    "STREAMING TRACKS",
+                    "TRANSITION",
+                    "STATUS",
+                    "CHECK",
+                    "UPDATE",
+                    "AUTOMATION",
+                    "AUTOMATION SCRIPTS",
+                    "AUTOMATION SCRIPT x",
+                    "AUTOMATION LIST",
+                    "AUTOMATION LOG",
+                ],
+            ),
+            (
+                Some(Volunteer),
+                &[
+                    "PLAY 1-60",
+                    "PLAY 1-60 goals/a ONCE",
+                    "STOP 1-60",
+                    "STOP 1-60 MIX 800",
+                    "MATCH SET HOME 1",
+                    "MATCH SET PERIOD 2",
+                    "MATCH SET CLOCK 10:00",
+                    "MATCH SET RUN ON",
+                    "MATCH READ x",
+                    "MATCH UNREAD x",
+                    "MIXER 1 DUCK 0.2 300",
+                    "AUTOMATION RUN 1",
+                ],
+            ),
+            (
+                Some(Dj),
+                &[
+                    "PLAY 1-60 goals/a",
+                    "PLAY 1-60 goals/a SEEK 5",
+                    "PLAY 1-60 MIX 500",
+                    "PLAY 1-60 goals/a PREVIEW",
+                    "PLAY 1-60 goals/a ONCE SEEK 5",
+                    "PLAY 1-60 THEN",
+                    "PLAY PFL goals/a",
+                    "PAUSE 1-60",
+                    "RESUME 1-60",
+                    "CALL 1-60 SEEK 5",
+                    "LOADBG 1-60 a",
+                    "LOADBG 1-60 a PLAN 1",
+                    "CLEAR 1-60",
+                    "CLEAR 1-60 1",
+                    "CLEAR 1-60 PLAN 1",
+                    "MOVE 1-60 2 1",
+                    "CUE 1-60 1",
+                    "SHUFFLE 1-60",
+                    "MIXER 1-60 VOLUME 0.2",
+                    "MIXER 1 MASTERVOLUME 1",
+                    "MIXER MASTER VOLUME 1",
+                    "MIXER 1 MUTE ON",
+                    "MIXER 1-60 PFL ON",
+                    "MIXER 1 CURVE LOG",
+                    "MIXER 1 LOUDNESS OFF",
+                    "MIXER 1 OUTPUT 2 MUTE OFF",
+                    "MIXER 1 TEST",
+                    "GAIN goals/a 1",
+                    "LEVELS goals/a NONE",
+                    "POINTS goals/a IN 5",
+                    "POINTS goals/a CHECKED",
+                    "SPONSOR goals/a NONE",
+                    "START 1-60 a 5",
+                    "ENDPOINT 1-60 a 5",
+                    "MATCH SET HOME 1 HOMENAME x",
+                    "MATCH SET AWAYCODE X",
+                    "MATCH GAME OFF",
+                    "MATCH GAMETIME OFF",
+                    "MATCH MATCHDATA OFF",
+                    "MATCH OVR OFF",
+                    "MATCH FORMAT USE x",
+                    "SESSION SAVE x",
+                    "SESSION NEW",
+                    "SESSION RESTART",
+                    "SESSION LOAD x",
+                    "SESSION DELETE x",
+                    "LANE ADD 1-10 x",
+                    "LANE REMOVE 1-10",
+                    "LANE MOVE 1-10 1-20",
+                    "LANE SET 1-10 NAME x",
+                    "GAMETYPE LOAD {}",
+                    "GAMETYPE SPORT NONE",
+                    "GAMETYPE SHOW SCORE OFF",
+                    "STREAMING SPOTIFY LOGIN",
+                    "STREAMING SPOTIFY LOGOUT",
+                    "STREAMING LINK spotify:track:x",
+                    "STREAMING FIND goals/a",
+                    "STREAMING MATCH goals/a NONE",
+                    "TRANSITION ARM CUT",
+                    "SUBSCRIBE HEALTH",
+                    "SUBSCRIBE STATE HEALTH",
+                    "OUTPUTLEVEL",
+                    "OUTPUTLEVEL MIC",
+                    "AUTOMATION ADD x",
+                    "AUTOMATION SET 1 ON",
+                    "AUTOMATION REMOVE 1",
+                    "LOCK 1 ACQUIRE x",
+                ],
+            ),
+            (
+                Some(Admin),
+                &[
+                    "PAIR",
+                    "PAIR ROLE DJ",
+                    "PAIR LINK",
+                    "PAIR LINK ROLE VIEWER",
+                    "PAIR LINK READONLY",
+                    "PAIRED",
+                    "UNPAIR x",
+                    "KEEP x ON",
+                    "PASSWORD",
+                    "PASSWORD NONE",
+                    "PASSWORD abcdefgh",
+                    "ROLE x DJ",
+                    "ADMIN x ON",
+                    "PLAYLOG",
+                    "PLAYLOG VERIFY",
+                    "SESSION PRIVATE ON",
+                    "NETWORK",
+                    "NETWORK SCAN",
+                    "NETWORK OWN",
+                    "NETWORK JOIN Arena",
+                    "UPDATE INSTALL",
+                    "UPDATE LATER",
+                    "VENUE USE NONE",
+                    "VENUE REMOVE Rink",
+                    "VENUE IMPORT {}",
+                ],
+            ),
+        ];
+        for (role, lines) in table {
+            for l in lines {
+                assert_eq!(parse(l).cmd.unwrap_or_else(|e| panic!("{l}: {e:?}")).needs(), role, "{l}");
+            }
         }
-        for l in [
-            "SUBSCRIBE",
-            "INFO",
-            "CLS",
-            "MEDIA LIST",
-            "MEDIA BEATS goals/a",
-            "MEDIA EXPORT Rink",
-            "VENUE LIST",
-            "MIXER 1 DUCK",
-            "MATCH LOG",
-            "SESSION LIST",
-            "LANE LIST",
-            "START 1-60 a",
-            "WAVEFORM goals/a",
-            "WAVEFORM goals/a SEEK 10000 LENGTH 5000",
-            "THUMBNAIL RETRIEVE goals/a",
-            "STREAMING",
-            "STREAMING SPOTIFY",
-            "STREAMING TRACKS",
-        ] {
-            assert!(!cmd(l).before_pairing() && cmd(l).reads_only(), "{l}");
+    }
+
+    /// Requirements: RP-240.
+    #[test]
+    fn a_role_is_given_by_name_and_admin_by_no_pin() {
+        assert!(Role::Viewer < Role::Volunteer && Role::Volunteer < Role::Dj && Role::Dj < Role::Admin);
+        assert_eq!(parse("pair role volunteer").cmd, Ok(Command::PairPin(Some(Role::Volunteer))));
+        assert_eq!(parse("PAIR LINK ROLE dj").cmd, Ok(Command::PairLink(Some(Role::Dj))));
+        for l in ["PAIR ROLE ADMIN", "PAIR LINK ROLE ADMIN", "PAIR ROLE x", "PAIR ROLE DJ x", "ROLE x guest"] {
+            assert_eq!(parse(l).cmd, Err(Refusal::Bad), "{l}");
         }
-        for l in [
-            "STREAMING SPOTIFY LOGIN",
-            "STREAMING SPOTIFY LOGOUT",
-            "STREAMING LINK spotify:track:x",
-            "STREAMING FIND goals/a",
-            "NETWORK",
-            "NETWORK SCAN",
-            "NETWORK OWN",
-            "NETWORK JOIN Arena",
-            "OUTPUTLEVEL",
-            "OUTPUTLEVEL MIC",
-            "UPDATE INSTALL",
-            "VENUE USE NONE",
-            "VENUE REMOVE Rink",
-            "VENUE IMPORT {}",
-            "STREAMING MATCH goals/a NONE",
-            "PAIR",
-            "PAIR LINK",
-            "PAIRED",
-            "UNPAIR x",
-            "KEEP x ON",
-            "PASSWORD",
-            "PASSWORD NONE",
-            "PLAY 1-60",
-            "MIXER 1 DUCK 0.2",
-            "LOADBG 1-60 a",
-            "CLEAR 1-60 1",
-            "MOVE 1-60 2 1",
-            "MATCH READ x",
-            "SESSION DELETE x",
-            "START 1-60 a 5",
-            "LOCK 1 ACQUIRE x",
-        ] {
-            assert!(!cmd(l).reads_only(), "{l}");
-        }
+        assert_eq!(parse("PAIR ROLE").cmd, Err(Refusal::Missing));
+        assert_eq!(parse("ROLE x").cmd, Err(Refusal::Missing));
+        assert_eq!(parse(r#"ROLE "My phone" admin"#).cmd, Ok(Command::Role("My phone".into(), Role::Admin)));
+        // one that only a newer engine knows
+        assert_eq!(serde_json::from_str::<Role>(r#""guest""#).unwrap(), Role::Viewer);
+        assert_eq!(serde_json::to_string(&Role::Dj).unwrap(), r#""dj""#);
     }
 
     /// Requirements: RP-206 (#529): a lane's own songs on the beat, with the crossfade that stands in for it.
@@ -2679,7 +2942,7 @@ mod tests {
         assert_eq!(parse("SHUFFLE 1-20").cmd, Ok(Command::Shuffle(Addr { channel: 1, layer: Some(20) })));
         assert_eq!(parse("SHUFFLE 1").cmd, Err(Refusal::NoLane));
         assert_eq!(parse("SHUFFLE 1-20 now").cmd, Err(Refusal::Bad));
-        assert!(parse("ENDPOINT 1-60 goals/x").cmd.unwrap().reads_only());
+        assert!(parse("ENDPOINT 1-60 goals/x").cmd.unwrap().needs() == Some(Role::Viewer));
         // a song's own points (#122)
         let points = |clip: &str, start, end| Ok(Command::Points { clip: clip.into(), start, end });
         assert_eq!(parse("POINTS goals/x").cmd, points("goals/x", None, None));
@@ -2691,10 +2954,10 @@ mod tests {
         assert_eq!(parse("POINTS goals/x IN soon").cmd, Err(Refusal::Bad));
         assert_eq!(parse("POINTS goals/x IN 1 IN 2").cmd, Err(Refusal::Bad));
         assert_eq!(parse("POINTS goals/x AT 1").cmd, Err(Refusal::Bad));
-        assert!(parse("POINTS goals/x").cmd.unwrap().reads_only());
-        assert!(!parse("POINTS goals/x IN 5").cmd.unwrap().reads_only());
-        assert!(!parse("ENDPOINT 1-60 goals/x 5").cmd.unwrap().reads_only());
-        assert!(!parse("SHUFFLE 1-20").cmd.unwrap().reads_only());
+        assert!(parse("POINTS goals/x").cmd.unwrap().needs() == Some(Role::Viewer));
+        assert!(parse("POINTS goals/x IN 5").cmd.unwrap().needs() != Some(Role::Viewer));
+        assert!(parse("ENDPOINT 1-60 goals/x 5").cmd.unwrap().needs() != Some(Role::Viewer));
+        assert!(parse("SHUFFLE 1-20").cmd.unwrap().needs() != Some(Role::Viewer));
     }
 
     /// Requirements: RP-73, RP-75.
@@ -2719,8 +2982,8 @@ mod tests {
             assert_eq!(parse(l).cmd, Err(Refusal::Bad), "{l}");
         }
         let cmd = |l: &str| parse(l).cmd.unwrap();
-        assert!(cmd("MIXER 1 OUTPUT").reads_only() && cmd("MIXER 1 OUTPUT 2 MUTE").reads_only());
-        assert!(!cmd("MIXER 1 OUTPUT 2 MUTE OFF").reads_only() && !cmd("MIXER 1 TEST").reads_only());
+        assert!(cmd("MIXER 1 OUTPUT").needs() == Some(Role::Viewer) && cmd("MIXER 1 OUTPUT 2 MUTE").needs() == Some(Role::Viewer));
+        assert!(cmd("MIXER 1 OUTPUT 2 MUTE OFF").needs() != Some(Role::Viewer) && cmd("MIXER 1 TEST").needs() != Some(Role::Viewer));
     }
 
     /// Requirements: RP-52, RP-79.
@@ -2869,7 +3132,7 @@ mod tests {
     fn the_game_format_commands() {
         let p = |s: &str| parse(&format!("MATCH FORMAT{s}")).cmd;
         assert_eq!((p(""), p(" use F14")), (Ok(Command::Match(MatchOp::Formats)), Ok(Command::Match(MatchOp::UseFormat("F14".into())))));
-        assert!(parse("MATCH FORMAT").cmd.unwrap().reads_only());
+        assert!(parse("MATCH FORMAT").cmd.unwrap().needs() == Some(Role::Viewer));
         let f = Format {
             name: "U12 cup".into(),
             periods: 2,

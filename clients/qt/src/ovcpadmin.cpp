@@ -22,10 +22,6 @@ OvcpAdmin::OvcpAdmin(OvcpClient *client, QObject *parent) : QObject(parent), m_c
         emit changed(); // nothing is asked before the tab is opened
     });
     connect(client, &OvcpClient::stateChanged, this, &OvcpAdmin::changed);
-    connect(client, &OvcpClient::event, this, [this](const QString &name) {
-        if (name == "ADMIN" && on() && !m_screens.isEmpty())
-            screensAgain();
-    });
 }
 
 bool OvcpAdmin::on() const { return m_client->admin(); }
@@ -34,7 +30,6 @@ bool OvcpAdmin::closed() const { return m_client->state().value("session").toObj
 
 void OvcpAdmin::clear() {
     m_games.clear();
-    m_screens.clear();
     m_sponsors.clear();
     m_sponsorsOf.clear();
     m_saved.clear();
@@ -74,7 +69,6 @@ void OvcpAdmin::refresh() {
                                    {"songs", g.value("plays").toInt()}};
         }
     });
-    screensAgain();
     askSponsors();
 }
 
@@ -105,21 +99,6 @@ void OvcpAdmin::askSponsors() {
             const QString name = v.toObject().value("sponsor").toString();
             const int n = v.toObject().value("plays").toInt();
             m_sponsors << QVariantMap{{"name", name}, {"times", n}, {"text", name + " · " + times(n)}};
-        }
-    });
-}
-
-void OvcpAdmin::screensAgain() {
-    ask("PAIRED", [this](const OvcpMessage &m) {
-        if (!m.ok())
-            return;
-        m_screens.clear();
-        for (const QString &l : m.body) {
-            const QJsonObject s = QJsonDocument::fromJson(l.toUtf8()).object();
-            if (s.isEmpty() || s.value("readonly").toBool())
-                continue; // one that may only look cannot be an admin
-            const QString name = s.value("name").toString();
-            m_screens << QVariantMap{{"name", name}, {"admin", s.value("admin").toBool()}, {"me", name == m_client->pairedName()}};
         }
     });
 }
@@ -236,14 +215,5 @@ void OvcpAdmin::setClosed(bool on) {
     ask(QString("SESSION PRIVATE ") + (on ? "ON" : "OFF"), [this](const OvcpMessage &m) {
         if (!m.ok())
             emit refused(m.code == 403 ? tr("Stop the music first") : tr("Engine did not do it"));
-    });
-}
-
-void OvcpAdmin::setAdmin(const QString &name, bool on) {
-    ask("ADMIN " + OvcpLine::quote(name) + (on ? " ON" : " OFF"), [this](const OvcpMessage &m) {
-        if (!m.ok())
-            emit refused(tr("Engine did not do it"));
-        else if (this->on())
-            screensAgain();
     });
 }

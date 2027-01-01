@@ -23,8 +23,10 @@ The Password Is Chosen In The Guide
     Text Should Be    guide-join    Now join the new Wi-Fi    15s
     The Kit Should Have    own    Norrvik Music    goal-horn-27    SE
     Wait Until Keyword Succeeds    5s    0.3s    Another Device Pairs
-    ${body}=    Other Client Reads    PASSWORD
-    Should Contain    ${body}    "set":true
+    # the phone is no Admin, so it is told nothing of the password (#846)
+    ${reply}=    Other Client Sends    PASSWORD
+    Should Start With    ${reply}    403
+    OVCP Log Should Contain    "set":true
     OVCP Log Should Not Contain    rink-kiosk-88
 
 *** Keywords ***

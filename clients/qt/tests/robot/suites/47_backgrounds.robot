@@ -57,7 +57,7 @@ Without A Sport It Is Plain
 
 A Party Shows No Score And No Clock
     [Documentation]    Chosen where a preset of one's own is saved (#920), and kept in it.
-    [Tags]    DC-196    RP-240
+    [Tags]    DC-198    RP-243
     Start From    0    Hockey
     Should Be Visible    ovcp-score
     Should Be Visible    ovcp-period

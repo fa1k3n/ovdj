@@ -19,7 +19,8 @@ Window {
     title: Names.desktop + (sessionName ? " · " + sessionName + (dirty ? " •" : "") : "")
 
     property string view: "in-game"
-    function go(v) { view = v; root.forceActiveFocus() }
+    function go(v) { view = Ovcp.limited && v !== "in-game" && v !== "settings" ? "in-game" : v; root.forceActiveFocus() }
+    Connections { target: Ovcp; function onAccessChanged() { if (Ovcp.limited && win.view !== "in-game" && win.view !== "settings") win.go("in-game") } }
     // a DJ controller's knob and load buttons work in Media, which opens first: nothing is added that was not seen (#273)
     Connections {
         target: Controls

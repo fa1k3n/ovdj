@@ -1178,7 +1178,7 @@ try {
     await c5.close();
   });
 
-  await check('RW-64 a preset says what In-game shows: no score and no clock at a party, or one of them (#920)', async () => {
+  await check('RW-66 a preset says what In-game shows: no score and no clock at a party, or one of them (#920)', async () => {
     await hook('/fake/check'); await hook('/fake/ovr?on=true'); await hook('/fake/ovr?connected=true');
     for (const [name, o] of [['wide', { viewport: { width: 1024, height: 768 } }], ['phone', { viewport: { width: 390, height: 844 }, hasTouch: true, isMobile: true, locale: 'sv-SE' }]]) {
       const c = await browser.newContext({ timezoneId: TZ, ...o }), p = await c.newPage();
@@ -1549,7 +1549,7 @@ try {
     await sleep(300); if (SHOTS) await s.screenshot({ path: path.join(SHOTS, 'queue-light-sv.png') });
     // only with full access
     const v = await ctx.newPage();
-    await v.addInitScript(() => { const W = WebSocket; window.WebSocket = class extends W { set onmessage(f) { super.onmessage = e => f({ data: typeof e.data === 'string' ? e.data.replace('"access":"full"', '"access":"readonly"') : e.data }); } }; });
+    await v.addInitScript(() => { const W = WebSocket; window.WebSocket = class extends W { set onmessage(f) { super.onmessage = e => f({ data: typeof e.data === 'string' ? e.data.replace('"access":"full"', '"access":"readonly"').replace('"role":"admin"', '"role":"viewer"') : e.data }); } }; });
     await v.goto(BASE + '/'); await v.waitForSelector('#conn.ok');
     if (await v.evaluate(() => document.body.classList.contains('looks'))) assert.equal(await v.isVisible('#nav-plan'), false);
     else assert.fail('the page was not told that it only looks');
