@@ -1347,6 +1347,8 @@ bool OvcpViews::add(const QString &addr, const QString &text) {
 }
 
 
+double OvcpViews::songLength(const QString &clip) const { return m_client->clipLength(clip) / 1000.0; }
+
 bool OvcpViews::hasSong(const QString &clip) const {
     return clip.startsWith("spotify:") || m_client->clips().isEmpty() || m_client->clips().contains(clip) || m_client->venueClips().contains(clip);
 }
