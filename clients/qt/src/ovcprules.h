@@ -77,6 +77,8 @@ qint64 startOf(const QString &hhmm, qint64 now);
 
 /// A small stable hash of a string (as the web screen's, so a song gets the same picture there and here).
 quint32 hash(const QString &s);
+/// `n` heights, 18 to 90 %, made from the song's name alone: the web screen's waveform, which measures nothing (#844).
+QList<int> waveBars(const QString &clip, int n);
 
 /// One song of what a press plays (#98): its part of the song, and when that starts, all ms.
 struct MixPart {

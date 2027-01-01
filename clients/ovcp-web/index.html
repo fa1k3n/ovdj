@@ -52,13 +52,15 @@
 
 <main class="stage" id="stage">
   <div class="play" id="play">
-    <section class="card np" id="np"><div class="cover idle" id="npcover"></div>
+    <section class="card np" id="np"><canvas id="landscape" aria-hidden="true" hidden></canvas><div class="cover idle" id="npcover"></div>
       <div class="info">
         <div class="t"><b id="nptitle" class="idle">Nothing playing</b><i id="nplane"></i><span class="tm" id="nptm"></span></div>
         <div class="wave" id="wave"></div>
+        <div class="why" id="unmeasured" hidden>Spotify's sound is not measured, under Spotify's rules.</div>
         <div class="alerts" id="alerts" role="status" hidden></div>
         <div class="ready" id="ready" hidden><button id="readylook"></button><button id="readyshut" title="Close" aria-label="Close"><svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" aria-hidden="true"><path d="M6 6l12 12M18 6L6 18"/></svg></button></div>
-      </div></section>
+      </div>
+      <button class="loud" id="loud" tabindex="-1" hidden><canvas id="meter" role="img" aria-label="How loud the arena is"></canvas></button></section>
     <div class="padcol" id="padcol">
       <section class="pads" id="pads"></section>
     </div>
@@ -252,6 +254,8 @@
             <div class="seg" id="skin"><button data-skin="dark">Dark</button><button data-skin="light">Solarized light</button></div></div>
           <div class="srow"><div class="lbl"><b>Shortcut text</b><span>The size of the names and songs on the shortcuts.</span></div>
             <div class="seg" id="padtext"><button data-padtext="small">Small</button><button data-padtext="medium">Medium</button><button data-padtext="large">Large</button></div></div>
+          <div class="srow"><div class="lbl"><b>Landscape and level meter</b><span>What the arena hears, moving behind the song in In-game, and how loud it is. It uses more battery. If this device is set to reduce motion, only the meter is shown.</span></div>
+            <div class="seg" id="soundset"><button data-sound="on">On</button><button data-sound="off">Off</button></div></div>
           <div class="srow"><div class="lbl"><b>When the sound is lost</b><span>If the sound output stops (a pulled cable, a card that died) and a standby output is ready, this device can ask first or switch to the standby at once. Switching back is always yours, with one button.
             <small class="help">The standby is set in default.toml, where Engine runs. A Bluetooth standby is about 0.2 s behind a wired output, so the music jumps a little when switching.</small></span></div>
             <div class="seg" id="standbyset"><button data-standby="ask">Ask</button><button data-standby="auto">Switch at once</button></div></div>
@@ -370,7 +374,7 @@
   s.onload = () => load(files.slice(1));
   s.onerror = () => { s.remove(); setTimeout(load, 1000, files); };
   document.body.append(s);
-})(['names.js', 'health.js', 'app.js']);
+})(['names.js', 'health.js', 'sound.js', 'app.js']);
 </script>
 </body>
 </html>

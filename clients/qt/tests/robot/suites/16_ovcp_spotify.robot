@@ -107,16 +107,21 @@ A Link That Is Not Spotify Is Refused
     Type Into    media-search    https://example.com/track/${TRACK}
     Text Should Contain    toast    Not a link
 
-The Level Meter Is Not Shown For Spotify
-    [Tags]    DC-65    SP-15
+Spotify Is Not Measured And In-game Says So
+    [Tags]    DC-59    DC-65    SP-15    RP-97
     Go To    in-game
     # for a song of a file it is there
     OVCP Send    PLAY 1-20 pause/organ-loop
     Should Be Visible    ovcp-meter
+    Should Not Be Visible    ovcp-unmeasured
     OVCP Send    STOP 1-20 MIX 0
     OVCP Send    PLAY 1-60
     Text Should Contain    ovcp-np-title    Sim 4uLU6h
-    Should Not Be Visible    ovcp-meter
+    Text Should Be    ovcp-unmeasured    Spotify's sound is not measured, under Spotify's rules.
+    Should Be Visible    ovcp-unmeasured
+    Should Be Visible    ovcp-bars
+    Text Should Be    ovcp-meter    –
+    Take Screenshot    spotify-not-measured
     OVCP Send    STOP 1-60 MIX 0
     Text Should Be    ovcp-np-title    Nothing playing    timeout=5s
 
