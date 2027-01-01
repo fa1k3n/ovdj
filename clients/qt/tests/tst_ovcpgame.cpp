@@ -466,6 +466,53 @@ private slots:
         QTRY_VERIFY(game->undelivered().isEmpty());
     }
 
+    /// Requirements: DC-30. A song that waits where it was stopped (`HOLD`): the mark of a lost stop goes when the song is gone, and not before.
+    void aLostStopOfASongThatWaits() {
+        const auto lane = [&](const char *foreground) {
+            fake->channels["1"] = QJsonDocument::fromJson(QByteArray(R"({"duck":1,"layers":{"60":{"name":"Home goal","hold":true,"foreground":)") + foreground + "}}}").object();
+            fake->push("LANE", R"({"seq":1,"layer":"1-60","name":"Home goal"})");
+        };
+        lane(R"({"clip":"a","paused":true})");
+        QTRY_COMPARE(game->now()["cmd"].toString(), QString("RESUME 1-60"));
+        fake->hold = {"STOP"};
+        game->stopMusic();
+        QTRY_VERIFY_WITH_TIMEOUT(game->undelivered().contains("stop#1-60"), 4000);
+        QTest::qWait(600); // over some ticks
+        QVERIFY(game->undelivered().contains("stop#1-60"));
+        lane("null");
+        QTRY_VERIFY(game->undelivered().isEmpty());
+    }
+
+    /// Requirements: DC-30. Stop now is pressed for another lane than the one it is marked for: the mark goes.
+    void aPressClearsTheMarksOfItsButton() {
+        const auto lanes = [&](const char *second) {
+            fake->channels["1"] = QJsonDocument::fromJson(QByteArray(R"({"duck":1,"layers":{"20":{"name":"A","foreground":null},"60":{"name":"B","foreground":)") + second + "}}}").object();
+            fake->push("LANE", R"({"seq":1,"layer":"1-60","name":"B"})");
+        };
+        lanes("null");
+        QTRY_VERIFY(!game->now()["has"].toBool());
+        fake->hold = {"STOP"};
+        game->stopNow();
+        QTRY_VERIFY_WITH_TIMEOUT(game->undelivered().contains("stopnow#1-20"), 4000);
+        fake->hold.clear();
+        lanes(R"({"clip":"a","paused":false})");
+        QTRY_VERIFY(game->now()["has"].toBool());
+        game->stopNow();
+        QVERIFY(gotCommand("STOP 1-60 MIX 0"));
+        QTRY_VERIFY(game->undelivered().isEmpty());
+    }
+
+    /// Requirements: DC-30. Pressed again at once, and that one is answered: the first says nothing more.
+    void anOlderPressMarksNothing() {
+        fake->hold = {"STOP"};
+        game->stopNow();
+        QVERIFY(gotCommand("STOP 1-60 MIX 0"));
+        fake->hold.clear();
+        game->stopNow();
+        QTest::qWait(3600);
+        QVERIFY(game->undelivered().isEmpty());
+    }
+
     void stopAndAnnounceOnEveryChannel() {
         game->stopMusic();
         QVERIFY(gotCommand("STOP 1-60 MIX 800"));

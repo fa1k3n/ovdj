@@ -57,6 +57,14 @@ bool stopLanded(const QJsonObject &lane) {
     return !stoppable(lane) || (lane.value("hold").toBool() && lane.value("foreground").toObject().value("paused").toBool());
 }
 
+StopShows stopShows(const QJsonObject &lane) {
+    return !stoppable(lane) ? StopShows::Nothing : stopLanded(lane) ? StopShows::Gone : StopShows::Stopped;
+}
+
+bool stopShown(StopShows shows, const QJsonObject &lane) {
+    return shows == StopShows::Gone ? !stoppable(lane) : shows == StopShows::Stopped && stopLanded(lane);
+}
+
 QStringList stoppableLanes(const QJsonObject &channels) {
     QStringList out;
     for (const QString &c : numericKeys(channels)) {

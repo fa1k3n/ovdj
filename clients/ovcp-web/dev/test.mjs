@@ -4,7 +4,7 @@ import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import { texts } from './words.mjs';
 const { kindOf, qrSvg, whoScored, whoTyped, wrongOwn, networkCommand, gameOn, beforeGame, troubleKeys, stillClosed, feedOf, feedText, split, quote, Framer, anyDucked, announceCommands, stopCommands, padCommand, newGameCommand, resendsItself, stopNowCommands,
-  stoppableLanes, groupsOf, nextUp, nextEffectAddr, gameTypePreview, gameTypeFile, gameTypeWords, gameTypeIn, refusalReason, laneSound, addToLane, removeFromLane, comingUp, entryNow, cueOnLane, laneMixes, planAdd, planMove, planTake, padLayout, sheetDefaultHeight, personName, readoutOrder, sentAnew, stopLanded,
+  stoppableLanes, groupsOf, nextUp, nextEffectAddr, gameTypePreview, gameTypeFile, gameTypeWords, gameTypeIn, refusalReason, laneSound, addToLane, removeFromLane, comingUp, entryNow, cueOnLane, laneMixes, planAdd, planMove, planTake, padLayout, sheetDefaultHeight, personName, readoutOrder, sentAnew, stopLanded, stopShows, stopShown,
   lineupState, startOf, waveBars, setupNote, laneTime, laneRuns, standbyPlan, teamsCommand, clockCommand, nextPeriod, nextPeriodText, formatLabel, formatBreak, handsOver, handOverOf, coverLayer, howOver, ARMS, spotifySays, accountOf,
   tr, languageOf, setLanguage, told, toldRefusal } = createRequire(import.meta.url)('../app.js');
 
@@ -288,6 +288,13 @@ assert.ok(stopLanded(undefined) && stopLanded({ foreground: null, suspended: nul
 assert.ok(!stopLanded({ foreground: { paused: false } }) && !stopLanded({ suspended: {} }) && !stopLanded({ delay: 2 }) && !stopLanded({ started: true }));
 assert.ok(!stopLanded({ foreground: { paused: true } }), 'a paused song is still to be stopped');
 assert.ok(stopLanded({ hold: true, foreground: { paused: true } }) && !stopLanded({ hold: true, foreground: { paused: false } }), 'it waits where it was stopped: a second stop would end it');
+{
+  const held = { hold: true, foreground: { paused: true } }, plays = { hold: true, foreground: { paused: false } }, empty = { foreground: null };
+  assert.deepEqual([plays, held, empty, undefined].map(stopShows), ['stopped', 'gone', '', '']);
+  assert.ok(stopShown('stopped', held) && stopShown('stopped', empty) && !stopShown('stopped', plays));
+  assert.ok(stopShown('gone', empty) && !stopShown('gone', held), 'a stop of a song that waits has arrived when the song is gone');
+  assert.ok(!stopShown('', empty), 'nothing to see: it stays to be pressed again');
+}
 for (const c of ['PLAY 1-60', 'STOP 1-60 MIX 0', 'STOP 1-60 MIX 800', 'PAUSE 1-20', 'MIXER 1 DUCK 0.20 300', 'MATCH SET HOME 2', 'SESSION NEW']) assert.ok(!resendsItself(c), c);
 // Stop now cuts every sounding or covered lane, without a fade, the lowest first.
 assert.deepEqual(stopNowCommands(playing), ['STOP 1-20 MIX 0', 'STOP 1-60 MIX 0', 'STOP 1-100 MIX 0', 'STOP 2-10 MIX 0', 'STOP 2-20 MIX 0']);

@@ -229,6 +229,10 @@ const stoppable = lane => !!(lane.foreground || lane.suspended || 'delay' in lan
  */
 const stopLanded = lane => !lane || !stoppable(lane) || !!(lane.hold && lane.foreground && lane.foreground.paused);
 
+/** What the lane shows once a stop that is pressed now has arrived: 'stopped', 'gone' when it waits already, or '' when there is nothing to see. */
+const stopShows = lane => !lane || !stoppable(lane) ? '' : stopLanded(lane) ? 'gone' : 'stopped';
+const stopShown = (shows, lane) => shows === 'gone' ? !lane || !stoppable(lane) : shows === 'stopped' && stopLanded(lane);
+
 /**
  * The lanes that sound or are covered, as `ch-layer`, the lowest layer first on each channel. Fade out and Stop
  * now stop them one by one in this order: a covered lane is gone before the lane above it stops, so it never comes
@@ -729,7 +733,7 @@ function coverLayer(url) {
 
 if (typeof module !== 'undefined') {
   module.exports = { kindOf, qrSvg, whoScored, whoTyped, wrongOwn, networkCommand, gameOn, beforeGame, troubleKeys, stillClosed, feedOf, feedText, split, quote, Framer, anyDucked, announceCommands, stopCommands, padCommand, newGameCommand, resendsItself, stopNowCommands, networkNow,
-    tr, languageOf, setLanguage, told, toldRefusal, stoppableLanes, groupsOf, nextUp, nextEffectAddr, gameTypePreview, gameTypeFile, gameTypeWords, gameTypeIn, refusalReason, laneSound, addToLane, removeFromLane, comingUp, entryNow, cueOnLane, laneMixes, planAdd, planMove, planTake, padLayout, sheetDefaultHeight, personName, readoutOrder, sentAnew, stopLanded,
+    tr, languageOf, setLanguage, told, toldRefusal, stoppableLanes, groupsOf, nextUp, nextEffectAddr, gameTypePreview, gameTypeFile, gameTypeWords, gameTypeIn, refusalReason, laneSound, addToLane, removeFromLane, comingUp, entryNow, cueOnLane, laneMixes, planAdd, planMove, planTake, padLayout, sheetDefaultHeight, personName, readoutOrder, sentAnew, stopLanded, stopShows, stopShown,
     lineupState, startOf, waveBars, setupNote, laneTime, laneRuns, standbyPlan, teamsCommand, clockCommand, nextPeriod, nextPeriodText, formatLabel, formatBreak, handsOver, handOverOf, coverLayer, howOver, ARMS, spotifySays, accountOf };
 }
 if (typeof document === 'undefined') { /* loaded by the unit test */ } else begin();
@@ -862,6 +866,7 @@ function main() {
   let moving = null;   // the Wi-Fi the box was sent to from here, until it is found again
   let refused = 0;      // how often the page was reached and OVCP was not, over https (#664): from the third time on it is the browser
   const pending = new Map();
+  const lastPress = new Map();   // button key → the id of its last press: an older one says nothing more
   const ND = new Map();       // button key → {id, cmd, at}: a press whose reply did not come
   const resend = [];          // {id, cmd, at}: idempotent commands to send again after a reconnect
   // REQ ids new for each page load: the server remembers a screen's replies by its name for 60 s, so after a
@@ -1321,11 +1326,10 @@ function main() {
     const again = old && old.cmd === cmd && !sentAnew(cmd) && Date.now() - old.at < REMEMBER_MS;
     const id = again ? old.id : REQ + (++reqN);
     const at = again ? old.at : Date.now();
-    // Stop now while only a fade is heard goes to a lane with nothing to stop: that lane never shows that it did arrive
-    const [ch, l] = /^STOP (\d+)-(\d+) /.exec(cmd)?.slice(1) || [], unseen = !!l && stopLanded(S.channels[ch]?.layers?.[l]);
-    if (key) { ND.delete(key); render(); }
+    const [ch, l] = /^STOP (\d+)-(\d+) /.exec(cmd)?.slice(1) || [], shows = l ? stopShows(S.channels[ch]?.layers?.[l]) : '';
+    if (key) { ND.delete(key); lastPress.set(key, id); render(); }
     const late = () => {
-      if (key) { ND.set(key, { id, cmd, at, unseen }); render(); } else toast(tr('{what}: not delivered', { what: what || cmd }));
+      if (key) { if (lastPress.get(key) === id) { ND.set(key, { id, cmd, at, shows }); render(); } } else toast(tr('{what}: not delivered', { what: what || cmd }));
       if (resendsItself(cmd) && !resend.some(r => r.id === id)) resend.push({ id, cmd, at });
     };
     const t = setTimeout(late, wait);
@@ -2256,7 +2260,7 @@ function main() {
     // a mark goes when its press did arrive, though the reply was lost; a stop that did not stays to be pressed again (#880)
     for (const [k, nd] of ND) {
       const addr = /^stop(?:now)?#(.+)/.exec(k)?.[1];
-      if (addr ? !nd.unseen && stopLanded(all.find(x => x.addr === addr)?.lane) : k === 'pause' && nd.cmd !== pause) ND.delete(k);
+      if (addr ? stopShown(nd.shows, all.find(x => x.addr === addr)?.lane) : k === 'pause' && nd.cmd !== pause) ND.delete(k);
     }
     const marked = [...ND.keys()].some(k => /^(pause|stop|stopnow)(#|$)/.test(k));
     const over = local.view !== 'game' || !$('drawer').hidden;
@@ -2606,8 +2610,14 @@ function main() {
   $('ann').onclick = () => { for (const c of announceCommands(S.channels, local.duck)) act(c, tr('Announce'), markOf('ann', c)); };
   $('duck').oninput = e => { local.duck = +e.target.value; localStorage.setItem('rinkdj.duck', local.duck); $('duckpct').textContent = local.duck + '%'; drawAnn(); };
   $('arms').onclick = e => { const b = e.target.closest('[data-arm]'); if (b) act(ARMS[b.dataset.arm], b.title, b.dataset.key); };
-  $('stop').onclick = () => { for (const c of stopCommands(S.channels)) act(c, tr('Fade out'), markOf('stop', c)); };
-  $('stopnow').onclick = () => { for (const c of stopNowCommands(S.channels)) act(c, tr('Stop now'), markOf('stopnow', c)); };
+  /** A press is about what is heard now: the button's older marks go, also of the lanes that it does not go to (#880). */
+  function stopPress(key, what, cmds) {
+    for (const m of [ND, lastPress]) for (const k of [...m.keys()]) if (k.startsWith(key + '#')) m.delete(k);
+    for (const c of cmds) act(c, what, markOf(key, c));
+    render();
+  }
+  $('stop').onclick = () => stopPress('stop', tr('Fade out'), stopCommands(S.channels));
+  $('stopnow').onclick = () => stopPress('stopnow', tr('Stop now'), stopNowCommands(S.channels));
   $('pz').onclick = e => { const c = e.currentTarget.dataset.cmd; if (c) act(c, c.startsWith('PAUSE') ? tr('Pause') : tr('Resume'), 'pause'); };
   $('newgame').onclick = async () => {
     if (Date.now() - local.armed >= ARM_MS) {
