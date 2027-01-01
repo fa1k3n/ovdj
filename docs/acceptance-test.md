@@ -752,7 +752,7 @@ Needs: A32.
 
 ### A34. Spotify without a network
 
-Covers: RP-55, RP-60, RP-186, RP-219, SP-08, SP-20
+Covers: RP-55, RP-60, RP-186, RP-219, SP-04, SP-08, SP-11, SP-20
 Needs: A33. A Spotify song first and a file second on **Break music**.
 
 1. Turn off the laptop's network. Press **Break music**. → Within 8 seconds the Spotify song fails, and the file plays. A
@@ -766,6 +766,8 @@ Needs: A33. A Spotify song first and a file second on **Break music**.
    played on: this has never been tried with a real account.
 6. Turn the network on. Pause a Spotify song, and turn the network off for a minute. → It does not fail while it is paused. Turn the network on, and play it
    on. → Write down whether it is heard. If it stays silent it fails with a message, and the file plays.
+7. Play the Spotify song on **Break music** again, with the file after it, and run `pkill -f player-profile` on the Engine computer: it ends Spotify's player. → Within about
+   5 seconds the file plays, and a message says why (#869). Within half a minute Spotify songs can be played again.
 
 ### A35. Spotify and more than one output **[HW]**
 

@@ -110,9 +110,9 @@ struct Loan {
     locked: bool,
 }
 
-/// How long between two tries for Spotify, when a login kept from before cannot reach it: a box is often up before its network.
+/// How long between two tries for Spotify, when a login cannot be renewed just now: a box is often up before its network.
 #[cfg(feature = "browser")]
-const AGAIN: Duration = Duration::from_secs(10);
+const AGAIN: Duration = if cfg!(test) { Duration::from_millis(50) } else { Duration::from_secs(10) };
 
 /// How long the browser may run without the player page before it is started again. The page itself tries again
 /// every 2 s; a slow computer needs a while to start the browser.
@@ -137,6 +137,10 @@ struct Line {
     watched: bool,
     /// The song is to be heard: its load is done, and it is not paused.
     sounding: bool,
+    /// The song is being loaded, to be heard.
+    loading: bool,
+    /// The page that had the song is gone: to go on with it, it is loaded again (#869).
+    gone: bool,
 }
 
 /// The web player's browser and tap, while they run.
@@ -187,6 +191,12 @@ pub struct Spotify {
     web: tokio::sync::Mutex<Option<(webapi::Saved, Option<webapi::Token>)>>,
     #[cfg(feature = "browser")]
     http: reqwest::Client,
+    /// Where a login is renewed: [`TOKEN`], or a test's own.
+    #[cfg(feature = "browser")]
+    token_url: String,
+    /// The login ([`Spotify::turn`]) that somebody tries to renew, again and again; 0: none.
+    #[cfg(feature = "browser")]
+    renewing: AtomicU64,
     /// The player pages connected, the newest last: that one has the player. Then their key, and the device once
     /// Spotify knows it. One page is the rule, but the browser can load it again while the first still runs.
     #[cfg(feature = "browser")]
@@ -264,6 +274,10 @@ impl Spotify {
             web: tokio::sync::Mutex::new(None),
             #[cfg(feature = "browser")]
             http: webapi::http(),
+            #[cfg(feature = "browser")]
+            token_url: TOKEN.into(),
+            #[cfg(feature = "browser")]
+            renewing: AtomicU64::new(0),
             #[cfg(feature = "browser")]
             pages: Mutex::new(Vec::new()),
             #[cfg(feature = "browser")]
@@ -967,7 +981,11 @@ impl Spotify {
     /// Go on with take `n` (paused at `ms`): resumed when it still has the player, else loaded again at `ms`,
     /// which gives a new take.
     pub fn resume_take(&self, n: u64, uri: &str, ms: u64) -> Result<u64, String> {
-        if !self.has(n) {
+        #[cfg(feature = "browser")]
+        let gone = !is_demo(uri) && self.line.lock().unwrap().gone;
+        #[cfg(not(feature = "browser"))]
+        let gone = false;
+        if gone || !self.has(n) {
             return self.take(uri, ms);
         }
         self.pcm.clear();
@@ -1000,7 +1018,7 @@ impl Spotify {
             if let Some(t) = token.take() {
                 break t;
             }
-            match webapi::refresh(&self.http, &mut saved).await {
+            match webapi::refresh(&self.http, &self.token_url, &mut saved).await {
                 Ok(t) => token = Some(t),
                 Err(_) if over() => return,
                 Err(e) => {
@@ -1034,7 +1052,24 @@ impl Spotify {
         drop(web);
         self.set("connecting", self.who(), Some(msg!("spotify.starting")), None);
         self.restarts.store(0, Ordering::SeqCst);
+        self.end_player();
         self.start_player();
+    }
+
+    /// A new login while the player runs: it has the old one's token, and does not register again by itself (#872). Its song ends, as at
+    /// a log out.
+    fn end_player(&self) {
+        if self.running.lock().unwrap().is_none() {
+            return;
+        }
+        *self.cued.lock().unwrap() = None;
+        *self.ready.lock().unwrap() = None;
+        let playing = self.playing.lock().unwrap().clone();
+        if let Some(uri) = playing.filter(|u| !is_demo(u)) {
+            self.fail(&uri, "ends: Spotify was logged in anew");
+        }
+        self.stop_player();
+        self.pcm.clear();
     }
 
     /// The login does not work any more. On a box it is gone then, and so is what was kept of it.
@@ -1069,7 +1104,7 @@ impl Spotify {
             return Ok(t.access.clone());
         }
         let turn = self.turn.load(Ordering::SeqCst);
-        let t = webapi::refresh(&self.http, saved).await?;
+        let t = webapi::refresh(&self.http, &self.token_url, saved).await?;
         if self.who.lock().unwrap().is_none() && self.turn.load(Ordering::SeqCst) != turn {
             return Err("Log in to Spotify first".into()); // logged out meanwhile
         }
@@ -1191,14 +1226,20 @@ impl Spotify {
         }
         self.pages.lock().unwrap().clear();
         *self.device.lock().unwrap() = None;
+        let mut line = self.line.lock().unwrap();
+        (line.lost, line.sounding, line.loading, line.gone) = (false, false, false, true);
     }
 
     /// Send to the player page; false when it is not connected.
     fn to_page(&self, m: &browser::ToPage) -> bool {
-        match m {
-            browser::ToPage::Resume => self.line.lock().unwrap().sounding = true,
-            browser::ToPage::Load { .. } | browser::ToPage::Pause => self.line.lock().unwrap().sounding = false,
-            _ => {}
+        {
+            let mut line = self.line.lock().unwrap();
+            match m {
+                browser::ToPage::Resume => line.sounding = true,
+                browser::ToPage::Load { play, .. } => (line.sounding, line.loading, line.gone) = (false, *play, false),
+                browser::ToPage::Pause => (line.sounding, line.loading) = (false, false),
+                _ => {}
+            }
         }
         let pages = self.pages.lock().unwrap();
         pages.last().is_some_and(|tx| tx.send(serde_json::to_string(m).expect("json")).is_ok())
@@ -1231,7 +1272,7 @@ impl Spotify {
     }
 
     /// The page attached with `tx` went away. An older page that is still there has the player again.
-    pub fn page_gone(&self, tx: &mpsc::UnboundedSender<String>) {
+    pub fn page_gone(self: &Arc<Self>, tx: &mpsc::UnboundedSender<String>) {
         let (newest, left) = {
             let mut pages = self.pages.lock().unwrap();
             let newest = pages.last().is_some_and(|p| p.same_channel(tx));
@@ -1242,6 +1283,15 @@ impl Spotify {
         if newest {
             // What it held ready went with it: the next take loads the track.
             *self.cued.lock().unwrap() = None;
+            {
+                // So did the song that plays. It is not over at once: the page may only have lost us, and play on. Silent, it fails.
+                let mut line = self.line.lock().unwrap();
+                line.sounding |= std::mem::take(&mut line.loading);
+                line.gone = true;
+                // an older page that is left does not say again that it is ready
+                line.lost |= left == 0;
+                self.watch_line(&mut line);
+            }
             if left == 0 {
                 *self.device.lock().unwrap() = None;
                 if self.running.lock().unwrap().is_some() {
@@ -1286,9 +1336,7 @@ impl Spotify {
                 self.set("connecting", self.who(), Some(msg!("spotify.connection_lost")), None);
                 let mut line = self.line.lock().unwrap();
                 line.lost = true;
-                if !std::mem::replace(&mut line.watched, true) {
-                    tokio::spawn(self.clone().watch_silence());
-                }
+                self.watch_line(&mut line);
             }
             P::Token => match self.access().await {
                 Ok(token) => {
@@ -1297,14 +1345,15 @@ impl Spotify {
                 Err(e) => {
                     tracing::warn!("spotify: {e}");
                     if self.who().is_some() {
-                        self.lost(self.who(), e);
+                        self.not_renewed(e);
                     }
                 }
             },
             P::Loaded { uri, took } => {
                 tracing::info!("spotify: {uri} plays after {took} ms");
                 if self.playing.lock().unwrap().as_ref() == Some(&uri) {
-                    self.line.lock().unwrap().sounding = true;
+                    let mut line = self.line.lock().unwrap();
+                    (line.sounding, line.loading) = (true, false);
                 }
                 if let Some(p) = self.ready.lock().unwrap().as_mut().filter(|p| p.uri == uri) {
                     p.loaded.get_or_insert_with(Instant::now);
@@ -1334,7 +1383,52 @@ impl Spotify {
         }
     }
 
-    /// While Spotify is lost: the player plays what it has fetched, and then nothing, without a word. A song that is silent for
+    /// The login could not be renewed for the page, which waits for its token. What passes is tried again until it goes (#871).
+    fn not_renewed(self: &Arc<Self>, why: String) {
+        if !why.starts_with(webapi::AWAY) {
+            return self.lost(self.who(), why);
+        }
+        self.set("connecting", self.who(), Some(why.into()), None);
+        let (me, turn) = (self.clone(), self.turn.load(Ordering::SeqCst));
+        if self.renewing.swap(turn, Ordering::SeqCst) == turn {
+            return;
+        }
+        self.rt.spawn(async move {
+            let r = loop {
+                tokio::time::sleep(AGAIN).await;
+                if me.turn.load(Ordering::SeqCst) != turn {
+                    break None; // logged out, or another login
+                }
+                match me.access().await {
+                    Err(e) if e.starts_with(webapi::AWAY) => {}
+                    r => break Some(r),
+                }
+            };
+            let _ = me.renewing.compare_exchange(turn, 0, Ordering::SeqCst, Ordering::SeqCst);
+            match r.filter(|_| me.turn.load(Ordering::SeqCst) == turn) {
+                Some(Ok(token)) => {
+                    tracing::info!("spotify: the login is renewed");
+                    me.to_page(&browser::ToPage::Token { token });
+                    // the player is registered still, and says so only once
+                    let there = me.device.lock().unwrap().is_some() && !me.line.lock().unwrap().lost;
+                    if there && me.status().state == "connecting" {
+                        me.set("ready", me.who(), None, None);
+                    }
+                }
+                Some(Err(e)) => me.lost(me.who(), e),
+                None => {}
+            }
+        });
+    }
+
+    /// Somebody watches the song that plays, see [`Spotify::watch_silence`].
+    fn watch_line(self: &Arc<Self>, line: &mut Line) {
+        if !std::mem::replace(&mut line.watched, true) {
+            self.rt.spawn(self.clone().watch_silence());
+        }
+    }
+
+    /// While Spotify is lost, or the page with the song has gone: the player plays what it has fetched, and then nothing, without a word. A song that is silent for
     /// [`SILENT`] fails. The song that played as Spotify went is watched until it is heard with Spotify back: it may stay silent then too.
     async fn watch_silence(self: Arc<Self>) {
         let mut song = self.owner.load(Ordering::SeqCst);
@@ -1541,6 +1635,48 @@ mod tests {
         }
         assert_eq!(s.status().state, "error");
         s.shutdown();
+    }
+
+    /// Requirements: SP-11.
+    #[cfg(all(feature = "browser", target_os = "linux"))]
+    #[tokio::test]
+    async fn a_new_login_starts_the_player_anew() {
+        static STARTS: AtomicU64 = AtomicU64::new(0);
+        let (tx, mut fails) = mpsc::unbounded_channel();
+        let dir = temp("spotify-anew");
+        let mut s = Spotify::new(dir.clone(), Options { page: Some("http://127.0.0.1:1".into()), ..Options::new(false) }, tx);
+        let me = Arc::get_mut(&mut s).unwrap();
+        me.launcher = |_, _| {
+            STARTS.fetch_add(1, Ordering::SeqCst);
+            run("sleep", "600")
+        };
+        // nobody is asked for the account's name
+        me.http = reqwest::Client::builder().no_proxy().resolve("api.spotify.com", "127.0.0.1:1".parse().unwrap()).build().unwrap();
+        let log_in = |who: &str| {
+            let saved = Saved { client_id: "abc".into(), refresh: "r".into(), user: Some(who.into()) };
+            let token = webapi::Token { access: format!("token of {who}"), until: Instant::now() + Duration::from_secs(3600) };
+            s.clone().web_login(s.next_turn(), saved, Some(token))
+        };
+        log_in("Robin").await;
+        let (old, mut told) = s.page_attach();
+        s.page_said(r#"{"ev":"ready","device":"d1"}"#).await;
+        let uri = format!("spotify:track:{ID}");
+        s.take(&uri, 0).unwrap();
+        s.page_said(r#"{"ev":"error","kind":"account","message":"Premium"}"#).await;
+        assert_eq!((s.status().state, STARTS.load(Ordering::SeqCst)), ("error", 1));
+        while told.try_recv().is_ok() {}
+        log_in("Kim").await;
+        assert_eq!(STARTS.load(Ordering::SeqCst), 2, "with the new login, and the old page is gone");
+        assert_eq!(fails.try_recv().unwrap().path, uri, "its song ends");
+        assert_eq!((s.status().state, s.status().user.as_deref()), ("connecting", Some("Kim")));
+        s.page_gone(&old);
+        let (_new, mut told) = s.page_attach();
+        s.page_said(r#"{"ev":"token"}"#).await;
+        assert!(told.try_recv().unwrap().contains("token of Kim"));
+        s.page_said(r#"{"ev":"ready","device":"d2"}"#).await;
+        assert_eq!(s.status().state, "ready");
+        s.shutdown();
+        let _ = std::fs::remove_dir_all(dir);
     }
 
     #[tokio::test]
@@ -1928,6 +2064,126 @@ mod tests {
             s.page_said(back).await;
             secs(4).await;
             assert_eq!(fails.try_recv().unwrap().path, A);
+        }
+
+        /// Requirements: SP-08.
+        #[tokio::test(start_paused = true)]
+        async fn a_song_whose_page_is_gone_fails_and_is_loaded_again_to_go_on() {
+            let (s, mut fails) = spotify();
+            let secs = |n| tokio::time::sleep(Duration::from_secs(n));
+            let loaded = format!(r#"{{"ev":"loaded","uri":"{A}","took":100}}"#);
+            let ready = r#"{"ev":"ready","device":"d1"}"#;
+            for while_it_loads in [false, true] {
+                let (tx, _rx) = s.page_attach();
+                s.page_said(ready).await;
+                s.take(A, 0).unwrap();
+                if !while_it_loads {
+                    s.page_said(&loaded).await;
+                }
+                s.page_gone(&tx);
+                secs(5).await;
+                assert_eq!(fails.try_recv().unwrap().path, A, "{while_it_loads}");
+                secs(60).await;
+                assert!(fails.try_recv().is_err(), "once");
+            }
+            // paused as it went: no failure, and the new page has to load it
+            let (tx, _rx) = s.page_attach();
+            s.page_said(ready).await;
+            let n = s.take(A, 0).unwrap();
+            s.page_said(&loaded).await;
+            s.pause_take(n);
+            s.page_gone(&tx);
+            secs(60).await;
+            assert!(fails.try_recv().is_err());
+            let (tx, mut rx) = s.page_attach();
+            s.page_said(ready).await;
+            let again = s.resume_take(n, A, 30_000).unwrap();
+            assert_eq!(told(&mut rx), [load(A, 30_000, true)]);
+            s.page_said(&loaded).await;
+            s.pause_take(again);
+            assert_eq!(s.resume_take(again, A, 31_000).unwrap(), again, "the new page has it now");
+            assert_eq!(told(&mut rx), [PAUSE, RESUME]);
+            // only the line to the page was away for a moment: the song is heard all the time
+            s.page_gone(&tx);
+            for _ in 0..2 {
+                s.pcm().push_live(&[0.2, 0.2], 100);
+                secs(1).await;
+            }
+            let (_tx, _rx) = s.page_attach();
+            s.page_said(ready).await;
+            s.pcm().push_live(&[0.2, 0.2], 100);
+            secs(60).await;
+            assert!(fails.try_recv().is_err());
+        }
+
+        /// Spotify's place to renew a login, that gives `answers` one after the other (status and body; the last again and again).
+        async fn renews(answers: &'static [(u16, &'static str)]) -> String {
+            use tokio::io::{AsyncReadExt, AsyncWriteExt};
+            let l = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
+            let at = format!("http://{}/token", l.local_addr().unwrap());
+            tokio::spawn(async move {
+                for (status, body) in answers.iter().chain(std::iter::repeat(answers.last().unwrap())) {
+                    let (mut c, _) = l.accept().await.unwrap();
+                    let _ = c.read(&mut [0; 4096]).await;
+                    let head = format!("HTTP/1.1 {status} X\r\nContent-Length: {}\r\nConnection: close\r\n\r\n", body.len());
+                    let _ = c.write_all(format!("{head}{body}").as_bytes()).await;
+                }
+            });
+            at
+        }
+        const TOKEN_ANSWER: &str = r#"{"access_token":"new","expires_in":3600}"#;
+
+        /// Logged in with a token that has run out, and the place to renew it.
+        fn worn_out(url: String) -> Arc<Spotify> {
+            let (mut s, _) = spotify();
+            let me = Arc::get_mut(&mut s).unwrap();
+            me.token_url = url;
+            let old = webapi::Token { access: "old".into(), until: Instant::now() };
+            *me.web.get_mut() = Some((Saved { client_id: "abc".into(), refresh: "r".into(), user: None }, Some(old)));
+            *me.who.lock().unwrap() = Some("Robin".into());
+            me.next_turn();
+            s
+        }
+        async fn until(s: &Arc<Spotify>, state: &str) -> Status {
+            let mut w = s.watch();
+            tokio::time::timeout(Duration::from_secs(20), w.wait_for(|s| s.state == state)).await.expect(state).unwrap().clone()
+        }
+
+        /// Requirements: SP-04.
+        #[tokio::test]
+        async fn a_login_that_cannot_be_renewed_just_now_is_tried_again_until_it_is() {
+            let s = worn_out(renews(&[(503, "{}"), (200, "<html>log in to the hotel's network</html>"), (429, "{}"), (200, TOKEN_ANSWER)]).await);
+            let (_tx, mut rx) = s.page_attach();
+            s.page_said(r#"{"ev":"ready","device":"d1"}"#).await;
+            s.page_said(r#"{"ev":"token"}"#).await;
+            let st = s.status();
+            assert_eq!((st.state, st.user.as_deref()), ("connecting", Some("Robin")));
+            assert!(st.text.unwrap().starts_with(webapi::AWAY));
+            // asked once more meanwhile: still one that tries
+            s.page_said(r#"{"ev":"token"}"#).await;
+            until(&s, "ready").await;
+            assert_eq!(told(&mut rx), [r#"{"op":"token","token":"new"}"#]);
+            // at a start with a kept login too; the player is not there yet
+            let s = worn_out(renews(&[(503, "{}"), (200, TOKEN_ANSWER)]).await);
+            s.page_said(r#"{"ev":"token"}"#).await;
+            assert_eq!(s.status().state, "connecting");
+            tokio::time::sleep(AGAIN * 10).await;
+            assert_eq!((s.status().state, s.access().await.as_deref()), ("connecting", Ok("new")));
+        }
+
+        /// Requirements: SP-04.
+        #[tokio::test]
+        async fn a_login_that_spotify_refuses_is_over() {
+            for (body, says) in [(r#"{"error":"invalid_grant"}"#, webapi::EXPIRED), (r#"{"error":"invalid_client"}"#, "invalid_client")] {
+                let url =
+                    renews(if body.contains("grant") { &[(400, r#"{"error":"invalid_grant"}"#)] } else { &[(400, r#"{"error":"invalid_client"}"#)] })
+                        .await;
+                let s = worn_out(url);
+                s.page_said(r#"{"ev":"token"}"#).await;
+                let st = s.status();
+                assert_eq!(st.state, "error");
+                assert!(st.text.as_ref().unwrap().contains(says), "{:?}", st.text);
+            }
         }
 
         #[tokio::test]
