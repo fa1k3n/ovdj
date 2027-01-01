@@ -16,7 +16,11 @@ For people and for AI sessions alike.
 |---|---|
 | [docs/decisions/](docs/decisions/README.md) | Why it is as it is |
 | [docs/architecture/](docs/architecture/README.md) | The parts, the layers and the loops |
-| [ovcp/README.md](ovcp/README.md) | OVCP, the protocol, and OV DJ Engine |
+| [ovcp/OVCP.md](ovcp/OVCP.md) | OVCP, the protocol: every command and event, as it is on main |
+| [ovcp/README.md](ovcp/README.md) | OV DJ Engine: its setup, its files, and the index of its pages |
 | [requirements/](requirements/README.md) | What OV DJ must do, and the tests that check it |
 | [docs/gui-guide.md](docs/gui-guide.md) | How the screens look and behave |
 | [docs/acceptance-test.md](docs/acceptance-test.md) | What is tried by hand |
+
+**A change to OVCP** (a command, an event, a key in the state, a refusal's code) changes [the reference](ovcp/OVCP.md) in the same pull request: in its one
+place, not beside it. What is only proposed is an issue, and is never written there.

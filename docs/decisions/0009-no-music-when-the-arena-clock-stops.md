@@ -22,4 +22,4 @@ A contact from the arena's scoreboard tells OV DJ Engine when the game clock run
 
 ## Where it is in the code
 
-`ovcp/src/scoreboard.rs`, `ovcp/src/game.rs`, `ovcp/scripts/`, and [Match and OVR](../../ovcp/README.md#match-and-ovr). Requirement RP-210, acceptance test A61.
+`ovcp/src/scoreboard.rs`, `ovcp/src/game.rs`, `ovcp/scripts/`, and [The match](../../ovcp/OVCP.md#the-match). Requirement RP-210, acceptance test A61.

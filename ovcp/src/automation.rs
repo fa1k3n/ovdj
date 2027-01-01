@@ -5,7 +5,7 @@
 //! - An **instance** is a script with its parameters filled in, on or off. The same script may be there many times. The
 //!   instances belong to the show: sessions and game types have them.
 //! - Each instance that is on has a Lua of its own, with nothing in it but the language, some of `string`, `table`, `math` and
-//!   `utf8`, and `ovdj` (see `ovcp/README.md`). What could run long without the engine seeing it (patterns, `pcall`) is left out.
+//!   `utf8`, and `ovdj` (see `ovcp/docs/automation.md`). What could run long without the engine seeing it (patterns, `pcall`) is left out.
 //! - Every call has a limit of steps, time and memory. A script that fails, or goes over it, is off from there on: the reason is
 //!   in the log and on the instance, and the show goes on.
 //!
