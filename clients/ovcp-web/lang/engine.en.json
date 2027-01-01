@@ -64,6 +64,8 @@
   "refused.client_id": "that is not a Client ID: it has 32 letters and digits",
   "refused.spotify_device": "only the device that logged in can do that",
   "refused.spotify_not_kept": "the login could not be saved, perhaps as the card is full: it lasts until a restart",
+  "refused.spotify_not_yours": "Spotify only gives the songs of your own playlists: copy them to one of yours",
+  "refused.spotify_ask_again": "log in to Spotify once more: this login is from before OV DJ could read your playlists",
   "refused.spotify_unpaired": "a Spotify login on a portable kit belongs to a paired device",
   "refused.name": "a name has 1 to 60 characters",
   "refused.no_entry": "{lane} has no song number {n}: it has {count}",

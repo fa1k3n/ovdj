@@ -283,7 +283,9 @@ Item {
             OvcpViews.setJoin(g.addr, g.place, h.tool, h.sec)
             pick(g.addr, g.place, "join", h.tool)
             dropped = sel // chosen again, and in sight, when it is there
-        } else if (h.kind === "new")
+        } else if (h.all)
+            OvcpViews.dropLinked(g.addr, g.before)
+        else if (h.kind === "new")
             OvcpViews.insertSong(h.clip, g.addr, g.place, g.joined)
         else if (h.kind === "mix" || (h.alone && !g.joined))
             OvcpViews.moveMix(h.addr, h.mix, g.addr, g.before)

@@ -133,6 +133,8 @@ pub async fn run(sp: &Arc<Spotify>, op: &JobOp) -> Done {
             }
             match sp.lookup(&link).await {
                 Ok(t) => Done::Tracks(t),
+                Err(e) if e == spotify::NOT_YOURS => Done::Because(404, msg!("refused.spotify_not_yours")),
+                Err(e) if e == spotify::ASK_AGAIN => Done::Because(503, msg!("refused.spotify_ask_again")),
                 Err(e) => refused(lookup_code(&e), format!("{l}: {e}")),
             }
         }
@@ -174,7 +176,7 @@ mod tests {
         assert_eq!(lookup_code("Cannot get the track: Not found"), 404);
     }
 
-    /// Requirements: RP-51.
+    /// Requirements: RP-51, RP-242.
     #[tokio::test]
     async fn the_simulation_answers_jobs() {
         let (tx, _rx) = mpsc::unbounded_channel();
@@ -190,6 +192,11 @@ mod tests {
         let length = JobOp::Length { clip: format!("spotify:album:{id}"), then: crate::line::Command::Version };
         assert_eq!(run(&sp, &length).await, Done::Refused(404), "only a track has a length");
         assert_eq!(run(&sp, &JobOp::Link("nonsense".into())).await, Done::Refused(403));
+        // a playlist that Spotify does not give, and one that a login from before #922 cannot read (RP-242)
+        for (of, code) in [("0000", 404), ("0002", 503)] {
+            let list = JobOp::Link(format!("https://open.spotify.com/playlist/{of}{}", &id[4..]));
+            assert!(matches!(run(&sp, &list).await, Done::Because(c, _) if c == code), "{of}");
+        }
         let want = spotify::Wanted { title: "Rock".into(), artist: "The Rink".into(), ms: 100_000, isrc: None };
         let Done::Found(f) = run(&sp, &JobOp::Find(want)).await else { panic!("suggestions") };
         assert_eq!(f[0].track.title, "Rock");

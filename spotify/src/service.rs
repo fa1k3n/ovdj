@@ -652,7 +652,9 @@ impl Spotify {
             };
             let until = std::time::Instant::now() + t.expires_in().unwrap_or(Duration::from_secs(3600));
             let saved = Saved { client_id, refresh, user: None };
-            self.web_login(turn, saved, Some(webapi::Token { access, until })).await;
+            let given = t.scopes().map(|s| s.iter().map(|s| s.as_str()).collect::<Vec<_>>().join(" "));
+            let playlists = webapi::reads_playlists(given.as_deref());
+            self.web_login(turn, saved, Some(webapi::Token { access, until, playlists })).await;
         }
         #[cfg(not(feature = "browser"))]
         let _ = (turn, client_id, access);
@@ -748,12 +750,20 @@ impl Spotify {
     /// Look up a link's tracks (SP-06, SP-07).
     pub async fn lookup(&self, link: &Link) -> Result<Vec<Track>, String> {
         if self.sim {
-            return Ok(sim_tracks(link));
+            return match crate::sim_refused(link) {
+                Some(why) => Err(why.into()),
+                None => Ok(sim_tracks(link)),
+            };
         }
         #[cfg(feature = "browser")]
         {
             let token = self.access().await?;
-            webapi::lookup(&self.http, &token, link).await
+            let found = webapi::lookup(&self.http, &token, link).await;
+            let old = || async { self.web.lock().await.as_ref().and_then(|(_, t)| t.as_ref()).is_some_and(|t| !t.playlists) };
+            match found {
+                Err(e) if e == crate::NOT_YOURS && old().await => Err(crate::ASK_AGAIN.into()),
+                f => f,
+            }
         }
         #[cfg(not(feature = "browser"))]
         Err(msg!("spotify.not_built").to_string())

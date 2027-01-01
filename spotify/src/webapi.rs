@@ -5,10 +5,18 @@ use std::time::{Duration, Instant};
 
 use serde_json::Value;
 
-use crate::{Found, Kind, Link, MAX_TRACKS, TOKEN, Track, Wanted, likeliest};
+use crate::{Found, Kind, Link, MAX_TRACKS, NOT_YOURS, TOKEN, Track, Wanted, likeliest};
 
-/// What the web player needs: playing, and reading the account's name.
-pub const SCOPES: &[&str] = &["streaming", "user-read-email", "user-read-private", "user-read-playback-state", "user-modify-playback-state"];
+/// What the web player needs: playing, and reading the account's name; and for a playlist's link the account's own playlists (#922).
+pub const SCOPES: &[&str] = &[
+    "streaming",
+    "user-read-email",
+    "user-read-private",
+    "user-read-playback-state",
+    "user-modify-playback-state",
+    "playlist-read-private",
+    "playlist-read-collaborative",
+];
 /// How [`refresh`] fails when there is no way to Spotify now, and when the login is no longer one.
 pub const AWAY: &str = "Cannot reach Spotify";
 pub const EXPIRED: &str = "The Spotify login has expired. Log in again.";
@@ -19,6 +27,8 @@ pub use crate::login::Saved;
 pub struct Token {
     pub access: String,
     pub until: Instant,
+    /// The login may read the account's private playlists.
+    pub playlists: bool,
 }
 
 impl Token {
@@ -58,7 +68,12 @@ pub fn token_from(v: &Value, saved: &mut Saved) -> Result<Token, String> {
         saved.refresh = r.to_string();
     }
     let secs = v["expires_in"].as_u64().unwrap_or(3600);
-    Ok(Token { access, until: Instant::now() + Duration::from_secs(secs) })
+    Ok(Token { access, until: Instant::now() + Duration::from_secs(secs), playlists: reads_playlists(v["scope"].as_str()) })
+}
+
+/// By the leave that Spotify says it gave; when it does not say, what was asked for.
+pub fn reads_playlists(scope: Option<&str>) -> bool {
+    scope.is_none_or(|s| s.split_whitespace().any(|s| s == "playlist-read-private"))
 }
 
 async fn get(http: &reqwest::Client, token: &str, url: &str) -> Result<Value, (u16, String)> {
@@ -151,8 +166,13 @@ pub async fn lookup(http: &reqwest::Client, token: &str, link: &Link) -> Result<
                 url = Some(format!("{API}/playlists/{id}/tracks?limit=100"));
                 continue;
             }
+            // which of them it is for another's playlist is not written anywhere
+            Err((403 | 404, _)) if link.kind == Kind::Playlist => return Err(NOT_YOURS.into()),
             Err((_, e)) => return Err(format!("Cannot get the {what}: {e}")),
         };
+        if link.kind == Kind::Playlist && !v["items"].is_array() {
+            return Err(NOT_YOURS.into()); // only its name and cover
+        }
         let (tracks, next) = if link.kind == Kind::Album && v["tracks"].is_object() {
             album_art = art(&v["images"]);
             page(&v["tracks"])
@@ -268,6 +288,8 @@ mod tests {
     fn tokens_from_spotify() {
         let mut s = Saved { client_id: "c".into(), refresh: "r1".into(), user: None };
         let tok = token_from(&json!({"access_token": "a", "expires_in": 3600}), &mut s).unwrap();
+        assert!(tok.playlists);
+        assert!(reads_playlists(Some(&SCOPES.join(" "))) && !reads_playlists(Some("streaming user-read-private")), "a login from before #922");
         assert!(tok.fresh());
         assert_eq!(s.refresh, "r1", "kept when Spotify sends no new one");
         token_from(&json!({"access_token": "a", "expires_in": 30, "refresh_token": "r2"}), &mut s).map(|t| assert!(!t.fresh())).unwrap();

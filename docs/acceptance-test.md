@@ -1848,6 +1848,21 @@ Needs: C1 on an iPad, and a phone. Spotify (A32) for step 4.
 6. On the iPad, in its own settings, turn on **Accessibility › Motion › Reduce Motion**. → The meter alone, and nothing else moves. Turn it off.
 
 
+### C16. A Spotify playlist on a shortcut **[HW]**
+
+Covers: DC-197, RW-65, RP-242
+Needs: a Spotify login from before this version, a private playlist of your own, the link to a friend's playlist and to one of Spotify's own, and an
+album's. For private listening: see A32.
+
+1. On a tablet, open **Queue** and paste the link to your own private playlist in the library's field. → It asks you to log in to Spotify once more.
+2. Log out and in again in **Setup › Spotify**. → Spotify's page also asks for leave to read your playlists. Paste the link again. → Its songs are
+   there, with **All … songs** first.
+3. Tap **All … songs** and then **Add to Break music**. → They are last on Break music, in the playlist's order. Play it. → The first one plays.
+4. Paste the friend's link, and then Spotify's own. → Each says that Spotify only gives the songs of your own playlists.
+5. Paste the album's link. → Its songs are there.
+6. In OV DJ Desktop, open **Set list**, paste your playlist's link in the song list and drag **All … songs** to a lane. Press **Undo**. → They are
+   there, and gone again.
+
 ## Part D. Two computers: Engine and the desk
 
 The Engine computer is one with loudspeakers. The desk is the laptop. Both are on the same network. Install both from the same build. On
@@ -2854,6 +2869,7 @@ Write **OK**, **Fail** or **Skipped**, and a few words.
 | C13 | The check before a game on the screen | phone or tablet [HW] | |
 | C14 | Plan the songs on a tablet and a phone | tablet and phone [HW] | |
 | C15 | The landscape and the level meter on a tablet | iPad and phone, Spotify [HW] | |
+| C16 | A Spotify playlist on a shortcut | tablet and laptop [HW], Spotify Premium | |
 | D1 | Pair the desk with Engine | Engine computer, laptop [HW] [2 PC] | |
 | D2 | The headphones on the laptop | Engine computer, laptop, headphones [HW] [2 PC] | |
 | D3 | Talk to the arena | Engine computer, laptop, microphone [HW] [2 PC] | |

@@ -4,7 +4,7 @@ import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import { texts } from './words.mjs';
 const { kindOf, qrSvg, whoScored, whoTyped, wrongOwn, networkCommand, gameOn, beforeGame, troubleKeys, stillClosed, feedOf, feedText, split, quote, Framer, anyDucked, announceCommands, stopCommands, padCommand, newGameCommand, resendsItself, stopNowCommands,
-  stoppableLanes, stopOrder, groupsOf, nextUp, nextEffectAddr, gameTypePreview, gameTypeFile, gameTypeWords, gameTypeIn, refusalReason, laneSound, addToLane, removeFromLane, comingUp, entryNow, cueOnLane, laneMixes, planAdd, planMove, planTake, padLayout, sheetDefaultHeight, personName, readoutOrder,
+  stoppableLanes, stopOrder, groupsOf, nextUp, nextEffectAddr, gameTypePreview, gameTypeFile, gameTypeWords, gameTypeIn, refusalReason, laneSound, addToLane, removeFromLane, comingUp, entryNow, cueOnLane, laneMixes, planAdd, planAddAll, isLink, linkSays, planMove, planTake, padLayout, sheetDefaultHeight, personName, readoutOrder,
   lineupState, startOf, waveBars, setupNote, laneTime, laneRuns, standbyPlan, teamsCommand, clockCommand, nextPeriod, nextPeriodText, formatLabel, formatBreak, handsOver, handOverOf, coverLayer, howOver, ARMS, spotifySays, accountOf,
   tr, languageOf, setLanguage, told, toldRefusal } = createRequire(import.meta.url)('../app.js');
 
@@ -331,6 +331,13 @@ assert.equal(addToLane('1-60', 'goals/a b'), 'LOADBG 1-60 "goals/a b"');
 assert.equal(removeFromLane('1-60', 2), 'CLEAR 1-60 2');
 assert.equal(cueOnLane('2-20', 'sfx/x'), 'LOADBG 2-20 sfx/x REPLACE');
 // RW-05: the pads get 44 to 245 px a row, on a phone at least 84; low ones are drawn on a line.
+// RW-65: a link in the Queue's library, and all its songs on a shortcut (#922)
+assert.deepEqual(['https://open.spotify.com/playlist/x', ' spotify:album:x', 'HTTP://x', 'spotify', 'http'].map(isLink), [true, true, true, false, false]);
+assert.deepEqual(planAddAll(['spotify:track:a', 'b c'], '1-50', [], Infinity), ['LOADBG 1-50 spotify:track:a PLAN 1', 'LOADBG 1-50 "b c" PLAN 2']);
+assert.deepEqual(planAddAll(['a', 'b'], '1-50', [{ first: 0, songs: [1, 2] }, { first: 2, songs: [3] }], 1), ['LOADBG 1-50 a PLAN 3', 'LOADBG 1-50 b PLAN 4']);
+assert.equal(linkSays({ code: 404, text: 'STREAMING ERROR only yours', refusal: 'refused.spotify_not_yours' }, { state: 'ready' }), 'Only yours.');
+assert.equal(linkSays({ code: 503, text: 'STREAMING FAILED x' }, { state: 'out' }), 'Log in to Spotify first, in Setup › Spotify.');
+assert.equal(linkSays({ code: 503, text: 'STREAMING FAILED x' }, { state: 'off' }), 'This OV DJ Engine has no Spotify.');
 // Remove in Media: the entry that was pressed, where it is now (#884)
 assert.deepEqual(comingUp({ background: { clip: 'a' }, waiting: [{ clip: 'b' }] }), ['a', 'b']);
 assert.deepEqual(comingUp({ background: null }), []);
