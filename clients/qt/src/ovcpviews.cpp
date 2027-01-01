@@ -75,8 +75,8 @@ void OvcpViews::send(const QString &cmd, const QString &what, Then then) {
 }
 
 void OvcpViews::refusal(const OvcpMessage &m, const QString &what) {
-    if (m.code == 503)
-        emit toast(tr("This device may not do that (pair it with Engine)"));
+    if (const QString no = mayNot(m); !no.isEmpty())
+        emit toast(no);
     else if (!m.ok())
         emit toast(QString("%1: %2").arg(what, reason(m)));
 }
@@ -388,8 +388,7 @@ void OvcpViews::readGames() {
     send("MATCH GAMES", tr("Games"), [this](const OvcpMessage &m) {
         if (!m.ok()) {
             m_gamesNote = m.code == 501 ? tr("Engine reads no game list (it is built without %1).").arg(ovr().value("name").toString())
-                        : m.code == 503 ? tr("This device may not do that (pair it with Engine)")
-                                        : tr("No game list: %1").arg(reason(m));
+                        : !mayNot(m).isEmpty() ? mayNot(m) : tr("No game list: %1").arg(reason(m));
             m_gameRows = {};
         } else {
             m_gameRows = QJsonDocument::fromJson(m.body.value(0).toUtf8()).array();
@@ -1364,6 +1363,8 @@ bool OvcpViews::add(const QString &addr, const QString &text) {
     return true;
 }
 
+
+double OvcpViews::songLength(const QString &clip) const { return m_client->clipLength(clip) / 1000.0; }
 
 bool OvcpViews::hasSong(const QString &clip) const {
     return clip.startsWith("spotify:") || m_client->clips().isEmpty() || m_client->clips().contains(clip) || m_client->venueClips().contains(clip);

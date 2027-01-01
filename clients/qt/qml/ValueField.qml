@@ -7,32 +7,28 @@ Column {
     id: f
     property string name
     property alias label: head.text
-    property string value
+    property alias value: box.value
+    property alias whose: box.whose // the song or the automation it belongs to
     property int wide: 72
-    signal typed(string text)
+    signal typed(string text, string whose)
     signal stepped(int by)
     signal done() // the keys go back to the page
     spacing: 1
     Txt { id: head; px: 11; color: Rink.mute }
-    Field {
+    TypedField {
         id: box
         objectName: f.name
-        property bool mine: false // written in, and not taken yet
+        all: true
         width: f.wide; implicitHeight: 28; leftPadding: 7; rightPadding: 4; topPadding: 0; bottomPadding: 0
         font.pixelSize: 15; font.weight: Font.Bold; font.features: { "tnum": 1 }
         verticalAlignment: TextInput.AlignVCenter
-        Binding on text { when: !box.activeFocus; value: f.value; restoreMode: Binding.RestoreNone }
-        onActiveFocusChanged: if (!activeFocus) take(); else if (!mine) { text = f.value; selectAll() }
-        function take() { const t = text.trim(); if (mine && t !== f.value) f.typed(t); mine = false }
-        onTextChanged: mine = text !== f.value
-        onAccepted: { take(); f.done() }
-        Keys.onEscapePressed: { text = f.value; f.done() }
+        onTyped: (text, whose) => f.typed(text, whose)
+        onDone: f.done()
         Keys.onPressed: e => {
             if (e.key !== Qt.Key_Up && e.key !== Qt.Key_Down) return
             e.accepted = true
-            text = f.value
+            mine = false; text = value
             f.stepped((e.key === Qt.Key_Up ? 1 : -1) * (e.modifiers & Qt.ShiftModifier ? 10 : 1))
         }
-        Connections { target: f; function onValueChanged() { if (box.activeFocus && !box.mine) { box.text = f.value; box.selectAll() } } }
     }
 }
