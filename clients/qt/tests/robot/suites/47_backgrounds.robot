@@ -85,6 +85,17 @@ A Party Shows No Score And No Clock
     Should Not Be Visible    ovcp-score
     Should Not Be Visible    ovcp-score-editor
     Take Screenshot    show-none
+    Go To Setup    look
+    Click    skin-light
+    Go To    in-game
+    Take Screenshot    show-none-light
+    Go To    sessions
+    Click    gt-saveas
+    Item Property Should Be    gt-show-score    on    false
+    Take Screenshot    show-switches-light
+    Go To Setup    look
+    Click    skin-dark
+    Go To    in-game
     # the score alone
     OVCP Send    GAMETYPE SHOW SCORE ON
     Should Be Visible    ovcp-score-home
