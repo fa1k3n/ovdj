@@ -286,7 +286,8 @@ class Updates(unittest.TestCase):
                 r = self.do("take", file, timeout=10, preexec_fn=lambda: resource.setrlimit(resource.RLIMIT_AS, (200 << 20,) * 2))
                 self.assertIn("no: damaged\n", r.stderr)
 
-    def test_the_stick(self):
+    def slot(self):
+        """Where a stick is put in, with these files on it and no others."""
         def put(*files):
             for f in (self.t / "stick").iterdir():
                 f.unlink()
@@ -301,6 +302,10 @@ class Updates(unittest.TestCase):
         (self.t / "bin/blkid").write_text("#!/bin/sh\necho ntfs\n")
         for c in ("mount", "umount", "blkid"):
             (self.t / "bin" / c).chmod(0o755)
+        return put
+
+    def test_the_stick(self):
+        put = self.slot()
         self.assertEqual((put().returncode, self.log()), (0, ""))
         # one for others does not hide the one for this kit
         self.assertEqual(put(self.nightly("1.9.0.1"), self.make("1.8", arch="riscv64"), self.make("1.2"), self.make()).returncode, 0)
@@ -310,6 +315,67 @@ class Updates(unittest.TestCase):
         n = self.log()
         self.assertEqual((put(self.make("1.2")).returncode, self.log()), (0, n))
         self.assertIn("no: nightly", put(self.nightly("1.9.0.1")).stderr)
+
+    def test_a_stick_that_somebody_said_not_now_to(self):
+        put = self.slot()
+        def waits(*how):
+            self.engine.says = "plays"
+            p = subprocess.Popen([sys.executable, UPDATE, *how], env=self.env)
+            for _ in range(300):
+                if json.loads((self.t / "told").read_text() if (self.t / "told").exists() else "{}").get("state") == "waiting":
+                    return p
+                time.sleep(0.1)
+            self.fail("it does not wait for the song")
+        def no():
+            """The stick is in, a song plays, and somebody presses Not now."""
+            p = waits("stick", "/dev/stick")
+            p.terminate()
+            p.wait()
+            self.assertEqual(self.do("later").returncode, 0)
+            self.engine.says = "quiet"
+        put()
+        first, second = self.make(), self.make("1.2")
+        first.rename(self.t / "stick" / first.name)
+        no()
+        # the next start, with the stick left in: nothing, and it is there for whoever asks (#889)
+        for _ in range(2):
+            self.do("start")
+            self.assertIn("no: not-now", self.do("stick", "/dev/stick").stderr)
+            self.assertEqual((self.state()["state"], self.state()["version"], self.log()), ("ready", "1.1", ""))
+        # a no to the next one too is no yes to the first
+        second.rename(self.t / "stick" / second.name)
+        no()
+        self.assertEqual(self.state()["version"], "1.2")
+        (self.t / "stick" / second.name).unlink()
+        self.assertIn("no: not-now", self.do("stick", "/dev/stick").stderr)
+        self.assertEqual((self.state()["version"], self.log()), ("1.2", ""))
+        # a device asks for it, and it waits for a song; a power cut then is no no
+        p = waits("install")
+        p.kill()
+        p.wait()
+        self.engine.says = "quiet"
+        self.do("start")
+        self.assertIn("ovdj-update-install.service", self.log())
+        self.assertEqual(self.do("install").returncode, 0)
+        self.assertEqual(self.state()["state"], "restarting")
+        self.runs("1.2")
+        # and a newer one is installed with nobody asking, as ever
+        self.assertEqual(put(self.make("1.3")).returncode, 0)
+        self.assertEqual((self.state()["state"], self.state()["version"]), ("restarting", "1.3"))
+
+    def test_a_no_is_kept_when_another_update_comes_to_nothing(self):
+        put = self.slot()
+        self.do("take", self.make())
+        self.do("later")
+        self.assertIn("no: same", self.do("take", self.make("1.0")).stderr)
+        # a device that stops half way
+        subprocess.run([sys.executable, UPDATE, "take", "-"], env=self.env, input=self.make("1.2").read_bytes()[:200_000], capture_output=True)
+        self.assertEqual(self.state()["state"], "none")
+        # it is there again for whoever asks, and no more than that
+        self.assertIn("no: not-now", put(self.make()).stderr)
+        self.assertEqual((self.state()["state"], self.state()["version"], self.log()), ("ready", "1.1", ""))
+        self.assertEqual(self.do("install").returncode, 0)
+        self.assertEqual(self.state()["state"], "restarting")
 
     def release(self, *args, answer=""):
         return subprocess.run([sys.executable, RELEASE, *map(str, args)], env=self.env | {"OVDJ_RELEASE_REPO": str(self.t / "repo")}, input=answer, capture_output=True, text=True)

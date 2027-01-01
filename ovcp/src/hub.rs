@@ -1750,8 +1750,9 @@ impl Hub {
                 let before = self.core.sport.clone();
                 let first = self.core.channels.values().all(|c| c.lanes.is_empty());
                 let loaded = gametype::load(&mut self.core, &gt, spotify_on)?;
-                // Of another sport, without a format of its own: not that of the sport before.
-                let other = before.is_some() && gt.sport.is_some() && before != gt.sport;
+                // Of another sport, without a format of its own: not that of the sport before. Nor is one left behind by what is no game.
+                let no_game = !gt.show.score && !gt.show.clock;
+                let other = no_game || before.is_some() && gt.sport.is_some() && before != gt.sport;
                 let format = gt.game.clone().or_else(|| other.then(Format::default)).unwrap_or_else(|| self.game.format.clone());
                 if first {
                     // the lanes of an engine that had none: no game was played with others, and one may have been chosen (`--game`)
@@ -4646,6 +4647,74 @@ mod tests {
         assert_eq!([left(100, 0), left(130, 0)], [None, Some(50)]);
         // half a minute forward; then two back, where it is too early, and it comes again
         assert_eq!([left(131, 30), left(132, -120), left(290, -120)], [Some(19), None, Some(10)]);
+    }
+
+    /// Requirements: RP-241 (#921).
+    #[test]
+    fn a_lane_is_played_at_a_time_to_the_second_and_again_when_the_clock_is_set() {
+        let (mut h, id, by) = hub_with_a_clock_to_set();
+        h.line(id, "LOADBG 1-60 goals/a", 0);
+        h.line(id, "AUTOMATION ADD lane-at PARAMS {\"lane\":\"1-60\",\"time\":\"18:02:50\"}", 0);
+        let mut at = 0;
+        // when it began, in seconds
+        let mut began = |h: &mut Hub, to: u64, set: i64| {
+            by.store(set * 1_000, std::sync::atomic::Ordering::Relaxed);
+            let all: Vec<u64> = (at * 1_000..to * 1_000)
+                .step_by(50)
+                .filter(|now| h.tick(*now).audio.iter().any(|a| matches!(a, Audio::Start { .. })))
+                .map(|now| now / 1_000)
+                .collect();
+            at = to;
+            all
+        };
+        assert_eq!(began(&mut h, 300, 0), [170], "once");
+        h.line(id, "STOP 1-60", 300_000);
+        h.line(id, "LOADBG 1-60 goals/a", 300_000);
+        // back to 18:02:00, and half a minute forward when it is nearly there
+        assert_eq!((began(&mut h, 310, -180), began(&mut h, 400, -150)), (vec![], vec![320]));
+        // it plays already
+        h.line(id, "AUTOMATION SET 1 PARAMS {\"lane\":\"1-60\",\"time\":\"18:05:00\"}", 400_000);
+        h.line(id, "PLAY 1-60 goals/a", 440_000);
+        assert_eq!(began(&mut h, 460, -150), Vec::<u64>::new());
+        assert!(errors(&h).iter().all(String::is_empty), "{:?}", errors(&h));
+    }
+
+    /// Requirements: RP-241 (#921). The lane as the Party preset has it: it does not start over by itself.
+    #[test]
+    fn a_countdown_that_was_tried_plays_at_midnight_every_day() {
+        let (mut h, id, by) = hub_with_a_clock_to_set();
+        h.core.media.insert("goals/b".into(), ClipInfo { length: 90_000, title: None, artist: None, art: None, ..Default::default() });
+        h.line(id, "LANE ADD 1-90 Countdown AUTO ON", 0);
+        h.line(id, "LOADBG 1-90 goals/a", 0);
+        h.line(id, "LOADBG 1-90 goals/b", 0);
+        // it is 18:00: on to 23:58, and the next day too
+        const TO_358: i64 = (5 * 60 + 58) * 60;
+        by.store(TO_358 * 1_000, std::sync::atomic::Ordering::Relaxed);
+        h.line(id, "AUTOMATION ADD lane-at PARAMS {\"lane\":\"1-90\",\"time\":\"23:59:50\"}", 0);
+        // what began until then, and when, in seconds
+        let began = |h: &mut Hub, from: u64, to: u64| -> Vec<(u64, String, u64)> {
+            let starts = |now: u64, o: Out| {
+                let of = |a| if let Audio::Start { clip, from, .. } = a { Some((now / 1_000, clip, from)) } else { None };
+                o.audio.into_iter().filter_map(of).collect::<Vec<_>>()
+            };
+            (from * 1_000..to * 1_000).step_by(50).flat_map(|now| starts(now, h.tick(now))).collect()
+        };
+        // tried, and it has played all it has
+        h.line(id, "PLAY 1-90", 1_000);
+        h.line(id, "STOP 1-90", 2_000);
+        h.line(id, "PLAY 1-90", 3_000);
+        h.line(id, "STOP 1-90", 4_000);
+        assert_eq!(h.line(id, "PLAY 1-90", 5_000).lines[0].1.split(' ').next(), Some("404"));
+        assert_eq!(began(&mut h, 5, 115)[..1], [(110, "goals/a".into(), 0)]);
+        // the day after, with the song left on pause
+        h.line(id, "PAUSE 1-90", 115_000);
+        by.store((TO_358 + 24 * 3600 - 120) * 1_000, std::sync::atomic::Ordering::Relaxed);
+        assert_eq!(began(&mut h, 120, 235)[..1], [(230, "goals/a".into(), 0)]);
+        // a time just after midnight is waited for from before it
+        h.line(id, "STOP 1-90", 236_000);
+        h.line(id, "AUTOMATION SET 1 PARAMS {\"time\":\"00:00:20\"}", 236_000);
+        assert_eq!(began(&mut h, 237, 265)[..1], [(260, "goals/b".into(), 0)]);
+        assert!(errors(&h).iter().all(String::is_empty), "{:?}", errors(&h));
     }
 
     /// Requirements: RP-197.
