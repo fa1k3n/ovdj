@@ -505,12 +505,12 @@ STATUS: Implemented
 PRIORITY: M
 VERIFICATION: T
 CLAUSE: EN 18031-1 6.5; EN 18031-1 6.9.3
-ISSUES: #664
+ISSUES: #664, #834
 DECISION: 0016
 TITLE: The box's own key
-STATEMENT: The box makes its key and certificate itself at the first start. The key never leaves it, and emptying the box removes it.
+STATEMENT: The box makes its key and certificate itself at the first start. The key never leaves it, and emptying the box removes it. A start with a clock that is behind changes neither.
 CARRIED_OUT_BY: RP-232
-VERIFIED_BY: ovcp/src/secure.rs (the_key_stays_when_the_certificate_is_made_anew); packaging/kit/test.sh; packaging/kit/test_empty.py; G15 step 7
+VERIFIED_BY: ovcp/src/secure.rs (the_key_stays_when_the_certificate_is_made_anew); ovcp/src/secure.rs (a_clock_that_is_behind_changes_no_certificate); packaging/kit/test.sh; packaging/kit/test_empty.py; G15 step 7
 
 [REQUIREMENT]
 UID: SEC-36
