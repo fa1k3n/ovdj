@@ -447,22 +447,22 @@ UID: KT-39
 STATUS: Implemented
 PRIORITY: S
 VERIFICATION: T, D
-ISSUES: #764, #770
+ISSUES: #764, #770, #840
 TITLE: The page Pair
-STATEMENT: The page Pair has a QR code and the PIN, large. A phone that reads the code is paired, with nothing to type. A phone with iOS and one with Android read it from 5 to 10 cm.
+STATEMENT: The page Pair has a QR code and the PIN, large. A phone that reads the code is paired, with nothing to type. The code leads to the box on the network that it is on now: for some seconds after a change there is none. A phone with iOS and one with Android read it from 5 to 10 cm.
 CARRIED_OUT_BY: RP-233, RP-234
-VERIFIED_BY: packaging/kit/test_panel.py; G2 step 7; G12 step 15
+VERIFIED_BY: packaging/kit/test_panel.py; G2 step 7; G12 step 15; G12 step 18
 
 [REQUIREMENT]
 UID: KT-40
 STATUS: Implemented
 PRIORITY: S
 VERIFICATION: T, D
-ISSUES: #764, #737
+ISSUES: #764, #737, #890
 TITLE: The page Status
-STATEMENT: The page Status has the temperature, the network with its signal as bars, which connection carries the internet, how many devices are connected, and the sound card, by the same numbers as Health.
+STATEMENT: The page Status has the temperature, the network with its signal as bars, which connection carries the internet, how many devices are connected, and the sound card, by the same numbers as Health. The box's own Wi-Fi has the name that it has now, also when it was changed a moment ago.
 CARRIED_OUT_BY: RP-234
-VERIFIED_BY: packaging/kit/test_panel.py; G12 step 16
+VERIFIED_BY: packaging/kit/test_panel.py; G12 step 16; G12 step 17
 
 [REQUIREMENT]
 UID: KT-41

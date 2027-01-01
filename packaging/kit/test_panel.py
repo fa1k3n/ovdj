@@ -788,6 +788,53 @@ while True:
         self.start()
         self.shows("wkmfr-tbqzd-hnxya", "Password for the Wi-Fi", within=20)
 
+    def test_status_has_the_name_that_the_wifi_has_now(self):
+        self.engine.network = {"wifi": "own", "own": "OV DJ", "password": "wkmfr-tbqzd-hnxya"}
+        (self.t / "network").write_text("wifi own\naddress 10.42.0.1\n")
+        self.engine.status = READY["engine"] | {"screens": 0}
+        self.start()
+        self.shows("wkmfr-tbqzd-hnxya", within=20)
+        # from a phone, which comes back on the new one: the file says nothing of it
+        self.engine.network = {"wifi": "own", "own": "Norrvik", "password": "wkmfr-tbqzd-hnxya"}
+        self.engine.status = READY["engine"] | {"screens": 1}
+        time.sleep(2)  # the display has seen that there is one
+        self.shows("Ready", no=("Password for the Wi-Fi",))
+        self.push(), self.push()
+        self.shows("Norrvik, its own", within=3)
+        # and while the page is there
+        self.engine.network = {"wifi": "own", "own": "Rink 2", "password": "wkmfr-tbqzd-hnxya"}
+        self.shows("Rink 2, its own", within=13)
+
+    def test_ready_has_the_new_name_when_the_last_device_has_gone(self):
+        self.engine.network = {"wifi": "own", "own": "OV DJ", "password": "wkmfr-tbqzd-hnxya"}
+        self.engine.status = READY["engine"] | {"screens": 0}
+        self.start()
+        self.shows("wkmfr-tbqzd-hnxya", within=20)
+        self.engine.status = READY["engine"] | {"screens": 1}
+        time.sleep(2)  # the display has seen that there is one
+        self.shows("Ready", no=("Password for the Wi-Fi",))
+        self.engine.network = {"wifi": "own", "own": "Norrvik", "password": "bcdfg-hjkmn-pqrst"}
+        self.engine.status = READY["engine"] | {"screens": 0}
+        self.shows("Norrvik", "bcdfg-hjkmn-pqrst", within=20)
+
+    def test_no_code_for_the_network_that_it_was_on(self):
+        """Engine looks at the network every other second, and makes its links for the one that it knows (#840)."""
+        self.engine.network = {"wifi": "own", "own": "OV DJ", "password": "wkmfr-tbqzd-hnxya"}
+        (self.t / "network").write_text("wifi own\naddress 10.42.0.1\n")
+        self.start()
+        self.shows("ovdj.local")
+        self.push()
+        self.shows("Pair a phone", "048 213", within=2)
+        time.sleep(1)
+        self.assertEqual(self.engine.links, 1)
+        (self.t / "network").write_text("wifi venue\nvenue Norrvik\naddress 192.168.7.31\n")
+        time.sleep(3)
+        self.assertEqual(self.engine.links, 1, "not before Engine knows")
+        without = sum(d > 0 for r in self.shows("Pair a phone", "048 213", within=1) for d in r)
+        time.sleep(3)
+        self.assertEqual(self.engine.links, 2)
+        self.assertGreater(sum(d > 0 for r in self.shows("Pair a phone", "048 213", within=1) for d in r), without + 200, "the code is there again")
+
     def test_the_venues_network_that_is_gone_wakes_it(self):
         self.env |= {"OVDJ_PANEL_DIM": "1", "OVDJ_PANEL_SAVE": "2"}
         self.start()
