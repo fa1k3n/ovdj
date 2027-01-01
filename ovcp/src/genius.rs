@@ -30,15 +30,19 @@ struct Times {
     regular: u32,
     length: u32,
     overtime: u32,
+    /// The site says how long they are.
+    said: bool,
 }
 
 impl Times {
     fn of(v: &Value) -> Times {
-        let minutes = |k: &str, or: u32| num(&v[k]).filter(|m| (1..=60).contains(m)).unwrap_or(or) * 60;
+        let of = |k: &str| num(&v[k]).filter(|m| (1..=60).contains(m));
+        let minutes = |k: &str, or: u32| of(k).unwrap_or(or) * 60;
         Times {
             regular: num(&v["periodsMax"]).filter(|n| (1..=8).contains(n)).unwrap_or(4),
             length: minutes("periodLengthREGULAR", 10),
             overtime: minutes("periodLengthOVERTIME", 5),
+            said: of("periodLengthREGULAR").is_some(),
         }
     }
 
@@ -143,6 +147,8 @@ pub fn parse_game(json: &str) -> Option<(Page, Roster)> {
         period: Some(begun),
         regular: times.regular,
         clock: clock.map(mmss),
+        total: true,
+        span: (begun > 0 && times.said).then(|| times.span(begun)),
         final_: over,
         home: team(names.0, &code.0),
         away: team(names.1, &code.1),
@@ -318,6 +324,10 @@ mod tests {
         (v["period"], v["periodType"], v["clock"]) = (1.into(), "OVERTIME".into(), "04:00".into());
         let (page, _) = parse_game(&v.to_string()).unwrap();
         assert_eq!((page.period, page.clock.as_deref(), page.final_), (Some(5), Some("41:00"), false));
+        assert_eq!(page.span, Some((2400, 300)), "as the site has it (#870)");
+        v.as_object_mut().unwrap().remove("periodLengthREGULAR");
+        let page = parse_game(&v.to_string()).unwrap().0;
+        assert_eq!((page.total, page.span), (true, None), "not made up when the site does not say");
     }
 
     /// Requirements: RP-216.

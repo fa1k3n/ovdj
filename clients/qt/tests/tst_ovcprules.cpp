@@ -249,6 +249,13 @@ private slots:
         // the clock by hand (#687), written within the period and sent as the total time
         const QJsonObject handball{{"periods", 2}, {"length", "30:00"}, {"overtime", "none"}}, open{{"periods", 2}, {"length", "20:00"}, {"overtime", "open"}};
         QCOMPARE(clockCommand("28:55", 1, handball), "MATCH SET CLOCK 28:55");
+        // the site's periods are shorter than the format's (#870)
+        const QJsonObject second{{"from", "25:00"}, {"length", "25:00"}};
+        QCOMPARE(clockInPeriod("28:00", 2, handball, second), "3:00");
+        QCOMPARE(clockInPeriod("30:00", 2, handball, second), "5:00");
+        QCOMPARE(periodLength(2, handball, second), 1500);
+        QCOMPARE(clockCommand("3:00", 2, handball, second), "MATCH SET CLOCK 28:00");
+        QCOMPARE(clockCommand("25:01", 2, handball, second), "");
         QCOMPARE(clockCommand("8:55", 2, handball), "MATCH SET CLOCK 38:55");
         QCOMPARE(clockCommand("855", 2, handball), "MATCH SET CLOCK 38:55");
         QCOMPARE(clockCommand(" 30.00 ", 2, handball), "MATCH SET CLOCK 60:00");

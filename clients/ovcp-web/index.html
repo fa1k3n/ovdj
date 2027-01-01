@@ -108,6 +108,7 @@
 
   <!-- Setup: everything that is set before a game -->
   <div class="setup" id="setup" hidden>
+    <div class="subwrap">
     <div class="subnav" id="subnav">
       <button data-page="gametype" class="on">Game type</button>
       <button data-page="game">Game</button>
@@ -118,6 +119,8 @@
       <button data-page="network" id="nettab" hidden>Network</button>
       <button data-page="spotify" id="spotifytab" hidden>Spotify</button>
       <button data-page="engine" id="enginetab" hidden>OV DJ Engine</button>
+    </div>
+    <button class="submore back" id="subprev" tabindex="-1" aria-hidden="true">‹</button><button class="submore onward" id="subnext" tabindex="-1" aria-hidden="true">›</button>
     </div>
     <div class="pages">
       <section class="page" data-page="gametype">
@@ -374,7 +377,7 @@
   s.onload = () => load(files.slice(1));
   s.onerror = () => { s.remove(); setTimeout(load, 1000, files); };
   document.body.append(s);
-})(['names.js', 'health.js', 'sound.js', 'app.js']);
+})(['names.js', 'health.js', 'sound.js', 'more.js', 'app.js']);
 </script>
 </body>
 </html>
