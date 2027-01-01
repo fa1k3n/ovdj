@@ -30,7 +30,7 @@ The steps are for the version this file came with: every change to OV DJ changes
 | A microphone (the laptop's own will do) | part D and E3 |
 | A USB stick, FAT or exFAT, with a name | part F |
 | Loudspeakers and an amplifier in the arena | part E |
-| A Raspberry Pi 4, its power supply and a **spare** SD card | part G |
+| A Raspberry Pi 4, its power supply and a **spare** SD card (or the box) | part G, C1 steps 8 to 12, and C2 |
 | A computer with Windows 10 or 11 | part H |
 | Spotify Premium and Firefox on the Engine computer | A32 to A35, F3 (H11 too, which needs no Firefox) |
 
@@ -2440,7 +2440,7 @@ Needs: G9, a laptop with OV DJ Desktop, and a published release newer than what 
 
 ### G14. The v1 box, built and tested **[HW]**
 
-Covers: RP-199, RP-207, RP-208, RP-209, RP-210, RP-213, RP-214, RP-220, RP-222, RP-224, RP-225, RP-229, RP-230, RP-231, RW-50, RW-52, DC-185, DC-186, DC-187, KT-1, KT-2, KT-3, KT-4, KT-5, KT-11, KT-12, KT-13, KT-14, KT-15, KT-16, KT-17, KT-18, KT-20, KT-21, KT-22, KT-23, KT-26, KT-29, KT-30, KT-44, KT-45, KT-46, KT-47, SEC-43
+Covers: RP-199, RP-207, RP-208, RP-209, RP-210, RP-213, RP-214, RP-220, RP-222, RP-224, RP-225, RP-229, RP-230, RP-231, RW-50, RW-52, DC-185, DC-186, DC-187, KT-1, KT-2, KT-3, KT-4, KT-5, KT-11, KT-12, KT-13, KT-14, KT-15, KT-16, KT-17, KT-18, KT-20, KT-21, KT-22, KT-23, KT-26, KT-29, KT-30, KT-44, KT-45, KT-46, KT-47, SEC-43, SEC-70
 The box as built (#147, #532), before any v2 idea. The owner froze v1 on 2026-12-28: Raspberry Pi 4 (4 GB), the PETG-CF case with the steel plate,
 the Noctua 40 mm fan, the Sound Blaster Play! 3 to the RCA jacks, the 3.12" SSD1322 display, the green lamp, the front button, the lit power rocker, the scoreboard
 input (PC817), the MT7612U Wi-Fi with its antenna, the front USB socket, LAN. Each step is **pass** or **fail**; write down the numbers. A fail is fixed, or
