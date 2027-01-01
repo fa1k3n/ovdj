@@ -45,6 +45,8 @@ class OvcpClient : public QObject {
     Q_PROPERTY(bool connected READ connected NOTIFY connectedChanged)
     /// What the server lets this computer do (#208): "full", "readonly", "none" (it must be paired first), "" (not said yet).
     Q_PROPERTY(QString access READ access NOTIFY accessChanged)
+    /// Its role there (#846): "admin", "dj", "volunteer" or "viewer"; "" while it is not let in.
+    Q_PROPERTY(QString role READ role NOTIFY accessChanged)
     /// The server lets it see the list of what was played, and what else is for an admin (#232).
     Q_PROPERTY(bool admin READ admin NOTIFY accessChanged)
     /// This computer has a token for the server at `address`.
@@ -86,6 +88,11 @@ public:
     void setName(const QString &name);
     bool connected() const { return m_connected; }
     QString access() const { return m_access; }
+    QString role() const { return m_role; }
+    /// It has the role `least`, or one that may more.
+    bool may(const QString &least) const;
+    /// Engine knows roles. One from before reads `PAIR ROLE DJ` as a wrong PIN: it is never sent there.
+    bool hasRoles() const { return m_hasRoles; }
     bool admin() const { return m_admin; }
     /// The name it was paired under with the server at `address`; empty: it is not.
     QString pairedName() const { return known().value("name").toString(); }
@@ -121,9 +128,9 @@ public:
     /// The same with the engine's password: this computer keeps its token, never the password.
     Q_INVOKABLE void pairByPassword(const QString &password);
     /// The server forgets this computer, and this computer its token.
-    Q_INVOKABLE void unpair();
+    Q_INVOKABLE void unpair(const Callback &refused = {});
     /// The PIN for another screen, into `pin`; hidePin() puts it away.
-    Q_INVOKABLE void askPin();
+    Q_INVOKABLE void askPin(const QString &role = {});
     Q_INVOKABLE void hidePin();
     void start();
     void stop();
@@ -258,6 +265,8 @@ private:
     void begin();
 
     void setAccess(const QString &access, const QString &error = {});
+    /// From HELLO's reply and PAIR's: access, role and admin in one.
+    void setRights(const QString &access, const QJsonObject &said);
     void setAdmin(bool on);
     void setPairing(const QString &name, const QString &token);
     /// Close the connection, with what was sent last on its way.
@@ -311,10 +320,11 @@ private:
     bool m_listen = false;
     bool m_connected = false;
     QString m_address, m_host, m_name;
-    QString m_access, m_pairError, m_before;
+    QString m_access, m_role, m_pairError, m_before;
     QTimer m_pairClosed;
     bool m_lends = false, m_takesPassword = false;
-    bool m_admin = false;
+    bool m_admin = false, m_hasRoles = false;
+    int m_pinAsked = 0;
     quint16 m_soundPort = 0;
     bool m_begun = false; // SUBSCRIBE is sent on this connection
     QVariantMap m_pin;

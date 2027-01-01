@@ -2,7 +2,7 @@
 
 With `--sound` the web port also has `/sound`, a WebSocket of its own: a command never waits behind sound. It carries what
 `{ network = "desks" }` plays (the headphones, or a channel of the arena) to desks, and a desk's microphone to the arena, each on a connection of its own. `HELLO`'s reply says on which
-port (`"sound":5271`; over an encrypted connection to a box, its encrypted port). A desk sends one text message, `{"token":"…"}`, its token from pairing, with full rights (on the server's
+port (`"sound":5271`; over an encrypted connection to a box, its encrypted port). A desk sends one text message, `{"token":"…"}`, its token from pairing, as a DJ or an Admin (on the server's
 own machine none is needed), and gets `{"ok":true}`, or `{"error":"not paired"}` and the end. Sound
 is in binary messages: a kind (1 byte), a number (4 bytes, the low one first), and what it carries.
 
@@ -20,7 +20,7 @@ its rules do not let its sound be passed on. The connection is not encrypted (#1
 
 ## The microphone
 
-(#158) A connection for talking says so in its first message: `{"token":"…","voice":true}` (and `"name"` on
+(#158) A connection for talking says so in its first message: `{"token":"…","voice":true}`, for which a Volunteer is enough (and `"name"` on
 the server's own machine, where no token is needed). Then:
 
 - `{"talk":true,"duck":0.2}`, and `"channel":n` for another than the arena's first. Reply `{"talk":true}`: the music of every

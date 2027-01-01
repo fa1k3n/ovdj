@@ -14,7 +14,7 @@ Rectangle {
         y: 14; anchors.horizontalCenter: parent.horizontalCenter; spacing: 6
         Repeater {
             model: [["in-game", qsTr("In-game"), "ingame"], ["planning", qsTr("Set list"), "planning"], ["tracks", qsTr("Media"), "tracks"], ["mixer", qsTr("Mixer"), "mixer"], ["automation", qsTr("Automation & Alerts"), "automation"],
-                    ["sessions", qsTr("Sessions"), "sessions"], ["settings", qsTr("Setup"), "setup"]]
+                    ["sessions", qsTr("Sessions"), "sessions"], ["settings", qsTr("Setup"), "setup"]].filter(m => !Ovcp.limited || m[0] === "in-game" || m[0] === "settings") // what the role may not do is not shown (#846)
             Rectangle {
                 required property var modelData
                 readonly property bool on: modelData[0] === nav.view

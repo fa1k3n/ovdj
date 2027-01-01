@@ -191,7 +191,7 @@ Rectangle {
             CheckCard {
                 id: check
                 objectName: "check-card"
-                visible: GameCheck.known && GameCheck.is !== "wait" && !GameCheck.closed && !np.n.has && !GameCheck.playing && !told.count && !GameTypes.editing && !screen.offline && OvcpGame.setupNote === ""
+                visible: !Ovcp.limited && GameCheck.known && GameCheck.is !== "wait" && !GameCheck.closed && !np.n.has && !GameCheck.playing && !told.count && !GameTypes.editing && !screen.offline && OvcpGame.setupNote === ""
                 anchors.right: np.right; y: np.y + (np.height - height) / 2 - 6; width: Math.min(ready ? 572 : 838, np.width - 330)
                 onGo: view => screen.go(view)
             }
@@ -202,6 +202,7 @@ Rectangle {
                 objectName: "ovcp-pads"
                 x: play.padL; y: np.y + np.height + 10
                 width: play.width - 2 * play.padL; height: play.height - y - play.padB
+                enabled: Ovcp.role !== "viewer" // it only looks (#846)
                 readonly property int gap: screen.small ? 12 : 14
                 readonly property real cellW: (width - 5 * gap) / 6
                 readonly property real cellH: (height - (OvcpGame.gridRows - 1) * gap) / OvcpGame.gridRows
@@ -222,6 +223,7 @@ Rectangle {
                 Repeater {
                     model: OvcpGame.buttons
                     OvcpButton {
+                        visible: !Ovcp.limited || ["announce", "stop", "run"].includes(kind) // the others are a DJ's
                         // a quarter of a low row is too small to hit: the free one under it is its too (#419)
                         readonly property bool tall: small && below && grid.cellH < 110
                         most: tall ? 60 : 1000
@@ -245,7 +247,7 @@ Rectangle {
                                anchors.horizontalCenter: parent.horizontalCenter }
                         OvcpPress {
                             objectName: "ovcp-loadstd"
-                            visible: OvcpGame.empty
+                            visible: OvcpGame.empty && !Ovcp.limited
                             key: "loadstd"; radius: 10
                             width: std.implicitWidth + 40; height: 44
                             anchors.horizontalCenter: parent.horizontalCenter

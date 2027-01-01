@@ -41,7 +41,7 @@ the model. Of Spotify it gets nothing: a Spotify song on a lane is `(a Spotify s
 
 ```
 (echo PAIR; sleep 1) | nc 127.0.0.1 5270                       # shows the PIN
-(echo 'PAIR 123456 "Planner"'; sleep 1) | nc 127.0.0.1 5270    # with that PIN: shows the token. READONLY after the name: it changes nothing
+(echo 'PAIR 123456 "Planner"'; sleep 1) | nc 127.0.0.1 5270    # with that PIN: shows the token. READONLY after the name: it changes nothing; the first is an Admin, others are Volunteers until `ROLE`
 claude mcp add --transport http ovdj http://ADDRESS:5272/mcp --header "Authorization: Bearer TOKEN"
 ```
 

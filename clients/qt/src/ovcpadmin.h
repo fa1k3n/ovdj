@@ -1,6 +1,6 @@
 #pragma once
 // What only an admin screen sees (#232), in Setup › Admin: the list of every song the arena heard, saved for the reports to STIM
-// and SAMI (PLAYLOG EXPORT), whether it was changed afterwards (PLAYLOG VERIFY), a private session, and who else is an admin.
+// and SAMI (PLAYLOG EXPORT), whether it was changed afterwards (PLAYLOG VERIFY), and a private session. Who is an admin is a role (#846), in the list of devices.
 
 #include <QObject>
 #include <QVariantList>
@@ -20,8 +20,6 @@ class OvcpAdmin : public QObject {
     Q_PROPERTY(QVariantList games READ games NOTIFY changed)
     /// The sponsors that something was played for in what was asked last (sponsorsIn): {name, times, text}.
     Q_PROPERTY(QVariantList sponsors READ sponsors NOTIFY changed)
-    /// The paired screens that can be admins: {name, admin, me}.
-    Q_PROPERTY(QVariantList screens READ screens NOTIFY changed)
     /// What came of the last save and the last check: {text, more, bad}; empty before.
     Q_PROPERTY(QVariantMap saved READ saved NOTIFY changed)
     Q_PROPERTY(QVariantMap checked READ checked NOTIFY changed)
@@ -33,13 +31,12 @@ public:
     bool on() const;
     bool closed() const;
     QVariantList games() const { return m_games; }
-    QVariantList screens() const { return m_screens; }
     QVariantList sponsors() const { return m_sponsors; }
     QVariantMap saved() const { return m_saved; }
     QVariantMap checked() const { return m_checked; }
     bool busy() const { return m_busy > 0; }
 
-    /// Ask for the games and the screens again: the tab is opened.
+    /// Ask for the games again: the tab is opened.
     Q_INVOKABLE void refresh();
     /// The songs of one game (0: all games) or of the days from..to (yyyy-mm-dd, both included), to a file given as a path or a
     /// file: address. `form`: "CSV" or "TEXT".
@@ -57,7 +54,6 @@ public:
     /// Whether the list was changed; with the check sum at the end of a report, whether that report still holds.
     Q_INVOKABLE void check(const QString &sum);
     Q_INVOKABLE void setClosed(bool on);
-    Q_INVOKABLE void setAdmin(const QString &name, bool on);
 
 signals:
     void changed();
@@ -67,14 +63,13 @@ signals:
 private:
     /// Sends it; `done` gets the reply. Not connected: nothing.
     void ask(const QString &line, std::function<void(const OvcpMessage &)> done);
-    void screensAgain();
     void askSponsors();
     /// The answer's text to the file; what came of it is in m_saved. `n`: "3 songs", "3 times". False: nothing was saved.
     bool write(const OvcpMessage &m, const QString &file, const QString &none, const std::function<QString(int)> &n);
     void clear();
 
     OvcpClient *m_client;
-    QVariantList m_games, m_screens, m_sponsors;
+    QVariantList m_games, m_sponsors;
     QString m_sponsorsOf; // what they were asked for
     QVariantMap m_saved, m_checked;
     int m_busy = 0;

@@ -47,7 +47,7 @@ Rectangle {
             objectName: "ingame-edit"
             readonly property bool on: GameTypes.editing
             property string text: qsTr("Edit")
-            visible: bar.edits && OvcpGame.up
+            visible: bar.edits && OvcpGame.up && !Ovcp.limited
             width: el.implicitWidth + 50; height: 32; radius: 9; color: on ? OvcpLook.acc : ea.containsMouse ? OvcpLook.panel : "transparent"; border.width: 1; border.color: on ? OvcpLook.acc : OvcpLook.line
             OvcpIcon { x: 12; anchors.verticalCenter: parent.verticalCenter; size: 17; name: parent.on ? "M6 11h12v9H6zM8.500 11V7.500a3.500 3.500 0 0 1 6.800-1.200" : "M6 11h12v9H6zM8.500 11V8a3.500 3.500 0 0 1 7 0v3"; color: parent.on ? OvcpLook.onacc : OvcpLook.mute }
             Text { id: el; x: 36; anchors.verticalCenter: parent.verticalCenter; text: parent.text; color: parent.on ? OvcpLook.onacc : OvcpLook.text; font.family: OvcpLook.font; font.pixelSize: 14; font.weight: Font.DemiBold }
@@ -57,7 +57,7 @@ Rectangle {
         Rectangle {
             objectName: "headphones-now"
             property string text: heard.text
-            visible: !!OvcpGame.headphones.clip
+            visible: !!OvcpGame.headphones.clip && !Ovcp.limited
             width: Math.min(bar.width < 1200 ? 200 : 300, heard.implicitWidth + 50); height: 32; radius: 16; anchors.verticalCenter: parent.verticalCenter
             color: hush.containsMouse ? OvcpLook.navon : "transparent"; border.width: 1; border.color: OvcpLook.acc
             OvcpIcon { x: 10; anchors.verticalCenter: parent.verticalCenter; size: 18; stroke: 2; name: "M7 7h10v10H7z"; color: OvcpLook.acc }
@@ -69,7 +69,7 @@ Rectangle {
         OvcpPress {
             objectName: "headphones-listen"
             readonly property bool on: OvcpGame.listening
-            visible: !!OvcpGame.headphones.lane
+            visible: !!OvcpGame.headphones.lane && !Ovcp.limited
             radius: 17; height: 34; width: on ? told.x + told.implicitWidth + 14 : 34; anchors.verticalCenter: parent.verticalCenter
             property string text: on ? qsTr("Listening") : qsTr("Listen in the headphones")
             onTapped: OvcpGame.setListening(!on)
@@ -81,7 +81,7 @@ Rectangle {
         // their level, and how much of the arena is in them
         OvcpPress {
             objectName: "headphones-mix"
-            visible: !!OvcpGame.headphones.lane
+            visible: !!OvcpGame.headphones.lane && !Ovcp.limited
             radius: 8; width: 34; height: 34; anchors.verticalCenter: parent.verticalCenter
             property string text: qsTr("The headphones' sound")
             onTapped: mix.visible ? mix.close() : mix.open()

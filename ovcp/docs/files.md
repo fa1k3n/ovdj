@@ -56,7 +56,7 @@ the server restarts. A failed save (a full disk) and a damaged session file are 
 
 Every song the arena hears in a live session is logged, background music too, for the club's reports to STIM, SAMI and
 IFPI. Nothing chooses which plays are told: every play is in the log, and every play is in the export. No device shows anything of
-it but an admin's. Not logged: what is only in the headphones, the microphone, and private sessions (`SESSION PRIVATE ON`).
+it but an Admin's. Not logged: what is only in the headphones, the microphone, and private sessions (`SESSION PRIVATE ON`).
 
 `DATA/ovcp-play-log.txt` is only added to, one entry a line: the SHA-256 of the entry's JSON, a space, the JSON.
 

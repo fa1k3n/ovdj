@@ -10,8 +10,8 @@ How a device talks to OV DJ Engine: text lines over TCP or a WebSocket, in the s
 |---|---|
 | [Lines and replies](#lines-and-replies) | Lines, `REQ`, codes, refusals |
 | [The connection](#the-connection) | `HELLO`, `PING`, `SUBSCRIBE`, `UNSUBSCRIBE`, `INFO`, `MESSAGES`, `VERSION`, `BYE` |
-| [Who may send what](#who-may-send-what) | Not paired, read only, paired, admin |
-| [Pairing](#pairing) | `PAIR`, `PAIRED`, `KEEP`, `UNPAIR`, `ADMIN`, `PASSWORD` |
+| [Who may send what](#who-may-send-what) | Not paired, and the four roles: Viewer, Volunteer, DJ, Admin |
+| [Pairing](#pairing) | `PAIR`, `PAIRED`, `ROLE`, `KEEP`, `UNPAIR`, `ADMIN`, `PASSWORD` |
 | [Lanes](#lanes) | `LANE` |
 | [Playing](#playing) | `LOADBG`, `PLAY`, `PAUSE`, `RESUME`, `STOP`, `CLEAR`, `CALL`, `CUE`, `MOVE`, `SHUFFLE`, `TRANSITION` |
 | [Levels and outputs](#levels-and-outputs) | `MIXER` |
@@ -93,7 +93,7 @@ TCP on port 5270, and a WebSocket on 5271 with the path `/ovcp`. On a box both a
 
 | Command | Reply |
 |---|---|
-| `HELLO 0.1 name [TOKEN token]` | `201` and `{"server","protocol","access"}`, `access` being `full`, `readonly` or `none` (must pair), and `"admin":true` for an admin. `"sound"` is the port of [sound over the network](docs/network-sound.md), when the engine has one. From a box also `"secure":{"ovcp":5273,"web":443}`, its encrypted ports (#664), on port 5273 to a device that is not paired `"password"`, whether there is one to pair with (#763), and to a paired one `"left"`, the seconds it is let in for (null: kept, #770). A token not known, or another device's: `503 HELLO FAILED` (pair again). On the server's machine a token is not needed and a wrong one is ignored. A device that is not paired does not take the name (it cannot take a paired device's place, nor its remembered replies) |
+| `HELLO 0.1 name [TOKEN token]` | `201` and `{"server","protocol","access"}`, `access` being `none` (must pair), `full` or, for a Viewer, `readonly`, `"role"` (#924), `admin`, `dj`, `volunteer` or `viewer`, and `"admin":true` for an Admin. `"sound"` is the port of [sound over the network](docs/network-sound.md), when the engine has one. From a box also `"secure":{"ovcp":5273,"web":443}`, its encrypted ports (#664), on port 5273 to a device that is not paired `"password"`, whether there is one to pair with (#763), and to a paired one `"left"`, the seconds it is let in for (null: kept, #770). A token not known, or another device's: `503 HELLO FAILED` (pair again). On the server's machine a token is not needed and a wrong one is ignored. A device that is not paired does not take the name (it cannot take a paired device's place, nor its remembered replies), and one that is has the name it paired with and no other: else `503` (#855) |
 | `SUBSCRIBE [topic …]` | `201` and [the state](#the-state), with `seq` and `rev`; the events of the topics come from now on, beside those that were asked for before. Without a topic: `STATE`, `TIME` and `MATCH` |
 | `UNSUBSCRIBE [topic …]` | `202`. Without a topic: all of them |
 | `INFO` | `201` and the whole state |
@@ -117,15 +117,22 @@ TCP on port 5270, and a WebSocket on 5271 with the path `/ovcp`. On a box both a
 
 ## Who may send what
 
+A paired device has one of four roles (#924), and each may do what those above it in this table may. Each command says the least role it needs in one place in the code,
+`Command::needs` in `src/line.rs`; one without does not build.
+
 | | May send |
 |---|---|
 | **Not paired** | `HELLO`, `PAIR` with a PIN, a link's code or the password, `PING`, `MESSAGES`, `VERSION`, `BYE` |
-| **Read only** (`READONLY`, such as a scoreboard) | Also what changes nothing: `SUBSCRIBE` (not `HEALTH`), `UNSUBSCRIBE`, `INFO`, `CLS`, `CINF`, `MEDIA`, `WAVEFORM`, `THUMBNAIL`, `STATUS`, `CHECK`, `TRANSITION`, `UPDATE`; `MIXER`, `START`, `ENDPOINT`, `POINTS`, `GAIN`, `LEVELS` and `SPONSOR` without a value (not `MIXER … TEST`, which sounds); `LANE LIST`, `SESSION INFO\|LIST`, `VENUE LIST`, `GAMETYPE CHECK\|GET`, `MATCH INFO\|LOG\|ROSTER\|GAMES\|FORMAT`, `AUTOMATION` and its `SCRIPTS`, `SCRIPT`, `LIST` and `LOG`, `STREAMING`, `STREAMING TRACKS` and `STREAMING SPOTIFY`. And `UNPAIR` of itself |
-| **Paired**, or on the engine's own computer | Everything but the next row |
-| **Admin** | Also `PLAYLOG`, `SESSION PRIVATE` and `ADMIN`. The engine's own computer is one |
+| **Viewer** (such as a scoreboard) | Also what changes nothing: `SUBSCRIBE` (not `HEALTH`), `UNSUBSCRIBE`, `INFO`, `CLS`, `CINF`, `MEDIA`, `WAVEFORM`, `THUMBNAIL`, `STATUS`, `CHECK`, `TRANSITION`, `UPDATE`; `MIXER`, `START`, `ENDPOINT`, `POINTS`, `GAIN`, `LEVELS` and `SPONSOR` without a value (not `MIXER … TEST`, which sounds); `LANE LIST`, `SESSION INFO\|LIST`, `VENUE LIST`, `GAMETYPE CHECK\|GET`, `MATCH INFO\|LOG\|ROSTER\|GAMES\|FORMAT`, `AUTOMATION` and its `SCRIPTS`, `SCRIPT`, `LIST` and `LOG`, `STREAMING`, `STREAMING TRACKS` and `STREAMING SPOTIFY`. And `UNPAIR` of itself |
+| **Volunteer** | Also the shortcuts as they are: `PLAY ch-layer` with nothing after it, and `PLAY ch-layer clip ONCE` with nothing after it, for the song of a player in a goal-song automation that is on. `STOP` of what a Volunteer started: not a song of the DJ's that plays, is held or is on its way, and not the headphones (`403`). `MATCH SET` of anything but the teams' names and codes, `MATCH READ\|UNREAD`, `AUTOMATION RUN`, `MIXER ch DUCK` with a level, and [the microphone](docs/network-sound.md#the-microphone) |
+| **DJ** | Also everything else of a game and what prepares it: every other `PLAY`, pause, songs, lanes, levels, `MIXER … TEST`, sessions, game types, automations, the match, Spotify, `OUTPUTLEVEL`, `SUBSCRIBE HEALTH`, and the sound over the network |
+| **Admin** | Also who is let in (`PAIR` for a PIN or a link, `PAIRED`, `ROLE`, `ADMIN`, `KEEP`, `UNPAIR`, `PASSWORD`), `NETWORK`, `UPDATE INSTALL\|LATER`, `VENUE` but for its `LIST`, `PLAYLOG` and `SESSION PRIVATE`. The engine's own computer is one |
 
-What a device may not send is `503 NAME FAILED`. A device that is an admin is made so with `ADMIN` or, on a box, with `sudo ovdj-kit admin NAME`; pairing never
-does it, and a device that is paired again under an admin's name is none. What a script may send is under
+What a device that is not paired may not send is `503 NAME FAILED`. What a role may not is `403 NAME ERROR` with the reason, whose ID is `refused.role.admin`,
+`refused.role.dj` or `refused.role.volunteer` after the least that it takes, or `refused.not_a_volunteers` for a `STOP`. A Volunteer's `PLAY` may take the place of
+the DJ's song in a lane, and the Volunteer may then stop it: that is accepted.
+
+**There is always an Admin**: see [Pairing](docs/pairing.md). What a script may send is under
 [Automation](docs/automation.md#what-a-script-can-and-cannot-do), and what comes by MCP under [MCP](docs/mcp.md).
 
 ## Pairing
@@ -134,17 +141,19 @@ How devices are let in, and why, is in [Pairing](docs/pairing.md).
 
 | Command | Reply |
 |---|---|
-| `PAIR` | `201` and `{"pin":"123456","seconds":240}`; `pin` is null while pairing is closed after wrong PINs (`seconds` until the next). For a trusted or paired device with full access |
-| `PAIR pin "name" [READONLY]` | `201` and `{"name","token","readonly"}`: the device is paired from now on (this connection too). `403 PAIR ERROR` for a wrong PIN or a name that is not 1–60 characters; `503 PAIR FAILED` while pairing is closed. A device paired again under a name replaces the old one, whose connection closes |
-| `PAIR PASSWORD "password" "name"` | (#763) On port 5273 of a box: as a PIN, and the device is kept. `403 PAIR ERROR` for a wrong one; `503 PAIR FAILED` while it is closed after wrong ones, or when there is none; `501` on every other way in |
-| `PAIR LINK [READONLY]` | (#764) `201` and `{"code","url","seconds":300,"readonly","qr"}`: a code that lets one device in, once, within `seconds`; `READONLY`: only to look. `url` is the link to open on it, and `qr` the same as a QR code, a string of `0` and `1` for each row, `1` being dark (it needs a light edge of 4 around it). `501` where Engine is not on a box: nothing there answers to `ovdj.local`. For a trusted or paired device with full access |
-| `PAIR code ["name"]` | (#764) With the 16 characters of a link in place of a PIN: `201` and `{"name","token","readonly","by"}`. `name` is the one asked for, or that and a number when another device has it (`iPhone 2`), so it never takes another's place; `by` is the device that made the link, null for the computer itself. `403 PAIR ERROR` when the code has been used, is too old, was heard by others or never was. One phone that comes by a link on the box's own Wi-Fi and by another on a venue's network is two devices, with two names: its browser keeps the two pages apart |
-| `PAIRED` | `200`, a JSON line per device: `{"name","readonly","paired","last_seen","connected"}` (Unix seconds), with `"admin":true` for an admin, and `"by"`, whose link let it in (#764), when there was one. On a box also `"left"`, seconds (0: it goes when it disconnects; null: kept), `"way"`, `pin`, `code` or `password`, and, when it is not connected but has been since the start, `"away"`, for how many seconds (#770) |
-| `KEEP "name" ON\|OFF` | (#770) On a box: `202`, and the device is kept, or let in for 6 hours from now; every device gets `KEEP {"name","left"}` on topic STATE. `403` from a device that is not kept while another is, and for an admin, who is always kept; `404` for no such device; `501` where Engine is not a box |
+| `PAIR` | `201` and `{"pin":"123456","seconds":240,"role"}`: Engine's own PIN, as in its log and on a box's display. It makes the device an Admin while none is paired, and else a Volunteer (`role` says which); `pin` is null while pairing is closed after wrong PINs (`seconds` until the next). For an Admin |
+| `PAIR ROLE DJ\|VOLUNTEER\|VIEWER` | (#924) The same, with a PIN of its own for that role. No PIN makes an Admin while there is one. An engine from before the roles takes this for a wrong PIN: send it only where `HELLO` had `role` |
+| `PAIR pin "name" [READONLY]` | `201` and `{"name","token","role","readonly","by"}`: the device is paired from now on (this connection too), with the PIN's role; `READONLY` makes it a Viewer. `name` is the one asked for, or that and a number when another device has it. `403 PAIR ERROR` for a wrong PIN or a name that is not 1–60 characters; `503 PAIR FAILED` while pairing is closed. |
+| `PAIR PASSWORD "password" "name"` | (#763) On port 5273 of a box: as a PIN, and the device is an Admin. A device paired so again under its name takes its own old place, whose connection closes. `403 PAIR ERROR` for a wrong one; `503 PAIR FAILED` while it is closed after wrong ones, or when there is none; `501` on every other way in |
+| `PAIR LINK [ROLE DJ\|VOLUNTEER\|VIEWER]` | (#764) `201` and `{"code","url","seconds":300,"role","readonly","qr"}`: a code that lets one device in, once, within `seconds`, with that role (#924); without one it is as `PAIR`'s own PIN. `READONLY` is the word from before for `ROLE VIEWER`. `url` is the link to open on it, and `qr` the same as a QR code, a string of `0` and `1` for each row, `1` being dark (it needs a light edge of 4 around it). `501` where Engine is not on a box: nothing there answers to `ovdj.local`. For an Admin |
+| `PAIR code ["name"]` | (#764) With the 16 characters of a link in place of a PIN: `201` and `{"name","token","role","readonly","by"}`. `name` is the one asked for, or that and a number when another device has it (`iPhone 2`), so it never takes another's place; `by` is the device that made the link, null for the computer itself. `403 PAIR ERROR` when the code has been used, is too old, was heard by others or never was. One phone that comes by a link on the box's own Wi-Fi and by another on a venue's network is two devices, with two names: its browser keeps the two pages apart |
+| `PAIRED` | `200`, a JSON line per device: `{"name","role","readonly","paired","last_seen","connected"}` (Unix seconds), with `"admin":true` for an Admin, and `"by"`, whose link let it in (#764), when there was one. On a box also `"left"`, seconds (0: it goes when it disconnects; null: kept), `"way"`, `pin`, `code` or `password`, and, when it is not connected but has been since the start, `"away"`, for how many seconds (#770). For an Admin |
+| `KEEP "name" ON\|OFF` | (#770) On a box: `202`, and the device is kept, or let in for 6 hours from now; every device gets `KEEP {"name","left"}` on topic STATE. `403` for a DJ or an Admin, who stay anyway; `404` for no such device; `501` where Engine is not a box. From an Admin |
 | `PASSWORD` | (#763) On a box: `201` and `{"set":true}`. It never tells the password itself |
-| `PASSWORD "password"\|NONE` | (#763) `202`: it is the one from now on, or there is none; every device gets `PASSWORD {"set"}` on topic STATE. For those who may `KEEP`, and only over an encrypted connection or on the box itself: else `403`, as for one that is too short or among the first that are guessed |
-| `UNPAIR "name"` | `202`: the token is forgotten and the device's connections close; `404` for no such device. A paired device may always forget itself. Another name is another device: a phone that came by two links (#764) is forgotten by both its names |
-| `ADMIN "name" ON\|OFF` | (#232) `202`: the paired device is an admin, or no longer; every device gets `ADMIN {"name","admin"}` on topic STATE. `404` for no such device, `403` for one that may only read. Only from an admin |
+| `PASSWORD "password"\|NONE` | (#763) `202`: it is the one from now on, or there is none; every device gets `PASSWORD {"set"}` on topic STATE. From an Admin, and only over an encrypted connection or on the box itself: else `403`, as for one that is too short or among the first that are guessed |
+| `UNPAIR "name"` | `202`: the token is forgotten and the device's connections close; `404` for no such device. A paired device may always forget itself, but the only Admin can be forgotten only on Engine's own computer (`403`). What a forgotten device still sends on its old connection is not done. Another name is another device: a phone that came by two links (#764) is forgotten by both its names |
+| `ROLE "name" ADMIN\|DJ\|VOLUNTEER\|VIEWER` | (#924) `202`: the paired device has that role at once, on the connection that it has; every device gets `ROLE {"name","role"}` on topic STATE, and `KEEP` when its time changed. `404` for no such device, `403` for the only Admin, except on Engine's own computer. From an Admin |
+| `ADMIN "name" ON\|OFF` | (#232) The word from before: `ON` is `ROLE ADMIN`, and `OFF` makes an Admin a DJ. Every device gets `ADMIN {"name","admin"}` too when somebody becomes one or is one no longer |
 
 ## Lanes
 
@@ -223,7 +232,7 @@ lane becomes known, `101 MEDIA` names the track in `added`.
 | `SHUFFLE ch-layer` | (#77) `202`: the songs waiting behind the cue get a new random order in one step (`WAITING` when it changed); the cue stays, as the operator sees it as the next one. A mix moves whole. Nothing for fewer than two waiting songs. One command, so it cannot race with another device or a song ending, as a `MOVE` per song could |
 | `CALL ch-layer SEEK ms` | (#94, as in CasparCG) `202`: the song playing or paused on the lane goes on from there, and every device gets `SEEK` (`{"layer","clip","position","length"}`). The lane's start point stays. From past the end point it plays to the end of the song, this once. `403` when nothing plays there (or it is covered), or at or past the song's end |
 | `TRANSITION` | `201 {"kind":"cut"}`, `{"kind":"crossfade","length":4000}` or `{"kind":"beat","beats":8,"length":4000,"lanes":["1-60"]}`: `lanes` are those whose next song would meet what plays now on the beat |
-| `TRANSITION ARM CUT\|CROSSFADE [ms]\|BEAT [n] [MIX ms]` | `202`. 4000 ms and 8 beats without a number; at most 60000 ms and 64 beats (`403`). A read-only device reads and does not arm |
+| `TRANSITION ARM CUT\|CROSSFADE [ms]\|BEAT [n] [MIX ms]` | `202`. 4000 ms and 8 beats without a number; at most 60000 ms and 64 beats (`403`). To arm takes a DJ |
 | `PLAY ch-layer [clip] … TRANSITION CUT\|CROSSFADE [ms]\|BEAT [n] [MIX ms]\|ARMED` | that play only, and last on the line. `403` with `MIX` or `PREVIEW` |
 
 This differs from CasparCG on purpose: there `LOADBG` replaces the background; here it adds to the lane, and `REPLACE` gives CasparCG's behaviour. Playback
@@ -700,7 +709,7 @@ with its `.bak`.
 | `SESSION NEW` | `202`: the lanes stay, everything in them goes (cue, waiting songs, Played, start points), the match from 0–0; `403` while a song plays |
 | `SESSION RESTART` | (#98) `202`: a new game with the lanes as they are: each from the first song of its plan with nothing played, the match from 0–0, the teams kept, and the session stays the one loaded. `403` while a song plays |
 | `SESSION DELETE "name"` | `202`; `404` for no such session |
-| `SESSION PRIVATE ON\|OFF` | (#232) `202`: the session is private, and what is played is not logged (see [the play log](docs/files.md#the-play-log)). `403` while a song plays; only from an admin. While it is private, `session` in the state and the `SESSION` event have `"private":true`. A new or loaded session, a new game and a server that starts are live |
+| `SESSION PRIVATE ON\|OFF` | (#232) `202`: the session is private, and what is played is not logged (see [the play log](docs/files.md#the-play-log)). `403` while a song plays; only from an Admin. While it is private, `session` in the state and the `SESSION` event have `"private":true`. A new or loaded session, a new game and a server that starts are live |
 
 Names match without regard to case, spaces or punctuation (`final 3` loads `Final 3`).
 
@@ -980,7 +989,7 @@ to the show: a session, a game type (`"automation"`) and a restart keep them.
 | `AUTOMATION RUN id` | `202`: a shortcut runs it now (#351), and it alone hears `run`. `403` when it is off, or its script has nothing for that: those that have say `"runs":true` in `AUTOMATION LIST` |
 | `AUTOMATION LOG [n]` | `200` and the last n (100) things they did, oldest first: `kind` is `sent`, `refused`, `said`, `error` or `alert` (an alert it told: `text` in English, and `words` when it has it by language) |
 
-`PARAMS` comes last. A read-only device may only look. With `SUBSCRIBE STATE`: `101 AUTOMATION {"instances":[…]}` when one changes,
+`PARAMS` comes last. A Viewer may only look, and a Volunteer also `RUN`. With `SUBSCRIBE STATE`: `101 AUTOMATION {"instances":[…]}` when one changes,
 `101 AUTOMATIONLOG` for each line of the log, `101 AUTOMATIONSCRIPTS` when the scripts are others. The state has `automation` when
 there are instances.
 
@@ -997,7 +1006,7 @@ closes it for itself: there is no command, and the others keep it.
 
 ## The play log
 
-What is in the log, and how its chain holds, is in [the play log](docs/files.md#the-play-log). All of these need an admin.
+What is in the log, and how its chain holds, is in [the play log](docs/files.md#the-play-log). All of these need an Admin.
 
 | Command | Reply |
 |---|---|
@@ -1030,7 +1039,7 @@ The sides are measured as their mean, as for a song whose two sides are the same
 
 ### How Engine is (`HEALTH`)
 
-`SUBSCRIBE HEALTH` (only by name, and only with full access, else `503`: it names the devices) sends `101 HEALTH` with all there is, and
+`SUBSCRIBE HEALTH` (only by name, and only for a DJ or an Admin, else `403`: it names the devices) sends `101 HEALTH` with all there is, and
 then one every 10 s with what is new. `UNSUBSCRIBE HEALTH` ends it and leaves the other topics; `UNSUBSCRIBE` alone ends them all. Everything is
 in memory only: it is gone when Engine stops, nothing goes to the disk or a log, and nothing is sent to anybody else.
 
@@ -1072,7 +1081,7 @@ there and back, ms, as the system measures it. On Windows there is no temperatur
 
 ## A box
 
-The engine on a portable box. On every other computer these are `501`. They need full access, but for `UPDATE` alone.
+The engine on a portable box. On every other computer these are `501`. `OUTPUTLEVEL` needs a DJ, `UPDATE` alone a Viewer, and the rest an Admin.
 
 | Command | Reply |
 |---|---|
@@ -1088,7 +1097,7 @@ The engine on a portable box. On every other computer these are `501`. They need
 
 **Updates.** The states are `none`, `checking`, `ready`, `waiting`, `installing`, `restarting`, `updated`, `back` and `refused` (with `why`); each change is
 `101 UPDATE` with the same but `quiet`. The file is sent to the web port (`port`): `POST /update`, with `Authorization: Bearer TOKEN` from a
-device that is paired. `200 {"ok":true}` when the kit has all of it, and installs it as after `UPDATE INSTALL`; else `{"error":"…"}`.
+device that is an Admin (on the box itself none is needed). `200 {"ok":true}` when the kit has all of it, and installs it as after `UPDATE INSTALL`; else `{"error":"…"}`.
 
 **The network.** The `202` comes about a second before the network changes. What came of it is `101 NETWORK {"wifi","own","venue","address","country","new","error"}` on
 `STATE`, and `network` in the state (null on a server that is no kit); neither has the password. `NETWORK` alone answers with the password, and with `qr` (#764), a QR code (as `PAIR LINK` has it) by which a phone
@@ -1108,7 +1117,7 @@ An event is two lines: `101 NAME`, and its JSON. To the keys below come `"seq"`,
 
 | Event | Topic | |
 |---|---|---|
-| `ADMIN` | `STATE` | `{"name","admin"}`: a device is an admin, or no longer. [More](#pairing) |
+| `ADMIN` | `STATE` | `{"name","admin"}`: a device is an Admin, or no longer. `ROLE` comes before it. [More](#pairing) |
 | `ALERT` | `STATE` | An alert of a script is new, changed or over. [More](#automation) |
 | `AUTOMATION` | `STATE` | `{"instances":[…]}`: an instance changed. [More](#automation) |
 | `AUTOMATIONLOG` | `STATE` | A line of the scripts' log. [More](#automation) |
@@ -1138,13 +1147,14 @@ An event is two lines: `101 NAME`, and its JSON. To the keys below come `"seq"`,
 | `OUTPUT` | `STATE` | A sound output's state, name or mute changed. [More](#the-sound-outputs) |
 | `OUTPUTLEVEL` | `STATE` | `{"level"}`, also when it was changed on the box itself. [More](#a-box) |
 | `OVR` | `MATCH` | The connection to the site, or its last update, changed. [More](#the-match) |
-| `PAIRED` | `STATE` | `{"name","readonly","by"}`, on a box also `"left"`: a device has paired. `by` is null after a PIN, and for a link that the computer itself made. [More](#pairing) |
+| `PAIRED` | `STATE` | `{"name","role","readonly","by"}`, on a box also `"left"`: a device has paired. `by` is the device that made the link or the PIN; null for Engine's own PIN, and for what the computer itself made. [More](#pairing) |
 | `PASSWORD` | `STATE` | `{"set"}`: a box has a password, or none. [More](#pairing) |
 | `PAUSE` | `STATE` | `{"layer","position"}`. [More](#playing) |
 | `PLAY` | `STATE` | `{"layer","clip","position","length"}`, with `"in"`, `"mix":"dip"`, `"alongside"`, `"preview"` or `"once"` when they are so. [More](#playing) |
 | `POINTS` | `STATE` | `{"clip","in","out"}`, null for none. [More](#start-and-end-points) |
 | `READING` | `STATE` | `{"read","of"}`: how far the first reading of the music folder is; `read` null: done. [More](#songs) |
 | `RESUME` | `STATE` | `{"layer","clip","position"}`, with `"paused"`, `"alongside"`, `"in"` or `"mix":"dip"` when they are so. [More](#playing) |
+| `ROLE` | `STATE` | (#924) `{"name","role"}`: a device has another role. `KEEP` comes too when its time changed. [More](#pairing) |
 | `SEEK` | `STATE` | `{"layer","clip","position","length"}`: the song goes on from there. [More](#playing) |
 | `SESSION` | `STATE` | `{"name","modified"}`, with `"private":true`. [More](#sessions) |
 | `SPECTRUM` | `SPECTRUM` | `{"channel","bands","lufs","peak"}`, 25 times a second. [More](#what-it-sounds-like-spectrum) |

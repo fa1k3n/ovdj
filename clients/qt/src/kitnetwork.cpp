@@ -46,8 +46,8 @@ KitNetwork::KitNetwork(OvcpClient *client, Settings *settings, QObject *parent) 
 
 static QJsonObject network(const OvcpClient *c) { return c->state().value("network").toObject(); }
 
-bool KitNetwork::on() const { return !network(m_client).isEmpty() && (m_client->access() == "full" || !m_client->connected()); }
-bool KitNetwork::up() const { return m_client->connected() && m_client->access() == "full"; }
+bool KitNetwork::on() const { return !network(m_client).isEmpty() && (m_client->may("admin") || !m_client->connected()); }
+bool KitNetwork::up() const { return m_client->connected() && m_client->may("admin"); }
 
 QVariantMap KitNetwork::now() const {
     const QJsonObject n = network(m_client);
