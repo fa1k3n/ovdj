@@ -395,6 +395,14 @@ pub enum GameTypeOp {
     Get(Option<String>),
     /// `GAMETYPE SPORT hockey|NONE` (#441): the sport of the game as it is, which GET writes.
     Sport(Option<String>),
+    /// `GAMETYPE SHOW SCORE|CLOCK ON|OFF` (#920): what a game page shows of the match, which GET writes.
+    Show(ShowWhat, bool),
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum ShowWhat {
+    Score,
+    Clock,
 }
 
 /// `AUTOMATION …` (#335): the scripts there are, and the instances of them in this show.
@@ -1710,6 +1718,22 @@ fn command(name: &str, p: &[String]) -> Result<Command, Refusal> {
                 [] => return Err(Refusal::Missing),
                 [s] if s.eq_ignore_ascii_case("NONE") => GameTypeOp::Sport(None),
                 [s] if words::is_sport(s) => GameTypeOp::Sport(Some(s.clone())),
+                _ => return Err(Refusal::Bad),
+            },
+            Some("SHOW") => match &p[1..] {
+                [] | [_] => return Err(Refusal::Missing),
+                [what, on] => {
+                    let what = match what.to_ascii_uppercase().as_str() {
+                        "SCORE" => ShowWhat::Score,
+                        "CLOCK" => ShowWhat::Clock,
+                        _ => return Err(Refusal::Bad),
+                    };
+                    match on.to_ascii_uppercase().as_str() {
+                        "ON" => GameTypeOp::Show(what, true),
+                        "OFF" => GameTypeOp::Show(what, false),
+                        _ => return Err(Refusal::Bad),
+                    }
+                }
                 _ => return Err(Refusal::Bad),
             },
             Some(_) => return Err(Refusal::Bad),

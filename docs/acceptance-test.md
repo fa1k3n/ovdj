@@ -1196,7 +1196,7 @@ Best done with someone who runs shows: write down what they look for and do not 
 
 ### A56. The background is the sport's
 
-Covers: DC-158, RW-43, RP-188
+Covers: DC-158, DC-196, RW-43, RW-64, RP-188, RP-240
 Needs: the standard game, and OV DJ Web open on another device.
 
 1. In **Sessions**, start from **Hockey**. → Behind **In-game** is the hockey rink, as before.
@@ -1206,6 +1206,8 @@ Needs: the standard game, and OV DJ Web open on another device.
 4. Choose **None**. → The background is plain.
 5. Choose **Handball**, name it and save it. Start from **Hockey**, and then from the one you saved. → The handball court is back.
 6. In **Setup › Look**, choose **Light**, and look at **In-game** again. → The same court, light.
+7. In **Sessions**, press **Save this setup as one…** and turn **Score** and **Game clock** off. → Neither the teams, the score, the clock nor the
+   Game sheet are there, on the laptop and in OV DJ Web. With no music, the line says **Ready**. Turn them on again. → All is back.
 
 ### A57. By finger and by keys
 

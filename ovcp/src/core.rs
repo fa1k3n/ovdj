@@ -31,6 +31,7 @@ use serde_json::{Map, Value, json};
 use crate::grid::{self, Apart, Meet};
 use crate::line::{Addr, Command, How, LaneOp, MixerProp, OutputOp, PFL, Piece, Then, Topic, Transition, Uses};
 use crate::venues::{self, There, Venues};
+use crate::words::Shown;
 
 pub use crate::audio::{Ahead, Audio};
 pub use crate::words::{
@@ -614,6 +615,8 @@ pub struct Core {
     pub uncovered: BTreeSet<String>,
     /// The sport that the game type loaded names (#441), for the picture behind a screen's game page.
     pub sport: Option<String>,
+    /// What it lets a screen's game page show of the match (#920).
+    pub show: Shown,
     /// How the next press goes over from what plays (#419): `CUT` at every start.
     pub transition: Transition,
     /// With `BEAT` armed: the lanes whose press would meet what plays on the beat, as last told, and when that was looked at.
@@ -739,6 +742,7 @@ impl Core {
             check: BTreeSet::new(),
             uncovered: BTreeSet::new(),
             sport: None,
+            show: Shown::default(),
             transition: Transition::Cut,
             meets: Vec::new(),
             looked: 0,
@@ -4460,6 +4464,9 @@ impl Core {
                     v["transition"] = self.transition_json();
                     if let Some(s) = &self.sport {
                         v["sport"] = s.clone().into();
+                    }
+                    if !self.show.all() {
+                        v["show"] = json!(self.show);
                     }
                     if let Some((n, of)) = self.measured {
                         v["loudness"] = json!({"measured": n, "of": of});

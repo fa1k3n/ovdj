@@ -249,6 +249,28 @@ pub fn is_sport(s: &str) -> bool {
     (1..=20).contains(&s.len()) && s.chars().all(|c| c.is_ascii_lowercase() || c == '-')
 }
 
+/// What a game page shows of the match (#920): all of it, if nothing else is said.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields, default)]
+pub struct Shown {
+    /// The teams, the score and the events.
+    pub score: bool,
+    /// The period and the game clock.
+    pub clock: bool,
+}
+
+impl Default for Shown {
+    fn default() -> Shown {
+        Shown { score: true, clock: true }
+    }
+}
+
+impl Shown {
+    pub fn all(&self) -> bool {
+        *self == Shown::default()
+    }
+}
+
 /// A colour: `#rrggbb`, kept in lower case.
 pub fn color(s: &str) -> Option<String> {
     let h = s.trim().strip_prefix('#')?;

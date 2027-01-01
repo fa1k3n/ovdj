@@ -19,7 +19,7 @@ use crate::health::{self, Health};
 use crate::instance::Saved;
 use crate::line::{
     self, Addr, AutomationOp, Command, GameTypeOp, LaneOp, NetworkOp, OutputLevel, PairWith, PasswordOp, Refusal, Secret, ServiceOp, SessionOp,
-    StreamingOp, Then, Topic, UpdateOp, Uses, VenueOp,
+    ShowWhat, StreamingOp, Then, Topic, UpdateOp, Uses, VenueOp,
 };
 use crate::loan;
 use crate::pair::{self, Access, PairError, Pairing};
@@ -1643,9 +1643,20 @@ impl Hub {
                 let said = json!({"sport": sport});
                 if self.core.sport != sport {
                     self.core.sport = sport;
-                    fx.events.push(Event { name: "GAMETYPE", topic: Topic::State, body: said.as_object().expect("an object").clone() });
+                    self.gametype_event(fx);
                 }
                 Ok(said)
+            }
+            GameTypeOp::Show(what, on) => {
+                let was = self.core.show;
+                match what {
+                    ShowWhat::Score => self.core.show.score = on,
+                    ShowWhat::Clock => self.core.show.clock = on,
+                }
+                if self.core.show != was {
+                    self.gametype_event(fx);
+                }
+                Ok(json!({"show": self.core.show}))
             }
             GameTypeOp::Check(json) => gametype::check(&self.core, &gametype::parse(&json).map_err(bad)?.follow(&self.core), spotify_on),
             GameTypeOp::Load(json) => {
@@ -1688,6 +1699,12 @@ impl Hub {
                 Ok(said)
             }
         }
+    }
+
+    /// The sport and what a game page shows were chosen.
+    fn gametype_event(&self, fx: &mut Fx) {
+        let Value::Object(body) = json!({"sport": self.core.sport, "show": self.core.show}) else { unreachable!() };
+        fx.events.push(Event { name: "GAMETYPE", topic: Topic::State, body });
     }
 
     /// Whether any lane is in use (see [`Core::playing`]).

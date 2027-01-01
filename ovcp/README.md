@@ -1193,12 +1193,18 @@ with a start point (`seek`, ms) when not 0. `then` and `with` (#220) may only na
 | `GAMETYPE CHECK {json}` | `201` and what loading would do, changing nothing: `{"name","description","added":[{"lane","name"}],"replaced":[{"lane","name","was"}],"removed":[{"lane","name"}],"missing":[{"lane","clip"}],"playing":["1-20"]}`. Refused as LOAD is for a bad file or a lacking channel |
 | `GAMETYPE LOAD {json}` | `201` and `{"name","lanes":7,"missing":[{"lane","clip"}]}`: every lane is replaced by the file's, all or nothing, and every device gets the whole state (`101 STATE`), as after `SESSION LOAD`. It is a new game (#682), as `SESSION RESTART` has it: 0–0, period 0, no clock and no game followed; the teams set by hand stay. Only when there was no lane at all does the match stay as it is |
 | `GAMETYPE GET ["name"]` | `201` and the lanes as they are as a game type file (named after the session without a name), to save |
-| `GAMETYPE SPORT word\|NONE` | (#441) `201` and `{"sport":"handball"}`: the sport of the game as it is, for the picture behind a device's game page. The devices get `101 GAMETYPE` with the same |
+| `GAMETYPE SPORT word\|NONE` | (#441) `201` and `{"sport":"handball"}`: the sport of the game as it is, for the picture behind a device's game page. The devices get `101 GAMETYPE` with the same, and `show` |
+| `GAMETYPE SHOW SCORE\|CLOCK ON\|OFF` | (#920) `201` and `{"show":{"score":false,"clock":true}}`: what a device's game page shows of the match. The devices get `101 GAMETYPE` with `sport` and `show` when it changed |
 
 `"sport"` in the file (`"hockey"`) is the same: loading the file sets it, or takes it away when the file has none, and it is in the state
 (`"sport"`) and in a saved session. It is a word of small letters. The devices have pictures for `hockey`, `bandy`, `skating`,
 `handball`, `basketball`, `wrestling` and `hall` (any other in a hall), and a plain background for the rest. A server from before
 #441 refuses a file with it.
+
+`"show"` in the file (#920) is what the game page shows: `{"score":false,"clock":false}`. `score` is the teams, the score and the events (the Game sheet), `clock` the
+period and the game clock. What is left out is shown, and so is all of it in a file without `show`. It is in the state (`"show"`, left out when all is shown) and in
+a saved session. `CHECK` leaves out what nobody sees: without `score` the line of the game's site, and with neither the scoreboard's. A server from before #920
+refuses a file with it.
 
 `"game"` in the file (#454) is how the game is played, as in `MATCH FORMAT`: `{"name":"Handball","periods":2,"length":"30:00",
 "intermission":"10:00","overtime":"none","shootout":false}`. Loading the file sets it. A file without it leaves the format as it is, but

@@ -291,7 +291,7 @@ Rectangle {
         x: nav.width; width: parent.width - x; height: 32; y: parent.height - height; z: 4
         opacity: screen.offline ? .35 : 1; enabled: !screen.offline
         readonly property bool show: OvcpGame.card.count !== undefined // a show has no score (#453)
-        Loader { active: !sheet.visible && !parent.show; anchors.horizontalCenter: parent.horizontalCenter; anchors.bottom: parent.bottom; sourceComponent: Component { OvcpScoreTab { } } }
+        Loader { active: !sheet.visible && !parent.show && (OvcpGame.showsScore || OvcpGame.showsClock); anchors.horizontalCenter: parent.horizontalCenter; anchors.bottom: parent.bottom; sourceComponent: Component { OvcpScoreTab { } } }
         Loader { active: !sheet.visible && parent.show; anchors.horizontalCenter: parent.horizontalCenter; anchors.bottom: parent.bottom
                  sourceComponent: Component { CardTab { open: match.shown; onPressed: match.shown = !match.shown } } }
     }

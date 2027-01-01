@@ -55,6 +55,9 @@ class OvcpGame : public QObject {
     Q_PROPERTY(QJsonObject loudnessMeasured READ loudnessMeasured NOTIFY changed)
     Q_PROPERTY(QString reading READ reading NOTIFY changed)
     Q_PROPERTY(QString sport READ sport NOTIFY changed) // of the game type loaded (#441), empty when none
+    /// What In-game shows of the match, by the game type (#920): the teams, the score and the Game sheet; the period and the clock.
+    Q_PROPERTY(bool showsScore READ showsScore NOTIFY changed)
+    Q_PROPERTY(bool showsClock READ showsClock NOTIFY changed)
     Q_PROPERTY(int duck READ duck WRITE setDuck NOTIFY duckChanged)
     Q_PROPERTY(QString padText READ padText WRITE setPadText NOTIFY padTextChanged)
     /// When the sound is lost and a standby output is ready (#60): "ask" (the default) or "auto" (switch at once).
@@ -136,6 +139,8 @@ public:
     /// How far the server is with the music folder when it reads it for the first time, in words; empty when it is read.
     QString reading() const;
     QString sport() const { return m_sport; }
+    bool showsScore() const { return m_show.value("score").toBool(true); }
+    bool showsClock() const { return m_show.value("clock").toBool(true); }
     int music() const { return musicChannel().toInt(); }
     int duck() const { return m_duckPct; }
     void setDuck(int pct);
@@ -473,6 +478,8 @@ private:
     QString musicChannel() const;
     QJsonObject m_points;
     QString m_sport;
+    QJsonObject m_show; // what In-game shows, as the engine says it: nothing when all of it
+    void setShown(const QJsonObject &show);
     QJsonObject m_transition;
     QJsonObject m_card;
     QVariantMap m_cardView;

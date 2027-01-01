@@ -1884,6 +1884,34 @@
         <translation>Redo för matchen</translation>
     </message>
     <message>
+        <source>Ready</source>
+        <translation>Redo</translation>
+    </message>
+    <message>
+        <source>The music plays without it.</source>
+        <translation>Musiken spelar utan den.</translation>
+    </message>
+    <message>
+        <source>The music plays without them.</source>
+        <translation>Musiken spelar utan dem.</translation>
+    </message>
+    <message>
+        <source>Something will be silent until it is mended.</source>
+        <translation>Något blir tyst tills det är åtgärdat.</translation>
+    </message>
+    <message>
+        <source>Something will be silent until they are mended.</source>
+        <translation>Något blir tyst tills de är åtgärdade.</translation>
+    </message>
+    <message>
+        <source>The first one leaves something silent; you can do without the rest.</source>
+        <translation>Den första gör att något blir tyst; du klarar dig utan resten.</translation>
+    </message>
+    <message>
+        <source>The first %1 leave something silent; you can do without the rest.</source>
+        <translation>De första %1 gör att något blir tyst; du klarar dig utan resten.</translation>
+    </message>
+    <message>
         <source>Nothing can play until it does. This page looks again by itself.</source>
         <translation>Inget kan spelas förrän den gör det. Sidan kontrollerar igen av sig själv.</translation>
     </message>
@@ -2219,6 +2247,18 @@
     <message>
         <source>The picture behind In-game, on every device.</source>
         <translation>Bilden bakom Match, på alla enheter.</translation>
+    </message>
+    <message>
+        <source>Score</source>
+        <translation>Ställning</translation>
+    </message>
+    <message>
+        <source>Game clock</source>
+        <translation>Matchklocka</translation>
+    </message>
+    <message>
+        <source>In-game on every device. Off when there is no game, as at a party.</source>
+        <translation>Match, på alla enheter. Av när det inte är någon match, som på en fest.</translation>
     </message>
     <message>
         <source>Planned for %1: its computer plays its own files, with the points and levels set here.</source>
@@ -4543,6 +4583,14 @@
     <message>
         <source>Sport</source>
         <translation>Sport</translation>
+    </message>
+    <message>
+        <source>Score</source>
+        <translation>Ställning</translation>
+    </message>
+    <message>
+        <source>Game clock</source>
+        <translation>Matchklocka</translation>
     </message>
     <message>
         <source>There is no room in In-game: make another shortcut smaller first</source>

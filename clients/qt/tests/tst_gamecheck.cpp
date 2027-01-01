@@ -113,6 +113,11 @@ private slots:
         QTRY_COMPARE(check->is(), "ok");
         QVERIFY(check->known());
         QCOMPARE(check->title(), "Ready for the game");
+        // Requirements: DC-196. A party is no game (#920)
+        check->setGame(false);
+        QCOMPARE(check->title(), "Ready");
+        QVERIFY(!check->note().contains("game"));
+        check->setGame(true);
         QVERIFY(check->note().startsWith("Checked at "));
         QVERIFY(check->trouble().isEmpty());
         // what is not used comes last
