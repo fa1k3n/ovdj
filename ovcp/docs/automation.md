@@ -23,7 +23,7 @@ return {
 }
 ```
 
-A parameter's `type` is `lane`, `choice`, `seconds`, `number`, `text`, `toggle`, `time` (`"18:45"`) or `players`; beside it `label`, `default`,
+A parameter's `type` is `lane`, `choice`, `seconds`, `number`, `text`, `toggle`, `time` (`"18:45"`; with `seconds = true` also `"23:59:50"`) or `players`; beside it `label`, `default`,
 `of` and `labels` (choice), `min`, `max`, `optional`, `order`, and `when = {how = "beat"}`: shown only when another has that value.
 `players` (#402) are players of a team, each with a song: `[{"number":17,"clip":"goals/x"}]`, each number (0 to 99) once, with
 `side = "home"` or `"away"`. Nothing else of a player is taken: names are never saved, a device shows them from `MATCH ROSTER`. The
@@ -72,6 +72,7 @@ They are in `ovcp/scripts/`:
 | `penalty-ends` | an alert `before` s (10) before a penalty is over, with the player's number and side. Only from OVR |
 | `intermission-ends` | an alert `before` s (120) before the intermission is over: from the period's end, as long as the game's format says or `length` |
 | `alert` | an alert with a text of your own, `before` s ahead of a time of the day or of a moment of a period. One to copy |
+| `lane-at` | plays `lane` at `time` (`"18:45"` or `"23:59:50"`), every day while it is on: its next song, or its first when it has played them all or is paused. Not when the lane plays already |
 | `period-end` | when a period ends, `to` takes over from what plays on its bus, or starts: `wait`, `length` (s), and `last`: after the last period too |
 
 A script that is a lane's hand-over says which parameters it has for it: `handover = {from = "from", to = "to", how = "how",

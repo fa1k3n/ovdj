@@ -37,6 +37,7 @@ pub const SHIPPED: &[(&str, &str)] = &[
     ("penalty-ends", include_str!("../scripts/penalty-ends.lua")),
     ("intermission-ends", include_str!("../scripts/intermission-ends.lua")),
     ("alert", include_str!("../scripts/alert.lua")),
+    ("lane-at", include_str!("../scripts/lane-at.lua")),
 ];
 /// The one that is a lane's hand-over (`LANE SET … THEN`).
 const HAND_OVER: &str = "hand-over";
@@ -118,8 +119,8 @@ enum Kind {
     Number(f64, f64),
     Text,
     Toggle,
-    /// A time of the day, `18:45`.
-    Time,
+    /// A time of the day, `18:45`; true: it may have seconds too, `23:59:50`.
+    Time(bool),
     /// Players of a team, each with a song ([`players`]).
     Players,
 }
@@ -132,15 +133,21 @@ impl Param {
             Kind::Number(from, to) => v.as_f64().is_some_and(|n| (*from..=*to).contains(&n)),
             Kind::Text => v.as_str().is_some_and(|s| s.chars().count() <= 500),
             Kind::Toggle => v.is_boolean(),
-            Kind::Time => v.as_str().is_some_and(time_of_day),
+            Kind::Time(seconds) => {
+                v.as_str().is_some_and(|s| time_of_day(s) || *seconds && s.rsplit_once(':').is_some_and(|(t, s)| time_of_day(t) && part(s, 60)))
+            }
             Kind::Players => players(v).is_some(),
         }
     }
 }
 
 fn time_of_day(s: &str) -> bool {
-    let n = |p: &str, most: u32| p.len() == 2 && p.parse::<u32>().is_ok_and(|n| n < most);
-    s.is_ascii() && s.split_once(':').is_some_and(|(h, m)| n(h, 24) && n(m, 60))
+    s.split_once(':').is_some_and(|(h, m)| part(h, 24) && part(m, 60))
+}
+
+/// Two digits of a time, less than `most`.
+fn part(s: &str, most: u32) -> bool {
+    s.len() == 2 && s.bytes().all(|b| b.is_ascii_digit()) && s.parse::<u32>().is_ok_and(|n| n < most)
 }
 
 /// A script, read.
@@ -319,8 +326,9 @@ fn about(id: &str, text: &str) -> Result<About, String> {
 
 fn param(key: &str, p: &Value) -> Result<Param, String> {
     let o = p.as_object().ok_or("not a table")?;
-    if let Some(k) =
-        o.keys().find(|k| !["type", "label", "default", "of", "labels", "min", "max", "when", "order", "optional", "side"].contains(&k.as_str()))
+    if let Some(k) = o
+        .keys()
+        .find(|k| !["type", "label", "default", "of", "labels", "min", "max", "when", "order", "optional", "side", "seconds"].contains(&k.as_str()))
     {
         return Err(format!("{k} is not known"));
     }
@@ -331,7 +339,13 @@ fn param(key: &str, p: &Value) -> Result<Param, String> {
         "lane" => Kind::Lane,
         "text" => Kind::Text,
         "toggle" => Kind::Toggle,
-        "time" => Kind::Time,
+        "time" => {
+            let seconds = o.get("seconds").is_some_and(|v| *v == Value::Bool(true));
+            if seconds {
+                json["seconds"] = true.into();
+            }
+            Kind::Time(seconds)
+        }
         "players" => {
             // whose line-up has their names
             json["side"] = o.get("side").and_then(Value::as_str).filter(|s| ["home", "away"].contains(s)).ok_or("side is home or away")?.into();
@@ -1820,6 +1834,7 @@ mod tests {
                     how = {type = "choice", of = {"crossfade", "beat"}, labels = {beat = "On the beat"}, default = "beat", order = 2},
                     length = {type = "seconds", default = 4, max = 30, when = {how = "crossfade"}, order = 3},
                     at = {type = "time", optional = true},
+                    sharp = {type = "time", seconds = true, optional = true},
                 },
                 run = function(p) end,
             }"#,
@@ -1834,16 +1849,26 @@ mod tests {
                     {"key": "how", "type": "choice", "label": "how", "of": [{"value": "crossfade", "label": "crossfade"}, {"value": "beat", "label": "On the beat"}], "default": "beat"},
                     {"key": "length", "type": "seconds", "label": "length", "min": 0, "max": 30, "when": {"how": "crossfade"}, "default": 4},
                     {"key": "at", "type": "time", "label": "at", "optional": true},
+                    {"key": "sharp", "type": "time", "seconds": true, "label": "sharp", "optional": true},
                 ],
             })
         );
         let check = |v: Value| s.check(v.as_object().unwrap()).map_err(|e| e.to_string());
         assert_eq!(check(json!({"from": "1-20"})), Ok(()));
         assert_eq!(check(json!({"from": "1-20", "how": "crossfade", "length": 2.5, "at": "18:45"})), Ok(()));
+        for (t, ok) in [("23:59:50", true), ("23:59", true), ("23:59:60", false), ("23:59:5", false), ("23:59:50:00", false), ("+1:00:00", false)] {
+            assert_eq!(check(json!({"from": "1-20", "sharp": t})).is_ok(), ok, "{t}");
+        }
         assert_eq!(check(json!({})), Err("from is not filled in".into()));
-        for (k, v) in
-            [("from", json!("PFL")), ("from", json!("1")), ("how", json!("cut")), ("length", json!(31)), ("at", json!("24:00")), ("at", json!(5))]
-        {
+        for (k, v) in [
+            ("from", json!("PFL")),
+            ("from", json!("1")),
+            ("how", json!("cut")),
+            ("length", json!(31)),
+            ("at", json!("24:00")),
+            ("at", json!("18:45:10")),
+            ("at", json!(5)),
+        ] {
             let mut p = json!({"from": "1-20"});
             p[k] = v;
             assert_eq!(check(p), Err(format!("{k} cannot have that value")));

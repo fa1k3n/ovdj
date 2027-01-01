@@ -795,7 +795,7 @@ The package ships game types in `/usr/share/ovdj/gametypes/` (the web screen's `
 `index.json`): `standard.json`, the lanes of a normal match (the ones built in before #47 and the session files'
 `setup standard`, with colours and icons, and LOOP ON for every lane, so that none runs out of songs in a game, #428), and the examples `normal-match.json` and
 `f10-poolspel.json`, `wrestling.json`, a show of professional wrestling (#453), `handball.json` (#454) and
-`basketball.json` (#455). `index.json` can hold a game type's Swedish names (`"sv"`):
+`basketball.json` (#455), and `party.json`, an evening without a game (#921): no score and no clock, and a countdown at 23:59:50 that is off until it is turned on. `index.json` can hold a game type's Swedish names (`"sv"`):
 a device puts them in before it loads the file. A server with no lanes is set up by loading one; the web screen offers the standard one.
 
 ## A venue planned for

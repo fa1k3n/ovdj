@@ -1234,7 +1234,16 @@ mod tests {
         let names: Vec<&str> = files.iter().map(|(n, _)| n.as_str()).collect();
         assert_eq!(
             names,
-            ["basketball.json", "f10-poolspel.json", "handball.json", "index.json", "normal-match.json", "standard.json", "wrestling.json"]
+            [
+                "basketball.json",
+                "f10-poolspel.json",
+                "handball.json",
+                "index.json",
+                "normal-match.json",
+                "party.json",
+                "standard.json",
+                "wrestling.json"
+            ]
         );
         let index: Value = serde_json::from_str(&files.iter().find(|(n, _)| n == "index.json").unwrap().1).unwrap();
         for (file, text) in files.iter().filter(|(n, _)| n != "index.json") {
@@ -1276,13 +1285,47 @@ mod tests {
     /// Requirements: RP-70. No lane runs out of songs in the middle of a game (#428).
     #[test]
     fn every_lane_of_the_game_types_for_a_match_starts_over() {
-        for (file, text) in shipped().iter().filter(|(n, _)| n != "index.json" && n != "f10-poolspel.json") {
+        for (file, text) in shipped().iter().filter(|(n, _)| !["index.json", "f10-poolspel.json", "party.json"].contains(&n.as_str())) {
             let mut core = Core::with_channels([1, 2]);
             load(&mut core, &parse(text).unwrap(), false).unwrap();
             for l in core.channels.values().flat_map(|c| c.lanes.values()) {
                 assert!(l.looping, "{file}: {}", l.name);
             }
         }
+    }
+
+    /// Requirements: RP-241 (#921). No score, no clock and no sport; six lanes that go round in any order, a lower one ends the higher, and
+    /// the countdown waits to be turned on.
+    #[test]
+    fn a_party() {
+        let mut h = hub();
+        let id = h.connect();
+        let (_, text) = shipped().into_iter().find(|(n, _)| n == "party.json").unwrap();
+        let mut gt: Value = serde_json::from_str(&text).unwrap();
+        gt["lanes"][1]["clips"] = json!(["pause/a"]);
+        gt["lanes"][4]["clips"] = json!(["goals/a"]);
+        // after a basketball game: its four quarters are not left for the hockey game that comes next
+        let (_, basket) = shipped().into_iter().find(|(n, _)| n == "basketball.json").unwrap();
+        h.line(id, &format!("GAMETYPE LOAD {}", basket.replace('\n', " ")), 0);
+        assert_eq!(h.game.format.periods, 4);
+        assert_eq!(lines(&h.line(id, &format!("GAMETYPE LOAD {gt}"), 0))[0], "201 GAMETYPE OK");
+        assert_eq!(h.game.format, crate::game::Format::default());
+        assert_eq!((&h.core.show, &h.core.sport), (&Shown { score: false, clock: false }, &None));
+        let lanes = &h.core.channels[&1].lanes;
+        assert!(lanes.iter().all(|(n, l)| l.auto && (*n == 90) != (l.looping && l.shuffle && l.resume)));
+        let info = |h: &mut Hub| serde_json::from_str::<Value>(&h.line(id, "INFO", 9_500).lines.last().unwrap().1).unwrap();
+        let plays = |h: &mut Hub| {
+            let st = info(h);
+            let of = st["channels"]["1"]["layers"].as_object().unwrap();
+            of.iter().filter(|(_, l)| l["foreground"]["paused"] == false).map(|(n, _)| n.clone()).collect::<Vec<_>>()
+        };
+        h.line(id, "PLAY 1-20", 1_000);
+        h.line(id, "PLAY 1-50", 5_000);
+        assert_eq!(plays(&mut h), ["50"]);
+        h.line(id, "PLAY 1-20", 9_000);
+        assert_eq!(plays(&mut h), ["20"]);
+        let countdown = &info(&mut h)["automation"][0];
+        assert_eq!((&countdown["script"], &countdown["on"], &countdown["params"]["time"]), (&json!("lane-at"), &json!(false), &json!("23:59:50")));
     }
 
     /// Requirements: RP-187. A show (#453): an entrance cuts in over whatever plays, the bell rings on top of it, the winner's theme is
@@ -1332,7 +1375,7 @@ mod tests {
         for (name, text) in shipped().into_iter().filter(|(n, _)| n != "index.json") {
             assert!(say(&mut h, &format!("GAMETYPE LOAD {}", text.replace('\n', " ")))[0].starts_with("201"), "{name}");
             let own = name.strip_suffix(".json").filter(|n| ["wrestling", "handball", "basketball"].contains(n));
-            assert_eq!(sport(&h), own.unwrap_or("hockey"), "{name}");
+            assert_eq!(sport(&h), if name == "party.json" { Value::Null } else { own.unwrap_or("hockey").into() }, "{name}");
         }
         assert_eq!(say(&mut h, "GAMETYPE SPORT handball")[1], r#"{"sport":"handball"}"#);
         assert!(say(&mut h, "SESSION SAVE s")[0].starts_with("20"));

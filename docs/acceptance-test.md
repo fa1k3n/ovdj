@@ -514,7 +514,7 @@ Needs: the standard game.
    lane**. → It says **In-game** at its right, and has a shortcut there. Drag two songs to it and switch on the first switch under its name
    (plays on by itself). → It plays both songs after each other, and one fades into the other. Open its dialog, choose **Next at full at
    once** and save. Play it again. → The second song starts at full level while the first fades out. Choose **Smooth** to go back.
-3. Open **Sessions**. → The game types are at the bottom right. **Hockey**, **Normal match**, **F10 poolspel**, **Professional wrestling**, **Handball** and **Basketball** come with the program. There is no
+3. Open **Sessions**. → The game types are at the bottom right. **Hockey**, **Normal match**, **F10 poolspel**, **Professional wrestling**, **Handball**, **Basketball** and **Party** come with the program. There is no
    Game type in the menu at the left any more.
 4. Press **Save this setup as one…** and write `Hockey`. → It cannot be saved: that one stays as it is. Write `UAT type` and press **Save**. → It is
    in the list, "Yours · in use". The file is in `Documents/OV DJ`.
@@ -1387,6 +1387,21 @@ a lock, and sleep to the shortest there is. Write down what they were.
 5. Start a long song from a phone, with OV DJ Desktop closed, and leave the laptop. → The display goes dark, and the song plays to its end.
 6. Close the laptop's lid. → It does as the system is set; OV DJ does not change that. Is that what you want in the arena?
 7. Put the system's settings back.
+
+### A65. A party, and a countdown to midnight
+
+Covers: DC-198, RW-66, RP-243, RP-241
+Needs: some songs in the music folder, one with a countdown of 10 seconds if you have it, and OV DJ Web open on a phone.
+
+1. In **Sessions**, start from **Party**. → **In-game** has **Afterglow**, **Mingle**, **Groove**, **Sing-along**, **Party**, **Peak** and **Countdown**, on
+   a plain background, on the phone too. There is no score, no clock and no Game sheet.
+2. Give **Mingle** and **Party** some songs, and **Countdown** one. Press **Mingle** and then **Party**. → Party covers Mingle. Stop Party. → Mingle
+   comes back. Is it right for a party that each song ends before the next one begins?
+3. Open **Automation & Alerts**. → **Play a lane at a time** is there, for **Countdown** at 23:59:50, and off.
+4. Set the time to two minutes from now, with seconds (such as 20:15:30), turn it on and press **Mingle**. → At that second **Countdown** covers
+   Mingle, which comes back after it. Set the time to two minutes from now again. → It comes once more, from its start.
+5. Write 25:00 as the time. → It is refused, and the time from before is kept.
+6. Start from **Hockey**. → The score and the clock are back.
 
 ## Part B. The desk with the Stream Deck
 
@@ -2855,6 +2870,7 @@ Write **OK**, **Fail** or **Skipped**, and a few words.
 | A62 | The check before a game | laptop; a sound card and a Stream Deck if there are [HW] | |
 | A63 | Follow a handball or a basketball game | laptop, a day with games | |
 | A64 | The display stays on in a game | laptop [HW] | |
+| A65 | A party, and a countdown to midnight | laptop, a phone | |
 | B1 | Plug it in, pull it out | laptop, deck [HW] | |
 | B2 | Play from the deck | laptop, deck [HW] | |
 | B3 | The Announce key | laptop, deck [HW] | |

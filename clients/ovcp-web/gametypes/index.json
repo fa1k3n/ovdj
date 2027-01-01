@@ -32,5 +32,12 @@
           "description": "Låtar för korgar och trepoängare, straffkast, timeout, pauser och startfemman. Fyra perioder på 10 minuter. Inga låtar än.",
           "about": "Fyra perioder på 10 minuter: låtar för varje lags korgar och trepoängare, straffkast, timeout, pausmusik, halvtid, och startfemmans intåg, en låt för varje tryck. Klockan säger till när en period snart är slut, och pausmusiken tar över när den är det. Inga låtar än: lägg till dem i Låtlistan.",
           "lanes": {"1-10": "Halvtid", "1-20": "Pausmusik", "1-25": "Timeout", "1-30": "Straffkast", "1-40": "Startfemman", "1-50": "Bortakorg", "1-55": "Bortatrea", "1-60": "Hemmakorg", "1-65": "Hemmatrea", "2-10": "Publikljud"},
-          "automation": ["Korglåtar", "Trepoängslåtar"]}}
+          "automation": ["Korglåtar", "Trepoängslåtar"]}},
+  {"file": "party.json", "name": "Party",
+   "order": ["1-10", "1-40", "1-20", "1-30", "1-50", "1-60", "1-90"],
+   "description": "An evening without a game: six lanes from calm to full speed, and a countdown. No score and no clock. No songs yet.",
+   "sv": {"name": "Fest",
+          "description": "En kväll utan match: sex spår från lugnt till full fart, och en nedräkning. Ingen ställning och ingen klocka. Inga låtar än.",
+          "about": "En kväll utan match: sex spår från lugnt till full fart, vart och ett runt, runt i valfri ordning, och en nedräkning. Varje spår täcker det under, som kommer tillbaka när det stoppas. Inga låtar än: lägg till egna, eller en spellista, i Låtlistan. Spotify är för privat lyssning.",
+          "lanes": {"1-10": "Efterglöd", "1-20": "Mingel", "1-30": "Groove", "1-40": "Allsång", "1-50": "Party", "1-60": "Peak", "1-90": "Nedräkning"}}}
 ]

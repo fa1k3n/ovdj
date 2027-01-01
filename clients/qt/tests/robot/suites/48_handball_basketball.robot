@@ -69,6 +69,20 @@ The Starting Five Walk On With A Song For Each Press
     Text Should Contain    ovcp-np-title    Warmup Mix
     OVCP Send    STOP 1-40 MIX 0
 
+A Party Has No Score And A Countdown To Turn On
+    [Tags]    DC-196    RP-241
+    Start From    6    Party
+    Go To    in-game
+    Names Should Be    1-10=Afterglow    1-20=Mingle    1-30=Groove    1-40=Sing-along    1-50=Party    1-60=Peak    1-90=Countdown
+    Text Should Be    ingame-background    plain
+    Should Not Be Visible    ovcp-score
+    Take Screenshot    party
+    Go To    automation
+    Text Should Be    auto-1-name    Play a lane at a time
+    Text Should Be    auto-1-says    Countdown, 23:59:50
+    Item Property Should Be    auto-1-on    on    false
+    Take Screenshot    party-countdown
+
 Hockey Is Played As Hockey Again
     [Tags]    RP-189
     Start From    0    Hockey
