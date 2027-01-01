@@ -44,6 +44,16 @@ The View Offers The Scripts
     Should Be Visible    script-countdown-add
     Take Screenshot    automation-scripts
 
+What Is Typed And Not Taken Goes With The Settings
+    [Documentation]    #974: a number field with a letter in it handed it over in the middle of the change; the log has no binding loop.
+    [Tags]    DC-128
+    Click    script-goal-song-add
+    Click    auto-set-choose
+    Press Key    N
+    Click    auto-add
+    Should Be Visible    script-hand-over-add
+    Should Not Be Visible    auto-set-choose
+
 A Hand-Over Is Set Up And The Next Lane Starts When The Song Ends
     [Tags]    DC-128    DC-129    RP-165
     Click    script-hand-over-add

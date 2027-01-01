@@ -975,6 +975,22 @@ The Pads Are The Tracks Of Planning
     Click    plan-view-covers
     Should Not Be Visible    plan-1-70
 
+The Question Goes With The Lane That Another Device Removes
+    [Documentation]    #974: without a binding loop, which the log would have.
+    [Tags]    DC-76
+    Go To    planning
+    Click    plan-view-covers
+    OVCP Send    LANE ADD 1-72 "Encore"
+    Should Be Visible    plan-1-72
+    Wait Until Still    plan-1-72
+    Drag And Hold    plan-1-72-head    plan-1-50-head
+    Carry    plan-bin
+    Let Go    plan-bin
+    Text Should Be    lane-remove-title    Remove the lane Encore?
+    Other Client Sends    LANE REMOVE 1-72
+    Should Not Be Visible    lane-remove-title
+    Should Not Be Visible    plan-1-72
+
 A Lane Is Dragged By Its Empty Part Too
     [Tags]    DC-61    DC-76
     # the owner's choice (#165): the name or an empty part moves the lane, a song moves the song

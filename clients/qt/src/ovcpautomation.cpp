@@ -427,7 +427,8 @@ void OvcpAutomation::type(const QString &key, const QString &text, const QString
     static const QRegularExpression number("-?\\d+(?:[.,]\\d+)?");
     const QRegularExpressionMatch m = number.match(text);
     if (p.isEmpty() || !m.hasMatch()) {
-        emit changed();
+        // not at once: a field hands over what was typed also when another is chosen, in the middle of that change (#974)
+        QMetaObject::invokeMethod(this, &OvcpAutomation::changed, Qt::QueuedConnection);
         return;
     }
     const double n = m.captured().replace(',', '.').toDouble();
