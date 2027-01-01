@@ -669,10 +669,10 @@ function gameOn(was, match, first) {
   return { on: match.running === true || (!zero && (old.on || (!first && clock !== old.clock))), clock };
 }
 
-/** The lines of `CHECK` as they are shown (#401): `trouble`, the worst first, then `fine`, and what is not used here last. */
 /** What In-game shows of the match, by the game type (#920): all of it when nothing is said. */
 function shownOf(show) { return { score: !show || show.score !== false, clock: !show || show.clock !== false }; }
 
+/** The lines of `CHECK` as they are shown (#401): `trouble`, the worst first, then `fine`, and what is not used here last. */
 function beforeGame(check, up) {
   if (!up) {
     const unknown = ['sound', 'songs', 'spotify', 'ovr', 'automations'].map(c => ({ check: c, is: 'unknown' }));

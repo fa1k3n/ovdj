@@ -4530,6 +4530,44 @@ mod tests {
         assert!(errors(&h).iter().all(String::is_empty), "{:?}", errors(&h));
     }
 
+    /// Requirements: RP-241 (#921). The lane as the Party preset has it: it does not start over by itself.
+    #[test]
+    fn a_countdown_that_was_tried_plays_at_midnight_every_day() {
+        let (mut h, id, by) = hub_with_a_clock_to_set();
+        h.core.media.insert("goals/b".into(), ClipInfo { length: 90_000, title: None, artist: None, art: None, ..Default::default() });
+        h.line(id, "LANE ADD 1-90 Countdown AUTO ON", 0);
+        h.line(id, "LOADBG 1-90 goals/a", 0);
+        h.line(id, "LOADBG 1-90 goals/b", 0);
+        // it is 18:00: on to 23:58, and the next day too
+        const TO_358: i64 = (5 * 60 + 58) * 60;
+        by.store(TO_358 * 1_000, std::sync::atomic::Ordering::Relaxed);
+        h.line(id, "AUTOMATION ADD lane-at PARAMS {\"lane\":\"1-90\",\"time\":\"23:59:50\"}", 0);
+        // what began until then, and when, in seconds
+        let began = |h: &mut Hub, from: u64, to: u64| -> Vec<(u64, String, u64)> {
+            let starts = |now: u64, o: Out| {
+                let of = |a| if let Audio::Start { clip, from, .. } = a { Some((now / 1_000, clip, from)) } else { None };
+                o.audio.into_iter().filter_map(of).collect::<Vec<_>>()
+            };
+            (from * 1_000..to * 1_000).step_by(50).flat_map(|now| starts(now, h.tick(now))).collect()
+        };
+        // tried, and it has played all it has
+        h.line(id, "PLAY 1-90", 1_000);
+        h.line(id, "STOP 1-90", 2_000);
+        h.line(id, "PLAY 1-90", 3_000);
+        h.line(id, "STOP 1-90", 4_000);
+        assert_eq!(h.line(id, "PLAY 1-90", 5_000).lines[0].1.split(' ').next(), Some("404"));
+        assert_eq!(began(&mut h, 5, 115)[..1], [(110, "goals/a".into(), 0)]);
+        // the day after, with the song left on pause
+        h.line(id, "PAUSE 1-90", 115_000);
+        by.store((TO_358 + 24 * 3600 - 120) * 1_000, std::sync::atomic::Ordering::Relaxed);
+        assert_eq!(began(&mut h, 120, 235)[..1], [(230, "goals/a".into(), 0)]);
+        // a time just after midnight is waited for from before it
+        h.line(id, "STOP 1-90", 236_000);
+        h.line(id, "AUTOMATION SET 1 PARAMS {\"time\":\"00:00:20\"}", 236_000);
+        assert_eq!(began(&mut h, 237, 265)[..1], [(260, "goals/b".into(), 0)]);
+        assert!(errors(&h).iter().all(String::is_empty), "{:?}", errors(&h));
+    }
+
     /// Requirements: RP-197.
     #[test]
     fn a_box_is_not_updated_when_the_game_of_today_soon_starts() {

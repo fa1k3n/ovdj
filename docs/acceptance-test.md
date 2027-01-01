@@ -1390,7 +1390,7 @@ Needs: some songs in the music folder, one with a countdown of 10 seconds if you
    comes back. Is it right for a party that each song ends before the next one begins?
 3. Open **Automation & Alerts**. → **Play a lane at a time** is there, for **Countdown** at 23:59:50, and off.
 4. Set the time to two minutes from now, with seconds (such as 20:15:30), turn it on and press **Mingle**. → At that second **Countdown** covers
-   Mingle, which comes back after it.
+   Mingle, which comes back after it. Set the time to two minutes from now again. → It comes once more, from its start.
 5. Write 25:00 as the time. → It is refused, and the time from before is kept.
 6. Start from **Hockey**. → The score and the clock are back.
 

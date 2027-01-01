@@ -1151,7 +1151,7 @@ songs follow files that are renamed.
 | `penalty-ends` | an alert `before` s (10) before a penalty is over, with the player's number and side. Only from OVR |
 | `intermission-ends` | an alert `before` s (120) before the intermission is over: from the period's end, as long as the game's format says or `length` |
 | `alert` | an alert with a text of your own, `before` s ahead of a time of the day or of a moment of a period. One to copy |
-| `lane-at` | plays `lane` at `time` (`"18:45"` or `"23:59:50"`), every day while it is on. Not when the lane plays already |
+| `lane-at` | plays `lane` at `time` (`"18:45"` or `"23:59:50"`), every day while it is on: its next song, or its first when it has played them all or is paused. Not when the lane plays already |
 | `period-end` | when a period ends, `to` takes over from what plays on its bus, or starts: `wait`, `length` (s), and `last`: after the last period too |
 
 A script that is a lane's hand-over says which parameters it has for it: `handover = {from = "from", to = "to", how = "how",
