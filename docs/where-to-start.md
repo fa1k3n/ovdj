@@ -73,7 +73,7 @@ As in [#805](https://github.com/fa1k3n/ovdj/pull/805) (a page) and [#824](https:
 | | File | What |
 |---|---|---|
 | 1 | `clients/ovcp-web/index.html` | The page or the control. A page has its button in `#nav`, or in `#subnav` under Setup |
-| 2 | A file of its own, as `health.js` and `sound.js` | What it does. A new file is named in three places: the list of scripts at the end of `index.html`; `texts()` in `clients/ovcp-web/dev/words.mjs`, or its missing Swedish is **not told**, neither there nor by `test.mjs`; and the `paths` in `docs/architecture/screens.c4` |
+| 2 | A file of its own, as `health.js` and `sound.js` | What it does. A new file is named in four places: the list of scripts at the end of `index.html`; `texts()` in `clients/ovcp-web/dev/words.mjs`, or its missing Swedish is **not told**, neither there nor by `test.mjs`; `blink` in `clients/ovcp-web/dev/ui.mjs` (RW-40), the files that are asked for again when the network is away; and the `paths` in `docs/architecture/screens.c4` |
 | 3 | `clients/ovcp-web/app.js` | Where it is shown and drawn. What decides something is a function without the page, so that a test can call it |
 | 4 | `clients/ovcp-web/style.css` | Dark and light, a phone both ways, a tablet |
 | 5 | `clients/ovcp-web/lang/web.sv.json` | The Swedish of every new text. `node clients/ovcp-web/dev/words.mjs sv` prints what is missing, in the files that it reads |
@@ -118,7 +118,7 @@ has no Swedish.
 
 | | File | What |
 |---|---|---|
-| 1 | `clients/ovcp-web/bg/name.jpg`, and `body[data-sport=…]` in `clients/ovcp-web/style.css` | The picture behind In-game, in Web |
+| 1 | `clients/ovcp-web/bg/name.jpg`, and `body[data-sport=…]` in `clients/ovcp-web/style.css` | The picture behind In-game, in Web. It is drawn, not a photograph: in `design/backgrounds/index.html`, and `design/backgrounds/shoot.mjs` writes the file |
 | 2 | `clients/qt/CMakeLists.txt` (the pictures' list) and `drawn` in `clients/qt/qml/OvcpBackdrop.qml` | The same picture in the desk |
 | 3 | `clients/qt/qml/GameTypesPanel.qml`, `gt-sport` | The sport in the list to choose from |
 | 4 | `periodWord`, `nextPeriodText` and where `S.sport` is asked for in `clients/ovcp-web/app.js` | What a period is called, and what the match has: a half, a quarter, baskets, penalties |
