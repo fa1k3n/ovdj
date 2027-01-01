@@ -14,7 +14,8 @@ Item {
     readonly property var reading: Automations.reading
     readonly property string shows: reading.id ? "script" : one.script ? "one" : adding || !Automations.instances.length ? "scripts" : ""
 
-    function oneOf(whose) { return whose.slice(0, whose.indexOf(" ")) }
+    // whose a field's value is, and its key: on two lines, as a script's name may have spaces
+    function oneOf(whose) { return whose.slice(0, whose.indexOf("\n")) }
 
     component Note: Txt { width: parent.width; wrapMode: Text.WordWrap; elide: Text.ElideNone; px: 13; color: Rink.mute }
 
@@ -131,8 +132,8 @@ Item {
                             readonly property var is: (v.one.fields || [])[index] || ({ of: [] })
                             readonly property string named: "auto-set-" + is.key
                             // the row stays when another automation is chosen, and may be another setting then
-                            readonly property string whose: (v.one.whose || "") + " " + (is.key || "")
-                            function keyOf(whose) { return whose.slice(whose.indexOf(" ") + 1) }
+                            readonly property string whose: (v.one.whose || "") + "\n" + (is.key || "")
+                            function keyOf(whose) { return whose.slice(whose.indexOf("\n") + 1) }
                             width: fields.width; spacing: 5
                             Txt { px: 13; color: Rink.mute; visible: f.is.type !== "toggle"; text: f.is.label || "" }
                             Flow {

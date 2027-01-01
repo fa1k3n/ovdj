@@ -168,6 +168,24 @@ A Script Of The Venue's Own
     Click    auto-1
     Click    auto-remove
 
+What Is Typed For A New One Goes With It
+    [Documentation]    #883: also without Return before Add it; and a script's name may have spaces.
+    [Tags]    DC-129    DC-131
+    Go To    automation
+    Write Script    my raffle.lua    return { name = "Raffle", line = "{what} at {wait}", params = { what = { type = "text", label = "Say", order = 1 }, wait = { type = "number", label = "Wait", default = 3, min = 1, max = 20, order = 2 } }, run = function() end }
+    Text Should Be    script-my raffle-name    Raffle    timeout=8s
+    Click    script-my raffle-add
+    Type Into    auto-set-what-text    Tickets
+    Press Key    Return
+    Item Property Should Be    auto-set-what-text    text    Tickets
+    Type Into    auto-set-wait    7
+    Click    auto-make
+    Text Should Be    auto-1-says    Tickets at 7
+    Click    auto-1
+    Item Property Should Be    auto-set-wait    text    7
+    Click    auto-remove
+    Should Not Be Visible    auto-1
+
 A Script Is Read And Not Changed
     [Tags]    DC-131
     Click    auto-add
