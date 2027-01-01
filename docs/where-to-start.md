@@ -31,9 +31,21 @@ As in [#403](https://github.com/fa1k3n/ovdj/issues/403) (`SPONSOR`) and [#419](h
 | 5 | `ovcp/src/watch.rs` | If the event changes what a device knows of the lanes: a device that goes by events alone has to end up with the same state |
 | 6 | The protocol's reference in [`ovcp/`](../ovcp/README.md) | In the same pull request |
 | 7 | `clients/qt/src/ovcpcompleter.cpp` | The OVCP terminal's suggestions |
-| 8 | `clients/ovcp-web/dev/fake.mjs` | The fake server, if OV DJ Web uses it |
+| 8 | `ovcp/src/mcp.rs` | Only if a model is to have it ([MCP](../ovcp/README.md)): `planning()` says what it may send, and the tools are there |
+| 9 | `clients/ovcp-web/dev/fake.mjs` | The fake server, if OV DJ Web uses it |
 
-**Tests:** a session file `ovcp/tests/sessions/NN-name.ovcp`, lines sent and answers expected with a fake clock: most of it is tested there. `tests/long_games.rs` plays made-up games: add the command to those it may send, if
+**A command that needs the disk, the network or root** is not done in the hub, which would stand still meanwhile. It goes on as a job, and is answered when that is done. As in
+[#741](https://github.com/fa1k3n/ovdj/pull/741) (the output level) and [#829](https://github.com/fa1k3n/ovdj/pull/829) (the password):
+
+| | File | What |
+|---|---|---|
+| 1 | `ovcp/src/hub.rs` | A `JobOp`, put in `out.jobs` where the command is run. What it may answer is a `Done`, and `spotify_done` makes the reply of it |
+| 2 | `ovcp/src/handle.rs`, `act()` | The list of the jobs that are the server's own, **and** which edge has it. One that is not in the list goes to Spotify's edge |
+| 3 | `ovcp/src/spotify_edge.rs`, `run()` | In the list of those that are not Spotify's. Without it the server does not compile |
+| 4 | The edge that does it: `ovcp/src/kit.rs` (asks `ovdj-kit`, which has root), `password.rs`, `wave.rs`, or a new one that `ovcp/src/main.rs` starts | The work itself |
+| 5 | `ovcp/src/script.rs`, `sim_job()` | What the session files get for it, as they have no edge |
+
+**Tests:** a session file `ovcp/tests/sessions/NN-name.ovcp`, lines sent and answers expected with a fake clock: most of it is tested there. `ovcp/tests/long_games.rs` plays made-up games: add the command to those it may send, if
 it changes what plays. Unit tests beside the code. `ovcp/tests/server.rs` for what belongs to a connection.
 
     cargo test --locked -p ovdj-engine                     # the sessions, the core and the hub
@@ -61,13 +73,13 @@ As in [#805](https://github.com/fa1k3n/ovdj/pull/805) (a page) and [#824](https:
 | | File | What |
 |---|---|---|
 | 1 | `clients/ovcp-web/index.html` | The page or the control. A page has its button in `#nav`, or in `#subnav` under Setup |
-| 2 | A file of its own, as `health.js` and `sound.js` | What it does. A new file is named in `index.html` |
+| 2 | A file of its own, as `health.js` and `sound.js` | What it does. A new file is named in three places: the list of scripts at the end of `index.html`; `texts()` in `clients/ovcp-web/dev/words.mjs`, or its missing Swedish is **not told**, neither there nor by `test.mjs`; and the `paths` in `docs/architecture/screens.c4` |
 | 3 | `clients/ovcp-web/app.js` | Where it is shown and drawn. What decides something is a function without the page, so that a test can call it |
 | 4 | `clients/ovcp-web/style.css` | Dark and light, a phone both ways, a tablet |
-| 5 | `clients/ovcp-web/lang/web.sv.json` | The Swedish of every new text. `node clients/ovcp-web/dev/words.mjs sv` prints what is missing |
+| 5 | `clients/ovcp-web/lang/web.sv.json` | The Swedish of every new text. `node clients/ovcp-web/dev/words.mjs sv` prints what is missing, in the files that it reads |
 | 6 | `clients/ovcp-web/dev/fake.mjs` | The fake server's answers, and a way to bring about each state |
 
-**Tests:** `node clients/ovcp-web/dev/test.mjs` (the functions and the texts, needs only node), then with a browser `dev/ui.mjs` (what it does), `dev/app.mjs` (phone and tablet, and a box's pages) and `dev/pairing.mjs`. `--shots DIR` gives the first two's pictures.
+**Tests:** `node clients/ovcp-web/dev/test.mjs` (the functions and the texts, needs only node), then with a browser `clients/ovcp-web/dev/ui.mjs` (what it does), `clients/ovcp-web/dev/app.mjs` (phone and tablet, and a box's pages) and `clients/ovcp-web/dev/pairing.mjs`. `--shots DIR` gives the first two's pictures.
 
 ## A new page or control in OV DJ Desktop
 
@@ -82,7 +94,7 @@ As in [#746](https://github.com/fa1k3n/ovdj/pull/746) (a page in Setup) and [#74
 | 5 | `clients/qt/CMakeLists.txt` | Every new `.cpp`, `.h` and `.qml` is listed here |
 | 6 | `clients/qt/i18n/ovdj_sv.ts` | The new texts: `cmake --build BUILD -t update_translations`, then their Swedish |
 
-**Tests:** `clients/qt/tests/tst_name.cpp`, listed in `tests/CMakeLists.txt`, for the class. `tests/robot/suites/NN_name.robot` for the app against a real Engine; a new suite is found by itself, and its tests have the requirement's ID as a tag. `tst_language.cpp` says which text
+**Tests:** `clients/qt/tests/tst_name.cpp`, listed in `clients/qt/tests/CMakeLists.txt`, for the class. `clients/qt/tests/robot/suites/NN_name.robot` for the app against a real Engine; a new suite is found by itself, and its tests have the requirement's ID as a tag. `clients/qt/tests/tst_language.cpp` says which text
 has no Swedish.
 
     ctest --test-dir BUILD -L unit --output-on-failure
@@ -90,7 +102,7 @@ has no Swedish.
 
 ## A new game type
 
-As in [#454](https://github.com/fa1k3n/ovdj/issues/454) and [#455](https://github.com/fa1k3n/ovdj/issues/455) (handball and basketball). It is a file of data, and needs no code.
+**For a sport that is there already** it is a file of data, and needs no code but the lists in the tests. The sports are `hockey`, `bandy`, `skating`, `handball`, `basketball`, `wrestling` and `hall`.
 
 | | File | What |
 |---|---|---|
@@ -98,12 +110,27 @@ As in [#454](https://github.com/fa1k3n/ovdj/issues/454) and [#455](https://githu
 | 2 | `clients/ovcp-web/gametypes/index.json` | Its name and line in the apps' list, and its Swedish names under `sv` |
 | 3 | `clients/qt/CMakeLists.txt` | In the list of `gametypes`: the desk has them built in |
 | 4 | `packaging/check-rpm.sh` | The package has to have it. `packaging/ovdj.spec` takes every file of the folder |
-| 5 | `ovcp/src/gametype.rs` | The test there has a list of the shipped ones |
-| 6 | The list of game types in the engine's pages, [`ovcp/`](../ovcp/README.md), and in `packaging/ovdj.spec` | |
+| 5 | `ovcp/src/gametype.rs` | The tests there have a list of the shipped ones, and which of them are not hockey |
+| 6 | `clients/qt/tests/tst_ovcpviews.cpp`, `thePresetsOfTheFolder` | The same list as the desk shows it (`theirs`), and the places in `presets()[…]` after it, which move by one |
+| 7 | The list of game types in the engine's pages, [`ovcp/`](../ovcp/README.md), and in `packaging/ovdj.spec` | |
+
+**For a new sport** also these, as in [#476](https://github.com/fa1k3n/ovdj/pull/476) (handball and basketball, [#454](https://github.com/fa1k3n/ovdj/issues/454) and [#455](https://github.com/fa1k3n/ovdj/issues/455)):
+
+| | File | What |
+|---|---|---|
+| 1 | `clients/ovcp-web/bg/name.jpg`, and `body[data-sport=…]` in `clients/ovcp-web/style.css` | The picture behind In-game, in Web |
+| 2 | `clients/qt/CMakeLists.txt` (the pictures' list) and `drawn` in `clients/qt/qml/OvcpBackdrop.qml` | The same picture in the desk |
+| 3 | `clients/qt/qml/GameTypesPanel.qml`, `gt-sport` | The sport in the list to choose from |
+| 4 | `periodWord`, `nextPeriodText` and where `S.sport` is asked for in `clients/ovcp-web/app.js` | What a period is called, and what the match has: a half, a quarter, baskets, penalties |
+| 5 | Where `sport()` and `m_sport` are asked for in `clients/qt/src/ovcpgame.cpp` and `ovcpviews.cpp` | The same in the desk |
+| 6 | `clients/ovcp-web/lang/web.sv.json`, `clients/qt/i18n/ovdj_sv.ts` | The Swedish of the new words |
+| 7 | `ovcp/src/game.rs`, `ovcp/scripts/` | Only if its events or its clock are others than there are: #476 changed both, and `hub.rs` |
+
+Engine itself takes any word for a sport (`GAMETYPE SPORT`), so nothing there fails when one of these is forgotten: look at both apps with the game type loaded.
 
 **A new field** in the format is another task: `ovcp/src/gametype.rs`, `state.rs`, the protocol's reference, and what the desk shows before it is loaded (`clients/qt/src/ovcpgametypes.cpp`).
 
-**Tests:** the tests in `gametype.rs` load every shipped file; `ovcp/tests/sessions/25-game-types.ovcp`; `clients/ovcp-web/dev/test.mjs`; and a Robot suite for what is special to it, as `48_handball_basketball.robot`.
+**Tests:** the tests in `gametype.rs` load every shipped file; `ovcp/tests/sessions/25-game-types.ovcp`; `clients/ovcp-web/dev/test.mjs`; and a Robot suite for what is special to it, as `clients/qt/tests/robot/suites/48_handball_basketball.robot`. The pictures are in `47_backgrounds.robot`, beside it.
 
 ## A new Lua automation shipped with OV DJ
 
@@ -115,10 +142,10 @@ As in [#405](https://github.com/fa1k3n/ovdj/issues/405) (the countdown).
 | 2 | `ovcp/src/automation.rs` | In the list of shipped scripts at the top. Something new that a script can hear or ask for is here too, and fed from `hub.rs` (`happen`) |
 | 3 | `ovcp/src/line.rs`, `for_scripts` | Only if it sends a command that no script may send yet |
 | 4 | The list of shipped scripts in the engine's pages | |
-| 5 | `clients/qt/src/ovcpautomation.cpp`, `qml/AutomationView.qml` | Only for a new kind of parameter. The desk makes the form from the script |
+| 5 | `clients/qt/src/ovcpautomation.cpp`, `clients/qt/qml/AutomationView.qml` | Only for a new kind of parameter. The desk makes the form from the script |
 | 6 | `clients/ovcp-web/gametypes/*.json` | If a game type is to have it |
 
-**Tests:** a session file with a fake clock, as `ovcp/tests/sessions/62-countdown.ovcp`; the unit tests in `automation.rs`; `38_automation.robot` for the form in the desk. Try it also with the computer's clock set in the middle, a pause, and a restart.
+**Tests:** a session file with a fake clock, as `ovcp/tests/sessions/62-countdown.ovcp`; the unit tests in `automation.rs`; `clients/qt/tests/robot/suites/38_automation.robot` for the form in the desk. Try it also with the computer's clock set in the middle, a pause, and a restart.
 
 ## A change to the box's kit
 
@@ -126,12 +153,12 @@ The kit is what makes a computer a box. Engine runs without rights of its own, a
 
 | What | Files | As in |
 |---|---|---|
-| **The first start, the network, the sound** | `packaging/kit/ovdj-kit`. What the image does once at the very first start: `image/files/usr/libexec/ovdj/ovdj-kit-first-start`. The units are in `packaging/kit/` and `image/files/usr/lib/systemd/system/`; the order between them decides how soon there is music | [#841](https://github.com/fa1k3n/ovdj/pull/841) |
-| **The firewall** | `packaging/kit/ovdj-kit.nft` (nothing passes between the networks), `ovdj.xml` (the ports), `ovdj-cable.xml` (the cable's zone). Then `compliance/` and the rows in `requirements/08-sec-security.sdoc` | [#721](https://github.com/fa1k3n/ovdj/pull/721) |
-| **Updates** | `image/files/usr/libexec/ovdj/ovdj-update`, `image/make-update.py`, the keys in `image/files/usr/share/ovdj/kit/keys/` | [#619](https://github.com/fa1k3n/ovdj/pull/619) |
-| **The display and the button** | `hardware/ovdj-panel`, and its Swedish in the table at the top | [#804](https://github.com/fa1k3n/ovdj/pull/804) |
-| **Something that a device asks for** | `ovdj-kit answer`, `ovcp/src/kit.rs`, a [command](#a-new-ovcp-command-or-event), then both apps | [#741](https://github.com/fa1k3n/ovdj/pull/741) |
-| **What is in the image** | `image/Containerfile`. What is under `image/files/` goes in as it lies; what is in `packaging/kit/` is in the package, so a new file is listed in `packaging/ovdj.spec` | |
+| **The first start, the network, the sound** | `packaging/kit/ovdj-kit`. What the image does once at the very first start: `packaging/kit/image/files/usr/libexec/ovdj/ovdj-kit-first-start`. The units are in `packaging/kit/` and `packaging/kit/image/files/usr/lib/systemd/system/`; the order between them decides how soon there is music | [#841](https://github.com/fa1k3n/ovdj/pull/841) |
+| **The firewall** | `packaging/kit/ovdj-kit.nft` (nothing passes between the networks), `packaging/kit/ovdj.xml` (the ports), `packaging/kit/ovdj-cable.xml` (the cable's zone). Then `compliance/` and the rows in `requirements/08-sec-security.sdoc` | [#721](https://github.com/fa1k3n/ovdj/pull/721) |
+| **Updates** | `packaging/kit/image/files/usr/libexec/ovdj/ovdj-update`, `packaging/kit/image/make-update.py`, the keys in `packaging/kit/image/files/usr/share/ovdj/kit/keys/` | [#619](https://github.com/fa1k3n/ovdj/pull/619) |
+| **The display and the button** | `packaging/kit/hardware/ovdj-panel`, and its Swedish in the table at the top | [#804](https://github.com/fa1k3n/ovdj/pull/804) |
+| **Something that a device asks for** | `ovdj-kit answer`, `ovcp/src/kit.rs`, a [command](#a-new-ovcp-command-or-event) that is a job, then both apps | [#741](https://github.com/fa1k3n/ovdj/pull/741) |
+| **What is in the image** | `packaging/kit/image/Containerfile`. What is under `packaging/kit/image/files/` goes in as it lies; what is in `packaging/kit/` is in the package, so a new file is listed in `packaging/ovdj.spec` | |
 
 Then `packaging/kit/GUIDE.md`, which the owner of a box reads, and the KT or SEC row.
 
@@ -156,4 +183,4 @@ As in [#798](https://github.com/fa1k3n/ovdj/pull/798) (the box) and any of those
 
 **The ID** is the next free one on `origin/main`, taken right before the push: others take numbers too. A row is never deleted, and its ID never used again.
 
-**Tests:** `python3 requirements/check.py`: what the rows point at is there.
+**Tests:** `python3 requirements/check.py` checks the KT and SEC rows: that the tests and files they point at are there. **Nothing checks the rows in `01` to `06`**, so look yourself that the test named there exists.
