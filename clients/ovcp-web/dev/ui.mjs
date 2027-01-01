@@ -1712,13 +1712,21 @@ try {
       await p.waitForFunction(() => document.querySelectorAll('#dqueue [data-rm]').length === 3);
       await sleep(150);
       const r = await p.locator(sel).boundingBox(), x = r.x + r.width / 2, y = r.y + r.height / 2, n = (await ran()).length, rows = await p.$eval('#dqueue', e => e.offsetHeight);
-      if (touch) await cdp.send('Input.dispatchTouchEvent', { type: 'touchStart', touchPoints: [{ x, y }] }); else { await p.mouse.move(x, y); await p.mouse.down(); }
+      if (touch === 'space') { await p.focus(sel); await p.keyboard.down(' '); }
+      else if (touch) await cdp.send('Input.dispatchTouchEvent', { type: 'touchStart', touchPoints: [{ x, y }] }); else { await p.mouse.move(x, y); await p.mouse.down(); }
       await hook(meanwhile); await sleep(300);
       const by = await ran();
-      if (touch) await cdp.send('Input.dispatchTouchEvent', { type: 'touchEnd', touchPoints: [] }); else await p.mouse.up();
+      if (touch === 'space') await p.keyboard.up(' ');
+      else if (touch) await cdp.send('Input.dispatchTouchEvent', { type: 'touchEnd', touchPoints: [] }); else await p.mouse.up();
       await sleep(300);
       return { sent: (await ran()).slice(by.length), moved: await p.$eval('#dqueue', e => e.offsetHeight) - rows, n };
     };
+    // by the space bar: the button keeps the focus, and the song that stood there when it was pressed goes
+    {
+      const r = await hold('space', rm(3), '/fake/play?lane=1-40');
+      assert.deepEqual(r.sent, ['CLEAR 1-40 2'], 'the space bar: the next song starts, and the songs move up');
+      assert.deepEqual(await songs(), [B]);
+    }
     for (const touch of [false, true]) {
       const how = touch ? 'a finger' : 'the mouse';
       let r = await hold(touch, add, '/fake/play?lane=1-60&clip=' + A);

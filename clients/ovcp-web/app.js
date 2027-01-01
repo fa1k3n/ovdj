@@ -3606,8 +3606,9 @@ function main() {
   // press would be lost (#884). What has changed meanwhile is drawn after the click.
   let drawnUp = [], heldDown = 0;
   const drawIn = ms => { clearTimeout(heldDown); heldDown = setTimeout(() => { heldDown = 0; if (!$('drawer').hidden) drawDrawer(); }, ms); };
-  for (const id of ['dqueue', 'dclips']) $(id).addEventListener('pointerdown', e => { if (e.target.closest('button')) drawIn(5000); });   // should its end never be told
-  for (const end of ['pointerup', 'pointercancel']) addEventListener(end, () => { if (heldDown) drawIn(50); });
+  // by the space bar too, which presses when it is let go of; should the end never be told, after 5 s
+  for (const id of ['dqueue', 'dclips']) for (const begin of ['pointerdown', 'keydown']) $(id).addEventListener(begin, e => { if (e.target.closest('button') && (!e.key || e.key === ' ')) drawIn(5000); });
+  for (const end of ['pointerup', 'pointercancel', 'keyup']) addEventListener(end, () => { if (heldDown) drawIn(50); });
 
   /** Under the lane chosen in the drawer: how long it is and what is left (RW-28). */
   function drawLaneTime() {
