@@ -15,7 +15,7 @@
 // /fake/ovr?report=true (OVR's next report: its own score again, unless the score is kept by hand),
 // /fake/silence?ms= (a pulled cable: connections stay open but nothing is answered or sent, new ones hang; ms=0 ends it),
 // /fake/encrypted (a box on the venue's network, #664: plain http only leads on to https; ?back=1 ends it),
-// /fake/hold?cmd=PLAY (commands starting so run but their reply is lost; cmd= ends it),
+// /fake/hold?cmd=PLAY (commands starting so run but their reply is lost; cmd= ends it), /fake/lose?cmd=PLAY (they are lost on the way here, and do not run),
 // /fake/lag?ms=1500 (replies and events reach the screens that much later, as over a slow network; ms=0 ends it), /fake/log (JSON: the commands received and run),
 // /fake/roster?away=none (a line-up not published yet), /fake/pregame?mins=8 (the game starts in 8 min, 0–0),
 // /fake/update?state=waiting&version=1.1[&by=stick][&why=…] (a kit's update, #490: Setup › OV DJ Engine; POST /update takes a file),
@@ -760,7 +760,7 @@ function run(c, p) {
 }
 
 let storm = null;
-let silentUntil = 0, hold = '', lastStop = null, lagMs = 0;
+let silentUntil = 0, hold = '', lose = '', lastStop = null, lagMs = 0;
 const received = [], ran = [];
 const remembered = new Map();   // HELLO name (else the connection) → Map(REQ id → {reply, at})
 const silent = () => Date.now() < silentUntil;
@@ -773,6 +773,7 @@ function onLine(c, line) {
   const gt = /^(?:REQ \S+ )?GAMETYPE (?:LOAD|CHECK) (.*)$/i.exec(line.trim());
   c.raw = gt ? gt[1] : null;
   received.push({ req, cmd: p.join(' ') });
+  if (lose && p.join(' ').toUpperCase().startsWith(lose)) return;
   if ((p[0] || '').toUpperCase() === 'HELLO') {
     c.name = p[2] || null;
     // The same screen again: the older connection is closed.
@@ -872,6 +873,7 @@ const server = http.createServer((req, res) => {
     switch (u.pathname) {
       case '/fake/silence': silentUntil = Date.now() + (+q.ms || 0); break;
       case '/fake/hold': hold = (q.cmd || '').toUpperCase(); break;
+      case '/fake/lose': lose = (q.cmd || '').toUpperCase(); break;
       case '/fake/encrypted': encrypted = !q.back; refuseUntil = encrypted ? Infinity : 0; if (encrypted) for (const c of clients) c.sock.destroy(); break;
       case '/fake/lag': lagMs = +q.ms || 0; break;
       case '/fake/log': res.end(JSON.stringify({ received, ran, lastStop, score: match.score, session })); return;
@@ -984,7 +986,8 @@ const server = http.createServer((req, res) => {
         setTimeout(() => { if (q.at) started[q.lane] = Date.now() - +q.at; }, 5);
         break;
       }
-      case '/fake/pause': run({ topics: new Set(), seq: 0, send() {} }, ['PAUSE', q.lane]); break;
+      case '/fake/cue': run({ topics: new Set(), seq: 0, send() {} }, ['LOADBG', q.lane, q.clip]); break;
+      case '/fake/pause': case '/fake/resume': run({ topics: new Set(), seq: 0, send() {} }, [u.pathname.slice(6).toUpperCase(), q.lane]); break;
       case '/fake/timeout': {
         const n = events.filter(x => x.type === 'timeout').length;
         const e = { id: `35${String(n).padStart(2, '0')}-timeout-HAM`, type: 'timeout', period: 2, clock: `35:${String(n).padStart(2, '0')}`, team: 'HAM', read: false, details: {} };

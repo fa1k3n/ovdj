@@ -29,13 +29,18 @@ bool sounds(const QJsonObject &channels);
 QStringList stopCommands(const QJsonObject &channels);
 /// Stop now: each of them cut at once.
 QStringList stopNowCommands(const QJsonObject &channels);
-/// STOP commands once per lane, the lowest layer first on each channel.
-QStringList stopOrder(const QStringList &commands);
 /// A tap on a pad: a playing pad stops (as Fade out does); any other plays.
 QString padCommand(const QString &state, const QString &addr);
 /// Only read marks and output mutes (both idempotent) are sent again by themselves after a reconnect; music
 /// commands wait for the operator.
 bool resendsItself(const QString &command);
+/// Whether a command pressed again after "not delivered" is a new press, with a REQ id of its own (#880). With the old id the engine does
+/// nothing when the first did arrive, and music that was started since would play on. These say how it shall be, and not "once more", so
+/// they may arrive twice.
+bool sentAnew(const QString &command);
+/// A stop of this lane has arrived, its reply or not: nothing is left to stop, or the song waits where it was stopped (`HOLD`). A second
+/// stop of that one would end it.
+bool stopLanded(const QJsonObject &lane);
 
 /// A channel as the screens show it (#264): a group of lanes. Those in the same group take turns, groups play together.
 struct Group {

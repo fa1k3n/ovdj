@@ -364,6 +364,8 @@ signals:
 private:
     using Then = std::function<void(const OvcpMessage &)>;
     void act(const QString &cmd, const QString &what, const QString &key, Then then = {});
+    /// The marks of the stops and of Pause go when the lanes show that the press did arrive, its reply or not (#880).
+    void dropLanded();
     void onSubscribed(const QJsonObject &state);
     void onEvent(const QString &name, const QJsonObject &body);
     void applyState(const QJsonObject &st);

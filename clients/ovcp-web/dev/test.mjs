@@ -3,8 +3,8 @@ import { createRequire } from 'node:module';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import { texts } from './words.mjs';
-const { kindOf, qrSvg, whoScored, whoTyped, wrongOwn, networkCommand, gameOn, beforeGame, troubleKeys, stillClosed, feedOf, feedText, split, quote, Framer, anyDucked, announceCommands, stopCommands, padCommand, newGameCommand, resendsItself, stopNowCommands,
-  stoppableLanes, stopOrder, groupsOf, nextUp, nextEffectAddr, gameTypePreview, gameTypeFile, gameTypeWords, gameTypeIn, refusalReason, laneSound, addToLane, removeFromLane, cueOnLane, laneMixes, planAdd, planMove, planTake, padLayout, sheetDefaultHeight, personName, readoutOrder,
+const { kindOf, qrSvg, whoScored, whoTyped, wrongOwn, networkCommand, gameOn, beforeGame, troubleKeys, stillClosed, feedOf, feedText, split, quote, Framer, anyDucked, announceCommands, stopCommands, padCommand, newGameCommand, resendsItself, sentAnew, stopLanded, stopNowCommands,
+  stoppableLanes, groupsOf, nextUp, nextEffectAddr, gameTypePreview, gameTypeFile, gameTypeWords, gameTypeIn, refusalReason, laneSound, addToLane, removeFromLane, cueOnLane, laneMixes, planAdd, planMove, planTake, padLayout, sheetDefaultHeight, personName, readoutOrder,
   lineupState, startOf, waveBars, setupNote, laneTime, laneRuns, standbyPlan, teamsCommand, clockCommand, nextPeriod, nextPeriodText, formatLabel, formatBreak, handsOver, handOverOf, coverLayer, howOver, ARMS, spotifySays, accountOf,
   tr, languageOf, setLanguage, told, toldRefusal } = createRequire(import.meta.url)('../app.js');
 
@@ -185,7 +185,6 @@ assert.deepEqual(stoppableLanes({ 1: { layers: { 60: { foreground: null, suspend
 assert.deepEqual(stopNowCommands({ 1: { layers: { 10: { foreground: null }, 20: { foreground: null, started: true } } } }), ['STOP 1-20 MIX 0'], 'a song that has just begun, before the lanes are read again');
 assert.deepEqual(stopCommands(playing), ['STOP 1-20 MIX 800', 'STOP 1-60 MIX 800', 'STOP 1-100 MIX 800', 'STOP 2-10 MIX 800', 'STOP 2-20 MIX 800']);
 // Pressed again, undelivered ones go in the same order, once per lane.
-assert.deepEqual(stopOrder(['STOP 1-60 MIX 800', 'STOP 1-20 MIX 800', 'STOP 1-60 MIX 800']), ['STOP 1-20 MIX 800', 'STOP 1-60 MIX 800']);
 assert.equal(anyDucked(chans), false);
 assert.deepEqual(announceCommands(chans, 20), ['MIXER 1 DUCK 0.20 300', 'MIXER 2 DUCK 0.20 300']);
 assert.equal(anyDucked({ 1: { duck: 1 }, 2: { duck: 0.2 } }), true, 'one ducked channel counts');
@@ -246,6 +245,13 @@ assert.equal(setupNote({ 1: { layers: {} }, 3: { layers: { 10: {} } } }), null, 
 assert.equal(newGameCommand(), 'SESSION RESTART');
 // Only read marks go again by themselves after a reconnect; music commands wait for the operator.
 assert.ok(resendsItself('MATCH READ "3152-penalty-HAM"') && resendsItself('MATCH UNREAD x'));
+// pressed again, a stop is a new press (#880); a song, a goal or an automation is the same one
+for (const c of ['STOP 1-60 MIX 0', 'PAUSE 1-20', 'RESUME 1-20', 'MIXER 1 DUCK 0.20 300']) assert.ok(sentAnew(c), c);
+for (const c of ['PLAY 1-60', 'AUTOMATION RUN 1', 'MATCH SET HOME 2', 'MIXER 1 OUTPUT 2 MUTE OFF', 'TRANSITION CUT']) assert.ok(!sentAnew(c), c);
+assert.ok(stopLanded(undefined) && stopLanded({ foreground: null, suspended: null, background: { clip: 'a' } }));
+assert.ok(!stopLanded({ foreground: { paused: false } }) && !stopLanded({ suspended: {} }) && !stopLanded({ delay: 2 }) && !stopLanded({ started: true }));
+assert.ok(!stopLanded({ foreground: { paused: true } }), 'a paused song is still to be stopped');
+assert.ok(stopLanded({ hold: true, foreground: { paused: true } }) && !stopLanded({ hold: true, foreground: { paused: false } }), 'it waits where it was stopped: a second stop would end it');
 for (const c of ['PLAY 1-60', 'STOP 1-60 MIX 0', 'STOP 1-60 MIX 800', 'PAUSE 1-20', 'MIXER 1 DUCK 0.20 300', 'MATCH SET HOME 2', 'SESSION NEW']) assert.ok(!resendsItself(c), c);
 // Stop now cuts every sounding or covered lane, without a fade, the lowest first.
 assert.deepEqual(stopNowCommands(playing), ['STOP 1-20 MIX 0', 'STOP 1-60 MIX 0', 'STOP 1-100 MIX 0', 'STOP 2-10 MIX 0', 'STOP 2-20 MIX 0']);

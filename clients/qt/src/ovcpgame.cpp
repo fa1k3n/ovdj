@@ -121,7 +121,7 @@ OvcpGame::OvcpGame(OvcpClient *client, QObject *parent)
 void OvcpGame::act(const QString &cmd, const QString &what, const QString &key, Then then) {
     sent << cmd;
     const qint64 t = nowMs();
-    const bool again = m_nd.contains(key) && m_nd[key].cmd == cmd && t - m_nd[key].at < RememberMs;
+    const bool again = m_nd.contains(key) && m_nd[key].cmd == cmd && !sentAnew(cmd) && t - m_nd[key].at < RememberMs;
     const Nd press{again ? m_nd[key].id : m_client->nextReq(), cmd, again ? m_nd[key].at : t};
     if (!key.isEmpty() && m_nd.remove(key))
         emit undeliveredChanged();
@@ -132,6 +132,7 @@ void OvcpGame::act(const QString &cmd, const QString &what, const QString &key, 
         late->deleteLater();
         if (!key.isEmpty()) {
             m_nd.insert(key, press);
+            dropLanded();
             emit undeliveredChanged();
         } else {
             emit toast(tr("%1: not delivered").arg(what));
@@ -167,6 +168,18 @@ void OvcpGame::act(const QString &cmd, const QString &what, const QString &key, 
     });
     if (id.isEmpty()) // not connected: not delivered at once
         late->setInterval(0), late->start();
+}
+
+void OvcpGame::dropLanded() {
+    const qsizetype were = m_nd.size();
+    m_nd.removeIf([this](const QHash<QString, Nd>::iterator &i) {
+        const QString button = i.key().section('#', 0, 0);
+        if (button == "stop" || button == "stopnow")
+            return stopLanded(lane(i.key().section('#', 1)));
+        return button == "pause" && i->cmd != m_now.value("cmd").toString();
+    });
+    if (m_nd.size() != were)
+        emit undeliveredChanged();
 }
 
 void OvcpGame::tapPad(const QString &addr) {
@@ -626,12 +639,7 @@ bool OvcpGame::talk(bool down) {
 void OvcpGame::stopMusic() {
     dropAsking();
     emit stopPressed();
-    QStringList cmds = stopCommands(m_channels);
-    // A press again sends the undelivered ones too (same REQ id), even for lanes that stopped since.
-    for (auto it = m_nd.begin(); it != m_nd.end(); ++it)
-        if (it.key().startsWith("stop#"))
-            cmds.prepend(it->cmd);
-    for (const QString &c : stopOrder(cmds))
+    for (const QString &c : stopCommands(m_channels))
         act(c, tr("Fade out"), markOf("stop", c));
 }
 
@@ -661,11 +669,7 @@ void OvcpGame::handOverFrom(const QString &addr) {
 
 void OvcpGame::stopNow() {
     dropAsking();
-    QStringList cmds = stopNowCommands(m_channels);
-    for (auto it = m_nd.begin(); it != m_nd.end(); ++it)
-        if (it.key().startsWith("stopnow#"))
-            cmds.prepend(it->cmd);
-    for (const QString &c : stopOrder(cmds))
+    for (const QString &c : stopNowCommands(m_channels))
         act(c, tr("Stop now"), markOf("stopnow", c));
 }
 
@@ -2292,6 +2296,7 @@ void OvcpGame::rebuild() {
 void OvcpGame::onTick() {
     ++m_tick;
     buildNow();
+    dropLanded();
     buildScore();
     buildLive();
     emit ticked();

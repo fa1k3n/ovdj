@@ -351,6 +351,50 @@ private slots:
         disconnect(c);
     }
 
+    /// Requirements: DC-30. A stop or Pause pressed again is a new press: music may have been started since (#880).
+    void aLostStopPressedAgainIsANewPress_data() {
+        QTest::addColumn<QString>("cmd");
+        QTest::addColumn<QString>("key");
+        QTest::newRow("Fade out") << "STOP 1-60 MIX 800" << "stop#1-60";
+        QTest::newRow("Stop now") << "STOP 1-60 MIX 0" << "stopnow#1-60";
+        QTest::newRow("Pause") << "PAUSE 1-60" << "pause";
+    }
+    void aLostStopPressedAgainIsANewPress() {
+        QFETCH(QString, cmd);
+        QFETCH(QString, key);
+        const auto press = [&] { key == "pause" ? game->pauseResume() : key.startsWith("stop#") ? game->stopMusic() : game->stopNow(); };
+        const auto sent = [&] { return fake->lines.filter(" " + cmd); };
+        const QJsonObject plays = fake->channels;
+        // the lane as it is when the press has arrived, and with the next song started
+        const auto lanes = [&](bool arrived) {
+            fake->channels = plays;
+            if (arrived) {
+                QJsonObject bus = plays["1"].toObject(), layers = bus["layers"].toObject(), lane = layers["60"].toObject(), fg = lane["foreground"].toObject();
+                fg["paused"] = true;
+                lane["foreground"] = key == "pause" ? QJsonValue(fg) : QJsonValue();
+                layers["60"] = lane;
+                bus["layers"] = layers;
+                fake->channels["1"] = bus;
+            }
+            fake->push("LANE", R"({"seq":1,"layer":"1-60","name":"Home goal"})");
+            return QTest::qWaitFor([&] { return (game->now()["cmd"].toString() == "PAUSE 1-60") == !arrived; }, 2000);
+        };
+        fake->hold = {cmd};
+        // the music plays when the mark comes, also when it is another song: the press is for that
+        press();
+        QTRY_COMPARE(sent().size(), 1);
+        QVERIFY(lanes(true));
+        QVERIFY(lanes(false));
+        QTRY_VERIFY_WITH_TIMEOUT(game->undelivered().contains(key), 4000);
+        press();
+        QTRY_COMPARE(sent().size(), 2);
+        QVERIFY(sent()[0].section(' ', 1, 1) != sent()[1].section(' ', 1, 1));
+        // the lanes show that it arrived: nothing is left to press again
+        QTRY_VERIFY_WITH_TIMEOUT(game->undelivered().contains(key), 4000);
+        QVERIFY(lanes(true));
+        QTRY_VERIFY(!game->undelivered().contains(key));
+    }
+
     void stopAndAnnounceOnEveryChannel() {
         game->stopMusic();
         QVERIFY(gotCommand("STOP 1-60 MIX 800"));

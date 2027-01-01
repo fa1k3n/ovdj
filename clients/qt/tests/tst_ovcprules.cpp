@@ -32,7 +32,6 @@ private slots:
         QVERIFY(!sounds(J(R"({"1":{"layers":{"60":{"foreground":{"clip":"goals/a","paused":true}}}}})")));
         QVERIFY(stopNowCommands(idle).isEmpty());
         QCOMPARE(stopNowCommands(J(R"({"1":{"layers":{}},"2":{"layers":{"20":{"foreground":null},"10":{"foreground":null}}}})")), QStringList({"STOP 2-10 MIX 0"})); // what still fades (#280)
-        QCOMPARE(stopOrder({"STOP 1-60 MIX 800", "STOP 1-20 MIX 800", "STOP 1-60 MIX 800"}), QStringList({"STOP 1-20 MIX 800", "STOP 1-60 MIX 800"}));
         QVERIFY(!anyDucked(idle));
         QCOMPARE(announceCommands(idle, 20), QStringList({"MIXER 1 DUCK 0.20 300", "MIXER 2 DUCK 0.20 300"}));
         const QJsonObject ducked = J(R"({"1":{"duck":1},"2":{"duck":0.2}})");
@@ -166,6 +165,16 @@ private slots:
         QCOMPARE(padCommand("playing", "2-10"), "STOP 2-10 MIX 800");
         for (const char *st : {"suspended", "cued", "empty"})
             QCOMPARE(padCommand(st, "1-60"), "PLAY 1-60");
+        // pressed again, a stop is a new press (#880); a song, a goal or an automation is the same one
+        for (const QString c : {"STOP 1-60 MIX 0", "PAUSE 1-20", "RESUME 1-20", "MIXER 1 DUCK 0.20 300"})
+            QVERIFY2(sentAnew(c), qPrintable(c));
+        for (const QString c : {"PLAY 1-60", "AUTOMATION RUN 1", "MATCH SET HOME 2", "MIXER 1 OUTPUT 2 MUTE OFF", "TRANSITION CUT"})
+            QVERIFY2(!sentAnew(c), qPrintable(c));
+        const auto landed = [](const char *lane) { return stopLanded(QJsonDocument::fromJson(lane).object()); };
+        QVERIFY(landed("{}") && landed(R"({"foreground":null,"suspended":null,"background":{"clip":"a"}})"));
+        QVERIFY(!landed(R"({"foreground":{"paused":false}})") && !landed(R"({"suspended":{}})") && !landed(R"({"delay":2})") && !landed(R"({"started":true})"));
+        QVERIFY(!landed(R"({"foreground":{"paused":true}})"));
+        QVERIFY(landed(R"({"hold":true,"foreground":{"paused":true}})") && !landed(R"({"hold":true,"foreground":{"paused":false}})"));
         QVERIFY(resendsItself("MATCH READ \"3152-penalty-HAM\"") && resendsItself("MATCH UNREAD x"));
         for (const char *c : {"PLAY 1-60", "STOP 1-60 MIX 0", "PAUSE 1-20", "MIXER 1 DUCK 0.20 300", "MATCH SET HOME 2", "SESSION NEW"})
             QVERIFY2(!resendsItself(c), c);

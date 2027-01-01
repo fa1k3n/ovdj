@@ -48,15 +48,22 @@ bool sounds(const QJsonObject &channels) {
     return false;
 }
 
+/// Does the lane sound, is it covered, or is something on its way? Then a stop has something to do there.
+static bool stoppable(const QJsonObject &lane) {
+    return lane.value("foreground").isObject() || lane.value("suspended").isObject() || lane.contains("delay") || lane.contains("coming") || lane.contains("started");
+}
+
+bool stopLanded(const QJsonObject &lane) {
+    return !stoppable(lane) || (lane.value("hold").toBool() && lane.value("foreground").toObject().value("paused").toBool());
+}
+
 QStringList stoppableLanes(const QJsonObject &channels) {
     QStringList out;
     for (const QString &c : numericKeys(channels)) {
         const QJsonObject layers = channels.value(c).toObject().value("layers").toObject();
-        for (const QString &l : numericKeys(layers)) {
-            const QJsonObject lane = layers.value(l).toObject();
-            if (lane.value("foreground").isObject() || lane.value("suspended").isObject() || lane.contains("delay") || lane.contains("coming") || lane.contains("started"))
+        for (const QString &l : numericKeys(layers))
+            if (stoppable(layers.value(l).toObject()))
                 out << c + "-" + l;
-        }
     }
     return out;
 }
@@ -81,29 +88,17 @@ QStringList stopNowCommands(const QJsonObject &channels) {
     return out;
 }
 
-QStringList stopOrder(const QStringList &commands) {
-    QStringList seen, out;
-    for (const QString &c : commands) {
-        const QString a = c.section(' ', 1, 1);
-        if (!seen.contains(a)) {
-            seen << a;
-            out << c;
-        }
-    }
-    auto lane = [](const QString &c) {
-        const QString a = c.section(' ', 1, 1);
-        return qMakePair(a.section('-', 0, 0).toInt(), a.section('-', 1, 1).toInt());
-    };
-    std::stable_sort(out.begin(), out.end(), [&](const QString &x, const QString &y) { return lane(x) < lane(y); });
-    return out;
-}
-
 QString padCommand(const QString &state, const QString &addr) {
     return state == "playing" ? "STOP " + addr + " MIX 800" : "PLAY " + addr;
 }
 
 bool resendsItself(const QString &command) {
     static const QRegularExpression re("^MATCH (UN)?READ |^MIXER \\d+ OUTPUT \\d+ MUTE (ON|OFF)$");
+    return re.match(command).hasMatch();
+}
+
+bool sentAnew(const QString &command) {
+    static const QRegularExpression re("^(STOP|PAUSE|RESUME) |^MIXER \\d+ DUCK ");
     return re.match(command).hasMatch();
 }
 
