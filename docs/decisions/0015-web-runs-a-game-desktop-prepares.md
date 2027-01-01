@@ -2,7 +2,7 @@
 
 - **Status:** accepted
 - **Date:** 2026-12-31
-- **Related issues:** #759, #803, #822, #733, #737, #765, #766, #767, #768
+- **Related issues:** #759, #803, #822, #733, #737, #765, #766, #767, #768, #919
 
 ## Context
 
@@ -30,7 +30,7 @@ From a check of both apps, page by page, on 2026-12-31.
 
 | What only OV DJ Desktop has | Instead, in OV DJ Web |
 |---|---|
-| Set list: timeline, the card, undo, a lane's settings | **Planning** has its Covers alone: songs are put on the shortcuts, moved and taken away, and a shortcut plays on by itself, in any order (shuffle) or over again (repeat); what Stop does and PFL are Desktop's (an exception, see below). Media adds a song last in a lane, and takes one away |
+| Set list: timeline, the card, undo, a lane's settings | **Queue** (named Planning at first, #919) has its Covers alone: songs are put on the shortcuts, moved and taken away, and a shortcut plays on by itself, in any order (shuffle) or over again (repeat); what Stop does and PFL are Desktop's (an exception, see below). Media adds a song last in a lane, and takes one away |
 | Media: search by style and tempo, In and Out, level points, sponsors | A list with a filter |
 | Sessions; venues and plans for home; making a game format | New game, loading and saving a game type, choosing among the formats there are |
 | Automations and their settings | They run in Engine all the same, and their alerts are shown. One cannot be turned off |
