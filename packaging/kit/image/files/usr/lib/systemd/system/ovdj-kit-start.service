@@ -1,16 +1,12 @@
 [Unit]
-Description=What an older version of the OV DJ kit's setup forgot
+Description=What an older version of the OV DJ kit's setup forgot, and the sound needs
 ConditionPathExists=/var/lib/ovdj-kit/ready
-# the zone of a cable is asked of the firewall while it runs
-After=firewalld.service dbus.socket NetworkManager.service
-# PipeWire and the engine have the groups that their user had when they started
+# PipeWire and the engine have the groups that their user had when they started. The music waits for this, so this waits for nothing (#833)
 Before=systemd-user-sessions.service
 
 [Service]
 Type=oneshot
-ExecStart=/usr/bin/ovdj-kit start
-# a kit without its card's first part plays all the same
-ExecStart=-/usr/libexec/ovdj/ovdj-kit-first-start later
+ExecStart=/usr/bin/ovdj-kit start sound
 
 [Install]
 WantedBy=multi-user.target

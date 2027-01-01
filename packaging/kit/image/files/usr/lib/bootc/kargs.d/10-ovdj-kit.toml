@@ -1,0 +1,2 @@
+# A Pi's firmware gives the kernel a serial line, and each of the start's some hundred lines took 5 to 10 ms on it (#833). They are in the journal
+kargs = ["quiet"]
