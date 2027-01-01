@@ -964,6 +964,8 @@ const server = http.createServer((req, res) => {
         break;
       }
       // /fake/clock?period=2&clock=32:47: the game time (OT for overtime); no clock= takes it away
+      // /fake/score?home=3&away=1: by hand, whatever the site says
+      case '/fake/score': match.score = [+q.home, +q.away]; matchInfo(); break;
       case '/fake/clock': match.period = q.period === 'OT' ? 'OT' : +q.period || 0; match.clock = q.clock || null; matchInfo(); break;
       // /fake/alert?id=a&text=…[&sv=…][&left=ms][&over=1]: what a script tells (#414)
       case '/fake/alert': {

@@ -66,8 +66,8 @@ impl Line {
 /// The reply to `CHECK`: the lines, and how it is as a whole.
 pub fn check(core: &Core, spotify: &Value, game: &Game, automations: &Value) -> Value {
     let mut lines = vec![sound(core), songs(core), service(core, spotify)];
-    // what nobody sees is not looked at (#920)
-    if core.show.score {
+    // what nobody sees is not looked at (#920); the site's time is seen where the clock is
+    if core.show.score || core.show.clock && game.by_site() {
         lines.push(ovr(game));
     }
     if core.show.score || core.show.clock {

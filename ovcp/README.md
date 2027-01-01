@@ -1203,7 +1203,7 @@ with a start point (`seek`, ms) when not 0. `then` and `with` (#220) may only na
 
 `"show"` in the file (#920) is what the game page shows: `{"score":false,"clock":false}`. `score` is the teams, the score and the events (the Game sheet), `clock` the
 period and the game clock. What is left out is shown, and so is all of it in a file without `show`. It is in the state (`"show"`, left out when all is shown) and in
-a saved session. `CHECK` leaves out what nobody sees: without `score` the line of the game's site, and with neither the scoreboard's. A server from before #920
+a saved session. `CHECK` leaves out what nobody sees: without `score` the line of the game's site, unless the clock is shown and is the site's, and with neither the scoreboard's. A server from before #920
 refuses a file with it.
 
 `"game"` in the file (#454) is how the game is played, as in `MATCH FORMAT`: `{"name":"Handball","periods":2,"length":"30:00",

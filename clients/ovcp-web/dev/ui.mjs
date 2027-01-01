@@ -1202,9 +1202,13 @@ try {
       await p.waitForSelector('#ready.bad');
       assert.equal(await p.textContent('#ready b'), name === 'wide' ? '1 thing to look at' : '1 sak att titta på');
       await hook('/fake/check');
-      // the clock alone: its editor has no score
+      // the clock alone: its editor has no score, and the site's other score is not said
+      await hook('/fake/show'); await hook('/fake/score?home=8&away=8');
+      await p.waitForSelector('#score .rec');
       await hook('/fake/show?score=off');
-      await p.waitForSelector('#score .clk');
+      await p.waitForSelector('#score .t', { state: 'detached' });
+      assert.equal(await p.locator('#score .rec').count(), 0);
+      await hook('/fake/ovr?report=true');
       assert.deepEqual(await sees(), { teams: 0, clock: true, sheet: false }, name);
       await p.click('#score'); await p.waitForSelector('#clocktime');
       assert.equal(await p.locator('#scoreedit .er').count(), 0);

@@ -669,10 +669,10 @@ function gameOn(was, match, first) {
   return { on: match.running === true || (!zero && (old.on || (!first && clock !== old.clock))), clock };
 }
 
-/** The lines of `CHECK` as they are shown (#401): `trouble`, the worst first, then `fine`, and what is not used here last. */
 /** What In-game shows of the match, by the game type (#920): all of it when nothing is said. */
 function shownOf(show) { return { score: !show || show.score !== false, clock: !show || show.clock !== false }; }
 
+/** The lines of `CHECK` as they are shown (#401): `trouble`, the worst first, then `fine`, and what is not used here last. */
 function beforeGame(check, up) {
   if (!up) {
     const unknown = ['sound', 'songs', 'spotify', 'ovr', 'automations'].map(c => ({ check: c, is: 'unknown' }));
@@ -2014,7 +2014,7 @@ function main() {
     const feed = feedOf(m, S.ovr, 'gametime');
     const src = `<small class="src${feed.adapter !== 'off' && feed.state !== 'ok' ? ' late' : ''}">${feedText(feed)}</small>`;
     const rec = m.mismatch && m.matchdata && m.matchdata.score;
-    const other = rec ? `<small class="rec">${tr('{site} has {score}', { site: SITES[m.matchdata.adapter] || 'OVR', score: `${rec.home}–${rec.away}` })}</small>` : '';
+    const other = rec && S.show.score ? `<small class="rec">${tr('{site} has {score}', { site: SITES[m.matchdata.adapter] || 'OVR', score: `${rec.home}–${rec.away}` })}</small>` : '';
     const st = gameStart();
     const pre = !m.final && !per && !m.clock && st != null;
     const perTxt = m.final ? tr('Final') : per === 'OT' ? tr('Overtime') : per ? periodWord(S.sport, per) : tr('Not started');
