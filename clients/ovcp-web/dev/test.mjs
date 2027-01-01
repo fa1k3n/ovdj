@@ -205,7 +205,7 @@ assert.deepEqual(replies[2].list, []);
 assert.equal(replies[5].line, 'FOO bar');
 assert.deepEqual(events, [['PLAY', { layer: '1-60' }], ['MATCH', { id: 'x', read: true }]]);
 // Stop and Announce act on every channel, so a song on the Crowd SFX lane (channel 2) is stopped and ducked too.
-// STOP takes one lane (#36): Stop music stops each sounding or covered lane, the lowest layer first, so a covered
+// STOP takes one lane (#36): Fade out stops each sounding or covered lane, the lowest layer first, so a covered
 // lane (the break music under a goal song) is gone before the goal song stops and never comes back in between.
 const chans = { 1: { duck: 1 }, 2: { duck: 1 } };
 assert.deepEqual(stopCommands(chans), [], 'nothing sounds: nothing to stop');
@@ -229,7 +229,7 @@ assert.equal(anyDucked({ 1: { duck: 1 }, 2: { duck: 0.2 } }), true, 'one ducked 
 assert.deepEqual(announceCommands({ 1: { duck: 1 }, 2: { duck: 0.2 } }, 20), ['MIXER 1 DUCK 1.0 800', 'MIXER 2 DUCK 1.0 800']);
 // A tap on a playing pad stops it; on a covered, paused, cued or empty pad it plays.
 assert.equal(padCommand('playing', '2-10'), 'STOP 2-10 MIX 800');
-assert.equal(padCommand('playing', '1-60'), stopCommands(playing)[1], 'a tap stops as Stop music does');
+assert.equal(padCommand('playing', '1-60'), stopCommands(playing)[1], 'a tap stops as Fade out does');
 for (const st of ['suspended', 'cued', 'empty']) assert.equal(padCommand(st, '1-60'), 'PLAY 1-60');
 assert.equal(padCommand('cued', '2-10'), 'PLAY 2-10', 'RW-24 a sound effect is played as any other');
 

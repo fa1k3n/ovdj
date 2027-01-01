@@ -25,13 +25,13 @@ QStringList duckCommands(const QJsonObject &channels, int pct, bool on);
 QStringList stoppableLanes(const QJsonObject &channels);
 /// A song is heard on one of them now: not one on pause.
 bool sounds(const QJsonObject &channels);
-/// Stop music: each of them fades out, the lowest layer first (a covered lane goes before the one above it).
+/// Fade out: each of them fades out, the lowest layer first (a covered lane goes before the one above it).
 QStringList stopCommands(const QJsonObject &channels);
 /// Stop now: each of them cut at once.
 QStringList stopNowCommands(const QJsonObject &channels);
 /// STOP commands once per lane, the lowest layer first on each channel.
 QStringList stopOrder(const QStringList &commands);
-/// A tap on a pad: a playing pad stops (as Stop music does); any other plays.
+/// A tap on a pad: a playing pad stops (as Fade out does); any other plays.
 QString padCommand(const QString &state, const QString &addr);
 /// Only read marks and output mutes (both idempotent) are sent again by themselves after a reconnect; music
 /// commands wait for the operator.

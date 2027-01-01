@@ -876,7 +876,7 @@ private slots:
         QVERIFY(deck->grid()[3].fn.isEmpty());
         deck->setKey(3, "pause");
         deck->setKey(6, "stop-music");
-        QTRY_COMPARE(face(4).label, QString("Stop music"));
+        QTRY_COMPARE(face(4).label, QString("Fade out"));
         // smaller than the deck: the rest is dark and does nothing
         deck->setSize(1, 1);
         QTRY_VERIFY(face(1).blank() && face(4).blank());

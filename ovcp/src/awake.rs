@@ -177,13 +177,14 @@ mod tests {
         assert!(n.holds(true, 2_000 + AFTER));
     }
 
+    /// A small program to start. A shell writes it, and not this process (#848): what another test starts just then would have the file
+    /// open for writing too, and Linux does not run such a file.
     #[cfg(unix)]
     fn program(dir: &std::path::Path, name: &str, text: &str) -> String {
-        use std::os::unix::fs::PermissionsExt;
-        let at = dir.join(name);
-        std::fs::write(&at, format!("#!/bin/sh\n{text}")).unwrap();
-        std::fs::set_permissions(&at, std::fs::Permissions::from_mode(0o755)).unwrap();
-        at.to_str().unwrap().to_string()
+        let at = dir.join(name).to_str().unwrap().to_string();
+        let write = "printf '#!/bin/sh\\n%s' \"$2\" > \"$1\" && chmod 755 \"$1\"";
+        assert!(std::process::Command::new("sh").args(["-c", write, "sh", &at, text]).status().unwrap().success());
+        at
     }
 
     /// As systemd-inhibit: what comes after its options is run.

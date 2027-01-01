@@ -35,7 +35,7 @@ const Fn Fixed[] = {
     {"ear.blend", QT_TRANSLATE_NOOP("Controller", "Arena or listen first")},
     {"ear.level", QT_TRANSLATE_NOOP("Controller", "Level")},
     {"browse", QT_TRANSLATE_NOOP("Controller", "Choose a song in Media")},
-    {"stop", QT_TRANSLATE_NOOP("Controller", "Stop music")},
+    {"stop", QT_TRANSLATE_NOOP("Controller", "Fade out")},
     {"stopnow", QT_TRANSLATE_NOOP("Controller", "Stop now")},
     {"announce", QT_TRANSLATE_NOOP("Controller", "Announce")},
 };

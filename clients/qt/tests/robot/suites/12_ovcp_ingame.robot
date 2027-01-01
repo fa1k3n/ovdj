@@ -1,6 +1,6 @@
 *** Settings ***
 Documentation     In-game on OVCP (#14) against a real ovdj-engine (fake audio, demo clips): the pads,
-...               Announce, Stop music, Stop now, the keys, and the screen while the server is away. What the client sent
+...               Announce, Fade out, Stop now, the keys, and the screen while the server is away. What the client sent
 ...               is read from its OVCP terminal.
 Resource          ../resources/common.resource
 Suite Setup       Start OV DJ Desktop On OVCP
@@ -116,7 +116,7 @@ Announce Ducks Every Channel And Brings It Back
     OVCP Log Should Contain    → MIXER 1 DUCK 1.0 800
     Text Should Be    ovcp-announce    Announce    timeout=5s
 
-Stop Music Fades Every Lane And Stop Now Cuts
+Fade Out Takes Every Lane And Stop Now Cuts
     [Tags]    DC-24
     OVCP Send    PLAY 1-60 goals/rock-the-rink
     # not by its shortcut: that says PLAYING until the song before has faded out (#266)

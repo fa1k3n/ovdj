@@ -23,7 +23,7 @@ const Fn Fixed[] = {
     {"next", QT_TRANSLATE_NOOP("Shuttle", "The next song"), 15},
     {"announce", QT_TRANSLATE_NOOP("Shuttle", "Announce"), 1},
     {"then", QT_TRANSLATE_NOOP("Shuttle", "Hand over"), 4},
-    {"stop", QT_TRANSLATE_NOOP("Shuttle", "Stop music"), 13},
+    {"stop", QT_TRANSLATE_NOOP("Shuttle", "Fade out"), 13},
 };
 bool known(const QString &fn) {
     return (fn.startsWith("pad:") && fn.size() > 4) || std::any_of(std::begin(Fixed), std::end(Fixed), [&](const Fn &f) { return fn == f.fn; });

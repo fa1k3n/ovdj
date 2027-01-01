@@ -199,7 +199,7 @@ private slots:
     }
 
     void tapsSendWhatThePadSays() {
-        game->tapPad("1-60"); // playing: stops, as Stop music does
+        game->tapPad("1-60"); // playing: stops, as Fade out does
         QVERIFY(gotCommand("STOP 1-60 MIX 800"));
         game->tapPad("1-50");
         QVERIFY(gotCommand("PLAY 1-50"));

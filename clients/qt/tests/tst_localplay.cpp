@@ -71,7 +71,7 @@ private slots:
         // on from there
         p.playBreak();
         QTRY_COMPARE(p.song(), "Two");
-        // Stop music stops this too
+        // Fade out stops this too
         g.stopMusic();
         QTRY_COMPARE(p.plays(), "");
         p.removeBreak(2);

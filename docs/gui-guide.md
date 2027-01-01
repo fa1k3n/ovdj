@@ -20,8 +20,8 @@ How fast and how surely a control must be hit decides its size and its place, no
 |---|---|---|---|
 | **Live, seconds** | The goal shortcuts, Announce | M or L | In-game, first in view |
 | **Live, regular** | Other shortcuts | S or M | In-game |
-| **Fixed** | Pause, Stop music, Stop now | Small, 126 × 44 px | In one bar at the bottom of every page, always at the same place |
-| **Deliberate** | Transitions (#419), a lane's switches, PFL in the Mixer | XS or S, symbol only | Beside what they change |
+| **Fixed** | Pause, Fade out, Stop now | Small, 126 × 44 px | In one bar at the bottom of every page, always at the same place |
+| **Deliberate** | Transitions (#419), a lane's switches, PFL in the Mixer | XS or S, symbol only; in OV DJ Web with a word | Beside what they change |
 | **Planning** | Set list, Media, Automation & Alerts, Setup | Ordinary buttons and fields | Pages away from In-game |
 
 The sizes are places on In-game's grid of 6 × 3 cells. On a screen of 1366 × 768, with the
@@ -38,10 +38,10 @@ room for the bar (#419):
 - **Unsure which tier? Ask what a miss costs.** A second of the wrong song in the arena is live. A setting that can be made again
   is deliberate.
 - **A small control is no fault.** Transitions are planned, not found on a second's notice. Making them large takes room from what is.
-- **Pause, Stop music and Stop now are not the most critical controls** (the owner, 2026-12-26), so they are small. They are found by
+- **Pause, Fade out and Stop now are not the most critical controls** (the owner, 2026-12-26), so they are small. They are found by
   their place and their look instead: they never move, and nothing else looks like them. They are solid capsules with a symbol
   and a word, where a shortcut is a panel with a cover or an edge. No other control may have that shape.
-- **Fixed means** that a venue cannot move, resize, edit or remove them. Whoever wants Stop music or Stop now larger adds a
+- **Fixed means** that a venue cannot move, resize, edit or remove them. Whoever wants Fade out or Stop now larger adds a
   shortcut with that action.
 - Between a fixed control and the next one there are at least 12 px.
 - **The bar** (#419) says what plays and the time left, beside the three. It is 52 px high, over the bottom strip of the page, whose room is always kept free: nothing moves when it comes.
@@ -68,7 +68,7 @@ room for the bar (#419):
 | Tier | On the control |
 |---|---|
 | Live, fixed | **A word**, with or without a symbol. The name is the largest text on it |
-| Deliberate | **A symbol alone** is enough, with a tooltip that names it |
+| Deliberate | **A symbol alone** is enough in the desk, with a tooltip that names it. In OV DJ Web a short word under it (Cut, Fade, Beat): a phone has no tooltip (#842) |
 | Planning | A word. A symbol alone only for what every program has: close, search, plus and minus |
 
 - **If a newcomer must understand it at once, it has a word.**
@@ -129,7 +129,7 @@ sees them.
 - **Nothing covers a live control.** What comes by itself (a notice, a warning, an alert) stands where no control is, or lets
   presses through. What asks something during a game goes away by itself and has a sensible answer when nobody gives one.
 - **Stop now always works** while something is heard, whatever is open and also while In-game is being edited, and it can never be
-  removed. Stopping never depends on the bar: Esc is Stop music, and the Stream Deck keeps its Stop keys. In the desk, what opens over
+  removed. Stopping never depends on the bar: Esc is Fade out, and the Stream Deck keeps its Stop keys. In the desk, what opens over
   a page lies under the bar, as `SongPick.qml` does. A modal `Popup` is not used: it takes the first press outside itself (#706).
   A file is chosen with `FileWindow.qml`, never with a plain `FileDialog`: that one closes the whole desk for presses (#707).
 - **What takes something away asks once more,** on the same button: it turns red and says "Click again". It goes back after 4 s. For
@@ -167,7 +167,7 @@ Do what the person's other programs do. Where we differ, it is written here.
 
 | | |
 |---|---|
-| **Esc** | Closes what is open, or lets go of what is dragged. **Ours:** with nothing open it is Stop music |
+| **Esc** | Closes what is open, or lets go of what is dragged. **Ours:** with nothing open it is Fade out |
 | **Space** | **Ours:** in In-game, a press of the shortcut that plays. In Media and Set list it plays and stops what is chosen |
 | **F1 to F8** | **Ours:** the first eight shortcuts, on every page, but not while typing |
 | **F11** | Full screen |

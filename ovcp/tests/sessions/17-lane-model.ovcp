@@ -59,7 +59,7 @@ media sfx/noise 4000
 < 101 PLAY
 < {"layer":"1-20","clip":"break/b","position":0,"length":50000}
 # STOP skips to the next song: the song goes to Played, the next is the cue, and nothing starts, even on an
-# AUTO lane. A tap on the playing pad sends the same as Stop music does: STOP lane MIX 800.
+# AUTO lane. A tap on the playing pad sends the same as Fade out does: STOP lane MIX 800.
 @ +10000
 > STOP 1-20 MIX 800
 < 202 STOP OK
@@ -113,7 +113,7 @@ media sfx/noise 4000
 < ...
 < ...
 <
-# Stop music over a goal song that covers the break music: the screen stops each sounding or covered lane, the
+# Fade out over a goal song that covers the break music: the screen stops each sounding or covered lane, the
 # lowest layer first. The covered break music is gone before the goal song stops, so nothing comes back.
 >> LANE SET 1-20 AUTO ON MIX 2000
 >> PLAY 1-20

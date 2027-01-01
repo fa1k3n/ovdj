@@ -136,11 +136,11 @@ A refusal is a code, the command's name and `ERROR` (`FAILED` from 500 on), and 
   `"alongside":true` when a press started it with others of its group (`WITH`).
 - `PAUSE` and `RESUME` say what they want: `PAUSE` of a paused lane and `RESUME` of a playing one answer `202`
   and change nothing (no event). Two devices pressing Pause at once cannot cancel out, as a toggle would.
-- **Stop music and Stop now** are one `STOP` per lane (a STOP takes one lane, see "The lane model"): `STOP
-  ch-layer MIX 800` on every sounding or covered lane for Stop music, `MIX 0` for Stop now, the lowest layer
+- **Fade out and Stop now** are one `STOP` per lane (a STOP takes one lane, see "The lane model"): `STOP
+  ch-layer MIX 800` on every sounding or covered lane for Fade out, `MIX 0` for Stop now, the lowest layer
   first. Devices offer both, the instant one set apart.
 - **STOP never starts anything.** It ends the lane's song and leaves the next one cued for the next press, also
-  on an AUTO lane, so Stop music leaves silence. A song that ends with nothing after it leaves the lane empty.
+  on an AUTO lane, so Fade out leaves silence. A song that ends with nothing after it leaves the lane empty.
 - **The score by hand:** `MATCH SET HOME n` / `AWAY n` (absolute, so two devices correcting at once agree), refused
   with `403` while OVR is connected (its data rules then).
 - **New game:** `SESSION RESTART`; `403` while a song plays (stop first).
@@ -874,8 +874,8 @@ What waits and Played come as an event on topic STATE when they change (the cue 
 With one song in the lane that is the same thing: the song repeats (gapless with `MIX 0`, else crossfaded into
 itself). In a normal match (`setup standard` in the session files) Intermission (1-10) and Break music (1-20) are LOOP ON.
 
-**Stop music, bottom-up.** A device that stops "everything" sends one `STOP` per sounding or covered lane, the
-lowest layer first on each channel (`MIX 800` for Stop music, `MIX 0` for Stop now). Stopping the top lane first
+**Fade out, bottom-up.** A device that stops "everything" sends one `STOP` per sounding or covered lane, the
+lowest layer first on each channel (`MIX 800` for Fade out, `MIX 0` for Stop now). Stopping the top lane first
 would leave nothing sounding on the channel, so a covered lane (the break music under a goal song) would resume
 for a moment before its own STOP arrived; bottom-up, it is gone first and nothing resumes.
 

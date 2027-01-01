@@ -4,7 +4,7 @@
 // When 18 cells are too few there is a fourth row. Places are counted in halves of a cell, and only an XS is at an odd one.
 // Kept in the game type's file as this app's own ("client": {"shortcuts": […]}), never the server's.
 //
-// Nothing covers another block or is outside the grid: a list that is not so is mended. Pause, Stop music and Stop now have a
+// Nothing covers another block or is outside the grid: a list that is not so is mended. Pause, Fade out and Stop now have a
 // place of their own on every page, in the bar at the bottom (#419), so none of them has to be here.
 
 #include <QJsonArray>
@@ -92,7 +92,7 @@ List without(const List &l, const QStringList &gone);
 List renamed(const List &l, const QString &from, const QString &to);
 
 QJsonArray write(const List &l);
-/// As it was kept. What is not understood is left out, and blocks that do not fit are moved. Stop music and Stop now as they came
+/// As it was kept. What is not understood is left out, and blocks that do not fit are moved. Fade out and Stop now as they came
 /// before #419 are left out, as they are in the bar, and Hand over arms the next transition in turn.
 List read(const QJsonArray &a);
 /// The free places and sizes of #123, on their grid of 32 × 24, snapped to the nearest size and place.
