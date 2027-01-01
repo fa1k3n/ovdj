@@ -333,6 +333,16 @@ assert.equal(addToLane('1-60', 'goals/a b'), 'LOADBG 1-60 "goals/a b"');
 assert.equal(removeFromLane('1-60', 2), 'CLEAR 1-60 2');
 assert.equal(cueOnLane('2-20', 'sfx/x'), 'LOADBG 2-20 sfx/x REPLACE');
 // RW-05: the pads get 44 to 245 px a row, on a phone at least 84; low ones are drawn on a line.
+assert.deepEqual(padLayout(300, 2), { height: 300, low: false, mid: false });
+assert.deepEqual(padLayout(1000, 2), { height: 2 * 245 + 12, low: false, mid: false });
+assert.deepEqual(padLayout(300, 4), { height: 300, low: true, mid: false });
+assert.deepEqual(padLayout(100, 5), { height: 5 * 44 + 4 * 8, low: true, mid: false }, 'no lower: they scroll');
+assert.deepEqual(padLayout(100, 5, true), { height: 5 * 87 + 4 * 12, low: false, mid: false });
+// #852: between low and whole the cover is smaller; Large text needs more height everywhere
+assert.deepEqual([99, 100, 124, 125].map(h => padLayout(h, 1)).map(l => l.low ? 'low' : l.mid ? 'mid' : 'whole'), ['low', 'mid', 'mid', 'whole']);
+assert.deepEqual([102, 103, 131, 132].map(h => padLayout(h, 1, false, 27, 17)).map(l => l.low ? 'low' : l.mid ? 'mid' : 'whole'), ['low', 'mid', 'mid', 'whole']);
+assert.equal(padLayout(10, 1, false, 27, 17).height, 49);
+assert.equal(padLayout(10, 1, true, 27, 17).height, 94);
 // Remove in Media: the entry that was pressed, where it is now (#884)
 assert.deepEqual(comingUp({ background: { clip: 'a' }, waiting: [{ clip: 'b' }] }), ['a', 'b']);
 assert.deepEqual(comingUp({ background: null }), []);
@@ -340,11 +350,6 @@ for (const [was, now, n, is, why] of [['abc', 'abc', 2, 2, 'nothing changed'], [
   ['abc', 'abcb', 2, 2, 'the same song was added'], ['abcb', 'bcb', 2, 1, 'the first of two'], ['abcb', 'bcb', 4, 3, 'the last of two'], ['abc', 'bcd', 3, 2, 'started, and one added'],
   ['abc', 'cab', 3, 1, 'put in another order'], ['abcb', 'bacb', 2, 0, 'another order, and nobody can tell which'], ['abc', 'x', 2, 0, 'gone']])
   assert.equal(entryNow([...was], [...now], n), is, why);
-assert.deepEqual(padLayout(300, 2), { height: 300, low: false });
-assert.deepEqual(padLayout(1000, 2), { height: 2 * 245 + 12, low: false });
-assert.deepEqual(padLayout(300, 4), { height: 300, low: true });
-assert.deepEqual(padLayout(100, 5), { height: 5 * 44 + 4 * 8, low: true }, 'no lower: they scroll');
-assert.deepEqual(padLayout(100, 5, true), { height: 5 * 84 + 4 * 12, low: false });
 // RW-10: the Game sheet's default: 5 event rows, 4 under 800 px.
 assert.equal(sheetDefaultHeight(832), 300);
 assert.equal(sheetDefaultHeight(816), 254);
