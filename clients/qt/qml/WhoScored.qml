@@ -50,6 +50,7 @@ Item {
     }
     Keys.onPressed: e => {
         e.accepted = true
+        if (e.key >= Qt.Key_0 && e.key <= Qt.Key_9 && e.isAutoRepeat) return // a 1 held down is not 11 (#885)
         if (e.key >= Qt.Key_0 && e.key <= Qt.Key_9) type(String(e.key - Qt.Key_0))
         else if (e.key === Qt.Key_Return || e.key === Qt.Key_Enter) { const it = players.find(p => String(p.number) === typed); OvcpGame.scorer(it ? it.number : -1) }
         else if (e.key === Qt.Key_Backspace) { typed = typed.slice(0, -1); OvcpGame.holdAsking(-1) }

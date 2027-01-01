@@ -837,6 +837,17 @@ try {
     await page.waitForSelector('#nosetup', { state: 'hidden' });
   });
 
+  await check('RW-20 Enter held down on a shortcut is one press (#885)', async () => {
+    const pad = '[data-key="pad:1-50"]', n = (await log()).ran.length;
+    await hook('/fake/play?lane=1-50&clip=goals/unstoppable');   // one more in the lane, for the checks after this
+    await page.waitForSelector(pad + '.playing');
+    await page.focus(pad);
+    for (let i = 0; i < 8; i++) { await page.keyboard.down('Enter'); await sleep(40); }   // the second and on are repeats
+    await page.keyboard.up('Enter');
+    await sleep(300);
+    assert.deepEqual((await log()).ran.slice(n).filter(c => /^(PLAY|STOP) /.test(c)), ['STOP 1-50 MIX 800']);
+  });
+
   await check('RW-20 no tap is lost while the screen redraws: 200 taps during a storm of state, TIME and MATCH events every 50 ms', async () => {
     await page.setViewportSize({ width: 1456, height: 816 });
     await page.click('#nav-game');
@@ -1357,6 +1368,21 @@ try {
     assert.ok(await w.isVisible('#who'));
     await w.keyboard.press('Enter');
     await heard('PLAY 1-60 goals/unstoppable ONCE');
+    // a key held down is one press (#885): Enter on the shortcut asks and does not answer, and a 1 is not 11
+    const held = async key => { for (let i = 0; i < 6; i++) { await w.keyboard.down(key); await sleep(40); } await w.keyboard.up(key); };
+    await hook('/fake/goalsongs?home=17,11,1&choose=2');
+    await sleep(300);
+    const quiet = (await plays()).length;
+    await w.focus('[data-play="1-60"]');
+    await held('Enter');
+    assert.ok(await w.isVisible('#who'), 'Enter held down opens it, and does not answer');
+    await held('1');
+    assert.ok(await w.isVisible('#who'), 'a 1 held down waits for a 7 or a 1');
+    await w.keyboard.press('Escape');
+    assert.ok(await w.isHidden('#who'));
+    assert.equal((await plays()).length, quiet);
+    await hook('/fake/goalsongs?home=17,1,9,24&choose=2');
+    await sleep(300);
     // Enter alone, the button, or a second press: the team's at once; and nobody in time
     for (const how of [() => w.keyboard.press('Enter'), () => w.click('#whoteam'), () => w.dispatchEvent('[data-play="1-60"]', 'click'), () => sleep(2100)]) {
       await w.click('[data-play="1-60"]');
