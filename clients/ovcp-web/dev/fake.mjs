@@ -984,6 +984,7 @@ const server = http.createServer((req, res) => {
         setTimeout(() => { if (q.at) started[q.lane] = Date.now() - +q.at; }, 5);
         break;
       }
+      case '/fake/cue': run({ topics: new Set(), seq: 0, send() {} }, ['LOADBG', q.lane, q.clip]); break;
       case '/fake/pause': run({ topics: new Set(), seq: 0, send() {} }, ['PAUSE', q.lane]); break;
       case '/fake/timeout': {
         const n = events.filter(x => x.type === 'timeout').length;

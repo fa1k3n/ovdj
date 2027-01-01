@@ -835,6 +835,37 @@ try {
     await page.waitForSelector('#nosetup', { state: 'hidden' });
   });
 
+  await check('RW-20 a press in Media is not lost when something happens meanwhile, and Remove takes the song that was pressed (#884)', async () => {
+    const p = await (await browser.newContext({ viewport: { width: 1180, height: 820 }, timezoneId: TZ })).newPage();
+    await p.goto(BASE + '/'); await p.waitForSelector('#conn.ok');
+    await p.click('#nav-songs');
+    await p.waitForSelector('#dclips [data-add]');
+    await p.selectOption('#dlane', '1-20');
+    const n = (await log()).ran.length, ran = async what => (await log()).ran.slice(n).filter(c => c.startsWith(what));
+    const hold = async (sel, meanwhile) => {
+      const b = await p.locator(sel).boundingBox();
+      await p.mouse.move(b.x + b.width / 2, b.y + b.height / 2); await p.mouse.down();
+      await meanwhile(); await sleep(400);
+      await p.mouse.up(); await sleep(200);
+    };
+    for (const clip of ['goals/unstoppable', 'goals/rock-the-rink']) await hook(`/fake/cue?lane=1-20&clip=${clip}`);
+    await p.waitForSelector('#dqueue [data-rm="goals/rock-the-rink#1"]');
+    await hold('#dclips [data-add="goals/rock-the-rink"]', () => hook('/fake/play?lane=1-60&clip=goals/unstoppable'));
+    assert.deepEqual(await ran('LOADBG 1-20'), ['LOADBG 1-20 goals/rock-the-rink'], 'added, though a goal came while it was pressed');
+    await p.waitForSelector('#dqueue [data-rm="goals/rock-the-rink#2"]');
+    // the lane's next song starts while Remove is held down: the songs move up
+    const upNow = () => p.$$eval('#dqueue [data-rm]', l => l.map(b => b.dataset.rm)), before = await upNow();
+    await hold('#dqueue [data-rm="goals/rock-the-rink#1"]', () => hook('/fake/play?lane=1-20'));
+    const left = await upNow(), took = (await ran('CLEAR')).length;
+    assert.ok(before.includes('goals/unstoppable#1') && left.includes('goals/unstoppable#1'), 'no other song is taken away: ' + left);
+    assert.ok(took <= 1 && left.length === before.length - 1 - took, `${took} taken: ${before} → ${left}`);
+    await p.click('#dqueue [data-rm="goals/unstoppable#1"]');
+    await p.waitForSelector('#dqueue [data-rm="goals/unstoppable#1"]', { state: 'detached' });
+    assert.ok((await upNow()).some(k => k.startsWith('goals/rock-the-rink')), 'the pressed song went, and not its neighbour');
+    await p.click('#stopnow', { force: true }).catch(() => {});
+    await p.context().close();
+  });
+
   await check('RW-20 no tap is lost while the screen redraws: 200 taps during a storm of state, TIME and MATCH events every 50 ms', async () => {
     await page.setViewportSize({ width: 1456, height: 816 });
     await page.click('#nav-game');

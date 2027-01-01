@@ -4,7 +4,7 @@ import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import { texts } from './words.mjs';
 const { kindOf, qrSvg, whoScored, whoTyped, wrongOwn, networkCommand, gameOn, beforeGame, troubleKeys, stillClosed, feedOf, feedText, split, quote, Framer, anyDucked, announceCommands, stopCommands, padCommand, newGameCommand, resendsItself, stopNowCommands,
-  stoppableLanes, stopOrder, groupsOf, nextUp, nextEffectAddr, gameTypePreview, gameTypeFile, gameTypeWords, gameTypeIn, refusalReason, laneSound, addToLane, removeFromLane, cueOnLane, laneMixes, planAdd, planMove, planTake, padLayout, sheetDefaultHeight, personName, readoutOrder,
+  stoppableLanes, stopOrder, groupsOf, nextUp, nextEffectAddr, gameTypePreview, gameTypeFile, gameTypeWords, gameTypeIn, refusalReason, laneSound, addToLane, removeFromLane, comingUp, cueOnLane, laneMixes, planAdd, planMove, planTake, padLayout, sheetDefaultHeight, personName, readoutOrder,
   lineupState, startOf, waveBars, setupNote, laneTime, laneRuns, standbyPlan, teamsCommand, clockCommand, nextPeriod, nextPeriodText, formatLabel, formatBreak, handsOver, handOverOf, coverLayer, howOver, ARMS, spotifySays, accountOf,
   tr, languageOf, setLanguage, told, toldRefusal } = createRequire(import.meta.url)('../app.js');
 
@@ -294,6 +294,13 @@ assert.equal(addToLane('1-60', 'goals/a b'), 'LOADBG 1-60 "goals/a b"');
 assert.equal(removeFromLane('1-60', 2), 'CLEAR 1-60 2');
 assert.equal(cueOnLane('2-20', 'sfx/x'), 'LOADBG 2-20 sfx/x REPLACE');
 // RW-05: the pads get 44 to 245 px a row, on a phone at least 84; low ones are drawn on a line.
+// what comes up on a lane: a song keeps its key when those before it have gone (#884)
+{
+  const up = l => comingUp(l).map(e => [e.key, e.n, e.cued]);
+  assert.deepEqual(up({ background: { clip: 'a' }, waiting: [{ clip: 'b' }, { clip: 'a' }] }), [['a#2', 1, true], ['b#1', 2, false], ['a#1', 3, false]]);
+  assert.deepEqual(up({ background: { clip: 'b' }, waiting: [{ clip: 'a' }] }), [['b#1', 1, true], ['a#1', 2, false]]);
+  assert.deepEqual(up({ background: null, waiting: [] }), []);
+}
 assert.deepEqual(padLayout(300, 2), { height: 300, low: false });
 assert.deepEqual(padLayout(1000, 2), { height: 2 * 245 + 12, low: false });
 assert.deepEqual(padLayout(300, 4), { height: 300, low: true });
