@@ -554,8 +554,11 @@ def outsider():
         r = Client(e, host=OUT)
         ro = r.ask(f"PAIR {pin()} board READONLY").json()["token"]
         tries("a read-only one", r, True)
+        # the first one that may do more than look is an Admin (#924); this one is a DJ
+        Client(e, host=OUT).ask(f"PAIR {pin()} first")
         p = Client(e, host=OUT)
-        full = p.ask(f"PAIR {pin()} tablet").json()["token"]
+        dj_pin = c.ask("PAIR ROLE DJ").json()["pin"]
+        full = p.ask(f"PAIR {dj_pin} tablet").json()["token"]
         for l in ("PLAYLOG", "PLAYLOG GAMES", "PLAYLOG EXPORT AS CSV", "playlog verify", "SESSION PRIVATE ON", "SESSION PRIVATE OFF", "ADMIN tablet ON", "ADMIN board ON"):
             if p.ask(l).ok:
                 bad.append(f"a paired one that is no admin may {l}")
