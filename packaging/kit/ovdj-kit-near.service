@@ -6,6 +6,8 @@ After=ovdj-kit-closed.service
 PartOf=ovdj-kit-closed.service
 Before=network-pre.target shutdown.target
 Conflicts=shutdown.target
+# it never gives up
+StartLimitIntervalSec=0
 
 [Service]
 ExecStart=/usr/libexec/ovdj/ovdj-kit-near

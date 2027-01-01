@@ -37,7 +37,8 @@ You need: a stereo RCA cable to your mixer, and a phone, tablet or computer.
 
 ## Networks and services
 
-The box has these network connections: **Wi-Fi**, its own network or the venue's, and **LAN**. It passes no traffic between them.
+The box has these network connections: **Wi-Fi**, its own network or the venue's, and **LAN**. It passes no traffic between them, and opens no connection to other devices on them.
+It reaches the internet by IPv4 only: on a network that has nothing but IPv6, Spotify and the game sites do not work.
 
 | Service | For | Who gets in |
 |---|---|---|

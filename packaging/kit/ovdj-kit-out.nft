@@ -19,7 +19,8 @@ table inet ovdj-kit-out {
     chain output {
         type filter hook output priority filter - 10; policy accept;
         oif lo accept
-        ct state established,related accept
+        # only the answers: what the kit opened itself meets the rules with every packet, so nothing that was opened before a network was known goes on
+        ct state established,related ct direction reply accept
         # what IP itself needs: who has an address, and who listens to a group
         meta l4proto igmp accept
         icmpv6 type { nd-router-solicit, nd-neighbor-solicit, nd-neighbor-advert, mld-listener-report, mld-listener-done, mld2-listener-report } accept

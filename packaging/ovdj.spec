@@ -234,9 +234,9 @@ install -Dm644 packaging/kit/hardware/wireplumber.conf %{buildroot}%{_datadir}/o
 %{_udevrulesdir}/60-ovdj-shuttlepro.rules
 %else
 # A kit that was set up by an older version: what brings its own network back when the venue's is gone is a service of its own now (#663), and so
-# is what keeps its networks apart (#669). The firewall reads its zones anew (#664)
+# is what keeps its networks apart (#669), whose rules are read anew when it runs already (#918). The firewall reads its zones anew (#664)
 %posttrans -n ovdj-kit
-if systemctl -q is-enabled ovdj-kit.socket 2>/dev/null; then systemctl enable --now ovdj-kit-closed.service; firewall-cmd -q --reload; systemctl enable ovdj-kit-network.service && systemctl restart ovdj-kit-network.service; fi || :
+if systemctl -q is-enabled ovdj-kit.socket 2>/dev/null; then systemctl enable ovdj-kit-closed.service; systemctl reload-or-restart ovdj-kit-closed.service; firewall-cmd -q --reload; systemctl enable ovdj-kit-network.service && systemctl restart ovdj-kit-network.service; fi || :
 
 %files -n ovdj-kit
 %license LICENSE OFL-Barlow.txt

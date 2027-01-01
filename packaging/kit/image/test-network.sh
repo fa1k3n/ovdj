@@ -171,12 +171,19 @@ import selectors, socket, sys
 sel = selectors.DefaultSelector()
 for p in (22, 80, 443, 445, 554, 9100):
     s = socket.create_server(("::", p), family=socket.AF_INET6, dualstack_ipv6=True); sel.register(s, selectors.EVENT_READ, "tcp")
+s = socket.create_server((sys.argv[1] if sys.argv[1] != "192.168.91.2" else "203.0.113.2", 7)); sel.register(s, selectors.EVENT_READ, "stays")
 for p in (53, 123, 9999):
     s = socket.socket(socket.AF_INET, socket.SOCK_DGRAM); s.setsockopt(socket.SOL_SOCKET, socket.SO_REUSEADDR, 1); s.setsockopt(socket.SOL_SOCKET, socket.SO_REUSEPORT, 1)
     s.bind((sys.argv[1], p)); sel.register(s, selectors.EVENT_READ, p)
 while True:
     for k, _ in sel.select():
         if k.data == "tcp": k.fileobj.accept()[0].close(); continue
+        if k.data == "stays": sel.register(k.fileobj.accept()[0], selectors.EVENT_READ, "echo"); continue
+        if k.data == "echo":
+            d = k.fileobj.recv(99)
+            if d: k.fileobj.sendall(d)
+            else: sel.unregister(k.fileobj); k.fileobj.close()
+            continue
         d, who = k.fileobj.recvfrom(2000)
         if k.data == 53 and b"\0" in d[12:-4]:
             end = d.index(b"\0", 12) + 5; a = d[end - 4:end - 2] == b"\0\1"
@@ -225,6 +232,22 @@ nmcli connection add type ethernet ifname cable2 con-name cable2 ipv4.method aut
 good "an address from the venue's router" nmcli --wait 30 connection up cable2
 good "the same address again, when half of its time is over" bash -c 'for i in $(seq 90); do [ "$(grep -c DHCPACK /tmp/router)" -ge 2 ] && exit; sleep 1; done; cat /tmp/router; exit 1'
 if tcp root 192.168.92.1 53 || udp ovdj 192.168.92.1 67; then echo "FAILED: the kit reaches that router" >&2; wrong=1; fi
+# What was opened before the kit knew of a network does not go on. And a new version of the rules is read while it runs, as dnf has it done
+good "a connection from before its network was known is cut" bash -c 'systemctl stop ovdj-kit-near; nft flush set inet ovdj-kit-out near
+python3 - <<P
+import socket, subprocess
+s = socket.create_connection(("203.0.113.2", 7), 5); s.settimeout(3); s.sendall(b"1"); assert s.recv(9) == b"1"
+subprocess.run(["systemctl", "start", "ovdj-kit-near"], check=True)
+for _ in range(50):
+    if "203.0.113" in subprocess.run(["nft", "list", "set", "inet", "ovdj-kit-out", "near"], capture_output=True, text=True).stdout: break
+    import time; time.sleep(0.1)
+else: raise SystemExit("the list does not have it")
+try: s.sendall(b"2"); got = s.recv(9)
+except OSError: got = b""
+assert got != b"2", "it goes on"
+P'
+good "the rules are read anew while it runs" bash -c 'nft delete table inet ovdj-kit-out; systemctl reload-or-restart ovdj-kit-closed
+for i in $(seq 50); do nft list set inet ovdj-kit-out near | grep -q 203.0.113 && exit; sleep 0.1; done; exit 1'
 # the firewall stopped, and the same; and this test would see it
 systemctl stop firewalld
 found=$(devices)
