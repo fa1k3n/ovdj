@@ -48,8 +48,25 @@ has been away for 4 hours. If the box is your own, tick **Keep me logged in on t
 
 ## The list of what was played
 
-The kit keeps a list of every song it played, for reports to STIM and SAMI. A paired device reads it once it is an admin:
-`sudo ovdj-kit admin NAME`, with the name the device was paired under. (If the phone is used on the venue's network too, pair it there first.)
+The kit keeps a list of every song it played, for reports to STIM and SAMI. An Admin reads it in OV DJ Desktop, under **Setup › Admin**.
+
+## Who may do what
+
+The first device that pairs with the box is its **Admin**. When an Admin presses **Pair another device** they choose what the new one may do,
+and change it later in the list of paired devices:
+
+| | May | Stays |
+|---|---|---|
+| **Admin** | Everything, also the network, updates, and who is let in | Until forgotten |
+| **DJ** | Everything in a game, songs, sessions and shortcuts | Until forgotten |
+| **Volunteer** | Play shortcuts, change the score and the clock, and speak | 6 hours, unless an Admin keeps it |
+| **Viewer** | Look | 6 hours, unless an Admin keeps it |
+
+The PIN and the code on the box's own display let in a Volunteer, once there is an Admin. A Volunteer stops only what a Volunteer
+started. But a shortcut that they press can take the place of the DJ's song, and that one they can stop.
+
+If no Admin is at hand, make one on the box: `sudo ovdj-kit admin NAME`, with the name the device was paired under, and `sudo ovdj-kit admin NAME off`
+to make it a DJ. (If the phone is used on the venue's network too, pair it there first.)
 
 ## How loud it is
 

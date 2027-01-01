@@ -1,6 +1,7 @@
 #include "ovcpautomation.h"
 
 #include "ovcpclient.h"
+#include "ovcprules.h"
 #include "ovcpline.h"
 #include "language.h"
 
@@ -144,7 +145,8 @@ void OvcpAutomation::ask(const QString &line, std::function<void(const OvcpMessa
     m_client->request(line, [this, done](const OvcpMessage &m) {
         if (!m.ok()) {
             const QString why = m.head.section(" ERROR ", 1).section(" FAILED ", -1);
-            emit refused(m.code == 503 ? tr("This device may only look") : why.isEmpty() || why == m.head ? tr("Engine did not do it") : why);
+            const QString no = OvcpRules::mayNot(m);
+            emit refused(!no.isEmpty() ? no : why.isEmpty() || why == m.head ? tr("Engine did not do it") : why);
             emit changed(); // what was set is as it was
         } else if (done) {
             done(m);
@@ -301,8 +303,18 @@ QString OvcpAutomation::chosenScript() const { return m_new.isEmpty() ? instance
 
 QJsonObject OvcpAutomation::given() const { return m_new.isEmpty() ? instance(m_id).value("params").toObject() : m_draft; }
 
-QJsonObject OvcpAutomation::param(const QString &key) const {
-    for (const QJsonValue &v : script(chosenScript()).value("params").toArray())
+OvcpAutomation::One OvcpAutomation::one(const QString &whose) const {
+    if (whose.isEmpty())
+        return {m_new.isEmpty() ? m_id : 0, chosenScript()};
+    if (whose.startsWith('#')) {
+        const int id = whose.mid(1).toInt();
+        return {id, instance(id).value("script").toString()};
+    }
+    return {0, whose == "+" + m_new ? m_new : QString()};
+}
+
+QJsonObject OvcpAutomation::param(const QString &key, const QString &of) const {
+    for (const QJsonValue &v : script(of).value("params").toArray())
         if (v.toObject().value("key").toString() == key)
             return v.toObject();
     return {};
@@ -347,6 +359,7 @@ QVariantMap OvcpAutomation::chosen() const {
                               {"but", other.isEmpty() ? QString() : value(param(other)).toString()}};
     }
     return {{"id", i.value("id").toInt()},
+            {"whose", m_new.isEmpty() ? QString("#%1").arg(m_id) : "+" + m_new},
             {"script", i.value("script").toString()},
             {"title", title(i)},
             {"plain", words(s.value("name"))},
@@ -393,23 +406,24 @@ void OvcpAutomation::add() {
     ask("AUTOMATION ADD " + OvcpLine::quote(m_new) + " PARAMS " + compact(m_draft), [this](const OvcpMessage &m) { choose(m.json().value("id").toInt()); });
 }
 
-void OvcpAutomation::send(const QJsonObject &params) { ask(QString("AUTOMATION SET %1 PARAMS ").arg(m_id) + compact(params)); }
-
-void OvcpAutomation::set(const QString &key, const QVariant &to) {
+void OvcpAutomation::set(const QString &key, const QVariant &to, const QString &whose) {
+    const One it = one(whose);
+    if (it.script.isEmpty())
+        return;
     const QJsonValue v = QJsonValue::fromVariant(to);
-    if (!m_new.isEmpty()) {
+    if (!it.id) {
         if (v.isNull())
             m_draft.remove(key);
         else
             m_draft[key] = v;
         emit changed();
-    } else if (m_id) {
-        send({{key, v}});
+    } else {
+        ask(QString("AUTOMATION SET %1 PARAMS ").arg(it.id) + compact({{key, v}}));
     }
 }
 
-void OvcpAutomation::type(const QString &key, const QString &text) {
-    const QJsonObject p = param(key);
+void OvcpAutomation::type(const QString &key, const QString &text, const QString &whose) {
+    const QJsonObject p = param(key, one(whose).script);
     static const QRegularExpression number("-?\\d+(?:[.,]\\d+)?");
     const QRegularExpressionMatch m = number.match(text);
     if (p.isEmpty() || !m.hasMatch()) {
@@ -417,7 +431,7 @@ void OvcpAutomation::type(const QString &key, const QString &text) {
         return;
     }
     const double n = m.captured().replace(',', '.').toDouble();
-    set(key, qBound(p.value("min").toDouble(), n, p.value("max").toDouble()));
+    set(key, qBound(p.value("min").toDouble(), n, p.value("max").toDouble()), whose);
 }
 
 void OvcpAutomation::setPlayer(const QString &key, int number, const QString &clip) {
@@ -445,9 +459,10 @@ void OvcpAutomation::step(const QString &key, int by) {
     set(key, qBound(p.value("min").toDouble(), now + by * one, p.value("max").toDouble()));
 }
 
-void OvcpAutomation::rename(const QString &name) {
-    if (m_id && name.trimmed() != instance(m_id).value("name").toString())
-        ask(QString("AUTOMATION SET %1 NAME ").arg(m_id) + OvcpLine::quote(name.trimmed()));
+void OvcpAutomation::rename(const QString &name, const QString &whose) {
+    const One it = one(whose);
+    if (it.id && !it.script.isEmpty() && name.trimmed() != instance(it.id).value("name").toString())
+        ask(QString("AUTOMATION SET %1 NAME ").arg(it.id) + OvcpLine::quote(name.trimmed()));
 }
 
 void OvcpAutomation::setOn(int id, bool on) { ask(QString("AUTOMATION SET %1 %2").arg(id).arg(on ? "ON" : "OFF")); }

@@ -21,7 +21,17 @@ class OvcpLink : public QObject {
     Q_PROPERTY(bool connected READ connected NOTIFY connectedChanged)
     /// "full", "readonly", "none" (it must be paired first), "" (not said yet).
     Q_PROPERTY(QString access READ access NOTIFY accessChanged)
+    /// What this computer may do (#846): "admin", "dj", "volunteer" or "viewer"; "" while it is not let in.
+    Q_PROPERTY(QString role READ role NOTIFY accessChanged)
+    /// Its role, in words.
+    Q_PROPERTY(QString roleName READ roleName NOTIFY accessChanged)
+    /// It may play the whole show, and what only an Admin may: devices, network, updates and venues.
+    Q_PROPERTY(bool dj READ dj NOTIFY accessChanged)
+    Q_PROPERTY(bool admin READ admin NOTIFY accessChanged)
+    /// A Volunteer or a Viewer: only In-game and a little of Setup is shown. As it was last, while Engine is away.
+    Q_PROPERTY(bool limited READ limited NOTIFY accessChanged)
     Q_PROPERTY(bool paired READ paired NOTIFY accessChanged)
+    Q_PROPERTY(QString pairedName READ pairedName NOTIFY accessChanged)
     Q_PROPERTY(QString pairError READ pairError NOTIFY accessChanged)
     Q_PROPERTY(bool pairClosed READ pairClosed NOTIFY pairClosedChanged)
     /// A PIN lets this computer in for a time only, and there is a password to pair with instead (#763, #770).
@@ -42,7 +52,14 @@ public:
     QString name() const;
     bool connected() const;
     QString access() const;
+    QString role() const;
+    QString roleName() const;
+    bool dj() const;
+    bool admin() const;
+    bool limited() const { return m_limited; }
+    bool may(const QString &least) const;
     bool paired() const;
+    QString pairedName() const;
     QString pairError() const;
     bool pairClosed() const;
     bool lends() const;
@@ -90,4 +107,5 @@ signals:
 
 private:
     OvcpClient *m_client;
+    bool m_limited = false;
 };
