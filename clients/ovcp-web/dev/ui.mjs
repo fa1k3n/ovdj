@@ -1322,6 +1322,21 @@ try {
     assert.ok(await w.isVisible('#who'));
     await w.keyboard.press('Enter');
     await heard('PLAY 1-60 goals/unstoppable ONCE');
+    // a key held down is one press (#885): Enter on the shortcut asks and does not answer, and a 1 is not 11
+    const held = async key => { for (let i = 0; i < 6; i++) { await w.keyboard.down(key); await sleep(40); } await w.keyboard.up(key); };
+    await hook('/fake/goalsongs?home=17,11,1&choose=2');
+    await sleep(300);
+    const quiet = (await plays()).length;
+    await w.focus('[data-play="1-60"]');
+    await held('Enter');
+    assert.ok(await w.isVisible('#who'), 'Enter held down opens it, and does not answer');
+    await held('1');
+    assert.ok(await w.isVisible('#who'), 'a 1 held down waits for a 7 or a 1');
+    await w.keyboard.press('Escape');
+    assert.ok(await w.isHidden('#who'));
+    assert.equal((await plays()).length, quiet);
+    await hook('/fake/goalsongs?home=17,1,9,24&choose=2');
+    await sleep(300);
     // Enter alone, the button, or a second press: the team's at once; and nobody in time
     for (const how of [() => w.keyboard.press('Enter'), () => w.click('#whoteam'), () => w.dispatchEvent('[data-play="1-60"]', 'click'), () => sleep(2100)]) {
       await w.click('[data-play="1-60"]');
@@ -1602,8 +1617,8 @@ try {
     await until(async () => await inked(t, 'landscape') > 2000, 'the landscape is drawn');
     assert.deepEqual(await now(), ['SUBSCRIBE SPECTRUM'], 'asked for once');
     assert.equal(await shown(t, '#meter'), true); assert.equal(await shown(t, '#unmeasured'), false);
-    const red = await t.evaluate(() => { const c = document.getElementById('meter'), d = c.getContext('2d').getImageData(0, 0, c.width, c.height).data; let n = 0; for (let i = 0; i < d.length; i += 4) n += d[i + 3] > 200 && d[i] > 200 && d[i + 1] < 120; return n; });
-    assert.ok(red > 20, 'a peak of −2 dBFS is red: ' + red);
+    const red = () => t.evaluate(() => { const c = document.getElementById('meter'), d = c.getContext('2d').getImageData(0, 0, c.width, c.height).data; let n = 0; for (let i = 0; i < d.length; i += 4) n += d[i + 3] > 200 && d[i] > 200 && d[i + 1] < 120; return n; });
+    await until(async () => await red() > 20, 'a peak of −2 dBFS is red');   // not in its first picture
     // it moves, and keeps its pace: 25 pictures a second
     const pace = await t.evaluate(() => new Promise(done => { const g = CanvasRenderingContext2D.prototype, was = g.putImageData; let n = 0; g.putImageData = function (...a) { n++; return was.apply(this, a); }; setTimeout(() => { g.putImageData = was; done(n / 2); }, 2000); }));
     assert.ok(pace > 15 && pace <= 27, 'pictures a second: ' + pace);

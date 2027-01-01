@@ -147,11 +147,11 @@ A Key That Is Held Down Is One Press
     Text Should Be    ovcp-np-title    Nothing playing    timeout=5s
     OVCP Send    LOADBG 1-30 goals/away-horn
     Text Should Be    ovcp-pad-song-1-30    Away Horn
-    Hold Key    F4    repeats=11    item=ovcp-ingame
+    Hold Key    F4    repeats=12    item=ovcp-ingame
     Text Should Contain    ovcp-pad-state-1-30    PLAYING
     Sleep    1s
     Text Should Contain    ovcp-pad-state-1-30    PLAYING
-    Hold Key    Space    repeats=11    item=ovcp-ingame
+    Hold Key    Space    repeats=12    item=ovcp-ingame
     Text Should Be    ovcp-np-title    Nothing playing    timeout=5s
     Sleep    1s
     Text Should Be    ovcp-np-title    Nothing playing

@@ -315,8 +315,9 @@ QJsonObject Automation::handle(const QJsonObject &req) {
         QKeyEvent press(QEvent::KeyPress, key, Qt::NoModifier, text);
         QKeyEvent release(QEvent::KeyRelease, key, Qt::NoModifier, text);
         QCoreApplication::sendEvent(w, &press);
-        // held down: as often again as the system would repeat it (#885)
+        // held down: as often again as the system would repeat it, and as fast, so that what a press does comes between (#885)
         for (int i = req.value("repeats").toInt(); i > 0; --i) {
+            QTest::qWait(35);
             QKeyEvent again(QEvent::KeyPress, key, Qt::NoModifier, text, true);
             QCoreApplication::sendEvent(w, &again);
         }
