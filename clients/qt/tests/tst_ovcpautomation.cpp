@@ -170,6 +170,33 @@ private slots:
         QTRY_VERIFY(view->chosen().isEmpty() && view->instances().isEmpty());
     }
 
+    /// Requirements: DC-129. What was typed for one goes to it, also when another has been chosen since (#883); one that is gone gets nothing.
+    void whatIsTypedGoesToTheOneItWasTypedFor() {
+        fake->push("101 AUTOMATION\r\n" R"({"instances":[{"id":3,"script":"hand-over","name":"","on":true,"params":{"from":"1-60","to":"1-20"}},{"id":4,"script":"hand-over","name":"","on":true,"params":{"from":"1-20","to":"1-60"}}]})");
+        QTRY_COMPARE(view->instances().size(), 2);
+        view->choose(3);
+        const QString first = view->chosen()["whose"].toString();
+        view->choose(4);
+        QVERIFY(first != view->chosen()["whose"].toString());
+        view->rename("Only the first", first);
+        QTRY_VERIFY(fake->lines.contains("AUTOMATION SET 3 NAME \"Only the first\""));
+        view->type("length", "9", first);
+        QTRY_VERIFY(fake->lines.contains(R"(AUTOMATION SET 3 PARAMS {"length":9})"));
+        // for a new one that was never added
+        view->begin("hand-over");
+        const QString draft = view->chosen()["whose"].toString();
+        view->type("length", "7", draft);
+        QCOMPARE(field("length")["value"].toInt(), 7);
+        view->choose(4);
+        const qsizetype n = fake->lines.size();
+        view->type("length", "8", draft);
+        view->rename("Nobody", draft);
+        view->rename("Nobody", "#99");
+        view->setOn(4, false); // the next that is sent
+        QTRY_COMPARE(fake->lines.size(), n + 1);
+        QCOMPARE(fake->lines.last(), QString("AUTOMATION SET 4 OFF"));
+    }
+
     /// Requirements: DC-137. A player is a number and a song; each number is there once, in their order.
     void playersAndTheirSongs() {
         view->begin("goal-song");

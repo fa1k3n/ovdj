@@ -43,7 +43,12 @@ const TCP = opt('--tcp', null);
 const PIN = '123456';
 let devices = [];   // others that are let in (/fake/devices, #770)
 let kit = null, update = null, level = 'line-10', levelFails = false;
-const tokens = new Map();   // token → {name, readonly}
+const tokens = new Map();   // token → {name, role}
+// what each role may not do (#846), roughly: the real table is in ovcp/src/line.rs
+const ROLES = ['viewer', 'volunteer', 'dj', 'admin'];
+const needs = (cmd, p) => ['PAIRED', 'KEEP', 'UNPAIR', 'ROLE', 'PASSWORD', 'NETWORK', 'PLAYLOG'].includes(cmd) || cmd === 'PAIR' && (p.length === 1 || /^(ROLE|LINK)$/i.test(p[1])) ? 'admin'
+  : ['PLAY', 'STOP'].includes(cmd) || cmd === 'MATCH' && /^(SET|READ|UNREAD)$/i.test(p[1]) || cmd === 'MIXER' && /^DUCK$/i.test(p[2]) ? 'volunteer'
+    : ['PAUSE', 'RESUME', 'TRANSITION', 'SESSION', 'GAMETYPE', 'LOADBG', 'OUTPUTLEVEL'].includes(cmd) && p.length > 1 && !/^(LIST|INFO|GET)$/i.test(p[1]) || /^HEALTH$/i.test(p[1] || '') ? 'dj' : 'viewer';
 const TYPES = { '.html': 'text/html; charset=utf-8', '.js': 'text/javascript', '.css': 'text/css', '.png': 'image/png', '.svg': 'image/svg+xml', '.jpg': 'image/jpeg', '.ttf': 'font/ttf', '.json': 'application/json', '.webmanifest': 'application/manifest+json' };
 
 // ---------- the fake state ----------
@@ -85,7 +90,7 @@ let automation = [];   // the automations (/fake/goalsongs)
 // real codes (#764): the pairing link HTTP://OVDJ.LOCAL/P/K7QM2XWD9RTB4HNC (the same picture on a venue's network), and the kit's Wi-Fi OV DJ
 const CODE = 'K7QM2XWD9RTB4HNC', QR_LINK = '1111111010001000001111111 1000001011001010001000001 1011101010011011101011101 1011101000001110101011101 1011101010110001101011101 1000001000100010001000001 1111111010101010101111111 0000000001000000100000000 1001111111110001110010111 0110110110010011000011100 0110111010011100001100001 0011000001100101101111010 1110111101011101111100010 1001010100100111111110100 1100101100111000101100100 1010010011110110110011011 1011011010001011111110111 0000000011011010100011000 1111111011111010101010111 1000001010110110100010000 1011101010111101111110001 1011101011111111101101011 1011101001011001100110011 1000001000111000100000010 1111111010100100001111111'.split(' ');
 const QR_WIFI = '11111110001001001011001111111 10000010000101110000101000001 10111010011101001110001011101 10111010011011110011001011101 10111010010011101010001011101 10000010100101100101101000001 11111110101010101010101111111 00000000001100100111000000000 10010110111100011001110100000 11111000010110110100001101110 11001011110100000001101100110 00011100101000110001111001111 00100111011100001110011111011 01110101000000011110111000111 00001010011010000010110000111 11111100000111100100001110000 01000010100001111110010100101 00110001100100000010100000110 10011110111011000110111110111 00100100100101001111010100000 10001110101000110011111111111 00000000100101000111100011100 11111110010101100001101011010 10000010101101001000100010100 10111010000110101110111111101 10111010101110100110011101010 10111010000101000101000011101 10000010011011111111010100010 11111110101110000100100010110'.split(' ');
-let link = null;   // {by, readonly}: made, and not used yet
+let link = null;   // {by, role}: made, and not used yet
 let encrypted = false;   // plain http has only the way to https (/fake/encrypted)
 let noChannels = null, noLanes = null;   // the channels while /fake/nochannels has them gone
 
@@ -400,43 +405,60 @@ function tellNew(more) {
   event('OVR', ovrBody(), 'MATCH');
 }
 
+let pinRole = 'admin', oldEngine = false;   // the first one that pairs is the Admin
+let pinBy = null;
+/** The device has the role now, and whoever it is hears it. */
+function setRole(name, role) {
+  for (const d of [...devices, ...tokens.values()]) if (d.name === name) { d.role = role; if (role === 'dj' || role === 'admin') d.left = null; }
+  for (const o of clients) if (o.screen === name) { o.role = role; o.access = role === 'viewer' ? 'readonly' : 'full'; }
+  setTimeout(() => event('ROLE', { name, role }), 20);
+}
+
 function run(c, p) {
   const cmd = (p[0] || '').toUpperCase();
   const ok = code => `${code} ${cmd} OK`;
-  if (!c.access) c.access = PAIRING ? 'none' : 'full';
+  if (!c.access) { c.access = PAIRING ? 'none' : 'full'; c.role = PAIRING ? '' : 'admin'; }
+  const is = role => { c.role = role; c.access = role === 'viewer' ? 'readonly' : 'full'; };
   const before = ['HELLO', 'PAIR', 'PING', 'VERSION', 'BYE'];
-  if ((c.access === 'none' && !before.includes(cmd)) || (cmd === 'PAIR' && p.length === 1 && c.access !== 'full')) return [`503 ${cmd} FAILED`];
+  if ((c.access === 'none' && !before.includes(cmd))) return [`503 ${cmd} FAILED`];
+  const least = cmd === 'UNPAIR' && p[1] === c.screen ? 'viewer' : needs(cmd, p);   // each may forget itself
+  if (c.role && ROLES.indexOf(c.role) < ROLES.indexOf(least)) return [`403 ${cmd} ERROR ${JSON.stringify({ id: `refused.role.${least}`, text: "only an Admin may do that", values: {} })}`];
   switch (cmd) {
     case 'HELLO': {
       const i = p.findIndex(w => w.toUpperCase() === 'TOKEN');
       if (i > 0) {
         const t = tokens.get(p[i + 1]);
         if (!t || t.name !== p[2]) return [`503 ${cmd} FAILED`];
-        c.access = t.readonly ? 'readonly' : 'full'; c.name = c.screen = t.name;
+        is(t.role); c.name = c.screen = t.name;
       }
-      return [ok(201), JSON.stringify({ server: 'OV DJ 0.1 (fake)', protocol: '0.1', access: c.access })];
+      return [ok(201), JSON.stringify({ server: 'OV DJ 0.1 (fake)', protocol: '0.1', access: c.access, ...(c.role && !oldEngine && { role: c.role }) })];
     }
     case 'PAIR': {
-      if (p.length === 1) return [ok(201), JSON.stringify({ pin: PIN, seconds: 300 })];
+      if (p.length === 1 || p[1].toUpperCase() === 'ROLE') {
+        if (oldEngine && p.length > 1) return ['403 PAIR ERROR'];   // a wrong PIN
+        pinRole = (p[2] || 'volunteer').toLowerCase(); pinBy = c.screen || null;
+        return [ok(201), JSON.stringify({ pin: PIN, seconds: 300, role: pinRole })];
+      }
       if (p[1].toUpperCase() === 'LINK') {
         if (!kit) return ['501 PAIR FAILED'];
-        link = { by: c.screen || null, readonly: (p[2] || '').toUpperCase() === 'READONLY' };
-        return [ok(201), JSON.stringify({ code: CODE, url: `${kit.wifi === 'venue' ? 'HTTPS://' + kit.address : 'HTTP://OVDJ.LOCAL'}/P/${CODE}`, seconds: 300, readonly: link.readonly, qr: QR_LINK })];
+        link = { by: c.screen || null, role: (p[3] || 'volunteer').toLowerCase() };
+        return [ok(201), JSON.stringify({ code: CODE, url: `${kit.wifi === 'venue' ? 'HTTPS://' + kit.address : 'HTTP://OVDJ.LOCAL'}/P/${CODE}`, seconds: 300, role: link.role, qr: QR_LINK })];
       }
       if (p[1].length === 16) {
         if (p[1] !== CODE || !link) return ['403 PAIR ERROR'];
-        const { by, readonly } = link, token = crypto.randomBytes(32).toString('hex'), taken = n => [...tokens.values()].some(t => t.name === n);
+        const { by, role } = link, token = crypto.randomBytes(32).toString('hex'), taken = n => [...tokens.values()].some(t => t.name === n);
         let name = p[2] || 'Device';
         for (let i = 2; taken(name); i++) name = `${p[2]} ${i}`;
-        link = null; tokens.set(token, { name, readonly }); c.name = c.screen = name; c.access = readonly ? 'readonly' : 'full';
-        setTimeout(() => event('PAIRED', { name, readonly, by }), 20);
-        return [ok(201), JSON.stringify({ name, token, readonly, by })];
+        link = null; tokens.set(token, { name, role }); c.name = c.screen = name; is(role);
+        setTimeout(() => event('PAIRED', { name, role, by }), 20);
+        return [ok(201), JSON.stringify({ name, token, role, by })];
       }
       if (p[1] !== PIN || !p[2]) return ['403 PAIR ERROR'];
-      const token = crypto.randomBytes(32).toString('hex'), readonly = (p[3] || '').toUpperCase() === 'READONLY';
-      tokens.set(token, { name: p[2], readonly });
-      c.access = readonly ? 'readonly' : 'full'; c.name = c.screen = p[2];
-      return [ok(201), JSON.stringify({ name: p[2], token, readonly })];
+      const token = crypto.randomBytes(32).toString('hex'), role = (p[3] || '').toUpperCase() === 'READONLY' ? 'viewer' : pinRole;
+      tokens.set(token, { name: p[2], role });
+      is(role); c.name = c.screen = p[2];
+      setTimeout(() => event('PAIRED', { name: p[2], role, by: pinBy }), 20);
+      return [ok(201), JSON.stringify({ name: p[2], token, role })];
     }
     case 'UPDATE': {
       if (!update) return ['501 UPDATE FAILED'];
@@ -465,11 +487,15 @@ function run(c, p) {
       return [ok(202)];
     }
     case 'PAIRED': return [ok(200), ...[...devices, ...[...tokens.values()].map(t => ({ ...t, connected: [...clients].some(o => o.name === t.name), ...(kit ? { left: t.left === undefined ? 21600 : t.left, way: t.way || 'pin' } : {}) }))].map(d => JSON.stringify(d)), ''];
+    case 'ROLE': {
+      if (p[1] === 'Bench laptop') return ['403 ROLE ERROR {"id":"refused.last_admin","text":"this is the only Admin: make another device an Admin first","values":{}}'];
+      setRole(p[1], p[2].toLowerCase());
+      return [ok(202)];
+    }
     case 'KEEP': {
       if (!kit) return ['501 KEEP FAILED'];
       const d = [...devices, ...tokens.values()].find(d => d.name === p[1]);
       if (!d) return ['404 KEEP ERROR'];
-      if (p[1] === 'Hall phone') return ['403 KEEP ERROR only a device that is kept may do that'];
       d.left = p[2].toUpperCase() === 'ON' ? null : 21600;
       setTimeout(() => event('KEEP', { name: d.name, left: d.left }), 20);
       return [ok(202)];
@@ -978,9 +1004,11 @@ const server = http.createServer((req, res) => {
         break;
       }
       case '/fake/level': { if (q.fails !== undefined) levelFails = q.fails === '1'; if (q.is) { level = q.is; event('OUTPUTLEVEL', { level }); } break; }
-      case '/fake/pairing': PAIRING = !!q.on; break;
-      case '/fake/devices': devices = [{ name: 'Bench laptop', readonly: false, connected: true, left: null, way: 'password' }, { name: 'Hall phone', readonly: false, connected: true, left: 0, way: 'pin' },
-        { name: 'iPhone', readonly: false, connected: true, left: 15000, way: 'code', by: 'Bench laptop' }, { name: 'Scoreboard tablet', readonly: true, connected: false, left: 3900, way: 'pin', away: 1190 }]; break;
+      case '/fake/pairing': PAIRING = !!q.on; if (q.role) pinRole = q.role; break;
+      case '/fake/role': setRole(q.name, q.is); break;
+      case '/fake/old': oldEngine = q.on === '1'; break;   // an Engine from before the roles
+      case '/fake/devices': devices = [{ name: 'Bench laptop', role: 'admin', connected: true, left: null, way: 'password' }, { name: 'Hall phone', role: 'volunteer', connected: true, left: 0, way: 'pin' },
+        { name: 'iPhone', role: 'volunteer', connected: true, left: 15000, way: 'code', by: 'Bench laptop' }, { name: 'Scoreboard tablet', role: 'viewer', connected: false, left: 3900, way: 'pin', away: 1190 }]; break;
       case '/fake/kit': { const venue = q.venue || null; kit = { wifi: venue ? 'venue' : 'own', own: 'OV DJ', venue, password: 'abcd2345ef', address: !venue ? '10.42.0.1' : q.joining ? null : '192.168.7.31', country: 'SE', new: !!q.new, error: null }; break; }
       case '/fake/health': {   // ?how=hot, laptop or old (an engine that has never heard of it); &point=1: ten seconds more of it
         if (q.point) {
