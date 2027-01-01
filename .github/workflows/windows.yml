@@ -1,5 +1,5 @@
-# OV DJ Desktop on Windows (#143): the unit tests, and the installer, installed, started and removed again. CI runs it on every
-# push, and the nightly builds publish its installer.
+# OV DJ Desktop on Windows (#143): the unit tests, and the installer, installed, started and removed again. The full run
+# (full.yml) has it, and the nightly builds publish its installer.
 name: Windows
 on:
   workflow_call:

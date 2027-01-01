@@ -79,7 +79,7 @@ In Setup: **Game / Match**, **Game time and match data / Matchtid och matchdata*
 | **Playing** | **Spelar** | The one word on a shortcut in the ordinary case (#837) | Web, Desktop, deck, manual, site |
 | **Paused** | **Pausad** | It was paused, and waits | Web, Desktop, deck |
 | **Next** | **Nästa** | It comes back, or takes over, after this one | Web, Desktop |
-| **Ready for the game** | **Redo för matchen** | Everything a game needs is in order. On the display only **Ready / Redo** | Web, Desktop, display, manual, site |
+| **Ready for the game** | **Redo för matchen** | Everything a game needs is in order. **Ready / Redo †** alone on the display, for an output, and where there is no game | Web, Desktop, display, manual, site |
 | **On, Off** | **På, Av** | A switch | Web, Desktop, display, manual |
 | **Online †** | **Igång †** | Engine, a site or an output answers. In Swedish "På" is a switch, so it is not used here | Web, Desktop, manual |
 | **Offline** | **Ingen kontakt** | It does not answer. Also for "Not connected" | Web, Desktop, manual |
@@ -106,7 +106,7 @@ In Setup: **Game / Match**, **Game time and match data / Matchtid och matchdata*
 | **Scoreboard** | **Matchklockan** | The arena's own, when it is wired to Engine | Web, Desktop, site |
 | **Penalty, Team penalty** | **Utvisning, Lagstraff †** | A player's, and the team's | Web, Desktop, deck, manual, site |
 | **Referee, Linesman** | **Huvuddomare, Linjedomare †** | Together **Officials / Domare** | Web, Desktop |
-| **The bench** | **Bänken †** | Coaches and leaders in the line-up | Web, Desktop |
+| **The bench** | **Bänken †** | Coaches and leaders in the line-up. "Bench tablet / Båsets platta", an example of a device's name, is the place and not the people | Web, Desktop |
 
 ## Words that are not used
 
@@ -147,7 +147,6 @@ Every text that the two apps' catalogues both have (473 at 9c033e1d, `{n}` and `
 | The score | Ställningen | Ställning | Ställning |
 | The line-up is not out yet | har inte lämnat laguppställningen | har inte lagt ut laguppställningen | har inte lagt ut laguppställningen |
 | Events not read out yet | inte lästa | olästa | olästa |
-| A game in the list of games | later, live, final, in English (#949) | senare, pågår, slut | senare, pågår, slut. "Live" is the match data that comes in |
 | Teams set | Lagen är satta | Lagen är inställda | Lagen är inställda |
 | Use these teams | Använd lagen | Använd de här lagen | Använd de här lagen |
 | The size of the shortcuts' text | Genvägarnas text | Genvägstext | Genvägarnas text |
@@ -157,12 +156,13 @@ Every text that the two apps' catalogues both have (473 at 9c033e1d, `{n}` and `
 | At once | direkt | genast | direkt |
 | The button that ends a guide or a choice | Klart | Klar | Klar |
 | The field that finds a song | Filter / Sök | Search / Sök | Search / Sök. Desktop's button **Filter** is another thing, and right |
-| A song on Spotify | Spotify track / Spotifylåt. In Engine's English: `refused.link`, `refused.no_mark` | Spotify track / Spotify-låt. In English also "Here you hear the Spotify track you picked." and "Not a track of Spotify's" | Spotify song / Spotify-låt. The Swedish of the sentences is right |
+| A song on Spotify | Spotify track / Spotifylåt. In Engine's English: `refused.link`, `refused.no_mark`, `spotify.account` | Spotify track / Spotify-låt. In English also "Here you hear the Spotify track you picked." and "Not a track of Spotify's" | Spotify song / Spotify-låt. The Swedish of the sentences is right |
 | No song started by a press | the Swedish leaves out "in the last hour" and "in this game" | has them | with them |
 | An output is lost | är borta | försvann | är borta, while it is. "Försvann" is right for what is over: "Ljudet försvann på A – bytte till B", and "försvann 20:14, tillbaka efter 3 s" |
 | An output is not found | hittas inte; "Ljudet hittas inte: …" | hittades inte; "Ljudutgången saknas: …" | hittas inte; "Ljudutgången hittas inte: …" |
 | Shortcuts that a game type takes away | FÖRSVINNER | Borta | Försvinner |
 | The password | Lösenord för … | Lösenord till … | Lösenord till … |
+| Engine password, in Swedish | Engines lösenord | Engine-lösenord, Engine-lösenordet; but "Engines lösenord" in one place | Engines lösenord |
 | "%" in Swedish | 40 % | 40%, and both ways | 40 % |
 | "…" in Swedish | after a space: Ladda … | without: Ändra…, and both ways | after a space |
 | Nothing is cued | Ingen låt på tur | Ingen låt på tur | Ingen låt härnäst |

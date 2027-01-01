@@ -13,10 +13,11 @@ from pathlib import Path
 from robot.api.deco import keyword, library
 
 USB = Path(__file__).resolve().parents[4] / "packaging/kit/image/files/usr/libexec/ovdj/ovdj-usb"
-# mount -t TYPE -o OPTIONS DEVICE FOLDER, and umount -l FOLDER; no disk of this computer is asked about
+# mount -c -t TYPE -o OPTIONS DEVICE . in the folder, umount -A -l DEVICE, and runuser -u USER -- COMMAND; no disk of this computer is asked about
 FAKES = {
-    "mount": '#!/bin/sh\necho "$*" >>"$STICK_AT/log"\nmcopy -s -n -Q -m -i "$5" ::"*" "$6"\n',
-    "umount": '#!/bin/sh\nfind "$2" -mindepth 1 -delete\n',
+    "mount": '#!/bin/sh\necho "$*" >>"$STICK_AT/log"\nmcopy -s -n -Q -m -i "$6" ::"*" "$7"\n',
+    "umount": '#!/bin/sh\nfind "$(cat "$OVDJ_USB_RUN/${3##*/}")" -mindepth 1 -delete\n',
+    "runuser": '#!/bin/sh\nshift 3; exec "$@"\n',
     "lsblk": "#!/bin/sh\n",
 }
 

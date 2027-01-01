@@ -72,6 +72,7 @@ A Key Press Goes Out On The App's Own Connection
     Deck Key Should Be    11    label    Home goal
     Deck Key Should Be    12    label    Rock The Rink
     Deck Pictures    deck-playing
+    Sleep    1s    # sooner it is a double tap (#902)
     Press Deck Key    0
     OVCP Log Should Contain    → STOP 1-60 MIX 800
     Deck Key Should Be    0    lit    false    timeout=5s
