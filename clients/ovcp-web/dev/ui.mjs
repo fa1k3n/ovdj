@@ -74,6 +74,31 @@ try {
     assert.deepEqual(hellos, [`HELLO 0.1 ${name}`, `HELLO 0.1 ${name}`]);
   });
 
+  await check('RW-20 on a phone: the page is as wide as the screen, and Setup shows that it has more pages (#911, #913)', async () => {
+    for (const width of [390, 320]) {
+      const c = await browser.newContext({ viewport: { width, height: 844 }, timezoneId: TZ, hasTouch: true, isMobile: true, locale: 'sv-SE' }), g = await c.newPage();
+      await g.goto(BASE + '/'); await g.waitForSelector('#conn.ok'); await g.waitForSelector('#tabs');
+      // the red badge with the number of new events took the row of tabs past the screen, and the notices with it
+      const wide = () => g.evaluate(() => { const b = document.getElementById('badge'); b.hidden = false; b.textContent = '12'; return [document.documentElement.scrollWidth, innerWidth, Math.round(document.querySelector('#strip .ctl').getBoundingClientRect().right)]; });
+      const [page, screen, right] = await wide();
+      assert.deepEqual([page, screen], [width, width]); assert.ok(right <= width, 'the size buttons');
+      await g.tap('#nav-setup');
+      const shows = id => g.waitForSelector(id, { state: 'visible', timeout: 5000 }), gone = id => g.waitForSelector(id, { state: 'hidden', timeout: 5000 });
+      await shows('#subnext'); await gone('#subprev');
+      for (let i = 0; i < 12 && await g.isVisible('#subnext'); i++) { await g.tap('#subnext'); await sleep(500); }
+      await gone('#subnext'); await shows('#subprev');
+      const last = await g.$$eval('#subnav button:not([hidden])', all => { const r = all.at(-1).getBoundingClientRect(); return r.right; });
+      assert.ok(last <= width, 'the last page is in sight');
+      // each game of today says how it is in the page's language (#949)
+      await g.evaluate(() => document.querySelector('#subnav [data-page=ovr]').click()); await g.evaluate(() => document.getElementById('gamebtn').click());
+      await g.waitForSelector('#gamelist .st'); const is = await g.$$eval('#gamelist .st', all => all.map(e => e.textContent));
+      assert.ok(is.includes('slut') && is.every(w => ['slut', 'pågår', 'senare'].includes(w)), String(is));
+      await c.close();
+    }
+    // nothing to show where all of them fit
+    await page.click('#nav-setup'); await page.waitForSelector('#subnav', { state: 'visible' }); assert.ok(await page.isHidden('#subnext')); await page.click('#nav-game'); await page.waitForSelector('#setup', { state: 'hidden' });
+  });
+
   await check('RW-18 a second tab of the same browser takes another name', async () => {
     const p2 = await ctx.newPage();
     await p2.goto(BASE + '/');
@@ -1139,7 +1164,7 @@ try {
     const c3 = await browser.newContext({ viewport: { width: 1440, height: 900 }, timezoneId: TZ, locale: 'sv-SE' });
     const p = await c3.newPage(), lost = {};
     p.on('pageerror', e => { console.error('page error', e); process.exitCode = 1; });
-    const blink = ['names.js', 'health.js', 'sound.js', 'app.js', 'style.css', 'lang/web.sv.json', 'lang/engine.sv.json'];
+    const blink = ['names.js', 'health.js', 'sound.js', 'more.js', 'app.js', 'style.css', 'lang/web.sv.json', 'lang/engine.sv.json'];
     for (const f of blink) await p.route('**/' + f, r => { lost[f] = (lost[f] || 0) + 1; return lost[f] <= 2 ? r.abort('internetdisconnected') : r.continue(); });
     await p.goto(BASE + '/');
     await p.waitForSelector('#conn.ok', { timeout: 15000 });
