@@ -504,7 +504,7 @@ void StreamDeck::key(int key, bool down) {
         } else if (down) {
             m_game->press(pad);
         }
-    } else if (down) {
+    } else if (const Deck::Lane *l = pad.isEmpty() ? nullptr : st.laneOf(pad); down && !(l && m_game->tappedTwice(l->addr()))) {
         const QStringList does = Deck::action(v, at);
         // a goal shortcut may ask who scored first (#402), on the screen
         const QString play = does.size() == 1 && does[0].startsWith("PLAY ") && does[0].count(' ') == 1 ? does[0].mid(5) : QString();
@@ -568,10 +568,13 @@ void StreamDeck::send(const QStringList &commands, int key) {
     if (key >= 0)
         m_failed.remove(key);
     const int press = key >= 0 ? ++m_presses[key] : 0;
-    for (const QString &c : commands)
+    for (const QString &c : commands) {
+        m_game->starting(c);
         m_link->press(c, [self = QPointer<StreamDeck>(this), c, key, press](const OvcpMessage &m) {
             if (m.ok())
                 return;
+            if (self)
+                self->m_game->starting(c, true);
             // the server said no: a key of one's own says so for a moment, with the first error; the others show the
             // state as it is
             qWarning("Stream Deck: %s: %s", qPrintable(c), qPrintable(m.head));
@@ -582,4 +585,5 @@ void StreamDeck::send(const QStringList &commands, int key) {
                 self->draw();
             }
         });
+    }
 }

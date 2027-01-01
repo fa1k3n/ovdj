@@ -25,12 +25,12 @@ The steps are for the version this file came with: every change to OV DJ changes
 | The laptop with Fedora | parts A to F |
 | A second computer with Fedora (the Engine computer) | parts D and F, and C2 if you have no box |
 | A Stream Deck (the XL is the one tried so far) | part B |
-| A phone, and a tablet if you have one | parts C, D and G |
+| A phone, and a tablet if you have one | A65, parts C, D and G |
 | Wired headphones, and a USB sound card or a USB headset | A28 to A31, parts D and E |
 | A microphone (the laptop's own will do) | part D and E3 |
 | A USB stick, FAT or exFAT, with a name | part F |
 | Loudspeakers and an amplifier in the arena | part E |
-| A Raspberry Pi 4, its power supply and a **spare** SD card (or the box) | part G, C1 steps 8 to 12, and C2 |
+| A Raspberry Pi 4, its power supply and a **spare** SD card (or the box) | part G, C1 steps 8 to 12, C2 and E6 |
 | A computer with Windows 10 or 11 | part H |
 | Spotify Premium and Firefox on the Engine computer | A32 to A35, F3 (H11 too, which needs no Firefox) |
 
@@ -1321,10 +1321,11 @@ voltage of the scoreboard's jack before anything is connected.** Without the har
 ### A62. The check before a game
 
 Covers: DC-179, DC-180, DC-192, RP-212
-Needs: the standard game, with songs, and the clock not started. A loudspeaker on the output. A Stream Deck if there is one.
+Needs: the standard game, with songs on every shortcut but two, and the clock not started. A loudspeaker on the output. A Stream Deck if there is one.
 
 1. Start Engine and the desk, and look at **In-game**. → Beside **Nothing playing** is a green line, **Ready for the game**, or a red or
-   yellow card that says what to look at. Is it true?
+   yellow card that says what to look at. Is it true? **Songs** names the two shortcuts that have no song (#906). Put a song on each. → It is in
+   order, and says how many songs there are on how many shortcuts.
 2. Press **See** or **Look**. → A page with what to look at first, what to do about each, and under it what is in order. What you do not
    use is gray, and is not counted.
 3. Move a file that is the only song of a shortcut out of the music folder. → Within some seconds **Songs** is red and names the shortcut.
@@ -1741,7 +1742,7 @@ Needs: C1.
 Covers: RW-17, RW-22, RW-27, RW-39
 Needs: C1.
 
-1. Open **Setup › Game type**. → The shortcuts now, and three game types. Press **Load…** at **F10 poolspel**. → A preview with what comes, what
+1. Open **Setup › Game type**. → The shortcuts now, and the seven game types of A20 step 3. Press **Load…** at **F10 poolspel**. → A preview with what comes, what
    goes and what is missing. Press **Cancel**.
 2. Press **Save file**. → The phone gets a file. Press **Choose a file…** and take it. → The same preview. Cancel it.
 3. Open **Setup › Game**. Write two teams and press **Use these teams**. → The desk has them. Press **2×20** under **Game

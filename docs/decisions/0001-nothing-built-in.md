@@ -23,4 +23,4 @@ The engine had six lanes and two channels in its code. A venue with another soun
 
 ## Where it is in the code
 
-`ovcp/src/config.rs`, `packaging/ovdj-engine-start`, and [default.toml: the venue](../../ovcp/README.md#defaulttoml-the-venue). Requirements RP-01 and RP-58.
+`ovcp/src/config.rs`, `packaging/ovdj-engine-start`, and [default.toml: the venue](../../ovcp/docs/setup.md#defaulttoml-the-venue). Requirements RP-01 and RP-58.

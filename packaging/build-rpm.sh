@@ -4,7 +4,7 @@
 set -e
 root=$(cd "$(dirname "$0")/.." && pwd)
 mkdir -p "$root/dist"
-for release in ${@:-44}; do
+for release in "${@:-44}"; do
     podman run --rm --security-opt label=disable -v "$root:/src:ro" -v "$root/dist:/out" \
         "registry.fedoraproject.org/fedora:$release" sh -euc '
         dnf -y -q install rpm-build dnf-plugins-core >/dev/null

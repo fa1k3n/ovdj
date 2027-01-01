@@ -15,7 +15,8 @@ ExecStartPre=-/usr/bin/install -DZm644 /usr/share/ovdj/kit/ovdj-kit-dnsmasq.conf
 ExecStart=/usr/sbin/nft -f /usr/share/ovdj/kit/ovdj-kit.nft
 # after the lock, and in a file of its own: if it does not load, the lock holds, and this service says that it failed (#918)
 ExecStart=/usr/sbin/nft -f /usr/share/ovdj/kit/ovdj-kit-out.nft
-# a new version of the rules, each in one step: nothing is open meanwhile
+# a new version of the rules, each in one step. The list of what is near is empty until ovdj-kit-near has started again: so long devices nearby with
+# public addresses can be reached. Private addresses and IPv6 stay shut, and what was opened meanwhile is cut when the list is back (#957)
 ExecReload=/usr/sbin/nft -f /usr/share/ovdj/kit/ovdj-kit.nft
 ExecReload=/usr/sbin/nft -f /usr/share/ovdj/kit/ovdj-kit-out.nft
 ExecReload=/usr/bin/systemctl --no-block restart ovdj-kit-near.service

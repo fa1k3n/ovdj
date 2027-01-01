@@ -1,5 +1,6 @@
 # Every night: RPMs for Fedora 44 and 45, on the pre-release "nightly": ovdj-desktop and ovdj-engine for x86_64, and ovdj-engine with
-# ovdj-kit for aarch64 (a Raspberry Pi, #146). A night without new commits is skipped. Started by hand on a branch, it builds and checks
+# ovdj-kit for aarch64 (a Raspberry Pi, #146). Before anything is built, the full run (full.yml, #851) tests the commit: where that is red there is no
+# nightly, and an issue says so. A night without new commits is skipped. Started by hand on a branch, it builds and checks
 # the RPMs, and publishes nothing. The kit's SD card (#147) and its update (#490) are made of them, as artifacts of the run. The installer for Windows (#143) goes with them.
 # A release is built by hand on its tag, with "release": the same packages with the release's number, and the kit's update not signed,
 # as the release key is never here (docs/release.md).
@@ -105,9 +106,51 @@ jobs:
           fi
           exit 1
 
+  # All the tests (#851), on the commit that is built from. Its job "windows" makes the installer that is published.
+  full:
+    needs: changed
+    if: needs.changed.outputs.build == 'true'
+    permissions:
+      contents: read
+      pull-requests: read
+    uses: ./.github/workflows/full.yml
+    with:
+      version: ${{ needs.changed.outputs.version }}
+      nightly: true
+
+  # No nightly tonight: somebody has to know why. One issue, and a comment on it for each night that it goes on.
+  red:
+    needs: [changed, full]
+    if: ${{ !cancelled() && github.event_name == 'schedule' && needs.changed.outputs.build == 'true' && needs.full.result != 'success' }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      actions: read
+      contents: read
+      issues: write
+    env:
+      GH_TOKEN: ${{ github.token }}
+      GH_REPO: ${{ github.repository }}
+    steps:
+      - name: An issue, or a comment on the one there is
+        shell: bash
+        run: |
+          failed=$(gh api --paginate "repos/$GITHUB_REPOSITORY/actions/runs/$GITHUB_RUN_ID/jobs" -q '.jobs[] | select(.name | startswith("full / ")) | select(.conclusion == "failure" or .conclusion == "cancelled" or .conclusion == "timed_out") | "- [\(.name)](\(.html_url))"')
+          last=$(gh api "repos/$GITHUB_REPOSITORY/git/ref/tags/nightly" -q .object.sha 2>/dev/null || true)
+          title="No nightly build: the full run is red"
+          {
+            echo "The full run on \`${GITHUB_SHA:0:7}\` is red, so there is no nightly build of it: $GITHUB_SERVER_URL/$GITHUB_REPOSITORY/actions/runs/$GITHUB_RUN_ID"
+            echo
+            echo "${failed:-No job says that it failed: see the run.}"
+            if [ -n "$last" ]; then echo; echo "Since the last nightly build: $GITHUB_SERVER_URL/$GITHUB_REPOSITORY/compare/${last:0:7}...${GITHUB_SHA:0:7}"; fi
+          } >said.md
+          open=$(gh issue list --state open --search "\"$title\" in:title" --json number -q '.[0].number // empty')
+          if [ -n "$open" ]; then gh issue comment "$open" --body-file said.md
+          else gh issue create --title "$title" --label bug --milestone 1.0 --body-file said.md; fi
+
   rpm:
-    needs: [changed, crates]
-    if: ${{ !cancelled() && needs.changed.outputs.build == 'true' && (needs.crates.result == 'success' || !inputs.release) }}
+    needs: [changed, crates, full]
+    if: ${{ !cancelled() && needs.changed.outputs.build == 'true' && needs.full.result == 'success' && (needs.crates.result == 'success' || !inputs.release) }}
     strategy:
       fail-fast: false
       matrix:
@@ -236,16 +279,9 @@ jobs:
           compression-level: 0
           retention-days: 7
 
-  windows:
-    needs: [changed, crates]
-    if: ${{ !cancelled() && needs.changed.outputs.build == 'true' && (needs.crates.result == 'success' || !inputs.release) }}
-    uses: ./.github/workflows/windows.yml
-    with:
-      version: ${{ needs.changed.outputs.version }}
-
   publish:
-    needs: [rpm, windows]
-    if: ${{ !cancelled() && needs.rpm.result == 'success' && needs.windows.result == 'success' && github.ref == 'refs/heads/main' && !inputs.release }}
+    needs: [rpm, full]
+    if: ${{ !cancelled() && needs.rpm.result == 'success' && needs.full.result == 'success' && github.ref == 'refs/heads/main' && !inputs.release }}
     runs-on: ubuntu-latest
     timeout-minutes: 20
     steps:

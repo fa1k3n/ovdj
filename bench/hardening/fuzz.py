@@ -9,7 +9,7 @@ A game is a list of steps made from its seed before it begins, so it is the same
 engine is asked for its state, which must be what a screen shows that goes by the events (screen.py) and what the commands said.
 A fault is played again; when it comes again its steps are made fewer and written to RUNS/faults/.
 """
-import argparse, base64, concurrent.futures, json, os, random, re, signal, subprocess, threading, time, traceback
+import argparse, base64, concurrent.futures, json, os, random, re, signal, subprocess, sys, threading, time, traceback
 from collections import Counter
 
 import screen
@@ -260,6 +260,8 @@ def with_arena(steps, d):
 
 # Filed, and not mended yet: left out of the games, so that they hide nothing else. attacks.py has them.
 KNOWN = []
+# Filed, and not mended yet, but found too seldom to leave anything out: the kind of the fault, and its issue. They do not fail the run.
+OPEN = {"restart: arena clock": "#845", "kill: arena clock": "#845"}
 
 
 OUTPUT = None  # with --sound: the output that nobody hears
@@ -609,7 +611,7 @@ def main():
         global OUTPUT
         with Silence() as OUTPUT:
             return run(a)
-    run(a)
+    return run(a)
 
 
 def run(a):
@@ -617,11 +619,12 @@ def run(a):
         fault = json.loads(open(a.replay).read())
         e = play(fault["steps"], f"replay-{os.getpid()}")
         print(e or "nothing broke")
+        bad = e is not None
         if e and a.shrink:
             fault["steps"] = shrink(fault["steps"], lambda s: (x := play(s, f"replay-{os.getpid()}")) is not None and x.kind == e.kind)
             open(a.replay, "w").write(json.dumps(fault, indent=1, ensure_ascii=False))
             print(json.dumps(fault["steps"], indent=1, ensure_ascii=False))
-        return
+        return bad
     first = a.seed if a.seed is not None else int(time.time())
     over, count, lock = played_until(a.minutes), iter(range(first, first + (a.games or (1 if not a.minutes else 1 << 40)))), threading.Lock()
     played = Counter()
@@ -650,8 +653,19 @@ def run(a):
     with concurrent.futures.ThreadPoolExecutor(a.jobs) as pool:
         list(pool.map(work, range(a.jobs)))
     print(f"seeds from {first}: {dict(played)}")
+    return verdict(played)
+
+
+def verdict(played):
+    """Whether the run failed (#851): a fault that has no issue yet, a fault of the harness's own, or not one game played."""
+    for kind in sorted(set(played) & set(OPEN)):
+        print(f"known: {kind} ({OPEN[kind]})")
+    new = sorted(set(played) - {"games"} - set(OPEN))
+    if new:
+        print("NEW: " + ", ".join(new))
+    return bool(new) or not played["games"]
 
 
 if __name__ == "__main__":
     os.nice(19 - os.nice(0))
-    main()
+    sys.exit(main())

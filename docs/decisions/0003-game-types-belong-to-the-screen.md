@@ -23,4 +23,4 @@ Which lanes a game has depends on the sport and the club, not on the venue. The 
 
 ## Where it is in the code
 
-`ovcp/src/gametype.rs`, `clients/ovcp-web/gametypes/`, and [Game types](../../ovcp/README.md#game-types-49). Requirement RP-62.
+`ovcp/src/gametype.rs`, `clients/ovcp-web/gametypes/`, and [Game types](../../ovcp/OVCP.md#game-types). Requirement RP-62.

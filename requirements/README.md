@@ -57,5 +57,5 @@ A row in StrictDoc has these fields, in this order ([ovdj.sgra](ovdj.sgra)):
     pip install -r requirements/strictdoc.txt      # in a virtual environment; on Fedora 45 with Python 3.13 (its own 3.15 is too new for it)
     strictdoc export requirements --formats html,reqif-sdoc --output-dir build/requirements
 
-CI does both for every pull request, and keeps the pages and the ReqIF file as **requirements** among the run's artifacts. Open `html/index.html` there. In the ReqIF file `ReqIF.ForeignID` is the row's ID;
+CI does the first for every pull request, and both in the full run ([CONTRIBUTING.md](../CONTRIBUTING.md#what-ci-tests)), which keeps the pages and the ReqIF file as **requirements** among its artifacts. Open `html/index.html` there. In the ReqIF file `ReqIF.ForeignID` is the row's ID;
 the file's own identifiers are new each time it is made, so match on the row's ID when it is read in a second time.
