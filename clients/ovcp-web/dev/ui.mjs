@@ -1569,6 +1569,19 @@ try {
     await page.click('#arm-cut'); await page.click('#stop');
   });
 
+  await check('RW-18 Stop now that is lost while only a fade is heard says so (#880)', async () => {
+    await hook('/fake/play?lane=1-40&clip=goals/unstoppable');
+    await page.waitForFunction(() => document.getElementById('pz').dataset.cmd === 'PAUSE 1-40' && !document.getElementById('pz').disabled);
+    await page.click('#stop');
+    await page.waitForFunction(() => document.getElementById('pz').disabled);
+    await hook('/fake/lose?cmd=STOP');
+    await page.click('#stopnow');
+    await page.waitForSelector('#stopnow.undelivered', { timeout: 4000 });
+    await hook('/fake/lose?cmd=');
+    await page.click('#stopnow');
+    await page.waitForSelector('#stopnow:not(.undelivered)', { state: 'attached' });
+  });
+
   await check('RW-18 a stop or a pause that was lost is a new press when it is pressed again (#880)', async () => {
     const ran = what => log().then(l => l.ran.filter(c => c.startsWith(what)).length);
     for (const [button, what] of [['#stop', 'STOP 1-40 MIX 800'], ['#stopnow', 'STOP 1-40 MIX 0'], ['#pz', 'PAUSE 1-40']]) {

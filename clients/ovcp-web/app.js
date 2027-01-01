@@ -206,7 +206,8 @@ function resendsItself(cmd) {
 /**
  * Whether a command pressed again after "not delivered" is a new press, with a REQ id of its own (#880). With the old id, the
  * engine does nothing when the first did arrive, and music that was started since would play on. These say how it shall be,
- * and not "once more", so they may arrive twice.
+ * and not "once more", so they may arrive twice. One case is the worse for it: on a lane that waits where it was stopped
+ * (`HOLD`), two stops that both come late end its song. That a stop always stops goes before that.
  */
 function sentAnew(cmd) {
   return /^(STOP|PAUSE|RESUME) |^MIXER \d+ DUCK /.test(cmd);
@@ -1257,9 +1258,11 @@ function main() {
     const again = old && old.cmd === cmd && !sentAnew(cmd) && Date.now() - old.at < REMEMBER_MS;
     const id = again ? old.id : REQ + (++reqN);
     const at = again ? old.at : Date.now();
+    // Stop now while only a fade is heard goes to a lane with nothing to stop: that lane never shows that it did arrive
+    const [ch, l] = /^STOP (\d+)-(\d+) /.exec(cmd)?.slice(1) || [], unseen = !!l && stopLanded(S.channels[ch]?.layers?.[l]);
     if (key) { ND.delete(key); render(); }
     const late = () => {
-      if (key) { ND.set(key, { id, cmd, at }); render(); } else toast(tr('{what}: not delivered', { what: what || cmd }));
+      if (key) { ND.set(key, { id, cmd, at, unseen }); render(); } else toast(tr('{what}: not delivered', { what: what || cmd }));
       if (resendsItself(cmd) && !resend.some(r => r.id === id)) resend.push({ id, cmd, at });
     };
     const t = setTimeout(late, wait);
@@ -2092,7 +2095,7 @@ function main() {
     // a mark goes when its press did arrive, though the reply was lost; a stop that did not stays to be pressed again (#880)
     for (const [k, nd] of ND) {
       const addr = /^stop(?:now)?#(.+)/.exec(k)?.[1];
-      if (addr ? stopLanded(all.find(x => x.addr === addr)?.lane) : k === 'pause' && nd.cmd !== pause) ND.delete(k);
+      if (addr ? !nd.unseen && stopLanded(all.find(x => x.addr === addr)?.lane) : k === 'pause' && nd.cmd !== pause) ND.delete(k);
     }
     const marked = [...ND.keys()].some(k => /^(pause|stop|stopnow)(#|$)/.test(k));
     const over = local.view !== 'game' || !$('drawer').hidden;

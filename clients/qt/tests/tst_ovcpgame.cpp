@@ -395,6 +395,20 @@ private slots:
         QTRY_VERIFY(!game->undelivered().contains(key));
     }
 
+    /// Requirements: DC-30. Stop now while nothing plays (a fade is heard) and lost: said, as the lanes cannot show it.
+    void aStopThatTheLanesCannotShowIsMarkedToo() {
+        fake->channels["1"] = QJsonDocument::fromJson(R"({"duck":1,"layers":{"60":{"name":"Home goal","foreground":null}}})").object();
+        fake->push("LANE", R"({"seq":1,"layer":"1-60","name":"Home goal"})");
+        QTRY_VERIFY(!game->now()["has"].toBool());
+        fake->hold = {"STOP"};
+        game->stopNow();
+        QVERIFY(gotCommand("STOP 1-60 MIX 0"));
+        QTRY_VERIFY_WITH_TIMEOUT(game->undelivered().contains("stopnow#1-60"), 4000);
+        fake->hold.clear();
+        game->stopNow();
+        QTRY_VERIFY(game->undelivered().isEmpty());
+    }
+
     void stopAndAnnounceOnEveryChannel() {
         game->stopMusic();
         QVERIFY(gotCommand("STOP 1-60 MIX 800"));

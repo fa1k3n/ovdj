@@ -184,7 +184,6 @@ assert.deepEqual(stoppableLanes({ 1: { layers: { 60: { foreground: null, suspend
 assert.deepEqual(stoppableLanes({ 1: { layers: { 60: { foreground: null, suspended: null, coming: 'spotify:track:x' } } } }), ['1-60'], 'a Spotify song on its way');
 assert.deepEqual(stopNowCommands({ 1: { layers: { 10: { foreground: null }, 20: { foreground: null, started: true } } } }), ['STOP 1-20 MIX 0'], 'a song that has just begun, before the lanes are read again');
 assert.deepEqual(stopCommands(playing), ['STOP 1-20 MIX 800', 'STOP 1-60 MIX 800', 'STOP 1-100 MIX 800', 'STOP 2-10 MIX 800', 'STOP 2-20 MIX 800']);
-// Pressed again, undelivered ones go in the same order, once per lane.
 assert.equal(anyDucked(chans), false);
 assert.deepEqual(announceCommands(chans, 20), ['MIXER 1 DUCK 0.20 300', 'MIXER 2 DUCK 0.20 300']);
 assert.equal(anyDucked({ 1: { duck: 1 }, 2: { duck: 0.2 } }), true, 'one ducked channel counts');

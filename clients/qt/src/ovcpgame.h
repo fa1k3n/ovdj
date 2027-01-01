@@ -463,6 +463,7 @@ private:
     struct Nd {
         QString id, cmd;
         qint64 at;
+        bool unseen = false; // a stop of a lane with nothing to stop (only a fade was heard): the lanes never show that it did arrive
     };
     QHash<QString, Nd> m_nd;   // a press whose reply did not come within 3 s
     QList<Nd> m_resend;        // read marks to send again after a reconnect

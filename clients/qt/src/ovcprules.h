@@ -36,7 +36,8 @@ QString padCommand(const QString &state, const QString &addr);
 bool resendsItself(const QString &command);
 /// Whether a command pressed again after "not delivered" is a new press, with a REQ id of its own (#880). With the old id the engine does
 /// nothing when the first did arrive, and music that was started since would play on. These say how it shall be, and not "once more", so
-/// they may arrive twice.
+/// they may arrive twice. One case is the worse for it: on a lane that waits where it was stopped (`HOLD`), two stops that both come late
+/// end its song. That a stop always stops goes before that.
 bool sentAnew(const QString &command);
 /// A stop of this lane has arrived, its reply or not: nothing is left to stop, or the song waits where it was stopped (`HOLD`). A second
 /// stop of that one would end it.
