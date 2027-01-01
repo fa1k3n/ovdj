@@ -449,7 +449,8 @@ Anyone on the arena's Wi-Fi could otherwise play anything, delete sessions or st
   The log has the first few of them, and then one line a minute with how many more there were (#802).
 - **A phone pairs with a QR code** (#764), on a box: a paired device shows it, and it holds a link, `http://ovdj.local/p/<code>`, that lets one
   device in, once, within 5 minutes (`PAIR LINK`). The code is 16 random characters (80 bits), so it cannot be guessed, wrong ones do not close
-  pairing, and it is in no log. The link leads to the web screen with the code after `#`, which a browser sends to nobody, and the page then
+  pairing, and it is in no log. On a venue's Wi-Fi it has the box's address in place of the name, which phones are
+  slow to find (#835). The link leads to the web screen with the code after `#`, which a browser sends to nobody, and the page then
   pairs with it. A link opened in plain text on a network that is not the box's own may have been heard there: its code is good no more, and
   the page says so. Who made the code decides whether the new device may only look, and the new device is told whose device let it in.
 - **A box lets a device in for 6 hours** (#770) when it came with a PIN or a QR code, and forgets it then, with nobody to remember it. Never while it is

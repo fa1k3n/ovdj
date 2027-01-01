@@ -852,12 +852,13 @@ function main() {
     why();
   }
 
-  /** A box talks only encrypted on a network that is not its own (#664). Then http has a page that leads to https. And a browser may take the
+  /** A box talks only encrypted on a network that is not its own (#664). Then http only leads on to https. And a browser may take the
    * page there, after its warning, and still refuse OVCP. */
   async function why() {
     let r;
-    try { r = await fetch('/', { cache: 'no-store' }); } catch (e) { return; }   // it is just not there
-    if (r.headers.get('x-ovdj-only-encrypted')) location.reload();
+    // to https is to somewhere else, where this page may not look: it goes there itself (#835)
+    try { r = await fetch('/', { cache: 'no-store', redirect: 'manual' }); } catch (e) { return; }   // it is just not there
+    if (r.type === 'opaqueredirect' || r.headers.get('x-ovdj-only-encrypted')) location.reload();
     else if (location.protocol === 'https:' && r.ok && !S.up && !wasUp && !pairing) { refused++; render(); }
   }
 
@@ -1077,9 +1078,12 @@ function main() {
     const pin = o.at === 'pin' ? o.pin : null, mins = v => Math.max(1, Math.ceil((v.until - Date.now()) / 60000));
     $('letpin').hidden = !(pin && pin.pin); $('letpin').textContent = pin && pin.pin || '';
     $('letlead').textContent = qr ? tr('Point the new phone\'s camera here') : pin && pin.pin ? tr('Type this PIN on the new device') : '';
+    const link = o.at === 'pair' && !came && o.link ? o.link : null;
+    $('letname').textContent = link ? tr('or open {address} on it and type the PIN', { address: 'ovdj.local' }) : '';
     $('letsays').textContent = came ? '' : o.at === 'wifi' ? tr('It joins the Wi-Fi {name}. If it says that there is no internet, stay on it.', { name: n.own || '' })
       : pin ? pin.pin ? tr('Good for {n} min, and for one device.', { n: mins(pin) }) : tr('Pairing is closed after wrong PINs. A new PIN in {n} min.', { n: mins(pin) })
-        : o.at === 'pair' && o.link ? [tr('Good for {n} min, and for one device.', { n: mins(o.link) }), paired ? tr('Made by {name}.', paired) : '', o.wifi ? '' : tr('The phone has to be on the Wi-Fi {name} first: {engine} never gives away its password.', { name: n.venue || '', ...NAMES })].filter(Boolean).join(' ')
+        : o.at === 'pair' && o.link ? [tr('Good for {n} min, and for one device.', { n: mins(o.link) }), paired ? tr('Made by {name}.', paired) : '', o.wifi ? '' : tr('The phone has to be on the Wi-Fi {name} first: {engine} never gives away its password.', { name: n.venue || '', ...NAMES }),
+          /^https:/i.test(o.link.url || '') ? tr('It warns the first time, because {engine} made its certificate itself: choose to see more, and to go on.', NAMES) : ''].filter(Boolean).join(' ')
           : tr('Asking {product}…', NAMES);
     $('letrorow').hidden = o.at !== 'pair' || !!came;
     $('letclose').hidden = !came;

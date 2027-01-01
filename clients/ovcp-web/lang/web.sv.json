@@ -650,6 +650,8 @@
  "Point the new phone's camera here": "Rikta den nya telefonens kamera hit",
  "It joins the Wi-Fi {name}. If it says that there is no internet, stay on it.": "Den går med i wifi-nätet {name}. Säger den att det inte finns något internet: stanna kvar.",
  "Made by {name}.": "Gjord av {name}.",
+ "or open {address} on it and type the PIN": "eller öppna {address} på den och skriv PIN",
+ "It warns the first time, because {engine} made its certificate itself: choose to see more, and to go on.": "Den varnar första gången, för att {engine} har gjort sitt certifikat själv: välj att visa mer, och att gå vidare.",
  "The phone has to be on the Wi-Fi {name} first: {engine} never gives away its password.": "Telefonen måste först vara på wifi-nätet {name}: {engine} lämnar aldrig ut dess lösenord.",
  "Let in one more": "Släpp in en till",
  "View only": "Bara titta"

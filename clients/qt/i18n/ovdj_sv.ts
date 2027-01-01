@@ -3254,6 +3254,14 @@
         <translation>Telefonen måste först vara på wifi-nätet %1: Engine lämnar aldrig ut dess lösenord.</translation>
     </message>
     <message>
+        <source>It warns the first time, because Engine made its certificate itself: choose to see more, and to go on.</source>
+        <translation>Den varnar första gången, för att Engine har gjort sitt certifikat själv: välj att visa mer, och att gå vidare.</translation>
+    </message>
+    <message>
+        <source>or open %1 on it and type the PIN</source>
+        <translation>eller öppna %1 på den och skriv PIN</translation>
+    </message>
+    <message>
         <source>View only</source>
         <translation>Bara titta</translation>
     </message>

@@ -35,7 +35,7 @@ use tokio_rustls::server::TlsStream;
 
 use crate::door::Id;
 use crate::handle::{Rx, Shared, Waiting};
-use crate::secure::{Identity, Own, hostname, only_encrypted};
+use crate::secure::{Identity, Own, at_encrypted, hostname, only_encrypted};
 use crate::seldom::Seldom;
 use crate::vitals::{Delay, Line};
 
@@ -109,6 +109,8 @@ impl Drop for Place {
 pub struct Peer {
     addr: SocketAddr,
     way: Way,
+    /// The address of this computer that it came to.
+    here: Option<IpAddr>,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq)]
@@ -157,9 +159,11 @@ impl axum::serve::Listener for Door {
                 Ok((sock, peer)) => match self.guests.enter(peer, self.trusted) {
                     Some(place) => {
                         keepalive(&sock);
-                        let own = |net: Own| sock.local_addr().is_ok_and(|l| net.has(l.ip(), peer.ip()));
+                        let here = sock.local_addr().ok().map(|l| l.ip().to_canonical());
+                        let own = |net: Own| here.is_some_and(|l| net.has(l, peer.ip()));
                         let open = (self.trusted)(peer.ip()) || self.only.is_none_or(|net| net.is_some_and(own));
-                        return (Guest { sock: Sock::Plain(sock), place }, Peer { addr: peer, way: if open { Way::Plain } else { Way::Shut } });
+                        let way = if open { Way::Plain } else { Way::Shut };
+                        return (Guest { sock: Sock::Plain(sock), place }, Peer { addr: peer, way, here });
                     }
                     None => self.say(format_args!("{peer}: too many connections; closed")),
                 },
@@ -173,7 +177,7 @@ impl axum::serve::Listener for Door {
     }
 
     fn local_addr(&self) -> std::io::Result<Peer> {
-        Ok(Peer { addr: self.port.local_addr()?, way: Way::Plain })
+        Ok(Peer { addr: self.port.local_addr()?, way: Way::Plain, here: None })
     }
 }
 
@@ -584,15 +588,23 @@ pub async fn serve_secure(
                     s.to.act(move |hub, _| hub.spoil_link(&code)).await;
                 }
                 let field = |h| req.headers().get(h).and_then(|v| v.to_str().ok());
-                let says = only_encrypted(field(header::HOST), &names, page, field(header::ACCEPT_LANGUAGE), spoiled);
-                let code = if req.uri().path() == "/" { StatusCode::OK } else { StatusCode::FORBIDDEN };
+                // The page itself is at the encrypted port (#835), by the address and not the name that was typed: a browser remembers its
+                // warning and the pairing for each by itself, and the QR codes have the address. Never for good (a 301), as the same name
+                // is good in plain text on the box's own Wi-Fi.
+                let at = at_encrypted(peer.0.here, field(header::HOST), &names, page);
+                if req.uri().path() == "/" && req.method().is_safe() {
+                    let head =
+                        [(header::LOCATION.as_str(), at.as_str()), ("cache-control", "no-store"), ("connection", "close"), (ONLY_ENCRYPTED, "yes")];
+                    return (StatusCode::TEMPORARY_REDIRECT, head).into_response();
+                }
+                let says = only_encrypted(&at, field(header::ACCEPT_LANGUAGE), spoiled);
                 let head = [
                     (header::CONTENT_TYPE.as_str(), "text/html; charset=utf-8"),
                     ("cache-control", "no-store"),
                     ("connection", "close"),
                     (ONLY_ENCRYPTED, "yes"),
                 ];
-                (code, head, says).into_response()
+                (StatusCode::FORBIDDEN, head, says).into_response()
             }
         }));
     }

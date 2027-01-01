@@ -88,7 +88,8 @@ void LetIn::askLink() {
         const QJsonObject l = m.ok() ? m.json() : QJsonObject();
         m_link.clear();
         if (const int seconds = l.value("seconds").toInt()) {
-            m_link = {{"qr", rows(l.value("qr"))}, {"minutes", (seconds + 59) / 60}, {"by", m_client->pairedName()}};
+            m_link = {{"qr", rows(l.value("qr"))}, {"minutes", (seconds + 59) / 60}, {"by", m_client->pairedName()},
+                      {"warns", l.value("url").toString().startsWith("https:", Qt::CaseInsensitive)}};
             m_again.start(std::max(1, seconds - 5) * 1000);
         }
         emit changed();

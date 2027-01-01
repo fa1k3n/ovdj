@@ -55,8 +55,10 @@ Panel {
                 visible: p.codes; width: ways.each
                 head: p.joins ? qsTr("2. Let it in") : qsTr("Let it in")
                 says: [qsTr("Good for %1 min, and for one device.").arg(LetIn.link.minutes || 0), LetIn.link.by ? qsTr("Made by %1.").arg(LetIn.link.by) : "",
-                       LetIn.wifi.venue ? qsTr("The phone has to be on the Wi-Fi %1 first: Engine never gives away its password.").arg(LetIn.wifi.venue) : ""].filter(s => s).join(" ")
+                       LetIn.wifi.venue ? qsTr("The phone has to be on the Wi-Fi %1 first: Engine never gives away its password.").arg(LetIn.wifi.venue) : "",
+                       LetIn.link.warns ? qsTr("It warns the first time, because Engine made its certificate itself: choose to see more, and to go on.") : ""].filter(s => s).join(" ")
                 QrCode { objectName: "pair-code"; rows: LetIn.link.qr || [] }
+                Txt { objectName: "pair-name"; width: parent.width; px: 13; color: Rink.ink; wrapMode: Text.WordWrap; elide: Text.ElideNone; text: qsTr("or open %1 on it and type the PIN").arg("ovdj.local") }
                 Toggle { objectName: "pair-readonly"; on: LetIn.readonly; text: qsTr("View only"); onToggled: LetIn.readonly = !LetIn.readonly }
             }
             Way {
