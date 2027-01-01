@@ -90,6 +90,32 @@ What Is Set Is Changed At Once
     Text Should Be    auto-1-name    Into the music
     Take Screenshot    automation-chosen
 
+A Name Is For The One It Was Typed For
+    [Documentation]    #883: another one clicked before Return got it, when the page was left.
+    [Tags]    DC-129
+    OVCP Send    AUTOMATION ADD hand-over PARAMS {"from":"1-20","to":"1-40"}
+    Should Be Visible    auto-2
+    ${second}=    Get Text    auto-2-name
+    Click    auto-1
+    Type Into    auto-name    Only the first
+    Click    auto-2
+    Text Should Be    auto-1-name    Only the first
+    Item Property Should Be    auto-name    text    ${EMPTY}
+    Type Into    auto-set-length    7
+    Click    auto-1
+    Item Property Should Be    auto-name    text    Only the first
+    Click    auto-2
+    Item Property Should Be    auto-set-length    text    7 s
+    Go To    planning
+    Go To    automation
+    Text Should Be    auto-2-name    ${second}
+    Click    auto-remove
+    Should Not Be Visible    auto-2
+    Click    auto-1
+    Type Into    auto-name    Into the music
+    Press Key    Return
+    Text Should Be    auto-1-name    Into the music
+
 The Chip In The Set List Opens It
     [Tags]    DC-130    DC-99
     Go To    planning

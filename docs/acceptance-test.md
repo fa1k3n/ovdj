@@ -446,6 +446,7 @@ Needs: the standard game.
     it while you drag, with no gap or click.
 12. Press the arrow keys. → The point with the ring moves by a tenth, with **Shift** by 1. Press **Delete**. → It is gone. Double-click the
     other one. → Gone too.
+13. Write `-2` in **Level**, without **Enter**, and click another song. → The other song's level is as it was. Click the first one. → −2.0 dB.
 
 ### A16. Media: drag to a lane, zoom, and the song that plays
 
@@ -1050,6 +1051,8 @@ Needs: the standard game, songs on **Home goal** and **Break music**, and no han
    **Intermission**. → At a goal on OVR the right goal song starts, but not if you have just played it yourself. When the period ends, the
    intermission music takes over.
 9. Press each line and then **Remove**. → The list is as it was before.
+10. With two lines at the left: press the first, write another **Name**, without **Enter**, and press the second. → The first has the new name,
+    and the second keeps its own.
 
 ### A49. A goal song for each player
 
