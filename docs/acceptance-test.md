@@ -2365,6 +2365,8 @@ Needs: G9, and a signed update newer than what the kit runs. There is none until
 9. Put a nightly update (`ovdj-kit-…-aarch64.ovdj-update` from a run of **Nightly RPMs** on GitHub) on the stick. → Nothing happens, for 5 minutes.
 10. In OV DJ Desktop, over the kit's Wi-Fi, open **Setup › OV DJ Engine**, press **Choose a file…** and choose the same nightly file. → After some seconds it says
     that it is a nightly build, and not that the connection was lost (#554).
+11. With a newer update on a stick: play a song, put the stick in, and press **Not now** in **Setup › OV DJ Engine** when it says that it waits. Leave the stick in,
+    pull the power, start the kit, and play nothing for 10 minutes. → It does not start again. Press **Install** there. → Within some minutes it does, with the new version (#889).
 
 ### G11. Spotify on the Pi **[HW] [2 PC]**
 
