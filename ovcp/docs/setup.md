@@ -67,6 +67,9 @@ channel the venue lacks is `401 LANE ERROR channel 3 is not in Engine's setup (d
 | `genius.competitions` | `[48974, 49288]` | The leagues whose games are listed; new numbers each season |
 | `profixio.game`, `genius.game` | none | As `ovr.game` |
 
+One adapter feeds each section. One that the server does not have, or a second one for a section (but for the scoreboard), stops the server at the start.
+A file from before the sections, with `[ovr] follow = true`, still means both.
+
 ## Notices
 
 `[notice]` names an address that is told when something goes wrong while nobody looks at a screen. Without it nothing is sent.

@@ -648,7 +648,7 @@ Streaming services are reached with one command, `STREAMING`, the service named 
 | `STREAMING SPOTIFY APP <client-id>` | (#733) `202`: the Client ID of the owner's Spotify app, kept in DATA/spotify. Another one than before logs out. `403` when it is not 32 letters and digits |
 | `STREAMING SPOTIFY KEEP ON\|OFF` | (#733) `202`: the login is kept on this portable box, or not. `403` from any other than the login's device, for `OFF` too, and for `ON` from a device that is let in for a time and not kept (#770), also when the login is its own; `500` when it cannot be written (a full card; the login lasts until a restart), `501` when this is no box (the login is kept anyway) |
 | `STREAMING LINK <url\|uri>` | The service comes from the link (only Spotify's for now). `201` and `[{"clip","title","artist","length","art"}]` for a track, an album or a playlist (`art`: the album cover's address, left out when there is none, #82) (200 tracks at most); `403` a link of no service here, `404` nothing found, `503` not logged in or Spotify not reached |
-| `STREAMING TRACKS` | `200` and every streaming track the server knows, one `{"clip","title","artist","length","art"}` a line, by title (#42; `art` as for `LINK`); also with Spotify off or logged out. Files are not listed (`CLS` has them) |
+| `STREAMING TRACKS` | `200` and every streaming track the server knows, one `{"clip","title","artist","length","art","added"}` a line, by title (#42; `art` as for `LINK`, `added` when it is known, and `"away": true` for [a venue planned for](#a-venue-planned-for)); also with Spotify off or logged out. Files are not listed (`CLS` has them) |
 | `STREAMING FIND clip` | (#176) Which Spotify track is this file? `201` and at most 10 suggestions, the likeliest first, `[{"clip","title","artist","length","art","by","longer"}]`: `by` is `isrc` (the recording's code in the file's tag) or `name` (artist and title), `longer` how many ms the track is longer than the file (below 0: shorter). `[]` when Spotify has nothing like it. `404` no such file, `503` not logged in or Spotify not reached. Nothing is kept: it only suggests |
 | `STREAMING MATCH clip <url\|uri>\|NONE` | (#176) The DJ says which track the file is, or that it has none. `202`, and `MEDIA` names the file when that is news. `403` when it is not a track's link, `404` no such file. Works with Spotify off too |
 | `STREAMING <other> …` | `404`: no such service here (any other name) |
@@ -657,7 +657,7 @@ Streaming services are reached with one command, `STREAMING`, the service named 
 `ready` or `error`; `text` says why, in words for the operator. The status comes as `101 STREAMING` with
 `"service":"spotify"` on `STATE` when it changes, and is under `streaming` (by service) in the state of `SUBSCRIBE`
 and `INFO` (without an address), the same object as the event's. Every Spotify command but the status is
-`503 STREAMING FAILED` when the state is `off` (`STREAMING TRACKS` answers still). The server listens on 127.0.0.1:8898 for the browser coming back
+`503 STREAMING FAILED` when the state is `off` (`STREAMING TRACKS` and `STREAMING MATCH` work still). The server listens on 127.0.0.1:8898 for the browser coming back
 from the sign in, when that browser runs on the server's machine; else a device catches it and passes it on with
 `STREAMING SPOTIFY CODE`. Clips stay named by their service: `spotify:track:<id>`.
 
@@ -708,7 +708,7 @@ with its `.bak`.
 | `SESSION LIST` | `200`, newest first, a JSON line each: `{"name":"Final 3","saved":1766230000,"game":"1198283","score":{"home":2,"away":1},"home":{"name","code"},"away":{…},"songs":24,"lanes":7}`. `home` and `away` are the teams shown when it was saved (OVR's, or set by hand; null when none), `songs` the songs in its lanes (cued, waiting and Played) (#77) |
 | `SESSION SAVE "name" [OVERWRITE]` | `202`; `403` when a session of that name exists (without OVERWRITE) or the name is not 1–60 characters with a letter or digit; `500 SESSION FAILED` when it cannot be written |
 | `SESSION SAVE` | `202`: saves the current session again; `402` when it has no name yet |
-| `SESSION LOAD "name" [FRESH]` | `202`; `404` for no such session; `403` while any lane has a song playing, paused or covered. FRESH starts a new game with it: Played cleared, the match 0–0, period 0, no clock and no OVR game |
+| `SESSION LOAD "name" [FRESH]` | `202`; `404` for no such session; `403` while any lane has a song playing, paused or covered; `500`, and a `WARNING` that says why, when its file is damaged and there is no good copy of it. FRESH starts a new game with it: Played cleared, the match 0–0, period 0, no clock and no OVR game |
 | `SESSION NEW` | `202`: the lanes stay, everything in them goes (cue, waiting songs, Played, start points), the match from 0–0; `403` while a song plays |
 | `SESSION RESTART` | (#98) `202`: a new game with the lanes as they are: each from the first song of its plan with nothing played, the match from 0–0, the teams kept, and the session stays the one loaded. `403` while a song plays |
 | `SESSION DELETE "name"` | `202`; `404` for no such session |
@@ -1208,5 +1208,5 @@ An event is two lines: `101 NAME`, and its JSON. To the keys below come `"seq"`,
 **A lane** has `name`, `resume`, `auto`, `mix`, `loop`, `volume`, `foreground` (the song that plays or is paused), `suspended` (the one that is covered), `background` (the
 cue), `waiting`, `played` (the newest first), `starts`, `ends` and `time`. When they are so: `delay`, `coming`, `color`, `icon`, `shuffle`, `hold`, `shape`, `then`, `match`, `joins`, `with`.
 
-**A song of a lane** has `clip` and `seek`; in `foreground` `position`, `length` and `paused`; in `background` `length` and `hot`. `"missing": true` is one whose file is gone,
+**A song of a lane** has `clip`; in `background` and `waiting` always `seek`, and elsewhere when it has an end point; in `foreground` and `suspended` `position`, `length` and `paused`; in `background` `length` and `hot`. `"missing": true` is one whose file is gone,
 `"unmatched": true` a venue's song that cannot be heard here.
