@@ -292,13 +292,15 @@ Needs: the standard game. The microphone is off in **Setup › Sound**.
 
 ### A8. The landscape and the level meter
 
-Covers: DC-59, DC-65, RP-97, RP-107
+Covers: DC-59, DC-65, RP-97, RP-107, SP-15
 Needs: the standard game.
 
 1. Play a song in **In-game**. → A landscape of lines moves from the song's name up behind the top bar and follows the sound.
 2. Look at the round meter on the right. → A number in LUFS in the middle, and a ring that moves with the peaks: green, then
    yellow, then red.
 3. Stop the music. → The meter shows "–" and the landscape goes flat.
+4. With Spotify logged in (A32), play a Spotify song. → Instead of the landscape a row of bars, coloured
+   as far as the song has come, and under it "Spotify's sound is not measured, under Spotify's rules." The meter shows "–", and says the same under the mouse.
 
 ### A9. Score, teams and game format by hand
 
@@ -735,8 +737,8 @@ Needs: A32.
 1. In **Media**, paste a link to a Spotify song in the search field. → The song with its cover, artist and length. Add it to
    **Home goal** with **E**.
 2. Paste a link to a playlist. → All its songs are listed.
-3. Make the Spotify song next, and press **Home goal**. → It plays within about 2 seconds, in the same speakers. The level meter is
-   hidden.
+3. Make the Spotify song next, and press **Home goal**. → It plays within about 2 seconds, in the same speakers. In the place of
+   the landscape are bars, with the reason under them (A8).
 4. Try pause, **Announce** and **Fade out**. → They work as with a file.
 5. Play a file on **Break music**, and press **Home goal** with the Spotify song next. → The break music plays on, as loud, while the
    shortcut says **Loading …**. The moment the Spotify song is heard, the break music fades out. There is no silence. Stop the
@@ -1831,6 +1833,20 @@ Needs: C1 with full access, the standard game with songs, and the desk's **Set l
 8. On the phone, press the three switches of **Break music** one after the other. → Each says what it does now: plays on by itself, shuffle,
    repeat. The desk shows the same. Turn shuffle and repeat on and play **Break music** to its end. → After its last song comes one more.
 
+### C15. The landscape and the level meter on a tablet **[HW]**
+
+Covers: RW-63, SP-15
+Needs: C1 on an iPad, and a phone. Spotify (A32) for step 4.
+
+1. On the iPad, play a song in **In-game**. → A landscape moves behind the song and up behind the score, with the beat you hear, and the round
+   meter says how loud it is. It moves evenly for a whole song, and a shortcut answers as quickly as before.
+2. Turn the iPad. → It fits both ways. The score and the song's name are easy to read.
+3. In **Setup › Screen**, choose **Solarized light**. → The same, easy to read on the light ground.
+4. Play a Spotify song. → Bars instead of the landscape, and why. The meter shows "–". Tap it. → The same reason.
+5. Open **In-game** on the phone. → No landscape. In **Setup › Screen**, turn on **Landscape and level meter**. → It is there, also after the
+   page is loaded again.
+6. On the iPad, in its own settings, turn on **Accessibility › Motion › Reduce Motion**. → The meter alone, and nothing else moves. Turn it off.
+
 
 ## Part D. Two computers: Engine and the desk
 
@@ -2835,6 +2851,7 @@ Write **OK**, **Fail** or **Skipped**, and a few words.
 | C12 | The screen in Swedish | laptop, phone in Swedish [HW] | |
 | C13 | The check before a game on the screen | phone or tablet [HW] | |
 | C14 | Plan the songs on a tablet and a phone | tablet and phone [HW] | |
+| C15 | The landscape and the level meter on a tablet | iPad and phone, Spotify [HW] | |
 | D1 | Pair the desk with Engine | Engine computer, laptop [HW] [2 PC] | |
 | D2 | The headphones on the laptop | Engine computer, laptop, headphones [HW] [2 PC] | |
 | D3 | Talk to the arena | Engine computer, laptop, microphone [HW] [2 PC] | |

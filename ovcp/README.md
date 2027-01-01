@@ -480,11 +480,12 @@ don't put one in front of a server that others can reach.
 `SUBSCRIBE SPECTRUM` (only by name: a plain `SUBSCRIBE` leaves it out) sends `101 SPECTRUM` and
 `{"seq":12,"channel":1,"bands":[…]}` 25 times a second while the channel sounds: the level, 0 to 99, of 56 bands from
 45 Hz to 9 kHz, evenly spaced as the ear hears them. It is measured on the samples that go out, after volumes and fades, so
-crossfades and ANNOUNCE show in it, and Spotify is as a file. When the channel goes silent it comes once with zeros.
+crossfades and ANNOUNCE show in it. When the channel goes silent it comes once with zeros. Spotify's sound is never measured (its rules): a
+Spotify song is left out of the bands, the loudness and the peak, so while only Spotify sounds nothing comes.
 
 With the bands come how loud the channel is (#109): `"lufs"`, its short-term loudness (the last 3 s, BS.1770's
 K-weighting, ungated) to a tenth of a LUFS, and `"peak"`, the largest sample of the last 40 ms in dBFS. Both are null
-while nothing that is measured sounds: silence (below −70 LUFS), or Spotify, whose sound is never measured (its rules).
+while nothing that is measured sounds: silence (below −70 LUFS), or only Spotify.
 The sides are measured as their mean, as for a song whose two sides are the same.
 
 ### How Engine is (`HEALTH`, #737)
@@ -1162,7 +1163,9 @@ show it. Such an instance has `"handover":"1-60"`, the lane it counts for, in `A
   game types, lanes to add or remove, pairing, logins or the automation: `503`. The headphones neither.
 - **What it cannot reach:** files, programs, the network, other scripts. There is no `io`, `os`, `require`, `load`, `pcall`,
   `setmetatable` or text patterns.
-- **Limits:** 200 000 steps, 1 s and 4 MB for each call, 200 commands in 10 s. A script that goes over one, or fails, is off with
+- **Limits:** 200 000 steps, 1 s and 4 MB for each call, 200 commands in 10 s. What it hands over in one call
+  (`ovdj.alert`, and what the file says of itself) is at most 10 000 values and 256 kB of text together. A text has at
+  most 20 languages. A script that goes over one, or fails, is off with
   the reason in `error` and the log. The music goes on. Nor may scripts answer each other for ever (#448): when 20 commands of a script
   within a minute led to its next one, through what the engine told of them, it and those between are off, and each `error` names the
   others. What a person does, the clock, OVR and a song that ends by itself begin anew, and `ovdj.after` alone is no answer: a script
