@@ -172,10 +172,10 @@ Space Does What A Press Of The Playing Shortcut Does
     Press Key    Space    item=ovcp-ingame
     OVCP Log Should Contain    → STOP 1-60 MIX 800
     Text Should Be    ovcp-np-title    Nothing playing    timeout=5s
-    # that one alone says CUED (#238)
+    # no shortcut says that it is cued (#837)
     OVCP Send    LOADBG 1-50 goals/away-horn
     Text Should Be    ovcp-pad-song-1-50    Away Horn
-    Text Should Be    ovcp-pad-state-1-60    CUED
+    Should Not Be Visible    ovcp-pad-state-1-60
     Should Not Be Visible    ovcp-pad-state-1-50
     Take Screenshot    cued
     Press Key    Space    item=ovcp-ingame
@@ -264,3 +264,19 @@ While The Server Is Away The Screen Says So And Comes Back
     Start OVCP Server
     Should Not Be Visible    ovcp-offline    timeout=15s
     Text Should Be    ovcp-conn    Connected
+
+A Covered Shortcut Has Another Edge And No Word
+    [Documentation]    #837: only the one that plays says so.
+    [Tags]    DC-23
+    OVCP Send    PLAY 1-20 pause/organ-loop
+    Text Should Be    ovcp-pad-state-1-20    PLAYING
+    OVCP Send    PLAY 1-60 goals/rock-the-rink
+    Text Should Be    ovcp-pad-state-1-60    PLAYING
+    Wait Until Keyword Succeeds    5s    0.1s    Item Property Should Be    ovcp-pad-1-20    covered    true
+    Should Not Be Visible    ovcp-pad-state-1-20
+    Take Screenshot    covered
+    # it comes back
+    OVCP Send    STOP 1-60 MIX 0
+    Text Should Be    ovcp-pad-state-1-20    PLAYING    timeout=5s
+    Item Property Should Be    ovcp-pad-1-20    covered    false
+    OVCP Send    STOP 1-20 MIX 0

@@ -65,7 +65,7 @@ A Key Press Goes Out On The App's Own Connection
     [Tags]    SD-11    SD-13    SD-14
     ${reply}=    Other Client Sends    LOADBG 1-60 goals/rock-the-rink
     Should Start With    ${reply}    202
-    Deck Key Should Be    0    sub    Cued · Rock The Rink
+    Deck Key Should Be    0    sub    Rock The Rink
     Press Deck Key    0
     OVCP Log Should Contain    → PLAY 1-60${SPACE}${SPACE}\[REQ
     Deck Key Should Be    0    lit    true
@@ -168,7 +168,7 @@ A Key Sends Commands Of One's Own
     Deck Key Should Be    7    icon    horn
     # F1 while writing there plays no music, though a song is cued
     Other Client Sends    LOADBG 1-60 goals/rock-the-rink
-    Deck Key Should Be    0    sub    Cued · Rock The Rink
+    Deck Key Should Be    0    sub    Rock The Rink
     ${before}=    OVCP Log
     Press Key    F1    item=deck-own-commands
     Sleep    0.3s

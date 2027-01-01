@@ -26,6 +26,7 @@ OvcpPress {
     required property string thenColor
     required property bool beat
     required property bool next
+    required property bool covered // by another lane, and back after it
     objectName: "ovcp-pad-" + sid
     key: "pad:" + sid
     property string text: name
@@ -85,13 +86,13 @@ OvcpPress {
         width: pad.width * (.5 + .53 * at); height: pad.height * (.5 + .55 * at); radius: 13 + 8 * at
         color: "transparent"; border.color: OvcpLook.home; border.width: 7 - 4 * at; opacity: 1 - at
     }
-    // covered or paused, or a Spotify song on its way: a dashed edge
+    // covered or paused, or a Spotify song on its way: a dashed edge, dim when it is covered, as no word says it (#837)
     Shape {
         visible: pad.st === "suspended" || pad.st === "coming"
         anchors.fill: parent
         preferredRendererType: Shape.CurveRenderer
         ShapePath {
-            strokeColor: OvcpLook.home; strokeWidth: 1.5; fillColor: "transparent"
+            strokeColor: pad.covered ? OvcpLook.mute : OvcpLook.home; strokeWidth: 1.5; fillColor: "transparent"
             strokeStyle: ShapePath.DashLine; dashPattern: [4, 3]
             PathRectangle { x: 0.75; y: 0.75; width: pad.width - 1.5; height: pad.height - 1.5; radius: 13 }
         }
@@ -176,7 +177,7 @@ OvcpPress {
             visible: text !== ""
             style: inside.low ? Text.Outline : Text.Normal; styleColor: OvcpLook.panel
             text: pad.label // no time: that is the header's (#163)
-            color: pad.gone ? OvcpLook.yellow : pad.been ? OvcpLook.mute : pad.next ? OvcpLook.violet : pad.st === "cued" ? OvcpLook.acc : OvcpLook.home
+            color: pad.gone ? OvcpLook.yellow : pad.been ? OvcpLook.mute : pad.next ? OvcpLook.violet : OvcpLook.home
             width: Math.min(implicitWidth, inside.tight ? words.width : inside.low ? parent.width / 2 : parent.width - x); elide: Text.ElideRight
             font.family: OvcpLook.font; font.pixelSize: 12; font.weight: Font.Bold; font.letterSpacing: 1
         }

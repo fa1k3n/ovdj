@@ -218,9 +218,7 @@ Needs: the standard game.
 1. In **In-game**, press **Home goal**. → It plays at once and says **PLAYING**. At the top stand the song, "Home goal" and the
    time. The time is only there, not on the shortcut.
 2. Press **Home goal** again. → It fades out in about a second. Its cover, its name and **PLAYING** stay until it is silent. Then the
-   next goal song is shown, with
-   **CUED**: the shortcut that **Space** plays. Play and stop **Penalty**. → **CUED** is on Penalty, and on no other. Play and stop
-   **Home goal** again.
+   next goal song is shown. No shortcut says that it is cued.
 3. Press **F1**. → Home goal plays the next song. **F2** to **F7** are the other shortcuts in their order on the screen.
 4. Press **Space**. → It stops. **Space** again → the next goal song plays.
 5. Press **Pause** at the top. → The shortcut says **PAUSED**. Press **Resume**. → It goes on from the same place.
@@ -233,7 +231,7 @@ Covers: RP-02, RP-03, RP-05, RP-10, RP-19, RP-56, RP-57, RP-99, RP-171
 Needs: the standard game.
 
 1. Press **Break music**. Let it play for 10 seconds.
-2. Press **Home goal**. → The break music fades under the goal song. Break music says **COVERED**.
+2. Press **Home goal**. → The break music fades under the goal song. Break music has a dim, dashed edge and no word.
 3. Press **Home goal** to stop it. → The break music comes back where it was, not from the start.
 4. Press **Home goal**, then **Stop music**. → All goes silent. The break music does not come back.
 5. In **Media**, give two songs of Break music an end after about 15 seconds (A15, step 3), so that you need not wait.
@@ -1404,7 +1402,7 @@ Needs: B1. An XL shows all keys. A smaller deck shows fewer.
 2. Press **Home goal**. → You hear it at once. The key is lit and shows the time left.
 3. Look at **Now playing**, **Title** and **Time left** in the second row. → They fit **In-game**.
 4. Press it again. → It fades out.
-5. Play **Break music**, then a goal. → Break music says that it is covered.
+5. Play **Break music**, then a goal. → Break music shows its song again, and is not lit.
 6. Press a sound effect: they come after the music. → It sounds on top of the music, and the key looks and stops as the others.
 7. Press **Pause**, **Stop music** and **Stop now**. → The same as in the bar at the bottom of the desk. **Stop now** is not gray when nothing plays.
 8. In **In-game**, press **Edit**, remove a shortcut and press **Done**. In **Set list**, change a lane's colour. → The deck follows within a second.
@@ -1678,7 +1676,7 @@ Needs: C1, and the sound effects of A6.
 
 1. Look at **In-game**. → The same shortcuts, colours, icons and covers as on the desk. No technical words.
 2. Press **Home goal**. → It plays at once. The desk shows it within a second. Press again. → It fades out, and says **PLAYING** until it is silent.
-3. Play **Break music**, then a goal. → **COVERED**, and it comes back.
+3. Play **Break music**, then a goal. → Break music has a dim, dashed edge and no word, and it comes back.
 4. Press a sound effect: they come after the music. → It sounds on top of the music. If there are many shortcuts, they are lower, or you
    scroll to the last ones.
 5. Press **Announce**. → The music goes low. Press it again. Change the slider **Music during announcements** and try again.

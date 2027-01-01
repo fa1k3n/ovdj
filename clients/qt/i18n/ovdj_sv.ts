@@ -7999,10 +7999,6 @@
         <translation>Pausad</translation>
     </message>
     <message>
-        <source>Covered</source>
-        <translation>Avbruten</translation>
-    </message>
-    <message>
         <source>Nothing cued</source>
         <translation>Ingen låt på tur</translation>
     </message>
@@ -8141,10 +8137,6 @@
     <message>
         <source>Loading …</source>
         <translation>Laddar …</translation>
-    </message>
-    <message>
-        <source>Cued</source>
-        <translation>På tur</translation>
     </message>
     <message>
         <source>Missing</source>
