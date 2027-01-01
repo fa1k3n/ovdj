@@ -68,6 +68,11 @@ It Follows What Changes
     Text Should Be    check-title    2 things to look at
     Text Should Contain    check-sound    No output of Music answers.
     Fake    /fake/output?state=ok
+    # shortcuts without a song are named (#906)
+    Fake    /fake/check?songs=empty
+    Text Should Be    check-title    1 thing to look at
+    Text Should Be    check-songs    2 shortcuts have no song: Away goal, Penalty.
+    Take Screenshot    check-empty
     Fake    /fake/check
     Click    check-again
     Text Should Be    check-title    Ready for the game

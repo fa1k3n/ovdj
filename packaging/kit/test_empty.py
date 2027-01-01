@@ -43,6 +43,11 @@ class Empty(unittest.TestCase):
         self.log.write_text("")
         for c in ("mount", "umount", "systemctl", "userdel", "fstrim", "lsblk", "findmnt", "ostree"):
             self.fake(c, "")
+        self.fake("blkid", "echo ntfs")
+        self.fake("runuser", 'shift 3; exec "$@"')
+        # mount -t TYPE -o OPTIONS DEVICE FOLDER: a stick is a folder here, and its files come and go with it
+        self.fake("mount", '[ "$1" != -t ] || { cp -a "$5/." "$6"; echo "$5" >"$6.is"; }')
+        self.fake("umount", '[ ! -f "$1.is" ] || { cp -a "$1/." "$(cat "$1.is")"; rm -r "$1"/* "$1.is"; }')
         self.env = os.environ | {"OVDJ_KIT_ROOT": str(self.root), "OVDJ_KIT_CARD": str(TEMPLATE), "OVDJ_CARD": str(self.card), "OVDJ_EMPTY_WAIT": "0",
             "OVDJ_KIT_PORT": "1", "PATH": f"{self.bin}:{os.environ['PATH']}"}
         self.told, self.mark = self.root / "run/ovdj-empty", self.root / "var/lib/ovdj-kit-empty"
@@ -63,10 +68,14 @@ class Empty(unittest.TestCase):
         self.env["OVDJ_KIT_PORT"] = str(e.server_address[1])
 
     def stick(self, name="A"):
-        at = self.t / name
-        at.mkdir()
+        at = self.root / f"dev/sd{name}1"
+        at.mkdir(parents=True)
+        (at / "a song").touch()
         (self.root / "run/ovdj-usb").mkdir(exist_ok=True)
-        (self.root / f"run/ovdj-usb/sd{name}1").write_text(str(at))
+        # where its songs are. Somebody who got in as the engine's user has changed the way there (#973)
+        self.elsewhere = self.t / "elsewhere"
+        self.elsewhere.mkdir(exist_ok=True)
+        (self.root / f"run/ovdj-usb/sd{name}1").write_text(str(self.elsewhere))
         return at
 
     def full(self):
@@ -101,7 +110,11 @@ class Empty(unittest.TestCase):
         self.assertEqual(self.run_it("begin").returncode, 0)
         self.assertEqual((at / "spelningar 2026-12-30 2.csv").read_bytes().decode(), REPORT["text"])
         self.assertEqual((at / REPORT["name"]).read_text(), "an older one")
-        self.assertEqual(self.log.read_text().splitlines(), [f"mount -o remount,rw {at}", f"mount -o remount,ro {at}", "systemctl --no-block reboot"])
+        log = self.log.read_text().splitlines()
+        own = log[1].split()[-1]
+        self.assertEqual(log, [f"blkid -p -o value -s TYPE {at}", f"mount -t ntfs3 -o ro,nosuid,nodev,noexec {at} {own}", f"mount -o remount,rw {own}", f"mount -o remount,ro {own}", f"umount {own}", "systemctl --no-block reboot"])
+        self.assertEqual(os.path.dirname(own), str(self.root / "run"))
+        self.assertEqual((os.path.exists(own), os.listdir(self.elsewhere)), (False, []), "nothing is written where its songs are said to be")
         self.assertTrue(self.mark.exists())
         self.assertEqual(self.told.read_text(), "working\n")
 
@@ -116,9 +129,11 @@ class Empty(unittest.TestCase):
     def test_another_stick_takes_it(self):
         self.engine()
         first, second = self.stick("A"), self.stick("B")
-        self.fake("mount", f'case "$*" in *rw*{first}) exit 1 ;; esac')
+        mount = (self.bin / "mount").read_text().splitlines()[2]
+        self.fake("mount", f'case "$*" in *{first}*) exit 1 ;; esac\n{mount}')
         self.assertEqual(self.run_it("begin").returncode, 0)
-        self.assertEqual([p.name for p in second.iterdir()], [REPORT["name"]])
+        self.assertEqual(sorted(p.name for p in second.iterdir()), ["a song", REPORT["name"]])
+        self.assertEqual(os.listdir(first), ["a song"])
 
     def test_without_a_stick_or_with_nothing_played(self):
         self.engine(REPORT | {"plays": 0})
@@ -127,7 +142,7 @@ class Empty(unittest.TestCase):
         self.mark.unlink()
         at = self.stick()
         self.assertEqual(self.run_it("begin").returncode, 0)
-        self.assertEqual((self.mark.exists(), list(at.iterdir())), (True, []))
+        self.assertEqual((self.mark.exists(), os.listdir(at)), (True, ["a song"]))
 
     def test_an_engine_that_does_not_run_leaves_the_log_as_it_is_kept(self):
         at = self.stick()
@@ -136,6 +151,24 @@ class Empty(unittest.TestCase):
         kept.write_text("a log")
         self.assertEqual(self.run_it("begin").returncode, 0)
         self.assertEqual((at / kept.name).read_text(), "a log")
+        self.assertIn(f"runuser -u ovdj -- head -c 100000001 {kept}", self.log.read_text(), "as that user: there may be a link to what only root may read")
+
+    def test_a_log_without_an_end_is_not_saved(self):
+        at = self.stick()
+        kept = self.root / "home/ovdj/.local/share/ovdj/ovcp-play-log.txt"
+        kept.parent.mkdir(parents=True)
+        kept.symlink_to("/dev/zero")
+        out = subprocess.run(["bash", "-c", f"ulimit -v 2000000; exec {sys.executable} {EMPTY} begin"], env=self.env, capture_output=True, text=True)
+        self.assertEqual((out.returncode, self.told.read_text(), self.mark.exists(), os.listdir(at)), (1, "nolog\n", False, ["a song"]), out)
+        self.assertIn("has no end", out.stdout)
+
+    def test_a_stick_that_cannot_be_unmounted_keeps_its_files(self):
+        self.engine()
+        at = self.stick()
+        self.fake("umount", "exit 32")
+        self.assertEqual(self.run_it("begin").returncode, 0)
+        own = [p for p in (self.root / "run").iterdir() if p.name.startswith("ovdj-empty-") and p.is_dir()]
+        self.assertEqual(sorted(os.listdir(own[0])), ["a song", REPORT["name"]])
 
     # --- now
 

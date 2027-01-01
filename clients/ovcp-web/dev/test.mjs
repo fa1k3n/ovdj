@@ -3,7 +3,7 @@ import { createRequire } from 'node:module';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import { texts } from './words.mjs';
-const { kindOf, qrSvg, whoScored, whoTyped, wrongOwn, networkCommand, gameOn, beforeGame, troubleKeys, stillClosed, feedOf, feedText, split, quote, Framer, anyDucked, announceCommands, stopCommands, padCommand, newGameCommand, resendsItself, stopNowCommands,
+const { tappedTwice, kindOf, qrSvg, whoScored, whoTyped, wrongOwn, networkCommand, gameOn, beforeGame, troubleKeys, stillClosed, feedOf, feedText, split, quote, Framer, anyDucked, announceCommands, stopCommands, padCommand, newGameCommand, resendsItself, stopNowCommands,
   stoppableLanes, stopOrder, groupsOf, nextUp, nextEffectAddr, gameTypePreview, gameTypeFile, gameTypeWords, gameTypeIn, refusalReason, laneSound, addToLane, removeFromLane, comingUp, entryNow, cueOnLane, laneMixes, planAdd, planMove, planTake, padLayout, sheetDefaultHeight, personName, readoutOrder,
   lineupState, startOf, waveBars, setupNote, laneTime, laneRuns, standbyPlan, teamsCommand, clockCommand, nextPeriod, nextPeriodText, formatLabel, formatBreak, handsOver, handOverOf, coverLayer, howOver, ARMS, spotifySays, accountOf,
   tr, languageOf, setLanguage, told, toldRefusal } = createRequire(import.meta.url)('../app.js');
@@ -232,6 +232,8 @@ assert.equal(padCommand('playing', '2-10'), 'STOP 2-10 MIX 800');
 assert.equal(padCommand('playing', '1-60'), stopCommands(playing)[1], 'a tap stops as Fade out does');
 for (const st of ['suspended', 'cued', 'empty']) assert.equal(padCommand(st, '1-60'), 'PLAY 1-60');
 assert.equal(padCommand('cued', '2-10'), 'PLAY 2-10', 'RW-24 a sound effect is played as any other');
+// RW-20: the second half of a double tap (#902)
+assert.deepEqual([tappedTwice(undefined, 5), tappedTwice(0, 0), tappedTwice(0, 999), tappedTwice(0, 1000)], [false, true, true, false]);
 
 // RW-45: how a press would go over from what is heard, as OvcpGame::howOver on the desk.
 {
@@ -331,6 +333,16 @@ assert.equal(addToLane('1-60', 'goals/a b'), 'LOADBG 1-60 "goals/a b"');
 assert.equal(removeFromLane('1-60', 2), 'CLEAR 1-60 2');
 assert.equal(cueOnLane('2-20', 'sfx/x'), 'LOADBG 2-20 sfx/x REPLACE');
 // RW-05: the pads get 44 to 245 px a row, on a phone at least 84; low ones are drawn on a line.
+assert.deepEqual(padLayout(300, 2), { height: 300, low: false, mid: false });
+assert.deepEqual(padLayout(1000, 2), { height: 2 * 245 + 12, low: false, mid: false });
+assert.deepEqual(padLayout(300, 4), { height: 300, low: true, mid: false });
+assert.deepEqual(padLayout(100, 5), { height: 5 * 44 + 4 * 8, low: true, mid: false }, 'no lower: they scroll');
+assert.deepEqual(padLayout(100, 5, true), { height: 5 * 87 + 4 * 12, low: false, mid: false });
+// #852: between low and whole the cover is smaller; Large text needs more height everywhere
+assert.deepEqual([99, 100, 124, 125].map(h => padLayout(h, 1)).map(l => l.low ? 'low' : l.mid ? 'mid' : 'whole'), ['low', 'mid', 'mid', 'whole']);
+assert.deepEqual([102, 103, 131, 132].map(h => padLayout(h, 1, false, 27, 17)).map(l => l.low ? 'low' : l.mid ? 'mid' : 'whole'), ['low', 'mid', 'mid', 'whole']);
+assert.equal(padLayout(10, 1, false, 27, 17).height, 49);
+assert.equal(padLayout(10, 1, true, 27, 17).height, 94);
 // Remove in Media: the entry that was pressed, where it is now (#884)
 assert.deepEqual(comingUp({ background: { clip: 'a' }, waiting: [{ clip: 'b' }] }), ['a', 'b']);
 assert.deepEqual(comingUp({ background: null }), []);
@@ -338,11 +350,6 @@ for (const [was, now, n, is, why] of [['abc', 'abc', 2, 2, 'nothing changed'], [
   ['abc', 'abcb', 2, 2, 'the same song was added'], ['abcb', 'bcb', 2, 1, 'the first of two'], ['abcb', 'bcb', 4, 3, 'the last of two'], ['abc', 'bcd', 3, 2, 'started, and one added'],
   ['abc', 'cab', 3, 1, 'put in another order'], ['abcb', 'bacb', 2, 0, 'another order, and nobody can tell which'], ['abc', 'x', 2, 0, 'gone']])
   assert.equal(entryNow([...was], [...now], n), is, why);
-assert.deepEqual(padLayout(300, 2), { height: 300, low: false });
-assert.deepEqual(padLayout(1000, 2), { height: 2 * 245 + 12, low: false });
-assert.deepEqual(padLayout(300, 4), { height: 300, low: true });
-assert.deepEqual(padLayout(100, 5), { height: 5 * 44 + 4 * 8, low: true }, 'no lower: they scroll');
-assert.deepEqual(padLayout(100, 5, true), { height: 5 * 84 + 4 * 12, low: false });
 // RW-10: the Game sheet's default: 5 event rows, 4 under 800 px.
 assert.equal(sheetDefaultHeight(832), 300);
 assert.equal(sheetDefaultHeight(816), 254);
@@ -500,6 +507,8 @@ assert.equal(beforeGame(null, true).is, 'wait');
   assert.deepEqual([stays(say(songs('warn', 'a'), sp)), stays(say(sp)), stays(say()), stays(null)], [true, true, true, true]);
   assert.deepEqual([stays(say(songs('warn', 'a', 'b'), sp)), stays(say(songs('bad', 'a'))), stays(say({ check: 'ovr', is: 'warn' }))], [false, false, false]);
   assert.equal(stillClosed(stillClosed(shut, say(sp)), say(songs('warn', 'a'), sp)), null, 'gone and back again is new');
+  const empty = (...lanes) => say({ check: 'songs', is: 'warn', missing: [], empty: lanes.map(lane => ({ lane })) });
+  assert.deepEqual([empty('1-40'), empty('1-40', '1-50')].map(c => !!stillClosed(troubleKeys(empty('1-40')), c)), [true, false], 'one more without a song is new (#906)');
   assert.equal(stillClosed(shut, { is: 'wait', checks: [] }), shut, 'nothing is known yet');
   assert.ok(stillClosed(troubleKeys(say()), say()), 'the green one stays closed too');
 }

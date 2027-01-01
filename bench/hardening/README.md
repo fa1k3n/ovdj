@@ -46,6 +46,9 @@ start it without cargo, or everything here waits for it: `GAMES=6000 SEED=700000
 
 The rest are left out in `KNOWN` in `fuzz.py`, or where the fault shows, with a line here for each.
 
+**In CI** (#851) `fuzz.py` plays for 10 minutes in every full run (`.github/workflows/full.yml`), each day from a seed of its own. It ends with 1 when it found a fault, and the run is red. A fault that has its issue
+and is not mended yet goes in `OPEN` in `fuzz.py` with the issue's number: it is still told, and does not fail the run. What was found is among the run's artifacts, for `--replay`.
+
 OVR's pages, damaged by seed, are read in `ovcp/tests/ovr_damage.rs`, also without a network: `GAMES=5000 SEED=7`.
 
 `python3 bench/hardening/test_hardening.py` tests the harness itself.
