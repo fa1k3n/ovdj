@@ -45,6 +45,9 @@ const HAND_OVER: &str = "hand-over";
 const STEPS: u64 = 200_000;
 const TIME: Duration = Duration::from_secs(1);
 const MEMORY: usize = 4 * 1024 * 1024;
+/// What it hands over in one call is copied out of Lua, where none of the three counts it: at most so many values, and bytes of text (#863).
+const VALUES: usize = 10_000;
+const TEXT: usize = 256 * 1024;
 /// How often the steps are looked at, and what a call of `ovdj` counts as.
 const EVERY: u32 = 100;
 const CALL: u64 = 500;
@@ -250,7 +253,16 @@ fn about(id: &str, text: &str) -> Result<About, String> {
     if !matches!(t.raw_get::<LuaValue>("run"), Ok(LuaValue::Function(_))) {
         return Err("it has no function run".into());
     }
-    let v = from_lua(&LuaValue::Table(t), 0);
+    // only what is read here: a script may have what it likes beside it
+    let mut v = Map::new();
+    for k in ["name", "about", "line", "params", "handover"] {
+        match t.raw_get::<LuaValue>(k) {
+            Ok(LuaValue::Nil) | Err(_) => {}
+            Ok(x) => {
+                v.insert(k.into(), from_lua(&x).map_err(|why| format!("{k}: {why}"))?);
+            }
+        }
+    }
     let mut out = Map::new();
     out.insert("name".into(), words(v.get("name"), 60).ok_or("it has no name (1 to 60 characters)")?);
     for (k, most) in [("about", 1000), ("line", 200)] {
@@ -370,22 +382,47 @@ fn tidy(n: f64) -> Value {
     if n.fract() == 0.0 && n.abs() < 1e15 { (n as i64).into() } else { json!(n) }
 }
 
-fn from_lua(v: &LuaValue, deep: usize) -> Value {
-    match v {
-        LuaValue::Boolean(b) => (*b).into(),
-        LuaValue::Integer(n) => (*n).into(),
-        LuaValue::Number(n) if n.is_finite() => tidy(*n),
-        LuaValue::String(s) => s.to_string_lossy().into(),
-        LuaValue::Table(t) if deep < 6 => {
-            let n = t.raw_len();
-            if n > 0 || t.is_empty() {
-                (1..=n.min(1000)).map(|i| t.raw_get::<LuaValue>(i).map_or(Value::Null, |v| from_lua(&v, deep + 1))).collect::<Vec<_>>().into()
-            } else {
-                let pairs = t.pairs::<LuaValue, LuaValue>().filter_map(Result::ok);
-                pairs.filter_map(|(k, v)| Some((k.as_string()?.to_string_lossy(), from_lua(&v, deep + 1)))).collect::<Map<_, _>>().into()
+/// A copy of it as JSON, or why not: one table may be in another many times, which costs Lua next to nothing.
+fn from_lua(v: &LuaValue) -> Result<Value, String> {
+    Copy { values: VALUES, text: TEXT }.of(v, 0)
+}
+
+/// What may still be copied.
+struct Copy {
+    values: usize,
+    text: usize,
+}
+
+impl Copy {
+    fn of(&mut self, v: &LuaValue, deep: usize) -> Result<Value, String> {
+        self.values = self.values.checked_sub(1).ok_or(format!("a table of more than {VALUES} values"))?;
+        Ok(match v {
+            LuaValue::Boolean(b) => (*b).into(),
+            LuaValue::Integer(n) => (*n).into(),
+            LuaValue::Number(n) if n.is_finite() => tidy(*n),
+            LuaValue::String(s) => self.string(s)?.into(),
+            LuaValue::Table(t) if deep < 6 => {
+                let n = t.raw_len();
+                if n > 0 || t.is_empty() {
+                    (1..=n.min(1000)).map(|i| self.of(&t.raw_get(i).unwrap_or(LuaValue::Nil), deep + 1)).collect::<Result<Vec<_>, _>>()?.into()
+                } else {
+                    let mut out = Map::new();
+                    for (k, v) in t.pairs::<LuaValue, LuaValue>().filter_map(Result::ok) {
+                        let v = self.of(&v, deep + 1)?;
+                        if let Some(k) = k.as_string() {
+                            out.insert(self.string(k)?, v);
+                        }
+                    }
+                    out.into()
+                }
             }
-        }
-        _ => Value::Null,
+            _ => Value::Null,
+        })
+    }
+
+    fn string(&mut self, s: &mlua::LuaString) -> Result<String, String> {
+        self.text = self.text.checked_sub(s.as_bytes().len()).ok_or(format!("more than {} kB of text", TEXT / 1024))?;
+        Ok(s.to_string_lossy())
     }
 }
 
@@ -675,8 +712,16 @@ impl Calls<'_> {
                 return Ok(MultiValue::new());
             }
             "log" => {
-                let words: Vec<String> = args.iter().map(|v| v.to_string()).collect::<mlua::Result<_>>()?;
-                self.did.push(Did::Said(words.join(" ").chars().take(500).collect()));
+                // no further than it is kept: a long text may be there many times
+                let mut line = String::new();
+                for (i, v) in args.iter().enumerate() {
+                    if line.len() >= 2000 {
+                        break;
+                    }
+                    line.push_str(if i > 0 { " " } else { "" });
+                    line.extend(v.to_string()?.chars().take(500));
+                }
+                self.did.push(Did::Said(line.chars().take(500).collect()));
                 return Ok(MultiValue::new());
             }
             "state" => {
@@ -686,7 +731,13 @@ impl Calls<'_> {
             // the operator and the announcer are told; the same `id` again is the same alert, and without a text it is gone
             "alert" => {
                 let bad = |what: &str| wrong(format!("ovdj.alert: {what}"));
-                let t = args.first().map(|t| from_lua(t, 0)).filter(Value::is_object).ok_or(bad("a table is needed, such as {text = \"…\"}"))?;
+                let t = args
+                    .first()
+                    .map(from_lua)
+                    .transpose()
+                    .map_err(|why| bad(&why))?
+                    .filter(Value::is_object)
+                    .ok_or(bad("a table is needed, such as {text = \"…\"}"))?;
                 if let Some(k) = t.as_object().and_then(|o| o.keys().find(|k| !["id", "text", "ends", "deck", "chime"].contains(&k.as_str()))) {
                     return Err(bad(&format!("there is no {k}")));
                 }
@@ -1661,6 +1712,27 @@ mod tests {
         }
         let many = with("for i = 1, 6 do ovdj.alert{text = \"x\"} end").0;
         assert!(error(&many).contains("at most 5"));
+    }
+
+    /// RP-161, #863: a table that is in another one many times is small in Lua, and its copy is not.
+    #[test]
+    fn what_a_script_hands_over_has_a_limit() {
+        let many = "local a, b, c = {}, {}, {} for i = 1, 1000 do a[i] = true end for i = 1, 1000 do b[i] = a end for i = 1, 1000 do c[i] = b end";
+        let long = "local s = string.rep('x', 100000) local c = {} for i = 1, 1000 do c[i] = s end";
+        let started = std::time::Instant::now();
+        for (big, why) in [(many, "more than 10000 values"), (long, "more than 256 kB of text")] {
+            for key in ["name", "params"] {
+                let said = about("x", &format!("{big} return {{name = 'x', run = function() end, {key} = c}}")).err().unwrap();
+                assert!(said.starts_with(key) && said.contains(why), "{said}");
+            }
+            // what is not read is not copied
+            assert!(about("x", &format!("{big} return {{name = 'x', run = function() end, more = c}}")).is_ok());
+            let (a, _) = with(&format!("{big} ovdj.alert({{id = 'a', text = c}})"));
+            assert!(error(&a).contains("ovdj.alert") && error(&a).contains(why), "{}", error(&a));
+        }
+        let (a, _) = with("local s, t = string.rep('å', 50000), {} for i = 1, 200 do t[i] = s end ovdj.log(table.unpack(t))");
+        assert_eq!(error(&a), "");
+        assert!(started.elapsed() < Duration::from_secs(20), "{:?}", started.elapsed());
     }
 
     /// Requirements: RP-161.
