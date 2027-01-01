@@ -137,6 +137,8 @@ public:
     Q_INVOKABLE void removeBus(int ch);
     /// The sport of what is there now (#441), "" for none: the picture behind In-game, on every screen; it is saved with the game type.
     Q_INVOKABLE void setSport(const QString &sport);
+    /// What In-game shows of the match (#920), "score" or "clock": on every device, and saved with the game type.
+    Q_INVOKABLE void setShown(const QString &what, bool on);
     Q_INVOKABLE void rename(const QString &addr, const QString &name);
     /// A flag of the pad: "AUTO" (the next song starts by itself), "LOOP" (over again after the last song),
     /// "SHUFFLE" (in a random order, a new one each round), "HOLD" (a stop pauses it) or "RESUME" (it comes back after another pad).
