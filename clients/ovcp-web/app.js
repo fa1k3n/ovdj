@@ -152,20 +152,27 @@ function teamsCommand(home, homeCode, away, awayCode) {
     ` AWAYNAME ${quote(t(away))}${t(awayCode) ? ' AWAYCODE ' + quote(t(awayCode).toUpperCase()) : ''}`;
 }
 
-/** How long the period is, in seconds (before the game the 1st one); null in an overtime of unknown length. */
-function periodLength(period, format) {
+/**
+ * How long the period is, in seconds (before the game the 1st one); null in an overtime of unknown length. `span`, here and below:
+ * where the period begins and how long it is, when the site says so, whatever the format says (#870).
+ */
+function periodLength(period, format, span) {
   const s = t => { const m = /^(\d+):(\d\d)$/.exec(t || ''); return m ? +m[1] * 60 + +m[2] : null; };
-  return !format ? (period === 'OT' ? null : 1200) : s(period === 'OT' ? format.overtime : format.length);
+  return span ? s(span.length) : !format ? (period === 'OT' ? null : 1200) : s(period === 'OT' ? format.overtime : format.length);
+}
+/** Where the period begins on the total clock, in seconds. */
+function periodStart(period, format, span) {
+  if (span) return periodLength(1, { length: span.from });
+  return (period === 'OT' ? (format ? format.periods : 3) : Math.max(0, (period || 0) - 1)) * periodLength(1, format);
 }
 /**
  * The clock set by hand (#687): `typed` is the time within the period, "12:47" or "1247". The command has the total time, and
  * begins the 1st period when none has; null when it is no time, or one after the period's end.
  */
-function clockCommand(typed, period, format) {
-  const m = /^(\d{1,2})[:.]?([0-5]\d)$/.exec(String(typed || '').trim()), most = periodLength(period, format);
+function clockCommand(typed, period, format, span) {
+  const m = /^(\d{1,2})[:.]?([0-5]\d)$/.exec(String(typed || '').trim()), most = periodLength(period, format, span);
   if (!m || (most !== null && +m[1] * 60 + +m[2] > most)) return null;
-  const before = period === 'OT' ? (format ? format.periods : 3) : Math.max(0, (period || 0) - 1);
-  const t = before * periodLength(1, format) + +m[1] * 60 + +m[2], two = n => String(n).padStart(2, '0');
+  const t = periodStart(period, format, span) + +m[1] * 60 + +m[2], two = n => String(n).padStart(2, '0');
   return `MATCH SET ${period ? '' : 'PERIOD 1 '}CLOCK ${two(Math.floor(t / 60))}:${two(t % 60)}`;
 }
 
@@ -2061,8 +2068,7 @@ function main() {
       // a clock that is said to run goes on here, to the end of the period (#414)
       const left = secs(m.left), more = Math.floor((Date.now() - S.matchAt) / 1000);
       if (m.running === true) c += left === null ? more : Math.min(more, left);
-      const f = m.format || { periods: 3, length: '20:00' }, len = secs(f.length);
-      const start = per === 'OT' ? f.periods * len : (typeof per === 'number' && per > 1 ? (per - 1) * len : 0);
+      const start = periodStart(per, m.format, m.span);
       clock = mmss((c - (c >= start ? start : 0)) * 1000);
     }
     timeNow = c === null ? '' : clock;
@@ -2288,7 +2294,7 @@ function main() {
     const from = feedOf(S.match, S.ovr, 'gametime').adapter, byOvr = !!SITES[from];
     const m = S.match, row = side => `<div class="er"><span>${esc(teamCode(m[side]) || tr(side.toUpperCase()))}</span>
       <button class="pm" data-edit="${side}:-1" data-key="score:${side}:-">−</button><b>${local.edit[side]}</b><button class="pm" data-edit="${side}:1" data-key="score:${side}:+">+</button></div>`;
-    const most = periodLength(m.period, m.format), len = most === null ? '' : `${Math.floor(most / 60)}:${String(most % 60).padStart(2, '0')}`;
+    const most = periodLength(m.period, m.format, m.span), len = most === null ? '' : `${Math.floor(most / 60)}:${String(most % 60).padStart(2, '0')}`;
     const nextText = nextPeriodText(m.period, m.format, S.sport), next = nextText ? `<button class="btn next" data-id="period" data-edit="period">${nextText}</button>` : '';
     const time = `<div class="et" data-id="settime"><input id="clocktime" data-id="clocktime" inputmode="numeric" autocomplete="off" maxlength="5" placeholder="${tr('mm:ss')}" aria-label="${tr('The clock')}"><button class="btn" data-edit="settime">${tr('Set the clock')}</button></div>`
       + (timeWrong ? `<p class="bad" data-id="wrong">${len ? tr('Write minutes and seconds within the period: 0:00 to {time}.', { time: len }) : tr('Write minutes and seconds, like 2:30.')}</p>` : '')
@@ -2306,7 +2312,7 @@ function main() {
     if (timeDraft === null && document.activeElement !== t) t.value = timeNow;
   }
   async function setClock() {
-    const cmd = clockCommand($('clocktime').value, S.match.period, S.match.format);
+    const cmd = clockCommand($('clocktime').value, S.match.period, S.match.format, S.match.span);
     timeWrong = !cmd;
     if (cmd) { timeDraft = null; $('clocktime').blur(); }
     render();

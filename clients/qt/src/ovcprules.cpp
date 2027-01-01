@@ -512,31 +512,35 @@ int nextPeriod(const QJsonValue &period, const GameFormat &f) {
 }
 
 /// Where the period begins on the total clock, in seconds.
-static int periodStart(const QJsonValue &period, const GameFormat &f) {
+static int periodStart(const QJsonValue &period, const GameFormat &f, const QJsonObject &span) {
+    if (const int from = seconds(span.value("from").toString()); from >= 0)
+        return from;
     return period.toString() == "OT" ? f.periods * f.length : std::max(0, period.toInt() - 1) * f.length;
 }
 
-QString clockInPeriod(const QString &clock, const QJsonValue &period, const QJsonObject &format) {
+QString clockInPeriod(const QString &clock, const QJsonValue &period, const QJsonObject &format, const QJsonObject &span) {
     const GameFormat f = gameFormat(format);
     const int c = seconds(clock);
     if (c < 0)
         return clock.isEmpty() ? QString("––:––") : clock;
-    const int start = periodStart(period, f);
+    const int start = periodStart(period, f, span);
     return mmss(qint64(c - (c >= start ? start : 0)) * 1000);
 }
 
-int periodLength(const QJsonValue &period, const QJsonObject &format) {
+int periodLength(const QJsonValue &period, const QJsonObject &format, const QJsonObject &span) {
+    if (const int length = seconds(span.value("length").toString()); length >= 0)
+        return length;
     const GameFormat f = gameFormat(format);
     return period.toString() != "OT" ? f.length : f.overtime > 0 ? f.overtime : -1;
 }
 
-QString clockCommand(const QString &typed, const QJsonValue &period, const QJsonObject &format) {
+QString clockCommand(const QString &typed, const QJsonValue &period, const QJsonObject &format, const QJsonObject &span) {
     static const QRegularExpression re(R"(^(\d{1,2})[:.]?([0-5]\d)$)");
     const auto m = re.match(typed.trimmed());
-    const int c = m.captured(1).toInt() * 60 + m.captured(2).toInt(), length = periodLength(period, format);
+    const int c = m.captured(1).toInt() * 60 + m.captured(2).toInt(), length = periodLength(period, format, span);
     if (!m.hasMatch() || (length >= 0 && c > length))
         return {};
-    const int total = periodStart(period, gameFormat(format)) + c;
+    const int total = periodStart(period, gameFormat(format), span) + c;
     const bool begun = period.isString() || period.toInt() > 0;
     return QString("MATCH SET %1CLOCK %2:%3").arg(begun ? "" : "PERIOD 1 ").arg(total / 60, 2, 10, QChar('0')).arg(total % 60, 2, 10, QChar('0'));
 }
