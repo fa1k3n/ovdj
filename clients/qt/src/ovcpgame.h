@@ -351,7 +351,7 @@ signals:
     void duckChanged();
     void padTextChanged();
     void standbyModeChanged();
-    /// Stop music was pressed: what plays on this computer itself stops too (#404).
+    /// Fade out was pressed: what plays on this computer itself stops too (#404).
     void stopPressed();
     /// Someone else (#453): everyone on the card is asked for.
     void someoneAsked();

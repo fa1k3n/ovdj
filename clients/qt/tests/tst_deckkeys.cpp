@@ -175,7 +175,7 @@ private slots:
         QCOMPARE(p.mid(0, 8), QStringList({"1-20", "1-60", "2-30", "2-20", "", "", "", ""}));
     }
 
-    /// SD-24: every grid has a standard layout, with Stop music and, where there is room for two keys, Stop now; "pad" keys
+    /// SD-24: every grid has a standard layout, with Fade out and, where there is room for two keys, Stop now; "pad" keys
     /// take the lanes.
     void everyGridHasAStandardLayout() {
         QCOMPARE(model("mini").keys(), 6);
@@ -194,7 +194,7 @@ private slots:
         QCOMPARE(k.size(), 6);
         QCOMPARE(k[0].label, QString("Home goal"));
         QCOMPARE(k[2].label, QString("Penalty"));
-        QCOMPARE(k[3].label, QString("Stop music"));
+        QCOMPARE(k[3].label, QString("Fade out"));
         QCOMPARE(k[4].label, QString("Announce"));
         QCOMPARE(action(mini, 0), now({"PLAY 1-60"}));
         QVERIFY(action(mini, 4).first().startsWith("MIXER 1 DUCK"));
@@ -270,7 +270,7 @@ private slots:
         QCOMPARE(action(v, 7), now({"STOP 2-20 MIX 800"}));
     }
 
-    /// SD-13: Stop music and Stop now go lane by lane, the lowest layer first; Announce ducks every channel and brings
+    /// SD-13: Fade out and Stop now go lane by lane, the lowest layer first; Announce ducks every channel and brings
     /// them back; Pause and Resume say what they do.
     void stopAnnounceAndPause() {
         Fixture f;

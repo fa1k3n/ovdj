@@ -21,7 +21,7 @@ Item {
     function go() { if (!send.enabled) return; if (engine.text !== "") Paired.setPassword(engine.text); else move() }
     Connections { target: Paired; enabled: g.visible && g.asks; function onPasswordKept() { engine.text = ""; g.move() } }
     function move() { if (venue) KitNetwork.join(nets.called, nets.password, nets.needs, country.at); else KitNetwork.own(name.text, pass.text, country.at) }
-    Keys.onEscapePressed: OvcpViews.playing ? OvcpGame.stopMusic() : KitNetwork.skip() // Esc is Stop music first, as everywhere (#697)
+    Keys.onEscapePressed: OvcpViews.playing ? OvcpGame.stopMusic() : KitNetwork.skip() // Esc is Fade out first, as everywhere (#697)
     component Head: Txt { px: 15; font.weight: Font.DemiBold; color: Rink.strong }
     component Note: Txt { width: parent.width; wrapMode: Text.WordWrap; elide: Text.ElideNone; px: 14; color: Rink.mute }
     component Pick: Rectangle {

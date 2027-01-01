@@ -12,7 +12,7 @@ A small box that plays the music at a hockey game. You run it from a phone, a ta
    for each phone: the display shows it. Without a display, see below.
    The first time, a guide asks for your country, and a name and a password of your own for the Wi-Fi, or the venue's Wi-Fi. Join the new network
    with the phone, and go back to the page. **Skip** does it later: Setup › Network, **Guide**.
-5. **Play:** press **Home goal**. Press **Stop music** to fade it out.
+5. **Play:** press **Home goal**. Press **Fade out** to end it softly.
 
 The songs on it are samples, made for the kit and free to use anywhere.
 

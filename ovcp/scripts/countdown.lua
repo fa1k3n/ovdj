@@ -2,7 +2,7 @@
 return {
   name = { en = "Countdown to the start", sv = "Nedräkning till start" },
   about = {
-    en = "In-game, the phones and the Stream Deck count down to the entrance and to the start of the game. With a warm-up and an entrance chosen, the entrance takes over from the warm-up on time, and it is silent at the start: only while the warm-up plays, so without it nothing happens. A press of any other shortcut, or Stop music, takes over at once; press the warm-up again and the countdown goes on.",
+    en = "In-game, the phones and the Stream Deck count down to the entrance and to the start of the game. With a warm-up and an entrance chosen, the entrance takes over from the warm-up on time, and it is silent at the start: only while the warm-up plays, so without it nothing happens. A press of any other shortcut, or Fade out, takes over at once; press the warm-up again and the countdown goes on.",
     sv = "In-game, telefonerna och Stream Deck räknar ner till intåget och till matchstart. Med uppvärmning och intåg valda tar intåget över från uppvärmningen i rätt tid, och vid start är det tyst: bara när uppvärmningen spelas, så utan den händer inget. Ett tryck på en annan genväg, eller Stoppa musiken, tar över genast; tryck på uppvärmningen igen så fortsätter nedräkningen.",
   },
   line = { en = "{start} {home}", sv = "{start} {home}" },

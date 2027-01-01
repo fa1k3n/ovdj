@@ -65,7 +65,7 @@ Item {
         id: keys
         anchors.right: parent.right; anchors.rightMargin: 20; anchors.verticalCenter: parent.verticalCenter; spacing: 12
         Capsule { objectName: "ovcp-pause"; key: "pause"; enabled: !!bar.n.has; icon: bar.n.paused ? "M8 6l11 6-11 6z" : "M9 6v12M15 6v12"; text: bar.n.paused ? qsTr("Resume") : qsTr("Pause"); onTapped: OvcpGame.pauseResume() }
-        Capsule { objectName: "ovcp-stop"; key: "stop"; icon: "stop"; text: qsTr("Stop music"); onTapped: OvcpGame.stopMusic() }
+        Capsule { objectName: "ovcp-stop"; key: "stop"; icon: "stop"; text: qsTr("Fade out"); onTapped: OvcpGame.stopMusic() }
         Capsule { objectName: "ovcp-stopnow"; key: "stopnow"; icon: "cut"; cuts: true; text: qsTr("Stop now"); onTapped: OvcpGame.stopNow() }
     }
 }

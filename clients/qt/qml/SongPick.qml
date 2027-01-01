@@ -3,7 +3,7 @@ import QtQuick.Window
 import Ovdj.Core
 
 // A song is chosen for something, in a list over the page (#402, #453). It lies over the whole window but under the bar at the
-// bottom, so that Pause, Stop music and Stop now work at the first press while it is open (#706, docs/gui-guide.md, 5). Not a
+// bottom, so that Pause, Fade out and Stop now work at the first press while it is open (#706, docs/gui-guide.md, 5). Not a
 // modal Popup: that takes every press outside itself.
 FocusScope {
     id: p

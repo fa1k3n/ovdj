@@ -1,7 +1,7 @@
 import QtQuick
 import Ovdj.Core
 
-// A shortcut of In-game that plays no lane (#351): Announce, a transition to arm (#419), Stop music or Stop now, as an S,
+// A shortcut of In-game that plays no lane (#351): Announce, a transition to arm (#419), Fade out or Stop now, as an S,
 // an M or an L; or as an XS, a square with its symbol alone, which the free space round it presses too.
 OvcpPress {
     id: b
@@ -26,7 +26,7 @@ OvcpPress {
     readonly property bool cuts: kind === "stopnow"
     readonly property bool large: height >= 200
     readonly property color ink: on ? OvcpLook.onalert : lit ? OvcpLook.onarmed : cuts ? OvcpLook.stopnow : OvcpLook.text
-    readonly property string title: talks ? (on || !name ? OvcpGame.announce.title || qsTr("Announce") : name) : name || (arms ? OvcpLook.transition(arg).split(",")[0] : cuts ? qsTr("Stop now") : cards ? face.item ? face.item.title : "" : qsTr("Stop music"))
+    readonly property string title: talks ? (on || !name ? OvcpGame.announce.title || qsTr("Announce") : name) : name || (arms ? OvcpLook.transition(arg).split(",")[0] : cuts ? qsTr("Stop now") : cards ? face.item ? face.item.title : "" : qsTr("Fade out"))
     readonly property string sub: talks ? OvcpGame.announce.sub || "" : arms ? (lit && arg !== "next" ? qsTr("Armed") : arg === "next" ? OvcpLook.transition(OvcpGame.transition.kind || "cut").split(",")[0] : (OvcpLook.transition(arg).split(", ")[1] || qsTr("The new song at once"))) : cuts ? qsTr("Cuts all sound at once") : qsTr("Fades out")
     property string text: title
     // held (Announce while held, or with a microphone, #158): letting go is then no press of the same

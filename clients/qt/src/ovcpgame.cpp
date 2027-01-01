@@ -632,7 +632,7 @@ void OvcpGame::stopMusic() {
         if (it.key().startsWith("stop#"))
             cmds.prepend(it->cmd);
     for (const QString &c : stopOrder(cmds))
-        act(c, tr("Stop music"), markOf("stop", c));
+        act(c, tr("Fade out"), markOf("stop", c));
 }
 
 void OvcpGame::arm(const QString &how, const QString &key) { act(armCommand(how, m_transition), tr("Transition"), key); }

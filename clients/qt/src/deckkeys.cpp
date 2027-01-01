@@ -187,7 +187,7 @@ std::optional<qint64> State::left(const QString &addr) const {
 
 QString fnName(const QString &fn) {
     const QHash<QString, QString> names{
-        {"", Words::tr("Nothing")},          {"pad", Words::tr("Shortcut")}, {"stop-music", Words::tr("Stop music")},
+        {"", Words::tr("Nothing")},          {"pad", Words::tr("Shortcut")}, {"stop-music", Words::tr("Fade out")},
         {"stop-now", Words::tr("Stop now")}, {"pause", Words::tr("Pause")},      {"announce", Words::tr("Announce")},         {"now-lane", Words::tr("Now playing")},
         {"now-title", Words::tr("Title")},   {"now-left", Words::tr("Time left")}, {"commands", Words::tr("Commands")},
         {"headphones", Words::tr("Headphones")},
@@ -245,7 +245,7 @@ static QStringList steering(int cols) {
 Bindings standard(int cols, int rows) {
     QStringList fns;
     if (rows == 1) {
-        // the Pedal's three, pressed without looking: Stop music never beside Pause
+        // the Pedal's three, pressed without looking: Fade out never beside Pause
         fns = cols == 3 ? QStringList{"pause", "announce", "stop-music"} : steering(cols);
     } else {
         fns = QStringList(cols, "pad") + steering(cols) + QStringList(cols * (rows - 2), "pad");
@@ -438,8 +438,7 @@ QList<Face> faces(const View &v) {
     QHash<QString, Face> k;
 
     const bool idle = stoppable(st).isEmpty();
-    k["stop-music"] = face(Words::tr("Stop music"), "fade", "warn");
-    k["stop-music"].sub = Words::tr("Fade out");
+    k["stop-music"] = face(Words::tr("Fade out"), "fade", "warn");
     k["stop-music"].gray = idle;
     k["stop-now"] = face(Words::tr("Stop now"), "", "danger");
     k["stop-now"].sub = Words::tr("No fade");
