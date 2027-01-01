@@ -432,6 +432,14 @@ pub enum GameTypeOp {
     Get(Option<String>),
     /// `GAMETYPE SPORT hockey|NONE` (#441): the sport of the game as it is, which GET writes.
     Sport(Option<String>),
+    /// `GAMETYPE SHOW SCORE|CLOCK ON|OFF` (#920): what a game page shows of the match, which GET writes.
+    Show(ShowWhat, bool),
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum ShowWhat {
+    Score,
+    Clock,
 }
 
 /// `AUTOMATION …` (#335): the scripts there are, and the instances of them in this show.
@@ -1013,7 +1021,7 @@ impl Command {
             },
             Command::GameType(op) => match op {
                 GameTypeOp::Check(_) | GameTypeOp::Get(_) => Viewer,
-                GameTypeOp::Load(_) | GameTypeOp::Sport(_) => Dj,
+                GameTypeOp::Load(_) | GameTypeOp::Sport(_) | GameTypeOp::Show(..) => Dj,
             },
             Command::Streaming(op) => match op {
                 StreamingOp::Status | StreamingOp::Tracks | StreamingOp::Service(_, ServiceOp::Status) => Viewer,
@@ -1836,6 +1844,22 @@ fn command(name: &str, p: &[String]) -> Result<Command, Refusal> {
                 [s] if words::is_sport(s) => GameTypeOp::Sport(Some(s.clone())),
                 _ => return Err(Refusal::Bad),
             },
+            Some("SHOW") => match &p[1..] {
+                [] | [_] => return Err(Refusal::Missing),
+                [what, on] => {
+                    let what = match what.to_ascii_uppercase().as_str() {
+                        "SCORE" => ShowWhat::Score,
+                        "CLOCK" => ShowWhat::Clock,
+                        _ => return Err(Refusal::Bad),
+                    };
+                    match on.to_ascii_uppercase().as_str() {
+                        "ON" => GameTypeOp::Show(what, true),
+                        "OFF" => GameTypeOp::Show(what, false),
+                        _ => return Err(Refusal::Bad),
+                    }
+                }
+                _ => return Err(Refusal::Bad),
+            },
             Some(_) => return Err(Refusal::Bad),
         }),
         "VENUE" => Command::Venue(match (p.first().map(|w| w.to_ascii_uppercase()).as_deref(), &p[1.min(p.len())..]) {
@@ -2654,6 +2678,7 @@ mod tests {
                     "LANE SET 1-10 NAME x",
                     "GAMETYPE LOAD {}",
                     "GAMETYPE SPORT NONE",
+                    "GAMETYPE SHOW SCORE OFF",
                     "STREAMING SPOTIFY LOGIN",
                     "STREAMING SPOTIFY LOGOUT",
                     "STREAMING LINK spotify:track:x",
