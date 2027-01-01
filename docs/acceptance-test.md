@@ -23,9 +23,9 @@ The steps are for the version this file came with: every change to OV DJ changes
 | Thing | For |
 |---|---|
 | The laptop with Fedora | parts A to F |
-| A second computer with Fedora (the Engine computer) | parts D and F |
+| A second computer with Fedora (the Engine computer) | parts D and F, and C2 if you have no box |
 | A Stream Deck (the XL is the one tried so far) | part B |
-| A phone, and a tablet if you have one | parts C and G |
+| A phone, and a tablet if you have one | parts C, D and G |
 | Wired headphones, and a USB sound card or a USB headset | A28 to A31, parts D and E |
 | A microphone (the laptop's own will do) | part D and E3 |
 | A USB stick, FAT or exFAT, with a name | part F |
@@ -1664,15 +1664,16 @@ Needs: a phone or a tablet, and the standard game. For steps 8 to 12 a box and o
 9. Point the camera at the second code and open the link. → The screen opens, with no PIN, and says whose device let it in. The laptop says
    which phone is in. Do it with an iPhone and with an Android phone.
 10. Read the same code with another phone (a photo of it will do). → It is asked for the PIN, and told that the code has been used.
-11. Pair that phone with the PIN, and make it **Admin** on the laptop. On it, press **⋯** and **Pair another device**, choose **Viewer**, and let another phone read it. → It is in, and only looks.
-12. On the phone, press **⋯** and **Paired devices**. → The laptop, the phones, the role of each, and **Stays** or how long is left of 6 hours. Press the cog of the other phone and
+11. Pair that phone with the PIN, and make it **Admin** on the laptop. On it, press **⋯** and **Pair another device**, choose **Viewer**. On the phone of step 9, press **⋯** and
+    **Forget this device…**, and let it read the new code. → It is in, and only looks.
+12. On the phone that is Admin, press **⋯** and **Paired devices**. → The laptop, the phones, the role of each, and **Stays** or how long is left of 6 hours. Press the cog of the other phone and
     **Keep this device**. → **Kept**. Then **Forget…** under its cog. → It asks first; then that phone asks for a PIN at once.
 
-### C2. What each role may do **[HW]**
+### C2. What each role may do **[HW] [2 PC]**
 
 Covers: RP-29, RP-240, DC-196, RW-64, SEC-2, SEC-69
 Needs: C1, and the standard game. An Engine that is not on the laptop: a box, or the Engine computer of D1. The laptop and the phone are paired with it, and the
-laptop is its only Admin.
+laptop is its only Admin. After D1: on the phone choose **Admin** for the laptop, and then on the laptop **DJ** for the phone.
 
 1. On the phone, press **⋯** and **Forget this device…**. → It asks first. Forget it.
 2. On the laptop, press **Pair another device** and choose **Viewer**. Pair the phone. Play a song on the laptop. → The phone shows it, and has no
@@ -1874,7 +1875,7 @@ outputs = [{ network = "desks" }]
 ### D1. Pair the desk with Engine **[HW] [2 PC]**
 
 Covers: DC-92, DC-93, RP-29, RP-30
-Needs: two computers and a phone. No device is paired with the Engine computer yet.
+Needs: two computers and a phone. No device is paired with the Engine computer: if one is, forget it in OV DJ Desktop on that computer, under **Paired devices**.
 
 1. On the laptop, write the Engine computer's address in **Setup › OV DJ Engine** and press **Connect**. → A dialog asks for the PIN, and
    says where it is. Press **Cancel**. → You are back with the Engine you had. Press **Connect** with the address once more.
@@ -1883,8 +1884,8 @@ Needs: two computers and a phone. No device is paired with the Engine computer y
 4. Load the standard game on the Engine computer, and press **Home goal** on the laptop. → The music comes from Engine.
 5. Quit and start OV DJ Desktop. → Connected, without a PIN.
 6. Run `ls -l ~/.config/ovdj-desktop/paired.json`. → Only you can read it.
-7. Press **Forget this computer** in **Setup › OV DJ Engine**. → It asks first, and then says that this is the only Admin. Pair the phone with Engine (C1), make it
-   **Admin** on the laptop, and press **Forget this computer** again. → The dialog asks for the PIN. Press **Esc**: every page says that this computer
+7. In **Setup › OV DJ Engine**, under **Paired devices**, press the cog of **This computer** and **Forget…**, and then **Forget**. → It says that this is the only Admin. Pair
+   the phone with Engine (C1), make it **Admin** under its cog on the laptop, and forget **This computer** again in the same way. → The dialog asks for the PIN. Press **Esc**: every page says that this computer
    is not known. Press that notice, and pair it with the PIN of step 2. → It is a **Volunteer**: only In-game and a little of Setup. On the phone, under
    **⋯ › Paired devices**, choose **DJ** for it. → Everything is back but the tab **Admin**. The tests after this one need it so.
 
@@ -2862,7 +2863,7 @@ Write **OK**, **Fail** or **Skipped**, and a few words.
 | B16 | Several controllers | laptop, two or more controllers [HW] | |
 | B17 | A mixing surface | laptop, a USB MIDI mixer [HW] | |
 | C1 | Open it and pair | laptop, phone or tablet; a box and two phones for steps 8–12 [HW] | |
-| C2 | What each role may do | laptop, phone or tablet [HW] | |
+| C2 | What each role may do | laptop, phone or tablet; a box or the Engine computer [HW] [2 PC] | |
 | C3 | Play a game from the screen | laptop, phone or tablet [HW] | |
 | C4 | Songs from the phone | laptop, phone or tablet [HW] | |
 | C5 | Setup on the screen: game type, new game and teams | laptop, phone or tablet [HW] | |
@@ -2876,7 +2877,7 @@ Write **OK**, **Fail** or **Skipped**, and a few words.
 | C13 | The check before a game on the screen | phone or tablet [HW] | |
 | C14 | Plan the songs on a tablet and a phone | tablet and phone [HW] | |
 | C15 | The landscape and the level meter on a tablet | iPad and phone, Spotify [HW] | |
-| D1 | Pair the desk with Engine | Engine computer, laptop [HW] [2 PC] | |
+| D1 | Pair the desk with Engine | Engine computer, laptop, phone [HW] [2 PC] | |
 | D2 | The headphones on the laptop | Engine computer, laptop, headphones [HW] [2 PC] | |
 | D3 | Talk to the arena | Engine computer, laptop, microphone [HW] [2 PC] | |
 | D4 | The network is bad | Engine computer, laptop [HW] [2 PC] | |
@@ -2903,7 +2904,7 @@ Write **OK**, **Fail** or **Skipped**, and a few words.
 | G3 | Another Wi-Fi name and password | Pi, phone [HW] | |
 | G4 | The kit on the venue's Wi-Fi | Pi, laptop, phone [HW] | |
 | G5 | Take the kit away | Pi [HW] | |
-| G6 | The list of what was played, on the kit | Pi, laptop [HW] [2 PC] | |
+| G6 | The list of what was played, on the kit | Pi, laptop, phone [HW] [2 PC] | |
 | G7 | A hand-over on the beat, on the Pi | Pi, laptop [HW] [2 PC] | |
 | G8 | Does the Pi keep up? | Pi [HW] | |
 | G9 | The kit from its card image | Pi, laptop, phone [HW] [2 PC] | |
