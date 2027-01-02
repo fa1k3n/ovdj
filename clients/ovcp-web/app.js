@@ -94,7 +94,8 @@ function setLanguage(lang, words, engine) { LANG = lang; WORDS = words || {}; EN
 /** One message of the engine's, `{id, values, text}` (a value may be one too), in the language used. */
 function messageText(m) {
   const words = ENGINE[m.id];
-  return words ? fillIn(words, m.values || {}, v => v && typeof v === 'object' ? messageText(v) : String(v)) : m.text;
+  const values = m.values || {};
+  return words ? fillIn(words, values.bus ? { ...values, bus: busName(values.bus) } : values, v => v && typeof v === 'object' ? messageText(v) : String(v)) : m.text;
 }
 /** What the engine told, with each text that has an ID in the language used: `K` beside `K_id` and `K_values`, `message` beside `id` and `values`. */
 function told(b) {
@@ -425,8 +426,10 @@ function setupNote(channels) {
  * second the sound effects'. Gives [{ch, name}] by their numbers; `channels`: the state's map.
  */
 function groupsOf(channels) {
-  return Object.keys(channels || {}).map(Number).sort((a, b) => a - b).map(ch => ({ ch, name: channels[ch].name && channels[ch].name !== `Channel ${ch}` ? channels[ch].name : tr('Bus {n}', { n: ch }) }));
+  return Object.keys(channels || {}).map(Number).sort((a, b) => a - b).map(ch => ({ ch, name: channels[ch].name && channels[ch].name !== `Channel ${ch}` ? busName(channels[ch].name) : tr('Bus {n}', { n: ch }) }));
 }
+/** A bus's name; the two that default.toml comes with are said in the screen's language (#910), one of the venue's own as it is. */
+function busName(name) { return name === 'Music' ? tr('Music') : name === 'Effects' ? tr('Effects') : name; }
 /** Where a new sound effect goes (`ch-layer`): in the second group, 10 above the highest lane there. Null without one. */
 function nextEffectAddr(channels) {
   const g = groupsOf(channels)[1];
@@ -727,7 +730,7 @@ function coverLayer(url) {
 
 if (typeof module !== 'undefined') {
   module.exports = { tappedTwice, kindOf, qrSvg, whoScored, whoTyped, wrongOwn, networkCommand, gameOn, beforeGame, troubleKeys, stillClosed, feedOf, feedText, split, quote, Framer, anyDucked, announceCommands, stopCommands, padCommand, newGameCommand, resendsItself, stopNowCommands, networkNow,
-    tr, languageOf, setLanguage, told, toldRefusal, stoppableLanes, stopOrder, groupsOf, nextUp, nextEffectAddr, gameTypePreview, gameTypeFile, gameTypeWords, gameTypeIn, refusalReason, laneSound, addToLane, removeFromLane, comingUp, entryNow, cueOnLane, laneMixes, planAdd, planMove, planTake, padLayout, sheetDefaultHeight, personName, readoutOrder,
+    tr, languageOf, setLanguage, told, toldRefusal, stoppableLanes, stopOrder, groupsOf, nextUp, nextEffectAddr, gameTypePreview, gameTypeFile, gameTypeWords, gameTypeIn, busName, messageText, refusalReason, laneSound, addToLane, removeFromLane, comingUp, entryNow, cueOnLane, laneMixes, planAdd, planMove, planTake, padLayout, sheetDefaultHeight, personName, readoutOrder,
     lineupState, startOf, waveBars, setupNote, laneTime, laneRuns, standbyPlan, teamsCommand, clockCommand, nextPeriod, nextPeriodText, formatLabel, formatBreak, handsOver, handOverOf, coverLayer, howOver, ARMS, spotifySays, accountOf };
 }
 if (typeof document === 'undefined') { /* loaded by the unit test */ } else begin();

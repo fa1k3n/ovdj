@@ -4,7 +4,7 @@ import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import { texts } from './words.mjs';
 const { tappedTwice, kindOf, qrSvg, whoScored, whoTyped, wrongOwn, networkCommand, gameOn, beforeGame, troubleKeys, stillClosed, feedOf, feedText, split, quote, Framer, anyDucked, announceCommands, stopCommands, padCommand, newGameCommand, resendsItself, stopNowCommands,
-  stoppableLanes, stopOrder, groupsOf, nextUp, nextEffectAddr, gameTypePreview, gameTypeFile, gameTypeWords, gameTypeIn, refusalReason, laneSound, addToLane, removeFromLane, comingUp, entryNow, cueOnLane, laneMixes, planAdd, planMove, planTake, padLayout, sheetDefaultHeight, personName, readoutOrder,
+  stoppableLanes, stopOrder, groupsOf, nextUp, nextEffectAddr, gameTypePreview, gameTypeFile, gameTypeWords, gameTypeIn, busName, messageText, refusalReason, laneSound, addToLane, removeFromLane, comingUp, entryNow, cueOnLane, laneMixes, planAdd, planMove, planTake, padLayout, sheetDefaultHeight, personName, readoutOrder,
   lineupState, startOf, waveBars, setupNote, laneTime, laneRuns, standbyPlan, teamsCommand, clockCommand, nextPeriod, nextPeriodText, formatLabel, formatBreak, handsOver, handOverOf, coverLayer, howOver, ARMS, spotifySays, accountOf,
   tr, languageOf, setLanguage, told, toldRefusal } = createRequire(import.meta.url)('../app.js');
 
@@ -311,9 +311,10 @@ assert.equal(gameTypePreview(gt, { ...plan, playing: ['1-60'] }).mustStop, true,
 assert.deepEqual(gameTypePreview(gt, { ...plan, replaced: [{ lane: '1-20', name: 'Match music', was: 'Match music' }] }).gone, ['1-60'], 'the same pad again is not gone');
 assert.equal(gameTypeFile('F10 poolspel – Höst'), 'f10-poolspel-host.json');
 assert.equal(gameTypeFile('  '), 'game-type.json');
-// #453: every game type with Swedish names has one for each of its lanes
-for (const g of JSON.parse(text('clients/ovcp-web/gametypes/index.json')).filter(g => g.sv)) {
+// #453, #910: every game type has Swedish names, and one for each of its lanes
+for (const g of JSON.parse(text('clients/ovcp-web/gametypes/index.json'))) {
   const file = JSON.parse(text('clients/ovcp-web/gametypes/' + g.file)), sv = gameTypeIn(file, g, 'sv');
+  assert.ok(g.sv, g.file);
   assert.deepEqual(Object.keys(g.sv.lanes).sort(), file.lanes.map(l => l.lane).sort(), g.file);
   assert.ok(g.sv.name && g.sv.description && g.sv.about, g.file);
   assert.deepEqual(sv.lanes.map(l => l.name), file.lanes.map(l => g.sv.lanes[l.lane]));
@@ -484,6 +485,9 @@ assert.equal(told(ended).message, engineSv['pfl.ended'].replace('{why}', engineS
 assert.equal(told({ warning: 'new words', warning_id: 'from.tomorrow', warning_values: {} }).warning, 'new words', 'an unknown message stays in words');
 assert.deepEqual(told({ id: 'g1', channels: { 1: { outputs: [{ error: 'x', error_id: 'output.gone', error_values: {} }] } } }).channels[1].outputs[0].error, engineSv['output.gone']);
 assert.deepEqual([toldRefusal(refused).text, toldRefusal(refused).refusal], ['X ERROR ' + engineSv['gametype.stop_music'].replace('{lanes}', '1-60'), 'gametype.stop_music']);
+// #910: the two buses of default.toml in Swedish, in the check's words too; the venue's own name as it is
+assert.deepEqual(groupsOf({ 1: { name: 'Music' }, 2: { name: 'Effects' }, 3: { name: 'Foyer' } }).map(g => g.name), ['Musik', 'Effekter', 'Foyer']);
+assert.equal(messageText({ id: 'check.sound.bus_muted', values: { bus: 'Music' } }), engineSv['check.sound.bus_muted'].replace('{bus}', 'Musik'));
 assert.equal(setupNote({}), webSv['No buses set up — see default.toml where Engine runs']);
 setLanguage('en');
 // RW-47: the check before a game (#401): the clock left standing yesterday is no game, one that moves is

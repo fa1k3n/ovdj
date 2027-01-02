@@ -160,7 +160,7 @@ try {
     await shot(page, 'net-moving');
     await page.waitForSelector('#conn.ok', { timeout: 9000 });
     await page.waitForSelector('#neterr', { state: 'visible' });
-    assert.match(await page.textContent('#neterr'), /^The kit could not join Norrvik Arena/);
+    assert.match(await page.textContent('#neterr'), /^Could not join Norrvik Arena, so Engine makes its own network again: check the password\.$/);
 
     await page.tap('[data-net=venue]'); await page.tap('[data-wifi=""]');
     await page.fill('#joinname', 'Hidden "one"'); await page.fill('#joinpass', 'venue1234'); await page.tap('#join');
@@ -451,7 +451,7 @@ try {
     assert.equal(await page.isDisabled('#gnext'), true, 'nothing is chosen');
     await page.tap('#gnets [data-wifi="Norrvik Arena"]'); await page.fill('#gvpass', 'wrong1234'); await shot(page, 'guide-3venue'); await page.tap('#gnext');
     await title("Now join the venue's Wi-Fi"); await shot(page, 'guide-4venue');
-    await title("The venue's Wi-Fi"); assert.match(await page.textContent('#gerr'), /could not join Norrvik Arena/); await shot(page, 'guide-wrong');
+    await title("The venue's Wi-Fi"); assert.match(await page.textContent('#gerr'), /Could not join Norrvik Arena/); await shot(page, 'guide-wrong');
     await page.fill('#gvpass', 'venue1234'); await page.tap('#gnext');
     await title("Now join the venue's Wi-Fi"); await page.waitForSelector('#guide', { state: 'hidden', timeout: 12000 });
     assert.match(await sent(), /NETWORK JOIN "?Norrvik Arena"? "?venue1234"? COUNTRY NO/);

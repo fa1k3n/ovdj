@@ -30,6 +30,8 @@
   "lane.with_spotify": "{lane} startade inte med {with}: bara en Spotify-låt kan spelas i taget",
   "matches.unreadable": "Spotify-låtarna som godkänts förut kan inte läsas: {why}",
   "network.common": "ett av de första lösenord som någon gissar: välj ett annat",
+  "network.join": "Engine kunde inte ansluta till {name} och har sitt eget nät igen: kontrollera lösenordet",
+  "network.join_open": "Engine kunde inte ansluta till {name} och har sitt eget nät igen",
   "network.lost": "nätverket {name} är borta, så Engine gör ett eget",
   "network.unchanged": "Nätverket ändrades inte",
   "notice.crash": "Engine startade om utan att ha stoppats: en krasch eller ett strömavbrott. Inget spelas förrän någon trycker.",

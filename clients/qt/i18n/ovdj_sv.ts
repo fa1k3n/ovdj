@@ -8171,6 +8171,14 @@
         <translation>på takten</translation>
     </message>
     <message>
+        <source>Music</source>
+        <translation>Musik</translation>
+    </message>
+    <message>
+        <source>Effects</source>
+        <translation>Effekter</translation>
+    </message>
+    <message>
         <source>a crossfade: tempos too far apart</source>
         <translation>en övertoning: för olika tempo</translation>
     </message>
