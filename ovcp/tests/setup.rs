@@ -105,7 +105,12 @@ fn the_log_says_why_each_connection_ended() {
     let free = || std::net::TcpListener::bind("127.0.0.1:0").unwrap().local_addr().unwrap().port();
     let (tcp, ws) = (free(), free());
     let mut c = Command::new(env!("CARGO_BIN_EXE_ovdj-engine"));
-    c.arg("--config").arg(&setup).arg("--data").arg(dir.path().join("data")).args(["--ws", &format!("127.0.0.1:{ws}"), "--listen", &format!("127.0.0.1:{tcp}")]);
+    c.arg("--config").arg(&setup).arg("--data").arg(dir.path().join("data")).args([
+        "--ws",
+        &format!("127.0.0.1:{ws}"),
+        "--listen",
+        &format!("127.0.0.1:{tcp}"),
+    ]);
     let mut engine = c.stderr(std::fs::File::create(&log).unwrap()).spawn().unwrap();
     let wait = |ms| std::thread::sleep(std::time::Duration::from_millis(ms));
     // each one comes when the one before it has gone, so the numbers are known: #1, #2 …
@@ -119,7 +124,9 @@ fn the_log_says_why_each_connection_ended() {
     let come = |port: u16| (0..200).find_map(|_| TcpStream::connect(("127.0.0.1", port)).inspect_err(|_| wait(50)).ok()).unwrap();
     let web = || {
         let mut sock = come(ws);
-        let ask = format!("GET /ovcp HTTP/1.1\r\nHost: 127.0.0.1:{ws}\r\nConnection: Upgrade\r\nUpgrade: websocket\r\nSec-WebSocket-Version: 13\r\nSec-WebSocket-Key: dGhlIHNhbXBsZSBub25jZQ==\r\n\r\n");
+        let ask = format!(
+            "GET /ovcp HTTP/1.1\r\nHost: 127.0.0.1:{ws}\r\nConnection: Upgrade\r\nUpgrade: websocket\r\nSec-WebSocket-Version: 13\r\nSec-WebSocket-Key: dGhlIHNhbXBsZSBub25jZQ==\r\n\r\n"
+        );
         sock.write_all(ask.as_bytes()).unwrap();
         let mut line = String::new();
         BufReader::new(sock.try_clone().unwrap()).read_line(&mut line).unwrap();
@@ -150,7 +157,15 @@ fn the_log_says_why_each_connection_ended() {
     let _ = (engine.kill(), engine.wait());
     let log = std::fs::read_to_string(&log).unwrap();
     let silent = "closed here, as nothing was heard from it for 15 s";
-    let want = ["the device closed it", "closed here, as it said BYE", "closed here, as it sent a line that is too long", "the device closed it", "the connection broke", silent, silent];
+    let want = [
+        "the device closed it",
+        "closed here, as it said BYE",
+        "closed here, as it sent a line that is too long",
+        "the device closed it",
+        "the connection broke",
+        silent,
+        silent,
+    ];
     for (n, (said, want)) in told.iter().zip(want).enumerate() {
         assert!(said.as_deref().is_some_and(|s| s.starts_with(want)), "#{}: {said:?}, not {want}: {log}", n + 1);
     }
