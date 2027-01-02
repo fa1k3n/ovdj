@@ -266,6 +266,7 @@ def take(source, back=False, unasked=False, by="screen"):
                 raise No("space")
             keep = {"version": version, "channel": head["channel"], "from": now, "by": by, "failed": was.get("failed", [])} | ({"key": own()} if head["channel"] == "own" else {})
             save(state="checking", **keep)
+            undeploy()  # one that was laid down and never started: this one takes its place
             shutil.rmtree(IMAGES, ignore_errors=True)
             contents(f, files, image(version))
             safe(IMAGES)
@@ -342,7 +343,8 @@ def undeploy():
         # a line for each system, and lines on it that are further in
         for i, line in enumerate(l for l in said if l[:1] in ("*", " ") and l[2:3] not in ("", " ")):
             if line.endswith("(staged)"):
-                subprocess.run(["ostree", "admin", "undeploy", str(i)], check=True)
+                # it says what it deleted: not in our own answer, which ovdj-kit reads
+                subprocess.run(["ostree", "admin", "undeploy", str(i)], check=True, stdout=sys.stderr)
                 return
     except (OSError, subprocess.CalledProcessError) as e:
         print(f"ovdj-update: what was laid down is still there, and the next start takes it: {e!r}", file=sys.stderr)
@@ -556,6 +558,7 @@ def main(args):
                 if s["state"] != "ready":
                     raise No("nothing")
                 s.pop("go", None)
+                undeploy()
                 save(**s | {"no": sorted({*s.get("no", []), s["version"]})})
         case ["stick", device]:
             with alone(2):
