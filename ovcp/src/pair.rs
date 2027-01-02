@@ -68,6 +68,8 @@ pub enum Way {
 struct Wrong {
     n: u32,
     last: u64,
+    /// When the one before that was.
+    before: u64,
 }
 
 impl Wrong {
@@ -77,7 +79,7 @@ impl Wrong {
             self.n = 0;
         }
         self.n = self.n.saturating_add(1);
-        self.last = now;
+        (self.before, self.last) = (self.last, now);
         // 5 minutes, then twice as long each time, at most an hour
         let times = (self.n / tries).saturating_sub(1).min(10);
         self.n.is_multiple_of(tries).then_some((PIN_MS << times).min(LONGEST_MS))
@@ -87,6 +89,8 @@ impl Wrong {
     fn take_back(&mut self, tries: u32) -> bool {
         let closed = self.n > 0 && self.n.is_multiple_of(tries);
         self.n = self.n.saturating_sub(1);
+        // or whoever logs in each day would never have their mistakes forgotten
+        self.last = self.before;
         closed
     }
 }
@@ -1473,7 +1477,7 @@ mod tests {
     }
 
     /// Whoever has a password of their own, and logs in between the guesses, is closed out as everybody is.
-    /// Requirements: RP-239, RP-245.
+    /// Requirements: RP-239, RP-247.
     #[test]
     fn a_right_password_does_not_hide_the_wrong_ones_at_another() {
         let boxed = || {
@@ -1512,6 +1516,18 @@ mod tests {
         });
         assert_eq!(guesses.count(), TRIES_OF_ALL as usize);
 
+        // a mistake is forgotten after a day, also by one who logs in each day
+        let (mut p, day) = (boxed(), FORGET_MS);
+        for _ in 1..TRIES {
+            p.try_password(Some("Vera"), "X", "a", 1).unwrap();
+        }
+        for i in 1..4 {
+            let is = p.try_password(Some("Vera"), "Mine", "a", i * day / 3).unwrap();
+            p.log_in(&is, "Vera", "Mine", None, "a", true, 7).unwrap();
+        }
+        p.try_password(Some("Vera"), "X", "a", day + 1).unwrap();
+        assert_eq!(p.password_shut("a", day + 1).0, 0);
+
         // right ones alone never close it, also the one that was the fifth; an Admin's clears it
         let mut p = boxed();
         for _ in 1..TRIES {
@@ -1529,7 +1545,7 @@ mod tests {
         assert_eq!(p.password_shut("a", 0), (0, false));
     }
 
-    /// Requirements: RP-245.
+    /// Requirements: RP-247.
     #[test]
     fn a_users_name_has_nothing_unseen_at_its_ends() {
         for name in ["Vera", "Åsa Öst", "Bench 2"] {
