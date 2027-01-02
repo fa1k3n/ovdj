@@ -171,7 +171,7 @@ class Panel(unittest.TestCase):
         page, lamp = panel.says(READY)
         self.assertEqual((texts(page), lamp), (["Ready", "10.42.0.1"], "on"), "the address, and not how many screens (the owner)")
         self.assertTrue(has(painted(page), "ovdj.local"))
-        self.assertIn("Klar", texts(panel.says(READY, sv=True)[0]))
+        self.assertIn("Redo", texts(panel.says(READY, sv=True)[0]))
         self.assertIn("no network", texts(panel.says(READY | {"addresses": []})[0]))
         two = READY | {"addresses": ["10.42.0.1", "192.168.100.200"], "update": "waiting"}
         self.assertEqual([panel.says(two, turn=t)[0]["foot"] for t in range(4)], ["10.42.0.1", "192.168.100.200", "A new version is waiting", "10.42.0.1"])

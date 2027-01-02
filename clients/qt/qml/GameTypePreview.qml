@@ -33,7 +33,7 @@ Item {
                       text: qsTr("It is a new game: the score, the clock and the game followed are cleared."); px: 13; color: Rink.warn }
                 Txt { objectName: "gametype-deck"; visible: v.p.kind === "preview" && !!v.p.deck; width: parent.width; wrapMode: Text.WordWrap; elide: Text.ElideNone
                       text: qsTr("The Stream Deck's keys change too."); px: 13; color: Rink.ink }
-                Txt { visible: v.p.kind === "preview"; u: true; px: 11; font.weight: Font.DemiBold; color: Rink.mute; text: qsTr("The lanes after") }
+                Txt { visible: v.p.kind === "preview"; u: true; px: 11; font.weight: Font.DemiBold; color: Rink.mute; text: qsTr("The shortcuts after") }
                 Flow { visible: v.p.kind === "preview"; width: parent.width; spacing: 8
                     Repeater { model: v.p.after || []
                         LaneChip { required property var modelData; name: modelData.name; icon: modelData.icon; tint: modelData.color; added: true } } }

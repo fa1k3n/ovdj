@@ -237,7 +237,7 @@ private slots:
         QCOMPARE(title("goals/rock-the-rink"), "Rock The Rink");
         QCOMPARE(title("pause/breathe_instrumental.mp3"), "Breathe Instrumental");
         QCOMPARE(title("arena/Blur - Song 2.flac"), "Blur – Song 2");
-        QCOMPARE(title("spotify:track:x"), "Spotify Track");
+        QCOMPARE(title("spotify:track:x"), "Spotify Song");
         QCOMPARE(mmss(112000), "1:52");
         QCOMPARE(clockInPeriod("27:13", 2), "7:13");
         QCOMPARE(clockInPeriod("12:00", 1), "12:00");
