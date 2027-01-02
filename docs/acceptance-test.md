@@ -2565,9 +2565,10 @@ nowhere but to its probes, no music plays, and nobody has earbuds in.
 - 10c. **Earbuds.** Choose **Headphones**, and play a song with the earbuds beside your ears first. → **Pass**: a comfortable level. If not, write down which way: `headphones` in `levels` gets another number.
 - 10d. **It holds.** With **Headphones** chosen, switch the box off and on, and pull the sound card out and put it back. → **Pass**: the same level each time, and never a loud moment. The box's
   display shows the choice for some seconds when it is changed, and **Setup › Sound** has the same on the phone and the laptop.
-- 10e. **Louder asks first** (#912). Take the probes off. Choose **Line (−10)** (from **Headphones** it asks too: say yes), play a song, and choose **Line (+4)**. → **Pass**: it asks "Music plays, and this is louder", and the list still says
-  **Line (−10)**. Press **Cancel**. → **Pass**: nothing has changed. Choose **Line (+4)** again and press **Change to Line (+4)**. → **Pass**: it is louder. Choose **Line (−10)**. → **Pass**: it is lower at once,
-  with no question. Do it on the laptop and on the phone. Then choose the level for what the box is plugged into.
+- 10e. **Louder asks first** (#912). Take the earbuds off and out, and connect an amplifier or a mixer with its volume turned down. Choose **Mic (−40)**, play a song, and choose **Line (−10)**.
+  → **Pass**: it asks "Music plays, and this is louder", and the list still says **Mic (−40)**. Press **Cancel**. → **Pass**: nothing has changed. Choose **Line (−10)** again and press **Change to Line (−10)**.
+  → **Pass**: the list says **Line (−10)**, and it is louder. Choose **Line (+4)**. → **Pass**: it asks again. Press **Change to Line (+4)**. → **Pass**: the list says so. It is louder only if 10b measured more there.
+  Choose **Mic (−40)**. → **Pass**: it is lower at once, with no question. Do it on the laptop and on the phone. Then choose the level for what the box is plugged into.
 
 **The headphones** (#773). Needs headphones in the laptop, and OV DJ Desktop paired with the box. Nothing is written in the box's `default.toml` first.
 - 11a. **They are there.** On the laptop, in **Setup › Sound › Headphones**, switch on **On this computer** and choose the headphones. → **Pass**: it says **Ready**, and **PFL** on a lane is no longer gray.
