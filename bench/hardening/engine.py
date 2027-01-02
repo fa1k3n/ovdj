@@ -320,7 +320,7 @@ class Client:
                 self.buf += data
 
     def line(self, l):
-        """One line: the framing of ovcp/README.md. 200 is a list to an empty line, 201 one line more, 400 the line sent."""
+        """One line: the framing of ovcp/OVCP.md. 200 is a list to an empty line, 201 one line more, 400 the line sent."""
         if self.partial:
             kind, head, body, req = self.partial
             if kind == "list" and l != "":

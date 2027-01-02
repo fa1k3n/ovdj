@@ -46,6 +46,8 @@ EMPTY=${OVDJ_EMPTY:-/usr/libexec/ovdj/ovdj-empty}
 
 die() { echo "ovdj-kit: $*" >&2; exit 1; }
 say() { echo "- $*"; }
+# What is in that user's folder is written as that user, never as root: whoever has got in as them may have put a link there (#891)
+theirs() { runuser -u $WHO -- "$@"; }
 # a program of the sound's, as the user whose sound it is
 in_sound() { runuser -u $WHO -- env XDG_RUNTIME_DIR="/run/user/$(id -u $WHO)" "$@"; }
 # To the user's own service manager, once it is up. Not systemctl -M ovdj@: that makes a login of its own, which fails while the
@@ -258,9 +260,8 @@ may_play() {
     done
     # PipeWire answers nobody without one, and Engine makes none, as a desktop's programs do
     if [ ! -s "$HOME_OF/.config/pulse/cookie" ]; then
-        mkdir -p "$HOME_OF/.config/pulse"
-        (umask 077; head -c 256 /dev/urandom >"$HOME_OF/.config/pulse/cookie")
-        chown -R $WHO: "$HOME_OF/.config/pulse"
+        # a new file in its place: what is there may be a pipe, which would wait for ever (#891)
+        theirs sh -c 'umask 077; mkdir -p "$1" && new=$(mktemp "$1/.cookie.XXXXXX") && head -c 256 /dev/urandom >"$new" && mv -fT "$new" "$1/cookie"' sh "$HOME_OF/.config/pulse" || say "PipeWire may not let OV DJ Engine in: there may be no sound"
     fi
 }
 
@@ -269,7 +270,7 @@ may_play() {
 headphones() {
     [ -f "$CONFIG" ] && [ ! -f "$HEARD" ] || return 0
     if ! grep -qE '^([^#]*[^#_[:alnum:]])?(pfl|network|headphones)([^_[:alnum:]]|$)' "$CONFIG"; then
-        runuser -u $WHO -- sed -i '$a\
+        theirs sed -i '$a\
 \
 # the headphones: what is listened to before the arena hears it goes to OV DJ Desktop on the laptop\
 [pfl]\
@@ -323,7 +324,7 @@ made() {
 }
 
 setup() {
-    local country='' name password new=''
+    local country='' name password new='' d
     [ -f "$OWN" ] && [ ! -f "$NEW" ] || new=yes
     name=$(kept "$OWN" ssid); password=$(kept "$OWN" psk)
     while [ $# -gt 0 ]; do
@@ -349,11 +350,15 @@ setup() {
     # the scoreboard's input (#533)
     systemd-sysusers ovdj-kit.conf
     usermod -aG gpio $WHO
-    mkdir -p "$HOME_OF/Music" "$(dirname "$CONFIG")"
-    cp -rn "$SHARE/music/." "$HOME_OF/Music/"
+    # what somebody has copied there with sudo is theirs too. Not what a stick has, which cannot be changed, and nothing that a link leads to
+    for d in Music .config; do
+        [ ! -d "$HOME_OF/$d" ] || find "$HOME_OF/$d" -xdev ! -path "$HOME_OF/Music/USB/*" -user root -execdir chown -h $WHO: {} +
+    done
+    theirs mkdir -p "$HOME_OF/Music" "$(dirname "$CONFIG")"
+    theirs cp -rn "$SHARE/music/." "$HOME_OF/Music/"
     say "the sample songs in /home/$WHO/Music"
     if [ ! -f "$CONFIG" ]; then
-        cat >"$CONFIG" <<EOF
+        theirs tee "$CONFIG" >/dev/null <<EOF
 # The kit's setup, written by ovdj-kit. All there is to set: /usr/share/ovdj/default.toml
 [paths]
 media = "/home/$WHO/Music"
@@ -379,11 +384,10 @@ outputs = [{ network = "desks" }]
 EOF
     fi
     headphones
-    mkdir -p "$HOME_OF/.config/wireplumber/wireplumber.conf.d"
-    cp "$SHARE/wireplumber.conf" "$HOME_OF/.config/wireplumber/wireplumber.conf.d/60-ovdj-kit.conf"
+    theirs mkdir -p "$HOME_OF/.config/wireplumber/wireplumber.conf.d"
+    theirs cp "$SHARE/wireplumber.conf" "$HOME_OF/.config/wireplumber/wireplumber.conf.d/60-ovdj-kit.conf"
     level_kept "$(level_now)" || die "the output levels cannot be read"
     may_play
-    chown -R $WHO: "$HOME_OF/Music" "$HOME_OF/.config"
 
     mkdir -p "$R/etc/sysctl.d"
     echo 'net.ipv4.ip_unprivileged_port_start=80' >"$R/etc/sysctl.d/60-ovdj-kit.conf"
@@ -539,7 +543,7 @@ level_now() {
 level_kept() {
     local volume mine="$HOME_OF/.config/wireplumber/wireplumber.conf.d/60-ovdj-kit.conf"
     # the user's own files win over that one, and an older version wrote full volume there. As that user: it is their folder
-    if grep -qs default-sink-volume "$mine"; then runuser -u $WHO -- sed -i /default-sink-volume/d "$mine" || return 1; fi
+    if [ -f "$mine" ] && grep -qs default-sink-volume "$mine"; then theirs sed -i /default-sink-volume/d "$mine" || return 1; fi
     volume=$(python3 "$SHARE/level.py" volume "$1") || return 1
     mkdir -p "$(dirname "$WIREPLUMBER")" || return 1
     printf '# Written by ovdj-kit at every start (#736): Output level %s\nwireplumber.settings = {\n  device.restore-routes = false\n  device.routes.default-sink-volume = %s\n}\n' \
@@ -576,7 +580,7 @@ sound() {
     [[ $1 != *[\"\\\|\&]* ]] || die "not an output's name: $1"
     [ "$1" = default ] || grep -qF -- "$1" <<<"$list" || die "no output $1. There are:
 $list"
-    sed -i "s|^output = .*|output = \"$1\"|" "$CONFIG"
+    theirs sed -i "s|^output = .*|output = \"$1\"|" "$CONFIG"
     as_ovdj restart ovdj-engine.service
     echo "OV DJ plays on $1"
 }
