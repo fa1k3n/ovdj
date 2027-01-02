@@ -7613,7 +7613,7 @@
     </message>
     <message>
         <source>let Break music play on by itself</source>
-        <translation>låt Break music spela vidare av sig själv</translation>
+        <translation>låt Pausmusik spela vidare av sig själv</translation>
     </message>
     <message>
         <source>save the game</source>
@@ -7717,7 +7717,7 @@
     </message>
     <message>
         <source>Break music plays on by itself.</source>
-        <translation>Break music spelar vidare av sig själv.</translation>
+        <translation>Pausmusik spelar vidare av sig själv.</translation>
     </message>
     <message>
         <source>Save the game</source>
