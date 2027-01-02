@@ -511,6 +511,111 @@ private slots:
         disconnect(c);
     }
 
+    /// Requirements: DC-30. A stop or Pause pressed again is a new press: music may have been started since (#880).
+    void aLostStopPressedAgainIsANewPress_data() {
+        QTest::addColumn<QString>("cmd");
+        QTest::addColumn<QString>("key");
+        QTest::newRow("Fade out") << "STOP 1-60 MIX 800" << "stop#1-60";
+        QTest::newRow("Stop now") << "STOP 1-60 MIX 0" << "stopnow#1-60";
+        QTest::newRow("Pause") << "PAUSE 1-60" << "pause";
+    }
+    void aLostStopPressedAgainIsANewPress() {
+        QFETCH(QString, cmd);
+        QFETCH(QString, key);
+        const auto press = [&] { key == "pause" ? game->pauseResume() : key.startsWith("stop#") ? game->stopMusic() : game->stopNow(); };
+        const auto sent = [&] { return fake->lines.filter(" " + cmd); };
+        const QJsonObject plays = fake->channels;
+        // the lane as it is when the press has arrived, and with the next song started
+        const auto lanes = [&](bool arrived) {
+            fake->channels = plays;
+            if (arrived) {
+                QJsonObject bus = plays["1"].toObject(), layers = bus["layers"].toObject(), lane = layers["60"].toObject(), fg = lane["foreground"].toObject();
+                fg["paused"] = true;
+                lane["foreground"] = key == "pause" ? QJsonValue(fg) : QJsonValue();
+                layers["60"] = lane;
+                bus["layers"] = layers;
+                fake->channels["1"] = bus;
+            }
+            fake->push("LANE", R"({"seq":1,"layer":"1-60","name":"Home goal"})");
+            return QTest::qWaitFor([&] { return (game->now()["cmd"].toString() == "PAUSE 1-60") == !arrived; }, 2000);
+        };
+        fake->hold = {cmd};
+        // the music plays when the mark comes, also when it is another song: the press is for that
+        press();
+        QTRY_COMPARE(sent().size(), 1);
+        QVERIFY(lanes(true));
+        QVERIFY(lanes(false));
+        QTRY_VERIFY_WITH_TIMEOUT(game->undelivered().contains(key), 4000);
+        press();
+        QTRY_COMPARE(sent().size(), 2);
+        QVERIFY(sent()[0].section(' ', 1, 1) != sent()[1].section(' ', 1, 1));
+        // the lanes show that it arrived: nothing is left to press again
+        QTRY_VERIFY_WITH_TIMEOUT(game->undelivered().contains(key), 4000);
+        QVERIFY(lanes(true));
+        QTRY_VERIFY(!game->undelivered().contains(key));
+    }
+
+    /// Requirements: DC-30. Stop now while nothing plays (a fade is heard) and lost: said, as the lanes cannot show it.
+    void aStopThatTheLanesCannotShowIsMarkedToo() {
+        fake->channels["1"] = QJsonDocument::fromJson(R"({"duck":1,"layers":{"60":{"name":"Home goal","foreground":null}}})").object();
+        fake->push("LANE", R"({"seq":1,"layer":"1-60","name":"Home goal"})");
+        QTRY_VERIFY(!game->now()["has"].toBool());
+        fake->hold = {"STOP"};
+        game->stopNow();
+        QVERIFY(gotCommand("STOP 1-60 MIX 0"));
+        QTRY_VERIFY_WITH_TIMEOUT(game->undelivered().contains("stopnow#1-60"), 4000);
+        fake->hold.clear();
+        game->stopNow();
+        QTRY_VERIFY(game->undelivered().isEmpty());
+    }
+
+    /// Requirements: DC-30. A song that waits where it was stopped (`HOLD`): the mark of a lost stop goes when the song is gone, and not before.
+    void aLostStopOfASongThatWaits() {
+        const auto lane = [&](const char *foreground) {
+            fake->channels["1"] = QJsonDocument::fromJson(QByteArray(R"({"duck":1,"layers":{"60":{"name":"Home goal","hold":true,"foreground":)") + foreground + "}}}").object();
+            fake->push("LANE", R"({"seq":1,"layer":"1-60","name":"Home goal"})");
+        };
+        lane(R"({"clip":"a","paused":true})");
+        QTRY_COMPARE(game->now()["cmd"].toString(), QString("RESUME 1-60"));
+        fake->hold = {"STOP"};
+        game->stopMusic();
+        QTRY_VERIFY_WITH_TIMEOUT(game->undelivered().contains("stop#1-60"), 4000);
+        QTest::qWait(600); // over some ticks
+        QVERIFY(game->undelivered().contains("stop#1-60"));
+        lane("null");
+        QTRY_VERIFY(game->undelivered().isEmpty());
+    }
+
+    /// Requirements: DC-30. Stop now is pressed for another lane than the one it is marked for: the mark goes.
+    void aPressClearsTheMarksOfItsButton() {
+        const auto lanes = [&](const char *second) {
+            fake->channels["1"] = QJsonDocument::fromJson(QByteArray(R"({"duck":1,"layers":{"20":{"name":"A","foreground":null},"60":{"name":"B","foreground":)") + second + "}}}").object();
+            fake->push("LANE", R"({"seq":1,"layer":"1-60","name":"B"})");
+        };
+        lanes("null");
+        QTRY_VERIFY(!game->now()["has"].toBool());
+        fake->hold = {"STOP"};
+        game->stopNow();
+        QTRY_VERIFY_WITH_TIMEOUT(game->undelivered().contains("stopnow#1-20"), 4000);
+        fake->hold.clear();
+        lanes(R"({"clip":"a","paused":false})");
+        QTRY_VERIFY(game->now()["has"].toBool());
+        game->stopNow();
+        QVERIFY(gotCommand("STOP 1-60 MIX 0"));
+        QTRY_VERIFY(game->undelivered().isEmpty());
+    }
+
+    /// Requirements: DC-30. Pressed again at once, and that one is answered: the first says nothing more.
+    void anOlderPressMarksNothing() {
+        fake->hold = {"STOP"};
+        game->stopNow();
+        QVERIFY(gotCommand("STOP 1-60 MIX 0"));
+        fake->hold.clear();
+        game->stopNow();
+        QTest::qWait(3600);
+        QVERIFY(game->undelivered().isEmpty());
+    }
+
     void stopAndAnnounceOnEveryChannel() {
         game->stopMusic();
         QVERIFY(gotCommand("STOP 1-60 MIX 800"));

@@ -490,26 +490,25 @@ try {
     await says('Not started');
   });
 
-  await check('RW-18 a press without a reply in 3 s says "not delivered"; pressing again resends the same REQ id, run once', async () => {
-    await hook('/fake/play?lane=1-40');
-    await page.waitForSelector('#pz:not([hidden])');
-    await hook('/fake/hold?cmd=STOP');
-    const n0 = (await log()).ran.length;
-    await page.click('#stop');
+  await check('RW-18 a press without a reply in 3 s says "not delivered"; a shortcut pressed again resends the same REQ id', async () => {
+    const pad = '[data-key="pad:1-50"]';
+    await hook('/fake/cue?lane=1-50&clip=goals/unstoppable');   // one more, for the checks after this
+    await hook('/fake/lose?cmd=PLAY');
+    await page.click(pad);
     const t0 = Date.now();
-    await page.waitForSelector('#stop.undelivered', { timeout: 4000 });
+    await page.waitForSelector(pad + '.undelivered', { timeout: 4000 });
     assert.ok(Date.now() - t0 > 2500, 'not before 3 s');
-    await shot('not-delivered');
     await sleep(1000);
-    const stops = () => log().then(l => l.ran.slice(n0).filter(c => c.startsWith('STOP')));
-    assert.deepEqual(await stops(), ['STOP 1-40 MIX 800'], 'not resent by itself');
-    await hook('/fake/hold?cmd=');
-    await page.click('#stop');
-    await page.waitForSelector('#stop:not(.undelivered)', { state: 'attached' });
-    const sent = (await log()).received.filter(r => r.cmd === 'STOP 1-40 MIX 800').slice(-2);
-    assert.equal(sent.length, 2, 'sent again, though the lane has stopped since');
-    assert.equal(sent[0].req, sent[1].req, 'the same REQ id');
-    assert.deepEqual(await stops(), ['STOP 1-40 MIX 800'], 'the server ran it once');
+    const sent = () => log().then(l => l.received.filter(r => r.cmd === 'PLAY 1-50'));
+    const n = (await sent()).length;
+    await hook('/fake/lose?cmd=');
+    await page.click(pad);
+    await page.waitForSelector(pad + '.playing:not(.undelivered)');
+    const all = await sent();
+    assert.equal(all.length, n + 1, 'not resent by itself');
+    assert.equal(all.at(-1).req, all.at(-2).req, 'the same REQ id');
+    await page.click('#stopnow');
+    await page.waitForSelector('#pz', { state: 'hidden' });
   });
 
   await check('RW-18 a pad whose reply is lost but whose song plays is not marked "not delivered"', async () => {
@@ -2261,6 +2260,112 @@ try {
     }
     await hook('/fake/stop?lane=1-40'); await hook('/fake/stop?lane=1-60');
     await p.context().close();
+  });
+
+  await check('RW-18 Stop now that is lost while only a fade is heard says so (#880)', async () => {
+    await hook('/fake/play?lane=1-40&clip=goals/unstoppable');
+    await page.waitForFunction(() => document.getElementById('pz').dataset.cmd === 'PAUSE 1-40' && !document.getElementById('pz').disabled);
+    await page.click('#stop');
+    await page.waitForFunction(() => document.getElementById('pz').disabled);
+    await hook('/fake/lose?cmd=STOP');
+    await page.click('#stopnow');
+    await page.waitForSelector('#stopnow.undelivered', { timeout: 4000 });
+    await hook('/fake/lose?cmd=');
+    await page.click('#stopnow');
+    await page.waitForSelector('#stopnow:not(.undelivered)', { state: 'attached' });
+  });
+
+  await check('RW-18 a mark goes when its press did arrive, also of a song that waits, and when its button is pressed for another lane (#880)', async () => {
+    const sounds = on => page.waitForFunction(on => document.getElementById('pz').disabled !== on, on), unmarked = b => page.waitForSelector(b + ':not(.undelivered)', { state: 'attached', timeout: 2000 });
+    const stops = () => log().then(l => l.ran.filter(c => c.startsWith('STOP 1-40')).length);
+    // it waits where it was stopped: a stop ends it, and the reply is lost
+    await hook('/fake/waits?lane=1-40&on=1');
+    try {
+      await hook('/fake/play?lane=1-40&clip=goals/unstoppable');
+      await page.waitForFunction(() => document.getElementById('pz').dataset.cmd === 'PAUSE 1-40');
+      await page.click('#stop');
+      await page.waitForFunction(() => document.getElementById('pz').dataset.cmd === 'RESUME 1-40');
+      await hook('/fake/lose?cmd=STOP');   // this one never arrives: the song waits still, and the mark stays
+      await page.click('#stop');
+      await page.waitForSelector('#stop.undelivered', { timeout: 4000 });
+      await sleep(1500);
+      assert.ok(await page.$('#stop.undelivered'), 'the song waits still');
+      await hook('/fake/lose?cmd=');
+      await hook('/fake/hold?cmd=STOP');
+      const n = await stops();
+      await page.click('#stop');
+      await sleep(3600);
+      assert.equal(await stops(), n + 1);
+      await unmarked('#stop');
+      await page.waitForSelector('#pz', { state: 'hidden' });
+    } finally { await hook('/fake/hold?cmd='); await hook('/fake/waits?lane=1-40&on=0'); }
+    // marked for a lane where only a fade was heard, and then pressed for another
+    await hook('/fake/play?lane=1-40&clip=goals/unstoppable');
+    await sounds(true);
+    await page.click('#stop');
+    await sounds(false);
+    await hook('/fake/lose?cmd=STOP');
+    await page.click('#stopnow');
+    await page.waitForSelector('#stopnow.undelivered', { timeout: 4000 });
+    await hook('/fake/lose?cmd=');
+    await hook('/fake/play?lane=1-40&clip=goals/unstoppable');
+    await sounds(true);
+    await page.click('#stopnow');
+    await unmarked('#stopnow');
+    await page.waitForSelector('#pz', { state: 'hidden' });
+    // pressed again and answered, and then the connection goes: the first press says nothing more
+    await hook('/fake/play?lane=1-40&clip=goals/unstoppable');
+    await sounds(true);
+    await hook('/fake/lose?cmd=STOP');
+    await page.click('#stopnow');
+    await page.waitForSelector('#stopnow.undelivered', { timeout: 4000 });
+    await hook('/fake/lose?cmd=');
+    await page.click('#stopnow');
+    await unmarked('#stopnow');
+    await hook('/fake/drop?ms=500');
+    await page.waitForSelector('#down:not([hidden])', { timeout: 5000 });
+    assert.equal(await page.$('#stopnow.undelivered'), null, 'the old press is over');
+    await page.waitForSelector('#down', { state: 'hidden', timeout: 8000 });
+  });
+
+  await check('RW-18 a stop or a pause that was lost is a new press when it is pressed again (#880)', async () => {
+    const ran = what => log().then(l => l.ran.filter(c => c.startsWith(what)).length);
+    for (const [button, what] of [['#stop', 'STOP 1-40 MIX 800'], ['#stopnow', 'STOP 1-40 MIX 0'], ['#pz', 'PAUSE 1-40']]) {
+      const key = button === '#pz' ? 'pause' : button.slice(1), marked = () => page.$eval(button, e => e.classList.contains('undelivered'));
+      const n0 = await ran(what), done = async (n, why) => { for (let i = 0; i < 40 && await ran(what) < n0 + n; i++) await sleep(50); assert.equal(await ran(what), n0 + n, `${key}: ${why}`); };
+      // it never arrives: the mark stays, and nothing is sent by itself
+      await hook('/fake/play?lane=1-40&clip=goals/unstoppable');
+      await page.waitForSelector('#pz:not([hidden]):not(:disabled)');
+      await hook('/fake/lose?cmd=' + what.split(' ')[0]);
+      await page.click(button);
+      await page.waitForSelector(button + '.undelivered', { timeout: 4000 });
+      if (button === '#stop') await shot('not-delivered');
+      await hook('/fake/lose?cmd=');
+      await sleep(500);
+      await done(0, 'not resent by itself');
+      await page.click(button);
+      await done(1, 'pressed again');
+      // it arrives and the reply is lost: nothing is left to press again
+      await hook(button === '#pz' ? '/fake/resume?lane=1-40' : '/fake/play?lane=1-40&clip=goals/unstoppable');
+      await page.waitForFunction(() => document.getElementById('pz').dataset.cmd === 'PAUSE 1-40' && !document.getElementById('pz').disabled);
+      await hook('/fake/hold?cmd=' + what.split(' ')[0]);
+      await page.click(button);
+      await done(2, 'it arrives');
+      await sleep(3400);
+      assert.equal(await marked(), false, `${key}: it did arrive`);
+      // and when music has started again meanwhile, the press is for that
+      await hook(button === '#pz' ? '/fake/resume?lane=1-40' : '/fake/play?lane=1-40&clip=goals/unstoppable');
+      await page.waitForFunction(() => document.getElementById('pz').dataset.cmd === 'PAUSE 1-40' && !document.getElementById('pz').disabled);
+      await page.click(button);
+      await done(3, 'the one before');
+      await hook(button === '#pz' ? '/fake/resume?lane=1-40' : '/fake/play?lane=1-40&clip=goals/unstoppable');
+      await page.waitForSelector(button + '.undelivered', { timeout: 4500 });
+      await page.click(button);
+      await done(4, 'the music that was started since is stopped');
+      await hook('/fake/hold?cmd=');
+      if (button === '#pz') await page.click('#stopnow');   // a paused song is still there
+      await page.waitForSelector('#pz', { state: 'hidden' });
+    }
   });
 
   await check('RW-03 every text can be read, 4.5 : 1 or more, in both looks (#905, #908, #914)', async () => {

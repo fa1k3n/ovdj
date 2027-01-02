@@ -384,6 +384,8 @@ signals:
 private:
     using Then = std::function<void(const OvcpMessage &)>;
     void act(const QString &cmd, const QString &what, const QString &key, Then then = {});
+    /// The marks of the stops and of Pause go when the lanes show that the press did arrive, its reply or not (#880).
+    void dropLanded();
     void onSubscribed(const QJsonObject &state);
     void onEvent(const QString &name, const QJsonObject &body);
     void applyState(const QJsonObject &st);
@@ -483,6 +485,7 @@ private:
     struct Nd {
         QString id, cmd;
         qint64 at;
+        OvcpRules::StopShows shows = OvcpRules::StopShows::Nothing; // of a stop: what its lane shows when it did arrive
     };
     struct Pressed {
         qint64 at;
@@ -490,6 +493,9 @@ private:
     };
     QHash<QString, Pressed> m_pressed; // by lane, what was last started or stopped from here (see tappedTwice)
     QHash<QString, Nd> m_nd;   // a press whose reply did not come within 3 s
+    QHash<QString, QString> m_lastPress; // each button's last press, by REQ id: an older one marks nothing
+    /// A press of Fade out or Stop now is about what is heard now: the button's older marks go, also of lanes it does not go to (#880).
+    void stopPress(const QString &key, const QString &what, const QStringList &cmds);
     QList<Nd> m_resend;        // read marks to send again after a reconnect
     QString musicChannel() const;
     QJsonObject m_points;

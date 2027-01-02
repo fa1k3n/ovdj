@@ -15,7 +15,7 @@
 // /fake/ovr?report=true (OVR's next report: its own score again, unless the score is kept by hand),
 // /fake/silence?ms= (a pulled cable: connections stay open but nothing is answered or sent, new ones hang; ms=0 ends it),
 // /fake/encrypted (a box on the venue's network, #664: plain http only leads on to https; ?back=1 ends it),
-// /fake/pinrole?role=dj (what the PIN gives), /fake/hold?cmd=PLAY (commands starting so run but their reply is lost; cmd= ends it),
+// /fake/waits?lane=1-60&on=1 (a stop of that lane leaves its song waiting, `HOLD`), /fake/pinrole?role=dj (what the PIN gives), /fake/hold?cmd=PLAY (commands starting so run but their reply is lost; cmd= ends it), /fake/lose?cmd=PLAY (they are lost on the way here, and do not run),
 // /fake/lag?ms=1500 (replies and events reach the screens that much later, as over a slow network; ms=0 ends it), /fake/log (JSON: the commands received and run),
 // /fake/roster?away=none (a line-up not published yet), /fake/pregame?mins=8 (the game starts in 8 min, 0–0),
 // /fake/update?state=waiting&version=1.1[&by=stick][&why=…] (a kit's update, #490: Setup › OV DJ Engine; POST /update takes a file),
@@ -626,6 +626,7 @@ function run(c, p) {
       lastStop = p.join(' ');
       setTimeout(() => {
         if (ln.suspended) { event('END', { layer: a, clip: ln.suspended.clip, reason: 'STOPPED' }); ln.played.unshift({ clip: ln.suspended.clip }); ln.suspended = null; event('WAITING', { layer: a, waiting: ln.waiting, played: ln.played }); }
+        else if (ln.hold && ln.foreground && !ln.foreground.paused) { ln.foreground.paused = true; event('PAUSE', { layer: a }); }   // it waits there; the next one ends it
         else endLane(a, 'STOPPED', p[2] === 'MIX' ? +p[3] : 0);
         if (!Object.values(channels).some(c => Object.values(c.layers).some(x => x.foreground && !x.foreground.paused))) event('HUSH', { fade: p[2] === 'MIX' ? +p[3] : 0 });
       });
@@ -802,7 +803,7 @@ function run(c, p) {
 }
 
 let storm = null;
-let silentUntil = 0, hold = '', lastStop = null, lagMs = 0;
+let silentUntil = 0, hold = '', lose = '', lastStop = null, lagMs = 0;
 const received = [], ran = [];
 const remembered = new Map();   // HELLO name (else the connection) → Map(REQ id → {reply, at})
 const lately = new Map();       // who has just paired, by the whole line → {reply, at, as}
@@ -816,6 +817,7 @@ function onLine(c, line) {
   const gt = /^(?:REQ \S+ )?GAMETYPE (?:LOAD|CHECK) (.*)$/i.exec(line.trim());
   c.raw = gt ? gt[1] : null;
   received.push({ req, cmd: p.join(' ') });
+  if (lose && p.join(' ').toUpperCase().startsWith(lose)) return;
   if ((p[0] || '').toUpperCase() === 'HELLO') {
     c.name = p[2] || null;
     // The same screen again: the older connection is closed.
@@ -935,8 +937,10 @@ const server = http.createServer((req, res) => {
     const q = Object.fromEntries(u.searchParams);
     switch (u.pathname) {
       case '/fake/silence': silentUntil = Date.now() + (+q.ms || 0); break;
+      case '/fake/waits': { const [c, l] = q.lane.split('-'); channels[c].layers[l].hold = q.on === '1'; event('LANE', { layer: q.lane, name: channels[c].layers[l].name }); break; }
       case '/fake/pinrole': pinRole = q.role; pinBy = null; break;
       case '/fake/hold': hold = (q.cmd || '').toUpperCase(); break;
+      case '/fake/lose': lose = (q.cmd || '').toUpperCase(); break;
       case '/fake/encrypted': encrypted = !q.back; refuseUntil = encrypted ? Infinity : 0; if (encrypted) for (const c of clients) c.sock.destroy(); break;
       case '/fake/lag': lagMs = +q.ms || 0; break;
       case '/fake/log': res.end(JSON.stringify({ received, ran, lastStop, score: match.score, session })); return;
@@ -1063,7 +1067,7 @@ const server = http.createServer((req, res) => {
       // nothing is cued or waits on the lane any more
       case '/fake/empty': { const [c, l] = q.lane.split('-'), ln = channels[c].layers[l]; for (let n = ln.waiting.length + !!ln.background; n > 0; n--) run({ topics: new Set(), seq: 0, send() {} }, ['CLEAR', q.lane, '1']); break; }
       case '/fake/stop': run({ topics: new Set(), seq: 0, send() {} }, ['STOP', q.lane]); break;
-      case '/fake/pause': run({ topics: new Set(), seq: 0, send() {} }, ['PAUSE', q.lane]); break;
+      case '/fake/pause': case '/fake/resume': run({ topics: new Set(), seq: 0, send() {} }, [u.pathname.slice(6).toUpperCase(), q.lane]); break;
       // a lane that carries on where it was, paused, goes on with ?clip=
       case '/fake/goeson': { const [c, l] = q.lane.split('-'); channels[c].layers[l].foreground = { clip: q.clip, position: 0, length: 60000, paused: true }; run({ topics: new Set(), seq: 0, send() {} }, ['RESUME', q.lane]); break; }
       // another device presses Announce, or ends it

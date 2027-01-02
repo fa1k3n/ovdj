@@ -212,6 +212,29 @@ function resendsItself(cmd) {
 }
 
 /**
+ * Whether a command pressed again after "not delivered" is a new press, with a REQ id of its own (#880). With the old id, the
+ * engine does nothing when the first did arrive, and music that was started since would play on. These say how it shall be,
+ * and not "once more", so they may arrive twice. One case is the worse for it: on a lane that waits where it was stopped
+ * (`HOLD`), two stops that both come late end its song. That a stop always stops goes before that.
+ */
+function sentAnew(cmd) {
+  return /^(STOP|PAUSE|RESUME) |^MIXER \d+ DUCK /.test(cmd);
+}
+
+/** Does the lane sound, is it covered, or is something on its way? Then a stop has something to do there. */
+const stoppable = lane => !!(lane.foreground || lane.suspended || 'delay' in lane || lane.coming || lane.started);
+
+/**
+ * A stop of this lane has arrived, its reply or not: nothing is left to stop, or the song waits where it was stopped (`HOLD`).
+ * A second stop of that one would end it.
+ */
+const stopLanded = lane => !lane || !stoppable(lane) || !!(lane.hold && lane.foreground && lane.foreground.paused);
+
+/** What the lane shows once a stop that is pressed now has arrived: 'stopped', 'gone' when it waits already, or '' when there is nothing to see. */
+const stopShows = lane => !lane || !stoppable(lane) ? '' : stopLanded(lane) ? 'gone' : 'stopped';
+const stopShown = (shows, lane) => shows === 'gone' ? !lane || !stoppable(lane) : shows === 'stopped' && stopLanded(lane);
+
+/**
  * The lanes that sound or are covered, as `ch-layer`, the lowest layer first on each channel. Fade out and Stop
  * now stop them one by one in this order: a covered lane is gone before the lane above it stops, so it never comes
  * back for a moment in between (a STOP takes one lane, as in CasparCG).
@@ -220,7 +243,7 @@ function stoppableLanes(channels) {
   const out = [];
   for (const c of Object.keys(channels).sort((a, b) => a - b)) {
     const layers = (channels[c] && channels[c].layers) || {};
-    for (const l of Object.keys(layers).sort((a, b) => a - b)) if (layers[l].foreground || layers[l].suspended || 'delay' in layers[l] || layers[l].coming || layers[l].started) out.push(`${c}-${l}`);
+    for (const l of Object.keys(layers).sort((a, b) => a - b)) if (stoppable(layers[l])) out.push(`${c}-${l}`);
   }
   return out;
 }
@@ -273,14 +296,6 @@ function networkNow(n) {
   const at = n.address ? tr('At {address} (ovdj.local)', n) : '';
   if (n.wifi === 'venue') return n.address ? [tr('On {venue}', n), at] : [tr('Joining {venue} …', n), tr('It may take a minute. If it cannot, its own network "{name}" comes back.', { name: n.own || '' })];
   return n.address ? [tr('On its own network, {own}', { own: n.own || '' }), at] : [tr('Starting its own network …'), ''];
-}
-
-/** STOP commands once each, a lane's first one kept, the lowest layer first on each channel. */
-function stopOrder(cmds) {
-  const lane = c => c.split(' ')[1].split('-').map(Number);
-  const seen = new Set(), out = [];
-  for (const c of cmds) { const a = c.split(' ')[1]; if (!seen.has(a)) { seen.add(a); out.push(c); } }
-  return out.sort((x, y) => { const [a, b] = [lane(x), lane(y)]; return a[0] - b[0] || a[1] - b[1]; });
 }
 
 /** Stop now: every sounding or covered lane at once, no fade (a wrong song is cut at once, sound effects too). */
@@ -745,7 +760,8 @@ function coverLayer(url) {
 
 if (typeof module !== 'undefined') {
   module.exports = { tappedTwice, kindOf, qrSvg, whoScored, whoTyped, wrongOwn, networkCommand, gameOn, beforeGame, troubleKeys, stillClosed, feedOf, feedText, split, quote, Framer, anyDucked, announceCommands, stopCommands, padCommand, newGameCommand, resendsItself, stopNowCommands, networkNow,
-    tr, languageOf, setLanguage, told, toldRefusal, stoppableLanes, stopOrder, groupsOf, nextUp, nextEffectAddr, gameTypePreview, gameTypeFile, gameTypeWords, gameTypeIn, busName, messageText, refusalReason, laneSound, addToLane, removeFromLane, comingUp, entryNow, cueOnLane, laneMixes, planAdd, planAddAll, isLink, linkSays, planMove, planTake, padLayout, sheetDefaultHeight, personName, readoutOrder,
+    tr, languageOf, setLanguage, told, toldRefusal, stoppableLanes, groupsOf, nextUp, nextEffectAddr, gameTypePreview, gameTypeFile, gameTypeWords, gameTypeIn, busName, messageText, refusalReason, laneSound, addToLane, removeFromLane, comingUp, entryNow, cueOnLane, laneMixes, planAdd, planAddAll, isLink, linkSays, planMove, planTake, padLayout, sheetDefaultHeight, personName, readoutOrder,
+    sentAnew, stopLanded, stopShows, stopShown,
     lineupState, startOf, waveBars, setupNote, laneTime, laneRuns, standbyPlan, teamsCommand, clockCommand, nextPeriod, nextPeriodText, formatLabel, formatBreak, handsOver, handOverOf, coverLayer, howOver, ARMS, spotifySays, accountOf };
 }
 if (typeof document === 'undefined') { /* loaded by the unit test */ } else begin();
@@ -912,6 +928,7 @@ function main() {
   let moving = null;   // the Wi-Fi the box was sent to from here, until it is found again
   let refused = 0;      // how often the page was reached and OVCP was not, over https (#664): from the third time on it is the browser
   const pending = new Map();
+  const lastPress = new Map();   // button key → the id of its last press: an older one says nothing more
   const ND = new Map();       // button key → {id, cmd, at}: a press whose reply did not come
   const resend = [];          // {id, cmd, at}: idempotent commands to send again after a reconnect
   // REQ ids new for each page load: the server remembers a screen's replies by its name for 60 s, so after a
@@ -1392,18 +1409,19 @@ function main() {
   /**
    * A press: send it, and say so when the server refuses. With `key` (the button's data-key), a reply not here
    * within 3 s marks that button "not delivered"; pressing it again resends with the same REQ id (within the
-   * server's 60 s), so if the first did arrive it does not run twice. Music commands are never resent by
-   * themselves (see resendsItself).
+   * server's 60 s), so if the first did arrive it does not run twice. Not the stops, Pause and Announce (see sentAnew).
+   * Music commands are never resent by themselves (see resendsItself).
    */
   const pressed = {};   // by lane, what was last started or stopped from here (see tappedTwice)
   async function act(cmd, what, key, wait = LATE_MS) {
     const old = key && ND.get(key);
-    const again = old && old.cmd === cmd && Date.now() - old.at < REMEMBER_MS;
+    const again = old && old.cmd === cmd && !sentAnew(cmd) && Date.now() - old.at < REMEMBER_MS;
     const id = again ? old.id : REQ + (++reqN);
     const at = again ? old.at : Date.now();
-    if (key) { ND.delete(key); render(); }
+    const [ch, l] = /^STOP (\d+)-(\d+) /.exec(cmd)?.slice(1) || [], shows = l ? stopShows(S.channels[ch]?.layers?.[l]) : '';
+    if (key) { ND.delete(key); lastPress.set(key, id); render(); }
     const late = () => {
-      if (key) { ND.set(key, { id, cmd, at }); render(); } else toast(tr('{what}: not delivered', { what: what || cmd }));
+      if (key) { if (lastPress.get(key) === id) { ND.set(key, { id, cmd, at, shows }); render(); } } else toast(tr('{what}: not delivered', { what: what || cmd }));
       if (resendsItself(cmd) && !resend.some(r => r.id === id)) resend.push({ id, cmd, at });
     };
     const t = setTimeout(late, wait);
@@ -2355,7 +2373,13 @@ function main() {
     const fades = all.find(x => S.leaving[x.addr] && S.leaving[x.addr].until > now);
     const coming = all.find(x => !x.lane.foreground && (x.lane.suspended || x.lane.coming || x.lane.started || 'delay' in x.lane));
     const x = top || coming || fades;
-    // a stop that was not delivered stays to be pressed again
+    const fg = top && top.lane.foreground, resumes = !!(fg && fg.paused);
+    const pause = fg ? `${resumes ? 'RESUME' : 'PAUSE'} ${top.addr}` : '';
+    // a mark goes when its press did arrive, though the reply was lost; a stop that did not stays to be pressed again (#880)
+    for (const [k, nd] of ND) {
+      const addr = /^stop(?:now)?#(.+)/.exec(k)?.[1];
+      if (addr ? stopShown(nd.shows, all.find(x => x.addr === addr)?.lane) : k === 'pause' && nd.cmd !== pause) ND.delete(k);
+    }
     const marked = [...ND.keys()].some(k => /^(pause|stop|stopnow)(#|$)/.test(k));
     const over = local.view !== 'game' || !$('drawer').hidden;
     document.body.classList.toggle('over', over);
@@ -2364,7 +2388,7 @@ function main() {
     quiet = !x;
     document.body.classList.toggle('heard', !!x || marked);
     drawCheck();
-    const fg = top && top.lane.foreground, clip = !x ? '' : fg ? fg.clip : x === fades ? S.leaving[x.addr].clip : laneView(x).clip || '';
+    const clip = !x ? '' : fg ? fg.clip : x === fades ? S.leaving[x.addr].clip : laneView(x).clip || '';
     if (barCover !== clip + coverRev) { barCover = clip + coverRev; $('nowcover').setAttribute('style', clip ? art(clip) : ''); }
     const text = (id, t) => { if ($(id).textContent !== t) $(id).textContent = t; };
     text('nowtitle', title(clip));
@@ -2373,9 +2397,9 @@ function main() {
     const pos = fg ? posNow(top.addr) : 0, len = fg ? fg.length || lenOf(top.addr, clip) : 0;
     text('nowleft', len ? tr('{time} left', { time: mmss(len - pos) }) : x && x === fades ? tr('Fades out') : '');
     $('nowrun').style.width = len ? Math.min(100, pos / len * 100) + '%' : '0';
-    const pz = $('pz'), resumes = !!(fg && fg.paused);
-    pz.disabled = !fg && !ND.has('pause');
-    if (fg) pz.dataset.cmd = `${resumes ? 'RESUME' : 'PAUSE'} ${top.addr}`;
+    const pz = $('pz');
+    pz.disabled = !fg;
+    if (fg) pz.dataset.cmd = pause;
     const html = `<svg viewBox="0 0 24 24"><path d="${resumes ? 'M7 4l13 8-13 8z' : 'M6 4h4v16H6zM14 4h4v16h-4z'}"/></svg><b>${resumes ? tr('Resume') : tr('Pause')}</b>`;
     if (pz.dataset.html !== html) { pz.innerHTML = html; pz.dataset.html = html; }
   }
@@ -2729,11 +2753,15 @@ function main() {
   const markOf = (key, c) => `${key}#${c.split(' ')[1]}`;
   $('ann').onclick = () => { for (const c of announceCommands(S.channels, local.duck)) act(c, tr('Announce'), markOf('ann', c)); };
   $('duck').oninput = e => { local.duck = +e.target.value; localStorage.setItem('rinkdj.duck', local.duck); $('duckpct').textContent = local.duck + '%'; drawAnn(); };
-  /** A press again sends a button's undelivered commands again too (same REQ id), even for lanes that stopped since. */
-  const withUndelivered = (key, cmds) => stopOrder([...[...ND].filter(([k]) => k.startsWith(key + '#')).map(([, v]) => v.cmd), ...cmds]);
   $('arms').onclick = e => { const b = e.target.closest('[data-arm]'); if (b) act(ARMS[b.dataset.arm], b.title, b.dataset.key); };
-  $('stop').onclick = () => { for (const c of withUndelivered('stop', stopCommands(S.channels))) act(c, tr('Fade out'), markOf('stop', c)); };
-  $('stopnow').onclick = () => { for (const c of withUndelivered('stopnow', stopNowCommands(S.channels))) act(c, tr('Stop now'), markOf('stopnow', c)); };
+  /** A press is about what is heard now: the button's older marks go, also of the lanes that it does not go to (#880). */
+  function stopPress(key, what, cmds) {
+    for (const m of [ND, lastPress]) for (const k of [...m.keys()]) if (k.startsWith(key + '#')) m.delete(k);
+    for (const c of cmds) act(c, what, markOf(key, c));
+    render();
+  }
+  $('stop').onclick = () => stopPress('stop', tr('Fade out'), stopCommands(S.channels));
+  $('stopnow').onclick = () => stopPress('stopnow', tr('Stop now'), stopNowCommands(S.channels));
   $('pz').onclick = e => { const c = e.currentTarget.dataset.cmd; if (c) act(c, c.startsWith('PAUSE') ? tr('Pause') : tr('Resume'), 'pause'); };
   $('newgame').onclick = async () => {
     if (Date.now() - local.armed >= ARM_MS) {
