@@ -136,6 +136,17 @@ bool OvcpGame::tappedTwice(const QString &addr) const {
     return p != m_pressed.cend() && steadyMs() - p->at < twiceMs && !(p->lost && (laneView(lane(addr)).st == "playing") != p->plays);
 }
 
+bool OvcpGame::inUse() const {
+    constexpr qint64 AnswerMs = 5000;
+    if (OvcpRules::sounds(m_channels) || OvcpRules::anyDucked(m_channels))
+        return true;
+    for (const QJsonValue &ch : m_channels)
+        for (const QJsonValue &lane : ch.toObject().value("layers").toObject())
+            if (lane.toObject().value("started").toBool())
+                return true;
+    return std::ranges::any_of(m_pressed, [now = steadyMs()](const Pressed &p) { return p.plays && !p.lost && now - p.at < AnswerMs; });
+}
+
 static QRegularExpressionMatch playsOrStops(const QString &cmd) {
     static const QRegularExpression re("^(PLAY|STOP) (\\d+-\\d+)(?!\\d| THEN)");
     return re.match(cmd);

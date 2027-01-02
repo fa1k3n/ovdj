@@ -193,7 +193,7 @@ int main(int argc, char **argv) {
     // another Engine while this one does not answer (#1021). A test says where to look
     const QString engines = qEnvironmentVariable("OVDJ_ENGINES", cli.isSet(autoOpt) || cli.isSet(checkOpt) ? "" : "127.0.0.1 ovdj.local");
     EngineFinder finder(&ovcp, engines.split(' ', Qt::SkipEmptyParts));
-    finder.setSounds([&] { return OvcpRules::sounds(ovcpGame.channels()) || OvcpRules::anyDucked(ovcpGame.channels()); });
+    finder.setSounds([&] { return ovcpGame.inUse(); });
     QObject::connect(&finder, &EngineFinder::toast, &ovcpViews, &OvcpViews::toast);
     QObject::connect(&finder, &EngineFinder::kept, &settings, &Settings::setOvcpAddress);
     QObject::connect(&settings, &Settings::ovcpAddressChanged, &ovcp, [&] {

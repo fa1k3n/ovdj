@@ -49,7 +49,8 @@ public:
     Q_INVOKABLE void goHome();
     /// This one is the one from now on.
     Q_INVOKABLE void stay();
-    /// Cancel in the PIN's dialog, where `before` was the last to let this computer in: gone back to for now only, when it was used for now, and
+    /// Cancel in the PIN's dialog. While another is used for now: to the one that is kept. Else `before`, the last to let this computer in, is
+    /// gone back to for now only, when it was used for now, and
     /// the address kept is as it was. False: this is no matter of ours, and `before` is the address again.
     Q_INVOKABLE bool cancel(const QString &before);
     /// This address was chosen in Setup: there is nothing to go back to.

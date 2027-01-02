@@ -238,7 +238,7 @@ void EngineFinder::goHome() {
 }
 
 bool EngineFinder::cancel(const QString &before) {
-    if (before == m_home) { // the one for now does not know this computer
+    if (!m_home.isEmpty()) { // the one for now does not know this computer: to the one that is kept, whatever there was before it (#1072)
         goHome();
         return true;
     }

@@ -283,6 +283,28 @@ private slots:
         QVERIFY(finder->cancel(client->before()));
         QCOMPARE(std::pair(client->address(), stored), std::pair(other.at(), other.at()));
     }
+
+    // #1072: what let this computer in last is neither the one that is kept nor the one for now
+    void cancelAtAPinGoesToTheKeptOneWhateverWasBefore() {
+        Engine third, other;
+        other.access = "none";
+        QTcpServer nobody; // an address where nothing answers: it takes the connection and says nothing
+        QVERIFY(nobody.listen(QHostAddress::LocalHost));
+        const QString kept = QString("127.0.0.1:%1").arg(nobody.serverPort());
+        begin(third.at(), {other.at()});
+        QTRY_COMPARE(client->access(), "full");
+        QString stored = third.at();
+        const auto choose = [&](const QString &a) { stored = a, finder->chosen(a), client->setAddress(a); };
+        connect(finder, &EngineFinder::kept, this, choose);
+        choose(kept);
+        QTRY_VERIFY(!finder->seen().isEmpty());
+        finder->use(other.at());
+        QTRY_COMPARE(client->access(), "none");
+        QCOMPARE(client->before(), third.at());
+        QVERIFY(finder->cancel(client->before()));
+        QCOMPARE(std::pair(client->address(), stored), std::pair(kept, kept));
+        QVERIFY(finder->home().isEmpty());
+    }
 };
 
 QTEST_GUILESS_MAIN(TestEngineFinder)
