@@ -2129,7 +2129,7 @@ impl Hub {
                 (c.screen, c.key) = (None, None);
                 if !c.trusted {
                     (c.role, c.over) = (None, true);
-                    out.close.push(*i);
+                    out.close.push((*i, "its device was logged out"));
                 }
             }
             self.replies.remove(&key_of(&screen, false));
@@ -6100,7 +6100,7 @@ mod tests {
         h.line(admin, "USER ROLE Anna DJ", 0);
         assert_eq!(worked(&mut h, asked, Done::Hashed(hashed("c")))[0], "403 USER ERROR");
         let out = h.line(admin, "USER LOGOUT Anna", 0);
-        assert!(out.close.contains(&one) && !h.let_in(one));
+        assert!(out.close.iter().any(|(i, _)| *i == one) && !h.let_in(one));
         assert!(lines(&out).iter().any(|l| l.contains(r#""why":"user""#)));
         // the user is there still, until they are removed
         let two = desk(&mut h);
