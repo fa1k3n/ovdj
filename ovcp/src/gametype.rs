@@ -1313,6 +1313,8 @@ mod tests {
         assert_eq!((&h.core.show, &h.core.sport), (&Shown { score: false, clock: false }, &None));
         let lanes = &h.core.channels[&1].lanes;
         assert!(lanes.iter().all(|(n, l)| l.auto && (*n == 90) != (l.looping && l.shuffle && l.resume)));
+        // on the beat, or a crossfade where two songs do not fit (#1026); the countdown is one song, as it is
+        assert!(lanes.iter().all(|(n, l)| (l.beats, l.mix) == if *n == 90 { (None, 0) } else { (Some(8), 2_000) }));
         let info = |h: &mut Hub| serde_json::from_str::<Value>(&h.line(id, "INFO", 9_500).lines.last().unwrap().1).unwrap();
         let plays = |h: &mut Hub| {
             let st = info(h);

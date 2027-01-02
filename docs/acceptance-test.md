@@ -1404,7 +1404,7 @@ Needs: some songs in the music folder, one with a countdown of 10 seconds if you
 1. In **Sessions**, start from **Party**. → **In-game** has **Afterglow**, **Mingle**, **Groove**, **Sing-along**, **Party**, **Peak** and **Countdown**, on
    a plain background, on the phone too. There is no score, no clock and no Game sheet.
 2. Give **Mingle** and **Party** some songs, and **Countdown** one. Press **Mingle** and then **Party**. → Party covers Mingle. Stop Party. → Mingle
-   comes back. Is it right for a party that each song ends before the next one begins?
+   comes back. Let a song in Mingle play to its end. → The next one comes in on the beat, or in a crossfade where the two do not fit.
 3. Open **Automation & Alerts**. → **Play a lane at a time** is there, for **Countdown** at 23:59:50, and off.
 4. Set the time to two minutes from now, with seconds (such as 20:15:30), turn it on and press **Mingle**. → At that second **Countdown** covers
    Mingle, which comes back after it. Set the time to two minutes from now again. → It comes once more, from its start.

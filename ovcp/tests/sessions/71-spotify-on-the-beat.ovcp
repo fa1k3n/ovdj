@@ -1,0 +1,26 @@
+# Requirements: RP-53, RP-206
+# #1026: a lane on the beat with Spotify songs, as in the Party preset, is not refused. Spotify is never on the beat: one song fades out over half
+# the crossfade and then the next one in, so that two are never heard together.
+channel 1
+lane 1-20 "Mingle"
+>> STREAMING SPOTIFY LOGIN
+>> STREAMING SPOTIFY CODE http://127.0.0.1:8898/login?code=c&state=sim
+>> STREAMING LINK https://open.spotify.com/album/4uLU6hMCjMI75M1A2tKUQC
+>> LANE SET 1-20 AUTO ON MIX BEAT 8 MIX 2000
+>> LOADBG 1-20 spotify:track:1uLU6hMCjMI75M1A2tKUQC
+>> LOADBG 1-20 spotify:track:2uLU6hMCjMI75M1A2tKUQC
+> INFO 1-20
+< 201 INFO OK
+<~ {"mix":{"beat":8,"length":2000},"match":"SPOTIFY","joins":[null,"SPOTIFY"]}
+>> PLAY 1-20
+>> SUBSCRIBE STATE
+@ +178999
+@ +1500
+< 101 END
+< {"layer":"1-20","clip":"spotify:track:1uLU6hMCjMI75M1A2tKUQC","reason":"FINISHED","fade":1000}
+< 101 WAITING
+< ...
+< 101 PLAY
+< {"layer":"1-20","clip":"spotify:track:2uLU6hMCjMI75M1A2tKUQC","position":0,"length":182000,"mix":"dip"}
+< 101 BEATS
+< ...
