@@ -1522,7 +1522,11 @@ function main() {
     if ('network' in st) S.network = st.network;
     if ('update' in st) S.update = st.update;
     if (st.streaming) S.spotify = st.streaming.spotify || null;
-    if ('outputlevel' in st) S.level = st.outputlevel && st.outputlevel.level;
+    if ('outputlevel' in st) {
+      const level = st.outputlevel && st.outputlevel.level;
+      if (level !== S.level) louder = null;   // changed by somebody else while the connection was away (#1046)
+      S.level = level;
+    }
     if ('sport' in st || 'points' in st) { S.sport = st.sport || ''; S.show = shownOf(st.show); }   // the whole state: without a sport, there is none (#441)
     if (st.channels) {
       S.stated = true;
