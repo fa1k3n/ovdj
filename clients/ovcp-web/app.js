@@ -3300,6 +3300,7 @@ function main() {
   function drawEngine() {
     $('engupdate').hidden = !S.update && !sending;
     drawHealth();
+    FreeSoftware.draw($, S.update);   // free.js
     const s = engineSays(S.update || {});
     $('engtitle').textContent = s.title; $('engtitle').className = s.tone || '';
     $('engtext').textContent = s.text;

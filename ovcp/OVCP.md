@@ -1099,7 +1099,7 @@ The engine on a portable box. On every other computer these are `501`. `OUTPUTLE
 
 | Command | Reply |
 |---|---|
-| `UPDATE` | (#490) `201` and `{"state","version","from","why","by":"screen"\|"stick","at","running","arch","port","quiet"}` |
+| `UPDATE` | (#490) `201` and `{"state","version","from","why","by":"screen"\|"stick","at","running","arch","port","quiet","source"}`. `source` is the address where the source of the version that runs is, left out when its image does not say (#991) |
 | `UPDATE INSTALL` | `202`: installed when nothing plays and no game is on. `403` unless one is `ready` |
 | `UPDATE LATER` | `202`: it stays, `ready`. `403` unless one is `waiting` |
 | `NETWORK` | (#147) `201` and `{"wifi":"own"\|"venue","own","venue","password","address","country","new","qr"}` |
