@@ -15,6 +15,7 @@
 #include <QTcpSocket>
 #include <QTemporaryDir>
 #include <QTest>
+#include <QTimer>
 
 static const char *State = R"({"seq":0,"rev":3,"channels":{"1":{"mastervolume":1.0,"duck":1.0,"curve":"SQUARE","layers":{"20":{"name":"Break music","resume":true},"60":{"name":"Home goal","resume":false}}},"2":{"layers":{"10":{"name":"Crowd SFX","resume":false}}}},"match":{"score":{"home":0,"away":0},"events":[{"id":"0724-goal-TBY","type":"goal"}]},"session":{"name":null,"modified":false},"warning":null})";
 
@@ -588,6 +589,46 @@ private slots:
         QTRY_COMPARE(client->access(), "none");
         QTest::qWait(200);
         QCOMPARE(fake->lines.filter(" PAIR 111111 ").size(), 1);
+    }
+
+    /// DC-201: the same PIN written once more while it is asked again, and the answer is lost twice.
+    void thePinWrittenAgainIsTheSameQuestion() {
+        delete client;
+        client = new OvcpClient;
+        client->setName("desktop-test");
+        fake->lines.clear();
+        fake->pin = "654321";
+        client->setAddress(fake->address());
+        client->start();
+        QTRY_COMPARE(client->access(), "none");
+        QSignalSpy refused(client, &OvcpClient::pairRefused);
+        int again = 0;
+        connect(client, &OvcpClient::accessChanged, client, [&] {
+            if (client->access() == "none" && fake->loses == 1 && !again++)
+                QTimer::singleShot(0, client, [&] { client->pair("654 321"); });
+        });
+        fake->loses = 2;
+        client->pair("654321");
+        QTRY_COMPARE_WITH_TIMEOUT(client->access(), "full", 15000);
+        QCOMPARE(again, 1);
+        QTest::qWait(200);
+        QCOMPARE(refused.size(), 0);
+        const QStringList asked = fake->lines.filter(" PAIR 654321 ");
+        QCOMPARE(asked.size(), 3);
+        QCOMPARE(QSet<QString>(asked.begin(), asked.end()).size(), 1);
+    }
+
+    /// DC-201: also as somebody may write it.
+    void noPinIsInTheTerminal() {
+        ready();
+        QSignalSpy sent(client, &OvcpClient::sentLine);
+        for (const char *l : {"PAIR 135791 x", "PAIR \"135791\" x", "REQ a-1 pair 135791 x", "REQ bad!id PAIR 135791 x", "PAIR K7QM2XWD9RTB4HNC x"})
+            client->send(l);
+        client->send("PAIR ROLE DJ");
+        QCOMPARE(sent.size(), 6);
+        for (int i = 0; i < 5; ++i)
+            QVERIFY2(!sent[i][0].toString().contains(QRegularExpression("135791|K7QM")) && sent[i][0].toString().endsWith("… x"), qPrintable(sent[i][0].toString()));
+        QCOMPARE(sent[5][0].toString(), "PAIR ROLE DJ");
     }
 
     /// DC-201, SEC-36: another one answers on the next connection, with a key of its own: it does not get the PIN.
