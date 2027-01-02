@@ -35,6 +35,8 @@ pub(crate) struct Waiting {
     went: Notify,
     /// Too much: close it.
     pub over: Notify,
+    /// Why OV DJ Engine closed it, if it did (#1024).
+    pub why: std::sync::OnceLock<&'static str>,
 }
 
 impl Waiting {
@@ -220,7 +222,7 @@ impl Shared {
             text.shrink_to_fit();
             if let Some(tx) = senders.get(&id) {
                 if tx.waiting.bytes.fetch_add(Waiting::size(&text), Ordering::Relaxed) > BEHIND {
-                    eprintln!("#{id} does not read what is sent to it: closed");
+                    let _ = tx.waiting.why.set("it does not read what is sent to it");
                     tx.waiting.over.notify_one();
                     senders.remove(&id);
                     continue;
@@ -228,8 +230,9 @@ impl Shared {
                 let _ = tx.to.send(Some(text));
             }
         }
-        for id in out.close {
+        for (id, why) in out.close {
             if let Some(tx) = senders.get(&id) {
+                let _ = tx.waiting.why.set(why);
                 let _ = tx.to.send(None);
             }
         }

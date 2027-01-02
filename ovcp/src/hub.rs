@@ -17,6 +17,7 @@ use crate::gametype;
 use crate::grid::Grid;
 use crate::health::{self, Health};
 use crate::instance::Saved;
+use crate::lately::Lately;
 use crate::line::{
     self, Addr, AutomationOp, Command, GameTypeOp, LaneOp, NetworkOp, OutputLevel, PairWith, PasswordOp, Refusal, Secret, ServiceOp, SessionOp,
     ShowWhat, StreamingOp, Then, Topic, UpdateOp, UserOp, Uses, VenueOp,
@@ -45,8 +46,8 @@ pub const REMEMBER_MS: u64 = 60_000;
 pub struct Out {
     pub lines: Vec<(Id, String)>,
     pub audio: Vec<Audio>,
-    /// Connections to close: after BYE, or taken over by a screen with the same name.
-    pub close: Vec<Id>,
+    /// Connections to close, and why, for the log (#1024).
+    pub close: Vec<(Id, &'static str)>,
     /// Work for the Spotify edge; its answer comes back through [`Hub::spotify_done`].
     pub jobs: Vec<Job>,
     /// What went wrong, for [`crate::server::Shared::set_notices`] (#404).
@@ -400,6 +401,8 @@ pub struct Hub {
     pub secure_ports: Option<(u16, u16)>,
     /// Pairings refused, for the log (#802).
     refused: Seldom,
+    /// Who has paired in the last minute.
+    lately: Lately,
     /// It is said that wrong passwords have closed that way in.
     told_shut: Option<(String, bool)>,
     /// The lanes that play what a Volunteer started.
@@ -471,6 +474,7 @@ impl Hub {
             sound_port: None,
             secure_ports: None,
             refused: Seldom::after(5),
+            lately: Lately::new(REMEMBER_MS),
             told_shut: None,
             volunteers: HashSet::new(),
             coming_is_a_volunteers: false,
@@ -944,7 +948,14 @@ impl Hub {
                 w.answer = id;
                 return out;
             }
+            if matches!(r.cmd, Ok(Command::Pair(_)))
+                && let Some(lines) = self.paired_lately(id, req, &r.text)
+            {
+                out.lines.extend(lines.into_iter().map(|l| (id, l)));
+                return out;
+            }
         }
+        let pairs = matches!(r.cmd, Ok(Command::Pair(_)));
         let mut fx = Fx::default();
         let (told, health) = (out.audio.len(), matches!(&r.cmd, Ok(Command::Subscribe(t)) if t.contains(&Topic::Health)));
         let (mut asked, mut was) = (None, None);
@@ -983,6 +994,10 @@ impl Hub {
             reply[0] = format!("RES {req} {}", reply[0]);
             let key = self.key(id);
             self.replies.entry(key).or_default().insert(req.clone(), (reply.clone(), now));
+            if pairs && done {
+                let c = &self.clients[&id];
+                self.lately.keep(req, &r.text, &c.from, c.secure, &reply, now);
+            }
         }
         out.lines.extend(reply.into_iter().map(|l| (id, l)));
         self.send(fx, &mut out);
@@ -1296,7 +1311,12 @@ impl Hub {
                     // On the server's own machine a token is not needed.
                     _ if c.trusted => {}
                     // A token not known (forgotten with UNPAIR), or another screen's: pair again.
-                    Some(_) => return vec![format!("503 {name} FAILED")],
+                    Some(_) => {
+                        if self.refused.write(now) {
+                            eprintln!("#{id} {who:?} is not let in: its token is not known here, and it has to pair again");
+                        }
+                        return vec![format!("503 {name} FAILED")];
+                    }
                     // Not paired: it may pair, but not take a name (nor a screen's place, nor its replies).
                     None if c.role.is_none() => return hello(None),
                     // Paired on this connection, it has the name that it paired with and no other (#855).
@@ -1310,7 +1330,7 @@ impl Hub {
                 let older: Vec<Id> = self.clients.iter().filter(|(i, c)| older(i, c)).map(|(i, _)| *i).collect();
                 for o in older {
                     self.clients.remove(&o);
-                    out.close.push(o);
+                    out.close.push((o, "the same device has come again on another connection"));
                 }
                 let mine = self.replies.remove(&format!("#{id}")).unwrap_or_default();
                 self.replies.entry(key_of(&who, own)).or_default().extend(mine);
@@ -1508,7 +1528,7 @@ impl Hub {
                 // Its connections end; from another computer it must pair again.
                 for (i, c) in &self.clients {
                     if c.screen.as_deref() == Some(&screen) && !c.trusted {
-                        out.close.push(*i);
+                        out.close.push((*i, "its device was forgotten"));
                     }
                 }
                 for c in self.clients.values_mut() {
@@ -1576,7 +1596,7 @@ impl Hub {
             }
             Command::Version => vec![ok(201), crate::SERVER.into()],
             Command::Bye => {
-                out.close.push(id);
+                out.close.push((id, "it said BYE"));
                 vec![ok(202)]
             }
             Command::NotBuilt => vec![format!("501 {name} FAILED")],
@@ -2118,6 +2138,18 @@ impl Hub {
         }
     }
 
+    /// What this connection is answered when it asks to be paired as one that was a moment ago (#1024), and it is let in as that device.
+    fn paired_lately(&mut self, id: Id, req: &str, text: &str) -> Option<Vec<String>> {
+        let c = &self.clients[&id];
+        let secure = c.secure;
+        let (token, lines) = self.lately.answer(req, text, &c.from, secure, self.at)?;
+        // not when it has been forgotten since
+        let (name, role) = self.pairing.screen(&token, secure).map(|s| (s.name.clone(), s.role))?;
+        self.let_in_as(id, &name, &token, role);
+        eprintln!("the device {name:?} had not heard that it was paired, and is told again");
+        Some(lines)
+    }
+
     /// A screen has paired by a PIN or a link, with a name of its own: the reply's JSON.
     fn paired_as(&mut self, id: Id, p: &pair::Paired, fx: &mut Fx, out: &mut Out) -> String {
         self.save_screens(out);
@@ -2145,7 +2177,7 @@ impl Hub {
                 (c.screen, c.key) = (None, None);
                 if !c.trusted {
                     (c.role, c.over) = (None, true);
-                    out.close.push(*i);
+                    out.close.push((*i, "its device has paired anew"));
                 }
             }
         }
@@ -3513,6 +3545,7 @@ impl Hub {
         for m in self.replies.values_mut() {
             m.retain(|_, (_, at)| now.saturating_sub(*at) < REMEMBER_MS);
         }
+        self.lately.forget_old(now);
         out
     }
 }

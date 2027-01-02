@@ -15,7 +15,7 @@
 // /fake/ovr?report=true (OVR's next report: its own score again, unless the score is kept by hand),
 // /fake/silence?ms= (a pulled cable: connections stay open but nothing is answered or sent, new ones hang; ms=0 ends it),
 // /fake/encrypted (a box on the venue's network, #664: plain http only leads on to https; ?back=1 ends it),
-// /fake/hold?cmd=PLAY (commands starting so run but their reply is lost; cmd= ends it),
+// /fake/pinrole?role=dj (what the PIN gives), /fake/hold?cmd=PLAY (commands starting so run but their reply is lost; cmd= ends it),
 // /fake/lag?ms=1500 (replies and events reach the screens that much later, as over a slow network; ms=0 ends it), /fake/log (JSON: the commands received and run),
 // /fake/roster?away=none (a line-up not published yet), /fake/pregame?mins=8 (the game starts in 8 min, 0–0),
 // /fake/update?state=waiting&version=1.1[&by=stick][&why=…] (a kit's update, #490: Setup › OV DJ Engine; POST /update takes a file),
@@ -805,6 +805,7 @@ let storm = null;
 let silentUntil = 0, hold = '', lastStop = null, lagMs = 0;
 const received = [], ran = [];
 const remembered = new Map();   // HELLO name (else the connection) → Map(REQ id → {reply, at})
+const lately = new Map();       // who has just paired, by the whole line → {reply, at, as}
 const silent = () => Date.now() < silentUntil;
 
 function onLine(c, line) {
@@ -824,11 +825,14 @@ function onLine(c, line) {
   const mem = remembered.get(key) || new Map(); remembered.set(key, mem);
   const was = req && mem.get(req);
   if (was && Date.now() - was.at < 60000) { c.send(was.reply); return; }   // a resend: the same reply, not run again
+  const pair = /^PAIR (?=\d{6} |\w{16} )/i.test(p.join(' ')) && req && `${req} ${p.join(' ')}`, told = pair && lately.get(pair);
+  if (told && Date.now() - told.at < 60000) { Object.assign(c, told.as); c.send(told.reply); return; }   // paired a moment ago, and did not hear of it (#1024)
   const reply = run(c, p);
   ran.push(p.join(' '));
   if (req) reply[0] = `RES ${req} ${reply[0]}`;
   const text = reply.map(l => l + '\r\n').join('');
   if (req) mem.set(req, { reply: text, at: Date.now() });
+  if (pair && /^RES \S+ 201/.test(text)) lately.set(pair, { reply: text, at: Date.now(), as: { role: c.role, access: c.access, screen: c.screen } });
   if (hold && p.join(' ').toUpperCase().startsWith(hold)) return;   // run, but the reply is lost on the way
   c.send(text);
 }
@@ -931,6 +935,7 @@ const server = http.createServer((req, res) => {
     const q = Object.fromEntries(u.searchParams);
     switch (u.pathname) {
       case '/fake/silence': silentUntil = Date.now() + (+q.ms || 0); break;
+      case '/fake/pinrole': pinRole = q.role; pinBy = null; break;
       case '/fake/hold': hold = (q.cmd || '').toUpperCase(); break;
       case '/fake/encrypted': encrypted = !q.back; refuseUntil = encrypted ? Infinity : 0; if (encrypted) for (const c of clients) c.sock.destroy(); break;
       case '/fake/lag': lagMs = +q.ms || 0; break;

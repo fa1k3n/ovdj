@@ -40,6 +40,8 @@ Anyone on the arena's Wi-Fi could otherwise play anything, delete sessions or st
   is not takes as long to refuse as a wrong password, and is refused in the same words. The wrong ones of all are counted together.
 - **The tokens** are not kept, only the SHA-256 of each (#667), in `DATA/ovcp-screens.json` (mode 0600), with each device's name, its role,
   and when it was paired and last seen; `PAIRED` lists them (never the tokens) and `UNPAIR` forgets one.
+- **When the connection ends while it pairs** (#1024), the device sends the same line again on the next one, with the same `REQ` id, and gets its token after all.
+- **The log says why a connection ended** (#1024), after `#4 disconnected:`, and when a token is not known.
 - **The WebSocket checks the Origin** of a browser page: the server's own pages (`--web`, reached by an IP address
   or the machine's own name, `NAME` or `NAME.local`), pages on the server's machine (`localhost`, 127.x, ::1), and
   the pages listed in `ovcp.origins`; any other page is refused at the upgrade with 403. A page of another name
