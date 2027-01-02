@@ -16,6 +16,13 @@ Item {
     readonly property bool live: true
     signal tapped()
     property alias pressed: area.pressed
+    /// Held for half a second it is lifted, to be moved (#1027): then it follows the hand until it is put down, and is not tapped. Where it is
+    /// not to be (`lifts`), or while a hold of it does something (`holding`), a long press is a press as any other.
+    property bool lifts: false
+    property bool holding: false
+    signal lifted(real x, real y)
+    signal carried(real x, real y)
+    signal put(bool there)
     // Return presses the one that Tab has come to; Space is the music's
     property bool tabs: true
     activeFocusOnTab: tabs
@@ -25,7 +32,16 @@ Item {
     scale: area.pressed ? 0.98 : 1
     Behavior on scale { NumberAnimation { duration: 80 } }
 
-    MouseArea { id: area; anchors.fill: parent; anchors.margins: -press.reach; z: 10; cursorShape: Qt.PointingHandCursor; onClicked: press.tapped() }
+    MouseArea { id: area; anchors.fill: parent; anchors.margins: -press.reach; z: 10; cursorShape: Qt.PointingHandCursor
+        property bool up: false
+        preventStealing: up
+        onPressed: { up = false; if (press.lifts) wait.restart() }
+        onPositionChanged: m => { if (up) press.carried(m.x - press.reach, m.y - press.reach) }
+        onReleased: { wait.stop(); if (up) press.put(true) }
+        onCanceled: { wait.stop(); if (up) press.put(false); up = false }
+        onClicked: { if (!up) press.tapped(); up = false }
+        Timer { id: wait; interval: 500; onTriggered: if (area.pressed && press.lifts && !press.holding) { area.up = true; press.lifted(area.mouseX - press.reach, area.mouseY - press.reach) } }
+    }
 
     Rectangle {
         id: flashRing

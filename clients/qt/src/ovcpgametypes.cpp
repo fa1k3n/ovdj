@@ -403,11 +403,13 @@ void OvcpGameTypes::moveBlock(const QString &id, double x, double y) {
     emit draftChanged();
 }
 
-QRectF OvcpGameTypes::blockMovedTo(const QString &id, double x, double y) const {
-    for (const Shortcuts::Shortcut &s : Shortcuts::moved(m_draft, id, nearest(m_draft, id, x, y)))
-        if (s.id == id)
-            return {QPointF(s.at) / 2, QSizeF(s.cells().size()) / 2};
-    return {};
+QVariantMap OvcpGameTypes::blocksMovedTo(const QString &id, double x, double y) const {
+    QVariantMap out;
+    const Shortcuts::List after = Shortcuts::moved(m_draft, id, nearest(m_draft, id, x, y));
+    for (qsizetype i = 0; i < after.size(); ++i) // in the same order
+        if (after[i].at != m_draft[i].at)
+            out[after[i].id] = QRectF(QPointF(after[i].at) / 2, QSizeF(after[i].cells().size()) / 2);
+    return out;
 }
 
 void OvcpGameTypes::sizeBlock(const QString &id, const QString &size) {

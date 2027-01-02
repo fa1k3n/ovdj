@@ -61,6 +61,8 @@ room for the bar (#419):
   switch's text is part of it.
 - A press goes to the control itself, never to something inside it, and is not lost when the screen redraws.
 - What is dragged moves after 8 px with the mouse, and by touch after a hold of 0.35 s, so that a swipe scrolls.
+- A shortcut in In-game is picked up after a hold of 0.5 s, by mouse too, as a shorter press plays it; never while a song is heard or a game is on (#1027).
+- During a drag the places are shown as they will be when it is let go: an outline where it lands, and what it trades with at 45 % where that goes (#1028).
 - A list keeps its place while it is looked at: nothing moves under the finger.
 
 ## 3. Symbols and words

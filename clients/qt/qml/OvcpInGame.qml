@@ -206,9 +206,20 @@ Rectangle {
                 readonly property int gap: screen.small ? 12 : 14
                 readonly property real cellW: (width - 5 * gap) / 6
                 readonly property real cellH: (height - (OvcpGame.gridRows - 1) * gap) / OvcpGame.gridRows
+                // a shortcut held is picked up, and the editing begins with it in the hand (#1027); not while a song is heard or a game is on, where a slow
+                // press is to play, nor while a press is an answer
+                readonly property bool lifts: OvcpGame.up && !Ovcp.limited && !np.n.has && !GameCheck.playing && !GameTypes.editing && !OvcpGame.asking.addr
+                function lift(from, x, y) { GameTypes.edit(); if (editor.item) editor.item.take(from.sid, from, x, y) }
+                function carry(from, x, y) { if (editor.item) editor.item.carry(from, x, y) }
+                function put(there) { if (editor.item) editor.item.put(there) }
                 Repeater {
                     model: OvcpGame.pads
                     OvcpPad {
+                        id: aPad
+                        lifts: grid.lifts
+                        onLifted: (x, y) => grid.lift(aPad, x, y)
+                        onCarried: (x, y) => grid.carry(aPad, x, y)
+                        onPut: there => grid.put(there)
                         required property int index
                         required property real col
                         required property real row
@@ -223,6 +234,11 @@ Rectangle {
                 Repeater {
                     model: OvcpGame.buttons
                     OvcpButton {
+                        id: aButton
+                        lifts: grid.lifts
+                        onLifted: (x, y) => grid.lift(aButton, x, y)
+                        onCarried: (x, y) => grid.carry(aButton, x, y)
+                        onPut: there => grid.put(there)
                         visible: !Ovcp.limited || ["announce", "stop", "run"].includes(kind) // the others are a DJ's
                         // a quarter of a low row is too small to hit: the free one under it is its too (#419)
                         readonly property bool tall: small && below && grid.cellH < 110
