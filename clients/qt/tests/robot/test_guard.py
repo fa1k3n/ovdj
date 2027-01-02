@@ -1,6 +1,7 @@
 """A stuck Robot test, and a stuck run, end in time, say where, and leave no program behind (#525)."""
 import json
 import os
+import random
 import shutil
 import signal
 import socket
@@ -15,6 +16,20 @@ from pathlib import Path
 HERE = Path(__file__).resolve().parent
 sys.path.insert(0, str(HERE))
 MARK = f"3{os.getpid():07d}"  # what the programs started here sleep, to know them by
+
+
+def five_free_ports():
+    """The first of five ports in a row that nobody has. Below 12000, where the suites' own begin (CMakeLists.txt): they run beside this test.
+    Anywhere there, as another checkout may run this test at the same moment."""
+    def free(port):
+        with socket.socket() as s:
+            try:
+                s.bind(("127.0.0.1", port))
+            except OSError:
+                return False
+        return True
+    return next(first for first in random.sample(range(11000, 11996, 5), 200) if all(free(first + i) for i in range(5)))
+
 
 LIBRARY = f'''
 import signal, subprocess, time
@@ -152,14 +167,15 @@ class Library(unittest.TestCase):
         import OvdjDesktop as module
         ports, given = module._PORTS, module._given
         self.addCleanup(lambda: (setattr(module, "_PORTS", ports), setattr(module, "_given", given)))
-        module._PORTS, module._given = (21990, 21995), {}
+        first = five_free_ports()
+        module._PORTS, module._given = (first, first + 5), {}
         got = [module._free_port() for _ in range(12)]
         self.assertTrue(all(len(set(got[i:i + 5])) == 5 for i in range(8)), got)
         taken = [socket.socket() for _ in range(5)]
         for i, s in enumerate(taken):
-            s.bind(("127.0.0.1", 21990 + i))
+            s.bind(("127.0.0.1", first + i))
         try:
-            with self.assertRaisesRegex(AssertionError, "No free port from 21990 to 21994"):
+            with self.assertRaisesRegex(AssertionError, f"No free port from {first} to {first + 4}"):
                 module._free_port()
         finally:
             for s in taken:
