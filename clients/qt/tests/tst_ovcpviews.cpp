@@ -255,6 +255,37 @@ private slots:
         QCOMPARE(views->linked().size(), 2);
     }
 
+    // #1022: on a live connection the answer is still to come, and its songs are there once
+    void aLinkIsAskedAboutOnceOnOneConnection() {
+        const QString link = "https://open.spotify.com/album/x";
+        const auto asked = [&] { return fake->commands().filter("STREAMING LINK").size(); };
+        QSignalSpy states(client, &OvcpClient::subscribed);
+        fake->mute = "STREAMING LINK";
+        views->lookUp(link);
+        client->askState(); // as after another language
+        QTRY_COMPARE(states.size(), 1);
+        fake->mute.clear();
+        QTest::qWait(300);
+        QCOMPARE(asked(), 1);
+        // another link in between, and the first one again: both of its answers come
+        views->lookUp("https://open.spotify.com/album/y");
+        views->lookUp(link);
+        views->lookUp("https://open.spotify.com/album/y");
+        QTRY_COMPARE(views->linked().size(), 2);
+        QTest::qWait(300);
+        QCOMPARE(asked(), 4);
+        QCOMPARE(views->linked(), (QStringList{"spotify:track:t1", "spotify:track:t2"}));
+    }
+
+    // #1022: by then the link may have been taken away, so only the list says what was wrong with it
+    void aLinkThatIsAskedAboutAgainIsRefusedQuietly() {
+        QSignalSpy toasts(views, &OvcpViews::toast);
+        fake->loseLink = true;
+        views->lookUp("https://open.spotify.com/album/busy");
+        QTRY_VERIFY_WITH_TIMEOUT(!views->linkSays().isEmpty(), 8000);
+        QCOMPARE(toasts.size(), 0);
+    }
+
     // an edit made before the undo is answered made the client forget all that was done (#342)
     void anEditBeforeTheUndoIsAnswered() {
         const auto end = [&] { return fake->channels["2"].toObject()["layers"].toObject()["20"].toObject()["background"].toObject()["end"].toInt(); };

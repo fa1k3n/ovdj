@@ -391,7 +391,9 @@ private:
     QString m_linkSays;
     /// The link is asked about, and nothing has come.
     bool m_linkOpen = false;
-    void askLink();
+    /// And nothing will, as the connection is gone: it is asked about again at the next one.
+    bool m_linkLost = false;
+    void askLink(bool again);
     QVariantMap m_filter;
     int m_songsRev = 0;
     void songsNews();
