@@ -134,8 +134,8 @@ async fn main() -> std::io::Result<()> {
     config.paths.media = media_dir.or(config.paths.media);
     config.paths.data = data_dir.or(config.paths.data);
     let scripts_dir = scripts_dir.or(config.paths.scripts.clone()).or_else(ovcp::config::default_scripts);
-    let listen = listen.unwrap_or_else(|| format!("{}:{}", config.ovcp.address, config.ovcp.tcp_port));
-    let ws = ws.unwrap_or_else(|| format!("{}:{}", config.ovcp.address, config.ovcp.ws_port));
+    let listen = listen.unwrap_or_else(|| config.ovcp.at(config.ovcp.tcp_port));
+    let ws = ws.unwrap_or_else(|| config.ovcp.at(config.ovcp.ws_port));
     let adapters = if ovr { ovcp::game::OVR } else { config.adapters() };
     let site = if ovr { ovcp::game::Source::Ovr } else { config.source() };
     if sound && !cfg!(feature = "sound") {
@@ -625,9 +625,13 @@ fn start_spotify(o: &Sp, data: Option<PathBuf>, ws: &str) -> Player {
             std::process::exit(2);
         }
     }
-    // The player's browser runs on this computer: it reaches the server on the loopback address.
+    // The player's browser runs on this computer: it reaches the server on the loopback address, of the same kind.
     let addr: std::net::SocketAddr = ws.parse().unwrap_or_else(|_| exit_help());
-    let host = if addr.ip().is_unspecified() { std::net::IpAddr::from([127, 0, 0, 1]) } else { addr.ip() };
+    let host = match addr.ip() {
+        std::net::IpAddr::V4(ip) if ip.is_unspecified() => std::net::Ipv4Addr::LOCALHOST.into(),
+        std::net::IpAddr::V6(ip) if ip.is_unspecified() => std::net::Ipv6Addr::LOCALHOST.into(),
+        ip => ip,
+    };
     let opts = spotify::Options {
         sim: o.sim,
         lent: on_a_box(),

@@ -15,7 +15,7 @@ const FITS = {
 
 function areDemo(songs) { return songs.length > 0 && songs.every(s => DEMO.indexOf(s.clip) >= 0) }
 
-/// For each shortcut of `lanes` (names) the clips it gets, of `songs` ({clip, title, style, length}); songs in `taken` only
+/// For each shortcut of `lanes` (their English names) the clips it gets, of `songs` ({clip, title, style, length}); songs in `taken` only
 /// where there are no others. A song that fits by its folder or name goes first, and nothing is used twice while others are left.
 function choose(lanes, songs, taken) {
     const used = {}

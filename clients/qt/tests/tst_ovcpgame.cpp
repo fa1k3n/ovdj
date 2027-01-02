@@ -212,21 +212,101 @@ private slots:
     /// Requirements: DC-24. What makes the next press the second half of a double tap (#902), and what does not.
     void aDoubleTapIsOnePress() {
         QVERIFY(!game->tappedTwice("1-50"));
-        game->starting("PLAY 1-50 THEN"); // it hands over, and 1-5 has nothing to do with it
+        game->pressed("PLAY 1-50 THEN"); // it hands over, and 1-5 has nothing to do with it
         QVERIFY(!game->tappedTwice("1-50") && !game->tappedTwice("1-5"));
         for (const QString stops : {"END", "PAUSE", "SUSPEND"}) {
-            game->starting("PLAY 1-50");
+            game->pressed("PLAY 1-50");
             QVERIFY(game->tappedTwice("1-50") && !game->tappedTwice("1-5"));
             fake->push(stops, R"({"seq":2,"layer":"1-50","clip":"goals/a"})");
             QTRY_VERIFY_WITH_TIMEOUT(!game->tappedTwice("1-50"), 500);
         }
-        game->starting("PLAY 1-50 sfx/horn ONCE");
+        game->pressed("PLAY 1-50 sfx/horn ONCE");
         QVERIFY(game->tappedTwice("1-50"));
-        game->starting("PLAY 1-50 sfx/horn ONCE", true); // refused
+        game->refusedPress("PLAY 1-50 sfx/horn ONCE");
         QVERIFY(!game->tappedTwice("1-50"));
-        game->starting("PLAY 1-50");
+        game->pressed("PLAY 1-50");
         QTest::qWait(1050);
         QVERIFY(!game->tappedTwice("1-50"));
+    }
+
+    /// Requirements: DC-24. Two quick presses of a shortcut that plays stop it, and do not start its next song (#965).
+    void aDoubleTapThatStopsStartsNothing() {
+        QCOMPARE(game->pads()->byKey("pad:1-60").value("st").toString(), "playing");
+        game->tapPad("1-60");
+        QVERIFY(gotCommand("STOP 1-60 MIX 800"));
+        // it has ended, and another waits: this is still the second half
+        QJsonObject ch = fake->channels["1"].toObject(), ls = ch["layers"].toObject(), l = ls["60"].toObject();
+        l["foreground"] = QJsonValue::Null;
+        l["background"] = QJsonObject{{"clip", "goals/unstoppable"}};
+        ls["60"] = l;
+        ch["layers"] = ls;
+        fake->channels["1"] = ch;
+        fake->push("END", R"({"seq":2,"layer":"1-60","clip":"goals/rock-the-rink","reason":"STOPPED","fade":800})");
+        QTRY_VERIFY(game->channels()["1"].toObject()["layers"].toObject()["60"].toObject()["foreground"].isNull());
+        game->tapPad("1-60");
+        QTest::qWait(100);
+        QVERIFY(!fake->commands().contains("PLAY 1-60"));
+        QTest::qWait(1000);
+        game->tapPad("1-60");
+        QVERIFY(gotCommand("PLAY 1-60"));
+        // Fade out is no press of the shortcut, and one that was refused stopped nothing
+        game->pressed("STOP 1-50 MIX 800");
+        QVERIFY(!game->tappedTwice("1-50"));
+        game->pressed("STOP 1-50 MIX 800", true);
+        QVERIFY(game->tappedTwice("1-50"));
+        game->refusedPress("STOP 1-50 MIX 800");
+        QVERIFY(!game->tappedTwice("1-50"));
+        // another device starts a song there meanwhile: the next press stops that
+        game->pressed("STOP 1-50 MIX 800", true);
+        fake->push("PLAY", R"({"seq":3,"layer":"1-50","clip":"goals/a","preview":true})");
+        QTest::qWait(50);
+        QVERIFY(game->tappedTwice("1-50"));
+        fake->push("PLAY", R"({"seq":4,"layer":"1-50","clip":"goals/a"})");
+        QTRY_VERIFY_WITH_TIMEOUT(!game->tappedTwice("1-50"), 500);
+        // or the paused one goes on
+        game->pressed("STOP 1-50 MIX 800", true);
+        fake->push("RESUME", R"({"seq":5,"layer":"1-50","clip":"goals/a","position":0})");
+        QTRY_VERIFY_WITH_TIMEOUT(!game->tappedTwice("1-50"), 500);
+    }
+
+    /// Requirements: DC-24. The connection is lost before the answer (#980): a press that did not get through is made again at once, and one
+    /// that did is the first half of a double tap as ever.
+    void aPressLostWithTheConnectionIsPressedAgain() {
+        const auto again = [&](bool plays) {
+            QJsonObject ch = fake->channels["1"].toObject(), ls = ch["layers"].toObject(), l = ls["50"].toObject();
+            l["foreground"] = plays ? QJsonValue(QJsonObject{{"clip", "goals/unstoppable"}, {"position", 0}, {"length", 60000}, {"paused", false}}) : QJsonValue::Null;
+            ls["50"] = l;
+            ch["layers"] = ls;
+            fake->channels["1"] = ch;
+            QSignalSpy back(client, &OvcpClient::subscribed);
+            for (QTcpSocket *s : std::exchange(fake->sockets, {})) {
+                s->disconnect(fake);
+                s->abort();
+                s->deleteLater();
+            }
+            return back.wait(5000) && QTest::qWaitFor([&] { return (game->pads()->byKey("pad:1-50").value("st").toString() == "playing") == plays; }, 2000);
+        };
+        const auto was = std::exchange(OvcpGame::twiceMs, 60000); // however long the way back takes
+        const auto back = qScopeGuard([&] { OvcpGame::twiceMs = was; });
+        fake->hold = {"PLAY 1-50", "STOP 1-50"};
+        game->tapPad("1-50");
+        QVERIFY(gotCommand("PLAY 1-50"));
+        QVERIFY(game->tappedTwice("1-50"));
+        QVERIFY(again(false));
+        QVERIFY(!game->tappedTwice("1-50"));
+        game->tapPad("1-50");
+        QTRY_COMPARE(fake->commands().count("PLAY 1-50"), 2);
+        QVERIFY(again(true));
+        QVERIFY(game->tappedTwice("1-50"));
+        // and a stop
+        OvcpGame::twiceMs = 0;
+        game->tapPad("1-50");
+        QVERIFY(gotCommand("STOP 1-50 MIX 800"));
+        OvcpGame::twiceMs = 60000;
+        QVERIFY(again(true));
+        QVERIFY(!game->tappedTwice("1-50"));
+        QVERIFY(again(false));
+        QVERIFY(game->tappedTwice("1-50"));
     }
 
     /// Requirements: DC-138. A goal shortcut asks who scored, when players have songs and OVR does not tell.

@@ -191,7 +191,7 @@ Rectangle {
             CheckCard {
                 id: check
                 objectName: "check-card"
-                visible: !Ovcp.limited && GameCheck.known && GameCheck.is !== "wait" && !GameCheck.closed && !np.n.has && !GameCheck.playing && !told.count && !GameTypes.editing && !screen.offline && OvcpGame.setupNote === ""
+                visible: !Ovcp.limited && GameCheck.known && GameCheck.is !== "wait" && !GameCheck.closed && !np.n.has && !GameCheck.playing && !told.count && !GameTypes.editing && !screen.offline && OvcpGame.setupNote === "" && !(OvcpGame.sound.bad && OvcpGame.sound.press === "look") && !(ready && sb.visible) // the banner says it, with the same way to look (one that offers the standby has none); nor does "ready" lie under one
                 anchors.right: np.right; y: np.y + (np.height - height) / 2 - 6; width: Math.min(ready ? 572 : 838, np.width - 330)
                 onGo: view => screen.go(view)
             }
@@ -320,22 +320,25 @@ Rectangle {
         visible: !screen.offline && (OvcpGame.sound.banner || "") !== ""
         property string text: OvcpGame.sound.banner || ""
         readonly property bool calm: OvcpGame.sound.kind === "standby"
-        readonly property bool hasButton: (OvcpGame.sound.button || "") !== ""
+        readonly property bool looks: OvcpGame.sound.press === "look"
+        readonly property bool hasButton: (OvcpGame.sound.button || "") !== "" && !(looks && Ovcp.limited)
         anchors.horizontalCenter: parent.horizontalCenter; y: 84; z: 20
         width: Math.min(sbt.implicitWidth + 40 + (hasButton ? sbb.width + 18 : 0), screen.width * .7)
         height: Math.max(sbt.implicitHeight, hasButton ? sbb.height : 0) + 18; radius: 8; color: calm ? "#e8dcb3" : OvcpLook.danger
         Text { id: sbt; anchors.left: parent.left; anchors.leftMargin: 20; anchors.verticalCenter: parent.verticalCenter
                width: Math.min(implicitWidth, sb.width - 40 - (sb.hasButton ? sbb.width + 18 : 0)); elide: Text.ElideRight; textFormat: Text.PlainText
                text: sb.text; color: sb.calm ? "#2e2717" : "white"; font.family: OvcpLook.font; font.pixelSize: 16; font.weight: Font.Bold }
+        HoverHandler { id: sbo }
+        HoverTip { shown: sbo.hovered && (OvcpGame.sound.why || "") !== ""; text: OvcpGame.sound.why || "" }
         OvcpPress {
             id: sbb
             objectName: "ovcp-sound-button"
             visible: sb.hasButton
-            key: OvcpGame.sound.press === "back" ? "standby-back" : "standby"; radius: 8
+            key: sb.looks ? "" : OvcpGame.sound.press === "back" ? "standby-back" : "standby"; radius: 8
             property string text: OvcpGame.sound.button || ""
             anchors.right: parent.right; anchors.rightMargin: 12; anchors.verticalCenter: parent.verticalCenter
             width: sbbt.implicitWidth + 32; height: 40
-            onTapped: OvcpGame.standbyPress(OvcpGame.sound.press)
+            onTapped: { if (!sb.looks) return OvcpGame.standbyPress(OvcpGame.sound.press); GameCheck.open = ""; screen.go("check") }
             Rectangle { anchors.fill: parent; radius: 8; color: sb.calm ? "transparent" : "white"; border.color: sb.calm ? "#2e2717" : "white"; border.width: 1.5 }
             Text { id: sbbt; anchors.centerIn: parent; text: sbb.text; textFormat: Text.PlainText; color: sb.calm ? "#2e2717" : "#8a2420"
                    font.family: OvcpLook.font; font.pixelSize: 16; font.weight: Font.Bold }

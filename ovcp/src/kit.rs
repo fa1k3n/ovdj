@@ -317,7 +317,7 @@ async fn run(s: &Shared, at: &Path, way: &Way, job: Job) {
             s.act(|hub, now| hub.spotify_done(job, done, now)).await;
         }
         Ok(mut rest) => {
-            let to = if let JobOp::Network(NetworkOp::Join(n, ..)) = &job.op { Some(n.clone()) } else { None };
+            let (to, locked) = if let JobOp::Network(NetworkOp::Join(n, p, _)) = &job.op { (Some(n.clone()), p.is_some()) } else { (None, false) };
             s.act(|hub, now| hub.spotify_done(job, Done::Ok, now)).await;
             s.act(|hub, now| {
                 way.begins(to.as_deref());
@@ -328,11 +328,22 @@ async fn run(s: &Shared, at: &Path, way: &Way, job: Job) {
             drop(rest);
             let error = match end {
                 Ok(Ok(Some(l))) if l == "done" => None,
-                Ok(Ok(Some(l))) => Some(l.strip_prefix("no ").unwrap_or(&l).into()),
+                Ok(Ok(Some(l))) => Some(why(&l, to.as_deref(), locked)),
                 _ => Some(msg!("network.unchanged")),
             };
             tell(s, at, way, error).await;
         }
+    }
+}
+
+/// Why a change came to nothing. A network that could not be joined is told in the screen's language, and what to look at (#910): the kit's own
+/// line of it is for the journal. Any other is the kit's.
+fn why(line: &str, to: Option<&str>, locked: bool) -> Message {
+    let said = line.strip_prefix("no ").unwrap_or(line);
+    match to {
+        Some(n) if said.starts_with("the kit could not join ") && locked => msg!("network.join", name = n),
+        Some(n) if said.starts_with("the kit could not join ") => msg!("network.join_open", name = n),
+        _ => said.into(),
     }
 }
 
@@ -457,6 +468,24 @@ fn networks(lines: &[String]) -> Value {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    /// Requirements: RP-122.
+    #[test]
+    fn a_network_that_could_not_be_joined_says_what_to_look_at() {
+        let line = "no the kit could not join Norrvik Arena, and makes its own network again";
+        let id = |m: Message| {
+            let mut o = serde_json::Map::new();
+            m.put("error", &mut o);
+            (o["error"].as_str().unwrap().to_string(), o.get("error_id").and_then(Value::as_str).map(String::from))
+        };
+        let (text, join) = id(why(line, Some("Norrvik Arena"), true));
+        assert_eq!((text.contains("check the password"), join.as_deref()), (true, Some("network.join")));
+        let (text, open) = id(why(line, Some("Norrvik Arena"), false));
+        assert_eq!((text.contains("password"), open.as_deref()), (false, Some("network.join_open")));
+        // the kit's own words for anything else
+        assert_eq!(id(why("no the kit could not make its own network", None, false)), ("the kit could not make its own network".into(), None));
+        assert_eq!(id(why("no the network is being changed already", Some("Norrvik Arena"), true)).0, "the network is being changed already");
+    }
 
     /// Requirements: RP-122.
     #[test]

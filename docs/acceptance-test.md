@@ -232,7 +232,7 @@ Needs: the standard game.
 
 1. Press **Break music**. Let it play for 10 seconds.
 2. Press **Home goal**. → The break music fades under the goal song. Break music has a dim, dashed edge and no word.
-3. Press **Home goal** to stop it. → The break music comes back where it was, not from the start.
+3. Press **Home goal** to stop it. → The break music comes back where it was, not from the start. (Press it twice quickly: the same, and no other goal song starts.)
 4. Press **Home goal**, then **Fade out**. → All goes silent. The break music does not come back.
 5. In **Media**, give two songs of Break music an end after about 15 seconds (A15, step 3), so that you need not wait.
 6. In **In-game**, press **Break music**. Touch nothing in **Set list**. → At the end of each song the next one comes in over
@@ -657,7 +657,9 @@ outputs = [
 5. Put the plug back. → The banner says that it is back. Press **Switch back to …**. → The sound moves back.
 6. In **Setup › Sound**, set **If the sound is lost** to **Switch at once**. Play and pull the plug. → It moves by itself, and a message
    says so.
-7. Put it back to **Ask**. Restore your `default.toml`.
+7. Put it back to **Ask**. In `default.toml`, take away the line with `default`, restart, and pull the plug. → One red banner: "No sound in
+   the arena. Check the cable to …". Press **Look**. → The check opens. The same in OV DJ Web.
+8. Restore your `default.toml`.
 
 ### A30. Listen in the headphones first **[HW]**
 
@@ -995,13 +997,16 @@ Needs: the standard game.
 
 1. In **Setup › Look**, open **Language** and choose **Svenska**. → Everything is in Swedish at once: the menu, the buttons and this page.
    The names of the shortcuts stay as they are.
-2. Look at every view. → No text is cut, and no English is left, but the names of shortcuts and game types.
+2. Look at every view. → No text is cut, and no English is left, but the names of the shortcuts that were loaded in English. The **Set list**'s two
+   groups are **Musik** and **Effekter**.
 3. In **Match**, play a shortcut without a song. → The message is in Swedish.
 4. Give **Break music** only songs whose files you then take out of the music folder, and play it. → The bar at the top says in Swedish
    that none of its songs can be played. Put the files back.
 5. Quit and start. → It is still in Swedish.
 6. Under **Språk**, choose **English**, and then the first in the list: **As the computer**, with its language after it. → English, and then the
    computer's own language.
+7. Choose **Svenska** again, save your setup, and load **Hockey**, **Vanlig match** and **F10 poolspel** in turn under **Setup › Matchtyp**. →
+   Their descriptions and all their shortcuts are in Swedish. Load your own setup again.
 
 ---
 
@@ -1110,7 +1115,7 @@ on OVR that starts within three hours.
    minutes before the entrance. Press **Add it**.
 2. Go to **In-game**. → No banner. Press **Break music**. → A banner with **Entrance** and the time left to it.
 3. Press **Crowd SFX**. → "You took over: no entrance by itself", for 20 s, and the break music plays on.
-4. Press **Break music** twice, so that it stops and starts again. → The countdown is back, with the right time.
+4. Press **Break music**, wait two seconds and press it again, so that it stops and starts again. → The countdown is back, with the right time.
 5. Wait. → 2 minutes before the start **Away goal** takes over in a crossfade, and the banner is **Home team enters**. 30 s later
    **Home goal** takes over from it, and the banner is **Game starts**.
 6. → It fades out in the last 5 seconds, and it is silent when your clock turns to the minute you wrote. The banner is gone.
@@ -1242,7 +1247,7 @@ Needs: a few songs in the music folder. Best done with someone who plays the mus
 7. Start from **Basketball**. → It says first that the score, the clock and the game followed are cleared. Then: four periods of 10 min, 0–0,
    **Not started** and no clock. Press **Next quarter** at the score. → **Quarter 1**. In-game has **Home three** beside **Home basket**.
 8. Put five songs in **Starting five** and press it for each player. → A song for each press, in order: a press stops the one that plays,
-   and the next press plays the next.
+   and the next press, a second or more later, plays the next. Press twice as fast as you can while one plays. → It stops, and no other starts.
 9. In **Setup › Look**, choose **Svenska**, and start from **Handboll** and **Basket**. → Every name is in Swedish.
 10. Start from **Hockey**. → Three periods of 20 min again.
 
@@ -1784,6 +1789,9 @@ Needs: a day with games. Best on a tablet. Without games: open <http://127.0.0.1
 5. Open **Home**, **Away** and **Officials**. → Goalies first, coaches last.
 6. Drag the top edge, and try the three buttons. Reload the page. → The size is as you left it.
 7. Turn **Match data** to **Off** on the desk. → The sheet is gone from the phone too.
+8. Turn **Match data** to **OVR** again. On a laptop, with the Game sheet open, make the browser's window lower bit by bit, and high again. → The Game sheet gets lower and then folds;
+   the shortcuts, **Announce** and **Cut**, **Fade**, **Beat** can be pressed all the time. Press **Home** in the low window. → The sheet opens over
+   the page. Fold it, and make the window high. → Everything has its room.
 
 ### C9. As an app, in both directions **[HW]**
 
@@ -2281,8 +2289,8 @@ Covers: RP-122, RP-223, RP-232, RW-33, RW-55, DC-183, DC-188, KT-28, SEC-34, SEC
 Needs: G3, opened as `http://ovdj.local`, a Wi-Fi you know, and for step 3 OV DJ Desktop on a laptop on that Wi-Fi.
 
 1. In **Setup › Network**, press **The venue's**. → The networks near you.
-2. Choose yours, write a **wrong** password and press **Join**. → Within about a minute the kit's own network is back, and the screen says what went
-   wrong.
+2. Choose yours, write a **wrong** password and press **Join**. → Within about a minute the kit's own network is back, and the screen says that the
+   network could not be joined and to check the password, in its own language.
 3. Do it again with the right password. Join the same network with the phone, and open <http://ovdj.local>. → It goes on by itself
    to `https` at the box's address, with nothing to press (#835). The browser warns: choose to see more, and to go on. It asks for the PIN: the display shows it, or
    `sudo ovdj-kit pin`. **On an iPhone, write down whether it gets in**, and what it says if not (#664). Open the page anew. → No PIN.

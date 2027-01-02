@@ -114,6 +114,17 @@ sound PFL 1 ok
 >> PLAY 1-60 spotify:track:4uLU6hMCjMI75M1A2tKUQC
 > PLAY PFL spotify:track:0VjIjW4GlUZAMYd2vXMi3b
 < 403 PLAY ERROR
+# Nor does one wait there, whichever command it is (#856).
+> LOADBG PFL spotify:track:0VjIjW4GlUZAMYd2vXMi3b
+< 403 LOADBG ERROR
+> LOADBG PFL spotify:track:0VjIjW4GlUZAMYd2vXMi3b PLAN 1
+< 403 LOADBG ERROR
+>> LOADBG 1-20 spotify:track:0VjIjW4GlUZAMYd2vXMi3b
+> MOVE 1-20 1 1 TO PFL
+< 403 MOVE ERROR
+> MOVE 1-20 PLAN 1 1 TO PFL
+< 403 MOVE ERROR
+>> CLEAR 1-20
 >> STOP 1-60
 > PLAY PFL spotify:track:0VjIjW4GlUZAMYd2vXMi3b
 < 202 PLAY OK
