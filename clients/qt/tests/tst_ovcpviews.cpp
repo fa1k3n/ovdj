@@ -40,6 +40,7 @@ public:
     QJsonObject headphones; // as the state has them; empty: none
     bool gamesRefused = false;
     bool stillReading = false;
+    bool loseLink = false; // the next STREAMING LINK is never answered: the connection ends
     QByteArray venueSong; // a venue's song in MEDIA LIST
     FakeServer() {
         connect(&server, &QTcpServer::newConnection, this, [this] {
@@ -65,6 +66,11 @@ public:
     QList<std::pair<QTcpSocket *, QString>> waiting;
     void come(QTcpSocket *s, const QString &line) {
         const QString cmd = line.section(' ', 2);
+        if (cmd.startsWith("STREAMING LINK") && std::exchange(loseLink, false)) {
+            lines << line;
+            s->abort();
+            return;
+        }
         if (!waiting.isEmpty() || (cmd.startsWith("LOADBG ") && slowFrom && ++loads == slowFrom)) {
             waiting << std::pair(s, line);
             return;
@@ -229,6 +235,24 @@ private slots:
         delete game;
         delete client;
         delete fake;
+    }
+
+    // #1022: the connection ends before the link is answered. It is asked about again by itself, and once.
+    void aLinkWhoseAnswerIsLostIsAskedAboutAgain() {
+        const QString link = "https://open.spotify.com/album/x";
+        const auto asked = [&] { return fake->commands().filter("STREAMING LINK").size(); };
+        fake->loseLink = true;
+        views->lookUp(link);
+        QTRY_COMPARE_WITH_TIMEOUT(views->linked(), (QStringList{"spotify:track:t1", "spotify:track:t2"}), 8000);
+        QCOMPARE(asked(), 2);
+        // answered: not at the next connection
+        fake->sockets.last()->abort();
+        QTRY_VERIFY(!client->connected());
+        QTRY_VERIFY_WITH_TIMEOUT(client->connected() && game->up(), 8000);
+        views->lookUp(link);
+        QTest::qWait(300);
+        QCOMPARE(asked(), 2);
+        QCOMPARE(views->linked().size(), 2);
     }
 
     // an edit made before the undo is answered made the client forget all that was done (#342)

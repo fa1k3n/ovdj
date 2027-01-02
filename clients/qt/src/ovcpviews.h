@@ -389,6 +389,9 @@ private:
     std::optional<Meeting> meeting(const QString &addr, int entry) const;
     QStringList m_linked;
     QString m_linkSays;
+    /// The link is asked about, and nothing has come.
+    bool m_linkOpen = false;
+    void askLink();
     QVariantMap m_filter;
     int m_songsRev = 0;
     void songsNews();

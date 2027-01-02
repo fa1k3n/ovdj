@@ -131,3 +131,19 @@ Esc Stops A Song That Starts While The Guide Is Open
     Should Be Visible    network-guide
     Press Key    Escape
     Should Not Be Visible    network-guide
+
+Enter In The List Of Countries Before One Is Chosen
+    [Documentation]    #1011: nothing is chosen, and the log has no error, which the end of the suite looks for.
+    [Tags]    DC-185
+    The Kit Is Set Up
+    Sleep    3s
+    The Kit Has No Country
+    Sleep    3s
+    Go To Setup    network
+    Text Should Be    network-country    ${EMPTY}    10s
+    Click    network-country
+    Press Key    Return
+    Text Should Be    network-country    ${EMPTY}
+    Click    network-country
+    Click    network-country-AU
+    Text Should Be    network-country    Australia

@@ -34,6 +34,8 @@ OvcpViews::OvcpViews(OvcpClient *client, OvcpGame *game, QObject *parent) : QObj
     connect(client, &OvcpClient::subscribed, this, [this] {
         m_askedGains.clear();
         forgetEdits();
+        if (m_linkOpen)
+            askLink(); // (#1022)
     });
     connect(client, &OvcpClient::event, this, [this](const QString &name, const QJsonObject &b) {
         const QString clip = b.value("clip").toString();
@@ -675,9 +677,15 @@ void OvcpViews::lookUp(const QString &link) {
     m_linked.clear();
     m_linkSays.clear();
     emit linkedChanged();
-    send("STREAMING LINK " + OvcpLine::quote(l), tr("Link"), [this, l](const OvcpMessage &m) {
+    askLink();
+}
+
+void OvcpViews::askLink() {
+    m_linkOpen = true;
+    send("STREAMING LINK " + OvcpLine::quote(m_link), tr("Link"), [this, l = m_link](const OvcpMessage &m) {
         if (l != m_link)
             return; // another one was written since
+        m_linkOpen = false;
         if (!m.ok()) {
             m_link.clear();
             m_linkSays = linkRefused(m, tr("Link: %1"));
