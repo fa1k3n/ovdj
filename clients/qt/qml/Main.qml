@@ -229,8 +229,10 @@ Window {
                 radius: Rink.radius
                 color: Rink.danger
                 Txt {
+                    objectName: "sound-banner-text"
                     anchors.centerIn: parent; width: parent.width - 32; elide: Text.ElideRight; horizontalAlignment: Text.AlignHCenter
-                    text: qsTr("NO SOUND: ") + (OvcpGame.sound.banner || OvcpGame.sound.state || "")
+                    // what to do says it itself (#915); the standby's question does not
+                    text: (OvcpGame.sound.banner && OvcpGame.sound.press === "look" ? "" : qsTr("NO SOUND: ")) + (OvcpGame.sound.banner || OvcpGame.sound.state || "")
                     color: Rink.bg; px: 14
                 }
             }

@@ -80,7 +80,7 @@ output = "default"
 
 # MCP: a language model as one more client, to help set up and plan a show. It reads the lanes and the music folder, adds and removes
 # songs, makes and renames lanes, and makes game types. It cannot play or stop anything, and a lane that plays is not changed.
-# What it reads goes to whoever runs the model: song names, titles and artists, never Spotify's. See MCP in the engine's README.
+# What it reads goes to whoever runs the model: song names, titles and artists, never Spotify's. See ovcp/docs/mcp.md.
 #   enabled    false: there is no MCP
 #   address    0.0.0.0 lets other computers in. A program there needs the token of a paired device
 #   port       http://ADDRESS:PORT/mcp

@@ -2,6 +2,7 @@
 
 #include "names.h"
 #include "ovcpclient.h"
+#include "words.h"
 
 #include <QJsonDocument>
 #include <QTime>
@@ -293,7 +294,7 @@ QVariantList GameCheck::outputs(bool headphones) const {
         const bool ok = state == "ok", muted = o.value("muted").toBool();
         all << QVariantMap{{"key", ch + " OUTPUT " + QString::number(o.value("output").toInt())},
                            {"name", o.value("network").toBool() ? tr("The desks' headphones") : o.value("name").toString()},
-                           {"bus", headphones ? QString() : bus.isEmpty() ? tr("Bus %1").arg(ch) : bus},
+                           {"bus", headphones ? QString() : bus.isEmpty() ? tr("Bus %1").arg(ch) : Words::bus(bus)},
                            {"is", !ok ? (muted ? "warn" : "bad") : muted ? "warn" : "ok"},
                            {"says", !ok ? tr("It does not answer") : muted ? tr("Muted here: the test is heard anyway") : tr("It answers")},
                            {"can", ok}};

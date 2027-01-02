@@ -70,7 +70,7 @@ A Wrong Password Is Said
     [Tags]    DC-183    RP-122
     Other Client Sends    NETWORK JOIN "Norrvik Arena" wrong1234
     Text Should Be    engine-network-title    Joining Norrvik Arena …
-    Text Should Contain    engine-network-wrong    could not join Norrvik Arena    15s
+    Text Should Contain    engine-network-wrong    Could not join Norrvik Arena, so Engine makes its own network again: check the password.    15s
     Text Should Be    engine-network-title    On its own network, OV DJ
 
 The Output Level Is Line Until Somebody Chooses

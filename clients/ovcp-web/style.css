@@ -613,6 +613,8 @@ select.txt{max-width:320px}
 @media (max-width:429px){.brand{display:none}}
 @media (max-width:389px){.score{gap:5px}.score .clk{padding:0 6px}.tab,.tab.on{padding:0 6px;font-size:12px}.now button{font-size:13.5px;gap:5px}}
 @media (max-width:349px){.score .t{font-size:13px;letter-spacing:0}.score .n{font-size:24px}.pad .ptop{gap:6px}.ptop .st{font-size:11px;letter-spacing:0}.ann span{white-space:normal;line-height:1.15}}
+/* low and upright: the level of announcements gives its room to the shortcuts (#987) */
+@media (max-height:559px) and (min-width:600px) and (max-width:1023px){.slider{display:none}.ann{min-height:84px;gap:0;padding:4px 8px}.ann svg{width:24px;height:24px}}
 /* a phone on its side: too low for the Game sheet beside the shortcuts */
 @media (max-height:499px){.dock:not(.max):not(.collapsed) .paper{display:none}.dock:not(.max){height:auto!important}.ann{min-height:64px}.ann svg{display:none}.padcol{overflow-y:auto}body,body.over{--now:52px}.now button{height:44px}.now .cover{width:36px;height:36px}.arms button{width:52px;height:52px;font-size:12px;gap:1px}.arms svg{width:24px;height:24px}}
 /* A phone on its side (#879): the shortcuts to the left, Announce over the transitions to the right, all above the bar. The bar says the song, so

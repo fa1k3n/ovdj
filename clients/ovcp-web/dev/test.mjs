@@ -4,7 +4,7 @@ import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import { texts } from './words.mjs';
 const { tappedTwice, kindOf, qrSvg, whoScored, whoTyped, wrongOwn, networkCommand, gameOn, beforeGame, troubleKeys, stillClosed, feedOf, feedText, split, quote, Framer, anyDucked, announceCommands, stopCommands, padCommand, newGameCommand, resendsItself, stopNowCommands,
-  stoppableLanes, stopOrder, groupsOf, nextUp, nextEffectAddr, gameTypePreview, gameTypeFile, gameTypeWords, gameTypeIn, refusalReason, laneSound, addToLane, removeFromLane, comingUp, entryNow, cueOnLane, laneMixes, planAdd, planAddAll, isLink, linkSays, planMove, planTake, padLayout, sheetDefaultHeight, personName, readoutOrder,
+  stoppableLanes, stopOrder, groupsOf, nextUp, nextEffectAddr, gameTypePreview, gameTypeFile, gameTypeWords, gameTypeIn, busName, messageText, refusalReason, laneSound, addToLane, removeFromLane, comingUp, entryNow, cueOnLane, laneMixes, planAdd, planAddAll, isLink, linkSays, planMove, planTake, padLayout, sheetDefaultHeight, personName, readoutOrder,
   lineupState, startOf, waveBars, setupNote, laneTime, laneRuns, standbyPlan, teamsCommand, clockCommand, nextPeriod, nextPeriodText, formatLabel, formatBreak, handsOver, handOverOf, coverLayer, howOver, ARMS, spotifySays, accountOf,
   tr, languageOf, setLanguage, told, toldRefusal } = createRequire(import.meta.url)('../app.js');
 
@@ -233,7 +233,9 @@ assert.equal(padCommand('playing', '1-60'), stopCommands(playing)[1], 'a tap sto
 for (const st of ['suspended', 'cued', 'empty']) assert.equal(padCommand(st, '1-60'), 'PLAY 1-60');
 assert.equal(padCommand('cued', '2-10'), 'PLAY 2-10', 'RW-24 a sound effect is played as any other');
 // RW-20: the second half of a double tap (#902)
-assert.deepEqual([tappedTwice(undefined, 5), tappedTwice(0, 0), tappedTwice(0, 999), tappedTwice(0, 1000)], [false, true, true, false]);
+for (const plays of [true, false]) assert.deepEqual([tappedTwice(undefined, 5), ...[0, 999, 1000].map(now => tappedTwice({ at: 0, plays }, now, 'cued'))], [false, true, true, false], 'stopped too (#965)');
+// the connection was lost: what did not get through is pressed again at once, and what did is a double tap as ever (#980)
+assert.deepEqual([[true, 'cued'], [true, 'playing'], [false, 'playing'], [false, 'cued']].map(([plays, st]) => tappedTwice({ at: 0, plays, lost: true }, 500, st)), [false, true, false, true]);
 
 // RW-45: how a press would go over from what is heard, as OvcpGame::howOver on the desk.
 {
@@ -311,9 +313,10 @@ assert.equal(gameTypePreview(gt, { ...plan, playing: ['1-60'] }).mustStop, true,
 assert.deepEqual(gameTypePreview(gt, { ...plan, replaced: [{ lane: '1-20', name: 'Match music', was: 'Match music' }] }).gone, ['1-60'], 'the same pad again is not gone');
 assert.equal(gameTypeFile('F10 poolspel – Höst'), 'f10-poolspel-host.json');
 assert.equal(gameTypeFile('  '), 'game-type.json');
-// #453: every game type with Swedish names has one for each of its lanes
-for (const g of JSON.parse(text('clients/ovcp-web/gametypes/index.json')).filter(g => g.sv)) {
+// #453, #910: every game type has Swedish names, and one for each of its lanes
+for (const g of JSON.parse(text('clients/ovcp-web/gametypes/index.json'))) {
   const file = JSON.parse(text('clients/ovcp-web/gametypes/' + g.file)), sv = gameTypeIn(file, g, 'sv');
+  assert.ok(g.sv, g.file);
   assert.deepEqual(Object.keys(g.sv.lanes).sort(), file.lanes.map(l => l.lane).sort(), g.file);
   assert.ok(g.sv.name && g.sv.description && g.sv.about, g.file);
   assert.deepEqual(sv.lanes.map(l => l.name), file.lanes.map(l => g.sv.lanes[l.lane]));
@@ -404,6 +407,17 @@ assert.ok(waveBars('goals/a', 50).every(h => h >= 18 && h <= 90));
   }
   // No standby at all.
   assert.equal(standbyPlan({ 1: { outputs: [O(1, SC, 'lost', false)] } }).lost.to, null);
+  // what is said of it (#915)
+  const { gone: soundGone } = createRequire(import.meta.url)('../sound.js');
+  const bus = (state, name, error) => ({ output: { state, error }, outputs: [O(1, name, state, false), O(2, 'Other', 'lost', true)] });
+  assert.equal(soundGone({ 1: bus('ok', SC) }), null);
+  assert.equal(soundGone({ 1: bus('off', SC) }), null, 'switched off is not gone');
+  assert.deepEqual(soundGone({ 1: bus('lost', SC, 'unplugged'), 2: bus('lost', SC) }), { all: true, names: [SC], why: 'unplugged' }, 'a muted output is not named');
+  assert.deepEqual(soundGone({ 1: bus('ok', SC), 2: bus('missing', 'HDMI') }), { all: false, names: ['HDMI'], why: '' }, 'another bus is heard');
+  assert.deepEqual(soundGone({ 1: bus('lost', SC), 2: bus('missing', 'HDMI') }).names, [SC, 'HDMI']);
+  for (const n of ['default', 'Desks on the network', 'System default (an output)', '', undefined]) assert.deepEqual(soundGone({ 1: bus('missing', n) }).names, [], `${n}: not a name to look for`);
+  assert.deepEqual(soundGone({ 1: bus('lost', 'System default (Built-in Audio (HDMI))') }).names, ['Built-in Audio (HDMI)'], 'as Engine names a default that it opened');
+  assert.deepEqual(soundGone({ 1: { output: { state: 'lost' } } }), { all: true, names: [], why: '' }, 'an old server');
   // On standby while the Scarlett is still lost: said, nothing to press.
   assert.deepEqual(standbyPlan(chs(['lost', true], ['ok', false])).standby, { main: SC, mainState: 'lost', on: PC, back: false, cmds: [] });
   // The Scarlett is back: nothing changes by itself, switching back is offered (unmute it, then mute the standby).
@@ -492,6 +506,9 @@ assert.equal(told(ended).message, engineSv['pfl.ended'].replace('{why}', engineS
 assert.equal(told({ warning: 'new words', warning_id: 'from.tomorrow', warning_values: {} }).warning, 'new words', 'an unknown message stays in words');
 assert.deepEqual(told({ id: 'g1', channels: { 1: { outputs: [{ error: 'x', error_id: 'output.gone', error_values: {} }] } } }).channels[1].outputs[0].error, engineSv['output.gone']);
 assert.deepEqual([toldRefusal(refused).text, toldRefusal(refused).refusal], ['X ERROR ' + engineSv['gametype.stop_music'].replace('{lanes}', '1-60'), 'gametype.stop_music']);
+// #910: the two buses of default.toml in Swedish, in the check's words too; the venue's own name as it is
+assert.deepEqual(groupsOf({ 1: { name: 'Music' }, 2: { name: 'Effects' }, 3: { name: 'Foyer' } }).map(g => g.name), ['Musik', 'Effekter', 'Foyer']);
+assert.equal(messageText({ id: 'check.sound.bus_muted', values: { bus: 'Music' } }), engineSv['check.sound.bus_muted'].replace('{bus}', 'Musik'));
 assert.equal(setupNote({}), webSv['No buses set up — see default.toml where Engine runs']);
 setLanguage('en');
 // RW-47: the check before a game (#401): the clock left standing yesterday is no game, one that moves is
