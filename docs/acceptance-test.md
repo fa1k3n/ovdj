@@ -1784,7 +1784,7 @@ Needs: a day with games. Best on a tablet. Without games: open <http://127.0.0.1
 5. Open **Home**, **Away** and **Officials**. → Goalies first, coaches last.
 6. Drag the top edge, and try the three buttons. Reload the page. → The size is as you left it.
 7. Turn **Match data** to **Off** on the desk. → The sheet is gone from the phone too.
-8. On a laptop, with the Game sheet open, make the browser's window lower bit by bit, and high again. → The Game sheet gets lower and then folds;
+8. Turn **Match data** to **OVR** again. On a laptop, with the Game sheet open, make the browser's window lower bit by bit, and high again. → The Game sheet gets lower and then folds;
    the shortcuts, **Announce** and **Cut**, **Fade**, **Beat** can be pressed all the time. Press **Home** in the low window. → The sheet opens over
    the page. Fold it, and make the window high. → Everything has its room.
 
