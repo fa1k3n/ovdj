@@ -101,7 +101,7 @@ jobs:
       - name: The screen
         run: |
           mkdir -p shots
-          node clients/ovcp-web/dev/ui.mjs --shots shots
+          node clients/ovcp-web/dev/ui.mjs --part rest --shots shots
       - name: Screenshots
         if: ${{ !cancelled() }}
         uses: actions/upload-artifact@v4
@@ -125,6 +125,9 @@ jobs:
       - name: As an app on a tablet and a phone
         if: ${{ !cancelled() }}
         run: node clients/ovcp-web/dev/app.mjs --shots shots
+      - name: The screen, the checks that stand alone
+        if: ${{ !cancelled() }}
+        run: node clients/ovcp-web/dev/ui.mjs --part alone --shots shots
       - name: Screenshots
         if: ${{ !cancelled() }}
         uses: actions/upload-artifact@v4

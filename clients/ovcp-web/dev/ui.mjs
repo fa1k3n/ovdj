@@ -1,7 +1,7 @@
 // The screen in a headless Chromium against the fake server (dev/fake.mjs): heartbeat and reconnect, "not
 // delivered", Pause/Resume, Stop now, New game behind a second press, the score by hand.
 //
-//   node dev/ui.mjs [--shots DIR]
+//   node dev/ui.mjs [--shots DIR] [--part alone|rest]
 //
 // Needs a browser: see dev/browser.mjs. Not part of dev/test.mjs, which needs nothing but node.
 import { spawn } from 'node:child_process';
@@ -13,6 +13,11 @@ import { launch } from './browser.mjs';
 
 const args = process.argv.slice(2);
 const SHOTS = args.includes('--shots') ? args[args.indexOf('--shots') + 1] : null;
+// Checks with a page of their own, which need nothing from those before them: CI runs them in another job, as all
+// one after the other take over 5 minutes (#851). Without --part all of them run.
+const ALONE = ['(#884)', '(#844)', '(#905, #908, #914)', '(#803)'];
+const PART = args.includes('--part') ? args[args.indexOf('--part') + 1] : null;
+assert.ok([null, 'alone', 'rest'].includes(PART), '--part is alone or rest');
 const PORT = 18000 + Math.floor(Math.random() * 2000);
 const BASE = `http://127.0.0.1:${PORT}`;
 // The fake and the browser run in a zone where it is now 12:xx, so a game "in 30 min" never crosses midnight
@@ -27,7 +32,13 @@ const log = async () => JSON.parse(await hook('/fake/log'));
 const sleep = ms => new Promise(r => setTimeout(r, ms));
 const browser = await launch();
 let passed = 0;
-const check = async (name, f) => { await f(); passed++; console.log('ok', name); };
+const met = [];
+const check = async (name, f) => {
+  const own = ALONE.find(a => name.endsWith(a));
+  if (own) met.push(own);
+  if (PART && (PART === 'alone') !== !!own) return;
+  await f(); passed++; console.log('ok', name);
+};
 
 try {
   const ctx = await browser.newContext({ viewport: { width: 1440, height: 900 }, timezoneId: TZ });
@@ -2177,4 +2188,5 @@ try {
   await browser.close();
   fake.kill();
 }
+assert.deepEqual(met.sort(), [...ALONE].sort(), 'each in ALONE is the end of one check\'s name, and of no more');
 console.log(`ovcp-web ui: ${passed} checks ok`);
