@@ -1765,6 +1765,64 @@ try {
     await page.click('#arm-cut'); await page.click('#stop');
   });
 
+  await check('RW-09 in a low window the Game sheet folds, and the shortcuts and Announce have their room (#987)', async () => {
+    await page.click('#nav-game');
+    await hook('/fake/ovr?on=true'); await hook('/fake/ovr?connected=true');
+    await hook('/fake/play?lane=1-60');
+    const c = await browser.newContext({ viewport: { width: 900, height: 900 }, timezoneId: TZ }), p = await c.newPage();
+    await p.goto(BASE + '/'); await p.waitForSelector('#conn.ok'); await p.waitForSelector('#pads .pad.playing'); await p.waitForSelector('#dock .strip');
+    await p.click('#dock [data-size=open]');
+    const shown = () => p.evaluate(() => document.getElementById('dock').className.replace('dock ', ''));
+    const wrong = [];
+    for (const w of [600, 900, 1023, 1024, 1280]) for (const h of [500, 520, 560, 600, 660, 700, 740, 800, 900]) {
+      await p.setViewportSize({ width: w, height: h }); await sleep(120);
+      wrong.push(...(await p.evaluate(() => {
+        const box = e => e.getBoundingClientRect(), out = [], dock = box(document.getElementById('dock')), col = box(document.getElementById('padcol')), row = box(document.querySelector('#pads .pad')).height;
+        if (col.height < row * 2) out.push(`the shortcuts have ${col.height} px, and a row ${row}`);
+        for (const e of [...document.querySelectorAll('#ann,#arms button'), document.querySelector('#pads .pad')]) {
+          const x = box(e), at = document.elementFromPoint((x.left + x.right) / 2, (x.top + x.bottom) / 2);
+          if (!e.contains(at) || x.bottom > dock.top + 1) out.push(`${e.textContent} is covered`);
+        }
+        return out;
+      })).map(t => `${w} × ${h}: ${t}`));
+      if (SHOTS && w === 900 && (h === 500 || h === 740)) await p.screenshot({ path: path.join(SHOTS, `low-${h}.png`) });
+    }
+    assert.deepEqual(wrong, []);
+    assert.equal(await shown(), 'open', 'high again: as it was chosen');
+    // folded for want of room, a tab opens it over the page, and folding it gives the shortcuts back
+    await p.setViewportSize({ width: 900, height: 500 }); await sleep(120);
+    assert.equal(await shown(), 'collapsed');
+    await p.click('#dock [data-tab=home]'); await sleep(120);
+    assert.equal(await shown(), 'max'); assert.ok(await p.isVisible('#pane-lu'));
+    await p.click('#dock [data-size=collapsed]'); await sleep(120); assert.equal(await shown(), 'collapsed');
+    await p.click('#dock [data-size=open]'); await sleep(120);
+    assert.equal(await shown(), 'max', 'nor does its button do nothing');
+    // only for want of room: it is not what was chosen
+    assert.equal(await p.evaluate(() => JSON.parse(localStorage.getItem('rinkdj.sheet')).mode), 'open');
+    await p.setViewportSize({ width: 900, height: 900 }); await sleep(120);
+    assert.equal(await shown(), 'open', 'high again');
+    await c.close();
+    // Announce stays under the finger, and the sheet is as it was after Setup, phones too
+    for (const locale of ['en-GB', 'sv-SE']) for (const [w, hs] of [[360, [660, 676, 684, 700, 740]], [390, [660, 680, 686, 700, 715, 740]], [600, [660, 700, 740]], [900, [600, 640, 660, 700]], [1280, [500, 540, 560, 600]]]) {
+      const c = await browser.newContext({ viewport: { width: w, height: 900 }, timezoneId: TZ, hasTouch: true, locale }), p = await c.newPage();
+      await p.goto(BASE + '/'); await p.waitForSelector('#conn.ok'); await p.waitForSelector('#pads .pad.playing'); await p.waitForSelector('#dock .strip');
+      await p.click('#dock [data-tab=home]'); await sleep(120);
+      assert.equal(await p.evaluate(() => document.getElementById('dock').classList.contains('open')), true, `${w} wide`);
+      const is = () => p.evaluate(() => [document.getElementById('dock').className, document.getElementById('dock').offsetHeight]);
+      for (const h of hs) {
+        await p.setViewportSize({ width: w, height: h }); await sleep(120);
+        const was = await is(), b = await p.locator('#ann').boundingBox(), x = b.x + b.width / 2, y = b.y + b.height / 2, what = `${locale} ${w} × ${h}`;
+        await p.touchscreen.tap(x, y); await p.waitForSelector('#ann.on'); await sleep(80);
+        assert.deepEqual(await is(), was, `${what}, announcing`);
+        await p.touchscreen.tap(x, y); await p.waitForSelector('#ann:not(.on)'); await sleep(80);
+        assert.deepEqual(await is(), was, `${what}, after it`);
+        await p.click('#nav-setup'); await sleep(80); await p.click('#nav-game'); await sleep(80);
+        assert.deepEqual(await is(), was, `${what}, after Setup`);
+      }
+      await c.close();
+    }
+  });
+
   await check('RW-31 a phone on its side: the shortcuts, Announce and the transitions are all above the bar (#879)', async () => {
     await page.click('#nav-game');
     await hook('/fake/ovr?on=true'); await hook('/fake/ovr?connected=true');   // so that the Game sheet is there
