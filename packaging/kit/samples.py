@@ -1,5 +1,6 @@
 #!/usr/bin/env python3
-"""The kit's sample songs (#147), made here from nothing but arithmetic, so they are ours to give away.
+"""The kit's sample songs (#147) and its organ (organ.py, #1018), made here from nothing but arithmetic, so they are ours to give away;
+and the crowd and the horns, which are recordings that are free to give away: sounds/CREDITS.md.
 
     packaging/kit/samples.py OUT      writes OUT/music/…/*.flac and OUT/kit.json, the game that plays them
 
@@ -14,6 +15,8 @@ import wave
 from pathlib import Path
 
 import numpy as np
+
+import organ
 
 RATE = 44100
 MINOR, MAJOR = [0, 3, 5, 7, 10], [0, 2, 4, 7, 9]  # the five notes a melody walks on
@@ -109,14 +112,6 @@ def tune(seed, bpm, key, chords, scale, bars, intro, drive, drums=True):
     return s.done(), round(intro * bar * 1000)
 
 
-def horn():
-    s = Song(1, 2.6)
-    for note, pan in ((46, -0.3), (50, 0.3), (53, 0)):
-        x = soft(saw(note, 2.4, 0.006), 12)
-        s.put(0, x * np.minimum(1, np.arange(len(x)) / RATE / 0.05), 0.5, pan)
-    return s.done(0.25)
-
-
 def drum_roll():
     s = Song(2, 3.0)
     n = s.noise(0.12)
@@ -127,16 +122,32 @@ def drum_roll():
     return s.done(0.2)
 
 
-def cheer():
-    s = Song(3, 5.0)
-    n = s.noise(5)
-    t = np.arange(len(n)) / RATE
-    crowd = soft(n, 24) - soft(n, 90)
-    s.put(0, crowd * np.minimum(1, t / 0.7) * np.exp(-np.maximum(0, t - 2.5) * 0.9), 3.0)
-    for _ in range(260):
-        c = s.noise(0.02)
-        s.put(float(s.rng.uniform(0.3, 4.3)), (c - soft(c, 5)) * env(len(c), 0.001, 200), 0.3, float(s.rng.uniform(-0.8, 0.8)))
-    return s.done(1.2)
+def loudness(x):
+    """In LUFS, as ITU-R BS.1770 has it: weighted as the ear does, in blocks of 0.4 s, without the quiet ones."""
+    size = 1 << len(x).bit_length()
+    f = np.fft.rfftfreq(size, 1 / RATE)
+    z = np.exp(-2j * np.pi * np.minimum(f, 23999) / 48000)
+    shelf = (1.53512485958697 - 2.69169618940638 * z + 1.19839281085285 * z**2) / (1 - 1.69065929318241 * z + 0.73248077421585 * z**2)
+    highpass = (1 - 2 * z + z**2) / (1 - 1.99004745483398 * z + 0.99007225036621 * z**2)
+    y = np.fft.irfft(np.fft.rfft(x, size, axis=0) * (shelf * highpass)[:, None], axis=0)[: len(x)]
+    block, step = int(0.4 * RATE), int(0.1 * RATE)
+    power = np.array([(y[a : a + block] ** 2).mean(0).sum() for a in range(0, max(1, len(y) - block + 1), step)])
+    lufs = lambda p: -0.691 + 10 * np.log10(p + 1e-12)
+    power = power[lufs(power) > -70]
+    return lufs(power[lufs(power) > lufs(power.mean()) - 10].mean())
+
+
+LOUD = -11.0  # LUFS: in the middle of what the songs are
+
+
+def level(x):
+    """As loud as the songs: louder by so much, with the peaks rounded off below 0.85."""
+    low, high = -30.0, 40.0
+    for _ in range(12):
+        mid = (low + high) / 2
+        y = np.tanh(x * 10 ** (mid / 20)) * 0.85
+        low, high = (low, mid) if loudness(y) > LOUD else (mid, high)
+    return y
 
 
 # file, title, genre, then tune()'s: seed, tempo, key, chords, scale, bars, intro, drive
@@ -152,18 +163,26 @@ SONGS = [
     ("intermission/zamboni", "Zamboni", "Electronic", 19, 92, 41, (0, 9, 2, 7), MAJOR, 26, 2, 1),
     ("intermission/warm-coffee", "Warm Coffee", "Electronic", 20, 84, 38, (0, 4, 5, 7), MAJOR, 22, 2, 1),
 ]
-EFFECTS = [("sfx/goal-horn", "Goal horn", horn), ("sfx/drum-roll", "Drum roll", drum_roll), ("sfx/cheer", "Cheer", cheer)]
+# file, title, its shortcut's icon, and how it is made: None is a recording, in sounds/
+EFFECTS = [
+    ("sfx/arena-horn", "Goal horn", "horn", None),
+    ("sfx/air-horn", "Air horn", "horn", None),
+    ("sfx/goal-cheer", "Cheer", "crowd", None),
+    ("sfx/applause", "Applause", "crowd", None),
+    ("sfx/drum-roll", "Drum roll", "drum", drum_roll),
+]
+SOUNDS = Path(__file__).parent / "sounds"
 ARTIST = "OV DJ samples"
 
 
-def write(path, samples, title, genre):
+def write(path, samples, title, genre, artist=ARTIST):
     path.parent.mkdir(parents=True, exist_ok=True)
     with tempfile.TemporaryDirectory() as d:
         raw = Path(d) / "a.wav"
         with wave.open(str(raw), "wb") as w:
             w.setnchannels(2), w.setsampwidth(2), w.setframerate(RATE)
             w.writeframes((samples * 32767).astype("<i2").tobytes())
-        tags = {"TITLE": title, "ARTIST": ARTIST, **({"GENRE": genre} if genre else {})}
+        tags = {"TITLE": title, "ARTIST": artist, **({"GENRE": genre} if genre else {})}
         if shutil.which("flac"):
             cmd = ["flac", "--silent", "--force", "--best", *(f"--tag={k}={v}" for k, v in tags.items()), "-o", str(path), str(raw)]
         else:
@@ -171,8 +190,8 @@ def write(path, samples, title, genre):
         subprocess.run(cmd, check=True)
 
 
-def lane(addr, name, color, icon, clips, loop=False, pad=False):
-    return {"lane": addr, "name": name, "color": color, "icon": icon, "resume": loop, "auto": loop, "mix": 2000 if loop else 0, "loop": loop, "pad": pad, "clips": clips}
+def lane(addr, name, color, icon, clips, loop=False, pad=False, rounds=False):
+    return {"lane": addr, "name": name, "color": color, "icon": icon, "resume": loop, "auto": loop, "mix": 2000 if loop else 0, "loop": loop or rounds, "pad": pad, "clips": clips}
 
 
 def main(out):
@@ -180,8 +199,15 @@ def main(out):
     for file, title, genre, *how in SONGS:
         samples, hook[file] = tune(*how)
         write(out / "music" / f"{file}.flac", samples, title, genre)
-    for file, title, make in EFFECTS:
-        write(out / "music" / f"{file}.flac", make(), title, None)
+    for file, title, make in organ.CUES:
+        write(out / "music" / f"{file}.flac", level(make()), title, "Organ")
+    for file, title, _, make in EFFECTS:
+        if make:
+            write(out / "music" / f"{file}.flac", make(), title, None)
+        else:
+            (out / "music" / "sfx").mkdir(parents=True, exist_ok=True)
+            shutil.copyfile(SOUNDS / f"{Path(file).name}.flac", out / "music" / f"{file}.flac")
+    shutil.copyfile(SOUNDS / "CREDITS.md", out / "CREDITS.md")
     # a goal, a penalty and a power play start where the song takes off, not at its intro
     at = lambda f: {"clip": f, "seek": hook[f]} if hook[f] else f
     folder = lambda d: [f for f, *_ in SONGS if f.startswith(d + "/")]
@@ -193,10 +219,11 @@ def main(out):
             lane("1-20", "Break music", "#a99cf0", "pause", folder("break"), loop=True),
             lane("1-30", "Power play", "#f0c94a", "bolt", [at(f) for f in folder("powerplay")]),
             lane("1-40", "Penalty", "#e58bb7", "whistle", [at(f) for f in folder("penalty")]),
+            # over the music and the penalty, which go on after it, and under the goals. A press plays the next cue
+            lane("1-45", "Organ", "#8fc7f5", "music", [f for f, *_ in organ.CUES], rounds=True),
             lane("1-50", "Away goal", "#5fe0d4", "net", folder("away")),
             lane("1-60", "Home goal", "#f0a050", "puck", [at(f) for f in folder("goals")]),
-            *(lane(f"2-{10 * (i + 1)}", title, "#f08a6a", icon, [file], pad=True)
-              for i, ((file, title, _), icon) in enumerate(zip(EFFECTS, ("horn", "drum", "crowd")))),
+            *(lane(f"2-{10 * (i + 1)}", title, "#f08a6a", icon, [file], pad=True) for i, (file, title, icon, _) in enumerate(EFFECTS)),
         ],
     }
     (out / "kit.json").write_text(json.dumps(game, indent=2) + "\n")

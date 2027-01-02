@@ -1881,7 +1881,7 @@ A Game Type Is Previewed Then Loaded
     Should Not Be Visible    ovcp-nav-gametype
     Text Should Be    gt-file-0    Hockey
     Text Should Contain    gt-file-0-whose    Comes with the program
-    Text Should Contain    gt-file-0-info    7 lanes · 7 shortcuts
+    Text Should Contain    gt-file-0-info    8 lanes · 8 shortcuts
     Text Should Be    gt-file-1    Normal match
     Should Not Be Visible    gt-save
     Take Screenshot    gametype-list
@@ -1947,7 +1947,7 @@ With No Lanes In-game Loads Hockey In One Click
     Click    ovcp-loadstd
     Should Not Be Visible    ovcp-nosetup
     Text Should Be    ovcp-pad-name-1-60    Home goal
-    The Shortcuts Are    1-60    1-20    1-50    1-40    1-30    1-10    2-10
+    The Shortcuts Are    1-60    1-20    1-50    1-40    1-30    1-45    1-10    2-10
     Should Be Visible    ovcp-pad-2-10
     Go To    sessions
     Text Should Contain    gt-file-0-whose    in use

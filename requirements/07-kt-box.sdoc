@@ -624,3 +624,18 @@ CARRIED_OUT_BY: SP-22, DC-190, RW-56
 VERIFIED_BY: clients/qt/tests/robot/suites/62_spotify_box.robot; G16 step 7
 
 [[/SECTION]]
+
+[[SECTION]]
+TITLE: The sounds that come with it
+
+[REQUIREMENT]
+UID: KT-53
+STATUS: Implemented
+PRIORITY: S
+VERIFICATION: T, I, D
+ISSUES: #1018
+TITLE: The box's own sounds may be sold with it
+STATEMENT: The box comes with sample songs, a cheer, applause, two horns and an arena organ, in shortcuts of their own. Every one is OV DJ's own or free to sell: a recording only if it is released as CC0 on its own page, and a tune only if it is our own or its rights have run out. A file on the box names the source, the maker and the licence of each.
+VERIFIED_BY: packaging/kit/test_samples.py; packaging/check-rpm.sh; G14 step 21
+
+[[/SECTION]]

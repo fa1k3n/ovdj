@@ -8,7 +8,7 @@ files=$(rpm -qlp "$rpm")
 name=$(rpm -qp --qf '%{NAME}' "$rpm")
 # the kit (#147) is a package of its own beside the engine
 if [ "$name" = ovdj-kit ]; then
-    for f in /usr/bin/ovdj-kit /usr/share/ovdj/kit/kit.json /usr/share/ovdj/kit/load.py /usr/share/ovdj/kit/level.py /usr/share/ovdj/kit/levels /usr/share/ovdj/kit/music/goals/red-light.flac /usr/lib/firewalld/zones/ovdj.xml /usr/lib/firewalld/zones/ovdj-cable.xml /usr/lib/systemd/system/ovdj-kit.socket /usr/lib/systemd/system/ovdj-kit@.service /usr/lib/systemd/system/ovdj-kit-network.service; do
+    for f in /usr/bin/ovdj-kit /usr/share/ovdj/kit/kit.json /usr/share/ovdj/kit/load.py /usr/share/ovdj/kit/level.py /usr/share/ovdj/kit/levels /usr/share/ovdj/kit/music/goals/red-light.flac /usr/share/ovdj/kit/music/sfx/goal-cheer.flac /usr/share/ovdj/kit/music/organ/rise.flac /usr/share/ovdj/kit/CREDITS.md /usr/lib/firewalld/zones/ovdj.xml /usr/lib/firewalld/zones/ovdj-cable.xml /usr/lib/systemd/system/ovdj-kit.socket /usr/lib/systemd/system/ovdj-kit@.service /usr/lib/systemd/system/ovdj-kit-network.service; do
         echo "$files" | grep -qx "$f" || { echo "missing in $rpm: $f" >&2; exit 1; }
     done
     rpm -qp --scripts "$rpm" | grep -q 'enable ovdj-kit-network.service' || { echo "$rpm: an older kit does not get ovdj-kit-network.service" >&2; exit 1; }

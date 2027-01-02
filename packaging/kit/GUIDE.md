@@ -14,7 +14,8 @@ A small box that plays the music at a hockey game. You run it from a phone, a ta
    with the phone, and go back to the page. **Skip** does it later: Setup › Network, **Guide**.
 5. **Play:** press **Home goal**. Press **Fade out** to end it softly.
 
-The songs on it are samples, made for the kit and free to use anywhere.
+The songs on it are samples, made for the kit and free to use anywhere. **Organ** plays an arena organ's next tune at each press. The cheer, the
+applause and the two horns are recordings that their makers gave away (CC0): who they are is in `/usr/share/ovdj/kit/CREDITS.md`.
 
 ## The box's display and lamp
 
