@@ -132,6 +132,9 @@ SWEDISH = {
     "Pair a device now:": "Parkoppla en enhet nu:",
     "the first one is the Admin": "den första blir Admin",
     "Not reset": "Inte nollställt",
+    "Not all reset": "Inte allt",
+    "The old logins are gone": "Gamla login gäller inte",
+    "Try again: Spotify's is left": "Försök igen: Spotifys är kvar",
     "The logins are as before": "Inloggningarna är som förut",
     "Switch off, and try again": "Stäng av och försök igen",
     "Songs, play log, Wi-Fi, devices": "Låtar, spellogg, Wi-Fi, enheter",
@@ -197,8 +200,11 @@ def says(now, sv=False, turn=0):
         return notice("bad", w("Not all deleted"), w("Write the SD card anew")), "fault"
     if now.get("reset") == "working":
         return notice("wait", w("Resetting …"), w("Do not switch off the power")), "blink"
-    if now.get("reset") == "done" and not now.get("turned"):
+    # the first device may ask at once: then it is its PIN that somebody waits for
+    if now.get("reset") == "done" and not now.get("turned") and not (engine and engine.get("asking") and now.get("pin")):
         return notice("ok", w("Logins are reset"), w("Pair a device now:"), w("the first one is the Admin")), "on"
+    if now.get("reset") == "notall":
+        return notice("bad", w("Not all reset"), w("The old logins are gone"), w("Try again: Spotify's is left")), "fault"
     if now.get("reset") == "failed":
         return notice("bad", w("Not reset"), w("The logins are as before"), w("Switch off, and try again")), "fault"
     if update in ("installing", "restarting"):
@@ -490,7 +496,7 @@ def resetting():
     try:
         with open(RESET_STATE) as f:
             word = f.read().strip()
-            return None if time.time() - os.fstat(f.fileno()).st_mtime > {"done": 45, "failed": 120}.get(word, math.inf) else word
+            return None if time.time() - os.fstat(f.fileno()).st_mtime > {"done": 45, "notall": 120, "failed": 120}.get(word, math.inf) else word
     except OSError:
         return None
 
@@ -1569,7 +1575,7 @@ def draw(path):
             for page in [says(base | more, sv, turn)[0] for more, turn in all_of] + [asks(plays, sv)[0], asks(engine | {"game": True}, sv)[0], asks(engine, sv)[0], shuts(sv)[0],
                     *(empties(None, False, sv, i)[0] for i in range(3)), empties(None, True, sv, 1)[0], empties(1.2, False, sv)[0],
                     *(says(base | {"empty": e}, sv)[0] for e in ("working", "nolog", "notall")), chooses(5, sv)[0], chooses(20, sv)[0], *(resets(None, sv, i)[0] for i in range(2)),
-                    resets(1.2, sv)[0], *(says(base | {"reset": e}, sv)[0] for e in ("working", "done", "failed")),
+                    resets(1.2, sv)[0], *(says(base | {"reset": e}, sv)[0] for e in ("working", "done", "notall", "failed")),
                     ended("reboot", sv)[0], ended("poweroff", sv)[0]]:
                 f.write(b"P5\n%d %d\n15\n" % (WIDTH, HEIGHT) + paint(art, page, 2, ((0.78, 0.7), (0.95, 0.87))).dots)
 

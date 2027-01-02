@@ -57,10 +57,16 @@ It reaches the internet by IPv4 only: on a network that has nothing but IPv6, Sp
 - We make security updates until [date]. After that, do not connect the box to other networks.
 - Found a security problem? Write to johan@falkenproduktion.se.
 
+**If a password is forgotten, or somebody has one who should not:** reset the logins. The Engine password, the users, the paired devices and the Spotify login go. Your songs, sessions and networks stay. The Wi-Fi's password is not reset.
+
+1. Switch the box off. Hold the button on the front, and switch on **POWER**. When the display asks **Reset logins?**, let go at once. If you go on holding, it asks about deleting everything.
+2. Hold the button for 5 seconds. To stop, press it once instead, or wait a minute.
+3. Pair a device. The first one is the Admin. Choose a new Engine password in OV DJ Desktop.
+
 **Before you lend, sell or give away the box,** or send it for repair, delete what is personal on it: songs, sessions, paired devices, Wi-Fi passwords, the Spotify login and the list of what was played.
 
 1. To keep the list of what was played, put a USB stick in the box first. It is saved there.
-2. Switch the box off. Hold the button on the front, and switch on **POWER**. Keep holding until the display asks **Delete it all?**
+2. Switch the box off. Hold the button on the front, and switch on **POWER**. Keep holding, past **Reset logins?**, until the display asks **Delete it all?** That is 20 seconds after the display lights.
 3. Let go, and then hold the button for 5 seconds. To stop, press it once instead, or wait a minute.
 4. Wait some minutes, until the display says **Ready**. The box is as new, with a new Wi-Fi password.
 

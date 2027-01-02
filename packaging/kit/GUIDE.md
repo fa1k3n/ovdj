@@ -99,6 +99,8 @@ A password is forgotten, or too many people have one: reset the logins. Nobody h
 The Engine password, the users with their passwords, all paired devices and the Spotify login are gone. Songs, shortcuts, sessions, game types, Spotify's Client ID and the networks stay, and OV DJ Desktop
 knows the box again. **The Wi-Fi's password and that of `admin` (SSH) are not reset.** Change the Wi-Fi's in **Setup › Network** if somebody has it who should not.
 
+If it says **Not reset**, the logins are as before: switch off, and try again. If it says **Not all reset**, nobody gets in by the old ones, but the Spotify login may be left: do it once more.
+
 Without a display and a button: `sudo ovdj-kit reset-logins`.
 
 ## Before somebody else gets the box

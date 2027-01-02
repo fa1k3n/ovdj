@@ -588,6 +588,9 @@ kit reset-now || bad "a reset where there are no logins"; same "$(cat "$became")
 # an engine that does not stop would write them again: nothing is touched, and it is said
 filled; touch "$T/no-stop"; refused "the logins are not reset" reset-now; /usr/bin/rm "$T/no-stop"
 for f in $logins; do same "$(cat "$data/$f")" "what $f has"; done; same "$(cat "$became")" failed
+# the one step that counts is taken, and something after it fails: not that they are as before
+filled; /usr/bin/rm "$data/spotify/kept-login.json"; mkdir "$data/spotify/kept-login.json"; refused "nobody gets in by the old logins" reset-now
+same "$(cat "$became")" notall; [ ! -e "$data/ovcp-screens.json" ] || bad "the old logins are there"; kept; rmdir "$data/spotify/kept-login.json"
 ok "the logins are reset by whoever writes RESET; the songs, the sessions and the network stay"
 
 # with the power gone before step 1, 2, 3 …: the engine finds all of the old logins or none, and nothing that brings them back later

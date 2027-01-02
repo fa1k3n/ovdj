@@ -48,7 +48,7 @@ AVAHI=$R/etc/avahi/avahi-daemon.conf
 UPDATE=${OVDJ_UPDATE:-/usr/libexec/ovdj/ovdj-update}
 EMPTY=${OVDJ_EMPTY:-/usr/libexec/ovdj/ovdj-empty}
 DATA=$HOME_OF/.local/share/ovdj
-RESET=$R/run/ovdj-reset   # what becomes of a reset of the logins, for the display: working, done or failed
+RESET=$R/run/ovdj-reset   # what becomes of a reset of the logins, for the display: working, done, notall or failed
 
 die() { echo "ovdj-kit: $*" >&2; exit 1; }
 say() { echo "- $*"; }
@@ -643,6 +643,10 @@ reset-now() {
             sync .' sh "$DATA"; then ok=yes; fi
     fi
     as_ovdj start ovdj-engine.service || true
+    if [ -z "$ok" ] && [ ! -e "$DATA/ovcp-screens.json" ]; then
+        # the step that counts is taken: the old ones let nobody in
+        told notall; die "nobody gets in by the old logins, but not all of it could be deleted: Spotify's login may be left in $DATA/spotify"
+    fi
     if [ -z "$ok" ]; then told failed; die "the logins are not reset"; fi
     told "done"
     echo "the logins are reset: no password, no users and no paired devices"

@@ -159,7 +159,7 @@ class Panel(unittest.TestCase):
             yield from (panel.says(READY | {"empty": word}, sv)[0] for word in ("working", "nolog", "notall"))
             yield from (panel.chooses(held, sv)[0] for held in (5, 9.9, 19.9, 20, 70))
             yield from (panel.resets(held, sv, turn)[0] for held in (None, 1, 4.9) for turn in (0, 1))
-            yield from (panel.says(READY | {"reset": word}, sv)[0] for word in ("working", "done", "failed"))
+            yield from (panel.says(READY | {"reset": word}, sv)[0] for word in ("working", "done", "notall", "failed"))
 
     def test_every_text_fits_in_both_languages_also_a_dot_aside(self):
         for page in [*self.every(), *(panel.tells(l, sv) for l in panel.LEVEL_NAMES for sv in (False, True))]:
@@ -645,6 +645,13 @@ class Whole(unittest.TestCase):
             self.bus.write_bytes(b"")
             self.glass.clear()
         self.assertFalse((self.t / "emptied").exists() or (self.t / "reset-asked").exists() or (self.t / "down").exists())
+
+    def test_after_a_reset_the_first_device_gets_its_pin_at_once(self):
+        asks = READY | {"reset": "done", "pin": "123456", "engine": READY["engine"] | {"asking": True}}
+        self.assertEqual(panel.says(asks, False)[0], panel.says(asks | {"reset": None}, False)[0])
+        # no PIN yet, or nobody who asks: what has happened
+        for how in (asks | {"pin": None}, READY | {"reset": "done"}, READY | {"reset": "done", "engine": None}):
+            self.assertEqual(panel.says(how, False)[0], panel.says(READY | {"reset": "done"}, False)[0])
 
     def test_let_go_before_it_asks_is_nothing(self):
         self.hold(True)
