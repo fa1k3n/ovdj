@@ -118,6 +118,7 @@
   "refused.old_password": "ange det gamla lösenordet också",
   "refused.no_user": "ingen användare heter {user}",
   "refused.user_is_kept": "en enhet där en användare är inloggad stannar alltid",
+  "refused.user_name": "ett namn har 1 till 60 tecken, och inget mellanslag först eller sist",
   "refused.user_taken": "en annan användare har det namnet",
   "refused.users_role": "en användare är inloggad där, och rollen är användarens: ändra den där",
   "refused.password_guessed": "ett av de första lösenord som någon gissar: välj ett annat",

@@ -82,6 +82,13 @@ impl Wrong {
         let times = (self.n / tries).saturating_sub(1).min(10);
         self.n.is_multiple_of(tries).then_some((PIN_MS << times).min(LONGEST_MS))
     }
+
+    /// One less; whether the way in was closed by it.
+    fn take_back(&mut self, tries: u32) -> bool {
+        let closed = self.n > 0 && self.n.is_multiple_of(tries);
+        self.n = self.n.saturating_sub(1);
+        closed
+    }
 }
 
 /// Who a wrong try has closed the way in to, and for how long, ms.
@@ -130,6 +137,18 @@ impl Gate {
     /// Somebody knew it.
     fn right(&mut self) {
         *self = Gate::default();
+    }
+
+    /// This address knew one of the secrets that are guarded here: its own try, counted as wrong before it was looked at, is taken back, and
+    /// what that one closed is open again. The wrong ones stay, or whoever knows one secret could guess at another without end.
+    fn not_wrong(&mut self, from: &str) {
+        let Some((wrong, until)) = self.each.get_mut(from) else { return };
+        if wrong.n <= TRIES && self.all.take_back(TRIES_OF_ALL) {
+            self.until = 0;
+        }
+        if wrong.take_back(TRIES) {
+            *until = 0;
+        }
     }
 }
 
@@ -648,7 +667,7 @@ impl Pairing {
 
     /// 403: a name that is taken, or is none.
     pub fn add_user(&mut self, name: &str, role: Role, password: Hashed) -> Result<(), u16> {
-        if !name_ok(name) || self.is_taken(name) {
+        if !user_name_ok(name) || self.is_taken(name) {
             return Err(403);
         }
         self.users.push(User { name: name.into(), role, password, last_seen: None });
@@ -716,9 +735,9 @@ impl Pairing {
         self.user(user).is_some_and(|u| u.password == *is)
     }
 
-    /// The old one was right.
-    pub fn knew_old(&mut self) {
-        self.tries.right();
+    /// The old one was right, from this address.
+    pub fn knew_old(&mut self, from: &str) {
+        self.tries.not_wrong(from);
     }
 
     /// Somebody tries the password: what to compare it with. It is counted as wrong until [`Pairing::pair_by_password`] says otherwise, as many
@@ -749,7 +768,16 @@ impl Pairing {
     /// name, or of `its`, the one that this connection is; any other keeps its name, and this gets a number. 403 when the only Admin would be
     /// less. Not when they have another password by now.
     #[allow(clippy::too_many_arguments)]
-    pub fn log_in(&mut self, against: &Hashed, user: &str, name: &str, its: Option<&str>, secure: bool, wall: u64) -> Result<Paired, LogIn> {
+    pub fn log_in(
+        &mut self,
+        against: &Hashed,
+        user: &str,
+        name: &str,
+        its: Option<&str>,
+        from: &str,
+        secure: bool,
+        wall: u64,
+    ) -> Result<Paired, LogIn> {
         let Some(u) = self.user(user).filter(|u| u.password == *against).cloned() else { return Err(LogIn::Wrong) };
         let way = self.by_way.then_some(secure);
         let theirs = self.of(Some(name), secure).is_some_and(|s| s.user.as_ref() == Some(&u.name));
@@ -761,7 +789,12 @@ impl Pairing {
         {
             return Err(LogIn::LastAdmin);
         }
-        self.tries.right();
+        // who is an Admin has nothing left to guess
+        if u.role == Role::Admin {
+            self.tries.right()
+        } else {
+            self.tries.not_wrong(from)
+        }
         let name = if same { name.to_string() } else { self.free_name(name) };
         let token = self.anew(&name, u.role, Way::Password, secure, wall);
         let s = self.screens.last_mut().expect("the one that is new");
@@ -970,6 +1003,14 @@ pub const FIRST: &str = "Admin";
 
 pub fn name_ok(name: &str) -> bool {
     (1..=LONGEST_NAME).contains(&name.chars().count()) && !name.chars().any(char::is_control)
+}
+
+/// And a user's: two that look the same in the list are one too many, so nothing at its ends that is not seen.
+pub fn user_name_ok(name: &str) -> bool {
+    let unseen = |c: char| {
+        c.is_whitespace() || matches!(c, '\u{ad}' | '\u{200b}'..='\u{200f}' | '\u{202a}'..='\u{202e}' | '\u{2060}'..='\u{206f}' | '\u{feff}')
+    };
+    name_ok(name) && !name.starts_with(unseen) && !name.ends_with(unseen)
 }
 
 const HASHED: &str = "sha256:";
@@ -1429,6 +1470,74 @@ mod tests {
 
     fn hashed(s: &str) -> Hashed {
         Hashed { rounds: 1, salt: "00".into(), hash: s.into() }
+    }
+
+    /// Whoever has a password of their own, and logs in between the guesses, is closed out as everybody is.
+    /// Requirements: RP-239, RP-245.
+    #[test]
+    fn a_right_password_does_not_hide_the_wrong_ones_at_another() {
+        let boxed = || {
+            let mut p = Pairing::fixed().by_way();
+            p.set_password(Some(hashed("a")), None);
+            p.add_user("Anna", Role::Admin, hashed("b")).unwrap();
+            p.add_user("Vera", Role::Volunteer, hashed("c")).unwrap();
+            p
+        };
+        for (at, old) in [(None, false), (Some("Anna"), false), (None, true)] {
+            let mut p = boxed();
+            let guesses = (0..50).take_while(|_| {
+                let guessed = p.try_password(at, "X", "a", 0).is_ok();
+                // her own, right, as the same address may do at any time
+                if old {
+                    if p.try_old("Vera", "a", 0).is_ok() {
+                        p.knew_old("a");
+                    }
+                } else if let Ok(is) = p.try_password(Some("Vera"), "Mine", "a", 0) {
+                    p.log_in(&is, "Vera", "Mine", None, "a", true, 7).unwrap();
+                }
+                guessed
+            });
+            assert_eq!(guesses.count(), TRIES as usize, "{at:?} {old}");
+            assert!(p.password_shut("a", 0).0 > 0 && p.password_shut("b", 0).0 == 0);
+        }
+        // from many addresses it is closed to all, as ever
+        let mut p = boxed();
+        let guesses = (0..100).take_while(|i| {
+            let from = format!("10.0.0.{}", i / 4);
+            let guessed = p.try_password(None, "X", &from, 0).is_ok();
+            if let Ok(is) = p.try_password(Some("Vera"), "Mine", &from, 0) {
+                p.log_in(&is, "Vera", "Mine", None, &from, true, 7).unwrap();
+            }
+            guessed
+        });
+        assert_eq!(guesses.count(), TRIES_OF_ALL as usize);
+
+        // right ones alone never close it, also the one that was the fifth; an Admin's clears it
+        let mut p = boxed();
+        for _ in 1..TRIES {
+            p.try_password(None, "X", "a", 0).unwrap();
+        }
+        for _ in 0..30 {
+            let is = p.try_password(Some("Vera"), "Mine", "a", 0).unwrap();
+            p.log_in(&is, "Vera", "Mine", None, "a", true, 7).unwrap();
+        }
+        let is = p.try_password(Some("Anna"), "Hers", "a", 0).unwrap();
+        p.log_in(&is, "Anna", "Hers", None, "a", true, 7).unwrap();
+        for _ in 1..TRIES {
+            p.try_password(None, "X", "a", 0).unwrap();
+        }
+        assert_eq!(p.password_shut("a", 0), (0, false));
+    }
+
+    /// Requirements: RP-245.
+    #[test]
+    fn a_users_name_has_nothing_unseen_at_its_ends() {
+        for name in ["Vera", "Åsa Öst", "Bench 2"] {
+            assert!(user_name_ok(name), "{name:?}");
+        }
+        for name in ["", " ", " Vera", "Vera ", "Vera\u{a0}", "Vera\u{200b}", "\u{feff}Vera", "Ve\tra"] {
+            assert!(!user_name_ok(name), "{name:?}");
+        }
     }
 
     /// Requirements: RP-239.

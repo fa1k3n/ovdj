@@ -118,6 +118,7 @@
   "refused.old_password": "say the old password too",
   "refused.no_user": "no user is called {user}",
   "refused.user_is_kept": "a device where a user is logged in always stays",
+  "refused.user_name": "a name has 1 to 60 characters, and no space first or last",
   "refused.user_taken": "another user has that name",
   "refused.users_role": "a user is logged in there, and the role is theirs: change the user's",
   "refused.password_guessed": "one of the first passwords that are guessed: choose another",
