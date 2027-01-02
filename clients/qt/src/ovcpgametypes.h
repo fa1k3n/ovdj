@@ -158,8 +158,8 @@ public:
     /// As the game type came: a shortcut for each lane, Announce, and the three transitions. Places are in cells here.
     Q_INVOKABLE void asItCame();
     Q_INVOKABLE void moveBlock(const QString &id, double x, double y);
-    /// Where it would be if it were let go there.
-    Q_INVOKABLE QRectF blockMovedTo(const QString &id, double x, double y) const;
+    /// Where those blocks that it changes the place of would be, itself too: {id: QRectF}, in cells. Empty: nothing would move (#1028).
+    Q_INVOKABLE QVariantMap blocksMovedTo(const QString &id, double x, double y) const;
     Q_INVOKABLE void sizeBlock(const QString &id, const QString &size);
     /// `is`: {name, icon, color, size, actions}, as in `blocks`; an empty `id`: a new one. Empty: done, else why not.
     Q_INVOKABLE QString setBlock(const QString &id, const QVariantMap &is);
