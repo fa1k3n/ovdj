@@ -66,6 +66,7 @@ The Starting Five Walk On With A Song For Each Press
     Sleep    1s    # sooner it is a double tap (#902)
     Click    ovcp-pad-1-40
     Text Should Be    ovcp-np-title    Nothing playing    timeout=5s
+    Sleep    1s    # and so after a stop (#965)
     Click    ovcp-pad-1-40
     Text Should Contain    ovcp-np-title    Warmup Mix
     OVCP Send    STOP 1-40 MIX 0

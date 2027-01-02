@@ -1688,17 +1688,62 @@ try {
     const c = await browser.newContext({ viewport: { width: 390, height: 844 }, timezoneId: TZ, hasTouch: true, isMobile: true, locale: 'sv-SE' }), g = await c.newPage(), pad = '[data-key="pad:1-50"]';
     const since = async n => (await log()).ran.slice(n).filter(x => /^(PLAY|STOP) /.test(x));
     await g.goto(BASE + '/'); await g.waitForSelector('#conn.ok'); await g.waitForSelector(pad);
-    for (const gap of [0, 150, 600]) {
+    // the page's own clock, moved by hand: a slow computer takes no double tap for two presses (#980)
+    await g.evaluate(() => { window.now = 1e6; performance.now = () => window.now; });
+    const later = ms => g.evaluate(ms => { window.now += ms; }, ms);
+    for (const gap of [0, 150, 999]) {
+      await later(5000);
       await hook('/fake/cue?lane=1-50&clip=goals/unstoppable'); await g.waitForSelector(pad + '.cued');
       const n = (await log()).ran.length;
-      await g.tap(pad); await sleep(gap); await g.tap(pad);
+      await g.tap(pad); await later(gap); await g.tap(pad);
       await g.waitForSelector(pad + '.playing'); await sleep(200);
       assert.deepEqual(await since(n), ['PLAY 1-50'], `${gap} ms`);
       if (gap === 150) { await g.tap('#pz'); await g.waitForSelector(pad + '.suspended'); await g.tap(pad); for (let i = 0; i < 40 && (await since(n)).length < 2; i++) await sleep(50); assert.deepEqual(await since(n), ['PLAY 1-50', 'PLAY 1-50'], 'paused within the second: the next press counts'); }
       // Stop now is never too early, and a second later the shortcut stops it too
-      if (gap) await g.tap('#stopnow'); else { await sleep(1000); await g.tap(pad); }
+      if (gap) await g.tap('#stopnow'); else { await later(1000); await g.tap(pad); }
       await g.waitForSelector(pad + ':not(.playing)');
       assert.equal((await since(n)).at(-1), gap ? 'STOP 1-50 MIX 0' : 'STOP 1-50 MIX 800');
+    }
+    // the song stops at the first of two quick taps, and the next one does not start at the second (#965)
+    for (const gap of [0, 300, 999]) {
+      await later(5000);
+      await hook('/fake/play?lane=1-50&now=1&clip=goals/glory-days'); await hook('/fake/cue?lane=1-50&clip=goals/unstoppable'); await g.waitForSelector(pad + '[data-st="playing"]');
+      const n = (await log()).ran.length;
+      await g.tap(pad); await later(gap); if (gap) await g.waitForSelector(pad + ':not(.playing)'); await g.tap(pad);
+      await sleep(300);
+      assert.deepEqual(await since(n), ['STOP 1-50 MIX 800'], `a stop, ${gap} ms`);
+      await g.waitForSelector(pad + ':not(.playing)');
+      await later(1000); await g.tap(pad); await g.waitForSelector(pad + '.playing');
+    }
+    // another device starts a song there meanwhile: the next press stops that
+    {
+      await later(5000); await g.tap(pad); await g.waitForSelector(pad + ':not(.playing)');
+      await hook('/fake/play?lane=1-50&now=1&clip=goals/glory-days'); await g.waitForSelector(pad + '[data-st="playing"]');
+      const n = (await log()).ran.length;
+      await g.tap(pad); await sleep(300);
+      assert.deepEqual(await since(n), ['STOP 1-50 MIX 800']);
+      await hook('/fake/play?lane=1-50&now=1&clip=goals/glory-days'); await g.waitForSelector(pad + '[data-st="playing"]');
+    }
+    // after Fade out the next press counts at once
+    {
+      await later(5000);
+      const n = (await log()).ran.length;
+      await g.tap('#stop'); await g.waitForSelector(pad + ':not([data-st="playing"])'); await hook('/fake/cue?lane=1-50&clip=goals/unstoppable'); await g.waitForSelector(pad + '.cued');
+      await g.tap(pad); await g.waitForSelector(pad + '[data-st="playing"]');
+      assert.equal((await since(n)).at(-1), 'PLAY 1-50');
+    }
+    // the connection goes before the answer (#980): what was lost is pressed again at once, and what got through is a double tap
+    for (const through of [false, true]) {
+      await g.tap('#stopnow'); await g.waitForSelector(pad + ':not(.playing)'); await later(5000);
+      await hook('/fake/cue?lane=1-50&clip=goals/unstoppable'); await g.waitForSelector(pad + '.cued');
+      const n = (await log()).ran.length;
+      await hook(through ? '/fake/hold?cmd=PLAY' : '/fake/silence?ms=60000');
+      await g.tap(pad); await sleep(200);
+      await hook(through ? '/fake/hold?cmd=' : '/fake/silence?ms=0'); await hook('/fake/drop');
+      await g.waitForSelector('#conn:not(.ok)'); await g.waitForSelector('#conn.ok', { timeout: 15000 });
+      await g.waitForSelector(pad + (through ? '[data-st="playing"]' : '.cued'));
+      await g.tap(pad); await g.waitForSelector(pad + '[data-st="playing"]'); await sleep(300);
+      assert.deepEqual(await since(n), ['PLAY 1-50'], through ? 'it got through, and plays on' : 'it was lost, and is pressed again');
     }
     await c.close();
   });

@@ -232,7 +232,7 @@ Needs: the standard game.
 
 1. Press **Break music**. Let it play for 10 seconds.
 2. Press **Home goal**. → The break music fades under the goal song. Break music has a dim, dashed edge and no word.
-3. Press **Home goal** to stop it. → The break music comes back where it was, not from the start.
+3. Press **Home goal** to stop it. → The break music comes back where it was, not from the start. (Press it twice quickly: the same, and no other goal song starts.)
 4. Press **Home goal**, then **Fade out**. → All goes silent. The break music does not come back.
 5. In **Media**, give two songs of Break music an end after about 15 seconds (A15, step 3), so that you need not wait.
 6. In **In-game**, press **Break music**. Touch nothing in **Set list**. → At the end of each song the next one comes in over
@@ -1110,7 +1110,7 @@ on OVR that starts within three hours.
    minutes before the entrance. Press **Add it**.
 2. Go to **In-game**. → No banner. Press **Break music**. → A banner with **Entrance** and the time left to it.
 3. Press **Crowd SFX**. → "You took over: no entrance by itself", for 20 s, and the break music plays on.
-4. Press **Break music** twice, so that it stops and starts again. → The countdown is back, with the right time.
+4. Press **Break music**, wait two seconds and press it again, so that it stops and starts again. → The countdown is back, with the right time.
 5. Wait. → 2 minutes before the start **Away goal** takes over in a crossfade, and the banner is **Home team enters**. 30 s later
    **Home goal** takes over from it, and the banner is **Game starts**.
 6. → It fades out in the last 5 seconds, and it is silent when your clock turns to the minute you wrote. The banner is gone.
@@ -1242,7 +1242,7 @@ Needs: a few songs in the music folder. Best done with someone who plays the mus
 7. Start from **Basketball**. → It says first that the score, the clock and the game followed are cleared. Then: four periods of 10 min, 0–0,
    **Not started** and no clock. Press **Next quarter** at the score. → **Quarter 1**. In-game has **Home three** beside **Home basket**.
 8. Put five songs in **Starting five** and press it for each player. → A song for each press, in order: a press stops the one that plays,
-   and the next press plays the next.
+   and the next press, a second or more later, plays the next. Press twice as fast as you can while one plays. → It stops, and no other starts.
 9. In **Setup › Look**, choose **Svenska**, and start from **Handboll** and **Basket**. → Every name is in Swedish.
 10. Start from **Hockey**. → Three periods of 20 min again.
 
