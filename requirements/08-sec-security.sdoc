@@ -256,7 +256,7 @@ ISSUES: #846, #925
 DECISION: 0016
 TITLE: Each user has a password of their own
 STATEMENT: Who uses OV DJ Desktop can log in to the box with a name and a password of their own, and may do what an Admin has chosen for them. A new password, or a user who is removed, logs out their computers at once. Who did what to devices, users, passwords, the network and updates is in the log, by user.
-CARRIED_OUT_BY: RP-245, DC-199
+CARRIED_OUT_BY: RP-247, DC-199
 VERIFIED_BY: ovcp/src/hub.rs (a_new_password_logs_out_all_its_computers_but_the_one_that_changes_it); clients/qt/tests/robot/suites/65_users.robot; G2 step 11
 
 [REQUIREMENT]

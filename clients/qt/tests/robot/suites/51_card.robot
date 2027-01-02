@@ -114,6 +114,23 @@ The List Of Matches Goes Back And Past
     Click    match-go-1
     Text Should Be    ovcp-pad-name-entrance1    Wrestler 1
 
+The Third Of A Match Is Held, And The Shortcut It Sits In Is Picked Up
+    [Tags]    DC-200
+    Go To    planning
+    Click    plan-view-card
+    Drag    card-person-1-40    card-match-1
+    Text Should Be    card-match-1-1-40    Wrestler 3
+    Go To    in-game
+    Hold Then Drag    ovcp-pad-entrance1/2    ovcp-pad-entrance2
+    Should Be Visible    edit-lands
+    Press Key    Escape
+    Let Go    ingame-edit
+    Press Key    Escape
+    Should Not Be Visible    edit-ingame
+    Go To    planning
+    Drag    card-match-1-1-40    card-people
+    Should Not Be Visible    card-match-1-1-40
+
 The Card Is Made In The Set List
     [Tags]    DC-168
     Go To    planning
