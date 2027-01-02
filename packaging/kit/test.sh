@@ -25,10 +25,12 @@ echo '[ "$1" != --get-default-zone ] || echo public' >>"$T/bin/firewall-cmd"
 mkdir -p "$T/root/etc/avahi"; avahi=$T/root/etc/avahi/avahi-daemon.conf
 printf '[server]\nuse-ipv4=yes\n[publish]\npublish-hinfo=no\n#publish-aaaa-on-ipv4=yes\n#publish-a-on-ipv6=no\n[reflector]\n' >"$avahi"
 echo 'case "$1 $2 $3 $4" in "-u ovdj -- "sed | "-u ovdj -- "sh | "-u ovdj -- "mkdir | "-u ovdj -- "cp | "-u ovdj -- "tee) shift 3; exec "$@" ;; esac; echo "alsa_output.usb-card.analog-stereo  USB card"' >>"$T/bin/runuser"
+echo 'case "$*" in *"--user stop ovdj-engine.service") [ ! -e "$T/no-stop" ] ;; esac' >>"$T/bin/runuser"
 echo '[ "$1" = -u ] && [ "$2" = ovdj ] && { [ -e "$T/user" ] && echo 1001 || exit 1; exit; }; exec /usr/bin/id "$@"' >"$T/bin/id"
 echo 'touch "$T/user"' >>"$T/bin/useradd"
 printf '#!/bin/sh\n[ "$1 $2" != "group $(cat "$T/no-group" 2>/dev/null)" ] && echo "$2:x:63:"\n' >"$T/bin/getent"
 # the service that brings the kit's own network back is on, unless $T/unwatched is there; enable turns it on
+echo 'case "$*" in "start ovdj-kit-reset.service") [ ! -e "$T/reset-ends" ] || { mkdir -p "$T/root/run"; cat "$T/reset-ends" >"$T/root/run/ovdj-reset"; exit 1; } ;; esac' >>"$T/bin/systemctl"
 echo 'case "$*" in "-q is-enabled ovdj-kit-network.service") [ ! -e "$T/unwatched" ] ;; "enable --now ovdj-kit-network.service") rm -f "$T/unwatched" ;; "-q is-enabled ovdj-kit-closed.service") [ ! -e "$T/not-closed" ] ;; esac' >>"$T/bin/systemctl"
 cat >"$T/bin/nmcli" <<'N'
 echo "nmcli $*" >>"$LOG"
@@ -52,7 +54,7 @@ if [ -e "$T/cut" ]; then
     [ $left -ne 0 ] || kill -9 -- "-$(cut -d' ' -f5 /proc/$$/stat)"
 fi
 P
-for c in mv rm; do printf '#!/bin/sh\n. "$T/power"\nexec /usr/bin/%s "$@"\n' $c >"$T/bin/$c"; done
+for c in mv rm shred; do printf '#!/bin/sh\n. "$T/power"\nexec /usr/bin/%s "$@"\n' $c >"$T/bin/$c"; done
 echo 'read -r p; case $p in password1) echo "$p: it is based on a dictionary word" ;; *) echo "$p: OK" ;; esac' >"$T/bin/cracklib-check"
 sed -i '1{/^#!/!s/^/#!\/bin\/sh\n/}' "$T/bin/id" "$T/bin/nmcli" "$T/bin/cracklib-check"
 chmod +x "$T/bin/"*
@@ -566,6 +568,52 @@ refused "nothing is deleted" empty <<<yes
 kit empty <<<EMPTY || bad "empty"
 says "systemctl start --no-block ovdj-empty.service" "$LOG"
 ok "a kit is emptied by whoever writes EMPTY, and not by mistake"
+
+# the logins are reset (#926): only with the word; what lets somebody in goes, and all else stays
+: >"$LOG"; refused "nothing is reset" reset-logins </dev/null
+refused "nothing is reset" reset-logins <<<reset
+! grep -q ovdj-kit-reset "$LOG" || bad "the logins are reset without the word"
+kit reset-logins <<<RESET || bad "reset-logins"
+says "systemctl start ovdj-kit-reset.service" "$LOG"
+# the same words as on the display, when it goes wrong
+echo failed >"$T/reset-ends"; refused "the logins are not reset" reset-logins <<<RESET
+echo notall >"$T/reset-ends"; refused "nobody gets in by the old logins" reset-logins <<<RESET; rm "$T/reset-ends"
+data=$home/.local/share/ovdj; became=$T/root/run/ovdj-reset
+logins="ovcp-screens.json ovcp-screens.json.bak ovcp-screens.json.tmp rcp-screens.json spotify/web-login.json spotify/kept-login.json"
+stays="session.json gametypes/own.json spotify/client-id box-key.pem"
+filled() { mkdir -p "$data/gametypes" "$data/spotify"; /usr/bin/rm -f "$data"/*-screens.json*; for f in $logins $stays; do echo "what $f has" >"$data/$f"; done; }
+kept() { for f in $stays; do same "$(cat "$data/$f")" "what $f has"; done; }
+none() { for f in $logins ovcp-screens.json.gone; do [ ! -e "$data/$f" ] || bad "$f is left"; done; }
+etc() { (cd "$T/root/etc"; find . -type f -exec md5sum {} + | sort); }
+filled; before=$(etc); : >"$LOG"; kit reset-now || bad "reset-now"
+none; kept; same "$(cat "$became")" "done"; same "$(etc)" "$before"
+same "$(grep -o 'systemctl --user [a-z]* ovdj-engine.service' "$LOG" | tr '\n' '|')" "systemctl --user stop ovdj-engine.service|systemctl --user start ovdj-engine.service|"
+kit reset-now || bad "a reset where there are no logins"; same "$(cat "$became")" "done"
+# an engine that does not stop would write them again: nothing is touched, and it is said
+filled; touch "$T/no-stop"; refused "the logins are not reset" reset-now; /usr/bin/rm "$T/no-stop"
+for f in $logins; do same "$(cat "$data/$f")" "what $f has"; done; same "$(cat "$became")" failed
+# the one step that counts is taken, and something after it fails: not that they are as before
+filled; /usr/bin/rm "$data/spotify/kept-login.json"; mkdir "$data/spotify/kept-login.json"; refused "nobody gets in by the old logins" reset-now
+same "$(cat "$became")" notall; [ ! -e "$data/ovcp-screens.json" ] || bad "the old logins are there"; kept; rmdir "$data/spotify/kept-login.json"
+ok "the logins are reset by whoever writes RESET; the songs, the sessions and the network stay"
+
+# with the power gone before step 1, 2, 3 …: the engine finds all of the old logins or none, and nothing that brings them back later
+step=0; olds=0; news=0
+while true; do
+    step=$((step + 1)); filled; echo $step >"$T/cut"
+    setsid -w "$here/ovdj-kit" reset-now >"$T/out" 2>&1 || true
+    gone=$(cat "$T/cut"); /usr/bin/rm -f "$T/cut"; kept
+    if [ -e "$data/ovcp-screens.json" ]; then
+        same "$(cat "$data/ovcp-screens.json")" "what ovcp-screens.json has"; olds=$((olds + 1))
+    else
+        for f in ovcp-screens.json.bak rcp-screens.json; do [ ! -e "$data/$f" ] || bad "a power cut before step $step leaves $f, and with it the old logins"; done
+        news=$((news + 1))
+    fi
+    if [ "$gone" -gt 0 ]; then break; fi
+done
+[ $olds -ge 3 ] && [ $news -ge 3 ] || bad "the power was cut $olds times before and $news times after"
+kit reset-now || bad "a reset after one that was cut"; none; kept
+ok "a power cut at any step of it ($((step - 1))) leaves all of the old logins or none"
 
 # greenboot's question at every start: does the engine answer?
 health() { OVDJ_READY=$T/ready OVDJ_KIT_PORT=$1 OVDJ_CHECK_SECONDS=2 "$here/image/files/usr/lib/greenboot/check/required.d/50_ovdj_engine.sh" >"$T/out" 2>&1; }

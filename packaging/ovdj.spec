@@ -214,7 +214,7 @@ install -m755 packaging/kit/level.py %{buildroot}%{_datadir}/ovdj/kit/level.py
 install -m644 packaging/kit/levels %{buildroot}%{_datadir}/ovdj/kit/levels
 install -Dm755 packaging/kit/ovdj-kit %{buildroot}%{_bindir}/ovdj-kit
 install -Dm644 -t %{buildroot}%{_prefix}/lib/firewalld/zones packaging/kit/ovdj.xml packaging/kit/ovdj-cable.xml
-install -Dm644 -t %{buildroot}%{_unitdir} packaging/kit/ovdj-kit.socket packaging/kit/ovdj-kit@.service packaging/kit/ovdj-kit-network.service packaging/kit/ovdj-kit-closed.service packaging/kit/ovdj-kit-near.service packaging/kit/hardware/ovdj-panel.service
+install -Dm644 -t %{buildroot}%{_unitdir} packaging/kit/ovdj-kit.socket packaging/kit/ovdj-kit@.service packaging/kit/ovdj-kit-network.service packaging/kit/ovdj-kit-closed.service packaging/kit/ovdj-kit-near.service packaging/kit/ovdj-kit-reset.service packaging/kit/hardware/ovdj-panel.service
 install -m644 -t %{buildroot}%{_datadir}/ovdj/kit packaging/kit/ovdj-kit.nft packaging/kit/ovdj-kit-out.nft packaging/kit/ovdj-kit-dnsmasq.conf
 install -Dm755 -t %{buildroot}%{_libexecdir}/ovdj packaging/kit/ovdj-kit-near
 install -Dm644 packaging/kit/ovdj-engine-kit.conf %{buildroot}%{_userunitdir}/ovdj-engine.service.d/60-ovdj-kit.conf
@@ -251,6 +251,7 @@ if systemctl -q is-enabled ovdj-kit.socket 2>/dev/null; then systemctl enable ov
 %{_unitdir}/ovdj-kit-network.service
 %{_unitdir}/ovdj-kit-closed.service
 %{_unitdir}/ovdj-kit-near.service
+%{_unitdir}/ovdj-kit-reset.service
 %{_unitdir}/ovdj-panel.service
 %dir %{_userunitdir}/ovdj-engine.service.d
 %{_userunitdir}/ovdj-engine.service.d/60-ovdj-kit.conf

@@ -567,9 +567,21 @@ PRIORITY: M
 VERIFICATION: T, D
 ISSUES: #666
 TITLE: Emptied with the button
-STATEMENT: A person without a computer can make the box as new with the front button. The display asks, and only a second hold of 5 seconds is a yes, so nobody does it by mistake. A power cut meanwhile is no end: the next start goes on.
+STATEMENT: A person without a computer can make the box as new with the front button, held for 20 seconds from when the display lights. The display asks, and only a second hold of 5 seconds is a yes, so nobody does it by mistake. A power cut meanwhile is no end: the next start goes on.
 CARRIED_OUT_BY: RP-227
 VERIFIED_BY: packaging/kit/test_empty.py; packaging/kit/image/test-empty.sh; packaging/kit/test_panel.py; G15 step 1; G15 step 2; G15 step 3; G15 step 5
+
+[REQUIREMENT]
+UID: KT-57
+STATUS: Implemented
+PRIORITY: M
+VERIFICATION: T, D
+ISSUES: #846, #926
+DECISION: 0016
+TITLE: The logins reset with the button
+STATEMENT: A person without a computer can start again with who may get in, with the front button held for 5 seconds from when the display lights, and after a question for 5 seconds again. The songs, the sessions and the networks stay. A power cut meanwhile leaves all of the old logins or none.
+CARRIED_OUT_BY: RP-248
+VERIFIED_BY: packaging/kit/test_panel.py; packaging/kit/test.sh; G18 step 4; G18 step 6; G18 step 7; G18 step 10
 
 [REQUIREMENT]
 UID: KT-49

@@ -1,0 +1,8 @@
+[Unit]
+Description=The logins of the OV DJ kit are reset
+# somebody at the box may ask for it while it starts: the engine has to be there, or it would be started in the middle of the setup
+After=multi-user.target
+
+[Service]
+Type=oneshot
+ExecStart=/usr/bin/ovdj-kit reset-now

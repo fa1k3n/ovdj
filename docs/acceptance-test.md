@@ -2473,7 +2473,7 @@ the venue's Wi-Fi for steps 12, 16 and 18, a network cable for step 16, and for 
    again, let go, and press once. → It shuts down.
 9. Start it, start the 1st period and stop its clock, with nothing playing, press the button once, and then hold it for 3 seconds. → The next page at the press, and **Match pågår** at the hold. It does not shut down. Run
    `sudo systemctl --user -M ovdj@ restart ovdj-engine`, and hold it again when the display has the address. → The same (#582).
-10. Hold the button down while you switch the power on, and for two minutes more. → The display asks **Radera allt?**, and after a minute it goes on to **Redo** by itself. It stays on, and nothing is deleted.
+10. Hold the button down while you switch the power on, and for two minutes more. → The display asks **Nollställa login?** and then **Radera allt?**, and after a minute it goes on to **Redo** by itself. It stays on, and nothing is deleted.
 11. Play a song, and cut the power in the middle of it. Switch on again. → It starts as usual, with the shortcuts, the score and the list of what was played.
 12. Switch the power off for some minutes, and start the box without a network. Start the 1st period and stop its clock. Join the venue's Wi-Fi, as in G4, and
     run `date` until the time is right. Hold the button for 3 seconds. → **Match pågår**, and it does not shut down (#585). Write down how wrong the time was before.
@@ -2623,7 +2623,7 @@ nowhere but to its probes, no music plays, and nobody has earbuds in.
 Covers: RP-227, DC-189, KT-48, KT-49, SEC-35, SEC-36, SEC-59
 Needs: the box as in G12, with a song of your own, a paired phone, OV DJ Desktop on a laptop that is paired with it too, a saved session and something played, and an `admin` password. **It deletes everything on the box.** It has only been tried in a virtual PC.
 
-1. Write down the Wi-Fi's password. Switch the box off. Hold the button, and switch on. → Within half a minute the display asks **Radera allt?** Write down how long it took.
+1. Write down the Wi-Fi's password. Switch the box off. Hold the button, and switch on. → When the display has been lit for 5 seconds it asks **Nollställa login?**, and for 20 seconds **Radera allt?** Write down how long it took.
 2. Let go, wait a few seconds, and press the button once. → It goes on to **Redo**. The song, the phone and the session are still there.
 3. Do step 1 again, let go, hold the button for 2 seconds and let go. → The same: nothing is deleted.
 4. Put a USB stick in, and do step 1 again. → One of the texts says that the play log is saved first, on the stick.
@@ -2668,6 +2668,23 @@ with a number higher than the box's. Only the checks of the key and of the signa
    Put the card in a computer. → It has **ovdj-firmware.txt**, with U-Boot in it.
 7. Put the old card in, and empty the box as in G15. Pair the phone again, and send the file of step 3 once more. → "That is not an update from OV DJ": the box has forgotten your key. (Nobody can log in to an emptied box, so `sudo ovdj-kit key` cannot be asked.)
    The box still runs your own build, and refuses our release as older. Write our own card again before you test anything else on it.
+
+### G18. Reset the logins **[HW] [2 PC]**
+
+Covers: RP-248, KT-57, SEC-72
+Needs: the box as in G12, with a song of your own, a saved session, a game type of your own, a Spotify Client ID, an Engine password, a user, a paired phone, OV DJ Desktop on a laptop that is paired with it, and an `admin` password.
+It has been tried in parts only, with a made-up display and button, and with a real Engine in a container; never on a box. G15 is the test of the other reset.
+
+1. Switch the box off. Hold the button, and switch on. → When the display has been lit for 5 seconds it asks **Nollställa login?**, and says to let go for this and for how long to hold to delete it all. Is there time to read it?
+2. Let go, wait a few seconds, and press the button once. → It goes on to **Redo**. The phone is in, and so is the laptop.
+3. Do step 1 again, let go, hold the button for 2 seconds and let go. → The same: nothing is reset.
+4. Do step 1 again, let go, and hold the button until it says **Nollställer …** → Within half a minute it says **Login nollställt**, and then **Redo**.
+5. Look at the phone and the laptop. → Both are out, and ask for a PIN. The laptop does not ask whether it is the same OV DJ Engine.
+6. In OV DJ Desktop try the old Engine password, and the user with theirs. → Neither lets you in.
+7. Pair the laptop with the PIN from the box's display. → It is an **Admin**. Your song, the session, the game type and Spotify's Client ID are there, and Spotify is logged out. **Setup › OV DJ Engine** has no password and no users. Choose a new one.
+8. Join the Wi-Fi with its old password, and run `ssh admin@ovdj.local` with the old one. → Both let you in: they are not reset.
+9. Pair the phone, and run `sudo ovdj-kit reset-logins` on the box. Write something else than RESET. → Nothing is reset. Run it again, and write RESET. → The phone is out.
+10. Pair a device, do step 4, and pull the plug as soon as it says **Nollställer …** Switch on. → Either the device is still in, or it asks for a PIN. Then do step 4 once more without pulling the plug. → It is out.
 
 ---
 
@@ -3020,6 +3037,7 @@ Write **OK**, **Fail** or **Skipped**, and a few words.
 | G15 | Empty the box | the box, phone, USB stick [HW] [2 PC] | |
 | G16 | Spotify on a box that is lent out | the box, phone, laptop, Spotify Premium [HW] [2 PC] | |
 | G17 | Your own software on the box | the box, phone, ARM computer with Fedora 45, spare SD card [HW] [2 PC] | |
+| G18 | Reset the logins | the box, phone, laptop [HW] [2 PC] | |
 | H1 | Install | Engine computer, Windows PC [HW] [2 PC] | |
 | H2 | Use it with Engine | Engine computer, Windows PC, USB stick [HW] [2 PC] | |
 | H3 | The Stream Deck on Windows | Engine computer, Windows PC, deck [HW] [2 PC] | |
