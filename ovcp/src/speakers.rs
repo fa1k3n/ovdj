@@ -2015,7 +2015,12 @@ impl<B: Backend> Device for Speakers<B> {
                     let there = found.iter().any(|f| f.id == dev.id); // never the system's default: it is in no list by that name
                     if there && std::mem::take(&mut dev.away) {
                         dev.tried = None;
-                    } else if !there && dev.id != "default" && dev.stream.is_none() && !std::mem::replace(&mut dev.away, true) && std::mem::take(&mut dev.refused) {
+                    } else if !there
+                        && dev.id != "default"
+                        && dev.stream.is_none()
+                        && !std::mem::replace(&mut dev.away, true)
+                        && std::mem::take(&mut dev.refused)
+                    {
                         dev.error = Some(msg!("output.gone")); // it was back, could not be opened, and is gone again
                     }
                 }
@@ -3248,7 +3253,8 @@ mod tests {
             s.check(0);
             fake.fail("default");
             lock(&fake.0).taken.push("default".into());
-            let why = |h: &[(u32, usize, Health)]| h.iter().find(|h| h.0 == 1).and_then(|h| h.2.error.as_ref()).map(|e| e.to_string()).unwrap_or_default();
+            let why =
+                |h: &[(u32, usize, Health)]| h.iter().find(|h| h.0 == 1).and_then(|h| h.2.error.as_ref()).map(|e| e.to_string()).unwrap_or_default();
             assert_eq!(why(&s.check(10_000)), "The sound output stopped: unplugged");
             s.check(10_000 + LIST);
             assert_eq!(why(&s.check(10_000 + RETRY)), "No sound output: the device is busy");
