@@ -5208,27 +5208,28 @@ mod tests {
     #[test]
     fn a_clock_by_hand_is_by_hand_after_a_restart_too() {
         use crate::feed::Page;
-        for (by_hand, left) in [(true, "27:00"), (false, "22:00")] {
+        for (by_hand, answers_since, left) in [(true, false, "27:00"), (false, false, "22:00"), (true, true, "22:00")] {
+            let page = Page { period: Some(2), regular: 2, clock: Some("28:00".into()), total: true, span: Some((1500, 1500)), ..Page::default() };
+            let silent = |h: &mut Hub| (0..10).for_each(|_| drop(h.game.failed(Source::Ovr, "1")));
             let mut h = hub().0;
             h.game.poller = true;
             h.game.start_on(Source::Ovr);
             (h.game.gametime, h.game.game) = (Some(Source::Ovr.into()), Some("1".into()));
-            h.feed_page(
-                Source::Ovr,
-                "1",
-                Page { period: Some(2), regular: 2, clock: Some("28:00".into()), total: true, span: Some((1500, 1500)), ..Page::default() },
-            );
-            for _ in 0..10 {
-                h.game.failed(Source::Ovr, "1");
-            }
+            h.feed_page(Source::Ovr, "1", page.clone());
+            silent(&mut h);
             let me = h.connect();
             if by_hand {
                 h.line(me, "MATCH SET CLOCK 29:00", 1);
+            }
+            h.state_json(); // as it is saved meanwhile
+            if answers_since {
+                h.feed_page(Source::Ovr, "1", page);
             }
             let mut again = hub().0;
             again.game.poller = true;
             again.restore(serde_json::from_str(&h.state_json()).unwrap());
             for h in [&mut h, &mut again] {
+                silent(h);
                 let me = h.connect();
                 h.line(me, r#"MATCH FORMAT SAVE "2x28" PERIODS 2 LENGTH 28:00"#, 1);
                 assert_eq!((&h.game.json()["format"]["name"], &h.game.json()["left"]), (&json!("2x28"), &json!(left)));

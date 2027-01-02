@@ -510,7 +510,7 @@ impl Game {
         self.named = (was.home, was.away);
         if let Some(t) = was.time.filter(|_| self.by_site()) {
             self.time = t.clone();
-            self.from = None;
+            (self.from, self.clock_set) = (None, false); // what was saved as set by hand was before the site said this (#999)
             self.site_time = Some(t);
         }
     }
