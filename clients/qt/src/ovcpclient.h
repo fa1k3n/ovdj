@@ -328,6 +328,13 @@ private:
     QString m_address, m_host, m_name;
     QString m_access, m_role, m_pairError, m_before;
     QTimer m_pairClosed;
+    /// The PIN that was sent and has no answer yet (#1044), to the Engine at `address` with this key (none in plain text).
+    struct Asked {
+        QString line, req, address, key;
+        bool secure = false;
+        qint64 at = 0;
+    } m_askedIn;
+    bool sendPin();
     bool m_lends = false, m_takesPassword = false;
     QString m_user;
     bool m_admin = false, m_hasRoles = false;
