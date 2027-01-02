@@ -36,6 +36,17 @@ private slots:
         QCOMPARE(OvcpLog::arrow(OvcpLog::Event), "⇐");
     }
 
+    /// DC-92, #878: the box's own Wi-Fi password in the answer to NETWORK.
+    void aWifiPasswordIsNotShown() {
+        const auto shown = [](const QString &name, const QString &body) { return OvcpLog::plain(OvcpLog::fromMessage(msg(OvcpMessage::Reply, 201, "201 " + name + " OK", name, {body}))); };
+        const QString e = shown("NETWORK", "{\"own\":\"OV DJ 1\",\"password\":\"ab\\\"cd-efgh\",\"address\":null}");
+        QVERIFY2(e.contains(QString("{\"own\":\"OV DJ 1\",\"password\":\"…\",\"address\":null}")), qPrintable(e));
+        const QString q = shown("NETWORK", "{\"password\":\"abcd\",\"qr\":[\"0110\",\"1001\"],\"own\":\"OV DJ 1\"}");
+        QVERIFY2(q.contains("\"qr\":\"…\",\"own\"") && !q.contains("0110"), qPrintable(q));
+        QVERIFY(shown("NETWORK", "{\"password\":null}").contains("{\"password\":null}"));
+        QVERIFY(shown("PLAY", "{\"password\":\"x\"}").contains("{\"password\":\"x\"}"));
+    }
+
     void hidesTimeEvents() {
         OvcpLog log;
         OvcpLogView view(&log);

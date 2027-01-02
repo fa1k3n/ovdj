@@ -666,7 +666,9 @@ impl Spotify {
             };
             let until = std::time::Instant::now() + t.expires_in().unwrap_or(Duration::from_secs(3600));
             let saved = Saved { client_id, refresh, user: None };
-            self.web_login(turn, saved, Some(webapi::Token { access, until })).await;
+            let given = t.scopes().map(|s| s.iter().map(|s| s.as_str()).collect::<Vec<_>>().join(" "));
+            let playlists = webapi::reads_playlists(given.as_deref());
+            self.web_login(turn, saved, Some(webapi::Token { access, until, playlists })).await;
         }
         #[cfg(not(feature = "browser"))]
         let _ = (turn, client_id, access);
@@ -762,12 +764,20 @@ impl Spotify {
     /// Look up a link's tracks (SP-06, SP-07).
     pub async fn lookup(&self, link: &Link) -> Result<Vec<Track>, String> {
         if self.sim {
-            return Ok(sim_tracks(link));
+            return match crate::sim_refused(link) {
+                Some(why) => Err(why.into()),
+                None => Ok(sim_tracks(link)),
+            };
         }
         #[cfg(feature = "browser")]
         {
             let token = self.access().await?;
-            webapi::lookup(&self.http, &token, link).await
+            let found = webapi::lookup(&self.http, &token, link).await;
+            let old = || async { self.web.lock().await.as_ref().and_then(|(_, t)| t.as_ref()).is_some_and(|t| !t.playlists) };
+            match found {
+                Err(e) if e == crate::NOT_YOURS && old().await => Err(crate::ASK_AGAIN.into()),
+                f => f,
+            }
         }
         #[cfg(not(feature = "browser"))]
         Err(msg!("spotify.not_built").to_string())
@@ -1667,7 +1677,7 @@ mod tests {
         me.http = reqwest::Client::builder().no_proxy().resolve("api.spotify.com", "127.0.0.1:1".parse().unwrap()).build().unwrap();
         let log_in = |who: &str| {
             let saved = Saved { client_id: "abc".into(), refresh: "r".into(), user: Some(who.into()) };
-            let token = webapi::Token { access: format!("token of {who}"), until: Instant::now() + Duration::from_secs(3600) };
+            let token = webapi::Token { access: format!("token of {who}"), until: Instant::now() + Duration::from_secs(3600), playlists: true };
             s.clone().web_login(s.next_turn(), saved, Some(token))
         };
         log_in("Robin").await;
@@ -2167,7 +2177,7 @@ mod tests {
             let (mut s, _) = spotify();
             let me = Arc::get_mut(&mut s).unwrap();
             me.token_url = url;
-            let old = webapi::Token { access: "old".into(), until: Instant::now() };
+            let old = webapi::Token { access: "old".into(), until: Instant::now(), playlists: true };
             *me.web.get_mut() = Some((Saved { client_id: "abc".into(), refresh: "r".into(), user: None }, Some(old)));
             *me.who.lock().unwrap() = Some("Robin".into());
             me.next_turn();
