@@ -5915,7 +5915,7 @@ mod tests {
 
     const LAST: &str = "403 USER ERROR this is the only Admin: make another device an Admin first";
 
-    /// Requirements: RP-240.
+    /// Requirements: RP-240, RP-245.
     #[test]
     fn a_user_logs_in_with_their_own_password_and_has_their_own_role() {
         let (mut h, admin, _) = boxed();
@@ -5953,7 +5953,7 @@ mod tests {
         assert!(lines(&h.line(web, "PAIR PASSWORD puck-4-night Web USER Anna", 0))[0].starts_with("501"));
     }
 
-    /// Requirements: RP-240.
+    /// Requirements: RP-240, RP-245.
     #[test]
     fn a_user_takes_no_other_devices_place_and_another_may_log_in_where_one_is() {
         let (mut h, admin, _) = boxed();
@@ -5973,7 +5973,7 @@ mod tests {
         assert!(h.let_in(new));
     }
 
-    /// Requirements: RP-240.
+    /// Requirements: RP-240, RP-245.
     #[test]
     fn a_wrong_password_and_a_user_that_there_is_not_are_the_same() {
         let (mut h, admin, _) = boxed();
@@ -6043,7 +6043,7 @@ mod tests {
         assert!(!h.let_in(first) && h.let_in(admin));
     }
 
-    /// Requirements: RP-240.
+    /// Requirements: RP-240, RP-245.
     #[test]
     fn what_an_admin_does_with_a_user_counts_at_once() {
         let (mut h, admin, _) = boxed();

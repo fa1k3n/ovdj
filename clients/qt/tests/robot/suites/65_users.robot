@@ -8,7 +8,7 @@ Test Teardown     Screenshot If Failed
 
 *** Test Cases ***
 An Admin Adds A User
-    [Tags]    DC-196
+    [Tags]    DC-196    DC-199
     Restart OVCP Server As A Box
     ${there}=    OVCP Address
     Go To Setup    server
@@ -35,7 +35,7 @@ An Admin Adds A User
     OVCP Log Should Not Contain    ${FIRST}
 
 The Engine Password Is The First Admins
-    [Tags]    DC-196
+    [Tags]    DC-196    DC-199
     Click    password-change
     Type Into    password-new    ${ENGINE}
     Click    password-save
@@ -49,7 +49,7 @@ The Engine Password Is The First Admins
     Should Not Be Visible    user-logout
 
 The Only Admin Is Not Logged In As Less
-    [Tags]    DC-196
+    [Tags]    DC-196    DC-199
     Log In As    Kim    ${FIRST}
     Text Should Contain    pair-error    This is the only Admin    timeout=15s
     Click    pair-cancel
@@ -57,7 +57,7 @@ The Only Admin Is Not Logged In As Less
     Text Should Contain    device-0    This computer | Admin
 
 Somebody Logs In As The User And Has Their Role
-    [Tags]    DC-196
+    [Tags]    DC-196    DC-199
     # an Admin that is another one
     Click    user-1-cog
     Click    user-role-admin
@@ -72,7 +72,7 @@ Somebody Logs In As The User And Has Their Role
     Text Should Contain    user-1    Kim | You | Admin | 1 computer
 
 A User Changes Their Own Password With The Old One
-    [Tags]    DC-196
+    [Tags]    DC-196    DC-199
     Click    my-password
     Text Should Be    user-title    Change my password
     Type Into    user-old    wrong-one
@@ -90,7 +90,7 @@ A User Changes Their Own Password With The Old One
     Should Not Contain    ${kept}    ${SECOND}
 
 With The Engine Password They Are Removed
-    [Tags]    DC-196
+    [Tags]    DC-196    DC-199
     Log In As    Admin    ${ENGINE}
     Should Not Be Visible    pair-dialog    timeout=15s
     Text Should Contain    user-0    Admin | You | Admin | 1 computer
