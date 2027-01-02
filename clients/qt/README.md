@@ -61,8 +61,8 @@ The standard layout of 8 × 4 keys:
     16 … 23, 27 … 31          more lane pads
     24 25 26                  the transitions: Cut, Crossfade, On the beat (#419)
 
-With the standard game type the top row is Home goal, Away goal, Organ, Penalty, Power play, Break music and
-Intermission, and Crowd SFX starts the third row. A lane key shows the lane's own colour
+With the standard game type the top row is Home goal, Break music, Away goal, Penalty, Power play, Organ,
+Intermission and Crowd SFX, in In-game's order. A lane key shows the lane's own colour
 (`COLOR`) and icon (`ICON`: a built-in name, drawn with the deck's pictures, or SVG path data, drawn as one path
 clipped to the icon's box) when the server has them; without them the key picks both by the lane's name, as
 before. The keys are worked out from the server's state only, never from the deck's own presses, by the same rules as the web screen (`clients/ovcp-web/app.js`):
