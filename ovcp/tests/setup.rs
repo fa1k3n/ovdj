@@ -36,8 +36,13 @@ fn a_wrong_setup_file_has_an_exit_code_of_its_own_that_the_service_does_not_try_
         // nor without its https://, or in the place of another value
         ("[notice]\nurl \"ntfy.sh/secret?a=b\"\n", "line 2: "),
         ("[notice]\n\"ntfy.sh/secret\" = 1\n", "line 2: "),
-        ("[ovcp]\naddress = \"ntfy.sh/secret\"\n", "key `address`"),
-        ("[profixio]\norganisation = \"ntfy.sh/secret\"\n", "key `organisation`"),
+        ("[ovcp]\naddress = \"ntfy.sh/secret\"\n", "line 2, key `address`"),
+        ("[profixio]\norganisation = \"ntfy.sh/secret\"\n", "line 2, key `organisation`"),
+        // nor when it looks like no address at all (#1003)
+        ("[ovcp]\ntcp_port = \"user:secret@ntfy.example\"\n", "line 2, key `tcp_port`: invalid type, expected u16"),
+        ("[ovcp]\ntcp_port = \"secret, expected much\"\n", "line 2, key `tcp_port`: invalid type, expected u16"),
+        ("[notice]\nlanguage = \"secret\"\n", "line 2, key `language`: unknown variant, expected"),
+        ("[ovcp]\ntcp_port = 70000\n", "line 2, key `tcp_port`: invalid value, expected u16"),
         ("[ovr]\ngame = \"ntfy.sh/secret\"\n", "line 2, key `game`"),
         // a game is a number (#867)
         ("[paths]\n\n[ovr]\ngame = \"1195846 x\"\n", "line 4, key `game`: "),

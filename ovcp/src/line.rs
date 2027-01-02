@@ -2273,7 +2273,7 @@ fn session_op(p: &[String]) -> Result<SessionOp, Refusal> {
 }
 
 /// `mm:ss`, seconds under 60.
-fn clock(s: &str) -> Result<String, Refusal> {
+pub(crate) fn clock(s: &str) -> Result<String, Refusal> {
     let (m, sec) = s.split_once(':').ok_or(Refusal::Bad)?;
     let (m, sec): (u32, u32) = (m.parse().map_err(|_| Refusal::Bad)?, sec.parse().map_err(|_| Refusal::Bad)?);
     if sec >= 60 || m > 999 {

@@ -178,6 +178,7 @@
   "check.sound.lanes_zero": "Turned down to zero in the mixer: {lanes}.",
   "check.sound.all_muted": "Every output of {bus} is muted.",
   "check.sound.none": "No output of {bus} answers. Is the sound card plugged in and on?",
+  "check.sound.why": "{why}.",
   "check.sound.one_gone": "{output} does not answer; {bus} is heard on the others.",
   "check.songs.reading": "The music folder is being read",
   "check.songs.none": "There are no songs in the shortcuts yet.",
