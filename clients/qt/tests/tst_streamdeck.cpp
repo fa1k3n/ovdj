@@ -235,6 +235,8 @@ private slots:
 
     /// SD-38: who scored? (#688) The players are on the keys without a shortcut, and no shortcut moves.
     void whoScoredOnTheDeck() {
+        const auto was = std::exchange(OvcpGame::twiceMs, 0); // pressed again at once (#902)
+        const auto back = qScopeGuard([&] { OvcpGame::twiceMs = was; });
         deck->setEnabled(true);
         QTRY_VERIFY(dev && face(1).label == "Away goal");
         fake->push("AUTOMATION", R"({"instances":[{"id":1,"script":"goal-song","on":true,"params":{"away":"1-50","away_players":[{"number":17,"clip":"sfx/air-horn"},{"number":1,"clip":"goals/rock-the-rink"}]}}]})");
@@ -543,6 +545,18 @@ private slots:
         for (const QString &l : fake->lines)
             if (l.contains("PLAY 1-50"))
                 QVERIFY2(l.startsWith("REQ "), qPrintable(l));
+    }
+
+    /// SD-14, DC-24: two quick presses of a key are a double tap, and the song that the first one started plays on (#902).
+    void twoQuickPressesAreOne() {
+        deck->setEnabled(true);
+        for (int i = 0; i < 2; ++i) {
+            dev->press(1, true);
+            dev->press(1, false);
+        }
+        QVERIFY(gotCommand("PLAY 1-50"));
+        QTest::qWait(200);
+        QCOMPARE(fake->commands().filter(QRegularExpression("^(PLAY|STOP)")), QStringList{"PLAY 1-50"});
     }
 
     /// SD-27: while the Headphones key is held a shortcut is listened to and not played; let go, it plays again.

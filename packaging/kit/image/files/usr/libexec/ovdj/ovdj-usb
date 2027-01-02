@@ -13,8 +13,15 @@ export LC_ALL=C.UTF-8
 part=${2:?which part of which stick}
 dev=${OVDJ_DEV:-/dev}/$part
 
+# The folder is made as the music's own user, so that it can only be where that user may write, and no part of the way there is a link: this runs
+# as root, and whoever has got in as that user may have put one there (#891)
+who=$(stat -c %U "$MUSIC" 2>/dev/null)
+theirs() { runuser -u "$who" -- "$@"; }
+way=$(realpath "$(dirname "$MUSIC")")/$(basename "$MUSIC")
+straight() { [ "$(realpath "$1")" = "$way${1#"$MUSIC"}" ]; }
+
 # the mount itself tells nobody that watches the folder: this does
-look() { touch -c "$MUSIC"; }
+look() { theirs touch -c "$MUSIC"; }
 
 # A stick's name as a folder can have it. "export" of blkid writes å as M-CM-%, so it is asked for as it is (#635). On FAT32 that is in the letters
 # of DOS, those of Western Europe when it was named on a computer here, and Engine leaves out what is not UTF-8. A name takes 255 bytes at most.
@@ -52,13 +59,17 @@ add)
     name=$(blkid -p -o value -s LABEL "$dev" | folder)
     [ -n "$name" ] || name=$(of UUID)
     [ -n "$name" ] || name=stick
-    mkdir -p "$MUSIC/USB" "$RUN"
+    mkdir -p "$RUN"
+    # root's own, that an older version made and a power cut left
+    (cd -P "$MUSIC/USB" 2>/dev/null && [ "$PWD" = "$way/USB" ] && [ -O . ] && chown "$who:" .)
+    theirs mkdir -p "$MUSIC/USB" && straight "$MUSIC/USB" || { echo "$MUSIC/USB is not a folder of its own"; exit 1; }
     # folders that a power cut left; one with something in it stays
-    find "$MUSIC/USB" -xdev -mindepth 1 -maxdepth 1 -type d -empty -delete 2>/dev/null
+    theirs find "$MUSIC/USB" -xdev -mindepth 1 -maxdepth 1 -type d -empty -delete 2>/dev/null
     at=$MUSIC/USB/$name
     for n in 2 3 4 5 6 7 8 9; do [ ! -e "$at" ] || at="$MUSIC/USB/$name $n"; done
-    mkdir "$at" || exit 1
-    if ! mount -t "${type:-$(of TYPE)}" -o "$options" "$dev" "$at"; then rmdir "$at"; exit 1; fi
+    theirs mkdir "$at" && straight "$at" || exit 1
+    # From inside the folder, once it is seen where that is: who changes the way there meanwhile changes nothing
+    if ! (cd -P "$at" && [ "$PWD" = "$way${at#"$MUSIC"}" ] && mount -c -t "${type:-$(of TYPE)}" -o "$options" "$dev" .); then theirs rmdir "$at"; exit 1; fi
     printf %s "$at" >"$RUN/$part"
     look
     echo "$part: the songs of $name"
@@ -66,9 +77,9 @@ add)
 remove)
     [ -e "$RUN/$part" ] || exit 0
     at=$(cat "$RUN/$part")
-    # a song may still be read from it
-    umount -l "$at"
-    rmdir "$at"; rmdir "$MUSIC/USB" 2>/dev/null
+    # By the stick and not by the folder, where there may be a link now. Lazily: a song may still be read from it
+    umount -A -l "$dev"
+    theirs rmdir "$at"; theirs rmdir "$MUSIC/USB" 2>/dev/null
     rm "$RUN/$part"
     look
     ;;

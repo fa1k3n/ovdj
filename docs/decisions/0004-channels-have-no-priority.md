@@ -23,4 +23,4 @@ A goal song must silence the break music, but crowd sounds must be heard on top 
 
 ## Where it is in the code
 
-`ovcp/src/core.rs`, `ovcp/src/speakers.rs`, and [Sound outputs](../../ovcp/README.md#sound-outputs-58). Requirement RP-13.
+`ovcp/src/core.rs`, `ovcp/src/speakers.rs`, and [Sound outputs](../../ovcp/docs/setup.md#sound-outputs). Requirement RP-13.

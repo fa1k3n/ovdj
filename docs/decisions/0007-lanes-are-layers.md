@@ -21,9 +21,9 @@ A goal interrupts the break music, which must come back where it was. Some momen
 - A lane can start others with it (`LANE SET … WITH`, #220). They then sound together. That is set on the lane, not in the command.
 - Who wins is seen in the number, and is the same for every device. No device has rules of its own about it.
 - "Stop music" is one `STOP` for each lane, from the lowest up, so that no covered lane comes back in between. The clients do that.
-- The protocol was called RCP until December 2026 (#307), and `docs/protocol.md` described an older engine and is gone. **The protocol is described in [ovcp/README.md](../../ovcp/README.md).**
+- The protocol was called RCP until December 2026 (#307), and `docs/protocol.md` described an older engine and is gone. **The protocol is described in [ovcp/OVCP.md](../../ovcp/OVCP.md).**
 - Not to be confused with the layers of the *code* (#560), which are in [the architecture](../architecture/README.md#the-layers).
 
 ## Where it is in the code
 
-`ovcp/src/core.rs`, and [The lane model](../../ovcp/README.md#the-lane-model-36). Requirements RP-01 to RP-05 and RP-12.
+`ovcp/src/core.rs`, and [Lanes](../../ovcp/OVCP.md#lanes). Requirements RP-01 to RP-05 and RP-12.

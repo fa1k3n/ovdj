@@ -98,7 +98,9 @@ static std::pair<QString, QString> named(const QString &check, const QJsonObject
     if (check == "sound")
         return {GameCheck::tr("Sound"), line.value("is") == "bad" ? GameCheck::tr("Something is silent") : GameCheck::tr("An output does not answer")};
     if (check == "songs") {
-        const qsizetype n = line.value("missing").toArray().size();
+        const qsizetype n = line.value("missing").toArray().size(), empty = line.value("empty").toArray().size();
+        if (n == 0 && empty > 0 && line.value("songs").toInt() > 0)
+            return {GameCheck::tr("Songs"), empty == 1 ? GameCheck::tr("1 shortcut has no song") : GameCheck::tr("%1 shortcuts have no song").arg(empty)};
         return {GameCheck::tr("Songs"), n == 0 ? GameCheck::tr("No songs yet") : n == 1 ? GameCheck::tr("1 song is not found") : GameCheck::tr("%1 songs are not found").arg(n)};
     }
     if (check == "spotify")
@@ -191,8 +193,8 @@ void GameCheck::retell() {
     emit changed();
 }
 
-/// What there is to look at, one key for each: the line, that it is bad, each song that is not found and each output that does not
-/// answer. OV DJ Web has the same (troubleKeys in clients/ovcp-web/app.js).
+/// What there is to look at, one key for each: the line, that it is bad, each song that is not found, each shortcut without a song and
+/// each output that does not answer. OV DJ Web has the same (troubleKeys in clients/ovcp-web/app.js).
 QSet<QString> GameCheck::troubles() const {
     QSet<QString> keys;
     for (const QVariant &r : m_trouble) {
@@ -203,6 +205,8 @@ QSet<QString> GameCheck::troubles() const {
         const QJsonObject c = line(id);
         for (const QJsonValue &m : c.value("missing").toArray())
             keys << id + " " + m.toObject().value("clip").toString();
+        for (const QJsonValue &e : c.value("empty").toArray())
+            keys << id + " empty " + e.toObject().value("lane").toString();
         for (const QJsonValue &o : c.value("outputs").toArray())
             if (o.toObject().value("state") != "ok")
                 keys << id + " " + o.toObject().value("channel").toVariant().toString() + "-" + QString::number(o.toObject().value("output").toInt());

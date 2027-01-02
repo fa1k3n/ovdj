@@ -43,5 +43,5 @@ kept. They show what goes out to the arena, never the headphones.
 ## Where it is in the code
 
 `ovcp/src/health.rs`, `ovcp/src/vitals.rs`, `clients/qt/qml/HealthPage.qml` and `clients/ovcp-web/health.js`; requirements RP-229, DC-187 and RW-53.
-[How Engine is](../../ovcp/README.md#how-engine-is-health-737) and [the headphones](../../ovcp/README.md#the-headphones-pfl-215). `[pfl]` in the box's
+[How Engine is](../../ovcp/OVCP.md#how-engine-is-health) and [the headphones](../../ovcp/OVCP.md#the-headphones-pfl). `[pfl]` in the box's
 `default.toml`, to come with #773.

@@ -49,7 +49,7 @@ it has them in every lane it is added to, and there each place can still be cut 
 OV DJ Engine plays the music and knows the game. The devices only show it and send commands, so a computer, a phone and a
 Stream Deck can be used at the same time. They all speak the OV DJ Control Protocol (OVCP), a text protocol in the
 manner of CasparCG's: over TCP, or in a WebSocket for the web screen, as a browser cannot open a TCP connection.
-The commands are the same in both. See [ovcp/README.md](ovcp/README.md).
+The commands are the same in both. See [OVCP](ovcp/OVCP.md).
 
 | Folder | What it is |
 |---|---|
@@ -65,10 +65,10 @@ The commands are the same in both. See [ovcp/README.md](ovcp/README.md).
 | `packaging/` | The RPMs, the services and the scripts for a development laptop |
 
 A language model can help to plan a show, over MCP. It is off until you switch it on
-([ovcp/README.md](ovcp/README.md#mcp-planning-with-a-language-model-318)).
+([MCP](ovcp/docs/mcp.md)).
 
 Without the desktop app, Bitfocus Companion can drive OV DJ Engine from a Stream Deck
-([ovcp/README.md](ovcp/README.md#bitfocus-companion-sd-16)).
+([ovcp/README.md](ovcp/README.md#bitfocus-companion)).
 
 ## Run it (Fedora 45)
 
