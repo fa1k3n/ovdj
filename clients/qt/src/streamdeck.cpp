@@ -510,7 +510,7 @@ void StreamDeck::key(int key, bool down) {
         const QString play = does.size() == 1 && does[0].startsWith("PLAY ") && does[0].count(' ') == 1 ? does[0].mid(5) : QString();
         if (v.fn(at) == "commands" || play.isEmpty() || !m_game->askScorer(play)) {
             m_game->dropAsking();
-            send(does, v.fn(at) == "commands" ? at : -1, v.fn(at) != "commands");
+            send(does, v.fn(at) == "commands" ? at : -1, !pad.isEmpty()); // Fade out and Stop now are no press of what they stop
         }
     }
     draw();

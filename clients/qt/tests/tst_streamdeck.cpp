@@ -566,6 +566,16 @@ private slots:
             QTest::qWait(200);
         }
         QCOMPARE(fake->commands().filter(QRegularExpression("^(PLAY|STOP)")), QStringList({"PLAY 1-50", "STOP 1-60 MIX 800"}));
+        // Fade out and Stop now stop it too, and are no press of its shortcut: the next one counts
+        for (const auto &[key, line] : {std::pair{"stop-music", "STOP 1-60 MIX 800"}, std::pair{"stop-now", "STOP 1-60 MIX 0"}}) {
+            QTRY_VERIFY(!game->tappedTwice("1-60"));
+            const auto before = fake->commands().count(line);
+            deck->setKey(6, key);
+            dev->press(6, true);
+            dev->press(6, false);
+            QTRY_COMPARE(fake->commands().count(line), before + 1);
+            QVERIFY2(!game->tappedTwice("1-60"), key);
+        }
         // the connection goes before the answer: a press that did not get through is made again at once (#980)
         const auto was = std::exchange(OvcpGame::twiceMs, 60000);
         const auto back = qScopeGuard([&] { OvcpGame::twiceMs = was; });

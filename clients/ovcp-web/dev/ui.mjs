@@ -1717,13 +1717,13 @@ try {
       await g.waitForSelector(pad + ':not(.playing)');
       await later(1000); await g.tap(pad); await g.waitForSelector(pad + '.playing');
     }
-    // another device starts a song there meanwhile: the next press stops that
-    {
+    // another device starts a song there meanwhile, or the paused one goes on: the next press stops that
+    for (const how of ['play?now=1&', 'goeson?']) {
       await later(5000); await g.tap(pad); await g.waitForSelector(pad + ':not(.playing)');
-      await hook('/fake/play?lane=1-50&now=1&clip=goals/glory-days'); await g.waitForSelector(pad + '[data-st="playing"]');
+      await hook(`/fake/${how}lane=1-50&clip=goals/glory-days`); await g.waitForSelector(pad + '[data-st="playing"]');
       const n = (await log()).ran.length;
       await g.tap(pad); await sleep(300);
-      assert.deepEqual(await since(n), ['STOP 1-50 MIX 800']);
+      assert.deepEqual(await since(n), ['STOP 1-50 MIX 800'], how);
       await hook('/fake/play?lane=1-50&now=1&clip=goals/glory-days'); await g.waitForSelector(pad + '[data-st="playing"]');
     }
     // after Fade out the next press counts at once

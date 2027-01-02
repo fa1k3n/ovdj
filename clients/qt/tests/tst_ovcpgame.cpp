@@ -263,6 +263,10 @@ private slots:
         QVERIFY(game->tappedTwice("1-50"));
         fake->push("PLAY", R"({"seq":4,"layer":"1-50","clip":"goals/a"})");
         QTRY_VERIFY_WITH_TIMEOUT(!game->tappedTwice("1-50"), 500);
+        // or the paused one goes on
+        game->pressed("STOP 1-50 MIX 800", true);
+        fake->push("RESUME", R"({"seq":5,"layer":"1-50","clip":"goals/a","position":0})");
+        QTRY_VERIFY_WITH_TIMEOUT(!game->tappedTwice("1-50"), 500);
     }
 
     /// Requirements: DC-24. The connection is lost before the answer (#980): a press that did not get through is made again at once, and one

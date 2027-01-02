@@ -1444,9 +1444,10 @@ void OvcpGame::onEvent(const QString &name, const QJsonObject &b) {
         cardMoved(b.value("layer").toString(), {});
     if (name == "PLAY" || name == "RESUME") // the lanes are read again below
         m_from[b.value("layer").toString()] = nowMs() + b.value("in").toInteger();
-    // what was pressed here is no longer so: the song has stopped since, or another was started. The next press counts
+    // what was pressed here is no longer so: the song has stopped since, or one was started or goes on. The next press counts
     if (const auto p = m_pressed.constFind(b.value("layer").toString()); p != m_pressed.cend())
-        if (p->plays ? name == "END" || name == "PAUSE" || name == "SUSPEND" : name == "PLAY" && !b.value("preview").toBool())
+        if (p->plays ? name == "END" || name == "PAUSE" || name == "SUSPEND"
+                     : (name == "PLAY" && !b.value("preview").toBool()) || (name == "RESUME" && !b.value("alongside").toBool()))
             m_pressed.erase(p);
     if (name == "PLAY" || name == "RESUME" || name == "END") {
         // what stops it has to know of it now, and not when the lanes have been read (`stoppableLanes`); that reading takes this away

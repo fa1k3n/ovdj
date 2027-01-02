@@ -1555,8 +1555,8 @@ function main() {
       const [c, l] = String(b.layer).split('-'), lane = ((S.channels[c] || {}).layers || {})[l];
       if (lane) lane.started = name !== 'END';
     }
-    // what was pressed here is no longer so: the song has stopped since, or another was started. The next press counts
-    if (pressed[b.layer]?.plays ? ['END', 'PAUSE', 'SUSPEND'].includes(name) : name === 'PLAY' && !b.preview) delete pressed[b.layer];
+    // what was pressed here is no longer so: the song has stopped since, or one was started or goes on. The next press counts
+    if (pressed[b.layer]?.plays ? ['END', 'PAUSE', 'SUSPEND'].includes(name) : (name === 'PLAY' && !b.preview) || (name === 'RESUME' && !b.alongside)) delete pressed[b.layer];
     if (name === 'END') {   // stopped, but heard until it has faded out: its shortcut shows it as long (#266)
       if (b.fade > 0) { S.leaving[b.layer] = { clip: b.clip, until: Date.now() + b.fade }; setTimeout(render, b.fade + 20); }
       else delete S.leaving[b.layer];

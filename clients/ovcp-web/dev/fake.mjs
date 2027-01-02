@@ -23,7 +23,7 @@
 // /fake/check?songs=missing|silent|empty&ovr=none&spotify=out (what CHECK finds wrong, #401; without them all is in order),
 // /fake/health?how=hot (how the engine is, #737: also laptop, old; &point=1: what comes 10 s later),
 // /fake/level?is=mic|fails=1 (a box's output level, #736, changed by another; or the card does not take it),
-// /fake/devices (four that are let in, #770), /fake/kit[?venue=NAME[&joining=1]][?new=1] (new: nobody has set it up, #641; a portable kit's network, #147, on its own or on the venue's: Setup › Network; the password venue1234 lets it join), /fake/pause?lane=1-60, /fake/timeout (a new event), /fake/storm?ms=50&for=10000&keep=1-20 (redraws every 50 ms), /fake/fader?ms=10&for=5000 (a controller's fader is moved, #809).
+// /fake/devices (four that are let in, #770), /fake/kit[?venue=NAME[&joining=1]][?new=1] (new: nobody has set it up, #641; a portable kit's network, #147, on its own or on the venue's: Setup › Network; the password venue1234 lets it join), /fake/pause?lane=1-60, /fake/goeson?lane=1-60&clip= (a paused song goes on there), /fake/timeout (a new event), /fake/storm?ms=50&for=10000&keep=1-20 (redraws every 50 ms), /fake/fader?ms=10&for=5000 (a controller's fader is moved, #809).
 // As the real server, the reply to a REQ id is remembered for 60 s per HELLO name: a resend runs once.
 // The players are invented.
 import http from 'node:http';
@@ -1045,6 +1045,8 @@ const server = http.createServer((req, res) => {
       case '/fake/empty': { const [c, l] = q.lane.split('-'), ln = channels[c].layers[l]; for (let n = ln.waiting.length + !!ln.background; n > 0; n--) run({ topics: new Set(), seq: 0, send() {} }, ['CLEAR', q.lane, '1']); break; }
       case '/fake/stop': run({ topics: new Set(), seq: 0, send() {} }, ['STOP', q.lane]); break;
       case '/fake/pause': run({ topics: new Set(), seq: 0, send() {} }, ['PAUSE', q.lane]); break;
+      // a lane that carries on where it was, paused, goes on with ?clip=
+      case '/fake/goeson': { const [c, l] = q.lane.split('-'); channels[c].layers[l].foreground = { clip: q.clip, position: 0, length: 60000, paused: true }; run({ topics: new Set(), seq: 0, send() {} }, ['RESUME', q.lane]); break; }
       case '/fake/timeout': {
         const n = events.filter(x => x.type === 'timeout').length;
         const e = { id: `35${String(n).padStart(2, '0')}-timeout-HAM`, type: 'timeout', period: 2, clock: `35:${String(n).padStart(2, '0')}`, team: 'HAM', read: false, details: {} };
