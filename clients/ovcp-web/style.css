@@ -7,7 +7,7 @@
   --home:#f0a050;--pink:#e58bb7;--violet:#a99cf0;--yellow:#f0c94a;--ok:#4ad07a;--danger:#e0605a;--coral:#f08a6a;
   --navon:#17414a;--navtext:#c4d3d6;--bar:rgba(8,20,25,.6);--navbg:rgba(8,20,25,.5);--menu:#0f252c;--wave:#5e7b82;
   --annbg:linear-gradient(180deg,#14454a,#103a40);--annsub:#d6e8ea;--onacc:#0c2a2c;
-  --paper:#d6c9a0;--paper2:#cbbd91;--ink:#2a2216;--inkmute:#7a6d4c;--rule:#b8a87c;--brown:#2e2717;--brownt:#e8dcb3;--rowh:46px;
+  --paper:#d6c9a0;--paper2:#cbbd91;--ink:#2a2216;--inkmute:#5a4c30;--rule:#b8a87c;--brown:#2e2717;--brownt:#e8dcb3;--rowh:46px;
   --onpill:#2a1220;--armed:#eef3f4;--onarmed:#0c2a2c;--capsule:#33545d}
 body{--now:68px;--foot:var(--now)}
 body.light{--bg:#fdf6e3;--panel:rgba(253,246,227,.9);--panel2:#eee8d5;--line:#c9bf9f;--text:#073642;--mute:#475c63;--acc:#0f665f;--acc2:#1a7f77;
@@ -145,7 +145,7 @@ body.light .cover.idle{background:#e6dfc8}
 .np .info{flex:1;min-width:0;position:relative}
 .np .t{display:flex;align-items:baseline;gap:12px;min-width:0}
 .np .t b{font-size:25px;font-weight:700;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;min-width:0}.np .t b.idle{color:var(--mute);font-weight:500}
-.np .t i{font-style:normal;color:var(--home);font-weight:600;font-size:16px;white-space:nowrap}
+.np .t i{flex:none;display:flex;max-width:40%;font-style:normal;color:var(--home);font-weight:600;font-size:16px;white-space:pre}.np .t i span{overflow:hidden;text-overflow:ellipsis;min-width:0}
 .np .t .tm{margin-left:auto;font-size:20px;font-weight:600;font-variant-numeric:tabular-nums;white-space:nowrap}
 .wave{display:flex;align-items:center;gap:3px;height:50px;margin-top:6px;position:relative}
 .wave i{flex:1;border-radius:2px;background:var(--wave);min-width:2px}.wave i.p{background:var(--home)}
@@ -203,6 +203,8 @@ body.light .pad.empty b{color:var(--mute)}
 .pads.low .then{position:static;grid-column:3;grid-row:2;justify-self:end;max-width:140px;height:20px}.pads.low .pad:has(.then) .st{grid-row:1;justify-self:end}
 @keyframes flash{0%,100%{box-shadow:none}30%{box-shadow:0 0 0 3px var(--danger) inset}}
 @media (max-height:799px){.pad{padding:10px 14px}.pad b{font-size:calc(var(--padname) - 2px)}.cover.pa{width:44px;height:44px}}
+/* between low and whole (#852): a smaller cover, so that the name and the song have their room */
+.pads.mid .pad{padding-top:8px;padding-bottom:8px;gap:0}.pads.mid .cover.pa{width:28px;height:28px}
 
 /* the right column: Announce (never taller than the slot pads), the slider, Fade out, Stop now */
 .side{grid-row:1/3;grid-column:2;display:flex;flex-direction:column;gap:14px;min-height:0;container:side/size}
@@ -515,7 +517,7 @@ select.txt{max-width:320px}
   .brand{width:auto}.brand>div,.today{display:none}
   .play{grid-template-columns:minmax(0,1fr) 250px;padding:14px 16px 10px}
   .score .clk{min-width:120px;padding:0 14px}
-  .ann b{font-size:27px}.ann span{font-size:13px;white-space:nowrap}
+  .ann b{font-size:27px}.ann span{font-size:13px;white-space:nowrap}.ann.on span{white-space:normal;line-height:1.2}
   .slider .l{font-size:14px}
   .strip{padding:0 12px}.ctl .dname,.ctl .sep,.ctl .ovrl{display:none}
   .row{grid-template-columns:76px 128px 62px minmax(0,1fr);font-size:18px;padding-left:32px}
@@ -610,6 +612,25 @@ select.txt{max-width:320px}
 @media (max-width:349px){.score .t{font-size:13px;letter-spacing:0}.score .n{font-size:24px}.pad .ptop{gap:6px}.ptop .st{font-size:11px;letter-spacing:0}.ann span{white-space:normal;line-height:1.15}}
 /* a phone on its side: too low for the Game sheet beside the shortcuts */
 @media (max-height:499px){.dock:not(.max):not(.collapsed) .paper{display:none}.dock:not(.max){height:auto!important}.ann{min-height:64px}.ann svg{display:none}.padcol{overflow-y:auto}body,body.over{--now:52px}.now button{height:44px}.now .cover{width:36px;height:36px}.arms button{width:52px;height:52px;font-size:12px;gap:1px}.arms svg{width:24px;height:24px}}
+/* A phone on its side (#879): the shortcuts to the left, Announce over the transitions to the right, all above the bar. The bar says the song, so
+   its card is there only for what it alone says: a script's alert, and Ready for the game */
+@media (max-height:499px){
+  body{grid-template-rows:52px minmax(0,1fr)}.brand img{width:34px;height:34px}.score{height:52px}
+  .nav{padding-top:6px;gap:2px;overflow-y:auto}.nav .foot{display:none}
+  .play{grid-template-columns:minmax(0,1fr) 176px;grid-template-rows:auto minmax(0,1fr);gap:8px 12px;padding:8px 12px 6px}
+  .np{display:none}.np:has(.alerts:not([hidden])),.np:has(.ready:not([hidden])){display:flex;grid-column:1;grid-row:1;padding:0;height:48px;border:0}
+  .np>.cover,.np .t,.np .wave{display:none}.np .info{align-self:stretch}.alerts:not([hidden]),.ready{top:0;bottom:0;height:auto}
+  .padcol{grid-column:1;grid-row:2}.side{container:none;grid-column:2;grid-row:1/3;display:flex;flex-direction:column;align-items:stretch;gap:8px}
+  .ann{flex:1;min-height:52px;padding:4px 8px}.ann b{font-size:21px}.ann span{font-size:12.5px;line-height:1.15}.ann.on span{white-space:normal}.drawer{top:52px}.arms{gap:8px}.slider,.grip{display:none}
+  .pads.low .how{position:static;width:30px;height:24px}.pads.low .pad:has(.how) b,.pads.low .pad:has(.how) .tr{padding-right:0}
+}
+@media (max-height:499px) and (max-width:767px){.pads{grid-template-columns:repeat(2,minmax(0,1fr))}}
+/* narrower still: the menu is at the bottom, on one line, and the bar is only its buttons */
+@media (max-height:499px) and (max-width:599px){
+  body{grid-template-rows:52px minmax(0,1fr) auto;--nav:44px;--now:50px}.nav{padding:0 6px;overflow:visible}.nav button{flex-direction:row;justify-content:center;width:auto;flex:1;height:44px;padding:0;gap:6px}.nav svg{width:18px;height:18px}
+  .play{grid-template-columns:minmax(0,1fr) 164px;padding:6px 8px 4px;gap:6px 8px}.arms{gap:4px}.ann{min-height:44px;padding:2px 6px}.ann.on b{font-size:16px;line-height:1.1}.ann.on span{font-size:11px;line-height:1.1}
+  .over .now .words,.looks .now .words{display:none}
+}
 /* fingers: at least 44 px, and 16 px text in fields, or Safari zooms in on them */
 @media (pointer:coarse){
   .menu button,.dots,.btnx,.seg button,.tab,.wb,.drawer .btn,.queue li button,.clips li button{min-height:44px}

@@ -112,7 +112,7 @@ TCP on port 5270, and a WebSocket on 5271 with the path `/ovcp`. On a box both a
   The rule is the same for every connection: the server's own machine, a paired device, and one that has not
   paired yet (`PING` is allowed before pairing, so a device showing its pairing view stays connected).
   On the web ports and MCP's the same 15 s hold for what is no WebSocket (#864, #865): a request has to be whole up to its body, the next one
-  has to begin, and something of the answer has to be taken. MCP's connections are counted with the others: 64 from one other computer, 256 from
+  has to begin, and something of the answer has to be taken (within a minute where the system does not say how much is left: every one but Linux). MCP's connections are counted with the others: 64 from one other computer, 256 from
   all of them.
 
 **Topics.** `STATE` is what changes the show, `MATCH` the game, and `TIME` where each song is, once a second. [`SPECTRUM`](#what-it-sounds-like-spectrum) and
@@ -959,7 +959,8 @@ shows the time within the period over the score, and the periods before are adde
 event. It moves only when the site reports (or by hand), and is null after the game. `left` is the time left in the period (null when it is not known, as in an overtime of
 unknown length). `span` is where the period begins on the total clock and how long it is, `{"from":"25:00","length":"25:00"}`, when the
 site says so (Profixio and Genius Sports do), also when the clock goes on by hand from there: then `clock` and `left` go by it and not by the format, which may have longer periods
-(#870). Else it is null. `period` is 1 to the format's last, then `"OT"`; 0 before the game. `format` is how the game is played (#289):
+(#870). That holds while the game time is the site's, also when it does not answer; once the clock or the period is set by hand, or `MATCH GAMETIME` is another,
+a format that is chosen takes over, and the same one again changes nothing (#959). Else it is null. `period` is 1 to the format's last, then `"OT"`; 0 before the game. `format` is how the game is played (#289):
 `{"name","periods","length","intermission","overtime","shootout"}`, `overtime` being `"none"`, `"open"` (there is one, its length is not known) or its
 length. `overtime` beside it is the length alone, as reported, else the format's. The match state has every format in `formats`, with
 `built_in`; `101 MATCHFORMATS` brings the list again when it changed. The format is kept with the game, as the teams by hand are; an event's own
