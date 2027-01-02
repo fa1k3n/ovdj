@@ -258,6 +258,9 @@ pub enum Uses {
 /// The beats of a `BEAT` without a number, and the most.
 pub const BEATS: u64 = 8;
 pub const MAX_BEATS: u64 = 64;
+/// What `MATCH SET` takes at most: basket has three figures, and no game 100 periods.
+const MAX_SCORE: u32 = 999;
+const MAX_PERIOD: u32 = 99;
 
 impl Then {
     pub fn new(lane: Addr, how: How) -> Option<Then> {
@@ -1308,6 +1311,11 @@ fn num(s: &str) -> Result<u64, Refusal> {
     s.parse().map_err(|_| Refusal::Bad)
 }
 
+/// A number that is at most `most`, such as the goals or the periods of a game: what no game has is no number for the apps to show (#998).
+fn up_to(most: u32, s: &str) -> Result<u32, Refusal> {
+    num(s)?.try_into().ok().filter(|n| *n <= most).ok_or(Refusal::Bad)
+}
+
 /// A crossfade's length: no longer than a game type takes (#368).
 fn mix(s: &str) -> Result<u64, Refusal> {
     num(s).and_then(|n| if n <= words::MAX_MIX { Ok(n) } else { Err(Refusal::Bad) })
@@ -2341,14 +2349,14 @@ fn match_op(p: &[String]) -> Result<MatchOp, Refusal> {
                 let v = |j: usize| rest.get(i + j).ok_or(Refusal::Missing);
                 match k.as_str() {
                     "SCORE" => {
-                        s.home = Some(num(v(1)?)? as u32);
-                        s.away = Some(num(v(2)?)? as u32);
+                        s.home = Some(up_to(MAX_SCORE, v(1)?)?);
+                        s.away = Some(up_to(MAX_SCORE, v(2)?)?);
                         i += 3;
                         continue;
                     }
-                    "HOME" => s.home = Some(num(v(1)?)? as u32),
-                    "AWAY" => s.away = Some(num(v(1)?)? as u32),
-                    "PERIOD" => s.period = Some(num(v(1)?)? as u32),
+                    "HOME" => s.home = Some(up_to(MAX_SCORE, v(1)?)?),
+                    "AWAY" => s.away = Some(up_to(MAX_SCORE, v(1)?)?),
+                    "PERIOD" => s.period = Some(up_to(MAX_PERIOD, v(1)?)?),
                     "CLOCK" => s.clock = Some(clock(v(1)?)?),
                     "RUN" => s.run = Some(on_off(v(1)?)?),
                     "HOMENAME" => s.home_name = Some(v(1)?.clone()),

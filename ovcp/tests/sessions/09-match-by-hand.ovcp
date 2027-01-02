@@ -22,6 +22,18 @@ setup standard
 < 403 MATCH ERROR
 > MATCH SET PERIOD
 < 402 MATCH ERROR
+# What no game has (#998), also what would come round to a small number.
+> MATCH SET HOME 1000
+< 403 MATCH ERROR
+> MATCH SET AWAY 4294967297
+< 403 MATCH ERROR
+> MATCH SET SCORE 1 1000
+< 403 MATCH ERROR
+> MATCH SET PERIOD 100
+< 403 MATCH ERROR
+> MATCH INFO
+< 201 MATCH OK
+<~ {"score":{"home":1,"away":1},"period":1}
 > MATCH SCORE
 < 403 MATCH ERROR
 > MATCH
