@@ -56,13 +56,13 @@ The keys are one grid of columns × rows (#139), up to 8 × 4 and as large as th
 
 The standard layout of 8 × 4 keys:
 
-    0  1  2  3  4  5  6  7    lane pads: by channel (group), the highest layer first
+    0  1  2  3  4  5  6  7    the shortcuts, in In-game's order
     8  9 10 11 12 13 14 15    Fade out, Pause/Resume, Announce | now playing: lane, title, time left | – | Stop now
-    16 … 23, 27 … 31          more lane pads
+    16 … 23, 27 … 31          more shortcuts
     24 25 26                  the transitions: Cut, Crossfade, On the beat (#419)
 
 With the standard game type the top row is Home goal, Break music, Away goal, Penalty, Power play, Organ,
-Intermission and Crowd SFX, in In-game's order. A lane key shows the lane's own colour
+Intermission and Crowd SFX. A lane key shows the lane's own colour
 (`COLOR`) and icon (`ICON`: a built-in name, drawn with the deck's pictures, or SVG path data, drawn as one path
 clipped to the icon's box) when the server has them; without them the key picks both by the lane's name, as
 before. The keys are worked out from the server's state only, never from the deck's own presses, by the same rules as the web screen (`clients/ovcp-web/app.js`):
