@@ -30,6 +30,8 @@
   "lane.with_spotify": "{lane} did not start with {with}: only one Spotify song can play at a time",
   "matches.unreadable": "The Spotify matches confirmed before are not read: {why}",
   "network.common": "one of the first passwords that are guessed: choose another",
+  "network.join": "could not join {name}, so Engine makes its own network again: check the password",
+  "network.join_open": "could not join {name}, so Engine makes its own network again",
   "network.lost": "the network {name} is gone, so Engine makes its own",
   "network.unchanged": "The network did not change",
   "notice.crash": "Engine started again without having been stopped: a crash or a power cut. Nothing plays until somebody presses.",

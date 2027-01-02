@@ -336,6 +336,29 @@ private slots:
         QVERIFY(mixOf(lane(R"({"foreground":null})"), length).parts.isEmpty());
     }
     // DC-34 the standby output (#60), as the web screen's RW-25 cases
+    /// What is said of the sound that is gone (#915): all of the arena's or a part, and what to look at.
+    void theSoundThatIsGone() {
+        const auto bus = [](const char *state, const char *name) {
+            return QString(R"J({"output":{"state":"%1","error":"unplugged"},"outputs":[{"output":1,"name":"%2","state":"%1","muted":false},)J"
+                           R"J({"output":2,"name":"Other","state":"lost","muted":true}]})J").arg(state, name);
+        };
+        const auto of = [](const QString &one, const QString &two) { return soundGone(QJsonDocument::fromJson(QString("{\"1\":%1,\"2\":%2}").arg(one, two).toUtf8()).object()); };
+        QVERIFY(!of(bus("ok", "A"), bus("off", "B")).any);
+        SoundGone g = of(bus("lost", "A"), bus("lost", "A"));
+        QVERIFY(g.any && g.all);
+        QCOMPARE(g.names, QStringList{"A"}); // once, and not the muted one
+        QCOMPARE(g.why, "unplugged");
+        g = of(bus("ok", "A"), bus("missing", "B"));
+        QVERIFY(g.any && !g.all); // another bus is heard
+        QCOMPARE(g.names, QStringList{"B"});
+        QCOMPARE(of(bus("lost", "A"), bus("missing", "B")).names, QStringList({"A", "B"}));
+        for (const char *n : {"default", "Desks on the network", "System default (an output)"})
+            QVERIFY2(of(bus("missing", n), bus("missing", "")).names.isEmpty(), n); // not a name to look for
+        QCOMPARE(of(bus("lost", "System default (Built-in Audio (HDMI))"), bus("ok", "B")).names, QStringList{"Built-in Audio (HDMI)"}); // as Engine names a default that it opened
+        g = soundGone(J(R"({"1":{"output":{"state":"lost"}}})")); // an old server
+        QVERIFY(g.all && g.names.isEmpty());
+    }
+
     void standbyOutput() {
         const auto chs = [](const char *a, bool am, const char *b, bool bm) {
             const QString one = QString(R"J({"outputs":[{"output":1,"name":"Scarlett 2i2 USB","state":"%1","muted":%2,"error":"gone"},)J"

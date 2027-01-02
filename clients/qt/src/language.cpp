@@ -1,5 +1,7 @@
 #include "language.h"
 
+#include "words.h"
+
 #include <QCoreApplication>
 #include <QFile>
 #include <QJsonArray>
@@ -43,7 +45,8 @@ QString Language::text(const QJsonObject &message) {
     for (auto i = place.globalMatch(words); i.hasNext();) {
         const auto m = i.next();
         const QJsonValue v = values.value(m.captured(1));
-        out += words.mid(at, m.capturedStart() - at) + (v.isObject() ? text(v.toObject()) : v.toVariant().toString());
+        const QString said = v.isObject() ? text(v.toObject()) : v.toVariant().toString();
+        out += words.mid(at, m.capturedStart() - at) + (m.captured(1) == "bus" ? Words::bus(said) : said);
         at = m.capturedEnd();
     }
     return out + words.mid(at);
