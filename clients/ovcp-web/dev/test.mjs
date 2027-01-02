@@ -102,6 +102,14 @@ assert.equal(networkCommand('JOIN', 'Guest', '', ''), 'NETWORK JOIN Guest');
   m.tick(10000);
   assert.deepEqual([m.top, m.moving], [LOW, false]);
 }
+// RW-67: where the source is (#991)
+{
+  const F = createRequire(import.meta.url)('../free.js'), own = 'packaging/kit/YOUR-OWN.md';
+  assert.deepEqual(F.says(null), { box: false, source: F.ours, own: '' }, 'no box: the project');
+  assert.deepEqual(F.says({ running: '1.0.1', source: 'https://github.com/a/b/tree/v1.0.1' }), { box: true, source: 'https://github.com/a/b/tree/v1.0.1', own: `https://github.com/a/b/blob/v1.0.1/${own}` });
+  assert.deepEqual(F.says({ source: 'https://example.org/mine.tar' }), { box: true, source: 'https://example.org/mine.tar', own: `${F.ours}/blob/main/${own}` }, 'another place than GitHub');
+  for (const source of [undefined, '', 'javascript:alert(1)', 'https://a b']) assert.equal(F.says({ source }).source, '', String(source));
+}
 // RW-53: how Engine is (#737), as OV DJ Desktop's tst_enginehealth.cpp has it
 {
   const H = createRequire(import.meta.url)('../health.js'), T0 = Date.UTC(2026, 11, 30, 20, 5), clock = ms => new Date(ms).toISOString().slice(11, 16);

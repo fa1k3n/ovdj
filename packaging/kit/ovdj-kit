@@ -15,6 +15,8 @@ ovdj-kit pin             the PIN that lets a new device in
 ovdj-kit admin NAME      let a paired device read the play log (admin NAME off: no longer)
 ovdj-kit updates [release|nightly]
                          which updates the kit takes: the releases, or also the builds of every night; without a word: which now
+ovdj-kit key [KEY.pem|off]
+                         also take updates that you have signed yourself: the public half of your key. Without a word: which now
 ovdj-kit label           what to write on the kit: the network, its password and the address
 ovdj-kit empty           delete everything that is yours, songs and all, before somebody else gets the kit; it is as new then
 ovdj-kit remove          take the settings away again. The user ovdj, its songs and its games stay'
@@ -596,6 +598,16 @@ updates() {
     esac
 }
 
+# A key of whoever has the kit, beside ours (#991): packaging/kit/YOUR-OWN.md
+key() {
+    local is
+    [ -x "$UPDATE" ] || die "this kit was not made from OV DJ's SD card: install your own packages with dnf"
+    [ $# -le 1 ] || die "$usage"
+    is=$("$UPDATE" own "$@") || exit 1
+    if [ "$is" = none ]; then say "the kit takes OV DJ's own updates only"
+    else say "the kit takes OV DJ's own updates, and those signed with this key too: $is"; fi
+}
+
 # As with the button (#666): held while the power comes on, and then for 5 seconds when the display asks.
 empty() {
     local word=''
@@ -632,7 +644,7 @@ remove() {
 cmd=${1:-}
 [ $# -eq 0 ] || shift
 case $cmd in
-    setup | wifi | sound | level | load | updates | pin | admin | label | empty | remove | answer | start | watch) ;;
+    setup | wifi | sound | level | load | updates | key | pin | admin | label | empty | remove | answer | start | watch) ;;
     -h | --help | help) echo "$usage"; exit ;;
     *) die "$usage" ;;
 esac

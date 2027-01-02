@@ -1280,7 +1280,7 @@ try {
     const c3 = await browser.newContext({ viewport: { width: 1440, height: 900 }, timezoneId: TZ, locale: 'sv-SE' });
     const p = await c3.newPage(), lost = {};
     p.on('pageerror', e => { console.error('page error', e); process.exitCode = 1; });
-    const blink = ['names.js', 'health.js', 'sound.js', 'more.js', 'app.js', 'style.css', 'lang/web.sv.json', 'lang/engine.sv.json'];
+    const blink = ['names.js', 'health.js', 'sound.js', 'more.js', 'free.js', 'app.js', 'style.css', 'lang/web.sv.json', 'lang/engine.sv.json'];
     for (const f of blink) await p.route('**/' + f, r => { lost[f] = (lost[f] || 0) + 1; return lost[f] <= 2 ? r.abort('internetdisconnected') : r.continue(); });
     await p.goto(BASE + '/');
     await p.waitForSelector('#conn.ok', { timeout: 15000 });

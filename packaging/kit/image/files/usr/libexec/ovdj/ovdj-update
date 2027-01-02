@@ -8,17 +8,20 @@
     ovdj-update state                              one line of JSON: what is going on, also written where the engine reads it
     ovdj-update start                              at the computer's start: the same, and an update that a power cut stopped goes on
     ovdj-update follow [release|nightly]           which updates are taken; without a word: which ones are now
+    ovdj-update own [KEY.pem|off]                  also take updates signed with this key, the public half of one of your own; without a word: which
     ovdj-update check FILE                         whether a file is whole and signed, on any computer; nothing is taken
 
 Nothing in the file is believed before its signature is checked, and nothing is written that the signed list does not name. The
 list says whether it is a release or a nightly build, and each has a key of its own: the nightly key never makes a release, and a
-nightly build is taken only by a kit that follows them. The system that runs is never changed: bootc lays the new one beside it, and greenboot goes back to this one if the engine does not answer."""
+nightly build is taken only by a kit that follows them. Whoever has the kit may add a key of their own beside ours (#991). The system that runs is never changed: bootc lays the new one beside it, and greenboot goes back to this one if the engine does not answer."""
 
 import contextlib, fcntl, glob, hashlib, json, os, re, shutil, socket, stat, subprocess, sys, tarfile, tempfile, time
 
 HERE = os.environ.get("OVDJ_UPDATE_DIR", "/var/lib/ovdj-update")
 KEYS = os.environ.get("OVDJ_UPDATE_KEYS", "/usr/share/ovdj/kit/keys")
+OWN = os.environ.get("OVDJ_UPDATE_OWN", "/etc/ovdj-kit/own-updates.pem")
 VERSION = os.environ.get("OVDJ_KIT_VERSION", "/usr/share/ovdj/kit/version")
+SOURCE = os.environ.get("OVDJ_KIT_SOURCE", "/usr/share/ovdj/kit/source")
 PORT = int(os.environ.get("OVDJ_KIT_PORT", "5270"))
 STEP = float(os.environ.get("OVDJ_UPDATE_STEP", "10"))
 TOLD = os.environ.get("OVDJ_UPDATE_STATE", "/run/ovdj-update.json")
@@ -34,6 +37,14 @@ class No(Exception):
 def running():
     with open(VERSION) as f:
         return f.read().strip()
+
+
+def source():
+    """Where the source of the version that runs is (#991), as its image was built to say. None: it does not say."""
+    with contextlib.suppress(OSError, ValueError), open(SOURCE) as f:
+        if re.fullmatch(r"https://[!-~]{1,290}", at := f.read(400).strip()):
+            return at
+    return None
 
 
 def number(version):
@@ -78,7 +89,7 @@ def save(**s):
 
 def tell():
     s = state()
-    write(TOLD, {k: v for k, v in s.items() if k in ("state", "version", "from", "why", "by", "at", "running")} | {"arch": os.uname().machine}, 0o644)
+    write(TOLD, {k: v for k, v in s.items() if k in ("state", "version", "from", "why", "by", "at", "running")} | {"arch": os.uname().machine} | ({"source": at} if (at := source()) else {}), 0o644)
     return s
 
 
@@ -100,13 +111,12 @@ def boot():
 
 
 def signed(manifest, sig):
-    """Whose signature it is: `release`, `nightly` or None. A key's file is named for what it may sign."""
+    """Whose signature it is: `release`, `nightly`, `own` or None. A key's file is named for what it may sign."""
     with tempfile.TemporaryDirectory() as d:
         for name, data in (("m", manifest), ("s", sig)):
             with open(f"{d}/{name}", "wb") as f:
                 f.write(data)
-        for channel in ("release", "nightly"):
-            key = f"{KEYS}/{channel}.pem"
+        for channel, key in (("release", f"{KEYS}/release.pem"), ("nightly", f"{KEYS}/nightly.pem"), ("own", OWN)):
             if os.path.exists(key) and subprocess.run(["openssl", "pkeyutl", "-verify", "-pubin", "-inkey", key, "-rawin", "-in", d + "/m", "-sigfile", d + "/s"], capture_output=True).returncode == 0:
                 return channel
     return None
@@ -254,7 +264,7 @@ def take(source, back=False, unasked=False, by="screen"):
             os.makedirs(HERE, 0o700, exist_ok=True)
             if shutil.disk_usage(HERE).free < 3 * sum(size for _, size in files.values()):
                 raise No("space")
-            keep = {"version": version, "channel": head["channel"], "from": now, "by": by, "failed": was.get("failed", [])}
+            keep = {"version": version, "channel": head["channel"], "from": now, "by": by, "failed": was.get("failed", [])} | ({"key": own()} if head["channel"] == "own" else {})
             save(state="checking", **keep)
             shutil.rmtree(IMAGES, ignore_errors=True)
             contents(f, files, image(version))
@@ -327,7 +337,7 @@ def install():
     s = load()
     if s["state"] != "ready":
         raise No("nothing")
-    keep = {k: s[k] for k in ("version", "channel", "from", "by", "failed", "again") if k in s}
+    keep = {k: s[k] for k in ("version", "channel", "from", "by", "failed", "again", "key") if k in s}
     keep["no"] = [v for v in s.get("no", []) if v != s["version"]]  # it is asked for now
 
     def followed():
@@ -335,6 +345,10 @@ def install():
             shutil.rmtree(IMAGES, ignore_errors=True)
             save(state="refused", why="nightly", by=keep["by"], failed=keep["failed"])
             raise No("nightly")
+        if keep["channel"] == "own" and own() != keep["key"]:  # taken away, or another by now
+            shutil.rmtree(IMAGES, ignore_errors=True)
+            save(state="refused", why="signature", by=keep["by"], failed=keep["failed"])
+            raise No("signature")
 
     save(state="waiting", **keep)
     wait()
@@ -424,6 +438,36 @@ def follow(channel=None):
     return "nightly" if os.path.exists(NIGHTLY) else "release"
 
 
+def own(key=None):
+    """A key of whoever has the kit, beside ours (#991): what it signs is taken as a release is. In /etc, so an update keeps it; a kit that is emptied does not."""
+    if key == "off":
+        with contextlib.suppress(FileNotFoundError):
+            os.remove(OWN)
+            safe(os.path.dirname(OWN))
+    elif key:
+        openssl = lambda *args: subprocess.run(["openssl", "pkey", "-pubin", *args], capture_output=True, text=True)
+        try:
+            with open(key) as f:
+                text = f.read(SMALL)
+        except (OSError, ValueError) as e:
+            sys.exit(f"ovdj-update: {key}: {e}")
+        if "PRIVATE KEY" in text:
+            sys.exit("ovdj-update: that is the private half, which signs. Keep it to yourself, and give the kit the public one")
+        if not openssl("-in", key, "-noout", "-text").stdout.startswith("ED25519 Public-Key"):
+            sys.exit("ovdj-update: that is not the public half of an Ed25519 key")
+        os.makedirs(os.path.dirname(OWN), exist_ok=True)
+        with open(OWN + ".new", "w", opener=lambda p, flags: os.open(p, flags, 0o644)) as f:
+            f.write(openssl("-in", key, "-pubout").stdout)
+            f.flush()
+            os.fsync(f.fileno())
+        os.rename(OWN + ".new", OWN)
+        safe(os.path.dirname(OWN))
+    if not os.path.exists(OWN):
+        return "none"
+    with open(OWN) as f:
+        return "".join(line.strip() for line in f if not line.startswith("-"))
+
+
 def check(source):
     try:
         with opened(source) as f:
@@ -456,6 +500,8 @@ def main(args):
             print(check(source))
         case ["follow", *channel] if len(channel) < 2:
             print(follow(*channel))
+        case ["own", *key] if len(key) < 2:
+            print(own(*key))
         case ["state" | "start" as word]:
             if os.geteuid() != 0 and "OVDJ_UPDATE_STATE" not in os.environ:
                 print(json.dumps(state()))

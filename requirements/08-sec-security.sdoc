@@ -324,9 +324,10 @@ STATUS: Implemented
 PRIORITY: M
 VERIFICATION: T
 CLAUSE: EN 18031-1 6.3.2; EN 18031-1 6.11; CRA Annex I, part I (2)(f)
-ISSUES: #490, #517
-TITLE: Only OV DJ's updates
-STATEMENT: The box installs only an update that is whole and signed with OV DJ's key. It is checked before anything of it is unpacked, and one that is refused changes nothing.
+ISSUES: #490, #517, #991
+DECISION: 0011, 0020
+TITLE: Only OV DJ's updates, and the owner's
+STATEMENT: The box installs only an update that is whole and signed with OV DJ's key, or with a key that somebody who can log in to the box as an admin has added. It is checked before anything of it is unpacked, and one that is refused changes nothing.
 CARRIED_OUT_BY: RP-196
 VERIFIED_BY: packaging/kit/test_update.py; bench/hardening/attacks.py (update_refused)
 RELATIONS:

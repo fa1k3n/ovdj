@@ -122,7 +122,7 @@ What affects the requirements: the Wi-Fi's country, bands and mode (`packaging/k
 ### Updates and support
 
 **Updates today** ([decision 0011](../docs/decisions/0011-releases-are-signed-by-hand.md), RP-195 to RP-198, RP-203 to RP-205):
-- An update is one signed file, sent from OV DJ Desktop or put in with a USB stick. The box refuses one that is not signed with OV DJ's key, is damaged, or is older.
+- An update is one signed file, sent from OV DJ Desktop or put in with a USB stick. The box refuses one that is not signed with OV DJ's key, or with one that its owner has added ([0020](../docs/decisions/0020-a-box-takes-its-owners-key.md)), is damaged, or is older.
 - It waits until nothing plays and no game is on. If OV DJ Engine does not answer afterwards, the box goes back to the version before.
 - Nothing is installed without a person who sends it or puts in the stick. **The box does not look for updates by itself**, so its owner has to be told in another way.
 
