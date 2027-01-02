@@ -406,6 +406,9 @@ void OvcpAutomation::add() {
     ask("AUTOMATION ADD " + OvcpLine::quote(m_new) + " PARAMS " + compact(m_draft), [this](const OvcpMessage &m) { choose(m.json().value("id").toInt()); });
 }
 
+// a field hands over what was typed also when another is chosen, in the middle of that change (#974)
+void OvcpAutomation::later() { QMetaObject::invokeMethod(this, &OvcpAutomation::changed, Qt::QueuedConnection); }
+
 void OvcpAutomation::set(const QString &key, const QVariant &to, const QString &whose) {
     const One it = one(whose);
     if (it.script.isEmpty())
@@ -416,7 +419,7 @@ void OvcpAutomation::set(const QString &key, const QVariant &to, const QString &
             m_draft.remove(key);
         else
             m_draft[key] = v;
-        emit changed();
+        later();
     } else {
         ask(QString("AUTOMATION SET %1 PARAMS ").arg(it.id) + compact({{key, v}}));
     }
@@ -427,8 +430,7 @@ void OvcpAutomation::type(const QString &key, const QString &text, const QString
     static const QRegularExpression number("-?\\d+(?:[.,]\\d+)?");
     const QRegularExpressionMatch m = number.match(text);
     if (p.isEmpty() || !m.hasMatch()) {
-        // not at once: a field hands over what was typed also when another is chosen, in the middle of that change (#974)
-        QMetaObject::invokeMethod(this, &OvcpAutomation::changed, Qt::QueuedConnection);
+        later();
         return;
     }
     const double n = m.captured().replace(',', '.').toDouble();
