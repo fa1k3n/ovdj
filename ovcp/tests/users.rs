@@ -40,7 +40,7 @@ fn boxed() -> (Hub, u64) {
 }
 
 /// Whoever logs in where a DJ was hears no more than their own role may.
-/// Requirements: RP-245.
+/// Requirements: RP-247.
 #[test]
 fn who_logs_in_after_a_dj_gets_no_health() {
     let (mut h, _) = boxed();
@@ -59,7 +59,7 @@ fn who_logs_in_after_a_dj_gets_no_health() {
     assert!(lines(&h.line(id, "REQ 8 SUBSCRIBE HEALTH", 21_000))[0].starts_with("RES 8 403"));
 }
 
-/// Requirements: RP-239, RP-245.
+/// Requirements: RP-239, RP-247.
 #[test]
 fn an_old_password_that_is_right_does_not_hide_guesses_at_the_engines() {
     let (mut h, _) = boxed();
@@ -81,7 +81,7 @@ fn an_old_password_that_is_right_does_not_hide_guesses_at_the_engines() {
     assert_eq!(guesses.count(), 5);
 }
 
-/// Requirements: RP-245.
+/// Requirements: RP-247.
 #[test]
 fn two_users_do_not_look_the_same_by_a_space() {
     let (mut h, admin) = boxed();

@@ -1277,6 +1277,23 @@ private slots:
         types->edit();
         QCOMPARE(block(types->blocks(), "cut").value("size").toString(), "XS");
         QCOMPARE(block(types->blocks(), "cut").value("w").toDouble(), .5);
+        // #1028: what is shown in the drag is what it is after it; a taken cell is a trade, and where nothing can move nothing is shown
+        for (const auto &[id, x, y] : {std::tuple(QString("1-60"), .1, 1.2), {"1-60", 2., 0.}, {"cut", 3.4, 2.6}, {"ann", 0., 0.}, {"1-60", 5., 0.}, {"no", 1., 1.}}) {
+            const QVariantMap shown = types->blocksMovedTo(id, x, y);
+            const QVariantList before = types->blocks();
+            types->moveBlock(id, x, y);
+            QVariantMap is;
+            for (const QVariant &v : types->blocks())
+                if (const QVariantMap b = v.toMap(), was = block(before, b.value("id").toString()); b.value("x") != was.value("x") || b.value("y") != was.value("y"))
+                    is[b.value("id").toString()] = QRectF(b.value("x").toDouble(), b.value("y").toDouble(), b.value("w").toDouble(), b.value("h").toDouble());
+            QCOMPARE(shown, is);
+            types->asItCame();
+        }
+        const QVariantMap from = block(types->blocks(), "1-60"), other = block(types->blocks(), "1-20");
+        const QVariantMap trade = types->blocksMovedTo("1-60", other.value("x").toDouble(), other.value("y").toDouble());
+        QCOMPARE(trade.size(), 2);
+        QCOMPARE(trade.value("1-20").toRectF().topLeft(), QPointF(from.value("x").toDouble(), from.value("y").toDouble()));
+        QVERIFY(types->blocksMovedTo("1-60", from.value("x").toDouble(), from.value("y").toDouble()).isEmpty());
         types->moveBlock("cut", 3.4, 2.6);
         QCOMPARE(block(types->blocks(), "cut").value("x").toDouble(), 3.5);
         QCOMPARE(block(types->blocks(), "cut").value("y").toDouble(), 2.5);
