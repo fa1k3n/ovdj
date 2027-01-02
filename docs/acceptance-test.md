@@ -33,7 +33,7 @@ The steps are for the version this file came with: every change to OV DJ changes
 | A Raspberry Pi 4, its power supply and a **spare** SD card (or the box) | part G, C1 steps 8 to 12, C2 and E6 |
 | A computer with a 64-bit ARM processor and Fedora 45, such as another Raspberry Pi | G17 |
 | A computer with Windows 10 or 11 | part H |
-| Spotify Premium and Firefox on the Engine computer | A32 to A35, F3 (H11 too, which needs no Firefox) |
+| Spotify Premium and Firefox on the Engine computer | A32 to A35, C16, F3 (G16 and H11 too, which need no Firefox) |
 
 ### 1.2 Install
 
@@ -823,7 +823,8 @@ open <http://127.0.0.1:8080/fake/goal> or `/fake/timeout` in a browser.
 Covers: DC-97, DC-98, DC-99, DC-102, RP-136
 Needs: the standard game.
 
-1. Press **Home goal** in **In-game**. → No chip on it, as it goes over to nothing. Press **Fade out**.
+1. Press **Home goal** in **In-game**. → No chip on it, as it goes over to nothing. Press **Fade out**. (A shortcut that is too low for a chip and its
+   name never has one: use the size that the shortcuts have from the start.)
 2. In **Set list**, right-click **Home goal** and press **Edit lane…**. Under **Goes over to**, press **Break music**. → **Crossfade** and **4 s** are chosen, and
    **Fade to its next song** is gone. Press **Save**. → After the last song of Home goal is a chip with an arrow and "Break music".
 3. In **In-game**, press **Break music**. After 10 seconds, press **Home goal**. → Break music says **NEXT**. Home goal has a chip with
@@ -937,7 +938,7 @@ Needs: the standard game, and in **Automation & Alerts** the automation **An ale
 3. Press **S**, **M** and **L** on **Away goal**. → It takes one, two and four places, and the others move aside. A size there is no room for is gray.
 4. Press **Cancel**. → In-game is as before. Do it again with **Done**. → In-game is as you made it, and every button does what it did.
 5. Press **Edit** and **Add shortcut**. Choose **Play a lane** and **Break music**. Press **+ Add an action**, **Run an automation** and **Raffle**. Give it a name and
-   a star, and press **Save** and **Done**. → The shortcut has a small sign for what else it does. Press it. → Break music plays, and the
+   a star, and press **Save** and **Done**. → The shortcut has a small sign for what else it does, if its icon is above its name. Press it. → Break music plays, and the
    banner **Raffle** comes, at once. Press it again. → The music stops, and no new banner comes.
 6. Press **Edit**, right-click **Away goal** and press **Remove from In-game**. → It asks, and says
    that the lane and its songs stay. Press **Done**.
@@ -1268,7 +1269,7 @@ Needs: the standard game, songs on **Home goal** and **Break music**, and a soun
 2. Press **Break music**. → A bar comes at the bottom, with the song, its time left, **Pause**, **Fade out** and **Stop now**. No shortcut
    moves. Press **Home goal**. → It cuts in at once.
 3. Let it end. → The break music comes back as it did before, at once.
-4. Press the cross. → It is white, and the other shortcuts have a small cross in the corner. Press **Home goal**. → Both are heard for 4
+4. Press the cross. → It is white, and the other shortcuts have a small cross in the corner, or under the icon where the name is beside it. Press **Home goal**. → Both are heard for 4
    seconds while they cross over. Let it end. → The break music comes back with a crossfade too.
 5. Press the pulse. → Shortcuts whose song fits the beat have a pulse in the corner, the others a cross. Press one of each. → The first comes
    in on a beat, with the beats together; the other with a crossfade.
@@ -2657,6 +2658,7 @@ with a number higher than the box's. Only the checks of the key and of the signa
 6. Run `ls /usr/share/licenses | wc -l` and `less /usr/share/licenses/ovdj-engine/LICENSES-crates.txt` on the box. → Some hundred folders, and a text with the licences' own words.
    Put the card in a computer. → It has **ovdj-firmware.txt**, with U-Boot in it.
 7. Put the old card in, and empty the box as in G15. Pair the phone again, and send the file of step 3 once more. → "That is not an update from OV DJ": the box has forgotten your key. (Nobody can log in to an emptied box, so `sudo ovdj-kit key` cannot be asked.)
+   The box still runs your own build, and refuses our release as older. Write our own card again before you test anything else on it.
 
 ---
 

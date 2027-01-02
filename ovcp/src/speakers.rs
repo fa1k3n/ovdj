@@ -1433,6 +1433,11 @@ pub struct Route {
     pub mono: bool,
 }
 
+/// A device's own words without their full stop: they end a sentence of ours.
+fn bare(why: &str) -> &str {
+    why.trim_end().trim_end_matches('.')
+}
+
 /// A device, opened once for every output on it.
 struct Dev {
     id: String,
@@ -1445,6 +1450,8 @@ struct Dev {
     gaps: u32,
     /// It is not in the list of devices.
     away: bool,
+    /// Lost, and then there again and not to be opened.
+    refused: bool,
     /// The system's default (`default`): the device that it is.
     on: Option<Found>,
     /// That device went away, and the sound server plays on somewhere else: since when, and where.
@@ -1459,7 +1466,19 @@ pub const DESKS: &str = "(desks)";
 
 impl Dev {
     fn new(id: &str) -> Dev {
-        Dev { id: id.into(), stream: None, output: Output::Missing, error: None, name: None, tried: None, gaps: 0, away: false, on: None, fell: None }
+        Dev {
+            id: id.into(),
+            stream: None,
+            output: Output::Missing,
+            error: None,
+            name: None,
+            tried: None,
+            gaps: 0,
+            away: false,
+            refused: false,
+            on: None,
+            fell: None,
+        }
     }
     /// The system's default is this now, and these are the devices there are (#604). The sound server moves a stream on the default
     /// without a word, so a sound card that is pulled out is seen here alone. The stream is left as it is: the song is heard on
@@ -1953,7 +1972,7 @@ impl<B: Backend> Device for Speakers<B> {
         for d in 0..self.devs.len() {
             if let Some(why) = self.devs[d].stream.as_ref().and_then(|s| s.gone()) {
                 eprintln!("sound: the output {} is gone ({why}); trying again every 2 s", self.devs[d].id);
-                self.dev_down(d, msg!("output.stopped", why = why));
+                self.dev_down(d, msg!("output.stopped", why = bare(&why)));
             }
         }
         // The desks: open while one listens.
@@ -1993,12 +2012,16 @@ impl<B: Backend> Device for Speakers<B> {
                         self.dev_down(d, msg!("output.gone"));
                     }
                     let dev = &mut self.devs[d];
-                    let there = found.iter().any(|f| f.id == dev.id);
+                    let there = found.iter().any(|f| f.id == dev.id); // never the system's default: it is in no list by that name
                     if there && std::mem::take(&mut dev.away) {
-                        // why it went is no reason any more: if it cannot be opened now, that is the one (#1006)
-                        (dev.tried, dev.error) = (None, None);
-                    } else if !there && dev.stream.is_none() {
-                        dev.away = true;
+                        dev.tried = None;
+                    } else if !there
+                        && dev.id != "default"
+                        && dev.stream.is_none()
+                        && !std::mem::replace(&mut dev.away, true)
+                        && std::mem::take(&mut dev.refused)
+                    {
+                        dev.error = Some(msg!("output.gone")); // it was back, could not be opened, and is gone again
                     }
                 }
             }
@@ -2016,7 +2039,7 @@ impl<B: Backend> Device for Speakers<B> {
                     eprintln!("sound: playing on {name} ({})", dev.id);
                     dev.stream = Some(s);
                     dev.output = Output::Ok;
-                    dev.error = None;
+                    (dev.error, dev.refused) = (None, false);
                     dev.name = Some(name);
                     if dev.id == "default" {
                         (dev.on, dev.fell) = (self.backend.default_now(), None);
@@ -2024,12 +2047,15 @@ impl<B: Backend> Device for Speakers<B> {
                     self.dev_up(d);
                 }
                 // A lost device stays "lost" until it is back.
+                // While it is not there, why it went is the reason; then why it cannot be opened (#1006).
                 Err(e) if dev.output == Output::Lost => {
-                    dev.error.get_or_insert_with(|| msg!("output.none", why = e));
+                    if !dev.away {
+                        (dev.error, dev.refused) = (Some(msg!("output.none", why = bare(&e))), true);
+                    }
                 }
                 Err(e) => {
                     dev.output = Output::Missing;
-                    dev.error = Some(msg!("output.none", why = e));
+                    dev.error = Some(msg!("output.none", why = bare(&e)));
                 }
             }
         }
@@ -2487,7 +2513,7 @@ mod tests {
             let key = id.unwrap_or("default").to_string();
             w.opened.push(key.clone());
             if w.taken.contains(&key) {
-                return Err("the device is busy".into());
+                return Err("the device is busy.".into()); // as some of cpal's words end
             }
             let name = match id {
                 None => "System default (Built-in)".to_string(),
@@ -3205,6 +3231,54 @@ mod tests {
         lock(&fake.0).taken.clear();
         let h = s.check(10_000 + 2 * RETRY + LIST);
         assert_eq!((states(&h), why(&h)), (vec![(1, 1, "ok")], String::new()));
+        // back and busy, and then pulled out again
+        fake.unplug("usb");
+        s.check(20_000);
+        lock(&fake.0).taken.push("usb".into());
+        fake.plug("usb");
+        assert!(why(&s.check(20_000 + LIST)).contains("busy"));
+        fake.unplug("usb");
+        assert!(why(&s.check(20_000 + 2 * LIST)).contains("unplugged"));
+        assert!(s.check(20_000 + 2 * RETRY).is_empty(), "and that stays");
+    }
+
+    /// The system's default is in no list: when its stream ends and it cannot be opened, why is said too (#1006). Requirements: RP-72.
+    #[test]
+    fn a_default_that_cannot_be_opened_again_says_why() {
+        let fake = Fake::with(&["usb"]);
+        // alone, and beside a named one, for which the list is read while the default is closed
+        for more in [&[][..], &[route(2, &[("usb", false)])][..]] {
+            lock(&fake.0).taken.clear();
+            let mut s = Speakers::new(fake.clone(), &[&[route(1, &[("default", false)])][..], more].concat());
+            s.check(0);
+            fake.fail("default");
+            lock(&fake.0).taken.push("default".into());
+            let why =
+                |h: &[(u32, usize, Health)]| h.iter().find(|h| h.0 == 1).and_then(|h| h.2.error.as_ref()).map(|e| e.to_string()).unwrap_or_default();
+            assert_eq!(why(&s.check(10_000)), "The sound output stopped: unplugged");
+            s.check(10_000 + LIST);
+            assert_eq!(why(&s.check(10_000 + RETRY)), "No sound output: the device is busy");
+        }
+    }
+
+    /// Once it was back and busy, and then it was opened: the next loss has its own words (#1006). Requirements: RP-72.
+    #[test]
+    fn a_card_that_was_busy_once_is_lost_as_any_other() {
+        let fake = Fake::with(&["usb"]);
+        let mut s = Speakers::new(fake.clone(), &[route(1, &[("usb", false)])]);
+        s.check(0);
+        fake.unplug("usb");
+        s.check(10_000);
+        lock(&fake.0).taken.push("usb".into());
+        fake.plug("usb");
+        s.check(10_000 + LIST);
+        lock(&fake.0).taken.clear();
+        s.check(20_000);
+        fake.fail("usb");
+        fake.unplug("usb");
+        let why = |h: &[(u32, usize, Health)]| h.first().and_then(|h| h.2.error.as_ref()).map(|e| e.to_string()).unwrap_or_default();
+        assert_eq!(why(&s.check(30_000)), "The sound output stopped: unplugged");
+        assert!(s.check(30_000 + LIST).is_empty(), "and that stays");
     }
 
     /// The kit plays on the system's default, and its sound card is pulled out (#604). Requirements: RP-72.

@@ -2123,13 +2123,14 @@ impl Hub {
     /// These are forgotten: their connections end, and they have to log in again.
     fn logged_out(&mut self, gone: Vec<pair::Out>, why: &str, fx: &mut Fx, out: &mut Out) {
         self.save_screens(out);
+        let closes = if why == "user" { "its user was logged out" } else { "there is another password, or none" };
         for (screen, secure) in gone {
             eprintln!("logged out the device {screen:?}");
             for (i, c) in self.clients.iter_mut().filter(|(_, c)| c.screen.as_ref() == Some(&screen) && secure.is_none_or(|s| s == c.secure)) {
                 (c.screen, c.key) = (None, None);
                 if !c.trusted {
                     (c.role, c.over) = (None, true);
-                    out.close.push((*i, "its user was logged out, or there is another password"));
+                    out.close.push((*i, closes));
                 }
             }
             self.replies.remove(&key_of(&screen, false));
