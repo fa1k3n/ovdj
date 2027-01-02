@@ -61,7 +61,7 @@ The standard layout of 8 × 4 keys:
     16 … 23, 27 … 31          more lane pads
     24 25 26                  the transitions: Cut, Crossfade, On the beat (#419)
 
-With the standard game type the top row is Home goal, Away goal, Penalty, Power play, Break music and
+With the standard game type the top row is Home goal, Away goal, Organ, Penalty, Power play, Break music and
 Intermission, and Crowd SFX starts the third row. A lane key shows the lane's own colour
 (`COLOR`) and icon (`ICON`: a built-in name, drawn with the deck's pictures, or SVG path data, drawn as one path
 clipped to the icon's box) when the server has them; without them the key picks both by the lane's name, as
