@@ -37,7 +37,8 @@ Item {
     readonly property real cellY: inHand ? inHand.y + (at.y - from.y) / floor.ch : 0
     /// The places as they will be, of those that change them; none outside, where it is let go without a move.
     readonly property var after: inHand && over ? GameTypes.blocksMovedTo(carried, cellX, cellY) : ({})
-    function take(id, item, x, y) { from = at = item.mapToItem(floor, x, y); menuOf = ""; carried = id }
+    // the others of an entrance, `entrance1/2`, sit in the one shortcut
+    function take(id, item, x, y) { from = at = item.mapToItem(floor, x, y); menuOf = ""; carried = id.split("/")[0] }
     function carry(item, x, y) { at = item.mapToItem(floor, x, y) }
     function put(there) { const id = carried, x = cellX, y = cellY, moves = there && !!after[id]; carried = ""; if (moves) GameTypes.moveBlock(id, x, y) }
     function escaped() { if (carried) { carried = ""; return true } if (going) { going = ""; return true } if (menuOf) { menuOf = ""; return true } return false }

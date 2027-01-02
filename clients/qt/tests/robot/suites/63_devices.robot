@@ -67,6 +67,9 @@ Each Role Has Its Own Part Of The App
     Go To    in-game
     Should Not Be Visible    ovcp-pause
     Take Screenshot    role-volunteer
+    # a Volunteer arranges nothing (#1027)
+    Press And Hold    ovcp-pad-1-60    0.8s
+    Should Not Be Visible    edit-ingame
     The Phone Makes This Computer    VIEWER
     Take Screenshot    role-viewer
     Go To Setup    server

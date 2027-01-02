@@ -206,9 +206,9 @@ Rectangle {
                 readonly property int gap: screen.small ? 12 : 14
                 readonly property real cellW: (width - 5 * gap) / 6
                 readonly property real cellH: (height - (OvcpGame.gridRows - 1) * gap) / OvcpGame.gridRows
-                // a shortcut held is picked up, and the editing begins with it in the hand (#1027); not while a song is heard or a game is on, where a slow
-                // press is to play, nor while a press is an answer
-                readonly property bool lifts: OvcpGame.up && !Ovcp.limited && !np.n.has && !GameCheck.playing && !GameTypes.editing && !OvcpGame.asking.addr
+                // a shortcut held is picked up, and the editing begins with it in the hand (#1027); not while a song is heard, also one that
+                // fades out, or a game is on, where a slow press is to play, nor while a press is an answer
+                readonly property bool lifts: OvcpGame.up && !Ovcp.limited && !np.n.heard && !GameCheck.playing && !GameTypes.editing && !OvcpGame.asking.addr
                 function lift(from, x, y) { GameTypes.edit(); if (editor.item) editor.item.take(from.sid, from, x, y) }
                 function carry(from, x, y) { if (editor.item) editor.item.carry(from, x, y) }
                 function put(there) { if (editor.item) editor.item.put(there) }

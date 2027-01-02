@@ -17,7 +17,7 @@ Item {
     signal tapped()
     property alias pressed: area.pressed
     /// Held for half a second it is lifted, to be moved (#1027): then it follows the hand until it is put down, and is not tapped. Where it is
-    /// not to be (`lifts`), or while a hold of it does something (`holding`), a long press is a press as any other.
+    /// not to be (`lifts`), or while a hold of it does something (`holding`), a long press is a press as any other; slid off, it is taken back.
     property bool lifts: false
     property bool holding: false
     signal lifted(real x, real y)
@@ -40,7 +40,7 @@ Item {
         onReleased: { wait.stop(); if (up) press.put(true) }
         onCanceled: { wait.stop(); if (up) press.put(false); up = false }
         onClicked: { if (!up) press.tapped(); up = false }
-        Timer { id: wait; interval: 500; onTriggered: if (area.pressed && press.lifts && !press.holding) { area.up = true; press.lifted(area.mouseX - press.reach, area.mouseY - press.reach) } }
+        Timer { id: wait; interval: 500; onTriggered: if (area.containsPress && press.lifts && !press.holding) { area.up = true; press.lifted(area.mouseX - press.reach, area.mouseY - press.reach) } }
     }
 
     Rectangle {

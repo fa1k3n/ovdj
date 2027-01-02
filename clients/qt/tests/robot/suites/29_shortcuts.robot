@@ -86,6 +86,53 @@ A Short Press Plays, And A Long One Too While A Song Is Heard
     Sleep    1.2s
     The Box Gets    LOADBG 1-60 goals/rock-the-rink
 
+While A Song Fades Out A Long Press Plays
+    [Tags]    DC-200
+    The Box Gets    PLAY 1-60
+    Should Be Visible    now-bar
+    The Box Gets    STOP 1-60 MIX 6000
+    Text Should Be    now-bar-state    FADES OUT    timeout=2s
+    OVCP Log Should Not Contain    → PLAY 1-20
+    Press And Hold    ovcp-pad-1-20    0.8s
+    OVCP Log Should Contain    → PLAY 1-20
+    Should Not Be Visible    edit-ingame
+    The Box Gets    STOP 1-20 MIX 0
+    Should Not Be Visible    now-bar    timeout=10s
+    The Box Gets    LOADBG 1-60 goals/rock-the-rink
+    The Box Gets    LOADBG 1-20 pause/organ-loop
+
+While A Game Is On It Is A Press
+    [Tags]    DC-200
+    The Box Gets    MATCH SET PERIOD 1 CLOCK 01:00 RUN ON
+    Sleep    0.5s
+    Press And Hold    ovcp-pad-1-40    0.8s
+    Should Not Be Visible    edit-ingame
+    The Box Gets    MATCH SET PERIOD 0 CLOCK 00:00 RUN OFF
+    Sleep    0.5s
+
+Slid Off It Is Taken Back
+    [Tags]    DC-200
+    Drag And Hold    ovcp-pad-1-40    ingame-edit
+    Sleep    0.8s
+    Should Not Be Visible    edit-ingame
+    Let Go    ingame-edit
+    Should Not Be Visible    edit-ingame
+
+Held To Announce It Speaks, And Is Not Picked Up
+    [Tags]    DC-200
+    Click    ingame-edit
+    Double Click    edit-announce
+    Wait Until Still    shortcut-action-0-choice
+    Click    shortcut-action-0-choice
+    Wait Until Still    shortcut-pick-hold
+    Click    shortcut-pick-hold
+    Click    shortcut-save
+    Click    edit-done
+    OVCP Log Should Not Contain    DUCK
+    Press And Hold    ovcp-announce    0.8s
+    OVCP Log Should Contain    DUCK
+    Should Not Be Visible    edit-ingame
+
 In The Light Look
     [Tags]    DC-200
     Go To Setup    look
