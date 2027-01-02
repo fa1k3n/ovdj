@@ -128,6 +128,14 @@ While Music Plays Every Step Up Asks First
     Click    output-level-yes
     Text Should Be    output-level    Line (−10)    5s
     The Sound Card Should Have Been Told    line-10    5
+    # somebody else changes it meanwhile: what was asked is not asked any more (#1046)
+    Choose Level    line+4
+    Should Be Visible    output-level-ask
+    Other Client Sends    OUTPUTLEVEL MIC
+    Text Should Be    output-level    Mic (−40)    5s
+    Should Not Be Visible    output-level-ask
+    Other Client Sends    OUTPUTLEVEL LINE-10
+    Text Should Be    output-level    Line (−10)    5s
     Other Client Sends    STOP 1-60
 
 Another Device Changes It
