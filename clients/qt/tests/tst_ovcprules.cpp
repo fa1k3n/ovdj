@@ -352,7 +352,9 @@ private slots:
         QVERIFY(g.any && !g.all); // another bus is heard
         QCOMPARE(g.names, QStringList{"B"});
         QCOMPARE(of(bus("lost", "A"), bus("missing", "B")).names, QStringList({"A", "B"}));
-        QVERIFY(of(bus("missing", "default"), bus("missing", "")).names.isEmpty()); // not a name to look for
+        for (const char *n : {"default", "Desks on the network", "System default (an output)"})
+            QVERIFY2(of(bus("missing", n), bus("missing", "")).names.isEmpty(), n); // not a name to look for
+        QCOMPARE(of(bus("lost", "System default (Built-in Audio (HDMI))"), bus("ok", "B")).names, QStringList{"Built-in Audio (HDMI)"}); // as Engine names a default that it opened
         g = soundGone(J(R"({"1":{"output":{"state":"lost"}}})")); // an old server
         QVERIFY(g.all && g.names.isEmpty());
     }

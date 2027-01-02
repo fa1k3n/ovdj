@@ -1199,6 +1199,14 @@ QString roleSays(const QString &role, bool lends) {
     return lends && role != "dj" ? what + " " + Words::tr("Let in for 6 hours.") : what;
 }
 
+/// What to look at, by the name Engine gives an output: the device, and nothing for what has no cable. As sound.js's cableOf.
+static QString cableOf(const QString &name) {
+    static const QRegularExpression byDefault("^System default \\((.*)\\)$");
+    const auto m = byDefault.match(name);
+    const QString n = m.hasMatch() ? m.captured(1) : name;
+    return QStringList({"default", "an output", "Desks on the network"}).contains(n) ? QString() : n;
+}
+
 SoundGone soundGone(const QJsonObject &channels) {
     const auto down = [](const QJsonObject &o) { return o.value("state") == "lost" || o.value("state") == "missing"; };
     SoundGone g;
@@ -1213,8 +1221,8 @@ SoundGone soundGone(const QJsonObject &channels) {
             g.why = out.value("error").toString();
         for (const QJsonValue &v : ch.value("outputs").toArray()) {
             const QJsonObject o = v.toObject();
-            const QString name = o.value("name").toString();
-            if (!o.value("muted").toBool() && down(o) && !name.isEmpty() && name != "default" && !g.names.contains(name))
+            const QString name = cableOf(o.value("name").toString());
+            if (!o.value("muted").toBool() && down(o) && !name.isEmpty() && !g.names.contains(name))
                 g.names << name;
         }
     }

@@ -350,7 +350,7 @@ struct StandbyPlan {
 };
 StandbyPlan standbyPlan(const QJsonObject &channels);
 
-/// The arena's sound that is gone (#915), as the web screen's soundGone: buses whose outputs that are to be heard are all lost or missing.
+/// The arena's sound that is gone (#915), as sound.js's `gone`: buses whose outputs that are to be heard are all lost or missing.
 struct SoundGone {
     bool any = false;
     bool all = false;    // no other bus is heard either

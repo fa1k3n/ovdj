@@ -191,7 +191,7 @@ Rectangle {
             CheckCard {
                 id: check
                 objectName: "check-card"
-                visible: !Ovcp.limited && GameCheck.known && GameCheck.is !== "wait" && !GameCheck.closed && !np.n.has && !GameCheck.playing && !told.count && !GameTypes.editing && !screen.offline && OvcpGame.setupNote === "" && !OvcpGame.sound.bad && !(ready && sb.visible) // the banner says it, with the same way to look; nor does "ready" lie under one
+                visible: !Ovcp.limited && GameCheck.known && GameCheck.is !== "wait" && !GameCheck.closed && !np.n.has && !GameCheck.playing && !told.count && !GameTypes.editing && !screen.offline && OvcpGame.setupNote === "" && !(OvcpGame.sound.bad && OvcpGame.sound.press === "look") && !(ready && sb.visible) // the banner says it, with the same way to look (one that offers the standby has none); nor does "ready" lie under one
                 anchors.right: np.right; y: np.y + (np.height - height) / 2 - 6; width: Math.min(ready ? 572 : 838, np.width - 330)
                 onGo: view => screen.go(view)
             }

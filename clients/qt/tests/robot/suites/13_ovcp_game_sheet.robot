@@ -209,6 +209,8 @@ The Sound Output Lost Shows Loudly
     Take Screenshot    sound-lost
     Click    ovcp-sound-button
     Should Be Visible    check-title
+    # the same words on every other page, and no "NO SOUND" before them
+    Text Should Be    sound-banner-text    No sound in the arena. Check the cable to Scarlett 2i2 USB.
     Go To    in-game
     # the tab in Setup has a dot too (DC-85)
     Go To    settings
@@ -278,6 +280,11 @@ A Standby That Is Not Ok Is Not Offered
     Fake    /fake/output?output=1&state=lost&error=unplugged
     Text Should Be    ovcp-sound-banner    No sound in the arena. Check the cable to Scarlett 2i2 USB.
     Text Should Be    ovcp-sound-button    Look
+    Should Not Be Visible    check-card
+    # one that is offered takes the button, and the check has its own line (#915)
+    Fake    /fake/output?output=2&state=ok
+    Text Should Be    ovcp-sound-button    Switch to standby
+    Should Be Visible    check-card
     Fake    /fake/output?state=ok
     Should Not Be Visible    ovcp-sound-banner
 

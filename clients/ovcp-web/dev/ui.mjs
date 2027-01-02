@@ -1183,6 +1183,8 @@ try {
     await page.setViewportSize(was);
     // one message, and the check one tap away (#915)
     assert.ok(await page.isHidden('#ready'), 'the line of the check does not say it too');
+    await page.click('#sound [data-look]'); await page.click('#checkclose');
+    assert.ok(await page.evaluate(() => document.activeElement.matches('#sound [data-look]')), 'the check closed again, a keyboard is where it was');
     await page.click('#sound [data-look]');
     await page.waitForSelector('#check', { state: 'visible' });
     await page.waitForSelector('#sound [data-look]', { state: 'detached' });   // not offered where it leads
@@ -1193,6 +1195,12 @@ try {
     assert.equal((await mutes()).length, 16, 'nothing was sent');
     await page.click(`[data-play="${lane}"]`);   // stop the song again
     await page.waitForSelector(`[data-play="${lane}"]:not(.playing)`);
+    // the banner that offers the standby has no way to the check: its line is there
+    await hook('/fake/output?output=1&state=lost&error=unplugged');
+    await page.waitForSelector('#sound [data-standby="switch"]');
+    await page.waitForSelector('#ready', { state: 'visible' });
+    await hook('/fake/output?output=1&state=ok');
+    await page.waitForSelector('#sound', { state: 'hidden' });
   });
 
   await check('RW-37 a stopped song keeps its cover and PLAYING until it has faded out', async () => {

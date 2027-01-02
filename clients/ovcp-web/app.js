@@ -676,19 +676,6 @@ function standbyPlan(channels) {
 }
 
 /**
- * The arena's sound that is gone (#915), or null: buses whose outputs that are to be heard are all lost or missing. `all`: no other bus is
- * heard either. `names`: what to look at, each once; none for an output without a name. `why`: the computer's own words.
- */
-function soundGone(channels) {
-  const all = Object.values(channels || {}), down = s => s === 'lost' || s === 'missing';
-  const gone = all.filter(c => c.output && down(c.output.state));
-  if (!gone.length) return null;
-  const outs = gone.flatMap(c => (Array.isArray(c.outputs) ? c.outputs : []).filter(o => !o.muted && down(o.state)));
-  return { all: !all.some(c => c.output && c.output.state === 'ok'), names: [...new Set(outs.map(o => o.name).filter(n => n && n !== 'default'))],
-    why: gone.map(c => c.output.error).find(Boolean) || '' };
-}
-
-/**
  * Does the game go on? Its clock runs, or was seen to move: one left standing yesterday does not count (#401). `was` is what this
  * gave last, `first` a state read whole.
  */
@@ -741,7 +728,7 @@ function coverLayer(url) {
 if (typeof module !== 'undefined') {
   module.exports = { tappedTwice, kindOf, qrSvg, whoScored, whoTyped, wrongOwn, networkCommand, gameOn, beforeGame, troubleKeys, stillClosed, feedOf, feedText, split, quote, Framer, anyDucked, announceCommands, stopCommands, padCommand, newGameCommand, resendsItself, stopNowCommands, networkNow,
     tr, languageOf, setLanguage, told, toldRefusal, stoppableLanes, stopOrder, groupsOf, nextUp, nextEffectAddr, gameTypePreview, gameTypeFile, gameTypeWords, gameTypeIn, refusalReason, laneSound, addToLane, removeFromLane, comingUp, entryNow, cueOnLane, laneMixes, planAdd, planMove, planTake, padLayout, sheetDefaultHeight, personName, readoutOrder,
-    lineupState, startOf, waveBars, setupNote, laneTime, laneRuns, standbyPlan, soundGone, teamsCommand, clockCommand, nextPeriod, nextPeriodText, formatLabel, formatBreak, handsOver, handOverOf, coverLayer, howOver, ARMS, spotifySays, accountOf };
+    lineupState, startOf, waveBars, setupNote, laneTime, laneRuns, standbyPlan, teamsCommand, clockCommand, nextPeriod, nextPeriodText, formatLabel, formatBreak, handsOver, handOverOf, coverLayer, howOver, ARMS, spotifySays, accountOf };
 }
 if (typeof document === 'undefined') { /* loaded by the unit test */ } else begin();
 
@@ -1931,7 +1918,7 @@ function main() {
       html = `<span>${tr(L.state === 'lost' ? 'Sound lost on {from} — switch to {to}?' : 'Sound not found: {from} — switch to {to}?', { from: esc(L.from), to: esc(L.to) })}</span><button class="btnx" data-standby="switch" data-key="standby">${tr('Switch to standby')}</button>`;
     } else if (bad) {
       cls = 'sound';
-      const gone = soundGone(S.channels), names = gone.names.join(tr(' and '));
+      const gone = SoundOf.gone(S.channels), names = gone.names.join(tr(' and '));
       html = `<span title="${esc(gone.why)}">${tr(gone.all ? 'No sound in the arena.' : 'Some of the sound in the arena is gone.')} ${names ? tr(gone.names.length > 1 ? 'Check the cables to {names}.' : 'Check the cable to {names}.', { names: esc(names) }) : tr('Check the cable to the speakers.')}</span>`
         + (limited() || !$('check').hidden ? '' : `<button class="btnx" data-look>${tr('Look')}</button>`);
     } else if (B) {
@@ -2077,7 +2064,7 @@ function main() {
     const title = !S.up ? tr('{engine} does not answer', NAMES) : n === 1 ? tr('1 thing to look at') : n ? tr('{n} things to look at', { n }) : now.is === 'ok' ? tr(S.show.score ? 'Ready for the game' : 'Ready') : tr('Checking …');
     const head = tr(S.show.score ? 'Before the game' : 'Is all in order?');
     if ($('checkhead').textContent !== head) $('checkhead').textContent = head;
-    const card = $('ready'), shown = S.up && !!S.check && !checkShut && now.is !== 'wait' && quiet && !(S.play && S.play.on) && $('alerts').hidden && !setupNote(S.channels) && !soundGone(S.channels)   // the banner says it, with the same way to look
+    const card = $('ready'), shown = S.up && !!S.check && !checkShut && now.is !== 'wait' && quiet && !(S.play && S.play.on) && $('alerts').hidden && !setupNote(S.channels) && !(SoundOf.gone(S.channels) && !(standbyPlan(S.channels).lost || {}).to)   // the banner says it, with the same way to look; one that offers the standby has none
       && !(now.is === 'ok' && !$('sound').hidden);   // nor does "ready" lie under one
     card.hidden = !shown;
     document.body.classList.toggle('asks', shown);
@@ -2103,8 +2090,8 @@ function main() {
     $('check').hidden = !on;
     checkWas = '';
     if (on) { closeDrawer(); checkOld = true; }
-    render();
-    (on ? $('checkclose') : $('readylook')).focus({ preventScroll: true });
+    draw();   // now: the focus goes to what it shows
+    (on ? $('checkclose') : $('ready').hidden && $('sound').querySelector('[data-look]') || $('readylook')).focus({ preventScroll: true });
   }
   $('readylook').onclick = () => openCheck(true);
   $('readyshut').onclick = () => { checkShut = troubleKeys(S.check); render(); };
