@@ -29,8 +29,6 @@
 #include <sys/socket.h>
 #endif
 
-/// Where a box takes encrypted connections (#664), beside 5270.
-static constexpr quint16 SecurePort = 5273;
 /// How long one may take to agree on the encryption: where it may be that there is none, and where there is.
 static constexpr int AgreeMs = 2500, SureMs = 10000;
 /// For how long a PIN without an answer is asked with again: a little less than the minute that Engine remembers its answer.

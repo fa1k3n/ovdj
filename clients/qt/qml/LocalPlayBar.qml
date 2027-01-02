@@ -13,6 +13,8 @@ Rectangle {
     border.width: 2; border.color: Qt.darker(color, 1.25)
     readonly property color ink: on && !LocalPlay.back ? "white" : "#2e2717"
 
+    MouseArea { anchors.fill: parent; acceptedButtons: Qt.AllButtons; onWheel: w => w.accepted = true } // nothing under it is pressed through it
+
     component Press: OvcpPress {
         property string text
         property bool strong: false

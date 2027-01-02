@@ -105,18 +105,23 @@ Item {
                 width: parent.width; spacing: 10
                 Row { width: parent.width; spacing: 8
                     Field { id: url; objectName: "server-url"; width: parent.width - connectBtn.width - 8; text: Ovcp.address; onAccepted: connectBtn.clicked()
-                            Connections { target: Ovcp; function onAddressChanged() { url.text = Ovcp.address } } } // also back, after Cancel in the PIN's dialog
+                            property bool typed: false // what somebody is writing stays, when the address changes by itself (#1021)
+                            onTextEdited: typed = text !== Ovcp.address
+                            Connections { target: Ovcp; function onAddressChanged() { if (!url.typed) url.text = Ovcp.address } } } // also back, after Cancel in the PIN's dialog
                     Btn { id: connectBtn; objectName: "btn-connect"; height: 40; kind: "acc"; text: qsTr("Connect")
                           onClicked: {
                               if (!AppSettings.ovcpValid(url.text)) { OvcpViews.toast(qsTr("Not an address: a name, or name:port")); return }
                               const before = Ovcp.address
+                              url.typed = false
                               AppSettings.ovcpAddress = url.text
                               if (Ovcp.address === before) Ovcp.pinWanted()
                               if (Ovcp.address === before && !Ovcp.connected) OvcpViews.toast(qsTr("Trying again…"))
                               url.text = Ovcp.address
                           } } }
                 Txt { objectName: "server-status"; px: 13; color: Ovcp.connected && Ovcp.access !== "none" ? Rink.ok : Rink.warn
-                      text: Ovcp.connected ? (Ovcp.access === "none" ? qsTr("Reached %1, which does not know this computer yet") : Ovcp.access === "readonly" ? qsTr("Connected to %1, to look only") : qsTr("Connected to %1")).arg(Ovcp.address) : Ovcp.stranger ? qsTr("%1 is not the one this computer paired with").arg(Ovcp.address) : qsTr("Connecting to %1 …").arg(Ovcp.address) }
+                      text: Ovcp.connected ? (Ovcp.access === "none" ? qsTr("Reached %1, which does not know this computer yet") : Ovcp.access === "readonly" ? qsTr("Connected to %1, to look only") : qsTr("Connected to %1")).arg(Ovcp.address) : Ovcp.stranger ? qsTr("%1 is not the one this computer paired with").arg(Ovcp.address) : Engines.unreached ? qsTr("%1 does not answer. It is tried all the time.").arg(Ovcp.address) : qsTr("Connecting to %1 …").arg(Ovcp.address) }
+                Txt { objectName: "server-home"; visible: Engines.home !== ""; width: parent.width; wrapMode: Text.WordWrap; elide: Text.ElideNone; px: 13; color: Rink.mute
+                      text: qsTr("For now only. The address kept is %1, which is gone back to when it answers. Press Connect to keep this one.").arg(Engines.home) }
                 Btn { objectName: "pair-enter"; visible: Ovcp.access === "none"; height: 40; text: qsTr("Enter the PIN…"); onClicked: Ovcp.pinWanted() }
                 Txt { width: parent.width; wrapMode: Text.WordWrap; elide: Text.ElideNone; px: 12; color: Rink.mute
                       text: qsTr("The computer that plays the music. A host name such as nuc.local is enough; the port 5270 is added.") }

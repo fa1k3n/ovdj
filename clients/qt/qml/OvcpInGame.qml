@@ -317,16 +317,19 @@ Rectangle {
                      y: sheet.visible && sheet.mode === "max" ? top.height + 46 : stage.y + (sheet.visible ? sheet.y : stage.height - 32 - screen.barH) - height - 8 }
 
     // ---------- banners ----------
+    /// Where they end, 0 without one: what else lies over the page goes under them.
+    readonly property real bannersEnd: down.visible ? down.y + down.height : sb.visible ? sb.y + sb.height : 0
     Rectangle {
         id: down
         objectName: "ovcp-offline"
-        visible: screen.offline
+        visible: screen.offline || away.on
         readonly property bool stranger: Ovcp.access === "none"
         property string text: stranger ? qsTr("This computer is not paired with %1 yet. Press here to pair it.").arg(Names.engine) : OvcpGame.wasUp ? qsTr("Offline — reconnecting… The screen shows what it last knew.") : qsTr("Connecting to %1… The screen shows what it last knew.").arg(Names.product)
-        anchors.horizontalCenter: parent.horizontalCenter; y: 84; z: 20
-        width: dt.implicitWidth + 56; height: dt.implicitHeight + 28; radius: 8; color: "#e8dcb3"
-        Text { id: dt; anchors.centerIn: parent; text: down.text; color: "#2e2717"; font.family: OvcpLook.font; font.pixelSize: 18; font.weight: Font.Bold }
-        Hit { space: false; enabled: down.stranger; onClicked: Ovcp.pinWanted() }
+        anchors.horizontalCenter: parent.horizontalCenter; y: sb.visible ? sb.y + sb.height + 8 : 84; z: 20
+        width: away.on ? Math.min(760, screen.width - nav.width - 48) : dt.implicitWidth + 56; height: (away.on ? away.implicitHeight : dt.implicitHeight) + 28; radius: 8; color: "#e8dcb3"
+        EngineAway { id: away; named: "ovcp-away"; paper: true; visible: on; anchors.centerIn: parent; width: parent.width - 32 }
+        Text { id: dt; visible: !away.on; anchors.centerIn: parent; text: down.text; color: "#2e2717"; font.family: OvcpLook.font; font.pixelSize: 18; font.weight: Font.Bold }
+        Hit { space: false; enabled: down.stranger && !away.on; onClicked: Ovcp.pinWanted() }
     }
     // The sound output: red while it is lost (with the standby's button, #60), calm while on standby (with the
     // button to switch back once the main output is back).

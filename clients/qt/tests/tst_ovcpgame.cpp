@@ -229,6 +229,35 @@ private slots:
         QVERIFY(!game->tappedTwice("1-50"));
     }
 
+    /// Requirements: DC-203. Whether Desktop may leave this Engine by itself: not with a song that is only on its way either (#1072).
+    void aSongOnItsWayIsInUse() {
+        QVERIFY(game->inUse()); // 1-60 plays
+        QJsonObject ch = fake->channels["1"].toObject(), ls = ch["layers"].toObject(), l = ls["60"].toObject();
+        l["foreground"] = QJsonValue::Null;
+        ls["60"] = l;
+        ch["layers"] = ls;
+        fake->channels["1"] = ch;
+        fake->push("END", R"({"seq":2,"layer":"1-60","clip":"goals/rock-the-rink","reason":"STOPPED"})");
+        QTRY_VERIFY(!game->inUse());
+        // pressed here, and not answered; refused; and with the connection gone
+        game->pressed("PLAY 1-50");
+        QVERIFY(game->inUse());
+        game->refusedPress("PLAY 1-50");
+        QVERIFY(!game->inUse());
+        game->pressed("STOP 1-50 MIX 800", true);
+        QVERIFY(!game->inUse());
+        // started by another device, and the lanes are not read yet
+        fake->hold << "INFO";
+        fake->push("PLAY", R"({"seq":3,"layer":"2-10","clip":"sfx/air horn"})");
+        QTRY_VERIFY(game->inUse());
+        QVERIFY(!OvcpRules::sounds(game->channels()));
+        fake->push("END", R"({"seq":4,"layer":"2-10","clip":"sfx/air horn","reason":"FINISHED"})");
+        QTRY_VERIFY(!game->inUse());
+        game->pressed("PLAY 1-50");
+        fake->sockets.last()->abort();
+        QTRY_VERIFY(!game->inUse());
+    }
+
     /// Requirements: DC-24. Two quick presses of a shortcut that plays stop it, and do not start its next song (#965).
     void aDoubleTapThatStopsStartsNothing() {
         QCOMPARE(game->pads()->byKey("pad:1-60").value("st").toString(), "playing");

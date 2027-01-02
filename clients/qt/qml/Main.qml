@@ -135,9 +135,9 @@ Window {
         }
     }
 
-    // in In-game under a banner of its own if there is one, else in that place, clear of the shortcuts; elsewhere at the bottom
+    // in In-game under its banners, however high they are, else in their place, clear of the shortcuts; elsewhere at the bottom
     LocalPlayBar { z: 103; anchors.horizontalCenter: parent.horizontalCenter
-                   y: win.view !== "in-game" ? parent.height - height - 46 - nowBar.room : !OvcpGame.up || OvcpGame.sound.banner ? 144 : 76 }
+                   y: win.view !== "in-game" ? parent.height - height - 46 - nowBar.room : ovcpScreen.item && ovcpScreen.item.bannersEnd ? ovcpScreen.item.bannersEnd + 8 : 76 }
 
     // what is heard, and what stops it, on every page (#419): above the strip at the bottom, or at the very bottom under an open Game sheet
     NowBar {
@@ -209,15 +209,16 @@ Window {
                 id: offline
                 objectName: "offline-banner"
                 readonly property bool stranger: Ovcp.access === "none"
-                visible: !win.up || stranger
-                width: parent.width; height: visible ? 40 : 0
+                visible: !win.up || stranger || away.on
+                width: parent.width; height: !visible ? 0 : away.on ? away.implicitHeight + 28 : 40
                 radius: Rink.radius
-                color: Rink.mix(Rink.danger, Rink.panel, 0.25)
-                Txt { objectName: "offline-text"; anchors.centerIn: parent; color: Rink.strong; px: 14
+                color: away.again ? Rink.panel2 : Rink.mix(Rink.danger, Rink.panel, 0.25)
+                EngineAway { id: away; named: "away"; visible: on; anchors.centerIn: parent; width: parent.width - 32 }
+                Txt { objectName: "offline-text"; visible: !away.on; anchors.centerIn: parent; color: Rink.strong; px: 14
                       text: offline.stranger ? qsTr("%1 at %2 does not know this computer yet. Press here to enter the PIN.").arg(Names.engine).arg(Ovcp.address)
                                              : Ovcp.stranger ? qsTr("%1 at %2 is not the one this computer paired with. Press here.").arg(Names.engine).arg(Ovcp.address)
                                              : qsTr("Connecting to %1 at %2 …").arg(Names.engine).arg(Ovcp.address) }
-                Hit { enabled: offline.stranger || Ovcp.stranger; onClicked: Ovcp.pinWanted() }
+                Hit { enabled: (offline.stranger || Ovcp.stranger) && !away.on; onClicked: Ovcp.pinWanted() }
             }
             // No sound comes out, though the server runs: every screen must show it (#1).
             Rectangle {

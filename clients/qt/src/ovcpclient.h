@@ -72,6 +72,8 @@ class OvcpClient : public QObject {
 
 public:
     static constexpr quint16 DefaultPort = Util::OvcpPort;
+    /// Where a box takes encrypted connections, when it has not said another one.
+    static constexpr quint16 SecurePort = 5273;
     static inline const QString Protocol = QStringLiteral("0.1");
     using Callback = std::function<void(const OvcpMessage &)>;
 
@@ -101,6 +103,9 @@ public:
     /// Where the server sends sound to desks (/sound, #90), 0: it does not. With the host of the address.
     quint16 soundPort() const { return m_soundPort; }
     QString host() const { return m_host; }
+    /// What is remembered of an Engine this computer was let in by, and the addresses of all of them.
+    QJsonObject pairingOf(const QString &address) const { return m_pairings.value(address).toObject(); }
+    QStringList pairedAddresses() const { return m_pairings.keys(); }
     bool paired() const { return !known().value("token").toString().isEmpty(); }
     bool stranger() const { return m_stranger; }
     /// It was wiped, or is another one: forget the key and pair anew.

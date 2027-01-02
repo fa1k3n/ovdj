@@ -34,7 +34,7 @@ FocusScope {
     function take() { if (!visible) return; if (secret) (user.text ? pass : user).forceActiveFocus(); else if (Ovcp.pairClosed) cancel.forceActiveFocus(); else pin.forceActiveFocus() }
     function go() { if (!ready) return; sent = true; said = ""; if (secret) Ovcp.pairByPassword(pass.text, user.text.trim()); else Ovcp.pair(pin.text) }
     function other() { wants = !wants; said = ""; sent = false; Qt.callLater(take) }
-    function close() { if (login) login = false; else if (back) AppSettings.ovcpAddress = Ovcp.before; else away = true }
+    function close() { if (login) login = false; else if (!back) away = true; else if (!Engines.cancel(Ovcp.before)) AppSettings.ovcpAddress = Ovcp.before }
     Connections {
         target: Ovcp
         function onPinWanted() { d.away = false }

@@ -14,6 +14,7 @@
 #include "ovcpcard.h"
 #include "ovcpgametypes.h"
 #include "ovcpvenues.h"
+#include "enginefinder.h"
 #include "enginehealth.h"
 #include "kitlevel.h"
 #include "kitnetwork.h"
@@ -189,12 +190,22 @@ int main(int argc, char **argv) {
     QObject::connect(&settings, &Settings::micChanged, &gameCheck, &GameCheck::retell);
     QObject::connect(&ovcpGame, &OvcpGame::changed, &gameCheck, [&] { gameCheck.setGame(ovcpGame.showsScore()); });
     // Settings › Server: another OVCP server
-    QObject::connect(&settings, &Settings::ovcpAddressChanged, &ovcp, [&] { ovcp.setAddress(settings.ovcpAddress()); });
+    // another Engine while this one does not answer (#1021). A test says where to look
+    const QString engines = qEnvironmentVariable("OVDJ_ENGINES", cli.isSet(autoOpt) || cli.isSet(checkOpt) ? "" : "127.0.0.1 ovdj.local");
+    EngineFinder finder(&ovcp, engines.split(' ', Qt::SkipEmptyParts));
+    finder.setSounds([&] { return ovcpGame.inUse(); });
+    QObject::connect(&finder, &EngineFinder::toast, &ovcpViews, &OvcpViews::toast);
+    QObject::connect(&finder, &EngineFinder::kept, &settings, &Settings::setOvcpAddress);
+    QObject::connect(&settings, &Settings::ovcpAddressChanged, &ovcp, [&] {
+        finder.chosen(settings.ovcpAddress());
+        ovcp.setAddress(settings.ovcpAddress());
+    });
 
     qmlRegisterSingletonInstance("Ovdj.Core", 1, 0, "AppSettings", &settings);
     qmlRegisterSingletonInstance("Ovdj.Core", 1, 0, "Util", &util);
     qmlRegisterSingletonInstance("Ovdj.Core", 1, 0, "Names", &names);
     qmlRegisterSingletonInstance("Ovdj.Core", 1, 0, "Ovcp", &link);
+    qmlRegisterSingletonInstance("Ovdj.Core", 1, 0, "Engines", &finder);
     qmlRegisterSingletonInstance("Ovdj.Core", 1, 0, "Covers", &covers);
     qmlRegisterSingletonInstance("Ovdj.Core", 1, 0, "Controls", &controls);
     qmlRegisterSingletonInstance("Ovdj.Core", 1, 0, "OvcpLog", &ovcpView);

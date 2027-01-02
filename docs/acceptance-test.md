@@ -1417,6 +1417,21 @@ Needs: some songs in the music folder, one with a countdown of 10 seconds if you
 5. Write 25:00 as the time. → It is refused, and the time from before is kept.
 6. Start from **Hockey**. → The score and the clock are back.
 
+### A66. Engine does not answer **[HW]**
+
+Covers: DC-203
+Needs: G3, a laptop with OV DJ Desktop paired with the box at `ovdj.local`, and OV DJ Engine running on the laptop too.
+
+1. Turn the box off, and start Desktop. → For 10 seconds it says **Connecting to OV DJ Engine…**. Then: **OV DJ Engine at ovdj.local does not answer**, what to look
+   at, and **Use the one on this computer**.
+2. Press it. → **Connected**, and the laptop's shortcuts. Setup › OV DJ Engine says that it is for now, and that `ovdj.local` is kept.
+3. Play nothing, and turn the box on. → Within half a minute after the box is ready, Desktop is back with it by itself and says so.
+4. Turn the box off and do step 2 again, but play a song on the laptop. Turn the box on. → The song plays on, and Desktop asks: **Go back to it** or **Stay here**.
+   Press **Go back to it**. → The box's shortcuts.
+5. Turn the box off, quit Engine on the laptop, and connect Desktop to a name that does not exist. Turn the box on. → **Use ovdj.local** comes by itself.
+6. Choose a break song in **Setup › Sound** for when the box is gone. Turn the box off and go to In-game. → The bar that offers **Break music** lies under
+   the message, and **Use the one on this computer** can be seen and pressed.
+
 ## Part B. The desk with the Stream Deck
 
 You sit at the laptop with a Stream Deck beside you. Close every other program that uses the deck.

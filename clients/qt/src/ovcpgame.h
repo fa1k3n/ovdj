@@ -241,6 +241,9 @@ public:
     /// nothing was started there since (#965). When the connection was lost after that
     /// press it counts only if it got through, as the lane tells (#980).
     bool tappedTwice(const QString &addr) const;
+    /// A song or somebody who speaks is heard, or a song is about to be: Engine has said so and the lanes are not read yet, or it was
+    /// started from here just now and the answer is still to come (#1072).
+    bool inUse() const;
     static inline qint64 twiceMs = 1000; // 0 in tests that press faster than anybody
     /// This command is sent from this device: a PLAY starts its lane, and a STOP is a press when it is a shortcut's (`pad`), not Fade out's.
     void pressed(const QString &cmd, bool pad = false);
