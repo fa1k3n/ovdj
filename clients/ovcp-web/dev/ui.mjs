@@ -1280,10 +1280,10 @@ try {
     const c3 = await browser.newContext({ viewport: { width: 1440, height: 900 }, timezoneId: TZ, locale: 'sv-SE' });
     const p = await c3.newPage(), lost = {};
     p.on('pageerror', e => { console.error('page error', e); process.exitCode = 1; });
-    const blink = ['names.js', 'health.js', 'sound.js', 'more.js', 'free.js', 'app.js', 'style.css', 'lang/web.sv.json', 'lang/engine.sv.json'];
+    const blink = ['names.js', 'health.js', 'sound.js', 'more.js', 'free.js', 'asking.js', 'app.js', 'style.css', 'lang/web.sv.json', 'lang/engine.sv.json'];
     for (const f of blink) await p.route('**/' + f, r => { lost[f] = (lost[f] || 0) + 1; return lost[f] <= 2 ? r.abort('internetdisconnected') : r.continue(); });
     await p.goto(BASE + '/');
-    await p.waitForSelector('#conn.ok', { timeout: 15000 });
+    await p.waitForSelector('#conn.ok', { timeout: 30000 });   // the scripts come one after the other, and each is away for 2 s
     assert.equal(await p.textContent('#conn'), JSON.parse(fs.readFileSync(new URL('../lang/web.sv.json', import.meta.url), 'utf8')).Connected, 'in the language of the screen');
     await p.waitForFunction(() => [...document.styleSheets].some(s => { try { return /style\.css/.test(s.href) && s.cssRules.length > 10; } catch { return false; } }));   // one that failed cannot be read
     assert.deepEqual(blink.map(f => lost[f]), blink.map(() => 3));
@@ -1928,9 +1928,27 @@ try {
     assert.equal(await p.evaluate(() => JSON.parse(localStorage.getItem('rinkdj.sheet')).mode), 'open');
     await p.setViewportSize({ width: 900, height: 900 }); await sleep(120);
     assert.equal(await shown(), 'open', 'high again');
+    // an event that comes while Setup is shown is counted, and does not open the sheet, though another device announces (#1014)
+    for (const [w, h] of [[900, 500], [820, 600], [1024, 540], [1280, 520]]) {
+      await p.click('#dock [data-tab=events]'); await sleep(80);   // seen: nothing is counted
+      await p.setViewportSize({ width: w, height: h }); await sleep(120);
+      assert.equal(await shown(), 'collapsed', `${w} × ${h}`);
+      await p.click('#nav-setup'); await hook('/fake/timeout'); await sleep(200);
+      await hook('/fake/announce?on=true'); await sleep(120);
+      await p.click('#nav-game'); await sleep(120);
+      assert.equal(await shown(), 'collapsed', `${w} × ${h}, an event in Setup, announcing`);
+      assert.equal(await p.textContent('#badge'), '1', `${w} × ${h}, the event is counted`);
+      await hook('/fake/announce?on=false'); await p.waitForSelector('#ann:not(.on)');
+      // opened over the page it is so after Setup, and an event there
+      await p.click('#dock [data-tab=home]'); await sleep(80); assert.equal(await shown(), 'max');
+      await p.click('#nav-setup'); await hook('/fake/timeout'); await sleep(200); await p.click('#nav-game'); await sleep(120);
+      assert.equal(await shown(), 'max', `${w} × ${h}, over the page after an event in Setup`);
+      await p.click('#dock [data-size=collapsed]');
+      await p.setViewportSize({ width: 900, height: 900 }); await sleep(120);
+    }
     await c.close();
     // Announce stays under the finger, and the sheet is as it was after Setup, phones too
-    for (const locale of ['en-GB', 'sv-SE']) for (const [w, hs] of [[360, [660, 676, 684, 700, 740]], [390, [660, 680, 686, 700, 715, 740]], [600, [660, 700, 740]], [900, [600, 640, 660, 700]], [1280, [500, 540, 560, 600]]]) {
+    for (const locale of ['en-GB', 'sv-SE']) for (const [w, hs] of [[360, [660, 676, 684, 700, 740]], [390, [660, 680, 686, 700, 715, 740]], [600, [660, 700, 740, 760]], [900, [600, 640, 660, 700]], [1280, [500, 540, 560, 600]]]) {
       const c = await browser.newContext({ viewport: { width: w, height: 900 }, timezoneId: TZ, hasTouch: true, locale }), p = await c.newPage();
       await p.goto(BASE + '/'); await p.waitForSelector('#conn.ok'); await p.waitForSelector('#pads .pad.playing'); await p.waitForSelector('#dock .strip');
       await p.click('#dock [data-tab=home]'); await sleep(120);

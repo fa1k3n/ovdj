@@ -100,7 +100,7 @@ A Computer Pairs With It And Is Kept
     Should Be Visible    pair-dialog
     Click    pair-way
     Should Not Be Visible    pair-pin
-    Keys Are In    pair-password
+    Keys Are In    pair-user
     Type Into    pair-password    wrong-one
     Click    pair-go
     Text Should Be    pair-error    Wrong password.    timeout=15s

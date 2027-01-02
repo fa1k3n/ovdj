@@ -1995,7 +1995,8 @@ impl<B: Backend> Device for Speakers<B> {
                     let dev = &mut self.devs[d];
                     let there = found.iter().any(|f| f.id == dev.id);
                     if there && std::mem::take(&mut dev.away) {
-                        dev.tried = None;
+                        // why it went is no reason any more: if it cannot be opened now, that is the one (#1006)
+                        (dev.tried, dev.error) = (None, None);
                     } else if !there && dev.stream.is_none() {
                         dev.away = true;
                     }
@@ -2023,7 +2024,9 @@ impl<B: Backend> Device for Speakers<B> {
                     self.dev_up(d);
                 }
                 // A lost device stays "lost" until it is back.
-                Err(_) if dev.output == Output::Lost => {}
+                Err(e) if dev.output == Output::Lost => {
+                    dev.error.get_or_insert_with(|| msg!("output.none", why = e));
+                }
                 Err(e) => {
                     dev.output = Output::Missing;
                     dev.error = Some(msg!("output.none", why = e));
@@ -2381,6 +2384,8 @@ mod tests {
         found: Vec<Found>,
         /// The system's default, when the test has one.
         default: Option<Found>,
+        /// Those that are there and cannot be opened.
+        taken: Vec<String>,
         /// Every open, by id ("default" for the default).
         opened: Vec<String>,
         streams: HashMap<String, Arc<FakeStreamIn>>,
@@ -2481,6 +2486,9 @@ mod tests {
             let mut w = lock(&self.0);
             let key = id.unwrap_or("default").to_string();
             w.opened.push(key.clone());
+            if w.taken.contains(&key) {
+                return Err("the device is busy".into());
+            }
             let name = match id {
                 None => "System default (Built-in)".to_string(),
                 Some(id) => w.found.iter().find(|f| f.id == id).map(|f| f.description.clone()).ok_or(format!("{id} is not there"))?,
@@ -3178,6 +3186,25 @@ mod tests {
         s.check(30_000 + LIST);
         s.check(30_000 + 2 * LIST);
         assert_eq!(fake.opened("usb"), n);
+    }
+
+    /// A card that is put back and cannot be opened says that, and no longer that it was pulled out (#1006). Requirements: RP-72.
+    #[test]
+    fn a_card_that_is_back_and_busy_says_so() {
+        let fake = Fake::with(&["usb"]);
+        let mut s = Speakers::new(fake.clone(), &[route(1, &[("usb", false)])]);
+        s.check(0);
+        fake.unplug("usb");
+        let why = |h: &[(u32, usize, Health)]| h.first().and_then(|h| h.2.error.as_ref()).map(|e| e.to_string()).unwrap_or_default();
+        assert!(why(&s.check(10_000)).contains("unplugged"));
+        assert!(s.check(10_000 + RETRY).is_empty(), "not there: the reason stays");
+        lock(&fake.0).taken.push("usb".into());
+        fake.plug("usb");
+        let h = s.check(10_000 + RETRY + LIST);
+        assert_eq!((states(&h), why(&h)), (vec![(1, 1, "lost")], "No sound output: the device is busy".into()));
+        lock(&fake.0).taken.clear();
+        let h = s.check(10_000 + 2 * RETRY + LIST);
+        assert_eq!((states(&h), why(&h)), (vec![(1, 1, "ok")], String::new()));
     }
 
     /// The kit plays on the system's default, and its sound card is pulled out (#604). Requirements: RP-72.

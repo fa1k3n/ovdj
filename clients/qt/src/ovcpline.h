@@ -15,6 +15,8 @@ QStringList split(const QString &line, bool *ok = nullptr);
 QString quote(const QString &param);
 /// A REQ id: 1 to 32 letters, digits, '-' or '_'.
 bool validReq(const QString &id);
+/// What a refusal says after its code, its command and ERROR or FAILED; empty when it says no more.
+QString refusalReason(const QString &head);
 
 } // namespace OvcpLine
 

@@ -266,6 +266,7 @@ def take(source, back=False, unasked=False, by="screen"):
                 raise No("space")
             keep = {"version": version, "channel": head["channel"], "from": now, "by": by, "failed": was.get("failed", [])} | ({"key": own()} if head["channel"] == "own" else {})
             save(state="checking", **keep)
+            undeploy()  # one that was laid down and never started: this one takes its place
             shutil.rmtree(IMAGES, ignore_errors=True)
             contents(f, files, image(version))
             safe(IMAGES)
@@ -312,12 +313,14 @@ def quiet():
         return False
 
 
-def wait():
-    """Until the engine says twice in a row that it is quiet. An engine that is gone for a minute is not playing: an update may be what mends it."""
+def wait(still):
+    """Until the engine says twice in a row that it is quiet. An engine that is gone for a minute is not playing: an update may be what mends it.
+    It may take a whole evening: `still` is asked each time, and last of all, whether the update is still wanted."""
     calm = gone = 0
     while calm < 2 and gone < 6:
         q = quiet()
         calm, gone = (calm + 1 if q else 0), (gone + 1 if q is None else 0)
+        still()
         if calm < 2 and gone < 6:
             time.sleep(STEP)
 
@@ -333,6 +336,34 @@ def systems():
         return None
 
 
+def undeploy():
+    """Takes away what bootc has staged: else the next start goes on with it, also one that somebody else asks for (#1019)."""
+    try:
+        said = subprocess.run(["ostree", "admin", "status"], capture_output=True, text=True, check=True).stdout.splitlines()
+        # a line for each system, and lines on it that are further in
+        for i, line in enumerate(l for l in said if l[:1] in ("*", " ") and l[2:3] not in ("", " ")):
+            if line.endswith("(staged)"):
+                # it says what it deleted: not in our own answer, which ovdj-kit reads
+                subprocess.run(["ostree", "admin", "undeploy", str(i)], check=True, stdout=sys.stderr)
+                return
+    except (OSError, subprocess.CalledProcessError) as e:
+        print(f"ovdj-update: what was laid down is still there, and the next start takes it: {e!r}", file=sys.stderr)
+
+
+def unwanted(s):
+    """Why the update that waits may no longer be installed: nightly builds are turned off, or the key that signed it is gone, or another by now."""
+    if s.get("channel") == "nightly" and not os.path.exists(NIGHTLY):
+        return "nightly"
+    if s.get("channel") == "own" and own() != s.get("key"):
+        return "signature"
+
+
+def dropped():
+    """Right when somebody turned it off: `install` sees it at its next step only, and a restart may come before that (#1019)."""
+    if (s := load())["state"] in ("ready", "waiting", "installing") and unwanted(s):
+        undeploy()
+
+
 def install():
     s = load()
     if s["state"] != "ready":
@@ -340,28 +371,24 @@ def install():
     keep = {k: s[k] for k in ("version", "channel", "from", "by", "failed", "again", "key") if k in s}
     keep["no"] = [v for v in s.get("no", []) if v != s["version"]]  # it is asked for now
 
+    def refuse(why):
+        undeploy()  # also what an `install` that was cut short had laid down
+        shutil.rmtree(IMAGES, ignore_errors=True)
+        save(state="refused", why=why, by=keep["by"], failed=keep["failed"])
+        raise No(why)
+
     def followed():
-        if keep["channel"] == "nightly" and not os.path.exists(NIGHTLY):
-            shutil.rmtree(IMAGES, ignore_errors=True)
-            save(state="refused", why="nightly", by=keep["by"], failed=keep["failed"])
-            raise No("nightly")
-        if keep["channel"] == "own" and own() != keep["key"]:  # taken away, or another by now
-            shutil.rmtree(IMAGES, ignore_errors=True)
-            save(state="refused", why="signature", by=keep["by"], failed=keep["failed"])
-            raise No("signature")
+        if why := unwanted(keep):
+            refuse(why)
 
     save(state="waiting", **keep)
-    wait()
-    # that may have been a whole evening
-    followed()
+    wait(followed)
     save(state="installing", **keep)
     # bootc may say that all is well and have laid nothing down: a restart would only stop the evening
     if subprocess.run(["bootc", "switch", "--transport", "oci", image(keep["version"])]).returncode or ((has := systems()) and not has[0]):
-        shutil.rmtree(IMAGES, ignore_errors=True)
-        save(state="refused", why="install", by=keep["by"], failed=keep["failed"])
-        raise No("install")
+        refuse("install")
     # somebody may have started the music meanwhile
-    wait()
+    wait(followed)
     # until it has shown that it works it counts as one that failed: only a person asks for it again
     # the image stays until the next start: the new version is on the disk only when this one has shut down in order
     save(state="restarting", boot=boot(), sum=has and has[0], **keep | {"failed": sorted({*keep["failed"], keep["version"]})})
@@ -500,8 +527,12 @@ def main(args):
             print(check(source))
         case ["follow", *channel] if len(channel) < 2:
             print(follow(*channel))
+            if channel:
+                dropped()
         case ["own", *key] if len(key) < 2:
             print(own(*key))
+            if key:
+                dropped()
         case ["state" | "start" as word]:
             if os.geteuid() != 0 and "OVDJ_UPDATE_STATE" not in os.environ:
                 print(json.dumps(state()))
@@ -527,6 +558,7 @@ def main(args):
                 if s["state"] != "ready":
                     raise No("nothing")
                 s.pop("go", None)
+                undeploy()
                 save(**s | {"no": sorted({*s.get("no", []), s["version"]})})
         case ["stick", device]:
             with alone(2):

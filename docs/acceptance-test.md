@@ -31,6 +31,7 @@ The steps are for the version this file came with: every change to OV DJ changes
 | A USB stick, FAT or exFAT, with a name | part F, G9, G10, G12, G14, G15 and H2. G14 needs three, one of them NTFS |
 | Loudspeakers and an amplifier in the arena | part E |
 | A Raspberry Pi 4, its power supply and a **spare** SD card (or the box) | part G, C1 steps 8 to 12, C2 and E6 |
+| A computer with a 64-bit ARM processor and Fedora 45, such as another Raspberry Pi | G17 |
 | A computer with Windows 10 or 11 | part H |
 | Spotify Premium and Firefox on the Engine computer | A32 to A35, F3 (H11 too, which needs no Firefox) |
 
@@ -1676,7 +1677,7 @@ Engine runs on the laptop. Phone and laptop are on the same Wi-Fi. Find the lapt
 
 ### C1. Open it and pair **[HW]**
 
-Covers: DC-93, DC-191, RP-28, RP-29, RP-30, RP-233, RP-235, RW-18, RW-57, SEC-7, SEC-9, SEC-18, SEC-19, RW-62, SEC-8, SEC-21
+Covers: DC-93, DC-191, RP-28, RP-29, RP-30, RP-233, RP-235, RP-245, RW-18, RW-57, RW-68, SEC-7, SEC-9, SEC-18, SEC-19, RW-62, SEC-8, SEC-21
 Needs: a phone or a tablet, and the standard game. For steps 8 to 12 a box and one more phone.
 
 1. On the phone, open `http://LAPTOP-ADDRESS:5271/`. → **Pair this device**. It shows and does nothing before that.
@@ -1699,6 +1700,9 @@ Needs: a phone or a tablet, and the standard game. For steps 8 to 12 a box and o
     **Keep this device**. → **Kept**. Then **Forget…** under its cog. → It asks first; then that phone asks for a PIN at once.
 13. On a paired phone, open the same address in a second tab. → That one works. The first says that OV DJ Web is open in another tab, and neither goes on and off. Press **Use it here** in the
     first. → It works, and the other one waits. Close the one that works. → The other goes on by itself.
+14. Forget the phone on the laptop, and ask for a new PIN. Write it and a name on the phone, turn its Wi-Fi off, press **Pair**, and turn the Wi-Fi on again within half
+    a minute. → It pairs by itself and stays connected. Load the page again. → No PIN is asked for.
+15. Lock the phone for 10 seconds, and for two minutes, and open it each time. → It is connected, at the most after a few seconds.
 
 ### C2. What each role may do **[HW] [2 PC]**
 
@@ -2265,9 +2269,9 @@ Needs: a Raspberry Pi 4, a spare SD card, a USB sound card, a network cable, and
 
 ### G2. Play from a phone **[HW]**
 
-Covers: RP-217, RP-226, RP-234, SP-16, KT-27, KT-39, SEC-1, SEC-18, RP-238, RP-239, DC-194, DC-195, SEC-16, SEC-17, SEC-20
+Covers: RP-217, RP-226, RP-234, SP-16, KT-27, KT-39, SEC-1, SEC-18, RP-238, RP-239, DC-194, DC-195, SEC-16, SEC-17, SEC-20, RP-245, DC-199, SEC-71
 Needs: G1. The Pi, its sound card and a phone. The box's display if there is one. A laptop from step 6, and one more computer with OV DJ Desktop
-for steps 8 and 9.
+for steps 8, 9 and 11.
 
 1. Pull the power, wait 10 seconds and plug it in. → After about a minute the phone finds the network **OV DJ**.
 2. Join it with the password: the display shows it in turn with **Ready**, and it is the one on the label. Open <http://ovdj.local>. If that
@@ -2282,9 +2286,12 @@ for steps 8 and 9.
 7. With a display: press the button on the front once, point another phone's camera at the code on the display, from 5 to 10 cm, and open the link. → It is in, with no PIN, and the display says which
    phone it is (#764). Do it with an iPhone and with an Android phone, and send a photo of the display. A phone that cannot read it can type the PIN beside it.
 8. On the laptop, in **Setup › OV DJ Engine**, choose an **Engine password**: first `password1`. → It is refused. Then one of your own. → **Set**. Take another computer with OV DJ Desktop, connect it to
-   `ovdj.local`, press **Use the password instead** and write it. → It is in without a PIN, and in the list as **Admin**, **Stays**. Connect it to the box on the venue's network too, after G4: the password works there.
+   `ovdj.local`, press **Use the password instead** and write it under **Password**, with no user. → It is in without a PIN, and in the list as **Admin**, **Stays**. Connect it to the box on the venue's network too, after G4: the password works there.
 9. Write a wrong password six times on that computer. → It is closed for a while, and **Use a PIN instead** works.
 10. Let a phone in with a PIN and use it past 6 hours, or leave it in the list with its page open. → It is not thrown out: **Until it disconnects**. Close the page and wait 20 minutes. → It is gone from the list, and asks for a PIN.
+11. On the laptop, in **Setup › OV DJ Engine**, press **Add a user**: a name, a password and **DJ**. On the other computer, in **Setup › OV DJ Engine**, press **Log in as somebody else** and write them. → It is a **DJ** there,
+    and the laptop's list says **Password, as** the name. On the laptop, give the user a new password under the cog. → The other computer is out at once, and comes in with the new one. There, press **Change my password**. → It asks for the old one
+    too, and the computer stays in. Remove the user. → The computer is out. `sudo journalctl | grep ", by "` has each of these, with who did it, and no password.
 
 ### G3. Another Wi-Fi name and password **[HW]**
 
@@ -2635,7 +2642,7 @@ Do this at home: Spotify is for private listening.
 ### G17. Your own software on the box **[HW] [2 PC]**
 
 Covers: RP-244, RW-67, KT-53, KT-54, KT-55, SEC-23
-Needs: the box from a card with a version number, a phone, an `admin` password, and a computer with a 64-bit ARM processor and Fedora 45 on which [Build your own](../packaging/kit/YOUR-OWN.md#build-your-own) has been done
+Needs: the box from a card with a version number, a phone, an `admin` password, a spare SD card, and a computer with a 64-bit ARM processor and Fedora 45 on which [Build your own](../packaging/kit/YOUR-OWN.md#build-your-own) has been done
 with a number higher than the box's. Only the checks of the key and of the signature have been tried, with made-up files.
 
 1. On the phone open **Setup › OV DJ Engine**, and go to **Free software** at the bottom. → The address of the source has the version that the page says at the top, or a commit for a nightly build. Open it with the internet on. → It is there.
@@ -2645,7 +2652,7 @@ with a number higher than the box's. Only the checks of the key and of the signa
 5. Write a card with `make-card.sh` from what you built, and start the box with it. → It starts as a new box.
 6. Run `ls /usr/share/licenses | wc -l` and `less /usr/share/licenses/ovdj-engine/LICENSES-crates.txt` on the box. → Some hundred folders, and a text with the licences' own words.
    Put the card in a computer. → It has **ovdj-firmware.txt**, with U-Boot in it.
-7. Put the old card in, and empty the box as in G15. Log in and run `sudo ovdj-kit key`. → It takes OV DJ's own updates only.
+7. Put the old card in, and empty the box as in G15. Pair the phone again, and send the file of step 3 once more. → "That is not an update from OV DJ": the box has forgotten your key. (Nobody can log in to an emptied box, so `sudo ovdj-kit key` cannot be asked.)
 
 ---
 
@@ -2817,6 +2824,7 @@ Every requirement that no test above covers, and why.
 | RP-169, RP-170 | Too many connections, too long lines, one that does not read, and lines that are not UTF-8 | Automatic: programs that misbehave, made for the test. |
 | RP-221 | A disk that stops answering silences no other song | Needs a stick that is worn out in the right way. Automatic, also with real sound. G14 step 13 (a stick that is pulled out) is the nearest by hand. |
 | RP-236 | Whoever has not paired cannot fill Engine's log | Needs a program that guesses PINs, or connects, without end. Automatic. |
+| RP-246 | The log says why each connection ended | It is in Engine's log, and on no screen. Automatic |
 
 ### The box and its security
 
@@ -2995,6 +3003,7 @@ Write **OK**, **Fail** or **Skipped**, and a few words.
 | G14 | The v1 box, built and tested | the built box, PA, scoreboard, multimeter, three USB sticks [HW] | |
 | G15 | Empty the box | the box, phone, USB stick [HW] [2 PC] | |
 | G16 | Spotify on a box that is lent out | the box, phone, laptop, Spotify Premium [HW] [2 PC] | |
+| G17 | Your own software on the box | the box, phone, ARM computer with Fedora 45, spare SD card [HW] [2 PC] | |
 | H1 | Install | Engine computer, Windows PC [HW] [2 PC] | |
 | H2 | Use it with Engine | Engine computer, Windows PC, USB stick [HW] [2 PC] | |
 | H3 | The Stream Deck on Windows | Engine computer, Windows PC, deck [HW] [2 PC] | |

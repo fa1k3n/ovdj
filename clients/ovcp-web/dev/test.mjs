@@ -49,6 +49,45 @@ assert.match(qrSvg(['110', '001']), /viewBox="0 0 10 10".*d="M4 4h2v1h-2zM6 5h1v
   assert.equal(says({ played: [e('b', { place: 2 })], background: e('c', { place: 3 }), waiting: [e('a', { place: 1 })] }), 'wa xb nc');
   assert.equal(says({ ...on, foreground: e('z', { once: true }), suspended: null, background: e('c'), waiting: [] }), 'nc');
 }
+// RW-68: what was asked to be paired with is asked again with the same ID until there is an answer (#1024)
+{
+  const Asking = createRequire(import.meta.url)('../asking.js'), kept = {}, sent = [];
+  const store = { getItem: k => kept[k] || null, setItem: (k, v) => { kept[k] = v; }, removeItem: k => { delete kept[k]; } };
+  let now = 0;
+  const made = () => new Asking((cmd, id) => new Promise((yes, no) => sent.push({ cmd, id, yes, no })), 55000, store, () => now);
+  const PIN = 'PAIR 123456 Phone', LINK = 'PAIR K7QM2XWD9RTB4HNC iPhone', bad = { code: 403 }, good = { code: 201 };
+  let a = made();
+  // a press and the connection that is back, at once: one line, and both hear of it
+  const both = [a.ask(PIN), a.ask(PIN)];
+  await null;
+  assert.equal(sent.length, 1);
+  sent[0].yes(bad);
+  assert.deepEqual(await Promise.all(both), [bad, bad]);
+  assert.deepEqual([a.late, Object.keys(kept)], ['', []], 'answered');
+  // the connection ends, and the page is loaded anew: the same ID. After an answer it is another
+  const lost = a.ask(PIN);
+  sent[1].no(new Error('gone'));
+  await assert.rejects(lost);
+  a = made();
+  assert.equal(a.late, PIN);
+  const again = a.ask(a.late);
+  assert.equal(sent[2].id, sent[1].id);
+  assert.notEqual(sent[1].id, sent[0].id);
+  assert.match(sent[1].id, /^[0-9a-f]{32}$/);
+  // another PIN waits for the one under way, and is not sent when that one let it in
+  const other = a.ask('PAIR 654321 Phone');
+  sent[2].yes(good);
+  assert.deepEqual([await again, await other, sent.length], [good, good, 3]);
+  // no answer for a minute: a PIN is given up, and a QR code's may still be good
+  for (const [cmd, code] of [[PIN, ''], [LINK, 'K7QM2XWD9RTB4HNC']]) {
+    now = 0;
+    const p = a.ask(cmd);
+    sent.at(-1).no(new Error('gone'));
+    await assert.rejects(p);
+    now = 54999; assert.equal(a.late, cmd);
+    now = 55000; assert.deepEqual([a.late, a.forget(), a.forget()], ['', code, '']);
+  }
+}
 // RW-50: a kit's network (#641)
 assert.deepEqual([wrongOwn('Rink', 'goal-horn-27'), wrongOwn('', 'goal-horn-27'), wrongOwn('å'.repeat(17), 'goal-horn-27'), wrongOwn('a;b', 'goal-horn-27'), wrongOwn('Rink', 'short'), wrongOwn('Rink', 'lösenord1')].map(w => w.split(' ')[1] || ''),
   ['', 'name', 'name', 'name', 'password', 'password']);

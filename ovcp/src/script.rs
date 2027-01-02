@@ -498,7 +498,7 @@ fn hand(out: Out, room: &mut Room) {
             s.got.push_back(line);
         }
     }
-    for id in out.close {
+    for (id, _) in out.close {
         if let Some(s) = room.screens.values_mut().find(|s| s.id == id) {
             s.got.push_back("(closed)".into());
         }

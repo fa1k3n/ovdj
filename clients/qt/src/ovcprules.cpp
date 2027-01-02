@@ -1176,10 +1176,7 @@ QString gameTypeFile(const QString &name) {
 }
 
 QString refusalReason(const QString &head) {
-    QString s = head;
-    s.remove(QRegularExpression("^\\d+ "));
-    s.remove(QRegularExpression("^\\S+ (ERROR|FAILED) ?"));
-    return s;
+    return OvcpLine::refusalReason(head);
 }
 
 QString mayNot(const OvcpMessage &m) {
@@ -1196,6 +1193,8 @@ QString roleName(const QString &role) {
 }
 
 QString roleSays(const QString &role, bool lends) {
+    if (role == "admin")
+        return Words::tr("Everything, also the network, updates, devices and users.");
     const QString what = role == "dj"          ? Words::tr("Everything in a game, and its songs and game types. Not the network, updates or devices.")
                          : role == "volunteer" ? Words::tr("Play shortcuts, change the score and the clock, and speak.")
                                                : Words::tr("See the game and what plays, and change nothing.");

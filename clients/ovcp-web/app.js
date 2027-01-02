@@ -920,7 +920,7 @@ function main() {
   // ---------- connection ----------
   // A PING every 2 s. Nothing heard for 4 s (a PONG 2 s late), or no connection within 4 s: the connection is
   // dropped, "Offline — reconnecting" shows, and the screen connects again, says HELLO and SUBSCRIBEs again.
-  const AWAY_MS = 10000, PING_MS = 2000, SILENT_MS = 4000, OPEN_MS = 4000, LATE_MS = 3000;
+  const AWAY_MS = 10000, PING_MS = 2000, SILENT_MS = 4000, OPEN_MS = 4000, LATE_MS = 3000, GONE_MS = 15000;
   let ws = null, backoff = 500, reqN = 0, refreshTimer = null, heard = 0, opened = 0, wasUp = false, retry = null, lost = Date.now();
   const READ_MS = 200;
   let unread = null, reading = false;   // since when there is news that the lanes were not read after, and whether they are read now
@@ -984,8 +984,15 @@ function main() {
       send('PING').then(() => { $('lat').textContent = `${Math.round(performance.now() - t)} ms`; }).catch(() => {});
     }
   }, PING_MS);
+  let looked = Date.now();
   setInterval(() => {
+    const now = Date.now(), slept = now - looked > 1500;
+    looked = now;
     if (!ws) return;
+    // A phone that slept, or showed another app, ran nothing here and heard nothing: that is not a connection that is gone (#1024).
+    // It is asked, and has as long as ever to answer; but after GONE_MS OV DJ Engine has closed it.
+    if (slept && ws.readyState !== 1) opened = now;
+    else if (slept && heard && now - heard < GONE_MS) { heard = now; send('PING').catch(() => {}); }
     if (ws.readyState !== 1 && Date.now() - opened > OPEN_MS) drop();
     else if (ws.readyState === 1 && heard && Date.now() - heard > SILENT_MS) drop();
   }, 250);
@@ -996,12 +1003,12 @@ function main() {
       const h = await send(`HELLO 0.1 ${quote(paired ? paired.name : NAME)}` + (paired ? ` TOKEN ${paired.token}` : ''));
       // The server forgot this screen (UNPAIR): pair again.
       if (h.code === 503 && follow()) { takeHere(); return drop(); }   // another tab has paired anew meanwhile
-      if (h.code === 503) { forgetLocally(); return linkCode ? pairByLink() : showPair(); }
+      if (h.code === 503) { forgetLocally(); return letMeIn(); }
       let said = {};
       try { said = JSON.parse(h.line); } catch (e) { /* an older server */ }
       setRights(said);
-      if (access === 'none') return linkCode ? pairByLink() : showPair();
-      linkCode = '';   // it is in already, and the code is left for somebody else
+      if (access === 'none') return letMeIn();
+      linkCode = ''; asking.forget();   // it is in already, and the code is left for somebody else
       $('pairview').hidden = true;
       const st = await send('SUBSCRIBE');
       S.duck = {};
@@ -1032,6 +1039,30 @@ function main() {
   }
 
   // ---------- pairing (setup: shown only on a screen the server does not know yet) ----------
+  const asking = new Asking(send, REMEMBER_MS, sessionStorage);   // asking.js
+  /** Ask to be paired, and be it if the answer says so. Throws when no answer came: it is asked again when there is a connection. */
+  async function askToPair(cmd) {
+    const r = await asking.ask(cmd);
+    if (r.code === 201 && !r.taken) {
+      r.taken = true;   // two may have asked
+      const p = JSON.parse(r.line);
+      letIn(p);
+      if (p.left || Asking.byLink(cmd)) sayLetIn(p);
+      $('pairerr').textContent = '';
+      await start();
+    }
+    return r;
+  }
+  const PIN_SAYS = code => code === 503 ? tr('Too many wrong PINs. Pairing is closed for a while, at most an hour: a device that is in shows how long.') : tr('Wrong PIN. Look again: it changes every 5 minutes and after each pairing.');
+  /** The engine does not know this device: what was asked and not answered, a link's code, or else the PIN. */
+  async function letMeIn() {
+    const late = asking.late;
+    if (!late) { linkCode = linkCode || asking.forget(); return linkCode ? pairByLink() : showPair(); }
+    const r = await askToPair(late).catch(() => null);
+    if (!r || r.code === 201) return;
+    showPair();
+    $('pairerr').textContent = Asking.byLink(late) ? LINK_SAYS() : PIN_SAYS(r.code);
+  }
   function showPair() {
     backoff = 500;
     pairing = true; render();   // the connection stays and keeps its PING; no "Offline" banner over the pairing view
@@ -1047,7 +1078,7 @@ function main() {
       $('pairgo').disabled = false;
       $('pin').value = '';
       $('pin').focus();
-    }
+    } else if ($('pairerr').textContent === NO_CONTACT()) $('pairerr').textContent = '';   // there is contact again
   }
   // ---------- a QR code that another device showed (#764): its link ends here, with the code after `#` ----------
   let linkCode = '';
@@ -1058,23 +1089,16 @@ function main() {
     history.replaceState(null, '', location.pathname + location.search);   // neither in the address nor in what is shared of it
     if (!$('pairview').hidden) pairByLink();
   }
+  const NO_CONTACT = () => tr('Not connected to {product}. Trying again…', NAMES);
+  const LINK_SAYS = () => tr('The QR code has been used, or is more than 5 minutes old. Ask for a new one, or use the PIN.');
   /** Pair with it, once; without one that is good the PIN is asked for. */
   async function pairByLink() {
     const code = linkCode;
     linkCode = '';
-    let why = tr('Not connected to {product}. Trying again…', NAMES);
-    try {
-      const r = await send(`PAIR ${code} ${quote(kindOf(navigator.userAgent, navigator.maxTouchPoints))}`);
-      if (r.code === 201) {
-        const p = JSON.parse(r.line);
-        letIn(p);
-        sayLetIn(p);
-        return await start();
-      }
-      why = tr('The QR code has been used, or is more than 5 minutes old. Ask for a new one, or use the PIN.');
-    } catch (x) { linkCode = code; }   // it was not used: again when it is connected
+    const r = await askToPair(`PAIR ${code} ${quote(kindOf(navigator.userAgent, navigator.maxTouchPoints))}`).catch(() => null);
+    if (r && r.code === 201) return;
     showPair();
-    $('pairerr').textContent = why;
+    $('pairerr').textContent = r ? LINK_SAYS() : NO_CONTACT();
   }
   function sayLetIn(p) {
     $('letbytxt').textContent = [tr('Paired as {name}.', p), p.by ? tr('{by} let this device in.', p) : '', p.left ? tr('It is let in for {h} hours, until somebody keeps it: ⋯ › Paired devices.', { h: Math.round(p.left / 3600) }) : ''].filter(Boolean).join(' ');
@@ -1104,16 +1128,10 @@ function main() {
     if (!name) { err.textContent = tr('Give this device a name, such as "Bench tablet".'); return; }
     $('pairgo').disabled = true;
     try {
-      const r = await send(`PAIR ${pin} ${quote(name)}${$('pairro').checked ? ' READONLY' : ''}`);
-      if (r.code === 201) {
-        const p = JSON.parse(r.line);
-        letIn(p);
-        if (p.left) sayLetIn(p);
-        err.textContent = '';
-        await start();
-      } else if (r.code === 503) err.textContent = tr('Too many wrong PINs. Pairing is closed for a while, at most an hour: a device that is in shows how long.');
-      else { err.textContent = tr('Wrong PIN. Look again: it changes every 5 minutes and after each pairing.'); $('pin').value = ''; $('pin').focus(); }
-    } catch (x) { err.textContent = tr('Not connected to {product}. Trying again…', NAMES); }
+      const r = await askToPair(`PAIR ${pin} ${quote(name)}`);
+      if (r.code !== 201) err.textContent = PIN_SAYS(r.code);
+      if (r.code !== 201 && r.code !== 503) { $('pin').value = ''; $('pin').focus(); }
+    } catch (x) { if (pairing) err.textContent = NO_CONTACT(); }
     $('pairgo').disabled = false;
   };
 
@@ -1290,7 +1308,7 @@ function main() {
   function deviceSays(d) {
     const lends = 'left' in d, over = lends && d.left !== null && d.left <= 0, min = Math.ceil((d.left || 0) / 60);
     const left = stays(d) ? tr('Stays') : d.left === null ? tr('Kept') : over ? tr('Until it disconnects') : min >= 60 ? tr('{h} h {n} min left', { h: Math.floor(min / 60), n: min % 60 }) : tr('{n} min left', { n: min });
-    const how = over ? tr('Its 6 hours are over') : d.way === 'password' ? tr('Engine password') : d.way === 'pin' ? tr('PIN')
+    const how = over ? tr('Its 6 hours are over') : d.user ? tr('Password, as {user}', d) : d.way === 'password' ? tr('Engine password') : d.way === 'pin' ? tr('PIN')
       : d.way === 'code' ? d.by ? tr('QR code, from {by}', d) : tr('QR code') : '';
     const where = isMe(d) ? tr('This device') : d.connected ? '' : d.away >= 0 ? tr('Last here {n} min ago', { n: Math.ceil(d.away / 60) }) : tr('Not connected');
     return [[roleName(roleOf(d)), left].join(' · '), [where, how].filter(Boolean).join(' · ')];
@@ -1303,7 +1321,7 @@ function main() {
       const open = o.menu === d.name, may = !stays(d), is = roleOf(d);
       return `<div class="dev${d.connected ? ' in' : ''}"><div><b>${esc(d.name)}</b>${deviceSays(d).filter(Boolean).map(t => `<span>${esc(t)}</span>`).join('')}</div>`
         + `<button type="button" class="devcog" data-cog="${esc(d.name)}" aria-haspopup="menu" aria-expanded="${open}" aria-label="${esc(tr('Settings of {name}', d))}">${COG}</button>`
-        + (open ? `<div class="devmenu" role="menu">${knowsRoles ? `<small>${tr('Role')}</small>${[...ROLES].reverse().map(r => `<button type="button" role="menuitemradio" aria-checked="${r === is}" data-torole="${r}">${roleName(r)}</button>`).join('')}<hr>` : ''}${may ? `<button type="button" role="menuitem" data-keep="${d.left === null ? 'OFF' : 'ON'}">${d.left === null ? tr('Do not keep') : tr('Keep this device')}</button>` : ''}<button type="button" role="menuitem" data-forget="1">${tr('Forget…')}</button></div>` : '') + '</div>';
+        + (open ? `<div class="devmenu" role="menu">${knowsRoles && !d.user ? `<small>${tr('Role')}</small>${[...ROLES].reverse().map(r => `<button type="button" role="menuitemradio" aria-checked="${r === is}" data-torole="${r}">${roleName(r)}</button>`).join('')}<hr>` : ''}${may ? `<button type="button" role="menuitem" data-keep="${d.left === null ? 'OFF' : 'ON'}">${d.left === null ? tr('Do not keep') : tr('Keep this device')}</button>` : ''}<button type="button" role="menuitem" data-forget="1">${tr('Forget…')}</button></div>` : '') + '</div>';
     }).join(''));
     $('devsays').textContent = !o.list ? tr('Asking {product}…', NAMES) : o.list.some(d => 'left' in d) ? tr('A Volunteer or a Viewer is forgotten after 6 hours, but never while it is in use.') : '';
     drawAsk();
@@ -1624,7 +1642,7 @@ function main() {
       case 'UNPAIRED': case 'KEEP': case 'ADMIN': readDevices(); return;
       case 'PASSWORD': return;
       // a large file refused at its beginning can lose the answer (#554): then this says why
-      case 'OUTPUTLEVEL': if (b.level !== 'headphones') louder = null; S.level = b.level; render(); return;   // the news of one's own choice comes after its reply
+      case 'OUTPUTLEVEL': if (b.level !== S.level) louder = null; S.level = b.level; render(); return;   // the news of one's own choice comes after its reply
       case 'STREAMING':
         if (b.service === 'spotify') {
           const ready = b.state === 'ready' && !(S.spotify && S.spotify.state === 'ready');
@@ -2451,7 +2469,7 @@ function main() {
   const sheetOn = () => S.show.score && !!SITES[feedOf(S.match, S.ovr, 'matchdata').adapter];
   const SHEET_LEAST = 170, PADS_LEAST = 112;   // two rows of low shortcuts, and that there is more below them
   const sheetMax = () => Math.max(SHEET_LEAST, $('stage').clientHeight - 230);
-  let room = null, sheetOver = false;
+  let room = null, sheetOver = false, sheetIs = '';
   /**
    * The most the sheet can have, so that the shortcuts, Announce and the transitions are whole above it (#987). Not on a phone held upright.
    * An announcement never changes it: Announce stays under the finger that is to end it.
@@ -2471,11 +2489,12 @@ function main() {
   const sheetHeight = () => Math.max(SHEET_LEAST, Math.min(sheetMost(), sheetMax(), local.sheet.h || sheetDefaultHeight(innerHeight)));
   /**
    * How the sheet is shown. Open, in a window too low for it beside the shortcuts, it is folded, or over the page when it was opened there
-   * (`sheetOver`): what was chosen is kept for a higher window.
+   * (`sheetOver`): what was chosen is kept for a higher window. Behind another page nothing has a size: it is as it was there (#1014).
    */
   function sheetMode() {
-    if (local.sheet.mode !== 'open' || innerWidth < 600 || innerHeight >= 500 && sheetMost() >= SHEET_LEAST) { sheetOver = false; return local.sheet.mode; }
-    return sheetOver ? 'max' : 'collapsed';
+    if (local.view !== 'game') return sheetIs || local.sheet.mode;
+    if (local.sheet.mode !== 'open' || innerWidth < 600 || innerHeight >= 500 && sheetMost() >= SHEET_LEAST) { sheetOver = false; return sheetIs = local.sheet.mode; }
+    return sheetIs = sheetOver ? 'max' : 'collapsed';
   }
   function openSheet() { local.sheet.mode = 'open'; sheetOver = true; sheetMode(); }   // over the page only where there is no room now
   function drawSheet() {
@@ -2968,13 +2987,14 @@ function main() {
     ['line-10', tr('Line (−10)'), tr('For most small mixers and amplifiers.')],
     ['line+4', tr('Line (+4)'), tr('For a professional mixer. The loudest there is.')],
   ];
-  let louder = null, levelBusy = false;   // the line level that is asked about, with earbuds perhaps in somebody's ears
+  let louder = null, levelBusy = false;   // the line level that is asked about: with earbuds perhaps in somebody's ears, or while music plays (#912)
   function drawLevel() {
-    const all = LEVELS(), of = l => all.find(x => x[0] === l) || ['', '', ''], at = louder || S.level;
+    const all = LEVELS(), of = l => all.find(x => x[0] === l) || ['', '', ''];
     if ($('level').options.length !== all.length) $('level').innerHTML = all.map(([l, name]) => `<option value="${l}">${name}</option>`).join('');
-    $('level').value = at; $('level').disabled = levelBusy;
-    $('levelsays').textContent = of(at)[2];
+    $('level').value = S.level; $('level').disabled = levelBusy;
+    $('levelsays').textContent = of(S.level)[2];   // what is on, until the answer is yes
     $('levelask').hidden = !louder;
+    $('levelwhy').textContent = S.level === 'headphones' ? tr('Louder: take the earbuds off first') : tr('Music plays, and this is louder');
     $('levelfrom').textContent = tr('From {from} to {to}.', { from: of(S.level)[1], to: of(louder)[1] });
     $('levelyes').textContent = tr('Change to {to}', { to: of(louder)[1] });
   }
@@ -2988,7 +3008,9 @@ function main() {
   $('level').onchange = () => {
     const to = $('level').value;
     if (to === S.level) { louder = null; return render(); }
-    if (S.level === 'headphones' && to.startsWith('line')) { louder = to; return render(); }
+    // Mic is as low as Headphones: only a line is a step up
+    const at = l => LEVELS().findIndex(x => x[0] === l), up = to.startsWith('line') && at(to) > at(S.level);
+    if (up && (S.level === 'headphones' || stoppableLanes(S.channels).length)) { louder = to; return render(); }
     setLevel(to);
   };
   $('levelno').onclick = () => { louder = null; render(); };
