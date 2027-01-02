@@ -135,6 +135,10 @@ public:
                         "{\"name\":\"Final 3\",\"saved\":1766130000,\"game\":null,\"score\":{\"home\":0,\"away\":0}}\r\n\r\n";
         else if ((cmd.startsWith("SESSION SAVE \"Final 3\"") && !cmd.endsWith("OVERWRITE")) || cmd == "SESSION SAVE ..." || cmd == "SESSION SAVE Norrby")
             out = res + "403 SESSION ERROR\r\n";
+        else if (cmd.startsWith("STREAMING LINK") && cmd.contains("busy"))
+            out = res + "503 STREAMING FAILED\r\n";
+        else if (cmd.startsWith("STREAMING LINK") && cmd.contains("theirs"))
+            out = res + "404 STREAMING ERROR {\"id\":\"refused.spotify_not_yours\",\"text\":\"Spotify only gives the songs of your own playlists\"}\r\n";
         else if (cmd.startsWith("STREAMING LINK"))
             out = res + "201 STREAMING OK\r\n[{\"clip\":\"spotify:track:t1\",\"title\":\"One\",\"artist\":\"A\",\"length\":1000},{\"clip\":\"spotify:track:t2\",\"title\":\"Two\",\"artist\":\"A\",\"length\":1000}]\r\n";
         else if (cmd == "STREAMING SPOTIFY LOGIN")
@@ -579,6 +583,19 @@ private slots:
         views->setSongFilter("from", "file");
         QCOMPARE(listed({}, false, "https://open.spotify.com/album/x"), "t1 t2");
         views->clearSongFilter();
+        // all of them on a lane (#922), and why a playlist gives none
+        views->dropLinked("1-60", 0);
+        QVERIFY(gotCommand("LOADBG 1-60 spotify:track:t1 PLAN 1") && gotCommand("LOADBG 1-60 spotify:track:t2 PLAN 2"));
+        views->lookUp("https://open.spotify.com/playlist/theirs");
+        QTRY_COMPARE(views->linkSays(), "Spotify only gives the songs of your own playlists");
+        QVERIFY(views->linked().isEmpty());
+        // not logged in, or logged in and Spotify does not answer
+        views->lookUp("https://open.spotify.com/playlist/busy");
+        QTRY_COMPARE(views->linkSays(), "Spotify is off or not logged in (Setup › Spotify)");
+        push("STREAMING", R"({"seq":9,"rev":2,"service":"spotify","state":"ready","user":"Robin","device":null,"keep":null})");
+        QTRY_COMPARE(views->spotify().value("state").toString(), "ready");
+        views->lookUp("https://open.spotify.com/playlist/busy");
+        QTRY_COMPARE(views->linkSays(), "Spotify does not answer now: try again");
         views->setSongFilter("used", "in");
         QVERIFY(listed().contains("breathe") && listed().contains("abc") && !listed().contains("horn"));
         views->setSongFilter("used", "out");
