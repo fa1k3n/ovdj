@@ -6,7 +6,9 @@
 use ovdj_names::{Message, msg};
 
 use crate::core::{Core, Run, streams};
-use crate::line::{Addr, Command, GAIN_MAX, GAIN_MIN, LaneOp, MatchOp, OutputOp, PFL, ServiceOp, SessionOp, StreamingOp, UserOp, VenueOp, name_ok};
+use crate::line::{
+    Addr, Command, GAIN_MAX, GAIN_MIN, LaneOp, MAX_PERIOD, MAX_SCORE, MatchOp, OutputOp, PFL, ServiceOp, SessionOp, StreamingOp, UserOp, VenueOp, name_ok,
+};
 use crate::words::MAX_MIX;
 
 /// The lanes a command names.
@@ -165,6 +167,12 @@ pub fn refused(core: &Core, cmd: &Command, code: u16) -> Option<Message> {
             | Command::Cue { addr: a, n }
             | Command::Try { addr: a, n, seek: None, .. }
             | Command::PlanClear { addr: a, n, .. } => Some(entry(core, *a, *n, matches!(cmd, Command::Clear(..)))),
+            Command::Move { addr, from, count, into: Some(p), .. } if p.channel == PFL && spotify_among(core, *addr, *from, *count, true) => {
+                Some(msg!("refused.spotify_player"))
+            }
+            Command::PlanMove { addr, from, count, into: Some(p), .. } if p.channel == PFL && spotify_among(core, *addr, *from, *count, false) => {
+                Some(msg!("refused.spotify_player"))
+            }
             Command::Move { addr, from, .. } => Some(entry(core, *addr, *from, true)),
             Command::PlanMove { addr, from, .. } => Some(entry(core, *addr, *from, false)),
             Command::LoadBg { clip, addr, .. } | Command::PlanLoad { clip, addr, .. } if streams(clip) && addr.channel == PFL => {
@@ -248,6 +256,21 @@ fn entry(core: &Core, a: Addr, n: usize, list: bool) -> Message {
     if n < 1 || n > count { msg!("refused.no_entry", lane = lane, n = n, count = count) } else { msg!("refused.entry_busy", lane = lane) }
 }
 
+/// Is one of these entries of the lane a Spotify song? They are counted as `entry` does, in the order that the lane is shown.
+fn spotify_among(core: &Core, a: Addr, from: usize, count: usize, list: bool) -> bool {
+    let Some(l) = core.channels.get(&a.channel).and_then(|c| c.lanes.get(&a.layer?)) else { return false };
+    let waits = l.bg.iter().chain(&l.waiting);
+    let mut all: Vec<&crate::core::Cue> = if list {
+        waits.collect()
+    } else {
+        l.played.iter().chain(l.fg.iter().filter(|f| !f.preview).filter_map(|f| f.cue.as_ref())).chain(waits).collect()
+    };
+    if !list && all.iter().all(|c| c.place.is_some()) {
+        all.sort_by_key(|c| c.place);
+    }
+    all.iter().skip(from.saturating_sub(1)).take(count).any(|c| streams(&c.clip))
+}
+
 /// The reason for a line whose words are known and whose values are not good: `words` are those after the command.
 pub fn misread(command: &str, words: &[String]) -> Option<Message> {
     let after = |k: &str| words.iter().position(|w| w.eq_ignore_ascii_case(k)).and_then(|i| words.get(i + 1));
@@ -276,7 +299,19 @@ pub fn misread(command: &str, words: &[String]) -> Option<Message> {
             "LOUDNESS" => range("LOUDNESS", -30.0, -8.0),
             _ => None,
         },
-        "MATCH" if upper(0) == "SET" && after("CLOCK").is_some() => Some(msg!("refused.clock")),
+        "MATCH" if upper(0) == "SET" => {
+            let over = |v: Option<&String>, most: u32| v.is_some_and(|v| !v.parse().is_ok_and(|n: u32| n <= most));
+            let score = words.iter().position(|w| w.eq_ignore_ascii_case("SCORE")).map_or(&[][..], |i| &words[i + 1..]);
+            if over(score.first(), MAX_SCORE) || over(score.get(1), MAX_SCORE) {
+                return range("SCORE", 0.0, MAX_SCORE.into());
+            }
+            for (k, most) in [("HOME", MAX_SCORE), ("AWAY", MAX_SCORE), ("PERIOD", MAX_PERIOD)] {
+                if over(after(k), most) {
+                    return range(k, 0.0, most.into());
+                }
+            }
+            after("CLOCK").map(|_| msg!("refused.clock"))
+        }
         "MATCH" if upper(0) == "GAME" => Some(msg!("refused.game")),
         _ => None,
     }

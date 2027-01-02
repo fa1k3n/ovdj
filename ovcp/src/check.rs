@@ -112,7 +112,7 @@ fn heard(core: &Core) -> Line {
     }
     // the tests and a rehearsal have no device to find
     let works = |o: &OutputState| o.state == "ok" || !core.audio_timing && o.state == "missing";
-    let (mut bad, mut warn, mut n) = (Vec::new(), Vec::new(), 0);
+    let (mut bad, mut warn, mut why, mut n) = (Vec::new(), Vec::new(), Vec::new(), 0);
     if core.arena().next().is_none() {
         bad.push(msg!("check.sound.no_bus"));
     }
@@ -134,6 +134,12 @@ fn heard(core: &Core) -> Line {
             bad.push(msg!("check.sound.all_muted", bus = name));
         } else if up == 0 && (core.audio_timing || !ch.outputs.is_empty()) {
             bad.push(msg!("check.sound.none", bus = name));
+            // a card that is there and cannot be opened needs something else than its cable (#915)
+            for e in open.iter().filter_map(|o| o.error.as_ref()) {
+                if !why.contains(e) {
+                    why.push(e.clone());
+                }
+            }
         } else {
             for o in open.iter().filter(|o| !works(o)) {
                 warn.push(msg!("check.sound.one_gone", output = o.name.clone(), bus = name.clone()));
@@ -154,6 +160,7 @@ fn heard(core: &Core) -> Line {
         Is::Ok
     };
     let mut says = bad;
+    says.append(&mut why);
     says.append(&mut warn);
     if says.is_empty() {
         says.push(if n == 1 { msg!("check.sound.ok_one") } else { msg!("check.sound.ok", n = n) });
@@ -353,6 +360,17 @@ mod tests {
         assert_eq!(sound(&c).is, Is::Ok, "muted on purpose, and the other is heard");
         c.channels.get_mut(&1).unwrap().outputs[0].state = "lost".into();
         assert_eq!(of(&sound(&c)), ("bad", "No output of 1 answers. Is the sound card plugged in and on?".into()));
+        // with the computer's reason, once for all that hang on the same card (#915)
+        for ch in [1, 2] {
+            let o = &mut c.channels.get_mut(&ch).unwrap().outputs[0];
+            (o.state, o.error) = ("lost".into(), Some(msg!("output.none", why = "the device is busy")));
+        }
+        assert_eq!(
+            of(&sound(&c)).1,
+            "No output of 1 answers. Is the sound card plugged in and on? No output of 2 answers. Is the sound card plugged in and on? No sound output: the device is busy"
+        );
+        let o = &mut c.channels.get_mut(&2).unwrap().outputs[0];
+        (o.state, o.error) = ("ok".into(), None);
         c.channels.get_mut(&1).unwrap().outputs[0].muted = true;
         assert_eq!(of(&sound(&c)), ("bad", "Every output of 1 is muted.".into()));
         c.channels.get_mut(&1).unwrap().outputs.clear();

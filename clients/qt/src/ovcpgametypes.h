@@ -100,6 +100,9 @@ public:
     /// Loads the preset previewed; music that plays is cut first.
     Q_INVOKABLE void confirm();
     Q_INVOKABLE void cancel();
+    /// What the standard game type calls a shortcut in English, in small letters, for its name in any language: "hemmamål" is "home goal". Empty
+    /// for another name.
+    Q_INVOKABLE QString standardName(const QString &name) const;
     /// The standard game type in one click: at once on a server with no pads, else through the preview.
     Q_INVOKABLE void loadStandard();
     /// Saves the pads to the preset's own file.

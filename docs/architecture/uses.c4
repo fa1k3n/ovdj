@@ -47,6 +47,7 @@ model {
   desktopCode.pages.qml -[uses]-> desktopCode.views_.ovcpviews
   desktopCode.pages.qml -[uses]-> desktopCode.views_.paireddevices
   desktopCode.pages.qml -[uses]-> desktopCode.views_.pulse
+  desktopCode.shared.language -[uses]-> desktopCode.shared.words
   desktopCode.shared.settings -[uses]-> desktopCode.shared.deckmodels
   desktopCode.shared.settings -[uses]-> desktopCode.shared.language
   desktopCode.shared.settings -[uses]-> desktopCode.shared.util
@@ -156,6 +157,7 @@ model {
   desktopCode.views_.enginehealth -[uses]-> desktopCode.views_.ovcprules
   desktopCode.views_.gamecheck -[uses]-> desktopCode.connection.ovcpclient
   desktopCode.views_.gamecheck -[uses]-> desktopCode.shared.names
+  desktopCode.views_.gamecheck -[uses]-> desktopCode.shared.words
   desktopCode.views_.keepawake -[uses]-> desktopCode.connection.ovcpclient
   desktopCode.views_.keepawake -[uses]-> desktopCode.shared.names
   desktopCode.views_.kitlevel -[uses]-> desktopCode.connection.ovcpclient

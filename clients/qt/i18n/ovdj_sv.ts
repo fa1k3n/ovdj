@@ -4374,18 +4374,6 @@
         <translation>Inga händelser än.</translation>
     </message>
     <message>
-        <source>Sound output lost</source>
-        <translation>Ljudutgången försvann</translation>
-    </message>
-    <message>
-        <source>No sound output found</source>
-        <translation>Ingen ljudutgång hittades</translation>
-    </message>
-    <message>
-        <source>trying again</source>
-        <translation>försöker igen</translation>
-    </message>
-    <message>
         <source>Talking</source>
         <translation>Pratar</translation>
     </message>
@@ -4420,6 +4408,34 @@
     <message>
         <source>Music at %1%. Tap to bring it back</source>
         <translation>Musiken på %1%. Tryck för att höja igen</translation>
+    </message>
+    <message>
+        <source>No sound in the arena.</source>
+        <translation>Inget ljud i arenan.</translation>
+    </message>
+    <message>
+        <source>Some of the sound in the arena is gone.</source>
+        <translation>En del av ljudet i arenan är borta.</translation>
+    </message>
+    <message>
+        <source>Check the cable to the speakers.</source>
+        <translation>Kontrollera kabeln till högtalarna.</translation>
+    </message>
+    <message>
+        <source>Check the cables to %1.</source>
+        <translation>Kontrollera kablarna till %1.</translation>
+    </message>
+    <message>
+        <source>Check the cable to %1.</source>
+        <translation>Kontrollera kabeln till %1.</translation>
+    </message>
+    <message>
+        <source> and </source>
+        <translation> och </translation>
+    </message>
+    <message>
+        <source>Look</source>
+        <translation>Titta</translation>
     </message>
     <message>
         <source>Sound lost on %1 — switch to %2?</source>
@@ -7696,7 +7712,7 @@
     </message>
     <message>
         <source>let Break music play on by itself</source>
-        <translation>låt Break music spela vidare av sig själv</translation>
+        <translation>låt Pausmusik spela vidare av sig själv</translation>
     </message>
     <message>
         <source>save the game</source>
@@ -7800,7 +7816,7 @@
     </message>
     <message>
         <source>Break music plays on by itself.</source>
-        <translation>Break music spelar vidare av sig själv.</translation>
+        <translation>Pausmusik spelar vidare av sig själv.</translation>
     </message>
     <message>
         <source>Save the game</source>
@@ -8362,6 +8378,14 @@
     <message>
         <source>on the beat</source>
         <translation>på takten</translation>
+    </message>
+    <message>
+        <source>Music</source>
+        <translation>Musik</translation>
+    </message>
+    <message>
+        <source>Effects</source>
+        <translation>Effekter</translation>
     </message>
     <message>
         <source>a crossfade: tempos too far apart</source>

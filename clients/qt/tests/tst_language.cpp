@@ -56,6 +56,8 @@ private slots:
         QVERIFY(f.open(QIODevice::ReadOnly));
         const QJsonObject sv = QJsonDocument::fromJson(f.readAll()).object();
         QCOMPARE(Language::told(warning).value("message").toString(), sv["pfl.ended"].toString().replace("{why}", sv["pfl.none"].toString()));
+        QCOMPARE(Language::text({{"id", "check.sound.bus_muted"}, {"values", QJsonObject{{"bus", "Music"}}}}),
+                 sv["check.sound.bus_muted"].toString().replace("{bus}", "Musik")); // as the Set list says it (#910)
         QCOMPARE(Language::text(lane), sv["lane.none_playable"].toString().replace("{lane}", "{lane} 1"));
         const QJsonObject told = Language::told(state);
         QCOMPARE(told["channels"]["1"]["output"]["error"], sv["output.gone"]);
