@@ -383,7 +383,7 @@ Nothing Lies Over A Name However Low The Shortcuts Are
 
 The Covers Of A Mix Are Left Out Where The Name Needs The Line
     [Documentation]    #1034: on a low shortcut they stood behind the end of a long name.
-    [Tags]    DC-23    DC-58
+    [Tags]    DC-23    DC-62
     OVCP Send    LANE ADD 2-50 "A Greeting To All Who Came By Bus From Far Away Tonight"
     FOR    ${n}    IN RANGE    51    59
         OVCP Send    LANE ADD 2-${n} "Greeting ${n}"
