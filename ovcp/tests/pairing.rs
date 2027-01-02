@@ -31,7 +31,7 @@ fn pin_for(h: &mut Hub, admin: u64, role: &str) -> String {
 }
 
 /// The connection ends before the answer is there: the PIN is spent, and the device asks again.
-/// Requirements: RP-245.
+/// Requirements: RP-247.
 #[test]
 fn a_device_that_did_not_hear_that_it_was_paired_is_told_again() {
     let (mut h, laptop, _) = boxed();
@@ -61,7 +61,7 @@ fn a_device_that_did_not_hear_that_it_was_paired_is_told_again() {
     }
 }
 
-/// Requirements: RP-245.
+/// Requirements: RP-247.
 #[test]
 fn a_pairing_is_told_again_for_a_minute_and_not_when_it_is_forgotten() {
     for forgotten in [false, true] {
