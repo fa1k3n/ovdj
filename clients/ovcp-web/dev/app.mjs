@@ -490,6 +490,24 @@ try {
     await fetch(BASE + '/fake/kit');
   });
 
+  await check('RW-20 Esc held down is one press over Let in, the devices and the guide: Fade out, and what is open stays (#963)', async () => {
+    const page = await open(1280, 800), stops = async () => (await (await fetch(BASE + '/fake/log')).json()).ran.filter(c => c.startsWith('STOP 1-60')).length;
+    const menu = id => async () => { await page.waitForSelector('#conn.ok'); await page.click('#menubtn'); await page.click('#' + id); };
+    for (const [what, q, show] of [['#let', '', menu('pairother')], ['#devs', '', menu('devices')], ['#guide', '?new=1', async () => {}]]) {
+      await fetch(BASE + '/fake/kit' + q);
+      await page.goto(`http://localhost:${PORT}/`); await show(); await page.waitForSelector(what, { state: 'visible' });
+      const n = await stops();
+      await fetch(BASE + '/fake/play?lane=1-60&clip=goals/rock-the-rink&now=1'); await page.waitForSelector('body.heard'); await page.waitForTimeout(100);
+      for (let i = 0; i < 40; i++) { await page.keyboard.down('Escape'); await page.waitForTimeout(40); }   // the second and on are repeats, over the fade and after it
+      await page.keyboard.up('Escape');
+      await page.waitForSelector('body:not(.heard)');
+      assert.equal(await stops(), n + 1, `${what}: one Fade out`);
+      assert.ok(await page.isVisible(what), `${what} stays`);
+      await page.keyboard.press('Escape'); await page.waitForSelector(what, { state: 'hidden' });
+    }
+    await page.context().close(); await fetch(BASE + '/fake/kit');
+  });
+
   await check('RW-44 a kit\'s update: what OV DJ Engine says of it, and a file sent from here', async () => {
     const page = await open(390, 844);
     await page.goto(BASE + '/'); await page.waitForSelector('#conn.ok'); await page.tap('#nav-setup');

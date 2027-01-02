@@ -399,6 +399,17 @@ assert.ok(waveBars('goals/a', 50).every(h => h >= 18 && h <= 90));
   }
   // No standby at all.
   assert.equal(standbyPlan({ 1: { outputs: [O(1, SC, 'lost', false)] } }).lost.to, null);
+  // what is said of it (#915)
+  const { gone: soundGone } = createRequire(import.meta.url)('../sound.js');
+  const bus = (state, name, error) => ({ output: { state, error }, outputs: [O(1, name, state, false), O(2, 'Other', 'lost', true)] });
+  assert.equal(soundGone({ 1: bus('ok', SC) }), null);
+  assert.equal(soundGone({ 1: bus('off', SC) }), null, 'switched off is not gone');
+  assert.deepEqual(soundGone({ 1: bus('lost', SC, 'unplugged'), 2: bus('lost', SC) }), { all: true, names: [SC], why: 'unplugged' }, 'a muted output is not named');
+  assert.deepEqual(soundGone({ 1: bus('ok', SC), 2: bus('missing', 'HDMI') }), { all: false, names: ['HDMI'], why: '' }, 'another bus is heard');
+  assert.deepEqual(soundGone({ 1: bus('lost', SC), 2: bus('missing', 'HDMI') }).names, [SC, 'HDMI']);
+  for (const n of ['default', 'Desks on the network', 'System default (an output)', '', undefined]) assert.deepEqual(soundGone({ 1: bus('missing', n) }).names, [], `${n}: not a name to look for`);
+  assert.deepEqual(soundGone({ 1: bus('lost', 'System default (Built-in Audio (HDMI))') }).names, ['Built-in Audio (HDMI)'], 'as Engine names a default that it opened');
+  assert.deepEqual(soundGone({ 1: { output: { state: 'lost' } } }), { all: true, names: [], why: '' }, 'an old server');
   // On standby while the Scarlett is still lost: said, nothing to press.
   assert.deepEqual(standbyPlan(chs(['lost', true], ['ok', false])).standby, { main: SC, mainState: 'lost', on: PC, back: false, cmds: [] });
   // The Scarlett is back: nothing changes by itself, switching back is offered (unmute it, then mute the standby).

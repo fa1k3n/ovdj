@@ -659,7 +659,9 @@ outputs = [
 5. Put the plug back. → The banner says that it is back. Press **Switch back to …**. → The sound moves back.
 6. In **Setup › Sound**, set **If the sound is lost** to **Switch at once**. Play and pull the plug. → It moves by itself, and a message
    says so.
-7. Put it back to **Ask**. Restore your `default.toml`.
+7. Put it back to **Ask**. In `default.toml`, take away the line with `default`, restart, and pull the plug. → One red banner: "No sound in
+   the arena. Check the cable to …". Press **Look**. → The check opens. The same in OV DJ Web.
+8. Restore your `default.toml`.
 
 ### A30. Listen in the headphones first **[HW]**
 

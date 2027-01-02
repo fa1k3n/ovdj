@@ -9,7 +9,7 @@ ovdj.se. This is the list. Somebody who learned one of them, or helps by phone, 
   place that has no use for it.
 - **†** marks a name that the apps do not agree on yet, or that waits to be built: see [Not the same yet](#not-the-same-yet).
 - The texts are in `clients/ovcp-web/lang/web.sv.json`, `clients/qt/i18n/ovdj_sv.ts` and, for what the engine says, `clients/ovcp-web/lang/engine.*.json`. Product names are in
-  `clients/ovcp-web/names.js`. The protocol has words of its own, see [OVCP](../ovcp/README.md).
+  `clients/ovcp-web/names.js`. The protocol has words of its own, see [OVCP](../ovcp/OVCP.md).
 
 ## The parts
 

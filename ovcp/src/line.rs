@@ -2245,6 +2245,11 @@ fn clock(s: &str) -> Result<String, Refusal> {
     Ok(format!("{m:02}:{sec:02}"))
 }
 
+/// A game's number on its site.
+pub(crate) fn is_game(s: &str) -> bool {
+    !s.is_empty() && s.len() <= 12 && s.bytes().all(|b| b.is_ascii_digit())
+}
+
 /// `YYYY-MM-DD`, month 01–12 and day 01–31.
 fn is_date(s: &str) -> bool {
     let b = s.as_bytes();
@@ -2334,7 +2339,7 @@ fn match_op(p: &[String]) -> Result<MatchOp, Refusal> {
         "GAME" => match rest {
             [] => return Err(Refusal::Missing),
             [g] if g.eq_ignore_ascii_case("OFF") => MatchOp::Game(None),
-            [g] if !g.is_empty() && g.len() <= 12 && g.bytes().all(|b| b.is_ascii_digit()) => MatchOp::Game(Some(g.clone())),
+            [g] if is_game(g) => MatchOp::Game(Some(g.clone())),
             _ => return Err(Refusal::Bad),
         },
         // `MATCH SET HOME 2 AWAY 1 PERIOD 2 CLOCK 12:34`, any of them, or `SCORE 2 1` for both.
