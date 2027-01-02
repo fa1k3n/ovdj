@@ -51,7 +51,10 @@ def verified_by(root, part, acceptance):
 def check(root, files):
     """Everything that is wrong, one line each. `files` are the repository's files, relative to `root`."""
     wrong, known = [], set()
-    old = {m for f in (root / "requirements").glob("0*.md") for m in re.findall(r"^\| ([A-Z]{2}-\d+) \|", f.read_text(), re.M)}
+    each = [m for f in sorted((root / "requirements").glob("0*.md")) for m in re.findall(r"^\| ([A-Z]{2}-\d+) \|", f.read_text(), re.M)]
+    old = set(each)
+    # two pull requests that each took the next free one
+    wrong += [f"{one} is the ID of {each.count(one)} rows" for one in sorted(old) if each.count(one) > 1]
     decisions = {f.name[:4] for f in (root / "docs/decisions").glob("[0-9]*.md")}
     acceptance = (root / "docs/acceptance-test.md").read_text()
     for path in sorted((root / "requirements").glob("*.sdoc")):

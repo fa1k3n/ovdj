@@ -39,6 +39,9 @@ public:
     /// A server on another computer: what it asks for, whom it knows, whether this one is in, and closed after wrong PINs.
     QString pin, token;
     bool in = false, shut = false;
+    /// The connection ends before the answer to this many PAIR; the PIN is spent, and who asks with the same REQ is told (#1024).
+    int loses = 0;
+    QString lately;
     bool hold = false;
     /// No reply to PING: a server, or a way to it, that is gone without closing.
     bool pingSilent = false;
@@ -110,6 +113,13 @@ public:
                 in = known;
                 out = res + "201 HELLO OK\r\n{\"server\":\"OV DJ 0.1\",\"access\":\"" + (known ? "full" : "none") + "\"" + says + "}\r\n";
             }
+        } else if (cmd == "PAIR " + pin + " desktop-test" && !token.isEmpty() && w.value(1) != lately) {
+            out = res + "403 PAIR ERROR\r\n"; // spent
+        } else if (cmd == "PAIR " + pin + " desktop-test" && loses-- > 0) {
+            token = "s3cret";
+            lately = w.value(1);
+            s->abort();
+            return;
         } else if (cmd == "PAIR " + pin + " desktop-test") {
             in = true;
             token = "s3cret";
@@ -540,6 +550,75 @@ private slots:
         QVERIFY(!client->paired());
         // before `other`, which is on the stack
         delete std::exchange(client, nullptr);
+    }
+
+    /// DC-201 (#1044): Engine let it in, and the connection ended before it heard: it asks the same again, and is in.
+    void isInAlsoWhenTheAnswerToItsPinIsLost() {
+        delete client;
+        client = new OvcpClient;
+        client->setName("desktop-test");
+        fake->lines.clear();
+        fake->pin = "654321";
+        client->setAddress(fake->address());
+        client->start();
+        QTRY_COMPARE(client->access(), "none");
+        QSignalSpy refused(client, &OvcpClient::pairRefused);
+        fake->loses = 2; // and once more
+        client->pair("654321");
+        QTRY_COMPARE_WITH_TIMEOUT(client->access(), "full", 15000);
+        QCOMPARE(client->token(), "s3cret");
+        QCOMPARE(refused.size(), 0);
+        const QStringList asked = fake->lines.filter(" PAIR 654321 ");
+        QCOMPARE(asked.size(), 3);
+        QCOMPARE(QSet<QString>(asked.begin(), asked.end()).size(), 1);
+        QVERIFY(QRegularExpression("^REQ [0-9a-f]{32} ").match(asked.first()).hasMatch());
+
+        // a wrong one is answered once, and not asked again on the next connection
+        client->unpair();
+        fake->token.clear();
+        QTRY_VERIFY(!client->paired());
+        fake->sockets.first()->abort();
+        QTRY_COMPARE_WITH_TIMEOUT(client->access(), "none", 15000);
+        client->pair("111111");
+        QTRY_COMPARE(refused.size(), 1);
+        const auto hellos = [&] { return fake->lines.filter(" HELLO ").size(); };
+        const auto before = hellos();
+        fake->sockets.first()->abort();
+        QTRY_COMPARE_WITH_TIMEOUT(hellos(), before + 1, 15000);
+        QTRY_COMPARE(client->access(), "none");
+        QTest::qWait(200);
+        QCOMPARE(fake->lines.filter(" PAIR 111111 ").size(), 1);
+    }
+
+    /// DC-201, SEC-36: another one answers on the next connection, with a key of its own: it does not get the PIN.
+    void aPinIsNotAskedAgainOfABoxWithAnotherKey() {
+        fake->pin = "123456";
+        QVERIFY(fake->box(One, OneKey));
+        toABox(fake->address());
+        QTRY_COMPARE(client->access(), QString("none"));
+        QSignalSpy sent(client, &OvcpClient::sentLine);
+        // the same box gets it again
+        fake->loses = 1;
+        client->pair("123456");
+        QTRY_COMPARE_WITH_TIMEOUT(client->access(), QString("full"), 15000);
+        QCOMPARE(fake->lines.filter(" PAIR 123456 ").size(), 2);
+        for (const auto &l : sent)
+            QVERIFY2(!l.value(0).toString().contains("123456"), "nor is it in the terminal");
+        QVERIFY(sent.first().value(0).toString().startsWith("PAIR …"));
+
+        fake->token.clear();
+        toABox(fake->address());
+        QTRY_COMPARE(client->access(), QString("none"));
+        fake->lines.clear();
+        fake->loses = 1;
+        QVERIFY(fake->box(Other, OtherKey)); // for the connections from now on
+        client->pair("123456");
+        const auto hellos = [&] { return fake->lines.filter(" HELLO ").size(); };
+        QTRY_VERIFY_WITH_TIMEOUT(hellos() >= 1, 15000);
+        QTRY_COMPARE(client->access(), QString("none"));
+        QTest::qWait(500);
+        QCOMPARE(fake->lines.filter(" PAIR 123456 ").size(), 1);
+        QVERIFY(!client->paired());
     }
 
     /// DC-93: the PIN for another screen.

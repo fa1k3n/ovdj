@@ -648,7 +648,10 @@ class Whole(unittest.TestCase):
 
     def test_after_a_reset_the_first_device_gets_its_pin_at_once(self):
         asks = READY | {"reset": "done", "pin": "123456", "engine": READY["engine"] | {"asking": True}}
-        self.assertEqual(panel.says(asks, False)[0], panel.says(asks | {"reset": None}, False)[0])
+        for word in ("done", "notall", "failed"):
+            for how in (asks, asks | {"turned": "pair"}, READY | {"pin": "123456", "turned": "pair"}):
+                self.assertEqual(panel.says(how | {"reset": word}, False)[0], panel.says(how | {"reset": None}, False)[0], word)
+        self.assertEqual(panel.says(asks | {"reset": "working"}, False)[0]["kind"], "big", "there is no Engine then")
         # no PIN yet, or nobody who asks: what has happened
         for how in (asks | {"pin": None}, READY | {"reset": "done"}, READY | {"reset": "done", "engine": None}):
             self.assertEqual(panel.says(how, False)[0], panel.says(READY | {"reset": "done"}, False)[0])

@@ -200,12 +200,13 @@ def says(now, sv=False, turn=0):
         return notice("bad", w("Not all deleted"), w("Write the SD card anew")), "fault"
     if now.get("reset") == "working":
         return notice("wait", w("Resetting …"), w("Do not switch off the power")), "blink"
-    # the first device may ask at once: then it is its PIN that somebody waits for
-    if now.get("reset") == "done" and not now.get("turned") and not (engine and engine.get("asking") and now.get("pin")):
+    # a device may ask at once, or somebody turn to the page for it: then it is the PIN that is waited for
+    told = not now.get("turned") and not (engine and engine.get("asking") and now.get("pin"))
+    if now.get("reset") == "done" and told:
         return notice("ok", w("Logins are reset"), w("Pair a device now:"), w("the first one is the Admin")), "on"
-    if now.get("reset") == "notall":
+    if now.get("reset") == "notall" and told:
         return notice("bad", w("Not all reset"), w("The old logins are gone"), w("Try again: Spotify's is left")), "fault"
-    if now.get("reset") == "failed":
+    if now.get("reset") == "failed" and told:
         return notice("bad", w("Not reset"), w("The logins are as before"), w("Switch off, and try again")), "fault"
     if update in ("installing", "restarting"):
         return notice("wait", w("Updating …"), w("Do not switch off the power"), w("It takes some minutes")), "blink"
