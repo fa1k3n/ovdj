@@ -6,7 +6,9 @@
 use ovdj_names::{Message, msg};
 
 use crate::core::{Core, Run, streams};
-use crate::line::{Addr, Command, GAIN_MAX, GAIN_MIN, LaneOp, MatchOp, OutputOp, PFL, ServiceOp, SessionOp, StreamingOp, VenueOp, name_ok};
+use crate::line::{
+    Addr, Command, GAIN_MAX, GAIN_MIN, LaneOp, MAX_PERIOD, MAX_SCORE, MatchOp, OutputOp, PFL, ServiceOp, SessionOp, StreamingOp, VenueOp, name_ok,
+};
 use crate::words::MAX_MIX;
 
 /// The lanes a command names.
@@ -273,7 +275,19 @@ pub fn misread(command: &str, words: &[String]) -> Option<Message> {
             "LOUDNESS" => range("LOUDNESS", -30.0, -8.0),
             _ => None,
         },
-        "MATCH" if upper(0) == "SET" && after("CLOCK").is_some() => Some(msg!("refused.clock")),
+        "MATCH" if upper(0) == "SET" => {
+            let over = |v: Option<&String>, most: u32| v.is_some_and(|v| !v.parse().is_ok_and(|n: u32| n <= most));
+            let score = words.iter().position(|w| w.eq_ignore_ascii_case("SCORE")).map_or(&[][..], |i| &words[i + 1..]);
+            if over(score.first(), MAX_SCORE) || over(score.get(1), MAX_SCORE) {
+                return range("SCORE", 0.0, MAX_SCORE.into());
+            }
+            for (k, most) in [("HOME", MAX_SCORE), ("AWAY", MAX_SCORE), ("PERIOD", MAX_PERIOD)] {
+                if over(after(k), most) {
+                    return range(k, 0.0, most.into());
+                }
+            }
+            after("CLOCK").map(|_| msg!("refused.clock"))
+        }
         "MATCH" if upper(0) == "GAME" => Some(msg!("refused.game")),
         _ => None,
     }
