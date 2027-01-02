@@ -2169,7 +2169,7 @@ function main() {
   const soundShown = () => local.landscape ? local.landscape === 'on' : innerWidth >= 740 && innerHeight >= 500;   // an iPad mini upright has 744; not a phone on its side
   const musicChannel = () => { const g = groupsOf(S.channels)[0]; return g ? g.ch : 1; };
   function drawHeard() {
-    const on = soundShown(), seen = on && S.up && local.view === 'game' && local.sheet.mode !== 'max' && !document.hidden;
+    const on = soundShown(), seen = on && S.up && local.view === 'game' && sheetMode() !== 'max' && !document.hidden;
     document.body.classList.toggle('scape', on && !still.matches);
     document.body.classList.toggle('still', on && still.matches);
     $('unmeasured').hidden = !on || !ofSpotify;
@@ -2395,17 +2395,34 @@ function main() {
   /** Is the Game sheet shown: every screen follows the server, which has the match data from a site or not (#40, #191, #467). */
   const sheetOn = () => S.show.score && !!SITES[feedOf(S.match, S.ovr, 'matchdata').adapter];
   const SHEET_LEAST = 170, PADS_LEAST = 112;   // two rows of low shortcuts, and that there is more below them
-  /** The most the sheet can have, so that the shortcuts, Announce and the transitions are whole above it (#987). */
+  const sheetMax = () => Math.max(SHEET_LEAST, $('stage').clientHeight - 230);
+  let room = null, sheetOver = false;
+  /**
+   * The most the sheet can have, so that the shortcuts, Announce and the transitions are whole above it (#987). Not on a phone held upright.
+   * An announcement never changes it: Announce stays under the finger that is to end it.
+   */
   function sheetMost() {
+    if (innerWidth < 600) return sheetMax();
+    const at = `${innerWidth} ${innerHeight}`;
+    if (room && room.at === at && anyDucked(S.channels)) return room.most;
     const css = getComputedStyle($('play')), gap = parseFloat(css.rowGap), under = css.gridTemplateColumns.split(' ').length === 1;
-    return $('stage').clientHeight - $('now').offsetHeight - parseFloat(css.paddingTop) - parseFloat(css.paddingBottom) - $('np').offsetHeight - gap
-      - (under ? $('side').offsetHeight + gap : 0) - PADS_LEAST;
+    // The contents of the part with Announce: it is squeezed while the sheet has an older height. Announce as low as beside two rows of
+    // shortcuts: it may be as high as they are (`layout`), and they get what the sheet leaves
+    const most = $('stage').clientHeight - $('now').offsetHeight - parseFloat(css.paddingTop) - parseFloat(css.paddingBottom) - $('np').offsetHeight - gap
+      - (under ? $('side').scrollHeight - Math.max(0, $('ann').offsetHeight - PADS_LEAST) + gap : 0) - PADS_LEAST;
+    room = { at, most };
+    return most;
   }
-  const sheetHeight = () => Math.max(SHEET_LEAST, Math.min(sheetMost(), local.sheet.h || sheetDefaultHeight(innerHeight)));
-  /** How the sheet is shown: folded where the window is too low for it beside the shortcuts, whatever was chosen on a higher one. */
-  const sheetMode = () => local.sheet.mode === 'open' && (innerHeight < 500 || sheetMost() < SHEET_LEAST) ? 'collapsed' : local.sheet.mode;
-  /** Unfold it: to the whole page where there is no room for both. */
-  function openSheet() { local.sheet.mode = 'open'; if (sheetMode() === 'collapsed') local.sheet.mode = 'max'; }
+  const sheetHeight = () => Math.max(SHEET_LEAST, Math.min(sheetMost(), sheetMax(), local.sheet.h || sheetDefaultHeight(innerHeight)));
+  /**
+   * How the sheet is shown. Open, in a window too low for it beside the shortcuts, it is folded, or over the page when it was opened there
+   * (`sheetOver`): what was chosen is kept for a higher window.
+   */
+  function sheetMode() {
+    if (local.sheet.mode !== 'open' || innerWidth < 600 || innerHeight >= 500 && sheetMost() >= SHEET_LEAST) { sheetOver = false; return local.sheet.mode; }
+    return sheetOver ? 'max' : 'collapsed';
+  }
+  function openSheet() { local.sheet.mode = 'open'; sheetOver = true; sheetMode(); }   // over the page only where there is no room now
   function drawSheet() {
     const dock = $('dock');
     const show = sheetOn() && local.view === 'game';
@@ -2553,7 +2570,7 @@ function main() {
       }).join('');
       // Maximized: two columns, split where the rows are about even.
       let cols = [groups];
-      if (local.sheet.mode === 'max' && groups.length > 1) {
+      if (sheetMode() === 'max' && groups.length > 1) {
         let best = 1, half = (all.length + groups.length) / 2, acc = 0, diff = Infinity;
         for (let i = 0; i < groups.length - 1; i++) { acc += groups[i].rows.length + 1; if (Math.abs(acc - half) < diff) { diff = Math.abs(acc - half); best = i + 1; } }
         cols = [groups.slice(0, best), groups.slice(best)];
@@ -2742,7 +2759,7 @@ function main() {
     b.onclick = () => {
       const m = b.dataset.size;
       if (m === 'open') local.sheet.h = null;   // the default size
-      if (m === 'open') openSheet(); else local.sheet.mode = m;
+      if (m === 'open') openSheet(); else if (m === 'collapsed' && sheetMode() === 'max' && local.sheet.mode === 'open') sheetOver = false; else local.sheet.mode = m;
       saveSheet(); render();
       if (m !== 'collapsed') requestAnimationFrame(() => { $('rows').scrollTop = $('rows').scrollHeight; });
     };
@@ -2750,7 +2767,7 @@ function main() {
   $('paper').insertAdjacentHTML('beforebegin', '<div class="edge" id="edge"></div>');
   for (const el of [$('grip'), $('edge')]) {
     el.addEventListener('pointerdown', e => {
-      if (local.sheet.mode !== 'open') return;
+      if (sheetMode() !== 'open') return;
       e.preventDefault();
       el.setPointerCapture(e.pointerId);
       const y0 = e.clientY, h0 = sheetHeight();
