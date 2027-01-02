@@ -3892,10 +3892,10 @@ function main() {
     if (heldDown) drawIn(50); else setTimeout(() => { if (press === null) tooLong = false; }, 500);   // the click comes first
   });
 
-  // an end that is never told, as of what is let go of in another window, presses nothing, and the next press counts: the window is left, or
-  // the mouse moves with no button down. A finger's is known when the next one comes (`isPrimary` above)
+  // an end that is never told, as of what is let go of in another window, presses nothing, and the next press counts: the window is left with
+  // the space bar down, or the mouse moves with no button down. A finger's is known when the next one comes (`isPrimary` above)
   const lostPress = () => { if (press === null) return; press = null; tooLong = false; if (heldDown) drawIn(50); };
-  addEventListener('blur', lostPress);
+  addEventListener('blur', () => { if (press === ' ') lostPress(); });   // the click of a pointer that is down still comes (#1010)
   addEventListener('pointermove', e => { if (e.pointerId === press && !e.buttons) lostPress(); });
 
   /** Under the lane chosen in the drawer: how long it is and what is left (RW-28). */
