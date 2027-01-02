@@ -136,7 +136,7 @@ corner.
 
 **The standard game** is what most tests start from:
 
-1. Reset, and open the desk. → **In-game** has the seven shortcuts of **Hockey** by itself.
+1. Reset, and open the desk. → **In-game** has the eight shortcuts of **Hockey** by itself.
 2. In **Media**, click the lane **Home goal** in the column **LANES**. Click a goal song and press **E**. Do it for three songs.
 3. The same for **Break music** with four songs, and for **Penalty** with one.
 4. In **Sessions**, write `UAT` under **Save as** and press **Save as**. Later you get it all back with **New game** on that
@@ -190,7 +190,7 @@ Covers: DC-22, DC-42, DC-43, DC-152, RP-01, RP-62, RP-66, RP-70
 Needs: a reset (1.6).
 
 1. Open **In-game**. → You are asked nothing, and there is nothing to set up.
-2. Look at it. → Seven shortcuts: Home goal (twice as wide), Away goal, Penalty, Power play, Break music,
+2. Look at it. → Eight shortcuts: Home goal (twice as wide), Away goal, Penalty, Power play, Organ, Break music,
    Intermission and, last, the sound effect Crowd SFX. Each has its own colour and icon and says **Nothing cued**.
 3. Look for technical words. → No layer numbers, no channels, no commands anywhere.
 4. Press **Home goal**. → A message says that nothing is cued. Nothing breaks.
@@ -2612,6 +2612,11 @@ nowhere but to its probes, no music plays, and nobody has earbuds in.
 
 **At a real game** (last)
 20. One whole game with the box as the only player. → **Pass**: no silence that was not meant, no restart, and the numbers of steps 5, 7, 15 and 17 hold.
+
+**The sounds that come with it** (by ear, on the PA; can be done before step 20)
+21. On a newly written card, press **Goal horn**, **Air horn**, **Cheer** and **Applause**, one at a time, and then **Organ** eight times, each when the last has ended. → **Pass**: each horn and crowd sounds like
+   a real one. The organ sounds like an arena's organ, and plays eight different tunes: Entry of the Gladiators, the Mexican Hat Dance, La Cucaracha and five of our own. All are about as loud as the
+   songs. Press **Organ** during break music. → The music goes on after the tune. **The owner says yes or no to each sound**, on #1018.
 
 ### G15. Empty the box **[HW] [2 PC]**
 
