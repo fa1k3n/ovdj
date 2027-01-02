@@ -29,6 +29,17 @@ concurrency:
 env:
   CARGO_INCREMENTAL: 0
   CARGO_TERM_COLOR: never
+  # dnf that hangs on a mirror stood until the job was cancelled, and said nothing (#1016). The packages are fetched within 3 minutes, three times at the
+  # most, what is there already is kept, and then they are installed. In a step: eval "$TOOLS"; tools git tar
+  TOOLS: |
+    tools() {
+      grep -q '^minrate' /etc/dnf/dnf.conf || printf 'timeout=15\nminrate=100k\nretries=3\n' >> /etc/dnf/dnf.conf
+      for n in 1 2 3; do
+        timeout 180 dnf -y install --downloadonly "$@" && { dnf -y -q install "$@"; return; }
+        echo "::warning::dnf did not fetch the packages (try $n of 3)"
+      done
+      return 1
+    }
 
 jobs:
   wanted:
@@ -85,7 +96,7 @@ jobs:
     steps:
       - name: Tools
         run: >
-          dnf -y -q install git tar zstd cargo rust gcc-c++ cmake alsa-lib-devel hidapi-devel pkgconf-pkg-config
+          eval "$TOOLS"; tools git tar zstd cargo rust gcc-c++ cmake alsa-lib-devel hidapi-devel pkgconf-pkg-config
       - uses: actions/checkout@v4
       - uses: actions/cache/restore@v4
         with:
@@ -109,10 +120,10 @@ jobs:
       - name: The portable kit (#147)
         if: matrix.arch == 'aarch64'
         run: |
-          dnf -y -q install python3-numpy python3-pillow flac NetworkManager firewalld
+          eval "$TOOLS"; tools python3-numpy python3-pillow flac NetworkManager firewalld
           packaging/kit/samples.py /tmp/kit
           packaging/kit/test.sh target/release/ovdj-engine /tmp/kit
-          dnf -y -q install openssl dosfstools exfatprogs ntfsprogs
+          eval "$TOOLS"; tools openssl dosfstools exfatprogs ntfsprogs
           python3 packaging/kit/test_update.py
           python3 packaging/kit/test_usb.py
           python3 packaging/kit/test_empty.py
@@ -123,7 +134,7 @@ jobs:
         run: |
           python3 packaging/kit/test_load.py
           python3 packaging/kit/test_level.py
-          dnf -y -q install pulseaudio pulseaudio-utils alsa-plugins-pulseaudio
+          eval "$TOOLS"; tools pulseaudio pulseaudio-utils alsa-plugins-pulseaudio
           # the home folder that GitHub gives is not root's own, and pulseaudio does not start with that
           export HOME=/root XDG_RUNTIME_DIR=/run/ovdj-ci; mkdir -m 700 "$XDG_RUNTIME_DIR"
           pulseaudio --daemonize --exit-idle-time=-1 -n -L module-native-protocol-unix -L "module-null-sink sink_name=first"
@@ -150,7 +161,7 @@ jobs:
     steps:
       - name: Tools
         run: >
-          dnf -y -q install git tar zstd ccache cargo rust gcc-c++ cmake ninja-build alsa-lib-devel hidapi-devel pkgconf-pkg-config
+          eval "$TOOLS"; tools git tar zstd ccache cargo rust gcc-c++ cmake ninja-build alsa-lib-devel hidapi-devel pkgconf-pkg-config
           qt6-qtbase-devel qt6-qtdeclarative-devel qt6-qttools-devel
           python3 nodejs google-noto-sans-fonts google-noto-sans-mono-fonts dosfstools mtools
       - uses: actions/checkout@v4
@@ -239,11 +250,11 @@ jobs:
     needs: wanted
     if: needs.wanted.outputs.run == 'true' && !inputs.nightly
     runs-on: ubuntu-latest
-    timeout-minutes: 10
+    timeout-minutes: 15   # three tries of 3 minutes for the tools (#1016)
     container: registry.fedoraproject.org/fedora:45
     steps:
       - name: Tools
-        run: dnf -y -q install git cargo cargo-deny
+        run: eval "$TOOLS"; tools git cargo cargo-deny
       - uses: actions/checkout@v4
       - name: Known vulnerabilities
         run: cargo deny --locked --workspace check advisories
@@ -293,7 +304,7 @@ jobs:
     steps:
       - name: Tools
         run: >
-          dnf -y -q install git tar zstd cargo rust clippy gcc-c++ cmake alsa-lib-devel pkgconf-pkg-config
+          eval "$TOOLS"; tools git tar zstd cargo rust clippy gcc-c++ cmake alsa-lib-devel pkgconf-pkg-config
       - uses: actions/checkout@v4
       - uses: actions/cache/restore@v4
         with:
@@ -328,7 +339,7 @@ jobs:
     steps:
       - name: Tools
         run: >
-          dnf -y -q install git tar zstd cargo rust gcc-c++ cmake alsa-lib-devel hidapi-devel pkgconf-pkg-config python3 procps-ng
+          eval "$TOOLS"; tools git tar zstd cargo rust gcc-c++ cmake alsa-lib-devel hidapi-devel pkgconf-pkg-config python3 procps-ng
       - uses: actions/checkout@v4
       - uses: actions/cache/restore@v4
         with:
@@ -371,7 +382,7 @@ jobs:
     steps:
       - name: Tools
         run: >
-          dnf -y -q install git tar zstd cargo rust llvm gcc-c++ cmake alsa-lib-devel hidapi-devel pkgconf-pkg-config typescript
+          eval "$TOOLS"; tools git tar zstd cargo rust llvm gcc-c++ cmake alsa-lib-devel hidapi-devel pkgconf-pkg-config typescript
       - uses: actions/checkout@v4
       - name: Coverage
         continue-on-error: true
