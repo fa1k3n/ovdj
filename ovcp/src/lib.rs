@@ -39,6 +39,7 @@ pub mod instance;
 #[cfg(all(unix, feature = "server"))]
 pub mod kit;
 pub mod line;
+mod lately;
 pub mod loan;
 #[cfg(all(feature = "server", feature = "sound"))]
 pub mod loudness;

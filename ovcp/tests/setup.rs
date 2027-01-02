@@ -93,6 +93,69 @@ fn whoever_guesses_pins_does_not_fill_the_log() {
     assert_eq!(log.lines().filter(|l| l.contains("pairing refused")).count(), 5, "{log}");
 }
 
+/// The log says how each connection ended: one that the device closed, one that broke, one that Engine closed, over TCP and WebSocket.
+/// Requirements: RP-246.
+#[test]
+fn the_log_says_why_each_connection_ended() {
+    use std::io::{BufRead, BufReader, Read, Write};
+    use std::net::TcpStream;
+    let dir = tempfile::tempdir().unwrap();
+    let (setup, log) = (dir.path().join("default.toml"), dir.path().join("log"));
+    std::fs::write(&setup, "").unwrap();
+    let free = || std::net::TcpListener::bind("127.0.0.1:0").unwrap().local_addr().unwrap().port();
+    let (tcp, ws) = (free(), free());
+    let mut c = Command::new(env!("CARGO_BIN_EXE_ovdj-engine"));
+    c.arg("--config").arg(&setup).arg("--data").arg(dir.path().join("data")).args(["--ws", &format!("127.0.0.1:{ws}"), "--listen", &format!("127.0.0.1:{tcp}")]);
+    let mut engine = c.stderr(std::fs::File::create(&log).unwrap()).spawn().unwrap();
+    let wait = |ms| std::thread::sleep(std::time::Duration::from_millis(ms));
+    // each one comes when the one before it has gone, so the numbers are known: #1, #2 …
+    let ended = |n: u32| {
+        (0..400).find_map(|_| {
+            wait(50);
+            let log = std::fs::read_to_string(&log).unwrap();
+            log.lines().find_map(|l| l.strip_prefix(&format!("#{n} disconnected: ")).map(String::from))
+        })
+    };
+    let come = |port: u16| (0..200).find_map(|_| TcpStream::connect(("127.0.0.1", port)).inspect_err(|_| wait(50)).ok()).unwrap();
+    let web = || {
+        let mut sock = come(ws);
+        let ask = format!("GET /ovcp HTTP/1.1\r\nHost: 127.0.0.1:{ws}\r\nConnection: Upgrade\r\nUpgrade: websocket\r\nSec-WebSocket-Version: 13\r\nSec-WebSocket-Key: dGhlIHNhbXBsZSBub25jZQ==\r\n\r\n");
+        sock.write_all(ask.as_bytes()).unwrap();
+        let mut line = String::new();
+        BufReader::new(sock.try_clone().unwrap()).read_line(&mut line).unwrap();
+        assert!(line.contains(" 101 "), "{line}");
+        sock
+    };
+    let mut told = Vec::new();
+    let mut sock = come(tcp);
+    sock.write_all(b"PING\r\n").unwrap();
+    let _ = sock.read(&mut [0; 64]);
+    drop(sock);
+    told.push(ended(1));
+    let mut sock = come(tcp);
+    sock.write_all(b"BYE\r\n").unwrap();
+    told.push(ended(2));
+    let mut sock = come(tcp);
+    let _ = sock.write_all(&vec![b'x'; 40 << 20]);
+    told.push(ended(3));
+    // a close frame, masked as a browser's are, and then an end without one
+    web().write_all(&[0x88, 0x80, 0, 0, 0, 0]).unwrap();
+    told.push(ended(4));
+    drop(web());
+    told.push(ended(5));
+    let (quiet, hushed) = (come(tcp), web());
+    told.push(ended(6));
+    told.push(ended(7));
+    drop((quiet, hushed));
+    let _ = (engine.kill(), engine.wait());
+    let log = std::fs::read_to_string(&log).unwrap();
+    let silent = "closed here, as nothing was heard from it for 15 s";
+    let want = ["the device closed it", "closed here, as it said BYE", "closed here, as it sent a line that is too long", "the device closed it", "the connection broke", silent, silent];
+    for (n, (said, want)) in told.iter().zip(want).enumerate() {
+        assert!(said.as_deref().is_some_and(|s| s.starts_with(want)), "#{}: {said:?}, not {want}: {log}", n + 1);
+    }
+}
+
 /// Requirements: RP-44. The game that `default.toml` names is for the first start: later it is the one that was chosen, or none (#866).
 #[cfg(unix)]
 #[test]

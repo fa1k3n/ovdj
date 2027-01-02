@@ -17,6 +17,7 @@ use crate::gametype;
 use crate::grid::Grid;
 use crate::health::{self, Health};
 use crate::instance::Saved;
+use crate::lately::Lately;
 use crate::line::{
     self, Addr, AutomationOp, Command, GameTypeOp, LaneOp, NetworkOp, OutputLevel, PairWith, PasswordOp, Refusal, Secret, ServiceOp, SessionOp,
     ShowWhat, StreamingOp, Then, Topic, UpdateOp, Uses, VenueOp,
@@ -196,19 +197,6 @@ struct Client {
     healthy: bool,
     /// Its device was forgotten: the connection is being closed, and what it still sends is not done.
     over: bool,
-}
-
-/// A device that has just paired (#1024). When the connection ends before the answer is there, the PIN is spent and the device has no token:
-/// the same line again, word for word and from the same address, gets the same answer, for as long as any reply is remembered.
-struct Lately {
-    req: String,
-    /// The line without its `REQ`: the PIN or the code, and the name.
-    text: String,
-    from: String,
-    secure: bool,
-    token: String,
-    lines: Vec<String>,
-    at: u64,
 }
 
 /// A command with a `REQ` whose reply comes with [`Hub::spotify_done`]: sent again meanwhile it does not run twice, and the
@@ -393,7 +381,7 @@ pub struct Hub {
     /// Pairings refused, for the log (#802).
     refused: Seldom,
     /// Who has paired in the last minute.
-    lately: Vec<Lately>,
+    lately: Lately,
     /// It is said that wrong passwords have closed that way in.
     told_shut: Option<(String, bool)>,
     /// The lanes that play what a Volunteer started.
@@ -465,7 +453,7 @@ impl Hub {
             sound_port: None,
             secure_ports: None,
             refused: Seldom::after(5),
-            lately: Vec::new(),
+            lately: Lately::new(REMEMBER_MS),
             told_shut: None,
             volunteers: HashSet::new(),
             coming_is_a_volunteers: false,
@@ -980,7 +968,8 @@ impl Hub {
             let key = self.key(id);
             self.replies.entry(key).or_default().insert(req.clone(), (reply.clone(), now));
             if pairs && done {
-                self.remember_paired(id, req, &r.text, &reply, now);
+                let c = &self.clients[&id];
+                self.lately.keep(req, &r.text, &c.from, c.secure, &reply, now);
             }
         }
         out.lines.extend(reply.into_iter().map(|l| (id, l)));
@@ -1931,24 +1920,16 @@ impl Hub {
         }
     }
 
-    /// What this connection is answered when it asks to be paired as one that was a moment ago, and it is let in as that device.
+    /// What this connection is answered when it asks to be paired as one that was a moment ago (#1024), and it is let in as that device.
     fn paired_lately(&mut self, id: Id, req: &str, text: &str) -> Option<Vec<String>> {
         let c = &self.clients[&id];
-        let (from, secure, now) = (c.from.clone(), c.secure, self.at);
-        let same = |l: &&Lately| l.req == req && l.text == text && l.from == from && l.secure == secure && now.saturating_sub(l.at) < REMEMBER_MS;
-        let (token, lines) = self.lately.iter().find(same).map(|l| (l.token.clone(), l.lines.clone()))?;
+        let secure = c.secure;
+        let (token, lines) = self.lately.answer(req, text, &c.from, secure, self.at)?;
         // not when it has been forgotten since
         let (name, role) = self.pairing.screen(&token, secure).map(|s| (s.name.clone(), s.role))?;
         self.let_in_as(id, &name, &token, role);
         eprintln!("the device {name:?} had not heard that it was paired, and is told again");
         Some(lines)
-    }
-
-    fn remember_paired(&mut self, id: Id, req: &str, text: &str, lines: &[String], now: u64) {
-        let token = lines.last().and_then(|l| serde_json::from_str::<Value>(l).ok()).and_then(|v| Some(v["token"].as_str()?.to_string()));
-        let Some((token, c)) = token.zip(self.clients.get(&id)) else { return };
-        let (req, text, lines) = (req.into(), text.into(), lines.to_vec());
-        self.lately.push(Lately { req, text, from: c.from.clone(), secure: c.secure, token, lines, at: now });
     }
 
     /// A screen has paired by a PIN or a link, with a name of its own: the reply's JSON.
@@ -3315,7 +3296,7 @@ impl Hub {
         for m in self.replies.values_mut() {
             m.retain(|_, (_, at)| now.saturating_sub(*at) < REMEMBER_MS);
         }
-        self.lately.retain(|l| now.saturating_sub(l.at) < REMEMBER_MS);
+        self.lately.forget_old(now);
         out
     }
 }
@@ -5417,70 +5398,6 @@ mod tests {
     fn worked(h: &mut Hub, mut out: Out, done: Done) -> Vec<String> {
         assert!(lines(&out).is_empty() && out.jobs.len() == 1, "{:?}", lines(&out));
         lines(&h.spotify_done(out.jobs.remove(0), done, 0)).into_iter().map(String::from).collect()
-    }
-
-    /// The connection ends before the answer is there: the PIN is spent, and the device asks again.
-    /// Requirements: RP-245.
-    #[test]
-    fn a_device_that_did_not_hear_that_it_was_paired_is_told_again() {
-        let (mut h, ..) = boxed();
-        let phone = |h: &mut Hub, from: &str| h.connect_by(false, true, false, from);
-        for (role, n) in [(Role::Viewer, 0), (Role::Volunteer, 1), (Role::Dj, 2)] {
-            let (pin, name) = (h.pairing.pin_as(role, None, 0).0.unwrap(), format!("Phone{n}"));
-            let line = format!("REQ w9-{n} PAIR {pin} {name}");
-            let first = phone(&mut h, "10.42.0.7");
-            let was = h.line(first, &line, 0);
-            let token = json_of(&was)["token"].as_str().unwrap().to_string();
-            h.disconnect(first);
-            let known = h.pairing.screens().len();
-            // from elsewhere, with another REQ or for another name it is a PIN that is spent, as ever
-            let (far, near) = (phone(&mut h, "10.42.0.8"), phone(&mut h, "10.42.0.7"));
-            assert!(lines(&h.line(far, &line, 1))[0].contains(" 403 PAIR ERROR"));
-            assert!(lines(&h.line(near, &format!("REQ w9-9{n} PAIR {pin} {name}"), 1))[0].contains(" 403 PAIR ERROR"));
-            let out = h.line(near, &line, REMEMBER_MS - 1);
-            assert_eq!(lines(&out), lines(&was), "{role:?}");
-            assert_eq!(h.pairing.screens().len(), known, "it is paired once");
-            // and it is in, on this connection and with its token on the next
-            assert_eq!(h.clients[&near].role, Some(role));
-            let next = phone(&mut h, "10.42.0.7");
-            assert_eq!(json_of(&h.line(next, &format!("HELLO 0.1 {name} TOKEN {token}"), REMEMBER_MS - 1))["role"], role.as_str());
-            h.disconnect(far);
-        }
-    }
-
-    /// Requirements: RP-245.
-    #[test]
-    fn a_pairing_is_told_again_for_a_minute_and_not_when_it_is_forgotten() {
-        for forgotten in [false, true] {
-            let (mut h, laptop, _) = boxed();
-            let pin = h.pairing.pin_as(Role::Dj, None, 0).0.unwrap();
-            let line = format!("REQ a PAIR {pin} Phone");
-            let first = h.connect_by(false, true, false, "10.42.0.7");
-            h.line(first, &line, 0);
-            h.disconnect(first);
-            if forgotten {
-                h.line(laptop, "UNPAIR Phone", 1);
-            }
-            let again = h.connect_by(false, true, false, "10.42.0.7");
-            let out = h.line(again, &line, if forgotten { 2 } else { REMEMBER_MS });
-            assert!(lines(&out)[0].contains(" 403 PAIR ERROR") && h.clients[&again].role.is_none(), "{forgotten}");
-        }
-    }
-
-    /// What the log says of a connection that is closed here.
-    /// Requirements: RP-246.
-    #[test]
-    fn a_connection_is_closed_for_a_reason() {
-        let (mut h, laptop, paired) = boxed();
-        let hello = format!("HELLO 0.1 Laptop TOKEN {}", paired["token"].as_str().unwrap());
-        h.line(laptop, &hello, 0);
-        let again = h.connect_by(false, true, true, "");
-        assert_eq!(h.line(again, &hello, 0).close, [(laptop, "the same device has come again on another connection")]);
-        let pin = h.pairing.pin_as(Role::Viewer, None, 0).0.unwrap();
-        let phone = h.connect_by(false, true, false, "");
-        h.line(phone, &format!("PAIR {pin} Phone"), 0);
-        assert_eq!(h.line(again, "UNPAIR Phone", 0).close, [(phone, "its device was forgotten")]);
-        assert_eq!(h.line(again, "BYE", 0).close, [(again, "it said BYE")]);
     }
 
     /// Requirements: RP-238.

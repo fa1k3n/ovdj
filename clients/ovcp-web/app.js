@@ -991,7 +991,7 @@ function main() {
       try { said = JSON.parse(h.line); } catch (e) { /* an older server */ }
       setRights(said);
       if (access === 'none') return letMeIn();
-      linkCode = ''; asks(null);   // it is in already, and the code is left for somebody else
+      linkCode = ''; asking.forget();   // it is in already, and the code is left for somebody else
       $('pairview').hidden = true;
       const st = await send('SUBSCRIBE');
       S.duck = {};
@@ -1022,25 +1022,15 @@ function main() {
   }
 
   // ---------- pairing (setup: shown only on a screen the server does not know yet) ----------
-  /** What was last asked with a PIN or a code, until its answer has come. The connection may end first, and then the PIN is spent and this
-   * device has no token (#1024): so the same is asked again, after a reload too, and the engine, which knows its REQ ID, gives the same answer. */
-  let asked = null;
-  try { asked = JSON.parse(sessionStorage.getItem('rinkdj.asked') || 'null'); } catch (e) { /* none */ }
-  function asks(a) {
-    asked = a;
-    try { if (a) sessionStorage.setItem('rinkdj.asked', JSON.stringify(a)); else sessionStorage.removeItem('rinkdj.asked'); } catch (e) { /* this page alone knows it */ }
-  }
-  const unanswered = () => asked && Date.now() - asked.at < REMEMBER_MS;
+  const asking = new Asking(send, REMEMBER_MS, sessionStorage);   // asking.js
   /** Ask to be paired, and be it if the answer says so. Throws when no answer came: it is asked again when there is a connection. */
-  const BY_LINK = /^PAIR \S{16} /;
   async function askToPair(cmd) {
-    if (!unanswered() || asked.cmd !== cmd) asks({ cmd, id: Array.from(crypto.getRandomValues(new Uint8Array(16)), b => b.toString(16).padStart(2, '0')).join(''), at: Date.now() });
-    const r = await send(cmd, asked.id);
-    asks(null);
-    if (r.code === 201) {
+    const r = await asking.ask(cmd);
+    if (r.code === 201 && !r.taken) {
+      r.taken = true;   // two may have asked
       const p = JSON.parse(r.line);
       letIn(p);
-      if (p.left || BY_LINK.test(cmd)) sayLetIn(p);
+      if (p.left || Asking.byLink(cmd)) sayLetIn(p);
       $('pairerr').textContent = '';
       await start();
     }
@@ -1049,11 +1039,12 @@ function main() {
   const PIN_SAYS = code => code === 503 ? tr('Too many wrong PINs. Pairing is closed for a while, at most an hour: a device that is in shows how long.') : tr('Wrong PIN. Look again: it changes every 5 minutes and after each pairing.');
   /** The engine does not know this device: what was asked and not answered, a link's code, or else the PIN. */
   async function letMeIn() {
-    if (!unanswered()) { asks(null); return linkCode ? pairByLink() : showPair(); }
-    const byLink = BY_LINK.test(asked.cmd), r = await askToPair(asked.cmd).catch(() => null);
+    const late = asking.late;
+    if (!late) { linkCode = linkCode || asking.forget(); return linkCode ? pairByLink() : showPair(); }
+    const r = await askToPair(late).catch(() => null);
     if (!r || r.code === 201) return;
     showPair();
-    $('pairerr').textContent = byLink ? LINK_SAYS() : PIN_SAYS(r.code);
+    $('pairerr').textContent = Asking.byLink(late) ? LINK_SAYS() : PIN_SAYS(r.code);
   }
   function showPair() {
     backoff = 500;

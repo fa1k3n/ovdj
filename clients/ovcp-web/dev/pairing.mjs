@@ -90,6 +90,23 @@ try {
     await p.context().close();
   }
   {
+    // Pair is pressed when there is contact again and before HELLO is answered: one line is sent, and the button works after it
+    const p = await phone();
+    await p.fill('#pin', '111111'); await p.fill('#pairname', 'Hasty');
+    await get('/fake/lag?ms=1500');
+    const n = await count('HELLO'), asked = await count('PAIR');
+    await get('/fake/drop?ms=300');
+    for (let i = 0; i < 100 && await count('HELLO') === n; i++) await p.waitForTimeout(50);
+    await p.tap('#pairgo');
+    await p.waitForFunction(() => document.getElementById('pairerr').textContent.startsWith('Wrong PIN'), null, { timeout: 8000 });
+    await p.waitForTimeout(300);
+    check(await count('PAIR') === asked + 1 && await p.isEnabled('#pairgo'), 'Pair pressed just as contact is back: asked once, and it can be pressed again');
+    await get('/fake/lag?ms=0');
+    await p.fill('#pin', '123456'); await p.tap('#pairgo');
+    await connected(p);
+    await p.context().close();
+  }
+  {
     // a phone that sleeps runs nothing, and hears nothing; its connection is there when it wakes
     const p = await phone();
     await p.fill('#pin', '123456'); await p.fill('#pairname', 'Sleeper'); await p.tap('#pairgo');
