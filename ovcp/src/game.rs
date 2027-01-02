@@ -225,6 +225,10 @@ pub struct Game {
     pub time: GameTime,
     /// The game time was last set by hand: no report has come since.
     pub time_set: bool,
+    /// The period or the clock was, and not only the score: the format then says where the period is.
+    pub clock_set: bool,
+    /// Somebody stopped the clock, and it has not been started since: another format does not start it, though the arena's goes (#999).
+    pub halted: bool,
     /// The scoreboard's input, when one is wired.
     pub board: Option<Board>,
     /// How this game is played (#289), and the venue's own formats beside those built in.
@@ -334,16 +338,28 @@ impl Game {
     }
 
     /// This game is played so from now on. The game goes on where it is: an overtime stays one, and what OVR has
-    /// said is read again with the new format, unless the game time was set by hand since.
+    /// said is read again with the new format, unless the game time was set by hand since. The same format again changes nothing.
     pub fn play_as(&mut self, f: Format) -> Vec<Event> {
+        if f == self.format {
+            return Vec::new();
+        }
         let (link, before) = (self.link(), self.shown());
+        let over = self.time.is_over(&self.format);
         let was = std::mem::replace(&mut self.format, f);
         if self.time.period > was.periods {
             self.time.period = self.time.period - was.periods + self.format.periods;
         }
-        self.time.span = None;
+        // the site's period stays for as long as the game time is the site's, also while it does not answer (#959)
+        if self.clock_set || !self.by_site() {
+            self.time.span = None;
+        }
         if let Some(page) = &self.page {
             self.site_time = Some(GameTime::from_page(page, None, &self.format));
+        }
+        // a clock that was past the end of a period made too short by mistake is within it again, and the arena's goes; one that was
+        // stopped by hand stands
+        if over && !self.halted && self.gametime == Some(TimeAdapter::Gpio) {
+            self.as_the_board();
         }
         self.take_site(&link, &before, !self.time_set, false)
     }
@@ -494,7 +510,7 @@ impl Game {
         self.named = (was.home, was.away);
         if let Some(t) = was.time.filter(|_| self.by_site()) {
             self.time = t.clone();
-            self.from = None;
+            (self.from, self.clock_set) = (None, false); // what was saved as set by hand was before the site said this (#999)
             self.site_time = Some(t);
         }
     }
@@ -594,6 +610,7 @@ impl Game {
                 self.hand = (home, away);
                 self.hand_set = (self.hand_set.0 || names.0, self.hand_set.1 || names.1);
                 self.time_set |= time;
+                self.clock_set |= s.period.is_some() || s.clock.is_some();
                 let gone = self.gone();
                 // a new period or another time while the scoreboard runs: it goes on from there
                 let goes = self.gametime == Some(TimeAdapter::Gpio) && self.board.is_some_and(|b| b.running == Some(true));
@@ -625,6 +642,7 @@ impl Game {
                         }
                     }
                 }
+                self.halted = self.time.running != Some(true) && (self.halted || s.run == Some(false));
                 let mut again = false;
                 if s.period.is_some() || s.clock.is_some() || s.run.is_some() {
                     // the same second as before: what had gone of it has gone
@@ -742,7 +760,7 @@ impl Game {
             if let Some(t) = self.site_time.as_ref().filter(|_| time && self.gametime.and_then(TimeAdapter::source).is_some()) {
                 self.time = t.clone();
                 self.from = None;
-                self.time_set = false;
+                (self.time_set, self.clock_set) = (false, false);
             }
             if data && self.matchdata.is_some() {
                 out.extend(self.take_record());
@@ -792,6 +810,7 @@ impl Game {
         };
         self.from = self.from.take().filter(|_| !self.by_site());
         self.time_set &= !self.by_site();
+        self.clock_set &= self.time_set;
         self.hand = (None, None);
         self.hand_set = (false, false);
         let mut events = vec![ev("MATCHGAME", self.json())];
@@ -1006,6 +1025,7 @@ impl Game {
 
     /// The scoreboard starts: the first period, the next one after a break, or the game goes on.
     fn play_starts(&mut self) {
+        self.halted = false;
         let f = &self.format;
         let period = self.time.period;
         let over = self.time.is_over(f);
@@ -1023,7 +1043,9 @@ impl Game {
 
     fn set_run(&mut self, period: Option<u32>, run: bool) {
         let set = crate::line::MatchSet { period, run: Some(run), ..Default::default() };
+        let halted = self.halted;
         self.apply(&MatchOp::Set(set)).expect("the clock can always be set");
+        self.halted &= halted; // that was the scoreboard, and nobody here
     }
 
     /// A fetch failed; after [`FAILS`] in a row, `OVR` says not connected and the sections it feeds are `stale`: they
@@ -1275,6 +1297,79 @@ mod tests {
         // OVR's clock is within the period, as before
         g.page(Source::Ovr, "1", Page { period: Some(2), clock: Some("05:00".into()), ..Page::default() });
         assert_eq!((said(&g), g.json()["span"].clone()), (("25:00".into(), "15:00".into()), Value::Null));
+    }
+
+    /// Requirements: RP-216. Another format while the site does not answer, and the same one again (#959).
+    #[test]
+    fn a_format_takes_the_sites_period_only_from_a_game_time_by_hand() {
+        let (halves, other) = (
+            Format { name: "2×30".into(), periods: 2, length: 1800, ..Format::default() },
+            Format { name: "2×28".into(), periods: 2, length: 1680, ..Format::default() },
+        );
+        let game = || {
+            let mut g = from_ovr();
+            g.format = halves.clone();
+            g.game = Some("1".into());
+            g.page(
+                Source::Ovr,
+                "1",
+                Page { period: Some(2), regular: 2, clock: Some("28:00".into()), total: true, span: Some((1500, 1500)), ..Page::default() },
+            );
+            g
+        };
+        let left = |g: &Game| g.time.left(&g.format).map(mmss);
+        let mut g = game();
+        for _ in 0..FAILS {
+            g.failed(Source::Ovr, "1");
+        }
+        assert!(!g.connected);
+        // the score put right meanwhile says nothing of the clock
+        g.apply(&MatchOp::Set(MatchSet { home: Some(3), ..Default::default() })).unwrap();
+        g.play_as(other.clone());
+        assert_eq!((left(&g), g.time.span), (Some("22:00".into()), Some((1500, 1500))), "the site's, though it does not answer");
+        // by hand: the same format is no news, and another one takes over
+        let by_hand: [fn(&mut Game); 2] = [
+            |g| drop(g.feed((None, None)).unwrap()),
+            |g| drop(g.apply(&MatchOp::Set(MatchSet { clock: Some("28:00".into()), ..Default::default() })).unwrap()),
+        ];
+        for hand in by_hand {
+            let mut g = game();
+            hand(&mut g);
+            assert!(g.play_as(halves.clone()).is_empty());
+            assert!(g.apply(&MatchOp::SaveFormat(halves.clone())).unwrap().1.iter().all(|e| e.name == "MATCHFORMATS"));
+            assert_eq!(left(&g), Some("22:00".into()));
+            g.play_as(other.clone());
+            assert_eq!((left(&g), g.time.span), (Some("28:00".into()), None), "its 2nd period begins at 28:00");
+        }
+    }
+
+    /// Requirements: RP-210. A short format chosen by mistake while the arena's clock stands, and put right when it goes (#959).
+    #[test]
+    fn a_format_put_right_goes_on_as_the_arena_does() {
+        let mut g = on_the_board();
+        let long = g.format.clone();
+        at(&mut g, 0, true);
+        at(&mut g, 17 * 60, false);
+        g.play_as(Format::built_in()[1].clone());
+        assert_eq!(at(&mut g, 1030, true), (1, "17:00".into(), Some(false)));
+        g.play_as(long);
+        assert_eq!(at(&mut g, 1040, None), (1, "17:10".into(), Some(true)));
+        // stopped by hand, it stands over the same detour (#999), until the arena's starts anew
+        let (short, long) = (Format::built_in()[1].clone(), g.format.clone());
+        g.apply(&MatchOp::Set(MatchSet { run: Some(false), ..Default::default() })).unwrap();
+        for (now, f) in [(1040, &short), (1042, &long)] {
+            g.play_as(f.clone());
+            assert_eq!(at(&mut g, now + 1, None), (1, "17:10".into(), Some(false)));
+        }
+        g.play_as(short);
+        at(&mut g, 1044, false);
+        at(&mut g, 1045, true);
+        g.play_as(long);
+        assert_eq!(at(&mut g, 1055, None), (1, "17:20".into(), Some(true)), "the arena has started since");
+        // one that was stopped by hand stands, whatever the format
+        g.apply(&MatchOp::Set(MatchSet { clock: Some("01:00".into()), run: Some(false), ..Default::default() })).unwrap();
+        g.play_as(Format::built_in()[1].clone());
+        assert_eq!(at(&mut g, 1050, None), (1, "01:00".into(), Some(false)));
     }
 
     /// Requirements: RP-210.

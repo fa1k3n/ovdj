@@ -98,6 +98,11 @@ class Known(unittest.TestCase):
                 attacks.main([pulls], known)
             self.assertEqual((out.getvalue().split()[0], e.exception.code), (word, fails))
 
+    def test_a_run_of_games_fails_on_a_new_fault_and_not_on_one_that_has_an_issue(self):
+        for played, fails in (({"games": 9}, False), ({"games": 9, "restart: here": 1}, False), ({"games": 9, "restart: here": 1, "crash": 1}, True), ({"games": 9, "harness": 1}, True), ({}, True)):
+            with mock.patch.object(fuzz, "OPEN", {"restart: here": "#1"}), contextlib.redirect_stdout(io.StringIO()):
+                self.assertEqual(fuzz.verdict(fuzz.Counter(played)), fails, played)
+
 
 if __name__ == "__main__":
     unittest.main()

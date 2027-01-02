@@ -99,6 +99,32 @@ try {
     await page.click('#nav-setup'); await page.waitForSelector('#subnav', { state: 'visible' }); assert.ok(await page.isHidden('#subnext')); await page.click('#nav-game'); await page.waitForSelector('#setup', { state: 'hidden' });
   });
 
+  await check('RW-02 a shortcut with a very long name: the song and its time are in the card, and Paused is said (#893)', async () => {
+    const name = 'Publikens egen önskelåt innan nedsläpp i tredje perioden';
+    await hook(`/fake/lane?at=1-72&name=${encodeURIComponent(name)}`);
+    await hook('/fake/play?lane=1-72&clip=goals/rock-the-rink');
+    await page.waitForFunction(n => document.getElementById('nplane').textContent === n, name);
+    const card = () => page.evaluate(() => {
+      const box = id => document.getElementById(id).getBoundingClientRect(), np = box('np'), t = box('nptitle'), l = box('nplane'), m = box('nptm');
+      return { title: t.width, lane: l.width, over: Math.max(t.right - l.left, l.right - m.left), out: m.right - np.right, said: document.getElementById('nplane').scrollWidth - l.width };
+    });
+    for (const how of ['playing', 'paused']) {
+      if (how === 'paused') { await hook('/fake/pause?lane=1-72'); await page.waitForFunction(() => /Paused$/.test(document.getElementById('nplane').textContent)); }
+      for (const [w, h] of [[700, 900], [768, 1024], [820, 1180], [1024, 768], [1440, 900]]) {
+        await page.setViewportSize({ width: w, height: h }); await sleep(150);
+        const c = await card(), said = `${how}, ${w}×${h}: ${JSON.stringify(c)}`;
+        assert.ok(c.title >= 60 && c.lane >= 60, said);
+        assert.ok(c.over <= 0 && c.out <= 0 && c.said <= 1, said);
+        await shot(`long-name-${how}-${w}`);
+      }
+    }
+    await page.setViewportSize({ width: 1440, height: 900 });
+    await hook('/fake/stop?lane=1-72');
+    await page.waitForFunction(() => document.getElementById('nplane').textContent === '');
+    await hook('/fake/lane?at=1-72');   // not before it has stopped: a lane that plays is not removed
+    await page.waitForSelector('[data-play="1-72"]', { state: 'detached' });
+  });
+
   await check('RW-18 a second tab of the same browser takes another name', async () => {
     const p2 = await ctx.newPage();
     await p2.goto(BASE + '/');
@@ -753,6 +779,7 @@ try {
         const top = pad.querySelector('.ptop'), t = top && top.offsetParent && top.getBoundingClientRect();
         const tr = pad.querySelector('.tr'), x = tr && tr.getBoundingClientRect();
         if (name.scrollWidth > name.clientWidth + 1) bad.push(`${name.textContent}: name cut`);
+        for (const e of [name, tr]) if (e && e.offsetWidth && e.scrollHeight > e.clientHeight + 1) bad.push(`${e.textContent}: cut across (#852)`);
         if (n.top < r.top || n.bottom > r.bottom) bad.push(`${name.textContent}: name outside`);
         if (t && n.top < t.bottom - 1) bad.push(`${name.textContent}: name over the top row`);
         if (x && (x.bottom > r.bottom - 2 || x.top < n.bottom - 1)) bad.push(`${name.textContent}: song outside`);
@@ -777,6 +804,20 @@ try {
       }
     }
     assert.ok(sizes.small < sizes.medium && sizes.medium < sizes.large, JSON.stringify(sizes));
+    // both lines are whole at every height of a shortcut: a tablet upright, a laptop, a phone, and a phone on its side (#852, #879)
+    for (const text of ['small', 'medium', 'large']) for (const [w, h] of [[820, 1180], [834, 1194], [768, 1024], [600, 900], [1440, 900], [1280, 800], [390, 844], [640, 360], [568, 320]]) {
+      const c = await browser.newContext({ viewport: { width: w, height: h }, hasTouch: true, timezoneId: TZ }), p = await c.newPage();
+      await p.addInitScript(t => localStorage.setItem('rinkdj.padText', t), text);
+      await p.goto(BASE + '/'); await p.waitForSelector('#conn.ok'); await p.waitForSelector('#pads .pad'); await sleep(200);
+      for (const mode of ['collapsed', 'open']) {
+        if (!await p.isVisible(`#dock [data-size=${mode}]`)) continue;
+        await p.click(`#dock [data-size=${mode}]`); await sleep(150);
+        const cut = await p.evaluate(() => [...document.querySelectorAll('#pads .pad')].flatMap(pad => [...pad.querySelectorAll('b,.tr')]
+          .filter(e => e.offsetWidth && (e.scrollHeight > e.clientHeight + 1 || e.getBoundingClientRect().bottom > pad.getBoundingClientRect().bottom)).map(e => e.textContent)));
+        assert.deepEqual(cut, [], `${text} ${w}×${h} ${mode}: cut across`);
+      }
+      await c.close();
+    }
     assert.ok(sizes.medium < 25, 'Medium is a little smaller than before (25 px)');
     await page.reload(); await page.waitForSelector('#conn.ok');
     assert.equal(await page.evaluate(() => document.documentElement.dataset.padtext), 'large', 'kept over a reload');
@@ -800,6 +841,7 @@ try {
     await page.waitForSelector(drums + '.playing');
     await page.waitForSelector(horn + '.cued');
     assert.ok(await page.$(goal + '.playing'), 'the music goes on');
+    await sleep(1000);   // sooner it is a double tap (#902)
     await page.click(drums);
     await page.waitForSelector(drums + '.cued');
     assert.equal((await log()).ran.filter(c => c.startsWith('STOP')).at(-1), 'STOP 2-30 MIX 800');
@@ -907,6 +949,8 @@ try {
     await page.click('#dock [data-size=collapsed]'); await sleep(120);
     // A slot pad, played and stopped by turns.
     n0 = (await log()).received.length;
+    // each tap is a second after the one before it by the page's own clock: faster ones are double taps (#902)
+    await page.evaluate(() => { let later = 0; addEventListener('pointerdown', window.later = () => { later += 1000; }, true); performance.now = () => Performance.prototype.now.call(performance) + later; });
     for (let i = 0; i < 60; i++) { await tap('[data-key="pad:1-50"]'); await sleep(80); }
     await sleep(300);
     const pads = await count(n0, /^(PLAY|STOP) 1-50\b/);
@@ -917,6 +961,7 @@ try {
     await sleep(300);
     const pre = await count(n0, /^(PLAY|STOP) 2-30\b/);
     if (pre !== 30) lost.push(`effect ${pre}/30`);
+    await page.evaluate(() => { delete performance.now; removeEventListener('pointerdown', window.later, true); });
     // Announce: down and back up by turns, one command per channel.
     n0 = (await log()).received.length;
     for (let i = 0; i < 40; i++) { await tap('#ann'); await sleep(80); }
@@ -944,6 +989,27 @@ try {
     assert.deepEqual(lost, [], 'taps lost');
     if (await page.$eval('#ann', el => el.classList.contains('on'))) await page.click('#ann');
     await page.click('#stopnow');
+  });
+
+  await check('#903 #904 on a phone: what Load says is in sight, and Media lies over all of Queue', async () => {
+    const c = await browser.newContext({ viewport: { width: 390, height: 844 }, timezoneId: TZ, hasTouch: true, isMobile: true, locale: 'sv-SE' }), g = await c.newPage();
+    await g.goto(BASE + '/'); await g.waitForSelector('#conn.ok');
+    await g.tap('#nav-setup'); await g.tap('[data-page=gametype]');
+    const last = g.locator('[data-gtload]').last();
+    await last.scrollIntoViewIfNeeded(); await last.tap();
+    await g.waitForSelector('#gtprev .prev');
+    const seen = () => g.$eval('#gtprev .gh', e => { const r = e.getBoundingClientRect(), on = document.elementFromPoint(r.x + 5, r.y + r.height / 2); return e.contains(on); });
+    for (let i = 0; i < 40 && !await seen(); i++) await sleep(50);
+    assert.ok(await seen(), 'the question');
+    if (SHOTS) await g.screenshot({ path: path.join(SHOTS, 'load-phone.png') });
+    await g.tap('#gtprev [data-gtcancel]');
+    await g.tap('#nav-plan'); await g.waitForSelector('#planlanes .pl-cov i');
+    await g.tap('#nav-songs'); await g.waitForSelector('#drawer:not([hidden])'); await sleep(300);
+    await g.addStyleTag({ content: '.pl-cov i,.pl-fr em{pointer-events:auto!important}' });   // else what lies on top is not found
+    const through = await g.$$eval('#planlanes .pl-cov i, #planlanes .pl-fr em', els => els.filter(e => { const r = e.getBoundingClientRect(), on = document.elementFromPoint(r.x + r.width / 2, r.y + r.height / 2); return on && e.closest('#plan').contains(on); }).length);
+    assert.equal(through, 0, 'covers through Media');
+    if (SHOTS) await g.screenshot({ path: path.join(SHOTS, 'media-phone.png') });
+    await c.close();
   });
 
   await check('RW-21 RW-22 a server with no pads offers the standard game type, which loads with one click', async () => {
@@ -1339,6 +1405,12 @@ try {
     await hook('/fake/check?spotify=out'); await sleep(900); await gone();
     await hook('/fake/check?spotify=out&songs=missing'); await w.waitForSelector('#ready.warn');
     await shut.click(); await gone();
+    await hook('/fake/check?songs=empty'); await w.waitForSelector('#ready.warn');   // shortcuts without a song are named (#906)
+    await w.click('#readylook');
+    await w.waitForFunction(() => document.querySelector('[data-check="songs"]')?.textContent.includes('2 shortcuts have no song: Away goal, Penalty.'));
+    await pic(w, 'check-empty');
+    await w.click('#checkclose');
+    await shut.click(); await gone();
     await hook('/fake/check'); await sleep(900); await gone();
     await w.evaluate(() => new Promise((ok, no) => { const s = new WebSocket(location.origin.replace('http', 'ws') + '/ovcp'); s.onerror = no; s.onopen = () => { s.send('REQ x1 HELLO 0.1 other\r\n'); s.send('REQ x2 SESSION RESTART\r\n'); setTimeout(() => { s.close(); ok(); }, 300); }; }));
     await w.waitForSelector('#ready.ok');   // a new game
@@ -1662,6 +1734,25 @@ try {
     for (const g of [w, t, p, s]) await g.context().close();
   });
 
+  await check('RW-20 a double tap on a shortcut starts its song, and does not stop it again (#902)', async () => {
+    const c = await browser.newContext({ viewport: { width: 390, height: 844 }, timezoneId: TZ, hasTouch: true, isMobile: true, locale: 'sv-SE' }), g = await c.newPage(), pad = '[data-key="pad:1-50"]';
+    const since = async n => (await log()).ran.slice(n).filter(x => /^(PLAY|STOP) /.test(x));
+    await g.goto(BASE + '/'); await g.waitForSelector('#conn.ok'); await g.waitForSelector(pad);
+    for (const gap of [0, 150, 600]) {
+      await hook('/fake/cue?lane=1-50&clip=goals/unstoppable'); await g.waitForSelector(pad + '.cued');
+      const n = (await log()).ran.length;
+      await g.tap(pad); await sleep(gap); await g.tap(pad);
+      await g.waitForSelector(pad + '.playing'); await sleep(200);
+      assert.deepEqual(await since(n), ['PLAY 1-50'], `${gap} ms`);
+      if (gap === 150) { await g.tap('#pz'); await g.waitForSelector(pad + '.suspended'); await g.tap(pad); for (let i = 0; i < 40 && (await since(n)).length < 2; i++) await sleep(50); assert.deepEqual(await since(n), ['PLAY 1-50', 'PLAY 1-50'], 'paused within the second: the next press counts'); }
+      // Stop now is never too early, and a second later the shortcut stops it too
+      if (gap) await g.tap('#stopnow'); else { await sleep(1000); await g.tap(pad); }
+      await g.waitForSelector(pad + ':not(.playing)');
+      assert.equal((await since(n)).at(-1), gap ? 'STOP 1-50 MIX 0' : 'STOP 1-50 MIX 800');
+    }
+    await c.close();
+  });
+
   await check('RW-31 nothing lies over anything on a phone, in either language, with any team (#842)', async () => {
     const hooked = async (w, h, locale) => {
       const c = await browser.newContext({ viewport: { width: w, height: h }, isMobile: w < 600, hasTouch: true, locale, timezoneId: TZ }), p = await c.newPage();
@@ -1720,6 +1811,70 @@ try {
       await p.context().close();
     }
     await page.click('#arm-cut'); await page.click('#stop');
+  });
+
+  await check('RW-31 a phone on its side: the shortcuts, Announce and the transitions are all above the bar (#879)', async () => {
+    await page.click('#nav-game');
+    await hook('/fake/ovr?on=true'); await hook('/fake/ovr?connected=true');   // so that the Game sheet is there
+    for (const told of [false, true]) for (const [w, h] of [[568, 320], [640, 360], [667, 375], [844, 390], [932, 430]]) for (const locale of ['sv-SE', 'en-GB']) {
+      await hook('/fake/play?lane=1-60');
+      if (told) await hook('/fake/alert?id=side&text=Powerplay%20over&left=20000');   // it has the song's card to itself
+      const c = await browser.newContext({ viewport: { width: w, height: h }, isMobile: true, hasTouch: true, locale, timezoneId: TZ }), p = await c.newPage();
+      await p.goto(BASE + '/'); await p.waitForSelector('#conn.ok'); await p.waitForSelector('#pads .pad.playing'); await p.waitForSelector('#dock .strip');
+      if (told) await p.waitForSelector('#alerts button');
+      await sleep(250);
+      const wrong = await p.evaluate(told => {
+        const box = e => e.getBoundingClientRect(), out = [], col = box(document.getElementById('padcol')), dock = box(document.getElementById('dock'));
+        // a whole row at least, and the next one seen to be there
+        const row = box(document.querySelector('#pads .pad')).height;
+        if (col.height < (told && innerHeight < 360 ? row : row * 2)) out.push(`the shortcuts have ${col.height} px`);
+        if (col.bottom > dock.top + 1) out.push('the shortcuts run under the Game sheet');
+        for (const e of document.querySelectorAll('#ann,#arms button,#alerts button')) {
+          const x = box(e);
+          if (!x.width) { if (told || !e.closest('#alerts')) out.push(`${e.textContent} is not shown`); continue; }
+          if (x.bottom > dock.top + 1) out.push(`${e.textContent} runs under the Game sheet: ${x.bottom} of ${dock.top}`);
+          if (x.height < 44 || x.width < 44) out.push(`${e.textContent} is ${x.width} × ${x.height}`);
+          const at = document.elementFromPoint((x.left + x.right) / 2, (x.top + x.bottom) / 2);
+          if (!e.contains(at)) out.push(`${e.textContent} is covered`);
+        }
+        for (const e of document.querySelectorAll('.now button,.nav button')) { const x = box(e); if (x.height && (x.bottom > innerHeight + 1 || x.height < 44 && !e.closest('.nav'))) out.push(`${e.textContent} is outside`); }
+        if (document.documentElement.scrollWidth > innerWidth) out.push('wider than the screen');
+        return out;
+      }, told);
+      if (SHOTS && locale === 'sv-SE') await p.screenshot({ path: path.join(SHOTS, `side-${w}${told ? '-told' : ''}.png`) });
+      // announcing says how the music comes back: inside the button, also where that is low
+      await p.click('#ann'); await p.waitForSelector('#ann.on'); await sleep(150);
+      wrong.push(...await p.evaluate(() => {
+        const e = document.getElementById('ann'), b = e.getBoundingClientRect(), out = [], r = document.createRange();
+        for (const of of e.querySelectorAll('b,span')) { r.selectNodeContents(of); const x = r.getBoundingClientRect(); if (!x.width || x.left < b.left || x.right > b.right || x.top < b.top || x.bottom > b.bottom) out.push(`announcing: ${of.textContent} runs out: ${[x.left, x.right, x.top, x.bottom].map(Math.round)} of ${[b.left, b.right, b.top, b.bottom].map(Math.round)}`); }
+        return out;
+      }));
+      if (SHOTS && locale === 'sv-SE' && !told) await p.screenshot({ path: path.join(SHOTS, `side-${w}-announcing.png`) });
+      await p.click('#ann'); await p.waitForSelector('#ann:not(.on)');
+      // over Media and Setup the bar lies over nothing, and nothing shows between the top and the drawer
+      for (const to of ['#nav-songs', '#nav-setup']) {
+        await p.click(to); await sleep(350);
+        wrong.push(...await p.evaluate(to => {
+          const box = s => document.querySelector(s).getBoundingClientRect(), out = [], nav = box('.nav'), low = nav.top > 100;
+          for (const e of document.querySelectorAll('.now button')) { const x = e.getBoundingClientRect(); if (x.height && low && x.bottom > nav.top + 1) out.push(`${to}: ${e.textContent} lies over the menu`); }
+          if (to === '#nav-songs') { const gap = box('.drawer').top - box('.top').bottom; if (Math.abs(gap) > 1) out.push(`${gap} px between the top bar and Media`); }
+          return out;
+        }, to));
+      }
+      assert.deepEqual(wrong, [], `${w} × ${h}, ${locale}${told ? ', told' : ''}`);
+      await c.close();
+    }
+    // and upright, where it stands beside the shortcuts
+    for (const [w, h] of [[600, 900], [768, 1024]]) {
+      const c = await browser.newContext({ viewport: { width: w, height: h }, hasTouch: true, locale: 'sv-SE', timezoneId: TZ }), p = await c.newPage();
+      await p.goto(BASE + '/'); await p.waitForSelector('#conn.ok'); await p.click('#ann'); await p.waitForSelector('#ann.on'); await sleep(150);
+      assert.deepEqual(await p.evaluate(() => {
+        const e = document.getElementById('ann'), b = e.getBoundingClientRect(), r = document.createRange();
+        return [...e.querySelectorAll('b,span')].map(of => { r.selectNodeContents(of); const x = r.getBoundingClientRect(); return x.width && x.left >= b.left && x.right <= b.right && x.top >= b.top && x.bottom <= b.bottom; });
+      }), [true, true], `${w} × ${h}, announcing`);
+      await p.click('#ann'); await p.waitForSelector('#ann:not(.on)'); await c.close();
+    }
+    await hook('/fake/alert?id=side&over=1'); await page.click('#stop');
   });
 
   await check('RW-63 the landscape and the level meter: on a tablet and a laptop, on a phone when it is chosen, and never for Spotify (#844)', async () => {
