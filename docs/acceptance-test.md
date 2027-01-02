@@ -25,10 +25,10 @@ The steps are for the version this file came with: every change to OV DJ changes
 | The laptop with Fedora | parts A to F |
 | A second computer with Fedora (the Engine computer) | parts D and F, and C2 if you have no box |
 | A Stream Deck (the XL is the one tried so far) | part B |
-| A phone, and a tablet if you have one | A53, A56, A63 and A65, parts C, D and G |
+| A phone, and a tablet if you have one | A52 (step 6), A53, A56, A63, A65, B11 and H8, parts C, D and G |
 | Wired headphones, and a USB sound card or a USB headset | A28 to A31, parts D and E |
 | A microphone (the laptop's own will do) | part D and E3 |
-| A USB stick, FAT or exFAT, with a name | part F, G9, G10, G12, G14 and G15 |
+| A USB stick, FAT or exFAT, with a name | part F, G9, G10, G12, G14, G15 and H2. G14 needs three, one of them NTFS |
 | Loudspeakers and an amplifier in the arena | part E |
 | A Raspberry Pi 4, its power supply and a **spare** SD card (or the box) | part G, C1 steps 8 to 12, C2 and E6 |
 | A computer with Windows 10 or 11 | part H |
@@ -217,7 +217,7 @@ Needs: the standard game.
 
 1. In **In-game**, press **Home goal**. → It plays at once and says **PLAYING**. At the top stand the song, "Home goal" and the
    time. The time is only there, not on the shortcut.
-2. Press **Home goal** again. → It fades out in about a second. Its cover, its name and **PLAYING** stay until it is silent. Then the
+2. After two seconds, press **Home goal** again. → It fades out in about a second. Its cover, its name and **PLAYING** stay until it is silent. Then the
    next goal song is shown. No shortcut says that it is cued.
 3. Press **F1** and hold it down for two seconds. → Home goal plays the next song, and plays on. **F2** to **F7** are the other shortcuts in their order on the screen.
 4. Press **Space**. → It stops. **Space** again → the next goal song plays.
@@ -1716,7 +1716,7 @@ Covers: DC-14, RP-25, RW-01, RW-02, RW-04, RW-05, RW-06, RW-18, RW-20, RW-23, RW
 Needs: C1, and the sound effects of A6.
 
 1. Look at **In-game**. → The same shortcuts, colours, icons and covers as on the desk. No technical words.
-2. Press **Home goal**. → It plays at once. The desk shows it within a second. Press again. → It fades out, and says **PLAYING** until it is silent.
+2. Press **Home goal**. → It plays at once. The desk shows it within a second. Press again after two seconds. → It fades out, and says **PLAYING** until it is silent.
 3. Play **Break music**, then a goal. → Break music has a dim, dashed edge and no word, and it comes back.
 4. Press a sound effect: they come after the music. → It sounds on top of the music. If there are many shortcuts, they are lower, or you
    scroll to the last ones.
@@ -2376,7 +2376,7 @@ It has only been tried in a virtual PC: never on a Pi.
 ### G10. Update the kit from a USB stick **[HW] [2 PC]**
 
 Covers: DC-176, RP-195, RP-196, RP-197, RP-198, RP-203, RP-204, KT-31, KT-32, KT-33, KT-35, SEC-23, SEC-26, SEC-27
-Needs: G9, and a signed update newer than what the kit runs. There is none until the release key is made, and the kit's card has to be made after that ([release.md](release.md)). It has only been tried in a virtual PC.
+Needs: G9, a USB stick, a phone for step 6, and a signed update newer than what the kit runs. There is none until the release key is made, and the kit's card has to be made after that ([release.md](release.md)). It has only been tried in a virtual PC.
 
 1. Copy the update, a file that ends with `.ovdj-update`, to a USB stick.
 2. Play songs on the kit, and put the stick in. Let them play for at least 5 minutes. → Nothing is heard of it, and the kit does not start again.
@@ -2628,7 +2628,7 @@ Needs: Windows 10 or 11, and `ovdj-…-windows-x64.exe` (1.2).
 ### H2. Use it with Engine **[HW] [2 PC]**
 
 Covers: DC-90, DC-92
-Needs: H1 and D1.
+Needs: H1 and D1, and a USB stick for step 4.
 
 1. In **Setup › OV DJ Engine**, write the Engine computer's address and pair with the PIN. → **Connected**. If it is a **Volunteer**, choose
    **DJ** for it on an Admin's device.
@@ -2948,15 +2948,15 @@ Write **OK**, **Fail** or **Skipped**, and a few words.
 | G7 | A hand-over on the beat, on the Pi | Pi, laptop [HW] [2 PC] | |
 | G8 | Does the Pi keep up? | Pi [HW] | |
 | G9 | The kit from its card image | Pi, laptop, phone, USB stick [HW] [2 PC] | |
-| G10 | Update the kit from a USB stick | Pi, laptop [HW] [2 PC] | |
+| G10 | Update the kit from a USB stick | Pi, laptop, phone, USB stick [HW] [2 PC] | |
 | G11 | Spotify on the Pi | Pi, laptop, Spotify Premium [HW] [2 PC] | |
 | G12 | The box: display, lamp, sound card and Wi-Fi | The box, two phones, laptop, USB stick [HW] | |
 | G13 | Update the kit from OV DJ Desktop | Pi, laptop, phone [HW] [2 PC] | |
-| G14 | The v1 box, built and tested | the built box, PA, scoreboard, multimeter [HW] | |
+| G14 | The v1 box, built and tested | the built box, PA, scoreboard, multimeter, three USB sticks [HW] | |
 | G15 | Empty the box | the box, phone, USB stick [HW] [2 PC] | |
 | G16 | Spotify on a box that is lent out | the box, phone, laptop, Spotify Premium [HW] [2 PC] | |
 | H1 | Install | Engine computer, Windows PC [HW] [2 PC] | |
-| H2 | Use it with Engine | Engine computer, Windows PC [HW] [2 PC] | |
+| H2 | Use it with Engine | Engine computer, Windows PC, USB stick [HW] [2 PC] | |
 | H3 | The Stream Deck on Windows | Engine computer, Windows PC, deck [HW] [2 PC] | |
 | H4 | Headphones and microphone on Windows | Engine computer, Windows PC, headphones, microphone [HW] [2 PC] | |
 | H5 | Update and remove | Engine computer, Windows PC [HW] [2 PC] | |
