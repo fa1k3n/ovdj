@@ -1570,7 +1570,7 @@ function main() {
         if (b.removed) S.events.delete(b.id);
         else {
           // A new event while the Events tab is not in view: a count on the tab.
-          if (!S.events.has(b.id) && (local.tab !== 'events' || local.sheet.mode === 'collapsed')) local.badge++;
+          if (!S.events.has(b.id) && (local.tab !== 'events' || sheetMode() === 'collapsed')) local.badge++;
           if (!S.seen.has(b.id)) S.seen.set(b.id, assists(b));
           S.events.set(b.id, { ...S.events.get(b.id), ...b });
         }
@@ -2394,16 +2394,24 @@ function main() {
   // ---------- the Game sheet ----------
   /** Is the Game sheet shown: every screen follows the server, which has the match data from a site or not (#40, #191, #467). */
   const sheetOn = () => S.show.score && !!SITES[feedOf(S.match, S.ovr, 'matchdata').adapter];
-  function sheetHeight() {
-    const max = Math.max(170, $('stage').clientHeight - 230);
-    return Math.max(170, Math.min(max, local.sheet.h || sheetDefaultHeight(innerHeight)));
+  const SHEET_LEAST = 170, PADS_LEAST = 112;   // two rows of low shortcuts, and that there is more below them
+  /** The most the sheet can have, so that the shortcuts, Announce and the transitions are whole above it (#987). */
+  function sheetMost() {
+    const css = getComputedStyle($('play')), gap = parseFloat(css.rowGap), under = css.gridTemplateColumns.split(' ').length === 1;
+    return $('stage').clientHeight - $('now').offsetHeight - parseFloat(css.paddingTop) - parseFloat(css.paddingBottom) - $('np').offsetHeight - gap
+      - (under ? $('side').offsetHeight + gap : 0) - PADS_LEAST;
   }
+  const sheetHeight = () => Math.max(SHEET_LEAST, Math.min(sheetMost(), local.sheet.h || sheetDefaultHeight(innerHeight)));
+  /** How the sheet is shown: folded where the window is too low for it beside the shortcuts, whatever was chosen on a higher one. */
+  const sheetMode = () => local.sheet.mode === 'open' && (innerHeight < 500 || sheetMost() < SHEET_LEAST) ? 'collapsed' : local.sheet.mode;
+  /** Unfold it: to the whole page where there is no room for both. */
+  function openSheet() { local.sheet.mode = 'open'; if (sheetMode() === 'collapsed') local.sheet.mode = 'max'; }
   function drawSheet() {
     const dock = $('dock');
     const show = sheetOn() && local.view === 'game';
     dock.hidden = !show;
     if (!show) return;
-    const mode = local.sheet.mode;
+    const mode = sheetMode();
     dock.className = 'dock ' + mode;
     dock.style.height = mode === 'open' ? sheetHeight() + 'px' : '';
     for (const b of dock.querySelectorAll('.wb')) b.classList.toggle('on', b.dataset.size === mode);
@@ -2726,7 +2734,7 @@ function main() {
     const t = e.target.closest('[data-tab]');
     if (!t) return;
     local.tab = t.dataset.tab; localStorage.setItem('rinkdj.sheetTab', local.tab);
-    if (local.sheet.mode === 'collapsed') local.sheet.mode = 'open';
+    if (sheetMode() === 'collapsed') openSheet();
     if (local.tab === 'events') { local.badge = 0; requestAnimationFrame(() => { $('rows').scrollTop = $('rows').scrollHeight; }); }
     saveSheet(); render();
   });
@@ -2734,7 +2742,8 @@ function main() {
     b.onclick = () => {
       const m = b.dataset.size;
       if (m === 'open') local.sheet.h = null;   // the default size
-      local.sheet.mode = m; saveSheet(); render();
+      if (m === 'open') openSheet(); else local.sheet.mode = m;
+      saveSheet(); render();
       if (m !== 'collapsed') requestAnimationFrame(() => { $('rows').scrollTop = $('rows').scrollHeight; });
     };
   }
