@@ -3744,11 +3744,12 @@ function main() {
   let drawnUp = [], press = null, heldDown = 0, tooLong = false;   // press: what began it, the pointer's id or the space bar
   const drawIn = (ms, held) => { clearTimeout(heldDown); heldDown = setTimeout(() => { heldDown = 0; tooLong = !!held; if (!$('drawer').hidden) drawDrawer(); }, ms); };
   // by the space bar too, which presses when it is let go of; should the end never be told, after 5 s. Another song may stand there then, so
-  // a press that lasts longer counts no more (#941). Only its own end ends it: not another key, or another finger (#963).
+  // a press that lasts longer counts no more (#941). Only its own end ends it: not another key, or a second finger (#963).
   for (const id of ['dqueue', 'dclips']) {
     for (const begin of ['pointerdown', 'keydown']) $(id).addEventListener(begin, e => {
       if (e.repeat || e.key && e.key !== ' ' || !e.target.closest('button')) return;
-      if (typeof press === 'number' && e.pointerId !== press) return;   // a finger or the mouse that is still down goes on being the press
+      // a finger or the mouse that is still down goes on being the press; the first finger down is no second one, so the end of the one before was lost
+      if (typeof press === 'number' && e.pointerId !== press && !e.isPrimary) return;
       tooLong = false;
       press = e.key || e.pointerId;
       drawIn(5000, true);
@@ -3766,8 +3767,11 @@ function main() {
     if (heldDown) drawIn(50); else setTimeout(() => { if (press === null) tooLong = false; }, 500);   // the click comes first
   });
 
-  // the space bar let go of in another window is never told, and presses nothing: the next press counts
-  addEventListener('blur', () => { if (press !== ' ') return; press = null; tooLong = false; if (heldDown) drawIn(50); });
+  // an end that is never told, as of what is let go of in another window, presses nothing, and the next press counts: the window is left, or
+  // the mouse moves with no button down. A finger's is known when the next one comes (`isPrimary` above)
+  const lostPress = () => { if (press === null) return; press = null; tooLong = false; if (heldDown) drawIn(50); };
+  addEventListener('blur', lostPress);
+  addEventListener('pointermove', e => { if (e.pointerId === press && !e.buttons) lostPress(); });
 
   /** Under the lane chosen in the drawer: how long it is and what is left (RW-28). */
   function drawLaneTime() {

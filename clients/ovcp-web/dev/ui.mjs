@@ -2008,6 +2008,20 @@ try {
       assert.deepEqual((await ran()).slice(was), ['CLEAR 1-40 2'], 'Enter after the space bar was lost');
       await p.evaluate(() => document.activeElement.blur()); await p.keyboard.up(' ');
     }
+    // the end of a pointer is lost: each press after it counts, by a finger, by the mouse, and by a key once the mouse has moved
+    for (const [first, then] of [[true, 'a finger'], [false, 'a finger'], [false, 'the mouse'], [false, 'a key'], [true, 'the mouse']]) {
+      await p.evaluate(() => addEventListener('pointerup', window.swallow = e => e.stopImmediatePropagation(), true));
+      await hold(first, rm(3), '/fake/play?lane=1-40', 5500);
+      await p.evaluate(() => removeEventListener('pointerup', window.swallow, true));
+      for (let i = 0; i < 2; i++) {
+        const was = (await ran()).length, r = await p.locator(add).boundingBox();
+        if (then === 'a finger') { await cdp.send('Input.dispatchTouchEvent', { type: 'touchStart', touchPoints: [{ x: r.x + r.width / 2, y: r.y + r.height / 2 }] }); await cdp.send('Input.dispatchTouchEvent', { type: 'touchEnd', touchPoints: [] }); }
+        else if (then === 'the mouse') await p.click(add);
+        else { await p.mouse.move(5, 5); await p.focus(add); await p.keyboard.press(i ? 'Space' : 'Enter'); }
+        await sleep(250);
+        assert.equal((await ran()).length, was + 1, `${first ? 'a finger' : 'the mouse'} whose end was lost, then ${then}, press ${i + 1}`);
+      }
+    }
     {
       const r = await hold(false, rm(3), '/fake/play?lane=1-40', 300, 'Shift');
       assert.deepEqual([r.sent, await songs()], [['CLEAR 1-40 2'], [B]], 'another key does not end it: nothing is drawn under the mouse');
