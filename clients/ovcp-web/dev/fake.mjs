@@ -1061,6 +1061,8 @@ const server = http.createServer((req, res) => {
       case '/fake/pause': run({ topics: new Set(), seq: 0, send() {} }, ['PAUSE', q.lane]); break;
       // a lane that carries on where it was, paused, goes on with ?clip=
       case '/fake/goeson': { const [c, l] = q.lane.split('-'); channels[c].layers[l].foreground = { clip: q.clip, position: 0, length: 60000, paused: true }; run({ topics: new Set(), seq: 0, send() {} }, ['RESUME', q.lane]); break; }
+      // another device presses Announce, or ends it
+      case '/fake/announce': for (const c of Object.keys(channels)) run({ topics: new Set(), seq: 0, send() {} }, ['MIXER', c, 'DUCK', q.on === 'true' ? '0.2' : '1', '100']); break;
       case '/fake/timeout': {
         const n = events.filter(x => x.type === 'timeout').length;
         const e = { id: `35${String(n).padStart(2, '0')}-timeout-HAM`, type: 'timeout', period: 2, clock: `35:${String(n).padStart(2, '0')}`, team: 'HAM', read: false, details: {} };
