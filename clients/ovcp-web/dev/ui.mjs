@@ -2176,8 +2176,9 @@ try {
       if (touch === 'space') { await p.focus(sel); await p.keyboard.down(' '); }
       else if (touch) await cdp.send('Input.dispatchTouchEvent', { type: 'touchStart', touchPoints: [{ x, y }] }); else { await p.mouse.move(x, y); await p.mouse.down(); }
       await hook(meanwhile); await sleep(ms);
-      if (also === 'blur') { await p.evaluate(() => dispatchEvent(new Event('blur'))); return sleep(200); }   // and its end is not told
-      if (also) { await p.keyboard.press(also); await sleep(200); }
+      if (also === 'away') { await p.evaluate(() => dispatchEvent(new Event('blur'))); await sleep(200); }   // the window is left, and the press goes on
+      else if (also === 'blur') { await p.evaluate(() => dispatchEvent(new Event('blur'))); return sleep(200); }   // and its end is not told
+      else if (also) { await p.keyboard.press(also); await sleep(200); }
       const by = await ran();
       if (touch === 'space') await p.keyboard.up(' ');
       else if (touch) await cdp.send('Input.dispatchTouchEvent', { type: 'touchEnd', touchPoints: [] }); else await p.mouse.up();
@@ -2203,6 +2204,14 @@ try {
     {
       const r = await hold(false, rm(2), '/fake/play?lane=1-40', 5500, 'Space');
       assert.deepEqual([r.sent, await songs()], [[], [B, C]], 'the mouse, and the space bar meanwhile');
+    }
+    // the window is left with a finger or the mouse down, and it is let go of in the page after all: still the song that was pressed, or none (#1010)
+    for (const touch of [false, true]) {
+      const how = touch ? 'a finger' : 'the mouse';
+      let r = await hold(touch, rm(2), '/fake/play?lane=1-40', 300, 'away');
+      assert.deepEqual([r.sent, await songs()], [['CLEAR 1-40 1'], [C]], how + ', and the window was left');
+      r = await hold(touch, rm(2), '/fake/play?lane=1-40', 5500, 'away');
+      assert.deepEqual([r.sent, await songs()], [[], [B, C]], how + ', held for too long, and the window was left');
     }
     // the space bar is let go of in another window, so that its end is never told: the next press counts
     {
