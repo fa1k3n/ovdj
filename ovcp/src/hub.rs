@@ -2612,6 +2612,12 @@ impl Hub {
         let mut out = self.tick(now);
         if network.get("error").is_none() {
             network["error"] = self.network["error"].clone();
+            // with its words in the screen's language (#1049)
+            for k in ["error_id", "error_values"] {
+                if let Some(v) = self.network.get(k) {
+                    network[k] = v.clone();
+                }
+            }
         }
         // on its own with a venue's to go to: that is gone
         let lost = network["venue"].as_str().filter(|_| network["wifi"] == "own");
@@ -2633,6 +2639,10 @@ impl Hub {
         n["venue"] = json!(venue);
         n["address"] = Value::Null;
         n["error"] = Value::Null;
+        if let Some(n) = n.as_object_mut() {
+            n.remove("error_id");
+            n.remove("error_values");
+        }
         self.network(n, now)
     }
 
@@ -4803,6 +4813,22 @@ mod tests {
         assert_eq!(news(&mut h, "STOP 2-10"), "");
         h.tick(200_000);
         assert_eq!(logged(&h)[said..].join("; "), "song_end 1-60 finished; lane_stop 1-60; lane_start 1-20");
+    }
+
+    #[test]
+    fn what_went_wrong_with_the_network_keeps_its_words_in_the_screens_language() {
+        // #1049, RP-122
+        let mut h = Hub::new(crate::script::standard(), Automation::boxed());
+        let mut wrong = json!({"wifi": "own", "own": "OV DJ"});
+        msg!("network.join", name = "Norrvik Arena").put("error", wrong.as_object_mut().unwrap());
+        h.network(wrong.clone(), 0);
+        assert_eq!(h.network["error_id"], "network.join");
+        // the box tells of it once more, with no word of an error: nothing is news, and nothing is lost
+        h.network(json!({"wifi": "own", "own": "OV DJ"}), 0);
+        assert_eq!(h.network, wrong);
+        // on its way again: no error, and no words of one
+        h.network_to(Some("Norrvik Arena"), 0);
+        assert_eq!((&h.network["error"], h.network.get("error_id"), h.network.get("error_values")), (&Value::Null, None, None));
     }
 
     /// Requirements: RP-159.
