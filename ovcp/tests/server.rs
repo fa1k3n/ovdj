@@ -1285,6 +1285,8 @@ async fn a_file_that_nobody_takes_is_not_kept_waiting_and_a_slow_one_gets_it_all
         }
     }
     assert!(began.elapsed() > idle * 3);
+    // the other one's time is over by now, also where the system does not say how much is left
+    tokio::time::sleep(idle * 2).await;
     let n = rest(&mut none).await.expect("open still");
     assert!(n < SIZE, "it was all sent to one that took nothing");
 }
