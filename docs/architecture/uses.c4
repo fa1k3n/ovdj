@@ -216,6 +216,7 @@ model {
   desktopCode.views_.pulse -[uses]-> desktopCode.shared.settings
   desktopCode.views_.pulse -[uses]-> desktopCode.shared.util
   desktopCode.views_.pulse -[uses]-> desktopCode.views_.ovcpgame
+  desktopCode.views_.pulse -[uses]-> desktopCode.views_.ovcprules
   engineCode.edges.awake -[uses]-> engineCode.libs.names
   engineCode.edges.awake -[uses]-> engineCode.way.handle
   engineCode.edges.desks -[uses]-> engineCode.edges.sound
