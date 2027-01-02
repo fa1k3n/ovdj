@@ -111,6 +111,7 @@ jobs:
         run: |
           dnf -y -q install python3-numpy python3-pillow flac NetworkManager firewalld
           packaging/kit/samples.py /tmp/kit
+          python3 packaging/kit/test_samples.py /tmp/kit
           packaging/kit/test.sh target/release/ovdj-engine /tmp/kit
           dnf -y -q install openssl dosfstools exfatprogs ntfsprogs
           python3 packaging/kit/test_update.py

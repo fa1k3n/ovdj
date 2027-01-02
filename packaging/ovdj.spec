@@ -156,6 +156,8 @@ cp stretch/signalsmith/signalsmith-linear/LICENSE.txt LICENSE-signalsmith-linear
 # tests of the engine take more memory to build than CI's machine for aarch64 has
 export RUSTFLAGS="${RUSTFLAGS/-Cdebuginfo=2/-Cdebuginfo=1}"
 cargo build --release --locked -p ovdj-engine --features %{engine_features}
+# the licences of what is built into it (#991)
+packaging/licences.py ovdj-engine %{engine_features} >LICENSES-crates.txt
 %if %{with desk}
 %cmake -S clients/qt -G Ninja -DBUILD_TESTING=ON
 %cmake_build
@@ -242,7 +244,7 @@ if systemctl -q is-enabled ovdj-kit.socket 2>/dev/null; then systemctl enable ov
 
 %files -n ovdj-kit
 %license LICENSE OFL-Barlow.txt
-%doc packaging/kit/GUIDE.md packaging/kit/sounds/CREDITS.md
+%doc packaging/kit/GUIDE.md packaging/kit/YOUR-OWN.md packaging/kit/sounds/CREDITS.md
 %{_bindir}/ovdj-kit
 %{_unitdir}/ovdj-kit.socket
 %{_unitdir}/ovdj-kit@.service
@@ -274,7 +276,7 @@ if systemctl -q is-enabled ovdj-kit.socket 2>/dev/null; then systemctl enable ov
 %exclude %{_libexecdir}/ovdj/ovdj-kit-wifi
 %exclude %{_libexecdir}/ovdj/ovdj-kit-near
 %endif
-%license LICENSE OFL-Barlow.txt LICENSE-signalsmith-stretch.txt LICENSE-signalsmith-linear.txt LICENSE-lua.txt
+%license LICENSE OFL-Barlow.txt LICENSE-signalsmith-stretch.txt LICENSE-signalsmith-linear.txt LICENSE-lua.txt LICENSES-crates.txt
 %doc README.md README-ovcp.md ovcp/OVCP.md ovcp/docs
 %{_bindir}/ovdj-engine
 %{_libexecdir}/ovdj/

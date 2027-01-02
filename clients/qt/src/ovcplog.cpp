@@ -3,6 +3,7 @@
 
 #include <QClipboard>
 #include <QGuiApplication>
+#include <QRegularExpression>
 
 OvcpLog::OvcpLog(QObject *parent) : QAbstractListModel(parent) {}
 
@@ -24,7 +25,11 @@ void OvcpLogView::send(const QString &line) { m_log->send(line); }
 
 OvcpLog::Entry OvcpLog::fromMessage(const OvcpMessage &m, const QDateTime &at) {
     // a picture is not to be read
-    const QStringList body = m.name == "THUMBNAIL" && m.ok() ? QStringList{QString("(a picture, %1 kB)").arg(m.body.value(0).size() * 3 / 4 / 1024)} : m.body;
+    QStringList body = m.name == "THUMBNAIL" && m.ok() ? QStringList{QString("(a picture, %1 kB)").arg(m.body.value(0).size() * 3 / 4 / 1024)} : m.body;
+    // nor is a Wi-Fi password (#878), which is in the code to scan too
+    static const QRegularExpression password(R"re(("password"\s*:\s*)"(?:[^"\\]|\\.)*")re"), code(R"re(("qr"\s*:\s*)\[[^\]]*\])re");
+    if (m.name == "NETWORK")
+        body.replaceInStrings(password, "\\1\"…\"").replaceInStrings(code, "\\1\"…\"");
     Entry e{at, Ok, m.head, body, m.req.isEmpty() ? QString() : "RES " + m.req, false, m.keepalive};
     if (m.kind == OvcpMessage::Event) {
         e.kind = Event;

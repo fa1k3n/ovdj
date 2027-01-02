@@ -210,7 +210,8 @@ jobs:
           path: dist
       - name: The kit's system
         run: |
-          sudo podman build -f packaging/kit/image/Containerfile --build-arg "VERSION=${{ needs.changed.outputs.kit }}" -t ovdj-kit .
+          sudo podman build -f packaging/kit/image/Containerfile --build-arg "VERSION=${{ needs.changed.outputs.kit }}" \
+            --build-arg "SOURCE=$GITHUB_SERVER_URL/$GITHUB_REPOSITORY/tree/${{ inputs.release && github.ref_name || github.sha }}" -t ovdj-kit .
       - name: Its user may use the sound card (#652)
         run: sudo packaging/kit/image/test-sound.sh localhost/ovdj-kit
       - name: Screens reach it by the cable and by Wi-Fi (#653), and nothing passes between the two (#669)
@@ -245,7 +246,9 @@ jobs:
       - uses: actions/upload-artifact@v4
         with:
           name: ovdj-kit-card-aarch64
-          path: ovdj-kit-aarch64.raw.xz
+          path: |
+            ovdj-kit-aarch64.raw.xz
+            ovdj-kit-aarch64-firmware.txt
           compression-level: 0
           retention-days: 7
       # A nightly build is signed here, with the nightly key, and only on main. A release leaves with no signature.

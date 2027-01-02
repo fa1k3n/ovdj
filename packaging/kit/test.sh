@@ -415,6 +415,14 @@ refused "ovdj-kit updates" updates weekly
 OVDJ_UPDATE=$T/none refused "with dnf" updates
 ok "which updates the kit takes"
 
+printf '#!/bin/sh\necho "ovdj-update $*" >>"$LOG"; case ${2:-} in bad) echo "no key" >&2; exit 1 ;; my.pem) echo MCow ;; *) echo none ;; esac\n' >"$T/fake-update"
+kit key || bad "key"; says "own updates only"
+kit key my.pem || bad "key my.pem"; says "ovdj-update own my.pem" "$LOG"; says "this key too: MCow"
+refused "no key" key bad
+refused "ovdj-kit key" key a b
+OVDJ_UPDATE=$T/none refused "with dnf" key
+ok "a key of one's own beside ours"
+
 cat >"$T/fake-update" <<'F'
 #!/bin/sh
 echo "ovdj-update $*" >>"$LOG"

@@ -68,6 +68,8 @@ class OvcpViews : public QObject {
     Q_PROPERTY(QVariantMap levels READ levels NOTIFY changed)
     /// The clips the last link looked up gave (Planning).
     Q_PROPERTY(QStringList linked READ linked NOTIFY linkedChanged)
+    /// Why the last link gave no songs; empty while it is looked up, and when it gave some.
+    Q_PROPERTY(QString linkSays READ linkSays NOTIFY linkedChanged)
     Q_PROPERTY(QVariantMap songFilter READ songFilter NOTIFY songsChanged)
     Q_PROPERTY(QVariantList styles READ styles NOTIFY songsChanged)
     Q_PROPERTY(int songsRev READ songsRev NOTIFY songsChanged)
@@ -130,6 +132,8 @@ public:
     Q_INVOKABLE void removeMix(const QString &addr, int mix);
     /// Puts a song before mix `before` of a lane.
     Q_INVOKABLE void dropSong(const QString &clip, const QString &to, int before);
+    /// All songs of the link (#922), in its order; one step back takes them all away.
+    Q_INVOKABLE void dropLinked(const QString &to, int before);
     // ---- the song list (#134), Media's and the Set list's
     /// The songs of the music folder and the Spotify tracks known, those with every word of `text` (all without words) that
     /// the filter lets through, or, whatever the filter, what the link in it gave: {clip, title, name, artist, more, length,
@@ -152,6 +156,7 @@ public:
     /// Asks the server for a link's tracks; they come in `linked`.
     Q_INVOKABLE void lookUp(const QString &link);
     QStringList linked() const { return m_linked; }
+    QString linkSays() const { return m_linkSays; }
     // the timeline (#98): `entry` is the song's place in the lane's plan, 1 the first; times in seconds
     /// The part of the song that plays.
     Q_INVOKABLE void setPart(const QString &addr, int entry, double start, double end);
@@ -340,6 +345,7 @@ private:
     void refusal(const OvcpMessage &m, const QString &what);
     /// A refusal's reason in words, else its head.
     static QString reason(const OvcpMessage &m);
+    QString linkRefused(const OvcpMessage &m, const QString &other) const;
     void build();
     QJsonObject lane(const QString &addr) const;
     /// `POINTS clip IN|OUT ms`, NONE at 0.
@@ -382,6 +388,7 @@ private:
     };
     std::optional<Meeting> meeting(const QString &addr, int entry) const;
     QStringList m_linked;
+    QString m_linkSays;
     QVariantMap m_filter;
     int m_songsRev = 0;
     void songsNews();

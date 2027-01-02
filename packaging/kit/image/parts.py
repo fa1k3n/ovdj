@@ -2,6 +2,8 @@
 """The list of the packages in the kit's image (an SBOM, CycloneDX), and whether Fedora has mended a security hole in any of them (#665).
 
     podman run --rm -i IMAGE python3 - list < parts.py > ovdj-kit.cdx.json     the packages of the image that this runs in
+    parts.py sources ovdj-kit.cdx.json FIRMWARE.txt                           where Fedora has the source of each: an address a line (#991).
+                                                                              FIRMWARE.txt: make-card.sh's list of what starts the Pi
     parts.py check ovdj-kit.cdx.json                                          on a Fedora with dnf and python3-rpm; 1: there are some
 
 The check needs only the list, so a release is looked through again as long as it is in use. It knows what Fedora has mended, and not a hole
@@ -39,6 +41,17 @@ def packages(bom):
     if len(fedora) != 1:
         sys.exit(f"this is no list of a Fedora image: {sorted(fedora)}")
     return has, fedora.pop()
+
+
+def sources(bom, firmware=""):
+    """The address of each package's source at Fedora. Ours is the repository's tag"""
+    names = {p["value"] for c in bom["components"] for p in c["properties"] if p["name"] == "source"}
+    names |= {line.rsplit(": ", 1)[-1].strip() for line in firmware.splitlines()}
+    found = []
+    for s in sorted(n for n in names if n.endswith(".src.rpm") and not n.startswith("ovdj-")):
+        name, ver, rel = s.removesuffix(".src.rpm").rsplit("-", 2)
+        found.append(f"https://kojipkgs.fedoraproject.org/packages/{name}/{ver}/{rel}/src/{urllib.parse.quote(s)}")
+    return found
 
 
 def split(nevra):
@@ -103,6 +116,9 @@ def main(args):
         fedora = subprocess.run(["rpm", "-E", "%{fedora}"], check=True, stdout=subprocess.PIPE, text=True).stdout.strip()
         version = pathlib.Path("/usr/share/ovdj/kit/version").read_text().strip()
         json.dump(listed([l.split("\t") for l in rpms.splitlines()], fedora, version, datetime.datetime.now(datetime.timezone.utc)), sys.stdout, indent=1)
+        return 0
+    if len(args) in (2, 3) and args[0] == "sources":
+        print("\n".join(sources(json.loads(pathlib.Path(args[1]).read_text()), *(pathlib.Path(a).read_text() for a in args[2:]))))
         return 0
     if len(args) == 2 and args[0] == "check":
         return check(args[1])

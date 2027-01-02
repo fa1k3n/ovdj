@@ -24,6 +24,7 @@ They are here so that nobody has to find a decision again, or undoes it by mista
 | [0017](0017-spotify-on-a-box.md) | Spotify plays on a box, and the login belongs to the device that made it | accepted |
 | [0018](0018-output-level-is-a-choice.md) | The box's output level is a choice, not a slider | accepted |
 | [0019](0019-health-stays-on-the-box.md) | The box's health stays on the box, and its headphones are the network to the desks | accepted |
+| [0020](0020-a-box-takes-its-owners-key.md) | A box takes updates signed with its owner's key, beside ours | accepted |
 
 ## Rules
 

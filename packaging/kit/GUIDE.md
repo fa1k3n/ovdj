@@ -113,6 +113,14 @@ Without a display and a button: `sudo ovdj-kit empty`, or write the SD card anew
 | The sound cracks or has gaps | `sudo ovdj-kit load` plays for some minutes and says whether this computer keeps up, and what is wrong when it does not: too much to do, too hot, a weak power supply, or a sound card that comes and goes. |
 | Anything else | Pull the plug, wait ten seconds and plug it in again. The shortcuts and songs stay. |
 
+## Its software is free
+
+OV DJ is free software, under the GNU General Public License, version 3, and so is most of the system that it runs on. You may use, change and pass it on.
+
+- **The source of your version:** **Setup › OV DJ Engine** in OV DJ Web has its address. If you cannot get it there, write to <johan@falkenproduktion.se>: we send it for what the sending costs,
+  for three years after we sold the box, and for as long as we support it.
+- **Your own software on the box,** and where the licences of all its parts are: [Your own software on the box](YOUR-OWN.md).
+
 ## Make a kit
 
 | Part | About, in December 2026 |
@@ -141,7 +149,7 @@ kit goes back to the one before by itself.
 
 **To update it from a USB stick** (a kit made from the card image): copy the update, a file that ends with `.ovdj-update`, to a stick and put it in the
 kit. It waits until nothing plays and no game is on, and then starts again by itself; that takes some minutes. If the power goes meanwhile, it
-goes on at the next start. After **Not now** on a device it is installed only when somebody presses **Install** there, also with the stick left in. Only updates signed by OV DJ are taken. There are none to download yet.
+goes on at the next start. After **Not now** on a device it is installed only when somebody presses **Install** there, also with the stick left in. Only updates signed by OV DJ are taken, and by you if you [add a key of your own](YOUR-OWN.md#or-sign-your-own-updates). There are none to download yet.
 
 **Music from a USB stick** (a kit made from the card image): put the stick in the kit. Its songs are in the desk's library while it is in, under `USB` and the
 stick's name; with thousands of songs the first time takes some minutes. FAT32, exFAT and NTFS sticks work, and nothing is written to them, but for the list of what was played when you empty the kit. Pull it out,

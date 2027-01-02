@@ -219,7 +219,7 @@ def main(out):
             lane("1-20", "Break music", "#a99cf0", "pause", folder("break"), loop=True),
             lane("1-30", "Power play", "#f0c94a", "bolt", [at(f) for f in folder("powerplay")]),
             lane("1-40", "Penalty", "#e58bb7", "whistle", [at(f) for f in folder("penalty")]),
-            # over the music and the penalty, which go on after it, and under the goals. A press plays the next cue
+            # under the goals and over the rest. Break and intermission music go on after it; a penalty or power play song ends. A press plays the next cue
             lane("1-45", "Organ", "#8fc7f5", "music", [f for f, *_ in organ.CUES], rounds=True),
             lane("1-50", "Away goal", "#5fe0d4", "net", folder("away")),
             lane("1-60", "Home goal", "#f0a050", "puck", [at(f) for f in folder("goals")]),

@@ -25,10 +25,10 @@ The steps are for the version this file came with: every change to OV DJ changes
 | The laptop with Fedora | parts A to F |
 | A second computer with Fedora (the Engine computer) | parts D and F, and C2 if you have no box |
 | A Stream Deck (the XL is the one tried so far) | part B |
-| A phone, and a tablet if you have one | A65, parts C, D and G |
+| A phone, and a tablet if you have one | A52 (step 6), A53, A56, A63, A65, B11 and H8, parts C, D and G |
 | Wired headphones, and a USB sound card or a USB headset | A28 to A31, parts D and E |
 | A microphone (the laptop's own will do) | part D and E3 |
-| A USB stick, FAT or exFAT, with a name | part F |
+| A USB stick, FAT or exFAT, with a name | part F, G9, G10, G12, G14, G15 and H2. G14 needs three, one of them NTFS |
 | Loudspeakers and an amplifier in the arena | part E |
 | A Raspberry Pi 4, its power supply and a **spare** SD card (or the box) | part G, C1 steps 8 to 12, C2 and E6 |
 | A computer with Windows 10 or 11 | part H |
@@ -189,7 +189,7 @@ Covers: DC-22, DC-42, DC-43, DC-152, RP-01, RP-62, RP-66, RP-70
 Needs: a reset (1.6).
 
 1. Open **In-game**. → You are asked nothing, and there is nothing to set up.
-2. Look at it. → Seven shortcuts: Home goal (twice as wide), Away goal, Penalty, Power play, Break music,
+2. Look at it. → Eight shortcuts: Home goal (twice as wide), Away goal, Penalty, Power play, Organ, Break music,
    Intermission and, last, the sound effect Crowd SFX. Each has its own colour and icon and says **Nothing cued**.
 3. Look for technical words. → No layer numbers, no channels, no commands anywhere.
 4. Press **Home goal**. → A message says that nothing is cued. Nothing breaks.
@@ -217,13 +217,15 @@ Needs: the standard game.
 
 1. In **In-game**, press **Home goal**. → It plays at once and says **PLAYING**. At the top stand the song, "Home goal" and the
    time. The time is only there, not on the shortcut.
-2. Press **Home goal** again. → It fades out in about a second. Its cover, its name and **PLAYING** stay until it is silent. Then the
+2. After two seconds, press **Home goal** again. → It fades out in about a second. Its cover, its name and **PLAYING** stay until it is silent. Then the
    next goal song is shown. No shortcut says that it is cued.
 3. Press **F1** and hold it down for two seconds. → Home goal plays the next song, and plays on. **F2** to **F7** are the other shortcuts in their order on the screen.
 4. Press **Space**. → It stops. **Space** again → the next goal song plays.
 5. Press **Pause** at the top. → The shortcut says **PAUSED**. Press **Resume**. → It goes on from the same place.
 6. Press **Esc**. → The music fades out.
-7. Press **Home goal** past its last song. → Its first song is next again: a shortcut does not run out of songs.
+7. Press **Home goal** past its last song, with two seconds between the presses. → Its first song is next again: a shortcut does not run out
+   of songs.
+8. Double-click **Break music**. → It plays, and plays on (#902). Press it again after two seconds. → It fades out.
 
 ### A5. A goal covers the break music, which comes back
 
@@ -374,7 +376,7 @@ one with the headphones is PFL: see A30.
    the same in words.
 2. Switch the first on for **Home goal**. → The double arrow is there too. Play it to the end of a song. → The next follows by itself.
    Switch it off.
-3. Go to **Covers**. Switch on the second (random order) for **Home goal**. Play and stop it three times. → The order is random,
+3. Go to **Covers**. Switch on the second (random order) for **Home goal**. Play and stop it three times, with two seconds between the presses. → The order is random,
    but no song comes twice. The songs do not move in the Set list.
 4. Switch it off. The third (start over) is on already. Play past the last song. → It begins again. Switch it off and play past the last
    song. → "Nothing cued". Switch it on again.
@@ -1716,11 +1718,11 @@ laptop is its only Admin. After D1: on the phone choose **Admin** for the laptop
 
 ### C3. Play a game from the screen **[HW]**
 
-Covers: DC-14, RP-25, RW-01, RW-02, RW-04, RW-05, RW-06, RW-18, RW-23, RW-24, RW-29, RW-37
+Covers: DC-14, RP-25, RW-01, RW-02, RW-04, RW-05, RW-06, RW-18, RW-20, RW-23, RW-24, RW-29, RW-37
 Needs: C1, and the sound effects of A6.
 
 1. Look at **In-game**. → The same shortcuts, colours, icons and covers as on the desk. No technical words.
-2. Press **Home goal**. → It plays at once. The desk shows it within a second. Press again. → It fades out, and says **PLAYING** until it is silent.
+2. Press **Home goal**. → It plays at once. The desk shows it within a second. Press again after two seconds. → It fades out, and says **PLAYING** until it is silent.
 3. Play **Break music**, then a goal. → Break music has a dim, dashed edge and no word, and it comes back.
 4. Press a sound effect: they come after the music. → It sounds on top of the music. If there are many shortcuts, they are lower, or you
    scroll to the last ones.
@@ -1730,6 +1732,7 @@ Needs: C1, and the sound effects of A6.
 7. Tap the score, press **+** and **Done**. → The desk has the new score.
 8. Start a song on the desk. → The phone shows it within a second.
 9. Two people press **Home goal** on the desk and the phone at about the same time. → One song starts, not two.
+10. Tap **Break music** twice, quickly. → It plays, and plays on (#902). Tap it again after two seconds. → It fades out.
 
 ### C4. Songs from the phone **[HW]**
 
@@ -1894,6 +1897,21 @@ Needs: C1 on an iPad, and a phone. Spotify (A32) for step 4.
 6. On the iPad, in its own settings, turn on **Accessibility › Motion › Reduce Motion**. → The meter alone, and nothing else moves. Turn it off.
 
 
+### C16. A Spotify playlist on a shortcut **[HW]**
+
+Covers: DC-197, RW-65, RP-242
+Needs: a Spotify login from before this version, a private playlist of your own, the link to a friend's playlist and to one of Spotify's own, and an
+album's. For private listening: see A32.
+
+1. On a tablet, open **Queue** and paste the link to your own private playlist in the library's field. → It asks you to log in to Spotify once more.
+2. Log out and in again in **Setup › Spotify**. → Spotify's page also asks for leave to read your playlists. Paste the link again. → Its songs are
+   there, with **All … songs** first.
+3. Tap **All … songs** and then **Add to Break music**. → They are last on Break music, in the playlist's order. Play it. → The first one plays.
+4. Paste the friend's link, and then Spotify's own. → Each says that Spotify only gives the songs of your own playlists.
+5. Paste the album's link. → Its songs are there.
+6. In OV DJ Desktop, open **Set list**, paste your playlist's link in the song list and drag **All … songs** to a lane. Press **Undo**. → They are
+   there, and gone again.
+
 ## Part D. Two computers: Engine and the desk
 
 The Engine computer is one with loudspeakers. The desk is the laptop. Both are on the same network. Install both from the same build. On
@@ -2022,8 +2040,8 @@ Needs: Claude Code, or another program that speaks MCP, on the laptop and on the
 6. Ask it to make a game type for a youth game, with break music and a goal song. → It says where the file is, and the lanes on the desk stay
    as they are. Load the file on the desk. → The lanes and songs are there.
 7. Set `address = "0.0.0.0"` under `[mcp]`, restart, and add it on the laptop with the Engine computer's address. → It is refused.
-8. Make a token as `ovcp/docs/mcp.md` says, and add it with the token. In OV DJ Desktop on the Engine computer, choose **DJ** for it
-   under **Paired devices**. → It works. Forget it there. → It is refused again.
+8. Make a token as [mcp.md](../ovcp/docs/mcp.md) says under "From another computer", and add it with the token. → It works. In OV DJ Desktop on the Engine
+   computer, forget it under **Paired devices**. → It is refused again.
 9. Take `enabled = true` away and restart. → It is gone.
 
 ### D8. Engine fails, and the desk plays **[HW] [2 PC]**
@@ -2360,7 +2378,7 @@ Needs: G1. Nothing else plays on the Pi. Do this before G5. It takes about 5 min
 ### G9. The kit from its card image **[HW] [2 PC]**
 
 Covers: RP-193, RP-194, RP-195, RP-226, KT-24, KT-25, SEC-11, SEC-12, SEC-29, SEC-42, SEC-45, SEC-54, SEC-55
-Needs: a Raspberry Pi 4, a spare SD card, a USB sound card, and the card image (packaging/kit/GUIDE.md, "From the ready card image").
+Needs: a Raspberry Pi 4, a spare SD card, a USB sound card, and the card image (packaging/kit/GUIDE.md, "From the ready card image"). A phone, too. For step 10 a USB stick with songs.
 It has only been tried in a virtual PC: never on a Pi.
 
 1. Write the image to the card. Put the card in again, and write a name, a password and an `admin` password in **ovdj-kit.txt**.
@@ -2382,7 +2400,7 @@ It has only been tried in a virtual PC: never on a Pi.
 ### G10. Update the kit from a USB stick **[HW] [2 PC]**
 
 Covers: DC-176, RP-195, RP-196, RP-197, RP-198, RP-203, RP-204, KT-31, KT-32, KT-33, KT-35, SEC-23, SEC-26, SEC-27
-Needs: G9, and a signed update newer than what the kit runs. There is none until the release key is made, and the kit's card has to be made after that ([release.md](release.md)). It has only been tried in a virtual PC.
+Needs: G9, a USB stick, a phone for step 6, and a signed update newer than what the kit runs. There is none until the release key is made, and the kit's card has to be made after that ([release.md](release.md)). It has only been tried in a virtual PC.
 
 1. Copy the update, a file that ends with `.ovdj-update`, to a USB stick.
 2. Play songs on the kit, and put the stick in. Let them play for at least 5 minutes. → Nothing is heard of it, and the kit does not start again.
@@ -2420,7 +2438,8 @@ Client ID, to write in **Setup › Spotify**. For private listening, not at a ga
 ### G12. The box: display, lamp, sound card and Wi-Fi **[HW]**
 
 Covers: RP-207, RP-208, RP-209, RP-213, RP-214, RP-215, RP-218, RP-234, KT-4, KT-6, KT-7, KT-8, KT-9, KT-10, KT-13, KT-37, KT-38, KT-39, KT-40, KT-41, KT-42
-Needs: the box of #532, with a card as in G9 and an `admin` password in **ovdj-kit.txt**. None of this has been tried on a real Pi.
+Needs: the box of #532, with a card as in G9 and an `admin` password in **ovdj-kit.txt**. A phone, and for step 18 one more. A laptop with OV DJ Desktop,
+the venue's Wi-Fi for steps 12, 16 and 18, a network cable for step 16, and for step 13 a USB stick with an update, as in G10. None of this has been tried on a real Pi.
 
 1. Plug the power in. → The green lamp blinks, and on the display the logo turns, with **OV DJ** and **Startar …** Within some minutes the lamp is steady, and the display goes over,
    without a jump, to **Klar**, **ovdj.local** and an address. Write down how long it was dark after the power came, and how long it all took. Does the record turn evenly? Is it the right way up, whole at both
@@ -2618,6 +2637,21 @@ Do this at home: Spotify is for private listening.
 8. Log in on the phone without the tick, and leave the box on overnight with the phone away. → In the morning **Setup › Spotify** says why it logged out.
 9. Log in on the phone with the tick. In the laptop's OVCP terminal write `UNPAIR` and the phone's name. → "Logged out: … is no longer paired."
 
+### G17. Your own software on the box **[HW] [2 PC]**
+
+Covers: RP-244, RW-67, KT-53, KT-54, KT-55, SEC-23
+Needs: the box from a card with a version number, a phone, an `admin` password, and a computer with a 64-bit ARM processor and Fedora 45 on which [Build your own](../packaging/kit/YOUR-OWN.md#build-your-own) has been done
+with a number higher than the box's. Only the checks of the key and of the signature have been tried, with made-up files.
+
+1. On the phone open **Setup › OV DJ Engine**, and go to **Free software** at the bottom. → The address of the source has the version that the page says at the top, or a commit for a nightly build. Open it with the internet on. → It is there.
+2. Sign an update with a key of your own as [the page](../packaging/kit/YOUR-OWN.md#or-sign-your-own-updates) says, but do not give the box the key. Send it from **Setup › OV DJ Engine**. → "That is not an update from OV DJ".
+3. Do its step 3, and send the file again. → It is installed like one of ours. Your songs and shortcuts are there, and **Free software** has the address that you built it with.
+4. Run `sudo ovdj-kit key` on the box. → It says your key: the update kept it.
+5. Write a card with `make-card.sh` from what you built, and start the box with it. → It starts as a new box.
+6. Run `ls /usr/share/licenses | wc -l` and `less /usr/share/licenses/ovdj-engine/LICENSES-crates.txt` on the box. → Some hundred folders, and a text with the licences' own words.
+   Put the card in a computer. → It has **ovdj-firmware.txt**, with U-Boot in it.
+7. Put the old card in, and empty the box as in G15. Log in and run `sudo ovdj-kit key`. → It takes OV DJ's own updates only.
+
 ---
 
 ## Part H. OV DJ Desktop and OV DJ Engine on Windows
@@ -2638,7 +2672,7 @@ Needs: Windows 10 or 11, and `ovdj-…-windows-x64.exe` (1.2).
 ### H2. Use it with Engine **[HW] [2 PC]**
 
 Covers: DC-90, DC-92
-Needs: H1 and D1.
+Needs: H1 and D1, and a USB stick for step 4.
 
 1. In **Setup › OV DJ Engine**, write the Engine computer's address and pair with the PIN. → **Connected**. If it is a **Volunteer**, choose
    **DJ** for it on an Admin's device.
@@ -2770,7 +2804,6 @@ Every requirement that no test above covers, and why.
 | SP-10 | Tests run without a Spotify account | Internal: it is about the tests. |
 | SD-10 | Key pictures and layout are tested without a deck | Internal: it is about the tests. |
 | SD-19 | Only safe path data is drawn as an icon | Needs a harmful file made on purpose. Automatic. |
-| RW-20 | 200 taps during a storm of updates are all sent | Too fast for a hand. Automatic. C3 and E5 are the nearest by hand. |
 | RW-40 | The web page comes up by itself when the network was away as it loaded | Automatic: the network must go in the short moment that the page loads. |
 | RP-08, RP-14, RP-15, RP-84, RP-85 | Details of the commands for a lane: clear, played songs, start and end points, shuffle | No screen shows them directly, or no screen uses them any more. Automatic. |
 | RP-20 | The curve of the volume | No screen has it. Automatic. |
@@ -2886,14 +2919,14 @@ Write **OK**, **Fail** or **Skipped**, and a few words.
 | A53 | Alerts | laptop, phone, headphones; a game on OVR for step 8 | |
 | A54 | Changing page | laptop | |
 | A55 | A wrestling show | laptop; a Stream Deck for step 11 | |
-| A56 | The background is the sport's | laptop | |
+| A56 | The background is the sport's | laptop, another device | |
 | A57 | By finger and by keys | laptop; a touch screen for steps 1 and 2 | |
 | A58 | Handball and basketball | laptop | |
 | A59 | How the next song comes in, and the bar | laptop, good headphones or loudspeakers | |
 | A60 | The card of a wrestling show | laptop; a touch screen if there is one | |
 | A61 | The arena's scoreboard | the kit in the arena [HW]; or a file, at home | |
 | A62 | The check before a game | laptop; a sound card and a Stream Deck if there are [HW] | |
-| A63 | Follow a handball or a basketball game | laptop, a day with games | |
+| A63 | Follow a handball or a basketball game | laptop, phone, a day with games | |
 | A64 | The display stays on in a game | laptop [HW] | |
 | A65 | A party, and a countdown to midnight | laptop, a phone | |
 | B1 | Plug it in, pull it out | laptop, deck [HW] | |
@@ -2928,6 +2961,7 @@ Write **OK**, **Fail** or **Skipped**, and a few words.
 | C13 | The check before a game on the screen | phone or tablet [HW] | |
 | C14 | Plan the songs on a tablet and a phone | tablet and phone [HW] | |
 | C15 | The landscape and the level meter on a tablet | iPad and phone, Spotify [HW] | |
+| C16 | A Spotify playlist on a shortcut | tablet and laptop [HW], Spotify Premium | |
 | D1 | Pair the desk with Engine | Engine computer, laptop, phone [HW] [2 PC] | |
 | D2 | The headphones on the laptop | Engine computer, laptop, headphones [HW] [2 PC] | |
 | D3 | Talk to the arena | Engine computer, laptop, microphone [HW] [2 PC] | |
@@ -2958,16 +2992,16 @@ Write **OK**, **Fail** or **Skipped**, and a few words.
 | G6 | The list of what was played, on the kit | Pi, laptop, phone [HW] [2 PC] | |
 | G7 | A hand-over on the beat, on the Pi | Pi, laptop [HW] [2 PC] | |
 | G8 | Does the Pi keep up? | Pi [HW] | |
-| G9 | The kit from its card image | Pi, laptop, phone [HW] [2 PC] | |
-| G10 | Update the kit from a USB stick | Pi, laptop [HW] [2 PC] | |
+| G9 | The kit from its card image | Pi, laptop, phone, USB stick [HW] [2 PC] | |
+| G10 | Update the kit from a USB stick | Pi, laptop, phone, USB stick [HW] [2 PC] | |
 | G11 | Spotify on the Pi | Pi, laptop, Spotify Premium [HW] [2 PC] | |
-| G12 | The box: display, lamp, sound card and Wi-Fi | The box [HW] | |
+| G12 | The box: display, lamp, sound card and Wi-Fi | The box, two phones, laptop, USB stick [HW] | |
 | G13 | Update the kit from OV DJ Desktop | Pi, laptop, phone [HW] [2 PC] | |
-| G14 | The v1 box, built and tested | the built box, PA, scoreboard, multimeter [HW] | |
+| G14 | The v1 box, built and tested | the built box, PA, scoreboard, multimeter, three USB sticks [HW] | |
 | G15 | Empty the box | the box, phone, USB stick [HW] [2 PC] | |
 | G16 | Spotify on a box that is lent out | the box, phone, laptop, Spotify Premium [HW] [2 PC] | |
 | H1 | Install | Engine computer, Windows PC [HW] [2 PC] | |
-| H2 | Use it with Engine | Engine computer, Windows PC [HW] [2 PC] | |
+| H2 | Use it with Engine | Engine computer, Windows PC, USB stick [HW] [2 PC] | |
 | H3 | The Stream Deck on Windows | Engine computer, Windows PC, deck [HW] [2 PC] | |
 | H4 | Headphones and microphone on Windows | Engine computer, Windows PC, headphones, microphone [HW] [2 PC] | |
 | H5 | Update and remove | Engine computer, Windows PC [HW] [2 PC] | |
