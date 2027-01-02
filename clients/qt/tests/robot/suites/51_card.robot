@@ -33,6 +33,12 @@ Remove The Wrestler
     Text Should Be    person-remove    Click again: remove    timeout=0.2s
     Click    person-remove
 
+The Window As Before
+    Resize Window    1366    768
+    Go To Setup    look
+    Click    padtext-medium
+    Go To    in-game
+
 *** Test Cases ***
 The Two Of The Match Are The Large Shortcuts
     [Tags]    DC-166    DC-167
@@ -43,6 +49,27 @@ The Two Of The Match Are The Large Shortcuts
     Text Should Be    ovcp-nextmatch-title    Wrestler 3 – Wrestler 4
     Text Should Be    ovcp-nextmatch-under    Match 2 of 3
     Take Screenshot    card-ingame
+
+Nothing Lies Over The Words Of Next Match And Someone Else
+    [Documentation]    #907: on low shortcuts the icon covered the first letters of NEXT MATCH.
+    [Tags]    DC-23    DC-166
+    FOR    ${size}    IN    small    medium    large
+        Go To Setup    look
+        Click    padtext-${size}
+        Go To    in-game
+        FOR    ${high}    IN    900    768    680    640    600
+            Resize Window    1366    ${high}
+            Sleep    0.1s
+            FOR    ${line}    IN    head    title    under
+                ${there}=    Visible Names    ovcp-nextmatch-${line}
+                IF    $there    Should Not Overlap    ovcp-nextmatch-sign    ovcp-nextmatch-${line}
+            END
+            Should Not Overlap    ovcp-someone-sign    ovcp-someone-title
+            Should Not Overlap    ovcp-someone-sign    ovcp-someone-under
+        END
+        Take Screenshot    card-low-${size}
+    END
+    [Teardown]    Run Keywords    Screenshot If Failed    AND    The Window As Before
 
 One Who Has Come In Is Marked, And Next Match Stops Nothing
     [Tags]    DC-167
