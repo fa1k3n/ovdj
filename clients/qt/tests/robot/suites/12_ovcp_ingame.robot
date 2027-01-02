@@ -75,7 +75,11 @@ A Double Tap Starts The Song And Does Not Stop It Again
     # #902: by mouse and by key; Fade out is never too early
     # a song started elsewhere: the press of the test before is forgotten
     OVCP Send    PLAY 1-60 goals/rock-the-rink
+    Text Should Be    ovcp-pad-state-1-60    PLAYING
     OVCP Send    STOP 1-60 MIX 0
+    # seen here too, else the first press is one that stops (#1073)
+    Should Not Be Visible    ovcp-pad-state-1-60
+    Text Should Be    ovcp-np-title    Nothing playing
     # longer than a second, so that a slow computer does not take one for two presses (#980)
     A Double Tap Is    20000
     FOR    ${by}    IN    mouse    key
