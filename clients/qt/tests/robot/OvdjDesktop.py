@@ -369,7 +369,9 @@ class OvdjDesktop:
 
     @keyword
     def start_ovcp_server_without_lanes(self, *extra):
-        """Start ovdj-engine as a new user has it: no game type loaded, no shortcuts (#295)."""
+        """Start ovdj-engine as a new user has it: no game type loaded, no shortcuts (#295), and nothing kept from one before (#910)."""
+        if self.tmp:
+            shutil.rmtree(f"{self.tmp}/ovcp-data", ignore_errors=True)
         lanes, self.STANDARD_LANES = self.STANDARD_LANES, []
         try:
             self.start_ovcp_server(*extra)

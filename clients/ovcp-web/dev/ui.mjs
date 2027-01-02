@@ -119,8 +119,10 @@ try {
       }
     }
     await page.setViewportSize({ width: 1440, height: 900 });
-    await hook('/fake/stop?lane=1-72'); await hook('/fake/lane?at=1-72');
+    await hook('/fake/stop?lane=1-72');
     await page.waitForFunction(() => document.getElementById('nplane').textContent === '');
+    await hook('/fake/lane?at=1-72');   // not before it has stopped: a lane that plays is not removed
+    await page.waitForSelector('[data-play="1-72"]', { state: 'detached' });
   });
 
   await check('RW-18 a second tab of the same browser takes another name', async () => {
@@ -1688,17 +1690,62 @@ try {
     const c = await browser.newContext({ viewport: { width: 390, height: 844 }, timezoneId: TZ, hasTouch: true, isMobile: true, locale: 'sv-SE' }), g = await c.newPage(), pad = '[data-key="pad:1-50"]';
     const since = async n => (await log()).ran.slice(n).filter(x => /^(PLAY|STOP) /.test(x));
     await g.goto(BASE + '/'); await g.waitForSelector('#conn.ok'); await g.waitForSelector(pad);
-    for (const gap of [0, 150, 600]) {
+    // the page's own clock, moved by hand: a slow computer takes no double tap for two presses (#980)
+    await g.evaluate(() => { window.now = 1e6; performance.now = () => window.now; });
+    const later = ms => g.evaluate(ms => { window.now += ms; }, ms);
+    for (const gap of [0, 150, 999]) {
+      await later(5000);
       await hook('/fake/cue?lane=1-50&clip=goals/unstoppable'); await g.waitForSelector(pad + '.cued');
       const n = (await log()).ran.length;
-      await g.tap(pad); await sleep(gap); await g.tap(pad);
+      await g.tap(pad); await later(gap); await g.tap(pad);
       await g.waitForSelector(pad + '.playing'); await sleep(200);
       assert.deepEqual(await since(n), ['PLAY 1-50'], `${gap} ms`);
       if (gap === 150) { await g.tap('#pz'); await g.waitForSelector(pad + '.suspended'); await g.tap(pad); for (let i = 0; i < 40 && (await since(n)).length < 2; i++) await sleep(50); assert.deepEqual(await since(n), ['PLAY 1-50', 'PLAY 1-50'], 'paused within the second: the next press counts'); }
       // Stop now is never too early, and a second later the shortcut stops it too
-      if (gap) await g.tap('#stopnow'); else { await sleep(1000); await g.tap(pad); }
+      if (gap) await g.tap('#stopnow'); else { await later(1000); await g.tap(pad); }
       await g.waitForSelector(pad + ':not(.playing)');
       assert.equal((await since(n)).at(-1), gap ? 'STOP 1-50 MIX 0' : 'STOP 1-50 MIX 800');
+    }
+    // the song stops at the first of two quick taps, and the next one does not start at the second (#965)
+    for (const gap of [0, 300, 999]) {
+      await later(5000);
+      await hook('/fake/play?lane=1-50&now=1&clip=goals/glory-days'); await hook('/fake/cue?lane=1-50&clip=goals/unstoppable'); await g.waitForSelector(pad + '[data-st="playing"]');
+      const n = (await log()).ran.length;
+      await g.tap(pad); await later(gap); if (gap) await g.waitForSelector(pad + ':not(.playing)'); await g.tap(pad);
+      await sleep(300);
+      assert.deepEqual(await since(n), ['STOP 1-50 MIX 800'], `a stop, ${gap} ms`);
+      await g.waitForSelector(pad + ':not(.playing)');
+      await later(1000); await g.tap(pad); await g.waitForSelector(pad + '.playing');
+    }
+    // another device starts a song there meanwhile, or the paused one goes on: the next press stops that
+    for (const how of ['play?now=1&', 'goeson?']) {
+      await later(5000); await g.tap(pad); await g.waitForSelector(pad + ':not(.playing)');
+      await hook(`/fake/${how}lane=1-50&clip=goals/glory-days`); await g.waitForSelector(pad + '[data-st="playing"]');
+      const n = (await log()).ran.length;
+      await g.tap(pad); await sleep(300);
+      assert.deepEqual(await since(n), ['STOP 1-50 MIX 800'], how);
+      await hook('/fake/play?lane=1-50&now=1&clip=goals/glory-days'); await g.waitForSelector(pad + '[data-st="playing"]');
+    }
+    // after Fade out the next press counts at once
+    {
+      await later(5000);
+      const n = (await log()).ran.length;
+      await g.tap('#stop'); await g.waitForSelector(pad + ':not([data-st="playing"])'); await hook('/fake/cue?lane=1-50&clip=goals/unstoppable'); await g.waitForSelector(pad + '.cued');
+      await g.tap(pad); await g.waitForSelector(pad + '[data-st="playing"]');
+      assert.equal((await since(n)).at(-1), 'PLAY 1-50');
+    }
+    // the connection goes before the answer (#980): what was lost is pressed again at once, and what got through is a double tap
+    for (const through of [false, true]) {
+      await g.tap('#stopnow'); await g.waitForSelector(pad + ':not(.playing)'); await later(5000);
+      await hook('/fake/cue?lane=1-50&clip=goals/unstoppable'); await g.waitForSelector(pad + '.cued');
+      const n = (await log()).ran.length;
+      await hook(through ? '/fake/hold?cmd=PLAY' : '/fake/silence?ms=60000');
+      await g.tap(pad); await sleep(200);
+      await hook(through ? '/fake/hold?cmd=' : '/fake/silence?ms=0'); await hook('/fake/drop');
+      await g.waitForSelector('#conn:not(.ok)'); await g.waitForSelector('#conn.ok', { timeout: 15000 });
+      await g.waitForSelector(pad + (through ? '[data-st="playing"]' : '.cued'));
+      await g.tap(pad); await g.waitForSelector(pad + '[data-st="playing"]'); await sleep(300);
+      assert.deepEqual(await since(n), ['PLAY 1-50'], through ? 'it got through, and plays on' : 'it was lost, and is pressed again');
     }
     await c.close();
   });
@@ -1761,6 +1808,64 @@ try {
       await p.context().close();
     }
     await page.click('#arm-cut'); await page.click('#stop');
+  });
+
+  await check('RW-09 in a low window the Game sheet folds, and the shortcuts and Announce have their room (#987)', async () => {
+    await page.click('#nav-game');
+    await hook('/fake/ovr?on=true'); await hook('/fake/ovr?connected=true');
+    await hook('/fake/play?lane=1-60');
+    const c = await browser.newContext({ viewport: { width: 900, height: 900 }, timezoneId: TZ }), p = await c.newPage();
+    await p.goto(BASE + '/'); await p.waitForSelector('#conn.ok'); await p.waitForSelector('#pads .pad.playing'); await p.waitForSelector('#dock .strip');
+    await p.click('#dock [data-size=open]');
+    const shown = () => p.evaluate(() => document.getElementById('dock').className.replace('dock ', ''));
+    const wrong = [];
+    for (const w of [600, 900, 1023, 1024, 1280]) for (const h of [500, 520, 560, 600, 660, 700, 740, 800, 900]) {
+      await p.setViewportSize({ width: w, height: h }); await sleep(120);
+      wrong.push(...(await p.evaluate(() => {
+        const box = e => e.getBoundingClientRect(), out = [], dock = box(document.getElementById('dock')), col = box(document.getElementById('padcol')), row = box(document.querySelector('#pads .pad')).height;
+        if (col.height < row * 2) out.push(`the shortcuts have ${col.height} px, and a row ${row}`);
+        for (const e of [...document.querySelectorAll('#ann,#arms button'), document.querySelector('#pads .pad')]) {
+          const x = box(e), at = document.elementFromPoint((x.left + x.right) / 2, (x.top + x.bottom) / 2);
+          if (!e.contains(at) || x.bottom > dock.top + 1) out.push(`${e.textContent} is covered`);
+        }
+        return out;
+      })).map(t => `${w} × ${h}: ${t}`));
+      if (SHOTS && w === 900 && (h === 500 || h === 740)) await p.screenshot({ path: path.join(SHOTS, `low-${h}.png`) });
+    }
+    assert.deepEqual(wrong, []);
+    assert.equal(await shown(), 'open', 'high again: as it was chosen');
+    // folded for want of room, a tab opens it over the page, and folding it gives the shortcuts back
+    await p.setViewportSize({ width: 900, height: 500 }); await sleep(120);
+    assert.equal(await shown(), 'collapsed');
+    await p.click('#dock [data-tab=home]'); await sleep(120);
+    assert.equal(await shown(), 'max'); assert.ok(await p.isVisible('#pane-lu'));
+    await p.click('#dock [data-size=collapsed]'); await sleep(120); assert.equal(await shown(), 'collapsed');
+    await p.click('#dock [data-size=open]'); await sleep(120);
+    assert.equal(await shown(), 'max', 'nor does its button do nothing');
+    // only for want of room: it is not what was chosen
+    assert.equal(await p.evaluate(() => JSON.parse(localStorage.getItem('rinkdj.sheet')).mode), 'open');
+    await p.setViewportSize({ width: 900, height: 900 }); await sleep(120);
+    assert.equal(await shown(), 'open', 'high again');
+    await c.close();
+    // Announce stays under the finger, and the sheet is as it was after Setup, phones too
+    for (const locale of ['en-GB', 'sv-SE']) for (const [w, hs] of [[360, [660, 676, 684, 700, 740]], [390, [660, 680, 686, 700, 715, 740]], [600, [660, 700, 740]], [900, [600, 640, 660, 700]], [1280, [500, 540, 560, 600]]]) {
+      const c = await browser.newContext({ viewport: { width: w, height: 900 }, timezoneId: TZ, hasTouch: true, locale }), p = await c.newPage();
+      await p.goto(BASE + '/'); await p.waitForSelector('#conn.ok'); await p.waitForSelector('#pads .pad.playing'); await p.waitForSelector('#dock .strip');
+      await p.click('#dock [data-tab=home]'); await sleep(120);
+      assert.equal(await p.evaluate(() => document.getElementById('dock').classList.contains('open')), true, `${w} wide`);
+      const is = () => p.evaluate(() => [document.getElementById('dock').className, document.getElementById('dock').offsetHeight]);
+      for (const h of hs) {
+        await p.setViewportSize({ width: w, height: h }); await sleep(120);
+        const was = await is(), b = await p.locator('#ann').boundingBox(), x = b.x + b.width / 2, y = b.y + b.height / 2, what = `${locale} ${w} × ${h}`;
+        await p.touchscreen.tap(x, y); await p.waitForSelector('#ann.on'); await sleep(80);
+        assert.deepEqual(await is(), was, `${what}, announcing`);
+        await p.touchscreen.tap(x, y); await p.waitForSelector('#ann:not(.on)'); await sleep(80);
+        assert.deepEqual(await is(), was, `${what}, after it`);
+        await p.click('#nav-setup'); await sleep(80); await p.click('#nav-game'); await sleep(80);
+        assert.deepEqual(await is(), was, `${what}, after Setup`);
+      }
+      await c.close();
+    }
   });
 
   await check('RW-31 a phone on its side: the shortcuts, Announce and the transitions are all above the bar (#879)', async () => {

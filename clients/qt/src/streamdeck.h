@@ -151,7 +151,7 @@ private:
     void greetOn();
     void greetEnd();
     /// Sends in order; with `key`, a key of the grid, an error is shown on it for a moment.
-    void send(const QStringList &commands, int key = -1);
+    void send(const QStringList &commands, int key = -1, bool pad = false);
     /// Announce set to `hold` (SD-20): down lowers the music; up, or the deck gone, brings it back.
     void announceDown();
     void announceUp();

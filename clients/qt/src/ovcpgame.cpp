@@ -56,6 +56,9 @@ OvcpGame::OvcpGame(OvcpClient *client, QObject *parent)
     m_card = cardOf(QJsonDocument::fromJson(m_store.value("ingame/card").toString().toUtf8()).object());
     m_matchAt = nowMs();
     connect(client, &OvcpClient::connectedChanged, this, [this] {
+        if (!m_client->connected())
+            for (Pressed &p : m_pressed)
+                p.lost = true;
         if (!m_client->connected() && m_up) {
             m_up = false;
             rebuild();
@@ -126,21 +129,30 @@ static qint64 steadyMs() {
 }
 
 bool OvcpGame::tappedTwice(const QString &addr) const {
-    return m_started.contains(addr) && steadyMs() - m_started[addr] < twiceMs;
+    const auto p = m_pressed.constFind(addr);
+    return p != m_pressed.cend() && steadyMs() - p->at < twiceMs && !(p->lost && (laneView(lane(addr)).st == "playing") != p->plays);
 }
 
-void OvcpGame::starting(const QString &cmd, bool refused) {
-    static const QRegularExpression plays("^PLAY (\\d+-\\d+)(?!\\d| THEN)");
-    const QString addr = plays.match(cmd).captured(1);
-    if (refused)
-        m_started.remove(addr);
-    else if (!addr.isEmpty())
-        m_started[addr] = steadyMs();
+static QRegularExpressionMatch playsOrStops(const QString &cmd) {
+    static const QRegularExpression re("^(PLAY|STOP) (\\d+-\\d+)(?!\\d| THEN)");
+    return re.match(cmd);
+}
+
+void OvcpGame::pressed(const QString &cmd, bool pad) {
+    const auto m = playsOrStops(cmd);
+    if (const bool plays = m.captured(1) == "PLAY"; m.hasMatch() && (plays || pad))
+        m_pressed[m.captured(2)] = {steadyMs(), plays, !m_client->connected()};
+}
+
+void OvcpGame::refusedPress(const QString &cmd) {
+    const auto m = playsOrStops(cmd);
+    if (const auto p = m_pressed.constFind(m.captured(2)); p != m_pressed.cend() && p->plays == (m.captured(1) == "PLAY"))
+        m_pressed.erase(p);
 }
 
 void OvcpGame::act(const QString &cmd, const QString &what, const QString &key, Then then) {
     sent << cmd;
-    starting(cmd);
+    pressed(cmd, key.startsWith("pad:"));
     const qint64 t = nowMs();
     const bool again = m_nd.contains(key) && m_nd[key].cmd == cmd && t - m_nd[key].at < RememberMs;
     const Nd press{again ? m_nd[key].id : m_client->nextReq(), cmd, again ? m_nd[key].at : t};
@@ -163,7 +175,7 @@ void OvcpGame::act(const QString &cmd, const QString &what, const QString &key, 
     late->start(LateMs);
     const QString id = m_client->request("REQ " + press.id + " " + cmd, [this, press, key, what, lateRef, then](const OvcpMessage &m) {
         if (!m.ok())
-            starting(press.cmd, true);
+            refusedPress(press.cmd);
         if (lateRef) {
             lateRef->stop();
             lateRef->deleteLater();
@@ -1432,8 +1444,11 @@ void OvcpGame::onEvent(const QString &name, const QJsonObject &b) {
         cardMoved(b.value("layer").toString(), {});
     if (name == "PLAY" || name == "RESUME") // the lanes are read again below
         m_from[b.value("layer").toString()] = nowMs() + b.value("in").toInteger();
-    if (name == "END" || name == "PAUSE" || name == "SUSPEND") // the next press stops nothing, so it counts
-        m_started.remove(b.value("layer").toString());
+    // what was pressed here is no longer so: the song has stopped since, or one was started or goes on. The next press counts
+    if (const auto p = m_pressed.constFind(b.value("layer").toString()); p != m_pressed.cend())
+        if (p->plays ? name == "END" || name == "PAUSE" || name == "SUSPEND"
+                     : (name == "PLAY" && !b.value("preview").toBool()) || (name == "RESUME" && !b.value("alongside").toBool()))
+            m_pressed.erase(p);
     if (name == "PLAY" || name == "RESUME" || name == "END") {
         // what stops it has to know of it now, and not when the lanes have been read (`stoppableLanes`); that reading takes this away
         const QString at = b.value("layer").toString(), c = at.section('-', 0, 0), l = at.section('-', 1, 1);

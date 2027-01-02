@@ -55,7 +55,7 @@ A Wrong Password For The Venue's Is Said In The Guide
     Click    guide-save
     Text Should Be    guide-join    Now join the venue's Wi-Fi
     Text Should Be    guide-to-name    Norrvik Arena
-    Text Should Contain    guide-wrong    could not join Norrvik Arena    15s
+    Text Should Contain    guide-wrong    Could not join Norrvik Arena    15s
     Should Be Visible    guide-save
 
 Its Own Name And Password, And The Country

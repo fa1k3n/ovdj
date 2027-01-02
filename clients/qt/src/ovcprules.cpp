@@ -112,7 +112,7 @@ QList<Group> groups(const QJsonObject &channels) {
     for (const QString &c : numericKeys(channels)) {
         const QString name = channels.value(c).toObject().value("name").toString();
         // the server calls one without a name of its own by its number, as a channel (#314)
-        out << Group{c.toInt(), name.isEmpty() || name == "Channel " + c ? Words::tr("Bus %1").arg(c) : name};
+        out << Group{c.toInt(), name.isEmpty() || name == "Channel " + c ? Words::tr("Bus %1").arg(c) : Words::bus(name)};
     }
     return out;
 }

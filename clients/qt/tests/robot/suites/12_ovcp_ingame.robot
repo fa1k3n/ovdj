@@ -59,6 +59,11 @@ A Tap Plays A Pad And A Tap While It Plays Stops It
 A Double Tap Starts The Song And Does Not Stop It Again
     [Tags]    DC-24
     # #902: by mouse and by key; Fade out is never too early
+    # a song started elsewhere: the press of the test before is forgotten
+    OVCP Send    PLAY 1-60 goals/rock-the-rink
+    OVCP Send    STOP 1-60 MIX 0
+    # longer than a second, so that a slow computer does not take one for two presses (#980)
+    A Double Tap Is    20000
     FOR    ${by}    IN    mouse    key
         OVCP Send    LOADBG 1-60 goals/rock-the-rink
         Text Should Be    ovcp-pad-song-1-60    Rock The Rink
@@ -79,6 +84,37 @@ A Double Tap Starts The Song And Does Not Stop It Again
         Press Key    Escape    item=ovcp-ingame
         Text Should Be    ovcp-np-title    Nothing playing    timeout=5s
     END
+    [Teardown]    A Double Tap Is    1000
+
+A Double Tap Stops The Song And Does Not Start The Next
+    [Documentation]    #965: by mouse and by key. Another song waits on the shortcut.
+    [Tags]    DC-24
+    FOR    ${by}    IN    mouse    key
+        OVCP Send    PLAY 1-60 goals/rock-the-rink
+        OVCP Send    LOADBG 1-60 pause/organ-loop
+        Text Should Be    ovcp-np-title    Rock The Rink
+        Text Should Be    ovcp-pad-state-1-60    PLAYING
+        A Double Tap Is    20000
+        ${before}=    OVCP Log
+        IF    $by == "mouse"
+            Click    ovcp-pad-1-60
+            Text Should Be    ovcp-np-title    Nothing playing    timeout=5s
+            Click    ovcp-pad-1-60
+        ELSE
+            Press Key    F1    item=ovcp-ingame
+            Text Should Be    ovcp-np-title    Nothing playing    timeout=5s
+            Press Key    F1    item=ovcp-ingame
+        END
+        Sleep    0.5s
+        Text Should Be    ovcp-np-title    Nothing playing
+        ${after}=    OVCP Log
+        Should Be Equal As Integers    ${{$after.count("→ STOP 1-60") - $before.count("→ STOP 1-60")}}    1
+        Should Be Equal As Integers    ${{$after.count("→ PLAY 1-60")}}    ${{$before.count("→ PLAY 1-60")}}
+        A Double Tap Is    1000
+        OVCP Send    CLEAR 1-60
+    END
+    Sleep    1s
+    [Teardown]    A Double Tap Is    1000
 
 A Mix Is Shown As One And Its Covers Crossfade
     [Tags]    DC-58    RP-96
@@ -96,6 +132,7 @@ A Mix Is Shown As One And Its Covers Crossfade
     Item Property Should Be    ovcp-np-cover    fading    false
     Click    ovcp-pad-1-60
     Text Should Be    ovcp-np-title    Nothing playing    timeout=5s
+    Sleep    1s    # the next test presses it too: no double tap (#965)
 
 A Sound Effect Is A Shortcut Of The Second Group And Plays With The Music
     [Tags]    DC-25
@@ -226,6 +263,7 @@ Space Does What A Press Of The Playing Shortcut Does
     Should Not Be Visible    ovcp-pad-state-1-60
     Should Not Be Visible    ovcp-pad-state-1-50
     Take Screenshot    cued
+    Sleep    1s    # and so after a stop (#965)
     Press Key    Space    item=ovcp-ingame
     Text Should Be    ovcp-np-title    Organ Loop    timeout=5s
     OVCP Send    CLEAR 1-50
@@ -234,6 +272,7 @@ Space Does What A Press Of The Playing Shortcut Does
     Sleep    1s    # sooner it is a double tap (#902)
     Press Key    Space    item=ovcp-ingame
     Text Should Contain    ovcp-np-lane    Paused    timeout=5s
+    Sleep    1s    # a press that pauses is one that stops (#965)
     Press Key    Space    item=ovcp-ingame
     Text Should Be    ovcp-np-title    Organ Loop
     Text Should Not Contain    ovcp-np-lane    Paused    timeout=5s

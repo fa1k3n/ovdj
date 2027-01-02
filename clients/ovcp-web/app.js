@@ -94,7 +94,8 @@ function setLanguage(lang, words, engine) { LANG = lang; WORDS = words || {}; EN
 /** One message of the engine's, `{id, values, text}` (a value may be one too), in the language used. */
 function messageText(m) {
   const words = ENGINE[m.id];
-  return words ? fillIn(words, m.values || {}, v => v && typeof v === 'object' ? messageText(v) : String(v)) : m.text;
+  const values = m.values || {};
+  return words ? fillIn(words, values.bus ? { ...values, bus: busName(values.bus) } : values, v => v && typeof v === 'object' ? messageText(v) : String(v)) : m.text;
 }
 /** What the engine told, with each text that has an ID in the language used: `K` beside `K_id` and `K_values`, `message` beside `id` and `values`. */
 function told(b) {
@@ -386,9 +387,13 @@ function whoTyped(players, typed) {
 function padCommand(state, addr) {
   return state === 'playing' ? `STOP ${addr} MIX 800` : `PLAY ${addr}`;
 }
-/** Is a press at `now` only the second half of a double tap (#902)? `at`: when the shortcut was started from this device, until it stops (by a clock that nobody sets). */
+/**
+ * Is a press at `now` only the second half of a double tap (#902, #965)? `p`: the last press of the shortcut from this device that started or
+ * stopped it: `at` (by a clock that nobody sets), `plays`, and `lost` when the connection went before the answer (#980). Then `st`, how the
+ * shortcut stands now, tells whether it got through: if not, the next press counts at once.
+ */
 const TWICE_MS = 1000;
-const tappedTwice = (at, now) => now - at < TWICE_MS;   // undefined: no
+const tappedTwice = (p, now, st) => !!p && now - p.at < TWICE_MS && !(p.lost && (st === 'playing') !== p.plays);
 /**
  * How long a lane is and what is left of it (#135), from the server's `time`: "4 songs · 5:40 · 2:15 left"; what is left is
  * said once it is less than all. A lane that loops says so instead; "≈" when a song's length is not known. `gone`: the ms
@@ -425,8 +430,10 @@ function setupNote(channels) {
  * second the sound effects'. Gives [{ch, name}] by their numbers; `channels`: the state's map.
  */
 function groupsOf(channels) {
-  return Object.keys(channels || {}).map(Number).sort((a, b) => a - b).map(ch => ({ ch, name: channels[ch].name && channels[ch].name !== `Channel ${ch}` ? channels[ch].name : tr('Bus {n}', { n: ch }) }));
+  return Object.keys(channels || {}).map(Number).sort((a, b) => a - b).map(ch => ({ ch, name: channels[ch].name && channels[ch].name !== `Channel ${ch}` ? busName(channels[ch].name) : tr('Bus {n}', { n: ch }) }));
 }
+/** A bus's name; the two that default.toml comes with are said in the screen's language (#910), one of the venue's own as it is. */
+function busName(name) { return name === 'Music' ? tr('Music') : name === 'Effects' ? tr('Effects') : name; }
 /** Where a new sound effect goes (`ch-layer`): in the second group, 10 above the highest lane there. Null without one. */
 function nextEffectAddr(channels) {
   const g = groupsOf(channels)[1];
@@ -727,7 +734,7 @@ function coverLayer(url) {
 
 if (typeof module !== 'undefined') {
   module.exports = { tappedTwice, kindOf, qrSvg, whoScored, whoTyped, wrongOwn, networkCommand, gameOn, beforeGame, troubleKeys, stillClosed, feedOf, feedText, split, quote, Framer, anyDucked, announceCommands, stopCommands, padCommand, newGameCommand, resendsItself, stopNowCommands, networkNow,
-    tr, languageOf, setLanguage, told, toldRefusal, stoppableLanes, stopOrder, groupsOf, nextUp, nextEffectAddr, gameTypePreview, gameTypeFile, gameTypeWords, gameTypeIn, refusalReason, laneSound, addToLane, removeFromLane, comingUp, entryNow, cueOnLane, laneMixes, planAdd, planMove, planTake, padLayout, sheetDefaultHeight, personName, readoutOrder,
+    tr, languageOf, setLanguage, told, toldRefusal, stoppableLanes, stopOrder, groupsOf, nextUp, nextEffectAddr, gameTypePreview, gameTypeFile, gameTypeWords, gameTypeIn, busName, messageText, refusalReason, laneSound, addToLane, removeFromLane, comingUp, entryNow, cueOnLane, laneMixes, planAdd, planMove, planTake, padLayout, sheetDefaultHeight, personName, readoutOrder,
     lineupState, startOf, waveBars, setupNote, laneTime, laneRuns, standbyPlan, teamsCommand, clockCommand, nextPeriod, nextPeriodText, formatLabel, formatBreak, handsOver, handOverOf, coverLayer, howOver, ARMS, spotifySays, accountOf };
 }
 if (typeof document === 'undefined') { /* loaded by the unit test */ } else begin();
@@ -1358,7 +1365,7 @@ function main() {
    * server's 60 s), so if the first did arrive it does not run twice. Music commands are never resent by
    * themselves (see resendsItself).
    */
-  const started = {};   // the lanes started from here, until they stop: when (see tappedTwice)
+  const pressed = {};   // by lane, what was last started or stopped from here (see tappedTwice)
   async function act(cmd, what, key, wait = LATE_MS) {
     const old = key && ND.get(key);
     const again = old && old.cmd === cmd && Date.now() - old.at < REMEMBER_MS;
@@ -1370,18 +1377,19 @@ function main() {
       if (resendsItself(cmd) && !resend.some(r => r.id === id)) resend.push({ id, cmd, at });
     };
     const t = setTimeout(late, wait);
-    const starts = (/^PLAY (\d+-\d+)(?!\d| THEN)/.exec(cmd) || [])[1];
-    if (starts) started[starts] = performance.now();
+    // Fade out is no press of a shortcut: after it the next one counts
+    const [, does, lane] = /^(PLAY|STOP) (\d+-\d+)(?!\d| THEN)/.exec(cmd) || [], press = lane && (does === 'PLAY' || /^pad:/.test(key)) ? { at: performance.now(), plays: does === 'PLAY' } : null;
+    if (press) pressed[lane] = press;
     try {
       const r = await send(cmd, id);
       clearTimeout(t);
-      if (starts && !r.ok) delete started[starts];
+      if (press && !r.ok && pressed[lane] === press) delete pressed[lane];
       if (key && ND.get(key)?.id === id) { ND.delete(key); render(); }
       if (r.code === 503) { toast(tr('Not allowed: this device is not paired')); return r; }
       if (/^refused\.(role\.|not_a_volunteers)/.test(r.refusal || '')) { toast(refusalReason(r).replace(/^./, c => c.toUpperCase())); return r; }
       if (!r.ok) toast(r.code === 404 && cmd.startsWith('PLAY') ? tr(/ ONCE$/.test(cmd) || cueGone(cmd) ? '{what}: its song is not in the music folder' : '{what}: nothing cued', { what }) : `${what || cmd}: ${refusalReason(r) || `${r.code} ${r.text}`}`);
       return r;
-    } catch (e) { clearTimeout(t); late(); return null; }
+    } catch (e) { clearTimeout(t); if (press) press.lost = true; late(); return null; }
   }
 
   function onReply(r) {
@@ -1550,7 +1558,8 @@ function main() {
       const [c, l] = String(b.layer).split('-'), lane = ((S.channels[c] || {}).layers || {})[l];
       if (lane) lane.started = name !== 'END';
     }
-    if (name === 'END' || name === 'PAUSE' || name === 'SUSPEND') delete started[b.layer];   // the next press stops nothing, so it counts
+    // what was pressed here is no longer so: the song has stopped since, or one was started or goes on. The next press counts
+    if (pressed[b.layer]?.plays ? ['END', 'PAUSE', 'SUSPEND'].includes(name) : (name === 'PLAY' && !b.preview) || (name === 'RESUME' && !b.alongside)) delete pressed[b.layer];
     if (name === 'END') {   // stopped, but heard until it has faded out: its shortcut shows it as long (#266)
       if (b.fade > 0) { S.leaving[b.layer] = { clip: b.clip, until: Date.now() + b.fade }; setTimeout(render, b.fade + 20); }
       else delete S.leaving[b.layer];
@@ -1570,7 +1579,7 @@ function main() {
         if (b.removed) S.events.delete(b.id);
         else {
           // A new event while the Events tab is not in view: a count on the tab.
-          if (!S.events.has(b.id) && (local.tab !== 'events' || local.sheet.mode === 'collapsed')) local.badge++;
+          if (!S.events.has(b.id) && (local.tab !== 'events' || sheetMode() === 'collapsed')) local.badge++;
           if (!S.seen.has(b.id)) S.seen.set(b.id, assists(b));
           S.events.set(b.id, { ...S.events.get(b.id), ...b });
         }
@@ -2169,7 +2178,7 @@ function main() {
   const soundShown = () => local.landscape ? local.landscape === 'on' : innerWidth >= 740 && innerHeight >= 500;   // an iPad mini upright has 744; not a phone on its side
   const musicChannel = () => { const g = groupsOf(S.channels)[0]; return g ? g.ch : 1; };
   function drawHeard() {
-    const on = soundShown(), seen = on && S.up && local.view === 'game' && local.sheet.mode !== 'max' && !document.hidden;
+    const on = soundShown(), seen = on && S.up && local.view === 'game' && sheetMode() !== 'max' && !document.hidden;
     document.body.classList.toggle('scape', on && !still.matches);
     document.body.classList.toggle('still', on && still.matches);
     $('unmeasured').hidden = !on || !ofSpotify;
@@ -2394,16 +2403,41 @@ function main() {
   // ---------- the Game sheet ----------
   /** Is the Game sheet shown: every screen follows the server, which has the match data from a site or not (#40, #191, #467). */
   const sheetOn = () => S.show.score && !!SITES[feedOf(S.match, S.ovr, 'matchdata').adapter];
-  function sheetHeight() {
-    const max = Math.max(170, $('stage').clientHeight - 230);
-    return Math.max(170, Math.min(max, local.sheet.h || sheetDefaultHeight(innerHeight)));
+  const SHEET_LEAST = 170, PADS_LEAST = 112;   // two rows of low shortcuts, and that there is more below them
+  const sheetMax = () => Math.max(SHEET_LEAST, $('stage').clientHeight - 230);
+  let room = null, sheetOver = false;
+  /**
+   * The most the sheet can have, so that the shortcuts, Announce and the transitions are whole above it (#987). Not on a phone held upright.
+   * An announcement never changes it: Announce stays under the finger that is to end it.
+   */
+  function sheetMost() {
+    if (innerWidth < 600) return sheetMax();
+    const at = `${innerWidth} ${innerHeight}`;
+    if (room && room.at === at && anyDucked(S.channels)) return room.most;
+    const css = getComputedStyle($('play')), gap = parseFloat(css.rowGap), under = css.gridTemplateColumns.split(' ').length === 1;
+    // The contents of the part with Announce: it is squeezed while the sheet has an older height. Announce as low as beside two rows of
+    // shortcuts: it may be as high as they are (`layout`), and they get what the sheet leaves
+    const most = $('stage').clientHeight - $('now').offsetHeight - parseFloat(css.paddingTop) - parseFloat(css.paddingBottom) - $('np').offsetHeight - gap
+      - (under ? $('side').scrollHeight - Math.max(0, $('ann').offsetHeight - PADS_LEAST) + gap : 0) - PADS_LEAST;
+    room = { at, most };
+    return most;
   }
+  const sheetHeight = () => Math.max(SHEET_LEAST, Math.min(sheetMost(), sheetMax(), local.sheet.h || sheetDefaultHeight(innerHeight)));
+  /**
+   * How the sheet is shown. Open, in a window too low for it beside the shortcuts, it is folded, or over the page when it was opened there
+   * (`sheetOver`): what was chosen is kept for a higher window.
+   */
+  function sheetMode() {
+    if (local.sheet.mode !== 'open' || innerWidth < 600 || innerHeight >= 500 && sheetMost() >= SHEET_LEAST) { sheetOver = false; return local.sheet.mode; }
+    return sheetOver ? 'max' : 'collapsed';
+  }
+  function openSheet() { local.sheet.mode = 'open'; sheetOver = true; sheetMode(); }   // over the page only where there is no room now
   function drawSheet() {
     const dock = $('dock');
     const show = sheetOn() && local.view === 'game';
     dock.hidden = !show;
     if (!show) return;
-    const mode = local.sheet.mode;
+    const mode = sheetMode();
     dock.className = 'dock ' + mode;
     dock.style.height = mode === 'open' ? sheetHeight() + 'px' : '';
     for (const b of dock.querySelectorAll('.wb')) b.classList.toggle('on', b.dataset.size === mode);
@@ -2545,7 +2579,7 @@ function main() {
       }).join('');
       // Maximized: two columns, split where the rows are about even.
       let cols = [groups];
-      if (local.sheet.mode === 'max' && groups.length > 1) {
+      if (sheetMode() === 'max' && groups.length > 1) {
         let best = 1, half = (all.length + groups.length) / 2, acc = 0, diff = Infinity;
         for (let i = 0; i < groups.length - 1; i++) { acc += groups[i].rows.length + 1; if (Math.abs(acc - half) < diff) { diff = Math.abs(acc - half); best = i + 1; } }
         cols = [groups.slice(0, best), groups.slice(best)];
@@ -2570,7 +2604,7 @@ function main() {
       if (!e.target.closest('#ann, #duck, .slider, .arms')) dropWho();   // something else is wanted; to talk meanwhile is not
     }
     if (pad) {
-      if (tappedTwice(started[pad.dataset.play], performance.now()) || askWho(pad)) return;
+      if (tappedTwice(pressed[pad.dataset.play], performance.now(), pad.dataset.st) || askWho(pad)) return;
       act(padCommand(pad.dataset.st, pad.dataset.play), `${pad.querySelector('b').textContent}`, pad.dataset.key).then(r => { if (r && !r.ok) flash(pad); });
       return;
     }
@@ -2726,7 +2760,7 @@ function main() {
     const t = e.target.closest('[data-tab]');
     if (!t) return;
     local.tab = t.dataset.tab; localStorage.setItem('rinkdj.sheetTab', local.tab);
-    if (local.sheet.mode === 'collapsed') local.sheet.mode = 'open';
+    if (sheetMode() === 'collapsed') openSheet();
     if (local.tab === 'events') { local.badge = 0; requestAnimationFrame(() => { $('rows').scrollTop = $('rows').scrollHeight; }); }
     saveSheet(); render();
   });
@@ -2734,14 +2768,15 @@ function main() {
     b.onclick = () => {
       const m = b.dataset.size;
       if (m === 'open') local.sheet.h = null;   // the default size
-      local.sheet.mode = m; saveSheet(); render();
+      if (m === 'open') openSheet(); else if (m === 'collapsed' && sheetMode() === 'max' && local.sheet.mode === 'open') sheetOver = false; else local.sheet.mode = m;
+      saveSheet(); render();
       if (m !== 'collapsed') requestAnimationFrame(() => { $('rows').scrollTop = $('rows').scrollHeight; });
     };
   }
   $('paper').insertAdjacentHTML('beforebegin', '<div class="edge" id="edge"></div>');
   for (const el of [$('grip'), $('edge')]) {
     el.addEventListener('pointerdown', e => {
-      if (local.sheet.mode !== 'open') return;
+      if (sheetMode() !== 'open') return;
       e.preventDefault();
       el.setPointerCapture(e.pointerId);
       const y0 = e.clientY, h0 = sheetHeight();
