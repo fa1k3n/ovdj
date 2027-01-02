@@ -38,6 +38,8 @@ fn a_wrong_setup_file_has_an_exit_code_of_its_own_that_the_service_does_not_try_
         ("[notice]\n\"ntfy.sh/secret\" = 1\n", "line 2: "),
         ("[ovcp]\naddress = \"ntfy.sh/secret\"\n", "line 2, key `address`"),
         ("[profixio]\norganisation = \"ntfy.sh/secret\"\n", "line 2, key `organisation`"),
+        ("[paths]\n\n[rcp]\naddress = \"arena\"\n", "line 4, key `address`"),
+        ("[[channel]]\nid = 1\noutputs = [{ network = \"user:secret@x\" }]\n", "line 3, key `outputs`: "),
         // nor when it looks like no address at all (#1003)
         ("[ovcp]\ntcp_port = \"user:secret@ntfy.example\"\n", "line 2, key `tcp_port`: invalid type, expected u16"),
         ("[ovcp]\ntcp_port = \"secret, expected much\"\n", "line 2, key `tcp_port`: invalid type, expected u16"),
@@ -126,7 +128,18 @@ fn the_log_says_why_each_connection_ended() {
             log.lines().find_map(|l| l.strip_prefix(&format!("#{n} disconnected: ")).map(String::from))
         })
     };
-    let come = |port: u16| (0..200).find_map(|_| TcpStream::connect(("127.0.0.1", port)).inspect_err(|_| wait(50)).ok()).unwrap();
+    // before the engine listens a connection to a free port may by chance come from that very port, and is then to itself
+    let try_it = |port: u16| TcpStream::connect(("127.0.0.1", port)).ok().filter(|s| s.local_addr().ok() != s.peer_addr().ok());
+    let come = |port: u16| {
+        (0..200).find_map(|_| {
+            let sock = try_it(port);
+            if sock.is_none() {
+                wait(50);
+            }
+            sock
+        })
+    };
+    let come = |port: u16| come(port).expect("the engine listens");
     let web = || {
         let mut sock = come(ws);
         let ask = format!(

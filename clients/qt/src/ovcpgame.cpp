@@ -1942,7 +1942,7 @@ void OvcpGame::buildPads() {
         const HandOver over = handOverOf(x.addr, m_channels);
         // the lane the song that plays goes over to: made ready, not heard yet
         const bool next = now.can && now.to == x.addr && shown.st != "playing";
-        pads << placed({{"key", "pad:" + is.id}, {"kind", "play"}, {"arg", first}, {"more", more}, {"how", howOver(x.addr)}, {"addr", x.addr}, {"name", is.name.isEmpty() ? x.lane.value("name").toString(tr("Pad")) : is.name}, {"st", shown.st},
+        pads << placed({{"key", "pad:" + is.id}, {"kind", "play"}, {"arg", first}, {"more", more}, {"how", howOver(x.addr)}, {"addr", x.addr}, {"name", is.name.isEmpty() ? x.lane.value("name").toString(tr("Shortcut")) : is.name}, {"st", shown.st},
                             {"then", over.name}, {"thenIcon", over.icon}, {"thenColor", over.color}, {"beat", over.onBeat}, {"next", next}, {"covered", shown.st == "suspended" && x.lane.value("foreground").toObject().isEmpty()}, {"label", (next && !shown.gone ? tr("Next") : shown.label).toUpper()}, {"gone", shown.gone}, {"song", shown.clip}, {"title", shown.clip.isEmpty() ? tr("Nothing cued") : titleOf(shown.clip)},
                             {"been", person && shown.st == "cued" && came.contains(x.addr)}, {"person", person}, {"played", !person && shown.st == "cued" && played(x.lane, shown.clip)}, {"icon", icon}, {"color", color}}, is);
         // a pad marked "not delivered" whose tap would now send something else: its state changed, the mark goes

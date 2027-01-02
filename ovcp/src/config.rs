@@ -271,7 +271,7 @@ impl TryFrom<RawOutput> for OutputSetup {
         match (o.name, o.network.as_deref()) {
             (Some(name), None) => Ok(OutputSetup { name, muted: o.muted, desks: false }),
             (None, Some("desks")) => Ok(OutputSetup { name: OutputSetup::DESKS.into(), muted: o.muted, desks: true }),
-            (None, Some(x)) => Err(format!("there is no network output {x:?}, only \"desks\"")),
+            (None, Some(_)) => Err("there is no such network output, only \"desks\"".into()), // not said back, as it may be a secret (#1003)
             _ => Err("an output has either `name` or `network`".into()),
         }
     }
@@ -333,6 +333,7 @@ fn named(line: usize, who: &str, outputs: &[OutputSetup]) -> Result<(), String> 
 #[derive(Default, Deserialize)]
 #[serde(default)]
 struct Places {
+    #[serde(alias = "rcp")] // as in Config
     ovcp: PlacesIn,
     ovr: PlacesIn,
     profixio: PlacesIn,

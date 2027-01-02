@@ -34,7 +34,7 @@ OvcpPress {
     // tall enough for a large cover: the state then stands over the name, out of its way
     readonly property bool roomy: height >= 180
     readonly property bool small: (Window.window ? Window.window.height : 800) < 800
-    onPressedChanged: OvcpGame.hold(sid, pressed)
+    onPressedChanged: holding = OvcpGame.hold(sid, pressed) && pressed
     onTapped: OvcpGame.press(sid)
     HoverHandler { id: near }
     // a song of Spotify's: whose account plays it (#733)
@@ -98,7 +98,7 @@ OvcpPress {
         }
     }
 
-    // a mix: the covers of its songs overlap, the one that plays in front (DC-62)
+    // a mix: the covers of its songs overlap, the one that plays in front (DC-62); not where the name has the whole line (#1034)
     readonly property var mix: {
         const l = OvcpViews.lanes.find(x => x.addr === pad.addr), m = l ? l.mixes.find(x => x.st === "p") || l.mixes.find(x => x.st === "n") : null
         return m && m.songs.length > 1 && !person ? m.songs : []
@@ -106,7 +106,7 @@ OvcpPress {
     Row {
         objectName: "ovcp-pad-mix-" + pad.addr
         property int count: pad.mix.length
-        visible: count > 0 && AppSettings.covers
+        visible: count > 0 && AppSettings.covers && !inside.low
         anchors.right: parent.right; anchors.top: parent.top; anchors.margins: 9; anchors.rightMargin: pad.how ? 52 : 9
         readonly property int side: pad.roomy ? 46 : 30
         spacing: -side * .4

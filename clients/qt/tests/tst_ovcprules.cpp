@@ -246,7 +246,7 @@ private slots:
         QCOMPARE(title("goals/rock-the-rink"), "Rock The Rink");
         QCOMPARE(title("pause/breathe_instrumental.mp3"), "Breathe Instrumental");
         QCOMPARE(title("arena/Blur - Song 2.flac"), "Blur – Song 2");
-        QCOMPARE(title("spotify:track:x"), "Spotify Track");
+        QCOMPARE(title("spotify:track:x"), "Spotify Song");
         QCOMPARE(mmss(112000), "1:52");
         QCOMPARE(clockInPeriod("27:13", 2), "7:13");
         QCOMPARE(clockInPeriod("12:00", 1), "12:00");
@@ -300,6 +300,14 @@ private slots:
         QCOMPARE(slotIcon("Away goal").first, "net");
         QCOMPARE(slotIcon("Home goal").first, "puck");
         QCOMPARE(slotIcon("Air horn"), qMakePair(QString("horn"), QString("yellow")));
+        // and by the names that the game types have in Swedish (#1015)
+        for (const auto &[sv, en] : {std::pair("Måltuta", "Goal horn"), {"Bortamål", "Away goal"}, {"Hemmamål", "Home goal"}, {"Uppvärmning", "Warm-up"}, {"Utvisning", "Penalty"}})
+            QCOMPARE(slotIcon(sv), slotIcon(en));
+        // the ring of DC-146 is for a goal's song, and not for its horn
+        for (const char *name : {"Home goal", "Away goal", "Hemmamål", "Bortamål"})
+            QVERIFY2(isGoalsSong(name), name);
+        for (const char *name : {"Goal horn", "Måltuta", "Penalty", "Utvisning"})
+            QVERIFY2(!isGoalsSong(name), name);
         // a lane's state on its pad
         QCOMPARE(laneView(J(R"({"foreground":{"clip":"a","paused":false}})")).st, "playing");
         QCOMPARE(laneView(J(R"({"foreground":{"clip":"a","paused":true}})")).label, "Paused");

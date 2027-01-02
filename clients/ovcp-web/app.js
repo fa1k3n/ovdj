@@ -83,7 +83,7 @@ class Framer {
 const LANGS = { en: 'English', sv: 'Svenska' };
 let LANG = 'en', WORDS = {}, ENGINE = {};
 const fillIn = (s, values, say = String) => s.replace(/\{(\w+)\}/g, (all, k) => values && k in values ? say(values[k]) : all);
-function tr(text, values) { return fillIn(WORDS[text] || text, values); }
+function tr(text, values) { return fillIn(WORDS[text] || text.split('##')[0], values); } // 'Next##song': an English word with two meanings, two words in Swedish
 /** The language: the one chosen on this screen, else the first of the browser's that there is, else English. */
 function languageOf(chosen, browser) {
   if (chosen in LANGS) return chosen;
@@ -590,7 +590,7 @@ function planTake(from, mixes, i) { const m = mixes[i]; return m && m.st !== 'p'
 
 /**
  * The pads get 44 (what a finger hits) to 245 px a row, on a phone at least 84; when that does not fit they scroll. `h`: the column's height,
- * `rows`: how many rows of pads, `name` and `song`: the text sizes, as Setup › Screen has them. Gives the grid's height, and how the pads
+ * `rows`: how many rows of pads, `name` and `song`: the text sizes, as Setup › Look has them. Gives the grid's height, and how the pads
  * are drawn: low (icon and name on a line), mid (a smaller cover), or whole. Both lines of text always have their room (#852): the sums are
  * those of style.css, the text with its line height and what stands over, under and between.
  */
@@ -1540,7 +1540,11 @@ function main() {
     if ('network' in st) S.network = st.network;
     if ('update' in st) S.update = st.update;
     if (st.streaming) S.spotify = st.streaming.spotify || null;
-    if ('outputlevel' in st) S.level = st.outputlevel && st.outputlevel.level;
+    if ('outputlevel' in st) {
+      const level = st.outputlevel && st.outputlevel.level;
+      if (level !== S.level) louder = null;   // changed by somebody else while the connection was away (#1046)
+      S.level = level;
+    }
     if ('sport' in st || 'points' in st) { S.sport = st.sport || ''; S.show = shownOf(st.show); }   // the whole state: without a sport, there is none (#441)
     if (st.channels) {
       S.stated = true;
@@ -1712,7 +1716,7 @@ function main() {
   const title = clip => {
     if (!clip) return '';
     if (S.tracks[clip] && S.tracks[clip].title) return S.tracks[clip].title;
-    const base = clip.replace(/^spotify:.*/, tr('Spotify track')).replace(/^venue:.*/, tr('A venue\'s song')).split('/').pop().replace(/\.[a-z0-9]{2,4}$/i, '').replace(/[-_]+/g, ' ').trim();
+    const base = clip.replace(/^spotify:.*/, tr('Spotify song')).replace(/^venue:.*/, tr('A venue\'s song')).split('/').pop().replace(/\.[a-z0-9]{2,4}$/i, '').replace(/[-_]+/g, ' ').trim();
     return base.replace(/(^|\s)(\p{Ll})/gu, (m, a, c) => a + c.toUpperCase());
   };
   const teamCode = t => (t && typeof t === 'object') ? (t.code || t.name || '') : (t || '');
@@ -1801,14 +1805,14 @@ function main() {
   /** A pad's pictogram and colour, by the lane's name. */
   function padIcon(name) {
     const n = (name || '').toLowerCase();
-    if (/horn/.test(n)) return ['horn', /air/.test(n) ? 'var(--yellow)' : 'var(--home)'];
-    if (/away/.test(n)) return ['net', 'var(--acc)'];
+    if (/horn|tuta/.test(n)) return ['horn', /air/.test(n) ? 'var(--yellow)' : 'var(--home)'];
+    if (/away|borta/.test(n)) return ['net', 'var(--acc)'];
     if (/goal|mål/.test(n)) return ['puck', 'var(--home)'];
     if (/pause|break|paus/.test(n)) return ['pause', 'var(--violet)'];
     if (/penalt|utvisning/.test(n)) return ['whistle', 'var(--pink)'];
     if (/power/.test(n)) return ['bolt', 'var(--yellow)'];
     if (/crowd|sfx|publik/.test(n)) return ['burst', 'var(--coral)'];
-    if (/interm|warm|period/.test(n)) return ['loop', 'var(--ok)'];
+    if (/interm|warm|värm|period/.test(n)) return ['loop', 'var(--ok)'];
     if (/drum|clap|trum/.test(n)) return ['drum', 'var(--acc)'];
     if (/cheer|chant|fans/.test(n)) return ['ingame', 'var(--coral)'];
     if (/buzz|bell|klock/.test(n)) return ['bell', 'var(--pink)'];
@@ -1956,7 +1960,7 @@ function main() {
     }
   }
 
-  // The sound outputs (#60): the lost banner offers the standby (or switches at once, as set in Setup › Screen); on
+  // The sound outputs (#60): the lost banner offers the standby (or switches at once, as set in Setup › Look); on
   // standby a calm banner says so and, once the main output is back, offers switching back. Never back by itself.
   /** A banner over Setup never hides the page's heading: the page begins below it (#655). */
   function bannerRoom() {
@@ -1983,7 +1987,7 @@ function main() {
       cls = 'sound';
       const gone = SoundOf.gone(S.channels), names = gone.names.join(tr(' and '));
       html = `<span title="${esc(gone.why)}">${tr(gone.all ? 'No sound in the arena.' : 'Some of the sound in the arena is gone.')} ${names ? tr(gone.names.length > 1 ? 'Check the cables to {names}.' : 'Check the cable to {names}.', { names: esc(names) }) : tr('Check the cable to the speakers.')}</span>`
-        + (limited() || !$('check').hidden ? '' : `<button class="btnx" data-look>${tr('Look')}</button>`);
+        + (limited() || !$('check').hidden ? '' : `<button class="btnx" data-look>${tr('Look##at it')}</button>`);
     } else if (B) {
       cls = 'standby';
       html = B.back
@@ -2137,7 +2141,7 @@ function main() {
     checkWas = key;
     if (shown) {
       card.className = 'ready ' + now.is;
-      $('readylook').innerHTML = `${svg('is-' + now.is, 26)}<span><b>${esc(n && !narrow && S.show.score ? tr('Before the game: {title}', { title }) : title)}</b>${n ? `<small>${esc(now.trouble.map(c => names[c.check] || c.check).join(' · '))}</small>` : ''}</span><u>${tr(n ? 'Look' : 'See')}</u>`;
+      $('readylook').innerHTML = `${svg('is-' + now.is, 26)}<span><b>${esc(n && !narrow && S.show.score ? tr('Before the game: {title}', { title }) : title)}</b>${n ? `<small>${esc(now.trouble.map(c => names[c.check] || c.check).join(' · '))}</small>` : ''}</span><u>${tr(n ? 'Look##at it' : 'See')}</u>`;
     }
     if (!page) return;
     const says = c => esc(c.says ? c.says.map(s => s.text).join(' ') : '–');
@@ -2935,7 +2939,7 @@ function main() {
     $('spkeeprow').hidden = !(x.box && x.mine && x.holds);
     $('spkeep').checked = !!s.keep;
     $('spkeepwhy').textContent = s.keep ? tr('You stay logged in until you log out or this device is forgotten. After a restart Spotify is back when this device connects.')
-      : tr('Off: you are logged out when the box restarts, after 6 hours without a Spotify song, and when this device has been away for 4 hours.');
+      : tr('Off: you are logged out when Engine restarts, after 6 hours without a Spotify song, and when this device has been away for 4 hours.');
     $('spothers').hidden = !(x.box && !x.mine && s.state === 'ready');
     $('spotherstxt').textContent = tr('{device} decides whether it stays logged in. Any DJ or Admin can log out.', { device: s.device || '' });
     $('spsign').hidden = !x.signs;
@@ -2953,7 +2957,7 @@ function main() {
     $('spapp').hidden = !x.can || x.signs;
     // our own words and the engine's address, so the link may be put in
     $('spappwhy').innerHTML = x.holds && typed !== had ? tr('Another Client ID logs out whoever is logged in.')
-      : esc(tr('Make an app at developer.spotify.com, give it the redirect URI {uri}, and copy its Client ID here.', { uri: s.redirect || '' }) + (x.box ? ' ' + tr('Once for each box.') : '')).replace('developer.spotify.com', '<a href="https://developer.spotify.com/dashboard" target="_blank" rel="noopener">$&</a>');
+      : esc(tr('Make an app at developer.spotify.com, give it the redirect URI {uri}, and copy its Client ID here.', { uri: s.redirect || '' }) + (x.box ? ' ' + tr('Once for each Engine.') : '')).replace('developer.spotify.com', '<a href="https://developer.spotify.com/dashboard" target="_blank" rel="noopener">$&</a>');
     $('spsave').textContent = had ? tr('Change') : tr('Save');
     $('spsave').disabled = !/^[0-9A-Za-z]{32}$/.test(typed) || typed === had;
     $('splogin').hidden = !x.login; $('splogin').disabled = !had && !s.sim;
@@ -3553,7 +3557,7 @@ function main() {
     if (p && p.error) prev = `<div class="prev bad"><div class="gh">${esc(p.title || tr('NOT LOADED'))}</div><div class="err">${esc(p.error)}</div><div class="acts"><button class="btnx" data-gtcancel>${tr('Close')}</button></div></div>`;
     else if (p && p.done) prev = `<div class="prev"><div class="gh">${tr('LOADED')}</div><h3>${esc(p.name)}</h3>${p.missing.length ? `<div class="miss">${tr(p.missing.length === 1 ? '1 song is not in this computer\'s music folder: it shows as missing on its shortcut.' : '{n} songs are not in this computer\'s music folder: they show as missing on their shortcuts.', { n: p.missing.length })}<small>${esc(p.missing.join(' · '))}</small></div>` : `<div class="d">${tr('Every song was found.')}</div>`}<div class="acts"><button class="btnx" data-gtcancel>${tr('Close')}</button></div></div>`;
     else if (p) prev = `<div class="prev"><div class="gh">${tr('LOAD THIS GAME TYPE?')}</div><h3>${esc(p.name)}</h3>${p.description ? `<div class="d">${esc(p.description)}</div>` : ''}
-      <div class="gh">${tr('THE PADS AFTER')}</div><div class="gt-now">${p.after.map(l => chip(l, 'add')).join('') || `<span class="d">${tr('None')}</span>`}</div>
+      <div class="gh">${tr('THE SHORTCUTS AFTER')}</div><div class="gt-now">${p.after.map(l => chip(l, 'add')).join('') || `<span class="d">${tr('None')}</span>`}</div>
       ${p.gone.length ? `<div class="gh">${tr('GONE')}</div><div class="gt-now">${all.filter(x => p.gone.includes(x.addr)).map(x => chip(x.lane, 'del')).join('')}</div>` : ''}
       ${p.missing.length ? `<div class="miss">${tr(p.missing.length === 1 ? '1 song is not in this computer\'s music folder: it will show as missing on its shortcut.' : '{n} songs are not in this computer\'s music folder: they will show as missing on their shortcuts.', { n: p.missing.length })}<small>${esc(p.missing.join(' · '))}</small></div>` : ''}
       ${all.length && gameBegun() ? `<div class="miss">${tr('It is a new game: the score, the clock and the game followed are cleared.')}</div>` : ''}
@@ -3920,10 +3924,10 @@ function main() {
     if (heldDown) drawIn(50); else setTimeout(() => { if (press === null) tooLong = false; }, 500);   // the click comes first
   });
 
-  // an end that is never told, as of what is let go of in another window, presses nothing, and the next press counts: the window is left, or
-  // the mouse moves with no button down. A finger's is known when the next one comes (`isPrimary` above)
+  // an end that is never told, as of what is let go of in another window, presses nothing, and the next press counts: the window is left with
+  // the space bar down, or the mouse moves with no button down. A finger's is known when the next one comes (`isPrimary` above)
   const lostPress = () => { if (press === null) return; press = null; tooLong = false; if (heldDown) drawIn(50); };
-  addEventListener('blur', lostPress);
+  addEventListener('blur', () => { if (press === ' ') lostPress(); });   // the click of a pointer that is down still comes (#1010)
   addEventListener('pointermove', e => { if (e.pointerId === press && !e.buttons) lostPress(); });
 
   /** Under the lane chosen in the drawer: how long it is and what is left (RW-28). */
@@ -3948,7 +3952,7 @@ function main() {
       if (l.suspended) items.push(`<li><span class="n">${tr('Covered')}</span><span>${named(l.suspended.clip)}</span></li>`);
       const cued = !!(l.background && l.background.clip);
       drawnUp = comingUp(l);
-      drawnUp.forEach((clip, i) => items.push(`<li><span class="n">${cued ? i || tr('Cued') : i + 1}</span><span title="${esc(clip)}">${named(clip)}</span><button data-rm="${i + 1}">${tr('Remove')}</button></li>`));
+      drawnUp.forEach((clip, i) => items.push(`<li><span class="n">${cued ? i || tr('Next##song') : i + 1}</span><span title="${esc(clip)}">${named(clip)}</span><button data-rm="${i + 1}">${tr('Remove')}</button></li>`));
     }
     drawLaneTime();
     // in place, and only when something has changed

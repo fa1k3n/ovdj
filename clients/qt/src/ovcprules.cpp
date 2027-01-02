@@ -316,7 +316,7 @@ QString since(const QDateTime &then, const QDateTime &now) {
 QString title(const QString &clip) {
     if (clip.isEmpty())
         return {};
-    QString base = clip.startsWith("spotify:") ? Words::tr("Spotify track") : clip.startsWith("venue:") ? Words::tr("A venue's song") : clip.section('/', -1);
+    QString base = clip.startsWith("spotify:") ? Words::tr("Spotify song") : clip.startsWith("venue:") ? Words::tr("A venue's song") : clip.section('/', -1);
     base.remove(QRegularExpression(R"(\.[a-z0-9]{2,4}$)", QRegularExpression::CaseInsensitiveOption));
     base.replace(" - ", " – "); // artist and song
     base.replace(QRegularExpression("[-_]+"), " ");
@@ -558,7 +558,7 @@ static bool has(const QString &n, const char *re) { return QRegularExpression(re
 /// A sound effect by its name, else a song.
 static QPair<QString, QString> soundIcon(const QString &name) {
     const QString n = name.toLower();
-    if (has(n, "horn|air"))
+    if (has(n, "horn|tuta|air"))
         return {"horn", has(n, "air") ? "yellow" : "home"};
     if (has(n, "drum|clap|trum"))
         return {"drum", "acc"};
@@ -573,11 +573,16 @@ static QPair<QString, QString> soundIcon(const QString &name) {
     return {"tracks", "violet"};
 }
 
+bool isGoalsSong(const QString &name) {
+    const QString n = name.toLower();
+    return has(n, "goal|mål") && !has(n, "horn|tuta");
+}
+
 QPair<QString, QString> slotIcon(const QString &name) {
     const QString n = name.toLower();
-    if (has(n, "horn")) // a goal horn is a horn
+    if (has(n, "horn|tuta")) // a goal horn is a horn
         return soundIcon(name);
-    if (has(n, "away"))
+    if (has(n, "away|borta"))
         return {"net", "acc"};
     if (has(n, "goal|mål"))
         return {"puck", "home"};
@@ -589,7 +594,7 @@ QPair<QString, QString> slotIcon(const QString &name) {
         return {"bolt", "yellow"};
     if (has(n, "crowd|sfx|publik"))
         return {"burst", "coral"};
-    if (has(n, "interm|warm|period"))
+    if (has(n, "interm|warm|värm|period"))
         return {"loop", "ok"};
     return soundIcon(name);
 }

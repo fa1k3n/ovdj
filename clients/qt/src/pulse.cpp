@@ -3,6 +3,7 @@
 #include "ovcpclient.h"
 #include "ovcpgame.h"
 #include "ovcpline.h"
+#include "ovcprules.h"
 #include "settings.h"
 #include "util.h"
 
@@ -41,8 +42,7 @@ bool Pulse::isGoal(const QString &addr) const {
             return true;
     }
     const QJsonObject lane = m_game->channels().value(addr.section('-', 0, 0)).toObject().value("layers").toObject().value(addr.section('-', 1)).toObject();
-    const QString name = lane.value("name").toString().toLower();
-    return (name.contains("goal") || name.contains(QString::fromUtf8("mål"))) && !name.contains("horn");
+    return OvcpRules::isGoalsSong(lane.value("name").toString());
 }
 
 void Pulse::look() {

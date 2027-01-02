@@ -781,7 +781,7 @@ try {
     await page.click('#dock [data-size=collapsed]'); await sleep(80);
   });
 
-  await check('RW-19 Setup › Screen › Shortcut text: Small, Medium, Large, kept on this screen; nothing clipped at any size', async () => {
+  await check('RW-19 Setup › Look › Shortcut text: Small, Medium, Large, kept on this screen; nothing clipped at any size', async () => {
     const fit = () => page.evaluate(() => {
       const bad = [];
       for (const pad of document.querySelectorAll('#pads .pad')) {
@@ -880,7 +880,7 @@ try {
     assert.doesNotMatch(await setupText(page), /\b[12]-\d0\b|channel|layer/i, 'RW-01: no lanes or channels on show');
   });
 
-  await check('RW-03 Setup › Screen: Solarized light, kept on this screen', async () => {
+  await check('RW-03 Setup › Look: Light, kept on this screen', async () => {
     await page.click('[data-page=screen]');
     await page.click('[data-skin=light]');
     await page.waitForFunction(() => document.body.classList.contains('light'));
@@ -1136,7 +1136,7 @@ try {
     assert.equal(await page.textContent('#soundstate'), 'Online');
   });
 
-  await check('RW-25 Setup › Screen "Switch at once" unmutes the standby without asking', async () => {
+  await check('RW-25 Setup › Look "Switch at once" unmutes the standby without asking', async () => {
     await page.click('#nav-setup');
     await page.click('#subnav [data-page="screen"]');
     assert.equal(await page.getAttribute('#standbyset .on', 'data-standby'), 'ask', 'Ask is the default');
@@ -1385,6 +1385,7 @@ try {
     assert.equal(await w.textContent('#ready small'), 'Songs · Spotify');
     assert.deepEqual(await w.locator('#pads').boundingBox(), pads, 'no shortcut moved');
     assert.equal(await p.textContent('#ready b'), '2 saker att titta på');
+    assert.equal(await p.textContent('#ready u'), 'Titta');
     assert.ok(await p.$eval('#ready b', b => b.scrollWidth <= b.clientWidth), 'nothing is cut off');
     await pic(w, 'check-look'); await pic(p, 'check-look-phone');
     await w.click('#ready'); await p.tap('#ready');
@@ -2175,8 +2176,9 @@ try {
       if (touch === 'space') { await p.focus(sel); await p.keyboard.down(' '); }
       else if (touch) await cdp.send('Input.dispatchTouchEvent', { type: 'touchStart', touchPoints: [{ x, y }] }); else { await p.mouse.move(x, y); await p.mouse.down(); }
       await hook(meanwhile); await sleep(ms);
-      if (also === 'blur') { await p.evaluate(() => dispatchEvent(new Event('blur'))); return sleep(200); }   // and its end is not told
-      if (also) { await p.keyboard.press(also); await sleep(200); }
+      if (also === 'away') { await p.evaluate(() => dispatchEvent(new Event('blur'))); await sleep(200); }   // the window is left, and the press goes on
+      else if (also === 'blur') { await p.evaluate(() => dispatchEvent(new Event('blur'))); return sleep(200); }   // and its end is not told
+      else if (also) { await p.keyboard.press(also); await sleep(200); }
       const by = await ran();
       if (touch === 'space') await p.keyboard.up(' ');
       else if (touch) await cdp.send('Input.dispatchTouchEvent', { type: 'touchEnd', touchPoints: [] }); else await p.mouse.up();
@@ -2202,6 +2204,14 @@ try {
     {
       const r = await hold(false, rm(2), '/fake/play?lane=1-40', 5500, 'Space');
       assert.deepEqual([r.sent, await songs()], [[], [B, C]], 'the mouse, and the space bar meanwhile');
+    }
+    // the window is left with a finger or the mouse down, and it is let go of in the page after all: still the song that was pressed, or none (#1010)
+    for (const touch of [false, true]) {
+      const how = touch ? 'a finger' : 'the mouse';
+      let r = await hold(touch, rm(2), '/fake/play?lane=1-40', 300, 'away');
+      assert.deepEqual([r.sent, await songs()], [['CLEAR 1-40 1'], [C]], how + ', and the window was left');
+      r = await hold(touch, rm(2), '/fake/play?lane=1-40', 5500, 'away');
+      assert.deepEqual([r.sent, await songs()], [[], [B, C]], how + ', held for too long, and the window was left');
     }
     // the space bar is let go of in another window, so that its end is never told: the next press counts
     {
