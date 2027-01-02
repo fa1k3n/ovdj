@@ -89,6 +89,7 @@ public:
         for (const auto &[s, line] : std::exchange(waiting, {}))
             come(s, line);
     }
+    QString mute; // commands starting so get no answer
     QString address() const { return QString("127.0.0.1:%1").arg(server.serverPort()); }
     QStringList commands() const {
         QStringList out;
@@ -101,6 +102,8 @@ public:
         const QString req = line.section(' ', 1, 1), cmd = line.section(' ', 2);
         const QString res = "RES " + req + " ";
         const QString name = cmd.section(' ', 0, 0);
+        if (!mute.isEmpty() && cmd.startsWith(mute))
+            return; // it is never answered
         const QString chans = QJsonDocument(headphones.isEmpty() ? QJsonObject{{"channels", channels}} : QJsonObject{{"channels", channels}, {"pfl", headphones}}).toJson(QJsonDocument::Compact);
         QString out;
         if (name == "HELLO")
@@ -1693,6 +1696,27 @@ private slots:
         // one more is added to those there
         types->setWith("1-60", "1-20", true);
         QVERIFY(gotCommand("LANE SET 1-60 WITH 2-20 1-20"));
+    }
+
+    /// DC-42, #875: the connection is lost while a game type is loaded: it can be loaded when it is back.
+    void aLoadLostWithTheConnection() {
+        fake->mute = "GAMETYPE LOAD";
+        types->loadStandard();
+        QTRY_COMPARE(types->preview().value("kind").toString(), "preview");
+        types->confirm();
+        QVERIFY(types->busy());
+        const auto loads = [&] { return fake->commands().filter(QRegularExpression("^GAMETYPE LOAD")).size(); };
+        QTRY_COMPARE(loads(), 1);
+        const auto had = fake->sockets;
+        for (QTcpSocket *s : had)
+            s->disconnectFromHost();
+        QTRY_VERIFY(!types->busy());
+        QTRY_VERIFY_WITH_TIMEOUT(game->up(), 8000);
+        fake->mute.clear();
+        QCOMPARE(types->preview().value("kind").toString(), "preview"); // what was chosen is still there
+        types->confirm();
+        QTRY_COMPARE(loads(), 2);
+        QTRY_COMPARE(types->preview().value("kind").toString(), "done");
     }
 
     void theStandardOneAtOnceOnAnEmptyServer() {
