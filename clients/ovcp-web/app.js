@@ -1606,7 +1606,7 @@ function main() {
       case 'UNPAIRED': case 'KEEP': case 'ADMIN': readDevices(); return;
       case 'PASSWORD': return;
       // a large file refused at its beginning can lose the answer (#554): then this says why
-      case 'OUTPUTLEVEL': if (b.level !== 'headphones') louder = null; S.level = b.level; render(); return;   // the news of one's own choice comes after its reply
+      case 'OUTPUTLEVEL': if (b.level !== S.level) louder = null; S.level = b.level; render(); return;   // the news of one's own choice comes after its reply
       case 'STREAMING':
         if (b.service === 'spotify') {
           const ready = b.state === 'ready' && !(S.spotify && S.spotify.state === 'ready');
@@ -2940,13 +2940,14 @@ function main() {
     ['line-10', tr('Line (−10)'), tr('For most small mixers and amplifiers.')],
     ['line+4', tr('Line (+4)'), tr('For a professional mixer. The loudest there is.')],
   ];
-  let louder = null, levelBusy = false;   // the line level that is asked about, with earbuds perhaps in somebody's ears
+  let louder = null, levelBusy = false;   // the line level that is asked about: with earbuds perhaps in somebody's ears, or while music plays (#912)
   function drawLevel() {
-    const all = LEVELS(), of = l => all.find(x => x[0] === l) || ['', '', ''], at = louder || S.level;
+    const all = LEVELS(), of = l => all.find(x => x[0] === l) || ['', '', ''];
     if ($('level').options.length !== all.length) $('level').innerHTML = all.map(([l, name]) => `<option value="${l}">${name}</option>`).join('');
-    $('level').value = at; $('level').disabled = levelBusy;
-    $('levelsays').textContent = of(at)[2];
+    $('level').value = S.level; $('level').disabled = levelBusy;
+    $('levelsays').textContent = of(S.level)[2];   // what is on, until the answer is yes
     $('levelask').hidden = !louder;
+    $('levelwhy').textContent = S.level === 'headphones' ? tr('Louder: take the earbuds off first') : tr('Music plays, and this is louder');
     $('levelfrom').textContent = tr('From {from} to {to}.', { from: of(S.level)[1], to: of(louder)[1] });
     $('levelyes').textContent = tr('Change to {to}', { to: of(louder)[1] });
   }
@@ -2960,7 +2961,9 @@ function main() {
   $('level').onchange = () => {
     const to = $('level').value;
     if (to === S.level) { louder = null; return render(); }
-    if (S.level === 'headphones' && to.startsWith('line')) { louder = to; return render(); }
+    // Mic is as low as Headphones: only a line is a step up
+    const at = l => LEVELS().findIndex(x => x[0] === l), up = to.startsWith('line') && at(to) > at(S.level);
+    if (up && (S.level === 'headphones' || stoppableLanes(S.channels).length)) { louder = to; return render(); }
     setLevel(to);
   };
   $('levelno').onclick = () => { louder = null; render(); };

@@ -3702,6 +3702,10 @@
         <translation>Starkare: ta av hörlurarna först</translation>
     </message>
     <message>
+        <source>Music plays, and this is louder</source>
+        <translation>Musik spelas, och det här är starkare</translation>
+    </message>
+    <message>
         <source>From %1 to %2.</source>
         <translation>Från %1 till %2.</translation>
     </message>
