@@ -1748,7 +1748,7 @@ Needs: C1, and the sound effects of A6.
 Covers: RW-08, RW-28
 Needs: C1.
 
-1. Press **Media**. → A panel with the songs. Choose **Break music** under **Shortcut**. → What is cued and coming up, how long it is and
+1. Press **Media**. → A panel with the songs. Choose **Break music** under **Shortcut**. → The songs under **Next and after it**, how long it is and
    what is left.
 2. Search a song under **Library** and press **+ Add**. → It is last in the list, and in the desk's Set list.
 3. Press **Remove** on it. → It is gone.
@@ -1847,7 +1847,7 @@ Needs: C1, a song with a cover and one without. For step 3: Spotify (A32).
    cover after a moment. Away goal has a made-up picture.
 2. Play **Home goal**. → The cover is beside the song's name at the top too. Press other shortcuts while covers are still coming.
    → They play at once.
-3. Put a Spotify song on **Penalty**. → Its cover and its real title, not "Spotify track".
+3. Put a Spotify song on **Penalty**. → Its cover and its real title, not "Spotify song".
 4. Load the session `UAT` again.
 
 ---
@@ -2510,7 +2510,7 @@ Needs: G9, a laptop with OV DJ Desktop, and a published release newer than what 
 
 ### G14. The v1 box, built and tested **[HW]**
 
-Covers: RP-199, RP-207, RP-208, RP-209, RP-210, RP-213, RP-214, RP-220, RP-222, RP-224, RP-225, RP-229, RP-230, RP-231, RW-50, RW-52, DC-185, DC-186, DC-187, KT-1, KT-2, KT-3, KT-4, KT-5, KT-11, KT-12, KT-13, KT-14, KT-15, KT-16, KT-17, KT-18, KT-20, KT-21, KT-22, KT-23, KT-26, KT-29, KT-30, KT-44, KT-45, KT-46, KT-47, SEC-43, SEC-70
+Covers: RP-199, RP-207, RP-208, RP-209, RP-210, RP-213, RP-214, RP-220, RP-222, RP-224, RP-225, RP-229, RP-230, RP-231, RW-50, RW-52, DC-185, DC-186, DC-187, KT-1, KT-2, KT-3, KT-4, KT-5, KT-11, KT-12, KT-13, KT-14, KT-15, KT-16, KT-17, KT-18, KT-20, KT-21, KT-22, KT-23, KT-26, KT-29, KT-30, KT-44, KT-45, KT-46, KT-47, KT-56, SEC-43, SEC-70
 The box as built (#147, #532), before any v2 idea. The owner froze v1 on 2026-12-28: Raspberry Pi 4 (4 GB), the PETG-CF case with the steel plate,
 the Noctua 40 mm fan, the Sound Blaster Play! 3 to the RCA jacks, the 3.12" SSD1322 display, the green lamp, the front button, the lit power rocker, the scoreboard
 input (PC817), the MT7612U Wi-Fi with its antenna, the front USB socket, LAN. Each step is **pass** or **fail**; write down the numbers. A fail is fixed, or
