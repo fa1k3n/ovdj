@@ -59,6 +59,26 @@ fn who_logs_in_after_a_dj_gets_no_health() {
     assert!(lines(&h.line(id, "REQ 8 SUBSCRIBE HEALTH", 21_000))[0].starts_with("RES 8 403"));
 }
 
+/// What the log says of the connections that end with a login.
+/// Requirements: RP-246, RP-247.
+#[test]
+fn a_connection_that_ends_with_its_login_says_why() {
+    let (mut h, admin) = boxed();
+    for (line, done, why) in [
+        ("USER LOGOUT Vera", None, "its user was logged out"),
+        ("USER PASSWORD Vera other-4-night", Some(hashed("other")), "there is another password, or none"),
+        ("USER REMOVE Vera", None, "its user was logged out"),
+    ] {
+        let id = desk(&mut h, "10.42.0.7");
+        slow(&mut h, id, "PAIR PASSWORD Vera-4-night Stand USER Vera", Done::Ok);
+        let out = match done {
+            Some(done) => slow(&mut h, admin, line, done),
+            None => h.line(admin, line, 0),
+        };
+        assert_eq!(out.close, [(id, why)], "{line}");
+    }
+}
+
 /// Requirements: RP-239, RP-247.
 #[test]
 fn an_old_password_that_is_right_does_not_hide_guesses_at_the_engines() {

@@ -66,6 +66,9 @@ class Check(unittest.TestCase):
     def test_a_test_that_names_no_row(self):
         self.assertEqual(self.wrong(extra={"tests/a.robot": "Tags  SEC-2\nTags  SEC-3  KT-9\n"}), ["tests/a.robot:2: SEC-3 is no requirement", "tests/a.robot:2: KT-9 is no requirement"])
 
+    def test_an_id_given_to_two_rows(self):
+        self.assertEqual(self.wrong(extra={"requirements/05-rw.md": "| RW-1 | One |\n| RW-1 | Another |\n"}), ["RW-1 is the ID of 2 rows"])
+
     def test_what_only_looks_like_an_id(self):
         self.assertEqual(self.wrong(extra={"a.txt": "RUSTSEC-2027-0001 SEC-x X-KT-7 SEC-12b"}), [])
 
