@@ -178,6 +178,7 @@
   "check.sound.lanes_zero": "Nedskruvad till noll i mixern: {lanes}.",
   "check.sound.all_muted": "Alla utgångar för {bus} är tystade.",
   "check.sound.none": "Ingen utgång för {bus} svarar. Är ljudkortet inkopplat och på?",
+  "check.sound.why": "{why}.",
   "check.sound.one_gone": "{output} svarar inte; {bus} hörs på de andra.",
   "check.songs.reading": "Musikmappen läses in",
   "check.songs.none": "Det finns inga låtar på genvägarna än.",

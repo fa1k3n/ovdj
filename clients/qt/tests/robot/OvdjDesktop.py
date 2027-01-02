@@ -738,6 +738,11 @@ class OvdjDesktop:
         self._wait(f"Cannot drag {name} to {to}", lambda: (self._call("drag", name=name, to=to, at=float(at), begin=float(begin), hold=True) is not None, None), 5)
 
     @keyword
+    def hold_then_drag(self, name, to, seconds=0.7):
+        """Hold the item still for so long, drag it onto the item `to`, and keep holding it (#1027)."""
+        self._wait(f"Cannot drag {name} to {to}", lambda: (self._call("drag", name=name, to=to, hold=True, wait=int(float(seconds) * 1000)) is not None, None), 5)
+
+    @keyword
     def drag_along(self, name, begin, end):
         """Drag along the item itself, from `begin` to `end` of the way along it (0 to 1), and let go."""
         self._wait(f"Cannot drag along {name}", lambda: (self._call("drag", name=name, to=name, begin=float(begin), at=float(end)) is not None, None), 5)

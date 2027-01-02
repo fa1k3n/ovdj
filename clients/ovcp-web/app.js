@@ -1783,14 +1783,14 @@ function main() {
   /** A pad's pictogram and colour, by the lane's name. */
   function padIcon(name) {
     const n = (name || '').toLowerCase();
-    if (/horn/.test(n)) return ['horn', /air/.test(n) ? 'var(--yellow)' : 'var(--home)'];
-    if (/away/.test(n)) return ['net', 'var(--acc)'];
+    if (/horn|tuta/.test(n)) return ['horn', /air/.test(n) ? 'var(--yellow)' : 'var(--home)'];
+    if (/away|borta/.test(n)) return ['net', 'var(--acc)'];
     if (/goal|mål/.test(n)) return ['puck', 'var(--home)'];
     if (/pause|break|paus/.test(n)) return ['pause', 'var(--violet)'];
     if (/penalt|utvisning/.test(n)) return ['whistle', 'var(--pink)'];
     if (/power/.test(n)) return ['bolt', 'var(--yellow)'];
     if (/crowd|sfx|publik/.test(n)) return ['burst', 'var(--coral)'];
-    if (/interm|warm|period/.test(n)) return ['loop', 'var(--ok)'];
+    if (/interm|warm|värm|period/.test(n)) return ['loop', 'var(--ok)'];
     if (/drum|clap|trum/.test(n)) return ['drum', 'var(--acc)'];
     if (/cheer|chant|fans/.test(n)) return ['ingame', 'var(--coral)'];
     if (/buzz|bell|klock/.test(n)) return ['bell', 'var(--pink)'];
@@ -3892,10 +3892,10 @@ function main() {
     if (heldDown) drawIn(50); else setTimeout(() => { if (press === null) tooLong = false; }, 500);   // the click comes first
   });
 
-  // an end that is never told, as of what is let go of in another window, presses nothing, and the next press counts: the window is left, or
-  // the mouse moves with no button down. A finger's is known when the next one comes (`isPrimary` above)
+  // an end that is never told, as of what is let go of in another window, presses nothing, and the next press counts: the window is left with
+  // the space bar down, or the mouse moves with no button down. A finger's is known when the next one comes (`isPrimary` above)
   const lostPress = () => { if (press === null) return; press = null; tooLong = false; if (heldDown) drawIn(50); };
-  addEventListener('blur', lostPress);
+  addEventListener('blur', () => { if (press === ' ') lostPress(); });   // the click of a pointer that is down still comes (#1010)
   addEventListener('pointermove', e => { if (e.pointerId === press && !e.buttons) lostPress(); });
 
   /** Under the lane chosen in the drawer: how long it is and what is left (RW-28). */

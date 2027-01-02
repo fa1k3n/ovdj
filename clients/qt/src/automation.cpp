@@ -536,6 +536,8 @@ QJsonObject Automation::handle(const QJsonObject &req) {
             return fail("not visible");
         const QPointF from = taken(), dest = aim();
         send(QEvent::MouseButtonPress, from, Qt::LeftButton);
+        for (QElapsedTimer t = [] { QElapsedTimer t; t.start(); return t; }(); t.elapsed() < req.value("wait").toInt();) // held still first (#1027)
+            QCoreApplication::processEvents(QEventLoop::AllEvents, 5);
         const int steps = 12;
         for (int i = 1; i <= steps; ++i)
             send(QEvent::MouseMove, from + (dest - from) * i / steps, Qt::LeftButton);

@@ -31,6 +31,13 @@ setup standard
 < 403 MATCH ERROR SCORE goes from 0 to 999
 > MATCH SET PERIOD 100
 < 403 MATCH ERROR PERIOD goes from 0 to 99
+# The reason is for what is wrong, also when a team is called as one of the words (#1009).
+> MATCH SET HOMENAME Home CLOCK 5:60
+< 403 MATCH ERROR the clock is minutes and seconds, like 12:34
+> MATCH SET HOMENAME Score AWAYNAME Period PERIOD 100
+< 403 MATCH ERROR PERIOD goes from 0 to 99
+> MATCH SET AWAYNAME Away SCORE 1 1000
+< 403 MATCH ERROR SCORE goes from 0 to 999
 > MATCH INFO
 < 201 MATCH OK
 <~ {"score":{"home":1,"away":1},"period":1}

@@ -2129,7 +2129,7 @@ impl Hub {
                 (c.screen, c.key) = (None, None);
                 if !c.trusted {
                     (c.role, c.over) = (None, true);
-                    out.close.push(*i);
+                    out.close.push((*i, "its user was logged out, or there is another password"));
                 }
             }
             self.replies.remove(&key_of(&screen, false));
@@ -2875,6 +2875,12 @@ impl Hub {
         let mut out = self.tick(now);
         if network.get("error").is_none() {
             network["error"] = self.network["error"].clone();
+            // with its words in the screen's language (#1049)
+            for k in ["error_id", "error_values"] {
+                if let Some(v) = self.network.get(k) {
+                    network[k] = v.clone();
+                }
+            }
         }
         // on its own with a venue's to go to: that is gone
         let lost = network["venue"].as_str().filter(|_| network["wifi"] == "own");
@@ -2896,6 +2902,10 @@ impl Hub {
         n["venue"] = json!(venue);
         n["address"] = Value::Null;
         n["error"] = Value::Null;
+        if let Some(n) = n.as_object_mut() {
+            n.remove("error_id");
+            n.remove("error_values");
+        }
         self.network(n, now)
     }
 
@@ -5097,6 +5107,22 @@ mod tests {
         assert_eq!(logged(&h)[said..].join("; "), "song_end 1-60 finished; lane_stop 1-60; lane_start 1-20");
     }
 
+    #[test]
+    fn what_went_wrong_with_the_network_keeps_its_words_in_the_screens_language() {
+        // #1049, RP-122
+        let mut h = Hub::new(crate::script::standard(), Automation::boxed());
+        let mut wrong = json!({"wifi": "own", "own": "OV DJ"});
+        msg!("network.join", name = "Norrvik Arena").put("error", wrong.as_object_mut().unwrap());
+        h.network(wrong.clone(), 0);
+        assert_eq!(h.network["error_id"], "network.join");
+        // the box tells of it once more, with no word of an error: nothing is news, and nothing is lost
+        h.network(json!({"wifi": "own", "own": "OV DJ"}), 0);
+        assert_eq!(h.network, wrong);
+        // on its way again: no error, and no words of one
+        h.network_to(Some("Norrvik Arena"), 0);
+        assert_eq!((&h.network["error"], h.network.get("error_id"), h.network.get("error_values")), (&Value::Null, None, None));
+    }
+
     /// Requirements: RP-159.
     #[test]
     fn the_scripts_hear_the_periods_the_clock_and_the_time() {
@@ -5954,7 +5980,7 @@ mod tests {
 
     const LAST: &str = "403 USER ERROR this is the only Admin: make another device an Admin first";
 
-    /// Requirements: RP-240, RP-245.
+    /// Requirements: RP-240, RP-247.
     #[test]
     fn a_user_logs_in_with_their_own_password_and_has_their_own_role() {
         let (mut h, admin, _) = boxed();
@@ -5992,7 +6018,7 @@ mod tests {
         assert!(lines(&h.line(web, "PAIR PASSWORD puck-4-night Web USER Anna", 0))[0].starts_with("501"));
     }
 
-    /// Requirements: RP-240, RP-245.
+    /// Requirements: RP-240, RP-247.
     #[test]
     fn a_user_takes_no_other_devices_place_and_another_may_log_in_where_one_is() {
         let (mut h, admin, _) = boxed();
@@ -6012,7 +6038,7 @@ mod tests {
         assert!(h.let_in(new));
     }
 
-    /// Requirements: RP-240, RP-245.
+    /// Requirements: RP-240, RP-247.
     #[test]
     fn a_wrong_password_and_a_user_that_there_is_not_are_the_same() {
         let (mut h, admin, _) = boxed();
@@ -6082,7 +6108,7 @@ mod tests {
         assert!(!h.let_in(first) && h.let_in(admin));
     }
 
-    /// Requirements: RP-240, RP-245.
+    /// Requirements: RP-240, RP-247.
     #[test]
     fn what_an_admin_does_with_a_user_counts_at_once() {
         let (mut h, admin, _) = boxed();
@@ -6100,7 +6126,7 @@ mod tests {
         h.line(admin, "USER ROLE Anna DJ", 0);
         assert_eq!(worked(&mut h, asked, Done::Hashed(hashed("c")))[0], "403 USER ERROR");
         let out = h.line(admin, "USER LOGOUT Anna", 0);
-        assert!(out.close.contains(&one) && !h.let_in(one));
+        assert!(out.close.iter().any(|(i, _)| *i == one) && !h.let_in(one));
         assert!(lines(&out).iter().any(|l| l.contains(r#""why":"user""#)));
         // the user is there still, until they are removed
         let two = desk(&mut h);

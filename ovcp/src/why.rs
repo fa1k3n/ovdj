@@ -301,17 +301,21 @@ pub fn misread(command: &str, words: &[String]) -> Option<Message> {
             _ => None,
         },
         "MATCH" if upper(0) == "SET" => {
-            let over = |v: Option<&String>, most: u32| v.is_some_and(|v| !v.parse().is_ok_and(|n: u32| n <= most));
-            let score = words.iter().position(|w| w.eq_ignore_ascii_case("SCORE")).map_or(&[][..], |i| &words[i + 1..]);
-            if over(score.first(), MAX_SCORE) || over(score.get(1), MAX_SCORE) {
-                return range("SCORE", 0.0, MAX_SCORE.into());
-            }
-            for (k, most) in [("HOME", MAX_SCORE), ("AWAY", MAX_SCORE), ("PERIOD", MAX_PERIOD)] {
-                if over(after(k), most) {
-                    return range(k, 0.0, most.into());
+            let over = |v: &String, most: u32| !v.parse().is_ok_and(|n: u32| n <= most);
+            // in steps, as `match_op` reads them: a team may be called Home or Period (#1009)
+            let mut rest = &words[1..];
+            while let Some((k, values)) = rest.split_first() {
+                let k = k.to_ascii_uppercase();
+                let (values, after) = values.split_at(values.len().min(if k == "SCORE" { 2 } else { 1 }));
+                match k.as_str() {
+                    "SCORE" | "HOME" | "AWAY" if values.iter().any(|v| over(v, MAX_SCORE)) => return range(&k, 0.0, MAX_SCORE.into()),
+                    "PERIOD" if values.iter().any(|v| over(v, MAX_PERIOD)) => return range(&k, 0.0, MAX_PERIOD.into()),
+                    "CLOCK" if values.iter().any(|v| crate::line::clock(v).is_err()) => return Some(msg!("refused.clock")),
+                    "SCORE" | "HOME" | "AWAY" | "PERIOD" | "CLOCK" | "RUN" | "HOMENAME" | "AWAYNAME" | "HOMECODE" | "AWAYCODE" => rest = after,
+                    _ => return None,
                 }
             }
-            after("CLOCK").map(|_| msg!("refused.clock"))
+            None
         }
         "MATCH" if upper(0) == "GAME" => Some(msg!("refused.game")),
         _ => None,
