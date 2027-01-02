@@ -12,7 +12,8 @@ Item {
     function open(a) { addr = a; keep.forceActiveFocus() }
     function close() { addr = ""; closed() }
     visible: !!lane
-    onLaneChanged: if (!lane && addr) close() // another screen removed it
+    function gone() { if (!lane && addr) close() }
+    onLaneChanged: Qt.callLater(gone) // another device removed it; after the change, as it goes by `addr` too (#974)
     Keys.onEscapePressed: close()
     Rectangle { anchors.fill: parent; color: OvcpLook.bg; opacity: .6 }
     MouseArea { anchors.fill: parent; hoverEnabled: true; onClicked: ask.close(); onWheel: w => w.accepted = true }
