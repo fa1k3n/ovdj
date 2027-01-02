@@ -145,3 +145,13 @@ A Motor Fader Goes Where The Level Goes
     Controller Sends    0xb0    1    32
     Sleep    700ms
     OVCP Log Should Not Contain    → MIXER 1 MASTERVOLUME 0.47
+
+Another Tab While It Waits For A Control
+    [Documentation]    #1017: nothing waits any more, and the tab changes without a binding loop, which the end of the suite looks for.
+    [Tags]    DC-112    DC-85
+    Open Controller    1
+    Click    ctl-a.play-set
+    Text Should Be    ctl-a.play-control    Press a button…
+    Go To Setup    game
+    Go To Setup    controllers
+    Text Should Be    ctl-a.play-control    Button 11, channel 1
