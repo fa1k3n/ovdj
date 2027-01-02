@@ -1429,6 +1429,8 @@ Needs: G3, a laptop with OV DJ Desktop paired with the box at `ovdj.local`, and 
 4. Turn the box off and do step 2 again, but play a song on the laptop. Turn the box on. → The song plays on, and Desktop asks: **Go back to it** or **Stay here**.
    Press **Go back to it**. → The box's shortcuts.
 5. Turn the box off, quit Engine on the laptop, and connect Desktop to a name that does not exist. Turn the box on. → **Use ovdj.local** comes by itself.
+6. Choose a break song in **Setup › Sound** for when the box is gone. Turn the box off and go to In-game. → The bar that offers **Break music** lies under
+   the message, and **Use the one on this computer** can be seen and pressed.
 
 ## Part B. The desk with the Stream Deck
 

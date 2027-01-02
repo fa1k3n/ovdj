@@ -18,7 +18,7 @@ FocusScope {
         if (visible) { had = Window.activeFocusItem; Qt.callLater(() => { if (visible) cancel.forceActiveFocus() }) }
         else { const h = had; had = null; closed(h) }
     }
-    function close() { if (back) AppSettings.ovcpAddress = Ovcp.before; else away = true }
+    function close() { if (!back) away = true; else if (!Engines.cancel(Ovcp.before)) AppSettings.ovcpAddress = Ovcp.before }
     Connections {
         target: Ovcp
         function onPinWanted() { d.away = false }

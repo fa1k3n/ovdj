@@ -97,3 +97,40 @@ Once Music Was Heard It Asks Before It Goes Back
     Client Should Be Connected
     ${there}=    OVCP Address
     Client Setting Should Be    ovcp    ${there}
+
+The Emergency Songs' Bar Does Not Cover The Buttons
+    [Documentation]    #1021: both come when Engine is gone. A click by name does not see it, as a press went through the bar.
+    [Tags]    DC-203    DC-141
+    Stop Client
+    Nobody Is There Again
+    Choose Emergency Songs    Home Goal    Between Periods    Warm Ice
+    ${home}=    An Address Where Nobody Is
+    Start Client    --ovcp    ${home}
+    Resize Window    1366    768
+    Should Be Visible    ovcp-away-use-0    timeout=20s
+    Should Be Visible    local-bar
+    The Bar Is Under The Banner
+    Take Screenshot    away-emergency
+    Click    local-break
+    Text Should Contain    local-head    THIS COMPUTER PLAYS
+    The Bar Is Under The Banner
+    Click    ovcp-away-use-0
+    Client Should Be Connected    timeout=10s
+    Click    ovcp-announce
+    OVCP Log Should Contain    → MIXER
+    It Answers Again
+    Text Should Be    ovcp-away-use-0    Go back to it    timeout=12s
+    Should Be Visible    local-bar
+    The Bar Is Under The Banner
+    Take Screenshot    away-emergency-again
+    Click    local-stop
+
+*** Keywords ***
+The Bar Is Under The Banner
+    Wait Until Keyword Succeeds    3s    0.2s    The Bar Is Under The Banner Now
+
+The Bar Is Under The Banner Now
+    ${y}=    Get Property    ovcp-offline    y
+    ${h}=    Get Property    ovcp-offline    height
+    ${bar}=    Get Property    local-bar    y
+    Should Be True    ${bar} >= ${y} + ${h}    the bar at ${bar} covers the banner, ${y} to ${y} + ${h}

@@ -49,9 +49,8 @@ public:
     Q_INVOKABLE void goHome();
     /// This one is the one from now on.
     Q_INVOKABLE void stay();
-    /// Cancel in the PIN's dialog. While another is used for now: to the one that is kept. Else `before`, the last to let this computer in, is
-    /// gone back to for now only, when it was used for now, and
-    /// the address kept is as it was. False: this is no matter of ours, and `before` is the address again.
+    /// Cancel in the PIN's dialog, and in the one about another key. While another is used for now: to the one that is kept. Else `before`, the last to let this computer in, is
+    /// gone back to for now only, when it was used for now, and the address kept is as it was. False: this is no matter of ours, and `before` is the address again.
     Q_INVOKABLE bool cancel(const QString &before);
     /// This address was chosen in Setup: there is nothing to go back to.
     void chosen(const QString &address);
@@ -76,7 +75,7 @@ private:
     QStringList m_places;
     std::function<bool()> m_sounds;
     QTimer m_patience, m_look;
-    bool m_unreached = false, m_homeAnswers = false, m_used = false;
+    bool m_unreached = false, m_homeAnswers = false, m_used = false, m_told = false; // told: the one used for now has said what plays
     QString m_home;
     QString m_lent, m_kept; // the last one used for now, and the address that was kept meanwhile
     QHash<QString, QString> m_seen; // address → its key, empty in plain text

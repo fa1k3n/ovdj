@@ -189,6 +189,24 @@ private slots:
         }
     }
 
+    // the review of #1047: the one that went away was in the middle of a song, and the other never let this computer in
+    void whatWasHeardOnTheOneThatWentAwayIsNotOfTheOther() {
+        Engine mine, other;
+        const quint16 port = mine.server->serverPort();
+        const QString home = mine.at();
+        other.access = "none";
+        mine.down();
+        begin(home, {other.at()});
+        QTRY_COMPARE(finder->seen().size(), 1);
+        heard = true; // as In-game has it until another has told what plays
+        finder->use(other.at());
+        QTRY_COMPARE(client->access(), "none");
+        QTest::qWait(3 * Every);
+        mine.up(port);
+        QTRY_COMPARE(client->address(), home);
+        QVERIFY(!finder->homeAnswers());
+    }
+
     void aBoxIsKnownByItsKey() {
         Engine box(OneKey, One), stranger(OtherKey, Other), closed;
         const QString gone = closed.at(), key = OvcpClient::keyOf(QSslCertificate(QByteArray(One)).toDer());

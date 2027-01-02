@@ -317,6 +317,8 @@ Rectangle {
                      y: sheet.visible && sheet.mode === "max" ? top.height + 46 : stage.y + (sheet.visible ? sheet.y : stage.height - 32 - screen.barH) - height - 8 }
 
     // ---------- banners ----------
+    /// Where they end, 0 without one: what else lies over the page goes under them.
+    readonly property real bannersEnd: down.visible ? down.y + down.height : sb.visible ? sb.y + sb.height : 0
     Rectangle {
         id: down
         objectName: "ovcp-offline"

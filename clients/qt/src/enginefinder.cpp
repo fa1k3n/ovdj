@@ -123,12 +123,13 @@ EngineFinder::EngineFinder(OvcpClient *client, const QStringList &places, QObjec
         emit changed();
     });
     // the state that came with the connection, and each thing that happens after it
-    connect(client, &OvcpClient::subscribed, this, &EngineFinder::listen);
+    connect(client, &OvcpClient::subscribed, this, [this] { m_told = true, listen(); });
     connect(client, &OvcpClient::event, this, &EngineFinder::listen);
     judge();
 }
 
-void EngineFinder::listen() { m_used = m_used || (!m_home.isEmpty() && m_sounds && m_sounds()); }
+/// Before it has told what plays, what is known is still of the one that went away.
+void EngineFinder::listen() { m_used = m_used || (!m_home.isEmpty() && m_told && m_sounds && m_sounds()); }
 
 /// Its HELLO was answered, or it is another one: then somebody is there. A connection alone says nothing of that.
 void EngineFinder::judge() {
@@ -221,7 +222,7 @@ void EngineFinder::use(const QString &address) {
         return goHome();
     if (m_home.isEmpty())
         m_home = m_client->address();
-    m_used = m_homeAnswers = false;
+    m_used = m_homeAnswers = m_told = false;
     m_lent = address;
     m_kept = m_home;
     m_look.start();

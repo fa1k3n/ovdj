@@ -135,9 +135,9 @@ Window {
         }
     }
 
-    // in In-game under a banner of its own if there is one, else in that place, clear of the shortcuts; elsewhere at the bottom
+    // in In-game under its banners, however high they are, else in their place, clear of the shortcuts; elsewhere at the bottom
     LocalPlayBar { z: 103; anchors.horizontalCenter: parent.horizontalCenter
-                   y: win.view !== "in-game" ? parent.height - height - 46 - nowBar.room : !OvcpGame.up || OvcpGame.sound.banner ? 144 : 76 }
+                   y: win.view !== "in-game" ? parent.height - height - 46 - nowBar.room : ovcpScreen.item && ovcpScreen.item.bannersEnd ? ovcpScreen.item.bannersEnd + 8 : 76 }
 
     // what is heard, and what stops it, on every page (#419): above the strip at the bottom, or at the very bottom under an open Game sheet
     NowBar {
