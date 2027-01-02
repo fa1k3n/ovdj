@@ -646,7 +646,11 @@ QString OvcpClient::send(const QString &line, Callback done, bool keepalive) {
     if (!keepalive && !m_check.isActive())
         m_check.start();
     // a venue's list is hundreds of kB: the terminal shows its beginning
-    static const QRegularExpression secret("^(\\s*(?:REQ\\s+\\S+\\s+)?(?:HELLO\\s.*\\sTOKEN\\s+|PAIR\\s+PASSWORD\\s+|PASSWORD\\s+(?!NONE\\s*$)))\\S.*$", QRegularExpression::CaseInsensitiveOption);
+    static const QString name = "(?:\"(?:[^\"\\\\]|\\\\.)*\"|[^\\s\"]+)";
+    static const QRegularExpression secret("^(\\s*(?:REQ\\s+\\S+\\s+)?(?:HELLO\\s.*\\sTOKEN\\s+|PAIR\\s+PASSWORD\\s+|PASSWORD\\s+(?!NONE\\s*$)|"
+                                           "NETWORK\\s+(?:OWN|JOIN)\\s+" + name + "\\s+(?!COUNTRY\\s+\\S+\\s*$)|"
+                                           // a name that cannot be read, as with its closing quote missing: all of it
+                                           "NETWORK\\s+(?:OWN|JOIN)\\s+(?!" + name + "(?:\\s|$))))\\S.*$", QRegularExpression::CaseInsensitiveOption);
     if (const auto h = secret.match(rest); h.hasMatch())
         rest = h.captured(1) + "…"; // the token, and a password, are for nobody to read
     emit sentLine(rest.size() > 20000 ? rest.left(200) + QString(" … (%1 characters)").arg(rest.size()) : rest, req, keepalive);

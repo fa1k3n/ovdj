@@ -550,6 +550,17 @@ const planPlace = (mixes, before) => 1 + (mixes[before] ? mixes[before].first : 
 const planCount = m => m.songs.length > 1 ? ` COUNT ${m.songs.length}` : '';
 /** Put a song on a lane before its frame `before` (one past the last: at the end). */
 function planAdd(clip, to, mixes, before) { return `LOADBG ${to} ${quote(clip)} PLAN ${planPlace(mixes, before)}`; }
+/** Put all songs of a link on a lane, in their order (#922): a command for each. */
+const planAddAll = (clips, to, mixes, before) => clips.map((c, i) => `LOADBG ${to} ${quote(c)} PLAN ${planPlace(mixes, before) + i}`);
+/** Is what is written in the library's field a link, and not words to find a song by? */
+const isLink = text => /^(https?:\/\/|spotify:)/i.test(text.trim());
+/** Why a link gives no songs, in a sentence. `r`: Engine's answer; `spotify`: its status. */
+function linkSays(r, spotify) {
+  const why = refusalReason(r);
+  if (r.refusal && r.code !== 403) return why.charAt(0).toUpperCase() + why.slice(1) + '.';
+  return !spotify || spotify.state === 'off' ? tr('This OV DJ Engine has no Spotify.') : r.code === 503 ? spotify.state === 'ready' ? tr('Spotify does not answer now. Try again.') : tr('Log in to Spotify first, in Setup › Spotify.')
+    : r.code === 403 ? tr('That is no link to a song, an album or a playlist on Spotify.') : tr('Nothing found at that link.');
+}
 /** Move frame `i` of a lane before frame `before` of lane `to`; null when it is there already, or plays. */
 function planMove(from, mixes, i, to, toMixes, before) {
   const m = mixes[i];
@@ -734,7 +745,7 @@ function coverLayer(url) {
 
 if (typeof module !== 'undefined') {
   module.exports = { tappedTwice, kindOf, qrSvg, whoScored, whoTyped, wrongOwn, networkCommand, gameOn, beforeGame, troubleKeys, stillClosed, feedOf, feedText, split, quote, Framer, anyDucked, announceCommands, stopCommands, padCommand, newGameCommand, resendsItself, stopNowCommands, networkNow,
-    tr, languageOf, setLanguage, told, toldRefusal, stoppableLanes, stopOrder, groupsOf, nextUp, nextEffectAddr, gameTypePreview, gameTypeFile, gameTypeWords, gameTypeIn, busName, messageText, refusalReason, laneSound, addToLane, removeFromLane, comingUp, entryNow, cueOnLane, laneMixes, planAdd, planMove, planTake, padLayout, sheetDefaultHeight, personName, readoutOrder,
+    tr, languageOf, setLanguage, told, toldRefusal, stoppableLanes, stopOrder, groupsOf, nextUp, nextEffectAddr, gameTypePreview, gameTypeFile, gameTypeWords, gameTypeIn, busName, messageText, refusalReason, laneSound, addToLane, removeFromLane, comingUp, entryNow, cueOnLane, laneMixes, planAdd, planAddAll, isLink, linkSays, planMove, planTake, padLayout, sheetDefaultHeight, personName, readoutOrder,
     lineupState, startOf, waveBars, setupNote, laneTime, laneRuns, standbyPlan, teamsCommand, clockCommand, nextPeriod, nextPeriodText, formatLabel, formatBreak, handsOver, handOverOf, coverLayer, howOver, ARMS, spotifySays, accountOf };
 }
 if (typeof document === 'undefined') { /* loaded by the unit test */ } else begin();
@@ -1596,7 +1607,13 @@ function main() {
       case 'PASSWORD': return;
       // a large file refused at its beginning can lose the answer (#554): then this says why
       case 'OUTPUTLEVEL': if (b.level !== 'headphones') louder = null; S.level = b.level; render(); return;   // the news of one's own choice comes after its reply
-      case 'STREAMING': if (b.service === 'spotify') S.spotify = b; render(); return;
+      case 'STREAMING':
+        if (b.service === 'spotify') {
+          const ready = b.state === 'ready' && !(S.spotify && S.spotify.state === 'ready');
+          S.spotify = b;
+          if (ready && planLink && planLink.says) lookUp(planLink.url);   // it was refused for want of this login
+        }
+        render(); return;
       case 'UPDATE': S.update = b; if (b.state === 'refused' && notSent === 'send') notSent = ''; render(); return;
       case 'MATCHFORMATS': S.match.formats = b.formats; render(); return;
       case 'GAMETYPE': S.sport = b.sport || ''; S.show = shownOf(b.show); render(); return;
@@ -2410,7 +2427,7 @@ function main() {
   const sheetOn = () => S.show.score && !!SITES[feedOf(S.match, S.ovr, 'matchdata').adapter];
   const SHEET_LEAST = 170, PADS_LEAST = 112;   // two rows of low shortcuts, and that there is more below them
   const sheetMax = () => Math.max(SHEET_LEAST, $('stage').clientHeight - 230);
-  let room = null, sheetOver = false;
+  let room = null, sheetOver = false, sheetIs = '';
   /**
    * The most the sheet can have, so that the shortcuts, Announce and the transitions are whole above it (#987). Not on a phone held upright.
    * An announcement never changes it: Announce stays under the finger that is to end it.
@@ -2430,11 +2447,12 @@ function main() {
   const sheetHeight = () => Math.max(SHEET_LEAST, Math.min(sheetMost(), sheetMax(), local.sheet.h || sheetDefaultHeight(innerHeight)));
   /**
    * How the sheet is shown. Open, in a window too low for it beside the shortcuts, it is folded, or over the page when it was opened there
-   * (`sheetOver`): what was chosen is kept for a higher window.
+   * (`sheetOver`): what was chosen is kept for a higher window. Behind another page nothing has a size: it is as it was there (#1014).
    */
   function sheetMode() {
-    if (local.sheet.mode !== 'open' || innerWidth < 600 || innerHeight >= 500 && sheetMost() >= SHEET_LEAST) { sheetOver = false; return local.sheet.mode; }
-    return sheetOver ? 'max' : 'collapsed';
+    if (local.view !== 'game') return sheetIs || local.sheet.mode;
+    if (local.sheet.mode !== 'open' || innerWidth < 600 || innerHeight >= 500 && sheetMost() >= SHEET_LEAST) { sheetOver = false; return sheetIs = local.sheet.mode; }
+    return sheetIs = sheetOver ? 'max' : 'collapsed';
   }
   function openSheet() { local.sheet.mode = 'open'; sheetOver = true; sheetMode(); }   // over the page only where there is no room now
   function drawSheet() {
@@ -3582,6 +3600,8 @@ function main() {
   const COVER = 64, STEP = 41;
   const LIFT_MS = 280;       // a finger rests so long on a cover before it follows: sooner it scrolls
   let planTab = 'lanes', planShown = 60, planFind = '';
+  let planLink = null;       // a link in the library's field: {url, clips, says}; neither while it is looked up
+  const LINK_MOST = 200;     // as many as Engine gives of one
   let picked = null;         // tapped: {addr, mix, clips, name}; addr '' is the library's
   let hand = null;           // under the finger: {what, x, y, on (dragged), addr, before, bin}
   let droppedAt = 0, planKey = '', songsKey = '', drawnMixes = {};
@@ -3589,9 +3609,11 @@ function main() {
   const mixesKey = mixes => mixes.map(m => m.st + m.songs.map(s => s.clip).join('>')).join('|');
   const laneName = addr => (lanes().find(l => l.addr === addr) || { lane: {} }).lane.name || tr('Shortcut');
   /** Is what is picked or dragged still where it was, and not playing? */
-  const isThere = w => { if (!w.addr) return w.clips[0] in S.clipLen; const m = mixesAt(w.addr)[w.mix]; return !!m && m.st !== 'p' && m.songs.map(s => s.clip).join('>') === w.clips.join('>'); };
+  const isThere = w => { if (!w.addr) return w.clips.every(c => c in S.clipLen || S.tracks[c]); const m = mixesAt(w.addr)[w.mix]; return !!m && m.st !== 'p' && m.songs.map(s => s.clip).join('>') === w.clips.join('>'); };
   const coversHtml = clips => { const step = clips.length > 4 ? COVER * .36 : STEP; return `<span class="pl-cov" style="width:${COVER + (clips.length - 1) * step}px">${clips.map((c, i) => `<i style="left:${i * step}px;z-index:${50 - i};${esc(art(c))}"></i>`).join('')}</span>`; };
+  const allOf = n => n < LINK_MOST ? tr('All {n} songs', { n }) : tr('The first {n} songs', { n });
   function planWhat(el) {
+    if (el.dataset.all) return planLink && planLink.clips ? { addr: '', mix: -1, all: true, clips: planLink.clips, name: allOf(planLink.clips.length) } : null;
     if (el.dataset.song) return { addr: '', mix: -1, clips: [el.dataset.song], name: title(el.dataset.song) };
     const addr = el.closest('[data-lane]').dataset.lane, mix = +el.dataset.mix, m = (drawnMixes[addr] || [])[mix];
     return m && m.st !== 'p' ? { addr, mix, clips: m.songs.map(s => s.clip), name: m.songs.map(s => title(s.clip)).join(' → ') } : null;
@@ -3643,19 +3665,55 @@ function main() {
   }
   /** The library beside it: so many as fit first, and more as it is scrolled, since each has a cover to ask for. */
   function drawSongs() {
-    const found = S.clips.filter(c => !planFind || `${c.clip} ${title(c.clip)}`.toLowerCase().includes(planFind));
-    const chosen = picked && !picked.addr ? picked.clips[0] : '';
-    const key = JSON.stringify([coverRev, planShown, planFind, chosen, S.clips.length, found.slice(0, planShown)]);
+    const found = planLink ? (planLink.clips || []).map(clip => ({ clip, length: (S.tracks[clip] || {}).length })) : S.clips.filter(c => !planFind || `${c.clip} ${title(c.clip)}`.toLowerCase().includes(planFind));
+    const chosen = picked && !picked.addr ? picked.all ? '*' : picked.clips[0] : '';
+    const key = JSON.stringify([coverRev, planShown, planFind, planLink, chosen, S.clips.length, found.slice(0, planShown)]);
     // on a phone it is not in sight until it is opened, and asks for no covers
     if (songsKey === key || !$('plansongs').offsetParent) return;
     songsKey = key;
-    morph($('plansongs'), found.slice(0, planShown).map(({ clip, length }) => `<button class="pl-song${chosen === clip ? ' sel' : ''}" data-key="pl-s ${esc(clip)}" data-song="${esc(clip)}" title="${esc(clip)}"><i style="${esc(art(clip))}"></i><b>${esc(title(clip))}</b><small>${mmss(length)}</small></button>`).join('')
-      || `<p class="pl-none">${tr('No songs')}</p>`);
+    const n = planLink ? found.length : 0;
+    const all = n < 2 ? '' : `<button class="pl-all${chosen === '*' ? ' sel' : ''}" data-key="pl-all" data-all="1"><span>${found.slice(0, 4).map(c => `<i style="${esc(art(c.clip))}"></i>`).join('')}</span><span><b>${esc(allOf(n))}</b><small>${
+      n < LINK_MOST ? tr('of the link, in its order') : tr('of the link: no more are taken')}</small></span></button>`;
+    morph($('plansongs'), all + found.slice(0, planShown).map(({ clip, length }, i) => `<button class="pl-song${chosen === clip ? ' sel' : ''}" data-key="pl-s ${planLink ? i : ''} ${esc(clip)}" data-song="${esc(clip)}" title="${esc(clip)}"><i style="${esc(art(clip))}"></i><b>${esc(title(clip))}</b><small>${mmss(length)}</small></button>`).join('')
+      || `<p class="pl-none">${planLink ? esc(planLink.says || tr('Looking up the link …')) : tr('No songs')}</p>`);
+  }
+  let linkTimer = 0;
+  /** The songs of a link, when no more is written for a moment. */
+  function lookUp(url) {
+    if (planLink && planLink.url === url && (planLink.clips || planLink.asked)) return;   // it has its songs, or they are on their way
+    clearTimeout(linkTimer);
+    const mine = planLink = { url };
+    linkTimer = setTimeout(async () => {
+      mine.asked = true;
+      try {
+        const r = await send(`STREAMING LINK ${quote(url)}`);
+        if (r.ok) {
+          const of = JSON.parse(r.line);
+          for (const t of of) S.tracks[t.clip] = t;
+          mine.clips = of.map(t => t.clip);
+        } else mine.says = linkSays(r, S.spotify);
+      } catch (e) { mine.says = tr('{what}: not delivered', { what: tr('Link') }); }
+      mine.asked = false;
+      if (planLink === mine) drawSongs();
+    }, 350);
+  }
+  /** All songs of a link on a shortcut, one after the other, until one is refused. */
+  async function putAll(w, to, now, before) {
+    let n = 0;
+    toast(tr('{song}: on their way to {name}', { song: w.name, name: laneName(to) }));
+    for (const cmd of planAddAll(w.clips, to, now, before)) {
+      const r = await act(cmd, tr('Add'));
+      if (!r || !r.ok) break;
+      n++;
+    }
+    if (n === w.clips.length) toast(tr('{song}: now on {name}', { song: w.name, name: laneName(to) }));
+    else setTimeout(() => toast(tr('{n} of {of} songs are on {name}', { n, of: w.clips.length, name: laneName(to) })), 3000);   // after why
   }
   /** Put what is picked or dragged on a shortcut, before its frame `before`. */
   function putOn(w, to, before) {
     const now = mixesAt(to);
     if (!isThere(w) || mixesKey(now) !== mixesKey(drawnMixes[to] || [])) { toast(tr('The shortcuts have just changed. Try again.')); return; }
+    if (w.all) { putAll(w, to, now, before); return; }
     const cmd = w.addr ? planMove(w.addr, mixesAt(w.addr), w.mix, to, now, before) : planAdd(w.clips[0], to, now, before);
     if (cmd) act(cmd, w.addr ? tr('Move') : tr('Add')).then(r => { if (r && r.ok) toast(tr('{song}: now on {name}', { song: w.name, name: laneName(to) })); });
   }
@@ -3672,8 +3730,8 @@ function main() {
     else if (at('[data-take]')) { const w = picked; picked = null; if (w) takeAway(w); }
     else if ((b = at('[data-mode]'))) { setMode(b.closest('[data-lane]').dataset.lane, b.dataset.mode); return; }
     else if ((b = at('[data-putin]'))) { const w = picked; picked = null; if (w) putOn(w, b.dataset.putin, Infinity); }
-    else if ((b = at('[data-song],[data-mix]'))) {
-      const w = planWhat(b), same = w && picked && picked.addr === w.addr && picked.mix === w.mix && picked.clips[0] === w.clips[0];
+    else if ((b = at('[data-song],[data-all],[data-mix]'))) {
+      const w = planWhat(b), same = w && picked && picked.addr === w.addr && picked.mix === w.mix && !picked.all === !w.all && picked.clips[0] === w.clips[0];
       if (!w) toast(tr('It is playing: stop it first'));
       picked = same ? null : w;
       if (picked && !picked.addr) planTab = 'lanes';   // on a phone: the shortcuts, to choose among
@@ -3685,8 +3743,14 @@ function main() {
     const f = e.key === 'Delete' && e.target.closest('[data-mix]'), w = f && planWhat(f);
     if (w) { picked = null; takeAway(w); render(); }
   });
-  $('planfilter').oninput = e => { planFind = e.target.value.trim().toLowerCase(); planShown = 60; $('plansongs').scrollTop = 0; drawSongs(); };
-  $('plansongs').addEventListener('scroll', e => { const l = e.target; if (l.scrollTop + l.clientHeight > l.scrollHeight - 300 && planShown < S.clips.length) { planShown += 60; drawSongs(); } }, { passive: true });
+  $('planfilter').oninput = e => {
+    const text = e.target.value.trim(), link = isLink(text);
+    if (picked && !picked.addr && (planLink || link)) { picked = null; render(); }   // what it was of is no longer shown
+    planFind = link ? '' : text.toLowerCase();
+    if (link) lookUp(text); else { clearTimeout(linkTimer); planLink = null; }
+    planShown = 60; $('plansongs').scrollTop = 0; drawSongs();
+  };
+  $('plansongs').addEventListener('scroll', e => { const l = e.target; if (l.scrollTop + l.clientHeight > l.scrollHeight - 300 && planShown < (planLink ? (planLink.clips || []).length : S.clips.length)) { planShown += 60; drawSongs(); } }, { passive: true });
   function letGo() {
     if (!hand) return;
     clearTimeout(hand.timer);
@@ -3700,7 +3764,7 @@ function main() {
     if (!isThere(hand.what)) return letGo();
     hand.on = true; picked = null;
     hand.el.classList.add('lifted');
-    $('planheld').innerHTML = coversHtml(hand.what.clips); $('planheld').hidden = false;
+    $('planheld').innerHTML = coversHtml(hand.what.all ? hand.what.clips.slice(0, 4) : hand.what.clips); $('planheld').hidden = false;
     $('planbin').hidden = !hand.what.addr;
     requestAnimationFrame(carry);
   }
@@ -3730,7 +3794,7 @@ function main() {
     requestAnimationFrame(carry);
   }
   $('plan').addEventListener('pointerdown', e => {
-    const el = e.target.closest('[data-song],[data-mix]');
+    const el = e.target.closest('[data-song],[data-all],[data-mix]');
     if (!e.isPrimary) return;
     letGo();   // one whose end was never told
     if (!el || e.button > 0) return;

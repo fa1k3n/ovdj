@@ -56,6 +56,9 @@ OvcpGame::OvcpGame(OvcpClient *client, QObject *parent)
     m_card = cardOf(QJsonDocument::fromJson(m_store.value("ingame/card").toString().toUtf8()).object());
     m_matchAt = nowMs();
     connect(client, &OvcpClient::connectedChanged, this, [this] {
+        // what was asked before is not answered any more: nothing waits for it, and what the engine says counts again (#874)
+        m_editing = m_faderAsked = m_earAsked = 0;
+        m_gamesFor.clear();
         if (!m_client->connected())
             for (Pressed &p : m_pressed)
                 p.lost = true;
@@ -219,7 +222,7 @@ void OvcpGame::tapLane(const QString &addr, const QString &key) {
         return hearPad(addr);
     if (tappedTwice(addr))
         return;
-    if (askScorer(addr))
+    if (askScorer(addr, key))
         return;
     // by the lane, not by what the pad shows: one that only fades out yet starts its next song (#266)
     act(padCommand(laneView(lane(addr)).st, addr), lane(addr).value("name").toString(tr("Shortcut")), key);
@@ -563,7 +566,7 @@ bool OvcpGame::announces(const QString &id) const {
 /// The time to choose, s, when the automation does not say (#688), and the least there is once somebody types, ms.
 static constexpr int AskS = 5, AnswerMs = 3000;
 
-bool OvcpGame::askScorer(const QString &addr) {
+bool OvcpGame::askScorer(const QString &addr, const QString &key) {
     const bool again = m_asking.value("addr").toString() == addr;
     if (again) {
         scorer(-1);
@@ -599,7 +602,7 @@ bool OvcpGame::askScorer(const QString &addr) {
         return false;
     std::sort(players.begin(), players.end(), [](const QVariant &a, const QVariant &b) { return a.toMap().value("number").toInt() < b.toMap().value("number").toInt(); });
     const auto [icon, color] = lookOf(lane(addr));
-    m_asking = {{"addr", addr}, {"name", lane(addr).value("name").toString()}, {"color", color}, {"icon", icon}, {"wait", wait}, {"players", players}};
+    m_asking = {{"addr", addr}, {"key", key.isEmpty() ? "pad:" + addr : key}, {"name", lane(addr).value("name").toString()}, {"color", color}, {"icon", icon}, {"wait", wait}, {"players", players}};
     m_askNumber = -1;
     m_askTimer.start(wait);
     emit askingChanged();
@@ -631,7 +634,7 @@ void OvcpGame::scorer(int number) {
     // it was started meanwhile, by OVR or from another screen
     if (addr.isEmpty() || laneView(lane(addr)).st == "playing")
         return;
-    const QString name = was.value("name").toString(), team = "PLAY " + addr, key = "pad:" + addr;
+    const QString name = was.value("name").toString(), team = "PLAY " + addr, key = was.value("key").toString();
     for (const QVariant &v : was.value("players").toList())
         if (const QVariantMap p = v.toMap(); p.value("number").toInt() == number)
             // a song that is gone is refused: then it is the team's
@@ -1927,7 +1930,8 @@ void OvcpGame::buildPads() {
                             {"then", over.name}, {"thenIcon", over.icon}, {"thenColor", over.color}, {"beat", over.onBeat}, {"next", next}, {"covered", shown.st == "suspended" && x.lane.value("foreground").toObject().isEmpty()}, {"label", (next && !shown.gone ? tr("Next") : shown.label).toUpper()}, {"gone", shown.gone}, {"song", shown.clip}, {"title", shown.clip.isEmpty() ? tr("Nothing cued") : titleOf(shown.clip)},
                             {"been", person && shown.st == "cued" && came.contains(x.addr)}, {"person", person}, {"played", !person && shown.st == "cued" && played(x.lane, shown.clip)}, {"icon", icon}, {"color", color}}, is);
         // a pad marked "not delivered" whose tap would now send something else: its state changed, the mark goes
-        if (m_nd.contains("pad:" + is.id) && m_nd["pad:" + is.id].cmd != padCommand(v.st, x.addr)) {
+        // a player's song is the shortcut's own command and more (#877): `PLAY 1-50 "sfx/horn" ONCE`
+        if (const QString does = padCommand(v.st, x.addr), was = m_nd.value("pad:" + is.id).cmd; !was.isEmpty() && was != does && !was.startsWith(does + " ")) {
             m_nd.remove("pad:" + is.id);
             emit undeliveredChanged();
         }
