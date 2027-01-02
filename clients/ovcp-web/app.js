@@ -387,9 +387,13 @@ function whoTyped(players, typed) {
 function padCommand(state, addr) {
   return state === 'playing' ? `STOP ${addr} MIX 800` : `PLAY ${addr}`;
 }
-/** Is a press at `now` only the second half of a double tap (#902)? `at`: when the shortcut was started from this device, until it stops (by a clock that nobody sets). */
+/**
+ * Is a press at `now` only the second half of a double tap (#902, #965)? `p`: the last press of the shortcut from this device that started or
+ * stopped it: `at` (by a clock that nobody sets), `plays`, and `lost` when the connection went before the answer (#980). Then `st`, how the
+ * shortcut stands now, tells whether it got through: if not, the next press counts at once.
+ */
 const TWICE_MS = 1000;
-const tappedTwice = (at, now) => now - at < TWICE_MS;   // undefined: no
+const tappedTwice = (p, now, st) => !!p && now - p.at < TWICE_MS && !(p.lost && (st === 'playing') !== p.plays);
 /**
  * How long a lane is and what is left of it (#135), from the server's `time`: "4 songs · 5:40 · 2:15 left"; what is left is
  * said once it is less than all. A lane that loops says so instead; "≈" when a song's length is not known. `gone`: the ms
@@ -1361,7 +1365,7 @@ function main() {
    * server's 60 s), so if the first did arrive it does not run twice. Music commands are never resent by
    * themselves (see resendsItself).
    */
-  const started = {};   // the lanes started from here, until they stop: when (see tappedTwice)
+  const pressed = {};   // by lane, what was last started or stopped from here (see tappedTwice)
   async function act(cmd, what, key, wait = LATE_MS) {
     const old = key && ND.get(key);
     const again = old && old.cmd === cmd && Date.now() - old.at < REMEMBER_MS;
@@ -1373,18 +1377,19 @@ function main() {
       if (resendsItself(cmd) && !resend.some(r => r.id === id)) resend.push({ id, cmd, at });
     };
     const t = setTimeout(late, wait);
-    const starts = (/^PLAY (\d+-\d+)(?!\d| THEN)/.exec(cmd) || [])[1];
-    if (starts) started[starts] = performance.now();
+    // Fade out is no press of a shortcut: after it the next one counts
+    const [, does, lane] = /^(PLAY|STOP) (\d+-\d+)(?!\d| THEN)/.exec(cmd) || [], press = lane && (does === 'PLAY' || /^pad:/.test(key)) ? { at: performance.now(), plays: does === 'PLAY' } : null;
+    if (press) pressed[lane] = press;
     try {
       const r = await send(cmd, id);
       clearTimeout(t);
-      if (starts && !r.ok) delete started[starts];
+      if (press && !r.ok && pressed[lane] === press) delete pressed[lane];
       if (key && ND.get(key)?.id === id) { ND.delete(key); render(); }
       if (r.code === 503) { toast(tr('Not allowed: this device is not paired')); return r; }
       if (/^refused\.(role\.|not_a_volunteers)/.test(r.refusal || '')) { toast(refusalReason(r).replace(/^./, c => c.toUpperCase())); return r; }
       if (!r.ok) toast(r.code === 404 && cmd.startsWith('PLAY') ? tr(/ ONCE$/.test(cmd) || cueGone(cmd) ? '{what}: its song is not in the music folder' : '{what}: nothing cued', { what }) : `${what || cmd}: ${refusalReason(r) || `${r.code} ${r.text}`}`);
       return r;
-    } catch (e) { clearTimeout(t); late(); return null; }
+    } catch (e) { clearTimeout(t); if (press) press.lost = true; late(); return null; }
   }
 
   function onReply(r) {
@@ -1553,7 +1558,8 @@ function main() {
       const [c, l] = String(b.layer).split('-'), lane = ((S.channels[c] || {}).layers || {})[l];
       if (lane) lane.started = name !== 'END';
     }
-    if (name === 'END' || name === 'PAUSE' || name === 'SUSPEND') delete started[b.layer];   // the next press stops nothing, so it counts
+    // what was pressed here is no longer so: the song has stopped since, or one was started or goes on. The next press counts
+    if (pressed[b.layer]?.plays ? ['END', 'PAUSE', 'SUSPEND'].includes(name) : (name === 'PLAY' && !b.preview) || (name === 'RESUME' && !b.alongside)) delete pressed[b.layer];
     if (name === 'END') {   // stopped, but heard until it has faded out: its shortcut shows it as long (#266)
       if (b.fade > 0) { S.leaving[b.layer] = { clip: b.clip, until: Date.now() + b.fade }; setTimeout(render, b.fade + 20); }
       else delete S.leaving[b.layer];
@@ -2598,7 +2604,7 @@ function main() {
       if (!e.target.closest('#ann, #duck, .slider, .arms')) dropWho();   // something else is wanted; to talk meanwhile is not
     }
     if (pad) {
-      if (tappedTwice(started[pad.dataset.play], performance.now()) || askWho(pad)) return;
+      if (tappedTwice(pressed[pad.dataset.play], performance.now(), pad.dataset.st) || askWho(pad)) return;
       act(padCommand(pad.dataset.st, pad.dataset.play), `${pad.querySelector('b').textContent}`, pad.dataset.key).then(r => { if (r && !r.ok) flash(pad); });
       return;
     }

@@ -233,7 +233,9 @@ assert.equal(padCommand('playing', '1-60'), stopCommands(playing)[1], 'a tap sto
 for (const st of ['suspended', 'cued', 'empty']) assert.equal(padCommand(st, '1-60'), 'PLAY 1-60');
 assert.equal(padCommand('cued', '2-10'), 'PLAY 2-10', 'RW-24 a sound effect is played as any other');
 // RW-20: the second half of a double tap (#902)
-assert.deepEqual([tappedTwice(undefined, 5), tappedTwice(0, 0), tappedTwice(0, 999), tappedTwice(0, 1000)], [false, true, true, false]);
+for (const plays of [true, false]) assert.deepEqual([tappedTwice(undefined, 5), ...[0, 999, 1000].map(now => tappedTwice({ at: 0, plays }, now, 'cued'))], [false, true, true, false], 'stopped too (#965)');
+// the connection was lost: what did not get through is pressed again at once, and what did is a double tap as ever (#980)
+assert.deepEqual([[true, 'cued'], [true, 'playing'], [false, 'playing'], [false, 'cued']].map(([plays, st]) => tappedTwice({ at: 0, plays, lost: true }, 500, st)), [false, true, false, true]);
 
 // RW-45: how a press would go over from what is heard, as OvcpGame::howOver on the desk.
 {
