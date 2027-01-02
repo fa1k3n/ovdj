@@ -88,12 +88,14 @@ async fn get(http: &reqwest::Client, token: &str, url: &str) -> Result<Value, (u
     if status == 429 {
         return Err((status, "Spotify is busy; try again in a moment".into()));
     }
-    let v: Value = r.json().await.unwrap_or(Value::Null);
+    let v: Result<Value, _> = r.json().await;
     if !(200..300).contains(&status) {
+        let v = v.unwrap_or(Value::Null);
         let msg = v["error"]["message"].as_str().unwrap_or("unknown error").to_string();
         return Err((status, msg));
     }
-    Ok(v)
+    // cut off on the way: it says nothing of what was asked for (#981)
+    v.map_err(|e| (0, format!("{AWAY}: {}", e.without_url())))
 }
 
 /// The account's name, to show who is logged in.
@@ -148,15 +150,19 @@ pub fn page(v: &Value) -> (Vec<Track>, Option<String>) {
 
 /// Look up a link's tracks (SP-06, SP-07).
 pub async fn lookup(http: &reqwest::Client, token: &str, link: &Link) -> Result<Vec<Track>, String> {
+    lookup_at(http, API, token, link).await
+}
+
+async fn lookup_at(http: &reqwest::Client, api: &str, token: &str, link: &Link) -> Result<Vec<Track>, String> {
     let id = &link.id;
     let first = match link.kind {
         Kind::Track => {
-            let v = get(http, token, &format!("{API}/tracks/{id}")).await.map_err(|(_, e)| format!("Cannot get the track: {e}"))?;
+            let v = get(http, token, &format!("{api}/tracks/{id}")).await.map_err(|(_, e)| format!("Cannot get the track: {e}"))?;
             return track(&v).map(|t| vec![t]).ok_or_else(|| "That is not a track".into());
         }
         // The album itself first: its cover (its tracks carry none) and its first 50 tracks.
-        Kind::Album => format!("{API}/albums/{id}"),
-        Kind::Playlist => format!("{API}/playlists/{id}/items?limit=100"),
+        Kind::Album => format!("{api}/albums/{id}"),
+        Kind::Playlist => format!("{api}/playlists/{id}/items?limit=100"),
     };
     let what = if link.kind == Kind::Album { "album" } else { "playlist" };
     let mut url = Some(first);
@@ -169,11 +175,14 @@ pub async fn lookup(http: &reqwest::Client, token: &str, link: &Link) -> Result<
             // Spotify renamed a playlist's /tracks to /items; fall back if this account still has the old one.
             Err((404, _)) if link.kind == Kind::Playlist && !tried_old => {
                 tried_old = true;
-                url = Some(format!("{API}/playlists/{id}/tracks?limit=100"));
+                url = Some(format!("{api}/playlists/{id}/tracks?limit=100"));
                 continue;
             }
             // which of them it is for another's playlist is not written anywhere
-            Err((403 | 404, _)) if link.kind == Kind::Playlist => return Err(NOT_YOURS.into()),
+            Err((status @ (403 | 404), e)) if link.kind == Kind::Playlist => {
+                tracing::info!("Spotify does not give a playlist's songs: {status}, {e}");
+                return Err(NOT_YOURS.into());
+            }
             Err((_, e)) => return Err(format!("Cannot get the {what}: {e}")),
         };
         if link.kind == Kind::Playlist && !v["items"].is_array() {
@@ -288,6 +297,50 @@ mod tests {
         let (p, next) = page(&json!({"items": [{"track": t("p1")}, {"item": t("p2")}, {"track": null}], "next": null}));
         assert_eq!(p.iter().map(|x| x.title.as_str()).collect::<Vec<_>>(), ["p1", "p2"]);
         assert!(next.is_none());
+    }
+
+    /// A stand-in for the Web API that gives `answers` one after the other (status, the length it says, body), and what was asked for.
+    async fn api(answers: Vec<(u16, usize, String)>) -> (String, std::sync::Arc<std::sync::Mutex<Vec<String>>>) {
+        use tokio::io::{AsyncReadExt, AsyncWriteExt};
+        let l = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
+        let (at, asked) = (format!("http://{}", l.local_addr().unwrap()), std::sync::Arc::new(std::sync::Mutex::new(vec![])));
+        let log = asked.clone();
+        tokio::spawn(async move {
+            for (status, length, body) in answers {
+                let (mut c, _) = l.accept().await.unwrap();
+                let mut buf = [0; 4096];
+                let n = c.read(&mut buf).await.unwrap();
+                log.lock().unwrap().push(String::from_utf8_lossy(&buf[..n]).split(' ').nth(1).unwrap_or_default().to_string());
+                let _ = c.write_all(format!("HTTP/1.1 {status} X\r\nContent-Length: {length}\r\nConnection: close\r\n\r\n{body}").as_bytes()).await;
+            }
+        });
+        (at, asked)
+    }
+
+    /// Requirements: RP-242 (#981): what Spotify answers for a playlist's link, and what is made of it.
+    #[tokio::test]
+    async fn a_playlists_link_at_spotify() {
+        let whole = |status: u16, v: Value| (status, v.to_string().len(), v.to_string());
+        let link = crate::parse_link("spotify:playlist:7ouMYWpwJ422jRcDASZB7P").unwrap();
+        let no = |status| whole(status, json!({"error": {"status": status, "message": "Resource not found"}}));
+        let songs = |n: &str| json!({"items": [{"track": t(n)}], "next": null});
+        // at the old address, when the new one is not there
+        let (at, asked) = api(vec![no(404), whole(200, songs("p1"))]).await;
+        let of = lookup_at(&http(), &at, "x", &link).await.unwrap();
+        assert_eq!(of.iter().map(|t| t.title.as_str()).collect::<Vec<_>>(), ["p1"]);
+        assert_eq!(
+            *asked.lock().unwrap(),
+            ["/playlists/7ouMYWpwJ422jRcDASZB7P/items?limit=100", "/playlists/7ouMYWpwJ422jRcDASZB7P/tracks?limit=100"]
+        );
+        // somebody else's: in each of the ways that Spotify may say it
+        for answers in [vec![no(403)], vec![no(404), no(404)], vec![whole(200, json!({"name": "Theirs"}))]] {
+            let (at, _) = api(answers).await;
+            assert_eq!(lookup_at(&http(), &at, "x", &link).await, Err(NOT_YOURS.into()));
+        }
+        // cut off on the way: nothing is said of whose it is, and it may be tried again
+        let (at, _) = api(vec![(200, 5_000, r#"{"items": [{"track""#.into())]).await;
+        let e = lookup_at(&http(), &at, "x", &link).await.unwrap_err();
+        assert!(e.contains(AWAY), "{e}");
     }
 
     #[test]

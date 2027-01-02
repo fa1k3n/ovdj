@@ -3718,22 +3718,22 @@ function main() {
       if (planLink === mine) drawSongs();
     }, 350);
   }
-  /** All songs of a link on a shortcut, one after the other, until one is refused. */
+  const filling = new Map();   // the shortcuts that all songs of a link are on their way to, each until it is done (#981)
+  /** All songs of a link on a shortcut, sent in one go, so that their places hold: nothing comes between them. */
   async function putAll(w, to, now, before) {
-    let n = 0;
     toast(tr('{song}: on their way to {name}', { song: w.name, name: laneName(to) }));
-    for (const cmd of planAddAll(w.clips, to, now, before)) {
-      const r = await act(cmd, tr('Add'));
-      if (!r || !r.ok) break;
-      n++;
-    }
+    const all = Promise.all(planAddAll(w.clips, to, now, before).map(cmd => act(cmd, tr('Add')))), mine = all.then(() => send('PING')).catch(() => {});   // what it changed has come before this answer
+    filling.set(to, mine);
+    mine.then(() => { if (filling.get(to) === mine) filling.delete(to); });
+    const n = (await all).filter(r => r && r.ok).length;
     if (n === w.clips.length) toast(tr('{song}: now on {name}', { song: w.name, name: laneName(to) }));
     else setTimeout(() => toast(tr('{n} of {of} songs are on {name}', { n, of: w.clips.length, name: laneName(to) })), 3000);   // after why
   }
   /** Put what is picked or dragged on a shortcut, before its frame `before`. */
-  function putOn(w, to, before) {
-    const now = mixesAt(to);
-    if (!isThere(w) || mixesKey(now) !== mixesKey(drawnMixes[to] || [])) { toast(tr('The shortcuts have just changed. Try again.')); return; }
+  function putOn(w, to, before, waited) {
+    const now = mixesAt(to), fill = filling.get(to);
+    if (fill && before === Infinity && !w.addr) { fill.then(() => putOn(w, to, before, true)); return; }   // at the end, once the others are there
+    if (fill || !isThere(w) || !waited && mixesKey(now) !== mixesKey(drawnMixes[to] || [])) { toast(tr('The shortcuts have just changed. Try again.')); return; }
     if (w.all) { putAll(w, to, now, before); return; }
     const cmd = w.addr ? planMove(w.addr, mixesAt(w.addr), w.mix, to, now, before) : planAdd(w.clips[0], to, now, before);
     if (cmd) act(cmd, w.addr ? tr('Move') : tr('Add')).then(r => { if (r && r.ok) toast(tr('{song}: now on {name}', { song: w.name, name: laneName(to) })); });
