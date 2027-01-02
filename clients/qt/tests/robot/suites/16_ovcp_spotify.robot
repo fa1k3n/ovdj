@@ -102,6 +102,59 @@ An Album Link Lists All Its Tracks
     Should Be Visible    media-song-2
     Take Screenshot    spotify-tracks
 
+A Playlist's Songs Go On A Lane In One Go
+    [Documentation]    All of a link are first in the Set list's songs (#922); one step back takes them away again.
+    [Tags]    DC-197    RP-242
+    Go To    planning
+    Type Into    plan-search    https://open.spotify.com/playlist/${TRACK}?si=1
+    Text Should Be    plan-all    All 3 songs
+    Take Screenshot    playlist-link
+    Drag    plan-all    plan-1-30
+    OVCP Log Should Contain    → LOADBG 1-30 spotify:track:1uLU6hMCjMI75M1A2tKUQC PLAN
+    OVCP Log Should Contain    → LOADBG 1-30 spotify:track:3uLU6hMCjMI75M1A2tKUQC PLAN
+    Take Screenshot    playlist-on-a-lane
+    Text Should Be    plan-1-30-note    3 songs · 9:06
+    Click    plan-undo
+    Text Should Be    plan-1-30-note    Empty
+    # in the timeline the same
+    Click    plan-view-timeline
+    Drag    plan-all    tl-1-30
+    Text Should Contain    tl-1-30-note    3 songs
+    Click    plan-undo
+    Text Should Contain    tl-1-30-note    Empty
+    # beside a mix, never into it
+    OVCP Send    LOADBG 1-30 goals/rock-the-rink
+    OVCP Send    LOADBG 1-30 goals/rock-the-rink AUTO
+    Text Should Contain    tl-1-30-0    →
+    Drag    plan-all    tl-1-30-0    at=0.6
+    OVCP Log Should Contain    → LOADBG 1-30 spotify:track:1uLU6hMCjMI75M1A2tKUQC PLAN 3
+    Text Should Contain    tl-1-30-note    4 mixes
+    Click    plan-undo
+    Should Not Be Visible    tl-1-30-1
+    Text Should Contain    tl-1-30-0    →
+    OVCP Send    CLEAR 1-30 PLAN 1 COUNT 2
+    Click    plan-view-covers
+    Type Into    plan-search    https://open.spotify.com/playlist/0000U6hMCjMI75M1A2tKUQ
+    Text Should Contain    plan-tip    Spotify only gives the songs of your own playlists
+    Should Not Be Visible    plan-all
+    Type Into    plan-search    https://open.spotify.com/playlist/0002U6hMCjMI75M1A2tKUQ
+    Text Should Contain    plan-tip    Log in to Spotify once more
+    Take Screenshot    playlist-log-in-again
+    Go To Setup    look
+    Wait Until Keyword Succeeds    10s    0.5s    Click    skin-light
+    Go To    planning
+    Type Into    plan-search    https://open.spotify.com/playlist/${TRACK}?si=1
+    Text Should Be    plan-all    All 3 songs
+    Drag    plan-all    plan-1-30
+    Text Should Be    plan-1-30-note    3 songs · 9:06
+    Take Screenshot    playlist-light
+    Click    plan-undo
+    Text Should Be    plan-1-30-note    Empty
+    Go To Setup    look
+    Click    skin-dark
+    Go To    planning
+    Type Into    plan-search    ${EMPTY}
+
 A Link That Is Not Spotify Is Refused
     [Tags]    SP-06
     Type Into    media-search    https://example.com/track/${TRACK}

@@ -65,6 +65,12 @@ OvcpGameTypes::OvcpGameTypes(OvcpClient *client, OvcpGame *game, const QString &
         placeAgain();
         check();
     });
+    // the answer to a load does not come any more: it can be loaded again (#875)
+    connect(client, &OvcpClient::connectedChanged, this, [this] {
+        m_quiet = false;
+        if (std::exchange(m_busy, false))
+            emit previewChanged();
+    });
     // the order of the songs is not in mark() (they move as they play): a move is a change
     connect(client, &OvcpClient::sentLine, this, [this](const QString &line) {
         if (line.startsWith("MOVE ") && !m_saved.isEmpty()) {
