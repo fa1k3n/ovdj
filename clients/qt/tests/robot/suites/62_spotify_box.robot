@@ -162,6 +162,10 @@ A Tablet Pairs
     # its name is free again, else it would be "Bench tablet 2"
     Other Client Sends    PING
     OVCP Send    UNPAIR "Bench tablet"
+    # and Engine has read that before the tablet pairs, which it does on another connection: else the new one is forgotten (#1070)
+    ${word}=    Evaluate    "read-" + uuid.uuid4().hex[:8]    modules=uuid
+    OVCP Send    PING ${word}
+    OVCP Log Should Contain    PONG ${word}
     # a new PIN is printed a moment after a pairing
     Wait Until Keyword Succeeds    5s    0.3s    A Tablet Sends The PIN
 
