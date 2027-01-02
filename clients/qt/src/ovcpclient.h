@@ -335,6 +335,8 @@ private:
         qint64 at = 0;
     } m_askedIn;
     bool sendPin();
+    /// What was asked may be asked again of the Engine that is there now.
+    bool mayAskAgain() const;
     bool m_lends = false, m_takesPassword = false;
     QString m_user;
     bool m_admin = false, m_hasRoles = false;

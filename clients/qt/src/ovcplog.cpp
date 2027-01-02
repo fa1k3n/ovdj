@@ -30,7 +30,14 @@ OvcpLog::Entry OvcpLog::fromMessage(const OvcpMessage &m, const QDateTime &at) {
     static const QRegularExpression password(R"re(("password"\s*:\s*)"(?:[^"\\]|\\.)*")re"), code(R"re(("qr"\s*:\s*)\[[^\]]*\])re");
     if (m.name == "NETWORK")
         body.replaceInStrings(password, "\\1\"…\"").replaceInStrings(code, "\\1\"…\"");
-    Entry e{at, Ok, m.head, body, m.req.isEmpty() ? QString() : "RES " + m.req, false, m.keepalive};
+    // an error may quote the line that was sent
+    QString head = m.head;
+    if (m.kind != OvcpMessage::Event && !m.ok()) {
+        head = OvcpLine::shown(head);
+        for (QString &l : body)
+            l = OvcpLine::shown(l);
+    }
+    Entry e{at, Ok, head, body, m.req.isEmpty() ? QString() : "RES " + m.req, false, m.keepalive};
     if (m.kind == OvcpMessage::Event) {
         e.kind = Event;
         e.isTime = m.name == "TIME";

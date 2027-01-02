@@ -2,6 +2,7 @@
 // reconnecting (DC-16).
 #include "boxkeys.h"
 #include "ovcpclient.h"
+#include "ovcplog.h"
 #include "ovcprules.h"
 #include "ovcpline.h"
 
@@ -15,6 +16,7 @@
 #include <QTcpSocket>
 #include <QTemporaryDir>
 #include <QTest>
+#include <QTimer>
 
 static const char *State = R"({"seq":0,"rev":3,"channels":{"1":{"mastervolume":1.0,"duck":1.0,"curve":"SQUARE","layers":{"20":{"name":"Break music","resume":true},"60":{"name":"Home goal","resume":false}}},"2":{"layers":{"10":{"name":"Crowd SFX","resume":false}}}},"match":{"score":{"home":0,"away":0},"events":[{"id":"0724-goal-TBY","type":"goal"}]},"session":{"name":null,"modified":false},"warning":null})";
 
@@ -41,6 +43,8 @@ public:
     bool in = false, shut = false;
     /// The connection ends before the answer to this many PAIR; the PIN is spent, and who asks with the same REQ is told (#1024).
     int loses = 0;
+    /// Every line is one that it cannot read, which it quotes back.
+    bool quotes = false;
     QString lately;
     bool hold = false;
     /// No reply to PING: a server, or a way to it, that is gone without closing.
@@ -105,7 +109,9 @@ public:
         const QString res = w.value(0) == "REQ" ? "RES " + w.value(1) + " " : QString();
         const QString cmd = w.value(0) == "REQ" ? w.mid(2).join(' ') : line;
         QString out;
-        if (cmd.startsWith("HELLO") && !pin.isEmpty()) { // as to another computer
+        if (quotes && cmd != "PING") { // as a line that it cannot read
+            out = res + "400 ERROR\r\n" + cmd + "\r\n";
+        } else if (cmd.startsWith("HELLO") && !pin.isEmpty()) { // as to another computer
             const bool known = !token.isEmpty() && cmd.endsWith(" TOKEN " + token);
             if (cmd.contains(" TOKEN ") && !known)
                 out = res + "503 HELLO FAILED\r\n";
@@ -588,6 +594,62 @@ private slots:
         QTRY_COMPARE(client->access(), "none");
         QTest::qWait(200);
         QCOMPARE(fake->lines.filter(" PAIR 111111 ").size(), 1);
+    }
+
+    /// DC-201: the same PIN written once more while it is asked again, and the answer is lost twice.
+    void thePinWrittenAgainIsTheSameQuestion() {
+        delete client;
+        client = new OvcpClient;
+        client->setName("desktop-test");
+        fake->lines.clear();
+        fake->pin = "654321";
+        client->setAddress(fake->address());
+        client->start();
+        QTRY_COMPARE(client->access(), "none");
+        QSignalSpy refused(client, &OvcpClient::pairRefused);
+        int again = 0;
+        connect(client, &OvcpClient::accessChanged, client, [&] {
+            if (client->access() == "none" && fake->loses == 1 && !again++)
+                QTimer::singleShot(0, client, [&] { client->pair("654 321"); });
+        });
+        fake->loses = 2;
+        client->pair("654321");
+        QTRY_COMPARE_WITH_TIMEOUT(client->access(), "full", 15000);
+        QCOMPARE(again, 1);
+        QTest::qWait(200);
+        QCOMPARE(refused.size(), 0);
+        const QStringList asked = fake->lines.filter(" PAIR 654321 ");
+        QCOMPARE(asked.size(), 3);
+        QCOMPARE(QSet<QString>(asked.begin(), asked.end()).size(), 1);
+    }
+
+    /// DC-201: also as somebody may write it, and when Engine quotes the line back.
+    void noPinIsInTheTerminal() {
+        ready();
+        OvcpLog log;
+        log.attach(client);
+        QSignalSpy got(client, &OvcpClient::received);
+        const QStringList pins = {"PAIR 135791 x", "PAIR \"135791\" x", "REQ a-1 pair 135791 x", "REQ bad!id PAIR 135791 x", "REQ \"b d\" PAIR 135791 x", "PAIR K7QM2XWD9RTB4HNC x",
+                                  "PAIR \"135791 x", "PAIR 135\"791\" x", "\"PAIR\" 135791 x", "PA\\IR 135791 x", "PAIR 135 791 x", "PAIR 135791"};
+        const QStringList others = {"PAIR PASSWORD 135791 x", "\"PAIR\" \"PASSWORD\" 135791 x", "REQ bad!id PASSWORD 135791", "PASSWORD \"135791", "HELLO 0.1 x \"TOKEN\" 135791",
+                                    "REQ bad!id USER ADD Vera DJ 135791"};
+        for (const QString &l : pins + others) {
+            fake->quotes = true;
+            const auto before = got.size();
+            client->send(l);
+            QTRY_VERIFY(got.size() > before);
+            QVERIFY2(got.last().value(0).value<OvcpMessage>().body.value(0).contains(QRegularExpression("135|K7QM")), "the fake quotes the line");
+        }
+        fake->quotes = false;
+        int lines = 0;
+        for (int i = 0; i < log.rowCount(); ++i) {
+            const QString row = log.entry(i).head + '\n' + log.entry(i).body.join('\n');
+            QVERIFY2(!row.contains(QRegularExpression("135|791|K7QM")), qPrintable(row));
+            lines += row.contains("…") ? 1 : 0;
+        }
+        QCOMPARE(lines, 2 * (pins + others).size());
+        for (const char *l : {"PAIR", "PAIR ROLE DJ", "PAIR LINK READONLY", "PASSWORD NONE", "PLAY \"1-60\" \"goals/x", "MATCH SET PERIOD 2"})
+            QCOMPARE(OvcpLine::shown(l), QString(l));
     }
 
     /// DC-201, SEC-36: another one answers on the next connection, with a key of its own: it does not get the PIN.

@@ -409,8 +409,7 @@ void OvcpClient::hello() {
                 if (m_access != "none")
                     begin();
                 else if (const Asked &a = m_askedIn; !a.req.isEmpty() && !m_pending.contains(a.req)) {
-                    // by itself only to the very one that the PIN was written for: another may have come between
-                    if (a.address == m_address && a.secure == m_secure && a.key == (m_secure ? m_key : QString()) && m_clock.elapsed() - a.at < AskAgainMs)
+                    if (mayAskAgain())
                         sendPin();
                     else
                         m_askedIn = {};
@@ -499,15 +498,28 @@ void OvcpClient::pair(const QString &pin) {
     };
     if (!six.match(p).hasMatch())
         return refused(tr("The PIN has 6 digits."));
+    const QString line = "PAIR " + p + " " + OvcpLine::quote(m_name);
+    // the same once more, while it has no answer: with the same ID, or it would be a PIN that is spent
+    if (m_askedIn.line == line && mayAskAgain()) {
+        if (!m_pending.contains(m_askedIn.req) && !sendPin())
+            refused(tr("Not connected."));
+        return;
+    }
     // long and random: whoever has it is told the token again
     QString req;
     for (int i = 0; i < 4; ++i)
         req += QString("%1").arg(QRandomGenerator::system()->generate(), 8, 16, QChar('0'));
-    m_askedIn = {"PAIR " + p + " " + OvcpLine::quote(m_name), req, m_address, m_secure ? m_key : QString(), m_secure, m_clock.elapsed()};
+    m_askedIn = {line, req, m_address, m_secure ? m_key : QString(), m_secure, m_clock.elapsed()};
     if (!sendPin()) {
         m_askedIn = {};
         refused(tr("Not connected."));
     }
+}
+
+/// Only of the very one that the PIN was written for: another may have come between.
+bool OvcpClient::mayAskAgain() const {
+    const Asked &a = m_askedIn;
+    return !a.req.isEmpty() && a.address == m_address && a.secure == m_secure && a.key == (m_secure ? m_key : QString()) && m_clock.elapsed() - a.at < AskAgainMs;
 }
 
 /// The connection may end before the answer is there. Then the PIN is spent and this computer has no token, so the same is asked again on the
@@ -683,16 +695,8 @@ QString OvcpClient::send(const QString &line, Callback done, bool keepalive) {
     m_onTheWay.append({req, keepalive ? NoPress : m_clock.elapsed()});
     if (!keepalive && !m_check.isActive())
         m_check.start();
+    rest = OvcpLine::shown(rest);
     // a venue's list is hundreds of kB: the terminal shows its beginning
-    static const QString name = "(?:\"(?:[^\"\\\\]|\\\\.)*\"|[^\\s\"]+)";
-    static const QRegularExpression secret("^(\\s*(?:REQ\\s+\\S+\\s+)?(?:HELLO\\s.*\\sTOKEN\\s+|PAIR\\s+PASSWORD\\s+|USER\\s+(?:ADD|PASSWORD)\\s+|PASSWORD\\s+(?!NONE\\s*$)|"
-                                           "NETWORK\\s+(?:OWN|JOIN)\\s+" + name + "\\s+(?!COUNTRY\\s+\\S+\\s*$)|"
-                                           // a name that cannot be read, as with its closing quote missing: all of it
-                                           "NETWORK\\s+(?:OWN|JOIN)\\s+(?!" + name + "(?:\\s|$))))\\S.*$", QRegularExpression::CaseInsensitiveOption);
-    if (const auto h = secret.match(rest); h.hasMatch())
-        rest = h.captured(1) + "…"; // the token, and a password, are for nobody to read
-    static const QRegularExpression pin("^(\\s*PAIR\\s+)(?:[0-9]{6}|[0-9A-Z]{16})(?=\\s|$)", QRegularExpression::CaseInsensitiveOption);
-    rest.replace(pin, "\\1…"); // with its REQ it is as good as the token for a minute
     emit sentLine(rest.size() > 20000 ? rest.left(200) + QString(" … (%1 characters)").arg(rest.size()) : rest, req, keepalive);
     return req;
 }
