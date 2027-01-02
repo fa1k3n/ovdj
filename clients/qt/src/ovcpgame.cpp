@@ -59,6 +59,9 @@ OvcpGame::OvcpGame(OvcpClient *client, QObject *parent)
         // what was asked before is not answered any more: nothing waits for it, and what the engine says counts again (#874)
         m_editing = m_faderAsked = m_earAsked = 0;
         m_gamesFor.clear();
+        if (!m_client->connected())
+            for (Pressed &p : m_pressed)
+                p.lost = true;
         if (!m_client->connected() && m_up) {
             m_up = false;
             rebuild();
@@ -129,21 +132,30 @@ static qint64 steadyMs() {
 }
 
 bool OvcpGame::tappedTwice(const QString &addr) const {
-    return m_started.contains(addr) && steadyMs() - m_started[addr] < twiceMs;
+    const auto p = m_pressed.constFind(addr);
+    return p != m_pressed.cend() && steadyMs() - p->at < twiceMs && !(p->lost && (laneView(lane(addr)).st == "playing") != p->plays);
 }
 
-void OvcpGame::starting(const QString &cmd, bool refused) {
-    static const QRegularExpression plays("^PLAY (\\d+-\\d+)(?!\\d| THEN)");
-    const QString addr = plays.match(cmd).captured(1);
-    if (refused)
-        m_started.remove(addr);
-    else if (!addr.isEmpty())
-        m_started[addr] = steadyMs();
+static QRegularExpressionMatch playsOrStops(const QString &cmd) {
+    static const QRegularExpression re("^(PLAY|STOP) (\\d+-\\d+)(?!\\d| THEN)");
+    return re.match(cmd);
+}
+
+void OvcpGame::pressed(const QString &cmd, bool pad) {
+    const auto m = playsOrStops(cmd);
+    if (const bool plays = m.captured(1) == "PLAY"; m.hasMatch() && (plays || pad))
+        m_pressed[m.captured(2)] = {steadyMs(), plays, !m_client->connected()};
+}
+
+void OvcpGame::refusedPress(const QString &cmd) {
+    const auto m = playsOrStops(cmd);
+    if (const auto p = m_pressed.constFind(m.captured(2)); p != m_pressed.cend() && p->plays == (m.captured(1) == "PLAY"))
+        m_pressed.erase(p);
 }
 
 void OvcpGame::act(const QString &cmd, const QString &what, const QString &key, Then then) {
     sent << cmd;
-    starting(cmd);
+    pressed(cmd, key.startsWith("pad:"));
     const qint64 t = nowMs();
     const bool again = m_nd.contains(key) && m_nd[key].cmd == cmd && t - m_nd[key].at < RememberMs;
     const Nd press{again ? m_nd[key].id : m_client->nextReq(), cmd, again ? m_nd[key].at : t};
@@ -166,7 +178,7 @@ void OvcpGame::act(const QString &cmd, const QString &what, const QString &key, 
     late->start(LateMs);
     const QString id = m_client->request("REQ " + press.id + " " + cmd, [this, press, key, what, lateRef, then](const OvcpMessage &m) {
         if (!m.ok())
-            starting(press.cmd, true);
+            refusedPress(press.cmd);
         if (lateRef) {
             lateRef->stop();
             lateRef->deleteLater();
@@ -1435,8 +1447,11 @@ void OvcpGame::onEvent(const QString &name, const QJsonObject &b) {
         cardMoved(b.value("layer").toString(), {});
     if (name == "PLAY" || name == "RESUME") // the lanes are read again below
         m_from[b.value("layer").toString()] = nowMs() + b.value("in").toInteger();
-    if (name == "END" || name == "PAUSE" || name == "SUSPEND") // the next press stops nothing, so it counts
-        m_started.remove(b.value("layer").toString());
+    // what was pressed here is no longer so: the song has stopped since, or one was started or goes on. The next press counts
+    if (const auto p = m_pressed.constFind(b.value("layer").toString()); p != m_pressed.cend())
+        if (p->plays ? name == "END" || name == "PAUSE" || name == "SUSPEND"
+                     : (name == "PLAY" && !b.value("preview").toBool()) || (name == "RESUME" && !b.value("alongside").toBool()))
+            m_pressed.erase(p);
     if (name == "PLAY" || name == "RESUME" || name == "END") {
         // what stops it has to know of it now, and not when the lanes have been read (`stoppableLanes`); that reading takes this away
         const QString at = b.value("layer").toString(), c = at.section('-', 0, 0), l = at.section('-', 1, 1);
@@ -2291,8 +2306,7 @@ void OvcpGame::rebuild() {
         if (any.isEmpty())
             any = s;
         if ((s == "missing" || s == "lost") && bad.isEmpty())
-            bad = (s == "lost" ? tr("Sound output lost") : tr("No sound output found")) +
-                  (o.value("error").toString().isEmpty() ? " — " + tr("trying again") : " — " + o.value("error").toString()) + "|" + s;
+            bad = s;
     }
     // the speaker's voice (#158): who talks, this desk or another
     if (!m_talking.isEmpty() || m_holdsTalk)
@@ -2309,7 +2323,15 @@ void OvcpGame::rebuild() {
     // The standby output (#60): the lost banner offers it (or it is taken at once, as set); on standby a calm banner
     // says so and offers switching back once the main output is ok. Never back by itself.
     const StandbyPlan plan = standbyPlan(m_channels);
-    QString banner = !bad.isEmpty() ? bad.section('|', 0, 0) : QString(), button, press, kind = "lost";
+    const SoundGone gone = soundGone(m_channels);
+    QString banner, button, press, kind = "lost";
+    if (gone.any) { // what to do, and not the sound card's own words (#915)
+        banner = (gone.all ? tr("No sound in the arena.") : tr("Some of the sound in the arena is gone.")) + " " +
+                 (gone.names.isEmpty() ? tr("Check the cable to the speakers.")
+                                       : (gone.names.size() > 1 ? tr("Check the cables to %1.") : tr("Check the cable to %1.")).arg(gone.names.join(tr(" and "))));
+        button = tr("Look");
+        press = "look";
+    }
     if (plan.lost.any && !plan.lost.to.isEmpty()) {
         banner = (plan.lost.state == "lost" ? tr("Sound lost on %1 — switch to %2?") : tr("Sound not found: %1 — switch to %2?")).arg(plan.lost.from, plan.lost.to);
         button = tr("Switch to standby");
@@ -2343,7 +2365,8 @@ void OvcpGame::rebuild() {
                {"kind", kind},
                {"button", button},
                {"press", press},
-               {"state", !bad.isEmpty() ? (bad.endsWith("lost") ? tr("Lost") : tr("Missing")) : plan.standby.any ? tr("Standby") : any == "ok" ? tr("Online") : any == "off" ? tr("Off") : QString("–")},
+               {"why", press == "look" ? gone.why : QString()},
+               {"state", !bad.isEmpty() ? (bad == "lost" ? tr("Lost") : tr("Missing")) : plan.standby.any ? tr("Standby") : any == "ok" ? tr("Online") : any == "off" ? tr("Off") : QString("–")},
                {"bad", !bad.isEmpty()},
                {"standby", bad.isEmpty() && plan.standby.any},
                {"ok", bad.isEmpty() && !plan.standby.any && any == "ok"}};

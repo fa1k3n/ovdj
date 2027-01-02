@@ -26,6 +26,17 @@ The Songs That Were Played Are Listed By Game
     Click    admin-game-0
     Should Not Be Visible    admin-from
 
+The Tab Is Still There After Engine Was Away
+    [Documentation]    #974: Admin asks Engine when the tab opens, and not in the middle of working out the tabs: the log has no binding loop.
+    [Tags]    DC-100
+    Go To Setup    admin
+    Stop OVCP Server
+    Client Should Be Disconnected
+    Start OVCP Server
+    Client Should Be Connected    20s
+    Should Be Visible    setup-tab-admin
+    Should Be Visible    admin-save
+
 A Song Gets A Sponsor In Media And Is In The Sponsor Report
     [Tags]    DC-139    DC-140    RP-175    RP-176
     Should Be Visible    admin-no-sponsor

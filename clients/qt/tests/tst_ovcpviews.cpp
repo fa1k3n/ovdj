@@ -1000,7 +1000,9 @@ private slots:
         types->readPresets();
         const QVariantMap is = types->presets()[3].toMap();
         QCOMPARE(is.value("name").toString(), "Wrestling");
-        QCOMPARE(types->presets()[0].toMap().value("name").toString(), "Hockey"); // one that has none
+        // Hockey too (#910), and the tour finds its shortcuts by either name
+        for (const auto &[name, is] : {std::pair{"Hemmamål", "home goal"}, std::pair{"Home goal", "home goal"}, std::pair{"PAUSMUSIK", "break music"}, std::pair{"Mine", ""}, std::pair{"", ""}})
+            QCOMPARE(types->standardName(name), QString(is));
         QVERIFY(types->comes("wrestling") && types->comes("Professional wrestling"));
         types->loadFile(is.value("file").toString());
         QVERIFY(QTest::qWaitFor([&] { return types->preview().value("kind") == "preview"; }, 2000));
@@ -1026,6 +1028,8 @@ private slots:
         QTemporaryDir stick;
         types->copyFile(is.value("file").toString(), stick.path());
         QCOMPARE(readFile(stick.path() + "/Wrestling.json").value("lanes").toArray()[1].toObject().value("name").toString(), "Wrestlare 1");
+        types->copyFile(types->presets()[0].toMap().value("file").toString(), stick.path());
+        QCOMPARE(readFile(stick.path() + "/Hockey.json").value("lanes").toArray()[5].toObject().value("name").toString(), "Hemmamål");
         // the automations with a name of their own too (#455)
         types->copyFile(types->presets()[5].toMap().value("file").toString(), stick.path());
         const QJsonArray own = readFile(stick.path() + "/Basket.json").value("automation").toArray();

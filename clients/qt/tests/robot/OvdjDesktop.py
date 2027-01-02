@@ -369,7 +369,9 @@ class OvdjDesktop:
 
     @keyword
     def start_ovcp_server_without_lanes(self, *extra):
-        """Start ovdj-engine as a new user has it: no game type loaded, no shortcuts (#295)."""
+        """Start ovdj-engine as a new user has it: no game type loaded, no shortcuts (#295), and nothing kept from one before (#910)."""
+        if self.tmp:
+            shutil.rmtree(f"{self.tmp}/ovcp-data", ignore_errors=True)
         lanes, self.STANDARD_LANES = self.STANDARD_LANES, []
         try:
             self.start_ovcp_server(*extra)
@@ -550,7 +552,7 @@ class OvdjDesktop:
     @keyword
     def stop_everything(self):
         """Stop the client, the other OVCP client and the servers; keep their logs in the output folder. Fails when the
-        client logged an error of its screens' own code (#312), or a binding loop of In-game (#694)."""
+        client logged an error of its screens' own code (#312), or any binding loop (#694, #974)."""
         wrong = []
         self.stop_client()
         if getattr(self, "other", None):
@@ -569,7 +571,7 @@ class OvdjDesktop:
                     shutil.copy(f"{self.tmp}/{name}", out / f"{suite}-{name}")
             if os.path.exists(f"{self.tmp}/client.log"):
                 wrong = [x for x in Path(f"{self.tmp}/client.log").read_text(errors="replace").splitlines()
-                         if re.search(r"qml.*Error:|OvcpInGame.*Binding loop", x)]
+                         if re.search(r"qml.*Error:|Binding loop", x)]
             shutil.rmtree(self.tmp, ignore_errors=True)
             if getattr(self, "home", None):
                 shutil.rmtree(self.home, ignore_errors=True)

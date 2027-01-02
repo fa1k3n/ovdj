@@ -25,11 +25,32 @@ fn a_wrong_setup_file_has_an_exit_code_of_its_own_that_the_service_does_not_try_
         // found at the start, and not when the first notice is sent (#862)
         ("[notice]\nurl = \"https://ntfy.sh:port/secret\"\n", "line 2, key `url`"),
         ("[notice]\nurl = \"https://ntfy .sh/secret\"\n", "line 2, key `url`"),
+        // what cannot be read is not shown as it is written: the address is a secret (#868)
+        ("[notice]\nurl = \"https://ntfy.sh/secret\n", "line 2, key `url`: "),
+        ("[notice]\nurl = https://ntfy.sh/secret\n", "line 2, key `url`: "),
+        ("[notice]\nurl \"https://ntfy.sh/secret\"\n", "line 2: "),
+        ("[notice]\n\"https://ntfy.sh/secret\" = 1\n", "line 2: "),
+        ("[notice]\nurl = [\"https://ntfy.sh/secret\"]\n", "line 2, key `url`: "),
+        ("[ovcp]\ntcp_port = \"https://ntfy.sh/secret\"\n", "line 2, key `tcp_port`: "),
+        ("[notice]\nurl = \"\"\"https://ntfy.sh/secret\n\n", "the setup: "),
+        // nor without its https://, or in the place of another value
+        ("[notice]\nurl \"ntfy.sh/secret?a=b\"\n", "line 2: "),
+        ("[notice]\n\"ntfy.sh/secret\" = 1\n", "line 2: "),
+        ("[ovcp]\naddress = \"ntfy.sh/secret\"\n", "key `address`"),
+        ("[profixio]\norganisation = \"ntfy.sh/secret\"\n", "key `organisation`"),
+        ("[ovr]\ngame = \"ntfy.sh/secret\"\n", "line 2, key `game`"),
+        // a game is a number (#867)
+        ("[paths]\n\n[ovr]\ngame = \"1195846 x\"\n", "line 4, key `game`: "),
+        ("[profixio]\ngame = \"\"\n", "line 2, key `game`"),
+        ("[genius]\ngame = \"12;OFF\"\n", "line 2, key `game`"),
     ] {
         let (code, said) = starts_with(setup);
         assert_eq!(code, Some(78), "{setup}: {said}");
         assert!(said.contains(why) && !said.contains("secret"), "{setup}: {said}");
     }
+    // a blank around the game's number does no harm, as it did none before: the next fault is told
+    let (_, said) = starts_with("[ovr]\ngame = \" 1195846 \"\n[profixio]\norganisation = \"\"\n");
+    assert!(said.contains("organisation") && !said.contains("`game`"), "{said}");
     // what may be right at the next try is another fault
     let (code, said) = starts_with("[paths]\nmedia = \"/not/there/yet\"\n");
     assert_eq!(code, Some(2), "{said}");
@@ -109,4 +130,31 @@ fn after_a_restart_the_game_chosen_is_followed_and_not_the_files() {
     assert_eq!(run(&[], "MATCH GAME OFF"), "2222222");
     assert_eq!(run(&[], "MATCH GAME OFF"), "none");
     assert_eq!(run(&["--game", "3333333"], "MATCH GAME OFF"), "3333333");
+}
+
+/// Requirements: RP-190. An IPv6 address in the file, with Spotify in the program too, which reads it (#867).
+#[test]
+fn an_ipv6_address_is_one_to_listen_on() {
+    use std::io::{BufRead, BufReader, Write};
+    if std::net::TcpListener::bind("[::1]:0").is_err() {
+        return; // a computer without IPv6
+    }
+    for address in ["::1", "::"] {
+        let free = || std::net::TcpListener::bind("[::]:0").unwrap().local_addr().unwrap().port();
+        let (dir, tcp, ws) = (tempfile::tempdir().unwrap(), free(), free());
+        let (setup, log) = (dir.path().join("default.toml"), dir.path().join("log"));
+        std::fs::write(&setup, format!("[ovcp]\naddress = \"{address}\"\ntcp_port = {tcp}\nws_port = {ws}\n")).unwrap();
+        let mut c = Command::new(env!("CARGO_BIN_EXE_ovdj-engine"));
+        c.arg("--config").arg(&setup).arg("--data").arg(dir.path().join("data")).arg("--spotify-sim");
+        let mut engine = c.stderr(std::fs::File::create(&log).unwrap()).spawn().unwrap();
+        let answer = (0..200).find_map(|_| {
+            std::thread::sleep(std::time::Duration::from_millis(50));
+            let mut sock = std::net::TcpStream::connect(("::1", tcp)).ok()?;
+            sock.write_all(b"PING\r\n").unwrap();
+            BufReader::new(sock).lines().next()?.ok()
+        });
+        let page = std::net::TcpStream::connect(("::1", ws)).is_ok();
+        let _ = (engine.kill(), engine.wait());
+        assert!(answer.is_some() && page, "{address}: {}", std::fs::read_to_string(&log).unwrap());
+    }
 }

@@ -261,7 +261,7 @@ def with_arena(steps, d):
 # Filed, and not mended yet: left out of the games, so that they hide nothing else. attacks.py has them.
 KNOWN = []
 # Filed, and not mended yet, but found too seldom to leave anything out: the kind of the fault, and its issue. They do not fail the run.
-OPEN = {"restart: arena clock": "#845", "kill: arena clock": "#845"}
+OPEN = {}
 
 
 OUTPUT = None  # with --sound: the output that nobody hears

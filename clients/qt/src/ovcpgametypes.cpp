@@ -127,6 +127,21 @@ bool OvcpGameTypes::comes(const QString &name) const {
     return std::any_of(all.begin(), all.end(), [&](const QJsonValue &v) { return is(v.toObject()) || is(wordsOf(v.toObject())); });
 }
 
+QString OvcpGameTypes::standardName(const QString &name) const {
+    for (const QJsonValue &v : shipped()) {
+        const QJsonObject entry = v.toObject();
+        if (!entry.value("standard").toBool())
+            continue;
+        const QString is = name.trimmed().toLower();
+        for (const QJsonValue &l : QJsonDocument::fromJson(readText(m_dir + "/" + entry.value("file").toString()).toUtf8()).object().value("lanes").toArray()) {
+            const QString addr = l.toObject().value("lane").toString(), english = l.toObject().value("name").toString().toLower();
+            if (is == english || std::any_of(entry.begin(), entry.end(), [&](const QJsonValue &words) { return words.toObject().value("lanes").toObject().value(addr).toString().toLower() == is && !is.isEmpty(); }))
+                return english;
+        }
+    }
+    return {};
+}
+
 QString OvcpGameTypes::nowText() const {
     const qsizetype pads = m_game->orderedLanes().size();
     if (!pads)
