@@ -40,14 +40,10 @@ Item {
                     readonly property string text: modelData.text
                     objectName: away.named + "-use-" + index
                     function press() { modelData.is === "home" ? Engines.goHome() : modelData.is === "stay" ? Engines.stay() : Engines.use(modelData.is) }
-                    width: word.implicitWidth + 32; height: 40; radius: 8
+                    width: word.implicitWidth + 32; height: 44; radius: 8
                     color: "transparent"; border.width: 1.5; border.color: away.ink
-                    activeFocusOnTab: true
-                    Keys.onReturnPressed: press()
-                    Keys.onSpacePressed: e => { press(); e.accepted = true }
                     Text { id: word; anchors.centerIn: parent; text: b.text; textFormat: Text.PlainText; color: away.ink; font.family: OvcpLook.font; font.pixelSize: 15; font.weight: Font.Bold }
-                    Rectangle { anchors.fill: parent; anchors.margins: -3; radius: 11; color: "transparent"; border.color: away.ink; border.width: 2; visible: b.activeFocus }
-                    MouseArea { anchors.fill: parent; cursorShape: Qt.PointingHandCursor; onClicked: b.press() }
+                    Hit { space: !away.paper; onClicked: b.press() }
                 }
             }
         }

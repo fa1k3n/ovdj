@@ -26,8 +26,8 @@ bool onThisComputer(const QString &address) {
     return host == "localhost" || QHostAddress(host).isLoopback();
 }
 
-/// Whether an Engine answers at one address. Nothing of this computer is said there: on an encrypted port only its key is looked at, in
-/// plain text it gets a PING.
+/// Whether an Engine answers at one address. Nothing of this computer is said there: it gets a PING, on an encrypted port after its key was
+/// looked at. That a connection is taken says nothing: what hangs takes it too.
 class Asker : public QObject {
 public:
     std::function<void(const QString &key)> yes;
@@ -39,18 +39,21 @@ public:
             m_secure = quint16(pairing.value("secure").toInt(OvcpClient::SecurePort));
         else if (!onThisComputer(address) && (m_port == OvcpClient::DefaultPort || m_port == OvcpClient::SecurePort))
             m_secure = OvcpClient::SecurePort;
+        m_socket.setReadBufferSize(4096); // one that never ends its line fills no more
         connect(&m_socket, &QSslSocket::sslErrors, this, [this] { m_socket.ignoreSslErrors(); }); // as in OvcpClient: its key says whose it is
         connect(&m_socket, &QSslSocket::encrypted, this, [this] {
-            const QString key = OvcpClient::keyOf(m_socket.peerCertificate().toDer());
-            end(!key.isEmpty() && (m_key.isEmpty() || key == m_key), key);
+            m_its = OvcpClient::keyOf(m_socket.peerCertificate().toDer());
+            if (m_its.isEmpty() || (!m_key.isEmpty() && m_its != m_key))
+                return end(false, {});
+            m_socket.write("REQ look PING\r\n");
         });
         connect(&m_socket, &QSslSocket::connected, this, [this] {
             if (!m_secure)
                 m_socket.write("REQ look PING\r\n");
         });
         connect(&m_socket, &QSslSocket::readyRead, this, [this] {
-            if (!m_secure && m_socket.canReadLine())
-                end(m_socket.readLine().startsWith("RES look "), {});
+            if ((!m_secure || !m_its.isEmpty()) && m_socket.canReadLine())
+                end(m_socket.readLine().startsWith("RES look "), m_its);
         });
         // not from within the socket's own signal
         connect(&m_socket, &QSslSocket::errorOccurred, this, &Asker::next, Qt::QueuedConnection);
@@ -73,7 +76,7 @@ private:
     void next() {
         if (m_over)
             return;
-        if (!m_secure || !m_key.isEmpty() || m_port == OvcpClient::SecurePort)
+        if (!m_secure || !m_its.isEmpty() || !m_key.isEmpty() || m_port == OvcpClient::SecurePort)
             return end(false, {});
         m_secure = 0;
         m_socket.abort();
@@ -89,7 +92,7 @@ private:
 
     QSslSocket m_socket;
     QTimer m_late;
-    QString m_host, m_key;
+    QString m_host, m_key, m_its; // the key that is remembered, and the one it has
     quint16 m_port, m_secure = 0;
     bool m_over = false;
 };
@@ -219,6 +222,8 @@ void EngineFinder::use(const QString &address) {
     if (m_home.isEmpty())
         m_home = m_client->address();
     m_used = m_homeAnswers = false;
+    m_lent = address;
+    m_kept = m_home;
     m_look.start();
     m_client->setAddress(address);
     emit changed();
@@ -230,6 +235,26 @@ void EngineFinder::goHome() {
     const QString a = m_home;
     forget();
     m_client->setAddress(a);
+}
+
+bool EngineFinder::cancel(const QString &before) {
+    if (before == m_home) { // the one for now does not know this computer
+        goHome();
+        return true;
+    }
+    if (before.isEmpty() || before != m_lent)
+        return false;
+    if (const QString is = m_kept; is != m_client->address()) // another was typed meanwhile: the one that was kept is kept again
+        emit kept(is);
+    use(before);
+    m_used = true; // it answers, and was left: no more by itself
+    return true;
+}
+
+void EngineFinder::chosen(const QString &address) {
+    forget();
+    if (whole(address) == m_lent)
+        m_lent.clear();
 }
 
 void EngineFinder::stay() {

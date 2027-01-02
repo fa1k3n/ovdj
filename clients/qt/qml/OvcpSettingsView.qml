@@ -105,11 +105,14 @@ Item {
                 width: parent.width; spacing: 10
                 Row { width: parent.width; spacing: 8
                     Field { id: url; objectName: "server-url"; width: parent.width - connectBtn.width - 8; text: Ovcp.address; onAccepted: connectBtn.clicked()
-                            Connections { target: Ovcp; function onAddressChanged() { url.text = Ovcp.address } } } // also back, after Cancel in the PIN's dialog
+                            property bool typed: false // what somebody is writing stays, when the address changes by itself (#1021)
+                            onTextEdited: typed = text !== Ovcp.address
+                            Connections { target: Ovcp; function onAddressChanged() { if (!url.typed) url.text = Ovcp.address } } } // also back, after Cancel in the PIN's dialog
                     Btn { id: connectBtn; objectName: "btn-connect"; height: 40; kind: "acc"; text: qsTr("Connect")
                           onClicked: {
                               if (!AppSettings.ovcpValid(url.text)) { OvcpViews.toast(qsTr("Not an address: a name, or name:port")); return }
                               const before = Ovcp.address
+                              url.typed = false
                               AppSettings.ovcpAddress = url.text
                               if (Ovcp.address === before) Ovcp.pinWanted()
                               if (Ovcp.address === before && !Ovcp.connected) OvcpViews.toast(qsTr("Trying again…"))

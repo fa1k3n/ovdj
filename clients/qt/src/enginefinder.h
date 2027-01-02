@@ -34,7 +34,7 @@ public:
     static constexpr int Most = 3;
 
     EngineFinder(OvcpClient *client, const QStringList &places, QObject *parent = nullptr, int patience = PatienceMs, int every = EveryMs);
-    /// Whether a song is heard on the Engine used now. OvcpClient::state() does not follow what plays: it is In-game that knows.
+    /// Whether a song, or somebody who speaks, is heard on the Engine used now. OvcpClient::state() does not follow what plays: it is In-game that knows.
     void setSounds(std::function<bool()> sounds) { m_sounds = std::move(sounds); }
 
     bool unreached() const { return m_unreached; }
@@ -49,8 +49,11 @@ public:
     Q_INVOKABLE void goHome();
     /// This one is the one from now on.
     Q_INVOKABLE void stay();
-    /// Another address was chosen in Setup: there is nothing to go back to.
-    void forget();
+    /// Cancel in the PIN's dialog, where `before` was the last to let this computer in: gone back to for now only, when it was used for now, and
+    /// the address kept is as it was. False: this is no matter of ours, and `before` is the address again.
+    Q_INVOKABLE bool cancel(const QString &before);
+    /// This address was chosen in Setup: there is nothing to go back to.
+    void chosen(const QString &address);
 
 signals:
     void changed();
@@ -59,6 +62,7 @@ signals:
     void toast(const QString &text);
 
 private:
+    void forget();
     void judge();
     void listen();
     void look();
@@ -73,6 +77,7 @@ private:
     QTimer m_patience, m_look;
     bool m_unreached = false, m_homeAnswers = false, m_used = false;
     QString m_home;
+    QString m_lent, m_kept; // the last one used for now, and the address that was kept meanwhile
     QHash<QString, QString> m_seen; // address → its key, empty in plain text
     QStringList m_asking;
 };

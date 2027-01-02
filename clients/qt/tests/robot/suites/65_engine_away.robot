@@ -52,6 +52,26 @@ One Press Uses It For Now
     Should Not Be Visible    offline-banner
     Take Screenshot    away-for-now
 
+It Does Not Go Back In The Middle Of An Announcement, Nor Over An Address Half Written
+    [Tags]    DC-199
+    Stop Client
+    ${home}=    An Address Where Nobody Is
+    Start Client    --ovcp    ${home}
+    Should Be Visible    ovcp-away-use-0    timeout=20s
+    Click    ovcp-away-use-0
+    Client Should Be Connected    timeout=10s
+    Click    ovcp-announce
+    OVCP Log Should Contain    → MIXER
+    It Answers Again
+    Text Should Be    ovcp-away-use-0    Go back to it    timeout=12s
+    Go To Setup    server
+    Type Into    server-url    arena
+    ${typed}=    Get Property    server-url    text
+    Click    away-use-0
+    Text Should Contain    server-status    ${home}
+    Item Property Should Be    server-url    text    ${typed}
+    Nobody Is There Again
+
 Once Music Was Heard It Asks Before It Goes Back
     [Tags]    DC-199
     Stop Client
@@ -68,6 +88,10 @@ Once Music Was Heard It Asks Before It Goes Back
     Should Be Visible    now-bar
     Text Should Be    ovcp-away-use-0    Go back to it
     Take Screenshot    away-again
+    # Space is the music's in In-game, also when the button has the keys
+    Press Key    Space    item=ovcp-away-use-0
+    Text Should Be    ovcp-away-use-0    Go back to it
+    Client Should Be Connected
     Click    ovcp-away-use-1
     Should Not Be Visible    ovcp-away-head
     Client Should Be Connected

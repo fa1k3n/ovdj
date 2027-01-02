@@ -19,6 +19,7 @@ public:
     QTcpServer plain;
     QTcpServer *server;
     bool mute = false;
+    QString access = "full";
     QString channels = "{}";
     QStringList lines;
     QList<QTcpSocket *> all;
@@ -61,7 +62,7 @@ public:
         if (mute)
             return;
         const QString id = line.section(' ', 1, 1), what = line.section(' ', 2, 2);
-        const QString body = what == "HELLO" ? R"({"access":"full","role":"admin"})" : QString(R"({"seq":0,"rev":1,"channels":%1,"match":{}})").arg(channels);
+        const QString body = what == "HELLO" ? QString(access == "full" ? R"({"access":"full","role":"admin"})" : R"({"access":"none"})") : QString(R"({"seq":0,"rev":1,"channels":%1,"match":{}})").arg(channels);
         s->write((what == "HELLO" || what == "SUBSCRIBE" ? "RES " + id + " 201 " + what + " OK\r\n" + body + "\r\n" : "RES " + id + " 202 " + what + " OK\r\n").toUtf8());
     }
 };
@@ -207,7 +208,80 @@ private slots:
         QTRY_COMPARE(names(), QStringList{"127.0.0.2"});
         QTest::qWait(4 * Every);
         QCOMPARE(names(), QStringList{"127.0.0.2"});
-        QVERIFY(box.lines.isEmpty() && stranger.lines.isEmpty());
+        // and no more is said to it than a PING, and to the other one nothing
+        QCOMPARE(QSet<QString>(box.lines.cbegin(), box.lines.cend()), QSet<QString>{"REQ look PING"});
+        QVERIFY(stranger.lines.isEmpty());
+    }
+
+    void aBoxThatEncryptsAndSaysNothingIsNotBack() {
+        Engine box(OneKey, One), other;
+        box.mute = true;
+        box.down();
+        QVERIFY(box.server->listen(QHostAddress::AnyIPv4));
+        QTemporaryDir dir;
+        QFile f(dir.filePath("paired.json"));
+        QVERIFY(f.open(QIODevice::WriteOnly));
+        const QString key = OvcpClient::keyOf(QSslCertificate(QByteArray(One)).toDer()), home = "127.0.0.2:5270";
+        f.write(QJsonDocument(QJsonObject{{home, QJsonObject{{"name", "desktop-x"}, {"token", "t"}, {"key", key}, {"secure", box.server->serverPort()}}}}).toJson());
+        f.close();
+        begin(home, {other.at()}, f.fileName());
+        QTRY_COMPARE(names(), QStringList{other.at()});
+        finder->use(other.at());
+        QTRY_COMPARE(client->access(), "full");
+        box.lines.clear();
+        QTRY_VERIFY(box.lines.contains("REQ look PING"));
+        QTest::qWait(6 * Every);
+        QCOMPARE(client->address(), other.at());
+        QVERIFY(!finder->homeAnswers());
+        box.mute = false;
+        for (QTcpSocket *s : QList(box.all)) // the one that was being waited for
+            s->abort();
+        QTRY_COMPARE_WITH_TIMEOUT(client->address(), home, 10000);
+    }
+
+    void cancelAtAPinKeepsTheAddressThatWasKept() {
+        Engine mine, other, typed;
+        const quint16 port = mine.server->serverPort();
+        const QString home = mine.at();
+        mine.access = typed.access = "none";
+        mine.down();
+        begin(home, {other.at()});
+        QString stored = home; // as main.cpp has it
+        const auto choose = [&](const QString &a) { stored = a, finder->chosen(a), client->setAddress(a); };
+        connect(finder, &EngineFinder::kept, this, choose);
+        QTRY_COMPARE(finder->seen().size(), 1);
+        finder->use(other.at());
+        QTRY_COMPARE(client->access(), "full");
+        mine.up(port);
+        QTRY_COMPARE(client->address(), home); // by itself, and it does not know this computer
+        QTRY_COMPARE(client->access(), "none");
+        QCOMPARE(client->before(), other.at());
+        QVERIFY(finder->cancel(client->before()));
+        QCOMPARE(std::pair(client->address(), stored), std::pair(other.at(), home));
+        QTRY_VERIFY(finder->homeAnswers()); // it asks now, and does not go there and back for ever
+        QTest::qWait(3 * Every);
+        QCOMPARE(client->address(), other.at());
+        // another is typed meanwhile, and it does not know this computer either
+        QTRY_COMPARE(client->access(), "full");
+        choose(typed.at());
+        QTRY_COMPARE(client->access(), "none");
+        QVERIFY(finder->cancel(client->before()));
+        QCOMPARE(std::pair(client->address(), stored), std::pair(other.at(), home));
+        QCOMPARE(finder->home(), home);
+        // one that was chosen is stored again, as before
+        QTRY_COMPARE(client->access(), "full");
+        finder->stay();
+        QCOMPARE(stored, other.at());
+        choose(typed.at());
+        QTRY_COMPARE(client->access(), "none");
+        QVERIFY(!finder->cancel(client->before()));
+        // the one for now does not know this computer: back to the one it had
+        choose(other.at());
+        QTRY_COMPARE(client->access(), "full");
+        finder->use(typed.at());
+        QTRY_COMPARE(client->access(), "none");
+        QVERIFY(finder->cancel(client->before()));
+        QCOMPARE(std::pair(client->address(), stored), std::pair(other.at(), other.at()));
     }
 };
 
