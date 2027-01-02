@@ -18,6 +18,8 @@ ovdj-kit updates [release|nightly]
 ovdj-kit key [KEY.pem|off]
                          also take updates that you have signed yourself: the public half of your key. Without a word: which now
 ovdj-kit label           what to write on the kit: the network, its password and the address
+ovdj-kit reset-logins    nobody is let in any more: the passwords, the users and the paired devices go, and the next that pairs is the Admin.
+                         The songs, the games and the network stay
 ovdj-kit empty           delete everything that is yours, songs and all, before somebody else gets the kit; it is as new then
 ovdj-kit remove          take the settings away again. The user ovdj, its songs and its games stay'
 set -euo pipefail
@@ -45,6 +47,8 @@ NAMES=$R/etc/NetworkManager/dnsmasq-shared.d/ovdj-kit.conf
 AVAHI=$R/etc/avahi/avahi-daemon.conf
 UPDATE=${OVDJ_UPDATE:-/usr/libexec/ovdj/ovdj-update}
 EMPTY=${OVDJ_EMPTY:-/usr/libexec/ovdj/ovdj-empty}
+DATA=$HOME_OF/.local/share/ovdj
+RESET=$R/run/ovdj-reset   # what becomes of a reset of the logins, for the display: working, done or failed
 
 die() { echo "ovdj-kit: $*" >&2; exit 1; }
 say() { echo "- $*"; }
@@ -608,6 +612,42 @@ key() {
     else say "the kit takes OV DJ's own updates, and those signed with this key too: $is"; fi
 }
 
+# As with the button (#926): held for 5 seconds from when the display lights, let go, and held for 5 seconds again.
+reset-logins() {
+    local word=''
+    echo "Nobody is let in any more: the Engine password, the users and the paired devices go, and so does Spotify's login. The songs, sessions, game
+types, Spotify's Client ID and the network stay. The music stops."
+    read -r -p "Write RESET to do it: " word || true
+    [ "$word" = RESET ] || die "nothing is reset"
+    systemctl start ovdj-kit-reset.service || die "the logins are not reset: journalctl -u ovdj-kit-reset says why"
+    echo "The logins are reset. The first device that pairs is the Admin: ovdj-kit pin"
+}
+
+# What the service does. The engine keeps them all in one file, and one step takes it away: when the power goes, either all of the old logins
+# are there or none. What could bring old ones back goes before it, and what is of no use without them after.
+reset-now() {
+    local ok=''
+    told() { mkdir -p "$R/run"; echo "$1" >"$RESET.new"; mv -f "$RESET.new" "$RESET"; }
+    told working
+    # the engine has them in its memory, and would write them again
+    if as_ovdj stop ovdj-engine.service; then
+        # shellcheck disable=SC2016  # "$1" is for the shell that runs it
+        if theirs sh -euc '
+            cd "$1"
+            gone() { for f; do [ ! -e "$f" ] && [ ! -L "$f" ] || shred -u -n 0 -z -- "$f" 2>/dev/null || rm -f -- "$f"; done; }
+            gone rcp-screens.json* ovcp-screens.json.*
+            sync .
+            [ ! -e ovcp-screens.json ] || mv -f ovcp-screens.json ovcp-screens.json.gone
+            sync .
+            gone ovcp-screens.json.gone spotify/web-login.json spotify/kept-login.json
+            sync .' sh "$DATA"; then ok=yes; fi
+    fi
+    as_ovdj start ovdj-engine.service || true
+    if [ -z "$ok" ]; then told failed; die "the logins are not reset"; fi
+    told "done"
+    echo "the logins are reset: no password, no users and no paired devices"
+}
+
 # As with the button (#666): held while the power comes on, and then for 5 seconds when the display asks.
 empty() {
     local word=''
@@ -644,7 +684,7 @@ remove() {
 cmd=${1:-}
 [ $# -eq 0 ] || shift
 case $cmd in
-    setup | wifi | sound | level | load | updates | key | pin | admin | label | empty | remove | answer | start | watch) ;;
+    setup | wifi | sound | level | load | updates | key | pin | admin | label | reset-logins | reset-now | empty | remove | answer | start | watch) ;;
     -h | --help | help) echo "$usage"; exit ;;
     *) die "$usage" ;;
 esac

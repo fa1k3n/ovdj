@@ -55,6 +55,9 @@ The owner's, of 2026-12-31, on the four issues.
 - **An Admin user who is not logged in anywhere is no Admin that is left** (#925): nobody knows that they remember the password. But while there is
   one, or an Engine password, the box's own PIN and code make nobody an Admin, or whoever stands at the box would take it over.
 - **There is always an Admin.** The only one can be forgotten or changed on the box itself alone.
+- **Whoever stands at the box can reset all of this** (#926): the button, held for 5 seconds at the start and again for a yes, or `sudo ovdj-kit
+  reset-logins`, takes away the password, the users and the devices, and nothing else but the Spotify login. The Wi-Fi's password and the system's
+  users are not logins of OV DJ, and stay. The box's key stays too, so OV DJ Desktop knows the box. Held for 20 seconds it is everything (#666).
 - **While the box is off without internet the 6 hours stand still**, as it does not know how long it was off.
 - **Both apps list the devices** (#768), each with its time and how it came, and forget any of them.
 

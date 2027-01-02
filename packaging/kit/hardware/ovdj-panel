@@ -14,7 +14,8 @@ The letters and the logo are drawn beforehand (panel.art, made by draw-art.py), 
 The button is between GPIO3 and ground. A press turns to the next page: what is on, a QR code that lets a phone in, and how the box is (#764); after a
 minute at the most it is back. Held for 3 seconds it asks whether to shut the computer down, and a press then is a yes. Not while an update is laid
 down. When the computer is off, the Pi itself starts at a press, as it is GPIO3.
-Held while the power comes on, it asks whether to delete everything (#666), and does when it is let go and then held for 5 seconds."""
+Held while the power comes on, for 5 seconds from when the display lights, it asks whether to reset the logins (#926), and for 20 whether to delete
+everything (#666). It is let go to choose, and then held for 5 seconds for a yes."""
 
 import array, base64, errno, fcntl, functools, glob, gzip, json, math, os, pwd, queue, re, shlex, shutil, socket, stat, struct, subprocess, sys, threading, time, traceback
 
@@ -30,6 +31,7 @@ UPDATE = os.environ.get("OVDJ_UPDATE_STATE", "/run/ovdj-update.json")
 NETWORK = os.environ.get("OVDJ_NETWORK_STATE", "/run/ovdj-network")
 LEVEL = os.environ.get("OVDJ_LEVEL_STATE", "/etc/ovdj-kit/level")
 EMPTY = os.environ.get("OVDJ_EMPTY_STATE", "/run/ovdj-empty")
+RESET_STATE = os.environ.get("OVDJ_RESET_STATE", "/run/ovdj-reset")
 STICKS = os.environ.get("OVDJ_USB_RUN", "/run/ovdj-usb")
 COUNTRY = os.environ.get("OVDJ_KIT_COUNTRY", "/etc/modprobe.d/ovdj-kit.conf")
 # a stand-in for the button, in the tests: a file with 1 while it is held
@@ -37,6 +39,7 @@ BUTTON = os.environ.get("OVDJ_PANEL_BUTTON")
 MODEL = "/proc/device-tree/model"
 POWEROFF = shlex.split(os.environ.get("OVDJ_PANEL_POWEROFF", "systemctl poweroff"))
 EMPTIES = shlex.split(os.environ.get("OVDJ_PANEL_EMPTIES", "systemctl start --no-block ovdj-empty.service"))
+RESETS = shlex.split(os.environ.get("OVDJ_PANEL_RESETS", "systemctl start --no-block ovdj-kit-reset.service"))
 PORT = int(os.environ.get("OVDJ_KIT_PORT", "5270"))
 DATA, RESET, PRESS = 25, 24, 3  # GPIO
 WIDTH, HEIGHT = 256, 64
@@ -51,7 +54,8 @@ CAME = 4  # s: so long it says who has just been let in
 SETTLED = 4  # s: Engine looks at the box's network every other second, and when it starts, so it knows by then where the box is (#840)
 
 # to delete everything (#666)
-HELD = 3  # s: so long the button is held before it asks, whether to shut down or, held from when this program starts, to delete everything
+HELD = 3  # s: so long the button is held before it asks whether to shut down
+LOGINS, ALL = 5, 20  # s from when the display lights: held since this program started, it asks whether to reset the logins, or to delete everything
 EARLY = float(os.environ.get("OVDJ_PANEL_EARLY", 120))  # s from when the computer started: later it never asks
 SURE = 5  # s: so long it is held for a yes
 UNSURE = 60  # s without a touch: a no
@@ -116,6 +120,20 @@ SWEDISH = {
     "{}, its own": "{}, eget",
     "{}, lost": "{}, borta",
     "Delete it all?": "Radera allt?",
+    "Reset logins?": "Nollställa login?",
+    "Let go now for this": "Släpp nu för detta",
+    "Delete it all: hold {} s more": "Radera allt: håll {} s till",
+    "It asks once more": "Du får en fråga till",
+    "Passwords, users, devices": "Lösenord, användare, enheter",
+    "Songs, games and Wi-Fi stay": "Låtar, matcher, Wi-Fi är kvar",
+    "Let go, and nothing is reset": "Släpp, så nollställs inget",
+    "Resetting …": "Nollställer …",
+    "Logins are reset": "Login nollställt",
+    "Pair a device now:": "Parkoppla en enhet nu:",
+    "the first one is the Admin": "den första blir Admin",
+    "Not reset": "Inte nollställt",
+    "The logins are as before": "Inloggningarna är som förut",
+    "Switch off, and try again": "Stäng av och försök igen",
     "Songs, play log, Wi-Fi, devices": "Låtar, spellogg, Wi-Fi, enheter",
     "Yes: hold the button for 5 s": "Ja: håll knappen i 5 s",
     "To keep the play log, put in": "Vill du spara spelloggen?",
@@ -177,6 +195,12 @@ def says(now, sv=False, turn=0):
         return notice("bad", w("Not deleted"), w("The play log was not saved"), w("Try another USB stick")), "fault"
     if now.get("empty") == "notall" and (engine is None or turn % 4 < 2):  # in turn with how to get in
         return notice("bad", w("Not all deleted"), w("Write the SD card anew")), "fault"
+    if now.get("reset") == "working":
+        return notice("wait", w("Resetting …"), w("Do not switch off the power")), "blink"
+    if now.get("reset") == "done" and not now.get("turned"):
+        return notice("ok", w("Logins are reset"), w("Pair a device now:"), w("the first one is the Admin")), "on"
+    if now.get("reset") == "failed":
+        return notice("bad", w("Not reset"), w("The logins are as before"), w("Switch off, and try again")), "fault"
     if update in ("installing", "restarting"):
         return notice("wait", w("Updating …"), w("Do not switch off the power"), w("It takes some minutes")), "blink"
     if engine is None:
@@ -280,6 +304,24 @@ def asks(engine, sv=False):
     if not (engine.get("playing") or engine.get("game")):
         return notice("off", words("Shut down?", sv), words("Yes: press within 4 seconds", sv)), "blink"
     return notice("off", words("Music plays" if engine.get("playing") else "A game is on", sv), words("Press to shut down", sv)), "blink"
+
+
+def chooses(held, sv=False):
+    """The button is held since the start, for so many seconds: what it is for, when it is let go now."""
+    w = lambda t: words(t, sv)
+    if held >= ALL:
+        return notice("bad", w("Delete it all?"), w("Let go now for this"), w("It asks once more")), "blink"
+    return notice("bad", w("Reset logins?"), w("Let go now for this"), w("Delete it all: hold {} s more").format(math.ceil(ALL - held))), "blink"
+
+
+def resets(held, sv=False, turn=0):
+    """Whether to reset the logins: `held` is how long the button has been held for a yes, or None."""
+    w = lambda t: words(t, sv)
+    if held is not None and held >= 0.5:
+        rows = w("Keep holding: {}").format(max(1, math.ceil(SURE - held))), w("Let go, and nothing is reset")
+    else:
+        rows = [(w("Passwords, users, devices"), w("Yes: hold the button for 5 s")), (w("Songs, games and Wi-Fi stay"), w("No: press it once, or wait"))][turn % 2]
+    return notice("bad", w("Reset logins?"), *rows), "blink"
 
 
 def empties(held, stick, sv=False, turn=0):
@@ -439,6 +481,16 @@ def emptying():
         with open(EMPTY) as f:
             word = f.read().strip()
             return None if word == "nolog" and time.time() - os.fstat(f.fileno()).st_mtime > 120 else word
+    except OSError:
+        return None
+
+
+def resetting():
+    """What becomes of a reset of the logins (ovdj-kit); how it ended is said for a while."""
+    try:
+        with open(RESET_STATE) as f:
+            word = f.read().strip()
+            return None if time.time() - os.fstat(f.fileno()).st_mtime > {"done": 45, "failed": 120}.get(word, math.inf) else word
     except OSError:
         return None
 
@@ -1240,7 +1292,7 @@ class Mind:
     def __init__(self, covers, links):
         self.links = links
         self.engine, self.covers, self.presses, self.hold = Engine(), covers, queue.SimpleQueue(), Hold()
-        self.awake = time.monotonic()
+        self.awake, self.lit = time.monotonic(), None  # when the display was there first
         self.now = {"kind": "start", "word": words("Starting …", swedish())}, "blink", self.awake  # the page, the lamp, and when that was so
 
     def says(self, page, light, told=0):
@@ -1257,10 +1309,29 @@ class Mind:
             traceback.print_exc()
             os._exit(1)
 
-    def whether_to_empty(self):
+    def held_for(self, t):
+        """How long the button has been held since the start, as the one who holds it can see: from when the display lit."""
+        since = self.hold.since
+        return None if since is None else t - max(since, self.lit or since)
+
+    def chosen(self):
+        """What the button is held for, when it is let go: the logins (False), or everything (True). None: it is stuck."""
+        held = 0
+        while True:
+            self.awake = t = time.monotonic()
+            now = self.held_for(t)
+            if now is None:
+                return held >= ALL
+            if now >= ALL + UNSURE:
+                return None
+            held = now
+            self.says(*chooses(held, swedish()))
+            time.sleep(0.05)
+
+    def whether_to(self, what, page):
         """Asks, until there is a yes (True) or a no. The one who held the button while it started has to let go first."""
         self.awake = touched = time.monotonic()
-        print("button: held from the start, asks whether to delete everything", flush=True)
+        print(f"button: held from the start, asks whether to {what}", flush=True)
         ready, was = False, None
         while True:
             t, sv = time.monotonic(), swedish()
@@ -1276,8 +1347,25 @@ class Mind:
             if t - touched >= UNSURE:
                 return False
             was = held if ready else None
-            self.says(*empties(was, bool(glob.glob(STICKS + "/*")), sv, int((t - self.awake) / TURN)))
+            self.says(*page(was, sv, int((t - self.awake) / TURN)))
             time.sleep(0.05)
+
+    def from_the_start(self):
+        """The button was held while the box started: one of the two resets, or nothing."""
+        everything = self.chosen()
+        if everything is None:
+            return
+        if everything:
+            sure = self.whether_to("delete everything", lambda held, sv, turn: empties(held, bool(glob.glob(STICKS + "/*")), sv, turn))
+            command, what, word, state = EMPTIES, "deletes everything", "empty", emptying
+        else:
+            sure = self.whether_to("reset the logins", resets)
+            command, what, word, state = RESETS, "resets the logins", "reset", resetting
+        if sure and does(command, what):
+            begun = time.monotonic()
+            self.says(*says({word: "working", "engine": None, "update": None}, swedish()))
+            while not state() and time.monotonic() - begun < PATIENCE:
+                time.sleep(0.2)
 
     def on(self):
         engine, known, looked, before, wifi, asked_wifi = self.engine, [], -99, None, None, -99
@@ -1290,26 +1378,22 @@ class Mind:
         while True:
             now = time.monotonic()
             since = self.hold.since if self.hold.since != self.hold.done else None
-            if self.hold.first and since is not None and now - since >= HELD:
+            if self.hold.first and since is not None and (self.held_for(now) or 0) >= LOGINS:
                 self.hold.done = since
-                if time.clock_gettime(time.CLOCK_BOOTTIME) < EARLY and not emptying() and update() not in ("installing", "restarting"):
-                    if self.whether_to_empty() and does(EMPTIES, "deletes everything"):
-                        begun = time.monotonic()
-                        self.says(*says({"empty": "working", "engine": None, "update": None}, swedish()))
-                        while not emptying() and time.monotonic() - begun < PATIENCE:
-                            time.sleep(0.2)
+                if time.clock_gettime(time.CLOCK_BOOTTIME) < EARLY and not emptying() and not resetting() and update() not in ("installing", "restarting"):
+                    self.from_the_start()
                     while not self.presses.empty():
                         self.presses.get()  # they were answers
                     self.hold.done = self.hold.since
                     next_look = 0
                     continue
-            until = min([next_look] + ([asked + ASK] if question else []) + ([since + HELD] if since is not None and self.hold.first else []))
+            until = min([next_look] + ([asked + ASK] if question else []) + ([max(since, self.lit or since) + LOGINS] if since is not None and self.hold.first else []))
             try:
                 at, long = self.presses.get(timeout=max(0, until - now))
             except queue.Empty:
                 at, long = None, False
             if long:
-                if not down and emptying() != "working" and update() not in ("installing", "restarting"):
+                if not down and "working" not in (emptying(), resetting()) and update() not in ("installing", "restarting"):
                     question, turned = asks(engine.for_a_press(), swedish()), None
                     self.says(*question)
                     asked = self.awake = time.monotonic()
@@ -1318,7 +1402,7 @@ class Mind:
                 continue  # by somebody who has not read the question
             if at is not None:
                 asleep = self.now[0]["kind"] == "ready" and self.idle() >= SAVE
-                what = "no" if down or emptying() == "working" else pressed(update(), question, asleep, self.now[0]["kind"])
+                what = "no" if down or "working" in (emptying(), resetting()) else pressed(update(), question, asleep, self.now[0]["kind"])
                 self.awake = time.monotonic()
                 if what in ("pair", "status", "main"):
                     turned, back = what if what != "main" else None, time.monotonic() + (PAIR if what == "pair" else STATUS)
@@ -1368,7 +1452,7 @@ class Mind:
             pair = now is not None and (turned == "pair" or now.get("asking"))
             # no code before Engine is sure to know the network: it would lead to where the box was, for as long as it is good
             pin, code = (engine.pin(), engine.code() if time.monotonic() >= sure else None) if pair else (None, None)
-            how = {"engine": now, "waited": waited, "update": update(), "card": usb_card(), "addresses": known, "network": on, "wifi": wifi, "pin": pin, "empty": emptying(),
+            how = {"engine": now, "waited": waited, "update": update(), "card": usb_card(), "addresses": known, "network": on, "wifi": wifi, "pin": pin, "empty": emptying(), "reset": resetting(),
                 "code": code, "turned": turned, "links": self.links.now, "heat": heat}
             page, light = says(how, sv, int(time.monotonic() / TURN))
             if page["kind"] != "pair":
@@ -1406,6 +1490,8 @@ def run():
         # what stands still is looked at four times a second
         if show.moves(page, begun, idle) or begun - drawn >= 0.25:
             display.show(show.next(page, begun, idle, told, levels.draws(), covers.made.get(page.get("clip"))))
+            if display.it and not mind.lit:
+                mind.lit = time.monotonic()
             drawn = begun
         lamp.show(LAMP[light][int(begun * 4) % len(LAMP[light])] == "#")
         time.sleep(max(0.005, PICTURE - (time.monotonic() - begun)))
@@ -1482,7 +1568,8 @@ def draw(path):
         for sv in (False, True):
             for page in [says(base | more, sv, turn)[0] for more, turn in all_of] + [asks(plays, sv)[0], asks(engine | {"game": True}, sv)[0], asks(engine, sv)[0], shuts(sv)[0],
                     *(empties(None, False, sv, i)[0] for i in range(3)), empties(None, True, sv, 1)[0], empties(1.2, False, sv)[0],
-                    *(says(base | {"empty": e}, sv)[0] for e in ("working", "nolog", "notall")),
+                    *(says(base | {"empty": e}, sv)[0] for e in ("working", "nolog", "notall")), chooses(5, sv)[0], chooses(20, sv)[0], *(resets(None, sv, i)[0] for i in range(2)),
+                    resets(1.2, sv)[0], *(says(base | {"reset": e}, sv)[0] for e in ("working", "done", "failed")),
                     ended("reboot", sv)[0], ended("poweroff", sv)[0]]:
                 f.write(b"P5\n%d %d\n15\n" % (WIDTH, HEIGHT) + paint(art, page, 2, ((0.78, 0.7), (0.95, 0.87))).dots)
 

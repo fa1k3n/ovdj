@@ -157,6 +157,9 @@ class Panel(unittest.TestCase):
                 panel.ended("reboot", sv)[0], panel.ended("poweroff", sv)[0])
             yield from (panel.empties(held, stick, sv, turn)[0] for held in (None, 1, 4.9) for stick in (False, True) for turn in (0, 1, 2))
             yield from (panel.says(READY | {"empty": word}, sv)[0] for word in ("working", "nolog", "notall"))
+            yield from (panel.chooses(held, sv)[0] for held in (5, 9.9, 19.9, 20, 70))
+            yield from (panel.resets(held, sv, turn)[0] for held in (None, 1, 4.9) for turn in (0, 1))
+            yield from (panel.says(READY | {"reset": word}, sv)[0] for word in ("working", "done", "failed"))
 
     def test_every_text_fits_in_both_languages_also_a_dot_aside(self):
         for page in [*self.every(), *(panel.tells(l, sv) for l in panel.LEVEL_NAMES for sv in (False, True))]:
@@ -451,7 +454,8 @@ class Whole(unittest.TestCase):
         for d in ("devices/spi0.0", "drivers/spidev"):
             (self.t / "spi" / d).mkdir(parents=True)
         self.env = os.environ | {"OVDJ_PANEL_WHO": "", "OVDJ_PANEL_SPI_DEVICES": str(self.t / "spi"), "OVDJ_PANEL_BUTTON": str(self.button), "OVDJ_PANEL_POWEROFF": f"touch {self.t}/down",
-            "OVDJ_PANEL_EMPTIES": f"touch {self.t}/emptied", "OVDJ_PANEL_EARLY": "1e12", "OVDJ_EMPTY_STATE": str(self.t / "empty"), "OVDJ_USB_RUN": str(self.t / "usb"),
+            "OVDJ_PANEL_EMPTIES": f"touch {self.t}/emptied", "OVDJ_PANEL_EARLY": "1e12", "OVDJ_EMPTY_STATE": str(self.t / "empty"),
+            "OVDJ_PANEL_RESETS": f"touch {self.t}/reset-asked", "OVDJ_RESET_STATE": str(self.t / "reset"), "OVDJ_USB_RUN": str(self.t / "usb"),
             "OVDJ_PANEL_SPI": str(self.bus), "OVDJ_PANEL_GPIO": str(self.t / "none"), "OVDJ_PANEL_LAMPS": str(self.t / "leds"), "PATH": f"{self.fakes}:{os.environ['PATH']}",
             "OVDJ_PANEL_CARDS": str(self.t / "cards"), "OVDJ_UPDATE_STATE": str(self.t / "update"), "OVDJ_NETWORK_STATE": str(self.t / "network"), "OVDJ_LEVEL_STATE": str(self.t / "level"), "OVDJ_KIT_COUNTRY": str(self.t / "country"), "OVDJ_KIT_PORT": str(self.engine.server_address[1])}
 
@@ -577,16 +581,17 @@ class Whole(unittest.TestCase):
     def test_held_from_the_start_and_then_again_deletes_everything(self):
         self.hold(True)
         self.start()
-        self.shows("Delete it all?", "Yes: hold the button for 5 s", within=10)
+        self.shows("Reset logins?", "Let go now for this", within=10)
+        self.shows("Delete it all?", "Let go now for this", "It asks once more", within=20)
         # still the same long press: that is no yes
         time.sleep(6)
-        self.shows("Delete it all?")
+        self.shows("Delete it all?", "Let go now for this")
         self.assertFalse((self.t / "emptied").exists())
+        self.hold(False)
+        self.shows("Delete it all?", "Yes: hold the button for 5 s")
         (self.t / "usb").mkdir()
         (self.t / "usb" / "sda1").write_text("/home/ovdj/Music/USB/A")
         self.shows("The play log is saved first,", within=13)
-        self.hold(False)
-        time.sleep(0.5)
         self.hold(True)
         self.shows("Keep holding: 4", "Let go, and nothing is deleted", within=3)
         self.shows("Deleting …", "Do not switch off the power", within=6)
@@ -594,13 +599,42 @@ class Whole(unittest.TestCase):
         self.hold(False)
         (self.t / "empty").write_text("nolog\n")
         self.shows("Not deleted", "The play log was not saved", within=4)
-        self.assertFalse((self.t / "down").exists())
+        self.assertFalse((self.t / "down").exists() or (self.t / "reset-asked").exists())
+
+    def test_held_for_five_seconds_and_then_again_resets_the_logins(self):
+        self.hold(True)
+        begun = time.monotonic()
+        self.start()
+        self.shows("Reset logins?", "Let go now for this", "Delete it all: hold 13 s more", within=12)
+        self.assertGreater(time.monotonic() - begun, panel.LOGINS)
+        self.hold(False)
+        self.shows("Reset logins?", "Passwords, users, devices", "Yes: hold the button for 5 s", within=3)
+        self.shows("Songs, games and Wi-Fi stay", "No: press it once, or wait", within=6)
+        self.hold(True)
+        self.shows("Keep holding: 4", "Let go, and nothing is reset", within=3)
+        self.assertFalse((self.t / "reset-asked").exists())
+        self.shows("Resetting …", within=6)
+        self.assertTrue((self.t / "reset-asked").exists())
+        self.hold(False)
+        (self.t / "reset").write_text("working\n")
+        time.sleep(1)
+        self.shows("Resetting …", within=1)
+        (self.t / "reset").write_text("done\n")
+        self.shows("Logins are reset", "Pair a device now:", "the first one is the Admin", within=4)
+        self.push()
+        self.shows("Pair a phone", within=3)
+        old = time.time() - 60
+        os.utime(self.t / "reset", (old, old))
+        self.shows("ovdj.local", within=panel.PAIR + 5)
+        (self.t / "reset").write_text("failed\n")
+        self.shows("Not reset", "The logins are as before", within=4)
+        self.assertFalse((self.t / "emptied").exists() or (self.t / "down").exists())
 
     def test_everything_stays_after_a_press_or_a_hold_that_is_too_short(self):
         for held in (0.15, 3):
             self.hold(True)
             p = self.start()
-            self.shows("Delete it all?", within=10)
+            self.shows("Reset logins?", within=10)
             self.hold(False)
             time.sleep(0.5)
             self.hold(True)
@@ -610,15 +644,24 @@ class Whole(unittest.TestCase):
             p.kill(), p.wait()
             self.bus.write_bytes(b"")
             self.glass.clear()
-        self.assertFalse((self.t / "emptied").exists() or (self.t / "down").exists())
+        self.assertFalse((self.t / "emptied").exists() or (self.t / "reset-asked").exists() or (self.t / "down").exists())
+
+    def test_let_go_before_it_asks_is_nothing(self):
+        self.hold(True)
+        self.start()
+        time.sleep(panel.LOGINS - 1.5)
+        self.hold(False)
+        self.shows("ovdj.local")
+        time.sleep(3)
+        self.shows("ovdj.local", within=1, no=("Reset logins?",))
 
     def test_it_never_asks_to_delete_when_the_computer_has_been_on_for_a_while(self):
         self.env["OVDJ_PANEL_EARLY"] = "0"  # the panel has started again, in a game
         self.hold(True)
         self.start()
         self.shows("ovdj.local")
-        time.sleep(4)
-        self.shows("ovdj.local", within=1, no=("Delete it all?",))
+        time.sleep(7)
+        self.shows("ovdj.local", within=1, no=("Reset logins?", "Delete it all?"))
 
     def test_one_that_is_stuck_asks_nothing(self):
         self.env["OVDJ_PANEL_EARLY"] = "0"

@@ -87,12 +87,26 @@ The volts are calculated and not measured yet, for a Sound Blaster Play! 3. By t
 The headphones are those of the laptop with OV DJ Desktop, over the network; the box has no jack for them. On the laptop, once: **Setup › Sound › Headphones**, switch on
 **On this computer**, and choose where the headphones are. Then the headphones button at the top, and **PFL** on a lane, are heard there and not in the arena.
 
+## Start again with who may get in
+
+A password is forgotten, or too many people have one: reset the logins. Nobody has to delete a song for it.
+
+1. Switch the box off. **Hold the button on the front, and switch on.** Keep holding until the display asks **Reset logins?** It is there 5 seconds after the display lights.
+2. **Let go now.** If you go on holding, it asks about everything instead.
+3. **Hold the button for 5 seconds**, until it says **Resetting …** Changed your mind? Press the button once, or wait a minute: nothing is reset.
+4. When it says **Logins are reset**, pair a device. The first one is the Admin. Then choose a new Engine password in OV DJ Desktop: **Setup › OV DJ Engine**.
+
+The Engine password, the users with their passwords, all paired devices and the Spotify login are gone. Songs, shortcuts, sessions, game types, Spotify's Client ID and the networks stay, and OV DJ Desktop
+knows the box again. **The Wi-Fi's password and that of `admin` (SSH) are not reset.** Change the Wi-Fi's in **Setup › Network** if somebody has it who should not.
+
+Without a display and a button: `sudo ovdj-kit reset-logins`.
+
 ## Before somebody else gets the box
 
 Lent out, sold or sent for repair: delete everything that is yours. This is for a box made from the card image, with a display and a button.
 
 1. **To keep the list of what was played,** put a USB stick in the box now. The list is saved on it, and nothing else.
-2. Switch the box off. **Hold the button on the front, and switch on.** Keep holding until the display asks **Delete it all?** That takes up to half a minute.
+2. Switch the box off. **Hold the button on the front, and switch on.** Keep holding, past **Reset logins?**, until the display asks **Delete it all?** That is 20 seconds after the display lights.
 3. Let go. Then **hold the button for 5 seconds**, until it says **Deleting …** Changed your mind? Press the button once, or wait a minute: nothing is deleted.
 4. Wait some minutes. Do not switch off the power. When the display says **Ready**, the box is as new, with a new Wi-Fi password.
 
@@ -108,6 +122,7 @@ Without a display and a button: `sudo ovdj-kit empty`, or write the SD card anew
 | No sound, or too low | Is the USB sound card in, and the mixer up? Is the Output level right (above)? `sudo ovdj-kit sound` lists the outputs, and `sudo ovdj-kit sound NAME` picks one. |
 | The device asks for a PIN | Every new device does, once. The box's display shows the PIN while the device asks. If a song plays, a device that is in shows it: ⋯ › Pair another device. So does `sudo ovdj-kit pin`. After five wrong ones, wait 5 minutes; after five more, 10, and so on up to an hour. The display and the devices that are in say so. Pull the plug and plug it in again to start over. |
 | Somebody has the Wi-Fi's password who should not | Change it: Setup › Network. Forget a device you do not know: `UNPAIR` in OV DJ Desktop's OVCP terminal. |
+| Nobody knows the Engine password, or no Admin is left | Reset the logins (above). |
 | The page does not open | Is the phone still on the OV DJ network, and not on mobile data? Try http://10.42.0.1. |
 | The sound cracks or has gaps | `sudo ovdj-kit load` plays for some minutes and says whether this computer keeps up, and what is wrong when it does not: too much to do, too hot, a weak power supply, or a sound card that comes and goes. |
 | Anything else | Pull the plug, wait ten seconds and plug it in again. The shortcuts and songs stay. |

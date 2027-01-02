@@ -260,6 +260,22 @@ CARRIED_OUT_BY: RP-245, DC-199
 VERIFIED_BY: ovcp/src/hub.rs (a_new_password_logs_out_all_its_computers_but_the_one_that_changes_it); clients/qt/tests/robot/suites/65_users.robot; G2 step 11
 
 [REQUIREMENT]
+UID: SEC-72
+STATUS: Implemented
+PRIORITY: M
+VERIFICATION: T, D
+CLAUSE: EN 18031-1 6.2.4; EN 18031-1 6.2.5
+ISSUES: #846, #926
+DECISION: 0016
+TITLE: All logins can be taken back at the box
+STATEMENT: Whoever stands at the box can take away every password, user and paired device of OV DJ Engine at once, without a computer and without deleting anything else. Nothing of it is left on the box that lets anybody in again, also when the power goes in the middle once the old ones are gone.
+CARRIED_OUT_BY: RP-248
+VERIFIED_BY: packaging/kit/test.sh; G18 step 4; G18 step 6; G18 step 7; G18 step 10
+RELATIONS:
+- TYPE: Child
+  VALUE: KT-56
+
+[REQUIREMENT]
 UID: SEC-18
 STATUS: Implemented
 PRIORITY: S
