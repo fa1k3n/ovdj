@@ -109,7 +109,8 @@ another one.
 %package -n ovdj-kit
 Summary:        Makes a Raspberry Pi a portable OV DJ kit
 # the display has letters drawn from Barlow
-License:        GPL-3.0-only AND OFL-1.1
+# the recordings among its sounds: packaging/kit/sounds/CREDITS.md
+License:        GPL-3.0-only AND OFL-1.1 AND CC0-1.0
 BuildArch:      noarch
 Requires:       ovdj-engine = %{version}-%{release}
 # its own Wi-Fi with addresses for the phones, and the name ovdj.local
@@ -175,6 +176,7 @@ cd %{__cmake_builddir}
 QT_QPA_PLATFORM=offscreen ctest -L unit --output-on-failure
 %else
 packaging/kit/test.sh target/release/ovdj-engine kit
+python3 packaging/kit/test_samples.py kit
 python3 packaging/kit/test_load.py
 python3 packaging/kit/test_level.py
 %endif
@@ -242,7 +244,7 @@ if systemctl -q is-enabled ovdj-kit.socket 2>/dev/null; then systemctl enable ov
 
 %files -n ovdj-kit
 %license LICENSE OFL-Barlow.txt
-%doc packaging/kit/GUIDE.md packaging/kit/YOUR-OWN.md
+%doc packaging/kit/GUIDE.md packaging/kit/YOUR-OWN.md packaging/kit/sounds/CREDITS.md
 %{_bindir}/ovdj-kit
 %{_unitdir}/ovdj-kit.socket
 %{_unitdir}/ovdj-kit@.service

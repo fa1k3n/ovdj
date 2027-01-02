@@ -17,7 +17,7 @@ ComboBox {
     onPlaceChanged: Qt.callLater(settle)
     onModelChanged: Qt.callLater(settle)
     Component.onCompleted: settle()
-    onActivated: (i) => c.chosen(c.options[i][0])
+    onActivated: (i) => { if (c.options[i]) c.chosen(c.options[i][0]) } // Enter with nothing pointed at is -1 (#1011)
 
     implicitWidth: 280; implicitHeight: 40
     font.family: Rink.font; font.pixelSize: 15
