@@ -2,7 +2,8 @@ import QtQuick
 import Ovdj.Core
 
 // In-game's shortcuts are edited (#351, `design/ux/351b-02-in-game-edit.png`): each where it is, with what it does and its size.
-// Dragged it moves, onto another they trade places. Nothing here plays: the blocks are above what they stand for.
+// Dragged it moves, onto another they trade places, and what is seen meanwhile is what it will be when it is let go (#1028). Nothing here
+// plays: the blocks are above what they stand for. A shortcut held in In-game begins it, in the hand already (#1027).
 Item {
     id: v
     objectName: "edit-ingame"
@@ -26,7 +27,21 @@ Item {
     property string going: ""
     readonly property var leaving: blocks.find(b => b.id === going) || null
     function remove(id) { menuOf = ""; going = id }
-    function escaped() { if (going) { going = ""; return true } if (menuOf) { menuOf = ""; return true } return false }
+    // the one in the hand: how far it has come, and where the hand is, both on `floor`
+    property string carried: ""
+    property point from
+    property point at
+    readonly property var inHand: blocks.find(b => b.id === carried) || null
+    readonly property bool over: at.x >= 0 && at.y >= 0 && at.x < floor.width && at.y < floor.height
+    readonly property real cellX: inHand ? inHand.x + (at.x - from.x) / floor.cw : 0
+    readonly property real cellY: inHand ? inHand.y + (at.y - from.y) / floor.ch : 0
+    /// The places as they will be, of those that change them; none outside, where it is let go without a move.
+    readonly property var after: inHand && over ? GameTypes.blocksMovedTo(carried, cellX, cellY) : ({})
+    // the others of an entrance, `entrance1/2`, sit in the one shortcut
+    function take(id, item, x, y) { from = at = item.mapToItem(floor, x, y); menuOf = ""; carried = id.split("/")[0] }
+    function carry(item, x, y) { at = item.mapToItem(floor, x, y) }
+    function put(there) { const id = carried, x = cellX, y = cellY, moves = there && !!after[id]; carried = ""; if (moves) GameTypes.moveBlock(id, x, y) }
+    function escaped() { if (carried) { carried = ""; return true } if (going) { going = ""; return true } if (menuOf) { menuOf = ""; return true } return false }
 
     // no press goes through to what is behind
     MouseArea { anchors.fill: parent; hoverEnabled: true; onWheel: w => w.accepted = true; onClicked: v.menuOf = "" }
@@ -96,21 +111,34 @@ Item {
                 readonly property var is: v.blocks[index] || ({ id: "", x: 0, y: 0, w: 1, h: 1, size: "S", sizes: {}, actions: [{ kind: "stop", arg: "" }], icon: "", color: "" })
                 readonly property bool mini: is.size === "XS"
                 readonly property bool cuts: is.actions.some(a => a.kind === "stopnow")
-                property real dx: 0
-                property real dy: 0
-                readonly property bool held: hand.drag
-                readonly property rect to: held ? GameTypes.blockMovedTo(is.id, is.x + dx / floor.cw, is.y + dy / floor.ch) : Qt.rect(is.x, is.y, is.w, is.h)
+                readonly property bool held: is.id !== "" && v.carried === is.id
+                readonly property real dx: held ? v.at.x - v.from.x : 0
+                readonly property real dy: held ? v.at.y - v.from.y : 0
+                readonly property bool gives: !held && !!v.after[is.id] // it goes where the other comes from
+                readonly property rect to: v.after[is.id] || Qt.rect(is.x, is.y, is.w, is.h)
+                readonly property rect drawn: gives ? to : Qt.rect(is.x, is.y, is.w, is.h)
                 z: held ? 5 : 1
                 Rectangle { // where it goes
-                    visible: b.held
+                    objectName: b.held ? "edit-lands" : ""
+                    visible: b.held && v.over
                     x: b.to.x * floor.cw; y: b.to.y * floor.ch; width: b.to.width * floor.cw - v.gap; height: b.to.height * floor.ch - v.gap
                     radius: 13; color: Qt.alpha(OvcpLook.acc, .1); border.color: OvcpLook.acc; border.width: 2
                 }
                 Rectangle {
+                    id: card
                     objectName: "edit-" + b.is.id
                     property string text: v.called(b.is)
-                    x: b.is.x * floor.cw + b.dx; y: b.is.y * floor.ch + b.dy; width: b.is.w * floor.cw - v.gap; height: b.is.h * floor.ch - v.gap
-                    radius: 13; opacity: b.held ? .92 : 1; color: b.is.actions[0].kind === "announce" ? OvcpLook.annBottom : Qt.alpha(OvcpLook.panel, 1)
+                    x: b.drawn.x * floor.cw + b.dx; y: b.drawn.y * floor.ch + b.dy; width: b.is.w * floor.cw - v.gap; height: b.is.h * floor.ch - v.gap
+                    // it can be moved: as on a phone's home screen, its edges by 1.5 px whatever its size
+                    SequentialAnimation on rotation {
+                        id: wiggle
+                        readonly property real by: 172 / Math.max(60, b.is.w * floor.cw)
+                        running: Util.animate && v.visible && !b.held; loops: Animation.Infinite
+                        onStopped: card.rotation = 0
+                        NumberAnimation { to: wiggle.by; duration: 110 + b.index % 4 * 12; easing.type: Easing.InOutSine }
+                        NumberAnimation { to: -wiggle.by; duration: 110 + b.index % 4 * 12; easing.type: Easing.InOutSine }
+                    }
+                    radius: 13; opacity: b.held ? .92 : b.gives ? .45 : 1; color: b.is.actions[0].kind === "announce" ? OvcpLook.annBottom : Qt.alpha(OvcpLook.panel, 1)
                     border.width: 1.5; border.color: b.held || v.menuOf === b.is.id || b.is.actions[0].kind === "announce" ? OvcpLook.acc : b.cuts ? OvcpLook.danger : OvcpLook.line
                     OvcpIcon { x: b.mini ? (parent.width - width) / 2 : 13; y: b.mini ? (parent.height - height) / 2 : 13; name: b.is.icon; size: b.mini ? 34 : 24; color: b.mini && !b.is.ownColor ? OvcpLook.text : b.cuts ? OvcpLook.stopnow : OvcpLook.tok(b.is.color) }
                     Text { visible: b.mini; anchors.right: parent.right; anchors.top: parent.top; anchors.margins: 5; text: "XS"; color: OvcpLook.mute; font.family: OvcpLook.font; font.pixelSize: 10; font.weight: Font.Bold }
@@ -122,15 +150,13 @@ Item {
                     }
                     MouseArea {
                         id: hand
-                        property bool drag: false
-                        property point from
+                        readonly property bool drag: b.held
                         anchors.fill: parent; acceptedButtons: Qt.LeftButton | Qt.RightButton; cursorShape: drag ? Qt.ClosedHandCursor : Qt.OpenHandCursor; preventStealing: true
-                        onPressed: m => { if (m.button === Qt.RightButton) { v.menuOf = b.is.id; return } v.menuOf = ""; from = mapToItem(floor, m.x, m.y); drag = true }
-                        onPositionChanged: m => { if (!drag) return; const p = mapToItem(floor, m.x, m.y); b.dx = p.x - from.x; b.dy = p.y - from.y }
-                        onPressAndHold: m => { if (m.button === Qt.LeftButton && Math.abs(b.dx) + Math.abs(b.dy) < 8) { drag = false; b.dx = 0; b.dy = 0; v.menuOf = b.is.id } }
-                        onCanceled: { drag = false; b.dx = 0; b.dy = 0 }
-                        onReleased: { if (!drag) return; const to = b.to, id = b.is.id, x = b.is.x + b.dx / floor.cw, y = b.is.y + b.dy / floor.ch, moved = to.x !== b.is.x || to.y !== b.is.y
-                                      drag = false; b.dx = 0; b.dy = 0; if (moved) GameTypes.moveBlock(id, x, y) }
+                        onPressed: m => { if (m.button === Qt.RightButton) { v.menuOf = b.is.id; return } v.take(b.is.id, hand, m.x, m.y) }
+                        onPositionChanged: m => { if (drag) v.carry(hand, m.x, m.y) }
+                        onPressAndHold: m => { if (drag && Math.abs(b.dx) + Math.abs(b.dy) < 8) { v.put(false); v.menuOf = b.is.id } }
+                        onCanceled: if (drag) v.put(false)
+                        onReleased: if (drag) v.put(true)
                         onDoubleClicked: v.dialog(b.is.id)
                     }
                     SizeChoice { visible: !b.mini; anchors.right: parent.right; anchors.top: parent.top; anchors.margins: 8; named: "edit-" + b.is.id; size: b.is.size; can: b.is.sizes; onChosen: z => GameTypes.sizeBlock(b.is.id, z) }
