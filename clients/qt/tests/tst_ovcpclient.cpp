@@ -590,6 +590,37 @@ private slots:
         QCOMPARE(fake->lines.filter(" PAIR 111111 ").size(), 1);
     }
 
+    /// DC-200, SEC-36: another one answers on the next connection, with a key of its own: it does not get the PIN.
+    void aPinIsNotAskedAgainOfABoxWithAnotherKey() {
+        fake->pin = "123456";
+        QVERIFY(fake->box(One, OneKey));
+        toABox(fake->address());
+        QTRY_COMPARE(client->access(), QString("none"));
+        QSignalSpy sent(client, &OvcpClient::sentLine);
+        // the same box gets it again
+        fake->loses = 1;
+        client->pair("123456");
+        QTRY_COMPARE_WITH_TIMEOUT(client->access(), QString("full"), 15000);
+        QCOMPARE(fake->lines.filter(" PAIR 123456 ").size(), 2);
+        for (const auto &l : sent)
+            QVERIFY2(!l.value(0).toString().contains("123456"), "nor is it in the terminal");
+        QVERIFY(sent.first().value(0).toString().startsWith("PAIR …"));
+
+        fake->token.clear();
+        toABox(fake->address());
+        QTRY_COMPARE(client->access(), QString("none"));
+        fake->lines.clear();
+        fake->loses = 1;
+        QVERIFY(fake->box(Other, OtherKey)); // for the connections from now on
+        client->pair("123456");
+        const auto hellos = [&] { return fake->lines.filter(" HELLO ").size(); };
+        QTRY_VERIFY_WITH_TIMEOUT(hellos() >= 1, 15000);
+        QTRY_COMPARE(client->access(), QString("none"));
+        QTest::qWait(500);
+        QCOMPARE(fake->lines.filter(" PAIR 123456 ").size(), 1);
+        QVERIFY(!client->paired());
+    }
+
     /// DC-93: the PIN for another screen.
     void showsThePin() {
         ready();

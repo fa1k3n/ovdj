@@ -408,8 +408,9 @@ void OvcpClient::hello() {
                     emit accessChanged();
                 if (m_access != "none")
                     begin();
-                else if (const Asked &a = m_askedIn; !a.req.isEmpty() && a.address == m_address && a.secure == m_secure && !m_pending.contains(a.req)) {
-                    if (m_clock.elapsed() - a.at < AskAgainMs)
+                else if (const Asked &a = m_askedIn; !a.req.isEmpty() && !m_pending.contains(a.req)) {
+                    // by itself only to the very one that the PIN was written for: another may have come between
+                    if (a.address == m_address && a.secure == m_secure && a.key == (m_secure ? m_key : QString()) && m_clock.elapsed() - a.at < AskAgainMs)
                         sendPin();
                     else
                         m_askedIn = {};
@@ -502,7 +503,7 @@ void OvcpClient::pair(const QString &pin) {
     QString req;
     for (int i = 0; i < 4; ++i)
         req += QString("%1").arg(QRandomGenerator::system()->generate(), 8, 16, QChar('0'));
-    m_askedIn = {"PAIR " + p + " " + OvcpLine::quote(m_name), req, m_address, m_secure, m_clock.elapsed()};
+    m_askedIn = {"PAIR " + p + " " + OvcpLine::quote(m_name), req, m_address, m_secure ? m_key : QString(), m_secure, m_clock.elapsed()};
     if (!sendPin()) {
         m_askedIn = {};
         refused(tr("Not connected."));
@@ -690,6 +691,8 @@ QString OvcpClient::send(const QString &line, Callback done, bool keepalive) {
                                            "NETWORK\\s+(?:OWN|JOIN)\\s+(?!" + name + "(?:\\s|$))))\\S.*$", QRegularExpression::CaseInsensitiveOption);
     if (const auto h = secret.match(rest); h.hasMatch())
         rest = h.captured(1) + "…"; // the token, and a password, are for nobody to read
+    static const QRegularExpression pin("^(\\s*PAIR\\s+)(?:[0-9]{6}|[0-9A-Z]{16})(?=\\s|$)", QRegularExpression::CaseInsensitiveOption);
+    rest.replace(pin, "\\1…"); // with its REQ it is as good as the token for a minute
     emit sentLine(rest.size() > 20000 ? rest.left(200) + QString(" … (%1 characters)").arg(rest.size()) : rest, req, keepalive);
     return req;
 }
