@@ -1775,7 +1775,7 @@ Needs: C1, and a sound in `sfx/` that no shortcut has.
 Covers: RW-03, RW-19, RW-25
 Needs: C1. For step 3: the two outputs of A29.
 
-1. In **Setup › Screen**, choose **Solarized light**, then **Dark**. → Both are easy to read.
+1. In **Setup › Look**, choose **Light**, then **Dark**. → Both are easy to read.
 2. Set **Shortcut text** to **Small** and **Large**. → No name is cut. The desk does not change.
 3. With the set-up of A29, play and pull out the USB plug. → A banner asks to switch. Press the button. → The sound goes on. Put the plug
    back and press **Switch back to …**.
@@ -1891,9 +1891,9 @@ Needs: C1 on an iPad, and a phone. Spotify (A32) for step 4.
 1. On the iPad, play a song in **In-game**. → A landscape moves behind the song and up behind the score, with the beat you hear, and the round
    meter says how loud it is. It moves evenly for a whole song, and a shortcut answers as quickly as before.
 2. Turn the iPad. → It fits both ways. The score and the song's name are easy to read.
-3. In **Setup › Screen**, choose **Solarized light**. → The same, easy to read on the light ground.
+3. In **Setup › Look**, choose **Light**. → The same, easy to read on the light ground.
 4. Play a Spotify song. → Bars instead of the landscape, and why. The meter shows "–". Tap it. → The same reason.
-5. Open **In-game** on the phone. → No landscape. In **Setup › Screen**, turn on **Landscape and level meter**. → It is there, also after the
+5. Open **In-game** on the phone. → No landscape. In **Setup › Look**, turn on **Landscape and level meter**. → It is there, also after the
    page is loaded again.
 6. On the iPad, in its own settings, turn on **Accessibility › Motion › Reduce Motion**. → The meter alone, and nothing else moves. Turn it off.
 
@@ -2627,7 +2627,7 @@ Do this at home: Spotify is for private listening.
 3. Look at **Setup › Spotify** on the laptop. → "Logged in from" and the phone's name. There is no tick box, but **Log out**.
 4. Put a Spotify song on a shortcut. Look at it in Media on the laptop, and hold the mouse over the shortcut. → Your name beside it, both times.
 5. Switch the box off and on. → "Not logged in".
-6. Log in on the phone again, and tick **Keep me logged in on this box**. Close OV DJ Web on the phone, and switch the box off and on. → The laptop says that the phone's login waits for it.
+6. Log in on the phone again, and tick **Keep me logged in here**. Close OV DJ Web on the phone, and switch the box off and on. → The laptop says that the phone's login waits for it.
    Open OV DJ Web on the phone. → Spotify is ready by itself within a minute.
 7. Press **Log out** on the laptop. Switch the box off and on, and open OV DJ Web on the phone. → "Not logged in".
 8. Log in on the phone without the tick, and leave the box on overnight with the phone away. → In the morning **Setup › Spotify** says why it logged out.

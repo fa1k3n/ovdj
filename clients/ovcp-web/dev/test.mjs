@@ -501,10 +501,10 @@ assert.deepEqual([spotifyEn, spotifySv], ['Spotify is for private listening. Use
 assert.ok(text('clients/qt/qml/SpotifyPanel.qml').includes(`qsTr("${spotifyEn}")`), 'Setup › Spotify in OV DJ Desktop');
 assert.ok(text('clients/qt/i18n/ovdj_sv.ts').includes(`<source>${spotifyEn}</source>\n        <translation>${spotifySv}</translation>`), 'and in Swedish');
 for (const f of ['README.md', 'docs/decisions/0013-spotify-is-not-for-games.md']) assert.ok(text(f).includes(spotifyEn), f);
-// Setup › Spotify says "box" in English, in the words that the owner approved: there it is the thing that is lent out (#733)
-const lent = ['Keep me logged in on this box', 'Once for each box.', 'Off: you are logged out when the box restarts, after 6 hours without a Spotify song, and when this device has been away for 4 hours.'];
-assert.deepEqual([...Object.keys(webSv).filter(t => !lent.includes(t)), ...Object.values(webSv), ...Object.values(engineEn), ...Object.values(engineSv), text('clients/ovcp-web/app.webmanifest')]
+assert.deepEqual([...Object.keys(webSv), ...Object.values(webSv), ...Object.values(engineEn), ...Object.values(engineSv), text('clients/ovcp-web/app.webmanifest')]
   .filter(t => /\b(box|server)|låd(a|or)/i.test(t)), [], 'call it OV DJ Engine');
+// in Swedish "40 %" and "Ladda …", and never "para ihop" (docs/names.md, #916)
+assert.deepEqual([...Object.values(webSv), ...Object.values(engineSv)].filter(t => /[^ ]%(?!\d)|[^ .(]…|para ihop|ihoppar/i.test(t)), [], 'see docs/names.md');
 const ended = { message: 'Listening ended: no headphones', id: 'pfl.ended', values: { why: { id: 'pfl.none', values: {}, text: 'no headphones' } } };
 const refused = { ok: false, code: 403, text: '403 X'.slice(4) + ' ERROR {"id":"gametype.stop_music","values":{"lanes":"1-60"},"text":"stop the music first"}' };
 assert.equal(told(ended), ended, 'in English what the engine wrote');

@@ -53,11 +53,11 @@
     </message>
     <message>
         <source>Save as a spreadsheet…</source>
-        <translation>Spara som kalkylblad…</translation>
+        <translation>Spara som kalkylblad …</translation>
     </message>
     <message>
         <source>Save as a set list…</source>
-        <translation>Spara som låtlista…</translation>
+        <translation>Spara som låtlista …</translation>
     </message>
     <message>
         <source>For the sponsors</source>
@@ -73,11 +73,11 @@
     </message>
     <message>
         <source>Save a sponsor report…</source>
-        <translation>Spara en sponsorrapport…</translation>
+        <translation>Spara en sponsorrapport …</translation>
     </message>
     <message>
         <source>Save it as text to print…</source>
-        <translation>Spara den som text att skriva ut…</translation>
+        <translation>Spara den som text att skriva ut …</translation>
     </message>
     <message>
         <source>%1 to %2</source>
@@ -362,7 +362,7 @@
     </message>
     <message>
         <source>Choose a song…</source>
-        <translation>Välj en låt…</translation>
+        <translation>Välj en låt …</translation>
     </message>
     <message>
         <source>New wrestler</source>
@@ -512,7 +512,7 @@
     </message>
     <message>
         <source>Add a new wrestler…</source>
-        <translation>Lägg till en ny wrestlare…</translation>
+        <translation>Lägg till en ny wrestlare …</translation>
     </message>
     <message>
         <source>Rename</source>
@@ -837,11 +837,11 @@
     </message>
     <message>
         <source>Load a layout…</source>
-        <translation>Ladda en inställning…</translation>
+        <translation>Ladda en inställning …</translation>
     </message>
     <message>
         <source>Save the layout…</source>
-        <translation>Spara inställningen…</translation>
+        <translation>Spara inställningen …</translation>
     </message>
     <message>
         <source>Load a layout</source>
@@ -877,15 +877,15 @@
     </message>
     <message>
         <source>Move a fader or knob…</source>
-        <translation>Rör ett skjutreglage eller en ratt…</translation>
+        <translation>Rör ett skjutreglage eller en ratt …</translation>
     </message>
     <message>
         <source>Turn the knob…</source>
-        <translation>Vrid på ratten…</translation>
+        <translation>Vrid på ratten …</translation>
     </message>
     <message>
         <source>Press a button…</source>
-        <translation>Tryck på en knapp…</translation>
+        <translation>Tryck på en knapp …</translation>
     </message>
     <message>
         <source>Not set</source>
@@ -1081,12 +1081,12 @@
         <translation>LCARS</translation>
     </message>
     <message>
-        <source>Solarized Dark</source>
-        <translation>Solarized mörkt</translation>
+        <source>Dark</source>
+        <translation>Mörkt</translation>
     </message>
     <message>
-        <source>Solarized Light</source>
-        <translation>Solarized ljust</translation>
+        <source>Light</source>
+        <translation>Ljust</translation>
     </message>
     <message>
         <source>Greet when connected</source>
@@ -1160,7 +1160,7 @@
     </message>
     <message>
         <source>Forget…</source>
-        <translation>Glöm…</translation>
+        <translation>Glöm …</translation>
     </message>
     <message>
         <source>Forget %1?</source>
@@ -1283,7 +1283,7 @@
     </message>
     <message>
         <source>Edit…</source>
-        <translation>Ändra…</translation>
+        <translation>Ändra …</translation>
     </message>
     <message>
         <source>Size</source>
@@ -1322,7 +1322,7 @@
     <name>EngineHealth</name>
     <message>
         <source>Not connected to Engine.</source>
-        <translation>Inte ansluten till Engine.</translation>
+        <translation>Ingen kontakt med Engine.</translation>
     </message>
     <message>
         <source>This computer must be paired first.</source>
@@ -1636,7 +1636,7 @@
     <name>EnginePassword</name>
     <message>
         <source>Engine password</source>
-        <translation>Engine-lösenord</translation>
+        <translation>Engines lösenord</translation>
     </message>
     <message>
         <source>Set. Computers with %1 pair with it. Those that are paired stay so when it is changed.</source>
@@ -1648,11 +1648,11 @@
     </message>
     <message>
         <source>Change…</source>
-        <translation>Ändra…</translation>
+        <translation>Ändra …</translation>
     </message>
     <message>
         <source>Choose one…</source>
-        <translation>Välj ett…</translation>
+        <translation>Välj ett …</translation>
     </message>
     <message>
         <source>Click again: remove</source>
@@ -1841,7 +1841,7 @@
     </message>
     <message>
         <source>It does not know this computer yet: pair it in Setup.</source>
-        <translation>Den känner inte den här datorn än: para ihop dem i Inställningar.</translation>
+        <translation>Den känner inte den här datorn än: parkoppla den i Inställningar.</translation>
     </message>
     <message>
         <source>No answer from %1. Is it on, and is this computer on the same network?</source>
@@ -1953,7 +1953,7 @@
     </message>
     <message>
         <source>The desks' headphones</source>
-        <translation>Hörlurarna vid skärmarna</translation>
+        <translation>Hörlurarna vid datorerna</translation>
     </message>
     <message>
         <source>Bus %1</source>
@@ -1981,7 +1981,7 @@
     </message>
     <message>
         <source>Not connected to Engine</source>
-        <translation>Inte ansluten till Engine</translation>
+        <translation>Ingen kontakt med Engine</translation>
     </message>
 </context>
 <context>
@@ -1996,11 +1996,11 @@
     </message>
     <message>
         <source>+ Own…</source>
-        <translation>+ Eget…</translation>
+        <translation>+ Eget …</translation>
     </message>
     <message>
         <source>Change it…</source>
-        <translation>Ändra…</translation>
+        <translation>Ändra …</translation>
     </message>
     <message>
         <source>Name</source>
@@ -2074,12 +2074,12 @@
         <translation>Stream Deckets knappar ändras också.</translation>
     </message>
     <message>
-        <source>The lanes after</source>
-        <translation>Spåren efteråt</translation>
+        <source>The shortcuts after</source>
+        <translation>Genvägarna efteråt</translation>
     </message>
     <message>
         <source>Gone</source>
-        <translation>Borta</translation>
+        <translation>Försvinner</translation>
     </message>
     <message>
         <source>1 song is</source>
@@ -2154,7 +2154,7 @@
     </message>
     <message>
         <source>Open a file…</source>
-        <translation>Öppna en fil…</translation>
+        <translation>Öppna en fil …</translation>
     </message>
     <message>
         <source>Save to %1</source>
@@ -2162,7 +2162,7 @@
     </message>
     <message>
         <source>Save this setup as one…</source>
-        <translation>Spara det här som en…</translation>
+        <translation>Spara det här som en …</translation>
     </message>
     <message>
         <source>F14 - Brinken</source>
@@ -2330,11 +2330,11 @@
     </message>
     <message>
         <source>Change the name…</source>
-        <translation>Byt namn…</translation>
+        <translation>Byt namn …</translation>
     </message>
     <message>
         <source>Delete…</source>
-        <translation>Ta bort…</translation>
+        <translation>Ta bort …</translation>
     </message>
     <message>
         <source>It comes with the program: it cannot be changed or deleted.</source>
@@ -2403,11 +2403,11 @@
     </message>
     <message>
         <source>The songs that are next: %1. </source>
-        <translation>Låtarna på tur: %1. </translation>
+        <translation>Låtarna härnäst: %1. </translation>
     </message>
     <message>
         <source>When it is saved, it says how the songs that are next will meet. </source>
-        <translation>När det är sparat står det här hur låtarna som är på tur möts. </translation>
+        <translation>När det är sparat står det här hur låtarna härnäst möts. </translation>
     </message>
     <message>
         <source>It goes over at the end of the song.</source>
@@ -3029,7 +3029,7 @@
     </message>
     <message>
         <source>Choose a file…</source>
-        <translation>Välj en fil…</translation>
+        <translation>Välj en fil …</translation>
     </message>
     <message>
         <source>Look again</source>
@@ -3080,7 +3080,7 @@
     </message>
     <message>
         <source>The songs that are next: %1. </source>
-        <translation>Låtarna på tur: %1. </translation>
+        <translation>Låtarna härnäst: %1. </translation>
     </message>
     <message>
         <source>Songs that do not fit each other crossfade over %1 s.</source>
@@ -3119,7 +3119,7 @@
     <name>LaneMenu</name>
     <message>
         <source>Edit lane…</source>
-        <translation>Ändra spår…</translation>
+        <translation>Ändra spår …</translation>
     </message>
     <message>
         <source>Rename</source>
@@ -3127,7 +3127,7 @@
     </message>
     <message>
         <source>Remove lane…</source>
-        <translation>Ta bort spåret…</translation>
+        <translation>Ta bort spåret …</translation>
     </message>
 </context>
 <context>
@@ -3219,7 +3219,7 @@
     <name>LetInPanel</name>
     <message>
         <source>Pair another device</source>
-        <translation>Para ihop en enhet till</translation>
+        <translation>Parkoppla en enhet till</translation>
     </message>
     <message>
         <source>Done</source>
@@ -3303,7 +3303,7 @@
     </message>
     <message>
         <source>Pairing is closed after wrong PINs. A new PIN in %1 min.</source>
-        <translation>Ihopparning är stängd efter fel PIN-koder. Ny PIN-kod om %1 min.</translation>
+        <translation>Parkopplingen är stängd efter fel PIN-koder. Ny PIN-kod om %1 min.</translation>
     </message>
     <message>
         <source>For a computer, or a phone without a camera.</source>
@@ -3426,12 +3426,12 @@
         <translation> · osparade ändringar</translation>
     </message>
     <message>
-        <source>Server %1</source>
-        <translation>Server %1</translation>
+        <source>Engine %1</source>
+        <translation>Engine %1</translation>
     </message>
     <message>
         <source>Connecting to %1…</source>
-        <translation>Ansluter till %1…</translation>
+        <translation>Ansluter till %1 …</translation>
     </message>
     <message>
         <source>Planning for %1 · songs %2</source>
@@ -3561,7 +3561,7 @@
     </message>
     <message>
         <source>Engine password</source>
-        <translation>Engine-lösenord</translation>
+        <translation>Engines lösenord</translation>
     </message>
     <message>
         <source>For your other computers with %1: they pair with it, without a PIN. Leave it empty to do it later in Setup › %2.</source>
@@ -3718,7 +3718,7 @@
     <name>OvcpAdmin</name>
     <message>
         <source>Not connected to Engine</source>
-        <translation>Inte ansluten till Engine</translation>
+        <translation>Ingen kontakt med Engine</translation>
     </message>
     <message>
         <source>Songs played</source>
@@ -3833,7 +3833,7 @@
     <name>OvcpAutomation</name>
     <message>
         <source>Not connected to Engine</source>
-        <translation>Inte ansluten till Engine</translation>
+        <translation>Ingen kontakt med Engine</translation>
     </message>
     <message>
         <source>Engine did not do it</source>
@@ -3926,7 +3926,7 @@
     </message>
     <message>
         <source>not connected to Engine</source>
-        <translation>inte ansluten till Engine</translation>
+        <translation>ingen kontakt med Engine</translation>
     </message>
 </context>
 <context>
@@ -3945,7 +3945,7 @@
     </message>
     <message>
         <source>the pairing could not be kept: %1</source>
-        <translation>ihopparningen kunde inte sparas: %1</translation>
+        <translation>parkopplingen kunde inte sparas: %1</translation>
     </message>
     <message>
         <source>The PIN has 6 digits.</source>
@@ -3957,11 +3957,11 @@
     </message>
     <message>
         <source>Wrong PIN. Look again: it changes every 5 minutes and after each pairing.</source>
-        <translation>Fel PIN-kod. Titta igen: den byts var 5:e minut och efter varje ihopparning.</translation>
+        <translation>Fel PIN-kod. Titta igen: den byts var 5:e minut och efter varje parkoppling.</translation>
     </message>
     <message>
         <source>Not connected.</source>
-        <translation>Inte ansluten.</translation>
+        <translation>Ingen kontakt.</translation>
     </message>
     <message>
         <source>Too many wrong passwords. It is closed for a while, at most an hour. A PIN still works.</source>
@@ -3977,7 +3977,7 @@
     </message>
     <message>
         <source>not connected to %1: not sent</source>
-        <translation>inte ansluten till %1: inte skickat</translation>
+        <translation>ingen kontakt med %1: inte skickat</translation>
     </message>
 </context>
 <context>
@@ -4003,7 +4003,7 @@
     </message>
     <message>
         <source>%1: nothing cued</source>
-        <translation>%1: ingen låt på tur</translation>
+        <translation>%1: ingen låt härnäst</translation>
     </message>
     <message>
         <source>%1: its song is not in the music folder</source>
@@ -4071,7 +4071,7 @@
     </message>
     <message>
         <source>Headphones: not connected to Engine</source>
-        <translation>Hörlurar: inte ansluten till Engine</translation>
+        <translation>Hörlurar: ingen kontakt med Engine</translation>
     </message>
     <message>
         <source>Mixer: %1</source>
@@ -4182,16 +4182,12 @@
         <translation>Entré</translation>
     </message>
     <message>
-        <source>Pad</source>
-        <translation>Genväg</translation>
-    </message>
-    <message>
         <source>Next</source>
         <translation>Nästa</translation>
     </message>
     <message>
         <source>Nothing cued</source>
-        <translation>Ingen låt på tur</translation>
+        <translation>Ingen låt härnäst</translation>
     </message>
     <message>
         <source>Nothing playing</source>
@@ -4227,7 +4223,7 @@
     </message>
     <message>
         <source>Bench</source>
-        <translation>Bänk</translation>
+        <translation>Bänken</translation>
     </message>
     <message>
         <source>Puck drop</source>
@@ -4371,11 +4367,11 @@
     </message>
     <message>
         <source>Music at %1%. Let go to stop</source>
-        <translation>Musiken på %1%. Släpp för att sluta</translation>
+        <translation>Musiken på %1 %. Släpp för att sluta</translation>
     </message>
     <message>
         <source>Music at %1%</source>
-        <translation>Musiken på %1%</translation>
+        <translation>Musiken på %1 %</translation>
     </message>
     <message>
         <source>Hold to talk</source>
@@ -4383,7 +4379,7 @@
     </message>
     <message>
         <source>Lowers music to %1%</source>
-        <translation>Sänker musiken till %1%</translation>
+        <translation>Sänker musiken till %1 %</translation>
     </message>
     <message>
         <source>Announcing</source>
@@ -4391,11 +4387,11 @@
     </message>
     <message>
         <source>Music at %1% while the deck's key is held</source>
-        <translation>Musiken på %1% medan deckets knapp hålls in</translation>
+        <translation>Musiken på %1 % medan deckets knapp hålls in</translation>
     </message>
     <message>
         <source>Music at %1%. Tap to bring it back</source>
-        <translation>Musiken på %1%. Tryck för att höja igen</translation>
+        <translation>Musiken på %1 %. Tryck för att höja igen</translation>
     </message>
     <message>
         <source>No sound in the arena.</source>
@@ -4427,11 +4423,11 @@
     </message>
     <message>
         <source>Sound lost on %1 — switch to %2?</source>
-        <translation>Ljudet försvann på %1 — byta till %2?</translation>
+        <translation>Ljudet är borta på %1 — byta till %2?</translation>
     </message>
     <message>
         <source>Sound not found: %1 — switch to %2?</source>
-        <translation>Ljudutgången saknas: %1 — byta till %2?</translation>
+        <translation>Ljudutgången hittas inte: %1 — byta till %2?</translation>
     </message>
     <message>
         <source>Sound lost on %1 — switched to %2</source>
@@ -4439,11 +4435,11 @@
     </message>
     <message>
         <source>lost</source>
-        <translation>försvann</translation>
+        <translation>är borta</translation>
     </message>
     <message>
         <source>not found</source>
-        <translation>hittades inte</translation>
+        <translation>hittas inte</translation>
     </message>
     <message>
         <source>Sound on standby: %1. %2 is back.</source>
@@ -4546,7 +4542,7 @@
     </message>
     <message>
         <source>Game types: not connected to Engine</source>
-        <translation>Matchtyper: inte ansluten till Engine</translation>
+        <translation>Matchtyper: ingen kontakt med Engine</translation>
     </message>
     <message>
         <source>Saved %1 to %2</source>
@@ -4566,7 +4562,7 @@
     </message>
     <message>
         <source>Not saved: not connected to Engine</source>
-        <translation>Inte sparat: inte ansluten till Engine</translation>
+        <translation>Inte sparat: ingen kontakt med Engine</translation>
     </message>
     <message>
         <source>Engine refused it</source>
@@ -4574,7 +4570,7 @@
     </message>
     <message>
         <source>%1: not connected to Engine</source>
-        <translation>%1: inte ansluten till Engine</translation>
+        <translation>%1: ingen kontakt med Engine</translation>
     </message>
     <message>
         <source>Sport</source>
@@ -4653,15 +4649,15 @@
     </message>
     <message>
         <source>This computer is not paired with %1 yet. Press here to pair it.</source>
-        <translation>Den här datorn är inte ihopparad med %1 än. Tryck här för att para ihop dem.</translation>
+        <translation>Den här datorn är inte parkopplad med %1 än. Tryck här för att parkoppla den.</translation>
     </message>
     <message>
         <source>Offline — reconnecting… The screen shows what it last knew.</source>
-        <translation>Ingen kontakt — ansluter igen… Skärmen visar det den senast visste.</translation>
+        <translation>Ingen kontakt — ansluter igen … Skärmen visar det den senast visste.</translation>
     </message>
     <message>
         <source>Connecting to %1… The screen shows what it last knew.</source>
-        <translation>Ansluter till %1… Skärmen visar det den senast visste.</translation>
+        <translation>Ansluter till %1 … Skärmen visar det den senast visste.</translation>
     </message>
 </context>
 <context>
@@ -4932,7 +4928,7 @@
     </message>
     <message>
         <source>One frame is one press, the coloured one is next. Click to choose, drag to move, Delete takes it off.</source>
-        <translation>En ram är ett tryck, den färgade är på tur. Klicka för att välja, dra för att flytta, Delete tar bort den.</translation>
+        <translation>En ram är ett tryck, den färgade är härnäst. Klicka för att välja, dra för att flytta, Delete tar bort den.</translation>
     </message>
     <message>
         <source>Click again: new game</source>
@@ -5271,7 +5267,7 @@
     </message>
     <message>
         <source>Trying again…</source>
-        <translation>Försöker igen…</translation>
+        <translation>Försöker igen …</translation>
     </message>
     <message>
         <source>Reached %1, which does not know this computer yet</source>
@@ -5291,7 +5287,7 @@
     </message>
     <message>
         <source>Enter the PIN…</source>
-        <translation>Skriv PIN-koden…</translation>
+        <translation>Skriv PIN-koden …</translation>
     </message>
     <message>
         <source>The computer that plays the music. A host name such as nuc.local is enough; the port 5270 is added.</source>
@@ -5323,7 +5319,7 @@
     </message>
     <message>
         <source>Save somewhere else…</source>
-        <translation>Spara någon annanstans…</translation>
+        <translation>Spara någon annanstans …</translation>
     </message>
     <message>
         <source>Plug in a USB stick and it shows here.</source>
@@ -5379,7 +5375,7 @@
     </message>
     <message>
         <source>Read another file…</source>
-        <translation>Läs en annan fil…</translation>
+        <translation>Läs en annan fil …</translation>
     </message>
     <message>
         <source>Read a venue's list of songs</source>
@@ -5427,7 +5423,7 @@
     </message>
     <message>
         <source>Music during announcements</source>
-        <translation>Musiken när speakern pratar</translation>
+        <translation>Musiken när speakern talar</translation>
     </message>
     <message>
         <source>How loud the music stays while Announce is on, in In-game and on the Stream Deck.</source>
@@ -5455,7 +5451,7 @@
     </message>
     <message>
         <source>Not connected to Engine</source>
-        <translation>Inte ansluten till Engine</translation>
+        <translation>Ingen kontakt med Engine</translation>
     </message>
     <message>
         <source>Engine plays no sound of its own here, so it takes no voice either.</source>
@@ -5631,11 +5627,11 @@
     </message>
     <message>
         <source>Switch at once</source>
-        <translation>Byt genast</translation>
+        <translation>Byt direkt</translation>
     </message>
     <message>
         <source>If the sound output stops and a standby output is ready (set in default.toml where Engine runs), In-game asks first or switches to the standby at once. Switching back is always yours, with one button. A Bluetooth standby is about 0.2 s behind a wired output, so the music jumps a little when switching.</source>
-        <translation>Om ljudutgången slutar fungera och en reserv är redo (ställs in i default.toml där Engine körs) frågar Match först, eller byter genast till reserven. Att byta tillbaka gör du alltid själv, med en knapp. En reserv på Bluetooth är ungefär 0,2 s efter en med kabel, så musiken hoppar lite vid bytet.</translation>
+        <translation>Om ljudutgången slutar fungera och en reserv är redo (ställs in i default.toml där Engine körs) frågar Match först, eller byter direkt till reserven. Att byta tillbaka gör du alltid själv, med en knapp. En reserv på Bluetooth är ungefär 0,2 s efter en med kabel, så musiken hoppar lite vid bytet.</translation>
     </message>
     <message>
         <source>Dark</source>
@@ -5667,7 +5663,7 @@
     </message>
     <message>
         <source>Shortcut text</source>
-        <translation>Genvägstext</translation>
+        <translation>Genvägarnas text</translation>
     </message>
     <message>
         <source>Small</source>
@@ -5714,7 +5710,7 @@
     </message>
     <message>
         <source>Newest at the bottom. Click a row when it has been read out · hold 3 s to undo.</source>
-        <translation>Den nyaste längst ner. Klicka på en rad när den är uppläst · håll in 3 s för att ångra.</translation>
+        <translation>Nyast längst ner. Klicka på en rad när den är uppläst · håll in 3 s för att ångra.</translation>
     </message>
     <message>
         <source>%1 not read</source>
@@ -5729,7 +5725,7 @@
     <name>OvcpTerminal</name>
     <message>
         <source>not connected</source>
-        <translation>inte ansluten</translation>
+        <translation>ingen kontakt</translation>
     </message>
     <message>
         <source>All</source>
@@ -5991,7 +5987,7 @@
     </message>
     <message>
         <source>Not paired</source>
-        <translation>Inte ihopparad</translation>
+        <translation>Inte parkopplad</translation>
     </message>
     <message>
         <source>Offline</source>
@@ -5999,7 +5995,7 @@
     </message>
     <message>
         <source>Connecting…</source>
-        <translation>Ansluter…</translation>
+        <translation>Ansluter …</translation>
     </message>
     <message>
         <source>Leave full screen</source>
@@ -6030,7 +6026,7 @@
     </message>
     <message>
         <source>Not connected to Engine</source>
-        <translation>Inte ansluten till Engine</translation>
+        <translation>Ingen kontakt med Engine</translation>
     </message>
     <message>
         <source>Cannot read %1</source>
@@ -6069,7 +6065,7 @@
         <translation>Spotify har inget liknande. Du kan planera med låten ändå.</translation>
     </message>
     <message>
-        <source>Not a track of Spotify's</source>
+        <source>Not a song on Spotify</source>
         <translation>Inte en låt på Spotify</translation>
     </message>
     <message>
@@ -6094,14 +6090,14 @@
     </message>
     <message>
         <source>Not saved: not connected to Engine</source>
-        <translation>Inte sparat: inte ansluten till Engine</translation>
+        <translation>Inte sparat: ingen kontakt med Engine</translation>
     </message>
 </context>
 <context>
     <name>OvcpViews</name>
     <message>
         <source>%1: not connected to Engine</source>
-        <translation>%1: inte ansluten till Engine</translation>
+        <translation>%1: ingen kontakt med Engine</translation>
     </message>
     <message>
         <source>No game chosen</source>
@@ -6663,7 +6659,7 @@
     </message>
     <message>
         <source>Not connected</source>
-        <translation>Inte ansluten</translation>
+        <translation>Ingen kontakt</translation>
     </message>
     <message>
         <source>Engine password</source>
@@ -6725,11 +6721,11 @@
     <name>PinDialog</name>
     <message>
         <source>Pair with %1</source>
-        <translation>Para ihop med %1</translation>
+        <translation>Parkoppla med %1</translation>
     </message>
     <message>
         <source>With the Engine password this computer stays paired.</source>
-        <translation>Med Engine-lösenordet förblir den här datorn parkopplad.</translation>
+        <translation>Med Engines lösenord förblir den här datorn parkopplad.</translation>
     </message>
     <message>
         <source>%1 does not know this computer yet. This is done once.</source>
@@ -6745,7 +6741,7 @@
     </message>
     <message>
         <source>Engine password</source>
-        <translation>Engine-lösenord</translation>
+        <translation>Engines lösenord</translation>
     </message>
     <message>
         <source>It is the one that was chosen for %1, and not the Wi-Fi's.</source>
@@ -6769,7 +6765,7 @@
     </message>
     <message>
         <source>Setup › %1 › Pair another device</source>
-        <translation>Inställningar › %1 › Para ihop en enhet till</translation>
+        <translation>Inställningar › %1 › Parkoppla en enhet till</translation>
     </message>
     <message>
         <source>On the computer with %1: %2</source>
@@ -6793,7 +6789,7 @@
     </message>
     <message>
         <source>Pair</source>
-        <translation>Para ihop</translation>
+        <translation>Parkoppla</translation>
     </message>
 </context>
 <context>
@@ -6804,7 +6800,7 @@
     </message>
     <message>
         <source>Another song…</source>
-        <translation>En annan låt…</translation>
+        <translation>En annan låt …</translation>
     </message>
     <message>
         <source>Number</source>
@@ -6812,7 +6808,7 @@
     </message>
     <message>
         <source>Choose a song…</source>
-        <translation>Välj en låt…</translation>
+        <translation>Välj en låt …</translation>
     </message>
     <message>
         <source>Goal song for %1 %2</source>
@@ -7073,7 +7069,7 @@
     </message>
     <message>
         <source>Press a button…</source>
-        <translation>Tryck på en knapp…</translation>
+        <translation>Tryck på en knapp …</translation>
     </message>
     <message>
         <source>Button %1</source>
@@ -7445,7 +7441,7 @@
     </message>
     <message>
         <source>Not connected to Engine</source>
-        <translation>Inte ansluten till Engine</translation>
+        <translation>Ingen kontakt med Engine</translation>
     </message>
     <message>
         <source>This device's Spotify</source>
@@ -7472,7 +7468,7 @@
         <translation>Logga ut</translation>
     </message>
     <message>
-        <source>Keep me logged in on this box</source>
+        <source>Keep me logged in here</source>
         <translation>Håll mig inloggad här</translation>
     </message>
     <message>
@@ -7480,7 +7476,7 @@
         <translation>Du är inloggad tills du loggar ut eller den här enheten glöms. Efter en omstart är Spotify tillbaka när den här enheten ansluter.</translation>
     </message>
     <message>
-        <source>Off: you are logged out when the box restarts, after 6 hours without a Spotify song, and when this device has been away for 4 hours.</source>
+        <source>Off: you are logged out when Engine restarts, after 6 hours without a Spotify song, and when this device has been away for 4 hours.</source>
         <translation>Av: du loggas ut när Engine startar om, efter 6 timmar utan en Spotify-låt, och när den här enheten har varit borta i 4 timmar.</translation>
     </message>
     <message>
@@ -7540,7 +7536,7 @@
         <translation>Gör en app på developer.spotify.com, ge den redirect URI %1 och kopiera dess Client ID hit.</translation>
     </message>
     <message>
-        <source>Once for each box.</source>
+        <source>Once for each Engine.</source>
         <translation>En gång för varje Engine.</translation>
     </message>
     <message>
@@ -7902,7 +7898,7 @@
 <context>
     <name>VenueSong</name>
     <message>
-        <source>The venue plays its own file. Here you hear the Spotify track you picked.</source>
+        <source>The venue plays its own file. Here you hear the Spotify song you picked.</source>
         <translation>Arenan spelar sin egen fil. Här hör du Spotify-låten du valde.</translation>
     </message>
     <message>
@@ -8052,7 +8048,7 @@
     </message>
     <message>
         <source>Nothing cued</source>
-        <translation>Ingen låt på tur</translation>
+        <translation>Ingen låt härnäst</translation>
     </message>
     <message>
         <source>No fade</source>
@@ -8088,7 +8084,7 @@
     </message>
     <message>
         <source>Music at %1%</source>
-        <translation>Musiken på %1%</translation>
+        <translation>Musiken på %1 %</translation>
     </message>
     <message>
         <source>Hold to talk</source>
@@ -8096,11 +8092,11 @@
     </message>
     <message>
         <source>Hold · to %1%</source>
-        <translation>Håll in · till %1%</translation>
+        <translation>Håll in · till %1 %</translation>
     </message>
     <message>
         <source>Music to %1%</source>
-        <translation>Musik till %1%</translation>
+        <translation>Musik till %1 %</translation>
     </message>
     <message>
         <source>None set up</source>
@@ -8132,7 +8128,7 @@
     </message>
     <message>
         <source>Not connected</source>
-        <translation>Inte ansluten</translation>
+        <translation>Ingen kontakt</translation>
     </message>
     <message>
         <source>In headphones</source>
@@ -8175,7 +8171,7 @@
         <translation>%1 min sedan</translation>
     </message>
     <message>
-        <source>Spotify track</source>
+        <source>Spotify song</source>
         <translation>Spotify-låt</translation>
     </message>
     <message>
@@ -8200,7 +8196,7 @@
     </message>
     <message>
         <source>at once</source>
-        <translation>genast</translation>
+        <translation>direkt</translation>
     </message>
     <message>
         <source>on the beat</source>
@@ -8368,7 +8364,7 @@
     </message>
     <message>
         <source>%1 is covered and comes back: stop it before you move it</source>
-        <translation>%1 är övertäckt och kommer tillbaka: stoppa spåret innan du flyttar det</translation>
+        <translation>%1 är täckt och kommer tillbaka: stoppa spåret innan du flyttar det</translation>
     </message>
     <message>
         <source>No buses set up — see default.toml where Engine runs</source>

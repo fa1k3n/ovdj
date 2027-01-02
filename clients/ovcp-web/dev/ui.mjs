@@ -782,7 +782,7 @@ try {
     await page.click('#dock [data-size=collapsed]'); await sleep(80);
   });
 
-  await check('RW-19 Setup › Screen › Shortcut text: Small, Medium, Large, kept on this screen; nothing clipped at any size', async () => {
+  await check('RW-19 Setup › Look › Shortcut text: Small, Medium, Large, kept on this screen; nothing clipped at any size', async () => {
     const fit = () => page.evaluate(() => {
       const bad = [];
       for (const pad of document.querySelectorAll('#pads .pad')) {
@@ -881,7 +881,7 @@ try {
     assert.doesNotMatch(await setupText(page), /\b[12]-\d0\b|channel|layer/i, 'RW-01: no lanes or channels on show');
   });
 
-  await check('RW-03 Setup › Screen: Solarized light, kept on this screen', async () => {
+  await check('RW-03 Setup › Look: Light, kept on this screen', async () => {
     await page.click('[data-page=screen]');
     await page.click('[data-skin=light]');
     await page.waitForFunction(() => document.body.classList.contains('light'));
@@ -1137,7 +1137,7 @@ try {
     assert.equal(await page.textContent('#soundstate'), 'Online');
   });
 
-  await check('RW-25 Setup › Screen "Switch at once" unmutes the standby without asking', async () => {
+  await check('RW-25 Setup › Look "Switch at once" unmutes the standby without asking', async () => {
     await page.click('#nav-setup');
     await page.click('#subnav [data-page="screen"]');
     assert.equal(await page.getAttribute('#standbyset .on', 'data-standby'), 'ask', 'Ask is the default');
@@ -1386,6 +1386,7 @@ try {
     assert.equal(await w.textContent('#ready small'), 'Songs · Spotify');
     assert.deepEqual(await w.locator('#pads').boundingBox(), pads, 'no shortcut moved');
     assert.equal(await p.textContent('#ready b'), '2 saker att titta på');
+    assert.equal(await p.textContent('#ready u'), 'Titta');
     assert.ok(await p.$eval('#ready b', b => b.scrollWidth <= b.clientWidth), 'nothing is cut off');
     await pic(w, 'check-look'); await pic(p, 'check-look-phone');
     await w.click('#ready'); await p.tap('#ready');

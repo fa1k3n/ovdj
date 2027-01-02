@@ -67,7 +67,7 @@ The Other Views Talk To The Server And Name The Pads
     [Tags]    DC-37
     Go To    planning
     Text Should Be    ovcp-conn    Connected
-    Text Should Contain    footer-server    Server 127.0.0.1:
+    Text Should Contain    footer-server    Engine 127.0.0.1:
     # the Stream Deck is the helper's, set in Settings: no Deck view
     Should Not Be Visible    ovcp-nav-deck
     Should Be Visible    plan-1-20

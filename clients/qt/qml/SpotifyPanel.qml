@@ -74,10 +74,10 @@ Panel {
                 id: why
                 anchors.left: box.right; anchors.leftMargin: 12; anchors.right: parent.right
                 spacing: 2
-                Txt { height: 24; text: qsTr("Keep me logged in on this box"); px: 14; font.weight: Font.DemiBold; color: Rink.strong }
+                Txt { height: 24; text: qsTr("Keep me logged in here"); px: 14; font.weight: Font.DemiBold; color: Rink.strong }
                 Words { objectName: "spotify-keep-why"
                         text: v.sp.keep ? qsTr("You stay logged in until you log out or this device is forgotten. After a restart Spotify is back when this device connects.")
-                                        : qsTr("Off: you are logged out when the box restarts, after 6 hours without a Spotify song, and when this device has been away for 4 hours.") }
+                                        : qsTr("Off: you are logged out when Engine restarts, after 6 hours without a Spotify song, and when this device has been away for 4 hours.") }
             }
             Hit { onClicked: OvcpViews.spotifyKeep(!parent.on) }
         }
@@ -132,7 +132,7 @@ Panel {
                     onLinkActivated: u => Util.openUrl(u)
                     HoverHandler { enabled: parent.hoveredLink !== ""; cursorShape: Qt.PointingHandCursor }
                     text: other ? qsTr("Another Client ID logs out whoever is logged in.")
-                                : qsTr("Make an app at developer.spotify.com, give it the redirect URI %1, and copy its Client ID here.").arg(v.sp.redirect || "").replace("developer.spotify.com", "<a href=\"https://developer.spotify.com/dashboard\">developer.spotify.com</a>") + (v.boxed ? " " + qsTr("Once for each box.") : "") }
+                                : qsTr("Make an app at developer.spotify.com, give it the redirect URI %1, and copy its Client ID here.").arg(v.sp.redirect || "").replace("developer.spotify.com", "<a href=\"https://developer.spotify.com/dashboard\">developer.spotify.com</a>") + (v.boxed ? " " + qsTr("Once for each Engine.") : "") }
         }
         Btn { objectName: "spotify-login"; kind: "acc"; icon: "play"
               visible: v.can && v.st !== "ready" && v.st !== "connecting"

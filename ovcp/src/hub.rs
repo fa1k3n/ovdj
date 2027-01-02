@@ -3467,7 +3467,7 @@ mod tests {
             (r#"MATCH FORMAT USE "nix""#, "404 MATCH ERROR there is no game format called nix"),
             ("MATCH GAME x y", "403 MATCH ERROR a game is chosen by its number at the league"),
             ("STREAMING SPOTIFY LOGIN", "503 STREAMING FAILED Spotify is not set up in Engine"),
-            ("STREAMING LINK http://x", "403 STREAMING ERROR that is not a link to a Spotify track, album or playlist"),
+            ("STREAMING LINK http://x", "403 STREAMING ERROR that is not a link to a Spotify song, album or playlist"),
             ("PAIR 000000 x", "403 PAIR ERROR the PIN is not right"),
             ("LOCK 1", "501 LOCK FAILED Engine cannot do that"),
             ("VENUE USE nix", "404 VENUE ERROR there is no list from a venue called nix"),
@@ -3901,7 +3901,7 @@ mod tests {
         assert_eq!((lines(&out), out.jobs.len()), (vec!["202 STREAMING OK"], 0));
         assert_eq!(
             lines(&h.line(id, "STREAMING MATCH demo spotify:track:4uLU6hMCjMI75M1A2tKUQC", 0)),
-            ["403 STREAMING ERROR that song cannot be matched with a Spotify track"],
+            ["403 STREAMING ERROR that song cannot be matched with a Spotify song"],
             "no mark"
         );
         assert_eq!(lines(&h.line(id, "STREAMING FIND goals/a", 0)), ["503 STREAMING FAILED Spotify is not set up in Engine"]);
