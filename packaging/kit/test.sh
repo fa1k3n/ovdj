@@ -582,9 +582,9 @@ kept() { for f in $stays; do same "$(cat "$data/$f")" "what $f has"; done; }
 none() { for f in $logins ovcp-screens.json.gone; do [ ! -e "$data/$f" ] || bad "$f is left"; done; }
 etc() { (cd "$T/root/etc"; find . -type f -exec md5sum {} + | sort); }
 filled; before=$(etc); : >"$LOG"; kit reset-now || bad "reset-now"
-none; kept; same "$(cat "$became")" done; same "$(etc)" "$before"
+none; kept; same "$(cat "$became")" "done"; same "$(etc)" "$before"
 same "$(grep -o 'systemctl --user [a-z]* ovdj-engine.service' "$LOG" | tr '\n' '|')" "systemctl --user stop ovdj-engine.service|systemctl --user start ovdj-engine.service|"
-kit reset-now || bad "a reset where there are no logins"; same "$(cat "$became")" done
+kit reset-now || bad "a reset where there are no logins"; same "$(cat "$became")" "done"
 # an engine that does not stop would write them again: nothing is touched, and it is said
 filled; touch "$T/no-stop"; refused "the logins are not reset" reset-now; /usr/bin/rm "$T/no-stop"
 for f in $logins; do same "$(cat "$data/$f")" "what $f has"; done; same "$(cat "$became")" failed
