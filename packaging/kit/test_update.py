@@ -259,6 +259,24 @@ case "$2" in status) [ ! -e "{self.t}/staged" ] || printf "  default bbb.0 (stag
             self.assertEqual([l.split(" --")[0] for l in self.log().splitlines()], ["bootc switch", "ostree undeploy 0"])
             self.assertFalse((self.t / "staged").exists())
             (self.t / "log").unlink()
+        # what was laid down goes with the key, or with the nightly builds, before a restart can take it: nobody waits for `install`
+        for make, turn, off in ((lambda: self.make(key="wrong", channel="own"), ("own", self.t / "wrong.pub"), ("own", "off")), (self.nightly, ("follow", "nightly"), ("follow", "release"))):
+            self.assertEqual((self.do(*turn).returncode, self.do("take", make()).returncode), (0, 0))
+            (self.t / "staged").write_text("cut short")
+            self.do(*turn)
+            self.assertTrue((self.t / "staged").exists(), "still wanted")
+            self.assertEqual(self.do(*off).returncode, 0)
+            self.assertFalse((self.t / "staged").exists())
+            # and `install` takes it away too, when that could not
+            (self.t / "staged").write_text("cut short")
+            self.assertNotEqual(self.do("install").returncode, 0)
+            self.assertFalse((self.t / "staged").exists())
+        # another update is left alone
+        self.do(*turn)
+        self.assertEqual(self.do("take", self.make()).returncode, 0)
+        (self.t / "staged").write_text("ours")
+        self.do(*off)
+        self.assertTrue((self.t / "staged").exists())
 
     def test_it_tells_where_its_source_is(self):
         told = lambda: (self.do("state"), json.loads((self.t / "told").read_text()).get("source"))[1]

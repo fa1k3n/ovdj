@@ -348,6 +348,20 @@ def undeploy():
         print(f"ovdj-update: what was laid down is still there, and the next start takes it: {e!r}", file=sys.stderr)
 
 
+def unwanted(s):
+    """Why the update that waits may no longer be installed: nightly builds are turned off, or the key that signed it is gone, or another by now."""
+    if s.get("channel") == "nightly" and not os.path.exists(NIGHTLY):
+        return "nightly"
+    if s.get("channel") == "own" and own() != s.get("key"):
+        return "signature"
+
+
+def dropped():
+    """Right when somebody turned it off: `install` sees it at its next step only, and a restart may come before that (#1019)."""
+    if (s := load())["state"] in ("ready", "waiting", "installing") and unwanted(s):
+        undeploy()
+
+
 def install():
     s = load()
     if s["state"] != "ready":
@@ -356,26 +370,21 @@ def install():
     keep["no"] = [v for v in s.get("no", []) if v != s["version"]]  # it is asked for now
 
     def refuse(why):
-        if laid:
-            undeploy()
+        undeploy()  # also what an `install` that was cut short had laid down
         shutil.rmtree(IMAGES, ignore_errors=True)
         save(state="refused", why=why, by=keep["by"], failed=keep["failed"])
         raise No(why)
 
     def followed():
-        if keep["channel"] == "nightly" and not os.path.exists(NIGHTLY):
-            refuse("nightly")
-        if keep["channel"] == "own" and own() != keep["key"]:  # taken away, or another by now
-            refuse("signature")
+        if why := unwanted(keep):
+            refuse(why)
 
-    laid = False
     save(state="waiting", **keep)
     wait(followed)
     save(state="installing", **keep)
     # bootc may say that all is well and have laid nothing down: a restart would only stop the evening
     if subprocess.run(["bootc", "switch", "--transport", "oci", image(keep["version"])]).returncode or ((has := systems()) and not has[0]):
         refuse("install")
-    laid = True
     # somebody may have started the music meanwhile
     wait(followed)
     # until it has shown that it works it counts as one that failed: only a person asks for it again
@@ -516,8 +525,12 @@ def main(args):
             print(check(source))
         case ["follow", *channel] if len(channel) < 2:
             print(follow(*channel))
+            if channel:
+                dropped()
         case ["own", *key] if len(key) < 2:
             print(own(*key))
+            if key:
+                dropped()
         case ["state" | "start" as word]:
             if os.geteuid() != 0 and "OVDJ_UPDATE_STATE" not in os.environ:
                 print(json.dumps(state()))
