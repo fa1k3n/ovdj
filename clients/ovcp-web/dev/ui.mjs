@@ -1598,6 +1598,15 @@ try {
       assert.equal(cmds.length, 55);
       assert.ok(cmds.every((x, i) => x.includes(`${String(i).padStart(4, '0')} PLAN `)), 'in the order of the playlist');
       await g.waitForFunction(t => document.body.textContent.includes(t), sv ? 'Alla 55 låtar: ' : 'All 55 songs: now on ');
+      // twice more at once: one after the other, each in its order (#981)
+      if (!sv) {
+        const from = (await sent()).length, here = await g.$$eval('[data-lane="1-40"] [data-mix]', f => f.length);
+        for (let i = 0; i < 2; i++) { await g.click('.pl-all'); await g.click('[data-putin="1-40"]'); }
+        await g.waitForFunction(n => document.querySelectorAll('[data-lane="1-40"] [data-mix]').length === n, here + 110);
+        const two = (await sent()).slice(from), places = two.map(x => +/ PLAN (\d+)/.exec(x)[1]);
+        assert.deepEqual(places, places.map((_, i) => places[0] + i), 'each after the one before');
+        assert.deepEqual(two.slice(55).map(x => x.split(' ')[2]), two.slice(0, 55).map(x => x.split(' ')[2]));
+      }
       // one of them alone
       await library(); await g.click('[data-song]'); await g.waitForSelector('#planbar b'); assert.equal(await g.textContent('#planbar b'), 'Midnight Ferry'); await g.click('[data-unpick]');
       // as many as it takes, and what Spotify does not give
