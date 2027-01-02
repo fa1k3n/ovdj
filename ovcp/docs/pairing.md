@@ -32,17 +32,25 @@ Anyone on the arena's Wi-Fi could otherwise play anything, delete sessions or st
   known to be right, from the internet; else the hours stand still. An Admin lets one in for good with `KEEP`, and takes
   that back. A DJ and an Admin stay until they are forgotten (#924), also one that is given a lower role later: its 6 hours begin with `KEEP … OFF`. On an ordinary computer a device is let in for good, as ever.
 - **OV DJ Desktop may pair with a password** (#763), on a box and only on its own encrypted port, 5273, never from a web page: that computer is an Admin, and stays until
-  it is forgotten. The password is 8 to 128 characters and not one of the first that are guessed (`cracklib`). Only a salted hash of it is on the box (PBKDF2,
+  it is forgotten or the password is changed. The password is 8 to 128 characters and not one of the first that are guessed (`cracklib`). Only a salted hash of it is on the box (PBKDF2,
   600,000 rounds), and it is in no log. Wrong ones close it for a while, as with the PIN but counted for themselves: the PIN works on. Changing or
-  removing it forgets nobody.
+  removing it logs out the computers that came by it, but not the one that does it (#925).
+- **Users have a name and a password of their own** (#925), by the same port and under the same rules; the Engine password is the first Admin's, who may say `Admin` as
+  the name, or none. The role is the user's on each computer where they are in, and no time is set for it. The users are in the same file as the tokens. A user that there
+  is not takes as long to refuse as a wrong password, and is refused in the same words. The wrong ones of all are counted together.
 - **The tokens** are not kept, only the SHA-256 of each (#667), in `DATA/ovcp-screens.json` (mode 0600), with each device's name, its role,
   and when it was paired and last seen; `PAIRED` lists them (never the tokens) and `UNPAIR` forgets one.
+- **When the connection ends while it pairs** (#1024), the device sends the same line again on the next one, with the same `REQ` id, and gets its token after all.
+- **The log says why a connection ended** (#1024), after `#4 disconnected:`, and when a token is not known.
 - **The WebSocket checks the Origin** of a browser page: the server's own pages (`--web`, reached by an IP address
   or the machine's own name, `NAME` or `NAME.local`), pages on the server's machine (`localhost`, 127.x, ::1), and
   the pages listed in `ovcp.origins`; any other page is refused at the upgrade with 403. A page of another name
   that is the same as the Host could be a web site whose name was pointed at the server (DNS rebinding), so it
   needs `ovcp.origins` too. A client with no Origin (not a browser) is let through: pairing covers it. TCP has no
   Origin.
+
+**An Admin user who is not logged in anywhere** is no Admin that is left, as nobody knows that they remember their password: the last Admin that is in cannot be forgotten, logged out or made less.
+But while there is such a user, or an Engine password, Engine's own PIN and code make only Volunteers, or whoever stands at the box would take it over.
 
 **There is an Admin from the first pairing on.** The first device that pairs with Engine's own PIN is one, unless it asks for `READONLY` (the next one is then), as is one that comes by the Engine password, and a device on Engine's own
 computer, whatever name it has. The only Admin cannot be forgotten or given another role, except on that computer (`sudo ovdj-kit admin NAME` on a kit).

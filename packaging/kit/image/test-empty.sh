@@ -17,6 +17,8 @@ cat >/tmp/bin/runuser <<'EOS'
 #!/bin/sh
 case "$*" in *" restart ovdj-engine.service")
     setpriv --reuid ovdj --regid ovdj --init-groups env HOME=/home/ovdj ovdj-engine --config /home/ovdj/.config/ovdj/default.toml --ws 127.0.0.1:5993 >/tmp/engine 2>&1 & echo $! >/tmp/pid ;;
+    *"systemctl --user"*) ;;
+    *) exec /usr/sbin/runuser "$@" ;;   # the setup writes its files as that user (#891)
 esac
 EOS
 chmod +x /tmp/bin/*

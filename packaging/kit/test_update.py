@@ -74,7 +74,12 @@ class Updates(unittest.TestCase):
         self.addCleanup(self.engine.shutdown)
         (self.t / "bin/bootc").write_text(BOOTC % str(self.t))
         (self.t / "bin/systemctl").write_text(f'#!/bin/sh\necho "systemctl $*" >>"{self.t}/log"\n')
-        for c in ("bootc", "systemctl"):
+        # never the computer's own. As the real one says it: a system that is only staged is the first, and it tells what it deleted
+        (self.t / "bin/ostree").write_text(f"""#!/bin/sh
+case "$2" in status) [ ! -e "{self.t}/staged" ] || printf "  default bbb.0 (staged)\\n    origin: <unknown origin type>\\n"; printf "* default aaa.0\\n    Version: 1\\n" ;;
+    undeploy) echo "ostree undeploy $3" >>"{self.t}/log"; [ "$3" != 0 ] || rm "{self.t}/staged"; echo "Deleted deployment bbb.0" ;; esac
+""")
+        for c in ("bootc", "systemctl", "ostree"):
             (self.t / "bin" / c).chmod(0o755)
         self.env = os.environ | {"OVDJ_UPDATE_DIR": str(self.t / "var"), "OVDJ_UPDATE_KEYS": str(self.t / "keys"), "OVDJ_UPDATE_OWN": str(self.t / "etc/own.pem"), "OVDJ_KIT_SOURCE": str(self.t / "source"), "OVDJ_UPDATE_STATE": str(self.t / "told"), "OVDJ_KIT_VERSION": str(self.t / "version"),
             "OVDJ_KIT_PORT": str(self.engine.server_address[1]), "OVDJ_UPDATE_STEP": "0.05", "PATH": f"{self.t}/bin:{os.environ['PATH']}"}
@@ -241,12 +246,6 @@ class Updates(unittest.TestCase):
         self.assertIn("bootc switch", self.log())
 
     def test_it_is_dropped_also_when_it_is_laid_down_already(self):
-        # as the real one says it: a system that is only staged is the first
-        (self.t / "bin/ostree").write_text(f"""#!/bin/sh
-case "$2" in status) [ ! -e "{self.t}/staged" ] || printf "  default bbb.0 (staged)\\n    origin: <unknown origin type>\\n"; printf "* default aaa.0\\n    Version: 1\\n" ;;
-    undeploy) echo "ostree undeploy $3" >>"{self.t}/log"; [ "$3" != 0 ] || rm "{self.t}/staged" ;; esac
-""")
-        (self.t / "bin/ostree").chmod(0o755)
         subprocess.run(["openssl", "pkey", "-in", self.t / "wrong", "-pubout", "-out", self.t / "wrong.pub"], check=True)
         self.do("own", self.t / "wrong.pub")
         self.do("follow", "nightly")
@@ -259,6 +258,31 @@ case "$2" in status) [ ! -e "{self.t}/staged" ] || printf "  default bbb.0 (stag
             self.assertEqual([l.split(" --")[0] for l in self.log().splitlines()], ["bootc switch", "ostree undeploy 0"])
             self.assertFalse((self.t / "staged").exists())
             (self.t / "log").unlink()
+        # what was laid down goes with the key, or with the nightly builds, before a restart can take it: nobody waits for `install`
+        for make, turn, off, says in ((lambda: self.make(key="wrong", channel="own"), ("own", self.t / "wrong.pub"), ("own", "off"), "none\n"), (self.nightly, ("follow", "nightly"), ("follow", "release"), "release\n")):
+            self.assertEqual((self.do(*turn).returncode, self.do("take", make()).returncode), (0, 0))
+            (self.t / "staged").write_text("cut short")
+            self.do(*turn)
+            self.assertTrue((self.t / "staged").exists(), "still wanted")
+            self.assertEqual(self.do(*off).stdout, says, "and nothing else: ovdj-kit reads it")
+            self.assertFalse((self.t / "staged").exists())
+            # and `install` takes it away too, when that could not
+            (self.t / "staged").write_text("cut short")
+            self.assertNotEqual(self.do("install").returncode, 0)
+            self.assertFalse((self.t / "staged").exists())
+        # nor does it stay when somebody says Not now, or when another update takes its place
+        self.do(*turn)
+        for then in (("later",), ("take", self.make())):
+            self.assertEqual(self.do("take", make()).returncode, 0)
+            (self.t / "staged").write_text("laid down")
+            self.assertEqual(self.do(*then).returncode, 0)
+            self.assertFalse((self.t / "staged").exists(), then)
+        # another update is left alone
+        self.do(*turn)
+        self.assertEqual(self.do("take", self.make()).returncode, 0)
+        (self.t / "staged").write_text("ours")
+        self.do(*off)
+        self.assertTrue((self.t / "staged").exists())
 
     def test_it_tells_where_its_source_is(self):
         told = lambda: (self.do("state"), json.loads((self.t / "told").read_text()).get("source"))[1]
