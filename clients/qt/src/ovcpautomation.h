@@ -88,6 +88,8 @@ signals:
     void asked();
 
 private:
+    /// `changed`, and not at once.
+    void later();
     void ask(const QString &line, std::function<void(const OvcpMessage &)> done = {});
     void readScripts();
     void readLog();

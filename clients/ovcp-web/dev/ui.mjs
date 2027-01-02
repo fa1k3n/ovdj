@@ -1,7 +1,7 @@
 // The screen in a headless Chromium against the fake server (dev/fake.mjs): heartbeat and reconnect, "not
 // delivered", Pause/Resume, Stop now, New game behind a second press, the score by hand.
 //
-//   node dev/ui.mjs [--shots DIR]
+//   node dev/ui.mjs [--shots DIR] [--part alone|rest]
 //
 // Needs a browser: see dev/browser.mjs. Not part of dev/test.mjs, which needs nothing but node.
 import { spawn } from 'node:child_process';
@@ -13,6 +13,11 @@ import { launch } from './browser.mjs';
 
 const args = process.argv.slice(2);
 const SHOTS = args.includes('--shots') ? args[args.indexOf('--shots') + 1] : null;
+// Checks with a page of their own, which need nothing from those before them: CI runs them in another job, as all
+// one after the other take over 5 minutes (#851). Without --part all of them run.
+const ALONE = ['(#884)', '(#844)', '(#905, #908, #914)', '(#803)'];
+const PART = args.includes('--part') ? args[args.indexOf('--part') + 1] : null;
+assert.ok([null, 'alone', 'rest'].includes(PART), '--part is alone or rest');
 const PORT = 18000 + Math.floor(Math.random() * 2000);
 const BASE = `http://127.0.0.1:${PORT}`;
 // The fake and the browser run in a zone where it is now 12:xx, so a game "in 30 min" never crosses midnight
@@ -27,7 +32,13 @@ const log = async () => JSON.parse(await hook('/fake/log'));
 const sleep = ms => new Promise(r => setTimeout(r, ms));
 const browser = await launch();
 let passed = 0;
-const check = async (name, f) => { await f(); passed++; console.log('ok', name); };
+const met = [];
+const check = async (name, f) => {
+  const own = ALONE.find(a => name.endsWith(a));
+  if (own) met.push(own);
+  if (PART && (PART === 'alone') !== !!own) return;
+  await f(); passed++; console.log('ok', name);
+};
 
 try {
   const ctx = await browser.newContext({ viewport: { width: 1440, height: 900 }, timezoneId: TZ });
@@ -105,8 +116,8 @@ try {
     await hook('/fake/play?lane=1-72&clip=goals/rock-the-rink');
     await page.waitForFunction(n => document.getElementById('nplane').textContent === n, name);
     const card = () => page.evaluate(() => {
-      const box = id => document.getElementById(id).getBoundingClientRect(), np = box('np'), t = box('nptitle'), l = box('nplane'), m = box('nptm');
-      return { title: t.width, lane: l.width, over: Math.max(t.right - l.left, l.right - m.left), out: m.right - np.right, said: document.getElementById('nplane').scrollWidth - l.width };
+      const box = id => document.getElementById(id).getBoundingClientRect(), row = document.querySelector('#np .info').getBoundingClientRect(), t = box('nptitle'), l = box('nplane'), m = box('nptm');
+      return { title: t.width, lane: l.width, over: Math.max(t.right - l.left, l.right - m.left), out: m.right - row.right, said: document.getElementById('nplane').scrollWidth - l.width };
     });
     for (const how of ['playing', 'paused']) {
       if (how === 'paused') { await hook('/fake/pause?lane=1-72'); await page.waitForFunction(() => /Paused$/.test(document.getElementById('nplane').textContent)); }
@@ -119,8 +130,10 @@ try {
       }
     }
     await page.setViewportSize({ width: 1440, height: 900 });
-    await hook('/fake/stop?lane=1-72'); await hook('/fake/lane?at=1-72');
+    await hook('/fake/stop?lane=1-72');
     await page.waitForFunction(() => document.getElementById('nplane').textContent === '');
+    await hook('/fake/lane?at=1-72');   // not before it has stopped: a lane that plays is not removed
+    await page.waitForSelector('[data-play="1-72"]', { state: 'detached' });
   });
 
   await check('RW-18 a second tab of the same browser takes another name', async () => {
@@ -1159,22 +1172,46 @@ try {
     for (const st of ['missing', 'lost']) {
       await hook(`/fake/output?output=2&state=${st}`);
       await hook('/fake/output?output=1&state=lost&error=unplugged');
-      await page.waitForFunction(() => /Sound output lost/.test(document.getElementById('sound').textContent));
+      await page.waitForFunction(() => /No sound in the arena/.test(document.getElementById('sound').textContent));
       assert.ok(!(await page.$('#sound [data-standby]')), `a ${st} standby: no button`);
-      assert.match(await sound(), /sound: Sound output lost — Scarlett 2i2 USB: unplugged/);
+      assert.match(await sound(), /sound: No sound in the arena\. Check the cable to Scarlett 2i2 USB\.\s*Look/);
+      assert.match(await page.getAttribute('#sound span', 'title'), /unplugged/, 'the computer\'s own words, for who asks');
       await hook('/fake/output?state=ok');
       await page.waitForSelector('#sound', { state: 'hidden' });
     }
     await hook('/fake/output?count=1');
     await hook('/fake/output?state=lost&error=unplugged');
-    await page.waitForFunction(() => /Sound output lost — unplugged/.test(document.getElementById('sound').textContent));
+    await page.waitForFunction(() => /Check the cable to Scarlett 2i2 USB/.test(document.getElementById('sound').textContent));
     assert.ok(!(await page.$('#sound [data-standby]')), 'no standby: no button');
     await shot('standby-none');
+    const was = page.viewportSize();
+    for (const [w, h] of [[390, 844], [1024, 768]]) {
+      await page.setViewportSize({ width: w, height: h }); await sleep(150);
+      const b = await page.evaluate(() => { const r = document.getElementById('sound').getBoundingClientRect(), k = document.querySelector('#sound [data-look]').getBoundingClientRect(); return { left: r.left, right: innerWidth - r.right, key: Math.min(k.width, k.height), out: k.right - r.right }; });
+      assert.ok(b.left >= 0 && b.right >= 0 && b.key >= 36 && b.out <= 0, `${w}: ${JSON.stringify(b)}`);
+      await shot(`no-sound-${w}`);
+    }
+    await page.setViewportSize(was);
+    // one message, and the check one tap away (#915)
+    assert.ok(await page.isHidden('#ready'), 'the line of the check does not say it too');
+    await page.click('#sound [data-look]'); await page.click('#checkclose');
+    assert.ok(await page.evaluate(() => document.activeElement.matches('#sound [data-look]')), 'the check closed again, a keyboard is where it was');
+    await page.click('#sound [data-look]');
+    await page.waitForSelector('#check', { state: 'visible' });
+    await page.waitForSelector('#sound [data-look]', { state: 'detached' });   // not offered where it leads
+    await page.click('#checkclose');
+    await page.waitForSelector('#sound [data-look]');
     await hook('/fake/output?count=2');
     await page.waitForSelector('#sound', { state: 'hidden' });
     assert.equal((await mutes()).length, 16, 'nothing was sent');
     await page.click(`[data-play="${lane}"]`);   // stop the song again
     await page.waitForSelector(`[data-play="${lane}"]:not(.playing)`);
+    // the banner that offers the standby has no way to the check: its line is there
+    await hook('/fake/output?output=1&state=lost&error=unplugged');
+    await page.waitForSelector('#sound [data-standby="switch"]');
+    await page.waitForSelector('#ready', { state: 'visible' });
+    await hook('/fake/output?output=1&state=ok');
+    await page.waitForSelector('#sound', { state: 'hidden' });
   });
 
   await check('RW-37 a stopped song keeps its cover and PLAYING until it has faded out', async () => {
@@ -1688,17 +1725,62 @@ try {
     const c = await browser.newContext({ viewport: { width: 390, height: 844 }, timezoneId: TZ, hasTouch: true, isMobile: true, locale: 'sv-SE' }), g = await c.newPage(), pad = '[data-key="pad:1-50"]';
     const since = async n => (await log()).ran.slice(n).filter(x => /^(PLAY|STOP) /.test(x));
     await g.goto(BASE + '/'); await g.waitForSelector('#conn.ok'); await g.waitForSelector(pad);
-    for (const gap of [0, 150, 600]) {
+    // the page's own clock, moved by hand: a slow computer takes no double tap for two presses (#980)
+    await g.evaluate(() => { window.now = 1e6; performance.now = () => window.now; });
+    const later = ms => g.evaluate(ms => { window.now += ms; }, ms);
+    for (const gap of [0, 150, 999]) {
+      await later(5000);
       await hook('/fake/cue?lane=1-50&clip=goals/unstoppable'); await g.waitForSelector(pad + '.cued');
       const n = (await log()).ran.length;
-      await g.tap(pad); await sleep(gap); await g.tap(pad);
+      await g.tap(pad); await later(gap); await g.tap(pad);
       await g.waitForSelector(pad + '.playing'); await sleep(200);
       assert.deepEqual(await since(n), ['PLAY 1-50'], `${gap} ms`);
       if (gap === 150) { await g.tap('#pz'); await g.waitForSelector(pad + '.suspended'); await g.tap(pad); for (let i = 0; i < 40 && (await since(n)).length < 2; i++) await sleep(50); assert.deepEqual(await since(n), ['PLAY 1-50', 'PLAY 1-50'], 'paused within the second: the next press counts'); }
       // Stop now is never too early, and a second later the shortcut stops it too
-      if (gap) await g.tap('#stopnow'); else { await sleep(1000); await g.tap(pad); }
+      if (gap) await g.tap('#stopnow'); else { await later(1000); await g.tap(pad); }
       await g.waitForSelector(pad + ':not(.playing)');
       assert.equal((await since(n)).at(-1), gap ? 'STOP 1-50 MIX 0' : 'STOP 1-50 MIX 800');
+    }
+    // the song stops at the first of two quick taps, and the next one does not start at the second (#965)
+    for (const gap of [0, 300, 999]) {
+      await later(5000);
+      await hook('/fake/play?lane=1-50&now=1&clip=goals/glory-days'); await hook('/fake/cue?lane=1-50&clip=goals/unstoppable'); await g.waitForSelector(pad + '[data-st="playing"]');
+      const n = (await log()).ran.length;
+      await g.tap(pad); await later(gap); if (gap) await g.waitForSelector(pad + ':not(.playing)'); await g.tap(pad);
+      await sleep(300);
+      assert.deepEqual(await since(n), ['STOP 1-50 MIX 800'], `a stop, ${gap} ms`);
+      await g.waitForSelector(pad + ':not(.playing)');
+      await later(1000); await g.tap(pad); await g.waitForSelector(pad + '.playing');
+    }
+    // another device starts a song there meanwhile, or the paused one goes on: the next press stops that
+    for (const how of ['play?now=1&', 'goeson?']) {
+      await later(5000); await g.tap(pad); await g.waitForSelector(pad + ':not(.playing)');
+      await hook(`/fake/${how}lane=1-50&clip=goals/glory-days`); await g.waitForSelector(pad + '[data-st="playing"]');
+      const n = (await log()).ran.length;
+      await g.tap(pad); await sleep(300);
+      assert.deepEqual(await since(n), ['STOP 1-50 MIX 800'], how);
+      await hook('/fake/play?lane=1-50&now=1&clip=goals/glory-days'); await g.waitForSelector(pad + '[data-st="playing"]');
+    }
+    // after Fade out the next press counts at once
+    {
+      await later(5000);
+      const n = (await log()).ran.length;
+      await g.tap('#stop'); await g.waitForSelector(pad + ':not([data-st="playing"])'); await hook('/fake/cue?lane=1-50&clip=goals/unstoppable'); await g.waitForSelector(pad + '.cued');
+      await g.tap(pad); await g.waitForSelector(pad + '[data-st="playing"]');
+      assert.equal((await since(n)).at(-1), 'PLAY 1-50');
+    }
+    // the connection goes before the answer (#980): what was lost is pressed again at once, and what got through is a double tap
+    for (const through of [false, true]) {
+      await g.tap('#stopnow'); await g.waitForSelector(pad + ':not(.playing)'); await later(5000);
+      await hook('/fake/cue?lane=1-50&clip=goals/unstoppable'); await g.waitForSelector(pad + '.cued');
+      const n = (await log()).ran.length;
+      await hook(through ? '/fake/hold?cmd=PLAY' : '/fake/silence?ms=60000');
+      await g.tap(pad); await sleep(200);
+      await hook(through ? '/fake/hold?cmd=' : '/fake/silence?ms=0'); await hook('/fake/drop');
+      await g.waitForSelector('#conn:not(.ok)'); await g.waitForSelector('#conn.ok', { timeout: 15000 });
+      await g.waitForSelector(pad + (through ? '[data-st="playing"]' : '.cued'));
+      await g.tap(pad); await g.waitForSelector(pad + '[data-st="playing"]'); await sleep(300);
+      assert.deepEqual(await since(n), ['PLAY 1-50'], through ? 'it got through, and plays on' : 'it was lost, and is pressed again');
     }
     await c.close();
   });
@@ -1761,6 +1843,64 @@ try {
       await p.context().close();
     }
     await page.click('#arm-cut'); await page.click('#stop');
+  });
+
+  await check('RW-09 in a low window the Game sheet folds, and the shortcuts and Announce have their room (#987)', async () => {
+    await page.click('#nav-game');
+    await hook('/fake/ovr?on=true'); await hook('/fake/ovr?connected=true');
+    await hook('/fake/play?lane=1-60');
+    const c = await browser.newContext({ viewport: { width: 900, height: 900 }, timezoneId: TZ }), p = await c.newPage();
+    await p.goto(BASE + '/'); await p.waitForSelector('#conn.ok'); await p.waitForSelector('#pads .pad.playing'); await p.waitForSelector('#dock .strip');
+    await p.click('#dock [data-size=open]');
+    const shown = () => p.evaluate(() => document.getElementById('dock').className.replace('dock ', ''));
+    const wrong = [];
+    for (const w of [600, 900, 1023, 1024, 1280]) for (const h of [500, 520, 560, 600, 660, 700, 740, 800, 900]) {
+      await p.setViewportSize({ width: w, height: h }); await sleep(120);
+      wrong.push(...(await p.evaluate(() => {
+        const box = e => e.getBoundingClientRect(), out = [], dock = box(document.getElementById('dock')), col = box(document.getElementById('padcol')), row = box(document.querySelector('#pads .pad')).height;
+        if (col.height < row * 2) out.push(`the shortcuts have ${col.height} px, and a row ${row}`);
+        for (const e of [...document.querySelectorAll('#ann,#arms button'), document.querySelector('#pads .pad')]) {
+          const x = box(e), at = document.elementFromPoint((x.left + x.right) / 2, (x.top + x.bottom) / 2);
+          if (!e.contains(at) || x.bottom > dock.top + 1) out.push(`${e.textContent} is covered`);
+        }
+        return out;
+      })).map(t => `${w} × ${h}: ${t}`));
+      if (SHOTS && w === 900 && (h === 500 || h === 740)) await p.screenshot({ path: path.join(SHOTS, `low-${h}.png`) });
+    }
+    assert.deepEqual(wrong, []);
+    assert.equal(await shown(), 'open', 'high again: as it was chosen');
+    // folded for want of room, a tab opens it over the page, and folding it gives the shortcuts back
+    await p.setViewportSize({ width: 900, height: 500 }); await sleep(120);
+    assert.equal(await shown(), 'collapsed');
+    await p.click('#dock [data-tab=home]'); await sleep(120);
+    assert.equal(await shown(), 'max'); assert.ok(await p.isVisible('#pane-lu'));
+    await p.click('#dock [data-size=collapsed]'); await sleep(120); assert.equal(await shown(), 'collapsed');
+    await p.click('#dock [data-size=open]'); await sleep(120);
+    assert.equal(await shown(), 'max', 'nor does its button do nothing');
+    // only for want of room: it is not what was chosen
+    assert.equal(await p.evaluate(() => JSON.parse(localStorage.getItem('rinkdj.sheet')).mode), 'open');
+    await p.setViewportSize({ width: 900, height: 900 }); await sleep(120);
+    assert.equal(await shown(), 'open', 'high again');
+    await c.close();
+    // Announce stays under the finger, and the sheet is as it was after Setup, phones too
+    for (const locale of ['en-GB', 'sv-SE']) for (const [w, hs] of [[360, [660, 676, 684, 700, 740]], [390, [660, 680, 686, 700, 715, 740]], [600, [660, 700, 740]], [900, [600, 640, 660, 700]], [1280, [500, 540, 560, 600]]]) {
+      const c = await browser.newContext({ viewport: { width: w, height: 900 }, timezoneId: TZ, hasTouch: true, locale }), p = await c.newPage();
+      await p.goto(BASE + '/'); await p.waitForSelector('#conn.ok'); await p.waitForSelector('#pads .pad.playing'); await p.waitForSelector('#dock .strip');
+      await p.click('#dock [data-tab=home]'); await sleep(120);
+      assert.equal(await p.evaluate(() => document.getElementById('dock').classList.contains('open')), true, `${w} wide`);
+      const is = () => p.evaluate(() => [document.getElementById('dock').className, document.getElementById('dock').offsetHeight]);
+      for (const h of hs) {
+        await p.setViewportSize({ width: w, height: h }); await sleep(120);
+        const was = await is(), b = await p.locator('#ann').boundingBox(), x = b.x + b.width / 2, y = b.y + b.height / 2, what = `${locale} ${w} × ${h}`;
+        await p.touchscreen.tap(x, y); await p.waitForSelector('#ann.on'); await sleep(80);
+        assert.deepEqual(await is(), was, `${what}, announcing`);
+        await p.touchscreen.tap(x, y); await p.waitForSelector('#ann:not(.on)'); await sleep(80);
+        assert.deepEqual(await is(), was, `${what}, after it`);
+        await p.click('#nav-setup'); await sleep(80); await p.click('#nav-game'); await sleep(80);
+        assert.deepEqual(await is(), was, `${what}, after Setup`);
+      }
+      await c.close();
+    }
   });
 
   await check('RW-31 a phone on its side: the shortcuts, Announce and the transitions are all above the bar (#879)', async () => {
@@ -1958,7 +2098,7 @@ try {
     const ran = async () => (await log()).ran.filter(c => /^(LOADBG|CLEAR) /.test(c));
     const A = 'goals/unstoppable', B = 'goals/rock-the-rink', C = 'goals/glory-days', add = `#dclips [data-add="${B}"]`, rm = n => `#dqueue [data-rm="${n}"]`;
     /** Held down by the mouse or a finger while `meanwhile` happens; what was sent for it, and how far the row would have moved. */
-    const hold = async (touch, sel, meanwhile, ms = 300) => {
+    const hold = async (touch, sel, meanwhile, ms = 300, also = null) => {
       // the lane as it is at the start of each: a song plays, and three come up
       await hook('/fake/play?lane=1-40&now=1&clip=' + C);
       await hook('/fake/empty?lane=1-40');
@@ -1970,6 +2110,8 @@ try {
       if (touch === 'space') { await p.focus(sel); await p.keyboard.down(' '); }
       else if (touch) await cdp.send('Input.dispatchTouchEvent', { type: 'touchStart', touchPoints: [{ x, y }] }); else { await p.mouse.move(x, y); await p.mouse.down(); }
       await hook(meanwhile); await sleep(ms);
+      if (also === 'blur') { await p.evaluate(() => dispatchEvent(new Event('blur'))); return sleep(200); }   // and its end is not told
+      if (also) { await p.keyboard.press(also); await sleep(200); }
       const by = await ran();
       if (touch === 'space') await p.keyboard.up(' ');
       else if (touch) await cdp.send('Input.dispatchTouchEvent', { type: 'touchEnd', touchPoints: [] }); else await p.mouse.up();
@@ -1983,12 +2125,44 @@ try {
       assert.deepEqual(await songs(), [B]);
     }
     // for more than 5 s: the list is drawn again under it, with another song there, and the press counts no more (#941)
-    for (const [touch, how] of [[false, 'the mouse'], [true, 'a finger'], ['space', 'the space bar']]) {
-      const r = await hold(touch, rm(2), '/fake/play?lane=1-40', 5500);
+    for (const [touch, how, also] of [[false, 'the mouse'], [true, 'a finger'], ['space', 'the space bar'], [false, 'the mouse, and another key meanwhile (#963)', 'Shift']]) {
+      await p.evaluate(() => { const t = document.getElementById('toast'); t.classList.remove('on'); t.textContent = ''; });
+      const r = await hold(touch, rm(2), '/fake/play?lane=1-40', 5500, also);
       assert.deepEqual([r.sent, await songs()], [[], [B, C]], how + ': held for too long');
-      if (touch !== true) await p.waitForFunction(() => document.getElementById('toast').textContent.includes('too long'));
+      await p.waitForFunction(() => /too long/.test(document.querySelector('#toast.on')?.textContent), null, { timeout: 2000 }).catch(() => assert.fail(how + ': no message'));
       await p.click(rm(2)); await sleep(200);
       assert.deepEqual(await songs(), [B], how + ': the next press counts');
+    }
+    // the mouse is the press for as long as it is down: the space bar on the same button begins no other (#963)
+    {
+      const r = await hold(false, rm(2), '/fake/play?lane=1-40', 5500, 'Space');
+      assert.deepEqual([r.sent, await songs()], [[], [B, C]], 'the mouse, and the space bar meanwhile');
+    }
+    // the space bar is let go of in another window, so that its end is never told: the next press counts
+    {
+      await hold('space', rm(2), '/fake/play?lane=1-40', 5500, 'blur');
+      const was = (await ran()).length;
+      await p.focus(rm(2)); await p.keyboard.press('Enter'); await sleep(200);
+      assert.deepEqual((await ran()).slice(was), ['CLEAR 1-40 2'], 'Enter after the space bar was lost');
+      await p.evaluate(() => document.activeElement.blur()); await p.keyboard.up(' ');
+    }
+    // the end of a pointer is lost: each press after it counts, by a finger, by the mouse, and by a key once the mouse has moved
+    for (const [first, then] of [[true, 'a finger'], [false, 'a finger'], [false, 'the mouse'], [false, 'a key'], [true, 'the mouse']]) {
+      await p.evaluate(() => addEventListener('pointerup', window.swallow = e => e.stopImmediatePropagation(), true));
+      await hold(first, rm(3), '/fake/play?lane=1-40', 5500);
+      await p.evaluate(() => removeEventListener('pointerup', window.swallow, true));
+      for (let i = 0; i < 2; i++) {
+        const was = (await ran()).length, r = await p.locator(add).boundingBox();
+        if (then === 'a finger') { await cdp.send('Input.dispatchTouchEvent', { type: 'touchStart', touchPoints: [{ x: r.x + r.width / 2, y: r.y + r.height / 2 }] }); await cdp.send('Input.dispatchTouchEvent', { type: 'touchEnd', touchPoints: [] }); }
+        else if (then === 'the mouse') await p.click(add);
+        else { await p.mouse.move(5, 5); await p.focus(add); await p.keyboard.press(i ? 'Space' : 'Enter'); }
+        await sleep(250);
+        assert.equal((await ran()).length, was + 1, `${first ? 'a finger' : 'the mouse'} whose end was lost, then ${then}, press ${i + 1}`);
+      }
+    }
+    {
+      const r = await hold(false, rm(3), '/fake/play?lane=1-40', 300, 'Shift');
+      assert.deepEqual([r.sent, await songs()], [['CLEAR 1-40 2'], [B]], 'another key does not end it: nothing is drawn under the mouse');
     }
     for (const touch of [false, true]) {
       const how = touch ? 'a finger' : 'the mouse';
@@ -2048,4 +2222,5 @@ try {
   await browser.close();
   fake.kill();
 }
+assert.deepEqual(met.sort(), [...ALONE].sort(), 'each in ALONE is the end of one check\'s name, and of no more');
 console.log(`ovcp-web ui: ${passed} checks ok`);

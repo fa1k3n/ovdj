@@ -112,7 +112,7 @@ TCP on port 5270, and a WebSocket on 5271 with the path `/ovcp`. On a box both a
   The rule is the same for every connection: the server's own machine, a paired device, and one that has not
   paired yet (`PING` is allowed before pairing, so a device showing its pairing view stays connected).
   On the web ports and MCP's the same 15 s hold for what is no WebSocket (#864, #865): a request has to be whole up to its body, the next one
-  has to begin, and something of the answer has to be taken. MCP's connections are counted with the others: 64 from one other computer, 256 from
+  has to begin, and something of the answer has to be taken (within a minute where the system does not say how much is left: every one but Linux). MCP's connections are counted with the others: 64 from one other computer, 256 from
   all of them.
 
 **Topics.** `STATE` is what changes the show, `MATCH` the game, and `TIME` where each song is, once a second. [`SPECTRUM`](#what-it-sounds-like-spectrum) and
@@ -146,7 +146,7 @@ How devices are let in, and why, is in [Pairing](docs/pairing.md).
 |---|---|
 | `PAIR` | `201` and `{"pin":"123456","seconds":240,"role"}`: Engine's own PIN, as in its log and on a box's display. It makes the device an Admin while none is paired, and else a Volunteer (`role` says which); `pin` is null while pairing is closed after wrong PINs (`seconds` until the next). For an Admin |
 | `PAIR ROLE DJ\|VOLUNTEER\|VIEWER` | (#924) The same, with a PIN of its own for that role. No PIN makes an Admin while there is one. An engine from before the roles takes this for a wrong PIN: send it only where `HELLO` had `role` |
-| `PAIR pin "name" [READONLY]` | `201` and `{"name","token","role","readonly","by"}`: the device is paired from now on (this connection too), with the PIN's role; `READONLY` makes it a Viewer. `name` is the one asked for, or that and a number when another device has it. `403 PAIR ERROR` for a wrong PIN or a name that is not 1–60 characters; `503 PAIR FAILED` while pairing is closed. |
+| `PAIR pin "name" [READONLY]` | `201` and `{"name","token","role","readonly","by"}`, on a box also `"left"` as in `PAIRED`: the device is paired from now on (this connection too), with the PIN's role; `READONLY` makes it a Viewer. `name` is the one asked for, or that and a number when another device has it. `403 PAIR ERROR` for a wrong PIN or a name that is not 1–60 characters; `503 PAIR FAILED` while pairing is closed. |
 | `PAIR PASSWORD "password" "name"` | (#763) On port 5273 of a box: as a PIN, and the device is an Admin. A device paired so again under its name takes its own old place, whose connection closes. `403 PAIR ERROR` for a wrong one; `503 PAIR FAILED` while it is closed after wrong ones, or when there is none; `501` on every other way in |
 | `PAIR LINK [ROLE DJ\|VOLUNTEER\|VIEWER]` | (#764) `201` and `{"code","url","seconds":300,"role","readonly","qr"}`: a code that lets one device in, once, within `seconds`, with that role (#924); without one it is as `PAIR`'s own PIN. `READONLY` is the word from before for `ROLE VIEWER`. `url` is the link to open on it, and `qr` the same as a QR code, a string of `0` and `1` for each row, `1` being dark (it needs a light edge of 4 around it). `501` where Engine is not on a box: nothing there answers to `ovdj.local`. For an Admin |
 | `PAIR code ["name"]` | (#764) With the 16 characters of a link in place of a PIN: `201` and `{"name","token","role","readonly","by"}`. `name` is the one asked for, or that and a number when another device has it (`iPhone 2`), so it never takes another's place; `by` is the device that made the link, null for the computer itself. `403 PAIR ERROR` when the code has been used, is too old, was heard by others or never was. One phone that comes by a link on the box's own Wi-Fi and by another on a venue's network is two devices, with two names: its browser keeps the two pages apart |
@@ -519,7 +519,8 @@ As on a mixing desk: PFL ("pre-fade listen") is a bus of its own, beside the cha
 - **Refused with the reason** when there is no `[pfl]`, or nobody can hear it (every output muted or away, no desk listening):
   `403 PLAY ERROR nobody hears the headphones: …`. Nothing goes to the arena instead. When that happens while something is
   listened to, it ends, with a `WARNING`; the arena is not touched.
-- A Spotify song plays there only while the arena has none, and ends when the arena starts one. It is never sent to a desk.
+- A Spotify song plays there only while the arena has none, and ends when the arena starts one. None waits there: `LOADBG` and
+  `MOVE … TO PFL`, with `PLAN` too, are `403` for one. It is never sent to a desk.
 - The state in `SUBSCRIBE` and `INFO` has `"pfl":{"mastervolume":1.0,"blend":0.0,"lanes":["1-20"],"channels":[1],"player":{…},"output":{…},"outputs":[…]}`,
   the player as a lane's JSON; `INFO PFL` gives it alone. No `[pfl]`: no key. No session or game type holds any of it, and
   `SPECTRUM` (the loudness meter) is the arena's.
@@ -770,7 +771,7 @@ a saved session. `CHECK` leaves out what nobody sees: without `score` the line o
 
 `"game"` in the file (#454) is how the game is played, as in `MATCH FORMAT`: `{"name":"Handball","periods":2,"length":"30:00",
 "intermission":"10:00","overtime":"none","shootout":false}`. Loading the file sets it. A file without it leaves the format as it is, but
-when its sport is another than that of the game type before it: then the format is the server's first (3×20).
+when its sport is another than that of the game type before it, or it shows neither score nor clock: then the format is the server's first (3×20).
 
 `"automation"` in the file is the instances of [scripts](docs/automation.md) that belong to it.
 
@@ -855,10 +856,10 @@ when final, shots, saves, PIM and PP) and `/Game/LineUps/{id}` (numbers, names, 
 | Command | Reply |
 |---|---|
 | `MATCH INFO` | `201` and the match state (below) |
-| `MATCH SET [SCORE h a] [HOME h] [AWAY a] [PERIOD p] [CLOCK mm:ss] [RUN ON\|OFF] [HOMENAME "x"] [HOMECODE x] [AWAYNAME "x"] [AWAYCODE x]` | `202`, whatever feeds the match. While an adapter feeds the game time a change holds until its next report. The team names by hand: see [Teams by hand](#teams-by-hand). `RUN ON` starts the clock by hand (#414): it goes on by itself to the period's end, and stands then. A stop keeps the part of a second that has gone, `RUN ON` while it goes changes nothing, and a clock past the period's end is brought back to it. After a restart of the server it goes on with the time that passed added, or stands at the period's end when that has passed, and a `WARNING` says which (#459). `MATCHINFO` has `running` when it starts, stops and ends, and a device counts on from `clock` in between. After that `PERIOD p` puts it at the start of that period, standing |
+| `MATCH SET [SCORE h a] [HOME h] [AWAY a] [PERIOD p] [CLOCK mm:ss] [RUN ON\|OFF] [HOMENAME "x"] [HOMECODE x] [AWAYNAME "x"] [AWAYCODE x]` | `202`, whatever feeds the match. A score is at most 999 and a period at most 99 (`403`). While an adapter feeds the game time a change holds until its next report. The team names by hand: see [Teams by hand](#teams-by-hand). `RUN ON` starts the clock by hand (#414): it goes on by itself to the period's end, and stands then. A stop keeps the part of a second that has gone, `RUN ON` while it goes changes nothing, and a clock past the period's end is brought back to it. After a restart of the server it goes on with the time that passed added, or stands at the period's end when that has passed, and a `WARNING` says which (#459). `MATCHINFO` has `running` when it starts, stops and ends, and a device counts on from `clock` in between. After that `PERIOD p` puts it at the start of that period, standing |
 | `MATCH FORMAT` | (#289) `201` and `{"format":{…},"formats":[…]}`: how this game is played, and every format there is. The server's own are named by their shape (#620), with the breaks of the Swedish rules: `3×20`, `3×15`, `2×20`, `2×15`, and for pool play `3×8`, `2×12`, `2×8`, `1×16`, `1×15`. Two more keys, only in a format that has them: `"first_intermission"` when the first break is another than those after it (3×15: `04:00`, then `15:00`), and `"running_clock":true` when nothing stops the clock (pool play); it is there to be shown, and starts or stops nothing |
 | `MATCH FORMAT USE "name"` | `202`: this game is played so. `404` for no such format. An `x` or `×`, with or without spaces, is the same: `3x20`. The names of before #620 (`Seniors`, `F14`, `Youth`) are still taken |
-| `MATCH FORMAT SAVE "name" PERIODS n LENGTH mm:ss [INTERMISSION mm:ss] [OVERTIME NONE\|OPEN\|mm:ss] [SHOOTOUT ON\|OFF]` | `202`: the venue's own, made or changed, and used for this game. 1 to 4 periods. `403` for one of the server's own names or a time out of range |
+| `MATCH FORMAT SAVE "name" PERIODS n LENGTH mm:ss [INTERMISSION mm:ss] [OVERTIME NONE\|OPEN\|mm:ss] [SHOOTOUT ON\|OFF]` | `202`: the venue's own, made or changed, and used for this game. 1 to 4 periods. `403` for one of the server's own names, a time out of range, or a new one when the venue has 30 |
 | `MATCH FORMAT REMOVE "name"` | `202`; a game that is played so goes on so. `403` for one of the server's own. An own one from before that has a name the server now has is instead of the server's, until it is removed |
 | `MATCH GAME id` / `MATCH GAME OFF` | `202`: choose this game, by its number on the site followed, or none (its data goes too); another game starts from nothing (see `MATCHGAME`) |
 | `MATCH GAMETIME OVR` / `PROFIXIO` / `GENIUS` / `GPIO` / `OFF` | `202`: that site feeds the game time (see [the sites](docs/match-sites.md)), the scoreboard does, or nothing (it goes on by hand from what it was); `501` for OVR on a server built without `ovr`, and for `GPIO` without a `[gametime.gpio]` |
@@ -959,7 +960,8 @@ shows the time within the period over the score, and the periods before are adde
 event. It moves only when the site reports (or by hand), and is null after the game. `left` is the time left in the period (null when it is not known, as in an overtime of
 unknown length). `span` is where the period begins on the total clock and how long it is, `{"from":"25:00","length":"25:00"}`, when the
 site says so (Profixio and Genius Sports do), also when the clock goes on by hand from there: then `clock` and `left` go by it and not by the format, which may have longer periods
-(#870). Else it is null. `period` is 1 to the format's last, then `"OT"`; 0 before the game. `format` is how the game is played (#289):
+(#870). That holds while the game time is the site's, also when it does not answer; once the clock or the period is set by hand, or `MATCH GAMETIME` is another,
+a format that is chosen takes over, and the same one again changes nothing (#959). Else it is null. `period` is 1 to the format's last, then `"OT"`; 0 before the game. `format` is how the game is played (#289):
 `{"name","periods","length","intermission","overtime","shootout"}`, `overtime` being `"none"`, `"open"` (there is one, its length is not known) or its
 length. `overtime` beside it is the length alone, as reported, else the format's. The match state has every format in `formats`, with
 `built_in`; `101 MATCHFORMATS` brings the list again when it changed. The format is kept with the game, as the teams by hand are; an event's own
@@ -1212,5 +1214,5 @@ An event is two lines: `101 NAME`, and its JSON. To the keys below come `"seq"`,
 **A lane** has `name`, `resume`, `auto`, `mix`, `loop`, `volume`, `foreground` (the song that plays or is paused), `suspended` (the one that is covered), `background` (the
 cue), `waiting`, `played` (the newest first), `starts`, `ends` and `time`. When they are so: `delay`, `coming`, `color`, `icon`, `shuffle`, `hold`, `shape`, `then`, `match`, `joins`, `with`.
 
-**A song of a lane** has `clip`; in `background` and `waiting` always `seek`, and elsewhere when it has an end point; in `foreground` and `suspended` `position`, `length` and `paused`; in `background` `length` and `hot`. `"missing": true` is one whose file is gone,
+**A song of a lane** has `clip`; in `background` and `waiting` always `seek`, and elsewhere when the entry has a `LENGTH`; in `foreground` and `suspended` `position`, `length` and `paused`; in `background` `length` and `hot`. `"missing": true` is one whose file is gone,
 `"unmatched": true` a venue's song that cannot be heard here.

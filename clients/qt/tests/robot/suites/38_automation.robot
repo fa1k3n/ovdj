@@ -44,6 +44,35 @@ The View Offers The Scripts
     Should Be Visible    script-countdown-add
     Take Screenshot    automation-scripts
 
+What Is Typed And Not Taken Goes With The Settings
+    [Documentation]    #974: a number field with a letter in it handed it over in the middle of the change; the log has no binding loop.
+    [Tags]    DC-128
+    Click    script-goal-song-add
+    Click    auto-set-choose
+    Press Key    N
+    Click    auto-add
+    Should Be Visible    script-hand-over-add
+    Should Not Be Visible    auto-set-choose
+
+What Is Typed Is Kept When A Choice Takes Its Field Away
+    [Documentation]    #974: as above, with what can be taken, by a number and by a time.
+    [Tags]    DC-128
+    Click    script-hand-over-add
+    Type Into    auto-set-length    7
+    Click    auto-set-how-beat
+    Should Not Be Visible    auto-set-length
+    Click    auto-set-how-crossfade
+    Item Property Should Be    auto-set-length    text    7 s
+    Click    auto-add
+    Click    script-alert-add
+    Click    auto-set-at-time
+    Type Into    auto-set-time-text    18:45
+    Click    auto-set-at-period
+    Should Not Be Visible    auto-set-time-text
+    Click    auto-set-at-time
+    Item Property Should Be    auto-set-time-text    text    18:45
+    Click    auto-add
+
 A Hand-Over Is Set Up And The Next Lane Starts When The Song Ends
     [Tags]    DC-128    DC-129    RP-165
     Click    script-hand-over-add

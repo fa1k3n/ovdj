@@ -681,6 +681,7 @@ impl Hub {
                 period: self.game.time.period,
                 clock: self.game.time.clock.clone(),
                 span: self.game.time.span,
+                clock_set: self.game.clock_set && self.game.time.span.is_some(),
                 ..SavedMatch::default()
             };
         } else {
@@ -3430,6 +3431,11 @@ mod tests {
             ("LANE SET 1-120 MIX 60001", "403 LANE ERROR MIX goes from 0 to 60000"),
             ("LANE SET 1-120 THEN 1-130 MIX 60001", "403 LANE ERROR MIX goes from 0 to 60000"),
             ("LANE ADD 1-150 x MIX 60001", "403 LANE ERROR MIX goes from 0 to 60000"),
+            ("MATCH SET SCORE 1 1000", "403 MATCH ERROR SCORE goes from 0 to 999"),
+            ("MATCH SET HOME 1000", "403 MATCH ERROR HOME goes from 0 to 999"),
+            ("MATCH SET AWAY x", "403 MATCH ERROR AWAY goes from 0 to 999"),
+            ("MATCH SET PERIOD 100 CLOCK 5:00", "403 MATCH ERROR PERIOD goes from 0 to 99"),
+            ("MATCH SET PERIOD 2 CLOCK 5:60", "403 MATCH ERROR the clock is minutes and seconds, like 12:34"),
             ("PLAY 1-120 THEN 1-130 MIX 60001", "403 PLAY ERROR MIX goes from 0 to 60000"),
             ("LANE REMOVE 1-120", "403 LANE ERROR Loop is playing, paused or covered: stop it first"),
             ("LANE MOVE 1-120 1-125", "403 LANE ERROR Loop is playing, paused or covered: stop it first"),
@@ -5199,6 +5205,40 @@ mod tests {
             assert_eq!(set.game.time.score.0, 99);
             set.game.apply(&crate::line::MatchOp::Game(Some("2".into()))).unwrap();
             assert_eq!((&set.game.json()["home"], &set.game.json()["score"]["home"]), (&Value::Null, &json!(0)));
+        }
+    }
+
+    /// Requirements: RP-216. The site does not answer, and the clock is put right by hand: another format then has its own periods, after a restart
+    /// too, and one that nobody touched is still the site's (#999).
+    #[test]
+    fn a_clock_by_hand_is_by_hand_after_a_restart_too() {
+        use crate::feed::Page;
+        for (by_hand, answers_since, left) in [(true, false, "27:00"), (false, false, "22:00"), (true, true, "22:00")] {
+            let page = Page { period: Some(2), regular: 2, clock: Some("28:00".into()), total: true, span: Some((1500, 1500)), ..Page::default() };
+            let silent = |h: &mut Hub| (0..10).for_each(|_| drop(h.game.failed(Source::Ovr, "1")));
+            let mut h = hub().0;
+            h.game.poller = true;
+            h.game.start_on(Source::Ovr);
+            (h.game.gametime, h.game.game) = (Some(Source::Ovr.into()), Some("1".into()));
+            h.feed_page(Source::Ovr, "1", page.clone());
+            silent(&mut h);
+            let me = h.connect();
+            if by_hand {
+                h.line(me, "MATCH SET CLOCK 29:00", 1);
+            }
+            h.state_json(); // as it is saved meanwhile
+            if answers_since {
+                h.feed_page(Source::Ovr, "1", page);
+            }
+            let mut again = hub().0;
+            again.game.poller = true;
+            again.restore(serde_json::from_str(&h.state_json()).unwrap());
+            for h in [&mut h, &mut again] {
+                silent(h);
+                let me = h.connect();
+                h.line(me, r#"MATCH FORMAT SAVE "2x28" PERIODS 2 LENGTH 28:00"#, 1);
+                assert_eq!((&h.game.json()["format"]["name"], &h.game.json()["left"]), (&json!("2x28"), &json!(left)));
+            }
         }
     }
 

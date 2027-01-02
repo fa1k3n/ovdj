@@ -30,8 +30,8 @@ struct Times {
     regular: u32,
     length: u32,
     overtime: u32,
-    /// The site says how long they are.
-    said: bool,
+    /// The site says how long they are, and how long an overtime is.
+    said: (bool, bool),
 }
 
 impl Times {
@@ -42,7 +42,7 @@ impl Times {
             regular: num(&v["periodsMax"]).filter(|n| (1..=8).contains(n)).unwrap_or(4),
             length: minutes("periodLengthREGULAR", 10),
             overtime: minutes("periodLengthOVERTIME", 5),
-            said: of("periodLengthREGULAR").is_some(),
+            said: (of("periodLengthREGULAR").is_some(), of("periodLengthOVERTIME").is_some()),
         }
     }
 
@@ -148,7 +148,7 @@ pub fn parse_game(json: &str) -> Option<(Page, Roster)> {
         regular: times.regular,
         clock: clock.map(mmss),
         total: true,
-        span: (begun > 0 && times.said).then(|| times.span(begun)),
+        span: (begun > 0 && times.said.0 && (begun <= times.regular || times.said.1)).then(|| times.span(begun)),
         final_: over,
         home: team(names.0, &code.0),
         away: team(names.1, &code.1),
@@ -325,6 +325,10 @@ mod tests {
         let (page, _) = parse_game(&v.to_string()).unwrap();
         assert_eq!((page.period, page.clock.as_deref(), page.final_), (Some(5), Some("41:00"), false));
         assert_eq!(page.span, Some((2400, 300)), "as the site has it (#870)");
+        let length = v.as_object_mut().unwrap().remove("periodLengthOVERTIME");
+        assert!(length.is_some());
+        assert_eq!(parse_game(&v.to_string()).unwrap().0.span, None, "the overtime's length is not said (#959)");
+        v["periodLengthOVERTIME"] = length.unwrap();
         v.as_object_mut().unwrap().remove("periodLengthREGULAR");
         let page = parse_game(&v.to_string()).unwrap().0;
         assert_eq!((page.total, page.span), (true, None), "not made up when the site does not say");
