@@ -5,8 +5,9 @@ The Qt libraries in this folder (Qt6*.dll, and those in the folders beside them)
 without changes. They are used under the GNU General Public License, version 3: see LICENSE.txt.
 Qt also offers them under the GNU Lesser General Public License, version 3: https://www.gnu.org/licenses/lgpl-3.0.html
 
-What others have written in Qt, and their licences: https://doc.qt.io/qt-6/licenses-used-in-qt.html
+What others have written in Qt, and their licences with their texts: qt-LICENSES-others.txt.
+This software is based in part on the work of the Independent JPEG Group, and of the FreeType Team (https://freetype.org).
 
-Their source: https://download.qt.io/archive/qt/
+Qt's source: https://download.qt.io/archive/qt/
 It is in the folder of the version that is here:
 
