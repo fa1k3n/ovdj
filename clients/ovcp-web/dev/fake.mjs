@@ -549,6 +549,18 @@ function run(c, p) {
       const op = (p[2] || '').toUpperCase(), box = spotify && spotify.keep !== null, to = more => setTimeout(() => setSpotify(more), 20);
       if (p[1]?.toUpperCase() === 'TRACKS') return [ok(200), ...tracks.map(t => JSON.stringify(t)), ''];
       if (!spotify) return ['501 STREAMING ERROR'];
+      // a playlist's or an album's link (#922): as many songs as its ID says last, NNN; ID 0000… is somebody else's, 0002… needs a new login
+      if (p[1]?.toUpperCase() === 'LINK') {
+        const [, kind, id] = /(track|album|playlist)[/:](\w{22})/.exec(p[2] || '') || [];
+        if (!kind) return ['403 STREAMING ERROR not a Spotify track, album or playlist'];
+        if (spotify.state !== 'ready') return ['503 STREAMING FAILED Log in to Spotify first'];
+        if (id.startsWith('0000')) return [`404 STREAMING ERROR ${JSON.stringify({ id: 'refused.spotify_not_yours', text: engineWords['refused.spotify_not_yours'] })}`];
+        if (id.startsWith('0002')) return [`503 STREAMING FAILED ${JSON.stringify({ id: 'refused.spotify_ask_again', text: engineWords['refused.spotify_ask_again'] })}`];
+        const n = kind === 'track' ? 1 : +id.slice(-3) || 3, [A, B] = [['Midnight', 'Sugar', 'Rooftop', 'Slow', 'Borrowed', 'Velvet', 'Paper'], ['Ferry', 'Static', 'Weather', 'Motion', 'Car']];
+        const of = Array.from({ length: n }, (_, i) => ({ clip: `spotify:track:${id.slice(0, 18)}${String(i).padStart(4, '0')}`, title: `${A[i % 7]} ${B[i % 5]}`, artist: 'Made Up', length: 180000 + i * 1000 }));
+        for (const t of of) { clips[t.clip] = t.length; if (!tracks.some(x => x.clip === t.clip)) tracks.push(t); }
+        return [ok(201), JSON.stringify(of)];
+      }
       if (op === 'LOGIN') { to({ state: 'login', url: 'https://accounts.spotify.com/authorize?client_id=made-up', device: box ? c.name : null, keep: box ? false : null, text: null }); return [ok(201), 'https://accounts.spotify.com/authorize?client_id=made-up']; }
       if (op === 'CODE') { if (!/code=good/.test(p[3] || '')) return ['403 STREAMING ERROR another login']; to({ state: 'ready', user: 'Robin', url: null }); return [ok(202)]; }
       if (op === 'LOGOUT') { to({ state: 'out', user: null, url: null, device: null, keep: box ? false : null, text: null }); return [ok(202)]; }
@@ -1006,6 +1018,8 @@ const server = http.createServer((req, res) => {
         event('ALERT', q.over ? { id: q.id, over: true } : a);
         break;
       }
+      // /fake/unlink?lane=1-40: what a link put on a lane goes again
+      case '/fake/unlink': { const ln = channels[q.lane.split('-')[0]].layers[q.lane.split('-')[1]]; setPlan(q.lane, ln, planOf(ln).filter(s => !s.e.clip.startsWith('spotify:track:7abc'))); break; }
       case '/fake/warn': event('WARNING', { message: q.say, ...(q.id ? { id: q.id, values: JSON.parse(q.values || '{}') } : {}) }); break;
       case '/fake/update': setUpdate(q); break;
       case '/fake/spotify': {

@@ -647,22 +647,42 @@ void OvcpViews::dropSong(const QString &clip, const QString &to, int before) {
         edit({to}, {QString("LOADBG %1 %2 PLAN %3").arg(to, OvcpLine::quote(clip)).arg(placeBefore(to, before))}, tr("Add"));
 }
 
+void OvcpViews::dropLinked(const QString &to, int before) {
+    if (lane(to).isEmpty())
+        return;
+    QStringList cmds;
+    for (const QString &c : std::as_const(m_linked))
+        cmds << QString("LOADBG %1 %2 PLAN %3").arg(to, OvcpLine::quote(c)).arg(placeBefore(to, before) + cmds.size());
+    edit({to}, cmds, tr("Add"));
+}
+
+QString OvcpViews::linkRefused(const OvcpMessage &m, const QString &other) const {
+    if (m.refusal.startsWith("refused.spotify_")) { // a playlist that is not one's own, or a login from before they could be read (#922)
+        const QString why = reason(m);
+        return why.left(1).toUpper() + why.mid(1);
+    }
+    return m.code == 503   ? spotify().value("state") == "ready" ? tr("Spotify does not answer now: try again") : tr("Spotify is off or not logged in (Setup › Spotify)")
+           : m.code == 404 ? tr("Nothing found at that link")
+           : m.code == 403 ? tr("Not a link of a service Engine knows")
+                           : other.arg(reason(m));
+}
+
 void OvcpViews::lookUp(const QString &link) {
     const QString l = link.trimmed();
     if (l == m_link)
         return;
     m_link = l;
     m_linked.clear();
+    m_linkSays.clear();
     emit linkedChanged();
     send("STREAMING LINK " + OvcpLine::quote(l), tr("Link"), [this, l](const OvcpMessage &m) {
         if (l != m_link)
             return; // another one was written since
         if (!m.ok()) {
             m_link.clear();
-            emit toast(m.code == 503 ? tr("Spotify is off or not logged in (Setup › Spotify)")
-                                     : m.code == 404 ? tr("Nothing found at that link")
-                                     : m.code == 403 ? tr("Not a link of a service Engine knows")
-                                                     : tr("Link: %1").arg(reason(m)));
+            m_linkSays = linkRefused(m, tr("Link: %1"));
+            emit linkedChanged();
+            emit toast(m_linkSays);
             return;
         }
         for (const QJsonValue &v : QJsonDocument::fromJson(m.body.value(0).toUtf8()).array())
@@ -1323,10 +1343,7 @@ bool OvcpViews::add(const QString &addr, const QString &text) {
         // a track, an album or a playlist: its tracks, each added to the lane in order
         send("STREAMING LINK " + OvcpLine::quote(t), tr("Add"), [this, addr, name](const OvcpMessage &m) {
             if (!m.ok()) {
-                emit toast(m.code == 503 ? tr("Spotify is off or not logged in (Setup › Spotify)")
-                                         : m.code == 404 ? tr("Nothing found at that link")
-                                         : m.code == 403 ? tr("Not a link of a service Engine knows")
-                                                         : tr("Add: %1").arg(reason(m)));
+                emit toast(linkRefused(m, tr("Add: %1")));
                 return;
             }
             const QJsonArray tracks = QJsonDocument::fromJson(m.body.value(0).toUtf8()).array();

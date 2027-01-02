@@ -253,7 +253,8 @@ public:
     QVariantMap asking() const { return m_asking; }
     /// A press of this lane asks who scored first: it is a team's goal lane, players of the team have songs, and OVR does not tell. A
     /// second press meanwhile plays the team's song at once. False: the press is as any other.
-    bool askScorer(const QString &addr);
+    /// `key`: where the song's mark goes when it is not delivered; empty: the lane's own shortcut.
+    bool askScorer(const QString &addr, const QString &key = {});
     /// The answer: that player's song, or the team's (-1).
     Q_INVOKABLE void scorer(int number);
     /// Somebody is answering: there is more time, and then it is this player's, or the team's (-1).
