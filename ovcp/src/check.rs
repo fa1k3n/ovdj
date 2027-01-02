@@ -136,8 +136,9 @@ fn heard(core: &Core) -> Line {
             bad.push(msg!("check.sound.none", bus = name));
             // a card that is there and cannot be opened needs something else than its cable (#915)
             for e in open.iter().filter_map(|o| o.error.as_ref()) {
-                if !why.contains(e) {
-                    why.push(e.clone());
+                let e = msg!("check.sound.why", why = e.clone()); // a sentence, as the others that it stands among (#1006)
+                if !why.contains(&e) {
+                    why.push(e);
                 }
             }
         } else {
@@ -367,7 +368,7 @@ mod tests {
         }
         assert_eq!(
             of(&sound(&c)).1,
-            "No output of 1 answers. Is the sound card plugged in and on? No output of 2 answers. Is the sound card plugged in and on? No sound output: the device is busy"
+            "No output of 1 answers. Is the sound card plugged in and on? No output of 2 answers. Is the sound card plugged in and on? No sound output: the device is busy."
         );
         let o = &mut c.channels.get_mut(&2).unwrap().outputs[0];
         (o.state, o.error) = ("ok".into(), None);
