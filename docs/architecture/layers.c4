@@ -588,6 +588,11 @@ model {
           path 'clients/qt/src/covers'
         }
       }
+      enginefinder = module 'enginefinder' {
+        metadata {
+          path 'clients/qt/src/enginefinder'
+        }
+      }
       ovcplink = module 'ovcplink' {
         metadata {
           path 'clients/qt/src/ovcplink'

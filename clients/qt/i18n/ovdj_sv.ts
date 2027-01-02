@@ -1319,6 +1319,52 @@
     </message>
 </context>
 <context>
+    <name>EngineAway</name>
+    <message>
+        <source>Go back to it</source>
+        <translation>Gå tillbaka till den</translation>
+    </message>
+    <message>
+        <source>Stay here</source>
+        <translation>Stanna här</translation>
+    </message>
+    <message>
+        <source>Use %1</source>
+        <translation>Använd %1</translation>
+    </message>
+    <message>
+        <source>Use the one on this computer</source>
+        <translation>Använd den på den här datorn</translation>
+    </message>
+    <message>
+        <source>Use the one on this computer, %1</source>
+        <translation>Använd den på den här datorn, %1</translation>
+    </message>
+    <message>
+        <source>%1 at %2 answers again.</source>
+        <translation>%1 på %2 svarar igen.</translation>
+    </message>
+    <message>
+        <source>%1 at %2 does not answer.</source>
+        <translation>%1 på %2 svarar inte.</translation>
+    </message>
+    <message>
+        <source>Is it started on this computer? It is tried all the time.</source>
+        <translation>Är den startad på den här datorn? Nya försök görs hela tiden.</translation>
+    </message>
+    <message>
+        <source>Is its computer on, and is this one on the same network? It is tried all the time.</source>
+        <translation>Är dess dator på, och är den här på samma nätverk? Nya försök görs hela tiden.</translation>
+    </message>
+</context>
+<context>
+    <name>EngineFinder</name>
+    <message>
+        <source>Back with OV DJ Engine at %1</source>
+        <translation>Tillbaka hos OV DJ Engine på %1</translation>
+    </message>
+</context>
+<context>
     <name>EngineHealth</name>
     <message>
         <source>Not connected to Engine.</source>
@@ -5288,6 +5334,14 @@
     <message>
         <source>Connecting to %1 …</source>
         <translation>Ansluter till %1 …</translation>
+    </message>
+    <message>
+        <source>%1 does not answer. It is tried all the time.</source>
+        <translation>%1 svarar inte. Nya försök görs hela tiden.</translation>
+    </message>
+    <message>
+        <source>For now only. The address kept is %1, which is gone back to when it answers. Press Connect to keep this one.</source>
+        <translation>Bara för tillfället. Den sparade adressen är %1, och appen går tillbaka dit när den svarar. Tryck på Anslut för att behålla den här.</translation>
     </message>
     <message>
         <source>Enter the PIN…</source>
