@@ -16,6 +16,20 @@ Start OV DJ Desktop On OVCP
     Should Be Visible    ovcp-ingame
     Text Should Be    ovcp-conn    Connected
 
+Few Shortcuts Again
+    FOR    ${n}    IN RANGE    50    59
+        OVCP Send    LANE REMOVE 2-${n}
+    END
+    Resize Window    1366    768
+    Go To Setup    look
+    Click    padtext-medium
+    Go To    in-game
+
+Nothing Plays Or Is Armed
+    OVCP Send    STOP 1-10
+    OVCP Send    LANE SET 1-10 THEN NONE
+    OVCP Send    TRANSITION ARM CUT
+
 *** Test Cases ***
 In-game Is The OVCP Screen
     [Tags]    DC-21    DC-22    DC-65
@@ -342,6 +356,61 @@ Pad Text Can Be Larger And Names Stay Whole
     Go To Setup    look
     Click    padtext-medium
     Go To    in-game
+
+Nothing Lies Over A Name However Low The Shortcuts Are
+    [Documentation]    #907: with 16 shortcuts the icon covered the tops of the names' first letters.
+    [Tags]    DC-23    DC-32
+    FOR    ${n}    IN RANGE    50    59
+        OVCP Send    LANE ADD 2-${n} "Greeting ${n}"
+    END
+    FOR    ${size}    IN    small    medium    large
+        Go To Setup    look
+        Click    padtext-${size}
+        Go To    in-game
+        FOR    ${high}    IN    1040    980    900    840    768    700    640
+            Resize Window    1440    ${high}
+            Sleep    0.1s
+            FOR    ${lane}    IN    1-60    1-50    1-10    2-50    2-58
+                Should Not Overlap    ovcp-pad-icon-${lane}    ovcp-pad-name-${lane}
+            END
+            ${pad}=    Get Property    ovcp-pad-2-50    height
+            Log    ${size}, ${high}: a shortcut is ${pad} high
+        END
+        Resize Window    1440    700
+        Take Screenshot    icons-${size}
+    END
+    [Teardown]    Run Keywords    Screenshot If Failed    AND    Few Shortcuts Again
+
+Low Shortcuts Say How They Go Over And Where The One That Plays Goes
+    [Documentation]    #907: the sign of an armed crossfade stands under the icon when the name is beside it; the chip of what
+    ...               comes at the end of the song is there when there is height for it and the name.
+    [Tags]    DC-23    DC-97    DC-163
+    FOR    ${n}    IN RANGE    50    59
+        OVCP Send    LANE ADD 2-${n} "Greeting ${n}"
+    END
+    OVCP Send    LOADBG 1-50 pause/organ-loop
+    OVCP Send    LOADBG 1-10 pause/warmup-mix
+    OVCP Send    LANE SET 1-10 THEN 1-50 MIX 2000
+    OVCP Send    TRANSITION ARM CROSSFADE 4000
+    OVCP Send    PLAY 1-10
+    Text Should Be    ovcp-pad-state-1-10    PLAYING
+    FOR    ${high}    IN    1040    768    700    640
+        Resize Window    1440    ${high}
+        Sleep    0.1s
+        Item Property Should Be    ovcp-pad-how-1-50    text    crossfade
+        Should Be Visible    ovcp-pad-how-1-50
+        Should Not Overlap    ovcp-pad-how-1-50    ovcp-pad-name-1-50
+        Should Not Overlap    ovcp-pad-how-1-50    ovcp-pad-icon-1-50
+        ${pad}=    Get Property    ovcp-pad-1-10    height
+        Log    ${high}: a shortcut is ${pad} high    console=True
+        Take Screenshot    low-signs-${high}
+    END
+    Should Not Be Visible    ovcp-pad-then-1-10
+    Resize Window    1440    1040
+    Should Be Visible    ovcp-pad-then-1-10
+    Should Not Overlap    ovcp-pad-then-1-10    ovcp-pad-name-1-10
+    Should Not Overlap    ovcp-pad-icon-1-10    ovcp-pad-name-1-10
+    [Teardown]    Run Keywords    Screenshot If Failed    AND    Nothing Plays Or Is Armed    AND    Few Shortcuts Again
 
 While The Server Is Away The Screen Says So And Comes Back
     [Tags]    DC-21    DC-33
