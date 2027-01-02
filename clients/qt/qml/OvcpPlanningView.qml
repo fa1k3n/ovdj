@@ -88,7 +88,7 @@ Item {
         target = null
         if (byTime) {
             const l = line.item
-            l.held = { kind: "new", addr: "", clip: held.clip, songs: held.songs, name: held.name, span: held.span }
+            l.held = { kind: "new", addr: "", all: !!held.all, clip: held.clip, songs: held.songs, name: held.name, span: held.span }
             return l.aim(l.mapFromItem(v, p.x, p.y))
         }
         binned = bin.holds(v, p)
@@ -111,7 +111,9 @@ Item {
             return letGo()
         landing = true
         landed.restart()
-        if (h.clip)
+        if (h.all)
+            OvcpViews.dropLinked(t.addr, t.before)
+        else if (h.clip)
             OvcpViews.dropSong(h.clip, t.addr, t.before)
         else
             OvcpViews.moveMix(h.addr, h.mix, t.addr, t.before)
@@ -619,6 +621,9 @@ Item {
             hand: Grab {
                 readonly property var s: parent.song
                 what: ({ addr: "", clip: s.clip, songs: [{ clip: s.clip, st: "w", name: s.title }], name: s.title, span: s.length || 30, color: Rink.acc })
+            }
+            handAll: Grab {
+                what: ({ addr: "", all: true, clip: parent.songs[0], songs: parent.songs.slice(0, 4).map(c => ({ clip: c, st: "w", name: "" })), name: parent.text, span: 240, color: Rink.acc })
             }
         }
     }

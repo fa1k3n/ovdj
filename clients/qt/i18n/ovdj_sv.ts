@@ -6232,6 +6232,10 @@
         <translation>Spotify är av eller inte inloggat (Inställningar › Spotify)</translation>
     </message>
     <message>
+        <source>Spotify does not answer now: try again</source>
+        <translation>Spotify svarar inte nu: försök igen</translation>
+    </message>
+    <message>
         <source>Nothing found at that link</source>
         <translation>Inget hittades på länken</translation>
     </message>
@@ -7375,6 +7379,22 @@
     <message>
         <source>Looking up the link …</source>
         <translation>Slår upp länken …</translation>
+    </message>
+    <message>
+        <source>All %1 songs</source>
+        <translation>Alla %1 låtar</translation>
+    </message>
+    <message>
+        <source>The first %1 songs</source>
+        <translation>De första %1 låtarna</translation>
+    </message>
+    <message>
+        <source>of the link, in its order</source>
+        <translation>i länken, i dess ordning</translation>
+    </message>
+    <message>
+        <source>of the link: no more are taken</source>
+        <translation>i länken: fler tas inte med</translation>
     </message>
     <message>
         <source>Nothing found.</source>

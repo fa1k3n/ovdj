@@ -21,6 +21,8 @@ use tokio_tungstenite::tungstenite::client::IntoClientRequest;
 use tokio_tungstenite::{MaybeTlsStream, WebSocketStream};
 
 const WAIT: Duration = Duration::from_secs(5);
+/// For what takes its time on a busy computer, in a debug build too (#935): the check of a password, which is slow on purpose.
+const SLOW: Duration = Duration::from_secs(60);
 
 struct TcpScreen {
     rd: Lines<BufReader<OwnedReadHalf>>,
@@ -1492,7 +1494,7 @@ async fn tell(s: &mut (impl tokio::io::AsyncRead + tokio::io::AsyncWrite + Unpin
     s.flush().await.unwrap();
     let (mut all, mut part) = (String::new(), [0; 4096]);
     while !all.contains(until) {
-        match timeout(WAIT, s.read(&mut part)).await.expect("an answer in time") {
+        match timeout(if lines.contains("PASSWORD") { SLOW } else { WAIT }, s.read(&mut part)).await.expect("an answer in time") {
             Ok(n @ 1..) => all.push_str(&String::from_utf8_lossy(&part[..n])),
             _ => break,
         }
@@ -1848,7 +1850,8 @@ async fn a_link_lets_one_phone_in_and_the_wifi_has_a_code_too() {
 /// Requirements: RP-239.
 #[tokio::test]
 async fn the_password_lets_a_desktop_in_by_its_own_port_alone() {
-    let b = a_box().await;
+    // it says nothing while it waits for an answer, which the apps never do: not closed for that before the answer is there
+    let b = a_box_that_waits(SLOW).await;
     let recorded = Recorded::default();
     let mut here = TcpStream::connect((VENUE, b.plain.0)).await.unwrap();
     assert!(tell(&mut here, "PASSWORD \"rink kiosk 88\"\r\n", "\n").await.contains("202 PASSWORD OK"));
@@ -1869,7 +1872,7 @@ async fn the_password_lets_a_desktop_in_by_its_own_port_alone() {
     req.headers_mut().insert("origin", "https://127.0.0.1".parse().unwrap());
     let (mut page, _) = tokio_tungstenite::client_async(req, sock).await.unwrap();
     page.send(Message::Text("PAIR PASSWORD \"rink kiosk 88\" Phone".into())).await.unwrap();
-    let said = timeout(WAIT, page.next()).await.unwrap().unwrap().unwrap().into_text().unwrap();
+    let said = timeout(SLOW, page.next()).await.unwrap().unwrap().unwrap().into_text().unwrap();
     assert!(said.starts_with("501 PAIR FAILED"), "{said}");
     let mut near = from_elsewhere((OWN, b.plain.0).into()).await;
     assert!(tell(&mut near, "PAIR PASSWORD \"rink kiosk 88\" Old\r\n", "\n").await.contains("501 PAIR FAILED"));

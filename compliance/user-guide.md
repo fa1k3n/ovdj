@@ -19,7 +19,7 @@
 
 ## In the carton
 
-The box · antenna · power supply · quick-start card · the declaration in short.
+The box · antenna · power supply · quick-start card, with where the source is · the declaration in short.
 You need: a stereo RCA cable to your mixer, and a phone, tablet or computer.
 
 ## Installation
@@ -53,7 +53,7 @@ It reaches the internet by IPv4 only: on a network that has nothing but IPv6, Sp
 - A phone that has been paired is lost? Let the box forget it: `UNPAIR` in OV DJ Desktop's OVCP terminal.
 - On a venue's network everything between a phone and the box is encrypted. The browser warns the first time, as the box made its certificate itself: open `https://ovdj.local`, choose to see more, and go on to the page. Do it only when you know that the box is on that network.
 - OV DJ Desktop asks if the box has another key than before. Pair again if you have emptied the box, else press **Cancel**.
-- Install updates when they come. OV DJ Desktop says so under **Setup › OV DJ Engine**. A USB stick with the update works too. The box takes only updates that we have signed.
+- Install updates when they come. OV DJ Desktop says so under **Setup › OV DJ Engine**. A USB stick with the update works too. The box takes only updates that we have signed, or that you have, if you gave it a key of your own.
 - We make security updates until [date]. After that, do not connect the box to other networks.
 - Found a security problem? Write to johan@falkenproduktion.se.
 
@@ -94,6 +94,11 @@ The bands and the highest power depend on the radio that is chosen, and are meas
 | 5470 to 5725 MHz | A venue's network | [__] dBm. The Pi 4: 20 dBm |
 
 The Pi's figures are from [Raspberry Pi's label for the Pi 4](https://pip-assets.raspberrypi.com/categories/1043-safety-info/documents/RP-006477-DS-1-Raspberry%20Pi%204%20Model%20B%20E-Label.pdf).
+
+## Free software
+
+The box runs free software, under the GNU General Public License, version 3, and other licences. You may use, change and pass it on. **Setup › OV DJ Engine** in OV DJ Web has the address of the source of
+your version, and of how to run your own software on the box. You can also write to johan@falkenproduktion.se: we send the source for what the sending costs, for three years after the sale and for as long as we support the box.
 
 ## When it is worn out
 

@@ -256,7 +256,7 @@ ISSUES: #846, #925
 DECISION: 0016
 TITLE: Each user has a password of their own
 STATEMENT: Who uses OV DJ Desktop can log in to the box with a name and a password of their own, and may do what an Admin has chosen for them. A new password, or a user who is removed, logs out their computers at once. Who did what to devices, users, passwords, the network and updates is in the log, by user.
-CARRIED_OUT_BY: RP-244, DC-199
+CARRIED_OUT_BY: RP-245, DC-199
 VERIFIED_BY: ovcp/src/hub.rs (a_new_password_logs_out_all_its_computers_but_the_one_that_changes_it); clients/qt/tests/robot/suites/65_users.robot; G2 step 11
 
 [REQUIREMENT]
@@ -337,10 +337,11 @@ STATUS: Implemented
 PRIORITY: M
 VERIFICATION: T
 CLAUSE: EN 18031-1 6.3.2; EN 18031-1 6.11; CRA Annex I, part I (2)(f)
-ISSUES: #490, #517
-TITLE: Only OV DJ's updates
-STATEMENT: The box installs only an update that is whole and signed with OV DJ's key. It is checked before anything of it is unpacked, and one that is refused changes nothing.
-CARRIED_OUT_BY: RP-196
+ISSUES: #490, #517, #991
+DECISION: 0011, 0020
+TITLE: Only OV DJ's updates, and the owner's
+STATEMENT: The box installs only an update that is whole and signed with OV DJ's key, or with a key that somebody who can log in to the box as an admin has added. It is checked before anything of it is unpacked, and one that is refused changes nothing.
+CARRIED_OUT_BY: RP-196, RP-244
 VERIFIED_BY: packaging/kit/test_update.py; bench/hardening/attacks.py (update_refused)
 RELATIONS:
 - TYPE: Child

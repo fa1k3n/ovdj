@@ -5,6 +5,8 @@
 ARG BASE=quay.io/fedora/fedora-iot:45
 FROM ${BASE}
 ARG VERSION=0
+# The address where the source of just this version is, which the box shows (#991). Without it the box says that it does not know.
+ARG SOURCE=
 # Chromium and pulseaudio-utils play Spotify (#511); Google's Widevine is not in here: whoever has the kit fetches it.
 COPY dist/ovdj-engine-[0-9]*.rpm dist/ovdj-kit-[0-9]*.rpm /tmp/rpms/
 RUN dnf -y --setopt=install_weak_deps=False install /tmp/rpms/ovdj-engine-*."$(uname -m)".rpm /tmp/rpms/ovdj-kit-*.noarch.rpm chromium pulseaudio-utils mt7xxx-firmware && dnf clean all && rm -rf /tmp/rpms /var/log/* /var/cache/* /var/lib/dnf
@@ -17,7 +19,7 @@ RUN rm /usr/lib/greenboot/check/required.d/01_repository_dns_check.sh /usr/lib/g
  && systemctl disable sshd.service fdo-client-linuxapp.service rpm-ostree-countme.timer fwupd-refresh.timer ModemManager.service \
  && systemctl mask bootc-fetch-apply-updates.timer rpm-ostreed-automatic.timer \
  && systemctl enable ovdj-kit-grow.service ovdj-kit-start.service ovdj-kit-start-network.service ovdj-kit-network.service ovdj-kit-closed.service ovdj-kit-first-start.service ovdj-update-state.service ovdj-panel.service ovdj-empty-now.service \
- && echo "$VERSION" >/usr/share/ovdj/kit/version
+ && echo "$VERSION" >/usr/share/ovdj/kit/version && echo "$SOURCE" >/usr/share/ovdj/kit/source
 # From the power to the music in 20 s (#833). The music waits for no network: the user that plays may run before there is one, and greenboot asks
 # only the engine, which is on the box itself. And what other computers have, but no box, is not looked for at each start.
 RUN sed -i -E '/^After=/{s/ ?(network|nss-user-lookup)\.target//g; s/remote-fs/local-fs/}' /usr/lib/systemd/system/systemd-user-sessions.service \

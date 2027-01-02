@@ -624,3 +624,43 @@ CARRIED_OUT_BY: SP-22, DC-190, RW-56
 VERIFIED_BY: clients/qt/tests/robot/suites/62_spotify_box.robot; G16 step 7
 
 [[/SECTION]]
+
+[[SECTION]]
+TITLE: Free software
+
+[REQUIREMENT]
+UID: KT-53
+STATUS: Implemented
+PRIORITY: M
+VERIFICATION: T, D
+ISSUES: #991
+DECISION: 0020
+TITLE: Where the source is
+STATEMENT: The box says where the exact source of the version it runs is, with the files that build its system, and its guide and the card that comes with it offer that source to anybody who asks (GPL-3.0 section 6).
+CARRIED_OUT_BY: RP-244, RW-67
+VERIFIED_BY: packaging/kit/test_update.py; clients/ovcp-web/dev/app.mjs; packaging/kit/GUIDE.md; compliance/label.md; G17 step 1
+
+[REQUIREMENT]
+UID: KT-54
+STATUS: Implemented
+PRIORITY: M
+VERIFICATION: T, D
+ISSUES: #991
+DECISION: 0020
+TITLE: The owner's own software
+STATEMENT: Whoever has the box can build its system themselves and run it there: by writing the SD card anew, or with updates signed with a key of their own, which the box takes beside ours. A page says how, and what is lost by it.
+CARRIED_OUT_BY: RP-244
+VERIFIED_BY: packaging/kit/test_update.py; packaging/kit/test.sh; packaging/kit/YOUR-OWN.md; G17 step 2; G17 step 3; G17 step 5
+
+[REQUIREMENT]
+UID: KT-55
+STATUS: Implemented
+PRIORITY: M
+VERIFICATION: T, I
+ISSUES: #991
+TITLE: The licences of the parts
+STATEMENT: The licence of every part of the box's system is on the box, with its text where the part brings one, and the lists of the parts and their licences are beside each release.
+CARRIED_OUT_BY: RW-67
+VERIFIED_BY: packaging/check-rpm.sh; packaging/kit/YOUR-OWN.md; docs/release.md; G17 step 6
+
+[[/SECTION]]

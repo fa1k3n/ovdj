@@ -68,6 +68,8 @@
   "refused.client_id": "det är inget Client ID: ett sådant har 32 bokstäver och siffror",
   "refused.spotify_device": "bara enheten som loggade in kan göra det",
   "refused.spotify_not_kept": "inloggningen kunde inte sparas, kanske för att kortet är fullt: den gäller fram till en omstart",
+  "refused.spotify_not_yours": "Spotify ger bara låtarna i dina egna spellistor: kopiera dem till en av dina",
+  "refused.spotify_ask_again": "logga in på Spotify en gång till: inloggningen är från innan OV DJ kunde läsa dina spellistor",
   "refused.spotify_unpaired": "en Spotify-inloggning här hör till en parkopplad enhet",
   "refused.name": "ett namn har 1 till 60 tecken",
   "refused.no_entry": "{lane} har ingen låt nummer {n}: det har {count}",

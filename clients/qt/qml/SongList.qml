@@ -13,6 +13,7 @@ Item {
     property var sounding: [] // the clips that play for the arena
     property bool moving: true // … and are not paused
     property Component hand
+    property Component handAll: null // the same, laid over all songs of a link, which are then first (#922); its parent has `songs` and `text`
     property string hint: "" // after the number of songs
     signal touched() // the user searched, filtered or scrolled
     readonly property var songs: (OvcpViews.songsRev, OvcpViews.library(search.text, AppSettings.songSort, AppSettings.songDown))
@@ -173,10 +174,33 @@ Item {
         Name { anchors.right: parent.right; anchors.rightMargin: 48; text: qsTr("BPM") }
         Name { anchors.right: parent.right; anchors.rightMargin: 8; text: qsTr("Time") }
     }
+    // all songs of a link, to take in one go (#922)
+    Rectangle {
+        id: every
+        objectName: v.name + "-all"
+        readonly property var songs: search.isLink && v.handAll ? OvcpViews.linked : []
+        readonly property int most: 200 // as many as Engine gives
+        property string text: songs.length < most ? qsTr("All %1 songs").arg(songs.length) : qsTr("The first %1 songs").arg(songs.length)
+        visible: songs.length > 1
+        anchors.top: head.bottom; anchors.topMargin: visible ? 2 : 0
+        width: parent.width; height: visible ? 72 : 0; radius: Rink.radius / 2
+        color: Rink.panel2; border.width: 1; border.color: Rink.line
+        Grid {
+            id: four
+            visible: AppSettings.covers; x: 6; anchors.verticalCenter: parent.verticalCenter; columns: 2; spacing: 2
+            Repeater { model: every.visible ? every.songs.slice(0, 4) : []; OvcpCover { required property var modelData; song: modelData; side: 28; radius: 4 } }
+        }
+        Column {
+            anchors.left: four.visible ? four.right : parent.left; anchors.leftMargin: 10; anchors.right: parent.right; anchors.rightMargin: 8; anchors.verticalCenter: parent.verticalCenter; spacing: 1
+            Txt { width: parent.width; text: every.text; px: 14; font.weight: Font.DemiBold; color: Rink.strong }
+            Txt { width: parent.width; text: every.songs.length < every.most ? qsTr("of the link, in its order") : qsTr("of the link: no more are taken"); px: 12; color: Rink.mute }
+        }
+        Loader { anchors.fill: parent; active: every.visible; sourceComponent: v.handAll; property var songs: every.songs; property string text: every.text }
+    }
     GridView {
         id: grid
         objectName: v.name + "-songs"
-        anchors.top: head.bottom; anchors.topMargin: 2; anchors.bottom: tip.top; anchors.bottomMargin: 8
+        anchors.top: every.bottom; anchors.topMargin: every.visible ? 6 : 2; anchors.bottom: tip.top; anchors.bottomMargin: 8
         width: parent.width
         clip: true
         boundsBehavior: Flickable.StopAtBounds
@@ -273,5 +297,5 @@ Item {
           readonly property int of: (OvcpViews.songsRev, OvcpViews.librarySize())
           readonly property int n: v.songs.length
           text: n ? (n < of && !search.isLink ? qsTr("%1 of %2 songs").arg(n).arg(of) : n === 1 ? qsTr("1 song") : qsTr("%1 songs").arg(n)) + (v.hint ? " · " + v.hint : "")
-                : search.isLink ? qsTr("Looking up the link …") : search.text || (filter.said.length && of) ? qsTr("Nothing found.") : qsTr("The music folder is empty.") }
+                : search.isLink ? OvcpViews.linkSays || qsTr("Looking up the link …") : search.text || (filter.said.length && of) ? qsTr("Nothing found.") : qsTr("The music folder is empty.") }
 }
