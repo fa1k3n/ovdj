@@ -257,6 +257,20 @@ pub fn sim_find(want: &Wanted) -> Vec<Found> {
     all
 }
 
+/// How a lookup fails for a playlist whose songs Spotify does not give: it does so only to its owner and those who share in it.
+pub const NOT_YOURS: &str = "Spotify only gives the songs of your own playlists";
+/// The same with a login from before OV DJ asked for leave to read playlists: it may be a private one of their own.
+pub const ASK_AGAIN: &str = "Log in to Spotify again to read your private playlists";
+
+/// In the simulation, a playlist whose ID starts with 0000 is somebody else's, and with 0002 the login is from before #922.
+pub fn sim_refused(link: &Link) -> Option<&'static str> {
+    match &link.id[..4] {
+        "0000" if link.kind == Kind::Playlist => Some(NOT_YOURS),
+        "0002" if link.kind == Kind::Playlist => Some(ASK_AGAIN),
+        _ => None,
+    }
+}
+
 /// In the simulation, a track whose ID starts with 0000 is not available.
 pub fn sim_unavailable(uri: &str) -> bool {
     uri.rsplit(':').next().is_some_and(|id| id.starts_with("0000"))

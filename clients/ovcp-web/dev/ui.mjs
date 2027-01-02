@@ -1575,6 +1575,54 @@ try {
     await small.close(); await wide.close();
   });
 
+  await check('RW-65 Queue: a playlist\'s link lists its songs, and all of them go on a shortcut in one go (#922)', async () => {
+    const LINK = n => `https://open.spotify.com/playlist/7abcdefghijklmnopqr${String(n).padStart(3, '0')}?si=1`;
+    await hook('/fake/spotify?state=ready&user=Robin');
+    for (const [name, o] of [['tablet', { viewport: { width: 1024, height: 768 } }], ['phone', { viewport: { width: 390, height: 844 }, hasTouch: true, isMobile: true, locale: 'sv-SE' }]]) {
+      const sv = name === 'phone', c = await browser.newContext({ timezoneId: TZ, ...o }), g = await c.newPage(), errors = [];
+      g.on('pageerror', e => errors.push(String(e)));
+      const library = () => sv ? g.click('#plantabs [data-tab=songs]') : null, says = t => g.waitForFunction(t => document.querySelector('#plansongs').textContent.includes(t), t);
+      await g.goto(BASE + '/'); await g.waitForSelector('#conn.ok'); await g.click('#nav-plan'); await g.waitForSelector('#planlanes .pl-lane'); await library();
+      const before = await g.$$eval('[data-lane="1-40"] [data-mix]', f => f.length), sent = async () => (await log()).ran.filter(x => /^LOADBG 1-40 spotify:track:7abc/.test(x));
+      const was = (await sent()).length;
+      await g.fill('#planfilter', LINK(55));
+      await g.waitForSelector('.pl-all');
+      assert.equal(await g.textContent('.pl-all b'), sv ? 'Alla 55 låtar' : 'All 55 songs');
+      assert.ok((await (await g.$('.pl-all')).boundingBox()).height >= 72);
+      await g.click('.pl-all'); await g.waitForSelector('[data-putin="1-40"]');
+      assert.equal(await g.textContent('#planbar b'), sv ? 'Alla 55 låtar' : 'All 55 songs');
+      if (SHOTS) { await library(); await g.screenshot({ path: path.join(SHOTS, `link-${name}.png`) }); await g.evaluate(() => document.body.classList.add('light')); await g.screenshot({ path: path.join(SHOTS, `link-${name}-light.png`) }); await g.evaluate(() => document.body.classList.remove('light')); if (sv) await g.click('#plantabs [data-tab=lanes]'); }
+      await g.click('[data-putin="1-40"]');
+      await g.waitForFunction(n => document.querySelectorAll('[data-lane="1-40"] [data-mix]').length === n, before + 55);
+      const cmds = (await sent()).slice(was);
+      assert.equal(cmds.length, 55);
+      assert.ok(cmds.every((x, i) => x.includes(`${String(i).padStart(4, '0')} PLAN `)), 'in the order of the playlist');
+      await g.waitForFunction(t => document.body.textContent.includes(t), sv ? 'Alla 55 låtar: ' : 'All 55 songs: now on ');
+      // one of them alone
+      await library(); await g.click('[data-song]'); await g.waitForSelector('#planbar b'); assert.equal(await g.textContent('#planbar b'), 'Midnight Ferry'); await g.click('[data-unpick]');
+      // as many as it takes, and what Spotify does not give
+      await library(); await g.fill('#planfilter', LINK(200)); await says(sv ? 'De första 200 låtarna' : 'The first 200 songs');
+      await g.fill('#planfilter', 'https://open.spotify.com/playlist/0000efghijklmnopqrstuv'); await says(sv ? 'Spotify ger bara låtarna i dina egna spellistor' : 'Spotify only gives the songs of your own playlists');
+      assert.equal(await g.$('.pl-all'), null);
+      await g.fill('#planfilter', 'https://example.com/x'); await says(sv ? 'Det är ingen länk' : 'That is no link');
+      await hook('/fake/spotify?state=out'); await sleep(100);
+      await g.fill('#planfilter', LINK(4)); await says(sv ? 'Logga in på Spotify först' : 'Log in to Spotify first');
+      // the same link again: once it is logged in, when it is pasted once more, and with a key pressed right after it
+      await hook('/fake/spotify?state=ready&user=Robin'); await g.waitForSelector('.pl-all');
+      await g.fill('#planfilter', 'https://open.spotify.com/playlist/0000efghijklmnopqrstuv'); await says(sv ? 'Spotify ger bara' : 'Spotify only gives');
+      const looked = async () => (await log()).ran.filter(x => x.startsWith('STREAMING LINK') && x.includes('/0000efgh')).length, times = await looked();
+      await g.fill('#planfilter', 'https://open.spotify.com/playlist/0000efghijklmnopqrstuv');
+      for (let i = 0; i < 40 && await looked() === times; i++) await sleep(50);
+      assert.equal(await looked(), times + 1);
+      await g.evaluate(l => { const f = document.getElementById('planfilter'); for (const v of [l, l + ' ']) { f.value = v; f.dispatchEvent(new Event('input', { bubbles: true })); } }, LINK(4));
+      await says(sv ? 'Alla 4 låtar' : 'All 4 songs');
+      await g.fill('#planfilter', 'organ'); await g.waitForFunction(() => document.querySelectorAll('[data-song]').length === 1);
+      await hook('/fake/unlink?lane=1-40');
+      assert.deepEqual(errors, []); await c.close();
+    }
+    await hook('/fake/spotify?none=1');
+  });
+
   await check('RW-58 Queue: a song is put on a shortcut, moved and taken away, by mouse, on a tablet and on a phone (#803)', async () => {
     await hook('/fake/ovr?on=false');
     const errors = [], sent = async () => (await log()).ran.filter(c => /^(LOADBG|MOVE|CLEAR) /.test(c) && / PLAN /.test(c));

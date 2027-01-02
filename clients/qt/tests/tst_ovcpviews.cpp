@@ -89,6 +89,7 @@ public:
         for (const auto &[s, line] : std::exchange(waiting, {}))
             come(s, line);
     }
+    QString mute; // commands starting so get no answer
     QString address() const { return QString("127.0.0.1:%1").arg(server.serverPort()); }
     QStringList commands() const {
         QStringList out;
@@ -101,6 +102,8 @@ public:
         const QString req = line.section(' ', 1, 1), cmd = line.section(' ', 2);
         const QString res = "RES " + req + " ";
         const QString name = cmd.section(' ', 0, 0);
+        if (!mute.isEmpty() && cmd.startsWith(mute))
+            return; // it is never answered
         const QString chans = QJsonDocument(headphones.isEmpty() ? QJsonObject{{"channels", channels}} : QJsonObject{{"channels", channels}, {"pfl", headphones}}).toJson(QJsonDocument::Compact);
         QString out;
         if (name == "HELLO")
@@ -132,6 +135,10 @@ public:
                         "{\"name\":\"Final 3\",\"saved\":1766130000,\"game\":null,\"score\":{\"home\":0,\"away\":0}}\r\n\r\n";
         else if ((cmd.startsWith("SESSION SAVE \"Final 3\"") && !cmd.endsWith("OVERWRITE")) || cmd == "SESSION SAVE ..." || cmd == "SESSION SAVE Norrby")
             out = res + "403 SESSION ERROR\r\n";
+        else if (cmd.startsWith("STREAMING LINK") && cmd.contains("busy"))
+            out = res + "503 STREAMING FAILED\r\n";
+        else if (cmd.startsWith("STREAMING LINK") && cmd.contains("theirs"))
+            out = res + "404 STREAMING ERROR {\"id\":\"refused.spotify_not_yours\",\"text\":\"Spotify only gives the songs of your own playlists\"}\r\n";
         else if (cmd.startsWith("STREAMING LINK"))
             out = res + "201 STREAMING OK\r\n[{\"clip\":\"spotify:track:t1\",\"title\":\"One\",\"artist\":\"A\",\"length\":1000},{\"clip\":\"spotify:track:t2\",\"title\":\"Two\",\"artist\":\"A\",\"length\":1000}]\r\n";
         else if (cmd == "STREAMING SPOTIFY LOGIN")
@@ -576,6 +583,19 @@ private slots:
         views->setSongFilter("from", "file");
         QCOMPARE(listed({}, false, "https://open.spotify.com/album/x"), "t1 t2");
         views->clearSongFilter();
+        // all of them on a lane (#922), and why a playlist gives none
+        views->dropLinked("1-60", 0);
+        QVERIFY(gotCommand("LOADBG 1-60 spotify:track:t1 PLAN 1") && gotCommand("LOADBG 1-60 spotify:track:t2 PLAN 2"));
+        views->lookUp("https://open.spotify.com/playlist/theirs");
+        QTRY_COMPARE(views->linkSays(), "Spotify only gives the songs of your own playlists");
+        QVERIFY(views->linked().isEmpty());
+        // not logged in, or logged in and Spotify does not answer
+        views->lookUp("https://open.spotify.com/playlist/busy");
+        QTRY_COMPARE(views->linkSays(), "Spotify is off or not logged in (Setup › Spotify)");
+        push("STREAMING", R"({"seq":9,"rev":2,"service":"spotify","state":"ready","user":"Robin","device":null,"keep":null})");
+        QTRY_COMPARE(views->spotify().value("state").toString(), "ready");
+        views->lookUp("https://open.spotify.com/playlist/busy");
+        QTRY_COMPARE(views->linkSays(), "Spotify does not answer now: try again");
         views->setSongFilter("used", "in");
         QVERIFY(listed().contains("breathe") && listed().contains("abc") && !listed().contains("horn"));
         views->setSongFilter("used", "out");
@@ -1693,6 +1713,27 @@ private slots:
         // one more is added to those there
         types->setWith("1-60", "1-20", true);
         QVERIFY(gotCommand("LANE SET 1-60 WITH 2-20 1-20"));
+    }
+
+    /// DC-42, #875: the connection is lost while a game type is loaded: it can be loaded when it is back.
+    void aLoadLostWithTheConnection() {
+        fake->mute = "GAMETYPE LOAD";
+        types->loadStandard();
+        QTRY_COMPARE(types->preview().value("kind").toString(), "preview");
+        types->confirm();
+        QVERIFY(types->busy());
+        const auto loads = [&] { return fake->commands().filter(QRegularExpression("^GAMETYPE LOAD")).size(); };
+        QTRY_COMPARE(loads(), 1);
+        const auto had = fake->sockets;
+        for (QTcpSocket *s : had)
+            s->disconnectFromHost();
+        QTRY_VERIFY(!types->busy());
+        QTRY_VERIFY_WITH_TIMEOUT(game->up(), 8000);
+        fake->mute.clear();
+        QCOMPARE(types->preview().value("kind").toString(), "preview"); // what was chosen is still there
+        types->confirm();
+        QTRY_COMPARE(loads(), 2);
+        QTRY_COMPARE(types->preview().value("kind").toString(), "done");
     }
 
     void theStandardOneAtOnceOnAnEmptyServer() {

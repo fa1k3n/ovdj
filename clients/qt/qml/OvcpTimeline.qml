@@ -283,7 +283,9 @@ Item {
             OvcpViews.setJoin(g.addr, g.place, h.tool, h.sec)
             pick(g.addr, g.place, "join", h.tool)
             dropped = sel // chosen again, and in sight, when it is there
-        } else if (h.kind === "new")
+        } else if (h.all)
+            OvcpViews.dropLinked(g.addr, g.before)
+        else if (h.kind === "new")
             OvcpViews.insertSong(h.clip, g.addr, g.place, g.joined)
         else if (h.kind === "mix" || (h.alone && !g.joined))
             OvcpViews.moveMix(h.addr, h.mix, g.addr, g.before)
@@ -557,8 +559,8 @@ Item {
                         let before = ms.length
                         for (let m = 0; m < ms.length; ++m) {
                             const g = geo[m]
-                            // among the songs of a mix: into it
-                            if (h.kind !== "mix" && ms[m].st !== "p" && ms[m].songs.length > 1 && x > g.x && x < g.x + g.w) {
+                            // among the songs of a mix: into it, but for a mix and all songs of a link
+                            if (h.kind !== "mix" && !h.all && ms[m].st !== "p" && ms[m].songs.length > 1 && x > g.x && x < g.x + g.w) {
                                 let k = 0, near = Math.abs(x - g.x)
                                 for (let i = 1; i <= ms[m].songs.length; ++i) {
                                     const d = Math.abs(x - g.x - (i < ms[m].songs.length ? g.songs[i].x : g.w))
