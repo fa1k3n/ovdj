@@ -242,9 +242,9 @@ CLAUSE: EN 18031-1 6.2.6; EN 18031-2 6.6
 ISSUES: #763
 DECISION: 0016
 TITLE: Guessing the Engine password
-STATEMENT: Five wrong Engine passwords from one address mean a wait, and 20 from all together, as with the PIN. Each try and each pairing is in the log, without the password.
+STATEMENT: Five wrong Engine passwords from one address mean a wait, and 20 from all together, as with the PIN. That holds for a user's password too, and a right one of a user who is no Admin does not clear the count. Each try and each pairing is in the log, without the password.
 CARRIED_OUT_BY: RP-239
-VERIFIED_BY: ovcp/src/pair.rs (the_password_pairs_and_keeps_and_is_closed_after_wrong_ones_for_itself)
+VERIFIED_BY: ovcp/src/pair.rs (the_password_pairs_and_keeps_and_is_closed_after_wrong_ones_for_itself, a_right_password_does_not_hide_the_wrong_ones_at_another)
 
 [REQUIREMENT]
 UID: SEC-71

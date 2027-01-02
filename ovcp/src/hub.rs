@@ -129,6 +129,8 @@ pub struct NewPassword {
     /// The one before, and what it is compared with, when its user changes it.
     pub old: Option<(Secret, pair::Hashed)>,
     pub whose: Whose,
+    /// The address that asked: the try at the old one is counted there.
+    pub from: String,
 }
 
 #[derive(Clone, Debug, PartialEq)]
@@ -1434,7 +1436,7 @@ impl Hub {
                 vec![self.refused(id, 403, name, msg!("refused.password_length"))]
             }
             Command::Password(PasswordOp::Set(p)) => {
-                out.jobs.push(job(JobOp::NewPassword(NewPassword { new: p, old: None, whose: Whose::Engine })));
+                out.jobs.push(job(JobOp::NewPassword(NewPassword { new: p, old: None, whose: Whose::Engine, from: String::new() })));
                 Vec::new()
             }
             Command::User(op) => match self.user_op(id, name, op, now, fx, out) {
@@ -1955,6 +1957,9 @@ impl Hub {
         c.key = Some(pair::login_key(token));
         if !c.trusted {
             c.role = Some(role);
+            if role < Role::Dj {
+                c.topics.remove(&Topic::Health); // it may have been a DJ's until now
+            }
         }
     }
 
@@ -1994,13 +1999,13 @@ impl Hub {
                 Err(reply_lines(name, Reply::List(list.collect())))
             }
             UserOp::Add(user, role, new) => {
-                if !pair::name_ok(&user) {
-                    return refused(self, msg!("refused.name"));
+                if !pair::user_name_ok(&user) {
+                    return refused(self, msg!("refused.user_name"));
                 }
                 if self.pairing.is_taken(&user) {
                     return refused(self, msg!("refused.user_taken"));
                 }
-                Ok(NewPassword { new, old: None, whose: Whose::New(user, role) })
+                Ok(NewPassword { new, old: None, whose: Whose::New(user, role), from: String::new() })
             }
             UserOp::Password(user, new, old) => {
                 // before whether there is such a user: that is not for everybody to know
@@ -2018,7 +2023,7 @@ impl Hub {
                     None if own => return refused(self, msg!("refused.old_password")),
                     None => None,
                 };
-                Ok(NewPassword { new, old, whose: Whose::User(user) })
+                Ok(NewPassword { new, old, whose: Whose::User(user), from: self.clients[&id].from.clone() })
             }
             UserOp::Role(user, role) => {
                 let Some(user) = self.pairing.user(&user).map(|u| u.name.clone()) else { return none() };
@@ -2080,7 +2085,7 @@ impl Hub {
             }
             Whose::User(user) => {
                 if let Some((_, against)) = &n.old {
-                    self.pairing.knew_old();
+                    self.pairing.knew_old(&n.from);
                     // another has changed it meanwhile
                     if !self.pairing.is_password_of(&user, against) {
                         return vec![self.refused(id, 403, name, msg!("refused.password"))];
@@ -3009,8 +3014,9 @@ impl Hub {
             (JobOp::Password(Tried { user: Some(user), against, name: screen, .. }), Done::Ok) => {
                 let its = self.its(job.client).map(|(s, _)| s);
                 let secure = self.clients.get(&job.client).filter(|c| !c.over).map(|c| c.secure);
+                let from = self.clients.get(&job.client).map(|c| c.from.clone()).unwrap_or_default();
                 let wall = self.wall(now);
-                let p = secure.ok_or(LogIn::Wrong).and_then(|s| self.pairing.log_in(&against, &user, &screen, its.as_deref(), s, wall));
+                let p = secure.ok_or(LogIn::Wrong).and_then(|s| self.pairing.log_in(&against, &user, &screen, its.as_deref(), &from, s, wall));
                 match p {
                     Ok(p) => {
                         eprintln!("the user {user:?} logged in on the device {:?}, as {}", p.name, p.role.as_str());
@@ -3057,8 +3063,8 @@ impl Hub {
                 let asked = self.waiting.iter().find(|w| w.asked == job.client && Some(&w.req) == job.req.as_ref()).map_or(job.client, |w| w.answer);
                 self.new_password(asked, name, n, h, &mut fx, &mut out)
             }
-            (JobOp::NewPassword(NewPassword { old: Some(_), .. }), Done::Because(code, why)) => {
-                self.pairing.knew_old(); // it is the new one that will not do
+            (JobOp::NewPassword(NewPassword { old: Some(_), from, .. }), Done::Because(code, why)) => {
+                self.pairing.knew_old(&from); // it is the new one that will not do
                 vec![self.refused(job.client, code, name, why)]
             }
             (_, Done::Refused(code)) => refused(code),
