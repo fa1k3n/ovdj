@@ -2582,7 +2582,9 @@ mod tests {
         assert_eq!(parse("USER PASSWORD Anna new old").cmd, Ok(Command::User(UserOp::Password("Anna".into(), secret("new"), Some(secret("old"))))));
         assert_eq!(parse("USER LOGOUT Anna").cmd, Ok(Command::User(UserOp::Logout("Anna".into()))));
         assert_eq!(parse("USER REMOVE Anna").cmd, Ok(Command::User(UserOp::Remove("Anna".into()))));
-        for (l, e) in [("USER", Refusal::Missing), ("USER ADD Anna DJ", Refusal::Missing), ("USER GIVE Anna", Refusal::Bad), ("USER REMOVE a b", Refusal::Bad)] {
+        for (l, e) in
+            [("USER", Refusal::Missing), ("USER ADD Anna DJ", Refusal::Missing), ("USER GIVE Anna", Refusal::Bad), ("USER REMOVE a b", Refusal::Bad)]
+        {
             assert_eq!(parse(l).cmd, Err(e), "{l}");
         }
         assert_eq!(parse("PAIR PASSWORD x").cmd, Err(Refusal::Missing));

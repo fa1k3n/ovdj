@@ -6,7 +6,7 @@
 use ovdj_names::{Message, msg};
 
 use crate::core::{Core, Run, streams};
-use crate::line::{UserOp, Addr, Command, GAIN_MAX, GAIN_MIN, LaneOp, MatchOp, OutputOp, PFL, ServiceOp, SessionOp, StreamingOp, VenueOp, name_ok};
+use crate::line::{Addr, Command, GAIN_MAX, GAIN_MIN, LaneOp, MatchOp, OutputOp, PFL, ServiceOp, SessionOp, StreamingOp, UserOp, VenueOp, name_ok};
 use crate::words::MAX_MIX;
 
 /// The lanes a command names.

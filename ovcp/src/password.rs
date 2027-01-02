@@ -11,15 +11,7 @@ use ring::pbkdf2;
 
 use crate::door::{Done, JobOp};
 use crate::handle::Shared;
-use crate::words::Hashed;
-
-/// As OWASP has it for PBKDF2 with SHA-256; it takes a Raspberry Pi 4 about a second.
-const ROUNDS: u32 = 600_000;
-
-/// What the password of a user that there is not is compared with: it takes as long, and nothing is it.
-pub fn nobodys() -> Hashed {
-    Hashed { rounds: ROUNDS, salt: "00".repeat(16), hash: "00".repeat(32) }
-}
+use crate::words::{Hashed, ROUNDS};
 
 /// Does the hub's work on passwords.
 pub fn attach(s: &Shared) {
@@ -103,8 +95,8 @@ mod tests {
     /// Requirements: RP-239.
     #[test]
     fn a_user_that_there_is_not_takes_as_long_and_has_no_password() {
-        assert_eq!(nobodys().rounds, ROUNDS);
-        assert!(!is("", &nobodys()) && !is("password", &nobodys()));
+        assert_eq!(Hashed::nobodys().rounds, ROUNDS);
+        assert!(!is("", &Hashed::nobodys()) && !is("password", &Hashed::nobodys()));
     }
 
     /// Requirements: RP-239.

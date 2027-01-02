@@ -244,7 +244,19 @@ impl From<Saved> for Screen {
         let role = s.role.unwrap_or(before);
         // one that could do everything stays
         let (left, until) = if role < Role::Dj { (s.left, s.until) } else { (None, None) };
-        Screen { name: s.name, key: s.key, role, paired: s.paired, last_seen: s.last_seen, secure: s.secure, by: s.by, way: s.way, left, until, user: s.user }
+        Screen {
+            name: s.name,
+            key: s.key,
+            role,
+            paired: s.paired,
+            last_seen: s.last_seen,
+            secure: s.secure,
+            by: s.by,
+            way: s.way,
+            left,
+            until,
+            user: s.user,
+        }
     }
 }
 
@@ -429,8 +441,13 @@ impl Pairing {
     }
 
     pub fn to_json(&self) -> String {
-        serde_json::to_string_pretty(&File { version: 1, screens: self.screens.iter().map(Saved::from).collect(), password: self.password.clone(), users: self.users.clone() })
-            .expect("the screens as JSON")
+        serde_json::to_string_pretty(&File {
+            version: 1,
+            screens: self.screens.iter().map(Saved::from).collect(),
+            password: self.password.clone(),
+            users: self.users.clone(),
+        })
+        .expect("the screens as JSON")
     }
 
     pub fn screens(&self) -> &[Screen] {
@@ -711,7 +728,7 @@ impl Pairing {
             None => self.password.clone(),
             Some(u) => self.user(u).map(|u| u.password.clone()),
         };
-        let is = is.unwrap_or_else(crate::password::nobodys);
+        let is = is.unwrap_or_else(Hashed::nobodys);
         if !name_ok(name) {
             return Err(PairError::Wrong);
         }
@@ -733,7 +750,11 @@ impl Pairing {
         let way = self.by_way.then_some(secure);
         let theirs = self.of(Some(name), secure).is_some_and(|s| s.user.as_ref() == Some(&u.name));
         let same = theirs || its == Some(name) && self.of(its, secure).is_some();
-        if same && u.role < Role::Admin && !self.screens.iter().any(|s| s.role == Role::Admin && (s.name != name || s.secure != way)) && self.has_admin() {
+        if same
+            && u.role < Role::Admin
+            && !self.screens.iter().any(|s| s.role == Role::Admin && (s.name != name || s.secure != way))
+            && self.has_admin()
+        {
             return Err(LogIn::LastAdmin);
         }
         self.tries.right();

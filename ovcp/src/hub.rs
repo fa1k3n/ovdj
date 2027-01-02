@@ -19,8 +19,7 @@ use crate::health::{self, Health};
 use crate::instance::Saved;
 use crate::line::{
     self, Addr, AutomationOp, Command, GameTypeOp, LaneOp, NetworkOp, OutputLevel, PairWith, PasswordOp, Refusal, Secret, ServiceOp, SessionOp,
-    UserOp,
-    ShowWhat, StreamingOp, Then, Topic, UpdateOp, Uses, VenueOp,
+    ShowWhat, StreamingOp, Then, Topic, UpdateOp, UserOp, Uses, VenueOp,
 };
 use crate::loan;
 use crate::pair::{self, LogIn, PairError, Pairing, Role, Shut};
@@ -1383,19 +1382,21 @@ impl Hub {
                 }
             }
             Command::PairPassword(..) if !self.clients.get(&id).is_some_and(|c| c.desk) => vec![format!("501 {name} FAILED")],
-            Command::PairPassword(password, screen, user) => match self.pairing.try_password(user.as_deref(), &screen, &self.clients[&id].from, now) {
-                Ok(against) => {
-                    out.jobs.push(job(JobOp::Password(Tried { password, against, name: screen, user })));
-                    Vec::new()
-                }
-                Err(e) => {
-                    if self.refused.write(now) {
-                        let why = if e.code() == 403 { "a wrong name" } else { "the password is closed after wrong ones, or there is none" };
-                        eprintln!("pairing refused: {why}");
+            Command::PairPassword(password, screen, user) => {
+                match self.pairing.try_password(user.as_deref(), &screen, &self.clients[&id].from, now) {
+                    Ok(against) => {
+                        out.jobs.push(job(JobOp::Password(Tried { password, against, name: screen, user })));
+                        Vec::new()
                     }
-                    vec![format!("{} {name} {}", e.code(), if e.code() >= 500 { "FAILED" } else { "ERROR" })]
+                    Err(e) => {
+                        if self.refused.write(now) {
+                            let why = if e.code() == 403 { "a wrong name" } else { "the password is closed after wrong ones, or there is none" };
+                            eprintln!("pairing refused: {why}");
+                        }
+                        vec![format!("{} {name} {}", e.code(), if e.code() >= 500 { "FAILED" } else { "ERROR" })]
+                    }
                 }
-            },
+            }
             // Only a box lets devices in for a time, and has a password.
             Command::Keep(..) | Command::Password(_) | Command::User(_) if !self.pairing.is_by_way() => vec![format!("501 {name} FAILED")],
             Command::Password(PasswordOp::Info) => vec![ok(201), json!({"set": self.pairing.has_password()}).to_string()],
