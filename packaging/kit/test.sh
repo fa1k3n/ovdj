@@ -164,7 +164,7 @@ ovcp() {   # the reply to a command, and the line after it when there is one
     echo "$a $b"
 }
 info=$(ovcp INFO)
-[[ $info == *'"goals/red-light"'* && $info == *'"sfx/goal-horn"'* && $info != *'"missing":true'* ]] || bad "the lanes: $info"
+[[ $info == *'"goals/red-light"'* && $info == *'"sfx/arena-horn"'* && $info == *'"organ/entry-of-the-gladiators"'* && $info != *'"missing":true'* ]] || bad "the lanes: $info"
 [[ $(ovcp 'PLAY 1-60') == *"202 PLAY OK"* ]] || bad "no goal song: $(ovcp "PLAY 1-60")"
 sleep 0.3
 [[ $(ovcp INFO) == *'"foreground":{'*'"clip":"goals/red-light"'* ]] || bad "the goal song does not play"

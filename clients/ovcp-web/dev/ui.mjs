@@ -1034,7 +1034,7 @@ try {
     await page.waitForSelector('[data-key="pad:1-60"]');
     assert.ok((await log()).ran.some(c => c.startsWith('GAMETYPE LOAD')), 'one GAMETYPE LOAD');
     await page.waitForSelector('#nosetup', { state: 'hidden' });
-    assert.equal(await page.$$eval('#pads .pad', els => els.length), 7, 'the music and Crowd SFX');
+    assert.equal(await page.$$eval('#pads .pad', els => els.length), 8, 'the music, Organ and Crowd SFX');
     assert.ok(await page.$('[data-play="2-10"]'));
     // RW-23 the pad's colour and icon are the lane's own, from the game type.
     assert.equal(await page.$eval('[data-key="pad:1-30"] .ic', el => getComputedStyle(el).color), 'rgb(240, 201, 74)');
@@ -1050,7 +1050,7 @@ try {
   await check('RW-22 Setup › Game type: a preview, then load; refused while music plays; save as a file; a bad file says why', async () => {
     await page.click('#nav-setup'); await page.click('[data-page=gametype]');
     await page.waitForSelector('[data-gtload="f10-poolspel.json"]');
-    assert.match(await page.textContent('#gtnowtxt'), /7 shortcuts/);
+    assert.match(await page.textContent('#gtnowtxt'), /8 shortcuts/);
     // The music plays: the preview says to stop it first, and Load is off.
     await hook('/fake/play?lane=1-20&clip=pause/organ-loop');
     await sleep(300);

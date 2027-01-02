@@ -1038,8 +1038,8 @@ private slots:
         QCOMPARE(names(), theirs);
         const QVariantMap hockey = types->presets()[0].toMap();
         QVERIFY(hockey.value("comes").toBool());
-        QCOMPARE(hockey.value("lanes").toInt(), 7);
-        QCOMPARE(hockey.value("shortcuts").toInt(), 7);
+        QCOMPARE(hockey.value("lanes").toInt(), 8);
+        QCOMPARE(hockey.value("shortcuts").toInt(), 8);
         // a copy a version from before put in the folder is not told twice; a file that is no game type is not listed
         QFile::copy(":/gametypes/standard.json", presets() + "/Standard.json");
         writeFile("notes.json", "{}");
@@ -1062,7 +1062,7 @@ private slots:
         // to a stick, as it is
         QTemporaryDir stick;
         types->copyFile(hockey["file"].toString(), stick.path());
-        QCOMPARE(readFile(stick.path() + "/Hockey.json").value("lanes").toArray().size(), 7);
+        QCOMPARE(readFile(stick.path() + "/Hockey.json").value("lanes").toArray().size(), 8);
     }
 
     /// DC-157: those with names in the language used now have them, in the list, for the server and in a copy.
@@ -1101,7 +1101,7 @@ private slots:
         types->copyFile(is.value("file").toString(), stick.path());
         QCOMPARE(readFile(stick.path() + "/Wrestling.json").value("lanes").toArray()[1].toObject().value("name").toString(), "Wrestlare 1");
         types->copyFile(types->presets()[0].toMap().value("file").toString(), stick.path());
-        QCOMPARE(readFile(stick.path() + "/Hockey.json").value("lanes").toArray()[5].toObject().value("name").toString(), "Hemmamål");
+        QCOMPARE(readFile(stick.path() + "/Hockey.json").value("lanes").toArray()[6].toObject().value("name").toString(), "Hemmamål");
         // the automations with a name of their own too (#455)
         types->copyFile(types->presets()[5].toMap().value("file").toString(), stick.path());
         const QJsonArray own = readFile(stick.path() + "/Basket.json").value("automation").toArray();
