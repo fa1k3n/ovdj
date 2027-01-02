@@ -452,6 +452,8 @@ async fn main() -> std::io::Result<()> {
     let _ = tokio::time::timeout(READ_FIRST, is_read).await;
     let tcp = TcpListener::bind(&listen).await?;
     let wsl = TcpListener::bind(&ws).await?;
+    // as they are, and not as they were asked for: port 0 is one that the system chooses (#1079)
+    let (listen, ws) = (tcp.local_addr()?, wsl.local_addr()?);
     let (mut net, mut doors) = (net, None);
     if let Some((setup, identity)) = secure {
         // the music does not wait for them, and plain text is taken nowhere else without them either
