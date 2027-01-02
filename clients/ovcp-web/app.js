@@ -1927,7 +1927,9 @@ function main() {
       html = `<span>${tr(L.state === 'lost' ? 'Sound lost on {from} — switch to {to}?' : 'Sound not found: {from} — switch to {to}?', { from: esc(L.from), to: esc(L.to) })}</span><button class="btnx" data-standby="switch" data-key="standby">${tr('Switch to standby')}</button>`;
     } else if (bad) {
       cls = 'sound';
-      html = esc((bad.state === 'lost' ? tr('Sound output lost') : tr('No sound output found')) + (bad.error ? ` — ${bad.error}` : ` — ${tr('trying again')}`));
+      const gone = SoundOf.gone(S.channels), names = gone.names.join(tr(' and '));
+      html = `<span title="${esc(gone.why)}">${tr(gone.all ? 'No sound in the arena.' : 'Some of the sound in the arena is gone.')} ${names ? tr(gone.names.length > 1 ? 'Check the cables to {names}.' : 'Check the cable to {names}.', { names: esc(names) }) : tr('Check the cable to the speakers.')}</span>`
+        + (limited() || !$('check').hidden ? '' : `<button class="btnx" data-look>${tr('Look')}</button>`);
     } else if (B) {
       cls = 'standby';
       html = B.back
@@ -1956,6 +1958,7 @@ function main() {
     return true;
   }
   $('sound').addEventListener('click', e => {
+    if (e.target.closest('[data-look]')) return openCheck(true);
     const b = e.target.closest('[data-standby]');
     if (!b) return;
     const plan = standbyPlan(S.channels);
@@ -2070,7 +2073,8 @@ function main() {
     const title = !S.up ? tr('{engine} does not answer', NAMES) : n === 1 ? tr('1 thing to look at') : n ? tr('{n} things to look at', { n }) : now.is === 'ok' ? tr(S.show.score ? 'Ready for the game' : 'Ready') : tr('Checking …');
     const head = tr(S.show.score ? 'Before the game' : 'Is all in order?');
     if ($('checkhead').textContent !== head) $('checkhead').textContent = head;
-    const card = $('ready'), shown = S.up && !!S.check && !checkShut && now.is !== 'wait' && quiet && !(S.play && S.play.on) && $('alerts').hidden && !setupNote(S.channels);
+    const card = $('ready'), shown = S.up && !!S.check && !checkShut && now.is !== 'wait' && quiet && !(S.play && S.play.on) && $('alerts').hidden && !setupNote(S.channels) && !(SoundOf.gone(S.channels) && !(standbyPlan(S.channels).lost || {}).to)   // the banner says it, with the same way to look; one that offers the standby has none
+      && !(now.is === 'ok' && !$('sound').hidden);   // nor does "ready" lie under one
     card.hidden = !shown;
     document.body.classList.toggle('asks', shown);
     const narrow = innerWidth < 600;   // there the words have no room for more
@@ -2095,8 +2099,8 @@ function main() {
     $('check').hidden = !on;
     checkWas = '';
     if (on) { closeDrawer(); checkOld = true; }
-    render();
-    (on ? $('checkclose') : $('readylook')).focus({ preventScroll: true });
+    draw();   // now: the focus goes to what it shows
+    (on ? $('checkclose') : $('ready').hidden && $('sound').querySelector('[data-look]') || $('readylook')).focus({ preventScroll: true });
   }
   $('readylook').onclick = () => openCheck(true);
   $('readyshut').onclick = () => { checkShut = troubleKeys(S.check); render(); };

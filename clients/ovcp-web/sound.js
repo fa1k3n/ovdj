@@ -1,4 +1,4 @@
-// What the arena hears, drawn in In-game (#844), from the topic SPECTRUM (ovcp/OVCP.md): the landscape and the round level
+// The arena's sound: when it is gone (#915), and what is heard, drawn in In-game (#844), from the topic SPECTRUM (ovcp/OVCP.md): the landscape and the round level
 // meter, as OV DJ Desktop's landscape.cpp and levelmeter.cpp have them. Pure but for the canvas: app.js asks for the topic,
 // says when it is, and where to draw.
 'use strict';
@@ -136,6 +136,25 @@ const SoundOf = (() => {
       if (aim && this.lufs !== null) write(aim, 400, .085, .42, mute);
     }
   }
-  return { Landscape, Meter, EVERY, BANDS, LOW };
+
+  // ---------- the sound that is gone ----------
+  /** What to look at, by the name Engine gives an output: the device, and nothing for what has no cable. */
+  const cableOf = name => {
+    const n = (/^System default \((.*)\)$/.exec(name || '') || [, name || ''])[1];
+    return ['default', 'an output', 'Desks on the network'].includes(n) ? '' : n;
+  };
+  /**
+   * The arena's sound that is gone (#915), or null: buses whose outputs that are to be heard are all lost or missing. `all`: no other bus is
+   * heard either. `names`: what to look at, each once. `why`: the computer's own words.
+   */
+  const gone = channels => {
+    const all = Object.values(channels || {}), down = s => s === 'lost' || s === 'missing';
+    const off = all.filter(c => c.output && down(c.output.state));
+    if (!off.length) return null;
+    const outs = off.flatMap(c => (Array.isArray(c.outputs) ? c.outputs : []).filter(o => !o.muted && down(o.state)));
+    return { all: !all.some(c => c.output && c.output.state === 'ok'), names: [...new Set(outs.map(o => cableOf(o.name)).filter(Boolean))],
+      why: off.map(c => c.output.error).find(Boolean) || '' };
+  };
+  return { Landscape, Meter, EVERY, BANDS, LOW, gone };
 })();
 if (typeof module !== 'undefined') module.exports = SoundOf;
