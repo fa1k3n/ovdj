@@ -31,6 +31,7 @@ The steps are for the version this file came with: every change to OV DJ changes
 | A USB stick, FAT or exFAT, with a name | part F, G9, G10, G12, G14, G15 and H2. G14 needs three, one of them NTFS |
 | Loudspeakers and an amplifier in the arena | part E |
 | A Raspberry Pi 4, its power supply and a **spare** SD card (or the box) | part G, C1 steps 8 to 12, C2 and E6 |
+| A computer with a 64-bit ARM processor and Fedora 45, such as another Raspberry Pi | G17 |
 | A computer with Windows 10 or 11 | part H |
 | Spotify Premium and Firefox on the Engine computer | A32 to A35, F3 (H11 too, which needs no Firefox) |
 
@@ -2620,7 +2621,7 @@ Do this at home: Spotify is for private listening.
 ### G17. Your own software on the box **[HW] [2 PC]**
 
 Covers: RP-244, RW-67, KT-53, KT-54, KT-55, SEC-23
-Needs: the box from a card with a version number, a phone, an `admin` password, and a computer with a 64-bit ARM processor and Fedora 45 on which [Build your own](../packaging/kit/YOUR-OWN.md#build-your-own) has been done
+Needs: the box from a card with a version number, a phone, an `admin` password, a spare SD card, and a computer with a 64-bit ARM processor and Fedora 45 on which [Build your own](../packaging/kit/YOUR-OWN.md#build-your-own) has been done
 with a number higher than the box's. Only the checks of the key and of the signature have been tried, with made-up files.
 
 1. On the phone open **Setup › OV DJ Engine**, and go to **Free software** at the bottom. → The address of the source has the version that the page says at the top, or a commit for a nightly build. Open it with the internet on. → It is there.
@@ -2630,7 +2631,7 @@ with a number higher than the box's. Only the checks of the key and of the signa
 5. Write a card with `make-card.sh` from what you built, and start the box with it. → It starts as a new box.
 6. Run `ls /usr/share/licenses | wc -l` and `less /usr/share/licenses/ovdj-engine/LICENSES-crates.txt` on the box. → Some hundred folders, and a text with the licences' own words.
    Put the card in a computer. → It has **ovdj-firmware.txt**, with U-Boot in it.
-7. Put the old card in, and empty the box as in G15. Log in and run `sudo ovdj-kit key`. → It takes OV DJ's own updates only.
+7. Put the old card in, and empty the box as in G15. Pair the phone again, and send the file of step 3 once more. → "That is not an update from OV DJ": the box has forgotten your key. (Nobody can log in to an emptied box, so `sudo ovdj-kit key` cannot be asked.)
 
 ---
 
@@ -2979,6 +2980,7 @@ Write **OK**, **Fail** or **Skipped**, and a few words.
 | G14 | The v1 box, built and tested | the built box, PA, scoreboard, multimeter, three USB sticks [HW] | |
 | G15 | Empty the box | the box, phone, USB stick [HW] [2 PC] | |
 | G16 | Spotify on a box that is lent out | the box, phone, laptop, Spotify Premium [HW] [2 PC] | |
+| G17 | Your own software on the box | the box, phone, ARM computer with Fedora 45, spare SD card [HW] [2 PC] | |
 | H1 | Install | Engine computer, Windows PC [HW] [2 PC] | |
 | H2 | Use it with Engine | Engine computer, Windows PC, USB stick [HW] [2 PC] | |
 | H3 | The Stream Deck on Windows | Engine computer, Windows PC, deck [HW] [2 PC] | |
