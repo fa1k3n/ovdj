@@ -1218,8 +1218,9 @@ function main() {
   };
   // A key held down is one press (#885). The browser clicks the button again at each repeat of Enter, and a shortcut would start, stop,
   // start…; and Who scored?, which the first press opened, would take the next for its answer, or a 1 held down for 11.
+  // Esc stops the music once, and does not go on to close what is open (#963).
   addEventListener('keydown', e => {
-    if (!e.repeat || !(e.key === 'Enter' && e.target.closest('button') || who && /^([0-9]|Enter)$/.test(e.key))) return;
+    if (!e.repeat || !(e.key === 'Escape' || e.key === 'Enter' && e.target.closest('button') || who && /^([0-9]|Enter)$/.test(e.key))) return;
     e.preventDefault(); e.stopImmediatePropagation();
   }, true);
   // Esc is Fade out, over this too (#697); with nothing to stop it closes
@@ -2114,7 +2115,7 @@ function main() {
     else if (!$('menu').hidden) $('menu').hidden = true;
     else if (local.edit) { local.edit = null; render(); }
     else if (hand || picked) { letGo(); picked = null; render(); }
-    else if (!e.repeat && role !== 'viewer' && !e.target.matches('input:not([type=range]):not([type=checkbox]),textarea,select') && document.body.classList.contains('heard')) $('stop').click();
+    else if (role !== 'viewer' && !e.target.matches('input:not([type=range]):not([type=checkbox]),textarea,select') && document.body.classList.contains('heard')) $('stop').click();
   });
 
   let timeNow = '';   // the clock as the score shows it, for the editor
@@ -3779,24 +3780,37 @@ function main() {
   });
   // While a button in the lists is held down nothing is drawn there: rows that come or go would move it from under the finger, and the
   // press would be lost (#884). What has changed meanwhile is drawn after the click.
-  let drawnUp = [], heldDown = 0, tooLong = false;
+  let drawnUp = [], press = null, heldDown = 0, tooLong = false;   // press: what began it, the pointer's id or the space bar
   const drawIn = (ms, held) => { clearTimeout(heldDown); heldDown = setTimeout(() => { heldDown = 0; tooLong = !!held; if (!$('drawer').hidden) drawDrawer(); }, ms); };
   // by the space bar too, which presses when it is let go of; should the end never be told, after 5 s. Another song may stand there then, so
-  // a press that lasts longer counts no more (#941).
+  // a press that lasts longer counts no more (#941). Only its own end ends it: not another key, or a second finger (#963).
   for (const id of ['dqueue', 'dclips']) {
     for (const begin of ['pointerdown', 'keydown']) $(id).addEventListener(begin, e => {
-      if (e.repeat) return;
+      if (e.repeat || e.key && e.key !== ' ' || !e.target.closest('button')) return;
+      // a finger or the mouse that is still down goes on being the press; the first finger down is no second one, so the end of the one before was lost
+      if (typeof press === 'number' && e.pointerId !== press && !e.isPrimary) return;
       tooLong = false;
-      if (e.target.closest('button') && (!e.key || e.key === ' ')) drawIn(5000, true);
+      press = e.key || e.pointerId;
+      drawIn(5000, true);
     });
     $(id).addEventListener('click', e => {
       if (!tooLong) return;
-      tooLong = false;
+      if (press === null) tooLong = false;   // else the one that is still down has its click to come
       e.stopImmediatePropagation();
       toast(tr('Held down for too long: nothing was done.'));
     }, true);
   }
-  for (const end of ['pointerup', 'pointercancel', 'keyup']) addEventListener(end, () => { if (heldDown) drawIn(50); });
+  for (const end of ['pointerup', 'pointercancel', 'keyup']) addEventListener(end, e => {
+    if (press === null || (e.key || e.pointerId) !== press) return;
+    press = null;
+    if (heldDown) drawIn(50); else setTimeout(() => { if (press === null) tooLong = false; }, 500);   // the click comes first
+  });
+
+  // an end that is never told, as of what is let go of in another window, presses nothing, and the next press counts: the window is left, or
+  // the mouse moves with no button down. A finger's is known when the next one comes (`isPrimary` above)
+  const lostPress = () => { if (press === null) return; press = null; tooLong = false; if (heldDown) drawIn(50); };
+  addEventListener('blur', lostPress);
+  addEventListener('pointermove', e => { if (e.pointerId === press && !e.buttons) lostPress(); });
 
   /** Under the lane chosen in the drawer: how long it is and what is left (RW-28). */
   function drawLaneTime() {
