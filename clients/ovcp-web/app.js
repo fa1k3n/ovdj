@@ -1765,14 +1765,14 @@ function main() {
   /** A pad's pictogram and colour, by the lane's name. */
   function padIcon(name) {
     const n = (name || '').toLowerCase();
-    if (/horn/.test(n)) return ['horn', /air/.test(n) ? 'var(--yellow)' : 'var(--home)'];
-    if (/away/.test(n)) return ['net', 'var(--acc)'];
+    if (/horn|tuta/.test(n)) return ['horn', /air/.test(n) ? 'var(--yellow)' : 'var(--home)'];
+    if (/away|borta/.test(n)) return ['net', 'var(--acc)'];
     if (/goal|mål/.test(n)) return ['puck', 'var(--home)'];
     if (/pause|break|paus/.test(n)) return ['pause', 'var(--violet)'];
     if (/penalt|utvisning/.test(n)) return ['whistle', 'var(--pink)'];
     if (/power/.test(n)) return ['bolt', 'var(--yellow)'];
     if (/crowd|sfx|publik/.test(n)) return ['burst', 'var(--coral)'];
-    if (/interm|warm|period/.test(n)) return ['loop', 'var(--ok)'];
+    if (/interm|warm|värm|period/.test(n)) return ['loop', 'var(--ok)'];
     if (/drum|clap|trum/.test(n)) return ['drum', 'var(--acc)'];
     if (/cheer|chant|fans/.test(n)) return ['ingame', 'var(--coral)'];
     if (/buzz|bell|klock/.test(n)) return ['bell', 'var(--pink)'];
