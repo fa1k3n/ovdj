@@ -33,7 +33,7 @@ The steps are for the version this file came with: every change to OV DJ changes
 | A Raspberry Pi 4, its power supply and a **spare** SD card (or the box) | part G, C1 steps 8 to 12, C2 and E6 |
 | A computer with a 64-bit ARM processor and Fedora 45, such as another Raspberry Pi | G17 |
 | A computer with Windows 10 or 11 | part H |
-| Spotify Premium and Firefox on the Engine computer | A32 to A35, C16, F3 (G16 and H11 too, which need no Firefox) |
+| Spotify Premium and Firefox on the Engine computer | A32 to A35, C16, F3 (G11, G16 and H11 too, which need no Firefox) |
 
 ### 1.2 Install
 
@@ -823,8 +823,8 @@ open <http://127.0.0.1:8080/fake/goal> or `/fake/timeout` in a browser.
 Covers: DC-97, DC-98, DC-99, DC-102, RP-136
 Needs: the standard game.
 
-1. Press **Home goal** in **In-game**. → No chip on it, as it goes over to nothing. Press **Fade out**. (A shortcut that is too low for a chip and its
-   name never has one: use the size that the shortcuts have from the start.)
+1. Press **Home goal** in **In-game**. → No chip on it, as it goes over to nothing. Press **Fade out**. (A low shortcut has a chip
+   only if it is wide: use the size that the shortcuts have from the start, here and in step 3.)
 2. In **Set list**, right-click **Home goal** and press **Edit lane…**. Under **Goes over to**, press **Break music**. → **Crossfade** and **4 s** are chosen, and
    **Fade to its next song** is gone. Press **Save**. → After the last song of Home goal is a chip with an arrow and "Break music".
 3. In **In-game**, press **Break music**. After 10 seconds, press **Home goal**. → Break music says **NEXT**. Home goal has a chip with
@@ -1271,7 +1271,7 @@ Needs: the standard game, songs on **Home goal** and **Break music**, and a soun
 3. Let it end. → The break music comes back as it did before, at once.
 4. Press the cross. → It is white, and the other shortcuts have a small cross in the corner, or under the icon where the name is beside it. Press **Home goal**. → Both are heard for 4
    seconds while they cross over. Let it end. → The break music comes back with a crossfade too.
-5. Press the pulse. → Shortcuts whose song fits the beat have a pulse in the corner, the others a cross. Press one of each. → The first comes
+5. Press the pulse. → Shortcuts whose song fits the beat have a pulse there, the others a cross. Press one of each. → The first comes
    in on a beat, with the beats together; the other with a crossfade.
 6. Is what you armed always clear before you press? Would you have armed the wrong one in a game?
 7. Go through every page while it plays, and stop and start it on each. → The bar is on all of them, at the same place, and nothing on the
@@ -2565,6 +2565,10 @@ nowhere but to its probes, no music plays, and nobody has earbuds in.
 - 10c. **Earbuds.** Choose **Headphones**, and play a song with the earbuds beside your ears first. → **Pass**: a comfortable level. If not, write down which way: `headphones` in `levels` gets another number.
 - 10d. **It holds.** With **Headphones** chosen, switch the box off and on, and pull the sound card out and put it back. → **Pass**: the same level each time, and never a loud moment. The box's
   display shows the choice for some seconds when it is changed, and **Setup › Sound** has the same on the phone and the laptop.
+- 10e. **Louder asks first** (#912). Take the earbuds off and out, and connect an amplifier or a mixer with its volume turned down. Choose **Mic (−40)**, play a song, and choose **Line (−10)**.
+  → **Pass**: it asks "Music plays, and this is louder", and the list still says **Mic (−40)**. Press **Cancel**. → **Pass**: nothing has changed. Choose **Line (−10)** again and press **Change to Line (−10)**.
+  → **Pass**: the list says **Line (−10)**, and it is louder. Choose **Line (+4)**. → **Pass**: it asks again. Press **Change to Line (+4)**. → **Pass**: the list says so. It is louder only if 10b measured more there.
+  Choose **Mic (−40)**. → **Pass**: it is lower at once, with no question. Do it on the laptop and on the phone. Then choose the level for what the box is plugged into.
 
 **The headphones** (#773). Needs headphones in the laptop, and OV DJ Desktop paired with the box. Nothing is written in the box's `default.toml` first.
 - 11a. **They are there.** On the laptop, in **Setup › Sound › Headphones**, switch on **On this computer** and choose the headphones. → **Pass**: it says **Ready**, and **PFL** on a lane is no longer gray.
@@ -2831,6 +2835,7 @@ Every requirement that no test above covers, and why.
 | RP-221 | A disk that stops answering silences no other song | Needs a stick that is worn out in the right way. Automatic, also with real sound. G14 step 13 (a stick that is pulled out) is the nearest by hand. |
 | RP-236 | Whoever has not paired cannot fill Engine's log | Needs a program that guesses PINs, or connects, without end. Automatic. |
 | RP-246 | The log says why each connection ended | It is in Engine's log, and on no screen. Automatic |
+| DC-201 | A PIN is not lost when the connection ends before its answer | The connection has to end in the moment between the two. Automatic. C1 step 14 tries the same on a phone. |
 
 ### The box and its security
 
