@@ -482,10 +482,10 @@ function run(c, p) {
       if (op === 'SCAN') return [ok(201), JSON.stringify([{ name: 'Norrvik Arena', signal: 88, needs: 'password' }, { name: 'Norrvik Guest', signal: 71, needs: 'nothing' }, { name: 'Staff', signal: 50, needs: 'login' }, { name: 'Kiosk', signal: 22, needs: 'password' }])];
       if (op === 'OWN' && p[3] === 'password1') return ['403 NETWORK ERROR one of the first passwords that are guessed: choose another'];
       const wrong = op === 'JOIN' && p[3] && p[3] !== 'COUNTRY' && p[3] !== 'venue1234';
-      if (op === 'OWN') Object.assign(kit, { wifi: 'own', venue: null, address: '10.42.0.1', error: null }, p[2] && p[2] !== 'COUNTRY' ? { own: p[2], password: p[3], new: false } : {});
-      else if (!wrong) Object.assign(kit, { wifi: 'venue', venue: p[2], address: '192.168.7.31', new: false, error: null });
+      if (op === 'OWN') Object.assign(kit, { wifi: 'own', venue: null, address: '10.42.0.1', error: null, error_id: null }, p[2] && p[2] !== 'COUNTRY' ? { own: p[2], password: p[3], new: false } : {});
+      else if (!wrong) Object.assign(kit, { wifi: 'venue', venue: p[2], address: '192.168.7.31', new: false, error: null, error_id: null });
       const at = p.indexOf('COUNTRY', 3); if (at > 0) kit.country = p[at + 1];
-      if (wrong) kit.error = `the kit could not join ${p[2]}, and makes its own network again`;
+      if (wrong) Object.assign(kit, { error: `could not join ${p[2]}, so Engine makes its own network again: check the password`, error_id: 'network.join', error_values: { name: p[2] } });
       setTimeout(() => { refuseUntil = Date.now() + 2500; for (const c of clients) c.sock.destroy(); }, 300);
       return [ok(202)];
     }

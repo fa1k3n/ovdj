@@ -23,9 +23,9 @@ Item {
     property var filled: ({ songs: 0, lanes: [], demo: false })
     property var asked: ({}) // the lanes it has sent songs to: their songs come a moment later
     property string note: ""
-    readonly property var main: OvcpViews.lanes.filter(l => Songs.MAIN.indexOf(l.name.toLowerCase()) >= 0)
-    readonly property var breaks: main.find(l => l.name.toLowerCase() === "break music") || null
-    readonly property var first: main.find(l => l.name.toLowerCase() === "home goal") || null
+    readonly property var main: OvcpViews.lanes.filter(l => Songs.MAIN.indexOf(GameTypes.standardName(l.name)) >= 0) // whatever language they were loaded in
+    readonly property var breaks: main.find(l => GameTypes.standardName(l.name) === "break music") || null
+    readonly property var first: main.find(l => GameTypes.standardName(l.name) === "home goal") || null
     readonly property bool noSongs: { OvcpViews.songsRev; return up && !OvcpViews.library("").some(s => !s.spotify && !s.venue && !s.away) }
     readonly property var empty: main.filter(l => !l.songs.length)
 
@@ -97,7 +97,7 @@ Item {
         const lanes = empty.filter(l => !asked[l.addr])
         const taken = []
         for (const l of OvcpViews.lanes) for (const s of l.songs) taken.push(s.clip)
-        const plan = Songs.choose(lanes.map(l => l.name), songs, taken)
+        const plan = Songs.choose(lanes.map(l => GameTypes.standardName(l.name)), songs, taken)
         const names = filled.lanes.slice()
         let n = filled.songs
         for (let i = 0; i < lanes.length; ++i) {

@@ -252,7 +252,7 @@ async fn a_kit_changes_its_network_and_its_own_wifi_lets_nobody_in() {
     let is = ["wifi", "venue", "address", "error"].map(|k| on_its_way[k].as_str());
     assert_eq!(is, [Some("venue"), Some("Norrvik Arena"), None, None]);
     assert_eq!(phone.next().await, "101 NETWORK");
-    assert!(phone.next().await.contains(r#""error":"the kit could not join Norrvik Arena""#));
+    assert!(phone.next().await.contains(r#""error":"could not join Norrvik Arena, so Engine makes its own network again: check the password""#));
     phone.send("NETWORK OWN Rink password1\r\n").await;
     assert_eq!(phone.next().await, "403 NETWORK ERROR one of the first passwords that are guessed: choose another", "RP-226");
     phone.send("NETWORK OWN COUNTRY no\r\n").await;
@@ -392,7 +392,11 @@ async fn what_a_kit_said_before_a_join_is_not_told_while_it_joins() {
         heard.push((v["wifi"].clone(), v["error"].as_str().unwrap_or("").to_string()));
     }
     assert_eq!(heard[0], ("venue".into(), String::new()), "on its way");
-    assert_eq!(heard[1], ("own".into(), "the kit could not join Norrvik Arena".into()), "and then why not, with nothing in between");
+    assert_eq!(
+        heard[1],
+        ("own".into(), "could not join Norrvik Arena, so Engine makes its own network again: check the password".into()),
+        "and then why not, with nothing in between"
+    );
 }
 
 /// How loud a box's sound card is: asked of the kit, told to every screen, also when it was changed on the box itself; and nowhere but on a box.

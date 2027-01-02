@@ -995,13 +995,16 @@ Needs: the standard game.
 
 1. In **Setup › Look**, open **Language** and choose **Svenska**. → Everything is in Swedish at once: the menu, the buttons and this page.
    The names of the shortcuts stay as they are.
-2. Look at every view. → No text is cut, and no English is left, but the names of shortcuts and game types.
+2. Look at every view. → No text is cut, and no English is left, but the names of the shortcuts that were loaded in English. The **Set list**'s two
+   groups are **Musik** and **Effekter**.
 3. In **Match**, play a shortcut without a song. → The message is in Swedish.
 4. Give **Break music** only songs whose files you then take out of the music folder, and play it. → The bar at the top says in Swedish
    that none of its songs can be played. Put the files back.
 5. Quit and start. → It is still in Swedish.
 6. Under **Språk**, choose **English**, and then the first in the list: **As the computer**, with its language after it. → English, and then the
    computer's own language.
+7. Choose **Svenska** again, save your setup, and load **Hockey**, **Vanlig match** and **F10 poolspel** in turn under **Setup › Matchtyp**. →
+   Their descriptions and all their shortcuts are in Swedish. Load your own setup again.
 
 ---
 
@@ -2281,8 +2284,8 @@ Covers: RP-122, RP-223, RP-232, RW-33, RW-55, DC-183, DC-188, KT-28, SEC-34, SEC
 Needs: G3, opened as `http://ovdj.local`, a Wi-Fi you know, and for step 3 OV DJ Desktop on a laptop on that Wi-Fi.
 
 1. In **Setup › Network**, press **The venue's**. → The networks near you.
-2. Choose yours, write a **wrong** password and press **Join**. → Within about a minute the kit's own network is back, and the screen says what went
-   wrong.
+2. Choose yours, write a **wrong** password and press **Join**. → Within about a minute the kit's own network is back, and the screen says that the
+   network could not be joined and to check the password, in its own language.
 3. Do it again with the right password. Join the same network with the phone, and open <http://ovdj.local>. → It goes on by itself
    to `https` at the box's address, with nothing to press (#835). The browser warns: choose to see more, and to go on. It asks for the PIN: the display shows it, or
    `sudo ovdj-kit pin`. **On an iPhone, write down whether it gets in**, and what it says if not (#664). Open the page anew. → No PIN.

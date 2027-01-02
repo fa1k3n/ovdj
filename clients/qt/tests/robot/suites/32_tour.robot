@@ -119,6 +119,9 @@ It Sets Up The Same In Swedish
     Choose Language    sv
     Client Setting Should Be    language    sv
     Stop Client
+    # a new server, which gets its shortcuts from an app in Swedish (#910)
+    Stop OVCP Server
+    Start OVCP Server Without Lanes
     Start With The Tour
     Text Should Be    tour-step    1 av 7    timeout=6s
     Click    tour-next
@@ -127,14 +130,20 @@ It Sets Up The Same In Swedish
     Text Should Be    tour-next    Nästa
     Click    tour-next
     Text Should Be    tour-title    Lägg låtar på dem
+    Text Should Contain    tour-text    Hemmamål
     Take Screenshot    tour-sv-songs
     Click    tour-next
-    OVCP Log Should Contain    → LOADBG 1-60
+    FOR    ${lane}    IN    1-10    1-20    1-40    1-50    1-60
+        OVCP Log Should Contain    → LOADBG ${lane}
+    END
     Click    tour-next
+    Text Should Contain    tour-text    Pausmusik spelar vidare av sig själv
     Take Screenshot    tour-sv-setlist
     Click    tour-next
     Click    tour-next
     Text Should Be    tour-title    Du är klar    timeout=6s
+    Text Should Contain    tour-text    Pausmusik
+    Text Should Contain    tour-text    Hemmamål
     Wait Until Still    tour-title
     Take Screenshot    tour-sv-end
 
