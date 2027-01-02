@@ -1748,7 +1748,7 @@ Needs: C1, and the sound effects of A6.
 Covers: RW-08, RW-28
 Needs: C1.
 
-1. Press **Media**. → A panel with the songs. Choose **Break music** under **Shortcut**. → What is cued and coming up, how long it is and
+1. Press **Media**. → A panel with the songs. Choose **Break music** under **Shortcut**. → The songs under **Next and after it**, how long it is and
    what is left.
 2. Search a song under **Library** and press **+ Add**. → It is last in the list, and in the desk's Set list.
 3. Press **Remove** on it. → It is gone.
@@ -1847,7 +1847,7 @@ Needs: C1, a song with a cover and one without. For step 3: Spotify (A32).
    cover after a moment. Away goal has a made-up picture.
 2. Play **Home goal**. → The cover is beside the song's name at the top too. Press other shortcuts while covers are still coming.
    → They play at once.
-3. Put a Spotify song on **Penalty**. → Its cover and its real title, not "Spotify track".
+3. Put a Spotify song on **Penalty**. → Its cover and its real title, not "Spotify song".
 4. Load the session `UAT` again.
 
 ---
