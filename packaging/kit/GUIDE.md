@@ -44,7 +44,7 @@ developer.spotify.com, with the redirect URI `http://127.0.0.1:8898/login`.
 3. Press **I understand, log in**, and sign in on Spotify's page. That page then does not load: copy its address and paste it in Setup.
 
 The login is your device's. You are logged out when the box restarts, after 6 hours without a Spotify song, and when your device
-has been away for 4 hours. If the box is your own, tick **Keep me logged in on this box**. Before you lend it: **Log out**.
+has been away for 4 hours. If the box is your own, tick **Keep me logged in here**. Before you lend it: **Log out**.
 
 ## The list of what was played
 

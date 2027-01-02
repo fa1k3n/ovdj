@@ -23,6 +23,17 @@ concurrency:
 env:
   CARGO_INCREMENTAL: 0
   CARGO_TERM_COLOR: never
+  # dnf that hangs on a mirror stood until the job was cancelled, and said nothing (#1016). The packages are fetched within 3 minutes, three times at the
+  # most, what is there already is kept, and then they are installed. In a step: eval "$TOOLS"; tools git tar
+  TOOLS: |
+    tools() {
+      grep -q '^minrate' /etc/dnf/dnf.conf || printf 'timeout=15\nminrate=100k\nretries=3\n' >> /etc/dnf/dnf.conf
+      for n in 1 2 3; do
+        timeout 180 dnf -y install --downloadonly "$@" && { dnf -y -q install "$@"; return; }
+        echo "::warning::dnf did not fetch the packages (try $n of 3)"
+      done
+      return 1
+    }
 
 jobs:
   # Every crate with all its features, in one build: nothing that is tested without them is left out. Without them it is tested in full.yml.
@@ -40,7 +51,7 @@ jobs:
     steps:
       - name: Tools
         run: >
-          dnf -y -q install git tar zstd cargo rust gcc-c++ cmake alsa-lib-devel hidapi-devel pkgconf-pkg-config
+          eval "$TOOLS"; tools git tar zstd cargo rust gcc-c++ cmake alsa-lib-devel hidapi-devel pkgconf-pkg-config
       - uses: actions/checkout@v4
       - name: Tests
         run: cargo test --locked --workspace --all-features
@@ -56,7 +67,7 @@ jobs:
     steps:
       - name: Tools
         run: >
-          dnf -y -q install git tar zstd ccache cargo rust gcc-c++ cmake ninja-build alsa-lib-devel hidapi-devel pkgconf-pkg-config
+          eval "$TOOLS"; tools git tar zstd ccache cargo rust gcc-c++ cmake ninja-build alsa-lib-devel hidapi-devel pkgconf-pkg-config
           qt6-qtbase-devel qt6-qtdeclarative-devel qt6-qttools-devel
           python3 nodejs google-noto-sans-fonts google-noto-sans-mono-fonts
       - uses: actions/checkout@v4
@@ -143,7 +154,7 @@ jobs:
     steps:
       - name: Tools
         run: >
-          dnf -y -q install git tar zstd cargo rust clippy rustfmt ShellCheck python3 gcc-c++ cmake alsa-lib-devel pkgconf-pkg-config
+          eval "$TOOLS"; tools git tar zstd cargo rust clippy rustfmt ShellCheck python3 gcc-c++ cmake alsa-lib-devel pkgconf-pkg-config
       - uses: actions/checkout@v4
       - name: What latency is compared with (#274)
         run: python3 bench/latency/test_measure.py

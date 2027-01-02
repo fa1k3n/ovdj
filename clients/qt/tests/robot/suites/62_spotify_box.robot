@@ -17,7 +17,7 @@ The Login Is This Device's, And It Is Asked Whether To Keep It
     Log In Here
     Text Should Be    spotify-more    This device's Spotify
     Should Be Visible    spotify-keep
-    Text Should Contain    spotify-keep-why    Off: you are logged out when the box restarts
+    Text Should Contain    spotify-keep-why    Off: you are logged out when Engine restarts
     Take Screenshot    spotify-box-mine
 
 Another Device Cannot Keep It, But Can Log Out

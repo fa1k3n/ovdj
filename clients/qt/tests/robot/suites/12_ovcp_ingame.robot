@@ -385,6 +385,27 @@ Nothing Lies Over A Name However Low The Shortcuts Are
     END
     [Teardown]    Run Keywords    Screenshot If Failed    AND    Few Shortcuts Again
 
+The Covers Of A Mix Are Left Out Where The Name Needs The Line
+    [Documentation]    #1034: on a low shortcut they stood behind the end of a long name.
+    [Tags]    DC-23    DC-62
+    OVCP Send    LANE ADD 2-50 "A Greeting To All Who Came By Bus From Far Away Tonight"
+    FOR    ${n}    IN RANGE    51    59
+        OVCP Send    LANE ADD 2-${n} "Greeting ${n}"
+    END
+    OVCP Send    LOADBG 2-50 pause/organ-loop LENGTH 3000 AT 1
+    OVCP Send    LOADBG 2-50 pause/warmup-mix LENGTH 9000 AUTO MIX 1500 AT 2
+    Resize Window    1440    1040
+    Should Be Visible    ovcp-pad-mix-2-50
+    Should Not Overlap    ovcp-pad-mix-2-50    ovcp-pad-name-2-50
+    Take Screenshot    mix-high
+    FOR    ${high}    IN    700    640
+        Resize Window    1440    ${high}
+        Should Not Be Visible    ovcp-pad-mix-2-50
+        Should Be Visible    ovcp-pad-name-2-50
+        Take Screenshot    mix-low-${high}
+    END
+    [Teardown]    Run Keywords    Screenshot If Failed    AND    Few Shortcuts Again
+
 Low Shortcuts Say How They Go Over And Where The One That Plays Goes
     [Documentation]    #907: the sign of an armed crossfade stands under the icon when the name is beside it; the chip of what
     ...               comes at the end of the song is there when there is height for it and the name.
@@ -408,6 +429,8 @@ Low Shortcuts Say How They Go Over And Where The One That Plays Goes
         ${pad}=    Get Property    ovcp-pad-1-10    height
         Log    ${high}: a shortcut is ${pad} high    console=True
         Take Screenshot    low-signs-${high}
+        # where the chip goes: only the highest of these has room for it under the name (#1034)
+        IF    ${high} == 768    Should Not Be Visible    ovcp-pad-then-1-10
     END
     Should Not Be Visible    ovcp-pad-then-1-10
     Resize Window    1440    1040
