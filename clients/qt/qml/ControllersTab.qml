@@ -14,7 +14,9 @@ Column {
     property var dev: null
     readonly property var row: Controls.list.find(r => set && r.id === set.id) || ({ id: 0, kind: "", name: "", device: "", serial: "", on: false, there: false, error: "" })
     spacing: 14
-    onOpenChanged: if (!open) { Controls.stopLearning(); adding = false }
+    // Not at once: it is in the middle of the tabs' change, which goes by what the controllers say (#1017).
+    onOpenChanged: if (!open) Qt.callLater(rest)
+    function rest() { if (!open) { Controls.stopLearning(); adding = false } }
     Component.onCompleted: show()
     Binding { target: Controls; property: "looking"; value: c.open && c.offers }
     Connections { target: Controls; function onChosenChanged() { c.show() } }

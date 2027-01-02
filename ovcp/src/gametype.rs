@@ -1274,6 +1274,7 @@ mod tests {
                 ("1-20".into(), "Break music", true, true, 2000, true),
                 ("1-30".into(), "Power play", false, false, 0, true),
                 ("1-40".into(), "Penalty", false, false, 0, true),
+                ("1-45".into(), "Organ", false, false, 0, true),
                 ("1-50".into(), "Away goal", false, false, 0, true),
                 ("1-60".into(), "Home goal", false, false, 0, true),
                 ("2-10".into(), "Crowd SFX", false, false, 0, true),
