@@ -1,7 +1,6 @@
 #include "ovcpclient.h"
 #include "language.h"
 #include "ovcpline.h"
-#include "ovcprules.h"
 
 #include <utility>
 #include <QCryptographicHash>
@@ -518,7 +517,7 @@ void OvcpClient::pairByPassword(const QString &password, const QString &user) {
         if (m.code == 503)
             refused(tr("Too many wrong passwords. It is closed for a while, at most an hour. A PIN still works."));
         else if (m.refusal == "refused.last_admin") {
-            const QString why = OvcpRules::refusalReason(m.head);
+            const QString why = OvcpLine::refusalReason(m.head);
             refused(why.at(0).toUpper() + why.mid(1) + ".");
         } else if (!m.ok())
             refused(user.isEmpty() ? tr("Wrong password.") : tr("Wrong name or password."));

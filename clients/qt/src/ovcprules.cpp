@@ -1173,10 +1173,7 @@ QString gameTypeFile(const QString &name) {
 }
 
 QString refusalReason(const QString &head) {
-    QString s = head;
-    s.remove(QRegularExpression("^\\d+ "));
-    s.remove(QRegularExpression("^\\S+ (ERROR|FAILED) ?"));
-    return s;
+    return OvcpLine::refusalReason(head);
 }
 
 QString mayNot(const OvcpMessage &m) {

@@ -7,7 +7,8 @@ use ovdj_names::{Message, msg};
 
 use crate::core::{Core, Run, streams};
 use crate::line::{
-    Addr, Command, GAIN_MAX, GAIN_MIN, LaneOp, MAX_PERIOD, MAX_SCORE, MatchOp, OutputOp, PFL, ServiceOp, SessionOp, StreamingOp, UserOp, VenueOp, name_ok,
+    Addr, Command, GAIN_MAX, GAIN_MIN, LaneOp, MAX_PERIOD, MAX_SCORE, MatchOp, OutputOp, PFL, ServiceOp, SessionOp, StreamingOp, UserOp, VenueOp,
+    name_ok,
 };
 use crate::words::MAX_MIX;
 
