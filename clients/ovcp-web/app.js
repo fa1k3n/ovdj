@@ -2410,7 +2410,7 @@ function main() {
   const sheetOn = () => S.show.score && !!SITES[feedOf(S.match, S.ovr, 'matchdata').adapter];
   const SHEET_LEAST = 170, PADS_LEAST = 112;   // two rows of low shortcuts, and that there is more below them
   const sheetMax = () => Math.max(SHEET_LEAST, $('stage').clientHeight - 230);
-  let room = null, sheetOver = false;
+  let room = null, sheetOver = false, sheetIs = '';
   /**
    * The most the sheet can have, so that the shortcuts, Announce and the transitions are whole above it (#987). Not on a phone held upright.
    * An announcement never changes it: Announce stays under the finger that is to end it.
@@ -2430,11 +2430,12 @@ function main() {
   const sheetHeight = () => Math.max(SHEET_LEAST, Math.min(sheetMost(), sheetMax(), local.sheet.h || sheetDefaultHeight(innerHeight)));
   /**
    * How the sheet is shown. Open, in a window too low for it beside the shortcuts, it is folded, or over the page when it was opened there
-   * (`sheetOver`): what was chosen is kept for a higher window.
+   * (`sheetOver`): what was chosen is kept for a higher window. Behind another page nothing has a size: it is as it was there (#1014).
    */
   function sheetMode() {
-    if (local.sheet.mode !== 'open' || innerWidth < 600 || innerHeight >= 500 && sheetMost() >= SHEET_LEAST) { sheetOver = false; return local.sheet.mode; }
-    return sheetOver ? 'max' : 'collapsed';
+    if (local.view !== 'game') return sheetIs || local.sheet.mode;
+    if (local.sheet.mode !== 'open' || innerWidth < 600 || innerHeight >= 500 && sheetMost() >= SHEET_LEAST) { sheetOver = false; return sheetIs = local.sheet.mode; }
+    return sheetIs = sheetOver ? 'max' : 'collapsed';
   }
   function openSheet() { local.sheet.mode = 'open'; sheetOver = true; sheetMode(); }   // over the page only where there is no room now
   function drawSheet() {

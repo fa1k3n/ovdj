@@ -1881,9 +1881,27 @@ try {
     assert.equal(await p.evaluate(() => JSON.parse(localStorage.getItem('rinkdj.sheet')).mode), 'open');
     await p.setViewportSize({ width: 900, height: 900 }); await sleep(120);
     assert.equal(await shown(), 'open', 'high again');
+    // an event that comes while Setup is shown is counted, and does not open the sheet, though another device announces (#1014)
+    for (const [w, h] of [[900, 500], [820, 600], [1024, 540], [1280, 520]]) {
+      await p.click('#dock [data-tab=events]'); await sleep(80);   // seen: nothing is counted
+      await p.setViewportSize({ width: w, height: h }); await sleep(120);
+      assert.equal(await shown(), 'collapsed', `${w} × ${h}`);
+      await p.click('#nav-setup'); await hook('/fake/timeout'); await sleep(200);
+      await hook('/fake/announce?on=true'); await sleep(120);
+      await p.click('#nav-game'); await sleep(120);
+      assert.equal(await shown(), 'collapsed', `${w} × ${h}, an event in Setup, announcing`);
+      assert.equal(await p.textContent('#badge'), '1', `${w} × ${h}, the event is counted`);
+      await hook('/fake/announce?on=false'); await p.waitForSelector('#ann:not(.on)');
+      // opened over the page it is so after Setup, and an event there
+      await p.click('#dock [data-tab=home]'); await sleep(80); assert.equal(await shown(), 'max');
+      await p.click('#nav-setup'); await hook('/fake/timeout'); await sleep(200); await p.click('#nav-game'); await sleep(120);
+      assert.equal(await shown(), 'max', `${w} × ${h}, over the page after an event in Setup`);
+      await p.click('#dock [data-size=collapsed]');
+      await p.setViewportSize({ width: 900, height: 900 }); await sleep(120);
+    }
     await c.close();
     // Announce stays under the finger, and the sheet is as it was after Setup, phones too
-    for (const locale of ['en-GB', 'sv-SE']) for (const [w, hs] of [[360, [660, 676, 684, 700, 740]], [390, [660, 680, 686, 700, 715, 740]], [600, [660, 700, 740]], [900, [600, 640, 660, 700]], [1280, [500, 540, 560, 600]]]) {
+    for (const locale of ['en-GB', 'sv-SE']) for (const [w, hs] of [[360, [660, 676, 684, 700, 740]], [390, [660, 680, 686, 700, 715, 740]], [600, [660, 700, 740, 760]], [900, [600, 640, 660, 700]], [1280, [500, 540, 560, 600]]]) {
       const c = await browser.newContext({ viewport: { width: w, height: 900 }, timezoneId: TZ, hasTouch: true, locale }), p = await c.newPage();
       await p.goto(BASE + '/'); await p.waitForSelector('#conn.ok'); await p.waitForSelector('#pads .pad.playing'); await p.waitForSelector('#dock .strip');
       await p.click('#dock [data-tab=home]'); await sleep(120);
