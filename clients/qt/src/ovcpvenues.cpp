@@ -173,7 +173,7 @@ void OvcpVenues::find(const QString &clip) {
 }
 
 void OvcpVenues::match(const QString &clip, const QString &track) {
-    ask(QString("STREAMING MATCH %1 %2").arg(OvcpLine::quote(clip), track.isEmpty() ? QString("NONE") : OvcpLine::quote(track)), tr("Not a track of Spotify's"));
+    ask(QString("STREAMING MATCH %1 %2").arg(OvcpLine::quote(clip), track.isEmpty() ? QString("NONE") : OvcpLine::quote(track)), tr("Not a song on Spotify"));
     m_search.clear();
     emit searchChanged();
 }
