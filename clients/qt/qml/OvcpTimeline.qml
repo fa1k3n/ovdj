@@ -667,7 +667,8 @@ Item {
                         // a lane that gets shorter at a drop stays under the hand (#311), until it is scrolled back or zoomed
                         property real kept: 0
                         onMovementStarted: opening.stop()
-                        onContentXChanged: if (kept) kept = Math.min(kept, contentX + width)
+                        function less() { if (kept) kept = Math.min(kept, contentX + width) }
+                        onContentXChanged: if (kept) Qt.callLater(less) // after the change: a shorter lane moves it, and its width goes by this (#974)
                         flickableDirection: Flickable.HorizontalFlick
                         boundsBehavior: Flickable.StopAtBounds
                         ScrollBar.horizontal: ScrollBar { height: 6; policy: strip.contentWidth > strip.width ? ScrollBar.AsNeeded : ScrollBar.AlwaysOff }

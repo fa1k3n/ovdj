@@ -15,12 +15,15 @@ Column {
     readonly property bool daysOk: Admin.isDay(from.text) && Admin.isDay(to.text) && from.text <= to.text
     // whose songs were played in what is chosen (#403)
     readonly property string span: !open || !at || (what === "days" && !daysOk) ? "" : JSON.stringify([what === "game" ? at.game : 0, what === "days" ? from.text : "", what === "days" ? to.text : ""])
-    onSpanChanged: if (span) Admin.sponsorsIn(...JSON.parse(span))
+    // after the tab, or what is chosen, has changed: what is asked is told at once, and the tabs go by it too (#974)
+    function ask() { if (span) Admin.sponsorsIn(...JSON.parse(span)) }
+    function read() { if (open) Admin.refresh() }
+    onSpanChanged: Qt.callLater(ask)
     property string sponsor: ""     // empty: each of them
     readonly property string forOne: Admin.sponsors.some(s => s.name === sponsor) ? sponsor : ""
     spacing: 14
-    onOpenChanged: if (open) Admin.refresh()
-    Component.onCompleted: if (open) Admin.refresh()
+    onOpenChanged: Qt.callLater(read)
+    Component.onCompleted: Qt.callLater(read)
 
     component Says: Column {
         property var is

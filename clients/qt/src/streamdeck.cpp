@@ -510,7 +510,7 @@ void StreamDeck::key(int key, bool down) {
         const QString play = does.size() == 1 && does[0].startsWith("PLAY ") && does[0].count(' ') == 1 ? does[0].mid(5) : QString();
         if (v.fn(at) == "commands" || play.isEmpty() || !m_game->askScorer(play)) {
             m_game->dropAsking();
-            send(does, v.fn(at) == "commands" ? at : -1);
+            send(does, v.fn(at) == "commands" ? at : -1, !pad.isEmpty()); // Fade out and Stop now are no press of what they stop
         }
     }
     draw();
@@ -564,17 +564,17 @@ void StreamDeck::bringBack() {
         });
 }
 
-void StreamDeck::send(const QStringList &commands, int key) {
+void StreamDeck::send(const QStringList &commands, int key, bool pad) {
     if (key >= 0)
         m_failed.remove(key);
     const int press = key >= 0 ? ++m_presses[key] : 0;
     for (const QString &c : commands) {
-        m_game->starting(c);
+        m_game->pressed(c, pad);
         m_link->press(c, [self = QPointer<StreamDeck>(this), c, key, press](const OvcpMessage &m) {
             if (m.ok())
                 return;
             if (self)
-                self->m_game->starting(c, true);
+                self->m_game->refusedPress(c);
             // the server said no: a key of one's own says so for a moment, with the first error; the others show the
             // state as it is
             qWarning("Stream Deck: %s: %s", qPrintable(c), qPrintable(m.head));
