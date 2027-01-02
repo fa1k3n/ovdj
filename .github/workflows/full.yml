@@ -250,7 +250,7 @@ jobs:
     needs: wanted
     if: needs.wanted.outputs.run == 'true' && !inputs.nightly
     runs-on: ubuntu-latest
-    timeout-minutes: 10
+    timeout-minutes: 15   # three tries of 3 minutes for the tools (#1016)
     container: registry.fedoraproject.org/fedora:45
     steps:
       - name: Tools
