@@ -347,7 +347,7 @@ static QPair<QString, QString> soundLook(const QString &name) {
     };
     if (has({"air"}))
         return {"play", "warn"};
-    if (has({"horn"}))
+    if (has({"horn", "tuta"}))
         return {"play", "home"};
     if (has({"drum", "clap", "trum"}))
         return {"play", "acc"};
@@ -365,9 +365,9 @@ QPair<QString, QString> laneLook(const QString &name) {
     auto has = [&](std::initializer_list<const char *> ws) {
         return std::any_of(ws.begin(), ws.end(), [&](const char *w) { return n.contains(QString::fromUtf8(w)); });
     };
-    if (has({"horn"})) // a goal horn is a horn
+    if (has({"horn", "tuta"})) // a goal horn is a horn
         return soundLook(name);
-    if (has({"away"}))
+    if (has({"away", "borta"}))
         return {"goal", "away"};
     if (has({"goal", "mål"}))
         return {"goal", "home"};
@@ -379,7 +379,7 @@ QPair<QString, QString> laneLook(const QString &name) {
         return {"pp", "warn"};
     if (has({"crowd", "sfx", "publik"}))
         return {"puck", "warm"};
-    if (has({"interm", "warm", "period"}))
+    if (has({"interm", "warm", "värm", "period"}))
         return {"zamboni", "ok"};
     return soundLook(name);
 }
