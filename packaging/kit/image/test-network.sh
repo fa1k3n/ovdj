@@ -76,7 +76,8 @@ def listen():
     while not over.is_set():
         try: record.append(s.recv(65535))
         except OSError: pass
-t = threading.Thread(target=listen); t.start(); time.sleep(0.5)
+# a daemon: else a check that fails below leaves the test hanging (#1036)
+t = threading.Thread(target=listen, daemon=True); t.start(); time.sleep(0.5)
 def way(plain, tls):
     s = socket.create_connection((host, tls if encrypted else plain), 5)
     if not encrypted: return s
@@ -88,7 +89,8 @@ said = f.readline(); assert b"201 PAIR OK" in said, said
 token = json.loads(f.readline())["token"]
 s = way(80, 443); body = b"THE-UPDATE-FILE" * 50
 s.sendall(b"POST /update HTTP/1.1\r\nHost: ovdj.local\r\nAuthorization: Bearer %s\r\nContent-Length: %d\r\n\r\n%s" % (token.encode(), len(body), body))
-answer = s.recv(9999); assert b"not paired" not in answer, answer
+# the first to pair is the Admin, who may send it (#924). The second sends it too, for the record, and is refused
+answer = s.recv(9999); assert (b"not paired" in answer) != encrypted, answer
 time.sleep(0.5); over.set(); t.join()
 all = b"".join(record); assert len(all) > 2000, "nothing was recorded"
 print(*[w for w, x in (("PIN", pin.encode()), ("token", token.encode()), ("update", b"THE-UPDATE-FILE")) if x in all])

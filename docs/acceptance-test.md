@@ -1677,7 +1677,7 @@ Engine runs on the laptop. Phone and laptop are on the same Wi-Fi. Find the lapt
 
 ### C1. Open it and pair **[HW]**
 
-Covers: DC-93, DC-191, RP-28, RP-29, RP-30, RP-233, RP-235, RW-18, RW-57, SEC-7, SEC-9, SEC-18, SEC-19, RW-62, SEC-8, SEC-21
+Covers: DC-93, DC-191, RP-28, RP-29, RP-30, RP-233, RP-235, RP-245, RW-18, RW-57, RW-68, SEC-7, SEC-9, SEC-18, SEC-19, RW-62, SEC-8, SEC-21
 Needs: a phone or a tablet, and the standard game. For steps 8 to 12 a box and one more phone.
 
 1. On the phone, open `http://LAPTOP-ADDRESS:5271/`. → **Pair this device**. It shows and does nothing before that.
@@ -1700,6 +1700,9 @@ Needs: a phone or a tablet, and the standard game. For steps 8 to 12 a box and o
     **Keep this device**. → **Kept**. Then **Forget…** under its cog. → It asks first; then that phone asks for a PIN at once.
 13. On a paired phone, open the same address in a second tab. → That one works. The first says that OV DJ Web is open in another tab, and neither goes on and off. Press **Use it here** in the
     first. → It works, and the other one waits. Close the one that works. → The other goes on by itself.
+14. Forget the phone on the laptop, and ask for a new PIN. Write it and a name on the phone, turn its Wi-Fi off, press **Pair**, and turn the Wi-Fi on again within half
+    a minute. → It pairs by itself and stays connected. Load the page again. → No PIN is asked for.
+15. Lock the phone for 10 seconds, and for two minutes, and open it each time. → It is connected, at the most after a few seconds.
 
 ### C2. What each role may do **[HW] [2 PC]**
 
@@ -2266,7 +2269,7 @@ Needs: a Raspberry Pi 4, a spare SD card, a USB sound card, a network cable, and
 
 ### G2. Play from a phone **[HW]**
 
-Covers: RP-217, RP-226, RP-234, SP-16, KT-27, KT-39, SEC-1, SEC-18, RP-238, RP-239, DC-194, DC-195, SEC-16, SEC-17, SEC-20, RP-245, DC-199, SEC-71
+Covers: RP-217, RP-226, RP-234, SP-16, KT-27, KT-39, SEC-1, SEC-18, RP-238, RP-239, DC-194, DC-195, SEC-16, SEC-17, SEC-20, RP-247, DC-199, SEC-71
 Needs: G1. The Pi, its sound card and a phone. The box's display if there is one. A laptop from step 6, and one more computer with OV DJ Desktop
 for steps 8, 9 and 11.
 
@@ -2838,6 +2841,7 @@ Every requirement that no test above covers, and why.
 | RP-169, RP-170 | Too many connections, too long lines, one that does not read, and lines that are not UTF-8 | Automatic: programs that misbehave, made for the test. |
 | RP-221 | A disk that stops answering silences no other song | Needs a stick that is worn out in the right way. Automatic, also with real sound. G14 step 13 (a stick that is pulled out) is the nearest by hand. |
 | RP-236 | Whoever has not paired cannot fill Engine's log | Needs a program that guesses PINs, or connects, without end. Automatic. |
+| RP-246 | The log says why each connection ended | It is in Engine's log, and on no screen. Automatic |
 
 ### The box and its security
 

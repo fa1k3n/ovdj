@@ -1477,7 +1477,7 @@ mod tests {
     }
 
     /// Whoever has a password of their own, and logs in between the guesses, is closed out as everybody is.
-    /// Requirements: RP-239, RP-245.
+    /// Requirements: RP-239, RP-247.
     #[test]
     fn a_right_password_does_not_hide_the_wrong_ones_at_another() {
         let boxed = || {
@@ -1545,7 +1545,7 @@ mod tests {
         assert_eq!(p.password_shut("a", 0), (0, false));
     }
 
-    /// Requirements: RP-245.
+    /// Requirements: RP-247.
     #[test]
     fn a_users_name_has_nothing_unseen_at_its_ends() {
         for name in ["Vera", "Åsa Öst", "Bench 2"] {
