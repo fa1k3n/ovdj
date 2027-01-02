@@ -427,6 +427,17 @@ try {
     // somebody else changes it meanwhile: what was asked is not asked any more
     await page.selectOption('#level', 'line+4'); await page.waitForSelector('#levelask', { state: 'visible' });
     await fetch(BASE + '/fake/level?is=mic'); await is('Mic (−40)');
+    // nor after a lost connection, when it was changed meanwhile (#1046); unchanged, it still is
+    const gone = async level => {
+      await page.selectOption('#level', 'line+4'); await page.waitForSelector('#levelask', { state: 'visible' });
+      await fetch(BASE + '/fake/drop?ms=1500'); await page.waitForSelector('#conn:not(.ok)', { state: 'attached' });
+      if (level) await fetch(BASE + '/fake/level?is=' + level);
+      await page.waitForSelector('#conn.ok', { state: 'attached', timeout: 20000 });
+    };
+    await gone(null); await page.waitForTimeout(500); assert.equal(await page.isVisible('#levelask'), true, 'the same question');
+    await page.tap('#levelno'); await is('Mic (−40)');
+    await gone('line-10'); await is('Line (−10)');
+    await fetch(BASE + '/fake/level?is=mic'); await is('Mic (−40)');
     await fetch(BASE + '/fake/stop?lane=1-60'); await page.waitForSelector('#stopnow', { state: 'hidden' });
     await page.selectOption('#level', 'line-10'); await is('Line (−10)');
     await page.context().close();

@@ -25,7 +25,7 @@ Rectangle {
                 objectName: "venue-song-says"
                 anchors.verticalCenter: parent.verticalCenter
                 width: parent.width - acts.width - 12; wrapMode: Text.WordWrap; elide: Text.ElideNone; px: 13; color: Rink.ink
-                text: box.picked ? qsTr("The venue plays its own file. Here you hear the Spotify track you picked.")
+                text: box.picked ? qsTr("The venue plays its own file. Here you hear the Spotify song you picked.")
                                  : qsTr("This song is at the venue. You can plan with it now. To hear it here, pick it on Spotify.")
             }
             Row {
