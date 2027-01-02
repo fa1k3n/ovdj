@@ -2655,7 +2655,7 @@ with a number higher than the box's. Only the checks of the key and of the signa
 
 Covers: RP-248, KT-56, SEC-72
 Needs: the box as in G12, with a song of your own, a saved session, a game type of your own, a Spotify Client ID, an Engine password, a user, a paired phone, OV DJ Desktop on a laptop that is paired with it, and an `admin` password.
-Only parts of it have been tried, with a made-up display and button. G15 is the test of the other reset.
+It has been tried in parts only, with a made-up display and button, and with a real Engine in a container; never on a box. G15 is the test of the other reset.
 
 1. Switch the box off. Hold the button, and switch on. → When the display has been lit for 5 seconds it asks **Nollställa login?**, and says to let go for this and for how long to hold to delete it all. Is there time to read it?
 2. Let go, wait a few seconds, and press the button once. → It goes on to **Klar**. The phone is in, and so is the laptop.
