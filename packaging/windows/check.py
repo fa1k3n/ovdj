@@ -9,6 +9,7 @@ import ctypes
 import json
 import os
 import pathlib
+import re
 import socket
 import subprocess
 import sys
@@ -103,6 +104,12 @@ silent(installer, "/CURRENTUSER")
 for f in (app / "ovdj-desktop.exe", app / "vcruntime140.dll", app / "LICENSE.txt", start_menu, box / "ovdj-engine.exe", box / "ovdj-tray.exe", box / "web/index.html", autostart):
     assert f.exists(), f
 print("ok it installs, without an administrator")
+# a crate that each has on Windows, and a licence's own words (#994)
+for f, crate in ((app / "LICENSES-crates.txt", "\ncpal "), (box / "LICENSES-crates.txt", "\ntokio "), (box / "LICENSES-crates-tray.txt", "\nwindows-sys ")):
+    text = f.read_text(encoding="utf-8")
+    assert crate in text and "Permission is hereby granted" in text, f
+assert re.search(r"\n6\.\d+\.\d+\s*$", (app / "qt-LICENSE.txt").read_text(encoding="utf-8")), "Qt's version is not with its licence"
+print("ok the licences of what is built in are there")
 
 # as on a user's computer: nothing of the build on the way to the libraries
 clean = {k: v for k, v in os.environ.items() if not k.upper().startswith("QT")}

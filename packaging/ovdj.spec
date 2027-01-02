@@ -160,6 +160,7 @@ packaging/licences.py ovdj-engine %{engine_features} >LICENSES-crates.txt
 %if %{with desk}
 %cmake -S clients/qt -G Ninja -DBUILD_TESTING=ON
 %cmake_build
+packaging/licences.py ovdj-desktop-sound >LICENSES-crates-desktop.txt
 %else
 packaging/kit/samples.py kit
 %endif
@@ -227,7 +228,7 @@ install -Dm644 packaging/kit/hardware/wireplumber.conf %{buildroot}%{_datadir}/o
 
 %if %{with desk}
 %files -n ovdj-desktop
-%license LICENSE OFL-Barlow.txt clients/qt/fonts/OFL.txt
+%license LICENSE OFL-Barlow.txt clients/qt/fonts/OFL.txt LICENSES-crates-desktop.txt
 %doc README-desktop.md
 %{_bindir}/ovdj-desktop
 %{_datadir}/applications/ovdj-desktop.desktop

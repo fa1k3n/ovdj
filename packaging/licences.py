@@ -3,7 +3,7 @@
 
     packaging/licences.py CRATE [FEATURES] >LICENSES-crates.txt
 
-CRATE is one of this repository's, such as ovdj-engine, with its FEATURES as cargo takes them. A crate that has no text in it is listed as that, with its licence's name."""
+CRATE is one of this repository's: ovdj-engine, ovdj-desktop-sound (what OV DJ Desktop has built in) or ovdj-tray, with its FEATURES as cargo takes them. A crate that has no text in it is listed as that, with its licence's name."""
 
 import json, pathlib, subprocess, sys
 
@@ -14,7 +14,7 @@ CODE = (".rs", ".py", ".c", ".h", ".cc", ".cpp", ".hpp", ".lua", ".toml", ".json
 def texts(folder):
     """The files of a crate that are licences, also of what it has brought in from others, deeper down"""
     found = [f for f in folder.rglob("*") if f.is_file() and f.suffix.lower() not in CODE and (f.name.lower().startswith(NAMES) or f.parent.name.lower() in ("licenses", "licences", "license", "licence"))]
-    return [(str(f.relative_to(folder)), t) for f in sorted(found) if (t := f.read_text(encoding="utf-8", errors="replace").strip())]
+    return [(f.relative_to(folder).as_posix(), t) for f in sorted(found) if (t := f.read_text(encoding="utf-8", errors="replace").strip())]
 
 
 def crates(meta, name):
@@ -52,4 +52,5 @@ def main(name, features=""):
 if __name__ == "__main__":
     if len(sys.argv) not in (2, 3):
         sys.exit(__doc__)
+    sys.stdout.reconfigure(encoding="utf-8")  # also on Windows, which has another of its own
     main(*sys.argv[1:])

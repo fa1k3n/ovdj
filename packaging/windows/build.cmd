@@ -1,7 +1,7 @@
 @echo off
 rem Builds OV DJ Desktop (#143) and OV DJ Engine (#144) on Windows, runs their tests and makes the installer in dist\.
 rem   packaging\windows\build.cmd QT [VERSION]     QT: such as C:\Qt\6.10.3\msvc2022_64
-rem Needs Visual Studio's C++ tools, CMake, Ninja, Rust and Inno Setup 6.
+rem Needs Visual Studio's C++ tools, CMake, Ninja, Rust, Python and Inno Setup 6.
 setlocal
 if "%~1"=="" (echo usage: build.cmd QT [VERSION] & exit /b 2)
 set "QT=%~f1"
@@ -36,6 +36,10 @@ copy /y clients\qt\fonts\OFL.txt dist\ovdj-desktop\OFL-Antonio.txt >nul || exit 
 copy /y clients\ovcp-web\fonts\OFL.txt dist\ovdj-desktop\OFL-Barlow.txt >nul || exit /b 1
 copy /y packaging\windows\hidapi-LICENSE.txt dist\ovdj-desktop >nul || exit /b 1
 copy /y packaging\windows\opus-LICENSE.txt dist\ovdj-desktop >nul || exit /b 1
+copy /y packaging\windows\qt-LICENSE.txt dist\ovdj-desktop >nul || exit /b 1
+"%QT%\bin\qtpaths.exe" --qt-version >>dist\ovdj-desktop\qt-LICENSE.txt || exit /b 1
+rem the licences of the crates that are built in, with their texts (#994)
+python packaging\licences.py ovdj-desktop-sound >dist\ovdj-desktop\LICENSES-crates.txt || exit /b 1
 
 rem the box: the server, its tray program and the web screen
 rem the C runtime is built in, so that these two need no library beside them
@@ -52,6 +56,8 @@ copy /y target\release\ovdj-tray.exe dist\ovdj-engine >nul || exit /b 1
 copy /y ovcp\default.example.toml dist\ovdj-engine\default.toml >nul || exit /b 1
 copy /y LICENSE dist\ovdj-engine\LICENSE.txt >nul || exit /b 1
 copy /y packaging\windows\opus-LICENSE.txt dist\ovdj-engine >nul || exit /b 1
+python packaging\licences.py ovdj-engine server,sound,media,ovr,spotify,mcp >dist\ovdj-engine\LICENSES-crates.txt || exit /b 1
+python packaging\licences.py ovdj-tray >dist\ovdj-engine\LICENSES-crates-tray.txt || exit /b 1
 copy /y packaging\lua-LICENSE.txt dist\ovdj-engine >nul || exit /b 1
 copy /y stretch\signalsmith\LICENSE.txt dist\ovdj-engine\signalsmith-stretch-LICENSE.txt >nul || exit /b 1
 copy /y stretch\signalsmith\signalsmith-linear\LICENSE.txt dist\ovdj-engine\signalsmith-linear-LICENSE.txt >nul || exit /b 1
