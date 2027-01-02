@@ -31,6 +31,8 @@
 
 /// How long one may take to agree on the encryption: where it may be that there is none, and where there is.
 static constexpr int AgreeMs = 2500, SureMs = 10000;
+/// For how long a PIN without an answer is asked with again: a little less than the minute that Engine remembers its answer.
+static constexpr qint64 AskAgainMs = 55000;
 
 /// A keepalive is not anybody's press: it is never late.
 static constexpr qint64 NoPress = -1;
@@ -404,6 +406,13 @@ void OvcpClient::hello() {
                     emit accessChanged();
                 if (m_access != "none")
                     begin();
+                else if (const Asked &a = m_askedIn; !a.req.isEmpty() && !m_pending.contains(a.req)) {
+                    // by itself only to the very one that the PIN was written for: another may have come between
+                    if (a.address == m_address && a.secure == m_secure && a.key == (m_secure ? m_key : QString()) && m_clock.elapsed() - a.at < AskAgainMs)
+                        sendPin();
+                    else
+                        m_askedIn = {};
+                }
             });
 }
 
@@ -488,17 +497,35 @@ void OvcpClient::pair(const QString &pin) {
     };
     if (!six.match(p).hasMatch())
         return refused(tr("The PIN has 6 digits."));
+    // long and random: whoever has it is told the token again
+    QString req;
+    for (int i = 0; i < 4; ++i)
+        req += QString("%1").arg(QRandomGenerator::system()->generate(), 8, 16, QChar('0'));
+    m_askedIn = {"PAIR " + p + " " + OvcpLine::quote(m_name), req, m_address, m_secure ? m_key : QString(), m_secure, m_clock.elapsed()};
+    if (!sendPin()) {
+        m_askedIn = {};
+        refused(tr("Not connected."));
+    }
+}
+
+/// The connection may end before the answer is there. Then the PIN is spent and this computer has no token, so the same is asked again on the
+/// next connection: Engine knows its REQ, and gives the same answer for a minute (RP-245).
+bool OvcpClient::sendPin() {
+    const auto refused = [this](const QString &why) {
+        setAccess(m_access, why);
+        emit pairRefused();
+    };
     // the token in the reply is kept in handle(), so also after a PAIR from the terminal
-    const QString id = request("PAIR " + p + " " + OvcpLine::quote(m_name), [this, refused](const OvcpMessage &m) {
+    return !request("REQ " + m_askedIn.req + " " + m_askedIn.line, [this, refused, req = m_askedIn.req](const OvcpMessage &m) {
+        if (m_askedIn.req == req) // not another that was written meanwhile
+            m_askedIn = {};
         if (m.code == 503) {
             m_pairClosed.start();
             refused(tr("Too many wrong PINs. Pairing is closed for a while, at most an hour: a device that is in shows how long."));
             emit pairClosedChanged();
         } else if (!m.ok())
             refused(tr("Wrong PIN. Look again: it changes every 5 minutes and after each pairing."));
-    });
-    if (id.isEmpty())
-        refused(tr("Not connected."));
+    }).isEmpty();
 }
 
 void OvcpClient::pairByPassword(const QString &password, const QString &user) {
@@ -662,6 +689,8 @@ QString OvcpClient::send(const QString &line, Callback done, bool keepalive) {
                                            "NETWORK\\s+(?:OWN|JOIN)\\s+(?!" + name + "(?:\\s|$))))\\S.*$", QRegularExpression::CaseInsensitiveOption);
     if (const auto h = secret.match(rest); h.hasMatch())
         rest = h.captured(1) + "…"; // the token, and a password, are for nobody to read
+    static const QRegularExpression pin("^(\\s*PAIR\\s+)(?:[0-9]{6}|[0-9A-Z]{16})(?=\\s|$)", QRegularExpression::CaseInsensitiveOption);
+    rest.replace(pin, "\\1…"); // with its REQ it is as good as the token for a minute
     emit sentLine(rest.size() > 20000 ? rest.left(200) + QString(" … (%1 characters)").arg(rest.size()) : rest, req, keepalive);
     return req;
 }
