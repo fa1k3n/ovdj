@@ -166,7 +166,7 @@ The settings are in `%APPDATA%\ovdj-desktop`, the presets in `Documents\OV DJ`, 
 `%APPDATA%\ovdj`; they stay when the programs are removed. A Stream Deck works here only while Elgato's Stream Deck app is
 closed.
 
-To build it: `packaging\windows\build.cmd C:\Qt\6.10.3\msvc2022_64`, with Visual Studio's C++ tools, CMake, Ninja, Rust,
+To build it: `packaging\windows\build.cmd C:\Qt\6.10.3\msvc2022_64`, with Visual Studio's C++ tools, CMake, Ninja, Rust, Python,
 Inno Setup 6 and Qt.
 
 ## On the laptop (development)

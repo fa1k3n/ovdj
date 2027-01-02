@@ -1,0 +1,12 @@
+OV DJ Desktop uses Qt, https://www.qt.io
+Copyright (C) The Qt Company Ltd. and other contributors.
+
+The Qt libraries in this folder (Qt6*.dll, and those in the folders beside them) are as The Qt Company built them,
+without changes. They are used under the GNU General Public License, version 3: see LICENSE.txt.
+Qt also offers them under the GNU Lesser General Public License, version 3: https://www.gnu.org/licenses/lgpl-3.0.html
+
+What others have written in Qt, and their licences: https://doc.qt.io/qt-6/licenses-used-in-qt.html
+
+Their source: https://download.qt.io/archive/qt/
+It is in the folder of the version that is here:
+
