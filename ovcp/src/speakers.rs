@@ -2012,10 +2012,10 @@ impl<B: Backend> Device for Speakers<B> {
                         self.dev_down(d, msg!("output.gone"));
                     }
                     let dev = &mut self.devs[d];
-                    let there = found.iter().any(|f| f.id == dev.id);
+                    let there = found.iter().any(|f| f.id == dev.id); // never the system's default: it is in no list by that name
                     if there && std::mem::take(&mut dev.away) {
                         dev.tried = None;
-                    } else if !there && dev.stream.is_none() && !std::mem::replace(&mut dev.away, true) && std::mem::take(&mut dev.refused) {
+                    } else if !there && dev.id != "default" && dev.stream.is_none() && !std::mem::replace(&mut dev.away, true) && std::mem::take(&mut dev.refused) {
                         dev.error = Some(msg!("output.gone")); // it was back, could not be opened, and is gone again
                     }
                 }
@@ -2034,7 +2034,7 @@ impl<B: Backend> Device for Speakers<B> {
                     eprintln!("sound: playing on {name} ({})", dev.id);
                     dev.stream = Some(s);
                     dev.output = Output::Ok;
-                    dev.error = None;
+                    (dev.error, dev.refused) = (None, false);
                     dev.name = Some(name);
                     if dev.id == "default" {
                         (dev.on, dev.fell) = (self.backend.default_now(), None);
@@ -3241,13 +3241,38 @@ mod tests {
     #[test]
     fn a_default_that_cannot_be_opened_again_says_why() {
         let fake = Fake::with(&["usb"]);
-        let mut s = Speakers::new(fake.clone(), &[route(1, &[("default", false)])]);
+        // alone, and beside a named one, for which the list is read while the default is closed
+        for more in [&[][..], &[route(2, &[("usb", false)])][..]] {
+            lock(&fake.0).taken.clear();
+            let mut s = Speakers::new(fake.clone(), &[&[route(1, &[("default", false)])][..], more].concat());
+            s.check(0);
+            fake.fail("default");
+            lock(&fake.0).taken.push("default".into());
+            let why = |h: &[(u32, usize, Health)]| h.iter().find(|h| h.0 == 1).and_then(|h| h.2.error.as_ref()).map(|e| e.to_string()).unwrap_or_default();
+            assert_eq!(why(&s.check(10_000)), "The sound output stopped: unplugged");
+            s.check(10_000 + LIST);
+            assert_eq!(why(&s.check(10_000 + RETRY)), "No sound output: the device is busy");
+        }
+    }
+
+    /// Once it was back and busy, and then it was opened: the next loss has its own words (#1006). Requirements: RP-72.
+    #[test]
+    fn a_card_that_was_busy_once_is_lost_as_any_other() {
+        let fake = Fake::with(&["usb"]);
+        let mut s = Speakers::new(fake.clone(), &[route(1, &[("usb", false)])]);
         s.check(0);
-        fake.fail("default");
-        lock(&fake.0).taken.push("default".into());
+        fake.unplug("usb");
+        s.check(10_000);
+        lock(&fake.0).taken.push("usb".into());
+        fake.plug("usb");
+        s.check(10_000 + LIST);
+        lock(&fake.0).taken.clear();
+        s.check(20_000);
+        fake.fail("usb");
+        fake.unplug("usb");
         let why = |h: &[(u32, usize, Health)]| h.first().and_then(|h| h.2.error.as_ref()).map(|e| e.to_string()).unwrap_or_default();
-        assert_eq!(why(&s.check(10_000)), "The sound output stopped: unplugged");
-        assert_eq!(why(&s.check(10_000 + RETRY)), "No sound output: the device is busy");
+        assert_eq!(why(&s.check(30_000)), "The sound output stopped: unplugged");
+        assert!(s.check(30_000 + LIST).is_empty(), "and that stays");
     }
 
     /// The kit plays on the system's default, and its sound card is pulled out (#604). Requirements: RP-72.
