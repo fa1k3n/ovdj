@@ -386,6 +386,9 @@ function whoTyped(players, typed) {
 function padCommand(state, addr) {
   return state === 'playing' ? `STOP ${addr} MIX 800` : `PLAY ${addr}`;
 }
+/** Is a press at `now` only the second half of a double tap (#902)? `at`: when the shortcut was started from this device, until it stops (by a clock that nobody sets). */
+const TWICE_MS = 1000;
+const tappedTwice = (at, now) => now - at < TWICE_MS;   // undefined: no
 /**
  * How long a lane is and what is left of it (#135), from the server's `time`: "4 songs · 5:40 · 2:15 left"; what is left is
  * said once it is less than all. A lane that loops says so instead; "≈" when a song's length is not known. `gone`: the ms
@@ -554,13 +557,18 @@ function planTake(from, mixes, i) { const m = mixes[i]; return m && m.st !== 'p'
 
 /**
  * The pads get 44 (what a finger hits) to 245 px a row, on a phone at least 84; when that does not fit they scroll. `h`: the column's height,
- * `rows`: how many rows of pads. Gives the grid's height, and whether the pads are low: icon and name on a line.
+ * `rows`: how many rows of pads, `name` and `song`: the text sizes, as Setup › Screen has them. Gives the grid's height, and how the pads
+ * are drawn: low (icon and name on a line), mid (a smaller cover), or whole. Both lines of text always have their room (#852): the sums are
+ * those of style.css, the text with its line height and what stands over, under and between.
  */
 const PAD_PHONE = 84, PAD_MIN = 44, PAD_MAX = 245, PAD_GAP = 12, PAD_LOW = 100, LOW_GAP = 8;
-function padLayout(h, rows, phone = false) {
+function padLayout(h, rows, phone = false, name = 23, song = 15) {
   const of = (row, gap = PAD_GAP) => rows * row + (rows - 1) * gap;
-  const height = Math.max(phone ? of(PAD_PHONE) : of(PAD_MIN, LOW_GAP), Math.min(of(PAD_MAX), h));
-  return { height, low: !phone && height < of(PAD_LOW) }; // low ones are closer together, too
+  const text = Math.ceil(1.15 * name + 1.25 * song);
+  const least = phone ? of(Math.max(PAD_PHONE, Math.ceil(49 + 1.25 * (name + song - 8)))) : of(Math.max(PAD_MIN, text - 4), LOW_GAP);
+  const height = Math.max(least, Math.min(of(PAD_MAX), h));
+  const low = !phone && height < of(Math.max(PAD_LOW, 50 + text)); // low ones are closer together, too
+  return { height, low, mid: !phone && !low && height < of(79 + text) };
 }
 
 // ---------- the Game sheet ----------
@@ -691,7 +699,7 @@ function beforeGame(check, up) {
 
 /**
  * What there is to look at in an answer to CHECK, one key for each, as clients/qt gamecheck.cpp: the line, that it is bad, each song that is
- * not found and each output that does not answer. A closed line on In-game comes back when there is one that was not there (#823).
+ * not found, each shortcut without a song and each output that does not answer. A closed line on In-game comes back when there is one that was not there (#823).
  */
 function troubleKeys(check) {
   const keys = new Set();
@@ -700,6 +708,7 @@ function troubleKeys(check) {
     keys.add(c.check);
     if (c.is === 'bad') keys.add(c.check + '!');
     for (const m of c.missing || []) keys.add(`${c.check} ${m.clip}`);
+    for (const e of c.empty || []) keys.add(`${c.check} empty ${e.lane}`);
     for (const o of c.outputs || []) if (o.state !== 'ok') keys.add(`${c.check} ${o.channel}-${o.output}`);
   }
   return keys;
@@ -717,7 +726,7 @@ function coverLayer(url) {
 }
 
 if (typeof module !== 'undefined') {
-  module.exports = { kindOf, qrSvg, whoScored, whoTyped, wrongOwn, networkCommand, gameOn, beforeGame, troubleKeys, stillClosed, feedOf, feedText, split, quote, Framer, anyDucked, announceCommands, stopCommands, padCommand, newGameCommand, resendsItself, stopNowCommands, networkNow,
+  module.exports = { tappedTwice, kindOf, qrSvg, whoScored, whoTyped, wrongOwn, networkCommand, gameOn, beforeGame, troubleKeys, stillClosed, feedOf, feedText, split, quote, Framer, anyDucked, announceCommands, stopCommands, padCommand, newGameCommand, resendsItself, stopNowCommands, networkNow,
     tr, languageOf, setLanguage, told, toldRefusal, stoppableLanes, stopOrder, groupsOf, nextUp, nextEffectAddr, gameTypePreview, gameTypeFile, gameTypeWords, gameTypeIn, refusalReason, laneSound, addToLane, removeFromLane, comingUp, entryNow, cueOnLane, laneMixes, planAdd, planMove, planTake, padLayout, sheetDefaultHeight, personName, readoutOrder,
     lineupState, startOf, waveBars, setupNote, laneTime, laneRuns, standbyPlan, teamsCommand, clockCommand, nextPeriod, nextPeriodText, formatLabel, formatBreak, handsOver, handOverOf, coverLayer, howOver, ARMS, spotifySays, accountOf };
 }
@@ -808,22 +817,56 @@ function main() {
   if (!NAME) { NAME = 'web-' + Math.random().toString(36).slice(2, 8); localStorage.setItem('rinkdj.name', NAME); }
   async function claimName() {
     if (typeof BroadcastChannel === 'undefined') return;
-    const bc = new BroadcastChannel('rinkdj.names'), base = NAME, taken = new Set();
-    let mine = null;
+    const bc = new BroadcastChannel('rinkdj.names'), base = NAME, taken = new Set(), me = Math.random();
+    let mine = null, asking = null;
     bc.onmessage = e => {
       if (e.data.ask && e.data.ask === mine) bc.postMessage({ have: mine });
+      // two that were loaded at once ask for the same: one of them takes it
+      else if (e.data.ask && e.data.ask === asking) { if (me < e.data.me) bc.postMessage({ have: asking }); else taken.add(asking); }
       if (e.data.have) taken.add(e.data.have);
     };
     for (let i = 1; ; i++) {
       const n = i === 1 ? base : `${base}-${i}`;
-      bc.postMessage({ ask: n });
+      asking = n;
+      bc.postMessage({ ask: n, me });
       await new Promise(r => setTimeout(r, 150));
       if (!taken.has(n)) { mine = NAME = n; return; }
     }
   }
   // A screen on another computer is paired once: the server's token, under the name it was paired with.
-  let paired = null;
-  try { paired = JSON.parse(localStorage.getItem('rinkdj.pairing') || 'null'); } catch (e) { /* none */ }
+  const stored = () => { try { return JSON.parse(localStorage.getItem('rinkdj.pairing') || 'null'); } catch (e) { return null; } };
+  let paired = stored();
+  /** Another tab may have paired this browser anew: that pairing is this tab's too. True when it is another one than this tab had. */
+  function follow() {
+    const now = stored();
+    if (!now || paired && now.token === paired.token) return false;
+    paired = now;
+    return true;
+  }
+  // A pairing is one name, and the engine keeps one connection of a name: two tabs of a paired browser would throw each other out
+  // for as long as both are open (#881). The one that was opened or asked for last has it; the others say so and wait.
+  const tabs = typeof BroadcastChannel === 'undefined' ? null : new BroadcastChannel('rinkdj.paired');
+  let here = 0, elsewhere = 0;   // when this tab took the connection; when another one took it, 0 while it is this one's
+  const tellTabs = what => { if (tabs && paired) tabs.postMessage({ name: paired.name, ...what }); };
+  // later than the other tab's, also when the clock has been set back
+  function takeHere() { here = Math.max(Date.now(), here + 1, elsewhere + 1) + Math.random(); elsewhere = 0; tellTabs({ took: here }); }
+  if (tabs) tabs.onmessage = e => {
+    const { name, took, left, asks } = e.data;
+    follow();
+    if (!paired || name !== paired.name) return;
+    if (took > here) { elsewhere = took; pairing = false; $('pairview').hidden = true; if (retry) { clearTimeout(retry); retry = null; } drop(); }
+    else if ((took || asks) && !elsewhere) tellTabs({ took: here });
+    else if (left && left === elsewhere) useHere();   // it was closed: this one goes on by itself
+  };
+  // another tab paired, or forgot it
+  addEventListener('storage', e => {
+    if (e.key !== null && e.key !== 'rinkdj.pairing') return;
+    if (!stored()) { if (elsewhere) location.reload(); } else if (follow()) tellTabs({ asks: true });
+  });
+  function useHere() { if (!stored()) return location.reload(); follow(); takeHere(); backoff = 500; lost = Date.now(); if (!ws && !retry) connect(); render(); }
+  addEventListener('pagehide', () => { if (here && !elsewhere) tellTabs({ left: here }); });
+  addEventListener('pageshow', e => { if (e.persisted && paired) useHere(); });
+  $('usehere').onclick = useHere;
   let access = null;   // full, readonly or none, as HELLO said
   // what it may (#846): viewer, volunteer, dj or admin, as HELLO said. An Engine from before the roles let who had full access do all but see the
   // list of what was played; and `PAIR ROLE` would be a wrong PIN there, so it is sent only to one that `knowsRoles`
@@ -882,6 +925,7 @@ function main() {
     for (const p of pending.values()) p.rej(new Error('disconnected'));
     pending.clear();
     render();
+    if (elsewhere) return;   // another tab has it, until this one is asked for
     if (!lost) lost = Date.now();
     if (!gone) gone = lost;
     if (!retry) { retry = setTimeout(connect, backoff); backoff = Math.min(backoff * 2, 4000); }
@@ -916,6 +960,7 @@ function main() {
     try {
       const h = await send(`HELLO 0.1 ${quote(paired ? paired.name : NAME)}` + (paired ? ` TOKEN ${paired.token}` : ''));
       // The server forgot this screen (UNPAIR): pair again.
+      if (h.code === 503 && follow()) { takeHere(); return drop(); }   // another tab has paired anew meanwhile
       if (h.code === 503) { forgetLocally(); return linkCode ? pairByLink() : showPair(); }
       let said = {};
       try { said = JSON.parse(h.line); } catch (e) { /* an older server */ }
@@ -1007,8 +1052,14 @@ function main() {
   function letIn(p) {
     paired = { name: p.name, token: p.token };
     localStorage.setItem('rinkdj.pairing', JSON.stringify(paired));
+    takeHere();
   }
-  function forgetLocally() { paired = null; localStorage.removeItem('rinkdj.pairing'); }
+  /** Only this tab's own: what another tab has paired since stays. */
+  function forgetLocally() {
+    const now = stored();
+    if (now && paired && now.token === paired.token) localStorage.removeItem('rinkdj.pairing');
+    paired = null;
+  }
   $('pin').oninput = e => { e.target.value = e.target.value.replace(/\D/g, '').slice(0, 6); };
   $('pairform').onsubmit = async e => {
     e.preventDefault();
@@ -1279,6 +1330,8 @@ function main() {
   $('pairother').onclick = () => { $('menu').hidden = true; openOther(); };
   $('forget').onclick = () => { $('menu').hidden = true; asksMe = true; drawAsk(); };
   async function forgetMe() {
+    // the engine has to hear of it, and another tab has the connection
+    if (elsewhere) { useHere(); for (let i = 0; i < 50 && !S.up && !pairing; i++) await new Promise(r => setTimeout(r, 100)); }
     if (!paired) return;
     const r = await send(`UNPAIR ${quote(paired.name)}`).catch(() => null);   // not connected: forgotten here anyway
     // the only Admin stays one (#846): without its token it would come back as less
@@ -1305,6 +1358,7 @@ function main() {
    * server's 60 s), so if the first did arrive it does not run twice. Music commands are never resent by
    * themselves (see resendsItself).
    */
+  const started = {};   // the lanes started from here, until they stop: when (see tappedTwice)
   async function act(cmd, what, key, wait = LATE_MS) {
     const old = key && ND.get(key);
     const again = old && old.cmd === cmd && Date.now() - old.at < REMEMBER_MS;
@@ -1316,9 +1370,12 @@ function main() {
       if (resendsItself(cmd) && !resend.some(r => r.id === id)) resend.push({ id, cmd, at });
     };
     const t = setTimeout(late, wait);
+    const starts = (/^PLAY (\d+-\d+)(?!\d| THEN)/.exec(cmd) || [])[1];
+    if (starts) started[starts] = performance.now();
     try {
       const r = await send(cmd, id);
       clearTimeout(t);
+      if (starts && !r.ok) delete started[starts];
       if (key && ND.get(key)?.id === id) { ND.delete(key); render(); }
       if (r.code === 503) { toast(tr('Not allowed: this device is not paired')); return r; }
       if (/^refused\.(role\.|not_a_volunteers)/.test(r.refusal || '')) { toast(refusalReason(r).replace(/^./, c => c.toUpperCase())); return r; }
@@ -1493,6 +1550,7 @@ function main() {
       const [c, l] = String(b.layer).split('-'), lane = ((S.channels[c] || {}).layers || {})[l];
       if (lane) lane.started = name !== 'END';
     }
+    if (name === 'END' || name === 'PAUSE' || name === 'SUSPEND') delete started[b.layer];   // the next press stops nothing, so it counts
     if (name === 'END') {   // stopped, but heard until it has faded out: its shortcut shows it as long (#266)
       if (b.fade > 0) { S.leaving[b.layer] = { clip: b.clip, until: Date.now() + b.fade }; setTimeout(render, b.fade + 20); }
       else delete S.leaving[b.layer];
@@ -1789,10 +1847,11 @@ function main() {
     document.body.dataset.sport = S.sport || '';
     // not found for a while: say what to look at, and look again on a press (#148)
     const since = mmss(gone ? Date.now() - gone : 0);
-    const away = !S.up && !pairing && lost > 0 && (moving !== null || refused > 2 || Date.now() - lost > AWAY_MS);
+    $('elsewhere').hidden = !elsewhere;
+    const away = !S.up && !elsewhere && !pairing && lost > 0 && (moving !== null || refused > 2 || Date.now() - lost > AWAY_MS);
     $('away').hidden = !away;
     $('awaytxt').textContent = refused > 2 ? tr('This browser does not let {web} reach {engine} on this network. Let {engine} make its own Wi-Fi, join that here, and open {address} there.', { address: 'http://ovdj.local', ...NAMES }) : moving ? tr('{engine} moves to the Wi-Fi "{name}". Join that network here too, then look again.', { name: moving, ...NAMES }) : tr('{engine} has not been found for {time}. Is it on, and is this device on its network?', { time: since, ...NAMES });
-    $('down').hidden = S.up || pairing || away;
+    $('down').hidden = S.up || elsewhere || pairing || away;
     document.body.classList.toggle('offline', !S.up);
     $('down').textContent = wasUp ? tr('Offline — reconnecting… {engine} has been gone for {time}. The screen shows what it last knew.', { time: since, ...NAMES }) : tr('Connecting to {product}… The screen shows what it last knew.', NAMES);
     const conn = $('conn');
@@ -1935,11 +1994,14 @@ function main() {
     if (local.view !== 'game') return;
     const col = $('padcol'), n = lanes().length;
     const rows = Math.max(1, Math.ceil((n + 1) / padsAcross()));
-    const L = padLayout(col.clientHeight, rows, innerWidth < 600);
+    const root = getComputedStyle(document.documentElement), size = v => parseFloat(root.getPropertyValue(v));
+    // a phone on its side has no height for the tall ones
+    const L = padLayout(col.clientHeight, rows, innerWidth < 600 && innerHeight >= 500, size('--padname'), size('--padtrack'));
     const pads = $('pads');
     pads.style.gridTemplateRows = `repeat(${rows},minmax(0,1fr))`;
     pads.style.height = L.height + 'px';
     pads.classList.toggle('low', L.low);
+    pads.classList.toggle('mid', L.mid);
     // Announce is never taller than the pads; the transitions and the slider sit right under it.
     $('ann').style.maxHeight = Math.max(110, Math.min(col.clientHeight, L.height)) + 'px';
   }
@@ -2217,7 +2279,9 @@ function main() {
     const f = len ? Math.min(1, pos / len) : 0;
     $('nptitle').className = '';
     $('nptitle').textContent = title(fg.clip);
-    $('nplane').textContent = (top.lane.name || '') + (fg.paused ? ` · ${tr('Paused')}` : '');
+    // a long name gives way to the song and its time, and never takes Paused with it (#893)
+    const name = document.createElement('span'); name.textContent = top.lane.name || '';
+    $('nplane').replaceChildren(name, fg.paused ? ` · ${tr('Paused')}` : '');
     $('nptm').textContent = `${mmss(pos)} / ${mmss(len)}`;
     const bars = wave.querySelectorAll('i');
     bars.forEach((b, i) => b.classList.toggle('p', (i + 0.5) / bars.length < f));
@@ -2506,7 +2570,7 @@ function main() {
       if (!e.target.closest('#ann, #duck, .slider, .arms')) dropWho();   // something else is wanted; to talk meanwhile is not
     }
     if (pad) {
-      if (askWho(pad)) return;
+      if (tappedTwice(started[pad.dataset.play], performance.now()) || askWho(pad)) return;
       act(padCommand(pad.dataset.st, pad.dataset.play), `${pad.querySelector('b').textContent}`, pad.dataset.key).then(r => { if (r && !r.ok) flash(pad); });
       return;
     }
@@ -3352,7 +3416,7 @@ function main() {
 
   // ---------- Setup › Game type (#49): load one (a preview, then confirm), save this setup as one ----------
   // The game types shipped with the screen (gametypes/index.json), read once.
-  const GT = { list: null, prev: null, busy: false };
+  const GT = { list: null, prev: null, busy: false, show: false };
   async function shippedGameTypes() {
     if (GT.list) return GT.list;
     try { GT.list = await (await fetch('gametypes/index.json')).json(); } catch (e) { GT.list = []; }
@@ -3393,19 +3457,25 @@ function main() {
       const [a, b, c, d] = html.split('\u0000');
       morph($('gtprev'), a); $('gtnowtxt').innerHTML = b; morph($('gtnow'), c); morph($('gtlist'), d);
     }
+    if (GT.show) { GT.show = false; $('gtprev').scrollIntoView({ block: 'start' }); }
     if (!$('gtname').value && document.activeElement !== $('gtname')) $('gtname').value = (S.session && S.session.name) || '';
+  }
+  /** Draw what Load says, and have it in sight: on a phone it is far above the list it was pressed in (#903). */
+  function showPreview() {
+    GT.show = true;
+    render();
   }
   /** The preview of a game type file's text: the server says what it would do (GAMETYPE CHECK), changing nothing. */
   async function previewGameType(text) {
     let gt;
-    try { gt = JSON.parse(text); } catch (e) { GT.prev = { error: tr('Not a game type file: {why}', { why: e.message }) }; render(); return; }
+    try { gt = JSON.parse(text); } catch (e) { GT.prev = { error: tr('Not a game type file: {why}', { why: e.message }) }; showPreview(); return; }
     // the desktop app's own part of its preset files (#88): never the server's
     if (gt && typeof gt === 'object') delete gt.client;
     const json = JSON.stringify(gt);
     const r = await act(`GAMETYPE CHECK ${json}`, tr('Game type'), null, 8000);
     if (!r) return;
     GT.prev = r.ok ? { ...gameTypePreview(gt, JSON.parse(r.line)), json } : { error: refusalReason(r) || `${r.code}` };
-    render();
+    showPreview();
   }
   /** Load it: every pad replaced, all or nothing. What the music folder lacks is listed. */
   async function loadGameType(json, name) {
@@ -3414,10 +3484,11 @@ function main() {
     try {
       const r = await act(`GAMETYPE LOAD ${json}`, tr('Load game type'), null, 8000);
       if (!r) return;
-      if (!r.ok) { GT.prev = { title: (name ? tr('{name} WAS NOT LOADED', { name }) : tr('THE GAME TYPE WAS NOT LOADED')).toUpperCase(), error: r.code === 403 && (r.refusal === 'gametype.stop_music' || /stop the music/.test(r.text)) ? tr('Stop the music first: a game type loads only while nothing plays.') : refusalReason(r) }; render(); return; }
+      if (!r.ok) { GT.prev = { title: (name ? tr('{name} WAS NOT LOADED', { name }) : tr('THE GAME TYPE WAS NOT LOADED')).toUpperCase(), error: r.code === 403 && (r.refusal === 'gametype.stop_music' || /stop the music/.test(r.text)) ? tr('Stop the music first: a game type loads only while nothing plays.') : refusalReason(r) }; showPreview(); return; }
       const done = JSON.parse(r.line);
       const missing = (done.missing || []).map(m => m.title || m.clip);
       GT.prev = { done: true, name: done.name, missing };
+      GT.show = true;
       toast(tr('{name} loaded', done));
       refresh();
     } finally { GT.busy = false; }
@@ -3724,5 +3795,6 @@ function main() {
   // The line-up has no event: read it again every 30 s while a game is followed (the server re-reads OVR's page).
   setInterval(() => { if (S.up && sheetOn() && S.ovr.game) loadRoster(); }, 30000);
   render();
-  claimName().then(connect);
+  if (paired) takeHere();
+  claimName().then(() => { if (!elsewhere) connect(); });
 }

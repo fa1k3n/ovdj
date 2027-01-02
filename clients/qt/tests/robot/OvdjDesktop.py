@@ -756,6 +756,11 @@ class OvdjDesktop:
         self._call("wheel", name=name, by=float(by), modifier=modifier, fingers=bool(fingers), at=float(at))
 
     @keyword
+    def a_double_tap_is(self, ms):
+        """How soon after the first a press of a shortcut is a double tap, in ms; 0: never, for a test that presses faster than anybody."""
+        self._call("twice", ms=int(ms))
+
+    @keyword
     def pinch(self, name, by, at=0.5):
         """Two fingers on a touchpad over the item, `by` times as far apart as they began."""
         self._call("pinch", name=name, by=float(by), at=float(at))

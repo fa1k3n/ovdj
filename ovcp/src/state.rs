@@ -146,6 +146,9 @@ pub struct SavedMatch {
     /// The period as the site had it (#870), for a clock that goes on by hand; left out when it is the format's, as the teams are.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub span: Option<(u32, u32)>,
+    /// The clock or the period was set by hand since the site said that (#999): another format then has its own periods.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub clock_set: bool,
     /// The teams set by hand (#77); left out when none, so older files and their fingerprints stay as they were.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub home: Option<SavedTeam>,
@@ -643,6 +646,7 @@ pub fn apply_match(game: &mut Game, m: &SavedMatch) -> Vec<crate::core::Event> {
     if !game.by_site() || !game.connected {
         game.time = GameTime { score: m.score, period: m.period, clock: m.clock.clone(), span: m.span, ..GameTime::default() };
         game.from = None;
+        (game.clock_set, game.halted) = (m.clock_set, false);
     }
     // OVR's names come before those by hand while it feeds a section, so they can come back as they were.
     game.hand = (m.home.as_ref().map(SavedTeam::team), m.away.as_ref().map(SavedTeam::team));

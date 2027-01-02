@@ -91,6 +91,7 @@ One Press Does Two Things At Once
     OVCP Log Should Contain    → AUTOMATION RUN 1
     # the next press stops the music, and runs nothing
     Item Property Should Be    ovcp-pad-s1    st    playing
+    Sleep    1s    # sooner it is a double tap (#902)
     Click    ovcp-pad-s1
     OVCP Log Should Contain    → STOP 1-20
     ${log}=    OVCP Log

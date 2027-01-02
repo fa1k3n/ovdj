@@ -47,6 +47,7 @@ An Entrance Cuts In And The Winner's Theme Is There Again
     Click    ovcp-pad-entrance1
     Text Should Contain    ovcp-np-title    Make Some Noise
     # it ends, and the intermission music stays away
+    Sleep    1s    # sooner it is a double tap (#902)
     Click    ovcp-pad-entrance1
     Text Should Be    ovcp-np-title    Nothing playing
     Sleep    1.5s

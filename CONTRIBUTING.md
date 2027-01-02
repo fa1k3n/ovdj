@@ -17,11 +17,15 @@ For people and for AI sessions alike.
 | [docs/where-to-start.md](docs/where-to-start.md) | Common tasks, the files that each touches, and its tests |
 | [docs/decisions/](docs/decisions/README.md) | Why it is as it is |
 | [docs/architecture/](docs/architecture/README.md) | The parts, the layers and the loops |
-| [ovcp/README.md](ovcp/README.md) | OVCP, the protocol, and OV DJ Engine |
+| [ovcp/OVCP.md](ovcp/OVCP.md) | OVCP, the protocol: every command and event, as it is on main |
+| [ovcp/README.md](ovcp/README.md) | OV DJ Engine: its setup, its files, and the index of its pages |
 | [requirements/](requirements/README.md) | What OV DJ must do, and the tests that check it |
 | [docs/gui-guide.md](docs/gui-guide.md) | How the screens look and behave |
 | [docs/names.md](docs/names.md) | What everything is called, in English and Swedish. A new name is put there in the same pull request |
 | [docs/acceptance-test.md](docs/acceptance-test.md) | What is tried by hand |
+
+**A change to OVCP** (a command, an event, a key in the state, a refusal's code) changes [the reference](ovcp/OVCP.md) in the same pull request: in its one
+place, not beside it. What is only proposed is an issue, and is never written there.
 
 ## Check before you push
 
@@ -49,3 +53,16 @@ independent reviewer uses it too.
     ([the review of #899](https://github.com/fa1k3n/ovdj/pull/899)).
 11. **Nothing new grows `ovcp/src/core.rs`, `ovcp/src/hub.rs` or `clients/ovcp-web/app.js`:** new code goes in a module of its own, until they are
     split ([#933](https://github.com/fa1k3n/ovdj/issues/933)).
+
+## What CI tests
+
+| | When | What |
+|---|---|---|
+| **The smoke test** (`.github/workflows/ci.yml`) | every push to a pull request, and main. A pull request waits for it: under 5 minutes | rustfmt and clippy, the Rust tests with all features, OV DJ Web in a browser, that OV DJ Desktop starts with every page, shellcheck, what the requirements point at |
+| **The full run** (`full.yml`) | every night, before anything is built. On a pull request that changes OVCP, who gets in, the box, the crates or CI itself, or has the label **full run**; it does not wait for it | the smoke test, and: aarch64, each feature alone, Desktop's unit tests and Robot suites, Windows, the kit, ten minutes of `bench/hardening/fuzz.py`, known vulnerabilities, the requirements' pages. As information: coverage, qmllint, types in the web screen |
+| **The nightly build** (`nightly.yml`) | every night with new commits | the full run first. Where that is red nothing is built, and an issue says so |
+
+**So a fault that the smoke test does not see can reach main,** and the night finds it. Run what your change touches before you push, such as the Robot suites of the page you changed, or ask for the full run:
+
+    gh pr edit NUMBER --add-label "full run"
+    gh workflow run full.yml --ref BRANCH
