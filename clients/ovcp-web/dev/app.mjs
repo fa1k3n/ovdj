@@ -377,7 +377,7 @@ try {
     for (const p of [page, phone, late]) await p.context().close();
   });
 
-  await check('RW-52 a box\'s output level: chosen after what it is plugged into, louder from the headphones asks first, and only a box has it', async () => {
+  await check('RW-52 a box\'s output level: chosen after what it is plugged into, louder from the headphones or while music plays asks first, and only a box has it', async () => {
     const page = await open(390, 844), sent = async () => [...(await (await fetch(BASE + '/fake/log')).text()).matchAll(/"cmd":"(OUTPUTLEVEL [^"]+)"/g)].map(m => m[1]);
     await page.goto(BASE + '/'); await page.waitForSelector('#conn.ok');
     await page.tap('#nav-setup'); await page.tap('#soundtab'); await page.waitForSelector('#level option', { state: 'attached' });
@@ -399,6 +399,10 @@ try {
     assert.equal(await page.textContent('#levelyes'), 'Change to Line (+4)');
     await shot(page, 'level-louder');
     assert.ok(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth), 'it fits a phone');
+    // the list has what is on until the answer is yes (#912)
+    assert.equal(await now(), 'Headphones');
+    assert.match(await page.textContent('#levelsays'), /^Low,/);
+    assert.match(await page.textContent('#levelask'), /take the earbuds off first/);
     await page.tap('#levelno'); await is('Headphones');
     await page.selectOption('#level', 'line-10'); await page.tap('#levelyes'); await is('Line (−10)');
     assert.equal((await sent()).at(-1), 'OUTPUTLEVEL LINE-10');
@@ -407,7 +411,24 @@ try {
     await fetch(BASE + '/fake/level?is=mic'); await is('Mic (−40)');
     await fetch(BASE + '/fake/level?fails=1'); await page.selectOption('#level', 'line+4');
     await page.waitForFunction(() => /output level was not changed/.test(document.body.textContent)); await is('Mic (−40)');
-    await fetch(BASE + '/fake/level?fails=0&is=line-10');
+    // while music plays every step up asks, and a step down never does (#912)
+    await fetch(BASE + '/fake/level?fails=0&is=mic'); await is('Mic (−40)');
+    await fetch(BASE + '/fake/play?lane=1-60&clip=goals/rock-the-rink&now=1'); await page.waitForSelector('#stopnow', { state: 'visible' });
+    const before = (await sent()).length;
+    for (const [from, to, name] of [['Mic (−40)', 'line-10', 'Line (−10)'], ['Line (−10)', 'line+4', 'Line (+4)']]) {
+      await page.selectOption('#level', to); await page.waitForSelector('#levelask', { state: 'visible' });
+      assert.equal(await now(), from, 'the old one until the yes');
+      assert.match(await page.textContent('#levelask'), /Music plays, and this is louder/);
+      if (to === 'line+4') await shot(page, 'level-louder-playing');
+      await page.tap('#levelyes'); await is(name);
+    }
+    await page.selectOption('#level', 'line-10'); await is('Line (−10)');
+    assert.deepEqual((await sent()).slice(before), ['OUTPUTLEVEL LINE-10', 'OUTPUTLEVEL LINE+4', 'OUTPUTLEVEL LINE-10']);
+    // somebody else changes it meanwhile: what was asked is not asked any more
+    await page.selectOption('#level', 'line+4'); await page.waitForSelector('#levelask', { state: 'visible' });
+    await fetch(BASE + '/fake/level?is=mic'); await is('Mic (−40)');
+    await fetch(BASE + '/fake/stop?lane=1-60'); await page.waitForSelector('#stopnow', { state: 'hidden' });
+    await page.selectOption('#level', 'line-10'); await is('Line (−10)');
     await page.context().close();
   });
 
