@@ -7,7 +7,8 @@ use ovdj_names::{Message, msg};
 
 use crate::core::{Core, Run, streams};
 use crate::line::{
-    Addr, Command, GAIN_MAX, GAIN_MIN, LaneOp, MAX_PERIOD, MAX_SCORE, MatchOp, OutputOp, PFL, ServiceOp, SessionOp, StreamingOp, VenueOp, name_ok,
+    Addr, Command, GAIN_MAX, GAIN_MIN, LaneOp, MAX_PERIOD, MAX_SCORE, MatchOp, OutputOp, PFL, ServiceOp, SessionOp, StreamingOp, UserOp, VenueOp,
+    name_ok,
 };
 use crate::words::MAX_MIX;
 
@@ -100,6 +101,9 @@ pub fn refused(core: &Core, cmd: &Command, code: u16) -> Option<Message> {
             _ => None,
         },
         404 => match cmd {
+            Command::User(UserOp::Role(name, _) | UserOp::Password(name, ..) | UserOp::Logout(name) | UserOp::Remove(name)) => {
+                Some(msg!("refused.no_user", user = short(name)))
+            }
             Command::HandOver(a, then) => {
                 let to = then.or_else(|| lane(*a)?.then)?.lane;
                 Some(msg!("lane.nothing_to_go_to", lane = name(*a), to = name(to)))
@@ -214,7 +218,7 @@ pub fn refused(core: &Core, cmd: &Command, code: u16) -> Option<Message> {
             } else {
                 msg!("refused.pin")
             }),
-            Command::PairPassword(_, name) if name_ok(name).is_none() => Some(msg!("refused.name")),
+            Command::PairPassword(_, name, _) if name_ok(name).is_none() => Some(msg!("refused.name")),
             Command::Hello { .. } => Some(msg!("refused.version", version = crate::PROTOCOL)),
             _ => None,
         },
@@ -224,7 +228,7 @@ pub fn refused(core: &Core, cmd: &Command, code: u16) -> Option<Message> {
             Command::Update(_) => Some(msg!("refused.no_kit_update")),
             Command::OutputLevel(_) => Some(msg!("refused.no_kit_level")),
             Command::PairLink(_) => Some(msg!("refused.no_kit_link")),
-            Command::Keep(..) | Command::Password(_) => Some(msg!("refused.no_kit_lease")),
+            Command::Keep(..) | Command::Password(_) | Command::User(_) => Some(msg!("refused.no_kit_lease")),
             Command::PairPassword(..) => Some(msg!("refused.password_way")),
             Command::Streaming(StreamingOp::Service(_, ServiceOp::Keep(_))) => Some(msg!("refused.no_kit_login")),
             _ => None,
@@ -297,17 +301,21 @@ pub fn misread(command: &str, words: &[String]) -> Option<Message> {
             _ => None,
         },
         "MATCH" if upper(0) == "SET" => {
-            let over = |v: Option<&String>, most: u32| v.is_some_and(|v| !v.parse().is_ok_and(|n: u32| n <= most));
-            let score = words.iter().position(|w| w.eq_ignore_ascii_case("SCORE")).map_or(&[][..], |i| &words[i + 1..]);
-            if over(score.first(), MAX_SCORE) || over(score.get(1), MAX_SCORE) {
-                return range("SCORE", 0.0, MAX_SCORE.into());
-            }
-            for (k, most) in [("HOME", MAX_SCORE), ("AWAY", MAX_SCORE), ("PERIOD", MAX_PERIOD)] {
-                if over(after(k), most) {
-                    return range(k, 0.0, most.into());
+            let over = |v: &String, most: u32| !v.parse().is_ok_and(|n: u32| n <= most);
+            // in steps, as `match_op` reads them: a team may be called Home or Period (#1009)
+            let mut rest = &words[1..];
+            while let Some((k, values)) = rest.split_first() {
+                let k = k.to_ascii_uppercase();
+                let (values, after) = values.split_at(values.len().min(if k == "SCORE" { 2 } else { 1 }));
+                match k.as_str() {
+                    "SCORE" | "HOME" | "AWAY" if values.iter().any(|v| over(v, MAX_SCORE)) => return range(&k, 0.0, MAX_SCORE.into()),
+                    "PERIOD" if values.iter().any(|v| over(v, MAX_PERIOD)) => return range(&k, 0.0, MAX_PERIOD.into()),
+                    "CLOCK" if values.iter().any(|v| crate::line::clock(v).is_err()) => return Some(msg!("refused.clock")),
+                    "SCORE" | "HOME" | "AWAY" | "PERIOD" | "CLOCK" | "RUN" | "HOMENAME" | "AWAYNAME" | "HOMECODE" | "AWAYCODE" => rest = after,
+                    _ => return None,
                 }
             }
-            after("CLOCK").map(|_| msg!("refused.clock"))
+            None
         }
         "MATCH" if upper(0) == "GAME" => Some(msg!("refused.game")),
         _ => None,

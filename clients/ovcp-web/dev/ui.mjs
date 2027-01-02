@@ -1281,10 +1281,10 @@ try {
     const c3 = await browser.newContext({ viewport: { width: 1440, height: 900 }, timezoneId: TZ, locale: 'sv-SE' });
     const p = await c3.newPage(), lost = {};
     p.on('pageerror', e => { console.error('page error', e); process.exitCode = 1; });
-    const blink = ['names.js', 'health.js', 'sound.js', 'more.js', 'free.js', 'app.js', 'style.css', 'lang/web.sv.json', 'lang/engine.sv.json'];
+    const blink = ['names.js', 'health.js', 'sound.js', 'more.js', 'free.js', 'asking.js', 'app.js', 'style.css', 'lang/web.sv.json', 'lang/engine.sv.json'];
     for (const f of blink) await p.route('**/' + f, r => { lost[f] = (lost[f] || 0) + 1; return lost[f] <= 2 ? r.abort('internetdisconnected') : r.continue(); });
     await p.goto(BASE + '/');
-    await p.waitForSelector('#conn.ok', { timeout: 15000 });
+    await p.waitForSelector('#conn.ok', { timeout: 30000 });   // the scripts come one after the other, and each is away for 2 s
     assert.equal(await p.textContent('#conn'), JSON.parse(fs.readFileSync(new URL('../lang/web.sv.json', import.meta.url), 'utf8')).Connected, 'in the language of the screen');
     await p.waitForFunction(() => [...document.styleSheets].some(s => { try { return /style\.css/.test(s.href) && s.cssRules.length > 10; } catch { return false; } }));   // one that failed cannot be read
     assert.deepEqual(blink.map(f => lost[f]), blink.map(() => 3));
@@ -2177,8 +2177,9 @@ try {
       if (touch === 'space') { await p.focus(sel); await p.keyboard.down(' '); }
       else if (touch) await cdp.send('Input.dispatchTouchEvent', { type: 'touchStart', touchPoints: [{ x, y }] }); else { await p.mouse.move(x, y); await p.mouse.down(); }
       await hook(meanwhile); await sleep(ms);
-      if (also === 'blur') { await p.evaluate(() => dispatchEvent(new Event('blur'))); return sleep(200); }   // and its end is not told
-      if (also) { await p.keyboard.press(also); await sleep(200); }
+      if (also === 'away') { await p.evaluate(() => dispatchEvent(new Event('blur'))); await sleep(200); }   // the window is left, and the press goes on
+      else if (also === 'blur') { await p.evaluate(() => dispatchEvent(new Event('blur'))); return sleep(200); }   // and its end is not told
+      else if (also) { await p.keyboard.press(also); await sleep(200); }
       const by = await ran();
       if (touch === 'space') await p.keyboard.up(' ');
       else if (touch) await cdp.send('Input.dispatchTouchEvent', { type: 'touchEnd', touchPoints: [] }); else await p.mouse.up();
@@ -2204,6 +2205,14 @@ try {
     {
       const r = await hold(false, rm(2), '/fake/play?lane=1-40', 5500, 'Space');
       assert.deepEqual([r.sent, await songs()], [[], [B, C]], 'the mouse, and the space bar meanwhile');
+    }
+    // the window is left with a finger or the mouse down, and it is let go of in the page after all: still the song that was pressed, or none (#1010)
+    for (const touch of [false, true]) {
+      const how = touch ? 'a finger' : 'the mouse';
+      let r = await hold(touch, rm(2), '/fake/play?lane=1-40', 300, 'away');
+      assert.deepEqual([r.sent, await songs()], [['CLEAR 1-40 1'], [C]], how + ', and the window was left');
+      r = await hold(touch, rm(2), '/fake/play?lane=1-40', 5500, 'away');
+      assert.deepEqual([r.sent, await songs()], [[], [B, C]], how + ', held for too long, and the window was left');
     }
     // the space bar is let go of in another window, so that its end is never told: the next press counts
     {

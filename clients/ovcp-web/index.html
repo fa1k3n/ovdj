@@ -189,7 +189,7 @@
         <div class="sp-s">What Engine is plugged into.</div>
         <div class="card setcard">
           <div class="srow"><div class="lbl"><b>Output level</b><span id="levelsays"></span></div><select class="txt" id="level" aria-label="Output level"></select></div>
-          <div class="srow" id="levelask" hidden><div class="lbl"><b>Louder: take the earbuds off first</b><span id="levelfrom"></span></div><button class="btnx" id="levelno">Cancel</button><button class="btnx go" id="levelyes"></button></div>
+          <div class="srow" id="levelask" hidden><div class="lbl"><b id="levelwhy">Louder: take the earbuds off first</b><span id="levelfrom"></span></div><button class="btnx" id="levelno">Cancel</button><button class="btnx go" id="levelyes"></button></div>
         </div>
       </section>
       <section class="page" data-page="network" hidden>
@@ -367,7 +367,6 @@
     <div class="err" id="pairerr" role="alert"></div>
     <div class="where"><h2>Where is the PIN?</h2><ul id="pairwhere"></ul></div>
     <label>Name of this device<input id="pairname" maxlength="60" placeholder="Bench tablet" required></label>
-    <label class="ro"><input type="checkbox" id="pairro"> View only (a scoreboard: it cannot change anything)</label>
     <button class="primary" type="submit" id="pairgo">Pair</button>
   </form>
 </div>
@@ -384,7 +383,7 @@
   s.onload = () => load(files.slice(1));
   s.onerror = () => { s.remove(); setTimeout(load, 1000, files); };
   document.body.append(s);
-})(['names.js', 'health.js', 'sound.js', 'more.js', 'free.js', 'app.js']);
+})(['names.js', 'health.js', 'sound.js', 'more.js', 'free.js', 'asking.js', 'app.js']);
 </script>
 </body>
 </html>

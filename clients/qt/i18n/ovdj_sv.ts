@@ -1147,10 +1147,6 @@
         <translation>Roll</translation>
     </message>
     <message>
-        <source>Settings of %1</source>
-        <translation>Inställningar för %1</translation>
-    </message>
-    <message>
         <source>Do not keep</source>
         <translation>Behåll inte</translation>
     </message>
@@ -1639,8 +1635,8 @@
         <translation>Engines lösenord</translation>
     </message>
     <message>
-        <source>Set. Computers with %1 pair with it. Those that are paired stay so when it is changed.</source>
-        <translation>Valt. Datorer med %1 parkopplas med det. De som redan är parkopplade förblir det när det ändras.</translation>
+        <source>Set. It is the first Admin's: a computer with %1 logs in with it, without a name. When it is changed, the others that came by it are logged out.</source>
+        <translation>Valt. Det är den första Adminens: en dator med %1 loggar in med det, utan namn. När det ändras loggas de andra som kom in med det ut.</translation>
     </message>
     <message>
         <source>None. With one, your other computers with %1 pair without a PIN, and stay paired.</source>
@@ -3270,6 +3266,18 @@
         <translation>Dess roll är %1. En Admin kan ändra den.</translation>
     </message>
     <message>
+        <source>%1 is logged in.</source>
+        <translation>%1 är inloggad.</translation>
+    </message>
+    <message>
+        <source>Log in as somebody else</source>
+        <translation>Logga in som någon annan</translation>
+    </message>
+    <message>
+        <source>Change my password</source>
+        <translation>Ändra mitt lösenord</translation>
+    </message>
+    <message>
         <source>It may</source>
         <translation>Den får</translation>
     </message>
@@ -3702,6 +3710,10 @@
         <translation>Starkare: ta av hörlurarna först</translation>
     </message>
     <message>
+        <source>Music plays, and this is louder</source>
+        <translation>Musik spelas, och det här är starkare</translation>
+    </message>
+    <message>
         <source>From %1 to %2.</source>
         <translation>Från %1 till %2.</translation>
     </message>
@@ -3970,6 +3982,10 @@
     <message>
         <source>Wrong password.</source>
         <translation>Fel lösenord.</translation>
+    </message>
+    <message>
+        <source>Wrong name or password.</source>
+        <translation>Fel namn eller lösenord.</translation>
     </message>
     <message>
         <source>lost the connection to %1</source>
@@ -6666,6 +6682,10 @@
         <translation>Engines lösenord</translation>
     </message>
     <message>
+        <source>Password, as %1</source>
+        <translation>Lösenord, som %1</translation>
+    </message>
+    <message>
         <source>QR code</source>
         <translation>QR-kod</translation>
     </message>
@@ -6676,6 +6696,10 @@
     <message>
         <source>PIN</source>
         <translation>PIN-kod</translation>
+    </message>
+    <message>
+        <source>In use by %1</source>
+        <translation>Används av %1</translation>
     </message>
     <message>
         <source>Kept</source>
@@ -6698,12 +6722,48 @@
         <translation>Ett lösenord har minst 8 tecken.</translation>
     </message>
     <message>
+        <source>Too many wrong passwords. Try again later.</source>
+        <translation>För många fel lösenord. Försök igen senare.</translation>
+    </message>
+    <message>
         <source>The password was not changed. Try again in a moment.</source>
         <translation>Lösenordet ändrades inte. Försök igen om en stund.</translation>
     </message>
     <message>
         <source>%1 does not answer</source>
         <translation>%1 svarar inte</translation>
+    </message>
+    <message>
+        <source>The user needs a name.</source>
+        <translation>Användaren behöver ett namn.</translation>
+    </message>
+    <message>
+        <source>You</source>
+        <translation>Du</translation>
+    </message>
+    <message>
+        <source>Here now</source>
+        <translation>Här nu</translation>
+    </message>
+    <message>
+        <source>No computer</source>
+        <translation>Ingen dator</translation>
+    </message>
+    <message>
+        <source>1 computer</source>
+        <translation>1 dator</translation>
+    </message>
+    <message>
+        <source>%1 computers</source>
+        <translation>%1 datorer</translation>
+    </message>
+    <message>
+        <source>Last here %1</source>
+        <translation>Senast här %1</translation>
+    </message>
+    <message>
+        <source>Has not logged in yet</source>
+        <translation>Har inte loggat in än</translation>
     </message>
 </context>
 <context>
@@ -6724,10 +6784,6 @@
         <translation>Parkoppla med %1</translation>
     </message>
     <message>
-        <source>With the Engine password this computer stays paired.</source>
-        <translation>Med Engines lösenord förblir den här datorn parkopplad.</translation>
-    </message>
-    <message>
         <source>%1 does not know this computer yet. This is done once.</source>
         <translation>%1 känner inte den här datorn än. Det här görs en gång.</translation>
     </message>
@@ -6740,12 +6796,28 @@
         <translation>PIN-kod, 6 siffror</translation>
     </message>
     <message>
-        <source>Engine password</source>
-        <translation>Engines lösenord</translation>
+        <source>Log in to %1</source>
+        <translation>Logga in på %1</translation>
     </message>
     <message>
-        <source>It is the one that was chosen for %1, and not the Wi-Fi's.</source>
-        <translation>Det är det som valdes för %1, och inte wifi-nätets.</translation>
+        <source>What this computer may do is then theirs.</source>
+        <translation>Vad den här datorn får göra blir då deras.</translation>
+    </message>
+    <message>
+        <source>With a password this computer stays paired.</source>
+        <translation>Med ett lösenord förblir den här datorn parkopplad.</translation>
+    </message>
+    <message>
+        <source>User</source>
+        <translation>Användare</translation>
+    </message>
+    <message>
+        <source>Password</source>
+        <translation>Lösenord</translation>
+    </message>
+    <message>
+        <source>Without a user it is the Engine password. It is never the Wi-Fi's.</source>
+        <translation>Utan användare är det Engines lösenord. Det är aldrig wifi-nätets.</translation>
     </message>
     <message>
         <source>Where is the PIN?</source>
@@ -6791,6 +6863,10 @@
         <source>Pair</source>
         <translation>Parkoppla</translation>
     </message>
+    <message>
+        <source>Log in</source>
+        <translation>Logga in</translation>
+    </message>
 </context>
 <context>
     <name>PlayersList</name>
@@ -6817,6 +6893,17 @@
     <message>
         <source>Goal song for number %1</source>
         <translation>Mållåt för nummer %1</translation>
+    </message>
+</context>
+<context>
+    <name>RowCog</name>
+    <message>
+        <source>Settings of %1</source>
+        <translation>Inställningar för %1</translation>
+    </message>
+    <message>
+        <source>Role</source>
+        <translation>Roll</translation>
     </message>
 </context>
 <context>
@@ -7896,6 +7983,116 @@
     </message>
 </context>
 <context>
+    <name>UserDialog</name>
+    <message>
+        <source>Add a user</source>
+        <translation>Lägg till en användare</translation>
+    </message>
+    <message>
+        <source>Change my password</source>
+        <translation>Ändra mitt lösenord</translation>
+    </message>
+    <message>
+        <source>A new password for %1</source>
+        <translation>Ett nytt lösenord till %1</translation>
+    </message>
+    <message>
+        <source>Name</source>
+        <translation>Namn</translation>
+    </message>
+    <message>
+        <source>The password you have now</source>
+        <translation>Lösenordet du har nu</translation>
+    </message>
+    <message>
+        <source>Password</source>
+        <translation>Lösenord</translation>
+    </message>
+    <message>
+        <source>New password</source>
+        <translation>Nytt lösenord</translation>
+    </message>
+    <message>
+        <source>At least 8 characters</source>
+        <translation>Minst 8 tecken</translation>
+    </message>
+    <message>
+        <source>It may</source>
+        <translation>Får</translation>
+    </message>
+    <message>
+        <source>Your other computers are logged out.</source>
+        <translation>Dina andra datorer loggas ut.</translation>
+    </message>
+    <message>
+        <source>The others that came by the Engine password are logged out.</source>
+        <translation>De andra som kom in med Engines lösenord loggas ut.</translation>
+    </message>
+    <message>
+        <source>Their computers are logged out at once.</source>
+        <translation>Användarens datorer loggas ut direkt.</translation>
+    </message>
+    <message>
+        <source>Cancel</source>
+        <translation>Avbryt</translation>
+    </message>
+    <message>
+        <source>Add</source>
+        <translation>Lägg till</translation>
+    </message>
+    <message>
+        <source>Save</source>
+        <translation>Spara</translation>
+    </message>
+</context>
+<context>
+    <name>UsersPanel</name>
+    <message>
+        <source>Users of %1</source>
+        <translation>Användare av %1</translation>
+    </message>
+    <message>
+        <source>A computer with %1 logs in with a name and a password.</source>
+        <translation>En dator med %1 loggar in med namn och lösenord.</translation>
+    </message>
+    <message>
+        <source>Role</source>
+        <translation>Roll</translation>
+    </message>
+    <message>
+        <source>New password…</source>
+        <translation>Nytt lösenord …</translation>
+    </message>
+    <message>
+        <source>Log out</source>
+        <translation>Logga ut</translation>
+    </message>
+    <message>
+        <source>Remove…</source>
+        <translation>Ta bort …</translation>
+    </message>
+    <message>
+        <source>Add a user</source>
+        <translation>Lägg till en användare</translation>
+    </message>
+    <message>
+        <source>Remove %1?</source>
+        <translation>Ta bort %1?</translation>
+    </message>
+    <message>
+        <source>Their computers are logged out at once, and the password is good no more.</source>
+        <translation>Användarens datorer loggas ut direkt, och lösenordet gäller inte längre.</translation>
+    </message>
+    <message>
+        <source>Cancel</source>
+        <translation>Avbryt</translation>
+    </message>
+    <message>
+        <source>Remove</source>
+        <translation>Ta bort</translation>
+    </message>
+</context>
+<context>
     <name>VenueSong</name>
     <message>
         <source>The venue plays its own file. Here you hear the Spotify song you picked.</source>
@@ -8305,6 +8502,10 @@
     <message>
         <source>Viewer</source>
         <translation>Tittare</translation>
+    </message>
+    <message>
+        <source>Everything, also the network, updates, devices and users.</source>
+        <translation>Allt, även nätverk, uppdateringar, enheter och användare.</translation>
     </message>
     <message>
         <source>Everything in a game, and its songs and game types. Not the network, updates or devices.</source>

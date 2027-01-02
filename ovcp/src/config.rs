@@ -329,18 +329,21 @@ fn named(line: usize, who: &str, outputs: &[OutputSetup]) -> Result<(), String> 
     }
 }
 
-/// The games that the file names, and where: what the sites' own settings are made of knows nothing of a file.
+/// Where the file has what is looked at after it is read: the settings themselves know nothing of a file.
 #[derive(Default, Deserialize)]
 #[serde(default)]
-struct Games {
-    ovr: GameAt,
-    profixio: GameAt,
-    genius: GameAt,
+struct Places {
+    ovcp: PlacesIn,
+    ovr: PlacesIn,
+    profixio: PlacesIn,
+    genius: PlacesIn,
 }
 
 #[derive(Default, Deserialize)]
 #[serde(default)]
-struct GameAt {
+struct PlacesIn {
+    address: Option<toml::Spanned<toml::Value>>,
+    organisation: Option<toml::Spanned<toml::Value>>,
     game: Option<toml::Spanned<String>>,
 }
 
@@ -358,6 +361,11 @@ fn unreadable(text: &str, e: &toml::de::Error) -> String {
         _ => String::new(),
     };
     let why = e.message().lines().collect::<Vec<_>>().join(", ");
+    // the reader's own words without the value that it quotes (#1003); the name in `unknown field` stays, as it shows a typing error
+    let why = match ["invalid type", "invalid value", "unknown variant"].iter().find(|w| why.starts_with(**w)) {
+        Some(w) => why.rfind(", expected ").map_or_else(|| w.to_string(), |i| format!("{w}{}", &why[i..])),
+        None => why,
+    };
     format!("line {}{at}: {}", n + 1, if why.contains('/') { "this cannot be here" } else { &why })
 }
 
@@ -409,9 +417,11 @@ impl Config {
     pub fn parse(text: &str) -> Result<Config, String> {
         let line = |at: usize| text[..at.min(text.len())].matches('\n').count() + 1;
         let mut c: Config = toml::from_str(text).map_err(|e| unreadable(text, &e))?;
+        let places: Places = toml::from_str(text).map_err(|e| unreadable(text, &e))?;
+        let at = |v: &Option<toml::Spanned<toml::Value>>| line(v.as_ref().map_or(0, |v| v.span().start));
         if c.ovcp.address.parse::<std::net::IpAddr>().is_err() {
-            let at = "127.0.0.1 for this computer only, or 0.0.0.0 to let other devices in";
-            return Err(format!("key `address` under [ovcp]: {at}"));
+            let good = "127.0.0.1 for this computer only, or 0.0.0.0 to let other devices in";
+            return Err(format!("line {}, key `address` under [ovcp]: {good}", at(&places.ovcp.address)));
         }
         if let Some(u) =
             c.notice.url.as_ref().filter(|u| !["https://", "http://"].iter().any(|p| u.get_ref().len() > p.len() && u.get_ref().starts_with(p)))
@@ -426,8 +436,8 @@ impl Config {
             return Err(format!("line {}, key `url`: it is no address: {why}", line(u.span().start)));
         }
         c.one_site()?;
-        let games: Games = toml::from_str(text).map_err(|e| unreadable(text, &e))?;
-        for g in [games.ovr, games.profixio, games.genius].into_iter().filter_map(|s| s.game) {
+        let organisation = at(&places.profixio.organisation);
+        for g in [places.ovr, places.profixio, places.genius].into_iter().filter_map(|s| s.game) {
             let id = g.get_ref().trim(); // `MATCH GAME` is read word by word
             if !crate::line::is_game(id) && !id.eq_ignore_ascii_case("OFF") {
                 return Err(format!("line {}, key `game`: the game's number on the site, such as 1195846", line(g.span().start)));
@@ -435,7 +445,7 @@ impl Config {
         }
         let good = |o: &str| (2..=12).contains(&o.len()) && o.bytes().all(|b| b.is_ascii_alphanumeric());
         if !good(&c.profixio.organisation) {
-            return Err("key `organisation` under [profixio]: SHF for handball, SBBF for basketball".into());
+            return Err(format!("line {organisation}, key `organisation` under [profixio]: SHF for handball, SBBF for basketball"));
         }
         let mut seen = std::collections::BTreeSet::new();
         if let Some(h) = c.channels.iter().find_map(|ch| ch.headphones.as_ref()) {

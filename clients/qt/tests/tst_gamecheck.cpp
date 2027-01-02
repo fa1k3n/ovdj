@@ -155,16 +155,19 @@ private slots:
     /// Requirements: DC-179 (#906).
     void aShortcutWithoutASongIsToLookAt() {
         up();
-        const auto brief = [&](const QString &more) {
+        const auto tell = [&](const QString &more) {
             fake->check = answer({line("songs", "warn", "x", more)});
             check->again();
-            QTest::qWait(50);
-            return check->trouble().value(0).toMap().value("brief").toString();
         };
-        QCOMPARE(brief(R"(,"songs":9,"missing":[],"empty":[{"lane":"1-40","name":"Penalty"}])"), "1 shortcut has no song");
-        QCOMPARE(brief(R"(,"songs":9,"missing":[],"empty":[{"lane":"1-40"},{"lane":"1-50"}])"), "2 shortcuts have no song");
-        QCOMPARE(brief(R"(,"songs":0,"missing":[],"empty":[{"lane":"1-40"},{"lane":"1-50"}])"), "No songs yet");
-        QCOMPARE(brief(R"(,"songs":9,"missing":[{"clip":"a"}],"empty":[{"lane":"1-40"}])"), "1 song is not found");
+        const auto brief = [&] { return check->trouble().value(0).toMap().value("brief").toString(); };
+        tell(R"(,"songs":9,"missing":[],"empty":[{"lane":"1-40","name":"Penalty"}])");
+        QTRY_COMPARE(brief(), "1 shortcut has no song");
+        tell(R"(,"songs":9,"missing":[],"empty":[{"lane":"1-40"},{"lane":"1-50"}])");
+        QTRY_COMPARE(brief(), "2 shortcuts have no song");
+        tell(R"(,"songs":0,"missing":[],"empty":[{"lane":"1-40"},{"lane":"1-50"}])");
+        QTRY_COMPARE(brief(), "No songs yet");
+        tell(R"(,"songs":9,"missing":[{"clip":"a"}],"empty":[{"lane":"1-40"}])");
+        QTRY_COMPARE(brief(), "1 song is not found");
     }
 
     /// Requirements: DC-179.
