@@ -2,7 +2,7 @@
 """Tests the display, the lamp and the button of the kit's box (#532) with files for the hardware and a stand-in for the engine.
 Requirements: RP-208, RP-209, RP-213, RP-214, RP-215, RP-217, RP-227, RP-234."""
 
-import base64, importlib.util, importlib.machinery, io, json, os, pathlib, signal, socketserver, struct, subprocess, sys, tempfile, threading, time, unittest
+import base64, importlib.util, importlib.machinery, io, json, os, pathlib, signal, socketserver, struct, subprocess, sys, tempfile, threading, time, types, unittest
 
 HERE = pathlib.Path(__file__).resolve().parent / "hardware"
 PANEL = HERE / "ovdj-panel"
@@ -174,7 +174,7 @@ class Panel(unittest.TestCase):
         page, lamp = panel.says(READY)
         self.assertEqual((texts(page), lamp), (["Ready", "10.42.0.1"], "on"), "the address, and not how many screens (the owner)")
         self.assertTrue(has(painted(page), "ovdj.local"))
-        self.assertIn("Klar", texts(panel.says(READY, sv=True)[0]))
+        self.assertIn("Redo", texts(panel.says(READY, sv=True)[0]))
         self.assertIn("no network", texts(panel.says(READY | {"addresses": []})[0]))
         two = READY | {"addresses": ["10.42.0.1", "192.168.100.200"], "update": "waiting"}
         self.assertEqual([panel.says(two, turn=t)[0]["foot"] for t in range(4)], ["10.42.0.1", "192.168.100.200", "A new version is waiting", "10.42.0.1"])
@@ -619,13 +619,12 @@ class Whole(unittest.TestCase):
         (self.t / "reset").write_text("working\n")
         time.sleep(1)
         self.shows("Resetting …", within=1)
+        self.engine.status = READY["engine"] | {"screens": 0}
         (self.t / "reset").write_text("done\n")
         self.shows("Logins are reset", "Pair a device now:", "the first one is the Admin", within=4)
         self.push()
         self.shows("Pair a phone", within=3)
-        old = time.time() - 60
-        os.utime(self.t / "reset", (old, old))
-        self.shows("ovdj.local", within=panel.PAIR + 5)
+        self.shows("ovdj.local", within=panel.PAIR + 5)  # longer than the word about the reset stays
         (self.t / "reset").write_text("failed\n")
         self.shows("Not reset", "The logins are as before", within=4)
         self.assertFalse((self.t / "emptied").exists() or (self.t / "down").exists())
@@ -647,14 +646,37 @@ class Whole(unittest.TestCase):
         self.assertFalse((self.t / "emptied").exists() or (self.t / "reset-asked").exists() or (self.t / "down").exists())
 
     def test_after_a_reset_the_first_device_gets_its_pin_at_once(self):
-        asks = READY | {"reset": "done", "pin": "123456", "engine": READY["engine"] | {"asking": True}}
+        fresh = READY | {"reset": "done", "engine": READY["engine"] | {"screens": 0}}  # nobody is in
+        asks = fresh | {"pin": "123456", "engine": fresh["engine"] | {"asking": True}}
         for word in ("done", "notall", "failed"):
             for how in (asks, asks | {"turned": "pair"}, READY | {"pin": "123456", "turned": "pair"}):
                 self.assertEqual(panel.says(how | {"reset": word}, False)[0], panel.says(how | {"reset": None}, False)[0], word)
         self.assertEqual(panel.says(asks | {"reset": "working"}, False)[0]["kind"], "big", "there is no Engine then")
+        # the first one is in: nobody else becomes the Admin by pairing now
+        self.assertEqual(panel.says(READY | {"reset": "done", "engine": READY["engine"] | {"screens": 1}}, False)[0]["kind"], "ready")
         # no PIN yet, or nobody who asks: what has happened
-        for how in (asks | {"pin": None}, READY | {"reset": "done"}, READY | {"reset": "done", "engine": None}):
-            self.assertEqual(panel.says(how, False)[0], panel.says(READY | {"reset": "done"}, False)[0])
+        for how in (asks | {"pin": None}, fresh, fresh | {"engine": None}):
+            self.assertEqual(panel.says(how, False)[0]["head"], "Logins are reset")
+
+    def test_how_a_reset_ended_is_told_as_long_whatever_the_clock_is_set_to(self):
+        file, was = self.t / "word", (panel.RESET_STATE, panel.time)
+        clock = types.SimpleNamespace(monotonic=lambda: self.at, time=lambda: self.day)
+        try:
+            panel.RESET_STATE, panel.time = str(file), clock
+            for word, long in (("done", 45), ("notall", 120), ("failed", 120)):
+                file.unlink(missing_ok=True)
+                file.write_text(word + "\n")
+                self.at, self.day = 1000, 0
+                self.assertEqual(panel.resetting(), word)
+                self.at, self.day = 1000 + long - 1, 4e9
+                self.assertEqual(panel.resetting(), word)
+                self.at, self.day = 1000 + long + 1, 0
+                self.assertIsNone(panel.resetting())
+            file.write_text("working\n")
+            self.at = 1e6
+            self.assertEqual(panel.resetting(), "working")
+        finally:
+            panel.RESET_STATE, panel.time = was
 
     def test_let_go_before_it_asks_is_nothing(self):
         self.hold(True)

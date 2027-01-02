@@ -619,7 +619,12 @@ reset-logins() {
 types, Spotify's Client ID and the network stay. The music stops."
     read -r -p "Write RESET to do it: " word || true
     [ "$word" = RESET ] || die "nothing is reset"
-    systemctl start ovdj-kit-reset.service || die "the logins are not reset: journalctl -u ovdj-kit-reset says why"
+    rm -f "$RESET"
+    if ! systemctl start ovdj-kit-reset.service; then
+        [ "$(cat "$RESET" 2>/dev/null)" != notall ] ||
+            die "nobody gets in by the old logins, but not all of it could be deleted, and Spotify's login may be left: journalctl -u ovdj-kit-reset says why"
+        die "the logins are not reset: journalctl -u ovdj-kit-reset says why"
+    fi
     echo "The logins are reset. The first device that pairs is the Admin: ovdj-kit pin"
 }
 

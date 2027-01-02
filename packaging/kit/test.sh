@@ -30,6 +30,7 @@ echo '[ "$1" = -u ] && [ "$2" = ovdj ] && { [ -e "$T/user" ] && echo 1001 || exi
 echo 'touch "$T/user"' >>"$T/bin/useradd"
 printf '#!/bin/sh\n[ "$1 $2" != "group $(cat "$T/no-group" 2>/dev/null)" ] && echo "$2:x:63:"\n' >"$T/bin/getent"
 # the service that brings the kit's own network back is on, unless $T/unwatched is there; enable turns it on
+echo 'case "$*" in "start ovdj-kit-reset.service") [ ! -e "$T/reset-ends" ] || { mkdir -p "$T/root/run"; cat "$T/reset-ends" >"$T/root/run/ovdj-reset"; exit 1; } ;; esac' >>"$T/bin/systemctl"
 echo 'case "$*" in "-q is-enabled ovdj-kit-network.service") [ ! -e "$T/unwatched" ] ;; "enable --now ovdj-kit-network.service") rm -f "$T/unwatched" ;; "-q is-enabled ovdj-kit-closed.service") [ ! -e "$T/not-closed" ] ;; esac' >>"$T/bin/systemctl"
 cat >"$T/bin/nmcli" <<'N'
 echo "nmcli $*" >>"$LOG"
@@ -574,6 +575,9 @@ refused "nothing is reset" reset-logins <<<reset
 ! grep -q ovdj-kit-reset "$LOG" || bad "the logins are reset without the word"
 kit reset-logins <<<RESET || bad "reset-logins"
 says "systemctl start ovdj-kit-reset.service" "$LOG"
+# the same words as on the display, when it goes wrong
+echo failed >"$T/reset-ends"; refused "the logins are not reset" reset-logins <<<RESET
+echo notall >"$T/reset-ends"; refused "nobody gets in by the old logins" reset-logins <<<RESET; rm "$T/reset-ends"
 data=$home/.local/share/ovdj; became=$T/root/run/ovdj-reset
 logins="ovcp-screens.json ovcp-screens.json.bak ovcp-screens.json.tmp rcp-screens.json spotify/web-login.json spotify/kept-login.json"
 stays="session.json gametypes/own.json spotify/client-id box-key.pem"

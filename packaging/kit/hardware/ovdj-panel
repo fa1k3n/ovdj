@@ -70,7 +70,7 @@ COVER = 46  # dots, both ways
 LEVEL_NAMES = {"headphones": "Headphones", "mic": "Mic (-40)", "line-10": "Line (-10)", "line+4": "Line (+4)"}
 
 SWEDISH = {
-    "Ready": "Klar",
+    "Ready": "Redo",
     "Starting …": "Startar …",
     "Updating …": "Uppdaterar …",
     "Do not switch off the power": "Stäng inte av strömmen",
@@ -202,7 +202,7 @@ def says(now, sv=False, turn=0):
         return notice("wait", w("Resetting …"), w("Do not switch off the power")), "blink"
     # a device may ask at once, or somebody turn to the page for it: then it is the PIN that is waited for
     told = not now.get("turned") and not (engine and engine.get("asking") and now.get("pin"))
-    if now.get("reset") == "done" and told:
+    if now.get("reset") == "done" and told and not (engine and engine.get("screens")):  # the Admin is in
         return notice("ok", w("Logins are reset"), w("Pair a device now:"), w("the first one is the Admin")), "on"
     if now.get("reset") == "notall" and told:
         return notice("bad", w("Not all reset"), w("The old logins are gone"), w("Try again: Spotify's is left")), "fault"
@@ -482,12 +482,24 @@ def update():
         return None
 
 
+SEEN = {}
+
+
+def age(f, path):
+    """For how long what the file says has been there, in s from when it was first seen: the clock of the day may be set just then, as a Pi has none of its own."""
+    is_now = os.fstat(f.fileno())
+    it = (is_now.st_ino, is_now.st_mtime_ns)
+    if SEEN.get(path, (None, 0))[0] != it:
+        SEEN[path] = it, time.monotonic()
+    return time.monotonic() - SEEN[path][1]
+
+
 def emptying():
     """What becomes of deleting everything (ovdj-empty); that nothing was deleted is said for two minutes."""
     try:
         with open(EMPTY) as f:
             word = f.read().strip()
-            return None if word == "nolog" and time.time() - os.fstat(f.fileno()).st_mtime > 120 else word
+            return None if word == "nolog" and age(f, EMPTY) > 120 else word
     except OSError:
         return None
 
@@ -497,7 +509,7 @@ def resetting():
     try:
         with open(RESET_STATE) as f:
             word = f.read().strip()
-            return None if time.time() - os.fstat(f.fileno()).st_mtime > {"done": 45, "notall": 120, "failed": 120}.get(word, math.inf) else word
+            return None if age(f, RESET_STATE) > {"done": 45, "notall": 120, "failed": 120}.get(word, math.inf) else word
     except OSError:
         return None
 

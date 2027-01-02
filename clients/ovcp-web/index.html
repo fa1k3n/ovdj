@@ -115,7 +115,7 @@
       <button data-page="game">Game</button>
       <button data-page="ovr">Game time and match data</button>
       <button data-page="presets">Sound effects</button>
-      <button data-page="screen">Screen</button>
+      <button data-page="screen">Look</button>
       <button data-page="sound" id="soundtab" hidden>Sound</button>
       <button data-page="network" id="nettab" hidden>Network</button>
       <button data-page="spotify" id="spotifytab" hidden>Spotify</button>
@@ -220,7 +220,7 @@
         <div class="sp-h">Spotify</div>
         <div class="card setcard">
           <div class="srow big spwho" id="spwho"><i></i><div class="lbl"><b id="spnow"></b><span id="spmore"></span></div><button class="btnx" id="splogout">Log out</button></div>
-          <label class="srow spkeep" id="spkeeprow" hidden><input type="checkbox" id="spkeep"><span class="lbl"><b>Keep me logged in on this box</b><span id="spkeepwhy"></span></span></label>
+          <label class="srow spkeep" id="spkeeprow" hidden><input type="checkbox" id="spkeep"><span class="lbl"><b>Keep me logged in here</b><span id="spkeepwhy"></span></span></label>
           <div class="srow" id="spothers" hidden><div class="lbl"><span id="spotherstxt"></span></div></div>
           <div class="srow spcol" id="spsign" hidden><a class="btnx" id="spagain" target="_blank" rel="noopener">Open the sign-in page again</a>
             <div class="lbl"><b>Then paste the address here</b><span id="sppastewhy"></span></div>
@@ -256,11 +256,11 @@
         </div>
       </section>
       <section class="page" data-page="screen" hidden>
-        <div class="sp-h">Screen</div>
+        <div class="sp-h">Look</div>
         <div class="sp-s">How OV DJ Web looks and acts here. Kept on this device only.</div>
         <div class="card setcard">
-          <div class="srow"><div class="lbl"><b>Skin</b><span>Solarized light is easier to read in bright light.</span></div>
-            <div class="seg" id="skin"><button data-skin="dark">Dark</button><button data-skin="light">Solarized light</button></div></div>
+          <div class="srow"><div class="lbl"><b>Dark or light</b><span>Light is easier to read in bright light.</span></div>
+            <div class="seg" id="skin"><button data-skin="dark">Dark</button><button data-skin="light">Light</button></div></div>
           <div class="srow"><div class="lbl"><b>Shortcut text</b><span>The size of the names and songs on the shortcuts.</span></div>
             <div class="seg" id="padtext"><button data-padtext="small">Small</button><button data-padtext="medium">Medium</button><button data-padtext="large">Large</button></div></div>
           <div class="srow"><div class="lbl"><b>Landscape and level meter</b><span>What the arena hears, moving behind the song in In-game, and how loud it is. It uses more battery. If this device is set to reduce motion, only the meter is shown.</span></div>
@@ -286,9 +286,9 @@
 <div class="drawer" id="drawer" hidden>
   <div class="dhead"><b>Media</b><button class="btn x" id="dclose">Close ✕</button></div>
   <label class="dl">Shortcut <select id="dlane"></select></label>
-  <div class="dsub">Cued and coming up <span class="dtime" id="dtime"></span></div>
+  <div class="dsub">Next and after it <span class="dtime" id="dtime"></span></div>
   <ol class="queue" id="dqueue"></ol>
-  <div class="dsub">Library <input id="dfilter" placeholder="Filter"></div>
+  <div class="dsub">Library <input id="dfilter" placeholder="Search"></div>
   <ul class="clips" id="dclips"></ul>
 </div>
 
