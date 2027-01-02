@@ -1,6 +1,7 @@
 """A stuck Robot test, and a stuck run, end in time, say where, and leave no program behind (#525)."""
 import json
 import os
+import random
 import shutil
 import signal
 import socket
@@ -18,7 +19,8 @@ MARK = f"3{os.getpid():07d}"  # what the programs started here sleep, to know th
 
 
 def five_free_ports():
-    """The first of five ports in a row that nobody has. Below 12000, where the suites' own begin (CMakeLists.txt): they run beside this test."""
+    """The first of five ports in a row that nobody has. Below 12000, where the suites' own begin (CMakeLists.txt): they run beside this test.
+    Anywhere there, as another checkout may run this test at the same moment."""
     def free(port):
         with socket.socket() as s:
             try:
@@ -26,7 +28,7 @@ def five_free_ports():
             except OSError:
                 return False
         return True
-    return next(first for first in range(11000, 11996, 5) if all(free(first + i) for i in range(5)))
+    return next(first for first in random.sample(range(11000, 11996, 5), 200) if all(free(first + i) for i in range(5)))
 
 
 LIBRARY = f'''
