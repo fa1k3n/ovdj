@@ -226,7 +226,9 @@ pub struct Game {
     /// The game time was last set by hand: no report has come since.
     pub time_set: bool,
     /// The period or the clock was, and not only the score: the format then says where the period is.
-    clock_set: bool,
+    pub clock_set: bool,
+    /// Somebody stopped the clock, and it has not been started since: another format does not start it, though the arena's goes (#999).
+    pub halted: bool,
     /// The scoreboard's input, when one is wired.
     pub board: Option<Board>,
     /// How this game is played (#289), and the venue's own formats beside those built in.
@@ -356,7 +358,7 @@ impl Game {
         }
         // a clock that was past the end of a period made too short by mistake is within it again, and the arena's goes; one that was
         // stopped by hand stands
-        if over && self.gametime == Some(TimeAdapter::Gpio) {
+        if over && !self.halted && self.gametime == Some(TimeAdapter::Gpio) {
             self.as_the_board();
         }
         self.take_site(&link, &before, !self.time_set, false)
@@ -640,6 +642,7 @@ impl Game {
                         }
                     }
                 }
+                self.halted = self.time.running != Some(true) && (self.halted || s.run == Some(false));
                 let mut again = false;
                 if s.period.is_some() || s.clock.is_some() || s.run.is_some() {
                     // the same second as before: what had gone of it has gone
@@ -1022,6 +1025,7 @@ impl Game {
 
     /// The scoreboard starts: the first period, the next one after a break, or the game goes on.
     fn play_starts(&mut self) {
+        self.halted = false;
         let f = &self.format;
         let period = self.time.period;
         let over = self.time.is_over(f);
@@ -1039,7 +1043,9 @@ impl Game {
 
     fn set_run(&mut self, period: Option<u32>, run: bool) {
         let set = crate::line::MatchSet { period, run: Some(run), ..Default::default() };
+        let halted = self.halted;
         self.apply(&MatchOp::Set(set)).expect("the clock can always be set");
+        self.halted &= halted; // that was the scoreboard, and nobody here
     }
 
     /// A fetch failed; after [`FAILS`] in a row, `OVR` says not connected and the sections it feeds are `stale`: they
@@ -1348,6 +1354,18 @@ mod tests {
         assert_eq!(at(&mut g, 1030, true), (1, "17:00".into(), Some(false)));
         g.play_as(long);
         assert_eq!(at(&mut g, 1040, None), (1, "17:10".into(), Some(true)));
+        // stopped by hand, it stands over the same detour (#999), until the arena's starts anew
+        let (short, long) = (Format::built_in()[1].clone(), g.format.clone());
+        g.apply(&MatchOp::Set(MatchSet { run: Some(false), ..Default::default() })).unwrap();
+        for (now, f) in [(1040, &short), (1042, &long)] {
+            g.play_as(f.clone());
+            assert_eq!(at(&mut g, now + 1, None), (1, "17:10".into(), Some(false)));
+        }
+        g.play_as(short);
+        at(&mut g, 1044, false);
+        at(&mut g, 1045, true);
+        g.play_as(long);
+        assert_eq!(at(&mut g, 1055, None), (1, "17:20".into(), Some(true)), "the arena has started since");
         // one that was stopped by hand stands, whatever the format
         g.apply(&MatchOp::Set(MatchSet { clock: Some("01:00".into()), run: Some(false), ..Default::default() })).unwrap();
         g.play_as(Format::built_in()[1].clone());
