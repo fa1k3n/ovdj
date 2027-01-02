@@ -893,7 +893,7 @@ function main() {
   // ---------- connection ----------
   // A PING every 2 s. Nothing heard for 4 s (a PONG 2 s late), or no connection within 4 s: the connection is
   // dropped, "Offline — reconnecting" shows, and the screen connects again, says HELLO and SUBSCRIBEs again.
-  const AWAY_MS = 10000, PING_MS = 2000, SILENT_MS = 4000, OPEN_MS = 4000, LATE_MS = 3000;
+  const AWAY_MS = 10000, PING_MS = 2000, SILENT_MS = 4000, OPEN_MS = 4000, LATE_MS = 3000, GONE_MS = 15000;
   let ws = null, backoff = 500, reqN = 0, refreshTimer = null, heard = 0, opened = 0, wasUp = false, retry = null, lost = Date.now();
   const READ_MS = 200;
   let unread = null, reading = false;   // since when there is news that the lanes were not read after, and whether they are read now
@@ -956,8 +956,15 @@ function main() {
       send('PING').then(() => { $('lat').textContent = `${Math.round(performance.now() - t)} ms`; }).catch(() => {});
     }
   }, PING_MS);
+  let looked = Date.now();
   setInterval(() => {
+    const now = Date.now(), slept = now - looked > 1500;
+    looked = now;
     if (!ws) return;
+    // A phone that slept, or showed another app, ran nothing here and heard nothing: that is not a connection that is gone (#1024).
+    // It is asked, and has as long as ever to answer; but after GONE_MS OV DJ Engine has closed it.
+    if (slept && ws.readyState !== 1) opened = now;
+    else if (slept && heard && now - heard < GONE_MS) { heard = now; send('PING').catch(() => {}); }
     if (ws.readyState !== 1 && Date.now() - opened > OPEN_MS) drop();
     else if (ws.readyState === 1 && heard && Date.now() - heard > SILENT_MS) drop();
   }, 250);
@@ -968,12 +975,12 @@ function main() {
       const h = await send(`HELLO 0.1 ${quote(paired ? paired.name : NAME)}` + (paired ? ` TOKEN ${paired.token}` : ''));
       // The server forgot this screen (UNPAIR): pair again.
       if (h.code === 503 && follow()) { takeHere(); return drop(); }   // another tab has paired anew meanwhile
-      if (h.code === 503) { forgetLocally(); return linkCode ? pairByLink() : showPair(); }
+      if (h.code === 503) { forgetLocally(); return letMeIn(); }
       let said = {};
       try { said = JSON.parse(h.line); } catch (e) { /* an older server */ }
       setRights(said);
-      if (access === 'none') return linkCode ? pairByLink() : showPair();
-      linkCode = '';   // it is in already, and the code is left for somebody else
+      if (access === 'none') return letMeIn();
+      linkCode = ''; asks(null);   // it is in already, and the code is left for somebody else
       $('pairview').hidden = true;
       const st = await send('SUBSCRIBE');
       S.duck = {};
@@ -1004,6 +1011,39 @@ function main() {
   }
 
   // ---------- pairing (setup: shown only on a screen the server does not know yet) ----------
+  /** What was last asked with a PIN or a code, until its answer has come. The connection may end first, and then the PIN is spent and this
+   * device has no token (#1024): so the same is asked again, after a reload too, and the engine, which knows its REQ ID, gives the same answer. */
+  let asked = null;
+  try { asked = JSON.parse(sessionStorage.getItem('rinkdj.asked') || 'null'); } catch (e) { /* none */ }
+  function asks(a) {
+    asked = a;
+    try { if (a) sessionStorage.setItem('rinkdj.asked', JSON.stringify(a)); else sessionStorage.removeItem('rinkdj.asked'); } catch (e) { /* this page alone knows it */ }
+  }
+  const unanswered = () => asked && Date.now() - asked.at < REMEMBER_MS;
+  /** Ask to be paired, and be it if the answer says so. Throws when no answer came: it is asked again when there is a connection. */
+  const BY_LINK = /^PAIR \S{16} /;
+  async function askToPair(cmd) {
+    if (!unanswered() || asked.cmd !== cmd) asks({ cmd, id: Array.from(crypto.getRandomValues(new Uint8Array(16)), b => b.toString(16).padStart(2, '0')).join(''), at: Date.now() });
+    const r = await send(cmd, asked.id);
+    asks(null);
+    if (r.code === 201) {
+      const p = JSON.parse(r.line);
+      letIn(p);
+      if (p.left || BY_LINK.test(cmd)) sayLetIn(p);
+      $('pairerr').textContent = '';
+      await start();
+    }
+    return r;
+  }
+  const PIN_SAYS = code => code === 503 ? tr('Too many wrong PINs. Pairing is closed for a while, at most an hour: a device that is in shows how long.') : tr('Wrong PIN. Look again: it changes every 5 minutes and after each pairing.');
+  /** The engine does not know this device: what was asked and not answered, a link's code, or else the PIN. */
+  async function letMeIn() {
+    if (!unanswered()) { asks(null); return linkCode ? pairByLink() : showPair(); }
+    const byLink = BY_LINK.test(asked.cmd), r = await askToPair(asked.cmd).catch(() => null);
+    if (!r || r.code === 201) return;
+    showPair();
+    $('pairerr').textContent = byLink ? LINK_SAYS() : PIN_SAYS(r.code);
+  }
   function showPair() {
     backoff = 500;
     pairing = true; render();   // the connection stays and keeps its PING; no "Offline" banner over the pairing view
@@ -1019,7 +1059,7 @@ function main() {
       $('pairgo').disabled = false;
       $('pin').value = '';
       $('pin').focus();
-    }
+    } else if ($('pairerr').textContent === NO_CONTACT()) $('pairerr').textContent = '';   // there is contact again
   }
   // ---------- a QR code that another device showed (#764): its link ends here, with the code after `#` ----------
   let linkCode = '';
@@ -1030,23 +1070,16 @@ function main() {
     history.replaceState(null, '', location.pathname + location.search);   // neither in the address nor in what is shared of it
     if (!$('pairview').hidden) pairByLink();
   }
+  const NO_CONTACT = () => tr('Not connected to {product}. Trying again…', NAMES);
+  const LINK_SAYS = () => tr('The QR code has been used, or is more than 5 minutes old. Ask for a new one, or use the PIN.');
   /** Pair with it, once; without one that is good the PIN is asked for. */
   async function pairByLink() {
     const code = linkCode;
     linkCode = '';
-    let why = tr('Not connected to {product}. Trying again…', NAMES);
-    try {
-      const r = await send(`PAIR ${code} ${quote(kindOf(navigator.userAgent, navigator.maxTouchPoints))}`);
-      if (r.code === 201) {
-        const p = JSON.parse(r.line);
-        letIn(p);
-        sayLetIn(p);
-        return await start();
-      }
-      why = tr('The QR code has been used, or is more than 5 minutes old. Ask for a new one, or use the PIN.');
-    } catch (x) { linkCode = code; }   // it was not used: again when it is connected
+    const r = await askToPair(`PAIR ${code} ${quote(kindOf(navigator.userAgent, navigator.maxTouchPoints))}`).catch(() => null);
+    if (r && r.code === 201) return;
     showPair();
-    $('pairerr').textContent = why;
+    $('pairerr').textContent = r ? LINK_SAYS() : NO_CONTACT();
   }
   function sayLetIn(p) {
     $('letbytxt').textContent = [tr('Paired as {name}.', p), p.by ? tr('{by} let this device in.', p) : '', p.left ? tr('It is let in for {h} hours, until somebody keeps it: ⋯ › Paired devices.', { h: Math.round(p.left / 3600) }) : ''].filter(Boolean).join(' ');
@@ -1076,16 +1109,10 @@ function main() {
     if (!name) { err.textContent = tr('Give this device a name, such as "Bench tablet".'); return; }
     $('pairgo').disabled = true;
     try {
-      const r = await send(`PAIR ${pin} ${quote(name)}${$('pairro').checked ? ' READONLY' : ''}`);
-      if (r.code === 201) {
-        const p = JSON.parse(r.line);
-        letIn(p);
-        if (p.left) sayLetIn(p);
-        err.textContent = '';
-        await start();
-      } else if (r.code === 503) err.textContent = tr('Too many wrong PINs. Pairing is closed for a while, at most an hour: a device that is in shows how long.');
-      else { err.textContent = tr('Wrong PIN. Look again: it changes every 5 minutes and after each pairing.'); $('pin').value = ''; $('pin').focus(); }
-    } catch (x) { err.textContent = tr('Not connected to {product}. Trying again…', NAMES); }
+      const r = await askToPair(`PAIR ${pin} ${quote(name)}`);
+      if (r.code !== 201) err.textContent = PIN_SAYS(r.code);
+      if (r.code !== 201 && r.code !== 503) { $('pin').value = ''; $('pin').focus(); }
+    } catch (x) { if (pairing) err.textContent = NO_CONTACT(); }
     $('pairgo').disabled = false;
   };
 

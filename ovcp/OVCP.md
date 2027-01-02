@@ -58,6 +58,9 @@ are known words that are not built: `501`.
   the same id after a reconnect runs once and gets the first reply again (or gets it when it comes, while the
   first one still waits for Spotify). A device keeps its `HELLO` name over
   reconnects and reloads.
+- **Pairing** (#1024). A device that is not paired has no name yet, so after a reconnect it is known by the line alone: the same `REQ id PAIR …`, word
+  for word and from the same address, gets the first answer again for 60 s, with the token. Without it the PIN would be spent and the device not in.
+  Make that `id` long and random.
 - **Slow lookups.** A command that has to read another site (`MATCH GAMES`, when the day's list is older than
   60 s) is run beside the connection's later commands, with an 8 s limit: they are answered at once, and its
   reply comes when it is done, possibly after theirs (match by `REQ`). Spotify's lookups (`STREAMING LINK`, and a

@@ -44,6 +44,66 @@ try {
   await page.waitForFunction(() => document.getElementById('conn').textContent.includes('Connected'));
   check(await page.isHidden('#pairview'), 'still paired after a reload');
 
+  // a phone of each role (#1024): it pairs, stays connected, and is in after a reload; also when its network is gone as it pairs
+  const get = p => fetch(`http://127.0.0.1:${PORT}${p}`), count = async what => (await (await get('/fake/log')).json()).received.filter(r => r.cmd.startsWith(what)).length;
+  const connected = p => p.waitForFunction(() => document.getElementById('conn').textContent.includes('Connected'), null, { timeout: 12000 });
+  const phone = async () => { const p = await (await browser.newContext({ viewport: { width: 390, height: 844 }, hasTouch: true, isMobile: true })).newPage(); await p.goto(`http://127.0.0.1:${PORT}/`); await p.waitForSelector('#pairview:not([hidden])'); return p; };
+  const stays = async (p, role, how) => {
+    const n = await count('HELLO');
+    await p.waitForTimeout(5000);
+    check(await count('HELLO') === n && await p.isHidden('#down') && await p.isHidden('#away') && await p.isHidden('#pairview'), `one that is ${role}, ${how}, stays connected`);
+    await p.reload(); await connected(p);
+    check(await p.isHidden('#pairview'), `one that is ${role}, ${how}, is still in after a reload`);
+  };
+  check(await (await phone()).locator('#pairform input[type=checkbox]').count() === 0, 'what a device may do is its role: the form does not ask (#1025)');
+  for (const role of ['admin', 'dj', 'volunteer', 'viewer']) {
+    await get(`/fake/pinrole?role=${role}`);
+    const p = await phone();
+    await p.fill('#pin', '123456'); await p.fill('#pairname', `A ${role}`); await p.tap('#pairgo');
+    await connected(p);
+    await stays(p, role, 'that paired');
+    await p.context().close();
+  }
+  for (const reload of [false, true]) {
+    await get('/fake/hold?cmd=PAIR');   // it is paired, and does not hear of it
+    const p = await phone(), n = await count('PAIR');
+    await p.fill('#pin', '123456'); await p.fill('#pairname', `Lost ${reload}`); await p.tap('#pairgo');
+    for (let i = 0; i < 40 && await count('PAIR') === n; i++) await p.waitForTimeout(50);
+    await get('/fake/drop?ms=1200');
+    await p.waitForFunction(() => document.getElementById('pairerr').textContent.startsWith('Not connected'));
+    await get('/fake/hold?cmd=');
+    if (reload) await p.reload();
+    await connected(p);
+    const log = (await (await get('/fake/log')).json()).received.filter(r => r.cmd.startsWith('PAIR')).slice(-2);
+    check(log[0].req === log[1].req && log[0].req.length === 32 && await p.textContent('#pairerr') === '', `the connection ended before the answer${reload ? ', and the page was loaded anew' : ''}: it asks again and is in`);
+    await stays(p, 'viewer', 'and did not hear it at first');
+    await p.context().close();
+  }
+  {
+    // no contact while the PIN is asked for, and then there is: it does not go on saying so
+    const p = await phone();
+    await get('/fake/drop?ms=1500');
+    await p.fill('#pin', '000000'); await p.fill('#pairname', 'Early'); await p.tap('#pairgo');
+    await p.waitForFunction(() => document.getElementById('pairerr').textContent.startsWith('Not connected'));
+    await p.waitForFunction(() => document.getElementById('pairerr').textContent.startsWith('Wrong PIN'), null, { timeout: 8000 });
+    check(true, 'what was asked without contact is asked when there is');
+    await p.context().close();
+  }
+  {
+    // a phone that sleeps runs nothing, and hears nothing; its connection is there when it wakes
+    const p = await phone();
+    await p.fill('#pin', '123456'); await p.fill('#pairname', 'Sleeper'); await p.tap('#pairgo');
+    await connected(p);
+    const its = async () => (await (await get('/fake/log')).json()).received.filter(r => /^HELLO .*Sleeper/.test(r.cmd)).length, n = await its();
+    await p.waitForTimeout(300);
+    await get('/fake/silence?ms=6800');   // nothing that came meanwhile waits for it
+    await p.evaluate(() => { const end = Date.now() + 7000; while (Date.now() < end); });
+    await p.waitForTimeout(3000);
+    check(await its() === n && await p.isHidden('#down'), 'a phone that slept for 7 s goes on with its connection');
+    await p.context().close();
+    await get('/fake/pinrole?role=admin');
+  }
+
   // a second tab (#881): one of them has the connection, and the other says so and lets it be
   const hellos = async () => (await (await fetch(`http://127.0.0.1:${PORT}/fake/log`)).json()).received.filter(r => r.cmd.startsWith('HELLO')).length;
   const up = p => p.waitForFunction(() => document.getElementById('conn').textContent.includes('Connected'), null, { timeout: 6000 });
