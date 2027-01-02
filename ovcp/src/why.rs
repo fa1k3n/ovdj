@@ -164,6 +164,12 @@ pub fn refused(core: &Core, cmd: &Command, code: u16) -> Option<Message> {
             | Command::Cue { addr: a, n }
             | Command::Try { addr: a, n, seek: None, .. }
             | Command::PlanClear { addr: a, n, .. } => Some(entry(core, *a, *n, matches!(cmd, Command::Clear(..)))),
+            Command::Move { addr, from, count, into: Some(p), .. } if p.channel == PFL && spotify_among(core, *addr, *from, *count, true) => {
+                Some(msg!("refused.spotify_player"))
+            }
+            Command::PlanMove { addr, from, count, into: Some(p), .. } if p.channel == PFL && spotify_among(core, *addr, *from, *count, false) => {
+                Some(msg!("refused.spotify_player"))
+            }
             Command::Move { addr, from, .. } => Some(entry(core, *addr, *from, true)),
             Command::PlanMove { addr, from, .. } => Some(entry(core, *addr, *from, false)),
             Command::LoadBg { clip, addr, .. } | Command::PlanLoad { clip, addr, .. } if streams(clip) && addr.channel == PFL => {
@@ -245,6 +251,21 @@ fn entry(core: &Core, a: Addr, n: usize, list: bool) -> Message {
     });
     let lane = l.map_or(a.to_string(), |l| l.name.clone());
     if n < 1 || n > count { msg!("refused.no_entry", lane = lane, n = n, count = count) } else { msg!("refused.entry_busy", lane = lane) }
+}
+
+/// Is one of these entries of the lane a Spotify song? They are counted as `entry` does, in the order that the lane is shown.
+fn spotify_among(core: &Core, a: Addr, from: usize, count: usize, list: bool) -> bool {
+    let Some(l) = core.channels.get(&a.channel).and_then(|c| c.lanes.get(&a.layer?)) else { return false };
+    let waits = l.bg.iter().chain(&l.waiting);
+    let mut all: Vec<&crate::core::Cue> = if list {
+        waits.collect()
+    } else {
+        l.played.iter().chain(l.fg.iter().filter(|f| !f.preview).filter_map(|f| f.cue.as_ref())).chain(waits).collect()
+    };
+    if !list && all.iter().all(|c| c.place.is_some()) {
+        all.sort_by_key(|c| c.place);
+    }
+    all.iter().skip(from.saturating_sub(1)).take(count).any(|c| streams(&c.clip))
 }
 
 /// The reason for a line whose words are known and whose values are not good: `words` are those after the command.
