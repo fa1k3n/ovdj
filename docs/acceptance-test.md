@@ -33,7 +33,7 @@ The steps are for the version this file came with: every change to OV DJ changes
 | A Raspberry Pi 4, its power supply and a **spare** SD card (or the box) | part G, C1 steps 8 to 12, C2 and E6 |
 | A computer with a 64-bit ARM processor and Fedora 45, such as another Raspberry Pi | G17 |
 | A computer with Windows 10 or 11 | part H |
-| Spotify Premium and Firefox on the Engine computer | A32 to A35, F3 (H11 too, which needs no Firefox) |
+| Spotify Premium and Firefox on the Engine computer | A32 to A35, C16, F3 (G16 and H11 too, which need no Firefox) |
 
 ### 1.2 Install
 
@@ -2647,6 +2647,7 @@ with a number higher than the box's. Only the checks of the key and of the signa
 6. Run `ls /usr/share/licenses | wc -l` and `less /usr/share/licenses/ovdj-engine/LICENSES-crates.txt` on the box. → Some hundred folders, and a text with the licences' own words.
    Put the card in a computer. → It has **ovdj-firmware.txt**, with U-Boot in it.
 7. Put the old card in, and empty the box as in G15. Pair the phone again, and send the file of step 3 once more. → "That is not an update from OV DJ": the box has forgotten your key. (Nobody can log in to an emptied box, so `sudo ovdj-kit key` cannot be asked.)
+   The box still runs your own build, and refuses our release as older. Write our own card again before you test anything else on it.
 
 ---
 
