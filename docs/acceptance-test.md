@@ -2022,7 +2022,7 @@ Needs: Claude Code, or another program that speaks MCP, on the laptop and on the
 6. Ask it to make a game type for a youth game, with break music and a goal song. → It says where the file is, and the lanes on the desk stay
    as they are. Load the file on the desk. → The lanes and songs are there.
 7. Set `address = "0.0.0.0"` under `[mcp]`, restart, and add it on the laptop with the Engine computer's address. → It is refused.
-8. Make a token as the engine's README says, and add it with the token. In OV DJ Desktop on the Engine computer, choose **DJ** for it
+8. Make a token as `ovcp/docs/mcp.md` says, and add it with the token. In OV DJ Desktop on the Engine computer, choose **DJ** for it
    under **Paired devices**. → It works. Forget it there. → It is refused again.
 9. Take `enabled = true` away and restart. → It is gone.
 
