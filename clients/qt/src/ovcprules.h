@@ -191,6 +191,8 @@ int seconds(const QString &mmss);
 
 /// A pad's pictogram and its colour's name, by the lane's name.
 QPair<QString, QString> slotIcon(const QString &name);
+/// Whether a shortcut with that name plays a goal's song; a goal's horn is none (#1015).
+bool isGoalsSong(const QString &name);
 /// A lane's pictogram and colour: the lane's own (`icon`, `color`, #49), else picked by its name (a colour's name
 /// then, such as "violet"; a lane's own colour is "#rrggbb"). An icon is a built-in name or SVG path data.
 QPair<QString, QString> lookOf(const QJsonObject &lane);

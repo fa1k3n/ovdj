@@ -552,7 +552,7 @@ private slots:
         delete std::exchange(client, nullptr);
     }
 
-    /// DC-200 (#1044): Engine let it in, and the connection ended before it heard: it asks the same again, and is in.
+    /// DC-201 (#1044): Engine let it in, and the connection ended before it heard: it asks the same again, and is in.
     void isInAlsoWhenTheAnswerToItsPinIsLost() {
         delete client;
         client = new OvcpClient;
@@ -590,7 +590,7 @@ private slots:
         QCOMPARE(fake->lines.filter(" PAIR 111111 ").size(), 1);
     }
 
-    /// DC-200, SEC-36: another one answers on the next connection, with a key of its own: it does not get the PIN.
+    /// DC-201, SEC-36: another one answers on the next connection, with a key of its own: it does not get the PIN.
     void aPinIsNotAskedAgainOfABoxWithAnotherKey() {
         fake->pin = "123456";
         QVERIFY(fake->box(One, OneKey));

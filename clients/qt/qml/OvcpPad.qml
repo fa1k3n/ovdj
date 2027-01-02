@@ -34,7 +34,7 @@ OvcpPress {
     // tall enough for a large cover: the state then stands over the name, out of its way
     readonly property bool roomy: height >= 180
     readonly property bool small: (Window.window ? Window.window.height : 800) < 800
-    onPressedChanged: OvcpGame.hold(sid, pressed)
+    onPressedChanged: holding = OvcpGame.hold(sid, pressed) && pressed
     onTapped: OvcpGame.press(sid)
     HoverHandler { id: near }
     // a song of Spotify's: whose account plays it (#733)

@@ -157,6 +157,8 @@ private slots:
         QCOMPARE(k[0].sub, QString("Rock The Rink"));
         QCOMPARE(k[0].icon, QString("goal"));
         QCOMPARE(k[0].color, QString("home"));
+        for (const auto &[sv, en] : {std::pair("Måltuta", "Goal horn"), {"Bortamål", "Away goal"}, {"Uppvärmning", "Warm-up"}}) // #1015
+            QCOMPARE(laneLook(sv), laneLook(en));
         QVERIFY2(k[1].gray && k[1].sub == "Nothing cued", "an empty lane is gray");
         QVERIFY(k[6].label == "Siren" && k[6].gray);
         QCOMPARE(k[7].label, QString("Air horn"));

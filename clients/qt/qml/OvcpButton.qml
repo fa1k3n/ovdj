@@ -30,7 +30,7 @@ OvcpPress {
     readonly property string sub: talks ? OvcpGame.announce.sub || "" : arms ? (lit && arg !== "next" ? qsTr("Armed") : arg === "next" ? OvcpLook.transition(OvcpGame.transition.kind || "cut").split(",")[0] : (OvcpLook.transition(arg).split(", ")[1] || qsTr("The new song at once"))) : cuts ? qsTr("Cuts all sound at once") : qsTr("Fades out")
     property string text: title
     // held (Announce while held, or with a microphone, #158): letting go is then no press of the same
-    onPressedChanged: OvcpGame.hold(sid, pressed)
+    onPressedChanged: holding = OvcpGame.hold(sid, pressed) && pressed
     onTapped: OvcpGame.press(sid)
 
     // XS
