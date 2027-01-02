@@ -109,6 +109,12 @@ for f, crate in ((app / "LICENSES-crates.txt", "\ncpal "), (box / "LICENSES-crat
     text = f.read_text(encoding="utf-8")
     assert crate in text and "Permission is hereby granted" in text, f
 assert re.search(r"\n6\.\d+\.\d+\s*$", (app / "qt-LICENSE.txt").read_text(encoding="utf-8")), "Qt's version is not with its licence"
+qt = (app / "qt-LICENSE.txt").read_text(encoding="utf-8").split()[-1]
+others = (app / "qt-LICENSES-others.txt").read_text(encoding="utf-8")
+assert others.startswith(f"Qt {qt}:") and "\nFreetype 2 " in others and "-- FTL.TXT --" in others, "what others have written in Qt is not that of its version"
+# each library is Qt's, or one that microsoft-LICENSE.txt names (#1043); in the folders beside them there are only Qt's
+unknown = [f.name for f in app.glob("*.dll") if not re.fullmatch(r"Qt6\w+|(concrt|msvcp|vccorlib|vcruntime)140\w*", f.stem)]
+assert (app / "microsoft-LICENSE.txt").exists() and not unknown, f"no licence names {unknown}"
 print("ok the licences of what is built in are there")
 
 # as on a user's computer: nothing of the build on the way to the libraries

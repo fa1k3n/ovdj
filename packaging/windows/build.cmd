@@ -13,6 +13,9 @@ for /f "usebackq tokens=*" %%i in (`"%VSWHERE%" -latest -products * -requires Mi
 if not defined VS (echo no Visual Studio with C++ tools & exit /b 1)
 call "%VS%\VC\Auxiliary\Build\vcvars64.bat" >nul || exit /b 1
 set "PATH=%QT%\bin;%PATH%"
+rem what others have written in Qt is listed for one version of it (#1043)
+for /f %%v in ('qtpaths.exe --qt-version') do set "QTVERSION=%%v"
+findstr /b /c:"Qt %QTVERSION%:" packaging\windows\qt-LICENSES-others.txt >nul || (echo qt-LICENSES-others.txt is not for Qt %QTVERSION%: make it again with qt_licences.py & exit /b 1)
 
 cmake -S clients\qt -B build\windows -G Ninja -DCMAKE_BUILD_TYPE=Release -DCMAKE_C_COMPILER=cl -DCMAKE_CXX_COMPILER=cl "-DCMAKE_PREFIX_PATH=%QT%" || exit /b 1
 cmake --build build\windows || exit /b 1
@@ -27,7 +30,10 @@ ctest --test-dir build\windows -L unit --output-on-failure -j 4 || (
 if exist dist\ovdj-desktop rmdir /s /q dist\ovdj-desktop
 mkdir dist\ovdj-desktop || exit /b 1
 copy /y build\windows\ovdj-desktop.exe dist\ovdj-desktop >nul || exit /b 1
-"%QT%\bin\windeployqt.exe" --release --qmldir clients\qt\qml --no-translations --no-compiler-runtime --no-opengl-sw dist\ovdj-desktop\ovdj-desktop.exe || exit /b 1
+rem without Microsoft's shader compilers (#1043): Windows has the one for Direct3D 11, and the other is for 12, which Qt does not choose by itself
+"%QT%\bin\windeployqt.exe" --release --qmldir clients\qt\qml --no-translations --no-compiler-runtime --no-opengl-sw --no-system-d3d-compiler --no-system-dxc-compiler dist\ovdj-desktop\ovdj-desktop.exe || exit /b 1
+rem Windows' own ICU, which windeployqt takes from this computer: each Windows that the installer takes has it
+if exist dist\ovdj-desktop\icuuc.dll del dist\ovdj-desktop\icuuc.dll || exit /b 1
 rem Microsoft's C++ libraries beside the program: its own installer would need an administrator
 for /d %%d in ("%VCToolsRedistDir%x64\Microsoft.VC*.CRT") do copy /y "%%d\*.dll" dist\ovdj-desktop >nul || exit /b 1
 if not exist dist\ovdj-desktop\vcruntime140.dll (echo no C++ libraries in %VCToolsRedistDir% & exit /b 1)
@@ -38,6 +44,8 @@ copy /y packaging\windows\hidapi-LICENSE.txt dist\ovdj-desktop >nul || exit /b 1
 copy /y packaging\windows\opus-LICENSE.txt dist\ovdj-desktop >nul || exit /b 1
 copy /y packaging\windows\qt-LICENSE.txt dist\ovdj-desktop >nul || exit /b 1
 "%QT%\bin\qtpaths.exe" --qt-version >>dist\ovdj-desktop\qt-LICENSE.txt || exit /b 1
+copy /y packaging\windows\qt-LICENSES-others.txt dist\ovdj-desktop >nul || exit /b 1
+copy /y packaging\windows\microsoft-LICENSE.txt dist\ovdj-desktop >nul || exit /b 1
 rem the licences of the crates that are built in, with their texts (#994)
 python packaging\licences.py ovdj-desktop-sound >dist\ovdj-desktop\LICENSES-crates.txt || exit /b 1
 

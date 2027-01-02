@@ -1,0 +1,6 @@
+These libraries in this folder are Microsoft's C++ runtime, as Microsoft built them, without changes:
+concrt140.dll, msvcp140*.dll, vccorlib140.dll and vcruntime140*.dll.
+Copyright (C) Microsoft Corporation. All rights reserved.
+
+They come with Visual Studio, whose licence terms let them go with a program that is built with it:
+https://visualstudio.microsoft.com/license-terms/
