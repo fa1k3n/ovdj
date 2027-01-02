@@ -9,7 +9,7 @@ Test Teardown     Screenshot If Failed
 
 *** Test Cases ***
 It Says That Nobody Answers And Offers The One It Sees
-    [Tags]    DC-199
+    [Tags]    DC-201
     Stop Client
     ${there}=    OVCP Address
     Set Environment Variable    OVDJ_ENGINES    ${there} 127.0.0.1:1
@@ -42,7 +42,7 @@ It Says That Nobody Answers And Offers The One It Sees
     Click    skin-dark
 
 One Press Uses It For Now
-    [Tags]    DC-199
+    [Tags]    DC-201
     ${there}=    OVCP Address
     Go To Setup    server
     Click    away-use-0
@@ -53,7 +53,7 @@ One Press Uses It For Now
     Take Screenshot    away-for-now
 
 It Does Not Go Back In The Middle Of An Announcement, Nor Over An Address Half Written
-    [Tags]    DC-199
+    [Tags]    DC-201
     Stop Client
     ${home}=    An Address Where Nobody Is
     Start Client    --ovcp    ${home}
@@ -73,7 +73,7 @@ It Does Not Go Back In The Middle Of An Announcement, Nor Over An Address Half W
     Nobody Is There Again
 
 Once Music Was Heard It Asks Before It Goes Back
-    [Tags]    DC-199
+    [Tags]    DC-201
     Stop Client
     ${home}=    An Address Where Nobody Is
     Start Client    --ovcp    ${home}

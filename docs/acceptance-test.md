@@ -1414,7 +1414,7 @@ Needs: some songs in the music folder, one with a countdown of 10 seconds if you
 
 ### A66. Engine does not answer **[HW]**
 
-Covers: DC-199
+Covers: DC-201
 Needs: G3, a laptop with OV DJ Desktop paired with the box at `ovdj.local`, and OV DJ Engine running on the laptop too.
 
 1. Turn the box off, and start Desktop. → For 10 seconds it says **Connecting to OV DJ Engine…**. Then: **OV DJ Engine at ovdj.local does not answer**, what to look
