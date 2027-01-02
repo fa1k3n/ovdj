@@ -1479,7 +1479,7 @@ Needs: B1. The microphone is off in **Setup › Sound**.
 Covers: SD-07
 Needs: B1.
 
-1. Choose **LCARS**, **Solarized Dark** and **Solarized Light**. → The keys change at once. All are easy to read.
+1. Choose **LCARS**, **Dark** and **Light**. → The keys change at once. All are easy to read.
 2. Choose 30, 50, 70 and 100 %. → The brightness follows.
 3. Restart OV DJ Desktop. → The deck is as you left it.
 
@@ -1796,7 +1796,7 @@ Needs: C1, and a sound in `sfx/` that no shortcut has.
 Covers: RW-03, RW-19, RW-25
 Needs: C1. For step 3: the two outputs of A29.
 
-1. In **Setup › Screen**, choose **Solarized light**, then **Dark**. → Both are easy to read.
+1. In **Setup › Look**, choose **Light**, then **Dark**. → Both are easy to read.
 2. Set **Shortcut text** to **Small** and **Large**. → No name is cut. The desk does not change.
 3. With the set-up of A29, play and pull out the USB plug. → A banner asks to switch. Press the button. → The sound goes on. Put the plug
    back and press **Switch back to …**.
@@ -1912,9 +1912,9 @@ Needs: C1 on an iPad, and a phone. Spotify (A32) for step 4.
 1. On the iPad, play a song in **In-game**. → A landscape moves behind the song and up behind the score, with the beat you hear, and the round
    meter says how loud it is. It moves evenly for a whole song, and a shortcut answers as quickly as before.
 2. Turn the iPad. → It fits both ways. The score and the song's name are easy to read.
-3. In **Setup › Screen**, choose **Solarized light**. → The same, easy to read on the light ground.
+3. In **Setup › Look**, choose **Light**. → The same, easy to read on the light ground.
 4. Play a Spotify song. → Bars instead of the landscape, and why. The meter shows "–". Tap it. → The same reason.
-5. Open **In-game** on the phone. → No landscape. In **Setup › Screen**, turn on **Landscape and level meter**. → It is there, also after the
+5. Open **In-game** on the phone. → No landscape. In **Setup › Look**, turn on **Landscape and level meter**. → It is there, also after the
    page is loaded again.
 6. On the iPad, in its own settings, turn on **Accessibility › Motion › Reduce Motion**. → The meter alone, and nothing else moves. Turn it off.
 
@@ -2344,7 +2344,7 @@ Needs: G3, opened as `http://ovdj.local`, a Wi-Fi you know, and for step 3 OV DJ
 4. Open it on another phone. → That one must give a PIN too.
 5. Switch your Wi-Fi's router off and on again, with nobody touching the kit. → When the router is back, so is the kit, on the same network.
 6. Switch the router off for five minutes. → After about two minutes the kit makes its own network. The display says **Hittar inte** and the network's name, in turn with
-   **Klar**; so does a device that joins the kit's own network. When the router is back the kit stays on its own network, until you choose yours again or start the kit anew.
+   **Redo**; so does a device that joins the kit's own network. When the router is back the kit stays on its own network, until you choose yours again or start the kit anew.
 7. Leave the phone asleep for ten minutes on your network, and wake it. → The kit is still there, on the same network.
 8. In **Setup › Network**, press **Its own** and **Use its own**, and pull the kit's power out about two seconds later. Put it in again. → Within two
    minutes the kit has a network: its own, or yours if it had not begun to change.
@@ -2467,7 +2467,7 @@ Needs: the box of #532, with a card as in G9 and an `admin` password in **ovdj-k
 the venue's Wi-Fi for steps 12, 16 and 18, a network cable for step 16, and for step 13 a USB stick with an update, as in G10. None of this has been tried on a real Pi.
 
 1. Plug the power in. → The green lamp blinks, and on the display the logo turns, with **OV DJ** and **Startar …** Within some minutes the lamp is steady, and the display goes over,
-   without a jump, to **Klar**, **ovdj.local** and an address. Write down how long it was dark after the power came, and how long it all took. Does the record turn evenly? Is it the right way up, whole at both
+   without a jump, to **Redo**, **ovdj.local** and an address. Write down how long it was dark after the power came, and how long it all took. Does the record turn evenly? Is it the right way up, whole at both
    sides, and easy to read from where you stand?
 2. Run `ssh admin@ovdj.local`, and there `sudo /usr/libexec/ovdj/ovdj-panel check`. → **ok** on every line. If not, it says what to look at. If the display and
    the lamp are both missing, run `ls /proc/device-tree/leds` and send what it says: Fedora may have started with another device tree than the Pi's.
@@ -2479,21 +2479,21 @@ the venue's Wi-Fi for steps 12, 16 and 18, a network cable for step 16, and for 
    Within a second OV DJ Desktop says that the sound output is lost, and where the sound goes meanwhile (#604). Put it back. → The song is back in LINE OUT within
    some seconds, the warning is gone, and the lamp is steady.
 6. Run `nmcli device` on the box. → One Wi-Fi is connected, and the other one is **unmanaged**. Walk away with the phone, and write down how far it holds.
-7. With nothing playing and no game on, press the button on the front, some times, with a few seconds between. → **Parkoppla en mobil** with a QR code, then **Temperatur** and more, then **Klar** again: it never
-   shuts down (#764). Press once and wait. → After a minute it is back at **Klar**. Then hold the button for 3 seconds. → **Stänga av? Ja: tryck inom 4 sekunder.** Let go, and press it once. → **Stänger av …**, and then **Avstängd. Nu kan du bryta strömmen** with the lamp off.
+7. With nothing playing and no game on, press the button on the front, some times, with a few seconds between. → **Parkoppla en mobil** with a QR code, then **Temperatur** and more, then **Redo** again: it never
+   shuts down (#764). Press once and wait. → After a minute it is back at **Redo**. Then hold the button for 3 seconds. → **Stänga av? Ja: tryck inom 4 sekunder.** Let go, and press it once. → **Stänger av …**, and then **Avstängd. Nu kan du bryta strömmen** with the lamp off.
    Write down how long it took, and whether the text is still there a minute later. Press the button. → It starts, with the shortcuts, the score and the list of what was played.
 8. Switch the power off and on once. Play a song and hold the button for 3 seconds. → **Musik spelas. Tryck för att stänga av**, and the song plays on. Wait 4 seconds. → The display is as before. Hold it
    again, let go, and press once. → It shuts down.
 9. Start it, start the 1st period and stop its clock, with nothing playing, press the button once, and then hold it for 3 seconds. → The next page at the press, and **Match pågår** at the hold. It does not shut down. Run
    `sudo systemctl --user -M ovdj@ restart ovdj-engine`, and hold it again when the display has the address. → The same (#582).
-10. Hold the button down while you switch the power on, and for two minutes more. → The display asks **Radera allt?**, and after a minute it goes on to **Klar** by itself. It stays on, and nothing is deleted.
+10. Hold the button down while you switch the power on, and for two minutes more. → The display asks **Radera allt?**, and after a minute it goes on to **Redo** by itself. It stays on, and nothing is deleted.
 11. Play a song, and cut the power in the middle of it. Switch on again. → It starts as usual, with the shortcuts, the score and the list of what was played.
 12. Switch the power off for some minutes, and start the box without a network. Start the 1st period and stop its clock. Join the venue's Wi-Fi, as in G4, and
     run `date` until the time is right. Hold the button for 3 seconds. → **Match pågår**, and it does not shut down (#585). Write down how wrong the time was before.
 13. Put an update on a stick, as in G10. → While it is laid down the lamp blinks, and the display says **Uppdaterar … Stäng inte av strömmen**. Press the button
     then, and hold it. → Nothing happens.
 14. Leave it with nothing playing and no game on. → After 10 minutes the display is darker, and after 20 only the logo is there, and drifts. Press the button once. →
-    **Klar**, and nothing else. Leave it for 20 minutes more, and play a song. → The song is on the display at once.
+    **Redo**, and nothing else. Leave it for 20 minutes more, and play a song. → The song is on the display at once.
 15. Press the button once, and let a phone read the code. → The display says that the phone is in, and is back where it was after 4 seconds. Press again. → Another code: the first one no longer works.
 16. The signs at the bottom right (#764). On its own Wi-Fi, a mast. Put a cable to the venue's network in. → Within some seconds a plug, with a globe when that network has internet. Join the venue's Wi-Fi, as in
     G4, and walk away with the box. → The bars go down. Can you tell the signs apart from where you stand? Press the button twice. → **Temperatur**, **Wi-Fi**, **Internet** and **Ljudkort** say how it is, and the number of devices is right.
@@ -2628,10 +2628,10 @@ Covers: RP-227, DC-189, KT-48, KT-49, SEC-35, SEC-36, SEC-59
 Needs: the box as in G12, with a song of your own, a paired phone, OV DJ Desktop on a laptop that is paired with it too, a saved session and something played, and an `admin` password. **It deletes everything on the box.** It has only been tried in a virtual PC.
 
 1. Write down the Wi-Fi's password. Switch the box off. Hold the button, and switch on. → Within half a minute the display asks **Radera allt?** Write down how long it took.
-2. Let go, wait a few seconds, and press the button once. → It goes on to **Klar**. The song, the phone and the session are still there.
+2. Let go, wait a few seconds, and press the button once. → It goes on to **Redo**. The song, the phone and the session are still there.
 3. Do step 1 again, let go, hold the button for 2 seconds and let go. → The same: nothing is deleted.
 4. Put a USB stick in, and do step 1 again. → One of the texts says that the play log is saved first, on the stick.
-5. Let go, and hold the button until it says **Raderar …** → It starts again by itself, and within some minutes it says **Klar**, with another Wi-Fi password. Write down how long it took.
+5. Let go, and hold the button until it says **Raderar …** → It starts again by itself, and within some minutes it says **Redo**, with another Wi-Fi password. Write down how long it took.
 6. Put the stick in a computer. → It has a file with what was played, and what was on the stick before is still there.
 7. Join the new Wi-Fi with the phone, and open <http://ovdj.local>. → It asks for the PIN, and then the guide for a new box comes. Your song, your session and the shortcuts are gone, and the sample songs are there.
    Join it with the laptop too, and open OV DJ Desktop. → **Is this the same OV DJ Engine?**: the box has another key now (#664). Press **Pair again**. → It asks for the PIN, and with it the desk is in.
@@ -2651,7 +2651,7 @@ Do this at home: Spotify is for private listening.
 3. Look at **Setup › Spotify** on the laptop. → "Logged in from" and the phone's name. There is no tick box, but **Log out**.
 4. Put a Spotify song on a shortcut. Look at it in Media on the laptop, and hold the mouse over the shortcut. → Your name beside it, both times.
 5. Switch the box off and on. → "Not logged in".
-6. Log in on the phone again, and tick **Keep me logged in on this box**. Close OV DJ Web on the phone, and switch the box off and on. → The laptop says that the phone's login waits for it.
+6. Log in on the phone again, and tick **Keep me logged in here**. Close OV DJ Web on the phone, and switch the box off and on. → The laptop says that the phone's login waits for it.
    Open OV DJ Web on the phone. → Spotify is ready by itself within a minute.
 7. Press **Log out** on the laptop. Switch the box off and on, and open OV DJ Web on the phone. → "Not logged in".
 8. Log in on the phone without the tick, and leave the box on overnight with the phone away. → In the morning **Setup › Spotify** says why it logged out.
