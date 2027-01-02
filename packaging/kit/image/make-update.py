@@ -4,9 +4,11 @@
     packaging/kit/image/make-update.py --channel nightly --key KEY.pem --version 1.0.0.20270101 --arch aarch64 OCI_FOLDER OUT.ovdj-update
     packaging/kit/image/make-update.py --channel release --commit SHA --version 1.0.1 --arch aarch64 OCI_FOLDER OUT.unsigned
 
+    packaging/kit/image/make-update.py --channel own --key KEY.pem --version 1.0.1.1 --arch aarch64 OCI_FOLDER OUT.ovdj-update
+
 OCI_FOLDER is the kit's image as `podman save --format oci-dir` writes it. KEY.pem is an Ed25519 key. Without a key the place of
 the signature is left empty, for packaging/release.py: a release is signed on its owner's computer, and never here (docs/release.md).
-The file is a plain tar: `manifest`, `manifest.sig`, and then the image's files. The manifest names each of them with its size and
+`own` is for a kit that has the public half of your own key (YOUR-OWN.md). The file is a plain tar: `manifest`, `manifest.sig`, and then the image's files. The manifest names each of them with its size and
 SHA-256, so its signature is for all of them; ovdj-update on the kit takes nothing that it does not name."""
 
 import argparse, hashlib, io, os, subprocess, tarfile, tempfile
@@ -17,7 +19,7 @@ SIGNATURE = 64  # bytes; every Ed25519 signature is that long
 
 def main():
     p = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
-    p.add_argument("--channel", required=True, choices=("release", "nightly"))
+    p.add_argument("--channel", required=True, choices=("release", "nightly", "own"))
     p.add_argument("--key")
     p.add_argument("--version", required=True)
     p.add_argument("--arch", required=True)

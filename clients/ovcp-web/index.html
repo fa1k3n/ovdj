@@ -248,6 +248,12 @@
           <div id="healthtop" role="status"></div>
           <div id="healthbody"></div>
         </div>
+        <div class="card setcard free" id="free">
+          <div class="srow"><div class="lbl"><b>Free software</b><span>Anyone may use, change and pass on OV DJ, under the GNU General Public License, version 3.</span></div></div>
+          <div class="srow"><div class="lbl"><b>The source of this version</b><a id="freesource" target="_blank" rel="noopener"></a><span id="freeunknown" hidden>This build does not say where its source is. Ask whoever made it.</span></div></div>
+          <div class="srow" id="freebox" hidden><div class="lbl"><b>Run your own software here</b><a id="freeown" target="_blank" rel="noopener"></a></div></div>
+          <div class="srow" id="freeparts" hidden><div class="lbl"><b>The licences of its parts</b><span>In /usr/share/licenses, where OV DJ Engine runs. The links need the internet, which OV DJ's own Wi-Fi may not have.</span></div></div>
+        </div>
       </section>
       <section class="page" data-page="screen" hidden>
         <div class="sp-h">Screen</div>
@@ -378,7 +384,7 @@
   s.onload = () => load(files.slice(1));
   s.onerror = () => { s.remove(); setTimeout(load, 1000, files); };
   document.body.append(s);
-})(['names.js', 'health.js', 'sound.js', 'more.js', 'app.js']);
+})(['names.js', 'health.js', 'sound.js', 'more.js', 'free.js', 'app.js']);
 </script>
 </body>
 </html>

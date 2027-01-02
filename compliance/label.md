@@ -26,6 +26,18 @@ Input:   5 V ⎓ 3 A      Use only the supplied power supply
 
 The notified body's number stands after the CE mark only if RED Annex IV (full quality assurance) is used.
 
+**Free software (GPL-3.0, section 6).** On the card that comes with the box, or on the label if there is room:
+
+```
+This box runs free software, under the GNU GPL version 3 and other licences.
+The source of your version, and how to run your own: Setup › OV DJ Engine at http://ovdj.local,
+github.com/fa1k3n/ovdj, or write to johan@falkenproduktion.se. We send the source for what
+the sending costs, for three years after the sale and for as long as we support the box.
+```
+
+The card cannot say the version, as the box is updated: the box's own page does. **Person:** the three years are a promise to everybody who asks; [release.md](../docs/release.md#the-source-of-a-release) says what
+has to be kept for it.
+
 **Do not** put the Wi-Fi password on this label. Each box makes its own at the first start and shows it on the display.
 
 ## Beside the sockets
@@ -37,6 +49,7 @@ As in the design: SCORE, LAN, L, R, 5V, POWER, ANT. Add to SCORE its voltage, an
 - CE mark (RED Article 20(1)), the same model and serial number, the manufacturer's name and address
 - "Indoor use only" and the countries, if the sign for restrictions is needed (RED Article 10(10)). **Person**
 - The signs for sorting the packaging. **Person**
+- The text on free software above, if it is not on the card inside
 
 ## A list of the boxes
 

@@ -20,6 +20,7 @@ mkdir "$work/fw" "$work/card"
 podman run --rm --security-opt label=disable -v "$work/fw:/fw" "$fedora" bash -euc '
     cd /tmp; dnf -q -y install cpio
     dnf -q -y --forcearch=aarch64 --repo=fedora,updates download bcm2711-firmware bcm2835-firmware bcm283x-firmware bcm283x-overlays uboot-images-armv8
+    { echo "What starts the computer, from Fedora: the package, its licence and its source (#991)"; rpm -qp --qf "%{NAME} %{VERSION}-%{RELEASE}: %{LICENSE}: %{SOURCERPM}\n" /tmp/*.rpm 2>/dev/null; } >/fw/ovdj-firmware.txt
     cd /fw; for r in /tmp/*.rpm; do rpm2cpio "$r" | cpio -idm --quiet; done'
 loop=$(losetup -fP --show "$out")
 udevadm settle
@@ -56,8 +57,11 @@ boot_delay=0
 initial_turbo=30
 EOF
 sed 's/$/\r/' "$here/ovdj-kit.txt" >"$work/card/ovdj-kit.txt"
+sed 's/$/\r/' "$work/fw/ovdj-firmware.txt" >"$work/card/ovdj-firmware.txt"
+grep -q '^uboot-images-armv8 .*src.rpm' "$work/card/ovdj-firmware.txt" || { echo "make-card: it is not known what starts the computer" >&2; exit 1; }
 for f in overlays/act-led.dtbo overlays/disable-bt.dtbo start4.elf fixup4.dat bcm2711-rpi-4-b.dtb config.txt rpi-u-boot.bin EFI/BOOT ovdj-kit.txt; do
     [ -e "$work/card/$f" ] || { echo "make-card: no $f on the card" >&2; exit 1; }
 done
 umount "$work/card"
-echo "made $out"
+cp "$work/fw/ovdj-firmware.txt" "${out%.raw}-firmware.txt"
+echo "made $out, and ${out%.raw}-firmware.txt: what starts a Raspberry Pi with it"
