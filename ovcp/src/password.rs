@@ -11,10 +11,7 @@ use ring::pbkdf2;
 
 use crate::door::{Done, JobOp};
 use crate::handle::Shared;
-use crate::words::Hashed;
-
-/// As OWASP has it for PBKDF2 with SHA-256; it takes a Raspberry Pi 4 about a second.
-const ROUNDS: u32 = 600_000;
+use crate::words::{Hashed, ROUNDS};
 
 /// Does the hub's work on passwords.
 pub fn attach(s: &Shared) {
@@ -33,11 +30,12 @@ fn work(op: JobOp) -> Done {
     match op {
         JobOp::Password(t) if is(&t.password.0, &t.against) => Done::Ok,
         JobOp::Password(_) => Done::Refused(403),
-        JobOp::NewPassword(p) if guessed(&p.0) => Done::Because(403, msg!("refused.password_guessed")),
-        JobOp::NewPassword(p) => {
+        JobOp::NewPassword(n) if n.old.as_ref().is_some_and(|(old, against)| !is(&old.0, against)) => Done::Refused(403),
+        JobOp::NewPassword(n) if guessed(&n.new.0) => Done::Because(403, msg!("refused.password_guessed")),
+        JobOp::NewPassword(n) => {
             let mut salt = [0; 16];
             getrandom::fill(&mut salt).expect("random bytes from the system");
-            Done::Hashed(hash(&p.0, &salt, ROUNDS))
+            Done::Hashed(hash(&n.new.0, &salt, ROUNDS))
         }
         _ => Done::Refused(501),
     }
@@ -92,6 +90,13 @@ mod tests {
         for bad in [Hashed { rounds: 0, ..h.clone() }, Hashed { salt: "x".into(), ..h.clone() }, Hashed { hash: "å".into(), ..h }] {
             assert!(!is("password", &bad), "a damaged file lets nobody in");
         }
+    }
+
+    /// Requirements: RP-239.
+    #[test]
+    fn a_user_that_there_is_not_takes_as_long_and_has_no_password() {
+        assert_eq!(Hashed::nobodys().rounds, ROUNDS);
+        assert!(!is("", &Hashed::nobodys()) && !is("password", &Hashed::nobodys()));
     }
 
     /// Requirements: RP-239.

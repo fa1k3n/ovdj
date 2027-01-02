@@ -2,7 +2,7 @@
 
 - **Status:** accepted
 - **Date:** 2026-12-31
-- **Related issues:** #736, #775
+- **Related issues:** #736, #775, #912
 
 ## Context
 
@@ -29,6 +29,8 @@ A slider was the other choice. It can be moved by mistake in a game, and nobody 
 - OVCP has the names of the choices and no decibels: how loud each one is belongs to the box.
 - The choice is kept over a restart, an update and another sound card, and every device sees it.
 - From Headphones to a line the apps ask once, as somebody may have earbuds in.
+- **Added 2027-01-02 (#912):** while music plays the apps ask before every step up to a line, as one slip in the list would make the arena much louder.
+  The list has the level that is on until the answer is yes. Mic and Headphones are as good as equally low, so between them nothing is asked.
 - In v1 the level is lowered digitally, which costs resolution, most at Mic. The switch in v2 does not have that.
 - **As of 2026-12-31:** the numbers are calculated for a Sound Blaster Play! 3 and not measured. By them the card reaches neither line level, so Line (−10)
   and Line (+4) are as loud as each other on it.

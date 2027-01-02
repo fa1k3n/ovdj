@@ -508,9 +508,14 @@ impl Net {
         }
     }
 
-    async fn disconnect(&self, id: Id) {
+    /// It has ended: `how`, unless it was OV DJ Engine that closed it.
+    async fn disconnect(&self, id: Id, peer: Peer, waiting: &Waiting, how: String) {
         self.lines.lock().unwrap_or_else(|p| p.into_inner()).remove(&id);
         self.to.disconnect(id).await;
+        match waiting.why.get() {
+            Some(why) => self.say(peer.addr, format_args!("#{id} disconnected: closed here, as {why}")),
+            None => self.say(peer.addr, format_args!("#{id} disconnected: {how}")),
+        }
     }
 
     /// The connections from other computers, for [`crate::vitals::attach`].
@@ -526,13 +531,12 @@ impl Net {
     }
 
     /// Say that a line is too long, and close the connection when that is sent.
-    async fn too_long(&self, id: Id, peer: Peer, line: &[u8]) {
+    async fn too_long(&self, id: Id, line: &[u8]) {
         let start = String::from_utf8_lossy(&line[..line.len().min(60)]).into_owned();
-        self.say(peer.addr, format_args!("#{id} sent a line that is too long: closed"));
         self.to
             .act(|hub, now| {
                 let mut out = hub.garbled(id, &start, now);
-                out.close.push(id);
+                out.close.push((id, "it sent a line that is too long"));
                 out
             })
             .await;
@@ -732,22 +736,28 @@ async fn line_by_line(s: Net, guest: Guest, peer: Peer) {
         // Closed by the hub (BYE, takeover): the reader ends when the socket does.
         let _ = wr.shutdown().await;
     });
-    tokio::select! {
-        _ = listen(&s, id, peer, rd, &waiting) => {}
-        _ = waiting.over.notified() => {}
-    }
-    s.disconnect(id).await;
+    let how = tokio::select! {
+        how = listen(&s, id, rd, &waiting) => how,
+        _ = waiting.over.notified() => String::new(),
+    };
+    s.disconnect(id, peer, &waiting, how).await;
     writer.abort();
-    s.say(peer.addr, format_args!("#{id} disconnected"));
 }
 
-/// A TCP connection's lines, until it ends, is silent, or sends one that is too long.
-async fn listen(s: &Net, id: Id, peer: Peer, rd: impl AsyncRead + Unpin, waiting: &Waiting) {
+/// The device ended it, as it should or with its network.
+const LEFT: &str = "the device closed it";
+
+/// Nothing was heard for as long as `idle`.
+fn silent(s: &Net) -> String {
+    format!("closed here, as nothing was heard from it for {} s", s.idle.as_secs())
+}
+
+/// A TCP connection's lines, until it ends, is silent, or sends one that is too long: says how it ended.
+async fn listen(s: &Net, id: Id, rd: impl AsyncRead + Unpin, waiting: &Waiting) -> String {
     let (mut rd, mut line, mut most) = (BufReader::new(rd), Vec::new(), LINE_BEFORE);
     loop {
         if !waiting.room(s.idle).await {
-            s.say(peer.addr, format_args!("#{id} reads nothing of what is sent to it for {} s: closed", s.idle.as_secs()));
-            return;
+            return format!("closed here, as it reads nothing of what is sent to it for {} s", s.idle.as_secs());
         }
         match tokio::time::timeout(s.idle, read_line(&mut rd, &mut line, most)).await {
             Ok(Ok(Read::Line)) => {
@@ -766,18 +776,16 @@ async fn listen(s: &Net, id: Id, peer: Peer, rd: impl AsyncRead + Unpin, waiting
                     most = may;
                     continue;
                 }
-                s.too_long(id, peer, &line).await;
+                s.too_long(id, &line).await;
                 drop(line);
                 // What it still sends is read and dropped for a while: closed on it, the connection would end before the answer is there.
                 let mut rest = [0; 8192];
                 let _ = tokio::time::timeout(Duration::from_secs(1), async { while rd.read(&mut rest).await.is_ok_and(|n| n > 0) {} }).await;
-                return;
+                return String::new();
             }
-            Ok(_) => return,
-            Err(_) => {
-                s.say(peer.addr, format_args!("#{id} silent for {} s: closed", s.idle.as_secs()));
-                return;
-            }
+            Ok(Ok(_)) => return LEFT.into(),
+            Ok(Err(e)) => return format!("the connection broke ({e})"),
+            Err(_) => return silent(s),
         }
     }
 }
@@ -885,43 +893,44 @@ pub(crate) fn host_ok(host: Option<&str>, names: &[String]) -> bool {
 async fn websocket(s: Net, sock: WebSocket, peer: Peer) {
     let (id, rx, waiting) = s.connect(peer, false).await;
     s.say(peer.addr, format_args!("#{id} {peer} connected (WebSocket)"));
-    tokio::select! {
-        _ = talk(&s, id, peer, sock, rx, &waiting) => {}
+    let how = tokio::select! {
+        how = talk(&s, id, sock, rx, &waiting) => how,
         // also while it waits for the screen to take a message
-        _ = waiting.over.notified() => {}
-    }
-    s.disconnect(id).await;
-    s.say(peer.addr, format_args!("#{id} disconnected"));
+        _ = waiting.over.notified() => String::new(),
+    };
+    s.disconnect(id, peer, &waiting, how).await;
 }
 
-async fn talk(s: &Net, id: Id, peer: Peer, mut sock: WebSocket, mut rx: Rx, waiting: &Waiting) {
+/// A WebSocket's messages, both ways: says how it ended.
+async fn talk(s: &Net, id: Id, mut sock: WebSocket, mut rx: Rx, waiting: &Waiting) -> String {
     let mut heard = tokio::time::Instant::now();
     loop {
         tokio::select! {
             m = sock.recv() => {
                 heard = tokio::time::Instant::now();
                 match m {
-                    Some(Ok(Message::Text(t))) if t.len() > LINE_BEFORE && t.len() > s.longest(id).await => s.too_long(id, peer, t.as_bytes()).await,
+                    Some(Ok(Message::Text(t))) if t.len() > LINE_BEFORE && t.len() > s.longest(id).await => s.too_long(id, t.as_bytes()).await,
                     Some(Ok(Message::Text(t))) => s.to.lines(id, t.as_str()).await,
-                    Some(Ok(Message::Close(_))) | Some(Err(_)) | None => break,
+                    Some(Ok(Message::Close(_))) => return LEFT.into(),
+                    Some(Err(e)) => return format!("the connection broke ({e})"),
+                    None => return "the connection broke".into(),
                     Some(Ok(_)) => {} // ping, pong and binary: nothing for OVCP, but the screen is there
                 }
             }
             _ = tokio::time::sleep_until(heard + s.idle) => {
-                s.say(peer.addr, format_args!("#{id} silent for {} s: closed", s.idle.as_secs()));
-                break;
+                return silent(s);
             }
             l = rx.recv() => match l {
                 Some(Some(text)) => {
                     let bytes = Waiting::size(&text);
-                    if sock.send(Message::Text(text.into())).await.is_err() {
-                        break;
+                    if let Err(e) = sock.send(Message::Text(text.into())).await {
+                        return format!("the connection broke ({e})");
                     }
                     waiting.sent(bytes);
                 }
                 _ => {
                     let _ = sock.send(Message::Close(None)).await;
-                    break;
+                    return String::new();
                 }
             },
         }

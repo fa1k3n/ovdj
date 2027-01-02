@@ -38,6 +38,7 @@ pub mod hub;
 pub mod instance;
 #[cfg(all(unix, feature = "server"))]
 pub mod kit;
+mod lately;
 pub mod line;
 pub mod loan;
 #[cfg(all(feature = "server", feature = "sound"))]

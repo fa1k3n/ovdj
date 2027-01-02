@@ -13,7 +13,7 @@ class FakeEngine : public QObject {
 public:
     QTcpServer server;
     QPointer<QTcpSocket> sock;
-    QStringList lines, devices;
+    QStringList lines, devices, users;
     bool box = true, set = false;
     QString no; // the answer to the next KEEP or PASSWORD
 
@@ -34,7 +34,9 @@ public:
                         out = box ? QString("201 PASSWORD OK\r\n{\"set\":%1}").arg(set ? "true" : "false") : "501 PASSWORD FAILED";
                     else if (cmd == "PAIRED")
                         out = "200 PAIRED OK\r\n" + devices.join("\r\n") + "\r\n";
-                    else if ((name == "KEEP" || name == "PASSWORD") && !no.isEmpty())
+                    else if (cmd == "USER LIST")
+                        out = "200 USER OK\r\n" + users.join("\r\n") + (users.isEmpty() ? "" : "\r\n");
+                    else if ((name == "KEEP" || name == "USER" || name == "PASSWORD") && !no.isEmpty())
                         out = no;
                     else if (name == "CLS" || name == "SESSION" || name == "STREAMING" || name == "MEDIA")
                         out = "200 " + name + " OK\r\n";
@@ -141,6 +143,65 @@ private slots:
         engine->devices = {R"({"name":"Tablet","role":"dj","connected":true})"};
         paired->setOpen(true);
         QTRY_COMPARE(shown(), QStringList{"Tablet|Connected|DJ|Stays||"});
+    }
+
+    // Requirements: DC-196
+    void users_are_listed_with_the_engine_passwords_first() {
+        start(true);
+        engine->devices = {R"({"name":"Desk","role":"admin","connected":true,"left":null,"way":"password"})",
+                           R"({"name":"Booth","role":"dj","connected":true,"left":null,"way":"password","user":"Kim"})"};
+        engine->users = {R"({"name":"Kim","role":"dj","devices":["Booth","Home"],"connected":true,"last_seen":1767000000})",
+                         R"({"name":"Robin","role":"volunteer","devices":[],"connected":false,"last_seen":null})"};
+        paired->setOpen(true);
+        const auto users = [&] {
+            QStringList l;
+            for (const QVariant &v : paired->users()) {
+                const QVariantMap u = v.toMap();
+                l << QStringList{u["name"].toString(), u["where"].toString(), u["roleName"].toString(), u["count"].toString(), u["devices"].toString()}.join('|');
+            }
+            return l;
+        };
+        const QStringList named{"Kim|Here now|DJ|2 computers|Booth, Home", "Robin|Has not logged in yet|Volunteer|No computer|"};
+        QTRY_COMPARE(users(), named); // there is no engine password
+        QTRY_COMPARE(shown(), QStringList({"Booth|In use by Kim|DJ|Stays|Password, as Kim|", "Desk|Connected|Admin|Stays|Engine password|"}));
+        engine->push("PASSWORD\r\n{\"set\":true}");
+        QTRY_COMPARE(users(), QStringList{"Admin|Here now|Admin|1 computer|Desk"} + named);
+        engine->users.removeLast();
+        engine->push("USER\r\n{}");
+        QTRY_COMPARE(users().size(), 2);
+    }
+
+    // Requirements: DC-196
+    void a_user_is_changed_and_no_password_is_shown_in_the_terminal() {
+        start(true);
+        paired->setOpen(true);
+        QStringList sent;
+        connect(client, &OvcpClient::sentLine, this, [&](const QString &l) { sent << l; });
+        QSignalSpy kept(paired, &PairedDevices::passwordKept);
+        paired->addUser("  ", "dj", "rink kiosk 88");
+        QVERIFY(!paired->wrong().isEmpty() && !paired->busy());
+        paired->addUser("Kim B", "dj", "short");
+        QVERIFY(paired->wrong().contains("at least 8"));
+        paired->addUser(" Kim B ", "dj", "rink kiosk 88");
+        QTRY_COMPARE(kept.size(), 1);
+        paired->setUserPassword("Kim B", "rink kiosk 89");
+        QTRY_COMPARE(kept.size(), 2);
+        paired->setUserPassword("Kim B", "rink kiosk 90", "rink kiosk 89");
+        QTRY_COMPARE(kept.size(), 3);
+        paired->setUserRole("Kim B", "viewer");
+        paired->logOut("Kim B");
+        paired->removeUser("Kim B");
+        const QStringList want{"USER ADD \"Kim B\" DJ \"rink kiosk 88\"", "USER PASSWORD \"Kim B\" \"rink kiosk 89\"", "USER PASSWORD \"Kim B\" \"rink kiosk 90\" \"rink kiosk 89\"",
+                               "USER ROLE \"Kim B\" VIEWER", "USER LOGOUT \"Kim B\"", "USER REMOVE \"Kim B\""};
+        QTRY_VERIFY(engine->lines.contains(want.last()));
+        for (const QString &l : want)
+            QVERIFY2(engine->lines.contains(l), qPrintable(l));
+        for (const char *typed : {"user  add Kim DJ \"rink kiosk 88\"", "USER PASSWORD Kim \"rink kiosk 88\" \"rink kiosk 87\"", "PAIR PASSWORD \"rink kiosk 88\" Desk USER Kim"})
+            client->request(typed, nullptr);
+        QVERIFY(sent.filter("kiosk").isEmpty() && !sent.filter("USER LOGOUT").isEmpty());
+        engine->no = R"(403 USER ERROR {"id":"refused.user_taken","text":"another user has that name","values":{}})";
+        paired->addUser("Kim", "dj", "rink kiosk 88");
+        QTRY_VERIFY(paired->wrong().contains("nother user has that name"));
     }
 
     // Requirements: DC-195

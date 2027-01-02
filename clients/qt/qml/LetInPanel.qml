@@ -27,13 +27,16 @@ Panel {
         id: col
         width: parent.width; spacing: 12
         Txt { objectName: "my-role"; visible: !Ovcp.admin; width: parent.width; wrapMode: Text.WordWrap; elide: Text.ElideNone; px: 14; color: Rink.ink
-              text: qsTr("Its role is %1. An Admin can change it.").arg(Ovcp.roleName) }
+              text: (Ovcp.user ? qsTr("%1 is logged in.").arg(Ovcp.user) + " " : "") + qsTr("Its role is %1. An Admin can change it.").arg(Ovcp.roleName) }
         DeviceList { id: devices; visible: Ovcp.admin && Paired.list.length > 0; width: parent.width }
         Row { spacing: 8
             Btn { objectName: "pair-show"; visible: Ovcp.admin; height: 32; text: !LetIn.open ? qsTr("Pair another device") : p.codes ? qsTr("Hide the codes") : LetIn.came ? qsTr("Done") : qsTr("Hide the PIN")
                   onClicked: LetIn.open ? LetIn.hide() : LetIn.show() }
             Btn { objectName: "pair-forget"; visible: Ovcp.paired && !Ovcp.admin; // else it is in the list
-                  height: 32; text: qsTr("Forget this computer"); onClicked: devices.asks = Ovcp.pairedName } }
+                  height: 32; text: qsTr("Forget this computer"); onClicked: devices.asks = Ovcp.pairedName }
+            Btn { objectName: "login-other"; visible: Ovcp.paired && Ovcp.takesPassword; height: 32; text: qsTr("Log in as somebody else"); onClicked: Ovcp.loginWanted() }
+            Btn { objectName: "my-password"; visible: Ovcp.user !== ""; height: 32; text: qsTr("Change my password"); onClicked: mine.begin("own", Ovcp.user) } }
+        UserDialog { id: mine }
         Row {
             visible: LetIn.came !== ""
             spacing: 12
