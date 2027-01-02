@@ -68,6 +68,15 @@ fn a_wrong_setup_file_has_an_exit_code_of_its_own_that_the_service_does_not_try_
     }
 }
 
+/// Until Engine itself says in its log that it listens on `port`. To connect until somebody answers is not enough: another test can
+/// have the port for a moment, as can a program that one starts just then, which inherits what is open until it runs (#1063).
+fn listens(log: &std::path::Path, port: u16) -> bool {
+    (0..400).any(|_| {
+        std::thread::sleep(std::time::Duration::from_millis(50));
+        std::fs::read_to_string(log).unwrap().contains(&format!(":{port} (TCP)"))
+    })
+}
+
 /// Wrong PINs, one after the other, are a few lines in the log and not one each: they would push out what is said of the game (#802).
 /// Requirements: RP-236.
 #[test]
@@ -80,10 +89,7 @@ fn whoever_guesses_pins_does_not_fill_the_log() {
     let mut c = Command::new(env!("CARGO_BIN_EXE_ovdj-engine"));
     c.arg("--config").arg(&setup).arg("--data").arg(dir.path().join("data")).args(["--ws", "127.0.0.1:0", "--listen", &format!("127.0.0.1:{port}")]);
     let mut engine = c.stderr(std::fs::File::create(&log).unwrap()).spawn().unwrap();
-    let came = (0..200).find_map(|_| {
-        std::thread::sleep(std::time::Duration::from_millis(50));
-        std::net::TcpStream::connect(("127.0.0.1", port)).ok()
-    });
+    let came = listens(&log, port).then(|| std::net::TcpStream::connect(("127.0.0.1", port)).unwrap());
     let answers = came.map(|mut sock| {
         let mut said = BufReader::new(sock.try_clone().unwrap()).lines();
         let mut guess = |pin: &str| {
@@ -126,7 +132,7 @@ fn the_log_says_why_each_connection_ended() {
             log.lines().find_map(|l| l.strip_prefix(&format!("#{n} disconnected: ")).map(String::from))
         })
     };
-    let come = |port: u16| (0..200).find_map(|_| TcpStream::connect(("127.0.0.1", port)).inspect_err(|_| wait(50)).ok()).unwrap();
+    let come = |port: u16| TcpStream::connect(("127.0.0.1", port)).unwrap();
     let web = || {
         let mut sock = come(ws);
         let ask = format!(
@@ -138,6 +144,10 @@ fn the_log_says_why_each_connection_ended() {
         assert!(line.contains(" 101 "), "{line}");
         sock
     };
+    if !listens(&log, tcp) {
+        let _ = (engine.kill(), engine.wait());
+        panic!("it starts: {}", std::fs::read_to_string(&log).unwrap());
+    }
     let mut told = Vec::new();
     let mut sock = come(tcp);
     sock.write_all(b"PING\r\n").unwrap();
@@ -182,7 +192,7 @@ fn the_log_says_why_each_connection_ended() {
 fn after_a_restart_the_game_chosen_is_followed_and_not_the_files() {
     use std::io::{BufRead, BufReader, Write};
     let dir = tempfile::tempdir().unwrap();
-    let setup = dir.path().join("default.toml");
+    let (setup, log) = (dir.path().join("default.toml"), dir.path().join("log"));
     std::fs::write(&setup, "[ovr]\ngame = \"1111111\"\n").unwrap();
     // which game is followed after a start with these, and then the line is sent and Engine stopped
     let run = |args: &[&str], line: &str| {
@@ -194,11 +204,8 @@ fn after_a_restart_the_game_chosen_is_followed_and_not_the_files() {
             "--listen",
             &format!("127.0.0.1:{port}"),
         ]);
-        let mut engine = c.args(args).stderr(std::process::Stdio::null()).spawn().unwrap();
-        let came = (0..200).find_map(|_| {
-            std::thread::sleep(std::time::Duration::from_millis(50));
-            std::net::TcpStream::connect(("127.0.0.1", port)).ok()
-        });
+        let mut engine = c.args(args).stderr(std::fs::File::create(&log).unwrap()).spawn().unwrap();
+        let came = listens(&log, port).then(|| std::net::TcpStream::connect(("127.0.0.1", port)).unwrap());
         let game = came.map(|mut sock| {
             sock.write_all(format!("MATCH INFO\r\n{line}\r\n").as_bytes()).unwrap();
             let said: Vec<String> = BufReader::new(sock.try_clone().unwrap()).lines().take(3).map(Result::unwrap).collect();
@@ -230,9 +237,7 @@ fn an_ipv6_address_is_one_to_listen_on() {
         let mut c = Command::new(env!("CARGO_BIN_EXE_ovdj-engine"));
         c.arg("--config").arg(&setup).arg("--data").arg(dir.path().join("data")).arg("--spotify-sim");
         let mut engine = c.stderr(std::fs::File::create(&log).unwrap()).spawn().unwrap();
-        let answer = (0..200).find_map(|_| {
-            std::thread::sleep(std::time::Duration::from_millis(50));
-            let mut sock = std::net::TcpStream::connect(("::1", tcp)).ok()?;
+        let answer = listens(&log, tcp).then(|| std::net::TcpStream::connect(("::1", tcp)).ok()).flatten().and_then(|mut sock| {
             sock.write_all(b"PING\r\n").unwrap();
             BufReader::new(sock).lines().next()?.ok()
         });
