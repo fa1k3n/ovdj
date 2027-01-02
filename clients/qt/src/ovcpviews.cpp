@@ -34,6 +34,13 @@ OvcpViews::OvcpViews(OvcpClient *client, OvcpGame *game, QObject *parent) : QObj
     connect(client, &OvcpClient::subscribed, this, [this] {
         m_askedGains.clear();
         forgetEdits();
+        if (m_linkLost)
+            askLink(true); // (#1022)
+    });
+    // not at every `subscribed`: that comes on a live connection too, with another language, and then the answer is still to come
+    connect(client, &OvcpClient::connectedChanged, this, [this] {
+        if (!m_client->connected())
+            m_linkLost = m_linkOpen;
     });
     connect(client, &OvcpClient::event, this, [this](const QString &name, const QJsonObject &b) {
         const QString clip = b.value("clip").toString();
@@ -675,16 +682,25 @@ void OvcpViews::lookUp(const QString &link) {
     m_linked.clear();
     m_linkSays.clear();
     emit linkedChanged();
-    send("STREAMING LINK " + OvcpLine::quote(l), tr("Link"), [this, l](const OvcpMessage &m) {
+    askLink(false);
+}
+
+void OvcpViews::askLink(bool again) {
+    m_linkOpen = true;
+    m_linkLost = !m_client->connected();
+    send("STREAMING LINK " + OvcpLine::quote(m_link), tr("Link"), [this, l = m_link, again](const OvcpMessage &m) {
         if (l != m_link)
             return; // another one was written since
+        m_linkOpen = false;
         if (!m.ok()) {
             m_link.clear();
             m_linkSays = linkRefused(m, tr("Link: %1"));
             emit linkedChanged();
-            emit toast(m_linkSays);
+            if (!again) // the link may have been taken away since: then only the list would have said it
+                emit toast(m_linkSays);
             return;
         }
+        m_linked.clear(); // another link in between, and this one again: two answers
         for (const QJsonValue &v : QJsonDocument::fromJson(m.body.value(0).toUtf8()).array())
             m_linked << v.toObject().value("clip").toString();
         emit linkedChanged();

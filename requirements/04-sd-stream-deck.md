@@ -12,7 +12,7 @@ A Stream Deck plugged into the computer that runs OV DJ Desktop: the XL (32 keys
 | SD-04 | A slot's key shows its icon, its name and its colour, and the track that comes next. The key of the slot that plays is lit. A slot whose tracks have all played is gray. Replaced by SD-14 and SD-17. | M | T | Retired |
 | SD-05 | The keys follow a change made on any controller within a second. Replaced by SD-14. | M | T | Retired |
 | SD-06 | A key press acts within 100 ms. | M | T | Implemented |
-| SD-07 | The deck uses a skin (LCARS, Solarized Dark or Solarized Light), and its brightness can be set, in Setup › Controllers, for each deck (DC-155; the old helper's `~/.config/ovdj-desktop/deck.json` is taken over once). | S | T | Implemented |
+| SD-07 | The deck uses a skin (LCARS, Dark or Light), and its brightness can be set, in Setup › Controllers, for each deck (DC-155; the old helper's `~/.config/ovdj-desktop/deck.json` is taken over once). | S | T | Implemented |
 | SD-08 | The Deck view of the web and desktop clients shows the same keys as the engine's deck and can press them, also when no deck is plugged in. No replacement: the desktop app has no Deck view (DC-37). | S | T | Retired |
 | SD-09 | The package installs a udev rule, so that the user can use the deck without root. | M | I | Implemented |
 | SD-10 | The key pictures and the key layout are tested without a deck. | M | I | Implemented |

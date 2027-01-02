@@ -12,6 +12,7 @@
     {"lane": "1-30", "name": "Power play", "color": "#f0c94a", "icon": "bolt", "resume": false, "auto": false, "mix": 0, "loop": true, "clips": ["pp/power-play"]},
     {"lane": "1-35", "name": "Timeout", "color": "#a99cf0", "icon": "clock", "resume": false, "auto": false, "mix": 0, "loop": true, "clips": []},
     {"lane": "1-40", "name": "Penalty", "color": "#e58bb7", "icon": "whistle", "resume": false, "auto": false, "mix": 0, "loop": true, "clips": ["penalty/pressure-drop"]},
+    {"lane": "1-45", "name": "Organ", "color": "#8fc7f5", "icon": "music", "resume": false, "auto": false, "mix": 0, "loop": true, "clips": []},
     {"lane": "1-50", "name": "Away goal", "color": "#5fe0d4", "icon": "net", "resume": false, "auto": false, "mix": 0, "loop": true, "clips": ["goals/unstoppable"]},
     {"lane": "1-60", "name": "Home goal", "color": "#f0a050", "icon": "puck", "resume": false, "auto": false, "mix": 0, "loop": true, "clips": ["goals/rock-the-rink", "goals/glory-days"]},
     {"lane": "2-10", "name": "Crowd SFX", "color": "#f08a6a", "icon": "crowd", "resume": false, "auto": false, "mix": 0, "loop": true, "clips": ["sfx/crowd-eruption"]},

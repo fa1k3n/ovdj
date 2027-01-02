@@ -172,6 +172,11 @@ class KitStandIn:
         (self.t / "root/run/ovdj-network").write_text("set up\n")
 
     @keyword
+    def the_kit_has_no_country(self):
+        (self.t / "root/etc/modprobe.d/ovdj-kit.conf").write_text("")
+        (self.t / "root/run/ovdj-network").write_text("no country\n")
+
+    @keyword
     def the_kit_is_new_again(self):
         (self.t / "root/etc/ovdj-kit/as-it-came").touch()
         (self.t / "root/run/ovdj-network").write_text("new\n")
