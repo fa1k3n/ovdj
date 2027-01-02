@@ -1677,7 +1677,7 @@ Engine runs on the laptop. Phone and laptop are on the same Wi-Fi. Find the lapt
 
 ### C1. Open it and pair **[HW]**
 
-Covers: DC-93, DC-191, RP-28, RP-29, RP-30, RP-233, RP-235, RP-247, RW-18, RW-57, RW-68, SEC-7, SEC-9, SEC-18, SEC-19, RW-62, SEC-8, SEC-21
+Covers: DC-93, DC-191, RP-28, RP-29, RP-30, RP-233, RP-235, RP-245, RW-18, RW-57, RW-68, SEC-7, SEC-9, SEC-18, SEC-19, RW-62, SEC-8, SEC-21
 Needs: a phone or a tablet, and the standard game. For steps 8 to 12 a box and one more phone.
 
 1. On the phone, open `http://LAPTOP-ADDRESS:5271/`. → **Pair this device**. It shows and does nothing before that.

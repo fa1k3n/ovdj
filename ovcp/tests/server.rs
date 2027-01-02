@@ -675,7 +675,7 @@ async fn a_screen_from_another_computer_must_pair_and_a_foreign_page_is_refused(
 }
 
 /// As a phone does, over the WebSocket: each role pairs, stays connected, and is let in again by its token when its page is loaded anew.
-/// Requirements: RP-247.
+/// Requirements: RP-245.
 #[tokio::test]
 async fn a_phone_of_each_role_stays_connected_and_comes_back() {
     let net = Net::new(Shared::new(Hub::new(ovcp::script::standard(), Automation::boxed()), Arc::new(|_: &Audio| {})))
