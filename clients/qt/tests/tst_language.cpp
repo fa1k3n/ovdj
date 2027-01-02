@@ -93,7 +93,7 @@ private slots:
                 QVERIFY2(!unfinished && !text.isEmpty(), qPrintable("no Swedish for: " + source));
                 QVERIFY2(places(text) == places(source), qPrintable("other values in: " + text));
                 // in Swedish "40 %" and "Ladda …", and never "para ihop" (docs/names.md, #916)
-                static const QRegularExpression tight("[^ ]%(?!\\d)|[^ .(]…|[Pp]ara ihop|[Ii]hoppar");
+                static const QRegularExpression tight("[^ ]%(?!\\d)|[^ .(]…|\\b[Pp]aras? ihop|[Ii]hoppar");
                 QVERIFY2(!text.contains(tight), qPrintable("see docs/names.md: " + text));
                 for (const QString &s : {source, text}) {
                     QVERIFY2(!s.contains(never), qPrintable("call it OV DJ Engine: " + s));

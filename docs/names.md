@@ -45,7 +45,7 @@ ovdj.se. This is the list. Somebody who learned one of them, or helps by phone, 
 | **Setup** | **Inställningar** | The settings (#842) | Web, Desktop, display, manual |
 | **Game sheet** | **Matchprotokoll** | The events (**Händelser**), the line-ups and the officials (**Domare**) | Web, Desktop, manual, site |
 
-In Setup: **Game / Match**, **Game time and match data / Matchtid och matchdata**, **Sound / Ljud**, **Network / Nätverk**, **Controllers / Kontroller**, **Look / Utseende**, and **Spotify** and
+In Setup: **Game / Match**, **Game time and match data / Matchtid och matchdata**, **Sound / Ljud**, **Network / Nätverk**, **Controllers / Kontroller**, **Look / Utseende** (with **Dark or light / Mörkt eller ljust**: **Dark / Mörkt**, **Light / Ljust**, the deck's too), and **Spotify** and
 **OV DJ Engine** by their names.
 
 ## What plays
@@ -86,6 +86,8 @@ In Setup: **Game / Match**, **Game time and match data / Matchtid och matchdata*
 | **Playing** | **Spelar** | The one word on a shortcut in the ordinary case (#837) | Web, Desktop, deck, manual, site |
 | **Paused** | **Pausad** | It was paused, and waits | Web, Desktop, deck |
 | **Next** | **Nästa** | It comes back, or takes over, after this one | Web, Desktop |
+| **Next**, of a song | **Härnäst** | In the list of a shortcut's songs: this one comes at the next press | Web |
+| **Covered** | **Täckt** | In the same list: another lane plays over it, and it comes back. Never on the shortcut itself (#837) | Web |
 | **Ready for the game** | **Redo för matchen** | Everything a game needs is in order. **Ready / Redo** alone on the display, for an output, and where there is no game | Web, Desktop, display, manual, site |
 | **On, Off** | **På, Av** | A switch | Web, Desktop, display, manual |
 | **Online** | **Igång** | Engine, a site or an output answers. In Swedish "På" is a switch, so it is not used here | Web, Desktop, manual |
@@ -119,8 +121,8 @@ In Setup: **Game / Match**, **Game time and match data / Matchtid och matchdata*
 
 | Not | But | Why |
 |---|---|---|
-| på tur, "Cued" | Nothing: the next song's name is there. In a sentence: **next / härnäst** | #837: it read strangely |
-| avbruten, "Covered" on a shortcut | Nothing. In a sentence: **covered / täckt** | #837 |
+| på tur, "Cued" | Nothing: the next song's name is there. In a sentence, and in the list of its songs: **next / härnäst** | #837: it read strangely |
+| avbruten, "Covered" on a shortcut | Nothing. In a sentence, and in the list of its songs: **covered / täckt** | #837 |
 | Planning / Planering, for the page in Web | Queue / Kö | #832: at a party it is open while the music plays |
 | Stop music / Stoppa musiken | Fade out / Tona ut | #842: too near Stop now |
 | Ställ in, for the page | Inställningar | #842: it also means to call off a game. As a verb it is right: "ställ in nivån" |

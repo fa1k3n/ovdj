@@ -543,7 +543,7 @@ for (const f of ['README.md', 'docs/decisions/0013-spotify-is-not-for-games.md']
 assert.deepEqual([...Object.keys(webSv), ...Object.values(webSv), ...Object.values(engineEn), ...Object.values(engineSv), text('clients/ovcp-web/app.webmanifest')]
   .filter(t => /\b(box|server)|låd(a|or)/i.test(t)), [], 'call it OV DJ Engine');
 // in Swedish "40 %" and "Ladda …", and never "para ihop" (docs/names.md, #916)
-assert.deepEqual([...Object.values(webSv), ...Object.values(engineSv)].filter(t => /[^ ]%(?!\d)|[^ .(]…|para ihop|ihoppar/i.test(t)), [], 'see docs/names.md');
+assert.deepEqual([...Object.values(webSv), ...Object.values(engineSv)].filter(t => /[^ ]%(?!\d)|[^ .(]…|\bparas? ihop|ihoppar/i.test(t)), [], 'see docs/names.md');
 const ended = { message: 'Listening ended: no headphones', id: 'pfl.ended', values: { why: { id: 'pfl.none', values: {}, text: 'no headphones' } } };
 const refused = { ok: false, code: 403, text: '403 X'.slice(4) + ' ERROR {"id":"gametype.stop_music","values":{"lanes":"1-60"},"text":"stop the music first"}' };
 assert.equal(told(ended), ended, 'in English what the engine wrote');

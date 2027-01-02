@@ -81,7 +81,7 @@
   "refused.no_kit_update": "Engine körs på en vanlig dator, så den uppdateras inte härifrån",
   "refused.no_update": "det finns ingen uppdatering som är klar att installera",
   "refused.no_lane": "det finns inget spår {lane}",
-  "refused.no_mark": "den låten kan inte paras ihop med en Spotify-låt",
+  "refused.no_mark": "den låten kan inte kopplas till en Spotify-låt",
   "refused.no_output": "kanalen har ingen sådan utgång",
   "refused.no_screen": "ingen enhet som heter {name} är parkopplad",
   "refused.no_service": "Engine känner inte till tjänsten {name}",
